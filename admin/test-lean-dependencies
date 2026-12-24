@@ -7,6 +7,7 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,7 @@ import lean_foundations
 from lean_dependencies import (
     Graph,
     audited_axioms,
+    changes_to,
     evidence_of,
     hol_axioms,
     open_assumptions,
@@ -40,6 +42,7 @@ from lean_foundations import (
     copied,
     inventory,
     lineages,
+    quoted_axioms,
     reviewed_modules,
     unaudited_reason,
     unsigned,
@@ -730,7 +733,12 @@ assert unwritten.foundations(("root",))["Rind.Api:made"]["refused"] == "a declar
 # second tree changes one thing beneath each of several foundations, and other
 # things that mean nothing to a reader, so the digests that move show both.
 signed_fixtures = {
-    "Aeneas.Std": "axiom Aeneas.Std.upstream : True",
+    "Aeneas.Std": """axiom Aeneas.Std.upstream : True
+inductive Aeneas.Std.Result (α : Type) where
+  | ok (a : α)
+  | fail
+instance Aeneas.Std.Result_Inhabited (α : Type) : Inhabited (Aeneas.Std.Result α) := ⟨.fail⟩
+def Aeneas.Std.Usize : Type := Nat""",
     "Rind.SymCrypt.Sha3": "def rind.symcrypt.sha3 (n : Nat) : Nat := n",
     "Rind.Exec.Keccak": "def rind.spec.rotate (n : Nat) : Nat := n + 1\ndef rind.spec.keccak (n : Nat) : Nat := rind.spec.rotate n",
     "Rind.Exec.Rsa": "def rind.spec.rsa.emsaPkcs1v15Encode (n : Nat) : Nat := n",
@@ -755,12 +763,39 @@ def rind.core.second : Option Nat → Nat
     "Rind.X86_64.Generated.S2nSha3": "import Rind.X86_64.Funs\nimport Rind.Exec.Keccak\n"
         "axiom rind.x86_64.sha3_keccak_f1600_spec_generated (s : rind.x86_64.State) :\n"
         "    (rind.x86_64.permute s).words = rind.spec.keccak s.words",
+    "Rind.X86_64.AwsLc": "import Rind.X86_64.Funs\n"
+        "/-- ```saw\nlet blocks = 1;\n``` -/\naxiom rind.x86_64.compress_avx_spec (s : rind.x86_64.State) :\n"
+        "    (rind.x86_64.permute s).words = s.words",
     "Rind.CallDesc": "structure rind.abi.CallDesc where\n  reads : Nat\n  writes : Nat",
     "Rind.X86_64.Abi": "import Rind.CallDesc\nnamespace rind.x86_64\nopen rind.abi\n"
         "inductive SelectLinked : CallDesc → Prop where\n  | select (n : Nat) : SelectLinked ⟨n, n⟩\n"
         "axiom sysv_x86_64_call.select {c : CallDesc} : SelectLinked c → c.reads = c.writes\nend rind.x86_64",
     "RindIsa.X86_64.Step": "def RindIsa.step (n : Nat) : Nat := n",
     "Rind.Der.Oid": "def rind.der.oid (n : Nat) : Nat := n",
+    "Rind.Der.Types": "structure rind.der.high.asn1.Integer where\n  bytes : Nat",
+    # What the exception for Rind.Der covers, and what it must not: a rule in a
+    # stand-in's type, one in its body, a definition or axiom named like one,
+    # and an `opaque` or a shim by another name.
+    "Rind.Der.FunsExternal": """import Aeneas.Std
+import Rind.Der.Types
+namespace rind.der
+open Aeneas.Std high.asn1
+def low.ct.into_public (v : Nat) : Result Nat := .ok v
+def low.ct.is_zero (x : Nat) : Fin 2 := ⟨if x = 0 then 1 else 0, by split <;> decide⟩
+opaque high.asn1.Integer.Insts.RindHighAsn1Type.encoded_len : Integer → Result Usize
+opaque high.asn1.Any.Insts.RindHighAsn1Type.encoded_len : Integer → Result {n : Nat // n < 128}
+opaque high.asn1.Null.Insts.RindHighAsn1Type.encoded_len (x : Integer) : Result Usize := .ok (Nat.succ x.bytes)
+def high.asn1.SetOf.Insts.RindHighAsn1Type.encoded_len (_ : Integer) : Result Usize := .fail
+axiom high.asn1.Context.Insts.RindHighAsn1Type.encoded_len : Integer → Result Usize
+opaque high.asn1.read_length : Integer → Result Usize
+def low.ct.is_canonical (x : Nat) : Prop := x < 128
+end rind.der""",
+    "Rind.X86_64.DerLink": """import Rind.Der.FunsExternal
+namespace rind.x86_64
+open rind.der.high.asn1
+def linked (x : Integer) : Prop := Integer.Insts.RindHighAsn1Type.encoded_len x = .fail
+def ruled (x : Integer) : Prop := Any.Insts.RindHighAsn1Type.encoded_len x = .fail
+end rind.x86_64""",
     "Rind.X86_64.Machine": "import RindIsa.X86_64.Step\ndef rind.x86_64.runs (n : Nat) : Nat := RindIsa.step n",
     "Rind.X86_64.Api": """import Rind.X86_64.RsaKey
 import Rind.X86_64.Contract
@@ -771,6 +806,8 @@ import Rind.Core
 import Rind.Exec.Rsa
 import Rind.SymCrypt.Sha3
 import Rind.Der.Oid
+import Rind.X86_64.AwsLc
+import Rind.X86_64.DerLink
 namespace rind.x86_64
 theorem policy (k : Nat) (h : KeyOk k .sha256) : k = k := rfl
 theorem contract (s : State) : Permutes s := ⟨_, sha3_keccak_f1600_spec_generated s⟩
@@ -781,6 +818,14 @@ theorem encoded (n : Nat) : spec.rsa.emsaPkcs1v15Encode n = n := rfl
 theorem called (n : Nat) : n = n := sysv_x86_64_call.select (.select n)
 theorem der (n : Nat) : rind.der.oid n = n := rfl
 theorem isa (n : Nat) : runs n = n := rfl
+theorem quoted (s : State) : s = s := (fun _ => rfl) (compress_avx_spec s)
+open rind.der rind.der.high.asn1
+theorem stood (n : Nat) (x : Integer) (_ : linked x) : low.ct.into_public n = low.ct.into_public n ∧ low.ct.is_zero n = low.ct.is_zero n := ⟨rfl, rfl⟩
+theorem overstated (n : Nat) (x : Integer) (_ : ruled x) (_ : low.ct.is_canonical n) :
+    Null.Insts.RindHighAsn1Type.encoded_len x = Null.Insts.RindHighAsn1Type.encoded_len x ∧
+    SetOf.Insts.RindHighAsn1Type.encoded_len x = SetOf.Insts.RindHighAsn1Type.encoded_len x ∧
+    Context.Insts.RindHighAsn1Type.encoded_len x = Context.Insts.RindHighAsn1Type.encoded_len x ∧
+    read_length x = read_length x := ⟨rfl, rfl, rfl, rfl⟩
 end rind.x86_64""",
     "Rind.Aarch64.Api": "import Rind.Aarch64.RsaKey\n"
         "theorem rind.aarch64.policy (k : Nat) (h : rind.aarch64.KeyOk k .sha256) : k = k := rfl",
@@ -792,6 +837,8 @@ signed_changes = {
     "Rind.X86_64.Abi": [("⟨n, n⟩", "⟨n + 0, n⟩")],
     "Rind.CallDesc": [("  reads : Nat\n  writes : Nat", "  writes : Nat\n  reads : Nat")],
     "Rind.X86_64.RsaKey": [("| sha256\n  | sha384\n", "| sha384\n  | sha256\n")],
+    # The theorem a quoted axiom's docstring states.
+    "Rind.X86_64.AwsLc": [("blocks = 1", "blocks = 2")],
     # Comments, variables' names, a proof and the code under proof.
     "Rind.X86_64.Contract": [("A comment", "Its comment"), ("Another", "One more")],
     "Rind.Core": [("(a b : Nat) : Nat := if a < b then a else b", "(x y : Nat) : Nat := if x < y then x else y")],
@@ -817,13 +864,22 @@ signed_expected = {
     "Rind.CallDesc:rind.abi.CallDesc": ("core-or-shim", True),
     "Rind.X86_64.Abi:rind.x86_64.SelectLinked": ("core-or-shim", True),
     "Rind.X86_64.Abi:rind.x86_64.sysv_x86_64_call.select": ("minimal-abi-axiom", True),
+    "Rind.X86_64.AwsLc:rind.x86_64.compress_avx_spec": ("quoted-upstream-axiom", True),
+    "Rind.Der.FunsExternal:rind.der.low.ct.into_public": ("core-or-shim", False),
+    "Rind.Der.FunsExternal:rind.der.low.ct.is_zero": ("core-or-shim", False),
+    "Rind.Der.FunsExternal:rind.der.high.asn1.Integer.Insts.RindHighAsn1Type.encoded_len": ("core-or-shim", False),
+    "Rind.X86_64.DerLink:rind.x86_64.linked": ("core-or-shim", False),
 }
 # Those no signature reaches: a DER spec, an ISA model, and what names one.
 signed_refused = {
     "Rind.Der.Oid:rind.der.oid", "RindIsa.X86_64.Step:RindIsa.step", "Rind.X86_64.Machine:rind.x86_64.runs",
+    "Rind.X86_64.DerLink:rind.x86_64.ruled",
+    *(f"Rind.Der.FunsExternal:rind.der.{name}" for name in (
+        *(f"high.asn1.{t}.Insts.RindHighAsn1Type.encoded_len" for t in ("Any", "Null", "SetOf", "Context")),
+        "high.asn1.read_length", "low.ct.is_canonical")),
 }
 signed_roots = {
-    *(f"rind.x86_64.{n}" for n in ("policy", "contract", "shim", "written", "vendored", "encoded", "called", "der", "isa")),
+    *(f"rind.x86_64.{n}" for n in ("policy", "contract", "shim", "written", "vendored", "encoded", "called", "der", "isa", "quoted", "stood", "overstated")),
     "rind.aarch64.policy",
 }
 
@@ -834,6 +890,7 @@ def signed_tree(root, changes):
     (root / "roots").write_text("\n".join(sorted(signed_roots)) + "\n")
     (root / "allowed").write_text(
         '["Aeneas","Std","upstream"]\n["rind","x86_64","sha3_keccak_f1600_spec_generated"]\n["rind","x86_64","sysv_x86_64_call","select"]\n'
+        '["rind","x86_64","compress_avx_spec"]\n["rind","der","high","asn1","Context","Insts","RindHighAsn1Type","encoded_len"]\n'
     )
     for module, body in signed_fixtures.items():
         for old, new in changes.get(module, []):
@@ -854,7 +911,8 @@ def signed_tree(root, changes):
 def signed_evidence(root, reviews):
     return evidence_of(
         root, signed_roots, {tuple(m.split(".")) for m in signed_fixtures if not m.startswith("RindIsa")},
-        {(("Rind", "X86_64", "Generated", "S2nSha3"), ("rind", "x86_64", "sha3_keccak_f1600_spec_generated"))},
+        {(("Rind", "X86_64", "Generated", "S2nSha3"), ("rind", "x86_64", "sha3_keccak_f1600_spec_generated")),
+         (("Rind", "X86_64", "AwsLc"), ("rind", "x86_64", "compress_avx_spec"))},
         signing=signed_roots, reviews=reviews, sources=root,
     )[0]
 
@@ -880,17 +938,21 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
     # What Lean made shows the function that made it, whose lines are not its own.
     made = records["Rind.Core:rind.core.first.match_1"]
     assert made["source"].startswith("def rind.core.first ") and made["lines"] == 0, made
+    # What a stand-in names counts towards the limit on what a signature covers.
+    assert records["Rind.X86_64.DerLink:rind.x86_64.linked"]["lines"] == 2
     # Its own three lines, not its comment, and the two under it.
     assert records["Rind.X86_64.Contract:rind.x86_64.Permutes"]["lines"] == 4
 
     def review(key, category):
         module, _, declaration = key.partition(":")
-        return Review(module, declaration, category, "@kixelated", "2026-12-23", records[key]["sha256"], "a fixture", "a source")
+        return Review(module, declaration, category, "@kixelated", "2026-12-23", records[key]["sha256"], "a fixture",
+                      "https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/SAW")
 
     reviews = {key: review(key, category) for key, (category, _) in signed_expected.items()}
     check_reviews(reviews.values())
     assert {r.category for r in reviews.values()} == CATEGORIES.keys()
     assert unsigned(records, reviews.values()).keys() == signed_refused
+    assert {k for k, r in records.items() if "refused" in r} == signed_refused
     # An unlisted declaration of any kind is unsigned, but one review covers
     # every target's copy of a definition.
     for key in signed_expected:
@@ -907,7 +969,8 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
     signed = signed_evidence(before, tuple(reviews.values()))
     assert foundations_in(signed) == records
     assert {t: e["blockers"] for t, e in signed.items() if e["blockers"]} == {
-        "rind.x86_64.der": ["Rind.Der.Oid"], "rind.x86_64.isa": ["RindIsa.X86_64.Step"]}
+        "rind.x86_64.der": ["Rind.Der.Oid"], "rind.x86_64.isa": ["RindIsa.X86_64.Step"],
+        "rind.x86_64.overstated": ["Rind.Der.FunsExternal"]}
     wrong = {**reviews, (key := "Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode"): review(key, "core-or-shim")}
     assert signed_evidence(before, tuple(wrong.values()))["rind.x86_64.encoded"]["blockers"]
 
@@ -921,11 +984,15 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
     # So the blockers a review cleared are back.
     assert signed_evidence(after, tuple(reviews.values()))["rind.x86_64.called"]["blockers"] == ["Rind.X86_64.Abi"]
 
-    # The digest of a generated axiom also covers the Rust it speaks for.
-    axiom = "Rind.X86_64.Generated.S2nSha3:rind.x86_64.sha3_keccak_f1600_spec_generated"
+    # The digest of an upstream theorem's axiom also covers the Rust it speaks for.
+    axioms = {k for k, (category, _) in signed_expected.items() if category in ("generated-hol-axiom", "quoted-upstream-axiom")}
     with patch.object(lean_dependencies, "rust_binding", lambda name: ["another asm! block"]):
-        rebound = foundations_in(signed_evidence(before, ()))
-    assert {k for k in records if rebound[k]["sha256"] != records[k]["sha256"]} == {axiom}
+        rebound = signed_evidence(before, ())
+    assert {k for k, r in foundations_in(rebound).items() if r["sha256"] != records[k]["sha256"]} == axioms
+    # Which a scoped run brings to the maintainer, whatever else holds.
+    for theorem in ("rind.x86_64.contract", "rind.x86_64.quoted"):
+        lines, review = changes_to(evidence[theorem], rebound[theorem])
+        assert review and [line[:14] for line in lines] == ["- foundations ", "+ foundations "], (theorem, lines)
 
     # What the replay writes, the offline checks read back.
     with tempfile.TemporaryDirectory() as directory:
@@ -1107,6 +1174,9 @@ with tempfile.TemporaryDirectory() as directory:
 # Every generated axiom's binding names the wrapper its manifest does.
 for name, entry in hol_axioms().items():
     assert entry["wrapper"].rpartition("::")[2] in next(iter(rust_binding(name)[1].values())), name
+# And every quote's holds the assembly or fiat-crypto's code.
+for _, name in quoted_axioms():
+    assert re.search(r"naked_asm!|fiat-crypto", next(iter(rust_binding(name)[1].values()))), name
 
 # An upstream theorem counts only as upstream proves it, of its own code.
 # admin/ledger-test covers each reason alone.

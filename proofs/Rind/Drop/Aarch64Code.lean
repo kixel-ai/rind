@@ -147,6 +147,11 @@ def boxedBytes (entry ty : String) : Fun := .of ("drop_" ++ entry)
   [save, [.call ("<" ++ ty ++ " as core::ops::drop::Drop>::drop"), ldr 0 19 0, cbz 0 7, ldr 1 19 8, cbz 1 5, align 1],
    restore, [.tail deallocName], restore, [ret]]
 
+/-- Its own drop, which wipes and frees the bytes, then wipes the pointer and length: `ldp x20, x21, [x0]`. -/
+def bytesDrop (ty : String) : Fun := .of ("<" ++ ty ++ " as core::ops::drop::Drop>::drop")
+  [save3, [0xa9405414, mov 19 0, strz 0 0, cbz 20 9, mov 0 20, mov 1 21, .call zeroName,
+    cbz 21 5, mov 0 20, mov 1 21, align 1, .call deallocName, self, len 16], restore3, [.tail zeroName]]
+
 /-- The drop of a type of `size` bytes that starts with an AEAD key. It frees
 the key's table of powers if the key is AES-GCM (`tbnz w8, #0` of the first
 byte) and has one (`cmp w8, #2`, `b.eq` of byte 480). -/
@@ -489,22 +494,15 @@ def code : List Fun :=
    cipher "rind::high::hpke::Sender" 720,
    boxedBytes "argon2_secret" "rind::high::argon2::Secret",
    boxedBytes "pkcs8" "rind::high::signature::Pkcs8",
-   -- `ldp x20, x19, [x0]`, and past the tail call a landing pad no path here reaches.
-   .of "<rind::high::argon2::Secret as core::ops::drop::Drop>::drop"
-     [save3, [0xa9404c14, mov 21 0, strz 0 0, cbz 20 9, mov 0 20, mov 1 19, .call zeroName,
-       cbz 19 5, mov 0 20, mov 1 19, align 1, .call deallocName, mov 0 21, len 16], restore3, [.tail zeroName,
-       mov 21 0, cbz 19 5, mov 0 20, mov 1 19, align 1, .call deallocName, mov 0 21, .call "_Unwind_Resume"]],
-   .of "<rind::high::signature::Pkcs8 as core::ops::drop::Drop>::drop"
-     [save3, [0xa9405414, mov 19 0, strz 0 0, cbz 20 9, mov 0 20, mov 1 21, .call zeroName,
-       cbz 21 5, mov 0 20, mov 1 21, align 1, .call deallocName, self, len 16], restore3, [.tail zeroName]],
+   bytesDrop "rind::high::argon2::Secret",
+   bytesDrop "rind::high::signature::Pkcs8",
    freeExpansion "44" 1376,
    freeExpansion "65" 2016,
    freeExpansion "87" 2656,
-   -- `ldp x19, x21, [x0]`, `lsl x20, x21, #10`, and a landing pad.
+   -- `ldp x19, x21, [x0]` and `lsl x20, x21, #10`.
    .of "<rind::mid::mldsa::Polys>::free"
      [save3, [0xa9405413, strz 0 0, cbz 19 13, 0xd376d6b4, self, mov 1 20, .call zeroName,
-       cbz 21 8, self, mov 1 20, align 32], restore3, [.tail deallocName], restore3, [ret,
-       mov 8 21, mov 21 0, cbz 8 5, self, mov 1 20, align 32, .call deallocName, mov 0 21, .call "_Unwind_Resume"]],
+       cbz 21 8, self, mov 1 20, align 32], restore3, [.tail deallocName], restore3, [ret]],
    mlDsaPair "44" 1400 2616,
    mlDsaPair "65" 2040 4088,
    mlDsaPair "87" 2680 4952,
@@ -533,10 +531,9 @@ def code : List Fun :=
       kem768.last 4984],
    .of "<rind::mid::xwing::DecapKey as core::ops::drop::Drop>::drop"
      [save2, [ldr 19 0 2464, strz 0 2464, cbz 19 13, mov 20 0], kem768.clear 19, [mov 0 20, len 2480], restore2, [.tail zeroName]],
-   -- And a landing pad.
    .of freeDecoded
-     [save2, [ldr 19 0 2464, strz 0 2464, cbz 19 13], wipeAt 19 0 1536, wipeAt 19 1536 4608, [self, len 6144, align 32], restore2,
-      [.tail deallocName], restore2, [ret, mov 20 0, self], dealloc 6144 32, [mov 0 20, .call "_Unwind_Resume"]]] ++ boxCode ++
+     [save.take 3, [ldr 19 0 2464, strz 0 2464, cbz 19 13], wipeAt 19 0 1536, wipeAt 19 1536 4608, [self, len 6144, align 32], restore,
+      [.tail deallocName], restore, [ret]]] ++ boxCode ++
   [accessor "ecdsa_p256" 0 8,
    accessor "ecdsa_p384" 1 8,
    accessor "ecdsa_p521" 2 8,

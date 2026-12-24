@@ -3,6 +3,7 @@ public import Rind.X86_64.Kraken.Compare
 public import Rind.X86_64.Kraken.Keccak
 public import Rind.X86_64.Kraken.Leakage
 public import Rind.X86_64.Kraken.Rsa
+public import Rind.X86_64.Kraken.Sha1
 public import Rind.X86_64.Kraken.Sha2
 public import Rind.X86_64.Kraken.Vpaes
 public import Rind.X86_64.Kraken.Zeroing
@@ -37,9 +38,36 @@ theorem oblivious {N : Needs} {code : VG.Prog isa} {Pre : State → Prop} {Post 
   exact Text.constantTime g.runs S ct noCL (fun U V => public_ U V eq) (runs p₁) (runs p₂) h₁.same h₂.same
     h₁.link h₂.link h₁.clear h₂.clear
 
-/-- info: 'Rind.X86_64.Ground.oblivious' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- `Oblivious` with the return. The observer cannot tell apart two calls from
+one place either, except by where on the stack each return finds its address.
+Two calls with one stack pointer look the same. -/
+structure ObliviousCall (N : Needs) (code : VG.Prog isa) (Pre : State → Prop) (Pub : State → State → Prop) : Prop where
+  run : Oblivious N code Pre Pub
+  call : ∀ (S : Site N (library code) (text code)), S.Returns → ∀ {s₁ s₂ k₁ k₂ ra},
+    Enters S code s₁ k₁ → Enters S code s₂ k₂ → Called s₁ k₁ ra → Called s₂ k₂ ra → Pre s₁ → Pre s₂ → Pub s₁ s₂ →
+    ∃ trace t₁ t₂,
+      Observes S.program S.start ra k₁ t₁ (trace ++ [.word (s₁.vg.gpr .rsp), .word ra.toBitVec]) ∧
+      Observes S.program S.start ra k₂ t₂ (trace ++ [.word (s₂.vg.gpr .rsp), .word ra.toBitVec])
+
+theorem obliviousCall {N : Needs} {code : VG.Prog isa} {Pre : State → Prop} {Post Pub : State → State → Prop}
+    (r : Returns N code Pre Post) (noCL : code.all quiet = true)
+    (ct : VG.ConstantTime isa Pre Pub code) (public_ : ∀ {s t} U V, Pub s t → Pub (fed s U) (fed t V)) :
+    ObliviousCall N code Pre Pub := by
+  refine ⟨oblivious r.toGrounded noCL ct public_, fun S back s₁ s₂ k₁ k₂ ra h₁ h₂ c₁ c₂ p₁ p₂ eq => ?_⟩
+  obtain ⟨d⟩ := Text.places r.runs S
+  obtain ⟨U, _, _, _, x, _, path₁⟩ := c₁.path r.toGrounded r.balanced back h₁ p₁ d
+  obtain ⟨V, _, _, _, y, _, path₂⟩ := c₂.path r.toGrounded r.balanced back h₂ p₂ d
+  obtain rfl := ConstantTime.observed noCL ct _ _ _ _ _ _ (r.blind.pre U p₁) (r.blind.pre V p₂) (public_ U V eq)
+    (d.source x) (d.source y)
+  obtain ⟨-, rfl⟩ := d.agree (r₁ := []) (r₂ := []) x y rfl
+  have seen₁ := path₁.observed (fun _ => id) (h₁.same.fed U) []
+  have seen₂ := path₂.observed (fun _ => id) (h₂.same.fed V) []
+  rw [List.map_append] at seen₁ seen₂
+  exact ⟨_, _, _, seen₁, seen₂⟩
+
+/-- info: 'Rind.X86_64.Ground.obliviousCall' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms oblivious
+#print axioms obliviousCall
 
 namespace Zeroing
 open taint
@@ -61,8 +89,8 @@ end Zeroing
 set_option maxRecDepth 100000
 
 theorem zero_bytes_oblivious (avx : Bool) :
-    Oblivious {} (Rind.X86_64.Zero.prog avx) Zeroing.Pre Zeroing.Pub :=
-  oblivious (zero_bytes avx) (by cases avx <;> decide +kernel) (Zeroing.constantTime avx) fun _ _ h => h
+    ObliviousCall {} (Rind.X86_64.Zero.prog avx) Zeroing.Pre Zeroing.Pub :=
+  obliviousCall (zero_bytes avx) (by cases avx <;> decide +kernel) (Zeroing.constantTime avx) fun _ _ h => h
 
 theorem ct_compare_16_oblivious : Oblivious {} Compare.fixed compare.FixedPre fun _ _ => True :=
   oblivious ct_compare_16 (by decide +kernel) compare.ct_compare_16_correct.2.1 fun _ _ h => h
@@ -70,16 +98,16 @@ theorem ct_compare_16_oblivious : Oblivious {} Compare.fixed compare.FixedPre fu
 theorem ct_compare_bytes_oblivious : Oblivious {} Compare.bytes compare.Pre compare.Pub :=
   oblivious ct_compare_bytes (by decide +kernel) compare.ct_compare_bytes_correct.2.1 fun _ _ h => h
 
-theorem bn_mul_mont_nohw_oblivious : Oblivious { stack := true } MontNohw.prog montNohw.Pre mul4x.Pub :=
-  oblivious bn_mul_mont_nohw (by decide +kernel) montNohw.bn_mul_mont_nohw_correct.2.1 fun _ _ h => h
+theorem bn_mul_mont_nohw_oblivious : ObliviousCall { stack := true } MontNohw.prog montNohw.Pre mul4x.Pub :=
+  obliviousCall bn_mul_mont_nohw (by decide +kernel) montNohw.bn_mul_mont_nohw_correct.2.1 fun _ _ h => h
 
 theorem rsaz_1024_norm2red_avx2_oblivious :
-    Oblivious {} RsazNorm2Red.prog rsaz_norm2red.PreAny rsaz_norm2red.Pub :=
-  oblivious rsaz_1024_norm2red_avx2 (by decide +kernel) rsaz_norm2red.constant_time fun _ _ h => h
+    ObliviousCall {} RsazNorm2Red.prog rsaz_norm2red.PreAny rsaz_norm2red.Pub :=
+  obliviousCall rsaz_1024_norm2red_avx2 (by decide +kernel) rsaz_norm2red.constant_time fun _ _ h => h
 
 theorem rsaz_1024_red2norm_avx2_oblivious :
-    Oblivious {} RsazRed2Norm.prog rsaz_red2norm.PreAny rsaz_red2norm.Pub :=
-  oblivious rsaz_1024_red2norm_avx2 (by decide +kernel) rsaz_red2norm.constant_time fun _ _ h => h
+    ObliviousCall {} RsazRed2Norm.prog rsaz_red2norm.PreAny rsaz_red2norm.Pub :=
+  obliviousCall rsaz_1024_red2norm_avx2 (by decide +kernel) rsaz_red2norm.constant_time fun _ _ h => h
 
 theorem keccak4x_permute_oblivious :
     Oblivious { stack := true } KeccakPermute.prog keccakPermute.Pre keccakPermute.Public :=
@@ -93,10 +121,13 @@ theorem keccak_digests8_oblivious :
     Oblivious {} KeccakLanes.digests8 (keccakLanes.Pre 1088 256) keccakLanes.Public :=
   oblivious keccak_digests8 (by decide +kernel) keccakLanes.digests8_correct.2.1 fun _ _ h => h
 
+theorem sha1_block_data_order_nohw_oblivious : ObliviousCall { stack := true } Sha1.prog sha1.Pre sha1.Pub :=
+  obliviousCall sha1_block_data_order_nohw (by decide +kernel) sha1.correct.2.1 fun _ _ h => h
+
 theorem sha256_block_data_order_nohw_oblivious :
-    Oblivious { symbols := ["K256"], stack := true } (Sha2.prog .scalar256)
+    ObliviousCall { symbols := ["K256"], stack := true } (Sha2.prog .scalar256)
       (sha2asm.Pre .scalar256) (sha2asm.Pub .scalar256) :=
-  oblivious sha256_block_data_order_nohw (by decide +kernel) sha2asm.sha256_block_data_order_nohw_correct.2.1
+  obliviousCall sha256_block_data_order_nohw (by decide +kernel) sha2asm.sha256_block_data_order_nohw_correct.2.1
     fun _ _ h => h
 
 theorem sha256_compress_blocks_shaext_oblivious :
@@ -108,9 +139,9 @@ theorem sha256x8_compress_oblivious : Oblivious { stack := true } Sha256x8.prog 
   oblivious sha256x8_compress (by decide +kernel) sha256x8.compress_correct.2.1 fun _ _ h => h
 
 theorem sha512_block_data_order_nohw_oblivious :
-    Oblivious { symbols := ["K512"], stack := true } (Sha2.prog .scalar512)
+    ObliviousCall { symbols := ["K512"], stack := true } (Sha2.prog .scalar512)
       (sha2asm.Pre .scalar512) (sha2asm.Pub .scalar512) :=
-  oblivious sha512_block_data_order_nohw (by decide +kernel) sha2asm.sha512_block_data_order_nohw_correct.2.1
+  obliviousCall sha512_block_data_order_nohw (by decide +kernel) sha2asm.sha512_block_data_order_nohw_correct.2.1
     fun _ _ h => h
 
 /-! ## vpaes
@@ -138,52 +169,52 @@ private theorem readOnly {c : Cipher} {dec r} (h : c.Valid dec) (bare : c.stack.
   exact h.separate
 
 theorem vpaes_preheat_oblivious :
-    Oblivious needs preheat Constants (taint.Agree [constsName] (taint.entry [])) :=
-  oblivious vpaes_preheat (by decide +kernel) (always preheat_ct) fun _ _ h => h
+    ObliviousCall needs preheat Constants (taint.Agree [constsName] (taint.entry [])) :=
+  obliviousCall vpaes_preheat (by decide +kernel) (always preheat_ct) fun _ _ h => h
 
 theorem vpaes_schedule_transform_oblivious :
-    Oblivious needs scheduleTransform (Covered Pair.start Pair.Ready) (taint.Agree [] (taint.entry [.r11])) :=
-  oblivious vpaes_schedule_transform (by decide +kernel) (always transform_ct) fun _ _ h => h
+    ObliviousCall needs scheduleTransform (Covered Pair.start Pair.Ready) (taint.Agree [] (taint.entry [.r11])) :=
+  obliviousCall vpaes_schedule_transform (by decide +kernel) (always transform_ct) fun _ _ h => h
 
 theorem vpaes_schedule_mangle_oblivious :
-    Oblivious needs scheduleMangle (Covered Mangle.start Mangle.Ready)
+    ObliviousCall needs scheduleMangle (Covered Mangle.start Mangle.Ready)
       (taint.Agree [constsName] (taint.entry [.rdx, .rcx, .r8, .r10])) :=
-  oblivious vpaes_schedule_mangle (by decide +kernel) (always mangle_ct) fun _ _ h => h
+  obliviousCall vpaes_schedule_mangle (by decide +kernel) (always mangle_ct) fun _ _ h => h
 
 theorem vpaes_encrypt_core_oblivious :
-    Oblivious needs encryptCore (Covered Core.start fun c => c.Ready (encKey c.alg c.key)) CorePublic :=
-  oblivious vpaes_encrypt_core (by decide +kernel) (always encrypt_core_ct) fun _ _ h => h
+    ObliviousCall needs encryptCore (Covered Core.start fun c => c.Ready (encKey c.alg c.key)) CorePublic :=
+  obliviousCall vpaes_encrypt_core (by decide +kernel) (always encrypt_core_ct) fun _ _ h => h
 
 theorem vpaes_encrypt_core_2x_oblivious :
-    Oblivious needs encryptCore2x (Covered Core.start Core.PairReady) CorePublic :=
-  oblivious vpaes_encrypt_core_2x (by decide +kernel) (always encrypt_core_2x_ct) fun _ _ h => h
+    ObliviousCall needs encryptCore2x (Covered Core.start Core.PairReady) CorePublic :=
+  obliviousCall vpaes_encrypt_core_2x (by decide +kernel) (always encrypt_core_2x_ct) fun _ _ h => h
 
 theorem vpaes_decrypt_core_oblivious :
-    Oblivious needs decryptCore (Covered Core.start DecryptReady) CorePublic :=
-  oblivious vpaes_decrypt_core (by decide +kernel) (always decrypt_core_ct) fun _ _ h => h
+    ObliviousCall needs decryptCore (Covered Core.start DecryptReady) CorePublic :=
+  obliviousCall vpaes_decrypt_core (by decide +kernel) (always decrypt_core_ct) fun _ _ h => h
 
 theorem vpaes_encrypt_oblivious :
-    Oblivious needs encrypt (Covered (·.cipher.start) (Single.Ready false))
+    ObliviousCall needs encrypt (Covered (·.cipher.start) (Single.Ready false))
       (Public .rdx [.rsp, .rdi, .rsi, .rdx]) :=
-  oblivious vpaes_encrypt (by decide +kernel)
+  obliviousCall vpaes_encrypt (by decide +kernel)
     (restrict encrypt_ct fun _ ⟨_, e, h⟩ => e ▸ readOnly h.valid.toValid h.bare h.valid.ptr) fun _ _ h => h
 
 theorem vpaes_decrypt_oblivious :
-    Oblivious needs decrypt (Covered (·.cipher.start) (Single.Ready true))
+    ObliviousCall needs decrypt (Covered (·.cipher.start) (Single.Ready true))
       (Public .rdx [.rsp, .rdi, .rsi, .rdx]) :=
-  oblivious vpaes_decrypt (by decide +kernel)
+  obliviousCall vpaes_decrypt (by decide +kernel)
     (restrict decrypt_ct fun _ ⟨_, e, h⟩ => e ▸ readOnly h.valid.toValid h.bare h.valid.ptr) fun _ _ h => h
 
 theorem vpaes_ctr32_encrypt_blocks_oblivious :
-    Oblivious needs ctr32EncryptBlocks (Covered (·.start) CtrReady)
+    ObliviousCall needs ctr32EncryptBlocks (Covered (·.start) CtrReady)
       (Public .rcx [.rsp, .rdi, .rsi, .rdx, .rcx, .r8]) :=
-  oblivious vpaes_ctr32_encrypt_blocks (by decide +kernel)
+  obliviousCall vpaes_ctr32_encrypt_blocks (by decide +kernel)
     (restrict ctr_ct fun _ ⟨_, e, h⟩ => e ▸ readOnly h.valid.toValid h.bare h.valid.keyPtr) fun _ _ h => h
 
 theorem vpaes_cbc_encrypt_oblivious :
-    Oblivious needs cbcEncrypt (Covered (·.mode.start) Chain.Ready)
+    ObliviousCall needs cbcEncrypt (Covered (·.mode.start) Chain.Ready)
       (Public .rcx [.rsp, .rdi, .rsi, .rdx, .rcx, .r8, .r9]) :=
-  oblivious vpaes_cbc_encrypt (by decide +kernel)
+  obliviousCall vpaes_cbc_encrypt (by decide +kernel)
     (restrict cbc_ct fun _ ⟨_, e, h⟩ => e ▸ readOnly h.valid.mode.toValid h.bare h.valid.mode.keyPtr) fun _ _ h => h
 
 end Vpaes

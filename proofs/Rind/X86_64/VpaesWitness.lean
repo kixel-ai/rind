@@ -117,13 +117,18 @@ theorem valid (dec d) : (cipher dec d).Valid dec := by
       Nat.add_sub_cancel_left]
     cases dec <;> rfl
 
-theorem live (dec) : Live (cipher dec) dec (cipher dec).start :=
-  ⟨valid .., rfl, ⟨rfl, rfl⟩, fun _ _ => rfl, rfl⟩
+/-- A core may write its caller's buffer, but not its return slot. -/
+def core (dec : Bool) : Core := ⟨(cipher dec).start, .AES_128, key⟩
 
-def core (dec) := (cipher dec).core (cipher dec).start
+theorem schedule (dec) : (core dec).Schedule ((cipher dec).keys dec) where
+  constants := (tables _ _ _ _).constants
+  rounds := by
+    obtain ⟨r, hr, hc⟩ := (valid dec _).count
+    exact (ite_eq_left ⟨r, List.mem_append_left _ hr, hc⟩).trans (congrArg some (valid dec _).rounds)
+  keysAt i hi := ((valid dec _).keysAt i hi).1.load
+  first := by cases dec <;> decide
 
-theorem ready (dec) : (core dec).Ready ((cipher dec).keys dec) :=
-  ⟨(live dec).schedule, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+theorem ready (dec) : (core dec).Ready ((cipher dec).keys dec) := ⟨schedule dec, hot _ _ _ _, rfl, rfl⟩
 
 theorem block (dec) : (cipher dec).Block dec ((cipher dec).start.vg.mem.readW 4096 128) :=
   ⟨valid .., rfl, by rw [VG.X86_64.State.load128, ite_eq_left (by exact (show InRegions ([⟨0,4096⟩] ++ stack.writes) 4096 16 by decide))]; rfl, by exact (show InRegions stack.wr 4096 16 by decide)⟩
