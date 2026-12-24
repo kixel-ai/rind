@@ -805,19 +805,19 @@ class VpaesKeyTests(unittest.TestCase):
 
     def setUp(self):
         self.bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
-        self.sources = {path: (ROOT / path).read_text() for path in (self.HOME, self.AES)}
+        self.sources = self.bindings["vpaes_sources"]()
 
     def refused(self, path, old, new):
         source = self.sources[path]
         self.assertIn(old, source)
         with self.subTest(old=old, new=new), self.assertRaisesRegex(ValueError, "only `new` may make|unsupported Rust"):
-            self.bindings["vpaes_keys"](self.sources | {path: source.replace(old, new, 1)})
+            self.bindings["vpaes_keys"]({self.HOME: self.sources[self.HOME], path: source.replace(old, new, 1)})
 
     def test_committed_rust(self):
         self.bindings["vpaes_keys"](self.sources)
         # Neither a comment nor a string is code.
-        self.bindings["vpaes_keys"](self.sources | {
-            "rind/src/x.rs": """// VpaesKey {}\n/* VpaesKey */ static X: &str = "VpaesKey { }";"""})
+        self.bindings["vpaes_keys"]({
+            self.HOME: self.sources[self.HOME], "rind/src/x.rs": """// VpaesKey {}\n/* VpaesKey */ static X: &str = "VpaesKey { }";"""})
         with self.assertRaises(ValueError):
             self.bindings["vpaes_keys"]({self.AES: self.sources[self.AES]})
 
@@ -848,6 +848,8 @@ class VpaesKeyTests(unittest.TestCase):
         for made in ("fn f() -> VpaesKey { unsafe { core::mem::zeroed() } }",
                      "fn f(x: [u8; 256]) { let k = unsafe { core::mem::transmute::<_, VpaesKey>(x) }; }",
                      "use super::vpaes_armv8::VpaesKey as Key;", "type Key = VpaesKey;",
+                     "impl Default for VpaesKey { fn default() -> Self { unsafe { core::mem::zeroed() } } }",
+                     "fn f() -> AesKey { AesKey::Vpaes(unsafe { core::mem::zeroed() }) }",
                      "macro_rules! key { () => { VpaesKey { rounds: 9 } } }"):
             self.refused(self.AES, "impl AesKey {", f"{made}\nimpl AesKey {{")
 

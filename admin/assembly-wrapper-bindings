@@ -315,6 +315,12 @@ RUST_TOKEN = re.compile(r"""//[^\n]*|/\*.*?\*/|b?r(#*)".*?"\1|[bc]?"(?:\\.|[^"\\
 VPAES = "rind/src/low/aarch64/vpaes_armv8.rs"
 
 
+def vpaes_sources():
+    """Rind's Rust by path, but for x86_64's, whose key types share these names."""
+    return {str(path.relative_to(ROOT)): path.read_text() for path in sorted((ROOT / "rind/src").rglob("*.rs"))
+            if "x86_64" not in path.parts}
+
+
 def vpaes_keys(sources):
     """Check in the Rust `sources`, by path, that only `new` makes a `VpaesKey` or a
     `VpaesDecKey`, as `Rind.Aarch64.VpaesKeyIs` says. A clone is equal, as
@@ -323,7 +329,10 @@ def vpaes_keys(sources):
     Rust lets no other module name their private fields. In theirs, nothing else
     may build or return one, or borrow one to write but to set it up or wipe it.
     Elsewhere code may name the types only to import, make or hold one or to give
-    them a trait, so none can ask for one made of raw memory."""
+    one `Ctr32`, whose method returns nothing.
+
+    This reads names and not types, so it misses a key that code makes or
+    overwrites without naming its type: through `unsafe`, or by wiping one in use."""
     keys = ("VpaesKey", "VpaesDecKey")
 
     def refuse(at, why):
@@ -349,9 +358,11 @@ def vpaes_keys(sources):
                 use = token == "use" or use and token != ";"
                 if token in keys and not (
                         use and tokens[i + 1] != "as" or tokens[i + 1:i + 4] == [":", ":", "new"]
-                        or tokens[i - 1] == "for" and tokens[i + 1] == "{"
+                        or tokens[i - 3:i] == ["impl", "Ctr32", "for"]
                         or tokens[i - 2:i] == ["Vpaes", "("] and tokens[i + 1] == ")"):
                     refuse(i, "names one")
+                if tokens[i:i + 2] == ["Vpaes", "("] and tokens[i + 2] not in keys and tokens[i + 3] != ")":
+                    refuse(i, "may hold another")
             continue
         makers = [span("fn", "new", "(", within=span("impl", key, "{")) for key in keys]
         wipes = [span("impl", "Drop", "for", key) for key in keys]
@@ -1150,9 +1161,7 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
-        # x86_64's routines have key types of their own, of the same names.
-        vpaes_keys({str(path.relative_to(ROOT)): path.read_text() for path in sorted((ROOT / "rind/src").rglob("*.rs"))
-                    if "x86_64" not in path.parts})
+        vpaes_keys(vpaes_sources())
         powers = power_calls((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())
         affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
         arm_calls = {"Sha256": sha256(), "Sha1": sha1_arm(), "RsaMont": rsa_arm(), "Argon2": argon2_arm()}

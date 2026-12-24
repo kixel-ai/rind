@@ -9,9 +9,10 @@ public import Rind.Aarch64.Aes.Funs
 
 A published theorem says which AES key a `VpaesKey` holds by the Rust that made
 it, not by the schedule it stores, whose layout is aws-lc's own.
-`admin/assembly-wrapper-bindings` checks that nothing but `new` makes one, and
 `Rind.Aarch64.VpaesFfi` proves that `new` makes one of every AES key, holding
-the schedule the routines read.
+the schedule the routines read. That nothing else in rind makes one is not a
+theorem: `admin/assembly-wrapper-bindings` checks each use of the types' names
+in the Rust.
 -/
 
 open Aeneas Aeneas.Std Result rind.vale

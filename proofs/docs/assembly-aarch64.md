@@ -171,8 +171,8 @@
   about AES, AES-GCM or HPKE states neither aws-lc's schedule layout nor the
   models it is written in. `VpaesFfi.lean` proves that such a key holds the
   schedule the routines read (`KeyIs.holds`) and that every AES key has one
-  (`KeyIs.exists`), and `admin/assembly-wrapper-bindings` checks that no other
-  Rust makes one. `GhashDispatch.lean` proves the
+  (`KeyIs.exists`). `admin/assembly-wrapper-bindings` checks that no other
+  Rust that names the types makes one. `GhashDispatch.lean` proves the
   zero-padded tail. The assembly proofs cover Linux objects. Apple's
   release targets enable crypto at compile time and omit the software key
   setup and scalar SHA-256.

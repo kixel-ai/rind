@@ -223,7 +223,9 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   regions at entry. `admin/prove lean` checks the Rust quotes and the
   calls' ABI and symbols against the callees' signatures.
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
-  its ABI register and wrapper argument to the Lean generator. For x86_64 aws-lc P-256
+  its ABI register and wrapper argument to the Lean generator. It also checks, by
+  name and not in Lean, that only `new` makes the `VpaesKey` that aarch64's AES,
+  AES-GCM and HPKE theorems speak of. For x86_64 aws-lc P-256
   it checks that both RDI and RSI receive the mutable Jacobian pointer
   and RDX receives the affine pointer. The statements
   for `bn_mulx4x_mont` and `chacha20_ctr32_ssse3_4x` take `LinuxBuild`.
