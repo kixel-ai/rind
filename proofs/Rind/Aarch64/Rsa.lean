@@ -1,13 +1,14 @@
 module
 public import Rind.PanicFree
-public import Rind.Aarch64.RsaLoad
+public import Rind.Aarch64.RsaOaepApi
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.aarch64.rsa
 
 /-!
-# RSA verification, loading and signing on aarch64
+# RSA verification, loading, signing and OAEP on aarch64
 
-The signature API's RSA verification, key-pair loading and SHA-2 signing, which
+The signature API's RSA verification, key-pair loading and SHA-2 signing, and
+OAEP's encryption and decryption with SHA-256, which
 `admin/prove` writes from x86_64's proofs: `posint` over aws-lc's
 `bn_mul_mont`, whose Montgomery products `mont_products` proves at every
 width from the Lean dispatch proof, with `R² mod n` from
@@ -88,6 +89,38 @@ theorem rsa4096_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
       Pkcs1SignedValid .sha256 N D message r ⦄ :=
   rsa_pkcs1_sha256_sign_spec h hb kp N E D P Q DP DQ QINV hkp hPp hQp
     (rsa4096_factor_words hkp hN hP hQ) message hm
+
+/-! ## OAEP with SHA-256 -/
+
+/-- `EncryptingKey::encrypt` with any loaded key bound to `OAEP_SHA256`: RFC
+8017's ciphertext for the seed drawn, or the length or randomness error. -/
+theorem rsa_oaep_sha256_encrypt_spec (h : Runs) (hb : Sha256Blocks) (hfill : getrandom.Returns 32#usize)
+    (key : high.rsa.VerifyingKey) (encoding : high.signature.Buffer 1088#usize)
+    (N E : Nat) (hk : KeyLoaded key N E) (message label : Slice U8) (hl : label.length ≤ maxInput) :
+    high.oaep.EncryptingKey.encrypt ⟨key, high.oaep.OAEP_SHA256, encoding⟩ message label ⦃ r =>
+      match r with
+      | .Ok c => rsa.high.oaep.Ciphertext.Insts.CoreConvertAsRefSliceU8.as_ref c ⦃ s =>
+          OaepEncrypted N E sha256.hash 32#usize (bv label.val) (bv message.val) (.Ok (bv s.val)) ⦄
+      | .Err e => OaepEncrypted N E sha256.hash 32#usize (bv label.val) (bv message.val) (.Err e) ⦄ :=
+  rsa_oaep_encrypt_spec h (L := 32#usize) (sha256_hashSpec hb) sha256_ctx_new_spec sha256_zeroed_output_spec
+    (by decide) maxInput_ge hfill ⟨key, high.oaep.OAEP_SHA256, encoding⟩ rfl N E hk message label hl
+
+/-- `DecryptingKey::decrypt` with an RSA-2048 key bound to `OAEP_SHA256`: RFC
+8017's decryption with `c^d mod n`, or `DecryptFailed` where it refuses. -/
+theorem rsa2048_oaep_sha256_decrypt_spec (h : Runs) (hb : Sha256Blocks)
+    (key : high.rsa.SigningKey) (pub : high.rsa.VerifyingKey) (encoding : high.signature.Buffer 1088#usize)
+    (N E D P Q DP DQ QINV : Nat)
+    (hkp : RsaKeyPairOf ⟨key, ⟨pub⟩⟩ N E D P Q DP DQ QINV)
+    (hPp : P.Prime) (hQp : Q.Prime) (hN : N.size = 2048) (hP : P.size ≤ 1024) (hQ : Q.size ≤ 1024)
+    (ciphertext label : Slice U8) (hl : label.length ≤ maxInput) :
+    high.oaep.DecryptingKey.decrypt ⟨key, ⟨pub, high.oaep.OAEP_SHA256, encoding⟩⟩ ciphertext label ⦃ r =>
+      match r with
+      | .Ok m => rsa.high.oaep.Plaintext.Insts.CoreConvertAsRefSliceU8.as_ref m ⦃ s =>
+          OaepDecryptedValid N D sha256.hash 32 (bv label.val) (bv ciphertext.val) (.Ok (bv s.val)) ⦄
+      | .Err e => OaepDecryptedValid N D sha256.hash 32 (bv label.val) (bv ciphertext.val) (.Err e) ⦄ :=
+  rsa_oaep_decrypt_valid_spec h (sha256_hashSpec hb) sha256_ctx_new_spec sha256_zeroed_output_spec
+    (by decide) maxInput_ge hb.held ⟨key, ⟨pub, high.oaep.OAEP_SHA256, encoding⟩⟩ rfl
+    N E D P Q DP DQ QINV hkp hPp hQp (rsa2048_factor_words hkp hN hP hQ) ciphertext label hl
 
 /-! ## RSA key loading and verification never panic -/
 

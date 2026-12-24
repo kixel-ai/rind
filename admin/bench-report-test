@@ -1165,6 +1165,10 @@ class Verified(unittest.TestCase):
         entry = self.entry(operations='["sha256-updates/1B", "sha256-updates/16B"]', arch='"armv7"')
         self.assertEqual(len(self.load(entry)), 1)
 
+    def test_accepts_weekly_rsa_oaep_rows(self):
+        entry = self.entry(operations='["rsa2048-oaep-sha256-encrypt", "rsa2048-oaep-sha256-decrypt"]', cpu=None)
+        self.assertEqual(len(self.load(entry)), 1)
+
     def test_refuses_what_names_nothing(self):
         for fields in [
             {"library": '"rustls"'},
@@ -1438,6 +1442,23 @@ class Verified(unittest.TestCase):
         self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
         self.assertIsNone(br.proof_for(table, "rind", row, host | {"os": "macOS"}))
         self.assertIsNone(br.proof_for(table, "rind", row, host | {"rind_cpu": {"cpuid": cpu | {"sha2": 0}}}))
+
+    def test_aarch64_rsa_oaep_is_assumed_on_linux(self):
+        table = br.load_verified()
+        since = "af80bcb3e23d33333fb5cbefc80b8ad8938328b5"
+        cpu = {"aes": 1, "pmull": 1, "sha2": 1}
+        host = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}, "main": since}
+        for step, load in [("encrypt", "encrypting"), ("decrypt", "decrypting")]:
+            row = br.row_name(f"rsa2048-oaep-sha256-{step}/{{lib}}")
+            with self.subTest(row=row):
+                proof = br.proof_for(table, "rind", row, host)
+                self.assertIsNotNone(proof)
+                self.assertEqual(br.status_of(proof), "assumed")
+                # The benchmark's own loader, from PKCS#1.
+                self.assertIn(f"rind.aarch64.rsa_oaep_{load}_from_pkcs1_closed", proof["theorems"])
+                self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
+                self.assertIsNone(br.proof_for(table, "rind", row, host | {"os": "macOS"}))
+                self.assertIsNone(br.proof_for(table, "rind", row, host | {"rind_cpu": {"cpuid": cpu | {"sha2": 0}}}))
 
     def test_p521_earns_its_tick_only_when_measured_since_its_proof(self):
         # The proven comb and twin multiplication first ran in kixel-ai/rind#1551.

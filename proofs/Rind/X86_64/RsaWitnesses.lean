@@ -120,23 +120,17 @@ private theorem emptyBound : emptyBytes.length ≤ maxInput := by
 -- BEGIN padding
 private abbrev oaepBuffer := (Array.repeat 256#usize 0#u8).to_slice
 
-private theorem sha256Output :
-    high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.zeroed_output
-      ⦃ d => outLen d.algorithm = 32 ⦄ := by
-  simp [high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.ALGORITHM,
-    high.digest.SHA256, high.digest.Digest.zeroed, outLen]
-
 theorem oaepEncode (h : Sha256Checks) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% encode_oaep_spec := by
   refine ⟨_, _, _, _, _, _, _, _, _, _, sha256_hashSpec (sha256Blocks h), sha256_ctx_new_spec,
-    sha256Output, by decide, maxInput_ge, _, mid.rng.SystemRandom.Insts.RindMidRngRandomSource, (),
+    sha256_zeroed_output_spec, by decide, maxInput_ge, _, mid.rng.SystemRandom.Insts.RindMidRngRandomSource, (),
     oaepBuffer, by decide +kernel, emptyBytes, emptyBytes, emptyBound, ?_, trivial⟩
   intro src hsrc _
   exact oaep_seed_draw hf src (by rw [hsrc]; decide +kernel)
 
 theorem oaepDecode (h : Sha256Checks) : hypotheses_of% decode_oaep_spec :=
   ⟨_, _, _, _, _, _, _, _, _, _, sha256_hashSpec (sha256Blocks h), sha256_ctx_new_spec,
-    sha256Output, by decide, maxInput_ge, h.2.1, oaepBuffer, emptyBytes, oaepBuffer,
+    sha256_zeroed_output_spec, by decide, maxInput_ge, h.2.1, oaepBuffer, emptyBytes, oaepBuffer,
     by decide +kernel, emptyBound, by decide +kernel, trivial⟩
 
 theorem pssEncode (h : Sha256Checks) (hf : getrandom.Returns 32#usize) :
@@ -290,19 +284,29 @@ private theorem pairOf : RsaKeyPairOf pair modulus 5 d p q dp dq iqmp := by
 -- aarch64: theorem oaepEncrypt (h : Runs) (hc : Sha256Checks) (hf : getrandom.Returns 32#usize) :
 -- aarch64:     hypotheses_of% rsa_oaep_encrypt_spec :=
 -- aarch64:   ⟨_, _, _, _, _, _, _, _, _, h, 32#usize, sha256_hashSpec (sha256Blocks hc), sha256_ctx_new_spec,
--- aarch64:     sha256Output, by decide, maxInput_ge, hf, oaepKey, rfl, modulus, 5, loaded,
+-- aarch64:     sha256_zeroed_output_spec, by decide, maxInput_ge, hf, oaepKey, rfl, modulus, 5, loaded,
 -- aarch64:     emptyBytes, emptyBytes, emptyBound, trivial⟩
 
 -- aarch64: theorem oaepDecrypt (h : Runs) (hc : Sha256Checks) : hypotheses_of% rsa_oaep_decrypt_spec :=
 -- aarch64:   ⟨_, _, _, _, _, _, _, _, _, h, 32, sha256_hashSpec (sha256Blocks hc), sha256_ctx_new_spec,
--- aarch64:     sha256Output, by decide, maxInput_ge, hc.2.1, ⟨privateKey, oaepKey⟩, rfl,
+-- aarch64:     sha256_zeroed_output_spec, by decide, maxInput_ge, hc.2.1, ⟨privateKey, oaepKey⟩, rfl,
 -- aarch64:     _, _, _, _, _, _, _, _, pairOf, Or.inl rfl, oaepBuffer, emptyBytes, emptyBound, trivial⟩
 
 -- aarch64: theorem oaepDecryptValid (h : Runs) (hc : Sha256Checks) : hypotheses_of% rsa_oaep_decrypt_valid_spec :=
 -- aarch64:   ⟨_, _, _, _, _, _, _, _, _, h, 32, sha256_hashSpec (sha256Blocks hc), sha256_ctx_new_spec,
--- aarch64:     sha256Output, by decide, maxInput_ge, hc.2.1, ⟨privateKey, oaepKey⟩, rfl,
+-- aarch64:     sha256_zeroed_output_spec, by decide, maxInput_ge, hc.2.1, ⟨privateKey, oaepKey⟩, rfl,
 -- aarch64:     _, _, _, _, _, _, _, _, pairOf, rind.spec.rsa.prime1024P_prime, rind.spec.rsa.prime1024Q_prime,
 -- aarch64:     Or.inl rfl, oaepBuffer, emptyBytes, emptyBound, trivial⟩
+
+-- aarch64: theorem oaepSha256Encrypt (h : Runs) (hc : Sha256Checks) (hf : getrandom.Returns 32#usize) :
+-- aarch64:     hypotheses_of% rsa_oaep_sha256_encrypt_spec :=
+-- aarch64:   ⟨h, sha256Blocks hc, hf, publicKey, oaepKey.encoding, modulus, 5, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
+
+-- aarch64: theorem oaepSha256Decrypt2048 (h : Runs) (hc : Sha256Checks) :
+-- aarch64:     hypotheses_of% rsa2048_oaep_sha256_decrypt_spec :=
+-- aarch64:   ⟨h, sha256Blocks hc, privateKey, publicKey, oaepKey.encoding, _, _, _, _, _, _, _, _, pairOf,
+-- aarch64:     rind.spec.rsa.prime1024P_prime, rind.spec.rsa.prime1024Q_prime,
+-- aarch64:     by decide +kernel, by decide +kernel, by decide +kernel, oaepBuffer, emptyBytes, emptyBound, trivial⟩
 
 -- aarch64: theorem rsaSignApi (h : Runs) (hc : Sha256Checks) : hypotheses_of% rsa_pkcs1_sha256_sign_spec :=
 -- aarch64:   ⟨h, sha256Blocks hc, pair, _, _, _, _, _, _, _, _, pairOf, rind.spec.rsa.prime1024P_prime, rind.spec.rsa.prime1024Q_prime,
@@ -362,14 +366,14 @@ theorem oaepEncrypt (hc : SignatureChecks) (hi : IfmaCheckReturns) (hf : getrand
     hypotheses_of% rsa_oaep_encrypt_spec := by
   obtain ⟨h, hb, pk, N, E, hk, hp, hi, m, _, hm, _⟩ := rsaPkcs1 hc hi
   exact ⟨_, _, _, _, _, _, _, _, _, h, 32#usize, sha256_hashSpec hb, sha256_ctx_new_spec,
-    sha256Output, by decide, maxInput_ge, hf, ⟨pk.key, high.oaep.OAEP_SHA256, ⟨Array.repeat 1088#usize 0#u8, 0#usize⟩⟩, rfl,
+    sha256_zeroed_output_spec, by decide, maxInput_ge, hf, ⟨pk.key, high.oaep.OAEP_SHA256, ⟨Array.repeat 1088#usize 0#u8, 0#usize⟩⟩, rfl,
     N, E, hk, hp, hi, m, m, hm, trivial⟩
 
 theorem oaepDecryptValid (hc : SignatureChecks) (hi : IfmaCheckReturns) :
     hypotheses_of% rsa_oaep_decrypt_valid_spec := by
   obtain ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, hPp, hQp, hn, hcrt, m, hm, _⟩ := rsaSign hc hi
   exact ⟨_, _, _, _, _, _, _, _, _, h, 32, sha256_hashSpec hb, sha256_ctx_new_spec,
-    sha256Output, by decide, maxInput_ge, hc.2.2.2.2.1, t, ht, hi,
+    sha256_zeroed_output_spec, by decide, maxInput_ge, hc.2.2.2.2.1, t, ht, hi,
     ⟨kp.key, ⟨kp.public.key, high.oaep.OAEP_SHA256, ⟨Array.repeat 1088#usize 0#u8, 0#usize⟩⟩⟩, rfl,
     N, E, D, P, Q, DP, DQ, IQ, hk, hPp, hQp, hn, hcrt, oaepBuffer, m, hm, trivial⟩
 
