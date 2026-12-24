@@ -34,8 +34,8 @@ PQ_SIGN_ONLY = re.compile(r"mldsa_(decompose|poly_use_hint|polyz_unpack)|mldsa_p
 # What a file under `rind/src/mid` or `rind/src/high` is for, by its stem.
 # Anything not listed here is Phase 1: a primitive or encoding a TLS stack
 # reaches. The Phase 2 ones are reached by no TLS handshake.
-MID_PHASE2 = re.compile(r"^(portable/)?(argon2|blake2b|pbkdf2_vg)\.rs$")
-HIGH_PHASE2 = re.compile(r"^(argon2|pbkdf2|hmac_drbg)(\.rs|/)")
+MID_PHASE2 = re.compile(r"^(portable/)?pbkdf2_vg\.rs$")
+HIGH_PHASE2 = re.compile(r"^(pbkdf2|hmac_drbg)(\.rs|/)")
 # The ML-DSA and SLH-DSA keys sit in Phase 1 whole, with the `mid` code that
 # expands and checks them, because their `from_pkcs8` loaders are methods inside
 # the files and `rind-rustls` reaches them when any crate in the build turns on
@@ -68,8 +68,6 @@ LEAN_MODEL = re.compile(
     r"|AesModesBytes|AesKw|CryptolAesKw|HaclAes|HaclHpke|Rsa|Ed25519|HaclEd25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|HaclP256|AfpSec1|HaclRfc8439|S2nMlKem"
     r"|HaclHashSpec|HolInverseMod|HolSha1|HolX25519|Hacl/RsaPss)\.lean$"
     r"|/(SignatureBuffer|RsaOaepApi|GcmKey|AesGcmModel|AesGcmBytes)\.lean$"
-    r"|/Argon2/(Spec|TraversalSpec|MixingSpec|BlakeSpec|HaclBlake2|HashSpec|BlockSpec|Wipe|Api|Derive|Backend)\.lean$"
-    r"|/(X86_64|Aarch64)/Argon2\.lean$"
 )
 LEAN_AXIOMS = "Lean TCB: files that state axioms"
 LEAN_MODELS = "Lean TCB: hand models, ISA models, and transliterated specs"
@@ -159,8 +157,8 @@ def classify(f):
                 layer, tail = "`low` shared files", "/".join(rest[1:])
             if PQ.search(tail) and not PQ_SIGN_ONLY.search(tail):
                 return "1", f"{layer}: ML-DSA kernels key loading reaches"
-            if PQ.search(tail) or re.search(r"(^|/)argon2(_\w+)?\.rs$", tail):
-                return "2", f"{layer}: ML-DSA signing and verifying, and Argon2, kernels"
+            if PQ.search(tail):
+                return "2", f"{layer}: ML-DSA signing and verifying kernels"
             return "1", f"{layer}"
         if rest[0] == "mid":
             name = "/".join(rest[1:])

@@ -79,7 +79,6 @@ public import Rind.Aarch64.Sha3Witnesses
 public import Rind.Aarch64.XWingWitnesses
 import all Rind.Aarch64.Aes.FunsExternal
 import all Rind.Aarch64.ChaCha20.FunsExternal
-public import Rind.Argon2Neon.Axioms
 public import Rind.Aarch64.Md5
 public import Rind.Aarch64.PanicFree
 import Rind.Aarch64.Generated.CompareBytes

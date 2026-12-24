@@ -360,7 +360,7 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
-The AArch64 inventory has 324 instruction-form rows, all marked `sail`.
+The AArch64 inventory has 321 instruction-form rows, all marked `sail`.
 [SailCall.lean](../Rind/Aarch64/SailCall.lean) turns a terminating RindIsa run
 of any placed, call-free function into the machine's own Sail run through RET
 (`LoadedCode.paired`). `SailRun` in
@@ -373,11 +373,11 @@ correctness and constant-time theorems. An inline block has no RET, so
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
 AArch64 routine it binds. For a call built from a `CallDesc`,
 `registered_sail_program%` returns only a function and `registered_sail_block%`
-only an inline block. The `aapcs64_call` rules for Argon2's compressors, the
-AES instructions' blocks, key schedules, CTR and CBC, both GHASHes, the one-pass
-short AES-GCM routines, the eight-way AES-192-GCM kernels, P-521's comb row
-select, the 16-byte comparison, the P-256 and P-384 mixed additions, ML-DSA's
-inner products, SHA-256 and ChaCha20-Poly1305 read these runs, and the generated
+only an inline block. The `aapcs64_call` rules for the AES instructions'
+blocks, key schedules, CTR and CBC, both GHASHes, the one-pass short AES-GCM
+routines, the eight-way AES-192-GCM kernels, P-521's comb row select, the
+16-byte comparison, the P-256 and P-384 mixed additions, ML-DSA's inner
+products, SHA-256 and ChaCha20-Poly1305 read these runs, and the generated
 `ct_compare_bytes` axiom comes from them.
 
 [SailLink.lean](../Rind/Aarch64/SailLink.lean) builds the machines that show those

@@ -65,7 +65,6 @@ const MODELS: &[&str] = &[
     "xwing-encaps",
     "xwing-decaps",
     "gcm-kernels",
-    "argon-block",
     "poly-words",
     "der-model",
     "pshufb",
@@ -81,7 +80,6 @@ const PORTABLE_MODELS: &[&str] = &[
     "hkdf-model",
     "pbkdf2-model",
     "hp-model",
-    "argon2-model",
 ];
 
 /// Requests served by the executable of the microcontroller's translation.

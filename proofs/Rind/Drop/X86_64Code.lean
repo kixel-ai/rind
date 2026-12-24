@@ -241,8 +241,8 @@ def layout (size al : Nat) : List Op := [.imm .rsi (.ofNat 32 size), .imm .rdx (
 /-- Goes to `out` if the quadword `off` past `%rbx`, which it loads, is zero. -/
 def loads (r : Reg64) (off : Nat) (out : Op) : List Op := [.get r .rbx off, .testq r, out]
 
-/-- The drop of an Argon2 secret or a PKCS#8 document: what its own drop left,
-which is nothing, is freed again. -/
+/-- The drop of a PKCS#8 document: what its own drop left, which is nothing, is
+freed again. -/
 def boxedBytes (entry ty : String) : Fun where
   name := "drop_" ++ entry
   body := [.push .rbx, .mov .rbx .rdi, .callGot (dropOf ty 0).name] ++ loads .rdi 0 (.je (.here 0)) ++
@@ -535,7 +535,7 @@ def entries : List Entry :=
     "kem_seed_512", "kem_seed_768", "kem_seed_1024", "kem_seed_xwing", "kem_shared_secret_512",
     "kem_shared_secret_768", "kem_shared_secret_1024", "kem_shared_secret_xwing", "ml_dsa_seed",
     "private", "sec1", "secret",
-    "aead_key", "gcm_key", "hpke_recipient", "hpke_sender", "argon2_secret", "pkcs8",
+    "aead_key", "gcm_key", "hpke_recipient", "hpke_sender", "pkcs8",
     "ml_dsa_key_pair_44", "ml_dsa_key_pair_65", "ml_dsa_key_pair_87",
     "boxed_ml_dsa_44", "boxed_ml_dsa_65", "boxed_ml_dsa_87", "boxed_rsa_key_pair",
     "kem_encapsulation_key_512", "kem_encapsulation_key_768", "kem_encapsulation_key_1024", "kem_encapsulation_key_xwing",
@@ -687,17 +687,7 @@ def code : List Fun :=
        .label 4, .not, .imm .rsi 1152, .free, .mask 0x1003d0, .jne (.here 5), .pop .rbx, .pop .r14, .jmp (.sym avx2),
        .label 5, .pop .rbx, .pop .r14, .jmp (.sym sse2), .label 6, .mov .rbx .rdi, .call detect, .mov .rdi .rbx,
        .jmp (.here 4), .label 7, .mov .r14 .rdi, .call detect, .mov .rdi .r14, .jmp (.here 0)] },
-   boxedBytes "argon2_secret" "rind::high::argon2::Secret",
    boxedBytes "pkcs8" "rind::high::signature::Pkcs8",
-   { name := "<rind::high::argon2::Secret as core::ops::drop::Drop>::drop",
-     body := [.push .r15, .push .r14, .push .rbx, .mov .rbx .rdi, .get .r14 .rdi 0, .get .r15 .rdi 8, .clear .rdi 0,
-       .testq .r14, .je (.here 3), .load features, .test, .je (.here 7), .label 0, .not, .mov .rdi .r14,
-       .mov .rsi .r15, .mask 0x1003d0, .jne (.here 1), .call avx2, .testq .r15, .jne (.here 2), .jmp (.here 3),
-       .label 1, .call sse2, .testq .r15, .je (.here 3), .label 2, .imm .rdx 1, .mov .rdi .r14, .mov .rsi .r15,
-       .callGot dealloc, .label 3, .load features, .test, .je (.here 6), .label 4, .not, .imm .rsi 16, .mov .rdi .rbx,
-       .mask 0x1003d0, .jne (.here 5), .pop .rbx, .pop .r14, .pop .r15, .jmp (.sym avx2), .label 5, .pop .rbx,
-       .pop .r14, .pop .r15, .jmp (.sym sse2), .label 6, .call detect, .jmp (.here 4), .label 7, .call detect,
-       .jmp (.here 0)] },
    { name := "<rind::high::signature::Pkcs8 as core::ops::drop::Drop>::drop",
      body := [.push .r15, .push .r14, .push .rbx, .mov .rbx .rdi, .get .r14 .rdi 0, .get .r15 .rdi 8, .clear .rdi 0,
        .testq .r14, .je (.here 3), .load features, .test, .je (.here 7), .label 0, .not, .mov .rdi .r14,

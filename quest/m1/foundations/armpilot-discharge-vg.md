@@ -24,13 +24,12 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
   stays in HOL Light.
 - `admin/linked-words` checks the image assumptions against rind's own link.
 
-`aapcs64_call.rsamont`, `aes`, `aesgcm`, `aesgcmshort`, `argon2`, `ghashneon`,
+`aapcs64_call.rsamont`, `aes`, `aesgcm`, `aesgcmshort`, `ghashneon`,
 `ghashpmull`, `pointselect`, `compare`, `mixadd`, `mldsa`, `chacha20poly1305`,
 `sha1`, `sha256` and `vpaes` read Sail runs, and the generated `ct_compare_bytes`
 axiom comes from them. RindIsa's instruction semantics are no longer trusted for
 RSA's Montgomery products, the eight-way AES-192-GCM kernels, short AES-GCM
-messages, aws-lc's VPAES key setup, single blocks, CTR and CBC, Argon2's
-compressors, either GHASH's key setup and block hashing (`gcm_init_*` and
+messages, aws-lc's VPAES key setup, single blocks, CTR and CBC, either GHASH's key setup and block hashing (`gcm_init_*` and
 `gcm_ghash_*`), P-521's comb row select (`bignum_aff_point_select_p521_neon`),
 the P-256 and P-384 mixed additions, ML-DSA's three inner products, the
 comparisons behind `ct_equal`, aws-lc's NEON ChaCha20-Poly1305, or any SHA-256
@@ -43,7 +42,7 @@ contracts VG proves over its own `Exec`.
 that every call `aesgcm` admits has an entry state, a loaded machine in that
 state, which `SailRun` is vacuous without, and a readback. In
 `Aapcs64Proof.lean`, `sail_possible` proves the same of every `CallDesc.sail`
-call, such as SHA-256's and Argon2's, and `words_possible` of every `CallDesc.words` call,
+call, such as SHA-256's, and `words_possible` of every `CallDesc.words` call,
 such as SHA-1's and `bn_mul_mont`'s. That needed a bound on the slices, below 2^63 bytes in total: no memory
 holds the 2^64 - 64 bytes the axioms used to allow beside the scalar routine's
 144-byte frame or the four lanes' state.

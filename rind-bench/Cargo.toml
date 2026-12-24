@@ -15,7 +15,6 @@ rind = { path = "../rind" }
 [dev-dependencies]
 rind-bench-common = { path = "../rind-bench-common" }
 aes-gcm = "0.11"
-argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
 aws-lc-rs = { version = "1.19", features = ["non-fips"], default-features = false }
 chacha20poly1305 = "0.11"
 ed25519-dalek = { version = "3", features = ["alloc", "pkcs8", "rand_core"] }
@@ -84,10 +83,6 @@ rustls-openssl = { version = "0.4", default-features = false }
 
 [features]
 __bench_openssl = []
-
-[[bench]]
-name = "argon2"
-harness = false
 
 [[bench]]
 name = "x25519"

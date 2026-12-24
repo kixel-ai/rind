@@ -43,7 +43,6 @@
    "ed25519-dalek": "3.0.0",
    "x25519-dalek": "3.0.0",
    "hpke": "0.15.2",
-   "argon2": "0.6.0",
    "slh-dsa": "0.2.0"
   },
   "graviola": {
@@ -4309,42 +4308,6 @@
    "library": "rustcrypto",
    "id": "xwing-decaps/rustcrypto",
    "ns": 159180.0
-  },
-  {
-   "operation": "argon2id-16MiB-t1-p1/{lib}",
-   "library": "openssl",
-   "id": "argon2id-16MiB-t1-p1/openssl",
-   "ns": 7345500.0
-  },
-  {
-   "operation": "argon2id-16MiB-t1-p1/{lib}",
-   "library": "rind",
-   "id": "argon2id-16MiB-t1-p1/rind",
-   "ns": 6360600.0
-  },
-  {
-   "operation": "argon2id-16MiB-t1-p1/{lib}",
-   "library": "rustcrypto",
-   "id": "argon2id-16MiB-t1-p1/rustcrypto",
-   "ns": 6101300.0
-  },
-  {
-   "operation": "argon2id-64MiB-t3-p4/{lib}",
-   "library": "openssl",
-   "id": "argon2id-64MiB-t3-p4/openssl",
-   "ns": 107830000.0
-  },
-  {
-   "operation": "argon2id-64MiB-t3-p4/{lib}",
-   "library": "rind",
-   "id": "argon2id-64MiB-t3-p4/rind",
-   "ns": 81183000.0
-  },
-  {
-   "operation": "argon2id-64MiB-t3-p4/{lib}",
-   "library": "rustcrypto",
-   "id": "argon2id-64MiB-t3-p4/rustcrypto",
-   "ns": 90643000.0
   },
   {
    "operation": "dit-per-call/aes128-gcm/{lib}/32B",

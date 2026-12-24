@@ -216,9 +216,6 @@ while ((${#stack[@]} > 0)); do
         Mcu.*) echo Mcu Der ;;
         Der.*) echo Der ;;
         ReuseCache.*) echo ReuseCache ;;
-        Argon2.*) echo Argon2 ;;
-        Argon2Avx2.*) echo Argon2Avx2 ;;
-        Argon2Neon.*) echo Argon2Neon ;;
         *)
             echo "admin/lean-translations: $module is neither in proofs/ nor a translation" >&2
             exit 1

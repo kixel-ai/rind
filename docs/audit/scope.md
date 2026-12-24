@@ -24,8 +24,8 @@ shape the second.
   caller's bytes reach first, the `rind-rustls` provider boundary, and the
   formal-verification trusted computing base (what a proof assumes rather than
   proves).
-- **Phase 2** is the rest of what rind publishes: ML-DSA, SLH-DSA,
-  Argon2id, PBKDF2, and the other adapters.
+- **Phase 2** is the rest of what rind publishes: ML-DSA, SLH-DSA, PBKDF2,
+  and the other adapters.
 
 The ML-DSA and SLH-DSA PKCS#8 loaders are in Phase 1: `rind-rustls` enables
 rind's `ml-dsa` feature and loads every PKCS#8 key through rind, so a hostile
@@ -201,9 +201,6 @@ from the same host. rind's promises are the four in
 error, never a panic or an unbounded cost; secret-dependent code is constant
 time; results are correct; and keys, keyed state, and heap scratch derived
 from a private key are wiped. A finding against any of the four is a finding.
-The constant-time rule has one exception: Argon2id's data-dependent addressing
-after the first half of its first pass, which RFC 9106 specifies.
-rind declassifies each such index, so ctgrind checks the rest of Argon2id.
 
 Outside it, as docs/audit/overview.md lists: fault injection, power and electromagnetic
 analysis, speculative execution beyond the constant-time rule, a compromised
@@ -322,8 +319,7 @@ For both phases:
 - Performance.
 
 Phase 1 also leaves out Phase 2's code, apart from the PKCS#8 loaders above:
-the ML-DSA signing and verifying kernels, Argon2id, PBKDF2, and the other
-adapters.
+the ML-DSA signing and verifying kernels, PBKDF2, and the other adapters.
 
 ## What an engagement delivers
 

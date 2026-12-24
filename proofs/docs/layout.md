@@ -49,26 +49,6 @@
   the contract its proofs, `Rind/ReuseCache.lean`, take for its atomics and
   cell. Both are private to the modules that define a key's cache invariant,
   as `Rind/ReuseCacheTest.lean` checks.
-- `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
-  `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU guards,
-  allocator and standard library in `{Types,Funs}External.lean`, and the
-  scalar destination dispatch in `Block.lean`. `Wipe.lean` models the scratch
-  wipe. `Backend.lean` ties the API to the target implementations in
-  `Rind/<Arch>/Argon2.lean`. The trusted specifications
-  are `Spec.lean` for the reference area, `MixingSpec.lean` and `BlockSpec.lean`
-  for compression, `HashSpec.lean` and `HaclBlake2.lean`, HACL\*'s BLAKE2b, for
-  the hashes, and `TraversalSpec.lean` for the matrix and tag. `Axioms.lean`
-  checks the proofs' axiom dependencies.
-- `Rind/Argon2Avx2/` proves the register rounds against the scalar
-  permutation. `Rind/X86_64/Argon2Avx2*.lean` proves the complete program,
-  its leakage contract and its SysV frame. `Argon2Avx2/Axioms.lean`
-  checks the dependencies through dispatch.
-- `Rind/Argon2Avx512/`: the register rounds and block layout, with axiom
-  checks for the complete `Rind/X86_64/Argon2Avx512*.lean` program.
-- `Rind/Argon2Ssse3/`: the register round and block layout, with axiom
-  checks for the complete `Rind/X86_64/Argon2Ssse3*.lean` program.
-- `Rind/Argon2Neon/`: the extracted constructor, CPU feature token
-  and axiom checks for the `Rind/Aarch64/Argon2*.lean` assembly proofs.
 - `Rind/<Arch>/S2nBignum.lean` and its family modules (`S2nCurve25519`,
   `S2nNist`, `S2nRsa`, `S2nSha3`, ...), `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and

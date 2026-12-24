@@ -382,15 +382,14 @@ def newtype(module, name):
     return array, int(align[1])
 
 
-def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="", aliases=None, types=None,
+def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="", aliases=None,
                   words=None, **extra):
     """Describe a function whose last statement calls a naked routine, or that
     routine itself, which Rust then calls with its parameters.
 
     Return the statements before that call for the caller to account for.
-    `family` is the Lean namespace of a translation with its own, `aliases` the
-    types whose names the caller has checked, and `types` the modules of the
-    structs it has checked are imported. `words` names a Lean `Object` that a
+    `family` is the Lean namespace of a translation with its own, and `aliases` the
+    types whose names the caller has checked. `words` names a Lean `Object` that a
     check of its own compares with the symbol, and its statics if any. `extra`
     gives the fields that no Rust decides, only what the routine's proof counts on."""
     fn, callee = rust.function(module, name), rust.function(module, symbol)
@@ -436,23 +435,17 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
         parameter, ty = p["name"], resolve(p["ty"])
         if ty.startswith("&"):
             mut, target = re.fullmatch(r"&(mut\b)? ?(.+)", ty).groups()
-            fresh = re.fullmatch(r"MaybeUninit<(\w+)>", target)
             # The routine takes a pointer to a slice's elements, or to the whole of anything else.
             several = re.fullmatch(r"\[(\w+|\[\w+;\d+\])\]", target)
-            held = next((match[1] for match in (fresh, several) if match), target)
+            held = several[1] if several else target
             array, align = held, 1
             if re.fullmatch(r"[A-Z]\w*", held):
-                array, align = newtype((types or {}).get(held, module), held)
+                array, align = newtype(module, held)
             elem, sizes = re.fullmatch(r"\[*(\w+)((?:;\d+\])*)", array).groups()
             sizes = [int(size) for size in re.findall(r"\d+", sizes)]
             row = sizes[0] if len(sizes) == (1 if several else 2) else None
             if elem not in Call.SCALARS or len(sizes) != (0 if several else 1) + bool(row):
                 raise ValueError(f"{path}: unsupported Rust wrapper binding for {parameter}: {ty}")
-            if fresh:
-                expect(name, (mut, rust.imports(module, "core::mem", "MaybeUninit")), ("mut", True))
-                size = Call.SCALARS[elem][1] * sizes[0] * (sizes[1] if row else 1)
-                forms[f"{parameter}.as_mut_ptr()", pointer(mut, held)] = ("out", size, align)
-                continue
             operand = "mut" if mut else "ref", parameter, align
             if not several:
                 params[parameter] = (elem, sizes[0] * (sizes[1] if row else 1), row)
@@ -874,21 +867,6 @@ def rsa_arm():
     return {"mulMont": call}, {"mulMont": ["(hk : 2 ≤ m.length)"]}
 
 
-def argon2_arm():
-    """Describe Argon2's compression, whose code keeps 2 KiB and, without SHA3, ten registers on the stack."""
-    module = rust.parse((ROOT / "rind/src/low/aarch64/argon2.rs").read_text(), "aarch64")
-    block = "generic::argon2", "Argon2Block"
-    expect("Argon2Block", rust.imports(module, "crate::low::" + block[0], block[1]), True)
-    types = {"Argon2Block": rust.parse((ROOT / "rind/src/low/generic/argon2.rs").read_text(), "aarch64")}
-    calls = {}
-    for symbol, stack in ("sha3", 2048), ("neon", 2128):
-        for mode in ("set", "xor"):
-            checks, calls[symbol + mode.capitalize()] = function_call(
-                module, "rind::low::aarch64::argon2", f"{symbol}_{mode}", symbol, stack=stack, unsafe=True, types=types)
-            expect(symbol, checks, [])
-    return calls, {}
-
-
 def aes():
     """Describe the AES instructions' routines, which macros write: single
     blocks and key inversions, which Rust calls directly, then the wrappers."""
@@ -1091,7 +1069,7 @@ def main():
     try:
         powers = power_calls((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())
         affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
-        arm_calls = {"Sha256": sha256(), "Sha1": sha1_arm(), "RsaMont": rsa_arm(), "Argon2": argon2_arm()}
+        arm_calls = {"Sha256": sha256(), "Sha1": sha1_arm(), "RsaMont": rsa_arm()}
         sha2_calls, rsa_calls = sha2(), rsa()
         compare_blocks = {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
         point_calls = {arch: pointwise(hol, arch) for arch in ("aarch64", "x86_64")}

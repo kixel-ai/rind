@@ -376,42 +376,6 @@ def mulMontCall (z x y m : Slice U64) (n0 : U64)
     limit := some (2 ^ 64)
     onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
-def sha3SetCall (x y : Std.Array U64 128#usize) :=
-  CallDesc.sail (low.aarch64.argon2.sha3_set x y)
-    (registered_sail_program% "rind::low::aarch64::argon2::sha3") {
-    args := [(.x0, .out 1024 64), (.x1, .ref (bytes x) 64), (.x2, .ref (bytes y) 64), (.x3, .imm 0)]
-    stack := 2048
-    clobbers := volatile
-    vectors := volatileV
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
-def sha3XorCall (x y out : Std.Array U64 128#usize) :=
-  CallDesc.sail (low.aarch64.argon2.sha3_xor x y out)
-    (registered_sail_program% "rind::low::aarch64::argon2::sha3") {
-    args := [(.x0, .refMut (bytes out) 64), (.x1, .ref (bytes x) 64), (.x2, .ref (bytes y) 64), (.x3, .imm 1)]
-    stack := 2048
-    clobbers := volatile
-    vectors := volatileV
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
-def neonSetCall (x y : Std.Array U64 128#usize) :=
-  CallDesc.sail (low.aarch64.argon2.neon_set x y)
-    (registered_sail_program% "rind::low::aarch64::argon2::neon") {
-    args := [(.x0, .out 1024 64), (.x1, .ref (bytes x) 64), (.x2, .ref (bytes y) 64), (.x3, .imm 0)]
-    stack := 2128
-    clobbers := volatile
-    vectors := volatileV
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
-def neonXorCall (x y out : Std.Array U64 128#usize) :=
-  CallDesc.sail (low.aarch64.argon2.neon_xor x y out)
-    (registered_sail_program% "rind::low::aarch64::argon2::neon") {
-    args := [(.x0, .refMut (bytes out) 64), (.x1, .ref (bytes x) 64), (.x2, .ref (bytes y) 64), (.x3, .imm 1)]
-    stack := 2128
-    clobbers := volatile
-    vectors := volatileV
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
 inductive ChaCha20Poly1305Linked : {isa : ISA} → {α Code : Type} →
     {run : Code → isa.State → List Leak → isa.State → Prop} →
     abi.Invocation isa α Code run → Prop where
@@ -487,11 +451,5 @@ inductive RsaMontLinked : {α : Type} → ArmPilot.Routine.MachineCall α → Pr
   | mulMont (z x y m n0) (hslices : 8 * z.length + 8 * x.length + 8 * y.length + 8 * m.length < 2 ^ 63)
       (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length) (hk : 2 ≤ m.length) :
       RsaMontLinked (mulMontCall z x y m n0 hslices hz hx hy)
-
-inductive Argon2Linked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
-  | sha3Set (x y) : Argon2Linked (sha3SetCall x y)
-  | sha3Xor (x y out) : Argon2Linked (sha3XorCall x y out)
-  | neonSet (x y) : Argon2Linked (neonSetCall x y)
-  | neonXor (x y out) : Argon2Linked (neonXorCall x y out)
 
 end rind.aarch64

@@ -304,8 +304,8 @@ def affected(base, families):
     # absent on cold checkouts. Shared Rust can feed every target, whereas
     # backend-specific files reach only that backend's extractions.
     targets = {
-        "x86_64": {"X86_64", "Argon2", "Argon2Avx2"},
-        "aarch64": {"Aarch64", "Argon2", "Argon2Neon"},
+        "x86_64": {"X86_64"},
+        "aarch64": {"Aarch64"},
         "arm": {"Armv7"},
     }
     selected = set()
@@ -341,8 +341,6 @@ def affected(base, families):
             # that translates them. Shared helpers must keep the wider scope.
             if match := re.search(r"/(mlkem|mldsa|slhdsa)(?:[./_])", path):
                 candidates = {f for f in candidates if f.lower().endswith("." + match[1])}
-            elif re.search(r"/(argon2|blake2b)[./_]", path):
-                candidates = {f for f in candidates if f.startswith("Argon2")}
             selected.update(candidates)
     generated = {f"Rind.{f}.{suffix}" for f in selected for suffix in ("Types", "Funs")}
     seeds.update(generated)

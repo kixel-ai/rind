@@ -5,9 +5,6 @@ public import Rind.X86_64.Generated.AssemblyLinked
 public import Rind.X86_64.VpaesBinding
 public import Rind.X86_64.GhashSsse3Binding
 public import Rind.X86_64.AesCbcVaesBinding
-public import Rind.X86_64.Argon2Avx2Binding
-public import Rind.X86_64.Argon2Avx512Binding
-public import Rind.X86_64.Argon2Ssse3Binding
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
@@ -16,11 +13,6 @@ open rind.x86_64.asm
 
 /- Extern calls awaiting operand extraction. Keep each family closed and
 separate: an axiom depends on every constructor of its input relation. -/
-
-inductive Argon2Linked : {α : Type} → abi.Call I α → Prop where
-  | argon2 (x y out) : Argon2Linked (argon2avx2asm.invocation x y out)
-  | argon2Ssse3 (x y out) : Argon2Linked (argon2ssse3asm.invocation x y out)
-  | argon2Avx512 (x y out) : Argon2Linked (argon2avx512asm.invocation x y out)
 
 open vpaes Rind.X86_64.Vpaes
 open rind.x86_64.low.x86_64.vpaes_x86_64
@@ -73,8 +65,6 @@ axiom sysv_x86_64_call.vgpoly1305 {α} {c : abi.Call VG.X86_64.isa α} :
 axiom sysv_x86_64_call.vghmac {α} {c : abi.Call VG.X86_64.isa α} :
     VgHmacLinked c → abi.Sound c
 
-axiom sysv_x86_64_call.argon2 {α} {c : abi.Call I α} :
-    Argon2Linked c → abi.Sound c
 axiom sysv_x86_64_call.compare {α} {c : abi.Call I α} :
     CompareLinked c → abi.Sound c
 axiom sysv_x86_64_call.copyrow {α} {c : abi.Call I α} :
