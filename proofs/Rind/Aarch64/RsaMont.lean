@@ -13,9 +13,9 @@ from two words, behind the wrapper `mul_mont`, and s2n-bignum's `bignum_montmul`
 and `bignum_montsqr` below two words, which `MontArgs` excludes. The Lean theorem
 `rind.aarch64.bn.bn_mul_mont_sail` joins the generic, four-limb and
 eight-limb square paths from dispatch through return, as runs of Arm's Sail
-model from every related machine loaded with the routine's words. The
-generator applies the `aapcs64_call.rsamont` rule to this theorem and the
-wrapper's registers. `admin/prove bytes` checks the graph against the Linux release
+model from every machine loaded with the routine's words.
+`Rind.Aarch64.RsaMontBridge` applies the `aapcs64_call.rsamont` rule to it.
+`admin/prove bytes` checks the graph against the Linux release
 build and compares Apple's separately aligned copy to the same bytes.
 
 The theorem's hypotheses hold for every call `mul_mont` makes: `z`, `x`, `y`,
@@ -24,8 +24,8 @@ the others, the code, and the stack frame of `16k + 128` bytes below the stack
 pointer, which the routine owns; the ABI keeps the stack pointer 16-byte
 aligned; and `n0` is read through a reference to the one word `mul_mont`
 passes. At a multiple of four the routine adds 32 to `x` and `m`, and the
-theorem needs the sums not to wrap. The ABI binding assumes that user-space
-addresses on Linux and macOS leave room for both additions.
+theorem needs the sums not to wrap. They do not, since the call's `limit` says
+that Rust's allocations end below `2^64`.
 `k < 2^58` holds for each width RSA takes, which `MontArgs` bounds below
 `2^32`. The generator checks the wrapper's pointers and width.
 -/
