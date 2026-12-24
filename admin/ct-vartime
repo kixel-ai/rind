@@ -95,23 +95,24 @@
 # between h and h - p with a mask. A `none` target gets getrandom's custom
 # backend, since a library build cannot name one.
 #
-# The `+kernels` row runs the branch proof on more of `thumbv6m`: every
-# function in KERNELS it reaches, with each argument and whatever it loads or
-# a call returns secret (`check_kernels`). Most branch on none of those. What
-# the others branch on, `[[branches]]` in `admin/ct-vartime.toml` lists, with
-# why it is public, and any difference from that fails. It must find the
-# planted branch too. The list is what a person must get right: it names
-# arguments, but only counts the branches on loaded values, so one on a
-# secret that took the place of another would pass. The row reads no
-# function outside KERNELS, no address computed from a secret, and nothing
-# rind's callers compile, and it builds a codegen unit for each module, so
-# a default release build inlines differently.
+# The `+kernels` rows run the branch proof on more of `thumbv6m` and
+# `riscv32imac`: every function in KERNELS each reaches, with each argument
+# and whatever it loads or a call returns secret (`check_kernels`). Most
+# branch on none of those. What the others branch on, `[[branches]]` in
+# `admin/ct-vartime.toml` lists for each row, with why it is public, and any
+# difference from that fails. Each row must find the planted branch too. The
+# list is what a person must get right: it names arguments, but only counts
+# the branches on loaded values, so one on a secret that took the place of
+# another would pass. The rows read no function outside KERNELS, no address
+# computed from a secret, and nothing rind's callers compile, and they build
+# a codegen unit for each module, so a default release build inlines
+# differently.
 # `admin/ct-vartime-test` checks these proofs on fixtures.
 #
 # Run it as `sh/subshell.sh ct-vartime -- admin/ct-vartime`, whose shell has
 # llvm-objdump and each target's standard library.
 
-import bisect, collections, concurrent.futures, json, multiprocessing, os, re, subprocess, sys, tomllib
+import bisect, collections, concurrent.futures, json, multiprocessing, os, re, subprocess, sys, tomllib, typing
 
 TARGETS = [
     "x86_64-unknown-linux-gnu",
@@ -129,8 +130,9 @@ TARGETS = [
     # products. RISC-V has no conditional move, so a select in them could
     # become a branch: this row runs only the secret-branch proof.
     "riscv32imac-unknown-none-elf+branch",
-    # Nor has ARMv6-M: this row proves KERNELS branch on no secret.
+    # Nor has ARMv6-M: these rows prove KERNELS branch on no secret.
     "thumbv6m-none-eabi+kernels",
+    "riscv32imac-unknown-none-elf+kernels",
     # The architectures whose only backend is the portable one. ARMv6 is
     # 32-bit ARM before ARMv7, and big-endian powerpc64 the ELFv1 ABI, whose
     # calls reach a function through its descriptor in `.opd`.
@@ -432,9 +434,8 @@ SECRET_BRANCH = "rind::low::vartime_planted::planted_secret_branch"
 # names them. Nothing after one handles a secret.
 PANICS = re.compile(r".*(panic|_fail(ed)?$|handle_alloc_error|capacity_overflow|raw_vec::handle_error)")
 
-# The functions whose conditional branches `check_kernels` reads on `thumbv6m`,
-# by what their names begin with, less NOT_KERNELS': rind's arithmetic,
-# ciphers, and table selects, ML-KEM's re-encryption, comparison, and implicit
+# The functions whose conditional branches `check_kernels` reads, by what
+# their names begin with, less NOT_KERNELS': rind's arithmetic, ciphers, and table selects, ML-KEM's re-encryption, comparison, and implicit
 # rejection, AES's key expansion and key wrap's rounds, and the crate behind
 # Ed25519 and X25519.
 KERNELS = (
@@ -1339,7 +1340,7 @@ def branch_condition(mnemonic, operands):
     return regs[:2]
 
 
-# The RV32IMC instructions `secret_branches` models besides branches, jumps,
+# The RV32IMAC instructions `secret_branches` models besides branches, jumps,
 # and calls, by what they write, with the bytes each load and store moves.
 # llvm-objdump prints a compressed instruction as its full form, so the `c.`
 # spellings are the fixtures'.
@@ -1355,6 +1356,9 @@ RV_ALU = {
     "div", "divu", "rem", "remu", "andn", "orn", "xnor",
     "zext.b", "zext.h", "sext.b", "sext.h", "c.mv", "c.addi4spn",
 }
+# Atomics, whose last operand is the address: `lr.w` loads, and the others
+# store the second and write the first from memory, or whether they stored.
+RV_ATOMIC = re.compile(r"(lr|sc|amo\w+)\.w(\.\w+)*")
 # The compressed forms that also read the register they write.
 RV_ALU_C = {
     "c.add", "c.addi", "c.addi16sp", "c.and", "c.andi", "c.or", "c.xor", "c.sub",
@@ -1363,7 +1367,8 @@ RV_ALU_C = {
 RV_CALL = {"jal", "jalr", "c.jal", "c.jalr", "call"}
 RV_JUMP = {"j", "c.j"}
 RV_RET = {"ret", "jr", "c.jr"}
-RV_NOP = {"nop", "c.nop", "unimp", "c.unimp"}
+# `fence` orders memory and writes no register.
+RV_NOP = {"nop", "c.nop", "unimp", "c.unimp", "fence"}
 
 
 # Where a frame address starts that may lie below, or above, every slot.
@@ -1390,8 +1395,10 @@ def rv_stack_bytes(width, ops):
 
 
 def secret_branches(insns, entry_secret=False):
-    """The text of each conditional branch `secret_branch_offsets` finds."""
-    found = secret_branch_offsets(insns, entry_secret)
+    """The text of each conditional branch `secret_branch_offsets` finds in a
+    RISC-V function."""
+    # `sp` stays at its value on entry, so the stack arguments start at 0.
+    found = secret_branch_offsets(riscv_framed(insns), entry_secret, frame_top=0)
     return ["{} {}".format(*insn[1:]).rstrip() for insn in insns if insn[0] in found]
 
 
@@ -1525,6 +1532,10 @@ def secret_branch_offsets(insns, entry_secret=False, frame_top=ABOVE, public=())
                     into = frame(base[2])
                     held = held | reach(frame("escaped") | (moved(into) if base[1] else into))
             return held, points
+        if RV_ATOMIC.fullmatch(mnemonic) and ops[-1:] != ["(sp)"]:
+            if len(ops) == 3:
+                state = transfer(state, "sw", "{}, 0{}".format(ops[1], ops[2]))
+            return transfer(state, "lw", "{}, 0{}".format(ops[0], ops[-1]))
         rd = ops[0] if ops else ""
         if not (RV_REG.fullmatch(rd) or rd in {"sp", "zero"}):
             raise unmodeled(mnemonic, operands)
@@ -1551,13 +1562,9 @@ def secret_branch_offsets(insns, entry_secret=False, frame_top=ABOVE, public=())
         else:
             raise unmodeled(mnemonic, operands)
         if rd == "sp":
-            # Slots are keyed by their offset from `sp`, which the frame's
-            # `addi` moves. LLVM moves it only to open the frame, before the
-            # first slot is written, and to close it, after the last is read,
-            # so no slot is live across a move. Any other write to `sp` fails
-            # the proof.
-            if mnemonic == "c.addi16sp" or (mnemonic == "addi" and ops[1:2] == ["sp"]):
-                return state
+            # Slots are keyed by their offset from `sp`, so it may not move:
+            # `riscv_framed` and `thumb1_as_riscv` hold it at its value on
+            # entry.
             raise unmodeled(mnemonic, operands)
         if rd == "zero":
             return state
@@ -1603,6 +1610,144 @@ def secret_branch_offsets(insns, entry_secret=False, frame_top=ABOVE, public=())
     }
 
 
+# Added to the depth of a frame whose start is rounded down to an alignment,
+# so no slot of it is one named from the stack on entry.
+ALIGNED_FRAME = 1 << 20
+
+
+def rv_value(mnemonic, ops, offset, value):
+    """What a RISC-V instruction at `offset` writes, if known: ("is", a
+    constant), ("sp", the distance from `sp` on entry), ("pc", an offset in the
+    section), or ("here", `offset`) for an `auipc` of 0. `value` gives what a
+    register holds, or None."""
+    def signed(n):
+        return (n & 0xffffffff ^ 1 << 31) - (1 << 31)
+
+    if mnemonic in RV_ALU_C:
+        # Those that also read what they write, less `c.addi16sp`'s suffix.
+        ops = [ops[0], *ops]
+        mnemonic = "addi" if mnemonic == "c.addi16sp" else mnemonic
+    mnemonic = {"addi4spn": "addi"}.get(mnemonic.removeprefix("c."), mnemonic.removeprefix("c."))
+    try:
+        step = int(ops[-1], 0)
+    except ValueError:
+        step = None
+    if mnemonic in {"li", "lui", "auipc"} and step is not None:
+        if mnemonic == "auipc":
+            return ("pc", offset + signed(step << 12)) if step else ("here", offset)
+        # Before linking, `lui rd, 0x0` loads the top of a symbol's address.
+        return None if mnemonic == "lui" and not step else ("is", signed(step << 12 if mnemonic == "lui" else step))
+    reads = [value(op) for op in (ops[1:] if step is None else ops[1:-1])] + [("is", step)] * (step is not None)
+    if not reads or None in reads:
+        return None
+    kinds, values = zip(*reads)
+    if mnemonic == "mv":
+        return reads[0]
+    if not {"is", "sp"}.issuperset(kinds):
+        return None
+    if mnemonic in {"add", "addi"} and "is" in kinds:
+        kind = "sp" if "sp" in kinds else "is"
+        return (kind, signed(sum(values)) if kind == "is" else sum(values))
+    if mnemonic == "sub" and kinds[1] == "is":
+        return (kinds[0], signed(values[0] - values[1]) if kinds[0] == "is" else values[0] - values[1])
+    if mnemonic == "slli" and kinds == ("is", "is"):
+        return ("is", signed(values[0] << values[1]))
+    if mnemonic == "andi" and kinds == ("sp", "is") and step < 0 and -step & (-step - 1) == 0:
+        return ("sp", values[0] - ALIGNED_FRAME)
+    return None
+
+
+def riscv_framed(insns):
+    """A RISC-V function with `sp` at its value on entry throughout and each
+    slot named by its offset from there, for `secret_branch_offsets`.
+
+    LLVM opens a frame too large for an immediate by a constant from `lui` and
+    `addi`, may round it down to an alignment, closes it from `s0`, and
+    reaches its far slots through other registers. So this follows the
+    constants and the distances from `sp` that registers hold, along every
+    path, keeping what all paths to an instruction agree on. A jump through a
+    register that `auipc` set goes to that offset, but to the `auipc` itself,
+    as one reads before linking, or to the function's start, it is a tail
+    call, which leaves the function as a return does. An instruction no path
+    reaches is left out. Raises Unproven on a write to `sp` of anything but a
+    known distance, or on an instruction reached at two depths of the stack.
+    """
+    if not insns:
+        return []
+    index = {off: i for i, (off, _, _) in enumerate(insns)}
+
+    def text(i):
+        return "{} {}".format(*insns[i][1:]).rstrip()
+
+    def step(i, values):
+        """Instruction `i` with `sp` at entry, where it goes, and what is
+        known after it, from what is before it."""
+        off, mnemonic, operands = insns[i]
+        ops = rv_operands(operands)
+        fall = [i + 1] if i + 1 < len(insns) else []
+
+        if RV_BRANCH.fullmatch(mnemonic) or mnemonic in RV_JUMP:
+            to = index.get(t1_target(ops[-1]))
+            if to is None:
+                raise Unproven("jumps out of the function at `{}`".format(text(i)))
+            return insns[i], [to] if mnemonic in RV_JUMP else fall + [to], values
+        if mnemonic in RV_RET:
+            jump = re.match(r"(?:(-?(?:0x)?[0-9a-f]+)\()?(\w+)\)?(?: <.*)?$", operands)
+            kind, base = values.get(jump[2], (None, 0)) if jump else (None, 0)
+            if mnemonic == "ret" or kind not in {"pc", "here"}:
+                return insns[i], [], values
+            to = base + int(jump[1] or "0", 0)
+            if to == insns[0][0] or (kind == "here" and to == base):
+                return (off, "ret", ""), [], values
+            if to not in index:
+                raise Unproven("jumps out of the function at `{}`".format(text(i)))
+            return (off, "j", hex(to)), [index[to]], values
+        if mnemonic in RV_CALL:
+            if ops[:1] == ["zero"]:
+                return insns[i], [], values
+            return insns[i], fall, {reg: held for reg, held in values.items() if reg not in RV_CLOBBER}
+        if mnemonic in {"unimp", "c.unimp"}:
+            return insns[i], [], values
+        memory = re.fullmatch(r"(-?(?:0x)?[0-9a-f]+)?\((\w+)\)", ops[1]) if len(ops) == 2 else None
+        if (mnemonic in RV_LOAD or mnemonic in RV_STORE) and memory:
+            kind, base = values.get(memory[2], (None, 0))
+            if kind == "sp":
+                operands = "{}, {}(sp)".format(ops[0], base + int(memory[1] or "0", 0))
+        if mnemonic in RV_STORE or mnemonic in RV_NOP or not ops:
+            return (off, mnemonic, operands), fall, values
+        became = None
+        if mnemonic in RV_CONST or mnemonic in RV_ALU or mnemonic in RV_ALU_C:
+            became = rv_value(mnemonic, ops, off, values.get)
+        after = {reg: held for reg, held in values.items() if reg != ops[0]}
+        if became:
+            after[ops[0]] = became
+        if ops[0] == "zero":
+            after = values
+        if ops[0] == "sp":
+            if not became or became[0] != "sp":
+                raise Unproven("holds `{}`, which the branch proof does not model".format(text(i)))
+            return (off, "nop", ""), fall, after
+        if became and became[0] == "sp":
+            return (off, "addi", "{}, sp, {}".format(ops[0], became[1])), fall, after
+        return (off, mnemonic, operands), fall, after
+
+    known = {0: {"sp": ("sp", 0), "zero": ("is", 0)}}
+    work = [0]
+    while work:
+        i = work.pop()
+        _, succs, after = step(i, known[i])
+        for to in succs:
+            before = known.get(to)
+            if before is not None and before["sp"] != after["sp"]:
+                raise Unproven("reaches `{}` at two depths of the stack".format(text(to)))
+            # Each pass only forgets, so this ends.
+            agreed = after if before is None else {r: held for r, held in before.items() if after.get(r) == held}
+            if agreed != before:
+                known[to] = agreed
+                work.append(to)
+    return [step(i, known[i])[0] for i in sorted(known)]
+
+
 # Thumb-1's registers, as the RISC-V ones the proof gives the same part in a
 # call: arguments and results, saved by the callee, and not.
 T1_REG = {
@@ -1635,9 +1780,6 @@ T1_LOAD = {"ldr": "lw", "ldrb": "lbu", "ldrh": "lhu", "ldrsb": "lb", "ldrsh": "l
 T1_STORE = {"str": "sw", "strb": "sb", "strh": "sh"}
 # A line of a literal pool or an inline table, by its first byte.
 T1_DATA = re.compile(r"[0-9a-f]{2}")
-# Added to the depth of a frame whose start is rounded down to an alignment,
-# so no slot of it is one named from the stack on entry.
-T1_ALIGNED = 1 << 20
 
 
 def t1_target(operands):
@@ -1838,7 +1980,7 @@ def thumb1_as_riscv(insns):
                 kind, by = value(ops[1]) or (None, 0)
                 if kind not in {"sp", "aligned"}:
                     raise unmodeled
-                depth = -by + (T1_ALIGNED if kind == "aligned" else 0)
+                depth = -by + (ALIGNED_FRAME if kind == "aligned" else 0)
                 emit("nop")
             elif ops and ops[0] != "sp" and mnemonic in T1_FLAGS | T1_SOME_FLAGS | T1_NO_FLAGS:
                 reads = ops if mnemonic in T1_COMPARE or (len(ops) == 2 and mnemonic not in T1_COPY) else ops[1:]
@@ -1880,21 +2022,48 @@ def thumb1_secret_branches(insns, entry_secret=False):
     return ["{} {}".format(*insn[1:]).rstrip() for insn in insns if insn[0] in found]
 
 
-def branches_on(insns):
-    """What a Thumb-1 function's conditional branches may depend on, as
-    `admin/ct-vartime.toml` lists it: each argument, as `r1` or, by its offset
-    on the stack, `[sp, #4]`, then how many branches depend on what it loads
-    or a call returns. Empty if on none."""
-    # Nothing to read, unless it jumps through a register, which is unproven.
-    if not any(
+class Isa(typing.NamedTuple):
+    """How `branches_on` reads one of the `+kernels` rows' targets."""
+    # Its instructions as those `secret_branch_offsets` models, with `sp` at
+    # its value on entry.
+    translate: typing.Callable
+    # Each argument register, as the proof names it, by the target's name,
+    # and how the target names a stack slot.
+    arguments: dict
+    slot: str
+    # Whether an instruction branches, or jumps where it cannot be followed.
+    branches: typing.Callable
+
+
+THUMB1 = Isa(
+    thumb1_as_riscv, {"r{}".format(n): "a{}".format(n) for n in range(4)}, "[sp, #{}]",
+    lambda mnemonic, operands: (
         mnemonic in T1_BRANCH or operands.startswith("pc,") or (mnemonic == "bx" and operands != "lr")
-        for _, mnemonic, operands in insns
-    ):
+    ),
+)
+RISCV = Isa(
+    riscv_framed, {"a{}".format(n): "a{}".format(n) for n in range(8)}, "{}(sp)",
+    lambda mnemonic, operands: (
+        RV_BRANCH.fullmatch(mnemonic) or mnemonic in {"jr", "c.jr"}
+        or (mnemonic == "jalr" and operands.startswith("zero,"))
+    ),
+)
+# How to read each `+kernels` row, by the first part of its triple.
+KERNEL_ISA = {"thumbv6m": THUMB1, "riscv32imac": RISCV}
+
+
+def branches_on(insns, isa=THUMB1):
+    """What a function's conditional branches may depend on, as
+    `admin/ct-vartime.toml` lists it: each argument, as `r1` or `a1` or, by
+    its offset on the stack at entry, `[sp, #4]` or `4(sp)`, then how many
+    branches depend on what it loads or a call returns. Empty if on none."""
+    # Nothing to read, unless it jumps through a register, which is unproven.
+    if not any(isa.branches(mnemonic, operands) for _, mnemonic, operands in insns):
         return ""
-    rv = thumb1_as_riscv(insns)
+    rv = isa.translate(insns)
     read = {int(m[1]) // 4 * 4 for _, _, operands in rv if (m := re.search(r"(?<!-)\b(\d+)\(sp\)", operands))}
-    arguments = {"r{}".format(n): {"a{}".format(n)} for n in range(4)}
-    arguments |= {"[sp, #{}]".format(at): {"sp+{}".format(at + n) for n in range(4)} for at in sorted(read)}
+    arguments = {name: {reg} for name, reg in isa.arguments.items()}
+    arguments |= {isa.slot.format(at): {"sp+{}".format(at + n) for n in range(4)} for at in sorted(read)}
 
     def depends(public):
         return secret_branch_offsets(rv, True, frame_top=0, public=set().union(*public))
@@ -2165,7 +2334,7 @@ def check_routines(objects, target, starts):
     return lines, failed
 
 
-def check_kernels(objects, reached, listed):
+def check_kernels(objects, reached, listed, isa=THUMB1):
     """The secret-branch proof over KERNELS among the sections `reached`, with
     every argument and loaded value secret: its report's lines, and whether it
     failed. A function that branches on any fails unless `listed` gives
@@ -2179,7 +2348,7 @@ def check_kernels(objects, reached, listed):
     for node in sorted(reached):
         for _, function, body in section_spans(objects, node):
             if function == SECRET_BRANCH:
-                planted = branches_on(body)
+                planted = branches_on(body, isa)
             plain = function.lstrip("<&")
             kernel = next((name for name in KERNELS if plain.startswith(name)), None)
             if kernel is None or NOT_KERNELS.match(plain):
@@ -2188,7 +2357,7 @@ def check_kernels(objects, reached, listed):
             entry = listed_entry(listed, function)
             matched.add(entry)
             try:
-                found = branches_on(body)
+                found = branches_on(body, isa)
             except Unproven as e:
                 lines.append("FAIL {}: {}".format(function, e))
                 failed = True
@@ -2249,7 +2418,7 @@ def check(tool, target, rind, others, public, branches):
     findings, paths, reached, _, _ = scan(objects, starts, VARTIME[arch], helpers=HELPERS)
     lines = ["{}: reached {} sections".format(target, len(reached))]
     if target.endswith("+kernels"):
-        more, failed = check_kernels(objects, reached, branches)
+        more, failed = check_kernels(objects, reached, branches.get(target, {}), KERNEL_ISA[target.split("-")[0]])
         return lines + more, failed
     failed = False
 
@@ -2325,9 +2494,16 @@ def main():
         if not holds or set(holds) - set(TARGETS):
             sys.exit("ct-vartime: bad entry for {}".format(entry["function"]))
 
-    branches = {function: on for entry in listed["branches"] for function, on in entry["functions"].items()}
-    if not all(entry.get("why") for entry in listed["branches"]) or not all(branches.values()):
-        sys.exit("ct-vartime: bad entry in branches")
+    # What each `+kernels` row's functions branch on.
+    branches = {target: {} for target in TARGETS if target.endswith("+kernels")}
+    for entry in listed["branches"]:
+        rows = {target: functions for target, functions in entry.items() if target != "why"}
+        if not entry.get("why") or not rows or set(rows) - set(branches):
+            sys.exit("ct-vartime: bad entry in branches")
+        for target, functions in rows.items():
+            if not functions or not all(functions.values()) or set(functions) & set(branches[target]):
+                sys.exit("ct-vartime: bad entry in branches for {}".format(target))
+            branches[target].update(functions)
 
     for arch, (refused, allowed) in SAMPLES.items():
         for mnemonic in refused.split():
