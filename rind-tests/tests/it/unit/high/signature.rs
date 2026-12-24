@@ -463,15 +463,22 @@ fn ecdsa_cloned_public_key_outlives_signer() {
         let pair = ecdsa::KeyPair::generate(signing).unwrap();
         let signature = pair.sign(b"message").unwrap();
         let original = pair.public_key();
-        original.verify(b"message", signature.as_ref()).unwrap();
-        let cloned = original.clone();
-        assert_eq!(cloned.as_ref(), original.as_ref());
+        // The second verification keeps a table, which the second clone copies.
+        let clones = [(); 2].map(|()| {
+            original.verify(b"message", signature.as_ref()).unwrap();
+            original.clone()
+        });
+        for cloned in &clones {
+            assert_eq!(cloned.as_ref(), original.as_ref());
+        }
         drop(pair);
-        cloned.verify(b"message", signature.as_ref()).unwrap();
-        assert_eq!(
-            cloned.verify(b"changed", signature.as_ref()),
-            Err(Error::BadSignature)
-        );
+        for cloned in clones {
+            cloned.verify(b"message", signature.as_ref()).unwrap();
+            assert_eq!(
+                cloned.verify(b"changed", signature.as_ref()),
+                Err(Error::BadSignature)
+            );
+        }
     }
 }
 

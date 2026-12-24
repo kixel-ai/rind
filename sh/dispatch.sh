@@ -698,7 +698,6 @@ step() {
             ;;
         check:prove-test)
             run bash admin/check-quote-test
-            run python3 admin/lean-kem-params-test
             run bash admin/translation-cache-test
             run python3 admin/vg-bytes --self-test
             run python3 admin/lean-modules-test
@@ -706,6 +705,7 @@ step() {
             run python3 admin/vg-bridges-test
             run python3 admin/memory-budget-test
             run python3 admin/external-kernels-test
+            run python3 admin/kraken-objects-test
             run python3 admin/dalek-test
             run python3 admin/prove-fork-dependents-test
             ;;
@@ -715,6 +715,8 @@ step() {
             run python3 admin/drop-manifest
             run python3 admin/drop-glue-test
             ;;
+        # Its message names the command that fixes it, or the instruction the proofs' model lacks.
+        check:drop-listings) run sh/subshell.sh ct-vartime -- admin/prove drop-listings --check ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
             run diff -u docs/compatibility.md "$logs/compat.md"

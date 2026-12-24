@@ -11,7 +11,7 @@
   The `BnMont*` modules share the word arithmetic in `Rind/Word64.lean`,
   the pass recurrence in `Rind/MontPass.lean` and the final subtraction in
   `Rind/MontSub.lean` with x86_64.
-- [Rind/Aarch64/BnMulMontJoin.lean](../Rind/Aarch64/BnMulMontJoin.lean) proves `bn_mul_mont_correct` by joining the generic, 4x and sqr8x paths, and `bn_mul_mont_sail` lifts it to the runs of a machine loaded with its words, on Arm's Sail model. [RsaMontBridge.lean](../Rind/Aarch64/RsaMontBridge.lean) applies `aapcs64_call.rsamont` to that theorem, so the call boundary trusts Sail's semantics and the loaded words `admin/linked-words` checks, and names no RindIsa state. The 4x path computes `x + 32` and `m + 32`, which must not wrap. The description's `limit` says that every buffer ends below `2^64`, as [Rust guarantees of any allocation](https://doc.rust-lang.org/std/ptr/index.html#allocation).
+- [Rind/Aarch64/BnMulMontJoin.lean](../Rind/Aarch64/BnMulMontJoin.lean) proves `bn_mul_mont_correct` by joining the generic, 4x and sqr8x paths, and `bn_mul_mont_sail` lifts it to the runs of a machine loaded with its words, on Arm's Sail model. [RsaMontBridge.lean](../Rind/Aarch64/RsaMontBridge.lean) applies `aapcs64_call.rsamont` to that theorem, so the call boundary trusts Sail's semantics and the release words `admin/aarch64-words` checks, and names no RindIsa state. The 4x path computes `x + 32` and `m + 32`, which must not wrap. The rule's `Entry` says that every buffer ends below `2^64`, as [Rust guarantees of any allocation](https://doc.rust-lang.org/std/ptr/index.html#allocation).
 - [Rind/Aarch64/BnMul4xMont.lean](../Rind/Aarch64/BnMul4xMont.lean) proves
   `bn_mul4x_mont_correct` for the same program when `k < 2^58` is a nonzero
   multiple of four, except a multiple of eight with `x = y`, which squares.
@@ -33,10 +33,7 @@
 - [BnMontSail.lean](../Rind/Aarch64/BnMontSail.lean) lifts all three paths to
   paired Sail runs through RET. Every graph label is checked against
   `BnMulMont.code`. Equal model traces determine the same fetched PCs and
-  data addresses. The square also retains its weaker trace precondition.
-  `SailRun` and `SailCT` in
-  [BnMontSailLayout.lean](../Rind/Aarch64/BnMontSailLayout.lean) restate a graph run and its leakage over the
-  machine's own runs from every related, loaded entry.
+  data addresses.
 - [BignumSail.lean](../Rind/Aarch64/BignumSail.lean) combines termination
   and taint proofs for the eight inline bignum blocks. Each run needs
   permission for every limb in its aligned, non-wrapping buffers.

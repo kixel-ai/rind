@@ -24,17 +24,23 @@ the release wipe.
 namespace Rind.Drop.AArch64
 open VG ArmPilot ArmPilot.Routine
 
-/-- A function of the release build: its name, its words and its relocations. -/
+/-- A function of the release build: its name, its words, its relocations, and
+the bytes of its jump table, if it has one. -/
 structure Fun where
   name : String
   words : List Nat
   relocs : List Rind.AArch64.Reloc := []
+  table : List Nat := []
   deriving DecidableEq
 
 def Fun.object (f : Fun) : Object := ⟨some (f.words, f.relocs)⟩
 
-/-- `f` is linked at its symbol: its plain words are as emitted, and each call or
-tail branch encodes its callee's address, without a linker veneer. -/
+/-- The section LLVM puts the jump table in. -/
+def Fun.data (f : Fun) : String := ".rodata." ++ f.name
+
+/-- `f` is linked at its symbol: its plain words are as emitted, each call or
+tail branch encodes its callee's address, without a linker veneer, and each
+pair that loads a static's address loads it. -/
 structure Linked (im : Image) (f : Fun) : Prop where
   plain : ∀ i w, site f.object i = some (w, none) → im.fetch (wordPc (im.symbols f.name) i) = some (.ofNat 32 w)
   jump : ∀ i name, site f.object i = some (0x14000000, some ⟨4*i, "R_AARCH64_JUMP26", name, 0⟩) →
@@ -43,6 +49,8 @@ structure Linked (im : Image) (f : Fun) : Prop where
   call : ∀ i name, site f.object i = some (0x94000000, some ⟨4*i, "R_AARCH64_CALL26", name, 0⟩) →
     ∃ off : BitVec 26, im.fetch (wordPc (im.symbols f.name) i) = some (0b100101#6 ++ off) ∧
       wordPc (im.symbols f.name) i + (off ++ 0#2).signExtend 64 = im.symbols name
+  address : ∀ i d name, AddressAt f.object i d name 0 → ∃ w w', AddressWords d (wordPc (im.symbols f.name) i) (im.symbols name) w w' ∧
+    im.fetch (wordPc (im.symbols f.name) i) = some w ∧ im.fetch (wordPc (im.symbols f.name) (i + 1)) = some w'
 
 /-- One step of sail-arm on the word the image holds at the PC. -/
 def trans (im : Image) (a : Machine) (post : Machine → Prop) : Prop :=
@@ -627,6 +635,70 @@ theorem step_ldrPost {w : BitVec 32} {t n : BitVec 5} {imm : BitVec 9} (dec : di
   simp [StateT.run_bind, sign_extend]
   rfl
 
+/-! ## Jump tables
+
+LLVM always reads one with the same six words: `adrp x9` and `add x9, x9` to
+the table, `adr x10, #16` to the word after the jump, `ldrb w11, [x9, x8]`,
+`add x10, x10, x11, lsl #2` and `br x10`. -/
+
+private theorem switch_adr (a : Machine) : ArmPilot.step execute 0x1000008a a =
+    some { a.writeX 10 (a.pc + 16) with pc := a.pc + 4 } := by
+  have run : execute (.adr 10 4 0 0) a = some (a.writeX 10 (a.pc + 16)) := rfl
+  exact stepped (f := .adr 10 4 0 0) rfl rfl run
+
+private theorem switch_ldrb (a : Machine) : ArmPilot.step execute 0x3868692b a =
+    some { a.writeX 11 ((a.mem (a.x 9 + a.x 8)).setWidth 64) with
+      trace := a.trace ++ [a.x 9 + a.x 8], pc := a.pc + 4 } := by
+  have byte (p : Addr) : ((readLE a.mem p 1).setWidth 32).setWidth 64 = (a.mem p).setWidth 64 := by
+    apply BitVec.eq_of_toNat_eq
+    have := (a.mem p).isLt
+    simp [readLE]
+  refine stepped (b := { a.writeX 11 ((a.mem (a.x 9 + a.x 8)).setWidth 64) with trace := a.trace ++ [a.x 9 + a.x 8] })
+    (f := .ldrbReg 11 9 0 3 8 1 0) rfl rfl ?_
+  rw [← byte]
+  have index : ExtendReg 8 .ExtendType_UXTX 0 64 = X_read 8 64 := by
+    funext b
+    simp only [ExtendReg, X_read]
+    change some (extend ((b.x 8).setWidth 64 ++ 0#0) 64, b) = some ((b.x 8).setWidth 64, b)
+    simp [extend]
+  simp only [execute, ArmPilot.run, decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register,
+    show DecodeRegExtend 3 = pure .ExtendType_UXTX from rfl, pure_bind,
+    execute_aarch64_instrs_memory_single_general_register]
+  simp [index, X_read, extend]
+  rfl
+
+private theorem switch_add (a : Machine) : ArmPilot.step execute 0x8b0b094a a =
+    some { a.writeX 10 (a.x 10 + a.x 11 <<< 2) with pc := a.pc + 4 } := by
+  refine stepped (b := a.writeX 10 (a.x 10 + a.x 11 <<< 2)) (f := .addReg 10 10 2 11 0 0 0 1) rfl rfl ?_
+  refine Eq.trans (b := some (a.writeX 10
+      ((AddWithCarry ((a.x 10).setWidth 64) ((a.x 11).setWidth 64 <<< 2) 0).1.setWidth 64))) rfl ?_
+  rw [plus, BitVec.setWidth_eq, BitVec.setWidth_eq, BitVec.setWidth_eq]
+
+/-- They go as many words past the jump as the table says. -/
+theorem switch {im : Image} {a : Machine} {table : Addr} {hi lo : BitVec 32} (address : AddressWords .x9 a.pc table hi lo)
+    (w0 : im.fetch a.pc = some hi) (w1 : im.fetch (a.pc + 4) = some lo) (w2 : im.fetch (a.pc + 8) = some 0x1000008a)
+    (w3 : im.fetch (a.pc + 12) = some 0x3868692b) (w4 : im.fetch (a.pc + 16) = some 0x8b0b094a)
+    (w5 : im.fetch (a.pc + 20) = some 0xd61f0140) :
+    Eventually (trans im) (fun z => z.pc = a.pc + 24 + (a.mem (table + a.x 8)).setWidth 64 <<< 2 ∧
+      (∀ r, r ≠ 9 → r ≠ 10 → r ≠ 11 → z.x r = a.x r) ∧ z.sp = a.sp ∧ z.z = a.z ∧ z.mem = a.mem) a := by
+  obtain ⟨b, first, mid, second⟩ := address.run a
+  have on (k n : BitVec 64) : a.pc + k + n = a.pc + (k + n) := BitVec.add_assoc ..
+  refine .step _ (· = b) ⟨_, _, w0, first, rfl⟩ ?_
+  rintro _ rfl
+  refine .step _ _ ⟨_, _, by rw [mid]; exact w1, second, rfl⟩ ?_
+  rintro _ rfl
+  refine .step _ _ ⟨_, _, w2, switch_adr _, rfl⟩ ?_
+  rintro _ rfl
+  refine .step _ _ ⟨_, _, by dsimp only; rw [on]; exact w3, switch_ldrb _, rfl⟩ ?_
+  rintro _ rfl
+  refine .step _ _ ⟨_, _, by dsimp only; rw [on, on]; exact w4, switch_add _, rfl⟩ ?_
+  rintro _ rfl
+  refine .step _ _ ⟨_, _, by dsimp only; rw [on, on, on]; exact w5, step_br (n := 10) rfl (by decide) _, rfl⟩ ?_
+  rintro _ rfl
+  refine .done _ ⟨?_, fun r h9 h10 h11 => ?_, rfl, rfl, rfl⟩
+  · simp [Machine.writeX, on, AArch64.Reg.index]
+  · simp [Machine.writeX, h9, h10, h11, AArch64.Reg.index]
+
 section Wipe
 open Rind.AArch64
 
@@ -759,7 +831,7 @@ theorem zero_bytes {im : Image} {a : Machine} (load : LoadedCode im Zero.prog a.
   have gpr (r : AArch64.Reg) (h : r ∈ AArch64.preserved) : t.vg.gpr r = (stateOf im a).vg.gpr r := by
     simpa only [ite_eq_left h] using congrFun gpr r
   have link := gpr .x30 (by decide)
-  obtain ⟨pcs, z, path, rz, pc⟩ :=
+  obtain ⟨pcs, z, path, rz, pc, -⟩ :=
     sailRun (by decide +kernel) (by decide +kernel) (by decide +kernel) run link load rel rfl
   refine ⟨pcs, z, path, ⟨pc, rz.sp.trans sp, fun r lo hi => ?_, fun r lo hi => ?_⟩, rz.mem.trans mem⟩
   · have x (q : AArch64.Reg) (h : q ∈ AArch64.preserved) (e : q.index = r) : z.x r = a.x r := by

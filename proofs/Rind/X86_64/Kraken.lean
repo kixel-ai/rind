@@ -47,6 +47,7 @@ theorem routines_grounded : ∀ r ∈ routines, ∃ Pre Post Pub,
   simp only [blocks, List.forall_mem_cons]
   exact ⟨⟨_, _, _, ct_compare_16, ct_compare_16_oblivious⟩,
     ⟨_, _, _, ct_compare_bytes, ct_compare_bytes_oblivious⟩,
+    ⟨_, _, _, sha256_compress_blocks_shaext, sha256_compress_blocks_shaext_oblivious⟩,
     by simp⟩
 
 /-! The `bv_decide` certificates are the vpaes proofs', as `Kraken/Vpaes.lean`
@@ -77,6 +78,7 @@ info: 'Rind.X86_64.Ground.routines_grounded' depends on axioms: [propext,
 #check_spec_boundary rsaz_1024_red2norm_avx2
 #check_spec_boundary sha1_block_data_order_nohw
 #check_spec_boundary sha256_block_data_order_nohw
+#check_spec_boundary sha256_compress_blocks_shaext
 #check_spec_boundary sha512_block_data_order_nohw
 #check_spec_boundary vpaes_preheat
 #check_spec_boundary vpaes_schedule_transform

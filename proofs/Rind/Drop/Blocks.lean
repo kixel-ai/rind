@@ -35,8 +35,8 @@ def boxed (size : Nat) (inner : Base → List Block) (null : Bool := true) : Lis
   { base := [0], size := .const size, align := 8, null } :: inner [0]
 
 /-- The blocks of the certificate `e`'s value, none unless listed here. `gcm`
-are an AES-GCM key's, and `rsa` is the size of an RSA key pair, which differ by
-architecture. -/
+are an AES-GCM key's, none on AArch64, and `rsa` is the size of an RSA key pair,
+which differ by architecture. -/
 def blocks (gcm : List Block) (rsa : Nat) (e : String) : List Block :=
   let table := [
     ("pkcs8", bytes),

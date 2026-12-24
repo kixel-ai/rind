@@ -7,10 +7,15 @@ public import Rind.X86_64.AffineBinding
 public import Rind.X86_64.ChaCha20Ssse3Binding
 public import Rind.X86_64.FunsExternal
 public import Rind.X86_64.KeccakLanesExternal
+public import Rind.X86_64.Kraken.Block
+public import Rind.X86_64.LinuxBuild
 public import Rind.X86_64.MlDsa.AssemblyExternal
 public import Rind.X86_64.OnePassBinding
-public import Rind.X86_64.Power5Binding
-public import Rind.X86_64.RsaMontBinding
+public import Rind.X86_64.Release.Sha1Nohw
+public import Rind.X86_64.Release.Sha256Nohw
+public import Rind.X86_64.Release.Sha256Shaext
+public import Rind.X86_64.Release.Sha512Nohw
+public import Rind.X86_64.Rsa.AssemblyExternal
 public import Rind.X86_64.RsazBinding
 public import Rind.X86_64.SysV
 @[expose] public section
@@ -128,6 +133,19 @@ def compare16Call (a b : Std.Array U8 16#usize) :=
     onto := fun _ _ => ⟨(), rfl⟩ }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
+def shaextCompressCall (state : Std.Array U32 8#usize) (blocks : Slice U8) (token : low.x86_64.cpu.HaveSha256)
+    (hblocks : blocks.length < 2 ^ 63) :=
+  kraken.Block.mk (low.x86_64.sha256.sha256_compress_blocks_shaext state blocks token)
+    kraken.Sha256Shaext.code {
+    args := [(.reg .rdi, .refMut (bytes state) 4), (.reg .rsi, .ref (bytes blocks)),
+      (.reg .rdx, .imm (BitVec.ofNat 64 (blocks.length / 64))),
+      (.reg .rcx, .ref (kraken.Sha256Shaext.K.flatMap BitVec.toLEBytes) 16)]
+    clobbers := [.rdx, .rsi]
+    vectors := [.mm0, .mm1, .mm2, .mm3, .mm4, .mm5, .mm6, .mm7, .mm8, .mm9, .mm10, .mm11, .mm12, .mm13, .mm14,
+      .mm15]
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
 def hashBlocksCall (xi : Std.Array U8 16#usize) (powers : Std.Array (Std.Array U8 16#usize) 8#usize)
     (blocks : Slice (Std.Array U8 16#usize)) (hblocks : 16 * blocks.length < 2 ^ 63) :=
   CallDesc.call (low.x86_64.ghash.hash_blocks xi powers blocks)
@@ -162,44 +180,163 @@ def copyRowCall (z table : Slice U64) (height idx : U64) (token : low.x86_64.cpu
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def sha1NohwCall (state : Std.Array U32 5#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
-  CallDesc.call (low.x86_64.sha1.compress_nohw state blocks)
-    (registered_program% "rind::low::x86_64::sha1::sha1_block_data_order_nohw") {
-    args := [(.rdi, .refMut (bytes state)), (.rsi, .ref (bytes blocks)),
-      (.rdx, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
+  kraken.Call.mk (low.x86_64.sha1.compress_nohw state blocks)
+    kraken.Sha1Nohw.code {
+    args := [(.reg .rdi, .refMut (bytes state)), (.reg .rsi, .ref (bytes blocks)),
+      (.reg .rdx, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
     stack := 175
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def sha256NohwCall (state : Std.Array U32 8#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
+  kraken.Call.mk (low.x86_64.sha256.compress_nohw state blocks)
+    kraken.Sha256Nohw.code {
+    args := [(.reg .rdi, .refMut (bytes state)), (.reg .rsi, .ref (bytes blocks)),
+      (.reg .rdx, .imm (BitVec.ofNat 64 (blocks.length / 64))),
+      (.symbol "K256", .ref (kraken.Sha256Nohw.K256.flatMap BitVec.toLEBytes) 64)]
+    stack := 207
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def sha512NohwCall (state : Std.Array U64 8#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
+  kraken.Call.mk (low.x86_64.sha512.compress_nohw state blocks)
+    kraken.Sha512Nohw.code {
+    args := [(.reg .rdi, .refMut (bytes state)), (.reg .rsi, .ref (bytes blocks)),
+      (.reg .rdx, .imm (BitVec.ofNat 64 (blocks.length / 128))),
+      (.symbol "K512", .ref (kraken.Sha512Nohw.K512.flatMap BitVec.toLEBytes) 64)]
+    stack := 271
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def ghashCall (xi : Std.Array U8 16#usize) (table : Std.Array (Std.Array U8 16#usize) 16#usize)
+    (input : Slice (Std.Array U8 16#usize)) (hinput : 16 * input.length < 2 ^ 63) :=
+  CallDesc.call (low.x86_64.ghash_ssse3_x86_64.ghash_call xi table input)
+    (registered_program% "rind::low::x86_64::ghash_ssse3_x86_64::gcm_ghash_ssse3") {
+    args := [(.rdi, .refMut (bytes xi)), (.rsi, .ref (bytes table) 16), (.rdx, .ref (bytes input)),
+      (.rcx, .imm (BitVec.ofNat 64 (16 * input.length)))]
     clobbers := volatile
     low := true
     high := true
     masks := true
+    statics := aligned (registered_statics% "rind::low::x86_64::ghash_ssse3_x86_64::gcm_ghash_ssse3")
+      [("rind::low::x86_64::ghash_ssse3_x86_64::REVERSE_BYTES", 16),
+      ("rind::low::x86_64::ghash_ssse3_x86_64::LOW4_MASK", 16)]
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
-def nohwCall := assembly_call% "rind::low::x86_64::mont::bn_mul_mont_nohw"
-  rind.x86_64.montBinding.nohwCall z
-  (rind.x86_64.montBinding.nohwBinding (fun x y m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rdx, y), (.rcx, m)]⟩))
+def nohwCall (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length) (hx : x.length = m.length)
+    (hy : y.length = m.length) (hm : m.length < 2 ^ 29) :=
+  CallDesc.call (low.x86_64.mont.nohw_call z x y m n0)
+    (registered_program% "rind::low::x86_64::mont::bn_mul_mont_nohw") {
+    args := [(.rdi, .refMut (bytes z)), (.rsi, .ref (bytes x)), (.rdx, .ref (bytes y)),
+      (.rcx, .ref (bytes m)), (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 8 * m.length + 1088
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    ret := true
+    limit := some (2 ^ 64)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
-def mulx4xCall := assembly_call% "rind::low::x86_64::mont::bn_mulx4x_mont"
-  rind.x86_64.montBinding.mulx4xCall z
-  (rind.x86_64.montBinding.mulx4xBinding (fun x y m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rdx, y), (.rcx, m)]⟩))
+def mul4xCall (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length) (hx : x.length = m.length)
+    (hy : y.length = m.length) (hm : m.length < 2 ^ 29) :=
+  CallDesc.call (low.x86_64.mont.mul4x_call z x y m n0)
+    (registered_program% "rind::low::x86_64::mont::bn_mul4x_mont") {
+    args := [(.rdi, .refMut (bytes z)), (.rsi, .ref (bytes x)), (.rdx, .ref (bytes y)),
+      (.rcx, .ref (bytes m)), (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 8 * m.length + 1104
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    ret := true
+    limit := some (2 ^ 64)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
-def mul4xCall := assembly_call% "rind::low::x86_64::mont::bn_mul4x_mont"
-  rind.x86_64.montBinding.mul4xCall z
-  (rind.x86_64.montBinding.mul4xBinding (fun x y m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rdx, y), (.rcx, m)]⟩))
+def mulx4xCall (z x y m : Slice U64) (n0 : U64) (token : low.x86_64.cpu.HaveBmi2Adx)
+    (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length) (hm : m.length < 2 ^ 29)
+    :=
+  CallDesc.call (low.x86_64.mont.mulx4x_call z x y m n0 token)
+    (registered_program% "rind::low::x86_64::mont::bn_mulx4x_mont") {
+    args := [(.rdi, .refMut (bytes z)), (.rsi, .ref (bytes x)), (.rdx, .ref (bytes y)),
+      (.rcx, .ref (bytes m)), (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 8 * m.length + 248
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    ret := true
+    limit := some (2 ^ 64)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
-def sqrx8xCall := assembly_call% "rind::low::x86_64::mont::bn_sqrx8x_mont"
-  rind.x86_64.montBinding.sqrx8xCall z
-  (rind.x86_64.montBinding.sqrx8xBinding (fun x m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rcx, m)]⟩))
+def sqr8xCall (z x m : Slice U64) (n0 : U64) (hz : z.length = m.length) (hx : x.length = m.length)
+    (hm : m.length < 2 ^ 29) :=
+  CallDesc.call (low.x86_64.mont.sqr8x_call z x m n0)
+    (registered_program% "rind::low::x86_64::mont::bn_sqr8x_mont") {
+    args := [(.rdi, .refMut (bytes z)), (.rsi, .ref (bytes x)), (.rdx, .imm 0), (.rcx, .ref (bytes m)),
+      (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 48 * m.length + 184
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    ret := true
+    limit := some (2 ^ 63)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
-def sqr8xCall := assembly_call% "rind::low::x86_64::mont::bn_sqr8x_mont"
-  rind.x86_64.montBinding.sqr8xCall z
-  (rind.x86_64.montBinding.sqr8xBinding (fun x m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rcx, m)]⟩))
+def sqrx8xCall (z x m : Slice U64) (n0 : U64) (token : low.x86_64.cpu.HaveBmi2Adx) (hz : z.length = m.length)
+    (hx : x.length = m.length) (hm : m.length < 2 ^ 29) :=
+  CallDesc.call (low.x86_64.mont.sqrx8x_call z x m n0 token)
+    (registered_program% "rind::low::x86_64::mont::bn_sqrx8x_mont") {
+    args := [(.rdi, .refMut (bytes z)), (.rsi, .ref (bytes x)), (.rdx, .imm 0), (.rcx, .ref (bytes m)),
+      (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 48 * m.length + 184
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    ret := true
+    limit := some (2 ^ 63)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
-def power5Call := assembly_call% "rind::low::x86_64::mont_exp::bn_power5"
-  rind.x86_64.powerBinding.power5Call z
-  (rind.x86_64.powerBinding.power5Binding ⟨.rdi, .rsi, .rdx, .rcx, .r8, .r9, 8⟩)
+def power5Call (z : Slice U64) (table : Slice (Std.Array U64 32#usize)) (m : Slice U64) (n0 i : U64)
+    (hz : z.length = m.length) (htable : table.length = m.length) (hm : m.length < 2 ^ 29) :=
+  CallDesc.call (low.x86_64.mont_exp.power5_call z table m n0 i)
+    (registered_program% "rind::low::x86_64::mont_exp::bn_power5") {
+    args := [(.rdi, .refMut (bytes z)), (.rdx, .ref (bytes table) 64), (.rcx, .ref (bytes m)),
+      (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 40 * m.length + 760
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    pushed := [i.bv % 32]
+    statics := aligned (registered_statics% "rind::low::x86_64::mont_exp::bn_mul4x_internal")
+      [("rind::low::x86_64::mont_exp::INC", 64)]
+    same := [(.rsi, .rdi)]
+    ret := true
+    limit := some (2 ^ 63)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
-def powerx5Call := assembly_call% "rind::low::x86_64::mont_exp::bn_powerx5"
-  rind.x86_64.powerBinding.powerx5Call z
-  (rind.x86_64.powerBinding.powerx5Binding ⟨.rdi, .rsi, .rdx, .rcx, .r8, .r9, 8⟩)
+def powerx5Call (z : Slice U64) (table : Slice (Std.Array U64 32#usize)) (m : Slice U64) (n0 i : U64)
+    (token : low.x86_64.cpu.HaveBmi1Bmi2Adx) (hz : z.length = m.length) (htable : table.length = m.length)
+    (hm : m.length < 2 ^ 29) :=
+  CallDesc.call (low.x86_64.mont_exp.powerx5_call z table m n0 i token)
+    (registered_program% "rind::low::x86_64::mont_exp::bn_powerx5") {
+    args := [(.rdi, .refMut (bytes z)), (.rdx, .ref (bytes table) 64), (.rcx, .ref (bytes m)),
+      (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 40 * m.length + 760
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    pushed := [i.bv % 32]
+    statics := aligned (registered_statics% "rind::low::x86_64::mont_exp::bn_mulx4x_internal")
+      [("rind::low::x86_64::mont_exp::INC", 64)]
+    same := [(.rsi, .rdi)]
+    ret := true
+    limit := some (2 ^ 63)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
 def rsazNorm2redCall := assembly_call% "rind::low::x86_64::rsaz::rsaz_1024_norm2red_avx2"
   rind.x86_64.rsazBinding.norm2redCall _
@@ -273,6 +410,10 @@ inductive KeccakLinked : {α : Type} → abi.Call asm.I α → Prop where
 inductive CompareLinked : {α : Type} → abi.Call asm.I α → Prop where
   | compare16 (a b) : CompareLinked (compare16Call a b)
 
+inductive Sha256ShaextLinked : {α : Type} → [Layout α] → kraken.Block α → Prop where
+  | shaextCompress (state blocks token) (hblocks : blocks.length < 2 ^ 63) (_ : blocks.length % 64 = 0) :
+      Sha256ShaextLinked (shaextCompressCall state blocks token hblocks)
+
 inductive GhashClmulLinked : {α : Type} → abi.Call asm.I α → Prop where
   | hashBlocks (xi powers blocks) (hblocks : 16 * blocks.length < 2 ^ 63) (pos : 0 < blocks.length) :
       GhashClmulLinked (hashBlocksCall xi powers blocks hblocks)
@@ -283,41 +424,40 @@ inductive CopyRowLinked : {α : Type} → abi.Call asm.I α → Prop where
       (avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token)) (size : table.length = height.val * z.length) :
       CopyRowLinked (copyRowCall z table height idx token hz htable)
 
-inductive Sha1Linked : {α : Type} → abi.Call asm.I α → Prop where
+inductive Sha1Linked : {α : Type} → [Layout α] → kraken.Call α → Prop where
   | sha1Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
       Sha1Linked (sha1NohwCall state blocks hblocks)
 
-inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
-  | nohw (z x y m n0)
-      (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
-      (hk : 2 ≤ m.length) (hw : m.length < 2 ^ 32) :
-      RsaMontLinked (nohwCall z x y m n0)
-  | mulx4x (z x y m n0 t) (_ : LinuxBuild)
-      (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
-      (hk : 8 ≤ m.length) (hw : m.length < 2 ^ 29) :
-      RsaMontLinked (mulx4xCall z x y m n0 t)
-  | mul4x (z x y m n0)
-      (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
-      (hk : 8 ≤ m.length) (hw : m.length < 2 ^ 32) :
-      RsaMontLinked (mul4xCall z x y m n0)
-  | sqrx8x (z x m n0 t)
-      (hz : z.length = m.length) (hx : x.length = m.length)
-      (hk : 8 ≤ m.length) (hw : m.length < 2 ^ 29) :
-      RsaMontLinked (sqrx8xCall z x m n0 t)
-  | sqr8x (z x m n0)
-      (hz : z.length = m.length) (hx : x.length = m.length)
-      (hk : 8 ≤ m.length) (hw : m.length < 2 ^ 29) :
-      RsaMontLinked (sqr8xCall z x m n0)
-  | power5 (z table m n0 i)
-      (hz : z.length = m.length) (ht : table.length = m.length)
-      (hk : 8 ≤ m.length) (hd : m.length % 8 = 0) (hw : m.length < 2 ^ 27) :
-      RsaMontLinked (power5Call z table m n0 i)
-  | powerx5 (z table m n0 i token)
-      (hz : z.length = m.length) (ht : table.length = m.length)
-      (hk : 8 ≤ m.length) (hd : m.length % 8 = 0) (hw : m.length < 2 ^ 29) :
-      RsaMontLinked (powerx5Call z table m n0 i token)
+inductive Sha256Linked : {α : Type} → [Layout α] → kraken.Call α → Prop where
+  | sha256Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length)
+      (hwhole : blocks.length % 64 = 0) : Sha256Linked (sha256NohwCall state blocks hblocks)
+
+inductive Sha512Linked : {α : Type} → [Layout α] → kraken.Call α → Prop where
+  | sha512Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 128 ≤ blocks.length) :
+      Sha512Linked (sha512NohwCall state blocks hblocks)
+
+inductive GhashLinked : {α : Type} → abi.Call asm.I α → Prop where
+  | ghash (xi table input) (hinput : 16 * input.length < 2 ^ 63) :
+      GhashLinked (ghashCall xi table input hinput)
+
+inductive MontLinked : {α : Type} → abi.Call asm.I α → Prop where
+  | nohw (z x y m n0) (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
+      (hm : m.length < 2 ^ 29) : MontLinked (nohwCall z x y m n0 hz hx hy hm)
+  | mul4x (z x y m n0) (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
+      (hm : m.length < 2 ^ 29) : MontLinked (mul4xCall z x y m n0 hz hx hy hm)
+  | mulx4x (z x y m n0 token) (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
+      (hm : m.length < 2 ^ 29) (_ : LinuxBuild) : MontLinked (mulx4xCall z x y m n0 token hz hx hy hm)
+  | sqr8x (z x m n0) (hz : z.length = m.length) (hx : x.length = m.length) (hm : m.length < 2 ^ 29) :
+      MontLinked (sqr8xCall z x m n0 hz hx hm)
+  | sqrx8x (z x m n0 token) (hz : z.length = m.length) (hx : x.length = m.length) (hm : m.length < 2 ^ 29) :
+      MontLinked (sqrx8xCall z x m n0 token hz hx hm)
+  | power5 (z table m n0 i) (hz : z.length = m.length) (htable : table.length = m.length)
+      (hm : m.length < 2 ^ 29) : MontLinked (power5Call z table m n0 i hz htable hm)
+  | powerx5 (z table m n0 i token) (hz : z.length = m.length) (htable : table.length = m.length)
+      (hm : m.length < 2 ^ 29) : MontLinked (powerx5Call z table m n0 i token hz htable hm)
+
+inductive RsaMontLinked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | rsazNorm2red (t r a) :
       RsaMontLinked (rsazNorm2redCall t r a)
   | rsazRed2norm (t r a) :
@@ -331,23 +471,20 @@ inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →
   | rsazSqr (f z a c) (hc : 0 < c.val) :
       RsaMontLinked (rsazSqrCall f z a c)
 
-inductive AffineLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive AffineLinked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | affine (a b) :
       AffineLinked (affineCall a b)
   | affinex (a b t) :
       AffineLinked (affinexCall a b t)
 
-inductive ChaCha20Linked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
-  | ssse3 (t k c b) (_ : LinuxBuild) (obj : b.length < 2 ^ 63) (pos : 0 < b.length) :
+inductive ChaCha20Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
+  | ssse3 (t k c b) (obj : b.length < 2 ^ 63) (pos : 0 < b.length) :
       ChaCha20Linked (ssse3Call t k c b)
 
-inductive ChaCha20Poly1305Linked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | sealAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
       ChaCha20Poly1305Linked (sealAvx2Call t key nonce aad msg)
   | openAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :

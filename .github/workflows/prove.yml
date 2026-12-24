@@ -103,6 +103,8 @@ on:
       - rind-tests/tests/zeroing.rs
       - admin/drop-cosim
       - admin/drop-cosim.rs
+      - admin/kraken-objects
+      - admin/aarch64-words
       - admin/linked-words
       - admin/test-rust-mask
       - admin/olean-audit.lean
@@ -112,7 +114,6 @@ on:
       - admin/limb32-proof
       - admin/check-quote.sh
       - admin/check-hand-model-quotes
-      - admin/lean_kem_params.py
       - admin/translation-cache.sh
       - admin/proof-quotes
       - admin/import-proof-quotes

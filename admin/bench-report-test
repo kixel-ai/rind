@@ -917,6 +917,12 @@ class Verified(unittest.TestCase):
                 self.load(entry)
         data = br.site_data({}, None, table, [])
         self.assertEqual(data["verified"][0]["foundations"], [HOL_X25519])
+        # Nobody signs a stand-in whose type is Aeneas's own, but an edit voids it too.
+        with signed(), mock.patch.dict(FOUNDATION, stand_in=True):
+            self.assertEqual(br.site_data({}, None, self.load(entry), [])["verified"][0]["foundations"], [])
+            with mock.patch.dict(FOUNDATION, source=FOUNDATION["source"] + " + 1"), \
+                    self.assertRaisesRegex(SystemExit, "changed since the last replay"):
+                self.load(entry)
         self.assertNotIn("awaiting_review", data["verified"][0])
         self.assertEqual(data["foundations"][HOL_X25519], {
             "module": module, "declaration": declaration, "category": "transliterated-spec", "reviewer": "@kixelated",
@@ -1249,16 +1255,12 @@ class Verified(unittest.TestCase):
                 self.assertTrue(any("ChaCha20" in why for why in proof["blockers"]))
                 self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": proof["since"] + "^"}))
             self.assertIsNone(br.proof_for(table, "rind", row, host | {"cpu": {"arch": "armv7"}}))
-        cpu = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"], 1)
-        apple = host | {"os": "macOS", "rind_cpu": {"cpuid": cpu}}
-        self.assertEqual(br.status_of(br.proof_for(table, "rind", row, apple)), "assumed")
-        for feature in cpu:
-            masked = apple | {"rind_cpu": {"cpuid": cpu | {feature: 0}}}
-            proof = br.proof_for(table, "rind", row, masked)
-            if feature == "ssse3":
-                self.assertEqual(br.status_of(proof), "assumed")
-            else:
-                self.assertIsNone(proof, feature)
+        # admin/apple-bytes finds the proven SSSE3 routine in Apple's build.
+        for features in [[], ["ssse3"], ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]]:
+            with self.subTest(features=features):
+                cpu = dict.fromkeys(["avx2", "ssse3"], 0) | dict.fromkeys(features, 1)
+                apple = host | {"os": "macOS", "rind_cpu": {"cpuid": cpu}}
+                self.assertEqual(br.status_of(br.proof_for(table, "rind", row, apple)), "assumed")
 
     def test_incremental_aes_gcm(self):
         table = br.load_verified()
@@ -1293,12 +1295,11 @@ class Verified(unittest.TestCase):
                 self.assertEqual(entry is not None and br.status_of(entry) == "assumed", covered)
             for cpu in [sse, avx2, *(ifma | {name: 1} for name in ["intel", "zen4", "zen5"]), {"ssse3": 1, "sse4.1": 0}]:
                 h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": os_name, "rind_cpu": {"cpuid": cpu}}
-                status = "partial" if os_name == "macOS" and not cpu["sse4.1"] else "assumed"
                 for aead in ["chacha20poly1305", "xchacha20poly1305"]:
                     for size in ["32B", "1350B", "16KB"]:
                         row = f"{aead}/{size}"
                         with self.subTest(os=os_name, cpu=cpu, row=row):
-                            self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
+                            self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), "assumed")
 
     def test_intel_mac_uses_the_proofs_for_its_cpu(self):
         table = br.load_verified()
@@ -1352,7 +1353,7 @@ class Verified(unittest.TestCase):
                     self.assertIsNotNone(entry)
                     self.assertEqual(br.status_of(entry), "assumed")
 
-        # The Linux proof also covers VG's AES-192 path on crypto cores without SHA3.
+        # The Linux proof also covers AES-192 on crypto cores without SHA3.
         h = host | {"rind_cpu": {"cpuid": crypto | {"sha3": 0}}}
         for row in ["aes192-gcm/16KB", "aes192-gcm-open/16KB"]:
             entry = br.proof_for(table, "rind", row, h)

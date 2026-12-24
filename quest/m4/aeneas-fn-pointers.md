@@ -12,7 +12,7 @@ The models, each quoting the Rust it models, which `admin/prove`'s `check_quote`
 
 - Function pointers ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500), open: "Function pointers are not supported yet"), the dispatch every API reaches its algorithms through:
   - `proofs/Rind/X86_64/Dispatch.lean`: `agreement::Algorithm`'s `generate` and `load` and `Keyed`'s `Ops` (`rind/src/high/agreement.rs:20`, `:253`), and `QuicDispatch.lean`: `quic::Algorithm`'s `new` and `Masker` (`rind/src/aead/quic.rs:17`, `:100`);
-  - `Setup/FunsExternal.lean`, shared with aarch64, connects HPKE's boxed `PrivateOps` and `PublicOps` dispatch to `KemModel` and agreement's public-key and scalar callbacks to the translated curve operations (`rind/src/high/hpke.rs` and `rind/src/high/agreement.rs`);
+  - `Setup/FunsExternal.lean`, shared with aarch64, connects HPKE's boxed `PrivateOps` and `PublicOps` dispatch to the translated KEM impls and agreement's public-key and scalar callbacks to the translated curve operations (`rind/src/high/hpke.rs` and `rind/src/high/agreement.rs`);
   - `Constructors/FunsExternal.lean` dispatches HPKE generation, derivation, loading and parsing through each KEM’s `Ops` table on both targets.
   - `DigestDispatch.lean` and `DigestAlgorithm.lean`: `digest::Algorithm`'s `hash` and `start` (`rind/src/high/digest.rs:20`);
   - `HmacDispatch.lean`: `hmac::Algorithm`'s `key` and the key and tag `Ops` (`rind/src/high/hmac.rs:114`, `:430`);
@@ -29,7 +29,6 @@ The models, each quoting the Rust it models, which `admin/prove`'s `check_quote`
 - Raw-pointer loads and stores: `proofs/Rind/X86_64/FunsExternal.lean` models the wipe `zeroise` (`rind/src/low/generic/zeroise.rs:10`). Aeneas's raw-pointer model is merged only into a side branch ([AeneasVerif/aeneas#1428](https://github.com/AeneasVerif/aeneas/pull/1428)).
 - A borrow held across mutable calls: the `Sealer` section of `Rind/X86_64/AeadDispatch.lean` quotes incremental AES-GCM's `GcmSealer` and ChaCha20-Poly1305's `ChaCha20Poly1305Sealer` on both targets, each a key in a `ZeroableBorrow` beside the translated `State` of `rind/src/mid/{gcm_sealer,chacha20poly1305}.rs`, whose steps take the key by argument. See the [Aeneas failures](/UPSTREAM.md#aeneas-cannot-translate-several-kinds-of-rust).
 - Atomics and interior mutability (no request for support found; [AeneasVerif/aeneas#1525](https://github.com/AeneasVerif/aeneas/issues/1525), open, reports `Cell::set` and `Atomic*::fetch_add` modelled as pure):
-  - `proofs/Rind/Aarch64/Aes/{Types,Funs}External.lean` model the token and initially null `AtomicPtr` of `LazyVgKey` (`rind/src/low/aarch64/aes_gcm_vg.rs`). The effects of `get` and `clone` remain opaque.
   - `proofs/Rind/ReuseCache/TypesExternal.lean` states a contract, no model, for the six `ReuseCache` methods over its `AtomicU32` and `UnsafeCell`, which `admin/loom` checks of the Rust;
   - the `Held` hypothesis (`P256Ecdsa.lean:1435`) and the `new_secret` half of each `Runs` hypothesis: the entry guard's thread-local `Cell` (`rind/src/low/entry.rs:8`).
 - A literal too long for Lean to elaborate: `proofs/Rind/Aarch64/MlKem/AssemblyExternal.lean` quotes aarch64's rejection sampler wrapper (`rind/src/low/aarch64/mlkem.rs:32`), which passes the 4096-byte table; x86_64 translates its wrapper and leaves only the table opaque.
@@ -38,7 +37,7 @@ The models, each quoting the Rust it models, which `admin/prove`'s `check_quote`
 
 Not this quest's, and they stay or move elsewhere:
 
-- `proofs/Rind/X86_64/Simd.lean` and the `low/{x86_64,aarch64}` SIMD-intrinsic kernel hand-models (`AesGcmModel.lean`, `sha3_keccak8_f1600`, `mlkem_sample_poly_ntt_8x`): retired by moving those SIMD kernels to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md) rather than waiting on Aeneas raw-pointer or `transmute` support (maintainer, 2026-12-18).
+- `proofs/Rind/X86_64/Simd.lean` and the `low/{x86_64,aarch64}` SIMD-intrinsic kernel hand-models (`AesGcmModel.lean`): retired by moving those SIMD kernels to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md) rather than waiting on Aeneas raw-pointer or `transmute` support (maintainer, 2026-12-18).
 - Removable computing hand models retired by restructuring Rust or binding proven assembly rather than waiting on upstream Aeneas (maintainer, 2026-12-22, [PR #2527](https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276)): `Aarch64/Aes/FunsExternal.lean`'s result-restating AES block/key-setup/inversion/CTR/CBC models (bound to proven assembly) in [PR #2580](https://github.com/kixel-ai/rind/pull/2580).
 - `getrandom.Returns` (`Rind/Core.lean`), that the system source returns on the zeroed buffer of the requested length, and the dispatch half of `Runs`, `RunsSha512`, `RunsValeAesGcm`, `RunsHmac`, and `RunsDigest`, which CPU the code is on: facts about the machine, not Rust.
 - `ShaBlocks`, retired by its own quest.

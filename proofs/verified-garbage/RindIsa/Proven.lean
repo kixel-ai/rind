@@ -65,6 +65,7 @@ public import RindIsa.X86_64.Sqr8xMont
 public import RindIsa.X86_64.S2nKeccak
 public import RindIsa.X86_64.S2nKeccak4
 public import RindIsa.X86_64.S2nMlKem
+public import RindIsa.X86_64.Sha256Shaext
 public import RindIsa.X86_64.Zero
 @[expose] public section
 
@@ -397,14 +398,17 @@ structure InlineStatic where
   words : List (BitVec 32)
 
 def inlineStatics : List InlineStatic :=
-  [{ staticPath := "rind::low::x86_64::mldsa::POINTWISE_QDATA",
+  [{ staticPath := "rind::low::x86_64::sha256::K",
+     words := Sha256Shaext.table.flatMap fun w => [w.extractLsb' 0 32, w.extractLsb' 32 32] },
+   { staticPath := "rind::low::x86_64::mldsa::POINTWISE_QDATA",
      words := List.replicate 8 58728449 ++ List.replicate 8 8380417 },
    { staticPath := "rind::low::x86_64::mldsa::qdata::QDATA",
      words := List.replicate 8 8380417 ++ List.replicate 8 58728449 }]
 
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
-  [("rind::low::x86_64::cpu::ct_compare_16", Compare.fixed),
+  [("rind::low::x86_64::sha256::sha256_compress_blocks_shaext", Sha256Shaext.compress),
+   ("rind::low::x86_64::cpu::ct_compare_16", Compare.fixed),
    ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
    ("rind::low::x86_64::ghash::hash_blocks", GhashClmul.prog),
    ("rind::low::x86_64::ghash::key_powers", GhashClmul.keyPowers),

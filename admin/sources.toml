@@ -15,7 +15,7 @@ rind's Lean proofs through Aeneas cover aarch64's scalar ChaCha20 from cifra, wh
 RFC 8439's keystream one block at a time and XORs it into the buffer. They
 also cover ML-KEM's FIPS 203 construction, from rind's KEM API down to the polynomial routines
 and SHA-3, for all three parameter sets on portable, aarch64 and x86_64, including
-ML-KEM-1024's AVX-512 eight-way matrix sampler and ML-KEM-768's verified-garbage routines where
+ML-KEM-1024's matrix sampling over AVX-512 eight-way Keccak-f and ML-KEM-768's verified-garbage routines where
 they run: rind refuses invalid inputs before sampling. Where sampling is needed, it returns
 FIPS 203's result exactly when `SampleNTT` finishes on every matrix input and diverges without
 failing or panicking otherwise, including on fallback. They also cover the Graviola-derived
@@ -513,10 +513,8 @@ AVX-512 with AVX-512 FP16, and its P-256 public key derivation, ECDH, and ECDSA 
 x86_64 with BMI2 and ADX, ECDH and verification also for AVX-512 IFMA, and on aarch64, and its
 P-384 `d·G` on x86_64 and aarch64 and ECDSA verification on x86_64 with AVX2, BMI2 and ADX and on
 aarch64, and its x86_64 AES-GCM seal and open with AVX-512, VAES, and VPCLMULQDQ, which rind
-runs on Zen 5 for long messages, its x86_64 AES-CTR with AVX2 and VAES, which rind runs from
-four blocks, and its aarch64 AES-GCM seal and open with the crypto extension, with the routine
-that writes their key's powers, which rind runs for AES-192 keys past the short path on cores
-without the SHA-3 instructions, with the Keccak, hash, arithmetic, and point routines and
+runs on Zen 5 for long messages, and its x86_64 AES-CTR with AVX2 and VAES, which rind runs
+from four blocks, with the Keccak, hash, arithmetic, and point routines and
 tables they call, as Rust naked functions, byte for byte but for `.base64` directives written
 out as `.byte`, which rind's minimum Rust cannot assemble. At the same commit,
 `admin/import-vg-models` copies the Lean ISA models, printers, encoders, specs,
@@ -578,14 +576,7 @@ around it, which earns a ?. It uses those of its x86_64 HMAC-SHA384 and HMAC-SHA
 setup, which earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over them to be
 the one `HmacKey::new` computes. It uses those of its aarch64 PBKDF2, which earns a ?, and
 proves rind's key setup, derivation, and verification around them, whose hash of a secret past
-a block runs rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of its
-aarch64 AES-GCM over VG's own SP 800-38D spec, which it proves is the Vale-based one rind's
-proofs use for AES-192, proves from a hand model of `VgKey::new` that rind's key context holds
-the key schedule and hash subkey VG's contract names, and proves rind's AES-GCM API around them
-for AES-192 keys on cores without SHA-3, which so earns a ? there; it derives their
-constant-time theorems from VG's checked registrations. No theorem about rind's wrapper uses
-those results yet, so the wrapper's timing rests on `admin/ctgrind`, which suppresses every
-secret-dependent branch report inside VG's open, and on BINSEC in `ct_binsec_aes_gcm_prepared`. It uses those of
+a block runs rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of
 its x86_64 AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from four
 blocks, with VG's AES spec proven the one rind's Vale-based proofs use. rind proves its adapted
 AES-CBC decryption meets VG's CBC contract over the equivalent inverse cipher, binds its Rust

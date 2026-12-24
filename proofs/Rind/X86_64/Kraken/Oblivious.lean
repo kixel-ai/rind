@@ -117,6 +117,11 @@ theorem sha256_block_data_order_nohw_oblivious :
   obliviousCall sha256_block_data_order_nohw (by decide +kernel) sha2asm.sha256_block_data_order_nohw_correct.2.1
     fun _ _ h => h
 
+theorem sha256_compress_blocks_shaext_oblivious :
+    Oblivious {} Sha256Shaext.compress sha256shaext.Pre sha256shaext.Pub :=
+  oblivious sha256_compress_blocks_shaext (by decide +kernel) sha256shaext.sha256_compress_blocks_shaext_correct.2.1
+    fun _ _ h => h
+
 theorem sha512_block_data_order_nohw_oblivious :
     ObliviousCall { symbols := ["K512"], stack := true } (Sha2.prog .scalar512)
       (sha2asm.Pre .scalar512) (sha2asm.Pub .scalar512) :=

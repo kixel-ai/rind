@@ -93,18 +93,18 @@ theorem observations [Kraken.Labels] {i : Instr} {j} (tr : registers i = some j)
       rfl
 
 /-- Each access is one event, whichever flags are left undefined between them. -/
-private theorem Accesses.observed {e as P} (h : Accesses P as e)
+private theorem Accesses.observed {rs e as P} (h : Accesses rs P as e)
     (post : List Event → MachineState → Prop) : all post e ↔ e.All (post (as.map .word)) := by
   induction h generalizing post with
   | done => rfl
   | flag _ ih => exact forall_congr' fun b => ih b post
-  | @read a _ _ _ start _ ih | @write a _ _ _ start _ ih =>
+  | @read a _ _ _ start _ ih | @write a _ _ _ start _ _ ih =>
     simp only [all, Kraken.Effects.All, start, List.map]
     rw [show BitVec.ofNat 64 a.toFin.castSucc.val = a from
       BitVec.eq_of_toNat_eq (Nat.mod_eq_of_lt a.isLt)]
     exact ih _
 
-private theorem observedTransfer {p e as P} (t : Transfers p e as P)
+private theorem observedTransfer {rs p e as P} (t : Transfers rs p e as P)
     (post : List Event → MachineState → Prop) :
     all post e ↔ e.All (post (as.map .word)) := by
   obtain ⟨_, rfl, h⟩ := t
@@ -118,15 +118,15 @@ private theorem all_congr {e : Effects} {R P Q : MachineState → Prop} (h : e.A
     | rename_i ih; exact forall_congr' fun v => ih v (h v)
     | rename_i ih; exact ih () h
 
-private theorem Accesses.outcome {e as P} (h : Accesses P as e) {Q : MachineState → Prop}
+private theorem Accesses.outcome {rs e as P} (h : Accesses rs P as e) {Q : MachineState → Prop}
     (q : e.All Q) : ∃ out, P out ∧ Q out := by
   induction h with
   | done ok => exact ⟨_, ok, q⟩
   | flag _ ih => exact ih true (q true)
-  | read _ _ ih | write _ _ ih => exact ih q
+  | read _ _ ih | write _ _ _ ih => exact ih q
 
 /-- Kraken's effects for a transfer reach at least one outcome. -/
-private theorem Transfer.outcome {p e a P} (t : Transfer p e a P) {Q : MachineState → Prop}
+private theorem Transfer.outcome {rs p e a P} (t : Transfer rs p e a P) {Q : MachineState → Prop}
     (h : e.All Q) : ∃ out, P out ∧ Q out := by
   obtain ⟨_, rfl, t⟩ := t
   exact t.outcome h
@@ -270,7 +270,7 @@ theorem Path.observed {prog : Program} [Kraken.WellFormedLayout prog]
       (fun out => Result k t pc out.1 ∧ out.2 = seen ++ tr.map event) (⟨k, start⟩, seen) := by
   induction path generalizing k seen with
   | nil => exact .done _ ⟨⟨rfl, rfl, fun _ => id, h⟩, (List.append_nil _).symm⟩
-  | @one n j s tr t pc atPC edge =>
+  | @one n j s tr t pc atPC edge _ =>
     letI := prog.toExecutable.labels
     refine .step _ _ ?_ (fun _ ok => .done _ ok)
     refine ⟨n, j, atPC, rfl, ?_⟩
@@ -339,8 +339,8 @@ theorem Text.constantTime {N : Needs} {lib : Library} {T : Text} {code : VG.Prog
 but pop different targets, even when they later reach the same code. -/
 theorem ret_targets_observed [Kraken.Labels] {p : Std.Rco Int64} {k₁ k₂ : MachineData}
     {a : VG.Addr} {P₁ P₂ : MachineState → Prop} {pc₁ pc₂ : Int64}
-    (x : Transfer p (run (.regular .W64 .W64 .ret) k₁ p) a P₁) (to₁ : ∀ out, P₁ out → out.pc = pc₁)
-    (y : Transfer p (run (.regular .W64 .W64 .ret) k₂ p) a P₂) (to₂ : ∀ out, P₂ out → out.pc = pc₂)
+    (x : Transfer [] p (run (.regular .W64 .W64 .ret) k₁ p) a P₁) (to₁ : ∀ out, P₁ out → out.pc = pc₁)
+    (y : Transfer [] p (run (.regular .W64 .W64 .ret) k₂ p) a P₂) (to₂ : ∀ out, P₂ out → out.pc = pc₂)
     (differ : pc₁ ≠ pc₂) (trace : List Event) :
     ¬ (observe (.regular .W64 .W64 .ret) k₁ p (fun t _ => t = trace) ∧
        observe (.regular .W64 .W64 .ret) k₂ p (fun t _ => t = trace)) := by

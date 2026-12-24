@@ -32,7 +32,7 @@ fn permute(a: &mut [[u64; 25]; 8]) {
 
 /// Eight interleaved states, aligned so that no vector crosses a cache line.
 #[repr(C, align(64))]
-pub(super) struct Lanes(pub(super) [[u64; 8]; 25]);
+struct Lanes([[u64; 8]; 25]);
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

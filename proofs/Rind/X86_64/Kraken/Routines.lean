@@ -6,6 +6,7 @@ public import RindIsa.X86_64.RsazNorm2Red
 public import RindIsa.X86_64.RsazRed2Norm
 public import RindIsa.X86_64.Sha1
 public import RindIsa.X86_64.Sha2
+public import RindIsa.X86_64.Sha256Shaext
 public import RindIsa.X86_64.Vpaes
 public import RindIsa.X86_64.Zero
 
@@ -51,7 +52,8 @@ def functions : List Routine :=
 compiler's code goes on after them. -/
 def blocks : List Routine :=
   [{ path := "cpu::ct_compare_16", code := Compare.fixed },
-    { path := "cpu::ct_compare_bytes", code := Compare.bytes }]
+    { path := "cpu::ct_compare_bytes", code := Compare.bytes },
+    { path := "sha256::sha256_compress_blocks_shaext", code := Sha256Shaext.compress }]
 
 def routines : List Routine := functions ++ blocks
 

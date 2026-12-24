@@ -3,7 +3,6 @@ public import Rind.BytesLayout
 public import Rind.X86_64.Generated.VgLinked
 public import Rind.X86_64.Generated.AssemblyLinked
 public import Rind.X86_64.VpaesBinding
-public import Rind.X86_64.GhashSsse3Binding
 public import Rind.X86_64.AesCbcVaesBinding
 @[expose] public section
 
@@ -35,11 +34,6 @@ inductive VpaesLinked : {α : Type} → abi.Call I α → Prop where
       VpaesLinked (modeCall (cbc_asm blocks bytes key iv (if dec then 0#i32 else 1#i32)) Prod.fst
         Rind.X86_64.Vpaes.cbcEncrypt a kw iv blocks (some dec))
 
-inductive GhashLinked : {α : Type} → abi.Call I α → Prop where
-  | ghash (xi t) (bs : Slice (Std.Array U8 16#usize)) (len : BitVec 64)
-      (hne : 0 < bs.length) (hlen : len.toNat = 16 * bs.length) (hobj : len.toNat < 2 ^ 63) :
-      GhashLinked (ssse3.invocation xi t bs len)
-
 inductive VaesCbcLinked : {α : Type} → abi.Call I α → Prop where
   | vaesCbc (k token iv) (blocks : CbcBlocks) (hn : 16 * blocks.length ≤ Usize.max / 2) :
       VaesCbcLinked (vaesCbcCall k token iv blocks)
@@ -47,13 +41,13 @@ inductive VaesCbcLinked : {α : Type} → abi.Call I α → Prop where
 /- Rust enters each linked program with its declared arguments, permissions
 and stack space and observes its output locations. Execution, frame and
 readback correctness remain proof obligations of each wrapper. -/
-axiom sysv_x86_64_call.affine {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom sysv_x86_64_call.affine {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
     AffineLinked c → abi.Sound c
-axiom sysv_x86_64_call.chacha20 {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom sysv_x86_64_call.chacha20 {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
     ChaCha20Linked c → abi.Sound c
-axiom sysv_x86_64_call.chacha20poly1305 {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom sysv_x86_64_call.chacha20poly1305 {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
     ChaCha20Poly1305Linked c → abi.Sound c
-axiom sysv_x86_64_call.rsamont {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom sysv_x86_64_call.rsamont {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
     RsaMontLinked c → abi.Sound c
 
 axiom sysv_x86_64_call.vgchacha20 {α} {c : abi.Call VG.X86_64.isa α} :
@@ -64,6 +58,14 @@ axiom sysv_x86_64_call.vgpoly1305 {α} {c : abi.Call VG.X86_64.isa α} :
     VgPoly1305Linked c → abi.Sound c
 axiom sysv_x86_64_call.vghmac {α} {c : abi.Call VG.X86_64.isa α} :
     VgHmacLinked c → abi.Sound c
+
+/- Kraken, the audited model, runs these calls' release code. -/
+axiom sysv_x86_64_call.sha256 {α} [abi.Layout α] {c : kraken.Call α} :
+    Sha256Linked c → kraken.Sound c
+axiom sysv_x86_64_call.sha512 {α} [abi.Layout α] {c : kraken.Call α} :
+    Sha512Linked c → kraken.Sound c
+axiom sysv_x86_64_call.sha256shaext {α} [abi.Layout α] {c : kraken.Block α} :
+    Sha256ShaextLinked c → c.Sound
 
 axiom sysv_x86_64_call.compare {α} {c : abi.Call I α} :
     CompareLinked c → abi.Sound c
@@ -79,8 +81,10 @@ axiom sysv_x86_64_call.mixadd {α} {c : abi.Call I α} :
     MixAddLinked c → abi.Sound c
 axiom sysv_x86_64_call.mldsa {α} {c : abi.Call I α} :
     MlDsaLinked c → abi.Sound c
-axiom sysv_x86_64_call.sha1 {α} {c : abi.Call I α} :
-    Sha1Linked c → abi.Sound c
+axiom sysv_x86_64_call.mont {α} {c : abi.Call I α} :
+    MontLinked c → abi.Sound c
+axiom sysv_x86_64_call.sha1 {α} [abi.Layout α] {c : kraken.Call α} :
+    Sha1Linked c → kraken.Sound c
 axiom sysv_x86_64_call.vaescbc {α} {c : abi.Call I α} :
     VaesCbcLinked c → abi.Sound c
 axiom sysv_x86_64_call.vpaes {α} {c : abi.Call I α} :

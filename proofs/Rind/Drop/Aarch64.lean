@@ -201,8 +201,13 @@ def Sym.clean (sh : Shape) (s : Sym) (v : Val) (off n : Nat) : Option Sym := do
 def Sym.fork (s : Sym) (c : Cond) (yes no : Nat) : Next Sym :=
   .go ((s.toTrace.fork c).map fun (z, t) => { s with toTrace := t, at' := s.at' + if z then yes else no })
 
-/-- One word on symbolic registers, or one call of the wipe or
-`__rust_dealloc`, with `room` bytes of stack for the code itself. -/
+/-- Whether the words from `i` jump through the function's table. -/
+def Fun.switches (f : Fun) (i : Nat) : Bool :=
+  AddressAt f.object i .x9 f.data 0 ∧ [0x1000008a, 0x3868692b, 0x8b0b094a, 0xd61f0140].zipIdx.all fun (w, k) =>
+    site f.object (i + 2 + k) = some (w, none)
+
+/-- One word on symbolic registers, one jump through a table, or one call of the
+wipe or `__rust_dealloc`, with `room` bytes of stack for the code itself. -/
 def step (code : List Fun) (sh : Shape) (room : Nat) (s : Sym) : Option (Next Sym) :=
   let on (s : Sym) : Option (Next Sym) := some (.go [{ s with at' := s.at' + 1 }])
   match site s.fn.object s.at' with
@@ -358,6 +363,11 @@ def step (code : List Fun) (sh : Shape) (room : Nat) (s : Sym) : Option (Next Sy
     if w = 0x14000000 ∧ r = ⟨4 * s.at', "R_AARCH64_JUMP26", r.sym, 0⟩ then s.to code sh r.sym
     else if w = 0x94000000 ∧ r = ⟨4 * s.at', "R_AARCH64_CALL26", r.sym, 0⟩ then
       (s.set 30 (.link s.fn (s.at' + 1))).to code sh r.sym
+    else if s.fn.switches s.at' then
+      match s.regs 8 with
+      | .const k => (s.fn.table[k.toNat]?).map fun t =>
+        .go [{ ((s.set 9 .junk).set 10 .junk).set 11 .junk with at' := s.at' + 6 + t, flags := none }]
+      | _ => none
     else none
   | none => none
 
@@ -377,16 +387,20 @@ structure Ready (a : Machine) (sh : Shape) (env : Env) (rest : Cell → Prop) (r
   owns : sh.Owns env.heap rest (Below a.sp (room + env.room)) a.mem (a.x 0)
 
 /-- The static data that a drop reads is where the image has it, and neither
-the drop nor the allocator writes it: the tables of functions that `sh` lists. -/
-structure Statics (im : Image) (a : Machine) (sh : Shape) (env : Env) (rest : Cell → Prop) (room : Nat) : Prop where
+the drop nor the allocator writes it: the tables of functions that `sh` lists,
+and the jump tables of `code`. -/
+structure Statics (im : Image) (code : List Fun) (a : Machine) (sh : Shape) (env : Env) (rest : Cell → Prop) (room : Nat) : Prop where
   tables : ∀ b name, (b, name) ∈ sh.tables →
     Mem.read a.mem (start a.mem (a.x 0) b) 8 = im.symbols name ∧ ∀ i < 8,
       sh.Fixed env.heap rest (Below a.sp (room + env.room)) a.mem (a.x 0) (start a.mem (a.x 0) b + BitVec.ofNat 64 i)
+  jumps : ∀ f ∈ code, ∀ i k, f.table[i]? = some k → a.mem (im.symbols f.data + BitVec.ofNat 64 i) = BitVec.ofNat 8 k ∧ k < 256 ∧
+    sh.Fixed env.heap rest (Below a.sp (room + env.room)) a.mem (a.x 0) (im.symbols f.data + BitVec.ofNat 64 i)
 
 /-- Most drops read none. -/
-theorem Statics.none {im : Image} {a : Machine} {sh : Shape} {env : Env} {rest : Cell → Prop} {room : Nat}
-    (tables : sh.tables = []) : Statics im a sh env rest room where
+theorem Statics.none {im : Image} {code : List Fun} {a : Machine} {sh : Shape} {env : Env} {rest : Cell → Prop} {room : Nat}
+    (tables : sh.tables = []) (jumps : ∀ f ∈ code, f.table = []) : Statics im code a sh env rest room where
   tables _ _ h := by rw [tables] at h; cases h
+  jumps f hf _ _ h := by rw [jumps f hf] at h; cases h
 
 /-- Code that uses no stack and frees nothing needs nothing of its caller but the value. -/
 theorem Ready.leaf {a : Machine} {e : Enum} (h : e.size < 2 ^ 64) (valid : e.Valid a.mem (a.x 0)) :
@@ -597,7 +611,7 @@ theorem Rel.tagged (ready : Ready a sh env rest room) {off : Nat} {x : BitVec 64
 
 /-- What the value or a block of it holds where `v` points. -/
 theorem Rel.load (r : Rel im code a sh env rest room s b) (ready : Ready a sh env rest room)
-    (statics : Statics im a sh env rest room) {v u : Val} {x : BitVec 64}
+    (statics : Statics im code a sh env rest room) {v u : Val} {x : BitVec 64}
     {off n : Nat} (hv : v.Holds im code a x) (h : s.load sh v off n = some u) :
     (n = 8 → u.Holds im code a (Mem.read b.mem (x + BitVec.ofNat 64 off) 8)) ∧
       (n = 1 → u.Holds im code a ((b.mem (x + BitVec.ofNat 64 off)).setWidth 64)) := by
@@ -834,7 +848,7 @@ private theorem forward {n : Nat} (off : BitVec n) (pos : off.msb = false) (p : 
   rw [BitVec.signExtend_eq_setWidth_of_msb_false pos, field, wordPc_add]
 
 theorem sound (load : Loaded im code) (frees : Frees im env) (ready : Ready a sh env rest room)
-    (statics : Statics im a sh env rest room) (fits : room + env.room < 2 ^ 64) :
+    (statics : Statics im code a sh env rest room) (fits : room + env.room < 2 ^ 64) :
     Sound (trans im) (step code sh room) (Describes im code a sh env rest room) (Ends a sh env rest room) := by
   intro s b nx d e
   have link := load.funs _ d.fn
@@ -1230,7 +1244,49 @@ theorem sound (load : Loaded im code) (frees : Frees im env) (ready : Ready a sh
       rintro _ rfl
       exact Rel.to (b := { b.writeX 30 (b.pc + 4) with pc := b.pc + (off ++ 0#2).signExtend 64 })
         { r with x := r.set 30 (v := .link s.fn (s.at' + 1)) ⟨d.fn, pc4⟩ } load frees ready fits (by rw [← dest, ← d.pc]) e
-    contradiction
+    split at e <;> try contradiction
+    next jumps =>
+    split at e <;> try contradiction
+    next k held =>
+    obtain ⟨t, entry, e⟩ := Option.map_eq_some_iff.mp e
+    cases e
+    simp only [Fun.switches, Bool.decide_and, Bool.and_eq_true, decide_eq_true_eq, List.zipIdx_cons, List.zipIdx_nil,
+      List.all_cons, List.all_nil, Bool.and_true, Nat.zero_add, Nat.add_zero] at jumps
+    obtain ⟨address, w2, w3, w4, w5⟩ := jumps
+    obtain ⟨w, w', words, hi, lo⟩ := link.address _ _ _ address
+    have at' (k : Nat) : b.pc + BitVec.ofNat 64 (4 * k) = wordPc (im.symbols s.fn.name) (s.at' + k) := by
+      rw [d.pc, wordPc_add]
+    have fetch (k : Nat) (w : Nat) (h : site s.fn.object (s.at' + k) = some (w, none)) :
+        im.fetch (b.pc + BitVec.ofNat 64 (4 * k)) = some (.ofNat 32 w) := by rw [at']; exact link.plain _ _ h
+    have index := r.x 8
+    rw [held] at index
+    obtain ⟨byte, small, fixed⟩ := statics.jumps _ d.fn _ _ entry
+    refine eventually_weaken _ _ _ _ ?_ (switch (by rw [d.pc]; exact words) (by rw [d.pc]; exact hi) (by rw [pc4]; exact lo)
+      (fetch 2 _ w2) (fetch 3 _ w3) (fetch 4 _ w4) (fetch 5 _ w5))
+    rintro z ⟨pc, x, sp, v, mem⟩
+    refine ⟨_, .head _, {
+      fn := d.fn
+      pc := ?_
+      x := fun q => ?_
+      sp := sp.trans r.sp
+      depth := r.depth
+      z := fun q lo hi => v ▸ r.z q lo hi
+      slots := mem ▸ r.slots
+      trace := mem ▸ r.trace
+      flags := nofun }⟩
+    · simp only [Sym.set]
+      split
+      · trivial
+      split
+      · trivial
+      split
+      · trivial
+      next h11 h10 h9 => rw [x q h9 h10 h11]; exact r.x q
+    · rw [BitVec.ofNat_toNat, BitVec.setWidth_eq] at byte fixed
+      rw [pc, show b.x 8 = k from index, r.trace.fixed fixed, byte, ← wordPc_add]
+      refine congr (congrArg HAdd.hAdd (at' 6)) (BitVec.eq_of_toNat_eq ?_)
+      simp only [BitVec.toNat_shiftLeft, BitVec.toNat_setWidth, BitVec.toNat_ofNat, Nat.shiftLeft_eq]
+      omega
 
 /-- A function's entry is where its first path starts. -/
 theorem Describes.start (ready : Ready a sh env rest room) {f : Fun} (hf : f ∈ code) (pc : a.pc = im.symbols f.name) :
@@ -1260,7 +1316,7 @@ are a certificate's, each of whose writes to the value come to that wipe. -/
 theorem wipes (load : Loaded im code) (frees : Frees im env) {f : Fun} (hf : f ∈ code) {fuel : Nat} {paths : List (List Effect)}
     {q : Addr} {n : Nat} (covers : ∀ es ∈ paths, run (fun _ _ => 0) (a.x 0) a.mem es = Rind.Zero.wipe a.mem q n)
     (does : (explore (step code sh room) fuel { fn := f }).any (found paths) = true)
-    (fits : room + env.room < 2 ^ 64) (ready : Ready a sh env rest room) (statics : Statics im a sh env rest room)
+    (fits : room + env.room < 2 ^ 64) (ready : Ready a sh env rest room) (statics : Statics im code a sh env rest room)
     (pc : a.pc = im.symbols f.name) : ∃ pcs z, im.Runs a pcs z ∧ Dropped a sh env rest room q n z := by
   obtain ⟨pcs, z, path, e, mem, ends⟩ := runs ((sound load frees ready statics fits).wipes does (.start ready hf pc))
   obtain ⟨freed, mem⟩ := ends.trace.covered ends.done (covers _ mem)
@@ -1269,12 +1325,12 @@ theorem wipes (load : Loaded im code) (frees : Frees im env) {f : Fun} (hf : f �
 /-- From its entry in a loaded image, an accessor whose paths find the variant
 `v` returns to its caller with the address of `v`'s payload if the value is of
 that variant, or null if not, and all memory unchanged. -/
-theorem finds_at (load : Loaded im code) {f : Fun} (hf : f ∈ code) {fuel : Nat} {e : Enum} {v : Variant} (size : e.size < 2 ^ 64)
+theorem finds_at (load : Loaded im code) (plain : ∀ f ∈ code, f.table = []) {f : Fun} (hf : f ∈ code) {fuel : Nat} {e : Enum} {v : Variant} (size : e.size < 2 ^ 64)
     (valid : e.Valid a.mem (a.x 0)) (found : (explore (step code e.any 0) fuel { fn := f }).any (v.found e) = true) (pc : a.pc = im.symbols f.name) :
     ∃ pcs z, im.Runs a pcs z ∧ Returned a z ∧ z.mem = a.mem ∧ z.x 0 = v.payload e a.mem (a.x 0) := by
   have ready := Ready.leaf size valid
   obtain ⟨pcs, z, path, all, ok, d, mem, ends⟩ :=
-    runs ((sound load .none ready (.none rfl) (by decide)).finds found (.start ready hf pc))
+    runs ((sound load .none ready (.none rfl plain) (by decide)).finds found (.start ready hf pc))
   obtain ⟨none, is⟩ := Variant.found_payload ok mem valid ends.trace.facts ends.ret
   refine ⟨pcs, z, path, ends.returned, funext fun x => (ends.trace.mem x (Nat.not_lt_zero _) nofun).trans ?_, is⟩
   rw [none]

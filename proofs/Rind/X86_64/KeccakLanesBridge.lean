@@ -55,13 +55,15 @@ section
 variable {α : Type} [Layout α] {d : CallDesc α} {o i : List (BitVec 8)} {al bl : ℕ+} {rust : Result α} {prog : Prog I}
 
 /-- A proof of a block that writes at RDI, reads at RSI and uses no stack gives Rust's result. -/
-theorem call (sound : abi.Sound (d.call rust prog)) (args : d.args = [(.rdi, .refMut o al), (.rsi, .ref i bl)])
+theorem call (sound : abi.Sound (d.call rust prog)) (plain : d.Plain) (args : d.args = [(.rdi, .refMut o al), (.rsi, .ref i bl)])
     (stack : d.stack = 0) (low : d.low = true) {Q : α → Prop}
     (correct : ∀ s, Pre i.length o.length s → memoryBytes s.vg.mem (s.vg.gpr .rdi) o.length = o →
       memoryBytes s.vg.mem (s.vg.gpr .rsi) i.length = i → ∃ t u, Exec I prog s t u ∧
         Frame d.clobbers o.length s u ∧ (d.high = false → high u = high s) ∧
         ∀ r, bytes r = memoryBytes u.vg.mem (s.vg.gpr .rdi) o.length → Q r) : rust ⦃ Q ⦄ := by
-  refine sound _ fun s ⟨⟨regs, _, shared⟩, _, rd, wr⟩ => ?_
+  refine sound _ fun s e => ?_
+  obtain ⟨rd, wr⟩ := e.plain plain
+  obtain ⟨⟨regs, -, shared⟩, -⟩ := e
   have reads : refs d.args s.vg.gpr = [⟨s.vg.gpr .rsi, i.length⟩] := by simp [args, refs]
   have writes : refMuts d.args s.vg.gpr = [⟨s.vg.gpr .rdi, o.length⟩] := by simp [args, refMuts]
   rw [reads] at rd shared
@@ -83,14 +85,15 @@ end
 /-- A transposed grid, given a block's proof. -/
 theorem moved {out : Std.Array (Std.Array U64 n) c} {a : Std.Array (Std.Array U64 c) n}
     {d : CallDesc (Std.Array (Std.Array U64 n) c)} {rust : Result (Std.Array (Std.Array U64 n) c)} {prog : Prog I}
-    (sound : abi.Sound (d.call rust prog)) (args : d.args = [(.rdi, .refMut (bytes out) 8), (.rsi, .ref (bytes a) 8)])
+    (sound : abi.Sound (d.call rust prog)) (plain : d.Plain)
+    (args : d.args = [(.rdi, .refMut (bytes out) 8), (.rsi, .ref (bytes a) 8)])
     (stack : d.stack = 0) (clobbers : d.clobbers = [.rax]) (low : d.low = true)
     (correct : ∀ s, Pre (8 * (c.val * n.val)) (8 * (n.val * c.val)) s →
       ∃ t u, Exec I prog s t u ∧ Moved c.val n.val s u) :
     rust ⦃ r => bits r = transpose (bits a) c.val n.val ⦄ := by
   have lo : (bytes out).length = 8 * (n.val * c.val) := by simp [Nat.mul_assoc]
   have la : (bytes a).length = 8 * (c.val * n.val) := by simp [Nat.mul_assoc]
-  refine call sound args stack low fun s pre _ inp => ?_
+  refine call sound plain args stack low fun s pre _ inp => ?_
   rw [lo, la] at pre
   obtain ⟨t, u, run, post⟩ := correct s pre
   refine ⟨t, u, run, ?_, fun _ => post.high, fun r hr => ?_⟩
@@ -104,7 +107,7 @@ theorem permute8_rows (a : Std.Array (Std.Array U64 8#usize) 25#usize) (k : Std.
       (List.range 8).map fun j => (keccak 24 (state (bits a) j))[i]! ⦄ := by
   have la : (bytes a).length = 1600 := by simp
   have lk : (bytes k).length = 768 := by simp
-  refine call (sysv_x86_64_call.keccak (.permute8 a k)) rfl rfl rfl fun s pre out inp => ?_
+  refine call (sysv_x86_64_call.keccak (.permute8 a k)) ⟨rfl, rfl, rfl⟩ rfl rfl rfl fun s pre out inp => ?_
   rw [la, lk] at pre
   obtain ⟨t, u, run, post⟩ := permute8_correct.1 s ⟨pre, (words_of inp).trans hk⟩
   refine ⟨t, u, run, ?_, nofun, fun r hr i hi => ?_⟩
@@ -114,11 +117,11 @@ theorem permute8_rows (a : Std.Array (Std.Array U64 8#usize) 25#usize) (k : Std.
 theorem interleave_rows (out : Std.Array (Std.Array U64 8#usize) 25#usize)
     (a : Std.Array (Std.Array U64 25#usize) 8#usize) :
     low.x86_64.sha3_keccak_lanes.interleave out a ⦃ r => bits r = transpose (bits a) 25 8 ⦄ :=
-  moved (sysv_x86_64_call.keccak (.interleave out a)) rfl rfl rfl rfl interleave_correct.1
+  moved (sysv_x86_64_call.keccak (.interleave out a)) ⟨rfl, rfl, rfl⟩ rfl rfl rfl rfl interleave_correct.1
 
 theorem deinterleave_rows (out : Std.Array (Std.Array U64 25#usize) 8#usize)
     (a : Std.Array (Std.Array U64 8#usize) 25#usize) :
     low.x86_64.sha3_keccak_lanes.deinterleave out a ⦃ r => bits r = transpose (bits a) 8 25 ⦄ :=
-  moved (sysv_x86_64_call.keccak (.deinterleave out a)) rfl rfl rfl rfl deinterleave_correct.1
+  moved (sysv_x86_64_call.keccak (.deinterleave out a)) ⟨rfl, rfl, rfl⟩ rfl rfl rfl rfl deinterleave_correct.1
 
 end rind.x86_64.keccakLanes

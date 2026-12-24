@@ -404,6 +404,21 @@ class Sections(unittest.TestCase):
         self.assertEqual(state, "differs")
         self.assertIn("alignment", detail)
 
+    def test_a_static_the_apple_build_aligns_less_differs(self):
+        # Equal bytes at the end of a section aligned to 64 keep only what
+        # their offset does, which an aligned load can fault on.
+        elf = "Name: .rodata.t (1)\nAddress: 0x0\nAddressAlignment: 64"
+        macho = READOBJ.replace("Name: __text_f", "Name: __const")
+        ab.tool = lambda tool, option, obj: elf if obj == "elf" else macho
+        for address, state in [(0x80, "same"), (0x48, "differs")]:
+            found = {ab.LINUX["x86_64"]: ("elf", "t", ".rodata.t", 0, 4), ab.APPLE["x86_64"]: ("apple", "_t", "__TEXT,__const", address, None)}
+            with (
+                self.subTest(address=address),
+                patch.object(ab, "defs", lambda triple: {"t": [found[triple]]}),
+                patch.object(ab, "static_bytes", return_value=b"\x01\x02\x03\x04"),
+            ):
+                self.assertEqual(ab.compare("x86_64", "static", "t", {}, {})[0], state)
+
 
 READOBJ = """Sections [
   Section {
