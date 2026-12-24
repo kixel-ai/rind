@@ -22,6 +22,7 @@
 /admin/hol_replays.py               @kixelated
 /admin/lean_source.py               @kixelated
 /admin/proof-quotes                 @kixelated
+/admin/kraken-objects               @kixelated
 /admin/ledger                       @kixelated
 /admin/bench-report                 @kixelated
 
