@@ -35,7 +35,7 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit):
 
 Decided 2026-12-24 (maintainer, [rind#2689](https://github.com/kixel-ai/rind/issues/2689)):
 - ✅ Allow Arm's specification through Sail as a source, without lean-sail. Nothing counts from it until [three conditions](/quest/m1/foundations/armpilot-discharge-vg.md) hold, so aarch64 proofs over `ArmPilot` stay `?` until then (replaces the same day's earlier decision, which refused everything from rems-project).
-- ✅ Use s2n-bignum's Arm model as well: the HOL Light proofs of the constant-time comparisons, ML-DSA's inner products, and the P-256 and P-384 mixed additions come back, which takes 38 theorems off `ArmPilot`.
+- ✅ Keep Rind's own proofs in Lean: a HOL Light theorem is an axiom to Lean, so only upstream's own should be used.
 
 Children run in parallel so quarantine, kernel classification, ISA grounding, spec equivalence, FFI unification, and hand-model thinning do not serialize behind one another.
 The [HOL Light replay spike](/docs/hol-light-replay.md) recommends keeping generated statement bindings.
