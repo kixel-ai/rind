@@ -313,6 +313,32 @@ theorem VerifyReturns.of_iff {V : Bounds → Option Bool} {l l' s : Prop} [Decid
     · rw [if_neg hc, if_neg fun e => hc ⟨hl.2 e.1, e.2⟩]
   · exact Or.inr ⟨hr, h.imp_left (mt hl.2)⟩
 
+/-- `ML-DSA.Verify_internal` refuses malformed hints within any bounds, so only
+the norm needs a refusal of its own. -/
+theorem verifyInternal_no_hints {p : Params} {σ : List Byte} (h : (sigDecode p σ).2.2 = none) (b : Bounds)
+    (pk M' : List Byte) : verifyInternal p b pk M' σ = some false := by
+  unfold verifyInternal verifyMu
+  generalize sigDecode p σ = dec at h
+  obtain ⟨ct, z, hh⟩ := dec
+  subst h
+  rfl
+
+/-- A signature refused for its norm is refused for its shape. -/
+theorem refused_of_norm {p : Params} {σ : List Byte} {a l c : Prop}
+    (h : a ∨ (l ∨ ¬normR (sigDecode p σ).2.1 < p.γ₁ - p.β) ∧ c) : a ∨ (l ∨ ¬SigShapeOk p σ) ∧ c :=
+  h.imp_right (And.imp_left (Or.imp_right (mt And.right)))
+
+theorem VerifyReturns.of_shape {p : Params} {pk M' σ : List Byte} {l : Prop} [Decidable l]
+    {r : core.result.Result Unit error.Error}
+    (h : VerifyReturns (fun b => verifyInternal p b pk M' σ) l (SigShapeOk p σ) r) :
+    VerifyReturns (fun b => verifyInternal p b pk M' σ) l (normR (sigDecode p σ).2.1 < p.γ₁ - p.β) r := by
+  rcases h with h | ⟨hr, h | ⟨hs, hv⟩⟩
+  · exact .inl h
+  · exact .inr ⟨hr, .inl h⟩
+  · cases hh : (sigDecode p σ).2.2 with
+    | none => exact .inl ⟨minBounds, false, verifyInternal_no_hints hh _ _ _, by simp [hr]⟩
+    | some _ => exact .inr ⟨hr, .inr ⟨fun hn => hs ⟨by rw [hh]; rfl, hn⟩, hv⟩⟩
+
 /-- `verifyMu` of a signature of its length: `false` when its hints are
 malformed, and otherwise, whenever it finishes, the verdict of `‖z‖∞` and the
 hash for the `Â` and `c` its samplers return. -/

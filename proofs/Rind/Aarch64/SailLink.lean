@@ -137,13 +137,6 @@ theorem linked_alone {c : Object} (ok : fits [("", c)]) (s : State) (syms : s.vg
     ∃ im a, LoadedCode im c a.pc ∧ RindRelated s a ∧ s.vg.syms = im.symbols :=
   ⟨linked [("", c)], machineAt 0 s, (linked_code (k := 0) (fits_all ok) rfl).toLoadedCode, machineAt_related 0 s, syms⟩
 
-/-- A short enough block of plain instructions links alone. -/
-theorem plain_fits {is : List Instr} (ok : (is.mapM plainWord).any (·.length ≤ 8192)) :
-    fits [("", inlineObject (.block is))] := by
-  cases h : is.mapM plainWord with
-  | none => simp [h] at ok
-  | some ws => simpa [fits, inlineObject, plain_layout h, h] using ok
-
 /-- Ordered ranges that do not wrap are apart, either way round. -/
 theorem ordered {r₁ r₂ : Region} (h : r₁.base.toNat + r₁.len ≤ r₂.base.toNat)
     (h' : r₂.base.toNat + r₂.len ≤ 2 ^ 64) : r₁.Disjoint r₂ ∧ r₂.Disjoint r₁ :=

@@ -83,9 +83,6 @@ public import Rind.Argon2Neon.Axioms
 public import Rind.Aarch64.Md5
 public import Rind.Aarch64.PanicFree
 import Rind.Aarch64.Generated.CompareBytes
-import Rind.Aarch64.Generated.CompareFixed
-import Rind.Aarch64.Generated.MixAddP256
-import Rind.Aarch64.Generated.MixAddP384
 public import Rind.Aarch64.Generated.S2nBignum
 public import Rind.Aarch64.Generated.S2nCurve25519
 public import Rind.Aarch64.Generated.S2nNist
@@ -195,8 +192,8 @@ instructions. `Rind.VgMlKemSpec` proves that a successful matrix sample
 witnesses termination on every entry, so the fallback needs no termination
 assumption.
 For mixed addition, `Rind.Aarch64.S2nNist` combines the unequal-point
-contracts with `Generated.MixAddP256` and `Generated.MixAddP384`, derived
-from the Lean proofs in `Rind.Aarch64.MixAsm` through `aapcs64_call.mixadd`,
+contracts with `Rind.Aarch64.MixAddBridge`, derived from the Lean proofs in
+`Rind.Aarch64.MixAsm` through `aapcs64_call.mixadd`,
 which reads runs on Arm's Sail model, to cover equal and opposite inputs too.
 P-384's comb table select rests on s2n-bignum's contract for
 `bignum_copy_row_from_table`, and P-521's on `aapcs64_call.pointselect`, which reads
@@ -250,13 +247,13 @@ the ML-KEM proofs above, including VG on cores with SHA3.
 ML-DSA's key generation rests on SHA-3's axioms and s2n-bignum's ML-DSA
 routines' in `Rind.Aarch64.MlDsaRoutines`, `Mcdt::enter` returning, and
 `IsSet`; its key pair API also on the entry guard returning, on
-`Rind.ReuseCache`'s hand model of the expansion cache, and the
+`Rind.ReuseCache`'s contract for the expansion cache, and the
 `Params` impl's `keygen` (`IsKeygen`), which the macro `Rind.Aarch64.MlDsaApi`
 quotes writes. The random draw `KeyPair::generate` expands is a hypothesis,
 outside the functional spec.
 ML-DSA's verification rests also on SHA-3's axioms and on `Rind.ReuseCache`'s
-hand model of the key's expansion cache, requires any cached expansion
-to match the key (`Owned`), which loading the key establishes, and takes as hypotheses,
+contract for the key's expansion cache, requires that cache to keep only the
+key's expansion (`Owned`), which loading the key establishes, and takes as hypotheses,
 which no axiom states, that the entry guard and
 `Mcdt::enter`, which does nothing on aarch64, return, and, since Aeneas cannot
 translate a parameter set's `Params` impl, what the impl is (`IsSet`,
@@ -272,8 +269,8 @@ routine, with a separate execution and trace proof.
 RSA's Montgomery products rest on `Rind.Aarch64.RsaMont`'s Lean proof of the
 joined `bn_mul_mont` dispatch on Arm's Sail model, whose assembly call uses the
 `aapcs64_call.rsamont` ABI rule. `admin/apple-bytes` checks that Apple's build
-holds the same bytes. The proof requires that Linux and macOS user-space
-addresses leave room for the 4x path's `x + 32` and `m + 32` additions. RSA
+holds the same bytes. The 4x path's `x + 32` and `m + 32` need every Rust
+allocation to end below `2^64`, which the call's `limit` says. RSA
 verification in `Rind.Aarch64.Rsa` also rests on the
 generated axiom restating s2n-bignum's HOL Light proof of
 `bignum_negmodinv`, and RSA public key loading on pyca/verified-garbage's

@@ -50,23 +50,14 @@ def initKey (words : Std.Array U64 2#usize) : BitVec 128 :=
   words.val[0]!.bv ++ words.val[1]!.bv
 
 /-- The AVX2 entry writes twelve blocks. The translated caller supplies a zero table. -/
-def init_avx2 (table : Htable) (words : Std.Array U64 2#usize) : Result Htable :=
+def init_avx2 (table : low.x86_64.aes_gcm_vaes.Htable) (words : Std.Array U64 2#usize) :
+    Result low.x86_64.aes_gcm_vaes.Htable :=
   ok (Array.make 16#usize (List.ofFn fun i : Fin 16 =>
     if i.val < 12 then storeBytes (avx2Block (initKey words) i) else table.val[i]) (by simp))
 
-def init_avx512 (_ : Htable) (words : Std.Array U64 2#usize) : Result Htable :=
+def init_avx512 (_ : low.x86_64.aes_gcm_vaes.Htable) (words : Std.Array U64 2#usize) :
+    Result low.x86_64.aes_gcm_vaes.Htable :=
   ok (htableOf (avx512Block (initKey words)))
-
-/-- The sixteen lanes consumed by the AVX-512 loop. -/
-def VaesKernel.decodedPowers (self : VaesKernel) : Result (Std.Array (BitVec 128) 16#usize) :=
-  ok (Std.Array.make 16#usize (self.htable.val.map (fun b => loadBytes b)) (by simp))
-
-/-- The eight blocks consumed by the PCLMULQDQ loop on either width. -/
-def VaesKernel.lowPowers (self : VaesKernel) : low.x86_64.ghash.Clmul :=
-  let half : Fin 8 → Fin 16 := match self.width with
-    | .Avx2 _ => fun i => ⟨i.val, by omega⟩
-    | .Avx512 _ => fun i => ⟨8 + i.val, by omega⟩
-  Array.make 8#usize (List.ofFn fun i => self.htable.val[half i]) (by simp)
 
 end low.x86_64.aes_gcm_vaes
 

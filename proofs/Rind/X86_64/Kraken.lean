@@ -2,29 +2,29 @@ module
 public import Rind.X86_64.Kraken.Oblivious
 public import Rind.X86_64.Kraken.Routines
 public import Rind.X86_64.Kraken.Sample
-public import Rind.X86_64.Kraken.Sha1
+public import RindIsa.Proven
 public meta import Rind.CallBoundary
 
 @[expose] public section
 namespace Rind.X86_64.Ground
 
-/-- Each listed routine has both proofs over the text its linked object holds. -/
-theorem routines_grounded : ∀ r ∈ routines, ∃ Pre Post Pub,
-    Grounded r.needs r.code Pre Post ∧ Oblivious r.needs r.code Pre Pub := by
-  simp only [routines, List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.forall_mem_cons]
-  exact ⟨⟨_, _, _, ct_compare_16, ct_compare_16_oblivious⟩,
-    ⟨_, _, _, ct_compare_bytes, ct_compare_bytes_oblivious⟩,
-    ⟨_, _, _, zero_bytes false, zero_bytes_oblivious false⟩,
+/-- The object checks compare each function's bytes together with its return's, and a block's alone. -/
+theorem routines_registered :
+    functions.all (fun r => proven.any fun p => p.path == "rind::low::x86_64::" ++ r.path && !p.ret.isEmpty) ∧
+      blocks.all (fun r => (provenBlocks.lookup ("rind::low::x86_64::" ++ r.path)).isSome) := by
+  decide +kernel
+
+/-- Each function has both proofs from its entry through its return. -/
+theorem functions_return : ∀ r ∈ functions, ∃ Pre Post Pub,
+    Returns r.needs r.code Pre Post ∧ ObliviousCall r.needs r.code Pre Pub := by
+  simp only [functions, List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.forall_mem_cons]
+  exact ⟨⟨_, _, _, zero_bytes false, zero_bytes_oblivious false⟩,
     ⟨_, _, _, zero_bytes true, zero_bytes_oblivious true⟩,
     ⟨_, _, _, bn_mul_mont_nohw, bn_mul_mont_nohw_oblivious⟩,
     ⟨_, _, _, rsaz_1024_norm2red_avx2, rsaz_1024_norm2red_avx2_oblivious⟩,
     ⟨_, _, _, rsaz_1024_red2norm_avx2, rsaz_1024_red2norm_avx2_oblivious⟩,
-    ⟨_, _, _, keccak4x_permute, keccak4x_permute_oblivious⟩,
-    ⟨_, _, _, keccak_digests4, keccak_digests4_oblivious⟩,
-    ⟨_, _, _, keccak_digests8, keccak_digests8_oblivious⟩,
-    ⟨_, _, _, sha1_block_data_order_nohw.toGrounded, sha1_block_data_order_nohw_oblivious⟩,
+    ⟨_, _, _, sha1_block_data_order_nohw, sha1_block_data_order_nohw_oblivious⟩,
     ⟨_, _, _, sha256_block_data_order_nohw, sha256_block_data_order_nohw_oblivious⟩,
-    ⟨_, _, _, sha256x8_compress, sha256x8_compress_oblivious⟩,
     ⟨_, _, _, sha512_block_data_order_nohw, sha512_block_data_order_nohw_oblivious⟩,
     ⟨_, _, _, vpaes_preheat, vpaes_preheat_oblivious⟩,
     ⟨_, _, _, vpaes_schedule_transform, vpaes_schedule_transform_oblivious⟩,
@@ -36,6 +36,21 @@ theorem routines_grounded : ∀ r ∈ routines, ∃ Pre Post Pub,
     ⟨_, _, _, vpaes_decrypt, vpaes_decrypt_oblivious⟩,
     ⟨_, _, _, vpaes_ctr32_encrypt_blocks, vpaes_ctr32_encrypt_blocks_oblivious⟩,
     ⟨_, _, _, vpaes_cbc_encrypt, vpaes_cbc_encrypt_oblivious⟩,
+    by simp⟩
+
+/-- Each listed routine has both proofs over the text its linked object holds. -/
+theorem routines_grounded : ∀ r ∈ routines, ∃ Pre Post Pub,
+    Grounded r.needs r.code Pre Post ∧ Oblivious r.needs r.code Pre Pub := by
+  refine List.forall_mem_append.mpr ⟨fun r h => ?_, ?_⟩
+  · obtain ⟨_, _, _, returns, oblivious⟩ := functions_return r h
+    exact ⟨_, _, _, returns.toGrounded, oblivious.run⟩
+  simp only [blocks, List.forall_mem_cons]
+  exact ⟨⟨_, _, _, ct_compare_16, ct_compare_16_oblivious⟩,
+    ⟨_, _, _, ct_compare_bytes, ct_compare_bytes_oblivious⟩,
+    ⟨_, _, _, keccak4x_permute, keccak4x_permute_oblivious⟩,
+    ⟨_, _, _, keccak_digests4, keccak_digests4_oblivious⟩,
+    ⟨_, _, _, keccak_digests8, keccak_digests8_oblivious⟩,
+    ⟨_, _, _, sha256x8_compress, sha256x8_compress_oblivious⟩,
     by simp⟩
 
 /-! The `bv_decide` certificates are the vpaes proofs', as `Kraken/Vpaes.lean`
@@ -68,7 +83,6 @@ info: 'Rind.X86_64.Ground.routines_grounded' depends on axioms: [propext,
 #check_spec_boundary keccak_digests4
 #check_spec_boundary keccak_digests8
 #check_spec_boundary sha1_block_data_order_nohw
-#check_spec_boundary sha1_block_data_order_nohw_obliviousCall
 #check_spec_boundary sha256_block_data_order_nohw
 #check_spec_boundary sha256x8_compress
 #check_spec_boundary sha512_block_data_order_nohw
