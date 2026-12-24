@@ -279,7 +279,11 @@ inputs = [
   "admin/import-fiat",
   "admin/import-hacl",
   "admin/import-proof-quotes",
+  "admin/foundation-sources.toml",
+  "admin/foundation_sources.py",
+  "admin/hol-axioms*.toml",
   "admin/lean-modules",
+  "admin/lean_dependencies.py",
   "admin/ledger",
   "admin/olean-audit.lean",
   "admin/olean-audit-fixtures/",
@@ -298,7 +302,7 @@ run = "sh/dispatch.sh task ledger"
 tier = "pr"
 paths = [
   "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
-  "admin/ledger", "admin/ledger-test", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
+  "admin/ledger", "admin/ledger-test", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
   "benchmarks/lean-proofs.json", "benchmarks/verified.toml", "thirdparty/s2n-bignum/RIND.md",
   "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-hand-model-quotes", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove-bytes",
   "admin/lean-translations", "admin/lean-translations-test",

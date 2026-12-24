@@ -50,14 +50,24 @@ the refusal of AAD of 2^61 bytes or more and messages past 2^36 - 32 bytes
 lengths are under 2^32, so its own two theorems never meet it. `Rind/X86_64/AesGcmBy8.lean`
 proves by-8, as `Rind/X86_64/AesGcmModel.lean` models it by hand, is Vale's `gctr_encrypt_LE` and `ghash_LE` without their bound:
 its counter is the block's 64-bit halves swapped, which `PADDD` steps as
-`inc32` does, its rounds FIPS 197's, and its GHASH the Horner rule on the
-padded blocks, with the eight-block loop's sum of descending powers of the
-key `Rind/X86_64/GhashClmul.lean` proves equal to it.
+`inc32` does, its rounds FIPS 197's, and its GHASH one `Ghash::add` of the
+ciphertext, after sealing or before opening.
+
+`Ghash` and its tables are translated. Its PCLMULQDQ path is two assembly
+blocks: `ghash::hash_blocks`, which `Rind/X86_64/HashBlocks.lean` proves, and
+`ghash::key_powers`, which `Rind/X86_64/KeyPowers.lean` does.
+`Rind/X86_64/HashBlocksBridge.lean` calls both under
+`sysv_x86_64_call.ghashclmul` ([assembly](assembly-x86_64.md)). `Rind/X86_64/GhashDispatch.lean` states what
+every GHASH path must do, `Hashes`: `Ghash::add_blocks` over a table is the
+Horner rule for its key. It derives `add`, `add_lengths` and `tag` from that
+once, and proves it of the PCLMULQDQ and integer tables;
+`Rind/X86_64/GhashSsse3Ffi.lean` proves it of the SSSE3 table and
+`Rind/X86_64/GhashAvx512.lean` of the AVX-512 one.
 For up to four message blocks and eight blocks in all,
 `Rind/X86_64/AesGcmClmul.lean` proves `short_spec` from the hand model:
 the independent counters compute GCTR, the byte comparison removes unused
-keystream from a partial ciphertext block, and a single `add_tail` hashes
-the padded AAD, padded ciphertext and length block in order. The translated
+keystream from a partial ciphertext block, and a single `hash_blocks` call
+hashes the padded AAD, padded ciphertext and length block in order. The translated
 `tagged_from` checks both bounds and uses the same table on either path.
 The file proves `tagged` is `gcm_encrypt_LE` and
 `gcm_decrypt_LE` for a 96-bit nonce: the counter block is
@@ -68,7 +78,7 @@ both tiers, since Vale's routines take only AES-128 and AES-256
 (`vale_192_none`). The key
 setup is rind's: its AES-NI key expansion and block cipher, which
 `Rind/X86_64/AesKey.lean` proves for AES header protection too, and its
-PCLMULQDQ GHASH key powers, whose Karatsuba product and reduction
+PCLMULQDQ GHASH key powers (`clmul_new_eq`), whose Karatsuba product and reduction
 `Rind/Gf128.lean` proves to be Vale's `gf128_mul_rev` of the shifted keys
 (`mul_shiftKey1`). Around Vale's routines, the Rust zero-pads the partial
 blocks and picks the six-block loop's share, as EverCrypt's proven Low*
@@ -250,8 +260,9 @@ tag's prefix is compared through `ct_equal`. They refuse an empty IV, one of
 theorems above both state the same refusal of AAD and messages.
 The AVX-512 tier's by-16 AES-CTR and GHASH and its by-8 path are proven in
 `Rind/X86_64/AesGcmAvx512.lean`, over `Rind/X86_64/AesGcmModel.lean`'s hand
-model of `_cipher_avx512`, `Counter512`, `GhashTableAvx512::add`, `_mul16`,
-and `_mul_tail`:
+model of `_cipher_avx512` and `Counter512`, and
+`Rind/X86_64/GhashModel.lean`'s of `GhashTableAvx512::by16`, `_mul16`, and
+`_mul_tail`:
 
 - `cipher_avx512_spec`: `_cipher_avx512` is Vale's `gctr_encrypt_LE` of the
   message from the counter after J0, and folds the padded AAD and ciphertext
@@ -259,11 +270,11 @@ and `_mul_tail`:
   counters, round keys, and blocks runs by-8's 128-bit steps, and its last
   chunk of up to 255 bytes runs masked 64-byte loads and stores and
   `_mul_tail`'s sum of descending key powers;
-- `avx512_add_spec` (`Rind/X86_64/GhashAvx512.lean`):
-  `GhashTableAvx512::add` is the same Horner rule, 16 blocks a step;
+- `avx512_hashes` (`Rind/X86_64/GhashAvx512.lean`): the AVX-512 table's
+  `Hashes`, `by16` over groups of 16 blocks and `hash_blocks` over the rest;
 - `cipher_avx512_tier`: when dispatch selects either of these paths, `cipher`
   gives the same result, using by-16 from 256 bytes and by-8 below
-  (`by8_spec_of`, by-8 over any table whose `Ghash::add` is the Horner rule, `GhashOf`);
+  (`by8_spec`, by-8 over any table that `Hashes`);
 - `tagged_from_avx512_spec`: on those paths, `tagged_from` gives
   `tagged_from_spec`'s ciphertext and tag;
 - `cipher_avx512_dispatch`: the generated Zen 5 selector composes the

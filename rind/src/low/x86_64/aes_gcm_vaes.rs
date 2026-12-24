@@ -120,7 +120,7 @@ impl VaesKernel {
             Width::Avx512(_) => inout.len(),
         };
         let (bulk, partial) = inout.split_at_mut(bulk);
-        let mut state = State([add_to_counter(y0, 1), ghash.xi()]);
+        let mut state = State([add_to_counter(y0, 1), ghash.current]);
 
         if !bulk.is_empty() {
             // SAFETY: `inout` is `len` readable and writable bytes, which the
@@ -140,7 +140,7 @@ impl VaesKernel {
                     }
                 }
             }
-            ghash.set_xi(&state.0[1]);
+            ghash.current = state.0[1];
         }
 
         if !partial.is_empty() {

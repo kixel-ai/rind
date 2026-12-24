@@ -290,6 +290,21 @@ public import Rind.X86_64.RsaSign
         write(rind / target / "Constructors/Funs.lean", "module\n")
         assert select(constructors) == expected
 
+    # A translation imports its family's externals, hand-written on x86_64 and
+    # copied to aarch64, which can reach other families. A cold checkout selects
+    # those before the translation exists, and a warm one the same.
+    write(rind / "X86_64/SlhDsa/TypesExternal.lean", "module\npublic import Rind.X86_64.Rsa.Types\n")
+    write(rind / "X86_64/SlhDsa/FunsExternal.lean", "module\npublic import Rind.X86_64.SlhDsa.Types\npublic import Rind.X86_64.Nist.Funs\n")
+    for target in ("X86_64", "Aarch64"):
+        family = rind / target / "SlhDsa"
+        types = sorted([target, f"{target}.Rsa", f"{target}.SlhDsa", "Der"])
+        funs = sorted([*types, f"{target}.Nist", "ReuseCache"])
+        for checkout in ("cold", "warm"):
+            assert select(f"Rind.{target}.SlhDsa.Types") == types, (target, checkout)
+            assert select(f"Rind.{target}.SlhDsa.Funs") == funs, (target, checkout)
+            write(family / "Types.lean", f"module\npublic import Rind.{target}.SlhDsa.TypesExternal\n")
+            write(family / "Funs.lean", f"module\npublic import Rind.{target}.SlhDsa.Types\npublic import Rind.{target}.SlhDsa.FunsExternal\n")
+
     write(rind / "Typo.lean", "module\nimport Rind.Missing\n")
     typo = subprocess.run([BASH, "admin/lean-translations", "Rind.Typo"], cwd=root, capture_output=True, text=True)
     assert typo.returncode == 1 and "Rind.Missing is neither in proofs/ nor a translation" in typo.stderr, typo
