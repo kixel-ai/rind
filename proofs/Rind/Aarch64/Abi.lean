@@ -82,15 +82,15 @@ inductive GhashPmullLinked : {α : Type} → ArmPilot.Routine.SailCall α → Pr
 /- Rust enters each linked program with its declared arguments, permissions
 and stack space and observes its output locations. Execution, frame and
 readback correctness remain proof obligations of each wrapper. -/
-axiom aapcs64_call.chacha20poly1305 {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom aapcs64_call.chacha20poly1305 {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
     ChaCha20Poly1305Linked c → abi.Sound c
-axiom aapcs64_call.compare {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom aapcs64_call.compare {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
     CompareLinked c → abi.Sound c
 axiom aapcs64_call.mixadd {α} {c : ArmPilot.Routine.SailBlockCall α} :
     MixAddLinked c → abi.Sound c
 axiom aapcs64_call.mldsa {α} {c : ArmPilot.Routine.SailBlockCall α} :
     MlDsaLinked c → abi.Sound c
-axiom aapcs64_call.rsamont {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom aapcs64_call.rsamont {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
     RsaMontLinked c → abi.Sound c
 
 axiom aapcs64_call.vgchacha20 {α} {c : ArmPilot.Routine.VgCall α} :

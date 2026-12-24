@@ -1,6 +1,6 @@
 module
 public import Rind.CallDescProof
-public import Rind.Aarch64.Aapcs64
+public import Rind.Aarch64.ModelCall
 public import Rind.Aarch64.Asm
 public import Rind.Aarch64.SailCall
 public import Rind.Aarch64.SailWitness
@@ -13,7 +13,7 @@ frame gives the rule's, and its Sail contract the constant time that
 
 open VG VG.AArch64 ArmPilot ArmPilot.Routine rind.abi
 open rind.aarch64.asm (S I)
-namespace rind.aarch64.aapcs64
+namespace rind.aarch64.model
 
 variable {α : Type} [Layout α] (d : CallDesc α)
 
@@ -155,4 +155,4 @@ theorem _root_.ArmPilot.Routine.SailContract.constant_time {code : Prog I} {Pub 
     h.2 loaded pc pre pre' pub rel rel' sym sym'
   exact ⟨pcs, data, x, y, run, run', link.trans (rel.gpr .x30), link'.trans (rel'.gpr .x30), log, log'⟩
 
-end rind.aarch64.aapcs64
+end rind.aarch64.model

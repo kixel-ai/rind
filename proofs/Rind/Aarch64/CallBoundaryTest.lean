@@ -11,7 +11,7 @@ open ArmPilot.Routine rind.aarch64.gcm8x192
 namespace rind.aarch64.boundary.test
 
 /-- Without one the run reaches every exit, so a rule may pick any result. -/
-theorem vacuous {c s} (unloaded : ¬ rind.abi.Represents.state (isa := Rind.AArch64.isa) SailRun c s) (t u) :
+theorem vacuous {c s} (unloaded : ¬ rind.abi.Represents.state SailRun c s) (t u) :
     SailRun c s t u := fun loaded related syms => (unloaded ⟨_, _, loaded, related, syms⟩).elim
 
 theorem stateOnly {α} {c : SailCall α} (h : AesGcmLinked c) :

@@ -52,9 +52,9 @@ def SailBlockCT (c : Prog isa) (Pre : State → Prop) (Pub : State → State →
       x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
 
 /-- A call whose ABI rule reads the machine's own Sail run. -/
-abbrev SailCall (α : Type) := rind.abi.Invocation isa α (Prog isa) SailRun
+abbrev SailCall (α : Type) := rind.abi.Invocation State (List Leak) α (Prog isa) SailRun
 
 /-- As `SailCall`, for an inline block. -/
-abbrev SailBlockCall (α : Type) := rind.abi.Invocation isa α (Prog isa) SailBlock
+abbrev SailBlockCall (α : Type) := rind.abi.Invocation State (List Leak) α (Prog isa) SailBlock
 
 end ArmPilot.Routine

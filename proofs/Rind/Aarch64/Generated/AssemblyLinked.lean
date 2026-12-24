@@ -346,17 +346,15 @@ def mulMontCall := assembly_call% "rind::low::aarch64::mont::bn_mul_mont"
   rind.aarch64.montBinding.call z
   (rind.aarch64.montBinding.binding .x0 .x1 .x2 .x3 .x4 .x5)
 
-inductive ChaCha20Poly1305Linked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | chachaSeal (key nonce aad inout) (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63) :
       ChaCha20Poly1305Linked (chachaSealCall key nonce aad inout)
   | chachaOpen (key nonce aad inout) (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63) :
       ChaCha20Poly1305Linked (chachaOpenCall key nonce aad inout)
 
-inductive CompareLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive CompareLinked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | compare16 (a b) :
       CompareLinked (compare16Call a b)
 
@@ -422,9 +420,8 @@ inductive Sha1Linked : {α : Type} → ArmPilot.Routine.MachineCall α → Prop 
   | sha1Hw (token state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
       Sha1Linked (sha1HwCall token state blocks hblocks)
 
-inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive RsaMontLinked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | mulMont (z x y m n0) (hx : x.length = m.length) (hy : y.length = m.length)
       (hz : z.length = m.length) (hk : 2 ≤ m.length) (hw : m.length < 2 ^ 58) :
       RsaMontLinked (mulMontCall z x y m n0)

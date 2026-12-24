@@ -34,7 +34,7 @@ def VgRun (c : Prog isa) (s : Running) (_ : List Leak) (u : Running) : Prop :=
   LoadedVg s.image c s.cpu.pc ∧ (∃ pcs, s.image.Runs s.cpu pcs u.cpu) ∧ u.cpu.pc = s.cpu.x 30
 
 /-- A call to a VG function whose ABI rule observes the machine's own Sail run. -/
-abbrev VgCall (α : Type) := rind.abi.Invocation sail α (Prog isa) VgRun
+abbrev VgCall (α : Type) := rind.abi.Invocation Running (List Leak) α (Prog isa) VgRun
 
 def Machine.gpr (a : Machine) (r : Reg) : Addr := a.x r.index
 

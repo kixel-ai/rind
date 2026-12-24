@@ -247,8 +247,10 @@ elab "assembly_call% " path:str call:ident output:binderIdent layout:term:max : 
       let entry ← mkLambdaFVars #[s] (← conjunction inputs)
       let frame ← mkLambdaFVars #[s, u] (← conjunction (← elems frame))
       let output ← mkLambdaFVars #[s, u, r] (← conjunction outputs)
+      let states := mkApp (mkConst ``VG.ISA.State) isa
+      let trace := mkApp (mkConst ``List [0]) (mkConst ``VG.Leak)
       let invocation := mkAppN (mkConst ``rind.abi.Invocation.mk)
-        #[isa, α, ← inferType code, run, mkAppN callee args, code, entry, frame, output]
+        #[states, trace, α, ← inferType code, run, mkAppN callee args, code, entry, frame, output]
       mkLambdaFVars args invocation
 
 private meta def proposition (source call : Name) (outputName : Option Name) (path : String)

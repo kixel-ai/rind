@@ -529,8 +529,8 @@ class Linkage:
                       "\n\n".join(self.layouts)])
         for family, entries in self.families.items():
             call = Call.RUNS[self.runs.get(family, "call")][1]
-            index = ["{isa : ISA} → {α Code : Type} →", "    {run : Code → isa.State → List Leak → isa.State → Prop} →",
-                     "    abi.Invocation isa α Code run → Prop where"] if family in self.general else [
+            index = ["{σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →",
+                     "    abi.Invocation σ ω α Code run → Prop where"] if family in self.general else [
                          f"{{α : Type}} → {call} α → Prop where"]
             lines.extend(["", f"inductive {family}Linked : {index[0]}", *index[1:], *entries])
         lines.extend(["", f"end rind.{ns}", ""])
