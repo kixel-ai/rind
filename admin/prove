@@ -4379,15 +4379,19 @@ EOF
 # Runs a translation, its command and arguments, in the background, so
 # Aeneas, which takes most of a translation's time, runs for several targets
 # at once. Charon's builds that share a target directory still take turns, on
-# Cargo's lock. At most `RIND_PROVE_TRANSLATIONS` run at once, by default one
-# per 4 GiB of the memory budget, so a 16 GB host runs three. The heaviest Aeneas run peaked at 5.5 GiB, and fifteen
-# slots together at 8.2 GiB, since most translations are small. `translated`
+# Cargo's lock, each holding its slot while it waits. At most
+# `RIND_PROVE_TRANSLATIONS` run at once, by default one per GiB of the memory
+# budget past the first, up to 12. A slot runs Charon, then Aeneas: the largest
+# of each, both `portable`'s, peaked at 1.05 and 0.70 GiB, and twelve slots
+# together at 3.0 GiB. Cache-cold on a 64-core host, all 59 took 328 seconds
+# four at once, 257 eight at once and 233 twelve at once, when most of the time
+# was Charon's turns, then `portable`'s 115 seconds of Aeneas. `translated`
 # waits for them all and fails if any did; after a failure is reaped,
 # `translating` starts no more.
 translations_running=()
 translations_failed=()
 declare -A translations_reaped=()
-translation_slots=${RIND_PROVE_TRANSLATIONS:-$(jobs_fitting 4 0 4)}
+translation_slots=${RIND_PROVE_TRANSLATIONS:-$(jobs_fitting 1 1 12)}
 # Keep workers in the caller's process group so a group kill also reaches
 # every translation. The traps cover signals sent to this script alone.
 cancel_on_exit
