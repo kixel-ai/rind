@@ -21,7 +21,15 @@ pub struct Algorithm {
     start: fn(&[u8]) -> Active,
 }
 
-#[derive(Clone, Copy, Debug)]
+impl PartialEq for Algorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Algorithm {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Id {
     Md5,
     Sha1,

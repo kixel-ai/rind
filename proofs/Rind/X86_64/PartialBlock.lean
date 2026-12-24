@@ -113,7 +113,7 @@ theorem getLsbD_set_epi64x (hi lo : U64) (k : Nat) :
 /-- `load_partial` zero-pads its fewer than 16 bytes to a block: bit `k` is the
 bytes' bit `k`. -/
 theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
-    low.x86_64.ghash.load_partial bytes ⦃ v => ∀ k < 128, v.getLsbD k = bit bytes.val k ⦄ := by
+    low.x86_64.ghash.load_partial bytes ⦃ v => ∀ k < 128, (loadBytes v.val).getLsbD k = bit bytes.val k ⦄ := by
   have hlen : bytes.len.val = bytes.length := Slice.len_val _
   unfold low.x86_64.ghash.load_partial
   step*
@@ -125,7 +125,8 @@ theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
     step as ⟨s16, hs16, hs161⟩
     step as ⟨s, hs⟩
     step as ⟨hi, hhi, hhi1⟩
-    simp only [lift, bind_ok, core.core_arch.x86.sse2._mm_set_epi64x, WP.spec_ok]
+    simp only [lift, bind_ok, core.core_arch.x86.sse2._mm_set_epi64x, low.x86_64.ghash.store_vector,
+      WP.spec_ok, load_store]
     intro k hk
     rw [getLsbD_set_epi64x _ _ _]
     split
@@ -148,7 +149,8 @@ theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
       step as ⟨b, hb⟩
       step as ⟨sh, hsh⟩
       step as ⟨c, hc, hc1⟩
-      simp only [lift, bind_ok, core.core_arch.x86.sse2._mm_set_epi64x, WP.spec_ok]
+      simp only [lift, bind_ok, core.core_arch.x86.sse2._mm_set_epi64x, low.x86_64.ghash.store_vector,
+      WP.spec_ok, load_store]
       intro k hk
       rw [getLsbD_set_epi64x _ _ _]
       have hcc : c.bv = b.bv <<< sh.val := hc1
@@ -176,7 +178,8 @@ theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
         step as ⟨e, he, he1⟩
         step as ⟨c, hc, hc1⟩
         step as ⟨f, hf⟩
-        simp only [lift, bind_ok, core.core_arch.x86.sse2._mm_set_epi64x, WP.spec_ok]
+        simp only [lift, bind_ok, core.core_arch.x86.sse2._mm_set_epi64x, low.x86_64.ghash.store_vector,
+      WP.spec_ok, load_store]
         intro k hk
         rw [getLsbD_set_epi64x _ _ _]
         have he' : e.bv = a.bv ||| b.bv := he1
@@ -194,25 +197,10 @@ theorem load_partial_bits (bytes : Slice U8) (hn : bytes.length < 16) :
           simp
       · rw [ite_eq_right h1]
         have h0 : bytes.len.val = 0 := by scalar_tac
-        simp only [h0, bind_ok, lift, core.core_arch.x86.sse2._mm_set_epi64x]
+        simp only [h0, bind_ok, lift, core.core_arch.x86.sse2._mm_set_epi64x, low.x86_64.ghash.store_vector]
         refine (WP.spec_ok _).2 fun k hk => ?_
-        rw [getLsbD_set_epi64x _ _ _, bit_of_ge _ (by scalar_tac)]
+        rw [load_store, getLsbD_set_epi64x _ _ _, bit_of_ge _ (by scalar_tac)]
         split <;> simp
-
-@[step]
-theorem cvtsi128_si64_step (a : core.core_arch.x86.__m128i) :
-    core.core_arch.x86_64.sse2._mm_cvtsi128_si64 a ⦃ r => r.bv = lane64 a 0 ⦄ := by
-  simp [core.core_arch.x86_64.sse2._mm_cvtsi128_si64]
-
-@[step]
-theorem unpackhi_epi64_step (a : core.core_arch.x86.__m128i) :
-    core.core_arch.x86.sse2._mm_unpackhi_epi64 a a ⦃ r => lane64 r 0 = lane64 a 1 ⦄ := by
-  simp only [core.core_arch.x86.sse2._mm_unpackhi_epi64, WP.spec_ok]
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  simp only [lane64]
-  rw [BitVec.getLsbD_extractLsb', BitVec.getLsbD_append]
-  simp [hi]
 
 /-- Bit `j` of byte `i` of a word's little-endian bytes. -/
 theorem le_byte_bit {ty : UScalarTy} (x : UScalar ty) {i j : Nat} (hi : 8 * i < ty.numBits) (hj : j < 8) :
@@ -230,35 +218,48 @@ theorem getLsbD_lane64 (x : BitVec 128) (i t : Nat) :
     (lane64 x i).getLsbD t = (decide (t < 64) && x.getLsbD (64 * i + t)) := by
   simp [lane64, BitVec.getLsbD_extractLsb']
 
-theorem store_partial_bits (out : Slice U8) (block : core.core_arch.x86.__m128i) (hn : out.length < 16) :
+theorem store_partial_bits (out : Slice U8) (block : Std.Array U8 16#usize) (hn : out.length < 16) :
     low.x86_64.ghash.store_partial out block ⦃ out' => out'.length = out.length ∧
-      ∀ i < out.length, ∀ j < 8, (out'.val[i]!).bv.getLsbD j = block.getLsbD (8 * i + j) ⦄ := by
+      ∀ i < out.length, ∀ j < 8, (out'.val[i]!).bv.getLsbD j = (loadBytes block.val).getLsbD (8 * i + j) ⦄ := by
   have hlen : out.len.val = out.length := Slice.len_val _
   unfold low.x86_64.ghash.store_partial
   step as ⟨_⟩
   step as ⟨x, hx⟩
   step as ⟨lo, hlo⟩
-  step as ⟨y, hy⟩
-  step as ⟨z, hz⟩
+  step as ⟨y, hy, hy1⟩
   step as ⟨hi, hhi⟩
-  have hlo' : lo.bv = lane64 block 0 := by
-    subst hlo; simp [IScalar.hcast_bv_eq, hx]
-  have hhi' : hi.bv = lane64 block 1 := by
-    subst hhi; simp [IScalar.hcast_bv_eq, hz, hy]
-  clear hlo hhi hx hy hz
+  have hxb : x.bv = loadBytes block.val := hx.trans (from_le_bytes_bv block)
+  have hlo' : lo.bv = lane64 (loadBytes block.val) 0 := by
+    rw [hlo]
+    refine (UScalar.cast_bv_eq _ _).trans ?_
+    change BitVec.setWidth 64 x.bv = _
+    rw [hxb]
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    rw [getLsbD_lane64]
+    erw [BitVec.getLsbD_setWidth]
+    simp
+  have hhi' : hi.bv = lane64 (loadBytes block.val) 1 := by
+    rw [hhi]
+    refine (UScalar.cast_bv_eq _ _).trans ?_
+    simp only [hy1, hxb]
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    rw [getLsbD_lane64]
+    erw [BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight]
+    simp
+  clear hlo hhi hx hy hy1 hxb
   have hl : out.val.length = out.length := rfl
   by_cases h9 : 9#usize ≤ out.len
   · rw [ite_eq_left h9]
     step*
     have hb : (index_mut_back1 s5).val = (out.val.setSlice! 0 (List.map UScalar.mk lo.bv.toLEBytes)).setSlice!
-        i2.val (List.map UScalar.mk last.bv.toLEBytes) := by
+        i1.val (List.map UScalar.mk last.bv.toLEBytes) := by
       rw [s3_post2, s5_post, s4_post, s_post2, s2_post, s1_post]
       simp [a_post, a1_post]
-    have hlast : last.bv = (lo.bv >>> i3.val) ||| (hi.bv <<< i6.val) := by
-      have := last_post1; simp only [i4_post1, i7_post1] at this; exact this
+    have hlast : last.bv = (lo.bv >>> i2.val) ||| (hi.bv <<< i5.val) := by
+      have := last_post1; simp only [i3_post1, i6_post1] at this; exact this
     refine ⟨by simp [Slice.length, hb], fun i hi j hj => ?_⟩
     rw [hb]
-    by_cases hi2 : i < i2.val
+    by_cases hi2 : i < i1.val
     · rw [List.getElem!_setSlice!_prefix _ _ _ _ hi2,
         List.getElem!_setSlice!_middle _ _ _ _ ⟨by omega, by simp; omega, by scalar_tac⟩,
         Nat.sub_zero, le_byte_bit lo (by simp; omega) hj]
@@ -268,62 +269,62 @@ theorem store_partial_bits (out : Slice U8) (block : core.core_arch.x86.__m128i)
         le_byte_bit last (by simp; scalar_tac) hj]
       simp only [hlast, BitVec.getLsbD_or, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_shiftLeft, hlo', hhi',
         getLsbD_lane64]
-      have e1 : i3.val + (8 * (i - i2.val) + j) = 8 * i + j := by scalar_tac
+      have e1 : i2.val + (8 * (i - i1.val) + j) = 8 * i + j := by scalar_tac
       have hnb : UScalarTy.U64.numBits = 64 := rfl
       by_cases hk : 8 * i + j < 64
-      · have : 8 * (i - i2.val) + j < i6.val := by scalar_tac
+      · have : 8 * (i - i1.val) + j < i5.val := by scalar_tac
         simp [e1, hk, this]
-      · have e2 : 64 * 1 + (8 * (i - i2.val) + j - i6.val) = 8 * i + j := by scalar_tac
-        have : ¬ 8 * (i - i2.val) + j < i6.val := by scalar_tac
-        simp [e1, e2, hk, this, hnb, show 8 * (i - i2.val) + j < 64 by scalar_tac,
-          show 8 * (i - i2.val) + j - i6.val < 64 by scalar_tac]
+      · have e2 : 64 * 1 + (8 * (i - i1.val) + j - i5.val) = 8 * i + j := by scalar_tac
+        have : ¬ 8 * (i - i1.val) + j < i5.val := by scalar_tac
+        simp [e1, e2, hk, this, hnb, show 8 * (i - i1.val) + j < 64 by scalar_tac,
+          show 8 * (i - i1.val) + j - i5.val < 64 by scalar_tac]
   · rw [ite_eq_right h9]
     by_cases h4 : 4#usize ≤ out.len
     · have h8 : out.len ≤ 8#usize := by scalar_tac
       rw [ite_eq_left h4, ite_eq_left h8]
       step*
-      have hb : (index_mut_back1 s5).val = (out.val.setSlice! 0 (List.map UScalar.mk i2.bv.toLEBytes)).setSlice!
-          i3.val (List.map UScalar.mk i6.bv.toLEBytes) := by
+      have hb : (index_mut_back1 s5).val = (out.val.setSlice! 0 (List.map UScalar.mk i1.bv.toLEBytes)).setSlice!
+          i2.val (List.map UScalar.mk i5.bv.toLEBytes) := by
         rw [s3_post2, s5_post, s4_post, s_post2, s2_post, s1_post]
         simp [a_post, a1_post]
       refine ⟨by simp [Slice.length, hb], fun i hi j hj => ?_⟩
       rw [hb]
-      have h2 : i2.bv = lo.bv.setWidth 32 := by rw [i2_post]; simp [UScalar.cast_bv_eq]
-      have h6 : i6.bv = (lo.bv >>> i4.val).setWidth 32 := by
-        rw [i6_post]; simp only [UScalar.cast_bv_eq, i5_post1]; rfl
-      by_cases hi3 : i < i3.val
+      have h2 : i1.bv = lo.bv.setWidth 32 := by rw [i1_post]; simp [UScalar.cast_bv_eq]
+      have h6 : i5.bv = (lo.bv >>> i3.val).setWidth 32 := by
+        rw [i5_post]; simp only [UScalar.cast_bv_eq, i4_post1]; rfl
+      by_cases hi3 : i < i2.val
       · rw [List.getElem!_setSlice!_prefix _ _ _ _ hi3,
           List.getElem!_setSlice!_middle _ _ _ _ ⟨by omega, by simp; scalar_tac, by scalar_tac⟩,
-          Nat.sub_zero, le_byte_bit i2 (by simp; scalar_tac) hj]
+          Nat.sub_zero, le_byte_bit i1 (by simp; scalar_tac) hj]
         simp only [h2, hlo']
         erw [BitVec.getLsbD_setWidth, getLsbD_lane64]
         have : 8 * i + j < 32 := by scalar_tac
         simp [this, show 8 * i + j < 64 by omega]
       · rw [List.getElem!_setSlice!_middle _ _ _ _ ⟨by omega, by simp; scalar_tac, by simp; scalar_tac⟩,
-          le_byte_bit i6 (by simp; scalar_tac) hj]
+          le_byte_bit i5 (by simp; scalar_tac) hj]
         simp only [h6, hlo']
         erw [BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight, getLsbD_lane64,
-          show i4.val + (8 * (i - i3.val) + j) = 8 * i + j by scalar_tac]
-        simp [show 8 * (i - i3.val) + j < 32 by scalar_tac, show 8 * i + j < 64 by scalar_tac]
+          show i3.val + (8 * (i - i2.val) + j) = 8 * i + j by scalar_tac]
+        simp [show 8 * (i - i2.val) + j < 32 by scalar_tac, show 8 * i + j < 64 by scalar_tac]
     · rw [ite_eq_right h4]
       by_cases h1 : 1#usize ≤ out.len
       · have h3 : out.len ≤ 3#usize := by scalar_tac
         rw [ite_eq_left h1, ite_eq_left h3]
         step*
-        have hv : out'.val = ((out.val.set 0 i2).set i3.val i6).set i7.val i10 := by
+        have hv : out'.val = ((out.val.set 0 i1).set i2.val i5).set i6.val i9 := by
           simp [out'_post, out2_post, out1_post]
         have hb : ∀ (k : Nat) (v : U8), v.bv = (lo.bv >>> (8 * k)).setWidth 8 → k < 8 →
-            ∀ j < 8, v.bv.getLsbD j = block.getLsbD (8 * k + j) := by
+            ∀ j < 8, v.bv.getLsbD j = (loadBytes block.val).getLsbD (8 * k + j) := by
           intro k v hv' hk j hj
           simp only [hv', hlo']
           erw [BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight, getLsbD_lane64]
           simp [hj, show 8 * k + j < 64 by omega]
-        have v2 : i2.bv = (lo.bv >>> (8 * 0)).setWidth 8 := by
-          rw [i2_post]; simp [UScalar.cast_bv_eq]
-        have v6 : i6.bv = (lo.bv >>> (8 * i3.val)).setWidth 8 := by
-          rw [i6_post]; simp only [UScalar.cast_bv_eq, i5_post1, i4_post]; rfl
-        have v10 : i10.bv = (lo.bv >>> (8 * i7.val)).setWidth 8 := by
-          rw [i10_post]; simp only [UScalar.cast_bv_eq, i9_post1, i8_post]; rfl
+        have v2 : i1.bv = (lo.bv >>> (8 * 0)).setWidth 8 := by
+          rw [i1_post]; simp [UScalar.cast_bv_eq]
+        have v6 : i5.bv = (lo.bv >>> (8 * i2.val)).setWidth 8 := by
+          rw [i5_post]; simp only [UScalar.cast_bv_eq, i4_post1, i3_post]; rfl
+        have v10 : i9.bv = (lo.bv >>> (8 * i6.val)).setWidth 8 := by
+          rw [i9_post]; simp only [UScalar.cast_bv_eq, i8_post1, i7_post]; rfl
         refine ⟨by simp [Slice.length, hv], fun i hi j hj => ?_⟩
         rw [hv, List.getElem!_eq_getElem?_getD, List.getElem?_set, List.getElem?_set, List.getElem?_set]
         simp only [List.length_set]
@@ -344,9 +345,11 @@ theorem store_partial_bits (out : Slice U8) (block : core.core_arch.x86.__m128i)
 @[step]
 theorem load_partial_spec (bytes : Slice U8) (hn : bytes.length < 16) :
     low.x86_64.ghash.load_partial bytes ⦃ v =>
-      leQuad32ToBytes v = bvs bytes.val ++ List.replicate (16 - bytes.length) 0#8 ⦄ := by
+      bvs v.val = bvs bytes.val ++ List.replicate (16 - bytes.length) 0#8 ⦄ := by
   apply WP.spec_mono (load_partial_bits bytes hn)
   intro v hv
+  rw [show bvs v.val = leQuad32ToBytes (loadBytes v.val) from
+    (leQuad32ToBytes_leBytesToQuad32' (v.val.map U8.bv) (by simp)).symm]
   have hl : bytes.val.length = bytes.length := rfl
   apply List.ext_getElem (by simp [leQuad32ToBytes]; omega)
   intro i h1 h2
@@ -365,11 +368,13 @@ theorem load_partial_spec (bytes : Slice U8) (hn : bytes.length < 16) :
 
 /-- `store_partial` writes the block's first bytes over all of `out`. -/
 @[step]
-theorem store_partial_spec (out : Slice U8) (block : core.core_arch.x86.__m128i) (hn : out.length < 16) :
+theorem store_partial_spec (out : Slice U8) (block : Std.Array U8 16#usize) (hn : out.length < 16) :
     low.x86_64.ghash.store_partial out block ⦃ out' =>
-      out'.length = out.length ∧ bvs out'.val = (leQuad32ToBytes block).take out.length ⦄ := by
+      out'.length = out.length ∧ bvs out'.val = (bvs block.val).take out.length ⦄ := by
   apply WP.spec_mono (store_partial_bits out block hn)
   rintro out' ⟨hlen, hb⟩
+  rw [show bvs block.val = leQuad32ToBytes (loadBytes block.val) from
+    (leQuad32ToBytes_leBytesToQuad32' (block.val.map U8.bv) (by simp)).symm]
   have hl' : out'.val.length = out.val.length := hlen
   have hn' : out.val.length < 16 := hn
   refine ⟨hlen, List.ext_getElem (by simp [bvs, leQuad32ToBytes, hl', Slice.length]; omega) ?_⟩
@@ -381,24 +386,3 @@ theorem store_partial_spec (out : Slice U8) (block : core.core_arch.x86.__m128i)
   rw [BitVec.getLsbD_extractLsb', ← hb i hi j hj]
   simp [hj, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (show i < out'.val.length by
     simp only [Slice.length] at hlen hi; omega)]
-
-/-- The byte-array path pads the tail with zeroes before passing it to Vale. -/
-@[step]
-theorem load_partial_bytes_spec (bytes : Slice U8) (hn : bytes.length < 16) :
-    low.x86_64.ghash.load_partial_bytes bytes ⦃ v =>
-      bvs v.val = bvs bytes.val ++ List.replicate (16 - bytes.length) 0#8 ⦄ := by
-  unfold low.x86_64.ghash.load_partial_bytes
-  apply WP.spec_bind (load_partial_spec bytes hn)
-  intro v hv
-  rw [low.x86_64.ghash.store_vector, WP.spec_ok, ← hv]
-  simp [storeBytes, Std.Array.from_val, Function.comp_def, bvs]
-
-/-- The byte-array path copies exactly the requested prefix back. -/
-@[step]
-theorem store_partial_bytes_spec (out : Slice U8) (block : Std.Array U8 16#usize) (hn : out.length < 16) :
-    low.x86_64.ghash.store_partial_bytes out block ⦃ out' =>
-      out'.length = out.length ∧ bvs out'.val = (bvs block.val).take out.length ⦄ := by
-  unfold low.x86_64.ghash.store_partial_bytes
-  rw [load_eq, bind_ok]
-  simpa only [loadBytes, leQuad32ToBytes_leBytesToQuad32' (block.val.map U8.bv) (by simp)]
-    using store_partial_spec out (loadBytes block.val) hn

@@ -162,20 +162,54 @@ def hwKey (key : List U8) : Std.Result HwKey := do
     ok (.Aes256 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), 13#u32⟩)
   | _ => fail .panic
 
-open rind.x86_64.aes.low.x86_64 rind.vale rind.simd Aeneas.Std.Result in
-/-- Both directions take independent inputs from Rust, including the short path. -/
+section GcmKernels
+open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64 rind.vale rind.simd Aeneas.Std.Result
+variable (enc : Bool) (hw : rind.x86_64.low.x86_64.aes.HwKey) (table : ghash.GhashTable)
+  (y0 : Std.Array U8 16#usize) (aad msg : Slice U8)
+
+/-- `by8`, with the length block and the tag its caller adds. -/
+def gcmBy8 : Std.Result (Std.Array U8 16#usize × Slice U8) := do
+  let g ← ghash.Ghash.new table
+  let (g, out) ← aes_gcm.by8 enc hw g y0 aad msg
+  let g ← ghash.Ghash.add_lengths g aad.len msg.len
+  let mask ← aes.HwKey.encrypt_block hw y0
+  let tag ← ghash.Ghash.tag g mask
+  ok (tag, out)
+
+/-- `short`, with `table` in place of its PCLMULQDQ powers. -/
+def gcmShort : Std.Result (Std.Array U8 16#usize × Slice U8) := do
+  let (mask, out, blocks) ← aes_gcm.shortBlocks enc hw y0 aad msg
+  if h : (blocks.map storeBytes).length ≤ Usize.max ∧ out.length ≤ Usize.max then do
+    let g ← ghash.Ghash.new table
+    let g ← ghash.Ghash.add_blocks g (Slice.from _ h.1)
+    let tag ← ghash.Ghash.tag g (storeBytes mask)
+    ok (tag, Slice.from out h.2)
+  else fail .panic
+
+/-- The hand-modelled AES-NI paths, `short` where it takes the message, and the
+composed one. Each seals `plain` and opens `cipher`, independent inputs from
+Rust. The integer table hashes for them all, since it is translated: the
+PCLMULQDQ one runs assembly, which `HashBlocks.lean` proves. -/
 def gcmKernels (key : Slice U8) (iv : Std.Array U8 12#usize) (aad plain cipher : Slice U8) :
     Std.Result String := do
   let hw ← hwKey key.val
   let sw ← aes_nohw.NohwKey.new key
   let h ← aes.HwKey.encrypt_block hw (Std.Array.repeat 16#usize 0#u8)
-  let powers ← ghash.ClmulTable.impl.powers ⟨reverseBytesQuad32 (loadBytes h.val)⟩
+  let nohw ← ghash_nohw.NohwTable.new h
+  let table := ghash.GhashTable.Nohw nohw
   let y0 ← aes_gcm.counter_block iv
-  let results ← [rind.x86_64.low.x86_64.aes.AesKey.Hw hw, .Nohw sw].mapM fun k => do
-    let (tag, c) ← aes_gcm.tagged_from true k (.Clmul ⟨powers⟩) y0 aad plain
-    let (check, m) ← aes_gcm.tagged_from false k (.Clmul ⟨powers⟩) y0 aad cipher
+  let by8 := fun enc => gcmBy8 enc hw table y0 aad
+  let fits := plain.length ≤ 64 ∧ (aad.length + 15) / 16 + (plain.length + 15) / 16 < 8
+  let first := if fits then fun enc => gcmShort enc hw table y0 aad else by8
+  let composed := fun enc => aes_gcm.tagged_from enc (.Nohw sw) table y0 aad
+  let results ← [first, by8, composed].mapM
+      fun (path : Bool → Slice U8 → Std.Result (Std.Array U8 16#usize × Slice U8)) => do
+    let (tag, c) ← path true plain
+    let (check, m) ← path false cipher
     ok (String.intercalate " " [hex (ofU8 c.val), hex (ofU8 tag.val), hex (ofU8 m.val), hex (ofU8 check.val)])
   ok (String.intercalate " " results)
+
+end GcmKernels
 
 /-! ## ML-KEM -/
 
@@ -244,10 +278,10 @@ def modelAnswer (args : List Arg) (binary : Bool) : Except String String := do
     modelOutput id (argonBlock (← argonInput x) (← argonInput y) dest)
   | [.text "pshufb", a, b] => binaryVector 16 core.core_arch.x86.ssse3._mm_shuffle_epi8 a b
   | [.text "vpshufb512", a, b] => binaryVector 64 core.core_arch.x86.avx512bw._mm512_shuffle_epi8 a b
-  | [.text "pclmulqdq", imm, a, b] =>
+  | [.text "vpclmulqdq", imm, a, b] =>
     let i ← nat imm
     unless i < 256 do throw "expected an 8-bit immediate"
-    binaryVector 16 (core.core_arch.x86.pclmulqdq._mm_clmulepi64_si128 ⟨BitVec.ofNat 32 i⟩) a b
+    binaryVector 64 (core.core_arch.x86.vpclmulqdq._mm512_clmulepi64_epi128 ⟨BitVec.ofNat 32 i⟩) a b
   | [.text "der-model", container, curve, der] =>
     derKey container.asText curve.asText (← slice der)
   | [.text "gcm-kernels", key, iv, aad, m, c] =>

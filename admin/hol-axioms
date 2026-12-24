@@ -460,9 +460,9 @@ class Wrapper:
                 self.types[name] = f"low.x86_64.aes.{ty}"
                 self.align[name] = 16
                 continue
-            if (naked or self.gcm) and ty == "[[u8; 16]]" and mode == "mut":
+            if ty == "[[u8; 16]]" and (naked or self.gcm if mode == "mut" else inline):
                 self.types[name] = "Slice (Std.Array U8 16#usize)"
-                self.args[name] = ("mut", "u8", None)
+                self.args[name] = (mode, "u8", None)
                 self.rows[name] = 16
                 self.align[name] = 1
                 continue
