@@ -206,12 +206,12 @@ Kraken choice. The path records the full address. Binding these steps
 into a text takes the table's contents from `Linkage.Holds`, and
 `Linkage.expose` maps the source's offset to the address.
 
-The corpus run covers 891,992 of 984,713 instructions through 24,341 distinct
+The corpus run covers 892,162 of 984,883 instructions through 24,409 distinct
 encodings, leaving 92,721 unproved. Of the covered instructions, 1,063 have a
 RIP-relative operand that requires a linked displacement, 386 of them symbol
 LEAs the assembler encodes, and 5,342 are table-image reads. Including the
 operand matrix and RIP-relative forms, objdump and Kraken's AT&T parser check
-174,362 rows.
+174,430 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
 moves, MOVUPS loads and stores, VMOVD stores, VMOVDQU64 at both widths,
 32-bit LEA, the MUL and IMUL reads and the twenty-three non-symbol packed

@@ -151,6 +151,7 @@ Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issu
 **Slice 26**
 
 - The SHA extensions' SHA-256 compression, `sha256_compress_blocks_shaext`, is bound to its linked text with a `Grounded` and an `Oblivious` proof, so all 24 routines whose every form Kraken has are, 4,989 instructions. Its wrapper's contract now comes from that Lean proof through a generated `CallDesc`, which retired its HOL Light axiom. The one axiom added is that call's rule, `sysv_x86_64_call.sha256shaext`.
+- The routine adds 170 instructions, all of forms Kraken already had, for 892,162 of 984,883 instructions through 24,409 encodings, leaving 92,721 unproved. The encoding check grows from 174,362 to 174,430 objdump and Kraken parser rows.
 
 **Remains**
 
