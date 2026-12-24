@@ -3,7 +3,7 @@ public import Rind.X86_64.Funs
 public import Rind.X86_64.Blockwise
 public import Rind.X86_64.Sha256Padding
 import Rind.X86_64.Generated.S2nBignum
-import Rind.X86_64.Generated.Sha256Shaext
+import Rind.X86_64.Sha256ShaextBridge
 public import Mathlib.Tactic.IntervalCases
 import Rind.X86_64.HolBindings
 @[expose] public section
@@ -12,15 +12,15 @@ open Aeneas Aeneas.Std Result rind.spec
 /-!
 # SHA-256 on x86_64's SHA extensions
 
-HOL Light proves both assembly blocks against s2n-bignum's `sha256_hash_blocks`.
-`Sha256ShaextAsm.lean` independently proves compression on the unaudited VG x86
-model. The wrapper generator checks the contract derived from that proof
-against the HOL Light compression axiom. The byte checks cover the inline
-blocks and the constants and shuffle mask they load through RCX.
+`Sha256ShaextAsm.lean` proves the compression against s2n-bignum's `sha256_hash_blocks`,
+`Kraken/Sha2.lean` carries that proof to `AeneasVerif/kraken`, and `Sha256ShaextBridge.lean`
+turns it into the contract of the Rust call that `admin/assembly-wrapper-bindings` describes.
+HOL Light proves the finish's block. The byte checks cover both inline blocks and the
+constants and shuffle mask they load through RCX.
 
 The theorems' hypotheses hold for every call the functions allow: `K`'s type aligns it to
-16 bytes; the state is an allocation of its own, apart from the code; a slice's fewer than
-2^64 bytes hold fewer than 2^58 blocks; and `finish_padded`'s safety contract bounds the lane
+16 bytes; the state is an allocation of its own, apart from the code; a Rust slice spans
+fewer than 2^63 bytes; and `finish_padded`'s safety contract bounds the lane
 count by 4 and has the message hold the lanes the block reads. The generator checks the registers each
 function passes and that the digest contains the bytes of xmm2 followed by those of xmm1.
 
@@ -34,14 +34,6 @@ that the block HOL Light's `sha256_shaext_padded` makes of them is a block of by
 namespace rind.x86_64.shaext
 
 /-! ## Bytes and words -/
-
-/-- A big-endian word is its bytes, most significant first. -/
-theorem be32_eq (a b c d : Byte) : be32 a b c d = a ++ b ++ c ++ d := by
-  ext i hi
-  rw [be32, rind.exec.packBE_eq, BitVec.fromBEBytes, BitVec.getElem_cast, BitVec.fromLEBytes_getElem]
-  interval_cases i <;> simp only [Byte.testBit, BitVec.testBit_toNat, Nat.reduceDiv, Nat.reduceMod,
-    List.getElem_cons_zero, List.getElem_cons_succ, List.reverse_cons, List.reverse_nil, List.nil_append,
-    List.cons_append] <;> bv_decide
 
 theorem length_words (l : List Byte) : (rind.spec.words l).length = l.length / 4 := by simp [rind.spec.words]
 
@@ -443,15 +435,12 @@ open shaext
 `j`th word, read big-endian, is the `j`th word of `m i`, the state's eight words, read
 little-endian, become `sha256_hash_blocks m state n`. -/
 theorem sha256_compress_blocks_shaext_spec (t : low.x86_64.cpu.HaveSha256)
-    (state : Std.Array U32 8#usize) (blocks : Slice U8) (hm : blocks.length % 64 = 0) :
+    (state : Std.Array U32 8#usize) (blocks : Slice U8) (hm : blocks.length % 64 = 0)
+    (hs : blocks.length < 2 ^ 63) :
     low.x86_64.sha256.sha256_compress_blocks_shaext state blocks t ⦃ r =>
       words r.val = s2n.hashBlocks (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64))
-        (words state.val) (blocks.length / 64) ⦄ := by
-  apply WP.spec_mono (sha256_compress_blocks_shaext_lean state blocks t hm
-    (by have := length_lt_word blocks; omega))
-  intro r h
-  rw [shaStateWords _ (s2n.length_hashBlocks _ _ (by simp) _)] at h
-  exact h
+        (words state.val) (blocks.length / 64) ⦄ :=
+  sha256shaext.compress_spec state blocks t hm hs
 
 /-- `SHA256_FINISH_SHAEXT_CORRECT_WORDS`: for the message's `n` whole blocks, a lane count `r` of at
 most 4 whose lanes the message holds after them, the end lane's words `x` and `y`, and the
@@ -474,10 +463,11 @@ theorem finish_padded_spec (state : Std.Array U32 8#usize) (message : Slice U8)
   exact h
 
 /-- The SHA extensions' block function compresses every whole block. -/
-theorem sha256_compress_blocks_shaext_compresses (t : low.x86_64.cpu.HaveSha256) :
-    Compresses sha256.compress fun h b => low.x86_64.sha256.sha256_compress_blocks_shaext h b t := by
-  intro h b hl
-  apply WP.spec_mono (sha256_compress_blocks_shaext_spec t h b hl)
+theorem sha256_compress_blocks_shaext_compresses (t : low.x86_64.cpu.HaveSha256) (h : Std.Array U32 8#usize)
+    (b : Slice U8) (hl : b.length % 64 = 0) (hs : b.length < 2 ^ 63) :
+    low.x86_64.sha256.sha256_compress_blocks_shaext h b t ⦃ h' =>
+      words h'.val = (blocks 64 (bv b.val)).foldl sha256.compress (words h.val) ⦄ := by
+  apply WP.spec_mono (sha256_compress_blocks_shaext_spec t h b hl hs)
   intro r hr
   rw [hr]
   simpa [bv] using s2n.hashBlocks_eq (words h.val) (by simp [words]) (bv b.val)

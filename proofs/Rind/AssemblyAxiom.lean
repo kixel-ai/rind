@@ -1,5 +1,6 @@
 module
 public import Rind.Abi
+public import Aeneas.Data.BitVec
 public import Aeneas.Std.Slice
 public import RindIsa.Proven
 public import Rind.BvAxioms
@@ -187,6 +188,25 @@ elab "registered_sail_block% " path:str : term => do
   let .sail program `ArmPilot.Routine.SailBlock _ ← registeredProgram path.getString
     | throwError "{path.getString} is not an inline block on Arm's Sail model"
   return program
+
+/-- The bytes of a static's `n` little-endian words. Stating `n` lets a call add up its memory. -/
+def staticBytes (words : List (BitVec 32)) (n : Nat) (_ : words.length = n) : List (BitVec 8) :=
+  words.flatMap BitVec.toLEBytes
+
+@[simp] theorem staticBytes_length {words n h} : (staticBytes words n h).length = 4 * n := by
+  simp [staticBytes, List.length_flatMap, BitVec.toLEBytes_length, ← h, Nat.mul_comm]
+
+/-- The bytes of the x86_64 static at a Rust path, which `admin/prove bytes` checks rind's build holds. -/
+elab "registered_static% " path:str : term => do
+  let mut matching := []
+  for entry in ← elems (mkConst ``Rind.X86_64.inlineStatics) do
+    let fields ← app (← withTransparency .default <| whnf entry) ``Rind.X86_64.InlineStatic.mk 2
+    if ← same fields[0]! (mkStrLit path.getString) then
+      matching := fields[1]! :: matching
+  let [words] := matching | throwError "expected one byte-checked static at {path.getString}"
+  let size := mkNatLit (← elems words).length
+  let sized ← mkDecideProof (← mkEq (← mkAppM ``List.length #[words]) size)
+  return mkAppN (mkConst ``staticBytes) #[words, size, sized]
 
 private meta def conjunction (conditions : List Expr) : MetaM Expr := do
   let last :: rest := conditions.reverse | throwError "empty ABI observation"

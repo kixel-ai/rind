@@ -183,6 +183,18 @@ def compare16Call (a b : Std.Array U8 16#usize) :=
     onto := fun _ _ => ⟨(), rfl⟩ }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
+def shaextCompressCall (state : Std.Array U32 8#usize) (blocks : Slice U8) (token : low.x86_64.cpu.HaveSha256)
+    (hblocks : 1 * blocks.length < 2 ^ 63) :=
+  CallDesc.call (low.x86_64.sha256.sha256_compress_blocks_shaext state blocks token)
+    (registered_program% "rind::low::x86_64::sha256::sha256_compress_blocks_shaext") {
+    args := [(.rdi, .refMut (bytes state) 4), (.rsi, .ref (bytes blocks)),
+      (.rdx, .imm (BitVec.ofNat 64 (blocks.length / 64))),
+      (.rcx, .ref (registered_static% "rind::low::x86_64::sha256::K") 16)]
+    clobbers := [.rdx, .rsi]
+    low := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
 def copyRowCall (z table : Slice U64) (height idx : U64) (token : low.x86_64.cpu.HaveAvx2)
     (hz : 8 * z.length < 2 ^ 63) (htable : 8 * table.length < 2 ^ 63) :=
   CallDesc.call (low.x86_64.bignum_copy_row_from_table_avx2.copy_row z table height idx token)
@@ -303,6 +315,10 @@ inductive Sha256x8Linked : {α : Type} → abi.Call asm.I α → Prop where
 
 inductive CompareLinked : {α : Type} → abi.Call asm.I α → Prop where
   | compare16 (a b) : CompareLinked (compare16Call a b)
+
+inductive Sha256ShaextLinked : {α : Type} → abi.Call asm.I α → Prop where
+  | shaextCompress (state blocks token) (hblocks : 1 * blocks.length < 2 ^ 63) (_ : blocks.length % 64 = 0) :
+      Sha256ShaextLinked (shaextCompressCall state blocks token hblocks)
 
 inductive CopyRowLinked : {α : Type} → abi.Call asm.I α → Prop where
   | copyRow (z table height idx token) (hz : 8 * z.length < 2 ^ 63) (htable : 8 * table.length < 2 ^ 63)
