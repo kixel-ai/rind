@@ -79,8 +79,9 @@ and RFC 8018 as `Rind/HashSpec.lean` transliterates them:
   and expand from a PRK loaded from bytes;
 - `kdf.derive_spec`, `kdf.verify_spec` (`Rind/X86_64/Pbkdf2.lean`): PBKDF2's
   `Secret::derive` and `Secret::verify` on rind's loop;
-- `kdf.secret_new_spec`, `kdf.secret_derive_spec`, `kdf.secret_verify_spec`
-  (`Rind/Aarch64/Pbkdf2Vg.lean`, aarch64 only): `Secret::new`, which keys
+- `kdf.secret_new_spec` (`Rind/Aarch64/Pbkdf2Vg.lean`), `kdf.secret_derive_spec`,
+  `kdf.secret_verify_spec` (`Rind/Aarch64/Pbkdf2Audit.lean`, from that file's
+  `_of_runs` forms; aarch64 only): `Secret::new`, which keys
   pyca/verified-garbage's routine through `mid::pbkdf2_vg`, keeping HMAC's
   key, the secret or its hash past a block, or rind's loop, proven to key the
   secret on whichever it picks but not that it picks by the CPU's
