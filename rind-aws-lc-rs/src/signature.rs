@@ -17,6 +17,8 @@ use crate::encoding::{
     EcPublicKeyCompressedBin, EcPublicKeyUncompressedBin, Pkcs8V1Der, Pkcs8V2Der, PublicKeyX509Der,
 };
 use crate::error::{KeyRejected, Unspecified, unspecified};
+#[cfg(feature = "unstable")]
+pub use crate::pqdsa::PqdsaVerifier;
 pub use crate::pqdsa::{
     PqdsaKeyPair, PqdsaPrivateKey, PqdsaPublicKey, PqdsaSigningAlgorithm,
     PqdsaVerificationAlgorithm,
@@ -69,6 +71,10 @@ pub trait KeyPair: fmt::Debug + Send + Sized + Sync {
     /// The public key.
     fn public_key(&self) -> &Self::PublicKey;
 }
+
+/// The longest context string an ML-DSA signature takes, in bytes.
+#[cfg(feature = "unstable")]
+pub const MAX_SIGNATURE_CONTEXT_LEN: usize = 255;
 
 pub(crate) use private::ParsedKey;
 
@@ -311,6 +317,12 @@ impl ParsedPublicKey {
     #[must_use]
     pub fn algorithm(&self) -> &'static dyn VerificationAlgorithm {
         self.algorithm
+    }
+
+    /// The parsed key, to share.
+    #[cfg(feature = "unstable")]
+    pub(crate) fn key(&self) -> &Arc<ParsedKey> {
+        &self.key
     }
 
     /// Verifies `signature` over `message`.
