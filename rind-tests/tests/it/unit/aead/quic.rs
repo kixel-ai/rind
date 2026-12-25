@@ -44,3 +44,8 @@ fn rfc9001() {
         assert_eq!(hex::encode(key.mask(&sample)), mask);
     }
 }
+
+#[test]
+fn algorithms_are_distinct() {
+    crate::unit::assert_distinct(&[&AES_128, &AES_256, &CHACHA20]);
+}

@@ -39,6 +39,17 @@ files = [
 # and the assembly offer Apache-2.0 and ISC.
 
 [[source]]
+# proofs/Rind/AfpSec1.lean transliterates parts of the Archive of Formal Proofs'
+# Crypto_Standards and Elliptic_Curves_Group_Law.
+license = "BSD-3-Clause"
+copyright = [
+  "Copyright (c) 2004, Gerwin Klein, Tobias Nipkow, Lawrence C. Paulson",
+  "Copyright (c) 2004, contributing authors",
+  "(here A Whitley and Stefan Berghofer)",
+]
+files = ["proofs/Rind/AfpSec1.lean"]
+
+[[source]]
 # arm/aws_lc/vpaes-armv7.s.
 license = "Apache-2.0"
 copyright = ["Copyright 2015-2016 The OpenSSL Project Authors. All Rights Reserved."]
@@ -196,7 +207,8 @@ copyright = [
 # proofs/Rind/HaclAes.lean translates HACL*'s AES and CTR specs,
 # proofs/Rind/Argon2/HaclBlake2.lean transliterates specs/Spec.Blake2.fst, and
 # proofs/Rind/HaclEd25519.lean transliterates specs/Spec.Ed25519.fst, and proofs/Rind/HaclHpke.lean transliterates specs/Spec.Agile.HPKE.fst and .fsti.
-files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean"]
+# proofs/Rind/HaclP256.lean transliterates specs/Spec.P256.fst and part of specs/Spec.P256.PointOps.fst.
+files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean", "proofs/Rind/HaclP256.lean"]
 
 [[source]]
 # cryptol-specs' Block/AES.cry, AESKeyWrap.cry and AESKeyWrapPadded.cry, which

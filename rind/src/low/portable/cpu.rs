@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
+use crate::low::ct;
+
 /// No data-independent timing mode to enable.
 pub(crate) fn enter_cpu_state() -> u32 {
     0
@@ -24,26 +26,23 @@ pub(in crate::low) unsafe fn zero_bytes(ptr: *mut u8, len: usize) {
 /// Compares the first `min(a.len(), b.len())` bytes of `a` and `b`, reading
 /// every one of them whatever their values.
 ///
-/// Returns zero if they are equal, otherwise non-zero.
+/// Returns zero if they are equal, otherwise non-zero. The difference is
+/// hidden after each byte, so the compiler cannot stop early once it has every
+/// bit set.
 pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
-    let (len, a, b) = (a.len().min(b.len()), a.as_ptr(), b.as_ptr());
-    let mut acc = 0;
-    for i in 0..len {
-        // SAFETY: both hold `len` readable bytes, and a
-        // volatile read is one the compiler must keep, so it cannot stop
-        // early once `acc` has every bit set.
-        acc |= unsafe { a.add(i).read_volatile() ^ b.add(i).read_volatile() };
+    let mut diff = 0;
+    for (&x, &y) in a.iter().zip(b) {
+        diff = ct::opaque(diff | (x ^ y));
     }
-    acc
+    diff
 }
 
 /// Compares two 16-byte blocks, such as AEAD tags, in constant time.
 ///
-/// Returns zero if `a == b`, otherwise non-zero. The difference is folded
-/// behind `black_box`, so the compiler cannot split the test into early
-/// exits.
+/// Returns zero if `a == b`, otherwise non-zero. The difference is hidden
+/// once folded, so the compiler cannot split the test into early exits.
 pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
-    let diff = core::hint::black_box(u128::from_ne_bytes(*a) ^ u128::from_ne_bytes(*b));
-    let diff = diff as u64 | (diff >> 64) as u64;
+    let diff = u128::from_le_bytes(*a) ^ u128::from_le_bytes(*b);
+    let diff = ct::opaque(diff as u64 | (diff >> 64) as u64);
     (diff as u32 | (diff >> 32) as u32) as usize
 }

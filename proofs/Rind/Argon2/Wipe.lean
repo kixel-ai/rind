@@ -17,7 +17,7 @@ pub(crate) fn zeroise<T: Zeroable>(v: &mut [T]) {
     unsafe { zero_bytes(v.as_mut_ptr().cast(), size_of_val(v)) };
 }
 
-pub(in crate::low) unsafe fn zero_bytes(ptr: *mut u8, len: usize) {
+pub(in crate::low) unsafe extern "C" fn zero_bytes(ptr: *mut u8, len: usize) {
     match HaveAvx2::check() {
         // SAFETY: the caller's guarantee, and the token proves AVX2
         Some(_) => unsafe { zero_bytes_avx2(ptr, len) },
@@ -108,7 +108,7 @@ unsafe fn zero_bytes_sse2(ptr: *mut u8, len: usize) {
     }
 }
 
-pub(in crate::low) unsafe fn zero_bytes(ptr: *mut u8, len: usize) {
+pub(in crate::low) unsafe extern "C" fn zero_bytes(ptr: *mut u8, len: usize) {
     // SAFETY: each unsigned guard admits only a full store in the caller's
     // writable range. Fixed registers bind the whole routine to RindIsa.
     unsafe {

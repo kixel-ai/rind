@@ -27,7 +27,11 @@ pub(crate) fn leave_cpu_state(_old: u32) {}
 /// The caller must ensure that there are `len` bytes writable at `ptr`,
 /// and that the pointed-to object has a safe all-zeroes representation.
 /// (see `low::generic::zeroise` which expresses this within the type system).
-pub(in crate::low) unsafe fn zero_bytes(ptr: *mut u8, len: usize) {
+//
+// `extern "C"` here and on `detect_once` tells every codegen unit that neither
+// can unwind. Without it, a drop that wipes a block it still owns gains or
+// loses a landing pad nothing can reach whenever it lands in another unit.
+pub(in crate::low) unsafe extern "C" fn zero_bytes(ptr: *mut u8, len: usize) {
     match HaveAvx2::check() {
         // SAFETY: the caller's guarantee, and the token proves AVX2
         Some(_) => unsafe { zero_bytes_avx2(ptr, len) },
@@ -278,24 +282,6 @@ pub(crate) struct HaveAvxMovbeForAesGcm(());
 impl HaveAvxMovbeForAesGcm {
     pub(crate) fn check() -> Option<Self> {
         has(AES | PCLMULQDQ | SSSE3 | SSE41 | AVX | MOVBE).then_some(Self(()))
-    }
-}
-
-/// Token type reflecting the check for CPU features needed for AVX512-ML-KEM
-///
-/// A value of this type is proof that the CPU dynamic feature check has happened.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx512ForMlKem(());
-
-impl HaveAvx512ForMlKem {
-    pub(crate) fn check() -> Option<Self> {
-        // It runs inside rind's AVX2 ML-KEM. It needs no VL, which every CPU
-        // with VBMI2 has, but asking for it keeps ML-KEM-768 off this sampler
-        // wherever VG's AVX-512 key generation does not run.
-        match has(AVX2_KERNELS | AVX512F | AVX512BW | AVX512VL | AVX512VBMI | AVX512VBMI2) {
-            true => Some(Self(())),
-            false => None,
-        }
     }
 }
 
@@ -772,7 +758,7 @@ fn features() -> u32 {
 
 #[cold]
 #[inline(never)]
-fn detect_once() -> u32 {
+extern "C" fn detect_once() -> u32 {
     let features = detect() | DETECTED;
     FEATURES.store(features, Ordering::Relaxed);
     features
@@ -1156,9 +1142,6 @@ mod tests {
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_AES_GCM") {
             assert_eq!(HaveAvx512ForAesGcm::check().is_some(), expected == "1");
-        }
-        if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_ML_KEM") {
-            assert_eq!(HaveAvx512ForMlKem::check().is_some(), expected == "1");
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_RSA") {
             assert_eq!(HaveAvx512ForRsa::check().is_some(), expected == "1");

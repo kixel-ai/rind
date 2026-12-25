@@ -11,9 +11,9 @@ open Aeneas Aeneas.Std Result rind.spec
 /-!
 # Interleaved Keccak states in Rust
 
-`sha3_keccak4x_avx2`, `sha3_keccak8_f1600` and `mlkem_sample_poly_ntt_8x` hold several states as
-rows of words, word `j` of row `k` being lane `k` of state `j` (`grid`). This file states the
-assembly blocks they call on those rows.
+`sha3_keccak4x_avx2` and `sha3_keccak8_f1600` hold several states as rows of words, word `j` of
+row `k` being lane `k` of state `j` (`grid`). This file states the assembly blocks they call on
+those rows.
 -/
 
 namespace rind.x86_64.keccakLanes

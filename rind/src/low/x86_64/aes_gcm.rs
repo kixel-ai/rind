@@ -6,7 +6,7 @@
 use core::arch::x86_64::*;
 use core::mem;
 
-use super::aes::{AesKey, HwKey, load_stored};
+use super::aes::{AesKey, HwKey, load_stored, store};
 use super::aes_ctr;
 use super::aes_gcm_avx::AvxKernel;
 use super::aes_gcm_vg::VgKey;
@@ -145,7 +145,7 @@ pub(crate) fn tagged_from<const ENC: bool>(
 
 /// Encrypt the mask and up to four counters in parallel. Packing the two
 /// independently padded inputs and lengths into one GHASH tail lets
-/// Clmul::add_tail use one reduction for the entire record.
+/// Clmul::ghash use one reduction for the entire record.
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
@@ -182,8 +182,7 @@ fn short<const ENC: bool>(
         if let Ok(block) = <&[u8; 16]>::try_from(chunk) {
             *dst = *block;
         } else {
-            // SAFETY: dst holds a full block, and chunk is shorter than one.
-            unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), ghash::load_partial(chunk)) };
+            *dst = ghash::load_partial(chunk);
         }
     }
     let (blocks, tail) = msg.as_chunks_mut::<16>();
@@ -199,9 +198,9 @@ fn short<const ENC: bool>(
     }
     if !tail.is_empty() {
         let k = _mm_aesenclast_si128(stream[blocks.len()], last);
-        let p = ghash::load_partial(tail);
+        let p = load_stored(&ghash::load_partial(tail));
         let c = _mm_xor_si128(p, k);
-        ghash::store_partial(tail, c);
+        ghash::store_partial(tail, store(c));
         let ct = if ENC {
             // Keep only ciphertext, excluding the unused keystream.
             let keep = _mm_cmpgt_epi8(
@@ -216,10 +215,9 @@ fn short<const ENC: bool>(
         unsafe { _mm_storeu_si128(auth[a + blocks.len()].as_mut_ptr().cast(), ct) };
     }
     auth[n] = (((aad.len() as u128 * 8) << 64) | (msg.len() as u128 * 8)).to_be_bytes();
-    let hash = table.add_tail(auth[..=n].as_flattened(), _mm_setzero_si128());
-    let tag = _mm_xor_si128(mask, _mm_shuffle_epi8(hash, BYTESWAP));
-    // SAFETY: all bit patterns of the two 16-byte types are valid.
-    unsafe { mem::transmute(tag) }
+    let mut hash = [0; 16];
+    table.ghash(&mut hash, &auth[..=n]);
+    store(_mm_xor_si128(mask, load_stored(&hash)))
 }
 
 /// GCM's first counter block for a 96-bit nonce: the nonce, then 1.
@@ -252,35 +250,31 @@ fn cipher<const ENC: bool>(
     let AesKey::Hw(hw_key) = key else {
         return composed::<ENC>(key, ghash, initial_counter, aad, cipher_inout);
     };
-    let table = match ghash.table {
+    match ghash.table {
         GhashTable::Avx512(GhashTableAvx512 { vaes, zen5, .. })
             if use_avx512_kernel(ENC, hw_key, *zen5, len) =>
         {
             ghash.add(aad);
-            return vaes.cipher::<ENC>(hw_key, initial_counter, ghash, cipher_inout);
+            vaes.cipher::<ENC>(hw_key, initial_counter, ghash, cipher_inout);
         }
         GhashTable::Avx512(GhashTableAvx512 { token, .. }) if len >= AVX512_MINIMUM_CIPHER_LEN => {
             // SAFETY: only a `HaveAesHardware` token builds `hw_key`, and
             // `token` proves the remaining features were dynamically checked
-            return unsafe {
-                _cipher_avx512::<ENC>(hw_key, ghash, initial_counter, aad, cipher_inout, *token)
-            };
+            unsafe {
+                _cipher_avx512::<ENC>(hw_key, ghash, initial_counter, aad, cipher_inout, *token);
+            }
         }
         GhashTable::VaesAvx2(vaes, _) if len >= VAES_AVX2_MINIMUM_CIPHER_LEN => {
             ghash.add(aad);
-            return vaes.cipher::<ENC>(hw_key, initial_counter, ghash, cipher_inout);
-        }
-        GhashTable::Clmul(table) | GhashTable::Avx(table, _) => table.clmul(),
-        GhashTable::VaesAvx2(vaes, _) | GhashTable::Avx512(GhashTableAvx512 { vaes, .. }) => {
-            vaes.low_powers()
+            vaes.cipher::<ENC>(hw_key, initial_counter, ghash, cipher_inout);
         }
         GhashTable::Ssse3(_) | GhashTable::Nohw(_) => {
-            return composed::<ENC>(key, ghash, initial_counter, aad, cipher_inout);
+            composed::<ENC>(key, ghash, initial_counter, aad, cipher_inout);
         }
-    };
-    // SAFETY: only a `HaveAesHardware` token builds `hw_key` or a `Clmul`
-    // such as `table`, which proves AES-NI, PCLMULQDQ, and SSSE3.
-    unsafe { by8::<ENC>(hw_key, table, ghash, initial_counter, aad, cipher_inout) }
+        // SAFETY: only a `HaveAesHardware` token builds `hw_key`, which
+        // proves AES-NI and SSSE3.
+        _ => unsafe { by8::<ENC>(hw_key, ghash, initial_counter, aad, cipher_inout) },
+    }
 }
 
 /// AES-CTR and GHASH in separate passes, for a key without AES-NI, as aws-lc
@@ -327,22 +321,24 @@ fn composed<const ENC: bool>(
     }
 }
 
-/// Encrypts (if `ENC`) or decrypts eight blocks at a time with AES-CTR and
-/// GHASH stitched.
+/// Encrypts (if `ENC`) or decrypts with AES-CTR eight blocks at a time, and
+/// GHASH in a pass of its own, over the ciphertext.
 ///
 /// It is SSE-encoded on every CPU: VEX encoding measured no faster where the
 /// CPU has AVX, and the 256- and 512-bit kernels that may run before it leave
 /// the upper vector state clean.
-#[target_feature(enable = "aes,ssse3,pclmulqdq")]
+#[target_feature(enable = "aes,ssse3")]
 fn by8<const ENC: bool>(
     key: &HwKey,
-    table: Clmul<'_>,
     ghash: &mut Ghash<'_>,
     initial_counter: &[u8; 16],
     aad: &[u8],
     cipher_inout: &mut [u8],
 ) {
     ghash.add(aad);
+    if !ENC {
+        ghash.add(cipher_inout);
+    }
 
     let (rk_first, rks, rk_last) = key.round_keys();
     let rk_first = load_stored(&rk_first);
@@ -428,34 +424,10 @@ fn by8<const ENC: bool>(
             _mm_storeu_si128(blocks.as_mut_ptr().add(96).cast(), c7);
             _mm_storeu_si128(blocks.as_mut_ptr().add(112).cast(), c8);
         }
-
-        let (a1, a2, a3, a4, a5, a6, a7, a8) = if ENC {
-            (c1, c2, c3, c4, c5, c6, c7, c8)
-        } else {
-            (p1, p2, p3, p4, p5, p6, p7, p8)
-        };
-
-        let a1 = _mm_shuffle_epi8(a1, BYTESWAP);
-        let a2 = _mm_shuffle_epi8(a2, BYTESWAP);
-        let a3 = _mm_shuffle_epi8(a3, BYTESWAP);
-        let a4 = _mm_shuffle_epi8(a4, BYTESWAP);
-        let a5 = _mm_shuffle_epi8(a5, BYTESWAP);
-        let a6 = _mm_shuffle_epi8(a6, BYTESWAP);
-        let a7 = _mm_shuffle_epi8(a7, BYTESWAP);
-        let a8 = _mm_shuffle_epi8(a8, BYTESWAP);
-
-        let a1 = _mm_xor_si128(ghash.current, a1);
-        ghash.current = ghash::_mul8(table, a1, a2, a3, a4, a5, a6, a7, a8);
-    }
-
-    let cipher_inout = remainder;
-
-    if !ENC {
-        ghash.add(cipher_inout);
     }
 
     {
-        let (blocks_iter, remainder) = cipher_inout.as_chunks_mut::<16>();
+        let (blocks_iter, remainder) = remainder.as_chunks_mut::<16>();
         for block in blocks_iter {
             let c1 = counter.next();
 
@@ -475,8 +447,7 @@ fn by8<const ENC: bool>(
             unsafe { _mm_storeu_si128(block.as_mut_ptr().cast(), c1) };
         }
 
-        let cipher_inout = remainder;
-        if !cipher_inout.is_empty() {
+        if !remainder.is_empty() {
             let c1 = counter.next();
             let mut c1 = _mm_xor_si128(c1, rk_first);
 
@@ -485,8 +456,8 @@ fn by8<const ENC: bool>(
             }
 
             let c1 = _mm_aesenclast_si128(c1, rk_last);
-            let c1 = _mm_xor_si128(c1, ghash::load_partial(cipher_inout));
-            ghash::store_partial(cipher_inout, c1);
+            let c1 = _mm_xor_si128(c1, load_stored(&ghash::load_partial(remainder)));
+            ghash::store_partial(remainder, store(c1));
         }
     }
 
@@ -523,6 +494,7 @@ fn _cipher_avx512<const ENC: bool>(
         _ => unreachable!("cipher calls this only with an AVX-512 GHASH table"),
     };
 
+    let mut current = _mm_shuffle_epi8(load_stored(&ghash.current), BYTESWAP);
     for blocks in by16_iter {
         // prefetch to avoid any stall later
         super::cpu::prefetch(blocks, 256);
@@ -583,13 +555,14 @@ fn _cipher_avx512<const ENC: bool>(
         let a89ab = _mm512_shuffle_epi8(a89ab, BYTESWAP_512);
         let acdef = _mm512_shuffle_epi8(acdef, BYTESWAP_512);
 
-        let c0___ = _mm512_inserti32x4::<0>(_mm512_setzero_si512(), ghash.current);
+        let c0___ = _mm512_inserti32x4::<0>(_mm512_setzero_si512(), current);
         let a0123 = _mm512_xor_epi64(a0123, c0___);
 
-        ghash.current = ghash::_mul16(ghash_avx512, a0123, a4567, a89ab, acdef);
+        current = ghash::_mul16(ghash_avx512, a0123, a4567, a89ab, acdef);
     }
 
     if remainder.is_empty() {
+        ghash.current = store(_mm_shuffle_epi8(current, BYTESWAP));
         return;
     }
 
@@ -624,7 +597,8 @@ fn _cipher_avx512<const ENC: bool>(
         unsafe { _mm512_mask_storeu_epi8(chunk.as_mut_ptr().cast(), mask, c) };
         *t = _mm512_shuffle_epi8(if ENC { c } else { p }, BYTESWAP_512);
     }
-    ghash.current = ghash::_mul_tail(ghash_avx512, ghash.current, tail, remainder.len());
+    current = ghash::_mul_tail(ghash_avx512, current, tail, remainder.len());
+    ghash.current = store(_mm_shuffle_epi8(current, BYTESWAP));
 }
 
 /// How many message bytes needed to benefit from the AVX512 by-16 impl

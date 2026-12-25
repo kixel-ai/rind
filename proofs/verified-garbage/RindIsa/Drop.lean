@@ -118,12 +118,40 @@ def lastSelf (i : Nat) : List Effect → Option Bool
     | some (o, n, z) => if hits o n i then some z else lastSelf i es
     | none => lastSelf i es
 
-/-- No write leaves the value, every byte below `span`, padding included,
-ends wiped, and nothing writes the rest. -/
-def Covers (size span : Nat) (es : List Effect) : Bool :=
-  decide (size < 2^64) && es.all (selfBounded size) &&
-    (List.range span).all (fun i => lastSelf i es.reverse == some true) &&
-    (List.range size).all fun i => decide (i < span) || lastSelf i es.reverse == none
+/-- A write to the value stays within `[lo, hi)`. -/
+def selfWithin (lo hi : Nat) (e : Effect) : Bool :=
+  selfBounded hi e && match selfWrite e with
+    | some (o, _, _) => decide (lo ≤ o)
+    | none => true
+
+/-- The intervals `[lo, hi)` less `[o, e)`. -/
+def cut (o e : Nat) : List (Nat × Nat) → List (Nat × Nat)
+  | [] => []
+  | (lo, hi) :: rest =>
+    (if lo < o then [(lo, min hi o)] else []) ++ (if e < hi then [(max lo e, hi)] else []) ++ cut o e rest
+
+/-- Whether a nonempty `[o, e)` meets one of the intervals. -/
+def meets (o e : Nat) (open_ : List (Nat × Nat)) : Bool :=
+  open_.any fun (lo, hi) => decide (o < e ∧ o < hi ∧ lo < e)
+
+/-- Scanning the writes to the value from the latest, a wipe decides every byte
+of the `open_` intervals before any clobber does. -/
+def wipedSelf : List (Nat × Nat) → List Effect → Bool
+  | open_, [] => open_.isEmpty
+  | open_, e :: es => open_.isEmpty || match selfWrite e with
+    | some (o, n, true) => wipedSelf (cut o (o + n) open_) es
+    | some (o, n, false) => !meets o (o + n) open_ && wipedSelf open_ es
+    | none => wipedSelf open_ es
+
+/-- No write leaves the value or misses `[off, off + n)`: every byte of that
+span, padding included, ends wiped, and nothing writes the rest. It compares
+intervals, since the kernel took minutes over each byte of these certificates. -/
+def CoversAt (size off n : Nat) (es : List Effect) : Bool :=
+  decide (size < 2^64) && decide (off + n ≤ size) && es.all (selfWithin off (off + n)) &&
+    wipedSelf (if n = 0 then [] else [(off, off + n)]) es.reverse
+
+/-- The same of the value's first `span` bytes. -/
+def Covers (size span : Nat) : List Effect → Bool := CoversAt size 0 span
 
 /-! Heap blocks. -/
 
@@ -148,16 +176,6 @@ def lastFull (b : Base) (l : Len) : List Effect → Bool
 def within (b : Base) (n : Nat) : Effect → Bool
   | .wipe c o (.const k) | .clobber c o (.const k) => c != b || decide (o + k ≤ n)
   | _ => true
-
-/-- The intervals `[lo, hi)` less `[o, e)`. -/
-def cut (o e : Nat) : List (Nat × Nat) → List (Nat × Nat)
-  | [] => []
-  | (lo, hi) :: rest =>
-    (if lo < o then [(lo, min hi o)] else []) ++ (if e < hi then [(max lo e, hi)] else []) ++ cut o e rest
-
-/-- Whether a nonempty `[o, e)` meets one of the intervals. -/
-def meets (o e : Nat) (open_ : List (Nat × Nat)) : Bool :=
-  open_.any fun (lo, hi) => decide (o < e ∧ o < hi ∧ lo < e)
 
 /-- Scanning `b`'s constant-length writes from the latest, every byte in the
 `open_` intervals is decided by a wipe before any clobber decides it: each
@@ -292,25 +310,93 @@ theorem none_past (i : Nat) (hi : size ≤ i) :
       have : hits o n i = false := by simp only [hits, decide_eq_false_iff_not]; omega
       simp [this, ih]
 
-/-- Whatever the clobbers write, a covering path's writes to the value leave
-its span wiped and change nothing else. `run` applies only those writes: heap
-wipes, stores and frees are not modelled. -/
-theorem run_eq (es : List Effect) (h : Covers size span es = true) :
-    run v p m es = wipe m p span := by
-  simp only [Covers, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true,
-    List.mem_range, beq_iff_eq] at h
-  obtain ⟨⟨⟨hs, hb⟩, hw⟩, hu⟩ := h
-  have hb' : ∀ e ∈ es.reverse, selfBounded size e = true :=
-    fun e he => hb e (List.mem_reverse.mp he)
+/-- No write within `[lo, hi)` reaches a byte outside it. -/
+theorem none_outside {lo hi : Nat} (i : Nat) (out : i < lo ∨ hi ≤ i) :
+    ∀ rs : List Effect, (∀ e ∈ rs, selfWithin lo hi e = true) → lastSelf i rs = none
+  | [], _ => rfl
+  | e :: rs, hb => by
+    have ih := none_outside i out rs (fun e he => hb e (List.mem_cons_of_mem _ he))
+    have he := hb e (List.mem_cons_self ..)
+    simp only [lastSelf]
+    cases hw : selfWrite e with
+    | none => simp only; exact ih
+    | some t =>
+      obtain ⟨o, n, z⟩ := t
+      simp only [selfWithin, selfBounded, hw, Bool.and_eq_true, decide_eq_true_eq] at he
+      have : hits o n i = false := by simp only [hits, decide_eq_false_iff_not]; omega
+      simp [this, ih]
+
+/-- Whether a byte is in one of the intervals. -/
+def In (i : Nat) (open_ : List (Nat × Nat)) : Prop := ∃ r ∈ open_, r.1 ≤ i ∧ i < r.2
+
+theorem in_cut {i o e : Nat} (out : ¬(o ≤ i ∧ i < e)) : ∀ {open_ : List (Nat × Nat)}, In i open_ → In i (cut o e open_)
+  | (lo, hi) :: rest, ⟨r, hr, le, lt⟩ => by
+    simp only [In, cut, List.mem_append]
+    rcases List.mem_cons.mp hr with rfl | hr
+    · simp only at le lt
+      by_cases h : i < o
+      · exact ⟨(lo, min hi o), .inl (.inl (by simp [show lo < o by omega])), le, by simp only; omega⟩
+      · exact ⟨(max lo e, hi), .inl (.inr (by simp [show e < hi by omega])), by simp only; omega, lt⟩
+    · obtain ⟨r, hr, h⟩ := in_cut out ⟨r, hr, le, lt⟩
+      exact ⟨r, .inr hr, h⟩
+
+/-- The last write to each byte of the intervals is a wipe. -/
+theorem last_of_wiped (i : Nat) : ∀ (rs : List Effect) {open_ : List (Nat × Nat)},
+    wipedSelf open_ rs = true → In i open_ → lastSelf i rs = some true
+  | [], open_, h, ⟨r, hr, _⟩ => by
+    rw [wipedSelf, List.isEmpty_iff] at h
+    exact absurd (h ▸ hr) (List.not_mem_nil)
+  | e :: rs, open_, h, hi => by
+    have some_ : open_.isEmpty = false := by
+      obtain ⟨r, hr, _⟩ := hi
+      cases open_ with
+      | nil => exact absurd hr List.not_mem_nil
+      | cons => rfl
+    simp only [wipedSelf, some_, Bool.false_or] at h
+    simp only [lastSelf]
+    cases hw : selfWrite e with
+    | none => simp only [hw] at h ⊢; exact last_of_wiped i rs h hi
+    | some t =>
+      obtain ⟨o, n, z⟩ := t
+      simp only [hw, hits] at h ⊢
+      by_cases hit : o ≤ i ∧ i < o + n
+      · cases z with
+        | true => simp [hit]
+        | false =>
+          obtain ⟨r, hr, le, lt⟩ := hi
+          simp only [Bool.and_eq_true, Bool.not_eq_true', meets, List.any_eq_false, decide_eq_true_eq] at h
+          exact absurd (by omega) (h.1 r hr)
+      · simp only [hit, decide_false, Bool.false_eq_true, ↓reduceIte]
+        cases z with
+        | true => exact last_of_wiped i rs h (in_cut hit hi)
+        | false => exact last_of_wiped i rs (Bool.and_eq_true .. ▸ h).2 hi
+
+/-- Whatever the clobbers write, a path that covers `[off, off + n)` wipes
+exactly the `n` bytes at `p + off`. `run` applies only the writes to the
+value: heap wipes, stores and frees are not modelled. -/
+theorem run_at (es : List Effect) {off n : Nat} (h : CoversAt size off n es = true) :
+    run v p m es = wipe m (p + BitVec.ofNat 64 off) n := by
+  simp only [CoversAt, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+  obtain ⟨⟨⟨hs, hn⟩, hb⟩, hw⟩ := h
+  have within : ∀ e ∈ es.reverse, selfWithin off (off + n) e = true := fun e he => hb e (List.mem_reverse.mp he)
+  have bounded : ∀ e ∈ es.reverse, selfBounded (off + n) e = true :=
+    fun e he => (Bool.and_eq_true .. ▸ within e he).1
   funext a
   simp only [run, wipe]
-  by_cases hj : (a - p).toNat < span
+  have hit := hit_iff a p off n (by omega)
+  simp only [hits, decide_eq_true_eq] at hit
+  by_cases hj : (a - (p + BitVec.ofNat 64 off)).toNat < n
   · rw [ite_eq_left hj]
-    exact zero_of_last hs a _ hb' (hw _ hj)
+    refine zero_of_last (by omega) a _ bounded (last_of_wiped _ _ hw ?_)
+    rw [ite_eq_right (by omega)]
+    exact ⟨_, .head _, hit.mp hj⟩
   · rw [ite_eq_right hj]
-    by_cases hi : (a - p).toNat < size
-    · exact same_of_none hs a _ hb' ((hu _ hi).resolve_left hj)
-    · exact same_of_none hs a _ hb' (none_past _ (by omega) _ hb')
+    exact same_of_none (by omega) a _ bounded (none_outside _ (by omega) _ within)
+
+/-- Whatever the clobbers write, a covering path's writes to the value leave
+its span wiped and change nothing else. -/
+theorem run_eq (es : List Effect) (h : Covers size span es = true) : run v p m es = wipe m p span := by
+  rw [run_at es h, show p + BitVec.ofNat 64 0 = p from BitVec.add_zero _]
 
 theorem correct (g : Glue) (hg : g.ok = true) (hw : g.wipes ≠ .box) (es : List Effect)
     (he : es ∈ g.paths) (v : Nat → Mem) (p : Addr) (m : Mem) : run v p m es = wipe m p g.span := by
@@ -331,37 +417,6 @@ theorem block_same (g : Glue) (hb : g.wipes = .block) (hg : g.ok = true) (es : L
 /-! Enums with no drop of their own, such as `rind::KeyPair`: a caller may
 move its key out, so the drop wipes only the payload of the variant its tag
 names, and leaves the tag. -/
-
-/-- No write leaves the value or misses `[off, off + n)`: every byte of that
-span ends wiped, and nothing writes the rest. -/
-def CoversAt (size off n : Nat) (es : List Effect) : Bool :=
-  decide (size < 2^64) && decide (off + n ≤ size) && es.all (selfBounded size) &&
-    (List.range n).all (fun i => lastSelf (off + i) es.reverse == some true) &&
-    (List.range size).all fun i => decide (off ≤ i ∧ i < off + n) || lastSelf i es.reverse == none
-
-/-- Whatever the clobbers write, a path that covers `[off, off + n)` wipes
-exactly the `n` bytes at `p + off`. -/
-theorem run_at (es : List Effect) {off n : Nat} (h : CoversAt size off n es = true) :
-    run v p m es = wipe m (p + BitVec.ofNat 64 off) n := by
-  simp only [CoversAt, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true,
-    List.mem_range, beq_iff_eq] at h
-  obtain ⟨⟨⟨⟨hs, hn⟩, hb⟩, hw⟩, hu⟩ := h
-  have hb' : ∀ e ∈ es.reverse, selfBounded size e = true :=
-    fun e he => hb e (List.mem_reverse.mp he)
-  funext a
-  simp only [run, wipe]
-  have hit := hit_iff a p off n (by omega)
-  simp only [hits, decide_eq_true_eq] at hit
-  by_cases hj : (a - (p + BitVec.ofNat 64 off)).toNat < n
-  · rw [ite_eq_left hj]
-    have := hw ((a - p).toNat - off) (by omega)
-    rw [show off + ((a - p).toNat - off) = (a - p).toNat by omega] at this
-    exact zero_of_last hs a _ hb' this
-  · rw [ite_eq_right hj]
-    have hj : ¬(off ≤ (a - p).toNat ∧ (a - p).toNat < off + n) := fun h => hj (hit.mpr h)
-    by_cases hi : (a - p).toNat < size
-    · exact same_of_none hs a _ hb' ((hu _ hi).resolve_left hj)
-    · exact same_of_none hs a _ hb' (none_past _ (by omega) _ hb')
 
 /-- One variant: the inclusive range of tag values on which rustc's own
 `match` (an accessor admin/drop-glue.rs exports) finds it,
@@ -438,12 +493,9 @@ theorem Enum.correct (e : Enum) (he : e.ok = true) (v : Variant) (hv : v ∈ e.v
     simp [wipe]
   | box => rw [hw] at hok; exact absurd hok (by simp)
 
--- The checks below scan every byte of 300-byte values, too deep for the
--- elaborator's `decide`; the kernel evaluates them without that limit.
-
 -- The public field ends one byte early. The same checker must refuse it.
 example : Covers 304 304 [.wipe [] 200 (.const 103), .wipe [] 0 (.const 200)] = false := by
-  decide +kernel
+  decide
 
 -- The x86_64 Sealer's whole-value certificate must cover all 200 bytes.
 example : Glue.ok ⟨"aead_sealer", 200, .whole, [[.wipe [] 0 (.const 192)]]⟩ = false := by
@@ -528,7 +580,7 @@ example : (pair [(0, 1, [.wipe [] 4 (.const 4), .wipe [8] 0 (.const 32), .free [
   decide
 
 /-! Certificates of the release object, by name. After a Rust or LLVM change,
-`Rind.Drop`'s `explore` finds the new paths. -/
+`just prove drop-listings` writes them. -/
 
 def x86_64 : List Glue :=
   [⟨"aead_key", 896, .whole,
@@ -620,8 +672,8 @@ def x86_64 : List Glue :=
      [[.wipe [0] 9352 (.const 3176), .wipe [0] 7264 (.const 8), .wipe [0] 7272 (.const 8), .wipe [0] 7280 (.const 8), .wipe [0] 7288 (.const 8), .wipe [0] 0 (.const 2072), .wipe [0] 2072 (.const 520), .wipe [0] 2592 (.const 520), .wipe [0] 3112 (.const 1032), .wipe [0] 4144 (.const 520), .wipe [0] 4664 (.const 520), .wipe [0] 5184 (.const 520), .wipe [0] 5704 (.const 520), .wipe [0] 6224 (.const 520), .wipe [0] 6744 (.const 520), .wipe [0] 7296 (.const 2056), .free [0] (.const 12528)]]⟩,
    ⟨"chacha20", 32, .whole,
      [[.wipe [] 0 (.const 32)]]⟩,
-   ⟨"ecdsa_key_pair", 2864, .whole,
-     [[.wipe [] 0 (.const 2864)]]⟩,
+   ⟨"ecdsa_key_pair", 2872, .whole,
+     [[.wipe [] 0 (.const 2872)]]⟩,
    ⟨"ecdsa_scalar", 80, .whole,
      [[.wipe [] 0 (.const 80)]]⟩,
    ⟨"ed25519", 304, .whole,
@@ -769,9 +821,7 @@ def x86_64 : List Glue :=
 
 def aarch64 : List Glue :=
   [⟨"aead_key", 512, .whole,
-     [[.wipe [] 0 (.const 512)],
-      [.wipe [] 488 (.const 8), .wipe [] 0 (.const 512)],
-      [.wipe [] 488 (.const 8), .wipe [488] 0 (.const 448), .free [488] (.const 448), .wipe [] 0 (.const 512)]]⟩,
+     [[.wipe [] 0 (.const 512)]]⟩,
    ⟨"aead_randomized_nonce_key", 32, .whole,
      [[.wipe [] 0 (.const 32)]]⟩,
    ⟨"aead_sealer", 192, .whole,
@@ -857,8 +907,8 @@ def aarch64 : List Glue :=
      [[.wipe [0] 7296 (.const 3176), .wipe [0] 7264 (.const 8), .wipe [0] 7272 (.const 8), .wipe [0] 7280 (.const 8), .wipe [0] 7288 (.const 8), .wipe [0] 0 (.const 2072), .wipe [0] 2072 (.const 520), .wipe [0] 2592 (.const 520), .wipe [0] 3112 (.const 1032), .wipe [0] 4144 (.const 520), .wipe [0] 4664 (.const 520), .wipe [0] 5184 (.const 520), .wipe [0] 5704 (.const 520), .wipe [0] 6224 (.const 520), .wipe [0] 6744 (.const 520), .free [0] (.const 10472)]]⟩,
    ⟨"chacha20", 32, .whole,
      [[.wipe [] 0 (.const 32)]]⟩,
-   ⟨"ecdsa_key_pair", 2864, .whole,
-     [[.wipe [] 0 (.const 2864)]]⟩,
+   ⟨"ecdsa_key_pair", 2872, .whole,
+     [[.wipe [] 0 (.const 2872)]]⟩,
    ⟨"ecdsa_scalar", 80, .whole,
      [[.wipe [] 0 (.const 80)]]⟩,
    ⟨"ed25519", 304, .whole,
@@ -866,9 +916,7 @@ def aarch64 : List Glue :=
    ⟨"ed25519_seed", 32, .whole,
      [[.wipe [] 0 (.const 32)]]⟩,
    ⟨"gcm_key", 528, .whole,
-     [[.wipe [] 0 (.const 528)],
-      [.wipe [] 488 (.const 8), .wipe [] 0 (.const 528)],
-      [.wipe [] 488 (.const 8), .wipe [488] 0 (.const 448), .free [488] (.const 448), .wipe [] 0 (.const 528)]]⟩,
+     [[.wipe [] 0 (.const 528)]]⟩,
    ⟨"hkdf_prk", 160, .whole,
      [[.wipe [] 0 (.const 160)]]⟩,
    ⟨"hkdf_salt", 160, .whole,
@@ -887,13 +935,9 @@ def aarch64 : List Glue :=
    ⟨"hpke_private_key_bytes", 80, .whole,
      [[.wipe [] 0 (.const 80)]]⟩,
    ⟨"hpke_recipient", 720, .whole,
-     [[.wipe [] 0 (.const 720), .wipe [] 488 (.const 8), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)],
-      [.wipe [] 488 (.const 8), .wipe [] 0 (.const 720), .wipe [] 488 (.const 8), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)],
-      [.wipe [] 488 (.const 8), .wipe [488] 0 (.const 448), .free [488] (.const 448), .wipe [] 0 (.const 720), .wipe [] 488 (.const 8), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)]]⟩,
+     [[.wipe [] 0 (.const 720), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)]]⟩,
    ⟨"hpke_sender", 720, .whole,
-     [[.wipe [] 0 (.const 720), .wipe [] 488 (.const 8), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)],
-      [.wipe [] 488 (.const 8), .wipe [] 0 (.const 720), .wipe [] 488 (.const 8), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)],
-      [.wipe [] 488 (.const 8), .wipe [488] 0 (.const 448), .free [488] (.const 448), .wipe [] 0 (.const 720), .wipe [] 488 (.const 8), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)]]⟩,
+     [[.wipe [] 0 (.const 720), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)]]⟩,
    ⟨"kem_decapsulation_key_1024", 4872, .whole,
      [[.wipe [] 0 (.const 72), .wipe [] 3240 (.const 8), .wipe [3240] 8192 (.const 2048), .wipe [3240] 0 (.const 8192), .free [3240] (.const 10240), .wipe [] 72 (.const 3184), .wipe [] 4856 (.const 8), .wipe [] 3256 (.const 1616)],
       [.wipe [] 0 (.const 72), .wipe [] 3240 (.const 8), .wipe [3240] 8192 (.const 2048), .wipe [3240] 0 (.const 8192), .free [3240] (.const 10240), .wipe [] 72 (.const 3184), .wipe [] 4856 (.const 8), .wipe [4856] 8192 (.const 2048), .wipe [4856] 0 (.const 8192), .free [4856] (.const 10240), .wipe [] 3256 (.const 1616)],
@@ -1005,10 +1049,10 @@ def aarch64 : List Glue :=
      [[.wipe [] 128 (.const 64), .wipe [] 0 (.const 128)]]⟩]
 
 def x86_64Enums : List Enum :=
-  [⟨"key_pair", 2872, 0, 1,
-     [⟨"ecdsa_p256", 0, 0, 8, 2864, .whole⟩,
-      ⟨"ecdsa_p384", 1, 1, 8, 2864, .whole⟩,
-      ⟨"ecdsa_p521", 2, 2, 8, 2864, .whole⟩,
+  [⟨"key_pair", 2880, 0, 1,
+     [⟨"ecdsa_p256", 0, 0, 8, 2872, .whole⟩,
+      ⟨"ecdsa_p384", 1, 1, 8, 2872, .whole⟩,
+      ⟨"ecdsa_p521", 2, 2, 8, 2872, .whole⟩,
       ⟨"ed25519", 3, 3, 8, 304, .whole⟩,
       ⟨"rsa", 4, 4, 8, 8, .block⟩,
       ⟨"ml_dsa_44", 5, 5, 8, 8, .block⟩,
@@ -1026,9 +1070,9 @@ def x86_64Enums : List Enum :=
       ⟨"slh_dsa_shake192f", 17, 17, 1, 144, .whole⟩,
       ⟨"slh_dsa_shake256s", 18, 18, 1, 192, .whole⟩,
       ⟨"slh_dsa_shake256f", 19, 19, 1, 192, .whole⟩],
-     [(0, 0, [.wipe [] 8 (.const 2864)]),
-      (1, 1, [.wipe [] 8 (.const 2864)]),
-      (2, 2, [.wipe [] 8 (.const 2864)]),
+     [(0, 0, [.wipe [] 8 (.const 2872)]),
+      (1, 1, [.wipe [] 8 (.const 2872)]),
+      (2, 2, [.wipe [] 8 (.const 2872)]),
       (3, 3, [.wipe [] 208 (.const 104), .wipe [] 8 (.const 200)]),
       (4, 4, [.wipe [8] 9352 (.const 3176), .wipe [8] 7264 (.const 8), .wipe [8] 7272 (.const 8), .wipe [8] 7280 (.const 8), .wipe [8] 7288 (.const 8), .wipe [8] 0 (.const 2072), .wipe [8] 2072 (.const 520), .wipe [8] 2592 (.const 520), .wipe [8] 3112 (.const 1032), .wipe [8] 4144 (.const 520), .wipe [8] 4664 (.const 520), .wipe [8] 5184 (.const 520), .wipe [8] 5704 (.const 520), .wipe [8] 6224 (.const 520), .wipe [8] 6744 (.const 520), .wipe [8] 7296 (.const 2056), .free [8] (.const 12528)]),
       (5, 5, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
@@ -1063,10 +1107,10 @@ def x86_64Enums : List Enum :=
       (19, 255, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)])]⟩]
 
 def aarch64Enums : List Enum :=
-  [⟨"key_pair", 2872, 0, 1,
-     [⟨"ecdsa_p256", 0, 0, 8, 2864, .whole⟩,
-      ⟨"ecdsa_p384", 1, 1, 8, 2864, .whole⟩,
-      ⟨"ecdsa_p521", 2, 2, 8, 2864, .whole⟩,
+  [⟨"key_pair", 2880, 0, 1,
+     [⟨"ecdsa_p256", 0, 0, 8, 2872, .whole⟩,
+      ⟨"ecdsa_p384", 1, 1, 8, 2872, .whole⟩,
+      ⟨"ecdsa_p521", 2, 2, 8, 2872, .whole⟩,
       ⟨"ed25519", 3, 3, 8, 304, .whole⟩,
       ⟨"rsa", 4, 4, 8, 8, .block⟩,
       ⟨"ml_dsa_44", 5, 5, 8, 8, .block⟩,
@@ -1084,9 +1128,9 @@ def aarch64Enums : List Enum :=
       ⟨"slh_dsa_shake192f", 17, 17, 1, 144, .whole⟩,
       ⟨"slh_dsa_shake256s", 18, 18, 1, 192, .whole⟩,
       ⟨"slh_dsa_shake256f", 19, 19, 1, 192, .whole⟩],
-     [(0, 0, [.wipe [] 8 (.const 2864)]),
-      (1, 1, [.wipe [] 8 (.const 2864)]),
-      (2, 2, [.wipe [] 8 (.const 2864)]),
+     [(0, 0, [.wipe [] 8 (.const 2872)]),
+      (1, 1, [.wipe [] 8 (.const 2872)]),
+      (2, 2, [.wipe [] 8 (.const 2872)]),
       (3, 3, [.wipe [] 208 (.const 104), .wipe [] 8 (.const 200)]),
       (4, 4, [.wipe [8] 7296 (.const 3176), .wipe [8] 7264 (.const 8), .wipe [8] 7272 (.const 8), .wipe [8] 7280 (.const 8), .wipe [8] 7288 (.const 8), .wipe [8] 0 (.const 2072), .wipe [8] 2072 (.const 520), .wipe [8] 2592 (.const 520), .wipe [8] 3112 (.const 1032), .wipe [8] 4144 (.const 520), .wipe [8] 4664 (.const 520), .wipe [8] 5184 (.const 520), .wipe [8] 5704 (.const 520), .wipe [8] 6224 (.const 520), .wipe [8] 6744 (.const 520), .free [8] (.const 10472)]),
       (5, 5, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),

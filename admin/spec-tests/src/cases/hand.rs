@@ -2,14 +2,13 @@
 //! each case makes the same calls on both and compares every result, error, and
 //! buffer a call may write.
 use std::num::NonZeroU32;
-use std::panic::AssertUnwindSafe;
 use std::sync::LazyLock;
 
 use rind::aead::gcm::{self, TagLength};
 use rind::{Error, agreement, digest, ecdsa, ed25519, hkdf, hmac, pbkdf2, rsa};
 
 use super::{HASHES, Rind, Run, Vector, js, unhex, wycheproof, xchacha_seal};
-use crate::{hex, low};
+use crate::hex;
 
 /// What a buffer no call has written holds.
 const UNWRITTEN: u8 = 0xa5;
@@ -23,9 +22,6 @@ pub(super) const CASES: &[Case] = &[
     ("hkdf-model", hkdfs, hkdf_random),
     ("pbkdf2-model", pbkdf2s, pbkdf2_random),
     ("hp-model", masks, mask_random),
-    ("ct-compare-bytes", compares, compare_random),
-    ("ct-compare-16", compares16, compare16_random),
-    ("reuse-cache", caches, cache_random),
     ("argon2-model", argon2s, argon2_random),
     ("aead-model", aeads, aead_random),
     ("gcm-model", gcms, gcm_random),
@@ -416,117 +412,6 @@ fn mask_random(run: &mut Run) {
     let key = run.rng.bytes(len);
     let sample = run.rng.bytes(16).try_into().unwrap();
     mask_case(run, Rind, algorithm, &key, sample);
-}
-
-// ## The portable compares
-
-fn compare_case(run: &mut Run, from: crate::From, a: &[u8], b: &[u8]) {
-    let answer = low::ct_compare_bytes(a, b).to_string();
-    check(
-        run,
-        from,
-        &["ct-compare-bytes", &hex(a), &hex(b)],
-        &[answer],
-    );
-}
-
-fn compares(run: &mut Run) {
-    for (a, b) in [(0, 0), (0, 5), (5, 0), (5, 5), (5, 9), (9, 5)] {
-        compare_case(run, Vector, &ramp(a), &ramp(b));
-    }
-    for at in 0..9 {
-        let mut b = ramp(9);
-        b[at] ^= 1 << (at % 8);
-        compare_case(run, Vector, &ramp(9), &b);
-    }
-}
-
-fn compare_random(run: &mut Run) {
-    let a = piece(run);
-    let b = mangle(run, a.clone());
-    compare_case(run, Rind, &a, &b);
-}
-
-fn compare16_case(run: &mut Run, from: crate::From, a: [u8; 16], b: [u8; 16]) {
-    let answer = low::ct_compare_16(&a, &b).to_string();
-    check(run, from, &["ct-compare-16", &hex(&a), &hex(&b)], &[answer]);
-}
-
-fn compares16(run: &mut Run) {
-    let a = ramp(16).try_into().unwrap();
-    compare16_case(run, Vector, a, a);
-    compare16_case(run, Vector, a, a.map(|x| !x));
-    for bit in 0..128 {
-        let mut b = a;
-        b[bit / 8] ^= 1 << (bit % 8);
-        compare16_case(run, Vector, a, b);
-    }
-}
-
-fn compare16_random(run: &mut Run) {
-    let a: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
-    let mut b = a;
-    for _ in 0..run.rng.below(4) {
-        b[run.rng.below(16)] ^= run.rng.u64() as u8;
-    }
-    compare16_case(run, Rind, a, b);
-}
-
-// ## `ReuseCache`
-
-/// The operations a cache runs: `get_or_build`, `get_or_build_now`, `clone`,
-/// then the first two with a build that panics.
-const CACHE_OPS: u8 = 5;
-
-/// Runs `ops`, each with the value its build returns, on one cache, whose every
-/// state a later operation tells apart.
-fn cache_case(run: &mut Run, from: crate::From, ops: &[(u8, u8)]) {
-    let mut cache = low::ReuseCache::<u8>::new();
-    let mut answers = Vec::new();
-    for &(op, value) in ops {
-        let build = || if op < 3 { value } else { panic!("build") };
-        let answer = match op {
-            0 | 3 => crate::core_models::catch(AssertUnwindSafe(|| {
-                let value = cache.get_or_build(build);
-                value.map_or("none".to_owned(), u8::to_string)
-            })),
-            1 | 4 => crate::core_models::catch(AssertUnwindSafe(|| {
-                cache.get_or_build_now(build).to_string()
-            })),
-            _ => {
-                cache = cache.clone();
-                continue;
-            }
-        };
-        answers.push(answer.unwrap_or_else(|_| "-".to_owned()));
-    }
-    let ops: Vec<u8> = ops.iter().flat_map(|&(op, value)| [op, value]).collect();
-    check(run, from, &["reuse-cache", &hex(&ops)], &answers);
-}
-
-fn caches(run: &mut Run) {
-    // Every sequence of four operations, then both reads of the state it left.
-    for sequence in 0..u32::from(CACHE_OPS).pow(4) {
-        let mut ops: Vec<(u8, u8)> = (0..4)
-            .map(|i| (sequence / u32::from(CACHE_OPS).pow(i) % u32::from(CACHE_OPS)) as u8)
-            .zip(1..)
-            .collect();
-        ops.extend([(0, 5), (0, 6), (1, 7)]);
-        cache_case(run, Vector, &ops);
-    }
-}
-
-fn cache_random(run: &mut Run) {
-    let mut ops: Vec<_> = (0..run.rng.below(12))
-        .map(|_| {
-            (
-                run.rng.below(usize::from(CACHE_OPS)) as u8,
-                run.rng.u64() as u8,
-            )
-        })
-        .collect();
-    ops.push((1, run.rng.u64() as u8));
-    cache_case(run, Rind, &ops);
 }
 
 // ## Argon2

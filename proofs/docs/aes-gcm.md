@@ -50,14 +50,24 @@ the refusal of AAD of 2^61 bytes or more and messages past 2^36 - 32 bytes
 lengths are under 2^32, so its own two theorems never meet it. `Rind/X86_64/AesGcmBy8.lean`
 proves by-8, as `Rind/X86_64/AesGcmModel.lean` models it by hand, is Vale's `gctr_encrypt_LE` and `ghash_LE` without their bound:
 its counter is the block's 64-bit halves swapped, which `PADDD` steps as
-`inc32` does, its rounds FIPS 197's, and its GHASH the Horner rule on the
-padded blocks, with the eight-block loop's sum of descending powers of the
-key `Rind/X86_64/GhashClmul.lean` proves equal to it.
+`inc32` does, its rounds FIPS 197's, and its GHASH one `Ghash::add` of the
+ciphertext, after sealing or before opening.
+
+`Ghash` and its tables are translated. Its PCLMULQDQ path is two assembly
+blocks: `ghash::hash_blocks`, which `Rind/X86_64/HashBlocks.lean` proves, and
+`ghash::key_powers`, which `Rind/X86_64/KeyPowers.lean` does.
+`Rind/X86_64/HashBlocksBridge.lean` calls both under
+`sysv_x86_64_call.ghashclmul` ([assembly](assembly-x86_64.md)). `Rind/X86_64/GhashDispatch.lean` states what
+every GHASH path must do, `Hashes`: `Ghash::add_blocks` over a table is the
+Horner rule for its key. It derives `add`, `add_lengths` and `tag` from that
+once, and proves it of the PCLMULQDQ and integer tables;
+`Rind/X86_64/GhashSsse3Ffi.lean` proves it of the SSSE3 table and
+`Rind/X86_64/GhashAvx512.lean` of the AVX-512 one.
 For up to four message blocks and eight blocks in all,
 `Rind/X86_64/AesGcmClmul.lean` proves `short_spec` from the hand model:
 the independent counters compute GCTR, the byte comparison removes unused
-keystream from a partial ciphertext block, and a single `add_tail` hashes
-the padded AAD, padded ciphertext and length block in order. The translated
+keystream from a partial ciphertext block, and a single `hash_blocks` call
+hashes the padded AAD, padded ciphertext and length block in order. The translated
 `tagged_from` checks both bounds and uses the same table on either path.
 The file proves `tagged` is `gcm_encrypt_LE` and
 `gcm_decrypt_LE` for a 96-bit nonce: the counter block is
@@ -68,7 +78,7 @@ both tiers, since Vale's routines take only AES-128 and AES-256
 (`vale_192_none`). The key
 setup is rind's: its AES-NI key expansion and block cipher, which
 `Rind/X86_64/AesKey.lean` proves for AES header protection too, and its
-PCLMULQDQ GHASH key powers, whose Karatsuba product and reduction
+PCLMULQDQ GHASH key powers (`clmul_new_eq`), whose Karatsuba product and reduction
 `Rind/Gf128.lean` proves to be Vale's `gf128_mul_rev` of the shifted keys
 (`mul_shiftKey1`). Around Vale's routines, the Rust zero-pads the partial
 blocks and picks the six-block loop's share, as EverCrypt's proven Low*
@@ -145,35 +155,8 @@ aws-lc's eight-way kernels on cores with SHA3, whose tables have
 their runs on Arm's Sail model, which `Rind/Aarch64/AesGcm8x192Sail.lean`
 lifts from `Rind/Aarch64/AesGcm8x192Kernel.lean`'s `kernel_ok`, obtaining the
 wrapper contracts in the same vocabulary, AES-192 stated as s2n-bignum states the others
-(`aes192Cipher_eq`). AES-192 past the short path on cores without SHA3 runs
-pyca/verified-garbage's (VG's)
-`vg_aes_gcm_{seal_contiguous,open}_prepared_aes` behind `seal` and `open`, whose
-contracts `Rind/Aarch64/VgAesGcm.lean` uses through three generated bindings over VG's
-own spec (`seal_spec`, `open_spec` in `Rind/Aarch64/AesGcmAead.lean` compose
-them with `tagged`'s short path for the messages `vg` leaves to it).
-`Rind/VgGcm.lean` proves VG's `Spec.Gcm.encryptWith` and `decryptWith` with
-any AES key, a 96-bit IV, and a 16-byte tag are Vale's `gcm_encrypt_LE` and
-`gcm_decrypt_LE`: FIPS 197's cipher and key schedule as each states them
-(`Rind/VgAes.lean`, which x86_64's AES-CTR and AES-CBC proofs share), SP 800-38D's bit-by-bit product (Algorithm 1) as Vale's polynomial one, and
-the counter, length, and padding blocks. `VgKey::new`, which Aeneas cannot
-translate, is modelled by hand (`VgCtxOf`, quoting the Rust), and that its
-context is VG's `KeyRepr` is proven from the FIPS 197 round keys `HwKeyIs`
-holds. The cache model proves that `LazyVgKey::get` returns `VgKey::new`'s
-context for the key it is asked about, on a cell that is empty or already
-holds that key's context (`VgCellFor`). VG prepares the context in place,
-appending eight powers of H and their count. Seal reads and writes the same
-message buffer, passing its address for both source and destination.
-The quote-checked `LazyVgKey` model in `Rind/Aarch64/Aes/TypesExternal.lean`
-keeps the opaque CPU token and represents a null context by `none`.
-`Aes/FunsExternal.lean` constructs that empty cell, so `GcmReady`
-holds at setup with only the entry and CPU checks in `RunsAesGcm`.
-`aes_gcm_clone_spec` still assumes that cloning preserves the invariant
-(`VgCellClones`). The model cannot observe `get` filling the cell through
-a shared reference.
-`Rind/Aarch64/VgAesGcmCt.lean` proves Rind's constant-time contracts for the
-three routines, which no theorem about rind's wrappers uses yet;
-`admin/ctgrind`'s suppression for VG's open hides every secret-dependent branch report inside it, and
-`ct_binsec_aes_gcm_prepared` checks the wrapper using the three contracts.
+(`aes192Cipher_eq`). On cores without SHA3 an AES-192 key past the
+short path runs `composed`, below.
 Without the crypto extension all three key sizes
 run `composed` at every length, alternating CTR and GHASH over 128-byte
 chunks and a final remainder. `Rind/Aarch64/AesGcmComposed.lean` proves it
@@ -186,7 +169,7 @@ same CPU check and key. `cipher_dispatch` combines both paths. `Rind/Aarch64/Aes
 use the same `AesGcmApi` proof above these results. On aarch64,
 `RunsAesGcm` says the entry guard
 passes and the crypto extension check returns. Only the hardware path
-needs the SHA3 check to return and the lazy VG cell to start empty.
+needs the SHA3 check to return.
 
 `aes_gcm_sealer` in `Rind/X86_64/GcmSealer.lean` and its aarch64, armv7,
 portable and MCU copies proves `aead::Key::new` and
@@ -250,8 +233,9 @@ tag's prefix is compared through `ct_equal`. They refuse an empty IV, one of
 theorems above both state the same refusal of AAD and messages.
 The AVX-512 tier's by-16 AES-CTR and GHASH and its by-8 path are proven in
 `Rind/X86_64/AesGcmAvx512.lean`, over `Rind/X86_64/AesGcmModel.lean`'s hand
-model of `_cipher_avx512`, `Counter512`, `GhashTableAvx512::add`, `_mul16`,
-and `_mul_tail`:
+model of `_cipher_avx512` and `Counter512`, and
+`Rind/X86_64/GhashModel.lean`'s of `GhashTableAvx512::by16`, `_mul16`, and
+`_mul_tail`:
 
 - `cipher_avx512_spec`: `_cipher_avx512` is Vale's `gctr_encrypt_LE` of the
   message from the counter after J0, and folds the padded AAD and ciphertext
@@ -259,11 +243,11 @@ and `_mul_tail`:
   counters, round keys, and blocks runs by-8's 128-bit steps, and its last
   chunk of up to 255 bytes runs masked 64-byte loads and stores and
   `_mul_tail`'s sum of descending key powers;
-- `avx512_add_spec` (`Rind/X86_64/GhashAvx512.lean`):
-  `GhashTableAvx512::add` is the same Horner rule, 16 blocks a step;
+- `avx512_hashes` (`Rind/X86_64/GhashAvx512.lean`): the AVX-512 table's
+  `Hashes`, `by16` over groups of 16 blocks and `hash_blocks` over the rest;
 - `cipher_avx512_tier`: when dispatch selects either of these paths, `cipher`
   gives the same result, using by-16 from 256 bytes and by-8 below
-  (`by8_spec_of`, by-8 over any table whose `Ghash::add` is the Horner rule, `GhashOf`);
+  (`by8_spec`, by-8 over any table that `Hashes`);
 - `tagged_from_avx512_spec`: on those paths, `tagged_from` gives
   `tagged_from_spec`'s ciphertext and tag;
 - `cipher_avx512_dispatch`: the generated Zen 5 selector composes the

@@ -6,9 +6,9 @@ open rind.spec
 
 /-!
 Known-answer tests of `Rind.Spec`'s transliterations of ChaCha20's encryption,
-Poly1305, ChaCha20-Poly1305, HChaCha20, and XChaCha20-Poly1305, which are
-trusted: RFC 8439's sections 2.4.2, 2.5.2, and 2.8.2, and
-draft-irtf-cfrg-xchacha-03's sections 2.2.1 and A.3.1.
+Poly1305, ChaCha20-Poly1305, QUIC header protection, HChaCha20, and
+XChaCha20-Poly1305: RFC 8439's sections 2.4.2, 2.5.2, and 2.8.2, RFC 9001's
+appendix A.5, and draft-irtf-cfrg-xchacha-03's sections 2.2.1 and A.3.1.
 -/
 
 namespace rind.spec.test
@@ -51,6 +51,9 @@ def aeadTag := hex "1ae10b594f09e26a7e902ecbd0600691"
 #guard chacha20poly1305.open aeadKey (hex "070000004041424344454647") aeadAad aeadCt
   (hex "1ae10b594f09e26a7e902ecbd0600690") == (sunscreen, false)
 
+#guard chacha20.headerProtectionMask (hex "25a282b9e82f06f21f488917a4fc8f1b73573685608597d0efcb076b0ab7a7a4")
+    (hex "5e5cd55c41f69080575d7999c25a5bfb") == hex "aefefe7d03"
+
 #guard chacha20.hchacha20 (hex "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
     (hex "000000090000004a0000000031415927") ==
   hex "82413b4227b27bfed30e42508a877d73a0f9e4d58a74a853c12ec41326d3ecdc"
@@ -60,7 +63,9 @@ def xCt := hex ("bd6d179d3e83d43b9576579493c0e939572a1700252bfaccbed2902c21396cb
   "d3fff921f9664c97637da9768812f615c68b13b52e")
 def xTag := hex "c0875924c1c7987947deafd8780acf49"
 
-#guard chacha20poly1305.xseal aeadKey (ascii "@ABCDEFGHIJKLMNOPQRSTUVW") aeadAad sunscreen == (xCt, xTag)
-#guard chacha20poly1305.xopen aeadKey (ascii "@ABCDEFGHIJKLMNOPQRSTUVW") aeadAad xCt xTag == (sunscreen, true)
+#guard chacha20poly1305.xchacha chacha20poly1305.seal
+  aeadKey (ascii "@ABCDEFGHIJKLMNOPQRSTUVW") aeadAad sunscreen == (xCt, xTag)
+#guard chacha20poly1305.xchacha chacha20poly1305.open
+  aeadKey (ascii "@ABCDEFGHIJKLMNOPQRSTUVW") aeadAad xCt xTag == (sunscreen, true)
 
 end rind.spec.test

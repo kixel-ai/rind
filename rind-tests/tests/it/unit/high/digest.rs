@@ -403,3 +403,18 @@ fn cavp_monte_carlo() {
         }
     }
 }
+
+#[test]
+fn algorithms_are_distinct() {
+    crate::unit::assert_distinct(&[
+        &MD5,
+        &SHA1,
+        &SHA256,
+        &SHA384,
+        &SHA512,
+        &SHA512_256,
+        &SHA3_256,
+        &SHA3_384,
+        &SHA3_512,
+    ]);
+}

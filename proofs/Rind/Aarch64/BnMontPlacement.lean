@@ -14,7 +14,7 @@ def exitPcs (p : Addr) (n : Nat) : Exit → List Addr
 theorem Loaded.exitStep (h : Loaded im p) {e n s a t dst} (ok : exitAt n e)
     (rel : RindRelated s a) (pc : a.pc = wordPc p n) (next : e.next s = some (t, dst)) :
     ∃ b, SailExec im a (exitPcs p n e) b ∧ RindRelated s b ∧
-      b.pc = location p s dst ∧ b.trace = a.trace := by
+      b.pc = location p s dst ∧ b.trace = a.trace ∧ b.x 18 = a.x 18 := by
   cases e with
   | ret =>
     simp only [Exit.next, Option.some.injEq, Prod.mk.injEq] at next
@@ -22,14 +22,14 @@ theorem Loaded.exitStep (h : Loaded im p) {e n s a t dst} (ok : exitAt n e)
     obtain ⟨b, step, rb, ef⟩ := rind_returns s s s a rel (by simp [isa, AArch64.ret])
     have path := SailExec.word (im := im) (pc ▸ h.plain n AArch64.retWord (of_decide_eq_true ok) : im.fetch a.pc = _) step
     rw [pc] at path
-    exact ⟨b, path, rb, ef.pc, by simpa using ef.trace⟩
+    exact ⟨b, path, rb, ef.pc, by simpa using ef.trace, ef.x18⟩
   | go l =>
     simp only [Exit.next, Option.some.injEq, Prod.mk.injEq] at next
     obtain ⟨rfl,rfl⟩ := next
     simp only [exitAt, edgeAt, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at ok
     simp only [exitPcs]
     split
-    · next eq => exact ⟨a, .nil _, rel, by rw [location, eq, pc], rfl⟩
+    · next eq => exact ⟨a, .nil _, rel, by rw [location, eq, pc], rfl, rfl⟩
     · next ne =>
       obtain ⟨reach, obj⟩ := ok.resolve_left ne
       have edge := h.edge n l.pc reach obj
@@ -37,7 +37,7 @@ theorem Loaded.exitStep (h : Loaded im p) {e n s a t dst} (ok : exitAt n e)
       have path := SailExec.word (im := im) (pc ▸ fetch : im.fetch a.pc = _) (step a)
       rw [pc] at path
       exact ⟨_, path, ⟨⟨rel.gpr, rel.sp, rel.nzcv, rel.dit, rel.low, rel.mem⟩, rel.fp⟩,
-        by simp [location, target, pc, edge.dest], rfl⟩
+        by simp [location, target, pc, edge.dest], rfl, rfl⟩
   | branch c y z =>
     simp only [Exit.next, Option.map_eq_some_iff, Prod.mk.injEq] at next
     obtain ⟨flag, eval, rfl, rfl⟩ := next
@@ -48,6 +48,6 @@ theorem Loaded.exitStep (h : Loaded im p) {e n s a t dst} (ok : exitAt n e)
     have path := Routes.direct fetch step test.dest s a flag rel.toRelated eval pc
     rw [pc] at path
     exact ⟨_, path, ⟨⟨rel.gpr, rel.sp, rel.nzcv, rel.dit, rel.low, rel.mem⟩, rel.fp⟩,
-      by cases flag <;> simp [location, fall, wordPc], rfl⟩
+      by cases flag <;> simp [location, fall, wordPc], rfl, rfl⟩
 
 end ArmPilot.Routine.Mont

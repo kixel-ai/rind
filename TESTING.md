@@ -116,7 +116,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 
 | Backend | Tier | Vectors and differential tests | Fuzz targets | Constant time |
 |---|---|---|---|---|
-| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH. Graviola's AVX-512 sampler reads only the public matrix |
+| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH |
 | x86_64 | AVX-IFMA without AVX-512 (Sierra Forest, Arrow Lake, Lunar Lake) | SDE: Arrow Lake, Sierra Forest; denied | SDE: Diamond Rapids, AVX-512 denied | `admin/ct-sde`: X25519; `admin/ctgrind` never takes it, as valgrind reports `cpuid` leaf 7 subleaf 1 as zero, hiding AVX-IFMA; `admin/ct-binsec`: denied |
 | x86_64 | VAES without AVX-512 (Alder Lake, Arrow Lake, Zen 3) | SDE: Alder Lake, Arrow Lake, Sierra Forest; the runner, when Zen 3 | SDE: Diamond Rapids, denied; the runner's tier, when Zen 3; denied, when it has AVX-512 | `admin/ct-sde`: AES-GCM, AES-CTR, AES-CBC |
 | x86_64 | SHA extensions (Goldmont, Cannon Lake and later, Zen) | SDE: Goldmont and later | SDE: Diamond Rapids; the runner's tier | `admin/ct-sde`: HMAC |
@@ -232,6 +232,13 @@ it would draw, against rind's answers alone (`rind/src/test/replay.rs`).
 Their values are target independent, so the host records them for every
 target; safegcd's tests record only 64-bit limbs, so i686 draws its own.
 
+Miri runs one thread schedule per test. `cargo test -p rind-loom`
+(`admin/loom`), in `just ci`, compiles `ReuseCache` from rind's own file over
+[loom](https://docs.rs/loom)'s atomics and runs two threads through every order
+of their steps that the C11 memory model allows, and three within a bound on
+preemptions. The Lean proofs of ECDSA and ML-DSA assume of its atomics only what
+those tests check.
+
 ## Sanitizers
 
 The nightly `sanitizers` workflow runs the native backends' tests under
@@ -288,15 +295,16 @@ secret names a zeroing test, or says why it has none.
 - **Constant time** ctgrind: sealing in pieces `mid::gcm_sealer::test::pieces_match_one_shot`,
   `low::x86_64::aes_gcm::test::paths_match_128`, `low::x86_64::aes_gcm::test::paths_match_192`,
   `low::x86_64::aes_gcm::test::paths_match_256`, `low::x86_64::aes_gcm::test::counter_wraps`,
+  `low::x86_64::ghash::test::hash_blocks_matches_model`,
   `low::aarch64::aes_gcm::kernels_match_composed`, armv7 and portable keys
   `mid::portable::aes_gcm::new`; SDE: `low::x86_64::aes_gcm::test::ct_sde_aes128_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes192_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes256_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vaes_avx2`,
-  `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg`. [VgAesGcmCt on x86_64](proofs/Rind/X86_64/VgAesGcmCt.lean) and [aarch64](proofs/Rind/Aarch64/VgAesGcmCt.lean)
-  cover preparation, seal and open. BINSEC checks both wrappers in
-  `low::x86_64::aes_gcm_vg::ct_binsec_aes_gcm_prepared` and
-  `low::aarch64::aes_gcm_vg::ct_binsec_aes_gcm_prepared`. QEMU runs `mid::portable::aes_gcm::ct_qemu_aes_gcm`
+  `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg`,
+  `low::x86_64::ghash::test::ct_sde_ghash_clmul`. [VgAesGcmCt](proofs/Rind/X86_64/VgAesGcmCt.lean)
+  covers x86_64's preparation, seal and open. BINSEC checks their wrapper in
+  `low::x86_64::aes_gcm_vg::ct_binsec_aes_gcm_prepared`. QEMU runs `mid::portable::aes_gcm::ct_qemu_aes_gcm`
   and `low::aarch64::aes_gcm::ct_qemu_aes_gcm`.
   HOL Light checks the branch and memory-access traces of armv7's crypto-extension [key
   setup](proofs/hol-light/armv7/aes_hw_set_key.ml),
@@ -305,6 +313,8 @@ secret names a zeroing test, or says why it has none.
   [update](proofs/hol-light/armv7/gcm_ghash_v8.ml); BINSEC: `test::binsec::ct_binsec_aes_gcm`,
   using the [aarch64 NEON GHASH update contract](proofs/Rind/Aarch64/GhashNeonCt.lean). Lean
   also proves the traces of NEON GHASH setup, of
+  [PCLMULQDQ GHASH](proofs/Rind/X86_64/HashBlocks.lean) and
+  [its key's powers](proofs/Rind/X86_64/KeyPowers.lean), of
   [PMULL GHASH setup and update](proofs/Rind/Aarch64/GhashPmullAsm.lean), of the
   [one-pass routines for short messages](proofs/Rind/Aarch64/AesGcmShortAsm.lean) and of the VPAES calls
   listed below; qemu on
@@ -1120,9 +1130,8 @@ adapters under `cargo test`, leaving out the tools
 the full suites with `SLOW_TESTS=1`, then exercises CPU fallbacks. On x86_64
 it reruns only the affected primitive tests under each CPU mask and Intel
 SDE, plus the TLS and DTLS suite preference and peer handshake tests without
-hardware AES. SDE also runs the ML-KEM tests on Skylake server to cover the
-eight-way AVX-512 matrix sampler without VBMI2, and an RSA-2048 signing test
-on Ice Lake server to cover IFMA dispatch without FP16. `portable` forces the
+hardware AES. SDE also runs an RSA-2048 signing test on Ice Lake server to
+cover IFMA dispatch without FP16. `portable` forces the
 portable backend on x86_64 Linux, and `armv7` runs `just armv7`'s three tiers.
 
 The nightly `coverage` workflow measures the native tier on x86_64 Linux,
@@ -1292,7 +1301,9 @@ once when each has a memory cap and the host has room for both to grow to it
 `quest gate`, `admin/prove` itself set the cap (`sh/memory-cap.sh`), lowering
 each of the gate's own limits that is higher and raising none. An uncapped run,
 or one from a checkout before the second slot, runs alone or beside a run
-already admitted. A waiting run says why it waits.
+already admitted. Waiting runs take the free slots in the order they came, but
+one that has no cap, or shares the running proof's, waits for the first slot and
+leaves the second to the next in line. A waiting run says why it waits.
 
 On aarch64 macOS, `just prove lean` translates
 every target and builds the Lean proofs. It skips the intrinsic vectors,
@@ -1323,7 +1334,9 @@ for the SymCrypt bridge and shared ISA cosimulation.
 changed since the merge base with `origin/main`, including local edits and new
 files, and their transitive importers. It replays those through the kernel,
 audits every axiom they reach, checks their LRAT certificates and compiled
-files, and runs the full run's other steps that the diff reaches. Pass
+files, and runs the full run's other steps that the diff reaches. A diff that
+reaches the release build of rind's assembly also runs `admin/apple-bytes check`
+before the proofs, on any Linux or macOS host. Pass
 `--changed=<base>` to compare with another ref. Rust edits select translation
 families by backend and algorithm. Shared inputs, including `admin/prove` and
 `proofs/lakefile.toml`, select all of them. A line of

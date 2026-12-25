@@ -56,6 +56,7 @@ const foundations: Group[] = [
 		lead: "State what the code must compute.",
 		tools: [
 			{ name: "SymCrypt", href: "https://github.com/microsoft/SymCrypt", role: "Microsoft’s Lean specifications of SHA-3, SHAKE, ML-KEM, and the carry-less multiplication behind GHASH" },
+			{ name: "Archive of Formal Proofs", href: "https://github.com/isabelle-prover/mirror-afp-devel/tree/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys", role: "only its Crypto_Standards and Elliptic_Curves_Group_Law entries, at one commit, for SEC 1 and the P-384 and P-521 curves" },
 			{ name: "Mathlib", href: "https://github.com/leanprover-community/mathlib4", role: "Lean’s library of mathematics, which the specifications build on" },
 		],
 	},

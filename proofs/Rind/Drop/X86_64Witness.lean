@@ -25,10 +25,8 @@ def gots : List String := (all.flatMap fun f => f.body.filterMap Op.symbol).eras
 /-- `detect_once` on a CPU with no feature the drops look for. -/
 def detectNone : Program := [.label detect, (Op.imm .rax 0).directive detect, .instr (.regular .W64 .W64 .ret)]
 
-/-- `__rust_dealloc` for an allocator that never reuses a block. Landing pads,
-which no drop reaches, load the address of `panic_in_cleanup`. -/
-def deallocRet : Program :=
-  [.label "_RNvNtC4core9panicking16panic_in_cleanup", .label dealloc, .instr (.regular .W64 .W64 .ret)]
+/-- `__rust_dealloc` for an allocator that never reuses a block. -/
+def deallocRet : Program := [.label dealloc, .instr (.regular .W64 .W64 .ret)]
 
 /-- What a quadword of the data holds once linked: zero, an address, or two
 entries of a function's jump tables, each by its table's offset and its label. -/
@@ -77,7 +75,7 @@ def Quad.has (f : String) (b : Nat) (e : Nat × Nat) : Quad → Bool
   | _ => false
 
 /-- All that is computed of the program, at once for the kernel to share the work. -/
-theorem computed : ((Kraken.Program.labels program).map key).Nodup ∧ quads.length = 79 ∧ program.length < 8000 ∧
+theorem computed : ((Kraken.Program.labels program).map key).Nodup ∧ quads.length ≤ 256 ∧ program.length < 8000 ∧
     program.all (fun | .byteArray _ => false | .word n _ => n == 8 | _ => true) = true ∧
     gots.all defined = true ∧ all.all (fun f => f.tables.all fun (off, labels) => labels.zipIdx.all fun (l, i) =>
       off % 4 == 0 && defined (place f.name l) && (quads.findIdx? (·.1 == data f.name)).any fun j =>
@@ -92,7 +90,7 @@ theorem labels_unique : (Kraken.Program.labels program).Nodup :=
   instrSize _ := 8
   instrSize_pos _ := by decide
 
-theorem quads_length : quads.length = 79 := computed.2.1
+theorem quads_length : quads.length ≤ 256 := computed.2.1
 
 theorem program_ok : program.length < 8000 ∧
     program.all (fun | .byteArray _ => false | .word n _ => n == 8 | _ => true) = true :=
@@ -173,9 +171,9 @@ theorem detects {p : Program} [Kraken.WellFormedLayout p] {k : Nat} (env : Env)
       exact honest_zero env
 
 theorem frees {p : Program} [Kraken.WellFormedLayout p] {k : Nat} {env : Env} (never : env.heap = leaky)
-    (h : ∀ (i : Nat) d, deallocRet[i]? = some d → p[k + i]? = some d) : Frees p env (addr p (k + 1 + 1)) := by
+    (h : ∀ (i : Nat) d, deallocRet[i]? = some d → p[k + i]? = some d) : Frees p env (addr p (k + 1)) := by
   intro s ra m L c called _ _ _ _ _ _ _ _ _ _ _ _
-  refine run_ret (m := m) (pc := ra) (h 2 _ rfl) called.bytes called.top called.ra ?_
+  refine run_ret (m := m) (pc := ra) (h 1 _ rfl) called.bytes called.top called.ra ?_
   refine ⟨⟨rfl, ?_, fun r hr => ?_, rfl⟩, fun _ h => h, m, called.bytes, never ▸ trivial, fun _ _ _ => rfl⟩
   · simp [gpr, get_set]
   · have : r ≠ .rsp := by revert hr; cases r <;> decide
@@ -207,7 +205,7 @@ theorem holds_all {env : Env} (never : env.heap = leaky) : Holds program env all
     have := within (functions ++ (leaf false ++ (leaf true ++ detectNone))) deallocRet
         (quads.flatMap fun (name, value) => [.label name, .word 8 value.expr])
     obtain ⟨k, at'⟩ : Within program deallocRet := by simpa only [program, text, List.append_assoc] using this
-    exact ⟨_, label_at (at' 1 _ rfl), frees never at'⟩
+    exact ⟨_, label_at (at' 0 _ rfl), frees never at'⟩
 
 /-- It holds the functions that a drop reaches. -/
 theorem holds {env : Env} (never : env.heap = leaky) {part : List Fun} (sub : ∀ f ∈ part, f ∈ all) : Holds program env part :=
@@ -215,17 +213,16 @@ theorem holds {env : Env} (never : env.heap = leaky) {part : List Fun} (sub : �
 
 section
 -- Which functions these are says nothing here.
-attribute [local irreducible] code hpkeCode keyPairDrop
+attribute [local irreducible] plainCode hpkeShared boxCode hpkeKeyDrop hpkeOnly keyPairDrop keyPairOnly
 
 theorem code_all (f : Fun) (h : f ∈ code) : f ∈ all := List.mem_append_right _ h
-theorem enum_all (f : Fun) (h : f ∈ enumCode) : f ∈ all := by
-  rcases List.mem_cons.mp h with rfl | h
-  · exact List.mem_append_left _ (.head _)
-  · exact code_all f h
+theorem enum_all (f : Fun) (h : f ∈ enumCode) : f ∈ all :=
+  (List.mem_append.mp h).elim (List.mem_append_left _ <| List.mem_append_left _ ·) (code_all f)
 theorem hpke_all (f : Fun) (h : f ∈ hpkeCode) : f ∈ all := by
-  by_cases c : f ∈ code
-  · exact code_all f c
-  · exact List.mem_append_left _ (.tail _ (List.mem_filter.mpr ⟨h, by rw [Bool.not_eq_true', ← Bool.not_eq_true, List.contains_iff_mem]; exact c⟩))
+  rcases List.mem_append.mp h with h | h
+  · exact (List.mem_append.mp h).elim (List.mem_append_left _ <| List.mem_append_right _ ·)
+      (code_all f <| List.mem_append_left _ <| List.mem_append_right _ ·)
+  · exact code_all f (List.mem_append_right _ h)
 end
 
 /-! ## The data -/
@@ -316,12 +313,12 @@ def memory (sh : Shape) : VG.Mem := fun x =>
   else if x.toNat < 0x100000 then sh.statics address x
   else owned sh x
 
-theorem slot_sub {j i : Nat} (h : j < 79) (hi : i < 8) : (slotOf j + BitVec.ofNat 64 i - table).toNat = 8 * j + i := by
+theorem slot_sub {j i : Nat} (h : j < 256) (hi : i < 8) : (slotOf j + BitVec.ofNat 64 i - table).toNat = 8 * j + i := by
   rw [slotOf]
   generalize table = t
   bv_omega
 
-theorem slot_low {n : Nat} (h : n < 632) : (table + BitVec.ofNat 64 n).toNat < 0x20000 := by
+theorem slot_low {n : Nat} (h : n < 2048) : (table + BitVec.ofNat 64 n).toNat < 0x20000 := by
   have low := table_lt
   generalize table = t at low ⊢
   bv_omega
@@ -329,14 +326,14 @@ theorem slot_low {n : Nat} (h : n < 632) : (table + BitVec.ofNat 64 n).toNat < 0
 theorem slot_byte {j : Nat} (i : Nat) : slotOf j + BitVec.ofNat 64 i = table + BitVec.ofNat 64 (8 * j + i) := by
   rw [slotOf, BitVec.add_assoc, ← BitVec.ofNat_add]
 
-theorem memory_byte {sh : Shape} {j i : Nat} (h : j < 79) (hi : i < 8) :
+theorem memory_byte {sh : Shape} {j i : Nat} (h : j < 256) (hi : i < 8) :
     memory sh (slotOf j + BitVec.ofNat 64 i) = (quad j).extractLsb' (8 * i) 8 := by
   have low : (slotOf j + BitVec.ofNat 64 i).toNat < 0xf0000 := by
     rw [slot_byte]
     exact Nat.lt_trans (slot_low (by omega)) (by decide)
   rw [memory, ite_eq_left low, slot_sub h hi, show (8 * j + i) / 8 = j by omega, show (8 * j + i) % 8 = i by omega]
 
-theorem memory_quad {sh : Shape} {j : Nat} (h : j < 79) : (memory sh).readW (slotOf j) 64 = quad j := by
+theorem memory_quad {sh : Shape} {j : Nat} (h : j < 256) : (memory sh).readW (slotOf j) 64 = quad j := by
   refine Eq.trans (VG.Mem.readW_congr (m' := VG.Mem.writeW (fun _ => 0) (slotOf j) (quad j)) fun i hi => ?_)
     (VG.Mem.readW_writeW_self64 _ _ _)
   replace hi : i < 8 := hi
@@ -345,7 +342,7 @@ theorem memory_quad {sh : Shape} {j : Nat} (h : j < 79) : (memory sh).readW (slo
   rfl
 
 /-- The `b`th half of a quadword. -/
-theorem memory_half {sh : Shape} {j b : Nat} (h : j < 79) (hb : b < 2) :
+theorem memory_half {sh : Shape} {j b : Nat} (h : j < 256) (hb : b < 2) :
     (memory sh).readW (slotOf j + BitVec.ofNat 64 (4 * b)) 32 = (quad j).extractLsb' (32 * b) 32 := by
   refine Eq.trans (VG.Mem.readW_congr (m' := VG.Mem.writeW (fun _ => 0) (slotOf j + BitVec.ofNat 64 (4 * b))
     ((quad j).extractLsb' (32 * b) 32)) fun i hi => ?_) (VG.Mem.readW_writeW_self32 _ _ _)
@@ -397,7 +394,7 @@ address, and `FEATURES` is the cache `detect_once` may write. Whether the CPU
 has AVX2 is left open. -/
 def env (hasAvx2 : Prop) : Env := ⟨hasAvx2, 0, fun x => (x - table).toNat < 4, leaky⟩
 
-def mapped : List Addr := region table 632 ++ (region (tableAt 0) 16 ++ (region valueAt 16384 ++ (region (top - 160) 168 ++
+def mapped : List Addr := region table 2048 ++ (region (tableAt 0) 16 ++ (region valueAt 16384 ++ (region (top - 160) 168 ++
   (List.range 5).flatMap fun k => region (blockAt k) 0x10000)))
 
 def machine (sh : Shape) : MachineData where
@@ -417,7 +414,7 @@ theorem region_mem {a : Addr} {n i : Nat} (h : i < n) : a + BitVec.ofNat 64 i �
   unfold region
   exact List.mem_map.mpr ⟨i, List.mem_range.mpr h, rfl⟩
 
-theorem mapped_table {i : Nat} (h : i < 632) : table + BitVec.ofNat 64 i ∈ (machine sh).dmem := by
+theorem mapped_table {i : Nat} (h : i < 2048) : table + BitVec.ofNat 64 i ∈ (machine sh).dmem := by
   refine load_mem ?_
   unfold mapped
   exact List.mem_append_left _ (region_mem h)
@@ -441,14 +438,14 @@ theorem mapped_block {k i : Nat} (hk : k < 5) (h : i < 0x10000) : blockAt k + Bi
 
 /-- Each function called through the GOT has an entry that names it. -/
 theorem got_entry {name : String} (mem : name ∈ gots) :
-    ∃ j, j + 1 < 79 ∧ quads[j + 1]? = some (got name, .address name) := by
+    ∃ j, j + 1 < 256 ∧ quads[j + 1]? = some (got name, .address name) := by
   obtain ⟨j, at'⟩ := List.getElem?_of_mem mem
   have at' : quads[j + 1]? = some (got name, .address name) := by
     have lt := (List.getElem?_eq_some_iff.mp at').1
     unfold quads
     rw [List.cons_append, List.getElem?_cons_succ, List.getElem?_append_left (by rwa [List.length_map]), List.getElem?_map, at']
     rfl
-  exact ⟨j, quads_length ▸ (List.getElem?_eq_some_iff.mp at').1, at'⟩
+  exact ⟨j, Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp at').1 quads_length, at'⟩
 
 theorem defined_at {name : String} (ok : defined name = true) : ∃ pc, At program name pc ∧ pc.toBitVec.toNat < 0x11000 := by
   simp only [defined, List.any_eq_true] at ok
@@ -488,13 +485,13 @@ theorem entry_add {a t : BitVec 64} (ha : a.toNat < 2 ^ 31) (ht : t.toNat < 2 ^ 
 theorem jump_entry {f : Fun} (hf : f ∈ all) {off : Nat} {labels : List Nat} (ht : (off, labels) ∈ f.tables) {i l : Nat}
     (hl : labels[i]? = some l) : ∃ j value, quads[j]? = some (data f.name, value) ∧ 0 < j ∧ off % 4 = 0 ∧ defined (place f.name l) = true ∧
       let n := off / 4 + i
-      j + n / 2 < 79 ∧ (quad (j + n / 2)).extractLsb' (32 * (n % 2)) 32 = entry f.name (off, l) := by
+      j + n / 2 < 256 ∧ (quad (j + n / 2)).extractLsb' (32 * (n % 2)) 32 = entry f.name (off, l) := by
   have ok := List.all_eq_true.mp (List.all_eq_true.mp (List.all_eq_true.mp computed.2.2.2.2.2 f hf) _ ht) (l, i)
     (List.mk_mem_zipIdx_iff_getElem?.mpr hl)
   simp only [Bool.and_eq_true, beq_iff_eq, Option.any_eq_true, decide_eq_true_eq] at ok
   obtain ⟨⟨mul, label⟩, j, hj, pos, ⟨_, value⟩, at', has⟩ := ok
   obtain ⟨lt, is, _⟩ := List.findIdx?_eq_some_iff_getElem.mp hj
-  refine ⟨j, quads[j].2, ?_, pos, mul, label, quads_length ▸ (List.getElem?_eq_some_iff.mp at').1, ?_⟩
+  refine ⟨j, quads[j].2, ?_, pos, mul, label, Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp at').1 quads_length, ?_⟩
   · rw [List.getElem?_eq_getElem lt, ← beq_iff_eq.mp is]
   · cases value with
     | entries g lo hi =>
@@ -659,7 +656,7 @@ theorem ready {hasAvx2 : Prop} {sh : Shape} (ok : sh.placed = true) (names : sh.
     · rw [memory_half lt half, value_eq, entry, address_eq to, address_eq at', e]
       refine entry_add (Nat.lt_trans near (by decide)) ?_
       rw [slot_byte]
-      exact Nat.lt_trans (slot_low (show 8 * j + off < 632 by omega)) (by decide)
+      exact Nat.lt_trans (slot_low (show 8 * j + off < 2048 by omega)) (by decide)
     · rw [BitVec.add_assoc, ← BitVec.ofNat_add, slot_byte]
       exact Nat.lt_trans (slot_low (by omega)) (by decide)
     · rw [BitVec.add_assoc, ← BitVec.ofNat_add, slot_sub lt (by omega)]

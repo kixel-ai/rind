@@ -125,12 +125,13 @@ Each takes as hypotheses that the CPU runs the
 SHA-3 routines (`RunsSha3`) and that `Mcdt::enter` returns. The guard
 sets the MXCSR mitigation where needed on x86 and x86_64, including
 portable builds, and does nothing on other architectures. They take a
-key whose ready cache holds the expansion of its encoded bytes (`Owned`), which
-`MlDsaApi.new_spec` and the key pair constructors give the key they make:
-from `Rind/ReuseCache.lean`'s hand model of `ReuseCache`, `MlDsaVerify.lean`
-proves that `get_or_build` returns nothing or what that build returns
-(`kept_of_owned`, and `kept_div_of_owned` for a build
-that may diverge).
+key whose cache keeps only the expansion of its encoded bytes for its
+parameter set (`Owned`), which `MlDsaApi.new_spec` and the key pair
+constructors give the key they make. `MlDsaVerify.lean` alone defines `Owned`
+and proves that a new cache has it (`Owned.new`) and that `get_or_build` then
+returns nothing or what that build returns (`kept_of_owned`, and
+`kept_div_of_owned` for a build that may diverge), from
+`Rind/ReuseCache.lean`'s proofs of the translated `ReuseCache`.
 `verify_internal_44_returns` through `verify_internal_87_returns` assume no
 bounds: whenever `verify_internal` returns, some bounds make `verifyInternal`
 return its verdict, or it refused, before sampling, a signature of the wrong
@@ -163,7 +164,9 @@ the entry guard returns. `verify_44`, `verify_65`, and `verify_87` take a
 key whose cached expansion matches its encoding (`Owned`), which `new_spec` and
 the key pair constructors conclude. `verify_44_returns`, `verify_65_returns`,
 and `verify_87_returns` state the same with no bounds, as
-`verify_internal_*_returns` do.
+`verify_internal_*_returns` do. For the API theorems, `‖z‖∞ < γ₁ - β` stands in
+for `SigShapeOk`, since `verifyInternal` rejects hints that do not decode
+within any bounds.
 
 `Rind/X86_64/MlDsaKeygen.lean` proves ML-DSA key generation:
 `keygen_44`, `keygen_65`, and `keygen_87` show `mid::mldsa::keygen` writes
@@ -221,7 +224,8 @@ the key bytes symbolic.
 `ExpandA` and state the loop at `signAttempts` (`SignsOrRejects`): whenever
 `sign_internal` returns `Ok`, some `SampleInBall` bound makes `signMu`, with
 that many attempts, return its signature, and otherwise it returns `Fault`
-and some bound makes every one of those attempts reject (`signMuRejects`). An
+and some bound makes every one of those attempts reject, where `signMu`
+returns `some none`: it is `none` only when a sampler overruns its bound. An
 attempt whose `SampleInBall` finishes within no bound does not return
 (`attempt_diverges`), and `SampleInBall` returns the same within any larger
 bound, so one bound serves every attempt the loop ran. Beneath them,
