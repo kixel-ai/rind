@@ -103,6 +103,7 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 
 - Decided 2026-12-20 (afk, /quest-afk): Keep the three `SlhDsaGlue` modules out of `admin/lean-reviewed` until a full replay can refresh the nine theorem verdicts in `benchmarks/lean-proofs.json` and the six assumed notes in `benchmarks/verified.toml` together. Review `SlhDsaShake` in that pass too. A scoped build cannot publish this evidence.
 - `KemModel` is executable but unrun, since upstream's fix deletes it. If the wait is dropped, add a `kem-model` request to `portable-check`: nothing under Portable's copy reaches assembly.
+- `Mcu/WordCast`'s `words` models a raw pointer cast as a load of each word. It holds the 32-bit half of the portable AES-GCM rows at `?` too, since `AeadDispatch` reaches every AEAD's Rust. Have Aeneas translate the load, or keep the other AEADs out of what the AES-GCM theorems state.
 - Most other models still unrun reach assembly, which Lean only declares, so running them needs an executable model of each routine, as `argon-block` has for the Argon2 kernels.
 - Owned elsewhere: Argon2's raw-pointer memory (`Argon2/FunsExternal.lean:279-327`) stays listed in `COMPUTING_HAND_MODELS` until Aeneas supports raw pointers ([aeneas-fn-pointers](/quest/m4/aeneas-fn-pointers.md)).
 
