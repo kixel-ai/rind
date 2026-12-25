@@ -1354,7 +1354,9 @@ AVX2. Only `proofs/lean-toolchain`, and `proofs/lake-manifest.json` for any
 package but Kraken, sit under every proof and still need the full run.
 
 Local replays share per-module verdicts under
-`${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`. Use
+`${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`, one empty file per module, mode
+and hash of what the replay read, so concurrent branches keep each other's. A run
+that passes deletes those no run has used for 14 days. Use
 `admin/prove --no-verdict-cache lean` for a cold replay or
 `--verdict-dir <dir>` to choose another directory. GitHub Actions uses only
 an explicit verdict directory.
