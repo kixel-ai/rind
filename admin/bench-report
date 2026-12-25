@@ -2712,7 +2712,8 @@ VERIFIED_RULE = (
     "A ◐ means a published proof "
     "covers a whole part of that code and not the rest, such as a proven routine under unproven glue, or "
     "proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety "
-    "alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. The coverage "
+    "alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. No mark covers "
+    "a Windows build of Rind, whose compiled code nothing compares with the code the proofs are about. The coverage "
     "page explains each ? and ◐."
 )
 

@@ -218,6 +218,27 @@ tier = "pr"
 paths = ["admin/ct-sde", "admin/ct-sde-test"]
 run = "sh/dispatch.sh task ct-sde"
 
+# Windows has no red zone, so nothing rind's x86_64 build for it holds may
+# access memory below the stack pointer.
+[tests.red-zone]
+tier = "pr"
+paths = [
+  "rind/src/",
+  "rind/README.md",
+  "rind/Cargo.toml",
+  "rind/build.rs",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+  "admin/red-zone",
+  "admin/red-zone-test",
+  "thirdparty/",
+  "sh/subshell.sh",
+]
+cache = true
+run = "sh/dispatch.sh task red-zone"
+
 # Check the drop-glue manifest and ELF reader without building release objects.
 [tests.drops]
 tier = "pr"

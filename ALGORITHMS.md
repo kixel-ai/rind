@@ -675,14 +675,14 @@ including the proof and test inputs that differ from the shipped code.
 - **Pin** [`e6d19b7ea820`](admin/import-openssl)
 - **License** Apache-2.0
 - **Use** copied, by `admin/import-openssl`: its x86_64 AVX2 SHA-256 and SHA-512 assembly, from
-  `sha512-x86_64`, as Rust naked functions; its 32-bit ARM Keccak-f assembly, integer and NEON,
-  `keccak1600-armv4`, in Rust `global_asm!`
+  `sha512-x86_64`, as Rust naked functions, in its Win64 flavor on Windows; its 32-bit ARM Keccak-f
+  assembly, integer and NEON, `keccak1600-armv4`, in Rust `global_asm!`
 - **Verification** rind's own HOL Light proofs that its AVX2 SHA-256 and SHA-512 routines, of the
-  object code rind's build emits, compute their results against s2n-bignum's FIPS 180-4 specs, and
-  [`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them. rind's own
-  HOL Light proofs also cover the integer and NEON Keccak-f routines in the armv7 build against
-  s2n-bignum's FIPS 202 spec, including their public traces and memory bounds. The AArch32 model and
-  specifications are unaudited, so this coverage remains `?`.
+  object code rind's Linux build emits and not of the Win64 flavor, compute their results against
+  s2n-bignum's FIPS 180-4 specs, and [`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and
+  SHA-384/512 around them. rind's own HOL Light proofs also cover the integer and NEON Keccak-f
+  routines in the armv7 build against s2n-bignum's FIPS 202 spec, including their public traces and
+  memory bounds. The AArch32 model and specifications are unaudited, so this coverage remains `?`.
 
 ### [XKCP]
 
@@ -1718,7 +1718,8 @@ dependency chain, where LLVM's intrinsic code puts one on it, and x86_64 runs
 LLVM's SHA256 intrinsics frozen into inline assembly, so a proof can be about
 the bytes it runs, with the last block's padding in Rust. Without SHA-NI,
 x86_64 selects aws-lc's AVX2 SHA-1 schedule and OpenSSL's AVX2 SHA-256 routine,
-which aws-lc leaves out: 1.12x faster than aws-lc's AVX routine on an i7-8700
+which aws-lc leaves out (on Windows its Win64 flavor, which no proof covers):
+1.12x faster than aws-lc's AVX routine on an i7-8700
 and 1.13x on Arrow Lake, and 1.17x faster than the Rust AVX2 port it replaces
 on the i7-8700.
 Without AVX2, both run aws-lc's AVX routines on Intel and its SSSE3 ones
@@ -1736,7 +1737,8 @@ SHA384, SHA512, and SHA512/256 run aws-lc's assembly everywhere but on
 x86_64 CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, which run OpenSSL's AVX2
 routine, including where the CPU has the SHA512 instructions. Intel's
 data-independent-timing list omits those instructions, so rind does not run
-OpenSSL's routine for them. rind's HOL Light proof covers the AVX2 routine,
+OpenSSL's routine for them. Windows runs OpenSSL's Win64 flavor of the AVX2
+routine, which no proof covers. rind's HOL Light proof covers the other flavor,
 which aws-lc leaves out: 1.18x faster than aws-lc's AVX routine on an i7-8700
 and 1.15x on Arrow Lake, and 1.47x faster than its scalar one on AMD's Zen 3.
 Without that set, aws-lc's AVX

@@ -123,6 +123,8 @@ module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
 module ct-sde tools='python3' check
+# Build rind for x86_64 Windows, which has no red zone, and read its instructions.
+module red-zone tools='nix python3' check
 # Check the drop-glue manifest against zeroing.rs and run the ELF reader's self-test.
 module drops tools='python3' check
 module compat tools='python3' check fix
@@ -724,6 +726,10 @@ step() {
             ;;
         fix:ledger) run python3 admin/ledger fix ;;
         check:ct-sde) run python3 admin/ct-sde-test ;;
+        check:red-zone)
+            run python3 admin/red-zone-test
+            run sh/subshell.sh ct-vartime -- admin/red-zone check
+            ;;
         check:drops)
             run python3 admin/drop-manifest
             run python3 admin/drop-glue-test

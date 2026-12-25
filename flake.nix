@@ -1061,8 +1061,9 @@
               ];
             };
 
-            # `just ci` runs `admin/ct-vartime` in it: llvm-objdump, and the
-            # standard library of each target it builds rind's rlib for.
+            # `just ci` runs `admin/ct-vartime` and `admin/red-zone` in it:
+            # llvm-objdump, and the standard library of each target they build
+            # rind's rlib for.
             ct-vartime = mkDevShell {
               packages = [
                 (rust-stable.minimal.override {
@@ -1082,6 +1083,7 @@
                     "powerpc64le-unknown-linux-gnu"
                     "riscv64gc-unknown-linux-gnu"
                     "s390x-unknown-linux-gnu"
+                    "x86_64-pc-windows-msvc"
                   ];
                 })
                 pkgs.python3
