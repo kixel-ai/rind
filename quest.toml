@@ -212,6 +212,13 @@ inputs = [
 ]
 run = "sh/dispatch.sh task audit"
 
+# What prose and comments name, which reads every file.
+[tests.hygiene]
+tier = "pr"
+cache = false
+paths = ["**"]
+run = "sh/dispatch.sh task hygiene"
+
 # Synthetic traces need neither Intel SDE nor an x86 host.
 [tests.ct-sde]
 tier = "pr"

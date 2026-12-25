@@ -223,7 +223,8 @@
                   hardeningDisable = prev.hardeningDisable ++ [ "stackclashprotection" ];
 
                   # Rust's ARMv6 compare_exchange emits a predicated DMB.
-                  # Keep its predicate visible to memcheck, as for a load.
+                  # Keep its predicate visible to memcheck, as for a load. See
+                  # UPSTREAM.md, "Valgrind rejects conditional ARMv6 memory barriers".
                   postPatch = ''
                     substituteInPlace VEX/priv/guest_arm_toIR.c --replace-fail \
                       'if (0xEE070FBA == (insn & 0xFFFF0FFF)) {' \

@@ -371,9 +371,10 @@ jobs:
   # ARM before ARMv7 runs the portable backend. Valgrind's ARM port runs the
   # ARMv7 superset of what this build uses, natively on the arm64 runner as
   # `armv7` does: under qemu-arm on an x86_64 host it crashes in the dynamic
-  # loader. The ARMv6 soft-float target compiles the same integer code, since
-  # rind uses no floating point (`admin/ct-vartime`), and only the calling
-  # convention differs, which valgrind's armhf build cannot load.
+  # loader (UPSTREAM.md, "Valgrind faults in nixpkgs' armhf dynamic loader").
+  # The ARMv6 soft-float target compiles the same integer code, since rind uses
+  # no floating point (`admin/ct-vartime`), and only the calling convention
+  # differs, which valgrind's armhf build cannot load.
   armv6:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv6')) }}

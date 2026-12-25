@@ -250,7 +250,9 @@ theorem witness (n : Nat) (hn : n ≤ 7) : ∃ s, Pre n s := by
     simp only [input, coeff, Mem.read, s] <;> decide
 
 /-- The registered widths specialize this proof. Their taint checks
-need only the three pointers and sp, even when both inputs alias. -/
+need only the three pointers and sp, even when both inputs alias. See
+UPSTREAM.md, "s2n-bignum's ML-DSA pointwise multiplication theorems assume
+disjoint inputs". -/
 theorem correct (n : Nat) (pos : 0 < n) (hn : n ≤ 7)
     (ct : ConstantTime I (fun _ => True) MlDsaCt.PointwisePublic (pointwiseAcc n)) :
     (∀ s, Pre n s → ∃ t u, Exec I (pointwiseAcc n) s t u ∧ Post n s u) ∧

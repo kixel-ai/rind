@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# Usage: admin/audit check | fix | unsafe
+# Usage: admin/audit check | fix | unsafe | hygiene
 #
 # `check` fails unless docs/audit/overview.md's two generated tables, each between its
 # markers, are the ones this renders, and `fix` rewrites them. The pins table
@@ -19,6 +19,9 @@
 # They also cover the proof mark that starts each cell of ALGORITHMS.md's two
 # algorithm tables, which benchmarks/verified.toml's entries for rind decide,
 # matched as admin/bench-report matches them to a host.
+# `hygiene` checks what prose names, over the whole tree: a comment or page
+# that cites an UPSTREAM.md entry names its heading, and code cites each
+# entry with a workaround.
 
 import fnmatch, importlib.machinery, importlib.util, itertools, os, pathlib, re, subprocess, sys, textwrap, tomllib
 
@@ -535,6 +538,42 @@ def render_unsafe():
     return "\n".join(lines)
 
 
+# `UPSTREAM.md, "{heading}"`, `"{heading}" in UPSTREAM.md`, or a link to its slug.
+CITATION = re.compile(r"""UPSTREAM\.md(?:,|'s)? \\?"([^"]+?)\\?"|"([^"]+)" in UPSTREAM\.md|UPSTREAM\.md#([\w-]+)""")
+# A comment's line break, with the next line's marker.
+LINE_BREAK = re.compile(r"\s*\n[ \t]*(?://[/!]?|#|--|\*)?[ \t]*")
+
+
+def git(root, *args, **kwargs):
+    result = subprocess.run(["git", *args], cwd=root, stdout=subprocess.PIPE, text=True, encoding="utf-8", **kwargs)
+    if result.returncode > 1:  # 1 is no match.
+        sys.exit(f"git {args[0]} failed with status {result.returncode}")
+    return set(result.stdout.split("\0")) - {""}
+
+
+def upstream_errors(root):
+    entries = re.split(r"^##+ (.+)\n", (root / "UPSTREAM.md").read_text(encoding="utf-8"), flags=re.M)[1:]
+    entries = dict(zip(entries[::2], entries[1::2]))
+    slugs = {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-"): heading for heading in entries}
+    cited = set()
+    skipped = [":(exclude)UPSTREAM.md", ":(exclude)quest", ":(exclude)*CHANGELOG.md"]
+    for name in sorted(git(root, "grep", "--untracked", "-IlzF", "UPSTREAM.md", "--", ".", *skipped)):
+        for match in CITATION.finditer(LINE_BREAK.sub(" ", (root / name).read_text(encoding="utf-8"))):
+            citation = match[1] or match[2] or match[3]
+            heading = slugs.get(citation) if match[3] else citation
+            if heading not in entries and "{" not in citation:
+                yield f"{name}: cites UPSTREAM.md's `{citation}`, which is no heading there"
+            elif not name.endswith(".md"):
+                cited.add(heading)
+    for heading, entry in entries.items():
+        if "- **Workaround:**" in entry and heading not in cited:
+            yield f'UPSTREAM.md: no code cites "{heading}"; name it where the workaround lives, or delete it if that is gone'
+
+
+def hygiene_errors(root=ROOT):
+    return [*upstream_errors(root)]
+
+
 def main():
     match sys.argv[1:]:
         case ["check"] | ["fix"]:
@@ -558,8 +597,11 @@ def main():
         case ["unsafe"]:
             for area, n in unsafe_counts().items():
                 print(f"{n:6}  {area}")
+        case ["hygiene"]:
+            if errors := hygiene_errors():
+                sys.exit("\n".join(errors))
         case _:
-            sys.exit("usage: admin/audit check | fix | unsafe")
+            sys.exit("usage: admin/audit check | fix | unsafe | hygiene")
 
 
 if __name__ == "__main__":

@@ -122,6 +122,7 @@ module license \
 module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
+module hygiene tools='python3 git' check
 module ct-sde tools='python3' check
 # Check the drop-glue manifest against zeroing.rs and run the ELF reader's self-test.
 module drops tools='python3' check
@@ -691,6 +692,7 @@ step() {
             run python3 admin/audit-test
             ;;
         fix:audit) run python3 admin/audit fix ;;
+        check:hygiene) run python3 admin/audit hygiene ;;
         check:ledger)
             run python3 admin/lean-modules
             run python3 admin/vg-bridges --imports
