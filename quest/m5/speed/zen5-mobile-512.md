@@ -55,4 +55,3 @@ Considered and left out (contributor steelhead99x, /quest-plan, 2026-12-05, a pr
 
 - [Speed regressions fail the weekly bench by its second run after they land](/quest/m5/bench/README.md) - its 2026-11-29 hybrid-host decision sets how the two core types are timed
 - [Benchmarks say what load they ran under](/quest/m5/bench/load-aware-benchmarking.md) - measures load effects on this same laptop
-- [Constant-time holds on real Zen 5 and Zen 5c silicon](/quest/m4/ct-timing-zen5.md) - uses the same host and core reservation

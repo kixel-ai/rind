@@ -253,6 +253,36 @@ establishes, and what it does not:
   hardware, and times nothing else: rind schedules no dudect, whose noise on
   shared runners outweighed what the constant-time checks above leave.
   `admin/timing dudect` runs it by hand, on dedicated cores.
+
+  One such run, on 2026-12-24, timed a Zen 5 and a Zen 5c core of an AMD Ryzen
+  AI 9 HX 470, each reserved with its SMT sibling idle, on Linux 6.12. No case
+  crossed dudect's threshold of 4.5, no control crossed it, and the planted
+  leak was found every time. That is a clean result on this one CPU, not a
+  guarantee for others. Each cell gives |t| in the case's two runs, then the
+  highest |t| of its four A/A controls, where both classes are the same secret:
+
+  | Case | Zen 5, x86_64 | Zen 5c, x86_64 | Zen 5, portable | Zen 5c, portable |
+  |---|---|---|---|---|
+  | `aes-128-gcm/seal-1347` | 2.30, 0.98 (2.01) | 1.18, 2.12 (2.50) | 1.93, 1.72 (2.29) | 2.76, 1.08 (2.59) |
+  | `aes-128-gcm/open-1347` | 1.87, 2.79 (1.86) | 1.73, 1.60 (2.18) | 2.29, 3.83 (1.95) | 1.71, 1.60 (2.16) |
+  | `aes-128-gcm/seal-9216` | 2.11, 3.03 (2.16) | 1.45, 1.58 (1.87) | 2.74, 1.68 (2.18) | 1.43, 2.59 (2.61) |
+  | `aes-128-gcm/open-9216` | 2.04, 1.82 (2.09) | 1.97, 2.73 (2.27) | 2.28, 2.25 (3.40) | 1.51, 2.52 (2.09) |
+  | `aes-256-gcm/seal-1347` | 1.57, 1.77 (1.76) | 2.68, 1.07 (1.40) | 1.77, 1.45 (2.34) | 1.89, 2.80 (2.47) |
+  | `aes-256-gcm/open-1347` | 1.07, 1.05 (2.75) | 1.71, 2.21 (2.54) | 1.57, 1.78 (2.34) | 3.09, 1.56 (3.33) |
+  | `aes-256-gcm/seal-9216` | 1.74, 2.44 (2.48) | 1.85, 1.59 (3.13) | 1.73, 1.44 (2.52) | 2.23, 2.00 (2.24) |
+  | `aes-256-gcm/open-9216` | 1.23, 2.31 (2.26) | 1.32, 2.07 (2.61) | 1.43, 2.05 (3.13) | 4.18, 1.63 (2.13) |
+  | `chacha20-poly1305/open-1347` | 2.44, 1.67 (1.89) | 2.93, 1.22 (2.90) | 1.89, 2.17 (2.05) | 2.22, 2.78 (2.14) |
+  | `x25519/agree` | 1.50, 1.69 (2.75) | 3.26, 2.93 (2.83) | 2.02, 1.50 (2.48) | 1.50, 2.62 (2.70) |
+  | `ed25519/sign` | 2.25, 1.84 (3.33) | 1.81, 1.88 (2.35) | 2.75, 1.62 (2.54) | 1.53, 2.08 (2.78) |
+  | `rsa-2048/sign` | 2.19, 1.24 (2.66) | 2.82, 2.07 (2.92) | 2.79, 1.98 (2.77) | 1.99, 1.00 (2.28) |
+  | `ml-kem-768/decapsulate-ciphertext` | 2.41, 1.75 (2.82) | 2.52, 1.60 (3.14) | 3.06, 1.98 (2.12) | 3.39, 1.54 (3.00) |
+  | `ml-kem-768/decapsulate-z` | 1.77, 2.37 (2.16) | 3.46, 1.53 (2.95) | 1.51, 1.41 (2.30) | 2.19, 1.96 (2.36) |
+
+  The x86_64 columns take the VAES and IFMA paths that
+  `rind-timing/src/cases.rs` names. Marvin's RSA-OAEP run at 2048, 3072 and
+  4096 bits on the same two cores reported no side channel either: its lowest
+  Friedman p-value was 0.024, and it reports one below 0.00001. That test is
+  coarse here, with 95% intervals on the mean difference as wide as ±0.24 µs.
 - **Proofs**: s2n-bignum's, HACL\*'s, Vale's, fiat-crypto's, and
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled

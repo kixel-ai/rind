@@ -30,7 +30,7 @@ Four children joined on 2026-11-18, with the maintainer (/quest-plan), after a s
 - tests of the Lean specs against vectors and against rind;
 - the removal of dudect, which adds noise and no signal.
 
-[A one-off timing test on real Zen 5 and Zen 5c silicon](/quest/m4/ct-timing-zen5.md) joined on 2026-12-05 (contributor, /quest-plan); the maintainer confirmed it on 2026-12-09: one run by hand plus an ad hoc `admin/timing dudect` harness, with no workflow job.
+A one-off timing test on real Zen 5 and Zen 5c silicon (landed in [kixel-ai/rind#2691](https://github.com/kixel-ai/rind/pull/2691)) joined on 2026-12-05 (contributor, /quest-plan); the maintainer confirmed it on 2026-12-09: one run by hand plus an ad hoc `admin/timing dudect` harness, with no workflow job.
 
 Three proof-trust children joined on 2026-12-04 (maintainer, `/quest-plan`), ahead of the correctness blog post:
 - independent Lean kernel checking beside `admin/kernel-replay.lean` (landed in [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543)). Rind now runs [kixel-ai/nanoda](https://github.com/kixel-ai/nanoda) weekly as an independent recheck (not a foundation) on Rind roots outside the VG audits and their importers.
