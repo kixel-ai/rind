@@ -636,6 +636,10 @@ proofs/Rind/Armv7/Md5.lean
 proofs/Rind/Armv7/Hmac.lean
 proofs/Rind/Armv7/HmacDispatch.lean
 proofs/Rind/Armv7/HmacApi.lean
+proofs/Rind/Armv7/VgHmac.lean
+proofs/Rind/Armv7/Kdf/TypesExternal.lean
+proofs/Rind/Armv7/Kdf/FunsExternal.lean
+proofs/Rind/Armv7/Hkdf.lean
 proofs/Rind/Armv7/Sha512Context.lean
 proofs/Rind/Armv7/Sha512.lean
 proofs/Rind/Armv7/Bignum.lean

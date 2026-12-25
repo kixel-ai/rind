@@ -71,7 +71,7 @@ theorem sha512_update_spec (h512 : RunsSha512) (parts : Slice (Slice U8)) (d : N
     /- armv7: (h32 : ∀ s ∈ parts.val, s.length < 2 ^ 32) -/ :
     ∀ (ctx : mid.sha2.Sha512Context) (p : List U8) (i : Usize),
       parts.length - i.val = d → i.val ≤ parts.length → Hashed rind.spec.sha512Iv ctx p →
-      p.length + ((parts.val.drop i.val).flatMap (·.val)).length < 2 ^ 64 →
+      p.length + ((parts.val.drop i.val).flatMap (·.val)).length ≤ maxInput →
       mid.slhdsa.sha512_update ctx parts i ⦃ c =>
         Hashed rind.spec.sha512Iv c (p ++ (parts.val.drop i.val).flatMap (·.val)) ⦄ := by
   induction d with
@@ -99,8 +99,11 @@ theorem sha512_update_spec (h512 : RunsSha512) (parts : Slice (Slice U8)) (d : N
       congr 1
       rw [hs]
     rw [hdrop, List.flatMap_cons, List.length_append] at hl
-    step with context_update_spec h512 rind.spec.sha512Iv ctx p s hc
-      (by have : s.length = s.val.length := rfl; omega) /- armv7: (h32 s (by rw [hs]; exact List.getElem_mem _)) -/ as ⟨c1, hc1⟩
+    have hs' : p.length + s.length ≤ maxInput := by
+      have : s.length = s.val.length := rfl
+      omega
+    step with context_update_spec h512 rind.spec.sha512Iv ctx p s hc (maxInput_lt _ hs')
+      /- bound -/ (maxInput_slice hs') /- end -/ /- armv7: (h32 s (by rw [hs]; exact List.getElem_mem _)) -/ as ⟨c1, hc1⟩
     step as ⟨i2, hi2⟩
     apply WP.spec_mono (ih c1 _ i2 (by omega) (by omega) hc1
       (by rw [hi2, List.length_append]; omega))
@@ -152,7 +155,6 @@ theorem sha2_spec (hb : Sha256Blocks) (h512 : RunsSha512) {X PK SK : Type}
       (bv r.1.val).take r.2.val = sha2Hash n.val (bv (parts.val.flatMap (·.val))) ⦄ := by
   unfold mid.slhdsa.sha2
   simp only [hN, bind_ok]
-  have hmax : maxInput < 2 ^ 64 := by simp [maxInput, U64.max_eq]
   split
   · rename_i h24
     have h24' : n.val < 24 := by scalar_tac
@@ -178,7 +180,7 @@ theorem sha2_spec (hb : Sha256Blocks) (h512 : RunsSha512) {X PK SK : Type}
     have h24' : ¬ n.val < 24 := by scalar_tac
     step with sha512_ctx_new_spec as ⟨c, hc⟩
     step with sha512_update_spec h512 parts parts.length /- armv7: h32 -/ c [] 0#usize (by simp) (by simp) hc
-      (by simpa using lt_of_le_of_lt hl hmax) as ⟨c1, hc1⟩
+      (by simpa using hl) as ⟨c1, hc1⟩
     step with Std.Array.to_slice_mut_spec as ⟨s, back, hs, hback⟩
     step with context_finish_spec h512 _ c1 _ hc1 as ⟨a, ha⟩
     step as ⟨s1, hs1⟩

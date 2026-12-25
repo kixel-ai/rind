@@ -90,7 +90,7 @@ theorem read_digest (m : Mem) (p : Addr) (h : List W) (hl : h.length = 8) :
     words8 (writeDigest m p h) p = h := by
   simp (disch := decide) only [words8, writeDigest, show List.range 8 = [0,1,2,3,4,5,6,7] by rfl,
     List.map_cons, List.map_nil, Nat.reduceMul, BitVec.ofNat_eq_ofNat, other_read, read_self]
-  exact sha256hw.list8 h hl
+  exact s2n.list8 h hl
 
 theorem write_digest_other (m : Mem) (p : Addr) (h : List W) (x : Addr)
     (hx : ¬(x-p).toNat < 32) : writeDigest m p h x = m x := by

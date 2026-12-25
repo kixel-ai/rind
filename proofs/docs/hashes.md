@@ -18,13 +18,19 @@ a hypothesis, in each target's own `Rind/<Arch>/ShaBlocks.lean`. On x86_64
 routine. `Sha1Blocks` also states that the SHA extensions', AVX2, AVX and SSSE3
 routines compute FIPS 180-4's block function, and that the SHA extensions'
 routine for the padded last blocks pads as FIPS 180-4 does, as no proof covers
-those yet. The integer routine, which CPUs without SSSE3 run, is proven:
-`Rind/X86_64/Sha1Bridge.lean` carries
-[`Sha1Proof.lean`](assembly-x86_64.md)'s contract to `compress_nohw` through the
-generated call description and `sysv_x86_64_call.sha1`. Rust allows no slice of
-2^63 bytes, and the theorems over SHA-1's blocks take that bound.
-`Rind/X86_64/Sha256Shaext.lean` derives `sha256_compress_blocks_shaext_spec`
-and `finish_padded_spec` from the generated SHA-extension axioms and proves that
+those yet. The integer routines, which CPUs without SSSE3 run, are proven on
+[Kraken](../Foundations/Isa/README.md#calls-from-rust) from their bytes in rind's
+release build: `Rind/X86_64/Sha1Bridge.lean` carries
+[`Sha1Proof.lean`](assembly-x86_64.md)'s contract to `compress_nohw` through
+`sysv_x86_64_call.sha1`, and `Rind/X86_64/Sha256Bridge.lean` does the same for
+SHA-256 through `sysv_x86_64_call.sha256`. Rust allows no slice of 2^63 bytes,
+and the theorems over either hash's blocks take that bound.
+`Rind/X86_64/Sha256Shaext.lean` derives `sha256_compress_blocks_shaext_spec` from
+`Rind/X86_64/Sha256ShaextAsm.lean`'s proof of that routine, which
+`Rind/X86_64/Kraken/Sha2.lean` carries to Kraken and `Sha256ShaextBridge.lean` to
+Rust through `sysv_x86_64_call.sha256shaext`, whose rule runs the release's
+[inline block](../Foundations/Isa/README.md#calls-from-rust). It
+derives `finish_padded_spec` from the finish's generated axiom and proves that
 the finish's padding, `padded` and `ended`, gives FIPS 180-4's last blocks.
 `Rind/X86_64/ShaBlocks.lean` derives `sha256_compress_blocks_avx2_spec`
 from the generated axiom for OpenSSL's AVX2 routine.
@@ -72,11 +78,12 @@ and RFC 8018 as `Rind/HashSpec.lean` transliterates them:
   and `digest::Context` over SHA-1 and SHA-256;
 - `key_new_spec`, `sign_spec`, `verify_spec`, `context_with_key_spec`,
   `context_update_spec'`, `context_sign_spec` (`Rind/X86_64/HmacApi.lean`):
-  `hmac::Key`, `sign`, `verify`, and `Context`, also on armv7 over SHA-1 and
-  SHA-256 alone (its generated `Rind/Armv7/HmacApi.lean`);
+  `hmac::Key`, `sign`, `verify`, and `Context`, also on armv7 for slices
+  under 2^32 bytes (its generated `Rind/Armv7/HmacApi.lean`);
 - `kdf.salt_extract_spec`, `kdf.prk_fill_spec`, `kdf.hkdf_fill`,
   `kdf.prk_new_fill` (`Rind/X86_64/Hkdf.lean`): HKDF's extract and expand,
-  and expand from a PRK loaded from bytes;
+  and expand from a PRK loaded from bytes, also on armv7 for slices under
+  2^32 bytes (its generated `Rind/Armv7/Hkdf.lean`);
 - `kdf.derive_spec`, `kdf.verify_spec` (`Rind/X86_64/Pbkdf2.lean`): PBKDF2's
   `Secret::derive` and `Secret::verify` on rind's loop;
 - `kdf.secret_new_spec`, `kdf.secret_derive_spec`, `kdf.secret_verify_spec`
@@ -145,7 +152,8 @@ aarch64:
 
 - `sha512_family_digest`: `digest`'s bytes are the hash of the message;
 - `sha512_family_context`: a `Context` given the message in any chunks, then
-  finished, returns its hash, for messages under 2^64 bytes.
+  finished, returns its hash, for messages under 2^64 bytes. On x86_64 each
+  chunk, and a one-shot message, is under 2^63 bytes, as every Rust slice is.
 
 The hash is cryptol-specs' FIPS 180-4 SHA-512, in `Rind/Sha2.lean`, with its
 block compression `processBlock_Common` transliterated from FIPS 180-4 and
@@ -155,6 +163,9 @@ with AVX but without the feature set below, or OpenSSL's AVX2 routine, on a
 CPU with AVX2, BMI1, BMI2, POPCNT, and SSSE3,
 whose proof is rind's HOL Light proof above. From its generated axiom
 `Rind/X86_64/AwsLc.lean` proves `sha512_block_data_order_avx2_spec`.
+Any other CPU runs aws-lc's scalar routine, whose bytes in rind's release build
+`Rind/X86_64/Sha512Bridge.lean` proves on [Kraken](../Foundations/Isa/README.md#calls-from-rust)
+through `sysv_x86_64_call.sha512`.
 On aarch64 `RunsSha512` requires only that rind's checks pass,
 as both routines there have proofs: aws-lc-verification's of aws-lc's
 scalar routine, which assumes 8-byte-aligned input, so rind copies input

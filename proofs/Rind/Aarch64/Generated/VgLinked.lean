@@ -6,7 +6,6 @@ public import VerifiedGarbage.TCB.AArch64.Target
 public import VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.SealGather
 public import VerifiedGarbage.Impl.ChaCha20.AArch64.Stream
 public import Rind.Aarch64.VgCallLayout
-public import Rind.Aarch64.Aapcs64
 public import Rind.CallLayout
 public import VerifiedGarbage.Impl.Sha512.AArch64
 public import VerifiedGarbage.Impl.Sha512.AArch64.Sha3
@@ -25,7 +24,7 @@ namespace rind.aarch64
 open rind.aarch64.chacha20
 
 section
-open abi aapcs64
+open abi model
 def seal_operands (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
     Operands VG.AArch64.Reg (Slice U8 × Std.Array U8 16#usize) where
@@ -48,7 +47,7 @@ def seal_sve2_call (t : low.aarch64.cpu.HaveSve2)
     (fun out _ => (out.2, out.1))
 
 section
-open abi aapcs64
+open abi model
 def open_operands (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
     Operands VG.AArch64.Reg (Slice U8) where
@@ -91,7 +90,7 @@ def open_neon_call
     (fun out x0 => (decide (x0.setWidth 32 = 1#32), out))
 
 section
-open abi aapcs64
+open abi model
 def chacha20_init_operands (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
     Operands VG.AArch64.Reg low.aarch64.chacha20.VgState where
   args := [(.x0, .out 768), (.x1, .ref (bytes key)), (.x2, .ref (bytes nonce))]
@@ -131,7 +130,7 @@ open rind.aarch64.rsa
 def rsaPrecomputeCode := VG.Impl.Rsa.AArch64.Fn.publicPrecompute
 
 section
-open abi aapcs64
+open abi model
 /-- The scratch is as long as the call says, of the wrapper's 1072 words. -/
 def rsaPrecomputeOperands (pre : Slice U64) (n : Slice U8) (hk : 64 ≤ n.length ∧ n.length ≤ 1024)
     (hp : pre.length = 2 * ((n.length + 7) / 8)) :
@@ -175,7 +174,7 @@ def pbkdf2Stack : Hash → Nat
   | .Sha384 => 3488
   | .Sha512 => 3488
 
-open abi aapcs64
+open abi model
 
 def pbkdf2Operands (h : Hash) (password salt : Slice U8) (c : U32) (out : Slice U8) (hp : password.length ≤ 128)
     (hs : salt.length < 2 ^ 63) (hl : out.length ≤ (2 ^ 32 - 1) * pbkdf2Digest h) :
@@ -201,7 +200,7 @@ def sha512_compress_code : VG.Prog VG.AArch64.isa :=
   VG.Impl.Sha512.AArch64.Sha3.compress
 
 section
-open abi aapcs64
+open abi model
 def sha512_compress_operands (state : Std.Array U64 8#usize) (blocks : Slice U8) (hb : blocks.length < 2 ^ 63) :
     Operands VG.AArch64.Reg (Std.Array U64 8#usize × Vector (BitVec 8) 640) where
   args := [(.x0, .refMut (bytes state)), (.x1, .ref (bytes blocks)),
@@ -217,7 +216,7 @@ def sha512_compress_call (c : low.aarch64.cpu.HaveSha3)
 end
 
 section
-open abi aapcs64
+open abi model
 def vg_p256_public_key_operands (d : Std.Array U8 32#usize) :
     Operands VG.AArch64.Reg (Std.Array U8 65#usize × Vector (BitVec 8) 8192) where
   args := [(.x0, .out 65), (.x1, .ref (bytes d)), (.x2, .out 8192)]
@@ -260,7 +259,7 @@ noncomputable def vg_p256_verify_call (self : low.aarch64.p256_vg.P256) (pub : S
 end
 
 section
-open abi aapcs64
+open abi model
 def vg_p384_public_key_operands (d : Std.Array U8 48#usize) :
     Operands VG.AArch64.Reg (Std.Array U8 97#usize × Vector (BitVec 8) 8192) where
   args := [(.x0, .out 97), (.x1, .ref (bytes d)), (.x2, .out 8192)]
