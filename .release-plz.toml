@@ -16,7 +16,7 @@ git_release_latest = true
 
 # Corrections to a release's notes live here, on `main`, never as commits on
 # the release PR's branch: release-plz closes and reopens a PR that carries a
-# commit of its own, so each merge to `main` would drop them. Everything below
+# commit of its own, so each refresh would drop them. Everything below
 # is generated input it reads on every run. An entry is dead once its release
 # ships (rewrites match commits already released, intros name a version), so
 # delete it then (CONTRIBUTING.md's Releases section).
