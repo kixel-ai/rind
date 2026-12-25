@@ -28,9 +28,9 @@ pub(super) fn sample_ntt(rho: &[u8; 32], transposed: bool, out: &mut [Poly]) {
 
     // ML-KEM-768 never samples eight at a time: it takes eight of its nine
     // polynomials four at a time, over the four-way SHAKE128 `proofs/`
-    // proves, and the ninth alone. Where the eight-way sampler would run,
+    // proves, and the ninth alone. Where the eight-way Keccak-f would run,
     // ML-KEM-768 runs pyca/verified-garbage's routines instead, so this costs
-    // nothing measurable. Only x86_64 has an eight-way sampler, and only
+    // nothing measurable. Only x86_64 has an eight-way Keccak-f, and only
     // ML-KEM-1024's sixteen polynomials split into eights.
     #[cfg(rind_backend = "x86_64")]
     if k == 4 {
@@ -93,8 +93,7 @@ fn next_index(k: usize, i: u8, j: u8) -> (u8, u8) {
     }
 }
 
-/// [`sample_ntt`] of ML-KEM-1024's matrix, eight polynomials at a time on
-/// x86_64's eight-way sampler where the CPU has it.
+/// [`sample_ntt`] of ML-KEM-1024's matrix, eight polynomials at a time.
 #[cfg(rind_backend = "x86_64")]
 #[expect(
     clippy::arithmetic_side_effects,
@@ -117,43 +116,29 @@ fn sample_ntt_8x(rho: &[u8; 32], transposed: bool, out: &mut [Poly]) {
     }
 }
 
-/// [`sample_poly_ntt_4x`] of eight polynomials: on the fused eight-way
-/// AVX-512 sampler where the CPU has it (which hands back the tails),
-/// squeezing eight SHAKE128 sponges together before rejection sampling where
-/// the CPU has AVX-512 F+VL without VBMI/VBMI2, and otherwise four at a time.
+/// [`sample_poly_ntt_4x`] of eight polynomials: squeezing eight SHAKE128
+/// sponges together where the CPU has AVX-512 F and VL, and otherwise four at
+/// a time.
 #[cfg(rind_backend = "x86_64")]
 #[expect(
     clippy::indexing_slicing,
     clippy::unwrap_used,
-    reason = "poly < 8, used < N, and splitting the eight-element arrays at 4 yields four each"
+    reason = "poly < 8, and splitting the eight-element arrays at 4 yields four each"
 )]
 fn sample_poly_ntt_8x(inputs: &[[u8; 40]; 8], outputs: &mut [Poly; 8]) {
-    match low::mlkem_sample_poly_ntt_8x(inputs, outputs) {
-        Some(tails) => {
-            for poly in 0..8 {
-                let used = tails.used[poly];
-                if used < N {
-                    let mut sponge = sha3::SqueezingSponge::new(tails.states[poly]);
-                    tail_case(&mut sponge, &mut outputs[poly].0[used..]);
-                }
-            }
+    if low::mlkem_sample_8x_keccak() {
+        let mut samples = [[0; sha3::SHAKE_128_R_BYTES * 3]; 8];
+        let mut tail_sponges = sha3::shake128_8x_squeeze(inputs, &mut samples);
+        for poly in 0..8 {
+            sample_from(&samples[poly], &mut tail_sponges[poly], &mut outputs[poly]);
         }
-        None => {
-            if low::mlkem_sample_8x_keccak() {
-                let mut samples = [[0; sha3::SHAKE_128_R_BYTES * 3]; 8];
-                let mut tail_sponges = sha3::shake128_8x_squeeze(inputs, &mut samples);
-                for poly in 0..8 {
-                    sample_from(&samples[poly], &mut tail_sponges[poly], &mut outputs[poly]);
-                }
-            } else {
-                let inputs: (&[[u8; 40]; 4], &[[u8; 40]; 4]) = (
-                    inputs[..4].try_into().unwrap(),
-                    inputs[4..].try_into().unwrap(),
-                );
-                sample_poly_ntt_4x(inputs.0, (&mut outputs[..4]).try_into().unwrap());
-                sample_poly_ntt_4x(inputs.1, (&mut outputs[4..]).try_into().unwrap());
-            }
-        }
+    } else {
+        let inputs: (&[[u8; 40]; 4], &[[u8; 40]; 4]) = (
+            inputs[..4].try_into().unwrap(),
+            inputs[4..].try_into().unwrap(),
+        );
+        sample_poly_ntt_4x(inputs.0, (&mut outputs[..4]).try_into().unwrap());
+        sample_poly_ntt_4x(inputs.1, (&mut outputs[4..]).try_into().unwrap());
     }
 }
 
