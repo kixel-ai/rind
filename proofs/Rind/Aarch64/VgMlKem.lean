@@ -12,7 +12,9 @@ struct Scratch(MaybeUninit<[u64; 4096]>);
     pub(crate) fn check_ek(self, ek: &[u8; 1184]) -> bool {
         // SAFETY: `ek` is valid for reads of its size, and a Rust object, so
         // it neither overlaps the stack nor wraps around the address space.
-        unsafe { vg::vg_mlkem768_check_ek::vg_mlkem768_check_ek(ek) == 1 }
+        unsafe {
+            asm_call!(unsafe extern "C" (vg::vg_mlkem768_check_ek::vg_mlkem768_check_ek)(ek)) == 1
+        }
     }
 
     pub(crate) fn encaps(
@@ -32,8 +34,12 @@ struct Scratch(MaybeUninit<[u64; 4096]>);
         // `self` proves the CPU has the SHA-3 instructions.
         let ok = unsafe {
             match h {
-                None => vg_mlkem768_encaps_x2_sha3_keccak_sha3::vg_mlkem768_encaps_x2_sha3_keccak_sha3(ek, m, k, c, s),
-                Some(h) => vg_mlkem768_encaps_h_x2_sha3_keccak_sha3::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3(ek, h, m, k, c, s),
+                None => {
+                    asm_call!(unsafe extern "C" (vg_mlkem768_encaps_x2_sha3_keccak_sha3::vg_mlkem768_encaps_x2_sha3_keccak_sha3)(ek, m, k, c, s))
+                }
+                Some(h) => {
+                    asm_call!(unsafe extern "C" (vg_mlkem768_encaps_h_x2_sha3_keccak_sha3::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3)(ek, h, m, k, c, s))
+                }
             }
         };
         (ok == 1).then_some((key, ct))

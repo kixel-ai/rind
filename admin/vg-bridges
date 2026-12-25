@@ -83,8 +83,8 @@ def pbkdf2_linkage(rows):
         type Routine = unsafe extern "C" fn(*const u8, usize, *const u8, usize, u32, *mut u8, usize);
         let (routine, hash_len): (Routine, usize) = match self.0 {""" + dispatch + """};
         assert!(hash_len.checked_mul(u32::MAX as usize).is_none_or(|most| out.len() <= most));
-        unsafe { routine(password.as_ptr(), password.len(), salt.as_ptr(), salt.len(), iterations.get(),
-                         out.as_mut_ptr(), out.len()) }
+        unsafe { asm_call!(unsafe extern "C" routine(password.as_ptr(), password.len(), salt.as_ptr(), salt.len(),
+                         iterations.get(), out.as_mut_ptr(), out.len())) }
         }}"""), "PBKDF2 dispatch, arguments or length guard changed")
     return f"""
 section
@@ -2150,6 +2150,7 @@ def check_arguments(model, arch, rust, calls):
 
     x86 = arch == "x86_64"
     if model == "VgMlKem":
+        call = f'asm_call!(unsafeextern"{"sysv64" if x86 else "C"}"('
         scratch = "scratch" if x86 else "scratch.0"
         once(f"let(k,c,s)=(&mut key,&mut ct,{scratch}.as_mut_ptr());")
         if x86:
@@ -2168,7 +2169,7 @@ def check_arguments(model, arch, rust, calls):
                     arm = f"Width::{width.capitalize()}(_)" if width.startswith("avx") else "Width::Base"
                 hash = "Some(h)" if cached else "None"
                 pattern = f"({arm},{hash})=>" if x86 else f"{hash}=>"
-                require(re.search(re.escape(pattern) + r"\{?" + re.escape(sym + "::"), text),
+                require(re.search(re.escape(pattern) + r"\{?" + re.escape(f"{call}{sym}::"), text),
                         f"wrong dispatch for {sym}")
             elif "check_ek" in sym:
                 args = "ek"
@@ -2176,13 +2177,14 @@ def check_arguments(model, arch, rust, calls):
                 args = "seed,&mut ek,&mut dk,scratch.as_mut_ptr()"
             else:
                 args = "dk,ct,&mut key,scratch.as_mut_ptr()"
-            once(f"{sym}::{sym}({args})")
+            module = "" if "encaps" in sym else "vg::"
+            once(f"{call}{module}{sym}::{sym})({args}))")
         if x86:
             once("(ok==1).then_some(dk)")
             once("(ok==1).then_some(key)")
             once("ok==1}")
         else:
-            once("vg_mlkem768_check_ek(ek)==1}")
+            once("vg_mlkem768_check_ek)(ek))==1}")
     elif model in ("VgP256", "VgP384"):
         once("ok==1}")
         if model == "VgP256":
@@ -2198,7 +2200,8 @@ def check_arguments(model, arch, rust, calls):
         for sym in calls:
             bits = sym.split("_")[2].removeprefix("sha")
             once(f"fn init{bits}(_: HaveFp16ForVgHmac, inner: &mut State, outer: &mut State, key: &[u8]) {{ unsafe {{"
-                 f"{sym}(ptr::from_mut(inner).cast(), ptr::from_mut(outer).cast(), key.as_ptr(), key.len());}}}}")
+                 f'asm_call!(unsafe extern "sysv64" {sym}(ptr::from_mut(inner).cast(), ptr::from_mut(outer).cast(), '
+                 "key.as_ptr(), key.len()));}}")
         once("type State = [[u64; 8]; 3];")
     elif model == "VgAesCtr":
         once("vg_aes_ctr_vaes(schedule,rounds,&mut ctr,run.as_mut_ptr(),run.len(),scratch.as_mut_ptr())")
