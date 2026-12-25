@@ -35,4 +35,21 @@ class TraceTest(unittest.TestCase):
         self.check("A", "A", "FAIL ct_sde_planted: a planted leak traced the same", "ct_sde_planted")
 
 
+class ShardTest(unittest.TestCase):
+    SHARDS = {"a": ["_x", "_z"], "b": ["_y"]}
+
+    def check(self, names, expected):
+        self.assertEqual(sde["shard_errors"](names, self.SHARDS), expected)
+
+    def test_once(self):
+        # Two filters of one shard run a test once.
+        self.check(["m::ct_sde_x_z", "m::ct_sde_y", "m::ct_sde_planted_x_y"], [])
+
+    def test_missing(self):
+        self.check(["m::ct_sde_x", "m::ct_sde_w"], ["no shard runs `m::ct_sde_w`"])
+
+    def test_duplicated(self):
+        self.check(["m::ct_sde_x_y"], ["shards a, b all run `m::ct_sde_x_y`"])
+
+
 unittest.main()

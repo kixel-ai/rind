@@ -140,6 +140,7 @@ paths = [
   ".github/workflows/ctgrind.yml",
   "TESTING.md",
   "admin/ct-binsec",
+  "admin/ct-sde",
   "admin/import-vg",
   "admin/testing",
   "benchmarks/lean-proofs.json",

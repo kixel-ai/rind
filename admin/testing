@@ -21,7 +21,8 @@
 # - every routine `admin/import-vg` lists says below how a trace, and not only
 #   VG's leakage theorem, checks it, or is in GROUNDED;
 # - every `ct_sde_...` and `ct_qemu_...` test it names exists, and every
-#   `ct_sde_...` test is run by a row of `ctgrind.yml`'s `x86_64-sde` job.
+#   `ct_sde_...` test is in exactly one of `admin/ct-sde`'s SHARDS, which are
+#   the rows of `ctgrind.yml`'s `x86_64-sde` job.
 #
 # A backticked name in the other fields, but the oracle's, is one of:
 # - `fuzz::NAME`, a fuzz target;
@@ -160,11 +161,6 @@ def trace_errors(roots, exist, theorems, traced=TRACED, grounded=GROUNDED):
     return found
 
 
-def untraced_rows(paths, rows):
-    """The `ct_sde` tests, by libtest path, that no row's filter matches."""
-    return sorted(p for p in paths if not any(row in p for row in rows))
-
-
 # See each check fail: a deleted trace, an unlisted routine, and a retirement
 # on an ungrounded theorem fail, and one on a grounded theorem passes.
 TRACE_CHECKS = [
@@ -185,8 +181,6 @@ for exist, traced, retired, want in TRACE_CHECKS:
     got = trace_errors({"x86_64": ["r"]}, exist, TRACE_EVIDENCE, {"x86_64": traced}, {"x86_64": retired})
     if len(got) != want:
         sys.exit(f"admin/testing: trace check failed: {got}, not {want} errors, for {traced}, {retired}")
-if untraced_rows(["a::ct_sde_x", "b::ct_sde_y"], ["_x"]) != ["b::ct_sde_y"]:
-    sys.exit("admin/testing: an SDE test no row runs passed")
 
 
 # One alternation, so each token starts at its own leftmost delimiter and a
@@ -532,13 +526,13 @@ untraced = trace_errors(
     json.loads((ROOT / "benchmarks/lean-proofs.json").read_text(encoding="utf-8"))["theorems"],
 )
 workflow = (ROOT / ".github/workflows/ctgrind.yml").read_text(encoding="utf-8")
-sde_rows = re.search(r"\n  x86_64-sde:\n.*?\n        test: \[([^]]+)\]", workflow, re.S)
+sde_rows = re.search(r"\n  x86_64-sde:\n.*?\n        shard: \[([^]]+)\]", workflow, re.S)
 if sde_rows is None:
     sys.exit("admin/testing: ctgrind.yml has no `x86_64-sde` matrix")
-untraced += [
-    f"no row of ctgrind.yml's `x86_64-sde` job runs `{name}`"
-    for name in untraced_rows([p for p in trace_paths if "::ct_sde_" in p], sde_rows[1].split(", "))
-]
+ct_sde = runpy.run_path(str(ROOT / "admin/ct-sde"))
+if sorted(sde_rows[1].split(", ")) != sorted(ct_sde["SHARDS"]):
+    untraced.append("the rows of ctgrind.yml's `x86_64-sde` job are not admin/ct-sde's SHARDS")
+untraced += [f"admin/ct-sde: {e}" for e in ct_sde["shard_errors"](sorted(p for p in trace_paths if "::ct_sde_" in p))]
 
 for error in untraced:
     print(f"admin/testing: {error}", file=sys.stderr)
