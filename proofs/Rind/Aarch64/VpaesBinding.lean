@@ -125,14 +125,14 @@ def decView (k : VpaesDecKey) : View :=
 def Holds (v : View) (d : Bool) (a : Algorithm) (kw : Words) :=
   v.rounds = BitVec.ofNat 32 (nr a - 1) ∧ ∀ i ≤ nr a, v.row i = expanded d a (keyToRoundKeys a kw) i
 
-def KeyIs (a : Algorithm) (kw : Words) (k : VpaesKey) := Holds (encView k) false a kw
+def KeyHolds (a : Algorithm) (kw : Words) (k : VpaesKey) := Holds (encView k) false a kw
 
-def DecKeyIs (a : Algorithm) (kw : Words) (k : VpaesDecKey) := Holds (decView k) true a kw
+def DecKeyHolds (a : Algorithm) (kw : Words) (k : VpaesDecKey) := Holds (decView k) true a kw
 
 /-- The generic CBC adapter takes the schedule matching its direction. -/
 inductive CbcSchedule (a : Algorithm) (kw : Words) : {K : Type} → K → Mode → Prop where
-  | enc {k} (h : KeyIs a kw k) : CbcSchedule a kw k .enc
-  | dec {k} (h : DecKeyIs a kw k) : CbcSchedule a kw k .dec
+  | enc {k} (h : KeyHolds a kw k) : CbcSchedule a kw k .enc
+  | dec {k} (h : DecKeyHolds a kw k) : CbcSchedule a kw k .dec
 
 /-- The key setup writes 244 bytes of schedule and its stack frame. Only the
 rows of the schedule, its round count and the low word of x0 are observed. -/
