@@ -688,22 +688,13 @@ struct Counter512(__m512i);
 
 impl Counter512 {
     #[inline]
-    #[target_feature(enable = "sse3,ssse3,avx,avx2,avx512f")]
+    #[target_feature(enable = "ssse3,avx512f")]
     fn new(bytes: &[u8; 16]) -> Self {
-        // SAFETY: `bytes` is a 128-bits and can be loaded from
-        Self(unsafe {
-            let mut cnt = Counter::new(bytes);
-            let a = cnt.next();
-            let b = cnt.next();
-            let c = cnt.next();
-            let d = cnt.next();
-
-            let r: __m512i = mem::transmute(_mm512_undefined());
-            let r = _mm512_inserti32x4::<0>(r, _mm_shuffle_epi8(a, BYTESWAP_EPI64));
-            let r = _mm512_inserti32x4::<1>(r, _mm_shuffle_epi8(b, BYTESWAP_EPI64));
-            let r = _mm512_inserti32x4::<2>(r, _mm_shuffle_epi8(c, BYTESWAP_EPI64));
-            _mm512_inserti32x4::<3>(r, _mm_shuffle_epi8(d, BYTESWAP_EPI64))
-        })
+        let y0 = u128::from_le_bytes(*bytes);
+        let y0 = _mm_set_epi64x((y0 >> 64) as i64, y0 as i64);
+        let y0 = _mm512_broadcast_i32x4(_mm_shuffle_epi8(y0, BYTESWAP_EPI64));
+        // From one, since the first counter block encrypts the tag.
+        Self(_mm512_add_epi32(y0, COUNTER_512_1234))
     }
 
     #[target_feature(enable = "sse3,ssse3,avx,avx2,avx512f,avx512bw")]
@@ -746,6 +737,16 @@ impl Counter {
 
 // SAFETY: both u128 and __m128i have the same size and all bits mean the same thing
 const COUNTER_1: __m128i = unsafe { mem::transmute(1u128 << 64) };
+
+// SAFETY: [u8; 64] and __m512i have the same size
+const COUNTER_512_1234: __m512i = unsafe {
+    mem::transmute([
+        0u8, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, //
+        0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, //
+        0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, //
+        0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, //
+    ])
+};
 
 // SAFETY: [u8; 64] and __m512i have the same size
 const COUNTER_512_4: __m512i = unsafe {
