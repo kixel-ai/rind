@@ -6025,7 +6025,7 @@ for dir in Aarch64 Portable Armv7; do
     case $dir in
         Aarch64)
             files+=(XWingApi MlKemKeygenRow HpkeConstructors HpkePanicFree)
-            edits+=(-e 's/with vg_mlkem768_\(check_ek\|encaps\)_spec vg/with vg_mlkem768_\1_spec (encaps_runs hvc) vg/')
+            edits+=(-e 's/^-- aarch64: //; s/with vg_mlkem768_\(check_ek\|encaps\)_spec vg/with (encaps_runs hvc).\1 vg/')
             ;;
         Portable)
             files+=(XWingApi)

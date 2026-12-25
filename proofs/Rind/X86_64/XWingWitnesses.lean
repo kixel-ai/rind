@@ -156,7 +156,8 @@ private theorem encapsChecks (he : EncapsProbe) : MlKemKem.VgEncapsChecks .ML_KE
 /- BEGIN aarch64
 theorem vgKeyChecks : hypotheses_of% XWingApi.vgKeyPairChecks := trivial
 
-theorem vgChecks (h : RunsSha3) : hypotheses_of% XWingApi.vgEncapsChecks := ⟨h, rfl, trivial⟩
+theorem vgChecks (h : RunsSha3) : hypotheses_of% XWingApi.vgEncapsChecks :=
+  ⟨h, by first | exact trivial | exact ⟨rfl, trivial⟩⟩
 END aarch64 -/
 
 theorem generate (h : Runs) (h3 : RunsSha3) (hc : ∃ o, CurveIfma o)

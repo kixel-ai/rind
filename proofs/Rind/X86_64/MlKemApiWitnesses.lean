@@ -3,6 +3,7 @@ public import Rind.HypothesisWitness
 public import Rind.MlKemSampleWitnesses
 public import Rind.X86_64.MlKemApi
 -- portable: public import Rind.X86_64.MlKem
+-- aarch64: public import Rind.X86_64.VgMlKemAudit
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem

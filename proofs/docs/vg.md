@@ -376,13 +376,15 @@ HMAC API theorems. aarch64, portable, and mcu get no joint pad states from
 `low::generic::hmac_vg`, so there `RunsHmac512` is `RunsSha512`. `admin/prove`
 writes their `VgHmac.lean` and `HmacDispatch.lean`.
 
-`Rind/VgOutcome.lean` and `Rind/<Arch>/VgMlKem.lean` restate VG's contracts
-for the ML-KEM-768 routines rind runs, on x86_64 through a generated axiom per
-wrapper in `low::x86_64::mlkem768_vg`. On aarch64
-[`VgMlKemReleased.lean`](../Rind/Aarch64/VgMlKemReleased.lean) carries them to the
-release build's words, which `aapcs64_call.vgmlkem` calls, and
-[`VgMlKemAudit.lean`](../Rind/Aarch64/VgMlKemAudit.lean) proves the runs that the
-theorems take as `RunsMlKemVg`. Each states only what the wrapper returns,
+`Rind/VgOutcome.lean` and `Rind/X86_64/VgMlKem.lean` restate VG's contracts
+for the ML-KEM-768 routines rind runs, through a generated axiom per
+wrapper in `low::x86_64::mlkem768_vg`. aarch64's
+[`VgMlKem.lean`](../Rind/Aarch64/VgMlKem.lean) states what rind asks of its
+wrappers in SymCrypt's FIPS 203 (`RunsMlKemVg`), which the theorems take.
+[`VgMlKemAudit.lean`](../Rind/Aarch64/VgMlKemAudit.lean) proves it through
+`aapcs64_call.vgmlkem`, over the release build's words, which
+[`VgMlKemReleased.lean`](../Rind/Aarch64/VgMlKemReleased.lean) shows hold
+VG's programs. Each states only what the wrapper returns,
 not VG's wipe of its scratch or what the routine may leak. The contracts
 they use, VG's `Spec/MlKem/Contract.lean` and `Spec/MlKem/EncapsH.lean`,
 are vendored by `admin/import-vg-models` with the modules of VG's `Impl/` the

@@ -218,7 +218,7 @@
   share, and `Rind/{X86_64,Aarch64}/VgChaCha20.lean`, each target's glue over
   VG's routines; `Rind/VgOutcome.lean` and `Rind/<Arch>/VgMlKem.lean`, the theorems
   deriving what VG's ML-KEM-768 routines return, with
-  `Rind/Aarch64/VgMlKem{Released,Audit}.lean`, aarch64's over the release words; `Rind/VgMlKemSpec.lean`, the
+  `Rind/Aarch64/VgMlKem{Released,Audit}.lean`, aarch64's proof over the release words; `Rind/VgMlKemSpec.lean`, the
   proof that VG's FIPS 203 spec is SymCrypt's at ML-KEM-768.
 - `Rind/Rsa.lean` and `Rind/RsaLemmas.lean`: RFC 8017's signing,
   verification, and RSAES-OAEP, transliterated, and its lemmas;

@@ -270,7 +270,8 @@ AVX2 check returns (`Simd`), `encaps_mitigated_fips` and `MlKemKem.parse_mitigat
 203's encapsulation key check (`Encaps.KeyCheck`, section 7.2) does. Where
 VG's encapsulation runs, for ML-KEM-768 on every x86_64 CPU and on Apple's
 aarch64 cores, the two compose VG's contracts in
-`Rind/<Arch>/VgMlKem.lean` with `Rind/VgMlKemSpec.lean`, which proves VG's
+`Rind/X86_64/VgMlKem.lean` and `Rind/Aarch64/VgMlKemAudit.lean` with
+`Rind/VgMlKemSpec.lean`, which proves VG's
 FIPS 203 spec SymCrypt's at ML-KEM-768 (`ekCheck_eq`, `encapsInternal_eq`),
 and encapsulation falls back to rind's arithmetic where VG's `SampleNTT`
 reaches its bound; elsewhere they run rind's (`parse_rind_fips`). Over rind's
