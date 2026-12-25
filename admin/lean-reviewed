@@ -48,8 +48,9 @@ Rind.Armv7 Hkdf Hmac HmacApi HmacDispatch KeyLoad Md5 P256 P256Agreement
 Rind.Armv7 P256Decompress P256Dispatch P256Ecdsa P256Field P256Scalar P256Signature P384Agreement P384Decompress
 Rind.Armv7 P384Dispatch P384Ecdsa P384Field P384Keygen P384Scalar P384Signature P521 P521Agreement P521Dispatch
 Rind.Armv7 P521Ecdsa P521Keygen P521Msm P521Scalar P521Signature Poly1305 Poly1305Encoding
-Rind.Armv7 QuicDispatch Rng RsaDispatch RsaKey RsaPss RsaPublic Sha Sha512 Sha512Context Sha512Entry ShaBlocks
-Rind.Armv7 SignatureBuffer Types TypesExternal VgHmac X25519Agreement
+Rind.Armv7 QuicDispatch Rng RsaDispatch RsaKey RsaLoad RsaPrivKey RsaPrivate RsaPss RsaPublic RsaSign
+Rind.Armv7 RsaSignatureBuffer Sha Sha512 Sha512Context Sha512Entry ShaBlocks SignatureBuffer Types TypesExternal
+Rind.Armv7 VgHmac X25519Agreement
 Rind.Armv7.Aes Funs FunsExternal Types
 Rind.Armv7.ChaCha20 Funs FunsExternal Types
 Rind.Armv7.Curve25519 Funs FunsExternal Types TypesExternal

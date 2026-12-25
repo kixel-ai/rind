@@ -1,13 +1,16 @@
 module
 public import Rind.Aarch64.RsaWindow
+-- armv7: public import Rind.Armv7.RsaProducts
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
-/-! RSA's five-bit fixed window over Montgomery products and s2n-bignum's table gathers. -/
+/-! RSA's five-bit fixed window over Montgomery products and masked table gathers. armv7's copy
+takes its own gather and leaves the Montgomery domain by a product, not `bignum_demont`. -/
 
 namespace rind.aarch64
 open rind.aarch64.rsa low.posint
 
+-- BEGIN aarch64
 private theorem gather_spec (z table : Slice U64) (width index : U64)
     (hk : 32 * width.val < 2 ^ 64)
     (hz : z.length = width.val) (ht : table.length = 32 * width.val) (hi : index.val < 32) :
@@ -48,6 +51,7 @@ private theorem gather_spec (z table : Slice U64) (width index : U64)
       core.option.Option.Insts.CoreCmpPartialEqOption.eq, bind_ok] <;> step*
     all_goals exact ⟨r_post, by simpa [rowOf] using r_post1⟩
 
+-- END aarch64
 variable {N : Usize}
 
 /-- Gathering a table row preserves its Montgomery power at the table width. -/
@@ -59,7 +63,7 @@ def MontGather (N : Usize) : Prop :=
     PosInt.mont_exp.closure.Insts.CoreOpsFunctionFnPairMut5PosIntU64Tuple.call
       (table, k) (z, index) ⦃ r => r.used = k ∧ MontPow M R C index.val (lowWords r k) ⦄
 
-/-- The checked s2n-bignum gather dispatch satisfies the window contract. -/
+/-- The checked gather satisfies the window contract. -/
 theorem mont_gather (N : Usize) : MontGather N := by
   intro z table k index hk hu hN ht hi M R C hrow
   subst k
@@ -72,7 +76,10 @@ theorem mont_gather (N : Usize) : MontGather N := by
   have hh' : h = 32#u64 := UScalar.eq_of_val_eq (by rw [hh]; norm_num [U64.size, U64.numBits, Nat.shiftLeft_eq])
   subst h
   step with UScalar.cast_inBounds_spec .U64 z.used (by scalar_tac) as ⟨w, hw⟩
+  -- armv7: step with copy_row_spec s table.deref w index (hsl.trans hw.symm)
+  -- BEGIN aarch64
   step with gather_spec s table.deref w index (by omega) (hsl.trans hw.symm)
+  -- END aarch64
     (by rw [hw]; simpa [alloc.vec.Vec.deref, Slice.length] using ht) hi as ⟨s', hs'l, hs'⟩
   obtain ⟨hl, -⟩ := mont_into_post z z back hb hN s' (hs'l.trans hsl)
   rw [hw] at hs'
@@ -417,9 +424,13 @@ theorem posint_mont_exp_spec (gather : MontGather N) (self one e n : PosInt N) (
     step with windows_spec n n0 C hP hk2 hk29 hN hodd hn0 gather e he table htl rows zero acc zero lsb rfl hu'
       (by omega) (by omega) hp as ⟨r, hru, hr⟩
     simp only [lift, alloc.vec.Vec.deref_mut, bind_ok]
+    -- armv7: simp only [Std.uncurry_apply_pair, low.generic.zeroise.zeroise, bind_ok, WP.spec_ok]
+    -- BEGIN aarch64
     simp only [Std.uncurry_apply_pair, rind.aarch64.rsa.low.generic.zeroise.zeroise, bind_ok, WP.spec_ok]
+    -- END aarch64
     exact ⟨hru, hr⟩
 
+-- BEGIN aarch64
 /-- The Arm implementation leaves the Montgomery domain through s2n-bignum's
 `bignum_demont`. Its input slice must have the modulus's width. -/
 theorem from_montgomery_spec (self n : PosInt N) (hu : self.used = n.used)
@@ -447,4 +458,5 @@ theorem from_montgomery_spec (self n : PosInt N) (hu : self.used = n.used)
   unfold Nat.ModEq
   rw [Nat.mul_mod, hi, mul_one, Nat.mod_mod]
 
+-- END aarch64
 end rind.aarch64

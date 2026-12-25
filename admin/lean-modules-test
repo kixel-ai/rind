@@ -197,6 +197,16 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     assert "Rind.Armv7.Aes.Funs" in affected("--changed")
     (root / "rind/src/low/portable/aes.rs").unlink()
 
+    # A cold copy imports what its target's markers name, and no other target's.
+    write(root / "proofs/Rind/X86_64/RsaPrivKey.lean", "module\n-- armv7: public import Rind.Armv7.WordRecip\npublic import Rind.X86_64.Entry\n")
+    write(root / "proofs/Rind/Armv7/WordRecip.lean", "module\n")
+    git("add", "proofs")
+    git("commit", "-qm", "marked imports")
+    write(root / "proofs/Rind/Armv7/WordRecip.lean", "module\n-- edit\n")
+    selected = affected("--changed=HEAD")
+    assert "Rind.Armv7.RsaPrivKey" in selected and "Rind.Aarch64.RsaPrivKey" not in selected, selected
+    restore("proofs/Rind/Armv7/WordRecip.lean")
+
     # Files outside the import graph. Each case changes one of these, and the
     # last ones what no scoped run can check.
     write(root / "proofs/Rind/X86_64/Cpu.lean", "module\nnamespace rind.x86_64\n-- axiom runs : comment\naxiom cpu.runs : True\n")

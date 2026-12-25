@@ -1326,10 +1326,10 @@ theorem rsa_pkcs1_sign_spec (h : Runs) (a : RsaHash) (hb : a.Pkcs1Spec)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → CrtProducts adx (keyWords P Q))
 -- END x86_64
--- aarch64:     (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
+-- aarch64:     /- armv7: (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) -/ (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
 -- aarch64:     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV)
 -- aarch64:     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
-    (message : Slice U8) (hm : message.length ≤ maxInput) :
+    (message : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.signature.rsa.KeyPair.sign kp a.pkcs1Algorithm message ⦃ r =>
       Pkcs1Signed a N E P Q DP DQ QINV message r ⦄ := by
   obtain ⟨hinv, hpub, hkl, hD, hP, hQ, hDP, hDQ, hQI, hpw, hrel, hmin⟩ := hkp
@@ -1346,7 +1346,7 @@ theorem rsa_pkcs1_sign_spec (h : Runs) (a : RsaHash) (hb : a.Pkcs1Spec)
       apply WP.spec_mono (sign_pkcs1_sha2_spec h a hb adx hadx hifma kp.key hinv (by rw [hused]; exact hPn)
         (by rw [hpw]; exact hcrt) out message hm (by omega))
 -- END x86_64
--- aarch64:       apply WP.spec_mono (sign_pkcs1_sha2_spec h a hb kp.key hinv hcrt out message hm (by omega))
+-- aarch64:       apply WP.spec_mono (sign_pkcs1_sha2_spec h a hb /- armv7: hc -/ kp.key hinv hcrt out message hm /- armv7: hm32 -/ (by omega))
       rintro ⟨r, sig'⟩ hr
       obtain ⟨EM, hEM, hSA, hok⟩ := hr
       exact ⟨⟨EM, hEM, hSA⟩, hok⟩)
@@ -1392,10 +1392,10 @@ theorem rsa_pss_sign_spec (h : Runs) (a : RsaHash) (hb : a.PssSpec) (hfill : get
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → CrtProducts adx (keyWords P Q))
 -- END x86_64
--- aarch64:     (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
+-- aarch64:     /- armv7: (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) -/ (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
 -- aarch64:     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV)
 -- aarch64:     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
-    (message : Slice U8) (hm : message.length ≤ maxInput) :
+    (message : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.signature.rsa.KeyPair.sign kp a.pssAlgorithm message ⦃ r =>
       PssSigned a N E P Q DP DQ QINV message r ⦄ := by
   obtain ⟨hinv, hpub, hkl, hD, hP, hQ, hDP, hDQ, hQI, hpw, hrel, hmin⟩ := hkp
@@ -1417,7 +1417,7 @@ theorem rsa_pss_sign_spec (h : Runs) (a : RsaHash) (hb : a.PssSpec) (hfill : get
       apply WP.spec_mono (sign_pss_sha2_spec h a hb hfill adx hadx hifma kp.key hinv (by rw [hused]; exact hPn)
         (by rw [hpw]; exact hcrt) .Hash out message hm (by omega) rfl)
 -- END x86_64
--- aarch64:       apply WP.spec_mono (sign_pss_sha2_spec h a hb hfill kp.key hinv hcrt .Hash out message hm (by omega) rfl)
+-- aarch64:       apply WP.spec_mono (sign_pss_sha2_spec h a hb hfill /- armv7: hc -/ kp.key hinv hcrt .Hash out message hm /- armv7: hm32 -/ (by omega) rfl)
       rintro ⟨r, sig'⟩ hr
       rw [hsalt] at hr
       rcases hr with ⟨e, he, hrng | ⟨-, hlt⟩⟩ | ⟨salt, hsl, EM, hEM, hSA, hok⟩
@@ -1548,11 +1548,11 @@ theorem rsa_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
     (hPp : P.Prime) (hQp : Q.Prime) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → CrtProducts adx (keyWords P Q))
 -- END x86_64
--- aarch64:     (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
+-- aarch64:     /- armv7: (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) -/ (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
 -- aarch64:     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV)
 -- aarch64:     (hPp : P.Prime) (hQp : Q.Prime)
 -- aarch64:     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
-    (message : Slice U8) (hm : message.length ≤ maxInput) :
+    (message : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PKCS1_SHA256 message ⦃ r =>
       Pkcs1SignedValid .sha256 N D message r ⦄ :=
 -- BEGIN x86_64
@@ -1561,7 +1561,7 @@ theorem rsa_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
     hPn hcrt message hm)
 -- END x86_64
 -- aarch64:   hkp.pkcs1_valid hPp hQp
--- aarch64:     (rsa_pkcs1_sign_spec h .sha256 (RsaHash.pkcs1Spec256 hb) kp N E D P Q DP DQ QINV hkp hcrt message hm)
+-- aarch64:     (rsa_pkcs1_sign_spec h .sha256 (RsaHash.pkcs1Spec256 hb) /- armv7: hc -/ kp N E D P Q DP DQ QINV hkp hcrt message hm /- armv7: hm32 -/)
 
 /-- RSA signing with `sign::PKCS1_SHA384`. -/
 theorem rsa_pkcs1_sha384_sign_spec (h : Runs) (hb : RunsSha512)
@@ -1572,11 +1572,11 @@ theorem rsa_pkcs1_sha384_sign_spec (h : Runs) (hb : RunsSha512)
     (hPp : P.Prime) (hQp : Q.Prime) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → CrtProducts adx (keyWords P Q))
 -- END x86_64
--- aarch64:     (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
+-- aarch64:     /- armv7: (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) -/ (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
 -- aarch64:     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV)
 -- aarch64:     (hPp : P.Prime) (hQp : Q.Prime)
 -- aarch64:     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
-    (message : Slice U8) (hm : message.length ≤ maxInput) :
+    (message : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PKCS1_SHA384 message ⦃ r =>
       Pkcs1SignedValid .sha384 N D message r ⦄ :=
 -- BEGIN x86_64
@@ -1585,7 +1585,7 @@ theorem rsa_pkcs1_sha384_sign_spec (h : Runs) (hb : RunsSha512)
     hPn hcrt message hm)
 -- END x86_64
 -- aarch64:   hkp.pkcs1_valid hPp hQp
--- aarch64:     (rsa_pkcs1_sign_spec h .sha384 (RsaHash.pkcs1Spec384 hb) kp N E D P Q DP DQ QINV hkp hcrt message hm)
+-- aarch64:     (rsa_pkcs1_sign_spec h .sha384 (RsaHash.pkcs1Spec384 hb) /- armv7: hc -/ kp N E D P Q DP DQ QINV hkp hcrt message hm /- armv7: hm32 -/)
 
 /-- RSA signing with `sign::PKCS1_SHA512`. -/
 theorem rsa_pkcs1_sha512_sign_spec (h : Runs) (hb : RunsSha512)
@@ -1596,11 +1596,11 @@ theorem rsa_pkcs1_sha512_sign_spec (h : Runs) (hb : RunsSha512)
     (hPp : P.Prime) (hQp : Q.Prime) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → CrtProducts adx (keyWords P Q))
 -- END x86_64
--- aarch64:     (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
+-- aarch64:     /- armv7: (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) -/ (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
 -- aarch64:     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV)
 -- aarch64:     (hPp : P.Prime) (hQp : Q.Prime)
 -- aarch64:     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
-    (message : Slice U8) (hm : message.length ≤ maxInput) :
+    (message : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PKCS1_SHA512 message ⦃ r =>
       Pkcs1SignedValid .sha512 N D message r ⦄ :=
 -- BEGIN x86_64
@@ -1609,7 +1609,7 @@ theorem rsa_pkcs1_sha512_sign_spec (h : Runs) (hb : RunsSha512)
     hPn hcrt message hm)
 -- END x86_64
 -- aarch64:   hkp.pkcs1_valid hPp hQp
--- aarch64:     (rsa_pkcs1_sign_spec h .sha512 (RsaHash.pkcs1Spec512 hb) kp N E D P Q DP DQ QINV hkp hcrt message hm)
+-- aarch64:     (rsa_pkcs1_sign_spec h .sha512 (RsaHash.pkcs1Spec512 hb) /- armv7: hc -/ kp N E D P Q DP DQ QINV hkp hcrt message hm /- armv7: hm32 -/)
 
 -- BEGIN x86_64
 /-- For a full-width RSA-4096 key both 32-word primes use Karatsuba,
@@ -1742,11 +1742,11 @@ theorem rsa_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : getrand
     (hPp : P.Prime) (hQp : Q.Prime) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → CrtProducts adx (keyWords P Q))
 -- END x86_64
--- aarch64:     (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
+-- aarch64:     /- armv7: (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) -/ (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
 -- aarch64:     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV)
 -- aarch64:     (hPp : P.Prime) (hQp : Q.Prime)
 -- aarch64:     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
-    (message : Slice U8) (hm : message.length ≤ maxInput) :
+    (message : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PSS_SHA256 message ⦃ r =>
       PssSignedValid .sha256 N E D message r ⦄ :=
 -- BEGIN x86_64
@@ -1755,7 +1755,7 @@ theorem rsa_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : getrand
     hPn hcrt message hm)
 -- END x86_64
 -- aarch64:   hkp.pss_valid hPp hQp (RsaHash.pssSpec256 hb) hm
--- aarch64:     (rsa_pss_sign_spec h .sha256 (RsaHash.pssSpec256 hb) hfill kp N E D P Q DP DQ QINV hkp hcrt message hm)
+-- aarch64:     (rsa_pss_sign_spec h .sha256 (RsaHash.pssSpec256 hb) hfill /- armv7: hc -/ kp N E D P Q DP DQ QINV hkp hcrt message hm /- armv7: hm32 -/)
 
 /-- RSA signing with `sign::PSS_SHA384`. -/
 theorem rsa_pss_sha384_sign_spec (h : Runs) (hb : RunsSha512) (hfill : getrandom.Returns 48#usize)
@@ -1766,11 +1766,11 @@ theorem rsa_pss_sha384_sign_spec (h : Runs) (hb : RunsSha512) (hfill : getrandom
     (hPp : P.Prime) (hQp : Q.Prime) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → CrtProducts adx (keyWords P Q))
 -- END x86_64
--- aarch64:     (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
+-- aarch64:     /- armv7: (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) -/ (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
 -- aarch64:     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV)
 -- aarch64:     (hPp : P.Prime) (hQp : Q.Prime)
 -- aarch64:     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
-    (message : Slice U8) (hm : message.length ≤ maxInput) :
+    (message : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PSS_SHA384 message ⦃ r =>
       PssSignedValid .sha384 N E D message r ⦄ :=
 -- BEGIN x86_64
@@ -1779,7 +1779,7 @@ theorem rsa_pss_sha384_sign_spec (h : Runs) (hb : RunsSha512) (hfill : getrandom
     hPn hcrt message hm)
 -- END x86_64
 -- aarch64:   hkp.pss_valid hPp hQp (RsaHash.pssSpec384 hb) hm
--- aarch64:     (rsa_pss_sign_spec h .sha384 (RsaHash.pssSpec384 hb) hfill kp N E D P Q DP DQ QINV hkp hcrt message hm)
+-- aarch64:     (rsa_pss_sign_spec h .sha384 (RsaHash.pssSpec384 hb) hfill /- armv7: hc -/ kp N E D P Q DP DQ QINV hkp hcrt message hm /- armv7: hm32 -/)
 
 /-- RSA signing with `sign::PSS_SHA512`. -/
 theorem rsa_pss_sha512_sign_spec (h : Runs) (hb : RunsSha512) (hfill : getrandom.Returns 64#usize)
@@ -1790,11 +1790,11 @@ theorem rsa_pss_sha512_sign_spec (h : Runs) (hb : RunsSha512) (hfill : getrandom
     (hPp : P.Prime) (hQp : Q.Prime) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → CrtProducts adx (keyWords P Q))
 -- END x86_64
--- aarch64:     (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
+-- aarch64:     /- armv7: (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) -/ (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
 -- aarch64:     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV)
 -- aarch64:     (hPp : P.Prime) (hQp : Q.Prime)
 -- aarch64:     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
-    (message : Slice U8) (hm : message.length ≤ maxInput) :
+    (message : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PSS_SHA512 message ⦃ r =>
       PssSignedValid .sha512 N E D message r ⦄ :=
 -- BEGIN x86_64
@@ -1803,7 +1803,7 @@ theorem rsa_pss_sha512_sign_spec (h : Runs) (hb : RunsSha512) (hfill : getrandom
     hPn hcrt message hm)
 -- END x86_64
 -- aarch64:   hkp.pss_valid hPp hQp (RsaHash.pssSpec512 hb) hm
--- aarch64:     (rsa_pss_sign_spec h .sha512 (RsaHash.pssSpec512 hb) hfill kp N E D P Q DP DQ QINV hkp hcrt message hm)
+-- aarch64:     (rsa_pss_sign_spec h .sha512 (RsaHash.pssSpec512 hb) hfill /- armv7: hc -/ kp N E D P Q DP DQ QINV hkp hcrt message hm /- armv7: hm32 -/)
 
 -- END rsa_vg
 -- BEGIN x86_64
