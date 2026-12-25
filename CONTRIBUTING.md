@@ -64,8 +64,10 @@ in the unpublished `rind-tests`, with public unit tests under `it::unit`.
 `just check` selects the affected primitive families across both packages
 for a change to `rind/src/{low,mid,high}/`, by the map in `admin/test-scope.toml`.
 An unmapped file runs both suites in full. Private changes skip downstream
-adapters. The dedicated `abi-check` task runs both suites through assembly
-trampolines on supported hosts (`sh/abi-check.sh`). A test added to
+adapters. The dedicated `abi-check` task runs `rind`'s tests through assembly
+trampolines on supported hosts (`sh/abi-check.sh --lib`), and the nightly
+`abi-check-extended` both suites. An assembly call needs a test in `rind` that
+reaches it. A test added to
 `rind-tests/tests/`, or a primitive's new file, needs its entry there, which `just
 check` checks. `just check` runs three modules at a time (`sh/dispatch.sh`
 lists the `CHECK_*` variables that change that).
@@ -77,7 +79,7 @@ the docs (`rs-extended`), the site, and the semver marks. Quest keeps each
 passing task's result on this host, keyed on what it reads, so a rerun on
 unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
-the cross, MSRV, wasm, no-std, adapter-API, constant-time, structure,
+the cross, MSRV, wasm, no-std, adapter-API, constant-time, module-graph,
 patch, and `admin/build-cost` fixture tasks among them. The
 nightly run selects the same matrix and reuses public Quest passes, as does
 the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
@@ -229,7 +231,9 @@ and `admin/bench-report` refuse a ✓ without them.
 - **What needs one:** every declaration that a ✓ theorem's statement, or an axiom
   its proof uses, rests on. Exempt are the libraries Lake pins, SymCrypt's
   vendored specs, pinned by file digest, and Aeneas's translations, which are the
-  code being proven.
+  code being proven. So is an `opaque` stand-in for a function or type they leave
+  out, while it claims nothing: the replay must find that Aeneas, in the same run,
+  gives it exactly that type, with no definition of rind's in it or in its value.
 - **What it covers:** a SHA-256 of the declaration and all it leads to, such as a
   helper's body, an inductive type's constructors, or, for an upstream theorem's
   axiom, its manifest entry or quote and the Rust and assembly it speaks for.
@@ -339,11 +343,11 @@ Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to se
 
 Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test trusted code on another platform, such as macOS, run the checks on a host that has it over SSH.
 
-`nightly.yml` and `weekly.yml` run the suites that [TESTING.md](TESTING.md#scheduled-workflows) lists. Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It also runs on each push to main that reaches it, checking the bytes, the HOL Light proofs and the cosimulation the same way; a newer push replaces one still waiting, so a failure can come from an earlier push than the one it names. A push checks the Lean proofs only when it lands a release PR; a PR checks those it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
+`nightly.yml` and `weekly.yml` run the suites that [TESTING.md](TESTING.md#scheduled-workflows) lists. Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
 PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
 Pull requests run no CI stub: `queue.yml` runs only on pushes to the protected `quest-queue/main/candidate` branch (leaving `quest-queue/stable/candidate` untouched). The candidate build runs `just ci` against `main` on the self-hosted runner, reporting `Queue build / Build`.
-It runs `quest.toml`'s `pr` tier with no pass reused from the runner's disk (`CHECK_QUEUE` in `sh/ci.sh`): the host's Rust tests of every crate the candidate changes and their dependents, and the quick repository lints. Changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled (`wasm-fixture`). A change to the ESP32-S3's 26-bit Poly1305 (`rind/src/low/generic/poly1305_32.rs` and the helpers it inlines) or its scan (`admin/esp32s3-poly1305`) also runs the scan on both ESP32-S3 targets (`esp32s3-poly1305`), in `nix develop .#esp32s3`, whose esp toolchain `flake.nix` pins by hash. The rest of `rs` (`rs-extended`: the other targets' builds, rind's feature sets, the doc tests, and the docs) and the slower nightly tasks run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
+It runs `quest.toml`'s `pr` tier with no pass reused from an earlier job on the runner's disk (`CHECK_QUEUE` in `sh/ci.sh`), and records its passes in Quest's remote task cache for `check.yml`'s nightly run: the host's Rust tests of every crate the candidate changes and their dependents, and the quick repository lints. Changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled (`wasm-fixture`). A change to the ESP32-S3's 26-bit Poly1305 (`rind/src/low/generic/poly1305_32.rs` and the helpers it inlines) or its scan (`admin/esp32s3-poly1305`) also runs the scan on both ESP32-S3 targets (`esp32s3-poly1305`), in `nix develop .#esp32s3`, whose esp toolchain `flake.nix` pins by hash. The rest of `rs` (`rs-extended`: the other targets' builds, rind's feature sets, the doc tests, and the docs) and the slower nightly tasks run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
 Beside it, `Queue build / Build aarch64 Linux` runs the candidate's tests natively on aarch64, on the `public-linux-arm64` runner (`azure-arm`'s `kx-arm64` slot, which kixel-ai's dotfiles sets up); `main`'s ruleset requires its context too, so it fails the candidate as `Build` does.
 These builds live in `.github/workflows/queue-build.yml`, which `queue.yml` calls from `main`, so a PR's edit to it runs only after the PR lands.
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
@@ -390,9 +394,9 @@ A PR that adds such a workaround adds its entry there and names the entry in the
 `just ci` runs `sh/semver.sh` over each published crate a PR changes ([docs/stability.md](docs/stability.md#checked-before-every-release)): a breaking change to `rind` needs `!` in the PR title, and an adapter's needs `!` with the adapter's name as the scope, as in `fix(rind-ring)!:`, or a move to its upstream's next breaking release.
 A PR with any `!` also sets the next version of every adapter it changes by hand (its next patch, or its upstream's next breaking release), even when the adapter only follows a rind rename; a version already newer than the adapter's latest release tag stands.
 
-release-plz opens a release PR from `main`, and publishing happens only when that PR merges.
+`release-pr.yml` has release-plz open or refresh a release PR from `main` once a day, and publishing happens only when that PR merges. To refresh it sooner, run `gh workflow run release-pr.yml --ref main`.
 release-plz manages crate versions, with the manual bumps described below.
-Correct a release's notes on `main`, never with a commit on the release PR's branch: release-plz force-pushes a PR it alone wrote, but closes one carrying a commit of anyone else's and opens a new PR without it, which happens on each merge to `main` that touches a crate, so every correction would be pushed again and `just release-check` rerun.
+Correct a release's notes on `main`, never with a commit on the release PR's branch: release-plz force-pushes a PR it alone wrote, but closes one carrying a commit of anyone else's and opens a new PR without it, which happens on each refresh after `main` changes a crate, so every correction would be pushed again and `just release-check` rerun.
 Release-plz regenerates the notes from commit titles on every run, so a correction is input to that: a pattern in `.release-plz.toml`'s `[changelog]` that rewrites an entry's title (release-plz runs each twice, so a pattern must not match its own output), a `commit_parsers` entry that skips one, or a migration note in its `body` template, keyed on the crate and version. Setting any of those keys replaces release-plz's default for it, so restate the default's own entries beside the correction.
 Delete an entry once its release ships.
 It creates a GitHub Release for each tag it pushes, with its changelog entry as the body, and only rind's marked latest.

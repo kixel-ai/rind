@@ -27,12 +27,13 @@
 # names a file, and, for each set of families a file under rind/src/{low,mid,
 # high}/ belongs to, nextest selects exactly the tests the map gives it.
 # Build it as `just check` builds rind's tests, under the same profile and
-# wrapper. Pass the same packages and Cargo targets to every listing to
-# keep Cargo's features and artifacts shared.
+# wrapper. One Cargo run builds the test binaries, and every listing reads
+# them without Cargo, so the listings run at once and wait on no build lock.
 # The inventory includes only rind's tests. When the shared build selects
 # other packages, also check rind's tests with only rind's Cargo features.
 
-import argparse, json, pathlib, re, subprocess, sys, tomllib
+import argparse, json, os, pathlib, re, subprocess, sys, tempfile, tomllib
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAP = pathlib.Path(__file__).with_suffix(".toml")
@@ -41,7 +42,8 @@ SHARED = "shared"
 CORE = ["rind", "rind-tests"]
 CORE_FILTER = "(package(=rind) | package(=rind-tests))"
 TEST_PROFILE = "test-fast"
-NEXTEST = ["cargo", "nextest", "list", "--locked", "--cargo-profile", TEST_PROFILE, "--message-format", "json", "--run-ignored", "all"]
+NEXTEST = ["cargo", "nextest", "list", "--message-format", "json"]
+BUILD = ["--locked", "--cargo-profile", TEST_PROFILE]
 
 
 def load():
@@ -205,7 +207,7 @@ def scope(families, changed, merge_base):
 
 def units_command(cargo_args):
     _, units, _ = load()
-    lib = {name for binary, name in listed_tests(suites(cargo_args, packages=())) if binary == "rind"}
+    lib = {name for binary, name in listed_tests(suites([*BUILD, *cargo_args])) if binary == "rind"}
     if stale := [name for name in units if name not in lib]:
         sys.exit("\n".join(f"error: {MAP.name}: [units] names {name}, which is no unit test of rind" for name in stale))
 
@@ -223,9 +225,21 @@ def args_command(changed_file, merge_base):
     print("\n".join(["--lib", *selectors, "-E", expression]))
 
 
-def suites(args, packages):
+def stdout(command):
+    return subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
+
+
+def build(packages, directory):
+    """Builds the packages' tests once, and returns the arguments that list them without Cargo."""
+    metadata, binaries = directory / "metadata.json", directory / "binaries.json"
+    metadata.write_text(stdout(["cargo", "metadata", "--format-version", "1", "--locked"]))
+    binaries.write_text(stdout([*NEXTEST, *BUILD, *packages, "--tests", "--list-type", "binaries-only"]))
+    return ["--cargo-metadata", str(metadata), "--binaries-metadata", str(binaries)]
+
+
+def suites(args):
     """The rind binary inventory from `cargo nextest list`."""
-    out = subprocess.run(NEXTEST + [*packages, *args], cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
+    out = stdout([*NEXTEST, "--run-ignored", "all", *args])
     return [suite for suite in json.loads(out)["rust-suites"].values() if suite["package-name"] in CORE]
 
 
@@ -261,7 +275,13 @@ def check_command(packages):
     for text, want in SIGNATURES:
         if signature_lines(text) != want:
             errors.append(f"signature_lines finds {sorted(signature_lines(text))}, not {sorted(want)}, in {text!r}")
-    built = suites(["--tests", "-E", CORE_FILTER], packages)
+    with tempfile.TemporaryDirectory() as directory:
+        check_map(families, units, tests, packages, build(packages, pathlib.Path(directory)), errors)
+
+
+def check_map(families, units, tests, packages, prebuilt, errors):
+    """Checks the map against the tests in the binaries that PREBUILT names."""
+    built = suites([*prebuilt, "-E", CORE_FILTER])
     if "--workspace" in packages or set(packages) - {"-p", *CORE}:
         # Other packages can enable dev-dependency features unavailable to a
         # scoped `-p rind` run. Type-check that configuration without relinking
@@ -308,6 +328,8 @@ def check_command(packages):
         sys.exit("\n".join(f"error: {e}" for e in errors))
 
     missing = set()
+    # Each checked set of families, with the tests the map gives it and its listing's filter.
+    scoped = []
     for touched in sorted((s for s in sets if s), key=sorted):
         owners = touched | {SHARED}
         want = set()
@@ -325,7 +347,10 @@ def check_command(packages):
             continue
         # Apply the scoped run's Cargo target selection to the full test build.
         targets = " | ".join(["kind(lib)", *(f"(kind(test) & binary(={name}))" for name in selected)])
-        got = listed_tests(suites(["--tests", "-E", f"{CORE_FILTER} & ({targets}) & ({expression})"], packages))
+        scoped.append((touched, want, f"{CORE_FILTER} & ({targets}) & ({expression})"))
+    with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+        listings = list(pool.map(lambda run: listed_tests(suites([*prebuilt, "-E", run[2]])), scoped))
+    for (touched, want, _), got in zip(scoped, listings, strict=True):
         label = f"{' '.join(sorted(touched))} (as for {sets[touched]})"
         for binary, name in sorted(want - got):
             errors.append(f"{label}: the scoped run skips {binary}::{name}")

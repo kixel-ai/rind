@@ -946,6 +946,8 @@ make! {
             check()
             with self.assertRaisesRegex(SystemExit, re.escape("Rind.*.Md5:rind.*.RunsMd5 has no source to sign it against")):
                 check({})
+        with patch.dict(check.__globals__, foundations=lambda: {"Rind.Aarch64.Md5:rind.aarch64.RunsMd5": record | {"stand_in": True}}):
+            check({})
 
     def test_finds_the_modules_to_build(self):
         def modules(*theorems):
@@ -968,12 +970,23 @@ make! {
     def test_keeps_no_graphs_an_edit_overtook(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.multiple(foundation_sources, PROVE=root, GRAPHS=root / "foundations"))
-        run, theorems = subprocess.run, {"rind.portable.md5_digest_api_spec"}
-        self.enterContext(patch("subprocess.run", lambda command, *args, **options: subprocess.CompletedProcess(command, 0, "[]")
-                                if command[0] in ("lake", "python3") else run(command, *args, **options)))
+        run, theorems, lean = subprocess.run, {"rind.portable.md5_digest_api_spec"}, []
+
+        def ran(command, *args, **options):
+            if command[0] not in ("lake", "python3"):
+                return run(command, *args, **options)
+            lean.append(command)
+            return subprocess.CompletedProcess(command, 0, "[]")
+
+        self.enterContext(patch("subprocess.run", ran))
         kept = root / "foundations/state"
         foundation_sources.graphs(theorems, foundation_sources.state(theorems))
         self.assertEqual(kept.read_text(), foundation_sources.state(theorems))
+        # Aeneas's own types, which spare a stand-in, are read once the graphs are.
+        self.assertIn("--workers=4", lean[-2])
+        self.assertEqual(lean[-1][-2:], ["--templates", str(root / "foundations/dependencies")])
+        with patch.object(foundation_sources, "declare_templates", lambda: "reads them another way"):
+            self.assertNotEqual(kept.read_text(), foundation_sources.state(theorems))
         with self.assertRaisesRegex(SystemExit, "changed since the build began"):
             foundation_sources.graphs(theorems, "what the build started from")
         self.assertFalse(kept.exists())

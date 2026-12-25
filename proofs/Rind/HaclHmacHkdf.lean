@@ -1,3 +1,8 @@
+-- Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation
+-- Copyright (c) 2022-2023 HACL* Contributors
+-- Copyright 2015-2016 Jonathan Protzenko and Microsoft Research
+-- SPDX-License-Identifier: Apache-2.0
+
 module
 public import Rind.HashSpec
 @[expose] public section
