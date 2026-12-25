@@ -368,12 +368,15 @@ fn ecdsa_with_algorithm() {
 fn seal_append() {
     let plaintext = [0x42; 40];
     let key_bytes = [0x24; 16];
+    let nonce = || aead::Nonce::assume_unique_for_key([1; 12]);
     let seal = || {
-        let nonce = aead::Nonce::assume_unique_for_key([1; 12]);
         let mut out = b"header".to_vec();
         aead::TlsRecordSealingKey::new(&aead::AES_128_GCM, aead::TlsProtocolId::TLS13, &key_bytes)
             .unwrap()
-            .seal_out_of_place_append(nonce, aead::Aad::empty(), &plaintext, &[23], &mut out)
+            .seal_out_of_place_append(nonce(), aead::Aad::empty(), &plaintext, &[23], &mut out)
+            .unwrap();
+        aead::LessSafeKey::new(aead::UnboundKey::new(&aead::AES_128_GCM, &key_bytes).unwrap())
+            .seal_out_of_place_append(nonce(), aead::Aad::empty(), &plaintext, &[23], &mut out)
             .unwrap();
         out
     };
