@@ -62,8 +62,6 @@ argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 blake2 = { version = "0.11", default-features = false }
 # The group arithmetic of Ed25519's reference verification, with torsion.
 curve25519-dalek = { version = "5.1", default-features = false, features = ["precomputed-tables"] }
-# CCTV gzips its ML-KEM modulus vectors.
-flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 hex = { version = "0.4", features = ["serde"] }
 num-bigint = "0.5"
 # Without `fork` and `timeout`, which spawn processes wasm cannot.
