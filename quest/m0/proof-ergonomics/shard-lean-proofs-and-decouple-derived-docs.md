@@ -31,5 +31,4 @@ Implementation guidance:
 ## Related
 
 - [Retire Axioms.lean monoliths and 3,987 guard_msgs pins](/quest/m0/proof-ergonomics/retire-axioms-guard-msgs-monoliths.md) - also reads/extends `benchmarks/lean-proofs*` (can land in either order)
-- [Split monolithic AssemblyBoundary.lean into per-family boundary checks](/quest/m0/proof-ergonomics/split-assembly-boundary.md) - eliminates the other main proof merge-conflict file
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - complementary website rigor/audit rendering

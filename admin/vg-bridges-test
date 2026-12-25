@@ -47,7 +47,8 @@ class TestInterfaceImports(unittest.TestCase):
                 BRIDGES["check_interface_imports"](root, [lemmas, "VerifiedGarbage.Proof.Rsa.AArch64"])
 
     def test_boundary_stays_rechecked(self):
-        root = "Rind.Aarch64.AssemblyBoundary"
+        root = "Rind.Aarch64.Boundary.Rsa"
+        self.assertIn(root, BRIDGES["boundary_roots"]())
         BRIDGES["check_recheck_imports"](root, ["Rind.VgAuditor", "VerifiedGarbage.Proof.Rsa.AArch64"])
         for audit in ("Rind.VgAudit", "Rind.VgAudit.Artifacts.Rsa.AArch64"):
             with self.assertRaisesRegex(SystemExit, f"{root} reaches {audit}"):

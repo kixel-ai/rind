@@ -541,8 +541,9 @@ def render():
         families = sorted(n[3] for n in allowed if len(n) == 4 and n[:3] == prefix)
         if not families:
             sys.exit(f"error: no allowed ABI families for {rule}")
-        boundary = dict(files)[f"proofs/Rind/{arch}/AssemblyBoundary.lean"]
-        checks = set(re.findall(r"^#check_spec_boundary\s+(\S+)", boundary, re.M))
+        # A rule's own check refuses a described call without a constant-time theorem.
+        checks = {rule for path, text in files if path.startswith(f"proofs/Rind/{arch}/Boundary/")
+                  for rule in re.findall(r"^#check_spec_boundary\s+(\S+)", text, re.M)}
         listed = []
         for family in families:
             name = f"{rule}.{family}"

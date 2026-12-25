@@ -766,6 +766,11 @@ def check_recheck_imports(root, imports):
         require(name.split(".")[:2] != ["Rind", "VgAudit"], f"{root} reaches {name}, so no independent kernel checks it")
 
 
+def boundary_roots():
+    return [f"Rind.{target}.Boundary.{path.stem}" for target in ARCH.values()
+            for path in sorted((ROOT / "proofs/Rind" / target / "Boundary").glob("*.lean"))]
+
+
 def interface_roots():
     roots = [f"Rind.{target}.{module}" for target in ARCH.values()
              for module in ("Abi", "Generated.VgChaCha20Poly1305", "Generated.VgChaCha20")]
@@ -2323,8 +2328,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--imports"]:
         for root in interface_roots():
             check_interface_imports(root, source_imports(root))
-        for target in ARCH.values():
-            root = f"Rind.{target}.AssemblyBoundary"
+        for root in boundary_roots():
             check_recheck_imports(root, source_imports(root))
         sys.exit()
     if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--check"]):

@@ -36,24 +36,38 @@ def checkSpecBoundary (root : Name) (visited : NameSet) : CoreM NameSet := do
     pending := deps.toList ++ pending
   return seen
 
+/-- How a target builds a call from a `CallDesc`. -/
+structure CallModel where
+  /-- What builds the call, one of whose arguments is its program. -/
+  call : Name
+  /-- The constant-time claim about the model the call runs on. -/
+  claim : Name
+  /-- Which of the claim's arguments is the program. -/
+  program : Nat
+
 /-- `#assembly_axiom` refuses a call without a constant-time theorem. Hold the
-calls that `linked` builds from a `CallDesc` to that too. Each entry of
-`models` names what builds a call, one of whose arguments is its program, the
-constant-time claim about the model it runs on, and which of the claim's
-arguments is the program. One of `theorems`
-must make that claim about the call's own program, as the registry writes it:
-unfolding two programs to compare them takes seconds. -/
-def checkTimed (linked : Name) (models : List (Name × Name × Nat)) (theorems : List Name) : MetaM Unit :=
+calls of the closed relation `family` that one of `models` builds to that too.
+One of `theorems` must make the model's claim about the call's own program, as
+the registry writes it: unfolding two programs to compare them takes seconds. -/
+def checkTimed (family : InductiveVal) (models : List CallModel) (theorems : List Name) : MetaM Unit :=
   withoutExporting do
-  let env ← getEnv
-  let some idx := env.getModuleIdx? linked | throwError "missing module {linked}"
-  let claims ← theorems.mapM fun thm => return (← getConstInfo thm).type
-  for call in env.header.moduleData[idx]!.constNames do
-    let some value := (← getConstInfo call).value? | continue
-    lambdaTelescope value fun _ body => do
-      let some (_, claimed, program) := models.find? (body.isAppOf ·.1) | return
-      let timed ← (claims.filter (·.isAppOf claimed)).anyM fun claim => body.getAppArgs.anyM fun arg =>
-        withReducible <| isDefEq claim.getAppArgs[program]! arg
-      unless timed do throwError "{call} has no constant-time theorem"
+  let claims ← theorems.mapM fun thm => return (thm, (← getConstInfo thm).type)
+  let mut used : List Name := []
+  for ctor in family.ctors do
+    used := used ++ (← forallTelescope (← getConstInfo ctor).type fun _ linked => do
+      let some call := linked.getAppArgs.back? | throwError "{ctor} names no call"
+      let mut body := call
+      repeat
+        if models.any (body.isAppOf ·.call) then break
+        let some next ← delta? body | break
+        body := next.headBeta
+      let some model := models.find? (body.isAppOf ·.call) | return []
+      let timed ← claims.filterM fun (_, claim) => do
+        unless claim.isAppOf model.claim do return false
+        body.getAppArgs.anyM fun arg => withReducible <| isDefEq claim.getAppArgs[model.program]! arg
+      if timed.isEmpty then throwError "{call.getAppFn} has no constant-time theorem"
+      return timed.map (·.1))
+  for thm in theorems do
+    unless used.contains thm do throwError "{thm} times no call of {family.name}"
 
 end rind

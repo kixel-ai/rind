@@ -22,7 +22,7 @@ namespace rind.abi
 /-- The entry states a run relation describes: every one for an instruction
 model's own execution. A relation read through another machine holds of anything
 at a state no such machine represents, so a rule over it would transfer anything
-from there. Each `AssemblyBoundary` lists its target's relations. -/
+from there. `Rind.<target>.Boundary` lists its target's relations. -/
 class Represents (isa : VG.ISA) {Code : Type}
     (run : Code → isa.State → List VG.Leak → isa.State → Prop) where
   state : Code → isa.State → Prop
@@ -77,13 +77,14 @@ def exemptions : List Exemption := [
 /-- Refuse a calling rule unless `witness` shows every call it covers possible,
 or `exempt` lists it. What the witness must prove is the rule itself with
 `Possible` in place of `Sound`. -/
-def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Name) : MetaM Unit := do
+def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Name)
+    (models : List CallModel := []) (timed : List Name := []) : MetaM Unit := do
   let seen ← checkSpecBoundary root {}
   let info ← getConstInfo root
   let rule := statement info
   forallTelescope rule fun args result => do
     let_expr rind.abi.Sound isa α code run call := result
-      | if witness.isSome then throwError "{root} is not a calling rule, so it takes no witness"
+      | if witness.isSome || !timed.isEmpty then throwError "{root} is not a calling rule, so it takes no witness"
         -- An axiom about a call in another shape would escape this check.
         if seen.contains ``rind.abi.Invocation && (info.type.isProp || (← rind.witness.isAxiom root)) then
           throwError "{root} assumes something of a call other than `Linked c → Sound c`"
@@ -94,6 +95,7 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
       | throwError "{root} takes {linked}, which is not a closed relation"
     unless call.isFVar && linked.getAppArgs.back? == some call do
       throwError "{root} takes {linked}, which does not bind the call {call}"
+    checkTimed family models timed
     for e in exempt do
       if e.rule.getPrefix == root.getPrefix && !(← getEnv).contains e.rule then
         throwError "{e.rule} is gone, so remove its exemption"
@@ -117,12 +119,23 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax || rind.isBvAxiom env ax do
         throwError "{witness} rests on the axiom {ax}"
 
+/-- The models of the target a rule belongs to: `rind.<target>.callModels`. -/
+def targetModels (root : Name) : TermElabM (List CallModel) := do
+  let some target := root.components[1]? | return []
+  let name := `rind ++ target ++ `callModels
+  unless (← getEnv).contains name do
+    if ← rind.witness.isAxiom root then throwError "{root} needs {name}: import its target's `Boundary`"
+    return []
+  unsafe evalConstCheck (List CallModel) ``List name
+
 /-- Check a standalone routine pinned outside a witness inventory. A calling
-rule also names the theorem that its calls are possible. -/
-syntax "#check_spec_boundary " ident (" using " ident)? : command
-elab_rules : command | `(#check_spec_boundary $id $[using $witness]?) => Command.liftTermElabM do
+rule also names the theorem that its calls are possible, and a constant-time
+theorem for every call its target's `callModels` build. -/
+syntax "#check_spec_boundary " ident (" using " ident)? (&" timed" " [" ident,+ "]")? : command
+elab_rules : command | `(#check_spec_boundary $id $[using $witness]? $[timed [$timings,*]]?) => Command.liftTermElabM do
   let root ← realizeGlobalConstNoOverloadWithInfo id
   let witness ← witness.mapM fun stx => realizeGlobalConstNoOverloadWithInfo stx
-  requirePossible exemptions root witness
+  let timed ← ((timings.map (·.getElems)).getD #[]).mapM fun stx => realizeGlobalConstNoOverloadWithInfo stx
+  requirePossible exemptions root witness (← targetModels root) timed.toList
 
 end rind.boundary

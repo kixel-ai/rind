@@ -9,7 +9,7 @@ public import Rind.Aarch64.SailWitness
 /-! Every description has a possible entry state, a machine loaded with its
 code and statics in that state, and a possible result. A proof's own register
 frame gives the rule's, and its Sail contract the constant time that
-`AssemblyBoundary` asks of a call. -/
+`#check_spec_boundary` asks of a call. -/
 
 open VG VG.AArch64 ArmPilot ArmPilot.Routine rind.abi
 open rind.aarch64.asm (S I)
