@@ -14,6 +14,11 @@ const EXEMPT: &[(&str, &str, &str)] = &[
         "a test, whose assembly only reads DIT",
     ),
     (
+        "aarch64/cpu.rs",
+        "getauxval",
+        "the C library's, not rind's assembly",
+    ),
+    (
         "x86_64/sha256.rs",
         "finish_padded",
         "always inlined into `sha256_finish_shaext`, whose harness call covers it",
