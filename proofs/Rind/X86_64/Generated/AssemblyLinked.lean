@@ -4,13 +4,14 @@ public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 public import Rind.X86_64.AesOps.AssemblyExternal
 public import Rind.X86_64.AffineBinding
+public import Rind.X86_64.Argon2.AssemblyExternal
 public import Rind.X86_64.ChaCha20Ssse3Binding
 public import Rind.X86_64.FunsExternal
 public import Rind.X86_64.KeccakLanesExternal
+public import Rind.X86_64.LinuxBuild
 public import Rind.X86_64.MlDsa.AssemblyExternal
 public import Rind.X86_64.OnePassBinding
-public import Rind.X86_64.Power5Binding
-public import Rind.X86_64.RsaMontBinding
+public import Rind.X86_64.Rsa.AssemblyExternal
 public import Rind.X86_64.RsazBinding
 public import Rind.X86_64.SlhDsa.AssemblyExternal
 public import Rind.X86_64.SysV
@@ -229,33 +230,161 @@ def sha1NohwCall (state : Std.Array U32 5#usize) (blocks : Slice U8) (hblocks : 
     masks := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
-def nohwCall := assembly_call% "rind::low::x86_64::mont::bn_mul_mont_nohw"
-  rind.x86_64.montBinding.nohwCall z
-  (rind.x86_64.montBinding.nohwBinding (fun x y m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rdx, y), (.rcx, m)]⟩))
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def ghashCall (xi : Std.Array U8 16#usize) (table : Std.Array (Std.Array U8 16#usize) 16#usize)
+    (input : Slice (Std.Array U8 16#usize)) (hinput : 16 * input.length < 2 ^ 63) :=
+  CallDesc.call (low.x86_64.ghash_ssse3_x86_64.ghash_call xi table input)
+    (registered_program% "rind::low::x86_64::ghash_ssse3_x86_64::gcm_ghash_ssse3") {
+    args := [(.rdi, .refMut (bytes xi)), (.rsi, .ref (bytes table) 16), (.rdx, .ref (bytes input)),
+      (.rcx, .imm (BitVec.ofNat 64 (16 * input.length)))]
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    statics := aligned (registered_statics% "rind::low::x86_64::ghash_ssse3_x86_64::gcm_ghash_ssse3")
+      [("rind::low::x86_64::ghash_ssse3_x86_64::REVERSE_BYTES", 16),
+      ("rind::low::x86_64::ghash_ssse3_x86_64::LOW4_MASK", 16)]
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
-def mulx4xCall := assembly_call% "rind::low::x86_64::mont::bn_mulx4x_mont"
-  rind.x86_64.montBinding.mulx4xCall z
-  (rind.x86_64.montBinding.mulx4xBinding (fun x y m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rdx, y), (.rcx, m)]⟩))
+def argon2SetCall (x y : Std.Array U64 128#usize) :=
+  CallDesc.call (low.x86_64.argon2_avx512.set x y)
+    (registered_program% "rind::low::x86_64::argon2_avx512::compress_avx512_asm") {
+    args := [(.rdi, .out 1024 64), (.rsi, .ref (bytes x) 64), (.rdx, .ref (bytes y) 64), (.rcx, .imm 0)]
+    stack := 2119
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    ret := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
-def mul4xCall := assembly_call% "rind::low::x86_64::mont::bn_mul4x_mont"
-  rind.x86_64.montBinding.mul4xCall z
-  (rind.x86_64.montBinding.mul4xBinding (fun x y m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rdx, y), (.rcx, m)]⟩))
+def argon2XorCall (x y out : Std.Array U64 128#usize) :=
+  CallDesc.call (low.x86_64.argon2_avx512.xor x y out)
+    (registered_program% "rind::low::x86_64::argon2_avx512::compress_avx512_asm") {
+    args := [(.rdi, .refMut (bytes out) 64), (.rsi, .ref (bytes x) 64), (.rdx, .ref (bytes y) 64),
+      (.rcx, .imm 1)]
+    stack := 2119
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    ret := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
-def sqrx8xCall := assembly_call% "rind::low::x86_64::mont::bn_sqrx8x_mont"
-  rind.x86_64.montBinding.sqrx8xCall z
-  (rind.x86_64.montBinding.sqrx8xBinding (fun x m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rcx, m)]⟩))
+def nohwCall (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length) (hx : x.length = m.length)
+    (hy : y.length = m.length) (hm : m.length < 2 ^ 29) :=
+  CallDesc.call (low.x86_64.mont.nohw_call z x y m n0)
+    (registered_program% "rind::low::x86_64::mont::bn_mul_mont_nohw") {
+    args := [(.rdi, .refMut (bytes z)), (.rsi, .ref (bytes x)), (.rdx, .ref (bytes y)),
+      (.rcx, .ref (bytes m)), (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 8 * m.length + 1088
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    ret := true
+    limit := some (2 ^ 64)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
-def sqr8xCall := assembly_call% "rind::low::x86_64::mont::bn_sqr8x_mont"
-  rind.x86_64.montBinding.sqr8xCall z
-  (rind.x86_64.montBinding.sqr8xBinding (fun x m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rcx, m)]⟩))
+def mul4xCall (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length) (hx : x.length = m.length)
+    (hy : y.length = m.length) (hm : m.length < 2 ^ 29) :=
+  CallDesc.call (low.x86_64.mont.mul4x_call z x y m n0)
+    (registered_program% "rind::low::x86_64::mont::bn_mul4x_mont") {
+    args := [(.rdi, .refMut (bytes z)), (.rsi, .ref (bytes x)), (.rdx, .ref (bytes y)),
+      (.rcx, .ref (bytes m)), (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 8 * m.length + 1104
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    ret := true
+    limit := some (2 ^ 64)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
-def power5Call := assembly_call% "rind::low::x86_64::mont_exp::bn_power5"
-  rind.x86_64.powerBinding.power5Call z
-  (rind.x86_64.powerBinding.power5Binding ⟨.rdi, .rsi, .rdx, .rcx, .r8, .r9, 8⟩)
+def mulx4xCall (z x y m : Slice U64) (n0 : U64) (token : low.x86_64.cpu.HaveBmi2Adx)
+    (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length) (hm : m.length < 2 ^ 29)
+    :=
+  CallDesc.call (low.x86_64.mont.mulx4x_call z x y m n0 token)
+    (registered_program% "rind::low::x86_64::mont::bn_mulx4x_mont") {
+    args := [(.rdi, .refMut (bytes z)), (.rsi, .ref (bytes x)), (.rdx, .ref (bytes y)),
+      (.rcx, .ref (bytes m)), (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 8 * m.length + 248
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    ret := true
+    limit := some (2 ^ 64)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
-def powerx5Call := assembly_call% "rind::low::x86_64::mont_exp::bn_powerx5"
-  rind.x86_64.powerBinding.powerx5Call z
-  (rind.x86_64.powerBinding.powerx5Binding ⟨.rdi, .rsi, .rdx, .rcx, .r8, .r9, 8⟩)
+def sqr8xCall (z x m : Slice U64) (n0 : U64) (hz : z.length = m.length) (hx : x.length = m.length)
+    (hm : m.length < 2 ^ 29) :=
+  CallDesc.call (low.x86_64.mont.sqr8x_call z x m n0)
+    (registered_program% "rind::low::x86_64::mont::bn_sqr8x_mont") {
+    args := [(.rdi, .refMut (bytes z)), (.rsi, .ref (bytes x)), (.rdx, .imm 0), (.rcx, .ref (bytes m)),
+      (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 48 * m.length + 184
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    ret := true
+    limit := some (2 ^ 63)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
+
+def sqrx8xCall (z x m : Slice U64) (n0 : U64) (token : low.x86_64.cpu.HaveBmi2Adx) (hz : z.length = m.length)
+    (hx : x.length = m.length) (hm : m.length < 2 ^ 29) :=
+  CallDesc.call (low.x86_64.mont.sqrx8x_call z x m n0 token)
+    (registered_program% "rind::low::x86_64::mont::bn_sqrx8x_mont") {
+    args := [(.rdi, .refMut (bytes z)), (.rsi, .ref (bytes x)), (.rdx, .imm 0), (.rcx, .ref (bytes m)),
+      (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 48 * m.length + 184
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    ret := true
+    limit := some (2 ^ 63)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
+
+def power5Call (z : Slice U64) (table : Slice (Std.Array U64 32#usize)) (m : Slice U64) (n0 i : U64)
+    (hz : z.length = m.length) (htable : table.length = m.length) (hm : m.length < 2 ^ 29) :=
+  CallDesc.call (low.x86_64.mont_exp.power5_call z table m n0 i)
+    (registered_program% "rind::low::x86_64::mont_exp::bn_power5") {
+    args := [(.rdi, .refMut (bytes z)), (.rdx, .ref (bytes table) 64), (.rcx, .ref (bytes m)),
+      (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 40 * m.length + 760
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    pushed := [i.bv % 32]
+    statics := aligned (registered_statics% "rind::low::x86_64::mont_exp::bn_mul4x_internal")
+      [("rind::low::x86_64::mont_exp::INC", 64)]
+    same := [(.rsi, .rdi)]
+    ret := true
+    limit := some (2 ^ 63)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
+
+def powerx5Call (z : Slice U64) (table : Slice (Std.Array U64 32#usize)) (m : Slice U64) (n0 i : U64)
+    (token : low.x86_64.cpu.HaveBmi1Bmi2Adx) (hz : z.length = m.length) (htable : table.length = m.length)
+    (hm : m.length < 2 ^ 29) :=
+  CallDesc.call (low.x86_64.mont_exp.powerx5_call z table m n0 i token)
+    (registered_program% "rind::low::x86_64::mont_exp::bn_powerx5") {
+    args := [(.rdi, .refMut (bytes z)), (.rdx, .ref (bytes table) 64), (.rcx, .ref (bytes m)),
+      (.r8, .ref (bytes n0) 8), (.r9, .imm (BitVec.ofNat 64 m.length))]
+    stack := 40 * m.length + 760
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    pushed := [i.bv % 32]
+    statics := aligned (registered_statics% "rind::low::x86_64::mont_exp::bn_mulx4x_internal")
+      [("rind::low::x86_64::mont_exp::INC", 64)]
+    same := [(.rsi, .rdi)]
+    ret := true
+    limit := some (2 ^ 63)
+    onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
 def rsazNorm2redCall := assembly_call% "rind::low::x86_64::rsaz::rsaz_1024_norm2red_avx2"
   rind.x86_64.rsazBinding.norm2redCall _
@@ -351,36 +480,32 @@ inductive Sha1Linked : {α : Type} → abi.Call asm.I α → Prop where
   | sha1Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
       Sha1Linked (sha1NohwCall state blocks hblocks)
 
+inductive GhashLinked : {α : Type} → abi.Call asm.I α → Prop where
+  | ghash (xi table input) (hinput : 16 * input.length < 2 ^ 63) :
+      GhashLinked (ghashCall xi table input hinput)
+
+inductive Argon2Avx512Linked : {α : Type} → abi.Call asm.I α → Prop where
+  | argon2Set (x y) : Argon2Avx512Linked (argon2SetCall x y)
+  | argon2Xor (x y out) : Argon2Avx512Linked (argon2XorCall x y out)
+
+inductive MontLinked : {α : Type} → abi.Call asm.I α → Prop where
+  | nohw (z x y m n0) (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
+      (hm : m.length < 2 ^ 29) : MontLinked (nohwCall z x y m n0 hz hx hy hm)
+  | mul4x (z x y m n0) (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
+      (hm : m.length < 2 ^ 29) : MontLinked (mul4xCall z x y m n0 hz hx hy hm)
+  | mulx4x (z x y m n0 token) (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
+      (hm : m.length < 2 ^ 29) (_ : LinuxBuild) : MontLinked (mulx4xCall z x y m n0 token hz hx hy hm)
+  | sqr8x (z x m n0) (hz : z.length = m.length) (hx : x.length = m.length) (hm : m.length < 2 ^ 29) :
+      MontLinked (sqr8xCall z x m n0 hz hx hm)
+  | sqrx8x (z x m n0 token) (hz : z.length = m.length) (hx : x.length = m.length) (hm : m.length < 2 ^ 29) :
+      MontLinked (sqrx8xCall z x m n0 token hz hx hm)
+  | power5 (z table m n0 i) (hz : z.length = m.length) (htable : table.length = m.length)
+      (hm : m.length < 2 ^ 29) : MontLinked (power5Call z table m n0 i hz htable hm)
+  | powerx5 (z table m n0 i token) (hz : z.length = m.length) (htable : table.length = m.length)
+      (hm : m.length < 2 ^ 29) : MontLinked (powerx5Call z table m n0 i token hz htable hm)
+
 inductive RsaMontLinked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
     abi.Invocation σ ω α Code run → Prop where
-  | nohw (z x y m n0)
-      (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
-      (hk : 2 ≤ m.length) (hw : m.length < 2 ^ 32) :
-      RsaMontLinked (nohwCall z x y m n0)
-  | mulx4x (z x y m n0 t) (_ : LinuxBuild)
-      (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
-      (hk : 8 ≤ m.length) (hw : m.length < 2 ^ 29) :
-      RsaMontLinked (mulx4xCall z x y m n0 t)
-  | mul4x (z x y m n0)
-      (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
-      (hk : 8 ≤ m.length) (hw : m.length < 2 ^ 32) :
-      RsaMontLinked (mul4xCall z x y m n0)
-  | sqrx8x (z x m n0 t)
-      (hz : z.length = m.length) (hx : x.length = m.length)
-      (hk : 8 ≤ m.length) (hw : m.length < 2 ^ 29) :
-      RsaMontLinked (sqrx8xCall z x m n0 t)
-  | sqr8x (z x m n0)
-      (hz : z.length = m.length) (hx : x.length = m.length)
-      (hk : 8 ≤ m.length) (hw : m.length < 2 ^ 29) :
-      RsaMontLinked (sqr8xCall z x m n0)
-  | power5 (z table m n0 i)
-      (hz : z.length = m.length) (ht : table.length = m.length)
-      (hk : 8 ≤ m.length) (hd : m.length % 8 = 0) (hw : m.length < 2 ^ 27) :
-      RsaMontLinked (power5Call z table m n0 i)
-  | powerx5 (z table m n0 i token)
-      (hz : z.length = m.length) (ht : table.length = m.length)
-      (hk : 8 ≤ m.length) (hd : m.length % 8 = 0) (hw : m.length < 2 ^ 29) :
-      RsaMontLinked (powerx5Call z table m n0 i token)
   | rsazNorm2red (t r a) :
       RsaMontLinked (rsazNorm2redCall t r a)
   | rsazRed2norm (t r a) :
