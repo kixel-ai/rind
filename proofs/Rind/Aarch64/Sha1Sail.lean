@@ -19,24 +19,24 @@ result. `hw_constant_time` and `nohw_constant_time` state each routine's
 leakage.
 -/
 
-open Aeneas Aeneas.Std Result VG ArmPilot ArmPilot.Routine rind.spec rind.abi rind.aarch64.aapcs64
+open Aeneas Aeneas.Std Result VG ArmPilot ArmPilot.Routine rind.spec rind.abi rind.aarch64.model
 
 namespace rind.aarch64.sha1
 open rind.aarch64.sha1Nohw (digest expected)
 
 /-! ## Loaded words -/
 
-theorem LoadedCode.fetch {im : Image} {ws : List (BitVec 32)} {rs p} (h : LoadedCode im ⟨some (ws.map (·.toNat), rs)⟩ p)
+theorem LoadedCode.fetch {im : ArmPilot.Routine.Image} {ws : List (BitVec 32)} {rs p} (h : LoadedCode im ⟨some (ws.map (·.toNat), rs)⟩ p)
     {i : Nat} (hi : i < ws.length) (plain : rs.find? (·.off == 4 * i) = none) :
     im.fetch (p + BitVec.ofNat 64 (4 * i)) = ws[i]? := by
   have := h.plain i ws[i].toNat (by simp [site, List.getElem?_eq_getElem hi, plain])
   rw [pc_eq] at this
   rw [this, List.getElem?_eq_getElem hi, BitVec.ofNat_toNat, BitVec.setWidth_eq]
 
-theorem nohw_placed {im : Image} {p : Addr} (h : LoadedCode im nohwObject p) : sha1Nohw.Placed im.direct p :=
+theorem nohw_placed {im : ArmPilot.Routine.Image} {p : Addr} (h : LoadedCode im nohwObject p) : sha1Nohw.Placed im.direct p :=
   fun _ hi => LoadedCode.fetch h hi rfl
 
-theorem hw_placed {im : Image} {p : Addr} (h : LoadedCode im hwObject p) :
+theorem hw_placed {im : ArmPilot.Routine.Image} {p : Addr} (h : LoadedCode im hwObject p) :
     sha1Hw.Placed im.direct p (im.symbols tableName) := by
   obtain ⟨hi, lo, pair, fetchHi, fetchLo⟩ := h.address 2 .x4 tableName 0 (by constructor <;> rfl)
   rw [show im.symbols tableName + BitVec.ofNat 64 0 = im.symbols tableName from BitVec.add_zero _,
@@ -55,6 +55,11 @@ theorem hw_placed {im : Image} {p : Addr} (h : LoadedCode im hwObject p) :
   refine LoadedCode.fetch h hi' ?_
   have : ¬ 8 = 4 * i ∧ ¬ 12 = 4 * i := by omega
   simp [sha1Hw.relocs, this]
+
+theorem nohw_released : object release.sha1.sha1_block_data_order_nohw.body = nohwObject := by release_words
+theorem hw_released : object release.sha1.sha1_block_data_order_hw.body = hwObject := by release_words
+theorem hw_statics : release.sha1.sha1_block_data_order_hw.statics.map (fun t => (t.symbol, t.bytes)) =
+    [(tableName, le sha1Hw.constants)] := by decide +kernel
 
 /-! ## The arguments -/
 
@@ -132,7 +137,7 @@ theorem nohw_spec (state : Std.Array U32 5#usize) (bs : Slice U8) (hm : bs.lengt
     (hs : bs.length < 2 ^ 63) :
     low.aarch64.sha1.compress_nohw state bs ⦃ r =>
       words r.val = (blocks 64 (bv bs.val)).foldl spec.sha1.compress (words state.val) ⦄ := by
-  refine aapcs64_call.sha1 (.sha1Nohw state bs hs (by omega)) _ ?_
+  refine ((aapcs64_call.sha1 (.sha1Nohw state bs hs (by omega))).words nohw_released) _ ?_
   rintro s ⟨loaded, held⟩
   have args := shaCall.Args.of (h := held) rfl hm hs
   obtain ⟨b, run, post⟩ := sha1Nohw.contract (nohw_placed loaded) s.cpu rfl (nohw_pre args hn hm hs)
@@ -142,10 +147,10 @@ theorem hw_spec (c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 5#usi
     (hm : bs.length % 64 = 0) (hn : 0 < bs.length) (hs : bs.length < 2 ^ 63) :
     low.aarch64.sha1.compress_hw c state bs ⦃ r =>
       words r.val = (blocks 64 (bv bs.val)).foldl spec.sha1.compress (words state.val) ⦄ := by
-  refine aapcs64_call.sha1 (.sha1Hw c state bs hs (by omega)) _ ?_
+  refine ((aapcs64_call.sha1 (.sha1Hw c state bs hs (by omega))).words hw_released) _ ?_
   rintro s ⟨loaded, held⟩
   have args := shaCall.Args.of (h := held) rfl hm hs
-  obtain ⟨-, constants, apart⟩ := shaCall.table_held (sym := tableName) (ws := sha1Hw.constants) rfl held
+  obtain ⟨-, constants, apart⟩ := shaCall.table_held (sym := tableName) (ws := sha1Hw.constants) hw_statics held
   rw [shaCall.owned (state := state) (blocks := bs) rfl] at apart
   obtain ⟨b, run, post⟩ :=
     sha1Hw.contract (hw_placed loaded) s.cpu rfl (hw_pre args hn hm hs constants (apart _ (.head _)))

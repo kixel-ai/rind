@@ -32,20 +32,18 @@
   48. The routines start their own Mach-O sections, aligned to 32 bytes for
   CTR and 16 for CBC. `admin/apple-bytes` checks them against the Linux
   objects that `Rind/X86_64/AesModesLow.lean`'s theorems cover.
-- `x86_64/sha256_compress_blocks_shaext.ml` and
-  `x86_64/sha256_finish_shaext.ml`: `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT`
-  and `SHA256_FINISH_SHAEXT_CORRECT`, rind's proofs that the blocks in
-  `low::x86_64::sha256::sha256_compress_blocks_shaext` and
-  `sha256_finish_shaext`, its routines for the SHA extensions, compute
-  s2n-bignum's FIPS 180-4 spec, `sha256_hash_blocks`. The first stores it to
-  the state over its blocks, any number of them. The second leaves the
-  digest's bytes in xmm2 and xmm1, over its blocks and then the padded block,
-  or two, that it builds from the tail's whole 16-byte lanes in memory, the
-  lane where the message ends as r10 and r11, and the length's word in r8.
-  Both run one round body, which `x86_64/sha256_shaext_rounds.ml` proves
-  once, `SHA256_SHAEXT_ROUNDS_CORRECT`. They read the round constants and
-  the byte-swap mask through rcx from the static `low::x86_64::sha256::K`,
-  whose bytes `admin/prove` extracts and the proof checks against FIPS
-  180-4's. `Rind/X86_64/Sha256Shaext.lean` derives both wrapper contracts and
-  proves that the finish's padding, plain Rust above its block, builds the
-  block, or two, that FIPS 180-4 pads.
+- `x86_64/sha256_finish_shaext.ml`: `SHA256_FINISH_SHAEXT_CORRECT`, rind's
+  proof that the block in `low::x86_64::sha256::sha256_finish_shaext`, its
+  finish for the SHA extensions, computes s2n-bignum's FIPS 180-4 spec,
+  `sha256_hash_blocks`. It leaves the digest's bytes in xmm2 and xmm1, over
+  its blocks and then the padded block, or two, that it builds from the
+  tail's whole 16-byte lanes in memory, the lane where the message ends as
+  r10 and r11, and the length's word in r8. Its round body, which
+  `x86_64/sha256_shaext_rounds.ml` proves once, `SHA256_SHAEXT_ROUNDS_CORRECT`,
+  is also the compression's, whose proof is in Lean
+  ([Kraken](../Foundations/Isa/README.md#linked-routines)). It reads the round
+  constants and the byte-swap mask through rcx from the static
+  `low::x86_64::sha256::K`, whose bytes `admin/prove` extracts and the proof
+  checks against FIPS 180-4's. `Rind/X86_64/Sha256Shaext.lean` derives the
+  wrapper's contract and proves that the finish's padding, plain Rust above its
+  block, builds the block, or two, that FIPS 180-4 pads.

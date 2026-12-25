@@ -13,12 +13,15 @@ four states, `Sha256Sail` lifts it to Arm's Sail model, and
 but the borrow of the states overlaps no input.
 -/
 
-open Aeneas Aeneas.Std Result VG VG.AArch64 rind.abi rind.aarch64.aapcs64 rind.spec
+open Aeneas Aeneas.Std Result VG VG.AArch64 rind.abi rind.aarch64.model rind.spec
 namespace rind.aarch64.sha256x4
 
 abbrev States := Std.Array (Std.Array U32 8#usize) 4#usize
 
-theorem statics : staticBytes (registered_statics% "rind::low::aarch64::sha256x8::sha256_compress_x4") =
+theorem released : object release.sha256x8.sha256_compress_x4.body =
+    ⟨Rind.AArch64.function Rind.AArch64.Sha256x4.prog⟩ := by release_words
+
+theorem statics : release.sha256x8.sha256_compress_x4.statics.map (fun t => (t.symbol, t.bytes)) =
     [(Rind.AArch64.Sha256x4.kName, le s2n.constants)] := by decide +kernel
 
 theorem states_held {m : Mem} {p : Addr} {n : Nat} {states : States} (h : memoryBytes m p n = bytes states) (l : L) :
@@ -79,7 +82,7 @@ theorem sha256_compress_x4_spec (c : low.aarch64.cpu.HaveCryptoExt) (states : St
     low.aarch64.sha256x8.compress_x4 c states b0 b1 b2 b3 ⦃ r => ∀ l : L, words (r.val[l.val]!).val =
       s2n.hashBlocks (fun i => rind.spec.words (((bv ([b0, b1, b2, b3].get l).val).drop (64 * i)).take 64))
         (words (states.val[l.val]!).val) (b0.length / 64) ⦄ := by
-  refine aapcs64_call.sha256 (.sha256X4 c states b0 b1 b2 b3 (by omega) (by omega) (by simp [h1, h2, h3])) _ ?_
+  refine ((aapcs64_call.sha256 (.sha256X4 c states b0 b1 b2 b3 (by omega) (by omega) (by simp [h1, h2, h3]))).sail released) _ ?_
   intro s h
   obtain ⟨own, pre, cnt, held, input⟩ := entry h rfl rfl statics hm hs hn h1 h2 h3
   obtain ⟨t, u, run, post⟩ := sha256_compress_x4_sail.1 s pre
@@ -88,7 +91,7 @@ theorem sha256_compress_x4_spec (c : low.aarch64.cpu.HaveCryptoExt) (states : St
     exact post.mem x (hx (stateR s) (.tail _ (.head _))) (hx (frameR s) (.head _))
   have out : memoryBytes u.vg.mem (s.vg.gpr .x0) _ = bytes r := (List.append_nil _).symm.trans (Eq.symm out)
   rw [← states_held out l, post.state, hashes, held, show (s.vg.gpr .x5).toNat = _ from cnt]
-  refine sha256hw.hashBlocks_congr _ fun i hi => ?_
+  refine s2n.hashBlocks_congr _ fun i hi => ?_
   have size : (bv ([b0, b1, b2, b3].get l).val).length = b0.length := by
     rw [bv_length]; fin_cases l <;> first | rfl | assumption
   rw [inputBlocks, cnt, ite_eq_left hi, atBlock, shaCall.read_block (input l) (by omega)]
