@@ -236,7 +236,7 @@ inputs = [
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
   "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/lean_kem_params.py",
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*", "admin/dalek-closure",
-  "admin/linked-words", "admin/vg-*", "admin/translation-cache.sh", "admin/upstream", "admin/spec-tests/check-core-models",
+  "admin/linked-words", "admin/aarch64-words", "admin/vg-*", "admin/translation-cache.sh", "admin/upstream", "admin/spec-tests/check-core-models",
   "admin/test-lean-dependencies",
 ]
 run = "sh/dispatch.sh task bench"
@@ -295,6 +295,7 @@ paths = ["docs/audit/overview.md", "Cargo.lock", "**/Cargo.toml", ".github/workf
 inputs = [
   ".gitignore",
   "**/.gitignore",
+  "admin/aarch64-words",
   "admin/assembly-wrapper-bindings",
   "admin/wrapper-abi/",
   "admin/hol-axioms",

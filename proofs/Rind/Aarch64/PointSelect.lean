@@ -167,18 +167,25 @@ theorem bignum_aff_point_select_p521_spec (z : Std.Array U64 18#usize)
     low.aarch64.bignum_point_select.bignum_aff_point_select_p521 z table index ⦃ r =>
       r.val = tableRow 18 table.val index.val ⦄ := by
   have len : table.val.length = 288 := size
-  refine aapcs64_call.pointselect (.pointSelect z table index (by omega) size) _ ?_
+  refine ((aapcs64_call.pointselect (.pointSelect z table index (by omega) size)).sail
+    (prog := Rind.AArch64.PointSelect.prog)) _ ?_
   rintro s ⟨⟨⟨regs, -, -⟩, -, -, -⟩, rd, wr⟩
-  simp only [List.forall_mem_cons, Arg.At] at regs
+  let args : List (VG.AArch64.Reg × Arg) := [(.x0, .refMut (bytes z)), (.x1, .ref (bytes table)),
+    (.x2, .imm (index.bv.setWidth 64))]
+  change ∀ a ∈ args, a.2.At s.vg.mem (s.vg.gpr a.1) at regs
+  change s.vg.rd = refs args s.vg.gpr ++ [] at rd
+  simp only [args, List.forall_mem_cons, Arg.At] at regs
   obtain ⟨-, ⟨src, -⟩, idx, -⟩ := regs
-  simp only [refs, List.filterMap_cons, List.filterMap_nil, slice_length, bytes_length, size_u64, size_array,
-    aapcs64.CallDesc.tables, List.map_nil, List.append_nil, len] at rd
-  obtain ⟨t, u, run, post⟩ := pointSelect.sail.1 () s
-    ⟨rd, by rw [wr]; simp [Operands.owned, refMuts, pointSelect.out]⟩
-  refine ⟨t, u, run, .of post.frame (show ∀ r ∈ pointSelect.gs, r ∈ aapcs64.volatile by decide)
-    (show ∀ r ∈ pointSelect.vs, r ∈ aapcs64.volatileV by decide) (by decide) fun x hx => ?_, fun r out => ?_⟩
-  · exact post.mem x (hx _ (by simp [Operands.owned, refMuts, pointSelect.out]))
-  change bytes r = memoryBytes _ _ _ ++ [] at out
+  simp only [args, refs, List.filterMap_cons, List.filterMap_nil, slice_length, size_u64, List.append_nil,
+    len] at rd
+  have own : pointSelect.out s ∈ s.vg.wr := by
+    rw [wr]
+    exact List.mem_cons_of_mem _ (show pointSelect.out s ∈ refMuts args s.vg.gpr by simp [args, refMuts, pointSelect.out])
+  obtain ⟨t, u, run, post⟩ := pointSelect.sail.1 () s ⟨rd, own⟩
+  refine ⟨t, u, run, .of post.frame (show ∀ r ∈ pointSelect.gs, r ∈ model.volatile by decide)
+    (show ∀ r ∈ pointSelect.vs, r ∈ model.volatileV by decide) (by decide) fun x hx => ?_, fun r out => ?_⟩
+  · exact post.mem x (hx _ (wr ▸ own))
+  change bytes r = memoryBytes u.vg.mem (s.vg.gpr .x0) _ ++ [] at out
   rw [List.append_nil] at out
   have out := read_words out.symm
   have hidx : pointSelect.index s = index.val := by
