@@ -4,12 +4,6 @@
 
 Rind-authored specs awaiting external grounding, unaudited until a proof shows each equal to an audited spec ([spec-grounding](/quest/m2/tcb/spec-grounding/README.md)):
 
-- [`Rind.Argon2.BlakeSpec`](../Rind/Argon2/BlakeSpec.lean), RFC 7693's BLAKE2b streaming invariant: `Rind.Argon2.Hashes`
-- [`Rind.Argon2.BlockSpec`](../Rind/Argon2/BlockSpec.lean), RFC 9106's compression function G: every definition
-- [`Rind.Argon2.HashSpec`](../Rind/Argon2/HashSpec.lean), RFC 9106's H0 and variable-length hash H': every definition
-- [`Rind.Argon2.MixingSpec`](../Rind/Argon2/MixingSpec.lean), RFC 9106's BlaMka permutation P: `Rind.Argon2.blaMka`, `Rind.Argon2.modifiedAdd`, `Rind.Argon2.permute`
-- [`Rind.Argon2.Spec`](../Rind/Argon2/Spec.lean), RFC 9106's Argon2id indexing and input lengths: every definition
-- [`Rind.Argon2.TraversalSpec`](../Rind/Argon2/TraversalSpec.lean), RFC 9106's memory traversal and tag: every definition
 - [`Rind.Der.EcdsaSig`](../Rind/Der/EcdsaSig.lean), X.690's DER of ECDSA signatures: every definition
 - [`Rind.Der.Keys`](../Rind/Der/Keys.lean), X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers: every definition
 - [`Rind.Der.Oid`](../Rind/Der/Oid.lean), X.690's DER of object identifiers: every definition

@@ -320,7 +320,7 @@ this one faster there, so the cores below keep their exposure:
 
   Nothing repeats the second, so a change to code only it reached may add
   such a branch unseen: RSA's integers (`PosInt`), CRT, and padding checks,
-  ML-DSA's signing loop, ML-KEM's noise sampling, Argon2id, and the rest of
+  ML-DSA's signing loop, ML-KEM's noise sampling, and the rest of
   `rind::mid` and `rind::high`. On 32-bit RISC-V nothing has checked those at
   all. Neither check covers another compiler, `opt-level`, or LTO setting, nor
   `riscv32imc`, which is `riscv32imac` without its atomics.

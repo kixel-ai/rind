@@ -112,7 +112,7 @@ const defense: Group[] = [
 	},
 	{
 		name: "Constant time",
-		lead: "No branch, memory address or variable-time instruction may depend on a secret, except Argon2id's data-dependent addressing, which RFC 9106 specifies.",
+		lead: "No branch, memory address or variable-time instruction may depend on a secret.",
 		tools: [
 			{ name: "Valgrind", href: "https://valgrind.org/", role: "fails any test whose branches or addresses depend on a marked secret (ctgrind)" },
 			{ name: "BINSEC", href: "https://github.com/binsec/binsec", role: "explores each harness symbolically, for every secret value at once" },

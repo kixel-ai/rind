@@ -13,5 +13,4 @@ BAIF's [vector iterator contract](../curve25519-dalek/ForHumans/Specs/External/A
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Argon2`: `Block`, `FunsExternal`, `Wipe`
 - `Rind`: `Hide`

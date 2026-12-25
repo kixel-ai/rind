@@ -4,7 +4,6 @@ mod aead;
 mod ct;
 mod high {
     mod agreement;
-    mod argon2;
     mod constant_time;
     mod digest;
     mod hkdf;

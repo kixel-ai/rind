@@ -24,13 +24,12 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
   stays in HOL Light.
 - `admin/linked-words` checks the image assumptions against rind's own link.
 
-`aapcs64_call.rsamont`, `aes`, `aesgcm`, `aesgcmshort`, `argon2`, `ghashneon`,
+`aapcs64_call.rsamont`, `aes`, `aesgcm`, `aesgcmshort`, `ghashneon`,
 `ghashpmull`, `pointselect`, `compare`, `mixadd`, `mldsa`, `chacha20poly1305`,
 `sha1`, `sha256` and `vpaes` read Sail runs, and the generated `ct_compare_bytes`
 axiom comes from them. RindIsa's instruction semantics are no longer trusted for
 RSA's Montgomery products, the eight-way AES-192-GCM kernels, short AES-GCM
-messages, aws-lc's VPAES key setup, single blocks, CTR and CBC, Argon2's
-compressors, either GHASH's key setup and block hashing (`gcm_init_*` and
+messages, aws-lc's VPAES key setup, single blocks, CTR and CBC, either GHASH's key setup and block hashing (`gcm_init_*` and
 `gcm_ghash_*`), P-521's comb row select (`bignum_aff_point_select_p521_neon`),
 the P-256 and P-384 mixed additions, ML-DSA's three inner products, the
 comparisons behind `ct_equal`, aws-lc's NEON ChaCha20-Poly1305, or any SHA-256

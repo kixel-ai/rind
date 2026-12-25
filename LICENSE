@@ -34,25 +34,6 @@ Graviola <https://github.com/ctz/graviola>
   License: Apache-2.0 OR ISC OR MIT-0, the same choice as rind's own code.
   Graviola has no NOTICE file.
 
-Argon2's reference implementation <https://github.com/P-H-C/phc-winner-argon2>
-
-  What: rind/src/low/x86_64/argon2.rs, argon2_avx512.rs, and
-  argon2_ssse3.rs, Rust ports of its AVX2, AVX-512F, and SSSE3 BlaMka
-  rounds, blamka-round-opt.h.
-  Copyright 2015 Daniel Dinu, Dmitry Khovratovich, Jean-Philippe
-  Aumasson, and Samuel Neves
-  License: CC0-1.0 OR Apache-2.0, taken under CC0-1.0, so the port
-  carries rind's own license.
-
-libsodium <https://github.com/jedisct1/libsodium>
-
-  What: rind/src/low/aarch64/argon2.rs, an AArch64 assembly port of its NEON
-  Argon2 fill, blamka-round-neon.h and argon2-fill-block-neon.c, which
-  port the reference implementation's SSSE3 rounds.
-  Copyright (c) 2013-2026 Frank Denis
-  License: ISC; argon2-fill-block-neon.c is CC0-1.0, as the reference's
-  code is. libsodium has no NOTICE file.
-
 s2n-bignum <https://github.com/awslabs/s2n-bignum>
 
   What: the files under rind/src/low/x86_64 and rind/src/low/aarch64
@@ -116,7 +97,6 @@ HACL* <https://github.com/hacl-star/hacl-star>, Vale
   associated spec, and proofs/Rind/HaclAes.lean HACL*'s specs/Spec.AES.fst,
   Spec.Agile.Cipher and Spec.Agile.CTR, with the lib/ and Spec.GaloisField
   parts they use,
-  proofs/Rind/Argon2/HaclBlake2.lean HACL*'s specs/Spec.Blake2.fst, and
   proofs/Rind/HaclEd25519.lean HACL*'s specs/Spec.Ed25519.fst,
   proofs/Rind/HaclHpke.lean HACL*'s specs/Spec.Agile.HPKE.fst and .fsti, and
   proofs/Rind/HaclP256.lean HACL*'s specs/Spec.P256.fst and part of
@@ -705,7 +685,6 @@ Copyright (c) 2014, Google Inc.
 Copyright (c) 2015, CloudFlare Ltd.
 Copyright (c) 2019, Google Inc.
 Copyright (c) 2020, CloudFlare Ltd.
-Copyright (c) 2013-2026 Frank Denis
 Copyright (c) The mlkem-native project authors
 Copyright (c) The mldsa-native project authors
 

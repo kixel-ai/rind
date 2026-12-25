@@ -11,9 +11,6 @@ pub(crate) mod aes_gcm_vaes;
 pub(crate) mod aes_gcm_vg;
 #[path = "../generic/aes_nohw.rs"]
 pub(crate) mod aes_nohw;
-pub(crate) mod argon2;
-pub(crate) mod argon2_avx512;
-pub(crate) mod argon2_ssse3;
 pub(crate) mod avx_ifma;
 pub(crate) mod bignum_add;
 pub(crate) mod bignum_add_p256;

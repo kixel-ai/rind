@@ -4,7 +4,6 @@ public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 public import Rind.X86_64.AesOps.AssemblyExternal
 public import Rind.X86_64.AffineBinding
-public import Rind.X86_64.Argon2.AssemblyExternal
 public import Rind.X86_64.ChaCha20Ssse3Binding
 public import Rind.X86_64.FunsExternal
 public import Rind.X86_64.KeccakLanesExternal
@@ -280,31 +279,6 @@ def ghashCall (xi : Std.Array U8 16#usize) (table : Std.Array (Std.Array U8 16#u
       ("rind::low::x86_64::ghash_ssse3_x86_64::LOW4_MASK", 16)]
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
-def argon2SetCall (x y : Std.Array U64 128#usize) :=
-  CallDesc.call (low.x86_64.argon2_avx512.set x y)
-    (registered_program% "rind::low::x86_64::argon2_avx512::compress_avx512_asm") {
-    args := [(.rdi, .out 1024 64), (.rsi, .ref (bytes x) 64), (.rdx, .ref (bytes y) 64), (.rcx, .imm 0)]
-    stack := 2119
-    clobbers := volatile
-    low := true
-    high := true
-    masks := true
-    ret := true
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
-def argon2XorCall (x y out : Std.Array U64 128#usize) :=
-  CallDesc.call (low.x86_64.argon2_avx512.xor x y out)
-    (registered_program% "rind::low::x86_64::argon2_avx512::compress_avx512_asm") {
-    args := [(.rdi, .refMut (bytes out) 64), (.rsi, .ref (bytes x) 64), (.rdx, .ref (bytes y) 64),
-      (.rcx, .imm 1)]
-    stack := 2119
-    clobbers := volatile
-    low := true
-    high := true
-    masks := true
-    ret := true
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
 def nohwCall (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length) (hx : x.length = m.length)
     (hy : y.length = m.length) (hm : m.length < 2 ^ 29) :=
   CallDesc.call (low.x86_64.mont.nohw_call z x y m n0)
@@ -529,10 +503,6 @@ inductive Sha512Linked : {α : Type} → [Layout α] → kraken.Call α → Prop
 inductive GhashLinked : {α : Type} → abi.Call asm.I α → Prop where
   | ghash (xi table input) (hinput : 16 * input.length < 2 ^ 63) :
       GhashLinked (ghashCall xi table input hinput)
-
-inductive Argon2Avx512Linked : {α : Type} → abi.Call asm.I α → Prop where
-  | argon2Set (x y) : Argon2Avx512Linked (argon2SetCall x y)
-  | argon2Xor (x y out) : Argon2Avx512Linked (argon2XorCall x y out)
 
 inductive MontLinked : {α : Type} → abi.Call asm.I α → Prop where
   | nohw (z x y m n0) (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)

@@ -31,7 +31,6 @@ glue!(drop_aead_sealer, SIZE_AEAD_SEALER, rind::aead::Sealer<'static>);
 glue!(drop_gcm_key, SIZE_GCM_KEY, rind::aead::gcm::Key);
 glue!(drop_quic_header_protection_key, SIZE_QUIC_HEADER_PROTECTION_KEY, rind::aead::quic::HeaderProtectionKey);
 glue!(drop_agreement_scalar, SIZE_AGREEMENT_SCALAR, rind::agreement::Scalar);
-glue!(drop_argon2_secret, SIZE_ARGON2_SECRET, rind::argon2::Secret);
 glue!(drop_aes, SIZE_AES, rind::cipher::Aes);
 glue!(drop_aes_cbc_decrypting_key, SIZE_AES_CBC_DECRYPTING_KEY, rind::cipher::AesCbcDecryptingKey);
 glue!(drop_aes_cbc_encrypting_key, SIZE_AES_CBC_ENCRYPTING_KEY, rind::cipher::AesCbcEncryptingKey);

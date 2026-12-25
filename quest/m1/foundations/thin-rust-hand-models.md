@@ -4,15 +4,15 @@
 
 Eliminate or shrink the remaining non-SIMD LLM-written Rust hand-models listed in `admin/lean_foundations.py` (`SlhDsaGlue.lean`, `SlhDsaShake.lean`, `GcmStreamModel.lean`, `ChaChaSealerModel.lean`, `X86_64/VpaesModel.lean`, `Aarch64/NeonModel.lean`, and `Mcu/Poly1305Model.lean`) by isolating untranslatable lines into tiny `#[inline(always)]` Rust helpers, rewriting `zip` loops, and binding assembly entry states so Aeneas translates the surrounding logic within `AGENTS.md`'s 20% threshold, and differentially fuzz every remaining executable hand-model against compiled Rust.
 
-Non-goals: refactoring `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels, their `__m128i` key/wrapper models (`X86_64/{VgAesGcmModel,VaesKeyModel}.lean`), or adopting SymCrypt Lean intrinsic axioms—those kernels and `Simd.lean`/`Argon2Simd.lean` are retired by moving them to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md). Argon2's raw-pointer memory model (`Argon2/FunsExternal.lean:279-327`) stays listed in `COMPUTING_HAND_MODELS` until Aeneas supports raw pointers ([aeneas-fn-pointers](/quest/m4/aeneas-fn-pointers.md)).
+Non-goals: refactoring `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels, their `__m128i` key/wrapper models (`X86_64/{VgAesGcmModel,VaesKeyModel}.lean`), or adopting SymCrypt Lean intrinsic axioms—those kernels and `Simd.lean` are retired by moving them to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md).
 
 ## Plan
 
 Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ non-trivial LLM-written Rust hand-models and SIMD intrinsic models force `?` until thinned/eliminated or audited, while trivial quote-checked Aeneas dispatch shims stay documented on `/rigor#foundations` (amended by the 2026-12-22 `✓` audit, [signed foundations](/CONTRIBUTING.md#signed-foundations): reached dispatch shims require hash-pinned sign-off in `HUMAN_REVIEWED_FOUNDATIONS`; originally rejected: allowing large hand-models under `✓`; blocking `✓` on trivial dispatch shims).
 
-Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIMD Rust hand-models and drop the SymCrypt Lean intrinsic-axiom path so it does not duplicate [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md), which replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, and `Neon.lean` (rejected: keeping SymCrypt intrinsic axioms as an interim bridge).
+Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIMD Rust hand-models and drop the SymCrypt Lean intrinsic-axiom path so it does not duplicate [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md), which replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean` and `Neon.lean` (rejected: keeping SymCrypt intrinsic axioms as an interim bridge).
 
-Decided 2026-12-22 (maintainer, [PR #2527](https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276)): ✅ remove computing hand models where possible within `AGENTS.md`'s 3% speed budget (bind aarch64 AES's proven assembly, rewrite `Nonce::from_sequence` without `zip`, restructure the ChaCha20-Poly1305 streaming sealer like Slice 10's AES-GCM sealer, bind `hashValue`), keep `set_row` in `simd-to-asm`, and keep Argon2's raw-pointer memory listed in `COMPUTING_HAND_MODELS` until Aeneas supports raw pointers (rejected: only listing them; splitting modules into separate files; Close).
+Decided 2026-12-22 (maintainer, [PR #2527](https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276)): ✅ remove computing hand models where possible within `AGENTS.md`'s 3% speed budget (bind aarch64 AES's proven assembly, rewrite `Nonce::from_sequence` without `zip`, restructure the ChaCha20-Poly1305 streaming sealer like Slice 10's AES-GCM sealer, bind `hashValue`), and keep `set_row` in `simd-to-asm` (rejected: only listing them; splitting modules into separate files; Close).
 
 Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/aeneas/pull/1#issuecomment-7960895184)): ✅ wait for upstream to fix [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642) before retiring `KemModel` and `XWingModel`, since a translator patched by our own agents would weaken trust in every proof (rejected: reviewing that patch and publishing a release of it for the four hosts). Slice 19 retired both without a patched translator by changing rind's traits instead.
 
@@ -24,15 +24,11 @@ Decided 2026-12-25 (maintainer): ✅ retire `KemModel` and `XWingModel` now, wit
 
 ### Progress in [the first slice](https://github.com/kixel-ai/rind/pull/2179)
 
-- Landed Aeneas translations for x86 AES round-key slices, GHASH byte reversal, power lookup and multiplication by H, both parallel SHA-256 constant tables, and the AVX2 transpose, plus compiled differential checks in `admin/spec-tests` covering AES-NI/bitsliced GCM, incremental GCM, bitsliced CBC, parallel SHA-256, layouts, shuffles, Argon2, point selection, RSA gather, and MCU memory operations. Differential coverage alone does not retire a hand model; all remaining SIMD intrinsic and kernel-loop work moved to [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md) on 2026-12-18.
+- Landed Aeneas translations for x86 AES round-key slices, GHASH byte reversal, power lookup and multiplication by H, both parallel SHA-256 constant tables, and the AVX2 transpose, plus compiled differential checks in `admin/spec-tests` covering AES-NI/bitsliced GCM, incremental GCM, bitsliced CBC, parallel SHA-256, layouts, shuffles, point selection, RSA gather, and MCU memory operations. Differential coverage alone does not retire a hand model; all remaining SIMD intrinsic and kernel-loop work moved to [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md) on 2026-12-18.
 
 ### Progress in [the second slice](https://github.com/kixel-ai/rind/pull/2195)
 
 - Landed Aeneas translations for aarch64 `Ghash::add`'s PMULL path (`one_block`, `eight_blocks`, `_mul_h`, `_mul8`), shrinking `Aarch64/AesGcmModel.lean` by ~200 lines (`GhashPmull.lean`). The rest of that model is gone since [the short path became assembly](https://github.com/kixel-ai/rind/pull/2539).
-
-### Progress in [the third slice](https://github.com/kixel-ai/rind/pull/2248)
-
-- Retired `Argon2/ScalarModel.lean`. Aeneas translates the scalar compression and accumulation, including the word XORs and permutation. Lean proves both output modes against RFC 9106. Only the destination dispatch in `Argon2/Block.lean` and the single-word store to `MaybeUninit` in `Argon2/FunsExternal.lean` remain quote-checked for the scalar kernel.
 
 ### Progress in [the fourth slice](https://github.com/kixel-ai/rind/pull/2294)
 
@@ -83,7 +79,7 @@ Decided 2026-12-25 (maintainer): ✅ retire `KemModel` and `XWingModel` now, wit
 ### Progress in [the fifteenth slice](https://github.com/kixel-ai/rind/pull/2572)
 
 - Retired `Nonce::from_sequence`'s hand model. It XORs the IV's last eight bytes as one big-endian word, which Aeneas translates.
-- `admin/spec-tests` and `admin/spec-fuzz` run these hand models against compiled Rust: digests, HMAC, HKDF, PBKDF2, ChaCha20 header protection, the portable constant-time compares, Argon2's memory, ChaCha20-Poly1305, XChaCha20-Poly1305, RSA loading and verification, and the DER lifts. `poly-words` now runs rind's own cast, not a copy of it. No model disagreed with the Rust, and each case fails on a deliberately broken model. [Hand models](/proofs/docs/hand-models.md#run-against-the-compiled-rust) lists what each request covers, and what stays unrun and why.
+- `admin/spec-tests` and `admin/spec-fuzz` run these hand models against compiled Rust: digests, HMAC, HKDF, PBKDF2, ChaCha20 header protection, the portable constant-time compares, ChaCha20-Poly1305, XChaCha20-Poly1305, RSA loading and verification, and the DER lifts. `poly-words` now runs rind's own cast, not a copy of it. No model disagreed with the Rust, and each case fails on a deliberately broken model. [Hand models](/proofs/docs/hand-models.md#run-against-the-compiled-rust) lists what each request covers, and what stays unrun and why.
 
 ### Progress in [the sixteenth slice](https://github.com/kixel-ai/rind/pull/2585)
 
@@ -106,11 +102,10 @@ Decided 2026-12-25 (maintainer): ✅ retire `KemModel` and `XWingModel` now, wit
 
 - Decided 2026-12-20 (afk, /quest-afk): Keep the three `SlhDsaGlue` modules out of `admin/lean-reviewed` until a full replay can refresh the nine theorem verdicts in `benchmarks/lean-proofs.json` and the six assumed notes in `benchmarks/verified.toml` together. Review `SlhDsaShake` in that pass too. A scoped build cannot publish this evidence.
 - `Mcu/WordCast`'s `words` models a raw pointer cast as a load of each word. It holds the 32-bit half of the portable AES-GCM rows at `?` too, since `AeadDispatch` reaches every AEAD's Rust. Have Aeneas translate the load, or keep the other AEADs out of what the AES-GCM theorems state.
-- Most other models still unrun reach assembly, which Lean only declares, so running them needs an executable model of each routine, as `argon-block` has for the Argon2 kernels.
-- Owned elsewhere: Argon2's raw-pointer memory (`Argon2/FunsExternal.lean:279-327`) stays listed in `COMPUTING_HAND_MODELS` until Aeneas supports raw pointers ([aeneas-fn-pointers](/quest/m4/aeneas-fn-pointers.md)).
+- Most other models still unrun reach assembly, which Lean only declares, so running them needs an executable model of each routine.
 
 ## Related
 
-- [Retire Rust SIMD intrinsic models and enforce asm-only low SIMD](/quest/m1/foundations/simd-to-asm/README.md) - replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, `Neon.lean`, and the SIMD kernel hand-models
-- [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - tracks the upstream Aeneas issues that retire the remaining non-computing API wrappers and Argon2's raw-pointer memory
+- [Retire Rust SIMD intrinsic models and enforce asm-only low SIMD](/quest/m1/foundations/simd-to-asm/README.md) - replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Neon.lean`, and the SIMD kernel hand-models
+- [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - tracks the upstream Aeneas issues that retire the remaining non-computing API wrappers
 - [Quarantine Rind's proof foundations under proofs/Foundations/](/quest/m1/foundations/quarantine-layout.md) - quarantines any remaining models under `proofs/Foundations/RustModels/`

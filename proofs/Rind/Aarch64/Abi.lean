@@ -46,8 +46,6 @@ axiom aapcs64_call.aesgcm {α} {c : aapcs64.Call α} :
     AesGcmLinked c → abi.Sound c
 axiom aapcs64_call.aesgcmshort {α} {c : aapcs64.Call α} :
     AesGcmShortLinked c → abi.Sound c
-axiom aapcs64_call.argon2 {α} {c : aapcs64.Call α} :
-    Argon2Linked c → abi.Sound c
 axiom aapcs64_call.ghashneon {α} {c : aapcs64.Call α} :
     GhashNeonLinked c → abi.Sound c
 axiom aapcs64_call.ghashpmull {α} {c : aapcs64.Call α} :
