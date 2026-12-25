@@ -42,7 +42,7 @@ Rind.Argon2Neon Funs FunsExternal Types TypesExternal
 Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNohw
 Rind.Armv7 AesSpec Blockwise ChaCha20 ChaCha20Poly1305 ChaCha20Poly1305Api Curve25519 DerLink
 Rind.Armv7 DigestAlgorithm DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Entry Funs FunsExternal
-Rind.Armv7 Hmac HmacApi HmacDispatch KeyLoad Md5 P256 P256Agreement
+Rind.Armv7 GcmSealer Hmac HmacApi HmacDispatch KeyLoad Md5 P256 P256Agreement
 Rind.Armv7 P256Decompress P256Dispatch P256Ecdsa P256Field P256Scalar P256Signature P384Agreement P384Decompress
 Rind.Armv7 P384Dispatch P384Ecdsa P384Field P384Keygen P384Scalar P384Signature P521 P521Agreement P521Dispatch
 Rind.Armv7 P521Ecdsa P521Keygen P521Msm P521Scalar P521Signature Poly1305 Poly1305Encoding
@@ -61,11 +61,11 @@ Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Exec Aes AesInverse ChaCha Clmul Ed25519 Fips512 Gf128 HashSpec HpkeSpec Keccak Nist Prelude Rsa
 Rind.Exec S2nChaCha20Poly1305 S2nSha256 S2nSha512 Sha2 Sha3 SlhDsa Vale
 Rind.Hacl RsaPss
-Rind.Mcu Blockwise ChaCha20 DigestAlgorithm DigestApi DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch
+Rind.Mcu Blockwise ChaCha20 DigestAlgorithm DigestApi DigestDispatch Entry Funs FunsExternal GcmSealer Hmac HmacApi HmacDispatch
 Rind.Mcu Md5 QuicDispatch RsaPublic Sha Sha512 Sha512Context Sha512Entry ShaBlocks Types TypesExternal VgHmac
 Rind.Mcu.Aes Funs Types
 Rind.Mcu.Symmetric Funs Types TypesExternal
-Rind.Portable Blockwise ChaCha20 DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch Entry Funs FunsExternal Hkdf
+Rind.Portable Blockwise ChaCha20 DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch Entry Funs FunsExternal GcmSealer Hkdf
 Rind.Portable Hmac HmacApi HmacDispatch KeccakDispatch Md5 MlDsaApi MlDsaKeyPair MlDsaKeygen MlDsaNatural MlDsaRoutines
 Rind.Portable MlDsaSignApi MlDsaSignFips MlDsaVerify MlDsaVerifyFips MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt
 Rind.Portable MlKemKem MlKemKeygen MlKemLayout MlKemPke MlKemPoly QuicDispatch RsaPublic Sha Sha3 Sha512 Sha512Context

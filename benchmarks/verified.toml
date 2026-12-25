@@ -2913,6 +2913,29 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.
 [[verified]]
 library = "rind"
 theorems = [
+    "rind.armv7.aes_gcm_sealer",
+]
+operations = ["aes128-gcm-sealer/*", "aes256-gcm-sealer/*"]
+arch = "armv7"
+status = "assumed"
+proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition, with AAD under 2^32 bytes. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps and block loops, which call its translations of CTR and GHASH. The proof covers the crypto extension's AES and GHASH, vpaes and NEON GHASH, and bitsliced AES with integer GHASH. It rests on the assembly proofs on rind's AArch32 model, which rind cosimulates against qemu-arm."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/GcmBackend.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.portable.aes_gcm_sealer",
+    "rind.mcu.aes_gcm_sealer",
+]
+operations = ["aes128-gcm-sealer/*", "aes256-gcm-sealer/*"]
+arch = "portable"
+status = "assumed"
+proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition, on both portable widths. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps and block loops, which call its translations of the portable backend's bitsliced AES and integer GHASH. admin/prove copies the armv7 sealer proof for the portable backend and the MCUs."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/GcmBackend.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
     "rind.x86_64.rsa_key_pair_from_pkcs8_spec",
     "rind.x86_64.rsa4096_pkcs1_sha256_sign_spec",
 ]
