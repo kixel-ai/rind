@@ -312,8 +312,75 @@ fn ml_dsa() {
         let mut sig = [0u8; 3309];
         key.sign(msg, &mut sig).unwrap();
         public(&sig);
-        signature::UnparsedPublicKey::new(&signature::ML_DSA_65, &public_key)
-            .verify(msg, &sig)
+        let verifying =
+            signature::ParsedPublicKey::new(&signature::ML_DSA_65, &public_key).unwrap();
+        verifying.verify_sig(msg, &sig).unwrap();
+        key.sign_with_context(msg, b"context", &mut sig).unwrap();
+        public(&sig);
+        signature::PqdsaVerifier::new(&verifying)
+            .unwrap()
+            .verify_with_context(msg, b"context", &sig)
             .unwrap();
     }
+
+    let key = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &seed).unwrap();
+    let exported = key.seed().unwrap();
+    public(exported.as_ref());
+    assert_eq!(exported.as_ref(), [0x33; 32]);
+}
+
+/// An ECDSA key pair loaded again from its own scalar, for another algorithm
+/// on its curve.
+#[test]
+fn ecdsa_with_algorithm() {
+    use rind_aws_lc_rs::signature::{
+        ECDSA_P256_SHA256_ASN1_SIGNING, ECDSA_P256_SHA256_FIXED, ECDSA_P256_SHA256_FIXED_SIGNING,
+        ECDSA_P521_SHA256_ASN1_SIGNING, ECDSA_P521_SHA512_FIXED, ECDSA_P521_SHA512_FIXED_SIGNING,
+        EcdsaKeyPair, KeyPair, UnparsedPublicKey,
+    };
+
+    let rng = rind_aws_lc_rs::rand::SystemRandom::new();
+    for (first, second, verifying) in [
+        (
+            &ECDSA_P256_SHA256_ASN1_SIGNING,
+            &ECDSA_P256_SHA256_FIXED_SIGNING,
+            &ECDSA_P256_SHA256_FIXED,
+        ),
+        (
+            &ECDSA_P521_SHA256_ASN1_SIGNING,
+            &ECDSA_P521_SHA512_FIXED_SIGNING,
+            &ECDSA_P521_SHA512_FIXED,
+        ),
+    ] {
+        let key = EcdsaKeyPair::generate(first).unwrap();
+        let key = key.with_algorithm(second).unwrap();
+        let signature = key.sign(&rng, b"message").unwrap();
+        public(signature.as_ref());
+        UnparsedPublicKey::new(verifying, key.public_key().as_ref())
+            .verify(b"message", signature.as_ref())
+            .unwrap();
+    }
+}
+
+/// `seal_out_of_place_append` seals the plaintext in the output.
+#[cfg(feature = "alloc")]
+#[test]
+fn seal_append() {
+    let plaintext = [0x42; 40];
+    let key_bytes = [0x24; 16];
+    let seal = || {
+        let nonce = aead::Nonce::assume_unique_for_key([1; 12]);
+        let mut out = b"header".to_vec();
+        aead::TlsRecordSealingKey::new(&aead::AES_128_GCM, aead::TlsProtocolId::TLS13, &key_bytes)
+            .unwrap()
+            .seal_out_of_place_append(nonce, aead::Aad::empty(), &plaintext, &[23], &mut out)
+            .unwrap();
+        out
+    };
+    let expected = seal();
+    secret(&plaintext);
+    secret(&key_bytes);
+    let sealed = seal();
+    public(&sealed[..]);
+    assert_eq!(sealed, expected);
 }

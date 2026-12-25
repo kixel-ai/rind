@@ -110,6 +110,8 @@ p384 = { version = "0.14", default-features = false, features = ["alloc", "ecdh"
 p521 = { version = "0.14", default-features = false, features = ["alloc", "ecdh", "pkcs8"] }
 hmac = "0.13"
 proptest = "1.5.0"
+# Its own `unstable` items, for the tests that cover them.
+rind-aws-lc-rs = { path = ".", default-features = false, features = ["unstable"] }
 ruzstd.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

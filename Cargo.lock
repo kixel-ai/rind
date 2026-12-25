@@ -3397,6 +3397,7 @@ dependencies = [
  "p521",
  "proptest",
  "rind",
+ "rind-aws-lc-rs",
  "ruzstd",
  "serde",
  "serde_json",

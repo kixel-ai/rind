@@ -300,7 +300,7 @@ proptest! {
     fn tls_record_keys(
         tls13 in any::<bool>(),
         aes256 in any::<bool>(),
-        mode in 0..3u8,
+        mode in 0..4u8,
         extra in vec(any::<u8>(), 1..3),
         key in vec(any::<u8>(), 32),
         start in any::<u64>(),
@@ -331,6 +331,12 @@ proptest! {
                     1 => key
                         .seal_in_place_separate_tag(nonce, c::aead::Aad::empty(), &mut in_out)
                         .map(|tag| in_out.extend_from_slice(tag.as_ref())),
+                    // A refused append leaves what the buffer held.
+                    #[cfg(feature = "alloc")]
+                    2 => {
+                        in_out.fill(0x55);
+                        key.seal_out_of_place_append(nonce, c::aead::Aad::empty(), &msg, &extra, &mut in_out)
+                    }
                     // Prefilled outputs show what a refused seal leaves in them.
                     _ => {
                         let mut tail = vec![0x55; extra.len() + algorithm.tag_len()];

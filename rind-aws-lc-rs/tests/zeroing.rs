@@ -129,6 +129,55 @@ fn agreement() {
     assert_eq!(leaked, 0);
 }
 
+/// An ECDSA key pair loaded again for another algorithm on its curve.
+#[test]
+fn ecdsa_with_algorithm() {
+    let scalar: [u8; 32] = distinct(13);
+    let key = agreement::PrivateKey::from_private_key(&agreement::ECDH_P256, &scalar).unwrap();
+    let public_key = key.compute_public_key().unwrap();
+    let leaked = leaks(&scalar, || {
+        let key = signature::EcdsaKeyPair::from_private_key_and_public_key(
+            &signature::ECDSA_P256_SHA256_ASN1_SIGNING,
+            &scalar,
+            public_key.as_ref(),
+        );
+        let key = Box::new(key.unwrap());
+        let fixed = key.with_algorithm(&signature::ECDSA_P256_SHA256_FIXED_SIGNING);
+        let fixed = Box::new(fixed.unwrap());
+        let bin: EcPrivateKeyBin<'static> = fixed.private_key().as_be_bytes().unwrap();
+        assert_eq!(bin.as_ref(), scalar);
+    });
+    assert_eq!(leaked, 0);
+}
+
+/// A refused append leaves no plaintext past the end of the output, which
+/// the caller frees or fills later.
+#[cfg(feature = "alloc")]
+#[test]
+fn refused_append() {
+    use rind_aws_lc_rs::aead::{self, Aad, Nonce};
+
+    let plaintext: [u8; 48] = distinct(17);
+    for protocol in [aead::TlsProtocolId::TLS12, aead::TlsProtocolId::TLS13] {
+        let mut key =
+            aead::TlsRecordSealingKey::new(&aead::AES_128_GCM, protocol, &[7; 16]).unwrap();
+        let mut seal = |out: &mut Vec<u8>| {
+            let nonce = Nonce::assume_unique_for_key([1; 12]);
+            key.seal_out_of_place_append(nonce, Aad::empty(), &plaintext, &plaintext, out)
+        };
+        seal(&mut Vec::new()).unwrap();
+        for capacity in [0, 200] {
+            let leaked = leaks(&plaintext, || {
+                let mut out = Vec::with_capacity(capacity);
+                out.push(1);
+                seal(&mut out).unwrap_err();
+                assert_eq!(out, [1]);
+            });
+            assert_eq!(leaked, 0, "{protocol:?}, {capacity}");
+        }
+    }
+}
+
 /// Raw cipher key bytes, held until a mode expands them.
 #[test]
 fn cipher() {
@@ -224,6 +273,8 @@ fn ml_dsa() {
                 signature::PqdsaKeyPair::from_seed(&signature::ML_DSA_65_SIGNING, &seed).unwrap();
             let _clone = key.clone();
             let _public = key.public_key().clone();
+            let exported = key.seed().unwrap();
+            assert_eq!(exported.as_ref(), seed);
             let _v1 = key.to_pkcs8v1().unwrap();
             let _der: Pkcs8V1Der<'static> = key.private_key().as_der().unwrap();
         });
