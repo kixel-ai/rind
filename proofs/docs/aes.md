@@ -182,7 +182,7 @@ reloads the preceding ciphertext before overwriting it and passes the
 last ciphertext to the next eight-block group or scalar tail.
 
 `Rind/Aarch64/AesSail.lean` lifts all 21 programs through RET to paired
-runs of their loaded words on Arm's Sail model, and shows that two calls
+runs of their loaded words on the `ArmPilot` model, and shows that two calls
 with the same pointers, counts and round count fetch and access the same
 addresses, whatever their keys and data. The programs are proven on the
 unaudited RindIsa model, which ArmPilot refines for these instructions,

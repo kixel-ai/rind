@@ -194,18 +194,18 @@ blocks it has wiped whole and never touches again. The exceptions:
   variant's tags and payload. On every tag of a variant, every path must wipe
   exactly that payload, or free a `Boxed` one's block.
 
-### Drops proven on audited ISAs
+### Drops proven from machine code
 
 [Rind.Drop](../Rind/Drop/) proves the certificates of all 61 entries, `rind::KeyPair`
 among them, of the 8 `box_*` frees and of `rind::KeyPair`'s 8 accessors, from the
-release machine code, on Arm's Sail model (`sail-arm`) and on Kraken.
+release machine code, on the `ArmPilot` model and on Kraken.
 
 `drops` says that an entry called at its symbol returns to its caller with every
 byte of its value zero, or for a `box_*` the pointer it holds, none of the blocks the
 value owned still live, the callee-saved registers and stack pointer kept, and
 all other memory unchanged but the allocator's own, the stack below the caller's
 (up to 128 bytes on aarch64, none of it for 31 entries) and, on x86_64, the cache
-`detect_once` writes. It holds on Sail in any image that links the
+`detect_once` writes. It holds on `ArmPilot` in any image that links the
 functions, and on Kraken in any program and layout that holds them, even where
 LLVM merged two into one. The four `boxed_*` entries leave the pointer they take
 as it was.
@@ -222,7 +222,7 @@ payload's offset are the certificate's.
 
 - **Code**. `{Aarch64,X86_64}Listing.lean`, which [a command writes](#after-a-change-to-the-drop-code),
   hold every accessor and every function an entry reaches: on aarch64
-  its words, which Sail's own decoder reads, and on x86_64 instructions that
+  its words, which `ArmPilot`'s decoder reads, and on x86_64 instructions that
   `Op.directive` gives Kraken's syntax and `Fun.encode` bytes. Both hold their jump tables.
 - **ELF**. [`admin/drop-glue`](../../admin/drop-glue) decodes no instruction. It prints
   the entries, which must be exactly the helper's, their sizes, and every function
@@ -241,7 +241,7 @@ payload's offset are the certificate's.
 - **Paths**. `step` runs one instruction on symbolic registers, flags and stack
   slots, follows a call into the glue's own functions and back, forks on a
   branch or a conditional select, and refuses anything else. `sound` proves
-  that Sail's or Kraken's step does what it says, and `explore` follows every
+  that `ArmPilot`'s or Kraken's step does what it says, and `explore` follows every
   path within a bound on their steps. `agrees` evaluates it in the
   kernel and finds only the certificate's paths.
   On x86_64 the paths wait for each other where the code loads `FEATURES`, and
@@ -268,7 +268,7 @@ payload's offset are the certificate's.
   every block freed or found missing. ML-DSA's public matrix alone is
   marked public, and is freed unwiped.
 - **Wipes**. `zero_bytes`, `zero_bytes_sse2` and `zero_bytes_avx2` are not
-  contracts but proven on Sail and Kraken, from the same programs as below. A
+  contracts but proven on `ArmPilot` and Kraken, from the same programs as below. A
   path may call the AVX2 one only after finding both feature bits.
 - **Premises**. Of the callees only two have contracts. `detect_once` reads CPUID,
   which Kraken lacks: it returns AVX and AVX2, and leaves them in `FEATURES`,
@@ -289,7 +289,7 @@ payload's offset are the certificate's.
   linked image or program and a machine that has just called into it with a value
   that owns every block in its table.
 
-What stays trusted is Sail or Kraken, the ELF reader, LLVM's
+What stays trusted is `ArmPilot` or Kraken, the ELF reader, LLVM's
 disassembler on x86_64, the linker and loader, `detect_once`, `__rust_dealloc`,
 the tables of blocks, and that a valid HPKE key's tags are the five in `Tagged.lean`
 and its table that of the key it holds.
