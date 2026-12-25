@@ -3,14 +3,20 @@
 
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import git_env
+
+git_env.clear()
 ROOT = Path(__file__).resolve().parents[1]
 BASH = shutil.which("bash")
+sys.path.insert(0, str(ROOT / "admin"))
+SAMPLE = runpy.run_path(str(ROOT / "admin/lean-modules"))["SAMPLE"]
 
 
 def write(path, source):
@@ -45,6 +51,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "proofs/Rind/X86_64/Avx512Vectors.lean", "module\npublic import Rind.X86_64.Simd\n")
     write(root / "proofs/Foundations/Isa/X86_64.lean", "import Rind.X86_64.Program\n")
     write(root / "proofs/DropCheck.lean", "import Rind.Drop.Aarch64Code\nimport Rind.Drop.X86_64Code\n")
+    write(root / "proofs/DropPaths.lean", "import Rind.Drop.Aarch64Code\n")
     write(root / "admin/test-hol-axioms.lean", "import Rind.Hol\nimport Rind.HolOther\n")
 
     # Stub the upstream quote checks and P-256 table generation.
@@ -60,6 +67,8 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
 
     write(root / "proofs/Rind/Valid.lean", "  \n-- module?\n/-! docs /- nested -/ -/\nmodule/- adjacent -/\n")
     write(root / "proofs/verified-garbage/RindIsa/Valid.lean", "module\n")
+    sample = root / f"proofs/{SAMPLE.replace('.', '/')}.lean"
+    write(sample, "module\n")
     write(root / "proofs/KernelReplayFixture.lean", "import Lean\n")
     write(root / "proofs/verified-garbage/Cosim/Rind.lean", "import Lean\n")
 
@@ -190,7 +199,6 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
 
     # Files outside the import graph. Each case changes one of these, and the
     # last ones what no scoped run can check.
-    write(root / "proofs/Rind/Keccak.lean", "module\n")
     write(root / "proofs/Rind/X86_64/Cpu.lean", "module\nnamespace rind.x86_64\n-- axiom runs : comment\naxiom cpu.runs : True\n")
     write(root / "proofs/Rind/Aarch64/Cpu.lean", "module\nnamespace rind.aarch64\naxiom cpu.runs : True\n")
     write(root / "proofs/Rind/X86_64/CpuUser.lean", "module\nimport Rind.X86_64.Cpu\n")
@@ -260,7 +268,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     # rest of what the step reads. A module the step reads runs it too.
     write(root / "admin/test-hol-axioms.lean", "import Rind.Hol\nimport Rind.HolOther\n-- edit\n")
     found = select()
-    assert (found["module"], found["check"], found["build"]) == (["Rind.Keccak"], ["hol"], ["Rind.Hol", "Rind.HolOther"]), found
+    assert (found["module"], found["check"], found["build"]) == ([SAMPLE], ["hol"], ["Rind.Hol", "Rind.HolOther"]), found
     restore("admin/test-hol-axioms.lean")
     for name, step, build in (("Hol", "hol", ["Rind.HolOther"]), ("Bound", "axioms", []), ("X86_64/Simd", "vectors", []), ("X86_64/Program", "kraken", []),
                               ("Drop/Aarch64Code", "isa", ["Rind.Drop.X86_64Code"])):
@@ -270,14 +278,14 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         restore(f"proofs/Rind/{name}.lean")
     write(root / "proofs/DropCheck.lean", "import Rind.Drop.Aarch64Code\n")
     found = select()
-    assert (found["module"], found["check"], found["build"]) == (["Rind.Keccak"], ["isa"], ["Rind.Drop.Aarch64Code"]), found
+    assert (found["module"], found["check"], found["build"]) == ([SAMPLE], ["isa"], ["Rind.Drop.Aarch64Code"]), found
     restore("proofs/DropCheck.lean")
     write(root / "admin/simd-vectors.rs", "")
     found = select()
     assert (found["check"], found["build"]) == (["vectors"], ["Rind.X86_64.Simd"]), found
     (root / "admin/simd-vectors.rs").unlink()
     # The assembly is in no import graph.
-    for path, modules in (("lib.rs", None), ("low/x86_64/power5.s", ["Rind.Keccak"]),
+    for path, modules in (("lib.rs", None), ("low/x86_64/power5.s", [SAMPLE]),
                           ("low/aarch64/aws_lc/sha1_block_data_order_hw.linux.s", ["Rind.Aarch64.Sha1HwRoutine", "Rind.Aarch64.Sha1NohwRoutine"])):
         write(root / "rind/src" / path, "")
         found = select()
@@ -294,9 +302,9 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     (root / "admin/apple-bytes").chmod(0o755)
     block = r"""hold() { :; }; release() { :; }; eval "$(sed -n '/^due() {/,/^}/p; /^if .*due apple; then$/,/^fi/p' admin/prove)" """
     for state, status, want in (
-        ("changed=main modules=(Rind.Keccak) checks=(apple)", 42, "apple-bytes check"),
-        ("changed=main modules=(Rind.Keccak) checks=(isa)", 0, ""),
-        ("changed=main modules=(Rind.Keccak) checks=(apple) RIND_WINDOWS_SHELL=1 skipped=()", 1, ""),
+        (f"changed=main modules=({SAMPLE}) checks=(apple)", 42, "apple-bytes check"),
+        (f"changed=main modules=({SAMPLE}) checks=(isa)", 0, ""),
+        (f"changed=main modules=({SAMPLE}) checks=(apple) RIND_WINDOWS_SHELL=1 skipped=()", 1, ""),
         ("changed='' modules=() checks=()", 0, ""),
     ):
         # admin/windows-shell, which may run this test, sets the variable.
@@ -309,7 +317,14 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     found = select()
     assert {"apple", "isa", "pilot", "dalek", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
     assert "what the change to admin/prove affects" in found["left"], found
+    prove = found["module"]
     restore("admin/prove")
+
+    # It runs Aeneas, and says which types are Aeneas's own.
+    write(root / "admin/translation-cache.sh", "# edit\n")
+    found = select()
+    assert found["module"] == prove and "verdicts" in found["check"] and "translation-cache" not in str(found["left"]), found
+    write(root / "admin/translation-cache.sh", "")
 
     # What decides a verdict checks them all, though it affects no module. Where
     # neither changes, main's run has nothing new to judge.
@@ -318,7 +333,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         kept = (root / path).read_text() if (root / path).exists() else None
         write(root / path, (kept or "") + "# edit\n")
         found = select()
-        assert (found["module"], found["check"], found["policy"]) == (["Rind.Keccak"], steps, [path]), found
+        assert (found["module"], found["check"], found["policy"]) == ([SAMPLE], steps, [path]), found
         assert not any("lean-proofs.json" in line or "lean-reviewed" in line for line in found["left"]), found
         if kept is None:
             (root / path).unlink()
@@ -339,12 +354,21 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     assert found["check"] == ["fixtures"] and not found["policy"], found
     (root / "admin/slow-declaration.lean").unlink()
 
-    # Name what a scoped run cannot check, and an input with no rule of its own.
+    # A changed checker replays the sample alone, or what else the diff affects,
+    # and the run names the replays it leaves.
+    def checker(modules, checks):
+        found = select()
+        assert (found["module"], found["check"], found["policy"]) == (modules, checks, ["admin/kernel-replay.lean"]), found
+        assert "the replay of every other proof by the changed admin/kernel-replay.lean" in found["left"], found
+
     write(root / "admin/kernel-replay.lean", "-- edit\n")
-    found = select()
-    assert found["module"] == ["Rind.Keccak"] and found["check"] == ["fixtures", "verdicts"], found
-    assert any("by the changed admin/kernel-replay.lean" in line for line in found["left"]), found
+    checker([SAMPLE], ["fixtures", "verdicts"])
+    write(root / "proofs/Rind/X86_64/Cpu.lean", "module\n-- edit\n")
+    checker(["Rind.X86_64.Cpu", "Rind.X86_64.CpuUser"], ["fixtures", "verdicts"])
+    restore("proofs/Rind/X86_64/Cpu.lean")
     restore("admin/kernel-replay.lean")
+
+    # Name an input with no rule of its own.
     write(root / "proofs/new-policy.toml", "x = 1\n")
     found = select()
     assert not found["module"] and "what the change to proofs/new-policy.toml affects" in found["left"], found
@@ -381,12 +405,26 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     block = r"""eval "$(sed -n '/^due() {/,/^}/p; /^skipped=() vectors=/,/^# cake_lpr/p' admin/prove)"; echo ${#skipped[@]}"""
     for state, want in [
         ("changed='' modules=() checks=()", 1),
-        ("changed=main modules=(Rind.Keccak) checks=(isa)", 0),
+        (f"changed=main modules=({SAMPLE}) checks=(isa)", 0),
         ("changed=main modules=(Rind.X86_64.Simd) checks=(vectors)", 1),
         ("changed=main modules=(Rind.X86_64.Simd) checks=(vectors kraken)", 2),
     ]:
         actual = subprocess.check_output([BASH, "-c", f"{hosts}{state}\n{block}"], cwd=root, text=True)
         assert int(actual) == want, (state, actual)
+
+    # No run judges the theorems without cake_lpr's check of their certificates.
+    block = r"""python3() { echo "$2"; }; files_hash() { :; }; skipped=() modules=(Rind.Keccak) policy=() out=verdicts
+mkdir -p verdicts/kernel-replay
+eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)" """
+    for state, want in [
+        ("bv_lrat=1 changed='' checks=()", "verdicts/kernel-replay/dependencies"),
+        ("bv_lrat='' changed='' checks=()", ""),
+        ("bv_lrat=1 changed=main checks=(verdicts)", "--changed"),
+        ("bv_lrat='' changed=main checks=(verdicts)", ""),
+        ("bv_lrat=1 changed=main checks=()", ""),
+    ]:
+        actual = subprocess.check_output([BASH, "-c", f"{state}\n{block}"], cwd=root, text=True)
+        assert actual.strip() == want, (state, actual)
 
     write(root / "proofs/lakefile.toml", 'name = "trial"\n')
     assert "Rind.X86_64.MlKem.Funs" in affected("--changed")
@@ -459,6 +497,19 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     assert refused.stderr.splitlines() == [
         f"{path}: may not `import all {other}`, which only a key's cache invariant needs" for path, other in opened.items()
     ], refused
+
+    # The replay would take the sample's importers along, so it may have none.
+    # The `ledger` task holds the real modules to this too.
+    for path in opened:
+        (root / path).unlink()
+    user = root / "proofs/Rind/SampleUser.lean"
+    write(user, f"module\npublic import Rind.Valid\nimport {SAMPLE}\n")
+    refused = subprocess.run(check, cwd=root, capture_output=True, text=True)
+    assert refused.returncode == 1 and refused.stderr.startswith(f"proofs/Rind/SampleUser.lean: may not import {SAMPLE}"), refused
+    user.unlink()
+    sample.unlink()
+    refused = subprocess.run(check, cwd=root, capture_output=True, text=True)
+    assert refused.returncode == 1 and f"{SAMPLE}, its SAMPLE, does not exist" in refused.stderr, refused
 
     # Even at retired paths, tracked files, hand-written modules and symlinks survive.
     write(funs, generated)

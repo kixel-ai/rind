@@ -28,7 +28,10 @@ def note(event, args):
 
 sys.addaudithook(note)
 
+import git_env
 import lean_dependencies as d
+
+git_env.clear()
 
 FULL_RUN, OTHER_RUN = "1" * 64, "2" * 64
 RECORD = {"axiom": False, "lines": 1, "sha256": "0" * 64, "source": "def x := 0"}
@@ -103,6 +106,25 @@ class Changed(unittest.TestCase):
         signed = self.committed | {"rind.other": proof() | {"foundations": {"Rind.X:x": RECORD}}}
         self.assertFalse(self.compare(signed, {"Rind.User"})[0])
 
+    def test_a_signature_ahead_of_its_mark(self):
+        def ahead(digest):
+            return self.committed | d.signed_ahead({"Rind.X:x": RECORD | {"sha256": digest * 64}}, self.committed)
+
+        with mock.patch.object(self, "committed", ahead("0")):
+            self.assertTrue(self.compare(ahead("0"), {"Rind.User"})[0])
+        # A run with a new one fails until its digest is committed, and so does
+        # one that finds another digest, or nothing by that name.
+        for committed, evidence, lines in [
+            (self.committed, ahead("0"), [f"+ foundations Rind.X:x {'0' * 64}"]),
+            (ahead("0"), ahead("1"), [f"- foundations Rind.X:x {'0' * 64}", f"+ foundations Rind.X:x {'1' * 64}"]),
+            (ahead("0"), self.committed, [f"- foundations Rind.X:x {'0' * 64}"]),
+        ]:
+            with self.subTest(lines=lines), mock.patch.object(self, "committed", committed):
+                passed, said, written = self.compare(evidence, {"Rind.User"})
+                self.assertFalse(passed)
+                self.assertIn("needs the maintainer:\n  Rind.X:x\n" + "".join(f"    {line}\n" for line in lines), said)
+                self.assertEqual(written, (FULL_RUN, evidence))
+
     def test_new_and_removed_theorems(self):
         added = self.committed | {"rind.new": proof("Rind.Old")}
         passed, said, written = self.compare(added, {"Rind.Other"}, self.owners | {"rind.new": {"Rind.Untouched"}})
@@ -171,6 +193,14 @@ class Merge(unittest.TestCase):
         # Theorems record a foundation they share once, so must agree on it.
         ours, theirs = (base | {t: proof() | {"foundations": {"Rind.X:x": RECORD | {"lines": n}}}} for t, n in (("rind.a", 1), ("rind.b", 2)))
         self.assertEqual(d.merged(base, ours, theirs)[1], ["rind.b"])
+        # One side signs what the other's theorem comes to rest on.
+        for lines, clashes in ((1, []), (2, ["rind.b"])):
+            signed = base | d.signed_ahead({"Rind.X:x": RECORD | {"lines": lines}}, base)
+            needed = base | {"rind.b": proof() | {"foundations": {"Rind.X:x": RECORD}}}
+            evidence, clashed = d.merged(base, signed, needed)
+            self.assertEqual(clashed, clashes)
+            if not clashes:
+                self.assertEqual(d.load_summary(d.summary_text(FULL_RUN, evidence), "it")[1], needed)
 
     def test_resolves_a_stopped_merge(self):
         ours = self.base | {"rind.a": proof("Rind.New")}
@@ -215,6 +245,7 @@ class Inputs(unittest.TestCase):
         with (d.ROOT / "benchmarks/verified.toml").open("rb") as f:
             entries = d.tomllib.load(f)["verified"]
         d.audited_axioms()
+        d.pinned_upstream()
         d.check_inventory(d.reviewed_modules())
         # A copy's definitions are classified under its source's name.
         self.assertIsNotNone(d.ungrounded_spec(("Rind", "Aarch64", "P256Signature"), ("rind", "aarch64", "x962Hybrid")))
@@ -224,7 +255,7 @@ class Inputs(unittest.TestCase):
         loader = importlib.machinery.SourceFileLoader("lean_modules", str(d.ROOT / "admin/lean-modules"))
         lean_modules = importlib.util.module_from_spec(importlib.util.spec_from_loader("lean_modules", loader))
         read = {p.relative_to(d.ROOT).as_posix() for p in (Path(name).resolve() for name in READ)
-                if p.is_relative_to(d.ROOT) and p.is_file() and "__pycache__" not in p.parts} - {"admin/lean-verdicts-test"}
+                if p.is_relative_to(d.ROOT) and p.is_file() and "__pycache__" not in p.parts} - {"admin/lean-verdicts-test", "admin/git_env.py"}
         loader.exec_module(lean_modules)
         self.assertLessEqual({"admin/lean-reviewed", "admin/lean_foundations.py", "admin/proof-quotes", "admin/lean-copies", "benchmarks/verified.toml",
                               "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "thirdparty/s2n-bignum/RIND.md"}, read)

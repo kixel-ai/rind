@@ -122,11 +122,6 @@ ROOTS = {
         "vg_chacha20_poly1305_open_sve2",
         "vg_chacha20_poly1305_seal_neon",
         "vg_chacha20_poly1305_open_neon",
-        # AES-GCM without the SHA-3 instructions, with the key context's
-        # eight powers of H stored once per key.
-        "vg_aes_gcm_prepare_aes",
-        "vg_aes_gcm_seal_contiguous_prepared_aes",
-        "vg_aes_gcm_open_prepared_aes",
         # ML-KEM-768's encapsulation key check and encapsulation on Apple's
         # cores, all of it on the SHA-3 instructions.
         "vg_mlkem768_check_ek",
