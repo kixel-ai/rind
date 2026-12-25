@@ -1,7 +1,7 @@
 module
 public import Rind.Aarch64.Abi
 public import Rind.Aarch64.Aes.Funs
-public import Rind.Aarch64.GhashNeonSail
+public import Rind.Aarch64.GhashCall
 public import Rind.Aarch64.VpaesCallsSail
 public import Rind.ValeBytes
 @[expose] public section
@@ -245,11 +245,31 @@ end rind.aarch64.vpaes
 
 namespace rind.aarch64.ghashNeon
 open rind.aarch64.aes.low.aarch64.ghash_neon_armv8 Rind.AArch64.GhashNeon rind.s2n
-open rind.aarch64.vpaes (Block frame_abi)
+open rind.abi rind.aarch64.aesFfi
 
-theorem read_write_self (m : Mem) (a : Addr) (v : BitVec (8 * 16)) : (m.write a 16 v).read a 16 = v :=
-  Mem.read_eq_of_bytes fun i hi => by
-    simp only [Mem.write, Mem.sub_ofNat_toNat a (show i < 2^64 by omega), hi, ite_true]
+theorem init_released : object release.ghash_neon_armv8.gcm_init_neon.body = ⟨Rind.AArch64.function init⟩ := by
+  release_words
+
+theorem ghash_released : object release.ghash_neon_armv8.gcm_ghash_neon.body = ⟨Rind.AArch64.function prog⟩ := by
+  release_words
+
+theorem masks_released : release.ghash_neon_armv8.gcm_ghash_neon.statics.map (fun t => (t.symbol, t.bytes)) =
+    [(masksName, (mask34 ++ mask12 : BitVec 256).toLEBytes)] := by decide +kernel
+
+theorem init_spec (out w : Std.Array U64 2#usize) : init_asm out w ⦃ t => pair t = ghashTwist (swap (pair w)) ⦄ := by
+  refine Writes.reads (dst := .x0) (n := 1) (by shape)
+    ((aapcs64_call.ghashneon (.ghashNeonInit out w)).sail init_released) (fun _ _ => ghashTwist (swap (pair w)))
+    (fun s h => ?_) fun _ _ r _ hr => by rw [← block_pair, hr 0 (by decide)]
+  have key := Points.held (r := .x1) (bs := bytes w) (by shape) h
+  have load := read_block (i := 0) key.1 (by simp)
+  rw [Nat.mul_zero, BitVec.add_zero, block_pair] at load
+  obtain ⟨t, u, run, post, f⟩ := init_sail.1 () s ⟨⟨_, key.2, by simp [Region.Contains]⟩,
+    by simpa using Writes.out (dst := .x0) (n := 1) (by shape) h (i := 0) (by decide)⟩
+  rw [load] at post
+  refine ⟨t, u, run, fun i hi => ?_, fun x hx => ?_, f.mono (by decide) (by decide)⟩
+  · obtain rfl : i = 0 := by omega
+    rw [post, Nat.mul_zero, BitVec.add_zero, read_write_self]
+  · rw [post, rind.asm.write_other _ _ _ _ _ (by simpa using hx)]
 
 /-- `NeonTable::new` twists the key H, which it reads as a big-endian block. -/
 theorem new_spec (h : Block) : NeonTable.new h ⦃ t => pair t = ghashTwist (blockBE h.val) ⦄ := by
@@ -257,19 +277,12 @@ theorem new_spec (h : Block) : NeonTable.new h ⦃ t => pair t = ghashTwist (blo
   simp only [HShiftRight.hShiftRight, UScalar.shiftRight_IScalar, show (64#i32).val ≥ 0 by decide,
     show (64#i32).toNat = 64 by decide, UScalar.shiftRight, show 64 < UScalarTy.U128.numBits by decide,
     ↓reduceIte, lift, bind_ok]
-  refine aapcs64_call.ghashneon (.init _) _ ?_
-  rintro s ⟨pre, key⟩
-  obtain ⟨t, u, run, post, f⟩ := init_sail.1 () s pre
-  refine ⟨t, u, run, ⟨frame_abi f (by decide) (by decide), f.x29, fun x hx => ?_⟩, fun r hr => ?_⟩
-  · rw [post]
-    exact rind.asm.write_other _ _ _ _ _ (rind.asm.outside (hx ⟨s.vg.gpr .x0, 16⟩ (by simp)))
-  · rw [hr, post, read_write_self, key]
-    refine congrArg ghashTwist ?_
-    rw [← from_be_blockBE]
-    generalize core.num.U128.from_be_bytes h = x
-    simp only [pair, Std.Array.make, swap, lo, hi]
-    simp
-    bv_decide
+  refine WP.spec_mono (init_spec _ _) fun t ht => ht.trans (congrArg ghashTwist ?_)
+  rw [← from_be_blockBE]
+  generalize core.num.U128.from_be_bytes h = x
+  simp only [pair, Std.Array.make, swap, lo, hi]
+  simp
+  bv_decide
 
 theorem clone_spec (t : NeonTable) : NeonTable.Insts.CoreCloneClone.clone t ⦃ c => c = t ⦄ := by
   unfold NeonTable.Insts.CoreCloneClone.clone
@@ -292,18 +305,23 @@ theorem ghash_spec (H : BitVec 128) (t : NeonTable) (ht : pair t = ghashTwist H)
     have hne : 0 < bs.length := by
       have : ¬bs.length = 0 := by simpa using e
       omega
-    refine aapcs64_call.ghashneon (.ghash xi t bs hne hn) _ ?_
-    intro s args
-    have pre : Pre s H (bs.val.map fun b => blockBE b.val) :=
-      { wr := args.wr, table := args.table, key := args.key.trans ht, static := args.static,
-        m1 := args.m1, m2 := args.m2, input := args.input,
-        nonempty := by simpa [Slice.length] using Nat.pos_iff_ne_zero.mp hne,
-        count := by simpa [Slice.length] using args.count }
-    obtain ⟨t', u, run, post, f⟩ := ghash_sail.1 (H, _) s pre
-    refine ⟨t', u, run, ⟨frame_abi f (by decide) (by decide), f.x29, fun x hx => ?_⟩, fun r hr => ?_⟩
-    · rw [post]
-      exact rind.asm.write_other _ _ _ _ _ (rind.asm.outside (hx ⟨s.vg.gpr .x0, 16⟩ (by simp)))
-    · rw [blockBE, hr, post, read_write_self, reverseBytesQuad32_involutive, readBE, args.xi]
-      rfl
+    refine folds ((aapcs64_call.ghashneon (.ghashNeon xi t bs hn hne)).sail ghash_released) (by shape) (by shape) H _ fun s h => ?_
+    have table := Points.held (r := .x1) (bs := bytes t) (by shape) h
+    have load := read_block (i := 0) table.1 (by simp)
+    rw [Nat.mul_zero, BitVec.add_zero, block_pair] at load
+    have masks := static_held (masks_released ▸ List.mem_singleton_self _) h
+    obtain ⟨t', u, run, mem, frame⟩ := ghash_sail.1 (H, _) s
+      { wr := by simpa using Writes.out (dst := .x0) (n := 1) (by shape) h (i := 0) (by decide)
+        table := ⟨_, table.2, by simp [Region.Contains]⟩
+        key := load.trans ht
+        static := ⟨_, List.mem_append_left _ masks.2, by simp [Region.Contains]⟩
+        m1 := by simpa using (read_block (i := 0) masks.1 (by decide +kernel)).trans (by decide +kernel)
+        m2 := (read_block (i := 1) masks.1 (by decide +kernel)).trans (by decide +kernel)
+        input := input_held (bs := bs) (by shape) h
+        nonempty := by simpa [Slice.length] using Nat.pos_iff_ne_zero.mp hne
+        count := by
+          rw [h.args (.x3, .imm (BitVec.ofNat 64 (16 * bs.length))) (by simp [aapcs64.CallDesc.model, taint.regOf]),
+            BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), List.length_map] }
+    exact ⟨t', u, run, mem, frame.mono (by decide) (by decide)⟩
 
 end rind.aarch64.ghashNeon

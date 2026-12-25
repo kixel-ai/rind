@@ -264,7 +264,9 @@ establishes, and what it does not:
   regenerates from a formula the kernel confirms is the axiom's, so Lean's
   compiled bit-blaster and CNF generator stay trusted but its LRAT checker does
   not
-  ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)). A weekly
+  ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)).
+  A formula that passes is plain data, so it is no assumption of the theorems
+  whose proofs use it. A weekly
   workflow has nanoda independently check Rind roots outside the VG registration audits
   and their importers. It has con-leche also check each export that uses only
   standard Lean axioms.
@@ -371,9 +373,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   that code too, checks only the glue, and the independent oracle checks the
   routine. For the Linux aarch64 fallback, Aeneas translates the VPAES and
   NEON GHASH wrappers, and [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
-  binds each raw-pointer call to its assembly entry state under the
-  `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms, which read runs on
-  Arm's Sail model. The vpaes rule, like the seven `aapcs64_call.vg*` rules, covers a
+  binds each VPAES call to its assembly entry state under the
+  `aapcs64_call.vpaes` axiom, which reads runs on Arm's Sail model. The vpaes rule, like the seven `aapcs64_call.vg*` rules, covers a
   link whose calls to its helpers use no veneer, which `admin/linked-words` checks of
   rind's own link. CTR takes a
   block count, while CBC and GHASH take byte counts, each below Rust's
@@ -383,8 +384,9 @@ Hand-written arithmetic no proof covers, by where it came from:
   generated `AssemblyLinked` entries under `aapcs64_call.aes`. CTR and CBC take
   a count of chunks or blocks, and a key expansion's output is uninitialized on
   entry.
-  [GhashPmullBinding](../../proofs/Rind/Aarch64/GhashPmullBinding.lean) binds
-  its two calls under `aapcs64_call.ghashpmull`; its update takes a block count.
+  Both GHASHes' key setups and updates are generated entries too, under
+  `aapcs64_call.ghashneon`, whose update takes a byte count and at least one block,
+  and `aapcs64_call.ghashpmull`, whose update takes a block count.
   [AesGcmShortBinding](../../proofs/Rind/Aarch64/AesGcmShortBinding.lean) binds
   the six one-pass calls under `aapcs64_call.aesgcmshort`; both lengths are in
   bytes, each below 2^61, and the tag returns in x0 and x1.

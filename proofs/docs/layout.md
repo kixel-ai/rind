@@ -4,17 +4,24 @@
   leakage observer and the Linux x86_64 encoding check.
 - [Rind/X86_64/Kraken/](../Rind/X86_64/Kraken/) holds the refinement proofs,
   including SIMD steps, RIP-relative static loads and the routines bound to
-  their linked text.
+  their linked text. `Call.lean` is the trusted rule for how Rust calls code on
+  Kraken and `Block.lean` for how it runs an inline block, and `Calls.lean` and
+  `Blocks.lean` prove each from its routine's contract.
+- `Rind/X86_64/Release/` holds rind's release build of the routines those calls
+  run, which `admin/kraken-objects` writes and `admin/prove lean` compares.
 - `Rind/Drop/`: [release drop glue proven on sail-arm and Kraken](release-rust.md#drops-proven-on-audited-isas):
   `Explore.lean` follows a symbolic machine down every path, `Heap.lean` has the
   allocator and what a path may do to a value's blocks, which `Blocks.lean` lists
   and `Tagged.lean` by the value's tags,
   `Aarch64.lean` and `X86_64.lean` are the two machines (`{Aarch64,X86_64}Ops.lean`
   step Sail's and Kraken's instructions, `X86_64Zero.lean` proves both wipes on
-  Kraken), `{Aarch64,X86_64}Code.lean` hold the release code and each entry's
+  Kraken), `{Aarch64,X86_64}Listing.lean` are the release code, which
+  `just prove drop-listings` writes, `{Aarch64,X86_64}Entries.lean` each entry and
+  what its value is, `{Aarch64,X86_64}Code.lean` have each entry's
   theorem, `{Aarch64,X86_64}Tagged.lean` those of an HPKE private key and a
   `rind::KeyPair`, and `{Heap,Aarch64,X86_64}Witness.lean` meet their premises.
-  `DropCheck.lean` compares the code and its jump tables with the release ELF.
+  `DropCheck.lean` compares the code and its jump tables with the release ELF, and
+  `DropPaths.lean` finds the certificates of new code.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
@@ -75,8 +82,7 @@
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
   The AWS and Vale docstrings quote [pinned upstream excerpts](../upstream-statements/README.md).
 - `Rind/X86_64/Simd.lean`: models of the x86_64 intrinsics rind's AES,
-  AES-GCM setup, partial blocks, by-8 and by-16 kernels,
-  and eight-way ML-KEM sampler call;
+  AES-GCM setup, partial blocks, and by-8 and by-16 kernels call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   by-8 AES-GCM and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas
@@ -90,14 +96,19 @@
   `admin/avx512-vectors.rs` tests the AVX-512, VAES, and VPCLMULQDQ models
   with; `Rind/X86_64/Lanes512.lean`, those intrinsics lane by lane;
   `Rind/CallDesc.lean`, the trusted account of what Rust passes to assembly,
+  `Rind/CallBuffers.lean`, the memory it lends to a call that runs release code,
   with `Rind/X86_64/SysV.lean` and `Rind/Aarch64/Aapcs64.lean`, the trusted rules
-  each target adds, `Rind/Aarch64/Machine.lean`, what running release code on Arm's
-  machine is, `Rind/Aarch64/Release/`, that code's words, and
+  each target adds, `Rind/Aarch64/Aapcs64Result.lean`, what a returned integer, a
+  dropped buffer or a repeated pointer adds, `Rind/Aarch64/Machine.lean`, what
+  running release code on our Lean model of Arm's specification is,
+  `Rind/Aarch64/Release/`, that code's words, and
   `Rind/Aarch64/VgCallLayout.lean`, the trusted rule for VG's
-  aarch64 routines; `Rind/CallLayout.lean`, the size facts a description needs;
-  `Rind/CallDescProof.lean`, `Rind/X86_64/SysVProof.lean`, and
+  aarch64 routines but RSA's; `Rind/CallLayout.lean`, the size facts a description needs;
+  `Rind/CallBuffersProof.lean`, which carries those buffers to the regions that
+  proofs read; `Rind/CallDescProof.lean`, `Rind/X86_64/SysVProof.lean`, and
   `Rind/Aarch64/Aapcs64Possible.lean`, which prove that every call they describe can
-  happen; `Rind/Aarch64/Aapcs64Proof.lean`, which carries the aarch64 rule to the
+  happen; `Rind/Aarch64/Aapcs64Proof.lean` and `Rind/Aarch64/Aapcs64ResultProof.lean`,
+  which carry the aarch64 rules to the
   RindIsa calls of `ModelCall.lean` that proofs read, with `CodeObject.lean`;
   `Rind/Lanes.lean`, both targets'
   vector lanes and bytes, and
@@ -110,6 +121,7 @@
   transliterated, with its equivalence proof in `Rind/S2nSha512.lean`;
   `Rind/Ed25519.lean`: Ed25519's affine group and API policy, and `Rind/HaclEd25519.lean`: HACL* `Spec.Ed25519.fst` at commit `f557259007db9933442dde10aa995c1b00bd3446`;
   `Rind/HaclP256.lean`: HACL*'s `Spec.P256.fst` at the same commit, ECDSA, ECDH and SEC 1 points, and `Rind/X86_64/P256Hacl.lean`: the P-256 theorems' encodings and ECDH, proven equal to it;
+  `Rind/AfpSec1.lean`: the Archive of Formal Proofs' SEC 1, for P-384 and P-521, and `Rind/X86_64/NistAfp.lean`: those curves' encodings and ECDH, proven equal to it;
   `Rind/HaclHashSpec.lean`: HACL*'s SHA-1, SHA-256 and MD5 padding, blocking and output, and its SHA-1 and MD5 updates, proven equal to `Exec.HashSpec` at the pinned commit; `Rind/Exec/HashSpec.lean`: HMAC's, HKDF's, and PBKDF2's, and
   `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/HpkeSpec.lean`: RFC
   9180's labeled key schedule, and `Rind/HpkeSpecTest.lean`, its known-answer
@@ -180,7 +192,7 @@
   the AES-GCM proof, on x86_64 alone; `Rind/Aarch64/{AesGcmBytes,GhashPmull,AesGcmShort,AesGcm,AesGcmComposed,AesGcmLong,AesGcmAead,AesGcmAny}.lean`,
   aarch64's GHASH and AES-GCM proofs with
   `Rind/Aarch64/{VpaesBinding,VpaesCallsSail,VpaesWitness,VpaesFfi,GhashDispatch}.lean`, and
-  `Rind/Aarch64/{AsmRuns,GhashPmullSteps,GhashPmullLayout,GhashPmullAsm,GhashPmullSail,GhashPmullBinding}.lean`,
+  `Rind/Aarch64/{AsmRuns,GhashPmullSteps,GhashPmullAsm,GhashPmullSail,GhashCall}.lean`,
   its PMULL GHASH assembly's proofs, and
   `Rind/Aarch64/{AesGcmShortCt,AesGcmShortHash,AesGcmShortBytes,AesGcmShortSteps,AesGcmShortInv,AesGcmShortBlocks,AesGcmShortPartial,AesGcmShortAsm,AesGcmShortSail,AesGcmShortBinding}.lean`,
   its short AES-GCM assembly's;
@@ -276,7 +288,7 @@
   `Rind/X86_64/MlKemTail.lean`, on all three targets: `tail_case` and the
   sampling inputs' layout; `Rind/X86_64/MlKemSample.lean`: rind's matrix
   sampling and `Decoded::new`; `Rind/X86_64/MlKemSample8x.lean`:
-  ML-KEM-1024's eight-way AVX-512 matrix sampling;
+  ML-KEM-1024's matrix, eight polynomials at a time;
   `Rind/X86_64/MlKemKeygen.lean`: K-PKE key generation;
   `Rind/X86_64/MlKemKeygenRow.lean`: the lanes of x86_64's and aarch64's
   interleaved key generation;
@@ -306,9 +318,12 @@
   `Rind/Aarch64/ShaCall.lean`, what the call rule gives all five proofs;
   `Rind/X86_64/Sha1Bridge.lean`, the theorem for x86_64's integer SHA-1 routine,
   over its proof in `Rind/X86_64/Sha1Proof.lean`;
+  `Rind/X86_64/Sha256Bridge.lean`, the same for its integer SHA-256 routine, over
+  `Rind/X86_64/Sha2Bridge.lean`, what Rust's call gives SHA-256's and SHA-512's proofs;
   `Rind/X86_64/Sha256Shaext.lean`, the theorems for
   x86_64's routines for the SHA extensions and the proof of the finish's
-  padding; and `Rind/Exec/S2nSha256.lean`, s2n-bignum's SHA-256
+  padding, over the compression's Lean proof in
+  `Rind/X86_64/Sha256ShaextAsm.lean` and `Rind/X86_64/Sha256ShaextBridge.lean`; and `Rind/Exec/S2nSha256.lean`, s2n-bignum's SHA-256
   spec, with its equivalence proof in `Rind/S2nSha256.lean`;
   `Rind/HolSha1.lean`, the same of rind's HOL Light SHA-1 spec,
   `sha1_spec.ml`, which armv7's SHA-1 proofs state;

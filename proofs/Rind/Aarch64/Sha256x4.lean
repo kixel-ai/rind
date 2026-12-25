@@ -91,7 +91,7 @@ theorem sha256_compress_x4_spec (c : low.aarch64.cpu.HaveCryptoExt) (states : St
     exact post.mem x (hx (stateR s) (.tail _ (.head _))) (hx (frameR s) (.head _))
   have out : memoryBytes u.vg.mem (s.vg.gpr .x0) _ = bytes r := (List.append_nil _).symm.trans (Eq.symm out)
   rw [← states_held out l, post.state, hashes, held, show (s.vg.gpr .x5).toNat = _ from cnt]
-  refine sha256hw.hashBlocks_congr _ fun i hi => ?_
+  refine s2n.hashBlocks_congr _ fun i hi => ?_
   have size : (bv ([b0, b1, b2, b3].get l).val).length = b0.length := by
     rw [bv_length]; fin_cases l <;> first | rfl | assumption
   rw [inputBlocks, cnt, ite_eq_left hi, atBlock, shaCall.read_block (input l) (by omega)]

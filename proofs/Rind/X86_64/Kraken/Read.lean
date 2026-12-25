@@ -224,9 +224,9 @@ set_option maxHeartbeats 4000000 in
 /-- Only the legacy forms require alignment. In both addressing modes
 the same mapped bytes supply the second operand, low lane first. -/
 theorem PackedRead.transfer [Kraken.Labels] {m a i j} (f : PackedRead m a i j)
-    {s t : State} {k : MachineData} {p : Std.Rco Int64} (h : Matches s.vg k)
+    {s t : State} {k : MachineData} {p : Std.Rco Int64} {rs : List VG.Region} (h : Matches s.vg k)
     (e : exec i s = some t) (ea : a.interp (address_size := ⟨.W64⟩) k.regs p = m.ea s.vg) :
-    Transfer p (run j k p) (m.ea s.vg) (Result k t p.upper) := by
+    Transfer rs p (run j k p) (m.ea s.vg) (Result k t p.upper) := by
   cases f with
   | add d | addW d | xor d | or d | and d | andn d | shuffle d =>
     simp only [exec, VG.X86_64.State.load128] at e

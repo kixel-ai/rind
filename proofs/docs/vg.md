@@ -17,7 +17,7 @@ only output words from final memory. Their cleanup proofs need no FFDH proofs.
 `admin/import-vg-models` follows these imports and the internal proofs back
 to the models, specs and implementations at the commit `admin/import-vg`
 pins for the assembly. It applies the [BTR flag correction](#x86_64-flag-definedness)
-and its taint proof, removes the SM4-GCM sections from both architectures'
+and its taint proof, removes the SM4-GCM sections from x86_64's
 AES-GCM proofs and uses ML-KEM's existing vector load lemma in place of
 RC4's. It also leaves out the modules and declarations no kept proof uses,
 which `admin/vg-unused.toml` lists. Import and check apply the same edits. The importer also generates
@@ -74,7 +74,9 @@ plus the shared ABI and layout definitions and the target and program
 definitions of their families: ChaCha20-Poly1305 and ChaCha20 on both targets,
 and on AArch64 SHA-512 and the P-256 and P-384 programs and tables in
 `Generated/VgCurvePrograms.lean`. AArch64's bridges also import the call lemmas in
-`Rind/Aarch64/VgCall.lean` and VG's memory lemmas (`VerifiedGarbage.Proof.Framework`), which
+`Rind/Aarch64/VgCall.lean`, or for RSA's setup `Rind/Aarch64/VgRelease.lean` with the
+proofs about the calling rule that it reads (`RULE_PROOFS` in `admin/vg-bridges`), and VG's
+memory lemmas (`VerifiedGarbage.Proof.Framework`), which
 the ABI modules and their tables may not. `admin/prove lean` checks the latter
 interfaces' and ABI modules' transitive imports so the registrations stay out of weekly
 nanoda replay. It compares the generated files in both directions,

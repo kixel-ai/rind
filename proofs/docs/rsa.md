@@ -75,8 +75,8 @@ fallback `bn_mul_mont_nohw` handles every width from two words to below
 `2^32` for a reduced first operand and the low-word Montgomery inverse.
 `MontNohwProof.lean` proves its product, the probed `8k + 1088` byte frame
 and register restoration. Its leakage trace depends only on the five
-pointers, width and stack pointer. The scalar, four- and eight-way specs
-apply `sysv_x86_64_call.rsamont` to the execution theorems in
+pointers, width and stack pointer. `MontBridge.lean` applies
+`sysv_x86_64_call.mont` to the execution theorems in
 `MontNohwProof.lean`, `Mul4xProof.lean`, `Mulx4xProof.lean`, `Sqrx8xInternal.lean`,
 and `Sqr8xInternal.lean`. `admin/apple-bytes` verifies all these routines
 except `bn_mulx4x_mont`, whose Apple object carries an attribution string
@@ -88,7 +88,7 @@ Because `mont_products` holds with or without BMI2 and ADX, and
 check returns a token and otherwise proves the square-and-multiply loop directly
 over `MontProducts`, public RSA verification never calls `bn_power5` or
 `bn_powerx5`. For private exponentiation, `power5_spec` in `RsaExp.lean` covers the
-Rust dispatcher and both assembly leaves through `sysv_x86_64_call`.
+Rust dispatcher and both assembly leaves through `MontBridge.lean`.
 `mont_exp_by_spec` covers both loops for widths from two words below
 `2^29`, with multiples of eight below `2^27` and scratch sizes fitting
 `usize`. The translated `power5_table` copies each active row prefix
@@ -98,7 +98,7 @@ first operand then gives a reduced result, since the second operand fits
 the radix and the product is below the modulus times the radix.
 The other loop gathers whole padded rows and multiplies their active
 prefixes, including at widths indivisible by four.
-`Power5Binding.lean` locates the index at the first stack argument. The
+Each call's description pushes the index as the first stack argument. The
 trace is independent of the index. For the separate AVX2 RSAZ path,
 `RsazMulProof.lean` proves the 36-limb product, including in-place calls,
 and `RsazSqrProof.lean`'s `rsaz_1024_sqr_avx2_correct` the square,
@@ -138,8 +138,10 @@ key loading, private operation, signing and OAEP proofs for aarch64 from the
 x86_64 files, omitting x86_64 sections and keeping those
 marked `rsa_vg`: every aarch64 CPU loads `R² mod n` with
 pyca/verified-garbage's `vg_rsa_public_precompute`. `Rind/Aarch64/VgRsaAudit.lean`
-checks the printed program and contract, then supplies its runs on Arm's Sail
-model to `Rind/Aarch64/VgRsa.lean` through the closed `aapcs64_call.vgrsa` rule.
+checks the printed program and contract, then supplies its runs on our Lean model
+generated from Sail's Arm specification to `Rind/Aarch64/VgRsa.lean` through the
+closed `aapcs64_call.vgrsa` rule, which names the release build's words and the
+`u32` they return.
 Its `rsa_signature_from_{pkcs1,spki}_closed` and
 `rsa_key_pair_from_{pkcs1,pkcs8}_closed` are the signature API's DER loaders
 with those runs supplied, assuming only `Runs` and the entry guard.

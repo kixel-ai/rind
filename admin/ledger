@@ -27,10 +27,11 @@
 #   or names a definition its committed source lacks;
 # - an entry of admin/foundation-sources.toml, what the maintainer compares each
 #   foundation with, that is malformed, for a declaration that is gone, or whose
-#   source names nothing, and a foundation of a ✓ that has none there;
-# - a malformed or forbidden signature in admin/lean_foundations.py, one that
-#   covers nothing benchmarks/lean-proofs.json says a ✓ rests on, as when
-#   anything under it changed, or an unsigned theorem behind no ✓;
+#   source names nothing, and one that a ✓ or a signature covers, with none;
+# - a malformed or forbidden signature in admin/lean_foundations.py, one whose
+#   digest is not what the kernel replay behind benchmarks/lean-proofs.json
+#   found, as when anything under it changed, one over a text or Rust that
+#   changed since that replay, or an unsigned theorem behind no ✓;
 # - a vendored upstream spec that is not the reviewed file, or a hand-written
 #   `Funs.lean` or `Types.lean`, which are Aeneas's translations of rind's Rust;
 # - in the proof trees, any @[implemented_by],
@@ -48,7 +49,7 @@ import bisect, collections, functools, json, os, pathlib, re, shutil, subprocess
 
 import foundation_sources
 from lean_axioms import load_allowed
-from lean_dependencies import audited_axioms
+from lean_dependencies import audited_axioms, edited
 from lean_foundations import (
     AWAITING_HUMAN_REVIEW,
     CATEGORIES,
@@ -70,6 +71,7 @@ from lean_foundations import (
     inventory,
     lean_path,
     lineages,
+    pinned_upstream,
     reviewed_modules,
     signature,
     translated,
@@ -143,9 +145,9 @@ GROUPS = [
         "rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits",
     ),
     (
-        r"((X86_64|Aarch64)/Generated/Vg[A-Za-z0-9]*|Aarch64/Generated/(CompareBytes|Sha256Hw|Sha256Scalar|Sha256x4)|X86_64/Generated/(CompareBytes|Sha256Avx|Sha256Nohw|Sha256Ssse3|Sha512Nohw))\.lean",
+        r"((X86_64|Aarch64)/Generated/Vg[A-Za-z0-9]*|Aarch64/Generated/(CompareBytes|Sha256Hw|Sha256Scalar|Sha256x4)|X86_64/Generated/(CompareBytes|Sha256Avx|Sha256Ssse3))\.lean",
         "unaudited",
-        "Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, scalar, hardware and four-lane SHA-256, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256",
+        "Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, scalar, hardware and four-lane SHA-256, x86_64 variable-length comparison, and SSSE3 and AVX SHA-256",
         "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA",
     ),
 ]
@@ -554,8 +556,9 @@ def render():
                     "Audit each closed family separately on this architecture, including entry layouts, "
                     "permitted changes and readback"
                     + (", which `CallDesc` and `X86_64/SysV` state once for every described call" if arch == "X86_64" else
-                       ", which `CallDesc`, `Aarch64/Aapcs64` and `Aarch64/Machine` state once for every described call, "
-                       "over its words in `Aarch64/Release`, and `Aarch64/VgCallLayout` for the `vg*` families") +
+                       ", which `CallDesc`, `Aarch64/Aapcs64`, `Aarch64/Aapcs64Result` and `Aarch64/Machine` state once for every "
+                       "described call, over its words in `Aarch64/Release`, and `Aarch64/VgCallLayout` for the `vg*` "
+                       "families other than `vgrsa`") +
                     ". Review the manual extern mappings in `Abi` against Rust. "
                     "`admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands "
                     "and program registrations and checks those in `VgLinked` against Rust calls, VG signatures "
@@ -671,7 +674,9 @@ def reviews_page(reviews, records, awaiting):
         "",
         "What the maintainer has read against its upstream source, by a digest of each declaration and all it rests on "
         "([how](../../CONTRIBUTING.md#signed-foundations)). "
-        "A ✓ needs one for every declaration of Rind's own that its theorems' statements and axioms rest on.",
+        "A ✓ needs one for every declaration of Rind's own that its theorems' statements and axioms rest on, "
+        "but an `opaque` stand-in whose type the replay finds to be exactly Aeneas's, which claims nothing. "
+        "One may be signed before any ✓ needs it.",
     ]
     if not reviews:
         lines += ["", "None yet."]
@@ -712,7 +717,13 @@ def check_signatures():
     try:
         check_reviews()
         check_vendored(ROOT)
-        check_used(foundations())
+        pinned_upstream()
+        check_used(records := foundations())
+        # An edit to anything under a signature voids it before the next replay,
+        # whether or not a ✓ needs it yet.
+        if stale := edited(records):
+            raise ValueError("signatures rest on " + "; ".join(f"{key}, which {why}" for key, why in stale.items())
+                             + ". `just prove lean --changed` finds which still hold")
         with VERIFIED.open("rb") as f:
             check_awaiting(tomllib.load(f)["verified"])
     except ValueError as e:
@@ -747,7 +758,9 @@ def check_foundation_sources(sources=None):
     generated = audited_axioms()
 
     def declared(module, name):
-        # The file with a `match` holds what Lean names after its declaration.
+        # The file with a `match` holds what Lean names after its declaration,
+        # and it marks a private name with its module.
+        name = name.removeprefix(f"_private.{module}.0.")
         return ((tuple(module.split(".")), tuple(name.split("."))) in generated
                 or any_target(re.sub(r"\.match_\d+$", "", name)) in names(module))
 
