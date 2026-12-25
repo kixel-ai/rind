@@ -763,38 +763,6 @@
             export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
           '';
 
-          # `msrv-<version>`, with `.` as `_`, for each rust-version a workspace
-          # member declares itself. `just ci` checks each published member
-          # there. Read from the manifests, so a new adapter with its own
-          # rust-version needs no edit here. Nix evaluates a shell only when
-          # it is entered, so an unpublished member's version costs nothing.
-          msrv-shells =
-            let
-              workspace = builtins.fromTOML (builtins.readFile ./Cargo.toml);
-              declared = map (
-                member:
-                (builtins.fromTOML (builtins.readFile (./. + "/${member}/Cargo.toml"))).package.rust-version or null
-              ) workspace.workspace.members;
-              versions = pkgs.lib.unique (
-                builtins.filter (
-                  version: builtins.isString version && version != workspace.workspace.package.rust-version
-                ) declared
-              );
-            in
-            builtins.listToAttrs (
-              map (version: {
-                name = "msrv-${builtins.replaceStrings [ "." ] [ "_" ] version}";
-                value = mkDevShell {
-                  packages = [
-                    (pkgs.rust-bin.fromRustupToolchain {
-                      channel = version;
-                      profile = "minimal";
-                    })
-                  ];
-                };
-              }) versions
-            );
-
           # nanoda 0.4.33 plus rind's change, the head of the `rind/<base>`
           # branch of rind's fork, whose `RIND.md` lists the change. The Lean
           # toolchain `proofs/lean-toolchain` names ships 0.4.17, whose
@@ -864,6 +832,83 @@
               ];
             };
           };
+
+          # con-leche, a Lean checker with a consistency proof, which
+          # `admin/prove external-kernels` runs on every export with only
+          # standard axioms. Lake refuses any toolchain but the one its
+          # `lean-toolchain` names, so this unpacks that release, as elan does
+          # in the prove shell, rather than taking nixpkgs' Lean. Bump the
+          # revision and the toolchain together with `proofs/lean-toolchain`:
+          # evaluation fails while they differ. The weekly job builds
+          # `packages.con-leche` on demand, as it does nanoda.
+          con-leche =
+            let
+              toolchain = "leanprover/lean4:v4.36.0";
+              lean = pkgs.fetchurl (
+                {
+                  x86_64-linux = {
+                    url = "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst";
+                    hash = "sha256-K3qx7YuS0uar+vQTRII7UQBk28nAJgysc+tJarLepus=";
+                  };
+                  aarch64-linux = {
+                    url = "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux_aarch64.tar.zst";
+                    hash = "sha256-NUcZmBUhke+AlBjOW/Yfj8XyCeXjvgW0i9xJSf2z5yY=";
+                  };
+                  aarch64-darwin = {
+                    url = "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-darwin_aarch64.tar.zst";
+                    hash = "sha256-SaytqHSa0TQ+/xIko9JRCsYe1TNj03tec46MWH596r0=";
+                  };
+                }
+                .${system}
+              );
+            in
+            assert pkgs.lib.assertMsg (pkgs.lib.trim (builtins.readFile ./proofs/lean-toolchain) == toolchain)
+              "con-leche builds with ${toolchain}, which proofs/lean-toolchain no longer names. Update them together.";
+            pkgs.stdenv.mkDerivation {
+              pname = "con-leche";
+              version = "0-unstable-2026-12-14";
+              src = pkgs.fetchFromGitHub {
+                owner = "leanprover";
+                repo = "con-leche";
+                rev = "442df7edad19516790536bd8b7d495c2ad08b884";
+                hash = "sha256-ZC5f9dI+Ep48QAKdveeXaKZPLffDDYW3G1sPT/SHO9g=";
+              };
+              nativeBuildInputs = [ pkgs.zstd ];
+              buildPhase = ''
+                runHook preBuild
+                [[ $(<lean-toolchain) == ${toolchain} ]]
+                lean=$TMPDIR/lean
+                mkdir "$lean"
+                tar -xf ${lean} -C "$lean" --strip-components=1
+              ''
+              # The release's binaries name a loader NixOS and the build
+              # sandbox lack.
+              + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+                for tool in lean lake leanc; do
+                  patchelf --set-interpreter "$(<${pkgs.stdenv.cc}/nix-support/dynamic-linker)" "$lean/bin/$tool"
+                done
+              ''
+              + ''
+                # The release's own C compiler knows no store path, so stdenv's
+                # links, against the libraries the release bundles.
+                export HOME=$TMPDIR LEAN_CC=$TMPDIR/lean-cc LEAN_AR=$(command -v ar)
+                printf '#!%s\nexec cc "$@" -L%s/lib\n' "$SHELL" "$lean" >"$LEAN_CC"
+                chmod +x "$LEAN_CC"
+                LEAN_NUM_THREADS=$NIX_BUILD_CORES "$lean/bin/lake" build con-leche
+                runHook postBuild
+              '';
+              installPhase = ''
+                runHook preInstall
+                install -Dm755 .lake/build/bin/con-leche "$out/bin/con-leche"
+                runHook postInstall
+              '';
+              # Upstream's CI runs its tests.
+              doCheck = false;
+              meta = {
+                description = "Lean 4 checker with a consistency proof";
+                license = pkgs.lib.licenses.asl20;
+              };
+            };
 
         in
         {
@@ -1366,20 +1411,11 @@
                 pkgs.openssl
               ];
             };
-          }
-          // msrv-shells;
+          };
 
           packages = {
             # Built on demand for the weekly check and published in the Linux cache.
-            nanoda = nanoda;
-
-            # Build with the proof shell's elan toolchain, matching leanexport.
-            con-leche-src = pkgs.fetchFromGitHub {
-              owner = "leanprover";
-              repo = "con-leche";
-              rev = "442df7edad19516790536bd8b7d495c2ad08b884";
-              hash = "sha256-ZC5f9dI+Ep48QAKdveeXaKZPLffDDYW3G1sPT/SHO9g=";
-            };
+            inherit nanoda con-leche;
 
             # The swole the bench shell counts with, which times anywhere: the
             # weekly bench's native rows and `admin/bench-report` build it.

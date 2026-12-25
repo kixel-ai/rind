@@ -28,4 +28,3 @@ Implementation scope:
 
 - [kixel-ai/rind#2762](https://github.com/kixel-ai/rind/issues/2762) - Windows/i686 split and leg sharding (complementary)
 - [Gate stable with release-checks.yml and publish from it daily](/quest/m0/release-gate.md) - `release-checks.yml` calls `build.yml` and `sanitizers.yml` with default `tier: full`
-- [rind's release checks run in about 20 minutes on our runners](/quest/m4/release-checks-speed.md) - runner placement for release legs
