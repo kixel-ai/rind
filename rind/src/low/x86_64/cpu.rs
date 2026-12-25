@@ -248,6 +248,7 @@ impl HaveVaesAvx2ForAesGcm {
 
     /// Vale's AES-GCM, for short messages, runs here too.
     pub(crate) fn avx_movbe(self) -> HaveAvxMovbeForAesGcm {
+        const { assert!(VAES_AVX2_AES_GCM & VALE_AES_GCM == VALE_AES_GCM) };
         HaveAvxMovbeForAesGcm(())
     }
 }
@@ -279,9 +280,11 @@ impl HaveVaesForAesCbc {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAvxMovbeForAesGcm(());
 
+const VALE_AES_GCM: u32 = AES | PCLMULQDQ | SSSE3 | SSE41 | AVX | MOVBE;
+
 impl HaveAvxMovbeForAesGcm {
     pub(crate) fn check() -> Option<Self> {
-        has(AES | PCLMULQDQ | SSSE3 | SSE41 | AVX | MOVBE).then_some(Self(()))
+        has(VALE_AES_GCM).then_some(Self(()))
     }
 }
 
