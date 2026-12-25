@@ -19,22 +19,10 @@ local notation "P" => Polynomial (ZMod 2)
 
 namespace composed
 
-/-- The initial GCTR block, in GHASH byte order. -/
-def counter (n : Std.Array U8 12#usize) (c : U32) : Quad32 :=
-  reverseBytesQuad32 (leBytesToQuad32 (bvs n.val ++ be32 c.val))
-
-private theorem advance (n : Std.Array U8 12#usize) (c step : U32) :
-    counter n (core.num.U32.wrapping_add c step) = inc32 (counter n c) step.val := by
-  apply (Function.Involutive.injective reverseBytesQuad32_involutive)
-  rw [← low.x86_64.aes_nohw.counter_rev, counter, counter, reverseBytesQuad32_involutive,
-    reverseBytesQuad32_involutive, aesCtr32Block_bytes _ (by simp) _ _ c.hBounds,
-    core.num.U32.wrapping_add_val_eq]
-  simp only [UScalar.size, UScalarTy.numBits]
-
 /-- The byte-level contract needed from each call to `aes_ctr::apply`. -/
 def Counts (alg : Algorithm) (kw : List (BitVec 32)) (k : low.x86_64.aes.AesKey) : Prop :=
   ∀ n c (input : Slice U8), input.length < 2 ^ 63 → low.x86_64.aes_ctr.apply k n c input ⦃ out =>
-    bvs out.val = gctrEncrypt (counter n c) (bvs input.val) alg kw ⦄
+    bvs out.val = gctrEncrypt (gcmCounter n c) (bvs input.val) alg kw ⦄
 
 /-- The two schedule/table pairs used by the composed implementation. -/
 inductive Backend (alg : Algorithm) (kw : List (BitVec 32)) :
@@ -57,7 +45,7 @@ private theorem counts_of_ctr {alg : Algorithm} {kw : List (BitVec 32)} {k : low
   rw [getElem!_bvs _ (by omega), getElem!_bvs _ hj', h j hj',
     seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE, leQuad32ToBytes_getElem! _ (by omega),
     ← aesCtr32Block_bytes _ (by simp) _ _ c.hBounds, ksByte, ← low.x86_64.aes_nohw.counter_rev,
-    counter, reverseBytesQuad32_involutive]
+    gcmCounter, reverseBytesQuad32_involutive]
 
 variable {alg : Algorithm} {kw : List (BitVec 32)} {k : low.x86_64.aes.AesKey} {H : P}
   {t : low.x86_64.ghash.GhashTable}
@@ -91,7 +79,7 @@ private def Update (enc : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (H : P
 private theorem run_spec (enc : Bool) (hk : Counts alg kw k) (n : Std.Array U8 12#usize) (c : U32)
     (g : low.x86_64.ghash.Ghash) (hg : Hashes H g.table) (input : List U8)
     (hi : input.length ≤ Usize.max) (hobj : input.length < 2 ^ 63) :
-    low.x86_64.aes_gcm.composed_run enc k n c g input ⦃ r => Update enc alg kw H (counter n c) g input r ⦄ := by
+    low.x86_64.aes_gcm.composed_run enc k n c g input ⦃ r => Update enc alg kw H (gcmCounter n c) g input r ⦄ := by
   cases enc <;> simp only [low.x86_64.aes_gcm.composed_run, dite_eq_left hi, Bool.false_eq_true,
     ite_false, ite_true, bind_ok, Update]
   · apply WP.spec_bind (hg.addBytes g rfl input hi hobj)
@@ -132,7 +120,7 @@ private theorem groups_spec (enc : Bool) (hk : Counts alg kw k) (n : Std.Array U
     (hi : (groups.flatten.flatten ++ rest).length ≤ Usize.max)
     (hobj : (groups.flatten.flatten ++ rest).length < 2 ^ 63) :
     low.x86_64.aes_gcm.composed_groups enc k n rest groups c g ⦃ r =>
-      Update enc alg kw H (counter n c) g (groups.flatten.flatten ++ rest) r ⦄ := by
+      Update enc alg kw H (gcmCounter n c) g (groups.flatten.flatten ++ rest) r ⦄ := by
   induction groups generalizing c g with
   | nil =>
     simpa only [low.x86_64.aes_gcm.composed_groups, List.flatten_nil, List.nil_append] using
@@ -154,7 +142,7 @@ private theorem groups_spec (enc : Bool) (hk : Counts alg kw k) (n : Std.Array U
       (fun b hb => hs b (List.mem_cons_of_mem _ hb)) (by rw [List.length_append]; omega)
       (by rw [List.length_append]; omega))
     rintro ⟨g'', y⟩ hy
-    rw [advance, he] at hy
+    rw [gcmCounter_add, he] at hy
     exact (WP.spec_ok _).mpr (join (by omega) hx hy)
 
 private theorem groups_size (input : List U8) :
@@ -182,17 +170,9 @@ private theorem groups_size (input : List U8) :
       omega
 
 private theorem split_counter (y : Std.Array U8 16#usize) (J : Quad32) (hy : loadBytes y.val = reverseBytesQuad32 J) :
-    counter (Std.Array.from (y.val.take 12) (by simp))
-      (core.num.U32.from_be_bytes (Std.Array.from (y.val.drop 12) (by simp))) = J := by
-  have hword : ∀ w : Std.Array U8 4#usize, (core.num.U32.from_be_bytes w).val = ofBe (bvs w.val) := by
-    intro w
-    unfold core.num.U32.from_be_bytes
-    simp only [UScalar.val, BitVec.toNat_cast]
-    exact rind.vale.toNat_fromBEBytes _
-  rw [counter, hword, Std.Array.from_val, Std.Array.from_val, be32_ofBe _ (by simp),
-    bvs, bvs, ← List.map_append, List.take_append_drop]
-  change reverseBytesQuad32 (loadBytes y.val) = J
-  rw [hy, reverseBytesQuad32_involutive]
+    gcmCounter (Std.Array.from (y.val.take 12) (by simp))
+      (core.num.U32.from_be_bytes (Std.Array.from (y.val.drop 12) (by simp))) = J :=
+  gcmCounter_split y J hy _ (by rw [Std.Array.from_val]) _ (by rw [Std.Array.from_val])
 
 /-- The last call handles the sub-128-byte remainder, even when empty.
 Every earlier call consumes whole blocks, so padding is applied once. -/
@@ -213,7 +193,7 @@ theorem spec (enc : Bool) (hk : Counts alg kw k) (g : low.x86_64.ghash.Ghash)
   apply WP.spec_bind (groups_spec enc hk _ _ _ _ g' (by rw [ht]; exact hg) (groups_size input.val)
     (by rw [he]; exact input.property) (by rw [he]; exact hi))
   rintro ⟨g'', out⟩ ⟨ht', ho, hh'⟩
-  simp only [advance, split_counter y J hy, UScalar.ofNatCore_val_eq, he] at ho hh' ht'
+  simp only [gcmCounter_add, split_counter y J hy, UScalar.ofNatCore_val_eq, he] at ho hh' ht'
   have hl : out.length = input.val.length := by simpa [length_gctrEncrypt] using congrArg List.length ho
   simp only [uncurry_apply_pair, dite_eq_left (show out.length ≤ Usize.max by rw [hl]; exact input.property),
     WP.spec_ok, Slice.from_val, Slice.length]
