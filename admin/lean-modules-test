@@ -327,7 +327,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         write(root / path, (kept or "") + "# edit\n")
         found = select()
         assert (found["module"], found["check"], found["policy"]) == (["Rind.Keccak"], steps, [path]), found
-        assert not any("lean-proofs.json" in line or "lean-reviewed" in line for line in found["left"]), found
+        assert not any("lean-proofs" in line or "lean-reviewed" in line for line in found["left"]), found
         if kept is None:
             (root / path).unlink()
         else:
@@ -338,7 +338,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     restore("proofs/Rind/Leaf.lean")
     write(root / "admin/test-vg-programs.lean", "import Lean\n-- edit\n")
     found = select()
-    assert found["check"] == ["vg"] and "the verdicts in benchmarks/lean-proofs.json" in found["left"], found
+    assert found["check"] == ["vg"] and "the verdicts in benchmarks/lean-proofs" in found["left"], found
     restore("admin/test-vg-programs.lean")
 
     # Name what a scoped run cannot check, and an input with no rule of its own.

@@ -7278,7 +7278,7 @@ fi
 # the prose that `PROOF_DOCS` in admin/lean_dependencies.py names.
 lean_proof_files() {
     find proofs -name .lake -prune -o -type f ! -path proofs/README.md \
-        ! -path 'proofs/docs/*.md' ! -path 'proofs/ledger/*.md' -print0
+        ! -path 'proofs/docs/*.md' -print0
 }
 
 # `proofs/` pins the toolchain and Mathlib.
@@ -7306,7 +7306,7 @@ if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
     # fingerprint. Reuse only the last complete replay in this checkout.
     # The CI pass includes offline freshness, even on a normalized cache hit.
     python3 admin/lean_dependencies.py --pass-inputs >"$out/lean-inputs"
-    files_hash "$out/lean-normalized" benchmarks/lean-proofs.json "$out/lean-inputs" | sha256sum |
+    files_hash "$out/lean-normalized" benchmarks/lean-proofs "$out/lean-inputs" | sha256sum |
         sed 's/^\([0-9a-f]*\) .*/lean-\1/' >"$out/keys/lean"
     if [[ -n $reuse && $(<"$out/keys/lean") != "$reused_key" ]]; then
         echo "admin/prove: what $reused_key covered changed since, so its key is now $(<"$out/keys/lean"); rerun without --reuse-key" >&2
@@ -7500,7 +7500,7 @@ if [[ ${#skipped[@]} -gt 0 ]]; then
 fi
 [[ -z $changed ]] || report_left
 if [[ -n $summary_failed ]]; then
-    [[ -z $changed ]] || echo "admin/prove: the affected proofs pass, but benchmarks/lean-proofs.json or a mark does not match them, as said above" >&2
+    [[ -z $changed ]] || echo "admin/prove: the affected proofs pass, but benchmarks/lean-proofs or a mark does not match them, as said above" >&2
     exit 1
 fi
 [[ -z $changed ]] || echo "admin/prove: the affected proofs pass (partial Lean check)" >&2

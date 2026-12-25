@@ -45,5 +45,4 @@ Implementation guidance:
 ## Related
 
 - [Decompose the 7,437-line admin/prove Bash monolith into modular Python](/quest/m0/proof-ergonomics/decompose-admin-prove.md) - moves Charon extraction specs into `proofs/extract/*.toml`
-- [Shard benchmarks/lean-proofs.json and decouple committed ledger and benchmark markdown](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md) - pairs naturally with delta verdict updates touching only affected shards
 - [Isolate generated Lean files in proofs/.generated/ and replace sed copy hacks with copies.toml](/quest/m0/proof-ergonomics/isolate-generated-lean-and-copies-manifest.md) - removes `git check-ignore` dependence in `admin/lean-translations`

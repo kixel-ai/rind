@@ -161,21 +161,21 @@ fails where a copy lacks a listed definition. If the copy renames it, add the ru
 to `COPY_RENAMES`; if it drops its section, record that in `OMITTED_FROM_COPIES`.
 
 Stage any tracked file deletions before refreshing evidence so the Git index
-no longer lists the removed inputs. `just ci` checks the structure, checksum,
+no longer lists the removed inputs. `just ci` checks the structure, layout,
 exact pinned theorem root set, and `✓` vs. `assumed` mark consistency of
-`benchmarks/lean-proofs.json` without requiring a whole-tree `input_digest`
+`benchmarks/lean-proofs/` without requiring a whole-tree `input_digest`
 match, so ordinary Rust, proof, and script PRs do not need a local full
 `admin/prove lean` run.
 
 Before `admin/bench-report render --from` or `--strict-lean`, run
 `admin/bench-report refresh-lean` with an authenticated `gh`. It downloads
 the newest available Lean summary from a passing `prove.yml` run on upstream
-`main` and checks the checksum, theorem roots, marks and input digest against
-this checkout before replacing `benchmarks/lean-proofs.json`. Rendering
+`main` and checks the layout, theorem roots, marks and input digest against
+this checkout before replacing `benchmarks/lean-proofs/`. Rendering
 itself stays offline.
 
 PRs run `just prove lean --changed`, which also checks
-`benchmarks/lean-proofs.json`. Where a diff can change a verdict, it audits all
+`benchmarks/lean-proofs/`. Where a diff can change a verdict, it audits all
 that a full run does and classifies every pinned theorem with the same code, so a
 new, removed or renamed theorem needs no more. If a verdict differs, it fails
 after the proofs have run and:
@@ -184,8 +184,14 @@ after the proofs have run and:
 - says which changes need the maintainer: a mark, an assumption, a theorem's
   name, or blockers going to none or from none;
 - keeps the dependency graphs that the commands below read;
-- writes `.tmp/prove/changed-replay/lean-proofs.json`. Review it, copy it into
-  `benchmarks/`, run `admin/bench-report render` and commit the updated files.
+- writes `.tmp/prove/changed-replay/lean-proofs/`. Review it, adopt it with
+  `python3 admin/lean_dependencies.py --adopt .tmp/prove/changed-replay/lean-proofs`
+  and commit the updated files.
+
+Leave `docs/benchmarks.md` alone: its next refresh takes up the new marks and
+blockers, and [the coverage page](https://rind.kixel.me/verified) shows them once
+they reach `main`. `just ci` says when the README's comparison needs
+`admin/bench-report render --readme`, as when a whole row's mark moves.
 
 A verdict the diff cannot have changed was stale before it. The run lists it apart
 and does not fail for it, but the file corrects it too. A diff that sets a ✓ the
@@ -193,20 +199,26 @@ verdicts do not bear out fails as well. Each theorem lists every
 blocker (a module, or `module:name` for a listed spec or computing hand model)
 and every assumption with the theorems that discharge it.
 `python3 admin/lean_dependencies.py --reach .tmp/prove/changed-replay/dependencies <theorem>`
-prints the path to each blocker, and `docs/benchmarks.md` ranks them by the rows
-they hold back. Partial coverage still limits the mark.
+prints the path to each blocker, and `docs/benchmarks.md` ranks them, as of its
+last refresh, by the rows they hold back. Partial coverage still limits the mark.
 
-Where a merge leaves `benchmarks/lean-proofs.json` in conflict,
-`python3 admin/lean_dependencies.py --merge` takes each theorem from the side that
-changed it and writes the digests, or names the theorems both sides changed. Then
-check the merge with `just prove lean --changed`, since either side can change
-what the other's theorems rest on.
+`benchmarks/lean-proofs/` has a file for each target and family, so two changes
+conflict there only where both change the same theorem or neighboring ones. Take
+main's side of a conflict. After any merge that touches these files, run
+`just prove lean --changed`, since either side can change what the other's
+theorems rest on.
+
+An older branch may edit the single `benchmarks/lean-proofs.json` that these
+files replaced. When merging `main` stops on it, run
+`python3 admin/lean_dependencies.py --move-across`, which carries over the
+theorems the branch changed. Take main's side of `docs/benchmarks.md`, the SVGs
+beside its data, and `proofs/ledger/`, which `main` deleted.
 
 Main's nightly run still decides. It checks what the scoped run leaves, fails where
 a verdict differs, and uploads the right summary as `lean-proofs`. Only a change to
 `proofs/lean-toolchain`, or to a package other than Kraken in
 `proofs/lake-manifest.json`, or a strict render past the last artifact needs
-`just prove lean`, which writes `.tmp/prove/kernel-replay/lean-proofs.json`. That
+`just prove lean`, which writes `.tmp/prove/kernel-replay/lean-proofs/`. That
 alone updates `inputs`, the digest of what the last full run read.
 For Rust edits that leave translations unchanged, run
 `PROVE_REFRESH_SUMMARY=1 just prove lean`
@@ -243,7 +255,7 @@ and `admin/bench-report` refuse a ✓ without them.
   its name. One signature covers every target's identical copy of
   a definition, but never another target's axiom.
 - **When it may land:** at any time, even before a ✓ needs it. `just ci` refuses
-  one unless `benchmarks/lean-proofs.json` holds that declaration with that
+  one unless `benchmarks/lean-proofs/` holds that declaration with that
   digest, which `just prove lean --changed` finds and writes there, with all
   under it.
 - **When an edit voids it:** at once, in `just ci`, if the edit is to the text of a

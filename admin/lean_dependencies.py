@@ -47,7 +47,8 @@ from s2n_fork import changed_files, forked
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SUMMARY = ROOT / "benchmarks/lean-proofs.json"
+# A directory of JSON files, as `summary_files` lays them out.
+SUMMARY = ROOT / "benchmarks/lean-proofs"
 # Toolchain libraries and upstream mathematics and Rust semantics pinned by Lake.
 UPSTREAM = {"Init", "Std", "Lean", "Mathlib", "Batteries", "Aeneas", "AeneasMeta", "Aesop"}
 
@@ -1227,7 +1228,7 @@ def checksum(data):
 # and prove.yml's push paths leave out the same files, which
 # admin/proof-docs-test checks. Name each path: admin/prove reads other Markdown,
 # such as proofs/elliptic-curve/RIND.md.
-PROOF_DOCS = ("proofs/README.md", "proofs/docs/*.md", "proofs/ledger/*.md")
+PROOF_DOCS = ("proofs/README.md", "proofs/docs/*.md")
 
 
 # The files the evidence fingerprint covers, which admin/lean-modules also holds
@@ -1269,29 +1270,107 @@ def input_digest(roots, *, pass_key=False):
     return checksum(inputs)
 
 
-def load_summary(text, shown):
+# Each family's file, by what its theorems' names hold, the first match winning.
+# A name none matches goes in `other.json`, so a new family needs no entry.
+FAMILIES = [(family, re.compile(pattern, re.I)) for family, pattern in (
+    ("xwing", r"xwing"),
+    ("mldsa", r"mldsa"),
+    ("mlkem", r"mlkem"),
+    ("slhdsa", r"slhdsa"),
+    ("argon2", r"argon2"),
+    ("chacha", r"chacha"),
+    ("curve25519", r"25519"),
+    ("p256", r"p256"),
+    ("p384", r"p384"),
+    ("p521", r"p521"),
+    ("rsa", r"rsa|pkcs1|\.pss_"),
+    ("hpke", r"\.(constructors|setup|kdf\.(recipient|sender))"),
+    ("hash", r"sha[123]|sha512|md5|digest"),
+    ("aes", r"aes|randomized_nonce|\.(opens|seals)"),
+    ("mac", r"hmac|hkdf|\.(context|key|prk|salt|sign|verify)_|kdf\."),
+)]
+FOUNDATIONS_FILE, META_FILE = "foundations.json", "meta.json"
+
+
+def summary_file(theorem):
+    """Where the summary holds a theorem: a file for its target and family, so
+    that changes to different ones do not conflict."""
+    target = next((t for t in theorem.lower().split(".") if t in map(str.lower, TARGETS)), "shared")
+    return f"{target}/{next((family for family, pattern in FAMILIES if pattern.search(theorem)), 'other')}.json"
+
+
+def summary_files(inputs, evidence):
+    """The summary's files, by path under its directory: a line for each
+    theorem or foundation, so a refresh shows which changed. Theorems share
+    foundations, so one file holds each once, and one that no theorem lists is
+    `signed_ahead`. No file digests another, which any two changes would conflict on."""
+    records = {k: r for e in evidence.values() for k, r in e.get("foundations", {}).items()}
+    files = defaultdict(dict)
+    for name, e in evidence.items():
+        if name not in records:
+            files[summary_file(name)][name] = e | {"foundations": sorted(e["foundations"])} if "foundations" in e else e
+    if records:
+        files[FOUNDATIONS_FILE] = records
+
+    def text(rows):
+        lines = ",\n".join(f"  {json.dumps(name)}: {json.dumps(row, sort_keys=True)}" for name, row in sorted(rows.items()))
+        return f"{{\n{lines}\n}}\n"
+
+    return {name: text(rows) for name, rows in files.items()} | {META_FILE: text({"inputs": inputs})}
+
+
+def held_files(directory):
+    """A summary's files, by path under its directory."""
+    paths = [p for p in Path(directory).rglob("*") if p.is_symlink() or not p.is_dir()]
+    if odd := [p for p in paths if p.is_symlink() or p.suffix != ".json"]:
+        raise ValueError(f"{min(odd)}: not a file of Lean evidence")
+    return {p.relative_to(directory).as_posix(): p.read_text() for p in paths}
+
+
+def save_summary(directory, files):
+    """Leave a summary's directory holding `files` alone."""
+    directory = Path(directory)
+    for name in held_files(directory).keys() - files.keys():
+        (directory / name).unlink()
+    for name, body in files.items():
+        (directory / name).parent.mkdir(parents=True, exist_ok=True)
+        (directory / name).write_text(body)
+
+
+def parse_summary(files, shown):
     """A summary's input digest and evidence, whichever theorems it covers,
-    refusing one that is malformed or that this script did not write."""
-    summary = json.loads(text)
-    evidence = summary.get("theorems") if isinstance(summary, dict) else None
-    inputs = summary.get("inputs") if isinstance(summary, dict) else None
-    records = summary.get("foundations", {}) if isinstance(summary, dict) else None
-    if (
-        not isinstance(evidence, dict)
-        or not isinstance(inputs, str)
-        or not re.fullmatch(r"[0-9a-f]{64}", inputs)
-        or not isinstance(records, dict)
-        or summary.get("checksum") != checksum([inputs, evidence, *([records] if records else [])])
-        or not all(map(valid_evidence, evidence.values()))
-        or not all(map(valid_record, records.values()))
-        or not records.keys() >= {k for e in evidence.values() for k in e.get("foundations", [])}
-    ):
+    refusing files that are malformed or that this script would not write."""
+    try:
+        rows = {name: json.loads(body) for name, body in files.items()}
+        inputs = rows.pop(META_FILE)["inputs"]
+        records = rows.pop(FOUNDATIONS_FILE, {})
+        evidence = {theorem: e for held in rows.values() for theorem, e in held.items()}
+        valid = (
+            isinstance(inputs, str) and re.fullmatch(r"[0-9a-f]{64}", inputs)
+            and all(map(valid_evidence, evidence.values()))
+            and all(map(valid_record, records.values()))
+            and records.keys() >= {k for e in evidence.values() for k in e.get("foundations", [])}
+        )
+    except (ValueError, KeyError, TypeError, AttributeError):
+        valid = False
+    if valid:
+        evidence = {
+            name: e | {"foundations": {k: records[k] for k in e["foundations"]}} if "foundations" in e else e
+            for name, e in evidence.items()
+        }
+        evidence |= signed_ahead(records, evidence)
+        # A misplaced, repeated or reformatted line would conflict with, or hide, another change's.
+        valid = summary_files(inputs, evidence) == files
+    if not valid:
         raise ValueError(f"{shown}: invalid Lean evidence. Restore main's copy, and `just prove lean --changed` writes the right one")
-    evidence = {
-        name: e | {"foundations": {k: records[k] for k in e["foundations"]}} if "foundations" in e else e
-        for name, e in evidence.items()
-    }
-    return inputs, evidence | signed_ahead(records, evidence)
+    return inputs, evidence
+
+
+def load_summary(directory):
+    """The input digest and evidence in a summary's directory."""
+    if not (Path(directory) / META_FILE).is_file():
+        raise ValueError(f"{directory}: no Lean evidence")
+    return parse_summary(held_files(directory), directory)
 
 
 def read_summary(roots, *, check_inputs=True, path=None):
@@ -1300,10 +1379,10 @@ def read_summary(roots, *, check_inputs=True, path=None):
     When `check_inputs` is True, also require the whole-tree `input_digest(roots)`
     to match (used for report refreshes and `--strict-lean`). PR-tier `just ci`
     checks pass `check_inputs=False` so ordinary Rust/proof/script PRs validate
-    structure, checksum, root set, and marks without running a full Lean replay.
+    structure, layout, root set, and marks without running a full Lean replay.
     """
     path = SUMMARY if path is None else path
-    inputs, evidence = load_summary(path.read_text(), path)
+    inputs, evidence = load_summary(path)
     if (theorems := {name for name in evidence if ":" not in name}) != roots:
         raise ValueError(f"{path}: invalid Lean evidence: benchmarks/verified.toml pins other theorems, such as "
                          f"{min(theorems ^ roots)}. `just prove lean --changed` writes the right file")
@@ -1363,43 +1442,34 @@ def untargeted_unused(declared):
     return (ENVIRONMENT | INPUT_PRECONDITIONS.keys()) - names
 
 
-def summary_text(inputs, evidence):
-    """The summary's JSON, one theorem or foundation a line, so a refresh shows
-    which changed. Theorems share foundations, so each is written once, and one
-    that no theorem lists is `signed_ahead`."""
-    records = {k: r for e in evidence.values() for k, r in e.get("foundations", {}).items()}
-    evidence = {n: e | {"foundations": sorted(e["foundations"])} if "foundations" in e else e for n, e in evidence.items() if n not in records}
-
-    def section(title, rows):
-        lines = ",\n".join(f"    {json.dumps(name)}: {json.dumps(row, sort_keys=True)}" for name, row in sorted(rows.items()))
-        return f'  "{title}": {{\n{lines}\n  }}'
-
-    sections = [section("foundations", records)] if records else []
-    signed = checksum([inputs, evidence, *([records] if records else [])])
-    return (f'{{\n  "checksum": "{signed}",\n'
-            + "".join(f"{x},\n" for x in sections)
-            + f'  "inputs": "{inputs}",\n{section("theorems", evidence)}\n}}\n')
-
-
 def write_summary(directory, roots, expected, evidence, *, strict_inputs):
     """Leave the verified artifact even when the checked-in copy is current."""
-    body = summary_text(expected, evidence)
+    files = summary_files(expected, evidence)
     output = Path(directory).parent / SUMMARY.name
-    output.write_text(body)
-    existing = None
-    if SUMMARY.exists():
-        try:
-            existing = read_summary(roots, check_inputs=strict_inputs)
-        except (ValueError, OSError):
-            existing = None
-    if existing != evidence or (strict_inputs and SUMMARY.read_text() != body):
-        sys.exit(f"{SUMMARY} differs from replay, review and copy {output} into benchmarks/")
-    if SUMMARY.read_text() != body:
+    save_summary(output, files)
+    try:
+        existing, held = read_summary(roots, check_inputs=strict_inputs), held_files(SUMMARY)
+    except (ValueError, OSError):
+        existing, held = None, None
+    if existing != evidence or (strict_inputs and held != files):
+        sys.exit(f"{SUMMARY} differs from replay. {adopting(output)}")
+    if held != files:
         print(
             f"lean_dependencies: all {len(evidence)} theorem verdicts match {SUMMARY} "
             f"(inputs digest moved; updated copy written to {output})",
             file=sys.stderr,
         )
+
+
+def adopting(output):
+    return f"Review {output}, then run `python3 admin/lean_dependencies.py --adopt {output}`"
+
+
+def adopt(directory):
+    """Replace the committed summary with the one a run wrote, dropping any
+    file that one lacks, which a plain copy would leave."""
+    load_summary(directory)
+    save_summary(SUMMARY, held_files(directory))
 
 
 def named(requirements):
@@ -1459,7 +1529,7 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None):
     beside the graphs where any differ. Fails only where the change can be why:
     a change to the modules `affected`, or, given none, to what classifies them,
     which also answers for a ✓ that the verdicts, right or not, do not bear out."""
-    inputs, committed = load_summary(SUMMARY.read_text(), SUMMARY)
+    inputs, committed = load_summary(SUMMARY)
     differing = {t: tuple(e.get(t, UNSIGNED if ":" in t else None) for e in (committed, evidence))
                  for t in sorted(committed.keys() | evidence.keys()) if committed.get(t) != evidence.get(t)}
     marks = list(moved_marks(entries, committed, evidence))
@@ -1472,7 +1542,7 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None):
     # The digest stays that of the last full run, which alone replays every
     # proof, so nothing takes this file for one.
     output = Path(directory).parent / SUMMARY.name
-    output.write_text(summary_text(inputs, evidence))
+    save_summary(output, summary_files(inputs, evidence))
 
     alike = defaultdict(list)
     for theorem, (old, new) in differing.items():
@@ -1482,7 +1552,7 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None):
         note = "stale before this change" if others else "blockers only" if plain else "needs the maintainer"
         print(f"\n{len(theorems)} theorem(s), {note}:", *(f"  {t}" for t in theorems), *(f"    {x}" for x in lines), sep="\n", file=sys.stderr)
     print(f"\nlean_dependencies: {len(ours)} of {len(evidence)} theorem verdicts change here, and {len(differing) - len(ours)} were stale "
-          f"before. Review and copy {output} into benchmarks/, then run admin/bench-report render", file=sys.stderr)
+          f"before. {adopting(output)}", file=sys.stderr)
     return not ours
 
 
@@ -1501,27 +1571,54 @@ def merged(base, ours, theirs):
     return evidence, sorted(clashes)
 
 
-def merge_conflicted():
-    """Resolve the summary's conflict in a stopped `git merge`, digests included."""
-    shown = SUMMARY.relative_to(ROOT).as_posix()
-    # Git keeps the merge base's version of a conflicted file, ours and theirs.
+def load_single_file(text, shown):
+    """The input digest and evidence of `benchmarks/lean-proofs.json`, the single
+    file these replaced. Delete this and `move_across` once no open branch edits it."""
+    old = json.loads(text)
+    records, theorems = old.get("foundations", {}), old["theorems"]
+    if old["checksum"] != checksum([old["inputs"], theorems, *([records] if records else [])]):
+        raise ValueError(f"{shown}: its checksum is wrong")
+    evidence = {n: e | {"foundations": {k: records[k] for k in e["foundations"]}} if "foundations" in e else e for n, e in theorems.items()}
+    return old["inputs"], evidence | signed_ahead(records, evidence)
+
+
+def move_across():
+    """In a stopped merge of a branch that edits the old single file, carry the
+    theorems it changed into the new files, and remove the old one."""
+    shown = f"{SUMMARY.relative_to(ROOT).as_posix()}.json"
+    # Git keeps the merge base's version of a file one side deleted, and the other side's.
     versions = [subprocess.run(["git", "show", f":{n}:{shown}"], cwd=ROOT, capture_output=True, text=True) for n in (1, 2, 3)]
-    if any(v.returncode for v in versions):
-        sys.exit(f"{shown} has no conflict for --merge to resolve")
-    (old, base), (mine, ours), (inputs, theirs) = (load_summary(v.stdout, f"stage {n} of {shown}") for n, v in enumerate(versions, 1))
-    evidence, clashes = merged(base, ours, theirs)
+    if versions[0].returncode or bool(versions[1].returncode) == bool(versions[2].returncode):
+        sys.exit(f"{shown} has no conflict for --move-across to resolve")
+    (_, base), (_, branch) = (load_single_file(v.stdout, shown) for v in versions if not v.returncode)
+    inputs, main = load_summary(SUMMARY)
+    evidence, clashes = merged(base, branch, main)
+    for t in clashes:
+        # Main's, which the run below corrects.
+        evidence.pop(t, None)
+        if t in main:
+            evidence[t] = main[t]
+    save_summary(SUMMARY, summary_files(inputs, evidence))
+    subprocess.run(["git", "rm", "--quiet", "--cached", "--", shown], cwd=ROOT, check=True)
+    (SUMMARY.parent / f"{SUMMARY.name}.json").unlink(missing_ok=True)
+    moved = sum(evidence.get(t) != main.get(t) for t in evidence.keys() | main.keys())
+    print(f"{SUMMARY.relative_to(ROOT)}: {moved} theorem verdicts carried over. `git add` it, finish the merge, and run `just prove lean --changed`, "
+          "since either side can change what the other's theorems rest on", file=sys.stderr)
     if clashes:
-        sys.exit("\n".join([f"{shown}: both sides changed these theorems. Take either side's file, and `just prove lean --changed` "
-                            "writes the right one:", *(f"  {t}" for t in clashes)]))
-    SUMMARY.write_text(summary_text(mine if inputs == old else inputs, evidence))
-    print(f"{shown}: merged. Either side can still change what the other's theorems rest on, "
-          "so run `just prove lean --changed` on the merge", file=sys.stderr)
+        print("Both sides changed these theorems, which keep main's verdicts until that run writes the right ones:",
+              *(f"  {t}" for t in clashes), sep="\n", file=sys.stderr)
 
 
 if __name__ == "__main__":
     # Before benchmarks/verified.toml, which the same merge may have left in conflict.
-    if sys.argv[1:] == ["--merge"]:
-        merge_conflicted()
+    if sys.argv[1:] == ["--move-across"]:
+        move_across()
+        sys.exit()
+    if len(sys.argv) == 3 and sys.argv[1] == "--adopt":
+        try:
+            adopt(sys.argv[2])
+        except (ValueError, OSError) as error:
+            sys.exit(str(error))
         sys.exit()
     with (ROOT / "benchmarks/verified.toml").open("rb") as inventory:
         entries = tomllib.load(inventory)["verified"]
@@ -1590,7 +1687,7 @@ if __name__ == "__main__":
         sys.exit()
     if argv == ["--committed"]:
         # Before a scoped run proves anything, that it can compare at its end.
-        load_summary(SUMMARY.read_text(), SUMMARY)
+        load_summary(SUMMARY)
         sys.exit()
     workers = int(argv.pop(0).removeprefix("--workers=")) if argv and argv[0].startswith("--workers=") else 1
     mode = argv.pop(0) if argv and argv[0] in ("--strict-inputs", "--changed") else None

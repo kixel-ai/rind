@@ -41,7 +41,7 @@ Other rows may also need their Rust hand models [thinned](/quest/m1/foundations/
 
 ## Waiting
 
-- Rind proofs: start once a first candidate row's second proof is in review or landed, and nothing else it needs is missing. For `x25519-ecdh` with AVX-512 IFMA, check that `grep -c vg_x25519_exchange_ffi proofs/allowed-axioms.jsonl` prints 0, `HUMAN_REVIEWED_FOUNDATIONS` lists the call rule that replaced it, the entry's blockers in `benchmarks/lean-proofs.json` name no `VerifiedGarbage.Spec` module, and `proofs/ledger/second-sources.md` lists an unchanged copy covering the memory model and every form `proofs/verified-garbage/Cosim/`'s x86_64 inventory gives that routine. Then link the pull request holding the proof. Another row clears this if it meets the same conditions first. None did on 2026-12-21.
+- Rind proofs: start once a first candidate row's second proof is in review or landed, and nothing else it needs is missing. For `x25519-ecdh` with AVX-512 IFMA, check that `grep -c vg_x25519_exchange_ffi proofs/allowed-axioms.jsonl` prints 0, `HUMAN_REVIEWED_FOUNDATIONS` lists the call rule that replaced it, the entry's blockers in `benchmarks/lean-proofs/` name no `VerifiedGarbage.Spec` module, and the ledger's second-sources page lists an unchanged copy covering the memory model and every form `proofs/verified-garbage/Cosim/`'s x86_64 inventory gives that routine. Then link the pull request holding the proof. Another row clears this if it meets the same conditions first. None did on 2026-12-21.
 
 ## Required
 

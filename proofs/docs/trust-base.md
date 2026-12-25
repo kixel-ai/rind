@@ -7,14 +7,14 @@ unaudited until a proof shows the spec equal to an audited one, as
 `admin/bench-report` marks a theorem stated in one ? at best, however many
 vectors the spec passes. Whatever of `proofs/`'s own a ✓ rests on also needs the
 maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
-[the ledger](../ledger/reviews.md) lists.
+[the website](https://rind.kixel.me/rigor/reviews) lists.
 
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
   the models in `Rind/Core.lean`.
 - That each hand model computes what the Rust it quotes does. They add no
-  axiom. Those that [compute on data](../ledger/computing-hand-models.md) keep
+  axiom. Those that [compute on data](https://rind.kixel.me/rigor/ledger#computing-hand-models) keep
   a theorem at ?.
-- That the [API policies](../ledger/policies.md) accept the inputs they should:
+- That the [API policies](https://rind.kixel.me/rigor/ledger#api-policies) accept the inputs they should:
   each limit there cites its source.
 - For the theorems that rest on `bv_decide`, the bitsliced AES's among them,
   Lean's compiler: each call adds an axiom that the compiled LRAT checker

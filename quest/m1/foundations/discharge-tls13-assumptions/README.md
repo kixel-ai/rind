@@ -23,8 +23,8 @@ Apply discharges across every TLS 1.3 family in strict order of preference:
 4. **Use `INPUT_PRECONDITIONS`** only for documented caller limits (such as armv7's `JointInputs`), preserving `#2494`'s refusal of code claims there.
 
 Once every child quest merges, this final PR:
-- Confirms from main's nightly Lean run that zero open assumptions remain on any pinned theorem behind a TLS 1.3 primitive row in `benchmarks/lean-proofs.json` and `benchmarks/verified.toml`.
-- Refreshes `benchmarks/lean-proofs.json`, `docs/benchmarks.md`, and `benchmarks/report.json` if needed via `admin/bench-report render`.
+- Confirms from main's nightly Lean run that zero open assumptions remain on any pinned theorem behind a TLS 1.3 primitive row in `benchmarks/lean-proofs/` and `benchmarks/verified.toml`.
+- Refreshes `benchmarks/lean-proofs/`, `docs/benchmarks.md`, and `benchmarks/report.json` if needed via `admin/bench-report render`.
 - Verifies `admin/test-lean-dependencies`, `admin/bench-report-test`, and `just ci`.
 
 ## Hosts

@@ -1,0 +1,6 @@
+{
+  "rind.armv7.pkcs1_sha256_verify": {"assumes": [{"assumption": "rind.armv7.KeyLoaded", "by": ["rind.armv7.rsa_signature_from_pkcs1_load_spec", "rind.armv7.rsa_signature_from_spki_load_spec"]}], "blockers": ["Rind.Armv7.Generated.HolLight", "Rind.Armv7.Generated.RsaMont", "Rind.Exec.Rsa:rind.spec.rsa.digestInfoSha256", "Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode", "Rind.Rsa:rind.spec.rsa.rsassaPkcs1v15Verify"]},
+  "rind.armv7.pss_sha256_verify": {"assumes": [{"assumption": "rind.armv7.KeyLoaded", "by": ["rind.armv7.rsa_signature_from_pkcs1_load_spec", "rind.armv7.rsa_signature_from_spki_load_spec"]}], "blockers": ["Rind.Armv7.Generated.HolLight", "Rind.Armv7.Generated.RsaMont"]},
+  "rind.armv7.rsa_signature_from_pkcs1_load_spec": {"assumes": [], "blockers": ["Rind.Der.EcdsaSig", "Rind.Der.Keys"]},
+  "rind.armv7.rsa_signature_from_spki_load_spec": {"assumes": [], "blockers": ["Rind.Der.EcdsaSig", "Rind.Der.Keys", "Rind.Der.Oid"]}
+}

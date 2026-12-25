@@ -1,0 +1,4 @@
+{
+  "rind.portable.chacha20_mask": {"assumes": [], "blockers": ["Rind.Exec.ChaCha:rind.spec.chacha20.headerProtectionMask"]},
+  "rind.portable.chacha20_new": {"assumes": [], "blockers": []}
+}

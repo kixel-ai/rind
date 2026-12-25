@@ -1,0 +1,5 @@
+{
+  "rind.portable.SlhDsaApi.api_verify_spec": {"assumes": [{"assumption": "rind.portable.SlhDsaApi.Consts", "by": []}, {"assumption": "rind.portable.SlhDsaApi.IsBytes", "by": []}, {"assumption": "rind.portable.SlhDsaGlue.Glue", "by": []}], "blockers": ["Rind.Exec.SlhDsa:rind.spec.slhdsa"]},
+  "rind.portable.SlhDsaSign.api_generate_spec": {"assumes": [{"assumption": "rind.portable.SlhDsaApi.Consts", "by": []}, {"assumption": "rind.portable.SlhDsaApi.IsBytes", "by": []}, {"assumption": "rind.portable.SlhDsaGlue.Glue", "by": []}], "blockers": ["Rind.Exec.SlhDsa:rind.spec.slhdsa"]},
+  "rind.portable.SlhDsaSign.api_sign_spec": {"assumes": [{"assumption": "rind.portable.SlhDsaApi.Consts", "by": []}, {"assumption": "rind.portable.SlhDsaApi.IsBytes", "by": []}, {"assumption": "rind.portable.SlhDsaGlue.Glue", "by": []}], "blockers": ["Rind.Exec.SlhDsa:rind.spec.slhdsa"]}
+}

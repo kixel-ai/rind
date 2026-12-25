@@ -17,7 +17,7 @@ One assumption is left, `RunsVaesAesGcm` (`proofs/Rind/X86_64/AesGcmVaes.lean`),
 
 If a disjunction over tiers still leaves `RunsAesGcm` open, pin a theorem per tier that proves it beside the general ones.
 
-Verify with `admin/prove lean --changed`, refresh `benchmarks/lean-proofs.json` [as its rules say](/CONTRIBUTING.md#benchmark-proof-marks) and `docs/benchmarks.md`, and run `admin/test-lean-dependencies`, `admin/bench-report-test` and `just ci`.
+Verify with `admin/prove lean --changed`, refresh `benchmarks/lean-proofs/` [as its rules say](/CONTRIBUTING.md#benchmark-proof-marks) and `docs/benchmarks.md`, and run `admin/test-lean-dependencies`, `admin/bench-report-test` and `just ci`.
 
 ## Hosts
 

@@ -1,0 +1,12 @@
+{
+  "rind.armv7.chacha20_mask": {"assumes": [], "blockers": ["Rind.Exec.ChaCha:rind.spec.chacha20.headerProtectionMask"]},
+  "rind.armv7.chacha20_new": {"assumes": [], "blockers": []},
+  "rind.armv7.chacha20poly1305.chacha20_poly1305_new": {"assumes": [], "blockers": ["Rind.BytesLayout", "VerifiedGarbage.TCB.Mem"]},
+  "rind.armv7.chacha20poly1305.chacha20_poly1305_open": {"assumes": [{"assumption": "rind.armv7.chacha20poly1305.ChaChaKeyHolds", "by": ["rind.armv7.chacha20poly1305.chacha20_poly1305_new"]}], "blockers": ["Rind.Armv7.Generated.ChaCha20", "Rind.Armv7.Generated.HolLight", "Rind.Armv7.Poly1305Asm", "Rind.BytesLayout", "VerifiedGarbage.TCB.Mem"]},
+  "rind.armv7.chacha20poly1305.chacha20_poly1305_open_separate_tag": {"assumes": [{"assumption": "rind.armv7.chacha20poly1305.ChaChaKeyHolds", "by": ["rind.armv7.chacha20poly1305.chacha20_poly1305_new"]}], "blockers": ["Rind.Armv7.Generated.ChaCha20", "Rind.Armv7.Generated.HolLight", "Rind.Armv7.Poly1305Asm", "Rind.BytesLayout", "VerifiedGarbage.TCB.Mem"]},
+  "rind.armv7.chacha20poly1305.chacha20_poly1305_seal": {"assumes": [{"assumption": "rind.armv7.chacha20poly1305.ChaChaKeyHolds", "by": ["rind.armv7.chacha20poly1305.chacha20_poly1305_new"]}], "blockers": ["Rind.Armv7.Generated.ChaCha20", "Rind.Armv7.Poly1305Asm", "Rind.BytesLayout", "VerifiedGarbage.TCB.Mem"]},
+  "rind.armv7.chacha20poly1305.chacha20_poly1305_seal_append_tag": {"assumes": [{"assumption": "rind.armv7.chacha20poly1305.ChaChaKeyHolds", "by": ["rind.armv7.chacha20poly1305.chacha20_poly1305_new"]}], "blockers": ["Rind.Armv7.Generated.ChaCha20", "Rind.Armv7.Poly1305Asm", "Rind.BytesLayout", "VerifiedGarbage.TCB.Mem"]},
+  "rind.armv7.chacha20poly1305.randomized_nonce_key_new": {"assumes": [], "blockers": []},
+  "rind.armv7.chacha20poly1305.randomized_nonce_key_open": {"assumes": [], "blockers": ["Rind.Armv7.Generated.ChaCha20", "Rind.Armv7.Generated.HolLight", "Rind.Armv7.Poly1305Asm", "Rind.BytesLayout", "Rind.Exec.ChaCha:rind.spec.chacha20.hchacha20", "Rind.Exec.ChaCha:rind.spec.chacha20poly1305.xchacha", "VerifiedGarbage.TCB.Mem"]},
+  "rind.armv7.chacha20poly1305.randomized_nonce_key_seal_append_tag_vec": {"assumes": [], "blockers": ["Rind.Armv7.Generated.ChaCha20", "Rind.Armv7.Poly1305Asm", "Rind.BytesLayout", "Rind.Exec.ChaCha:rind.spec.chacha20.hchacha20", "Rind.Exec.ChaCha:rind.spec.chacha20poly1305.xchacha", "VerifiedGarbage.TCB.Mem"]}
+}

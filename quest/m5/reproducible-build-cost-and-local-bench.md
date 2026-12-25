@@ -15,7 +15,7 @@ Non-goals: running full primitive benchmark sweeps on shared GitHub runners, rew
 
 Decided 2026-12-25 (maintainer, `/quest-plan` positioning/DX audit): ✅ run timed cold compile-time and binary-size benchmarks on dedicated clean GitHub Actions runners (`ubuntu-24.04` x86_64 and `ubuntu-24.04-arm` aarch64, manual + pre-release) and import their output into `benchmarks/data/build-cost.json`, while the six shared `reserve: True` benchmark hosts keep `--shared` size and build-tool checks (rejected: running 2-core reserved builds on shared hosts; dropping cold compile-time timings).
 
-Note: `admin/bench-report` is protected by `.github/CODEOWNERS`, so this PR requires `@kixelated` approval before queueing (`CONTRIBUTING.md#signed-foundations`). [shard-lean-proofs-and-decouple-derived-docs](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md) decouples `docs/benchmarks.md` from ordinary proof PRs while keeping it committed and refreshed on benchmark/build-cost/release refreshes.
+Note: `admin/bench-report` is protected by `.github/CODEOWNERS`, so this PR requires `@kixelated` approval before queueing (`CONTRIBUTING.md#signed-foundations`). `docs/benchmarks.md` is committed but left alone by ordinary proof PRs, and refreshed on benchmark/build-cost/release refreshes.
 
 Implementation scope:
 
@@ -41,7 +41,6 @@ Implementation scope:
 
 ## Related
 
-- [Shard benchmarks/lean-proofs.json and decouple committed ledger and benchmark markdown](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md) - decouples `docs/benchmarks.md` from proof PRs while keeping it refreshed on benchmark/build-cost/release runs
 - [Refresh the benchmark report before rind 0.7.0](/quest/m5/bench-report-refresh.md) - runs the pre-release refresh that populates updated primitive and build-cost data
 - [Tighten README first-screen positioning and auto-generate benchmark and proof highlights](/quest/m4/readme-positioning-and-checked-claims.md) - renders the compact Build Cost summary block in `README.md` from `benchmarks/data/build-cost.json`
 - [Route weekly Azure benchmark runs to dedicated runners](/quest/m5/azure-bench-workflow.md) - reduces background CPU load on Azure primitive benchmark runs

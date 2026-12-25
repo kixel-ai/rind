@@ -1,0 +1,11 @@
+{
+  "rind.portable.context_sign_spec": {"assumes": [{"assumption": "rind.portable.StreamOf", "by": ["rind.portable.context_update_spec'"]}], "blockers": []},
+  "rind.portable.context_update_spec'": {"assumes": [{"assumption": "rind.portable.StreamOf", "by": ["rind.portable.context_update_spec'", "rind.portable.context_with_key_spec"]}], "blockers": []},
+  "rind.portable.context_with_key_spec": {"assumes": [{"assumption": "rind.portable.KeyOf", "by": ["rind.portable.kdf.salt_extract_spec", "rind.portable.key_new_spec"]}], "blockers": []},
+  "rind.portable.kdf.hkdf_fill": {"assumes": [], "blockers": []},
+  "rind.portable.kdf.prk_fill_spec": {"assumes": [{"assumption": "rind.portable.KeyOf", "by": ["rind.portable.kdf.salt_extract_spec", "rind.portable.key_new_spec"]}], "blockers": []},
+  "rind.portable.kdf.salt_extract_spec": {"assumes": [{"assumption": "rind.portable.KeyOf", "by": ["rind.portable.kdf.salt_extract_spec", "rind.portable.key_new_spec"]}], "blockers": []},
+  "rind.portable.key_new_spec": {"assumes": [], "blockers": []},
+  "rind.portable.sign_spec": {"assumes": [{"assumption": "rind.portable.KeyOf", "by": ["rind.portable.kdf.salt_extract_spec", "rind.portable.key_new_spec"]}], "blockers": []},
+  "rind.portable.verify_spec": {"assumes": [{"assumption": "rind.portable.KeyOf", "by": ["rind.portable.kdf.salt_extract_spec", "rind.portable.key_new_spec"]}], "blockers": []}
+}

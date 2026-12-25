@@ -1307,7 +1307,7 @@ families by backend and algorithm. Shared inputs, including `admin/prove` and
 one of `admin/tcb-allowlist` the modules it names.
 
 If the diff affects a module, or a file that decides what counts as proven, the run
-also checks the verdicts in `benchmarks/lean-proofs.json`
+also checks the verdicts in `benchmarks/lean-proofs/`
 ([what to do when they differ](CONTRIBUTING.md#benchmark-proof-marks)). Any pinned
 theorem can prove what another assumes, so it then builds and audits every module
 that a full run does, though it replays only the affected ones.
@@ -1342,7 +1342,7 @@ Lean runs. Like the full Lean proof check, it requires Linux for `cake_lpr`.
 
 Bare `admin/prove lean`, which main runs [every night](#strict-lean), does all
 of this for every proof, rejects unused allowlist entries, and compares the
-verdicts in `benchmarks/lean-proofs.json`.
+verdicts in `benchmarks/lean-proofs/`.
 
 The weekly `nanoda` workflow runs `nix develop .#prove --command admin/prove external-kernels`.
 It builds the pinned fork on demand (or uses `RIND_NANODA_BIN`) and checks
@@ -1793,7 +1793,7 @@ the module and of all it imports, directly or not, so two PRs that passed alone
 but break each other still miss. A hit skips only the kernel replay: every night
 that misses the whole key still builds every proof, audits every module's axioms
 and compiled files, checks every LRAT certificate, and compares every verdict
-with `benchmarks/lean-proofs.json`. Sunday's `full` run reads no verdict and
+with `benchmarks/lean-proofs/`. Sunday's `full` run reads no verdict and
 replays every module.
 
 The first such night to finish,

@@ -30,5 +30,5 @@
 
 # The marks and their evidence.
 /benchmarks/verified.toml           @kixelated
-/benchmarks/lean-proofs.json        @kixelated
+/benchmarks/lean-proofs/            @kixelated
 /benchmarks/hol-replays.json        @kixelated

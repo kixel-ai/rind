@@ -164,6 +164,8 @@ export interface Report {
 	hosts: Host[];
 	unmeasured: string[];
 	tiers: {
+		// What each tier runs and denies, as Markdown.
+		intro: string;
 		// The libraries any tier's fastest is drawn from.
 		rivals: string[];
 		run: number;
@@ -303,11 +305,7 @@ export function untimed(host: Host): string[] {
 const tierLibraries = tiers.rivals.map(libraryName);
 const tierNames = `${tierLibraries.slice(0, -1).join(", ")}, and ${tierLibraries.at(-1)}`;
 
-// The report's first CPU tiers paragraph describes what each tier denies.
-const benchmarksMd = lex(read("docs/benchmarks.md"));
-const tierIntro = section(benchmarksMd, "CPU tiers").find((t) => t.type === "paragraph");
-if (!tierIntro) throw new Error("docs/benchmarks.md's CPU tiers section has no paragraph");
-export const tierMarkdown = `${tierIntro.raw.trim()} Each tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}. Ring sits out tiers that deny a CPU feature. BoringSSL runs only on native x86_64 and aarch64.`;
+export const tierMarkdown = `${tiers.intro} Each tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}. Ring sits out tiers that deny a CPU feature. BoringSSL runs only on native x86_64 and aarch64.`;
 
 export const reportUrl = `${repoUrl}/blob/main/docs/benchmarks.md`;
 

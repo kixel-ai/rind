@@ -4,7 +4,7 @@
 
 Delete the 23 write-only `proofs/docs/` catalog files (~395 KB / ~99k tokens) that restate Lean modules, theorem names, and instruction opcodes—ending 9–12-file Markdown churn on every proof PR—while keeping and trimming the 10 TCB/workflow/audit-scope docs (`trust-base.md`, `ledger.md`, `curve25519-dalek.md`, `release-rust.md`, `hol-light.md`, `vg.md`, `aarch64-sail.md`, `hand-models.md`, `spec-tests.md`, and `panic-freedom.md`) of hardcoded opcode lists, size/line counts, and dead citations.
 
-Non-goals: modifying any `.lean` or `.ml` proof file, editing `.github/CODEOWNERS`-protected files such as `proofs/Foundations/Isa/README.md` ([foundation-single-source-and-ratchet](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md)), changing `proofs/ledger/*.md` generation (`admin/ledger`), or altering Lean cache keys (`admin/proof-docs-test`).
+Non-goals: modifying any `.lean` or `.ml` proof file, editing `.github/CODEOWNERS`-protected files such as `proofs/Foundations/Isa/README.md` ([foundation-single-source-and-ratchet](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md)), changing the ledger `admin/ledger render` publishes, or altering Lean cache keys (`admin/proof-docs-test`).
 
 ## Plan
 

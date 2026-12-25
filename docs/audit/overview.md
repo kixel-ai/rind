@@ -8,7 +8,8 @@ links the document with the detail.
 
 Report a vulnerability as [SECURITY.md](../../SECURITY.md) says, never in an issue
 or pull request. What the formal proofs trust, on one page, is [the TCB & Axiom
-Ledger](../../proofs/docs/ledger.md#tcb--axiom-ledger).
+Ledger](../../proofs/docs/ledger.md#tcb--axiom-ledger), whose generated rows
+[the website publishes](https://rind.kixel.me/rigor/ledger).
 
 ## Scope
 

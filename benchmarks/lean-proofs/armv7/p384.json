@@ -1,0 +1,17 @@
+{
+  "rind.armv7.p384_agree": {"assumes": [], "blockers": ["Curve25519Dalek.Funs", "Curve25519Dalek.Types", "ForHumans.Specs.External.Subtle.Contract", "ForHumans.Specs.External.Subtle.Types", "ForHumans.Specs.External.Zeroize.Contract"]},
+  "rind.armv7.p384_ecdsa_from_pkcs8": {"assumes": [], "blockers": ["Rind.Der.EcdsaSig", "Rind.Der.Keys", "Rind.Der.Oid", "Rind.ReuseCache.TypesExternal", "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid"]},
+  "rind.armv7.p384_ecdsa_from_sec1": {"assumes": [], "blockers": ["Rind.Der.EcdsaSig", "Rind.Der.Keys", "Rind.Der.Oid", "Rind.ReuseCache.TypesExternal", "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid"]},
+  "rind.armv7.p384_ecdsa_generate": {"assumes": [], "blockers": ["Rind.ReuseCache.TypesExternal"]},
+  "rind.armv7.p384_ecdsa_key_pair_public_key": {"assumes": [{"assumption": "rind.armv7.EcdsaKeyPairOf384", "by": ["rind.armv7.p384_ecdsa_from_pkcs8", "rind.armv7.p384_ecdsa_from_sec1", "rind.armv7.p384_ecdsa_generate"]}], "blockers": ["Rind.ReuseCache.TypesExternal"]},
+  "rind.armv7.p384_ecdsa_key_pair_verify": {"assumes": [{"assumption": "rind.armv7.EcdsaKeyPairOf384", "by": ["rind.armv7.p384_ecdsa_from_pkcs8", "rind.armv7.p384_ecdsa_from_sec1", "rind.armv7.p384_ecdsa_generate"]}], "blockers": ["Rind.Armv7.Generated.HolLight", "Rind.ReuseCache.TypesExternal"]},
+  "rind.armv7.p384_ecdsa_public_key_new": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight", "Rind.ReuseCache.TypesExternal", "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid"]},
+  "rind.armv7.p384_ecdsa_public_key_new_asn1": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight", "Rind.Der.EcdsaSig", "Rind.ReuseCache.TypesExternal", "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid"]},
+  "rind.armv7.p384_ecdsa_sign": {"assumes": [{"assumption": "rind.armv7.EcdsaKeyPairOf384", "by": ["rind.armv7.p384_ecdsa_from_pkcs8", "rind.armv7.p384_ecdsa_from_sec1", "rind.armv7.p384_ecdsa_generate"]}], "blockers": ["Rind.Armv7.Generated.HolLight", "Rind.ReuseCache.TypesExternal"]},
+  "rind.armv7.p384_from_pkcs8": {"assumes": [], "blockers": ["Curve25519Dalek.Funs", "Curve25519Dalek.Types", "ForHumans.Specs.External.Subtle.Contract", "ForHumans.Specs.External.Subtle.Types", "ForHumans.Specs.External.Zeroize.Contract", "Rind.Der.EcdsaSig", "Rind.Der.Keys", "Rind.Der.Oid", "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid"]},
+  "rind.armv7.p384_from_scalar": {"assumes": [], "blockers": ["Curve25519Dalek.Funs", "Curve25519Dalek.Types", "ForHumans.Specs.External.Subtle.Contract", "ForHumans.Specs.External.Subtle.Types", "ForHumans.Specs.External.Zeroize.Contract"]},
+  "rind.armv7.p384_from_sec1": {"assumes": [], "blockers": ["Curve25519Dalek.Funs", "Curve25519Dalek.Types", "ForHumans.Specs.External.Subtle.Contract", "ForHumans.Specs.External.Subtle.Types", "ForHumans.Specs.External.Zeroize.Contract", "Rind.Der.EcdsaSig", "Rind.Der.Keys", "Rind.Der.Oid", "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid"]},
+  "rind.armv7.p384_generate": {"assumes": [], "blockers": ["Curve25519Dalek.Funs", "Curve25519Dalek.Types", "ForHumans.Specs.External.Subtle.Contract", "ForHumans.Specs.External.Subtle.Types", "ForHumans.Specs.External.Zeroize.Contract"]},
+  "rind.armv7.p384_public_key": {"assumes": [{"assumption": "rind.armv7.p384Key", "by": ["rind.armv7.p384_from_pkcs8", "rind.armv7.p384_from_scalar", "rind.armv7.p384_from_sec1", "rind.armv7.p384_generate"]}], "blockers": []},
+  "rind.armv7.p384_shared_secret": {"assumes": [], "blockers": []}
+}

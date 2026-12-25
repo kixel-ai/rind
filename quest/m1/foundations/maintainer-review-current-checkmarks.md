@@ -28,7 +28,7 @@ Decided 2026-12-24 ([maintainer](https://github.com/kixel-ai/rind/issues/2684#is
 - Write an entry only for a declaration the maintainer accepted by name and targets, and only while its text is what the commit they gave shows. Hand back any whose text changed since.
 - `python3 admin/lean_dependencies.py --foundations .tmp/prove/foundations/dependencies` prints the digests, after `just foundations`.
 - Open a bot-authored PR populating `HUMAN_REVIEWED_FOUNDATIONS` with the verified reviewer (`@kixelated`), review date, upstream links/pins, and transitive-closure SHA-256 digests for every non-upstream Lean item in those five closures.
-- Have `@kixelated` inspect each declaration against its upstream theorem/spec/Rust source, approve the bot-opened PR, confirm GitHub rulesets enforce `.github/CODEOWNERS` on trust-boundary paths with no queue-App bypass (following `repo-settings`), and refresh `benchmarks/lean-proofs.json`, `benchmarks/verified.toml`, and `docs/benchmarks.md` (keeping compatible with [replayed upstream proofs](/proofs/docs/hol-light.md#replayed-upstream-proofs)).
+- Have `@kixelated` inspect each declaration against its upstream theorem/spec/Rust source, approve the bot-opened PR, confirm GitHub rulesets enforce `.github/CODEOWNERS` on trust-boundary paths with no queue-App bypass (following `repo-settings`), and refresh `benchmarks/lean-proofs/`, `benchmarks/verified.toml`, and `docs/benchmarks.md` (keeping compatible with [replayed upstream proofs](/proofs/docs/hol-light.md#replayed-upstream-proofs)).
 
 ## Role
 

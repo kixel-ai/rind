@@ -19,7 +19,6 @@ export const repoUrl = "https://github.com/kixel-ai/rind";
 // watches so an edit to one reloads the page.
 export const sources = [
 	"README.md",
-	"docs/benchmarks.md",
 	"docs/migrating/guide.md",
 	// What benchmarks.ts's report is rendered from.
 	"admin/bench-report",

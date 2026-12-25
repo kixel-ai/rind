@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Exercise what `admin/prove lean --changed` says of benchmarks/lean-proofs.json,
-and the command that merges it, without Lean. admin/test-lean-dependencies holds
+"""Exercise what `admin/prove lean --changed` says of benchmarks/lean-proofs/,
+and the commands that replace it, without Lean. admin/test-lean-dependencies holds
 the first to a full classification of real modules."""
 
 from contextlib import redirect_stderr
 import importlib.machinery
 import importlib.util
 import io
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -61,12 +62,12 @@ class Changed(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "committed").mkdir()
-            committed, written = root / "committed/lean-proofs.json", root / "lean-proofs.json"
-            committed.write_text(text := d.summary_text(FULL_RUN, self.committed))
+            committed, written = root / "committed/lean-proofs", root / "lean-proofs"
+            d.save_summary(committed, files := d.summary_files(FULL_RUN, self.committed))
             with mock.patch.object(d, "SUMMARY", committed), redirect_stderr(said := io.StringIO()):
                 passed = d.compare_changed(root / "graphs", evidence.keys(), self.entries, evidence, owners or self.owners, affected)
-            self.assertEqual(committed.read_text(), text)
-            return passed, said.getvalue(), d.load_summary(written.read_text(), written) if written.exists() else None
+            self.assertEqual(d.held_files(committed), files)
+            return passed, said.getvalue(), d.load_summary(written) if written.exists() else None
 
     def test_unchanged(self):
         passed, said, written = self.compare(self.committed, {"Rind.User"})
@@ -197,42 +198,109 @@ class Merge(unittest.TestCase):
             evidence, clashed = d.merged(base, signed, needed)
             self.assertEqual(clashed, clashes)
             if not clashes:
-                self.assertEqual(d.load_summary(d.summary_text(FULL_RUN, evidence), "it")[1], needed)
+                self.assertEqual(d.parse_summary(d.summary_files(FULL_RUN, evidence), "it")[1], needed)
 
-    def test_resolves_a_stopped_merge(self):
-        ours = self.base | {"rind.a": proof("Rind.New")}
-        theirs = self.base | {"rind.b": proof("Rind.Newer"), "rind.e": proof()}
+    def test_moves_a_branch_across(self):
+        """Merging main, which split the single file, into a branch that edits it, and the reverse."""
+        def single(evidence):
+            return json.dumps({"checksum": d.checksum([OTHER_RUN, evidence]), "inputs": OTHER_RUN, "theorems": evidence})
+
+        branch = self.base | {"rind.a": proof("Rind.New"), "rind.b": proof("Rind.New"), "rind.f": proof()}
+        main = self.base | {"rind.b": proof("Rind.Newer"), "rind.c": proof("Rind.Newer"), "rind.e": proof()}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            summary = root / "benchmarks/lean-proofs.json"
-            summary.parent.mkdir()
+            summary, old = root / "benchmarks/lean-proofs", root / "benchmarks/lean-proofs.json"
+            old.parent.mkdir()
 
             def git(*args, check=True):
                 return subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false", *args],
                                       cwd=root, check=check, capture_output=True, text=True)
 
             git("init", "-q", "-b", "base")
-            for branch, inputs, evidence in [("base", FULL_RUN, self.base), ("ours", FULL_RUN, ours), ("theirs", OTHER_RUN, theirs),
-                                             ("clash", FULL_RUN, self.base | {"rind.a": proof("Rind.Newest")})]:
-                if branch != "base":
-                    git("checkout", "-q", "-b", branch, "base")
-                summary.write_text(d.summary_text(inputs, evidence))
-                git("add", ".")
-                git("commit", "-qm", branch)
-            git("checkout", "-q", "ours")
-            with mock.patch.multiple(d, ROOT=root, SUMMARY=summary), redirect_stderr(io.StringIO()):
+            old.write_text(single(self.base))
+            git("add", ".")
+            git("commit", "-qm", "base")
+            git("checkout", "-q", "-b", "branch")
+            old.write_text(single(branch))
+            git("commit", "-qam", "branch")
+            git("checkout", "-q", "-b", "main", "base")
+            old.unlink()
+            d.save_summary(summary, d.summary_files(FULL_RUN, main))
+            git("add", ".")
+            git("commit", "-qm", "main")
+            with mock.patch.multiple(d, ROOT=root, SUMMARY=summary):
                 with self.assertRaisesRegex(SystemExit, "no conflict"):
-                    d.merge_conflicted()
-                self.assertNotEqual(git("merge", "theirs", check=False).returncode, 0)
-                d.merge_conflicted()
-                # Main ran in full since, and both sides' theorems hold.
-                self.assertEqual(d.load_summary(summary.read_text(), summary), (OTHER_RUN, theirs | {"rind.a": ours["rind.a"]}))
-                git("merge", "--abort")
-                self.assertNotEqual(git("merge", "clash", check=False).returncode, 0)
-                conflicted = summary.read_text()
-                with self.assertRaisesRegex(SystemExit, "both sides changed these theorems.*\n  rind.a$"):
-                    d.merge_conflicted()
-                self.assertEqual(summary.read_text(), conflicted)
+                    d.move_across()
+                for ours, theirs in (("branch", "main"), ("main", "branch")):
+                    with self.subTest(ours=ours), redirect_stderr(said := io.StringIO()):
+                        git("checkout", "-q", ours)
+                        self.assertNotEqual(git("merge", theirs, check=False).returncode, 0)
+                        d.move_across()
+                        # Main's verdict stands where both changed one, until a run says which holds.
+                        self.assertEqual(d.load_summary(summary), (FULL_RUN, main | {t: branch[t] for t in ("rind.a", "rind.f")}))
+                        self.assertIn("2 theorem verdicts carried over", said.getvalue())
+                        self.assertRegex(said.getvalue(), "Both sides changed these theorems.*:\n  rind.b\n$")
+                        self.assertFalse(old.exists())
+                        self.assertEqual(git("ls-files", "-u").stdout, "")
+                        git("reset", "-q", "--hard")
+
+
+class Files(unittest.TestCase):
+    evidence = {
+        "rind.x86_64.p256_agree": proof("Rind.Old"),
+        "rind.x86_64.p384_agree": proof(),
+        "rind.aarch64.p256_agree": proof() | {"foundations": {"Rind.X:x": RECORD}},
+        "Rind.Argon2.Aarch64.derive_spec": proof(),
+        "rind.x86_64.new_family": proof(),
+        "rind.anywhere": proof(),
+    }
+
+    def test_one_for_each_target_and_family(self):
+        files = d.summary_files(FULL_RUN, self.evidence)
+        self.assertEqual(files.keys(), {"meta.json", "foundations.json", "x86_64/p256.json", "x86_64/p384.json", "aarch64/p256.json",
+                                        "aarch64/argon2.json", "x86_64/other.json", "shared/other.json"})
+        self.assertEqual(d.parse_summary(files, "it"), (FULL_RUN, self.evidence))
+        # A verdict changes its own family's file alone.
+        moved = d.summary_files(FULL_RUN, self.evidence | {"rind.x86_64.p256_agree": proof("Rind.New")})
+        self.assertEqual({n for n in files if files[n] != moved[n]}, {"x86_64/p256.json"})
+
+    def test_refuses_what_it_would_not_write(self):
+        files = d.summary_files(FULL_RUN, self.evidence)
+        p256, p384 = files["x86_64/p256.json"], files["x86_64/p384.json"]
+        for bad in [
+            {"x86_64/p256.json": p256.replace(": [", ":  [")},
+            {"x86_64/p256.json": p384, "x86_64/p384.json": p256},
+            # A line a merge kept twice, which JSON would read as its last.
+            {"x86_64/p256.json": p256.replace("\n}", ",\n" + p256.split("\n")[1] + "\n}")},
+            {"x86_64/p256.json": p256.replace("}\n}", "}\n<<<<<<< ours\n}")},
+            {"x86_64/p256.json": "[]\n"},
+            {"x86_64/p256.json": p256.replace('"assumes"', '"assume"')},
+            {"foundations.json": None},
+            {"foundations.json": files["foundations.json"].replace('"lines": 1', '"lines": "1"')},
+            {"meta.json": files["meta.json"].replace("1", "x")},
+            {"meta.json": None},
+            {"x86_64/more.json": "{\n}\n"},
+        ]:
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "invalid Lean evidence"):
+                d.parse_summary({n: text for n, text in (files | bad).items() if text is not None}, "it")
+
+    def test_adopts_a_run_whole(self):
+        with tempfile.TemporaryDirectory() as directory:
+            committed, written = Path(directory, "committed"), Path(directory, "written")
+            d.save_summary(committed, d.summary_files(FULL_RUN, self.evidence))
+            kept = {t: e for t, e in self.evidence.items() if "p384" not in t}
+            d.save_summary(written, d.summary_files(OTHER_RUN, kept))
+            with mock.patch.object(d, "SUMMARY", committed):
+                d.adopt(written)
+                self.assertEqual(d.load_summary(committed), (OTHER_RUN, kept))
+                self.assertFalse((committed / "x86_64/p384.json").exists())
+                (written / "x86_64/p256.json").write_text("{}")
+                with self.assertRaisesRegex(ValueError, "invalid"):
+                    d.adopt(written)
+                self.assertEqual(d.load_summary(committed), (OTHER_RUN, kept))
+                (committed / "notes.txt").write_text("")
+                with self.assertRaisesRegex(ValueError, "not a file of Lean evidence"):
+                    d.load_summary(committed)
 
 
 class Inputs(unittest.TestCase):
@@ -246,7 +314,7 @@ class Inputs(unittest.TestCase):
         # A copy's definitions are classified under its source's name.
         self.assertIsNotNone(d.ungrounded_spec(("Rind", "Aarch64", "P256Signature"), ("rind", "aarch64", "x962Hybrid")))
         d.described(entries)
-        d.load_summary(d.SUMMARY.read_text(), d.SUMMARY)
+        d.load_summary(d.SUMMARY)
         READ.update(m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None))
         loader = importlib.machinery.SourceFileLoader("lean_modules", str(d.ROOT / "admin/lean-modules"))
         lean_modules = importlib.util.module_from_spec(importlib.util.spec_from_loader("lean_modules", loader))
@@ -254,7 +322,7 @@ class Inputs(unittest.TestCase):
                 if p.is_relative_to(d.ROOT) and p.is_file() and "__pycache__" not in p.parts} - {"admin/lean-verdicts-test"}
         loader.exec_module(lean_modules)
         self.assertLessEqual({"admin/lean-reviewed", "admin/lean_foundations.py", "admin/proof-quotes", "admin/lean-copies", "benchmarks/verified.toml",
-                              "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "thirdparty/s2n-bignum/RIND.md"}, read)
+                              "benchmarks/lean-proofs/meta.json", "proofs/allowed-axioms.jsonl", "thirdparty/s2n-bignum/RIND.md"}, read)
         self.assertEqual([p for p in sorted(read) if not re.fullmatch(lean_modules.CHECKS["verdicts"].paths, p)], [])
 
 

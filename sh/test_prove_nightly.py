@@ -183,7 +183,7 @@ class Jobs(unittest.TestCase):
         # Without a status function, a replay that found a different verdict would skip it.
         self.assertIn("!cancelled()", condition)
         self.assertEqual(inputs["name"], "lean-proofs")
-        written = f"hashFiles {inputs['path']}"
+        written = f"hashFiles {inputs['path']}/meta.json"
         for ctx in self.every:
             main = ctx["github.ref"] == "refs/heads/main"
             self.assertEqual(bool(evaluate(condition, {**ctx, written: "a"})), main)

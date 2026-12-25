@@ -77,7 +77,7 @@ class Selection(unittest.TestCase):
     def test_ledger(self):
         # Every hand-model quote input, but not ordinary documentation.
         self.check("ledger", [
-            "rind/src/high/digest.rs", "proofs/Rind/X86_64/Digest.lean", "proofs/ledger/x86_64.md",
+            "rind/src/high/digest.rs", "proofs/Rind/X86_64/Digest.lean", "benchmarks/lean-proofs/x86_64/aes.json",
             "proofs/docs/ledger.md", "admin/check-hand-model-quotes", "admin/check-quote.sh",
         ], ["docs/architecture.md", "rind-tests/tests/api.rs"])
 
