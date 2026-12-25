@@ -6,12 +6,28 @@ from and what of it is formally verified, and how the main paths work.
 requires.
 
 Each cell names whose code runs on that path: the [sources](#sources) below,
-rind's own code, or Graviola's. A ✓ marks code its source formally verifies,
-to the extent [Sources](#sources) states, a ? code whose proof rests on
-LLM-generated instruction models, specifications, proofs or axioms that no
-audited source checks (verified-garbage's, and rind's own), as [benchmarks/verified.toml](benchmarks/verified.toml) rules, and a ⚡ unverified code chosen
-because it measured faster than a verified alternative. An empty cell runs the
-same sources as the one to its left. How fast each path runs, against
+rind's own code, or Graviola's. An empty cell runs the same sources as the one
+to its left, with the same mark. A ⚡ marks code its
+source does not verify, chosen because it measured faster than a verified
+alternative.
+
+The mark that starts a cell, before the ·, covers all the code the path runs,
+not one source's part of it. `admin/audit fix` writes it from
+[benchmarks/verified.toml](benchmarks/verified.toml), whose rules decide it:
+
+- ✓: a machine-checked proof on audited foundations shows the result is right
+  for every input.
+- ?: the same, but the proof rests on something unaudited, such as
+  LLM-generated instruction models, specifications, or axioms
+  (verified-garbage's, and rind's own).
+- ◐: a proof covers a whole part of the code and not the rest.
+- No mark: no proof covers the path end to end, whatever its sources prove of
+  their own routines, which [Sources](#sources) states.
+
+A cell's mark is its weakest over the row's algorithms and the column's CPUs.
+Parentheses after it name the algorithms or the OS it is limited to; the
+row's others have no mark. No mark covers Windows, whose PE/COFF builds no
+proof reads. How fast each path runs, against
 aws-lc-rs and ring, is in [the CPU tiers](docs/benchmarks.md#cpu-tiers);
 the list under each table gives the reason wherever rind runs slower code by
 choice.
@@ -22,58 +38,60 @@ and VPCLMULQDQ (Sandy Bridge); no AVX also AVX (Westmere); no AES-NI also
 AES-NI, PCLMULQDQ, and SSE4.1 (Core 2); and SSE2 also SSSE3. Without ADX
 alone (Haswell), rind runs the same sources as x86_64, through s2n-bignum's
 routines that don't use it, and P-256 runs the no AVX2 column's code.
-CPUs with AVX2 but without SHA-NI run [OpenSSL]'s verified ✓ AVX2 SHA-256, and SLH-DSA's
+CPUs with AVX2 but without SHA-NI run [OpenSSL]'s AVX2 SHA-256, and SLH-DSA's
 SHA-2 sets rind's AVX2 eight-way SHA-256, laid out as [SPHINCS+]'s. CPUs with AVX2, BMI1, BMI2,
-POPCNT, and SSSE3 run [OpenSSL]'s verified ✓ AVX2 SHA-384 and SHA-512,
+POPCNT, and SSSE3 run [OpenSSL]'s AVX2 SHA-384 and SHA-512,
 including those with the SHA512 instructions, which rind does not run. Below that feature set,
-Intel CPUs with AVX and SSSE3 run [aws-lc]'s AVX SHA-1 and verified ✓ AVX
-SHA-384 and SHA-512. Other CPUs use its verified ✓ scalar SHA-384 and SHA-512.
-Without SHA-NI or the full AVX2 set, SHA-256 runs aws-lc's verified ✓ AVX
-routine on Intel with AVX and SSSE3, its verified ✓ SSSE3 routine elsewhere
-with SSSE3, and its verified ✓ scalar routine otherwise. CPUs with AVX2 but without AVX-512 run ML-KEM-768's key generation
-and decapsulation on s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓, rind's
+Intel CPUs with AVX and SSSE3 run [aws-lc]'s AVX SHA-1 and AVX
+SHA-384 and SHA-512. Other CPUs use its scalar SHA-384 and SHA-512.
+Without SHA-NI or the full AVX2 set, SHA-256 runs aws-lc's AVX
+routine on Intel with AVX and SSSE3, its SSSE3 routine elsewhere
+with SSSE3, and its scalar routine otherwise. CPUs with AVX2 but without AVX-512 run ML-KEM-768's key generation
+and decapsulation on s2n-bignum + mlkem-native + Graviola, rind's
 construction proven for ML-KEM-768, and only its encapsulation
 on [verified-garbage] (see [ML-KEM](#ml-kem)), as CPUs without AVX2 do over
-mlkem-native's portable arithmetic. CPUs without AVX-512 IFMA run X25519 on s2n-bignum ✓, and Ed25519 on s2n-bignum ✓ + Graviola ✓ + rind ? (see [ECC](#ecc)). With AVX2, Ed25519 verification's multiplication runs the generic Straus
+mlkem-native's portable arithmetic. CPUs without AVX-512 IFMA run X25519 on s2n-bignum, and Ed25519 on s2n-bignum + Graviola + rind (see [ECC](#ecc)). With AVX2, Ed25519 verification's multiplication runs the generic Straus
 loop over s2n-bignum's proven point routines.
-ChaCha20-Poly1305 runs rind's verified copies of aws-lc's routines for
+ChaCha20-Poly1305 runs rind's copies of aws-lc's routines for
 short messages with AVX-512 IFMA and at every length with SSE4.1 but
 without IFMA. Without SSE4.1 it uses the separate passes in the no AES-NI
 and SSE2 columns (see
 [Symmetric cryptography](#symmetric-cryptography)). CPUs with AVX-IFMA but
 without AVX-512 IFMA run X25519 and Ed25519 verification on
-verified-garbage's routines re-encoded for it ?.
+verified-garbage's routines re-encoded for it.
 
+<!-- admin/audit x86_64 marks: begin -->
 | Algorithm | x86_64 | no AVX2 | no AVX | no AES-NI | SSE2 |
 |---|---|---|---|---|---|
-| AES-GCM | BoringSSL ✓ (GNU/Linux and macOS) + HACL* ✓ + verified-garbage ? (Zen 5) + Graviola | aws-lc + rind | Graviola | aws-lc + rind |  |
-| AES block, AES-CTR | Graviola + aws-lc ✓ (GNU/Linux and macOS) + verified-garbage ? (AES-CTR from four blocks) | Graviola + aws-lc ✓ (GNU/Linux and macOS) |  | aws-lc | aws-lc + rind |
+| AES-GCM | ? (AES-128, AES-256) · BoringSSL (GNU/Linux and macOS) + HACL* + verified-garbage (Zen 5) + Graviola | aws-lc + rind | ? (AES-128, AES-256) · Graviola | ? · aws-lc + rind |  |
+| AES block, AES-CTR | ? (AES block) · Graviola + aws-lc (GNU/Linux and macOS) + verified-garbage (AES-CTR from four blocks) | ? (AES block) · Graviola + aws-lc (GNU/Linux and macOS) |  | ? (AES block) · aws-lc | ? (AES block) · aws-lc + rind |
 | AES-KW, AES-KWP | Graviola + rind |  |  | aws-lc + rind |  |
-| AES-CBC | Graviola + aws-lc ✓ (GNU/Linux and macOS) + rind ? (GNU/Linux and macOS) | Graviola + aws-lc ✓ (GNU/Linux and macOS) + rind |  | aws-lc + rind |  |
-| ChaCha20 | verified-garbage ? + Graviola ✓ + HACL* ✓ | aws-lc ✓ (GNU/Linux and macOS) + HACL* ✓ |  |  | HACL* ✓ |
-| ChaCha20 (header protection) | HACL* ✓ + rind |  |  |  |  |
-| ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ? + HACL* ✓ + aws-lc ✓ (short messages, GNU/Linux and macOS) | aws-lc ✓ (GNU/Linux and macOS) |  | HACL* ✓ + aws-lc ✓ (GNU/Linux and macOS) + Graviola ✓ | HACL* ✓ + Graviola ✓ |
-| MD5 | rind ? |  |  |  |  |
+| AES-CBC | Graviola + aws-lc (GNU/Linux and macOS) + rind (GNU/Linux and macOS) | Graviola + aws-lc (GNU/Linux and macOS) + rind |  | aws-lc + rind |  |
+| ChaCha20 | verified-garbage + Graviola + HACL* | aws-lc (GNU/Linux and macOS) + HACL* |  |  | HACL* |
+| ChaCha20 (header protection) | ? · HACL* + rind |  |  |  |  |
+| ChaCha20-Poly1305, XChaCha20-Poly1305 | ? · verified-garbage + HACL* + aws-lc (short messages, GNU/Linux and macOS) | ? · aws-lc (GNU/Linux and macOS) |  | ? · HACL* + aws-lc (GNU/Linux and macOS) + Graviola | ? · HACL* + Graviola |
+| MD5 | ✓ · rind |  |  |  |  |
 | SHA-1 | rind | aws-lc |  |  |  |
-| SHA-256 | Graviola ⚡ + rind ⚡ | aws-lc ✓ |  |  |  |
-| SHA-384, SHA-512, SHA-512/256 | OpenSSL ✓ | aws-lc ✓ |  |  |  |
-| SHA3-256, SHA3-384, SHA3-512 | s2n-bignum ✓ + Graviola |  |  |  |  |
-| HMAC | Graviola ⚡ |  |  |  |  |
-| HKDF | rind ⚡ |  |  |  |  |
-| HPKE, over the rows it builds on | rind |  |  |  |  |
+| SHA-256 | ? · Graviola ⚡ + rind ⚡ | ? · aws-lc |  |  |  |
+| SHA-384, SHA-512, SHA-512/256 | ? · OpenSSL | ? · aws-lc |  |  |  |
+| SHA3-256, SHA3-384, SHA3-512 | ✓ · s2n-bignum + Graviola |  |  |  |  |
+| HMAC | ? (SHA-256, SHA-384, SHA-512) · Graviola ⚡ |  |  |  |  |
+| HKDF | ? · rind ⚡ |  |  |  |  |
+| HPKE, over the rows it builds on | ? · rind | rind | ? · rind |  |  |
 | PBKDF2 | rind |  |  |  |  |
-| Argon2id | Argon2's reference + rind |  |  |  | rind |
-| X25519 | verified-garbage ? |  |  |  |  |
-| Ed25519 | verified-garbage ? |  |  |  |  |
-| P-256 ECDH, ECDSA | verified-garbage ? + s2n-bignum ✓ + aws-lc + Graviola ⚡ | s2n-bignum ✓ + aws-lc + Graviola ⚡ |  |  |  |
-| P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ? + Graviola ✓ + verified-garbage ? |  |  |  |  |
-| P-521 ECDH, ECDSA | s2n-bignum ✓ + rind ? |  |  |  |  |
-| ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ | mlkem-native ✓ + s2n-bignum ✓ + Graviola ✓ |  |  |  |
-| ML-KEM-768 | verified-garbage ? | mlkem-native ✓ + s2n-bignum ✓ + Graviola ✓ + verified-garbage ? |  |  |  |
-| X-Wing, over the rows it builds on | rind ? |  |  |  |  |
-| ML-DSA-44, ML-DSA-65, ML-DSA-87 | s2n-bignum ✓ + mldsa-native ? | mldsa-native ? + s2n-bignum ✓ |  |  |  |
-| SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | SPHINCS+ ✓ + XKCP ? + rind ? | SPHINCS+ ✓ + rind ? |  |  |  |
-| RSA signatures, OAEP, key generation | s2n-bignum ✓ + aws-lc ⚡ + rind ⚡ + verified-garbage | s2n-bignum ✓ + aws-lc ⚡ |  |  |  |
+| Argon2id | ? · Argon2's reference + rind |  |  |  | ? · rind |
+| X25519 | ? · verified-garbage |  |  |  |  |
+| Ed25519 | ? · verified-garbage |  |  |  |  |
+| P-256 ECDH, ECDSA | ? · verified-garbage + s2n-bignum + aws-lc + Graviola ⚡ | ? · s2n-bignum + aws-lc + Graviola ⚡ |  |  |  |
+| P-384 ECDH, ECDSA | ? · s2n-bignum + rind + Graviola + verified-garbage |  |  |  |  |
+| P-521 ECDH, ECDSA | ? · s2n-bignum + rind |  |  |  |  |
+| ML-KEM-512, ML-KEM-1024 | ? · s2n-bignum + mlkem-native + Graviola | ? · mlkem-native + s2n-bignum + Graviola |  |  |  |
+| ML-KEM-768 | ? · verified-garbage | ? · mlkem-native + s2n-bignum + Graviola + verified-garbage |  |  |  |
+| X-Wing, over the rows it builds on | ? · rind |  |  |  |  |
+| ML-DSA-44, ML-DSA-65, ML-DSA-87 | ? · s2n-bignum + mldsa-native | ? · mldsa-native + s2n-bignum |  |  |  |
+| SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | ? · SPHINCS+ + XKCP + rind | ? · SPHINCS+ + rind |  |  |  |
+| RSA signatures, OAEP, key generation | ? (2048-bit signatures, 4096-bit signing on Linux only) · s2n-bignum + aws-lc ⚡ + rind ⚡ + verified-garbage | s2n-bignum + aws-lc ⚡ |  |  |  |
+<!-- admin/audit x86_64 marks: end -->
 
 - RSA: x86_64 with ADX multiplies 1024- and 2048-bit moduli by
   [s2n-bignum]'s verified Karatsuba routines, as [#224] decided, rather than
@@ -173,35 +191,37 @@ for ARM cores before ARMv7, which CI runs on x86_64 under
 `--cfg rind_portable`: armv7's code without NEON and the crypto extension,
 with portable Rust in place of the assembly armv7 runs regardless.
 
+<!-- admin/audit other marks: begin -->
 | Algorithm | aarch64 | no crypto | armv7 | portable |
 |---|---|---|---|---|
-| AES-GCM | s2n-bignum + Graviola + rind | aws-lc ✓ + rind ? |  | aws-lc + rind |
-| AES block, AES-CTR | Graviola + rind | aws-lc ✓ |  | aws-lc + rind |
-| AES-KW, AES-KWP, AES-CBC | Graviola + rind | aws-lc ✓ + rind ? | aws-lc ✓ + rind | aws-lc + rind |
-| ChaCha20 | verified-garbage ? + Graviola ✓ |  | aws-lc ✓ + HACL* ✓ | HACL* ✓ |
-| ChaCha20 (header protection) | HACL* ✓ + rind |  |  |  |
-| ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ? + HACL* ✓ | verified-garbage ? + aws-lc ✓ + HACL* ✓ | aws-lc ✓ + HACL* ✓ | HACL* ✓ + Graviola, except the ESP32-S3, where rind's Poly1305 ? runs |
-| MD5 | rind ? |  |  |  |
-| SHA-1 | aws-lc ? (Linux only) |  | aws-lc ✓ | rind |
-| SHA-256 | aws-lc ✓ | aws-lc ✓ | aws-lc ✓ | aws-lc ✓ |
-| SHA-384, SHA-512, SHA-512/256 | verified-garbage ? | aws-lc ✓ | aws-lc ✓ | aws-lc ✓, except rind's rolled loop ? on 32-bit microcontrollers |
-| SHA3-256, SHA3-384, SHA3-512 | s2n-bignum ✓ + Graviola |  | OpenSSL ? + Graviola | rind + Graviola |
-| HMAC | Graviola ⚡ |  |  |  |
-| HKDF | rind ⚡ |  |  |  |
-| HPKE, over the rows it builds on | rind |  |  |  |
-| PBKDF2 | verified-garbage ? + rind | rind |  |  |
-| Argon2id | libsodium + rind |  | rind |  |
-| X25519 | s2n-bignum ✓ |  | BoringSSL ✓ + curve25519-dalek ✓ | curve25519-dalek ✓ |
-| Ed25519 | s2n-bignum ✓ + Graviola ✓ + rind ? |  | curve25519-dalek ✓ + rind ? | curve25519-dalek ✓ + rind ? |
-| P-256 ECDH, ECDSA | verified-garbage ? + s2n-bignum ✓ + Graviola |  | fiat-crypto ✓ + rind ⚡ + Graviola ⚡ | fiat-crypto ✓ + rind + Graviola ⚡ |
-| P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ? + Graviola ✓ + verified-garbage ? |  | fiat-crypto ✓ + rind ? + Graviola ✓ | fiat-crypto ✓ + rind |
-| P-521 ECDH, ECDSA | s2n-bignum ✓ + rind ? |  | fiat-crypto ✓ + rind ? | fiat-crypto ✓ + rind |
-| ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ |  | mlkem-native ? + OpenSSL ? + Graviola ⚡ | mlkem-native ✓ + rind ? + Graviola ✓ |
-| ML-KEM-768 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ + verified-garbage ? | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ | mlkem-native ? + OpenSSL ? + Graviola ⚡ | mlkem-native ✓ + rind ? + Graviola ✓ |
-| X-Wing, over the rows it builds on | rind ? |  | rind | rind ? |
-| ML-DSA-44, ML-DSA-65, ML-DSA-87 | s2n-bignum ✓ + mldsa-native ? |  | mldsa-native ? + OpenSSL ? | mldsa-native ? + rind ? |
-| SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | SPHINCS+ ✓ + rind ? | SPHINCS+ ✓ + rind ? | SPHINCS+ ? + rind ? | SPHINCS+ ✓ + rind ? (64-bit) |
-| RSA signatures, OAEP, key generation | s2n-bignum ✓ + aws-lc ⚡ + Graviola ⚡ + verified-garbage |  | aws-lc ✓ (Montgomery multiplication) + Graviola ⚡ + rind ⚡ | Graviola ⚡ + rind ⚡ |
+| AES-GCM | ? · s2n-bignum + Graviola + rind | ? (Linux only) · aws-lc + rind | ? (AES-128, AES-256) · aws-lc + rind | aws-lc + rind |
+| AES block, AES-CTR | ? (AES block) · Graviola + rind | ? (AES block; Linux only) · aws-lc | ? · aws-lc | aws-lc + rind |
+| AES-KW, AES-KWP, AES-CBC | Graviola + rind | aws-lc + rind | ? (AES-CBC) · aws-lc + rind | aws-lc + rind |
+| ChaCha20 | verified-garbage + Graviola |  | aws-lc + HACL* | HACL* |
+| ChaCha20 (header protection) | ? · HACL* + rind |  |  |  |
+| ChaCha20-Poly1305, XChaCha20-Poly1305 | ? · verified-garbage + HACL* | ? · verified-garbage + aws-lc + HACL* | ? · aws-lc + HACL* | HACL* + Graviola, except the ESP32-S3, where rind's Poly1305 runs |
+| MD5 | ✓ · rind |  |  |  |
+| SHA-1 | ? (Linux only) · aws-lc |  | ? · aws-lc | rind |
+| SHA-256 | ? · aws-lc | ? (Linux only) · aws-lc | ? · aws-lc |  |
+| SHA-384, SHA-512, SHA-512/256 | ? · verified-garbage | ? · aws-lc | aws-lc | ? · aws-lc, except rind's rolled loop on 32-bit microcontrollers |
+| SHA3-256, SHA3-384, SHA3-512 | ✓ · s2n-bignum + Graviola |  | ? · OpenSSL + Graviola | ✓ · rind + Graviola |
+| HMAC | ? (SHA-1 on Linux only, SHA-256, SHA-384, SHA-512) · Graviola ⚡ | ? (SHA-1 on Linux only, SHA-256 on Linux only, SHA-384, SHA-512) · Graviola ⚡ | ? (SHA-1, SHA-256) · Graviola ⚡ | ? (SHA-256, SHA-384, SHA-512) · Graviola ⚡ |
+| HKDF | ? · rind ⚡ | ? (SHA-256 on Linux only, SHA-384, SHA-512) · rind ⚡ | rind ⚡ | ? · rind ⚡ |
+| HPKE, over the rows it builds on | ? · rind | ? (Linux only) · rind | rind |  |
+| PBKDF2 | verified-garbage + rind | rind |  |  |
+| Argon2id | ? · libsodium + rind |  | rind |  |
+| X25519 | ✓ · s2n-bignum |  | ? · BoringSSL + curve25519-dalek | ? · curve25519-dalek |
+| Ed25519 | ? · s2n-bignum + Graviola + rind |  | ? · curve25519-dalek + rind |  |
+| P-256 ECDH, ECDSA | ? · verified-garbage + s2n-bignum + Graviola |  | ? · fiat-crypto + rind ⚡ + Graviola ⚡ | fiat-crypto + rind + Graviola ⚡ |
+| P-384 ECDH, ECDSA | ? · s2n-bignum + rind + Graviola + verified-garbage |  | ? · fiat-crypto + rind + Graviola | fiat-crypto + rind |
+| P-521 ECDH, ECDSA | ? · s2n-bignum + rind |  | ? · fiat-crypto + rind | fiat-crypto + rind |
+| ML-KEM-512, ML-KEM-1024 | ? · s2n-bignum + mlkem-native + Graviola |  | ? · mlkem-native + OpenSSL + Graviola ⚡ | ? · mlkem-native + rind + Graviola |
+| ML-KEM-768 | ? · s2n-bignum + mlkem-native + Graviola + verified-garbage | ? · s2n-bignum + mlkem-native + Graviola | ? · mlkem-native + OpenSSL + Graviola ⚡ | ? · mlkem-native + rind + Graviola |
+| X-Wing, over the rows it builds on | ? · rind |  | rind | ? · rind |
+| ML-DSA-44, ML-DSA-65, ML-DSA-87 | ? · s2n-bignum + mldsa-native |  | ? · mldsa-native + OpenSSL | ? · mldsa-native + rind |
+| SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | ? · SPHINCS+ + rind | ? (Linux only) · SPHINCS+ + rind | ? · SPHINCS+ + rind | ? · SPHINCS+ + rind, proven on 64-bit targets only |
+| RSA signatures, OAEP, key generation | ? (2048-bit signatures) · s2n-bignum + aws-lc ⚡ + Graviola ⚡ + verified-garbage | s2n-bignum + aws-lc ⚡ + Graviola ⚡ + verified-garbage | aws-lc (Montgomery multiplication) + Graviola ⚡ + rind ⚡ | Graviola ⚡ + rind ⚡ |
+<!-- admin/audit other marks: end -->
 
 - AES header protection on aarch64 pays the same indirect call as AES-GCM
   key setup on x86_64.
@@ -213,7 +233,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
   `sha256_block_data_order_nohw` and the 64-bit
   `sha512_block_data_order_nohw`, ported to Rust in `generic::sha256` and
   `generic::sha512`. On x86_64 they took 0.83-0.93 and 0.94-1.00 of aws-lc's
-  own C's time from 32 B to 16 KB, where HACL*'s ✓, which the backend ran
+  own C's time from 32 B to 16 KB, where HACL*'s verified code, which the backend ran
   before, took 0.92-0.99 and 1.25-1.33 on an Intel core, and up to 1.17 and
   1.22 on GitHub's runners; on i686 at 16 KB, 0.86 and 1.58 against HACL*'s
   1.04 and 1.72. RustCrypto's `sha2` and Graviola's portable SHA-256 measured slower
@@ -226,7 +246,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
   codegen, missed that cache. [`proofs/`](proofs/README.md) proves it in
   Lean against FIPS 180-4.
 - portable: ChaCha20-Poly1305's Poly1305 is Graviola's on 64-bit targets
-  and HACL*'s ✓ on 32-bit ones, whose streaming state counts its input in a
+  and HACL*'s verified code on 32-bit ones, whose streaming state counts its input in a
   32-bit length that a 64-bit AEAD can overflow, but on the ESP32-S3. There
   it is rind's, poly1305-donna-32's five 26-bit limbs in `u32`s, so each limb
   product is one `mull` and `muluh`, where HACL*'s keeps its 26-bit limbs in

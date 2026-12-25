@@ -145,7 +145,9 @@ tier = "pr"
 paths = ["**/Cargo.toml", "sh/adapter-versions.sh"]
 run = "sh/dispatch.sh task versions"
 
-# ALGORITHMS.md's sources share the overview's pins and the license manifest.
+# ALGORITHMS.md's sources share the overview's pins and the license manifest,
+# and its proof marks come from benchmarks/verified.toml, as admin/bench-report
+# matches its entries.
 # docs/audit/overview.md's pins table is generated from the files that hold the pins, its
 # `unsafe` table must name every area whose Rust files hold `unsafe`, and the
 # quests it links name gaps that finishing them closes.
@@ -157,6 +159,14 @@ inputs = [
   "**/.gitignore",
   "admin/audit",
   "admin/audit-test",
+  "admin/bench-report",
+  "admin/hol_replays.py",
+  "admin/lean_axioms.py",
+  "admin/lean_dependencies.py",
+  "admin/lean_foundations.py",
+  "admin/lean_source.py",
+  "admin/s2n_fork.py",
+  "benchmarks/verified.toml",
   "admin/sources.toml",
   "admin/upstream-licenses.toml",
   "admin/import-*",

@@ -16,11 +16,17 @@
 # rejects bindgen 0.73.2 paired with syn 3.* in Cargo.lock (rust-bindgen#3448).
 # The same check and fix cover ALGORITHMS.md's source notes, using the
 # overview's pins and the file licenses checked by admin/check-upstream-license.
+# They also cover the proof mark that starts each cell of ALGORITHMS.md's two
+# algorithm tables, which benchmarks/verified.toml's entries for rind decide,
+# matched as admin/bench-report matches them to a host.
 
-import os, pathlib, re, subprocess, sys, textwrap, tomllib
+import fnmatch, importlib.machinery, importlib.util, itertools, os, pathlib, re, subprocess, sys, textwrap, tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ALGORITHMS = ROOT / "ALGORITHMS.md"
+TABLE_MARKERS = [
+    (f"<!-- admin/audit {name} marks: begin -->", f"<!-- admin/audit {name} marks: end -->") for name in ("x86_64", "other")
+]
 SOURCES_MARKERS = ("<!-- admin/audit sources: begin -->", "<!-- admin/audit sources: end -->")
 PAGE = ROOT / "docs/audit/overview.md"
 # The page's relative link to the repository root, as GitHub resolves it.
@@ -193,6 +199,181 @@ def render_sources():
     return "\n".join(lines) + "\n"
 
 
+def load_bench_report():
+    loader = importlib.machinery.SourceFileLoader("bench_report", str(ROOT / "admin/bench-report"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    # Importing a script would leave its bytecode in admin/.
+    before, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = before
+    return module
+
+
+# The operations behind each row of ALGORITHMS.md's algorithm tables, as
+# patterns over the names benchmarks/verified.toml uses, by the part of the row
+# they are. A part with no pattern is one no entry can name, so a mark on the
+# rest of its row says which parts it covers.
+HASHES = {f"SHA-{n}": n for n in (256, 384, 512)}
+ROWS = {
+    "AES-GCM": {f"AES-{n}": [f"aes{n}-gcm/*", f"aes{n}-gcm-open/*"] for n in (128, 192, 256)},
+    # QUIC's AES header protection is one block.
+    "AES block, AES-CTR": {
+        "AES block": ["quic-header-protection/aes*"],
+        "AES-CTR": ["aes*-ctr/*"],
+    },
+    "AES-KW, AES-KWP": {"AES-KW": [], "AES-KWP": []},
+    "AES-CBC": {"AES-CBC": ["aes*-cbc-*"]},
+    "AES-KW, AES-KWP, AES-CBC": {"AES-KW": [], "AES-KWP": [], "AES-CBC": ["aes*-cbc-*"]},
+    "ChaCha20": {"ChaCha20": []},
+    "ChaCha20 (header protection)": {"ChaCha20": ["quic-header-protection/chacha20"]},
+    "ChaCha20-Poly1305, XChaCha20-Poly1305": {
+        "ChaCha20-Poly1305": ["chacha20poly1305/*"],
+        "XChaCha20-Poly1305": ["xchacha20poly1305/*"],
+    },
+    "MD5": {"MD5": ["md5/*"]},
+    "SHA-1": {"SHA-1": ["sha1/*"]},
+    # Not `sha256-updates/*`, which times small updates: these entries' proofs
+    # take any partition into updates.
+    "SHA-256": {"SHA-256": ["sha256/*"]},
+    # The entries' proofs cover the row's other sizes, which no benchmark times.
+    "SHA-384, SHA-512, SHA-512/256": {"SHA-512": ["sha512/*"]},
+    "SHA3-256, SHA3-384, SHA3-512": {"SHA-3": ["sha3-*"]},
+    "HMAC": {"SHA-1": ["hmac-sha1/*"]} | {hash: [f"hmac-sha{n}/*"] for hash, n in HASHES.items()},
+    "HKDF": {hash: [f"hkdf-sha{n}/*"] for hash, n in HASHES.items()},
+    "HPKE, over the rows it builds on": {"HPKE": ["hpke-*"]},
+    "PBKDF2": {"PBKDF2": []},
+    "Argon2id": {"Argon2id": ["argon2id-*"]},
+    "X25519": {"X25519": ["x25519-*"]},
+    "Ed25519": {"Ed25519": ["ed25519-*"]},
+    **{f"P-{n} ECDH, ECDSA": {"ECDH": [f"p{n}-ecdh"], "ECDSA": [f"p{n}-ecdsa-*"]} for n in (256, 384, 521)},
+    "ML-KEM-512, ML-KEM-1024": {f"ML-KEM-{n}": [f"mlkem{n}-*"] for n in (512, 1024)},
+    "ML-KEM-768": {"ML-KEM-768": ["mlkem768-*"]},
+    "X-Wing, over the rows it builds on": {"X-Wing": ["xwing-*"]},
+    "ML-DSA-44, ML-DSA-65, ML-DSA-87": {f"ML-DSA-{n}": [f"mldsa{n}-*"] for n in (44, 65, 87)},
+    "SLH-DSA, over the SHA-2 and SHA-3 rows it builds on": {"SLH-DSA": ["slhdsa-*"]},
+    "RSA signatures, OAEP, key generation": {
+        "2048-bit signatures": ["rsa2048-*"],
+        "4096-bit signing": ["rsa4096-*"],
+        "OAEP": [],
+        "key generation": [],
+    },
+}
+
+# The CPUs of each column: its architecture, the features they have, and the
+# ones only some of them do. They lack every other feature.
+X86_64_EVERY = {
+    "adx", "aes", "vaes", "pclmulqdq", "vpclmulqdq", "bmi1", "bmi2", "movbe", "popcnt", "ssse3", "sse4.1", "avx", "avx2", "avx512f",
+    "avx512dq", "avx512ifma", "avxifma", "avx512bw", "avx512vl", "avx512vbmi", "avx512vbmi2", "avx512fp16", "sha", "sha512",
+}  # fmt: skip
+COLUMNS = {
+    "x86_64": ("x86_64", X86_64_EVERY, {"intel"}),
+    "no AVX2": ("x86_64", {"aes", "pclmulqdq", "popcnt", "ssse3", "sse4.1", "avx"}, {"intel", "bmi1", "movbe"}),
+    "no AVX": ("x86_64", {"aes", "pclmulqdq", "popcnt", "ssse3", "sse4.1"}, {"intel", "movbe"}),
+    "no AES-NI": ("x86_64", {"ssse3"}, {"intel", "movbe"}),
+    "SSE2": ("x86_64", set(), {"intel"}),
+    "aarch64": ("aarch64", {"neon", "aes", "pmull", "sha2", "sha3", "sve2"}, {"dit"}),
+    "no crypto": ("aarch64", {"neon"}, {"dit"}),
+    "armv7": ("armv7", set(), set()),
+    "portable": ("portable", set(), set()),
+}
+GLYPHS = "✓?◐"
+# A cell's generated mark, with the parts and OS it is limited to.
+MARK = re.compile(rf"^[{GLYPHS}](?: \([^)]*\))? · ")
+
+
+class Marks:
+    """The proof mark of each cell: the weakest over its operations and CPUs."""
+
+    def __init__(self, entries, report=None):
+        self.report = report or load_bench_report()
+        # The tables describe this checkout's code. `since` is only for results
+        # timed before it, as bench-report's covers_every_cpu has it.
+        self.entries = [{k: v for k, v in e.items() if k != "since"} for e in entries if e["library"] == "rind"]
+        self.operations = self.report.verified_rows()
+
+    def part(self, patterns, column, os_name):
+        """A part's status on every CPU of a column, or None if any lacks one."""
+        arch, has, some = COLUMNS[column]
+        operations = []
+        for pattern in patterns:
+            matches = [op for op in self.operations if fnmatch.fnmatchcase(op, pattern)]
+            if not matches:
+                sys.exit(f"error: admin/audit's ROWS names {pattern}, which matches no operation")
+            operations += matches
+        if not operations:
+            return None
+        order = list(self.report.MARKS)
+        worst = order[0]
+        for bits in itertools.product((0, 1), repeat=len(some)):
+            cpuid = {f: int(f in has) for f in self.report.CPU_FEATURES[arch]} | dict(zip(sorted(some), bits))
+            host = {"cpu": {"arch": arch}, "os": {"linux": "Linux", "macos": "macOS"}[os_name], "rind_cpu": {"cpuid": cpuid}}
+            for op in operations:
+                entry = self.report.proof_for(self.entries, "rind", op, host)
+                if entry is None:
+                    return None
+                worst = max(worst, self.report.status_of(entry), key=order.index)
+        return worst
+
+    def cell(self, row, column):
+        """The mark that starts a cell, or nothing."""
+        parts = ROWS[row]
+        # macOS never runs the armv7 or portable backends.
+        systems = ("linux",) if column in ("armv7", "portable") else ("linux", "macos")
+        found = {p: [self.part(patterns, column, name) for name in systems] for p, patterns in parts.items()}
+        proven = {p: statuses for p, statuses in found.items() if any(statuses)}
+        if not proven:
+            return ""
+        # The system a part's mark is limited to, if any.
+        only = {p: "" if all(statuses) else ("macOS" if statuses[0] is None else "Linux") for p, statuses in proven.items()}
+        if len(set(only.values())) == 1:
+            limits = [", ".join(proven)] if len(proven) < len(parts) else []
+            limits += [f"{name} only" for name in set(only.values()) if name]
+        else:
+            limits = [", ".join(p + (f" on {only[p]} only" if only[p] else "") for p in proven)]
+        order = list(self.report.MARKS)
+        worst = max((s for statuses in proven.values() for s in statuses if s), key=order.index)
+        return self.report.MARKS[worst][0] + (f" ({'; '.join(limits)})" if limits else "") + " · "
+
+
+def render_marks(table, marks):
+    """An algorithm table with each cell's mark generated and its sources kept.
+    A cell equal to the one on its left is left empty, as the page says."""
+    lines = table.strip("\n").split("\n")
+    split = lambda line: [cell.strip() for cell in line.strip().strip("|").split("|")]
+    columns = split(lines[0])[1:]
+    for column in columns:
+        if column not in COLUMNS:
+            sys.exit(f"error: admin/audit's COLUMNS lacks ALGORITHMS.md's column {column}")
+    out = lines[:2]
+    for line in lines[2:]:
+        row, *cells = split(line)
+        if row not in ROWS or len(cells) != len(columns):
+            sys.exit(f"error: admin/audit's ROWS lacks ALGORITHMS.md's row {row}, or its cells do not match the columns")
+        sources, left, rendered = "", None, []
+        for column, cell in zip(columns, cells):
+            cell = MARK.sub("", cell)
+            sources = re.sub(rf" [{GLYPHS}](?=[ ,]|$)", "", cell) or sources
+            full = marks.cell(row, column) + sources
+            rendered.append("" if full == left else full)
+            left = full
+        out.append("| " + " | ".join([row, *rendered]) + " |")
+    return "\n".join(out)
+
+
+def render_algorithms(text, marks):
+    text = replace(text, SOURCES_MARKERS, render_sources())
+    for markers in TABLE_MARKERS:
+        table = text.partition(markers[0] + "\n")[2].partition(markers[1])[0]
+        text = replace(text, markers, render_marks(table, marks))
+    return text
+
+
+def load_marks():
+    return Marks(tomllib.loads((ROOT / "benchmarks/verified.toml").read_text(encoding="utf-8"))["verified"])
+
+
 def replace(text, markers, table):
     begin, end = markers
     before, sep, rest = text.partition(begin + "\n")
@@ -353,13 +534,13 @@ def main():
     match sys.argv[1:]:
         case ["check"] | ["fix"]:
             original = ALGORITHMS.read_text(encoding="utf-8")
-            generated = replace(original, SOURCES_MARKERS, render_sources())
+            generated = render_algorithms(original, load_marks())
             if sys.argv[1] == "fix":
                 ALGORITHMS.write_text(generated, encoding="utf-8", newline="\n")
                 PAGE.write_text(render(PAGE.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
                 return
             if original != generated:
-                sys.exit("error: ALGORITHMS.md's sources are stale; run `admin/audit fix`")
+                sys.exit("error: ALGORITHMS.md's proof marks or sources are stale; run `admin/audit fix`")
             text = PAGE.read_text(encoding="utf-8")
             if render(text) != text:
                 sys.exit("error: docs/audit/overview.md's generated tables are stale; run `admin/audit fix`")

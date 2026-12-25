@@ -28,4 +28,4 @@ Implementation steps:
 
 ## Related
 
-- [Single-source ALGORITHMS.md proof marks from verified.toml](/quest/m1/foundations/algorithms-single-source-marks.md) - eliminates hand-maintained OS/badge drift in `ALGORITHMS.md`
+- [ALGORITHMS.md](/ALGORITHMS.md), whose generated proof marks say no mark covers Windows
