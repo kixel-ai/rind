@@ -63,9 +63,6 @@ def avxCall (state : Std.Array U32 8#usize) (blocks : Slice U8) (t : low.x86_64.
 def ssse3Call (state : Std.Array U32 8#usize) (blocks : Slice U8) (t : low.x86_64.cpu.HaveSsse3) :=
   low.x86_64.sha256.compress_ssse3 state blocks t
 
-def scalar256Call (state : Std.Array U32 8#usize) (blocks : Slice U8) :=
-  low.x86_64.sha256.compress_nohw state blocks
-
 def avxBinding (a b n : Reg) (stride : Nat) (state : Std.Array U32 8#usize)
     (blocks : Slice U8) (_ : low.x86_64.cpu.HaveAvx) (s u : S) (r : Std.Array U32 8#usize) :=
   abi .avx a b n stride read256 (state.val.map (·.bv)) (r.val.map (·.bv)) blocks
@@ -76,18 +73,12 @@ def ssse3Binding (a b n : Reg) (stride : Nat) (state : Std.Array U32 8#usize)
   abi .ssse3 a b n stride read256 (state.val.map (·.bv)) (r.val.map (·.bv)) blocks
     (fun bytes => rind.spec.words (bytes.map (·.bv))) s u
 
-def scalar256Binding (a b n : Reg) (stride : Nat) (state : Std.Array U32 8#usize)
-    (blocks : Slice U8) (s u : S) (r : Std.Array U32 8#usize) :=
-  abi .scalar256 a b n stride read256 (state.val.map (·.bv)) (r.val.map (·.bv)) blocks
-    (fun bytes => rind.spec.words (bytes.map (·.bv))) s u
-
 /-- Bind the table read by `TableAt` to the one checked against the object. -/
 private def registered (p : Path) (moduleName symbol : String) : Prop :=
   let root := "rind::low::x86_64::" ++ moduleName ++ "::"
   (Rind.X86_64.proven.filter (·.path == root ++ symbol)).map (·.statics) =
     [[(p.name, root ++ p.name, constants p)]]
 
-example : registered .scalar256 "sha256" "sha256_block_data_order_nohw" := by rfl
 example : registered .ssse3 "sha256" "sha256_block_data_order_ssse3" := by rfl
 example : registered .avx "sha256" "sha256_block_data_order_avx" := by rfl
 

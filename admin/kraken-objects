@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 RELEASE = ROOT / "proofs/Rind/X86_64/Release"
 # Each module and the function or inline block it holds.
 ROUTINES = {
+    "Sha1Nohw": "rind::low::x86_64::sha1::sha1_block_data_order_nohw",
+    "Sha256Nohw": "rind::low::x86_64::sha256::sha256_block_data_order_nohw",
     "Sha256Shaext": "rind::low::x86_64::sha256::sha256_compress_blocks_shaext",
     "Sha512Nohw": "rind::low::x86_64::sha512::sha512_block_data_order_nohw",
 }

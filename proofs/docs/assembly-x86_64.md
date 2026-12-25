@@ -124,7 +124,7 @@
   the five working variables, `Sha1Block` the 80 rounds, and `Sha1Loop` the
   feed-forward and the loop over the blocks. `Kraken/Sha1.lean` binds it to its
   linked text and, through `Kraken/Returns.lean`, to Kraken's run of its `ret`
-  back to the caller.
+  back to the caller, and `Sha1Bridge.lean` that to Rust's call.
 
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as
