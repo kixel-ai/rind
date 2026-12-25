@@ -1093,7 +1093,6 @@ fn verify_expanded<P: Params>(
     let mut rho = [0u8; SEED_LEN];
     rho.copy_from_slice(&pk[..SEED_LEN]);
 
-    // w1' = UseHint(h, A * z - c * t1 * 2^d)
     let mut w1_packed = [0u8; MAX_W1_PACKED];
     let (mut w1, mut ct1) = (Poly::ZERO, Poly::ZERO);
     let (mut at, mut done) = (0, 0);
@@ -1110,15 +1109,13 @@ fn verify_expanded<P: Params>(
                 t1_hat(&pk[SEED_LEN + i * T1_PACKED..SEED_LEN + (i + 1) * T1_PACKED])
             }
         };
-        low::mldsa_pointwise(&mut ct1, &t1, &c);
-        sub(&mut w1, &ct1);
-        low::mldsa_reduce(&mut w1);
-        low::mldsa_intt(&mut w1);
-        low::mldsa_caddq(&mut w1);
-        use_hint::<P>(&mut w1, &unpack_hints::<P>(hints, i));
-        pack_w1::<P>(
+        finish_row::<P>(
+            &mut w1,
+            &mut ct1,
+            &t1,
+            &c,
+            &unpack_hints::<P>(hints, i),
             &mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED],
-            &w1,
         );
     }
 
@@ -1131,6 +1128,25 @@ fn verify_expanded<P: Params>(
         true => Ok(()),
         false => Err(Error::BadSignature),
     }
+}
+
+/// Packs a row of `w1' = UseHint(h, A * z - c * t1 * 2^d)`, where `w1` is the
+/// row of `A * z` and `ct1` scratch.
+fn finish_row<P: Params>(
+    w1: &mut Poly,
+    ct1: &mut Poly,
+    t1: &Poly,
+    c: &Poly,
+    hint: &Poly,
+    packed: &mut [u8],
+) {
+    low::mldsa_pointwise(ct1, t1, c);
+    sub(w1, ct1);
+    low::mldsa_reduce(w1);
+    low::mldsa_intt(w1);
+    low::mldsa_caddq(w1);
+    use_hint::<P>(w1, hint);
+    pack_w1::<P>(packed, w1);
 }
 
 /// A public key's expansion from its encoding `pk`: `A`, then `t1 * 2^d`,
