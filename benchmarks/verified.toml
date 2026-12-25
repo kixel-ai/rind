@@ -1584,7 +1584,6 @@ theorems = [
     "rind.aarch64.MlKemApi.from_seed_fips",
     "rind.aarch64.MlKemApi.new_fips",
     "rind.aarch64.MlKemApi.decapsulate_fips",
-    "rind.aarch64.runsMlKemVg",
 ]
 operations = ["mlkem768-keygen", "mlkem768-decaps"]
 arch = "aarch64"
@@ -1722,7 +1721,6 @@ theorems = [
     "rind.aarch64.MlKemApi.from_seed_fips",
     "rind.aarch64.MlKemApi.new_fips",
     "rind.aarch64.MlKemApi.decapsulate_fips",
-    "rind.aarch64.runsMlKemVg",
 ]
 operations = ["mlkem512-keygen", "mlkem512-decaps", "mlkem1024-keygen", "mlkem1024-decaps"]
 arch = "aarch64"
@@ -1880,7 +1878,6 @@ library = "rind"
 theorems = [
     "rind.aarch64.XWingApi.keygen",
     "rind.aarch64.XWingApi.from_seed",
-    "rind.aarch64.runsMlKemVg",
 ]
 operations = ["xwing-keygen"]
 arch = "aarch64"

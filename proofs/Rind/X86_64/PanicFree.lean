@@ -302,9 +302,9 @@ theorem mlkem_ciphertext_new_panic_free (ps : ParameterSet) (bytes : Slice U8) :
 FIPS 203's `SampleNTT` would. -/
 theorem mlkem_encapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet)
-    (hv : VgEncapsChecks ps) (bytes : Slice U8) :
+    (hvgRuns : VgEncapsChecks ps) (bytes : Slice U8) :
     PanicFree (high.kem.EncapsulationKey.new (inst ps) bytes) := by
-  obtain ⟨h1, h2⟩ := encapsulation_key_new_fips h hs h3 hmcdt ps hv bytes
+  obtain ⟨h1, h2⟩ := encapsulation_key_new_fips h hs h3 hmcdt ps hvgRuns bytes
   refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
   intro hvg hl hkc
   by_contra hH
@@ -315,9 +315,9 @@ FIPS 203's `SampleNTT` would. A key it returns meets `KeyHolds` and has a
 decoded public key, so `mlkem_decapsulate_panic_free` needs nothing more of it. -/
 theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet)
-    (hv : VgEncapsChecks ps) (bytes : Slice U8) :
+    (hvgProbe : VgEncapsChecks ps) (bytes : Slice U8) :
     PanicFree (high.kem.DecapsulationKey.new (mlkem ps) bytes) := by
-  obtain ⟨h1, h2⟩ := new_fips h hs h3 hmcdt ps hv bytes
+  obtain ⟨h1, h2⟩ := new_fips h hs h3 hmcdt ps hvgProbe bytes
   exact Classical.byContradiction fun hpf => hpf (.of_dspec (h2 fun hH => hpf (.of_spec (h1 hH))))
 
 /-- Decapsulating any ciphertext never panics, with a key that holds `D`. A
@@ -328,15 +328,12 @@ them it returns, or diverges only where FIPS 203's `SampleNTT` would. -/
 theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet)
     (sk : MlKemApi.DecapsulationKey ps) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
-    (hund : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none →
-      VgKeyPairChecks ps)
+    (hvgKey : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → VgKeyPairChecks ps)
     (c : MlKemPke.CtBytes ps) :
     PanicFree (high.kem.DecapsulationKey.decapsulate (inst ps) sk c) := by
   by_cases hn : sk.key.ek_pke.decoded = none ∧ sk.public.key.decoded = none
   · obtain ⟨hn1, hn2⟩ := hn
-    have hkc := hund hn1 hn2
-    have hd := decapsulate_fips h hs h3 hmcdt ps sk (fun _ _ => hkc)
-      D hk c
+    have hd := decapsulate_fips h hs h3 hmcdt ps sk hvgKey D hk c
     by_cases hH : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (Vector.append (Vector.append (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32)
             #v[(i : Byte)]) #v[(j : Byte)]).toList
@@ -344,8 +341,7 @@ theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3)
     · exact .of_dspec (hd.2 hn1 hn2 hH)
   · have none_none : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → False :=
       fun h1 h2 => hn ⟨h1, h2⟩
-    exact .of_spec ((decapsulate_fips h hs h3 hmcdt ps sk (fun h1 h2 => (none_none h1 h2).elim)
-      D hk c).1 (fun h1 h2 => (none_none h1 h2).elim))
+    exact .of_spec ((decapsulate_fips h hs h3 hmcdt ps sk hvgKey D hk c).1 (fun h1 h2 => (none_none h1 h2).elim))
 
 end
 

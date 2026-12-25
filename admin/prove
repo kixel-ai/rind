@@ -5960,10 +5960,35 @@ if ! grep -q '^theorem is_zero_spec ' proofs/Rind/Aarch64/CtEqual.lean ||
     echo "admin/prove: x86_64's shared ct_equal proof was not found" >&2
     exit 1
 fi
+# Only x86_64 asks its CPU about VG's ML-KEM beyond what SHA-3 asks. Its proofs
+# name that premise `hvgKey` for key pairs and, for encapsulation, `hvgRuns`
+# where VG's routines may run and `hvgProbe` where only the CPU's answer matters.
+# This drops the ones named `$1` and their uses from a copy on stdin.
+drop_vg_checks() {
+    sed "/^\( *(\($1\) : [^()]*)\)\+\$/d
+        s/ (\($1\) : [^()]*)//g
+        s/(fun hd he => vg_key_pair_checks ps (hvgKey hd he))/(fun _ _ => vg_key_pair_checks ps)/
+        s/ (fun _ _ => \($1\))//g
+        s/^\( *\)\(\(kem\.\)\?\($1\), \)*/\1/
+        :list
+        s/, \(fun _ _ => \)\?\(kem\.\)\?\($1\),/,/
+        t list
+        s/ \(kem\.\)\?\($1\)\>//g"
+}
+# On aarch64 VG's probe is SHA-3's own, so `RunsSha3` gives the CPU's answer,
+# and what may run VG's routines takes their contracts alone.
+aarch64_vg_checks() {
+    sed '/^theorem vg_encaps_checks /s/(hvgProbe : VgEncapsChecks ps)/(h3 : RunsSha3)/
+        s/encaps_check hvgProbe$/encaps_check h3.2.2.1/
+        s/\(vg_encaps_checks [.A-Za-z_0-9]*\) \(hvgProbe\|hvgRuns\)\>/\1 ‹RunsSha3›/
+        s/(hvgRuns : \(MlKemKem\.\)\?VgEncapsChecks ps)/(hvgRuns : RunsMlKemVg (k ps))/
+        s/(hvgRuns : \(MlKemKem\.\)\?VgEncapsChecks \.ML_KEM_768)/(hvgRuns : RunsMlKemVg 3)/
+        s/ hvgKey hvgRuns\>//g' | drop_vg_checks 'hvgKey\|hvgProbe'
+}
 # These witnesses share their fixtures and specialize each target's dispatch.
 for file in NistKeyWitnesses AgreementKeyWitnesses AgreementWitnesses ChaChaApiWitnesses Sha256Witnesses EcdsaPublicWitnesses Ed25519Witnesses HpkeWitnesses XWingWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; /\/- BEGIN aarch64/d; /END aarch64 -\//d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
-        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+        "proofs/Rind/X86_64/$file.lean" | aarch64_vg_checks >"proofs/Rind/Aarch64/$file.lean"
 done
 # The polynomial encoding witnesses share the same translated coefficient types.
 sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
@@ -5986,7 +6011,8 @@ for dir in Aarch64 Portable Armv7; do
     case $dir in
         Aarch64)
             files+=(XWingApi MlKemKeygenRow HpkeConstructors HpkePanicFree)
-            edits+=(-e 's/with vg_mlkem768_\(check_ek\|encaps\)_spec vg/with (encaps_runs hvc).\1 vg/')
+            edits+=(-e 's/with vg_mlkem768_\(check_ek\|encaps\)_spec vg/with (hvgRuns rfl).\1 vg/; s/^-- aarch64: //')
+            vg_checks=(aarch64_vg_checks)
             ;;
         Portable)
             files+=(XWingApi)
@@ -5995,14 +6021,15 @@ for dir in Aarch64 Portable Armv7; do
         Armv7) edits+=(-e 's/^\( *\)-- armv7: /\1/; s|/- armv7: \([^/]*\) -/|\1|g') ;;
     esac
     if [[ $dir != Aarch64 ]]; then
+        vg_checks=(drop_vg_checks 'hvgKey\|hvgProbe\|hvgRuns')
         edits+=(-e '/-- BEGIN interleaved/,/-- END interleaved/d
-            /-- BEGIN vg_encaps/,/-- END vg_encaps/d; s/^\( *\)-- portable: /\1/
+            /-- BEGIN vg_encaps/,/-- END vg_encaps/d; s/^\( *\)-- portable: /\1/; /^-- aarch64: /d
             s/low\.x86_64\.mlkem768_vg/low.generic.mlkem768_vg/g
             s/^public import Rind\.X86_64\.S2nBignum$/public import Rind.X86_64.Entry/')
     fi
     for file in "${files[@]}"; do
         sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
-            "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
+            "proofs/Rind/X86_64/$file.lean" | "${vg_checks[@]}" >"proofs/Rind/$dir/$file.lean"
     done
     copies=("${files[@]/#/proofs/Rind/$dir/}")
     if translates "$dir" && grep -n 'Sample8x' "${copies[@]/%/.lean}" >&2; then
@@ -6052,7 +6079,7 @@ sed -i 's/^public import Rind.Aarch64.Kdf.Types$/&\npublic import Rind.Aarch64.K
 # without the sections marked as x86_64's alone, RSA's and the AVX-512 IFMA
 # Ed25519 verifiers', which aarch64 does not prove.
 sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
-    proofs/Rind/X86_64/PanicFree.lean >proofs/Rind/Aarch64/PanicFree.lean
+    proofs/Rind/X86_64/PanicFree.lean | aarch64_vg_checks >proofs/Rind/Aarch64/PanicFree.lean
 if grep -n 'HasAvx2' proofs/Rind/Aarch64/PanicFree.lean >&2; then
     echo "admin/prove: aarch64's PanicFree.lean still names x86_64's AVX2" >&2
     exit 1

@@ -78,14 +78,17 @@ On the non-VG path its sampling premise and the returned modulus check
 supply `ParseHalts` for the parsed key. A VG parse alone establishes no
 such fact.
 
-`VgKeyPairChecks` and `VgEncapsChecks` ask that the two selectors return.
-Both selectors are opaque on x86_64. The first selects VG with AVX, AVX2
+On x86_64, where both selectors are opaque, `VgKeyPairChecks` and
+`VgEncapsChecks` ask that they return. The first selects VG with AVX, AVX2
 and AVX-512 F, BW and VL.
 A decoded key uses rind's arithmetic directly. An undecoded key first tries
 VG where available. The second always returns a token for VG's modulus
 check and encapsulation on x86_64. `Rind/Aarch64/MlKemLayout.lean`
 shows that aarch64 never uses VG for key generation or decapsulation and
 selects it for parsing and encapsulation exactly where `HaveSha3::check_fast`
-passes, on Apple's cores. Portable asks nothing of the CPU for either. The arithmetic,
+passes, on Apple's cores. `RunsSha3` already asks that of the CPU, so parsing
+and encapsulation there take only VG's contracts (`RunsMlKemVg`), and key
+generation and decapsulation nothing. Portable asks nothing of the CPU for
+either. The arithmetic,
 Keccak, X25519 and VG contracts have the same object-code and model
 boundaries as the individual proofs above.
