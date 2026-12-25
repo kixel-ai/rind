@@ -1,13 +1,12 @@
 module
 public import Aeneas
-public import VerifiedGarbage.TCB.Mem
 @[expose] public section
 
 open Aeneas Aeneas.Std
 namespace rind.spec
 
-/-- Bytes as VG's specs take them. -/
-def bvs (l : List U8) : List VG.Byte := l.map (·.bv)
+/-- A byte array's bytes. -/
+def bvs (l : List U8) : List (BitVec 8) := l.map (·.bv)
 
 namespace vg
 
