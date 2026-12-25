@@ -56,10 +56,6 @@ if [[ $tier == portable ]]; then
     # portable backend run, rather than the AVX2 one dalek picks here.
     RUSTFLAGS=$(<sh/portable.rustflags)
     export RUSTFLAGS
-    # nextest runs a process per test. Pool their profiles, a file per CPU for
-    # each test binary, rather than write one each, as show-env's default does.
-    LLVM_PROFILE_FILE_NAME=rind-%$(nproc)m.profraw
-    export LLVM_PROFILE_FILE_NAME
 elif [[ $tier == armv7 ]]; then
     cross=(--target armv7-unknown-linux-gnueabihf)
 fi
@@ -72,6 +68,10 @@ if [[ $tier != native ]]; then
     export CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true
     export CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true
 fi
+# Pool the profiles, a file per CPU for each test binary, rather than write one
+# per process, as show-env's default does: nextest runs a process per test.
+LLVM_PROFILE_FILE_NAME=rind-%$(nproc)m.profraw
+export LLVM_PROFILE_FILE_NAME NEXTEST_PROFILE=coverage
 
 target=$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)
 out=$target/coverage
@@ -80,16 +80,16 @@ mkdir -p "$out"
 cargo llvm-cov show-env --sh "${OPTIONS[@]}" "${cross[@]}" > "$out/env.sh"
 # shellcheck source=/dev/null
 source "$out/env.sh"
-if [[ $tier == portable && $LLVM_PROFILE_FILE != */"$LLVM_PROFILE_FILE_NAME" ]]; then
+if [[ $LLVM_PROFILE_FILE != */"$LLVM_PROFILE_FILE_NAME" ]]; then
     echo "error: cargo-llvm-cov ignored LLVM_PROFILE_FILE_NAME: $LLVM_PROFILE_FILE" >&2
     exit 1
 fi
 cargo llvm-cov clean --workspace
 
-# The portable tier runs a process per test, under nextest. The others run
-# `cargo test`, whose threads contend for one process's counters, until each
-# is measured under nextest too. Bound each invocation separately, including
-# each emulated run.
+# nextest runs a process per test, since threads of one process contend for its
+# counters. It leaves out the doc tests, which never counted: rustdoc links them
+# without the profiler's runtime, so they write no profile. Bound each
+# invocation separately, including each emulated run.
 tests=(--workspace --exclude rind-bench --exclude rind-bench-boring --exclude rind-bench-common --exclude rind-cpuid --exclude rind-fuzz --exclude rind-timing)
 # Both backend runs cover the published crates and the integration tests.
 list=$(sh/crates.sh)
@@ -98,13 +98,14 @@ packages+=(-p rind-tests)
 
 case $tier in
     native)
-        env SLOW_TESTS=1 timeout 2h cargo test --locked "${tests[@]}"
+        env SLOW_TESTS=1 timeout 2h cargo nextest run --locked "${tests[@]}"
         # The tiers build.yml tests, each of which reaches a fallback only a
         # CPU without the denied features runs. SDE without AVX-512 reaches
         # the VAES kernels, which some hosted runners lack.
         case $(uname -m) in
             x86_64)
                 # Cover each fallback where it first becomes reachable.
+                # nextest ran these few tests no faster than `cargo test`.
                 core=(timeout 2h cargo test --locked -p rind -p rind-tests --lib --test it --test crosschecks_symmetric --)
                 sha=(digest::finish_matches_one_shot hashes_every_length)
                 aes=(aes gcm ghash aead::sealer debug::aead debug::cipher)
@@ -165,25 +166,25 @@ case $tier in
                 env CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -icx --" timeout 2h cargo test --locked -p rind-tests --test it rsa_signs_as_long_as_the_modulus
                 ;;
             arm|arm64|aarch64)
-                env RIND_CPU_DISABLE_sha3=1 RIND_CPU_DISABLE_sve2=1 RIND_CPU_DISABLE_sb=1 timeout 2h cargo test --locked "${tests[@]}"
-                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pmull=1 RIND_CPU_DISABLE_sha2=1 timeout 2h cargo test --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_sha3=1 RIND_CPU_DISABLE_sve2=1 RIND_CPU_DISABLE_sb=1 timeout 2h cargo nextest run --locked "${tests[@]}"
+                env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pmull=1 RIND_CPU_DISABLE_sha2=1 timeout 2h cargo nextest run --locked "${tests[@]}"
                 ;;
         esac
         ;;
     portable)
-        # It leaves out the doc tests, which never counted: rustdoc links them
-        # without the profiler's runtime, so they write no profile.
-        env SLOW_TESTS=1 NEXTEST_PROFILE=coverage timeout 2h cargo nextest run --locked "${cargo_args[@]}" "${packages[@]}"
+        env SLOW_TESTS=1 timeout 2h cargo nextest run --locked "${cargo_args[@]}" "${packages[@]}"
         ;;
     armv7)
         # shellcheck source=sh/armv7-tiers.sh
         source sh/armv7-tiers.sh
-        "${crypto[@]}" timeout 2h cargo test --locked "${cargo_args[@]}" "${packages[@]}"
+        "${crypto[@]}" timeout 2h cargo nextest run --locked "${cargo_args[@]}" "${packages[@]}"
         # Both fallbacks lose the crypto extension (AES, GHASH, SHA-1
         # and SHA-256). Exercise rustls and dimpl's cipher preference
-        # and str0m's DTLS handshakes with that preference, too.
-        fallback=(cargo test --locked "${cargo_args[@]}" -p rind -p rind-tests -p rind-rustls -p rind-dimpl -p rind-str0m
-            --lib --test it --test crosschecks_symmetric --
+        # and str0m's DTLS handshakes with that preference, too. The filter
+        # picks the packages, since a shorter `-p` list would build them again.
+        fallback=(cargo nextest run --locked "${cargo_args[@]}" "${packages[@]}"
+            --lib --test it --test crosschecks_symmetric
+            -E 'package(rind) + package(rind-tests) + package(rind-rustls) + package(rind-dimpl) + package(rind-str0m)' --
             detects_the_expected_cpu aes gcm ghash aead::sealer debug::aead debug::cipher
             digest::finish_matches_one_shot hashes_every_length
             prefers_chacha20_without_aes_hardware rtc::dtls)
