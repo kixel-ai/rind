@@ -241,21 +241,22 @@ those tests check.
 
 ## Sanitizers
 
-The nightly `sanitizers` workflow runs the native backends' tests under
-the sanitizers Rust offers, for the Rust code Miri cannot run: the x86_64
-and aarch64 backends' glue. Neither sees inside assembly. rind compiles no C,
+The `sanitizers` workflow, nightly and weekly, runs the native backends'
+tests under the sanitizers Rust offers, for the Rust code Miri cannot run: the
+x86_64 and aarch64 backends' glue. Neither sees inside assembly. rind compiles no C,
 so UndefinedBehaviorSanitizer, a C compiler's, has nothing to check;
 Miri and debug builds' overflow checks find Rust's undefined behavior.
 
 - **AddressSanitizer**, on the x86_64 and arm64 runners, fails an
   out-of-bounds or freed access in the workspace's tests, then in rind's
   unit tests on each denied tier (`sh/cpu-tiers.sh`), whose fallbacks
-  include Rust ones. It leaves out leaks, since tests leak on purpose, and
-  the doctests, since a cross build's doctests lose build scripts' library
+  include Rust ones. The x86_64 workspace tests run nightly; the arm64 ones
+  and the denied tiers run weekly. It leaves out leaks, since tests leak on
+  purpose, and the doctests, since a cross build's doctests lose build scripts' library
   directories ([rust-lang/cargo#8531]). It links Rust's own runtime, which,
   unlike Ubuntu's, locks its allocator across fork, so a forked test child
   does not deadlock in it.
-- **ThreadSanitizer**, on x86_64, fails a data race in rind's unit tests,
+- **ThreadSanitizer**, nightly on x86_64, fails a data race in rind's unit tests,
   among them those that share keys across threads
   (`unit::high::signature::keys_shared_across_threads`). rind's fork tests, whose
   children start no thread, run.
@@ -1164,7 +1165,7 @@ On Linux, `just armv7` runs the nightly armv7 job: it builds and lints for
 32-bit ARM, then runs the tests with the ARMv8 crypto extension and with NEON
 denied, each natively on an aarch64 host whose AArch32 can run it and under
 qemu elsewhere, and under qemu's Cortex-A15 with NEON alone. `just qemu <shell>` runs an entry of
-the nightly `qemu` job, which lints and tests the portable backend under
+the weekly `qemu` job, which lints and tests the portable backend under
 qemu: `s390x` (64-bit big-endian) or `riscv64` (64-bit little-endian).
 `just powerset` runs the `lints` workflow's `powerset` job, nightly and on
 dispatch, never on pull requests: clippy over each published crate's library
@@ -1422,8 +1423,9 @@ SPEC_FUZZ_SERVER="$PWD/proofs/.lake/build/bin/spec-server" \
 around 5am Pacific (13:17 UTC), through Kixel Quest's
 [nightly batch](https://github.com/kixel-ai/quest/blob/main/docs/github-actions.md#nightly-batches):
 `build`, `check`, `kani`, `lints`, `regenerate`, `sanitizers`, and `prove` in
-`mode: push`. `coverage` runs beside them but gates nothing. The batch skips a
-suite that already has a verdict at that head, so an unmoved `main` reruns
+`mode: push`. `build` and `sanitizers` run in `tier: nightly`, which leaves
+their slower legs to `weekly.yml`. `coverage` runs beside them but gates
+nothing. The batch skips a suite that already has a verdict at that head, so an unmoved `main` reruns
 nothing, and it records each verdict in the name of a `checkpoint` job. Once
 every gating suite is green at the head, Quest opens or refreshes one Promotion
 PR, `quest-sync/main-to-stable`, which moves `stable` to that commit and lists
@@ -1431,10 +1433,14 @@ each crate's next version (`sh/release-preview.sh`). Only the maintainer merges
 it. A red suite leaves it as it was.
 
 `weekly.yml` runs the suites that take too long for every day: `fuzz`,
-`ctgrind` and `bench` on Saturday, and `miri`, `timing`, `x86-cpu`, the
+`ctgrind`, `bench`, and the legs of `build` and `sanitizers` that nightly leaves
+out on Saturday, and `miri`, `timing`, `x86-cpu`, the
 ESP32-S3 Poly1305 check, `spec-fuzz` and the full `prove` (18:00 UTC) on Sunday
-(UTC). Each has its own cron, hours from the others, so no two fill the
-organization's 60 concurrent hosted jobs together, and off the hour, which
+(UTC). `build`'s are Android, iOS, musl, qemu, and the nightly toolchain;
+`sanitizers`' are AddressSanitizer on arm64 and on every denied CPU tier. A
+dispatch of either suite, or a release's checks, runs every leg unless `-f
+tier=nightly` or `tier=weekly` picks a schedule's share. Each suite has its own
+cron, hours from the others, so no two fill the organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue. Its
 six-hour portable jobs can overlap `bench`, which starts five hours later.
 `nanoda` (Sunday), `nix-cache` and OpenSSF `Scorecard` (Monday, and whenever
