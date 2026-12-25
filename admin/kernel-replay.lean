@@ -42,6 +42,10 @@ With `--export-only=<dir>` it skips replay and writes `<dir>/<n>.json` for the `
 group, for `admin/external-kernels`: the group's leaves, which import every
 module it replays, the declarations of those modules an external kernel must
 check, and the fewest of them as roots whose export holds the rest.
+
+With `--describe-only=<file>` it checks nothing either, and writes the content
+of every declaration of the modules it is given, as `--describe` does, for
+`declare_templates` in `admin/lean_dependencies.py`.
 -/
 
 open Lean
@@ -927,6 +931,12 @@ unsafe def main (args : List String) : IO UInt32 := do
   -- The Lake workspace, `proofs/`, whose own builds are this repository's.
   let root := (← IO.FS.realPath (← IO.currentDir)).toString
   let mode :: args := args | throw <| IO.userError "kernel-replay: missing mode"
+  if mode.startsWith "--describe-only=" then
+    let out ← IO.FS.Handle.mk (mode.drop 16).toString .write
+    for m in args do
+      for (n, ci) in (← readModule m.toName).constants do
+        out.putStrLn (Json.arr (#[toJson #[m], toJson (nameJson n), .null, .arr #[]] ++ contentOf ci)).compress
+    return 0
   let exportOnly := mode.startsWith "--export-only=" && !total
   let allowed ← if mode.startsWith "--allowed-axioms=" then
     readAllowed (mode.drop 17).toString

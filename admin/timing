@@ -1,8 +1,19 @@
 #!/usr/bin/env bash
-# Statistical timing test of rind's RSA decryption, on this machine.
+# Statistical timing tests of rind's secret operations, on this machine.
 #
 # Usage:
+#   admin/timing dudect [--seconds S] [FILTER...]
 #   admin/timing marvin [--repeat N] [BITS...]
+#
+# `dudect` times each case of rind-timing/src/cases.rs, or each whose name
+# contains a FILTER, on one fixed secret against random ones, and compares the
+# two with Welch's t-test, for S seconds or more (default 10). An A/A control
+# before and after, on the fixed secret alone, shows the noise. Every case runs
+# twice, and leaks if |t| passes 4.5 both times while the controls stay below.
+# Anything else over 4.5 is inconclusive, and a planted leak must be found; each
+# fails the command. No workflow runs it: shared runners are too noisy. For the
+# portable backend, set RUSTFLAGS="$(<sh/portable.rustflags)". Report a leak
+# privately, as SECURITY.md says.
 #
 # `marvin` runs the Marvin toolkit's RSA-OAEP probes against rind's
 # decryption, for 2048-, 3072-, and 4096-bit keys unless BITS names others:
@@ -13,13 +24,15 @@
 # PKCS#1 v1.5 decryption, the toolkit's main target.
 #
 # `marvin` needs the flake's `timing` shell (`sh/subshell.sh timing --
-# admin/timing marvin`). Run it on a quiet machine: other
+# admin/timing marvin`). Run either on a quiet machine: other
 # work on a shared one adds noise, and a CPU throttled by power or heat runs
-# faster on some data than on other. On Linux the test runs pinned to CPU 1
-# (RIND_TIMING_CPU picks another), off the CPU most interrupts land on.
+# faster on some data than on other. On Linux the tests run pinned to CPU 1
+# (RIND_TIMING_CPU picks another), off the CPU most interrupts land on. Leave
+# that CPU's SMT sibling idle.
 set -euo pipefail
 
-usage="usage: admin/timing marvin [--repeat N] [BITS...]"
+usage="usage: admin/timing dudect [--seconds S] [FILTER...]
+       admin/timing marvin [--repeat N] [BITS...]"
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 bin=$(cargo build --release --locked -p rind-timing --message-format=json-render-diagnostics |
@@ -29,6 +42,23 @@ pin=()
 if [[ "$(uname)" == Linux ]]; then
     pin=(taskset -c "${RIND_TIMING_CPU:-1}")
 fi
+
+# The timed CPU's state, which a result needs beside it to be read. Only Linux
+# has these files, and not every machine has them all.
+state() {
+    grep -sH . "/sys/devices/system/cpu/cpu${RIND_TIMING_CPU:-1}/cpufreq/"scaling_{governor,cur_freq} \
+        /sys/firmware/acpi/platform_profile /proc/loadavg || true
+}
+
+dudect() {
+    echo "commit $(git describe --always --dirty --abbrev=40 --exclude='*'), RUSTFLAGS='${RUSTFLAGS:-}'"
+    grep -sm1 'model name' /proc/cpuinfo || true
+    state
+    local status=0
+    "${pin[@]}" "$bin" dudect "$@" || status=$?
+    state
+    return $status
+}
 
 marvin() {
     if [[ -z "${TLSFUZZER:-}" || -z "${MARVIN_TOOLKIT:-}" ]]; then
@@ -85,6 +115,10 @@ marvin() {
 }
 
 case "${1:-}" in
+    dudect)
+        shift
+        dudect "$@"
+        ;;
     marvin)
         shift
         marvin "$@"

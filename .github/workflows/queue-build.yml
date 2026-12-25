@@ -41,10 +41,15 @@ jobs:
     # Below the queue's 90-minute response window, so a hung build reports
     # before the candidate expires.
     timeout-minutes: 60
+    permissions:
+      contents: read
+      # Quest records the candidate's passes in the remote task cache, which
+      # accepts them only from protected branches such as this candidate's.
+      id-token: write
     env:
       # Run quest.toml's pr tier: the host's tests and quick lints, plus the
       # wasm fixture's own checks when a diff touches it. It stops at the first failure, which ejects the candidate whatever
-      # else fails, and reuses no pass from the runner's disk. The rest of
+      # else fails, and reuses no pass an earlier job left on the runner's disk. The rest of
       # `rs` and the slower tasks run in check.yml's nightly run, since every
       # candidate waits on this build.
       CHECK_QUEUE: 1
@@ -148,6 +153,11 @@ jobs:
       github.ref == 'refs/heads/quest-queue/main/candidate'
     runs-on: [self-hosted, public-linux-arm64]
     timeout-minutes: 60
+    permissions:
+      contents: read
+      # Quest records the candidate's passes in the remote task cache, which
+      # accepts them only from protected branches such as this candidate's.
+      id-token: write
     env:
       CHECK_MODULES: rs abi-check
       # The tests alone, as the build above runs them. The rest of `rs`

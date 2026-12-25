@@ -12,7 +12,19 @@
 
 [repo]
 task_cache = "public"
-cache = ["devShells.default", "devShells.hol-light", "devShells.prove", "packages.nanoda"]
+cache = [
+  "devShells.default",
+  "devShells.hol-light",
+  "devShells.prove",
+  # The shells check.yml's tasks enter besides the default.
+  "devShells.aarch64",
+  "devShells.armv7",
+  "devShells.ct-vartime",
+  "devShells.ctgrind",
+  "devShells.msrv",
+  "devShells.site",
+  "packages.nanoda",
+]
 # Every task runs the dispatcher.
 invalidate_all = ["sh/dispatch.sh", "sh/doctest-env.sh"]
 # The files flake.nix reads to evaluate the dev shells: the workspace's
@@ -24,6 +36,13 @@ shell = ["Cargo.toml", "*/Cargo.toml", "admin/*/Cargo.toml"]
 tier = "pr"
 paths = ["**/*.rs", "**/Cargo.toml", ".rustfmt.toml", ".rustfmt.unstable.toml"]
 run = "sh/dispatch.sh task format"
+
+# admin/structure's passes over rind's source text, which build nothing. The
+# nightly `structure` runs them too, before the module graph.
+[tests.structure-source]
+tier = "pr"
+paths = ["rind/src/", "admin/structure"]
+run = "sh/dispatch.sh task structure-source"
 
 # The host's tests of the crates a change reaches and their dependents, linted
 # by clippy as they build. A change to the map itself runs scope, which checks
@@ -145,7 +164,9 @@ tier = "pr"
 paths = ["**/Cargo.toml", "sh/adapter-versions.sh"]
 run = "sh/dispatch.sh task versions"
 
-# ALGORITHMS.md's sources share the overview's pins and the license manifest.
+# ALGORITHMS.md's sources share the overview's pins and the license manifest,
+# and its proof marks come from benchmarks/verified.toml, as admin/bench-report
+# matches its entries.
 # docs/audit/overview.md's pins table is generated from the files that hold the pins, its
 # `unsafe` table must name every area whose Rust files hold `unsafe`, and the
 # quests it links name gaps that finishing them closes.
@@ -157,6 +178,14 @@ inputs = [
   "**/.gitignore",
   "admin/audit",
   "admin/audit-test",
+  "admin/bench-report",
+  "admin/hol_replays.py",
+  "admin/lean_axioms.py",
+  "admin/lean_dependencies.py",
+  "admin/lean_foundations.py",
+  "admin/lean_source.py",
+  "admin/s2n_fork.py",
+  "benchmarks/verified.toml",
   "admin/sources.toml",
   "admin/upstream-licenses.toml",
   "admin/import-*",
@@ -375,7 +404,7 @@ paths = [
   "admin/aes-gcm-x86/",
   "admin/chacha20poly1305-x86/",
 ]
-inputs = ["admin/check-upstream-license", "admin/scan-license", "admin/upstream-licenses.toml"]
+inputs = ["admin/check-upstream-license", "admin/check-upstream-license-test", "admin/scan-license", "admin/upstream-licenses.toml"]
 run = "sh/dispatch.sh task license"
 
 # The rest of `rs` for the same crates, which `just ci` runs before a PR: the
@@ -569,7 +598,8 @@ run = "sh/dispatch.sh task vartime"
 # what Xtensa compiles into the scanned functions (Poly1305 and its inlined
 # helpers), the planted fixtures, the target cfg, and the scan. Changes to
 # those inputs trigger the scan in the x86_64 merge-queue Build job. The weekly
-# esp32s3-poly1305 workflow scans main, so check.yml's nightly skips it.
+# esp32s3-poly1305 workflow scans main, so check.yml's nightly skips it, and
+# only it covers a bump of the toolchain or a dependency (Cargo.lock, flake.*).
 [tests.esp32s3-poly1305]
 tier = "pr"
 os = ["linux"]
@@ -582,10 +612,7 @@ paths = [
   "rind/src/low/vartime_planted.rs",
   "rind/build.rs",
   "rind/Cargo.toml",
-  "Cargo.lock",
   "admin/esp32s3-poly1305",
-  "flake.nix",
-  "flake.lock",
 ]
 cache = false
 run = "sh/dispatch.sh task esp32s3-poly1305"
@@ -596,7 +623,8 @@ tier = "nightly"
 paths = ["patch/", "rind-ring/", "rind-aws-lc-rs/", "Cargo.toml", "rind/Cargo.toml", "sh/patch.sh"]
 run = "sh/dispatch.sh task patch"
 
-# rind's low, mid, and high layers reference only the layers below them.
+# rind's low, mid, and high layers reference only the layers below them, by the
+# source text, as `structure-source`, and by cargo-modules' graph.
 [tests.structure]
 tier = "nightly"
 paths = ["rind/src/", "rind/README.md", "rind/build.rs", "rind/Cargo.toml", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure"]

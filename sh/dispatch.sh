@@ -118,7 +118,7 @@ module prove-test \
     tools='python3 git flock curl' check
 module versions tools='cargo jq' check
 module license \
-    tools='cargo cmp find grep jq python3' check fix
+    tools='cargo cmp find git grep jq python3' check fix
 module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
@@ -305,6 +305,13 @@ clippy_wrapper() {
     export RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS
 }
 
+# Has mbx link `target` to the directory it manages, before a build in a
+# directory under it creates a plain `target` that mbx would then leave alone.
+# rind has no binary, so this compiles nothing.
+link_target() {
+    [[ -n "${CARGO_TARGET_DIR:-}" || -e target ]] || run cargo check -p rind --bins --locked
+}
+
 # One module's check, fix, or task, run through `run`.
 step() {
     local listed=$logs/$2.files packages libs target
@@ -368,7 +375,10 @@ step() {
             ;;
         task:abi-check)
             clippy_wrapper
-            run sh/abi-check.sh
+            link_target
+            # Its cfg shares no build of rind with `rs`, so a directory of its
+            # own lets the two compile at once rather than wait for one lock.
+            CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target}/abi-check run sh/abi-check.sh
             ;;
         task:format) rustfmt_changed --check ;;
         task:rs)
@@ -429,7 +439,7 @@ step() {
                 if [[ $(uname -s) == Linux ]]; then
                     RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind -p rind-tests --features __ctgrind --lib --tests --locked
                     # The adapters as `admin/ctgrind adapters` builds them.
-                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check --workspace --exclude rind --exclude rind-tests --features rind/__ctgrind --lib --test it --locked
+                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check --workspace --exclude rind --exclude rind-tests --exclude rind-loom --features rind/__ctgrind --lib --test it --locked
                 else
                     run cargo clippy -p rind -p rind-tests --features __ctgrind --lib --tests --locked --profile test-fast -- --deny warnings
                 fi
@@ -637,6 +647,7 @@ step() {
             elif [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
                 echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-poly1305 workflow scans main" >&2
             else
+                link_target
                 run sh/subshell.sh esp32s3 -- admin/esp32s3-poly1305
             fi
             ;;
@@ -650,6 +661,7 @@ step() {
             fi
             ;;
         check:structure) run admin/structure ;;
+        check:structure-source) run admin/structure source ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
@@ -669,6 +681,7 @@ step() {
         check:license)
             run bash admin/scan-license
             run python3 admin/check-upstream-license
+            run python3 admin/check-upstream-license-test
             ;;
         fix:license) run bash admin/scan-license fix ;;
         check:testing)

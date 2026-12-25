@@ -4,7 +4,7 @@
 
 Replace every per-routine assembly FFI axiom with a kernel-checked wrapper theorem using one closed rule per assembly family under `sysv_x86_64_call` or `aapcs64_call`. Keep each rule limited to calling-convention and linkage facts, with the machine computation proved separately.
 
-Lean follows every constructor in a rule’s input relation. Keep unrelated families in separate relations so [their foundations](https://github.com/kixel-ai/rind/issues/2378) do not affect each other’s marks. Share the rule across variants and parameter sets. Audit each family on each architecture.
+Lean follows every constructor in a rule’s input relation. Keep unrelated families in separate relations while they rest on different or ungrounded ISA foundations so [their foundations](https://github.com/kixel-ai/rind/issues/2378) do not affect each other’s marks; once families sit on `CallDesc` over the same audited ISA (Sail on AArch64, Kraken on x86_64), [retire-ct-compare-and-collapse-abi](/quest/m1/foundations/retire-ct-compare-and-collapse-abi.md) collapses them into one shared calling-convention axiom per audited ISA. Share each rule across variants and parameter sets, and audit each family on each architecture.
 
 ## Plan
 
@@ -20,4 +20,4 @@ Lean follows every constructor in a rule’s input relation. Keep unrelated fami
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - new migrated families use `CallDesc` instead of adding bespoke `*Binding.lean` files
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - closes [#2552](https://github.com/kixel-ai/rind/issues/2552) and enforces entry and output satisfiability witnesses in `#check_spec_boundary`
 - [Imported theorems' axioms are generated, not hand-restated](/quest/m2/verified/axiom-generation/README.md) - covers statement generation for remaining external-prover axioms
-- [Quarantine Rind's proof foundations under proofs/Foundations/](/quest/m1/foundations/quarantine-layout.md) - houses the family ABI axioms under `proofs/Foundations/Axioms/`
+- [Retire ct_compare_bytes axioms and collapse per-family ABI axioms to one per audited ISA](/quest/m1/foundations/retire-ct-compare-and-collapse-abi.md) - collapses migrated per-family rules onto one audited ABI axiom per architecture
