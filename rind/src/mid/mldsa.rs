@@ -843,7 +843,7 @@ fn public_key_from_secret<P: Params>(sk: &[u8], pk: &mut [u8], expanded: &mut [P
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "sk is secret_key_len bytes, and kappa <= MAX_KAPPA - L fits a u16"
+    reason = "sk is secret_key_len bytes, kappa <= MAX_KAPPA - L fits a u16, and lanes is 8 or L, neither 0"
 )]
 fn sign_internal<P: Params>(
     sk: &[u8],
@@ -864,10 +864,16 @@ fn sign_internal<P: Params>(
 
     // FIPS 204 expects about five attempts at most; this many fail with
     // negligible probability.
+    let lanes = mask_lanes::<P>();
+    let mut masks = [[0u8; MASK_BYTES]; 8];
     let mut accepted = false;
     let mut kappa = 0;
     while !accepted && kappa <= const { MAX_KAPPA - P::L } {
-        accepted = attempt::<P>(expanded, mu, &rho_prime, kappa as u16, scratch, signature);
+        let first = kappa % lanes;
+        if first == 0 {
+            squeeze_masks(&rho_prime, kappa as u16, lanes, &mut masks);
+        }
+        accepted = attempt::<P>(expanded, mu, &masks, first, scratch, signature);
         kappa += P::L;
     }
     match accepted {
@@ -876,9 +882,9 @@ fn sign_internal<P: Params>(
     }
 }
 
-/// The attempt of signing's rejection-sampling loop whose masks start at
-/// nonce `kappa`: writes the signature and returns true, unless the attempt
-/// is rejected. `scratch` holds `y`, then its NTT, `w0`, and `w1`.
+/// The attempt of signing's rejection-sampling loop whose masks are the `L` of
+/// `masks` from `first`: writes the signature and returns true, unless the
+/// attempt is rejected. `scratch` holds `y`, then its NTT, `w0`, and `w1`.
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
@@ -887,14 +893,14 @@ fn sign_internal<P: Params>(
 fn attempt<P: Params>(
     expanded: &[Poly],
     mu: &[u8; MU_LEN],
-    rho_prime: &[u8; 64],
-    kappa: u16,
+    masks: &[[u8; MASK_BYTES]; 8],
+    first: usize,
     scratch: &mut [Poly],
     signature: &mut [u8],
 ) -> bool {
     let (k, l) = (P::K, P::L);
     let kl = k * l;
-    expand_mask::<P>(rho_prime, kappa, &mut scratch[..l]);
+    unpack_masks::<P>(masks, first, &mut scratch[..l]);
     for i in 0..l {
         scratch[l + i] = scratch[i];
         low::mldsa_ntt(&mut scratch[l + i]);
@@ -1383,23 +1389,49 @@ fn rej_eta<P: Params>(poly: &mut Poly, offset: usize, buf: &[u8]) -> usize {
     }
 }
 
-/// ExpandMask: the mask `y` for attempt `kappa`, the first nonce.
+/// The bytes squeezed for one mask polynomial, whole blocks that hold the
+/// longest `Z_PACKED`.
+const MASK_BYTES: usize = 5 * SHAKE_256_R_BYTES;
+
+/// How many mask polynomials signing squeezes at a time, a multiple of `L`: one
+/// attempt's, or two attempts' for ML-DSA-44 where eight sponges run together.
+/// Signing makes over four attempts on average, so the second is seldom wasted.
+fn mask_lanes<P: Params>() -> usize {
+    if P::L == 4 && Shake256x8::eight_together() {
+        8
+    } else {
+        P::L
+    }
+}
+
+/// ExpandMask's SHAKE256 output, for the `lanes` nonces from `kappa`.
 #[expect(
     clippy::indexing_slicing,
-    reason = "n < L <= 7 = MAX_L, within y and each array"
+    reason = "n < 8, each array's length, and lanes <= 8"
 )]
-fn expand_mask<P: Params>(rho_prime: &[u8; 64], kappa: u16, y: &mut [Poly]) {
-    const BYTES: usize = 5 * SHAKE_256_R_BYTES;
-    const { assert!(P::L <= MAX_L) };
+fn squeeze_masks(
+    rho_prime: &[u8; 64],
+    kappa: u16,
+    lanes: usize,
+    masks: &mut [[u8; MASK_BYTES]; 8],
+) {
     let mut seeds = [[0u8; 66]; 8];
     for n in 0..8 {
         seeds[n][..64].copy_from_slice(rho_prime);
         seeds[n][64..].copy_from_slice(&kappa.wrapping_add(n as u16).to_le_bytes());
     }
-    let mut buf = [[0u8; BYTES]; 8];
-    Shake256x8::new(&seeds[..P::L]).squeeze(&mut buf);
+    Shake256x8::new(&seeds[..lanes]).squeeze(masks);
+}
+
+/// The rest of ExpandMask: the mask `y` from the `L` of `masks` from `first`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "n < L, within y, and first + L <= 8, masks' length"
+)]
+fn unpack_masks<P: Params>(masks: &[[u8; MASK_BYTES]; 8], first: usize, y: &mut [Poly]) {
     for n in 0..P::L {
-        unpack_z::<P>(&mut y[n], &buf[n][..P::Z_PACKED]);
+        unpack_z::<P>(&mut y[n], &masks[first + n][..P::Z_PACKED]);
     }
 }
 
@@ -1968,8 +2000,9 @@ mod tests {
     /// The heap a loaded key holds, as `MlDsaKeyPair` and `PublicKey`
     /// document it, in KiB.
     // ExpandMask from a secret seed, on the eight-way Keccak-f, for
-    // `admin/ct-sde`: valgrind decodes no AVX-512. ML-DSA-65's five
-    // polynomials leave three lanes unused, ML-DSA-87's seven one.
+    // `admin/ct-sde`: valgrind decodes no AVX-512. ML-DSA-44's two attempts
+    // fill the eight lanes, ML-DSA-65's five polynomials leave three unused,
+    // and ML-DSA-87's seven one.
     #[cfg(rind_backend = "x86_64")]
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
@@ -1981,8 +2014,20 @@ mod tests {
         let seed = ct_sde::seed().to_le_bytes();
         let rho_prime = core::array::from_fn(|i| seed[i % seed.len()] ^ i as u8);
         let mut y = [Poly::ZERO; 7];
-        ct_sde::traced(|| expand_mask::<MlDsa65>(&rho_prime, 0, &mut y[..5]));
-        ct_sde::traced(|| expand_mask::<MlDsa87>(&rho_prime, 7, &mut y));
+        let mut masks = [[0u8; MASK_BYTES]; 8];
+        ct_sde::traced(|| {
+            squeeze_masks(&rho_prime, 0, 8, &mut masks);
+            unpack_masks::<MlDsa44>(&masks, 0, &mut y[..4]);
+            unpack_masks::<MlDsa44>(&masks, 4, &mut y[..4]);
+        });
+        ct_sde::traced(|| {
+            squeeze_masks(&rho_prime, 0, 5, &mut masks);
+            unpack_masks::<MlDsa65>(&masks, 0, &mut y[..5]);
+        });
+        ct_sde::traced(|| {
+            squeeze_masks(&rho_prime, 7, 7, &mut masks);
+            unpack_masks::<MlDsa87>(&masks, 0, &mut y);
+        });
     }
 
     #[test]
@@ -2100,11 +2145,13 @@ mod tests {
             let expanded = expanded.polys();
             let mut scratch = [Poly::ZERO; 2 * MAX_L + 1];
             let mut packed = [0u8; 640];
+            let mut masks = [[0u8; MASK_BYTES]; 8];
             let norm = ct_qemu::traced(|| {
                 let (y, rest) = scratch.split_at_mut(MAX_L);
                 let (y_hat, tmp) = rest.split_at_mut(MAX_L);
                 let tmp = &mut tmp[0];
-                expand_mask::<P>(&rho_prime, 0, y);
+                squeeze_masks(&rho_prime, 0, l, &mut masks);
+                unpack_masks::<P>(&masks, 0, y);
                 let mut norm = 0;
                 for i in 0..l {
                     y_hat[i] = y[i];
