@@ -30,10 +30,6 @@ Implementation guidance:
    - Build `packages.con-leche` (matching `proofs/lean-toolchain`, or vendor its binary build cleanly in Nix) and add `packages.con-leche` to `quest.toml:15` `[repo] cache`, updating `admin/prove:2575-2581` to use `packages.con-leche` when available instead of compiling from `con-leche-src` for `13.3m` every week.
 5. **Verify**: Run `actionlint`, `zizmor --offline .github`, `sh/test_nightly.py`, `sh/release-check.sh --check`, `just ci`, and test `nix build .#con-leche` + dispatched `build.yml`/`sanitizers.yml` runs.
 
-## Required
-
-- [Gate non-release prove.yml and release.yml pushes as stopgaps and narrow bytes cache key](/quest/m0/ci-speed/gate-push-prove-and-release.md) - clears the ~35/day `prove.yml` push queue storm (5.8h p95 wait) on the 2-runner `public-async` slot before adding nightly `build (ubuntu-latest)`, `asan`, and `tsan`
-
 ## Related
 
 - [Right-size nightly build and sanitizers matrices and drop 32 GiB digest loops](/quest/m0/ci-diet/right-size-build-and-sanitizers.md) - complementary matrix tier split

@@ -195,13 +195,19 @@
           # the same on every architecture, so crabgrind takes the host's
           # rather than its own stub, whose requests do nothing.
           ctgrind-shell =
-            args@{ cross, ... }:
+            {
+              target,
+              cross,
+              static ? false,
+            }:
             let
-              base = qemu-shell-attrs args;
-              # qemu-arm cannot run memcheck. The workflow checks that the
-              # arm64 runner can execute AArch32 before entering this shell.
+              base = qemu-shell-attrs { inherit target cross; };
+              # qemu-arm cannot run memcheck on a dynamic program, which crashes
+              # in its loader, but can on a `static` one. The workflow checks
+              # that the arm64 runner can execute AArch32 before entering the
+              # other shell.
               arm = cross.stdenv.hostPlatform.isAarch32;
-              native = arm || pkgs.stdenv.hostPlatform.canExecute cross.stdenv.hostPlatform;
+              native = (arm && !static) || pkgs.stdenv.hostPlatform.canExecute cross.stdenv.hostPlatform;
               built = (cross.valgrind.override { gdb = null; }).overrideAttrs (
                 prev:
                 {
@@ -224,6 +230,19 @@
                       'if (INSN_COND != 15 && 0x0E070FBA == (insn & 0x0FFF0FFF)) {
                         if (condT != IRTemp_INVALID)
                            mk_skip_over_A32_if_cond_is_false(condT);'
+                  ''
+                  # N and Z after a logical op come from its result alone, not
+                  # from the carry it keeps. See UPSTREAM.md, "Memcheck blames
+                  # a public flag on a secret carry".
+                  + pkgs.lib.optionalString static ''
+                    substituteInPlace VEX/priv/guest_arm_toIR.c --replace-fail \
+                      'return mk_armg_calculate_condition_dyn( mkU32(cond << 4) );' \
+                      'IRExpr* call = mk_armg_calculate_condition_dyn( mkU32(cond << 4) );
+                       if (cond == ARMCondEQ || cond == ARMCondNE || cond == ARMCondMI || cond == ARMCondPL)
+                          call->Iex.CCall.args[2] = IRExpr_ITE(
+                             binop(Iop_CmpEQ32, IRExpr_Get(OFFB_CC_OP, Ity_I32), mkU32(ARMG_CC_OP_LOGIC)),
+                             mkU32(0), call->Iex.CCall.args[2]);
+                       return call;'
                   '';
                 }
                 // pkgs.lib.optionalAttrs cross.stdenv.hostPlatform.isS390x {
@@ -255,7 +274,13 @@
                     VALGRIND_INCLUDE = "${pkgs.valgrind.dev}/include";
                   }
                   # admin/ctgrind's longer hang bound for valgrind under qemu.
-                  // pkgs.lib.optionalAttrs (!native) { NEXTEST_PROFILE = "ctgrind-emulated"; };
+                  // pkgs.lib.optionalAttrs (!native) { NEXTEST_PROFILE = "ctgrind-emulated"; }
+                  # rustc links a target without an OS itself. Only crabgrind's
+                  # requests need the C compiler, and ARMv7 instructions.
+                  // pkgs.lib.optionalAttrs static {
+                    CARGO_TARGET_THUMBV6M_NONE_EABI_LINKER = "rust-lld";
+                    CFLAGS_thumbv6m_none_eabi = "-march=armv7-a -mfloat-abi=soft -fno-stack-protector";
+                  };
               }
             );
 
@@ -1207,6 +1232,12 @@
             ctgrind-armv6 = ctgrind-shell {
               target = "arm-unknown-linux-gnueabihf";
               cross = pkgs.pkgsCross.armv7l-hf-multiplatform;
+            };
+            # `admin/ctgrind thumbv6m` runs in it.
+            ctgrind-thumbv6m = ctgrind-shell {
+              target = "thumbv6m-none-eabi";
+              cross = pkgs.pkgsCross.armv7l-hf-multiplatform;
+              static = true;
             };
             ctgrind-i686 = ctgrind-shell portable.i686;
 

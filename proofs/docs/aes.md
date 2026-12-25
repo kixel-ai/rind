@@ -297,7 +297,7 @@ in `hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml` and
 proves CBC encryption's serial loop again in Lean, with a leakage contract, on
 VG's ungrounded model. The HOL Light theorem still carries the claim.
 `admin/apple-bytes` checks the Apple build against the Linux objects.
-With AVX2 and VAES, CTR from four blocks runs pyca/verified-garbage's
+With AVX2 and VAES, CTR from 16 blocks runs pyca/verified-garbage's
 `vg_aes_ctr_vaes`, whose theorem
 `Rind/X86_64/VgAesCtr.lean`'s `vg_aes_ctr_vaes_spec` restates, splitting each
 call where the 32-bit counter wraps; and CBC decryption from sixteen runs
