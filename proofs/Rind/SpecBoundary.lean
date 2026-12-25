@@ -45,11 +45,14 @@ structure CallModel where
   /-- Which of the claim's arguments is the program. -/
   program : Nat
 
+/-- Every way a target builds its described calls. -/
+abbrev CallModels := List CallModel
+
 /-- `#assembly_axiom` refuses a call without a constant-time theorem. Hold the
 calls of the closed relation `family` that one of `models` builds to that too.
 One of `theorems` must make the model's claim about the call's own program, as
 the registry writes it: unfolding two programs to compare them takes seconds. -/
-def checkTimed (family : InductiveVal) (models : List CallModel) (theorems : List Name) : MetaM Unit :=
+def checkTimed (family : InductiveVal) (models : CallModels) (theorems : List Name) : MetaM Unit :=
   withoutExporting do
   let claims ← theorems.mapM fun thm => return (thm, (← getConstInfo thm).type)
   let mut used : List Name := []
@@ -68,6 +71,6 @@ def checkTimed (family : InductiveVal) (models : List CallModel) (theorems : Lis
       if timed.isEmpty then throwError "{call.getAppFn} has no constant-time theorem"
       return timed.map (·.1))
   for thm in theorems do
-    unless used.contains thm do throwError "{thm} times no call of {family.name}"
+    unless used.contains thm do throwError "{.ofConstName thm} times no call of {.ofConstName family.name}"
 
 end rind

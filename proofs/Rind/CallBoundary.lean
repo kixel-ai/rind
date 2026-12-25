@@ -78,7 +78,7 @@ def exemptions : List Exemption := [
 or `exempt` lists it. What the witness must prove is the rule itself with
 `Possible` in place of `Sound`. -/
 def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Name)
-    (models : List CallModel := []) (timed : List Name := []) : MetaM Unit := do
+    (models : CallModels := []) (timed : List Name := []) : MetaM Unit := do
   let seen ← checkSpecBoundary root {}
   let info ← getConstInfo root
   let rule := statement info
@@ -120,13 +120,13 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
         throwError "{witness} rests on the axiom {ax}"
 
 /-- The models of the target a rule belongs to: `rind.<target>.callModels`. -/
-def targetModels (root : Name) : TermElabM (List CallModel) := do
+def targetModels (root : Name) : TermElabM CallModels := do
   let some target := root.components[1]? | return []
   let name := `rind ++ target ++ `callModels
   unless (← getEnv).contains name do
     if ← rind.witness.isAxiom root then throwError "{root} needs {name}: import its target's `Boundary`"
     return []
-  unsafe evalConstCheck (List CallModel) ``List name
+  unsafe evalConstCheck CallModels ``CallModels name
 
 /-- Check a standalone routine pinned outside a witness inventory. A calling
 rule also names the theorem that its calls are possible, and a constant-time

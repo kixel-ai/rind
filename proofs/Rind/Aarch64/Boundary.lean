@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.Aapcs64
+public import Rind.Aarch64.Aapcs64Proof
 public import Rind.Aarch64.AesSail
 public import Rind.Aarch64.CallBoundary
 public meta import Rind.CallBoundary
@@ -13,7 +13,7 @@ open VG
 namespace rind.aarch64
 
 /-- What builds this target's described calls. -/
-meta def callModels : List CallModel :=
+meta def callModels : CallModels :=
   [⟨``aapcs64.CallDesc.sail, ``ArmPilot.Routine.SailCT, 0⟩,
     ⟨``aapcs64.CallDesc.sailBlock, ``ArmPilot.Routine.SailBlockCT, 0⟩,
     ⟨``aapcs64.CallDesc.sailBlockUsize, ``ArmPilot.Routine.SailBlockCT, 0⟩,
