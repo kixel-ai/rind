@@ -61,6 +61,9 @@ jobs:
 
   build:
     if: github.event.schedule == '23 17 * * 6' || inputs.suite == 'build'
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/build.yml
     with:
       tier: weekly

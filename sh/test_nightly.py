@@ -81,7 +81,7 @@ class Callers(unittest.TestCase):
 
     def test_the_two_schedules_split_every_leg(self):
         def legs(name, tier):
-            """Each step a tier runs, by job and matrix row."""
+            """Each step a tier runs, by job and matrix row, but for those that only realize the dev shell."""
             ctx, found = {"inputs.tier": tier}, set()
             value = lambda v: evaluate(v, ctx) if isinstance(v, str) and v.startswith("${{") else v
             for id, job in suite(name)["jobs"].items():
@@ -98,7 +98,7 @@ class Callers(unittest.TestCase):
                     rows += [] if same else [dict(extra)]
                 for row in rows:
                     at = {**ctx, **{f"matrix.{k}": v for k, v in row.items()}}
-                    ran = [s["name"] for s in job["steps"] if "run" in s and ("if" not in s or evaluate(s["if"], at))]
+                    ran = [s["name"] for s in job["steps"] if s.get("run", "true") != "true" and ("if" not in s or evaluate(s["if"], at))]
                     self.assertTrue(ran, (name, id, row))
                     found |= {(id, *sorted(map(str, row.values())), step) for step in ran}
             return found

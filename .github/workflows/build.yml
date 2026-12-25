@@ -40,6 +40,7 @@ jobs:
   # In the dev shell, on its pinned stable: the self-hosted runners, which take
   # both rows on main, have Nix but no C compiler or rustup.
   linux:
+    if: inputs.tier != 'weekly'
     name: build (${{ matrix.os }}, stable)
     strategy:
       # Every row reports, so one platform's failure hides no other's.

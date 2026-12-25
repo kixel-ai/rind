@@ -4,7 +4,7 @@
 
 `build.yml`'s hosted Windows and macOS jobs hit mbx's shared cache for most compilations, and `windows-latest` runs its `test-fast` and release halves as parallel jobs, to halve its share of the nightly's critical path.
 
-Non-goals: duplicating `ci-diet` matrix moves in kixel-ai/rind#2789 or self-hosted Windows/Pi release legs in [release-checks-speed](/quest/m4/release-checks-speed.md); running untrusted PR/fork code on self-hosted runners.
+Non-goals: duplicating `ci-diet` matrix moves in kixel-ai/rind#2789; running untrusted PR/fork code on self-hosted runners.
 
 ## Plan
 
@@ -16,6 +16,3 @@ The wiring and the writer landed. Before the writer, a [dispatch](https://github
 
 1. After two scheduled nightlies, confirm hits in the second's `mbx[cache]` lines.
 2. Split `windows-latest` into parallel jobs, `test-fast` with `sh/abi-check.sh` and release, overlapping `nextest` setup with the toolchain install where that helps.
-
-## Related
-
