@@ -1504,9 +1504,8 @@ then times only those of them it covers.
 rind-bench's benchmarks are kixel-ai/swole `#[bench]` functions, which the
 `swole` that `flake.nix` pins counts and times.
 `bench`'s `instructions` job counts each benchmark's instructions under
-SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them
-for Kixel Quest, which bisects a count that moved by dispatching the workflow
-with `benchmarks`, the names to count. Its other jobs time the CPU tiers with
+SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them as
+the `kixel-metrics` artifact. Its other jobs time the CPU tiers with
 `swole bench`. SwoleSim shows the guest the host's CPUID less RDRAND, RDSEED,
 AVX-512, AVX10, AMX, and APX ([swole's
 reference](https://github.com/kixel-ai/swole/blob/f71ab4f5698518430d13efc46183c6b5597a4a29/docs/reference.md#cpu-features-swolesim-hides)),
