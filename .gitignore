@@ -134,7 +134,6 @@ proofs/Rind/Aarch64/Ed25519Keys.lean
 proofs/Rind/Armv7/Ed25519Keys.lean
 proofs/Rind/Aarch64/HmacDispatch.lean
 proofs/Rind/Aarch64/VgHmac.lean
-proofs/Rind/Aarch64/HkdfExpand.lean
 proofs/Rind/Aarch64/Kdf/TypesExternal.lean
 proofs/Rind/Aarch64/Kdf/FunsExternal.lean
 proofs/Rind/Aarch64/CtEqual.lean
@@ -316,7 +315,6 @@ proofs/Rind/Portable/Sha3.lean
 proofs/Rind/Portable/Hmac.lean
 proofs/Rind/Portable/HmacDispatch.lean
 proofs/Rind/Portable/VgHmac.lean
-proofs/Rind/Portable/HkdfExpand.lean
 proofs/Rind/Portable/Kdf/TypesExternal.lean
 proofs/Rind/Portable/Kdf/FunsExternal.lean
 proofs/Rind/Portable/HmacApi.lean
@@ -400,12 +398,12 @@ proofs/Rind/Mcu/HmacDispatch.lean
 proofs/Rind/Mcu/VgHmac.lean
 proofs/Rind/Mcu/HmacApi.lean
 proofs/Rind/Mcu/DigestApi.lean
-proofs/Rind/Mcu/Compare.lean
 proofs/Rind/Mcu/CtEqual.lean
 proofs/Rind/Aarch64/Sha3.lean
 proofs/Rind/Aarch64/P256.lean
 proofs/Rind/Aarch64/P256Agreement.lean
 proofs/Rind/Aarch64/P256AgreementKeyLoad.lean
+proofs/Rind/Aarch64/NistAfp.lean
 proofs/Rind/Aarch64/P256Hacl.lean
 proofs/Rind/Aarch64/EcdsaDispatch.lean
 proofs/Rind/Aarch64/Naf.lean
@@ -537,6 +535,7 @@ proofs/Rind/Armv7/P256Base.lean
 proofs/Rind/Armv7/P256.lean
 proofs/Rind/Armv7/P256Agreement.lean
 proofs/Rind/Armv7/P256AgreementKeyLoad.lean
+proofs/Rind/Armv7/NistAfp.lean
 proofs/Rind/Armv7/P256Hacl.lean
 proofs/Rind/Armv7/EcdsaDispatch.lean
 proofs/Rind/Armv7/P256Ecdsa.lean

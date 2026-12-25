@@ -24,7 +24,7 @@ theorem parse (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) : hypotheses_of% XWingA
 
 /-- The zero seed gives a key and its matching cached public key for both operations. -/
 private theorem derived (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) :
-    ∃ key seed, XWing.KeyAs XWingApi.DecapAs XWingApi.EkAs cpuX25519Base key seed := by
+    ∃ key seed, XWing.KeyAs XWingApi.DecapAs XWingApi.EkAs (rfcx25519 · 9) key seed := by
   have hh (hl : input.length = 32) :
       XWingApi.KeygenHalts (slice (xwing.expanded (MlKemCoding.toVec 32 input.val hl)) 0 32) := by
     have hz : MlKemCoding.toVec 32 input.val hl = Vector.replicate _ 0 := kem.zeros _ 32#usize _

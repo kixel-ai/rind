@@ -244,8 +244,8 @@ theorem xwingDecapsulate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurv
 theorem mlkemDecapPanicFree (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) :
     hypotheses_of% mlkem_decapsulate_panic_free := by
   -- BEGIN x86_64
-  obtain ⟨_, hs, _, _, ps, sk, hkc, h8x, d, hk, c, _⟩ := kem.decapsulate h h3 hm
-  exact ⟨h, hs, h3, hm, ps, sk, d, hk, fun he hp => ⟨hkc he hp, h8x he hp⟩, c, trivial⟩
+  obtain ⟨_, hs, _, _, ps, sk, hkc, d, hk, c, _⟩ := kem.decapsulate h h3 hm
+  exact ⟨h, hs, h3, hm, ps, sk, d, hk, hkc, c, trivial⟩
   -- END x86_64
   /- BEGIN aarch64
   obtain ⟨_, hs, _, _, ps, sk, hkc, d, hk, c, _⟩ := kem.decapsulate h h3 hm

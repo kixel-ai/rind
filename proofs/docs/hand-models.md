@@ -8,12 +8,10 @@ retires stay until Aeneas translates the Rust they quote: the dispatch models,
 `P256Dispatch`, and `P384Dispatch`, on function pointers and calls through `&dyn`
 ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
 `DigestAlgorithm`'s `Digest` also on `'static` borrows
-([#727](https://github.com/AeneasVerif/aeneas/issues/727)); `HkdfExpand` on a
-slice of borrowed slices
-([#1186](https://github.com/AeneasVerif/aeneas/issues/1186));
+([#727](https://github.com/AeneasVerif/aeneas/issues/727));
 `SignatureBuffer` on a closure that returns a borrow of its argument, which no
-issue reports; `X86_64`'s `AesGcmModel` and `GhashModel`, `Portable`'s `Compare`, and `X86_64`'s
-`FunsExternal`'s ML-KEM sampler loads and stores, and `zeroise`
+issue reports; `X86_64`'s `AesGcmModel` and `GhashModel`, and `X86_64`'s
+`FunsExternal`'s `zeroise`
 on raw pointers, whose model is merged only into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
 `transmute`, and zipped iterators
@@ -80,10 +78,9 @@ boundary and random inputs, and `admin/spec-fuzz` on libFuzzer's
 | each name in `core_models.rs` | `Rind/Core` |
 | `digest-model` | `DigestAlgorithm`, `DigestDispatch` |
 | `hmac-model` | `HmacDispatch` |
-| `hkdf-model` | `HkdfExpand`, `Kdf`'s externals |
+| `hkdf-model` | `Kdf`'s externals |
 | `pbkdf2-model` | PBKDF2's `Keyed.chain` |
 | `hp-model` | `QuicDispatch`, `AesQuicDispatch` |
-| `ct-compare-bytes`, `ct-compare-16` | `Portable/Compare` |
 | `argon2-model` | `Argon2/FunsExternal`'s memory |
 | `aead-model`, `xchacha-model` | `AeadDispatch`, but its `Sealer` |
 | `gcm-model` | `GcmKey`'s `aead::gcm::Key` |
@@ -132,5 +129,5 @@ Nothing runs these, for the reason given:
   `mlDsaOfDer`, and `DerLink`'s `pkcs8.Key.decode`, which maps its result as
   the tested `decode_curve` does.
 - **[Their quest](/quest/m1/foundations/thin-rust-hand-models.md) or its splits
-  replace them first**: assembly replaces the SIMD ones, `AesGcmModel`,
-  `GhashModel` and the ML-KEM sampler's loads and stores.
+  replace them first**: assembly replaces the SIMD ones, `AesGcmModel` and
+  `GhashModel`.

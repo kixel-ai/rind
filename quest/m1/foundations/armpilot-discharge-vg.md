@@ -36,23 +36,21 @@ the P-256 and P-384 mixed additions, ML-DSA's three inner products, the
 comparisons behind `ct_equal`, aws-lc's NEON ChaCha20-Poly1305, or any SHA-256
 block function (`_hw`, `_nohw` and `_x4`), which TLS 1.3, HMAC, HKDF and
 SLH-DSA's SHA2 sets rest on. No axiom under AES-GCM's proofs reads `Exec` any
-more. The three VG axioms behind AES-192 without SHA3 name no run: they restate
-contracts VG proves over its own `Exec`.
+more.
 
 `gcm8x192.linked_entry` and `linked_output` in `AesGcm8x192Witness.lean` prove
 that every call `aesgcm` admits has an entry state, a loaded machine in that
 state, which `SailRun` is vacuous without, and a readback. In
 `Aapcs64Proof.lean`, `sail_possible` proves the same of every `CallDesc.sail`
-call, such as SHA-256's, and `words_possible` of every `CallDesc.words` call,
-which SHA-1's are. That needed a bound on the slices, below 2^63 bytes in total: no memory
+call, such as SHA-256's and Argon2's, and `words_possible` of every `CallDesc.words` call,
+such as SHA-1's and `bn_mul_mont`'s. That needed a bound on the slices, below 2^63 bytes in total: no memory
 holds the 2^64 - 64 bytes the axioms used to allow beside the scalar routine's
 144-byte frame or the four lanes' state.
 `SailLink.lean` links objects into one image, resolving the BL, ADRP and ADD
 relocations rind's encoder emits, and gives a machine at each. `linked_alone` serves a call-free function or an
-inline block. `MixWitness.lean` uses it to prove the same of every call `mixadd`
-admits, whose operands have fixed sizes, so it needed no bound. `mldsa` takes
-its calls from `CallDesc.sailBlock` in `Aapcs64.lean`, whose `sailBlock_possible`
-proves it of every description. `plain_placed` places a long straight-line block
+inline block. `mldsa` and `mixadd` take their calls from
+`CallDesc.sailBlock` in `Aapcs64.lean`, whose `sailBlock_possible` proves the
+same of every description, as `sailBlockUsize_possible` does for `compare`. `plain_placed` places a long straight-line block
 in one pass, where `placedInline` is quadratic in its length.
 
 `vpaes` calls helpers, and key setup's leave a return address below the stack
