@@ -39,6 +39,9 @@ theorem VgChaCha20Linked.possible {c : aapcs64.Call α} (h : VgChaCha20Linked c)
 theorem VgChaCha20Poly1305Linked.possible {c : aapcs64.Call α} (h : VgChaCha20Poly1305Linked c) : rind.abi.Possible c := by
   cases h <;> exact aapcs64.CallDesc.possible_with
 
+theorem VgMlKemLinked.possible {c : aapcs64.Call α} (h : VgMlKemLinked c) : rind.abi.Possible c := by
+  cases h <;> exact aapcs64.CallDesc.possible_with
+
 theorem VgPbkdf2Linked.possible (h : VgPbkdf2Linked c) : rind.abi.Possible c := by
   cases h with
   | derive h password salt c out hp hs hc hl =>

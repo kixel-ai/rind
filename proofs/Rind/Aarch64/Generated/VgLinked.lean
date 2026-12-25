@@ -12,9 +12,11 @@ public import VerifiedGarbage.Impl.Sha512.AArch64.Sha3
 public import Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.Generated.VgCurvePrograms
 public import Rind.Aarch64.Rsa.AssemblyExternal
+public import Rind.Aarch64.MlKem.AssemblyExternal
 public import Rind.Aarch64.Aapcs64Result
 public import Rind.Aarch64.Release.VgChaCha20
 public import Rind.Aarch64.Release.VgCurves
+public import Rind.Aarch64.Release.VgMlKem
 public import Rind.Aarch64.Release.VgRsa
 public import Rind.Aarch64.Release.VgSha512
 public import Rind.Program
@@ -299,6 +301,43 @@ def vg_p384_verify_call (self : low.aarch64.p384_vg.Verify) (pub : Std.Array U8 
 
 end
 
+section
+open abi aapcs64 mlkem
+-- rind.vg.aarch64.vg_mlkem768_check_ek
+def mlkem768_check_ek_call
+    (self : low.aarch64.mlkem768_vg.Encaps) (ek : Std.Array U8 1184#usize) :
+    aapcs64.Call (Bool) :=
+  CallDesc.callWith (β := Unit)
+    (low.aarch64.mlkem768_vg.Encaps.check_ek self ek) release.vg.vg_mlkem768_check_ek {
+      args := [(0, .ref (bytes ek))]
+      onto := by exact fun _ _ => ⟨(), rfl⟩ }
+    fun _ (r : U32) => decide (r = 1#u32)
+
+-- rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3_keccak_sha3
+def mlkem768_encaps_call
+    (self : low.aarch64.mlkem768_vg.Encaps) (ek : Std.Array U8 1184#usize) (m key : Std.Array U8 32#usize) (ct : Std.Array U8 1088#usize) :
+    aapcs64.Call (U32 × Std.Array U8 32#usize × Std.Array U8 1088#usize) :=
+  CallDesc.callWith (β := Std.Array U8 32#usize × Std.Array U8 1088#usize × Vector (BitVec 8) 32768)
+    (low.aarch64.mlkem768_vg.Encaps.call_encaps self ek m key ct) release.vg.vg_mlkem768_encaps_x2_sha3_keccak_sha3 {
+      args := [(0, .ref (bytes ek)), (1, .ref (bytes m)), (2, .refMut (bytes key)), (3, .refMut (bytes ct)), (4, .out 32768)]
+      stack := 192
+      statics := release.vg.vg_mlkem768_encaps_x2_sha3_keccak_sha3.statics
+      onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+    fun out (r : U32) => (r, out.1, out.2.1)
+
+-- rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3
+def mlkem768_encaps_h_call
+    (self : low.aarch64.mlkem768_vg.Encaps) (ek : Std.Array U8 1184#usize) (h : Std.Array U8 32#usize) (m key : Std.Array U8 32#usize) (ct : Std.Array U8 1088#usize) :
+    aapcs64.Call (U32 × Std.Array U8 32#usize × Std.Array U8 1088#usize) :=
+  CallDesc.callWith (β := Std.Array U8 32#usize × Std.Array U8 1088#usize × Vector (BitVec 8) 32768)
+    (low.aarch64.mlkem768_vg.Encaps.call_encaps_h self ek h m key ct) release.vg.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3 {
+      args := [(0, .ref (bytes ek)), (1, .ref (bytes h)), (2, .ref (bytes m)), (3, .refMut (bytes key)), (4, .refMut (bytes ct)), (5, .out 32768)]
+      stack := 192
+      statics := release.vg.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.statics
+      onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+    fun out (r : U32) => (r, out.1, out.2.1)
+end
+
 inductive VgChaCha20Poly1305Linked : {α : Type} → aapcs64.Call α → Prop where
   | seal_sve2 (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
@@ -360,5 +399,16 @@ inductive VgP384Linked : {α : Type} → aapcs64.Call α → Prop where
   | vg_p384_verify (self : low.aarch64.p384_vg.Verify) (pub : Std.Array U8 97#usize)
       (e : Std.Array U8 48#usize) (sig : Std.Array U8 96#usize) :
       VgP384Linked (vg_p384_verify_call self pub e sig)
+
+inductive VgMlKemLinked : {α : Type} → aapcs64.Call α → Prop where
+  | check_ek
+      (self : mlkem.low.aarch64.mlkem768_vg.Encaps) (ek : Std.Array U8 1184#usize) :
+      VgMlKemLinked (mlkem768_check_ek_call self ek)
+  | encaps
+      (self : mlkem.low.aarch64.mlkem768_vg.Encaps) (ek : Std.Array U8 1184#usize) (m key : Std.Array U8 32#usize) (ct : Std.Array U8 1088#usize) :
+      VgMlKemLinked (mlkem768_encaps_call self ek m key ct)
+  | encaps_h
+      (self : mlkem.low.aarch64.mlkem768_vg.Encaps) (ek : Std.Array U8 1184#usize) (h : Std.Array U8 32#usize) (m key : Std.Array U8 32#usize) (ct : Std.Array U8 1088#usize) :
+      VgMlKemLinked (mlkem768_encaps_h_call self ek h m key ct)
 
 end rind.aarch64

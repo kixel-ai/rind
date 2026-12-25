@@ -1692,6 +1692,7 @@ theorems = [
     "rind.aarch64.MlKemApi.from_seed_fips",
     "rind.aarch64.MlKemApi.new_fips",
     "rind.aarch64.MlKemApi.decapsulate_fips",
+    "rind.aarch64.runsMlKemVg",
 ]
 operations = ["mlkem768-keygen", "mlkem768-decaps"]
 arch = "aarch64"
@@ -1735,13 +1736,14 @@ theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
     "rind.aarch64.MlKemApi.message_encapsulate_fips",
+    "rind.aarch64.runsMlKemVg",
 ]
 operations = ["mlkem768-encaps"]
 arch = "aarch64"
 cpu = ["sha3"]
 since = "bbd64404d2822752e58103304bf1e4025ca3e4d6"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas, of its KEM API's ML-KEM-768 encapsulation key parsing, FIPS 203's modulus check included, and encapsulation, from the system random source, against FIPS 203 as SymCrypt's Lean spec states it, refusing invalid inputs before sampling and, when a matrix is needed, returning the specified result exactly when all nine SampleNTT calls finish (diverging without failing or panicking otherwise), down to pyca/verified-garbage's vg_mlkem768_check_ek and its encapsulation over the two-state SHA-3 Keccak, which rind ran on every CPU with the SHA-3 instructions before #2486 and runs on Apple's since, and rind's arithmetic elsewhere and where VG's SampleNTT reaches its bound, down to s2n-bignum's routines, mlkem-native's NEON compression, and the SHA-3 sponge, composed with pyca/verified-garbage's Lean proofs of vg_mlkem768_check_ek, vg_mlkem768_encaps_x2_sha3_keccak_sha3, and vg_mlkem768_encaps_h_x2_sha3_keccak_sha3, and, for results before #2486, of the vg_mlkem768_encaps_x2_sha3 and vg_mlkem768_encaps_h_x2_sha3 it removed, of the code VG prints at c692639e, which rind imports, over VG's model of the instructions, against VG's FIPS 203 spec, which rind's Lean proof shows is SymCrypt's at ML-KEM-768, s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k3, mlkem_reduce, mlkem_tobytes, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and mlkem-native's HOL Light proofs of its 4- and 10-bit compression, of its own object code, which rind imports"
+proof = "rind's Lean proof, through Aeneas, of its KEM API's ML-KEM-768 encapsulation key parsing, FIPS 203's modulus check included, and encapsulation, from the system random source, against FIPS 203 as SymCrypt's Lean spec states it, refusing invalid inputs before sampling and, when a matrix is needed, returning the specified result exactly when all nine SampleNTT calls finish (diverging without failing or panicking otherwise), down to pyca/verified-garbage's vg_mlkem768_check_ek and its encapsulation over the two-state SHA-3 Keccak, which rind ran on every CPU with the SHA-3 instructions before #2486 and runs on Apple's since, and rind's arithmetic elsewhere and where VG's SampleNTT reaches its bound, down to s2n-bignum's routines, mlkem-native's NEON compression, and the SHA-3 sponge, composed with pyca/verified-garbage's Lean proofs of vg_mlkem768_check_ek, vg_mlkem768_encaps_x2_sha3_keccak_sha3, and vg_mlkem768_encaps_h_x2_sha3_keccak_sha3, and, for results before #2486, of the vg_mlkem768_encaps_x2_sha3 and vg_mlkem768_encaps_h_x2_sha3 it removed, of the code VG prints at c692639e, which rind imports, over VG's model of the instructions, which rind carries to its unaudited Lean model, generated from Sail's Arm specification, trusting a generated description of their calls for the argument layouts, against VG's FIPS 203 spec, which rind's Lean proof shows is SymCrypt's at ML-KEM-768, s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k3, mlkem_reduce, mlkem_tobytes, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and mlkem-native's HOL Light proofs of its 4- and 10-bit compression, of its own object code, which rind imports"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean"
 
 [[verified]]
@@ -1750,6 +1752,7 @@ theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
     "rind.aarch64.MlKemApi.message_encapsulate_fips",
+    "rind.aarch64.runsMlKemVg",
 ]
 operations = ["mlkem768-encaps"]
 arch = "aarch64"
@@ -1765,6 +1768,7 @@ theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
     "rind.aarch64.MlKemApi.message_encapsulate_fips",
+    "rind.aarch64.runsMlKemVg",
 ]
 operations = ["mlkem768-encaps"]
 arch = "aarch64"
@@ -1826,6 +1830,7 @@ theorems = [
     "rind.aarch64.MlKemApi.from_seed_fips",
     "rind.aarch64.MlKemApi.new_fips",
     "rind.aarch64.MlKemApi.decapsulate_fips",
+    "rind.aarch64.runsMlKemVg",
 ]
 operations = ["mlkem512-keygen", "mlkem512-decaps", "mlkem1024-keygen", "mlkem1024-decaps"]
 arch = "aarch64"
@@ -1839,6 +1844,7 @@ theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
     "rind.aarch64.MlKemApi.message_encapsulate_fips",
+    "rind.aarch64.runsMlKemVg",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "aarch64"
@@ -1853,6 +1859,7 @@ theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
     "rind.aarch64.MlKemApi.message_encapsulate_fips",
+    "rind.aarch64.runsMlKemVg",
 ]
 operations = ["mlkem512-encaps", "mlkem1024-encaps"]
 arch = "aarch64"
@@ -1981,6 +1988,7 @@ library = "rind"
 theorems = [
     "rind.aarch64.XWingApi.keygen",
     "rind.aarch64.XWingApi.from_seed",
+    "rind.aarch64.runsMlKemVg",
 ]
 operations = ["xwing-keygen"]
 arch = "aarch64"
@@ -1994,6 +2002,7 @@ library = "rind"
 theorems = [
     "rind.aarch64.XWingApi.parse_encapsulation_key",
     "rind.aarch64.XWingApi.encapsulate",
+    "rind.aarch64.runsMlKemVg",
 ]
 operations = ["xwing-encaps"]
 arch = "aarch64"

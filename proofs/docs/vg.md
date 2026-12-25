@@ -378,9 +378,15 @@ HMAC API theorems. aarch64, portable, and mcu get no joint pad states from
 `low::generic::hmac_vg`, so there `RunsHmac512` is `RunsSha512`. `admin/prove`
 writes their `VgHmac.lean` and `HmacDispatch.lean`.
 
-`Rind/VgOutcome.lean` and `Rind/<Arch>/VgMlKem.lean` restate VG's contracts
-for the ML-KEM-768 routines rind runs through a generated axiom per wrapper in
-`low::<arch>::mlkem768_vg`. Each states only what the wrapper returns,
+`Rind/VgOutcome.lean` and `Rind/X86_64/VgMlKem.lean` restate VG's contracts
+for the ML-KEM-768 routines rind runs, through a generated axiom per
+wrapper in `low::x86_64::mlkem768_vg`. aarch64's
+[`VgMlKem.lean`](../Rind/Aarch64/VgMlKem.lean) states what rind asks of its
+wrappers in SymCrypt's FIPS 203 (`RunsMlKemVg`), which the theorems take.
+[`VgMlKemAudit.lean`](../Rind/Aarch64/VgMlKemAudit.lean) proves it through
+`aapcs64_call.vgmlkem`, over the release build's words, which
+[`VgMlKemReleased.lean`](../Rind/Aarch64/VgMlKemReleased.lean) shows hold
+VG's programs. Each states only what the wrapper returns,
 not VG's wipe of its scratch or what the routine may leak. The contracts
 they use, VG's `Spec/MlKem/Contract.lean` and `Spec/MlKem/EncapsH.lean`,
 are vendored by `admin/import-vg-models` with the modules of VG's `Impl/` the
@@ -410,6 +416,7 @@ On aarch64, `Rind/Aarch64/VgMlKem768Ct.lean` checks the encapsulation key
 check and both encapsulation programs in `Cosim.ProgsAArch64` against the registered proofs, including
 their constant tables and Keccak callees. The only input bytes the traces of encapsulation
 may reveal are the public matrix seed ρ at the end of the encapsulation key.
+`VgRoutines.lean` states the same of the release words that Rust calls.
 `low::aarch64::mlkem768_vg::ct_binsec_mlkem768_vg_aarch64` checks the Rust
 key check and encapsulation, with and without the cached hash.
 
