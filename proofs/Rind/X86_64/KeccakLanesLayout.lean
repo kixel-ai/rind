@@ -1,6 +1,6 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-public import Rind.X86_64.KeccakPermuteLayout
+public import RindIsa.X86_64
 public import Rind.Exec.Keccak
 public import Rind.Abi
 public import Aeneas
@@ -26,26 +26,13 @@ def rows (mem : Mem) (a : Addr) (c n : Nat) : List (List (BitVec 64)) :=
 def bits {c n : Usize} (a : Std.Array (Std.Array U64 c) n) : List (List (BitVec 64)) :=
   a.val.map fun r => r.val.map (·.bv)
 
-/-- State `j` of interleaved rows, whose missing lanes are zero. -/
+/-- State `j` of interleaved rows. -/
 def state (v : List (List (BitVec 64))) (j : Nat) : List (BitVec 64) :=
   (List.range 25).map fun k => (v[k]!)[j]!
 
 /-- The `c` columns of `v`'s first `n` rows, as rows. -/
 def transpose (v : List (List (BitVec 64))) (c n : Nat) : List (List (BitVec 64)) :=
   (List.range c).map fun j => (List.range n).map fun i => (v[i]!)[j]!
-
-/-- Four words, little-endian. -/
-def digest (w : Nat → BitVec 64) : Std.Array U8 32#usize :=
-  Array.make 32#usize ((List.range 32).map fun i => ⟨(w (i / 8)).extractLsb' (8 * (i % 8)) 8⟩) (by simp)
-
-/-- The first four lanes of each of the first `n` states. -/
-def digests (v : List (List (BitVec 64))) (n : Nat) : List (Std.Array U8 32#usize) :=
-  (List.range n).map fun j => digest fun i => (v[i]!)[j]!
-
-/-- The `n` digests at `a`. -/
-def outputs (mem : Mem) (a : Addr) (n : Nat) : List (Std.Array U8 32#usize) :=
-  (List.range n).map fun j =>
-    Array.make 32#usize ((List.range 32).map fun i => ⟨mem (a + BitVec.ofNat 64 (32 * j + i))⟩) (by simp)
 
 /-- What no block changes but vector registers, flags, memory and declared general registers. -/
 def other (s : Rind.X86_64.State) := (s.vg.rd, s.vg.wr, s.vg.mxcsr, s.vg.syms, s.lo, s.k)
@@ -70,24 +57,50 @@ structure Frame (gs : List Reg) (len : Nat) (s u : Rind.X86_64.State) : Prop whe
   other : other u = other s
   mem : abi.Outside [⟨s.vg.gpr .rdi, len⟩] s.vg.mem u.vg.mem
 
-/-- `CONSTANTS` at RSI. -/
-structure PermutePre (dst : Nat) (s : Rind.X86_64.State) : Prop extends Pre 832 dst s where
-  table : keccakPermute.words s.vg.mem (s.vg.gpr .rsi) = keccakPermute.constants
+/-- `CONSTANTS`: each round constant four times. -/
+def constants : List (BitVec 64) := [
+   0x0000000000000001, 0x0000000000000001, 0x0000000000000001, 0x0000000000000001,
+   0x0000000000008082, 0x0000000000008082, 0x0000000000008082, 0x0000000000008082,
+   0x800000000000808A, 0x800000000000808A, 0x800000000000808A, 0x800000000000808A,
+   0x8000000080008000, 0x8000000080008000, 0x8000000080008000, 0x8000000080008000,
+   0x000000000000808B, 0x000000000000808B, 0x000000000000808B, 0x000000000000808B,
+   0x0000000080000001, 0x0000000080000001, 0x0000000080000001, 0x0000000080000001,
+   0x8000000080008081, 0x8000000080008081, 0x8000000080008081, 0x8000000080008081,
+   0x8000000000008009, 0x8000000000008009, 0x8000000000008009, 0x8000000000008009,
+   0x000000000000008A, 0x000000000000008A, 0x000000000000008A, 0x000000000000008A,
+   0x0000000000000088, 0x0000000000000088, 0x0000000000000088, 0x0000000000000088,
+   0x0000000080008009, 0x0000000080008009, 0x0000000080008009, 0x0000000080008009,
+   0x000000008000000A, 0x000000008000000A, 0x000000008000000A, 0x000000008000000A,
+   0x000000008000808B, 0x000000008000808B, 0x000000008000808B, 0x000000008000808B,
+   0x800000000000008B, 0x800000000000008B, 0x800000000000008B, 0x800000000000008B,
+   0x8000000000008089, 0x8000000000008089, 0x8000000000008089, 0x8000000000008089,
+   0x8000000000008003, 0x8000000000008003, 0x8000000000008003, 0x8000000000008003,
+   0x8000000000008002, 0x8000000000008002, 0x8000000000008002, 0x8000000000008002,
+   0x8000000000000080, 0x8000000000000080, 0x8000000000000080, 0x8000000000000080,
+   0x000000000000800A, 0x000000000000800A, 0x000000000000800A, 0x000000000000800A,
+   0x800000008000000A, 0x800000008000000A, 0x800000008000000A, 0x800000008000000A,
+   0x8000000080008081, 0x8000000080008081, 0x8000000080008081, 0x8000000080008081,
+   0x8000000000008080, 0x8000000000008080, 0x8000000000008080, 0x8000000000008080,
+   0x0000000080000001, 0x0000000080000001, 0x0000000080000001, 0x0000000080000001,
+   0x8000000080008008, 0x8000000080008008, 0x8000000080008008, 0x8000000080008008]
 
-/-- The first `o` of `n` rows of `c` states are those of the permuted states. -/
-structure Permuted (c n o : Nat) (s u : Rind.X86_64.State) : Prop extends Frame [.rax, .rsi] (8 * (c * n)) s u where
-  out : ∀ k < o, (rows u.vg.mem (s.vg.gpr .rdi) c n)[k]! =
-    (List.range c).map fun j => (rind.spec.keccak 24 (state (rows s.vg.mem (s.vg.gpr .rdi) c n) j))[k]!
+/-- The 96 words at `a`. -/
+def words (mem : Mem) (a : Addr) : List (BitVec 64) :=
+  (List.range 96).map fun i => mem.readW (a + BitVec.ofNat 64 (8 * i)) 64
+
+/-- The states at RDI and `CONSTANTS` at RSI. -/
+structure PermutePre (s : Rind.X86_64.State) : Prop extends Pre 768 1600 s where
+  table : words s.vg.mem (s.vg.gpr .rsi) = constants
+
+/-- Each of the eight states, permuted. -/
+structure Permuted (s u : Rind.X86_64.State) : Prop extends Frame [.rax, .rsi] 1600 s u where
+  out : ∀ k < 25, (rows u.vg.mem (s.vg.gpr .rdi) 8 25)[k]! =
+    (List.range 8).map fun j => (rind.spec.keccak 24 (state (rows s.vg.mem (s.vg.gpr .rdi) 8 25) j))[k]!
 
 /-- `n` rows of `c` words, transposed. -/
 structure Moved (c n : Nat) (s u : Rind.X86_64.State) : Prop extends Frame [.rax] (8 * (n * c)) s u where
   high : high u = high s
   out : rows u.vg.mem (s.vg.gpr .rdi) n c = transpose (rows s.vg.mem (s.vg.gpr .rsi) c n) c n
-
-/-- The first `m` digests of `n` rows of `c` states. -/
-structure Wrote (c n m : Nat) (s u : Rind.X86_64.State) : Prop extends Frame [] (32 * m) s u where
-  high : high u = high s
-  out : outputs u.vg.mem (s.vg.gpr .rdi) m = digests (rows s.vg.mem (s.vg.gpr .rsi) c n) m
 
 theorem rows_get (mem : Mem) (a : Addr) {c n i j : Nat} (hi : i < n) (hj : j < c) :
     ((rows mem a c n)[i]!)[j]! = mem.readW (a + BitVec.ofNat 64 (8 * (c * i + j))) 64 := by

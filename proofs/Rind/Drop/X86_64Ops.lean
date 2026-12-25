@@ -72,6 +72,8 @@ inductive Op where
   | zero
   /-- `cmpb $k, off(%r)` -/
   | cmp (r : Reg64) (off : Nat) (k : BitVec 8)
+  /-- `cmpl $k, off(%r)`, or `cmpq` where `wide` -/
+  | cmpd (r : Reg64) (off : Nat) (k : BitVec 8) (wide : Bool := false)
   /-- `movzbl off(%r), %eax` -/
   | tag (off : Nat) (r : Reg64 := .rbx)
   /-- `cmp $k, %eax` -/
@@ -152,6 +154,8 @@ def Op.directive (f : String) : Op → Directive
   | .loadGot d name => .instr (.regular .W64 .W64 (.mov (.reg (.low d .W64)) (.mem (rip (got name)))))
   | .zero => .instr (.regular .W64 .W32 (.xor (.reg .eax) (.reg .eax)))
   | .cmp r off k => .instr (.regular .W64 .W8 (.cmp (.mem (ptr r off)) (.imm (.int64 (.ofNat k.toNat)))))
+  | .cmpd r off k false => .instr (.regular .W64 .W32 (.cmp (.mem (ptr r off)) (.imm (.int64 (.ofNat k.toNat)))))
+  | .cmpd r off k true => .instr (.regular .W64 .W64 (.cmp (.mem (ptr r off)) (.imm (.int64 (.ofNat k.toNat)))))
   | .tag off r => .instr (.regular .W64 .W32 (.movzx (w' := .W8) (.reg .eax) (.mem (ptr r off))))
   | .cmpTag k => .instr (.regular .W64 .W32 (.cmp (.reg .eax) (.imm (.int64 (.ofNat k.toNat)))))
   | .cmpq k => .instr (.regular .W64 .W64 (.cmp (.reg (.low .rax .W64)) (.imm (.int64 (.ofNat k)))))
@@ -575,6 +579,50 @@ theorem run_cmp {r off n} (h : p[k]? = some ((Op.cmp r off n).directive f)) (byt
   change (m.readW q 8 - i == 0) = _
   rw [hx, hi, Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, BitVec.sub_eq_iff_eq_add,
     show (0 : BitVec 8) + n = n from BitVec.zero_add n]
+
+/-- What `cmp` does with the memory it loads. -/
+private def comparing (w : Width) (n : BitVec 8) (pc : Int64) (x : w.type) (s : MachineData) : Effects :=
+  let i : w.type := (Int64.ofNat n.toNat).toBitVec.setWidth w.bits
+  .done ⟨{ s with status := .from_result (x - i) {
+    cf := (x - i).unsigned != x.unsigned - i.unsigned
+    af := ((x - i).take 4).unsigned != (x.take 4).unsigned - (i.take 4).unsigned
+    of := (x - i).signed != x.signed - i.signed } }, pc⟩
+
+/-- A byte compared with a word or quadword of memory. -/
+private theorem compared {w : Width} (big : 8 ≤ w.bits) (whole : 8 * w.bytes = w.bits) {n : BitVec 8} {q : Addr} {pc : Int64}
+    (bytes : Bytes m b.dmem) (mapped : Backed b.dmem q w.bytes)
+    (ok : ∀ st : StatusFlags, st.zf = ((m.read q w.bytes).toNat == n.toNat) → post ⟨{ b with status := st }, pc⟩) :
+    (b.load q w (comparing w n pc)).All post := by
+  refine read bytes mapped (ok _ ?_)
+  change (m.readW q w.bits - (Int64.ofNat n.toNat).toBitVec.setWidth w.bits == 0) = _
+  have small : n.toNat < 2 ^ w.bits := Nat.lt_of_lt_of_le n.isLt (Nat.pow_le_pow_right (by decide) big)
+  have hi : ((Int64.ofNat n.toNat).toBitVec.setWidth w.bits).toNat = n.toNat := by
+    have := n.isLt
+    rw [BitVec.toNat_setWidth, Int64.toBitVec_ofNat', BitVec.toNat_ofNat, Nat.mod_eq_of_lt (a := n.toNat) (by omega),
+      Nat.mod_eq_of_lt small]
+  have hx : (m.readW q w.bits).toNat = (m.read q w.bytes).toNat := by
+    have := (m.read q w.bytes).isLt
+    rw [VG.Mem.readW, BitVec.toNat_setWidth, show w.bits / 8 = w.bytes by omega, Nat.mod_eq_of_lt (whole ▸ this)]
+  have plus := BitVec.zero_add ((Int64.ofNat n.toNat).toBitVec.setWidth w.bits)
+  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, BitVec.sub_eq_iff_eq_add, ← hx]
+  exact ⟨fun e => (congrArg _ (e.trans plus)).trans hi, fun e => (BitVec.eq_of_toNat_eq (e.trans hi.symm)).trans plus.symm⟩
+
+theorem run_cmpd {r off n wide} (h : p[k]? = some ((Op.cmpd r off n wide).directive f)) (bytes : Bytes m b.dmem)
+    (mapped : Backed b.dmem (gpr b r + BitVec.ofNat 64 off) (if wide then 8 else 4))
+    (ok : ∀ st : StatusFlags,
+      st.zf = ((m.read (gpr b r + BitVec.ofNat 64 off) (if wide then 8 else 4)).toNat == n.toNat) →
+      post ⟨{ b with status := st }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  cases wide <;> refine eventually_of_interp h ?_
+  · change (b.load (((ptr r off).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W32 (comparing .W32 n _)).All post
+    rw [ptr_eq]
+    erw [BitVec.setWidth_eq]
+    exact compared (w := .W32) (by decide) rfl bytes mapped ok
+  · change (b.load (((ptr r off).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W64 (comparing .W64 n _)).All post
+    rw [ptr_eq]
+    erw [BitVec.setWidth_eq]
+    exact compared (w := .W64) (by decide) rfl bytes mapped ok
 
 theorem run_tag {off r} (h : p[k]? = some ((Op.tag off r).directive f)) (bytes : Bytes m b.dmem)
     (mapped : Backed b.dmem (gpr b r + BitVec.ofNat 64 off) 1)

@@ -464,26 +464,6 @@ cryptol-specs <https://github.com/GaloisInc/cryptol-specs>
   Copyright (c) 2020, Galois Inc.
   License: BSD-3-Clause.
 
-SPHINCS+ <https://github.com/sphincs/sphincsplus>
-
-  What: rind/src/mid/slhdsa.rs, a port of the SPHINCS+ team's FIPS 205
-  code on its bas/fips205 branch (sign.c, fors.c, wots.c, merkle.c, and
-  its AVX2 builds' treehashx4 and treehashx8), and the lane layout of
-  rind/src/low/x86_64/sha256x8.rs's assembly, from its sha2-avx2
-  sha256avx.c.
-  License: public domain, or at your option CC0-1.0, 0BSD, or MIT-0. The
-  port and the assembly are under rind's own license.
-
-XKCP <https://github.com/XKCP/XKCP>
-
-  What: rind/src/low/x86_64/sha3_keccak4x_avx2.rs, a port of the Keccak
-  team's four-way Keccak-f[1600] for AVX2,
-  KeccakP1600times4_PermuteAll_24rounds in KeccakP-1600-times4-SIMD256.c, to
-  inline assembly.
-  Copyright (c) The Keccak team (Guido Bertoni, Joan Daemen, Michael
-  Peeters, Gilles Van Assche, and Ronny Van Keer).
-  License: CC0-1.0. The port is under rind's own license.
-
 --
 
 SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0

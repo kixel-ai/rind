@@ -37,8 +37,6 @@ that HPKE's key tables point to, of an 8-byte box of a key. -/
 def entries : List Entry :=
   (["aes", "aes_cbc_decrypting_key", "aes_cbc_encrypting_key", "aes_ctr", "ed25519", "hpke_exporter",
     "pbkdf2_secret", "quic_header_protection_key", "rsa_decrypting_key", "rsa_key_pair",
-    "slh_dsa_sha2_128f", "slh_dsa_sha2_192f", "slh_dsa_sha2_256f",
-    "slh_dsa_shake128f", "slh_dsa_shake192f", "slh_dsa_shake256f",
     "aead_randomized_nonce_key", "aead_sealer", "aes_kek", "agreement_scalar", "chacha20",
     "ecdsa_key_pair", "ecdsa_scalar", "ed25519_seed", "hkdf_prk", "hkdf_salt", "hmac",
     "hmac_context", "hpke_private_key_bytes", "kem_decapsulation_key_bytes_512",

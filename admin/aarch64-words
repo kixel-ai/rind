@@ -21,9 +21,7 @@ FOLDER = ROOT / "proofs/Rind/Aarch64/Release"
 ARM = "rind::low::aarch64::"
 # Each family's title and routines, by Rust path below `ARM`.
 FAMILIES = {
-    "Sha256": ("SHA-256's block functions and four-way compression",
-               ["sha256::sha256_block_data_order_nohw", "sha256::sha256_block_data_order_hw",
-                "sha256x8::sha256_compress_x4"]),
+    "Sha256": ("SHA-256 block functions", ["sha256::sha256_block_data_order_nohw", "sha256::sha256_block_data_order_hw"]),
     "Aes": ("AES routines over the cryptography instructions",
             [name for bits in (128, 192, 256) for name in (
                 f"aes::aes{bits}_block_asm", f"aes::aes{bits}_block_dec_asm", f"aes::aes{bits}_invert_asm",

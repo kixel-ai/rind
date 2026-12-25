@@ -24,11 +24,9 @@ role = "core"
 # built in, so a dependent that never loads these keys leaves them out with
 # `default-features = false`. Every other algorithm is linked only when the
 # program names it, and so has no feature.
-default = ["ml-dsa", "slh-dsa"]
+default = ["ml-dsa"]
 # ML-DSA (FIPS 204): `rind::ml_dsa` and the `rind::KeyPair` variants.
 ml-dsa = []
-# SLH-DSA (FIPS 205): `rind::slh_dsa` and the `rind::KeyPair` variants.
-slh-dsa = []
 # zeroize's `ZeroizeOnDrop` on every type that wipes itself on drop.
 zeroize = ["dep:zeroize"]
 __ctgrind = ["dep:crabgrind"]
