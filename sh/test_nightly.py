@@ -265,13 +265,19 @@ jq -r "${*: -1}" <<<"$body"
     def found(self, nightly, coverage=(), expired=(), **env):
         """The commit and the run whose tiers were downloaded, of nightlies
         (ID, commit, gate's conclusion(s)) and coverage.yml runs (ID, commit)."""
-        listed = lambda runs: json.dumps({"workflow_runs": [{"id": id, "head_sha": sha} for id, sha, *_ in runs]})
+        attempts = lambda gate: (gate,) if isinstance(gate, str) else gate
+        listed = lambda runs: json.dumps({
+            "workflow_runs": [
+                {"id": id, "head_sha": sha, "run_attempt": len(attempts(rest[0])) if rest else 1}
+                for id, sha, *rest in runs
+            ]
+        })
         # Another suite's `gate` job says nothing about coverage's.
         jobs = {
             id: [
-                *({"id": i, "name": "coverage / gate", "conclusion": c}
-                  for i, c in enumerate((gate,) if isinstance(gate, str) else gate, 1)),
-                {"id": 99, "name": "x / gate", "conclusion": "success"},
+                *({"id": i, "run_attempt": i, "name": "coverage / gate", "conclusion": c}
+                  for i, c in enumerate(attempts(gate), 1) if c is not None),
+                {"id": 99, "run_attempt": len(attempts(gate)), "name": "x / gate", "conclusion": "success"},
             ]
             for id, _, gate in nightly
         }
@@ -283,6 +289,7 @@ jq -r "${*: -1}" <<<"$body"
             # Only BASE is no ancestor of HEAD.
             stubs = {"gh": self.gh, "git": f'[[ "$1" == merge-base && "$3" != {BASE} ]]\n'}
             result = run(["sh/coverage-last-green.sh", directory], stubs, env)
+            self.stderr = result.stderr
             tiers = Path(directory) / "tiers"
             return result.returncode, result.stdout.strip(), tiers.read_text().strip() if tiers.exists() else None
 
@@ -294,8 +301,22 @@ jq -r "${*: -1}" <<<"$body"
         self.assertEqual(self.found([("9", HEAD, "skipped")], old), (0, "c" * 40, "1"))
 
     def test_passing_attempt_before_failing_rerun(self):
+        # A passing earlier attempt followed by a failing rerun returns the
+        # commit without downloading tiers that the rerun may have replaced.
         self.assertEqual(
             self.found([("9", HEAD, ("success", "failure")), ("8", "d" * 40, "success")]),
+            (0, HEAD, None),
+        )
+        self.assertIn("earlier attempt", self.stderr)
+        # Same when a later attempt ran without re-running the gate.
+        self.assertEqual(
+            self.found([("9", HEAD, ("success", None)), ("8", "d" * 40, "success")]),
+            (0, HEAD, None),
+        )
+        self.assertIn("earlier attempt", self.stderr)
+        # A passing latest attempt downloads its tiers as usual.
+        self.assertEqual(
+            self.found([("9", HEAD, ("failure", "success")), ("8", "d" * 40, "success")]),
             (0, HEAD, "9"),
         )
 

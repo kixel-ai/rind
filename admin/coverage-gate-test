@@ -372,6 +372,15 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(gaps, {})
         self.assertEqual(report["known"], {"a/src/lib.rs": 2})
 
+    def test_blame_before_requires_a_directory(self):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "admin/coverage-gate"), "blame", "--before"],
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("admin/coverage-gate blame [--before DIR]", result.stderr)
+        self.assertNotIn("IndexError", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
