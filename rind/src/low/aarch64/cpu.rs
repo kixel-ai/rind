@@ -220,7 +220,6 @@ pub(crate) fn force_vg_contracts() {
 const CRYPTO_EXT: u8 = 1 << 1;
 const SHA3: u8 = 1 << 2;
 const DIT: u8 = 1 << 3;
-#[cfg(target_vendor = "apple")]
 const SB: u8 = 1 << 4;
 const SVE2: u8 = 1 << 5;
 const DETECTED: u8 = 1 << 7;
@@ -296,18 +295,12 @@ fn detect() -> u8 {
     let sha3 = test_toggle("sha3", detected!("sha3"));
     let sve2 = test_toggle("sve2", detected!("sve2"));
     let dit = test_toggle("dit", detected!("dit"));
-    let features = (if crypto_ext { CRYPTO_EXT } else { 0 })
+    let sb = test_toggle("sb", detected!("sb"));
+    (if crypto_ext { CRYPTO_EXT } else { 0 })
         | (if sha3 { SHA3 } else { 0 })
         | (if sve2 { SVE2 } else { 0 })
-        | (if dit { DIT } else { 0 });
-    #[cfg(target_vendor = "apple")]
-    let features = features
-        | if test_toggle("sb", detected!("sb")) {
-            SB
-        } else {
-            0
-        };
-    features
+        | (if dit { DIT } else { 0 })
+        | (if sb { SB } else { 0 })
 }
 
 // Set on every core whose OS reports it, which a hypervisor, Windows, or a
@@ -367,12 +360,13 @@ mod dit {
             unsafe { core::arch::asm!("msr DIT, #1") }
             // Arm requires no barrier after a PSTATE write, but Apple asks
             // for a speculation barrier after setting DIT, so that nothing
-            // after it runs speculatively without DIT.
-            #[cfg(target_vendor = "apple")]
+            // after it runs speculatively without DIT. Every core with `sb`
+            // gets one, since Linux also runs on Apple's cores and naming them
+            // would take a model check.
             if super::features() & super::SB != 0 {
                 // SAFETY: in this branch, we verified `sb` cpu feature is supported
                 unsafe { speculation_barrier() }
-            } else {
+            } else if cfg!(target_vendor = "apple") {
                 // SAFETY: Armv8.0 barriers, Apple's choice for cores without `sb`.
                 unsafe { core::arch::asm!("dsb nsh", "isb sy", options(nostack, preserves_flags)) }
             }
@@ -383,7 +377,6 @@ mod dit {
     }
 
     /// Runs nothing after it speculatively until everything before it completes.
-    #[cfg(target_vendor = "apple")]
     #[target_feature(enable = "sb")]
     pub(super) fn speculation_barrier() {
         // SAFETY: `sb` is defined only if `sb` cpu feature is supported
@@ -418,7 +411,6 @@ mod tests {
                 call!(unsafe dit::write, on);
             }
         }
-        #[cfg(target_vendor = "apple")]
         if std::arch::is_aarch64_feature_detected!("sb") {
             // SAFETY: the CPU has SB.
             unsafe { call!(unsafe dit::speculation_barrier) };
@@ -450,7 +442,6 @@ mod tests {
             cfg!(target_vendor = "apple") && available!("sha3")
         );
         assert_eq!(HaveSve2::check().is_some(), available!("sve2"));
-        #[cfg(target_vendor = "apple")]
         assert_eq!(features() & SB != 0, available!("sb"));
     }
 
