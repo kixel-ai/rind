@@ -229,9 +229,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
   its ABI register and wrapper argument to the Lean generator. For x86_64 aws-lc P-256
   it checks that both RDI and RSI receive the mutable Jacobian pointer
-  and RDX receives the affine pointer. The statements
-  for `bn_mulx4x_mont` and `chacha20_ctr32_ssse3_4x` take `LinuxBuild`.
-  For the remaining
+  and RDX receives the affine pointer. The statement
+  for `bn_mulx4x_mont` takes `LinuxBuild`. For the remaining
   wrappers, `admin/apple-bytes` checks the Apple assembly against the
   GNU/Linux build where present. Apple omits scalar SHA-256.
   On other non-Apple AArch64 targets, the contract relies

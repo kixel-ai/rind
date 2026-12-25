@@ -241,13 +241,11 @@ which `seals` and `opens` discharge for this dispatch.
 The separate-pass theorems
 `seals_separate` and `opens_separate` take `RunsCipher`, and `SealsSeparately`
 or `OpensSeparately`, and prove Graviola's scalar Poly1305 they run. Both depend on the ChaCha20 cipher's ABI rule, and open also on
-the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
-`apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
-either, where `new` picks no VG routine and finds SSSE3, since the Lean proof
-of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` object. RSA's `mont_products` needs
-`LinuxBuild` on CPUs with BMI2 and ADX for `bn_mulx4x_mont` alone.
-`admin/apple-bytes` checks the other Montgomery routines and the AES-CTR
-and AES-CBC routines against Apple's build.
+the constant-time compares. None of these hypotheses states an axiom, nor does
+`LinuxBuild`, which RSA's `mont_products` takes on CPUs with BMI2 and ADX for
+`bn_mulx4x_mont` alone. `admin/apple-bytes` checks the other Montgomery
+routines, the SSSE3 ChaCha20, and the AES-CTR and AES-CBC routines against
+Apple's build.
 `Rind.X86_64.KeccakRows` takes rind's eight-way Keccak-f, which SHA-3's and
 SHAKE's theorems take on AVX-512, from its assembly's proof, and
 `Rind.X86_64.Shake4xAvx2` and `Rind.X86_64.Shake8Avx512` SLH-DSA's four- and
@@ -4746,51 +4744,11 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
 #guard_msgs in
 #print axioms chacha20_mask
 
-/-- info: rind.x86_64.witness.runsCipherLinux witnesses rind.x86_64.RunsCipher.linux; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ a, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok a) ∧
-     (∃ b, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok b) ∧
-       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
- build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
-#guard_msgs in
-#check_witness RunsCipher.linux using witness.runsCipherLinux
-
-/-- info: 'rind.x86_64.RunsCipher.linux' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
-#print axioms RunsCipher.linux
-
-/-- info: rind.x86_64.witness.runsCipherAvx2 witnesses rind.x86_64.RunsCipher.avx2; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ a, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok a) ∧
-     (∃ b, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok b) ∧
-       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
- ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
-#guard_msgs in
-#check_witness RunsCipher.avx2 using witness.runsCipherAvx2
-
-/-- info: 'rind.x86_64.RunsCipher.avx2' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
-#print axioms RunsCipher.avx2
-
-/-- info: rind.x86_64.witness.runsCipherNoSsse3 witnesses rind.x86_64.RunsCipher.no_ssse3; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ a, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok a) ∧
-     (∃ b, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok b) ∧
-       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
- low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness RunsCipher.no_ssse3 using witness.runsCipherNoSsse3
-
-/-- info: 'rind.x86_64.RunsCipher.no_ssse3' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
-#print axioms RunsCipher.no_ssse3
-
 /-- info: rind.x86_64.witness.chachaCipher witnesses rind.x86_64.chacha20_apply_keystream; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ a, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok a) ∧
      (∃ b, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok b) ∧
-       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
- low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none] -/
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
 #guard_msgs in
 #check_witness chacha20_apply_keystream using witness.chachaCipher
 
@@ -4820,7 +4778,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
    (∃ a, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok a) ∧
      (∃ b, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok b) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
- ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
  ∃ o, chacha20.low.x86_64.cpu.HaveIfmaForVgPoly1305.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_sealer using witness.chachaSealer
@@ -5060,7 +5017,6 @@ theorem rind.x86_64.witness.randomNonceSeal
    (∃ a, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok a) ∧
      (∃ b, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok b) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
- low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none,
  chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok none,
  chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = Aeneas.Std.Result.ok none] -/
 #guard_msgs in
@@ -5080,7 +5036,6 @@ theorem rind.x86_64.witness.randomNonceSeal
      (∃ b, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok b) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none,
  chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok none,
  chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = Aeneas.Std.Result.ok none] -/
 #guard_msgs in

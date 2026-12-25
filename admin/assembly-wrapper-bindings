@@ -1074,8 +1074,8 @@ def emit(folder, arm_calls, sha2_calls, rsa_calls, powers, compare_blocks, point
     cipher = declaration(
         folder, "X86_64", "ChaCha20Ssse3", sysv_module, f"rind.x86_64.{symbol}_generated",
         path, f"{ns}.{symbol}_correct", f"{ns}.wrapperCall", "buffer", f"{ns}.binding {roles}",
-        link=(sysv, "ssse3", "t k c b", "linux obj pos bound", "linux obj pos", SSSE3_PROOF),
-        bounds=" (_ : LinuxBuild) (obj : b.length < 2 ^ 63) (pos : 0 < b.length)",
+        link=(sysv, "ssse3", "t k c b", "obj pos bound", "obj pos", SSSE3_PROOF),
+        bounds=" (obj : b.length < 2 ^ 63) (pos : 0 < b.length)",
     )
     emit_one_pass(folder, sysv, one_pass_calls)
     arm.write(folder)
