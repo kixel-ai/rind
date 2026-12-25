@@ -5498,10 +5498,13 @@ translating extract_family aarch64 Aarch64 ChaCha20 "${chacha20[@]}" "${chacha20
     --start-from crate::low::generic::poly1305::Poly1305::new \
     --start-from crate::low::generic::poly1305::Poly1305::add_bytes \
     --start-from crate::low::generic::poly1305::Poly1305::finish \
-    --include crate::low::aarch64::chacha20poly1305::seal \
-    --include crate::low::aarch64::chacha20poly1305::open \
-    --include crate::low::aarch64::chacha20poly1305::seal_runs_vg \
-    --include crate::low::aarch64::chacha20poly1305::open_runs_vg \
+    --include crate::low::aarch64::chacha20poly1305 \
+    --opaque crate::low::aarch64::chacha20poly1305::seal_sve2 \
+    --opaque crate::low::aarch64::chacha20poly1305::open_sve2 \
+    --opaque crate::low::aarch64::chacha20poly1305::seal_neon \
+    --opaque crate::low::aarch64::chacha20poly1305::open_neon \
+    --opaque crate::low::aarch64::chacha20poly1305::seal_asm \
+    --opaque crate::low::aarch64::chacha20poly1305::open_asm \
     --include crate::low::aarch64::chacha20 \
     --opaque crate::low::aarch64::chacha20::VgState \
     --opaque 'crate::low::aarch64::chacha20::_::uninit' \
@@ -7440,17 +7443,15 @@ if due axioms; then
     # every proof from its artifact cache.
     lean_check "../$out/assembly-axioms/generate-aarch64-axioms.lean"
     lean_check "../$out/assembly-axioms/generate-x86_64-axioms.lean"
-    # Reject widened frames, unmatched byte registration, and wrong outputs.
+    # Reject widened frames, unmatched byte registration, and wrong results.
     # The source theorem must also cover leakage over the binding's public
     # state and witness its entry state.
     if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/test.log" 2>&1 ||
         ! grep -qF 'error: untranslated machine condition:' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'no byte-checked program registered for' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'ct_compare_bytes_sail proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'seal_correct proves a different machine execution' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'expected ArmPilot.Routine.SailCT, got' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'mutable output nonce has a different type' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'expected a scalar return for' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'ct_compare_bytes_correct proves a different machine execution' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'expected ArmPilot.Routine.SailBlockCT, got' "../$out/assembly-axioms/test.log" ||
         [[ $(grep -cF 'error: machine observation changed:' "../$out/assembly-axioms/test.log") != 2 ]] ||
         ! grep -qF 'has no separate constant-time proof and entry-state witness' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'does not witness its functional precondition' "../$out/assembly-axioms/test.log" ||
@@ -7463,9 +7464,12 @@ if due axioms; then
     # Keep the two targets' same-named Aeneas instances in separate environments.
     if lake env lean ../admin/test-assembly-axioms-x86_64.lean >"../$out/assembly-axioms/x86_64.log" 2>&1 ||
         ! grep -qF "GraphTest.skippedEntry proves a different machine execution" "../$out/assembly-axioms/x86_64.log" ||
-        ! grep -qF "chacha20_ctr32_ssse3_4x_correct's constant-time claim uses a different public relation" "../$out/assembly-axioms/x86_64.log"; then
+        ! grep -qF "chacha20_ctr32_ssse3_4x_correct's constant-time claim uses a different public relation" "../$out/assembly-axioms/x86_64.log" ||
+        ! grep -qF 'mutable output nonce has a different type' "../$out/assembly-axioms/x86_64.log" ||
+        ! grep -qF 'expected a scalar return for' "../$out/assembly-axioms/x86_64.log" ||
+        ! grep -qF 'error: machine observation changed:' "../$out/assembly-axioms/x86_64.log"; then
         cat "../$out/assembly-axioms/x86_64.log" >&2
-        echo "admin/prove: generator did not reject the skipped graph entry and missing buffer register" >&2
+        echo "admin/prove: generator did not reject a skipped graph entry, missing buffer register, wrong output or wrong offset" >&2
         exit 1
     fi
     # The Lean and HOL Light generators share the Generated directories. The

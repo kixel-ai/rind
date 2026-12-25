@@ -139,9 +139,9 @@ layout of the buffers and stack.
 without SVE2 run rind's structured copy of aws-lc's `chacha20_poly1305_armv8`
 at the other lengths, which `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and
 `ChaCha20Poly1305Open.lean` prove computes the AEAD, and
-`Rind/Aarch64/ChaCha20Poly1305Asm.lean` constant-time. The generated wrapper proofs
-use `ChaCha20Poly1305Binding` and `aapcs64_call.chacha20poly1305` to transfer
-those executions to Rust. The open compares the tag in constant time.
+`Rind/Aarch64/ChaCha20Poly1305Asm.lean` constant-time. `seal_aws_lc_spec` and
+`open_aws_lc_spec` carry both to Rust through `aapcs64_call.chacha20poly1305`,
+over the release build's words. The open compares the tag in constant time.
 `seals` and `opens` establish `Seals` and `Opens` for every AAD and message
 length, assuming `RunsChaCha20Poly1305`.
 The entry guard admits the call and the SVE2 check returns. The programs

@@ -5,6 +5,7 @@ public import Rind.Aarch64.Aes.Funs
 public import Rind.Aarch64.GhashCall
 public import Rind.Aarch64.VpaesCallsSail
 public import Rind.Aarch64.VpaesKeyIs
+public import Rind.BytesLayout
 public import Rind.ValeBytes
 @[expose] public section
 
