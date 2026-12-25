@@ -17,7 +17,8 @@ Algorithms 6–8 on ACVP and Wycheproof vectors.
 
 A polynomial is a vector indexed by degree. Matrix rows and polynomial
 vectors are lists. Appendix C bounds the signing loop in iterations and
-the three samplers in XOF bytes. Exhaustion returns `none`, distinct
+the three samplers in XOF bytes. A sampler that overruns its bound returns
+`none`, distinct from signing running out of iterations with `some none` and
 from verification rejecting a signature with `some false`.
 -/
 

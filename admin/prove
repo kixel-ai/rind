@@ -7422,6 +7422,8 @@ elif [[ -n $bv_lrat && -n $changed ]] && due verdicts; then
     else
         summary_failed=1
     fi
+elif due verdicts; then
+    skipped+=("the verdicts in benchmarks/lean-proofs.json (they need every other check listed here)")
 fi
 release lake
 release_lean_host

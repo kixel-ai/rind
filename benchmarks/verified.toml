@@ -43,9 +43,11 @@
 # however many vectors it passes (maintainer, 2026-12-20,
 # https://github.com/kixel-ai/rind/pull/2375#issuecomment-7898367314):
 # `Rind.Sha3` and `Rind.MlKem` count, being proven equal to SymCrypt's Lean
-# specs, as do transliterations of s2n-bignum's, mlkem-native's, Vale's and
-# aws-lc-verification's specs, but not Rind's own transcriptions of RFCs and
-# FIPS publications, which admin/lean_foundations.py lists until each is
+# specs, as do transliterations of s2n-bignum's, mlkem-native's, HACL*'s,
+# Vale's and aws-lc-verification's specs, and of the Archive of Formal Proofs'
+# Crypto_Standards and Elliptic_Curves_Group_Law at 0e7ecfb4006a only
+# (maintainer, 2026-12-24), but not Rind's own transcriptions of RFCs and FIPS
+# publications, which admin/lean_foundations.py lists until each is
 # grounded. A hand model of Rust that computes on data, such as an XOR, a wipe,
 # a memory, a vector store or a cipher loop, always holds an entry at ?, and
 # COMPUTING_HAND_MODELS there lists those that share a module with others. A

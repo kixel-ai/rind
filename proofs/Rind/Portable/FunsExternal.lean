@@ -14,7 +14,7 @@ about them beyond what each theorem takes as a hypothesis.
 The value barriers below, `low::ct::opaque`'s, are identities written by hand,
 not translated. `admin/prove` fails unless these quotes are still their Rust: the
 empty assembly on a 32-bit and a 64-bit word, the two halves a 32-bit target
-hides, and the `black_box` where rind has no assembly.
+hides, and the `black_box` of each where rind has no assembly.
 
 ```rust
         fn opaque_u32(mut v: u32) -> u32 {
@@ -39,6 +39,10 @@ hides, and the `black_box` where rind has no assembly.
         }
 
         fn opaque_u32(v: u32) -> u32 {
+            core::hint::black_box(v)
+        }
+
+        fn opaque_u64(v: u64) -> u64 {
             core::hint::black_box(v)
         }
 
