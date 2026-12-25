@@ -4,9 +4,9 @@ public import Rind.X86_64.Sha256Shaext
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.Sha256Avx
 import Rind.X86_64.Generated.Sha256Ssse3
-import Rind.X86_64.Generated.Sha256Nohw
 import Rind.X86_64.HolBindings
 import Rind.X86_64.Sha1Bridge
+import Rind.X86_64.Sha256Bridge
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -26,14 +26,15 @@ rind's naked function, as rind's Linux build emits it, computes s2n-bignum's
 the source of the generated axiom for `sha256_compress_blocks_avx2`
 around it, which this model translates for `x86_64-unknown-linux-gnu`. `admin/apple-bytes`
 checks that Apple's copy holds the same code and reads the same constants.
-The generated contracts for aws-lc's AVX, SSSE3 and integer routines
+The generated contracts for aws-lc's AVX and SSSE3 routines
 come from `Sha2Proof`. Aeneas translates their length checks and empty
 returns. All SHA-256 paths therefore need only entry and dispatch to
 succeed.
 
-SHA-1's integer routine is proven through `Rind.X86_64.Sha1Bridge`, whose call
-describes a slice no longer than Rust allows, so the SHA-1 theorems bound the
-input's length. `Sha1Blocks` still assumes its other tiers.
+SHA-1's and SHA-256's integer routines are proven through `Rind.X86_64.Sha1Bridge`
+and `Rind.X86_64.Sha256Bridge`, whose calls bound their slices the same way, so the
+SHA-1 theorems bound the input's length too. `Sha1Blocks` still assumes its other
+tiers.
 -/
 
 namespace rind.x86_64
@@ -133,17 +134,15 @@ theorem sha256_ssse3_compresses (t : low.x86_64.cpu.HaveSsse3) :
     intro r hr
     exact hr.trans (sha256_fold (words h.val) input)
 
-theorem sha256_nohw_compresses :
-    Compresses sha256.compress low.x86_64.sha256.sha256_compress_blocks_nohw := by
-  intro h input hl
+theorem sha256_nohw_compresses (h : Std.Array U32 8#usize) (input : Slice U8) (hl : input.length % 64 = 0)
+    (hs : input.length < 2 ^ 63) :
+    low.x86_64.sha256.sha256_compress_blocks_nohw h input ⦃ h' =>
+      words h'.val = (blocks 64 (bv input.val)).foldl sha256.compress (words h.val) ⦄ := by
   unfold low.x86_64.sha256.sha256_compress_blocks_nohw
   step*
   · simp_all [bv, blocks_nil]
   · have hn : input.length ≠ 0 := by rwa [ne_eq, ← b1_post]
-    have pos : input.length / 64 ≠ 0 := by omega
-    apply WP.spec_mono (sha256_block_data_order_nohw_spec_generated h input hl pos)
-    intro r hr
-    exact hr.trans (sha256_fold (words h.val) input)
+    exact sha2asm.sha256_compress_nohw_spec h input hl (by omega) hs
 
 /-- The entry checks pass and CPU dispatch selects a path. -/
 structure Sha256Blocks : Prop where
@@ -163,7 +162,7 @@ theorem sha256_compress_blocks_spec (hb : Sha256Blocks) (h : Std.Array U32 8#usi
   | Avx t => exact (by simpa using sha256_avx_compresses t h b hl)
   | Avx2 t => exact (by simpa using sha256_compress_blocks_avx2_compresses t h b hl)
   | Ssse3 t => exact (by simpa using sha256_ssse3_compresses t h b hl)
-  | Nohw => exact (by simpa using sha256_nohw_compresses h b hl)
+  | Nohw => exact (by simpa using sha256_nohw_compresses h b hl hs)
 
 /-- SHA-256's block function as `Sha256State` calls it. -/
 theorem sha256_block_spec (hb : Sha256Blocks) (h : Std.Array U32 8#usize) (b : Slice U8)

@@ -315,6 +315,8 @@
   `Rind/Aarch64/ShaCall.lean`, what the call rule gives all five proofs;
   `Rind/X86_64/Sha1Bridge.lean`, the theorem for x86_64's integer SHA-1 routine,
   over its proof in `Rind/X86_64/Sha1Proof.lean`;
+  `Rind/X86_64/Sha256Bridge.lean`, the same for its integer SHA-256 routine, over
+  `Rind/X86_64/Sha2Bridge.lean`, what Rust's call gives SHA-256's and SHA-512's proofs;
   `Rind/X86_64/Sha256Shaext.lean`, the theorems for
   x86_64's routines for the SHA extensions and the proof of the finish's
   padding, over the compression's Lean proof in

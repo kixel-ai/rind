@@ -12,6 +12,8 @@ public import Rind.X86_64.Kraken.Block
 public import Rind.X86_64.LinuxBuild
 public import Rind.X86_64.MlDsa.AssemblyExternal
 public import Rind.X86_64.OnePassBinding
+public import Rind.X86_64.Release.Sha1Nohw
+public import Rind.X86_64.Release.Sha256Nohw
 public import Rind.X86_64.Release.Sha256Shaext
 public import Rind.X86_64.Release.Sha512Nohw
 public import Rind.X86_64.Rsa.AssemblyExternal
@@ -235,16 +237,22 @@ def copyRowCall (z table : Slice U64) (height idx : U64) (token : low.x86_64.cpu
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def sha1NohwCall (state : Std.Array U32 5#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
-  CallDesc.call (low.x86_64.sha1.compress_nohw state blocks)
-    (registered_program% "rind::low::x86_64::sha1::sha1_block_data_order_nohw") {
-    args := [(.rdi, .refMut (bytes state)), (.rsi, .ref (bytes blocks)),
-      (.rdx, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
+  kraken.Call.mk (low.x86_64.sha1.compress_nohw state blocks)
+    kraken.Sha1Nohw.code {
+    args := [(.reg .rdi, .refMut (bytes state)), (.reg .rsi, .ref (bytes blocks)),
+      (.reg .rdx, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
     stack := 175
-    clobbers := volatile
-    low := true
-    high := true
-    masks := true
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def sha256NohwCall (state : Std.Array U32 8#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
+  kraken.Call.mk (low.x86_64.sha256.compress_nohw state blocks)
+    kraken.Sha256Nohw.code {
+    args := [(.reg .rdi, .refMut (bytes state)), (.reg .rsi, .ref (bytes blocks)),
+      (.reg .rdx, .imm (BitVec.ofNat 64 (blocks.length / 64))),
+      (.symbol "K256", .ref (kraken.Sha256Nohw.K256.flatMap BitVec.toLEBytes) 64)]
+    stack := 207
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def sha512NohwCall (state : Std.Array U64 8#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
@@ -506,9 +514,13 @@ inductive CopyRowLinked : {α : Type} → abi.Call asm.I α → Prop where
       (avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token)) (size : table.length = height.val * z.length) :
       CopyRowLinked (copyRowCall z table height idx token hz htable)
 
-inductive Sha1Linked : {α : Type} → abi.Call asm.I α → Prop where
+inductive Sha1Linked : {α : Type} → [Layout α] → kraken.Call α → Prop where
   | sha1Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
       Sha1Linked (sha1NohwCall state blocks hblocks)
+
+inductive Sha256Linked : {α : Type} → [Layout α] → kraken.Call α → Prop where
+  | sha256Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length)
+      (hwhole : blocks.length % 64 = 0) : Sha256Linked (sha256NohwCall state blocks hblocks)
 
 inductive Sha512Linked : {α : Type} → [Layout α] → kraken.Call α → Prop where
   | sha512Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 128 ≤ blocks.length) :
