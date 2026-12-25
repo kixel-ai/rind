@@ -65,9 +65,9 @@ sha3 = { version = "0.12", default-features = false }
 ml-dsa = { version = "0.1", default-features = false }
 ml-kem = { version = "0.3", default-features = false, features = ["hazmat"] }
 rsa = { version = "0.10", features = ["pkcs1v15"] }
-libcrux-curve25519 = "0.0.10"
-libcrux-ed25519 = "0.0.11"
-libcrux-p256 = { version = "0.0.10", features = ["expose-hacl"] }
+libcrux-curve25519 = "0.0.11"
+libcrux-ed25519 = "0.0.12"
+libcrux-p256 = { version = "0.0.11", features = ["expose-hacl"] }
 p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "pkcs8"] }
 p384 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "pkcs8"] }
 p521 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "pkcs8"] }

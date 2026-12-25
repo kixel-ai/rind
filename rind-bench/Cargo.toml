@@ -27,19 +27,19 @@ hmac = "0.13"
 hpke = { version = "0.15", features = ["aes", "hkdfsha2"] }
 hpke-rs = { version = "0.8", features = ["libcrux"] }
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
-libcrux-aes = "0.0.10"
-libcrux-chacha20poly1305 = "0.0.10"
-libcrux-ecdh = "0.0.9"
-libcrux-ecdsa = "0.0.10"
-libcrux-ed25519 = { version = "0.0.10", features = ["rand"] }
-libcrux-hkdf = "0.0.9"
-libcrux-hmac = "0.0.9"
-libcrux-kem = { version = "0.0.10", default-features = false }
-libcrux-ml-dsa = "0.0.11"
-libcrux-ml-kem = { version = "0.0.11", default-features = false, features = ["mlkem512", "mlkem768", "mlkem1024", "alloc"] }
-libcrux-rsa = "0.0.9"
-libcrux-sha2 = "0.0.9"
-libcrux-sha3 = "0.0.11"
+libcrux-aes = "0.0.12"
+libcrux-chacha20poly1305 = "0.0.12"
+libcrux-ecdh = "0.0.11"
+libcrux-ecdsa = "0.0.11"
+libcrux-ed25519 = { version = "0.0.12", features = ["rand"] }
+libcrux-hkdf = "0.0.11"
+libcrux-hmac = "0.0.11"
+libcrux-kem = { version = "0.0.12", default-features = false }
+libcrux-ml-dsa = "0.0.13"
+libcrux-ml-kem = { version = "0.0.13", default-features = false, features = ["mlkem512", "mlkem768", "mlkem1024", "alloc"] }
+libcrux-rsa = "0.0.11"
+libcrux-sha2 = "0.0.11"
+libcrux-sha3 = "0.0.13"
 md5 = { package = "md-5", version = "0.11" }
 ml-dsa = "0.1"
 ml-kem = { version = "0.3", features = ["getrandom"] }
