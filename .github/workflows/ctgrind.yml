@@ -23,7 +23,7 @@ permissions:
 # two gaps are accepted (maintainer, 2026-12-04, kixel-ai/rind#1519): a dispatch
 # with one typo among valid jobs (`build poratble`) keys like `build` and can
 # cancel its active run before `select` rejects it, and reordered dispatches
-# that narrow to rows (`armv7:debug,no-neon` and `armv7:no-neon,debug`) run
+# that narrow to rows (`armv7:unit,no-neon` and `armv7:no-neon,unit`) run
 # side by side instead of cancelling.
 concurrency:
   group: >-
@@ -76,8 +76,8 @@ jobs:
   # Valgrind hides SHA3 and SVE2 from aarch64 programs, so the arm64 rows
   # check the code for cores with the crypto extension but without either,
   # and say so; `aarch64-qemu` checks the SHA3 and SVE2 paths. x86_64
-  # ignores the variables. Release builds only, as they are what ships: the
-  # `portable` and `armv7` jobs check debug builds.
+  # ignores the variables. Release builds only, here and in every job, as they
+  # are what ships.
   build:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'build')) }}
@@ -168,21 +168,15 @@ jobs:
   # dalek's serial backend, which the architectures that need it run. Its
   # public-key arithmetic runs on 64-bit limbs there, so the `32` row forces
   # the 32-bit limbs 32-bit targets run.
-  #
-  # Release and debug builds, but the schedule skips the 32-bit limbs' debug
-  # row to spare a hosted job, since only the limb arithmetic differs between
-  # the two. A dispatch of `portable` skips it too; one naming rows, such as
-  # `portable:debug`, runs every row it names, that one included.
   portable:
-    name: portable (${{ matrix.limb }}-bit limbs, ${{ matrix.build }})
+    name: portable (${{ matrix.limb }}-bit limbs)
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable')) }}
     strategy:
       fail-fast: false
       matrix:
         limb: ["64", "32"]
-        build: [debug, release]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').portable || fromJSON('[{"limb":"32","build":"debug"}]') }}
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').portable || fromJSON('[]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -195,7 +189,7 @@ jobs:
       - name: ctgrind tests
         run: |
           RUSTFLAGS="$(<sh/portable.rustflags) $RUSTFLAGS"
-          nix develop .#ctgrind --command admin/ctgrind ${{ matrix.build == 'release' && '--release' || '' }}
+          nix develop .#ctgrind --command admin/ctgrind --release
         env:
           RUSTFLAGS: --cfg rind_limb="${{ matrix.limb }}"
 
@@ -259,18 +253,16 @@ jobs:
   # thing, as valgrind under qemu-arm would take days: see UPSTREAM.md, "Some
   # GitHub arm64 runners lack AArch32".
   #
-  # Release and debug builds, each suite its own job.
+  # Each suite is its own job, of under an hour.
   #
   # The `no-neon` rows run the unit suite with NEON denied, to check the code
   # cores without it run, such as OpenSSL's integer Keccak-f. The denial takes
   # `--cfg rind_cpu_disable`, as above.
   #
-  # The debug unit rows take about two hours, the rest under one.
-  #
   # Ubuntu's armhf valgrind rather than `devShells.ctgrind`: nixpkgs caches no
   # armhf valgrind for an arm64 host, and building it builds its gdb too.
   armv7:
-    name: armv7 (${{ matrix.suite }}, ${{ matrix.build }})
+    name: armv7 (${{ matrix.suite }})
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7')) }}
     strategy:
@@ -278,7 +270,6 @@ jobs:
       fail-fast: false
       matrix:
         suite: [unit, no-neon, adapters]
-        build: [debug, release]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').armv7 || fromJSON('[]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 240
@@ -317,7 +308,7 @@ jobs:
             suite=unit
             export RIND_CPU_DISABLE_neon=1 RUSTFLAGS='--cfg rind_cpu_disable'
           fi
-          admin/ctgrind "$suite" --target armv7-unknown-linux-gnueabihf ${{ matrix.build == 'release' && '--release' || '' }}
+          admin/ctgrind "$suite" --target armv7-unknown-linux-gnueabihf --release
         env:
           SUITE: ${{ matrix.suite }}
           CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
