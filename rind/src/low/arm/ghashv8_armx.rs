@@ -110,7 +110,6 @@ impl Drop for GhashTable {
 unsafe impl low::generic::zeroise::Zeroable for GhashTable {}
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::super::axiom_vectors::{calls, words};
     use super::*;

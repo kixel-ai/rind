@@ -468,7 +468,6 @@ kernel!(neon, neon_set, neon_xor, 0);
 kernel!(sha3, sha3_set, sha3_xor, 1);
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     #[cfg(all(rind_abi_check, rind_std))]

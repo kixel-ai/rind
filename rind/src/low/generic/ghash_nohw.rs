@@ -224,7 +224,6 @@ fn gcm_polyval_nohw(xi: &mut [u64; 2], h: &NohwTable) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::generic::ghash as model;

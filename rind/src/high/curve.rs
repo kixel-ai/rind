@@ -408,7 +408,6 @@ impl Scalar for p521::Scalar {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::error::KeyFormatError;
