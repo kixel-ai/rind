@@ -47,7 +47,7 @@ verified-garbage's routines re-encoded for it ?.
 | Algorithm | x86_64 | no AVX2 | no AVX | no AES-NI | SSE2 |
 |---|---|---|---|---|---|
 | AES-GCM | BoringSSL ✓ (GNU/Linux and macOS) + HACL* ✓ + verified-garbage ? (Zen 5) + Graviola | aws-lc + rind | Graviola | aws-lc + rind |  |
-| AES block, AES-CTR | Graviola + aws-lc ✓ (GNU/Linux and macOS) + verified-garbage ? (AES-CTR from four blocks) | Graviola + aws-lc ✓ (GNU/Linux and macOS) |  | aws-lc | aws-lc + rind |
+| AES block, AES-CTR | Graviola + aws-lc ✓ (GNU/Linux and macOS) + verified-garbage ? (AES-CTR from 16 blocks) | Graviola + aws-lc ✓ (GNU/Linux and macOS) |  | aws-lc | aws-lc + rind |
 | AES-KW, AES-KWP | Graviola + rind |  |  | aws-lc + rind |  |
 | AES-CBC | Graviola + aws-lc ✓ (GNU/Linux and macOS) + rind ? (GNU/Linux and macOS) | Graviola + aws-lc ✓ (GNU/Linux and macOS) + rind |  | aws-lc + rind |  |
 | ChaCha20 | verified-garbage ? + Graviola ✓ + HACL* ✓ | aws-lc ✓ (GNU/Linux and macOS) + HACL* ✓ |  |  | HACL* ✓ |
@@ -761,7 +761,7 @@ including the proof and test inputs that differ from the shipped code.
   also for AVX-512 IFMA, and on aarch64, and its P-384 `d·G` on x86_64 and aarch64 and ECDSA
   verification on x86_64 with AVX2, BMI2 and ADX and on aarch64, and its x86_64 AES-GCM seal and
   open with AVX-512, VAES, and VPCLMULQDQ, which rind runs on Zen 5 for long messages, and its
-  x86_64 AES-CTR with AVX2 and VAES, which rind runs from four blocks, with the Keccak, hash,
+  x86_64 AES-CTR with AVX2 and VAES, which rind runs from 16 blocks, with the Keccak, hash,
   arithmetic, and point routines and tables they call, as Rust naked functions, byte for byte but
   for `.base64` directives written out as `.byte`, which rind's minimum Rust cannot assemble. At the
   same commit, `admin/import-vg-models` copies the Lean ISA models, printers, encoders, specs,
@@ -819,12 +819,12 @@ including the proof and test inputs that differ from the shipped code.
   `HmacKey::new` computes. It uses those of its aarch64 PBKDF2, which earns a ?, and proves rind's
   key setup, derivation, and verification around them, whose hash of a secret past a block runs
   rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of its x86_64 AES-CTR, which earns a ?,
-  and proves rind's AES-CTR API around them from four blocks, with VG's AES spec proven the one
-  rind's Vale-based proofs use. rind proves its adapted AES-CBC decryption meets VG's CBC contract
-  over the equivalent inverse cipher, binds its Rust call to that contract by an axiom `admin/prove
-  lean` checks the bytes of, and proves rind's AES-CBC API around it from sixteen blocks on Linux
-  and macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's AES-GCM spec is
-  Vale's, and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
+  and proves rind's AES-CTR API around them from 16 blocks, with VG's AES spec proven the one rind's
+  Vale-based proofs use. rind proves its adapted AES-CBC decryption meets VG's CBC contract over the
+  equivalent inverse cipher, binds its Rust call to that contract by an axiom `admin/prove lean`
+  checks the bytes of, and proves rind's AES-CBC API around it from sixteen blocks on Linux and
+  macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's AES-GCM spec is Vale's,
+  and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
 
 ### [sail-arm](https://github.com/rems-project/sail-arm)
 
@@ -1783,10 +1783,10 @@ AES-GCM and AES-CTR measured 0.60-0.90x aws-lc's time from 32 bytes to 16 KB on
 Granite Rapids; libcrux's portable AES-GCM measured 3-7x slower than the port of
 `aes_nohw.c` that ran there before. With AES-NI and PCLMULQDQ, AES-CTR runs aws-lc's
 `aes_hw_ctr32_encrypt_blocks`, 1.1-2x faster than rind's by-8 intrinsics at
-every length, with or without AVX. With AVX2 and VAES, from four blocks it
+every length, with or without AVX. With AVX2 and VAES, from 16 blocks it
 runs [verified-garbage]'s `vg_aes_ctr_vaes` ? on rind's round keys instead,
 which took 0.51-0.59x aws-lc's routine's time from 1200 bytes to 16 KB on
-Arrow Lake; under four blocks aws-lc's, with less to set up, is faster.
+Arrow Lake; under 16 blocks aws-lc's, with less to set up, is faster.
 verified-garbage proves that routine meets its CTR contract in constant time,
 and rind proves its Rust around it, which splits each call where the 32-bit
 counter wraps.

@@ -572,7 +572,7 @@ x86_64 with BMI2 and ADX, ECDH and verification also for AVX-512 IFMA, and on aa
 P-384 `d·G` on x86_64 and aarch64 and ECDSA verification on x86_64 with AVX2, BMI2 and ADX and on
 aarch64, and its x86_64 AES-GCM seal and open with AVX-512, VAES, and VPCLMULQDQ, which rind
 runs on Zen 5 for long messages, and its x86_64 AES-CTR with AVX2 and VAES, which rind runs
-from four blocks, with the Keccak, hash, arithmetic, and point routines and
+from 16 blocks, with the Keccak, hash, arithmetic, and point routines and
 tables they call, as Rust naked functions, byte for byte but for `.base64` directives written
 out as `.byte`, which rind's minimum Rust cannot assemble. At the same commit,
 `admin/import-vg-models` copies the Lean ISA models, printers, encoders, specs,
@@ -635,7 +635,7 @@ setup, which earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over 
 the one `HmacKey::new` computes. It uses those of its aarch64 PBKDF2, which earns a ?, and
 proves rind's key setup, derivation, and verification around them, whose hash of a secret past
 a block runs rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of
-its x86_64 AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from four
+its x86_64 AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from 16
 blocks, with VG's AES spec proven the one rind's Vale-based proofs use. rind proves its adapted
 AES-CBC decryption meets VG's CBC contract over the equivalent inverse cipher, binds its Rust
 call to that contract by an axiom `admin/prove lean` checks the bytes of, and proves rind's
