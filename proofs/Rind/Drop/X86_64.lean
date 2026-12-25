@@ -334,12 +334,21 @@ def Sym.quad (sh : Shape) (s : Sym) (v : Val) (off : Nat) : Option Val := do
   let (b, o) ← v.place
   match sh.tables.lookup b with
   | some name => if o + off = 0 then some (.sym name) else none
-  | none => (sh.read s.toTrace b (o + off) 8).map fun z => if z then .const 0 else .ptr (b ++ [o + off]) 0
+  | none => (sh.read s.toTrace b (o + off) 8).map fun z =>
+    if z then .const 0
+    else match if b = [] ∧ sh.low (o + off) then sh.tags.lookup (o + off) else none with
+      | some k => .const (k.setWidth 32)
+      | none => .ptr (b ++ [o + off]) 0
 
 /-- The byte of the value `off` past where `v` points: where it is, and whether it was wiped. -/
 def Sym.byte (sh : Shape) (s : Sym) (v : Val) (off : Nat) : Option (Nat × Bool) := do
   let (b, o) ← v.place
   if b = [] then return (o + off, ← sh.read s.toTrace [] (o + off) 1) else none
+
+/-- Where the `n` bytes of the value `off` past where `v` points are, if no wipe reached them and they are their first. -/
+def Sym.low (sh : Shape) (s : Sym) (v : Val) (off n : Nat) : Option Nat := do
+  let (b, o) ← v.place
+  if b = [] ∧ sh.low (o + off) ∧ sh.read s.toTrace [] (o + off) n = some false then return o + off else none
 
 /-- A store of `n` zero bytes `off` past where `v` points. -/
 def Sym.clean (sh : Shape) (s : Sym) (v : Val) (off n : Nat) : Option Sym := do
@@ -437,6 +446,10 @@ def step (code : List Fun) (sh : Shape) (s : Sym) : Option (Next Sym) :=
         | some (o, z) =>
           if r = .rsp then none
           else on { s with flags := some (.zero (.on (if z then .known (0 == k) else .fact { off := o, k, is := true }))) }
+        | none => none
+      | .cmpd r off k wide =>
+        match s.low sh (s.regs r) off (if wide then 8 else 4) with
+        | some o => if r = .rsp then none else on { s with flags := some (.zero (.on (.fact { off := o, k, is := true }))) }
         | none => none
       | .tag off r =>
         match s.byte sh (s.regs r) off with
@@ -1014,8 +1027,38 @@ theorem Rel.quad (ready : Ready p env code a ra m₀ sh rest) (statics : Statics
   refine ⟨r.reach ready (Shape.read_reaches read), ?_⟩
   rw [r.trace.quad ready.owns read]
   cases z with
-  | false => exact (BitVec.add_zero _).symm
   | true => rfl
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    split
+    · next k tag =>
+      split at tag <;> try contradiction
+      next is =>
+      obtain ⟨rfl, low⟩ := is
+      refine BitVec.eq_of_toNat_eq ?_
+      rw [show start m₀ (gpr a .rdi) ([] ++ [o + n]) = m₀.read (gpr a .rdi + BitVec.ofNat 64 (o + n)) 8 from rfl]
+      refine (ready.owns.low low (by decide) (by decide)).trans ?_
+      rw [ready.owns.tags _ _ (lookup_mem tag)]
+      have := k.isLt
+      simp only [BitVec.toNat_setWidth]
+      omega
+    · exact (BitVec.add_zero _).symm
+
+/-- Bytes of the value that are their first. -/
+theorem Rel.low (ready : Ready p env code a ra m₀ sh rest) (r : Rel p env code a m₀ sh rest w m s ⟨b, pc⟩) {q : Reg64}
+    (nq : q ≠ .rsp) {n off len : Nat} (pos : 0 < len) (le : len ≤ 8) (h : s.low sh (s.regs q) n len = some off) :
+    Backed b.dmem (gpr b q + BitVec.ofNat 64 n) len ∧
+      (m.read (gpr b q + BitVec.ofNat 64 n) len).toNat = (m₀ (gpr a .rdi + BitVec.ofNat 64 off)).toNat := by
+  simp only [Sym.low, Option.bind_eq_bind, Option.bind_eq_some_iff, Prod.exists] at h
+  obtain ⟨c, o, place, h⟩ := h
+  split at h <;> try contradiction
+  next is =>
+  obtain ⟨rfl, low, read⟩ := is
+  cases h
+  rw [(r.regs q nq).place place, BitVec.add_assoc, ← BitVec.ofNat_add]
+  refine ⟨r.reach ready (Shape.read_reaches read), ?_⟩
+  rw [Mem.read_congr fun i hi => (r.trace.read ready.owns read (i := i) hi).2]
+  exact ready.owns.low low pos le
 
 /-- A byte of the value. -/
 theorem Rel.byte (ready : Ready p env code a ra m₀ sh rest) (r : Rel p env code a m₀ sh rest w m s ⟨b, pc⟩) {q : Reg64}
@@ -1509,6 +1552,15 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ sh 
     cases z
     · exact (Fact.on_byte ..).trans (beq_true _)
     · rfl
+  · -- cmpd
+    split at e <;> try contradiction
+    next q n k' wide _ off held =>
+    split at e <;> cases e
+    next ne =>
+    obtain ⟨mapped, bytes⟩ := r.low ready ne (by cases wide <;> decide) (by cases wide <;> decide) held
+    refine run_cmpd hd r.bytes mapped fun st hz => ⟨_, .head _, _, _, r.tested next ?_⟩
+    rw [hz, bytes]
+    exact (Fact.on_byte ..).trans ((beq_true _).trans (Bool.eq_iff_iff.mpr (by simp only [beq_iff_eq, BitVec.toNat_inj])))
   · -- tag
     split at e <;> try contradiction
     next off' q _ off z held =>
@@ -1664,14 +1716,14 @@ the variant `v` returns to its caller with the address of `v`'s payload if the
 value is of that variant, or null if not, and every byte outside its scratch
 unchanged. -/
 theorem finds_at (load : Loaded p env code) (plain : ∀ f ∈ code, f.tables = []) {e : Enum} {v : Variant}
-    (ready : Ready p env code a ra m₀ { size := e.size } rest) {f : Fun} (hf : f ∈ code) {fuel : Nat}
-    (found : (explore (step code { size := e.size }) fuel { loc := .fn f 0 }).any (v.found e) = true) (at' : At p f.name pc) :
+    (ready : Ready p env code a ra m₀ e.any rest) {f : Fun} (hf : f ∈ code) {fuel : Nat}
+    (found : (explore (step code e.any) fuel { loc := .fn f 0 }).any (v.found e) = true) (at' : At p f.name pc) :
     Eventually (step1 p.toExecutable) (fun z => Back a ra z ∧ gpr z.data .rax = v.payload e m₀ (gpr a .rdi) ∧
       ∀ x u, a.dmem[x]? = some u → ¬ env.Scratch a x → env.heap.Spares rest x → z.data.dmem[x]? = some u) ⟨a, pc⟩ := by
   refine eventually_weaken _ _ _ _ ?_ ((sound load ready (.none p rfl plain)).finds found (ready.start load hf at'))
   rintro z ⟨all, ok, d, mem, ends⟩
   obtain ⟨m, bytes, trace⟩ := ends.mem
-  obtain ⟨none, is⟩ := Variant.found_payload ok mem trace.facts ends.ret
+  obtain ⟨none, is⟩ := Variant.found_payload ok mem ready.owns.tags trace.facts ends.ret
   refine ⟨ends.back, is, fun x u hu out spared => ?_⟩
   obtain ⟨u', hu'⟩ := Option.isSome_iff_exists.mp (Std.ExtHashMap.isSome_getElem?_iff_mem.mpr
     (ends.mapped x (Std.ExtHashMap.mem_iff_isSome_getElem?.mpr (by rw [hu]; rfl))))

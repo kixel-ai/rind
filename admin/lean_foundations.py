@@ -154,7 +154,6 @@ SPECS_AWAITING_GROUNDING = {
         ),
     ),
     "Rind.XWing": ("draft-connolly-cfrg-xwing-kem", ("rind.spec.xwing",)),
-    "Rind.Exec.SlhDsa": ("FIPS 205's SLH-DSA", ("rind.spec.slhdsa",)),
     "Rind.Exec.Aes": ("RFC 9001's AES header protection", ("rind.vale.aesHeaderMask",)),
     # `aesCtr128`, CTR's 128-bit-counter AES-128 and AES-256 slice below 2^32
     # bytes, is grounded in HACL*'s `Spec.Agile.CTR` (`Rind.HaclAesEq`).
@@ -432,7 +431,7 @@ def quoted_axioms() -> dict[tuple[tuple, tuple], str]:
 # axiom, 125 for an ABI rule over the generic call descriptor, 216 for HACL*'s
 # AES, 95 for CBC, 103 for an X25519 shim, 178 for SHA-3's streaming state and
 # 221 for a quote of Vale's AES-GCM.
-# So rind's ML-DSA and SLH-DSA specs, at 353 and 461, need an audited source.
+# So rind's ML-DSA spec, at 353, needs an audited source.
 CATEGORIES = {
     "generated-hol-axiom": Category(
         True, 200, True, re.compile(r"Rind\.(X86_64|Aarch64)\.Generated\.\w+:rind\.(x86_64|aarch64)\.\w+").fullmatch,

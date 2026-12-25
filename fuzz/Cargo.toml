@@ -40,9 +40,8 @@ rcgen = { version = "0.14", default-features = false }
 rustls = { version = "0.23.33", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 str0m = { version = "0.26", default-features = false }
 str0m-aws-lc-rs = "0.7"
-# SLH-DSA, which aws-lc-rs lacks, and the traits that encode its keys.
-pkcs8 = { version = "0.11", default-features = false, features = ["alloc"] }
-slh-dsa = "=0.2.0"
+# Reads the keys rind writes, for the curves' oracles.
+pkcs8 = { version = "0.11", default-features = false }
 # Each primitive's independent oracle beside aws-lc, which shares no code
 # with the path rind runs, as TESTING.md's primitives table names it.
 aes = "0.9"

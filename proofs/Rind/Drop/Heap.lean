@@ -131,6 +131,9 @@ structure Shape where
   tags : List (Nat × BitVec 8) := []
   tables : List (Base × String) := []
 
+/-- Whether the quadword at `off` is its first byte, the tags of the others being zero. -/
+def Shape.low (sh : Shape) (off : Nat) : Bool := (List.range 7).all fun i => sh.tags.lookup (off + (i + 1)) == some 0
+
 def Block.Set (m : Mem) (p : Addr) (b : Block) : Prop :=
   (∀ f ∈ b.tags, f.on (m (p + BitVec.ofNat 64 f.off)) = true) ∧ (b.null = true → start m p b.base ≠ 0)
 
@@ -186,6 +189,39 @@ structure Shape.Owns (sh : Shape) (h : Heap) (rest : Cell → Prop) (scratch : A
   /-- The value and the scratch are not the allocator's. -/
   spared : ∀ x, (x - p).toNat < sh.size ∨ scratch x → h.Spares rest x
   tags : ∀ off k, (off, k) ∈ sh.tags → m (p + BitVec.ofNat 64 off) = k
+
+/-- Bytes that are zero but for the first. -/
+theorem read_low {m : Mem} {a : Addr} : ∀ {n : Nat}, 0 < n → (∀ i < n - 1, m (a + BitVec.ofNat 64 (i + 1)) = 0) →
+    (m.read a n).toNat = (m a).toNat
+  | n + 1, _, high => by
+    have zero : ∀ (n : Nat) (a : Addr), (∀ i < n, m (a + BitVec.ofNat 64 i) = 0) → (m.read a n).toNat = 0 := by
+      intro n
+      induction n with
+      | zero => intro a _; rfl
+      | succ n ih =>
+        intro a h
+        have first : m a = 0 := by simpa using h 0 (Nat.succ_pos n)
+        have rest := ih (a + 1) fun i hi => by
+          rw [show a + 1 + BitVec.ofNat 64 i = a + BitVec.ofNat 64 (i + 1) by
+            rw [BitVec.add_assoc, Nat.add_comm i 1, BitVec.ofNat_add]; rfl]
+          exact h (i + 1) (Nat.succ_lt_succ hi)
+        simp only [Mem.read, BitVec.toNat_append, rest, first]
+        rfl
+    have rest := zero n (a + 1) fun i hi => by
+      rw [show a + 1 + BitVec.ofNat 64 i = a + BitVec.ofNat 64 (i + 1) by
+        rw [BitVec.add_assoc, Nat.add_comm i 1, BitVec.ofNat_add]; rfl]
+      exact high i hi
+    simp only [Mem.read, BitVec.toNat_append, rest]
+    simp
+
+/-- Such a quadword of the value. -/
+theorem Shape.Owns.low {sh : Shape} {h : Heap} {rest : Cell → Prop} {scratch : Addr → Prop} {m : Mem} {p : Addr}
+    (own : sh.Owns h rest scratch m p) {off : Nat} (low : sh.low off = true) {n : Nat} (pos : 0 < n) (le : n ≤ 8) :
+    (m.read (p + BitVec.ofNat 64 off) n).toNat = (m (p + BitVec.ofNat 64 off)).toNat := by
+  refine read_low pos fun i hi => ?_
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  simp only [Shape.low, List.all_eq_true, List.mem_range, beq_iff_eq] at low
+  exact own.tags _ _ (lookup_mem (low i (by omega)))
 
 /-! ## What a path may do -/
 

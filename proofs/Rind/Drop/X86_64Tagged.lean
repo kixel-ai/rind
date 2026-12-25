@@ -27,8 +27,8 @@ theorem hpke_agrees : ∀ d < 5, hpkeAgrees d = true
   | 4, _ => hpke_xwing
 
 /-- And so are those under every tag of every variant of an enum. -/
-theorem enums_agree : x86_64Enums.all (fun e => e.tagWidth == 1 && keyPairDrop.name == "drop_" ++ e.name &&
-    e.variants.all fun v => (List.range' v.lo (v.hi + 1 - v.lo)).all fun t =>
+theorem enums_agree : x86_64Enums.all (fun e => decide (0 < e.tagWidth) && keyPairDrop.name == "drop_" ++ e.name &&
+    e.variants.all fun v => decide (v.hi < 256) && (List.range' v.lo (v.hi + 1 - v.lo)).all fun t =>
       (explore (step enumCode (e.shape table v t)) 4000 { loc := .fn keyPairDrop 0 }).any (found (e.on t))) = true := by decide +kernel
 
 /-- Called at its symbol in any program that holds `hpkeCode`, on a key whose
@@ -55,10 +55,12 @@ theorem drops_enum {p : Program} [Kraken.WellFormedLayout p] {env : Env} (image 
     (at' : At p ("drop_" ++ e.name) pc) :
     Eventually (step1 p.toExecutable) (Dropped env a ra m (e.shape table v t) rest (v.payload e m (gpr a .rdi)) v.span) ⟨a, pc⟩ := by
   have ok := List.all_eq_true.mp enums_agree e he
-  simp only [Bool.and_eq_true, beq_iff_eq] at ok
-  obtain ⟨⟨width, name⟩, all⟩ := ok
-  have does := List.all_eq_true.mp (List.all_eq_true.mp all v hv) t (List.mem_range'_1.mpr ⟨ht.1, by omega⟩)
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at ok
+  obtain ⟨⟨wide, name⟩, all⟩ := ok
+  have fits := List.all_eq_true.mp all v hv
+  rw [Bool.and_eq_true, decide_eq_true_eq] at fits
+  have does := List.all_eq_true.mp fits.2 t (List.mem_range'_1.mpr ⟨ht.1, by omega⟩)
   exact X86_64.wipes image.loaded (.head _)
-    (fun _ mem => Enum.covers (List.all_eq_true.mp x86_64_enums_ok e he) width hv ht ready.owns mem) does ready statics (name ▸ at')
+    (fun _ mem => Enum.covers (List.all_eq_true.mp x86_64_enums_ok e he) wide hv fits.1 ht ready.owns mem) does ready statics (name ▸ at')
 
 end Rind.Drop.X86_64

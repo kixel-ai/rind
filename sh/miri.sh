@@ -95,8 +95,6 @@ slow=(
     unit::high::signature::ml_dsa_streams
     unit::high::signature::post_quantum_clones_verify
     high::signature::tests::rsa_public_key_components
-    unit::high::signature::slh_dsa_context
-    unit::high::signature::slh_dsa_rfc9909
     low::generic::ct_equal::tests::matches_eq
     low::generic::mul16::tests::matches_the_wide_product
     low::generic::poly1305_32::tests::add_s_split_matches_wide
@@ -126,7 +124,6 @@ slow=(
     mid::rsa_priv::generate::tests::test_p_q_equal
     mid::rsa_priv::generate::tests::test_valid_primes
     mid::sha3::tests::cavp_shake
-    mid::slhdsa::tests::sign_verify_round_trip
     mid::x25519::tests::rfc7748_3
 )
 # An entry ending in `::` names its module's every test.

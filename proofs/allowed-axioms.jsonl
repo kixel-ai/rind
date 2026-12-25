@@ -378,7 +378,6 @@
 ["rind","x86_64","sysv_x86_64_call","sha1"]
 ["rind","x86_64","sysv_x86_64_call","sha256"]
 ["rind","x86_64","sysv_x86_64_call","sha256shaext"]
-["rind","x86_64","sysv_x86_64_call","sha256x8"]
 ["rind","x86_64","sysv_x86_64_call","sha512"]
 ["rind","x86_64","sysv_x86_64_call","vaescbc"]
 ["rind","x86_64","sysv_x86_64_call","vgchacha20"]

@@ -32,25 +32,6 @@ fn permutes_each_state() {
     // SAFETY: AVX-512 F was checked above.
     unsafe { permute8(&mut eight, &CONSTANTS) };
     assert_eq!(eight, rows::<8>(&want));
-    #[cfg(feature = "slh-dsa")]
-    {
-        let mut four = rows::<4>(&states());
-        // SAFETY: AVX-512 F and VL were checked above.
-        unsafe { permute4(&mut four, &CONSTANTS) };
-        assert_eq!(four, rows::<4>(&want));
-
-        let mut block = states();
-        for state in &mut block {
-            state[17..].fill(0);
-        }
-        let before = rows::<8>(&block);
-        let after = rows::<8>(&permuted(block));
-        let mut got = *before.first_chunk::<17>().unwrap();
-        // SAFETY: AVX-512 F was checked above.
-        unsafe { absorb8(&mut got, &CONSTANTS) };
-        assert_eq!(got[..4], after[..4]);
-        assert_eq!(got[4..], before[4..17]);
-    }
 }
 
 #[test]
@@ -65,22 +46,4 @@ fn transposes() {
     // SAFETY: AVX-512 F was checked above.
     unsafe { deinterleave(&mut outer, &inner) };
     assert_eq!(outer, states());
-}
-
-#[cfg(feature = "slh-dsa")]
-#[test]
-fn writes_digests() {
-    if super::super::cpu::HaveAvx2::check().is_none() {
-        return;
-    }
-    let want: [[u8; 32]; 8] =
-        states().map(|a| core::array::from_fn(|i| a[i / 8].to_le_bytes()[i % 8]));
-    let (mut four, mut eight) = ([[0; 32]; 4], [[0; 32]; 8]);
-    // SAFETY: AVX2 was checked above.
-    unsafe {
-        digests4(&mut four, &rows::<4>(&states()));
-        digests8(&mut eight, rows::<8>(&states()).first_chunk().unwrap());
-    }
-    assert_eq!(four, want[..4]);
-    assert_eq!(eight, want);
 }

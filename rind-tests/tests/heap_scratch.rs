@@ -352,34 +352,6 @@ fn ml_dsa_expanded_set<P: rind::ml_dsa::ParameterSet>(set: &str) {
     });
 }
 
-#[test]
-fn slh_dsa() {
-    use rind::slh_dsa::{SlhDsaSha2_128f, SlhDsaShake128f};
-    slh_dsa_set::<SlhDsaSha2_128f>();
-    slh_dsa_set::<SlhDsaShake128f>();
-}
-
-fn slh_dsa_set<P: rind::slh_dsa::ParameterSet>() {
-    use rind::slh_dsa::KeyPair;
-    assert_zeroed("SLH-DSA key generation", || {
-        KeyPair::<P>::generate().unwrap()
-    });
-    let keys = [(); 2].map(|()| KeyPair::<P>::generate().unwrap());
-    assert_independent("SLH-DSA export", keys.each_ref(), |key| key.to_pkcs8());
-    let pkcs8 = keys.each_ref().map(|key| key.to_pkcs8().as_ref().to_vec());
-    // Loading checks the key by making it again.
-    assert_independent("SLH-DSA load", pkcs8, |der| {
-        KeyPair::<P>::from_pkcs8(der).unwrap()
-    });
-    // Signing is randomized, so even under one key it varies: every block
-    // it frees must be wiped.
-    for key in &keys {
-        assert_zeroed("SLH-DSA signing", || {
-            key.sign(b"context", b"message").unwrap()
-        });
-    }
-}
-
 /// PBKDF2's verification derives its key on the heap where it runs
 /// pyca/verified-garbage's routine, which derives no block alone.
 #[test]

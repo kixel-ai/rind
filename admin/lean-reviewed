@@ -22,7 +22,7 @@ Rind.Aarch64 MlKemKeygen MlKemLayout MlKemPke MlKemPoly MlKemTables P256 P256Agr
 Rind.Aarch64 P256Dispatch P256Ecdsa P256Field P256Signature P384 P384Agreement P384Decompress P384Dispatch P384Ecdsa
 Rind.Aarch64 P384Keygen P384Signature P521 P521Agreement P521Dispatch P521Ecdsa P521Keygen P521Msm P521Signature
 Rind.Aarch64 QuicDispatch Rejection RsaDispatch RsaKey RsaPss RsaPublic S2nBignum S2nCurve25519 Sha Sha3 Sha512
-Rind.Aarch64 Sha512Context ShaBlocks SignatureBuffer SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types TypesExternal VgHmac
+Rind.Aarch64 Sha512Context ShaBlocks SignatureBuffer Types TypesExternal VgHmac
 Rind.Aarch64 X25519Agreement XWing XWingApi
 Rind.Aarch64.Aes Funs FunsExternal Types
 Rind.Aarch64.ChaCha20 Funs FunsExternal Types TypesExternal
@@ -34,7 +34,6 @@ Rind.Aarch64.MlKem AssemblyExternal Funs FunsExternal Types TypesExternal
 Rind.Aarch64.Nist Funs FunsExternal Types
 Rind.Aarch64.Rsa Funs Types
 Rind.Aarch64.Setup Funs FunsExternal Types TypesExternal
-Rind.Aarch64.SlhDsa Funs FunsExternal Kernels Types
 Rind.Aarch64.Symmetric Funs Types TypesExternal
 Rind.Aarch64.XWing Funs Types
 Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNohw
@@ -60,7 +59,7 @@ Rind.Armv7.Setup Funs FunsExternal Types TypesExternal
 Rind.Armv7.Symmetric Funs Types TypesExternal
 Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Exec Aes AesInverse ChaCha Clmul Ed25519 Fips512 Gf128 HashSpec HpkeSpec Keccak Nist Prelude Rsa
-Rind.Exec S2nChaCha20Poly1305 S2nSha256 S2nSha512 Sha2 Sha3 SlhDsa Vale
+Rind.Exec S2nChaCha20Poly1305 S2nSha256 S2nSha512 Sha2 Sha3 Vale
 Rind.Hacl RsaPss
 Rind.Mcu AeadDispatch AesGcm AesGcmApi AesKey AesKw AesModesApi AesNohw AesNohwCipher AesNohwCtr AesNohwKey AesNohwLanes
 Rind.Mcu AesNohwRound AesQuicDispatch Blockwise ChaCha20 CipherConstants DigestAlgorithm DigestApi DigestDispatch Entry
@@ -74,13 +73,11 @@ Rind.Portable DigestApi DigestDispatch Dispatch Entry Funs FunsExternal GhashFol
 Rind.Portable HmacDispatch KeccakDispatch Md5 MlDsaApi MlDsaKeyPair MlDsaKeygen MlDsaNatural MlDsaRoutines MlDsaSignApi
 Rind.Portable MlDsaSignFips MlDsaVerify MlDsaVerifyFips MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem
 Rind.Portable MlKemKeygen MlKemLayout MlKemPke MlKemPoly QuicDispatch RsaPublic Sha Sha3 Sha512 Sha512Context
-Rind.Portable Sha512Entry ShaBlocks SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types TypesExternal VgHmac X25519Agreement XWing
-Rind.Portable XWingApi
+Rind.Portable Sha512Entry ShaBlocks Types TypesExternal VgHmac X25519Agreement XWing XWingApi
 Rind.Portable.Aes Funs Types
 Rind.Portable.Kdf Funs Types
 Rind.Portable.MlDsa Funs FunsExternal Types
 Rind.Portable.MlKem Funs FunsExternal Types
-Rind.Portable.SlhDsa Funs FunsExternal Kernels Types
 Rind.Portable.Symmetric Funs Types TypesExternal
 Rind.Portable.XWing Funs Types
 Rind.ReuseCache Funs FunsExternal
@@ -98,8 +95,8 @@ Rind.X86_64 MlKemRoutines MlKemTables P256 P256Agree P256Agreement P256Decompres
 Rind.X86_64 P256Signature P384 P384Agreement P384Decompress P384Dispatch P384Ecdsa P384Keygen P384Signature P521
 Rind.X86_64 P521Agreement P521Dispatch P521Ecdsa P521Keygen P521Msm P521Signature Poly1305Unbounded QuicDispatch
 Rind.X86_64 Rejection Rng RsaDispatch RsaIfma RsaKey RsaLoad RsaPrivKey RsaPrivate RsaPss RsaPublic RsaSign
-Rind.X86_64 S2nBignum S2nCurve25519 Sha Sha256Padding Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaApi
-Rind.X86_64 SlhDsaGlueSpec SlhDsaSign Types TypesExternal VaesKey VaesPowers VaesUpdate ValeAesGcm
+Rind.X86_64 S2nBignum S2nCurve25519 Sha Sha256Padding Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer
+Rind.X86_64 Types TypesExternal VaesKey VaesPowers VaesUpdate ValeAesGcm
 Rind.X86_64 X25519Agreement XWing XWingApi
 Rind.X86_64.Aes Funs FunsExternal Types
 Rind.X86_64.AesOps Funs FunsExternal KeyBits Types TypesExternal
@@ -112,6 +109,5 @@ Rind.X86_64.MlKem AssemblyExternal Funs FunsExternal Types TypesExternal
 Rind.X86_64.Nist Funs FunsExternal Types
 Rind.X86_64.Rsa AssemblyExternal Funs Types TypesExternal
 Rind.X86_64.Setup Funs FunsExternal Types TypesExternal
-Rind.X86_64.SlhDsa AssemblyExternal Funs FunsExternal Kernels Types
 Rind.X86_64.Symmetric Funs Types TypesExternal
 Rind.X86_64.XWing Funs Types

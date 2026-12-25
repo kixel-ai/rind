@@ -1,132 +1,79 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+public import Rind.X86_64.KeccakRound
 public import Rind.X86_64.KeccakWordsProof
-public import Rind.X86_64.KeccakPermuteProof
 public import VerifiedGarbage.Proof.MlKem.X86_64.S4Squeeze
 @[expose] public section
 
 /-!
-# `permute4`, `permute8` and `absorb8`
+# `permute8`
 
-Each runs `KeccakLanes.round` 24 times, on four states in YMM registers or eight in ZMM. Its
-instructions act on every 64-bit element alike, so `Op.run` follows one state's lanes as terms. The
-kernel evaluates the round on them once, for both widths, and compares each register with what θ, ρ,
-π, χ and ι leave there (`outT`), which is FIPS 202's round (`outT_eval`). `KeccakWords.run` follows
-the loads before the rounds and the stores after.
+It runs `KeccakLanes.round` 24 times on eight states in ZMM registers. `KeccakRound` proves the round
+on terms, and `run_ops` that each register holds its term's value in all eight states.
+`KeccakWords.run` follows the loads before the rounds and the stores after.
 -/
 
-open VG VG.X86_64 Rind.X86_64.KeccakLanes rind.spec rind.x86_64.asm rind.x86_64.block rind.x86_64.taint
-open rind.x86_64.keccakPermute (T parT rotT colC colD laneB parT_eval rotateLeft_zero nextT nextT_eval chiT
-  chiT_eval pack pack_lo pack_hi rcs rc_words read_words sub_rax length_keccak map_range_get)
-open Rind.X86_64.KeccakPermute (rho src)
-open rind.x86_64.keccakWords (Bufs W run Ctx Rel run_sound)
-open VG.Proof.Bignum.X86_64.Ifma (qz qz_setVz qz_setVy vi qz_lo qv qword256_cat2 qword_lane256 lane_app0 lane_app1)
+open VG VG.X86_64 Rind.X86_64.KeccakLanes rind.spec rind.x86_64.asm rind.x86_64.taint
+open rind.x86_64.keccakWords (Bufs W run Ctx Rel run_sound add_ofNat inRegions_left inRegions_right eval_ne)
+open VG.Proof.Bignum.X86_64.Ifma (qz qz_setVz vi)
 open VG.Proof.Sha3.X86_64.X4R (qword_tern96 ternlogD2 qword_ror)
 
 namespace rind.x86_64.keccakLanes
 
-/-! ## The round on terms -/
+/-! ## The round constants -/
 
-/-- Lane `x` of row `y` after θ, ρ and π. -/
-def rowT (x y : Nat) : T :=
-  rotT (.xor (.xor (.lane (src x y)) (parT .lane (((x + 3 * y) % 5 + 4) % 5)))
-    (.rotl (parT .lane (((x + 3 * y) % 5 + 1) % 5)) 1)) rho[src x y]!
+/-- Four 64-bit elements as half a ZMM register holds them, element 0 lowest. -/
+def pack (f : Nat → BitVec 64) : BitVec 256 := (f 3 ++ f 2) ++ (f 1 ++ f 0)
 
-/-- Lane `k` of the round's output. -/
-def outT (k : Nat) : T :=
-  let chi := fun x y => T.xor (rowT x y) (.andn (rowT ((x + 1) % 5) y) (rowT ((x + 2) % 5) y))
-  if k = 0 then .xor (chi 0 0) .rc else chi (k % 5) (k / 5)
+theorem pack_lo (f : Nat → BitVec 64) : (pack f).extractLsb' 0 128 = f 1 ++ f 0 :=
+  BitVec.extractLsb'_append_eq_right
 
-theorem rowT_eval (L : Nat → BitVec 64) (c : BitVec 64) (x y : Nat) : (rowT x y).eval L c = laneB L x y := by
-  have e : (T.xor (.xor (.lane (src x y)) (parT .lane (((x + 3 * y) % 5 + 4) % 5)))
-      (.rotl (parT .lane (((x + 3 * y) % 5 + 1) % 5)) 1)).eval L c = L (src x y) ^^^ colD L ((x + 3 * y) % 5) := by
-    simp only [T.eval, parT_eval, colD, BitVec.xor_assoc]
-  unfold rowT rotT laneB
-  split
-  · rename_i h; rw [e, h, rotateLeft_zero]
-  · rw [T.eval, e]
+theorem pack_hi (f : Nat → BitVec 64) : (pack f).extractLsb' 128 128 = f 3 ++ f 2 :=
+  BitVec.extractLsb'_append_eq_left
 
-/-- The terms are FIPS 202's round. -/
-theorem outT_eval (L : Nat → BitVec 64) (c : BitVec 64) {k : Nat} (hk : k < 25) :
-    (outT k).eval L c = (keccakRound c ((List.range 25).map L))[k]! := by
-  have e := congrArg (·[k]!) (nextT_eval L c)
-  rw [List.getElem!_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hk] at e
-  simp only [Option.map_some, Option.getD_some] at e
-  rw [← e]
-  unfold outT nextT
-  split <;> simp only [T.eval, rowT_eval, chiT_eval]
+theorem pack_congr {f g : Nat → BitVec 64} (h : ∀ i < 4, f i = g i) : pack f = pack g := by
+  simp only [pack, h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide)]
 
-def set (e : Nat → T) (d : Nat) (t : T) (r : Nat) : T := bif Nat.beq r d then t else e r
+theorem pack_extract (v : BitVec 256) : v = pack fun i => v.extractLsb' (64 * i) 64 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [pack, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb']
+  split <;> split <;> (simp (disch := omega) only [decide_eq_true, Bool.true_and]; congr 1; omega)
 
-/-- The register an instruction writes, and what it writes there. -/
-def Op.dst : Op → Nat
-  | .mov d _ | .xor d _ _ | .xor3 d _ _ | .chi d _ _ | .ror d _ _ | .rc d => d
+theorem word_of {mem : Mem} {a : Addr} (h : words mem a = constants) {i : Nat} (hi : i < 96) :
+    mem.readW (a + BitVec.ofNat 64 (8 * i)) 64 = constants[i]! := by
+  have := congrArg (·[i]!) h
+  simp only [words] at this
+  rw [List.getElem!_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi] at this
+  exact this
 
-def Op.term (e : Nat → T) : Op → T
-  | .mov _ a => e a
-  | .xor _ a b => .xor (e a) (e b)
-  | .xor3 d a b => .xor (.xor (e d) (e a)) (e b)
-  | .chi d a b => .xor (e d) (.andn (e a) (e b))
-  | .ror _ a n => .rotl (e a) (64 - n)
-  | .rc _ => .rc
+def rcs (j : Nat) : BitVec 64 := keccakRoundConstants[j]!
 
-def runT (e : Nat → T) (ops : List Op) : Nat → T := ops.foldl (fun e op => set e (Op.dst op) (Op.term e op)) e
+theorem rc_words : ∀ j < 24, ∀ i < 4, constants[4 * j + i]! = rcs j := by decide
 
-/-- Whether an instruction names registers there are, and rotates by a count there is. -/
-def Op.ok : Op → Bool
-  | .mov d a => d < 32 && a < 32
-  | .xor d a b | .xor3 d a b | .chi d a b => d < 32 && a < 32 && b < 32
-  | .ror d a n => d < 32 && a < 32 && 0 < n && n < 64
-  | .rc d => d < 32
-
-set_option maxRecDepth 100000 in
-theorem round_ok : round.all Op.ok = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-theorem round_run : ((List.range 25).all fun k => runT .lane round k == outT k) = true := by decide +kernel
+/-- The 32 bytes round `j` broadcasts. -/
+theorem read_rc {mem : Mem} {a : Addr} (h : words mem a = constants) {j : Nat} (hj : j < 24) :
+    mem.readW (a + BitVec.ofNat 64 (32 * j)) 256 = pack fun _ => rcs j := by
+  rw [pack_extract (mem.readW _ 256)]
+  refine pack_congr fun i hi => ?_
+  rw [show 64 * i = 8 * (8 * i) by omega, readW_extract _ _ (k := 8 * i) (n := 8) (by omega), add_ofNat,
+    show 32 * j + 8 * i = 8 * (4 * j + i) by omega]
+  exact (word_of h (by omega)).trans (rc_words j hj i hi)
 
 /-! ## The machine -/
 
 theorem v_inj : ∀ r < 32, ∀ d < 32, v r = v d → r = d := by decide
 
-/-- Lane `i` of register `r`, of the two or four a register has. -/
-def lane (w : Width) (g : VG.X86_64.State) (r : Nat) (i : Nat) : BitVec 128 :=
-  match w with
-  | .y => lane256 (g.vy (v r)) i
-  | .z => g.vz (v r) i
-
 /-- Register `d` with lanes `F`. -/
-def put (w : Width) (g : VG.X86_64.State) (d : Nat) (F : Nat → BitVec 128) : VG.X86_64.State :=
-  match w with
-  | .y => g.setVy (v d) (F 1 ++ F 0)
-  | .z => g.setVz (v d) (F 0) (F 1) (F 2) (F 3)
+def put (g : VG.X86_64.State) (d : Nat) (F : Nat → BitVec 128) : VG.X86_64.State :=
+  g.setVz (v d) (F 0) (F 1) (F 2) (F 3)
 
-/-- State `j`'s lane in register `r`. -/
-theorem qz_lane (w : Width) (g : VG.X86_64.State) (r : Nat) {j : Nat} (hj : j < w.states) :
-    qz g (v r) j = qword (lane w g r (j / 2)) (j % 2) := by
-  cases w with
-  | y => rw [qz_lo _ _ hj, qv, ← qword_lane256]; rfl
-  | z => rfl
-
-theorem qz_put (w : Width) (g : VG.X86_64.State) {d r : Nat} (hd : d < 32) (hr : r < 32) (F : Nat → BitVec 128)
-    {j : Nat} (hj : j < w.states) :
-    qz (put w g d F) (v r) j = if r = d then qword (F (j / 2)) (j % 2) else qz g (v r) j := by
+theorem qz_put (g : VG.X86_64.State) {d r : Nat} (hd : d < 32) (hr : r < 32) (F : Nat → BitVec 128)
+    {j : Nat} (hj : j < 8) :
+    qz (put g d F) (v r) j = if r = d then qword (F (j / 2)) (j % 2) else qz g (v r) j := by
   have e : (v r = v d) = (r = d) := propext ⟨v_inj r hr d hd, fun h => h ▸ rfl⟩
-  cases w with
-  | y =>
-    have hj : j < 4 := hj
-    rw [put, qz_setVy _ _ _ _ (by omega)]
-    simp only [e, hj, ↓reduceIte]
-    split
-    · rw [qword256_cat2 _ _ hj]
-      split
-      · rw [show j / 2 = 0 by omega]
-      · rw [show j / 2 = 1 by omega]
-    · rfl
-  | z =>
-    have hj : j < 8 := hj
-    rw [put, qz_setVz _ _ _ F hj]
-    simp only [e]
+  rw [put, qz_setVz _ _ _ F hj]
+  simp only [e]
 
 /-- What a round's vector instructions leave alone. -/
 structure Quiet (s t : S) : Prop where
@@ -134,48 +81,29 @@ structure Quiet (s t : S) : Prop where
   mem : t.vg.mem = s.vg.mem
   other : other t = other s
 
-theorem quiet_put (w : Width) (s : S) (d : Nat) (F : Nat → BitVec 128) :
-    Quiet s { s with vg := put w s.vg d F } := by
-  cases w <;> simp only [put] <;> cases v d <;> exact ⟨rfl, rfl, rfl⟩
+theorem quiet_put (s : S) (d : Nat) (F : Nat → BitVec 128) : Quiet s { s with vg := put s.vg d F } := by
+  simp only [put]; cases v d <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- The lanes an instruction writes, `k` being the 256 bits at RSI. -/
-def Op.lanes (w : Width) (g : VG.X86_64.State) (k : BitVec 256) : Op → Nat → BitVec 128
-  | .mov _ a, i => lane w g a i
-  | .xor _ a b, i => XBinOp.eval .pxor (lane w g a i) (lane w g b i)
-  | .xor3 d a b, i => ternlog (lane w g d i) (lane w g a i) (lane w g b i) 0x96
-  | .chi d a b, i => ternlog (lane w g d i) (lane w g a i) (lane w g b i) 0xD2
-  | .ror _ a n, i => rorQwords (lane w g a i) (BitVec.ofNat 8 n)
+def Op.lanes (g : VG.X86_64.State) (k : BitVec 256) : Op → Nat → BitVec 128
+  | .mov _ a, i => g.vz (v a) i
+  | .xor _ a b, i => XBinOp.eval .pxor (g.vz (v a) i) (g.vz (v b) i)
+  | .xor3 d a b, i => ternlog (g.vz (v d) i) (g.vz (v a) i) (g.vz (v b) i) 0x96
+  | .chi d a b, i => ternlog (g.vz (v d) i) (g.vz (v a) i) (g.vz (v b) i) 0xD2
+  | .ror _ a n, i => rorQwords (g.vz (v a) i) (BitVec.ofNat 8 n)
   | .rc _, i => k.extractLsb' (128 * (i % 2)) 128
 
 theorem ea_rsi (g : VG.X86_64.State) : g.ea (m .rsi 0) = g.gpr .rsi := by
   simp [State.ea, m]
 
-theorem exec_op (w : Width) (op : Op) (s : S) {k : BitVec 256}
-    (hk : s.vg.load256 (s.vg.gpr .rsi) = some k) :
-    Rind.X86_64.exec (w.op op) s = some { s with vg := put w s.vg (Op.dst op) (Op.lanes w s.vg k op) } := by
-  have cat (x : BitVec 256) : lane256 x 1 ++ lane256 x 0 = x := VG.Proof.Bignum.X86_64.Ifma.extract_cat x
+theorem exec_op (op : Op) (s : S) {k : BitVec 256} (hk : s.vg.load256 (s.vg.gpr .rsi) = some k) :
+    Rind.X86_64.exec op.instr s = some { s with vg := put s.vg (Op.dst op) (Op.lanes s.vg k op) } := by
   cases op with
-  | mov d a =>
-    cases w with
-    | y =>
-      change some { s with vg := s.vg.setVy (v d) (s.vg.vy (v a)) } = _
-      simp only [put, Op.lanes, Op.dst, lane, cat]
-    | z => rfl
   | rc d =>
-    cases w with
-    | y =>
-      change ((s.vg.load256 (s.vg.ea (m .rsi 0))).map _).map _ = _
-      rw [ea_rsi, hk]
-      simp only [Option.map_some, put, Op.lanes, Op.dst]
-      rw [show k.extractLsb' (128 * (1 % 2)) 128 ++ k.extractLsb' (128 * (0 % 2)) 128 = k from cat k]
-    | z =>
-      change ((s.vg.load256 (s.vg.ea (m .rsi 0))).map _).map _ = _
-      rw [ea_rsi, hk]
-      rfl
-  | xor d a b => cases w <;> rfl
-  | xor3 d a b => cases w <;> rfl
-  | chi d a b => cases w <;> rfl
-  | ror d a n => cases w <;> rfl
+    change ((s.vg.load256 (s.vg.ea (m .rsi 0))).map _).map _ = _
+    rw [ea_rsi, hk]
+    rfl
+  | _ => rfl
 
 theorem rotateRight_eq (x : BitVec 64) {n : Nat} (h0 : 0 < n) (h : n < 64) : x.rotateRight n = x.rotateLeft (64 - n) := by
   rw [BitVec.rotateRight_def, BitVec.rotateLeft_def, Nat.mod_eq_of_lt h, Nat.mod_eq_of_lt (by omega),
@@ -193,15 +121,14 @@ theorem qword_pack (c : BitVec 64) (i : Nat) {q : Nat} (hq : q < 2) :
   · exact VG.Proof.Sha3.X86_64.X4.qword_app1 ..
 
 /-- Each state's lanes are the values of the terms `e`, given `L`'s. -/
-def Holds (w : Width) (L : Nat → Nat → BitVec 64) (c : BitVec 64) (e : Nat → T) (s : S) : Prop :=
-  ∀ r < 32, ∀ j < w.states, qz s.vg (v r) j = (e r).eval (L j) c
+def Holds (L : Nat → Nat → BitVec 64) (c : BitVec 64) (e : Nat → T) (s : S) : Prop :=
+  ∀ r < 32, ∀ j < 8, qz s.vg (v r) j = (e r).eval (L j) c
 
-theorem op_val {w : Width} {L : Nat → Nat → BitVec 64} {c : BitVec 64} {e : Nat → T} {s : S}
-    (h : Holds w L c e s) {op : Op} (ok : Op.ok op = true) {j : Nat} (hj : j < w.states) :
-    qword (Op.lanes w s.vg (pack fun _ => c) op (j / 2)) (j % 2) = (Op.term e op).eval (L j) c := by
+theorem op_val {L : Nat → Nat → BitVec 64} {c : BitVec 64} {e : Nat → T} {s : S}
+    (h : Holds L c e s) {op : Op} (ok : Op.ok op = true) {j : Nat} (hj : j < 8) :
+    qword (Op.lanes s.vg (pack fun _ => c) op (j / 2)) (j % 2) = (Op.term e op).eval (L j) c := by
   have hq : j % 2 < 2 := Nat.mod_lt _ (by decide)
-  have R (r : Nat) (hr : r < 32) : qword (lane w s.vg r (j / 2)) (j % 2) = (e r).eval (L j) c := by
-    rw [← qz_lane w s.vg r hj]; exact h r hr j hj
+  have R (r : Nat) (hr : r < 32) : qword (s.vg.vz (v r) (j / 2)) (j % 2) = (e r).eval (L j) c := h r hr j hj
   cases op <;> simp only [Op.ok, Bool.and_eq_true, decide_eq_true_eq] at ok <;>
     simp only [Op.lanes, Op.term, T.eval]
   · exact R _ ok.2
@@ -217,65 +144,81 @@ theorem op_val {w : Width} {L : Nat → Nat → BitVec 64} {c : BitVec 64} {e : 
   · exact qword_pack c _ hq
 
 /-- The round's instructions do what their terms say. -/
-theorem run_ops {w : Width} {L : Nat → Nat → BitVec 64} {c : BitVec 64} :
-    ∀ (ops : List Op) (e : Nat → T) (s : S), ops.all Op.ok = true → Holds w L c e s →
+theorem run_ops {L : Nat → Nat → BitVec 64} {c : BitVec 64} :
+    ∀ (ops : List Op) (e : Nat → T) (s : S), ops.all Op.ok = true → Holds L c e s →
       s.vg.load256 (s.vg.gpr .rsi) = some (pack fun _ => c) →
-      ∃ t tr, execBlock I (ops.map w.op) s = some (t, tr) ∧ Quiet s t ∧ Holds w L c (runT e ops) t
+      ∃ t tr, execBlock I (ops.map Op.instr) s = some (t, tr) ∧ Quiet s t ∧ Holds L c (runT e ops) t
   | [], e, s, _, h, _ => ⟨s, [], rfl, ⟨rfl, rfl, rfl⟩, h⟩
   | op :: ops, e, s, ok, h, hk => by
     simp only [List.all_cons, Bool.and_eq_true] at ok
-    have hx := exec_op w op s hk
-    have q := quiet_put w s (Op.dst op) (Op.lanes w s.vg (pack fun _ => c) op)
+    have hx := exec_op op s hk
+    have q := quiet_put s (Op.dst op) (Op.lanes s.vg (pack fun _ => c) op)
     have hd : Op.dst op < 32 := by
       have := ok.1
       cases op <;> simp only [Op.ok, Bool.and_eq_true, decide_eq_true_eq] at this <;> simp only [Op.dst] <;> omega
-    have h' : Holds w L c (set e (Op.dst op) (Op.term e op))
-        { s with vg := put w s.vg (Op.dst op) (Op.lanes w s.vg (pack fun _ => c) op) } := by
+    have h' : Holds L c (set e (Op.dst op) (Op.term e op))
+        { s with vg := put s.vg (Op.dst op) (Op.lanes s.vg (pack fun _ => c) op) } := by
       intro r hr j hj
-      rw [qz_put w s.vg hd hr _ hj]
+      rw [qz_put s.vg hd hr _ hj]
       simp only [set, Bool.cond_eq_ite, Nat.beq_eq]
       split
       · exact op_val h ok.1 hj
       · exact h r hr j hj
     have ho := q.other
     simp only [other, Prod.mk.injEq] at ho
-    have hg : (put w s.vg (Op.dst op) (Op.lanes w s.vg (pack fun _ => c) op)).gpr = s.vg.gpr := q.gpr
-    have hm : (put w s.vg (Op.dst op) (Op.lanes w s.vg (pack fun _ => c) op)).mem = s.vg.mem := q.mem
+    have hg : (put s.vg (Op.dst op) (Op.lanes s.vg (pack fun _ => c) op)).gpr = s.vg.gpr := q.gpr
+    have hm : (put s.vg (Op.dst op) (Op.lanes s.vg (pack fun _ => c) op)).mem = s.vg.mem := q.mem
     obtain ⟨t, tr, ht, q', hh⟩ := run_ops ops _ _ ok.2 h' (by
       rw [← hk]
       simp only [State.load256, hg, hm, ho.1, ho.2.1])
-    refine ⟨t, (Rind.X86_64.addrs (w.op op) s).map Leak.addr ++ tr, ?_,
+    refine ⟨t, (Rind.X86_64.addrs op.instr s).map Leak.addr ++ tr, ?_,
       ⟨q'.gpr.trans q.gpr, q'.mem.trans q.mem, q'.other.trans q.other⟩, hh⟩
     simp only [List.map_cons, execBlock, hx, ht, Option.map_some]
 
 /-! ## 24 rounds -/
 
 /-- State `j`'s lanes, after some rounds, in registers 0 to 24. -/
-def InRegs (w : Width) (L : Nat → List (BitVec 64)) (s : S) : Prop :=
-  ∀ k < 25, ∀ j < w.states, qz s.vg (v k) j = (L j)[k]!
+def InRegs (L : Nat → List (BitVec 64)) (s : S) : Prop :=
+  ∀ k < 25, ∀ j < 8, qz s.vg (v k) j = (L j)[k]!
 
 /-- After `j` rounds on the entry `e`'s states `S0`. -/
-structure Inv (w : Width) (e : S) (S0 : Nat → List (BitVec 64)) (j : Nat) (s : S) : Prop where
+structure Inv (e : S) (S0 : Nat → List (BitVec 64)) (j : Nat) (s : S) : Prop where
   gpr : ∀ r, r ∉ [.rax, .rsi] → s.vg.gpr r = e.vg.gpr r
   other : other s = other e
   mem : s.vg.mem = e.vg.mem
   rax : s.vg.gpr .rax = BitVec.ofNat 64 (24 - j)
-  rsi : s.vg.gpr .rsi = e.vg.gpr .rsi + BitVec.ofNat 64 (64 + 32 * j)
-  regs : InRegs w (fun i => keccak j (S0 i)) s
+  rsi : s.vg.gpr .rsi = e.vg.gpr .rsi + BitVec.ofNat 64 (32 * j)
+  regs : InRegs (fun i => keccak j (S0 i)) s
 
-theorem permute_pass {w : Width} {e s : S} {S0 : Nat → List (BitVec 64)} {dst : Nat} (he : PermutePre dst e)
-    (hS : ∀ i, (S0 i).length = 25) {j : Nat} (hj : j < 24) (h : Inv w e S0 j s) :
-    ∃ s' tr, Exec I (.block (pass w)) s tr s' ∧
-      Rind.X86_64.isa.eval (.vg .ne) s' = some (decide (j + 1 < 24)) ∧ Inv w e S0 (j + 1) s' := by
+theorem sub_rax (j : Nat) (hj : j < 24) :
+    (((BitVec.ofNat 64 (24 - j)).setWidth 32 - (1#32)).setWidth 64 = BitVec.ofNat 64 (23 - j)) ∧
+      ((((BitVec.ofNat 64 (24 - j)).setWidth 32 - (1#32)) == 0) = decide (j = 23)) := by
+  interval_cases j <;> decide
+
+theorem length_keccak (n : Nat) (l : List (BitVec 64)) (h : l.length = 25) : (keccak n l).length = 25 := by
+  cases n with
+  | zero => exact h
+  | succ n => simp [keccak, keccakRound, keccakRoundWith]
+
+theorem map_range_get (l : List (BitVec 64)) (h : l.length = 25) : (List.range 25).map (fun k => l[k]!) = l := by
+  apply List.ext_getElem (by simp [h])
+  intro n h₁ h₂
+  simp only [List.getElem_map, List.getElem_range]
+  exact getElem!_pos l n (by omega)
+
+theorem permute_pass {e s : S} {S0 : Nat → List (BitVec 64)} (he : PermutePre e)
+    (hS : ∀ i, (S0 i).length = 25) {j : Nat} (hj : j < 24) (h : Inv e S0 j s) :
+    ∃ s' tr, Exec I (.block pass) s tr s' ∧
+      Rind.X86_64.isa.eval (.vg .ne) s' = some (decide (j + 1 < 24)) ∧ Inv e S0 (j + 1) s' := by
   have ho := h.other
   simp only [keccakLanes.other, Prod.mk.injEq] at ho
   have hk : s.vg.load256 (s.vg.gpr .rsi) = some (pack fun _ => rcs j) := by
     have hin : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rsi) 32 := by
       rw [h.rsi, ho.1, he.rd]
-      exact inRegions_left (inRegions_sub (len := 832) ⟨_, List.mem_singleton_self _, by simp [Region.Contains]⟩ (by omega))
+      exact inRegions_left (inRegions_sub (len := 768) ⟨_, List.mem_singleton_self _, by simp [Region.Contains]⟩ (by omega))
     simp only [State.load256, hin, ↓reduceIte, Option.some.injEq]
-    rw [h.rsi, h.mem, show 64 + 32 * j = 8 * (8 + 4 * j) by omega, read_words he.table (by omega)]
-    exact rind.x86_64.keccakPermute.pack_congr fun i hi => rc_words j hj i hi
+    rw [h.rsi, h.mem]
+    exact read_rc he.table hj
   obtain ⟨t, tr, ht, q, hh⟩ := run_ops (L := fun i k => qz s.vg (v k) i) (c := rcs j) round .lane s round_ok
     (fun r _ i _ => rfl) hk
   obtain ⟨hrax, hzf⟩ := sub_rax j hj
@@ -319,91 +262,79 @@ theorem permute_pass {w : Width} {e s : S} {S0 : Nat → List (BitVec 64)} {dst 
 
 /-! ## The loads and stores -/
 
-/-- The buffers of the loads of `i` rows, and of the stores of `o`. -/
-def inBufs (w : Width) (i : Nat) : Bufs := ⟨.rdi, .rdi, w.states * i, 0⟩
-def outBufs (w : Width) (o : Nat) : Bufs := ⟨.rdi, .rdi, 0, w.states * o⟩
+/-- The buffers of the loads, and of the stores. -/
+def inBufs : Bufs := ⟨.rdi, .rdi, 200, 0⟩
+def outBufs : Bufs := ⟨.rdi, .rdi, 0, 200⟩
 
-/-- Whether the loads leave row `k` in register `k`, or zero from row `i`. -/
-def loaded (w : Width) (i : Nat) : Bool :=
-  match run (inBufs w i) keccakWords.init (loads w i) with
-  | some σ => (List.range 25).all fun k => (List.range w.states).all fun j =>
-      σ.reg (vi (v k)) j == if k < i then .src (w.states * k + j) else .zero
+/-- Whether the loads leave row `k` in register `k`. -/
+def loaded : Bool :=
+  match run inBufs keccakWords.init loads with
+  | some σ => (List.range 25).all fun k => (List.range 8).all fun j => σ.reg (vi (v k)) j == .src (8 * k + j)
   | none => false
 
 /-- Whether the stores write register `k` to row `k`. -/
-def stored (w : Width) (o : Nat) : Bool :=
-  match run (outBufs w o) keccakWords.init ((List.range o).map w.store) with
-  | some σ => (List.range o).all fun k => (List.range w.states).all fun j =>
-      σ.out (w.states * k + j) == some (.reg (vi (v k)) j)
+def stored : Bool :=
+  match run outBufs keccakWords.init stores with
+  | some σ => (List.range 25).all fun k => (List.range 8).all fun j =>
+      σ.out (8 * k + j) == some (.reg (vi (v k)) j)
   | none => false
 
-/-- The states at RDI, whose lanes from row `n` are zero. -/
-def states (w : Width) (n : Nat) (e : S) (j : Nat) : List (BitVec 64) :=
-  state (rows e.vg.mem (e.vg.gpr .rdi) w.states n) j
+set_option maxRecDepth 100000 in
+theorem loaded_checked : loaded = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem stored_checked : stored = true := by decide +kernel
 
-theorem length_states (w : Width) (n : Nat) (e : S) (j : Nat) : (states w n e j).length = 25 := by
-  simp [states, state]
+/-- The states at RDI. -/
+def states (e : S) (j : Nat) : List (BitVec 64) := state (rows e.vg.mem (e.vg.gpr .rdi) 8 25) j
 
-theorem states_get {w : Width} {n : Nat} {e : S} {j k : Nat} (hj : j < w.states) (hk : k < 25) :
-    (states w n e j)[k]! = if k < n then
-      e.vg.mem.readW (e.vg.gpr .rdi + BitVec.ofNat 64 (8 * (w.states * k + j))) 64 else 0 := by
-  have : (states w n e j)[k]! = ((rows e.vg.mem (e.vg.gpr .rdi) w.states n)[k]!)[j]! := by
+theorem length_states (e : S) (j : Nat) : (states e j).length = 25 := by simp [states, state]
+
+theorem states_get {e : S} {j k : Nat} (hj : j < 8) (hk : k < 25) :
+    (states e j)[k]! = e.vg.mem.readW (e.vg.gpr .rdi + BitVec.ofNat 64 (8 * (8 * k + j))) 64 := by
+  have : (states e j)[k]! = ((rows e.vg.mem (e.vg.gpr .rdi) 8 25)[k]!)[j]! := by
     simp [states, state, List.getElem!_eq_getElem?_getD, hk]
   rw [this]
-  split
-  · rename_i h; exact rows_get _ _ h hj
-  · rename_i h
-    rw [getElem!_neg _ k (by simp [rows]; omega)]
-    rfl
+  exact rows_get _ _ hk hj
 
-theorem small (w : Width) {n : Nat} (hn : n ≤ 25) : w.states * n < 2 ^ 32 := by
-  cases w <;> simp only [Width.states] <;> omega
-
-theorem setup {w : Width} {n : Nat} {e : S} (he : PermutePre (8 * (w.states * n)) e) (hn : n ≤ 25)
-    (h : loaded w n = true) :
-    ∃ s tr, execBlock I (loads w n ++ Rind.X86_64.KeccakLanes.enter) e = some (s, tr) ∧ Inv w e (states w n e) 0 s := by
+theorem setup {e : S} (he : PermutePre e) :
+    ∃ s tr, execBlock I (loads ++ [.vg (.mov32 .rax (.imm 24))]) e = some (s, tr) ∧ Inv e (states e) 0 s := by
+  have h := loaded_checked
   unfold loaded at h
   split at h
   · rename_i σ er
     simp only [List.all_eq_true, List.mem_range, beq_iff_eq] at h
-    have ctx : Ctx (inBufs w n) e := {
+    have ctx : Ctx inBufs e := {
       srcIn := fun _ => inRegions_right ⟨_, by rw [he.wr]; exact List.mem_singleton_self _, by simp [Region.Contains, inBufs]⟩
       dstIn := fun h => absurd h (by simp [inBufs])
       apart := fun x _ hy => by simp [Region.Contains, Bufs.dst, inBufs] at hy
-      small := ⟨small w hn, by simp [inBufs]⟩
-      notRax := by simp [inBufs] }
+      small := by decide
+      notRax := by decide }
     obtain ⟨t, tr, ht, R⟩ := run_sound ctx _ _ σ e (Rel.init _ e) er
-    let x := t.vg.gpr .rsi + (64#32).signExtend 64
-    let t₁ : S := { t with vg := (arithFlags t.vg x (2 ^ 64 ≤ (t.vg.gpr .rsi).toNat + ((64#32).signExtend 64).toNat)
-      (addOverflow (t.vg.gpr .rsi) ((64#32).signExtend 64) x)).setReg .rsi x }
-    let u : S := { t₁ with vg := t₁.vg.setReg32 .rax 24#32 }
     have key := R.eq
-    refine ⟨u, tr ++ ([] ++ []), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨{ t with vg := t.vg.setReg32 .rax 24#32 }, tr ++ [], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [rind.asm.execBlock_append, ht]; rfl
     · intro r hr
       simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
       rw [← R.gpr hr.1]
-      simp [u, t₁, State.setReg32, State.setReg, hr]
+      simp [State.setReg32, State.setReg, hr]
     · show keccakLanes.other t = _
       rw [← key]; rfl
     · funext a
       exact R.mem a (by simp [Region.Contains, Bufs.dst, inBufs])
-    · simp [u, State.setReg32, State.setReg]
-    · show x = _
-      simp only [x]
-      rw [R.gpr (by decide)]; rfl
+    · simp [State.setReg32, State.setReg]
+    · simp only [State.setReg32, State.setReg, reduceCtorEq, ↓reduceIte]
+      rw [R.gpr (by decide)]; simp
     · intro k hk j hj
-      show qz t.vg (v k) j = (states w n e j)[k]!
-      rw [R.reg _ j (by cases w <;> simp only [Width.states] at hj <;> omega), h k hk j hj, states_get hj hk]
-      split <;> rfl
+      show qz t.vg (v k) j = (states e j)[k]!
+      rw [R.reg _ j hj, h k hk j hj, states_get hj hk]
+      rfl
   · cases h
 
-theorem finish {w : Width} {n o : Nat} {e s : S} {S0 : Nat → List (BitVec 64)}
-    (he : PermutePre (8 * (w.states * n)) e) (hi : Inv w e S0 24 s) (ho : o ≤ n) (hn : n ≤ 25)
-    (h : stored w o = true) :
-    ∃ u tr, execBlock I (stores w o) s = some (u, tr) ∧ Frame [.rax, .rsi] (8 * (w.states * n)) e u ∧
-      ∀ k < o, (rows u.vg.mem (e.vg.gpr .rdi) w.states n)[k]! =
-        (List.range w.states).map fun j => (keccak 24 (S0 j))[k]! := by
+theorem finish {e s : S} {S0 : Nat → List (BitVec 64)} (he : PermutePre e) (hi : Inv e S0 24 s) :
+    ∃ u tr, execBlock I (stores ++ [.vg (.vop .vzeroupper)]) s = some (u, tr) ∧ Frame [.rax, .rsi] 1600 e u ∧
+      ∀ k < 25, (rows u.vg.mem (e.vg.gpr .rdi) 8 25)[k]! =
+        (List.range 8).map fun j => (keccak 24 (S0 j))[k]! := by
+  have h := stored_checked
   unfold stored at h
   split at h
   · rename_i σ er
@@ -411,18 +342,17 @@ theorem finish {w : Width} {n o : Nat} {e s : S} {S0 : Nat → List (BitVec 64)}
     have hdi : s.vg.gpr .rdi = e.vg.gpr .rdi := hi.gpr _ (by decide)
     have hoth := hi.other
     simp only [keccakLanes.other, Prod.mk.injEq] at hoth
-    have le : w.states * o ≤ w.states * n := Nat.mul_le_mul_left _ ho
-    have ctx : Ctx (outBufs w o) s := {
+    have ctx : Ctx outBufs s := {
       srcIn := fun h => absurd h (by simp [outBufs])
       dstIn := fun _ => ⟨_, by rw [hoth.2.1, he.wr]; exact List.mem_singleton_self _, by
-        simp only [Region.Contains, outBufs, hdi, BitVec.sub_self]; simp; exact le⟩
+        simp [Region.Contains, outBufs, hdi]⟩
       apart := fun x hx _ => by simp [Region.Contains, Bufs.src, outBufs] at hx
-      small := ⟨by simp [outBufs], small w (by omega)⟩
-      notRax := by simp [outBufs] }
+      small := by decide
+      notRax := by decide }
     obtain ⟨t, tr, ht, R⟩ := run_sound ctx _ _ σ s (Rel.init _ s) er
     have key := R.eq
     refine ⟨{ t with vg := { t.vg with ymmHi := fun _ => 0, zmmHi := fun _ => 0 } }, tr ++ [], ?_, ⟨?_, ?_, ?_⟩, ?_⟩
-    · rw [stores, rind.asm.execBlock_append, ht]; rfl
+    · rw [rind.asm.execBlock_append, ht]; rfl
     · intro r hr
       have := hr
       simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at this
@@ -433,76 +363,43 @@ theorem finish {w : Width} {n o : Nat} {e s : S} {S0 : Nat → List (BitVec 64)}
     · intro x hx
       have hx := hx _ (List.mem_singleton_self _)
       refine (R.mem x fun hc => hx ?_).trans (by rw [hi.mem])
-      simp only [Region.Contains, Bufs.dst, outBufs, hdi] at hc ⊢
-      omega
+      simpa only [Region.Contains, Bufs.dst, outBufs, hdi] using hc
     · intro k hk
-      rw [rows, List.getElem!_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (by omega)]
+      rw [rows, List.getElem!_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hk]
       simp only [Option.map_some, Option.getD_some]
       apply List.map_congr_left
       intro j hj
       have hj := List.mem_range.mp hj
       have hout := (R.out _ _ (h k hk j hj)).2
-      rw [show s.vg.gpr (outBufs w o).db = e.vg.gpr .rdi from hdi] at hout
+      rw [show s.vg.gpr outBufs.db = e.vg.gpr .rdi from hdi] at hout
       refine hout.trans ?_
       rw [W.eval, VG.Proof.Bignum.X86_64.Ifma.vreg_vi]
-      exact hi.regs k (by omega) j hj
+      exact hi.regs k hk j hj
   · cases h
 
-/-! ## The blocks -/
+/-! ## The block -/
 
-theorem prog_run (w : Width) {n o : Nat} (ho : o ≤ n) (hn : n ≤ 25) (hl : loaded w n = true) (hs : stored w o = true)
-    {e : S} (he : PermutePre (8 * (w.states * n)) e) :
-    ∃ tr u, Exec I (prog w n o) e tr u ∧ Permuted w.states n o e u := by
-  obtain ⟨s, tr₁, e₁, h₀⟩ := setup he hn hl
-  obtain ⟨t, tr₂, e₂, h₁⟩ := loop_run (Inv w e (states w n e)) (· < 24) (fun j => decide (j + 1 < 24))
-    (fun j s hi hj => permute_pass he (length_states w n e) hj hi) 23 0 s h₀ (fun i hi => by omega)
+theorem permute8_run {e : S} (he : PermutePre e) : ∃ tr u, Exec I permute8 e tr u ∧ Permuted e u := by
+  obtain ⟨s, tr₁, e₁, h₀⟩ := setup he
+  obtain ⟨t, tr₂, e₂, h₁⟩ := loop_run (Inv e (states e)) (· < 24) (fun j => decide (j + 1 < 24))
+    (fun j s hi hj => permute_pass he (length_states e) hj hi) 23 0 s h₀ (fun i hi => by omega)
     (fun i hi => by simp; omega) (by decide)
-  obtain ⟨u, tr₃, e₃, hf, hv⟩ := finish he h₁ ho hn hs
+  obtain ⟨u, tr₃, e₃, hf, hv⟩ := finish he h₁
   exact ⟨_, u, .seq (.block e₁) (.seq e₂ (.block e₃)), hf, hv⟩
 
 set_option maxRecDepth 100000 in
-theorem y_loaded : loaded .y 25 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem z_loaded : loaded .z 25 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem z_loaded17 : loaded .z 17 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem y_stored : stored .y 25 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem z_stored : stored .z 25 = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem z_stored4 : stored .z 4 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-theorem permute4_checked : (check [] permute4 entry).isSome = true := by decide +kernel
-set_option maxRecDepth 100000 in
 theorem permute8_checked : (check [] permute8 entry).isSome = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem absorb8_checked : (check [] absorb8 entry).isSome = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem initial_table (dst : Nat) : keccakPermute.words (initial 832 dst).vg.mem ((initial 832 dst).vg.gpr .rsi) =
-    keccakPermute.constants := by
-  show keccakPermute.words (initial 832 0).vg.mem 0 = _
+theorem initial_table (dst : Nat) :
+    words (initial 768 dst).vg.mem ((initial 768 dst).vg.gpr .rsi) = constants := by
+  show words (initial 768 0).vg.mem 0 = _
   decide +kernel
 
-theorem permute4_correct :
-    (∀ s, PermutePre 800 s → ∃ tr u, Exec I permute4 s tr u ∧ Permuted 4 25 25 s u) ∧
-      ConstantTime I (PermutePre 800) Public permute4 ∧ ∃ s, PermutePre 800 s :=
-  ⟨fun _ h => prog_run .y (by decide) (by decide) y_loaded y_stored h, ct permute4_checked _, _,
-    initial_pre (by decide) (by decide), initial_table _⟩
-
 theorem permute8_correct :
-    (∀ s, PermutePre 1600 s → ∃ tr u, Exec I permute8 s tr u ∧ Permuted 8 25 25 s u) ∧
-      ConstantTime I (PermutePre 1600) Public permute8 ∧ ∃ s, PermutePre 1600 s :=
-  ⟨fun _ h => prog_run .z (by decide) (by decide) z_loaded z_stored h, ct permute8_checked _, _,
-    initial_pre (by decide) (by decide), initial_table _⟩
-
-theorem absorb8_correct :
-    (∀ s, PermutePre 1088 s → ∃ tr u, Exec I absorb8 s tr u ∧ Permuted 8 17 4 s u) ∧
-      ConstantTime I (PermutePre 1088) Public absorb8 ∧ ∃ s, PermutePre 1088 s :=
-  ⟨fun _ h => prog_run .z (by decide) (by decide) z_loaded17 z_stored4 h, ct absorb8_checked _, _,
-    initial_pre (by decide) (by decide), initial_table _⟩
+    (∀ s, PermutePre s → ∃ tr u, Exec I permute8 s tr u ∧ Permuted s u) ∧
+      ConstantTime I PermutePre Public permute8 ∧ ∃ s, PermutePre s :=
+  ⟨fun _ => permute8_run, ct permute8_checked _, _, initial_pre (by decide) (by decide), initial_table _⟩
 
 /-- info: 'rind.x86_64.keccakLanes.permute8_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

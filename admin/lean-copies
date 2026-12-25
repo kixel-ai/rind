@@ -11,7 +11,7 @@ mode=${1:-}
 
 # Copies admin/prove no longer writes, which an older checkout may still hold
 # and Lake would build. The aarch64 backend proves the scalar Poly1305 directly
-# rather than copying x86_64's proofs, and rind dropped Argon2id.
+# rather than copying x86_64's proofs, and rind dropped Argon2id and SLH-DSA.
 retired=(
     proofs/Rind/Aarch64/Poly1305Fold.lean
     proofs/Rind/Aarch64/Poly1305Init.lean
@@ -20,6 +20,7 @@ retired=(
     proofs/Rind/Aarch64/Poly1305Setup.lean
     proofs/Rind/Aarch64/Poly1305Update.lean
     proofs/Rind/Argon2/CtEqual.lean
+    proofs/Rind/{Aarch64,Armv7,Portable}/{SlhDsa*,SlhDsa/*External}.lean
 )
 
 if [[ $mode == --clean ]]; then
@@ -30,12 +31,12 @@ if [[ $mode == --clean ]]; then
         # rule happens to match it. Retired names are owned by this manifest
         # even after their ignore entries were removed.
         git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 && continue
-        grep -q -- '^namespace rind\.' "$path" || continue
+        grep -qE -- '^(namespace rind\.|public import Rind\.)' "$path" || continue
         printf 'admin/lean-copies: removing stale generated copy %s\n' "$path" >&2
         rm -f -- "$path"
     done
 
-    for path in proofs/Rind/{Argon2,Argon2Avx2,Argon2Neon,Argon2Ssse3,Argon2Avx512,Sha256x8Ops}/{Funs,Types}.lean; do
+    for path in proofs/Rind/{Argon2,Argon2Avx2,Argon2Neon,Argon2Ssse3,Argon2Avx512,Sha256x8Ops,{X86_64,Aarch64,Armv7,Portable}/SlhDsa}/{Funs,Types,Kernels}.lean; do
         [[ -f $path && ! -L $path ]] || continue
         git check-ignore --quiet -- "$path" || continue
         git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 && continue
@@ -78,10 +79,6 @@ Rind.Portable.MlDsa.TypesExternal Rind.Armv7.MlDsa.TypesExternal
 Rind.Portable.MlDsa.AssemblyExternal Rind.Armv7.MlDsa.AssemblyExternal
 Rind.Portable.MlDsaRoutines Rind.Armv7.MlDsaRoutines
 Rind.Armv7.CtrBlocks Rind.Aarch64.CtrBlocks
-Rind.Aarch64.SlhDsaGlue Rind.Portable.SlhDsaGlue
-Rind.Aarch64.SlhDsaGlueSpec Rind.Portable.SlhDsaGlueSpec
-Rind.Aarch64.SlhDsaGlue Rind.Armv7.SlhDsaGlue
-Rind.Aarch64.SlhDsaGlueSpec Rind.Armv7.SlhDsaGlueSpec
 Rind.Portable.Sha1Compress Rind.Mcu.Sha1Compress
 Rind.Portable.Sha256Compress Rind.Mcu.Sha256Compress
 Rind.Portable.CtEqual Rind.Mcu.CtEqual
