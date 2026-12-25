@@ -35,6 +35,11 @@ example {α} [Layout α] (d : CallDesc α) : d.stack ≠ 8 := fun h => by simpa 
 example {α} [Layout α] (d : CallDesc α) (a b : List (BitVec 8)) : d.statics ≠ [("K", a), ("K", b)] := fun h => by
   simpa [h] using d.symbols
 
+-- The stack and buffers must fit below the address a description says they end at.
+example {α} [Layout α] (d : CallDesc α) : d.limit ≠ some d.stack := fun h => by
+  have := d.below _ h
+  omega
+
 abbrev code (c : VG.Prog asm.I) : ArmPilot.Routine.Object := c
 
 -- The linker must resolve a symbol's address, to a static the description

@@ -4,5 +4,4 @@
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Mcu`: `WordCast`
-- `Mcu/Rsa`: `FunsExternal`
+- `Mcu`: `FunsExternal`, `WordCast`

@@ -49,21 +49,23 @@ def CallDesc.linked : Operands (String ⊕ Reg) α where
     · simpa [Function.comp_def] using d.regs.map Sum.inr_injective
     · simp [List.disjoint_left]
   fits := by
-    have near := d.near
+    have fits := d.fits
     have room := d.room
     have sizes : ((d.tables.map (Prod.map (Sum.inl (β := Reg)) id)).map (·.2.room)).sum =
         (d.statics.map (·.2.length)).sum := by simp [tables, Function.comp_def, Arg.room]
     have rooms : ((d.args.map (Prod.map (Sum.inr (α := String)) id)).map (·.2.room)).sum =
         (d.args.map (·.2.room)).sum := by simp [Function.comp_def]
     rw [List.map_append, List.sum_append, sizes, rooms]
-    omega
+    rcases d.near with none | near
+    · simpa [none] using fits
+    · omega
   onto m g := by
     obtain ⟨r, h⟩ := d.onto m (g ∘ .inr)
     exact ⟨r, h.trans (congrArg _ (d.refMuts_linked g).symm)⟩
 
 theorem held_satisfiable : ∃ g m syms, Held d g (BitVec.ofNat 64 d.stack) m syms ∧
     ∀ s, d.statics.any (·.1 == s) → (syms s).toNat ≤ 2 ^ 31 := by
-  obtain ⟨g, m, ⟨args, owned, shared⟩, -, near⟩ := d.linked.passed_near
+  obtain ⟨g, m, ⟨args, owned, shared⟩, near⟩ := d.linked.passed_near
   have reads : refs d.linked.args g = refs d.tables (g ∘ .inl) ++ refs d.args (g ∘ .inr) := by
     rw [← refs_map Sum.inl, ← refs_map Sum.inr, refs, CallDesc.linked, List.filterMap_append]
     rfl
@@ -71,21 +73,27 @@ theorem held_satisfiable : ∃ g m syms, Held d g (BitVec.ofNat 64 d.stack) m sy
     congrArg _ (d.refMuts_linked g)
   rw [reads] at shared
   rw [own] at owned shared
-  refine ⟨g ∘ .inr, m, g ∘ .inl, ⟨⟨fun a ha => ?_, owned, fun r hr => ?_⟩, ?_, fun t ht => ?_, fun r hr => ?_⟩, ?_⟩
+  refine ⟨g ∘ .inr, m, g ∘ .inl, ⟨⟨fun a ha => ?_, owned, fun r hr => ?_⟩, ?_, fun t ht => ?_, fun r hr => ?_,
+    fun l hl r hr => ?_⟩, ?_⟩
   · exact args (Prod.map .inr id a) (List.mem_append_right _ (List.mem_map_of_mem ha))
   · exact shared r (List.mem_append_right _ hr)
-  · have := d.near
-    have := d.aligned
+  · have := d.aligned
+    have := d.fits.1
     rw [BitVec.toNat_ofNat]
     omega
   · exact args (Prod.map .inl id t) (List.mem_append_left _ (List.mem_map_of_mem ht))
   · exact shared r (List.mem_append_left _ hr)
+  · refine lt_of_le_of_lt (near d.linked.args [] (List.append_nil _).symm r ?_) (lt_of_eq_of_lt ?_ (d.below l hl))
+    · rw [reads, CallDesc.linked, d.refMuts_linked]
+      rcases List.mem_append.mp hr with hr | hr <;> simp [hr]
+    · simp [CallDesc.linked, CallDesc.tables, Function.comp_def, Arg.room, Nat.add_assoc]
   · intro s h
     obtain ⟨⟨s, bs⟩, hs, e⟩ := List.any_eq_true.mp h
     obtain rfl := eq_of_beq e
     have := near _ _ rfl ⟨g (.inl s), bs.length⟩ (List.mem_append_left _ (List.mem_filterMap.mpr
       ⟨(.inl s, .ref bs), List.mem_map.mpr ⟨(s, .ref bs), List.mem_map.mpr ⟨_, hs, rfl⟩, rfl⟩, rfl⟩))
-    refine this.trans (le_trans (le_of_eq ?_) d.near)
+    have reach := d.near.resolve_left (List.ne_nil_of_mem hs)
+    refine (Nat.le_add_right _ _).trans (this.trans (le_trans (le_of_eq ?_) reach))
     simp [CallDesc.linked, CallDesc.tables, Function.comp_def, Arg.room]
 
 /-- A machine loaded with the code is in an entry state. -/
@@ -111,6 +119,16 @@ theorem sailBlock_possible {rust : Aeneas.Std.Result α} {code : Prog I} {loads 
       RindRelated s a ∧ s.vg.syms = im.symbols) ∧ ∀ s u, ∃ r, (d.sailBlock rust code loads).output s u r := by
   obtain ⟨s, entry, loaded, rel⟩ := entry_satisfiable d loads
   exact ⟨⟨s, entry, _, _, loaded, rel, rfl⟩, fun _ _ => d.returned_satisfiable _ _⟩
+
+theorem sailBlockUsize_possible {d : CallDesc Unit} {rust : Aeneas.Std.Result Aeneas.Std.Usize} {code : Prog I}
+    {reg : AArch64.Reg} {loads : Loads (inlineObject code) d.statics} :
+    (∃ s, (d.sailBlockUsize rust code reg loads).entry s ∧ ∃ im a, LoadedCode im (inlineObject code) a.pc ∧
+      RindRelated s a ∧ s.vg.syms = im.symbols) ∧ ∀ s u, ∃ r, (d.sailBlockUsize rust code reg loads).output s u r := by
+  obtain ⟨s, entry, loaded, rel⟩ := entry_satisfiable d loads
+  refine ⟨⟨s, entry, _, _, loaded, rel, rfl⟩, fun _ u => ?_⟩
+  by_cases zero : u.vg.gpr reg = 0
+  · exact ⟨0#usize, iff_of_true rfl zero⟩
+  · exact ⟨1#usize, iff_of_false (by simp) zero⟩
 
 theorem words_possible {rust : Aeneas.Std.Result α} {code : Object} {loads : Loads code d.statics} {abi} :
     (∃ s, (d.words rust code loads abi).entry s ∧ LoadedCode s.image code s.cpu.pc) ∧

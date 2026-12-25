@@ -99,7 +99,7 @@ theorem keystream_inputOf (key : Std.Array U32 8#usize) (cn : Std.Array U32 4#us
     (List.zipWith (· + ·) (chacha20.innerBlock^[10] ((inputOf key cn c).map (·.bv)))
         ((inputOf key cn c).map (·.bv))).flatMap BitVec.toLEBytes =
       chacha20.block (wordBytes key.val) c.bv (wordBytes (cn.val.drop 1)) := by
-  simp only [inputOf, chacha20.block, rind.exec.iterate_eq, rind.exec.bytesLE_eq, wordBytes, vg.words_flatMap, List.map_append, SIGMA_bv,
+  simp only [inputOf, chacha20.block, chacha20.init, chacha20.rounds, rind.exec.iterate_eq, rind.exec.bytesLE_eq, wordBytes, vg.words_flatMap, List.map_append, SIGMA_bv,
     List.map_cons, List.append_assoc, List.cons_append, List.nil_append]
 
 theorem length_inputOf (key : Std.Array U32 8#usize) (cn : Std.Array U32 4#usize) (c : U32) :

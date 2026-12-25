@@ -130,13 +130,19 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   ECDH and SEC 1 points on P-256, with Mathlib's group of points for its
   projective formulas. `Rind/X86_64/P256Hacl.lean` proves the encodings and ECDH
   the P-256 theorems state equal to it.
+- That `Rind/AfpSec1.lean` transliterates the point encodings, key pairs, ECDH
+  and ECDSA of the Archive of Formal Proofs'
+  [`SEC1v2_0.thy`](https://github.com/isabelle-prover/mirror-afp-devel/blob/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys/Crypto_Standards/SEC1v2_0.thy),
+  with the number, curve and root definitions they use, for P-384 and P-521.
+  `Rind/X86_64/NistAfp.lean` proves what those curves' theorems state equal to it.
 - That `Rind/HaclRfc8439.lean` transliterates HACL*'s
   `Spec.Chacha20.fst`, `Spec.Poly1305.fst`, and `Spec.Chacha20Poly1305.fst`
   at commit [f557259007db9933442dde10aa995c1b00bd3446](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446),
   including its `Lib.ByteSequence` little-endian conversions; that
-  `Rind/Spec.lean`'s remaining ChaCha20 header-protection mask, HChaCha20 and
-  XChaCha20-Poly1305 transliterate RFC 9001 and draft-irtf-cfrg-xchacha-03,
-  its ECDSA FIPS 186-5, and
+  `Rind/Exec/ChaCha.lean`'s `headerProtectionMask`, `hchacha20` and `xchacha`,
+  each a line or two that `Rind/HaclRfc8439.lean` also states over those
+  functions, transliterate RFC 9001 and draft-irtf-cfrg-xchacha-03, which HACL*
+  does not specify; that `Rind/Spec.lean`'s ECDSA transliterates FIPS 186-5, and
   `Rind/Ed25519.lean` transliterates the HOL Light group and s2n-bignum's
   encoding and decoding of edwards25519 points, whose `ed25519_decode` picks
   by Hilbert's choice as Lean's `Classical.epsilon` does. `Rind/HaclEd25519.lean`
@@ -167,9 +173,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   same. `admin/avx512-vectors.rs` does the same for the
   AVX-512, VAES, and VPCLMULQDQ ones, committed as
   `Rind/X86_64/Avx512Vectors.lean`; `admin/prove` reruns it only on a CPU
-  with those features, and fails if the output changed. The eight-way ML-KEM
-  sampler's come last, after a marker line, and also need VBMI and VBMI2;
-  without those, `admin/prove` compares through the marker. The AES models
+  with those features, and fails if the output changed. The AES models
   run the S-box and `MixColumns` as FIPS 197 computes them, bodies Lean
   evaluates while proofs keep the two opaque. All are tested on hardware,
   none under an emulator; `admin/prove` fails on a `core.core_arch` model it
@@ -189,13 +193,14 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `admin/prove vg` checks against the CPU, and rind's extension of them in
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
   vg` checks the same way and `admin/prove lean` against the bytes rind's
-  Linux build emits. On aarch64 only the contracts of VG's AES-GCM and ML-KEM
+  Linux build emits. On aarch64 only the contracts of VG's ML-KEM
   routines, and constant-time theorems over VG's programs and rind's, read these
   models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak and
-  SHA-256, mixed additions and 16-byte comparison, and aarch64's P-521 select,
-  AES instructions, SHA-1 and SHA-256, one rule per target for how Rust enters
-  assembly, what it relies on afterwards and how it reads the result:
+  SHA-256, and aarch64's P-521 select, AES instructions, SHA-1, SHA-256, RSA
+  products and Argon2 compressors, and both targets' mixed additions and 16-byte
+  comparison, one rule per target for how Rust enters assembly, what it relies on
+  afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
   `Rind/X86_64/SysV.lean` or `Rind/Aarch64/Aapcs64.lean`. Also
   `admin/assembly-wrapper-bindings`, which describes each call from its Rust
@@ -204,7 +209,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   machine loaded with the code represents some entry of each call on Arm's Sail
   model. Without one, `SailRun`, `MachineRun` and `SailBlock` would hold
   vacuously. So no such rule is vacuous.
-- For VG's aarch64 routines other than AES-GCM and ML-KEM, `Rind/CallDesc.lean`
+- For VG's aarch64 routines other than ML-KEM's, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
   routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
   proves that every call their rules admit has an entry state and a result. They cover a
@@ -222,9 +227,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
   its ABI register and wrapper argument to the Lean generator. For x86_64 aws-lc P-256
   it checks that both RDI and RSI receive the mutable Jacobian pointer
-  and RDX receives the affine pointer. The statements
-  for `bn_mulx4x_mont` and `chacha20_ctr32_ssse3_4x` take `LinuxBuild`.
-  For the remaining
+  and RDX receives the affine pointer. The statement
+  for `bn_mulx4x_mont` takes `LinuxBuild`. For the remaining
   wrappers, `admin/apple-bytes` checks the Apple assembly against the
   GNU/Linux build where present. Apple omits scalar SHA-256.
   On other non-Apple AArch64 targets, the contract relies
@@ -277,6 +281,7 @@ sail-arm and SymCrypt.
 | fiat-crypto | MIT | [67316f05d771](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd), `admin/import-fiat` | 1 of 20 approved; 9 of 20 merged by another maintainer (`JasonGross`, `andres-erbsen`) |
 | aws-lc-verification | AWS | [797302470c17](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80), `admin/import-proof-quotes` | 20 of 20 approved (`andrewhop`, `justsmth`, `torben-hansen`) |
 | SymCrypt | Microsoft | [c2e575ace0ea](https://github.com/microsoft/SymCrypt/tree/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be), each file's header, and its digest in `admin/lean_foundations.py` | Microsoft reviews it internally: its commits name a merged pull request GitHub does not have |
+| Archive of Formal Proofs, only `Crypto_Standards` and `Elliptic_Curves_Group_Law` | Its editors | [0e7ecfb4006a](https://github.com/isabelle-prover/mirror-afp-devel/tree/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys), `proofs/Rind/AfpSec1.lean`'s header | Its [named editors](https://www.isa-afp.org/about/) referee submissions but publish no review record; accepted by the maintainer at this commit only, 2026-12-24 |
 
 [nanoda](https://github.com/kixel-ai/nanoda) and
 [con-leche](https://github.com/leanprover/con-leche) recheck the Lean proofs on
