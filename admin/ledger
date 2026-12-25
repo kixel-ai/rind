@@ -554,9 +554,9 @@ def render():
         row("unaudited", "Rust calls to Lean-verified assembly", listed,
                     "Audit each closed family separately on this architecture, including entry layouts, "
                     "permitted changes and readback"
-                    + f", which `CallDesc` and `{'X86_64/SysV' if arch == 'X86_64' else 'Aarch64/Aapcs64'}` state once "
-                    "for every described call"
-                    + (", and `Aarch64/VgCallLayout` for the `vg*` families" if arch == "Aarch64" else "") +
+                    + (", which `CallDesc` and `X86_64/SysV` state once for every described call" if arch == "X86_64" else
+                       ", which `CallDesc`, `Aarch64/Aapcs64` and `Aarch64/Machine` state once for every described call, "
+                       "over its words in `Aarch64/Release`, and `Aarch64/VgCallLayout` for the `vg*` families") +
                     ". Review the manual extern mappings in `Abi` against Rust. "
                     "`admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands "
                     "and program registrations and checks those in `VgLinked` against Rust calls, VG signatures "
