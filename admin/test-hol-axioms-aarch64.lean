@@ -32,34 +32,30 @@ open abi aapcs64
 example {α} [Layout α] (d : CallDesc α) : d.stack ≠ 8 := fun h => by simpa [h] using d.aligned
 
 -- Two of a routine's statics are two symbols, so no address reads as both.
-example {α} [Layout α] (d : CallDesc α) (a b : List (BitVec 8)) : d.statics ≠ [("K", a), ("K", b)] := fun h => by
+example {α} [Layout α] (d : CallDesc α) (a b : List (BitVec 8)) : d.statics ≠ [⟨"K", a, 1⟩, ⟨"K", b, 1⟩] := fun h => by
   simpa [h] using d.symbols
 
--- The stack and buffers must fit below the address a description says they end at.
-example {α} [Layout α] (d : CallDesc α) : d.limit ≠ some d.stack := fun h => by
-  have := d.below _ h
+-- The stack and buffers must fit below the end of memory, which no Rust object reaches.
+example {α} [Layout α] (d : CallDesc α) : d.stack ≠ 2 ^ 64 - 2 ^ 31 := fun h => by
+  have := d.room
   omega
 
-abbrev code (c : VG.Prog asm.I) : ArmPilot.Routine.Object := c
+def table : Static := { symbol := "TABLE", bytes := [] }
 
--- The linker must resolve a symbol's address, to a static the description
--- names, and a call. The same holds of an inline block.
-example : ¬ Loads (code (.block [.vg (.adrSym .x0 "TABLE")])) [] := by decide +kernel
-example : ¬ Loads (code (.block [.vg (.adrSym .x0 "TABLE")])) [("OTHER", [])] := by decide +kernel
-example : ¬ Loads (code (.call "helper" (.block []))) [] := by decide +kernel
-example : Loads (code (.block [])) [] := by decide +kernel
-open ArmPilot.Routine in
-example : ¬ Loads (inlineObject (.block [.vg (.adrSym .x0 "TABLE")])) [] := by decide +kernel
-open ArmPilot.Routine in
-example : ¬ Loads (inlineObject (.call "helper" (.block []))) [] := by decide +kernel
+-- The linker must resolve every address, to a static the description names or a callee.
+example : ¬ Linkable { body := [.address 0 "TABLE" 0] } [] := by decide +kernel
+example : ¬ Linkable { body := [.address 0 "OTHER" 0] } [table] := by decide +kernel
+example : Linkable { body := [.address 0 "TABLE" 0] } [table] := by decide +kernel
 
--- An inline block has no RET, so it is no function, and a function is no block.
-/-- error: rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4 is not a function on Arm's Sail model -/
-#guard_msgs in
-example := registered_sail_program% "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4"
-/-- error: rind::low::aarch64::bignum_point_select::bignum_aff_point_select_p521_neon is not an inline block on Arm's Sail model -/
-#guard_msgs in
-example := registered_sail_block% "rind::low::aarch64::bignum_point_select::bignum_aff_point_select_p521_neon"
+-- It must resolve every call, to a callee, from the routine or from another callee.
+example : ¬ Linkable { body := [.call "helper"] } [] := by decide +kernel
+example : ¬ Linkable { body := [.call "TABLE"] } [table] := by decide +kernel
+example : ¬ Linkable { body := [.call "helper"], callees := [("helper", [.call "other"])] } [] := by decide +kernel
+example : Linkable { body := [.call "helper"], callees := [("helper", [.words [0xd65f03c0]])] } [] := by decide +kernel
+
+-- A callee has one body, and no static has its address.
+example : ¬ Linkable { body := [], callees := [("helper", []), ("helper", [])] } [] := by decide +kernel
+example : ¬ Linkable { body := [], callees := [("TABLE", [])] } [table] := by decide +kernel
 
 end
 

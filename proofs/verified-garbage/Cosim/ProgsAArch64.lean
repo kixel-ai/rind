@@ -46,10 +46,7 @@ def pbkdf2 (hash family suffix : String) (p : MdStream.AArch64.Params)
     hmacInitAnyN := "vg_hmac_" ++ hash ++ "_init_any_scratch" ++ suffix }
 
 def aarch64Routines : List (String × Prog AArch64.isa) :=
-  [("vg_aes_gcm_seal_contiguous_prepared_aes", aesGcmSealPrepared),
-   ("vg_aes_gcm_open_prepared_aes", aesGcmOpenPrepared),
-   ("vg_aes_gcm_prepare_aes", aesGcmPrepare),
-   ("vg_chacha20_init", ChaCha20.AArch64.Fn.init),
+  [("vg_chacha20_init", ChaCha20.AArch64.Fn.init),
    ("vg_chacha20_apply_neon", ChaCha20.AArch64.Fn.apply .neon),
    ("vg_chacha20_apply_sve2", ChaCha20.AArch64.Fn.apply .sve2),
    ("vg_chacha20_poly1305_seal_sve2", chacha20Poly1305SealSve2),

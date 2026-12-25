@@ -7,15 +7,17 @@
 (* them.                                                                     *)
 (* ========================================================================= *)
 
-(* Both asm! blocks in rind's low::x86_64::sha256, sha256_compress_blocks_shaext
-   and sha256_finish_shaext, compress each block with the one rounds! body,
-   LLVM's output of the SHA extensions' intrinsics Graviola wrote, which they
-   hold at 0x52 and 0x6a. SHA256_SHAEXT_ROUNDS_CORRECT proves it once: from
+(* The asm! block in rind's low::x86_64::sha256::sha256_finish_shaext
+   compresses each block with the rounds! body, LLVM's output of the SHA
+   extensions' intrinsics Graviola wrote, which it holds at 0x6a and runs
+   both over the message's blocks and over the padded ones.
+   SHA256_SHAEXT_ROUNDS_CORRECT proves it once: from
    the block's 16 words, byte-swapped, in xmm14, xmm15, xmm1, and xmm12, the
    byte-swap mask in xmm4, K at rcx, and a state as the SHA extensions hold
    it, ABEF in xmm11 and CDGH in xmm10, it leaves there s2n-bignum's FIPS
-   180-4 sha256_block of them. Each block's proof checks that its bytes hold
-   these and applies the theorem where they run.
+   180-4 sha256_block of them. The finish's proof checks that its bytes hold
+   these and applies the theorem where they run. The compression's block runs
+   the same body, which proofs/Rind/X86_64/Sha256ShaextAsm.lean proves.
 
    The proof steps the 148 instructions symbolically, as awslabs/s2n-bignum
    pull request #450 does aws-lc's routine on the same instructions, on the
@@ -342,15 +344,6 @@ let SHA256_QUAD_NESTED = prove
        ((word_join:int32->64 word->96 word) c ((word_join:int32->int32->int64) b a))`,
   REWRITE_TAC[sha256_quad] THEN CONV_TAC WORD_BLAST);;
 
-let SHA256_QUAD_INJ = prove
- (`!a b c d x y z w:int32.
-     sha256_quad a b c d = sha256_quad x y z w <=> a = x /\ b = y /\ c = z /\ d = w`,
-  REPEAT GEN_TAC THEN EQ_TAC THEN SIMP_TAC[] THEN
-  DISCH_THEN(fun th -> MAP_EVERY (fun p ->
-    MP_TAC(AP_TERM (subst [p,`p:num#num`] `\q:int128. (word_subword q p:int32)`) th))
-    [`0,32`; `32,32`; `64,32`; `96,32`]) THEN
-  REWRITE_TAC[SHA256_QUAD_SUBWORDS] THEN SIMP_TAC[]);;
-
 (* A word's bytes, as PSHUFB with the mask moves them. *)
 let SHA256_BYTES_REVERSED = prove
  (`!x:int32.
@@ -648,15 +641,6 @@ let SHA256_READ_QUAD = prove
               CONJUNCT1(CONJUNCT2(CONJUNCT2 READ_MEMORY_BYTESIZED_SPLIT))] THEN
   REWRITE_TAC[sha256_quad; GSYM WORD_ADD_ASSOC; GSYM WORD_ADD] THEN
   CONV_TAC(DEPTH_CONV NUM_ADD_CONV) THEN REWRITE_TAC[]);;
-
-let SHA256_READ_QUAD_SPLIT = prove
- (`!a s x0 x1 x2 x3.
-     read (memory :> bytes128 a) s = sha256_quad x0 x1 x2 x3
-     ==> read (memory :> bytes32 a) s = x0 /\
-         read (memory :> bytes32 (word_add a (word 4))) s = x1 /\
-         read (memory :> bytes32 (word_add a (word 8))) s = x2 /\
-         read (memory :> bytes32 (word_add a (word 12))) s = x3`,
-  REWRITE_TAC[SHA256_READ_QUAD; SHA256_QUAD_INJ]);;
 
 (* The memory M holds K at k, and from data n blocks, m 0 to m (n - 1), each
    word big-endian. *)

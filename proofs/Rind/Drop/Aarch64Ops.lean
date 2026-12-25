@@ -799,7 +799,7 @@ theorem zero_bytes {im : Image} {a : Machine} (load : LoadedCode im Zero.prog a.
   have gpr (r : AArch64.Reg) (h : r ∈ AArch64.preserved) : t.vg.gpr r = (stateOf im a).vg.gpr r := by
     simpa only [ite_eq_left h] using congrFun gpr r
   have link := gpr .x30 (by decide)
-  obtain ⟨pcs, z, path, rz, pc⟩ :=
+  obtain ⟨pcs, z, path, rz, pc, -⟩ :=
     sailRun (by decide +kernel) (by decide +kernel) (by decide +kernel) run link load rel rfl
   refine ⟨pcs, z, path, ⟨pc, rz.sp.trans sp, fun r lo hi => ?_, fun r lo hi => ?_⟩, rz.mem.trans mem⟩
   · have x (q : AArch64.Reg) (h : q ∈ AArch64.preserved) (e : q.index = r) : z.x r = a.x r := by
