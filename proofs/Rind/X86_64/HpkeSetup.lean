@@ -742,6 +742,7 @@ theorem xwing_bad_length (key : high.kem.Impl.DecapsulationKey XWingApi.xwing)
       r = .Err (.KeyRejected .WrongLength) ⦄ := by
   apply pq_bad_length (.xwing key)
   simpa only [ite_eq_right hn] using XWing.ciphertext_new XWingApi.mlkem wire
+
 /-- The serialized scalar is little-endian on X25519 and big-endian on NIST curves. -/
 def ScalarOf (k : high.agreement.Private) (b : List U8) : Prop :=
   match k with

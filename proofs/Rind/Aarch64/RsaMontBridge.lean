@@ -8,7 +8,7 @@ public import Rind.Aarch64.BnMulMontJoin
 /-! The generic call rule gives the proof of aws-lc's Montgomery product its
 entry state and turns the numbers it leaves in memory into Rust's. -/
 
-open Aeneas Aeneas.Std Result VG VG.AArch64 ArmPilot.Routine rind.abi rind.mont rind.aarch64.aapcs64
+open Aeneas Aeneas.Std Result VG VG.AArch64 ArmPilot.Routine rind.abi rind.mont rind.aarch64.model
 open rind.aarch64.bn (args seen words arr DispatchPre bn_mul_mont_sail)
 open rind.spec hiding words
 namespace rind.aarch64.montCall
@@ -27,11 +27,11 @@ theorem held {m : Mem} {p : Addr} {n k : Nat} {xs : Slice U64} (h : memoryBytes 
   subst len
   exact value fun i hi => read_words h i hi
 
-theorem product {z x y m : Slice U64} {n0 : U64} {d : CallDesc (Slice U64)} {rust : Result (Slice U64)} {loads keeps}
-    (sound : abi.Sound (d.words rust Mont.object loads keeps))
+theorem product {z x y m : Slice U64} {n0 : U64} {d : CallDesc (Slice U64)} {rust : Result (Slice U64)}
+    (sound : abi.Sound (d.words rust Mont.object))
     (operands : d.args = [(.x0, .refMut (bytes z)), (.x1, .ref (bytes x)), (.x2, .ref (bytes y)), (.x3, .ref (bytes m)),
       (.x4, .ref (bytes n0) 8), (.x5, .imm (BitVec.ofNat 64 m.length))])
-    (stack : d.stack = 16 * m.length + 128) (limit : d.limit = some (2 ^ 64))
+    (stack : d.stack = 16 * m.length + 128)
     (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
     (hk : 2 ≤ m.length) (hw : m.length < 2 ^ 58) (inverse : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0) :
     rust ⦃ r => r.length = z.length ∧
@@ -51,7 +51,7 @@ theorem product {z x y m : Slice U64} {n0 : U64} {d : CallDesc (Slice U64)} {rus
     rw [Operands.owned, writes, stack]
   rw [own] at apart shared
   rw [reads] at shared
-  rw [reads, writes, limit] at below
+  rw [reads, writes] at below
   rw [operands] at regs
   simp only [List.forall_mem_cons, Arg.At] at regs
   obtain ⟨-, ⟨mx, -⟩, ⟨my, -⟩, ⟨mm, -⟩, ⟨mi, -⟩, count, -⟩ := regs
@@ -63,7 +63,7 @@ theorem product {z x y m : Slice U64} {n0 : U64} {d : CallDesc (Slice U64)} {rus
     exact Nat.mod_eq_of_lt (by omega)
   have self (p : Addr) (n : Nat) : (⟨p, n⟩ : Region).Contains p n := by simp [Region.Contains]
   have fits {r : Region} (h : r ∈ [arr (gpr .x1) k, arr (gpr .x2) k, arr (gpr .x3) k, arr (gpr .x4) 1]) :
-      r.base.toNat + r.len < 2 ^ 64 := below _ rfl r (List.mem_append_left _ h)
+      r.base.toNat + r.len < 2 ^ 64 := below r (List.mem_append_left _ h)
   have clear {r : Region} (h : r ∈ [arr (gpr .x1) k, arr (gpr .x2) k, arr (gpr .x3) k, arr (gpr .x4) 1]) :
       Region.Disjoint ⟨s.cpu.sp - BitVec.ofNat 64 (16 * k + 128), 16 * k + 128⟩ r ∧ (arr (gpr .x0) k).Disjoint r :=
     ⟨(shared r h _ (.head _)).symm, (shared r h _ (.tail _ (.head _))).symm⟩
@@ -119,6 +119,12 @@ theorem product {z x y m : Slice U64} {n0 : U64} {d : CallDesc (Slice U64)} {rus
   rw [← vx, ← vy, ← vm] at small ⊢
   exact vr.symm.trans (out small)
 
+theorem released : object release.mont.bn_mul_mont.body = Mont.object := by
+  have words : (object release.mont.bn_mul_mont.body).emitted = Rind.AArch64.BnMulMont.code.map (·, []) := by
+    decide +kernel
+  unfold Mont.object
+  exact congrArg Object.mk words
+
 /-- `bn_mul_mont`, called as Rust calls it. -/
 theorem mul_mont (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length) (hx : x.length = m.length)
     (hy : y.length = m.length) (hk : 2 ≤ m.length) (hw : m.length < 2 ^ 58)
@@ -127,6 +133,6 @@ theorem mul_mont (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length) (hx
       (wordsNat x.val * wordsNat y.val ≤ 2 ^ (64 * m.length) * wordsNat m.val →
         wordsNat r.val = holInverseMod (wordsNat m.val) (2 ^ (64 * m.length)) * (wordsNat x.val * wordsNat y.val) %
           wordsNat m.val) ⦄ :=
-  product (aapcs64_call.rsamont (.mulMont z x y m n0 (by omega) hz hx hy hk)) rfl rfl rfl hz hx hy hk hw inverse
+  product ((aapcs64_call.rsamont (.mulMont z x y m n0 (by omega) hz hx hy hk)).words released) rfl rfl hz hx hy hk hw inverse
 
 end rind.aarch64.montCall

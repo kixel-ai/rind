@@ -11,7 +11,7 @@ retires stay until Aeneas translates the Rust they quote: the dispatch models,
 ([#727](https://github.com/AeneasVerif/aeneas/issues/727));
 `SignatureBuffer` on a closure that returns a borrow of its argument, which no
 issue reports; `X86_64`'s `AesGcmModel` and `GhashModel`, and `X86_64`'s
-`FunsExternal`'s ML-KEM sampler loads and stores, and `zeroise`
+`FunsExternal`'s `zeroise`
 on raw pointers, whose model is merged only into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
 `transmute`, and zipped iterators
@@ -131,4 +131,4 @@ Nothing runs these, for the reason given:
 - **[Their quest](/quest/m1/foundations/thin-rust-hand-models.md) or its splits
   replace them first**: `KemModel`, which could run since nothing under
   Portable's reaches assembly; and `XWingModel`. Assembly replaces the SIMD
-  ones: `AesGcmModel`, `GhashModel` and the ML-KEM sampler's loads and stores.
+  ones: `AesGcmModel` and `GhashModel`.

@@ -35,7 +35,7 @@ fn permute(a: &mut [[u64; 25]; 8]) {
 /// The first `R` lanes of eight interleaved states, aligned so that no vector
 /// crosses a cache line.
 #[repr(C, align(64))]
-pub(super) struct Lanes<const R: usize>(pub(super) [[u64; 8]; R]);
+struct Lanes<const R: usize>([[u64; 8]; R]);
 
 /// SHAKE256 of eight one-block inputs, each `inputs[j]`'s parts in turn, its
 /// first 32 bytes to `out[j]`: SLH-DSA's F, H, and PRF. Each part is a

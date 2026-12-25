@@ -325,7 +325,7 @@ abbrev high.hpke.XWingPrivate.decap := setup.decap XWingApi.xwing
 abbrev high.hpke.XWingPublic.serialize := high.kem.EncapsulationKey.Insts.CoreConvertAsRefSliceU8.as_ref XWingApi.xwing.inst
 abbrev high.hpke.XWingPublic.encap := setup.encap XWingApi.xwing
 -- END assembly
--- armv7: /-! The calls through the post-quantum handles, which no theorem here reaches. -/
+-- armv7: /-! The calls through the post-quantum handles, of which no theorem here says anything. -/
 -- armv7: opaque high.hpke.MlKem512Private.decap : high.hpke.MlKem512Private → kdf.high.hpke.Kem → Slice U8 →
 -- armv7:   Result (core.result.Result kdf.high.hpke.SharedSecret error.Error)
 -- armv7: opaque high.hpke.MlKem512Public.serialize : high.hpke.MlKem512Public → Result (Slice U8)
