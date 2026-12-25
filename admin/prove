@@ -974,32 +974,6 @@ artifact_cache() {
 
 source admin/translation-cache.sh
 
-# Runs Aeneas, `$1`, on the `.llbc` file `$2` with the options after them,
-# into `$3`, through the cache. The key is the `.llbc`, hashed as
-# `rooted_hash` hashes it, since Charon writes the destination's path into
-# it; Aeneas's version; and the options. Charon lists one of its maps in
-# another order on macOS than on Linux, so the two share no entries. Charon
-# itself runs every time: it
-# costs little once its target directory is warm, and the key would otherwise
-# have to name every file the crate's build reads.
-#
-# Each translation runs in one domain. Aeneas's default pool of OCaml domains
-# writes the same Lean for some 15 times the CPU, so four at once contend: on
-# a 64-core host all of them took 637 seconds, and 259 in one domain each.
-# Alone, the pool is faster on a third of them, by at most 12 seconds.
-# `dalek_translate`, which runs alone, keeps it.
-aeneas_cached() {
-    local aeneas=$1 llbc=$2 dest=$3 key
-    shift 3
-    set -- -sequential "$@"
-    key=$({
-        "$aeneas" -version
-        printf '%q\n' "$@"
-        rooted_hash "$llbc" | cut -d' ' -f1
-    } | sha256sum | cut -d' ' -f1) || return
-    cached "$key" "$dest" "$aeneas" "$@" -dest "$dest" "$llbc"
-}
-
 # Writes to `$out/keys/<name>`, and with `key` prints, the key the prove
 # workflow caches the result of the check `name` under, `<name>-<hash>`, as
 # `result_hash` computes it. The workflow saves it once the check passes on
@@ -1044,7 +1018,7 @@ result_inputs() {
     local -a helpers=(check_count sample_memory_gib hold files_hash rooted_hash result_key result_hash workflow_job)
     local -a asm=(triple build_asm asm_block rind_symbol rind_index relocations symbol_bounds
         rind_static resolve_calls symbol_aligned stable_name)
-    local -a isa=(rind_isa drop_glue_object build_aarch64_asm routine_layout relocation_data rind_text olean_audit default_libraries
+    local -a isa=(rind_isa rind_listing drop_glue_object build_aarch64_asm routine_layout relocation_data rind_text olean_audit default_libraries
         repo_closure lean_check)
     local -a cache=(artifact_cache cached cached_locked cancel_on_exit cancel_jobs stop_tree)
     local -a paths=(thirdparty/s2n-bignum .github/actions/nix .github/actions/prove admin/memory-budget)
@@ -1073,17 +1047,17 @@ result_inputs() {
             admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/import-fiat admin/import-proof-quotes
             admin/drop-glue admin/drop-glue.rs admin/drop-glue-test admin/drop-cosim admin/drop-manifest
             rind/src/zeroize_on_drop.rs rind/src/high/signature/any.rs rind-tests/tests/zeroing.rs
-            admin/linked-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
+            admin/linked-words admin/aarch64-words admin/kraken-objects admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
         if [[ $job == bytes ]]; then
             helpers+=(bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile s2n_object s2n_objects)
             paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl admin/import-vg admin/import-vg-models admin/vg-unused.toml
                 ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock rind/{Cargo.toml,build.rs,src}
                 proofs/hol-light/{objects.txt,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
                 proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage,VgOwned,Cosim}
-                proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
+                proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/Release proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
         else
-            helpers+=(hold_lean_host start_lean_budget release_lean_host aeneas_cached prepare_charon_target
+            helpers+=(hold_lean_host start_lean_budget release_lean_host start_translations aeneas_cached prepare_charon_target
                 dalek_translate dalek fork_unchanged lake_build kraken_bytes drop_code lean_deps
                 olean_audit_fixtures replay_fixtures kernel_replay replay_graphs replay_modules bv_lrat_check)
             declare -p montgomery_roots dalek_edwards dalek_scalars dalek_copied dalek_patches
@@ -2520,13 +2494,16 @@ kernel_replay() {
 
 # Replays the modules `$1/modules` lists, all of the default libraries' among
 # them, and writes what each declaration rests on to `$1/dependencies`, for
-# `admin/lean_dependencies.py`, only once every group has passed.
+# `admin/lean_dependencies.py`, only once every group has passed. Beside that
+# goes what Aeneas declares in place of each function and type that this run's
+# translations leave to rind, which clears a stand-in of the same type.
 replay_graphs() {
     local dir=$1
     mkdir "$dir/pending"
     python3 ../admin/lean_dependencies.py --roots >"$dir/roots"
     python3 ../admin/lean_dependencies.py --described >"$dir/described"
     replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending" "--roots=$dir/roots" "--describe=$dir/described"
+    lake env python3 ../admin/lean_dependencies.py --templates "$dir/pending"
     mv "$dir/pending" "$dir/dependencies"
 }
 
@@ -2694,42 +2671,12 @@ build_aarch64_asm() {
     relocation_data "$obj" "$out/sha1-hw.bin.relocs" "$out/sha1-hw.bin.data" aarch64
 }
 
-# Checks that each function rind proves in its own extension of VG's AArch64
-# and x86_64 models, `proofs/verified-garbage/RindIsa/`, is in rind's build
-# the machine code its theorem is about: `rind-asm` prints each function's
-# words and relocations on aarch64, and its bytes on x86_64, from the program
-# the theorem names, and the words each static it reads begins with; this
-# prints the same of rind's release build, from the function's own section,
-# inline assembly blocks from `asm_block` (including every byte, rejecting
-# relocations), and the statics
-# `rind_static` writes, and fails unless the two are the same. Every
-# data relocation must reach a read-only section containing a static
-# the program names, with the specified
-# addend. A call names a function rind defines by its Rust path, which
-# `rind-asm` checks against the program in the call. `admin/linked-words`
-# then checks the AArch64 functions, inline blocks and VG registration
-# closure in an lld link of those objects.
-rind_isa() {
+# Prints rind's build of each function, block and static that the file `$1`
+# lists, as `rind-asm` prints its programs.
+rind_listing() {
     local dir=$out/rind-isa kind a b c n=0 rodata obj sym arch section size secsize off type target base callee
-    local func table offset addend glue_failed
+    local func table offset addend
     local -A statics=() targets=() direct=()
-    hold scratch
-    rm -rf "$dir"
-    mkdir -p "$dir"
-    # All of `RindIsa`, so a contract no proven program imports yet builds too.
-    (cd proofs/verified-garbage && lake build -q rind-asm vg-words RindIsa)
-    # A later cold dependency build can clean the standalone VG outputs.
-    (cd proofs/verified-garbage && olean_audit RindIsa.Main Cosim.WordsMain)
-    proofs/verified-garbage/.lake/build/bin/vg-words >"$dir/vg"
-    proofs/verified-garbage/.lake/build/bin/rind-asm aarch64 >"$dir/want"
-    proofs/verified-garbage/.lake/build/bin/rind-asm x86_64 >>"$dir/want"
-    # Match every marked block to its HOL object, including the final RET.
-    # The replacement is checked below like any other inline block.
-    python3 admin/prove-bytes peepholes >"$dir/original"
-    proofs/verified-garbage/.lake/build/bin/rind-asm originals | LC_ALL=C sort >"$dir/modeled"
-    diff -u "$dir/original" "$dir/modeled"
-    build_aarch64_asm
-    build_asm x86_64
     # x86_64 ELF relocations can name a section shared by multiple
     # statics. Look up the symbol each instruction expects in that section.
     while read -r kind a b c; do
@@ -2748,7 +2695,7 @@ rind_isa() {
             if [[ $section == .rodata.* ]]; then direct[$func,$sym]=$a; fi
             ;;
         esac
-    done <"$dir/want"
+    done <"$1"
     while read -r kind a b c; do
         case $kind in
         function | block | part)
@@ -2851,12 +2798,60 @@ rind_isa() {
             echo "static $a $b $(od -An -v -tx1 "$dir/static" | tr -d ' \n' | head -c ${#c})"
             ;;
         esac
-    done <"$dir/want" >"$dir/got"
+    done <"$1"
+}
+
+# Checks that each function rind proves in its own extension of VG's AArch64
+# and x86_64 models, `proofs/verified-garbage/RindIsa/`, is in rind's build
+# the machine code its theorem is about: `rind-asm` prints each function's
+# words and relocations on aarch64, and its bytes on x86_64, from the program
+# the theorem names, and the words each static it reads begins with; this
+# prints the same of rind's release build, from the function's own section,
+# inline assembly blocks from `asm_block` (including every byte, rejecting
+# relocations), and the statics
+# `rind_static` writes, and fails unless the two are the same. Every
+# data relocation must reach a read-only section containing a static
+# the program names, with the specified
+# addend. A call names a function rind defines by its Rust path, which
+# `rind-asm` checks against the program in the call. `admin/linked-words`
+# then checks the AArch64 functions, inline blocks and VG registration
+# closure in an lld link of those objects. `admin/aarch64-words` compares the
+# words that the aarch64 calling rule names.
+rind_isa() {
+    local dir=$out/rind-isa arch glue_failed
+    hold scratch
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    # All of `RindIsa`, so a contract no proven program imports yet builds too.
+    (cd proofs/verified-garbage && lake build -q rind-asm vg-words RindIsa)
+    # A later cold dependency build can clean the standalone VG outputs.
+    (cd proofs/verified-garbage && olean_audit RindIsa.Main Cosim.WordsMain)
+    proofs/verified-garbage/.lake/build/bin/vg-words >"$dir/vg"
+    proofs/verified-garbage/.lake/build/bin/rind-asm aarch64 >"$dir/want"
+    proofs/verified-garbage/.lake/build/bin/rind-asm x86_64 >>"$dir/want"
+    # Match every marked block to its HOL object, including the final RET.
+    # The replacement is checked below like any other inline block.
+    python3 admin/prove-bytes peepholes >"$dir/original"
+    proofs/verified-garbage/.lake/build/bin/rind-asm originals | LC_ALL=C sort >"$dir/modeled"
+    diff -u "$dir/original" "$dir/modeled"
+    build_aarch64_asm
+    build_asm x86_64
+    rind_listing "$dir/want" >"$dir/got"
     diff -u --label rind-asm --label "rind's build" "$dir/want" "$dir/got"
+    # The calling rule names the release's words, with no instruction model.
+    python3 admin/aarch64-words --others >"$dir/others"
+    rind_listing "$dir/others" | cat "$dir/got" - >"$dir/release-words"
+    python3 admin/aarch64-words "$dir/release-words"
     # The word-by-word theorems exclude veneers: each BL must encode its
     # callee's address in a link of these same objects.
     python3 admin/linked-words "$tools" "$(rind_index aarch64)" "$(<"$out/asm/aarch64-rlib")" \
-        "$dir/want" "$dir/vg" "$dir/offsets" "$dir/linked"
+        "$dir/release-words" "$dir/vg" "$dir/offsets" "$dir/linked"
+    # What `Rind.X86_64.Kraken.Call` runs. It needs GNU objdump's native target.
+    if [[ $(uname -sm) == "Linux x86_64" ]]; then
+        python3 admin/kraken-objects check "$dir/got"
+    else
+        echo "admin/prove: skipped the Kraken listings of the release build (require Linux x86_64)" >&2
+    fi
 
     # admin/drop-manifest checks that it names every type zeroing.rs checks.
     python3 admin/drop-manifest
@@ -4960,6 +4955,7 @@ if [[ ${#modules[@]} -gt 0 ]]; then
     echo "admin/prove: building ${modules[*]}, translating ${families[*]:-nothing}" >&2
     [[ ${#families[@]} -eq 0 ]] || artifact_cache
 fi
+start_translations
 # A full run translates every family, so a new one missing from the list
 # above is still translated; the list selects only for a scoped run.
 translates() {
@@ -5111,7 +5107,7 @@ x86_ghash=(
     --opaque 'crate::low::x86_64::ghash::_::by16'
     --include crate::low::x86_64::ghash_nohw
     --include crate::low::x86_64::ghash_ssse3_x86_64
-    --opaque 'crate::low::x86_64::ghash_ssse3_x86_64::_::ghash'
+    --opaque crate::low::x86_64::ghash_ssse3_x86_64::ghash_call
     --include crate::low::x86_64::aes_gcm_vaes
     --opaque 'crate::low::x86_64::aes_gcm_vaes::_::cipher'
     --opaque crate::low::x86_64::aes_gcm_vaes::init_avx2
@@ -5267,6 +5263,14 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include crate::low::x86_64::mont::karatsuba_mul \
     --include crate::low::x86_64::mont::karatsuba_sqr \
     --include crate::low::x86_64::mont::redc_8n \
+    --include crate::low::x86_64::mont::nohw \
+    --include crate::low::x86_64::mont::mul4x \
+    --include crate::low::x86_64::mont::sqr8x \
+    --opaque crate::low::x86_64::mont::nohw_call \
+    --opaque crate::low::x86_64::mont::mul4x_call \
+    --opaque crate::low::x86_64::mont::mulx4x_call \
+    --opaque crate::low::x86_64::mont::sqr8x_call \
+    --opaque crate::low::x86_64::mont::sqrx8x_call \
     --include crate::high::asn1 \
     --opaque 'crate::high::asn1::_::fmt' \
     --opaque 'crate::high::asn1::pkix::_::fmt' \
@@ -6941,6 +6945,19 @@ if translates Armv7; then
     fi
 fi
 
+# Only x86_64's calls into SHA-512's assembly need each slice to be shorter than
+# 2^63 bytes, as every Rust slice is (`Rind.X86_64.Kraken.Call` says why), so
+# every other target's copy leaves the bound out.
+while read -r copy; do
+    sed -i -e '/^ *\/- bound -\/ [^/]* \/- end -\/$/d; s|/- bound -/ [^/]* /- end -/ ||g; /^ *-- BEGIN bound$/,/^ *-- END bound$/d
+        s/^\( *\)-- unbound: /\1/
+        s/\<msg\.length < 2 ^ 63/msg.length + 64 < 2 ^ 64/; s/for messages under 2⁶³ bytes/for messages under 2⁶⁴ - 64 bytes/' "$copy"
+done < <(grep -rlE -e '/- bound -/|^ *-- BEGIN bound$|msg\.length < 2 \^ 63' proofs/Rind/{Aarch64,Armv7,Portable,Mcu})
+if grep -rnE -e '/- bound -/|-- (BEGIN|END) bound|-- unbound: ' proofs/Rind/{Aarch64,Armv7,Portable,Mcu} >&2; then
+    echo "admin/prove: a copy still holds x86_64's bound on a slice" >&2
+    exit 1
+fi
+
 # The elements of the HOL Light list `$2` that `$1` defines, as Lean writes
 # them: `-- &1600` is -1600 and `&630` is 630.
 hol_list() {
@@ -7228,12 +7245,15 @@ if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
     python3 admin/lean_dependencies.py --described >"$out/lean-described"
     lean_proof_files >"$out/lean-proof-files"
     mapfile -d '' -t proof_files <"$out/lean-proof-files"
-    result_shell=prove result_hash "$out/lean-normalized" lean admin/lean-copies admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" "$out/lean-described" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/check-hand-model-quotes admin/lean_kem_params.py admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
+    # The replay also reads these, which are installed nowhere under proofs/.
+    mapfile -t wrote <"$out/aeneas-wrote"
+    mapfile -d '' -t templates < <(find "${wrote[@]}" -name '*External_Template.lean' -print0)
+    result_shell=prove result_hash "$out/lean-normalized" lean admin/lean-copies admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/slow-declaration.lean admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" "$out/lean-described" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
+        admin/check-quote.sh admin/check-hand-model-quotes admin/lean_kem_params.py admin/assembly-wrapper-bindings admin/kraken-objects admin/test-vg-programs.lean \
         "$out/sha1-nohw.bin" "$out/sha1-hw.bin"{,.relocs,.data} \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models admin/vg-unused.toml \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64,-armv7}.lean \
-        admin/import-dalek admin/dalek-closure admin/proof-quotes "${proof_files[@]}" "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/"{aarch64,x86_64}.code "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
+        admin/import-dalek admin/dalek-closure admin/proof-quotes "${proof_files[@]}" "${templates[@]}" "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/"{aarch64,x86_64}.code "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
     # Keep the normalized translation key independent of the offline source
     # fingerprint. Reuse only the last complete replay in this checkout.
     # The CI pass includes offline freshness, even on a normalized cache hit.
