@@ -141,7 +141,7 @@
 #
 # rind: X25519, P-256, P-384 and P-521 ECDH and ECDSA,
 # SHA-1, SHA-256, SHA-512, HMAC over them and SHA-384, HKDF over the SHA-2
-# hashes, Ed25519, RSA verification and RSA public key loading on armv7, SHA-1
+# hashes, Ed25519, RSA verification, signing and key loading on armv7, SHA-1
 # and HMAC-SHA1 on aarch64 Linux, SHA-256, HMAC-SHA256, and HKDF-SHA256 on
 # aarch64 and on every x86_64 tier, SHA3-256
 # and SHA3-512, whose Rust sponge `proofs/` proves against SymCrypt's Lean
@@ -225,7 +225,8 @@
 # or with z out of range, and otherwise runs forever.
 #
 # ARMv7 RSA verification and SPKI loading start at the 32-bit bignum
-# implementation the proofs cover. RSA-2048 has no partial top limb.
+# implementation the proofs cover. RSA-2048 has no partial top limb. ARMv7 RSA
+# signing and private key loading start at the index loops their proofs cover.
 # RSA-2048 verification on x86_64 includes loading the PKCS#1 key and is
 # proven on every x86_64 CPU (using s2n-bignum's Karatsuba products and VG's
 # precompute with BMI2 and ADX, and rind's proven Montgomery routines and Rust
@@ -316,6 +317,57 @@ since = "2aa6eaa8d97fa6855966a3e04d8f96768e13e864"
 status = "assumed"
 proof = "rind's Lean proof through Aeneas and the signature API's public key model of SubjectPublicKeyInfo DER decoding, modulus and exponent checks and the loaded public key, including R^2 mod n and -n^-1 mod 2^64"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.rsa_key_pair_from_pkcs1_spec",
+    "rind.armv7.rsa2048_pkcs1_sha256_sign_spec",
+]
+operations = ["rsa2048-pkcs1-sha256-sign"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/RsaSignWitnesses.lean" }
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's RSASSA-PKCS1-v1_5 SHA-256 signing against RFC 8017, for messages under 2^32 bytes and keys whose factors are 1024-bit primes, as loading does not check that they are prime, and separately of the benchmark's PKCS#1 key loading, DER decoding, numerical key checks and Montgomery constants included. Signing includes RSASP1 by the CRT, proven equal to m^d mod n, its fixed-window exponentiation and table gather, and the fault check. Both are composed with rind's HOL Light proofs of aws-lc's bn_mul_mont_nohw and bn_mul8x_mont_neon in the object code rind's build emits, on rind's unaudited AArch32 model, and signing with its HOL Light proofs of aws-lc's integer, NEON and crypto-extension SHA-256 routines on that model. HOL Light proves the two Montgomery routines' and the SHA-256 routines' traces independent of their data, but nothing proves the Rust around them constant-time: the window's table gather, the CRT, the 32-bit limb arithmetic and the key loader have functional proofs only. The theorems assume rind's entry guard and CPU feature checks return"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.rsa_key_pair_from_pkcs1_spec",
+    "rind.armv7.rsa2048_pss_sha256_sign_spec",
+]
+operations = ["rsa2048-pss-sha256-sign"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/RsaSignWitnesses.lean" }
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's RSASSA-PSS SHA-256 signing against HACL*'s Spec.RSAPSS, for messages under 2^32 bytes and keys whose factors are 1024-bit primes, as loading does not check that they are prime, and separately of the benchmark's PKCS#1 key loading, DER decoding, numerical key checks and Montgomery constants included. Signing includes RSASP1 by the CRT, proven equal to m^d mod n, its fixed-window exponentiation and table gather, and the fault check, with a 32-byte salt whose random draw is assumed to return and is otherwise left out. Both are composed with rind's HOL Light proofs of aws-lc's bn_mul_mont_nohw and bn_mul8x_mont_neon in the object code rind's build emits, on rind's unaudited AArch32 model, and signing with its HOL Light proofs of aws-lc's integer, NEON and crypto-extension SHA-256 routines on that model. HOL Light proves the two Montgomery routines' and the SHA-256 routines' traces independent of their data, but nothing proves the Rust around them constant-time: the window's table gather, the CRT, the 32-bit limb arithmetic and the key loader have functional proofs only. The theorems assume rind's entry guard and CPU feature checks return"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.rsa_key_pair_from_pkcs8_spec",
+    "rind.armv7.rsa4096_pkcs1_sha256_sign_spec",
+]
+operations = ["rsa4096-pkcs1-sha256-sign"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/RsaSignWitnesses.lean" }
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's RSASSA-PKCS1-v1_5 SHA-256 signing against RFC 8017, for messages under 2^32 bytes and keys whose factors are 2048-bit primes, as loading does not check that they are prime, and separately of the benchmark's PKCS#8 key loading, DER decoding, numerical key checks and Montgomery constants included. Signing includes RSASP1 by the CRT, proven equal to m^d mod n, its fixed-window exponentiation and table gather, and the fault check. Both are composed with rind's HOL Light proofs of aws-lc's bn_mul_mont_nohw and bn_mul8x_mont_neon in the object code rind's build emits, on rind's unaudited AArch32 model, and signing with its HOL Light proofs of aws-lc's integer, NEON and crypto-extension SHA-256 routines on that model. HOL Light proves the two Montgomery routines' and the SHA-256 routines' traces independent of their data, but nothing proves the Rust around them constant-time: the window's table gather, the CRT, the 32-bit limb arithmetic and the key loader have functional proofs only. The theorems assume rind's entry guard and CPU feature checks return"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.rsa_key_pair_from_pkcs8_spec",
+]
+operations = ["rsa2048-load-pkcs8"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/RsaSignWitnesses.lean" }
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the signature API's key pair, which Aeneas cannot translate, of its RSA private key loading from PKCS#8 DER, accepting a key exactly when its DER decodes and its integers meet the width and RFC 8017 consistency checks, which do not include that the factors are prime, and returning those integers with their Montgomery constants, over Lean proofs of its Rust 32-bit limb arithmetic, composed with rind's HOL Light proofs of aws-lc's bn_mul_mont_nohw and bn_mul8x_mont_neon in the object code rind's build emits, on rind's unaudited AArch32 model. No proof covers the Rust loader's constant-time behaviour. The theorems assume rind's entry guard and CPU feature checks return"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaLoad.lean"
 
 [[verified]]
 library = "rind"

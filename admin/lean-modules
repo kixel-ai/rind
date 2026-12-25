@@ -83,6 +83,8 @@ CACHE_INVARIANTS = {
     for name in ("MlDsaVerify", "P256Ecdsa", "P384Ecdsa", "P384Signature", "P521Ecdsa", "P521Signature")
 }
 TARGET = re.compile(r"^Rind\.(?:Aarch64|Armv7|Portable|Mcu)\.")
+# The markers whose lines `admin/prove` uncomments in each target's copies.
+MARKERS = {"Aarch64": "aarch64", "Armv7": "armv7|portable", "Portable": "portable", "Mcu": "portable|mcu"}
 
 
 def opened(source):
@@ -450,7 +452,8 @@ def affected(base, families):
             for dep in copy_imports:
                 reverse[dep].add(copy)
             continue
-        for dep in sources[source]:
+        marked = MARKERS.get(copy_parts[1], "(?!)")
+        for dep in imports(re.sub(rf"^-- (?:{marked}): (?=.*\bimport )", "", texts(source), flags=re.M)):
             if dep.startswith(source_prefix + "."):
                 renamed = copy_prefix + dep[len(source_prefix):]
             else:
