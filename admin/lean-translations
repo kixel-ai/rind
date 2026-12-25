@@ -141,6 +141,11 @@ while ((${#stack[@]} > 0)); do
                 [[ -z $portable_lattice ]] || sed_expr+='; s/^-- portable: //'
                 ;;
         esac
+        # armv7's HPKE proves DHKEM alone, without the post-quantum KEMs or the constructors.
+        case $module in
+            Rind.Armv7.Setup.* | Rind.Armv7.HpkeSetup | Rind.Armv7.HpkeConstructors)
+                sed_expr+='; /^-- BEGIN assembly$/,/^-- END assembly$/d' ;;
+        esac
         for dep in $(imports <(sed "$sed_expr" "$source")); do
             # ARMv7's and aarch64's loader fixtures use RSA directly, without the
             # architecture-wide panic-freedom proofs.
@@ -219,6 +224,7 @@ while ((${#stack[@]} > 0)); do
         Armv7.Aes.*) echo Armv7.Aes Armv7 Der ;;
         Armv7.ChaCha20.*) echo Armv7.ChaCha20 Armv7 Der ;;
         Armv7.Symmetric.*|Armv7.Kdf.*) echo Armv7.Symmetric Armv7.Aes Armv7.ChaCha20 Armv7 Der ;;
+        Armv7.Setup.*) echo Armv7.Setup Armv7.Symmetric Armv7.Aes Armv7.ChaCha20 Armv7.Curves Armv7.Curve25519 Armv7.Nist Armv7 Der ReuseCache ;;
         Armv7.Curve25519.*) echo Armv7.Curve25519 Armv7 Der ;;
         Armv7.Curves.*) echo Armv7.Curves Armv7.Curve25519 Armv7.Nist Armv7 Der ReuseCache ;;
         Armv7.Rsa.*|Armv7.RsaSignatureBuffer|Armv7.Bignum|Armv7.Limb*|Armv7.WordRecip) echo Armv7.Rsa Armv7 Der ;;
