@@ -24,9 +24,8 @@ theorem x25519_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
   .of_spec (x25519_agree h key k hk peer)
 
-theorem xwing_ciphertext_new_panic_free (M : mid.xwing.MlKem768) (s : Slice U8) :
-    PanicFree (high.kem.Ciphertext.new (high.kem.xwing M).inst s) :=
-  .of_spec (XWing.ciphertext_new M s)
+theorem xwing_ciphertext_new_panic_free (s : Slice U8) : PanicFree (high.kem.Ciphertext.new XWing.inst s) :=
+  .of_spec (XWing.ciphertext_new s)
 
 theorem rsa_signature_from_pkcs1_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_pkcs1 der) :=

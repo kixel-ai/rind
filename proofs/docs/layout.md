@@ -293,13 +293,11 @@
   check, and decapsulation of a key with its decoded form, as FIPS 203's;
   `Rind/X86_64/MlKemDecapKey.lean`: its decapsulation key parsing, as FIPS
   203's input checks, key generation, and decapsulation of any key, VG's
-  routines included where they run; `Rind/X86_64/KemModel.lean`: the hand
-  model of the parameter sets' impls;
+  routines included where they run;
   `Rind/X86_64/MlKemApi.lean`: the KEM API for ML-KEM-512, ML-KEM-768, and
   ML-KEM-1024.
 - `Rind/XWing.lean`: draft-connolly-cfrg-xwing-kem, transliterated;
-  `Rind/X86_64/XWingModel.lean`: the hand model of X-Wing's keys and
-  `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on all three targets:
+  `Rind/X86_64/XWing.lean`, on all three targets:
   X-Wing's construction and public KEM wrappers, given ML-KEM-768's
   contracts. `Rind/X86_64/XWingApi.lean` instantiates them on all three targets.
   `Rind/Aarch64/XWingDispatch.lean` answers its CPU checks from SHA-3's.
