@@ -200,7 +200,8 @@ backend's tests under [Miri], forced on x86_64, again as
 big-endian `s390x-unknown-linux-gnu`, and as `i686-unknown-linux-gnu`, whose
 32-bit limbs and pointers no other Miri run takes. Miri fails a test on undefined behavior,
 such as a key type's wipe leaving an invalid value for the drop that follows,
-a misaligned or out-of-bounds pointer, or a data race in `ReuseCache` or `WaitOnce`, in rind
+a misaligned or out-of-bounds pointer, or a data race in `ReuseCache` or `WaitOnce`, in rind,
+in rind-aws-lc-rs's `OnceBox` (on x86_64 alone),
 or in the libcrux, fiat-crypto, and curve25519-dalek code it calls; a
 byte-order assumption fails the test's own assertions on s390x. Miri runs no
 assembly, so the other backends are out. It runs weekly, not on pull

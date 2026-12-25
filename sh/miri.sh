@@ -153,6 +153,13 @@ if [[ "$target" == x86_64-* ]]; then
     env -u RUSTFLAGS cargo miri test --no-run "${args[@]}"
 fi
 
+# rind-aws-lc-rs's `OnceBox`, the one adapter code that manages raw memory. It
+# is the same on every target, and its crate's dev-dependencies build aws-lc's
+# C, so only x86_64 runs it.
+if [[ "$target" == x86_64-* ]]; then
+    cargo miri nextest run -p rind-aws-lc-rs --lib --locked --target "$target" -E 'test(/^once::/)'
+fi
+
 # `--cfg rind_portable` forces the portable backend on x86_64, and dalek's
 # serial backend is the one the targets that need it run. The tests read the
 # vector files, which Miri's isolation forbids. `tests/zeroing.rs` reads a

@@ -13,7 +13,6 @@ use core::ops::RangeInclusive;
 
 use engine::Pkcs1;
 pub(crate) use engine::PublicEngine;
-use once_cell::race::OnceBox;
 use signing::RsaEncoding;
 
 mod engine;
@@ -25,7 +24,7 @@ use crate::error::{KeyRejected, Unspecified, unspecified};
 use crate::io;
 use crate::signature::{self, ParsedKey, ParsedPublicKey, private};
 use crate::wipe::Wiped;
-use crate::{der, rand, sealed};
+use crate::{der, once::OnceBox, rand, sealed};
 
 /// An RSA key size.
 #[non_exhaustive]
@@ -818,7 +817,7 @@ pub const OAEP_SHA512_MGF1SHA512: OaepAlgorithm = OaepAlgorithm {
 struct DecryptingInner {
     /// The key as PKCS#8, from which each algorithm's key is loaded.
     pkcs8: Wiped<Vec<u8>>,
-    /// The key loaded for each algorithm, by [`OaepAlgorithm::index`].
+    /// The key loaded for each algorithm, by [`OaepAlgorithm::slot`].
     keys: [OnceBox<::rind::rsa::DecryptingKey>; 4],
     public: PublicEncryptingKey,
 }
@@ -835,7 +834,9 @@ impl PrivateDecryptingKey {
         let public = PublicEncryptingKey::new(key.public_key().as_ref())?;
         let keys = [const { OnceBox::new() }; 4];
         let pkcs8 = Wiped::new(key.to_pkcs8().as_ref().to_vec());
-        let _ = OAEP_SHA256_MGF1SHA256.slot(&keys).set(Box::new(key));
+        OAEP_SHA256_MGF1SHA256
+            .slot(&keys)
+            .get_or_try_init(|| Ok::<_, KeyRejected>(key))?;
         Ok(Self(Arc::new(DecryptingInner {
             pkcs8,
             keys,
@@ -878,7 +879,6 @@ impl PrivateDecryptingKey {
     fn key(&self, algorithm: &OaepAlgorithm) -> Result<&::rind::rsa::DecryptingKey, Unspecified> {
         algorithm.slot(&self.0.keys).get_or_try_init(|| {
             ::rind::rsa::DecryptingKey::from_pkcs8(algorithm.rind(), &self.0.pkcs8)
-                .map(Box::new)
                 .map_err(unspecified)
         })
     }
@@ -900,7 +900,7 @@ struct EncryptingInner {
     /// The key's PKCS#1 `RSAPublicKey` DER.
     der: Box<[u8]>,
     bits: usize,
-    /// The key parsed for each algorithm, by [`OaepAlgorithm::index`].
+    /// The key parsed for each algorithm, by [`OaepAlgorithm::slot`].
     keys: [OnceBox<::rind::rsa::EncryptingKey>; 4],
 }
 
@@ -946,7 +946,6 @@ impl PublicEncryptingKey {
     fn key(&self, algorithm: &OaepAlgorithm) -> Result<&::rind::rsa::EncryptingKey, Unspecified> {
         algorithm.slot(&self.0.keys).get_or_try_init(|| {
             ::rind::rsa::EncryptingKey::from_pkcs1(algorithm.rind(), &self.0.der)
-                .map(Box::new)
                 .map_err(unspecified)
         })
     }

@@ -3379,7 +3379,6 @@ dependencies = [
  "crabgrind 0.4.0",
  "hex",
  "hmac",
- "once_cell",
  "p256",
  "p384",
  "p521",
