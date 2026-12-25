@@ -587,13 +587,15 @@ input cannot be drawn, a nonce draw fails, or none of a nonce's 64 draws is
 in [1, n). The nonces, RFC 6979's hedged with that input, are
 outside the functional spec. -/
 theorem p521_ecdsa_sign (h : Runs)
+    (hfill : getrandom.Returns 16#usize)
 -- BEGIN vg
 -- BEGIN x86_64
-    (hdrbg : Drbg Sha512Sig.HashInst 66#usize)
+    (hmac : RunsHmac512)
 -- END x86_64
 -- END vg
-    (hfill : getrandom.Returns 16#usize)
-    (hsha : RunsSha512) (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf521 kp d)
+  -- aarch64: (hsha : RunsSha512)
+  -- armv7: (hsha : RunsSha512)
+    (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf521 kp d)
     (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     high.signature.ecdsa.KeyPair.sign kp msg ⦃ r =>
       (∀ sig, r = .Ok sig → high.signature.ecdsa.Signature.Insts.CoreConvertAsRefSliceU8.as_ref sig ⦃ b =>
@@ -603,13 +605,19 @@ theorem p521_ecdsa_sign (h : Runs)
       ∀ err, r = .Err err → err = .RngFailed ⦄div := by
   obtain ⟨⟨signing, hkey, hs⟩, -⟩ := hkp
   obtain ⟨hsd, -, hd, -⟩ := hs
+-- BEGIN vg
+-- BEGIN x86_64
+  have hsha := hmac.sha512
+  have hdrbg := drbg_sha512 hmac
+-- END x86_64
+-- END vg
+  -- aarch64: have hdrbg := drbg_sha512 hsha
+  -- armv7: have hdrbg := drbg_sha512 hsha
   obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha512_spec hsha msg hm
   rw [← he]
   unfold high.signature.ecdsa.KeyPair.sign high.signature.Buffer.write high.signature.Buffer.new
   rw [hkey]
   simp only [lift, bind_ok, Array.to_slice_mut]
-  -- aarch64: have hdrbg := drbg_sha512 hsha
-  -- armv7: have hdrbg := drbg_sha512 hsha
   apply WP.dspec_bind (ecdsa_sign_spec h hfill Sha512Sig hdrbg signing (by rw [hsd]; exact hd) msg _ dg dd
     hhash hdg')
   rintro ⟨r, s1⟩ ⟨hok, herr⟩
