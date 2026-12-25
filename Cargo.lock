@@ -217,22 +217,9 @@ version = "1.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8"
 dependencies = [
- "aws-lc-sys 0.48.0",
+ "aws-lc-sys",
  "untrusted 0.7.1",
  "zeroize",
-]
-
-[[package]]
-name = "aws-lc-sys"
-version = "0.47.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8bfbe32ac36b3c428696ce315464181bc4029d689fd58e3f2a4e58c252242f52"
-dependencies = [
- "cc",
- "cmake",
- "dunce",
- "fs_extra",
- "pkg-config",
 ]
 
 [[package]]
@@ -3520,7 +3507,7 @@ dependencies = [
  "argon2",
  "arrayvec",
  "aws-lc-rs",
- "aws-lc-sys 0.47.0",
+ "aws-lc-sys",
  "cbc",
  "chacha20",
  "chacha20poly1305",
@@ -3675,7 +3662,7 @@ dependencies = [
  "aes-gcm",
  "aes-kw",
  "aws-lc-rs",
- "aws-lc-sys 0.47.0",
+ "aws-lc-sys",
  "cbc",
  "chacha20",
  "chacha20poly1305",

@@ -45,7 +45,7 @@ serde_json = "1"
 [target.'cfg(not(any(miri, target_family = "wasm", target_os = "none")))'.dev-dependencies]
 aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
 # aws-lc's XChaCha20-Poly1305, which aws-lc-rs does not expose.
-aws-lc-sys = { version = "0.47", default-features = false }
+aws-lc-sys = { version = "0.48", default-features = false }
 # The differential tests' second oracle beside aws-lc-rs, which shares no
 # code with rind: RustCrypto's symmetric primitives.
 aes = "0.9"

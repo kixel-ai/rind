@@ -23,10 +23,10 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
 [dependencies]
 libfuzzer-sys = { version = "0.4", features = ["arbitrary-derive"] }
-aws-lc-rs = { version = "1.19", features = ["non-fips", "ring-io"], default-features = false }
+aws-lc-rs = { version = "1.20", features = ["non-fips", "ring-io"], default-features = false }
 # What aws-lc-rs does not expose: XChaCha20-Poly1305, bare ChaCha20, MD5,
 # AES-GCM with any IV, AES-192 key wrap, and RSA-PSS with any salt length.
-aws-lc-sys = { version = "0.47", default-features = false }
+aws-lc-sys = { version = "0.48", default-features = false }
 # Argon2id, which aws-lc-rs does not have.
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 # Tells which Ed25519 keys are of small order, which rind refuses.
