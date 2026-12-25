@@ -589,7 +589,7 @@ theorem Places.serve (d : Places L prog code a b) (clear : code.calls ≠ [] →
           | iteT e _ => exact nomatch bit.symm.trans ((test U).symm.trans e)
         exact ⟨ws, _, _, t, fun V => .mk false ((test _).trans bit) (run V)⟩
   | loop _ _ body _ ih => exact Laps.serve body.source ih clear h
-  | @call name x _ ra _ _ _ _ _ _ _ _ _ body _ ih =>
+  | @call name x _ ra _ _ _ _ _ _ _ _ _ _ _ body _ ih =>
     have clear := clear (by simp [VG.Code.calls])
     obtain ⟨down, u, sp, enter⟩ := call_draws ra.toBitVec clear fun U => by
       obtain ⟨_, _, e⟩ := h U
