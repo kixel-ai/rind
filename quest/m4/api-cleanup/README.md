@@ -2,7 +2,7 @@
 
 ## Goal
 
-After every child quest merges, verify `rind`'s pre-1.0 public API surface end-to-end: `README.md`, `docs/architecture.md`, `docs/migrating/guide.md`, `docs/stability.md`, and rustdoc examples match every settled change, zero stale references to removed or renamed items (`hkdf::Okm`, `rsa::PublicKey::new`, `rsa::EncryptingKey::new`, old `&'static Algorithm` symmetric APIs on `aead`/`digest`/`hmac`/`hkdf`/`pbkdf2`, old `aead::Key::open_*` / `agreement::PrivateKey::agree` / `digest::Context::finish` / `hmac::Context::sign` / `slh_dsa` signatures, positional `argon2::Params::new`) remain anywhere in the workspace, and `just ci --all`, `admin/prove`, and `quest check` pass cleanly.
+After every child quest merges, verify `rind`'s pre-1.0 public API surface end-to-end: `README.md`, `docs/architecture.md`, `docs/migrating/guide.md`, `docs/platforms.md`, `docs/randomness.md`, `docs/stability.md`, and rustdoc examples match every settled change, zero stale references to removed or renamed items (`hkdf::Okm`, `rsa::PublicKey::new`, `rsa::EncryptingKey::new`, old `&'static Algorithm` APIs on `aead`/`aead::gcm`/`cipher`/`key_wrap`/`digest`/`hmac`/`hkdf`/`pbkdf2`/`ecdsa`, old `aead::Key::open_*` / `agreement::PrivateKey::agree` / `hpke::Recipient::new(&[u8])` / `digest::Context::finish` / `hmac::Context::sign` / `slh_dsa` signatures, `rsa::KeyPair::prime_bits` outside `legacy`, `rind_std` / `__ctgrind` Cargo feature, positional `argon2::Params::new`) remain anywhere in the workspace, and `just ci --all`, `admin/prove`, and `quest check` pass cleanly.
 
 Non-goals: changing adapter upstream APIs or keeping both `&'static Algorithm` and typed symmetric APIs side by side.
 
