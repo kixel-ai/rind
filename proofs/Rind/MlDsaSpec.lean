@@ -497,28 +497,30 @@ def signIteration (p : Params) (b : Bounds) (Â : List (List Poly)) (ŝ₁ ŝ₂
   if normRq ct₀ ≥ p.γ₂ ∨ ones > p.ω then return (ctilde, none)
   return (ctilde, some (z, h))
 
-/-- Lines 10–32 of Algorithm 7, the rejection sampling loop, from the counter `κ`, for at most `iters` more iterations (Appendix C). -/
+/-- Lines 10–32 of Algorithm 7, the rejection sampling loop, from the counter `κ`, for at most `iters` more
+iterations (Appendix C): `some none` when every one of them rejects, and `none` when a sampler overruns `b`. -/
 def signLoop (p : Params) (b : Bounds) (Â : List (List Poly)) (ŝ₁ ŝ₂ t₀Hat : List Poly)
-    (μ ρ'' : List Byte) : (iters κ : Nat) → Option (List Byte × List Poly × List (Vector Bool n))
-  | 0, _ => none
+    (μ ρ'' : List Byte) : (iters κ : Nat) → Option (Option (List Byte × List Poly × List (Vector Bool n)))
+  | 0, _ => some none
   | iters + 1, κ => do
     match ← signIteration p b Â ŝ₁ ŝ₂ t₀Hat μ ρ'' κ with
-    | (ctilde, some (z, h)) => return (ctilde, z, h)
+    | (ctilde, some (z, h)) => return some (ctilde, z, h)
     | (_, none) => signLoop p b Â ŝ₁ ŝ₂ t₀Hat μ ρ'' iters (κ + p.ℓ)
 
-/-- Algorithm 7, `ML-DSA.Sign_internal(sk, M′, rnd)`, with the message representative `μ` given (line 6 "may optionally be computed in a different cryptographic module"). -/
-def signMu (p : Params) (b : Bounds) (sk μ rnd : List Byte) : Option (List Byte) := do
+/-- Algorithm 7, `ML-DSA.Sign_internal(sk, M′, rnd)`, with the message representative `μ` given (line 6 "may optionally be computed in a different cryptographic module"). It is `some none` when each of the `b.sign` iterations rejects, where
+Appendix C has an implementation return an error, and `none` when a sampler overruns `b`. -/
+def signMu (p : Params) (b : Bounds) (sk μ rnd : List Byte) : Option (Option (List Byte)) := do
   let (ρ, K, _tr, s₁, s₂, t₀) := skDecode p sk
   let ŝ₁ := s₁.map fun s => ntt (toRq s)
   let ŝ₂ := s₂.map fun s => ntt (toRq s)
   let t₀Hat := t₀.map fun t => ntt (toRq t)
   let Â ← expandA p b ρ
   let ρ'' := H (K ++ rnd ++ μ) 64
-  let (ctilde, z, h) ← signLoop p b Â ŝ₁ ŝ₂ t₀Hat μ ρ'' b.sign 0
-  return sigEncode p ctilde (z.map fun zi => zi.map fun c => modPm c.val q) h
+  let sig ← signLoop p b Â ŝ₁ ŝ₂ t₀Hat μ ρ'' b.sign 0
+  return sig.map fun (ctilde, z, h) => sigEncode p ctilde (z.map fun zi => zi.map fun c => modPm c.val q) h
 
-/-- Algorithm 7, `ML-DSA.Sign_internal(sk, M′, rnd)`. -/
-def signInternal (p : Params) (b : Bounds) (sk M' rnd : List Byte) : Option (List Byte) :=
+/-- Algorithm 7, `ML-DSA.Sign_internal(sk, M′, rnd)`, as `signMu`. -/
+def signInternal (p : Params) (b : Bounds) (sk M' rnd : List Byte) : Option (Option (List Byte)) :=
   signMu p b sk (messageRep (skTr sk) M') rnd
 
 /-- Algorithm 8, `ML-DSA.Verify_internal(pk, M′, σ)`, with the message representative `μ` given (line 7 "may optionally be computed in a different cryptographic module"). -/

@@ -23,7 +23,7 @@ theorem observed {a : Std.Array U64 n} {s u : S} {r : Reg} {l : Nat}
 
 /-- A proof of the block gives the z that Rust sees. -/
 theorem z_spec {w : Bool} {f : Field} {p3 p1 : Std.Array U64 n} {p2 : Std.Array U64 k} {d : CallDesc (Std.Array U64 n)}
-    {rust : Result (Std.Array U64 n)} {prog : Prog asm.I} (sound : abi.Sound (d.call rust prog))
+    {rust : Result (Std.Array U64 n)} {prog : Prog asm.I} (sound : abi.Sound (d.call rust prog)) (plain : d.Plain)
     (hn : n.val = 3 * limbs w) (hk : k.val = 2 * limbs w)
     (args : d.args = [(.rdi, .refMut (bytes p3) 8), (.rsi, .ref (bytes p1) 8), (.rdx, .ref (bytes p2) 8)])
     (stack : d.stack = size w)
@@ -31,7 +31,9 @@ theorem z_spec {w : Bool} {f : Field} {p3 p1 : Std.Array U64 n} {p2 : Std.Array 
     (correct : ∀ s, Pre w s → ∃ t u, Exec asm.I prog s t u ∧ Post w f s u) :
     rust ⦃ r => Seen w f (p1.val.map (·.bv)) ((p2.val.take (limbs w)).map (·.bv))
       (((r.val.drop (2 * limbs w)).take (limbs w)).map (·.bv)) ⦄ := by
-  refine sound _ fun s ⟨⟨regs, apart, shared⟩, room, rd, wr⟩ => ?_
+  refine sound _ fun s e => ?_
+  obtain ⟨rd, wr⟩ := e.plain plain
+  obtain ⟨⟨regs, apart, shared⟩, room, -⟩ := e
   have wide : 8 * limbs w = width w := by cases w <;> rfl
   have own : d.owned s.vg.gpr (s.vg.gpr .rsp) = [reserve w s, output w s] := by
     simp [Operands.owned, refMuts, args, stack, reserve, available, cursor, output, hn, ← wide]; omega
@@ -62,21 +64,21 @@ theorem z_spec {w : Bool} {f : Field} {p3 p1 : Std.Array U64 n} {p2 : Std.Array 
 theorem p256_z (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.x86_64.p256_montjmixadd.p256_montjmixadd p3 p1 p2 ⦃ r => Seen false p256 (p1.val.map (·.bv))
       ((p2.val.take 4).map (·.bv)) (((r.val.drop 8).take 4).map (·.bv)) ⦄ :=
-  z_spec (sysv_x86_64_call.mixadd (.p256 p3 p1 p2)) rfl rfl rfl rfl rfl p256_correct.1
+  z_spec (sysv_x86_64_call.mixadd (.p256 p3 p1 p2)) ⟨rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl p256_correct.1
 
 theorem p256_alt_z (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.x86_64.p256_montjmixadd_alt.p256_montjmixadd_alt p3 p1 p2 ⦃ r => Seen false p256Alt (p1.val.map (·.bv))
       ((p2.val.take 4).map (·.bv)) (((r.val.drop 8).take 4).map (·.bv)) ⦄ :=
-  z_spec (sysv_x86_64_call.mixadd (.p256_alt p3 p1 p2)) rfl rfl rfl rfl rfl p256_alt_correct.1
+  z_spec (sysv_x86_64_call.mixadd (.p256_alt p3 p1 p2)) ⟨rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl p256_alt_correct.1
 
 theorem p384_z (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
     low.x86_64.p384_montjmixadd.p384_montjmixadd p3 p1 p2 ⦃ r => Seen true p384 (p1.val.map (·.bv))
       ((p2.val.take 6).map (·.bv)) (((r.val.drop 12).take 6).map (·.bv)) ⦄ :=
-  z_spec (sysv_x86_64_call.mixadd (.p384 p3 p1 p2)) rfl rfl rfl rfl rfl p384_correct.1
+  z_spec (sysv_x86_64_call.mixadd (.p384 p3 p1 p2)) ⟨rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl p384_correct.1
 
 theorem p384_alt_z (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
     low.x86_64.p384_montjmixadd_alt.p384_montjmixadd_alt p3 p1 p2 ⦃ r => Seen true p384Alt (p1.val.map (·.bv))
       ((p2.val.take 6).map (·.bv)) (((r.val.drop 12).take 6).map (·.bv)) ⦄ :=
-  z_spec (sysv_x86_64_call.mixadd (.p384_alt p3 p1 p2)) rfl rfl rfl rfl rfl p384_alt_correct.1
+  z_spec (sysv_x86_64_call.mixadd (.p384_alt p3 p1 p2)) ⟨rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl p384_alt_correct.1
 
 end rind.x86_64.mixAdd

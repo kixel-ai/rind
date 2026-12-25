@@ -57,11 +57,10 @@ after `using` in the rule's pin and delete its line here. `admin/lean-modules
 --changed` refuses a line or a call the base does not have. -/
 def exemptions : List Exemption := [
   ⟨`rind.x86_64.sysv_x86_64_call.affine, 2, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.argon2, 3, descriptor⟩,
+  ⟨`rind.x86_64.sysv_x86_64_call.argon2, 2, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.chacha20, 1, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.chacha20poly1305, 4, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.ghash, 1, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.rsamont, 13, descriptor⟩,
+  ⟨`rind.x86_64.sysv_x86_64_call.rsamont, 6, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vaescbc, 1, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vpaes, 6, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vgchacha20, 3, generated⟩,
@@ -79,11 +78,17 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
   let info ← getConstInfo root
   let rule := statement info
   forallTelescope rule fun args result => do
-    let_expr rind.abi.Sound σ ω α code run call := result
-      | if witness.isSome then throwError "{root} is not a calling rule, so it takes no witness"
-        -- An axiom about a call in another shape would escape this check.
-        if seen.contains ``rind.abi.Invocation && (info.type.isProp || (← rind.witness.isAxiom root)) then
-          throwError "{root} assumes something of a call other than `Linked c → Sound c`"
+    -- Kraken's rules run on a machine of its own, so their `Possible`s name no relation.
+    let kraken := [(`rind.x86_64.kraken.Sound, `rind.x86_64.kraken.Possible),
+      (`rind.x86_64.kraken.Block.Sound, `rind.x86_64.kraken.Block.Possible)].lookup result.getAppFn.constName
+    unless (kraken.isSome && result.getAppNumArgs == 3) || result.isAppOfArity ``rind.abi.Sound 6 do
+      if witness.isSome then throwError "{root} is not a calling rule, so it takes no witness"
+      -- An axiom about a call in another shape would escape this check.
+      if [``rind.abi.Invocation, `rind.x86_64.kraken.Call, `rind.x86_64.kraken.Block].any seen.contains &&
+          (info.type.isProp || (← rind.witness.isAxiom root)) then
+        throwError "{root} assumes something of a call other than `Linked c → Sound c`"
+      return
+    let call := result.appArg!
     let #[linked] ← args.filterM fun arg => do isProp (← inferType arg)
       | throwError "{root} takes more than one relation over its call"
     let linked ← inferType linked
@@ -101,10 +106,13 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
         if e.calls < family.ctors.length then
           throwError "{root} covers {family.ctors.length} calls and is exempt for {e.calls}: prove the new ones possible"
     if exemption.isSome then throwError "{root} has a witness, so remove its exemption"
-    let some states ← synthInstance? (← mkAppM ``rind.abi.Represents #[run])
-      | throwError "no `rind.abi.Represents` instance for {run}: fix {root} to one run relation \
-          and say which entry states it describes"
-    let goal ← mkForallFVars args (mkAppN (mkConst ``rind.abi.Possible) #[σ, ω, α, code, run, states, call])
+    let possible ← if let some possible := kraken then pure (mkAppN (mkConst possible) result.getAppArgs) else do
+      let_expr rind.abi.Sound σ ω α code run call := result | unreachable!
+      let some states ← synthInstance? (← mkAppM ``rind.abi.Represents #[run])
+        | throwError "no `rind.abi.Represents` instance for {run}: fix {root} to one run relation \
+            and say which entry states it describes"
+      pure (mkAppN (mkConst ``rind.abi.Possible) #[σ, ω, α, code, run, states, call])
+    let goal ← mkForallFVars args possible
     unless ← rind.witness.isTheorem witness do throwError "{witness} is not a theorem"
     let shown := (← getConstInfo witness).type
     unless ← isDefEq shown goal do

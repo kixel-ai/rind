@@ -1874,14 +1874,13 @@ end rind.x86_64
 """
 
 
-def gcm_symbol(arch, op):
-    suffix = "vaes_vpclmul_avx512" if arch == "x86_64" else "aes"
+def gcm_symbol(op):
     entry = "open" if op == "open" else "seal_contiguous"
-    return f"vg_aes_gcm_{entry}_prepared_{suffix}"
+    return f"vg_aes_gcm_{entry}_prepared_vaes_vpclmul_avx512"
 
 
-def gcm(rows, arch):
-    x86 = arch == "x86_64"
+def gcm(rows):
+    arch = "x86_64"
     ty = f"low.{arch}.aes_gcm_vg"
     text = f"""module
 {HEADER}
@@ -1893,30 +1892,18 @@ open Aeneas Aeneas.Std Result
 namespace rind.{arch}
 open rind.{arch}.aes
 """
-    if x86:
-        name = "vg_aes_gcm_prepare_vpclmul_avx512"
-        text += common(rows, arch, [name], name)
-        text += """
+    name = "vg_aes_gcm_prepare_vpclmul_avx512"
+    text += common(rows, arch, [name], name)
+    text += """
 axiom vg_aes_gcm_prepare_vpclmul_avx512_ffi (ctx : VG.Mem) :
     low.x86_64.aes_gcm_vg.prepare ctx ⦃ out =>
       vg_aes_gcm_prepare_vpclmul_avx512_post 0 ctx out 0 ⦄
 """
-    else:
-        name = "vg_aes_gcm_prepare_aes"
-        text += common(rows, arch, [name], name)
-        text += """
-opaque vgMem (vk : low.aarch64.aes_gcm_vg.VgKey) : VG.Mem
-
-axiom vg_aes_gcm_prepare_aes_ffi (ctx : List VG.Byte) (hlen : ctx.length = 256) :
-    low.aarch64.aes_gcm_vg.prepare ctx ⦃ vk =>
-      ∃ m, VG.Spec.Aes.bytesAt m 0 256 = ctx ∧
-        vg_aes_gcm_prepare_aes_post 0 m (vgMem vk) 0 ⦄
-"""
     for op in ["seal", "open"]:
         opening = op == "open"
-        name = gcm_symbol(arch, op)
+        name = gcm_symbol(op)
         text += common(rows, arch, [name], name, True)
-        ctx = "vk.ctx" if x86 else "(vgMem vk)"
+        ctx = "vk.ctx"
         # Seal's inOutSlice takes identical src and dst for an in-place call.
         args = "0 rounds iv 12 a an " + ("d n t 16" if opening else "d d n t")
         tag = " (tag : Std.Array U8 16#usize)" if opening else ""
@@ -1925,12 +1912,12 @@ axiom vg_aes_gcm_prepare_aes_ffi (ctx : List VG.Byte) (hlen : ctx.length = 256) 
         text += f"""
 axiom {name}_ffi (vk : {ty}.VgKey)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8){tag}
-    {'(fits : vk.rounds < 2 ^ 64) ' if x86 else ''}(pre : ∀ (rounds : BitVec 64) iv a an d n t, rounds.toNat = {'vk.rounds' if x86 else '12'} →
+    (fits : vk.rounds < 2 ^ 64) (pre : ∀ (rounds : BitVec 64) iv a an d n t, rounds.toNat = vk.rounds →
       {name}_pre {args} {ctx}) :
     {ty}.VgKey.{op} vk nonce aad inout{' tag' if opening else ''} ⦃ r =>
       r.2.length = inout.length ∧
       ∃ (iv a d t : VG.Addr) (m m' : VG.Mem) (rounds an n : BitVec 64){' (v : BitVec 32)' if opening else ''},
-        rounds.toNat = {'vk.rounds' if x86 else '12'} ∧ an.toNat = aad.length ∧ n.toNat = inout.length ∧
+        rounds.toNat = vk.rounds ∧ an.toNat = aad.length ∧ n.toNat = inout.length ∧
         VG.Spec.Aes.bytesAt m 0 (16 * (rounds.toNat + 1)) =
           VG.Spec.Aes.bytesAt {ctx} 0 (16 * (rounds.toNat + 1)) ∧
         VG.Spec.Gcm.ctxH m 0 = VG.Spec.Gcm.ctxH {ctx} 0 ∧
@@ -2242,21 +2229,16 @@ def check_arguments(model, arch, rust, calls):
         once("vg_aes_ctr_vaes(schedule,rounds,&mut ctr,run.as_mut_ptr(),run.len(),scratch.as_mut_ptr())")
     elif model in ("VgAesGcm", "VgAesGcmModel"):
         once("let h=u128::from_le_bytes(key.encrypt_block(&[0;16]));ctx[30]=h as u64;ctx[31]=(h>>64)as u64;")
-        if x86:
-            once("let rounds=middle.len()+1;")
-            once("let rk=u128::from_le_bytes(*rk);*words=[rk as u64,(rk>>64)as u64];")
-            once("prepare(&mut ctx)")
-            once("vg_aes_gcm_prepare_vpclmul_avx512(ctx)")
-            once("seal_call(&self.ctx,self.rounds,nonce,aad,inout,&mut tag)")
-            once("open_call(&self.ctx,self.rounds,nonce,aad,inout,tag)")
-        else:
-            once("vg_aes_gcm_prepare_aes(&mut ctx)")
-        ctx = "ctx,rounds" if x86 else "&self.ctx,ROUNDS"
-        ptr, length = ("data.as_mut_ptr()", "data.len()") if x86 else ("data", "len")
-        for op, tag in [("seal", "tag" if x86 else "&mut tag"), ("open", "tag.as_ptr(),tag.len()")]:
-            data = f"{ptr},{ptr}" if op == "seal" else ptr
-            once(f"{gcm_symbol(arch, op)}({ctx},nonce.as_ptr(),nonce.len(),"
-                 f"aad.as_ptr(),aad.len(),{data},{length},{tag})")
+        once("let rounds=middle.len()+1;")
+        once("let rk=u128::from_le_bytes(*rk);*words=[rk as u64,(rk>>64)as u64];")
+        once("prepare(&mut ctx)")
+        once("vg_aes_gcm_prepare_vpclmul_avx512(ctx)")
+        once("seal_call(&self.ctx,self.rounds,nonce,aad,inout,&mut tag)")
+        once("open_call(&self.ctx,self.rounds,nonce,aad,inout,tag)")
+        for op, tag in [("seal", "tag"), ("open", "tag.as_ptr(),tag.len()")]:
+            data = "data.as_mut_ptr(),data.as_mut_ptr()" if op == "seal" else "data.as_mut_ptr()"
+            once(f"{gcm_symbol(op)}(ctx,rounds,nonce.as_ptr(),nonce.len(),"
+                 f"aad.as_ptr(),aad.len(),{data},data.len(),{tag})")
     elif model == "VgRsa" and not x86:
         once("const MAX_WORDS: usize = 128;")
         once("""
@@ -2368,13 +2350,13 @@ if __name__ == "__main__":
         for bits in (256, 384):
             (out / f"VgP{bits}.lean").write_text(curves(rows, arch, bits))
         (out / "VgMlKem.lean").write_text(mlkem(rows, arch))
-        (out / "VgAesGcm.lean").write_text(gcm(rows, arch))
         aead, aead_audit, aead_linkage, aead_constructors = poly1305(rows, arch)
         cipher, cipher_audit, cipher_linkage, cipher_constructors = stream(rows, arch)
         families = [("VgChaCha20Poly1305", aead_linkage, aead_constructors),
                     ("VgChaCha20", cipher_linkage, cipher_constructors)]
         audits = [("VgAeadAudit", aead_audit), ("VgStreamAudit", cipher_audit)]
         if arch == "x86_64":
+            (out / "VgAesGcm.lean").write_text(gcm(rows))
             mac, mac_audit, extra_linkage, extra_constructors = poly1305_update(rows)
             (out / "VgPoly1305.lean").write_text(mac)
             audits.append(("VgPoly1305Audit", mac_audit))

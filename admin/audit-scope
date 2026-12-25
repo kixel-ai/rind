@@ -60,12 +60,12 @@ LEAN_MODEL = re.compile(
     # Include the contracts for traces, frames, control flow and linked data.
     r"|^proofs/verified-garbage/ArmPilot/(Generated/.*|Address|EL0|Forward|Relation|Step|Scope|Trace|Frame|Branch|Layout|Link|Symbol|Tables)\.lean$"
     # Closed linkage fixes the programs and layouts the per-family ABI rules may trust.
-    r"|^proofs/Rind/(?:.*/)?(Aapcs64|Aapcs64Result|Abi|AssemblyAxiom|CallDesc|CompareBridge|Leakage|Aarch64/Machine|Aarch64/Release/\w+|MemoryBytes|SysV|.*Binding|.*Layout|.*Linked)\.lean$"
+    r"|^proofs/Rind/(?:.*/)?(Aapcs64|Aapcs64Result|Abi|AssemblyAxiom|CallBuffers|CallDesc|CompareBridge|Leakage|Aarch64/Machine|X86_64/Kraken/(?:Block|Call)|(?:Aarch64|X86_64)/Release/\w+|MemoryBytes|SysV|.*Binding|.*Layout|.*Linked)\.lean$"
     r"|^proofs/Rind/(SymCrypt/|Portable/Keccak\.lean)"
     r"|^proofs/Rind/Exec/(Aes|AesInverse|AesKw|AesModes|ChaCha|Ed25519|Fips256|Fips512|Gf128|HashSpec|HpkeSpec|Nist|Prelude|Rfc6979|Rsa|S2nChaCha20Poly1305|S2nSha256|S2nSha512|Sha2|Sha3|SlhDsa|Vale)\.lean$"
     # The specs `proofs/Rind` states its theorems against, at its top level.
     r"|^proofs/Rind/(Core|Spec|Bytes|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Sha2|AesInverse|Aes|AesModes"
-    r"|AesModesBytes|AesKw|CryptolAesKw|HaclAes|HaclHpke|Rsa|Ed25519|HaclEd25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|HaclP256|HaclRfc8439|S2nMlKem"
+    r"|AesModesBytes|AesKw|CryptolAesKw|HaclAes|HaclHpke|Rsa|Ed25519|HaclEd25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|HaclP256|AfpSec1|HaclRfc8439|S2nMlKem"
     r"|HaclHashSpec|HolInverseMod|HolSha1|HolX25519|Hacl/RsaPss)\.lean$"
     r"|/(SignatureBuffer|RsaOaepApi|GcmKey|AesGcmModel|AesGcmBytes)\.lean$"
     r"|/Argon2/(Spec|TraversalSpec|MixingSpec|BlakeSpec|HaclBlake2|HashSpec|BlockSpec|Wipe|Api|Derive|Backend)\.lean$"
@@ -193,7 +193,7 @@ def generated(f):
         return True
     if f.endswith(".s"):
         return not f.startswith(HAND_ASM)
-    if not (f.endswith(".rs") or f.startswith(("proofs/verified-garbage/ArmPilot/Generated/", "proofs/Rind/Aarch64/Release/"))):
+    if not (f.endswith(".rs") or f.startswith(("proofs/verified-garbage/ArmPilot/Generated/", "proofs/Rind/Aarch64/Release/", "proofs/Rind/X86_64/Release/"))):
         return False
     head = (ROOT / f).read_text(errors="replace").split("\n", 8)[:8]
     return any(GEN.search(line) for line in head)

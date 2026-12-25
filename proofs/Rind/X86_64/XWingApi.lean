@@ -29,14 +29,6 @@ private theorem simd (h3 : RunsSha3) : MlKemLayout.Simd := by
   unfold MlKemLayout.Simd
   tauto
 
--- BEGIN x86_64
--- Only a rank-four matrix can trigger the eight-way sampler.
-private theorem h8x : MlKemLayout.Probes8x (k .ML_KEM_768) := by
-  intro h
-  change 3 = 4 at h
-  contradiction
--- END x86_64
-
 /-- The ML-KEM-768 methods that `mid::xwing` calls. -/
 @[reducible] def mlkem : mid.xwing.MlKem768 where
   DecapKey := (alg .ML_KEM_768).DecapKey
@@ -87,7 +79,7 @@ private theorem keygen_holds (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_768)
     (seed : Std.Array U8 64#usize) (hH : KeygenHalts (slice (arr seed) 0 32)) :
     XWing.KeygenHolds mlkem DecapAs seed := by
   unfold XWing.KeygenHolds
-  apply WP.spec_mono ((MlKemApi.keygen_internal_fips (simd h3) h3 .ML_KEM_768 h8x hkc seed).1 hH)
+  apply WP.spec_mono ((MlKemApi.keygen_internal_fips (simd h3) h3 .ML_KEM_768 hkc seed).1 hH)
   intro key hk
   obtain ⟨hek, hc⟩ := keygen_holds_ek .ML_KEM_768 (slice (arr seed) 0 32) (slice (arr seed) 32 32)
   exact ⟨hk, hek, hc, fun i hi j hj => hH j hj i hi⟩
@@ -95,7 +87,7 @@ private theorem keygen_holds (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_768)
 private theorem keygen_div (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_768)
     (seed : Std.Array U8 64#usize) (hH : ¬ KeygenHalts (slice (arr seed) 0 32)) :
     mlkem.keygen_internal seed ⦃ _ => False ⦄div :=
-  (MlKemApi.keygen_internal_fips (simd h3) h3 .ML_KEM_768 h8x hkc seed).2 hH
+  (MlKemApi.keygen_internal_fips (simd h3) h3 .ML_KEM_768 hkc seed).2 hH
 
 private theorem expanded_keygen_holds (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_768) (sk : 𝔹 32)
     (hH : KeygenHalts (slice (expanded sk) 0 32)) (seed : Std.Array U8 64#usize)
@@ -137,7 +129,7 @@ private theorem from_bytes_holds (h : Runs) (h3 : RunsSha3) (hvg : VgEncapsCheck
   change mid.mlkem.EncapKey.from_bytes (params .ML_KEM_768) bytes ⦃ _ => _ ⦄
   unfold mid.mlkem.EncapKey.from_bytes
   step with new_public_spec h
-  apply WP.spec_mono ((MlKemKem.parse_mitigated_fips (simd h3) h3 .ML_KEM_768 h8x hvg _ (base_set .ML_KEM_768) bytes).1 hH)
+  apply WP.spec_mono ((MlKemKem.parse_mitigated_fips (simd h3) h3 .ML_KEM_768 hvg _ (base_set .ML_KEM_768) bytes).1 hH)
   intro r hr
   cases r <;> exact hr
 
@@ -150,7 +142,7 @@ private theorem from_bytes_div (h : Runs) (h3 : RunsSha3) (hvg : VgEncapsChecks 
   unfold mid.mlkem.EncapKey.from_bytes
   obtain ⟨e, he⟩ := XWing.runs_public h
   rw [he, bind_ok]
-  exact (MlKemKem.parse_mitigated_fips (simd h3) h3 .ML_KEM_768 h8x hvg _ (base_set .ML_KEM_768) bytes).2 hn hck hH
+  exact (MlKemKem.parse_mitigated_fips (simd h3) h3 .ML_KEM_768 hvg _ (base_set .ML_KEM_768) bytes).2 hn hck hH
 
 /-- A received key needs a sampling witness only when it has no decoded matrix. -/
 def CanEncap (ek : mlkem.EncapKey) (E : 𝔹 1184) : Prop :=
@@ -160,12 +152,12 @@ theorem encaps_div (h3 : RunsSha3) (hvg : VgEncapsChecks .ML_KEM_768)
     (ek : mlkem.EncapKey) (E : 𝔹 1184) (he : EkHas .ML_KEM_768 ek E)
     (hd : ek.decoded = none) (hn : ¬ ParseHalts E) (m : mid.mlkem.Message) :
     mlkem.encaps_internal ek m ⦃ _ => False ⦄div :=
-  (MlKemApi.encaps_internal_fips (simd h3) h3 .ML_KEM_768 h8x hvg ek E he m).2 hd hn
+  (MlKemApi.encaps_internal_fips (simd h3) h3 .ML_KEM_768 hvg ek E he m).2 hd hn
 
 theorem encaps_holds (h3 : RunsSha3) (hvg : VgEncapsChecks .ML_KEM_768) (E : 𝔹 1184) (m : mid.mlkem.Message) :
     XWing.EncapsHolds mlkem CanEncap E m := by
   intro ek ⟨he, hH⟩
-  apply WP.spec_mono ((MlKemApi.encaps_internal_fips (simd h3) h3 .ML_KEM_768 h8x hvg ek E he m).1 hH)
+  apply WP.spec_mono ((MlKemApi.encaps_internal_fips (simd h3) h3 .ML_KEM_768 hvg ek E he m).1 hH)
   rintro ⟨ss, c⟩ ⟨hss, hc⟩
   refine ⟨hss, ?_⟩
   apply WP.spec_mono (MlKemApi.ciphertext_as_ref_spec .ML_KEM_768 c)
@@ -192,9 +184,6 @@ theorem decaps_holds (h : Runs) (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_7
   rw [← hE] at hH
   apply WP.spec_mono ((MlKemDecapKey.decaps_parsed_fips (simd h3) h3 .ML_KEM_768 _ (base_set .ML_KEM_768) dk
     (fun _ => MlKemApi.vg_key_pair_checks .ML_KEM_768 hkc)
-    -- BEGIN x86_64
-    (fun _ => h8x)
-    -- END x86_64
     D hk hd c).1 (fun _ => hH))
   intro ss hss
   change toVec 1088 c.val c.property = C at hc

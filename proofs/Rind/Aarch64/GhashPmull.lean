@@ -49,8 +49,8 @@ theorem wordsOf_pair (w : Std.Array U64 2#usize) : wordsOf (pair w) = w := by
   simp only [pair, h, List.getElem!_cons_succ, List.getElem!_cons_zero, lo_append, hi_append]
 
 /-- A table written out in Lean, for hypothesis witnesses. -/
-theorem table_exists (h : BitVec 128) (tok : low.aarch64.cpu.HaveCryptoExt) : ∃ t, TableFor (toPoly h) t :=
-  ⟨⟨Std.Array.make 12#usize ((htable8 (ghashTwist h)).map wordsOf) (by simp [htable8, htable4]), none, ⟨none, tok⟩⟩,
+theorem table_exists (h : BitVec 128) : ∃ t, TableFor (toPoly h) t :=
+  ⟨⟨Std.Array.make 12#usize ((htable8 (ghashTwist h)).map wordsOf) (by simp [htable8, htable4]), none⟩,
     h, rfl, by rw [Std.Array.make_val, List.map_map]; exact List.map_id'' pair_wordsOf _⟩
 
 theorem init_released : object release.ghash_pmull.gcm_init_pmull.body = ⟨Rind.AArch64.function Rind.AArch64.GhashPmull.init⟩ := by
@@ -87,23 +87,19 @@ theorem init_spec (h : Block) :
 
 theorem pmull_new_spec (h : Std.U128) (tok : low.aarch64.cpu.HaveCryptoExt)
     (o : Option low.aarch64.cpu.HaveSha3) (ho : low.aarch64.cpu.HaveSha3.check = ok o) :
-    ∃ t, low.aarch64.ghash.PmullTable.new h tok = ok t ∧ TableFor (toPoly h.bv) t ∧ t.eight_way = o ∧
-      t.vg = ⟨none, tok⟩ := by
+    ∃ t, low.aarch64.ghash.PmullTable.new h tok = ok t ∧ TableFor (toPoly h.bv) t ∧ t.eight_way = o := by
   obtain ⟨t, ht, hv⟩ := vpaes.ok_of_spec (init_spec (core.num.U128.to_be_bytes h))
   rw [blockBE_to_be] at hv
-  exact ⟨⟨t, o, ⟨none, tok⟩⟩, by simp [low.aarch64.ghash.PmullTable.new, lift, ht, ho,
-    low.aarch64.aes_gcm_vg.LazyVgKey.new], ⟨_, rfl, hv⟩, rfl, rfl⟩
+  exact ⟨⟨t, o⟩, by simp [low.aarch64.ghash.PmullTable.new, lift, ht, ho], ⟨_, rfl, hv⟩, rfl⟩
 
 /-- `GhashTable::new` on a CPU with the crypto extension builds a PMULL table
-of the key's powers, with `eight_way` what the SHA3 check found and the cell
-`LazyVgKey::new` makes. -/
+of the key's powers, with `eight_way` what the SHA3 check found. -/
 theorem ghash_table_new_spec (h : Std.U128) (tok : low.aarch64.cpu.HaveCryptoExt)
     (htok : low.aarch64.cpu.HaveCryptoExt.check = ok (some tok))
     (o : Option low.aarch64.cpu.HaveSha3) (ho : low.aarch64.cpu.HaveSha3.check = ok o) :
-    ∃ t, low.aarch64.ghash.GhashTable.new h = ok (.Pmull t) ∧ TableFor (toPoly h.bv) t ∧ t.eight_way = o ∧
-      t.vg = ⟨none, tok⟩ := by
-  obtain ⟨t, ht, hf, he, hc⟩ := pmull_new_spec h tok o ho
-  exact ⟨t, by simp [low.aarch64.ghash.GhashTable.new, htok, ht], hf, he, hc⟩
+    ∃ t, low.aarch64.ghash.GhashTable.new h = ok (.Pmull t) ∧ TableFor (toPoly h.bv) t ∧ t.eight_way = o := by
+  obtain ⟨t, ht, hf, he⟩ := pmull_new_spec h tok o ho
+  exact ⟨t, by simp [low.aarch64.ghash.GhashTable.new, htok, ht], hf, he⟩
 
 /-- The wrapper returns the hash of no blocks unchanged. -/
 theorem ghash_spec (h : BitVec 128) (t : low.aarch64.ghash.PmullTable)
