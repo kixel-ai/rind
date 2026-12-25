@@ -33,6 +33,11 @@ def Possible {isa : VG.ISA} {α Code : Type} {run} [Represents isa run] (c : Inv
   (∃ s, c.entry s ∧ Represents.state run c.code s) ∧
     ∀ s u, c.entry s → c.frame s u → ∃ r, c.output s u r
 
+/-- `build` makes a target's calls from a `CallDesc`, and `claim` says that one
+is constant time, its argument `program` being the call's program.
+`Rind.<target>.Boundary` lists its target's. -/
+class CallModel {α : Sort u} (build : α) {β : outParam (Sort v)} (claim : outParam β) (program : outParam Nat) : Prop
+
 end rind.abi
 
 end
@@ -74,11 +79,42 @@ def exemptions : List Exemption := [
   ⟨`rind.aarch64.aapcs64_call.ghashneon, 2, descriptor⟩,
   ⟨`rind.aarch64.aapcs64_call.ghashpmull, 2, descriptor⟩]
 
+/-- `#assembly_axiom` refuses a call without a constant-time theorem. Hold the
+calls of the closed relation `family` that a `CallModel` builds to that too.
+One of `theorems` must make the model's claim about the call's own program, as
+the registry writes it: unfolding two programs to compare them takes seconds. -/
+def checkTimed (family : InductiveVal) (theorems : List Name) : MetaM Unit := withoutExporting do
+  let claims ← theorems.mapM fun thm => return (thm, (← getConstInfo thm).type)
+  let mut used : List Name := []
+  for ctor in family.ctors do
+    used := used ++ (← forallTelescope (← getConstInfo ctor).type fun _ linked => do
+      let some call := linked.getAppArgs.back? | throwError "{ctor} names no call"
+      let mut body := call
+      repeat
+        let build := body.getAppFn
+        if build.constName?.any (·.getPrefix.componentsRev.head? == some `CallDesc) then
+          let claim ← mkFreshExprMVar none
+          let program ← mkFreshExprMVar (mkConst ``Nat)
+          unless (← synthInstance? (← mkAppM ``rind.abi.CallModel #[build, claim, program])).isSome do
+            throwError "no `rind.abi.CallModel` for {build}: import its target's `Boundary`"
+          let some claim := (← instantiateMVars claim).getAppFn.constName? | throwError "{build} has no claim"
+          let some program ← getNatValue? (← instantiateMVars program) | throwError "{build} has no program"
+          let timed ← claims.filterM fun (_, type) => do
+            unless type.isAppOf claim do return false
+            body.getAppArgs.anyM fun arg => withReducible <| isDefEq type.getAppArgs[program]! arg
+          if timed.isEmpty then throwError "{call.getAppFn} has no constant-time theorem"
+          return timed.map (·.1)
+        let some next ← delta? body | break
+        body := next.headBeta
+      return [])
+  for thm in theorems do
+    unless used.contains thm do throwError "{.ofConstName thm} times no call of {.ofConstName family.name}"
+
 /-- Refuse a calling rule unless `witness` shows every call it covers possible,
 or `exempt` lists it. What the witness must prove is the rule itself with
 `Possible` in place of `Sound`. -/
 def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Name)
-    (models : CallModels := []) (timed : List Name := []) : MetaM Unit := do
+    (timed : List Name := []) : MetaM Unit := do
   let seen ← checkSpecBoundary root {}
   let info ← getConstInfo root
   let rule := statement info
@@ -95,7 +131,7 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
       | throwError "{root} takes {linked}, which is not a closed relation"
     unless call.isFVar && linked.getAppArgs.back? == some call do
       throwError "{root} takes {linked}, which does not bind the call {call}"
-    checkTimed family models timed
+    checkTimed family timed
     for e in exempt do
       if e.rule.getPrefix == root.getPrefix && !(← getEnv).contains e.rule then
         throwError "{e.rule} is gone, so remove its exemption"
@@ -119,23 +155,14 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax || rind.isBvAxiom env ax do
         throwError "{witness} rests on the axiom {ax}"
 
-/-- The models of the target a rule belongs to: `rind.<target>.callModels`. -/
-def targetModels (root : Name) : TermElabM CallModels := do
-  let some target := root.components[1]? | return []
-  let name := `rind ++ target ++ `callModels
-  unless (← getEnv).contains name do
-    if ← rind.witness.isAxiom root then throwError "{root} needs {name}: import its target's `Boundary`"
-    return []
-  unsafe evalConstCheck CallModels ``CallModels name
-
 /-- Check a standalone routine pinned outside a witness inventory. A calling
 rule also names the theorem that its calls are possible, and a constant-time
-theorem for every call its target's `callModels` build. -/
+theorem for every call built from a `CallDesc`. -/
 syntax "#check_spec_boundary " ident (" using " ident)? (&" timed" " [" ident,+ "]")? : command
 elab_rules : command | `(#check_spec_boundary $id $[using $witness]? $[timed [$timings,*]]?) => Command.liftTermElabM do
   let root ← realizeGlobalConstNoOverloadWithInfo id
   let witness ← witness.mapM fun stx => realizeGlobalConstNoOverloadWithInfo stx
   let timed ← ((timings.map (·.getElems)).getD #[]).mapM fun stx => realizeGlobalConstNoOverloadWithInfo stx
-  requirePossible exemptions root witness (← targetModels root) timed.toList
+  requirePossible exemptions root witness timed.toList
 
 end rind.boundary
