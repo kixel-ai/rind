@@ -254,7 +254,7 @@ args=$*; id=${args#*/runs/}; id=${id%%/*}
 case "$*" in
 */workflows/nightly.yml/runs*branch=main*event=schedule*) body=$NIGHTLY ;;
 */workflows/coverage.yml/runs*branch=main*event=schedule*status=success*) body=$COVERAGE ;;
-*/runs/*/jobs*) body=$(jq -c --arg id "$id" '{jobs: .[$id]}' <<<"$JOBS") ;;
+*/runs/*/jobs?*filter=all*) body=$(jq -c --arg id "$id" '{jobs: .[$id]}' <<<"$JOBS") ;;
 */runs/*/artifacts*) body=$(jq -c --arg id "$id" '{artifacts: .[$id]}' <<<"$ARTIFACTS") ;;
 run\ download\ *) echo "$3" >"${*: -1}/tiers"; exit ;;
 *) echo "unexpected $*" >&2; exit 96 ;;
@@ -264,11 +264,17 @@ jq -r "${*: -1}" <<<"$body"
 
     def found(self, nightly, coverage=(), expired=(), **env):
         """The commit and the run whose tiers were downloaded, of nightlies
-        (ID, commit, gate's conclusion) and coverage.yml runs (ID, commit)."""
+        (ID, commit, gate's conclusion(s)) and coverage.yml runs (ID, commit)."""
         listed = lambda runs: json.dumps({"workflow_runs": [{"id": id, "head_sha": sha} for id, sha, *_ in runs]})
         # Another suite's `gate` job says nothing about coverage's.
-        jobs = {id: [{"id": 1, "name": "coverage / gate", "conclusion": gate}, {"id": 2, "name": "x / gate", "conclusion": "success"}]
-                for id, _, gate in nightly}
+        jobs = {
+            id: [
+                *({"id": i, "name": "coverage / gate", "conclusion": c}
+                  for i, c in enumerate((gate,) if isinstance(gate, str) else gate, 1)),
+                {"id": 99, "name": "x / gate", "conclusion": "success"},
+            ]
+            for id, _, gate in nightly
+        }
         artifacts = {id: [{"name": "coverage-Linux-X64-native", "expired": id in expired}, {"name": "coverage-blame", "expired": True}]
                      for id, *_ in [*nightly, *coverage]}
         with tempfile.TemporaryDirectory() as directory:
@@ -286,6 +292,12 @@ jq -r "${*: -1}" <<<"$body"
         # A commit HEAD does not hold, as when an old failure is rerun.
         self.assertEqual(self.found([("9", BASE, "success"), ("8", "d" * 40, "success")], old), (0, "d" * 40, "8"))
         self.assertEqual(self.found([("9", HEAD, "skipped")], old), (0, "c" * 40, "1"))
+
+    def test_passing_attempt_before_failing_rerun(self):
+        self.assertEqual(
+            self.found([("9", HEAD, ("success", "failure")), ("8", "d" * 40, "success")]),
+            (0, HEAD, "9"),
+        )
 
     def test_expired_tiers_leave_the_commit(self):
         self.assertEqual(self.found([("8", HEAD, "success")], expired=["8"]), (0, HEAD, None))

@@ -165,7 +165,7 @@ def allowlist(lines):
 
 def limits(lines):
     """Each file's counts in the baseline."""
-    split = [line.split() for line in lines if line.strip() and not line.startswith("#")]
+    split = [line.split() for line in lines if line.strip() and not line.lstrip().startswith("#")]
     return {path: [int(c) for c in counts] for *counts, path in split}
 
 
@@ -211,6 +211,7 @@ class Findings:
             (path, line, name) for (path, line, name), count in copies.items()
             if not count and self.functions[path, line][1] and not UNINSTANTIATED.search(name)
         )
+        self.copy_counts = copies
         self.regions, self.branches = regions, branches
 
         # Per file: uncovered regions, uncovered branch sides, and copies no
@@ -231,7 +232,7 @@ class Findings:
             if any(c) and not any(within(path, where) for where, fns in entries if not fns)
         }
         baseline = list(baseline)
-        self.header = [line for line in baseline if line.startswith("#") or not line.strip()]
+        self.header = [line for line in baseline if line.lstrip().startswith("#") or not line.strip()]
         self.baseline = limits(baseline)
         self.past, self.lower = [], False
         for path in sorted(self.measured.keys() | self.baseline.keys()):
@@ -268,8 +269,8 @@ class Findings:
         if kind == "function":
             return self.functions[path, *key][1] > 0 if (path, *key) in self.functions else None
         if kind == "copy":
-            names, _ = self.functions.get((path, key[0]), ((), 0))
-            return (path, *key) not in self.copies if key[1] in names else None
+            count = self.copy_counts.get((path, *key))
+            return None if count is None else count > 0
         ls, le, cs, ce, *side = key
         count = (self.regions if kind == "region" else self.branches).get((path, ls, cs, le, ce, *side))
         return None if count is None else count > 0
@@ -454,8 +455,9 @@ def blame(before, good, bad, out, tiers):
             status = {None: "new", True: "lost", False: "old"}[ran]
         column = {"region": 0, "branch": 1, "copy": 2}.get(kind)
         names = tuple(now.functions[path, first][0]) if column is None else ()
-        old[path, column] += status == "old"
-        found.append((path, first, last, kind, detail, status, (path, names, column)))
+        rule = (path, names, column)
+        old[rule] += status == "old"
+        found.append((path, first, last, kind, detail, status, rule))
 
     gaps, known = [], collections.Counter()
     for path, first, last, kind, detail, status, rule in found:
@@ -463,7 +465,7 @@ def blame(before, good, bad, out, tiers):
             # Old gaps fail the gate only when it allows fewer than there are,
             # and nothing says which of them to blame, so all are listed.
             limit = history.limit(bad, *rule)
-            if old[path, rule[-1]] <= limit or limit >= history.limit(good, *rule):
+            if old[rule] <= limit or limit >= history.limit(good, *rule):
                 known[path] += 1
                 continue
             status = "allowed"

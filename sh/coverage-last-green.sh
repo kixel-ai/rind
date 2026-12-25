@@ -23,7 +23,7 @@ runs() {
 
 passed() {
     local gates
-    gates=$(gh api --paginate "$repo/actions/runs/$1/jobs?per_page=100" \
+    gates=$(gh api --paginate "$repo/actions/runs/$1/jobs?filter=all&per_page=100" \
         --jq '.jobs[] | select(.name == "coverage / gate" and .conclusion == "success") | .id') || exit
     [[ -n $gates ]]
 }

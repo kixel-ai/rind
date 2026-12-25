@@ -25,10 +25,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "admin/coverage-gate-fixtures"
 BAD = "813a39ae8"
+GOOD_GREEN = "2cd5bd023"
+GOOD_TIERS = "c5ecc041b"
+REAL_COMMITS = (GOOD_GREEN, GOOD_TIERS, BAD)
 sys.dont_write_bytecode = True
 # In a Git hook, GIT_DIR and its kin would send the fixtures' commands below to
 # the caller's repository.
@@ -52,6 +56,24 @@ def blame(good, bad, tiers, before=None):
 
 
 class Real(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        missing = [
+            commit for commit in REAL_COMMITS
+            if subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=ROOT, capture_output=True).returncode
+        ]
+        if not missing:
+            missing = [
+                commit for commit in (GOOD_GREEN, GOOD_TIERS)
+                if subprocess.run(["git", "merge-base", "--is-ancestor", commit, BAD], cwd=ROOT, capture_output=True).returncode
+            ]
+        if missing:
+            raise RuntimeError(
+                f"Real tests require historical commit(s) {', '.join(missing)} in {ROOT}; "
+                "in a shallow checkout, fetch full history with `git fetch --unshallow` "
+                "(or run `python3 admin/coverage-gate-test Synthetic` without them)."
+            )
+
     def report(self, good, before=None):
         report, text = blame(good, BAD, [FIXTURES / "46092106690.json"], before)
         prs = {c["commit"]: c["pr"] for c in report["commits"]}
@@ -75,7 +97,7 @@ class Real(unittest.TestCase):
         self.assertEqual({1032}, named("rind/src/high/signature/rsa.rs", "PublicKey::modulus_bits"))
 
     def test_since_the_last_green_run(self):
-        report, text, named = self.report("2cd5bd023")
+        report, text, named = self.report(GOOD_GREEN)
         self.causes(named)
         self.assertIn(1047, named("rind/src/mid/mlkem.rs", "514:13", ["touched"]))
         self.assertFalse(report["good_tiers"])
@@ -86,7 +108,7 @@ class Real(unittest.TestCase):
         self.assertEqual({g["status"] for g in report["gaps"]}, {"unknown"})
 
     def test_against_an_earlier_runs_tiers(self):
-        report, text, named = self.report("c5ecc041b", FIXTURES / "45737406690.json")
+        report, text, named = self.report(GOOD_TIERS, FIXTURES / "45737406690.json")
         self.causes(named)
         # #1047 merged before this range.
         self.assertNotIn(1047, {c["pr"] for c in report["commits"]})
@@ -292,6 +314,63 @@ class Synthetic(unittest.TestCase):
         now = self.tier("now", "a/src/lib.rs", 7)
         with self.assertRaisesRegex(SystemExit, "is no ancestor of"):
             blame(bad, self.good, [now])
+
+    def test_indented_comment_in_baseline(self):
+        self.assertEqual(
+            gate.limits(["# top\n", "  # indented\n", "\n", "1 2 3 a/src/lib.rs\n"]),
+            {"a/src/lib.rs": [1, 2, 3]},
+        )
+
+    def test_an_unrun_copy_whose_definition_never_ran_is_not_lost(self):
+        # At GOOD neither copy of `h` ran, so `then.copies` holds neither, yet
+        # `a::h<u16>` did not run at GOOD and must not be marked `lost` once
+        # `a::h<u8>` starts running at BAD.
+        self.good = self.commit("allow (#2)", {"admin/coverage.allow": "a/src/lib.rs h\n", "admin/coverage.baseline": "1 1 1 a/src/lib.rs\n"})
+        bad = self.commit("lower copies (#3)", {"admin/coverage.allow": "", "admin/coverage.baseline": "1 1 0 a/src/lib.rs\n"})
+        before = self.tier("before", hs=0)
+        data = json.loads(before.read_text())
+        data["functions"] = [fn for fn in data["functions"] if fn[1] != 7] + [
+            ["a/src/lib.rs", 7, "a::h<u8>", 0],
+            ["a/src/lib.rs", 7, "a::h<u16>", 0],
+        ]
+        before.write_text(json.dumps(data))
+        now = self.tier("now", hs=1)
+        data = json.loads(now.read_text())
+        data["functions"] = [fn for fn in data["functions"] if fn[1] != 7] + [
+            ["a/src/lib.rs", 7, "a::h<u8>", 1],
+            ["a/src/lib.rs", 7, "a::h<u16>", 0],
+            ["a/src/lib.rs", 7, "a::h<u32>", 0],
+        ]
+        now.write_text(json.dumps(data))
+        report, _, _ = self.blame(bad, now, before)
+        by_detail = {(g["kind"], g["detail"]): g["status"] for g in report["gaps"]}
+        self.assertEqual(by_detail, {("copy", "a::h<u16>"): "allowed", ("copy", "a::h<u32>"): "new"})
+        self.assertEqual(report["known"], {"a/src/lib.rs": 2})
+        then = gate.Findings([str(before)], [], [])
+        self.assertIs(then.ran("a/src/lib.rs", "copy", (7, "a::h<u16>")), False)
+        self.assertIs(then.ran("a/src/lib.rs", "copy", (7, "a::h<u32>")), None)
+        after = gate.Findings([str(now)], [], [])
+        self.assertIs(after.ran("a/src/lib.rs", "copy", (7, "a::h<u8>")), True)
+
+    def test_old_function_gaps_are_counted_per_rule(self):
+        # Two old unrun functions in the same file must not share an `old`
+        # counter: each function's rule `(path, names, None)` has count 1.
+        two = SOURCE.replace("pub fn h() {}", "pub fn h() {}\npub fn k() {}")
+        self.good = self.commit("two unrun (#2)", {"a/src/lib.rs": two, "admin/coverage.baseline": "2 1 0 a/src/lib.rs\n"})
+        bad = self.commit("touch (#3)", {"a/src/lib.rs": two + "// note\n"})
+        before = self.tier("before", hs=0, extra=[(8, "a::k")])
+        now = self.tier("now", hs=0, extra=[(8, "a::k")])
+        orig_limit = gate.History.limit
+
+        def finite_function_limit(history, commit, path, names, column):
+            if column is None:
+                return 1 if commit == bad else 2
+            return orig_limit(history, commit, path, names, column)
+
+        with unittest.mock.patch.object(gate.History, "limit", finite_function_limit):
+            report, gaps, _ = self.blame(bad, now, before)
+        self.assertEqual(gaps, {})
+        self.assertEqual(report["known"], {"a/src/lib.rs": 2})
 
 
 if __name__ == "__main__":
