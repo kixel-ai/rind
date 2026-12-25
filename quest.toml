@@ -23,6 +23,7 @@ cache = [
   "devShells.ctgrind",
   "devShells.msrv",
   "devShells.site",
+  "packages.con-leche",
   "packages.nanoda",
 ]
 # Every task runs the dispatcher.

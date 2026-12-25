@@ -27,7 +27,7 @@ if command -v dev-shell-exec >/dev/null 2>&1; then
     cmd=(
         dev-shell-exec
         --watch Cargo.toml --watch Cargo.lock --watch site/package.json
-        --watch admin/ct-qemu-plugin.c
+        --watch admin/ct-qemu-plugin.c --watch proofs/lean-toolchain
         "$subshell" -- "$@"
     )
 else
