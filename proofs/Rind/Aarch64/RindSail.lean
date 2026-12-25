@@ -67,8 +67,7 @@ variable {im : Image} {c : Prog isa} {p r : Addr}
 PCs and data addresses are decoded from the model trace alone. -/
 def Lifted (im : Image) (c : Prog isa) (p r : Addr) : Prop :=
   ∃ D, UniqueTrace D ∧ ∀ {s a t b}, Exec isa c s t b → RindRelated s a → s.vg.syms = im.symbols →
-    a.pc = p → ∃ pcs data z, SailExec im a pcs z ∧ RindRelated b z ∧ z.pc = r ∧ D t pcs data ∧
-      z.trace = a.trace ++ data
+    a.pc = p → ∃ pcs data z, SailExec im a pcs z ∧ RindRelated b z ∧ z.pc = r ∧ D t pcs data ∧ Logged a z data
 
 theorem Lifts.lifted (h : Lifts im c p r) (flat : callFree c) : Lifted im c p r := by
   obtain ⟨D, hd, go⟩ := h
@@ -92,7 +91,7 @@ theorem Lifted.same (h : Lifted im c p r) {s u a b t s' u'} (e : Exec isa c s t 
     (e' : Exec isa c u t u') (rel : RindRelated s a) (rel' : RindRelated u b)
     (sym : s.vg.syms = im.symbols) (sym' : u.vg.syms = im.symbols) (pc : a.pc = p) (pc' : b.pc = p) :
     ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧ RindRelated s' x ∧ RindRelated u' y ∧
-      x.pc = r ∧ y.pc = r ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data := by
+      x.pc = r ∧ y.pc = r ∧ Logged a x data ∧ Logged b y data := by
   obtain ⟨_, unique, go⟩ := h
   obtain ⟨l, d, x, path, rx, px, obs, log⟩ := go e rel sym pc
   obtain ⟨k, d', y, path', ry, py, obs', log'⟩ := go e' rel' sym' pc'
@@ -107,7 +106,7 @@ def LiftedConstant (im : Image) (c : Prog isa) (p r : Addr) (Pre : State → Pro
     RindRelated s a → RindRelated u b → s.vg.syms = im.symbols → u.vg.syms = im.symbols →
     a.pc = p → b.pc = p →
     ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧ RindRelated s' x ∧ RindRelated u' y ∧
-      x.pc = r ∧ y.pc = r ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
+      x.pc = r ∧ y.pc = r ∧ Logged a x data ∧ Logged b y data
 
 def PreservesX30 (c : Prog isa) (Pre : State → Prop) : Prop :=
   ∀ {s t b}, Pre s → Exec isa c s t b → b.vg.gpr .x30 = s.vg.gpr .x30
@@ -125,7 +124,7 @@ def Returned (im : Image) (c : Prog isa) (p : Addr) (Pre : State → Prop) : Pro
   ∃ D, UniqueTrace D ∧ ∀ {s a t b}, Pre s → Exec isa c s t b →
     RindRelated s a → s.vg.syms = im.symbols → a.pc = p →
     ∃ pcs data z, SailExec im a pcs z ∧ RindRelated b z ∧ z.pc = a.x 30 ∧ D t pcs data ∧
-      z.trace = a.trace ++ data
+      Logged a z data
 
 theorem Lifted.returned {Pre : State → Prop} (h : Lifted im c p r) (preserve : PreservesX30 c Pre)
     (ret : im.fetch r = some (.ofNat 32 AArch64.retWord)) :
@@ -138,7 +137,7 @@ theorem Lifted.returned {Pre : State → Prop} (h : Lifted im c p r) (preserve :
   have valid : isa.ret s b = some b := by simp [isa, AArch64.ret, link]
   obtain ⟨m, stepOk, rm, ef⟩ := rind_returns s b b z rb valid
   refine ⟨_, data, m, .seq path (.word (pz ▸ ret) stepOk), rm, ef.pc.trans (rel.gpr .x30).symm, ?_,
-    by simpa [log] using ef.trace⟩
+    by simpa [log.trace] using ef.trace, ef.x18.trans log.x18⟩
   rw [pz]
   simpa using (Chain.join (E := Fixed [r]) obs (u := []) (k := [r]) (y := []) ⟨rfl, rfl, rfl⟩)
 
@@ -150,7 +149,7 @@ def ReturnedConstant (im : Image) (c : Prog isa) (p : Addr) (Pre : State → Pro
     RindRelated s a → RindRelated u b → s.vg.syms = im.symbols → u.vg.syms = im.symbols →
     a.pc = p → b.pc = p →
     ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧ RindRelated s' x ∧ RindRelated u' y ∧
-      x.pc = a.x 30 ∧ y.pc = b.x 30 ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
+      x.pc = a.x 30 ∧ y.pc = b.x 30 ∧ Logged a x data ∧ Logged b y data
 
 theorem Returned.constant {Pre : State → Prop} {Pub : State → State → Prop}
     (h : Returned im c p Pre)

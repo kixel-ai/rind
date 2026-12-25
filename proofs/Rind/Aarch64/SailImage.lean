@@ -96,7 +96,7 @@ theorem Layout.lifts (h : Layout im c p r) (ok : supportedCode c) : Lifts im c p
     obtain ⟨t,b,xs,l,z,e,path,rb,sym,pz,data,obs,log⟩ := go s a n rel v pc total
     refine ⟨_,_,_,_,_,e, .seq path (.word (pz ▸ fetch) (take z)),
       ⟨⟨rb.gpr, rb.sp, rb.nzcv, rb.dit, rb.low, rb.mem⟩, rb.fp⟩, sym,
-      by simp [target,pz,edge.dest], data, ?_, log⟩
+      by simp [target,pz,edge.dest], data, ?_, log.trace, log.x18⟩
     rw [pz]
     simpa using (Chain.join (E := Fixed [q]) obs (u := []) (k := [q]) (y := []) ⟨rfl,rfl,rfl⟩)
   | call reach fetch dest _ ret b => exact .call _ _ reach fetch dest (b ok) ret
