@@ -451,6 +451,50 @@ class CallDescTests(unittest.TestCase):
              "fn $name(iv: &[u8; 16], round_keys: &[RoundKey; $keys], blocks: &mut [[u8; 16]]) {\n            if blocks.is_empty() { return; }"),
         ])
 
+    def test_ghash_functions(self):
+        """Both GHASHes, whose lengths are in bytes for NEON and in blocks for PMULL."""
+        check = self.family("ghash_arm", ("ghash_neon_armv8", "ghash_pmull"),
+                            lambda described: described["GhashNeon"][0] | described["GhashPmull"][0])
+        call = "gcm_ghash_neon(xi, table, input.as_ptr().cast(), size_of_val(input))"
+        check("ghash_neon_armv8", "ghashNeon", refused=[
+            ("/// `input` must be non-empty:", "/// `input` may be empty:"),
+            (call, call.replace("size_of_val(input)", "size_of_val(table)")),
+            (call, call.replace("xi, table", "table, xi")),
+            ("masks = sym MASKS,", ""),
+        ], changed=[
+            (call, call.replace("size_of_val(input)", "input.len()"), "(3, .imm (BitVec.ofNat 64 input.length))"),
+        ])
+        call = "gcm_ghash_pmull(xi, htable, input.as_ptr(), input.len())"
+        check("ghash_pmull", "ghashPmull", refused=[
+            (call, call.replace("input.len()", "xi.len()")),
+            (call, call.replace("xi, htable", "htable, xi")),
+            ("ghash_asm(xi: &mut [u8; 16], htable: &[[u64; 2]; 12]", "ghash_asm(xi: &mut [u8; 16], htable: &[[u64; 2]; 6]"),
+        ])
+        check("ghash_pmull", "ghashPmullInit", refused=[("gcm_init_pmull(htable, h)", "gcm_init_pmull(h, htable)")])
+
+    def test_pointer_passed_twice(self):
+        """A copy is written exactly where the call passes one buffer's pointer again."""
+        check = self.family("aes_gcm", ("aes_gcm",), lambda described: described["AesGcm"][0])
+        call = "$asm(inout, len * 128, inout, tag, ivec, keys, htable)"
+        check("aes_gcm", "gcm192Enc", refused=[
+            # A buffer to write needs a pointer that may write, and every buffer a register.
+            (call, "$asm(inout, len * 128, tag, tag, ivec, keys, htable)"),
+            (call, "$asm(inout, len * 128, inout, tag, tag, keys, htable)"),
+            (call, "$asm(inout, len * 128, inout.add(1), tag, ivec, keys, htable)"),
+            (call, "$asm(inout, len, inout, tag, ivec, keys, htable, inout)"),
+            ("(blocks.as_mut_ptr(), blocks.len())", "(tag.as_mut_ptr(), blocks.len())"),
+            ("output: *mut [u8; 16],", "output: *mut [u8; 32],"),
+            # Rust drops what the kernel returns.
+            (call + ");", call + ")"),
+            (") -> usize {", ") -> bool {"),
+            ("            blocks: &mut [[u8; 16]],", "            blocks: &[[u8; 16]],"),
+            # The bits in fewer than 2^57 blocks fit a register, but not in twice as many bits.
+            (call, "$asm(inout, len * 256, inout, tag, ivec, keys, htable)"),
+        ], changed=[
+            (call, "$asm(inout, len * 64, inout, tag, ivec, keys, htable)", "(1, .imm (BitVec.ofNat 64 (blocks.length * 64)))"),
+            (call, "$asm(inout, len * 128, inout, ivec, tag, keys, htable)", "(3, .refMut (bytes ivec))"),
+        ])
+
     def test_inline_block(self):
         self.inline("x86_64", "mldsa_pointwise", "l1Call", refused=[
             # A description lets the code change zmm0-15 all together, and so zmm16-31.
@@ -1026,11 +1070,59 @@ class ReleaseWordTests(unittest.TestCase):
                 return self.script["listing"](Path(file.name))
 
             self.assertEqual(read(text), {"sha1::f": ([0xa9bf7bfd, 0x94000000], {4: (self.CALL, "f")},
-                                                      [("K", b"\1\2")], False)})
+                                                      [("K", name, b"\1\2")], False)})
             for bad in (text + text, text.replace("text 4", "text 8"), text.replace("static", "table"),
                         text.replace("reloc 4", f"reloc 4 {self.CALL} g\nreloc 4")):
                 with self.assertRaises(SystemExit):
                     read(bad)
+
+    def test_callees(self):
+        """A routine's code holds every function it reaches, each once, with their statics."""
+        ret, arm = 0xd65f03c0, "rind::low::aarch64::"
+        call = lambda name: (self.CALL, f"{arm}vg::{name}::{name}")
+        routines = {
+            "vg::f::f": ([0x94000000, 0x94000000, ret], {0: call("g"), 4: call("h")}, [], False),
+            "vg::g::g": ([0x94000000, ret], {0: call("h")}, [], False),
+            "vg::h::h": ([0x90000001, 0x91000021, ret],
+                         {0: (self.PAGE, "K"), 4: (self.LOW, "K")}, [("K", "p", b"\1\2")], False),
+        }
+        self.assertEqual(self.script["callees"]("vg::f::f", routines), ["vg::g::g", "vg::h::h"])
+        text = self.script["definition"]("vg::f::f", routines)
+        for part in ('.call "g",\n    .call "h"', 'callees := [\n    ("g", vg.g),\n    ("h", vg.h)]',
+                     'vg.f.statics : List Static', 'symbol := "K"'):
+            self.assertIn(part, text)
+
+    def test_alignment(self):
+        """A `vg` table's alignment is what its Rust type states, and never a guess."""
+        path, home = "rind::low::aarch64::vg::k_table::K", "rind::low::generic::vg"
+        sources = {
+            "rind::low::aarch64::vg::k_table": 'use super::Table;\n\npub static K: Table<2> = Table(*b"\\1\\2");\n',
+            "rind::low::aarch64::vg": "pub(crate) use crate::low::generic::vg::Table;\n",
+            home: "#[repr(C, align(32))]\npub struct Table<const N: usize>(pub [u8; N]);\n",
+        }
+        alignment, real = self.script["alignment"], self.script["rust"]
+        definition = lambda: self.script["definition"](
+            "f::f", {"f::f": ([0x90000001, 0x91000021], {0: (self.PAGE, "K"), 4: (self.LOW, "K")},
+                              [("K", path, b"\1\2")], False)})
+        self.addCleanup(alignment.__globals__.update, rust=real)
+        alignment.__globals__["rust"] = sources.__getitem__
+        self.assertIn("], align := 32 }", definition())
+        for module, old, new in [
+            (home, "#[repr(C, align(32))]\n", ""),
+            (home, "C, align(32)", "C"),
+            (home, "align(32)", "packed(32)"),
+            (home, "Table", "Other"),
+            ("rind::low::aarch64::vg", "Table", "Table as Other"),
+            ("rind::low::aarch64::vg::k_table", "use super::Table;", ""),
+            ("rind::low::aarch64::vg::k_table", "K: Table<2>", "K: [u8; 2]"),
+        ]:
+            with self.subTest(module=module, new=new), self.assertRaises(SystemExit):
+                alignment.__globals__["rust"] = {**sources, module: sources[module].replace(old, new)}.__getitem__
+                definition()
+        alignment.__globals__["rust"] = real
+        closure = self.script["vg_closure"](["vg::vg_ec_p256_public_key::vg_ec_p256_public_key"])
+        [table] = {static for statics in closure.values() for _, static, _ in statics}
+        self.assertEqual(alignment(table), 64)
 
     def test_strays(self):
         with tempfile.TemporaryDirectory() as temporary:

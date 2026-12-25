@@ -130,12 +130,13 @@ structure Writes (d : CallDesc α) (dst : Reg) (n : Nat) : Prop where
   vectors : d.vectors = volatileV
 
 /-- Register `r` points to the bytes `bs`. -/
-def Points (d : CallDesc α) (r : Reg) (bs : List (BitVec 8)) : Prop := (r, .ref bs) ∈ d.args ∨ (r, .refMut bs) ∈ d.args
+def Points (d : CallDesc α) (r : Reg) (bs : List (BitVec 8)) : Prop :=
+  ∃ align, (r, .ref bs align) ∈ d.args ∨ (r, .refMut bs align) ∈ d.args
 
 theorem Points.held (p : Points d r bs) (h : Entry d s) : memoryBytes s.vg.mem (s.vg.gpr r) bs.length = bs ∧
     ⟨s.vg.gpr r, bs.length⟩ ∈ s.vg.rd ++ s.vg.wr := by
   rw [h.rd, h.wr, List.mem_append]
-  rcases p with m | m
+  rcases p with ⟨_, m | m⟩
   · exact ⟨(h.args _ m).1, .inl (List.mem_append_left _ (List.mem_filterMap.mpr ⟨_, m, rfl⟩))⟩
   · exact ⟨(h.args _ m).1, .inr (.tail _ (List.mem_filterMap.mpr ⟨_, m, rfl⟩))⟩
 
@@ -146,6 +147,13 @@ theorem Points.readable (p : Points d r bs) (h : Entry d s) (fit : i + k ≤ bs.
 theorem Points.load (p : Points d r bs) (h : Entry d s) (fit : 16 * i + 16 ≤ bs.length) :
     s.vg.load (s.vg.gpr r + BitVec.ofNat 64 (16 * i)) 16 = some (block bs i) := by
   rw [State.load, ite_eq_left (p.readable h fit), read_block (p.held h).1 fit]
+
+/-- The bytes of a static that the code loads. -/
+theorem static_held {sym : String} (m : (sym, bs) ∈ d.statics) (h : Entry d s) :
+    memoryBytes s.vg.mem (s.vg.syms sym) bs.length = bs ∧ ⟨s.vg.syms sym, bs.length⟩ ∈ s.vg.rd := by
+  have table : (sym, Arg.ref bs) ∈ d.tables := List.mem_map.mpr ⟨_, m, rfl⟩
+  rw [h.rd]
+  exact ⟨(h.statics _ table).1, List.mem_append_right _ (List.mem_filterMap.mpr ⟨_, table, rfl⟩)⟩
 
 theorem Writes.owned (w : Writes d dst n) (s : S) : ⟨s.vg.gpr dst, 16 * n⟩ ∈ d.owned s.vg.gpr s.vg.sp := by
   rw [Operands.owned, w.one]; exact .tail _ (.head _)
@@ -164,23 +172,34 @@ theorem Writes.apart (w : Writes d dst n) (h : Entry d s) (m : (r, .ref bs) ∈ 
   exact rind.asm.outside (h.shared ⟨s.vg.gpr r, bs.length⟩ (List.mem_filterMap.mpr ⟨_, m, rfl⟩) _ (w.owned s) _
     ((Nat.add_le_add_right (offset_le ..) 1).trans hk))
 
-/-- A call returns the blocks that its code stores. -/
+/-- A call returns the blocks that its code leaves in its buffer. -/
+theorem Writes.reads (w : Writes d dst n) {rust : Result α} {code : Prog I}
+    (sound : abi.Sound (d.sail rust code)) (f : S → Nat → BitVec 128) {Q : α → Prop}
+    (run : ∀ s, Entry d s → ∃ t u, ArmPilot.Routine.SailRun code s t u ∧
+      (∀ i < n, u.vg.mem.read (s.vg.gpr dst + BitVec.ofNat 64 (16 * i)) 16 = f s i) ∧
+      (∀ x, 16 * n ≤ (x - s.vg.gpr dst).toNat → u.vg.mem x = s.vg.mem x) ∧ Frame s u ctrVectors volatile)
+    (done : ∀ s, Entry d s → ∀ r, (bytes r).length = 16 * n → (∀ i < n, block (bytes r) i = f s i) → Q r) :
+    rust ⦃ Q ⦄ := by
+  apply sound
+  intro s h
+  obtain ⟨t, u, run, held, other, frame⟩ := run s h
+  refine ⟨t, u, run, .of frame (by rw [w.clobbers]; exact fun _ => id) (by rw [w.vectors]; decide) (by decide)
+    fun x hx => other x (rind.asm.outside (hx _ (w.owned s))), fun r hr => ?_⟩
+  change bytes r = contents _ (refMuts d.args s.vg.gpr) at hr
+  rw [w.one, contents, List.flatMap_singleton] at hr
+  refine done s h r (by rw [hr]; simp [memoryBytes]) fun i hi => ?_
+  rw [← read_block hr.symm (by dsimp only; omega), held i hi]
+
+/-- As `Writes.reads`, for code that stores its blocks in order. -/
 theorem Writes.returns (w : Writes d dst n) {rust : Result α} {code : Prog I}
     (sound : abi.Sound (d.sail rust code)) (fit : 16 * n < 2 ^ 64) (f : Nat → BitVec 128) {Q : α → Prop}
     (run : ∀ s, Entry d s → ∃ t u, ArmPilot.Routine.SailRun code s t u ∧
       u.vg.mem = cbcStores s.vg.mem (s.vg.gpr dst) f n ∧ Keeps s u)
     (done : ∀ r, (bytes r).length = 16 * n → (∀ i < n, block (bytes r) i = f i) → Q r) : rust ⦃ Q ⦄ := by
-  apply sound
-  intro s h
+  refine w.reads sound (fun _ => f) (fun s h => ?_) fun _ _ => done
   obtain ⟨t, u, run, mem, keeps⟩ := run s h
-  refine ⟨t, u, run, .of keeps ?_ ?_ (by decide) fun x hx => ?_, fun r hr => ?_⟩
-  · rw [w.clobbers]; decide
-  · rw [w.vectors]; decide
-  · rw [mem, stores_other _ _ _ _ fit.le (rind.asm.outside (hx _ (w.owned s)))]
-  change bytes r = contents _ (refMuts d.args s.vg.gpr) at hr
-  rw [w.one, contents, List.flatMap_singleton] at hr
-  refine done r (by rw [hr]; simp [memoryBytes]) fun i hi => ?_
-  rw [← read_block hr.symm (by dsimp only; omega), mem, stores_read _ _ _ _ fit.le hi]
+  exact ⟨t, u, run, fun i hi => by rw [mem, stores_read _ _ _ _ fit.le hi],
+    fun x hx => by rw [mem, stores_other _ _ _ _ fit.le hx], keeps.mono (fun _ => id) (by decide)⟩
 
 end
 
@@ -190,9 +209,7 @@ end
 code. `shape` reads the hypotheses about its registers off that description. -/
 
 macro "shape" : tactic => `(tactic| first
-  | simp [aapcs64.CallDesc.model, taint.regOf]; done
-  | apply Or.inl; simp [aapcs64.CallDesc.model, taint.regOf]; done
-  | apply Or.inr; simp [aapcs64.CallDesc.model, taint.regOf]; done
+  | simp [Points, aapcs64.CallDesc.model, taint.regOf]; done
   | exact { one := fun g => by simp [aapcs64.CallDesc.model, taint.regOf, refMuts] <;> first | rfl | omega,
             clobbers := rfl, vectors := rfl })
 
@@ -295,7 +312,7 @@ theorem cbc_spec (dec : Bool) {n : Nat} {N : Usize} (hN : N.val = n + 1) (hn : n
   · obtain ⟨t, u, run, mem, frame⟩ := (cbc_sail dec hn).1 (cbcRun n iv keys blocks, blocks.length) s ⟨rfl,
       { rounds := hn
         length := by simp [cbcRun, keyList, hN]
-        keys := keys_loaded (.inl sched) h
+        keys := keys_loaded ⟨_, .inl sched⟩ h
         iv := by simpa [block_one, cbcRun] using first.load h (i := 0) (by simp)
         blocks := w.all h
         input := fun i hi => by
@@ -324,7 +341,7 @@ theorem ctr8_spec {n : Nat} {N : Usize} (hN : N.val = n + 1) (hn : n = 10 ∨ n 
   · obtain ⟨t, u, run, mem, frame⟩ := (ctr8_sail hn).1 (keyList keys, chunks.length) s
       { rounds := hn
         length := by simp [keyList, hN]
-        keys := keys_loaded (.inl sched) h
+        keys := keys_loaded ⟨_, .inl sched⟩ h
         nonce := by simpa using first.readable h (i := 0) (k := 12) (by simp)
         chunks := by simpa [show 16 * (8 * chunks.length) = 128 * chunks.length by omega] using w.all h
         x3 := by rw [h.args _ count, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]

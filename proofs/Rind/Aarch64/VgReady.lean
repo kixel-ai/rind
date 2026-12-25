@@ -1,6 +1,7 @@
 module
 public import Rind.Aarch64.Generated.VgLinked
 public import Rind.Aarch64.VgListing
+public import VerifiedGarbage.Impl.Rsa.AArch64.Fn
 -- The kernel evaluates these definitions, whose bodies are private.
 import all ArmPilot.Scope
 import all Init.Util
@@ -13,7 +14,7 @@ open ArmPilot.Routine
 namespace rind.aarch64
 
 theorem sha512_ready : vgReady sha512_compress_code 0 := by decide +kernel
-theorem rsa_ready : vgReady rsaPrecomputeCode 0 := by decide +kernel
+theorem rsa_ready : vgReady VG.Impl.Rsa.AArch64.Fn.publicPrecompute 0 := by decide +kernel
 theorem vg_p384_public_key_ready : vgReady vg_p384_public_key_code 0 := by decide +kernel
 theorem vg_p384_verify_ready : vgReady vg_p384_verify_code 80 := by decide +kernel
 theorem vg_p256_public_key_ready : vgReady vg_p256_public_key_code 0 := by decide +kernel

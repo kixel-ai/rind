@@ -6,10 +6,10 @@ set_option linter.dupNamespace false
 
 namespace rind.aarch64.aes
 
-/- `Generated.AssemblyLinked` describes the calls of the AES instructions'
-routines below, the AAPCS64 bindings in `VpaesBinding`, `GhashPmullBinding`,
-`AesGcmShortBinding` and `AesGcm192Binding` quote the other raw-pointer calls,
-and `Generated.S2nAesGcm` states s2n-bignum's theorems about the other AES-GCM
+/- `Generated.AssemblyLinked` describes the calls of the AES instructions' and
+GHASH's routines and the AES-192-GCM kernels below, the AAPCS64 bindings in
+`VpaesBinding` and `AesGcmShortBinding` quote the other raw-pointer calls, and
+`Generated.S2nAesGcm` states s2n-bignum's theorems about the other AES-GCM
 kernels.
 Aeneas translates the key constructors, block operations, CTR and CBC
 wrappers, the GHASH table and fold, and AES-GCM around them. -/
