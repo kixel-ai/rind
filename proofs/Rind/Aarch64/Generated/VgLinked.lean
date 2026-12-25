@@ -13,7 +13,10 @@ public import Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.Generated.VgCurvePrograms
 public import Rind.Aarch64.Rsa.AssemblyExternal
 public import Rind.Aarch64.Aapcs64Result
+public import Rind.Aarch64.Release.VgChaCha20
+public import Rind.Aarch64.Release.VgCurves
 public import Rind.Aarch64.Release.VgRsa
+public import Rind.Aarch64.Release.VgSha512
 public import Rind.Program
 public import VerifiedGarbage.TCB.Registration
 public import Cosim.ProgsAArch64
@@ -24,107 +27,136 @@ open ArmPilot.Routine (VgCall vgCall)
 namespace rind.aarch64
 open rind.aarch64.chacha20
 
-section
-open abi model
-def seal_operands (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
-    (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-    Operands VG.AArch64.Reg (Slice U8 × Std.Array U8 16#usize) where
-  args := [(.x0, .ref (bytes key)), (.x1, .ref (bytes nonce)), (.x2, .ref (bytes aad)),
-    (.x3, .imm (BitVec.ofNat 64 aad.length)), (.x4, .refMut (bytes inout)),
-    (.x5, .imm (BitVec.ofNat 64 inout.length)), (.x6, .out 16)]
-  stack := 1280
-  clobbers := volatile
-  onto _ _ := slice_fixed_onto inout _ (by simp [contents_length, refMuts])
-end
+/-- A table's room, from how many words it holds. -/
+theorem table_near {d : List aapcs64.Static} {s : String} {ws : List (BitVec 64)} {a : ℕ+} {stack : Nat}
+    (table : d = [⟨s, ws.flatMap BitVec.toLEBytes, a⟩]) (fits : stack + (8 * ws.length + (a - 1)) ≤ 2 ^ 31) :
+    d = [] ∨ stack + (d.map (·.arg.room)).sum ≤ 2 ^ 31 := by
+  have len : (ws.flatMap BitVec.toLEBytes).length = 8 * ws.length := by
+    clear table fits
+    induction ws with
+    | nil => rfl
+    | cons w ws ih => simp_all [BitVec.toLEBytes]; omega
+  subst table
+  refine .inr ?_
+  rwa [← len] at fits
 
 -- rind.vg.aarch64.vg_chacha20_poly1305_seal_sve2
 def seal_sve2_code : VG.Prog VG.AArch64.isa := VG.Impl.ChaCha20Poly1305.AArch64.Fn.sealWhole .sve2 true
 
+section
+open abi aapcs64
 def seal_sve2_call (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-    VgCall (Std.Array U8 16#usize × Slice U8) :=
-  vgCall (low.aarch64.chacha20poly1305.seal_sve2 t key nonce aad inout) seal_sve2_code (seal_operands key nonce aad inout ha hm)
-    (fun out _ => (out.2, out.1))
-
-section
-open abi model
-def open_operands (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-    Operands VG.AArch64.Reg (Slice U8) where
-  args := [(.x0, .ref (bytes key)), (.x1, .ref (bytes nonce)), (.x2, .ref (bytes aad)),
-    (.x3, .imm (BitVec.ofNat 64 aad.length)), (.x4, .refMut (bytes inout)),
-    (.x5, .imm (BitVec.ofNat 64 inout.length)), (.x6, .ref (bytes tag))]
-  stack := 1312
-  clobbers := volatile
-  onto _ _ := slice_onto inout _ (by simp [contents_length, refMuts])
+    aapcs64.Call (Std.Array U8 16#usize × Slice U8) :=
+  CallDesc.callWith (β := Slice U8 × Std.Array U8 16#usize)
+    (low.aarch64.chacha20poly1305.seal_sve2 t key nonce aad inout) release.vg.vg_chacha20_poly1305_seal_sve2 {
+      args := [(0, .ref (bytes key)), (1, .ref (bytes nonce)), (2, .ref (bytes aad)),
+        (3, .imm (BitVec.ofNat 64 aad.length)), (4, .refMut (bytes inout)),
+        (5, .imm (BitVec.ofNat 64 inout.length)), (6, .out 16)]
+      stack := 1280
+      onto := by exact fun _ _ => slice_fixed_onto inout _ (by simp [held, writable, memoryBytes]) }
+    fun out (_ : Unit) => (out.2, out.1)
 end
 
 -- rind.vg.aarch64.vg_chacha20_poly1305_open_sve2
 def open_sve2_code : VG.Prog VG.AArch64.isa := VG.Impl.ChaCha20Poly1305.AArch64.Fn.openZero .sve2 true
 
+section
+open abi aapcs64
 def open_sve2_call (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-    VgCall (Bool × Slice U8) :=
-  vgCall (low.aarch64.chacha20poly1305.open_sve2 t key nonce aad inout tag) open_sve2_code (open_operands key nonce aad inout tag ha hm)
-    (fun out x0 => (decide (x0.setWidth 32 = 1#32), out))
+    aapcs64.Call (Bool × Slice U8) :=
+  CallDesc.callWith (β := Slice U8)
+    (low.aarch64.chacha20poly1305.open_sve2 t key nonce aad inout tag) release.vg.vg_chacha20_poly1305_open_sve2 {
+      args := [(0, .ref (bytes key)), (1, .ref (bytes nonce)), (2, .ref (bytes aad)),
+        (3, .imm (BitVec.ofNat 64 aad.length)), (4, .refMut (bytes inout)),
+        (5, .imm (BitVec.ofNat 64 inout.length)), (6, .ref (bytes tag))]
+      stack := 1312
+      onto := by exact fun _ _ => slice_onto inout _ (by simp [held, writable, memoryBytes]) }
+    fun out (r : U32) => (decide (r = 1#u32), out)
+end
 
 -- rind.vg.aarch64.vg_chacha20_poly1305_seal_neon
 def seal_neon_code : VG.Prog VG.AArch64.isa := VG.Impl.ChaCha20Poly1305.AArch64.Fn.sealWhole .neon true
 
+section
+open abi aapcs64
 def seal_neon_call
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-    VgCall (Std.Array U8 16#usize × Slice U8) :=
-  vgCall (low.aarch64.chacha20poly1305.seal_neon key nonce aad inout) seal_neon_code (seal_operands key nonce aad inout ha hm)
-    (fun out _ => (out.2, out.1))
+    aapcs64.Call (Std.Array U8 16#usize × Slice U8) :=
+  CallDesc.callWith (β := Slice U8 × Std.Array U8 16#usize)
+    (low.aarch64.chacha20poly1305.seal_neon key nonce aad inout) release.vg.vg_chacha20_poly1305_seal_neon {
+      args := [(0, .ref (bytes key)), (1, .ref (bytes nonce)), (2, .ref (bytes aad)),
+        (3, .imm (BitVec.ofNat 64 aad.length)), (4, .refMut (bytes inout)),
+        (5, .imm (BitVec.ofNat 64 inout.length)), (6, .out 16)]
+      stack := 1280
+      onto := by exact fun _ _ => slice_fixed_onto inout _ (by simp [held, writable, memoryBytes]) }
+    fun out (_ : Unit) => (out.2, out.1)
+end
 
 -- rind.vg.aarch64.vg_chacha20_poly1305_open_neon
 def open_neon_code : VG.Prog VG.AArch64.isa := VG.Impl.ChaCha20Poly1305.AArch64.Fn.openZero .neon true
 
+section
+open abi aapcs64
 def open_neon_call
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-    VgCall (Bool × Slice U8) :=
-  vgCall (low.aarch64.chacha20poly1305.open_neon key nonce aad inout tag) open_neon_code (open_operands key nonce aad inout tag ha hm)
-    (fun out x0 => (decide (x0.setWidth 32 = 1#32), out))
-
-section
-open abi model
-def chacha20_init_operands (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
-    Operands VG.AArch64.Reg low.aarch64.chacha20.VgState where
-  args := [(.x0, .out 768), (.x1, .ref (bytes key)), (.x2, .ref (bytes nonce))]
-  clobbers := volatile
-  onto _ _ := Fixed.onto _ (by simp [contents_length, refMuts])
-
-def chacha20_apply_operands (st : low.aarch64.chacha20.VgState) (data : Slice U8) (hd : data.length < 2 ^ 63) :
-    Operands VG.AArch64.Reg (low.aarch64.chacha20.VgState × Slice U8) where
-  args := [(.x0, .refMut (bytes st)), (.x1, .refMut (bytes data)), (.x2, .imm (BitVec.ofNat 64 data.length))]
-  clobbers := volatile
-  onto _ _ := fixed_slice_onto data _ (by simp [contents_length, refMuts])
+    aapcs64.Call (Bool × Slice U8) :=
+  CallDesc.callWith (β := Slice U8)
+    (low.aarch64.chacha20poly1305.open_neon key nonce aad inout tag) release.vg.vg_chacha20_poly1305_open_neon {
+      args := [(0, .ref (bytes key)), (1, .ref (bytes nonce)), (2, .ref (bytes aad)),
+        (3, .imm (BitVec.ofNat 64 aad.length)), (4, .refMut (bytes inout)),
+        (5, .imm (BitVec.ofNat 64 inout.length)), (6, .ref (bytes tag))]
+      stack := 1312
+      onto := by exact fun _ _ => slice_onto inout _ (by simp [held, writable, memoryBytes]) }
+    fun out (r : U32) => (decide (r = 1#u32), out)
 end
 
 -- rind.vg.aarch64.vg_chacha20_init
 def chacha20_init_code : VG.Prog VG.AArch64.isa := VG.Impl.ChaCha20.AArch64.Fn.init
 
+section
+open abi aapcs64
 def chacha20_init_call (st : low.aarch64.chacha20.VgState) (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
-    VgCall low.aarch64.chacha20.VgState :=
-  vgCall (low.aarch64.chacha20.VgState.init st key nonce) chacha20_init_code (chacha20_init_operands key nonce) (fun out _ => out)
+    aapcs64.Call low.aarch64.chacha20.VgState :=
+  CallDesc.callWith (β := low.aarch64.chacha20.VgState)
+    (low.aarch64.chacha20.VgState.init st key nonce) release.vg.vg_chacha20_init {
+      args := [(0, .out 768), (1, .ref (bytes key)), (2, .ref (bytes nonce))]
+      onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+    fun out (_ : Unit) => out
+end
 
 -- rind.vg.aarch64.vg_chacha20_apply_neon
 def chacha20_apply_neon_code : VG.Prog VG.AArch64.isa := VG.Impl.ChaCha20.AArch64.Fn.apply .neon
 
+section
+open abi aapcs64
 def chacha20_apply_neon_call (st : low.aarch64.chacha20.VgState) (data : Slice U8) (hd : data.length < 2 ^ 63) :
-    VgCall (U32 × low.aarch64.chacha20.VgState × Slice U8) :=
-  vgCall (low.aarch64.chacha20.VgState.apply_neon st data) chacha20_apply_neon_code (chacha20_apply_operands st data hd) (fun out x0 => (⟨x0.setWidth 32⟩, out))
+    aapcs64.Call (U32 × low.aarch64.chacha20.VgState × Slice U8) :=
+  CallDesc.callWith (β := low.aarch64.chacha20.VgState × Slice U8)
+    (low.aarch64.chacha20.VgState.apply_neon st data) release.vg.vg_chacha20_apply_neon {
+      args := [(0, .refMut (bytes st)), (1, .refMut (bytes data)), (2, .imm (BitVec.ofNat 64 data.length))]
+      onto := by exact fun _ _ => fixed_slice_onto data _ (by simp [held, writable, memoryBytes]) }
+    fun out (r : U32) => (r, out)
+end
 
 -- rind.vg.aarch64.vg_chacha20_apply_sve2
 def chacha20_apply_sve2_code : VG.Prog VG.AArch64.isa := VG.Impl.ChaCha20.AArch64.Fn.apply .sve2
 
+section
+open abi aapcs64
 def chacha20_apply_sve2_call (st : low.aarch64.chacha20.VgState) (t : low.aarch64.cpu.HaveSve2) (data : Slice U8) (hd : data.length < 2 ^ 63) :
-    VgCall (U32 × low.aarch64.chacha20.VgState × Slice U8) :=
-  vgCall (low.aarch64.chacha20.VgState.apply_sve2 st t data) chacha20_apply_sve2_code (chacha20_apply_operands st data hd) (fun out x0 => (⟨x0.setWidth 32⟩, out))
+    aapcs64.Call (U32 × low.aarch64.chacha20.VgState × Slice U8) :=
+  CallDesc.callWith (β := low.aarch64.chacha20.VgState × Slice U8)
+    (low.aarch64.chacha20.VgState.apply_sve2 st t data) release.vg.vg_chacha20_apply_sve2 {
+      args := [(0, .refMut (bytes st)), (1, .refMut (bytes data)), (2, .imm (BitVec.ofNat 64 data.length))]
+      onto := by exact fun _ _ => fixed_slice_onto data _ (by simp [held, writable, memoryBytes]) }
+    fun out (r : U32) => (r, out)
+end
 
 open rind.aarch64.rsa
 
@@ -195,95 +227,79 @@ def sha512_compress_code : VG.Prog VG.AArch64.isa :=
   VG.Impl.Sha512.AArch64.Sha3.compress
 
 section
-open abi model
-def sha512_compress_operands (state : Std.Array U64 8#usize) (blocks : Slice U8) (hb : blocks.length < 2 ^ 63) :
-    Operands VG.AArch64.Reg (Std.Array U64 8#usize × Vector (BitVec 8) 640) where
-  args := [(.x0, .refMut (bytes state)), (.x1, .ref (bytes blocks)),
-    (.x2, .imm (BitVec.ofNat 64 (blocks.length / 128))), (.x3, .out 640)]
-  clobbers := volatile
-  onto _ _ := Fixed.onto _ (by simp [contents_length, refMuts])
-
+open abi aapcs64
+/-- Rust enters the routine through one branch to it. Its contract lends it scratch that it never touches. -/
 def sha512_compress_call (c : low.aarch64.cpu.HaveSha3)
     (state : Std.Array U64 8#usize) (blocks : Slice U8) (hb : blocks.length < 2 ^ 63) :
-    VgCall (Std.Array U64 8#usize) :=
-  vgCall (low.aarch64.sha512.compress_hw c state blocks) sha512_compress_code
-    (sha512_compress_operands state blocks hb) fun out _ => out.1
+    aapcs64.Call (Std.Array U64 8#usize) :=
+  CallDesc.callWith (β := Std.Array U64 8#usize × Vector (BitVec 8) 640)
+    (low.aarch64.sha512.compress_hw c state blocks) release.vg.vg_sha512_compress_sha512 {
+      args := [(0, .refMut (bytes state)), (1, .ref (bytes blocks)),
+        (2, .imm (BitVec.ofNat 64 (blocks.length / 128))), (3, .out 640)]
+      statics := release.vg.vg_sha512_compress_sha512.statics
+      onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+    fun out (_ : Unit) => out.1
 end
 
 section
-open abi model
-def vg_p256_public_key_operands (d : Std.Array U8 32#usize) :
-    Operands VG.AArch64.Reg (Std.Array U8 65#usize × Vector (BitVec 8) 8192) where
-  args := [(.x0, .out 65), (.x1, .ref (bytes d)), (.x2, .out 8192)]
-  clobbers := volatile
-  onto _ _ := Fixed.onto _ (by simp [contents_length, refMuts])
+open abi aapcs64
+def vg_p256_public_key_call (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize) :
+    aapcs64.Call (Option (Std.Array U8 65#usize)) :=
+  CallDesc.callWith (β := Std.Array U8 65#usize × Vector (BitVec 8) 8192) (low.aarch64.p256_vg.P256.public_key self d) release.vg.vg_ec_p256_public_key {
+      args := [(0, .out 65), (1, .ref (bytes d)), (2, .out 8192)]
+      statics := release.vg.vg_ec_p256_public_key.statics
+      near := by exact table_near rfl (by decide +kernel)
+      onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+    fun out (r : U32) => if r = 1#u32 then some out.1 else none
 
-noncomputable def vg_p256_public_key_call (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize) :
-    VgCall (Option (Std.Array U8 65#usize)) :=
-  vgCall (low.aarch64.p256_vg.P256.public_key self d) vg_p256_public_key_code (vg_p256_public_key_operands d)
-    (fun out x0 => if x0.setWidth 32 = 1#32 then some out.1 else none) vg_p256_public_key_consts
-
-def vg_p256_ecdh_operands (d : Std.Array U8 32#usize)
+def vg_p256_ecdh_call (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize)
     (peer : Std.Array U8 65#usize) :
-    Operands VG.AArch64.Reg (Std.Array U8 32#usize × Vector (BitVec 8) 8192) where
-  args := [(.x0, .out 32), (.x1, .ref (bytes d)), (.x2, .ref (bytes peer)), (.x3, .out 8192)]
-  clobbers := volatile
-  onto _ _ := Fixed.onto _ (by simp [contents_length, refMuts])
+    aapcs64.Call (Option (Std.Array U8 32#usize)) :=
+  CallDesc.callWith (β := Std.Array U8 32#usize × Vector (BitVec 8) 8192) (low.aarch64.p256_vg.P256.ecdh self d peer) release.vg.vg_ecdh_p256 {
+      args := [(0, .out 32), (1, .ref (bytes d)), (2, .ref (bytes peer)), (3, .out 8192)]
+      onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+    fun out (r : U32) => if r = 1#u32 then some out.1 else none
 
-noncomputable def vg_p256_ecdh_call (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize)
-    (peer : Std.Array U8 65#usize) :
-    VgCall (Option (Std.Array U8 32#usize)) :=
-  vgCall (low.aarch64.p256_vg.P256.ecdh self d peer) vg_p256_ecdh_code (vg_p256_ecdh_operands d peer)
-    (fun out x0 => if x0.setWidth 32 = 1#32 then some out.1 else none)
-
-def vg_p256_verify_operands (pub : Std.Array U8 65#usize)
+def vg_p256_verify_call (self : low.aarch64.p256_vg.P256) (pub : Std.Array U8 65#usize)
     (e : Std.Array U8 32#usize) (sig : Std.Array U8 64#usize) :
-    Operands VG.AArch64.Reg (Vector (BitVec 8) 8192) where
-  args := [(.x0, .ref (bytes pub)), (.x1, .ref (bytes e)), (.x2, .imm 32), (.x3, .ref (bytes sig)),
-    (.x4, .out 8192)]
-  stack := 80
-  clobbers := volatile
-  onto _ _ := Fixed.onto _ (by simp [contents_length, refMuts])
-
-noncomputable def vg_p256_verify_call (self : low.aarch64.p256_vg.P256) (pub : Std.Array U8 65#usize)
-    (e : Std.Array U8 32#usize) (sig : Std.Array U8 64#usize) :
-    VgCall Bool :=
-  vgCall (low.aarch64.p256_vg.P256.verify self pub e sig) vg_p256_verify_code (vg_p256_verify_operands pub e sig)
-    (fun _ x0 => decide (x0.setWidth 32 = 1#32)) vg_p256_verify_consts
+    aapcs64.Call Bool :=
+  CallDesc.callWith (β := Vector (BitVec 8) 8192) (low.aarch64.p256_vg.P256.verify self pub e sig) release.vg.vg_ecdsa_p256_verify {
+      args := [(0, .ref (bytes pub)), (1, .ref (bytes e)), (2, .imm 32), (3, .ref (bytes sig)),
+        (4, .out 8192)]
+      stack := 80
+      statics := release.vg.vg_ecdsa_p256_verify.statics
+      near := by exact table_near rfl (by decide +kernel)
+      onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+    fun _ (r : U32) => decide (r = 1#u32)
 
 end
 
 section
-open abi model
-def vg_p384_public_key_operands (d : Std.Array U8 48#usize) :
-    Operands VG.AArch64.Reg (Std.Array U8 97#usize × Vector (BitVec 8) 8192) where
-  args := [(.x0, .out 97), (.x1, .ref (bytes d)), (.x2, .out 8192)]
-  clobbers := volatile
-  onto _ _ := Fixed.onto _ (by simp [contents_length, refMuts])
+open abi aapcs64
+def vg_p384_public_key_call (self : low.aarch64.p384_vg.MulBase) (d : Std.Array U8 48#usize) :
+    aapcs64.Call (Option (Std.Array U8 97#usize)) :=
+  CallDesc.callWith (β := Std.Array U8 97#usize × Vector (BitVec 8) 8192) (low.aarch64.p384_vg.MulBase.public_key self d) release.vg.vg_ec_p384_public_key {
+      args := [(0, .out 97), (1, .ref (bytes d)), (2, .out 8192)]
+      statics := release.vg.vg_ec_p384_public_key.statics
+      near := by exact table_near rfl (by decide +kernel)
+      onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+    fun out (r : U32) => if r = 1#u32 then some out.1 else none
 
-noncomputable def vg_p384_public_key_call (self : low.aarch64.p384_vg.MulBase) (d : Std.Array U8 48#usize) :
-    VgCall (Option (Std.Array U8 97#usize)) :=
-  vgCall (low.aarch64.p384_vg.MulBase.public_key self d) vg_p384_public_key_code (vg_p384_public_key_operands d)
-    (fun out x0 => if x0.setWidth 32 = 1#32 then some out.1 else none) vg_p384_public_key_consts
-
-def vg_p384_verify_operands (pub : Std.Array U8 97#usize)
+def vg_p384_verify_call (self : low.aarch64.p384_vg.Verify) (pub : Std.Array U8 97#usize)
     (e : Std.Array U8 48#usize) (sig : Std.Array U8 96#usize) :
-    Operands VG.AArch64.Reg (Vector (BitVec 8) 8192) where
-  args := [(.x0, .ref (bytes pub)), (.x1, .ref (bytes e)), (.x2, .imm 48), (.x3, .ref (bytes sig)),
-    (.x4, .out 8192)]
-  stack := 80
-  clobbers := volatile
-  onto _ _ := Fixed.onto _ (by simp [contents_length, refMuts])
-
-noncomputable def vg_p384_verify_call (self : low.aarch64.p384_vg.Verify) (pub : Std.Array U8 97#usize)
-    (e : Std.Array U8 48#usize) (sig : Std.Array U8 96#usize) :
-    VgCall Bool :=
-  vgCall (low.aarch64.p384_vg.Verify.ecdsa_verify self pub e sig) vg_p384_verify_code (vg_p384_verify_operands pub e sig)
-    (fun _ x0 => decide (x0.setWidth 32 = 1#32)) vg_p384_verify_consts
+    aapcs64.Call Bool :=
+  CallDesc.callWith (β := Vector (BitVec 8) 8192) (low.aarch64.p384_vg.Verify.ecdsa_verify self pub e sig) release.vg.vg_ecdsa_p384_verify {
+      args := [(0, .ref (bytes pub)), (1, .ref (bytes e)), (2, .imm 48), (3, .ref (bytes sig)),
+        (4, .out 8192)]
+      stack := 80
+      statics := release.vg.vg_ecdsa_p384_verify.statics
+      near := by exact table_near rfl (by decide +kernel)
+      onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+    fun _ (r : U32) => decide (r = 1#u32)
 
 end
 
-inductive VgChaCha20Poly1305Linked : {α : Type} → VgCall α → Prop where
+inductive VgChaCha20Poly1305Linked : {α : Type} → aapcs64.Call α → Prop where
   | seal_sve2 (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
       (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
@@ -301,7 +317,7 @@ inductive VgChaCha20Poly1305Linked : {α : Type} → VgCall α → Prop where
       (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
       VgChaCha20Poly1305Linked (open_neon_call key nonce aad inout tag ha hm)
 
-inductive VgChaCha20Linked : {α : Type} → VgCall α → Prop where
+inductive VgChaCha20Linked : {α : Type} → aapcs64.Call α → Prop where
   | chacha20_init (st : low.aarch64.chacha20.VgState) (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
       VgChaCha20Linked (chacha20_init_call st key nonce)
   | chacha20_apply_neon (st : low.aarch64.chacha20.VgState) (data : Slice U8)
@@ -322,13 +338,13 @@ inductive VgPbkdf2Linked : {α : Type} → VgCall α → Prop where
       (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * pbkdf2Digest h) :
       VgPbkdf2Linked (pbkdf2Call h password salt c out hp hs hl)
 
-inductive VgSha512Linked : {α : Type} → VgCall α → Prop where
+inductive VgSha512Linked : {α : Type} → aapcs64.Call α → Prop where
   | sha512_compress (c : low.aarch64.cpu.HaveSha3)
       (state : Std.Array U64 8#usize) (blocks : Slice U8)
       (hm : blocks.length % 128 = 0) (hb : blocks.length < 2 ^ 63) :
       VgSha512Linked (sha512_compress_call c state blocks hb)
 
-inductive VgP256Linked : {α : Type} → VgCall α → Prop where
+inductive VgP256Linked : {α : Type} → aapcs64.Call α → Prop where
   | vg_p256_public_key (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize) :
       VgP256Linked (vg_p256_public_key_call self d)
   | vg_p256_ecdh (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize)
@@ -338,7 +354,7 @@ inductive VgP256Linked : {α : Type} → VgCall α → Prop where
       (e : Std.Array U8 32#usize) (sig : Std.Array U8 64#usize) :
       VgP256Linked (vg_p256_verify_call self pub e sig)
 
-inductive VgP384Linked : {α : Type} → VgCall α → Prop where
+inductive VgP384Linked : {α : Type} → aapcs64.Call α → Prop where
   | vg_p384_public_key (self : low.aarch64.p384_vg.MulBase) (d : Std.Array U8 48#usize) :
       VgP384Linked (vg_p384_public_key_call self d)
   | vg_p384_verify (self : low.aarch64.p384_vg.Verify) (pub : Std.Array U8 97#usize)
