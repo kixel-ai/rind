@@ -167,6 +167,13 @@ public import Rind.X86_64.RsaSign
     assert select("Rind.Armv7.RsaDispatch") == ["Armv7", "Armv7.Rsa", "Der"]
     assert select("Rind.Armv7.Rsa.Funs") == ["Armv7", "Armv7.Rsa", "Der"]
     assert select("Rind.Armv7.RsaMont") == ["Armv7", "Armv7.Rsa", "Der"]
+    # armv7's exponentiation is aarch64's without the lines marked its own, and
+    # its loader imports what the armv7 markers name.
+    write(rind / "Aarch64/RsaExp.lean", "module\n-- BEGIN aarch64\npublic import Rind.Aarch64.Nist.Funs\n-- END aarch64\n-- armv7: public import Rind.Armv7.LimbMont\n")
+    assert select("Rind.Armv7.RsaExp") == ["Armv7", "Armv7.Rsa", "Der"]
+    write(rind / "X86_64/RsaPrivKey.lean", "module\n-- armv7: public import Rind.Armv7.WordRecip\n")
+    assert select("Rind.Armv7.RsaPrivKey") == ["Armv7", "Armv7.Rsa", "Der"]
+    assert select("Rind.Armv7.RsaSignatureBuffer") == ["Armv7", "Armv7.Rsa", "Der"]
     write(rind / "X86_64/RsaWitnesses.lean", "module\npublic import Rind.X86_64.PanicFree\n")
     write(rind / "Armv7/PanicFree.lean", "module\npublic import Rind.Armv7.P384\n")
     write(rind / "Armv7/Rsa.lean", "module\npublic import Rind.Armv7.RsaDispatch\n")
@@ -284,6 +291,16 @@ public import Rind.X86_64.RsaSign
         assert select(constructors) == expected
         write(rind / target / "Constructors/Funs.lean", "module\n")
         assert select(constructors) == expected
+
+    # armv7's setup is a copy without the `assembly` sections, whose KEM and
+    # constructor proofs would select families armv7 does not translate.
+    write(rind / "X86_64/HpkeSetup.lean", "module\n-- BEGIN assembly\npublic import Rind.X86_64.Constructors.Funs\n"
+          "-- END assembly\npublic import Rind.X86_64.Setup.Funs\n")
+    for module in ("Setup.Funs", "HpkeSetup"):
+        selected = select(f"Rind.Armv7.{module}")
+        assert {"Armv7", "Armv7.Curves", "Armv7.Setup", "Armv7.Symmetric"} <= set(selected), (module, selected)
+        assert not {"Armv7.Constructors", "Armv7.MlKem"} & set(selected), (module, selected)
+    assert "X86_64.Constructors" in select("Rind.X86_64.HpkeSetup")
 
     # A translation imports its family's externals, hand-written on x86_64 and
     # copied to aarch64, which can reach other families. A cold checkout selects

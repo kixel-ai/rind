@@ -709,8 +709,7 @@ theorem comb_outer_spec (h : Runs) (X : p384Curve.Point) (hX : nist.fromM X = p3
   · exact ⟨hs, he, hres⟩
 
 @[step]
-theorem base_multiply_spec (h : Runs) (htab : CombTabulated mid.p384.precomp.CURVE_GENERATOR_PRECOMP_COMB)
-    (k : mid.p384.Scalar) (hk : wordsNat k.val < n384) :
+theorem base_multiply_spec (h : Runs) (k : mid.p384.Scalar) (hk : wordsNat k.val < n384) :
     mid.p384.JacobianMontPoint.base_multiply k ⦃ r => jrep (p384Pow p384G (wordsNat k.val)) r ⦄ := by
   obtain ⟨X, hX, hX0, hn⟩ := p384_fromM_G
   have hord : addOrderOf X = n384 := addOrderOf_eq_prime hn hX0
@@ -719,7 +718,7 @@ theorem base_multiply_spec (h : Runs) (htab : CombTabulated mid.p384.precomp.CUR
   step with booth_w5_spec k as ⟨windows, hw⟩
   step with infinity_spec as ⟨inf, hinf⟩
   step as ⟨iter, hiter⟩
-  apply WP.spec_mono (comb_outer_spec h X hX hord htab _ hk windows hw iter (by rw [hiter]; rfl) (by rw [hiter]; decide) inf
+  apply WP.spec_mono (comb_outer_spec h X hX hord tabulated _ hk windows hw iter (by rw [hiter]; rfl) (by rw [hiter]; decide) inf
     (by rw [hiter]; show jrep (nist.fromM ((if 4 = 4 then 0 else _ : Int) • X)) inf; rw [ite_eq_left rfl, zero_zsmul]; exact hinf))
   intro r hr
   rw [combAcc_end, booth_sum _ hk384] at hr
@@ -931,7 +930,7 @@ theorem public_point_spec (h : Runs) (k : mid.p384.PrivateKey) (x y : Nat) (hk :
       (pairNat6 pt.xy.val).1 < p384 ∧ (pairNat6 pt.xy.val).2 < p384 ∧
         (p384RInv * (pairNat6 pt.xy.val).1 % p384, p384RInv * (pairNat6 pt.xy.val).2 % p384) = (x, y) ⦄ := by
   unfold mid.p384.PrivateKey.public_point low.ct.into_public
-  step with base_multiply_spec h tabulated k.scalar hk as ⟨j, hj⟩
+  step with base_multiply_spec h k.scalar hk as ⟨j, hj⟩
   step with as_affine_spec h j _ hj as ⟨q, hqx, hqy, hq'⟩
   rw [hq] at hq'
   simp only [Option.getD_some] at hq'

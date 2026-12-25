@@ -181,8 +181,8 @@
   `Rind/Armv7/Axioms.lean` checks they rest only on the SHA-1, SHA-256, and
   SHA-512 generated axioms and, for `verify`, the constant-time compares'.
   HKDF's generated `Rind/Armv7/Hkdf.lean` composes extract and expand over
-  them, without the AEAD keys and HPKE schedule that x86_64's translation
-  also takes from HKDF.
+  them. `Rind/Armv7/HkdfAead.lean` and `Rind/Armv7/Hpke.lean`, copied from
+  x86_64, add the AEAD keys and HPKE's schedule.
 - `armv7/sha512_armv4.ml`: `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha512_block_data_order_neon` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has NEON, stores to
@@ -489,4 +489,9 @@
   slice must be shorter than `2^32` bytes. The signature API proof covers all six SHA-2 statics,
   PKCS#1 and SPKI public key loading and loading from components.
   `Rind/Armv7/Rsa/Axioms.lean` pins their dependencies. The products also
-  apply to private primes. The proof stops short of RSA signing on armv7.
+  carry the private operation: `Rind/Armv7/{RsaProducts,LimbMont}.lean` prove
+  the Rust that works on 32-bit limbs around them, and `admin/prove` copies
+  x86_64's CRT, padding, key loading and signature API proofs over it. The
+  signing theorems cover RSA-2048 with PKCS#1 v1.5 and PSS and RSA-4096 with
+  PKCS#1 v1.5, with SHA-256, for prime factors, which loading does not check.
+  No proof covers that Rust's constant-time behaviour.
