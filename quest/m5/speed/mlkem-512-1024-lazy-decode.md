@@ -32,4 +32,3 @@ Implementation steps:
 
 - [Zero-alloc ML-DSA sign/verify and persistent interleaved 8-way Keccak](/quest/m5/speed/mldsa-zero-alloc-and-keccak-reuse.md) - persistent interleaved 8-way Keccak also speeds up ML-KEM-512/1024 matrix sampling
 - [Deduplicate ML-KEM ek storage and shrink rind-rustls hybrid KX allocations](/quest/m5/speed/rustls-kx-and-mlkem-ek-dedup.md) - touches `DecapKey`/`EncapKey` ownership in `mid/mlkem.rs`
-- [Reduce ML-KEM debug stack usage in encaps_mitigated and mlkem768_vg](/quest/m4/mlkem-debug-stack.md) - tracks `opt-level = 0` debug stack frames in `mid/mlkem.rs`

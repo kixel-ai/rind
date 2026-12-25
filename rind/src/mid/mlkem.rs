@@ -1041,14 +1041,19 @@ impl<P: Params> EncapKey<P> {
     /// A key decoded for rind's arithmetic, from its encoding `bytes`, which
     /// it hashes.
     fn new(bytes: P::EncapKeyBytes, decoded: Box<Decoded<P>>) -> Self {
-        let mut h = sha3::Sha3_256Context::new();
-        h.update(bytes.as_ref());
         Self {
-            h_ek: h.finish(),
+            h_ek: Self::hash(&bytes),
             hashed: true,
             bytes,
             decoded: Some(decoded),
         }
+    }
+
+    /// `H(ek)` of the encoding `bytes`.
+    fn hash(bytes: &P::EncapKeyBytes) -> [u8; 32] {
+        let mut h = sha3::Sha3_256Context::new();
+        h.update(bytes.as_ref());
+        h.finish()
     }
 
     /// Create a new [`EncapKey`] from bytes.
@@ -1127,7 +1132,7 @@ impl<P: Params> EncapKey<P> {
         low::ct::secret_slice(&mut m.0);
 
         if let Some(decoded) = &self.decoded {
-            return self.encaps_rind(decoded, m);
+            return Self::encaps_rind(&self.h_ek, decoded, m);
         }
         // A key VG parsed, or a key pair's where VG encapsulates.
         if let Some(vg) = vg_encaps::<P>() {
@@ -1140,20 +1145,24 @@ impl<P: Params> EncapKey<P> {
             }
         }
         let decoded = Decoded::new(&self.bytes);
-        Self::new(self.bytes.clone(), decoded.clone()).encaps_rind(&decoded, m)
+        Self::encaps_rind(&Self::hash(&self.bytes), &decoded, m)
     }
 
     /// FIPS 203's `ML-KEM.Encaps_internal`, on rind's arithmetic over
-    /// `decoded`, this key's decoded form, with its hash known.
+    /// `decoded`, a key's decoded form, given its hash `h_ek`.
     #[expect(
         clippy::unwrap_used,
         reason = "G's 64-byte output splits at 32 into two 32-byte halves"
     )]
-    fn encaps_rind(&self, decoded: &Decoded<P>, m: Message) -> (SharedSecret, Ciphertext<P>) {
+    fn encaps_rind(
+        h_ek: &[u8; 32],
+        decoded: &Decoded<P>,
+        m: Message,
+    ) -> (SharedSecret, Ciphertext<P>) {
         // 1. (K, r) <- G(m || H(ek))
         let mut g = sha3::Sha3_512Context::new();
         g.update(&m.0);
-        g.update(&self.h_ek);
+        g.update(h_ek);
         let kr = g.finish();
         let (k, r) = kr.split_at(32);
         let k = SharedSecret(k.try_into().unwrap());

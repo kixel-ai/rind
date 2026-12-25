@@ -22,8 +22,11 @@ pub(crate) use crate::low::generic::mlkem768_vg::KeyPair;
 /// proves no variant without that wipe, so rind keeps it, as AGENTS.md's
 /// exception for imported routines allows; the measured speed includes its
 /// cost.
+///
+/// It is made as a `MaybeUninit<Scratch>`: wrapping an uninitialised array in
+/// a value of this type would copy the 32 KiB in an unoptimised build.
 #[repr(C, align(64))]
-struct Scratch(MaybeUninit<[u64; 4096]>);
+struct Scratch([u64; 4096]);
 
 // Only Apple's builds call these. Naming them keeps them in the other rlibs,
 // for `admin/prove` to check in the Linux build and `admin/apple-bytes` to
@@ -69,8 +72,8 @@ impl Encaps {
         use vg::*;
         let mut key = [0u8; 32];
         let mut ct = [0u8; 1088];
-        let mut scratch = Scratch(MaybeUninit::uninit());
-        let (k, c, s) = (&mut key, &mut ct, scratch.0.as_mut_ptr());
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
+        let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr().cast());
         // SAFETY: every pointer is to a distinct Rust object valid for its
         // size, so none overlaps another, the stack, or the end of the
         // address space. The caller checked `ek` and that `h` is its hash.

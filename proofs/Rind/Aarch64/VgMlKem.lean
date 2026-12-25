@@ -7,7 +7,7 @@ open Aeneas Aeneas.Std Result VG.Spec.MlKem rind.aarch64.mlkem
 /- The Rust dispatch, argument layout and return conversion at the FFI boundary.
 
 ```rust
-struct Scratch(MaybeUninit<[u64; 4096]>);
+struct Scratch([u64; 4096]);
 
     pub(crate) fn check_ek(self, ek: &[u8; 1184]) -> bool {
         // SAFETY: `ek` is valid for reads of its size, and a Rust object, so
@@ -24,8 +24,8 @@ struct Scratch(MaybeUninit<[u64; 4096]>);
         use vg::*;
         let mut key = [0u8; 32];
         let mut ct = [0u8; 1088];
-        let mut scratch = Scratch(MaybeUninit::uninit());
-        let (k, c, s) = (&mut key, &mut ct, scratch.0.as_mut_ptr());
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
+        let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr().cast());
         // SAFETY: every pointer is to a distinct Rust object valid for its
         // size, so none overlaps another, the stack, or the end of the
         // address space. The caller checked `ek` and that `h` is its hash.

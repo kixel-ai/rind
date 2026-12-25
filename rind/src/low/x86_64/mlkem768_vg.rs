@@ -21,18 +21,11 @@ use super::vg;
 /// clears its registers and the stack below its caller's. VG proves no
 /// variant without that wipe, so rind keeps it, as AGENTS.md's exception for
 /// imported routines allows; the measured speed includes its cost.
+///
+/// It is made as a `MaybeUninit<Scratch>`: wrapping an uninitialised array in
+/// a value of this type would copy the 32 KiB in an unoptimised build.
 #[repr(C, align(64))]
-struct Scratch(MaybeUninit<[u64; 4096]>);
-
-impl Scratch {
-    fn new() -> Self {
-        Self(MaybeUninit::uninit())
-    }
-
-    fn as_mut_ptr(&mut self) -> *mut [u64; 4096] {
-        self.0.as_mut_ptr()
-    }
-}
+struct Scratch([u64; 4096]);
 
 /// Proof that VG's encapsulation runs here, as it does on every x86_64 CPU.
 #[derive(Clone, Copy, Debug)]
@@ -135,8 +128,8 @@ fn encaps(
     use vg::*;
     let mut key = [0u8; 32];
     let mut ct = [0u8; 1088];
-    let mut scratch = Scratch::new();
-    let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr());
+    let mut scratch = MaybeUninit::<Scratch>::uninit();
+    let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr().cast());
     // SAFETY: every pointer is to a distinct Rust object valid for its size,
     // so none overlaps another, the stack, or the end of the address space.
     // The caller checked `ek` and that `h` is its hash. `width` proves the
@@ -183,7 +176,7 @@ impl KeyPair {
     pub(crate) fn keygen(self, seed: &[u8; 64]) -> Option<[u8; 2400]> {
         let mut ek = [0u8; 1184];
         let mut dk = [0u8; 2400];
-        let mut scratch = Scratch::new();
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
         // SAFETY: every pointer is to a distinct Rust object valid for its
         // size, so none overlaps another, the stack, or the end of the
         // address space; `self` proves the CPU has the routine's features.
@@ -192,7 +185,7 @@ impl KeyPair {
                 seed,
                 &mut ek,
                 &mut dk,
-                scratch.as_mut_ptr(),
+                scratch.as_mut_ptr().cast(),
             )
         };
         (ok == 1).then_some(dk)
@@ -205,14 +198,14 @@ impl KeyPair {
     /// `dk` must be [`Self::keygen`]'s output, which VG's contract asks for.
     pub(crate) fn decaps(self, dk: &[u8; 2400], ct: &[u8; 1088]) -> Option<[u8; 32]> {
         let mut key = [0u8; 32];
-        let mut scratch = Scratch::new();
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
         // SAFETY: as for `keygen`, and `keygen` wrote `dk`.
         let ok = unsafe {
             vg::vg_mlkem768_decaps_avx512::vg_mlkem768_decaps_avx512(
                 dk,
                 ct,
                 &mut key,
-                scratch.as_mut_ptr(),
+                scratch.as_mut_ptr().cast(),
             )
         };
         (ok == 1).then_some(key)
@@ -309,7 +302,7 @@ mod tests {
     fn keygen_fixed_rho(_: KeyPair, seed: &[u8; 64]) -> [u8; 2400] {
         let mut ek = [0u8; 1184];
         let mut dk = [0u8; 2400];
-        let mut scratch = Scratch::new();
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
         // SAFETY: as for `KeyPair::keygen`, whose code this is but for the
         // squeeze, which writes only where VG's does.
         let ok = unsafe {
@@ -317,7 +310,7 @@ mod tests {
                 seed,
                 &mut ek,
                 &mut dk,
-                scratch.as_mut_ptr(),
+                scratch.as_mut_ptr().cast(),
             )
         };
         assert_eq!(ok, 1);

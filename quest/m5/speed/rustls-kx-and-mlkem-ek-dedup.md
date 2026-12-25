@@ -37,4 +37,3 @@ Implementation steps:
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m4/api-cleanup/monomorphic-aead.md) - finishes `Tls13Cipher` ChaCha20 footprint reduction and single-alloc `XChaCha20Ticketer`
 - [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m4/api-cleanup/monomorphic-digest-hmac-hkdf.md) - shrinks `Expander` and `hash::Context` and removes `fork_finish`'s clone
 - [rind-rustls supports rustls 0.24](/quest/m4/rind-rustls-0.24.md) - carries these KX improvements into the 0.24 provider port
-- [Reduce ML-KEM debug stack usage in encaps_mitigated and mlkem768_vg](/quest/m4/mlkem-debug-stack.md) - adjacent `mid/mlkem.rs` cleanup
