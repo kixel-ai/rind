@@ -305,6 +305,13 @@ clippy_wrapper() {
     export RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS
 }
 
+# Has mbx link `target` to the directory it manages, before a build in a
+# directory under it creates a plain `target` that mbx would then leave alone.
+# rind has no binary, so this compiles nothing.
+link_target() {
+    [[ -n "${CARGO_TARGET_DIR:-}" || -e target ]] || run cargo check -p rind --bins --locked
+}
+
 # One module's check, fix, or task, run through `run`.
 step() {
     local listed=$logs/$2.files packages libs target
@@ -368,7 +375,10 @@ step() {
             ;;
         task:abi-check)
             clippy_wrapper
-            run sh/abi-check.sh
+            link_target
+            # Its cfg shares no build of rind with `rs`, so a directory of its
+            # own lets the two compile at once rather than wait for one lock.
+            CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target}/abi-check run sh/abi-check.sh
             ;;
         task:format) rustfmt_changed --check ;;
         task:rs)
@@ -637,6 +647,7 @@ step() {
             elif [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
                 echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-poly1305 workflow scans main" >&2
             else
+                link_target
                 run sh/subshell.sh esp32s3 -- admin/esp32s3-poly1305
             fi
             ;;

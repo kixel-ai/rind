@@ -576,7 +576,8 @@ run = "sh/dispatch.sh task vartime"
 # what Xtensa compiles into the scanned functions (Poly1305 and its inlined
 # helpers), the planted fixtures, the target cfg, and the scan. Changes to
 # those inputs trigger the scan in the x86_64 merge-queue Build job. The weekly
-# esp32s3-poly1305 workflow scans main, so check.yml's nightly skips it.
+# esp32s3-poly1305 workflow scans main, so check.yml's nightly skips it, and
+# only it covers a bump of the toolchain or a dependency (Cargo.lock, flake.*).
 [tests.esp32s3-poly1305]
 tier = "pr"
 os = ["linux"]
@@ -589,10 +590,7 @@ paths = [
   "rind/src/low/vartime_planted.rs",
   "rind/build.rs",
   "rind/Cargo.toml",
-  "Cargo.lock",
   "admin/esp32s3-poly1305",
-  "flake.nix",
-  "flake.lock",
 ]
 cache = false
 run = "sh/dispatch.sh task esp32s3-poly1305"
