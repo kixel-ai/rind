@@ -9,12 +9,6 @@ import all Rind.X86_64.AesGcmAvx512Asm
 import all Rind.X86_64.AesGcmAvx512Update
 import all Rind.X86_64.AffineProof
 import all Rind.X86_64.AffineTrace
-import all Rind.X86_64.Argon2Avx2Asm
-import all Rind.X86_64.Argon2Ssse3Asm
-import all Rind.X86_64.Argon2Avx512Asm
-import all Rind.X86_64.Argon2Avx2Correct
-import all Rind.X86_64.Argon2Ssse3Correct
-import all Rind.X86_64.Argon2Avx512Correct
 import all Rind.X86_64.ChaCha20Poly1305Asm
 import all Rind.X86_64.ChaCha20Poly1305Correct
 import all Rind.X86_64.ChaCha20Ssse3
@@ -56,9 +50,6 @@ import all Rind.X86_64.VaesApi
 -- Each calling rule names the theorem that its calls are possible, or has a
 -- line in `Rind.CallBoundary`'s `exemptions`.
 instance : rind.abi.Represents (VG.Exec rind.x86_64.asm.I) := ⟨fun _ _ => True⟩
-theorem rind.x86_64.argon2avx512_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
-    rind.x86_64.Argon2Avx512Linked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.compare_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.CompareLinked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.x86_64.sysv.usize_possible).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
@@ -124,8 +115,6 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20poly1305
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgpoly1305
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vghmac
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.argon2
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.argon2avx512 using rind.x86_64.argon2avx512_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.copyrow using rind.x86_64.copyRow_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.ghash using rind.x86_64.ghash_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vaescbc
@@ -140,12 +129,6 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.affine.affine_correct
 #check_spec_boundary rind.x86_64.affine.affinex_correct
 #check_spec_boundary rind.x86_64.affine.constant_time
-#check_spec_boundary rind.x86_64.argon2avx2asm.constant_time
-#check_spec_boundary rind.x86_64.argon2ssse3asm.constant_time
-#check_spec_boundary rind.x86_64.argon2avx512asm.constant_time
-#check_spec_boundary rind.x86_64.argon2avx2asm.correct
-#check_spec_boundary rind.x86_64.argon2ssse3asm.correct
-#check_spec_boundary rind.x86_64.argon2avx512asm.correct
 #check_spec_boundary rind.x86_64.chacha20poly1305asm.seal_avx2_constant_time
 #check_spec_boundary rind.x86_64.chacha20poly1305asm.open_avx2_constant_time
 #check_spec_boundary rind.x86_64.chacha20poly1305asm.seal_sse_constant_time
@@ -269,14 +252,11 @@ theorem powerx5_constant_time : ConstantTime asm.I powerx5.Pre powerx5.Pub
     (registered_program% "rind::low::x86_64::mont_exp::bn_powerx5") := powerx5.bn_powerx5_correct.2.1
 end rind.x86_64.montCall
 
--- GHASH's timing depends on its operands' registers and its two statics' addresses,
--- and the Argon2 compression's on its pointers, mode and RSP.
+-- GHASH's timing depends on its operands' registers and its two statics' addresses.
 theorem rind.x86_64.ssse3.ghash_constant_time : VG.ConstantTime asm.I (fun _ => True)
     (taint.Agree [Rind.X86_64.GhashSsse3.reverseName, Rind.X86_64.GhashSsse3.maskName]
       (taint.entry [.rdi, .rsi, .rdx, .rcx]))
     (registered_program% "rind::low::x86_64::ghash_ssse3_x86_64::gcm_ghash_ssse3") := ghash_ct
-theorem rind.x86_64.argon2avx512asm.compress_constant_time : VG.ConstantTime asm.I (fun _ => True) Public
-    (registered_program% "rind::low::x86_64::argon2_avx512::compress_avx512_asm") := constant_time
 
 -- Comparing 16 bytes, all in registers, has one trace.
 theorem rind.x86_64.compare.ct_compare_16_constant_time : VG.ConstantTime asm.I FixedPre (fun _ _ => True)
@@ -328,7 +308,7 @@ run_cmd
       ``mixAdd.p256_constant_time, ``mixAdd.p256_alt_constant_time, ``mixAdd.p384_constant_time,
       ``mixAdd.p384_alt_constant_time, ``sha256x8.compress_constant_time,
       ``hashBlocks.hash_blocks_constant_time, ``keyPowers.key_powers_constant_time,
-      ``compare.ct_compare_16_constant_time, ``ssse3.ghash_constant_time, ``argon2avx512asm.compress_constant_time,
+      ``compare.ct_compare_16_constant_time, ``ssse3.ghash_constant_time,
       ``montCall.nohw_constant_time, ``montCall.mul4x_constant_time, ``montCall.mulx4x_constant_time,
       ``montCall.sqr8x_constant_time, ``montCall.sqrx8x_constant_time, ``montCall.power5_constant_time,
       ``montCall.powerx5_constant_time, ``sha1.nohw_timed, ``sha2asm.sha256_nohw_timed, ``sha2asm.sha512_nohw_timed,

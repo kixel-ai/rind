@@ -74,7 +74,6 @@ Each file covers one topic or algorithm family, so that parallel changes to diff
 | ChaCha20 and ChaCha20-Poly1305 | [chacha20](docs/chacha20.md) |
 | SHA-1, SHA-2, MD5, HMAC, HKDF and PBKDF2 | [hashes](docs/hashes.md) |
 | SHA-3 and SHAKE | [sha3](docs/sha3.md) |
-| Argon2id | [argon2](docs/argon2.md) |
 | Panic freedom, of every API | [panic-freedom](docs/panic-freedom.md) |
 
 | Backend or method | File |

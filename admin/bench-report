@@ -282,7 +282,6 @@ OTHER = {
     "XChaCha20-Poly1305": [f"xchacha20poly1305/{{lib}}/{size}" for size in ["32B", "1350B", "16KB"]],
     "SHA-3": [f"sha3-{bits}/{{lib}}/{size}" for bits in [256, 512] for size in ["64B", "1350B", "16KB"]],
     "X-Wing": [f"xwing-{step}/{{lib}}" for step in ["keygen", "encaps", "decaps"]],
-    "Argon2id": ["argon2id-16MiB-t1-p1/{lib}", "argon2id-64MiB-t3-p4/{lib}"],
     # On aarch64, repeat these calls without holding Dit::hold() across calls.
     "Without a DIT guard": [
         *(f"{DIT_PER_CALL}{aead}/{{lib}}/{size}" for aead in ["aes128-gcm", "chacha20poly1305"] for size in ["32B", "1350B"]),
@@ -360,7 +359,6 @@ CRATES = {
         "x25519-dalek",
         # HPKE, on RustCrypto's primitives.
         "hpke",
-        "argon2",
         "slh-dsa",
     ],
     "graviola": ["graviola", "rustls-graviola"],
@@ -1535,8 +1533,6 @@ NAMES = {
     "hpke-x25519-setup-recipient": "HPKE X25519 recipient setup",
     "hpke-x25519-aes128-gcm-seal": "HPKE AES-128-GCM seal",
     "hpke-x25519-aes128-gcm-open": "HPKE AES-128-GCM open",
-    "argon2id-16MiB-t1-p1": "Argon2id 16 MiB t=1 p=1",
-    "argon2id-64MiB-t3-p4": "Argon2id 64 MiB t=3 p=4",
     **{
         f"slhdsa-{set}-{step}": f"SLH-DSA-{set.replace('sha2', 'SHA2').replace('shake', 'SHAKE')} {name}"
         for set in ["sha2-128s", "sha2-128f", "shake-128f"]
@@ -1599,7 +1595,6 @@ ALGORITHMS = [
     ("X-Wing", r"xwing-"),
     ("ML-DSA", r"mldsa\d+-"),
     ("HPKE", r"hpke-"),
-    ("Argon2id", r"argon2id-"),
     ("SLH-DSA", r"slhdsa-"),
 ]
 
@@ -1699,7 +1694,6 @@ TIER_ROWS = [
     ("rind-rustls handshakes", r"rustls-(full|resumed)-"),
     ("rind-rustls 1 MB transfer", r"rustls-bulk/"),
     ("rind-rustls small records", r"rustls-records/"),
-    ("Argon2id", r"argon2id-"),
     ("SLH-DSA", r"slhdsa-"),
 ]
 

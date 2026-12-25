@@ -8,7 +8,6 @@ This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter 
 - Keys, signatures, ciphertexts, and encodings are hostile input: a malformed one is an error, never a panic, and its cost is bounded by design.
   Clippy's panic lints enforce this in `rind` and its adapters except `rind-ring` (tests may panic): rewrite the code so it cannot panic, or state the bound in a targeted `#[expect(lint, reason = "...")]`.
 - Secret-dependent code runs in constant time: no branch, memory index, or variable-time instruction depends on a secret, and new secret-handling paths get a ctgrind test (`admin/ctgrind`).
-  The one exception is Argon2id's data-dependent addressing (after its first pass's first half), which RFC 9106 specifies; it declassifies each such index so ctgrind checks the rest.
 - Formal verification is required going forward regardless of performance, with maintainer-approved exceptions only for ≥20% gaps on the rows `docs/benchmarks.md` publishes:
   - Where a formally verified, permissively licensed source exists (a kernel-checked Lean or audited upstream proof; target `✓` per the foundation rules below), pick the fastest one and do not add an unproven fast path without a maintainer-approved ≥20% exception.
   - Where no verified source exists yet, prove the path in Lean in the same PR or ask the maintainer before shipping unproven code.

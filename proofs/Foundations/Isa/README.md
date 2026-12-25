@@ -97,7 +97,7 @@ target and operand objdump and Kraken's parser read with `Text.link` at the
 addresses `ld` chose. It does so for each routine and for every callee's text
 its `Site` asks for, up to and including the return.
 
-Kraken has every form of 25 of the 102 x86_64 functions and blocks rind proves
+Kraken has every form of 25 of the 99 x86_64 functions and blocks rind proves
 over RindIsa. All 25 are bound, 6,185 instructions: both constant-time
 comparisons, both zeroing loops, the scalar Montgomery product, RSAZ's two
 radix conversions, the four-way Keccak permutation, the transposes that read

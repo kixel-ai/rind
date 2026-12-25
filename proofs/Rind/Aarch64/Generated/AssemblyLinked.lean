@@ -9,7 +9,6 @@ public import Rind.Aarch64.MlDsa.AssemblyExternal
 public import Rind.Aarch64.Release.Aes
 public import Rind.Aarch64.Release.AesGcm
 public import Rind.Aarch64.Release.AesGcmShort
-public import Rind.Aarch64.Release.Argon2
 public import Rind.Aarch64.Release.ChaCha20Poly1305
 public import Rind.Aarch64.Release.Compare
 public import Rind.Aarch64.Release.GhashNeon
@@ -333,34 +332,6 @@ def mulMontCall (z x y m : Slice U64) (n0 : U64)
     stack := 16 * m.length + 128
     onto := by exact fun _ _ => slice_onto z _ (by simp [held, writable, memoryBytes]) }
 
-def sha3SetCall (x y : Std.Array U64 128#usize) :=
-  CallDesc.call (low.aarch64.argon2.sha3_set x y)
-    release.argon2.sha3 {
-    args := [(0, .out 1024 64), (1, .ref (bytes x) 64), (2, .ref (bytes y) 64), (3, .imm 0)]
-    stack := 2048
-    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
-
-def sha3XorCall (x y out : Std.Array U64 128#usize) :=
-  CallDesc.call (low.aarch64.argon2.sha3_xor x y out)
-    release.argon2.sha3 {
-    args := [(0, .refMut (bytes out) 64), (1, .ref (bytes x) 64), (2, .ref (bytes y) 64), (3, .imm 1)]
-    stack := 2048
-    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
-
-def neonSetCall (x y : Std.Array U64 128#usize) :=
-  CallDesc.call (low.aarch64.argon2.neon_set x y)
-    release.argon2.neon {
-    args := [(0, .out 1024 64), (1, .ref (bytes x) 64), (2, .ref (bytes y) 64), (3, .imm 0)]
-    stack := 2128
-    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
-
-def neonXorCall (x y out : Std.Array U64 128#usize) :=
-  CallDesc.call (low.aarch64.argon2.neon_xor x y out)
-    release.argon2.neon {
-    args := [(0, .refMut (bytes out) 64), (1, .ref (bytes x) 64), (2, .ref (bytes y) 64), (3, .imm 1)]
-    stack := 2128
-    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
-
 def ghashNeonInitCall (out h : Std.Array U64 2#usize) :=
   CallDesc.call (aes.low.aarch64.ghash_neon_armv8.init_asm out h)
     release.ghash_neon_armv8.gcm_init_neon {
@@ -655,12 +626,6 @@ inductive RsaMontLinked : {α : Type} → aapcs64.Call α → Prop where
   | mulMont (z x y m n0) (hslices : 8 * z.length + 8 * x.length + 8 * y.length + 8 * m.length < 2 ^ 63)
       (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length) (hk : 2 ≤ m.length) :
       RsaMontLinked (mulMontCall z x y m n0 hslices hz hx hy)
-
-inductive Argon2Linked : {α : Type} → aapcs64.Call α → Prop where
-  | sha3Set (x y) : Argon2Linked (sha3SetCall x y)
-  | sha3Xor (x y out) : Argon2Linked (sha3XorCall x y out)
-  | neonSet (x y) : Argon2Linked (neonSetCall x y)
-  | neonXor (x y out) : Argon2Linked (neonXorCall x y out)
 
 inductive GhashNeonLinked : {α : Type} → aapcs64.Call α → Prop where
   | ghashNeonInit (out h) : GhashNeonLinked (ghashNeonInitCall out h)

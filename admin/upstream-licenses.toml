@@ -204,11 +204,10 @@ copyright = [
   "Copyright (c) 2022-2023 HACL* Contributors",
 ]
 # proofs/Rind/X86_64/ValeAesGcm.lean quotes Vale's AES-GCM procedures,
-# proofs/Rind/HaclAes.lean translates HACL*'s AES and CTR specs,
-# proofs/Rind/Argon2/HaclBlake2.lean transliterates specs/Spec.Blake2.fst, and
+# proofs/Rind/HaclAes.lean translates HACL*'s AES and CTR specs, and
 # proofs/Rind/HaclEd25519.lean transliterates specs/Spec.Ed25519.fst, and proofs/Rind/HaclHpke.lean transliterates specs/Spec.Agile.HPKE.fst and .fsti.
 # proofs/Rind/HaclP256.lean transliterates specs/Spec.P256.fst and part of specs/Spec.P256.PointOps.fst.
-files = ["proofs/Rind/Vale.lean", "proofs/Rind/Exec/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean", "proofs/Rind/HaclP256.lean"]
+files = ["proofs/Rind/Vale.lean", "proofs/Rind/Exec/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean", "proofs/Rind/HaclP256.lean"]
 
 [[source]]
 # cryptol-specs' Block/AES.cry, AESKeyWrap.cry and AESKeyWrapPadded.cry, which
@@ -346,11 +345,6 @@ files = [
   "rind/src/low/aarch64/aes256_gcm_dec_alt.rs",
   "rind/src/low/aarch64/aes256_gcm_enc_alt.rs",
 ]
-
-[[source]]
-license = "ISC"
-copyright = ["Copyright (c) 2013-2026 Frank Denis"]
-files = ["rind/src/low/aarch64/argon2.rs"]
 
 [[source]]
 license = "Apache-2.0 OR ISC OR MIT"
