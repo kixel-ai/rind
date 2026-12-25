@@ -40,7 +40,7 @@ patch only in the workspace that declares it.
 
 It panics wherever aws-lc-rs panics, such as `pbkdf2::derive` asked for more than PBKDF2 allows, but for `pbkdf2::verify` ([below](#behaves-differently)), so its signatures stay aws-lc-rs's, as rind-ring's stay ring's.
 
-Every aws-lc-rs feature but `fips` is accepted. `ring-io` and `ring-sig-verify` gate the items they gate in aws-lc-rs, and the rest change nothing.
+Every aws-lc-rs feature but `fips` is accepted. `alloc`, `ring-io`, `ring-sig-verify`, `unstable`, and `dev-tests-only` gate the items they gate in aws-lc-rs, and the rest change nothing. As in aws-lc-rs, `dev-tests-only` fails to build in release: here, wherever debug assertions are off, since this crate has no build script to read the profile or aws-lc-rs's `AWS_LC_RS_DEV_TESTS_ONLY`.
 
 ## Wiping keys
 

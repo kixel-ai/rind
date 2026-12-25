@@ -24,8 +24,8 @@ upstream = "1"
 role = "adapter"
 
 # aws-lc-rs's feature names, so a manifest naming them builds unchanged.
-# `ring-io` and `ring-sig-verify` gate what they gate there; the rest change
-# nothing.
+# `alloc`, `dev-tests-only`, `ring-io`, `ring-sig-verify`, and `unstable` gate
+# what they gate there; the rest change nothing.
 # The provider admin/adapter-api diffs this crate's API against.
 [package.metadata.rind.api]
 crate = "aws-lc-rs"
@@ -85,7 +85,7 @@ dev-tests-only = []
 legacy-des = []
 non-fips = ["aws-lc-sys"]
 prebuilt-nasm = []
-ring-io = []
+ring-io = ["alloc"]
 ring-sig-verify = []
 test_logging = []
 unstable = []
