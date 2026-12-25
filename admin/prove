@@ -5421,13 +5421,13 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --opaque crate::low::aarch64::aes::aes128_expand \
     --opaque crate::low::aarch64::aes::aes192_expand \
     --opaque crate::low::aarch64::aes::aes256_expand \
-    --opaque crate::low::aarch64::aes::aes128_invert_asm \
+    --opaque crate::low::aarch64::aes::aes128_expand_inverse \
     --opaque crate::low::aarch64::aes::aes192_block_asm \
     --opaque crate::low::aarch64::aes::aes192_block_dec_asm \
-    --opaque crate::low::aarch64::aes::aes192_invert_asm \
+    --opaque crate::low::aarch64::aes::aes192_expand_inverse \
     --opaque crate::low::aarch64::aes::aes256_block_asm \
     --opaque crate::low::aarch64::aes::aes256_block_dec_asm \
-    --opaque crate::low::aarch64::aes::aes256_invert_asm \
+    --opaque crate::low::aarch64::aes::aes256_expand_inverse \
     --include crate::low::aarch64::vpaes_armv8 \
     --opaque crate::low::aarch64::vpaes_armv8::set_encrypt_key_asm \
     --opaque crate::low::aarch64::vpaes_armv8::set_decrypt_key_asm \
