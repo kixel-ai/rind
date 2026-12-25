@@ -58,6 +58,7 @@ wasm32_unknown_unknown_js = ["dep:getrandom", "getrandom/wasm_js"]
 getrandom = { version = "0.4", optional = true }
 rind = { version = "0.6.0", path = "../rind", default-features = false }
 untrusted = "0.9"
+zeroize = { version = "1.9", default-features = false }
 
 [dev-dependencies]
 # Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default

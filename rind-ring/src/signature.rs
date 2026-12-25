@@ -154,6 +154,11 @@ mod public_key {
                 len: key.len(),
             }
         }
+
+        pub(crate) fn wipe(&mut self) {
+            zeroize::Zeroize::zeroize(&mut self.bytes[..]);
+            self.len = 0;
+        }
     }
 
     impl AsRef<[u8]> for PublicKey {
@@ -180,6 +185,10 @@ mod public_key {
             let mut bytes = [0; 32];
             bytes.copy_from_slice(key);
             Self(bytes)
+        }
+
+        pub(crate) fn wipe(&mut self) {
+            zeroize::Zeroize::zeroize(&mut self.0[..]);
         }
     }
 
@@ -416,6 +425,12 @@ impl fmt::Debug for EcdsaKeyPair {
     }
 }
 
+impl Drop for EcdsaKeyPair {
+    fn drop(&mut self) {
+        self.public_key.wipe();
+    }
+}
+
 /// Ed25519 verification.
 pub struct EdDSAParameters;
 
@@ -539,6 +554,12 @@ impl fmt::Debug for Ed25519KeyPair {
         f.debug_struct("Ed25519KeyPair")
             .field("public_key", &self.public_key)
             .finish()
+    }
+}
+
+impl Drop for Ed25519KeyPair {
+    fn drop(&mut self) {
+        self.public_key.wipe();
     }
 }
 

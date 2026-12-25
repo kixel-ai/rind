@@ -47,7 +47,7 @@ The modules:
   keys with IVs of any length and truncated tags, as WebCrypto takes, an
   XChaCha20-Poly1305 key that picks random nonces, and QUIC header-protection
   keys.
-- `cipher`: bare AES, AES-CTR, and ChaCha20, for DTLS record number
+- `cipher`: bare AES, AES-CTR, AES-CBC, and ChaCha20, for DTLS record number
   protection and SRTP.
 - `key_wrap`: AES key wrap (RFC 3394), for WebCrypto's AES-KW and JWE's
   `A128KW` and `A256KW`, and with padding (RFC 5649), for keys of any length:

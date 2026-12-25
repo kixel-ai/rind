@@ -979,7 +979,10 @@ secret names a zeroing test, or says why it has none.
   and both targets' multiply-accumulates, including overlapping inputs; BINSEC of key generation
   and signing through the Rust wrappers on x86_64 and aarch64, one region per parameter set:
   `test::binsec::ct_binsec_mldsa_44`, `test::binsec::ct_binsec_mldsa_65`,
-  `test::binsec::ct_binsec_mldsa_87`; qemu on loongarch64: `mid::mldsa::ct_qemu_mldsa`
+  `test::binsec::ct_binsec_mldsa_87` (where `low::{x86_64,aarch64}::mldsa`'s `rej_eta!` macro
+  declassifies `buf` via `into_public(*buf)` under `#[cfg(all(test, not(feature = "__ctgrind")))]`,
+  so `mldsa_rej_uniform_eta{2,4}_vartime` are checked by ctgrind's `Public!` marks rather than
+  BINSEC); qemu on loongarch64: `mid::mldsa::ct_qemu_mldsa`
 - **Zeroing** `zeroing::ml_dsa`, and inside rind::KeyPair: `zeroing::key_pair`
 
 ### ML-DSA verification
