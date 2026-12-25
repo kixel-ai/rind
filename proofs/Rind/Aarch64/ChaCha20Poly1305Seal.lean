@@ -571,7 +571,7 @@ def sealWitness : S where
   vg := { gpr := fun r => if r = .x0 ∨ r = .x1 then 256 else if r = .x3 then 384 else if r = .x5 then 512
             else if r = .x2 ∨ r = .x4 then 1 else 0,
           sp := 4096, mem := constsMem 1024, rd := [⟨384, 1⟩, ⟨1024, 64⟩],
-          wr := [⟨256, 1⟩, ⟨512, 48⟩, ⟨4032, 64⟩], syms := fun _ => 1024 }
+          wr := [⟨4032, 64⟩, ⟨256, 1⟩, ⟨512, 48⟩], syms := fun _ => 1024 }
   x29 := 0
 
 theorem sealPre_witness : Pre sealWitness := by

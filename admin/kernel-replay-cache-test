@@ -95,13 +95,23 @@ run_meta withOptions (debug.skipKernelTC.set · true) do
     subprocess.run(["lake", "env", "lean", "-o", "Slow.olean", "Slow.lean"], check=True)
     # Not through elan or Lake, whose child would outlive them when killed.
     lean = Path(subprocess.check_output(["lake", "env", "lean", "--print-prefix"], text=True).strip()) / "bin/lean"
-    with subprocess.Popen([lean, "--run", admin / "kernel-replay.lean", "--allowed-axioms=allowed", "Slow"],
-                          env=os.environ | {"LEAN_PATH": os.getcwd()}, text=True, stderr=subprocess.PIPE) as slow:
-        try:
-            assert any("s, still replaying a declaration of one of #[Slow]" in line for line in slow.stderr)
-            assert slow.poll() is None, slow.returncode
-        finally:
-            slow.kill()
+    def named_while_running(expected, script, *arguments):
+        with subprocess.Popen([lean, "--run", admin / script, *arguments],
+                              env=os.environ | {"LEAN_PATH": os.getcwd()}, text=True, stderr=subprocess.PIPE) as slow:
+            try:
+                for text in expected:
+                    assert any(text in line for line in slow.stderr), text
+                assert slow.poll() is None, slow.returncode
+            finally:
+                slow.kill()
+
+    named_while_running(["s, still replaying a declaration of one of #[Slow]"],
+                        "kernel-replay.lean", "--allowed-axioms=allowed", "Slow")
+    # The diagnostic names the declaration, past one the kernel refuses.
+    shutil.copyfile(admin.parent / "proofs/KernelReplayFixture.lean", "Refused.lean")
+    subprocess.run(["lake", "env", "lean", "-o", "Refused.olean", "Refused.lean"], check=True)
+    named_while_running(["not a verdict", "the kernel refuses unchecked of Refused", "s, still checking slow of Slow"],
+                        "slow-declaration.lean", "Refused", "Slow")
 
     # Two checkouts that share the directory keep both of their results.
     Path("Trial.lean").write_text("def first := 1\n")

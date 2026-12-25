@@ -193,27 +193,41 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `admin/prove vg` checks against the CPU, and rind's extension of them in
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
   vg` checks the same way and `admin/prove lean` against the bytes rind's
-  Linux build emits. On aarch64 only the contracts of VG's ML-KEM
-  routines, and constant-time theorems over VG's programs and rind's, read these
-  models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
-- For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak and
-  SHA-256, and aarch64's P-521 select, AES instructions, SHA-1, SHA-256, RSA
-  products and Argon2 compressors, and both targets' mixed additions and 16-byte
-  comparison, one rule per target for how Rust enters assembly, what it relies on
-  afterwards and how it reads the result:
+  Linux build emits. On aarch64 only constant-time theorems over VG's programs
+  and rind's read these models. The functional proofs run on
+  [the ArmPilot model](aarch64-sail.md).
+- For every `aapcs64_call` rule but `vgpbkdf2`, and x86_64's ML-DSA products, row
+  copy, multi-way Keccak and SHA-256, mixed additions and 16-byte comparison, one
+  rule per target for how Rust enters assembly, what it relies on afterwards and
+  how it reads the result:
   `Rind/CallDesc.lean` with
-  `Rind/X86_64/SysV.lean` or `Rind/Aarch64/Aapcs64.lean`. Also
+  `Rind/X86_64/SysV.lean`, or `Rind/Aarch64/Machine.lean`,
+  `Rind/Aarch64/Aapcs64.lean` and, for a returned integer, a dropped buffer or a
+  repeated pointer, `Rind/Aarch64/Aapcs64Result.lean`. Also
   `admin/assembly-wrapper-bindings`, which describes each call from its Rust
-  operands. `SysVProof.lean` and `Aapcs64Proof.lean` prove that every
-  description has an entry state and a result, and `Aapcs64Proof.lean` that a
-  machine loaded with the code represents some entry of each call on Arm's Sail
-  model. Without one, `SailRun`, `MachineRun` and `SailBlock` would hold
-  vacuously. So no such rule is vacuous.
-- For VG's aarch64 routines other than ML-KEM's, `Rind/CallDesc.lean`
+  operands, and `admin/vg-bridges` for VG's routines, which takes each returned type
+  from the Rust declaration. `SysVProof.lean`, `Aapcs64Possible.lean` and
+  `Aapcs64ResultProof.lean` prove that every
+  description has an entry state and a result, on aarch64 a machine loaded with
+  the code, so no such rule is vacuous.
+- For x86_64's scalar SHA-1, SHA-256 and SHA-512, one rule for how Rust calls
+  rind's release build on Kraken: `Rind/X86_64/Kraken/Call.lean`, over
+  `Rind/CallDesc.lean`'s arguments and `Rind/CallBuffers.lean`, which both
+  release-build rules share.
+  `Rind/X86_64/Kraken/Block.lean` is that rule for an inline block, the SHA
+  extensions' SHA-256 compression.
+  `Rind/X86_64/Release/` holds the code, each instruction beside its bytes.
+  [The calling rule](../Foundations/Isa/README.md#calls-from-rust) says what
+  checks that and what Lean's kernel does not.
+- For those aarch64 calls, the words in `Rind/Aarch64/Release/`, which the rule
+  names in place of a program and an encoder. `admin/prove lean` compares each file
+  with the release build through `admin/aarch64-words`.
+- For VG's aarch64 PBKDF2, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
-  routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
-  proves that every call their rules admit has an entry state and a result. They cover a
-  link whose calls between VG's routines use no veneer, which `admin/linked-words`
+  routine and its callees, and how it reads the result. `VgWitness.lean`
+  proves that every call its rule admits has an entry state and a result.
+  Every rule for a routine that calls others covers a
+  link whose calls between them use no veneer, which `admin/linked-words`
   checks of rind's own link.
   The other calls keep the bindings below until they move to `CallDesc`.
 - For the wrapper axioms under `Generated/`, that the quoted Rust call runs
@@ -225,7 +239,9 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   regions at entry. `admin/prove lean` checks the Rust quotes and the
   calls' ABI and symbols against the callees' signatures.
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
-  its ABI register and wrapper argument to the Lean generator. For x86_64 aws-lc P-256
+  its ABI register and wrapper argument to the Lean generator. It also checks, by
+  name and not in Lean, that only `new` makes the `VpaesKey` that aarch64's AES,
+  AES-GCM and HPKE theorems speak of. For x86_64 aws-lc P-256
   it checks that both RDI and RSI receive the mutable Jacobian pointer
   and RDX receives the affine pointer. The statement
   for `bn_mulx4x_mont` takes `LinuxBuild`. For the remaining
@@ -264,7 +280,8 @@ A ✓ may rest on these, each publicly maintained with named human reviewers.
 The last column samples 20 pull requests merged by rind's pin, the latest
 updated ones on GitHub as of 2026-12-23: how many someone other than the author
 approved, and who did most often. It is thinnest for Lean, fiat-crypto,
-sail-arm and SymCrypt.
+sail-arm and SymCrypt. No ✓ may rest on Arm ASL via Sail until
+[three conditions](aarch64-sail.md) hold.
 
 | Foundation | Owner | Revision, and what pins it | Review evidence |
 |---|---|---|---|
@@ -272,8 +289,8 @@ sail-arm and SymCrypt.
 | Mathlib | Lean community | [fc4f59e577fe](https://github.com/leanprover-community/mathlib4/tree/fc4f59e577feb1a4956671bc04ac18aaaf8cd842), `proofs/lake-manifest.json` | bors merges only what a [listed maintainer](https://leanprover-community.github.io/teams/maintainers.html) approves, so GitHub shows its pull requests as closed |
 | Aeneas | AeneasVerif | [b434e6e83413](https://github.com/AeneasVerif/aeneas/tree/b434e6e83413c88a359dd15a2068885ccc4744c2), `proofs/lakefile.toml` and `flake.nix` | 11 of 20 approved (`sonmarcho`, `oliver-butterley`, `Nadrieril`); 18 of 20 merged by another maintainer |
 | Charon | AeneasVerif | [d8d7ce8db0d3](https://github.com/AeneasVerif/charon/tree/d8d7ce8db0d39b017f79d139ecf838134e22c14e), Aeneas's `charon-pin` | 7 of 20 approved (`Nadrieril`, `N1ark`) |
-| Kraken | AeneasVerif | [2d43729d743c](https://github.com/AeneasVerif/kraken/tree/2d43729d743c5c28a1f66ccb71de275c95ddcc2e), `proofs/lakefile.toml` | 19 of 20 approved (`zrlk`, `protz`, `miriampolzer`) |
-| Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8), `admin/import-sail` | 1 of all 8 approved; 6 of 8 merged by another maintainer (`bacam`, `bauereiss`, `Alasdair`) |
+| Kraken | AeneasVerif | [2d43729d743c](https://github.com/AeneasVerif/kraken/tree/2d43729d743c5c28a1f66ccb71de275c95ddcc2e), `proofs/lakefile.toml`, and `PINNED_UPSTREAM` in `admin/lean_foundations.py` accepts no other | 19 of 20 approved (`zrlk`, `protz`, `miriampolzer`) |
+| Arm ASL via Sail, not counted yet | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8), `admin/import-sail` | 1 of all 8 approved; 6 of 8 merged by another maintainer (`bacam`, `bauereiss`, `Alasdair`) |
 | HOL Light | John Harrison | [a4e3638841f8](https://github.com/jrh13/hol-light/tree/a4e3638841f84c246c7fd58f092f1f2734a0514d), `flake.nix` | 9 of 20 approved, and `jrh13` merged all 20 |
 | s2n-bignum | AWS | [aa59eba476b9](https://github.com/awslabs/s2n-bignum/tree/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0), `thirdparty/s2n-bignum/RIND.md`, which lists the files rind's fork changes | 9 of 20 approved (`hanno-becker`, `jargh`, `aqjune-aws`) |
 | mlkem-native | Post-Quantum Cryptography Alliance | [e03f864b922a](https://github.com/pq-code-package/mlkem-native/tree/e03f864b922a3162f31f32d62b49080a4ad9919c), `admin/import-mlkem-native` | 20 of 20 approved (`hanno-becker`, `mkannwischer`) |

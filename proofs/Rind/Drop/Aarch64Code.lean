@@ -23,7 +23,7 @@ theorem agrees : entries.all (fun e => (certified e).any fun (f, g) => g.boxed &
 /-- Every variant of every enum certified has an accessor whose paths find it. -/
 theorem variants_agree : aarch64Enums.all (fun e => e.size < 2 ^ 64 && e.variants.all fun v =>
     (code.find? (·.name == e.accessor v)).any fun f =>
-      (explore (step code { size := e.size } 0) 8 { fn := f }).any (v.found e)) = true := by decide +kernel
+      (explore (step code e.any 0) 8 { fn := f }).any (v.found e)) = true := by decide +kernel
 
 /-- No function of `code` has a jump table. -/
 theorem code_plain : ∀ f ∈ code, f.table = [] := by decide +kernel
@@ -51,16 +51,16 @@ theorem drops {im : Image} {env : Env} (load : Loaded im code) (frees : Frees im
     ok.2 (by omega) ready (.none rfl code_plain) (name ▸ pc)
 
 /-- Called at its symbol in any image that loads `code`, the accessor of a
-variant returns the address of the variant's payload if the value is of that
-variant, or null if not, and all memory unchanged. -/
+variant returns the address of the variant's payload if the value, whose tag
+fits a byte, is of that variant, or null if not, and all memory unchanged. -/
 theorem finds {im : Image} (load : Loaded im code) {e : Enum} (he : e ∈ aarch64Enums) {v : Variant}
-    (hv : v ∈ e.variants) {a : Machine} (pc : a.pc = im.symbols (e.accessor v)) :
+    (hv : v ∈ e.variants) {a : Machine} (valid : e.Valid a.mem (a.x 0)) (pc : a.pc = im.symbols (e.accessor v)) :
     ∃ pcs z, im.Runs a pcs z ∧ Returned a z ∧ z.mem = a.mem ∧ z.x 0 = v.payload e a.mem (a.x 0) := by
   have ok := List.all_eq_true.mp variants_agree e he
   rw [Bool.and_eq_true, decide_eq_true_eq] at ok
   obtain ⟨f, hf, found⟩ := Option.any_eq_true _ _ |>.mp (List.all_eq_true.mp ok.2 v hv)
   have name := List.find?_some hf
   simp only [beq_iff_eq] at name
-  exact finds_at load code_plain (List.mem_of_find?_eq_some hf) ok.1 found (name ▸ pc)
+  exact finds_at load code_plain (List.mem_of_find?_eq_some hf) ok.1 valid found (name ▸ pc)
 
 end Rind.Drop.AArch64

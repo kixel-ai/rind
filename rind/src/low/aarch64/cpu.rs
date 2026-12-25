@@ -161,13 +161,12 @@ impl HaveSha3 {
         has(SHA3).then_some(Self(()))
     }
 
-    /// The token where Keccak-f, Argon2, and VG's ML-KEM-768 encapsulation
-    /// run on the SHA3 instructions: only
-    /// on Apple targets, whose cores run them on every SIMD unit. Other cores,
-    /// such as Neoverse N2, run them on fewer, so scalar Keccak-f measured
-    /// twice as fast there, and Argon2's plain NEON fill 1.10x and 1.19x its
-    /// SHA3 one; mlkem-native and verified-garbage choose the same way, by
-    /// target, so Linux on Apple's cores runs scalar code too.
+    /// The token where Keccak-f and VG's ML-KEM-768 encapsulation run on the
+    /// SHA3 instructions: only on Apple targets, whose cores run them on every
+    /// SIMD unit. Other cores, such as Neoverse N2, run them on fewer, so
+    /// scalar Keccak-f measured twice as fast there; mlkem-native and
+    /// verified-garbage choose the same way, by target, so Linux on Apple's
+    /// cores runs scalar code too.
     pub(crate) fn check_fast() -> Option<Self> {
         if cfg!(target_vendor = "apple") {
             Self::check()

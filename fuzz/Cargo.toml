@@ -27,8 +27,6 @@ aws-lc-rs = { version = "1.19", features = ["non-fips", "ring-io"], default-feat
 # What aws-lc-rs does not expose: XChaCha20-Poly1305, bare ChaCha20, MD5,
 # AES-GCM with any IV, AES-192 key wrap, and RSA-PSS with any salt length.
 aws-lc-sys = { version = "0.47", default-features = false }
-# Argon2id, which aws-lc-rs does not have.
-argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 # Tells which Ed25519 keys are of small order, which rind refuses.
 curve25519-dalek = { version = "5.1", default-features = false }
 # The adapters, each compared with its upstream's aws-lc-rs provider.
@@ -42,9 +40,8 @@ rcgen = { version = "0.14", default-features = false }
 rustls = { version = "0.23.33", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 str0m = { version = "0.26", default-features = false }
 str0m-aws-lc-rs = "0.7"
-# SLH-DSA, which aws-lc-rs lacks, and the traits that encode its keys.
-pkcs8 = { version = "0.11", default-features = false, features = ["alloc"] }
-slh-dsa = "=0.2.0"
+# Reads the keys rind writes, for the curves' oracles.
+pkcs8 = { version = "0.11", default-features = false }
 # Each primitive's independent oracle beside aws-lc, which shares no code
 # with the path rind runs, as TESTING.md's primitives table names it.
 aes = "0.9"
@@ -154,13 +151,6 @@ bench = false
 [[bin]]
 name = "hkdf"
 path = "fuzzer/hkdf.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "argon2"
-path = "fuzzer/argon2.rs"
 test = false
 doc = false
 bench = false

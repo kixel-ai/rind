@@ -22,12 +22,12 @@
 
 Rind proves its cryptography in [Lean][lean], from the Rust API down to the assembly it ships. A proof holds for every possible input, not just the ones a test tries. The work isn’t finished: [coverage][coverage] varies by operation and CPU.
 
-[Aeneas][aeneas] translates the Rust API into Lean, and a model of each CPU instruction says what the assembly does. Rind checks its models against audited semantics, [Arm’s own specification][sail] for AArch64 and [Kraken][kraken] for x86-64, but not every instruction is covered yet. Some assembly arrives already proven, such as [s2n-bignum][s2n]’s.
+[Aeneas][aeneas] translates the Rust API into Lean, and a model of each CPU instruction says what the assembly does. Rind checks its x86-64 models against audited semantics, [Kraken][kraken], but not every instruction is covered yet. Some assembly arrives already proven, such as [s2n-bignum][s2n]’s.
 
 Like recent LLM-discovered math proofs, LLM slop marked ✓ is as trustworthy as the audited [foundations][trust] it rests on, which are publicly maintained with named human reviewers. Where no such foundation exists, such as an instruction no audited model covers, Rind writes its own model, tests it against real CPUs and emulators, and marks the proof unaudited (?).
 
 - **[Correctness][theorem]** For every valid input, the result matches the specification.
-- **[Constant time][ct-proof]** In assembly with a constant-time proof, branches and memory addresses never depend on secret data. Compiled Rust is mostly tested instead. Argon2id is the exception: its standard requires secret-dependent addresses.
+- **[Constant time][ct-proof]** In assembly with a constant-time proof, branches and memory addresses never depend on secret data. Compiled Rust is mostly tested instead.
 - **[Memory safety][bounds-proof]** Assembly reads and writes only its own buffers, and restores the registers its caller relies on.
 - **[No panics][panic-proof]** Rust entry points with a panic proof never panic on any input within the proof’s stated limits. Lints and tests guard the rest.
 - **[Input validation][theorem]** Rind returns an error for invalid parameters, such as a key of the wrong length.
@@ -88,11 +88,11 @@ These niche optimizations are only feasible with LLMs to write them and proofs t
 | Public-key encryption | HPKE, RSA-OAEP |
 | Key agreement | X25519, ECDH on P-256, P-384 and P-521 |
 | Signatures | Ed25519, ECDSA on P-256, P-384 and P-521, RSA-PSS, RSA PKCS#1 v1.5 |
-| Post-quantum signatures | ML-DSA-44/65/87, SLH-DSA (all 12 parameter sets) |
+| Post-quantum signatures | ML-DSA-44/65/87 |
 | Key encapsulation | ML-KEM-512/768/1024, X-Wing |
 | Hybrid TLS groups in rustls | X25519MLKEM768, secp256r1MLKEM768 |
 | Hashes and MACs | SHA-256, SHA-384, SHA-512, SHA-512/256, SHA3-256/384/512, HMAC |
-| Key derivation and passwords | HKDF, PBKDF2, Argon2id |
+| Key derivation and passwords | HKDF, PBKDF2 |
 | Legacy compatibility | MD5, SHA-1 |
 
 ## Use Rind
@@ -182,8 +182,7 @@ audit and has no FIPS 140-3 validation.
 [Report a vulnerability privately][security] or start a review with the
 [threat model][audit]. [Testing][testing] covers known vectors, comparisons
 against independent implementations and checks for secret-dependent branches
-and memory accesses. Argon2id uses the data-dependent addressing its standard
-specifies.
+and memory accesses.
 
 ### Wiping keys
 
@@ -230,7 +229,6 @@ code retains its original licenses, listed in [LICENSE].
 
 [lean]: https://lean-lang.org/
 [s2n]: https://github.com/awslabs/s2n-bignum
-[sail]: https://github.com/rems-project/sail-arm
 [kraken]: https://github.com/AeneasVerif/kraken
 [aeneas]: https://github.com/AeneasVerif/aeneas
 [theorem]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean

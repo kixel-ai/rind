@@ -182,7 +182,7 @@ reloads the preceding ciphertext before overwriting it and passes the
 last ciphertext to the next eight-block group or scalar tail.
 
 `Rind/Aarch64/AesSail.lean` lifts all 21 programs through RET to paired
-runs of their loaded words on Arm's Sail model, and shows that two calls
+runs of their loaded words on the `ArmPilot` model, and shows that two calls
 with the same pointers, counts and round count fetch and access the same
 addresses, whatever their keys and data. The programs are proven on the
 unaudited RindIsa model, which ArmPilot refines for these instructions,
@@ -191,9 +191,9 @@ programs against the release ELF objects and `admin/prove bytes` compares
 the Apple build.
 
 The Aeneas adapters of the 21 calls are opaque. `admin/assembly-wrapper-bindings`
-generates each call's descriptor from its Rust signature and program, and the
-one rule `aapcs64_call.aes` says that a call returns what every Sail run of the
-descriptor's program returns. `Rind/Aarch64/AesFfi.lean` gets each adapter's
+generates each call's descriptor from its Rust signature and release words, and the
+one rule `aapcs64_call.aes` says that a call returns what every Sail run of
+those words returns. `Rind/Aarch64/AesFfi.lean` gets each adapter's
 result from that rule and the program's proof, and `AesKey.lean` and
 `AesModesLow.lean` prove `generic::ctr::by8`'s single call, its padded tail and
 the CBC modes over them. A key expansion's output is `MaybeUninit`, so the rule

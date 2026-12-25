@@ -118,7 +118,7 @@ module prove-test \
     tools='python3 git flock curl' check
 module versions tools='cargo jq' check
 module license \
-    tools='cargo cmp find grep jq python3' check fix
+    tools='cargo cmp find git grep jq python3' check fix
 module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
@@ -417,9 +417,7 @@ step() {
                 # buffers. rind has no bench or example, so --tests builds all
                 # its targets.
                 run cargo nextest run -p rind -p rind-tests --no-default-features --tests --locked --cargo-profile test-fast -E 'test(high::signature::)'
-                for features in ml-dsa slh-dsa; do
-                    run cargo clippy -p rind --no-default-features --features "$features" --lib --locked --profile test-fast -- --deny warnings
-                done
+                run cargo clippy -p rind --no-default-features --lib --locked --profile test-fast -- --deny warnings
                 # rind's `__ctgrind` hooks, and crabgrind's bindgen build
                 # dependency, which only ctgrind.yml otherwise builds. bindgen
                 # accepts syn and prettyplease releases that don't compile
@@ -650,6 +648,7 @@ step() {
             fi
             ;;
         check:structure) run admin/structure ;;
+        check:structure-source) run admin/structure source ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
@@ -669,6 +668,7 @@ step() {
         check:license)
             run bash admin/scan-license
             run python3 admin/check-upstream-license
+            run python3 admin/check-upstream-license-test
             ;;
         fix:license) run bash admin/scan-license fix ;;
         check:testing)
@@ -700,7 +700,6 @@ step() {
             ;;
         check:prove-test)
             run bash admin/check-quote-test
-            run python3 admin/lean-kem-params-test
             run bash admin/translation-cache-test
             run python3 admin/vg-bytes --self-test
             run python3 admin/lean-modules-test
@@ -708,6 +707,7 @@ step() {
             run python3 admin/vg-bridges-test
             run python3 admin/memory-budget-test
             run python3 admin/external-kernels-test
+            run python3 admin/kraken-objects-test
             run python3 admin/dalek-test
             run python3 admin/prove-fork-dependents-test
             ;;
@@ -764,6 +764,7 @@ step() {
             run bash sh/test-alert.sh
             run python3 sh/test_nightly.py
             run python3 sh/test_prove_nightly.py
+            run python3 sh/test_fixture_git.py
             ;;
         check:nix)
             files '*.nix'

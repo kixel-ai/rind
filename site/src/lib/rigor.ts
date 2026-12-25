@@ -47,7 +47,6 @@ const foundations: Group[] = [
 		name: "Instruction semantics",
 		lead: "Define what each CPU instruction does, so a proof about assembly holds on real hardware.",
 		tools: [
-			{ name: "Arm ASL via Sail", href: "https://github.com/rems-project/sail-arm", role: "Arm’s own machine-readable architecture specification. Rind proves its AArch64 models against it, though not every instruction yet" },
 			{ name: "Kraken", href: "https://github.com/AeneasVerif/kraken", role: "x86-64 instruction semantics in Lean. Rind proves its x86-64 models against them, though not every instruction yet" },
 		],
 	},
@@ -112,7 +111,7 @@ const defense: Group[] = [
 	},
 	{
 		name: "Constant time",
-		lead: "No branch, memory address or variable-time instruction may depend on a secret, except Argon2id's data-dependent addressing, which RFC 9106 specifies.",
+		lead: "No branch, memory address or variable-time instruction may depend on a secret.",
 		tools: [
 			{ name: "Valgrind", href: "https://valgrind.org/", role: "fails any test whose branches or addresses depend on a marked secret (ctgrind)" },
 			{ name: "BINSEC", href: "https://github.com/binsec/binsec", role: "explores each harness symbolically, for every secret value at once" },

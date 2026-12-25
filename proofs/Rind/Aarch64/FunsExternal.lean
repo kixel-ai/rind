@@ -332,11 +332,6 @@ opaque low.aarch64.sha1.compress_nohw
 proves both contracts from the wrapper axioms that `admin/prove lean`
 generates from rind's assembly proofs. -/
 
-opaque low.aarch64.sha256x8.compress_x4 :
-  low.aarch64.cpu.HaveCryptoExt → Array (Array Std.U32 8#usize) 4#usize →
-    Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
-    Result (Array (Array Std.U32 8#usize) 4#usize)
-
 opaque low.aarch64.sha256.compress_hw
   :
   low.aarch64.cpu.HaveCryptoExt → Array Std.U32 8#usize → Slice Std.U8 → Result
@@ -471,23 +466,6 @@ opaque low.aarch64.pbkdf2_vg.Pbkdf2.derive
 /-- `low::generic::hide::hide`, the barrier MD5's steps run, which
 `Rind.Hide` models. -/
 abbrev low.generic.hide.hide := rind.hide
-
-/-! Argon2's compression on each kernel and in each output mode, which
-`Rind.Aarch64.Argon2Bridge` proves. -/
-
-opaque low.aarch64.argon2.sha3_set
-  : Array Std.U64 128#usize → Array Std.U64 128#usize → Result (Array Std.U64 128#usize)
-
-opaque low.aarch64.argon2.sha3_xor
-  : Array Std.U64 128#usize → Array Std.U64 128#usize → Array Std.U64 128#usize →
-    Result (Array Std.U64 128#usize)
-
-opaque low.aarch64.argon2.neon_set
-  : Array Std.U64 128#usize → Array Std.U64 128#usize → Result (Array Std.U64 128#usize)
-
-opaque low.aarch64.argon2.neon_xor
-  : Array Std.U64 128#usize → Array Std.U64 128#usize → Array Std.U64 128#usize →
-    Result (Array Std.U64 128#usize)
 
 /-! The constant-time compares behind `low::generic::ct_equal`, whose inline
 assembly `Rind.Aarch64.CompareAsm` proves and `CtEqualBindings` uses. -/

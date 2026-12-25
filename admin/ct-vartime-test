@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests admin/ct-vartime's MXCSR control-flow scan on synthetic x86 code,
 its 26-bit Poly1305 proofs on synthetic ARMv5TE and RISC-V code, and its
-secret-branch proof on synthetic Thumb-1 code.
+secret-branch proof on synthetic Thumb-1 and larger RISC-V code.
 
 Usage: admin/ct-vartime-test
 """
@@ -236,10 +236,11 @@ class Mul16(unittest.TestCase):
         # A store through a pointer the frame's address cannot reach leaves
         # each slot as it was. Through one to a frame object, or any once
         # that address is in memory, a secret makes each slot from the
-        # object's start up secret, and none below it.
+        # object's start up secret, and none below it; a known distance from
+        # `sp` names the one slot.
         public_slot = "sw a2, 8(sp)\n" + load
         assert branches(public_slot + "sw a1, 4(a0)\nlw a3, 8(sp)\nbnez a3, 0x14") == []
-        for at, found in ((4, ["bnez a3, 0x18"]), (8, ["bnez a3, 0x18"]), (12, [])):
+        for at, found in ((4, []), (8, ["bnez a3, 0x18"]), (12, [])):
             assert branches(
                 "addi a4, sp, {}\n".format(at) + public_slot + "sw a1, 0(a4)\nlw a3, 8(sp)\nbnez a3, 0x18"
             ) == found, at
@@ -254,7 +255,8 @@ class Mul16(unittest.TestCase):
         for objects, step, store, found in (
             ("addi a4, sp, 12", "add a4, a4, a2", "0(a4)", False),
             ("addi a5, sp, 4\naddi a4, sp, 12", "add a4, a4, a2", "0(a4)", True),
-            ("addi a5, sp, 4\naddi a4, sp, 12", "addi a4, a4, -8", "0(a4)", True),
+            ("addi a5, sp, 4\naddi a4, sp, 12", "addi a4, a4, -8", "0(a4)", False),
+            ("addi a5, sp, 4\naddi a4, sp, 12", "addi a4, a4, -4", "0(a4)", True),
             ("addi a5, sp, 4\naddi a4, sp, 12", "addi a4, a4, 8", "0(a4)", False),
             ("addi a5, sp, 4\naddi a4, sp, 12", "mv a4, a4", "-4(a4)", True),
             ("addi a5, sp, 4\naddi a4, sp, 12", "sw a4, 0(a6)", "0(a7)", True),
@@ -279,13 +281,169 @@ class Mul16(unittest.TestCase):
         # not settle, each saying which.
         for text, why in (
             ("csrr a0, mcycle\nbnez a0, 0x8", "holds `csrr a0, mcycle`, which the branch proof does not model"),
-            ("fence\nbnez a0, 0x8", "holds `fence`, which the branch proof does not model"),
+            ("wfi\nbnez a0, 0x8", "holds `wfi`, which the branch proof does not model"),
             ("sub sp, sp, a0", "holds `sub sp, sp, a0`, which the branch proof does not model"),
             ("jr a5", "jumps indirectly at `jr a5`"),
             ("bnez a0, 0x100", "jumps out of the function at `bnez a0, 0x100`"),
         ):
             with self.assertRaisesRegex(cv.Unproven, "^" + re.escape(why) + "$"):
                 branches(text)
+
+    def test_riscv_frames(self):
+        """LLVM's larger RISC-V functions: a frame opened by a constant too
+        large for an immediate, rounded down to an alignment, and closed from
+        `s0`; and `fence` and the atomics."""
+        def branches(text, entry_secret=False):
+            return cv.secret_branches(fixture_insns(text), entry_secret)
+
+        def frame(body, align="andi sp, sp, -0x20"):
+            """`body` at 0x24, in a frame over 0x1900 deep, whose `sp + a2`
+            is 0x1800 above its start."""
+            return """
+                0x00: addi sp, sp, -0x100
+                0x04: sw s0, 0xf8(sp)
+                0x08: addi s0, sp, 0x100
+                0x0c: lui a4, 0x2
+                0x10: addi a4, a4, -0x800
+                0x14: sub sp, sp, a4
+                0x18: """ + align + """
+                0x1c: lui a2, 0x2
+                0x20: addi a2, a2, -0x800
+                """ + body + """
+                0x60: addi sp, s0, -0x100
+                0x64: lw s0, 0xf8(sp)
+                0x68: addi sp, sp, 0x100
+                0x6c: ret
+            """
+        load = "0x24: lw a1, 0(a0)\n"
+        test = "\n0x34: lw a5, 0x20(sp)\n0x38: bnez a5, 0x60"
+        for align in ("andi sp, sp, -0x20", "nop"):
+            assert branches(frame(load + "0x28: sw a1, 0x20(sp)" + test, align)) == ["bnez a5, 0x60"]
+            assert branches(frame(load + "0x28: sw a1, 0x24(sp)" + test, align)) == []
+            # A slot past an immediate's reach, through a register that a
+            # constant added to `sp` sets, is still one slot.
+            far = load + "0x28: add a3, sp, a2\n0x2c: sw a1, {}(a3)\n0x30: add a4, a2, sp\n0x34: lw a5, 0x10(a4)\n0x38: bnez a5, 0x60"
+            assert branches(frame(far.format("0x10"), align)) == ["bnez a5, 0x60"]
+            assert branches(frame(far.format("0x14"), align)) == []
+            # By an index, a store reaches its object and those above it.
+            index = load + "0x28: addi a3, sp, {}\n0x2c: add a3, a3, a6\n0x30: sw a1, 0(a3)" + test
+            assert branches(frame(index.format("0x10"), align)) == ["bnez a5, 0x60"]
+            assert branches(frame(index.format("0x24"), align)) == []
+        # The saved registers, by `s0` and by `sp`, are the same slots.
+        assert branches(frame(load + "0x28: sw a1, -8(s0)\n0x2c: li a5, 0", "nop").replace(
+            "0x6c: ret", "0x6c: bnez s0, 0x70\n0x70: ret")) == ["bnez s0, 0x70"]
+        # A stack argument is the caller's, whatever the frame, and out of
+        # reach of an address in this one.
+        argument = "0x24: lw a1, 0(a0)\n0x28: addi a3, sp, 0x10\n0x2c: add a3, a3, a6\n0x30: sw a1, 0(a3)\n" \
+            "0x34: lw a5, 0(s0)\n0x38: bnez a5, 0x60"
+        assert branches(frame(argument)) == []
+        assert branches(frame(argument), entry_secret=True) == ["bnez a5, 0x60"]
+        # The frame must open by a constant every path agrees on, and an
+        # instruction be reached at one depth.
+        for text, why in (
+            (frame(load).replace("lui a4, 0x2", "lw a4, 0(a0)"), "holds `sub sp, sp, a4`"),
+            ("0x0: li a4, 0x10\n0x4: beqz a0, 0xc\n0x8: li a4, 0x20\n0xc: sub sp, sp, a4\n0x10: ret", "holds `sub sp, sp, a4`"),
+            ("0x0: andi sp, sp, -0x30\n0x4: ret", "holds `andi sp, sp, -0x30`"),
+            ("0x0: beqz a0, 0x8\n0x4: addi sp, sp, -0x10\n0x8: nop\n0xc: ret", "reaches `nop` at two depths"),
+        ):
+            with self.assertRaisesRegex(cv.Unproven, "^" + re.escape(why)):
+                branches(text)
+        # `fence` changes nothing. An atomic loads, and all but `lr.w` store.
+        assert branches("0x0: fence rw, w\n0x4: bnez a0, 0x8\n0x8: ret") == []
+        assert branches("0x0: lw a1, 0(a0)\n0x4: fence r, rw\n0x8: bnez a1, 0xc\n0xc: ret") == ["bnez a1, 0xc"]
+        for atomic in ("lr.w a1, (a0)", "sc.w a1, a2, (a0)", "amoadd.w.aqrl a1, a2, (a0)"):
+            assert branches("0x0: " + atomic + "\n0x4: bnez a1, 0x8\n0x8: ret") == ["bnez a1, 0x8"], atomic
+        stored = "0x0: sw zero, 8(sp)\n0x4: addi a3, sp, 8\n0x8: lw a1, 0(a0)\n0xc: {}\n0x10: lw a5, 8(sp)\n0x14: bnez a5, 0x18\n0x18: ret"
+        assert branches(stored.format("amoswap.w a2, a1, (a3)")) == ["bnez a5, 0x18"]
+        assert branches(stored.format("lr.w a2, (a3)")) == []
+        with self.assertRaisesRegex(cv.Unproven, re.escape("holds `lr.w a1, (sp)`")):
+            branches("0x0: lr.w a1, (sp)\n0x4: ret")
+
+    def test_riscv_rounded_address(self):
+        """Rounding an object's address down leaves it in the object's frame:
+        what is stored there is found by the object's own name."""
+        for start in ("8", "0xb"):
+            text = """
+                0x00: addi sp, sp, -0x20
+                0x04: sw zero, 8(sp)
+                0x08: lw a1, 0(a0)
+                0x0c: addi a3, sp, """ + start + """
+                0x10: andi a3, a3, -4
+                0x14: sw a1, 0(a3)
+                0x18: lw a5, 8(sp)
+                0x1c: bnez a5, 0x20
+                0x20: addi sp, sp, 0x20
+                0x24: ret
+            """
+            assert cv.secret_branches(fixture_insns(text)) == ["bnez a5, 0x20"], start
+
+    def test_riscv_rounded_frame_names(self):
+        """A frame rounded down to an alignment is named from the rounded
+        `sp`. A name for it from `sp` on entry, by `s0`, is another for the
+        same byte, so it fails; the registers saved above it do not."""
+        text = """
+            0x00: addi sp, sp, -0x40
+            0x04: sw ra, 0x3c(sp)
+            0x08: sw s1, 0x38(sp)
+            0x0c: addi s0, sp, 0x40
+            0x10: %s
+            0x14: sw zero, 0(sp)
+            0x18: lw a1, 0(a0)
+            0x1c: %s
+            0x20: lw a5, 0(sp)
+            0x24: bnez a5, 0x28
+            0x28: addi sp, s0, -0x40
+            0x2c: ret
+        """
+        def branches(align, access):
+            return cv.secret_branches(fixture_insns(text % (align, access)))
+
+        for access in ("sw a1, -0x40(s0)", "sw a1, -0xc(s0)", "addi a3, s0, -0x40"):
+            with self.assertRaisesRegex(cv.Unproven, "^" + re.escape(
+                    "names the rounded frame from `sp` on entry at `{}`".format(access)) + "$"):
+                branches("andi sp, sp, -0x20", access)
+        assert branches("andi sp, sp, -0x20", "sw a1, -8(s0)") == []
+        # Where nothing is rounded, the two names are one.
+        assert branches("nop", "sw a1, -0x40(s0)") == ["bnez a5, 0x28"]
+
+    def test_riscv_tail_calls(self):
+        """`auipc` and `jr` leave the function only where a relocation names
+        another. With none, they jump to the offset they add up to."""
+        def branches(text, *leaves):
+            return cv.secret_branches(fixture_insns(text), False, *leaves)
+
+        jump = "0x0: lw a1, 0(a0)\n0x4: li a2, 0\n0x8: auipc t1, 0x0\n0xc: jr {} <f>\n" \
+            "0x10: li a1, 0\n0x14: bnez a1, 0x18\n0x18: ret"
+        # To the `auipc` itself, as both read before linking, or out of the
+        # function, or by a register not every path sets so: it fails.
+        for text, why in (
+            (jump.format("t1"), "jumps indirectly at `jr t1 <f>`"),
+            (jump.format("0x100(t1)"), "jumps out of the function at `jr 0x100(t1) <f>`"),
+            (jump.format("t1").replace("auipc t1, 0x0", "auipc t1, 0x1"), "jumps out of the function at `jr t1 <f>`"),
+            ("0x0: auipc t1, 0x0\n0x4: beqz a0, 0xc\n0x8: mv t1, a1\n0xc: jr t1", "jumps indirectly at `jr t1`"),
+            ("0x0: auipc t1, 0x0\n0x4: jalr ra\n0x8: jr t1", "jumps indirectly at `jr t1`"),
+        ):
+            with self.assertRaisesRegex(cv.Unproven, "^" + re.escape(why) + "$"):
+                branches(text)
+        # Another offset, or the function's start, is where it goes on.
+        assert branches(jump.format("0xc(t1)")) == ["bnez a1, 0x18"]
+        assert branches(jump.format("0x8(t1)")) == []
+        assert branches("0x0: bnez a1, 0x4\n0x4: lw a1, 0(a0)\n0x8: auipc t1, 0x0\n0xc: jr -0x8(t1)") == ["bnez a1, 0x4"]
+        # What follows a tail call runs only if something else reaches it.
+        assert branches(jump.format("t1"), {8}) == []
+        with self.assertRaisesRegex(cv.Unproven, "^jumps indirectly at `jr t1 <f>`$"):
+            branches(jump.format("t1"), {0})
+
+        # A relocation leaves if it names a function in another section or
+        # outside the archives, not a label or function in this one.
+        node, other = ("a.o", ".text.f"), ("b.o", ".text.g")
+        o = object.__new__(cv.Objects)
+        o.entries = {}
+        o.local = {("a.o", "f"): ".text.f", ("a.o", ".Ltmp0"): ".text.f", ("a.o", "data"): ".rodata"}
+        o.defined = {"g": other}
+        o.labels = {node: [(0, "f")], other: [(0, "g")]}
+        o.relocs = {node: [(0, "g"), (8, ".Ltmp0"), (16, "f"), (24, "memcpy"), (32, "data"), (40, ".text.f"), (48, "g"), (48, "f")]}
+        assert cv.leaving(o, node) == {0, 24}
 
     def test_thumb1_secret_branch_proof(self):
         """The same proof of Thumb-1 code, through the flags, the carry, a
@@ -437,39 +595,73 @@ class Mul16(unittest.TestCase):
             0x10: b 0x4
             0x12: pop {r4, pc}
         """
-        assert cv.branches_on(fixture_insns(loop % "r1")) == "r1"
-        assert cv.branches_on(fixture_insns(loop % "r3")) == "r1, r3, [sp, #0]"
-        assert cv.branches_on(fixture_insns(loop % "r4")) == "r1, 1 loaded"
-        assert cv.branches_on(fixture_insns("0x0: ldr r0, [r0]\n0x2: bx lr")) == ""
+        assert cv.branches_on(fixture_insns(loop % "r1")) == ["r1"]
+        assert cv.branches_on(fixture_insns(loop % "r3")) == ["r1", "r3", "[sp, #0]"]
+        assert cv.branches_on(fixture_insns(loop % "r4")) == ["r1", "0xc"]
+        assert cv.branches_on(fixture_insns("0x0: ldr r0, [r0]\n0x2: bx lr")) == []
+        # The same of RISC-V, whose ninth argument is the first on the stack.
+        riscv = """
+            0x00: addi sp, sp, -0x10
+            0x04: lw a4, 0(a0)
+            0x08: beqz a1, 0x20
+            0x0c: addi a1, a1, -1
+            0x10: beqz %s, 0x8
+            0x14: lw a3, 0x14(sp)
+            0x18: j 0x8
+            0x20: addi sp, sp, 0x10
+            0x24: ret
+        """
+        for tested, on in (("a1", ["a1"]), ("a3", ["a1", "a3", "4(sp)"]), ("a4", ["a1", "0x10"])):
+            assert cv.branches_on(fixture_insns(riscv % tested), cv.RISCV) == on, tested
+        assert cv.branches_on(fixture_insns("0x0: lw a0, 0(a0)\n0x4: ret"), cv.RISCV) == []
+        assert cv.branches_on(fixture_insns("0x0: auipc t1, 0x0\n0x4: jr t1 <f>"), cv.RISCV, {0}) == []
+        with self.assertRaisesRegex(cv.Unproven, "^jumps indirectly at `jr a5`$"):
+            cv.branches_on(fixture_insns("0x0: jr a5"), cv.RISCV)
         clean = "ldr r1, [r0]\nbx lr"
         kernel = "rind::low::generic::bignum::bignum_ctz"
         planted = "0x0: ldr r2, [r0]\n0x2: lsls r2, r2, #0x1f\n0x4: beq 0x6\n0x6: bx lr"
 
-        def check(body, listed, bodies=None):
+        def check(body, listed, bodies=None, lines=None):
             names = [name + "f" if name.endswith("::") else name for name in cv.KERNELS]
             names = [name + "P>>::decaps_rind" if name.endswith("<") else name for name in names]
             bodies = {**dict.fromkeys(names, clean), cv.SECRET_BRANCH: planted, kernel: body, **(bodies or {})}
             o = object.__new__(cv.Objects)
-            o.names = {}
+            o.names, o.relocs = {}, {}
             nodes = {name: ("a.o", ".text." + name) for name in bodies if bodies[name]}
             o.labels = {node: [(0, name)] for name, node in nodes.items()}
             o.insns = {node: fixture_insns(bodies[name]) for name, node in nodes.items()}
+            o.lines = {(nodes[kernel], at): ("core/src/f.rs", number) for at, number in (lines or {}).items()}
             lines, failed = cv.check_kernels(o, set(nodes.values()), listed)
             return "\n".join(lines), failed
 
         report, failed = check(clean, {})
         assert not failed and "ok   9 kernels: 9 branch on no argument or loaded value, 0 on" in report, report
-        report, failed = check(loop % "r1", {kernel: "r1"})
+        report, failed = check(loop % "r1", {kernel: ["r1"]})
         assert not failed and "8 branch on no argument or loaded value, 1 on" in report, report
         report, failed = check(loop % "r1", {})
-        assert failed and "FAIL {}: branches on r1".format(kernel) in report, report
+        assert failed and "FAIL {}: does not branch on just".format(kernel) in report, report
+        assert "       branches on r1" in report, report
         # A branch on a loaded value, beside those listed.
-        report, failed = check(loop % "r4", {kernel: "r1"})
-        assert failed and "branches on r1, 1 loaded, but listed as branching on r1" in report, report
+        report, failed = check(loop % "r4", {kernel: ["r1"]}, lines={0xc: 7})
+        assert failed and "       branches on core/src/f.rs:7" in report, report
+        listed = {kernel: ["r1", "core/src/f.rs:7"]}
+        report, failed = check(loop % "r4", listed, lines={0xc: 7})
+        assert not failed, report
+        # One that takes the place of a listed one, or whose line is unknown.
+        report, failed = check(loop % "r4", listed, lines={0xc: 8})
+        assert failed and "       branches on core/src/f.rs:8" in report, report
+        assert "       listed, but does not branch on core/src/f.rs:7" in report, report
+        report, failed = check(loop % "r4", listed)
+        assert failed and "       branches on no source line" in report, report
+        # Two branches on one line are not one.
+        twice = loop % "r4" + "\n0x14: ldr r4, [r0]\n0x16: cmp r4, #0x0\n0x18: beq 0x12"
+        twice = twice.replace("0x12: pop {r4, pc}", "0x12: b 0x14") + "\n0x1a: pop {r4, pc}"
+        report, failed = check(twice, listed, lines={0xc: 7, 0x18: 7})
+        assert failed and "       branches on core/src/f.rs:7 x2" in report, report
         # An entry for what no longer branches, or is not there.
-        report, failed = check(clean, {kernel: "r1"})
-        assert failed and "branches on nothing, but listed as branching on r1" in report, report
-        report, failed = check(clean, {"rind::low::gone": "r1"})
+        report, failed = check(clean, {kernel: ["r1"]})
+        assert failed and "       listed, but does not branch on r1" in report, report
+        report, failed = check(clean, {"rind::low::gone": ["r1"]})
         assert failed and "rind::low::gone: listed as branching, but not found" in report, report
         # What the proof cannot read, a group of kernels gone, or no planted
         # branch found.
@@ -479,6 +671,18 @@ class Mul16(unittest.TestCase):
         assert failed and "FAIL curve25519_dalek::: no function to read for branches" in report, report
         report, failed = check(clean, {}, {cv.SECRET_BRANCH: clean})
         assert failed and "planted secret branch was not found" in report, report
+
+    def test_source(self):
+        """No two lines of a file share a name, so a branch cannot take the
+        place of one on another line that reads the same."""
+        path = os.path.join(HERE, "..", "rind", "src", "low", "generic", "p521.rs")
+        with open(path, encoding="utf-8") as f:
+            count = len(f.read().splitlines())
+        names = [cv.source("/x/" + "rind/src/low/generic/p521.rs", number) for number in range(1, count + 1)]
+        assert len(set(names)) == count
+        assert any(name.startswith("low/generic/p521.rs: ") for name in names)
+        assert any(name.startswith("low/generic/p521.rs#2: ") for name in names)
+        assert cv.source("/rustc/0/library/core/src/f.rs", 7) == "core/src/f.rs:7"
 
     def test_listed_entry(self):
         """A name in `admin/ct-vartime.toml` lists itself, and one ending in

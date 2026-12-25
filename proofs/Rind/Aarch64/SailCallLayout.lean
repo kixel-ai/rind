@@ -2,8 +2,8 @@ module
 public import Rind.Abi
 public import Rind.Aarch64.SailLayout
 
-/-! The run relations an ABI rule reads for call-free code, so the rule
-trusts Arm's Sail semantics and the loaded words rather than RindIsa's `Exec`.
+/-! The run relations that a theorem about call-free code states, over the Sail
+model and the loaded words rather than RindIsa's `Exec`.
 A function runs to its caller's link, and an inline block to the first word
 after it. `SailCall` proves both. -/
 
@@ -12,12 +12,12 @@ namespace ArmPilot.Routine
 open VG Rind.AArch64
 
 /-- From every machine related to `s` at the loaded function, the machine's
-own run returns to the entry link in a machine related to `u`. The model
-trace stays unused: `SailCT` and `LoadedCode.paired` state leakage over the
-Sail runs. -/
+own run returns to the entry link in a machine related to `u`, and x18, which
+RindIsa's states omit, is unchanged. The model trace stays unused: `SailCT`
+and `LoadedCode.paired` state leakage over the Sail runs. -/
 def SailRun (c : Prog isa) (s : State) (_ : List Leak) (u : State) : Prop :=
   ∀ {im : Image} {a : Machine}, LoadedCode im c a.pc → RindRelated s a → s.vg.syms = im.symbols →
-    ∃ pcs x, im.Runs a pcs x ∧ RindRelated u x ∧ x.pc = s.vg.gpr .x30
+    ∃ pcs x, im.Runs a pcs x ∧ RindRelated u x ∧ x.pc = s.vg.gpr .x30 ∧ x.x 18 = a.x 18
 
 /-- Machines at the loaded function related to entries with equal public
 parts run to their own entry links, fetching the same PCs and appending the
@@ -40,7 +40,7 @@ rather than through a RET. -/
 def SailBlock (c : Prog isa) (s : State) (_ : List Leak) (u : State) : Prop :=
   ∀ {im : Image} {a : Machine}, LoadedCode im (inlineObject c) a.pc → RindRelated s a →
     s.vg.syms = im.symbols →
-    ∃ pcs x, im.Runs a pcs x ∧ RindRelated u x ∧ blockExit c a.pc = some x.pc
+    ∃ pcs x, im.Runs a pcs x ∧ RindRelated u x ∧ blockExit c a.pc = some x.pc ∧ x.x 18 = a.x 18
 
 /-- As `SailCT`, for an inline block: both runs end at the block's exit. -/
 def SailBlockCT (c : Prog isa) (Pre : State → Prop) (Pub : State → State → Prop) : Prop :=
@@ -52,9 +52,9 @@ def SailBlockCT (c : Prog isa) (Pre : State → Prop) (Pub : State → State →
       x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
 
 /-- A call whose ABI rule reads the machine's own Sail run. -/
-abbrev SailCall (α : Type) := rind.abi.Invocation isa α (Prog isa) SailRun
+abbrev SailCall (α : Type) := rind.abi.Invocation State (List Leak) α (Prog isa) SailRun
 
 /-- As `SailCall`, for an inline block. -/
-abbrev SailBlockCall (α : Type) := rind.abi.Invocation isa α (Prog isa) SailBlock
+abbrev SailBlockCall (α : Type) := rind.abi.Invocation State (List Leak) α (Prog isa) SailBlock
 
 end ArmPilot.Routine

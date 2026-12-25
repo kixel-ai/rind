@@ -36,6 +36,7 @@ import datetime
 import functools
 import hashlib
 import itertools
+import json
 from pathlib import Path
 import re
 import shutil
@@ -76,11 +77,9 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
     {
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/GhashModel.lean",
-        "proofs/Rind/X86_64/KemModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/VaesInitBinding.lean",
         "proofs/Rind/X86_64/VgAesGcmModel.lean",
-        "proofs/Rind/X86_64/XWingModel.lean",
     }
 )
 
@@ -155,7 +154,6 @@ SPECS_AWAITING_GROUNDING = {
         ),
     ),
     "Rind.XWing": ("draft-connolly-cfrg-xwing-kem", ("rind.spec.xwing",)),
-    "Rind.Exec.SlhDsa": ("FIPS 205's SLH-DSA", ("rind.spec.slhdsa",)),
     "Rind.Exec.Aes": ("RFC 9001's AES header protection", ("rind.vale.aesHeaderMask",)),
     # `aesCtr128`, CTR's 128-bit-counter AES-128 and AES-256 slice below 2^32
     # bytes, is grounded in HACL*'s `Spec.Agile.CTR` (`Rind.HaclAesEq`).
@@ -178,19 +176,6 @@ SPECS_AWAITING_GROUNDING = {
     "Rind.Der.EcdsaSig": ("X.690's DER of ECDSA signatures", None),
     "Rind.Der.Keys": ("X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers", None),
     "Rind.Der.Oid": ("X.690's DER of object identifiers", None),
-    "Rind.Argon2.Spec": ("RFC 9106's Argon2id indexing and input lengths", None),
-    # `Rind.Argon2.HaclBlakeSpec` grounds the one-shot hash, not the streaming
-    # invariant stated over it.
-    "Rind.Argon2.BlakeSpec": ("RFC 7693's BLAKE2b streaming invariant", ("Rind.Argon2.Hashes",)),
-    "Rind.Argon2.HashSpec": ("RFC 9106's H0 and variable-length hash H'", None),
-    "Rind.Argon2.BlockSpec": ("RFC 9106's compression function G", None),
-    # BLAKE2b's round, `mix` and `schedule` are grounded through
-    # `Rind.Argon2.HaclBlakeSpec`; only the BlaMka permutation awaits.
-    "Rind.Argon2.MixingSpec": (
-        "RFC 9106's BlaMka permutation P",
-        ("Rind.Argon2.blaMka", "Rind.Argon2.modifiedAdd", "Rind.Argon2.permute"),
-    ),
-    "Rind.Argon2.TraversalSpec": ("RFC 9106's memory traversal and tag", None),
     # The limits on a private key's sizes are rind's, in `PrivKeyOk` below.
     "Rind.RsaCrt": ("RFC 8017 section 3.2's relations between an RSA private key's numbers", ("rind.spec.rsa.CrtRelations",)),
     # Rind.X86_64.P256Hacl proves P-256's uncompressed and compressed encodings,
@@ -316,18 +301,6 @@ TRUSTED_API_POLICIES = {
         "Both are `Rind.SymCrypt.MlKem`'s `Encaps.KeyCheck`, the secret vector's on the key's first `384 k + 32` bytes, "
         "of which it reads only the vector.",
     ),
-    "Rind.Argon2.Api:Rind.Argon2.ValidLengths": Policy(
-        "The shortest salt Argon2id takes",
-        (
-            Clause(
-                "A salt has at least eight bytes",
-                "rind, `check_lengths` in rind/src/high/argon2.rs, as the `argon2` crate's `MIN_SALT_LEN` has it",
-                "argon2 0.6.0",
-            ),
-        ),
-        "RFC 9106 only recommends a salt's length, so refusing a short one is the API's choice. Its own limits, "
-        "`RfcLengths`, are listed as specs awaiting grounding with `Rind.Argon2.Spec`.",
-    ),
 }
 
 
@@ -338,20 +311,6 @@ TRUSTED_API_POLICIES = {
 # routine is bound to it, or an audit replaces it. A wrapper that never touches
 # the data belongs here never.
 COMPUTING_HAND_MODELS = {
-    **{
-        f"Rind.Argon2.FunsExternal:rind.argon2.low.{name}": what for name, what in {
-            "argon2Xor": "the XOR of a block into its destination",
-            "generic.zeroise.zeroise": "the wipe of a buffer",
-            "generic.argon2.write_word": "a word's store into a block",
-            "generic.argon2.Argon2Memory.new": "the allocation of the memory",
-            "generic.argon2.Argon2Memory.count": "how many of a lane's blocks are set",
-            "generic.argon2.Argon2Memory.write": "a block's store into the memory",
-            "generic.argon2.Argon2Memory.push": "a lane's next block",
-            "generic.argon2.Argon2Memory.block": "a block's load from the memory",
-            "generic.argon2.Argon2Memory.compress": "the memory's compression step, in place",
-        }.items()
-    },
-    "Rind.Argon2.Wipe:rind.argon2.wipe": "the assembly's wipe loop",
     "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make": "a GCM key's round keys and hash key, laid out for the routine",
     "Rind.X86_64.Rsa.AssemblyExternal:rind.x86_64.low.posint.PosInt.mod_inverse": "an inverse, zero past its own words",
 }
@@ -390,6 +349,7 @@ ENVIRONMENT = frozenset({
     "low.x86_64.cpu.HaveAvx512ForAesGcm.check",
     "low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5",
     "low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere",
+    "low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe",
     "low.x86_64.cpu.HaveAvx512ForRsa.check",
     "low.x86_64.cpu.HaveAvx512Vl.check",
     "low.x86_64.cpu.HaveAvxMovbeForAesGcm.check",
@@ -471,7 +431,7 @@ def quoted_axioms() -> dict[tuple[tuple, tuple], str]:
 # axiom, 125 for an ABI rule over the generic call descriptor, 216 for HACL*'s
 # AES, 95 for CBC, 103 for an X25519 shim, 178 for SHA-3's streaming state and
 # 221 for a quote of Vale's AES-GCM.
-# So rind's ML-DSA and SLH-DSA specs, at 353 and 461, need an audited source.
+# So rind's ML-DSA spec, at 353, needs an audited source.
 CATEGORIES = {
     "generated-hol-axiom": Category(
         True, 200, True, re.compile(r"Rind\.(X86_64|Aarch64)\.Generated\.\w+:rind\.(x86_64|aarch64)\.\w+").fullmatch,
@@ -579,6 +539,11 @@ VENDORED_UPSTREAM = {
     "Rind.SymCrypt.Sha3": "ca702fd40a370357133b4df35f0df1fa15dd207e61127052e7ffe6f9dc2a8e01",
     "Rind.SymCrypt.Xof": "1441c3d9e1e192530512d793976c3406f1b0950cecec641c0067c947fb36cee2",
 }
+
+# Packages whose definitions count as audited only at the commit the maintainer
+# approved (2026-12-24, https://github.com/kixel-ai/rind/pull/2682#issuecomment-8035697876).
+# Moving Lake's pin needs a new approval.
+PINNED_UPSTREAM = {"Kraken": "2d43729d743c5c28a1f66ccb71de275c95ddcc2e"}
 
 # What no signature can stand in for: these need a proof against an audited
 # source (maintainer, 2026-12-21). Module prefixes, with why. `unsignable` makes
@@ -753,6 +718,17 @@ def check_vendored(root: Path):
             raise ValueError(f"{path} is not the vendored file admin/lean_foundations.py reviewed against upstream")
 
 
+@functools.cache
+def pinned_upstream(root: Path = ROOT):
+    """PINNED_UPSTREAM's packages, refusing one that Lake fetches at another commit."""
+    fetched = {p["name"]: p.get("rev") for p in json.loads((root / "proofs/lake-manifest.json").read_text())["packages"]}
+    for name, approved in PINNED_UPSTREAM.items():
+        if fetched.get(name) != approved:
+            raise ValueError(f"proofs/lake-manifest.json pins {name} at {fetched.get(name)}, but the maintainer "
+                             f"approved only {approved} (admin/lean_foundations.py's PINNED_UPSTREAM)")
+    return frozenset(PINNED_UPSTREAM)
+
+
 # The directories under proofs/Rind/ that hold one target's proofs each.
 TARGETS = ("X86_64", "Aarch64", "Armv7", "Portable", "Mcu")
 _TARGET = "|".join((*TARGETS, *map(str.lower, TARGETS)))
@@ -817,7 +793,7 @@ def lineages(module: str, tracked) -> list[tuple[str, ...]]:
 COPY_RENAMES = (
     # The portable backend's Rust keeps its own path in every target.
     (r"Rind\.(Armv7|Mcu)\..+", r"\.low\.(armv7|mcu)\.", ".low.portable."),
-    (r"Rind\.(Portable|Mcu)\.(AesGcm|AesModesApi|GhashNohw)", r"^(rind\.\w+)\.", r"\1.aes."),
+    (r"Rind\.(Portable|Mcu)\.(AesCipher|AesGcm|AesKw|AesModesApi|GhashNohw)", r"^(rind\.\w+)\.", r"\1.aes."),
     (r"Rind\.(Portable|Mcu)\.GhashFold", r"\.integer\.", ".aes."),
     (r"Rind\.Armv7\.GhashFold", r"\.integer\.", "."),
     (r"Rind\.Armv7\.Nist\.P384\..+", r"^rind\.armv7\.nist\.", "rind.armv7.nist.P384."),
@@ -829,7 +805,11 @@ COPY_RENAMES = (
 # The listed definitions a copy leaves out with the section that holds them, by
 # the copy, and why each is no loss. Every other one must be there, under the
 # name `copied` gives, or the full replay fails.
-OMITTED_FROM_COPIES: dict[str, dict[str, str]] = {}
+OMITTED_FROM_COPIES: dict[str, dict[str, str]] = {
+    "Rind.Armv7.HpkeConstructors": {
+        "Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.seedBytes": "the copy proves DHKEM alone, and only the post-quantum KEMs derive a seed",
+    },
+}
 
 
 def copied(name: str, chain) -> str:
@@ -920,7 +900,7 @@ def check_inventory(reviewed):
             fail(key, f"names no declaration, as each {kind} must")
         # Every definition of an unreviewed module blocks a ✓ already. A spec
         # the targets share may be listed before its module is reviewed.
-        per_target = module.split(".")[1] in (*TARGETS, "Argon2")
+        per_target = module.split(".")[1] in TARGETS
         if (per_target or kind != "spec awaiting grounding") and tuple(module.split(".")) not in reviewed:
             fail(key, "is in a module that admin/lean-reviewed does not list")
     for (kind, key, module, name), (other, taken, held, inner) in itertools.combinations(entries, 2):

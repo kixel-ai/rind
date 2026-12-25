@@ -139,9 +139,9 @@ layout of the buffers and stack.
 without SVE2 run rind's structured copy of aws-lc's `chacha20_poly1305_armv8`
 at the other lengths, which `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and
 `ChaCha20Poly1305Open.lean` prove computes the AEAD, and
-`Rind/Aarch64/ChaCha20Poly1305Asm.lean` constant-time. The generated wrapper proofs
-use `ChaCha20Poly1305Binding` and `aapcs64_call.chacha20poly1305` to transfer
-those executions to Rust. The open compares the tag in constant time.
+`Rind/Aarch64/ChaCha20Poly1305Asm.lean` constant-time. `seal_aws_lc_spec` and
+`open_aws_lc_spec` carry both to Rust through `aapcs64_call.chacha20poly1305`,
+over the release build's words. The open compares the tag in constant time.
 `seals` and `opens` establish `Seals` and `Opens` for every AAD and message
 length, assuming `RunsChaCha20Poly1305`.
 The entry guard admits the call and the SVE2 check returns. The programs
@@ -182,7 +182,7 @@ closed in `Rind/Aarch64/ChaCha20Audit.lean`:
 
 It rests on the theorems `vg_chacha20_init_spec`,
 `vg_chacha20_apply_neon_spec`, and `vg_chacha20_apply_sve2_spec` in
-`Rind/Aarch64/VgChaCha20.lean`, which carry VG's contracts on Arm's Sail model (`StreamRuns`)
+`Rind/Aarch64/VgChaCha20.lean`, which carry VG's contracts on the `ArmPilot` model (`StreamRuns`)
 through `aapcs64_call.vgchacha20`. VG runs the whole request from 192 bytes with SVE2
 or 256 bytes with NEON alone. For shorter requests,
 `Rind/Aarch64/ChaCha20Scalar.lean` proves through Aeneas that cifra's

@@ -1,8 +1,9 @@
 module
 public import Rind.X86_64.Generated.VgMlKem
-public import Rind.VgOutcome
+public import Rind.VgMlKemSpec
 @[expose] public section
-open Aeneas Aeneas.Std Result VG.Spec.MlKem
+open Aeneas Aeneas.Std Result VG.Spec.MlKem Spec Spec.MLKEM rind.spec.mlkem
+open scoped Spec.Notations
 
 /- The Rust dispatch, argument layout and return conversion at the FFI boundary.
 
@@ -138,31 +139,32 @@ namespace rind.x86_64
 
 @[step]
 theorem vg_mlkem768_check_ek_spec (self : low.x86_64.mlkem768_vg.Encaps)
-    (ek : Std.Array U8 1184#usize) :
-    low.x86_64.mlkem768_vg.Encaps.check_ek self ek ⦃ b =>
-      b = ekCheck mlKem768 (vgBytes ek) ⦄ := by
+    (ek : Std.Array U8 1184#usize) (E : 𝔹 (384 * k .ML_KEM_768 + 32)) (hE : ek.val.map (·.bv) = E.toList) :
+    low.x86_64.mlkem768_vg.Encaps.check_ek self ek ⦃ b => b = Encaps.KeyCheck .ML_KEM_768 E ⦄ := by
   apply WP.spec_mono (vg_mlkem768_check_ek_ffi self ek)
   rintro r ⟨e, mem, mem', v, he, hr, post⟩
   unfold vg_mlkem768_check_ek_post at post
-  rw [he] at post
+  rw [he, hE, rind.spec.vgMlKem.ekCheck_eq] at post
   rw [hr, post]
-  unfold vgBytes
-  cases ekCheck mlKem768 (ek.val.map (·.bv)) <;> rfl
+  cases Encaps.KeyCheck .ML_KEM_768 E <;> rfl
 
 @[step]
 theorem vg_mlkem768_encaps_spec (self : low.x86_64.mlkem768_vg.Encaps)
-    (ek : Std.Array U8 1184#usize) (h : Option (Std.Array U8 32#usize))
-    (m : Std.Array U8 32#usize)
-    (hh : ∀ h', h = some h' → vgBytes h' = H (vgBytes ek)) :
-    low.x86_64.mlkem768_vg.Encaps.encaps self ek h m ⦃ r =>
-      vgOutcome (fun iters => encapsInternal mlKem768 iters (vgBytes ek) (vgBytes m))
-        (fun kc => (vgBytes kc.1, vgBytes kc.2)) r ⦄ := by
+    (ek : Std.Array U8 1184#usize) (h : Option (Std.Array U8 32#usize)) (m : Std.Array U8 32#usize)
+    (E : 𝔹 (384 * k .ML_KEM_768 + 32)) (M : 𝔹 32) (hE : ek.val.map (·.bv) = E.toList)
+    (hM : m.val.map (·.bv) = M.toList) (hh : ∀ h', h = some h' → h'.val.map (·.bv) = (MLKEM.H E).toList) :
+    low.x86_64.mlkem768_vg.Encaps.encaps self ek h m ⦃ r => ∀ K c, r = some (K, c) →
+      K.val.map (·.bv) = (Encaps_internal .ML_KEM_768 E M).1.toList ∧
+        c.val.map (·.bv) = (Encaps_internal .ML_KEM_768 E M).2.toList ∧
+        ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
+          Halts (slice E (384 * k .ML_KEM_768) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList ⦄ := by
   cases h with
   | none =>
     apply WP.spec_mono (vg_mlkem768_encaps_ffi self ek m)
     rintro r ⟨e, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
     unfold vg_mlkem768_encaps_post at post
     rw [he, hb, hk, hc] at post
+    refine rind.spec.vgMlKem.encapsulated hE hM ?_
     rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
     · exact ok
     · exact fail
@@ -170,11 +172,11 @@ theorem vg_mlkem768_encaps_spec (self : low.x86_64.mlkem768_vg.Encaps)
     apply WP.spec_mono (vg_mlkem768_encaps_h_ffi self ek hash m (by
       intro e a b k ct s mem he ha
       unfold vg_mlkem768_encaps_h_pre
-      rw [he, ha]
-      exact hh hash rfl))
+      rw [he, ha, hh hash rfl, hE, rind.spec.vgMlKem.H_eq]))
     rintro r ⟨e, a, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
     unfold vg_mlkem768_encaps_h_post at post
     rw [he, hb, hk, hc] at post
+    refine rind.spec.vgMlKem.encapsulated hE hM ?_
     rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
     · exact ok
     · exact fail

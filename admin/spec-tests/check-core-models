@@ -123,10 +123,9 @@ def placement(modules):
         for d in declarations if d.module == SHARED and NATIVE_ENDIAN.search(d.user)
     ]
     checked = [
-        # Aeneas writes Funs and Types, including the SHAKE kernel part
-        # split from the SLH-DSA Funs to break the dispatch import cycle.
+        # Aeneas writes Funs and Types.
         d for d in declarations
-        if d.module not in (SHARED, "Rind.X86_64.SlhDsa.Kernels")
+        if d.module != SHARED
         and d.module.rpartition(".")[2] not in ("Funs", "Types")
     ]
     for d in checked:

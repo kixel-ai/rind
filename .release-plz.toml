@@ -35,12 +35,9 @@ body = '''
 x86_64 macOS builds are no longer tested. CI tests macOS on Apple silicon.
 {% endif -%}
 {% if package == "rind" and version == "0.7.0" %}
-`argon2::Params::new` takes one `argon2::Config` with named fields, and `argon2::Secret::verify` refuses a stored value shorter than 16 bytes with `Error::WrongLength`. Re-derive such a value from the password at 16 bytes or more, or reset the password.
+The `argon2` module and `Error::OutOfMemory` are gone. Move Argon2id to another library, such as RustCrypto's `argon2` crate, before upgrading. It verifies the values rind derived, given the same password, salt, memory cost, passes, lanes and output length.
 
-| rind 0.6 | rind 0.7 |
-|---|---|
-| `argon2::Params::new(memory_kib, passes, lanes)` | `argon2::Params::new(argon2::Config { memory_kib, passes, lanes })` |
-| `argon2::Secret::verify` with a 4- to 15-byte stored value | `Err(Error::WrongLength)` |
+The `slh_dsa` module, its `rind::KeyPair` variants and the `slh-dsa` Cargo feature are gone too. Move SLH-DSA to another library, such as RustCrypto's `slh-dsa` crate, before upgrading. It reads the raw FIPS 205 keys rind made and verifies their signatures, given the same context.
 {% endif -%}
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group | upper_first }}

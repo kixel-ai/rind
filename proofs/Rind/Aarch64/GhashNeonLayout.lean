@@ -1,15 +1,18 @@
 module
 public import Rind.Aarch64.AsmLayout
+public import Aeneas
 public import Rind.Vale
 public import RindIsa.AArch64.GhashNeon
 @[expose] public section
 
-/-! Entry conditions of the NEON GHASH calls, which the ABI's closed call
-table imports without the execution proofs. -/
+/-! What both GHASHes' proofs read of a Rust call. -/
 
-open VG VG.AArch64 rind.aarch64.asm rind.vale
+open Aeneas Aeneas.Std VG VG.AArch64 rind.aarch64.asm rind.vale
 
 namespace rind.aarch64.ghashNeon
+
+/-- Two little-endian words as one 16-byte load. -/
+def pair (w : Std.Array U64 2#usize) : BitVec 128 := w.val[1]!.bv ++ w.val[0]!.bv
 
 /-- The two masks which split off products of wrapped byte indices. -/
 def mask12 : BitVec 128 := 0x00000000ffffffff0000ffffffffffff

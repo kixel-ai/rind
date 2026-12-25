@@ -87,7 +87,6 @@ private def scalars : Array Rind.X86_64.Instr := Id.run do
       is := is ++ #[.sar d n, .vg (.shld d .r9 n), .vg (.shld .rcx d n)]
       if d != .rsp then is := is.push (.rol d n)
       if d != .rsp && n < 32 then is := is.push (.rol32 d n)
-      if n < 32 then is := is.push (.shrd32Self d n)
     is := is ++ #[.inc d, .dec d, .dec32 d]
     for r in xregs do is := is.push (.vmovqR d r)
     if d != .rsp then is := is ++ #[.leaSym d ⟨"static", 0⟩, .movSym d ⟨"static", 0⟩]
@@ -359,7 +358,7 @@ private def corpus : List Rind.X86_64.Instr :=
 
 /-- The encoder leaves a zero disp32 for the linker. Only the encoding check
 uses that placeholder, the step proof requires the actual displacement. -/
-private def encodingAst : Rind.X86_64.Instr → Option _root_.Instr := form 0
+private def encodingAst : Rind.X86_64.Instr → Option _root_.Instr := form nowhere
 
 /-- The line VG emits for its symbol LEA, whose operand `SymPart.ripRel`
 defines as `[rip + <sym>]`. -/
@@ -450,11 +449,15 @@ private structure Linked where
   calls : Nat := 0
   returns : Nat := 0
 
-/-- Require the linked bytes at `start` to be `T.link L start`, and then the
-routine's return unless it is a block. -/
-private def checkText (lines : Array (Nat × Nat × String)) (path : String) (T : Text) (L : Linkage) (start : Nat)
-    (ret : List Nat) (seen : Linked) : IO Linked := do
+/-- Require the linked bytes at `start` to be `T` with each name's displacement
+to its address, its own label's or the linker's, and then the routine's return
+unless it is a block. -/
+private def checkText (lines : Array (Nat × Nat × String)) (path : String) (T : Text) (addr : String → VG.Addr)
+    (start : Nat) (ret : List Nat) (seen : Linked) : IO Linked := do
   let start := Int64.ofNat start
+  let to (name : String) : Int64 := match T.find name with
+    | some q => T.pc start q.1
+    | none => .ofBitVec (addr name)
   let mut k := (lines.findIdx? (·.1 == start.toBitVec.toNat)).getD lines.size
   let mut seen := seen
   let goesTo (asm : String) (dest : Int64) : Option String :=
@@ -462,8 +465,9 @@ private def checkText (lines : Array (Nat × Nat × String)) (path : String) (T 
     | mnemonic :: target :: _ =>
       if target = String.ofList (Nat.toDigits 16 dest.toBitVec.toNat) then some mnemonic else none
     | _ => none
-  for piece in T, directive in T.link L start, i in [0:T.length] do
+  for piece in T, i in [0:T.length] do
     if let .label _ := piece then continue
+    let directive := piece.code fun name offset => .int64 (to name + .ofInt offset - T.pc start (i + 1))
     let (address, size, asm) := lines.getD k (0, 0, "")
     k := k + 1
     let wrong := IO.userError s!"{path}: {asm} at {address} is not {repr piece}"
@@ -482,7 +486,7 @@ private def checkText (lines : Array (Nat × Nat × String)) (path : String) (T 
                           rows := seen.rows.push (s!"{mnemonic} target", .regular .W64 .W64 (.jcc code "target")) }
     | .instr ast =>
       if let .instr j _ := piece then
-        if (target L j).isSome then seen := { seen with operands := seen.operands + 1 }
+        if (operand j).isSome then seen := { seen with operands := seen.operands + 1 }
       seen := { seen with rows := seen.rows.push (asm, ast) }
     | _ => throw wrong
   if ret.isEmpty then return seen
@@ -495,7 +499,7 @@ private def checkText (lines : Array (Nat × Nat × String)) (path : String) (T 
 
 /-- Link the bound routines' object bytes with GNU `ld`, which places the
 statics and the routines and writes the displacements, and read the result
-back. `Text.link` at the addresses the linker chose must be what Kraken reads
+back. Each text at the addresses the linker chose must be what Kraken reads
 there, for a routine and for each function its `Site` holds. -/
 private def checkLinked : IO Unit := IO.FS.withTempDir fun dir => do
   let path file := (dir / file).toString
@@ -524,13 +528,13 @@ private def checkLinked : IO Unit := IO.FS.withTempDir fun dir => do
   let mut seen : Linked := {}
   let mut functions := 0
   for (b, _, ret, _) in objects do
-    let L : Linkage := { b.needs with addr := fun sym => ((symbols.lookup sym).map (.ofNat 64)).getD 0 }
-    seen ← checkText lines b.path (text b.code) L (← address b.symbol) ret seen
+    let addr (sym : String) : VG.Addr := ((symbols.lookup sym).map (.ofNat 64)).getD 0
+    seen ← checkText lines b.path (text b.code) addr (← address b.symbol) ret seen
     for (name, F) in library b.code do
       let some (_, _, ret, _) := objects.find? (·.1.symbol == name)
         | throw (.userError s!"{b.path} calls {name}, which is not bound")
       if ret.isEmpty then throw (.userError s!"{b.path} calls {name}, which has no return")
-      seen ← checkText lines s!"{b.path}: {name}" F L (← address name) ret seen
+      seen ← checkText lines s!"{b.path}: {name}" F addr (← address name) ret seen
       functions := functions + 1
   requireParsed seen.rows
   let count := (routines.map fun b => (text b.code).countP fun | .instr .. => true | _ => false).sum
@@ -549,7 +553,7 @@ def main : IO Unit := do
       unseen := unseen + 1
       continue
     covered := covered + 1
-    if (symbol i).isSome || (translateStatic 0 i).isSome then linked := linked + 1
+    if (symbol i).isSome || (translateStatic nowhere i).isSome then linked := linked + 1
     if (translateTable i).isSome then tables := tables + 1
     if let .vg (.leaSym d name) := i then
       texts := texts.push (d, name)

@@ -243,7 +243,8 @@ AVX2 check returns (`Simd`), `encaps_mitigated_fips` and `MlKemKem.parse_mitigat
 203's encapsulation key check (`Encaps.KeyCheck`, section 7.2) does. Where
 VG's encapsulation runs, for ML-KEM-768 on every x86_64 CPU and on Apple's
 aarch64 cores, the two compose VG's contracts in
-`Rind/<Arch>/VgMlKem.lean` with `Rind/VgMlKemSpec.lean`, which proves VG's
+`Rind/X86_64/VgMlKem.lean` and `Rind/Aarch64/VgMlKemAudit.lean` with
+`Rind/VgMlKemSpec.lean`, which proves VG's
 FIPS 203 spec SymCrypt's at ML-KEM-768 (`ekCheck_eq`, `encapsInternal_eq`),
 and encapsulation falls back to rind's arithmetic where VG's `SampleNTT`
 reaches its bound; elsewhere they run rind's (`parse_rind_fips`). Over rind's
@@ -293,17 +294,15 @@ result only if all nine samples finish, even for implicit rejection. `decaps_par
 either kind of key that holds `dk` (`DkHolds`, whose encapsulation key holds
 its decoded form or none, `EkHas`).
 
-Aeneas translates the layer above those entry points, `mid::mlkem`'s key
-methods and `high::kem`'s API, generic over their `Params` or `Algorithm`
-impl. It cannot translate the impls: `mid::mlkem`'s `FixedArray`, `Vector`,
-and `Params` impls, whose `algorithms!` methods hold the MXCSR mitigation, and
-`Algorithm`'s for them all require auto traits whose built-in impls it cannot
-translate. `Rind/X86_64/KemModel.lean`, which `admin/prove` also writes for
-aarch64, armv7, and portable, models those impls by hand and quotes them.
-`admin/prove` checks the quote, and `admin/lean_kem_params.py` that no
-translated `_mitigated` function reaches a `Params` method.
-`Rind/X86_64/MlKemApi.lean` proves the API over it on all four targets,
-for each set's impl (`params ps`):
+Aeneas translates the layer above those entry points: `mid::mlkem`'s key
+methods, `high::kem`'s API, and the impls both are generic over, each set's
+`Params` and `Operations` and `Algorithm` for them. `Operations`' methods,
+which `algorithms!` writes, hold the MXCSR mitigation, so every theorem that
+reaches one takes `Mcdt::enter` returning (`hmcdt`) as a premise, as ML-DSA's
+do.
+`Rind/X86_64/MlKemApi.lean`, which `admin/prove` also writes for aarch64,
+armv7, and portable, proves the API over them, for each set's impls
+(`params ps` and `operations ps`):
 `DecapsulationKey::from_seed`, `generate`, and `new` return a key that holds
 the decapsulation key it encodes (`KeyHolds`), and `decapsulate` is
 `ML-KEM.Decaps` on it (`decapsulate_fips`), where x86_64's AVX2 check returns, with AVX2 or without

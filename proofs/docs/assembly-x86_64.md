@@ -50,7 +50,8 @@
   blocks. `Mul4xHead` proves the prologue and page walk, `Mul4xLoop` and
   `Mul4xOuter` prove the passes, and `Mul4xTailAsm` and `Mul4xFinal` cover
   subtraction and the constant-time copy.
-  `Rind/X86_64/RsaMont.lean` proves `mul4x_spec` from `mul4x_spec_generated`.
+  `Rind/X86_64/RsaMont.lean` proves `mul4x_spec` from `MontBridge.lean`'s
+  `mul4x_call_spec`.
 
 - `Rind/X86_64/Mulx4xProof.lean`: `bn_mulx4x_mont_correct`, the same of
   `low::x86_64::mont::bn_mulx4x_mont`, aws-lc's 4x Montgomery multiplication
@@ -62,7 +63,8 @@
   `Mulx4xLoop` and `Mulx4xPass` the passes, and `Mulx4xTail` and
   `Mulx4xFinal` the subtraction and the constant-time copy, over
   `Rind/MontSub.lean`'s selection.
-  `Rind/X86_64/RsaMont.lean` proves `mulx4x_spec` from `mulx4x_spec_generated`.
+  `Rind/X86_64/RsaMont.lean` proves `mulx4x_spec` from `MontBridge.lean`'s
+  `mulx4x_call_spec`.
 
 - `Rind/X86_64/Sqrx8xInternal.lean`: `bn_sqrx8x_mont_correct`, the same of
   the Montgomery square of `low::x86_64::mont::bn_sqrx8x_mont`, rind's copy
@@ -85,7 +87,8 @@
   `Sqrx8xMontHead`, `Sqrx8xMontTail`, `Sqrx8xMontFinal`, and
   `Sqrx8xMontProof` the routine around the call, its subtraction, and its
   constant-time copy.
-  `Rind/X86_64/RsaMont.lean` proves `sqrx8x_spec` from `sqrx8x_spec_generated`.
+  `Rind/X86_64/RsaMont.lean` proves `sqrx8x_spec` from `MontBridge.lean`'s
+  `sqrx8x_call_spec`.
 
 - `Rind/X86_64/Sqr8xInternal.lean`: `bn_sqr8x_mont_correct`, the same of
   `low::x86_64::mont::bn_sqr8x_mont`, rind's copy of aws-lc's `bn_sqr8x_mont`
@@ -105,7 +108,8 @@
   cross products, `Sqr8xShift*` their doubling and the squares' sum,
   `Sqr8xRed*` the reduction, and `Sqr8xMontTail` and `Sqr8xMontProof` the
   routine around the call.
-  `Rind/X86_64/RsaMont.lean` proves `sqr8x_spec` from `sqr8x_spec_generated`.
+  `Rind/X86_64/RsaMont.lean` proves `sqr8x_spec` from `MontBridge.lean`'s
+  `sqr8x_call_spec`.
 
 - `Rind/X86_64/Sha1Proof.lean`: `sha1.correct`, that
   `low::x86_64::sha1::sha1_block_data_order_nohw`, aws-lc's integer SHA-1
@@ -120,7 +124,7 @@
   the five working variables, `Sha1Block` the 80 rounds, and `Sha1Loop` the
   feed-forward and the loop over the blocks. `Kraken/Sha1.lean` binds it to its
   linked text and, through `Kraken/Returns.lean`, to Kraken's run of its `ret`
-  back to the caller.
+  back to the caller, and `Sha1Bridge.lean` that to Rust's call.
 
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as

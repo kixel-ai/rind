@@ -34,25 +34,6 @@ Graviola <https://github.com/ctz/graviola>
   License: Apache-2.0 OR ISC OR MIT-0, the same choice as rind's own code.
   Graviola has no NOTICE file.
 
-Argon2's reference implementation <https://github.com/P-H-C/phc-winner-argon2>
-
-  What: rind/src/low/x86_64/argon2.rs, argon2_avx512.rs, and
-  argon2_ssse3.rs, Rust ports of its AVX2, AVX-512F, and SSSE3 BlaMka
-  rounds, blamka-round-opt.h.
-  Copyright 2015 Daniel Dinu, Dmitry Khovratovich, Jean-Philippe
-  Aumasson, and Samuel Neves
-  License: CC0-1.0 OR Apache-2.0, taken under CC0-1.0, so the port
-  carries rind's own license.
-
-libsodium <https://github.com/jedisct1/libsodium>
-
-  What: rind/src/low/aarch64/argon2.rs, an AArch64 assembly port of its NEON
-  Argon2 fill, blamka-round-neon.h and argon2-fill-block-neon.c, which
-  port the reference implementation's SSSE3 rounds.
-  Copyright (c) 2013-2026 Frank Denis
-  License: ISC; argon2-fill-block-neon.c is CC0-1.0, as the reference's
-  code is. libsodium has no NOTICE file.
-
 s2n-bignum <https://github.com/awslabs/s2n-bignum>
 
   What: the files under rind/src/low/x86_64 and rind/src/low/aarch64
@@ -112,10 +93,10 @@ HACL* <https://github.com/hacl-star/hacl-star>, Vale
   which admin/import-hacl takes from HACL*'s dist/vale at commit
   f557259007db9933442dde10aa995c1b00bd3446. Its gcm*_opt routines port
   OpenSSL's aesni-gcm-x86_64, which OpenSSL releases under Apache-2.0.
-  proofs/Rind/Vale.lean translates the associated spec, and
-  proofs/Rind/HaclAes.lean HACL*'s specs/Spec.AES.fst, Spec.Agile.Cipher
-  and Spec.Agile.CTR, with the lib/ and Spec.GaloisField parts they use,
-  proofs/Rind/Argon2/HaclBlake2.lean HACL*'s specs/Spec.Blake2.fst, and
+  proofs/Rind/Vale.lean and proofs/Rind/Exec/Vale.lean translate the
+  associated spec, and proofs/Rind/HaclAes.lean HACL*'s specs/Spec.AES.fst,
+  Spec.Agile.Cipher and Spec.Agile.CTR, with the lib/ and Spec.GaloisField
+  parts they use,
   proofs/Rind/HaclEd25519.lean HACL*'s specs/Spec.Ed25519.fst,
   proofs/Rind/HaclHpke.lean HACL*'s specs/Spec.Agile.HPKE.fst and .fsti, and
   proofs/Rind/HaclP256.lean HACL*'s specs/Spec.P256.fst and part of
@@ -123,10 +104,33 @@ HACL* <https://github.com/hacl-star/hacl-star>, Vale
   The same HACL* revision supplies the Vale excerpts in
   proofs/upstream-statements/hacl-star and their copies in the
   docstrings of proofs/Rind/X86_64/ValeAesGcm.lean.
+  From it, proofs/Rind/HaclHashSpec.lean also transliterates specs/'s
+  Spec.Hash.MD.fst, Spec.Hash.Definitions.fst, Spec.Agile.Hash.fst,
+  Spec.SHA1.fst, Spec.SHA2.fst, Spec.SHA2.Constants.fst and Spec.MD5.fst,
+  proofs/Rind/HaclRfc8439.lean its Spec.Chacha20.fst, Spec.Poly1305.fst and
+  Spec.Chacha20Poly1305.fst, proofs/Rind/HaclHmacHkdf.lean its
+  Spec.Agile.HMAC.fst and .fsti and Spec.Agile.HKDF.fst, and
+  proofs/Rind/Hacl/RsaPss.lean its Spec.RSAPSS.fst and part of
+  Spec.Hash.Definitions.fst, the last two with the lib/ parts they use.
   Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation
   Copyright (c) 2022-2023 HACL* Contributors
   Copyright 2013-2016 The OpenSSL Project Authors
   License: Apache-2.0. HACL* has no NOTICE file.
+
+karamel <https://github.com/FStarLang/karamel>
+
+  What: seq_map in proofs/Rind/HaclHmacHkdf.lean, transliterated from
+  krmllib/Spec.Loops.fst at commit bd2d4fa8a61344042c7cd7a31013d72bfe4568ce,
+  which the HACL* revision above pins.
+  Copyright 2015-2016 Jonathan Protzenko and Microsoft Research
+  License: Apache-2.0. karamel is also under MIT, and has no NOTICE file.
+
+F* <https://github.com/FStarLang/FStar>
+
+  What: the sequence operations in proofs/Rind/Hacl/RsaPss.lean that
+  transliterate ulib/FStar.Seq.Base.fst.
+  Copyright 2008-2014 Nikhil Swamy and Microsoft Research
+  License: Apache-2.0. F* has no NOTICE file.
 
 aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
 
@@ -147,7 +151,7 @@ aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
     (SHA256), sha512-armv4.s (SHA512), and chacha-armv4.s (ChaCha20); for aarch64 and x86_64, the
     sha512_block_data_order_* routines and the K512 tables of
     sha512-armv8 and sha512-x86_64 (SHA512); for x86_64, the
-    sha256_block_data_order_avx, _ssse3, and _nohw routines and the K256
+    sha256_block_data_order_nohw routine and the K256
     table of sha256-x86_64 (SHA256), the sha1_block_data_order_avx2, _avx,
     _ssse3, and _nohw routines and the K_XX_XX table of sha1-x86_64
     (SHA1), and the
@@ -460,26 +464,6 @@ cryptol-specs <https://github.com/GaloisInc/cryptol-specs>
   Copyright (c) 2020, Galois Inc.
   License: BSD-3-Clause.
 
-SPHINCS+ <https://github.com/sphincs/sphincsplus>
-
-  What: rind/src/mid/slhdsa.rs, a port of the SPHINCS+ team's FIPS 205
-  code on its bas/fips205 branch (sign.c, fors.c, wots.c, merkle.c, and
-  its AVX2 builds' treehashx4 and treehashx8), and the lane layout of
-  rind/src/low/x86_64/sha256x8.rs's assembly, from its sha2-avx2
-  sha256avx.c.
-  License: public domain, or at your option CC0-1.0, 0BSD, or MIT-0. The
-  port and the assembly are under rind's own license.
-
-XKCP <https://github.com/XKCP/XKCP>
-
-  What: rind/src/low/x86_64/sha3_keccak4x_avx2.rs, a port of the Keccak
-  team's four-way Keccak-f[1600] for AVX2,
-  KeccakP1600times4_PermuteAll_24rounds in KeccakP-1600-times4-SIMD256.c, to
-  inline assembly.
-  Copyright (c) The Keccak team (Guido Bertoni, Joan Daemen, Michael
-  Peeters, Gilles Van Assche, and Ronny Van Keer).
-  License: CC0-1.0. The port is under rind's own license.
-
 --
 
 SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
@@ -681,7 +665,6 @@ Copyright (c) 2014, Google Inc.
 Copyright (c) 2015, CloudFlare Ltd.
 Copyright (c) 2019, Google Inc.
 Copyright (c) 2020, CloudFlare Ltd.
-Copyright (c) 2013-2026 Frank Denis
 Copyright (c) The mlkem-native project authors
 Copyright (c) The mldsa-native project authors
 

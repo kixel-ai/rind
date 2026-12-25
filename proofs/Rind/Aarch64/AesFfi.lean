@@ -16,7 +16,7 @@ blocks that it stores into Rust's result. Every routine reads and writes
 -/
 
 open Aeneas Aeneas.Std Result VG VG.AArch64 rind.vale rind.simd rind.abi
-open rind.aarch64.asm rind.aarch64.aapcs64 rind.aarch64.aesBlock
+open rind.aarch64.asm rind.aarch64.model rind.aarch64.aesBlock
 
 namespace rind.aarch64.aesFfi
 open rind.aarch64.aes
@@ -130,12 +130,13 @@ structure Writes (d : CallDesc α) (dst : Reg) (n : Nat) : Prop where
   vectors : d.vectors = volatileV
 
 /-- Register `r` points to the bytes `bs`. -/
-def Points (d : CallDesc α) (r : Reg) (bs : List (BitVec 8)) : Prop := (r, .ref bs) ∈ d.args ∨ (r, .refMut bs) ∈ d.args
+def Points (d : CallDesc α) (r : Reg) (bs : List (BitVec 8)) : Prop :=
+  ∃ align, (r, .ref bs align) ∈ d.args ∨ (r, .refMut bs align) ∈ d.args
 
 theorem Points.held (p : Points d r bs) (h : Entry d s) : memoryBytes s.vg.mem (s.vg.gpr r) bs.length = bs ∧
     ⟨s.vg.gpr r, bs.length⟩ ∈ s.vg.rd ++ s.vg.wr := by
   rw [h.rd, h.wr, List.mem_append]
-  rcases p with m | m
+  rcases p with ⟨_, m | m⟩
   · exact ⟨(h.args _ m).1, .inl (List.mem_append_left _ (List.mem_filterMap.mpr ⟨_, m, rfl⟩))⟩
   · exact ⟨(h.args _ m).1, .inr (.tail _ (List.mem_filterMap.mpr ⟨_, m, rfl⟩))⟩
 
@@ -146,6 +147,13 @@ theorem Points.readable (p : Points d r bs) (h : Entry d s) (fit : i + k ≤ bs.
 theorem Points.load (p : Points d r bs) (h : Entry d s) (fit : 16 * i + 16 ≤ bs.length) :
     s.vg.load (s.vg.gpr r + BitVec.ofNat 64 (16 * i)) 16 = some (block bs i) := by
   rw [State.load, ite_eq_left (p.readable h fit), read_block (p.held h).1 fit]
+
+/-- The bytes of a static that the code loads. -/
+theorem static_held {sym : String} (m : (sym, bs) ∈ d.statics) (h : Entry d s) :
+    memoryBytes s.vg.mem (s.vg.syms sym) bs.length = bs ∧ ⟨s.vg.syms sym, bs.length⟩ ∈ s.vg.rd := by
+  have table : (sym, Arg.ref bs) ∈ d.tables := List.mem_map.mpr ⟨_, m, rfl⟩
+  rw [h.rd]
+  exact ⟨(h.statics _ table).1, List.mem_append_right _ (List.mem_filterMap.mpr ⟨_, table, rfl⟩)⟩
 
 theorem Writes.owned (w : Writes d dst n) (s : S) : ⟨s.vg.gpr dst, 16 * n⟩ ∈ d.owned s.vg.gpr s.vg.sp := by
   rw [Operands.owned, w.one]; exact .tail _ (.head _)
@@ -164,23 +172,34 @@ theorem Writes.apart (w : Writes d dst n) (h : Entry d s) (m : (r, .ref bs) ∈ 
   exact rind.asm.outside (h.shared ⟨s.vg.gpr r, bs.length⟩ (List.mem_filterMap.mpr ⟨_, m, rfl⟩) _ (w.owned s) _
     ((Nat.add_le_add_right (offset_le ..) 1).trans hk))
 
-/-- A call returns the blocks that its code stores. -/
-theorem Writes.returns (w : Writes d dst n) {rust : Result α} {code : Prog I} {loads : Loads code d.statics}
-    (sound : abi.Sound (d.sail rust code loads)) (fit : 16 * n < 2 ^ 64) (f : Nat → BitVec 128) {Q : α → Prop}
+/-- A call returns the blocks that its code leaves in its buffer. -/
+theorem Writes.reads (w : Writes d dst n) {rust : Result α} {code : Prog I}
+    (sound : abi.Sound (d.sail rust code)) (f : S → Nat → BitVec 128) {Q : α → Prop}
+    (run : ∀ s, Entry d s → ∃ t u, ArmPilot.Routine.SailRun code s t u ∧
+      (∀ i < n, u.vg.mem.read (s.vg.gpr dst + BitVec.ofNat 64 (16 * i)) 16 = f s i) ∧
+      (∀ x, 16 * n ≤ (x - s.vg.gpr dst).toNat → u.vg.mem x = s.vg.mem x) ∧ Frame s u ctrVectors volatile)
+    (done : ∀ s, Entry d s → ∀ r, (bytes r).length = 16 * n → (∀ i < n, block (bytes r) i = f s i) → Q r) :
+    rust ⦃ Q ⦄ := by
+  apply sound
+  intro s h
+  obtain ⟨t, u, run, held, other, frame⟩ := run s h
+  refine ⟨t, u, run, .of frame (by rw [w.clobbers]; exact fun _ => id) (by rw [w.vectors]; decide) (by decide)
+    fun x hx => other x (rind.asm.outside (hx _ (w.owned s))), fun r hr => ?_⟩
+  change bytes r = contents _ (refMuts d.args s.vg.gpr) at hr
+  rw [w.one, contents, List.flatMap_singleton] at hr
+  refine done s h r (by rw [hr]; simp [memoryBytes]) fun i hi => ?_
+  rw [← read_block hr.symm (by dsimp only; omega), held i hi]
+
+/-- As `Writes.reads`, for code that stores its blocks in order. -/
+theorem Writes.returns (w : Writes d dst n) {rust : Result α} {code : Prog I}
+    (sound : abi.Sound (d.sail rust code)) (fit : 16 * n < 2 ^ 64) (f : Nat → BitVec 128) {Q : α → Prop}
     (run : ∀ s, Entry d s → ∃ t u, ArmPilot.Routine.SailRun code s t u ∧
       u.vg.mem = cbcStores s.vg.mem (s.vg.gpr dst) f n ∧ Keeps s u)
     (done : ∀ r, (bytes r).length = 16 * n → (∀ i < n, block (bytes r) i = f i) → Q r) : rust ⦃ Q ⦄ := by
-  apply sound
-  intro s h
+  refine w.reads sound (fun _ => f) (fun s h => ?_) fun _ _ => done
   obtain ⟨t, u, run, mem, keeps⟩ := run s h
-  refine ⟨t, u, run, .of keeps ?_ ?_ (by decide) fun x hx => ?_, fun r hr => ?_⟩
-  · rw [w.clobbers]; decide
-  · rw [w.vectors]; decide
-  · rw [mem, stores_other _ _ _ _ fit.le (rind.asm.outside (hx _ (w.owned s)))]
-  change bytes r = contents _ (refMuts d.args s.vg.gpr) at hr
-  rw [w.one, contents, List.flatMap_singleton] at hr
-  refine done r (by rw [hr]; simp [memoryBytes]) fun i hi => ?_
-  rw [← read_block hr.symm (by dsimp only; omega), mem, stores_read _ _ _ _ fit.le hi]
+  exact ⟨t, u, run, fun i hi => by rw [mem, stores_read _ _ _ _ fit.le hi],
+    fun x hx => by rw [mem, stores_other _ _ _ _ fit.le hx], keeps.mono (fun _ => id) (by decide)⟩
 
 end
 
@@ -190,10 +209,9 @@ end
 code. `shape` reads the hypotheses about its registers off that description. -/
 
 macro "shape" : tactic => `(tactic| first
-  | simp; done
-  | apply Or.inl; simp; done
-  | apply Or.inr; simp; done
-  | exact { one := fun g => by simp [refMuts] <;> first | rfl | omega, clobbers := rfl, vectors := rfl })
+  | simp [Points, aapcs64.CallDesc.model, taint.regOf]; done
+  | exact { one := fun g => by simp [aapcs64.CallDesc.model, taint.regOf, refMuts] <;> first | rfl | omega,
+            clobbers := rfl, vectors := rfl })
 
 section
 variable {N : Usize} {rust : Result Block} {b : Block} {keys : Keys N}
@@ -205,8 +223,7 @@ theorem keys_loaded {α : Type} [Layout α] {d : CallDesc α} {s : S} (p : Point
   rw [p.load h (by simp; omega), block_keys keys hi]
 
 theorem block_spec (dec : Bool) {n : Nat} (hN : N.val = n + 1) (hn : n = 10 ∨ n = 12 ∨ n = 14) {d : CallDesc Block}
-    {loads : Loads (Rind.AArch64.AesBlock.prog dec n) d.statics}
-    (sound : abi.Sound (d.sail rust (Rind.AArch64.AesBlock.prog dec n) loads))
+    (sound : abi.Sound (d.sail rust (Rind.AArch64.AesBlock.prog dec n)))
     (input : Points d .x0 (bytes b)) (sched : Points d .x1 (bytes keys))
     (w : Writes d (Rind.AArch64.AesBlock.dest dec) 1) :
     rust ⦃ r => loadBytes r.val = result dec n (loadBytes b.val) (keyList keys) ⦄ := by
@@ -221,8 +238,8 @@ theorem block_spec (dec : Bool) {n : Nat} (hN : N.val = n + 1) (hn : n = 10 ∨ 
 end
 
 theorem invert_spec (alg : Algorithm) {N : Usize} (hN : N.val = nr alg + 1) {rust : Result (Keys N)} {keys : Keys N}
-    {d : CallDesc (Keys N)} {loads : Loads (Rind.AArch64.AesBlock.invert (nr alg)) d.statics}
-    (sound : abi.Sound (d.sail rust (Rind.AArch64.AesBlock.invert (nr alg)) loads))
+    {d : CallDesc (Keys N)}
+    (sound : abi.Sound (d.sail rust (Rind.AArch64.AesBlock.invert (nr alg))))
     (input : Points d .x0 (bytes keys)) (w : Writes d .x0 (nr alg + 1)) :
     rust ⦃ r => r.val = (eqInvRoundKeys alg (keyList keys)).reverse.map bytesOf ⦄ := by
   have small : nr alg < 15 := by cases alg <;> decide
@@ -261,8 +278,8 @@ private theorem key_tail (alg : Algorithm) {K : Usize} (hK : K.val = 4 * nk alg)
     rwa [block, quad_take] at this
 
 theorem expand_spec (alg : Algorithm) {N K : Usize} (hN : N.val = nr alg + 1) (hK : K.val = 4 * nk alg)
-    {rust : Result (Keys N)} {key : Std.Array U8 K} {d : CallDesc (Keys N)} {loads : Loads (schedule alg) d.statics}
-    (sound : abi.Sound (d.sail rust (schedule alg) loads))
+    {rust : Result (Keys N)} {key : Std.Array U8 K} {d : CallDesc (Keys N)}
+    (sound : abi.Sound (d.sail rust (schedule alg)))
     (input : Points d .x0 (bytes key)) (w : Writes d .x1 (nr alg + 1)) :
     rust ⦃ r => r.val = (keyToRoundKeys alg (seqNat8ToSeqNat32LE (bvs key.val))).map bytesOf ⦄ := by
   have small : nr alg < 15 := by cases alg <;> decide
@@ -284,7 +301,7 @@ def cbcRun {N : Usize} (n : Nat) (iv : Block) (keys : Keys N) (blocks : Slice Bl
 
 theorem cbc_spec (dec : Bool) {n : Nat} {N : Usize} (hN : N.val = n + 1) (hn : n = 10 ∨ n = 12 ∨ n = 14)
     {rust : Result (Slice Block)} {iv : Block} {keys : Keys N} {blocks : Slice Block} {d : CallDesc (Slice Block)}
-    {loads : Loads (aesBlock.cbc dec n) d.statics} (sound : abi.Sound (d.sail rust (aesBlock.cbc dec n) loads))
+    (sound : abi.Sound (d.sail rust (aesBlock.cbc dec n)))
     (fit : 16 * blocks.length < 2 ^ 63) (first : Points d .x0 (bytes iv)) (sched : (.x1, .ref (bytes keys)) ∈ d.args)
     (input : Points d .x2 (bytes blocks)) (count : (.x3, .imm (BitVec.ofNat 64 blocks.length)) ∈ d.args)
     (w : Writes d .x2 blocks.length) :
@@ -295,7 +312,7 @@ theorem cbc_spec (dec : Bool) {n : Nat} {N : Usize} (hN : N.val = n + 1) (hn : n
   · obtain ⟨t, u, run, mem, frame⟩ := (cbc_sail dec hn).1 (cbcRun n iv keys blocks, blocks.length) s ⟨rfl,
       { rounds := hn
         length := by simp [cbcRun, keyList, hN]
-        keys := keys_loaded (.inl sched) h
+        keys := keys_loaded ⟨_, .inl sched⟩ h
         iv := by simpa [block_one, cbcRun] using first.load h (i := 0) (by simp)
         blocks := w.all h
         input := fun i hi => by
@@ -311,8 +328,7 @@ theorem cbc_spec (dec : Bool) {n : Nat} {N : Usize} (hN : N.val = n + 1) (hn : n
 theorem ctr8_spec {n : Nat} {N : Usize} (hN : N.val = n + 1) (hn : n = 10 ∨ n = 12 ∨ n = 14)
     {rust : Result (Slice (Std.Array U8 128#usize))} {nonce : Std.Array U8 12#usize} {keys : Keys N}
     {chunks : Slice (Std.Array U8 128#usize)} {counter : U32} {d : CallDesc (Slice (Std.Array U8 128#usize))}
-    {loads : Loads (Rind.AArch64.AesBlock.ctr8 n) d.statics}
-    (sound : abi.Sound (d.sail rust (Rind.AArch64.AesBlock.ctr8 n) loads))
+    (sound : abi.Sound (d.sail rust (Rind.AArch64.AesBlock.ctr8 n)))
     (nonempty : 0 < chunks.length) (fit : 128 * chunks.length < 2 ^ 63)
     (first : Points d .x0 (bytes nonce)) (sched : (.x1, .ref (bytes keys)) ∈ d.args)
     (input : Points d .x2 (bytes chunks)) (count : (.x3, .imm (BitVec.ofNat 64 chunks.length)) ∈ d.args)
@@ -325,7 +341,7 @@ theorem ctr8_spec {n : Nat} {N : Usize} (hN : N.val = n + 1) (hn : n = 10 ∨ n 
   · obtain ⟨t, u, run, mem, frame⟩ := (ctr8_sail hn).1 (keyList keys, chunks.length) s
       { rounds := hn
         length := by simp [keyList, hN]
-        keys := keys_loaded (.inl sched) h
+        keys := keys_loaded ⟨_, .inl sched⟩ h
         nonce := by simpa using first.readable h (i := 0) (k := 12) (by simp)
         chunks := by simpa [show 16 * (8 * chunks.length) = 128 * chunks.length by omega] using w.all h
         x3 := by rw [h.args _ count, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]

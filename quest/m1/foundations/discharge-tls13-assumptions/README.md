@@ -4,7 +4,7 @@
 
 Every pinned theorem behind a TLS 1.3 primitive row in `benchmarks/verified.toml` (AES-GCM, ChaCha20-Poly1305, SHA-256/384/512 + HMAC/HKDF, X25519, P-256/P-384, Ed25519, RSA-2048 verify/sign/load, and ML-KEM-768) leaves no open assumption under the checker introduced by [kixel-ai/rind#2494](https://github.com/kixel-ai/rind/pull/2494), without loosening that checker.
 
-Non-goals: non-TLS-1.3 entries (such as ML-DSA, SLH-DSA, SHA-1, HPKE, P-521, RSA-4096, and X-Wing), loosening `#2494`'s checker, or grounding unaudited foundations themselves.
+Non-goals: non-TLS-1.3 entries (such as ML-DSA, SHA-1, HPKE, P-521, RSA-4096, and X-Wing), loosening `#2494`'s checker, or grounding unaudited foundations themselves.
 
 ## Plan
 
@@ -14,7 +14,7 @@ Decided 2026-12-21 (maintainer, `/quest-import`, [kixel-ai/rind#2512](https://gi
 
 Checked baseline: these TLS 1.3 rows report zero open assumptions and need no child quest — `x25519-ecdh` (all backends), `ed25519-{sign,verify}` (all backends), `p256-ecdh` and `p384-ecdh` (`x86_64`, `aarch64`, `armv7`), `aes*-gcm-sealer*` (`aarch64`), `sha256/*`/`hmac-sha256/*` (`armv7`), `sha256/*`/`sha512/*`/`hmac-*`/`hkdf-*` (`portable`), and `rsa2048-load-{spki,pkcs8}` / `rsa2048-*-sign` (`x86_64`) and `rsa2048-*-verify` / `rsa2048-load-spki` (`armv7`). The child quests cover the rest.
 
-[aead](/quest/m1/foundations/discharge-tls13-assumptions/aead.md) closed two families an earlier baseline listed as clean: `aes*-gcm/*` and `aes*-gcm-open/*` on `aarch64` and `armv7` (open on `KeyReady`, through `aes_gcm_seal_append_tag`), and `chacha20poly1305/*` (open on `Seals` and `Opens`, or armv7's `JointInputs`). Only x86_64's AES-GCM rows are still open, which that quest keeps. The `chacha20poly1305/*` row for macOS on CPUs with SSSE3 but no SSE4.1 was `partial`, since the SSSE3 routine's proof covered only the Linux object, until `admin/apple-bytes` found Apple's copy the same.
+The x86_64 AES-GCM rows leave no assumption open: `aes_gcm_new` and `aes_gcm_sealer` assume only reviewed CPU checks, and `aes_gcm_new` establishes the seals' and opens' `KeyReady`. An earlier baseline listed two more families as clean, since closed: `aes*-gcm/*` and `aes*-gcm-open/*` on `aarch64` and `armv7` (open on `KeyReady`, through `aes_gcm_seal_append_tag`), and `chacha20poly1305/*` (open on `Seals` and `Opens`, or armv7's `JointInputs`). The `chacha20poly1305/*` row for macOS on CPUs with SSSE3 but no SSE4.1 was `partial`, since the SSSE3 routine's proof covered only the Linux object, until `admin/apple-bytes` found Apple's copy the same.
 
 Apply discharges across every TLS 1.3 family in strict order of preference:
 1. **Compose in Lean**: pin a closed theorem with the assumption already supplied so Lean's kernel checks the match (precedent: `rsaPrecomputeRuns` and `rsaPrecomputeClosed` in `proofs/Rind/Aarch64/VgRsaAudit.lean:21`, keeping VG proofs in audit modules per `admin/prove:5622`).
@@ -40,5 +40,5 @@ Once every child quest merges, this final PR:
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - replaces VG specifications rather than duplicating VG contract work
 - [Share closed ABI axioms by calling convention and assembly family](/quest/m1/foundations/unify-ffi-axioms.md) - replaces per-routine VG contracts under shared ABI rules
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds AArch64 ISA foundations separately
-- [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - retires remaining non-SIMD hand-models such as `KemModel`
+- [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - retires remaining non-SIMD hand-models
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - retires `Held` and `Entry.new_secret` assumptions (`aeneas-fn-pointers.md:37`)

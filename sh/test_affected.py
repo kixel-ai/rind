@@ -17,7 +17,7 @@ TASKS = MANIFEST["tests"]
 # the proofs offline names. Anything else belongs in both.
 PROVE_ONLY = matcher([
     # Tests and fixtures only a full proof run executes.
-    "admin/test-*", "admin/spec-tests/list-core-models.lean",
+    "admin/test-*", "admin/spec-tests/list-core-models.lean", "admin/slow-declaration.lean",
 ])
 TASKS_ONLY = matcher([
     # The offline checks' own tests and tools.
@@ -99,6 +99,12 @@ class Selection(unittest.TestCase):
             "rind/src/high/aead.rs", "Cargo.lock", "flake.lock", "admin/drop-glue.rs", "admin/drop-listings",
             "proofs/Rind/Drop/Aarch64Listing.lean", "proofs/verified-garbage/RindIsa/Drop.lean",
         ], ["rind-tests/tests/zeroing.rs", "proofs/Rind/Drop/Aarch64Code.lean", "docs/architecture.md"])
+
+    def test_structure_source(self):
+        # Every source file the passes read, in any layer or none, and their script.
+        self.check("structure-source", [
+            "rind/src/lib.rs", "rind/src/low/x86_64/cpu.rs", "rind/src/high/hash.rs", "admin/structure",
+        ], ["rind-tests/tests/api.rs", "docs/architecture.md"])
 
     def test_local(self):
         self.check("rs", [

@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""Compare the AArch64 words that Lean's calling rule names with rind's release build.
+
+usage: admin/aarch64-words [--write] LISTING
+       admin/aarch64-words --others
+
+LISTING is what `admin/prove` read from the release objects: each routine's
+words and relocations, and the statics it names. This writes them as the `Code`
+that `Rind.Aarch64.Machine` runs, one Lean file per family, and fails unless
+the committed files are the same and their folder holds nothing else. No
+instruction model takes part. `--others` prints what to list besides the
+programs that `rind-asm` does.
+"""
+from pathlib import Path
+import re
+import struct
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+FOLDER = ROOT / "proofs/Rind/Aarch64/Release"
+ARM = "rind::low::aarch64::"
+# Each family's title and routines, by Rust path below `ARM`.
+FAMILIES = {
+    "Sha256": ("SHA-256 block functions", ["sha256::sha256_block_data_order_nohw", "sha256::sha256_block_data_order_hw"]),
+    "Aes": ("AES routines over the cryptography instructions",
+            [name for bits in (128, 192, 256) for name in (
+                f"aes::aes{bits}_block_asm", f"aes::aes{bits}_block_dec_asm", f"aes::aes{bits}_invert_asm",
+                f"aes::aes{bits}_expand_asm", f"aes_ctr::aes{bits}_ctr8_asm", f"aes_cbc::aes{bits}_cbc_encrypt_asm",
+                f"aes_cbc::aes{bits}_cbc_decrypt_asm")]),
+    "Sha1": ("SHA-1 block functions", ["sha1::sha1_block_data_order_nohw", "sha1::sha1_block_data_order_hw"]),
+    "PointSelect": ("P-521 comb select", ["bignum_point_select::bignum_aff_point_select_p521_neon"]),
+    "MlDsa": ("ML-DSA multiply-accumulates",
+              [f"mldsa_pointwise_acc_l{rows}::mldsa_pointwise_acc_l{rows}" for rows in (4, 5, 7)]),
+    "MixAdd": ("P-256 and P-384 mixed additions", [f"{curve}_montjmixadd::{curve}_montjmixadd" for curve in ("p256", "p384")]),
+    "Compare": ("16-byte comparison", ["cpu::ct_compare_16"]),
+    "RsaMont": ("Montgomery product", ["mont::bn_mul_mont"]),
+    "GhashNeon": ("NEON GHASH", ["ghash_neon_armv8::gcm_init_neon", "ghash_neon_armv8::gcm_ghash_neon"]),
+    "GhashPmull": ("PMULL GHASH", ["ghash_pmull::gcm_init_pmull", "ghash_pmull::gcm_ghash_pmull"]),
+    "AesGcm": ("eight-way AES-192-GCM kernels", [f"aes_gcm::aesv8_gcm_8x_{direction}_192" for direction in ("enc", "dec")]),
+    "AesGcmShort": ("one-pass AES-GCM", [f"aes_gcm_short::aes{bits}_gcm_short_{direction}"
+                                          for bits in (128, 192, 256) for direction in ("seal", "open")]),
+    "Vpaes": ("AES on NEON alone", [f"vpaes_armv8::vpaes_{name}" for name in (
+        "set_encrypt_key", "set_decrypt_key", "encrypt", "decrypt", "ctr32_encrypt_blocks", "cbc_encrypt")]),
+    "ChaCha20Poly1305": ("NEON ChaCha20-Poly1305", [
+        f"chacha20poly1305::chacha20_poly1305_{direction}" for direction in ("seal", "open")]),
+    **{family: (title, [f"vg::vg_{name}::vg_{name}" for name in names]) for family, title, names in [
+        ("VgRsa", "RSA `R² mod n`", ["rsa_public_precompute"]),
+        ("VgSha512", "SHA-512", ["sha512_compress_sha512"]),
+        ("VgChaCha20", "ChaCha20 and ChaCha20-Poly1305", [
+            "chacha20_init", "chacha20_apply_neon", "chacha20_apply_sve2", "chacha20_poly1305_seal_neon",
+            "chacha20_poly1305_open_neon", "chacha20_poly1305_seal_sve2", "chacha20_poly1305_open_sve2"]),
+        ("VgCurves", "P-256 and P-384", ["ec_p256_public_key", "ecdh_p256", "ecdsa_p256_verify",
+                                         "ec_p384_public_key", "ecdsa_p384_verify"]),
+        ("VgMlKem", "ML-KEM-768 key check and encapsulation", ["mlkem768_check_ek"] + [
+            f"mlkem768_encaps_{h}x2_sha3_keccak_sha3" for h in ("", "h_")]),
+    ]},
+}
+# Routines with no RindIsa program, and the symbol, path and size of each static they name.
+OTHERS = {
+    "sha1::sha1_block_data_order_nohw": [],
+    "sha1::sha1_block_data_order_hw": [("sha1_CONST", "sha1::CONST", 64)],
+}
+# Statics that several routines of one family read, so the family defines each once.
+# VPAES's code masks an address in its table, so its proofs need the alignment.
+SHARED = {"vpaes_armv8::VPAES_CONSTS"}
+VG = re.compile(r"vg::(\w+)::\1")
+PAGE, LOW, CALL = "R_AARCH64_ADR_PREL_PG_HI21", "R_AARCH64_ADD_ABS_LO12_NC", "R_AARCH64_CALL26"
+
+
+def fail(message):
+    sys.exit(f"admin/aarch64-words: {message}")
+
+
+def rust(module):
+    """The source of the Rust module at a path such as `rind::low`."""
+    path = ROOT / "rind/src" / module.removeprefix("rind::").replace("::", "/")
+    return (path / "mod.rs" if path.is_dir() else path.with_suffix(".rs")).read_text()
+
+
+def alignment(path):
+    """What Rust aligns the static at `path` to, from the attribute on its type."""
+    module, symbol = path.rsplit("::", 1)
+    text = rust(module)
+    declared = re.findall(rf"^(?:pub )?static {symbol}: (\w+)(?:<\d+>)? = ", text, re.MULTILINE)
+    if len(declared) != 1:
+        fail(f"{module} declares no one `static {symbol}` of a named type")
+    [name] = declared
+    while not (types := re.findall(rf"((?:^#\[.*\]\n)*)^(?:pub(?:\(\w+\))? )?struct {name}\b", text, re.MULTILINE)):
+        used = re.findall(rf"^(?:pub(?:\(\w+\))? )?use (super|crate(?:::\w+)+)::{name};$", text, re.MULTILINE)
+        if len(used) != 1:
+            fail(f"{module} doesn't say which `{name}` {symbol} is")
+        module = module.rsplit("::", 1)[0] if used[0] == "super" else used[0].replace("crate", "rind", 1)
+        text = rust(module)
+    aligned = re.findall(r"^#\[repr\(C, align\((\d+)\)\)\]$", types[0], re.MULTILINE)
+    if len(types) != 1 or len(aligned) != 1:
+        fail(f"{module}'s `{name}` has no one `#[repr(C, align(N))]`")
+    return int(aligned[0])
+
+
+def vg_closure(names):
+    """Each routine under `vg` that `names` run, and the tables it loads, from the operands of its Rust."""
+    out, todo = {}, [name for name in names if VG.fullmatch(name)]
+    while todo:
+        name = todo.pop(0)
+        if name in out:
+            continue
+        out[name] = tables = []
+        text = rust(ARM + name.rsplit("::", 1)[0])
+        for path, symbol in re.findall(r"\bsym ([\w:]+)::(\w+)", text):
+            path = path.replace("super::", ARM + "vg::").replace("crate::", "rind::")
+            if not symbol.isupper():
+                todo.append(f"{path}::{symbol}".removeprefix(ARM))
+                continue
+            [size] = re.findall(rf"static {symbol}: Table<(\d+)>", rust(path))
+            tables.append((symbol, f"{path}::{symbol}", int(size)))
+    return out
+
+
+def listing(path):
+    """Each AArch64 routine's words, relocations by byte offset, statics, and whether it is an inline block."""
+    routines, current = {}, None
+    for line in path.read_text().splitlines():
+        kind, *rest = line.split(" ")
+        if kind in ("function", "block", "part"):
+            current = None
+            if kind != "part" and rest[0].startswith(ARM):
+                name = rest[0].removeprefix(ARM)
+                if name in routines:
+                    fail(f"{name} is listed twice")
+                current = routines[name] = ([], {}, [], kind == "block")
+        elif current is None:
+            continue
+        elif kind == "insn":
+            current[0].append(int(rest[0], 16))
+        elif kind == "text":
+            if int(rest[0], 16) != 4 * len(current[0]):
+                fail(f"{name}: the listing skips a row")
+            current[0].extend(word for word, in struct.iter_unpack("<I", bytes.fromhex(rest[1])))
+        elif kind == "reloc":
+            if int(rest[0]) in current[1]:
+                fail(f"{name}: two relocations at {rest[0]}")
+            current[1][int(rest[0])] = tuple(rest[1:])
+        elif kind == "static":
+            current[2].append((rest[0], rest[1], bytes.fromhex(rest[2])))
+        else:
+            fail(f"{name}: unexpected {kind}")
+    return routines
+
+
+def label(symbol):
+    """What the rule calls a symbol: a routine under `vg` by its own name, as every table is."""
+    short = VG.fullmatch(symbol.removeprefix(ARM))
+    return short[1] if short else symbol
+
+
+def lean_name(name):
+    short = VG.fullmatch(name)
+    return f"vg.{short[1]}" if short else name.replace("::", ".")
+
+
+def callees(name, routines):
+    """Every routine that `name` calls or takes the address of, directly or through another."""
+    out, todo = [], [name]
+    while todo:
+        for kind, target in routines[todo.pop(0)][1].values():
+            target = target.removeprefix(ARM)
+            if target in routines and target not in out:
+                out.append(target)
+                todo.append(target)
+    return out
+
+
+def pieces(name, words, relocs):
+    """Split the words where the linker fills some in. Refuse anything but a whole address load or a plain BL."""
+    out, run, i = [], [], 0
+    relocs = dict(relocs)
+    while i < len(words):
+        if 4 * i not in relocs:
+            run.append(words[i])
+            i += 1
+            continue
+        if run:
+            out.append(run)
+            run = []
+        kind, target = relocs.pop(4 * i)
+        symbol, _, addend = target.partition("+")
+        if kind == PAGE:
+            d = words[i] & 31
+            if (relocs.pop(4 * i + 4, None) != (LOW, target) or words[i] != 0x90000000 | d
+                    or words[i + 1] != 0x91000000 | d << 5 | d):
+                fail(f"{name}: the load of {target} at {4 * i} is not one ADRP and ADD")
+            out.append(f'.address {d} "{label(symbol)}" {int(addend or "0", 16)}')
+            i += 2
+        elif kind == CALL and not addend and words[i] == 0x94000000:
+            out.append(f'.call "{label(symbol)}"')
+            i += 1
+        else:
+            fail(f"{name}: cannot state {kind} {target} at {4 * i}")
+    if relocs:
+        fail(f"{name}: relocations outside its words: {relocs}")
+    return [*out, run] if run else out
+
+
+def rows(values, digits, width, indent):
+    texts = [f"0x{value:0{digits}x}" for value in values]
+    lines = [", ".join(texts[i:i + width]) for i in range(0, len(texts), width)]
+    return (",\n" + " " * indent).join(lines)
+
+
+def body(name, routine):
+    words, relocs, _, _ = routine
+    return ",\n".join("    " + (part if isinstance(part, str) else f".words [\n      {rows(part, 8, 9, 6)}]")
+                      for part in pieces(name, words, relocs)) + "]"
+
+
+def static(symbol, path, data):
+    align = f", align := {alignment(path)}" if "::vg::" in path or path.removeprefix(ARM) in SHARED else ""
+    held = f"vg.{symbol}.flatMap BitVec.toLEBytes" if "::vg::" in path else f"[\n      {rows(data, 2, 18, 6)}]"
+    return f'{{ symbol := "{symbol}", bytes := {held}{align} }}'
+
+
+def table(symbol, path, data):
+    """A `vg` table as the 64-bit words it holds, in lists short enough for Lean, since one has 42,240."""
+    words = [word for word, in struct.iter_unpack("<Q", data)]
+    lists = [f"[\n    {rows(words[i:i + 768], 16, 6, 4)}]" for i in range(0, len(words), 768)]
+    title = f"/-- `{path}`, {len(words)} words. -/\ndef vg.{symbol} : List (BitVec 64) := "
+    if len(lists) == 1:
+        return title + lists[0]
+    parts = [f"vg.{symbol}.part{i}" for i in range(len(lists))]
+    return "\n\n".join([*(f"def {part} : List (BitVec 64) := {text}" for part, text in zip(parts, lists, strict=True)),
+                        f"{title}[\n    " + ",\n    ".join(parts) + "].flatten"])
+
+
+def definition(name, routines):
+    words, _, _, inline = routines[name]
+    lean, called = lean_name(name), callees(name, routines)
+    text = [f"/-- `{ARM}{name}`, {len(words)} words. -/", f"def {lean} : Code where",
+            "  body := [", body(name, routines[name])]
+    if called:
+        items = [f'("{label(ARM + callee)}", {lean_name(callee)})' for callee in called]
+        text.append("  callees := [\n    " + ",\n    ".join(items) + "]")
+    if inline:
+        text.append("  inline := true")
+    statics = {static[0]: static for each in [name, *called] for static in routines[each][2]}
+    if statics:
+        items = [lean_name(path.removeprefix(ARM)) if path.removeprefix(ARM) in SHARED else static(symbol, path, data)
+                 for symbol, path, data in statics.values()]
+        text += ["", f"/-- What `{name.rsplit('::', 1)[1]}` reads of each static its relocations name. -/",
+                 f"def {lean}.statics : List Static := [", ",\n".join("    " + item for item in items) + "]"]
+    return "\n".join(text)
+
+
+def render(family, routines):
+    title, names = FAMILIES[family]
+    for name in names:
+        if name not in routines:
+            fail(f"the listing has no {name}")
+    called = list(dict.fromkeys(callee for name in names for callee in callees(name, routines)))
+    if both := set(called) & set(names):
+        fail(f"{family}: {both} call and are called")
+    parts = [f"/-- `{ARM}{name}`, {len(routines[name][0])} words. -/\ndef {lean_name(name)} : List Piece := [\n"
+             + body(name, routines[name]) for name in called]
+    shared = {static for name in [*called, *names] for static in routines[name][2]
+              if "::vg::" in static[1] or static[1].removeprefix(ARM) in SHARED}
+    if len({symbol for symbol, _, _ in shared}) != len(shared):
+        fail(f"{family}: two routines read different bytes of one static")
+    parts += [table(symbol, path, data) if "::vg::" in path else
+              f"/-- `{path}`, {len(data)} bytes. -/\ndef {lean_name(path.removeprefix(ARM))} : Static :=\n"
+              f"    {static(symbol, path, data)}" for symbol, path, data in sorted(shared)]
+    parts += [definition(name, routines) for name in names]
+    text = "\n\n".join(parts)
+    # A few routines are longer than Lean's elaborator takes by default.
+    deep = max(len(routines[name][0]) for name in [*called, *names]) > 4096
+    options = "set_option maxRecDepth 65536\n\n" if deep else ""
+    return f"""module
+-- Generated by admin/aarch64-words from rind's release build.
+public import Rind.Aarch64.Aapcs64
+@[expose] public section
+
+/-! The release build's {title}. `admin/prove lean` compares this file with the build's own objects. -/
+
+namespace rind.aarch64.release
+open aapcs64
+
+{options}{text}
+
+end rind.aarch64.release
+"""
+
+
+def strays(folder):
+    """What `folder` holds, at any depth, that no family writes. A link counts, whatever it points to."""
+    return sorted(str(path.relative_to(folder)) for path in folder.rglob("*")
+                  if path.is_symlink() or not path.is_dir()
+                  and path not in {folder / f"{family}.lean" for family in FAMILIES})
+
+
+def main():
+    if sys.argv[1:] == ["--others"]:
+        for name, statics in {**OTHERS, **vg_closure(name for _, names in FAMILIES.values() for name in names)}.items():
+            print("function", ARM + name)
+            for symbol, path, size in statics:
+                print("static", symbol, path if path.startswith("rind::") else ARM + path, "00" * size)
+        return
+    write, args = "--write" in sys.argv[1:], [arg for arg in sys.argv[1:] if arg != "--write"]
+    if len(args) != 1:
+        sys.exit(__doc__.strip())
+    routines = listing(Path(args[0]))
+    if stray := strays(FOLDER):
+        fail(f"no family writes {', '.join(stray)} in {FOLDER.relative_to(ROOT)}")
+    for family in FAMILIES:
+        path, text = FOLDER / f"{family}.lean", render(family, routines)
+        if write:
+            path.write_text(text)
+        elif not path.exists() or path.read_text() != text:
+            fail(f"{path.relative_to(ROOT)} is not what the release build holds")
+
+
+if __name__ == "__main__":
+    main()

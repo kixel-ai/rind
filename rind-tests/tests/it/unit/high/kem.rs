@@ -844,3 +844,25 @@ fn cctv_value<'a>(record: &'a [(String, Vec<u8>)], name: &str) -> &'a [u8] {
         .unwrap_or_else(|| panic!("record lacks {name}"))
         .1
 }
+
+// A caller generic over the algorithm may rely on the auto traits of every key,
+// ciphertext, and secret. Compiling it is the test.
+#[test]
+fn generic_auto_traits() {
+    use std::panic::{RefUnwindSafe, UnwindSafe};
+
+    fn all<T: Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static>() {}
+    fn every<A: Algorithm>() {
+        all::<DecapsulationKey<A>>();
+        all::<EncapsulationKey<A>>();
+        all::<Seed<A>>();
+        all::<Ciphertext<A>>();
+        all::<SharedSecret<A>>();
+    }
+    fn expanded<A: MlKem>() {
+        every::<A>();
+        all::<DecapsulationKeyBytes<A>>();
+    }
+    every::<XWing>();
+    each_set!(expanded);
+}

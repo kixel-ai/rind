@@ -54,31 +54,6 @@ x86_64, of the Poly1305 updates.
 '''
 
 [[upstream]]
-name = "[Argon2's reference]"
-license = "CC0-1.0 OR Apache-2.0, taken under CC0-1.0"
-use = '''
-ported the BlaMka rounds in `blamka-round-opt.h` to SSSE3, AVX2 and AVX-512F assembly
-for Argon2id on x86_64
-'''
-verification = '''
-rind proves SSSE3, AVX2 and AVX-512F compression and their constant-time traces in Lean
-over its unaudited x86_64 instruction model
-'''
-
-[[upstream]]
-name = "[libsodium]"
-license_from = "rind/src/low/aarch64/argon2.rs"
-license_note = "; the fill's C CC0-1.0, as the reference's"
-use = '''
-ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port of
-the reference's SSSE3 rounds, to AArch64 assembly for Argon2id
-'''
-verification = '''
-rind proves NEON and SHA3 compression and their constant-time traces in Lean
-over its unaudited AArch64 instruction model
-'''
-
-[[upstream]]
 name = "[s2n-bignum]"
 pin = "thirdparty/s2n-bignum/RIND.md"
 license = "Apache-2.0 OR ISC OR MIT-0; its ML-KEM, ML-DSA, and aarch64 Keccak-f routines (from mlkem-native and mldsa-native) Apache-2.0 OR ISC OR MIT; its aarch64 AES-GCM `_alt` kernels and x86_64 single-state Keccak-f (from OpenSSL) Apache-2.0"
@@ -207,7 +182,7 @@ license_from = "rind/src/low/arm/aws_lc/armv4-mont.s"
 license_note = ", including the SSSE3 GHASH table setup; Poly1305, ChaCha20-Poly1305, SSSE3 GHASH assembly, integer GHASH, and constant-time AES ISC"
 use = '''
 copied, by `admin/import-aws-lc`: its SHA-384/512 assembly for x86_64 and aarch64, its x86_64
-AVX, SSSE3 and scalar SHA-256 routines and its aarch64 one for the SHA-256 instructions,
+scalar SHA-256 routine and its aarch64 one for the SHA-256 instructions,
 Montgomery multiplication and the x86_64 exponentiation's gather increments. rind's
 structured copies of `bn_power5` and `bn_powerx5` each call separate routines for squaring,
 postprocessing and multiplication by the gathered power. Only `bn_powerx5` uses BMI1, BMI2 and ADX.
@@ -258,8 +233,8 @@ Lean proofs show the copies, as rind's Linux build emits them and `admin/apple-b
 Apple's holds, compute AES-192 CTR and SP 800-38D's GHASH over their whole blocks in place with
 secret-independent traces; they took 0.99 to 1.01 of aws-lc's time in paired medians from 16 B
 to 16 KB on an Apple M5 Pro and from 256 B, the sizes past the short path, on a Neoverse N2),
-its x86_64 assembly for CPUs without AVX2 (SSSE3 ChaCha20 and SSSE3 and AVX SHA-1) without
-AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer SHA-1 and SHA-256), its aarch64
+its x86_64 assembly for CPUs without AVX2 (SSSE3 ChaCha20, SSSE3 and AVX SHA-1, and integer
+SHA-256), without AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer SHA-1), its aarch64
 Montgomery multiplication, and its aarch64 assembly for CPUs without the crypto extension (NEON
 GHASH, scalar SHA-1 and SHA-256, and NEON AES, where rind drops vpaes's zeroing of temporary
 registers after key setup and keeps the CTR and CBC counts in x12 across calls because a linker
@@ -339,7 +314,7 @@ squaring, including both page-crossing branches and in-place products.
 [The window proof](proofs/Rind/X86_64/RsazExp.lean) follows the translated Rust through all six
 routines and the final subtraction.
 [`proofs/`](proofs/README.md) includes [Lean
-proofs](proofs/Rind/X86_64/Sha2Proof.lean) of x86_64 scalar, SSSE3 and AVX SHA-256 and scalar
+proofs](proofs/Rind/X86_64/Sha2Proof.lean) of x86_64 scalar SHA-256 and
 SHA-512 against FIPS 180-4, including their address and branch traces. It proves rind's
 SHA-384/512 around the AVX and scalar routines, and on armv7 the SHA-512 context Ed25519 hashes
 through around the NEON and integer routines and the SHA-1 and SHA-256 digest APIs and HMAC
@@ -349,9 +324,9 @@ functions against FIPS 180-4 in Lean, and its ports of constant-time AES and int
 armv7 without NEON and x86_64 without SSSE3, against FIPS 197 and SP 800-38D, and composes
 armv7's AES-GCM, `cipher::Aes`, AES-CTR, AES-CBC and AES header protection around its
 crypto-extension AES and GHASH routines and its NEON vpaes, bsaes, and GHASH routines, and armv7's `cipher::ChaCha20`, ChaCha20-Poly1305, and XChaCha20-Poly1305
-APIs around its ChaCha20 and NEON Poly1305 routines. On armv7 it proves RSA public key loading
-and PKCS#1 v1.5 and PSS verification through the Rust Montgomery dispatch. Signing remains
-outside that proof.
+APIs around its ChaCha20 and NEON Poly1305 routines. On armv7 it proves RSA key loading,
+PKCS#1 v1.5 and PSS verification, and signing with RSA-2048 and RSA-4096 keys, through the Rust
+Montgomery dispatch.
 '''
 
 [[upstream]]
@@ -444,39 +419,6 @@ rind's build emits, compute their results against s2n-bignum's FIPS 180-4 specs,
 rind's own HOL Light proofs also cover the integer and NEON Keccak-f routines in the armv7 build against s2n-bignum's FIPS 202 spec,
 including their public traces and memory bounds. The AArch32 model and specifications are
 unaudited, so this coverage remains `?`.
-'''
-
-[[upstream]]
-name = "[XKCP]"
-license = "CC0-1.0"
-use = '''
-ported: its AVX2 four-way Keccak-f, `KeccakP1600times4_PermuteAll_24rounds` in
-`KeccakP-1600-times4-SIMD256.c`, one row of the output state at a time as its
-`thetaRhoPiChiIotaPrepareTheta` computes it, to inline assembly for SLH-DSA's SHAKE sets on
-x86_64 CPUs with AVX2 but not AVX-512 VL
-'''
-verification = '''
-[`proofs/`](proofs/README.md) proves the port's one-block SHAKE256 against FIPS 202 in Lean,
-and the assembly's leakage, over RindIsa's x86_64 model, some of whose instruction forms Kraken
-does not yet ground
-'''
-
-[[upstream]]
-name = "[SPHINCS+]"
-license = "public domain, or CC0-1.0, 0BSD, or MIT-0"
-use = '''
-ported: the SPHINCS+ team's FIPS 205 code (`sign.c`, `fors.c`, `wots.c`, `merkle.c`, and its
-AVX2 builds' `treehashx4` and `treehashx8`, generalised over the lane count) on every CPU, to
-Rust, from the `bas/fips205` branch; rind's x86_64 AVX2 eight-way SHA-256 assembly keeps the lane
-layout of its `sha256avx.c`
-'''
-verification = '''
-rind proves its eight-way SHA-256 assembly computes FIPS 180-4 compression on each lane in Lean,
-over RindIsa's x86_64 model, and
-[`proofs/`](proofs/README.md) proves the construction's port, with rind's multilane hash glue,
-against FIPS 205 in Lean, through Aeneas, for every parameter set, on all x86_64, aarch64
-and armv7 tiers and the 64-bit portable backend. The aarch64 fallback without crypto instructions
-is verified on Linux.
 '''
 
 [[upstream]]

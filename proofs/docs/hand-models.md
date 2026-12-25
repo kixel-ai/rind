@@ -81,17 +81,15 @@ boundary and random inputs, and `admin/spec-fuzz` on libFuzzer's
 | `hkdf-model` | `Kdf`'s externals |
 | `pbkdf2-model` | PBKDF2's `Keyed.chain` |
 | `hp-model` | `QuicDispatch`, `AesQuicDispatch` |
-| `argon2-model` | `Argon2/FunsExternal`'s memory |
 | `aead-model`, `xchacha-model` | `AeadDispatch`, but its `Sealer` |
 | `gcm-model` | `GcmKey`'s `aead::gcm::Key` |
 | `rsa-model` | `RsaDispatch`'s loading and verification, `SignatureBuffer`, its DER lifts |
 | `der-model` | x86_64's `DerLink`, which the other targets' are generated from |
 | `poly-words` | `Mcu/WordCast` |
-| `argon-block` | the Argon2 kernels |
 
-`digest-model` to `argon2-model` run Portable's translation and `aead-model`
-to `rsa-model` MCU's. `admin/prove` generates every target's copy of those
-models from x86_64's file, over that target's own kernels.
+`digest-model` to `hp-model` run Portable's translation and `aead-model` to
+`rsa-model` MCU's. `admin/prove` generates every target's copy of those models
+from x86_64's file, over that target's own kernels.
 
 A model that proofs must not see through, such as the entry guard, is an
 `opaque` with a value: compiled code runs the value and no proof can use it.
@@ -124,11 +122,9 @@ Nothing runs these, for the reason given:
   `RandomizedNonceKey`'s seal.
 - **No public call reaches them**: `Buffer::write`'s error arm.
 - **They have no value to compare**: `VgState::uninit`.
-- **They need a fault**: Argon2's refused allocation.
 - **Their decoded value never leaves rind**: `privateComponentsOfDer`,
   `mlDsaOfDer`, and `DerLink`'s `pkcs8.Key.decode`, which maps its result as
   the tested `decode_curve` does.
 - **[Their quest](/quest/m1/foundations/thin-rust-hand-models.md) or its splits
-  replace them first**: `KemModel`, which could run since nothing under
-  Portable's reaches assembly; and `XWingModel`. Assembly replaces the SIMD
-  ones: `AesGcmModel` and `GhashModel`.
+  replace them first**: assembly replaces the SIMD ones, `AesGcmModel` and
+  `GhashModel`.
