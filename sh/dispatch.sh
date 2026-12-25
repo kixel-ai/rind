@@ -444,7 +444,10 @@ step() {
                 if [[ $(uname -s) == Linux ]]; then
                     RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind -p rind-tests --features __ctgrind --lib --tests --locked
                     # The adapters as `admin/ctgrind adapters` builds them.
-                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check --workspace --exclude rind --exclude rind-tests --exclude rind-loom --features rind/__ctgrind --lib --test it --locked
+                    local adapters adapter_args
+                    adapter_args=$(sh/crates.sh adapter)
+                    read -ra adapters <<<"$adapter_args"
+                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check "${adapters[@]}" --features rind/__ctgrind --lib --test it --locked
                 else
                     run cargo clippy -p rind -p rind-tests --features __ctgrind --lib --tests --locked --profile test-fast -- --deny warnings
                 fi
