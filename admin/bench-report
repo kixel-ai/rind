@@ -1818,11 +1818,9 @@ def mark_label(entry):
 UNPROVEN = "unproven: "
 
 
-def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
-    """The table of verified code, refusing an entry that names nothing, or
-    one marked short of a ✓ without saying why."""
-    with open(path, "rb") as f:
-        entries = tomllib.load(f).get("verified", [])
+def verified_rows():
+    """Every operation benchmarks/verified.toml can name: the report's rows and
+    the ones only the weekly bench times."""
     rows = [row_name(op) for op in OPERATIONS]
     # The larger RSA signing sizes in rind-bench/benches/rsa_priv.rs run weekly.
     rows.append("rsa4096-pkcs1-sha256-sign")
@@ -1855,6 +1853,15 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         for aead in ["aes128-gcm", "aes256-gcm", "chacha20poly1305"]
         for size in ["16B", "64B", "256B", "1350B", "16KB"]
     )
+    return rows
+
+
+def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
+    """The table of verified code, refusing an entry that names nothing, or
+    one marked short of a ✓ without saying why."""
+    with open(path, "rb") as f:
+        entries = tomllib.load(f).get("verified", [])
+    rows = verified_rows()
     required = {"library", "operations", "proof", "link"}
     optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs", "theorems"}
     dependencies = graphlib.TopologicalSorter()
@@ -1981,6 +1988,7 @@ def signed_foundations(theorems, evidence, where):
             "source": record["source"],
         }
         for key, record in sorted(found.items())
+        if "stand_in" not in record
     }
 
 

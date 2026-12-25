@@ -46,8 +46,8 @@ it `PRIVATE KEY` all the same, as rcgen's does. Where it differs:
 - An ECDSA key whose curve is given by explicit parameters rather than its
   name fails to load, where AWS-LC loads it: rind reads only named curves.
 - No P-521 or ML-DSA keys: rcgen names their algorithms only with its
-  `aws_lc_rs` feature, which builds AWS-LC, so a P-521 key fails to load
-  with `CouldNotParseKeyPair`.
+  `aws_lc_rs` feature, which builds AWS-LC, so a P-521 or ML-DSA key fails
+  to load with `CouldNotParseKeyPair`.
 - `RsaKeySize` is this crate's, for the same reason, with rcgen's variants.
 - An unsupported algorithm returns `UnsupportedSignatureAlgorithm` where rcgen panics.
 - PEM whose base64 is malformed returns `PemError` with rind's description, not the `base64` crate's.
