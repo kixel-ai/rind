@@ -23,10 +23,6 @@ Observed 2026-12-21 (pre-announcement audit): all four recent `.github/workflows
 
 - linux - `admin/prove lean` and `admin/external-kernels` run on Linux (`azure-x64` or `azure-arm`)
 
-## Closes
-
-- [#2468](https://github.com/kixel-ai/rind/issues/2468)
-
 ## Related
 
 - [Publish replay freshness with automatic stale/demotion rules and a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - owns replay freshness metadata, stale/demotion behavior, and honest `nanoda`/`con-leche` recheck status on `/rigor`

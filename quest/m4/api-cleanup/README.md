@@ -13,3 +13,8 @@ Closing verification once all children land:
 - Grep the workspace (`rind/`, kept adapters, `rind-bench/`, `fuzz/`, `proofs/`, `site/`, `quest/`, and root docs) for stale references to the old signatures and removed types, fixing any leftovers.
 - Confirm `docs/architecture.md` and `docs/stability.md`'s pre-1.0 checklist reflect the settled API shape and that `docs/migrating/guide.md` maps every changed item accurately.
 - Run `just ci --all`, `admin/prove`, and `quest check`.
+
+## Required
+
+- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - promoted to `m1/foundations/` so `AeadDispatch` and `QuicDispatch` retire in `m1`
+- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - promoted to `m1/foundations/` so `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` retire in `m1`

@@ -4,7 +4,7 @@
 
 Add an export-only `proof` Cargo feature to `rind` (forwarded by `rind-tests` and `rind-low` if [extract-rind-low](/quest/m4/extract-rind-low.md) has landed) that excludes unproven or `?` public algorithms/modes/variants at compile time via `#[cfg(not(feature = "proof"))]` in `rind/src/lib.rs`, enforces structurally in CI that every operation exported under `--features proof` matches a foundation-`✓` entry, and updates `AGENTS.md` and `docs/architecture.md` to document the compile-time exclusion contract.
 
-Non-goals: gating fast paths inside `rind/src/low/` or diverging `ctgrind` until `admin/prove` translates a diverging `proof` build (deferred per 2026-12-17 decision below), adding `proof` to `default` before TLS 1.3 + PQ fallbacks are ready ([proof-default-cutover](/quest/m3/proof-default-cutover.md)), redefining foundation eligibility (settled in [signed foundations](/CONTRIBUTING.md#signed-foundations)), adding an `unproven` escape hatch, or adding dual-mode benchmark reporting ([dual-benchmarks](/quest/m3/proof-feature/dual-benchmarks.md)).
+Non-goals: gating fast paths inside `rind/src/low/` or diverging `ctgrind` until `admin/prove` translates a diverging `proof` build (deferred per 2026-12-17 decision below), adding `proof` to `default` before TLS 1.3 + PQ fallbacks are ready ([proof-default-cutover](/quest/m3/proof-default-cutover.md)), redefining foundation eligibility (settled in [signed foundations](/CONTRIBUTING.md#signed-foundations)), adding an `unproven` escape hatch, or adding dual-mode benchmark reporting (dual-benchmarks).
 
 ## Plan
 

@@ -1841,7 +1841,7 @@ lands a release PR ([kixel-ai/rind#2198](https://github.com/kixel-ai/rind/pull/2
 and moved scheduled Lean from daily to weekly on Sunday (`0 18 * * 0`) while
 capping local proof memory, workers, and per-user cross-checkout Lean concurrency so
 runaway local proofs cannot starve sibling builds on shared hosts.
-[Per-module replay verdicts](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md)
+[Per-module replay verdicts](https://github.com/kixel-ai/rind/pull/2300)
 were to remove most of each miss.
 
 On 2026-12-22 the maintainer brought daily Lean back, since PRs now recheck

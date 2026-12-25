@@ -22,6 +22,10 @@ Decided 2026-12-24 (maintainer, `/quest-plan`):
 - ✅ Replace `&'static Algorithm` with monomorphic typed APIs across `aead`, `digest`, `hmac`, `hkdf`, and `pbkdf2` matching `rind::kem`'s marker-type pattern, plus `digest::Context::<H>::fork_finish(&self)` (rejected: keeping `&'static Algorithm` everywhere; monomorphic `aead` only; adding a crate-internal `expand_block` fn pointer to `hmac::Ops<H>` while keeping `&'static Algorithm`; adding 2-way AMD/ARM HMAC assembly).
 - ✅ Reuse shared hash marker types (`Sha1`, `Sha256`, `Sha384`, `Sha512`) across `digest`, `hmac`, `hkdf`, and `pbkdf2`, and return exact-sized `Digest<H>` / `Tag<H>` wrappers (preserving redacted `Tag` `Debug` and no accidental non-CT `PartialEq`) rather than separate per-module markers or raw `[u8; N]` (rejected: separate per-module algorithm markers).
 
+Amended 2026-12-25 (backlog cleanup):
+
+- ✅ Promote this quest and [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) from `m4/api-cleanup/` into `m1/foundations/` so `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` retire directly in `m1` instead of holding `m1` TLS 1.3 `✓` rows behind `m4`.
+
 Implementation steps:
 
 1. **Trait and marker design (Aeneas-clean):**
@@ -32,7 +36,7 @@ Implementation steps:
 2. **Direct monomorphic HKDF-Expand (supersedes per-op `hmac::Ops` fast path):**
    - In `rind/src/high/hkdf.rs`, make `Salt<H>` wrap `hmac::Key<H>` and `Prk<H>` wrap `hmac::Key<H>`.
    - Compute each HKDF-Expand block in `Prk::<H>::expand_into` directly on a stack-local concrete `H::Context` initialized from `self.0.inner.resume()`, feeding previous block + recursive `update_parts(info)` + `[counter]`, then finishing directly through `self.0.outer.finish_with(...)` — zero `hmac::Streaming` enum, zero `HmacKey` clone, zero indirect calls, and 100% Aeneas-translatable (keeping the recursive `write_blocks` / `update_parts` structure from PR #2659).
-   - Replace `hkdf::KeyType`'s value-taking `expand(info, key_type: L)` (and the temporary `PhantomData` AEAD bridge from [monomorphic-aead](/quest/m4/api-cleanup/monomorphic-aead.md)) with `pub fn expand<K: KeyType>(&self, info: &[&[u8]]) -> K` where `KeyType: sealed::Sealed + Sized` has `const KEY_LEN: usize` and `fn from_bytes(_: Internal, bytes: &[u8]) -> Self`, implemented directly on all five output key types: `aead::Key<A>`, `aead::quic::HeaderProtectionKey<A>`, `aead::RandomizedNonceKey`, `hmac::Key<H>`, and `hkdf::Prk<H>` (called as `prk.expand::<aead::Key<Aes128Gcm>>(info)`, `prk.expand::<hmac::Key<Sha256>>(info)`, etc. — zero coherence conflicts on shared uninhabited markers).
+   - Replace `hkdf::KeyType`'s value-taking `expand(info, key_type: L)` (and the temporary `PhantomData` AEAD bridge from [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md)) with `pub fn expand<K: KeyType>(&self, info: &[&[u8]]) -> K` where `KeyType: sealed::Sealed + Sized` has `const KEY_LEN: usize` and `fn from_bytes(_: Internal, bytes: &[u8]) -> Self`, implemented directly on all five output key types: `aead::Key<A>`, `aead::quic::HeaderProtectionKey<A>`, `aead::RandomizedNonceKey`, `hmac::Key<H>`, and `hkdf::Prk<H>` (called as `prk.expand::<aead::Key<Aes128Gcm>>(info)`, `prk.expand::<hmac::Key<Sha256>>(info)`, etc. — zero coherence conflicts on shared uninhabited markers).
 3. **PBKDF2 and internal callers (`hpke`, `signature`, `argon2`, `mlkem`, `mldsa`):**
    - Make `pbkdf2::Secret<H: hmac::Algorithm>` generic over `H` (`pbkdf2::Secret::<Sha256>::new(secret)`).
    - Update `rind/src/high/hpke.rs` to dispatch its RFC 9180 `Kdf` internally onto `hkdf::Salt<Sha256/384/512>` / `hkdf::Prk<...>`, keeping HPKE's public API unchanged.
@@ -49,9 +53,10 @@ Implementation steps:
 
 ## Required
 
-- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m4/api-cleanup/monomorphic-aead.md) - makes `aead::Key<A>` and `aead::quic::HeaderProtectionKey<A>` monomorphic so `hkdf::Prk::<H>::expand<K: KeyType>(&self, info) -> K` drops its value parameter cleanly for all five output key types with zero coherence error
+- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - makes `aead::Key<A>` and `aead::quic::HeaderProtectionKey<A>` monomorphic so `hkdf::Prk::<H>::expand<K: KeyType>(&self, info) -> K` drops its value parameter cleanly for all five output key types with zero coherence error
 
 ## Related
 
+- [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - sibling `m1` quest retiring asymmetric `*Dispatch.lean` hand-models
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - this quest directly retires `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch`
 - [Deduplicate ML-KEM ek storage and shrink rind-rustls hybrid KX allocations](/quest/m5/speed/rustls-kx-and-mlkem-ek-dedup.md) - complementary non-breaking `rind-rustls` handshake allocation win
