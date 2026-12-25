@@ -48,10 +48,14 @@ bytes (`aes_gcm_encrypt_vale`, `aes_gcm_decrypt_vale` in
 the refusal of AAD of 2^61 bytes or more and messages past 2^36 - 32 bytes
 (`WrongLength`, the buffer and tag left as they were) for every tier; Vale's
 lengths are under 2^32, so its own two theorems never meet it. `Rind/X86_64/AesGcmBy8.lean`
-proves by-8, as `Rind/X86_64/AesGcmModel.lean` models it by hand, is Vale's `gctr_encrypt_LE` and `ghash_LE` without their bound:
-its counter is the block's 64-bit halves swapped, which `PADDD` steps as
-`inc32` does, its rounds FIPS 197's, and its GHASH one `Ghash::add` of the
+proves the translated by-8 is Vale's `gctr_encrypt_LE` and `ghash_LE` without their bound:
+its counter mode is `aes_ctr::apply_by8`'s, and its GHASH one `Ghash::add` of the
 ciphertext, after sealing or before opening.
+
+AES-NI's counter mode is two assembly blocks, `aes_ctr::xor_ctr5` and
+`aes_ctr::xor_ctr8`, which `Rind/X86_64/AesCtr.lean` proves.
+`Rind/X86_64/AesCtrBridge.lean` calls them under `sysv_x86_64_call.aesni`
+([assembly](assembly-x86_64.md)), and proves the Rust above them GCTR.
 
 `Ghash` and its tables are translated. Its PCLMULQDQ path is two assembly
 blocks: `ghash::hash_blocks`, which `Rind/X86_64/HashBlocks.lean` proves, and
@@ -64,9 +68,9 @@ once, and proves it of the PCLMULQDQ and integer tables;
 `Rind/X86_64/GhashSsse3Ffi.lean` proves it of the SSSE3 table and
 `Rind/X86_64/GhashAvx512.lean` of the AVX-512 one.
 For up to four message blocks and eight blocks in all,
-`Rind/X86_64/AesGcmClmul.lean` proves `short_spec` from the hand model:
-the independent counters compute GCTR, the byte comparison removes unused
-keystream from a partial ciphertext block, and a single `hash_blocks` call
+`Rind/X86_64/AesGcmClmul.lean` proves `short_spec` of the translated Rust:
+`xor_ctr5` of zeros is the tag's mask and four blocks of keystream, storing
+part of a block drops the keystream past the message, and a single `hash_blocks` call
 hashes the padded AAD, padded ciphertext and length block in order. The translated
 `tagged_from` checks both bounds and uses the same table on either path.
 The file proves `tagged` is `gcm_encrypt_LE` and

@@ -45,9 +45,10 @@ longer. Of `ghash.rs`, only the 512-bit loop and `load_partial`'s store still
 use intrinsics, modelled in `GhashModel.lean`. The blocks have no Kraken
 grounding, since Kraken has no PCLMULQDQ.
 
-Slice 4 is the AES-NI kernels in `aes.rs` and `aes_gcm.rs`: key expansion, the
-single block, and the CTR in `short` and `by8`, which take the AES state in
-intrinsics. It retires `AesGcmModel.lean`'s `shortCtr`, `by8_loop` and
+Slice 4 is AES-NI: key expansion and the single block in `aes.rs`, then the
+CTR of `short` and `by8`, which `aes_ctr::xor_ctr5` and `aes_ctr::xor_ctr8`
+run, one program at two widths (`AesCtr.lean`). Aeneas translates `short` and
+`by8`, which retires `AesGcmModel.lean`'s `shortCtr`, `by8_loop` and
 `Counter`. Have `by8` take turns between the two blocks in groups, as
 `composed` does, if messages past L2 matter. The AVX-512 kernels
 (`_cipher_avx512`, `by16`, `_mul_tail`), which only short and mid-length

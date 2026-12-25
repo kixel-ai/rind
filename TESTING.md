@@ -315,6 +315,7 @@ secret names a zeroing test, or says why it has none.
   also proves the traces of NEON GHASH setup, of
   [PCLMULQDQ GHASH](proofs/Rind/X86_64/HashBlocks.lean) and
   [its key's powers](proofs/Rind/X86_64/KeyPowers.lean), of
+  [AES-NI's counter mode](proofs/Rind/X86_64/AesCtr.lean), of
   [PMULL GHASH setup and update](proofs/Rind/Aarch64/GhashPmullAsm.lean), of the
   [one-pass routines for short messages](proofs/Rind/Aarch64/AesGcmShortAsm.lean) and of the VPAES calls
   listed below; qemu on

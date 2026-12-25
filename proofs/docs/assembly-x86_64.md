@@ -165,6 +165,17 @@
   alone (`ConstantTime`); and some state meets `Pre`. `HashBlocksBridge.lean`
   turns the call into `ClmulTable::new`'s contract.
 
+- `Rind/X86_64/AesCtr.lean`: `ctr_correct`, that
+  `low::x86_64::aes_ctr::xor_ctr5` and `xor_ctr8`, one program at `n` = 5 and
+  8, run from a state `Pre n r` holds of (`n` blocks at `rdi`, writable; the
+  `r + 1` round keys of any AES key size at `rsi`, counted in `rcx`), XOR into
+  block `i` FIPS 197's cipher of the counter block in `rax` and `rdx` with its
+  last four bytes, a big-endian counter, `i` higher modulo 2^32. They change
+  no other memory; their trace is a function of the two pointers and the
+  count (`ConstantTime`), so not of the counter block, the keys or the data;
+  and some state meets `Pre n r`. `AesCtrBridge.lean` turns the calls into
+  `xor_first5`'s and `HwKey::ctr8`'s contracts.
+
 - `Rind/X86_64/GcmInitAvx2.lean`: `gcm_init_vpclmulqdq_avx2_correct`, that
   `low::x86_64::aes_gcm_vaes::gcm_init_vpclmulqdq_avx2`, BoringSSL's key
   setup for its AVX2 AES-GCM routines, run from a state its `Pre` holds of
