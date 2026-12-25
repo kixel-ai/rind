@@ -13,7 +13,6 @@ public import Rind.Exec.RsaTest
 public import Rind.Exec.Gcm
 public import Rind.Exec.Ed25519Test
 public import Rind.Exec.Montgomery
-public import Rind.Exec.SlhDsa
 public import Rind.Exec.Rfc6979
 @[expose] public section
 
@@ -99,12 +98,6 @@ def curveOf : String → Except String Curve
 def point (C : Curve) : nist.Point → String
   | some (x, y) => s!"{hex (beBytesOf C.len x)} {hex (beBytesOf C.len y)}"
   | none => "infinity"
-
-/-- An SLH-DSA parameter set by its FIPS 205 name. -/
-def slhOf (set : String) : Except String slhdsa.Params :=
-  match slhdsa.ofName set with
-  | some p => pure p
-  | none => throw s!"no SLH-DSA set {set}"
 
 /-! ## ML-DSA
 
@@ -416,27 +409,6 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
       | some b => return bool b
       | none => return "none"
     | none => return "0"
-  | [.text "slhdsa-keygen", set, skSeed, skPrf, pkSeed] =>
-    let p ← slhOf set.asText
-    let (sk, pk) := slhdsa.keygenInternal p (← bytes skSeed) (← bytes skPrf) (← bytes pkSeed)
-    return s!"{hex sk} {hex pk}"
-  -- The internal interface signs `m` as it is, and takes no context, `-`.
-  | [.text "slhdsa-sign", set, .text "internal", sk, m, .text "-", addrnd]
-  | [.text "slhdsa-sign", set, .text "internal", sk, m, .raw [], addrnd] =>
-    let p ← slhOf set.asText
-    return hex (slhdsa.signInternal p (← bytes m) (← bytes sk) (← bytes addrnd))
-  | [.text "slhdsa-sign", set, .text "external", sk, m, ctx, addrnd] =>
-    let p ← slhOf set.asText
-    match slhdsa.sign p (← bytes m) (← bytes ctx) (← bytes sk) (← bytes addrnd) with
-    | some sig => return hex sig
-    | none => return "none"
-  | [.text "slhdsa-verify", set, .text "internal", pk, m, .text "-", sig]
-  | [.text "slhdsa-verify", set, .text "internal", pk, m, .raw [], sig] =>
-    let p ← slhOf set.asText
-    return bool (slhdsa.verifyInternal p (← bytes m) (← bytes sig) (← bytes pk))
-  | [.text "slhdsa-verify", set, .text "external", pk, m, ctx, sig] =>
-    let p ← slhOf set.asText
-    return bool (slhdsa.verify p (← bytes m) (← bytes sig) (← bytes ctx) (← bytes pk))
   | _ => throw s!"no request {args.map Arg.asText}"
 
 end rind.spec.server

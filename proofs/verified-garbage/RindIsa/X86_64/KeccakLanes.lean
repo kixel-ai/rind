@@ -7,11 +7,10 @@ public import RindIsa.X86_64
 /-!
 # The blocks of `sha3_keccak_lanes`
 
-Four or eight Keccak-f[1600] states, lane `k` of each in one vector register or one row of memory.
+Eight Keccak-f[1600] states, lane `k` of each in one vector register or one row of memory.
 
-`round` is one round on registers 0 to 24, with 25 to 31 as scratch, which `permute4` and `permute8`
-run 24 times at their own widths. The other blocks only move 64-bit words: `digests4` and `digests8`
-write out each state's first four lanes, and `interleave` and `deinterleave` transpose eight states.
+`round` is one round on registers 0 to 24, with 25 to 31 as scratch, which `permute8` runs 24 times.
+`interleave` and `deinterleave` transpose eight states, moving 64-bit words.
 Each ends in `vzeroupper`.
 -/
 
@@ -76,83 +75,30 @@ def round : List Op := [
   .mov 15 4, .mov 4 24, .mov 24 21, .mov 21 8, .mov 8 16, .mov 16 5, .mov 5 3, .mov 3 18,
   .mov 18 17, .mov 17 11, .mov 11 7, .mov 7 10, .mov 10 30]
 
-/-- The two vector widths: four states in YMM registers, and eight in ZMM. -/
-inductive Width | y | z
-  deriving DecidableEq, Repr
-
-/-- The states a register holds a lane of. -/
-def Width.states : Width → Nat | .y => 4 | .z => 8
-
-def Width.op : Width → Op → Instr
-  | .y, .mov d a => .vg (.eop (.vmovdqa64 (v d) (v a)))
-  | .z, .mov d a => .vg (.e5op (.vmovdqa64 (v d) (v a)))
-  | .y, .xor d a b => .vg (.eop (.bin .vpxorq (v d) (v a) (v b)))
-  | .z, .xor d a b => .vg (.e5op (.bin .vpxorq (v d) (v a) (v b)))
-  | .y, .xor3 d a b => .vg (.eop (.vpternlogq (v d) (v a) (v b) 0x96))
-  | .z, .xor3 d a b => .vg (.e5op (.vpternlogq (v d) (v a) (v b) 0x96))
-  | .y, .chi d a b => .vg (.eop (.vpternlogq (v d) (v a) (v b) 0xD2))
-  | .z, .chi d a b => .vg (.e5op (.vpternlogq (v d) (v a) (v b) 0xD2))
-  | .y, .ror d a n => .vg (.eop (.vprorq (v d) (v a) (BitVec.ofNat 8 n)))
-  | .z, .ror d a n => .vg (.e5op (.vprorq (v d) (v a) (BitVec.ofNat 8 n)))
-  | .y, .rc d => .vg (.evLoad (v d) (m .rsi 0))
-  | .z, .rc d => .vg (.e5Broadcast (v d) (m .rsi 0))
+def Op.instr : Op → Instr
+  | .mov d a => .vg (.e5op (.vmovdqa64 (v d) (v a)))
+  | .xor d a b => .vg (.e5op (.bin .vpxorq (v d) (v a) (v b)))
+  | .xor3 d a b => .vg (.e5op (.vpternlogq (v d) (v a) (v b) 0x96))
+  | .chi d a b => .vg (.e5op (.vpternlogq (v d) (v a) (v b) 0xD2))
+  | .ror d a n => .vg (.e5op (.vprorq (v d) (v a) (BitVec.ofNat 8 n)))
+  | .rc d => .vg (.e5Broadcast (v d) (m .rsi 0))
 
 /-- Load register `k` from row `k` at RDI. -/
-def Width.load : Width → Nat → Instr
-  | .y, k => .vg (.evLoad (v k) (m .rdi (32 * k)))
-  | .z, k => .vg (.e5Load (v k) (m .rdi (64 * k)))
+def loads : List Instr := (List.range 25).map fun k => .vg (.e5Load (v k) (m .rdi (64 * k)))
 
 /-- Store register `k` to row `k` at RDI. -/
-def Width.store : Width → Nat → Instr
-  | .y, k => .vg (.evStore (m .rdi (32 * k)) (v k))
-  | .z, k => .vg (.e5Store (m .rdi (64 * k)) (v k))
+def stores : List Instr := (List.range 25).map fun k => .vg (.e5Store (m .rdi (64 * k)) (v k))
 
-/-- Load the first `i` lanes and zero the others. -/
-def loads (w : Width) (i : Nat) : List Instr :=
-  (List.range i).map w.load ++ (List.range' i (25 - i)).map fun k => w.op (.xor k k k)
+/-- A round, counted. -/
+def pass : List Instr :=
+  round.map Op.instr ++ [.vg (.alu .add .rsi (.imm 32)), .vg (.alu32 .sub .rax (.imm 1))]
 
-/-- Store the first `o` lanes. -/
-def stores (w : Width) (o : Nat) : List Instr :=
-  (List.range o).map w.store ++ [.vg (.vop .vzeroupper)]
-
-/-- Skip the byte shuffles before the round constants, and count 24 rounds. -/
-def enter : List Instr := [.vg (.alu .add .rsi (.imm 64)), .vg (.mov32 .rax (.imm 24))]
-
-def pass (w : Width) : List Instr :=
-  round.map w.op ++ [.vg (.alu .add .rsi (.imm 32)), .vg (.alu32 .sub .rax (.imm 1))]
-
-/-- The permutation at width `w` of states whose first `i` lanes are at RDI and the rest zero, whose
-first `o` lanes it writes back. -/
-def prog (w : Width) (i o : Nat) : Prog isa :=
-  .seq (.block (loads w i ++ enter)) (.seq (.loop (.block (pass w)) (.vg .ne)) (.block (stores w o)))
-
-def permute4 : Prog isa := prog .y 25 25
-def permute8 : Prog isa := prog .z 25 25
-def absorb8 : Prog isa := prog .z 17 4
+/-- The permutation of the states at RDI. -/
+def permute8 : Prog isa :=
+  .seq (.block (loads ++ [.vg (.mov32 .rax (.imm 24))]))
+    (.seq (.loop (.block pass) (.vg .ne)) (.block (stores ++ [.vg (.vop .vzeroupper)])))
 
 /-! ## Moving words -/
-
-/-- Pair adjacent states within each half, then join corresponding halves. -/
-def transposeOps : List VOp := [
-  .vbin .vpunpcklqdq .l256 .xmm4 .xmm0 .xmm1,
-  .vbin .vpunpckhqdq .l256 .xmm5 .xmm0 .xmm1,
-  .vbin .vpunpcklqdq .l256 .xmm6 .xmm2 .xmm3,
-  .vbin .vpunpckhqdq .l256 .xmm7 .xmm2 .xmm3,
-  .vperm2i128 .xmm0 .xmm4 .xmm6 0x20,
-  .vperm2i128 .xmm1 .xmm5 .xmm7 0x20,
-  .vperm2i128 .xmm2 .xmm4 .xmm6 0x31,
-  .vperm2i128 .xmm3 .xmm5 .xmm7 0x31]
-
-/-- Transpose the four words at RSI plus `at_ j`, for `j` from 0 to 3, into digests at RDI. -/
-def digests (at_ : Nat → Nat) (out : Nat) : List Instr :=
-  (List.range 4).map (fun j => .vg (.vmovdquLoad .l256 (x j) (m .rsi (at_ j)))) ++
-    transposeOps.map (fun op => .vg (.vop op)) ++
-    (List.range 4).map fun j => .vg (.vmovdquStore .l256 (m .rdi (out + 32 * j)) (x j))
-
-def digests4 : Prog isa := .block (digests (32 * ·) 0 ++ [.vg (.vop .vzeroupper)])
-
-def digests8 : Prog isa :=
-  .block (digests (64 * ·) 0 ++ digests (64 * · + 32) 128 ++ [.vg (.vop .vzeroupper)])
 
 /-- The 8x8 transpose of `zmm0`–`zmm7` into `zmm8`–`zmm15`: pair adjacent registers' words, then
 transpose the 4x4 matrices of 128-bit pairs in two steps. -/

@@ -66,5 +66,3 @@ impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::SharedSecret<A> {}
 impl ZeroizeOnDrop for crate::ml_dsa::Seed {}
 #[cfg(feature = "ml-dsa")]
 impl<P: crate::ml_dsa::ParameterSet> ZeroizeOnDrop for crate::ml_dsa::KeyPair<P> {}
-#[cfg(feature = "slh-dsa")]
-impl<P: crate::slh_dsa::ParameterSet> ZeroizeOnDrop for crate::slh_dsa::KeyPair<P> {}

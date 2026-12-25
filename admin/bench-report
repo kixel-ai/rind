@@ -233,11 +233,6 @@ TLS = {
             f"mldsa{level}-{step}/{{lib}}" for level in [44, 65, 87] for step in ["keygen", "sign"]
         ],
         "ML-DSA load + verify": [f"mldsa{level}-load-verify/{{lib}}" for level in [44, 65, 87]],
-        "SLH-DSA (draft)": [
-            f"slhdsa-{variant}-{step}/{{lib}}"
-            for variant in ["sha2-128s", "sha2-128f", "shake-128f"]
-            for step in ["keygen", "sign", "verify"]
-        ],
     },
     # SHA-512 also occurs in TLS signatures and the P-521 HPKE suite for ECH.
     "Hashes and key derivation": {
@@ -359,7 +354,6 @@ CRATES = {
         "x25519-dalek",
         # HPKE, on RustCrypto's primitives.
         "hpke",
-        "slh-dsa",
     ],
     "graviola": ["graviola", "rustls-graviola"],
     "libcrux": [
@@ -1533,11 +1527,6 @@ NAMES = {
     "hpke-x25519-setup-recipient": "HPKE X25519 recipient setup",
     "hpke-x25519-aes128-gcm-seal": "HPKE AES-128-GCM seal",
     "hpke-x25519-aes128-gcm-open": "HPKE AES-128-GCM open",
-    **{
-        f"slhdsa-{set}-{step}": f"SLH-DSA-{set.replace('sha2', 'SHA2').replace('shake', 'SHAKE')} {name}"
-        for set in ["sha2-128s", "sha2-128f", "shake-128f"]
-        for step, name in [("keygen", "key generation"), ("sign", "sign"), ("verify", "verify")]
-    },
 }
 
 # Each build of admin/build-cost, as the report names it.
@@ -1595,7 +1584,6 @@ ALGORITHMS = [
     ("X-Wing", r"xwing-"),
     ("ML-DSA", r"mldsa\d+-"),
     ("HPKE", r"hpke-"),
-    ("SLH-DSA", r"slhdsa-"),
 ]
 
 # Rows that time an integration rather than an algorithm, which the
@@ -1694,7 +1682,6 @@ TIER_ROWS = [
     ("rind-rustls handshakes", r"rustls-(full|resumed)-"),
     ("rind-rustls 1 MB transfer", r"rustls-bulk/"),
     ("rind-rustls small records", r"rustls-records/"),
-    ("SLH-DSA", r"slhdsa-"),
 ]
 
 RSA_PARSER = re.compile(r"rsa\d+-load-(spki|pkcs8)(?:/|$)")
@@ -3428,7 +3415,7 @@ def methodology(hosts, shown):
         "and on Unix the OpenSSL column needs OpenSSL 3's headers and pkg-config, and OpenSSL 3.5 for its "
         "post-quantum rows. On Unix, BoringSSL builds separately to keep its C symbols apart from OpenSSL. "
         "It needs C and C++ compilers, CMake, make and libclang. The pinned bindings expose ML-KEM-768 "
-        "and ML-KEM-1024 and all three ML-DSA sets, but omit SLH-DSA. BoringSSL has no rustls rows.",
+        "and ML-KEM-1024 and all three ML-DSA sets. BoringSSL has no rustls rows.",
         "",
         "```sh",
         f"rustup toolchain install {toolchain}",

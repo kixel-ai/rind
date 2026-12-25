@@ -18,8 +18,6 @@ pub(crate) mod ed25519;
 #[cfg(feature = "ml-dsa")]
 pub(crate) mod ml_dsa;
 pub(crate) mod rsa;
-#[cfg(feature = "slh-dsa")]
-pub(crate) mod slh_dsa;
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
