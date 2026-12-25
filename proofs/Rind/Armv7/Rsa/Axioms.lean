@@ -4,6 +4,7 @@ import Rind.HypothesisWitness
 import all Rind.FunsExternal
 import all Rind.Armv7.FunsExternal
 import Rind.Armv7.RsaWitnesses
+import Rind.Armv7.RsaSignWitnesses
 public import Rind.Armv7.DigestWitnesses
 @[expose] public section
 set_option rind.requireWitness true
@@ -503,3 +504,130 @@ end rind.armv7.witness
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms rsa_sha512_verify_panic_free
+
+/-! ## Private-key operations -/
+
+/-- info: rind.armv7.witness.privateOp witnesses rind.armv7.private_op_spec; outside facts: [∃ t,
+   low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness private_op_spec using witness.privateOp
+
+/-- info: 'rind.armv7.private_op_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms private_op_spec
+
+/-- info: rind.armv7.witness.sign2048 witnesses rind.armv7.rsa2048_pkcs1_sha256_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness rsa2048_pkcs1_sha256_sign_spec using witness.sign2048
+
+/-- info: 'rind.armv7.rsa2048_pkcs1_sha256_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa2048_pkcs1_sha256_sign_spec
+
+/-- info: rind.armv7.witness.signPss2048 witnesses rind.armv7.rsa2048_pss_sha256_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness rsa2048_pss_sha256_sign_spec using witness.signPss2048
+
+/-- info: 'rind.armv7.rsa2048_pss_sha256_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa2048_pss_sha256_sign_spec
+
+/-- info: rind.armv7.witness.sign4096 witnesses rind.armv7.rsa4096_pkcs1_sha256_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness rsa4096_pkcs1_sha256_sign_spec using witness.sign4096
+
+/-- info: 'rind.armv7.rsa4096_pkcs1_sha256_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa4096_pkcs1_sha256_sign_spec
+
+/-- info: rind.armv7.witness.privateNew witnesses rind.armv7.rsa_private_key_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness rsa_private_key_new_spec using witness.privateNew
+
+/-- info: 'rind.armv7.rsa_private_key_new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_private_key_new_spec
+
+/-- info: rind.armv7.witness.loadKey witnesses rind.armv7.rsa_key_pair_from_pkcs1_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness rsa_key_pair_from_pkcs1_spec using witness.loadKey
+
+/-- info: 'rind.armv7.rsa_key_pair_from_pkcs1_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_key_pair_from_pkcs1_spec
+
+/-- info: rind.armv7.witness.loadKey witnesses rind.armv7.rsa_key_pair_from_pkcs8_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness rsa_key_pair_from_pkcs8_spec using witness.loadKey
+
+/-- info: 'rind.armv7.rsa_key_pair_from_pkcs8_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_key_pair_from_pkcs8_spec

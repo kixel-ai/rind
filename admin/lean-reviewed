@@ -20,7 +20,7 @@ Rind.Aarch64 MlDsaTables MlDsaVerify MlDsaVerifyFips MlKemApi MlKemCoding MlKemD
 Rind.Aarch64 MlKemKeygen MlKemLayout MlKemPke MlKemPoly MlKemTables P256 P256Agree P256Agreement P256Decompress
 Rind.Aarch64 P256Dispatch P256Ecdsa P256Field P256Signature P384 P384Agreement P384Decompress P384Dispatch P384Ecdsa
 Rind.Aarch64 P384Keygen P384Signature P521 P521Agreement P521Dispatch P521Ecdsa P521Keygen P521Msm P521Signature
-Rind.Aarch64 QuicDispatch Rejection Rng RsaDispatch RsaKey RsaPss RsaPublic S2nBignum S2nCurve25519 Sha Sha3 Sha512
+Rind.Aarch64 QuicDispatch Rejection RsaDispatch RsaKey RsaPss RsaPublic S2nBignum S2nCurve25519 Sha Sha3 Sha512
 Rind.Aarch64 Sha512Context ShaBlocks SignatureBuffer SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types TypesExternal VgHmac
 Rind.Aarch64 X25519Agreement XWing XWingApi
 Rind.Aarch64.Aes Funs FunsExternal Types
@@ -46,8 +46,9 @@ Rind.Armv7 Hkdf Hmac HmacApi HmacDispatch Hpke HpkeConstructors HpkeSetup KeyLoa
 Rind.Armv7 P256Decompress P256Dispatch P256Ecdsa P256Field P256Scalar P256Signature P384Agreement P384Decompress
 Rind.Armv7 P384Dispatch P384Ecdsa P384Field P384Keygen P384Scalar P384Signature P521 P521Agreement P521Dispatch
 Rind.Armv7 P521Ecdsa P521Keygen P521Msm P521Scalar P521Signature Poly1305 Poly1305Encoding
-Rind.Armv7 QuicDispatch Rng RsaDispatch RsaKey RsaPss RsaPublic Sha Sha512 Sha512Context Sha512Entry ShaBlocks
-Rind.Armv7 SignatureBuffer Types TypesExternal VgHmac X25519Agreement
+Rind.Armv7 QuicDispatch RsaDispatch RsaKey RsaLoad RsaPrivKey RsaPrivate RsaPss RsaPublic RsaSign
+Rind.Armv7 RsaSignatureBuffer Sha Sha512 Sha512Context Sha512Entry ShaBlocks SignatureBuffer Types TypesExternal
+Rind.Armv7 VgHmac X25519Agreement
 Rind.Armv7.Aes Funs FunsExternal Types
 Rind.Armv7.ChaCha20 Funs FunsExternal Types
 Rind.Armv7.Curve25519 Funs FunsExternal Types TypesExternal

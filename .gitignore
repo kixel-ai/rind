@@ -656,6 +656,17 @@ proofs/Rind/Armv7/RsaVerify.lean
 proofs/Rind/Armv7/RsaPss.lean
 proofs/Rind/Armv7/RsaKey.lean
 proofs/Rind/Armv7/RsaDispatch.lean
+proofs/Rind/Armv7/RsaExp.lean
+proofs/Rind/Armv7/RsaWindow.lean
+proofs/Rind/Armv7/RsaPrivate.lean
+proofs/Rind/Armv7/RsaPadding.lean
+proofs/Rind/Armv7/RsaPrivKey.lean
+proofs/Rind/Armv7/RsaSign.lean
+proofs/Rind/Armv7/RsaLoad.lean
+proofs/Rind/Armv7/RsaSignatureBuffer.lean
+proofs/Rind/Armv7/Limbs.lean
+proofs/Rind/Armv7/LimbMont.lean
+proofs/Rind/Armv7/LimbWords.lean
 proofs/Rind/Armv7/RsaWitnesses.lean
 proofs/Rind/Armv7/AeadDispatch.lean
 proofs/Rind/Armv7/AeadVec.lean

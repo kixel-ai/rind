@@ -5792,7 +5792,35 @@ translating extract_family armv7 Armv7 Curves \
     --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
     --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P384}' \
     --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P521}'
+# armv7 also signs: private key loading, the CRT and the signature encodings,
+# over the word routines of `low::generic` instead of s2n-bignum's.
 translating extract_family armv7 Armv7 Rsa "${rsa[@]}" \
+    --start-from crate::mid::rsa_priv::RsaPrivateKey::new \
+    --start-from crate::mid::rsa_priv::RsaPrivateKey::private_op \
+    --start-from crate::high::rsa::SigningKey::from_components \
+    --start-from crate::high::rsa::SigningKey::from_pkcs1_der \
+    --start-from crate::high::rsa::SigningKey::from_pkcs8_der \
+    --start-from crate::high::rsa::SigningKey::public_key \
+    --start-from crate::high::rsa::SigningKey::modulus_len_bytes \
+    --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha256 \
+    --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha384 \
+    --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha512 \
+    --start-from crate::high::rsa::SigningKey::sign_pss_sha256 \
+    --start-from crate::high::rsa::SigningKey::sign_pss_sha384 \
+    --start-from crate::high::rsa::SigningKey::sign_pss_sha512 \
+    --start-from '{impl core::convert::AsRef for crate::high::signature::rsa::Signature}' \
+    --include crate::high::signature::Buffer \
+    --include 'crate::high::signature::_::new' \
+    --include 'crate::high::signature::_::as_ref' \
+    --start-from crate::high::signature::Buffer::new \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
+    --opaque crate::high::rsa::private_components \
+    --opaque crate::high::rsa::pkcs8_private_components \
+    --include crate::low::generic::limb32::join \
+    --include crate::low::generic::limb32::limbs \
+    --include crate::low::generic::limb32::mont \
     --include crate::low::generic::rsa_vg \
     --include crate::low::generic::bignum \
     --include crate::low::portable::bignum_eq \
@@ -5983,14 +6011,15 @@ for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispat
     DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Md5 Hmac Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher AesQuic HkdfAes HkdfAead AesGcmApi AesModesApi AesKw Rng Rfc6979 EcdsaDispatch Naf P256Signature \
-    P521Ecdsa P521Signature KeyLoad EcdsaPublicKey EcdsaPanicFree P256Hacl NistAfp MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
+    P521Ecdsa KeyLoad EcdsaPublicKey EcdsaPanicFree P256Hacl NistAfp MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
     Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmState GcmSealer Poly1305Scalar Poly1305Finish ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # P-256 and P-384 take VG's routines as hypotheses (`RunsP256Vg`, `RunsP384Vg`)
 # that `Rind.Aarch64.VgCurveAudit` proves, so these modules import no VG proof.
-for file in P256Agree P256 P256Ecdsa P384Keygen P384Ecdsa P384Signature; do
+# P-521's signing proves its nonce generator, which x86_64's takes as a hypothesis.
+for file in P256Agree P256 P256Ecdsa P384Keygen P384Ecdsa P384Signature P521Signature; do
     sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e '/^\/- BEGIN aarch64$/d; /^END aarch64 -\/$/d' \
         -e 's/^\( *\)-- aarch64: /\1/' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
@@ -6498,6 +6527,19 @@ while read -r source copy; do
 done < <(admin/lean-copies --map)
 sed 's/Armv7/Mcu/g; s/armv7/mcu/g' proofs/Rind/Armv7/Rsa/Borrow.lean >proofs/Rind/Mcu/Rsa/Borrow.lean
 admin/limb32-proof proofs/Rind/Portable/Mont.lean proofs/Rind/Mcu/Mont.lean
+# armv7 runs the same 32-bit routines around its assembly products. It does
+# not compile `mont_mul` or the Karatsuba product under it. The names stay in
+# their own namespace, beside those of the assembly contract's proof.
+limbs7=(-e 's/Rind\.Mcu\.Mont/Rind.Armv7.LimbMont/' -e 's/Mcu/Armv7/g; s/mcu/armv7/g'
+    -e 's/^\(namespace\|end\) rind\.armv7$/&.limb32/')
+sed "${limbs7[@]}" -e "s/^# The MCU's/# armv7's/" proofs/Rind/Mcu/Limbs.lean >proofs/Rind/Armv7/Limbs.lean
+sed "${limbs7[@]}" -e '/^ *-- BEGIN mont_mul$/,/^ *-- END mont_mul$/d' proofs/Rind/Mcu/Mont.lean >proofs/Rind/Armv7/LimbMont.lean
+{
+    printf '%s\n' module 'public import Rind.Armv7.Bignum' 'public import Rind.Armv7.LimbMont' '@[expose] public section' \
+        'open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.armv7.rsa' '' 'namespace rind.armv7.limb32' ''
+    sed -n '/^-- BEGIN limbs$/,/^-- END limbs$/{/^-- /!p}' proofs/Rind/Mcu/RsaMont.lean | sed "${limbs7[@]}"
+    printf '%s\n' 'end rind.armv7.limb32'
+} >proofs/Rind/Armv7/LimbWords.lean
 for dir in Portable Mcu; do
     if [[ $dir == Mcu ]]; then
         sed -e 's/^\( *\)-- mcu: /\1/' \
@@ -6517,7 +6559,11 @@ for dir in Portable Armv7 Mcu; do
         der=(-e '/^ *-- BEGIN lazy DER$/,/^ *-- END lazy DER$/d' -e 's/^\( *\)-- mcu:\( \|$\)/\1/'
             -e 's|/- mcu: \([^/]*\) -/|\1|g' -e 's/Rind\.X86_64\.PanicFree$/Rind.X86_64.RsaPanicFree/')
     fi
+    # Only armv7's private keys read bytes in constant time here.
+    [[ $dir == Armv7 ]] || der+=(-e '/^-- BEGIN secret bytes$/,/^-- END secret bytes$/d')
     for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch "${extra[@]}"; do
+        # armv7's key pairs are over its own private operation, below.
+        [[ $dir/$file != Armv7/RsaDispatch ]] || continue
         sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e '/-- BEGIN rsa_vg/,/-- END rsa_vg/d' -e '/-- BEGIN padding/,/-- END padding/d' "${der[@]}" -e 's/^\( *\)-- portable: /\1/' \
             -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
@@ -6529,7 +6575,7 @@ done
 # AArch64 key loading carries the execution proof alongside the entry
 # guard. Only the public key constructor separates the two.
 for file in RsaPublic RsaWindow RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch RsaPadding RsaOaep RsaPrivate RsaPrivKey RsaSign RsaLoad RsaDer RsaOaepApi RsaOaepLoad; do
-    sed -e "s/low\.x86_64\.mont_exp\.bits/low.posint.window_bits/g" -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- aarch64: /\1/' \
+    sed -e "s/low\.x86_64\.mont_exp\.bits/low.posint.window_bits/g" -e '/-- BEGIN x86_64/,/-- END x86_64/d; /-- BEGIN demont/,/-- END demont/d' -e 's/^\( *\)-- aarch64: /\1/; s| /- armv7: [^/]* -/||g' \
         -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         -e '/^theorem .*: Runs) (/s/low\.entry\.Entry\.assert_held = ok ()/RsaLoadChecks/' \
         -e '/^theorem pub_precompute_spec /s/(hrun : Runs)/(hrun : Runs) (run : RsaPrecomputeExec)/' \
@@ -6538,6 +6584,26 @@ for file in RsaPublic RsaWindow RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDisp
         -e 's/step with pub_precompute_spec hrun /step with pub_precompute_spec hrun h.2 /' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+# armv7 signs with the same private-key arithmetic: aarch64's window over its
+# own masked gather and products, and x86_64's Montgomery-domain exit. It
+# has none of pyca/verified-garbage's `R² mod n`.
+rsa7=(-e 's/^\( *\)-- armv7: /\1/; s|/- armv7: \([^/]*\) -/|\1|g' -e 's/(mont_products _)/(mont_products hc (by omega))/g')
+sed -e '/^ *-- BEGIN aarch64$/,/^ *-- END aarch64$/d' "${rsa7[@]}" -e 's/Aarch64/Armv7/g; s/aarch64/armv7/g' \
+    proofs/Rind/Aarch64/RsaExp.lean >proofs/Rind/Armv7/RsaExp.lean
+for file in RsaWindow RsaPrivate RsaPadding RsaPrivKey RsaSign RsaDispatch RsaLoad; do
+    sed -e "s/low\.x86_64\.mont_exp\.bits/low.posint.window_bits/g" -e '/-- BEGIN x86_64/,/-- END x86_64/d; /-- BEGIN redc64/,/-- END redc64/d; /-- BEGIN 64-bit/,/-- END 64-bit/d; /-- BEGIN equal lengths/,/-- END equal lengths/d; /-- BEGIN padding/,/-- END padding/d' \
+        -e '/^-- aarch64:   step with from_montgomery_spec/d' \
+        "${rsa7[@]}" -e 's/^\( *\)-- aarch64: /\1/' -e 's/^-- portable: //; s/ (hifma : IfmaCheckReturns)//; s/ hifma / /' \
+        -e 's/mont_products p3\.used\.val$/mont_products hc (k := p3.used.val) (by rw [hp3u]; omega)/' \
+        -e 's/^\(public import Rind\.\)X86_64\.SignatureBuffer$/\1Armv7.RsaSignatureBuffer/' -e 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
+done
+# Loading runs Montgomery products, whose NEON check returns.
+sed -i 's/(hheld : low\.entry\.Entry\.assert_held = ok ())/& (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t)/; s/ h hheld / h hheld hc /' \
+    proofs/Rind/Armv7/RsaLoad.lean
+# The RSA family translates its own Buffer, beside the NIST family's.
+sed 's/X86_64\.Funs/Armv7.Rsa.Funs/; s/X86_64/Armv7/g; s/x86_64/armv7/g; s/^\(namespace\|end\) rind\.armv7$/&.rsa/' \
+    proofs/Rind/X86_64/SignatureBuffer.lean >proofs/Rind/Armv7/RsaSignatureBuffer.lean
 # ARMv7 takes the shared DER and component loader fixtures. Its Montgomery
 # contracts and 32-bit slice bounds are checked in Armv7/Rsa/Axioms.
 sed '/-- BEGIN x86_64/,/-- END x86_64/d; /-- BEGIN signing keys/,/-- END signing keys/d
