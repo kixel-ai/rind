@@ -20,21 +20,6 @@ theorem p256Agree (h : Runs) (hc : RunsP256) : hypotheses_of% p256_agree :=
 theorem p384Agree (h : Runs) : hypotheses_of% p384_agree :=
   ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, peer, trivial⟩
 
-private abbrev p521k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey :=
-  ⟨⟨scalarOne 9#usize⟩, ()⟩
-
-private abbrev pk521 : high.agreement.PublicKey :=
-  ⟨high.agreement.ECDH_P521, Array.from (encode 66 p521G) (by decide), 133#usize⟩
-
-theorem p521Public : hypotheses_of% p521_public_key := by
-  refine ⟨⟨.P521 p521k, pk521⟩, 1, ⟨p521k, rfl, by decide, ?_⟩, trivial⟩
-  unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
-  step as ⟨out, hout⟩
-  rw [hout]
-  refine ⟨by decide, by decide, ?_⟩
-  rw [show p521Pow p521G 1 = p521G from rfl]
-  decide
-
 theorem p521Agree (h : Runs) : hypotheses_of% p521_agree :=
   ⟨h, ⟨.P521 p521k, pk521⟩, p521k, rfl, peer, trivial⟩
 
