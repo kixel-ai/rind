@@ -1,11 +1,10 @@
 <h1 align="center">rind-aws-lc-rs</h1>
-<img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-aws-lc-rs)](https://crates.io/crates/rind-aws-lc-rs)
 [![Documentation](https://img.shields.io/docsrs/rind-aws-lc-rs)](https://docs.rs/rind-aws-lc-rs/)
 
 This crate offers [aws-lc-rs](https://github.com/aws/aws-lc-rs) 1.x's API, name for name, for every item [rind](https://github.com/kixel-ai/rind/) backs.
-rind is a fork of [Graviola](https://github.com/ctz/graviola/) whose assembly lives in Rust source, so this needs no C compiler, CMake, or NASM.
+rind's assembly lives in Rust source, so this needs no C compiler, CMake, or NASM.
 
 Pick the change that fits:
 

@@ -467,9 +467,9 @@ step() {
                 run cargo test "${packages[@]}" --locked --doc --profile test-fast
             )
             # A broken or private intra-doc link renders as plain text on
-            # docs.rs. Its dependencies build in check mode, which the tests'
+            # docs.rs, whose cfg this build sets. Its dependencies build in check mode, which the tests'
             # build never shares, so clippy there would only cost.
-            RUSTC_WORKSPACE_WRAPPER='' RUSTDOCFLAGS='--deny warnings' run cargo doc "${libs[@]}" --no-deps --locked --profile test-fast
+            RUSTC_WORKSPACE_WRAPPER='' RUSTDOC="$PWD/sh/rustdoc-docsrs.sh" RUSTDOCFLAGS='--deny warnings' run cargo doc "${libs[@]}" --no-deps --locked --profile test-fast
             ;;
         check:scope)
             # Under the wrapper and warnings `rs` builds rind's tests with,

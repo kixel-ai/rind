@@ -5,10 +5,16 @@ edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.me"
 license = "Apache-2.0 OR ISC OR MIT-0"
-description = "rustls CryptoProvider backed by rind"
+description = "rustls CryptoProvider backed by rind, fast cryptography with proofs in Lean"
+keywords = ["rustls", "tls", "crypto", "quic", "verified"]
 categories = ["network-programming", "cryptography"]
 rust-version.workspace = true
 readme = "README.md"
+
+# Every feature, so docs.rs shows the items each gates, labeled with it.
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [package.metadata.rind]
 role = "adapter"

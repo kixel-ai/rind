@@ -1,6 +1,68 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-#![doc = include_str!("../README.md")]
+//! Fast cryptography for Rust, with proofs in [Lean](https://lean-lang.org/)
+//! from the API down to the assembly. The
+//! [README](https://github.com/kixel-ai/rind#readme) says what is proven and
+//! what is not yet, for each operation and CPU.
+//!
+//! To move a program from ring, aws-lc-rs, or a library above them, see the
+//! [adapters](https://rind.kixel.me/from), which need few or no code changes.
+//!
+//! # Quickstart
+//!
+//! ```
+//! use rind::ecdsa::{KeyPair, PublicKey, sign, verify};
+//!
+//! # fn main() -> Result<(), rind::Error> {
+//! let key_pair = KeyPair::generate(&sign::P256_SHA256_ASN1)?;
+//! let signature = key_pair.sign(b"hello")?;
+//!
+//! // The peer parses the public key for the algorithm it accepts.
+//! let encoded = key_pair.public_key().as_ref();
+//! let public_key = PublicKey::new(&verify::P256_SHA256_ASN1, encoded)?;
+//! public_key.verify(b"hello", signature.as_ref())?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # Modules
+//!
+//! | To | Use |
+//! |---|---|
+//! | Encrypt and authenticate messages | [`aead`], or [`hpke`] to a public key |
+//! | Agree on a secret with a peer | [`agreement`] (X25519, ECDH), [`kem`] (ML-KEM, X-Wing) |
+//! | Sign and verify | [`ed25519`], [`ecdsa`], [`rsa`], [`ml_dsa`], or [`KeyPair`] for any PKCS#8 key |
+//! | Hash, and authenticate with a shared key | [`digest`], [`hmac`] |
+//! | Derive keys | [`hkdf`] from a secret, [`pbkdf2`] from a password |
+//! | Wrap a key with another | [`key_wrap`] |
+//! | Meet a protocol that needs a bare cipher | [`cipher`] |
+//! | Compare secrets, and code them as text | [`constant_time`], [`encoding`] |
+//! | Query the CPU, or hold its timing mode | [`cpu`] |
+//!
+//! # Features
+//!
+//! - `ml-dsa` and `slh-dsa`, both on by default: those signatures' modules and
+//!   their [`KeyPair`] variants. Turn them off where [`KeyPair::from_pkcs8`]
+//!   would link algorithms the program never uses.
+//! - `zeroize`: zeroize's `ZeroizeOnDrop` on each type that wipes itself.
+//!
+//! Every other algorithm is linked only if the program names it.
+//!
+//! # What to expect
+//!
+//! - **`no_std`:** rind needs `alloc`, and `std` only where the target has an
+//!   operating system and a build needs one, which it detects itself.
+//! - **Randomness:** every random byte comes from getrandom 0.4, and no call
+//!   takes a source. A target that getrandom does not support needs
+//!   [a source of its own](https://github.com/kixel-ai/rind/blob/main/docs/randomness.md).
+//! - **Errors:** what caller input can make fail returns an [`Error`], or a
+//!   [`KeyRejected`] for a key, rather than panicking.
+//! - **Wiping:** keys and keyed state are wiped on drop. Messages, digest
+//!   contexts, and copies on the stack or in registers generally are not.
+//! - **Timing on Arm:** rind turns data-independent timing on and off around
+//!   each call that handles a secret. Hold [`cpu::Dit::hold`]'s guard around a
+//!   batch of calls to pay that once. It is not `Send`, so never hold it across
+//!   an `.await` on a multi-threaded runtime.
 #![allow(
     clippy::too_many_arguments,
     reason = "assembly ports and protocol steps take their operands flat, as the specs and C sources do"
@@ -23,6 +85,7 @@
     unused_extern_crates,
     unused_qualifications
 )]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![cfg_attr(target_arch = "xtensa", feature(asm_experimental_arch))]
 // Unit tests run on hosted targets and keep `std`'s prelude.
 #![cfg_attr(not(test), no_std)]
@@ -84,6 +147,11 @@ mod test;
 // vvv Public API
 pub use error::{Error, KeyRejected};
 pub use high::signature::any::{Boxed, KeyPair};
+
+/// Runs the examples in the README, which crates.io shows.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 /// Non-API documentation
 #[cfg(doc)]
@@ -719,7 +787,7 @@ pub mod cpu {
 /// No rind API takes a random source, so [`rand::fill`] is all a caller
 /// needs. It and every draw rind makes itself go through `getrandom::fill`,
 /// so an application supplies rind's randomness through getrandom's backends,
-/// as [Supplying randomness](crate#supplying-randomness) shows.
+/// as [Supplying randomness](https://github.com/kixel-ai/rind#supplying-randomness) shows.
 ///
 /// ```
 /// let mut nonce = [0u8; 16];

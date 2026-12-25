@@ -186,7 +186,7 @@ run = "sh/dispatch.sh task versions"
 # quests it links name gaps that finishing them closes.
 [tests.audit]
 tier = "pr"
-paths = ["ALGORITHMS.md", "docs/audit/overview.md", "Cargo.lock", "rind/Cargo.toml", "**/*.rs", "quest/"]
+paths = ["ALGORITHMS.md", "docs/audit/overview.md", "Cargo.lock", "rind*/Cargo.toml", "rind*/README.md", "README.md", "**/*.rs", "quest/"]
 inputs = [
   ".gitignore",
   "**/.gitignore",
@@ -442,7 +442,7 @@ paths = [
   "Cargo.lock",
   ".config/nextest.toml",
 ]
-inputs = ["flake.nix", "flake.lock", "sh/doctest.sh", "sh/doctest-env.sh"]
+inputs = ["flake.nix", "flake.lock", "sh/doctest.sh", "sh/doctest-env.sh", "sh/rustdoc-docsrs.sh"]
 cache = true
 run = "sh/dispatch.sh task rs-extended"
 

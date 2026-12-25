@@ -1,10 +1,9 @@
 <h1 align="center">rind-rustls</h1>
-<img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-rustls)](https://crates.io/crates/rind-rustls)
 [![Documentation](https://img.shields.io/docsrs/rind-rustls)](https://docs.rs/rind-rustls/)
 
-This crate provides an integration between [rustls](https://github.com/rustls/rustls) and [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
+This crate provides an integration between [rustls](https://github.com/rustls/rustls) and [rind](https://github.com/kixel-ai/rind/), fast cryptography with proofs in Lean.
 
 Its API is rustls's `crypto::aws_lc_rs` provider's, item for item, so
 replacing `rustls::crypto::aws_lc_rs` with `rind_rustls` changes no other code.

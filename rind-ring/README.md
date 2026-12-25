@@ -1,10 +1,9 @@
 <h1 align="center">rind-ring</h1>
-<img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-ring)](https://crates.io/crates/rind-ring)
 [![Documentation](https://img.shields.io/docsrs/rind-ring)](https://docs.rs/rind-ring/)
 
-This crate offers [ring](https://github.com/briansmith/ring) 0.17's API, name for name, backed by [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
+This crate offers [ring](https://github.com/briansmith/ring) 0.17's API, name for name, backed by [rind](https://github.com/kixel-ai/rind/), fast cryptography with proofs in Lean.
 
 Pick the change that fits:
 

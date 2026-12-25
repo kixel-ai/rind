@@ -16,6 +16,9 @@
 # rejects bindgen 0.73.2 paired with syn 3.* in Cargo.lock (rust-bindgen#3448).
 # The same check and fix cover ALGORITHMS.md's source notes, using the
 # overview's pins and the file licenses checked by admin/check-upstream-license.
+# `check` also fails on a published crate whose docs.rs page would hide which
+# items need a feature, or whose README links outside its own folder, which
+# breaks on crates.io and docs.rs.
 # They also cover the proof mark that starts each cell of ALGORITHMS.md's two
 # algorithm tables, which benchmarks/verified.toml's entries for rind decide,
 # matched as admin/bench-report matches them to a host.
@@ -155,6 +158,45 @@ def crates():
             version = versions[0]
         rows.append((name, version))
     return rows
+
+
+def docs_rs_errors(manifest, lib, readme):
+    """What would break a published crate's docs.rs or crates.io page."""
+    if manifest["package"].get("publish", True) in (False, []):
+        return []
+    name = manifest["package"]["name"]
+    errors = []
+    # An implicit feature of an optional dependency counts as one.
+    if any(f != "default" for f in manifest.get("features", {})) or any(
+        isinstance(spec, dict) and spec.get("optional") for spec in manifest.get("dependencies", {}).values()
+    ):
+        docs = manifest["package"].get("metadata", {}).get("docs", {}).get("rs", {})
+        args = docs.get("rustdoc-args", [])
+        if ("--cfg", "docsrs") not in itertools.pairwise(args):
+            errors.append(
+                f'{name}/Cargo.toml has features, so [package.metadata.docs.rs] needs rustdoc-args = ["--cfg", "docsrs"]'
+            )
+        if not re.search(r"^#!\[cfg_attr\(docsrs, feature\(doc_cfg\)\)\]$", lib, re.M):
+            errors.append(f"{name}/src/lib.rs has features to show, so it needs #![cfg_attr(docsrs, feature(doc_cfg))]")
+    errors += [
+        f"{name}/README.md links {link}, which breaks on crates.io and docs.rs; use a full URL"
+        for link in re.findall(r"\]\(<?(\.\./[^)\s>]*)|^\[[^\]]+\]:\s*<?(\.\./[^\s>]*)", readme, re.M)
+        for link in link
+        if link
+    ]
+    return errors
+
+
+def crate_pages():
+    """Each workspace member's manifest, crate root and README."""
+    members = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["members"]
+    for path in sorted(p for m in members for p in ROOT.glob(m)):
+        lib, readme = path / "src/lib.rs", path / "README.md"
+        yield (
+            tomllib.loads((path / "Cargo.toml").read_text(encoding="utf-8")),
+            lib.read_text(encoding="utf-8") if lib.is_file() else "",
+            readme.read_text(encoding="utf-8") if readme.is_file() else "",
+        )
 
 
 def render_pins():
@@ -555,6 +597,8 @@ def main():
                     sys.exit(f"error: docs/audit/overview.md links {link}, which is finished; say what changed")
             if errors := bindgen_syn_errors(load_lock()):
                 sys.exit("\n".join(errors))
+            if errors := [e for page in crate_pages() for e in docs_rs_errors(*page)]:
+                sys.exit("\n".join(f"error: {e}" for e in errors))
         case ["unsafe"]:
             for area, n in unsafe_counts().items():
                 print(f"{n:6}  {area}")

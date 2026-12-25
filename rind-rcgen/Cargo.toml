@@ -5,7 +5,8 @@ edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.me"
 license = "Apache-2.0 OR ISC OR MIT-0"
-description = "rcgen KeyPair backed by rind"
+description = "rcgen KeyPair backed by rind, fast cryptography with proofs in Lean"
+keywords = ["rcgen", "certificate", "x509", "crypto", "verified"]
 categories = ["cryptography"]
 rust-version.workspace = true
 readme = "README.md"
@@ -13,6 +14,7 @@ readme = "README.md"
 # Every feature, so docs.rs shows the items each gates, labeled with it.
 [package.metadata.docs.rs]
 all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [package.metadata.rind]
 role = "adapter"

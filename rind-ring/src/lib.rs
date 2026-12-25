@@ -2,6 +2,7 @@
 // ring's API has these shapes, which a drop-in keeps.
 #![allow(clippy::len_without_is_empty, clippy::new_without_default)]
 #![warn(missing_docs, unreachable_pub)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 // Unit tests keep std's prelude; `sh/dispatch.sh`'s nostd module builds the
 // library on a target without std.
 #![cfg_attr(not(test), no_std)]

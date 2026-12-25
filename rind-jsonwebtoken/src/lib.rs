@@ -5,7 +5,8 @@
     clippy::allow_attributes_without_reason,
     clippy::indexing_slicing,
     clippy::panic,
-    clippy::unwrap_used
+    clippy::unwrap_used,
+    missing_docs
 )]
 #![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 use jsonwebtoken::crypto::{CryptoProvider, JwtSigner, JwtVerifier, KeyUtils};

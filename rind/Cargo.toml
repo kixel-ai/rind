@@ -10,11 +10,14 @@ description = "Fast, formally verified cryptography"
 keywords = ["crypto", "tls", "quic", "post-quantum", "verified"]
 categories = ["network-programming", "cryptography"]
 rust-version.workspace = true
+# The seeds of failures the property tests once found, for this repository's runs.
+exclude = ["proptest-regressions/**"]
 
 # One target per backend: x86_64, aarch64, and i686 for the portable one.
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "i686-unknown-linux-gnu"]
 features = ["zeroize"]
+rustdoc-args = ["--cfg", "docsrs"]
 
 [package.metadata.rind]
 role = "core"

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests admin/audit's proof marks, `unsafe` counts and Cargo.lock guard.
+"""Tests admin/audit's proof marks, `unsafe` counts, Cargo.lock guard and
+docs.rs checks.
 
 Usage: admin/audit-test
 """
@@ -93,6 +94,53 @@ class BindgenSynGuardTests(unittest.TestCase):
         )
         self.assertEqual(errors, [])
         self.assertEqual(audit.bindgen_syn_errors(audit.load_lock()), [])
+
+
+class DocsRsTests(unittest.TestCase):
+    CFG = "#![cfg_attr(docsrs, feature(doc_cfg))]\n"
+    DOCS = {"docs": {"rs": {"rustdoc-args": ["--cfg", "docsrs"]}}}
+
+    def errors(self, lib=CFG, readme="", metadata=DOCS, **manifest):
+        package = {"name": "k", "metadata": metadata, **manifest.pop("package", {})}
+        return audit.docs_rs_errors({"package": package, **manifest}, lib, readme)
+
+    def test_a_crate_with_features_must_show_them(self):
+        for manifest in [
+            {"features": {"extra": []}},
+            {"dependencies": {"zeroize": {"version": "1", "optional": True}}},
+        ]:
+            with self.subTest(manifest=manifest):
+                self.assertEqual(self.errors(**manifest), [])
+                (error,) = self.errors(metadata={}, **manifest)
+                self.assertIn("rustdoc-args", error)
+                (error,) = self.errors(metadata={"docs": {"rs": {"rustdoc-args": ["--cfg", "other", "docsrs"]}}}, **manifest)
+                self.assertIn("rustdoc-args", error)
+                (error,) = self.errors(lib="// " + self.CFG, **manifest)
+                self.assertIn("doc_cfg", error)
+
+    def test_a_crate_without_features_needs_neither(self):
+        for manifest in [{}, {"features": {"default": []}}, {"dependencies": {"rind": {"path": "../rind"}}}]:
+            with self.subTest(manifest=manifest):
+                self.assertEqual(self.errors(lib="", metadata={}, **manifest), [])
+
+    def test_a_readme_must_not_link_outside_its_crate(self):
+        for readme in ["see [it](../docs/x.md).", "[a](b.md) [it](<../x>)", "[it]: ../docs/x.md"]:
+            with self.subTest(readme=readme):
+                (error,) = self.errors(readme=readme)
+                self.assertIn("../", error)
+        self.assertEqual(self.errors(readme="[it](https://a.b/../c) and `../rind`, [d](docs/x.md)"), [])
+
+    def test_an_unpublished_crate_is_exempt(self):
+        for publish in (False, []):
+            with self.subTest(publish=publish):
+                self.assertEqual(
+                    self.errors(lib="", readme="[it](../x)", metadata={}, features={"f": []}, package={"publish": publish}), []
+                )
+
+    def test_the_workspace_passes(self):
+        pages = list(audit.crate_pages())
+        self.assertGreaterEqual(sum(m["package"].get("publish", True) is not False for m, _, _ in pages), 9)
+        self.assertEqual([e for page in pages for e in audit.docs_rs_errors(*page)], [])
 
 
 class MarksTests(unittest.TestCase):
