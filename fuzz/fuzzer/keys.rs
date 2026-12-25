@@ -1,12 +1,12 @@
 #![no_main]
 
-//! Every public key loader against aws-lc-rs's, aws-lc's own for X25519
-//! PKCS#8, which aws-lc-rs does not expose, or RustCrypto's for all twelve
-//! SLH-DSA sets, which aws-lc lacks: the first byte picks the loader and the rest is its
-//! input. Both must accept and refuse alike, except where an [`Expect`] names
-//! a difference by design, and every key rind loads must re-encode to input
-//! both load again as the same key. `rind::KeyPair::from_pkcs8`, which no
-//! other library has, is checked against each type's own loader instead.
+//! Every public key loader against aws-lc-rs's, or aws-lc's own for X25519
+//! PKCS#8, which aws-lc-rs does not expose: the first byte picks the loader
+//! and the rest is its input. Both must accept and refuse alike, except where
+//! an [`Expect`] names a difference by design, and every key rind loads must
+//! re-encode to input both load again as the same key.
+//! `rind::KeyPair::from_pkcs8`, which no other library has, is checked against
+//! each type's own loader instead.
 //!
 //! RustCrypto, which shares no code with rind, reads each key rind loads, or
 //! its re-encoding, as the same key: its `pkcs8` and NIST curves the EC,
@@ -16,7 +16,6 @@
 //! each public key from its private key.
 
 use std::marker::PhantomData;
-use std::sync::Mutex;
 
 use aws_lc_rs::agreement::ParsedPublicKeyFormat as Format;
 use aws_lc_rs::encoding::{AsBigEndian, AsDer};
@@ -29,11 +28,6 @@ use libfuzzer_sys::fuzz_target;
 use rind::agreement as ours_ecdh;
 use rind::kem as our_kem;
 use rind::ml_dsa::{MlDsa44, MlDsa65, MlDsa87, ParameterSet};
-use rind::slh_dsa::{
-    self as our_slh_dsa, SlhDsaSha2_128f, SlhDsaSha2_128s, SlhDsaSha2_192f, SlhDsaSha2_192s,
-    SlhDsaSha2_256f, SlhDsaSha2_256s, SlhDsaShake128f, SlhDsaShake128s, SlhDsaShake192f,
-    SlhDsaShake192s, SlhDsaShake256f, SlhDsaShake256s,
-};
 use rind::{ecdsa, ed25519, ml_dsa, rsa as our_rsa};
 
 mod der;
@@ -113,59 +107,15 @@ fuzz_target!(|data: &[u8]| {
         52 => ml_dsa_spki::<MlDsa44>(&MLDSA_44, input),
         53 => ml_dsa_spki::<MlDsa65>(&MLDSA_65, input),
         54 => ml_dsa_spki::<MlDsa87>(&MLDSA_87, input),
-        55 => slh_dsa_pkcs8::<SlhDsaSha2_128s, slh_dsa::Sha2_128s>(input),
-        56 => slh_dsa_pkcs8::<SlhDsaShake128f, slh_dsa::Shake128f>(input),
-        57 => slh_dsa_public::<SlhDsaSha2_128s, slh_dsa::Sha2_128s>(input),
-        58 => slh_dsa_public::<SlhDsaShake128f, slh_dsa::Shake128f>(input),
-        59 => slh_dsa_spki::<SlhDsaSha2_128s, slh_dsa::Sha2_128s>(input),
-        60 => slh_dsa_spki::<SlhDsaShake128f, slh_dsa::Shake128f>(input),
+        // Each loader keeps its number, since the corpus holds inputs under it.
         61 => any_pkcs8(input),
-        // The other ten SLH-DSA sets, after the loaders above, so the
-        // corpus keeps their numbers.
-        62..=91 => slh_dsa_rest(loader - 62, input),
-        // Signing under a fuzzer-chosen message and context,
-        // after the loaders above so that the corpus keeps their numbers.
+        // Signing under a fuzzer-chosen message and context.
         92 => ml_dsa_sign::<MlDsa44>(&MLDSA_44, input),
         93 => ml_dsa_sign::<MlDsa65>(&MLDSA_65, input),
         94 => ml_dsa_sign::<MlDsa87>(&MLDSA_87, input),
-        // Only the fast `f` sets: a signature in one of the `s` sets takes
-        // seconds.
-        95 => slh_dsa_sign::<SlhDsaSha2_128f, slh_dsa::Sha2_128f, 16>(input),
-        96 => slh_dsa_sign::<SlhDsaSha2_192f, slh_dsa::Sha2_192f, 24>(input),
-        97 => slh_dsa_sign::<SlhDsaSha2_256f, slh_dsa::Sha2_256f, 32>(input),
-        98 => slh_dsa_sign::<SlhDsaShake128f, slh_dsa::Shake128f, 16>(input),
-        99 => slh_dsa_sign::<SlhDsaShake192f, slh_dsa::Shake192f, 24>(input),
-        100 => slh_dsa_sign::<SlhDsaShake256f, slh_dsa::Shake256f, 32>(input),
         _ => {}
     }
 });
-
-/// The `index`th loader of the SLH-DSA sets 55 to 60 leave out, three per
-/// set: PKCS#8, the bare public key, and `SubjectPublicKeyInfo`.
-fn slh_dsa_rest(index: u8, input: &[u8]) {
-    macro_rules! sets {
-        ($(($ours:ident, $theirs:ident)),*) => {{
-            let loaders: &[[fn(&[u8]); 3]] = &[$([
-                slh_dsa_pkcs8::<$ours, slh_dsa::$theirs>,
-                slh_dsa_public::<$ours, slh_dsa::$theirs>,
-                slh_dsa_spki::<$ours, slh_dsa::$theirs>,
-            ]),*];
-            loaders[usize::from(index / 3)][usize::from(index % 3)](input)
-        }};
-    }
-    sets!(
-        (SlhDsaSha2_128f, Sha2_128f),
-        (SlhDsaSha2_192s, Sha2_192s),
-        (SlhDsaSha2_192f, Sha2_192f),
-        (SlhDsaSha2_256s, Sha2_256s),
-        (SlhDsaSha2_256f, Sha2_256f),
-        (SlhDsaShake128s, Shake128s),
-        (SlhDsaShake192s, Shake192s),
-        (SlhDsaShake192f, Shake192f),
-        (SlhDsaShake256s, Shake256s),
-        (SlhDsaShake256f, Shake256f)
-    )
-}
 
 /// One curve's algorithms on each side, and its scalar's length.
 struct Curve {
@@ -462,15 +412,6 @@ fn agree<A, B, E: std::fmt::Debug>(
             "rind took an input aws-lc-rs refused: {theirs:?}"
         ),
     }
-}
-
-/// Whether the PKCS#8 document `input` is version 2 with no `publicKey`.
-fn pkcs8_v2_without_public_key(input: &[u8]) -> bool {
-    let Some(contents) = sequence(input) else {
-        return false;
-    };
-    let mut fields = elements(contents);
-    fields.next() == Some((0x02, &[1][..])) && !fields.any(|(tag, _)| tag == 0x81)
 }
 
 /// Whether `point` is in X9.62's hybrid form, which aws-lc-rs and rind take
@@ -1327,72 +1268,6 @@ fn ml_dsa_sign<P: ParameterSet>(set: &MlDsa, input: &[u8]) {
     }
 }
 
-/// `SK.seed || SK.prf || PK.seed || context length || context || message`.
-/// Each seed is `N` bytes and the context length is a little-endian u16.
-/// RustCrypto derives a key from the seeds, which rind loads, and each
-/// verifies what the other signs.
-fn slh_dsa_sign<P: our_slh_dsa::ParameterSet, R: slh_dsa::ParameterSet, const N: usize>(
-    input: &[u8],
-) {
-    use pkcs8::EncodePrivateKey;
-    let Some((seeds, rest)) = input.split_at_checked(3 * N) else {
-        return;
-    };
-    let Some((len, rest)) = rest.split_first_chunk::<2>() else {
-        return;
-    };
-    let (context, message) = rest.split_at(usize::from(u16::from_le_bytes(*len)).min(rest.len()));
-    let overlong = context.len() > 255;
-    // A context rejected for length leaves the replay's signing case available.
-    let kind = if overlong {
-        "overlong context"
-    } else {
-        "message"
-    };
-    if !sign_once::<P>(kind) {
-        return;
-    }
-    let (sk_seed, rest) = seeds.split_at(N);
-    let (sk_prf, pk_seed) = rest.split_at(N);
-    let theirs = slh_dsa::SigningKey::<R>::slh_keygen_internal(sk_seed, sk_prf, pk_seed);
-    let ours =
-        our_slh_dsa::KeyPair::<P>::from_pkcs8(theirs.to_pkcs8_der().unwrap().as_bytes()).unwrap();
-    let public = ours.public_key();
-    assert_eq!(public.as_ref(), theirs.as_ref().to_bytes().as_slice());
-
-    let signature = ours.sign(context, message);
-    let theirs_signature = theirs.try_sign_with_context(message, context, None);
-    if overlong {
-        assert_eq!(signature.err(), Some(rind::Error::WrongLength));
-        assert!(theirs_signature.is_err());
-        return;
-    }
-    let signature = signature.unwrap();
-    let their_view = slh_dsa::Signature::<R>::try_from(signature.as_ref()).unwrap();
-    theirs
-        .as_ref()
-        .try_verify_with_context(message, context, &their_view)
-        .unwrap();
-    let signature = theirs_signature.unwrap().to_bytes();
-    public.verify(context, message, &signature).unwrap();
-
-    // A signature binds its message, its context, and every byte of itself.
-    let mut flipped = signature.to_vec();
-    let at = message.len() % flipped.len();
-    flipped[at] ^= 1;
-    assert!(public.verify(context, message, &flipped).is_err());
-    assert!(
-        public
-            .verify(context, &[message, &[0]].concat(), &signature)
-            .is_err()
-    );
-    assert!(
-        public
-            .verify(&[context, &[0]].concat(), message, &signature)
-            .is_err()
-    );
-}
-
 fn ml_dsa_public<P: ParameterSet>(set: &MlDsa, input: &[u8]) {
     let ours = ml_dsa::PublicKey::<P>::new(input);
     let theirs = theirs::ParsedPublicKey::new(set.theirs_verify, input);
@@ -1430,106 +1305,6 @@ fn ml_dsa_spki<P: ParameterSet>(set: &MlDsa, input: &[u8]) {
     ml_dsa_public::<P>(set, ours.as_ref());
 }
 
-fn slh_dsa_pkcs8<P: our_slh_dsa::ParameterSet, R: slh_dsa::ParameterSet>(input: &[u8]) {
-    use pkcs8::{DecodePrivateKey, EncodePrivateKey};
-    use slh_dsa::signature::Verifier;
-    let ours = our_slh_dsa::KeyPair::<P>::from_pkcs8(input);
-    // RustCrypto refuses a version 2 document without its public key, which
-    // RFC 5958 allows and rind takes, so it reads rind's version 1 export of
-    // that key instead.
-    let theirs = match &ours {
-        Ok(ours) if pkcs8_v2_without_public_key(input) => {
-            slh_dsa::SigningKey::<R>::from_pkcs8_der(ours.to_pkcs8().as_ref())
-        }
-        _ => slh_dsa::SigningKey::<R>::from_pkcs8_der(input),
-    };
-    // RustCrypto takes what rind refuses: a `PK.root` that the seeds do not
-    // make, a version 2 document's public key, and attributes.
-    agree(&ours, &theirs, Expect::Stricter);
-    let Ok(ours) = ours else {
-        return;
-    };
-    let theirs = theirs.unwrap();
-    let public = ours.public_key();
-    assert_eq!(public.as_ref(), theirs.as_ref().to_bytes().as_slice());
-
-    // Both write the same version 1 document, which loads again as the same
-    // key.
-    let pkcs8 = ours.to_pkcs8();
-    assert_eq!(pkcs8.as_ref(), theirs.to_pkcs8_der().unwrap().as_bytes());
-    let again = our_slh_dsa::KeyPair::<P>::from_pkcs8(pkcs8.as_ref()).unwrap();
-    assert_eq!(again.public_key().as_ref(), public.as_ref());
-
-    // Each verifies what the other signs. A signature costs seconds natively
-    // and most of a minute under SDE, and the corpus keeps dozens of keys of
-    // one set, so each tier of fuzz.yml's SDE replay spent its hour signing.
-    // sh/fuzz-replay.sh asks every replay to sign only the first key of each
-    // set; the fuzzing runs sign every key.
-    if sign::<P>() {
-        let message = b"rind";
-        let signature = ours.sign(&[], message).unwrap();
-        let signature = slh_dsa::Signature::<R>::try_from(signature.as_ref()).unwrap();
-        theirs.as_ref().verify(message, &signature).unwrap();
-        let signature = theirs.try_sign_with_context(message, b"", None).unwrap();
-        public.verify(&[], message, &signature.to_bytes()).unwrap();
-    }
-
-    slh_dsa_public::<P, R>(public.as_ref());
-    slh_dsa_spki::<P, R>(public.to_spki().as_ref());
-}
-
-/// Whether to sign with this key: always, unless `RIND_FUZZ_SIGN_ONCE` limits
-/// the process to the first key of each parameter set `P`.
-fn sign<P>() -> bool {
-    sign_once::<P>("pkcs8")
-}
-
-/// [`sign`] for one `kind` of arm, so that an arm that signs a fuzzer-chosen
-/// message does not spend the once the PKCS#8 arm of the same set took.
-fn sign_once<P>(kind: &'static str) -> bool {
-    static SEEN: Mutex<Vec<(&str, &str)>> = Mutex::new(Vec::new());
-    if std::env::var_os("RIND_FUZZ_SIGN_ONCE").is_none() {
-        return true;
-    }
-    let name = (kind, std::any::type_name::<P>());
-    let mut seen = SEEN.lock().unwrap();
-    let first = !seen.contains(&name);
-    if first {
-        seen.push(name);
-    }
-    first
-}
-
-fn slh_dsa_public<P: our_slh_dsa::ParameterSet, R: slh_dsa::ParameterSet>(input: &[u8]) {
-    use pkcs8::EncodePublicKey;
-    let ours = our_slh_dsa::PublicKey::<P>::new(input);
-    let theirs = slh_dsa::VerifyingKey::<R>::try_from(input);
-    agree(&ours, &theirs, Expect::Agree);
-    let Ok(ours) = ours else {
-        return;
-    };
-    assert_eq!(ours.as_ref(), input);
-    let spki = theirs.unwrap().to_public_key_der().unwrap();
-    assert_eq!(ours.to_spki().as_ref(), spki.as_bytes());
-}
-
-fn slh_dsa_spki<P: our_slh_dsa::ParameterSet, R: slh_dsa::ParameterSet>(input: &[u8]) {
-    use pkcs8::DecodePublicKey;
-    let ours = our_slh_dsa::PublicKey::<P>::from_spki(input);
-    let theirs = slh_dsa::VerifyingKey::<R>::from_public_key_der(input);
-    // RustCrypto checks only the OID, so it takes algorithm parameters RFC
-    // 9909 says are absent.
-    agree(&ours, &theirs, Expect::Stricter);
-    let Ok(ours) = ours else {
-        return;
-    };
-    let spki = ours.to_spki();
-    assert_eq!(spki.as_ref(), input);
-    let again = our_slh_dsa::PublicKey::<P>::from_spki(spki.as_ref()).unwrap();
-    assert_eq!(again.as_ref(), ours.as_ref());
-    slh_dsa_public::<P, R>(ours.as_ref());
-}
-
 /// `rind::KeyPair::from_pkcs8` takes a key exactly when one type's own loader
 /// does, as that type, so it adds no acceptance of its own.
 fn any_pkcs8(input: &[u8]) {
@@ -1544,44 +1319,9 @@ fn any_pkcs8(input: &[u8]) {
             MlDsa44(key) => ("ML-DSA-44", key.public_key().as_ref().to_vec()),
             MlDsa65(key) => ("ML-DSA-65", key.public_key().as_ref().to_vec()),
             MlDsa87(key) => ("ML-DSA-87", key.public_key().as_ref().to_vec()),
-            other => slh_dsa_public(other).unwrap_or(("other", format!("{other:?}").into_bytes())),
+            other => ("other", format!("{other:?}").into_bytes()),
         }
     }
-    // A set's own loader refuses another set's OID before it rebuilds a key,
-    // so checking all twelve costs no more than checking one.
-    macro_rules! slh_dsa {
-        ($($set:ident),*) => {
-            fn slh_dsa_public(key: &rind::KeyPair) -> Option<(&'static str, Vec<u8>)> {
-                match key {
-                    $(rind::KeyPair::$set(key) => {
-                        Some((stringify!($set), key.public_key().as_ref().to_vec()))
-                    })*
-                    _ => None,
-                }
-            }
-            fn slh_dsa_own(input: &[u8]) -> [(&'static str, Result<Vec<u8>, rind::Error>); 12] {
-                [$((
-                    stringify!($set),
-                    our_slh_dsa::KeyPair::<our_slh_dsa::$set>::from_pkcs8(input)
-                        .map(|k| k.public_key().as_ref().to_vec()),
-                )),*]
-            }
-        };
-    }
-    slh_dsa!(
-        SlhDsaSha2_128s,
-        SlhDsaSha2_128f,
-        SlhDsaSha2_192s,
-        SlhDsaSha2_192f,
-        SlhDsaSha2_256s,
-        SlhDsaSha2_256f,
-        SlhDsaShake128s,
-        SlhDsaShake128f,
-        SlhDsaShake192s,
-        SlhDsaShake192f,
-        SlhDsaShake256s,
-        SlhDsaShake256f
-    );
     let ecdsa =
         |alg| ecdsa::KeyPair::from_pkcs8(alg, input).map(|k| k.public_key().as_ref().to_vec());
     let own = [
@@ -1611,7 +1351,6 @@ fn any_pkcs8(input: &[u8]) {
     ];
     let accepted: Vec<_> = own
         .into_iter()
-        .chain(slh_dsa_own(input))
         .filter_map(|(name, key)| Some((name, key.ok()?)))
         .collect();
     match rind::KeyPair::from_pkcs8(input) {

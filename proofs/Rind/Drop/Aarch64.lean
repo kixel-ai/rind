@@ -93,9 +93,9 @@ def Val.clear (bit : Nat) : Val → Option Cond
   | .byte off => if bit < 8 then some (.fact { off, k := 0, is := true, mask := 1 <<< bit }) else none
   | _ => none
 
-/-- Whether this, as a word, is `imm`. -/
-def Val.is (imm : BitVec 12) : Val → Option Cond
-  | .const n => some (.known (n.setWidth 32 == imm.setWidth 32))
+/-- Whether the low `w` bits of this are `imm`. -/
+def Val.is (w : Nat) (imm : BitVec 12) : Val → Option Cond
+  | .const n => some (.known (n.setWidth w == imm.setWidth w))
   | .byte off => if imm.toNat < 256 then some (.fact { off, k := imm.setWidth 8, is := true }) else none
   | _ => none
 
@@ -105,10 +105,10 @@ inductive Flags where
   | known (nzcv : BitVec 4)
   deriving DecidableEq
 
-/-- NZCV after comparing this, as a word, with `imm`. -/
-def Val.flags (imm : BitVec 12) : Val → Option Flags
-  | .const n => some (.known (compared (n.setWidth 32) (imm.setWidth 32)))
-  | v => (v.is imm).map .zero
+/-- NZCV after comparing the low `w` bits of this with `imm`. -/
+def Val.flags (w : Nat) (imm : BitVec 12) : Val → Option Flags
+  | .const n => some (.known (compared (n.setWidth w) (imm.setWidth w)))
+  | v => (v.is w imm).map .zero
 
 /-- Whether NZCV meets the condition `c`. -/
 def Flags.on (c : BitVec 4) : Flags → Option Cond
@@ -176,6 +176,9 @@ def Sym.to (code : List Fun) (sh : Shape) (s : Sym) (name : String) : Option (Ne
   else if name = deallocName then (s.free sh).bind (Sym.back sh (s.regs 30))
   else (code.find? (·.name == name)).map fun f => .go [{ s with fn := f, at' := 0 }]
 
+/-- The byte of the value at `off`, on entry. -/
+def Val.tagged (sh : Shape) (off : Nat) : Val := (sh.tags.lookup off).elim (.byte off) fun k => .const (k.setWidth 64)
+
 /-- The `n` bytes `off` past where `v` points, one or eight: a static table's
 first quadword, zero, or what they were on entry. -/
 def Sym.load (sh : Shape) (s : Sym) (v : Val) (off n : Nat) : Option Val := do
@@ -185,8 +188,8 @@ def Sym.load (sh : Shape) (s : Sym) (v : Val) (off n : Nat) : Option Val := do
   | none =>
     match ← sh.read s.toTrace b (o + off) n, n, b with
     | true, _, _ => some (.const 0)
-    | false, 8, b => some (.ptr (b ++ [o + off]) 0)
-    | false, 1, [] => some ((sh.tags.lookup (o + off)).elim (.byte (o + off)) fun k => .const (k.setWidth 64))
+    | false, 8, b => some (if b = [] ∧ sh.low (o + off) then .tagged sh (o + off) else .ptr (b ++ [o + off]) 0)
+    | false, 1, [] => some (.tagged sh (o + off))
     | _, _, _ => none
 
 /-- A store of `n` zero bytes `off` past where `v` points. -/
@@ -303,7 +306,12 @@ def step (code : List Fun) (sh : Shape) (room : Nat) (s : Sym) : Option (Next Sy
       | none => none
     -- cmp wn, #imm
     | some (.subsImm 31 n imm 0 1 1 0) =>
-      match (s.regs n.toNat).flags imm with
+      match (s.regs n.toNat).flags 32 imm with
+      | some f => if n = 31 then none else on { s with flags := some f }
+      | none => none
+    -- cmp xn, #imm
+    | some (.subsImm 31 n imm 0 1 1 1) =>
+      match (s.regs n.toNat).flags 64 imm with
       | some f => if n = 31 then none else on { s with flags := some f }
       | none => none
     -- csel xd, xn, xzr, eq
@@ -323,6 +331,11 @@ def step (code : List Fun) (sh : Shape) (room : Nat) (s : Sym) : Option (Next Sy
     | some (.cbz t off 0 1) =>
       match (s.regs t.toNat).zero with
       | some c => if t = 31 ∨ off.msb = true then none else some (s.fork c off.toNat 1)
+      | none => none
+    -- cbnz xt, #off
+    | some (.cbnz t off 1 1) =>
+      match (s.regs t.toNat).zero with
+      | some c => if t = 31 ∨ off.msb = true then none else some (s.fork c 1 off.toNat)
       | none => none
     -- tbz wt, #bit, #off
     | some (.tbz t off bit 0 0) =>
@@ -389,9 +402,10 @@ theorem Statics.none {im : Image} {code : List Fun} {a : Machine} {sh : Shape} {
   tables _ _ h := by rw [tables] at h; cases h
   jumps f hf _ _ h := by rw [jumps f hf] at h; cases h
 
-/-- Code that uses no stack and frees nothing needs nothing of its caller. -/
-theorem Ready.leaf {a : Machine} {size : Nat} (h : size < 2 ^ 64) : Ready a { size } .none (fun _ => False) 0 where
-  aligned h := by simp at h
+/-- Code that uses no stack and frees nothing needs nothing of its caller but the value. -/
+theorem Ready.leaf {a : Machine} {e : Enum} (h : e.size < 2 ^ 64) (valid : e.Valid a.mem (a.x 0)) :
+    Ready a e.any .none (fun _ => False) 0 where
+  aligned h := by simp [Enum.any] at h
   owns.size := h
   owns.live := by
     rintro c (h | ⟨_, h, _⟩)
@@ -403,7 +417,7 @@ theorem Ready.leaf {a : Machine} {size : Nat} (h : size < 2 ^ 64) : Ready a { si
   owns.clear _ h := nomatch h.mem
   owns.value _ _ := Nat.not_lt_zero _
   owns.spared _ _ := nofun
-  owns.tags _ _ h := nomatch h
+  owns.tags := valid
 
 /-- What `x` is if `v` says what it holds, on a path from `a`. -/
 def Val.Holds (im : Image) (code : List Fun) (a : Machine) : Val → BitVec 64 → Prop
@@ -451,14 +465,14 @@ theorem Val.Holds.clear {x : BitVec 64} {c : Cond} {bit : Nat} : ∀ {v : Val}, 
     rw [show x = _ from h]
     exact bits _ ⟨bit, lt⟩
 
-theorem Val.Holds.is {x : BitVec 64} {c : Cond} {imm : BitVec 12} : ∀ {v : Val}, v.Holds im code a x → v.is imm = some c →
-    c.Is a.mem (a.x 0) (x.setWidth 32 == imm.setWidth 32)
-  | .const _, h, e => by cases e; exact congrArg (fun y : BitVec 64 => y.setWidth 32 == imm.setWidth 32) (Eq.symm h)
+theorem Val.Holds.is {x : BitVec 64} {c : Cond} {w : Nat} (word : 32 ≤ w) {imm : BitVec 12} :
+    ∀ {v : Val}, v.Holds im code a x → v.is w imm = some c → c.Is a.mem (a.x 0) (x.setWidth w == imm.setWidth w)
+  | .const _, h, e => by cases e; exact congrArg (fun y : BitVec 64 => y.setWidth w == imm.setWidth w) (Eq.symm h)
   | .byte off, h, e => by
     simp only [Val.is] at e
     split at e <;> cases e
     next lt =>
-    rw [show x = _ from h, byte_eq _ _ lt]
+    rw [show x = _ from h, byte_eq word _ _ lt]
     exact (Fact.on_byte ..).trans (beq_true _)
 
 /-- What the flags are if `f` says so. -/
@@ -466,14 +480,14 @@ def Flags.Holds (a : Machine) (nzcv : BitVec 4) : Flags → Prop
   | .zero c => c.Is a.mem (a.x 0) (holds 0 nzcv)
   | .known f => nzcv = f
 
-theorem Val.Holds.flags {x : BitVec 64} {f : Flags} {imm : BitVec 12} {v : Val} (h : v.Holds im code a x)
-    (e : v.flags imm = some f) : f.Holds a (compared (x.setWidth 32) (imm.setWidth 32)) := by
+theorem Val.Holds.flags {x : BitVec 64} {f : Flags} {w : Nat} (word : 32 ≤ w) {imm : BitVec 12} {v : Val}
+    (h : v.Holds im code a x) (e : v.flags w imm = some f) : f.Holds a (compared (x.setWidth w) (imm.setWidth w)) := by
   unfold Val.flags at e
   split at e
-  · cases e; exact congrArg (fun y : BitVec 64 => compared (y.setWidth 32) (imm.setWidth 32)) h
+  · cases e; exact congrArg (fun y : BitVec 64 => compared (y.setWidth w) (imm.setWidth w)) h
   · obtain ⟨c, is, rfl⟩ := Option.map_eq_some_iff.mp e
     simp only [Flags.Holds, compared_zero]
-    exact h.is is
+    exact h.is word is
 
 theorem Flags.Holds.on {nzcv c : BitVec 4} {f : Flags} {q : Cond} (h : f.Holds a nzcv) (e : f.on c = some q) :
     q.Is a.mem (a.x 0) (holds c nzcv) := by
@@ -587,6 +601,14 @@ theorem Rel.store (r : Rel im code a sh env rest room s b) (ready : Ready a sh e
     trace := r.trace.write ready.owns fun x hx =>
       Mem.write_apply fun h => hx (slot_below fits at'.1 (by omega) h) }
 
+/-- A byte of the value. -/
+theorem Rel.tagged (ready : Ready a sh env rest room) {off : Nat} {x : BitVec 64}
+    (is : x = (a.mem (a.x 0 + BitVec.ofNat 64 off)).setWidth 64) : (Val.tagged sh off).Holds im code a x := by
+  unfold Val.tagged
+  cases tag : sh.tags.lookup off with
+  | none => exact is
+  | some k => exact is.trans (congrArg (BitVec.setWidth 64) (ready.owns.tags _ _ (lookup_mem tag)))
+
 /-- What the value or a block of it holds where `v` points. -/
 theorem Rel.load (r : Rel im code a sh env rest room s b) (ready : Ready a sh env rest room)
     (statics : Statics im code a sh env rest room) {v u : Val} {x : BitVec 64}
@@ -611,7 +633,14 @@ theorem Rel.load (r : Rel im code a sh env rest room s b) (ready : Ready a sh en
     have quad := r.trace.quad ready.owns read
     split at h
     · cases h; exact quad
-    · cases h; exact quad.trans (BitVec.add_zero _).symm
+    · cases h
+      split
+      · next is =>
+        obtain ⟨rfl, low⟩ := is
+        refine Rel.tagged ready (quad.trans (BitVec.eq_of_toNat_eq ?_))
+        rw [start_append, BitVec.toNat_setWidth, Nat.mod_eq_of_lt (by omega)]
+        exact ready.owns.low low (by decide) (by decide)
+      · exact quad.trans (BitVec.add_zero _).symm
     · contradiction
     · cases h
   · rintro rfl
@@ -620,11 +649,7 @@ theorem Rel.load (r : Rel im code a sh env rest room s b) (ready : Ready a sh en
     split at h
     · cases h; rw [byte]; rfl
     · contradiction
-    · cases h
-      rw [byte]
-      cases tag : sh.tags.lookup (o + off) with
-      | none => rfl
-      | some k => exact congrArg (BitVec.setWidth 64) (ready.owns.tags _ _ (lookup_mem tag))
+    · cases h; exact Rel.tagged ready (congrArg _ byte)
     · cases h
 
 /-- Storing zeros there. -/
@@ -1087,7 +1112,17 @@ theorem sound (load : Loaded im code) (frees : Frees im env) (ready : Ready a sh
       next nn =>
       refine next fetch (step_cmp dec nn b) { r with fn := d.fn, pc := pc4, flags := ?_ }
       rintro _ ⟨⟩
-      exact (r.x n.toNat).flags held
+      exact (r.x n.toNat).flags (by decide) held
+    · -- cmp, of a quadword
+      next n imm dec =>
+      split at e <;> try contradiction
+      next c held =>
+      split at e <;> cases e
+      next nn =>
+      refine next fetch (step_cmpX dec nn b) { r with fn := d.fn, pc := pc4, flags := ?_ }
+      rintro _ ⟨⟩
+      have is := (r.x n.toNat).flags (by decide) held
+      rwa [BitVec.setWidth_eq] at is
     · -- csel
       next dd n dec =>
       split at e <;> try contradiction
@@ -1129,6 +1164,17 @@ theorem sound (load : Loaded im code) (frees : Frees im env) (ready : Ready a sh
       by_cases z : b.x t.toNat = 0
       · simp only [z, beq_self_eq_true, ↓reduceIte, branch ok.2]
       · simp only [z, beq_eq_false_iff_ne.mpr z, Bool.false_eq_true, ↓reduceIte, pc4]
+    · -- cbnz
+      next t off dec =>
+      split at e <;> try contradiction
+      next c held =>
+      split at e <;> cases e
+      next ok =>
+      rw [not_or] at ok
+      refine forked d fetch ((r.x _).zero held) ((step_cbnzX dec ok.1 b).trans ?_)
+      by_cases z : b.x t.toNat = 0
+      · simp only [z, beq_self_eq_true, ↓reduceIte, pc4]
+      · simp only [z, beq_eq_false_iff_ne.mpr z, Bool.false_eq_true, ↓reduceIte, branch ok.2]
     · -- tbz
       next t off bit dec =>
       split at e <;> try contradiction
@@ -1280,12 +1326,12 @@ theorem wipes (load : Loaded im code) (frees : Frees im env) {f : Fun} (hf : f �
 `v` returns to its caller with the address of `v`'s payload if the value is of
 that variant, or null if not, and all memory unchanged. -/
 theorem finds_at (load : Loaded im code) (plain : ∀ f ∈ code, f.table = []) {f : Fun} (hf : f ∈ code) {fuel : Nat} {e : Enum} {v : Variant} (size : e.size < 2 ^ 64)
-    (found : (explore (step code { size := e.size } 0) fuel { fn := f }).any (v.found e) = true) (pc : a.pc = im.symbols f.name) :
+    (valid : e.Valid a.mem (a.x 0)) (found : (explore (step code e.any 0) fuel { fn := f }).any (v.found e) = true) (pc : a.pc = im.symbols f.name) :
     ∃ pcs z, im.Runs a pcs z ∧ Returned a z ∧ z.mem = a.mem ∧ z.x 0 = v.payload e a.mem (a.x 0) := by
-  have ready := Ready.leaf (a := a) size
+  have ready := Ready.leaf size valid
   obtain ⟨pcs, z, path, all, ok, d, mem, ends⟩ :=
     runs ((sound load .none ready (.none rfl plain) (by decide)).finds found (.start ready hf pc))
-  obtain ⟨none, is⟩ := Variant.found_payload ok mem ends.trace.facts ends.ret
+  obtain ⟨none, is⟩ := Variant.found_payload ok mem valid ends.trace.facts ends.ret
   refine ⟨pcs, z, path, ends.returned, funext fun x => (ends.trace.mem x (Nat.not_lt_zero _) nofun).trans ?_, is⟩
   rw [none]
   rfl

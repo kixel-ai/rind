@@ -147,10 +147,10 @@ big_endian!(
     u64x9_to_big_endian
 );
 
-/// A byte array of an ML-DSA or SLH-DSA parameter set's length. Not `Array`,
+/// A byte array of an ML-DSA parameter set's length. Not `Array`,
 /// which Aeneas's Lean would resolve to the trait inside `mid::util`: see
 /// UPSTREAM.md, "Aeneas's Lean resolves a Rust item named `Array` to itself".
-#[cfg(any(feature = "ml-dsa", feature = "slh-dsa"))]
+#[cfg(feature = "ml-dsa")]
 pub trait ByteArray:
     Clone
     + core::fmt::Debug
@@ -168,7 +168,7 @@ pub trait ByteArray:
     fn zeroed() -> Self;
 }
 
-#[cfg(any(feature = "ml-dsa", feature = "slh-dsa"))]
+#[cfg(feature = "ml-dsa")]
 impl<const LEN: usize> ByteArray for [u8; LEN] {
     fn zeroed() -> Self {
         [0; LEN]

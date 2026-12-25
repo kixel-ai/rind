@@ -417,9 +417,7 @@ step() {
                 # buffers. rind has no bench or example, so --tests builds all
                 # its targets.
                 run cargo nextest run -p rind -p rind-tests --no-default-features --tests --locked --cargo-profile test-fast -E 'test(high::signature::)'
-                for features in ml-dsa slh-dsa; do
-                    run cargo clippy -p rind --no-default-features --features "$features" --lib --locked --profile test-fast -- --deny warnings
-                done
+                run cargo clippy -p rind --no-default-features --lib --locked --profile test-fast -- --deny warnings
                 # rind's `__ctgrind` hooks, and crabgrind's bindgen build
                 # dependency, which only ctgrind.yml otherwise builds. bindgen
                 # accepts syn and prettyplease releases that don't compile

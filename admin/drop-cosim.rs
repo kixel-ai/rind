@@ -287,12 +287,6 @@ entries! {
     drop_kem_decapsulation_key_bytes_512: rind::kem::DecapsulationKeyBytes<rind::kem::MlKem512>;
     drop_kem_decapsulation_key_bytes_768: rind::kem::DecapsulationKeyBytes<rind::kem::MlKem768>;
     drop_kem_decapsulation_key_bytes_1024: rind::kem::DecapsulationKeyBytes<rind::kem::MlKem1024>;
-    drop_slh_dsa_sha2_128f: rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_128f>;
-    drop_slh_dsa_sha2_192f: rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_192f>;
-    drop_slh_dsa_sha2_256f: rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_256f>;
-    drop_slh_dsa_shake128f: rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake128f>;
-    drop_slh_dsa_shake192f: rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake192f>;
-    drop_slh_dsa_shake256f: rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake256f>;
     drop_hpke_private_key: rind::hpke::PrivateKey;
     drop_boxed_ml_dsa_44: rind::Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>>;
     drop_boxed_ml_dsa_65: rind::Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>>;
@@ -347,10 +341,6 @@ fn ml_dsa<P: rind::ml_dsa::ParameterSet>() -> [rind::ml_dsa::KeyPair<P>; 3] {
             .unwrap();
     }
     [fresh, signed, verified]
-}
-
-fn slh_dsa<P: rind::slh_dsa::ParameterSet>() -> rind::slh_dsa::KeyPair<P> {
-    rind::slh_dsa::KeyPair::<P>::generate().unwrap()
 }
 
 fn agreement(r: &mut Runner) {
@@ -438,24 +428,6 @@ fn signatures(r: &mut Runner) {
         drop_boxed_ml_dsa_87,
         MlDsa87
     );
-
-    macro_rules! slh_dsa {
-        ($($set:ident: $entry:ident,)*) => {$(
-            let key = slh_dsa::<rind::slh_dsa::$set>();
-            entry::drop_pkcs8(r, stringify!($set), key.to_pkcs8());
-            let loaded = rind::slh_dsa::KeyPair::<rind::slh_dsa::$set>::from_pkcs8(key.to_pkcs8().as_ref()).unwrap();
-            entry::$entry(r, "loaded", loaded);
-            entry::$entry(r, "generated", key);
-        )*};
-    }
-    slh_dsa!(
-        SlhDsaSha2_128f: drop_slh_dsa_sha2_128f,
-        SlhDsaSha2_192f: drop_slh_dsa_sha2_192f,
-        SlhDsaSha2_256f: drop_slh_dsa_sha2_256f,
-        SlhDsaShake128f: drop_slh_dsa_shake128f,
-        SlhDsaShake192f: drop_slh_dsa_shake192f,
-        SlhDsaShake256f: drop_slh_dsa_shake256f,
-    );
 }
 
 /// Every variant of `rind::KeyPair` (the ML-DSA ones run with the ML-DSA keys).
@@ -472,67 +444,6 @@ fn key_pair(r: &mut Runner) {
         KeyPair::Ed25519(rind::ed25519::KeyPair::from_pkcs8(ED25519).unwrap()),
     );
     entry::drop_key_pair(r, "rsa", KeyPair::Rsa(rind::Boxed::new(rsa())));
-    use rind::slh_dsa::*;
-    entry::drop_key_pair(
-        r,
-        "slh_dsa_sha2_128s",
-        KeyPair::SlhDsaSha2_128s(slh_dsa::<SlhDsaSha2_128s>()),
-    );
-    entry::drop_key_pair(
-        r,
-        "slh_dsa_sha2_128f",
-        KeyPair::SlhDsaSha2_128f(slh_dsa::<SlhDsaSha2_128f>()),
-    );
-    entry::drop_key_pair(
-        r,
-        "slh_dsa_sha2_192s",
-        KeyPair::SlhDsaSha2_192s(slh_dsa::<SlhDsaSha2_192s>()),
-    );
-    entry::drop_key_pair(
-        r,
-        "slh_dsa_sha2_192f",
-        KeyPair::SlhDsaSha2_192f(slh_dsa::<SlhDsaSha2_192f>()),
-    );
-    entry::drop_key_pair(
-        r,
-        "slh_dsa_sha2_256s",
-        KeyPair::SlhDsaSha2_256s(slh_dsa::<SlhDsaSha2_256s>()),
-    );
-    entry::drop_key_pair(
-        r,
-        "slh_dsa_sha2_256f",
-        KeyPair::SlhDsaSha2_256f(slh_dsa::<SlhDsaSha2_256f>()),
-    );
-    entry::drop_key_pair(
-        r,
-        "slh_dsa_shake128s",
-        KeyPair::SlhDsaShake128s(slh_dsa::<SlhDsaShake128s>()),
-    );
-    entry::drop_key_pair(
-        r,
-        "slh_dsa_shake128f",
-        KeyPair::SlhDsaShake128f(slh_dsa::<SlhDsaShake128f>()),
-    );
-    entry::drop_key_pair(
-        r,
-        "slh_dsa_shake192s",
-        KeyPair::SlhDsaShake192s(slh_dsa::<SlhDsaShake192s>()),
-    );
-    entry::drop_key_pair(
-        r,
-        "slh_dsa_shake192f",
-        KeyPair::SlhDsaShake192f(slh_dsa::<SlhDsaShake192f>()),
-    );
-    entry::drop_key_pair(
-        r,
-        "slh_dsa_shake256s",
-        KeyPair::SlhDsaShake256s(slh_dsa::<SlhDsaShake256s>()),
-    );
-    entry::drop_key_pair(
-        r,
-        "slh_dsa_shake256f",
-        KeyPair::SlhDsaShake256f(slh_dsa::<SlhDsaShake256f>()),
-    );
 }
 
 fn kem(r: &mut Runner) {

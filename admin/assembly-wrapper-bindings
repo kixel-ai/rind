@@ -1029,14 +1029,11 @@ def sha1_arm():
 
 
 def sha256():
-    """Describe SHA-256's block functions and its four-way compression."""
+    """Describe SHA-256's block functions."""
     calls, premises = {}, {}
-    four = "The four slices must contain the same positive number of whole blocks.", [
-        "(hsome : 64 ≤ b0.length)", "(hsame : ∀ b ∈ [b1, b2, b3], b.length / 64 = b0.length / 64)"]
     for file, name, symbol, stack, contract in [
         ("sha256", "compress_nohw", "sha256_block_data_order_nohw", 144, ONE_BLOCK),
         ("sha256", "compress_hw", "sha256_block_data_order_hw", 16, ONE_BLOCK),
-        ("sha256x8", "compress_x4", "sha256_compress_x4", 64, four),
     ]:
         source = (ROOT / f"rind/src/low/aarch64/{file}.rs").read_text()
         module = rust.parse(source, "aarch64")
@@ -1169,12 +1166,8 @@ def inline_blocks(hol, arch):
         *(("MixAdd", "FunsExternal", f"p{bits}{alt}", f"p{bits}_montjmixadd{alt}::p{bits}_montjmixadd{alt}", stack)
           # Six saved registers, then the block's temporaries.
           for bits, stack in ((256, 48 + 192), (384, 48 + 304)) for alt in ("", "_alt")),
-        # The AVX2 rounds align RSP to 32 bytes, then reserve 800.
-        ("Keccak", "SlhDsa.AssemblyExternal", "keccakPermute", "sha3_keccak4x_avx2::permute", 32 + 800),
         *(("Keccak", "KeccakLanesExternal", name, f"sha3_keccak_lanes::{name}", 0)
-          for name in ("permute4", "permute8", "absorb8", "digests4", "digests8", "interleave", "deinterleave")),
-        # The rounds align RSP to 32 bytes, then reserve 2304.
-        ("Sha256x8", "SlhDsa.AssemblyExternal", "sha256x8", "sha256x8::compress", 32 + 2304),
+          for name in ("permute8", "interleave", "deinterleave")),
         ("Compare", "FunsExternal", "compare16", "cpu::ct_compare_16", 0),
         ("Sha256Shaext", "FunsExternal", "shaextCompress", "sha256::sha256_compress_blocks_shaext", 0),
         ("GhashClmul", "AesOps.AssemblyExternal", "hashBlocks", "ghash::hash_blocks", 0),

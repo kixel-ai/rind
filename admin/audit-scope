@@ -25,9 +25,9 @@ from lean_foundations import X86_OBSERVER
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VG = "proofs/verified-garbage/VerifiedGarbage/"
 
-# Signature-scheme code, wherever it sits: ML-DSA and SLH-DSA. ML-KEM is Phase 1,
+# Signature-scheme code, wherever it sits: ML-DSA. ML-KEM is Phase 1,
 # since the default TLS key exchange, X25519MLKEM768, runs it.
-PQ = re.compile(r"(^|/)(mldsa|slhdsa)")
+PQ = re.compile(r"(^|/)mldsa")
 # ML-DSA kernels only signing and verifying run, not key loading.
 PQ_SIGN_ONLY = re.compile(r"mldsa_(decompose|poly_use_hint|polyz_unpack)|mldsa_pointwise\.rs$")
 
@@ -36,13 +36,13 @@ PQ_SIGN_ONLY = re.compile(r"mldsa_(decompose|poly_use_hint|polyz_unpack)|mldsa_p
 # reaches. The Phase 2 ones are reached by no TLS handshake.
 MID_PHASE2 = re.compile(r"^(portable/)?pbkdf2_vg\.rs$")
 HIGH_PHASE2 = re.compile(r"^(pbkdf2|hmac_drbg)(\.rs|/)")
-# The ML-DSA and SLH-DSA keys sit in Phase 1 whole, with the `mid` code that
+# The ML-DSA keys sit in Phase 1 whole, with the `mid` code that
 # expands and checks them, because their `from_pkcs8` loaders are methods inside
 # the files and `rind-rustls` reaches them when any crate in the build turns on
-# rind's `ml-dsa` or `slh-dsa` feature. So are the `low` kernels that loading
+# rind's `ml-dsa` feature. So are the `low` kernels that loading
 # reaches (the transform, reduction, norm check, and sampling ones); the
 # signing- and verifying-only ones stay in Phase 2.
-HIGH_PQ_LOADERS = re.compile(r"^signature/(ml_dsa|slh_dsa)\.rs$")
+HIGH_PQ_LOADERS = re.compile(r"^signature/ml_dsa\.rs$")
 
 # The TLS provider is in Phase 1 and the other adapters in Phase 2.
 OUT = (
@@ -62,7 +62,7 @@ LEAN_MODEL = re.compile(
     # Closed linkage fixes the programs and layouts the per-family ABI rules may trust.
     r"|^proofs/Rind/(?:.*/)?(Aapcs64|Aapcs64Result|Abi|AssemblyAxiom|CallBuffers|CallDesc|CompareBridge|Leakage|Aarch64/Machine|X86_64/Kraken/(?:Block|Call)|(?:Aarch64|X86_64)/Release/\w+|Aarch64/VpaesKeyIs|MemoryBytes|SysV|.*Binding|.*Layout|.*Linked)\.lean$"
     r"|^proofs/Rind/(SymCrypt/|Portable/Keccak\.lean)"
-    r"|^proofs/Rind/Exec/(Aes|AesInverse|AesKw|AesModes|ChaCha|Ed25519|Fips256|Fips512|Gf128|HashSpec|HpkeSpec|Nist|Prelude|Rfc6979|Rsa|S2nChaCha20Poly1305|S2nSha256|S2nSha512|Sha2|Sha3|SlhDsa|Vale)\.lean$"
+    r"|^proofs/Rind/Exec/(Aes|AesInverse|AesKw|AesModes|ChaCha|Ed25519|Fips256|Fips512|Gf128|HashSpec|HpkeSpec|Nist|Prelude|Rfc6979|Rsa|S2nChaCha20Poly1305|S2nSha256|S2nSha512|Sha2|Sha3|Vale)\.lean$"
     # The specs `proofs/Rind` states its theorems against, at its top level.
     r"|^proofs/Rind/(Core|Spec|Bytes|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Sha2|AesInverse|Aes|AesModes"
     r"|AesModesBytes|AesKw|CryptolAesKw|HaclAes|HaclHpke|Rsa|Ed25519|HaclEd25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|HaclP256|AfpSec1|HaclRfc8439|S2nMlKem"
@@ -163,14 +163,14 @@ def classify(f):
         if rest[0] == "mid":
             name = "/".join(rest[1:])
             if PQ.search(name):
-                return "1", "`mid`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders"
+                return "1", "`mid`: ML-DSA keys, for their PKCS#8 loaders"
             if MID_PHASE2.search(name):
                 return "2", "`mid`: KDFs"
             return "1", "`mid`: primitives and constructions"
         if rest[0] == "high":
             name = "/".join(rest[1:])
             if HIGH_PQ_LOADERS.search(name):
-                return "1", "`high`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders"
+                return "1", "`high`: ML-DSA keys, for their PKCS#8 loaders"
             if name == "hpke.rs":
                 return "1", "`high`: HPKE, for `rind-rustls`'s Encrypted ClientHello"
             if HIGH_PHASE2.search(name):

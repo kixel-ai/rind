@@ -606,15 +606,6 @@ why = "Branches on the lengths of the message and the additional data, on how ma
     "[sp, #12]",
     "low/portable/poly1305.rs: matches!(result, error_code::Success), x7",
 ]
-"rind::low::generic::sha256x8::finish_each" = [
-    "r2",
-    "[sp, #12]",
-    "core/src/num/uint_macros.rs:1052 x2",
-    "core/src/slice/mod.rs:2157 x2",
-    "low/generic/blockwise.rs: last[rest.len()] = 0x80;",
-    "low/generic/blockwise.rs: let padded = if rest.len() % N + 1 + L <= N {",
-    "low/generic/blockwise.rs: let start = if tail + 1 + L <= N && message.len() >= N { x3",
-]
 "rind::low::portable::mac_poly1305::digest" = [
     "r1",
     "r3",
@@ -661,14 +652,6 @@ why = "Branches on the lengths of the message and the additional data, on how ma
 "rind::low::generic::chacha20poly1305::cipher" = [
     "a7",
     "low/portable/poly1305.rs: matches!(result, error_code::Success), x7",
-]
-"rind::low::generic::sha256x8::finish_each" = [
-    "a2",
-    "a6",
-    "core/src/num/uint_macros.rs:1052 x2",
-    "core/src/slice/mod.rs:2157",
-    "low/generic/blockwise.rs: last[rest.len()] = 0x80;",
-    "low/generic/blockwise.rs: let padded = if rest.len() % N + 1 + L <= N {",
 ]
 "rind::low::portable::mac_poly1305::digest" = [
     "a1",

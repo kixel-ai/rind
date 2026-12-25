@@ -86,7 +86,7 @@ For Linux x86_64 and aarch64, `admin/prove lean` builds
 [one downstream instantiation](../../admin/drop-glue.rs) of
 `core::ptr::drop_in_place::<T>` per type with optimizations, aborting panics
 and no LTO. The helper exports each target's `size_of::<T>()`. The checked-in
-[certificates](../verified-garbage/RindIsa/Drop.lean) cover all 67 entries,
+[certificates](../verified-garbage/RindIsa/Drop.lean) cover all 61 entries,
 the enum `rind::KeyPair` among them. The table gives each value's size in bytes, excluding
 heap allocations. For the `boxed_*` entries the proof covers the freed block,
 leaving the pointer itself outside the wipe requirement, and for the rest the
@@ -156,12 +156,6 @@ deallocation, except ML-DSA's public expansion (below).
 | `rsa::KeyPair` | `rsa_key_pair` | 12528 | 10472 |
 | `encoding::Sec1` | `sec1` | 336 | 336 |
 | `agreement::SharedSecret` | `secret` | 67 | 67 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_128f>` | `slh_dsa_sha2_128f` | 96 | 96 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_192f>` | `slh_dsa_sha2_192f` | 144 | 144 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_256f>` | `slh_dsa_sha2_256f` | 192 | 192 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake128f>` | `slh_dsa_shake128f` | 96 | 96 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake192f>` | `slh_dsa_shake192f` | 144 | 144 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake256f>` | `slh_dsa_shake256f` | 192 | 192 |
 
 Copies inlined into downstream callers and stack scratch are outside the
 proof.
@@ -202,8 +196,8 @@ blocks it has wiped whole and never touches again. The exceptions:
 
 ### Drops proven on audited ISAs
 
-[Rind.Drop](../Rind/Drop/) proves the certificates of all 67 entries, `rind::KeyPair`
-among them, of the 8 `box_*` frees and of `rind::KeyPair`'s 20 accessors, from the
+[Rind.Drop](../Rind/Drop/) proves the certificates of all 61 entries, `rind::KeyPair`
+among them, of the 8 `box_*` frees and of `rind::KeyPair`'s 8 accessors, from the
 release machine code, on Arm's Sail model (`sail-arm`) and on Kraken.
 
 `drops` says that an entry called at its symbol returns to its caller with every
@@ -259,8 +253,8 @@ payload's offset are the certificate's.
   byte. On aarch64 no AEAD key owns a block, so its drop reads no tag.
   HPKE's and `rind::KeyPair`'s glue is explored once per value of the tags, which
   picks the entry of a jump table and the function a static table holds.
-  `variants_agree` explores every variant's accessor on all 256
-  values of its one-byte tag.
+  `variants_agree` explores every variant's accessor on each of the
+  256 tags that fit a byte, as every valid one does.
 - **Blocks**. [Blocks.lean](../Rind/Drop/Blocks.lean) lists the blocks each value may
   own: where its pointer is, its size, which ML-DSA's and the byte boxes read from
   the value, its alignment, and the tags of an enum that has it.

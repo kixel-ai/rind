@@ -292,16 +292,6 @@ def sha256HwCall (token : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 
     statics := release.sha256.sha256_block_data_order_hw.statics
     onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
-def sha256X4Call (token : low.aarch64.cpu.HaveCryptoExt) (states : Std.Array (Std.Array U32 8#usize) 4#usize)
-    (b0 b1 b2 b3 : Slice U8) (hslices : b0.length + b1.length + b2.length + b3.length < 2 ^ 63) :=
-  CallDesc.call (low.aarch64.sha256x8.compress_x4 token states b0 b1 b2 b3)
-    release.sha256x8.sha256_compress_x4 {
-    args := [(0, .refMut (bytes states)), (1, .ref (bytes b0)), (2, .ref (bytes b1)), (3, .ref (bytes b2)),
-      (4, .ref (bytes b3)), (5, .imm (BitVec.ofNat 64 (b0.length / 64)))]
-    stack := 64
-    statics := release.sha256x8.sha256_compress_x4.statics
-    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
-
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def sha1NohwCall (state : Std.Array U32 5#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
   CallDesc.call (low.aarch64.sha1.compress_nohw state blocks)
@@ -612,9 +602,6 @@ inductive Sha256Linked : {α : Type} → aapcs64.Call α → Prop where
       Sha256Linked (sha256NohwCall state blocks hblocks)
   | sha256Hw (token state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
       Sha256Linked (sha256HwCall token state blocks hblocks)
-  | sha256X4 (token states b0 b1 b2 b3) (hslices : b0.length + b1.length + b2.length + b3.length < 2 ^ 63)
-      (hsome : 64 ≤ b0.length) (hsame : ∀ b ∈ [b1, b2, b3], b.length / 64 = b0.length / 64) :
-      Sha256Linked (sha256X4Call token states b0 b1 b2 b3 hslices)
 
 inductive Sha1Linked : {α : Type} → aapcs64.Call α → Prop where
   | sha1Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
