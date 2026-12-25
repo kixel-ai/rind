@@ -185,7 +185,7 @@ proof, so every state the contract admits runs to its link with the contract's
 postcondition, and states that agree on the public inputs fetch the same
 instructions and access the same addresses.
 [VgRoutines.lean](../Rind/Aarch64/VgRoutines.lean) states this of every
-registered routine, including SHA-512, AES-GCM and ML-KEM. The image must
+registered routine, including SHA-512 and ML-KEM. The image must
 supply the words, alignment NOPs, relocated or relaxed address pairs, direct
 CALL26 targets and tables. Dispatch alternatives share one BLR.
 
@@ -360,7 +360,7 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
-The AArch64 inventory has 324 instruction-form rows, all marked `sail`.
+Every row of the AArch64 inventory is marked `sail`.
 [SailCall.lean](../Rind/Aarch64/SailCall.lean) turns a terminating RindIsa run
 of any placed, call-free function into the machine's own Sail run through RET
 (`LoadedCode.paired`). `SailRun` in
@@ -386,13 +386,11 @@ contracts are not vacuous: `linked` is an image of the given objects, and
 relocation types rind's encoder emits, for BL, ADRP and ADD. A symbol that names
 no object is a table, at address 1024 unless a witness places it. `linked_code`
 proves that each object meets the loading contract there.
-[MixWitness.lean](../Rind/Aarch64/MixWitness.lean) uses it to prove that every
-call `aapcs64_call.mixadd` admits has an entry state a loaded machine represents,
-and that every exit state reads back as a Rust result. A `CallDesc` needs no such
-file: [Aapcs64Proof.lean](../Rind/Aarch64/Aapcs64Proof.lean) proves it of every
-one, its statics within ADRP's reach of the code, with `imageOf` in
-[SailWitness.lean](../Rind/Aarch64/SailWitness.lean), which links one object to
-its statics.
+[Aapcs64Proof.lean](../Rind/Aarch64/Aapcs64Proof.lean) proves that every
+`CallDesc` has an entry state a loaded machine represents, its statics within
+ADRP's reach of the code, and that every exit state reads back as a Rust result.
+It links one object to its statics with `imageOf` in
+[SailWitness.lean](../Rind/Aarch64/SailWitness.lean).
 
 A function that calls others may leave a callee's return address below the
 stack pointer, as VPAES key setup does, so its exit state depends on where the
@@ -471,7 +469,9 @@ the `aapcs64_call.sha1` ABI rule observes the Sail machine itself through
 `MachineCall` in [SailMachineLayout.lean](../Rind/Aarch64/SailMachineLayout.lean).
 `CallDesc.words` in [Aapcs64.lean](../Rind/Aarch64/Aapcs64.lean) gives such a call
 its entry, frame and output from the generated description, whose words and table
-come from `Sha1Layout.lean`, which imports no proof. Aeneas translates the dispatcher
+come from `Sha1Layout.lean`, which imports no proof. RSA's `aapcs64_call.rsamont`
+reads the machine the same way, since `bn_mul_mont`'s proof runs over a graph of
+its words, and `BnMontSailLayout.lean` gives them. Aeneas translates the dispatcher
 `sha1_compress_blocks`, which `compress_blocks_spec` proves computes FIPS
 180-4's block function for either CPU check result.
 

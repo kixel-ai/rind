@@ -142,7 +142,7 @@ theorem initState_toList (key : List (BitVec 8)) (counter : Word) (nonce : List 
 theorem chacha20Block_eq (key : List (BitVec 8)) (counter : Word) (nonce : List (BitVec 8))
     (hk : key.length = 32) (hn : nonce.length = 12) :
     chacha20Block key counter nonce = chacha20.block key counter nonce := by
-  rw [chacha20Block, chacha20.block, rind.exec.iterate_eq, rind.exec.bytesLE_eq, serialize_eq, block, Vector.toList_zipWith, repeat_toList,
+  rw [chacha20Block, chacha20.block, chacha20.init, chacha20.rounds, rind.exec.iterate_eq, rind.exec.bytesLE_eq, serialize_eq, block, Vector.toList_zipWith, repeat_toList,
     initState_toList _ _ _ hk hn]
 
 theorem zipWith_take_length {α β γ : Type} (f : α → β → γ) (l : List α) (A : List β) :

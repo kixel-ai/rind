@@ -339,7 +339,7 @@ lengths Cryptol's types do, which for KWP are plaintexts and ciphertexts below
 The Rust keeps the register A as eight big-endian bytes, so the proofs need no
 model of a native-endian conversion. `AesKek` takes only slices, so the MCU's
 theorems need no `Vec` bound. The unwraps' integrity check rests on the constant-time compares' contracts
-(`Rind/X86_64/CtEqual.lean`, `Rind/Aarch64/CtEqualBindings.lean`, and the hand
-model in `Rind/Portable/Compare.lean`).
+(`Rind/X86_64/CtEqual.lean`, `Rind/Aarch64/CtEqualBindings.lean`, and
+`Rind/Portable/CtEqual.lean`).
 On x86_64 and the portable backend, KW and KWP also rely on `bv_decide`'s compiled certificate
 checker through the bitsliced AES.
