@@ -11,7 +11,7 @@ import VerifiedGarbage.Proof.Aes.X86_64.AesNi.ExpandKey
 # `aes::expand` is FIPS 197's key expansion
 
 VG proves its AES-NI routine against the schedule's bytes. `aes::expand`
-returns 240 of them, whose first 11, 13 or 15 round keys are Vale's.
+writes 240 of them, whose first 11, 13 or 15 round keys are Vale's.
 -/
 
 open Aeneas Aeneas.Std Result VG rind.vale rind.simd rind.abi rind.spec
@@ -22,17 +22,17 @@ namespace rind.x86_64
 theorem aesKeyRuns_proof : AesKeyRuns where
   expand := VG.Proof.Aes.X86_64.AesNi.Key.expandKey3_verified.1
 
-theorem expand_spec (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg)
+theorem expand_spec (alg : Algorithm) (schedule : Std.Array (Std.Array U8 16#usize) 15#usize) (key : Slice U8) (hk : key.length = 4 * nk alg)
     (t : low.x86_64.cpu.HaveAesHardware) :
-    low.x86_64.aes.expand key t ⦃ r => ∀ i ≤ nr alg,
+    low.x86_64.aes.expand schedule key t ⦃ r => ∀ i ≤ nr alg,
       (r.val.map decodeKeyBlock)[i]! = (keyToRoundKeys alg (seqNat8ToSeqNat32LE (bvs key.val)))[i]! ⦄ := by
   have size : key.length = 16 ∨ key.length = 24 ∨ key.length = 32 := by rw [hk]; cases alg <;> decide
-  refine WP.spec_mono (vg_aes_expand_key_scratch_aesni_ffi aesKeyRuns_proof.expand key t
-    (sysv_x86_64_call.vgaeskey (.expand key t size))) ?_
+  refine WP.spec_mono (vg_aes_expand_key_scratch_aesni_ffi aesKeyRuns_proof.expand schedule key t
+    (sysv_x86_64_call.vgaeskey (.expand schedule key t size))) ?_
   rintro r ⟨k, p, m, m', n, hn, held, written, post⟩
   intro i hi
   have rounds : VG.Spec.Aes.rounds (n.toNat / 4) = nr alg := by rw [hn, hk]; cases alg <;> rfl
-  have schedule : memoryBytes m' p (16 * (nr alg + 1)) =
+  have bytes : memoryBytes m' p (16 * (nr alg + 1)) =
       le (k := 16) (keyToRoundKeys alg (seqNat8ToSeqNat32LE (bvs key.val))) := by
     have := post (by rw [hn]; exact size)
     rw [rounds, hn] at this
@@ -45,6 +45,6 @@ theorem expand_spec (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk
   have most : nr alg ≤ 14 := by cases alg <;> decide
   have mine : i < r.val.length := by simp; omega
   rw [getElem!_pos _ i (by simp; omega), List.getElem_map, getElem!_pos _ i (by omega), ← row_of written mine]
-  exact read_le (k := 16) (by decide) schedule i (by omega)
+  exact read_le (k := 16) (by decide) bytes i (by omega)
 
 end rind.x86_64

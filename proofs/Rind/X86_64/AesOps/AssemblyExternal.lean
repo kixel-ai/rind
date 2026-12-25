@@ -23,9 +23,10 @@ opaque low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 :
   Std.Array U8 16#usize → low.x86_64.ghash_ssse3_x86_64.Ssse3Table →
     Slice (Std.Array U8 16#usize) → BitVec 64 → Result (Std.Array U8 16#usize)
 
-/-- VG's key schedule, whose first round keys are the key's and whose rest is unspecified. -/
+/-- VG's key schedule over whatever the first argument holds. Its first round
+keys are the key's, and the rest is unspecified. -/
 opaque low.x86_64.aes.expand :
-  Slice U8 → low.x86_64.cpu.HaveAesHardware → Result (Std.Array (Std.Array U8 16#usize) 15#usize)
+  Std.Array (Std.Array U8 16#usize) 15#usize → Slice U8 → low.x86_64.cpu.HaveAesHardware → Result (Std.Array (Std.Array U8 16#usize) 15#usize)
 
 /-- The inverse cipher's round keys, over whatever the first argument holds. -/
 opaque low.x86_64.aes.aes128_invert : Std.Array (Std.Array U8 16#usize) 11#usize → Std.Array (Std.Array U8 16#usize) 11#usize →

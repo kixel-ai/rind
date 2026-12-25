@@ -18,9 +18,9 @@ def aes_expand_key_exec : Prop :=
     VG.Exec VG.X86_64.isa aes_expand_key_code s tr u ∧ VG.X86_64.abiPreserved s u ∧
     (VG.Spec.Aes.expandKeyContract VG.X86_64.abi).post s u
 
-theorem vg_aes_expand_key_scratch_aesni_ffi (run : aes_expand_key_exec) (key : Slice U8) (t : low.x86_64.cpu.HaveAesHardware)
-    (call : abi.Sound (aes_expand_key_call key t)) :
-    low.x86_64.aes.expand key t ⦃ r =>
+theorem vg_aes_expand_key_scratch_aesni_ffi (run : aes_expand_key_exec) (schedule : Std.Array (Std.Array U8 16#usize) 15#usize) (key : Slice U8) (t : low.x86_64.cpu.HaveAesHardware)
+    (call : abi.Sound (aes_expand_key_call schedule key t)) :
+    low.x86_64.aes.expand schedule key t ⦃ r =>
       ∃ (k p : VG.Addr) (m m' : VG.Mem) (n : BitVec 64),
         n.toNat = key.length ∧ memoryBytes m k key.length = key.val.map (·.bv) ∧
         memoryBytes m' p 240 = abi.bytes r ∧ aes_expand_key_post k n p m m' 0 ⦄ := by

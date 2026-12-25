@@ -1341,33 +1341,31 @@ theorem {sym}_ffi (run : {prefix}_exec) {binders}
 
 def aes_key(rows):
     """AES-NI's key schedule on x86_64: `aes::expand` passes the key and its
-    length, and returns the whole 240-byte schedule."""
+    length, and the whole 240-byte schedule to write."""
     sym, name = "vg_aes_expand_key_scratch_aesni", "aes_expand_key"
     row = rows["x86_64", sym]
     source = (LOW / "x86_64/aes.rs").read_text()
     params, body = source.split("fn expand(", 1)[1].split("{", 1)
     body = re.sub(r"//[^\n]*", "", body.split("\n}", 1)[0])
-    require(signature(params) == signature("key: &[u8], _: HaveAesHardware) -> [[u8; 16]; 15]"),
+    require(signature(params) == signature("schedule: &mut [[u8; 16]; 15], key: &[u8], _: HaveAesHardware)"),
             "changed signature of expand")
     expected = ('assert!(matches!(key.len(), 16 | 24 | 32), "callers check the AES key length");'
-                "let mut schedule = [[0; 16]; 15];"
                 'unsafe { let expand_key: unsafe extern "sysv64" fn(*const u8, usize, *mut [[u8; 16]; 15]) ='
                 f'core::mem::transmute({sym} as unsafe extern "sysv64" fn());'
-                'asm_call!(unsafe extern "sysv64" expand_key(key.as_ptr(), key.len(), &mut schedule)); }'
-                "schedule")
+                'asm_call!(unsafe extern "sysv64" expand_key(key.as_ptr(), key.len(), schedule)); }')
     # rustfmt ends the assertion's arguments with a comma.
     require(signature(body).replace('",)', '")') == signature(expected), f"changed call to {sym}")
     require(row["sig"] == "VG.Spec.Aes.expandKeySig" and row["pre"] == "VG.Spec.Aes.expandKeyPre 64" and
             row["post"] == "VG.Spec.Aes.expandKeyPost 64", f"wrong contract for {sym}")
     contract = "leakage.aesExpandKeyContract VG.X86_64.abi"
-    binders = "(key : Slice U8) (t : low.x86_64.cpu.HaveAesHardware)"
+    binders = "(schedule : Std.Array (Std.Array U8 16#usize) 15#usize) (key : Slice U8) (t : low.x86_64.cpu.HaveAesHardware)"
     linkage = f"""
 -- {row['source']}
 def {name}_code : VG.Prog VG.X86_64.isa := VG.Impl.Aes.X86_64.AesNi.expandKey
 
 def {name}_call {binders} :
     abi.Call VG.X86_64.isa (Std.Array (Std.Array U8 16#usize) 15#usize) where
-  rust := low.x86_64.aes.expand key t
+  rust := low.x86_64.aes.expand schedule key t
   code := {name}_code
   entry := fun s => ({contract}).pre s ∧ (s.gpr .rsi).toNat = key.length ∧
     memoryBytes s.mem (s.gpr .rdi) key.length = key.val.map (·.bv)
@@ -1375,7 +1373,7 @@ def {name}_call {binders} :
   output := fun s u r => memoryBytes u.mem (s.gpr .rdx) 240 = abi.bytes r
 """
     constructors = [f"""  | expand {binders}
-      (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32) : VgAesKeyLinked ({name}_call key t)"""]
+      (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32) : VgAesKeyLinked ({name}_call schedule key t)"""]
     text = f"""module
 {HEADER}
 public import Rind.X86_64.Generated.VgLinked
@@ -1397,8 +1395,8 @@ def {name}_exec : Prop :=
     (VG.Spec.Aes.expandKeyContract VG.X86_64.abi).post s u
 
 theorem {sym}_ffi (run : {name}_exec) {binders}
-    (call : abi.Sound ({name}_call key t)) :
-    low.x86_64.aes.expand key t ⦃ r =>
+    (call : abi.Sound ({name}_call schedule key t)) :
+    low.x86_64.aes.expand schedule key t ⦃ r =>
       ∃ (k p : VG.Addr) (m m' : VG.Mem) (n : BitVec 64),
         n.toNat = key.length ∧ memoryBytes m k key.length = key.val.map (·.bv) ∧
         memoryBytes m' p 240 = abi.bytes r ∧ {name}_post k n p m m' 0 ⦄ := by

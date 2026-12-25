@@ -14,7 +14,7 @@ open rind.x86_64.aes
 
 /-! ## Key expansion -/
 
-/-- `first_chunk` of the 15 round keys `aes::expand` returns. -/
+/-- `first_chunk` of the 15 round keys `aes::expand` writes. -/
 theorem first_keys {N : Usize} (hN : N.val ≤ 15) (s : Std.Array (Std.Array U8 16#usize) 15#usize) :
     core.slice.Slice.first_chunk N (Std.Array.to_slice s) =
       ok (some (Std.Array.from (s.val.take N.val) (by simp; omega))) := by
@@ -39,7 +39,7 @@ theorem aes128_new_spec (key : Std.Array U8 16#usize) (hw : low.x86_64.cpu.HaveA
       k.rounds = 9#u32 ⦄ := by
   unfold low.x86_64.aes.AesKey128.new
   simp only [lift, bind_ok]
-  apply WP.spec_bind (expand_spec .AES_128 (Std.Array.to_slice key) (by simp [Std.Array.to_slice, Slice.length, nk]) hw)
+  apply WP.spec_bind (expand_spec .AES_128 _ (Std.Array.to_slice key) (by simp [Std.Array.to_slice, Slice.length, nk]) hw)
   intro s hs
   simp only [first_keys (N := 11#usize) (by decide), bind_ok, core.option.Option.unwrap, WP.spec_ok]
   exact ⟨by rw [Std.Array.from_val]; exact schedule_eq .AES_128 _ s hs, rfl⟩
@@ -50,7 +50,7 @@ theorem aes192_new_spec (key : Std.Array U8 24#usize) (hw : low.x86_64.cpu.HaveA
       k.rounds = 11#u32 ⦄ := by
   unfold low.x86_64.aes.AesKey192.new
   simp only [lift, bind_ok]
-  apply WP.spec_bind (expand_spec .AES_192 (Std.Array.to_slice key) (by simp [Std.Array.to_slice, Slice.length, nk]) hw)
+  apply WP.spec_bind (expand_spec .AES_192 _ (Std.Array.to_slice key) (by simp [Std.Array.to_slice, Slice.length, nk]) hw)
   intro s hs
   simp only [first_keys (N := 13#usize) (by decide), bind_ok, core.option.Option.unwrap, WP.spec_ok]
   exact ⟨by rw [Std.Array.from_val]; exact schedule_eq .AES_192 _ s hs, rfl⟩
@@ -61,7 +61,7 @@ theorem aes256_new_spec (key : Std.Array U8 32#usize) (hw : low.x86_64.cpu.HaveA
       k.rounds = 13#u32 ⦄ := by
   unfold low.x86_64.aes.AesKey256.new
   simp only [lift, bind_ok]
-  apply WP.spec_bind (expand_spec .AES_256 (Std.Array.to_slice key) (by simp [Std.Array.to_slice, Slice.length, nk]) hw)
+  apply WP.spec_bind (expand_spec .AES_256 _ (Std.Array.to_slice key) (by simp [Std.Array.to_slice, Slice.length, nk]) hw)
   intro s hs
   rw [WP.spec_ok]
   refine ⟨?_, rfl⟩

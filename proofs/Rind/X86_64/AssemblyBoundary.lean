@@ -81,7 +81,7 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 -- contract asks nothing else, and any 240 bytes are 15 round keys.
 theorem rind.x86_64.vgaeskey_possible {α} {c : rind.abi.Call VG.X86_64.isa α} :
     rind.x86_64.VgAesKeyLinked c → rind.abi.Possible c := by
-  rintro ⟨key, t, hk⟩
+  rintro ⟨schedule, key, t, hk⟩
   refine ⟨⟨{ gpr := fun r => match r with
                | .rdi => 4096 | .rsi => BitVec.ofNat 64 key.length | .rdx => 8192 | .rsp => 16384 | _ => 0
              cf := none, zf := none, sf := none, of := none
