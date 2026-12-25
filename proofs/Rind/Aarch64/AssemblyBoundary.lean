@@ -110,11 +110,14 @@ theorem rind.aarch64.vpaes_possible {α} {c : rind.aarch64.aapcs64.Call α} (h :
   cases h <;> first
     | exact rind.aarch64.aapcs64.CallDesc.possible _
     | exact rind.aarch64.aapcs64.CallDesc.possible_with
+theorem rind.aarch64.chacha20poly1305_possible {α} {c : rind.aarch64.aapcs64.Call α}
+    (h : rind.aarch64.ChaCha20Poly1305Linked c) : rind.abi.Possible c := by
+  cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible_with
 theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.Sha1Linked c) :
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
-#check_spec_boundary rind.aarch64.aapcs64_call.chacha20poly1305
+#check_spec_boundary rind.aarch64.aapcs64_call.chacha20poly1305 using rind.aarch64.chacha20poly1305_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.compare using rind.aarch64.compare_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.mixadd using rind.aarch64.mixadd_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.mldsa using rind.aarch64.mldsa_possible
@@ -330,6 +333,16 @@ timed open192 release.aes_gcm_short.aes192_gcm_short_open 12 true short.open192_
 timed seal256 release.aes_gcm_short.aes256_gcm_short_seal 14 false short.seal256_released
 timed open256 release.aes_gcm_short.aes256_gcm_short_open 14 true short.open256_released
 end gcmShort
+-- The key, nonce, AAD and message may differ, but not the lengths.
+theorem chacha20poly1305asm.timing {code : Code} {p : Prog asm.I} (h : ArmPilot.Routine.SailCT p Pre Pub)
+    (words : object code.body = ⟨Rind.AArch64.function p⟩) (fn : code.inline = false) :
+    code.ConstantTime (Described Pre) (Public [0, 1, 2, 3, 4, 5]) :=
+  constant_time h words (fun rel rel' syms same => ⟨same.gpr rel rel', same.gpr rel rel', same.gpr rel rel',
+    same.gpr rel rel', same.gpr rel rel', same.gpr rel rel', same.sp rel rel', by rw [syms]⟩) fn
+theorem chacha20poly1305asm.seal_timing : release.chacha20poly1305.chacha20_poly1305_seal.ConstantTime (Described Pre)
+    (Public [0, 1, 2, 3, 4, 5]) := timing seal_sail.2.1 (by release_words) rfl
+theorem chacha20poly1305asm.open_timing : release.chacha20poly1305.chacha20_poly1305_open.ConstantTime (Described Pre)
+    (Public [0, 1, 2, 3, 4, 5]) := timing open_sail.2.1 (by release_words) rfl
 -- VPAES's keys, blocks and IV may differ, but not the round count that each key stores, or how many blocks there are.
 namespace vpaes
 open ArmPilot ArmPilot.Routine Rind.AArch64.Vpaes rind.vale
@@ -455,7 +468,8 @@ meta def timings : List Lean.Name :=
    ``ghashNeon.init_timing, ``ghashNeon.timing, ``ghashPmull.init_timing, ``ghashPmull.timing,
    ``gcm8x192.enc_timing, ``gcm8x192.dec_timing, ``gcmShort.seal128, ``gcmShort.open128, ``gcmShort.seal192,
    ``gcmShort.open192, ``gcmShort.seal256, ``gcmShort.open256, ``vpaes.setEncryptKey, ``vpaes.setDecryptKey,
-   ``vpaes.encryptBlock, ``vpaes.decryptBlock, ``vpaes.ctr32, ``vpaes.cbcEncrypt, ``vpaes.cbcDecrypt]
+   ``vpaes.encryptBlock, ``vpaes.decryptBlock, ``vpaes.ctr32, ``vpaes.cbcEncrypt, ``vpaes.cbcDecrypt,
+   ``chacha20poly1305asm.seal_timing, ``chacha20poly1305asm.open_timing]
 
 meta def checkCalls (claims : List Lean.Name) : Lean.Elab.Command.CommandElabM Unit :=
   Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.Aarch64.Generated.AssemblyLinked
