@@ -194,7 +194,7 @@ fn short<const ENC: bool>(
     auth[n] = auth[8];
 
     let mut hash = [0; 16];
-    table.ghash(&mut hash, &auth[..=n]);
+    table.ghash(&mut hash, &auth[..n + 1]);
     xor(&hash, &keystream[0])
 }
 

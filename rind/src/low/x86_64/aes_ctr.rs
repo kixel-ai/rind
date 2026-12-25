@@ -114,6 +114,8 @@ unsafe fn xor_ctr5(data: &mut [[u8; 16]; 5], counter: &[u8; 16], round_keys: &[[
     // alone, but its proof's calling rule allows it all sixteen.
     unsafe {
         core::arch::asm!(
+            // The rounds between the first and the last.
+            "sub rcx, 2",
             // xmm9 reverses the bytes of each half, and xmm10 adds one to the
             // counter while they are reversed.
             "movabs r8, 0x0001020304050607",
@@ -181,7 +183,7 @@ unsafe fn xor_ctr5(data: &mut [[u8; 16]; 5], counter: &[u8; 16], round_keys: &[[
             "movdqu [rdi + 64], xmm4",
             in("rdi") data.as_mut_ptr(),
             inout("rsi") round_keys.as_ptr() => _,
-            inout("rcx") round_keys.len().wrapping_sub(2) => _,
+            inout("rcx") round_keys.len() => _,
             in("rax") counter as u64,
             in("rdx") (counter >> 64) as u64,
             out("r8") _,
@@ -223,6 +225,8 @@ unsafe fn xor_ctr8(data: &mut [u8; 128], counter: &[u8; 16], round_keys: &[[u8; 
     // alone, but its proof's calling rule allows it all sixteen.
     unsafe {
         core::arch::asm!(
+            // The rounds between the first and the last.
+            "sub rcx, 2",
             // xmm9 reverses the bytes of each half, and xmm10 adds one to the
             // counter while they are reversed.
             "movabs r8, 0x0001020304050607",
@@ -317,7 +321,7 @@ unsafe fn xor_ctr8(data: &mut [u8; 128], counter: &[u8; 16], round_keys: &[[u8; 
             "movdqu [rdi + 112], xmm7",
             in("rdi") data.as_mut_ptr(),
             inout("rsi") round_keys.as_ptr() => _,
-            inout("rcx") round_keys.len().wrapping_sub(2) => _,
+            inout("rcx") round_keys.len() => _,
             in("rax") counter as u64,
             in("rdx") (counter >> 64) as u64,
             out("r8") _,
