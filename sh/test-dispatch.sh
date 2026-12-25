@@ -37,11 +37,13 @@ python3 sh/test_affected.py
 # The merge queue runs this under its own CHECK_QUEUE and CHECK_MODULES, which
 # each case below sets for itself.
 unset CHECK_QUEUE CHECK_MODULES GITHUB_ACTIONS
+# Quest reads these before it looks for the PR that names a base.
+unset QUEST_LAND_BASE GITHUB_BASE_REF
 
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
-cp sh/{ci,changed,dispatch,doctest-env}.sh sh/affected.py "$fixture/sh/"
+cp sh/{ci,dispatch,doctest-env}.sh sh/affected.py "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"
@@ -81,16 +83,20 @@ parent=$(git rev-parse HEAD)
 commit 'Child change'
 cat >bin/gh <<'EOF'
 #!/usr/bin/env bash
-printf 'parent\n'
+printf '[{"baseRefName":"parent","isCrossRepository":false}]\n'
 EOF
 cat >bin/timeout <<'EOF'
 #!/usr/bin/env bash
 shift
 exec "$@"
 EOF
-# A quest that records each call and answers a query with $PICKED.
+# A quest that records each call and answers a query with $PICKED, but leaves
+# `changed` to the real one, unrecorded.
+REAL_QUEST=$(command -v quest)
+export REAL_QUEST
 cat >bin/quest <<'EOF'
 #!/usr/bin/env bash
+[[ "${1:-}" != changed ]] || exec "$REAL_QUEST" "$@"
 printf '%s\n' "$*" >>quest.calls
 [[ " $* " != *" --query "* ]] || printf '%s\n' "$PICKED"
 EOF

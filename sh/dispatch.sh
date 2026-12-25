@@ -60,8 +60,8 @@ elif [[ "$base" == --all ]]; then
     all=1
 else
     # Resolved once, since the deletions below need it too.
-    merge_base=$(sh/changed.sh --merge-base "$base")
-    sh/changed.sh "$merge_base" >"$changed"
+    merge_base=$(quest changed --merge-base "$base")
+    quest changed "$merge_base" >"$changed"
 fi
 
 # The modules of `just check` and `just fix`: each registers once, in the order
@@ -224,7 +224,7 @@ stop() {
 }
 
 # Writes the files matching a pathspec to $listed, NUL-separated: untracked
-# ones too, as sh/changed.sh counts them, so a new file is linted before it is
+# ones too, as `quest changed` counts them, so a new file is linted before it is
 # staged.
 files() {
     run git ls-files -z --cached --others --exclude-standard -- "$@" >"$listed"

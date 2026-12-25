@@ -38,7 +38,7 @@ Compare instruction counts only when their series labels match.
 
 [docs/benchmarks.md](docs/benchmarks.md#updating-this-report) says how to refresh the benchmark report.
 
-The local gate and self-hosted merge queue use [Quest](https://github.com/kixel-ai/quest/blob/main/SETUP.md)
+`just check`, `just fix`, `just ci` and the self-hosted merge queue use [Quest](https://github.com/kixel-ai/quest/blob/main/SETUP.md)
 from the host PATH. To match the locked version used by GitHub-hosted checks,
 install `jq` on the host and run this before entering `nix develop` or direnv:
 
