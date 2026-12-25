@@ -7,6 +7,7 @@ public import Rind.X86_64.DerLink
 public import Rind.X86_64.KeccakLanesExternal
 public import Rind.X86_64.MlKem.TypesExternal
 public import Rind.RowSelect
+public import Rind.WitnessAttributes
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -30,6 +31,7 @@ opaque low.x86_64.bignum_copy_row_from_table_avx2.copy_row
 
 /-- Whether rind's modeled build targets `x86_64-unknown-linux-gnu`, whose
 assembly objects `admin/prove` checks. This is a build fact. -/
+@[rind_external]
 opaque build.isLinuxGnu : Result Bool
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
@@ -169,6 +171,7 @@ opaque low.x86_64.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Resul
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
 
+@[rind_external]
 opaque low.x86_64.cpu.HaveAvx512Vl.check : Result (Option low.x86_64.cpu.HaveAvx512Vl)
 
 /-! s2n-bignum's Ed25519 routines, transliterated to inline assembly. -/
@@ -301,29 +304,40 @@ def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
 /-! The entry guard, the data-independent timing guard, and CPU dispatch,
 which read no input. -/
 
+@[rind_external]
 opaque low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt
 
+@[rind_external]
 opaque low.entry.Entry.new_secret : Result low.entry.Entry
 
+@[rind_external]
 opaque low.entry.Entry.new_public : Result low.entry.Entry
 
 /-- Whether an entry guard is held, which a debug build asserts. -/
+@[rind_external]
 opaque low.entry.Entry.assert_held : Result Unit
 
 /-- Whether a secret entry guard is held, which a debug build asserts. -/
+@[rind_external]
 opaque low.entry.Entry.assert_secret_held : Result Unit
 
+@[rind_external]
 opaque low.x86_64.sha512.path : Result low.x86_64.sha512.Path
 
+@[rind_external]
 opaque low.x86_64.cpu.HaveBmi2Adx.check
   : Result (Option low.x86_64.cpu.HaveBmi2Adx)
 
+@[rind_external]
 opaque low.x86_64.mlkem768_vg.Encaps.check : Result (Option low.x86_64.mlkem768_vg.Encaps)
 
+@[rind_external]
 opaque low.x86_64.mlkem768_vg.KeyPair.check : Result (Option low.x86_64.mlkem768_vg.KeyPair)
 
+@[rind_external]
 opaque low.x86_64.cpu.HaveAvx2.check : Result (Option low.x86_64.cpu.HaveAvx2)
 
+@[rind_external]
 opaque low.x86_64.cpu.HaveSha256.check : Result (Option low.x86_64.cpu.HaveSha256)
 
 opaque low.x86_64.cpu.HaveAvx2.check_edwards25519 : Result (Option low.x86_64.cpu.HaveAvx2)
@@ -333,11 +347,14 @@ opaque low.x86_64.cpu.HaveAvx2.check_ed25519_verify : Result (Option low.x86_64.
 opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecked
   : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
+@[rind_external]
 opaque low.x86_64.cpu.HaveSsse3.check : Result (Option low.x86_64.cpu.HaveSsse3)
 
 /-- The SHA-1 and SHA-256 routines the CPU runs, each picked once. -/
+@[rind_external]
 opaque low.x86_64.sha1_mux.path : Result low.x86_64.sha1_mux.Path
 
+@[rind_external]
 opaque low.x86_64.sha256_mux.path : Result low.x86_64.sha256_mux.Path
 
 /-! SHA-1 and SHA-256's block and finishing functions. `Rind.X86_64.ShaBlocks` states SHA-1's
@@ -345,18 +362,22 @@ contracts as hypotheses, except `compress_nohw`'s, which `Rind.X86_64.Sha1Bridge
 assembly, and `Rind.X86_64.Sha256Shaext` SHA-256's as axioms restating their HOL Light proofs.
 `finish_padded` is `sha256_finish_shaext`'s `asm!` block, below its padding. -/
 
+@[rind_dispatch_model rind.x86_64.witness.sha1Model]
 opaque low.x86_64.sha1.sha1_compress_blocks_shaext
   : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveSha1 →
     Result (Array Std.U32 5#usize)
 
+@[rind_dispatch_model rind.x86_64.witness.sha1Model]
 opaque low.x86_64.sha1.sha1_compress_blocks_avx2
   : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx2 →
     Result (Array Std.U32 5#usize)
 
+@[rind_dispatch_model rind.x86_64.witness.sha1Model]
 opaque low.x86_64.sha1.sha1_compress_blocks_avx
   : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx →
     Result (Array Std.U32 5#usize)
 
+@[rind_dispatch_model rind.x86_64.witness.sha1Model]
 opaque low.x86_64.sha1.sha1_compress_blocks_ssse3
   : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveSsse3 →
     Result (Array Std.U32 5#usize)
@@ -364,6 +385,7 @@ opaque low.x86_64.sha1.sha1_compress_blocks_ssse3
 opaque low.x86_64.sha1.compress_nohw
   : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
 
+@[rind_dispatch_model rind.x86_64.witness.sha1PaddedModel]
 opaque low.x86_64.sha1.sha1_compress_padded_shaext
   : Array Std.U32 5#usize → Slice Std.U8 → Array Std.U8 8#usize → low.x86_64.cpu.HaveSha1 →
     Result (Array Std.U32 5#usize)
@@ -476,6 +498,7 @@ generation and ECDSA's nonces, and its ECDSA verification, which read no
 input, and its routines behind their Rust wrappers, whose contracts
 `Rind.X86_64.VgP384` states. -/
 
+@[rind_external]
 opaque low.x86_64.p384_vg.MulBase.check
   : Result (Option low.x86_64.p384_vg.MulBase)
 
@@ -483,6 +506,7 @@ opaque low.x86_64.p384_vg.MulBase.public_key
   : low.x86_64.p384_vg.MulBase → Array Std.U8 48#usize →
     Result (Option (Array Std.U8 97#usize))
 
+@[rind_external]
 opaque low.x86_64.p384_vg.Verify.check
   : Result (Option low.x86_64.p384_vg.Verify)
 
@@ -642,8 +666,10 @@ def low.x86_64.ecp_nistz256.p256_point_add_affine
 and its routines behind their Rust wrappers, whose contracts
 `Rind.X86_64.VgP256` states. -/
 
+@[rind_external]
 opaque low.x86_64.p256_vg.P256.check : Result (Option low.x86_64.p256_vg.P256)
 
+@[rind_external]
 opaque low.x86_64.p256_vg.P256.check_public_key : Result (Option low.x86_64.p256_vg.P256)
 
 opaque low.x86_64.p256_vg.P256.public_key
@@ -680,6 +706,7 @@ opaque low.x86_64.bignum_modsub.bignum_modsub_unchecked
 /-- Whether the CPU runs pyca/verified-garbage's AVX-512 IFMA X25519 and
 Ed25519, and the wrappers of those routines, whose contracts
 `Rind.X86_64.VgCurve25519` restates. -/
+@[rind_external]
 opaque low.x86_64.curve25519_ifma.Curve25519Ifma.check : Result (Option low.x86_64.curve25519_ifma.Curve25519Ifma)
 
 opaque low.x86_64.curve25519_ifma.Curve25519Ifma.x25519
@@ -702,6 +729,7 @@ opaque low.x86_64.curve25519_ifma.Curve25519Ifma.ed25519_verify
 /-- Whether the CPU runs the AVX-IFMA re-encoding of pyca/verified-garbage's
 X25519 and Ed25519 verification, and those routines, whose contracts
 `Rind.X86_64.AvxIfmaCurve25519` restates. -/
+@[rind_external]
 opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check : Result (Option low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma)
 
 opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.x25519
