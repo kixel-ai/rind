@@ -63,3 +63,8 @@ Route:
 - AeneasVerif/aeneas: a borrow can end across a `'static` reference. Check `gh issue view 727 --repo AeneasVerif/aeneas`; open on 2026-11-09.
 - AeneasVerif/aeneas: `Cell::set` and `Atomic*::fetch_add` through `&self` are modelled as effects, not pure. Check `gh issue view 1525 --repo AeneasVerif/aeneas`; open on 2026-12-06.
 - AeneasVerif/aeneas: the raw-pointer heap model ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)) reaches Aeneas's main or a release. It is merged only into `cezar/std_reorg`, whose merge into main ([#1430](https://github.com/AeneasVerif/aeneas/pull/1430)) left it out. Check `gh api 'repos/AeneasVerif/aeneas/git/trees/main?recursive=1' --jq '.tree[].path' | grep Std/Heap`; on 2026-12-06 it printed nothing, main holding only the placeholder `Std/RawPtr.lean`.
+
+## Related
+
+- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m4/api-cleanup/monomorphic-aead.md) - retires `AeadDispatch`'s fn-pointer dispatch and `QuicDispatch` directly instead of waiting on `aeneas#1500`
+- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m4/api-cleanup/monomorphic-digest-hmac-hkdf.md) - retires `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` directly instead of waiting on `aeneas#1500` and `#727`
