@@ -577,6 +577,7 @@ paths = [
   "rind/src/low/generic/poly1305_32*.rs",
   "rind/src/low/generic/blockwise.rs",
   "rind/src/low/generic/hide.rs",
+  "rind/src/low/ct.rs",
   "rind/src/low/generic/mul16.rs",
   "rind/src/low/portable/poly1305.rs",
   "rind/src/low/vartime_planted.rs",
