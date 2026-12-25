@@ -55,7 +55,7 @@ def nested : List String := ["rsa_decrypting_key", "rsa_key_pair"]
 
 /-- Entries that free heap blocks, and the stack each uses. -/
 def freeing : List (String × Nat) :=
-  [("argon2_secret", 80), ("pkcs8", 80),
+  [("pkcs8", 80),
    ("ml_dsa_key_pair_44", 80), ("ml_dsa_key_pair_65", 80), ("ml_dsa_key_pair_87", 80),
    ("boxed_ml_dsa_44", 80), ("boxed_ml_dsa_65", 80), ("boxed_ml_dsa_87", 80), ("boxed_rsa_key_pair", 64),
    ("kem_encapsulation_key_512", 32), ("kem_encapsulation_key_768", 32), ("kem_encapsulation_key_1024", 32),

@@ -18,6 +18,8 @@ Decided 2026-11-12 (maintainer, /quest-audit). None of the three shows as a gap 
 - ✅ Ed25519 verification with half-size scalars, for single signatures only (rejected: a batch verification API too; neither). Nothing rind serves verifies in batches, and a batch API accepts a different set of signatures unless it is built with care.
 - ML-DSA keys expand once, which needed no decision: it is the same API doing less work.
 
+Decided 2026-11-21 (maintainer, /quest-plan): ✅ focus on single-thread loop/allocation wins, additive Cargo algorithm features for binary size (`default` stays all-on; `rind-rustls` opts into `default-features = false`), a benchmark-gated (`>= 5%` win) thread-local DRBG spike, AVX-512 8-way Keccak reuse / aarch64 PQ kernels, and Rust wrapper/stack overhead.
+
 Considered and left out, so don't raise them again without new evidence:
 
 - [Specializing AES-GCM dispatch by CPU tier and key size](/benchmarks/aead-key-ops.md). Short x86_64 seals improved, but key setup and drop slowed on every CPU tested and Apple silicon saw no consistent short-packet gain.
@@ -25,5 +27,4 @@ Considered and left out, so don't raise them again without new evidence:
 - A batch API for Ed25519, as above.
 - RSA key generation on armv7, 1.34 to 1.93 times aws-lc-rs's time in docs/benchmarks.md: nobody generates RSA keys on a 32-bit board often enough to care.
 - wasm's simd128, SVE2, and riscv64's vector crypto: no consumer on any of them, and no host to measure the last two.
-- Multi-threaded Argon2id (`p > 1` thread pool): decided 2026-11-21 (maintainer, /quest-plan) to leave out, focusing instead on single-thread loop/allocation wins, additive Cargo algorithm features for binary size (`default` stays all-on; `rind-rustls` opts into `default-features = false`), a benchmark-gated (`>= 5%` win) thread-local DRBG spike, AVX-512 8-way Keccak reuse / aarch64 PQ kernels, and Rust wrapper/stack overhead.
 

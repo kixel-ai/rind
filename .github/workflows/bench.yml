@@ -246,7 +246,7 @@ jobs:
           PORTABLE: ${{ matrix.portable && 'true' || 'false' }}
           # The bench targets whose rustcrypto rows the native rows time, as
           # the filter in "Run benchmarks" names their groups: change both.
-          RUSTCRYPTO_ONLY: argon2|slhdsa
+          RUSTCRYPTO_ONLY: slhdsa
 
       # The swole flake.nix pins, which times the rows, built for the runner.
       - name: Install swole
@@ -401,10 +401,10 @@ jobs:
           fi
           filter="(^|/)($libs)(/|\$)"
           # Time RustCrypto where aws-lc-rs and ring offer no baseline.
-          # RUSTCRYPTO_ONLY skips Argon2id and SLH-DSA on portable rows.
+          # RUSTCRYPTO_ONLY skips SLH-DSA on portable rows.
           # Keep the portable rind rows for X-Wing and HPKE.
           if [ "${{ matrix.portable }}" != true ]; then
-            filter+='|^(argon2id|slhdsa|xwing|hpke)-[^/]+/rustcrypto(/|$)'
+            filter+='|^(slhdsa|xwing|hpke)-[^/]+/rustcrypto(/|$)'
           fi
           read -ra args <<<"${{ steps.select.outputs.args }}"
           cargo=("${config[@]}" "${args[@]}" --target ${{ matrix.target }})

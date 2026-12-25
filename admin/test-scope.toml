@@ -51,7 +51,6 @@ slhdsa = [
     'slhdsa', 'slh_dsa', 'sha256x8', 'sha3', 'keccak4x', 'keccak8',
     'sha3_keccak4x_avx2', 'sha3_keccak_lanes', 'sha3_keccak(8|4|_nof4|2)_f1600\w*',
 ]
-argon2 = ['argon2\w*', 'blake2b']
 hpke = ['hpke']
 
 [units]
@@ -128,7 +127,6 @@ hmac_matches = ["hash", "sha3"]
 slice_comparison_matches_aws_lc_rs = ["shared"]
 
 [tests.heap_scratch]
-argon2 = ["argon2"]
 detects_a_leak = ["shared"]
 detects_a_leak_in_key_generation = ["shared"]
 detects_a_leak_in_key_generation_through_assert_zeroed = ["shared"]
@@ -158,7 +156,6 @@ symmetric = ["aes", "chacha", "hash"]
 "unit::aead::gcm::" = ["aes"]
 "unit::aead::quic::" = ["aes", "chacha"]
 "unit::high::agreement::" = ["p256", "p384", "p521", "curve25519"]
-"unit::high::argon2::" = ["argon2"]
 "unit::high::constant_time::" = ["shared"]
 "unit::high::digest::" = ["hash", "sha3"]
 "unit::high::hkdf::" = ["hash"]
@@ -206,7 +203,6 @@ symmetric = ["aes", "chacha", "hash"]
 
 [tests.zeroing]
 aead = ["aes", "chacha"]
-argon2 = ["argon2"]
 cipher = ["aes", "chacha"]
 ecdh = ["p256", "p384", "p521", "curve25519"]
 ecdsa = ["p256", "p384", "p521"]

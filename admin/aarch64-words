@@ -36,7 +36,6 @@ FAMILIES = {
     "MixAdd": ("P-256 and P-384 mixed additions", [f"{curve}_montjmixadd::{curve}_montjmixadd" for curve in ("p256", "p384")]),
     "Compare": ("16-byte comparison", ["cpu::ct_compare_16"]),
     "RsaMont": ("Montgomery product", ["mont::bn_mul_mont"]),
-    "Argon2": ("Argon2 compressors", ["argon2::sha3", "argon2::neon"]),
     "GhashNeon": ("NEON GHASH", ["ghash_neon_armv8::gcm_init_neon", "ghash_neon_armv8::gcm_ghash_neon"]),
     "GhashPmull": ("PMULL GHASH", ["ghash_pmull::gcm_init_pmull", "ghash_pmull::gcm_ghash_pmull"]),
     "AesGcm": ("eight-way AES-192-GCM kernels", [f"aes_gcm::aesv8_gcm_8x_{direction}_192" for direction in ("enc", "dec")]),
