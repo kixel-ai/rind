@@ -36,12 +36,12 @@ case "${host%%-*}" in
             # without BMI2 and ADX, such as Haswell
             "RIND_CPU_DISABLE_adx=1 RIND_TEST_X86_BMI2_ADX=0 RIND_TEST_X86_AVX2=1"
             # rind's copies of aws-lc's SSE4.1 ChaCha20-Poly1305, aws-lc's
-            # SSSE3 ChaCha20, SHA-1, and SHA-256, its scalar SHA-512, the
+            # SSSE3 ChaCha20 and SHA-1, its integer SHA-256 and SHA-512, the
             # portable ML-KEM arithmetic,
             # and the SSE2 selects for CPUs without AVX2, such as AMD's
             # Bulldozer and Jaguar; x86-cpu's Sandy Bridge run covers aws-lc's
-            # AVX SHA routines, which Intel's cores run there
-            "RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_SSE41=1"
+            # AVX SHA-1 and SHA-512, which Intel's cores run there
+            "RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_SSE41=1 RIND_TEST_X86_SHA256_NOHW=1"
             # rind's AES-GCM and GHASH intrinsics without VEX encoding, and
             # aws-lc's AES-NI CTR, for CPUs with AES-NI but without AVX, such
             # as Westmere and the Goldmont and Tremont Atoms
@@ -52,11 +52,11 @@ case "${host%%-*}" in
             # the first Core 2s lack it, ChaCha20 and Poly1305 in separate
             # passes
             "RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 RIND_TEST_X86_AES_HARDWARE=0 RIND_TEST_X86_SSE41=0"
-            # aws-lc's integer SHA-1, SHA-256 and GHASH, rind's bitsliced
+            # aws-lc's integer SHA-1 and GHASH, rind's bitsliced
             # AES, and HACL*'s ChaCha20 at every length, for CPUs without
             # SSSE3, such as QEMU's default `qemu64` model; every faster path
             # needs SSSE3 too
-            "RIND_CPU_DISABLE_ssse3=1 RIND_TEST_X86_SSSE3=0 RIND_TEST_X86_SSE41=0 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_AES_HARDWARE=0"
+            "RIND_CPU_DISABLE_ssse3=1 RIND_TEST_X86_SSSE3=0 RIND_TEST_X86_SSE41=0 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_AES_HARDWARE=0 RIND_TEST_X86_SHA256_NOHW=1"
         )
         ;;
     aarch64)

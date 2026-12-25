@@ -16,7 +16,7 @@ namespace rind.x86_64.mxcsr
 def keeps : Ins → Bool
   | .vg i => !loadsMxcsr i
   | .push _ | .pop _ | .aluRsp .. | .leaRsp _ | .lea .. | .leaSym .. | .inc _ | .jmpAlign _
-  | .orMem .. | .storeImm .. | .vpcmpeqq .. | .cmpByteZero _ | .shrd32Self .. | .xload ..
+  | .orMem .. | .storeImm .. | .vpcmpeqq .. | .cmpByteZero _ | .xload ..
   | .movdqaLoad .. | .movdqaStore ..
   | .vmovdqaLoad .l128 .. | .vmovdqaStore .l128 .. | .align _ | .neg _ | .dec _ | .dec32 _ | .sar ..
   | .cmov .. | .lea32 .. | .notReg _ | .movdMem .. | .imulMem .. | .mulxD32 .. => true

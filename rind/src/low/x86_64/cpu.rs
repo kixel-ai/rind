@@ -583,7 +583,7 @@ impl HaveAesHardware {
 /// What [`HaveAesHardware`] proves.
 const AES_HARDWARE: u32 = AES | PCLMULQDQ | SSSE3 | SSE41;
 
-/// Proof that the CPU has AVX, which aws-lc's AVX SHA routines use, and the
+/// Proof that the CPU has AVX, which aws-lc's AVX SHA-1 and SHA-512 use, and the
 /// SSSE3 they also use.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAvx(());
@@ -594,12 +594,11 @@ impl HaveAvx {
     }
 }
 
-/// Proof that the CPU has SSSE3, which aws-lc's vpaes, GHASH, ChaCha20,
-/// SHA-1, and SHA-256 routines for CPUs without AES-NI or AVX2 use.
+/// Proof that the CPU has SSSE3, which aws-lc's vpaes, GHASH, ChaCha20, and
+/// SHA-1 routines for CPUs without AES-NI or AVX2 use.
 ///
-/// Without it, aws-lc's integer SHA-1 and SHA-256 routines, a port of its
-/// integer GHASH, rind's bitsliced AES, and HACL*'s ChaCha20 rounds run
-/// instead.
+/// Without it, aws-lc's integer SHA-1, a port of its integer GHASH, rind's
+/// bitsliced AES, and HACL*'s ChaCha20 rounds run instead.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveSsse3(());
 

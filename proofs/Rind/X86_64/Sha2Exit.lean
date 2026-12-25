@@ -49,7 +49,7 @@ theorem exit_run {p : Path} {s u : S} {fp : Addr} {n : Nat} {rest : List Region}
       simp -implicitDefEqProofs (disch := no_recover first | assumption | (unfold SpillOffset; decide) |
         ((try simp only [rd_setReg, wr_setReg]); first | exact top | (apply regs; unfold SpillOffset; decide))) only
         [epilogue, ↓reduceIte, List.cons_append, List.nil_append, execAcc_cons, execAcc_nil,
-         Rind.X86_64.exec, Rind.X86_64.addrs, VG.X86_64.exec, VG.X86_64.addrs, VOp.exec, readSrc,
+         Rind.X86_64.exec, Rind.X86_64.addrs, VG.X86_64.exec, VG.X86_64.addrs, readSrc,
          State.ea, m, srcAddrs, sp, ht, hr, gpr_setReg, mem_setReg, load64_of, Option.bind_some,
          Option.map_some, BitVec.ofInt_natCast, show BitVec.ofInt 64 0 = 0 from rfl, ofNat_zero, add_zero',
          show ∀ a, a + BitVec.ofInt 64 (-48) = a - BitVec.ofNat 64 48 from fun a => neg_disp a 48,

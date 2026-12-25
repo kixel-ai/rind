@@ -51,7 +51,6 @@ def result (p : Path) (s : S) : List (BitVec (8*p.bytes)) :=
   match p with
   | .scalar256 => entering 32 s 0
   | .scalar512 => entering 64 s 0
-  | .ssse3 | .avx => vectorWorking s 0
 
 def accumulated (p : Path) (s : S) (a : Addr) :=
   List.zipWith (· + ·) (result p s) (snapshot (8*p.bytes) s.vg.mem a)
@@ -73,7 +72,6 @@ structure Fed (p : Path) (s u : S) (a stop : Addr) : Prop where
   wr : u.vg.wr = s.vg.wr
   sym : u.vg.syms = s.vg.syms
   lo : u.lo = s.lo
-  mask : u.vg.xmm = s.vg.xmm
 
 def feedLeaks (p : Path) (sp a : Addr) :=
   let state := (List.range 8).map fun i => Leak.addr (atWord a (8*p.bytes) i)
@@ -81,10 +79,7 @@ def feedLeaks (p : Path) (sp a : Addr) :=
 
 private theorem w256 : 8*Path.scalar256.bytes = 32 := rfl
 private theorem w512 : 8*Path.scalar512.bytes = 64 := rfl
-private theorem wavx : 8*Path.avx.bytes = 32 := rfl
-private theorem wssse3 : 8*Path.ssse3.bytes = 32 := rfl
 private theorem eight : List.range 8 = [0,1,2,3,4,5,6,7] := rfl
-private theorem seven : List.range 7 = [0,1,2,3,4,5,6] := rfl
 
 set_option linter.unusedSimpArgs false
 set_option maxRecDepth 4096
@@ -105,8 +100,8 @@ theorem feed_run (p : Path) (s : S) (a stop : Addr) (d : FeedData p s a stop) :
       at write read ptr last ha hl
     apply ex_of_eq
     · rw [execBlock_acc]
-      simp only [feedForward, eight, seven, List.map_cons, List.map_nil, List.cons_append,
-        List.nil_append, Path.bytes, mov, alu, store, reduceCtorEq, or_self, or_true, true_or, ↓reduceIte]
+      simp only [feedForward, eight, List.map_cons, List.map_nil, List.cons_append,
+        List.nil_append, Path.bytes, alu, store, reduceCtorEq, ↓reduceIte]
       simp (disch := no_recover first
         | assumption | decide
         | (simp only [rd_setReg, rd_arithFlags, rd_setMem, wr_setReg, wr_arithFlags, wr_setMem]
@@ -121,13 +116,13 @@ theorem feed_run (p : Path) (s : S) (a stop : Addr) (d : FeedData p s a stop) :
       rfl
     · rfl
     · constructor
-      · simp (disch := decide) only [working, word, accumulated, result, entering, vectorWorking, snapshot,
+      · simp (disch := decide) only [working, word, accumulated, result, entering, snapshot,
           eight, List.map_cons, List.map_nil, List.zipWith_cons_cons, List.zipWith_nil_left, atWord,
-          w256, w512, wavx, wssse3, show r 0 0 = .rax from rfl, written, different, gpr_arithFlags, gpr_setMem,
+          w256, w512, show r 0 0 = .rax from rfl, written, different, gpr_arithFlags, gpr_setMem,
           BitVec.setWidth_eq, low_extend, Nat.reduceMul, Nat.reduceAdd, Nat.reduceDiv]
         rfl
       · simp (disch := decide) only [working, word, written, different, gpr_arithFlags, gpr_setMem,
-          mem_setMem, mem_setReg, mem_arithFlags, w256, w512, wavx, wssse3, show r 0 0 = .rax from rfl, Nat.reduceMul,
+          mem_setMem, mem_setReg, mem_arithFlags, w256, w512, show r 0 0 = .rax from rfl, Nat.reduceMul,
           low_extend, BitVec.setWidth_eq]
         rfl
       all_goals rfl)
