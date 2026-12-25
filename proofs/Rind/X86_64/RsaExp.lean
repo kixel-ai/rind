@@ -204,7 +204,7 @@ end transpose
 section table
 variable (x m : Slice U64) (n0 : U64) (C : Nat)
 
-theorem mont_exp_by_loop0_spec (k w : Usize) (hP : MontProducts m.length) (hk : k.val = m.length)
+theorem mont_exp_in_loop0_spec (k w : Usize) (hP : MontProducts m.length) (hk : k.val = m.length)
     (hw : k.val ≤ w.val) (hk2 : 2 ≤ k.val) (hk29 : k.val < 2 ^ 29) (hodd : wordsNat m.val % 2 = 1)
     (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0) (hxl : x.length = k.val)
     (hx : MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C 1 x.val)
@@ -213,10 +213,10 @@ theorem mont_exp_by_loop0_spec (k w : Usize) (hP : MontProducts m.length) (hk : 
     (he : iter.end.val = 32)
     (hrows : ∀ j < iter.start.val,
       MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C j (rowOfStride powers.val w.val k.val j)) :
-    low.x86_64.mont_exp.mont_exp_by_loop0 iter x m n0 k w powers ⦃ r =>
+    low.x86_64.mont_exp.mont_exp_in_loop0 iter x m n0 k w powers ⦃ r =>
       r.length = 32 * w.val ∧
         ∀ j < 32, MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C j (rowOfStride r.val w.val k.val j) ⦄ := by
-  unfold low.x86_64.mont_exp.mont_exp_by_loop0
+  unfold low.x86_64.mont_exp.mont_exp_in_loop0
   apply loop.spec_decr_nat (fun st => 32 - st.1.start.val)
     (fun st => 2 ≤ st.1.start.val ∧ st.1.start.val ≤ 32 ∧ st.1.end.val = 32 ∧
       st.2.length = 32 * w.val ∧
@@ -224,7 +224,7 @@ theorem mont_exp_by_loop0_spec (k w : Usize) (hP : MontProducts m.length) (hk : 
         MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C j (rowOfStride st.2.val w.val k.val j))
   · rintro ⟨it, pw⟩ ⟨hs, hse, he, hpl, hrows⟩
     simp only at hs hse he hpl hrows ⊢
-    unfold low.x86_64.mont_exp.mont_exp_by_loop0.body
+    unfold low.x86_64.mont_exp.mont_exp_in_loop0.body
     by_cases hlt : it.start.val < it.end.val
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho', hst, hen⟩
       subst ho'
@@ -355,25 +355,25 @@ theorem power5_runs {adx : Option low.x86_64.cpu.HaveBmi2Adx} {k : Nat}
 section window
 variable (e m : Slice U64) (n0 : U64) (C : Nat)
 
-/-- `mont_exp_by`'s five squarings: after `s` of them the value is `C^(t·2^s)`, and the
-remaining `5 - s` reach `C^(32t)`. -/
-theorem mont_exp_by_loop2_loop0_spec (hP : MontProducts m.length) (hk2 : 2 ≤ m.length)
+/-- `mont_exp_in`'s pairs of squarings: each ends in the buffer it began in, and
+after `s` of the two the value is `C^(t·4^s)`. -/
+theorem mont_exp_in_loop2_loop0_spec (hP : MontProducts m.length) (hk2 : 2 ≤ m.length)
     (hk29 : m.length < 2 ^ 29)
     (hodd : wordsNat m.val % 2 = 1) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0) (t : Nat)
-    (iter : core.ops.range.Range Usize) (z spare : Slice U64) (hs : iter.start.val ≤ 5)
-    (he : iter.end.val = 5) (hz : z.length = m.length) (hsp : spare.length = m.length)
-    (hpow : MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (t * 2 ^ iter.start.val) z.val) :
-    low.x86_64.mont_exp.mont_exp_by_loop2_loop0 iter z m n0 spare ⦃ r =>
+    (iter : core.ops.range.Range Usize) (z spare : Slice U64) (hs : iter.start.val ≤ 2)
+    (he : iter.end.val = 2) (hz : z.length = m.length) (hsp : spare.length = m.length)
+    (hpow : MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (t * 4 ^ iter.start.val) z.val) :
+    low.x86_64.mont_exp.mont_exp_in_loop2_loop0 iter z m n0 spare ⦃ r =>
       r.1.length = m.length ∧ r.2.length = m.length ∧
-        MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (t * 32) r.1.val ⦄ := by
-  unfold low.x86_64.mont_exp.mont_exp_by_loop2_loop0
-  apply loop.spec_decr_nat (fun st => 5 - st.1.start.val)
-    (fun st => st.1.start.val ≤ 5 ∧ st.1.end.val = 5 ∧ st.2.1.length = m.length ∧
+        MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (t * 16) r.1.val ⦄ := by
+  unfold low.x86_64.mont_exp.mont_exp_in_loop2_loop0
+  apply loop.spec_decr_nat (fun st => 2 - st.1.start.val)
+    (fun st => st.1.start.val ≤ 2 ∧ st.1.end.val = 2 ∧ st.2.1.length = m.length ∧
       st.2.2.length = m.length ∧
-      MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (t * 2 ^ st.1.start.val) st.2.1.val)
+      MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (t * 4 ^ st.1.start.val) st.2.1.val)
   · rintro ⟨it, z, sp⟩ ⟨hs, he, hz, hsp, hpow⟩
     simp only at hs he hz hsp hpow ⊢
-    unfold low.x86_64.mont_exp.mont_exp_by_loop2_loop0.body
+    unfold low.x86_64.mont_exp.mont_exp_in_loop2_loop0.body
     have hR : Nat.Coprime (2 ^ (64 * m.length)) (wordsNat m.val) := coprime_two_pow_odd hodd _
     by_cases hlt : it.start.val < it.end.val
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho', hst, hen⟩
@@ -383,23 +383,24 @@ theorem mont_exp_by_loop2_loop0_spec (hP : MontProducts m.length) (hk2 : 2 ≤ m
       have hargs : MontArgs z.val z.val m.val n0 := ⟨hzl, hzl, hk2, hk29, hodd, hn0, hpow.1⟩
       step with hP.2 sp z m n0 rfl hsp hargs as ⟨s3, hs3⟩
       obtain ⟨hs3l, hs3N, hs3v⟩ := hs3
-      step as ⟨z1, hz1⟩
-      subst hz1
-      refine ⟨by omega, by rw [hen]; exact he, hs3l, hs3l, ⟨hs3N, ?_⟩, by omega⟩
-      have := mont_exp_sqr hR hpow.2 hs3v
-      rwa [hst, pow_succ, ← mul_assoc, mul_comm _ 2]
+      have hargs' : MontArgs s3.val s3.val m.val n0 := ⟨hs3l, hs3l, hk2, hk29, hodd, hn0, hs3N⟩
+      step with hP.2 z s3 m n0 rfl hz hargs' as ⟨s4, hs4⟩
+      obtain ⟨hs4l, hs4N, hs4v⟩ := hs4
+      refine ⟨by omega, by rw [hen]; exact he, hs4l, hs3l, ⟨hs4N, ?_⟩, by omega⟩
+      have := mont_exp_sqr hR (mont_exp_sqr hR hpow.2 hs3v) hs4v
+      rwa [hst, pow_succ, show t * (4 ^ it.start.val * 4) = 2 * (2 * (t * 4 ^ it.start.val)) by ring]
     · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho', hit⟩
       subst ho'
       simp only [WP.spec_ok]
-      have h5 : it.start.val = 5 := by omega
-      rw [h5] at hpow
+      have h2 : it.start.val = 2 := by omega
+      rw [h2] at hpow
       exact ⟨hz, hsp, hpow⟩
   · exact ⟨hs, he, hz, hsp, hpow⟩
 
-/-- `mont_exp_by`'s windows below the top one: from `C^(e / 2^lsb)`, each
+/-- `mont_exp_in`'s windows below the top one: from `C^(e / 2^lsb)`, each
 squares five times and multiplies by its window's power, gathered from the
 table, until `lsb` reaches zero, leaving `C^e`. -/
-theorem mont_exp_by_loop2_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
+theorem mont_exp_in_loop2_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (hP : MontProducts m.length) (k w : Usize) (hk : k.val = m.length) (hk2 : 2 ≤ k.val)
     (hw : k.val ≤ w.val) (hw4 : w.val < k.val + 4) (hkb : k.val < 2 ^ 29)
     (hodd : wordsNat m.val % 2 = 1) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
@@ -408,17 +409,17 @@ theorem mont_exp_by_loop2_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok
     (z spare term : Slice U64) (lsb : Usize) (hz : z.length = k.val) (hsp : spare.length = k.val)
     (ht : term.length = w.val) (hlsb : lsb.val % 5 = 0) (hle : lsb.val ≤ 64 * e.length)
     (hpow : MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C (wordsNat e.val / 2 ^ lsb.val) z.val) :
-    low.x86_64.mont_exp.mont_exp_by_loop2 z e m n0 k powers spare term lsb ⦃ r =>
+    low.x86_64.mont_exp.mont_exp_in_loop2 z e m n0 k powers term spare lsb ⦃ r =>
       r.1.length = k.val ∧
         MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C (wordsNat e.val) r.1.val ⦄ := by
-  unfold low.x86_64.mont_exp.mont_exp_by_loop2
+  unfold low.x86_64.mont_exp.mont_exp_in_loop2
   apply loop.spec_decr_nat (fun st => st.2.2.2.val)
-    (fun st => st.1.length = k.val ∧ st.2.1.length = k.val ∧ st.2.2.1.length = w.val ∧
+    (fun st => st.1.length = k.val ∧ st.2.1.length = w.val ∧ st.2.2.1.length = k.val ∧
       st.2.2.2.val % 5 = 0 ∧ st.2.2.2.val ≤ 64 * e.length ∧
       MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C (wordsNat e.val / 2 ^ st.2.2.2.val) st.1.val)
-  · rintro ⟨z, sp, tm, lsb⟩ ⟨hz, hsp, ht, hlsb, hle, hpow⟩
+  · rintro ⟨z, tm, sp, lsb⟩ ⟨hz, ht, hsp, hlsb, hle, hpow⟩
     simp only at hz hsp ht hlsb hle hpow ⊢
-    unfold low.x86_64.mont_exp.mont_exp_by_loop2.body
+    unfold low.x86_64.mont_exp.mont_exp_in_loop2.body
     have hR : Nat.Coprime (2 ^ (64 * k.val)) (wordsNat m.val) := coprime_two_pow_odd hodd _
     have hkm : m.val.length = k.val := hk.symm
     split
@@ -427,11 +428,14 @@ theorem mont_exp_by_loop2_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok
       have h5 : 5 ≤ lsb.val := by omega
       step as ⟨lsb1, hlsb1⟩
       have hpow' : MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C
-          (wordsNat e.val / 2 ^ lsb.val * 2 ^ (0#usize : Usize).val) z.val := by
+          (wordsNat e.val / 2 ^ lsb.val * 4 ^ (0#usize : Usize).val) z.val := by
         rw [← hk]; simpa using hpow
-      step with mont_exp_by_loop2_loop0_spec m n0 C hP (by omega) (by omega) hodd hn0 (wordsNat e.val / 2 ^ lsb.val)
-        { start := 0#usize, «end» := 5#usize } z sp (by simp) (by simp) (by rw [hz, hk])
+      step with mont_exp_in_loop2_loop0_spec m n0 C hP (by omega) (by omega) hodd hn0 (wordsNat e.val / 2 ^ lsb.val)
+        { start := 0#usize, «end» := 2#usize } z sp (by simp) (by simp) (by rw [hz, hk])
         (by rw [hsp, hk]) hpow' as ⟨z1, sp1, hz1, hsp1, hpow1⟩
+      have hz1l : z1.val.length = m.val.length := hz1
+      step with hP.2 sp1 z1 m n0 rfl hsp1 ⟨hz1l, hz1l, by omega, by omega, hodd, hn0, hpow1.1⟩ as ⟨sq, hsq⟩
+      obtain ⟨hsql, hsqN, hsqv⟩ := hsq
       have h5v : (5#usize : Usize).val = 5 := rfl
       step with bits_spec e lsb1 5#usize (by simp) (by simp) (by rw [h5v]; omega) as ⟨b, hb⟩
       have hb32 : b.val < 32 := by rw [hb]; exact Nat.mod_lt _ (by norm_num)
@@ -447,31 +451,30 @@ theorem mont_exp_by_loop2_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok
         rw [hsv, List.slice_zero_j, htm1, ht, List.take_take, Nat.min_eq_left hw]; rfl
       have hrow := hrows b.val hb32
       rw [← hs] at hrow
-      have hz1l : z1.val.length = m.val.length := by rw [hkm]; simp only [Slice.length] at hz1; omega
       have hsl' : s.val.length = m.val.length := by rw [hkm]; exact hsl
-      have hargs : MontArgs z1.val s.val m.val n0 :=
-        ⟨hz1l, hsl', by omega, by omega, hodd, hn0, hpow1.1⟩
-      step with hP.1 sp1 z1 s m n0 rfl hsp1 hargs as ⟨s3, hs3⟩
+      have hargs : MontArgs sq.val s.val m.val n0 :=
+        ⟨hsql, hsl', by omega, by omega, hodd, hn0, hsqN⟩
+      step with hP.1 z1 sq s m n0 rfl hz1 hargs as ⟨s3, hs3⟩
       obtain ⟨hs3l, hs3N, hs3v⟩ := hs3
-      step as ⟨z2, hz2⟩
-      subst hz2
-      rw [hkm] at hs3v hs3l
+      rw [hkm] at hs3v hs3l hsqv hsql
       rw [← hk] at hpow1
+      have hpow2 := mont_exp_sqr hR hpow1.2 hsqv
+      rw [show 2 * (wordsNat e.val / 2 ^ lsb.val * 16) = wordsNat e.val / 2 ^ lsb.val * 32 by ring] at hpow2
       have hexp : wordsNat e.val / 2 ^ lsb1.val =
           wordsNat e.val / 2 ^ lsb.val * 32 + b.val := by
         rw [hb, show lsb.val = lsb1.val + 5 by omega, pow_add, ← Nat.div_div_eq_div_mul,
           show (2 : Nat) ^ 5 = 32 by rfl]
         have := Nat.div_add_mod (wordsNat e.val / 2 ^ lsb1.val) 32
         omega
-      refine ⟨hs3l, hs3l, htm1l, by omega, by omega, ⟨hs3N, ?_⟩, by omega⟩
+      refine ⟨hs3l, htm1l, hsql, by omega, by omega, ⟨hs3N, ?_⟩, by omega⟩
       rw [hexp]
-      exact mont_exp_add hR hpow1.2 hrow.2 hs3v
+      exact mont_exp_add hR hpow2 hrow.2 hs3v
     · rename_i h0
       have h0' : lsb.val = 0 := by simp at h0; omega
       simp only [WP.spec_ok]
       rw [h0', pow_zero, Nat.div_one] at hpow
       exact ⟨hz, hpow⟩
-  · exact ⟨hz, hsp, ht, hlsb, hle, hpow⟩
+  · exact ⟨hz, ht, hsp, hlsb, hle, hpow⟩
 
 /-- One fused window cancels the 32 Montgomery factors contributed by the accumulator. -/
 private theorem power_window {M R C a b z y r : Nat} (hR : Nat.Coprime R M)
@@ -484,7 +487,7 @@ private theorem power_window {M R C a b z y r : Nat} (hR : Nat.Coprime R M)
   unfold Nat.ModEq; congr 1; ring
 
 /-- The fused windows preserve the residue, even if the result is not reduced. -/
-theorem mont_exp_by_loop1_spec (adx : Option low.x86_64.cpu.HaveBmi2Adx)
+theorem mont_exp_in_loop1_spec (adx : Option low.x86_64.cpu.HaveBmi2Adx)
     (hrun : Power5Runs adx m.length) (huse : adx = none ∨ m.length ≠ 16 ∧ m.length ≠ 32)
     (h8 : 8 ≤ m.length) (h0 : m.length % 8 = 0) (hbig : m.length < 2 ^ 27)
     (hodd : wordsNat m.val % 2 = 1) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
@@ -493,15 +496,15 @@ theorem mont_exp_by_loop1_spec (adx : Option low.x86_64.cpu.HaveBmi2Adx)
     (z : Slice U64) (lsb : Usize) (hz : z.length = m.length)
     (hlsb : lsb.val % 5 = 0) (hle : lsb.val ≤ 64 * e.length)
     (hpow : wordsNat z.val ≡ C ^ (wordsNat e.val / 2 ^ lsb.val) * 2 ^ (64 * m.length) [MOD wordsNat m.val]) :
-    low.x86_64.mont_exp.mont_exp_by_loop1 z e m n0 adx lsb table ⦃ r =>
+    low.x86_64.mont_exp.mont_exp_in_loop1 z e m n0 adx lsb table ⦃ r =>
       r.length = m.length ∧ wordsNat r.val ≡ C ^ wordsNat e.val * 2 ^ (64 * m.length) [MOD wordsNat m.val] ⦄ := by
-  unfold low.x86_64.mont_exp.mont_exp_by_loop1
+  unfold low.x86_64.mont_exp.mont_exp_in_loop1
   apply loop.spec_decr_nat (fun st => st.2.val)
     (fun st => st.1.length = m.length ∧ st.2.val % 5 = 0 ∧ st.2.val ≤ 64 * e.length ∧
       wordsNat st.1.val ≡ C ^ (wordsNat e.val / 2 ^ st.2.val) * 2 ^ (64 * m.length) [MOD wordsNat m.val])
   · rintro ⟨acc,pos⟩ ⟨ha,h5,hbound,hinv⟩
     dsimp only at *
-    unfold low.x86_64.mont_exp.mont_exp_by_loop1.body
+    unfold low.x86_64.mont_exp.mont_exp_in_loop1.body
     split
     · rename_i hpos
       have : 0 < pos.val := by simpa using hpos
@@ -551,26 +554,25 @@ def ExpWidth (k : Nat) : Prop :=
   2 ≤ k ∧ k < 2 ^ 29 ∧ (k % 8 = 0 → k < 2 ^ 27) ∧ 34 * (k + 3) ≤ Usize.max
 
 set_option maxHeartbeats 1200000 in
-/-- Fixed-window exponentiation for any supported width and CPU tier. -/
-theorem mont_exp_by_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
+/-- Fixed-window exponentiation for any supported width and CPU tier, in 34 rows of
+`w` words: the modulus's width rounded up to a multiple of four. -/
+theorem mont_exp_in_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (z x one e m : Slice U64) (n0 : U64) (C : Nat) (adx : Option low.x86_64.cpu.HaveBmi2Adx)
     (hP : MontProducts m.length) (hk : ExpWidth m.length) (hpower : Power5Runs adx m.length)
     (hodd : wordsNat m.val % 2 = 1) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
     (hz : z.length = m.length) (hxl : x.length = m.length) (hol : one.length = m.length)
     (hel : 64 * e.length ≤ Usize.max)
     (hx : MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C 1 x.val)
-    (hone : MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C 0 one.val) :
-    low.x86_64.mont_exp.mont_exp_by z x one e m n0 adx ⦃ r =>
-      r.length = m.length ∧
-        MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (wordsNat e.val) r.val ⦄ := by
+    (hone : MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C 0 one.val)
+    (room : Slice U64) (rw' : Nat) (hrw : m.length ≤ rw') (hrw4 : rw' < m.length + 4) (hrw0 : rw' % 4 = 0)
+    (hroom : room.length = 34 * rw') :
+    low.x86_64.mont_exp.mont_exp_in z x one e m n0 adx room ⦃ r =>
+      r.1.length = m.length ∧
+        MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (wordsNat e.val) r.1.val ⦄ := by
   obtain ⟨hk2,hk29,hk27,hmax⟩ := hk
   have hkv : (Slice.len m).val = m.length := by simp
   have hkm : m.val.length = m.length := rfl
-  unfold low.x86_64.mont_exp.mont_exp_by
-  step
-  step
-  step
-  step
+  unfold low.x86_64.mont_exp.mont_exp_in
   step as ⟨i4, hi4⟩
   step as ⟨o, ho⟩
   cases o with
@@ -588,20 +590,17 @@ theorem mont_exp_by_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     simp only at ho
     obtain ⟨hi41, htop, -⟩ := ho
     have hel' : e.len.val = e.length := by simp
-    step with next_multiple_of_4_spec m.len (by rw [hkv]; omega) as ⟨w, hw, hw4, _⟩
-    step as ⟨i5, hi5⟩
-    step as ⟨i6, hi6⟩
-    step as ⟨i7, hi7⟩
-    step with alloc.vec.from_elem_global_spec core.clone.CloneU64 0#u64 i7 rfl as ⟨heap, hheap, hheapl⟩
-    simp only [lift, alloc.vec.Vec.deref_mut, bind_ok]
-    have hsl : heap.slice.length = i7.val := hheapl
-    have hsv : heap.slice.val = List.replicate i7.val 0#u64 := hheap
-    step as ⟨powers, scratch, back1, hp1, hp2, hp3, hp4, hback1⟩
+    step with next_multiple_of_4_spec m.len (by rw [hkv]; omega) as ⟨w, hw, hw4, hw0⟩
     have hk' : m.len.val = m.length := hkv
-    have hscl : scratch.length = m.length + w.val := by rw [hp2, hsl]; omega
+    have hsl : room.length = 34 * w.val := by omega
+    step as ⟨i5, hi5⟩
+    step as ⟨powers, scratch, back1, hp1, hp2, hp3, hp4, hback1⟩
+    have hscl : scratch.length = 2 * w.val := by rw [hp2, hsl]; omega
     have hpl : powers.length = 32 * w.val := by rw [hp1, hi5]
-    step with core.slice.Slice.split_at_mut.spec scratch m.len (by rw [hscl]; omega)
-      as ⟨spare, term, back2, hs1, hs2, hs3, hs4, hback2⟩
+    step with core.slice.Slice.split_at_mut.spec scratch w (by rw [hscl]; omega)
+      as ⟨spare0, term, back2, hs1, hs2, hs3, hs4, hback2⟩
+    step with core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := m.len } spare0
+      (by simp only; omega) as ⟨spare, ib0, hsp0, hspl, hib0⟩
     step with core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := m.len } powers
       (by simp only; omega) as ⟨s1, ib1, hs1v, hs1l, hib1⟩
     step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU64 s1 one
@@ -638,7 +637,7 @@ theorem mont_exp_by_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     have hxp : MontPow (wordsNat m.val) (2 ^ (64 * m.len.val)) C 1 x.val := by rw [hk']; exact hx
     have hpl2 : (ib2 x).length = 32 * w.val := by
       simp only [Slice.length, hib2, Slice.setSlice!_val, List.length_setSlice!]; exact hp1l
-    step with mont_exp_by_loop0_spec x m n0 C m.len w hP hk' hw (by omega) (by omega) hodd hn0 hxk hxp
+    step with mont_exp_in_loop0_spec x m n0 C m.len w hP hk' hw (by omega) (by omega) hodd hn0 hxk hxp
       { start := 2#usize, «end» := 32#usize } (ib2 x) hpl2 (by simp) (by simp) (by simp) hrows
       as ⟨powers3, hp3l, hrows3⟩
     step as ⟨i9, hi9⟩
@@ -662,7 +661,7 @@ theorem mont_exp_by_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
       calc _ < 2 ^ i11.val := Nat.mod_lt _ (by positivity)
         _ ≤ 2 ^ 5 := Nat.pow_le_pow_right (by norm_num) (by omega)
         _ = 32 := by norm_num
-    have htl : term.length = w.val := by rw [hs2, hscl, hk']; omega
+    have htl : term.length = w.val := by rw [hs2, hscl]; omega
     step with rind.x86_64.rsa.gather_spec havx term powers3 i12 (by rw [htl]; exact hp3l)
       hi12b (by rw [hp3l]; omega) as ⟨term1, ht1⟩
     have ht1l : term1.length = w.val := by
@@ -678,44 +677,44 @@ theorem mont_exp_by_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     subst z1
     step as ⟨b, hb⟩
     have hsl5 : s5.length = m.len.val := hs5l
-    have hspl : spare.length = m.len.val := by rw [hs1]
+    have hspl : spare.length = m.len.val := hspl
     have hlsb5 : lsb.val % 5 = 0 := by omega
     have hlsbe : lsb.val ≤ 64 * e.length := by omega
     have hpow : MontPow (wordsNat m.val) (2 ^ (64 * m.len.val)) C (wordsNat e.val / 2 ^ lsb.val) s5.val := by
       rw [hs5, ← hi12v]; exact hrows3 _ hi12b
-    have hloop := mont_exp_by_loop2_spec e m n0 C havx hP m.len w hk' (by omega) hw hw4 (by omega) hodd hn0
+    have hloop := mont_exp_in_loop2_spec e m n0 C havx hP m.len w hk' (by omega) hw hw4 (by omega) hodd hn0
       powers3 hp3l hrows3 s5 spare term1 lsb hsl5 hspl ht1l hlsb5 hlsbe hpow
     have separate : (do
-        let (r, _, _) ← low.x86_64.mont_exp.mont_exp_by_loop2 s5 e m n0 m.len powers3 spare term1 lsb
-        ok r) ⦃ r => r.length = m.length ∧
-          MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (wordsNat e.val) r.val ⦄ := by
+        let (z2, term2, spare2) ← low.x86_64.mont_exp.mont_exp_in_loop2 s5 e m n0 m.len powers3 term1 spare lsb
+        ok (z2, back1 (powers3, back2 (ib0 spare2, term2)))) ⦃ r => r.1.length = m.length ∧
+          MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (wordsNat e.val) r.1.val ⦄ := by
       step with hloop as ⟨z2, _, _, hz2l, hz2⟩
       rw [hk'] at hz2l hz2
       exact ⟨hz2l, hz2⟩
     -- Aeneas duplicates the loops at the short-circuit branches.
-    have hdup : low.x86_64.mont_exp.mont_exp_by_loop4 = low.x86_64.mont_exp.mont_exp_by_loop2 := rfl
-    have hdup' : low.x86_64.mont_exp.mont_exp_by_loop3 = low.x86_64.mont_exp.mont_exp_by_loop1 := rfl
-    simp only [hdup, hdup', low.generic.zeroise.zeroise, bind_ok]
+    have hdup : low.x86_64.mont_exp.mont_exp_in_loop4 = low.x86_64.mont_exp.mont_exp_in_loop2 := rfl
+    have hdup' : low.x86_64.mont_exp.mont_exp_in_loop3 = low.x86_64.mont_exp.mont_exp_in_loop1 := rfl
+    simp only [hdup, hdup', lift, alloc.vec.Vec.deref_mut, low.generic.zeroise.zeroise, bind_ok]
     split
     · rename_i h8
       have h0 : m.length % 8 = 0 := by simpa [hb, hk'] using h8
       have fused (huse : adx = none ∨ m.length ≠ 16 ∧ m.length ≠ 32) :
           (do
             let table ← low.x86_64.mont_exp.power5_table powers3 w m.len
-            let z2 ← low.x86_64.mont_exp.mont_exp_by_loop1 s5 e m n0 adx lsb table
+            let z2 ← low.x86_64.mont_exp.mont_exp_in_loop1 s5 e m n0 adx lsb table
             let spare1 ← low.x86_64.mont.mont_mul spare one z2 m n0
             let i13 ← low.x86_64.bignum_cmp_lt.bignum_cmp_lt spare1 m
             let ge ← 1#u64 - i13
             let z3 ← low.x86_64.bignum_optsub.bignum_optsub z2 spare1 m ge
-            ok z3) ⦃ r => r.length = m.length ∧
-              MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (wordsNat e.val) r.val ⦄ := by
+            ok (z3, back1 (powers3, back2 (ib0 spare1, term1)))) ⦃ r => r.1.length = m.length ∧
+              MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (wordsNat e.val) r.1.val ⦄ := by
         step with power5_table_spec powers3 w m.len hw hp3l as ⟨table,ht,hcol⟩
         have hcols : ∀ j < 32, MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C j (column table.val j) := by
           intro j hj
           rw [hcol j hj, ← hk']
           exact hrows3 j hj
         rw [hk'] at hpow ht hsl5 hspl
-        step with mont_exp_by_loop1_spec e m n0 C adx hpower huse (by omega) h0 (hk27 h0)
+        step with mont_exp_in_loop1_spec e m n0 C adx hpower huse (by omega) h0 (hk27 h0)
           hodd hn0 table ht hcols s5 lsb hsl5 hlsb5 hlsbe hpow.2 as ⟨z2,hz2,hres⟩
         have args : MontArgs one.val z2.val m.val n0 := ⟨hol, hz2, hk2, hk29, hodd, hn0, hone.1⟩
         step with hP.1 spare one z2 m n0 rfl hspl args as ⟨prod,hprod⟩
@@ -742,6 +741,45 @@ theorem mont_exp_by_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
           rename_i h16 h32
           exact fused (Or.inr (by rw [← hk']; exact ⟨h16,h32⟩))
     · exact separate
+
+/-- `mont_exp_by` gives `mont_exp_in` its rows on the stack for up to 32 words, and
+on the heap above. -/
+theorem mont_exp_by_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
+    (z x one e m : Slice U64) (n0 : U64) (C : Nat) (adx : Option low.x86_64.cpu.HaveBmi2Adx)
+    (hP : MontProducts m.length) (hk : ExpWidth m.length) (hpower : Power5Runs adx m.length)
+    (hodd : wordsNat m.val % 2 = 1) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
+    (hz : z.length = m.length) (hxl : x.length = m.length) (hol : one.length = m.length)
+    (hel : 64 * e.length ≤ Usize.max)
+    (hx : MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C 1 x.val)
+    (hone : MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C 0 one.val) :
+    low.x86_64.mont_exp.mont_exp_by z x one e m n0 adx ⦃ r =>
+      r.length = m.length ∧
+        MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (wordsNat e.val) r.val ⦄ := by
+  have hkv : (Slice.len m).val = m.length := by simp
+  obtain ⟨hk2, hk29, hk27, hmax⟩ := id hk
+  unfold low.x86_64.mont_exp.mont_exp_by low.x86_64.mont_exp.STACK_WORDS
+  step
+  step
+  step
+  step
+  step with next_multiple_of_4_spec m.len (by rw [hkv]; omega) as ⟨w, hw, hw4, hw0⟩
+  rw [hkv] at hw hw4
+  split
+  · rename_i h32
+    have h32' : m.length ≤ 32 := by rw [← hkv]; exact h32
+    step as ⟨i3, hi3⟩
+    step as ⟨s, back, hs, hsl, hb⟩
+    step with mont_exp_in_spec havx z x one e m n0 C adx hP hk hpower hodd hn0 hz hxl hol hel hx hone
+      s w.val hw hw4 hw0 (by rw [hsl, hi3]) as ⟨z1, room, hz1, hp⟩
+    exact ⟨hz1, hp⟩
+  · step as ⟨i3, hi3⟩
+    step with alloc.vec.from_elem_global_spec core.clone.CloneU64 0#u64 i3 rfl as ⟨heap, _, hheapl⟩
+    simp only [lift, alloc.vec.Vec.deref_mut, bind_ok]
+    have hsl : heap.slice.length = i3.val := hheapl
+    step with mont_exp_in_spec havx z x one e m n0 C adx hP hk hpower hodd hn0 hz hxl hol hel hx hone
+      heap.slice w.val hw hw4 hw0 (by rw [hsl, hi3]) as ⟨z1, room, hz1, hp⟩
+    simp only [low.generic.zeroise.zeroise, bind_ok, WP.spec_ok]
+    exact ⟨hz1, hp⟩
 
 theorem mont_exp_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (z x one e m : Slice U64) (n0 : U64) (C : Nat) (adx : Option low.x86_64.cpu.HaveBmi2Adx)

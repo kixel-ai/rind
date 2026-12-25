@@ -153,8 +153,8 @@ deallocation, except ML-DSA's public expansion (below).
 | `encoding::Pkcs8` | `pkcs8` | 16 | 16 |
 | `agreement::PrivateKey` | `private` | 240 | 240 |
 | `aead::quic::HeaderProtectionKey` | `quic_header_protection_key` | 320 | 304 |
-| `rsa::DecryptingKey` | `rsa_decrypting_key` | 12528 | 10472 |
-| `rsa::KeyPair` | `rsa_key_pair` | 12528 | 10472 |
+| `rsa::DecryptingKey` | `rsa_decrypting_key` | 13040 | 10472 |
+| `rsa::KeyPair` | `rsa_key_pair` | 13040 | 10472 |
 | `encoding::Sec1` | `sec1` | 336 | 336 |
 | `agreement::SharedSecret` | `secret` | 67 | 67 |
 | `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_128f>` | `slh_dsa_sha2_128f` | 96 | 96 |

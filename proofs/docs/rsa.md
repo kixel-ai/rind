@@ -89,15 +89,16 @@ check returns a token and otherwise proves the square-and-multiply loop directly
 over `MontProducts`, public RSA verification never calls `bn_power5` or
 `bn_powerx5`. For private exponentiation, `power5_spec` in `RsaExp.lean` covers the
 Rust dispatcher and both assembly leaves through `sysv_x86_64_call`.
-`mont_exp_by_spec` covers both loops for widths from two words below
+`mont_exp_in_spec` covers both loops for widths from two words below
 `2^29`, with multiples of eight below `2^27` and scratch sizes fitting
-`usize`. The translated `power5_table` copies each active row prefix
+`usize`, in any scratch of the right length. `mont_exp_by_spec` applies it to
+the stack buffer for up to 32 words and to the heap buffer above. The translated `power5_table` copies each active row prefix
 into one column of the interleaved table. Each fused window preserves
 the Montgomery residue. Multiplying with reduced Montgomery one as the
 first operand then gives a reduced result, since the second operand fits
 the radix and the product is below the modulus times the radix.
-The other loop gathers whole padded rows and multiplies their active
-prefixes, including at widths indivisible by four.
+The other loop runs two pairs of squarings and one more, gathers whole padded
+rows and multiplies their active prefixes, including at widths indivisible by four.
 `Power5Binding.lean` locates the index at the first stack argument. The
 trace is independent of the index. For the separate AVX2 RSAZ path,
 `RsazMulProof.lean` proves the 36-limb product, including in-place calls,
@@ -176,8 +177,10 @@ On aarch64, `RsaExp.lean` proves the translated `PosInt::mont_exp` over
 shares the bit extraction, table and power lemmas with x86_64. The proof
 covers an empty exponent and the initial partial window. Each subsequent
 five-bit window runs two pairs of squarings, squares once more and
-multiplies by the selected power. The quote-checked model of `zeroise`
-returns a zeroed table. The result does not depend on its contents.
+multiplies by the selected power. `posint_mont_exp_in_spec` holds for any
+table of the right length, and `posint_mont_exp_spec` applies it to the stack
+and heap tables. The quote-checked model of `zeroise` returns a zeroed heap
+table. The result does not depend on its contents.
 
 `RsaPrivate.lean` proves checked CRT exponentiation for keys satisfying
 `PrivKeyInv` with 16- or 32-word factors, covering balanced RSA-2048 and

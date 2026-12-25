@@ -52,19 +52,19 @@ variable {N : Usize}
 
 /-- Gathering a table row preserves its Montgomery power at the table width. -/
 def MontGather (N : Usize) : Prop :=
-  ∀ (z : PosInt N) (table : alloc.vec.Vec U64) (k : Usize) (index : U64),
+  ∀ (z : PosInt N) (table : Slice U64) (k : Usize) (index : U64),
     k.val < 2 ^ 29 → z.used = k → k.val ≤ N.val →
     table.val.length = 32 * k.val → index.val < 32 → ∀ M R C,
     MontPow M R C index.val (rowOf table.val k.val index.val) →
-    PosInt.mont_exp.closure.Insts.CoreOpsFunctionFnPairMut5PosIntU64Tuple.call
+    PosInt.mont_exp_in.closure.Insts.CoreOpsFunctionFnPairMut6PosIntU64Tuple.call
       (table, k) (z, index) ⦃ r => r.used = k ∧ MontPow M R C index.val (lowWords r k) ⦄
 
 /-- The checked s2n-bignum gather dispatch satisfies the window contract. -/
 theorem mont_gather (N : Usize) : MontGather N := by
   intro z table k index hk hu hN ht hi M R C hrow
   subst k
-  unfold PosInt.mont_exp.closure.Insts.CoreOpsFunctionFnPairMut5PosIntU64Tuple.call
-    PosInt.as_mut_words PosInt.mont_exp.WINDOW
+  unfold PosInt.mont_exp_in.closure.Insts.CoreOpsFunctionFnPairMut6PosIntU64Tuple.call
+    PosInt.as_mut_words low.posint.WINDOW
   step as ⟨p, _, hsl, hb⟩
   obtain ⟨s, back⟩ := p
   dsimp only at *
@@ -72,40 +72,40 @@ theorem mont_gather (N : Usize) : MontGather N := by
   have hh' : h = 32#u64 := UScalar.eq_of_val_eq (by rw [hh]; norm_num [U64.size, U64.numBits, Nat.shiftLeft_eq])
   subst h
   step with UScalar.cast_inBounds_spec .U64 z.used (by scalar_tac) as ⟨w, hw⟩
-  step with gather_spec s table.deref w index (by omega) (hsl.trans hw.symm)
-    (by rw [hw]; simpa [alloc.vec.Vec.deref, Slice.length] using ht) hi as ⟨s', hs'l, hs'⟩
+  step with gather_spec s table w index (by omega) (hsl.trans hw.symm)
+    (by rw [hw]; exact ht) hi as ⟨s', hs'l, hs'⟩
   obtain ⟨hl, -⟩ := mont_into_post z z back hb hN s' (hs'l.trans hsl)
   rw [hw] at hs'
   unfold MontPow
   rw [hl, hs']
-  simpa [alloc.vec.Vec.deref, MontPow] using hrow
+  exact hrow
 
 private theorem table_spec (n : PosInt N) (n0 : U64) (C : Nat)
     (hP : MontProducts n.used.val) (hk2 : 2 ≤ n.used.val) (hk29 : n.used.val < 2 ^ 29)
     (hN : n.used.val ≤ N.val) (hodd : wordsNat (lowWords n n.used) % 2 = 1)
     (hn0 : (wordsNat (lowWords n n.used) * n0.val + 1) % 2 ^ 64 = 0)
-    (table : alloc.vec.Vec U64) (ht : table.val.length = 32 * n.used.val)
+    (table : Slice U64) (ht : table.val.length = 32 * n.used.val)
     (hrows : ∀ j < 2, MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C j
       (rowOf table.val n.used.val j)) :
-    PosInt.mont_exp_loop0 { start := 2#usize, «end» := 32#usize } n.words n.used n0 n.used table ⦃ r =>
+    PosInt.mont_exp_in_loop0 { start := 2#usize, «end» := 32#usize } n.words n.used n0 table n.used ⦃ r =>
       r.val.length = 32 * n.used.val ∧ ∀ j < 32,
       MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C j (rowOf r.val n.used.val j) ⦄ := by
-  unfold PosInt.mont_exp_loop0
+  unfold PosInt.mont_exp_in_loop0
   set k := n.used
   set M := wordsNat (lowWords n k)
   set R := 2 ^ (64 * k.val)
   have hR : Nat.Coprime R M := coprime_two_pow_odd hodd _
   apply loop.spec_decr_nat (fun st => 32 - st.1.start.val)
     (fun st => 2 ≤ st.1.start.val ∧ st.1.start.val ≤ 32 ∧ st.1.end.val = 32 ∧
-      st.2.slice.length = 32 * k.val ∧
-      ∀ j < st.1.start.val, MontPow M R C j (rowOf st.2.slice.val k.val j))
+      st.2.length = 32 * k.val ∧
+      ∀ j < st.1.start.val, MontPow M R C j (rowOf st.2.val k.val j))
   · rintro ⟨it, pw⟩ ⟨hs, hse, he, hpl, hrows⟩
     simp only at hs hse he hpl hrows ⊢
-    unfold PosInt.mont_exp_loop0.body
+    unfold PosInt.mont_exp_in_loop0.body
     by_cases hlt : it.start.val < it.end.val
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho', hst, hen⟩
       subst ho'
-      simp only [lift, alloc.vec.Vec.deref_mut, bind_ok]
+      simp only
       set i := it.start
       have hi : (i.val + 1) * k.val ≤ 32 * k.val := Nat.mul_le_mul_right _ (by omega)
       rw [Nat.succ_mul] at hi
@@ -120,12 +120,12 @@ private theorem table_spec (n : PosInt N) (n0 : U64) (C : Nat)
           (back (dn, sback s3)).length = 32 * k.val ∧
             ∀ j < it'.start.val, MontPow M R C j (rowOf (back (dn, sback s3)).val k.val j) := by
         intro s3 hs3 sback hsback hpow
-        have hsl : (sback s3).length = pw.slice.length - i1.val := by
+        have hsl : (sback s3).length = pw.length - i1.val := by
           simp only [Slice.length, hsback, List.length_setSlice!]; exact hd2
         obtain ⟨hbv, hbl⟩ := hback dn (sback s3) hd1 hsl
         refine ⟨by rw [hbl, hpl], fun j hj => ?_⟩
         rw [hbv, hd3, hik, hsback]
-        have hp : i.val * k.val ≤ pw.slice.length := by omega
+        have hp : i.val * k.val ≤ pw.length := by omega
         exact extend_rows hrows hp hrest hs3 hpow j (by omega)
       have readRow : ∀ j < i.val, ∀ s : Slice U64, ∀ a b : Nat, a = j * k.val → b = a + k.val →
           s.val = dn.val.slice a b → MontPow M R C j s.val := by
@@ -133,7 +133,7 @@ private theorem table_spec (n : PosInt N) (n0 : U64) (C : Nat)
         have hjk : j * k.val + k.val ≤ i.val * k.val := by
           rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hj
         rw [hv, List.slice, hb, Nat.add_sub_cancel_left, ha, hd3]
-        change MontPow M R C j (rowOf (pw.slice.val.take i1.val) k.val j)
+        change MontPow M R C j (rowOf (pw.val.take i1.val) k.val j)
         rw [rowOf_take _ _ _ _ (by omega)]
         exact hrows j hj
       split
@@ -223,16 +223,16 @@ private theorem square_pow (x out : PosInt N) (t : Nat)
 /-- Each iteration squares twice, returning the result to the original buffer. -/
 private theorem pairs_spec (x spare : PosInt N) (t : Nat)
     (hx : MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C t (lowWords x n.used)) :
-    PosInt.mont_exp_loop1_loop0 { start := 0#usize, «end» := 2#usize } n.words n.used n0 x spare ⦃ r =>
+    PosInt.mont_exp_in_loop1_loop0 { start := 0#usize, «end» := 2#usize } n.words n.used n0 x spare ⦃ r =>
       MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C (16 * t) (lowWords r.1 n.used) ⦄ := by
-  unfold PosInt.mont_exp_loop1_loop0
+  unfold PosInt.mont_exp_in_loop1_loop0
   apply loop.spec_decr_nat (fun st => 2 - st.1.start.val)
     (fun st => st.1.start.val ≤ 2 ∧ st.1.end.val = 2 ∧
       MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C
         (4 ^ st.1.start.val * t) (lowWords st.2.1 n.used))
   · rintro ⟨it, a, b⟩ ⟨hs, he, ha⟩
     simp only at hs he ha ⊢
-    unfold PosInt.mont_exp_loop1_loop0.body
+    unfold PosInt.mont_exp_in_loop1_loop0.body
     by_cases hlt : it.start.val < it.end.val
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
       subst ho
@@ -251,17 +251,17 @@ private theorem pairs_spec (x spare : PosInt N) (t : Nat)
 
 /-- At a window boundary the accumulator represents the exponent prefix above `lsb`. -/
 private theorem windows_spec (gather : MontGather N) (e : PosInt N) (he : e.used.val ≤ N.val)
-    (table : alloc.vec.Vec U64) (ht : table.val.length = 32 * n.used.val)
+    (table : Slice U64) (ht : table.val.length = 32 * n.used.val)
     (hrows : ∀ j < 32, MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C j
       (rowOf table.val n.used.val j))
     (term accum spare : PosInt N) (lsb : Usize) (hu : term.used = n.used) (ha : accum.used = n.used)
     (h5 : lsb.val % 5 = 0) (hle : lsb.val ≤ 64 * e.used.val)
     (hx : MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C
       (wordsNat (lowWords e e.used) / 2 ^ lsb.val) (lowWords accum n.used)) :
-    PosInt.mont_exp_loop1 e.words e.used n.words n.used n0 n.used table term accum spare lsb ⦃ r =>
+    PosInt.mont_exp_in_loop1 e.words e.used n.words n.used n0 table n.used term accum spare lsb ⦃ r =>
       r.used = n.used ∧ MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C
         (wordsNat (lowWords e e.used)) (lowWords r n.used) ⦄ := by
-  unfold PosInt.mont_exp_loop1
+  unfold PosInt.mont_exp_in_loop1
   set E := wordsNat (lowWords e e.used)
   set M := wordsNat (lowWords n n.used)
   set R := 2 ^ (64 * n.used.val)
@@ -270,7 +270,7 @@ private theorem windows_spec (gather : MontGather N) (e : PosInt N) (he : e.used
       st.2.2.2.val ≤ 64 * e.used.val ∧ MontPow M R C (E / 2 ^ st.2.2.2.val) (lowWords st.2.1 n.used))
   · rintro ⟨tm, a, sp, l⟩ ⟨hu, ha, h5, hle, hx⟩
     simp only at hu ha h5 hle hx ⊢
-    unfold PosInt.mont_exp_loop1.body PosInt.mont_exp.WINDOW
+    unfold PosInt.mont_exp_in_loop1.body low.posint.WINDOW
     split
     · rename_i hpos
       have : 0 < l.val := by simpa using hpos
@@ -308,9 +308,9 @@ private theorem windows_spec (gather : MontGather N) (e : PosInt N) (he : e.used
 
 end windows
 
-/-- Fixed-window exponentiation at any supported Montgomery width that fits the table.
+/-- Fixed-window exponentiation at any supported Montgomery width, in a table of 32 rows.
 The empty exponent returns the supplied Montgomery one unchanged. -/
-theorem posint_mont_exp_spec (gather : MontGather N) (self one e n : PosInt N) (n0 : U64) (C : Nat)
+theorem posint_mont_exp_in_spec (gather : MontGather N) (self one e n : PosInt N) (n0 : U64) (C : Nat)
     (hP : MontProducts n.used.val) (hk2 : 2 ≤ n.used.val) (hk29 : n.used.val < 2 ^ 29)
     (hmax : 32 * n.used.val ≤ Usize.max) (hN : n.used.val ≤ N.val)
     (he : e.used.val ≤ N.val) (hel : 64 * e.used.val ≤ Usize.max)
@@ -318,11 +318,12 @@ theorem posint_mont_exp_spec (gather : MontGather N) (self one e n : PosInt N) (
     (hn0 : (wordsNat (lowWords n n.used) * n0.val + 1) % 2 ^ 64 = 0)
     (hx : MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C 1 (lowWords self n.used))
     (hu : one.used = n.used)
-    (hone : MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C 0 (lowWords one n.used)) :
-    PosInt.mont_exp self one e n n0 ⦃ r => r.used = n.used ∧
+    (hone : MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C 0 (lowWords one n.used))
+    (tb : Slice U64) (hv : tb.length = 32 * n.used.val) :
+    PosInt.mont_exp_in self one e n n0 tb ⦃ r => r.1.used = n.used ∧
       MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C (wordsNat (lowWords e e.used))
-        (lowWords r n.used) ⦄ := by
-  unfold PosInt.mont_exp PosInt.mont_exp.WINDOW
+        (lowWords r.1 n.used) ⦄ := by
+  unfold PosInt.mont_exp_in low.posint.WINDOW
   step as ⟨i, hi⟩
   step as ⟨o, ho⟩
   cases o with
@@ -334,16 +335,8 @@ theorem posint_mont_exp_spec (gather : MontGather N) (self one e n : PosInt N) (
   | some top =>
     simp only at ho
     obtain ⟨_, htop, _⟩ := ho
-    step as ⟨len, hlen, _⟩
-    · cases System.Platform.numBits_eq <;> simp [*]
-    have hlen' : len.val = 32 * n.used.val := by
-      rw [hlen, Nat.shiftLeft_eq, Nat.mul_comm, show (2 : Nat) ^ 5 = 32 by rfl,
-        Nat.mod_eq_of_lt (by scalar_tac)]
-    step with alloc.vec.from_elem_global_spec core.clone.CloneU64 0#u64 len rfl as ⟨v, _, hvl⟩
-    have hv : v.slice.length = 32 * n.used.val := hvl.trans hlen'
-    unfold alloc.vec.Vec.index_mut PosInt.as_words_with_len_of
-    simp only [bind_tc_eq, pure_tc_eq, Std.bind_assoc, bind_ok]
-    step with core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := n.used } v.slice
+    unfold PosInt.as_words_with_len_of
+    step with core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := n.used } tb
       (by simp only; omega) as ⟨p, _, hsl, hb⟩
     obtain ⟨s, back⟩ := p
     dsimp only at *
@@ -376,7 +369,7 @@ theorem posint_mont_exp_spec (gather : MontGather N) (self one e n : PosInt N) (
       have hb2 : b.val = lowWords self n.used := by simp [hbv, lowWords]
       have ha' : a.val.length = n.used.val := hal
       have hb2' : b.val.length = n.used.val := hbl
-      have hv' : v.slice.val.length = 32 * n.used.val := hv
+      have hv' : tb.val.length = 32 * n.used.val := hv
       have hb1' : (back a).val.length = 32 * n.used.val := hb1
       rw [hb', Slice.setSlice!_val]
       rcases show j = 0 ∨ j = 1 by omega with rfl | rfl
@@ -388,7 +381,7 @@ theorem posint_mont_exp_spec (gather : MontGather N) (self one e n : PosInt N) (
         exact hx
     have ht : (back1 b).val.length = 32 * n.used.val := by
       rw [hb', Slice.setSlice!_val, List.length_setSlice!]; exact hb1
-    step with table_spec n n0 C hP hk2 hk29 hN hodd hn0 ⟨back1 b⟩ ht hrows as ⟨table, htl, rows⟩
+    step with table_spec n n0 C hP hk2 hk29 hN hodd hn0 (back1 b) ht hrows as ⟨table, htl, rows⟩
     unfold PosInt.zero
     simp only [bind_ok]
     step as ⟨accum, hac⟩
@@ -416,8 +409,43 @@ theorem posint_mont_exp_spec (gather : MontGather N) (self one e n : PosInt N) (
     rw [hv'] at hp
     step with windows_spec n n0 C hP hk2 hk29 hN hodd hn0 gather e he table htl rows zero acc zero lsb rfl hu'
       (by omega) (by omega) hp as ⟨r, hru, hr⟩
+    exact ⟨hru, hr⟩
+
+/-- `mont_exp` takes its table on the stack for up to 32 words, and on the heap above. -/
+theorem posint_mont_exp_spec (gather : MontGather N) (self one e n : PosInt N) (n0 : U64) (C : Nat)
+    (hP : MontProducts n.used.val) (hk2 : 2 ≤ n.used.val) (hk29 : n.used.val < 2 ^ 29)
+    (hmax : 32 * n.used.val ≤ Usize.max) (hN : n.used.val ≤ N.val)
+    (he : e.used.val ≤ N.val) (hel : 64 * e.used.val ≤ Usize.max)
+    (hodd : wordsNat (lowWords n n.used) % 2 = 1)
+    (hn0 : (wordsNat (lowWords n n.used) * n0.val + 1) % 2 ^ 64 = 0)
+    (hx : MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C 1 (lowWords self n.used))
+    (hu : one.used = n.used)
+    (hone : MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C 0 (lowWords one n.used)) :
+    PosInt.mont_exp self one e n n0 ⦃ r => r.used = n.used ∧
+      MontPow (wordsNat (lowWords n n.used)) (2 ^ (64 * n.used.val)) C (wordsNat (lowWords e e.used))
+        (lowWords r n.used) ⦄ := by
+  unfold PosInt.mont_exp low.posint.STACK_WORDS low.posint.WINDOW
+  have hlen' : ∀ len : Usize, len.val = n.used.val <<< 5 % Usize.size → len.val = 32 * n.used.val := by
+    intro len h
+    rw [h, Nat.shiftLeft_eq, Nat.mul_comm, show (2 : Nat) ^ 5 = 32 by rfl, Nat.mod_eq_of_lt (by scalar_tac)]
+  split
+  · rename_i h32
+    have h32' : n.used.val ≤ 32 := h32
+    step as ⟨len, hlen, _⟩
+    · cases System.Platform.numBits_eq <;> simp [*]
+    have hl := hlen' len hlen
+    step as ⟨s, back, hs, hsl, hb⟩
+    step with posint_mont_exp_in_spec gather self one e n n0 C hP hk2 hk29 hmax hN he hel hodd hn0 hx hu hone
+      s (by rw [hsl, hl]) as ⟨r, room, hru, hr⟩
+    exact ⟨hru, hr⟩
+  · step as ⟨len, hlen, _⟩
+    · cases System.Platform.numBits_eq <;> simp [*]
+    have hl := hlen' len hlen
+    step with alloc.vec.from_elem_global_spec core.clone.CloneU64 0#u64 len rfl as ⟨v, _, hvl⟩
     simp only [lift, alloc.vec.Vec.deref_mut, bind_ok]
-    simp only [Std.uncurry_apply_pair, rind.aarch64.rsa.low.generic.zeroise.zeroise, bind_ok, WP.spec_ok]
+    step with posint_mont_exp_in_spec gather self one e n n0 C hP hk2 hk29 hmax hN he hel hodd hn0 hx hu hone
+      v.slice (hvl.trans hl) as ⟨r, room, hru, hr⟩
+    simp only [rind.aarch64.rsa.low.generic.zeroise.zeroise, bind_ok, WP.spec_ok]
     exact ⟨hru, hr⟩
 
 /-- The Arm implementation leaves the Montgomery domain through s2n-bignum's
