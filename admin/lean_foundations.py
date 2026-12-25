@@ -521,7 +521,9 @@ class Review(NamedTuple):
 # declaration of rind's own that its theorems' statements, or the axioms under
 # their proofs, rest on. The digest covers the declaration, all it leads to, and
 # for an upstream theorem's axiom the Rust it speaks for and any quote beside
-# it, so changing any of that voids the entry. Only a pull request @kixelated approves may add one
+# it, so changing any of that voids the entry. An entry may precede the ✓ that
+# needs it (maintainer, 2026-12-24), but its digest must be the one a committed
+# kernel replay found. Only a pull request @kixelated approves may add one
 # (CONTRIBUTING.md#signed-foundations). Never add, edit or re-hash an entry on
 # an agent's own judgment.
 HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...] = ()
@@ -685,6 +687,12 @@ def any_target(key):
     return re.sub(rf"\b(Rind|rind)\.(?:{_TARGET})(?=\.)", r"\1.*", key)
 
 
+def concerns(review, key, record):
+    """Whether a review is of the declaration `key` or of another target's copy.
+    An axiom speaks for one target's assembly, so no copy shares its review."""
+    return review.key == key if record["axiom"] else any_target(review.key) == any_target(key)
+
+
 def signature(key, record, reviews=None):
     """The review that covers a foundation's `record`, or None and why not. A
     changed declaration, or a change to anything under it, has another digest."""
@@ -693,8 +701,7 @@ def signature(key, record, reviews=None):
     why = "has no review"
     for r in HUMAN_REVIEWED_FOUNDATIONS if reviews is None else reviews:
         category = CATEGORIES[r.category]
-        # An axiom speaks for one target's assembly, so no copy shares its review.
-        if not (r.key == key if record["axiom"] else any_target(r.key) == any_target(key)):
+        if not concerns(r, key, record):
             continue
         if r.sha256 != record["sha256"]:
             why = f"changed since its review of {r.date}"
@@ -718,12 +725,14 @@ def full_theorems(entries):
 
 
 def check_used(foundations, reviews=None):
-    """Refuse a review that covers none of the `foundations` a ✓ rests on, as
-    one does once anything under what it signed changes."""
+    """Refuse a review of what the last kernel replay did not find, or found to
+    have another digest, as it does once anything under that changes. It records
+    in `foundations` all that a ✓ rests on, and all that a signature covers,
+    since one may precede its ✓."""
     for r in HUMAN_REVIEWED_FOUNDATIONS if reviews is None else reviews:
         why = [signature(key, record, [r])[1] for key, record in foundations.items() if any_target(key) == any_target(r.key)]
         if all(why):
-            raise ValueError(f"admin/lean_foundations.py: {r.key}, reviewed {r.date}, " + (why[0] if why else "is nothing a ✓ rests on"))
+            raise ValueError(f"admin/lean_foundations.py: {r.key}, reviewed {r.date}, " + (why[0] if why else "is in no committed kernel replay, so run `just prove lean --changed`"))
 
 
 def check_awaiting(entries, awaiting=None):
