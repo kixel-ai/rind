@@ -1601,12 +1601,12 @@ theorem from_words_spec (N : Usize) (words : Slice U64) (hl : words.length ≤ N
   simp only
   rw [hv, wordsNat_append, wordsNat_replicate_zero, mul_zero, add_zero]
 
-/-- Bytes stored at the front of an array are I2OSP of the value they hold. -/
+/-- Bytes stored at the front of an array hold the value they were written with. -/
 theorem stored_bytes (a : List U8) (s : Slice U8) (N k : Nat) (hl : s.val.length = k) (hk : k ≤ a.length)
     (hv : beNat s.val = N) :
-    ((a.setSlice! 0 s.val).take k).map (·.bv) = VG.Spec.Rsa.i2osp N k := by
+    beNat ((a.setSlice! 0 s.val).take k) = N := by
   subst hl hv
-  rw [take_setSlice_zero _ _ hk, vg_i2osp_beNat]
+  rw [take_setSlice_zero _ _ hk]
 
 set_option maxHeartbeats 1000000 in
 /-- `IfmaCrt::precompute` lays out pyca/verified-garbage's CRT values for an
@@ -1619,10 +1619,8 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
     (hb1t : wordsNat p.val * wordsNat q.val = wordsNat n.val) :
     low.x86_64.rsa_ifma.IfmaCrt.precompute n nm p q ⦃ r => ∃ c, r = some c ∧
       c.w.val = w ∧ c.pre.val.take (2 * w) = n.val ∧
-      (c.n.val.take (octetLen (wordsNat n.val))).map (·.bv) =
-        VG.Spec.Rsa.i2osp (wordsNat n.val) (octetLen (wordsNat n.val)) ∧
-      (c.p.val.take (8 * w)).map (·.bv) = VG.Spec.Rsa.i2osp (wordsNat p.val) (8 * w) ∧
-      (c.q.val.take (8 * w)).map (·.bv) = VG.Spec.Rsa.i2osp (wordsNat q.val) (8 * w) ∧
+      beNat (c.n.val.take (octetLen (wordsNat n.val))) = wordsNat n.val ∧
+      beNat (c.p.val.take (8 * w)) = wordsNat p.val ∧ beNat (c.q.val.take (8 * w)) = wordsNat q.val ∧
       CrtTable (wordsNat n.val) (wordsNat p.val) (wordsNat q.val) w (c.pre.val.take (6 * w)) ⦄ := by
   unfold low.x86_64.rsa_ifma.IfmaCrt.precompute
   have h64 : (64#usize : Usize).val = 64 := rfl
@@ -1823,10 +1821,9 @@ def IfmaCrtSet (n p q : Slice U64) (c : low.x86_64.rsa_ifma.IfmaCrt) : Prop :=
   (∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = ok (some t)) ∧
     (c.w.val = 16 ∨ c.w.val = 24 ∨ c.w.val = 32) ∧ c.w.val = p.length ∧ n.length = 2 * c.w.val ∧
     c.pre.val.take (2 * c.w.val) = n.val ∧
-    (c.n.val.take (octetLen (wordsNat n.val))).map (·.bv) =
-      VG.Spec.Rsa.i2osp (wordsNat n.val) (octetLen (wordsNat n.val)) ∧
-    (c.p.val.take (8 * c.w.val)).map (·.bv) = VG.Spec.Rsa.i2osp (wordsNat p.val) (8 * c.w.val) ∧
-    (c.q.val.take (8 * c.w.val)).map (·.bv) = VG.Spec.Rsa.i2osp (wordsNat q.val) (8 * c.w.val) ∧
+    beNat (c.n.val.take (octetLen (wordsNat n.val))) = wordsNat n.val ∧
+    beNat (c.p.val.take (8 * c.w.val)) = wordsNat p.val ∧
+    beNat (c.q.val.take (8 * c.w.val)) = wordsNat q.val ∧
     CrtTable (wordsNat n.val) (wordsNat p.val) (wordsNat q.val) c.w.val (c.pre.val.take (6 * c.w.val))
 
 /-- The constructor can skip a supported width only when IFMA is unavailable. -/

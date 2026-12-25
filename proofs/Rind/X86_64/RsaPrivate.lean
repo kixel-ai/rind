@@ -483,13 +483,10 @@ def IfmaCrtInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
       key.public.nInt.used.val = 2 * key.ifma.w.val ∧
       wordsNat (key.ifma.pre.val.take (2 * key.ifma.w.val)) =
         wordsNat (lowWords key.public.nInt key.public.nInt.used) ∧
-      (key.ifma.n.val.take (octetLen (wordsNat (lowWords key.public.nInt key.public.nInt.used)))).map (·.bv) =
-        VG.Spec.Rsa.i2osp (wordsNat (lowWords key.public.nInt key.public.nInt.used))
-          (octetLen (wordsNat (lowWords key.public.nInt key.public.nInt.used))) ∧
-      (key.ifma.p.val.take (8 * key.ifma.w.val)).map (·.bv) =
-        VG.Spec.Rsa.i2osp (wordsNat (lowWords key.p key.p.used)) (8 * key.ifma.w.val) ∧
-      (key.ifma.q.val.take (8 * key.ifma.w.val)).map (·.bv) =
-        VG.Spec.Rsa.i2osp (wordsNat (lowWords key.q key.p.used)) (8 * key.ifma.w.val) ∧
+      beNat (key.ifma.n.val.take (octetLen (wordsNat (lowWords key.public.nInt key.public.nInt.used)))) =
+        wordsNat (lowWords key.public.nInt key.public.nInt.used) ∧
+      beNat (key.ifma.p.val.take (8 * key.ifma.w.val)) = wordsNat (lowWords key.p key.p.used) ∧
+      beNat (key.ifma.q.val.take (8 * key.ifma.w.val)) = wordsNat (lowWords key.q key.p.used) ∧
       CrtTable (wordsNat (lowWords key.public.nInt key.public.nInt.used))
         (wordsNat (lowWords key.p key.p.used)) (wordsNat (lowWords key.q key.p.used))
         key.ifma.w.val (key.ifma.pre.val.take (6 * key.ifma.w.val)))
@@ -861,7 +858,14 @@ theorem crt_ifma_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
     rw [hpre]; unfold VG.Spec.Rsa.lenValid; omega
   have hout : s9.length = ((wordsNat (key.ifma.pre.val.take (2 * key.ifma.w.val))).size + 7) / 8 := by
     rw [hpre, hs9l, hkv]; rfl
+  -- The stored bytes, as VG's binding takes them.
+  have bytes : ∀ (l : List U8) (k N : Nat), k ≤ l.length → beNat (l.take k) = N →
+      (l.take k).map (·.bv) = VG.Spec.Rsa.i2osp N k := fun l k N hl h => by
+    rw [← h, ← vg_i2osp_beNat, List.length_take, Nat.min_eq_left hl]
   rw [← hkv] at hnb
+  replace hnb := bytes _ _ _ (hk512.trans_eq key.ifma.n.property.symm) hnb
+  replace hpw := bytes _ _ _ (by rw [show key.ifma.p.val.length = 256 from key.ifma.p.property]; omega) hpw
+  replace hqw := bytes _ _ _ (by rw [show key.ifma.q.val.length = 256 from key.ifma.q.property]; omega) hqw
   step with ifma_crt_spec key.ifma s9 s10 s11 s12 s13 t ht hw' hk' hout (by rw [hs9l]; exact hk512) (by rw [hs10l, hs9l])
     (by rw [hs9l, hwv]; omega) (by rw [hs11l, hpl, hwv]) (by rw [hs12l, hpl, hwv]) (by rw [hs13l, hpl, hwv])
     (by rw [hs9l, hnb, hpw, hqw, hkv]; exact hvg.toVg (by omega) (by omega)) as ⟨b, s14, hW⟩
