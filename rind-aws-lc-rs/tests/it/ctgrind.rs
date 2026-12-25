@@ -154,6 +154,47 @@ fn open_within() {
     assert_eq!(plaintext, b"prefix--message");
 }
 
+/// Scattered sealing, which streams the message and `extra_in` in turn.
+#[test]
+fn seal_scatter() {
+    for algorithm in [
+        &aead::AES_128_GCM,
+        &aead::AES_192_GCM,
+        &aead::AES_256_GCM,
+        &aead::CHACHA20_POLY1305,
+    ] {
+        let key_bytes = &[0x24u8; 32][..algorithm.key_len()];
+        let (message, extra) = ([0x42u8; 150], [0x17u8; 40]);
+        let seal = |extra: &[u8]| {
+            let mut sealed = message.to_vec();
+            let mut tail = vec![0; extra.len() + algorithm.tag_len()];
+            aead::LessSafeKey::new(aead::UnboundKey::new(algorithm, key_bytes).unwrap())
+                .seal_in_place_scatter(
+                    aead::Nonce::assume_unique_for_key([1; 12]),
+                    aead::Aad::from(b"header"),
+                    &mut sealed,
+                    extra,
+                    &mut tail,
+                )
+                .unwrap();
+            sealed.extend(tail);
+            public(&sealed[..]);
+            sealed
+        };
+        for extra in [&extra[..1], &extra] {
+            let expected = seal(extra);
+            secret(key_bytes);
+            secret(&message);
+            secret(extra);
+            let sealed = seal(extra);
+            public(key_bytes);
+            public(&message);
+            public(extra);
+            assert_eq!(sealed, expected, "{algorithm:?}");
+        }
+    }
+}
+
 /// A stored PBKDF2 value shorter than the hash, which rind-aws-lc-rs
 /// compares itself.
 #[test]

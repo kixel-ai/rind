@@ -4,7 +4,6 @@
 //! (`AES_128_GCM_SIV`, `AES_256_GCM_SIV`) and OpenSSH's ChaCha20-Poly1305
 //! (`chacha20_poly1305_openssh`).
 
-use alloc::vec::Vec;
 use core::fmt;
 use core::ops::RangeFrom;
 
@@ -67,6 +66,21 @@ impl Algorithm {
             AlgorithmId::AES_256_GCM => &rind::aead::AES_256_GCM,
             AlgorithmId::CHACHA20_POLY1305 => &rind::aead::CHACHA20_POLY1305,
         }
+    }
+
+    /// Whether one message may hold `len` and `extra_len` bytes together: up
+    /// to 2^36 - 32 for AES-GCM and 2^38 - 64 for ChaCha20-Poly1305, whose
+    /// block counters are 32 bits.
+    fn takes_message(&self, len: usize, extra_len: usize) -> bool {
+        let max: u64 = match self.id {
+            AlgorithmId::AES_128_GCM | AlgorithmId::AES_192_GCM | AlgorithmId::AES_256_GCM => {
+                (1 << 36) - 32
+            }
+            AlgorithmId::CHACHA20_POLY1305 => (1 << 38) - 64,
+        };
+        len.checked_add(extra_len)
+            .and_then(|len| u64::try_from(len).ok())
+            .is_some_and(|len| len <= max)
     }
 
     fn is_aes_gcm_128_or_256(&self) -> bool {
@@ -463,25 +477,22 @@ impl LessSafeKey {
             return Err(error::Unspecified);
         }
         let (extra_out, tag_out) = extra_out_and_tag.split_at_mut(extra_in.len());
-        let tag = match extra_in.is_empty() {
-            true => self.seal_in_place_separate_tag(nonce, aad, in_out)?,
-            // rind seals one contiguous buffer, so join the two plaintexts.
-            false => {
-                let mut joined = Vec::new();
-                let len = in_out.len().checked_add(extra_in.len());
-                joined
-                    .try_reserve_exact(len.ok_or(error::Unspecified)?)
-                    .map_err(|_| error::Unspecified)?;
-                joined.extend_from_slice(in_out);
-                joined.extend_from_slice(extra_in);
-                let tag = self.seal_in_place_separate_tag(nonce, aad, &mut joined)?;
-                let (sealed, extra_sealed) = joined.split_at(in_out.len());
-                in_out.copy_from_slice(sealed);
-                extra_out.copy_from_slice(extra_sealed);
-                tag
-            }
-        };
-        tag_out.copy_from_slice(&tag.0);
+        if extra_in.is_empty() {
+            let tag = self.seal_in_place_separate_tag(nonce, aad, in_out)?;
+            tag_out.copy_from_slice(&tag.0);
+            return Ok(());
+        }
+        // Refused here, since `Sealer` would refuse `extra_in` only once
+        // `in_out` was sealed.
+        if !self.algorithm.takes_message(in_out.len(), extra_in.len()) {
+            return Err(error::Unspecified);
+        }
+        let mut sealer = rind::aead::Sealer::new(&self.key, nonce.into_rind(), aad.as_ref())
+            .map_err(error::unspecified)?;
+        sealer.update(in_out).map_err(error::unspecified)?;
+        extra_out.copy_from_slice(extra_in);
+        sealer.update(extra_out).map_err(error::unspecified)?;
+        tag_out.copy_from_slice(sealer.finish().as_ref());
         Ok(())
     }
 
@@ -866,5 +877,28 @@ pub(crate) fn check_scatter(
     {
         true => Ok(()),
         false => Err(error::Unspecified),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The longest message, split anywhere, and one byte more.
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn takes_message() {
+        for (algorithm, max) in [
+            (&AES_128_GCM, (1 << 36) - 32),
+            (&AES_192_GCM, (1 << 36) - 32),
+            (&AES_256_GCM, (1 << 36) - 32),
+            (&CHACHA20_POLY1305, (1 << 38) - 64),
+        ] {
+            for extra_len in [0, 1, max] {
+                assert!(algorithm.takes_message(max - extra_len, extra_len));
+                assert!(!algorithm.takes_message(max - extra_len + 1, extra_len));
+            }
+            assert!(!algorithm.takes_message(usize::MAX, 1));
+        }
     }
 }
