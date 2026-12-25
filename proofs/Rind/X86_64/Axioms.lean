@@ -10445,13 +10445,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms vg_mlkem768_decaps_avx512_ct
 
-/-- info: rind.x86_64.vg_mlkem768_encaps_h_avx2_ct.witness witnesses rind.x86_64.vg_mlkem768_encaps_h_avx2_ct; outside facts: [] -/
-#guard_msgs in
-#check_witness vg_mlkem768_encaps_h_avx2_ct using vg_mlkem768_encaps_h_avx2_ct.witness
-/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms vg_mlkem768_encaps_h_avx2_ct
-
 /-- info: rind.x86_64.vg_mlkem768_encaps_avx2_ct.witness witnesses rind.x86_64.vg_mlkem768_encaps_avx2_ct; outside facts: [] -/
 #guard_msgs in
 #check_witness vg_mlkem768_encaps_avx2_ct using vg_mlkem768_encaps_avx2_ct.witness
@@ -10459,26 +10452,12 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms vg_mlkem768_encaps_avx2_ct
 
-/-- info: rind.x86_64.vg_mlkem768_encaps_h_avx_ct.witness witnesses rind.x86_64.vg_mlkem768_encaps_h_avx_ct; outside facts: [] -/
-#guard_msgs in
-#check_witness vg_mlkem768_encaps_h_avx_ct using vg_mlkem768_encaps_h_avx_ct.witness
-/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms vg_mlkem768_encaps_h_avx_ct
-
 /-- info: rind.x86_64.vg_mlkem768_encaps_avx_ct.witness witnesses rind.x86_64.vg_mlkem768_encaps_avx_ct; outside facts: [] -/
 #guard_msgs in
 #check_witness vg_mlkem768_encaps_avx_ct using vg_mlkem768_encaps_avx_ct.witness
 /-- info: 'rind.x86_64.vg_mlkem768_encaps_avx_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms vg_mlkem768_encaps_avx_ct
-
-/-- info: rind.x86_64.vg_mlkem768_encaps_h_ct.witness witnesses rind.x86_64.vg_mlkem768_encaps_h_ct; outside facts: [] -/
-#guard_msgs in
-#check_witness vg_mlkem768_encaps_h_ct using vg_mlkem768_encaps_h_ct.witness
-/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms vg_mlkem768_encaps_h_ct
 
 /-- info: rind.x86_64.vg_mlkem768_encaps_ct.witness witnesses rind.x86_64.vg_mlkem768_encaps_ct; outside facts: [] -/
 #guard_msgs in
@@ -10727,13 +10706,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms vg_mlkem768_decaps_avx512_scrubbed
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_h_avx2_scrubbed; outside facts: [] -/
-#guard_msgs in
-#check_witness vg_mlkem768_encaps_h_avx2_scrubbed using rind.witness.noArguments
-/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx2_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms vg_mlkem768_encaps_h_avx2_scrubbed
-
 /-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_avx2_scrubbed; outside facts: [] -/
 #guard_msgs in
 #check_witness vg_mlkem768_encaps_avx2_scrubbed using rind.witness.noArguments
@@ -10741,26 +10713,12 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms vg_mlkem768_encaps_avx2_scrubbed
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_h_avx_scrubbed; outside facts: [] -/
-#guard_msgs in
-#check_witness vg_mlkem768_encaps_h_avx_scrubbed using rind.witness.noArguments
-/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms vg_mlkem768_encaps_h_avx_scrubbed
-
 /-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_avx_scrubbed; outside facts: [] -/
 #guard_msgs in
 #check_witness vg_mlkem768_encaps_avx_scrubbed using rind.witness.noArguments
 /-- info: 'rind.x86_64.vg_mlkem768_encaps_avx_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms vg_mlkem768_encaps_avx_scrubbed
-
-/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_h_scrubbed; outside facts: [] -/
-#guard_msgs in
-#check_witness vg_mlkem768_encaps_h_scrubbed using rind.witness.noArguments
-/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms vg_mlkem768_encaps_h_scrubbed
 
 /-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_scrubbed; outside facts: [] -/
 #guard_msgs in

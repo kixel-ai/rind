@@ -95,9 +95,15 @@ opaque low.aarch64.mlkem768_vg.Encaps.check_ek
 
 opaque low.aarch64.mlkem768_vg.Encaps.encaps
   :
-  low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Option (Array
-    Std.U8 32#usize) → Array Std.U8 32#usize → Result (Option ((Array
-    Std.U8 32#usize) × (Array Std.U8 1088#usize)))
+  low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Array Std.U8
+    32#usize → Result (Option ((Array Std.U8 32#usize) × (Array Std.U8
+    1088#usize)))
+
+opaque low.aarch64.mlkem768_vg.Encaps.encaps_hashed
+  :
+  low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Array Std.U8
+    32#usize → Array Std.U8 32#usize → Result (Option ((Array Std.U8
+    32#usize) × (Array Std.U8 1088#usize)))
 
 /-- Whether ML-KEM-768's key generation interleaves its matrix sampling with
 its noise and public-key hash, a check of the CPU that reads no input,

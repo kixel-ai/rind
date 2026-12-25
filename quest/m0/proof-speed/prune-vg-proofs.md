@@ -14,9 +14,12 @@ Slice 7 measured every AArch64 row on two cores, dropped the two ML-KEM-768 enca
 
 Slice 8 cut the modules only unused declarations kept, and those declarations. The implementation PR is https://github.com/kixel-ai/rind/pull/2583.
 
+Slice 9 dropped the baseline, AVX and AVX2 routines for ML-KEM-768 encapsulation given `H(ek)`. A parsed key keeps its decoded form there, and rind's own arithmetic from it is faster. The implementation PR is https://github.com/kixel-ai/rind/pull/2787.
+
 Remaining work. The first two need x86_64 hosts:
 
-- Measure x86_64 without AVX-512, HMAC on AVX-512 FP16 and ML-KEM encapsulation with a prehashed key, and drop what misses 3%.
+- Measure x86_64 without AVX-512 and HMAC on AVX-512 FP16, and drop what misses 3%.
+- Time ML-KEM-768 key generation, encapsulation given `H(ek)` and decapsulation together on AVX-512, against rind's own arithmetic for all three: a key pair rind generates keeps its decoded form, one VG generates does not.
 - Profile the Zen 5 AES-GCM seal variance before changing that path.
 - Cut the declarations no kept proof mentions from the modules that stay: up to 8,557 of them, 86,810 lines in 1,079 modules. `admin/vg-unused.toml` can name them, but five times the names it holds now may cost more to read than owning those files in `VgOwned/`.
 - Record cold and warm `admin/prove lean` times for the final tree.

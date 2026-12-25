@@ -315,8 +315,8 @@ be sampled, including for decapsulation with no decoded form, it returns
 FIPS 203's result exactly when every `SampleNTT` finishes and diverges without
 failing or panicking otherwise. The public key a generated key holds
 keeps its bytes and hash, and its decoded form only where VG's encapsulation
-does not run: `DecapKey::encapsulation_key` drops it where VG encapsulates,
-and decapsulation reads only the key's own. `EncapsulationKey::new`,
+given the hash does not run: `DecapKey::encapsulation_key` drops it where VG
+does that, and decapsulation reads only the key's own. `EncapsulationKey::new`,
 `encapsulate`, and `Message::encapsulate` are the encapsulation key check and
 `ML-KEM.Encaps` on every CPU whose VG check returns (`VgEncapsChecks`), for
 each parameter set; a key VG's check parsed holds neither its hash nor its

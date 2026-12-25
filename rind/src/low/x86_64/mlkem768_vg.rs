@@ -3,12 +3,16 @@
 //! ML-KEM-768 on pyca/verified-garbage's proven routines (`super::vg`).
 //!
 //! Each routine is a whole FIPS 203 operation, its hashing included. They
-//! measured faster than rind's arithmetic at encapsulation on every x86_64
-//! CPU, and at key generation and decapsulation with AVX-512, so those are
-//! what rind takes. Each picks the widest variant the CPU runs, as VG's own
-//! dispatcher does. A routine returns 0 only if a `SampleNTT` reached VG's
-//! bound on its loop (FIPS 203 Appendix B), with probability below 2^-261;
-//! these return `None` then, and the caller runs rind's arithmetic instead.
+//! measured faster than rind's arithmetic at encapsulation to a parsed key on
+//! every x86_64 CPU, and at key generation and decapsulation with AVX-512, so
+//! those are what rind takes. A key pair VG generated holds no decoded form of
+//! its public key, so VG encapsulates to it too, given its hash. One rind
+//! generated does, and rind's arithmetic encapsulates from that in about half
+//! the time VG's takes. Each picks the widest variant the CPU runs, as VG's
+//! own dispatcher does. A routine returns 0 only if a `SampleNTT`
+//! reached VG's bound on its loop (FIPS 203 Appendix B), with probability
+//! below 2^-261; these return `None` then, and the caller runs rind's
+//! arithmetic instead.
 
 use core::mem::MaybeUninit;
 
@@ -50,16 +54,11 @@ impl Encaps {
     }
 
     /// `ML-KEM.Encaps_internal(ek, m)` (FIPS 203 Algorithm 17): the shared
-    /// secret and ciphertext, given `H(ek)` as `h` where the caller has it.
+    /// secret and ciphertext.
     ///
-    /// `ek` must have passed [`Self::check_ek`], and `h` be its hash.
-    pub(crate) fn encaps(
-        self,
-        ek: &[u8; 1184],
-        h: Option<&[u8; 32]>,
-        m: &[u8; 32],
-    ) -> Option<([u8; 32], [u8; 1088])> {
-        encaps(Width::best(), ek, h, m)
+    /// `ek` must have passed [`Self::check_ek`].
+    pub(crate) fn encaps(self, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8; 1088])> {
+        encaps(Width::best(), ek, m)
     }
 }
 
@@ -126,12 +125,7 @@ fn check_ek(avx2: Option<HaveAvx2>, ek: &[u8; 1184]) -> bool {
 }
 
 /// [`Encaps::encaps`], on the variant `width`.
-fn encaps(
-    width: Width,
-    ek: &[u8; 1184],
-    h: Option<&[u8; 32]>,
-    m: &[u8; 32],
-) -> Option<([u8; 32], [u8; 1088])> {
+fn encaps(width: Width, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8; 1088])> {
     use vg::*;
     let mut key = [0u8; 32];
     let mut ct = [0u8; 1088];
@@ -139,38 +133,30 @@ fn encaps(
     let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr());
     // SAFETY: every pointer is to a distinct Rust object valid for its size,
     // so none overlaps another, the stack, or the end of the address space.
-    // The caller checked `ek` and that `h` is its hash. `width` proves the
-    // CPU has its variant's features: AVX-512 F, BW, and VL with AVX2 for
-    // the AVX-512 one, AVX and AVX2 for the AVX2 one, and AVX for the AVX one.
+    // The caller checked `ek`. `width` proves the CPU has its variant's
+    // features: AVX-512 F, BW, and VL with AVX2 for the AVX-512 one, AVX and
+    // AVX2 for the AVX2 one, and AVX for the AVX one.
     let ok = unsafe {
-        match (width, h) {
-            (Width::Base, None) => vg_mlkem768_encaps::vg_mlkem768_encaps(ek, m, k, c, s),
-            (Width::Avx(_), None) => vg_mlkem768_encaps_avx::vg_mlkem768_encaps_avx(ek, m, k, c, s),
-            (Width::Avx2(_), None) => {
-                vg_mlkem768_encaps_avx2::vg_mlkem768_encaps_avx2(ek, m, k, c, s)
-            }
-            (Width::Avx512(_), None) => {
+        match width {
+            Width::Base => vg_mlkem768_encaps::vg_mlkem768_encaps(ek, m, k, c, s),
+            Width::Avx(_) => vg_mlkem768_encaps_avx::vg_mlkem768_encaps_avx(ek, m, k, c, s),
+            Width::Avx2(_) => vg_mlkem768_encaps_avx2::vg_mlkem768_encaps_avx2(ek, m, k, c, s),
+            Width::Avx512(_) => {
                 vg_mlkem768_encaps_avx512::vg_mlkem768_encaps_avx512(ek, m, k, c, s)
-            }
-            (Width::Base, Some(h)) => vg_mlkem768_encaps_h::vg_mlkem768_encaps_h(ek, h, m, k, c, s),
-            (Width::Avx(_), Some(h)) => {
-                vg_mlkem768_encaps_h_avx::vg_mlkem768_encaps_h_avx(ek, h, m, k, c, s)
-            }
-            (Width::Avx2(_), Some(h)) => {
-                vg_mlkem768_encaps_h_avx2::vg_mlkem768_encaps_h_avx2(ek, h, m, k, c, s)
-            }
-            (Width::Avx512(_), Some(h)) => {
-                vg_mlkem768_encaps_h_avx512::vg_mlkem768_encaps_h_avx512(ek, h, m, k, c, s)
             }
         }
     };
     (ok == 1).then_some((key, ct))
 }
 
-/// Proof that VG's key generation and decapsulation run here: with
-/// AVX-512, where they measured faster than rind's.
+/// Proof that VG's key generation and decapsulation run here, and its
+/// encapsulation to the keys it generates: with AVX-512, where the first two
+/// measured faster than rind's.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct KeyPair(HaveAvx512ForVgMlKem);
+
+/// Proof that VG's encapsulation given the key's hash runs here.
+pub(crate) type EncapsHashed = KeyPair;
 
 impl KeyPair {
     pub(crate) fn check() -> Option<Self> {
@@ -217,6 +203,33 @@ impl KeyPair {
         };
         (ok == 1).then_some(key)
     }
+
+    /// [`Encaps::encaps`], given `H(ek)` as `h`.
+    ///
+    /// `ek` must have passed [`Encaps::check_ek`], and `h` be its hash.
+    pub(crate) fn encaps_hashed(
+        self,
+        ek: &[u8; 1184],
+        h: &[u8; 32],
+        m: &[u8; 32],
+    ) -> Option<([u8; 32], [u8; 1088])> {
+        let mut key = [0u8; 32];
+        let mut ct = [0u8; 1088];
+        let mut scratch = Scratch::new();
+        // SAFETY: as for `keygen`, and the caller checked `ek` and that `h`
+        // is its hash.
+        let ok = unsafe {
+            vg::vg_mlkem768_encaps_h_avx512::vg_mlkem768_encaps_h_avx512(
+                ek,
+                h,
+                m,
+                &mut key,
+                &mut ct,
+                scratch.as_mut_ptr(),
+            )
+        };
+        (ok == 1).then_some((key, ct))
+    }
 }
 
 #[cfg(test)]
@@ -235,9 +248,6 @@ mod tests {
         let ek = *DecapKey::<MlKem768>::keygen_internal(&[1; 64])
             .encapsulation_key()
             .as_bytes();
-        let mut h = Sha3_256Context::new();
-        h.update(&ek);
-        let h = h.finish();
         let widths = [
             Width::Base,
             Width::Avx(HaveAvx::check().unwrap()),
@@ -248,9 +258,7 @@ mod tests {
             core::hint::black_box(check_ek(None, &ek));
             core::hint::black_box(check_ek(Some(HaveAvx2::check().unwrap()), &ek));
             for width in widths {
-                for hash in [None, Some(&h)] {
-                    core::hint::black_box(encaps(width, &ek, hash, &m));
-                }
+                core::hint::black_box(encaps(width, &ek, &m));
             }
         });
     }
@@ -343,9 +351,8 @@ mod tests {
         let dk = vg.keygen(&[0x5a; 64]).unwrap();
         let (ek, h) = public(&dk);
         let m = seeded();
-        for h in [None, Some(&h)] {
-            assert!(ct_sde::traced(|| encaps(Width::Avx512(vg.0), &ek, h, &m)).is_some());
-        }
+        assert!(ct_sde::traced(|| encaps(Width::Avx512(vg.0), &ek, &m)).is_some());
+        assert!(ct_sde::traced(|| vg.encaps_hashed(&ek, &h, &m)).is_some());
     }
 
     // Key generation: the routine itself from a fixed `d` and a secret `z`,
@@ -371,7 +378,7 @@ mod tests {
         let vg = KeyPair::check().expect("AVX-512 F, BW, and VL");
         let dk = keygen_fixed_rho(vg, &seeded());
         let (ek, h) = public(&dk);
-        let (k, ct) = encaps(Width::Avx512(vg.0), &ek, Some(&h), &[0xa5; 32]).unwrap();
+        let (k, ct) = vg.encaps_hashed(&ek, &h, &[0xa5; 32]).unwrap();
         for tamper in [ct_sde::extreme(), !ct_sde::extreme()] {
             let mut ct = ct;
             ct[0] ^= u8::from(tamper);
@@ -389,7 +396,7 @@ mod tests {
     }
 
     // The CPU's widest variant hides the others from every other test, so
-    // each variant it runs, with the key's hash and without, is checked
+    // each variant it runs, and the one that takes the key's hash, is checked
     // against ACVP's ML-KEM-768 encapsulations here, with a message
     // `admin/ctgrind` keeps secret; and both key checks against its
     // encapsulation key checks.
@@ -409,13 +416,16 @@ mod tests {
                         let mut h = Sha3_256Context::new();
                         h.update(&ek);
                         let h = h.finish();
-                        for width in Width::all().into_iter().flatten() {
-                            for h in [None, Some(&h)] {
-                                let (k, c) = ct::into_public(encaps(width, &ek, h, &m).unwrap());
-                                assert_eq!(k, &test.hex("k")[..], "{width:?}");
-                                assert_eq!(c, &test.hex("c")[..], "{width:?}");
-                                ran += 1;
-                            }
+                        let plain = Width::all()
+                            .into_iter()
+                            .flatten()
+                            .map(|width| encaps(width, &ek, &m));
+                        let hashed = KeyPair::check().map(|vg| vg.encaps_hashed(&ek, &h, &m));
+                        for (i, got) in plain.chain(hashed).enumerate() {
+                            let (k, c) = ct::into_public(got.unwrap());
+                            assert_eq!(k, &test.hex("k")[..], "variant {i}");
+                            assert_eq!(c, &test.hex("c")[..], "variant {i}");
+                            ran += 1;
                         }
                     }
                     "encapsulationKeyCheck" => {
