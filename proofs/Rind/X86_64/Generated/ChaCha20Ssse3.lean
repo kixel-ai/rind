@@ -6,20 +6,19 @@ public import Rind.X86_64.AssemblyProof
 theorem rind.x86_64.chacha20_ctr32_ssse3_4x_generated :
   ∀ (token : rind.x86_64.low.x86_64.cpu.HaveSsse3) (key : Aeneas.Std.Array Aeneas.Std.U32 8#usize)
     (counter_nonce : Aeneas.Std.Array Aeneas.Std.U32 4#usize) (buffer : Aeneas.Std.Slice Aeneas.Std.U8),
-    rind.x86_64.LinuxBuild →
-      buffer.length < 2 ^ 63 →
-        0 < buffer.length →
-          buffer.length < 2 ^ 64 →
-            Aeneas.Std.WP.spec (rind.x86_64.chacha20.low.x86_64.chacha20.cipher_ssse3_4x token key counter_nonce buffer)
-              fun (r : Aeneas.Std.Slice Aeneas.Std.U8) =>
-              r.length = buffer.length ∧
-                rind.spec.bvs (↑r : List Aeneas.Std.U8) =
-                  rind.spec.chacha20.encrypt (rind.spec.vg.wordBytes (↑key : List Aeneas.Std.U32))
-                    (↑counter_nonce : List Aeneas.Std.U32)[0]!.bv
-                    (rind.spec.vg.wordBytes (List.drop 1 (↑counter_nonce : List Aeneas.Std.U32)))
-                    (rind.spec.bvs (↑buffer : List Aeneas.Std.U8)) :=
-  fun t k c b linux obj pos bound => by
-    refine rind.x86_64.sysv_x86_64_call.chacha20 (.ssse3 t k c b linux obj pos) _ ?_
+    buffer.length < 2 ^ 63 →
+      0 < buffer.length →
+        buffer.length < 2 ^ 64 →
+          Aeneas.Std.WP.spec (rind.x86_64.chacha20.low.x86_64.chacha20.cipher_ssse3_4x token key counter_nonce buffer)
+            fun (r : Aeneas.Std.Slice Aeneas.Std.U8) =>
+            r.length = buffer.length ∧
+              rind.spec.bvs (↑r : List Aeneas.Std.U8) =
+                rind.spec.chacha20.encrypt (rind.spec.vg.wordBytes (↑key : List Aeneas.Std.U32))
+                  (↑counter_nonce : List Aeneas.Std.U32)[0]!.bv
+                  (rind.spec.vg.wordBytes (List.drop 1 (↑counter_nonce : List Aeneas.Std.U32)))
+                  (rind.spec.bvs (↑buffer : List Aeneas.Std.U8)) :=
+  fun t k c b obj pos bound => by
+    refine rind.x86_64.sysv_x86_64_call.chacha20 (.ssse3 t k c b obj pos) _ ?_
     rintro s ⟨src, wr, key, nonce, room, align, sep, m16, m8, sigma, start, inc, len, hk, hc, hn, hi⟩
     obtain ⟨tr, u, e, p⟩ := rind.x86_64.chacha20ssse3.chacha20_ctr32_ssse3_4x_correct.1 s ⟨len.symm ▸ pos, len.symm ▸ bound, src, wr, key, nonce,
       room, align, sep, m16, m8, sigma, start, inc⟩

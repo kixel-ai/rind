@@ -178,9 +178,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   same. `admin/avx512-vectors.rs` does the same for the
   AVX-512, VAES, and VPCLMULQDQ ones, committed as
   `Rind/X86_64/Avx512Vectors.lean`; `admin/prove` reruns it only on a CPU
-  with those features, and fails if the output changed. The eight-way ML-KEM
-  sampler's come last, after a marker line, and also need VBMI and VBMI2;
-  without those, `admin/prove` compares through the marker. The AES models
+  with those features, and fails if the output changed. The AES models
   run the S-box and `MixColumns` as FIPS 197 computes them, bodies Lean
   evaluates while proofs keep the two opaque. All are tested on hardware,
   none under an emulator; `admin/prove` fails on a `core.core_arch` model it
@@ -200,7 +198,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `admin/prove vg` checks against the CPU, and rind's extension of them in
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
   vg` checks the same way and `admin/prove lean` against the bytes rind's
-  Linux build emits. On aarch64 only the contracts of VG's AES-GCM and ML-KEM
+  Linux build emits. On aarch64 only the contracts of VG's ML-KEM
   routines, and constant-time theorems over VG's programs and rind's, read these
   models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak and
@@ -216,7 +214,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   machine loaded with the code represents some entry of each call on Arm's Sail
   model. Without one, `SailRun`, `MachineRun` and `SailBlock` would hold
   vacuously. So no such rule is vacuous.
-- For VG's aarch64 routines other than AES-GCM and ML-KEM, `Rind/CallDesc.lean`
+- For VG's aarch64 routines other than ML-KEM's, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
   routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
   proves that every call their rules admit has an entry state and a result. They cover a
@@ -234,9 +232,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
   its ABI register and wrapper argument to the Lean generator. For x86_64 aws-lc P-256
   it checks that both RDI and RSI receive the mutable Jacobian pointer
-  and RDX receives the affine pointer. The statements
-  for `bn_mulx4x_mont` and `chacha20_ctr32_ssse3_4x` take `LinuxBuild`.
-  For the remaining
+  and RDX receives the affine pointer. The statement
+  for `bn_mulx4x_mont` takes `LinuxBuild`. For the remaining
   wrappers, `admin/apple-bytes` checks the Apple assembly against the
   GNU/Linux build where present. Apple omits scalar SHA-256.
   On other non-Apple AArch64 targets, the contract relies

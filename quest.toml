@@ -181,6 +181,37 @@ tier = "pr"
 paths = ["admin/drop-cosim", "admin/drop-glue", "admin/drop-glue-test", "admin/drop-glue.rs", "admin/drop-manifest", "rind/src/**/*.rs", "rind-low/src/low/x86_64/cpuid.rs", "rind-tests/tests/zeroing.rs"]
 run = "sh/dispatch.sh task drops"
 
+# The release builds' drop code against what its proofs list. A change to
+# either that leaves them apart fails here in seconds, not in a Lean run, and
+# two PRs that each pass alone fail in the merge queue, not on main.
+[tests.drop-listings]
+tier = "pr"
+paths = [
+  "rind/src/",
+  "rind/README.md",
+  "rind/Cargo.toml",
+  "rind/build.rs",
+  "rind-low/",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+  "admin/drop-glue",
+  "admin/drop-glue.rs",
+  "admin/drop-listings",
+  "admin/drop-listings-test",
+  "admin/prove",
+  "proofs/Rind/Drop/Aarch64Listing.lean",
+  "proofs/Rind/Drop/X86_64Listing.lean",
+  "proofs/verified-garbage/RindIsa/Drop.lean",
+  "thirdparty/",
+  "sh/subshell.sh",
+]
+# What every run of admin/prove reads.
+inputs = ["admin/memory-budget", "admin/translation-cache.sh", "proofs/hol-light/objects.txt"]
+cache = true
+run = "sh/dispatch.sh task drop-listings"
+
 # docs/compatibility.md is generated from the CPU scans.
 [tests.compat]
 tier = "pr"

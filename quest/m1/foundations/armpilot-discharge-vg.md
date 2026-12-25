@@ -36,8 +36,7 @@ the P-256 and P-384 mixed additions, ML-DSA's three inner products, the
 comparisons behind `ct_equal`, aws-lc's NEON ChaCha20-Poly1305, or any SHA-256
 block function (`_hw`, `_nohw` and `_x4`), which TLS 1.3, HMAC, HKDF and
 SLH-DSA's SHA2 sets rest on. No axiom under AES-GCM's proofs reads `Exec` any
-more. The three VG axioms behind AES-192 without SHA3 name no run: they restate
-contracts VG proves over its own `Exec`.
+more.
 
 `gcm8x192.linked_entry` and `linked_output` in `AesGcm8x192Witness.lean` prove
 that every call `aesgcm` admits has an entry state, a loaded machine in that
