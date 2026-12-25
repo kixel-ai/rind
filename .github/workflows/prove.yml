@@ -85,6 +85,7 @@ on:
       - admin/lean_foundations.py
       - admin/lean-reviewed
       - admin/test-lean-dependencies
+      - admin/git_env.py
       - admin/lean_cache.py
       - admin/test-lean-cache
       - admin/check-bv-lrat
@@ -103,6 +104,8 @@ on:
       - rind-tests/tests/zeroing.rs
       - admin/drop-cosim
       - admin/drop-cosim.rs
+      - admin/kraken-objects
+      - admin/aarch64-words
       - admin/linked-words
       - admin/test-rust-mask
       - admin/olean-audit.lean

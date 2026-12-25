@@ -3,7 +3,6 @@
 
 //! GHASH on PMULL, and on aws-lc's NEON code for CPUs without it.
 
-use super::aes_gcm_vg::LazyVgKey;
 use super::cpu::{HaveCryptoExt, HaveSha3};
 use super::ghash_neon_armv8::NeonTable;
 use super::ghash_pmull;
@@ -38,24 +37,15 @@ pub(crate) struct PmullTable {
     pub(crate) htable: [[u64; 2]; 12],
     /// Whether AES-GCM runs the eight-way kernels, which need SHA3's `EOR3`.
     pub(crate) eight_way: Option<HaveSha3>,
-    /// pyca/verified-garbage's AES-GCM key context, made on first use, for the
-    /// AES-192 messages it is faster at, which only a core without the
-    /// eight-way kernels runs it for. Not an `Option`: the table would then
-    /// grow a vector's width.
-    pub(crate) vg: LazyVgKey,
 }
 
 impl PmullTable {
-    pub(crate) fn new(h: u128, token: HaveCryptoExt) -> Self {
+    pub(crate) fn new(h: u128, _: HaveCryptoExt) -> Self {
         let mut htable = [[0; 2]; 12];
         // SAFETY: the token proves the CPU has PMULL.
         unsafe { ghash_pmull::init_asm(&mut htable, &h.to_be_bytes()) };
         let eight_way = HaveSha3::check();
-        Self {
-            htable,
-            eight_way,
-            vg: LazyVgKey::new(token),
-        }
+        Self { htable, eight_way }
     }
 
     /// Folds whole blocks of `input` into the GHASH state `xi`, held in the
@@ -67,17 +57,6 @@ impl PmullTable {
         // SAFETY: only a `HaveCryptoExt` token builds `self`, proving the CPU
         // has PMULL.
         unsafe { ghash_pmull::ghash_asm(xi, &self.htable, input) }
-    }
-}
-
-impl GhashTable {
-    /// Wipes and frees what the table keeps on the heap, VG's key context:
-    /// a whole-value wipe of a key holding this table, which skips its drop,
-    /// must call this first.
-    pub(crate) fn release(&mut self) {
-        if let Self::Pmull(PmullTable { vg, .. }) = self {
-            vg.wipe();
-        }
     }
 }
 

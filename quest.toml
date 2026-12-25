@@ -181,6 +181,37 @@ tier = "pr"
 paths = ["admin/drop-cosim", "admin/drop-glue", "admin/drop-glue-test", "admin/drop-glue.rs", "admin/drop-manifest", "rind/src/**/*.rs", "rind-low/src/low/x86_64/cpuid.rs", "rind-tests/tests/zeroing.rs"]
 run = "sh/dispatch.sh task drops"
 
+# The release builds' drop code against what its proofs list. A change to
+# either that leaves them apart fails here in seconds, not in a Lean run, and
+# two PRs that each pass alone fail in the merge queue, not on main.
+[tests.drop-listings]
+tier = "pr"
+paths = [
+  "rind/src/",
+  "rind/README.md",
+  "rind/Cargo.toml",
+  "rind/build.rs",
+  "rind-low/",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+  "admin/drop-glue",
+  "admin/drop-glue.rs",
+  "admin/drop-listings",
+  "admin/drop-listings-test",
+  "admin/prove",
+  "proofs/Rind/Drop/Aarch64Listing.lean",
+  "proofs/Rind/Drop/X86_64Listing.lean",
+  "proofs/verified-garbage/RindIsa/Drop.lean",
+  "thirdparty/",
+  "sh/subshell.sh",
+]
+# What every run of admin/prove reads.
+inputs = ["admin/memory-budget", "admin/translation-cache.sh", "proofs/hol-light/objects.txt"]
+cache = true
+run = "sh/dispatch.sh task drop-listings"
+
 # docs/compatibility.md is generated from the CPU scans.
 [tests.compat]
 tier = "pr"
@@ -205,7 +236,7 @@ inputs = [
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
   "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/lean_kem_params.py",
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*", "admin/dalek-closure",
-  "admin/linked-words", "admin/vg-*", "admin/translation-cache.sh", "admin/upstream", "admin/spec-tests/check-core-models",
+  "admin/linked-words", "admin/aarch64-words", "admin/kraken-objects", "admin/vg-*", "admin/translation-cache.sh", "admin/upstream", "admin/spec-tests/check-core-models",
   "admin/test-lean-dependencies",
 ]
 run = "sh/dispatch.sh task bench"
@@ -218,7 +249,7 @@ tier = "pr"
 paths = [
   "README.md", "benchmarks/", "flake.nix", "quest/m3/README.md", "rind-rustls/tests/allocations.rs", "rind/src/low/", "thirdparty/s2n-bignum/",
   "proofs/Rind/*/Axioms.lean", "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean",
-  "admin/bench-report", "admin/bench-report-test", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/hol-replays-test", "admin/apple-bytes", "admin/apple-bytes-test",
+  "admin/bench-report", "admin/bench-report-test", "admin/git_env.py", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/hol-replays-test", "admin/apple-bytes", "admin/apple-bytes-test",
   "admin/hol-axioms", "admin/hol-axioms*.toml", "admin/import-vg", "admin/lean-copies", "admin/lean_*.py", "admin/prove-bytes", "admin/wrapper-abi/manifest.py",
 ]
 run = "sh/dispatch.sh task bench-test"
@@ -234,7 +265,11 @@ run = "sh/dispatch.sh task quest"
 tier = "pr"
 # Cargo.toml's members, which sh/test-dispatch.sh checks the Cargo tasks'
 # paths against, and the workflows and scripts sh/test_affected.py compares.
-paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".github/workflows/", ".github/actions/prove/", ".shellcheckrc", "Cargo.toml", "flake.nix"]
+paths = [
+  "sh/", "justfile", "quest.toml", "site/inputs.txt", ".github/workflows/", ".github/actions/prove/", ".shellcheckrc", "Cargo.toml", "flake.nix",
+  # What sh/test_fixture_git.py runs.
+  "admin/git_env.py", "admin/upstream", "admin/lean-verdicts-test", "admin/ledger-test",
+]
 inputs = [".gitignore", "**/.gitignore", "admin/", "flake.lock"]
 run = "sh/dispatch.sh task shell"
 
@@ -264,6 +299,7 @@ paths = ["docs/audit/overview.md", "Cargo.lock", "**/Cargo.toml", ".github/workf
 inputs = [
   ".gitignore",
   "**/.gitignore",
+  "admin/aarch64-words",
   "admin/assembly-wrapper-bindings",
   "admin/wrapper-abi/",
   "admin/hol-axioms",
@@ -302,7 +338,7 @@ run = "sh/dispatch.sh task ledger"
 tier = "pr"
 paths = [
   "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
-  "admin/ledger", "admin/ledger-test", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
+  "admin/ledger", "admin/ledger-test", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/git_env.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
   "benchmarks/lean-proofs.json", "benchmarks/verified.toml", "thirdparty/s2n-bignum/RIND.md",
   "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-hand-model-quotes", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove-bytes",
   "admin/lean-translations", "admin/lean-translations-test",
@@ -315,7 +351,7 @@ run = "sh/dispatch.sh task ledger-test"
 tier = "pr"
 paths = [
   "proofs/hol-light/objects.txt", "thirdparty/s2n-bignum/", ".gitignore", "sh/memory-cap.sh", "sh/prove.sh",
-  "admin/prove", "admin/upstream", "admin/lean_*.py",
+  "admin/prove", "admin/upstream", "admin/git_env.py", "admin/lean_*.py",
   "admin/check-quote.sh", "admin/check-quote-test", "admin/proof-quotes",
   "admin/lean-kem-params-test",
   "admin/translation-cache.sh", "admin/translation-cache-test",
@@ -324,11 +360,12 @@ paths = [
   "admin/vg-bridges", "admin/vg-bridges-test",
   "admin/memory-budget", "admin/memory-budget-test",
   "admin/external-kernels", "admin/external-kernels-test",
+  "admin/kraken-objects", "admin/kraken-objects-test",
   "admin/dalek-closure", "admin/dalek-test", "admin/import-dalek",
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
 # admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml"]
+inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "proofs/lake-manifest.json", "admin/s2n_fork.py", "admin/hol-axioms*.toml"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.license]
