@@ -174,16 +174,8 @@ hpke_constructor_items() {
         'pub static ML_KEM_512:' 'pub static ML_KEM_768:' 'pub static ML_KEM_1024:' 'pub static MLKEM768_X25519:'
 }
 check_quote X86_64/Constructors/FunsExternal hpke_constructor_items
-aes_ops_types_external_items() {
-    items rind/src/low/x86_64/cpu.rs 'pub(crate) struct HaveAvxMovbeForAesGcm('
-    items rind/src/low/x86_64/aes_gcm_vg.rs 'pub(crate) struct LazyVgKey {'
-}
-check_quote X86_64/AesOps/TypesExternal aes_ops_types_external_items
-aes_funs_external_items() {
-    items rind/src/low/x86_64/aes_gcm_vg.rs '    pub(crate) fn with('
-    items rind/src/low/x86_64/cpu.rs '    pub(crate) fn avx_movbe('
-}
-check_quote X86_64/Aes/FunsExternal aes_funs_external_items
+check_quote X86_64/AesOps/TypesExternal items rind/src/low/x86_64/aes_gcm_vg.rs 'pub(crate) struct LazyVgKey {'
+check_quote X86_64/Aes/FunsExternal items rind/src/low/x86_64/aes_gcm_vg.rs '    pub(crate) fn with('
 check_quote X86_64/ChaCha20/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote X86_64/ChaCha20/FunsExternal items rind/src/low/x86_64/chacha20.rs '    fn uninit('
 check_quote Aarch64/ChaCha20/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('

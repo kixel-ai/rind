@@ -109,17 +109,4 @@ opaque low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.Insts.CoreCloneClone.clone
   : low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.cpu.HaveAvx512ForAesGcm
 
-/-- Vale's token from the VAES tier's, which reads nothing.
-`admin/prove` fails unless this quote is still its body:
-
-```rust
-    pub(crate) fn avx_movbe(self) -> HaveAvxMovbeForAesGcm {
-        HaveAvxMovbeForAesGcm(())
-    }
-
-```
--/
-def low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe (_ : low.x86_64.cpu.HaveVaesAvx2ForAesGcm) :
-    Result low.x86_64.cpu.HaveAvxMovbeForAesGcm := ok ⟨⟩
-
 end rind.x86_64.aes

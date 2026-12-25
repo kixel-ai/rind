@@ -16,18 +16,6 @@ opaque low.x86_64.cpu.HaveVaesForAesCbc : Type
 /-- The token proving the CPU has AES-NI, PCLMULQDQ, SSSE3, and SSE4.1. -/
 opaque low.x86_64.cpu.HaveAesHardware : Type
 
-/-- The token proving the CPU has AVX and MOVBE besides `HaveAesHardware`'s,
-which Vale's AES-GCM needs. It holds nothing, and Lean can make one freely, so
-no theorem may read a CPU feature off it: Rust's private field limits who can.
-`admin/prove` fails unless this quote is still the type:
-
-```rust
-pub(crate) struct HaveAvxMovbeForAesGcm(());
-
-```
--/
-structure low.x86_64.cpu.HaveAvxMovbeForAesGcm where
-
 /-- The token proving the CPU has VAES and VPCLMULQDQ for AES-GCM. -/
 opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm : Type
 
