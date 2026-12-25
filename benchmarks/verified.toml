@@ -242,6 +242,8 @@ theorems = [
     "rind.x86_64.x25519_from_scalar",
     "rind.x86_64.x25519_public_key",
     "rind.x86_64.x25519_agree",
+    "rind.x86_64.x25519_new_agree",
+    "rind.x86_64.x25519_from_spki_agree",
     "rind.x86_64.x25519_shared_secret",
 ]
 operations = ["x25519-ecdh"]
@@ -258,6 +260,8 @@ theorems = [
     "rind.x86_64.x25519_from_scalar",
     "rind.x86_64.x25519_public_key",
     "rind.x86_64.x25519_agree",
+    "rind.x86_64.x25519_new_agree",
+    "rind.x86_64.x25519_from_spki_agree",
     "rind.x86_64.x25519_shared_secret",
 ]
 operations = ["x25519-ecdh"]
@@ -275,6 +279,8 @@ theorems = [
     "rind.x86_64.x25519_from_scalar",
     "rind.x86_64.x25519_public_key",
     "rind.x86_64.x25519_agree",
+    "rind.x86_64.x25519_new_agree",
+    "rind.x86_64.x25519_from_spki_agree",
     "rind.x86_64.x25519_shared_secret",
 ]
 operations = ["x25519-ecdh"]
@@ -447,10 +453,13 @@ theorems = [
     "rind.aarch64.x25519_from_scalar",
     "rind.aarch64.x25519_public_key",
     "rind.aarch64.x25519_agree",
+    "rind.aarch64.x25519_new_agree",
+    "rind.aarch64.x25519_from_spki_agree",
     "rind.aarch64.x25519_shared_secret",
 ]
 operations = ["x25519-ecdh"]
 arch = "aarch64"
+status = "assumed"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's dispatch table holds its own curve's functions, the only table rind builds, of its agreement API's X25519 down to s2n-bignum's routines, composed with s2n-bignum's HOL Light proofs of curve25519_x25519_byte_alt, curve25519_x25519base_byte_alt, and bignum_eq, of s2n-bignum's own object code, which rind transliterates"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean"
 
@@ -461,6 +470,8 @@ theorems = [
     "rind.armv7.x25519_from_scalar",
     "rind.armv7.x25519_public_key",
     "rind.armv7.x25519_agree",
+    "rind.armv7.x25519_new_agree",
+    "rind.armv7.x25519_from_spki_agree",
     "rind.armv7.x25519_shared_secret",
 ]
 operations = ["x25519-ecdh"]
@@ -773,6 +784,8 @@ theorems = [
     "rind.aarch64.p256_from_scalar",
     "rind.aarch64.p256_public_key",
     "rind.aarch64.p256_agree",
+    "rind.aarch64.p256_new_agree",
+    "rind.aarch64.p256_from_spki_agree",
     "rind.aarch64.p256_shared_secret",
     "rind.aarch64.p256_from_pkcs8",
     "rind.aarch64.p256_from_sec1",
@@ -810,6 +823,8 @@ theorems = [
     "rind.x86_64.p256_from_scalar",
     "rind.x86_64.p256_public_key",
     "rind.x86_64.p256_agree",
+    "rind.x86_64.p256_new_agree",
+    "rind.x86_64.p256_from_spki_agree",
     "rind.x86_64.p256_shared_secret",
     "rind.x86_64.p256_from_pkcs8",
     "rind.x86_64.p256_from_sec1",
@@ -845,6 +860,8 @@ theorems = [
     "rind.armv7.p256_from_scalar",
     "rind.armv7.p256_public_key",
     "rind.armv7.p256_agree",
+    "rind.armv7.p256_new_agree",
+    "rind.armv7.p256_from_spki_agree",
     "rind.armv7.p256_shared_secret",
     "rind.armv7.p256_from_pkcs8",
     "rind.armv7.p256_from_sec1",
@@ -882,6 +899,8 @@ theorems = [
     "rind.x86_64.p384_from_scalar",
     "rind.x86_64.p384_public_key",
     "rind.x86_64.p384_agree",
+    "rind.x86_64.p384_new_agree",
+    "rind.x86_64.p384_from_spki_agree",
     "rind.x86_64.p384_shared_secret",
     "rind.x86_64.p384_from_pkcs8",
     "rind.x86_64.p384_from_sec1",
@@ -917,6 +936,8 @@ theorems = [
     "rind.aarch64.p384_from_scalar",
     "rind.aarch64.p384_public_key",
     "rind.aarch64.p384_agree",
+    "rind.aarch64.p384_new_agree",
+    "rind.aarch64.p384_from_spki_agree",
     "rind.aarch64.p384_shared_secret",
     "rind.aarch64.p384_from_pkcs8",
     "rind.aarch64.p384_from_sec1",
@@ -956,6 +977,8 @@ theorems = [
     "rind.armv7.p384_from_scalar",
     "rind.armv7.p384_public_key",
     "rind.armv7.p384_agree",
+    "rind.armv7.p384_new_agree",
+    "rind.armv7.p384_from_spki_agree",
     "rind.armv7.p384_shared_secret",
     "rind.armv7.p384_from_pkcs8",
     "rind.armv7.p384_from_sec1",
@@ -993,6 +1016,8 @@ theorems = [
     "rind.x86_64.p521_from_scalar",
     "rind.x86_64.p521_public_key",
     "rind.x86_64.p521_agree",
+    "rind.x86_64.p521_new_agree",
+    "rind.x86_64.p521_from_spki_agree",
     "rind.x86_64.p521_shared_secret",
 ]
 operations = ["p521-ecdh"]
@@ -1026,6 +1051,8 @@ theorems = [
     "rind.aarch64.p521_from_scalar",
     "rind.aarch64.p521_public_key",
     "rind.aarch64.p521_agree",
+    "rind.aarch64.p521_new_agree",
+    "rind.aarch64.p521_from_spki_agree",
     "rind.aarch64.p521_shared_secret",
 ]
 operations = ["p521-ecdh"]
@@ -1061,6 +1088,8 @@ theorems = [
     "rind.armv7.p521_from_scalar",
     "rind.armv7.p521_public_key",
     "rind.armv7.p521_agree",
+    "rind.armv7.p521_new_agree",
+    "rind.armv7.p521_from_spki_agree",
     "rind.armv7.p521_shared_secret",
 ]
 operations = ["p521-ecdh"]

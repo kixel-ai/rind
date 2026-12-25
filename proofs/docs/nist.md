@@ -96,15 +96,14 @@ which `Rind/X86_64/AffineProof.lean` proves. The API proofs cover
   `PublicKey::new` parses holds, the secret is the 32 big-endian bytes of the
   x-coordinate of the scalar times that point, or a fault unless that is a
   finite point on the curve; `p256_agree_other` refuses another curve's key;
-- `p256_public_key_new`, in `Rind/X86_64/AgreePublicKey.lean`, which uses
-  the shared HPKE setup model for `PublicKey::new` and `from_spki`: a peer key
+- `p256_public_key_new`, in `Rind/X86_64/AgreePublicKey.lean`, over
+  `AgreementParser.lean`'s model of `PublicKey::new`, which HPKE's proofs share,
+  and which `admin/prove` also writes for aarch64 and armv7: a peer key
   read from X9.62 bytes, uncompressed, compressed, or hybrid, is refused as
   ECDSA's `P256.sec1Outcome` states, and otherwise holds the point they name,
   on the curve, as `p256_agree` takes it, and its bytes are that point
   uncompressed; `p256_new_agree` and `p256_from_spki_agree` compose it with
-  `p256_agree` for every key `PublicKey::new` or `from_spki` returns. armv7 has
-  no such parser theorem, so there `p256_agree`, and P-384's and P-521's,
-  assume the peer's point is valid;
+  `p256_agree` for every key `PublicKey::new` or `from_spki` returns;
 - `P256.encode_public_peer_spec`, and P-384's, P-521's and X25519's: the public
   key a private key builds caches the point its bytes encode. No theorem yet
   carries this through the key loaders;

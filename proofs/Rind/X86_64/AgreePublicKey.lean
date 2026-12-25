@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.HpkeSetup
+public import Rind.X86_64.AgreementPublicKey
 public import Rind.X86_64.EcdsaPanicFree
 public import Rind.X86_64.NistAfp
 @[expose] public section
@@ -72,6 +72,7 @@ holds a point, which its bytes give uncompressed, and a P-384 key agrees with
 it as `p384_agree` states. -/
 theorem p384_new_agree (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
+    /- armv7: (hs : wordsNat k.key.scalar.val < n384) -/
     (bytes : Slice U8) :
     high.agreement.PublicKey.new high.agreement.ECDH_P384 bytes ⦃ r =>
       ∀ peer, r = .Ok peer → ∃ Q, p384Parsed Q peer ∧
@@ -79,7 +80,7 @@ theorem p384_new_agree (h : Runs) (key : high.agreement.PrivateKey)
   WP.spec_mono (p384_public_key_new h bytes) fun r hr peer hpeer => by
     subst hpeer
     obtain ⟨Q, hQ⟩ := P384.sec1Outcome_ok hr
-    exact ⟨Q, hQ, p384_agree h key k hk peer Q hQ.1⟩
+    exact ⟨Q, hQ, p384_agree h key k hk peer Q hQ.1 /- armv7: hs -/⟩
 
 /-- `PublicKey::new` on a peer's bytes, then `agree`, is the AFP's ECDH on
 P-384: a secret is `ECDHprim`'s for the point the bytes hold, uncompressed,
@@ -88,6 +89,7 @@ compressed or hybrid, and either step refuses exactly the bytes that have none.
 `octets_to_point_nocomp` alone gives. -/
 theorem p384_new_agree_afp (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
+    /- armv7: (hs : wordsNat k.key.scalar.val < n384) -/
     (bytes : Slice U8) :
     (do
       let peer ← high.agreement.PublicKey.new high.agreement.ECDH_P384 bytes
@@ -104,7 +106,7 @@ theorem p384_new_agree_afp (h : Runs) (key : high.agreement.PrivateKey)
     have hon : p384OnCurve (some P) := by
       obtain ⟨_, _, hon, _⟩ := hpeer.1
       exact hon
-    exact WP.spec_mono (p384_agree h key k hk peer (some P) hpeer.1) fun _ hs =>
+    exact WP.spec_mono (p384_agree h key k hk peer (some P) hpeer.1 /- armv7: hs -/) fun _ hs =>
       NistAfp.p384Agreement_loads _ hP hon hs
   · have hn := (NistAfp.p384_sec1Outcome_err _ _).mp ⟨e, hr⟩
     simp only [WP.spec_ok]
@@ -113,11 +115,12 @@ theorem p384_new_agree_afp (h : Runs) (key : high.agreement.PrivateKey)
 /-- As `p384_new_agree`, for a key `PublicKey::from_spki` returns. -/
 theorem p384_from_spki_agree (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
+    /- armv7: (hs : wordsNat k.key.scalar.val < n384) -/
     (der : Slice U8) :
     high.agreement.PublicKey.from_spki high.agreement.ECDH_P384 der ⦃ r =>
       ∀ peer, r = .Ok peer → ∃ Q, p384Parsed Q peer ∧
         high.agreement.PrivateKey.agree key peer ⦃ s => p384Agreement (wordsNat k.key.scalar.val) Q s ⦄ ⦄ :=
-  from_spki_of _ (p384_new_agree h key k hk) der
+  from_spki_of _ (p384_new_agree h key k hk /- armv7: hs -/) der
 
 /-- Every P-521 key `PublicKey::new` returns, from bytes in any X9.62 form,
 holds a point, which its bytes give uncompressed, and a P-521 key agrees with

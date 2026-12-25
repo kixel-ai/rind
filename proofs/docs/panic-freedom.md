@@ -18,8 +18,8 @@ stated within that constructor's post, for every key it returns.
 - x86_64, aarch64 and armv7 share `EcdsaPanicFree.lean` for P-256,
   P-384 and P-521. It covers agreement keys from scalars, PKCS#8 and
   SEC 1 and agreement with validated points or keys of another curve.
-  On x86_64 and aarch64, `AgreePublicKey.lean` also covers agreement after
-  parsing raw or SPKI peer keys, including compressed and hybrid points.
+  On x86_64, aarch64 and armv7, `AgreePublicKey.lean` also covers agreement
+  after parsing raw or SPKI peer keys, including compressed and hybrid points.
   Direct ECDSA key-pair
   loading from a scalar and public key, PKCS#8 or SEC 1 covers
   `P256_SHA256_FIXED`, `P384_SHA384_FIXED` and `P521_SHA512_FIXED`.
@@ -89,7 +89,7 @@ The following proofs also cover the outer key encodings and dispatch.
   `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
   Both wrappers model the descriptor projection and call the translated
   SPKI reader. The ledger lists the files with their Rust quotes,
-  `EcdsaDispatch.lean` and `Setup/FunsExternal.lean`, respectively.
+  `EcdsaDispatch.lean` and `AgreementParser.lean`, respectively.
 - On x86_64, `AnyKey.lean` models `rind::KeyPair::from_pkcs8` through
   the selected loader. It discards
   returned values after each loader and preserves failure and divergence.

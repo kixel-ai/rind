@@ -166,10 +166,13 @@ hpke_dispatch_items() {
         'type Private<' 'struct PrivateOps<' 'impl<A: kem::Algorithm> Private<A> {' \
         'type Public<' 'struct PublicOps<' 'impl<A: kem::Algorithm> Public<A> {' \
         'fn encapsulate<A:' 'fn decapsulate<A:'
+}
+check_quote X86_64/Setup/FunsExternal hpke_dispatch_items
+agreement_parser_items() {
     items rind/src/high/agreement.rs '    pub fn new(algorithm:' '    pub fn from_spki(algorithm:' '        fn $public_key(algorithm:' \
         'nist_curve!(p256,' 'nist_curve!(p384,' 'nist_curve!(p521,'
 }
-check_quote X86_64/Setup/FunsExternal hpke_dispatch_items
+check_quote X86_64/AgreementParser agreement_parser_items
 hpke_constructor_items() {
     items rind/src/high/hpke.rs 'struct Ops {' 'impl Kem {' 'macro_rules! dhkem {' 'macro_rules! pqkem {' \
         'pub static DHKEM_X25519_' 'pub static DHKEM_P256_' 'pub static DHKEM_P384_' 'pub static DHKEM_P521_' \

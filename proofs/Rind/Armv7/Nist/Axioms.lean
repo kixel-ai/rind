@@ -1,6 +1,7 @@
 module
 public import Rind.Armv7.P256AgreementKeyLoad
 public import Rind.Armv7.EcdsaPanicFree
+public import Rind.Armv7.AgreePublicKey
 public import Rind.Armv7.Nist.OrderOps
 public import Rind.Armv7.Nist.P384.Axioms
 public import Rind.Armv7.DerDecode
@@ -435,6 +436,46 @@ The field operations additionally use the specified fiat-crypto contracts. -/
  fiat_p256_to_montgomery_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms rind.armv7.p256_agree_panic_free
+
+/-- info: rind.armv7.witness.p256ParseAgree witnesses rind.armv7.p256_new_agree; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p256_new_agree using rind.armv7.witness.p256ParseAgree
+
+/-- info: 'rind.armv7.p256_new_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p256_new_agree
+
+/-- info: rind.armv7.witness.p256ParseAgree witnesses rind.armv7.p256_from_spki_agree; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p256_from_spki_agree using rind.armv7.witness.p256ParseAgree
+
+/-- info: 'rind.armv7.p256_from_spki_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p256_from_spki_agree
 
 /-- info: rind.armv7.witness.p256Secret witnesses rind.armv7.p256_shared_secret; outside facts: [] -/
 #guard_msgs in
