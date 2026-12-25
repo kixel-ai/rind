@@ -105,7 +105,7 @@ Rind.X86_64 Rejection Rng RsaDispatch RsaIfma RsaKey RsaLoad RsaPrivKey RsaPriva
 Rind.X86_64 S2nBignum S2nCurve25519 Sha Sha256Padding Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaApi
 Rind.X86_64 SlhDsaGlueSpec SlhDsaSign Types TypesExternal VaesKey VaesPowers VaesUpdate ValeAesGcm
 Rind.X86_64 X25519Agreement XWing XWingApi
-Rind.X86_64.Aes Funs FunsExternal Types TypesExternal
+Rind.X86_64.Aes Funs FunsExternal Types
 Rind.X86_64.AesOps Funs FunsExternal KeyBits Types TypesExternal
 Rind.X86_64.Argon2 AssemblyExternal
 Rind.X86_64.ChaCha20 Funs FunsExternal Types TypesExternal
