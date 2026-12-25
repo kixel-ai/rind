@@ -12,7 +12,19 @@
 
 [repo]
 task_cache = "public"
-cache = ["devShells.default", "devShells.hol-light", "devShells.prove", "packages.nanoda"]
+cache = [
+  "devShells.default",
+  "devShells.hol-light",
+  "devShells.prove",
+  # The shells check.yml's tasks enter besides the default.
+  "devShells.aarch64",
+  "devShells.armv7",
+  "devShells.ct-vartime",
+  "devShells.ctgrind",
+  "devShells.msrv",
+  "devShells.site",
+  "packages.nanoda",
+]
 # Every task runs the dispatcher.
 invalidate_all = ["sh/dispatch.sh", "sh/doctest-env.sh"]
 # The files flake.nix reads to evaluate the dev shells: the workspace's
