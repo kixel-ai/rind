@@ -171,159 +171,780 @@ why = "Takes `ilog2` of the modulus's length in bits, a limb's bits times its co
 [public.functions]
 "<rind::low::posint::PosInt<64>>::montifier" = { "thumbv6m-none-eabi" = "calls __clzsi2" }
 
-# The functions among `admin/ct-vartime`'s KERNELS that branch, in its
-# `thumbv6m-none-eabi+kernels` row, on something its secret-branch proof takes for a secret, though it is public,
-# with why: which arguments, as `r1` or `[sp, #4]`, and how many branches on
-# what it loads from memory or a call returns. A function that is not here
-# branches on none, and one whose branches differ from what it lists fails.
+# The functions among `admin/ct-vartime`'s KERNELS that branch, in each of its
+# `+kernels` rows, on something its secret-branch proof takes for a secret,
+# though it is public, with why. Each lists the arguments it branches on, as
+# `r1` or `[sp, #4]` on ARMv6-M and `a1` or `4(sp)` on RISC-V, then each branch
+# on a value it loads from memory or a call returns, by its source line, and
+# ` x2` if two are on that line. rind's lines are named by their text, after
+# `#2` for the second line of the file that reads so, and a dependency's by
+# its number. A function that is not here branches on none, and
+# one whose branches differ from what it lists fails.
+# LLVM gives a few of the branches no line, and llvm-objdump names the line
+# before them, such as `decrypt_lanes`'s `let b35 = b4 ^ b27;` for the end of
+# its loop over the rounds.
 # Read the branches before changing an entry: a new one may be on a secret.
 
 [[branches]]
-why = "Loops over the slices it takes, whose lengths, as arguments, are public, or as often as a public count says. A secret argument beside them, as the index `bignum_copy_row_from_table` selects and the choice `bignum_mux` makes, is not among these."
-[branches.functions]
-"<curve25519_dalek::backend::serial::u32::field::FieldElement2625>::pow2k" = "r2"
-"<rind::low::generic::poly1305_32::Poly1305>::blocks" = "r1, r2"
-"<rind::low::portable::aes::AesKey>::ctr32" = "r3"
-"<rind::low::portable::aes_nohw::NohwKey>::new" = "r2"
-"<rind::low::portable::aes_nohw::Schedule>::cbc_decrypt" = "r3"
-"<rind::low::portable::aes_nohw::Schedule>::cbc_encrypt" = "r3"
-"<rind::low::portable::aes_nohw::Schedule>::ctr32" = "r3"
-"<rind::low::portable::ghash_nohw::NohwTable>::ghash" = "r3"
-"rind::low::generic::bignum::bignum_bitsize" = "r1"
-"rind::low::generic::bignum::bignum_copy_row_from_table" = "r1, r3, [sp, #0], [sp, #8]"
-"rind::low::generic::bignum::bignum_ctz" = "r1"
-"rind::low::generic::bignum::bignum_digitsize" = "r1"
-"rind::low::generic::bignum::bignum_modadd" = "r1, r3, [sp, #4], [sp, #12]"
-"rind::low::generic::bignum::bignum_modsub" = "r1, r3, [sp, #4], [sp, #12]"
-"rind::low::generic::bignum::bignum_negmodinv" = "r1, r3"
-"rind::low::generic::bignum::bignum_optsub" = "r1, r3, [sp, #4]"
-"rind::low::generic::chacha20::cipher" = "r3"
-"rind::low::generic::keccak8::sha3_keccak_nof8_f1600" = "r1"
-"rind::low::generic::limb32::limbs::<256>" = "r1"
-"rind::low::generic::limb32::mont::add_middle" = "r1, r3, [sp, #0]"
-"rind::low::generic::limb32::mont::bignum_montredc" = "r1, r3, [sp, #4], [sp, #8]"
-"rind::low::generic::limb32::mont::bignum_mul" = "r1, r3, [sp, #4]"
-"rind::low::generic::limb32::mont::mod_double" = "r1, r3"
-"rind::low::generic::limb32::mont::mont_mul" = "r1, r3, [sp, #4], [sp, #12]"
-"rind::low::generic::limb32::mont::mont_sqr" = "r1, r3, [sp, #4]"
-"rind::low::generic::limb32::mont::mul_add2" = "r1, r3"
-"rind::low::generic::limb32::mont::mul_limbs" = "r1, r3, [sp, #4], [sp, #12]"
-"rind::low::generic::limb32::mont::redc" = "r1, r3"
-"rind::low::generic::limb32::mont::sqr_limbs" = "r1, r3, [sp, #4]"
-"rind::low::generic::limb32::p384::bignum_mux" = "r3, [sp, #4], [sp, #12]"
-"rind::low::generic::limb32::safegcd::update_fg" = "r1, r3"
-"rind::low::generic::md5::md5_compress_blocks" = "r1, r2"
-"rind::low::generic::mldsa_poly::mldsa_pointwise_acc" = "r2, [sp, #0]"
-"rind::low::generic::order::bignum_demont" = "[sp, #4]"
-"rind::low::generic::order::bignum_montmul" = "[sp, #12]"
-"rind::low::generic::sha1::sha1_compress_blocks" = "r2"
-"rind::low::generic::sha256::sha256_compress_blocks" = "r2"
-"rind::low::generic::sha512_rolled::sha512_compress_blocks" = "r2"
-"rind::low::portable::cpu::ct_compare_bytes" = "r1, r3"
-"rind::low::portable::mac_poly1305::poly1305_update" = "r1, r3"
-"rind::low::portable::mac_poly1305::reset" = "r1, r3"
-"rind::low::portable::sha::sha512_compress_blocks" = "r2"
-"rind::mid::aes::expand_dec_key" = "r2"
-"rind::mid::aes::expand_key" = "r2"
-"rind::mid::aes_kw::unwrap_blocks" = "[sp, #4]"
-"rind::mid::aes_kw::wrap_blocks" = "[sp, #4]"
+why = "Loops over the slices it takes, whose lengths, as arguments, are public, or as often as a public count says, or until a pointer reaches a slice's end, and a slice's address is public too. A secret argument beside them, as the index `bignum_copy_row_from_table` and `row_select` select and the choice `bignum_mux` makes, is not among these."
+[branches."thumbv6m-none-eabi+kernels"]
+"<curve25519_dalek::backend::serial::u32::field::FieldElement2625>::pow2k" = ["r2"]
+"<rind::low::generic::poly1305_32::Poly1305>::blocks" = ["r1", "r2"]
+"<rind::low::portable::aes::AesKey>::ctr32" = ["r3"]
+"<rind::low::portable::aes_nohw::NohwKey>::new" = ["r2"]
+"<rind::low::portable::aes_nohw::Schedule>::cbc_decrypt" = ["r3"]
+"<rind::low::portable::aes_nohw::Schedule>::cbc_encrypt" = ["r3"]
+"<rind::low::portable::aes_nohw::Schedule>::ctr32" = ["r3"]
+"<rind::low::portable::ghash_nohw::NohwTable>::ghash" = ["r3"]
+"rind::low::generic::bignum::bignum_bitsize" = ["r1"]
+"rind::low::generic::bignum::bignum_copy_row_from_table" = ["r1", "r3", "[sp, #0]", "[sp, #8]"]
+"rind::low::generic::bignum::bignum_ctz" = ["r1"]
+"rind::low::generic::bignum::bignum_digitsize" = ["r1"]
+"rind::low::generic::bignum::bignum_modadd" = ["r1", "r3", "[sp, #4]", "[sp, #12]"]
+"rind::low::generic::bignum::bignum_modsub" = ["r1", "r3", "[sp, #4]", "[sp, #12]"]
+"rind::low::generic::bignum::bignum_negmodinv" = ["r1", "r3"]
+"rind::low::generic::bignum::bignum_optsub" = ["r1", "r3", "[sp, #4]"]
+"rind::low::generic::chacha20::cipher" = ["r3"]
+"rind::low::generic::keccak8::sha3_keccak_nof8_f1600" = ["r1"]
+"rind::low::generic::limb32::limbs::<256>" = ["r1"]
+"rind::low::generic::limb32::mont::add_middle" = ["r1", "r3", "[sp, #0]"]
+"rind::low::generic::limb32::mont::bignum_montredc" = ["r1", "r3", "[sp, #4]", "[sp, #8]"]
+"rind::low::generic::limb32::mont::bignum_mul" = ["r1", "r3", "[sp, #4]"]
+"rind::low::generic::limb32::mont::mod_double" = ["r1", "r3"]
+"rind::low::generic::limb32::mont::mont_mul" = ["r1", "r3", "[sp, #4]", "[sp, #12]"]
+"rind::low::generic::limb32::mont::mont_sqr" = ["r1", "r3", "[sp, #4]"]
+"rind::low::generic::limb32::mont::mul_add2" = ["r1", "r3"]
+"rind::low::generic::limb32::mont::mul_limbs" = ["r1", "r3", "[sp, #4]", "[sp, #12]"]
+"rind::low::generic::limb32::mont::redc" = ["r1", "r3"]
+"rind::low::generic::limb32::mont::sqr_limbs" = ["r1", "r3", "[sp, #4]"]
+"rind::low::generic::limb32::p384::bignum_mux" = ["r3", "[sp, #4]", "[sp, #12]"]
+"rind::low::generic::limb32::safegcd::update_fg" = ["r1", "r3"]
+"rind::low::generic::md5::md5_compress_blocks" = ["r1", "r2"]
+"rind::low::generic::mldsa_poly::mldsa_pointwise_acc" = ["r2", "[sp, #0]"]
+"rind::low::generic::order::bignum_demont" = ["[sp, #4]"]
+"rind::low::generic::order::bignum_montmul" = ["[sp, #12]"]
+"rind::low::generic::sha1::sha1_compress_blocks" = ["r2"]
+"rind::low::generic::sha256::sha256_compress_blocks" = ["r2"]
+"rind::low::generic::sha512_rolled::sha512_compress_blocks" = ["r2"]
+"rind::low::portable::cpu::ct_compare_bytes" = ["r1", "r3"]
+"rind::low::portable::mac_poly1305::poly1305_update" = ["r1", "r3"]
+"rind::low::portable::mac_poly1305::reset" = ["r1", "r3"]
+"rind::low::portable::sha::sha512_compress_blocks" = ["r2"]
+"rind::mid::aes::expand_dec_key" = ["r2"]
+"rind::mid::aes::expand_key" = ["r2"]
+"rind::mid::aes_kw::unwrap_blocks" = ["[sp, #4]"]
+"rind::mid::aes_kw::wrap_blocks" = ["[sp, #4]"]
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"<curve25519_dalek::backend::serial::u32::field::FieldElement2625>::pow2k" = ["a2"]
+"<rind::low::generic::poly1305_32::Poly1305>::blocks" = ["a1", "a2"]
+"<rind::low::portable::aes::AesKey>::ctr32" = ["a3"]
+"<rind::low::portable::aes_nohw::NohwKey>::new" = ["a1", "a2"]
+"<rind::low::portable::aes_nohw::Schedule>::cbc_decrypt" = ["a2", "a3"]
+"<rind::low::portable::aes_nohw::Schedule>::cbc_encrypt" = ["a2", "a3"]
+"<rind::low::portable::aes_nohw::Schedule>::ctr32" = ["a2", "a3"]
+"<rind::low::portable::ghash_nohw::NohwTable>::ghash" = ["a3"]
+"rind::low::generic::bignum::bignum_bitsize" = ["a1"]
+"rind::low::generic::bignum::bignum_copy_row_from_table" = ["a1", "a2", "a3", "a4", "a6"]
+"rind::low::generic::bignum::bignum_ctz" = ["a1"]
+"rind::low::generic::bignum::bignum_digitsize" = ["a1"]
+"rind::low::generic::bignum::bignum_modadd" = ["a1", "a3", "a5", "a6", "a7"]
+"rind::low::generic::bignum::bignum_modsub" = ["a1", "a3", "a4", "a5", "a6", "a7"]
+"rind::low::generic::bignum::bignum_negmodinv" = ["a1", "a3"]
+"rind::low::generic::bignum::bignum_optsub" = ["a1", "a3", "a4", "a5"]
+"rind::low::generic::chacha20::cipher" = ["a2", "a3"]
+"rind::low::generic::keccak8::sha3_keccak_nof8_f1600" = ["a1"]
+"rind::low::generic::limb32::limbs::<256>" = ["a1", "a2"]
+"rind::low::generic::limb32::mont::add_middle" = ["a0", "a1", "a3", "a4"]
+"rind::low::generic::limb32::mont::bignum_montredc" = ["a1", "a3", "a5", "a6"]
+"rind::low::generic::limb32::mont::bignum_mul" = ["a0", "a1", "a3", "a5"]
+"rind::low::generic::limb32::mont::mod_double" = ["a1", "a2", "a3"]
+"rind::low::generic::limb32::mont::mont_mul" = ["a1", "a3", "a5", "a7"]
+"rind::low::generic::limb32::mont::mont_sqr" = ["a1", "a3", "a5"]
+"rind::low::generic::limb32::mont::mul_add2" = ["a0", "a1", "a3"]
+"rind::low::generic::limb32::mont::mul_limbs" = ["a0", "a1", "a3", "a5", "a6", "a7"]
+"rind::low::generic::limb32::mont::redc" = ["a0", "a1", "a2", "a3"]
+"rind::low::generic::limb32::mont::sqr_limbs" = ["a0", "a1", "a3", "a4", "a5"]
+"rind::low::generic::limb32::p384::bignum_aff_point_select_p384" = ["a2"]
+"rind::low::generic::limb32::p384::bignum_mux" = ["a2", "a3", "a5", "a7"]
+"rind::low::generic::limb32::p384::row_select::<18>" = ["a2"]
+"rind::low::generic::limb32::safegcd::update_fg" = ["a1", "a3"]
+"rind::low::generic::md5::md5_compress_blocks" = ["a1", "a2"]
+"rind::low::generic::mldsa_poly::mldsa_pointwise_acc" = ["a2", "a3", "a4"]
+"rind::low::generic::order::bignum_demont" = ["a5"]
+"rind::low::generic::order::bignum_montmul" = ["a7"]
+"rind::low::generic::sha1::sha1_compress_blocks" = ["a2"]
+"rind::low::generic::sha256::sha256_compress_blocks" = ["a2"]
+"rind::low::generic::sha512_rolled::sha512_compress_blocks" = ["a1", "a2"]
+"rind::low::portable::cpu::ct_compare_bytes" = ["a1", "a2", "a3"]
+"rind::low::portable::mac_poly1305::poly1305_update" = ["a1", "a3"]
+"rind::low::portable::mac_poly1305::reset" = ["a1", "a3"]
+"rind::low::portable::sha::sha512_compress_blocks" = ["a1", "a2"]
+"rind::mid::aes::expand_dec_key" = ["a2"]
+"rind::mid::aes::expand_key" = ["a2"]
+"rind::mid::aes_kw::unwrap_blocks" = ["a4", "a5"]
+"rind::mid::aes_kw::wrap_blocks" = ["a4", "a5"]
+
+[[branches]]
+why = "Loops over arrays of a fixed length until a pointer into one reaches its end, so it branches on that array's address, which is public, and on nothing in it. The digit `lookup` selects by and its sign are not among these."
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"<rind::mid::mlkem::Coeffs<[rind::low::generic::mlkem::MlkemPoly; 4], rind::mid::mlkem::Ntt>>::reduce_in_place" = ["a0"]
+"<rind::mid::mlkem::Coeffs<[rind::low::generic::mlkem::MlkemPoly; 4], rind::mid::mlkem::Ntt>>::to_bytes" = ["a1"]
+"<rind::mid::mlkem::Coeffs<rind::low::generic::mlkem::MlkemPoly, rind::mid::mlkem::Normal>>::from_message_bits" = ["a1"]
+"<rind::mid::mlkem::Coeffs<rind::low::generic::mlkem::MlkemPoly, rind::mid::mlkem::Normal>>::to_message_bits" = ["a0"]
+"<rind::mid::mlkem::DecapKey<rind::mid::mlkem::MlKem512>>::reduced" = ["a0"]
+"<rind::mid::mlkem::DecapKey<rind::mid::mlkem::MlKem768>>::reduced" = ["a0"]
+"<rind::mid::mlkem::Decoded<rind::mid::mlkem::MlKem512>>::kpke_encrypt" = ["a1"]
+"rind::low::generic::limb32::p256::lookup" = ["a1"]
+"rind::low::generic::limb32::p521::lookup" = ["a1"]
+"rind::low::generic::limb32::p521::mont_mul" = ["a2"]
+"rind::low::generic::mldsa_poly::mldsa_decompose_32" = ["a0"]
+"rind::low::generic::mldsa_poly::mldsa_decompose_88" = ["a0"]
+"rind::low::generic::mldsa_poly::mldsa_intt" = ["a0"]
+"rind::low::generic::mldsa_poly::mldsa_ntt" = ["a0"]
+"rind::low::generic::mlkem::mlkem_compress_d10" = ["a0"]
+"rind::low::generic::mlkem::mlkem_compress_d11" = ["a0"]
+"rind::low::generic::mlkem::mlkem_compress_d4" = ["a0"]
+"rind::low::generic::mlkem::mlkem_compress_d5" = ["a0"]
+"rind::low::generic::mlkem_poly::mlkem_basemul_k2" = ["a1"]
+"rind::low::generic::mlkem_poly::mlkem_basemul_k4" = ["a1"]
+"rind::low::generic::mlkem_poly::mlkem_intt" = ["a0"]
+"rind::low::generic::mlkem_poly::mlkem_ntt" = ["a0"]
+"rind::low::portable::keccak::sha3_keccak_f1600" = ["a1"]
 
 [[branches]]
 why = "Asserts that the modulus it is given is the curve's order, which is public."
-[branches.functions]
-"rind::low::generic::limb32::p256::bignum_demont" = "r1, r3, [sp, #4], 1 loaded"
-"rind::low::generic::limb32::p256::bignum_modadd" = "r1, r3, [sp, #4], [sp, #12], 1 loaded"
-"rind::low::generic::limb32::p256::bignum_montmul" = "r1, r3, [sp, #4], [sp, #12], 1 loaded"
-"rind::low::generic::limb32::p384::bignum_demont" = "r1, r3, [sp, #4], 1 loaded"
-"rind::low::generic::limb32::p384::bignum_modadd" = "r1, r3, [sp, #4], [sp, #12], 1 loaded"
-"rind::low::generic::limb32::p384::bignum_modinv" = "r3, [sp, #4], 1 loaded"
-"rind::low::generic::limb32::p384::bignum_montmul" = "r1, r3, [sp, #4], [sp, #12], 1 loaded"
-"rind::low::generic::limb32::p521::bignum_demont" = "r1, r3, [sp, #4], 1 loaded"
-"rind::low::generic::limb32::p521::bignum_modadd" = "r1, r3, [sp, #4], [sp, #12], 1 loaded"
-"rind::low::generic::limb32::p521::bignum_montmul" = "r1, r3, [sp, #4], [sp, #12], 1 loaded"
+[branches."thumbv6m-none-eabi+kernels"]
+"rind::low::generic::limb32::p256::bignum_demont" = [
+    "r1",
+    "r3",
+    "[sp, #4]",
+    "low/generic/p256.rs#2: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p256::bignum_modadd" = [
+    "r1",
+    "r3",
+    "[sp, #4]",
+    "[sp, #12]",
+    "low/generic/p256.rs#3: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p256::bignum_montmul" = [
+    "r1",
+    "r3",
+    "[sp, #4]",
+    "[sp, #12]",
+    "low/generic/p256.rs#1: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p384::bignum_demont" = [
+    "r1",
+    "r3",
+    "[sp, #4]",
+    "low/generic/p384.rs#2: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p384::bignum_modadd" = [
+    "r1",
+    "r3",
+    "[sp, #4]",
+    "[sp, #12]",
+    "low/generic/p384.rs#3: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p384::bignum_modinv" = [
+    "r3",
+    "[sp, #4]",
+    "low/generic/p384.rs: assert_eq!(b, N);",
+]
+"rind::low::generic::limb32::p384::bignum_montmul" = [
+    "r1",
+    "r3",
+    "[sp, #4]",
+    "[sp, #12]",
+    "low/generic/p384.rs#1: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p521::bignum_demont" = [
+    "r1",
+    "r3",
+    "[sp, #4]",
+    "low/generic/p521.rs#2: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p521::bignum_modadd" = [
+    "r1",
+    "r3",
+    "[sp, #4]",
+    "[sp, #12]",
+    "low/generic/p521.rs#3: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p521::bignum_montmul" = [
+    "r1",
+    "r3",
+    "[sp, #4]",
+    "[sp, #12]",
+    "low/generic/p521.rs#1: assert_eq!(m, N);",
+]
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"rind::low::generic::limb32::p256::bignum_demont" = [
+    "a1",
+    "a3",
+    "a5",
+    "low/generic/p256.rs#2: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p256::bignum_modadd" = [
+    "a1",
+    "a3",
+    "a5",
+    "a7",
+    "low/generic/p256.rs#3: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p256::bignum_montmul" = [
+    "a1",
+    "a3",
+    "a5",
+    "a7",
+    "low/generic/p256.rs#1: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p384::bignum_demont" = [
+    "a1",
+    "a3",
+    "a5",
+    "low/generic/p384.rs#2: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p384::bignum_modadd" = [
+    "a1",
+    "a3",
+    "a5",
+    "a7",
+    "low/generic/p384.rs#3: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p384::bignum_modinv" = [
+    "a3",
+    "a5",
+    "low/generic/p384.rs: assert_eq!(b, N);",
+]
+"rind::low::generic::limb32::p384::bignum_montmul" = [
+    "a1",
+    "a3",
+    "a5",
+    "a7",
+    "low/generic/p384.rs#1: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p521::bignum_demont" = [
+    "a1",
+    "a3",
+    "a5",
+    "low/generic/p521.rs#2: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p521::bignum_modadd" = [
+    "a1",
+    "a3",
+    "a5",
+    "a7",
+    "low/generic/p521.rs#3: assert_eq!(m, N);",
+]
+"rind::low::generic::limb32::p521::bignum_montmul" = [
+    "a1",
+    "a3",
+    "a5",
+    "a7",
+    "low/generic/p521.rs#1: assert_eq!(m, N);",
+]
 
 [[branches]]
 why = "Asserts that the modulus is the curve's order, then raises to the power of that order less two, whose bits are public."
-[branches.functions]
-"rind::low::generic::limb32::p256::bignum_modinv" = "r3, [sp, #4], 3 loaded"
-"rind::low::generic::limb32::p521::bignum_modinv" = "r1, r3, [sp, #4], 2 loaded"
+[branches."thumbv6m-none-eabi+kernels"]
+"rind::low::generic::limb32::p256::bignum_modinv" = [
+    "r3",
+    "[sp, #4]",
+    "low/generic/p256.rs: assert_eq!(b, N);",
+    "low/generic/p256.rs: r = fs_mul(&sqr_n(&r, 4), &table[digit as usize - 1]); x2",
+]
+"rind::low::generic::limb32::p521::bignum_modinv" = [
+    "r1",
+    "r3",
+    "[sp, #4]",
+    "low/generic/p521.rs: assert_eq!(b, N);",
+    "low/generic/p521.rs: if !started && window == 0 {",
+]
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"rind::low::generic::limb32::p256::bignum_modinv" = [
+    "a3",
+    "a5",
+    "low/generic/p256.rs: assert_eq!(b, N);",
+]
+"rind::low::generic::limb32::p521::bignum_modinv" = [
+    "a1",
+    "a3",
+    "a5",
+    "low/generic/p521.rs: assert_eq!(b, N);",
+    "low/generic/p521.rs: if !started && window == 0 { x2",
+]
 
 [[branches]]
 why = "Compares the modulus with each curve's order, revealing only whether it is one: an RSA modulus or prime never is."
-[branches.functions]
-"rind::low::generic::order::bignum_modadd" = "3 loaded"
-"rind::low::generic::order::bignum_modinv" = "3 loaded"
-"rind::low::generic::order::order" = "r1, 3 loaded"
+[branches."thumbv6m-none-eabi+kernels"]
+"rind::low::generic::order::bignum_modadd" = [
+    "low/generic/order.rs: match order(m) { x3",
+]
+"rind::low::generic::order::bignum_modinv" = [
+    "low/generic/order.rs: match order(b) { x3",
+]
+"rind::low::generic::order::order" = [
+    "r1",
+    "low/generic/order.rs: if is(&p256::N) {",
+    "low/generic/order.rs: } else if is(&p384::N) {",
+    "low/generic/order.rs: } else if is(&p521::N) {",
+]
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"rind::low::generic::order::bignum_modadd" = [
+    "low/generic/order.rs: match order(m) { x3",
+]
+"rind::low::generic::order::bignum_modinv" = [
+    "low/generic/order.rs: match order(b) { x3",
+]
+"rind::low::generic::order::order" = [
+    "a1",
+    "low/generic/order.rs: if is(&p256::N) {",
+    "low/generic/order.rs: } else if is(&p384::N) {",
+    "low/generic/order.rs: } else if is(&p521::N) {",
+]
 
 [[branches]]
 why = "Compares the row it is at with the table's length, which it keeps on the stack."
-[branches.functions]
-"rind::low::generic::limb32::p384::bignum_aff_point_select_p384" = "r2, 2 loaded"
-"rind::low::generic::limb32::p384::row_select::<18>" = "r2, 2 loaded"
+[branches."thumbv6m-none-eabi+kernels"]
+"rind::low::generic::limb32::p384::bignum_aff_point_select_p384" = [
+    "r2",
+    "core/src/iter/range.rs:900",
+    "low/generic/p384.rs: z[j] |= table[i * N + j] & mask;",
+]
+"rind::low::generic::limb32::p384::row_select::<18>" = [
+    "r2",
+    "core/src/iter/range.rs:900",
+    "low/generic/p384.rs: z[j] |= table[i * N + j] & mask;",
+]
 
 [[branches]]
 why = "Branches on which limb or word it is at, and on that number divided by the limbs' width."
-[branches.functions]
-"rind::low::generic::limb32::p521::words" = "8 loaded"
+[branches."thumbv6m-none-eabi+kernels"]
+"rind::low::generic::limb32::p521::words" = [
+    "core/src/num/uint_macros.rs:3750 x4",
+    "low/generic/p521.rs: if shift + (offset(i + 1) - offset(i)) > 64 { x2",
+    "low/generic/p521.rs: z[word + 1] |= v >> (64 - shift); x2",
+]
 
 [[branches]]
 why = "Inverts modulo an RSA prime, or tests that two numbers are coprime, by a count of steps their width fixes, and branches on that width and count, not on the numbers."
-[branches.functions]
-"rind::low::generic::limb32::safegcd::bignum_coprime" = "r1, r3, 13 loaded"
-"rind::low::generic::limb32::safegcd::bignum_modinv" = "r1, r3, [sp, #4], 40 loaded"
+[branches."thumbv6m-none-eabi+kernels"]
+"rind::low::generic::limb32::safegcd::bignum_coprime" = [
+    "r1",
+    "r3",
+    "core/src/iter/range.rs:900 x3",
+    "core/src/num/uint_macros.rs:1052 x2",
+    "core/src/num/uint_macros.rs:3750",
+    "core/src/slice/iter/macros.rs:180 x6",
+    "low/generic/safegcd.rs: let minus_one = if i + 1 == n { -1 } else { LOW };",
+]
+"rind::low::generic::limb32::safegcd::bignum_modinv" = [
+    "r1",
+    "r3",
+    "[sp, #4]",
+    "core/src/iter/adapters/zip.rs:300 x10",
+    "core/src/iter/range.rs:900 x18",
+    "core/src/num/uint_macros.rs:1052",
+    "core/src/num/uint_macros.rs:3750",
+    "core/src/slice/iter/macros.rs:180 x10",
+]
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"rind::low::generic::limb32::safegcd::bignum_coprime" = ["a1", "a3"]
+"rind::low::generic::limb32::safegcd::bignum_modinv" = ["a1", "a3", "a5"]
 
 [[branches]]
 why = "Branches on the modulus's width, which RSA reveals of each prime, and on the bits of that width."
-[branches.functions]
-"rind::low::generic::limb32::mont::bignum_montifier" = "r1, r3, 6 loaded"
+[branches."thumbv6m-none-eabi+kernels"]
+"rind::low::generic::limb32::mont::bignum_montifier" = [
+    "r1",
+    "r3",
+    "core/src/cmp.rs:1916",
+    "core/src/iter/range.rs:942",
+    "core/src/ops/range.rs:563 x2",
+    "low/generic/mont.rs: if e >> bit & 1 == 1 {",
+    "low/generic/mont.rs: r[top] = 1;",
+]
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"rind::low::generic::limb32::mont::bignum_montifier" = [
+    "a1",
+    "a3",
+    "core/src/ops/range.rs:563 x2",
+    "low/generic/mont.rs: r[top] = 1;",
+]
 
 [[branches]]
 why = "Branches on the key's length, as its number of rounds, and on how many blocks are left."
-[branches.functions]
-"<rind::low::portable::aes_nohw::NohwKey>::schedule" = "2 loaded"
-"<rind::low::portable::aes_nohw::Schedule>::decrypt_lanes::<1>" = "r2, 3 loaded"
-"<rind::low::portable::aes_nohw::Schedule>::encrypt_lanes::<1>" = "r2, 4 loaded"
+[branches."thumbv6m-none-eabi+kernels"]
+"<rind::low::portable::aes_nohw::NohwKey>::schedule" = [
+    "core/src/cmp.rs:1916",
+    "low/generic/aes_nohw.rs: let k0 = self.words[4 * r];",
+]
+"<rind::low::portable::aes_nohw::Schedule>::decrypt_lanes::<1>" = [
+    "r2",
+    "core/src/iter/range.rs:900 x2",
+    "low/generic/aes_nohw.rs#2: let key = &self.keys[self.rounds];",
+]
+"<rind::low::portable::aes_nohw::Schedule>::encrypt_lanes::<1>" = [
+    "r2",
+    "core/src/iter/range.rs:900 x2",
+    "low/generic/aes_nohw.rs#1: let key = &self.keys[self.rounds];",
+    "low/generic/aes_nohw.rs: let key = &self.keys[round];",
+]
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"<rind::low::portable::aes_nohw::NohwKey>::schedule" = [
+    "core/src/iter/range.rs:900 x2",
+    "low/generic/aes_nohw.rs: let k0 = self.words[4 * r];",
+]
+"<rind::low::portable::aes_nohw::Schedule>::decrypt_lanes::<1>" = [
+    "a2",
+    "core/src/iter/range.rs:900",
+    "low/generic/aes_nohw.rs#2: let key = &self.keys[self.rounds];",
+    "low/generic/aes_nohw.rs: let b35 = b4 ^ b27;",
+]
+"<rind::low::portable::aes_nohw::Schedule>::encrypt_lanes::<1>" = [
+    "a2",
+    "core/src/iter/range.rs:900 x2",
+    "low/generic/aes_nohw.rs#1: let key = &self.keys[self.rounds];",
+    "low/generic/aes_nohw.rs: let key = &self.keys[round];",
+]
 
 [[branches]]
-why = "Branches on the lengths of the message and the additional data, on how many bytes a block still lacks, and on whether HACL*'s Poly1305 refused a length."
-[branches.functions]
-"<rind::low::generic::poly1305_32::Poly1305>::add_bytes" = "5 loaded"
-"<rind::low::generic::poly1305_32::Poly1305>::finish" = "3 loaded"
-"<rind::low::portable::poly1305::Hacl>::add_bytes" = "1 loaded"
-"rind::low::generic::chacha20poly1305::cipher" = "[sp, #12], 7 loaded"
-"rind::low::generic::sha256x8::finish_each" = "r2, [sp, #12], 9 loaded"
-"rind::low::portable::mac_poly1305::digest" = "r1, r3, 9 loaded"
-"rind::low::portable::mac_poly1305::update" = "r1, r3, [sp, #0], 14 loaded"
-"rind::low::portable::sha::sha1_compress_padded" = "r2, 3 loaded"
+why = "Branches on the lengths of the message and the additional data, on how many bytes a block still lacks, on whether HACL*'s Poly1305 refused a length, and, in ChaCha20-Poly1305's `cipher`, on whether it seals or opens."
+[branches."thumbv6m-none-eabi+kernels"]
+"<rind::low::generic::poly1305_32::Poly1305>::add_bytes" = [
+    "core/src/cmp.rs:1077",
+    "core/src/num/uint_macros.rs:1052 x2",
+    "low/generic/blockwise.rs: if self.used == 0 {",
+    "low/generic/blockwise.rs: if self.used == N {",
+]
+"<rind::low::generic::poly1305_32::Poly1305>::finish" = [
+    "core/src/slice/index.rs:408",
+    "low/generic/blockwise.rs: if self.used > 0 {",
+    "low/generic/poly1305_32.rs: block[tail.len()] = 0x01;",
+]
+"<rind::low::portable::poly1305::Hacl>::add_bytes" = [
+    "low/portable/poly1305.rs: matches!(result, error_code::Success),",
+]
+"rind::low::generic::chacha20poly1305::cipher" = [
+    "[sp, #12]",
+    "low/portable/poly1305.rs: matches!(result, error_code::Success), x7",
+]
+"rind::low::generic::sha256x8::finish_each" = [
+    "r2",
+    "[sp, #12]",
+    "core/src/num/uint_macros.rs:1052 x2",
+    "core/src/slice/mod.rs:2157 x2",
+    "low/generic/blockwise.rs: last[rest.len()] = 0x80;",
+    "low/generic/blockwise.rs: let padded = if rest.len() % N + 1 + L <= N {",
+    "low/generic/blockwise.rs: let start = if tail + 1 + L <= N && message.len() >= N { x3",
+]
+"rind::low::portable::mac_poly1305::digest" = [
+    "r1",
+    "r3",
+    "core/src/num/uint_macros.rs:2766 x3",
+    "core/src/slice/mod.rs:2157 x2",
+    "low/portable/mac_poly1305.rs: let ite: u32 = if r.wrapping_rem(16u32) == 0u32 && r > 0u32 { x2",
+    "low/portable/mac_poly1305.rs: let r: u32 = if total_len.wrapping_rem(16u32 as u64) == 0u64 && total_len > 0u64 { x2",
+]
+"rind::low::portable::mac_poly1305::update" = [
+    "r1",
+    "r3",
+    "[sp, #0]",
+    "core/src/num/uint_macros.rs:1052 x3",
+    "core/src/slice/index.rs:408",
+    "core/src/slice/mod.rs:2157 x2",
+    "low/portable/mac_poly1305.rs#3: let sz1: u32 = if total_len1.wrapping_rem(16u32 as u64) == 0u64 && total_len1 > 0u64 {",
+    "low/portable/mac_poly1305.rs: if chunk_len <= 16u32.wrapping_sub(sz) {",
+    "low/portable/mac_poly1305.rs: if chunk_len as u64 > 0xffffffffu64.wrapping_sub(total_len) {",
+    "low/portable/mac_poly1305.rs: let ite: u32 = if (chunk_len.wrapping_sub(diff) as u64).wrapping_rem(16u32 as u64) x2",
+    "low/portable/mac_poly1305.rs: let sz10: u32 = if total_len10.wrapping_rem(16u32 as u64) == 0u64 && total_len10 > 0u64",
+    "low/portable/mac_poly1305.rs: let sz: u32 = if total_len.wrapping_rem(16u32 as u64) == 0u64 && total_len > 0u64 {",
+    "low/portable/mac_poly1305.rs: } else if sz == 0u32 {",
+]
+"rind::low::portable::sha::sha1_compress_padded" = [
+    "r2",
+    "core/src/num/uint_macros.rs:1052 x2",
+    "low/generic/blockwise.rs: last[rest.len()] = 0x80;",
+]
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"<rind::low::generic::poly1305_32::Poly1305>::add_bytes" = [
+    "core/src/cmp.rs:1077",
+    "core/src/num/uint_macros.rs:1052 x2",
+    "low/generic/blockwise.rs: if self.used == 0 {",
+    "low/generic/blockwise.rs: if self.used == N {",
+]
+"<rind::low::generic::poly1305_32::Poly1305>::finish" = [
+    "core/src/slice/index.rs:408",
+    "low/generic/blockwise.rs: if self.used > 0 {",
+    "low/generic/poly1305_32.rs: block[tail.len()] = 0x01;",
+]
+"<rind::low::portable::poly1305::Hacl>::add_bytes" = [
+    "low/portable/poly1305.rs: matches!(result, error_code::Success),",
+]
+"rind::low::generic::chacha20poly1305::cipher" = [
+    "a7",
+    "low/portable/poly1305.rs: matches!(result, error_code::Success), x7",
+]
+"rind::low::generic::sha256x8::finish_each" = [
+    "a2",
+    "a6",
+    "core/src/num/uint_macros.rs:1052 x2",
+    "core/src/slice/mod.rs:2157",
+    "low/generic/blockwise.rs: last[rest.len()] = 0x80;",
+    "low/generic/blockwise.rs: let padded = if rest.len() % N + 1 + L <= N {",
+]
+"rind::low::portable::mac_poly1305::digest" = [
+    "a1",
+    "a3",
+    "core/src/slice/mod.rs:2157",
+    "low/portable/mac_poly1305.rs: let ite: u32 = if r.wrapping_rem(16u32) == 0u32 && r > 0u32 {",
+    "low/portable/mac_poly1305.rs: let r: u32 = if total_len.wrapping_rem(16u32 as u64) == 0u64 && total_len > 0u64 {",
+]
+"rind::low::portable::mac_poly1305::update" = [
+    "a1",
+    "a3",
+    "a4",
+    "core/src/num/uint_macros.rs:1052 x3",
+    "core/src/slice/index.rs:408",
+    "core/src/slice/mod.rs:2157 x2",
+    "low/portable/mac_poly1305.rs#3: let sz1: u32 = if total_len1.wrapping_rem(16u32 as u64) == 0u64 && total_len1 > 0u64 {",
+    "low/portable/mac_poly1305.rs: if chunk_len <= 16u32.wrapping_sub(sz) {",
+    "low/portable/mac_poly1305.rs: if chunk_len as u64 > 0xffffffffu64.wrapping_sub(total_len) {",
+    "low/portable/mac_poly1305.rs: let ite: u32 = if (chunk_len.wrapping_sub(diff) as u64).wrapping_rem(16u32 as u64)",
+    "low/portable/mac_poly1305.rs: let sz10: u32 = if total_len10.wrapping_rem(16u32 as u64) == 0u64 && total_len10 > 0u64",
+    "low/portable/mac_poly1305.rs: let sz: u32 = if total_len.wrapping_rem(16u32 as u64) == 0u64 && total_len > 0u64 {",
+    "low/portable/mac_poly1305.rs: } else if sz == 0u32 {",
+]
+"rind::low::portable::sha::sha1_compress_padded" = ["a2"]
 
 [[branches]]
 why = "Verifies a signature, whose every input is public."
-[branches.functions]
-"<curve25519_dalek::edwards::CompressedEdwardsY>::decompress" = "1 loaded"
-"<rind::low::generic::limb32::p521::PublicSum>::add_digit" = "r3, 3 loaded"
-"<rind::low::generic::limb32::p521::PublicSum>::from_nafs" = "1 loaded"
-"<rind::low::generic::limb32::p521::PublicSum>::into_words" = "1 loaded"
-"curve25519_dalek::backend::serial::scalar_mul::vartime_double_base::mul" = "21 loaded"
-"rind::low::generic::mldsa_poly::mldsa_poly_use_hint_32" = "16 loaded"
-"rind::low::generic::mldsa_poly::mldsa_poly_use_hint_88" = "4 loaded"
+[branches."thumbv6m-none-eabi+kernels"]
+"<curve25519_dalek::edwards::CompressedEdwardsY>::decompress" = [
+    "curve25519-dalek-5.1.0/src/edwards.rs:218",
+]
+"<rind::low::generic::limb32::p521::PublicSum>::add_digit" = [
+    "r3",
+    "low/generic/p521.rs: if !public_is_zero(&start.xd) {",
+    "low/generic/p521.rs: let Some(acc) = self.0 else {",
+    "low/generic/p521.rs: } else if public_is_zero(&start.yd) {",
+]
+"<rind::low::generic::limb32::p521::PublicSum>::from_nafs" = [
+    "low/generic/p521.rs#1: match self.0 {",
+]
+"<rind::low::generic::limb32::p521::PublicSum>::into_words" = [
+    "low/generic/p521.rs#2: match self.0 {",
+]
+"curve25519_dalek::backend::serial::scalar_mul::vartime_double_base::mul" = [
+    "core/src/cmp.rs:2011 x4",
+    "curve25519-dalek-5.1.0/src/backend/serial/scalar_mul/vartime_double_base.rs:34 x8",
+    "curve25519-dalek-5.1.0/src/backend/util.rs:47",
+    "curve25519-dalek-5.1.0/src/scalar.rs:988 x2",
+    "curve25519-dalek-5.1.0/src/scalar.rs:997 x2",
+    "curve25519-dalek-5.1.0/src/window.rs:191 x2",
+    "curve25519-dalek-5.1.0/src/window.rs:237 x2",
+]
+"rind::low::generic::mldsa_poly::mldsa_poly_use_hint_32" = [
+    "low/generic/mldsa_poly.rs: (true, up) if GAMMA2 == GAMMA2_32 => (a1 + if up { 1 } else { -1 }) & 15, x8",
+    "low/generic/mldsa_poly.rs: a[j] = match (h[j] != 0, a0 > 0) { x8",
+]
+"rind::low::generic::mldsa_poly::mldsa_poly_use_hint_88" = [
+    "low/generic/mldsa_poly.rs: a[j] = match (h[j] != 0, a0 > 0) { x2",
+    "low/generic/mldsa_poly.rs: if a1 == 0 {",
+    "low/generic/mldsa_poly.rs: if a1 == 43 {",
+]
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"<curve25519_dalek::edwards::CompressedEdwardsY>::decompress" = [
+    "curve25519-dalek-5.1.0/src/edwards.rs:218",
+]
+"<rind::low::generic::limb32::p521::PublicSum>::add_digit" = ["a3"]
+"<rind::low::generic::limb32::p521::PublicSum>::add_limbs" = [
+    "low/generic/p521.rs: if !public_is_zero(&start.xd) {",
+    "low/generic/p521.rs: let Some(acc) = self.0 else {",
+    "low/generic/p521.rs: } else if public_is_zero(&start.yd) {",
+]
+"<rind::low::generic::limb32::p521::PublicSum>::double" = [
+    "low/generic/p521.rs#1: match self.0 {",
+]
+"<rind::low::generic::limb32::p521::PublicSum>::from_nafs" = [
+    "a1",
+    "low/generic/p521.rs#1: match self.0 {",
+]
+"<rind::low::generic::limb32::p521::PublicSum>::into_words" = [
+    "low/generic/p521.rs#2: match self.0 {",
+]
+"<rind::low::generic::limb32::p521::PublicSum>::public_add_slice_digit" = ["a3", "a4"]
+"<rind::low::generic::limb32::p521::PublicSum>::public_add_tooth" = [
+    "a3",
+    "core/src/slice/index.rs:408",
+    "mid/p521.rs: if digit != 0 {",
+    "mid/p521.rs: if sign != 0 {",
+]
+"curve25519_dalek::backend::serial::scalar_mul::vartime_double_base::mul" = [
+    "core/src/cmp.rs:2011 x2",
+    "curve25519-dalek-5.1.0/src/backend/serial/scalar_mul/vartime_double_base.rs:34 x2",
+    "curve25519-dalek-5.1.0/src/backend/util.rs:47 x2",
+    "curve25519-dalek-5.1.0/src/scalar.rs:988 x2",
+    "curve25519-dalek-5.1.0/src/window.rs:191 x2",
+    "curve25519-dalek-5.1.0/src/window.rs:237 x2",
+]
+"rind::low::generic::mldsa_poly::mldsa_poly_use_hint_32" = [
+    "a1",
+    "low/generic/mldsa_poly.rs: (true, up) if GAMMA2 == GAMMA2_32 => (a1 + if up { 1 } else { -1 }) & 15,",
+    "low/generic/mldsa_poly.rs: a[j] = match (h[j] != 0, a0 > 0) {",
+]
+"rind::low::generic::mldsa_poly::mldsa_poly_use_hint_88" = [
+    "a1",
+    "low/generic/mldsa_poly.rs: a[j] = match (h[j] != 0, a0 > 0) { x2",
+    "low/generic/mldsa_poly.rs: if a1 == 0 {",
+]
 
 [[branches]]
 why = "Reveals which candidates it rejects, as FIPS 204 does, but not the values it keeps, which `ct::into_public` marks for ctgrind too."
-[branches.functions]
-"rind::low::generic::mldsa_poly::mldsa_rej_uniform_eta2_vartime" = "r1, r3, 2 loaded"
-"rind::low::generic::mldsa_poly::mldsa_rej_uniform_eta4_vartime" = "r1, r3, 2 loaded"
+[branches."thumbv6m-none-eabi+kernels"]
+"rind::low::generic::mldsa_poly::mldsa_rej_uniform_eta2_vartime" = [
+    "r1",
+    "r3",
+    "low/generic/mldsa_poly.rs: if ctr < r.len() && low::ct::into_public(below(hi, bound)) == 1 {",
+    "low/generic/mldsa_poly.rs: if low::ct::into_public(below(lo, bound)) == 1 {",
+]
+"rind::low::generic::mldsa_poly::mldsa_rej_uniform_eta4_vartime" = [
+    "r1",
+    "r3",
+    "low/generic/mldsa_poly.rs: if ctr < r.len() && low::ct::into_public(below(hi, bound)) == 1 {",
+    "low/generic/mldsa_poly.rs: if low::ct::into_public(below(lo, bound)) == 1 {",
+]
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"rind::low::generic::mldsa_poly::mldsa_rej_uniform_eta2_vartime" = [
+    "a1",
+    "a3",
+    "low/generic/mldsa_poly.rs: if ctr < r.len() && low::ct::into_public(below(hi, bound)) == 1 { x2",
+    "low/generic/mldsa_poly.rs: if low::ct::into_public(below(lo, bound)) == 1 {",
+]
+"rind::low::generic::mldsa_poly::mldsa_rej_uniform_eta4_vartime" = [
+    "a1",
+    "a3",
+    "low/generic/mldsa_poly.rs: if ctr < r.len() && low::ct::into_public(below(hi, bound)) == 1 { x2",
+    "low/generic/mldsa_poly.rs: if low::ct::into_public(below(lo, bound)) == 1 {",
+]
 
 [[branches]]
 why = "Allocates polynomials, and branches on their number and whether the allocation failed."
-[branches.functions]
-"<rind::low::generic::mldsa_poly::MldsaPoly as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>" = "r2, 8 loaded"
+[branches."thumbv6m-none-eabi+kernels"]
+"<rind::low::generic::mldsa_poly::MldsaPoly as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>" = [
+    "r2",
+    "alloc/src/raw_vec/mod.rs:470",
+    "alloc/src/vec/mod.rs:3676",
+    "core/src/iter/range.rs:900 x6",
+]
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"<rind::low::generic::mldsa_poly::MldsaPoly as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>" = [
+    "a2",
+    "alloc/src/raw_vec/mod.rs:470",
+    "core/src/iter/range.rs:900",
+]
 
 [[branches]]
-why = "Branches on the state of the iterator over the scalar's 255 bits, not on the bits, which it swaps by."
-[branches.functions]
-"<&curve25519_dalek::montgomery::MontgomeryPoint as core::ops::arith::Mul<&curve25519_dalek::scalar::Scalar>>::mul" = "4 loaded"
+why = "Branches on the state of the iterator over the scalar's 255 bits, not on the bits, which it swaps by. One tests whether the iterator's first step gave a bit or had none left, and goes the same way for either bit."
+[branches."thumbv6m-none-eabi+kernels"]
+"<&curve25519_dalek::montgomery::MontgomeryPoint as core::ops::arith::Mul<&curve25519_dalek::scalar::Scalar>>::mul" = [
+    "core/src/intrinsics/mod.rs:459",
+    "core/src/iter/range.rs:942",
+    "curve25519-dalek-5.1.0/src/montgomery.rs:194",
+    "curve25519-dalek-5.1.0/src/scalar.rs:881",
+]
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"<&curve25519_dalek::montgomery::MontgomeryPoint as core::ops::arith::Mul<&curve25519_dalek::scalar::Scalar>>::mul" = [
+    "core/src/intrinsics/mod.rs:459",
+    "core/src/iter/range.rs:942",
+    "curve25519-dalek-5.1.0/src/montgomery.rs:194",
+    "curve25519-dalek-5.1.0/src/scalar.rs:881",
+]
 
 [[branches]]
-why = "Never runs but for a window of 4, which returns before the other branches: they are on the window's width and position."
-[branches.functions]
-"<curve25519_dalek::scalar::Scalar>::as_radix_2w" = "r2, 4 loaded"
+why = "Never runs but for a window of 4, which loops to the end of the array it writes and returns before the other branches: they are on the window's width and position."
+[branches."thumbv6m-none-eabi+kernels"]
+"<curve25519_dalek::scalar::Scalar>::as_radix_2w" = [
+    "r2",
+    "core/src/iter/range.rs:900 x2",
+    "core/src/num/uint_macros.rs:3750",
+    "curve25519-dalek-5.1.0/src/scalar.rs:1148",
+]
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"<curve25519_dalek::scalar::Scalar>::as_radix_2w" = ["a0", "a2"]
+
+[[branches]]
+why = "Reads whether a cache of a public value, a verifying key's table or matrix or a signing key's public key, is empty, being built, or ready, whether this call won the race to build it, and whether the build failed."
+[branches."riscv32imac-unknown-none-elf+kernels"]
+"<rind::low::generic::reuse_cache::ReuseCache<[rind::mid::p256::AffineMontPoint; 16]> as core::clone::Clone>::clone" = [
+    "low/generic/reuse_cache.rs: match self.state.load(Ordering::Acquire) {",
+]
+"<rind::low::generic::reuse_cache::ReuseCache<[rind::mid::p256::AffineMontPoint; 16]>>::get_or_build::<<rind::mid::p256::VerifyingKey>::raw_ecdsa_verify::{closure#0}>" = [
+    "core/src/sync/atomic.rs:3966 x4",
+    "low/generic/reuse_cache.rs: if self.first_use() || !self.claim() {",
+    "low/generic/reuse_cache.rs: match self.state.load(Ordering::Acquire) {",
+    "low/generic/reuse_cache.rs: self.state.load(Ordering::Relaxed) == UNUSED && self.raise(UNUSED, USED_ONCE)",
+    "low/generic/reuse_cache.rs: state < BUILDING && self.raise(state, BUILDING)",
+]
+"<rind::low::generic::reuse_cache::ReuseCache<[rind::mid::p384::AffineMontPoint; 16]> as core::clone::Clone>::clone" = [
+    "low/generic/reuse_cache.rs: match self.state.load(Ordering::Acquire) {",
+]
+"<rind::low::generic::reuse_cache::ReuseCache<[rind::mid::p384::AffineMontPoint; 16]>>::get_or_build::<<rind::mid::p384::VerifyingKey>::raw_ecdsa_verify::{closure#0}>" = [
+    "core/src/sync/atomic.rs:3966 x4",
+    "low/generic/reuse_cache.rs: if self.first_use() || !self.claim() {",
+    "low/generic/reuse_cache.rs: match self.state.load(Ordering::Acquire) {",
+    "low/generic/reuse_cache.rs: self.state.load(Ordering::Relaxed) == UNUSED && self.raise(UNUSED, USED_ONCE)",
+    "low/generic/reuse_cache.rs: state < BUILDING && self.raise(state, BUILDING)",
+]
+"<rind::low::generic::reuse_cache::ReuseCache<[rind::mid::p521::AffinePoint; 16]> as core::clone::Clone>::clone" = [
+    "low/generic/reuse_cache.rs: match self.state.load(Ordering::Acquire) {",
+]
+"<rind::low::generic::reuse_cache::ReuseCache<[rind::mid::p521::AffinePoint; 16]>>::get_or_build::<<rind::mid::p521::VerifyingKey>::raw_ecdsa_verify::{closure#0}>" = [
+    "core/src/sync/atomic.rs:3966 x4",
+    "low/generic/reuse_cache.rs: if self.first_use() || !self.claim() {",
+    "low/generic/reuse_cache.rs: match self.state.load(Ordering::Acquire) {",
+    "low/generic/reuse_cache.rs: self.state.load(Ordering::Relaxed) == UNUSED && self.raise(UNUSED, USED_ONCE)",
+    "low/generic/reuse_cache.rs: state < BUILDING && self.raise(state, BUILDING)",
+]
+"<rind::low::generic::reuse_cache::ReuseCache<core::option::Option<alloc::boxed::Box<[rind::low::generic::mldsa_poly::MldsaPoly]>>>>::get_or_build::<rind::mid::mldsa::verify_internal<rind::mid::mldsa::MlDsa44>::{closure#0}>" = [
+    "core/src/ptr/mod.rs:823 x2",
+    "core/src/sync/atomic.rs:3966 x4",
+    "low/generic/reuse_cache.rs: if self.first_use() || !self.claim() {",
+    "low/generic/reuse_cache.rs: match self.state.load(Ordering::Acquire) {",
+    "low/generic/reuse_cache.rs: self.state.load(Ordering::Relaxed) == UNUSED && self.raise(UNUSED, USED_ONCE)",
+    "low/generic/reuse_cache.rs: state < BUILDING && self.raise(state, BUILDING)",
+]
+"<rind::low::generic::reuse_cache::ReuseCache<core::option::Option<alloc::boxed::Box<[rind::low::generic::mldsa_poly::MldsaPoly]>>>>::get_or_build::<rind::mid::mldsa::verify_internal<rind::mid::mldsa::MlDsa65>::{closure#0}>" = [
+    "core/src/ptr/mod.rs:823 x2",
+    "core/src/sync/atomic.rs:3966 x4",
+    "low/generic/reuse_cache.rs: if self.first_use() || !self.claim() {",
+    "low/generic/reuse_cache.rs: match self.state.load(Ordering::Acquire) {",
+    "low/generic/reuse_cache.rs: self.state.load(Ordering::Relaxed) == UNUSED && self.raise(UNUSED, USED_ONCE)",
+    "low/generic/reuse_cache.rs: state < BUILDING && self.raise(state, BUILDING)",
+]
+"<rind::low::generic::reuse_cache::ReuseCache<core::option::Option<alloc::boxed::Box<[rind::low::generic::mldsa_poly::MldsaPoly]>>>>::get_or_build::<rind::mid::mldsa::verify_internal<rind::mid::mldsa::MlDsa87>::{closure#0}>" = [
+    "core/src/ptr/mod.rs:823 x2",
+    "core/src/sync/atomic.rs:3966 x4",
+    "low/generic/reuse_cache.rs: if self.first_use() || !self.claim() {",
+    "low/generic/reuse_cache.rs: match self.state.load(Ordering::Acquire) {",
+    "low/generic/reuse_cache.rs: self.state.load(Ordering::Relaxed) == UNUSED && self.raise(UNUSED, USED_ONCE)",
+    "low/generic/reuse_cache.rs: state < BUILDING && self.raise(state, BUILDING)",
+]
+"<rind::low::generic::reuse_cache::ReuseCache<rind::high::ecdsa::EncodedPoint>>::get_or_build_now::<<rind::high::ecdsa::SigningKey<rind::high::curve::P256>>::public_key_uncompressed::{closure#0}>" = [
+    "core/src/result.rs:1181",
+    "core/src/sync/atomic.rs:3966 x2",
+    "low/generic/reuse_cache.rs: match self.state.load(Ordering::Acquire) {",
+    "low/generic/reuse_cache.rs: state < BUILDING && self.raise(state, BUILDING)",
+]
+"<rind::low::generic::reuse_cache::ReuseCache<rind::high::ecdsa::EncodedPoint>>::get_or_build_now::<<rind::high::ecdsa::SigningKey<rind::high::curve::P384>>::public_key_uncompressed::{closure#0}>" = [
+    "core/src/sync/atomic.rs:3966 x2",
+    "low/generic/reuse_cache.rs: match self.state.load(Ordering::Acquire) {",
+    "low/generic/reuse_cache.rs: state < BUILDING && self.raise(state, BUILDING)",
+]
+"<rind::low::generic::reuse_cache::ReuseCache<rind::high::ecdsa::EncodedPoint>>::get_or_build_now::<<rind::high::ecdsa::SigningKey<rind::high::curve::P521>>::public_key_uncompressed::{closure#0}>" = [
+    "core/src/sync/atomic.rs:3966 x2",
+    "low/generic/reuse_cache.rs: match self.state.load(Ordering::Acquire) {",
+    "low/generic/reuse_cache.rs: state < BUILDING && self.raise(state, BUILDING)",
+]

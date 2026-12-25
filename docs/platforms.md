@@ -292,19 +292,21 @@ this one faster there, so the cores below keep their exposure:
   as a window's bit in a scalar or a byte's in a word, a length, or a bit of
   a public exponent; the one taken from a secret, `PosInt::reduce_even`'s,
   is a prime's length, which RSA reveals. Nothing checks that of new code.
-  ARMv6-M has no conditional move either, so LLVM may lower a select on a
-  secret to a branch. Two checks of `thumbv6m-none-eabi`'s release build found
-  no select compiled so:
+- ARMv6-M, and 32-bit RISC-V without Zicond, have no conditional move, so LLVM
+  may lower a select on a secret to a branch. Two checks of release builds, the
+  first of `thumbv6m-none-eabi` and `riscv32imac-unknown-none-elf`, the second
+  of `thumbv6m-none-eabi` alone, found no select compiled so:
   - Nightly, `admin/ct-vartime` proves that rind's ciphers, hashes, and
     arithmetic (`KERNELS` there) branch on no argument and no value they load,
     but for the lengths, counts, and other public values
-    `admin/ct-vartime.toml` lists. They are AES with its key expansion and key
-    wrap, GHASH, ChaCha20, Poly1305, SHA-1, SHA-2, and SHA-3; the arithmetic
-    of RSA and the NIST curves, with their scalar multiplications and table
-    lookups; curve25519-dalek, for X25519 and Ed25519; and ML-KEM's and
-    ML-DSA's polynomial arithmetic, with ML-KEM's re-encryption, comparison,
-    and implicit rejection. It takes that list on trust, and reads no address.
-  - Once, on this target's first build in December 2026, [an
+    `admin/ct-vartime.toml` lists for each target. They are AES with its key
+    expansion and key wrap, GHASH, ChaCha20, Poly1305, SHA-1, SHA-2, and
+    SHA-3; the arithmetic of RSA and the NIST curves, with their scalar
+    multiplications and table lookups; curve25519-dalek, for X25519 and
+    Ed25519; and ML-KEM's and ML-DSA's polynomial arithmetic, with ML-KEM's
+    re-encryption, comparison, and implicit rejection. It takes that list on
+    trust, and reads no address.
+  - Once, on `thumbv6m-none-eabi`'s first build in December 2026, [an
     emulator](https://github.com/kixel-ai/rind/issues/2647) that tracks which
     bits derive from a secret ran rind's ciphers, AEADs, digests, MACs, key
     derivations, key agreements, KEMs, HPKE, and signing, with the keys they
@@ -319,10 +321,9 @@ this one faster there, so the cores below keep their exposure:
   Nothing repeats the second, so a change to code only it reached may add
   such a branch unseen: RSA's integers (`PosInt`), CRT, and padding checks,
   ML-DSA's signing loop, ML-KEM's noise sampling, Argon2id, and the rest of
-  `rind::mid` and `rind::high`. Neither covers another compiler, `opt-level`,
-  or LTO setting, nor 32-bit RISC-V, which has no conditional move either and
-  is checked only in the 26-bit Poly1305
-  ([rind#2648](https://github.com/kixel-ai/rind/issues/2648)).
+  `rind::mid` and `rind::high`. On 32-bit RISC-V nothing has checked those at
+  all. Neither check covers another compiler, `opt-level`, or LTO setting, nor
+  `riscv32imc`, which is `riscv32imac` without its atomics.
 - Xtensa: Cadence and Espressif publish no instruction timing for the
   ESP32-S3's LX7, so rind cannot say whether its `mull` and `muluh` take the
   same time for every operand. The 26-bit Poly1305 runs there on them, and
