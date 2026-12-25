@@ -13,8 +13,10 @@ masked tail where it beats by-8, or `AVX512_ZEN5_MINIMUM_CIPHER_LEN`'s comment r
 Granite Rapids 6973P-C against the VAES kernels only, whose medians suggest it beats by-8 there too.
 Every other AVX-512 CPU keeps by-8 below `AVX512_MINIMUM_CIPHER_LEN` (256). Repeat that PR's paired sweep on Granite
 Rapids: block boundaries and their neighbours from 63 to 257 bytes, AAD of 0, 13, 16 and 32 bytes, all key sizes and
-both directions, through `aead::Key`, alternating the two thresholds in one process. If it wins there, drop the `zen5`
-condition from `cipher`'s guard (or move the crossover) and update `cipher_avx512_tier` and the SDE trace to match.
+both directions, through `aead::Key`, alternating the two thresholds in one process. If it wins there, extend the lower
+threshold (or moved crossover) in `cipher`'s guard only to the validated CPU family (or require representative
+measurements across other affected AVX-512 families before dropping the `zen5` guard) and update `cipher_avx512_tier`
+and the SDE trace to match.
 
 Check against `AGENTS.md`'s published-row / narrow-length-bracket rule before taking a change; keep only measured wins
 that preserve proofs without growing untrusted Lean LOC (refreshing `HUMAN_REVIEWED_FOUNDATIONS` CODEOWNERS hash-pins if
