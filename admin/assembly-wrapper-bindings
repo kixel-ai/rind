@@ -38,24 +38,6 @@ def wrapper(module, name, parameters, body, *, unsafe=False, vis="", result=None
     return [(c["calling_conv"], c["symbol"], tuple(c["args"])) for c in fn["calls"]]
 
 
-def sha_call(bits, suffix, parameters):
-    module = rust.parse((ROOT / f"rind/src/low/x86_64/sha{bits}.rs").read_text(), "x86_64")
-    name = f"compress_{suffix}"
-    symbol = f"sha{bits}_block_data_order_{suffix}"
-    calls = wrapper(module, name, parameters, ["unsafe{asm_call!(0)}"], unsafe=True)
-    expect(name, calls, [("sysv64", symbol, ("state", "blocks.as_ptr()", f"blocks.len()/{bits // 4}"))])
-    check_callee(module, symbol, "sysv64", f"state:*mut[u{bits // 8};8],data:*const u8,blocks:usize")
-    return calls[0]
-
-
-def sha2():
-    return [(bits, path, sha_call(bits, suffix, f"state:&mut[u{bits // 8};8],blocks:&[u8]{token}"))
-            for bits, suffix, path, token in [
-                (256, "ssse3", "ssse3", ",_token:super::cpu::HaveSsse3"),
-                (256, "avx", "avx", ",_token:super::cpu::HaveAvx"),
-            ]]
-
-
 def quotes(path):
     return rust.parse("\n".join(re.findall(r"^```rust\n(.*?)^```$", (ROOT / path).read_text(), re.M | re.S)), "x86_64")
 
@@ -1182,7 +1164,7 @@ def inline_blocks(hol, arch):
     return calls
 
 
-def emit(folder, arm_calls, sha2_calls, compare_blocks, point_calls, copy_row_call, scalar_sha_calls, function_calls, point_select_call, aes_calls, affine_calls, chacha_call, one_pass_calls, inline_calls):
+def emit(folder, arm_calls, compare_blocks, point_calls, copy_row_call, scalar_sha_calls, function_calls, point_select_call, aes_calls, affine_calls, chacha_call, one_pass_calls, inline_calls):
     arm, sysv = Linkage("Aarch64"), Linkage("X86_64")
     imports, drivers = [], []
     compare_import, compare = compare_bytes(folder, "aarch64", compare_blocks["aarch64"])
@@ -1202,8 +1184,6 @@ def emit(folder, arm_calls, sha2_calls, compare_blocks, point_calls, copy_row_ca
             arm.describe(name, family, f"Rind.Aarch64.{module}", call, premises.get(name, ()))
     (folder / "generate-aarch64-axioms.lean").write_text(
         "\n".join(imports) + "\n\n" + "\n".join(drivers))
-    sha2_module = "Rind.X86_64.Sha2Binding"
-    sha2_ns = "rind.x86_64.sha2Binding"
     compare_import, compare = compare_bytes(folder, "x86_64", compare_blocks["x86_64"])
     x86_drivers = [compare]
     sysv_module = "Rind.X86_64.AssemblyProof"
@@ -1220,17 +1200,6 @@ def emit(folder, arm_calls, sha2_calls, compare_blocks, point_calls, copy_row_ca
     sysv.modules.add("Rind.X86_64.LinuxBuild")
     for name, (family, module, call, premises) in function_calls.items():
         sysv.describe(name, family, module, call, premises)
-    for bits, path, (_, symbol, args) in sha2_calls:
-        origins = dict(zip(args, SYSV64))
-        block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
-        roles = " ".join("." + origins[arg] for arg in ("state", "blocks.as_ptr()", block_count))
-        stride = int(block_count.split("/")[1])
-        stem = f"Sha{bits}" + symbol.rsplit("_", 1)[1].capitalize()
-        x86_drivers.append(declaration(
-            folder, "X86_64", stem, sha2_module, f"rind.x86_64.{symbol}_spec_generated",
-            f"rind::low::x86_64::sha{bits}::{symbol}", f"rind.x86_64.sha2asm.{symbol}_correct",
-            f"{sha2_ns}.{path}Call", "state", f"{sha2_ns}.{path}Binding {roles} {stride}",
-        ))
     rsaz_calls(sysv)
     ns = "rind.x86_64.affine"
     for variant, symbol, regs in affine_calls:
@@ -1254,7 +1223,7 @@ def emit(folder, arm_calls, sha2_calls, compare_blocks, point_calls, copy_row_ca
     arm.write(folder)
     sysv.write(folder)
     (folder / "generate-x86_64-axioms.lean").write_text(
-        f"import {sysv_module}\nimport {sha2_module}\n{compare_import}\n\n" + "\n".join([*x86_drivers, cipher]))
+        f"import {sysv_module}\n{compare_import}\n\n" + "\n".join([*x86_drivers, cipher]))
 
 
 def main():
@@ -1266,7 +1235,6 @@ def main():
         affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
         arm_calls = {"Sha256": sha256(), "Sha1": sha1_arm(), "RsaMont": rsa_arm(),
                      **ghash_arm(), **aes_gcm(), **aes_gcm_short(), **vpaes(), **chacha_arm()}
-        sha2_calls = sha2()
         compare_blocks = {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
         point_calls = {arch: pointwise(hol, arch) for arch in ("aarch64", "x86_64")}
         copy_row_call = copy_row((ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
@@ -1278,7 +1246,7 @@ def main():
         one_pass_calls = one_pass((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text())
         inline_calls = {arch: inline_blocks(hol, arch) for arch in ("aarch64", "x86_64")}
         if options.emit is not None:
-            emit(options.emit, arm_calls, sha2_calls, compare_blocks, point_calls, copy_row_call, scalar_sha_calls, function_calls, point_select_call, aes_calls, affine_calls, chacha_call, one_pass_calls, inline_calls)
+            emit(options.emit, arm_calls, compare_blocks, point_calls, copy_row_call, scalar_sha_calls, function_calls, point_select_call, aes_calls, affine_calls, chacha_call, one_pass_calls, inline_calls)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

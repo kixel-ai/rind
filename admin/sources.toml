@@ -182,7 +182,7 @@ license_from = "rind/src/low/arm/aws_lc/armv4-mont.s"
 license_note = ", including the SSSE3 GHASH table setup; Poly1305, ChaCha20-Poly1305, SSSE3 GHASH assembly, integer GHASH, and constant-time AES ISC"
 use = '''
 copied, by `admin/import-aws-lc`: its SHA-384/512 assembly for x86_64 and aarch64, its x86_64
-AVX, SSSE3 and scalar SHA-256 routines and its aarch64 one for the SHA-256 instructions,
+scalar SHA-256 routine and its aarch64 one for the SHA-256 instructions,
 Montgomery multiplication and the x86_64 exponentiation's gather increments. rind's
 structured copies of `bn_power5` and `bn_powerx5` each call separate routines for squaring,
 postprocessing and multiplication by the gathered power. Only `bn_powerx5` uses BMI1, BMI2 and ADX.
@@ -233,8 +233,8 @@ Lean proofs show the copies, as rind's Linux build emits them and `admin/apple-b
 Apple's holds, compute AES-192 CTR and SP 800-38D's GHASH over their whole blocks in place with
 secret-independent traces; they took 0.99 to 1.01 of aws-lc's time in paired medians from 16 B
 to 16 KB on an Apple M5 Pro and from 256 B, the sizes past the short path, on a Neoverse N2),
-its x86_64 assembly for CPUs without AVX2 (SSSE3 ChaCha20 and SSSE3 and AVX SHA-1) without
-AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer SHA-1 and SHA-256), its aarch64
+its x86_64 assembly for CPUs without AVX2 (SSSE3 ChaCha20, SSSE3 and AVX SHA-1, and integer
+SHA-256), without AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer SHA-1), its aarch64
 Montgomery multiplication, and its aarch64 assembly for CPUs without the crypto extension (NEON
 GHASH, scalar SHA-1 and SHA-256, and NEON AES, where rind drops vpaes's zeroing of temporary
 registers after key setup and keeps the CTR and CBC counts in x12 across calls because a linker
@@ -314,7 +314,7 @@ squaring, including both page-crossing branches and in-place products.
 [The window proof](proofs/Rind/X86_64/RsazExp.lean) follows the translated Rust through all six
 routines and the final subtraction.
 [`proofs/`](proofs/README.md) includes [Lean
-proofs](proofs/Rind/X86_64/Sha2Proof.lean) of x86_64 scalar, SSSE3 and AVX SHA-256 and scalar
+proofs](proofs/Rind/X86_64/Sha2Proof.lean) of x86_64 scalar SHA-256 and
 SHA-512 against FIPS 180-4, including their address and branch traces. It proves rind's
 SHA-384/512 around the AVX and scalar routines, and on armv7 the SHA-512 context Ed25519 hashes
 through around the NEON and integer routines and the SHA-1 and SHA-256 digest APIs and HMAC

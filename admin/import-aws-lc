@@ -314,11 +314,7 @@ IMPORTS_64 = [
         "perlasm": "crypto/fipsmodule/sha/asm/sha512-x86_64.pl",
         "copyright": "Copyright 2005-2016 The OpenSSL Project Authors. All Rights Reserved.",
         "tables": ["K256"],
-        "routines": [
-            "sha256_block_data_order_avx",
-            "sha256_block_data_order_ssse3",
-            "sha256_block_data_order_nohw",
-        ],
+        "routines": ["sha256_block_data_order_nohw"],
     },
     # The mixed addition of P-256's generator multiplication, as aws-lc's
     # `ecp_nistz256_point_mul_base` runs it, with `mulq` or with BMI2 and ADX.

@@ -216,42 +216,6 @@ theorem shld (d r : Gpr) (n : Nat) : Refines (.shld d r n)
     refine ⟨trivial, rfl, rfl, Related.write (h.shifted _ ?_) d _⟩
     exact fun _ e => by cases e
 
-private theorem shrdSelf (a : BitVec 32) (n : Nat) (hi : n ≤ 31) :
-    (((a.append a) >>> n).take 32).setWidth 32 = a.rotateRight n := by
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi'
-  have aa (j : Nat) : (a.append a).getLsbD j = if j < 32 then a.getLsbD j else a.getLsbD (j - 32) :=
-    BitVec.getLsbD_append
-  simp only [BitVec.getLsbD_setWidth, BitVec.take, BitVec.getLsbD_extractLsb', Nat.zero_add,
-    BitVec.getLsbD_ushiftRight, aa, BitVec.getLsbD_rotateRight, Nat.mod_eq_of_lt (show n < 32 by omega)]
-  by_cases c : n + i < 32
-  · simp [hi', c, show i < 32 - n by omega]
-  · simp [hi', c, show ¬ i < 32 - n by omega, show n + i - 32 = i - (32 - n) by omega]
-
-theorem shrd32Self (d : Gpr) (n : Nat) : RindRefines (.shrd32Self d n)
-    (.regular .W64 .W32 (.shrd (.reg (g d .W32)) (g d .W32) (.imm8 (.int64 (.ofNat n))))) := by
-  intro s t k h e
-  simp only [exec] at e
-  split at e <;> cases e
-  rename_i bounds
-  refine ⟨rfl, rfl, rfl, rfl, ?_⟩
-  intro _ p
-  have nz : (n == 0) = false := by simp; omega
-  have nover : ¬ n > Width.W32.bits := by simp; omega
-  simp only [Instr.interp, Kraken.Effects.All, Operation.interp, RegOrMem.interp, Reg.interp,
-    MachineData.set, ShiftCountExpr.interpMasked, ShiftCountExpr.interp, ConstExpr.interp!,
-    h.read, count32 bounds.2, nz, nover, Bool.false_eq_true, ↓reduceIte]
-  erw [shrdSelf _ n bounds.2]
-  intro af
-  by_cases one : n = 1
-  · subst n
-    refine ⟨rfl, rfl, rfl, Related.write32 (h.shifted _ ?_) d _⟩
-    exact fun _ e => Option.some.inj e
-  · simp only [beq_eq_false_iff_ne.mpr one, one, Bool.false_eq_true, ↓reduceIte, Kraken.Effects.All]
-    intro of
-    refine ⟨trivial, rfl, rfl, Related.write32 (h.shifted _ ?_) d _⟩
-    exact fun _ e => by cases e
-
 theorem lea32 (d : Gpr) (m : MemOp) (scale : Width) (hs : scale.bytes = m.scale) :
     RindRefines (.lea32 d m) (.regular .W64 .W32 (.lea (g d .W32) (address m scale))) := by
   intro s t k h e

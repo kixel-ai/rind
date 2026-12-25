@@ -119,7 +119,7 @@ case $tier in
                     timeout 2h cargo test --locked -p rind -p rind-tests --lib --test it --test crosschecks_rsa -- \
                     "${curves[@]}" x86_64::mont x86_64::rsaz:: posint::tests::aws_lc_mod_exp \
                     high::rsa:: high::oaep:: rsa::key_generation_2048
-                # SSSE3 SHA and ChaCha, SSE4.1 AEAD, scalar SHA-512,
+                # SSSE3 SHA-1 and ChaCha, SSE4.1 AEAD, scalar SHA-256 and SHA-512,
                 # portable lattice arithmetic and SSE2 table selects.
                 env RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 \
                     "${core[@]}" "${sha[@]}" "${wide[@]}" mldsa::tests::sign_verify_round_trip \

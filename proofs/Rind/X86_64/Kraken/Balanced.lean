@@ -19,7 +19,7 @@ def stays : Instr → Bool
   | .push _ | .pop _ | .aluRsp .. | .leaRsp _ | .movRsp _ => false
   | .vg i | .ps i | .pad _ i => !VG.X86_64.isa.writesSp i
   | .mulxD32 hi lo _ => hi != .rsp && lo != .rsp
-  | .neg d | .dec d | .inc d | .cmov _ d _ | .sar d _ | .shrd d .. | .shrd32Self d _ | .pextrq d .. | .imulMem d _
+  | .neg d | .dec d | .inc d | .cmov _ d _ | .sar d _ | .shrd d .. | .pextrq d .. | .imulMem d _
   | .dec32 d | .bzhi d .. | .imul32 d _ | .vmovqR d _ => d != .rsp
   | _ => true
 

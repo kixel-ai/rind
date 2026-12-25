@@ -1,12 +1,45 @@
 module
 public import Rind.X86_64.Sha2ScalarPass
+public import Rind.X86_64.Sha2Trace
 @[expose] public section
 
 /-! # Scalar SHA-2, from input loads to the feed-forward boundary -/
 
 open VG VG.X86_64 Rind.X86_64.Sha2 rind.x86_64.asm
 
-namespace rind.x86_64.sha2asm.Scalar
+namespace rind.x86_64.sha2asm
+
+/-- A terminating inner loop, indexed by its public number of back edges. -/
+inductive Passes (body : List Ins) : Nat → S → List Leak → S → Prop where
+  | last {s u t} : execBlock I body s = some (u,t) → I.eval (.vg .ne) u = some false →
+      Passes body 0 s (t ++ [.branch false]) u
+  | more {n s a u t ts} : execBlock I body s = some (a,t) → I.eval (.vg .ne) a = some true →
+      Passes body n a ts u → Passes body (n+1) s (t ++ .branch true :: ts) u
+
+theorem Passes.exec {body : List Ins} {n s t u} (h : Passes body n s t u) :
+    Exec I (.loop (.block body) (.vg .ne)) s t u := by
+  induction h with
+  | last he hc => exact .loopExit (.block he) hc
+  | more he hc _ ih => exact .loopNext (.block he) hc ih
+
+theorem Passes.trace {p : Path} {body : List Ins} {n s t u s' t' u'}
+    (h : Passes body n s t u) (h' : Passes body n s' t' u')
+    (ha : taint.Agree [p.name] pointers s s') (hp : Preserves p body pointers pointers) :
+    t = t' ∧ taint.Agree [p.name] pointers u u' := by
+  induction h generalizing s' t' u' with
+  | last he _ =>
+    cases h' with
+    | last he' _ =>
+      obtain ⟨rfl, hb⟩ := hp ha he he'
+      exact ⟨rfl, hb⟩
+  | more he _ _ ih =>
+    cases h' with
+    | more he' _ ht =>
+      obtain ⟨rfl, hb⟩ := hp ha he he'
+      obtain ⟨rfl, hc⟩ := ih ht hb
+      exact ⟨rfl, hc⟩
+
+namespace Scalar
 
 variable {n : Nat} {a : Scalar n} {base : Addr} {M H : Block n} {s : S}
 
@@ -124,12 +157,11 @@ theorem trace {s' u u' : S} {t t' : List Leak} {M' : Block n}
   have pos : 0 + (a.count-1) + 1 = a.count := by cases a <;> decide
   obtain ⟨_, _, e, _⟩ := loop_run _ pos (d.keep cv fv) hv
   obtain ⟨_, _, e', _⟩ := loop_run _ pos (d'.keep cv' fv') hv'
-  have ht : Preserves a.path (scalarHead a.path) input pointers := by cases a <;> exact head_trace _
-  have hp : Preserves a.path (scalarBody a.path) pointers pointers := by cases a <;> exact pass_trace _
-  obtain ⟨eh, hb⟩ := ht ha ev ev'
-  obtain ⟨et, hc⟩ := e.trace e' hb hp
+  obtain ⟨eh, hb⟩ := head_trace _ ha ev ev'
+  obtain ⟨et, hc⟩ := e.trace e' hb (pass_trace _)
   obtain ⟨rfl, rfl⟩ := exec_det he (.seq (.block ev) e.exec)
   obtain ⟨rfl, rfl⟩ := exec_det he' (.seq (.block ev') e'.exec)
   exact ⟨by rw [eh, et], hc⟩
 
-end rind.x86_64.sha2asm.Scalar
+end Scalar
+end rind.x86_64.sha2asm

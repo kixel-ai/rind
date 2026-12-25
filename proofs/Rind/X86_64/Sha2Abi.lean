@@ -1,5 +1,6 @@
 module
-public import Rind.X86_64.Sha2Interleave
+public import Rind.X86_64.Asm
+public import RindIsa.X86_64.Sha2
 import Rind.X86_64.Mxcsr
 @[expose] public section
 

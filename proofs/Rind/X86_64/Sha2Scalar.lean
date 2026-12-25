@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Sha2Pass
+public import Rind.X86_64.Sha2Core
 import VerifiedGarbage.Proof.Framework.AddrArith
 @[expose] public section
 
