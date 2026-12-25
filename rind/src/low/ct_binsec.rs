@@ -78,7 +78,6 @@ extern "C" fn rind_ct_binsec_length(max: usize) -> usize {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::ct;

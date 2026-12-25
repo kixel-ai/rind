@@ -54,6 +54,7 @@
 # Poly1305 or this script runs the scan as quest.toml's `esp32s3-poly1305`.
 
 import json, os, re, subprocess, sys, tempfile
+from concurrent.futures import ProcessPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The esp toolchain, which `nix develop .#esp32s3` names in these.
@@ -476,6 +477,15 @@ def check(rlib, label):
     return check_dump(functions(rlib), label)
 
 
+def scan(target, opt):
+    """Builds and checks one target and opt-level, as `check` reports it."""
+    level = opt.strip('"')
+    # Kept between runs, as cargo's own builds are, and its own, so no build
+    # waits for another's lock.
+    rlib = build(opt, target, os.path.join(ROOT, "target", "esp32s3-poly1305", "{}-{}".format(target, level)))
+    return check(rlib, "{} opt-level {}".format(target, level))
+
+
 def check_dump(dump, label):
     funcs, relocs = dump.funcs, dump.relocs
     lines, failed = [], False
@@ -855,13 +865,11 @@ def main():
     for tool in (RUSTC, CARGO, OBJDUMP):
         if not os.path.exists(tool):
             sys.exit("missing {}: run this in `nix develop .#esp32s3`".format(tool))
+    builds = [(target, opt) for target in TARGETS for opt in ("3", '"s"', '"z"')]
     failed = False
-    for target in TARGETS:
-        for opt in ("3", '"s"', '"z"'):
-            level = opt.strip('"')
-            # Kept between runs, as cargo's own builds are.
-            rlib = build(opt, target, os.path.join(ROOT, "target", "esp32s3-poly1305", level))
-            lines, fail = check(rlib, "{} opt-level {}".format(target, level))
+    with ProcessPoolExecutor(len(builds)) as pool:
+        # In the order of `builds`; a build that fails raises here.
+        for lines, fail in pool.map(scan, *zip(*builds)):
             print("\n".join(lines), flush=True)
             failed |= fail
     sys.exit(failed)

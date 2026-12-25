@@ -13,6 +13,8 @@
 //! and Argon2, whose public paths depend on more than their inputs, keep
 //! their harnesses beside their internals.
 
+#[cfg(target_os = "none")]
+use alloc::vec::Vec;
 use core::hint::black_box;
 
 use crate::low::ct_qemu::{bytes, extreme, traced};
@@ -20,16 +22,16 @@ use crate::low::ct_qemu::{bytes, extreme, traced};
 // A whole block, then a partial one, through each cipher's tail handling.
 const MESSAGE: usize = 75;
 
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_aes() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_aes() {
     use crate::cipher::*;
     use crate::key_wrap::{AesKek, Mode};
 
     let s = bytes::<600>();
 
-    for algorithm in [&AES_128, &AES_192, &AES_256] {
-        let key = &s[..algorithm.key_len];
+    for (algorithm, key_len) in [(&AES_128, 16), (&AES_192, 24), (&AES_256, 32)] {
+        let key = &s[..key_len];
         traced(|| {
             let mut block: [u8; 16] = s[..16].try_into().unwrap();
             Aes::new(algorithm, key).unwrap().encrypt_block(&mut block);
@@ -59,9 +61,9 @@ fn ct_qemu_aes() {
 }
 
 // `aes_nohw` and `ghash_nohw`, sealing and opening.
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_aes_gcm() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_aes_gcm() {
     use crate::aead::*;
 
     let s = bytes::<600>();
@@ -84,9 +86,9 @@ fn ct_qemu_aes_gcm() {
 
 // ChaCha20 alone, with Poly1305, with XChaCha20's HChaCha20, and as QUIC's
 // header protection, with AES's.
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_chacha20_poly1305() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_chacha20_poly1305() {
     use crate::aead::*;
 
     let s = bytes::<600>();
@@ -119,9 +121,9 @@ fn ct_qemu_chacha20_poly1305() {
     });
 }
 
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_digest() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_digest() {
     use crate::digest::*;
 
     let s = bytes::<600>();
@@ -137,9 +139,9 @@ fn ct_qemu_digest() {
 }
 
 // A key longer than a block, hashed first, and one shorter.
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_hmac() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_hmac() {
     use crate::hmac::*;
 
     let s = bytes::<600>();
@@ -155,9 +157,9 @@ fn ct_qemu_hmac() {
     });
 }
 
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_hkdf() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_hkdf() {
     use crate::hkdf::*;
 
     let s = bytes::<600>();
@@ -174,9 +176,9 @@ fn ct_qemu_hkdf() {
     });
 }
 
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_pbkdf2() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_pbkdf2() {
     use crate::pbkdf2::*;
 
     let s = bytes::<600>();
@@ -220,9 +222,9 @@ fn ct_qemu_compare_and_select() {
     });
 }
 
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_x25519() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_x25519() {
     use crate::agreement::*;
 
     let s = bytes::<600>();
@@ -251,9 +253,9 @@ fn nist_scalar(len: usize, top: u8) -> Vec<u8> {
 /// all-ones scalar below the order: P-521's order starts 0x01ff.
 const NIST: [(usize, u8); 3] = [(32, 0x7f), (48, 0x7f), (66, 0x00)];
 
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_ecdh() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_ecdh() {
     use crate::agreement::*;
 
     for (algorithm, (len, top)) in [&ECDH_P256, &ECDH_P384, &ECDH_P521].into_iter().zip(NIST) {
@@ -272,9 +274,9 @@ fn ct_qemu_ecdh() {
 
 // The fixed encoding only: DER's length depends on `r` and `s`, public once
 // signed, but different between runs.
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_ecdsa() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_ecdsa() {
     use crate::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey};
     use crate::ecdsa::{KeyPair, sign::*};
 
@@ -294,9 +296,9 @@ fn ct_qemu_ecdsa() {
     }
 }
 
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_ed25519() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_ed25519() {
     let s = bytes::<600>();
     traced(|| {
         let key = crate::ed25519::KeyPair::from_seed(&s[..32]).unwrap();

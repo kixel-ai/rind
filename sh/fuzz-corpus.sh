@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
-# Restore the newest corpus artifact NAME that a run on main of WORKFLOW
-# (fuzz.yml unless given), or of weekly.yml, which calls it, saved into DIR,
-# for the next run to start from. An artifact, not the Actions
-# cache: the weekly runs are further apart than the 7 days the cache keeps an
-# entry, and other workflows' caches evict it sooner. Without one, as on the
-# first run, DIR starts empty and the seeds fill it.
+# Restore the newest corpus artifact NAME that a run on main of fuzz.yml, or of
+# weekly.yml, which calls it, saved into DIR, for the next run to start from.
+# An artifact, not the Actions cache: the weekly runs are further apart than the
+# 7 days the cache keeps an entry, and other workflows' caches evict it sooner.
+# Without one, as on the first run, DIR starts empty and the seeds fill it.
 #
-# Usage: sh/fuzz-corpus.sh NAME DIR [WORKFLOW]
+# Usage: sh/fuzz-corpus.sh NAME DIR
 # Needs GH_TOKEN with `actions: read` and GITHUB_REPOSITORY.
 set -euo pipefail
 
-usage="usage: sh/fuzz-corpus.sh NAME DIR [WORKFLOW]"
+usage="usage: sh/fuzz-corpus.sh NAME DIR"
 name=${1:?$usage}
 dir=${2:?$usage}
-workflow=${3:-fuzz.yml}
 : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
 
 mkdir -p "$dir"
@@ -22,7 +20,7 @@ mkdir -p "$dir"
 # artifact's branch alone would also take one from any workflow a fork's pull
 # request ran from a branch named main.
 repo_id=$(gh api "repos/$GITHUB_REPOSITORY" --jq .id)
-runs=$(for file in weekly.yml "$workflow"; do
+runs=$(for file in weekly.yml fuzz.yml; do
     gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$file/runs?branch=main&per_page=100" --jq "
         .workflow_runs[]
         | select((.event == \"schedule\" or .event == \"workflow_dispatch\")

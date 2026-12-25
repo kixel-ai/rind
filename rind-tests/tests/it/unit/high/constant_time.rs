@@ -6,8 +6,8 @@ use crate::unit::ct;
 
 // Under `admin/ctgrind`, memcheck fails this if the comparison branches on
 // or indexes by either slice's contents.
-#[test]
-fn contents_stay_secret() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn contents_stay_secret() {
     for len in [0, 1, 16, 32, 64, 255] {
         let mut a = vec![0x5a; len];
         ct::secret_slice(&mut a);

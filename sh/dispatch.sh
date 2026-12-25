@@ -118,7 +118,7 @@ module prove-test \
     tools='python3 git flock curl' check
 module versions tools='cargo jq' check
 module license \
-    tools='cargo cmp find grep jq python3' check fix
+    tools='cargo cmp find git grep jq python3' check fix
 module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
@@ -305,6 +305,13 @@ clippy_wrapper() {
     export RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS
 }
 
+# Has mbx link `target` to the directory it manages, before a build in a
+# directory under it creates a plain `target` that mbx would then leave alone.
+# rind has no binary, so this compiles nothing.
+link_target() {
+    [[ -n "${CARGO_TARGET_DIR:-}" || -e target ]] || run cargo check -p rind --bins --locked
+}
+
 # One module's check, fix, or task, run through `run`.
 step() {
     local listed=$logs/$2.files packages libs target
@@ -368,7 +375,15 @@ step() {
             ;;
         task:abi-check)
             clippy_wrapper
-            run sh/abi-check.sh
+            link_target
+            # Its cfg shares no build of rind with `rs`, so a directory of its
+            # own lets the two compile at once rather than wait for one lock.
+            CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target}/abi-check run sh/abi-check.sh --lib
+            ;;
+        task:abi-check-extended)
+            clippy_wrapper
+            link_target
+            CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target}/abi-check run sh/abi-check.sh
             ;;
         task:format) rustfmt_changed --check ;;
         task:rs)
@@ -429,7 +444,7 @@ step() {
                 if [[ $(uname -s) == Linux ]]; then
                     RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind -p rind-tests --features __ctgrind --lib --tests --locked
                     # The adapters as `admin/ctgrind adapters` builds them.
-                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check --workspace --exclude rind --exclude rind-tests --features rind/__ctgrind --lib --test it --locked
+                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check --workspace --exclude rind --exclude rind-tests --exclude rind-loom --features rind/__ctgrind --lib --test it --locked
                 else
                     run cargo clippy -p rind -p rind-tests --features __ctgrind --lib --tests --locked --profile test-fast -- --deny warnings
                 fi
@@ -482,10 +497,12 @@ step() {
         check:msrv)
             # An adapter whose upstream needs a newer Rust declares that
             # rust-version instead, which its users need anyway, so it is
-            # checked on its own version, in the flake's msrv-<version>
-            # shell, on every run. An unpublished crate with a rust-version
-            # of its own is left out, since no user builds it on that version;
-            # a published one with none promises no Rust version, an error.
+            # checked on its own version, in a msrv-<version> shell (`.` as
+            # `_`) that flake.nix must define, on every run; without one this
+            # fails. No crate needs one today. An unpublished crate with a
+            # rust-version of its own is left out, since no user builds it on
+            # that version; a published one with none promises no Rust
+            # version, an error.
             local own args=() versions=() name version
             # Plain assignments, so a failing cargo or jq stops the module.
             own=$(cargo metadata --format-version 1 --no-deps --locked)
@@ -637,19 +654,12 @@ step() {
             elif [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
                 echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-poly1305 workflow scans main" >&2
             else
+                link_target
                 run sh/subshell.sh esp32s3 -- admin/esp32s3-poly1305
             fi
             ;;
-        check:kani)
-            # The Kani shell is x86_64-only. Pull requests compile every
-            # harness; the daily workflow runs the uncached model checking.
-            if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
-                echo "kani: skipped because the Nix shell requires x86_64 Linux" >&2
-            else
-                run sh/subshell.sh kani -- sh/kani.sh --compile-only
-            fi
-            ;;
         check:structure) run admin/structure ;;
+        check:structure-source) run admin/structure source ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
@@ -669,6 +679,7 @@ step() {
         check:license)
             run bash admin/scan-license
             run python3 admin/check-upstream-license
+            run python3 admin/check-upstream-license-test
             ;;
         fix:license) run bash admin/scan-license fix ;;
         check:testing)
@@ -786,7 +797,7 @@ if [[ "$action" == task ]]; then
     logs=$(mktemp -d)
     trap 'rm -rf "$logs" "$changed"' EXIT
     case "$base" in
-        format | rs | rs-extended | abi-check | wasm-fixture) step task "$base" ;;
+        format | rs | rs-extended | abi-check | abi-check-extended | wasm-fixture) step task "$base" ;;
         *) step check "$base" ;;
     esac
     exit

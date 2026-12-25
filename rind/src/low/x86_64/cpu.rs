@@ -320,7 +320,6 @@ pub(crate) struct VgContracts {
 /// `CONTRACTS`. The test must reach no other forced routine, even during
 /// setup, because gdb runs the rest of the code on the host CPU.
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) fn force_vg_contracts() -> VgContracts {
     assert!(
         std::env::var_os("RIND_CT_BINSEC").is_some(),
@@ -407,7 +406,6 @@ std::thread_local! {
 /// what the CPU must have, as each runs on every CPU [`HaveAvx512ForRsa`] is
 /// for.
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) fn force_rsa_form512(form512: bool) {
     FORCE_RSA_FORM512.set(Some(form512));
 }
@@ -829,7 +827,6 @@ pub(crate) fn prefetch<T>(table: &[T], stride: usize) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     #[cfg(all(rind_abi_check, rind_std))]

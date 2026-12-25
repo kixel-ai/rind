@@ -310,7 +310,14 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     found = select()
     assert {"apple", "isa", "pilot", "dalek", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
     assert "what the change to admin/prove affects" in found["left"], found
+    prove = found["module"]
     restore("admin/prove")
+
+    # It runs Aeneas, and says which types are Aeneas's own.
+    write(root / "admin/translation-cache.sh", "# edit\n")
+    found = select()
+    assert found["module"] == prove and "verdicts" in found["check"] and "translation-cache" not in str(found["left"]), found
+    write(root / "admin/translation-cache.sh", "")
 
     # What decides a verdict checks them all, though it affects no module. Where
     # neither changes, main's run has nothing new to judge.
@@ -384,7 +391,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         assert int(actual) == want, (state, actual)
 
     # No run judges the theorems without cake_lpr's check of their certificates.
-    block = r"""python3() { echo "$2"; }; files_hash() { :; }; skipped=() modules=(Rind.Keccak) policy=() out=verdicts
+    block = r"""python3() { echo "$3"; }; files_hash() { :; }; skipped=() modules=(Rind.Keccak) policy=() out=verdicts
 mkdir -p verdicts/kernel-replay
 eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)" """
     for state, want in [

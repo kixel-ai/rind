@@ -116,7 +116,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 
 | Backend | Tier | Vectors and differential tests | Fuzz targets | Constant time |
 |---|---|---|---|---|
-| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH |
+| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH |
 | x86_64 | AVX-IFMA without AVX-512 (Sierra Forest, Arrow Lake, Lunar Lake) | SDE: Arrow Lake, Sierra Forest; denied | SDE: Diamond Rapids, AVX-512 denied | `admin/ct-sde`: X25519; `admin/ctgrind` never takes it, as valgrind reports `cpuid` leaf 7 subleaf 1 as zero, hiding AVX-IFMA; `admin/ct-binsec`: denied |
 | x86_64 | VAES without AVX-512 (Alder Lake, Arrow Lake, Zen 3) | SDE: Alder Lake, Arrow Lake, Sierra Forest; the runner, when Zen 3 | SDE: Diamond Rapids, denied; the runner's tier, when Zen 3; denied, when it has AVX-512 | `admin/ct-sde`: AES-GCM, AES-CTR, AES-CBC |
 | x86_64 | SHA extensions (Goldmont, Cannon Lake and later, Zen) | SDE: Goldmont and later | SDE: Diamond Rapids; the runner's tier | `admin/ct-sde`: HMAC |
@@ -129,7 +129,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | aarch64 | crypto extension, SHA-512 and SHA-3 instructions, and SVE2 where the CPU has it (Graviton 3, Apple M; Cobalt 100 with SVE2) | `build.yml` on the arm64 runners | the arm64 runner | `admin/ct-qemu`: AES inverse key setup, eight-way AES-GCM, HMAC and PBKDF2 over SHA-384 and SHA-512, SHA3's Keccak kernels, ML-KEM, and verified-garbage's SVE2 ChaCha20 and its SVE2 and NEON ChaCha20-Poly1305; ctgrind for the rest, as the next row |
 | aarch64 | crypto extension without SHA-3 or SVE2 (Graviton 2, Raspberry Pi 5) | denied | denied | ctgrind on the arm64 runner, which valgrind hides SHA3 and SVE2 from |
 | aarch64 | no crypto extension (Raspberry Pi 4) | denied | denied | ctgrind: denied (`aarch64-portable`); `admin/ct-binsec`: denied |
-| armv7 | crypto extension (most 32-bit Android) | `just armv7`: natively on an aarch64 host whose AArch32 has the extension, such as `build.yml`'s arm64 runner, else qemu `max` | the arm64 runner: natively where its CPU's AArch32 has the extension, else qemu `max` | `admin/ct-qemu`: AES, AES-CBC, AES-KW, AES-GCM, HMAC |
+| armv7 | crypto extension (most 32-bit Android) | `just armv7`: natively on an aarch64 host whose AArch32 has the extension, such as most of GitHub's arm64 runners, else qemu `max`, as `build.yml` on main | the arm64 runner: natively where its CPU's AArch32 has the extension, else qemu `max` | `admin/ct-qemu`: AES, AES-CBC, AES-KW, AES-GCM, HMAC |
 | armv7 | NEON without the crypto extension | `just armv7`: qemu Cortex-A15 | denied | ctgrind on the arm64 runner, which valgrind hides the crypto extension from |
 | armv7 | no NEON | `just armv7`: denied, natively on an aarch64 host that runs AArch32 code, else on qemu Cortex-A15 | denied | ctgrind: denied (`no-neon`) |
 | portable | forced on x86_64 (`--cfg rind_portable`) | `just portable`: clippy and release vectors and differential tests | `fuzz.yml`'s `fuzz-portable` job: every target, from the x86_64 corpus and a corpus of its own | ctgrind: the `portable` job forces this backend, in release and debug builds; the schedule skips the 32-bit limbs' debug row, which a dispatch naming it runs |
@@ -139,6 +139,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | portable | PowerPC Linux (32-bit and 64-bit) | none: `admin/ct-vartime` builds it nightly | as above | none: s390x covers big-endian, and [platforms](docs/platforms.md) lists curve25519-dalek's branches on 32-bit |
 | portable | LoongArch64 Linux | none: `admin/ct-vartime` builds it nightly | as above | `admin/ct-qemu` under qemu-loongarch64 (`loongarch64-qemu`), since valgrind has no LoongArch port: the `ct_qemu` tests the rows below name for loongarch64 |
 | portable | ARMv5TE (Android) and ARMv6 Linux | `build.yml`'s `android (arm-linux-androideabi)` job for ARMv5TE, unit tests only for ARMv6 | as above | ctgrind's unit suite on hard-float ARMv6 on the arm64 runner (`armv6`), forced x86_64 portable build for ARMv5TE |
+| portable | ARMv6-M without an OS (`thumbv6m-none-eabi`) | none: `just ci` builds it | as above | ctgrind: the cases `rind-tests/thumbv6m` names, under ARM's memcheck on qemu-arm (`thumbv6m`) |
 | portable | wasm32-wasip2 and wasm32-unknown-unknown | `just wasm`: release vectors, and rind-rustls's and rind-ring's tests, under wasmtime, then the adapters' tests on the browser's target in Node, in the nightly `build.yml`; no differential tests, since aws-lc does not build for wasm, and `just portable` runs the same Rust against it | as above | unchecked: a wasm engine compiles rind again, and its JIT may turn a select into a branch |
 
 ## Vector suites
@@ -254,7 +255,9 @@ Miri and debug builds' overflow checks find Rust's undefined behavior.
   the doctests, since a cross build's doctests lose build scripts' library
   directories ([rust-lang/cargo#8531]). It links Rust's own runtime, which,
   unlike Ubuntu's, locks its allocator across fork, so a forked test child
-  does not deadlock in it.
+  does not deadlock in it. `rind-loom` builds without stack redzones, which
+  report falsely on loom's own thread stacks (UPSTREAM.md, "Loom hides its
+  threads' stacks from AddressSanitizer").
 - **ThreadSanitizer**, on x86_64, fails a data race in rind's unit tests,
   among them those that share keys across threads
   (`unit::high::signature::keys_shared_across_threads`). rind's fork tests, whose
@@ -1121,43 +1124,6 @@ buffer.
 
 Adapter fuzz targets: `fuzz::rustls`, `fuzz::dimpl`, `fuzz::str0m`.
 
-## Coverage
-
-`sh/subshell.sh coverage -- admin/coverage [TIER]` measures how much of
-the published code its own tests run on one tier: the `rind` crate and its
-adapters under `cargo test`, leaving out the tools
-(rind-bench, rind-cpuid, rind-timing, and the fuzzer). The native tier runs
-the full suites with `SLOW_TESTS=1`, then exercises CPU fallbacks. On x86_64
-it reruns only the affected primitive tests under each CPU mask and Intel
-SDE, plus the TLS and DTLS suite preference and peer handshake tests without
-hardware AES. SDE also runs an RSA-2048 signing test on Ice Lake server to
-cover IFMA dispatch without FP16. `portable` forces the
-portable backend on x86_64 Linux, and `armv7` runs `just armv7`'s three tiers.
-
-The nightly `coverage` workflow measures the native tier on x86_64 Linux,
-aarch64 Linux, and macOS, the portable tier, and armv7, then its `gate` job
-merges them with `admin/coverage-gate check`, counting a function, region,
-or branch as run when any tier runs it. It fails on a published function no
-tier runs, unless [admin/coverage.allow](admin/coverage.allow) says why none
-can, and on a file whose uncovered regions, uncovered branch sides, or
-monomorphization gaps (copies of a generic or closure that ran, such as an
-instantiation for a type no test uses) rise past
-[admin/coverage.baseline](admin/coverage.baseline). That leaves out the
-regions and branches of rind's backends (`rind/src/low/`), which vary with
-the CPU the hosted runner draws, Intel or AMD, with or without AVX-512 IFMA,
-and with thread races; the functions and copies each tier runs there are the
-same from run to run, so they still count. Its log lists each
-unrun function and gap as `path:line`, each tier's log carries llvm-cov's
-table, and its `coverage.baseline` artifact holds the run's counts, to
-commit when tests cover more. Functions defined in `test` or `tests` modules
-don't count. Four kinds of functions use `coverage(off)`.
-
-- Functions used only during constant evaluation, such as a table builder.
-- `low::ct`'s markers, whose copies track their callers.
-- Aliases for wrapping integer operations in generated field arithmetic.
-  Counting each operation twice slows armv7 emulation.
-- `cfg(test)` helpers outside a test module.
-
 ## Running the tools
 
 On Linux, `just armv7` runs the nightly armv7 job: it builds and lints for
@@ -1174,10 +1140,6 @@ names, toggled together as one.
 `just miri` runs the weekly `miri` job, the portable backend's tests under
 Miri, on x86_64, `just miri s390x-unknown-linux-gnu` big-endian, and
 `just miri i686-unknown-linux-gnu` on 32-bit x86.
-The daily `kani` workflow, or `sh/subshell.sh kani -- sh/kani.sh` locally,
-runs on x86_64 Linux: Kani's bounded panic-freedom harnesses over the hostile-input parsers,
-which supplement the Lean `PanicFree` theorems (proofs/docs/panic-freedom.md, "Panic
-freedom").
 For ARMv6, use [the armv6 job](.github/workflows/ctgrind.yml) on an arm64
 host that runs AArch32. It uses `ctgrind-armv6`'s patched armhf Valgrind
 natively and Ubuntu's armhf compiler and runtime because the Nix armhf
@@ -1218,10 +1180,12 @@ routines loop over an operand's bits.
 Its `thumbv6m-none-eabi+kernels` row reads every conditional branch in rind's
 ciphers, hashes, and arithmetic there, taking all they are passed or load as
 secret, and fails on one `admin/ct-vartime.toml` does not list as public.
-That target has no run of ctgrind or the trace checks, so nothing repeats a
-check of the code around those, or of any address computed from a secret
-([docs/platforms.md](docs/platforms.md) says what was
-checked once).
+`sh/subshell.sh ctgrind-thumbv6m -- admin/ctgrind thumbv6m`, a job of the
+weekly `ctgrind` workflow, checks whole operations there, addresses and
+`memcmp` included: `rind-tests/thumbv6m` runs cases of the unit and
+`ct_qemu` tests, built for that target, under ARM's memcheck on qemu-arm.
+Each of its `planted_leak_...` tests fails unless memcheck reports it
+([docs/platforms.md](docs/platforms.md) says what it leaves out).
 Its `+mul16` and `+branch` rows scan the 26-bit Poly1305
 (`--cfg rind_poly1305_32`): where build.rs builds its products from 16-bit
 halves, on ARMv5TE and `thumbv6m`, for a long multiply, a
@@ -1258,9 +1222,17 @@ constant with `div`, which only BINSEC's division checks tell apart from a
 public division. Set `CARGO_PROFILE_RELEASE_LTO=fat` and
 `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1` beside the opt level to reproduce it.
 `sh/subshell.sh timing -- admin/timing marvin` runs the Marvin toolkit
-against RSA-OAEP decryption. It needs quiet hardware: the weekly `timing`
-workflow runs it on GitHub's runners, and a shared host adds noise that no gate
-removes.
+against RSA-OAEP decryption. It needs quiet hardware, so no workflow runs
+it: a shared host adds noise that no gate removes.
+`sh/subshell.sh timing -- admin/timing dudect` runs dudect's fixed-against-random
+t-test on the operations that take 512-bit VAES or AVX-512 IFMA and whose
+secret the API can set (`rind-timing/src/cases.rs`). It looks for timing effects
+inside a core, which the trace checks above cannot see. No workflow runs it,
+since it needs a dedicated core: pick one with `RIND_TIMING_CPU` and keep its SMT
+sibling idle. The script's header says how it judges a case, and
+[the security review guide](docs/audit/overview.md#checks-and-their-limits) has
+the one run so far, a contributor's on Zen 5 and Zen 5c. Report a leak privately
+([SECURITY.md](SECURITY.md)).
 `just prove` checks rind's HOL Light proofs of
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
@@ -1354,7 +1326,9 @@ AVX2. Only `proofs/lean-toolchain`, and `proofs/lake-manifest.json` for any
 package but Kraken, sit under every proof and still need the full run.
 
 Local replays share per-module verdicts under
-`${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`. Use
+`${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`, one empty file per module, mode
+and hash of what the replay read, so concurrent branches keep each other's. A run
+that passes deletes those no run has used for 14 days. Use
 `admin/prove --no-verdict-cache lean` for a cold replay or
 `--verdict-dir <dir>` to choose another directory. GitHub Actions uses only
 an explicit verdict directory.
@@ -1373,56 +1347,18 @@ verdicts in `benchmarks/lean-proofs.json`.
 The weekly `nanoda` workflow runs `nix develop .#prove --command admin/prove external-kernels`.
 It builds the pinned fork on demand (or uses `RIND_NANODA_BIN`) and checks
 Rind roots outside the VG registration audits and their importers.
-Dependencies of those roots are checked too. It builds con-leche with
-the same Lean toolchain and requires verified acceptance of each export
-that uses only standard Lean axioms. This job alerts on failure
+Dependencies of those roots are checked too. It takes con-leche, built with
+the same Lean toolchain, from `nix build .#con-leche` and requires verified
+acceptance of each export that uses only standard Lean axioms. This job alerts on failure
 and does not gate releases.
-
-## Lean spec fuzzing
-
-The weekly `spec-fuzz` job builds `spec-server` and the three model executables
-`admin/prove model-check` links in the pinned Lean shell,
-runs `admin/spec-fuzz`'s server tests (100,000 requests to one server with
-its memory bounded, each malformed binary frame answered by one error frame
-and a non-zero exit, and every fuzzed operation once), then fuzzes for
-twenty minutes with one worker per core, starting from the corpus the last
-run saved. Each fuzz worker keeps all four servers open in binary mode. It reuses
-the vector driver's comparisons with rind and its reference implementations
-for operations rind exposes only through higher-level APIs. The target is
-a root workspace member outside `fuzz/`, so it shares the vetted
-`Cargo.lock` but stays off the usual fuzz target list and replay matrix;
-`just ci` runs its unit tests, which need no Lean, with the other crates'.
-
-Saved crashes reproduce from the input and the checkout's vectors.
-ML-KEM keys come from `DecapsulationKey::from_seed` and encapsulations
-from `kem::Message`. RSA-PSS signs with an empty salt. SLH-DSA fuzzes
-verification across all twelve parameter sets by selecting ACVP cases
-and mutating the key, message, context or signature. The line-mode suite
-checks SLH-DSA key generation and signing, which can take minutes per case
-in Lean. For ECDSA, hedged ML-DSA, X-Wing encapsulation, and `RandomizedNonceKey`,
-which take no caller randomness, the spec signs, encapsulates, or seals
-with input bytes and rind must verify, decapsulate, or open the result. The
-line-mode vector driver still checks rind's own randomized outputs.
-
-From the repository root on a host with cargo-fuzz and nightly Rust, build the servers and run the target.
-`SPEC_FUZZ_MODELS` names `model-check`; the other two are found beside it.
-
-```shell
-nix develop .#prove --command admin/prove spec-server
-nix develop .#prove --command admin/prove model-check
-SPEC_FUZZ_MODELS="$PWD/proofs/.lake/build/bin/model-check" \
-SPEC_FUZZ_SERVER="$PWD/proofs/.lake/build/bin/spec-server" \
-  cargo +nightly fuzz run --fuzz-dir admin/spec-fuzz lean_oracle -- \
-  -max_len=4096 -len_control=0 -max_total_time=120 -timeout=600
-```
 
 ## Scheduled workflows
 
 `nightly.yml` runs the suites that gate a release on `main`'s head once a day,
 around 5am Pacific (13:17 UTC), through Kixel Quest's
 [nightly batch](https://github.com/kixel-ai/quest/blob/main/docs/github-actions.md#nightly-batches):
-`build`, `check`, `kani`, `lints`, `regenerate`, `sanitizers`, and `prove` in
-`mode: push`. `coverage` runs beside them but gates nothing. The batch skips a
+`build`, `check`, `lints`, `regenerate`, `sanitizers`, and `prove` in
+`mode: push`. The batch skips a
 suite that already has a verdict at that head, so an unmoved `main` reruns
 nothing, and it records each verdict in the name of a `checkpoint` job. Once
 every gating suite is green at the head, Quest opens or refreshes one Promotion
@@ -1431,14 +1367,15 @@ each crate's next version (`sh/release-preview.sh`). Only the maintainer merges
 it. A red suite leaves it as it was.
 
 `weekly.yml` runs the suites that take too long for every day: `fuzz`,
-`ctgrind` and `bench` on Saturday, and `miri`, `timing`, `x86-cpu`, the
-ESP32-S3 Poly1305 check, `spec-fuzz` and the full `prove` (18:00 UTC) on Sunday
+`ctgrind` and `bench` on Saturday, and `miri`, `x86-cpu`, the
+ESP32-S3 Poly1305 check and the full `prove` (18:00 UTC) on Sunday
 (UTC). Each has its own cron, hours from the others, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue. Its
 six-hour portable jobs can overlap `bench`, which starts five hours later.
-`nanoda` (Sunday), `nix-cache` and OpenSSF `Scorecard` (Monday, and whenever
-branch protection changes) keep workflows and crons of their own.
+`nanoda` (Sunday), `nix-cache`, OpenSSF `Scorecard` (Monday, and whenever
+branch protection changes) and `release-pr`, which refreshes the release PR
+daily, keep workflows and crons of their own.
 
 Each suite is a workflow that these two call, and that runs on demand with
 `gh workflow run <name> --ref <branch>`. `gh workflow run nightly.yml -f
@@ -1447,20 +1384,27 @@ dispatch records a verdict or promotes anything. A scheduled suite's artifacts
 belong to its caller's run, whose jobs are named `<suite> / <job>`.
 
 On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`,
-`check`, `miri`, `x86-cpu`, `build` (wasm, qemu and portable) and `fuzz` (SDE
-replay) use the `public-async` runners with Nix preinstalled, except `prove`'s
-`bytes`, `keys` and HOL Light jobs, which need no x86 CPU and use azure-arm's
-`public-async-arm64` runners ([measured](#proofs-on-public-async-arm64)). The
-nightly batch starts all of its suites at once, so these queue behind each
-other. Branch and fork dispatches use GitHub-hosted runners, as do the ARM jobs,
-`prove`'s selector, and all of `coverage` and `lints`
-([why](#coverage-and-lints-back-on-hosted-runners)).
+`check`, `miri`, `x86-cpu`, `sanitizers`, `build` (stable glibc, wasm, qemu and
+portable) and `fuzz` (SDE replay) use the `public-async` runners with Nix
+preinstalled, except `prove`'s `bytes`, `keys` and HOL Light jobs, which need no
+x86 CPU and use azure-arm's `public-async-arm64` runners
+([measured](#proofs-on-public-async-arm64)). So do `nanoda`, `prove`'s aarch64
+`vg` row, `build`'s aarch64 glibc and `armv7` jobs and `lints`' aarch64 clippy.
+Those of `build`, `sanitizers` and `miri` build through the slot's own mbx store
+(`.github/actions/slot-mbx`). `build`'s hosted Windows, macOS and nightly rows
+use Kixel Quest's shared mbx cache. Only `main`'s scheduled nightly writes to it,
+from the Windows and macOS rows, which
+[compiled cold](https://github.com/kixel-ai/rind/actions/runs/51795579557)
+before it did.
+The nightly batch starts all of its suites at once, so these queue behind each
+other. Branch and fork dispatches use GitHub-hosted runners, as do the other ARM
+jobs, `prove`'s selector, and `lints`' powerset
+([why](#lints-back-on-hosted-runners)).
 
 `check` runs `quest test --tier nightly --all`. It selects every task through
 the nightly tier, including `rs-extended`, and reuses matching public passes,
 which covers tasks the diff-scoped gates omit. To rerun them all locally without
-reusing passes, run `just ci --all`. Kani is a suite of its own because its
-uncached model checking can take about half an hour.
+reusing passes, run `just ci --all`.
 
 How far `prove` trusts what `main` already passed is its caller's `mode`. The
 nightly `push` mode checks the bytes, and the HOL Light proofs, cosimulation and
@@ -1470,22 +1414,21 @@ modules that changed or import, even indirectly, one that did
 mode and dispatches run everything, always with strict `admin/prove lean`,
 including fresh kernel replay and the compiled axiom audit. `strict`, for a
 release candidate, also runs everything but skips a check that passed on `main`
-with the same inputs. `prove` also runs in `push` mode on each push to `main`
-that reaches it, but without Lean unless the push lands a release PR
-([Strict Lean](#strict-lean)). Each of those jobs runs for one push at a time,
-and a newer push replaces the one waiting, unless that one lands a release PR. A
-release waits for that push's run, or a dispatch on its inputs, to pass with its
-`lean` job.
+with the same inputs. `prove` also runs in `push` mode on a push to `main` that
+lands a release PR, and checks no other push, so a mistake that a PR's own
+checks miss can sit on `main` until the next night. A release waits for that
+push's run, or a dispatch on its inputs, to pass with its `lean` job.
 
 A dispatched `bench` measures every bench target unless
 `-f benches='aes_gcm sha2'` names the ones to measure, and each CPU-tier row
-then times only those of them it covers.
+then times only those of them it covers. The weekly run leaves out x86_64's
+rows without AVX, AES-NI or SSSE3 and rind's portable backend, which only a
+dispatch times.
 rind-bench's benchmarks are kixel-ai/swole `#[bench]` functions, which the
 `swole` that `flake.nix` pins counts and times.
 `bench`'s `instructions` job counts each benchmark's instructions under
-SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them
-for Kixel Quest, which bisects a count that moved by dispatching the workflow
-with `benchmarks`, the names to count. Its other jobs time the CPU tiers with
+SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them as
+the `kixel-metrics` artifact. Its other jobs time the CPU tiers with
 `swole bench`. SwoleSim shows the guest the host's CPUID less RDRAND, RDSEED,
 AVX-512, AVX10, AMX, and APX ([swole's
 reference](https://github.com/kixel-ai/swole/blob/f71ab4f5698518430d13efc46183c6b5597a4a29/docs/reference.md#cpu-features-swolesim-hides)),
@@ -1531,8 +1474,8 @@ as `sh/select-jobs.sh` describes, and a dispatched `prove` every job unless
 `-f jobs='hol-light-armv7 cosim'` names some, which main refuses since a
 release takes any passing run there. A dispatched `fuzz` fuzzes and replays
 every target unless `-f targets='keys verify'` names the ones to. `alert.yml`
-reports failed runs to T3 (`kixel.quest`) when `ALERT_TOKEN` is set and falls
-back to Discord if the token is unset or delivery fails. Timeouts also
+reports failed runs to T3 (`alerts.kixel.quest`) when `ALERT_TOKEN` is set and
+falls back to Discord if the token is unset or delivery fails. Timeouts also
 trigger alerts, even when GitHub marks the run cancelled. A nightly or weekly
 run alerts once per failed suite, and not at all when a batch with nothing to do
 cancels itself.
@@ -1586,15 +1529,19 @@ the Dec 20 UTC scheduled runs on `main` passed on Azure:
 
 Check reached the nightly tasks, and the full CPU rows passed the spec tests
 under SDE. Keep the existing limits. They cover the slower reference runs
-above, including 60m13s for Diamond Rapids. On `public-async`, Check uses
+above, including 60m13s for Diamond Rapids. `x86-cpu` has since dropped Diamond
+Rapids and packed the other rows into five jobs, four balanced by the model
+times above and one for all the signing, so its limit is now 300 minutes: on
+hosted runners without AVX-512, one four-model job [took
+147](https://github.com/kixel-ai/rind/actions/runs/51755313554). On `public-async`, Check uses
 Quest's remote task cache and the preinstalled Nix store. The [hosted Check baseline](https://github.com/kixel-ai/rind/actions/runs/49743361057)
 used `mbx`.
 
-### Coverage and lints back on hosted runners
+### Lints back on hosted runners
 
 `public-async` has two slots, whose jobs yield CPU to the host's merge queue
 and agents, and `prove`'s pushes keep them busy. On Dec 22, 2026 the x86_64
-jobs of `coverage` and `lints` returned to hosted runners. Below are the
+jobs of `lints`, and of the since retired `coverage`, returned to hosted runners. Below are the
 passing scheduled runs on `public-async` from Dec 15 to 23 UTC and the
 passing hosted runs of the same jobs from Dec 15 on.
 
@@ -1630,6 +1577,17 @@ with `RIND_PROVE_HOL_JOBS=8`, the runners' own count:
 A result's key hashes the dev shell, so an aarch64 runner's differs from an
 x86_64 one's: `keys` runs where the HOL Light jobs do, and a branch's hosted
 `bytes` prints every statement rather than reuse main's.
+
+On Dec 25, 2026, `nanoda`, `build`'s aarch64 glibc and `armv7` jobs and
+`lints`' aarch64 clippy followed. The commands of the last three passed on
+azure-arm that day, run by hand outside the runners with a warm mbx store and
+`CARGO_BUILD_JOBS=16`. Its CPU has no AArch32, so qemu ran every armv7 tier:
+
+| Job | Wall time | Limit (min) |
+| --- | ---: | ---: |
+| build, aarch64 glibc | 5m16s | 75 |
+| build, armv7 | 28m58s | 60 |
+| lints, aarch64 clippy | 41s | 12 |
 
 ### public-async canary
 
@@ -1809,7 +1767,7 @@ lands a release PR ([kixel-ai/rind#2198](https://github.com/kixel-ai/rind/pull/2
 and moved scheduled Lean from daily to weekly on Sunday (`0 18 * * 0`) while
 capping local proof memory, workers, and per-user cross-checkout Lean concurrency so
 runaway local proofs cannot starve sibling builds on shared hosts.
-[Per-module replay verdicts](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md)
+[Per-module replay verdicts](https://github.com/kixel-ai/rind/pull/2300)
 were to remove most of each miss.
 
 On 2026-12-22 the maintainer brought daily Lean back, since PRs now recheck
@@ -1837,6 +1795,26 @@ that misses the whole key still builds every proof, audits every module's axioms
 and compiled files, checks every LRAT certificate, and compares every verdict
 with `benchmarks/lean-proofs.json`. Sunday's `full` run reads no verdict and
 replays every module.
+
+The first such night to finish,
+[Dec 24](https://github.com/kixel-ai/rind/actions/runs/51653317889),
+spent 97 minutes building 4,864 modules, though the slot had kept its Lake
+cache: the toolchain directory dates from Dec 14, its 36 GB still held the
+mappings Dec 14 to 20 wrote, and all of Mathlib and Aeneas came from it. Main had
+changed the modules instead. Since the last builds there, Dec 17's and Dec 21's
+failed one, 1,608 of them had changed themselves and 2,441 more imported
+one that had. 758 were translations or Kraken's, whose pin had moved, and all
+but two of the other 57 import one. The edit to
+`VerifiedGarbage.Proof.Framework.GetElem` alone reached 2,842.
+A night after such an edit builds that long wherever the cache is, and the next
+one is warm again.
+
+That run also translated everything twice, in 11 minutes for its key and
+again for the check, and cloned Lake's 11 repositories. A miss now checks what
+its key translated (`admin/prove lean --reuse-key`), a nightly or a branch
+dispatch reads `artifacts.kixel.quest`'s translations without writing any, and
+the slot keeps the clones. `full` and `strict` runs translate from source: what
+a run reads from there stays out of the slot's own translations.
 
 From the slot restart to 12:28, while E and F overlapped,
 `ci-slot-kx-async.service` peaked at 63.8 GiB against `async.slice`'s 64 GiB

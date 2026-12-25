@@ -184,7 +184,6 @@ pub(crate) fn word_recip(a: u64) -> u64 {
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     crate::low::abi::call!(word_recip, 0);

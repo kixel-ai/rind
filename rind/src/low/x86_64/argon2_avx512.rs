@@ -209,7 +209,6 @@ pub(super) unsafe extern "sysv64" fn compress_avx512_asm(
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::generic::argon2::{Argon2Block, Argon2Out, assert_matches_portable};

@@ -829,7 +829,7 @@ fn xchachas(run: &mut Run) {
 fn xchacha_random(run: &mut Run) {
     let key: [u8; 32] = run.rng.bytes(32).try_into().unwrap();
     let (aad, message) = (piece(run), piece(run));
-    let (nonce, sealed) = xchacha_seal(run, &key, &aad, &message);
+    let (nonce, sealed) = xchacha_seal(&key, &aad, &message);
     let sealed = mangle(run, sealed);
     xchacha_case(run, Rind, &key, nonce, [&aad, &sealed]);
 }
@@ -919,7 +919,7 @@ fn signs(algorithm: usize) -> Option<usize> {
 }
 
 /// A signature by `KEYS[key]` under signing algorithm `sign`, whose PSS has no
-/// salt where `salted` is false, so that a fuzz input alone fixes it.
+/// salt where `salted` is false.
 fn rsa_sign(key: usize, sign: usize, salted: bool, message: &[u8]) -> Vec<u8> {
     use rsa::{PssSaltLength::Custom, SigningAlgorithm, sign};
     let salts = if salted { [32, 48, 64] } else { [0; 3] };
@@ -1062,11 +1062,10 @@ fn rsa_random(run: &mut Run) {
         );
         return;
     }
-    let salted = !run.fuzzing();
     // Half the time under the scheme that makes what the algorithm accepts.
     let sign = signs(algorithm).filter(|_| run.rng.below(2) == 0);
     let sign = sign.unwrap_or_else(|| run.rng.below(6));
-    let signature = mangle(run, rsa_sign(i, sign, salted, &message));
+    let signature = mangle(run, rsa_sign(i, sign, true, &message));
     let public = KEYS[i].public_key();
     let key = match run.rng.below(3) {
         0 => Public::Pkcs1(mangle(run, public.as_ref().to_vec())),

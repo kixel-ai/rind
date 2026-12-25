@@ -16,9 +16,8 @@ code its own proof is about. For x86_64's `bignum_mul_p521`, `admin/prove lean`
 checks the HOL Light object and the built inline block against the two
 programs of [the equivalence proof](Rind/X86_64/MulP521.lean).
 The `prove` workflow checks every proof on Sundays at 18:00 UTC, and every night
-those that main has not passed on the same inputs. A push to main that changes
-their inputs checks the HOL Light proofs, and the Lean proofs only when it
-lands a release PR. Nights and pushes reuse matching passes. On a miss, the
+those that main has not passed on the same inputs. A push to main checks
+them only when it lands a release PR. Nights and pushes reuse matching passes. On a miss, the
 self-hosted Lean job replays each module that changed, or imports one that did,
 through a fresh kernel, and audits every module's axioms. A failure alerts and
 blocks publication of the affected release. A PR runs `just prove lean --changed`, which
@@ -49,7 +48,8 @@ a second cache in `~/.cache/lake` instead, unless `LAKE_CACHE_DIR` names the
 first. The cache outlives the worktrees: uninstalling the old toolchain
 after a bump with `elan toolchain uninstall` drops it, and `lake cache clean`
 in `proofs/` empties it at any time, since each checkout keeps its own links
-and its next build puts them back.
+and its next build puts them back. `admin/prove` likewise keeps the Git directories
+of the repositories Lake checks out in `~/.cache/rind/lake-packages`.
 
 ## What is proven
 

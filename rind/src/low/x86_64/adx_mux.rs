@@ -104,7 +104,6 @@ pub(crate) fn edwards25519_msm(
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(super) mod tests {
     use super::super::*;
 

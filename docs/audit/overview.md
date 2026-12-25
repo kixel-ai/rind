@@ -201,19 +201,13 @@ establishes, and what it does not:
   wasm runs none, since aws-lc does not build
   for it.
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
-  replayed on every tier and against the portable backend. Coverage does
-  not measure what fuzzing reaches.
-  [OSS-Fuzz](/quest/m2/confidence/oss-fuzz.md) is not running yet.
-- **Lean spec fuzzing** runs the compiled specs and rind on the same
-  generated cases, independently of assembly that rind shares with
-  aws-lc-rs. A disagreement can expose a bug in either implementation.
-  The weekly job runs the native x86_64 backend and checks results and
-  refusal verdicts. See [TESTING.md](../../TESTING.md#lean-spec-fuzzing).
-- **ctgrind** (`admin/ctgrind`, weekly, in release and debug builds, armv7's
-  included) runs the unit tests under valgrind, failing on a branch or address
-  that depends on a marked secret. It sees only the paths the tests take,
-  with the secrets they mark; it cannot run AVX-512, VAES, the SHA
-  extensions, or ARM's crypto extension and SHA3; and it sees no
+  replayed on every tier and against the portable backend.
+  [OSS-Fuzz](https://github.com/google/oss-fuzz/pull/16607) is not running yet.
+- **ctgrind** (`admin/ctgrind`, weekly, in release builds, and in debug builds on
+  armv7 and the portable backend) runs the unit tests under valgrind, failing on
+  a branch or address that depends on a marked secret. It sees only the paths
+  the tests take, with the secrets they mark; it cannot run AVX-512, VAES, the
+  SHA extensions, or ARM's crypto extension and SHA3; and it sees no
   variable-time instruction.
 - **`admin/ct-sde` and `admin/ct-qemu`** compare execution traces of the
   code valgrind cannot run under two secrets, so they see only a difference
@@ -250,10 +244,46 @@ establishes, and what it does not:
   time from the traces requires data-independent instruction timing.
   [TESTING.md](../../TESTING.md#primitives) lists the separate BINSEC checks
   of the Rust wrappers by primitive.
-- **The Marvin timing test** (`admin/timing`, weekly on GitHub's runners) runs
-  the Marvin toolkit against RSA-OAEP decryption. It is statistical, on shared
-  hardware, and times nothing else: rind runs no dudect, whose noise on
+- **The Marvin timing test** (`admin/timing`, by hand on a quiet host) runs
+  the Marvin toolkit against RSA-OAEP decryption. It is statistical and times
+  nothing else: rind schedules no dudect, whose noise on
   shared runners outweighed what the constant-time checks above leave.
+  `admin/timing dudect` runs it by hand, on dedicated cores.
+
+  It has run once: the contributor
+  [steelhead99x](https://github.com/steelhead99x) timed rind at
+  [`2fdf3054`](https://github.com/kixel-ai/rind/commit/2fdf30546bc4b43d18f0d424c6d8843e0b93ecdb),
+  with this test added, on 2026-12-24, on their own AMD Ryzen AI 9 HX 470 under
+  Linux 6.12. We have not repeated it. It used one Zen 5 core and one Zen 5c
+  core, each reserved with its SMT sibling idle. No case and no control crossed dudect's threshold of 4.5,
+  and the planted leak was found every time. A clean result on this one CPU
+  guarantees nothing for any other, or for code changed since. Each cell gives
+  |t| in the case's two runs, then the highest |t| of its four A/A controls,
+  where both classes are the same secret:
+
+  | Case | Zen 5, x86_64 | Zen 5c, x86_64 | Zen 5, portable | Zen 5c, portable |
+  |---|---|---|---|---|
+  | `aes-128-gcm/seal-1347` | 2.30, 0.98 (2.01) | 1.18, 2.12 (2.50) | 1.93, 1.72 (2.29) | 2.76, 1.08 (2.59) |
+  | `aes-128-gcm/open-1347` | 1.87, 2.79 (1.86) | 1.73, 1.60 (2.18) | 2.29, 3.83 (1.95) | 1.71, 1.60 (2.16) |
+  | `aes-128-gcm/seal-9216` | 2.11, 3.03 (2.16) | 1.45, 1.58 (1.87) | 2.74, 1.68 (2.18) | 1.43, 2.59 (2.61) |
+  | `aes-128-gcm/open-9216` | 2.04, 1.82 (2.09) | 1.97, 2.73 (2.27) | 2.28, 2.25 (3.40) | 1.51, 2.52 (2.09) |
+  | `aes-256-gcm/seal-1347` | 1.57, 1.77 (1.76) | 2.68, 1.07 (1.40) | 1.77, 1.45 (2.34) | 1.89, 2.80 (2.47) |
+  | `aes-256-gcm/open-1347` | 1.07, 1.05 (2.75) | 1.71, 2.21 (2.54) | 1.57, 1.78 (2.34) | 3.09, 1.56 (3.33) |
+  | `aes-256-gcm/seal-9216` | 1.74, 2.44 (2.48) | 1.85, 1.59 (3.13) | 1.73, 1.44 (2.52) | 2.23, 2.00 (2.24) |
+  | `aes-256-gcm/open-9216` | 1.23, 2.31 (2.26) | 1.32, 2.07 (2.61) | 1.43, 2.05 (3.13) | 4.18, 1.63 (2.13) |
+  | `chacha20-poly1305/open-1347` | 2.44, 1.67 (1.89) | 2.93, 1.22 (2.90) | 1.89, 2.17 (2.05) | 2.22, 2.78 (2.14) |
+  | `x25519/agree` | 1.50, 1.69 (2.75) | 3.26, 2.93 (2.83) | 2.02, 1.50 (2.48) | 1.50, 2.62 (2.70) |
+  | `ed25519/sign` | 2.25, 1.84 (3.33) | 1.81, 1.88 (2.35) | 2.75, 1.62 (2.54) | 1.53, 2.08 (2.78) |
+  | `rsa-2048/sign` | 2.19, 1.24 (2.66) | 2.82, 2.07 (2.92) | 2.79, 1.98 (2.77) | 1.99, 1.00 (2.28) |
+  | `ml-kem-768/decapsulate-ciphertext` | 2.41, 1.75 (2.82) | 2.52, 1.60 (3.14) | 3.06, 1.98 (2.12) | 3.39, 1.54 (3.00) |
+  | `ml-kem-768/decapsulate-z` | 1.77, 2.37 (2.16) | 3.46, 1.53 (2.95) | 1.51, 1.41 (2.30) | 2.19, 1.96 (2.36) |
+
+  The x86_64 columns take the VAES and IFMA paths that
+  `rind-timing/src/cases.rs` names. They also ran Marvin's RSA-OAEP test at
+  2048, 3072 and 4096 bits on the same two cores. It reported no side channel:
+  its lowest Friedman p-value was 0.024, and it reports one below 0.00001. That
+  test is coarse here, with 95% intervals on the mean difference as wide as
+  ±0.24 µs.
 - **Proofs**: s2n-bignum's, HACL\*'s, Vale's, fiat-crypto's, and
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
@@ -320,36 +350,17 @@ establishes, and what it does not:
 - **Miri**, weekly, runs the portable backend's unit tests on x86_64,
   big-endian s390x, and 32-bit i686, failing on undefined behavior. It runs
   no assembly, and skips the slow tests `sh/miri.sh` lists.
-- **Kani**, daily in `kani` on x86_64 Linux, model-checks the `#[kani::proof]`
-  harnesses beside the ASN.1 reader, PKCS#1, PKCS#8, SEC 1, SPKI, the
-  RSA, X25519, Ed25519, HPKE, and ECDSA key loaders, ECDSA's
-  DER signatures, and the ML-KEM and X-Wing ciphertexts HPKE takes, on the
-  portable backend:
-  no panic, overflow, or out-of-bounds index on any input up to each
-  harness's stated bound, which stops short of the curve and RSA arithmetic.
-  Planted bugs check that it catches each kind. Bounded, it supplements the
-  Lean `PanicFree` theorems, which stay the requirement, and proves nothing
-  past its bounds.
 - **Sanitizers**, nightly in `sanitizers`: AddressSanitizer and
   ThreadSanitizer run the native backends' tests,
   failing on an out-of-bounds or freed access or a data race in Rust code.
-- **Coverage** (`admin/coverage`, nightly on x86_64 and aarch64 Linux,
-  macOS, the portable backend, and armv7) fails on a published function no
-  test runs on any tier, under `cargo test`,
-  unless `admin/coverage.allow` says why, and on a file whose uncovered
-  regions, branches, or monomorphization gaps rise past
-  `admin/coverage.baseline`, which leaves out the regions and branches of
-  rind's backends (`rind/src/low/`), as they vary with the runner's CPU;
-  fuzzing doesn't count.
 - **Adapter fuzz targets**, for rind-rustls, rind-dimpl, and rind-str0m,
   feed a hostile peer's bytes and whole handshakes edited in flight, against
   upstream's aws-lc-rs provider. The other adapters have none.
 
 ## Where the checks are thinnest
 
-Built from TESTING.md's tables, ALGORITHMS.md's ✓ marks,
-`benchmarks/verified.toml`, and the nightly coverage gate's
-`admin/coverage.allow`. Every primitive has a differential test and vectors, but for
+Built from TESTING.md's tables, ALGORITHMS.md's [Sources](../../ALGORITHMS.md#sources), and
+`benchmarks/verified.toml`. Every primitive has a differential test and vectors, but for
 random bytes, which have neither, and the constant-time compare, which has
 no published vectors. These are the places where a check is weak, and what
 still reaches each.
@@ -357,7 +368,7 @@ still reaches each.
 Hand-written arithmetic no proof covers, by where it came from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
-  ✓, such as all of armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
+  proof of the routine, such as all of armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
   `vpaes_set_decrypt_key`, `vpaes_encrypt_key_to_bsaes`,
   `vpaes_decrypt_key_to_bsaes`, `vpaes_encrypt`, `vpaes_decrypt`,
   `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
@@ -454,12 +465,6 @@ Constant time is checked by no tool on:
 - the paths whose instructions BINSEC cannot decode and no proof covers,
   which ctgrind, `admin/ct-sde`, and `admin/ct-qemu` cover for one or two
   secrets.
-
-Functions no test runs: the nightly `coverage` workflow fails on a
-published function that no tier runs, unless `admin/coverage.allow` gives
-a reason. It allows the decryption keys' wipes that drop glue never
-reaches; error arms for failures no test can cause; and rind-rustls's error
-builder for a rustls without `std`, which no test builds.
 
 ## `unsafe`
 
