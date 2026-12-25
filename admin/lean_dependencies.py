@@ -1,13 +1,16 @@
 """Classify what each pinned theorem rests on, from the kernel replay's dependency graph."""
 
 from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
 import functools
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 from lean_axioms import STANDARD, load_allowed
@@ -22,10 +25,12 @@ from lean_foundations import (
     check_declared,
     check_inventory,
     computing_hand_model,
+    concerns,
     full_theorems,
     lean_path,
     lineages,
     of_environment,
+    pinned_upstream,
     quoted_axioms,
     reviewed_modules,
     signature,
@@ -142,6 +147,11 @@ def excluded(module):
     return unaudited_reason(f"proofs/{source_file(module)}")
 
 
+def upstream(module):
+    """Whether `module` is one of the libraries Lake pins that need no signature."""
+    return module[0] in UPSTREAM or module[0] in pinned_upstream()
+
+
 def trusted_declaration(module, name, kind, reviewed_modules, reviewed_axioms):
     """Whether an axiom, or a definition a statement rests on, is audited."""
     if kind == "axiom":
@@ -151,8 +161,37 @@ def trusted_declaration(module, name, kind, reviewed_modules, reviewed_axioms):
         # type, and admin/check-bv-lrat the certificate it names.
         return True
     if kind == "definition":
-        return module[0] in UPSTREAM or (module in reviewed_modules and not excluded(module))
+        return upstream(module) or (module in reviewed_modules and not excluded(module))
     raise ValueError(f"unknown declaration kind {kind}")
+
+
+# What starts the namespace that `declare_templates` gives each of Aeneas's
+# templates, inside its translation's own. No name of rind's holds a space.
+TEMPLATE = "aeneas "
+# The file of a replay's graphs that holds what those templates declare.
+TEMPLATES = "templates.declarations"
+
+# Where each kind of node `addNodes` in admin/kernel-replay.lean writes holds
+# the index of another, after its tag.
+NODE_CHILDREN = {"a": (0, 1), "l": (0, 1), "p": (0, 1), "t": (0, 1, 2), "j": (2,)}
+
+
+# What Lean calls the function it makes of a `match`. It numbers them after
+# whichever declaration needed each first, which every later one then names.
+MATCHER = re.compile(r"(match|_sparseCasesOn)_\d+")
+
+
+def shared(value, target):
+    """`value` as text that every target's copy shares, where `target` is the
+    one whose copy it is of. A mention of another target stays, since it would
+    mean something else here."""
+    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    if target:
+        module = target.capitalize()
+        text = text.replace(f'"rind","{target}"', '"rind","*"').replace(f'"Rind","{module}"', '"Rind","*"')
+        # Lean's own names for universes hold the module as text.
+        text = text.replace(f"._@.Rind.{module}.", "._@.Rind.*.")
+    return text
 
 
 class Graph:
@@ -178,7 +217,7 @@ class Graph:
     """
 
     def __init__(self, rows, reviewed_modules, reviewed_axioms, contents=(),
-                 reviews=HUMAN_REVIEWED_FOUNDATIONS, sources=ROOT / "proofs"):
+                 reviews=HUMAN_REVIEWED_FOUNDATIONS, sources=ROOT / "proofs", templates=()):
         self.reviewed_modules = reviewed_modules
         self.reviewed_axioms = reviewed_axioms
         self.reviews = reviews
@@ -192,7 +231,7 @@ class Graph:
             own = [first, last] if lines and not maker else None
             self.contents[tuple(parts)] = (tuple(owner), own, [tuple(n) for n in beside], content)
             self.shown[tuple(parts)] = lines and [first, last]
-        self.closures, self.records = {}, {}
+        self.closures, self.contained, self.records, self.stand_ins = {}, {}, {}, {}
         self.declarations = defaultdict(list)
         # What each pinned theorem's statement assumes and concludes.
         self.statements = {}
@@ -210,6 +249,15 @@ class Graph:
                 for dep in (*types, *bodies):
                     if dep not in self.declarations:
                         raise ValueError(f"missing dependency {dep}")
+        # Aeneas's own declarations of what it leaves to rind, by the
+        # declaration of rind's that `declare_templates` finds each stands for.
+        self.templates = defaultdict(list)
+        for owner, parts, read, *content in templates:
+            if (name := tuple(parts)) in self.contents or name in self.declarations:
+                raise ValueError(f"{format_name(name)} is a name for Aeneas's templates alone")
+            self.contents[name] = (tuple(owner), None, [], content)
+            if read:
+                self.templates[tuple(read)].append(name)
 
     def blockers(self, name, stated):
         """The unaudited modules or listed entries this declaration itself belongs to."""
@@ -249,21 +297,100 @@ class Graph:
         """Every described declaration `name`'s meaning rests on, itself
         included. The kernel checked the proofs, and rind's translated Rust is
         what a statement is about, so neither is followed, nor are toolchain
-        libraries, which Lake pins."""
+        libraries, which Lake pins. A proof is no part of it either. But what
+        its statement rests on is, and what a `match` does, wherever Lean keeps
+        the proof or the `match`."""
         if name not in self.closures:
-            found, todo = {name}, [name]
+            found, seen, todo = {name}, {name}, [name]
             while todo:
                 n = todo.pop()
                 deps = set(self.contents[n][2])
                 for _, kind, types, bodies in self.declarations[n]:
                     deps.update(types, () if kind == "theorem" else bodies)
-                for dep in deps - found:
-                    owners = [owner for owner, *_ in self.declarations[dep]]
-                    if not any(owner[0] in UPSTREAM or translated(owner) for owner in owners):
+                for dep in deps - seen:
+                    seen.add(dep)
+                    own = not self.is_proof(dep) and not any(upstream(owner) or translated(owner) for owner, *_ in self.declarations[dep])
+                    if own:
                         found.add(dep)
+                    if own or self.is_proof(dep) or self.is_matcher(dep):
                         todo.append(dep)
             self.closures[name] = found
         return self.closures[name]
+
+    def is_proof(self, name):
+        """Whether the replay describes `name` as a theorem."""
+        return name in self.contents and self.contents[name][3][0] == "theorem"
+
+    def is_matcher(self, name):
+        """Whether the replay describes `name` as what Lean made of a `match`,
+        and not as a declaration somebody wrote under such a name."""
+        if name not in self.contents or not MATCHER.fullmatch(str(name[-1])):
+            return False
+        _, lines, _, (kind, _) = self.contents[name]
+        return kind == "definition" and lines is None
+
+    def content(self, name, target):
+        """What one declaration's type and then its value say, as digests after
+        its universes, the same for every target's copy, where `target` is the
+        one whose copy is read. Lean names the side proofs and the matchers it
+        makes by number, after whichever declaration needed each first, so
+        neither counts by name. A proof counts by what it states, since the
+        kernel takes any proof of a statement for any other, and a matcher by
+        all it is."""
+        if (name, target) not in self.contained:
+            _, (levels, facts, nodes, terms) = self.contents[name][3]
+            digests = []
+            for tag, *parts in nodes:
+                if tag == "c" and (self.is_proof(made := tuple(parts[0])) or self.is_matcher(made)):
+                    tag, parts = "made", [self.meaning(made, target), parts[1]]
+                for i in NODE_CHILDREN.get(tag, ()):
+                    parts[i] = digests[parts[i]]
+                digests.append(checksum(shared([tag, *parts], target)))
+            self.contained[name, target] = shared([levels, facts], target), [digests[t] for t in terms]
+        return self.contained[name, target]
+
+    def meaning(self, name, target):
+        """A digest of what one declaration says, as `content` reads it."""
+        return checksum([self.contents[name][3][0], *self.content(name, target)])
+
+    def stand_in(self, name):
+        """Whether `name` is an `opaque` that says only that some value has its
+        type, and that type is the one Aeneas gives what it stands for: no
+        proof can assume more of it, so it needs no signature. Fails where no
+        template of this run's own translations declares it, where any that does
+        gives another type, where its type reaches a definition of rind's, and
+        where its value names one, or a proof, that its type does not."""
+        if name not in self.stand_ins:
+            declared = self.declarations[name]
+            _, _, types, bodies = declared[0]
+            self.stand_ins[name] = (
+                len(declared) == 1 and name in self.contents and self.contents[name][3][0] == "opaque"
+                and bool(self.templates[name])
+                and all(self.typed(t) == self.typed(name) for t in self.templates[name])
+                and all(owner[0] in UPSTREAM and kind == "definition" for n in bodies for owner, kind, _, _ in self.declarations[n])
+                and self.generated(types)
+            )
+        return self.stand_ins[name]
+
+    def typed(self, name):
+        """A declaration's universes and a digest of its type."""
+        universes, (type_, *_) = self.content(name, None)
+        return universes, type_
+
+    def generated(self, names):
+        """Whether all that `names` rest on is a pinned library's, Aeneas's
+        translation, or a stand-in for what that leaves out."""
+        seen, todo = set(names), list(names)
+        while todo:
+            for owner, kind, types, bodies in self.declarations[name := todo.pop()]:
+                if owner[0] in UPSTREAM:
+                    continue
+                if not (translated(owner) or kind == "theorem" or self.stand_in(name)):
+                    return False
+                deps = {*types, *(bodies if kind == "definition" else ())} - seen
+                seen |= deps
+                todo.extend(deps)
+        return True
 
     def unit(self, name):
         """The declaration a reader sees `name` in: the one whose source also
@@ -286,6 +413,10 @@ class Graph:
                 if not any(translated(module) for module, *_ in self.declarations[dep])}
         return unsignable(format_name(owner), format_name(name), kind, uses)
 
+    def key(self, name):
+        """What a signature calls a declaration."""
+        return f"{format_name(self.contents[name][0])}:{format_name(name)}"
+
     def record(self, name):
         """What the maintainer signs of a declaration, and its key: the digest
         and size of all it rests on, and its own source."""
@@ -293,19 +424,8 @@ class Graph:
             owner, _, _, (kind, _) = self.contents[name]
             closure = self.closure(name)
             target = name[1] if len(name) > 2 and name[0] == "rind" and name[1].capitalize() in TARGETS else None
-
-            def shared(value):
-                # One review covers every target's copy. A mention of another
-                # target stays, since it would mean something else here.
-                text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-                if target:
-                    module = target.capitalize()
-                    text = text.replace(f'"rind","{target}"', '"rind","*"').replace(f'"Rind","{module}"', '"Rind","*"')
-                    # Lean's own names for universes hold the module as text.
-                    text = text.replace(f"._@.Rind.{module}.", "._@.Rind.*.")
-                return text
-
-            signed = sorted(shared([n, self.contents[n][3]]) for n in closure)
+            # The meaning of what names a matcher holds the matcher's.
+            signed = sorted(shared([n, self.meaning(n, target)], target) for n in closure if n == name or not self.is_matcher(n))
             source = source_text(self.sources, owner, self.shown[name])
             # No Lean term holds what an upstream theorem's axiom speaks for: its
             # Rust, and the theorem, which a quoted axiom's docstring states.
@@ -323,11 +443,13 @@ class Graph:
                 "source": source,
                 **({"rust": rust} if rust else {}),
             }
-            if refused := sorted({f"{format_name(self.contents[n][0])}: {why}" for n in closure if (why := self.unsignable(n))}):
+            if self.stand_in(name):
+                record["stand_in"] = True
+            elif refused := sorted({f"{format_name(self.contents[n][0])}: {why}" for n in closure if (why := self.unsignable(n))}):
                 record["refused"] = refused[0]
             elif not record["source"]:
                 record["refused"] = "a declaration with no source to read"
-            self.records[name] = (f"{format_name(owner)}:{format_name(name)}", record)
+            self.records[name] = (self.key(name), record)
         return self.records[name]
 
     def foundations(self, root):
@@ -335,8 +457,11 @@ class Graph:
         `root` counts: every axiom its proof uses and every definition its
         statement or theirs rests on. The kernel's own axioms, `bv_decide`'s
         certificates, which cake_lpr rechecks, toolchain libraries, vendored
-        upstream specs and translated Rust need none."""
-        found, seen, todo = {}, set(), [self.start(root)]
+        upstream specs and translated Rust need none. Nor does a matcher that
+        another record's digest holds, whose own text shows the `match`. A
+        `stand_in` is listed only so that an edit to it shows before the next
+        replay."""
+        found, matchers, seen, todo = set(), set(), set(), [self.start(root)]
         while todo:
             name, stated = node = todo.pop()
             if node in seen:
@@ -345,12 +470,24 @@ class Graph:
             todo.extend(self.successors(name, stated))
             for owner, kind, _, _ in self.declarations[name]:
                 if (kind == "axiom" and name not in STANDARD) or (kind == "definition" and stated):
-                    if not (owner[0] in UPSTREAM or translated(owner) or format_name(owner) in VENDORED_UPSTREAM):
+                    if not (upstream(owner) or translated(owner) or format_name(owner) in VENDORED_UPSTREAM):
                         if name not in self.contents:
                             raise ValueError(f"the replay describes no {format_name(name)}, which {format_name(root)} rests on")
-                        key, record = self.record(self.unit(name))
-                        found[key] = record
-        return found
+                        (matchers if self.is_matcher(name) else found).add(name)
+        found |= {n for n in matchers if not any(n in self.closure(self.unit(user)) for user in found)}
+        return dict(self.record(self.unit(name)) for name in found)
+
+    def signed(self):
+        """The record of each declaration a review names, in every copy, whether
+        or not a ✓ rests on it yet, and of each under it, whose own text an edit
+        can change."""
+        wanted = {any_target(r.key) for r in self.reviews}
+        named = {n for n in self.contents if any_target(self.key(n)) in wanted and self.unit(n) == n
+                 and any(concerns(r, *self.record(n)) for r in self.reviews)}
+        # What names a matcher shows it, and `check_vendored` pins what is vendored.
+        under = {self.unit(d) for n in named for d in self.closure(n)
+                 if not self.is_matcher(d) and format_name(self.contents[d][0]) not in VENDORED_UPSTREAM}
+        return dict(self.record(n) for n in named | under)
 
     def start(self, root):
         """A pinned theorem's statement and proof."""
@@ -572,21 +709,86 @@ def described(entries, reviews=HUMAN_REVIEWED_FOUNDATIONS):
 
 def replay_groups(directory, reviewed_modules, reviewed_axioms, reviews=HUMAN_REVIEWED_FOUNDATIONS, sources=ROOT / "proofs"):
     """Yield each replay group's graph. Groups reuse names, so never mix them."""
+    def rows(path):
+        return map(json.loads, path.read_text().splitlines() if path.exists() else [])
+
     for path in sorted(Path(directory).glob("*.jsonl")):
-        contents = path.with_suffix(".declarations")
-        rows = contents.read_text().splitlines() if contents.exists() else []
         with path.open() as stream:
-            yield Graph(map(json.loads, stream), reviewed_modules, reviewed_axioms, map(json.loads, rows), reviews, sources)
+            yield Graph(map(json.loads, stream), reviewed_modules, reviewed_axioms, rows(path.with_suffix(".declarations")),
+                        reviews, sources, rows(Path(directory) / TEMPLATES))
+
+
+def declare_templates(directory, translations, sources=ROOT / "proofs", env=os.environ):
+    """Write what Aeneas itself declares in place of each type and function
+    that `translations`, the directories it wrote in this run, leave to rind's
+    `*External.lean`, for `Graph.stand_in`: its `*External_Template.lean`, which
+    nothing imports, each compiled where its translation reads those names.
+    Each declaration goes with the one of rind's, in any of the replay's graphs
+    in `directory`, that its translation finds by that name: the first in its
+    namespace or one above."""
+    templates = [(t, sources / t.parent.relative_to(d) / "Types.lean")
+                 for d in sorted({Path(d) for d in translations}) for t in sorted(d.rglob("*External_Template.lean"))]
+    with tempfile.TemporaryDirectory() as built:
+        env = {**env, "LEAN_PATH": os.pathsep.join(filter(None, (built, env.get("LEAN_PATH"))))}
+
+        def declare(at):
+            template, types = templates[at]
+            header, *declarations = re.split(r"(?m)^(?=/-- \[)", template.read_text())
+            scope, opened = re.search(r"(?m)^namespace (\S+)\n(open .*\n)?", types.read_text()).groups()
+            # The types' template imports nothing that declares a sibling's namespace.
+            if "FunsExternal" not in template.name:
+                opened = None
+            # One that names what only a hand-written module declares keeps an
+            # error in its type, which then matches none.
+            text = "#guard_msgs (drop all) in\n".join([f"{header}namespace {scope}.«{TEMPLATE}{at}»\n{opened or ''}", *declarations])
+            source = Path(built) / f"Template{at}.lean"
+            source.write_text(text)
+            subprocess.run(["lean", f"--root={built}", "-o", source.with_suffix(".olean"), source], cwd=sources, env=env, check=True)
+            return len(re.findall(r"(?m)^axiom\b", text))
+
+        with ThreadPoolExecutor(min(8, os.cpu_count())) as pool:
+            declared = sum(pool.map(declare, range(len(templates))))
+        out = Path(built) / TEMPLATES
+        subprocess.run(["lean", "--run", ROOT / "admin/kernel-replay.lean", f"--describe-only={out}",
+                        *(f"Template{at}" for at in range(len(templates)))], cwd=sources, env=env, check=True)
+        rows = [json.loads(row) for row in out.read_text().splitlines()]
+    ours = {tuple(json.loads(row)[1]) for path in Path(directory).glob("*.jsonl") for row in path.open()}
+
+    def read(name):
+        at = next(i for i, part in enumerate(name) if str(part).startswith(TEMPLATE))
+        return next((n for i in range(at, -1, -1) if (n := (*name[:i], *name[at + 1:])) in ours), None)
+
+    if (found := sum(kind == "axiom" for *_, kind, _ in rows)) != declared:
+        raise ValueError(f"read {found} of the {declared} declarations in Aeneas's templates")
+    (Path(directory) / TEMPLATES).write_text("".join(
+        json.dumps([owner, name, read(name) if kind == "axiom" else None, kind, content]) + "\n"
+        for owner, name, _, _, kind, content in rows))
+
+
+def add_records(found, records):
+    """Collect the records another replay group gives."""
+    for key, record in records.items():
+        if found.setdefault(key, record) != record:
+            raise ValueError(f"two replay groups disagree on {key}")
 
 
 def add_foundations(found, graph, theorems):
     """Collect each theorem's foundations from another group that replays it."""
     for theorem in theorems:
         if (name := tuple(theorem.split("."))) in graph.declarations:
-            records = found.setdefault(theorem, {})
-            for key, record in graph.foundations(name).items():
-                if records.setdefault(key, record) != record:
-                    raise ValueError(f"two replay groups disagree on {key}")
+            add_records(found.setdefault(theorem, {}), graph.foundations(name))
+
+
+# The evidence of a declaration under no signature that precedes its ✓.
+UNSIGNED = {"blockers": [], "assumes": [], "foundations": {}}
+
+
+def signed_ahead(records, evidence):
+    """The evidence of each declaration signed, or under one that is, that none
+    of `evidence`'s theorems lists: itself, under its own key, whose colon no
+    theorem's name holds."""
+    listed = {k for e in evidence.values() for k in e.get("foundations", ())}
+    return {k: UNSIGNED | {"foundations": {k: r}} for k, r in records.items() if k not in listed}
 
 
 def foundations_of(graphs, theorems):
@@ -604,12 +806,14 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
     """What each pinned theorem rests on: its unaudited `blockers`, and the
     requirements its statement `assumes`, plus the modules whose definitions
     those statements name. Those in `signing` also list the `foundations` the
-    maintainer must sign. `declared` collects every (module, name) replayed,
+    maintainer must sign, and what is signed before any of them needs it, with
+    all under that, is there by its own key (`signed_ahead`). `declared` collects every (module, name) replayed,
     and `owners` the modules that prove each theorem."""
     wanted = {tuple(n.split(".")): n for n in roots}
-    blockers, statements, stated_modules, foundations = {}, {}, set(), {}
+    blockers, statements, stated_modules, foundations, signed = {}, {}, set(), {}, {}
     for graph in replay_groups(directory, reviewed_modules, reviewed_axioms, reviews, sources):
         add_foundations(foundations, graph, signing)
+        add_records(signed, graph.signed())
         here = sorted(wanted.keys() & graph.declarations.keys())
         found, stated = graph.classify(here)
         stated_modules |= stated
@@ -636,7 +840,7 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
         }
         for root in sorted(roots)
     }
-    return evidence, stated_modules
+    return evidence | signed_ahead(signed, evidence), stated_modules
 
 
 def unconditional(statements):
@@ -984,7 +1188,7 @@ INPUT_PATHSPECS = (
     "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
     "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/s2n_fork.py", "admin/proof-quotes",
     "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/assembly-wrapper-bindings",
-    "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/dalek-closure", "admin/vg-*",
+    "admin/wrapper-abi", "admin/drop-glue*", "admin/kraken-objects", "admin/linked-words", "admin/aarch64-words", "admin/dalek-closure", "admin/vg-*",
     "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
     *(f":(exclude){doc}" for doc in PROOF_DOCS),
 )
@@ -1031,13 +1235,14 @@ def load_summary(text, shown):
         or summary.get("checksum") != checksum([inputs, evidence, *([records] if records else [])])
         or not all(map(valid_evidence, evidence.values()))
         or not all(map(valid_record, records.values()))
-        or {k for e in evidence.values() for k in e.get("foundations", [])} != records.keys()
+        or not records.keys() >= {k for e in evidence.values() for k in e.get("foundations", [])}
     ):
         raise ValueError(f"{shown}: invalid Lean evidence. Restore main's copy, and `just prove lean --changed` writes the right one")
-    return inputs, {
+    evidence = {
         name: e | {"foundations": {k: records[k] for k in e["foundations"]}} if "foundations" in e else e
         for name, e in evidence.items()
     }
+    return inputs, evidence | signed_ahead(records, evidence)
 
 
 def read_summary(roots, *, check_inputs=True, path=None):
@@ -1050,9 +1255,9 @@ def read_summary(roots, *, check_inputs=True, path=None):
     """
     path = SUMMARY if path is None else path
     inputs, evidence = load_summary(path.read_text(), path)
-    if evidence.keys() != roots:
+    if (theorems := {name for name in evidence if ":" not in name}) != roots:
         raise ValueError(f"{path}: invalid Lean evidence: benchmarks/verified.toml pins other theorems, such as "
-                         f"{min(evidence.keys() ^ roots)}. `just prove lean --changed` writes the right file")
+                         f"{min(theorems ^ roots)}. `just prove lean --changed` writes the right file")
     if check_inputs and inputs != input_digest(roots):
         raise ValueError(f"{path}: stale Lean evidence, proof inputs differ from this checkout. Run admin/prove lean")
     return evidence
@@ -1078,9 +1283,9 @@ def valid_evidence(e):
 def valid_record(r):
     """Whether a foundation's record has the shape `Graph.record` writes."""
     return (
-        isinstance(r, dict) and r.keys() - {"original", "refused", "rust"} == {"axiom", "lines", "sha256", "source"}
+        isinstance(r, dict) and r.keys() - {"original", "refused", "rust", "stand_in"} == {"axiom", "lines", "sha256", "source"}
         and isinstance(r["axiom"], bool) and type(r["lines"]) is int and isinstance(r["source"], str)
-        and isinstance(r.get("refused", ""), str)
+        and isinstance(r.get("refused", ""), str) and r.get("stand_in", True) is True
         and all(isinstance(d, str) and re.fullmatch(r"[0-9a-f]{64}", d) for d in (r["sha256"], r.get("rust", "0" * 64), r.get("original", "0" * 64)))
     )
 
@@ -1111,9 +1316,10 @@ def untargeted_unused(declared):
 
 def summary_text(inputs, evidence):
     """The summary's JSON, one theorem or foundation a line, so a refresh shows
-    which changed. Theorems share foundations, so each is written once."""
+    which changed. Theorems share foundations, so each is written once, and one
+    that no theorem lists is `signed_ahead`."""
     records = {k: r for e in evidence.values() for k, r in e.get("foundations", {}).items()}
-    evidence = {n: e | {"foundations": sorted(e["foundations"])} if "foundations" in e else e for n, e in evidence.items()}
+    evidence = {n: e | {"foundations": sorted(e["foundations"])} if "foundations" in e else e for n, e in evidence.items() if n not in records}
 
     def section(title, rows):
         lines = ",\n".join(f"    {json.dumps(name)}: {json.dumps(row, sort_keys=True)}" for name, row in sorted(rows.items()))
@@ -1164,7 +1370,8 @@ def changes_to(old, new):
         for r in named(e["assumes"]):
             within = f", within {', '.join(r['within'])}" if "within" in r else ""
             lines.add(f"assumes {r['assumption']}, proven by {', '.join(r['by']) or 'nothing'}{within}")
-        return lines | {f"foundations {k} {r['sha256']}" for k, r in e.get("foundations", {}).items()}
+        return lines | {f"foundations {k} {r['sha256']}{', a stand-in' if 'stand_in' in r else ''}"
+                        for k, r in e.get("foundations", {}).items()}
 
     lost, gained = facts(old) - facts(new), facts(new) - facts(old)
     fields = [f for f in ("assumes", "foundations") if old.get(f) != new.get(f)]
@@ -1177,7 +1384,7 @@ def reaches(name, old, new, owners, affected):
     """Whether a change to the modules `affected` can be why a theorem's
     evidence differs from the committed. What it rests on, and what it assumes,
     are up to what its own module imports, and who proves that to the provers'."""
-    if old is None or new is None or owners[name] & affected or old.get("foundations") != new.get("foundations"):
+    if old is None or new is None or old.get("foundations") != new.get("foundations") or owners[name] & affected:
         return True
     proofs = [{(r["assumption"], p) for r in named(e["assumes"]) for p in r["by"]} for e in (old, new)]
     return any(p not in owners or owners[p] & affected for _, p in proofs[0] ^ proofs[1])
@@ -1204,8 +1411,8 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None):
     a change to the modules `affected`, or, given none, to what classifies them,
     which also answers for a ✓ that the verdicts, right or not, do not bear out."""
     inputs, committed = load_summary(SUMMARY.read_text(), SUMMARY)
-    differing = {t: (committed.get(t), evidence.get(t)) for t in sorted(committed.keys() | evidence.keys())
-                 if committed.get(t) != evidence.get(t)}
+    differing = {t: tuple(e.get(t, UNSIGNED if ":" in t else None) for e in (committed, evidence))
+                 for t in sorted(committed.keys() | evidence.keys()) if committed.get(t) != evidence.get(t)}
     marks = list(moved_marks(entries, committed, evidence))
     for mark in marks:
         print(f"\nneeds the maintainer: benchmarks/verified.toml {mark}", file=sys.stderr)
@@ -1281,6 +1488,11 @@ if __name__ == "__main__":
         print(*sorted(described(entries)), sep="\n")
         sys.exit()
     argv = sys.argv[1:]
+    if argv and argv[0] == "--templates":
+        if len(argv) != 2:
+            sys.exit("--templates requires a dependencies directory")
+        declare_templates(argv[1], [ROOT / line for line in (ROOT / ".tmp/prove/aeneas-wrote").read_text().splitlines()])
+        sys.exit()
     if argv and argv[0] == "--foundations":
         # What to sign for some theorems, by default each a ✓ rests on.
         if len(argv) < 2:
@@ -1300,7 +1512,7 @@ if __name__ == "__main__":
         else:
             for key in sorted(records):
                 r = records[key]
-                print(f"{r['sha256']} {r['lines']:4} {key} {missing.get(key, 'is signed')}")
+                print(f"{r['sha256']} {r['lines']:4} {key} {missing.get(key, 'needs none' if 'stand_in' in r else 'is signed')}")
             print(f"{len(missing)} of {len(records)} foundations unsigned", file=sys.stderr)
         sys.exit()
     if argv and argv[0] == "--reach":

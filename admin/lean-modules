@@ -83,6 +83,8 @@ CACHE_INVARIANTS = {
     for name in ("MlDsaVerify", "P256Ecdsa", "P384Ecdsa", "P384Signature", "P521Ecdsa", "P521Signature")
 }
 TARGET = re.compile(r"^Rind\.(?:Aarch64|Armv7|Portable|Mcu)\.")
+# The markers whose lines `admin/prove` uncomments in each target's copies.
+MARKERS = {"Aarch64": "aarch64", "Armv7": "armv7|portable", "Portable": "portable", "Mcu": "portable|mcu"}
 
 
 def opened(source):
@@ -149,7 +151,8 @@ CHECKS = {
     # Any type's layout can reach the drop glue.
     "isa": Check(
         RELEASE + r"|rind-tests/tests/zeroing\.rs"
-        r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|linked-words|test-rust-mask|prove-bytes)|proofs/hol-light/objects\.txt"
+        r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|kraken-objects|linked-words|aarch64-words|test-rust-mask|prove-bytes)|proofs/hol-light/objects\.txt"
+        r"|proofs/Rind/(Aarch64|X86_64)/Release/.*"
         r"|proofs/Drop(Check|Paths)\.lean",
         ("RindIsa.Main", "Cosim.WordsMain"),
         ("proofs/DropCheck.lean", "proofs/DropPaths.lean"),
@@ -190,11 +193,11 @@ CHECKS = {
     ),
     # What each pinned theorem rests on, which any affected module can change.
     # The paths are all else admin/lean_dependencies.py classifies them by, as
-    # admin/lean-verdicts-test checks.
+    # admin/lean-verdicts-test checks, and what lists Aeneas's output for it.
     "verdicts": Check(
         r"benchmarks/(verified\.toml|lean-proofs\.json)|admin/(kernel-replay\.lean|lean_(axioms|dependencies|foundations|source)\.py"
-        r"|s2n_fork\.py|lean-(copies|reviewed)|proof-quotes|hol-axioms(-x86_64|-aarch64)?\.toml)"
-        r"|proofs/allowed-axioms\.jsonl|thirdparty/s2n-bignum/RIND\.md"
+        r"|s2n_fork\.py|lean-(copies|reviewed)|translation-cache\.sh|proof-quotes|hol-axioms(-x86_64|-aarch64)?\.toml)"
+        r"|proofs/(allowed-axioms\.jsonl|lake-manifest\.json)|thirdparty/s2n-bignum/RIND\.md"
     ),
 }
 # Lean inputs beyond lean_dependencies.INPUT_PATHSPECS, which the CI key hashes.
@@ -206,7 +209,7 @@ MORE_INPUTS = (
 # `just ci` or a push to main checks them, or the lines `left` always holds cover them.
 COVERED = re.compile(
     r"admin/(import-(fiat|hacl|proof-quotes|vg-models)|proof-quotes|lean_kem_params\.py|lean-modules|ledger"
-    r"|check-hand-model-quotes|check-quote\.sh|translation-cache\.sh|tcb-allowlist|hol-axioms.*)"
+    r"|check-hand-model-quotes|check-quote\.sh|tcb-allowlist|hol-axioms.*)"
     r"|proofs/(hol-light|upstream-statements)/.*"
 )
 # A line of `Rind.CallBoundary`'s `exemptions`: a calling rule and its number of calls.
@@ -329,7 +332,7 @@ def affected(base, families):
             selected.update(families)
             checks.add("dalek")
     for path in changes:
-        if path in {"admin/prove", "admin/lean-copies", "admin/kernel-replay-cache.py", "admin/lean-translations", "proofs/lakefile.toml", "rind/build.rs"}:
+        if path in {"admin/prove", "admin/translation-cache.sh", "admin/lean-copies", "admin/kernel-replay-cache.py", "admin/lean-translations", "proofs/lakefile.toml", "rind/build.rs"}:
             selected.update(families)
             if path in {"admin/lean-copies", "admin/lean-translations"}:
                 handled.add(path)
@@ -447,7 +450,8 @@ def affected(base, families):
             for dep in copy_imports:
                 reverse[dep].add(copy)
             continue
-        for dep in sources[source]:
+        marked = MARKERS.get(copy_parts[1], "(?!)")
+        for dep in imports(re.sub(rf"^-- (?:{marked}): (?=.*\bimport )", "", texts(source), flags=re.M)):
             if dep.startswith(source_prefix + "."):
                 renamed = copy_prefix + dep[len(source_prefix):]
             else:
