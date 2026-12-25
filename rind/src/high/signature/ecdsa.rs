@@ -328,7 +328,6 @@ impl PartialEq for VerificationAlgorithm {
 
 impl Eq for VerificationAlgorithm {}
 
-#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 const fn ecdsa_verification(
     curve: CurveId,
     hash: HashId,
@@ -508,7 +507,6 @@ impl Drop for Scalar {
 
 /// Signs as `verification` verifies: checked when a static is compiled,
 /// never at run time.
-#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 const fn ecdsa_signing(verification: &'static VerificationAlgorithm) -> SigningAlgorithm {
     let ecdsa = verification.ecdsa;
     SigningAlgorithm {

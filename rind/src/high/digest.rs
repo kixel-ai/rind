@@ -488,7 +488,6 @@ impl fmt::Debug for Digest {
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

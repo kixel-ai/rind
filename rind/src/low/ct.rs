@@ -51,20 +51,17 @@ cfg_if::cfg_if! {
         use core::mem::size_of_val;
 
         #[inline]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn secret_slice<T>(v: &mut [T]) {
             classify(v.as_mut_ptr().cast(), size_of_val(v));
         }
 
         #[inline]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn public_slice<T>(v: &mut [T]) {
             declassify(v.as_mut_ptr().cast(), size_of_val(v));
         }
 
         #[inline]
         #[must_use]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn into_secret<T>(mut v: T) -> T {
             classify((&raw mut v).cast(), size_of_val(&v));
             v
@@ -72,7 +69,6 @@ cfg_if::cfg_if! {
 
         #[inline]
         #[must_use]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn into_public<T>(mut v: T) -> T {
             declassify((&raw mut v).cast(), size_of_val(&v));
             v
@@ -83,21 +79,17 @@ cfg_if::cfg_if! {
         // build the `cfg(test)` markers above), and that changes with every
         // caller.
         #[inline]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn secret_slice<T>(_v: &mut [T]) {}
 
         #[inline]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn public_slice<T>(_v: &mut [T]) {}
 
         #[inline]
         #[must_use]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn into_secret<T>(v: T) -> T { v }
 
         #[inline]
         #[must_use]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn into_public<T>(v: T) -> T { v }
     }
 }
@@ -146,7 +138,7 @@ cfg_if::cfg_if! {
     // rebuild it. `black_box` is only a best-effort hint, and works through
     // memory.
     if #[cfg(all(
-        not(any(miri, kani)),
+        not(miri),
         any(
             target_arch = "x86",
             target_arch = "x86_64",
@@ -191,7 +183,7 @@ cfg_if::cfg_if! {
         }
     } else {
         // WebAssembly's inline assembly is unstable, as PowerPC's is before
-        // Rust 1.95 (build.rs), and neither Miri nor Kani runs any.
+        // Rust 1.95 (build.rs), and Miri runs none.
         #[inline(always)]
         fn opaque_u32(v: u32) -> u32 {
             core::hint::black_box(v)
@@ -240,7 +232,6 @@ pub(crate) use wrapping::{wrapping_add, wrapping_mul, wrapping_sub};
 // twice in generated field code, including billions under armv7 emulation.
 // The callers measure the field operations that actually use them.
 #[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod wrapping {
     /// `x + y`, wrapping. This and [`wrapping_sub`] and [`wrapping_mul`] are for
     /// arithmetic proven never to overflow, such as fiat-crypto's: a debug

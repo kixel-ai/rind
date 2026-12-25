@@ -22,7 +22,6 @@ pub(crate) mod rsa;
 pub(crate) mod slh_dsa;
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests;
 
 /// The hash a signature algorithm applies to the message.

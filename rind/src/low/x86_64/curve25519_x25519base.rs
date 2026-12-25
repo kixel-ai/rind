@@ -8892,7 +8892,6 @@ pub(super) static curve25519_x25519base_constant: [u64; 6072] = [
 ];
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     if !(std::arch::is_x86_feature_detected!("adx") && std::arch::is_x86_feature_detected!("bmi2"))

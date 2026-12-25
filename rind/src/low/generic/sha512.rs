@@ -252,7 +252,6 @@ pub(super) static K: [u64; 80] = [
 ];
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use crate::low::ct;
     use crate::low::generic::{sha512, sha512_rolled};

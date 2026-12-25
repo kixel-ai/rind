@@ -542,7 +542,6 @@ aes_invert_kernel!(aes192_invert_asm, 13);
 aes_invert_kernel!(aes256_invert_asm, 15);
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::aes_ctr;

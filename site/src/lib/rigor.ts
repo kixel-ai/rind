@@ -138,7 +138,6 @@ const defense: Group[] = [
 			{ name: "RustCrypto", href: "https://github.com/RustCrypto", role: "independent oracles for most primitives" },
 			{ name: "libcrux", href: "https://github.com/cryspen/libcrux", role: "independent oracles for X25519, Ed25519 and P-256" },
 			{ name: "cargo-fuzz", href: "https://github.com/rust-fuzz/cargo-fuzz", role: "fuzzes each comparison weekly, then replays the corpus on every CPU tier" },
-			{ name: "Lean spec fuzzing", href: testing("lean-spec-fuzzing"), role: "fuzzes Rind against the executable Lean specifications" },
 		],
 	},
 	{

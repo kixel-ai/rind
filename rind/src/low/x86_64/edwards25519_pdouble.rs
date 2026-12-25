@@ -417,7 +417,6 @@ pub(crate) fn edwards25519_pdouble(p3: &mut [u64; 12], p1: &[u64; 12]) {
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     if !(std::arch::is_x86_feature_detected!("adx") && std::arch::is_x86_feature_detected!("bmi2"))

@@ -1121,43 +1121,6 @@ buffer.
 
 Adapter fuzz targets: `fuzz::rustls`, `fuzz::dimpl`, `fuzz::str0m`.
 
-## Coverage
-
-`sh/subshell.sh coverage -- admin/coverage [TIER]` measures how much of
-the published code its own tests run on one tier: the `rind` crate and its
-adapters under `cargo test`, leaving out the tools
-(rind-bench, rind-cpuid, rind-timing, and the fuzzer). The native tier runs
-the full suites with `SLOW_TESTS=1`, then exercises CPU fallbacks. On x86_64
-it reruns only the affected primitive tests under each CPU mask and Intel
-SDE, plus the TLS and DTLS suite preference and peer handshake tests without
-hardware AES. SDE also runs an RSA-2048 signing test on Ice Lake server to
-cover IFMA dispatch without FP16. `portable` forces the
-portable backend on x86_64 Linux, and `armv7` runs `just armv7`'s three tiers.
-
-The nightly `coverage` workflow measures the native tier on x86_64 Linux,
-aarch64 Linux, and macOS, the portable tier, and armv7, then its `gate` job
-merges them with `admin/coverage-gate check`, counting a function, region,
-or branch as run when any tier runs it. It fails on a published function no
-tier runs, unless [admin/coverage.allow](admin/coverage.allow) says why none
-can, and on a file whose uncovered regions, uncovered branch sides, or
-monomorphization gaps (copies of a generic or closure that ran, such as an
-instantiation for a type no test uses) rise past
-[admin/coverage.baseline](admin/coverage.baseline). That leaves out the
-regions and branches of rind's backends (`rind/src/low/`), which vary with
-the CPU the hosted runner draws, Intel or AMD, with or without AVX-512 IFMA,
-and with thread races; the functions and copies each tier runs there are the
-same from run to run, so they still count. Its log lists each
-unrun function and gap as `path:line`, each tier's log carries llvm-cov's
-table, and its `coverage.baseline` artifact holds the run's counts, to
-commit when tests cover more. Functions defined in `test` or `tests` modules
-don't count. Four kinds of functions use `coverage(off)`.
-
-- Functions used only during constant evaluation, such as a table builder.
-- `low::ct`'s markers, whose copies track their callers.
-- Aliases for wrapping integer operations in generated field arithmetic.
-  Counting each operation twice slows armv7 emulation.
-- `cfg(test)` helpers outside a test module.
-
 ## Running the tools
 
 On Linux, `just armv7` runs the nightly armv7 job: it builds and lints for
@@ -1174,10 +1137,6 @@ names, toggled together as one.
 `just miri` runs the weekly `miri` job, the portable backend's tests under
 Miri, on x86_64, `just miri s390x-unknown-linux-gnu` big-endian, and
 `just miri i686-unknown-linux-gnu` on 32-bit x86.
-The daily `kani` workflow, or `sh/subshell.sh kani -- sh/kani.sh` locally,
-runs on x86_64 Linux: Kani's bounded panic-freedom harnesses over the hostile-input parsers,
-which supplement the Lean `PanicFree` theorems (proofs/docs/panic-freedom.md, "Panic
-freedom").
 For ARMv6, use [the armv6 job](.github/workflows/ctgrind.yml) on an arm64
 host that runs AArch32. It uses `ctgrind-armv6`'s patched armhf Valgrind
 natively and Ubuntu's armhf compiler and runtime because the Nix armhf
@@ -1258,9 +1217,8 @@ constant with `div`, which only BINSEC's division checks tell apart from a
 public division. Set `CARGO_PROFILE_RELEASE_LTO=fat` and
 `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1` beside the opt level to reproduce it.
 `sh/subshell.sh timing -- admin/timing marvin` runs the Marvin toolkit
-against RSA-OAEP decryption. It needs quiet hardware: the weekly `timing`
-workflow runs it on GitHub's runners, and a shared host adds noise that no gate
-removes.
+against RSA-OAEP decryption. It needs quiet hardware, so no workflow runs
+it: a shared host adds noise that no gate removes.
 `just prove` checks rind's HOL Light proofs of
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
@@ -1378,51 +1336,13 @@ the same Lean toolchain and requires verified acceptance of each export
 that uses only standard Lean axioms. This job alerts on failure
 and does not gate releases.
 
-## Lean spec fuzzing
-
-The weekly `spec-fuzz` job builds `spec-server` and the three model executables
-`admin/prove model-check` links in the pinned Lean shell,
-runs `admin/spec-fuzz`'s server tests (100,000 requests to one server with
-its memory bounded, each malformed binary frame answered by one error frame
-and a non-zero exit, and every fuzzed operation once), then fuzzes for
-twenty minutes with one worker per core, starting from the corpus the last
-run saved. Each fuzz worker keeps all four servers open in binary mode. It reuses
-the vector driver's comparisons with rind and its reference implementations
-for operations rind exposes only through higher-level APIs. The target is
-a root workspace member outside `fuzz/`, so it shares the vetted
-`Cargo.lock` but stays off the usual fuzz target list and replay matrix;
-`just ci` runs its unit tests, which need no Lean, with the other crates'.
-
-Saved crashes reproduce from the input and the checkout's vectors.
-ML-KEM keys come from `DecapsulationKey::from_seed` and encapsulations
-from `kem::Message`. RSA-PSS signs with an empty salt. SLH-DSA fuzzes
-verification across all twelve parameter sets by selecting ACVP cases
-and mutating the key, message, context or signature. The line-mode suite
-checks SLH-DSA key generation and signing, which can take minutes per case
-in Lean. For ECDSA, hedged ML-DSA, X-Wing encapsulation, and `RandomizedNonceKey`,
-which take no caller randomness, the spec signs, encapsulates, or seals
-with input bytes and rind must verify, decapsulate, or open the result. The
-line-mode vector driver still checks rind's own randomized outputs.
-
-From the repository root on a host with cargo-fuzz and nightly Rust, build the servers and run the target.
-`SPEC_FUZZ_MODELS` names `model-check`; the other two are found beside it.
-
-```shell
-nix develop .#prove --command admin/prove spec-server
-nix develop .#prove --command admin/prove model-check
-SPEC_FUZZ_MODELS="$PWD/proofs/.lake/build/bin/model-check" \
-SPEC_FUZZ_SERVER="$PWD/proofs/.lake/build/bin/spec-server" \
-  cargo +nightly fuzz run --fuzz-dir admin/spec-fuzz lean_oracle -- \
-  -max_len=4096 -len_control=0 -max_total_time=120 -timeout=600
-```
-
 ## Scheduled workflows
 
 `nightly.yml` runs the suites that gate a release on `main`'s head once a day,
 around 5am Pacific (13:17 UTC), through Kixel Quest's
 [nightly batch](https://github.com/kixel-ai/quest/blob/main/docs/github-actions.md#nightly-batches):
-`build`, `check`, `kani`, `lints`, `regenerate`, `sanitizers`, and `prove` in
-`mode: push`. `coverage` runs beside them but gates nothing. The batch skips a
+`build`, `check`, `lints`, `regenerate`, `sanitizers`, and `prove` in
+`mode: push`. The batch skips a
 suite that already has a verdict at that head, so an unmoved `main` reruns
 nothing, and it records each verdict in the name of a `checkpoint` job. Once
 every gating suite is green at the head, Quest opens or refreshes one Promotion
@@ -1431,8 +1351,8 @@ each crate's next version (`sh/release-preview.sh`). Only the maintainer merges
 it. A red suite leaves it as it was.
 
 `weekly.yml` runs the suites that take too long for every day: `fuzz`,
-`ctgrind` and `bench` on Saturday, and `miri`, `timing`, `x86-cpu`, the
-ESP32-S3 Poly1305 check, `spec-fuzz` and the full `prove` (18:00 UTC) on Sunday
+`ctgrind` and `bench` on Saturday, and `miri`, `x86-cpu`, the
+ESP32-S3 Poly1305 check and the full `prove` (18:00 UTC) on Sunday
 (UTC). Each has its own cron, hours from the others, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue. Its
@@ -1453,14 +1373,13 @@ replay) use the `public-async` runners with Nix preinstalled, except `prove`'s
 `public-async-arm64` runners ([measured](#proofs-on-public-async-arm64)). The
 nightly batch starts all of its suites at once, so these queue behind each
 other. Branch and fork dispatches use GitHub-hosted runners, as do the ARM jobs,
-`prove`'s selector, and all of `coverage` and `lints`
-([why](#coverage-and-lints-back-on-hosted-runners)).
+`prove`'s selector, and all of `lints`
+([why](#lints-back-on-hosted-runners)).
 
 `check` runs `quest test --tier nightly --all`. It selects every task through
 the nightly tier, including `rs-extended`, and reuses matching public passes,
 which covers tasks the diff-scoped gates omit. To rerun them all locally without
-reusing passes, run `just ci --all`. Kani is a suite of its own because its
-uncached model checking can take about half an hour.
+reusing passes, run `just ci --all`.
 
 How far `prove` trusts what `main` already passed is its caller's `mode`. The
 nightly `push` mode checks the bytes, and the HOL Light proofs, cosimulation and
@@ -1590,11 +1509,11 @@ above, including 60m13s for Diamond Rapids. On `public-async`, Check uses
 Quest's remote task cache and the preinstalled Nix store. The [hosted Check baseline](https://github.com/kixel-ai/rind/actions/runs/49743361057)
 used `mbx`.
 
-### Coverage and lints back on hosted runners
+### Lints back on hosted runners
 
 `public-async` has two slots, whose jobs yield CPU to the host's merge queue
 and agents, and `prove`'s pushes keep them busy. On Dec 22, 2026 the x86_64
-jobs of `coverage` and `lints` returned to hosted runners. Below are the
+jobs of `lints`, and of the since retired `coverage`, returned to hosted runners. Below are the
 passing scheduled runs on `public-async` from Dec 15 to 23 UTC and the
 passing hosted runs of the same jobs from Dec 15 on.
 

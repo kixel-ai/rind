@@ -1066,9 +1066,9 @@ class Verified(unittest.TestCase):
                         with self.assertRaisesRegex(SystemExit, "does not match|no .*lean-proofs artifact"):
                             br.refresh_lean(None)
                         self.assertEqual(target.read_text(), "original")
-                # The proofs passed when rerun, though the batch's coverage failed.
+                # The proofs passed when rerun, though the batch's lints failed.
                 chosen = 8
-                jobs[8] += [("prove / lean", "success", 2), ("prove / vg", "skipped", 1), ("coverage / native", "failure", 1)]
+                jobs[8] += [("prove / lean", "success", 2), ("prove / vg", "skipped", 1), ("lints / clippy", "failure", 1)]
                 with mock.patch.dict(nightly, conclusion="failure"):
                     br.refresh_lean(None)
                 self.assertEqual(json.loads(target.read_text()), body)

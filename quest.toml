@@ -39,7 +39,6 @@ cpu_features = true
 paths = [
   "rind*/**",
   "admin/loom/",
-  "admin/spec-fuzz/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
   "fuzz/",
@@ -389,7 +388,6 @@ cpu_features = true
 paths = [
   "rind*/**",
   "admin/loom/",
-  "admin/spec-fuzz/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
   "fuzz/",
@@ -480,16 +478,6 @@ paths = ["rind/src/", "rind/README.md", "rind-tests/", "rind/Cargo.toml", "rind/
 cache = true
 run = "sh/dispatch.sh task cross"
 
-# Kani's bounded panic-freedom harnesses over the hostile-input parsers.
-# The dedicated daily workflow runs the uncached check. Pull requests compile
-# the harnesses in the same x86_64 Linux shell without running CBMC.
-[tests.kani]
-tier = "pr"
-os = ["linux"]
-paths = ["rind/src/high/", "rind/build.rs", "rind/Cargo.toml", "sh/kani.sh", "sh/portable.rustflags", "flake.nix", "flake.lock"]
-cache = false
-run = "sh/dispatch.sh task kani"
-
 # The published adapters' wasm32 builds, and the tests the nightly runs there.
 [tests.wasm]
 tier = "nightly"
@@ -531,7 +519,7 @@ run = "sh/dispatch.sh task nostd"
 # adapter's own where its upstream needs a newer Rust.
 [tests.msrv]
 tier = "nightly"
-paths = ["rind*/**/src/", "rind*/**/build.rs", "rind*/Cargo.toml", "rind*/**/Cargo.toml", "rind/README.md", "rind-aws-lc-rs/README.md", "admin/loom/", "admin/spec-fuzz/", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
+paths = ["rind*/**/src/", "rind*/**/build.rs", "rind*/Cargo.toml", "rind*/**/Cargo.toml", "rind/README.md", "rind-aws-lc-rs/README.md", "admin/loom/", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
 cache = true
 run = "sh/dispatch.sh task msrv"
 

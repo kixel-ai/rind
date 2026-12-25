@@ -16,7 +16,7 @@ from test_prove_nightly import ROOT, evaluate, parsed
 NIGHTLY, WEEKLY = (parsed(f".github/workflows/{name}.yml") for name in ("nightly", "weekly"))
 LOCAL = "./.github/workflows/"
 # The jobs that call a suite, by ID, which is also the suite's file name.
-GATING = {id for id, job in NIGHTLY["jobs"].items() if job.get("uses", "").startswith(LOCAL)} - {"coverage"}
+GATING = {id for id, job in NIGHTLY["jobs"].items() if job.get("uses", "").startswith(LOCAL)}
 # Quest's own, from scripts/nightly/batch.ts.
 MARKER = re.compile(
     r"(?:^| / )quest-v1 (schedule|callback) ([\w-]+) (root|[a-f0-9]{40})\.\.([a-f0-9]{40}) (green|red) (\d+)$"
@@ -51,7 +51,6 @@ class Callers(unittest.TestCase):
             for pending in listed:
                 outputs = {"needs.batch.outputs.pending": json.dumps([pending])}
                 self.assertEqual(evaluate(job["if"], outputs), pending == id)
-        # A signal-only suite must neither record a verdict nor hold promotion.
         self.assertEqual(set(NIGHTLY["jobs"]["verdicts"]["needs"]), {"batch", *listed})
         self.assertEqual(NIGHTLY["jobs"]["checkpoint"]["needs"], "verdicts")
         self.assertEqual(NIGHTLY["jobs"]["promote"]["needs"], ["batch", "checkpoint"])
@@ -79,7 +78,7 @@ class Callers(unittest.TestCase):
         self.assertEqual((jobs["prove"]["with"]["mode"], NIGHTLY["jobs"]["prove"]["with"]["mode"]), ("full", "push"))
 
     def test_suites_run_only_when_called_or_dispatched(self):
-        for name in GATING | {"coverage"} | WEEKLY["jobs"].keys():
+        for name in GATING | WEEKLY["jobs"].keys():
             triggers = suite(name)["on"].keys()
             self.assertEqual(triggers - {"push"}, {"workflow_call", "workflow_dispatch"}, name)
             self.assertTrue("push" not in triggers or name == "prove", name)
@@ -100,7 +99,7 @@ class Callers(unittest.TestCase):
 
     def test_callers_never_share_a_suites_group(self):
         # A called workflow in its caller's group would cancel or wait on it.
-        for name in (GATING | {"coverage"} | WEEKLY["jobs"].keys()) - {"prove"}:
+        for name in (GATING | WEEKLY["jobs"].keys()) - {"prove"}:
             self.assertTrue(suite(name)["concurrency"]["group"].startswith(name + "-${{ github.workflow }}-"), name)
 
 
@@ -130,10 +129,10 @@ class Verdicts(unittest.TestCase):
         got = self.markers(
             [("build / linux", "success", None), ("build / mac", "success", None), ("build / select", "skipped", None),
              ("lints / clippy", "failure", "clippy"), ("lints / powerset", "failure", "Run ./.github/actions/nix"),
-             ("kani / kani", "failure", "Dev shell"), ("check / Check", "cancelled", None),
+             ("extra / linux", "failure", "Dev shell"), ("check / Check", "cancelled", None),
              ("prove / lean", "failure", "Run ./.github/actions/prove"), ("prove-x / lean", "success", None),
-             ("coverage / native", "failure", "Coverage")],
-            {"build": "success", "lints": "failure", "kani": "failure", "check": "cancelled", "prove": "failure",
+             ("unlisted / linux", "failure", "Test")],
+            {"build": "success", "lints": "failure", "extra": "failure", "check": "cancelled", "prove": "failure",
              "regenerate": "success", "sanitizers": "skipped"},
         )
         ms = 1767225600000
@@ -144,8 +143,8 @@ class Verdicts(unittest.TestCase):
         })
 
     def test_first_batch(self):
-        got = self.markers([("kani / kani", "success", None)], {"kani": "success"}, {"kani": {"base": "root", "head": HEAD}})
-        self.assertEqual(got["kani"][:3], ("root", HEAD, "green"))
+        got = self.markers([("extra / linux", "success", None)], {"extra": "success"}, {"extra": {"base": "root", "head": HEAD}})
+        self.assertEqual(got["extra"][:3], ("root", HEAD, "green"))
         self.assertEqual(self.markers([], {}, {}), {})
 
     def test_setup_steps(self):

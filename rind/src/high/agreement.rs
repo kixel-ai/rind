@@ -670,7 +670,6 @@ impl fmt::Debug for SharedSecret {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use std::collections::HashMap;
 

@@ -504,7 +504,6 @@ pub(crate) fn edwards25519_epdouble_alt(p3: &mut [u64; 16], p1: &[u64; 12]) {
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     crate::low::abi::call!(

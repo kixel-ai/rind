@@ -29,7 +29,6 @@ pub(crate) fn aes(key_len: usize) -> &'static Algorithm {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

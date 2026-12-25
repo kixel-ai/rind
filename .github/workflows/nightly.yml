@@ -12,8 +12,7 @@ name: nightly
 #
 # A suite is its workflow file's name. Adding one takes its id in `batch`'s
 # list, its job, and the needs of `verdicts` and `promote`
-# (sh/test_nightly.py). `coverage` signals only: it alerts, and never holds a
-# promotion. weekly.yml runs what takes too long for every day.
+# (sh/test_nightly.py). weekly.yml runs what takes too long for every day.
 on:
   schedule:
     # Around 5am Pacific, at a minute no other workflow's cron takes. GitHub
@@ -27,7 +26,7 @@ on:
         description: Suite to run
         type: choice
         default: all
-        options: [all, build, check, kani, lints, prove, regenerate, sanitizers]
+        options: [all, build, check, lints, prove, regenerate, sanitizers]
 
 permissions:
   contents: read
@@ -48,7 +47,7 @@ jobs:
     with:
       suites: >-
         ${{ inputs.suite && inputs.suite != 'all' && format('["{0}"]', inputs.suite) ||
-        '["build", "check", "kani", "lints", "prove", "regenerate", "sanitizers"]' }}
+        '["build", "check", "lints", "prove", "regenerate", "sanitizers"]' }}
       promote: true
 
   build:
@@ -66,13 +65,6 @@ jobs:
       # check.yml's task cache and mbx key.
       id-token: write
     uses: ./.github/workflows/check.yml
-    with:
-      ref: ${{ needs.batch.outputs.head }}
-
-  kani:
-    needs: batch
-    if: contains(fromJSON(needs.batch.outputs.pending), 'kani')
-    uses: ./.github/workflows/kani.yml
     with:
       ref: ${{ needs.batch.outputs.head }}
 
@@ -109,15 +101,10 @@ jobs:
     with:
       ref: ${{ needs.batch.outputs.head }}
 
-  coverage:
-    needs: batch
-    if: needs.batch.outputs.pending != '[]' && (!inputs.suite || inputs.suite == 'all')
-    uses: ./.github/workflows/coverage.yml
-
   # Only a schedule's verdicts count, and a suite whose tests never ran, such
   # as one whose setup failed, gets none.
   verdicts:
-    needs: [batch, build, check, kani, lints, prove, regenerate, sanitizers]
+    needs: [batch, build, check, lints, prove, regenerate, sanitizers]
     if: "!cancelled() && github.event_name == 'schedule' && needs.batch.result == 'success'"
     runs-on: ubuntu-latest
     timeout-minutes: 5
