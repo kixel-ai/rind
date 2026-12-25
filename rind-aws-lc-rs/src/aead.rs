@@ -4,6 +4,7 @@
 //! (`AES_128_GCM_SIV`, `AES_256_GCM_SIV`) and OpenSSH's ChaCha20-Poly1305
 //! (`chacha20_poly1305_openssh`).
 
+use alloc::vec::Vec;
 use core::fmt;
 use core::ops::RangeFrom;
 
@@ -482,17 +483,24 @@ impl LessSafeKey {
             tag_out.copy_from_slice(&tag.0);
             return Ok(());
         }
-        // Refused here, since `Sealer` would refuse `extra_in` only once
-        // `in_out` was sealed.
+        // Refused before the copy, so what the heap gets back is only ever
+        // ciphertext.
         if !self.algorithm.takes_message(in_out.len(), extra_in.len()) {
             return Err(error::Unspecified);
         }
-        let mut sealer = rind::aead::Sealer::new(&self.key, nonce.into_rind(), aad.as_ref())
-            .map_err(error::unspecified)?;
-        sealer.update(in_out).map_err(error::unspecified)?;
-        extra_out.copy_from_slice(extra_in);
-        sealer.update(extra_out).map_err(error::unspecified)?;
-        tag_out.copy_from_slice(sealer.finish().as_ref());
+        // Joined, since rind seals one buffer faster than `Sealer` seals two.
+        let mut joined = Vec::new();
+        let len = in_out.len().checked_add(extra_in.len());
+        joined
+            .try_reserve_exact(len.ok_or(error::Unspecified)?)
+            .map_err(|_| error::Unspecified)?;
+        joined.extend_from_slice(in_out);
+        joined.extend_from_slice(extra_in);
+        let tag = self.seal_in_place_separate_tag(nonce, aad, &mut joined)?;
+        let (sealed, extra_sealed) = joined.split_at(in_out.len());
+        in_out.copy_from_slice(sealed);
+        extra_out.copy_from_slice(extra_sealed);
+        tag_out.copy_from_slice(&tag.0);
         Ok(())
     }
 
