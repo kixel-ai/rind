@@ -371,7 +371,9 @@ paths = [
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
 # admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "proofs/lake-manifest.json", "admin/s2n_fork.py", "admin/hol-axioms*.toml"]
+inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "proofs/lake-manifest.json", "admin/s2n_fork.py", "admin/hol-axioms*.toml",
+  # admin/vg-bridges-test edits the committed call of `R² mod n` and its Rust.
+  "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgLinked.lean"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.license]

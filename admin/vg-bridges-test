@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Self-test of admin/vg-bridges' import guard over sources, without Lean."""
 
+import json
 import runpy
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 BRIDGES = runpy.run_path(str(ROOT / "admin/vg-bridges"))
@@ -57,6 +59,47 @@ class TestInterfaceImports(unittest.TestCase):
         for root in ("Rind.Aarch64.NoSuchRoot", "NoSuchTree.Abi"):
             with self.assertRaisesRegex(SystemExit, f"missing imports via {root}|no interface root {root}"):
                 BRIDGES["source_imports"](root)
+
+
+class TestReturned(unittest.TestCase):
+    """A call's `value` takes the integer that Rust declares its routine returns."""
+
+    SYMBOL = "vg_rsa_public_precompute"
+
+    def declaring(self, result):
+        """The generator over a tree whose routine's declaration ends as `result` says."""
+        tmp = self.enterContext(TemporaryDirectory(dir=ROOT / ".tmp"))
+        path = Path(tmp, "aarch64/vg", f"{self.SYMBOL}.rs")
+        path.parent.mkdir(parents=True)
+        source = (ROOT / "rind/src/low/aarch64/vg" / path.name).read_text()
+        self.assertEqual(source.count("scratch_len: usize) -> u32 {"), 1)
+        path.write_text(source.replace("scratch_len: usize) -> u32 {", f"scratch_len: usize){result} {{"))
+        return self.enterContext(patch.dict(BRIDGES["rsa_linkage"].__globals__, LOW=Path(tmp)))
+
+    def test_rust_gives_the_type(self):
+        value = "fun out (r : U32) => (decide (r = 1#u32), out.1)\n"
+        committed = (ROOT / "proofs/Rind/Aarch64/Generated/VgLinked.lean").read_text()
+        self.assertIn(value, committed)
+        self.assertIn(BRIDGES["rsa_linkage"]()[0], committed)
+        # The kernel then refuses the proof, which reads a `U32`.
+        self.declaring(" -> u64")
+        self.assertIn(value.replace("U32", "U64").replace("1#u32", "1#u64"), BRIDGES["rsa_linkage"]()[0])
+
+    def test_other_results_refused(self):
+        for result in ("", " -> bool", " -> i32", " -> (u32, u32)", " -> *const u32"):
+            with self.subTest(result=result), self.assertRaisesRegex(SystemExit, "which no `value` reads"):
+                self.declaring(result)
+                BRIDGES["rsa_linkage"]()
+
+    def test_rust_matches_the_contract(self):
+        """VG's contract gives the declaration that Rust must have."""
+        declared = BRIDGES["declaration"]("aarch64", self.SYMBOL)
+        row = dict(source=f"rind.vg.aarch64.{self.SYMBOL}", symbol=self.SYMBOL, rust=declared)
+        with self.assertRaisesRegex(SystemExit, "missing sources"):
+            BRIDGES["contracts"]([json.dumps(row)])
+        self.declaring(" -> u64")
+        with self.assertRaisesRegex(SystemExit, f"ABI mismatch for rind.vg.aarch64.{self.SYMBOL}"):
+            BRIDGES["contracts"]([json.dumps(row)])
 
 
 if __name__ == "__main__":

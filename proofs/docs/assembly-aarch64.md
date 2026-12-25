@@ -160,10 +160,13 @@
 - Aeneas translates the VPAES key constructors, block calls, CTR32 and
   CBC, and the NEON GHASH table and fold. `Aes/AssemblyExternal.lean`
   leaves their eight raw-pointer adapters opaque, and PMULL GHASH's two.
-  `VpaesBinding.lean` quotes the eight and the key and table layouts, and
-  binds each call's arguments to its assembly entry state under the `aapcs64_call.vpaes` and
-  `aapcs64_call.ghashneon` axioms, which read runs on Arm's Sail model and whose
-  buffers stay below Rust's object bound of 2^63 bytes. `VpaesFfi.lean` proves that the
+  `VpaesBinding.lean` quotes VPAES's six and the key layouts, and
+  binds each call's arguments to its assembly entry state under the `aapcs64_call.vpaes`
+  axiom, which reads runs on Arm's Sail model and whose
+  buffers stay below Rust's object bound of 2^63 bytes. The four GHASH calls are
+  generated `AssemblyLinked` entries over the release build's words, and
+  `GhashCall.lean` turns the rule's bytes into the blocks and pairs their proofs
+  read. `VpaesFfi.lean` proves that the
   constructors pass the correct bit count and accept the return code, and
   the block, CTR, CBC and GHASH results.
   `VpaesKeyIs.lean` says which AES key a `VpaesKey` holds by the Rust that made
@@ -211,7 +214,8 @@
   `RindIsa/AArch64/GhashNeon.lean` to the emitted functions. BINSEC uses
   the update theorem at the call and treats all 16 output bytes as secret.
   `GhashNeonSail.lean` lifts both functions' results and traces to Arm's Sail
-  model, whose runs `aapcs64_call.ghashneon` reads.
+  model, and `VpaesFfi.lean` proves that both programs are the words that
+  `aapcs64_call.ghashneon` names.
 
 - `Rind/Aarch64/GhashPmullAsm.lean` proves rind's PMULL GHASH, whose
   programs `RindIsa/AArch64/GhashPmull.lean` transcribes. `gcm_init_pmull`
@@ -224,10 +228,8 @@
   macro the routines are made of. `init_constant_time` and `constant_time`
   prove that the branches and addresses depend only on the pointers and the
   block count. The routines need no stack or static. `GhashPmullSail.lean`
-  lifts both to Arm's Sail model. `GhashPmullBinding.lean` quotes the two
-  adapters and binds their arguments under `aapcs64_call.ghashpmull`, which
-  reads those Sail runs, over `GhashPmullLayout.lean` rather than the
-  execution proof.
+  lifts both to Arm's Sail model, and `GhashPmull.lean` proves that they are the
+  words that `aapcs64_call.ghashpmull` names.
   `AsmRuns.lean` holds the run and register-frame lemmas these proofs share
   with the AES kernels'.
 
@@ -379,8 +381,8 @@
   `n`, the rest of memory unchanged, and the registers AAPCS64 makes the
   callee keep, with `x29`, as they were. Each also states the program's
   constant time and a state `KernelPre` holds of (`witness_pre`).
-  `AesGcm8x192Sail.lean` lifts both to Arm's Sail model, whose runs
-  `aapcs64_call.aesgcm` reads, and `Rind/Aarch64/AesGcm192.lean` proves the
-  wrapper contracts from them. `AesGcm8x192Witness.lean` proves that every call
-  the rule admits has an entry state, a loaded machine in that state, and a
-  readback.
+  `AesGcm8x192Sail.lean` lifts both to our Lean model generated from Sail's Arm
+  specification, and `Rind/Aarch64/AesGcm192.lean` proves the wrapper contracts
+  from them through `aapcs64_call.aesgcm`, a
+  [rule over release words](aarch64-sail.md#calls-over-release-words) that passes
+  the blocks' address in both `x0` and `x2`.

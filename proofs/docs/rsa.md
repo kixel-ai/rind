@@ -138,8 +138,10 @@ key loading, private operation, signing and OAEP proofs for aarch64 from the
 x86_64 files, omitting x86_64 sections and keeping those
 marked `rsa_vg`: every aarch64 CPU loads `R² mod n` with
 pyca/verified-garbage's `vg_rsa_public_precompute`. `Rind/Aarch64/VgRsaAudit.lean`
-checks the printed program and contract, then supplies its runs on Arm's Sail
-model to `Rind/Aarch64/VgRsa.lean` through the closed `aapcs64_call.vgrsa` rule.
+checks the printed program and contract, then supplies its runs on our Lean model
+generated from Sail's Arm specification to `Rind/Aarch64/VgRsa.lean` through the
+closed `aapcs64_call.vgrsa` rule, which names the release build's words and the
+`u32` they return.
 Its `rsa_signature_from_{pkcs1,spki}_closed` and
 `rsa_key_pair_from_{pkcs1,pkcs8}_closed` are the signature API's DER loaders
 with those runs supplied, assuming only `Runs` and the entry guard.

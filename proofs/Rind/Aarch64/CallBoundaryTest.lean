@@ -1,12 +1,12 @@
 module
 public import Rind.Aarch64.Abi
 public import Rind.Aarch64.CallBoundary
-public import Rind.Aarch64.AesGcm8x192Witness
+public import Rind.Aarch64.Aapcs64ResultProof
 @[expose] public section
 
 /-! `#check_spec_boundary` refuses a witness that names no loaded machine, or that rests on its own rule. -/
 
-open ArmPilot.Routine rind.aarch64.gcm8x192
+open ArmPilot.Routine rind.aarch64.aapcs64
 
 namespace rind.aarch64.boundary.test
 
@@ -14,24 +14,27 @@ namespace rind.aarch64.boundary.test
 theorem vacuous {c s} (unloaded : ¬ rind.abi.Represents.state SailRun c s) (t u) :
     SailRun c s t u := fun loaded related syms => (unloaded ⟨_, _, loaded, related, syms⟩).elim
 
-theorem stateOnly {α} {c : SailCall α} (h : AesGcmLinked c) :
+theorem possible {α} {c : Call α} (h : AesGcmLinked c) : rind.abi.Possible c := by
+  cases h <;> exact CallDesc.possible_with
+
+theorem stateOnly {α} {c : Call α} (h : AesGcmLinked c) :
     (∃ s, c.entry s) ∧ ∀ s u, c.entry s → c.frame s u → ∃ r, c.output s u r :=
-  ⟨(linked_entry h).imp fun _ s => s.1, fun s u _ _ => linked_output h s u⟩
+  ⟨(possible h).1.imp fun _ s => s.1, (possible h).2⟩
 
 /--
 error: rind.aarch64.boundary.test.stateOnly shows
-  ∀ {α : Type} {c : SailCall α},
-    AesGcmLinked c → (∃ s, c.entry s) ∧ ∀ (s u : Rind.AArch64.State), c.entry s → c.frame s u → ∃ r, c.output s u r
+  ∀ {α : Type} {c : Call α},
+    AesGcmLinked c → (∃ s, c.entry s) ∧ ∀ (s u : Running), c.entry s → c.frame s u → ∃ r, c.output s u r
 not that every call is possible,
-  ∀ {α : Type} {c : SailCall α}, AesGcmLinked c → abi.Possible c
+  ∀ {α : Type} {c : Call α}, AesGcmLinked c → abi.Possible c
 -/
 #guard_msgs in
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcm using stateOnly
 
 /-- A theorem that rests on the rule it is named for shows nothing. -/
-theorem circular {α} {c : SailCall α} (h : AesGcmLinked c) : rind.abi.Possible c :=
+theorem circular {α} {c : Call α} (h : AesGcmLinked c) : rind.abi.Possible c :=
   have _ := rind.aarch64.aapcs64_call.aesgcm h
-  ⟨linked_entry h, fun s u _ _ => linked_output h s u⟩
+  possible h
 
 /-- error: rind.aarch64.boundary.test.circular rests on the axiom rind.aarch64.aapcs64_call.aesgcm -/
 #guard_msgs in

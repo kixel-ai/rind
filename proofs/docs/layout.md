@@ -98,14 +98,17 @@
   `Rind/CallDesc.lean`, the trusted account of what Rust passes to assembly,
   `Rind/CallBuffers.lean`, the memory it lends to a call that runs release code,
   with `Rind/X86_64/SysV.lean` and `Rind/Aarch64/Aapcs64.lean`, the trusted rules
-  each target adds, `Rind/Aarch64/Machine.lean`, what running release code on Arm's
-  machine is, `Rind/Aarch64/Release/`, that code's words, and
+  each target adds, `Rind/Aarch64/Aapcs64Result.lean`, what a returned integer, a
+  dropped buffer or a repeated pointer adds, `Rind/Aarch64/Machine.lean`, what
+  running release code on our Lean model of Arm's specification is,
+  `Rind/Aarch64/Release/`, that code's words, and
   `Rind/Aarch64/VgCallLayout.lean`, the trusted rule for VG's
-  aarch64 routines; `Rind/CallLayout.lean`, the size facts a description needs;
+  aarch64 routines but RSA's; `Rind/CallLayout.lean`, the size facts a description needs;
   `Rind/CallBuffersProof.lean`, which carries those buffers to the regions that
   proofs read; `Rind/CallDescProof.lean`, `Rind/X86_64/SysVProof.lean`, and
   `Rind/Aarch64/Aapcs64Possible.lean`, which prove that every call they describe can
-  happen; `Rind/Aarch64/Aapcs64Proof.lean`, which carries the aarch64 rule to the
+  happen; `Rind/Aarch64/Aapcs64Proof.lean` and `Rind/Aarch64/Aapcs64ResultProof.lean`,
+  which carry the aarch64 rules to the
   RindIsa calls of `ModelCall.lean` that proofs read, with `CodeObject.lean`;
   `Rind/Lanes.lean`, both targets'
   vector lanes and bytes, and
@@ -189,7 +192,7 @@
   the AES-GCM proof, on x86_64 alone; `Rind/Aarch64/{AesGcmBytes,GhashPmull,AesGcmShort,AesGcm,AesGcmComposed,AesGcmLong,AesGcmAead,AesGcmAny}.lean`,
   aarch64's GHASH and AES-GCM proofs with
   `Rind/Aarch64/{VpaesKeyIs,VpaesBinding,VpaesCallsSail,VpaesWitness,VpaesFfi,GhashDispatch}.lean`, and
-  `Rind/Aarch64/{AsmRuns,GhashPmullSteps,GhashPmullLayout,GhashPmullAsm,GhashPmullSail,GhashPmullBinding}.lean`,
+  `Rind/Aarch64/{AsmRuns,GhashPmullSteps,GhashPmullAsm,GhashPmullSail,GhashCall}.lean`,
   its PMULL GHASH assembly's proofs, and
   `Rind/Aarch64/{AesGcmShortCt,AesGcmShortHash,AesGcmShortBytes,AesGcmShortSteps,AesGcmShortInv,AesGcmShortBlocks,AesGcmShortPartial,AesGcmShortAsm,AesGcmShortSail,AesGcmShortBinding}.lean`,
   its short AES-GCM assembly's;
