@@ -236,20 +236,19 @@ fn ct_qemu_x25519() {
     });
 }
 
-/// A scalar of `len` bytes below every NIST curve's order: one less than
-/// the top byte `top` followed by all ones in the extreme run, which
-/// carries through every limb and window, else 1, whose limbs and windows
-/// but the lowest are zero.
-fn nist_scalar(len: usize, top: u8) -> Vec<u8> {
+/// A scalar of `len` bytes below every NIST curve's order: the bytes `top`
+/// followed by all ones in the extreme run, which carries through every limb
+/// and window, else 1, whose limbs and windows but the lowest are zero.
+fn nist_scalar(len: usize, top: [u8; 2]) -> Vec<u8> {
     match extreme() {
-        true => [vec![top], vec![0xff; len - 1]].concat(),
+        true => [&top[..], &vec![0xff; len - 2]].concat(),
         false => [vec![0; len - 1], vec![1]].concat(),
     }
 }
 
-/// The NIST curves with their scalars' length and a top byte that keeps an
-/// all-ones scalar below the order: P-521's order starts 0x01ff.
-const NIST: [(usize, u8); 3] = [(32, 0x7f), (48, 0x7f), (66, 0x00)];
+/// The NIST curves with their scalars' length and the top bytes that keep a
+/// scalar of ones below the order: P-521's order starts 0x01ff.
+const NIST: [(usize, [u8; 2]); 3] = [(32, [0x7f, 0xff]), (48, [0x7f, 0xff]), (66, [0x01, 0xfe])];
 
 #[test]
 #[ignore = "admin/ct-qemu runs it under qemu"]
@@ -337,9 +336,23 @@ fn ct_qemu_bignum() {
     black_box(z);
 }
 
-// What unauthenticated input reaches: opens whose tags differ, a CBC padding
-// that is bad in both runs, by a different byte in each, and unwraps of a
-// wrapped key that was tampered with. Each fails in both runs.
+/// `mac` with one bit flipped: its first byte's in the extreme run and its
+/// last's in the other, so a comparison that stops early stops elsewhere.
+fn flipped(mac: &[u8]) -> Vec<u8> {
+    let mut mac = mac.to_vec();
+    let at = match extreme() {
+        true => 0,
+        false => mac.len() - 1,
+    };
+    mac[at] ^= 1;
+    mac
+}
+
+// What unauthenticated input reaches, failing in both runs, but at a
+// different place in each: opens and verifications whose tags differ at
+// either end, a CBC padding whose length is bad and one whose bytes are, and
+// unwraps of a key wrapped in the other mode, whose integrity check starts
+// alike, and of a tampered one.
 #[test]
 #[ignore = "admin/ct-qemu runs it under qemu"]
 fn ct_qemu_failures() {
@@ -351,24 +364,20 @@ fn ct_qemu_failures() {
     let s = bytes::<600>();
 
     for algorithm in [&AES_128_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
-        traced(|| {
-            let key = Key::new(algorithm, &s[..algorithm.key_len()]).unwrap();
-            let nonce = || Nonce::assume_unique_for_key([2; 12]);
-            let mut msg = s[..MESSAGE].to_vec();
-            key.seal_in_place_append_tag(nonce(), &[4; 21], &mut msg)
-                .unwrap();
-            msg[MESSAGE + 15] ^= 1;
-            assert!(key.open_in_place(nonce(), &[4; 21], &mut msg).is_err());
-        });
+        let key = Key::new(algorithm, &s[..algorithm.key_len()]).unwrap();
+        let nonce = || Nonce::assume_unique_for_key([2; 12]);
+        let mut msg = s[..MESSAGE].to_vec();
+        let tag = key.seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg);
+        msg.extend(flipped(tag.unwrap().as_ref()));
+        traced(|| assert!(key.open_in_place(nonce(), &[4; 21], &mut msg).is_err()));
     }
 
     for algorithm in [&cipher::AES_128, &cipher::AES_192, &cipher::AES_256] {
         let key = &s[..algorithm.key_len];
-        // One block, under a zero IV, whose last byte is no padding's length.
-        let mut bad = [0x10; 16];
-        bad[15] = match extreme() {
-            true => 0,
-            false => 0x11,
+        // One block, under a zero IV.
+        let mut bad = match extreme() {
+            true => [0; 16],
+            false => [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 5, 5, 6, 5, 5],
         };
         cipher::Aes::new(algorithm, key)
             .unwrap()
@@ -376,28 +385,33 @@ fn ct_qemu_failures() {
         traced(|| {
             let decrypting = AesCbcDecryptingKey::new(algorithm, key).unwrap();
             assert!(decrypting.decrypt(&[0; 16], &mut bad).is_err());
-
-            let kek = AesKek::new(algorithm, key).unwrap();
-            let (mut wrapped, mut unwrapped) = ([0; 40], [0; 32]);
-            kek.wrap_key(Mode::Kw, &s[..32], &mut wrapped).unwrap();
-            wrapped[39] ^= 1;
-            let result = kek.unwrap_key(Mode::Kw, &wrapped, &mut unwrapped);
-            assert!(result.is_err());
-            let (mut wrapped, mut unwrapped) = ([0; 32], [0; 24]);
-            kek.wrap_key(Mode::Kwp, &s[..20], &mut wrapped).unwrap();
-            wrapped[31] ^= 1;
-            let result = kek.unwrap_key(Mode::Kwp, &wrapped, &mut unwrapped);
-            assert!(result.is_err());
         });
+
+        let kek = AesKek::new(algorithm, key).unwrap();
+        for (mode, other) in [(Mode::Kw, Mode::Kwp), (Mode::Kwp, Mode::Kw)] {
+            let (mut crossed, mut tampered) = ([0; 32], [0; 32]);
+            kek.wrap_key(other, &s[..24], &mut crossed).unwrap();
+            kek.wrap_key(mode, &s[..24], &mut tampered).unwrap();
+            tampered[16] ^= 1;
+            let wrapped = match extreme() {
+                true => crossed,
+                false => tampered,
+            };
+            let mut unwrapped = [0; 24];
+            traced(|| assert!(kek.unwrap_key(mode, &wrapped, &mut unwrapped).is_err()));
+        }
     }
 
+    let key = hmac::Key::new(&hmac::HMAC_SHA256, &s[..32]);
+    let tag = flipped(hmac::sign(&key, &s[..150]).as_ref());
+    traced(|| assert!(hmac::verify(&key, &s[..150], &tag).is_err()));
+
     let iterations = core::num::NonZeroU32::new(1).unwrap();
-    traced(|| {
-        let key = hmac::Key::new(&hmac::HMAC_SHA256, &s[..32]);
-        assert!(hmac::verify(&key, &s[..150], &[3; 32]).is_err());
-        let secret = pbkdf2::Secret::new(&pbkdf2::PBKDF2_HMAC_SHA256, &s[..20]);
-        assert!(secret.verify(iterations, &[2; 16], &[3; 40]).is_err());
-    });
+    let secret = pbkdf2::Secret::new(&pbkdf2::PBKDF2_HMAC_SHA256, &s[..20]);
+    let mut derived = [0; 40];
+    secret.derive(iterations, &[2; 16], &mut derived).unwrap();
+    let derived = flipped(&derived);
+    traced(|| assert!(secret.verify(iterations, &[2; 16], &derived).is_err()));
 }
 
 // Sealing in pieces, which start and end inside a block, and GCM's IVs of

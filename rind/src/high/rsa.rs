@@ -1989,15 +1989,33 @@ mod tests {
         );
     }
 
+    /// `d + times * (p - 1)(q - 1)`, as good a private exponent as `d`, in `N`
+    /// bytes: a key's `d` is the same whichever prime comes first.
+    #[cfg(rind_backend = "portable")]
+    fn equivalent_d<const N: usize>(c: &Components<'_>, times: i32) -> [u8; N] {
+        let byte = |x: &[u8], i: usize| i32::from(x.iter().rev().nth(i).copied().unwrap_or(0));
+        // (p - 1)(q - 1) = n - p - q + 1, a byte at a time.
+        let mut carry = times;
+        let mut out = [0; N];
+        for (i, out) in out.iter_mut().rev().enumerate() {
+            carry += byte(c.d, i) + times * (byte(c.n, i) - byte(c.p, i) - byte(c.q, i));
+            *out = carry.rem_euclid(256) as u8;
+            carry = carry.div_euclid(256);
+        }
+        assert_eq!(carry, 0);
+        out
+    }
+
     // The portable backend's RSA, for `admin/ct-qemu`: loading a key's
     // components, which checks them, then signing with PKCS #1 v1.5 and PSS
     // and decrypting OAEP. A key's public modulus takes `pub_` paths, whose
     // time may depend on it, so both runs load one RSA-2048 key, whose primes
     // the extreme run swaps: q above p rather than below, with each CRT
-    // exponent and the coefficient changed with them. Its private integers
-    // are padded to one width each, as their encodings' lengths are public
-    // but may differ. `test::qemu::ct_qemu_bignum` runs the Montgomery
-    // products on extreme operands.
+    // exponent and the coefficient changed with them, and `d` for another as
+    // good. Its private integers are padded to one width each, as their
+    // encodings' lengths are public but may differ.
+    // `test::qemu::ct_qemu_bignum` runs the Montgomery products on extreme
+    // operands.
     #[cfg(rind_backend = "portable")]
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
@@ -2018,7 +2036,7 @@ mod tests {
         };
         let c = private_components(der).unwrap();
         let (d, dp, dq, qi) = (
-            pad::<256>(c.d),
+            equivalent_d::<257>(&c, i32::from(ct_qemu::extreme())),
             pad::<128>(c.dp),
             pad::<128>(c.dq),
             pad::<128>(c.qi),
@@ -2040,14 +2058,16 @@ mod tests {
         let key = ct_qemu::traced(|| SigningKey::from_components(&components).unwrap());
         assert_eq!(key.prime_bits(), [1024, 1024]);
 
-        // Random salts and OAEP seeds would differ between the runs, and
-        // their encodings' leading zeros take public paths, so the PSS salt
-        // is empty and the OAEP seed fixed.
+        // A random salt would differ between the runs, and its encoding's
+        // leading zeros take public paths, as the ciphertext's do, so the PSS
+        // salt is empty and the ciphertext has none. What it decrypts to
+        // differs throughout.
+        let (seed, message) = (ct_qemu::bytes::<32>(), ct_qemu::bytes::<40>());
         let mut em = [0; 256];
         pkcs1::encode_oaep::<hash::Sha256>(
             &mut em,
-            &mut SliceRandomSource(&[7; 32]),
-            &[1; 40],
+            &mut SliceRandomSource(&seed),
+            &message,
             b"label",
         )
         .unwrap();
@@ -2055,6 +2075,7 @@ mod tests {
         let c = key.public_key().0.public_op(m).unwrap();
         let mut ciphertext = [0; 256];
         i2osp(&ct::into_public(c), &mut ciphertext).unwrap();
+        assert_ne!(ciphertext[0], 0);
         let mut out = [0; 256];
         ct_qemu::traced(|| {
             key.sign_pkcs1_sha256(&mut out, b"message").unwrap();
@@ -2073,8 +2094,8 @@ mod tests {
     }
 
     // The same swap at RSA-3072, through each encoding of the key, on one
-    // whose swapped integers all encode to the lengths they had: DER's are
-    // public. `pkcs1::ct_qemu_oaep` traces each hash's decoding.
+    // whose swapped integers all encode to the lengths they had, and with
+    // another `d`: DER's are public. `pkcs1::ct_qemu_oaep` traces each hash's decoding.
     #[cfg(rind_backend = "portable")]
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
@@ -2095,10 +2116,13 @@ mod tests {
             qi: &qi,
             ..c
         };
-        let components = match ct_qemu::extreme() {
+        // Both of one length, a byte longer than `d`.
+        let d = equivalent_d::<385>(&c, 1 + i32::from(ct_qemu::extreme()));
+        let mut components = match ct_qemu::extreme() {
             true => swapped,
             false => c,
         };
+        components.d = &d;
         let key = SigningKey::from_unsigned(&components).unwrap();
 
         let (mut pkcs1, mut pkcs8) = ([0; 4096], [0; 4096]);
