@@ -127,9 +127,12 @@ RUN_ONLY = {
     "proofs/DropCheck.lean": None,
     "proofs/DropPaths.lean": None,
 }
-# A small module over Mathlib, for a diff that reaches a step but no module:
-# `admin/prove` takes no modules to mean all of them.
-SAMPLE = "Rind.Keccak"
+# The one module to replay for a diff that reaches a step but no module:
+# `admin/prove` takes no modules to mean all of them. A changed replay checker
+# voids its cached verdict, and the replay takes every importer of a module it
+# rechecks along, so nothing may import this one. Its proofs over HACL*'s HPKE
+# hold theorems, definitions, inductive types, constructors and recursors.
+SAMPLE = "Rind.HaclHpke"
 
 
 class Check(NamedTuple):
@@ -149,7 +152,8 @@ CHECKS = {
     # Any type's layout can reach the drop glue.
     "isa": Check(
         RELEASE + r"|rind-tests/tests/zeroing\.rs"
-        r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|linked-words|test-rust-mask|prove-bytes)|proofs/hol-light/objects\.txt"
+        r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|kraken-objects|linked-words|aarch64-words|test-rust-mask|prove-bytes)|proofs/hol-light/objects\.txt"
+        r"|proofs/Rind/(Aarch64|X86_64)/Release/.*"
         r"|proofs/Drop(Check|Paths)\.lean",
         ("RindIsa.Main", "Cosim.WordsMain"),
         ("proofs/DropCheck.lean", "proofs/DropPaths.lean"),
@@ -186,15 +190,15 @@ CHECKS = {
     ),
     "fixtures": Check(
         r"admin/(kernel-replay(\.lean|-cache\.py|-cache-test)|lean_\w+\.py|test-lean-(cache|dependencies)|lean-reviewed"
-        r"|olean-audit\.lean|olean-audit-fixtures/.*|check-bv-lrat(\.lean)?)|proofs/KernelReplayFixture\.lean"
+        r"|slow-declaration\.lean|olean-audit\.lean|olean-audit-fixtures/.*|check-bv-lrat(\.lean)?)|proofs/KernelReplayFixture\.lean"
     ),
     # What each pinned theorem rests on, which any affected module can change.
     # The paths are all else admin/lean_dependencies.py classifies them by, as
-    # admin/lean-verdicts-test checks.
+    # admin/lean-verdicts-test checks, and what lists Aeneas's output for it.
     "verdicts": Check(
         r"benchmarks/(verified\.toml|lean-proofs\.json)|admin/(kernel-replay\.lean|lean_(axioms|dependencies|foundations|source)\.py"
-        r"|s2n_fork\.py|lean-(copies|reviewed)|proof-quotes|hol-axioms(-x86_64|-aarch64)?\.toml)"
-        r"|proofs/allowed-axioms\.jsonl|thirdparty/s2n-bignum/RIND\.md"
+        r"|s2n_fork\.py|lean-(copies|reviewed)|translation-cache\.sh|proof-quotes|hol-axioms(-x86_64|-aarch64)?\.toml)"
+        r"|proofs/(allowed-axioms\.jsonl|lake-manifest\.json)|thirdparty/s2n-bignum/RIND\.md"
     ),
 }
 # Lean inputs beyond lean_dependencies.INPUT_PATHSPECS, which the CI key hashes.
@@ -206,7 +210,7 @@ MORE_INPUTS = (
 # `just ci` or a push to main checks them, or the lines `left` always holds cover them.
 COVERED = re.compile(
     r"admin/(import-(fiat|hacl|proof-quotes|vg-models)|proof-quotes|lean_kem_params\.py|lean-modules|ledger"
-    r"|check-hand-model-quotes|check-quote\.sh|translation-cache\.sh|tcb-allowlist|hol-axioms.*)"
+    r"|check-hand-model-quotes|check-quote\.sh|tcb-allowlist|hol-axioms.*)"
     r"|proofs/(hol-light|upstream-statements)/.*"
 )
 # A line of `Rind.CallBoundary`'s `exemptions`: a calling rule and its number of calls.
@@ -288,7 +292,6 @@ def affected(base, families):
     if "proofs/ExternalKernelFixture.lean" in changes:
         left.append("proofs/ExternalKernelFixture.lean, which the weekly nanoda workflow runs")
     if "admin/kernel-replay.lean" in changes:
-        seeds.add(SAMPLE)
         left.append("the replay of every other proof by the changed admin/kernel-replay.lean")
     packages = set()
     if "proofs/lake-manifest.json" in changes:
@@ -329,7 +332,7 @@ def affected(base, families):
             selected.update(families)
             checks.add("dalek")
     for path in changes:
-        if path in {"admin/prove", "admin/lean-copies", "admin/kernel-replay-cache.py", "admin/lean-translations", "proofs/lakefile.toml", "rind/build.rs"}:
+        if path in {"admin/prove", "admin/translation-cache.sh", "admin/lean-copies", "admin/kernel-replay-cache.py", "admin/lean-translations", "proofs/lakefile.toml", "rind/build.rs"}:
             selected.update(families)
             if path in {"admin/lean-copies", "admin/lean-translations"}:
                 handled.add(path)
@@ -508,7 +511,7 @@ if __name__ == "__main__":
                 print(kind, value)
         sys.exit(0)
 
-    failed = False
+    failed, names = False, set()
     for tree in PROOF_TREES:
         for path in sorted((ROOT / tree).rglob("*.lean")):
             if not path.is_file():
@@ -517,7 +520,15 @@ if __name__ == "__main__":
             if not starts_with_module(source):
                 print(f"{name}: expected a leading `module` header", file=sys.stderr)
                 failed = True
+            names.add(module(name))
+            if SAMPLE in imports(source):
+                print(f"{name}: may not import {SAMPLE}, which `admin/prove lean --changed` replays alone: "
+                      "first make SAMPLE in admin/lean-modules another module that nothing imports", file=sys.stderr)
+                failed = True
             for other in opens_cache(module(name), source):
                 print(f"{name}: may not `import all {other}`, which only a key's cache invariant needs", file=sys.stderr)
                 failed = True
+    if SAMPLE not in names:
+        print(f"admin/lean-modules: {SAMPLE}, its SAMPLE, does not exist", file=sys.stderr)
+        failed = True
     sys.exit(failed)

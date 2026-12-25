@@ -6,7 +6,7 @@ public import Rind.X86_64.Argon2Ssse3Correct
 public import Rind.Argon2Avx2.Funs
 public import Rind.X86_64.Abi
 public import Rind.X86_64.Argon2Avx2Correct
-public import Rind.X86_64.Argon2Avx512Correct
+public import Rind.X86_64.Argon2Avx512Bridge
 public import Rind.X86_64.CtEqual
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -20,16 +20,13 @@ use super::super::generic::argon2::{Argon2Block, Argon2Out, argon2_compress as p
 
     pub(in crate::low) fn compress(self, x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
         match self {
-            Self::Avx512(_) => {
-                let (dst, xor_dst) = match out {
-                    Argon2Out::Set(dst) => (dst.as_mut_ptr().cast(), 0usize),
-                    Argon2Out::Xor(dst) => (core::ptr::from_mut(dst).cast(), 1usize),
-                };
-                // SAFETY: the dispatch token proves AVX-512F and all pointers name full blocks.
-                unsafe {
-                    compress_avx512_asm(dst, x.0.as_ptr().cast(), y.0.as_ptr().cast(), xor_dst)
-                };
-            }
+            // SAFETY: the dispatch token proves AVX-512F.
+            Self::Avx512(_) => unsafe {
+                match out {
+                    Argon2Out::Set(out) => argon2_avx512::set(x, y, out),
+                    Argon2Out::Xor(out) => argon2_avx512::xor(x, y, out),
+                }
+            },
             Self::Avx2(_) => {
                 let (dst, xor_dst) = match out {
                     Argon2Out::Set(dst) => (dst.as_mut_ptr().cast(), 0usize),
@@ -60,18 +57,22 @@ use super::super::generic::argon2::{Argon2Block, Argon2Out, argon2_compress as p
 namespace Rind.Argon2.Avx512
 open rind.x86_64.argon2avx512asm rind.argon2.low.generic.argon2
 
+/-- The AVX-512 arm calls the wrapper of `out`'s mode. -/
+def compress (x y : Argon2Block) : Option Argon2Block → Result Argon2Block
+  | none => rind.x86_64.low.x86_64.argon2_avx512.set x y
+  | some old => rind.x86_64.low.x86_64.argon2_avx512.xor x y old
+
 theorem compress_spec (x y : Argon2Block) (out : Option Argon2Block) :
     compress x y out = ok (result x y out) := by
-  have run : WP.spec (compress x y out) (fun r => r = result x y out) := by
-    refine rind.x86_64.sysv_x86_64_call.argon2 (.argon2Avx512 x y out) _ ?_
-    intro s hs
-    obtain ⟨tr, t, ex, frame, eq⟩ := correct hs
-    refine ⟨tr, t, ex, frame, ?_⟩
-    intro r read
-    change load r = blockAt t.vg.mem (s.vg.gpr .rdi) at read
-    exact (store_load r).symm.trans ((congrArg store (read.trans eq)).trans (store_load _))
-  obtain ⟨r, hr, he⟩ := returned run
-  exact hr.trans (congrArg ok he)
+  cases out with
+  | none =>
+    exact rind.x86_64.argon2avx512asm.compress_spec (x := x) (y := y) (out := none)
+      (rind.x86_64.sysv_x86_64_call.argon2avx512 (.argon2Set x y))
+      rfl rfl rfl ⟨rfl, rfl⟩ rfl ⟨rfl, rfl, rfl⟩
+  | some old =>
+    exact rind.x86_64.argon2avx512asm.compress_spec (x := x) (y := y) (out := some old)
+      (rind.x86_64.sysv_x86_64_call.argon2avx512 (.argon2Xor x y old))
+      rfl rfl rfl ⟨rfl, rfl⟩ rfl ⟨rfl, rfl, rfl⟩
 
 end Rind.Argon2.Avx512
 
@@ -115,7 +116,7 @@ namespace Rind.Argon2.X86_64
 open rind.argon2 rind.argon2avx2.low.x86_64
 
 def kernel : argon2.Argon2Kernel → low.Argon2Kernel
-  | .Avx512 _ => ⟨rind.x86_64.argon2avx512asm.compress, blockG, Avx512.compress_spec⟩
+  | .Avx512 _ => ⟨Avx512.compress, blockG, Avx512.compress_spec⟩
   | .Avx2 _ => ⟨rind.x86_64.argon2avx2asm.compress, blockG, Avx2.compress_spec⟩
   | .Ssse3 _ => ⟨rind.x86_64.argon2ssse3asm.compress, blockG, Ssse3.compress_spec⟩
   | .Portable => ⟨portableCompress, blockG, by

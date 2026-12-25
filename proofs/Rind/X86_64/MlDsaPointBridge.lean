@@ -27,6 +27,7 @@ theorem registered_tables :
 
 /-- What the four descriptions share. `x` and `y` index the coefficients of `a` and `b`. -/
 structure Describes (d : CallDesc Coeffs) (n : Nat) (c a b q : List (BitVec 8)) (x y : Nat → Int) : Prop where
+  plain : d.Plain
   args : d.args = [(.rdi, .refMut c 32), (.rsi, .ref a 32), (.rdx, .ref b 32), (.rcx, .ref q 32)]
   stack : d.stack = 0
   clobbers : d.clobbers = [.rax, .rcx, .rdi, .rdx, .rsi]
@@ -55,7 +56,8 @@ variable {d : CallDesc Coeffs} {n : Nat} {c a b q : List (BitVec 8)} {x y : Nat 
 theorem bridge (h : Describes d n c a b q x y) {s : S} (e : Entry d s)
     (hx : Bounded n (if n = 1 then 75423752 else 8380416) x) (hy : Bounded n 75423752 y) :
     Pre n s ∧ (∀ k < 256*n, input s .rsi k = x k) ∧ (∀ k < 256*n, input s .rdx k = y k) := by
-  obtain ⟨⟨args, -, shared⟩, -, rd, wr⟩ := e
+  obtain ⟨rd, wr⟩ := e.plain h.plain
+  obtain ⟨⟨args, -, shared⟩, -⟩ := e
   have la : a.length = 1024*n := by rw [h.a.length]; omega
   have lb : b.length = 1024*n := by rw [h.b.length]; omega
   have reads : refs d.args s.vg.gpr = [src s .rsi n, src s .rdx n, table s n] := by
@@ -109,7 +111,7 @@ theorem mldsa_pointwise_spec (c a b : Coeffs) (qdata : Std.Array I32 16#usize)
     low.x86_64.mldsa_pointwise.mldsa_pointwise c a b qdata ⦃ r => ∀ j < 256,
       ResultAt 1 (fun i => (a.val[i]!).val) (fun i => (b.val[i]!).val) (fun i => (r.val[i]!).val) j ⦄ :=
   result (h := {
-    args := rfl, stack := rfl, clobbers := rfl, low := rfl
+    plain := ⟨rfl, rfl, rfl⟩, args := rfl, stack := rfl, clobbers := rfl, low := rfl
     c := by simp
     a := cells a
     b := cells b
@@ -121,7 +123,7 @@ theorem mldsa_pointwise_acc_l4_spec (c : Coeffs) (a b : Rows 4#usize) (qdata : S
     low.x86_64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 c a b qdata ⦃ r => ∀ j < 256,
       ResultAt 4 (word a) (word b) (fun i => (r.val[i]!).val) j ⦄ :=
   result (h := {
-    args := rfl, stack := rfl, clobbers := rfl, low := rfl
+    plain := ⟨rfl, rfl, rfl⟩, args := rfl, stack := rfl, clobbers := rfl, low := rfl
     c := by simp
     a := flat a
     b := flat b
@@ -133,7 +135,7 @@ theorem mldsa_pointwise_acc_l5_spec (c : Coeffs) (a b : Rows 5#usize) (qdata : S
     low.x86_64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 c a b qdata ⦃ r => ∀ j < 256,
       ResultAt 5 (word a) (word b) (fun i => (r.val[i]!).val) j ⦄ :=
   result (h := {
-    args := rfl, stack := rfl, clobbers := rfl, low := rfl
+    plain := ⟨rfl, rfl, rfl⟩, args := rfl, stack := rfl, clobbers := rfl, low := rfl
     c := by simp
     a := flat a
     b := flat b
@@ -145,7 +147,7 @@ theorem mldsa_pointwise_acc_l7_spec (c : Coeffs) (a b : Rows 7#usize) (qdata : S
     low.x86_64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 c a b qdata ⦃ r => ∀ j < 256,
       ResultAt 7 (word a) (word b) (fun i => (r.val[i]!).val) j ⦄ :=
   result (h := {
-    args := rfl, stack := rfl, clobbers := rfl, low := rfl
+    plain := ⟨rfl, rfl, rfl⟩, args := rfl, stack := rfl, clobbers := rfl, low := rfl
     c := by simp
     a := flat a
     b := flat b

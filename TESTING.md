@@ -1334,6 +1334,14 @@ families by backend and algorithm. Shared inputs, including `admin/prove` and
 `proofs/allowed-axioms.jsonl` selects the module that declares the axiom, and
 one of `admin/tcb-allowlist` the modules it names.
 
+A diff that reaches a step but no module, such as one to the replay checker
+`admin/kernel-replay.lean` alone, replays one module as a sample, `Rind.HaclHpke`.
+The replay takes along every importer of a module it rechecks, so
+`admin/lean-modules` lets nothing import that one. A changed checker also runs its
+rejection fixtures and cache tests, and audits every module's axioms and the
+verdicts, as below. It voids every cached replay verdict, so main's next nightly
+run replays every proof with it.
+
 If the diff affects a module, or a file that decides what counts as proven, the run
 also checks the verdicts in `benchmarks/lean-proofs.json`
 ([what to do when they differ](CONTRIBUTING.md#benchmark-proof-marks)). Any pinned
@@ -1365,6 +1373,14 @@ To replay a scoped module and its exact local import closure, including every
 allowlist, prints the checked module list and both check results, and writes no
 whole-run Lean summary. It accepts the same verdict-cache options as other
 Lean runs. Like the full Lean proof check, it requires Linux for `cake_lpr`.
+
+A replay that is slow on a proof names only the chunk of up to 16 modules it is
+in: `still replaying a declaration of one of #[...]`. To find the declaration,
+run `lake env lean --run ../admin/slow-declaration.lean <module>...` from
+`proofs/` on those modules, separated by spaces. It checks their declarations
+one at a time, all but inductive types, and names each that takes over 5
+seconds while it runs, then the slowest. It is a diagnostic: it gives and
+caches no verdict.
 
 Bare `admin/prove lean`, which main runs [every night](#strict-lean), does all
 of this for every proof, rejects unused allowlist entries, and compares the

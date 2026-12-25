@@ -376,7 +376,7 @@ which reads its own translation of the public-key check: P-384 has no
 uncompressed fast path, so both targets compare a given public key with the
 key's own encoding. The theorems are P-256's, with 48-byte scalars, 97-byte
 points, 96-byte signatures, and the message's SHA-384 (`sha384E`), through
-the SHA-384 proof below, so signing and verification take its `RunsSha512`:
+[the SHA-384 proof](hashes.md), so signing and verification take its `RunsSha512`:
 `p384_ecdsa_generate`, `p384_ecdsa_from_scalar_and_public_key`,
 `p384_ecdsa_from_pkcs8`, `p384_ecdsa_from_sec1`, `p384_ecdsa_sign`, `p384_ecdsa_key_pair_public_key`,
 `p384_ecdsa_from_uncompressed`, `p384_ecdsa_key_pair_verify`, and
@@ -460,9 +460,10 @@ or zeros, keeps x30, and passes the taint check with only X0 and X1
 public. `Rind/Aarch64/PointSelectSail.lean` lifts both claims to Arm's Sail
 model: whatever the index and table hold, runs with the same pointers fetch
 the same PCs and data addresses. `admin/assembly-wrapper-bindings` describes the
-call from the Rust wrapper, `Rind/Aarch64/Aapcs64.lean` says what the description
+call from the Rust wrapper, `Rind/Aarch64/Release/PointSelect.lean` holds the
+release build's words, `Rind/Aarch64/Aapcs64.lean` says what the description
 means, and `bignum_aff_point_select_p521_spec` reads the result through
-`aapcs64_call.pointselect`, over those Sail runs. Both selects take the exact
+`aapcs64_call.pointselect`, over Arm's Sail machine running those words. Both selects take the exact
 table length.
 
 `Rind/X86_64/CopyRow.lean` proves the AVX2 kernel on the program in
