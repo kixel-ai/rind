@@ -194,7 +194,7 @@ impl AsDer<Pkcs8V1Der<'static>> for KeyPair {
 }
 
 /// An RSA private key as its big-endian integers.
-#[allow(non_snake_case, reason = "named as aws-lc-rs names the CRT components")]
+#[expect(non_snake_case, reason = "named as aws-lc-rs names the CRT components")]
 #[derive(Clone, Copy)]
 pub struct KeyPairComponents<Public, Private = Public> {
     /// The modulus and public exponent.
@@ -238,7 +238,7 @@ pub struct PublicKey {
     n: Box<[u8]>,
     #[cfg_attr(
         not(feature = "ring-io"),
-        allow(dead_code, reason = "only `ring-io`'s `exponent` reads it")
+        expect(dead_code, reason = "only `ring-io`'s `exponent` reads it")
     )]
     e: Box<[u8]>,
 }
@@ -383,10 +383,6 @@ impl From<&PublicKey> for PublicKeyComponents<Vec<u8>> {
 
 // aws-lc-rs implements `TryInto` rather than `TryFrom`, so
 // `PublicEncryptingKey::try_from(components)` does not build there either.
-#[allow(
-    clippy::from_over_into,
-    reason = "aws-lc-rs implements `TryInto`, as the comment above says"
-)]
 impl<B: AsRef<[u8]>> TryInto<PublicEncryptingKey> for PublicKeyComponents<B> {
     type Error = Unspecified;
 

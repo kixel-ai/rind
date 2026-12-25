@@ -79,7 +79,7 @@ fn schedule(w: &mut [u64; 16], words: &[[u8; 8]], t: usize) -> u64 {
 
 // The round index also picks the schedule word, so the loop is over it
 // rather than over `K`.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "the round index also picks the schedule word, as the comment above says"
 )]

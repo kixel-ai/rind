@@ -14,7 +14,7 @@ pub struct Algorithm {
     id: AlgorithmId,
 }
 
-#[allow(
+#[expect(
     non_camel_case_types,
     reason = "named as aws-lc-rs names its algorithms"
 )]

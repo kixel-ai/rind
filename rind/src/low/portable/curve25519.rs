@@ -40,7 +40,7 @@ pub(crate) fn to_bytes(v: &[u64; 4]) -> [u8; 32] {
 }
 
 // `as_chunks` here would no longer be `mid::util`'s code.
-#[allow(
+#[expect(
     clippy::chunks_exact_to_as_chunks,
     reason = "keeps `mid::util`'s code, as the comment above says"
 )]

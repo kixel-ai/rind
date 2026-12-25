@@ -8,7 +8,7 @@
 
 /// Keccak-f[1600] on `s`, round `i` with constant `rc[i]`.
 // Indexed rather than iterated, which `proofs/` reasons about more simply.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "indexes, for Aeneas, as the comment above says"
 )]
@@ -124,7 +124,7 @@ pub(crate) fn sha3_keccak4_f1600(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
 }
 
 /// Keccak-f[1600] on the first `N` states in `a`, one at a time.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "indexed rather than iterated, as `sha3_keccak_f1600` is"
 )]

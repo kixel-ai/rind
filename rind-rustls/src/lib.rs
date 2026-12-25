@@ -17,6 +17,7 @@
 // Library code never panics by accident: what can fail returns an error, and
 // what cannot states why it holds. Tests may panic (clippy.toml).
 #![warn(
+    clippy::allow_attributes,
     clippy::allow_attributes_without_reason,
     clippy::indexing_slicing,
     clippy::panic,

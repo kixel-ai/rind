@@ -16,7 +16,7 @@ use crate::wipe::Wiped;
 use crate::{Hex, pkcs8};
 
 /// An ML-DSA parameter set.
-#[allow(
+#[expect(
     non_camel_case_types,
     reason = "named as aws-lc-rs names its algorithms"
 )]

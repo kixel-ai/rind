@@ -78,7 +78,7 @@ pub(crate) mod private {
     use crate::error::{KeyRejected, Unspecified};
 
     /// A public key rind parsed, of the algorithm that parsed it.
-    #[allow(
+    #[expect(
         clippy::large_enum_variant,
         reason = "one key per verification, so boxing the large ones would only add an allocation"
     )]
@@ -136,7 +136,7 @@ pub(crate) mod private {
 }
 
 /// A signature verification algorithm.
-#[allow(
+#[expect(
     private_bounds,
     reason = "sealed, as aws-lc-rs's is: callers cannot implement it"
 )]
@@ -346,7 +346,7 @@ impl fmt::Debug for ParsedPublicKey {
     }
 }
 
-#[allow(
+#[expect(
     non_camel_case_types,
     reason = "named as aws-lc-rs names its algorithms"
 )]

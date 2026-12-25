@@ -91,7 +91,7 @@ impl<const N: usize> PosInt<N> {
     // Indexes rather than taking `rchunks_exact` and returning early from
     // its loop, which Aeneas cannot translate, so `proofs/` can prove RSA's
     // encoding.
-    #[allow(
+    #[expect(
         clippy::needless_range_loop,
         reason = "indexes, for Aeneas, as the comment above says"
     )]
@@ -132,7 +132,7 @@ impl<const N: usize> PosInt<N> {
     /// zeroes included, and `fit` sets the width it needs.
     // Indexes, as `to_bytes_fixed` does, which Aeneas can translate, so
     // `proofs/` can prove RSA's public operation on AVX-512 IFMA.
-    #[allow(
+    #[expect(
         clippy::needless_range_loop,
         reason = "indexes, for Aeneas, as the comment above says"
     )]
@@ -485,7 +485,7 @@ impl<const N: usize> PosInt<N> {
 
     /// Bring `self` out of montgomery domain, self * M^-1 mod n.
     #[must_use]
-    #[allow(
+    #[expect(
         clippy::wrong_self_convention,
         reason = "the inverse of `to_montgomery`, named to pair with it"
     )]

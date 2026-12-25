@@ -83,10 +83,6 @@ impl<H: Hash> HmacKey<H> {
 
     /// PBKDF2's rounds after the first: XORs into `t`, which holds the
     /// first, each later tag chained from it, up to the `iterations`th.
-    #[allow(
-        clippy::needless_range_loop,
-        reason = "Aeneas cannot translate the zip it suggests"
-    )]
     #[expect(
         clippy::indexing_slicing,
         reason = "t and u are digests of H, so sum.len() = u.len() and i < sum.len()"
@@ -119,10 +115,6 @@ impl HmacKey<Sha256> {
     /// previous 32-byte tag, finished straight from the keyed states with no
     /// [`Digest`] between them, which on x86_64's SHA extensions takes a
     /// sixth less time.
-    #[allow(
-        clippy::needless_range_loop,
-        reason = "Aeneas cannot translate the zip it suggests"
-    )]
     #[expect(
         clippy::indexing_slicing,
         reason = "t is a SHA-256 digest, 32 bytes, and i < 32"

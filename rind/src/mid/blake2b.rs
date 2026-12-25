@@ -111,7 +111,7 @@ impl Blake2b {
     clippy::arithmetic_side_effects,
     reason = "16 eight-byte words per block, 12 schedules and two eight-word halves"
 )]
-#[allow(clippy::needless_range_loop, reason = "Aeneas needs indexed loops")]
+#[expect(clippy::needless_range_loop, reason = "Aeneas needs indexed loops")]
 fn compress(h: &mut [u64; 8], block: &[u8; BLOCK_LEN], t: u128, last: bool) {
     let mut m = [0u64; 16];
     for i in 0..16 {

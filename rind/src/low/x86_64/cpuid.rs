@@ -40,10 +40,6 @@ pub(crate) const INTEL: u32 = 1 << 30;
 
 /// Invokes `$mac!` with every architectural feature bit and `std`'s name for
 /// it (which `RIND_CPU_DISABLE_<name>` takes without its dots).
-#[allow(
-    unused_macros,
-    reason = "invoked by rind's cpu module as well as this module"
-)]
 macro_rules! for_each_named_feature {
     ($mac:ident) => {
         $mac! {
@@ -74,7 +70,11 @@ macro_rules! for_each_named_feature {
     };
 }
 
-#[allow(unused_imports, reason = "used by rind's cpu module, not rind-cpuid")]
+#[allow(
+    clippy::allow_attributes,
+    unused_imports,
+    reason = "used by rind's cpu module, not rind-cpuid"
+)]
 pub(crate) use for_each_named_feature;
 
 macro_rules! define_named {
@@ -108,6 +108,7 @@ pub(crate) struct Registers {
 
 /// Reads the registers `decode` reads.
 #[allow(
+    clippy::allow_attributes,
     unused_unsafe,
     reason = "`__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV"
 )]

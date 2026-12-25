@@ -149,6 +149,7 @@ cfg_if::cfg_if! {
     ))] {
         #[inline(always)]
         #[allow(
+            clippy::allow_attributes,
             asm_sub_register,
             reason = "the operand appears only in a comment, so no register width is printed"
         )]
@@ -197,10 +198,8 @@ macro_rules! opaque_via {
         impl Opaque for $t {
             #[inline(always)]
             #[allow(
+                clippy::allow_attributes,
                 trivial_numeric_casts,
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                clippy::cast_lossless,
                 reason = "the value widens to the barrier's word and back, so it returns unchanged"
             )]
             fn opaque(self) -> Self {

@@ -279,10 +279,6 @@ impl Argon2Kernel {
     #[inline(always)]
     pub(in crate::low) fn prefetch(self, block: *const Argon2Block) {
         for offset in (0..size_of::<Argon2Block>()).step_by(64) {
-            #[allow(
-                unused_unsafe,
-                reason = "prefetch is safe on newer Rust but unsafe on the 1.90 MSRV"
-            )]
             // SAFETY: a prefetch never faults and is not architecturally visible.
             unsafe {
                 core::arch::x86_64::_mm_prefetch(

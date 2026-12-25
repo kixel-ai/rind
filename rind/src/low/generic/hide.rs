@@ -14,6 +14,7 @@
 #[inline(always)]
 #[cfg(not(any(target_family = "wasm", miri)))]
 #[allow(
+    clippy::allow_attributes,
     asm_sub_register,
     reason = "the operand appears only in a comment, so its register width never matters"
 )]

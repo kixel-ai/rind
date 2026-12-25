@@ -13,6 +13,7 @@
 #[rustfmt::skip]
 #[allow(
     clippy::all,
+    clippy::allow_attributes,
     clippy::allow_attributes_without_reason,
     clippy::indexing_slicing,
     dead_code,
@@ -26,6 +27,7 @@ pub(crate) mod fiat_p256;
 #[rustfmt::skip]
 #[allow(
     clippy::all,
+    clippy::allow_attributes,
     clippy::allow_attributes_without_reason,
     clippy::indexing_slicing,
     dead_code,
@@ -39,6 +41,7 @@ mod fiat_p256_scalar;
 #[rustfmt::skip]
 #[allow(
     clippy::all,
+    clippy::allow_attributes,
     clippy::allow_attributes_without_reason,
     clippy::indexing_slicing,
     dead_code,
@@ -52,6 +55,7 @@ mod fiat_p384;
 #[rustfmt::skip]
 #[allow(
     clippy::all,
+    clippy::allow_attributes,
     clippy::allow_attributes_without_reason,
     clippy::indexing_slicing,
     dead_code,
@@ -65,6 +69,7 @@ mod fiat_p384_scalar;
 #[rustfmt::skip]
 #[allow(
     clippy::all,
+    clippy::allow_attributes,
     clippy::allow_attributes_without_reason,
     clippy::indexing_slicing,
     dead_code,
@@ -98,6 +103,7 @@ fn join(x: &[Limb], z: &mut [u64]) {
 
 #[path = "mont.rs"]
 #[allow(
+    clippy::allow_attributes,
     clippy::duplicate_mod,
     clippy::modulo_one,
     clippy::useless_conversion,
@@ -107,6 +113,7 @@ fn join(x: &[Limb], z: &mut [u64]) {
 pub(crate) mod mont;
 #[path = "p256.rs"]
 #[allow(
+    clippy::allow_attributes,
     clippy::duplicate_mod,
     clippy::modulo_one,
     clippy::useless_conversion,
@@ -118,6 +125,7 @@ pub(crate) mod p256;
 mod p256_mul;
 #[path = "p384.rs"]
 #[allow(
+    clippy::allow_attributes,
     clippy::duplicate_mod,
     clippy::modulo_one,
     clippy::useless_conversion,
@@ -129,6 +137,7 @@ pub(crate) mod p384;
 mod p384_mul;
 #[path = "p521.rs"]
 #[allow(
+    clippy::allow_attributes,
     clippy::duplicate_mod,
     clippy::modulo_one,
     clippy::useless_conversion,
@@ -138,6 +147,7 @@ mod p384_mul;
 pub(crate) mod p521;
 #[path = "safegcd.rs"]
 #[allow(
+    clippy::allow_attributes,
     clippy::duplicate_mod,
     clippy::useless_conversion,
     trivial_numeric_casts,

@@ -21,7 +21,11 @@ macro_rules! little_endian {
             r
         }
 
-        #[allow(dead_code, reason = "not every width's slice conversion has a caller")]
+        #[allow(
+            clippy::allow_attributes,
+            dead_code,
+            reason = "not every width's slice conversion has a caller"
+        )]
         pub(crate) fn $fn_slice_to(bytes: &[u8]) -> Option<[u64; $N]> {
             let as_array: [u8; $N * 8] = bytes.try_into().ok()?;
             Some($fn_array_to(&as_array))
@@ -29,7 +33,11 @@ macro_rules! little_endian {
 
         // Indexes rather than zipping `chunks_exact_mut`, which Aeneas cannot
         // translate, so `proofs/` can prove X25519's encoding.
-        #[allow(dead_code, reason = "not every width's encoding has a caller")]
+        #[allow(
+            clippy::allow_attributes,
+            dead_code,
+            reason = "not every width's encoding has a caller"
+        )]
         #[expect(
             clippy::arithmetic_side_effects,
             clippy::indexing_slicing,
@@ -73,7 +81,11 @@ macro_rules! big_endian {
             r
         }
 
-        #[allow(dead_code, reason = "not every width's slice conversion has a caller")]
+        #[allow(
+            clippy::allow_attributes,
+            dead_code,
+            reason = "not every width's slice conversion has a caller"
+        )]
         pub(crate) fn $fn_slice_to(bytes: &[u8]) -> Option<[u64; $N]> {
             let as_array: [u8; $N * 8] = bytes.try_into().ok()?;
             Some($fn_array_to(&as_array))

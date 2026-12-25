@@ -158,6 +158,7 @@ fn detect_once() -> bool {
 /// Whether `cpuid` names the vendor `GenuineIntel`.
 fn is_intel() -> bool {
     #[allow(
+        clippy::allow_attributes,
         unused_unsafe,
         reason = "`__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV"
     )]
@@ -172,6 +173,7 @@ fn is_intel() -> bool {
 /// and times the mitigation.
 fn reports_mcdt_no() -> bool {
     #[allow(
+        clippy::allow_attributes,
         unused_unsafe,
         reason = "`__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV"
     )]
@@ -259,7 +261,7 @@ mod tests {
 
     #[test]
     fn reads_the_vendor() {
-        #[allow(
+        #[expect(
             unused_unsafe,
             reason = "`__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV"
         )]

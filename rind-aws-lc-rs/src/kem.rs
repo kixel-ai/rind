@@ -224,7 +224,7 @@ impl<Id: AlgorithmIdentifier> DecapsulationKey<Id> {
     /// Decapsulates `ciphertext`, which fails only if it is the wrong
     /// length: a ciphertext altered or made for another key yields an
     /// unrelated secret (FIPS 203's implicit rejection).
-    #[allow(
+    #[expect(
         clippy::needless_pass_by_value,
         reason = "aws-lc-rs takes the ciphertext by value, so a drop-in does too"
     )]

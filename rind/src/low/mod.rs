@@ -130,7 +130,7 @@ mod generic {
     #[cfg(feature = "ml-dsa")]
     #[cfg_attr(
         all(rind_backend = "aarch64", not(test)),
-        allow(dead_code, reason = "aarch64 runs it only in tests")
+        expect(dead_code, reason = "aarch64 runs it only in tests")
     )]
     pub(crate) mod mldsa_poly;
     pub(crate) mod mlkem;
@@ -269,6 +269,7 @@ mod entry;
 #[cfg_attr(
     any(rind_backend = "portable", rind_backend = "arm"),
     allow(
+        clippy::allow_attributes,
         dead_code,
         reason = "the portable backend asks only on x86, and arm only on Linux and Android"
     )
@@ -284,7 +285,7 @@ pub(crate) fn cpu_denied(id: &str) -> bool {
 #[cfg(not(all(rind_std, any(debug_assertions, rind_cpu_disable))))]
 #[cfg_attr(
     any(rind_backend = "portable", rind_backend = "arm"),
-    allow(
+    expect(
         dead_code,
         reason = "the portable backend asks only on x86, and arm only on Linux and Android"
     )
@@ -297,7 +298,7 @@ pub(crate) fn cpu_denied(_id: &str) -> bool {
 /// Whether the build reads `RIND_CPU_DISABLE_*`: where `cpu_denied` can deny.
 #[cfg_attr(
     any(rind_backend = "portable", rind_backend = "arm"),
-    allow(
+    expect(
         dead_code,
         reason = "only the x86_64 and aarch64 backends pick kernels by CPU feature"
     )
@@ -310,7 +311,7 @@ const CPU_DENIABLE: bool = cfg!(all(rind_std, any(debug_assertions, rind_cpu_dis
 /// CPUs without them.
 #[cfg_attr(
     any(rind_backend = "portable", rind_backend = "arm"),
-    allow(
+    expect(
         dead_code,
         reason = "only the x86_64 and aarch64 backends pick kernels by CPU feature"
     )

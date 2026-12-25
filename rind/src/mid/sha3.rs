@@ -207,7 +207,7 @@ impl SqueezingSponge4xShake128 {
 
     /// Squeezes three blocks of each sponge into `output`, returning the
     /// sponges, which then owe a Keccak-f as a `SqueezingSponge` expects.
-    #[allow(
+    #[expect(
         clippy::needless_range_loop,
         reason = "indexed rather than zipped, which Aeneas cannot translate"
     )]
@@ -243,10 +243,6 @@ impl SqueezingSponge4xShake128 {
 /// Squeezes three blocks per sponge of eight SHAKE128 inputs, returning the
 /// sponges, which then owe a Keccak-f as a `SqueezingSponge` expects.
 #[cfg(rind_backend = "x86_64")]
-#[allow(
-    clippy::needless_range_loop,
-    reason = "indexed rather than zipped, which Aeneas cannot translate"
-)]
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
@@ -284,7 +280,7 @@ pub(crate) fn shake128_8x_squeeze(
 /// sharing their first two permutations with keygen's two remaining
 /// SHAKE256 noise samples of `seed`, with nonces 0 and 1, into `samples`.
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "indexed rather than zipped, which Aeneas cannot translate"
 )]
@@ -393,10 +389,6 @@ pub(crate) type Shake256x8 = Shake8x<SHAKE_256_R_BYTES>;
 
 impl<const R: usize> Shake8x<R> {
     /// Absorbs each of `inputs`, one to eight of them, into its own instance.
-    #[allow(
-        clippy::needless_range_loop,
-        reason = "indexed rather than zipped, which Aeneas cannot translate"
-    )]
     #[expect(
         clippy::indexing_slicing,
         reason = "j < lanes, which the assert bounds by 8, the length of states, and lanes = inputs.len()"
@@ -416,7 +408,7 @@ impl<const R: usize> Shake8x<R> {
     /// Squeezes the next `N` bytes of each instance into its item of
     /// `outputs`, a whole number of blocks. The items for lanes not in use
     /// are left unchanged.
-    #[allow(
+    #[expect(
         clippy::needless_range_loop,
         reason = "indexed rather than zipped, which Aeneas cannot translate"
     )]
@@ -885,10 +877,6 @@ fn padded_block<const R: usize>(input: &[u8; 40]) -> [u64; 25] {
 fn store_bytes(s: &[u64; 25], output: &mut [u8]) {
     let (lanes, tail) = output.as_chunks_mut::<8>();
     let whole = &s[..lanes.len()];
-    #[allow(
-        clippy::needless_range_loop,
-        reason = "indexed, since Aeneas cannot translate `iter_mut`"
-    )]
     for i in 0..lanes.len() {
         lanes[i] = whole[i].to_le_bytes();
     }

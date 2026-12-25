@@ -58,7 +58,6 @@ pub(crate) trait PrivateKey<S> {
     /// Output an uncompressed encoding of this key's public half.
     ///
     /// The return value is the written prefix of `out`.
-    #[allow(dead_code, reason = "rustc calls it unused though ecdsa calls it")]
     fn public_key_encode_uncompressed<'a>(&self, out: &'a mut [u8]) -> Result<&'a [u8], Error>;
 
     /// Whether `encoded`, an X9.62 uncompressed point, is this key's public

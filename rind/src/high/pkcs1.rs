@@ -16,7 +16,7 @@ use crate::mid::rng::RandomSource;
 /// panics if the encoding cannot fit.  this is not reachable
 /// for the combinations of hash functions / key sizes that
 /// we support.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "Aeneas cannot translate the iterator it suggests"
 )]
@@ -552,7 +552,7 @@ fn ct_mask(b: u64) -> u8 {
 ///
 /// By index rather than through closures, which Aeneas cannot translate, so
 /// `proofs/` can prove RSA verification.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "Aeneas cannot translate the iterator it suggests"
 )]

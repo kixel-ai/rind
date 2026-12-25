@@ -762,7 +762,7 @@ impl JacobianMontPoint {
             &[0; 4],
         );
 
-        #[allow(
+        #[expect(
             clippy::needless_range_loop,
             reason = "the rows are indexed rather than zipped, which Aeneas cannot translate"
         )]
@@ -1283,7 +1283,7 @@ impl Scalar {
     fn booth_w7(&self) -> [(u8, u8); 37] {
         let mut windows = [(0, 0); 37];
         windows[0] = booth_recode_w7(((self.0[0] << 1) & 0xff) as u8);
-        #[allow(
+        #[expect(
             clippy::needless_range_loop,
             reason = "indexed rather than `iter_mut`, which Aeneas cannot translate"
         )]
