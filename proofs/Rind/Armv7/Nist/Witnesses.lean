@@ -154,20 +154,24 @@ end p384arith
 
 theorem sha384 (h : RunsSha512) : hypotheses_of% sha384_hashSpec := ⟨h, trivial⟩
 
+open rind.armv7.curves in
+private noncomputable abbrev x25519 : high.agreement.X25519Agree :=
+  high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey
+
 open agreementKeys in
 theorem p256Agree (h : Runs) : hypotheses_of% p256_agree :=
-  ⟨h, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, empty, trivial⟩
+  ⟨x25519, h, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, empty, trivial⟩
 
 open agreementKeys in
 theorem p384Agree (h : Runs) : hypotheses_of% p384_agree :=
-  ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, empty, by decide, trivial⟩
+  ⟨x25519, h, ⟨.P384 p384k, pk384⟩, p384k, rfl, empty, by decide, trivial⟩
 
 open rind.armv7.curves in
 theorem p521Agree (h : Runs) : hypotheses_of% p521_agree_panic_free := by
   let k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey := ⟨⟨scalarOne 9#usize⟩, ()⟩
   let pk : high.agreement.PublicKey :=
     ⟨high.agreement.ECDH_P521, Array.from (encode 66 p521G) (by decide), 133#usize⟩
-  exact ⟨h, ⟨.P521 k, pk⟩, k, rfl, empty, trivial⟩
+  exact ⟨x25519, h, ⟨.P521 k, pk⟩, k, rfl, empty, trivial⟩
 
 theorem p256Secret : hypotheses_of% p256_shared_secret := ⟨Array.repeat 32#usize 0#u8, trivial⟩
 theorem p384Secret : hypotheses_of% p384_shared_secret := ⟨Array.repeat 48#usize 0#u8, trivial⟩
@@ -175,14 +179,14 @@ theorem p384Secret : hypotheses_of% p384_shared_secret := ⟨Array.repeat 48#usi
 theorem p256Generate (h : Runs)
     (hd : ∀ i, ∃ p, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok p) :
     hypotheses_of% p256_generate :=
-  ⟨h, fun i => (hd i).choose, fun i => (hd i).choose_spec, trivial⟩
+  ⟨x25519, h, fun i => (hd i).choose, fun i => (hd i).choose_spec, trivial⟩
 
 theorem p384Generate (h : Runs)
     (hd : ∀ i, ∃ p, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok p) :
     hypotheses_of% p384_generate :=
-  ⟨h, fun i => (hd i).choose, fun i => (hd i).choose_spec, trivial⟩
+  ⟨x25519, h, fun i => (hd i).choose, fun i => (hd i).choose_spec, trivial⟩
 
-theorem load (h : Runs) : hypotheses_of% p256_from_scalar := ⟨h, empty, trivial⟩
+theorem load (h : Runs) : hypotheses_of% p256_from_scalar := ⟨x25519, h, empty, trivial⟩
 
 theorem ecdsaLoad (h : Runs) (held : Held) : hypotheses_of% p256_ecdsa_from_pkcs8 :=
   ⟨h, held, empty, trivial⟩

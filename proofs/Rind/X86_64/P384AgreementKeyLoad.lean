@@ -130,8 +130,9 @@ end P384
 as `decodeSec1Pkcs8` states, to a key on P-384 whose private key, read
 big-endian, is in [1, n), with no public key or its own, and otherwise that
 key. -/
-theorem p384_from_pkcs8 (h : Runs) (hvg : RunsP384) (der : Slice U8) :
-    high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P384 der ⦃ key =>
+theorem p384_from_pkcs8 /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP384) (der : Slice U8) :
+    high.agreement.PrivateKey.from_pkcs8 /- armv7: x25519 -/ high.agreement.ECDH_P384 der ⦃ key =>
       ecLoadDer n384 p384PublicKey x962Compress384 (fun key d => p384Key d key)
         (rind.der.decodeSec1Pkcs8 rind.der.secp384r1Oid) der.val key ⦄ := by
   unfold high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P384 high.agreement.Algorithm.load
@@ -151,8 +152,9 @@ theorem p384_from_pkcs8 (h : Runs) (hvg : RunsP384) (der : Slice U8) :
 
 /-- A P-384 agreement key loaded from SEC 1: as `p384_from_pkcs8`, decoded as
 `decodeSec1` states. -/
-theorem p384_from_sec1 (h : Runs) (hvg : RunsP384) (der : Slice U8) :
-    high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P384 der ⦃ key =>
+theorem p384_from_sec1 /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP384) (der : Slice U8) :
+    high.agreement.PrivateKey.from_sec1 /- armv7: x25519 -/ high.agreement.ECDH_P384 der ⦃ key =>
       ecLoadDer n384 p384PublicKey x962Compress384 (fun key d => p384Key d key)
         (rind.der.decodeSec1 rind.der.secp384r1Oid) der.val key ⦄ := by
   unfold high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P384 high.agreement.Algorithm.load

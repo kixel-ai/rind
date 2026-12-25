@@ -152,7 +152,9 @@ the functional spec. -/
 theorem x25519_generate (h : Runs) (hi : CurveIfma o) (r : core.result.Result Unit getrandom.error.Error)
     (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
-    high.agreement.PrivateKey.generate high.agreement.X25519 ⦃ key =>
+    high.agreement.PrivateKey.generate
+      /- armv7: high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey -/
+      high.agreement.X25519 ⦃ key =>
       match (generalizing := false) r with
       | .Ok _ => ∃ key', key = core.result.Result.Ok key' ∧ x25519Key o (leNat out.val) key'
       | .Err _ => key = core.result.Result.Err error.Error.RngFailed ⦄ := by
@@ -171,7 +173,9 @@ theorem x25519_generate (h : Runs) (hi : CurveIfma o) (r : core.result.Result Un
 otherwise is those bytes, read little-endian, as `x25519_generate`'s is the
 random source's. -/
 theorem x25519_from_scalar (h : Runs) (hi : CurveIfma o) (b : Slice U8) :
-    high.agreement.PrivateKey.from_scalar high.agreement.X25519 b ⦃ key =>
+    high.agreement.PrivateKey.from_scalar
+      /- armv7: high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey -/
+      high.agreement.X25519 b ⦃ key =>
       if b.length = 32 then ∃ key', key = core.result.Result.Ok key' ∧ x25519Key o (leNat b.val) key'
       else key = core.result.Result.Err (.KeyRejected .WrongLength) ⦄ := by
   unfold high.agreement.PrivateKey.from_scalar high.agreement.X25519 high.agreement.Algorithm.load
@@ -186,11 +190,15 @@ theorem x25519_from_scalar (h : Runs) (hi : CurveIfma o) (b : Slice U8) :
     simp
 
 theorem x25519_from_scalar_panic_free (h : Runs) (hi : CurveIfma o) (b : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_scalar high.agreement.X25519 b) :=
+    PanicFree (high.agreement.PrivateKey.from_scalar
+      /- armv7: high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey -/
+      high.agreement.X25519 b) :=
   .of_spec (x25519_from_scalar h hi b)
 
 theorem x25519_pkcs8_panic_free (h : Runs) (hi : CurveIfma o) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.X25519 der) := by
+    PanicFree (high.agreement.PrivateKey.from_pkcs8
+      /- armv7: high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey -/
+      high.agreement.X25519 der) := by
   apply PanicFree.of_spec (P := fun _ => True)
   unfold high.agreement.PrivateKey.from_pkcs8 high.agreement.X25519 high.agreement.Algorithm.load
     high.agreement.Keyed.load
@@ -216,7 +224,9 @@ otherwise RFC 7748's X25519 of this key's scalar and the peer's u-coordinate. -/
 theorem x25519_agree (h : Runs) (hi : CurveIfmaLadder o) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
     (peer : Slice U8) :
-    high.agreement.PrivateKey.agree key peer ⦃ r =>
+    high.agreement.PrivateKey.agree
+      /- armv7: high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey -/
+      key peer ⦃ r =>
       if peer.length = 32 then
         if cpuX25519 o (wordsNat k.key.val) (leNat peer.val) = 0 then
           r = .Err (.KeyRejected .SmallOrder)

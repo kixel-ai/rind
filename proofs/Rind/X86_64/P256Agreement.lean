@@ -204,9 +204,10 @@ open P256
 system source whose bytes, read big-endian, are in [1, n), and key generation
 is refused if a draw fails before one is, or none is. The draws themselves are
 outside the functional spec. -/
-theorem p256_generate (h : Runs) (hvg : RunsP256) (draws : Nat → P256.Draw)
+theorem p256_generate /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP256) (draws : Nat → P256.Draw)
     (hdraw : ∀ i, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok (draws i)) :
-    high.agreement.PrivateKey.generate high.agreement.ECDH_P256 ⦃ key => p256Keygen draws 0 64 key ⦄ := by
+    high.agreement.PrivateKey.generate /- armv7: x25519 -/ high.agreement.ECDH_P256 ⦃ key => p256Keygen draws 0 64 key ⦄ := by
   unfold high.agreement.PrivateKey.generate high.agreement.ECDH_P256 high.agreement.Algorithm.generate
     high.agreement.Keyed.generate
   simp only [p256Agree_random]
@@ -225,8 +226,9 @@ theorem p256_generate (h : Runs) (hvg : RunsP256) (draws : Nat → P256.Draw)
 /-- A P-256 key loaded from its scalar is refused unless it is 32 bytes and,
 read big-endian, in [1, n), and otherwise is that scalar, as
 `p256_generate`'s is a draw's. -/
-theorem p256_from_scalar (h : Runs) (hvg : RunsP256) (b : Slice U8) :
-    high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P256 b ⦃ key =>
+theorem p256_from_scalar /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP256) (b : Slice U8) :
+    high.agreement.PrivateKey.from_scalar /- armv7: x25519 -/ high.agreement.ECDH_P256 b ⦃ key =>
       if b.length = 32 then
         if 0 < beNat b.val ∧ beNat b.val < n256 then
           ∃ key', key = .Ok key' ∧ p256Key (beNat b.val) key'
@@ -303,10 +305,11 @@ any length, as a PKCS#8 or SEC 1 load is (`p256_from_pkcs8`,
 every finite point has order n, which `rind.spec.p256_order` proves for every
 finite on-curve point, though this theorem does not yet use it to rule the
 fault out. -/
-theorem p256_agree (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
+theorem p256_agree /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
     (hd : wordsNat k.key.scalar.val < n256) (peer : Slice U8) :
-    high.agreement.PrivateKey.agree key peer ⦃ r =>
+    high.agreement.PrivateKey.agree /- armv7: x25519 -/ key peer ⦃ r =>
       p256Agreement (wordsNat k.key.scalar.val) peer.val r ⦄ := by
   unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
   rw [hk]
