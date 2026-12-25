@@ -105,6 +105,13 @@ class HygieneTests(unittest.TestCase):
                 self.write("docs/a.md", f"```\n`rind/example`\n```\n`{path}`\n")
                 self.assertEqual(self.errors(), [f"docs/a.md:4: `{path.split('#')[0]}` does not exist"])
 
+    def test_refuses_an_llm_generated_project_in_the_readme(self):
+        for name in ["Verified-Garbage", "BAIF", "Beneficial AI"]:
+            with self.subTest(name=name):
+                self.write("README.md", f"Proven by {name}.\n")
+                [error] = self.errors()
+                self.assertIn(f"names {name}", error)
+
 
 class BindgenSynGuardTests(unittest.TestCase):
     def check(self, snippet):

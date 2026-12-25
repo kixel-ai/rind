@@ -21,7 +21,8 @@
 # matched as admin/bench-report matches them to a host.
 # `hygiene` checks what prose names, over the whole tree: a comment or page
 # that cites an UPSTREAM.md entry names its heading, code cites each entry with
-# a workaround, and the docs' backticked paths exist.
+# a workaround, the docs' backticked paths exist, and README.md names no
+# LLM-generated proof project, as site/scripts/check.ts checks of the site.
 
 import fnmatch, importlib.machinery, importlib.util, itertools, os, pathlib, re, subprocess, sys, textwrap, tomllib
 
@@ -547,6 +548,7 @@ DOC_PATH = re.compile(r"`([\w.+-]+(?:/[\w.+-]+)+)/?(?:#[\w-]+|:\d+(?:-\d+)?)?`")
 DOCS = ["*.md", "docs/**/*.md", "proofs/README.md", "proofs/docs/**/*.md", "rind*/README.md", ".claude/rules/*.md"]
 # Where the docs' paths start, since many leave out proofs/ or rind/src/.
 DOC_ROOTS = ["", "proofs/", "rind/src/"]
+LLM_PROJECT = re.compile(r"verified-garbage|\bBAIF\b|Beneficial[- ]AI", re.I)
 
 
 def git(root, *args, **kwargs):
@@ -596,7 +598,10 @@ def doc_path_errors(root):
 
 
 def hygiene_errors(root=ROOT):
-    return [*upstream_errors(root), *doc_path_errors(root)]
+    errors = [*upstream_errors(root), *doc_path_errors(root)]
+    if name := LLM_PROJECT.search((root / "README.md").read_text(encoding="utf-8")):
+        errors.append(f"README.md: names {name[0]}, an LLM-generated project whose code is rind's own (AGENTS.md)")
+    return errors
 
 
 def main():

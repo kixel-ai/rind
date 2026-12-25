@@ -23,6 +23,11 @@ export interface Page {
 	markdown: () => string;
 }
 
+// The LLM-generated proof project a text names, if any. Rind owns the code it
+// vendors from them, so no page credits one (AGENTS.md). admin/audit's
+// LLM_PROJECT holds the README to the same names.
+export const llmProject = (text: string) => text.match(/verified-garbage|\bBAIF\b|Beneficial[- ]AI/i)?.[0];
+
 // The Markdown twin's path: `/` has no name of its own, so it is `/index.md`.
 export const twinPath = (page: Page) => (page.path === "/" ? "/index.md" : `${page.path}.md`);
 

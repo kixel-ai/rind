@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { report } from "./benchmarks";
+import { llmProject } from "./pages";
 import { hosts, marks, progress, proofs, sections, show } from "./verified";
 
 // A cell a proof covers shows that proof's mark, styled and labelled by its status.
@@ -14,6 +15,19 @@ test("a proof's cell shows its status's mark", () => {
 		expect(shown.label).toStartWith(marks[status].meaning);
 		expect(shown.title.includes("Not a ✓")).toBe(status !== "full");
 	}
+});
+
+// A link into the repository shows its file, not the entry's own words, which
+// may name a project no page does.
+test("a proof linked in the repository is named by its file", () => {
+	const proof = proofs.find((p) => p.link.includes("/curve25519-dalek.md#"))!;
+	expect(proof.proof).toBe("curve25519-dalek.md");
+	for (const p of proofs) expect(p.proof).not.toContain("#");
+});
+
+test("finds an LLM-generated project's name", () => {
+	for (const name of ["verified-garbage", "Verified-Garbage", "BAIF", "Beneficial AI"]) expect(llmProject(`Proven by ${name}'s Lean.`)).toBe(name);
+	for (const text of ["curve25519-dalek.md", "s2n-bignum", "baifs"]) expect(llmProject(text)).toBeUndefined();
 });
 
 test("progress counts every timed primitive cell across benchmark hosts", () => {
