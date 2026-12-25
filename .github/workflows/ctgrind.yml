@@ -27,7 +27,7 @@ permissions:
 # side by side instead of cancelling.
 concurrency:
   group: >-
-    ctgrind-${{ github.workflow }}-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}',
+    ctgrind-${{ github.workflow }}-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}',
     contains(format(' {0} ', inputs.jobs), ' build ') && 'build ' || '',
     contains(format(' {0} ', inputs.jobs), ' x86_64-portable ') && 'x86_64-portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' portable ') && 'portable ' || '',
@@ -36,6 +36,7 @@ concurrency:
     contains(format(' {0} ', inputs.jobs), ' aarch64-portable ') && 'aarch64-portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv7 ') && 'armv7 ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv6 ') && 'armv6 ' || '',
+    contains(format(' {0} ', inputs.jobs), ' thumbv6m ') && 'thumbv6m ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv7-qemu ') && 'armv7-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' aarch64-qemu ') && 'aarch64-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' portable-qemu ') && 'portable-qemu ' || '',
@@ -389,6 +390,25 @@ jobs:
             CC_arm_unknown_linux_gnueabihf=/usr/bin/arm-linux-gnueabihf-gcc \
             CXX_arm_unknown_linux_gnueabihf=/usr/bin/arm-linux-gnueabihf-g++ \
             admin/ctgrind unit --target arm-unknown-linux-gnueabihf --release
+
+  # Whole operations built for `thumbv6m-none-eabi`, which has no conditional
+  # move, so LLVM may lower a select on a secret to a branch. Its memcheck is
+  # ARM's, on qemu-arm, which can run it on this static program, so it needs no
+  # runner that executes AArch32.
+  thumbv6m:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'thumbv6m')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: ctgrind tests
+        run: nix develop .#ctgrind-thumbv6m --command admin/ctgrind thumbv6m
 
   # Valgrind hides armv7's crypto extension, so `admin/ct-qemu` compares
   # qemu-arm traces of its AES, GHASH, SHA-1, and SHA-256 for two secrets

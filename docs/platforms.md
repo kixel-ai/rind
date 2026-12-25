@@ -171,9 +171,9 @@ so it is smaller: a rustls client over rind-rustls drops from 5.4 MB to
 rind is `no_std` with `alloc`, so a target without `std` builds it, given a
 global allocator. CI builds it for `x86_64-unknown-none`,
 `aarch64-unknown-none`, `armv7a-none-eabi`, `thumbv6m-none-eabi` (the
-Cortex-M0, M0+, and M1), and `riscv32imc-unknown-none-elf`, and runs it on
-none of them. Where the target has compare-and-swap, rind-ring builds there as
-ring does, rind-rustls with its `std` feature off as rustls does, and
+Cortex-M0, M0+, and M1), and `riscv32imc-unknown-none-elf`, and runs only
+`thumbv6m`'s, under qemu-arm for the check below. Where the target has
+compare-and-swap, rind-ring builds there as ring does, rind-rustls with its `std` feature off as rustls does, and
 rind-aws-lc-rs as it is, though aws-lc-rs needs `std`; CI builds all three
 for `x86_64-unknown-none`. Without an OS:
 
@@ -317,10 +317,12 @@ this one faster there, so the cores below keep their exposure:
     for one: RSA key generation branches, on every target, on the leading zero
     bytes of the random base it tests a candidate prime with.
 
-  Nothing repeats the second, so a change to code only it reached may add
-  such a branch unseen: RSA's integers (`PosInt`), CRT, and padding checks,
-  ML-DSA's signing loop, ML-KEM's noise sampling, Argon2id, and the rest of
-  `rind::mid` and `rind::high`. Neither covers another compiler, `opt-level`,
+  Weekly, `admin/ctgrind thumbv6m` repeats most of the second under memcheck:
+  RSA's CRT and padding checks, ML-DSA's signing loop, ML-KEM's noise sampling,
+  Argon2id, and other operations through rind's public API. It leaves out RSA
+  key generation and eleven of SLH-DSA's parameter sets, sees only the paths its
+  cases take, and runs a build with ctgrind's marks, not the one that ships.
+  Neither covers another compiler, `opt-level`,
   or LTO setting, nor 32-bit RISC-V, which has no conditional move either and
   is checked only in the 26-bit Poly1305
   ([rind#2648](https://github.com/kixel-ai/rind/issues/2648)).

@@ -274,8 +274,8 @@ def functions(path):
 
 
 def tests(path):
-    """The names of the `#[test]` functions in `path`."""
-    return set(re.findall(r"#\[test\]\s*(?:#\[[^\]]*\]\s*)*fn ([a-z0-9_]+)", path.read_text(encoding="utf-8")))
+    """The names of the `#[test]` functions in `path`, those `cfg_attr` makes tests included."""
+    return set(re.findall(r"#\[(?:cfg_attr\([^\]]*, )?test\)?\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\(\w+\))? )?fn ([a-z0-9_]+)", path.read_text(encoding="utf-8")))
 
 
 def test_paths(text):
@@ -305,7 +305,8 @@ def test_paths(text):
         tok = tokens[i]
         if tok == "#" and tokens[i + 1 : i + 2] == ["["]:
             end = group(i + 1)
-            marked |= tokens[i + 2 : end - 1] == ["test"]
+            attribute = tokens[i + 2 : end - 1]
+            marked |= attribute == ["test"] or attribute[:1] == ["cfg_attr"] and attribute[-3:] == [",", "test", ")"]
             i = end
         elif tok == "mod" and tokens[i + 2 : i + 3] == ["{"]:
             stack.append(("mod", tokens[i + 1]))
@@ -354,6 +355,7 @@ PARSER_CHECKS = [
     ('#[test]\nfn a() { let _ = r#"// "x"#; }\n#[test]\nfn b() { let _ = \'"\'; }\n#[test]\nfn c() {}', {"a", "b", "c"}),
     ('// "\n#[test]\nfn a() {}\n/* " */\n#[test]\nfn b() { let _ = "}"; }', {"a", "b"}),
     ('#[test]\nfn a() { let _ = "/* "; }\n#[test]\nfn b() { let _ = " */"; }', {"a", "b"}),
+    ('#[cfg_attr(not(x = "y"), test)]\n#[cfg_attr(not(x = "y"), ignore = "z")]\npub(crate) fn a() {}\n#[cfg_attr(x, inline)]\nfn b() {}', {"a"}),
 ]
 for source, want in PARSER_CHECKS:
     got = test_paths(source)
