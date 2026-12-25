@@ -21,8 +21,8 @@ open low.x86_64.aes_gcm_vaes
 
 /-- rind runs a VAES tier of AES-GCM on this CPU: its entry guard passes, and
 its CPU-feature checks find AES-NI and PCLMULQDQ, and then either the AVX-512
-tier, with its core's Zen 5 test and verified-garbage's token, or the AVX2 one.
-None reads an input. -/
+tier, with its core's Zen 5 test and verified-garbage's token, or the AVX2 one,
+with Vale's token. None reads an input. -/
 def RunsVaesAesGcm : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧
   (∃ hw, low.x86_64.cpu.HaveAesHardware.check = ok (some hw)) ∧
@@ -31,7 +31,8 @@ def RunsVaesAesGcm : Prop :=
       low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5 token = ok zen5 ∧
       low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere token = ok vg) ∨
     (low.x86_64.cpu.HaveAvx512ForAesGcm.check = ok none ∧
-      ∃ token, low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = ok (some token)))
+      ∃ token movbe, low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = ok (some token) ∧
+        low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe token = ok movbe))
 
 theorem RunsVaesAesGcm.aesNi (h : RunsVaesAesGcm) : RunsAesHw :=
   ⟨h.1, h.2.1, h.2.2.1⟩
@@ -70,12 +71,12 @@ theorem aes_gcm_new_vaes_spec (h : RunsVaesAesGcm) (alg : Algorithm) (key : Slic
   generalize hdef : core.num.U128.from_be_bytes (storeBytes (aesEncrypt alg kw (mkfour 0 0 0 0))) = hash
   have hbv : hash.bv = reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0)) := hdef ▸ from_be_bytes_store _
   have hpoly : toPoly hash.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0)) := by rw [hbv]; rfl
-  rcases htier with ⟨token, zen5, vg, h512, hzen, hvg⟩ | ⟨h512, token, h2⟩
+  rcases htier with ⟨token, zen5, vg, h512, hzen, hvg⟩ | ⟨h512, token, movbe, h2, hm⟩
   · obtain ⟨t, hnew, -, htc, -, hempty, hv⟩ := avx512_new_tables hash token zen5 vg hzen hvg
     simp only [low.x86_64.ghash.GhashTable.new, hhw, h512, hnew, bind_ok, WP.spec_ok]
     exact ⟨hwk, hash, rfl, hwk_is, hkl, hpoly,
       .inr ⟨t, token, rfl, hv, hpoly ▸ htc, fun c hc => .inl (hempty c hc)⟩⟩
-  · obtain ⟨v, hnew, ht, hv⟩ := avx2_new_tables hash hw token hhw h512 h2
+  · obtain ⟨v, hnew, ht, hv⟩ := avx2_new_tables hash hw token movbe hhw h512 h2 hm
     rw [hnew, bind_ok, WP.spec_ok]
     refine ⟨hwk, hash, rfl, hwk_is, hkl, hpoly, .inl ⟨token, v, rfl, hpoly ▸ ht, fun h192 => ?_⟩⟩
     refine ⟨hkl, ?_, hbv ▸ hv⟩

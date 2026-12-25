@@ -5115,8 +5115,6 @@ x86_ghash=(
     --include crate::low::x86_64::aes_gcm_avx
     --opaque crate::low::x86_64::aes_gcm_avx::counter_block
     --opaque crate::low::x86_64::aes_gcm_avx::aead
-    --include crate::low::x86_64::cpu::HaveAvxMovbeForAesGcm
-    --include 'crate::low::x86_64::cpu::_::avx_movbe'
 )
 translating extract_family x86_64 X86_64 AesOps \
     --start-from crate::low::x86_64::vpaes_x86_64::key_bits \

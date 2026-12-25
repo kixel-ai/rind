@@ -88,8 +88,9 @@ the bytes at every length. The theorems assume `RunsAesGcm`: rind's
 entry guard passes and the CPU-feature checks pick the SSE2 fallback
 (`AesSse2Checks`), Vale's tier (`RunsValeAesGcm`), the PCLMULQDQ tier
 (`RunsClmulAesGcm`), or a VAES tier (`RunsVaesAesGcm`), which also holds that
-the AVX-512 tier's Zen 5 test and verified-garbage token, opaque functions,
-return, and the opens that `ct_equal`'s entry guard passes.
+the AVX-512 tier's Zen 5 test and verified-garbage token, and the AVX2 tier's
+conversion to Vale's token, opaque functions, return, and the opens that
+`ct_equal`'s entry guard passes.
 `Rind/X86_64/AesGcmVaes.lean` proves `AesGcm::new` on a VAES tier makes the
 kernel's table from the hash key, with the PCLMULQDQ powers and Vale's, and
 states `encrypt`, `decrypt`, and `tagged_from` there from

@@ -229,21 +229,21 @@ theorem avx512_new_tables (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm
 /-- The AVX2 constructor supplies the PCLMULQDQ powers and the key layout
 Vale requires for short opens. -/
 theorem avx2_new_tables (h : U128) (hw : low.x86_64.cpu.HaveAesHardware)
-    (token : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
+    (token : low.x86_64.cpu.HaveVaesAvx2ForAesGcm) (movbe : low.x86_64.cpu.HaveAvxMovbeForAesGcm)
     (hhw : low.x86_64.cpu.HaveAesHardware.check = ok (some hw))
     (h512 : low.x86_64.cpu.HaveAvx512ForAesGcm.check = ok none)
-    (h2 : low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = ok (some token)) :
+    (h2 : low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = ok (some token))
+    (hm : low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe token = ok movbe) :
     ∃ v, low.x86_64.ghash.GhashTable.new h = ok (.VaesAvx2 (initialized h (.Avx2 token)) v) ∧
       TableFor (toPoly h.bv) (initialized h (.Avx2 token)).lowPowers ∧ hkeysReqsPub (v.hkeys.val.map decodeKeyBlock) h.bv := by
   have htable := low_powers_tableFor h (.Avx2 token)
   have he := tableFor_eq h.bv _ htable
   let v : low.x86_64.aes_gcm_avx.AvxKernel :=
-    { hkeys := Std.Array.make 8#usize ((valeHkeys h.bv (ghashPowers h.bv)).map storeBytes) (by simp [valeHkeys]), token := ⟨⟩ }
-  have hv : low.x86_64.aes_gcm_avx.AvxKernel.new (initialized h (.Avx2 token)).lowPowers h ⟨⟩ = ok v := by
+    { hkeys := Std.Array.make 8#usize ((valeHkeys h.bv (ghashPowers h.bv)).map storeBytes) (by simp [valeHkeys]), token := movbe }
+  have hv : low.x86_64.aes_gcm_avx.AvxKernel.new (initialized h (.Avx2 token)).lowPowers h movbe = ok v := by
     rw [he, kernel_new_clmulPowers]
   refine ⟨v, ?_, htable, by simpa only [v, Std.Array.make_val, decode_stored] using valeHkeys_spec h.bv⟩
-  simp only [low.x86_64.ghash.GhashTable.new, hhw, h512, h2, VaesKernel.avx2, vaes_new_eq, low_powers_eq,
-    low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe,
+  simp only [low.x86_64.ghash.GhashTable.new, hhw, h512, h2, VaesKernel.avx2, vaes_new_eq, low_powers_eq, hm,
     bind_ok, hv]
 
 end rind.x86_64

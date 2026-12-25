@@ -109,4 +109,7 @@ opaque low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.Insts.CoreCloneClone.clone
   : low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.cpu.HaveAvx512ForAesGcm
 
+opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe
+  : low.x86_64.cpu.HaveVaesAvx2ForAesGcm → Result low.x86_64.cpu.HaveAvxMovbeForAesGcm
+
 end rind.x86_64.aes

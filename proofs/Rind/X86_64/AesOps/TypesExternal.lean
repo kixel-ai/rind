@@ -16,6 +16,10 @@ opaque low.x86_64.cpu.HaveVaesForAesCbc : Type
 /-- The token proving the CPU has AES-NI, PCLMULQDQ, SSSE3, and SSE4.1. -/
 opaque low.x86_64.cpu.HaveAesHardware : Type
 
+/-- The token proving the CPU has AVX and MOVBE besides `HaveAesHardware`'s,
+which Vale's AES-GCM needs. -/
+opaque low.x86_64.cpu.HaveAvxMovbeForAesGcm : Type
+
 /-- The token proving the CPU has VAES and VPCLMULQDQ for AES-GCM. -/
 opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm : Type
 
