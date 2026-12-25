@@ -7,11 +7,12 @@
 # crypto extension, by default, which valgrind hides; with `--target
 # aarch64-unknown-linux-gnu` the code aarch64 runs only with SHA3, such as
 # the eight-way AES-GCM kernels; and with `--target
-# loongarch64-unknown-linux-gnu` the portable backend, on an architecture
-# valgrind has no port for. Each rind test named `ct_qemu...` derives its
-# secrets from a seed and marks the calls it checks. This runs each one
-# whose name contains `filter` twice under qemu-user's `max` CPU, which has
-# those features, with different seeds, and fails unless
+# loongarch64-unknown-linux-gnu`, `riscv64gc-unknown-linux-gnu`,
+# `s390x-unknown-linux-gnu`, or `i686-unknown-linux-gnu` the portable backend,
+# on an architecture valgrind has no port for or takes hours on. Each rind
+# test named `ct_qemu...` derives its secrets from a seed and marks the calls
+# it checks. This runs each one whose name contains `filter` twice under a
+# qemu-user CPU with those features, with different seeds, and fails unless
 # `admin/ct-qemu-plugin.c` traces the same instruction and memory addresses
 # in the same order between the marks. The traces stream through pipes and
 # are compared as they arrive, so no run stores one. It cannot see
@@ -23,7 +24,8 @@
 #
 # Run it as `sh/subshell.sh ct-qemu -- admin/ct-qemu`, whose shell builds the
 # plugin; the aarch64 check runs on an aarch64 host, in the `ct-qemu-aarch64`
-# shell, and the loongarch64 one in the `ct-qemu-loongarch64` shell. qemu
+# shell, and each of the portable backend's in its target's, such as
+# `ct-qemu-loongarch64`, which names the target in `RIND_QEMU_TARGET`. qemu
 # runs with address randomization off, so ASLR moves nothing the trace
 # records.
 
@@ -32,11 +34,19 @@ import collections, json, os, platform, struct, subprocess, sys, tempfile
 # Their low bits differ, which `ct_qemu::extreme` reads to give one run the
 # extreme secrets.
 SEEDS = ["0123456789abcdef", "fedcba9876543210"]
+# Each target's qemu-user and the CPU it emulates. riscv64's is the target's
+# own, `max` without its later extensions: qemu reports no access of a vector
+# load or store to the plugin, so glibc must not copy with them.
 QEMU = {
-    "armv7-unknown-linux-gnueabihf": "qemu-arm",
-    "aarch64-unknown-linux-gnu": "qemu-aarch64",
-    "loongarch64-unknown-linux-gnu": "qemu-loongarch64",
+    "armv7-unknown-linux-gnueabihf": ("qemu-arm", "max"),
+    "aarch64-unknown-linux-gnu": ("qemu-aarch64", "max"),
+    "loongarch64-unknown-linux-gnu": ("qemu-loongarch64", "max"),
+    "riscv64gc-unknown-linux-gnu": ("qemu-riscv64", "rv64i,g=true,c=true"),
+    "s390x-unknown-linux-gnu": ("qemu-s390x", "max"),
+    "i686-unknown-linux-gnu": ("qemu-i386", "max"),
 }
+# The guests with a 32-bit address space.
+GUEST32 = ("armv7-unknown-linux-gnueabihf", "i686-unknown-linux-gnu")
 # The plugin's records: a kind, a size, padding, and a 64-bit address.
 RECORD = struct.Struct("<cBxxQ")
 # Records compared at a time.
@@ -44,13 +54,14 @@ CHUNK = 1 << 16
 
 
 def qemu(target):
-    """qemu-user for `target`'s `max` CPU, without address randomization."""
-    cmd = ["setarch", platform.machine(), "-R", QEMU[target], "-cpu", "max"]
+    """qemu-user for `target`'s CPU, without address randomization."""
+    exe, cpu = QEMU[target]
+    cmd = ["setarch", platform.machine(), "-R", exe, "-cpu", cpu]
     # A 64-bit guest maps among qemu's own host mappings, such as its
     # threads' malloc arenas, whose order varies from run to run and moves
     # the guest's. Reserving the guest's space first keeps them apart, as
     # qemu does unasked for a 32-bit guest.
-    if not target.startswith("armv7"):
+    if target not in GUEST32:
         cmd += ["-R", "0x10000000000"]
     return cmd
 
