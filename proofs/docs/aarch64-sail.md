@@ -13,52 +13,19 @@ states for every legal instance of `pilot`, `rindPilot` and `framePilot`.
 For the separate two-word `adrOffset` theorem, `adrOffsetSucceeds` places
 ADRP on the target page to satisfy the signed displacement bound.
 
-- `pilot` covers VG and its RindIsa embedding. It includes both scalar
-  widths of register and immediate ADD/SUB, flag-setting register forms,
-  ADC/SBC with and without flags, ADD from SP, conditional selects
-  and negation, CCMP, register logic and rotates, TST, EXTR, MOVK, MOVZ, MOVN,
-  REV, LSL, LSR, MUL, MADD, UMULL and UMULH. Memory forms include unsigned scaled
-  LDR/STR, SP-relative LDR/STR, bytes, Q registers, 64-bit LDP/STP
-  and STP Q with offsets from 0 to 1008 in steps of 16. Both store sources
-  may name the same register.
-  AdvSIMD includes MOVI, DUP, INS, bitwise logic and selects, ADD/SUB,
-  comparisons, UMIN, ADDV, UADDLV, shifts and shift inserts, REV, ZIP,
-  UZP, TRN, TBL/TBX, EXT and UMOV. It covers 16- and 32-bit lane
-  MUL/MLA/MLS and SQDMULH, 16-bit SQRDMULH, 32-bit UMULL, 16- and 32-bit UMLAL, indexed
-  halfword products, both halves of byte and 64-bit polynomial
-  multiplication, AESE, AESMC, the SHA-1, SHA-256 and
-  SHA-512 round and schedule instructions, and SHA3 (BCAX, EOR3, RAX1
-  and XAR). SVE2 XAR covers 32-bit elements.
-- `rindPilot` covers RindIsa's frame pointer move and restore, CMP,
-  flag-setting immediate ADD/SUB, 32- and 64-bit NEG, ADD with LSR or LSL, ADDS with LSL,
-  ADC with XZR on either side, ADCS, SBC, SBCS and CSEL with XZR,
-  CSET CS/CC/EQ, CSETM CS/CC,
-  flag-only SBCS, ADDS and SUBS with zero operands, MOV, MOVN, MVN,
-  LSRV, AND, ORR and EOR immediate, single-bit TST,
-  word BIC and EOR with LSR, low-mask AND W, single-bit UBFX W, vector MOVI, signed
-  widening SMULL/SMLAL/SMLSL and 32-bit SQRDMULH. It covers byte
-  loads with a register offset, SP offset or pre-decrement, byte stores
-  with post-increment, SP-relative S loads, D loads, post-indexed
-  Q transfers, scaled register-offset LDR X and STR Q, scaled and
-  unscaled register-offset STR X, scaled register-offset STR XZR,
-  unscaled register-offset LDR X from a register or SP base,
-  LD1 into any S lane,
-  SUBHN and SUBHN2 from words to halfwords, UMOV of a byte and 8-byte vector EOR and EXT. It also
-  covers word loads with writeback, word and doubleword pairs, single
-  and paired transfers through SP or x29, SP adjustments, paired saves
-  and restores with writeback, the 16- and 128-byte frame
-  operations, D and Q pairs, and the inventoried LD1, ST1, LD2 and LD4R forms.
-  Loads reject duplicate destinations and writeback to a destination.
-  VG preserves x29. RindIsa relates it to the model's frame pointer,
+`pilot` covers VG's instructions and their RindIsa embedding, `rindPilot`
+those RindIsa adds, and `framePilot` VG's push, pop, allocation and release.
+`Scope.lean` lists the forms.
+
+- Loads reject duplicate destinations and writeback to a destination.
+- VG preserves x29. RindIsa relates it to the model's frame pointer,
   which can change. Both preserve x18.
-- `framePilot` checks VG push, pop, allocation and release. VG assumes
-  16-byte SP alignment for SP accesses and frames. Each frame step
-  preserves alignment and tracks the model's region stack and unknowns.
-  RindIsa checks alignment on its own SP accesses. After release, a
-  separate environment step may replace individual inactive bytes as VG's
-  `lose` specifies. It appends no CPU access. Reusing 16 bytes with a push
-  writes only the low eight. The upper eight retain the previous values
-  or the replacements selected by the unknowns.
+- VG assumes 16-byte SP alignment for SP accesses and frames, and each frame
+  step preserves it. RindIsa checks alignment on its own SP accesses.
+- After a release, a separate environment step may replace individual inactive
+  bytes as VG's `lose` specifies. It appends no CPU access. Reusing 16 bytes
+  with a push writes only the low eight. The upper eight keep the previous
+  values or the replacements the unknowns select.
 
 [Block.lean](../verified-garbage/ArmPilot/Block.lean) composes single-word
 refinements for straight-line RindIsa blocks (including embedded VG words)
