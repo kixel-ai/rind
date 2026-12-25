@@ -1,7 +1,7 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Argon2.MixingSpec
-public import Rind.X86_64.Argon2Avx512Binding
+public import Rind.X86_64.Argon2Avx512Layout
 public import Mathlib.Tactic.IntervalCases
 @[expose] public section
 open Aeneas Aeneas.Std VG.X86_64
