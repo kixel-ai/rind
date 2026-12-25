@@ -165,35 +165,8 @@ aws-lc's eight-way kernels on cores with SHA3, whose tables have
 their runs on Arm's Sail model, which `Rind/Aarch64/AesGcm8x192Sail.lean`
 lifts from `Rind/Aarch64/AesGcm8x192Kernel.lean`'s `kernel_ok`, obtaining the
 wrapper contracts in the same vocabulary, AES-192 stated as s2n-bignum states the others
-(`aes192Cipher_eq`). AES-192 past the short path on cores without SHA3 runs
-pyca/verified-garbage's (VG's)
-`vg_aes_gcm_{seal_contiguous,open}_prepared_aes` behind `seal` and `open`, whose
-contracts `Rind/Aarch64/VgAesGcm.lean` uses through three generated bindings over VG's
-own spec (`seal_spec`, `open_spec` in `Rind/Aarch64/AesGcmAead.lean` compose
-them with `tagged`'s short path for the messages `vg` leaves to it).
-`Rind/VgGcm.lean` proves VG's `Spec.Gcm.encryptWith` and `decryptWith` with
-any AES key, a 96-bit IV, and a 16-byte tag are Vale's `gcm_encrypt_LE` and
-`gcm_decrypt_LE`: FIPS 197's cipher and key schedule as each states them
-(`Rind/VgAes.lean`, which x86_64's AES-CTR and AES-CBC proofs share), SP 800-38D's bit-by-bit product (Algorithm 1) as Vale's polynomial one, and
-the counter, length, and padding blocks. `VgKey::new`, which Aeneas cannot
-translate, is modelled by hand (`VgCtxOf`, quoting the Rust), and that its
-context is VG's `KeyRepr` is proven from the FIPS 197 round keys `HwKeyIs`
-holds. The cache model proves that `LazyVgKey::get` returns `VgKey::new`'s
-context for the key it is asked about, on a cell that is empty or already
-holds that key's context (`VgCellFor`). VG prepares the context in place,
-appending eight powers of H and their count. Seal reads and writes the same
-message buffer, passing its address for both source and destination.
-The quote-checked `LazyVgKey` model in `Rind/Aarch64/Aes/TypesExternal.lean`
-keeps the opaque CPU token and represents a null context by `none`.
-`Aes/FunsExternal.lean` constructs that empty cell, so `GcmReady`
-holds at setup with only the entry and CPU checks in `RunsAesGcm`.
-`aes_gcm_clone_spec` still assumes that cloning preserves the invariant
-(`VgCellClones`). The model cannot observe `get` filling the cell through
-a shared reference.
-`Rind/Aarch64/VgAesGcmCt.lean` proves Rind's constant-time contracts for the
-three routines, which no theorem about rind's wrappers uses yet;
-`admin/ctgrind`'s suppression for VG's open hides every secret-dependent branch report inside it, and
-`ct_binsec_aes_gcm_prepared` checks the wrapper using the three contracts.
+(`aes192Cipher_eq`). On cores without SHA3 an AES-192 key past the
+short path runs `composed`, below.
 Without the crypto extension all three key sizes
 run `composed` at every length, alternating CTR and GHASH over 128-byte
 chunks and a final remainder. `Rind/Aarch64/AesGcmComposed.lean` proves it
@@ -206,7 +179,7 @@ same CPU check and key. `cipher_dispatch` combines both paths. `Rind/Aarch64/Aes
 use the same `AesGcmApi` proof above these results. On aarch64,
 `RunsAesGcm` says the entry guard
 passes and the crypto extension check returns. Only the hardware path
-needs the SHA3 check to return and the lazy VG cell to start empty.
+needs the SHA3 check to return.
 
 `aes_gcm_sealer` in `Rind/X86_64/GcmSealer.lean` and its aarch64, armv7,
 portable and MCU copies proves `aead::Key::new` and
