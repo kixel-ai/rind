@@ -34,7 +34,7 @@ def VgRun (c : Prog isa) (s : Running) (_ : List Leak) (u : Running) : Prop :=
   LoadedVg s.image c s.cpu.pc ∧ (∃ pcs, s.image.Runs s.cpu pcs u.cpu) ∧ u.cpu.pc = s.cpu.x 30
 
 /-- A call to a VG function whose ABI rule observes the machine's own Sail run. -/
-abbrev VgCall (α : Type) := rind.abi.Invocation sail α (Prog isa) VgRun
+abbrev VgCall (α : Type) := rind.abi.Invocation Running (List Leak) α (Prog isa) VgRun
 
 def Machine.gpr (a : Machine) (r : Reg) : Addr := a.x r.index
 
@@ -71,3 +71,7 @@ def vgCall (rust : Aeneas.Std.Result α) (code : Prog isa) (d : Operands Reg β)
   output s u r := ∃ b, d.Returned (Machine.gpr s.cpu) u.cpu.mem b ∧ r = value b (u.cpu.x 0)
 
 end ArmPilot.Routine
+
+/-- The general registers an AAPCS64 function may change. -/
+def rind.aarch64.model.volatile : List VG.AArch64.Reg := [.x0, .x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10,
+  .x11, .x12, .x13, .x14, .x15, .x16, .x17]

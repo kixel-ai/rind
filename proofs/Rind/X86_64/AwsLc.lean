@@ -4,8 +4,8 @@
 module
 public import Rind.X86_64.Funs
 public import Rind.S2nSha512
+import Rind.X86_64.Sha512Bridge
 import Rind.X86_64.Generated.S2nBignum
-import Rind.X86_64.Generated.Sha512Nohw
 import Rind.X86_64.HolBindings
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -181,25 +181,21 @@ theorem sha512_block_data_order_avx2_spec (t : low.x86_64.cpu.HaveAvx2)
 
 /-- Match the scalar loop's fold with the same block specification as AVX2. -/
 theorem sha512_block_data_order_nohw_spec (state : Std.Array U64 8#usize)
-    (blocks : Slice U8) (hm : blocks.length % 128 = 0) (hn : blocks.length ≠ 0) :
+    (blocks : Slice U8) (hm : blocks.length % 128 = 0) (hn : blocks.length ≠ 0) (size : blocks.length < 2 ^ 63) :
     low.x86_64.sha512.compress_nohw state blocks ⦃ r => r.val = compress state.val blocks.val ⦄ := by
-  apply WP.spec_mono (sha512_block_data_order_nohw_spec_generated state blocks hm (by omega))
+  apply WP.spec_mono (sha2asm.compress_nohw_spec state blocks hm (by omega) size)
   intro r hr
   apply s2n.sha512.map_bv_injective
   rw [hr, ← s2n.sha512.hashBlocks_eq state.val (by simp) blocks.val hm]
   let M := fun i => (blockWords ((blocks.val.drop (128*i)).take 128)).map (·.bv)
-  suffices ∀ n ≤ blocks.length / 128,
-      ((List.range n).map fun i => if i < blocks.length / 128 then M i else []).foldl
-        (sha2asm.compress .scalar512) (state.val.map (·.bv)) =
-      s2n.sha512.hashBlocks M (state.val.map (·.bv)) n from this _ le_rfl
+  suffices ∀ n, ((List.range n).map M).foldl (sha2asm.compress .scalar512) (state.val.map (·.bv)) =
+      s2n.sha512.hashBlocks M (state.val.map (·.bv)) n from this _
   intro n
   induction n with
-  | zero => intro; rfl
+  | zero => rfl
   | succ n ih =>
-    intro le
-    erw [List.range_succ, List.map_append, List.foldl_append, List.map_cons, List.map_nil,
-      List.foldl_cons, List.foldl_nil, ite_eq_left (show n < blocks.length / 128 by omega),
-      ih (by omega), sha2asm.compress512]
+    erw [List.range_succ, List.map_append, List.foldl_append, ih, List.map_cons, List.map_nil, List.foldl_cons,
+      List.foldl_nil, sha2asm.compress512]
     rw [s2n.sha512.hashBlocks]
     have len := s2n.sha512.length_hashBlocks M (state.val.map (·.bv)) (by simp) n
     exact (s2n.sha512.block_eq _ (M n) len (by simp [M, blockWords])).symm
@@ -224,10 +220,11 @@ theorem assert_held_spec (h : RunsSha512) : low.entry.Entry.assert_held ⦃ _ =>
 theorem RunsSha512.held (h : RunsSha512) : low.entry.Entry.assert_held = ok () := h.2.1
 
 /-- The dispatch runs the selected routine on a whole number of blocks, and returns
-the state for none. -/
+the state for none. `Rind.X86_64.Kraken.Call` says why the integer routine's
+rule bounds a slice, and so every theorem that hashes one. -/
 @[step]
 theorem sha512_compress_blocks_spec (h : RunsSha512) (state : Std.Array U64 8#usize)
-    (blocks : Slice U8) (hm : blocks.length % 128 = 0) :
+    (blocks : Slice U8) (hm : blocks.length % 128 = 0) (size : blocks.length < 2 ^ 63) :
     low.x86_64.sha512.sha512_compress_blocks state blocks ⦃ r =>
       r.val = compress state.val blocks.val ⦄ := by
   obtain ⟨-, -, ht⟩ := h

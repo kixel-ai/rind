@@ -21,10 +21,7 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   SVE2, as Armv9 cores from Neoverse N2 and Cortex-A710 on do,
   ChaCha20-Poly1305 runs [verified-garbage]'s SVE2 assembly; otherwise it
   selects between verified-garbage's NEON assembly and aws-lc's by
-  [message length](../ALGORITHMS.md#symmetric-cryptography). With the crypto
-  extension but without `sha3`, as on the Raspberry Pi 5,
-  AES-192-GCM seals and opens of more than a few hundred bytes run
-  verified-garbage's assembly. Where the CPU has DIT, as Armv8.4 cores and
+  [message length](../ALGORITHMS.md#symmetric-cryptography). Where the CPU has DIT, as Armv8.4 cores and
   Apple's do, secret-dependent code runs with data-independent timing, set
   and cleared in each call unless `rind::cpu::Dit::hold()` holds it across a
   batch of calls, as Arm
