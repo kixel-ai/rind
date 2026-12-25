@@ -219,8 +219,8 @@ theorem vg_key_verify_spec (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : Ru
   have hm' : ¬ Slice.len prev > mid.pbkdf2_vg.MAX_VERIFY := by
     rw [gt_iff_lt, UScalar.lt_equiv, hlv, hmax]; exact hm
   simp only [hm', ↓reduceIte, hm]
-  step with Array.index_mut_SliceIndexRangeToUsizeSlice _ { «end» := Slice.len prev }
-    (by scalar_tac) as ⟨d, back, hd1, hd2, hd3⟩
+  step with Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 256#usize 0#u8)
+    { «end» := Slice.len prev } (by scalar_tac) as ⟨d, back, hd1, hd2, hd3⟩
   simp only [low.generic.zeroise.ZeroableRef.get, bind_ok]
   apply WP.spec_bind (key_bytes_spec a P key hk)
   rintro s ⟨hks, hp⟩
@@ -521,12 +521,15 @@ theorem secret_verify_spec (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : Ru
       apply WP.spec_mono (rind_verify_spec alg hr (vgKeyBytes alg P) k hk' iterations salt prev hm)
       rintro r rfl
       rw [pbkdf2_congr _ _ _ _ (hmacOf_vgKeyBytes alg hr P)]
-      simp only [hlo, ↓reduceIte, false_or]
+      simp only [hlo, false_or]
     · have hc : (prev.length + tagLen alg - 1) / tagLen alg ≤ U32.max := by
         rw [ceilDiv_le_iff _ _ (tagLen_pos alg)]
         have := tagLen_pos alg
         omega
       simp only [hlo, hhi, hc, ↓reduceIte, not_true_eq_false, or_self]
-      split <;> simp only [WP.spec_ok]
+      by_cases hb : bv prev.val =
+          pbkdf2 (hmacOf alg) (tagLen alg) P (bv salt.val) iterations.val prev.length
+      · simp only [hb, ↓reduceIte, WP.spec_ok]
+      · simp only [hb, ↓reduceIte, WP.spec_ok]
 
 end rind.aarch64.kdf
