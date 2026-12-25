@@ -28,6 +28,7 @@ Implementation steps:
    - Keep cached verification (`ReuseCache`) unchanged when the key is reused.
 3. **Shrunk stack-allocated ML-DSA `sign` scratch & ML-DSA-44 8-lane `ExpandMask`:**
    - Represent `w1` as `[[u8; N]; K]` (4–6 bit coefficients fit in `u8`: 1–2 KiB instead of 4–8 KiB) for `decompose`, `pack_w1`, and `pack_hints`, shrinking total `sign` scratch from 16/22/30 KiB down to ~13/17.5/24 KiB for ML-DSA-44/65/87, and place `scratch` on the stack. Leave stack scratch unwiped per `AGENTS.md` (which requires wiping keyed state and private-key-derived heap scratch before freeing, and explicitly forbids wiping stack temporaries).
+   - Verify `opt-level = 0` debug stack frame size on x86_64, aarch64, and Windows (no redundant by-value stack copies).
    - In `expand_mask` for ML-DSA-44 (`L = 4`), check whether prefetching/generating two attempts' masks in one 8-lane `Shake256x8` squeeze (8 polynomials, since FIPS 204 ML-DSA-44 averages ~4.25 attempts!) reduces Keccak work cleanly without wasting work on rare 1-attempt signs; keep the simpler/faster schedule backed by paired `swole` measurements.
 4. **Proofs and verification:**
    - Update ML-DSA and Keccak Lean proofs over Aeneas translations (`admin/prove lean --changed`, keeping zero hand models and preserving every `verified.toml` mark).
