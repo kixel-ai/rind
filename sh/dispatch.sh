@@ -368,6 +368,10 @@ step() {
             ;;
         task:abi-check)
             clippy_wrapper
+            run sh/abi-check.sh --lib
+            ;;
+        task:abi-check-extended)
+            clippy_wrapper
             run sh/abi-check.sh
             ;;
         task:format) rustfmt_changed --check ;;
@@ -786,7 +790,7 @@ if [[ "$action" == task ]]; then
     logs=$(mktemp -d)
     trap 'rm -rf "$logs" "$changed"' EXIT
     case "$base" in
-        format | rs | rs-extended | abi-check | wasm-fixture) step task "$base" ;;
+        format | rs | rs-extended | abi-check | abi-check-extended | wasm-fixture) step task "$base" ;;
         *) step check "$base" ;;
     esac
     exit
