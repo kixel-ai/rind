@@ -34,7 +34,9 @@ result exactly when `SampleNTT` finishes on every matrix input. Otherwise it
 diverges without failing or panicking, including when VG reports its bound
 and rind falls back to its own arithmetic. The entry guards need `Runs`,
 SHA-3 `RunsSha3`, and `public_key`'s check for VG's encapsulation
-`VgEncapsChecks`. Each, like `Simd` and `VgKeyPairChecks`, reads only the CPU.
+`VgEncapsChecks`. Each, like `Simd` and `VgKeyPairChecks`, reads only the CPU,
+though aarch64's `VgEncapsChecks` also holds VG's contracts, which
+`VgMlKemAudit` proves.
 -/
 
 namespace rind.x86_64

@@ -5,6 +5,8 @@ public import Rind.Aarch64.VgCallSail
 public import Rind.Aarch64.VgReleased
 public import Rind.Aarch64.RsaPrecompute
 public import Rind.Aarch64.VgSha512Ct
+public import Rind.Aarch64.VgMlKem768Ct
+public import Rind.Aarch64.VgMlKemReleased
 public import Rind.VgLeakage
 import Rind.Aarch64.VgReady
 public import Rind.VgAudit.Artifacts.ChaCha20.AArch64
@@ -91,13 +93,13 @@ theorem vg_ecdsa_p384_verify_sail : OnSail vg_ecdsa_p384_verify :=
   onSail _ (artifactInputs vg_ecdsa_p384_verify.artifact rfl) (vgReady.placeable vg_p384_verify_ready rfl)
 
 theorem vg_mlkem768_check_ek_sail : OnSail vg_mlkem768_check_ek :=
-  onSail _ (artifactInputs vg_mlkem768_check_ek.artifact rfl) (by decide +kernel)
+  onSail _ (artifactInputs vg_mlkem768_check_ek.artifact rfl) (vgReady.placeable mlkem768_check_ek_ready rfl)
 
 theorem vg_mlkem768_encaps_x2_sha3_keccak_sha3_sail : OnSail vg_mlkem768_encaps_x2_sha3_keccak_sha3 :=
-  onSail _ (artifactInputs vg_mlkem768_encaps_x2_sha3_keccak_sha3.artifact rfl) (by decide +kernel)
+  onSail _ (artifactInputs vg_mlkem768_encaps_x2_sha3_keccak_sha3.artifact rfl) (vgReady.placeable (mlkem768_encaps_ready false) rfl)
 
 theorem vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_sail : OnSail vg_mlkem768_encaps_h_x2_sha3_keccak_sha3 :=
-  onSail _ (artifactInputs vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.artifact rfl) (by decide +kernel)
+  onSail _ (artifactInputs vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.artifact rfl) (vgReady.placeable (mlkem768_encaps_ready true) rfl)
 
 theorem vg_pbkdf2_hmac_sha1_sha2_sail : OnSail vg_pbkdf2_hmac_sha1_sha2 :=
   onSail _ (artifactInputs vg_pbkdf2_hmac_sha1_sha2.artifact rfl) (vgReady.placeable (pbkdf2_ready .Sha1) rfl)
@@ -334,6 +336,39 @@ theorem p384Verify : release.vg.vg_ecdsa_p384_verify.ConstantTime
   released Linked.vg_ecdsa_p384_verify_sail rfl vg_p384_verify_released vg_p384_verify_ready rfl
     fun rel rel' => verify_pub _ rel rel'
 
+theorem mlkemCheckEk : release.vg.vg_mlkem768_check_ek.ConstantTime
+    (Described VG.Impl.MlKem.AArch64.Fn.checkEk 0 (checkEkContract abi).pre) (Public [0]) :=
+  released Linked.vg_mlkem768_check_ek_sail rfl mlkem768_check_ek_released mlkem768_check_ek_ready rfl
+    fun rel rel' _ same => inputs_pub (n := 1) rfl rfl rfl rel rel' same nofun
+
+/-- ρ, the last 32 bytes of the encapsulation key: the seed of its matrix, which FIPS 203 makes public. -/
+def rho (a : Machine) : List (BitVec 8) := (memoryBytes a.mem (a.x 0) 1184).drop 1152
+
+/-- The tables' and Keccak functions' addresses, which the image fixes. -/
+theorem mlkemAbi_pub {s u : State} (h : abi.pub s u) (syms : s.syms = u.syms) :
+    (encapsAbi VG.Impl.Sha3.AArch64.Sha3.Vector.callee).pub s u :=
+  ⟨⟨h, fun _ _ => congrFun syms _⟩, fun _ _ => congrFun syms _⟩
+
+theorem mlkemEncaps : release.vg.vg_mlkem768_encaps_x2_sha3_keccak_sha3.ConstantTime
+    (Described (mlkem768EncapsCode false) 192 (encapsContract (encapsAbi VG.Impl.Sha3.AArch64.Sha3.Vector.callee) 192).pre)
+    (Leaks rho [0, 1, 2, 3, 4]) :=
+  released Linked.vg_mlkem768_encaps_x2_sha3_keccak_sha3_sail rfl mlkem768_encaps_released (mlkem768_encaps_ready false) rfl
+    fun rel rel' syms same => by
+      have plain : (encapsContract abi 192).pub _ _ := inputs_pub (n := 5) rfl rfl rfl rel rel' same.1 fun _ h => by
+        cases h
+        exact congrArg (fun bs => (bs.take 32).map BitVec.toNat) same.2
+      exact ⟨⟨mlkemAbi_pub plain.1.1 syms, plain.1.2⟩, plain.2⟩
+
+theorem mlkemEncapsH : release.vg.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.ConstantTime
+    (Described (mlkem768EncapsCode true) 192 (encapsHContract (encapsAbi VG.Impl.Sha3.AArch64.Sha3.Vector.callee) 192).pre)
+    (Leaks rho [0, 1, 2, 3, 4, 5]) :=
+  released Linked.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_sail rfl mlkem768_encaps_h_released (mlkem768_encaps_ready true)
+    (encapsH_eq ..) fun rel rel' syms same => by
+      have plain : (encapsHContract abi 192).pub _ _ := inputs_pub (n := 6) rfl rfl rfl rel rel' same.1 fun _ h => by
+        cases h
+        exact congrArg (fun bs => (bs.take 32).map BitVec.toNat) same.2
+      exact ⟨⟨mlkemAbi_pub plain.1.1 syms, plain.1.2⟩, plain.2⟩
+
 end rind.aarch64.vgTiming
 
 -- Every call that Rust makes of these routines names words with a theorem above.
@@ -344,4 +379,5 @@ run_cmd
      ``rind.aarch64.vgTiming.chacha20ApplyNeon, ``rind.aarch64.vgTiming.chacha20ApplySve2,
      ``rind.aarch64.vgTiming.sealNeon, ``rind.aarch64.vgTiming.sealSve2, ``rind.aarch64.vgTiming.openNeon,
      ``rind.aarch64.vgTiming.openSve2, ``rind.aarch64.vgTiming.p256PublicKey, ``rind.aarch64.vgTiming.p256Ecdh,
-     ``rind.aarch64.vgTiming.p256Verify, ``rind.aarch64.vgTiming.p384PublicKey, ``rind.aarch64.vgTiming.p384Verify]
+     ``rind.aarch64.vgTiming.p256Verify, ``rind.aarch64.vgTiming.p384PublicKey, ``rind.aarch64.vgTiming.p384Verify,
+     ``rind.aarch64.vgTiming.mlkemCheckEk, ``rind.aarch64.vgTiming.mlkemEncaps, ``rind.aarch64.vgTiming.mlkemEncapsH]
