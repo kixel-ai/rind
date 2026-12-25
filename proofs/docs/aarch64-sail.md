@@ -185,7 +185,7 @@ proof, so every state the contract admits runs to its link with the contract's
 postcondition, and states that agree on the public inputs fetch the same
 instructions and access the same addresses.
 [VgRoutines.lean](../Rind/Aarch64/VgRoutines.lean) states this of every
-registered routine, including SHA-512, AES-GCM and ML-KEM. The image must
+registered routine, including SHA-512 and ML-KEM. The image must
 supply the words, alignment NOPs, relocated or relaxed address pairs, direct
 CALL26 targets and tables. Dispatch alternatives share one BLR.
 
@@ -360,7 +360,7 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
-The AArch64 inventory has 324 instruction-form rows, all marked `sail`.
+Every row of the AArch64 inventory is marked `sail`.
 [SailCall.lean](../Rind/Aarch64/SailCall.lean) turns a terminating RindIsa run
 of any placed, call-free function into the machine's own Sail run through RET
 (`LoadedCode.paired`). `SailRun` in
@@ -371,17 +371,19 @@ correctness and constant-time theorems. An inline block has no RET, so
 `SailBlock` ends at the word after it (`blockExit`). `sailFunction` and
 `sailBlock` restate a model theorem over those relations with its leakage claim
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
-AArch64 routine it binds. The `aapcs64_call` rules for Argon2's compressors,
-both GHASHes, the one-pass short AES-GCM routines, the eight-way AES-192-GCM
-kernels, the 16-byte comparison, the P-256 and P-384 mixed additions and
+AArch64 routine it binds. The `aapcs64_call` rules for both GHASHes, the
+one-pass short AES-GCM routines, the eight-way AES-192-GCM kernels and
 ChaCha20-Poly1305 read these runs, and the generated `ct_compare_bytes` axiom
 comes from them.
 
 ### Calls over release words
 
-The rules for the AES instructions' blocks, key schedules, CTR and CBC, P-521's
-comb row select, ML-DSA's inner products, SHA-1 and SHA-256 name neither RindIsa
-nor VG. Such a call is `CallDesc.call`, and its trusted statement is:
+The rules for the AES instructions' blocks, key schedules, CTR and CBC, Argon2's
+compressors, the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
+comb row select, ML-DSA's inner products, RSA's Montgomery product, SHA-1 and
+SHA-256 name neither RindIsa nor VG. Such a call is `CallDesc.call`, or
+`CallDesc.callUsize` for the comparison, which returns a register. Its trusted
+statement is:
 
 - the Rust computation and its `CallDesc`, which `admin/assembly-wrapper-bindings`
   writes from the Rust;
@@ -412,9 +414,9 @@ contracts are not vacuous: `linked` is an image of the given objects, and
 relocation types rind's encoder emits, for BL, ADRP and ADD. A symbol that names
 no object is a table, at address 1024 unless a witness places it. `linked_code`
 proves that each object meets the loading contract there.
-[MixWitness.lean](../Rind/Aarch64/MixWitness.lean) uses it to prove that every
-call `aapcs64_call.mixadd` admits has an entry state a loaded machine represents,
-and that every exit state reads back as a Rust result.
+[Aapcs64Possible.lean](../Rind/Aarch64/Aapcs64Possible.lean) proves that every
+`CallDesc` has an entry state in which a machine holds its code, its statics
+within ADRP's reach, and that every exit state reads back as a Rust result.
 
 A function that calls others may leave a callee's return address below the
 stack pointer, as VPAES key setup does, so its exit state depends on where the
@@ -491,7 +493,9 @@ that agree on the pointers, block count and stack. The contracts leave the
 scratch registers open, so `RindRelated`'s states cannot name a result, and
 the proofs read the Sail machine itself through `MachineCall` in
 [SailMachineLayout.lean](../Rind/Aarch64/SailMachineLayout.lean), to which
-`Sound.words` carries `aapcs64_call.sha1`. Aeneas translates the dispatcher
+`Sound.words` carries `aapcs64_call.sha1`. It carries RSA's
+`aapcs64_call.rsamont` the same way, since `bn_mul_mont`'s proof runs over a
+graph of its words, which `BnMontSailLayout.lean` gives. Aeneas translates the dispatcher
 `sha1_compress_blocks`, which `compress_blocks_spec` proves computes FIPS
 180-4's block function for either CPU check result.
 

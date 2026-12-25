@@ -285,24 +285,6 @@ impl HaveAvxMovbeForAesGcm {
     }
 }
 
-/// Token type reflecting the check for CPU features needed for AVX512-ML-KEM
-///
-/// A value of this type is proof that the CPU dynamic feature check has happened.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx512ForMlKem(());
-
-impl HaveAvx512ForMlKem {
-    pub(crate) fn check() -> Option<Self> {
-        // It runs inside rind's AVX2 ML-KEM. It needs no VL, which every CPU
-        // with VBMI2 has, but asking for it keeps ML-KEM-768 off this sampler
-        // wherever VG's AVX-512 key generation does not run.
-        match has(AVX2_KERNELS | AVX512F | AVX512BW | AVX512VL | AVX512VBMI | AVX512VBMI2) {
-            true => Some(Self(())),
-            false => None,
-        }
-    }
-}
-
 /// Proof that the CPU has what pyca/verified-garbage's AVX-512 ML-KEM-768
 /// runs: AVX-512 F, BW, and VL, with AVX and AVX2.
 #[derive(Clone, Copy, Debug)]
@@ -1159,9 +1141,6 @@ mod tests {
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_AES_GCM") {
             assert_eq!(HaveAvx512ForAesGcm::check().is_some(), expected == "1");
-        }
-        if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_ML_KEM") {
-            assert_eq!(HaveAvx512ForMlKem::check().is_some(), expected == "1");
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_RSA") {
             assert_eq!(HaveAvx512ForRsa::check().is_some(), expected == "1");

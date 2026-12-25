@@ -169,7 +169,10 @@ def CallDesc.linked : Operands (String ⊕ Fin 31) α where
     have near := d.near
     have room := d.room
     simp only [List.map_append, List.sum_append, List.map_map, tables, Function.comp_def]
-    omega
+    rcases near with none | near
+    · simp only [none, List.map_nil, List.sum_nil]
+      omega
+    · omega
   onto m g := by
     obtain ⟨r, h⟩ := d.onto m (g ∘ .inr)
     refine ⟨r, h.trans ?_⟩
@@ -182,7 +185,7 @@ theorem statics_shared (g : String → BitVec 64) : writable d.tables g = [] := 
 
 /-- A machine is in an entry state, with its code loaded. -/
 theorem entry_satisfiable {code : Code} (link : Linkable code d.statics = true) : ∃ s, Entry d code s := by
-  obtain ⟨g, m, ⟨args, owned, shared'⟩, whole, near⟩ := d.linked.passed_near
+  obtain ⟨g, m, ⟨args, owned, shared'⟩, near⟩ := d.linked.passed_near
   simp only [Linkable, Bool.and_eq_true, decide_eq_true_eq] at link
   obtain ⟨⟨⟨distinct, apart⟩, small⟩, named⟩ := link
   let all := code.body ++ code.callees.flatMap (·.2)
@@ -204,7 +207,8 @@ theorem entry_satisfiable {code : Code} (link : Linkable code d.statics = true) 
     rw [static ht]
     have := near _ _ rfl ⟨g (.inl t.symbol), t.bytes.length⟩ (List.mem_append_left _ (List.mem_filterMap.mpr
       ⟨(.inl t.symbol, .ref t.bytes t.align), List.mem_map.mpr ⟨_, List.mem_map_of_mem ht, rfl⟩, rfl⟩))
-    refine this.trans (le_trans (le_of_eq ?_) d.near)
+    have reach := d.near.resolve_left (List.ne_nil_of_mem ht)
+    refine (Nat.le_add_right _ _).trans (this.trans (le_trans (le_of_eq ?_) reach))
     simp [CallDesc.linked, CallDesc.tables, Function.comp_def]
   have held : im.Holds all (.ofNat 64 (4 * 0)) := by
     refine holds_link (fun i w h => ?_) (fun a ha => ?_) (by omega)
@@ -260,7 +264,7 @@ theorem entry_satisfiable {code : Code} (link : Linkable code d.statics = true) 
       fun h => List.mem_append_left _ (List.mem_map_of_mem h)
   have own : d.linked.owned g (.ofNat 64 d.linked.stack) = (d.owned cpu).map Buffer.region := congrArg _ outs
   have stack : (BitVec.ofNat 64 d.stack).toNat = d.stack := by
-    have := d.near
+    have := d.room
     rw [BitVec.toNat_ofNat]
     omega
   rw [own] at owned shared'
@@ -280,16 +284,31 @@ theorem entry_satisfiable {code : Code} (link : Linkable code d.statics = true) 
     rw [static mem]
     exact args (.inl t.symbol, t.arg) (List.mem_append_left _ (List.mem_map_of_mem ht))
   · exact shared' _ (ins r hr) _ (List.mem_map_of_mem hw)
-  · refine whole b.region ?_
-    rcases List.mem_append.mp hb with h | h
-    · exact List.mem_append_left _ (ins b h)
-    · exact List.mem_append_right _ (outs ▸ List.mem_map_of_mem h)
+  · refine lt_of_le_of_lt (near d.linked.args [] (List.append_nil _).symm b.region ?_) ?_
+    · rcases List.mem_append.mp hb with h | h
+      · exact List.mem_append_left _ (ins b h)
+      · exact List.mem_append_right _ (outs ▸ List.mem_map_of_mem h)
+    · have := d.room
+      simp only [CallDesc.linked, List.map_append, List.sum_append, List.map_map, Function.comp_def]
+      rcases d.near with none | near
+      · simp only [CallDesc.tables, none, List.map_nil, List.sum_nil]
+        omega
+      · simp only [CallDesc.tables, List.map_map, Function.comp_def]
+        omega
 
 /-- No rule over descriptions is vacuous. -/
 theorem CallDesc.possible {rust : Aeneas.Std.Result α} {code : Code} {link : Linkable code d.statics = true} :
     Possible (d.call rust code link) :=
   have ⟨s, entry⟩ := entry_satisfiable d link
   ⟨⟨s, entry, entry.loaded⟩, fun _ _ _ _ => d.onto _ _⟩
+
+theorem CallDesc.possible_usize {d : CallDesc Unit} {rust : Aeneas.Std.Result Aeneas.Std.Usize} {code : Code}
+    {reg : Fin 31} {link : Linkable code d.statics = true} : Possible (d.callUsize rust code reg link) := by
+  obtain ⟨s, entry⟩ := entry_satisfiable d link
+  refine ⟨⟨s, entry, entry.loaded⟩, fun _ u _ _ => ?_⟩
+  by_cases zero : u.cpu.x reg = 0
+  · exact ⟨0#usize, iff_of_true rfl zero⟩
+  · exact ⟨1#usize, iff_of_false (by simp) zero⟩
 
 end aapcs64
 end rind.aarch64

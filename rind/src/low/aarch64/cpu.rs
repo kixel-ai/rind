@@ -121,7 +121,7 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
             inout("x1") (a >> 64) as u64 => _,
             in("x2") b as u64,
             in("x3") (b >> 64) as u64,
-            options(pure, nomem, nostack, preserves_flags),
+            options(pure, nomem, nostack),
         );
     }
     diff as usize
@@ -136,16 +136,6 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
 pub(crate) struct HaveCryptoExt(());
 
 impl HaveCryptoExt {
-    /// BINSEC denies the extension but runs AES-192 key setup natively under gdb.
-    #[cfg(test)]
-    #[cfg_attr(coverage_nightly, coverage(off))]
-    pub(super) fn for_binsec_aes() -> Self {
-        assert!(std::env::var_os("RIND_CT_BINSEC").is_some());
-        assert!(std::arch::is_aarch64_feature_detected!("aes"));
-        assert!(std::arch::is_aarch64_feature_detected!("sha2"));
-        Self(())
-    }
-
     /// Detects the extension once, then answers from the cached result.
     pub(crate) fn check() -> Option<Self> {
         has(CRYPTO_EXT).then_some(Self(()))
