@@ -8,9 +8,9 @@ set -e
 #
 # Set `RUSTFLAGS=$(<sh/portable.rustflags)` on x86_64 to check the portable
 # backend, as `just portable` tests it.
-# Check it as each target that runs only it builds it with `unit --target
-# "$RIND_QEMU_TARGET"` in `nix develop .#ctgrind-<shell>`, whose `valgrind`
-# is that target's, under qemu-user where the host cannot run it.
+# `admin/ct-qemu` checks it as each target that runs only it builds it, but
+# hard-float ARMv6, which `unit --target arm-unknown-linux-gnueabihf` checks
+# in `nix develop .#ctgrind-armv6`.
 #
 # `--expensive-definedness-checks=yes` models additions exactly, without
 # which memcheck flags how LLVM reads an s390x compare's result.

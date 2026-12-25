@@ -189,11 +189,9 @@
           # when the host cannot run it, which valgrind's JIT survives.
           # nixpkgs caches no valgrind for these targets, and its own pulls
           # in gdb and perl built for the target, so this one leaves them,
-          # and its self-tests, out. s390x's needs z196 instructions, which
-          # the cross compiler's default CPU lacks (see UPSTREAM.md, "nixpkgs'
-          # valgrind cannot be cross-built for s390x"). Valgrind's header is
-          # the same on every architecture, so crabgrind takes the host's
-          # rather than its own stub, whose requests do nothing.
+          # and its self-tests, out. Valgrind's header is the same on every
+          # architecture, so crabgrind takes the host's rather than its own
+          # stub, whose requests do nothing.
           ctgrind-shell =
             args@{ cross, ... }:
             let
@@ -225,9 +223,6 @@
                         if (condT != IRTemp_INVALID)
                            mk_skip_over_A32_if_cond_is_false(condT);'
                   '';
-                }
-                // pkgs.lib.optionalAttrs cross.stdenv.hostPlatform.isS390x {
-                  env.NIX_CFLAGS_COMPILE = "-march=z196";
                 }
               );
               # qemu-user cannot follow the launcher's exec of the tool, so
@@ -1226,18 +1221,15 @@
             # `just qemu s390x` tests the portable backend on big-endian
             # s390x in it.
             s390x = qemu-shell portable.s390x;
-            ctgrind-s390x = ctgrind-shell portable.s390x;
 
             ctgrind-armv6 = ctgrind-shell {
               target = "arm-unknown-linux-gnueabihf";
               cross = pkgs.pkgsCross.armv7l-hf-multiplatform;
             };
-            ctgrind-i686 = ctgrind-shell portable.i686;
 
             # `just qemu riscv64` tests the portable backend on riscv64gc
             # Linux in it.
             riscv64 = qemu-shell portable.riscv64;
-            ctgrind-riscv64 = ctgrind-shell portable.riscv64;
 
             # `admin/ct-binsec` runs in it: the release tests under gdb, which
             # dumps each at its region, and BINSEC on the dump.
