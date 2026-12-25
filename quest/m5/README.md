@@ -3,7 +3,7 @@
 ## Goal
 
 Lowest-priority work: hot-tier speedups ([speed](/quest/m5/speed/README.md)),
-weekly Azure benchmark runner routing ([azure-bench-workflow](/quest/m5/azure-bench-workflow.md)), and the [pre-0.7.0 benchmark refresh](/quest/m5/bench-report-refresh.md).
+weekly Azure and Raspberry Pi benchmark runner routing ([azure-bench-workflow](/quest/m5/azure-bench-workflow.md), [armv7-bench-pi](/quest/m5/armv7-bench-pi.md)), and the [pre-0.7.0 benchmark refresh](/quest/m5/bench-report-refresh.md).
 
 ## Plan
 

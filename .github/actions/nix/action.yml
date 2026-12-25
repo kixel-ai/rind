@@ -4,8 +4,5 @@ description: Install Nix for jobs that enter the flake's dev shell.
 runs:
   using: composite
   steps:
-    - uses: DeterminateSystems/nix-installer-action@1d87d45818068401a10cf16bdc5f00b24994a83f # main
+    - uses: kixel-ai/quest/.github/actions/setup-nix@8fd91e316ee73c6c36f9dd3737817589baf24a1b # main
       if: runner.environment != 'self-hosted'
-      with:
-        determinate: false
-        extra-conf: accept-flake-config = true
