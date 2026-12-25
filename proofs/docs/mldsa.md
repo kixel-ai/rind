@@ -234,8 +234,10 @@ bound, so one bound serves every attempt the loop ran. Beneath them,
 `w₀ - c s₂` and its check, which `Rind/MlDsaSigning.lean` shows are
 Algorithm 7's `LowBits(w - c s₂)` and its check; the hints, with
 `HintBitPack` and the `ω` check; and the signature's layout, `sigEncode`.
-`MlDsaMask.lean` proves `ExpandMask` (Algorithm 34) and `MlDsaPackZ.lean`
-`BitPack` of `z`. `Rind/X86_64/MlDsaSignApi.lean` proves the API above
+`MlDsaMask.lean` proves `ExpandMask` (Algorithm 34) in two parts, the squeeze
+and the unpacking, since with AVX-512 the loop squeezes two of ML-DSA-44's
+attempts at once (`MasksReady` in `MlDsaSignFips.lean`), and `MlDsaPackZ.lean`
+proves `BitPack` of `z`. `Rind/X86_64/MlDsaSignApi.lean` proves the API above
 them: `sign_44`, `sign_65`, and `sign_87` show `rind::ml_dsa::KeyPair::sign`
 of a key pair holding what `sign_internal` reads of its private key (`Signs`),
 as `from_seed`, `generate`, and loading an expanded private key leave it, is
