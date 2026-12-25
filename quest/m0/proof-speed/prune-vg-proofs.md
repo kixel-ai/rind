@@ -2,7 +2,7 @@
 
 ## Goal
 
-`rind` stops blindly mirroring `pyca/verified-garbage`'s 4,015-file transitive `Artifacts.*` closure: `proofs/verified-garbage/` holds only VG's `TCB/` ISA models (`X86_64`, `AArch64`), the specific high-benchmark-win VG routines `rind` keeps (pruning routines whose non-VG `s2n-bignum`/`aws-lc`/`BoringSSL`/`mlkem-native` fallback is within the 3% threshold decided below), and their minimal pruned, kernel-checked Lean proofs owned directly in this repository—completely severing unrelated algorithms (Blowfish, RC4, SM4/SM4-GCM, BrainpoolP256–P512, P-224, Camellia, RC2, FFDH) and unused variants. Unchanged pruned VG modules hit the unified per-module `kernel-replay` cache in [verdict-cache-and-streaming-replay](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md) automatically without a second VG-specific cache layer. VG is never trusted as an axiom.
+`rind` stops blindly mirroring `pyca/verified-garbage`'s 4,015-file transitive `Artifacts.*` closure: `proofs/verified-garbage/` holds only VG's `TCB/` ISA models (`X86_64`, `AArch64`), the specific high-benchmark-win VG routines `rind` keeps (pruning every VG routine whose non-VG audited `s2n-bignum`/`aws-lc`/`BoringSSL`/`mlkem-native` fallback is within `AGENTS.md`'s 20% threshold), and their minimal pruned, kernel-checked Lean proofs owned directly in this repository—completely severing unrelated algorithms (Blowfish, RC4, SM4/SM4-GCM, BrainpoolP256–P512, P-224, Camellia, RC2, FFDH) and unused variants. Unchanged pruned VG modules hit the unified per-module `kernel-replay` cache in [verdict-cache-and-streaming-replay](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md) automatically without a second VG-specific cache layer. VG is never trusted as an axiom.
 
 Non-goals: trusting VG as an unverified upstream axiom, dropping VG's `TCB/` ISA models used by `RindIsa`/`ArmPilot`, adding a bespoke VG-only verdict cache that bypasses `admin/kernel-replay.lean`, or leaving unbridged hand-restated VG axioms on kept routines.
 
@@ -14,10 +14,18 @@ Slice 7 measured every AArch64 row on two cores, dropped the two ML-KEM-768 enca
 
 Slice 8 cut the modules only unused declarations kept, and those declarations. The implementation PR is https://github.com/kixel-ai/rind/pull/2583.
 
-Remaining work. The first two need x86_64 hosts:
+Slice 9 measured, on one Zen 3+ CPU, the 12 x86_64 routines it reaches without AVX-512.
 
-- Measure x86_64 without AVX-512, HMAC on AVX-512 FP16 and ML-KEM encapsulation with a prehashed key, and drop what misses 3%.
-- Profile the Zen 5 AES-GCM seal variance before changing that path.
+Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit, amending the 2026-12-14 3% bar to match `AGENTS.md`'s 20% verification-first threshold from [PR #2601](https://github.com/kixel-ai/rind/pull/2601)): ✅ raise VG pruning from 3% to **20%** on published `docs/benchmarks.md` rows and drop every unaudited VG routine whose audited fallback stays within 20% (rejected: keeping the 3% bar).
+
+**Already-measured `<20%` VG routines to drop immediately:**
+- **AArch64** (from Slice 7 measurements on Neoverse V3 and Apple M5 Pro): P-256 ECDH (`5.3–5.9%` V3, `2.8–3.5%` M5), P-256 ECDSA (`9.7–11.8%` V3, `6.6–13.0%` M5), RSA-2048 verify (`8.5%` V3, `8.1%` M5; keep `vg_rsa_public_precompute` only if SPKI load's `52.9–79.1%` earns its own exception), and PBKDF2 (`6.4–16.0%` V3, `5.1–18.5%` M5). Dropping these deletes `VgP256` and `VgPbkdf2` axioms/hand-models on AArch64 and routes directly onto audited `s2n-bignum` / `aws-lc`.
+- **x86_64** (from Ryzen 9 9950X and [PR #2720](https://github.com/kixel-ai/rind/pull/2720) measurements): AES-GCM (`1.26–5.16%` — deletes `VgAesGcmModel` and `VgAesGcm` axioms completely), P-256 stored ECDH (`16.69%`), RSA ADX precompute on verify (`8.17–19.55%`, checking SPKI load's `131.9%` exception separately), and `vg_mlkem768_encaps_h_avx2` (`55%` *slower* than rind in `#2720`).
+- **Keep (`>20%` wins):** AVX-512 IFMA X25519/Ed25519/RSA/ChaCha20-Poly1305, SVE2 ChaCha20-Poly1305, AArch64 Apple M5 Pro ML-KEM-768 encapsulation (`23.8%` on the published `mini` ML-KEM-768 encapsulate row; `VgMlKem` stays on AArch64), P-384 ECDSA (`28–139%`), P-256 x86_64 IFMA verify and keygen (`35–102%`; the Ryzen 9 9950X never runs `vg_ecdsa_p256_verify_adx`), x86_64 ML-KEM-768 (`50–88%`), and AES-CTR (`40–100%`).
+
+Remaining work. The first needs x86_64 and aarch64 hosts:
+
+- Drop the `<20%` routines above (retiring their `.byte` files, dispatch branches, VG hand-models, FFI axioms, and unreachable `VerifiedGarbage/` modules), measure AArch64 SHA-384/512 (`VgSha512`, whose Slice 7 figures compared against `aws-lc` rather than `rind`'s own fallback), x86_64 HMAC on AVX-512 FP16, prehashed ML-KEM encaps on AVX-512, P-256 ECDSA verify on a second CPU without AVX-512 (`vg_ecdsa_p256_verify_adx`, `17.61–18.45%` in Slice 9), P-256 key generation on an Intel CPU without AVX-512 (`vg_ec_p256_public_key_adx`, which AMD's CPUs run only with AVX-512), and the six x86_64 routines for CPUs with fewer features (`vg_mlkem768_check_ek`, `vg_mlkem768_encaps{,_avx}`, `vg_mlkem768_encaps_h{,_avx}` and `vg_ec_p384_public_key`) against `rind`'s own non-VG fallback under the 20% bar, and drop any that miss 20%.
 - Cut the declarations no kept proof mentions from the modules that stay: up to 8,557 of them, 86,810 lines in 1,079 modules. `admin/vg-unused.toml` can name them, but five times the names it holds now may cost more to read than owning those files in `VgOwned/`.
 - Record cold and warm `admin/prove lean` times for the final tree.
 
@@ -83,7 +91,7 @@ Decided 2026-12-14 (maintainer, `/quest-plan`, superseding the 2026-12-04 raw-mi
 
 - **Benchmark audit derived dynamically from `ROOTS` (`admin/import-vg`; the aarch64 half is done):**
   - Measure every VG root in `admin/import-vg`'s `ROOTS` against `rind`'s existing non-VG `s2n-bignum`/`aws-lc`/`BoringSSL`/`mlkem-native` implementation across its dispatched sizes using `swole`.
-  - Drop VG routines whose non-VG alternative ties within noise or loses by <3% across dispatched sizes (per the 2026-12-14 decision above), removing their `.byte` files under `rind/src/low/{x86_64,aarch64}/vg/`, dispatch branches, and proof axioms; keep clear material winners (>3%, e.g., AVX-512 IFMA curves/RSA, standout ML-KEM-768 / ChaCha20-Poly1305 / AES-GCM / P-256 / P-384 wins).
+  - Drop VG routines whose non-VG alternative stays within 20% on published rows (per the 2026-12-24 amendment above, superseding the 2026-12-14 3% bar), removing their `.byte` files under `rind/src/low/{x86_64,aarch64}/vg/`, dispatch branches, and proof axioms; keep only routines exceeding 20% as listed under the 2026-12-24 decision above.
 - **Prune `proofs/verified-garbage/`:** the raw mirror and its unrelated algorithms are gone. For each further cut, update `proofs/docs/`, `docs/audit/overview.md`, `ALGORITHMS.md`, and `benchmarks/verified.toml`. Preserve the binding between checked programs and printed assembly, ISA cosimulation, and the ledger checks against handwritten VG axioms outside the FFI seam and any axioms in `Vg*Ct.lean`.
 - **Validation:** report before/after module count, `.lean` LOC, `.lake/build` bytes, crates.io tarball size, and warm/cold `admin/prove lean` wall time; verify `admin/ledger`, `admin/vg-bytes`, `admin/prove vg`, and `admin/prove lean` pass with zero `sorry` and zero unbridged VG axioms on kept routines.
 
@@ -215,6 +223,60 @@ and the exception that let a file of VG's register initializers.
 
 By Slice 5's procedure, `.olean` files go from 569,447,536 to 495,885,608
 bytes. The crate does not change.
+
+### Slice 9
+
+The x86_64 rows without AVX-512, as the change in elapsed time of rind's
+fallback relative to native dispatch, from paired pinned Swole samples on a
+Ryzen 5 7535HS (Zen 3+: AVX2, ADX and VAES) at `227763bd6b`. Each range is
+the 95% interval of the median of 40–60 pairs over six runs, and one over
+several sizes runs from the lowest to the highest. Breakpoint counts
+confirmed that each row calls its VG routine natively and not in the
+fallback build. The medians of an identical copy of the native build stayed
+within 0.5%, or 1.6% on P-384 key generation, signing and loading.
+
+This is one CPU, and the intervals leave out code layout: relinking alone
+moved P-256 key generation and signing, which call no VG here, by about 7%.
+So P-256 ECDSA verify, near 18%, is weak evidence for either side of the 20%
+bar on its own.
+
+| Routine | Row | Fallback time change |
+|---|---|---:|
+| `vg_ecdh_p256_adx` | P-256 stored ECDH | 8.32–9.00% |
+| `vg_ecdsa_p256_verify_adx` | P-256 ECDSA verify | 17.61–18.45% |
+| `vg_ec_p384_public_key_avx2` | P-384 key generation / sign | 101.28–103.04% / 73.22–75.26% |
+| `vg_ecdsa_p384_verify_avx2` | P-384 ECDSA verify | 48.87–49.96% |
+| `vg_rsa_public_precompute_adx` | RSA-2048 SPKI load / PKCS#1 verify | 89.01–90.55% / 7.90–8.46% |
+| `vg_aes_ctr_vaes` | AES-CTR, 1,200 B–16 KB | 38.26–112.04% |
+| `vg_chacha20_init`, `vg_chacha20_apply_avx2` | ChaCha20, 1,200 B–16 KB | 34.33–79.05% |
+| `vg_poly1305_update_avx2` | ChaCha20-Poly1305 sealer, 1,350 B / 16 KB pieces | 10.71–11.37% / 30.75–31.38% |
+| `vg_mlkem768_check_ek_avx2`, `vg_mlkem768_encaps_avx2` | ML-KEM-768 encapsulation | 31.76–33.21% |
+| `vg_mlkem768_encaps_h_avx2` | ML-KEM-768 encapsulation to a key pair's own public key | **−55.20 to −54.81%** |
+
+The two pairs of routines in one line were only switched together. No
+published row times the last line: it needs a benchmark that calls
+`pair.public_key().encapsulate()`. A key pair rind generated already holds
+its decoded key and matrix, which the fallback can reuse and VG's routine,
+taking the encoded key, cannot. That is the likely cause, not a profiled
+one. Ignoring the stored hash instead, so that VG's other encapsulation
+runs, takes 20.21–21.67% longer than today.
+
+`VG_MIN_BLOCKS` in `rind/src/low/x86_64/aes_ctr.rs` is 4, set on Arrow Lake,
+which is too low on this CPU. At `0d729d531`, timed at every count from 2 to 32
+blocks a call and at 39, 47 and 63, the fallback is faster at every count
+from 2 to 15 and VG's routine at 16. For AES-128 and AES-256, VG takes 9–67%
+longer than the fallback at 4 to 15 blocks, in both AES-CTR and the AES-GCM
+sealer. The fallback also wins at a few counts from 21 to 31 that leave a
+long remainder modulo 8, by up to 20%. Of 4, 8, 16 and 24, 16 loses the least
+time over all sizes but for the AES-256 sealer, where 24 is about as good. No
+published AES-CTR row is 4 to 15 blocks. Other CPUs were not timed, so this
+alone does not decide the constant.
+
+This CPU cannot reach the other 30 of the 42 x86_64 roots. To reproduce,
+use the edits listed after the Ryzen 9 9950X table, and return `None` from
+the sealer's Poly1305 VG check alone for its row. Lower `VG_MIN_BLOCKS` in
+the native build to time VG at 2 and 3 blocks, which otherwise both take the
+fallback.
 
 ## Related
 

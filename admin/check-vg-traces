@@ -169,7 +169,8 @@ def test_paths(text):
         tok = tokens[i]
         if tok == "#" and tokens[i + 1 : i + 2] == ["["]:
             end = group(i + 1)
-            marked |= tokens[i + 2 : end - 1] == ["test"]
+            attribute = tokens[i + 2 : end - 1]
+            marked |= attribute == ["test"] or attribute[:1] == ["cfg_attr"] and attribute[-3:] == [",", "test", ")"]
             i = end
         elif tok == "mod" and tokens[i + 2 : i + 3] == ["{"]:
             stack.append(("mod", tokens[i + 1]))
@@ -298,6 +299,7 @@ def self_test():
         ('// "\n#[test]\nfn a() {}\n/* " */\n#[test]\nfn b() { let _ = "}"; }', {"a", "b"}),
         ('#[test]\nfn a() { let _ = "/* "; }\n#[test]\nfn b() { let _ = " */"; }', {"a", "b"}),
         ('macro_rules! m { ($n:ident) => { mod $n { #[test] fn ct_sde_t() {} } }; }\nmod tests { m!(sub); }', {"tests::sub::ct_sde_t"}),
+        ('#[cfg_attr(not(x = "y"), test)]\n#[cfg_attr(not(x = "y"), ignore = "z")]\npub(crate) fn a() {}\n#[cfg_attr(x, inline)]\nfn b() {}', {"a"}),
     ]
     for source, want in parser_checks:
         got = test_paths(source)

@@ -71,6 +71,6 @@ foundations:
 release-check *ARGS:
     nix develop --command sh/release-check.sh {{ARGS}}
 
-# Open or update the release PR, then publish a release PR landed since BEFORE.
+# Publish a release PR landed since BEFORE.
 release $BEFORE="":
     sh/release.sh "$BEFORE"

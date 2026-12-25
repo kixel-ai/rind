@@ -1,4 +1,4 @@
-//! The CPU's cycle counter, which times each decryption.
+//! The CPU's cycle counter, which times each operation.
 
 use std::time::Instant;
 

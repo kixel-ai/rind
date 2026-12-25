@@ -1,8 +1,9 @@
 #!/bin/sh
 set -e
 
-# Usage: admin/ctgrind [unit|adapters] [cargo nextest run args...]
-# Runs every suite unless one is named, so CI can run them in parallel.
+# Usage: admin/ctgrind [unit|adapters|thumbv6m] [cargo nextest run args...]
+# Runs the unit and adapter suites unless one is named, so CI can run them in
+# parallel.
 # Run it as `sh/subshell.sh ctgrind -- admin/ctgrind`, whose shell has the
 # libclang and valgrind headers crabgrind builds with.
 #
@@ -11,6 +12,11 @@ set -e
 # Check it as each target that runs only it builds it with `unit --target
 # "$RIND_QEMU_TARGET"` in `nix develop .#ctgrind-<shell>`, whose `valgrind`
 # is that target's, under qemu-user where the host cannot run it.
+#
+# `thumbv6m` runs the cases `rind-tests/thumbv6m` shares with the unit
+# suite and `admin/ct-qemu`, built for `thumbv6m-none-eabi`, in `nix develop
+# .#ctgrind-thumbv6m`. ARM's memcheck runs that code, a subset of ARMv7's, as a
+# static Linux program.
 #
 # `--expensive-definedness-checks=yes` models additions exactly, without
 # which memcheck flags how LLVM reads an s390x compare's result.
@@ -63,6 +69,14 @@ if [ "$1" = --run ]; then
     shift
     status=0
     $valgrind "$@" || status=$?
+    # rind-tests/thumbv6m leaks a secret in each of these on purpose.
+    case "$*" in
+        *planted_leak_*)
+            [ "$status" -ne 99 ] || exit 0
+            echo "ctgrind: memcheck missed a planted leak (exit $status)" >&2
+            exit 1
+            ;;
+    esac
     if [ "$status" -eq 99 ]; then
         echo "ctgrind: memcheck failed; rerunning with --track-origins=yes" >&2
         $valgrind --track-origins=yes "$@" || true
@@ -72,9 +86,10 @@ fi
 
 suite=all
 case "$1" in
-    unit | adapters)
+    unit | adapters | thumbv6m)
         suite=$1
         shift
+        [ "$suite" != thumbv6m ] || set -- --target thumbv6m-none-eabi --release "$@"
         ;;
 esac
 
@@ -134,7 +149,17 @@ fi
 
 # Each adapter's `ctgrind` module of `tests/it` marks the secrets it hands
 # rind, while rind's hooks mark the keys rind generates or parses; the filter
-# leaves out the binary's other modules.
+# leaves out the binary's other modules. rind-loom stays out too: memcheck
+# reports false errors when loom switches coroutine stacks, and its tests mark
+# no secrets. `just ci` runs them natively.
 if [ "$suite" = all ] || [ "$suite" = adapters ]; then
-    cargo nextest run --workspace --exclude rind --exclude rind-tests --lib --test it --features rind/__ctgrind "$@"
+    cargo nextest run --workspace --exclude rind --exclude rind-tests --exclude rind-loom --lib --test it --features rind/__ctgrind "$@"
+fi
+
+# getrandom takes the random source `rind-tests/thumbv6m` supplies.
+# Valgrind reads symbols only from a program whose code segment also holds its
+# read-only sections.
+if [ "$suite" = thumbv6m ]; then
+    RUSTFLAGS="$RUSTFLAGS --cfg getrandom_backend=\"custom\" -Clink-arg=--no-rosegment" \
+        cargo nextest run -p rind-tests --test thumbv6m --features __ctgrind "$@"
 fi

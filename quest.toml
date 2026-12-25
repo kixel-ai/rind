@@ -12,7 +12,19 @@
 
 [repo]
 task_cache = "public"
-cache = ["devShells.default", "devShells.hol-light", "devShells.prove", "packages.nanoda"]
+cache = [
+  "devShells.default",
+  "devShells.hol-light",
+  "devShells.prove",
+  # The shells check.yml's tasks enter besides the default.
+  "devShells.aarch64",
+  "devShells.armv7",
+  "devShells.ct-vartime",
+  "devShells.ctgrind",
+  "devShells.msrv",
+  "devShells.site",
+  "packages.nanoda",
+]
 # Every task runs the dispatcher.
 invalidate_all = ["sh/dispatch.sh", "sh/doctest-env.sh"]
 # The files flake.nix reads to evaluate the dev shells: the workspace's
@@ -24,6 +36,13 @@ shell = ["Cargo.toml", "*/Cargo.toml", "admin/*/Cargo.toml"]
 tier = "pr"
 paths = ["**/*.rs", "**/Cargo.toml", ".rustfmt.toml", ".rustfmt.unstable.toml"]
 run = "sh/dispatch.sh task format"
+
+# admin/structure's passes over rind's source text, which build nothing. The
+# nightly `structure` runs them too, before the module graph.
+[tests.structure-source]
+tier = "pr"
+paths = ["rind/src/", "admin/structure"]
+run = "sh/dispatch.sh task structure-source"
 
 # The host's tests of the crates a change reaches and their dependents, linted
 # by clippy as they build. A change to the map itself runs scope, which checks
@@ -62,10 +81,25 @@ rind-rustls = ["rind-tests/tests/freed/"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
 
-# Instrument assembly calls in the library linked by the integration tests
-# as well as in the unit-test build. The rest of the suites are cache inputs.
+# rind's unit tests with its assembly calls instrumented. They reach every call
+# site that rind-tests does, which abi-check-extended runs too, every night.
 [tests.abi-check]
 tier = "pr"
+cpu_features = true
+paths = [
+  "rind/src/low/x86_64/", "rind/src/low/aarch64/", "rind/src/low/arm/",
+  "rind/src/low/abi*.rs", "rind/src/low/abi/", "rind/src/low/mod.rs",
+  "rind/src/low/macros.rs", "rind/src/lib.rs", "rind-low/",
+  "admin/parse-asm/", "sh/abi-check.sh", "rind/build.rs",
+  "rind/Cargo.toml", "Cargo.toml", "Cargo.lock",
+  "flake.nix", "flake.lock",
+]
+inputs = ["rind/src/", "thirdparty/", "clippy.toml", ".config/nextest.toml"]
+run = "sh/dispatch.sh task abi-check"
+
+# A task of its own, since Quest would take abi-check's pass for the rest too.
+[tests.abi-check-extended]
+tier = "nightly"
 cpu_features = true
 paths = [
   "rind/src/low/x86_64/", "rind/src/low/aarch64/", "rind/src/low/arm/",
@@ -76,7 +110,7 @@ paths = [
   "flake.nix", "flake.lock",
 ]
 inputs = ["rind/src/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml"]
-run = "sh/dispatch.sh task abi-check"
+run = "sh/dispatch.sh task abi-check-extended"
 
 # admin/test-scope.toml's map against the tests nextest lists: on a change to
 # the map, its script, or a test, and (sh/ci.sh) one adding or deleting a file
@@ -142,7 +176,9 @@ tier = "pr"
 paths = ["**/Cargo.toml", "sh/adapter-versions.sh"]
 run = "sh/dispatch.sh task versions"
 
-# ALGORITHMS.md's sources share the overview's pins and the license manifest.
+# ALGORITHMS.md's sources share the overview's pins and the license manifest,
+# and its proof marks come from benchmarks/verified.toml, as admin/bench-report
+# matches its entries.
 # docs/audit/overview.md's pins table is generated from the files that hold the pins, its
 # `unsafe` table must name every area whose Rust files hold `unsafe`, and the
 # quests it links name gaps that finishing them closes.
@@ -154,6 +190,14 @@ inputs = [
   "**/.gitignore",
   "admin/audit",
   "admin/audit-test",
+  "admin/bench-report",
+  "admin/hol_replays.py",
+  "admin/lean_axioms.py",
+  "admin/lean_dependencies.py",
+  "admin/lean_foundations.py",
+  "admin/lean_source.py",
+  "admin/s2n_fork.py",
+  "benchmarks/verified.toml",
   "admin/sources.toml",
   "admin/upstream-licenses.toml",
   "admin/import-*",
@@ -248,6 +292,7 @@ paths = [
   "proofs/Rind/*/Axioms.lean", "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean",
   "admin/bench-report", "admin/bench-report-test", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/hol-replays-test", "admin/apple-bytes", "admin/apple-bytes-test",
   "admin/hol-axioms", "admin/hol-axioms*.toml", "admin/import-vg", "admin/lean-copies", "admin/lean_*.py", "admin/prove-bytes", "admin/wrapper-abi/manifest.py",
+  ".github/workflows/bench.yml",
 ]
 run = "sh/dispatch.sh task bench-test"
 
@@ -372,7 +417,7 @@ paths = [
   "admin/aes-gcm-x86/",
   "admin/chacha20poly1305-x86/",
 ]
-inputs = ["admin/check-upstream-license", "admin/scan-license", "admin/upstream-licenses.toml"]
+inputs = ["admin/check-upstream-license", "admin/check-upstream-license-test", "admin/scan-license", "admin/upstream-licenses.toml"]
 run = "sh/dispatch.sh task license"
 
 # The rest of `rs` for the same crates, which `just ci` runs before a PR: the
@@ -566,7 +611,8 @@ run = "sh/dispatch.sh task vartime"
 # what Xtensa compiles into the scanned functions (Poly1305 and its inlined
 # helpers), the planted fixtures, the target cfg, and the scan. Changes to
 # those inputs trigger the scan in the x86_64 merge-queue Build job. The weekly
-# esp32s3-poly1305 workflow scans main, so check.yml's nightly skips it.
+# esp32s3-poly1305 workflow scans main, so check.yml's nightly skips it, and
+# only it covers a bump of the toolchain or a dependency (Cargo.lock, flake.*).
 [tests.esp32s3-poly1305]
 tier = "pr"
 os = ["linux"]
@@ -579,10 +625,7 @@ paths = [
   "rind/src/low/vartime_planted.rs",
   "rind/build.rs",
   "rind/Cargo.toml",
-  "Cargo.lock",
   "admin/esp32s3-poly1305",
-  "flake.nix",
-  "flake.lock",
 ]
 cache = false
 run = "sh/dispatch.sh task esp32s3-poly1305"
@@ -593,7 +636,8 @@ tier = "nightly"
 paths = ["patch/", "rind-ring/", "rind-aws-lc-rs/", "Cargo.toml", "rind/Cargo.toml", "sh/patch.sh"]
 run = "sh/dispatch.sh task patch"
 
-# rind's low, mid, and high layers reference only the layers below them.
+# rind's low, mid, and high layers reference only the layers below them, by the
+# source text, as `structure-source`, and by cargo-modules' graph.
 [tests.structure]
 tier = "nightly"
 paths = ["rind/src/", "rind/README.md", "rind/build.rs", "rind/Cargo.toml", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure"]

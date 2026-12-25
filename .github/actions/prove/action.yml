@@ -50,7 +50,7 @@ runs:
         restore-keys: ${{ steps.prefix.outputs.prefix }}
 
     # A key that differs from the one `keys` looked up would save an entry no
-    # lookup finds, so every push to main would check it again without turning red.
+    # lookup finds, so every nightly run would check it again without turning red.
     - name: Check
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash

@@ -148,7 +148,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** on armv7, memcheck flags a branch or predicated instruction that reads only the Z flag of a logical op on public values, such as a `tst` or `ands`, when that op keeps the carry of a secret `adds` before it and a superblock boundary falls between them, which code layout decides. It flags the `beq` at `sha512_block_data_order_nohw+460` in aws-lc's integer SHA-512 without NEON, which tests the public round-constant pointer. It flagged the portable P-384 scalar inverse's `step_by(4).rev()` loop, whose `ands r0, r0, #3` follows the inlined reduction of the secret, and whose `movweq` then poisons the loop counter and the table index. On x86_64, VEX builds `stc`'s flags from the previous op's, so s2n-bignum's `bignum_add_p521`, which begins `stc` then `adc`, returned an undefined sum of two defined inputs right after the generic backend's secret arithmetic in `low::generic::limb64::p521::test::field_ops`.
 - **Reproduce:** the `no-neon` armv7 ctgrind row with `--vex-guest-max-insns=1` flags the SHA-512 branch, along with every branch on a `tst` of a public value. At main's d0e8e97f1, `admin/ctgrind unit --target armv7-unknown-linux-gnueabihf --release -- high::ecdsa::tests::digest_signing_matches_message_signing` flags `fs_pow` at the default 50 instructions per superblock and at 30, and passes at 100. At 0470f9956 (kixel-ai/rind#817's first head), x86_64's `admin/ctgrind unit --release -- low::generic::limb64::p521::tests::field_ops` reports 2313 errors. The current command is `admin/ctgrind unit --release -- low::generic::limb64::p521::test::field_ops`.
-- **Workaround:** the `aws-lc-sha512-armv4-nohw-flags` suppression in `admin/ctgrind.supp`; the portable P-256 and P-384 scalar inverses count nibbles with a plain range, whose loop armv7 tests with `cmp`, which sets every flag. The generic backend's tests mark their reference results public before comparing.
+- **Workaround:** the `aws-lc-sha512-armv4-nohw-flags` suppression in `admin/ctgrind.supp`; `flake.nix` patches the valgrind of the `ctgrind-thumbv6m` shell to leave the carry out of N and Z after a logical op, since there the first 18 bytes of any page can draw a report too: VEX looks back that far, within the page, to rule out an `it` block; the portable P-256 and P-384 scalar inverses count nibbles with a plain range, whose loop armv7 tests with `cmp`, which sets every flag. The generic backend's tests mark their reference results public before comparing.
 - **Reported:** the armv7 half is [KDE bug 270709](https://bugs.kde.org/show_bug.cgi?id=270709); none found for x86_64's `stc`.
 - **Goes when:** memcheck tracks the Z flag apart from the carry.
 
@@ -554,6 +554,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** `flake.nix`'s `prove` and `vg` shells take `elan`, which fetches the toolchain `proofs/lean-toolchain` names.
 - **Reported:** no; nixpkgs' contributing policy bans LLM-written issues.
 - **Goes when:** on Linux and macOS, with nixpkgs' Lean matching `proofs/lean-toolchain`, `lake exe cache get` downloads and unpacks Mathlib's cache in a fresh checkout with an empty `MATHLIB_CACHE_DIR`. Then `lake build Mathlib` reuses those outputs.
+
+### Loom hides its threads' stacks from AddressSanitizer
+
+- **Breaks:** loom 0.7.3 runs each model thread on a stack of generator 0.8.17's, which switches stacks without `__sanitizer_start_switch_fiber`. AddressSanitizer then cannot clear a stack's redzones when a panic unwinds it, as generator does to end a thread, and reports libgcc's next write there as a `stack-buffer-underflow` or `stack-use-after-scope`. Whether a write lands on a stale redzone depends on the frames' layout: nightly 2026-12-24 fails every `rind-loom` test on aarch64 and none on x86_64.
+- **Reproduce:** `RUSTFLAGS=-Zsanitizer=address cargo +nightly nextest run --release --target aarch64-unknown-linux-gnu -p rind-loom` warns `ASan is ignoring requested __asan_handle_no_return`, then fails. With generator patched to announce each switch, the same build passes without the warning.
+- **Workaround:** `sanitizers.yml` builds `rind-loom` alone with `-Cllvm-args=-asan-stack=0`, which still reports a heap overflow or a use after free on those stacks.
+- **Reported:** [tokio-rs/loom#174](https://github.com/tokio-rs/loom/issues/174); none found for generator.
+- **Goes when:** generator announces its switches to AddressSanitizer.
 
 ## CI tools
 

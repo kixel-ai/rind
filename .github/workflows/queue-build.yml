@@ -41,25 +41,29 @@ jobs:
     # Below the queue's 90-minute response window, so a hung build reports
     # before the candidate expires.
     timeout-minutes: 60
+    permissions:
+      contents: read
+      # Quest records the candidate's passes in the remote task cache, which
+      # accepts them only from protected branches such as this candidate's.
+      id-token: write
     env:
       # Run quest.toml's pr tier: the host's tests and quick lints, plus the
       # wasm fixture's own checks when a diff touches it. It stops at the first failure, which ejects the candidate whatever
-      # else fails, and reuses no pass from the runner's disk. The rest of
+      # else fails, and reuses no pass an earlier job left on the runner's disk. The rest of
       # `rs` and the slower tasks run in check.yml's nightly run, since every
       # candidate waits on this build.
       CHECK_QUEUE: 1
     steps:
       # Only `main`'s protected candidate branch may write to the persistent
-      # mbx store and shared remote cache from this runner. Actions expressions
-      # ignore case while Git refs and branch rulesets are case-sensitive, so
-      # verify the exact caller and ref in bash before checking out untrusted
-      # code.
+      # mbx store from this runner. Actions expressions ignore case while Git
+      # refs and branch rulesets are case-sensitive, so verify the exact caller
+      # and ref in bash before checking out untrusted code.
       - name: Require main's queue
         env:
           WORKFLOW: ${{ github.workflow }}
         run: |
           if [[ "$WORKFLOW" != 'Queue' ]]; then
-            echo "::error::The persistent mbx store and shared remote cache require caller workflow Queue, got '$WORKFLOW'." >&2
+            echo "::error::The persistent mbx store requires caller workflow Queue, got '$WORKFLOW'." >&2
             exit 1
           fi
           if [[ "$GITHUB_EVENT_NAME" != 'push' || "$GITHUB_REF" != 'refs/heads/quest-queue/main/candidate' ]]; then
@@ -81,11 +85,8 @@ jobs:
       # The host's runner slot (dotfiles' ci-slot/) supplies the store, the
       # managed target root, their bounds, and job-boundary collection, in
       # both the environment and mbx's global config.
-      # Explicit remote mode with no remote inputs inherits the slot's
-      # MBX_REMOTE_* settings. A slot missing its remote configuration or
-      # supplying settings mbx rejects fails Build. The action warns if it
-      # cannot reach the cache server or confirm its configuration, and the
-      # build continues.
+      # Explicit local mode uses that store alone: azure-x64's public slots
+      # share it and have no remote cache, without which `remote` fails.
       # With no `version`, the action runs the mbx the slot puts
       # on PATH (dotfiles' nix/mbx.nix, which dotfiles' `bin/repo-settings
       # check` keeps workflows from pinning), so a bump there needs no PR here.
@@ -95,7 +96,8 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
         id: mbx
         with:
-          backend: remote
+          backend: local
+          empty-volume-fallback: false
       # The runner keeps managed targets and learned incremental state across
       # jobs, and Cargo trusts whatever outputs it finds there. State another
       # mbx version left is not trusted, so it goes before the first build on a
@@ -148,6 +150,11 @@ jobs:
       github.ref == 'refs/heads/quest-queue/main/candidate'
     runs-on: [self-hosted, public-linux-arm64]
     timeout-minutes: 60
+    permissions:
+      contents: read
+      # Quest records the candidate's passes in the remote task cache, which
+      # accepts them only from protected branches such as this candidate's.
+      id-token: write
     env:
       CHECK_MODULES: rs abi-check
       # The tests alone, as the build above runs them. The rest of `rs`

@@ -125,8 +125,8 @@ fn verify_checks_every_byte() {
     assert_ne!(longer[..20], key);
 }
 
-#[test]
-fn secret_password() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn secret_password() {
     // Under `admin/ctgrind`, nothing may branch on or index by the
     // password or anything derived from it, until the derived key or
     // verify's answer is declassified, except the data-dependent

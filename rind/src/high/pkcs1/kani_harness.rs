@@ -44,16 +44,21 @@ const OAEP_K: usize = 48;
 
 /// OAEP decoding, over every encoded message up to [`OAEP_K`] bytes, into an
 /// output of up to 4 bytes, so a message too long for it is in range too.
+///
+/// It checks one length at a time, so each loop unrolls only as far as that
+/// length takes it. Over one unknown length, MGF1's nested loops unroll to the
+/// unwinding bound squared, which took 18 GB, more than CI's runners have.
 #[kani::proof]
-#[kani::unwind(30)]
+#[kani::unwind(50)]
 fn decode_oaep_never_panics() {
     // Its comparison asserts that an `Entry` is held, as a public one is.
     let _entry = Entry::new_public();
-    let mut em: [u8; OAEP_K] = kani::any();
-    let em = kani::slice::any_slice_of_array_mut(&mut em);
-    let mut out = [0u8; 4];
-    let out = kani::slice::any_slice_of_array_mut(&mut out);
-    let _ = decode_oaep::<AnyHash>(em, b"", out);
+    for k in 0..=OAEP_K {
+        let mut em: [u8; OAEP_K] = kani::any();
+        let mut out = [0u8; 4];
+        let out = kani::slice::any_slice_of_array_mut(&mut out);
+        let _ = decode_oaep::<AnyHash>(&mut em[..k], b"", out);
+    }
 }
 
 /// A hash with SHA-1's output length whose every output is any value.

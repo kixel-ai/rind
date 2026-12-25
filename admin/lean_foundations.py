@@ -519,7 +519,7 @@ class Review(NamedTuple):
 # Everything the maintainer has signed (maintainer, 2026-12-22,
 # https://github.com/kixel-ai/rind/pull/2593). A ✓ needs an entry here for each
 # declaration of rind's own that its theorems' statements, or the axioms under
-# their proofs, rest on. The digest covers the declaration, all it leads to, and
+# their proofs, rest on, but none for a `Graph.stand_in`. The digest covers the declaration, all it leads to, and
 # for an upstream theorem's axiom the Rust it speaks for and any quote beside
 # it, so changing any of that voids the entry. An entry may precede the ✓ that
 # needs it (maintainer, 2026-12-24), but its digest must be the one a committed
@@ -715,8 +715,10 @@ def signature(key, record, reviews=None):
 
 
 def unsigned(foundations, reviews=None):
-    """Why no review covers each of a theorem's `foundations` that none does."""
-    return {key: why for key, record in sorted(foundations.items()) if (why := signature(key, record, reviews)[1])}
+    """Why no review covers each of a theorem's `foundations` that needs one and
+    has none. A stand-in that `Graph.stand_in` finds says nothing of its own."""
+    return {key: why for key, record in sorted(foundations.items())
+            if "stand_in" not in record and (why := signature(key, record, reviews)[1])}
 
 
 def full_theorems(entries):

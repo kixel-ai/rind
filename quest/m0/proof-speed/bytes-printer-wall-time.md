@@ -2,7 +2,7 @@
 
 ## Goal
 
-Measure an uncached Sunday run and a cache-miss push on `main` with the faster HOL Light statement printers. Record both `public-async-arm64` job times in `.github/workflows/prove.yml` and keep the `bytes` timeout at about twice the slower of the hosted and self-hosted measurements, excluding queue time.
+Measure an uncached Sunday run and a cache-miss `mode: push` run (nightly batch or push) on `main` with the faster HOL Light statement printers. Record both `public-async-arm64` job times in `.github/workflows/prove.yml` and keep the `bytes` timeout at about twice the slower of the hosted and self-hosted measurements, excluding queue time.
 
 ## Plan
 
@@ -10,4 +10,4 @@ The [hosted dispatch](https://github.com/kixel-ai/rind/actions/runs/50311225057)
 
 ## Waiting
 
-- GitHub Actions: A Sunday run and a push that reprints statements must finish on `main` after [the move to azure-arm](https://github.com/kixel-ai/rind/pull/2623) lands.
+- GitHub Actions: A Sunday run and a `mode: push` run (nightly batch or push) that reprints statements must finish on `main` after [the move to azure-arm](https://github.com/kixel-ai/rind/pull/2623) lands.

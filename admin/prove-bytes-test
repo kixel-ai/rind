@@ -110,7 +110,8 @@ done
     def setUp(self):
         self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
         for name in ("admin/prove", "admin/translation-cache.sh", ".github/workflows/prove.yml",
-                     "proofs/hol-light/objects.txt"):
+                     "proofs/hol-light/objects.txt", "admin/apple-bytes", "admin/prove-bytes", "admin/import-mlkem-native",
+                     "ALGORITHMS.md", "benchmarks/verified.toml", "Cargo.lock", "rind/Cargo.toml"):
             path = self.work / name
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, path)
@@ -154,10 +155,21 @@ done 3>&1
             (".github/workflows/prove.yml", "admin/prove vg", "admin/prove changed", set()),
             ("admin/vg-bytes", "", "edit", set()),
             ("admin/hol-axioms-armv7", "", "edit", {"bytes", "lean"}),
-            ("admin/apple-bytes", "", "edit", {"bytes", "lean"}),
+            ("admin/apple-bytes", "import argparse\n", "import argparse  # edit\n", {"bytes", "lean"}),
+            # Of these files, `bytes` hashes only what it reads.
+            ("ALGORITHMS.md", "", "edit", set()),
+            ("ALGORITHMS.md", "<!-- admin/prove-bytes inventory -->\n", "<!-- admin/prove-bytes inventory -->\nedit", {"bytes"}),
+            ("benchmarks/verified.toml", "", "# edit\n", set()),
+            ("benchmarks/verified.toml", 'library = "rind"\n', 'library = "rind"\nnotes_edit = "edit"\n', set()),
+            ("benchmarks/verified.toml", 'library = "rind"\n', 'library = "changed"\n', {"bytes"}),
+            ("Cargo.lock", 'name = "aws-lc-rs"\nversion = "', 'name = "aws-lc-rs"\nversion = "9', set()),
+            ("Cargo.lock", 'name = "cfg-if"\nversion = "', 'name = "cfg-if"\nversion = "9', {"bytes"}),
+            ("Cargo.lock", 'name = "subtle"\nversion = "', 'name = "subtle"\nversion = "9', {"bytes"}),
             ("admin/wrapper-abi/manifest.py", "", "edit", {"bytes", "lean"}),
             ("rind/src/low/x86_64/wrapper.rs", "", "edit", {"bytes"}),
             ("proofs/verified-garbage/RindIsa/Proven.lean", "", "edit", {"bytes"}),
+            ("proofs/Rind/X86_64/Rattle.lean", "", "edit", {"bytes"}),
+            ("proofs/Rind/Armv7/Aes/FunsExternal.lean", "", "edit", {"bytes"}),
             ("thirdparty/s2n-bignum/RIND.md", "", "edit", set(baseline)),
         ]:
             with self.subTest(name=name, old=old):
@@ -169,6 +181,25 @@ done 3>&1
                 try:
                     keys = self.keys()
                     self.assertEqual({k for k in baseline if baseline[k] != keys[k]}, affected)
+                finally:
+                    path.write_text(original)
+
+    def test_an_unreadable_input_gives_no_key(self):
+        for name, old in [
+            ("ALGORITHMS.md", "<!-- end admin/prove-bytes inventory -->"), ("benchmarks/verified.toml", "[[verified]]"),
+            ("Cargo.lock", 'name = "cfg-if"'), ("rind/build.rs", None),
+        ]:
+            with self.subTest(name=name):
+                path = self.work / name
+                original = path.read_text()
+                if old is None:
+                    path.unlink()
+                else:
+                    path.write_text(original.replace(old, "[["))
+                try:
+                    result = subprocess.run(["bash", "-c", self.script], cwd=self.work, capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertNotIn("\nbytes-", result.stdout)
                 finally:
                     path.write_text(original)
 
@@ -621,6 +652,28 @@ class CallDescTests(unittest.TestCase):
 
 
 class LeanKeyWrapperTests(unittest.TestCase):
+    def test_a_type_aeneas_gives_a_stand_in_is_in_the_lean_result_key(self):
+        prove = (ROOT / "admin/prove").read_text()
+        gather = prove.index('    mapfile -t wrote <"$out/aeneas-wrote"\n    mapfile -d')
+        key_call = prove.index('result_shell=prove result_hash "$out/lean-normalized" lean ', gather)
+        self.assertIn('"${templates[@]}"', prove[key_call:prove.index("# Keep the normalized translation key", key_call)])
+        rooted = prove[prove.index("rooted_hash() {"):prove.index("\n}\n", prove.index("rooted_hash() {")) + 3]
+
+        def key(type_, lines="1:0-2:1", stale="U8"):
+            with tempfile.TemporaryDirectory() as work:
+                for wrote, name, t in (("lean-x", "Funs", type_), ("lean-old", "Funs", stale)):
+                    path = Path(work, "out", wrote, "Rind", f"{name}External_Template.lean")
+                    path.parent.mkdir(parents=True)
+                    path.write_text(f"/-- [f]\n    Source: 'rind/src/x.rs', lines {lines} -/\naxiom f : {t}\n")
+                Path(work, "out/aeneas-wrote").write_text("out/lean-x\n")
+                return subprocess.check_output(
+                    ["bash", "-euc", f'out=out\n{rooted}\n{prove[gather:prove.index(chr(10), prove.index("mapfile -d", gather))]}\nrooted_hash "${{templates[@]}}"'],
+                    cwd=work, text=True)
+
+        self.assertNotEqual(key("U8"), key("U16"))
+        # Nor does code that only moved, or what an earlier run left, change it.
+        self.assertEqual(key("U8"), key("U8", lines="7:0-8:1", stale="U16"))
+
     def test_mldsa_pointwise_register_swap_invalidates_lean_result_key(self):
         prove = (ROOT / "admin/prove").read_text()
         key_call = prove.index('result_shell=prove result_hash "$out/lean-normalized" lean ')
