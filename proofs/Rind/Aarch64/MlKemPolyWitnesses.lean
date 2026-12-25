@@ -4,6 +4,7 @@ public import Rind.MlKemSampleWitnesses
 public import Rind.Aarch64.MlKemDecapKey
 public import Rind.Aarch64.MlKemKem
 public import Rind.Aarch64.MlKemEncrypt
+public import Rind.Aarch64.VgMlKemAudit
 public import Rind.Aarch64.XWingDispatch
 @[expose] public section
 
@@ -11,6 +12,8 @@ open Aeneas Aeneas.Std Result Spec Spec.MLKEM rind.spec.mlkem
 open rind.aarch64.MlKemCoding rind.aarch64.MlKemPoly rind.aarch64.MlKemRoutines rind.aarch64.MlKemLayout
 namespace rind.aarch64.witness
 open rind.aarch64.mlkem rind.witness.mlKem
+
+theorem mlkemVg : hypotheses_of% runsMlKemVg := ⟨3, rfl, trivial⟩
 
 private abbrev zeroCoeffs := Array.repeat 256#usize 0#i16
 

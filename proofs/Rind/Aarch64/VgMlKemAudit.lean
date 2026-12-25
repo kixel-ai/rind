@@ -158,7 +158,7 @@ private theorem contracts : Contracts where
     rw [contract] at run
     exact run
 
-theorem runsMlKemVg : RunsMlKemVg where
+private theorem mlKem768Vg : MlKem768Vg where
   check_ek vg ek E hE := WP.spec_mono (check_ek_spec contracts vg ek) fun b hb => by
     rw [hb, show vgBytes ek = E.toList from hE, rind.spec.vgMlKem.ekCheck_eq]
   encaps vg ek h m E M hE hM hh :=
@@ -166,7 +166,6 @@ theorem runsMlKemVg : RunsMlKemVg where
       rw [show vgBytes h' = _ from hh h' some, show vgBytes ek = E.toList from hE, rind.spec.vgMlKem.H_eq])
       fun _ => rind.spec.vgMlKem.encapsulated hE hM
 
-theorem MlKemLayout.encapsProbe_of_ne {k : ℕ} (h : k ≠ 3) : MlKemLayout.EncapsProbe k :=
-  ⟨fun h3 => absurd h3 h, runsMlKemVg⟩
+theorem runsMlKemVg (k : ℕ) : RunsMlKemVg k := fun _ => mlKem768Vg
 
 end rind.aarch64

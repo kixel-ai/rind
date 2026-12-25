@@ -82,9 +82,9 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 
 **Remains**
 
-102 published aarch64 theorems name our own modules (`ArmPilot.*`, `RindIsa.*`,
-`VerifiedGarbage.TCB.*`). 91 of them name only `ArmPilot`'s machine, which is `EL0`, `Step` and the
-decoder and instructions generated from Sail. The other 11 also name older models, by route 3. The
+103 published aarch64 theorems name our own modules (`ArmPilot.*`, `RindIsa.*`,
+`VerifiedGarbage.TCB.*`). 97 of them name only `ArmPilot`'s machine, which is `EL0`, `Step` and the
+decoder and instructions generated from Sail. The other 6 also name older models, by route 3. The
 routes:
 
 1. The statements of the calling rules not yet over release words reach them. A

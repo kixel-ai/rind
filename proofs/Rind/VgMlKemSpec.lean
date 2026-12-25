@@ -1242,7 +1242,8 @@ open Aeneas Aeneas.Std
 /-- An encapsulation to `E` that returned a result returned FIPS 203's, and every sample of `E`'s matrix finished.
 Without a result it promises nothing: rind falls back to its own arithmetic. -/
 theorem encapsulated {E : 𝔹 (384 * k .ML_KEM_768 + 32)} {m : 𝔹 32} {ek msg : List Byte} (hE : ek = E.toList)
-    (hm : msg = m.toList) {r : Option (Std.Array U8 32#usize × Std.Array U8 1088#usize)} (h : vgOutcome (fun iters => VG.Spec.MlKem.encapsInternal VG.Spec.MlKem.mlKem768 iters ek msg)
+    (hm : msg = m.toList) {r : Option (Std.Array U8 32#usize × Std.Array U8 1088#usize)}
+    (h : vgOutcome (fun iters => VG.Spec.MlKem.encapsInternal VG.Spec.MlKem.mlKem768 iters ek msg)
       (fun kc => (vgBytes kc.1, vgBytes kc.2)) r) (K : Std.Array U8 32#usize) (c : Std.Array U8 1088#usize)
     (hr : r = some (K, c)) :
     K.val.map (·.bv) = (Encaps_internal .ML_KEM_768 E m).1.toList ∧
