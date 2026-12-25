@@ -302,4 +302,44 @@ mod tests {
         let secret = super::SharedSecret([0xff; 32]);
         assert_eq!(format!("{secret:?}"), "SharedSecret(..)");
     }
+
+    // The draft's seed expansion, then an encapsulation and a decapsulation.
+    // ML-KEM's public matrix, whose sampling takes a different path for each
+    // key, comes from the seed, so the rest runs on a key that fixes ML-KEM's
+    // half but for its implicit-rejection secret `z`, and takes X25519's from
+    // the secret. `mid::mlkem::ct_qemu_mlkem_keygen` traces ML-KEM's key
+    // generation.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_xwing() {
+        use super::*;
+        use crate::low::ct_qemu;
+
+        let s = ct_qemu::bytes::<128>();
+        let seed: [u8; 32] = s[..32].try_into().unwrap();
+        ct_qemu::traced(|| {
+            let mut expanded = [0u8; 96];
+            let mut shake = Shake256Sponge::new();
+            shake.absorb(&seed);
+            shake.finish().squeeze(&mut expanded);
+            expanded
+        });
+
+        let mut mlkem_seed = [0x5a; 64];
+        mlkem_seed[32..].copy_from_slice(&seed);
+        let mlkem = mlkem::DecapKey::keygen_internal(&mlkem_seed);
+        let key = ct_qemu::traced(|| {
+            let x = x25519::PrivateKey::from_array(&seed);
+            let pk_x = x.public_key().as_bytes();
+            DecapKey { x, pk_x, mlkem }
+        });
+        let ek = key.encapsulation_key();
+        let eseed: [u8; ESEED_LEN] = s[64..].try_into().unwrap();
+        ct_qemu::traced(|| ek.encaps_internal(&eseed));
+        let (_, mut c) = ek.encaps_internal(&[0x3c; ESEED_LEN]);
+        ct_qemu::traced(|| key.decaps(&c));
+        c.bytes[0] ^= 1;
+        ct_qemu::traced(|| key.decaps(&c));
+    }
 }

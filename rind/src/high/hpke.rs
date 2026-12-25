@@ -2494,6 +2494,24 @@ mod tests {
             }
         }
     }
+
+    // A post-quantum key's seed from secret input. Its key comes from the
+    // seed whole, public matrix and all, so `mid::mlkem` traces that.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_hpke_seed() {
+        use crate::low::ct_qemu;
+
+        let ikm = ct_qemu::bytes::<64>();
+        let mut out = [0; MAX_PRIVATE_LEN];
+        for kem in [&ML_KEM_768, &MLKEM768_X25519] {
+            ct_qemu::traced(|| {
+                labeled_derive_seed(kem, &ikm, &mut out[..kem.private_len]).unwrap();
+            });
+        }
+        core::hint::black_box(out);
+    }
 }
 
 #[cfg(test)]

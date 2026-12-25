@@ -691,13 +691,12 @@ mod tests {
         }
     }
 
-    // The portable backend's Argon2id on loongarch64, which valgrind has no
-    // port for, for `admin/ct-qemu`: seeding each lane from a secret `H0`,
-    // then the first pass's first half, whose references come from public
-    // values. The rest references blocks by their secret words, as RFC
-    // 9106 specifies, so traces apart between runs. Four lanes fill in
-    // lockstep, and each segment's eight blocks take more than the first
-    // two, which seeding writes.
+    // The portable backend's Argon2id, for `admin/ct-qemu`: seeding each lane
+    // from a secret `H0`, then the first pass's first half, whose references
+    // come from public values. The rest references blocks by their secret
+    // words, as RFC 9106 specifies, so traces apart between runs. Four lanes
+    // fill in lockstep, and each segment's eight blocks take more than the
+    // first two, which seeding writes.
     #[cfg(rind_backend = "portable")]
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
@@ -719,5 +718,40 @@ mod tests {
             }
         });
         core::hint::black_box(memory.block(3, SYNC_POINTS / 2 * geometry.segment_len - 1));
+    }
+
+    // Either end of Argon2id: `H0` over a secret password and key, and the
+    // tag, no longer than one BLAKE2b hash and longer, from the last blocks.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_argon2_ends() {
+        use crate::low::ct_qemu;
+
+        let s: [u8; 200] = ct_qemu::bytes();
+        let words: [u64; 128] =
+            core::array::from_fn(|i| ct_qemu::seed().rotate_left(i as u32 % 64));
+        ct_qemu::traced(|| {
+            let mut h = Blake2b::new(blake2b::MAX_OUT_LEN);
+            update_len_prefixed(&mut h, &s);
+            update_len_prefixed(&mut h, &[1; 16]);
+            update_len_prefixed(&mut h, &s[..32]);
+            let mut h0 = [0u8; blake2b::MAX_OUT_LEN];
+            h.finish(&mut h0);
+            core::hint::black_box(h0);
+
+            let mut last = Block::ZERO;
+            for (last, word) in last.0.iter_mut().zip(&words) {
+                *last ^= word;
+            }
+            let bytes = block_to_le_bytes(&last);
+            let mut out = [0u8; 200];
+            for len in [32, 200] {
+                let mut h = long_hash_init(len);
+                h.update(&bytes);
+                long_hash_finish(h, &mut out[..len]);
+            }
+            core::hint::black_box(out);
+        });
     }
 }

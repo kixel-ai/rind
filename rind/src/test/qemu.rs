@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! The harnesses `admin/ct-qemu` traces for the portable backend on
-//! loongarch64, which valgrind has no port for, as `binsec.rs`'s are
-//! BINSEC's: each runs one primitive's secret paths through the public API
+//! loongarch64, which valgrind has no port for, and on riscv64, s390x, and
+//! i686, where it takes hours, as `binsec.rs`'s are BINSEC's: each runs one primitive's secret paths through the public API
 //! on secrets from [`bytes`], which steer each branch-prone idiom one way in
 //! one seed's run and the other way in the other's. Two runs trace alike
 //! only where their public paths agree, so each region keeps its public
 //! inputs fixed, and an outcome rind reveals by design, such as a tag check
 //! or a key check, comes out the same in both, but for the verdicts a
 //! harness contrasts on purpose, such as [`ct_qemu_compare_and_select`]'s,
-//! which the region holds as a value and never branches on. ML-KEM, ML-DSA, SLH-DSA, RSA,
-//! and Argon2, whose public paths depend on more than their inputs, keep
-//! their harnesses beside their internals.
+//! which the region holds as a value and never branches on. ML-KEM, X-Wing,
+//! ML-DSA, SLH-DSA, RSA, and Argon2, whose public paths depend on more than
+//! their inputs, keep their harnesses beside their internals.
 
 use core::hint::black_box;
 
@@ -335,4 +335,353 @@ fn ct_qemu_bignum() {
         black_box(bignum_coprime(&x, &y, &mut t));
     });
     black_box(z);
+}
+
+// What unauthenticated input reaches: opens whose tags differ, a CBC padding
+// that is bad in both runs, by a different byte in each, and unwraps of a
+// wrapped key that was tampered with. Each fails in both runs.
+#[test]
+#[ignore = "admin/ct-qemu runs it under qemu"]
+fn ct_qemu_failures() {
+    use crate::aead::*;
+    use crate::cipher::{self, AesCbcDecryptingKey};
+    use crate::key_wrap::{AesKek, Mode};
+    use crate::{hmac, pbkdf2};
+
+    let s = bytes::<600>();
+
+    for algorithm in [&AES_128_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
+        traced(|| {
+            let key = Key::new(algorithm, &s[..algorithm.key_len()]).unwrap();
+            let nonce = || Nonce::assume_unique_for_key([2; 12]);
+            let mut msg = s[..MESSAGE].to_vec();
+            key.seal_in_place_append_tag(nonce(), &[4; 21], &mut msg)
+                .unwrap();
+            msg[MESSAGE + 15] ^= 1;
+            assert!(key.open_in_place(nonce(), &[4; 21], &mut msg).is_err());
+        });
+    }
+
+    for algorithm in [&cipher::AES_128, &cipher::AES_192, &cipher::AES_256] {
+        let key = &s[..algorithm.key_len];
+        // One block, under a zero IV, whose last byte is no padding's length.
+        let mut bad = [0x10; 16];
+        bad[15] = match extreme() {
+            true => 0,
+            false => 0x11,
+        };
+        cipher::Aes::new(algorithm, key)
+            .unwrap()
+            .encrypt_block(&mut bad);
+        traced(|| {
+            let decrypting = AesCbcDecryptingKey::new(algorithm, key).unwrap();
+            assert!(decrypting.decrypt(&[0; 16], &mut bad).is_err());
+
+            let kek = AesKek::new(algorithm, key).unwrap();
+            let (mut wrapped, mut unwrapped) = ([0; 40], [0; 32]);
+            kek.wrap_key(Mode::Kw, &s[..32], &mut wrapped).unwrap();
+            wrapped[39] ^= 1;
+            let result = kek.unwrap_key(Mode::Kw, &wrapped, &mut unwrapped);
+            assert!(result.is_err());
+            let (mut wrapped, mut unwrapped) = ([0; 32], [0; 24]);
+            kek.wrap_key(Mode::Kwp, &s[..20], &mut wrapped).unwrap();
+            wrapped[31] ^= 1;
+            let result = kek.unwrap_key(Mode::Kwp, &wrapped, &mut unwrapped);
+            assert!(result.is_err());
+        });
+    }
+
+    let iterations = core::num::NonZeroU32::new(1).unwrap();
+    traced(|| {
+        let key = hmac::Key::new(&hmac::HMAC_SHA256, &s[..32]);
+        assert!(hmac::verify(&key, &s[..150], &[3; 32]).is_err());
+        let secret = pbkdf2::Secret::new(&pbkdf2::PBKDF2_HMAC_SHA256, &s[..20]);
+        assert!(secret.verify(iterations, &[2; 16], &[3; 40]).is_err());
+    });
+}
+
+// Sealing in pieces, which start and end inside a block, and GCM's IVs of
+// other lengths, which it hashes, and shorter tags.
+#[test]
+#[ignore = "admin/ct-qemu runs it under qemu"]
+fn ct_qemu_aead_pieces() {
+    use crate::aead::*;
+
+    let s = bytes::<600>();
+
+    let algorithms = [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305];
+    for algorithm in algorithms {
+        traced(|| {
+            let key = Key::new(algorithm, &s[..algorithm.key_len()]).unwrap();
+            let nonce = Nonce::assume_unique_for_key([2; 12]);
+            let mut sealer = Sealer::new(&key, nonce, &[4; 21]).unwrap();
+            let mut msg = s;
+            let mut rest = &mut msg[..];
+            for len in [1, 7, 16, 33, 300, 243] {
+                let (piece, after) = rest.split_at_mut(len);
+                sealer.update(piece).unwrap();
+                rest = after;
+            }
+            black_box(sealer.finish());
+            black_box(msg);
+        });
+    }
+
+    for algorithm in [
+        &crate::cipher::AES_128,
+        &crate::cipher::AES_192,
+        &crate::cipher::AES_256,
+    ] {
+        traced(|| {
+            use gcm::{Iv, Key, TagLength};
+
+            for (iv, tag_len) in [
+                (&[2; 12][..], TagLength::Truncated96),
+                (&[2; 20], TagLength::Full),
+                (&[2; 8], TagLength::Truncated32),
+            ] {
+                let key = Key::new(algorithm, &s[..algorithm.key_len], tag_len).unwrap();
+                let iv = || Iv::assume_unique_for_key(iv).unwrap();
+                let mut msg = s[..MESSAGE].to_vec();
+                key.seal_in_place_append_tag(iv(), &[4; 21], &mut msg)
+                    .unwrap();
+                black_box(key.open_in_place(iv(), &[4; 21], &mut msg).is_ok());
+            }
+        });
+    }
+}
+
+// Digests and HMACs of input in pieces, and contexts used again.
+#[test]
+#[ignore = "admin/ct-qemu runs it under qemu"]
+fn ct_qemu_streaming() {
+    use crate::{digest, hmac};
+
+    let s = bytes::<600>();
+
+    traced(|| {
+        for algorithm in [
+            &digest::legacy::MD5,
+            &digest::legacy::SHA1,
+            &digest::SHA256,
+            &digest::SHA384,
+            &digest::SHA512,
+            &digest::SHA512_256,
+            &digest::SHA3_256,
+            &digest::SHA3_384,
+            &digest::SHA3_512,
+        ] {
+            let mut context = digest::Context::new(algorithm);
+            for piece in s.chunks(31) {
+                context.update(piece);
+            }
+            black_box(context.finish_reset());
+            context.update(&s[..40]);
+            black_box(context.clone().finish());
+        }
+        for algorithm in [
+            &hmac::legacy::HMAC_SHA1,
+            &hmac::HMAC_SHA256,
+            &hmac::HMAC_SHA384,
+            &hmac::HMAC_SHA512,
+        ] {
+            let key = hmac::Key::new(algorithm, &s[..32]);
+            let mut context = hmac::Context::with_key(&key.clone());
+            for piece in s.chunks(31) {
+                context.update(piece);
+            }
+            black_box(context.sign_reset());
+            context.update(&s[..40]);
+            black_box(context.clone().sign());
+        }
+    });
+}
+
+// Legacy SHA-1, and each kind of key HKDF expands into.
+#[test]
+#[ignore = "admin/ct-qemu runs it under qemu"]
+fn ct_qemu_hkdf_keys() {
+    use crate::hkdf::*;
+    use crate::{aead, hmac};
+
+    let s = bytes::<600>();
+
+    traced(|| {
+        for algorithm in [&legacy::HKDF_SHA1, &HKDF_SHA256, &HKDF_SHA384, &HKDF_SHA512] {
+            let prk = Salt::new(algorithm, &s[..32]).extract(&s[32..64]);
+            let prk = prk.expand(&[b"info", b"parts"], algorithm);
+            black_box(prk.expand(&[b"info"], &aead::AES_128_GCM));
+            black_box(prk.expand(&[b"info"], &aead::CHACHA20_POLY1305));
+            black_box(prk.expand(&[b"info"], &aead::quic::AES_256));
+            black_box(prk.expand(&[b"info"], &hmac::HMAC_SHA384));
+        }
+    });
+}
+
+// Key agreement's keys, generated, and through each encoding.
+#[test]
+#[ignore = "admin/ct-qemu runs it under qemu"]
+fn ct_qemu_agreement_keys() {
+    use crate::agreement::*;
+
+    let s = bytes::<32>();
+    let [p256, p384, p521] = NIST.map(|(len, top)| nist_scalar(len, top));
+    for (algorithm, scalar) in [
+        (&X25519, &s[..]),
+        (&ECDH_P256, &p256),
+        (&ECDH_P384, &p384),
+        (&ECDH_P521, &p521),
+    ] {
+        traced(|| {
+            let key = PrivateKey::from_scalar(algorithm, scalar).unwrap();
+            black_box(key.to_scalar());
+            let der = key.to_pkcs8();
+            black_box(PrivateKey::from_pkcs8(algorithm, der.as_ref()).unwrap());
+            black_box(PrivateKey::generate(algorithm).unwrap());
+        });
+    }
+
+    let signing = [
+        &crate::ecdsa::sign::P256_SHA256_FIXED,
+        &crate::ecdsa::sign::P384_SHA384_FIXED,
+        &crate::ecdsa::sign::P521_SHA512_FIXED,
+    ];
+    for ((algorithm, signing), scalar) in [&ECDH_P256, &ECDH_P384, &ECDH_P521]
+        .into_iter()
+        .zip(signing)
+        .zip([&p256, &p384, &p521])
+    {
+        let public = PrivateKey::from_scalar(algorithm, scalar).unwrap();
+        let public = public.public_key().as_ref().to_vec();
+        let key = crate::ecdsa::KeyPair::from_scalar_and_public_key(signing, scalar, &public);
+        let sec1 = key.unwrap().to_sec1();
+        traced(|| black_box(PrivateKey::from_sec1(algorithm, sec1.as_ref()).unwrap()));
+    }
+}
+
+// ECDSA's keys, generated, and through each encoding, and signing a secret
+// message's digest, by each hash, of the curve's strength or another.
+#[test]
+#[ignore = "admin/ct-qemu runs it under qemu"]
+fn ct_qemu_ecdsa_keys() {
+    use crate::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey};
+    use crate::digest::{SHA256, SHA384, SHA512, digest};
+    use crate::ecdsa::{KeyPair, sign::*};
+
+    let curves = [
+        (
+            &ECDH_P256,
+            [&P256_SHA256_FIXED, &P256_SHA384_FIXED, &P256_SHA512_FIXED],
+        ),
+        (
+            &ECDH_P384,
+            [&P384_SHA256_FIXED, &P384_SHA384_FIXED, &P384_SHA512_FIXED],
+        ),
+        (
+            &ECDH_P521,
+            [&P521_SHA256_FIXED, &P521_SHA384_FIXED, &P521_SHA512_FIXED],
+        ),
+    ];
+    let message = bytes::<40>();
+    for ((ecdh, algorithms), (len, top)) in curves.into_iter().zip(NIST) {
+        let scalar = nist_scalar(len, top);
+        let public = PrivateKey::from_scalar(ecdh, &scalar).unwrap();
+        let public = public.public_key().as_ref().to_vec();
+        for (algorithm, hash) in algorithms.into_iter().zip([&SHA256, &SHA384, &SHA512]) {
+            traced(|| {
+                let key = KeyPair::from_scalar_and_public_key(algorithm, &scalar, &public).unwrap();
+                let digest = digest(hash, &message);
+                black_box(key.sign_digest(&digest).unwrap());
+            });
+        }
+        traced(|| {
+            let [algorithm, ..] = algorithms;
+            let key = KeyPair::from_scalar_and_public_key(algorithm, &scalar, &public).unwrap();
+            black_box(key.to_scalar());
+            let (pkcs8, sec1) = (key.to_pkcs8(), key.to_sec1());
+            black_box(KeyPair::from_pkcs8(algorithm, pkcs8.as_ref()).unwrap());
+            black_box(KeyPair::from_sec1(algorithm, sec1.as_ref()).unwrap());
+            black_box(crate::KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap());
+            black_box(KeyPair::generate(algorithm).unwrap());
+        });
+    }
+}
+
+#[test]
+#[ignore = "admin/ct-qemu runs it under qemu"]
+fn ct_qemu_ed25519_keys() {
+    use crate::ed25519::KeyPair;
+
+    let s = bytes::<600>();
+    traced(|| {
+        let key = KeyPair::from_seed(&s[..32]).unwrap();
+        black_box(key.to_seed());
+        let (v2, v1) = (key.to_pkcs8(), key.to_pkcs8v1());
+        black_box(KeyPair::from_pkcs8(v2.as_ref()).unwrap());
+        black_box(KeyPair::from_pkcs8(v1.as_ref()).unwrap());
+        black_box(crate::KeyPair::from_pkcs8(v2.as_ref()).unwrap());
+        black_box(KeyPair::generate().unwrap());
+    });
+}
+
+// HPKE: a DHKEM's keys derived and loaded, and both sides of an exchange
+// with each KEM, KDF, and AEAD. An ML-KEM key's seed fixes `d`, which its
+// public matrix comes from, and takes `z` from the secret, and
+// `mid::xwing::ct_qemu_xwing` traces X-Wing.
+#[test]
+#[ignore = "admin/ct-qemu runs it under qemu"]
+fn ct_qemu_hpke() {
+    use crate::hpke::*;
+
+    let s = bytes::<64>();
+    let [p256, p384, p521] = NIST.map(|(len, top)| nist_scalar(len, top));
+    let mut seed = [0x5a; 64];
+    seed[32..].copy_from_slice(&s[..32]);
+
+    let check = |kem: &'static Kem, bytes: &[u8], suite: Suite| {
+        let peer = PrivateKey::from_bytes(kem, &[&[0], &[1; 65][..bytes.len() - 1]].concat());
+        let peer = peer.unwrap();
+        traced(|| {
+            let (enc, mut sender) = Sender::new(suite, peer.public_key(), b"info").unwrap();
+            let mut msg = s[..40].to_vec();
+            sender.seal_in_place_append_tag(b"aad", &mut msg).unwrap();
+            black_box((enc, msg));
+
+            let key = PrivateKey::from_bytes(kem, bytes).unwrap();
+            black_box(key.to_bytes());
+            let (enc, mut sender) = Sender::new(suite, key.public_key(), b"info").unwrap();
+            let mut msg = s[..40].to_vec();
+            sender.seal_in_place_append_tag(b"aad", &mut msg).unwrap();
+            let mut recipient = Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap();
+            recipient.open_in_place(b"aad", &mut msg).unwrap();
+            let mut out = [0; 80];
+            recipient.export(b"context", &mut out).unwrap();
+
+            let (enc, sender) = Exporter::sender(suite.kdf, key.public_key(), b"info").unwrap();
+            sender.export(b"context", &mut out).unwrap();
+            let recipient = Exporter::recipient(suite.kdf, &key, enc.as_ref(), b"info").unwrap();
+            recipient.export(b"context", &mut out).unwrap();
+        });
+    };
+    let suite = |kdf, aead| Suite { kdf, aead };
+    let sha256 = suite(&HKDF_SHA256, &AES_128_GCM);
+    let sha384 = suite(&HKDF_SHA384, &AES_256_GCM);
+    let sha512 = suite(&HKDF_SHA512, &CHACHA20_POLY1305);
+    check(&DHKEM_X25519_HKDF_SHA256, &s[..32], sha256);
+    check(&DHKEM_P256_HKDF_SHA256, &p256, sha256);
+    check(&DHKEM_P384_HKDF_SHA384, &p384, sha384);
+    check(&DHKEM_P521_HKDF_SHA512, &p521, sha512);
+    check(&ML_KEM_512, &seed, sha256);
+    check(&ML_KEM_768, &seed, sha384);
+    check(&ML_KEM_1024, &seed, sha512);
+
+    // Neither run rejects a NIST candidate, which the outcome would show.
+    for kem in [
+        &DHKEM_X25519_HKDF_SHA256,
+        &DHKEM_P256_HKDF_SHA256,
+        &DHKEM_P384_HKDF_SHA384,
+        &DHKEM_P521_HKDF_SHA512,
+    ] {
+        traced(|| black_box(PrivateKey::derive(kem, &s).unwrap()));
+    }
 }
