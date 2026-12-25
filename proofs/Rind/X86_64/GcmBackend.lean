@@ -34,9 +34,72 @@ private theorem resumed {alg kw g} (hg : GcmReady alg kw g) :
       exact avx512_hashes (small_toPoly _) hp htc
   · exact ht
 
+open low.x86_64.aes_gcm_vaes in
+/-- The kernel picked for whole blocks seals them from any counter block. -/
+private theorem picked {alg kw g} (hg : GcmReady alg kw g) (len : Usize) :
+    low.x86_64.aes_gcm.vaes g.key g.gh len ⦃ o => ∀ p, o = some p → ∀ j0 y0 inout,
+      loadBytes y0.val = reverseBytesQuad32 j0 → VaesCipherSpec true p.2 p.1 alg kw g.gh j0 y0 inout ⦄ := by
+  have hh := resumed hg
+  obtain ⟨key, gh⟩ := g
+  unfold low.x86_64.aes_gcm.vaes
+  split
+  · simp
+  rcases hg with ⟨hk, t, hkey, _, hgt, _⟩ | ⟨hk, h, hkey, hhk, _, hp, hv⟩ | ⟨hb, _⟩
+  · dsimp only at hkey hgt
+    subst hkey
+    rcases hgt with rfl | ⟨a, rfl⟩ <;> simp
+  · dsimp only at hkey hv hh
+    subst hkey
+    rcases hv with ⟨token, vale, rfl, _⟩ | ⟨t, token, rfl, hv, _⟩
+    · simp only [WP.spec_ok, Option.some.injEq]
+      rintro _ rfl j0 y0 inout hy
+      exact vaes_cipher_of_bulk true _ hk alg kw hhk _ j0 y0 hy inout
+        (avx2_bulk true h token hk alg kw hhk hp j0 inout) hh
+    · obtain ⟨b, hb⟩ := use_avx512_kernel_total true hk t.zen5 len
+      simp only [hb, bind_ok]
+      cases b
+      · simp
+      · simp only [ite_true, WP.spec_ok, Option.some.injEq]
+        rintro _ rfl j0 y0 inout hy
+        exact vaes_cipher_of_bulk true t.vaes hk alg kw hhk _ j0 y0 hy inout
+          (hv ▸ avx512_bulk true h token hk alg kw hhk hp j0 inout) hh
+  · cases hb <;> simp
+
+/-- A VAES kernel seals whole blocks from any counter and accumulator. -/
+private theorem seal_blocks_spec (d : gcm.Spec) (g : mid.aes_gcm.AesGcm) (hg : GcmReady d.alg d.kw g)
+    (m : Nat) (c : U32) (xi : gcm.Block) (blocks : Slice U8) (hc : c.val = (1 + m) % 2^32)
+    (hl : blocks.length ≤ gcm.limit) :
+    mid.aes_gcm.AesGcm.seal_blocks g d.nonce c xi blocks ⦃ r =>
+      if r.1 then r.2.2.val.map (·.bv) = gctrEncrypt (inc32 d.j m) (blocks.val.map (·.bv)) d.alg d.kw ∧
+        gcm.poly r.2.1 = gcm.hash d (gcm.poly xi) r.2.2.val
+      else r.2 = (xi, blocks) ⦄ := by
+  unfold mid.aes_gcm.AesGcm.seal_blocks low.x86_64.aes_gcm.seal_blocks
+  apply WP.spec_bind (picked hg _)
+  intro o ho
+  cases o with
+  | none => simp
+  | some p =>
+    obtain ⟨hk, k⟩ := p
+    obtain ⟨y0, hcb, hy⟩ := counter_block_eq d.h d.nonce
+    have hbv : (core.num.U32.wrapping_sub c 1#u32).val = m % 2^32 := by
+      rw [core.num.U32.wrapping_sub_val_eq, hc]
+      simp only [UScalar.size, UScalarTy.numBits, UScalar.ofNatCore_val_eq]
+      omega
+    simp only [low.x86_64.ghash.Ghash.new, hcb, lift, bind_ok, load_eq, store_eq,
+      core.core_arch.x86.sse2._mm_xor_si128]
+    apply WP.spec_bind (ho _ rfl (reverseBytesQuad32 (leBytesToQuad32 (d.nonce.val.map (·.bv) ++
+      be32 (core.num.U32.wrapping_sub c 1#u32).val))) _ blocks ?_ ⟨g.gh, xi⟩ rfl (hl.trans_lt (by decide)))
+    · rintro ⟨g', out⟩ ⟨-, hout, hp⟩
+      rw [gcm.counter_block_before d m _ hbv] at hout
+      exact (WP.spec_ok _).2 ⟨hout, hp⟩
+    · rw [load_store, hy, ← rev_blockBE (core.num.U128.to_be_bytes _).val, blockBE_to_be, ← s2n.rev_xor,
+        ← gcm.set_counter, BitVec.xor_assoc]
+      rfl
+
 /-- Translate each call independently. -/
 theorem sealer_methods (d : gcm.Spec) (g : mid.aes_gcm.AesGcm) (hs : SealerReady d.alg d.key g) :
-    gcm.Correct d (2^63) (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g) := by
+    gcm.Correct d (2^63) (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g)
+      (mid.aes_gcm.AesGcm.seal_blocks g d.nonce) := by
   obtain ⟨hg, hk⟩ := hs
   apply gcm.methods_correct
   · intro c input hl
@@ -48,5 +111,7 @@ theorem sealer_methods (d : gcm.Spec) (g : mid.aes_gcm.AesGcm) (hs : SealerReady
     rintro y ⟨_, hy⟩
     rw [Slice.from_val] at hy
     exact (WP.spec_ok _).2 hy
+  · intro m c xi blocks hc _ hl
+    exact seal_blocks_spec d g hg m c xi blocks hc hl
 
 end rind.x86_64

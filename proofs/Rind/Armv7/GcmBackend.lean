@@ -59,14 +59,16 @@ private theorem parts_ghash {d : gcm.Spec} {S T : Type} {PI : mid.aes_gcm.Parts 
   rw [gcm.hash_blocks]
   exact hr
 
-/-- Both translated methods meet the steps' contract on whichever tier the key runs. -/
+/-- The translated methods meet the steps' contract on whichever tier the key runs. -/
 theorem sealer_methods (d : gcm.Spec) (g : mid.aes_gcm.AesGcm) (hg : SealerReady d.alg d.key g) :
-    gcm.Correct d (2 ^ 32) (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g) := by
+    gcm.Correct d (2 ^ 32) (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g)
+      (mid.aes_gcm.AesGcm.seal_blocks g d.nonce) := by
   cases g
   all_goals
     simp only [SealerReady, GcmReady] at hg
     -- portable: replace hg := portable_partsFor _ _ _ hg
-    refine ⟨by decide, fun m count input hc hi => ?_, fun xi blocks _ hl => parts_ghash hg xi blocks hl⟩
+    refine ⟨by decide, fun m count input hc hi => ?_, fun xi blocks _ hl => parts_ghash hg xi blocks hl,
+      fun m c xi blocks _ _ _ => by simp [mid.aes_gcm.AesGcm.seal_blocks]⟩
     unfold mid.aes_gcm.AesGcm.ctr
     step*
     apply WP.spec_bind (parts_ctr hg hc ?_ hi)

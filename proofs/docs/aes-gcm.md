@@ -197,8 +197,11 @@ bounds the input the target's GHASH takes.
 `GcmMethods` and each target's `GcmBackend` prove the translated
 `AesGcm::ctr` and `AesGcm::ghash` meet it from any accumulator. The constructor establishes both
 the GHASH table and the AES schedule, including the round count x86_64's and
-aarch64's CTR reads. These paths use separate CTR and GHASH proofs on every tier,
-including VAES CTR on x86_64 and vpaes with NEON GHASH on aarch64.
+aarch64's CTR reads. `Correct` also covers `AesGcm::seal_blocks`, which either
+encrypts and hashes whole blocks in one stitched call or declines and changes
+nothing. x86_64's VAES kernels and aarch64's PMULL kernels meet it by the
+theorems the one-shot path uses. When it declines, the separate CTR and GHASH
+proofs apply, including VAES CTR on x86_64 and vpaes with NEON GHASH on aarch64.
 `Rind/Armv7/GcmBackend.lean`, which `admin/prove` copies for the portable
 backend and the MCUs, takes both from the one-shot proof's `PartsFor`, so it
 covers armv7's crypto extension, NEON and bitsliced tiers alike.
