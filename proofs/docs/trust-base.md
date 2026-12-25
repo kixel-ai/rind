@@ -189,9 +189,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `admin/prove vg` checks against the CPU, and rind's extension of them in
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
   vg` checks the same way and `admin/prove lean` against the bytes rind's
-  Linux build emits. On aarch64 only the contracts of VG's AES-GCM and ML-KEM
-  routines, and constant-time theorems over VG's programs and rind's, read these
-  models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
+  Linux build emits. On aarch64 only the contracts of VG's AES-GCM routines, and
+  constant-time theorems over VG's programs and rind's, read these models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
 - For every `aapcs64_call` rule but `vgpbkdf2`, and x86_64's ML-DSA products, row
   copy, multi-way Keccak and SHA-256, mixed additions and 16-byte comparison, one
   rule per target for how Rust enters assembly, what it relies on afterwards and

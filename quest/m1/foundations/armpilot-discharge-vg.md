@@ -69,8 +69,8 @@ its symbol with direct BLs.
   there until their instructions, PCs and data accesses are proven. This avoids
   trusting silent linker steps or proving every veneer template up front.
 
-Of the seven `vg*` rules, ChaCha20, ChaCha20-Poly1305, SHA-512, P-256, P-384 and RSA's
-take their calls from `CallDesc.callWith` over release words. `VgReleased.lean` has the
+Of the eight `vg*` rules, ChaCha20, ChaCha20-Poly1305, SHA-512, P-256, P-384, RSA and
+ML-KEM-768's take their calls from `CallDesc.callWith` over release words. `VgReleased.lean` has the
 kernel compare those words, their callees' and their tables with VG's programs, and
 `VgRelease.lean` carries VG's contracts onto them. PBKDF2's takes its call from `vgCall` in
 `VgCallLayout.lean`, which reads `CallDesc`'s description of the Rust call off the
@@ -100,8 +100,7 @@ routes:
    these; whether they should count is a separate, maintainer-approved change.
 3. AES-GCM's seal and open, and HPKE's above them, rest on three axioms for
    AES-192 without SHA3, `vg_aes_gcm_{prepare,seal_contiguous_prepared,open_prepared}_aes_ffi`,
-   which state VG's memory, signatures and specs. ML-KEM-768's key check and encapsulation, and
-   X-Wing's above them, rest on such axioms too, `vg_mlkem768_*_ffi`. One rule over release words
+   which state VG's memory, signatures and specs. One rule over release words
    replaces them, once an Arm model is chosen
    (https://github.com/kixel-ai/rind/issues/2689).
 

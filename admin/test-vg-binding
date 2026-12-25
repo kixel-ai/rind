@@ -178,18 +178,24 @@ end A
     def test_call_and_import_isolation(self):
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
         rows = {(a, name): {"symbol": name} for a, names in IMPORTER["ROOTS"].items() for name in names}
-        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
-            path = pathlib.Path(tmp) / "VgMlKem.lean"
-            original = (ROOT / "proofs/Rind/Aarch64/Generated" / path.name).read_text()
-            path.write_text(original)
-            bridges["check_sources"](path, "aarch64", rows)
-            for module in ("Rind.VgAudit", "VerifiedGarbage.Proof.Rsa.X86_64.PubChecked"):
-                path.write_text(original + f"import {module}\n")
-                with self.assertRaisesRegex(SystemExit, "proof import"):
-                    bridges["check_sources"](path, "aarch64", rows)
-            path.write_text(original.replace("-- rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3\n", ""))
-            with self.assertRaisesRegex(SystemExit, "Rust calls and generated contracts differ"):
-                bridges["check_sources"](path, "aarch64", rows)
+        for arch, target, file, bound in (
+            ("aarch64", "Aarch64", "VgAesGcm.lean", "vg_aes_gcm_prepare_aes"),
+            ("x86_64", "X86_64", "VgMlKem.lean", "vg_mlkem768_encaps_h"),
+        ):
+            with self.subTest(arch=arch), tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
+                path = pathlib.Path(tmp) / file
+                original = (ROOT / f"proofs/Rind/{target}/Generated" / file).read_text()
+                path.write_text(original)
+                bridges["check_sources"](path, arch, rows)
+                for module in ("Rind.VgAudit", "VerifiedGarbage.Proof.Rsa.X86_64.PubChecked"):
+                    path.write_text(original + f"import {module}\n")
+                    with self.assertRaisesRegex(SystemExit, "proof import"):
+                        bridges["check_sources"](path, arch, rows)
+                header = f"-- rind.vg.{arch}.{bound}\n"
+                self.assertIn(header, original)
+                path.write_text(original.replace(header, ""))
+                with self.assertRaisesRegex(SystemExit, "Rust calls and generated contracts differ"):
+                    bridges["check_sources"](path, arch, rows)
 
     def test_aead_interfaces(self):
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))

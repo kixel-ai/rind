@@ -37,6 +37,8 @@ axiom aapcs64_call.vgp256 {α} {c : aapcs64.Call α} :
     VgP256Linked c → abi.Sound c
 axiom aapcs64_call.vgp384 {α} {c : aapcs64.Call α} :
     VgP384Linked c → abi.Sound c
+axiom aapcs64_call.vgmlkem {α} {c : aapcs64.Call α} :
+    VgMlKemLinked c → abi.Sound c
 
 axiom aapcs64_call.aes {α} {c : aapcs64.Call α} :
     AesLinked c → abi.Sound c

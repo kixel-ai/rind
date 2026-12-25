@@ -537,8 +537,8 @@ theorem parse_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Pr
 probe its dispatch reads (`NoEncaps`). -/
 def NoVgEncaps (ps : ParameterSet) : Prop := NoEncaps (k ps)
 
-/-- VG's encapsulation check, which reads only the CPU, returns, where it runs
-at all: for ML-KEM-768. -/
+/-- What `EncapsProbe` asks of VG's encapsulation, where it runs at all: for
+ML-KEM-768. -/
 def VgEncapsChecks (ps : ParameterSet) : Prop := EncapsProbe (k ps)
 
 theorem vg_encaps_none_iff (ps : ParameterSet) {X : Type} (P : Params ps X) (hP : IsSet ps P) :
