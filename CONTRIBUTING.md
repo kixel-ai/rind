@@ -234,7 +234,9 @@ and `admin/bench-report` refuse a ✓ without them.
   helper's body, an inductive type's constructors, or, for an upstream theorem's
   axiom, its manifest entry or quote and the Rust and assembly it speaks for.
   Changing any of it voids the signature. Other comments, variable names and
-  proofs are free to change. One signature covers every target's identical copy of
+  proofs are free to change. So a side proof Lean makes counts by what it states,
+  and a function it makes of a `match` by what that does, not by the number in
+  its name. One signature covers every target's identical copy of
   a definition, but never another target's axiom.
 - **When an edit voids it:** at once, in `just ci`, if the edit is to a signed
   declaration's own text or its Rust. A change to its meaning from outside that
