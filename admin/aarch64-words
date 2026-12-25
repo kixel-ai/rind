@@ -44,6 +44,8 @@ FAMILIES = {
                                           for bits in (128, 192, 256) for direction in ("seal", "open")]),
     "Vpaes": ("AES on NEON alone", [f"vpaes_armv8::vpaes_{name}" for name in (
         "set_encrypt_key", "set_decrypt_key", "encrypt", "decrypt", "ctr32_encrypt_blocks", "cbc_encrypt")]),
+    "ChaCha20Poly1305": ("NEON ChaCha20-Poly1305", [
+        f"chacha20poly1305::chacha20_poly1305_{direction}" for direction in ("seal", "open")]),
     **{family: (title, [f"vg::vg_{name}::vg_{name}" for name in names]) for family, title, names in [
         ("VgRsa", "RSA `R² mod n`", ["rsa_public_precompute"]),
         ("VgSha512", "SHA-512", ["sha512_compress_sha512"]),

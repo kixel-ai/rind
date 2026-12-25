@@ -1,12 +1,10 @@
 module
-public import Rind.BytesLayout
 public import Rind.Aarch64.Generated.VgLinked
 public import Rind.Aarch64.Generated.AssemblyLinked
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
 namespace rind.aarch64
-open rind.aarch64.asm
 
 /- Extern calls awaiting operand extraction. Keep each family closed and
 separate: an axiom depends on every constructor of its input relation. -/
@@ -14,7 +12,7 @@ separate: an axiom depends on every constructor of its input relation. -/
 /- Rust enters each linked program with its declared arguments, permissions
 and stack space and observes its output locations. Execution, frame and
 readback correctness remain proof obligations of each wrapper. -/
-axiom aapcs64_call.chacha20poly1305 {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
+axiom aapcs64_call.chacha20poly1305 {α} {c : aapcs64.Call α} :
     ChaCha20Poly1305Linked c → abi.Sound c
 axiom aapcs64_call.compare {α} {c : aapcs64.Call α} :
     CompareLinked c → abi.Sound c

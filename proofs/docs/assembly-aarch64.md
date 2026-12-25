@@ -266,10 +266,9 @@
   output is the input, fewer than 2^62 bytes, the AAD fewer than 2^63, the
   data block's counter word zero, the stack pointer 16-byte aligned, and the
   regions the routine reads and writes apart as the wrappers pass them.
-  The generated proofs for `seal_aws_lc` and `open_aws_lc` apply `aapcs64_call.chacha20poly1305`
-  with the register and memory layouts in `ChaCha20Poly1305Binding.lean`, to
-  `seal_sail` and `open_sail` in `ChaCha20Poly1305Sail.lean`, which lift both
-  theorems to Arm's Sail model.
+  `ChaCha20Poly1305Sail.lean` lifts both to our Lean model, generated from Sail's Arm
+  specification, and `ChaCha20Poly1305.lean` proves the wrappers' contracts from
+  them through `aapcs64_call.chacha20poly1305`, over the release build's words.
 
 - `Rind/Aarch64/ChaCha20Poly1305Named.lean`, `ChaCha20Poly1305Poly.lean`,
   and `ChaCha20Poly1305Ad.lean`: parts of that proof.
