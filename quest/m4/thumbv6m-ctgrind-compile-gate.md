@@ -28,7 +28,3 @@ Implementation steps:
 ## Closes
 
 - [kixel-ai/rind#2736](https://github.com/kixel-ai/rind/issues/2736)
-
-## Related
-
-- [Overhaul ctgrind.yml to cut ~60% runtime and eliminate flakes](/quest/m0/ci-diet/overhaul-ctgrind.md) - weekly `ctgrind.yml` maintenance

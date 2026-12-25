@@ -128,9 +128,10 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   `s390x`, on `riscv64gc` (scalar only: rind uses neither the vector nor the
   scalar crypto extensions), on `arm-linux-androideabi`, which Rust builds for
   ARMv5TE, and on `x86_64`, where `--cfg rind_portable` forces it. ctgrind
-  checks the release builds for `i686`, `s390x`, `riscv64gc`, and hard-float
-  ARMv6, and `admin/ct-qemu` traces the release build for `loongarch64`, which
-  valgrind has no port for, under qemu ([TESTING.md](../TESTING.md#tiers)).
+  checks the release builds for `x86_64` and hard-float ARMv6, and
+  `admin/ct-qemu` compares two secrets' traces of the release builds for
+  `i686`, `s390x`, `riscv64gc`, and `loongarch64`
+  ([TESTING.md](../TESTING.md#tiers)).
   32-bit and 64-bit PowerPC are built and scanned for variable-time
   instructions (`admin/ct-vartime`), but no job runs rind's tests or ctgrind
   there.
@@ -170,9 +171,9 @@ so it is smaller: a rustls client over rind-rustls drops from 5.4 MB to
 rind is `no_std` with `alloc`, so a target without `std` builds it, given a
 global allocator. CI builds it for `x86_64-unknown-none`,
 `aarch64-unknown-none`, `armv7a-none-eabi`, `thumbv6m-none-eabi` (the
-Cortex-M0, M0+, and M1), and `riscv32imc-unknown-none-elf`, and runs it on
-none of them. Where the target has compare-and-swap, rind-ring builds there as
-ring does, rind-rustls with its `std` feature off as rustls does, and
+Cortex-M0, M0+, and M1), and `riscv32imc-unknown-none-elf`, and runs only
+`thumbv6m`'s, under qemu-arm for the check below. Where the target has
+compare-and-swap, rind-ring builds there as ring does, rind-rustls with its `std` feature off as rustls does, and
 rind-aws-lc-rs as it is, though aws-lc-rs needs `std`; CI builds all three
 for `x86_64-unknown-none`. Without an OS:
 
@@ -316,10 +317,12 @@ this one faster there, so the cores below keep their exposure:
     for one: RSA key generation branches, on every target, on the leading zero
     bytes of the random base it tests a candidate prime with.
 
-  Nothing repeats the second, so a change to code only it reached may add
-  such a branch unseen: RSA's integers (`PosInt`), CRT, and padding checks,
-  ML-DSA's signing loop, ML-KEM's noise sampling, Argon2id, and the rest of
-  `rind::mid` and `rind::high`. Neither covers another compiler, `opt-level`,
+  Weekly, `admin/ctgrind thumbv6m` repeats most of the second under memcheck:
+  RSA's CRT and padding checks, ML-DSA's signing loop, ML-KEM's noise sampling,
+  Argon2id, and other operations through rind's public API. It leaves out RSA
+  key generation and eleven of SLH-DSA's parameter sets, sees only the paths its
+  cases take, and runs a build with ctgrind's marks, not the one that ships.
+  Neither covers another compiler, `opt-level`,
   or LTO setting, nor 32-bit RISC-V, which has no conditional move either and
   is checked only in the 26-bit Poly1305
   ([rind#2648](https://github.com/kixel-ai/rind/issues/2648)).
@@ -350,8 +353,8 @@ runs it, also branch in X25519's ladder, on each scalar bit's test against
 that itself: see [Debug builds](#debug-builds).
 rind's own portable code compiles without a secret branch on `riscv64gc` and
 `s390x`, as ctgrind checked under qemu in release and debug builds, and
-`ctgrind.yml`'s `portable-targets` job checks it weekly on both in release
-builds. ctgrind found none in rind's own code on 32-bit `powerpc` either, but
+`ctgrind.yml`'s `portable-qemu` job traces release builds weekly on both, for
+two secrets. ctgrind found none in rind's own code on 32-bit `powerpc` either, but
 rind no longer runs it there, so a newer rind or compiler may add one. That
 check held only from Rust 1.95 on PowerPC, whose inline assembly
 rind's value barrier needs: before it, the barrier is `core::hint::black_box`,

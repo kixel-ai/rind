@@ -117,8 +117,7 @@ cat >bin/release-plz <<'SCRIPT'
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "$2" == --git-token && "$3" == synthetic-app ]]
-[[ "$1" != release-pr ]] || exit 0
-[[ "$4" == --output && "$5" == json && $# == 5 ]]
+[[ "$1" == release && "$4" == --output && "$5" == json && $# == 5 ]]
 # release-plz's report: every package it tagged, crates.io or Git-only. It
 # prints nothing when it fails.
 released=()

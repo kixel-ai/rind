@@ -32,7 +32,8 @@ A primitive is checked five ways:
   marked byte; the mid layer marks each key it builds, so every unit test that
   builds one is checked. `admin/ct-sde` and `admin/ct-qemu` compare the traces
   of `ct_sde_...` and `ct_qemu_...` tests for two secrets, for the code
-  valgrind cannot run. `admin/ct-binsec` has [BINSEC] explore the region of
+  valgrind cannot run and the portable backend's targets: a row's tests under
+  "qemu on loongarch64" run on i686, riscv64, and s390x too. `admin/ct-binsec` has [BINSEC] explore the region of
   each `ct_binsec_...` test symbolically, for every value of its secrets at
   once, on x86_64, aarch64, and the portable backend, but not on armv7,
   which stays with ctgrind and `admin/ct-qemu` since BINSEC decodes none of
@@ -116,7 +117,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 
 | Backend | Tier | Vectors and differential tests | Fuzz targets | Constant time |
 |---|---|---|---|---|
-| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH |
+| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH |
 | x86_64 | AVX-IFMA without AVX-512 (Sierra Forest, Arrow Lake, Lunar Lake) | SDE: Arrow Lake, Sierra Forest; denied | SDE: Diamond Rapids, AVX-512 denied | `admin/ct-sde`: X25519; `admin/ctgrind` never takes it, as valgrind reports `cpuid` leaf 7 subleaf 1 as zero, hiding AVX-IFMA; `admin/ct-binsec`: denied |
 | x86_64 | VAES without AVX-512 (Alder Lake, Arrow Lake, Zen 3) | SDE: Alder Lake, Arrow Lake, Sierra Forest; the runner, when Zen 3 | SDE: Diamond Rapids, denied; the runner's tier, when Zen 3; denied, when it has AVX-512 | `admin/ct-sde`: AES-GCM, AES-CTR, AES-CBC |
 | x86_64 | SHA extensions (Goldmont, Cannon Lake and later, Zen) | SDE: Goldmont and later | SDE: Diamond Rapids; the runner's tier | `admin/ct-sde`: HMAC |
@@ -132,13 +133,14 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | armv7 | crypto extension (most 32-bit Android) | `just armv7`: natively on an aarch64 host whose AArch32 has the extension, such as `build.yml`'s arm64 runner, else qemu `max` | the arm64 runner: natively where its CPU's AArch32 has the extension, else qemu `max` | `admin/ct-qemu`: AES, AES-CBC, AES-KW, AES-GCM, HMAC |
 | armv7 | NEON without the crypto extension | `just armv7`: qemu Cortex-A15 | denied | ctgrind on the arm64 runner, which valgrind hides the crypto extension from |
 | armv7 | no NEON | `just armv7`: denied, natively on an aarch64 host that runs AArch32 code, else on qemu Cortex-A15 | denied | ctgrind: denied (`no-neon`) |
-| portable | forced on x86_64 (`--cfg rind_portable`) | `just portable`: clippy and release vectors and differential tests | `fuzz.yml`'s `fuzz-portable` job: every target, from the x86_64 corpus and a corpus of its own | ctgrind: the `portable` job forces this backend, in release and debug builds; the schedule skips the 32-bit limbs' debug row, which a dispatch naming it runs |
-| portable | 32-bit x86 (`i686`) | `build.yml`'s `i686-windows` and `android (i686-linux-android)` jobs | the forced run's, of the same code built for x86_64 | ctgrind's unit suite, natively (`portable-targets`) |
-| portable | big-endian s390x | `just qemu s390x`: clippy and release vectors and differential tests under qemu | as above | ctgrind's unit suite under the target's valgrind on qemu (`portable-targets`) |
+| portable | forced on x86_64 (`--cfg rind_portable`) | `just portable`: clippy and release vectors and differential tests | `fuzz.yml`'s `fuzz-portable` job: every target, from the x86_64 corpus and a corpus of its own | ctgrind: the `portable` job forces this backend, on 64-bit and 32-bit limbs |
+| portable | 32-bit x86 (`i686`) | `build.yml`'s `i686-windows` and `android (i686-linux-android)` jobs | the forced run's, of the same code built for x86_64 | `admin/ct-qemu` under qemu-i386 (`portable-qemu`) |
+| portable | big-endian s390x | `just qemu s390x`: clippy and release vectors and differential tests under qemu | as above | `admin/ct-qemu` under qemu-s390x (`portable-qemu`) |
 | portable | riscv64gc Linux | `just qemu riscv64`: as s390x | as above | as s390x |
 | portable | PowerPC Linux (32-bit and 64-bit) | none: `admin/ct-vartime` builds it nightly | as above | none: s390x covers big-endian, and [platforms](docs/platforms.md) lists curve25519-dalek's branches on 32-bit |
-| portable | LoongArch64 Linux | none: `admin/ct-vartime` builds it nightly | as above | `admin/ct-qemu` under qemu-loongarch64 (`loongarch64-qemu`), since valgrind has no LoongArch port: the `ct_qemu` tests the rows below name for loongarch64 |
+| portable | LoongArch64 Linux | none: `admin/ct-vartime` builds it nightly | as above | `admin/ct-qemu` under qemu-loongarch64 (`portable-qemu`), since valgrind has no LoongArch port |
 | portable | ARMv5TE (Android) and ARMv6 Linux | `build.yml`'s `android (arm-linux-androideabi)` job for ARMv5TE, unit tests only for ARMv6 | as above | ctgrind's unit suite on hard-float ARMv6 on the arm64 runner (`armv6`), forced x86_64 portable build for ARMv5TE |
+| portable | ARMv6-M without an OS (`thumbv6m-none-eabi`) | none: `just ci` builds it | as above | ctgrind: the cases `rind-tests/thumbv6m` names, under ARM's memcheck on qemu-arm (`thumbv6m`) |
 | portable | wasm32-wasip2 and wasm32-unknown-unknown | `just wasm`: release vectors, and rind-rustls's and rind-ring's tests, under wasmtime, then the adapters' tests on the browser's target in Node, in the nightly `build.yml`; no differential tests, since aws-lc does not build for wasm, and `just portable` runs the same Rust against it | as above | unchecked: a wasm engine compiles rind again, and its JIT may turn a select into a branch |
 
 ## Vector suites
@@ -1218,19 +1220,15 @@ natively and Ubuntu's armhf compiler and runtime because the Nix armhf
 loader faults under Memcheck.
 
 `sh/subshell.sh ctgrind -- admin/ctgrind` runs the weekly
-constant-time checks under valgrind, and `sh/subshell.sh ctgrind-<shell>
--- sh -c 'admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release'`
-those of the portable backend built for `i686`, `s390x`, or `riscv64`,
-under that target's valgrind on qemu, or natively for `i686`;
-`sh/subshell.sh sde --
+constant-time checks under valgrind; `sh/subshell.sh sde --
 admin/ct-sde` those of the AVX-512, VAES, and SHA extension code
 valgrind cannot run, under Intel SDE, and `sh/subshell.sh ct-qemu --
 admin/ct-qemu` those of the armv7 crypto extension code valgrind hides, under
 qemu; on an aarch64 host, `sh/subshell.sh ct-qemu-aarch64 --
 admin/ct-qemu --target aarch64-unknown-linux-gnu` those of the aarch64 code
-that runs only with SHA3; `sh/subshell.sh ct-qemu-loongarch64 --
-admin/ct-qemu --target loongarch64-unknown-linux-gnu` those of the portable
-backend on loongarch64, which valgrind has no port for; and `sh/subshell.sh binsec -- admin/ct-binsec
+that runs only with SHA3; `sh/subshell.sh ct-qemu-<shell> --
+sh -c 'admin/ct-qemu --target "$RIND_QEMU_TARGET"'` those of the portable
+backend built for `i686`, `loongarch64`, `riscv64`, or `s390x`; and `sh/subshell.sh binsec -- admin/ct-binsec
 [--exact] [test]` has BINSEC prove the region of each `ct_binsec_...` test
 constant time for every secret, symbolically. Its `--check`, which `just ci` runs,
 only checks that each imported verified-garbage routine has a contract and a region. None of them but BINSEC, which
@@ -1252,10 +1250,12 @@ routines loop over an operand's bits.
 Its `thumbv6m-none-eabi+kernels` row reads every conditional branch in rind's
 ciphers, hashes, and arithmetic there, taking all they are passed or load as
 secret, and fails on one `admin/ct-vartime.toml` does not list as public.
-That target has no run of ctgrind or the trace checks, so nothing repeats a
-check of the code around those, or of any address computed from a secret
-([docs/platforms.md](docs/platforms.md) says what was
-checked once).
+`sh/subshell.sh ctgrind-thumbv6m -- admin/ctgrind thumbv6m`, a job of the
+weekly `ctgrind` workflow, checks whole operations there, addresses and
+`memcmp` included: `rind-tests/thumbv6m` runs cases of the unit and
+`ct_qemu` tests, built for that target, under ARM's memcheck on qemu-arm.
+Each of its `planted_leak_...` tests fails unless memcheck reports it
+([docs/platforms.md](docs/platforms.md) says what it leaves out).
 Its `+mul16` and `+branch` rows scan the 26-bit Poly1305
 (`--cfg rind_poly1305_32`): where build.rs builds its products from 16-bit
 halves, on ARMv5TE and `thumbv6m`, for a long multiply, a
@@ -1482,8 +1482,9 @@ ESP32-S3 Poly1305 check, `spec-fuzz` and the full `prove` (18:00 UTC) on Sunday
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue. Its
 six-hour portable jobs can overlap `bench`, which starts five hours later.
-`nanoda` (Sunday), `nix-cache` and OpenSSF `Scorecard` (Monday, and whenever
-branch protection changes) keep workflows and crons of their own.
+`nanoda` (Sunday), `nix-cache`, OpenSSF `Scorecard` (Monday, and whenever
+branch protection changes) and `release-pr`, which refreshes the release PR
+daily, keep workflows and crons of their own.
 
 Each suite is a workflow that these two call, and that runs on demand with
 `gh workflow run <name> --ref <branch>`. `gh workflow run nightly.yml -f
@@ -1515,16 +1516,16 @@ modules that changed or import, even indirectly, one that did
 mode and dispatches run everything, always with strict `admin/prove lean`,
 including fresh kernel replay and the compiled axiom audit. `strict`, for a
 release candidate, also runs everything but skips a check that passed on `main`
-with the same inputs. `prove` also runs in `push` mode on each push to `main`
-that reaches it, but without Lean unless the push lands a release PR
-([Strict Lean](#strict-lean)). Each of those jobs runs for one push at a time,
-and a newer push replaces the one waiting, unless that one lands a release PR. A
-release waits for that push's run, or a dispatch on its inputs, to pass with its
-`lean` job.
+with the same inputs. `prove` also runs in `push` mode on a push to `main` that
+lands a release PR, and checks no other push, so a mistake that a PR's own
+checks miss can sit on `main` until the next night. A release waits for that
+push's run, or a dispatch on its inputs, to pass with its `lean` job.
 
 A dispatched `bench` measures every bench target unless
 `-f benches='aes_gcm sha2'` names the ones to measure, and each CPU-tier row
-then times only those of them it covers.
+then times only those of them it covers. The weekly run leaves out x86_64's
+rows without AVX, AES-NI or SSSE3 and rind's portable backend, which only a
+dispatch times.
 rind-bench's benchmarks are kixel-ai/swole `#[bench]` functions, which the
 `swole` that `flake.nix` pins counts and times.
 `bench`'s `instructions` job counts each benchmark's instructions under
@@ -1569,7 +1570,7 @@ the file name in each row's identity, so a moved benchmark starts a fresh
 reference when the base lacks its new name. The separate 10% gate against
 other libraries still checks two scheduled runs.
 
-A dispatched `ctgrind` runs every job unless `-f jobs='x86_64-sde:aes256_gcm armv7:no-neon'`
+A dispatched `ctgrind` runs every job unless `-f jobs='x86_64-sde:rest armv7:no-neon'`
 names some, each whole or narrowed to the rows with the named matrix values,
 as `sh/select-jobs.sh` describes, and a dispatched `prove` every job unless
 `-f jobs='hol-light-armv7 cosim'` names some, which main refuses since a

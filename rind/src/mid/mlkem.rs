@@ -2267,6 +2267,22 @@ mod tests {
             });
         }
 
+        // Many of the coefficients two `sigma` give are equal, so the samplers
+        // also run where each is the largest in one run and the smallest in
+        // the other.
+        let (two, three) = match ct_qemu::extreme() {
+            true => (0x33, [0xc7, 0x71, 0x1c]),
+            false => (0xcc, [0x38, 0x8e, 0xe3]),
+        };
+        let (two, three) = ([two; 128], core::array::from_fn(|i| three[i % 3]));
+        let mut polys = [Poly::ZERO; 2];
+        ct_qemu::traced(|| {
+            sample_cbd2(&two, &mut polys[0]);
+            sample_cbd3(&three, &mut polys[1]);
+        });
+        let largest = if ct_qemu::extreme() { [2, 3] } else { [-2, -3] };
+        assert_eq!([polys[0].0, polys[1].0], largest.map(|x| [x; N]));
+
         check::<MlKem512>();
         check::<MlKem768>();
         check::<MlKem1024>();

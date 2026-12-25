@@ -2144,20 +2144,19 @@ mod tests {
 
         fn check<P: Params>() {
             let secret: [u8; 64] = ct_qemu::bytes();
-            // The largest nibble accepted, and one too large, or the smallest
-            // of each.
-            let (accept, reject) = match (ct_qemu::extreme(), P::ETA) {
-                (true, 2) => (0xee, 0xff),
-                (true, _) => (0x88, 0xff),
-                (false, 2) => (0x00, 0xff),
-                (false, _) => (0x00, 0x99),
+            // Accepted nibbles, each another coefficient in the other run, and
+            // the smallest or largest rejected one, where there are two.
+            let bound = if P::ETA == 2 { 15 } else { 9 };
+            let nibble = |i: usize| {
+                let shift = if ct_qemu::extreme() { 0 } else { 1 + i % 3 };
+                match i % 7 {
+                    0 if ct_qemu::extreme() => 15,
+                    0 => bound as u8,
+                    _ => ((i * i + shift) % bound) as u8,
+                }
             };
-            let mut buf = [accept; 2 * SHAKE_256_R_BYTES];
-            for i in (0..buf.len()).step_by(7) {
-                // One nibble, low then high by turns.
-                let mask = if i % 2 == 0 { 0x0f } else { 0xf0 };
-                buf[i] = accept & !mask | reject & mask;
-            }
+            let buf: [u8; 2 * SHAKE_256_R_BYTES] =
+                core::array::from_fn(|i| nibble(2 * i) | nibble(2 * i + 1) << 4);
             let mut packed = [0u8; 128];
             let s = ct_qemu::traced(|| {
                 let mut seed = [0u8; 66];

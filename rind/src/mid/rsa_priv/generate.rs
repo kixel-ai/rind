@@ -556,10 +556,13 @@ mod tests {
         use crate::low::ct_qemu;
 
         // A key whose primes differ throughout, unlike `test_p_q_close`'s.
-        let key: pkix::RSAPrivateKey<'_> =
+        let key_der: pkix::RSAPrivateKey<'_> =
             asn1::decode_key(include_bytes!("../../high/rsa/rsa2048.der")).unwrap();
         // Without the sign byte.
-        let (p, q) = (&key.prime1.as_bytes()[1..], &key.prime2.as_bytes()[1..]);
+        let (p, q) = (
+            &key_der.prime1.as_bytes()[1..],
+            &key_der.prime2.as_bytes()[1..],
+        );
         // Copies, so both runs read them from the same addresses.
         let (mut first, mut second) = ([0; 128], [0; 128]);
         let (from, to) = match ct_qemu::extreme() {
@@ -583,5 +586,24 @@ mod tests {
             finish(first, second, 16).unwrap()
         });
         assert!(key.is_some());
+
+        // A key's modulus and `d` are the same in either order, so its
+        // exponents, but for the public modulus, come from another key's
+        // primes too.
+        let other: pkix::RSAPrivateKey<'_> =
+            asn1::decode_key(include_bytes!("../../high/rsa/rsa2048-other.der")).unwrap();
+        let words = |x: &asn1::Integer<'_>| {
+            let x: MaxPosInt = PosInt::from_bytes(&x.as_bytes()[1..]).unwrap();
+            <[u64; 16]>::try_from(x.as_words()).unwrap()
+        };
+        // Copies, as above, and made in both runs.
+        let ours = [words(&key_der.prime1), words(&key_der.prime2)];
+        let theirs = [words(&other.prime1), words(&other.prime2)];
+        let primes = match ct_qemu::extreme() {
+            true => ours,
+            false => theirs,
+        };
+        let derived = ct_qemu::traced(|| Exponents::derive(&primes[0], &primes[1]));
+        assert!(derived.is_some());
     }
 }

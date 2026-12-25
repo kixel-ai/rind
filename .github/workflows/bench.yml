@@ -98,21 +98,22 @@ jobs:
   # AVX-512 but keeps VAES and VPCLMULQDQ, so the VAES AVX2 path of Zen 3 and
   # Intel's client cores is timed every run, not only when the native row
   # draws a CPU without AVX-512.
-  # Two more x86_64 rows time mostly AES: one also denies AVX, as Westmere
+  # The `legacy` job's x86_64 rows run only on a dispatch. Two time mostly
+  # AES: one also denies AVX, as Westmere
   # and the Goldmont Atoms lack it, and one AES-NI, PCLMULQDQ, and SSE4.1
   # too, as the first Core 2s lack them, which also times ChaCha20-Poly1305
-  # in separate passes. A last row denies SSSE3 as well, as QEMU's default
+  # in separate passes. A third denies SSSE3 as well, as QEMU's default
   # `qemu64` model and pre-Core 2 CPUs lack it, and times the primitives that
   # then run integer or SSE2 code. rind's denial takes `--cfg
   # rind_cpu_disable`, so these rows time release code, without the debug
   # assertions that would otherwise enable it. ring has no way to deny it a
   # feature, so these rows leave it out. Each times the benchmarks whose
-  # code the denied features change. The generic row times rind's portable
+  # code the denied features change. Its generic row times rind's portable
   # backend, forced by `--cfg rind_portable`, against aws-lc's C without
   # assembly, which aws-lc-sys's cc builder builds only below opt-level 3 and
   # its CMake builder, its default without assembly, only at 0.
   native:
-    name: native (${{ matrix.target }}${{ matrix.portable && ', portable' || '' }}${{ matrix.cpu && format(', {0}', matrix.cpu) || '' }})
+    name: &name native (${{ matrix.target }}${{ matrix.portable && ', portable' || '' }}${{ matrix.cpu && format(', {0}', matrix.cpu) || '' }})
     strategy:
       fail-fast: false
       matrix:
@@ -166,36 +167,13 @@ jobs:
             portable: true
             cpu: no-adx
             benches: --bench rsa_priv --bench rsa_pub --bench rsa_gen --bench p256 --bench p384 --bench p521 --bench x25519 --bench ed25519
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-            personality: linux64
-            portable: true
-            cpu: no-avx
-            benches: --bench aes_gcm --bench cipher --bench sha1 --bench sha2
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-            personality: linux64
-            portable: true
-            cpu: no-aes
-            benches: --bench aes_gcm --bench cipher --bench key_wrap --bench chacha20poly1305 --bench xchacha20poly1305
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-            personality: linux64
-            portable: true
-            cpu: no-ssse3
-            benches: --bench aes_gcm --bench cipher --bench key_wrap --bench chacha20poly1305 --bench xchacha20poly1305 --bench sha1 --bench sha2
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-            personality: linux64
-            portable: true
-            cpu: generic
     runs-on: ${{ matrix.runner }}
-    permissions:
+    permissions: &permissions
       contents: read
       actions: read
-    env:
+    env: &env
       ARTIFACT: bench-${{ matrix.target }}${{ matrix.portable && '-portable' || '' }}${{ matrix.cpu && format('-{0}', matrix.cpu) || '' }}
-    steps:
+    steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -486,6 +464,44 @@ jobs:
                   | ([$v["aws-lc-rs"], $boring, $v.ring, $v.rustcrypto] | map(select(.)) | min) as $best
                   | "| \(.key) | \($v.rind | time) | \($v["aws-lc-rs"] | time) | \($v.boringssl | time) | \($v.ring | time) | \($v.rustcrypto | time) | \(if $v.rind and $best then $v.rind / $best * 100 | round / 100 else "-" end) | \($v["verified-garbage"] | time) | \(if $v.rind and $v["verified-garbage"] then $v.rind / $v["verified-garbage"] * 100 | round / 100 else "-" end) |")' |
             tee -a "$GITHUB_STEP_SUMMARY"
+
+  # `native`'s steps on the paths of x86_64 CPUs before AVX2, and on the portable
+  # backend, which the schedule leaves out. admin/bench-report's DISPATCHED
+  # names the same rows.
+  legacy:
+    name: *name
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            personality: linux64
+            portable: true
+            cpu: no-avx
+            benches: --bench aes_gcm --bench cipher --bench sha1 --bench sha2
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            personality: linux64
+            portable: true
+            cpu: no-aes
+            benches: --bench aes_gcm --bench cipher --bench key_wrap --bench chacha20poly1305 --bench xchacha20poly1305
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            personality: linux64
+            portable: true
+            cpu: no-ssse3
+            benches: --bench aes_gcm --bench cipher --bench key_wrap --bench chacha20poly1305 --bench xchacha20poly1305 --bench sha1 --bench sha2
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            personality: linux64
+            portable: true
+            cpu: generic
+    runs-on: ${{ matrix.runner }}
+    permissions: *permissions
+    env: *env
+    steps: *steps
 
   # Fails the scheduled run, and so alerts, on a gap over 10% that
   # benchmarks/gaps.toml holds no decision for and that the previous

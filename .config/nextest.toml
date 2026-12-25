@@ -30,16 +30,16 @@ slow-timeout = { period = "120s", terminate-after = 10 }
 # Nextest intersects a profile's default filter with the caller's -E
 # expressions, whereas two -E arguments would widen the suite by union.
 [profile.ctgrind]
-default-filter = 'kind(lib) | (package(=rind-tests) & test(/^unit::/)) | test(/^ctgrind::/)'
+default-filter = 'kind(lib) | (package(=rind-tests) & test(/^unit::/)) | test(/^ctgrind::/) | binary(=thumbv6m)'
 slow-timeout = { period = "300s", terminate-after = 10 }
 
-# valgrind under qemu-user: the `ctgrind-<shell>` dev shells and ctgrind.yml's
-# `portable-targets` job. Some vector suites (Wycheproof's P-384 and P-521
+# valgrind under qemu-user, which `flake.nix`'s `ctgrind-shell` picks for a
+# target the host cannot run. Some vector suites (Wycheproof's P-384 and P-521
 # agreement, CCTV's accumulated ML-KEM) can run past 40 minutes on a loaded
 # host. Each worker runs a separate emulated memcheck, so limit concurrency on
 # shared hosts. Override with --test-threads or NEXTEST_TEST_THREADS.
 [profile.ctgrind-emulated]
-default-filter = 'kind(lib) | (package(=rind-tests) & test(/^unit::/)) | test(/^ctgrind::/)'
+default-filter = 'kind(lib) | (package(=rind-tests) & test(/^unit::/)) | test(/^ctgrind::/) | binary(=thumbv6m)'
 test-threads = 4
 slow-timeout = { period = "300s", terminate-after = 24 }
 

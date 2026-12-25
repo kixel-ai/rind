@@ -4,7 +4,7 @@ name: ctgrind
 on:
   workflow_call:
   # A dispatch runs every job the weekly run does, unless `jobs` names some,
-  # such as `-f jobs='x86_64-sde:aes256_gcm armv7:no-neon'`: see
+  # such as `-f jobs='x86_64-sde:rest armv7:no-neon'`: see
   # sh/select-jobs.sh.
   workflow_dispatch:
     inputs:
@@ -23,22 +23,23 @@ permissions:
 # two gaps are accepted (maintainer, 2026-12-04, kixel-ai/rind#1519): a dispatch
 # with one typo among valid jobs (`build poratble`) keys like `build` and can
 # cancel its active run before `select` rejects it, and reordered dispatches
-# that narrow to rows (`armv7:debug,no-neon` and `armv7:no-neon,debug`) run
+# that narrow to rows (`armv7:unit,no-neon` and `armv7:no-neon,unit`) run
 # side by side instead of cancelling.
 concurrency:
   group: >-
-    ctgrind-${{ github.workflow }}-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}',
+    ctgrind-${{ github.workflow }}-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}',
     contains(format(' {0} ', inputs.jobs), ' build ') && 'build ' || '',
     contains(format(' {0} ', inputs.jobs), ' x86_64-portable ') && 'x86_64-portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' portable ') && 'portable ' || '',
-    contains(format(' {0} ', inputs.jobs), ' portable-targets ') && 'portable-targets ' || '',
+    contains(format(' {0} ', inputs.jobs), ' x86_64-sde-build ') && 'x86_64-sde-build ' || '',
     contains(format(' {0} ', inputs.jobs), ' x86_64-sde ') && 'x86_64-sde ' || '',
     contains(format(' {0} ', inputs.jobs), ' aarch64-portable ') && 'aarch64-portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv7 ') && 'armv7 ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv6 ') && 'armv6 ' || '',
+    contains(format(' {0} ', inputs.jobs), ' thumbv6m ') && 'thumbv6m ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv7-qemu ') && 'armv7-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' aarch64-qemu ') && 'aarch64-qemu ' || '',
-    contains(format(' {0} ', inputs.jobs), ' loongarch64-qemu ') && 'loongarch64-qemu ' || '',
+    contains(format(' {0} ', inputs.jobs), ' portable-qemu ') && 'portable-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' binsec ') && 'binsec ' || '',
     contains(format(' {0} ', inputs.jobs), ' profile ') && 'profile ' || '') || inputs.jobs }}
   cancel-in-progress: true
@@ -77,8 +78,8 @@ jobs:
   # Valgrind hides SHA3 and SVE2 from aarch64 programs, so the arm64 rows
   # check the code for cores with the crypto extension but without either,
   # and say so; `aarch64-qemu` checks the SHA3 and SVE2 paths. x86_64
-  # ignores the variables. Release builds only, as they are what ships: the
-  # `portable` and `armv7` jobs check debug builds.
+  # ignores the variables. Release builds only, here and in every job, as they
+  # are what ships.
   build:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'build')) }}
@@ -169,21 +170,15 @@ jobs:
   # dalek's serial backend, which the architectures that need it run. Its
   # public-key arithmetic runs on 64-bit limbs there, so the `32` row forces
   # the 32-bit limbs 32-bit targets run.
-  #
-  # Release and debug builds, but the schedule skips the 32-bit limbs' debug
-  # row to spare a hosted job, since only the limb arithmetic differs between
-  # the two. A dispatch of `portable` skips it too; one naming rows, such as
-  # `portable:debug`, runs every row it names, that one included.
   portable:
-    name: portable (${{ matrix.limb }}-bit limbs, ${{ matrix.build }})
+    name: portable (${{ matrix.limb }}-bit limbs)
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable')) }}
     strategy:
       fail-fast: false
       matrix:
         limb: ["64", "32"]
-        build: [debug, release]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').portable || fromJSON('[{"limb":"32","build":"debug"}]') }}
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').portable || fromJSON('[]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -196,34 +191,18 @@ jobs:
       - name: ctgrind tests
         run: |
           RUSTFLAGS="$(<sh/portable.rustflags) $RUSTFLAGS"
-          nix develop .#ctgrind --command admin/ctgrind ${{ matrix.build == 'release' && '--release' || '' }}
+          nix develop .#ctgrind --command admin/ctgrind --release
         env:
           RUSTFLAGS: --cfg rind_limb="${{ matrix.limb }}"
 
-  # The portable backend built for each target that runs nothing else and
-  # valgrind runs, since a compiler can turn a mask select into a branch
-  # where the target has no conditional move: i686 natively, and s390x and
-  # riscv64gc, the targets `build.yml`'s `qemu` job tests, under qemu-user,
-  # which runs the target's own valgrind (see `flake.nix`'s `ctgrind-shell`).
-  # Only the unit suite marks secrets in rind's code; the forced `portable`
-  # rows run the adapters'. Release builds only: what a debug build adds is
-  # overflow checks, which branch on any target, so the forced debug rows find
-  # them. Under qemu each test process
-  # starts valgrind in about half a minute, and the vector suites take up to
-  # an hour, so each target's suite runs as four jobs, each a share of its
-  # tests (nextest's `count` partition).
-  portable-targets:
-    name: portable-targets (${{ matrix.shell }}, ${{ matrix.part }}/4)
+  # Valgrind runs no AVX-512, VAES, VPCLMULQDQ, or SHA instruction, so
+  # `admin/ct-sde` compares Intel SDE traces of those paths for two secrets
+  # instead. This builds the tests once for every shard.
+  x86_64-sde-build:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable-targets')) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shell: [i686, s390x, riscv64]
-        part: [1, 2, 3, 4]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['portable-targets'] || fromJSON('[]') }}
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -231,29 +210,31 @@ jobs:
 
       - uses: ./.github/actions/nix
 
-      # The shell names its target in `RIND_QEMU_TARGET`.
-      - name: ctgrind tests
-        run: |
-          nix develop ".#ctgrind-$SHELL_NAME" --command sh -c \
-            "admin/ctgrind unit --target \"\$RIND_QEMU_TARGET\" --release --partition count:$PART/4"
-        env:
-          SHELL_NAME: ${{ matrix.shell }}
-          PART: ${{ matrix.part }}
+      - name: Build (release)
+        run: nix develop .#sde --command admin/ct-sde build
 
-  # Valgrind runs no AVX-512, VAES, VPCLMULQDQ, or SHA instruction, so
-  # `admin/ct-sde` compares Intel SDE traces of those paths for two secrets
-  # instead. `admin/testing` checks that the rows reach every test.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ct-sde-tests
+          path: target/ct-sde-tests
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  # Each row is one of `admin/ct-sde`'s SHARDS. `admin/testing` checks that
+  # every test is in exactly one, and that these are all of them, and the
+  # script checks it again of the binary it runs.
   x86_64-sde:
-    name: x86_64-sde (${{ matrix.test }})
-    needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) }}
+    name: x86_64-sde (${{ matrix.shard }})
+    needs: [select, x86_64-sde-build]
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) && needs.x86_64-sde-build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
-        test: [crt_ifma_, crt_ifma512, public_ifma, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, ghash, _vg, aes_ctr_vaes_avx2, aes_cbc_vaes_avx2, hmac, ct_sde_chacha20, ct_sde_poly1305, expand_mask, x25519, ed25519, argon2_avx512, keccak4x_vl, keccak8x]
+        shard: [crt_ifma, crt_ifma512, rest]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['x86_64-sde'] || fromJSON('[]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -263,8 +244,13 @@ jobs:
 
       - uses: ./.github/actions/userns
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ct-sde-tests
+          path: target
+
       - name: ct-sde
-        run: nix develop .#sde --command admin/ct-sde ${{ matrix.test }}
+        run: nix develop .#sde --command admin/ct-sde shard ${{ matrix.shard }}
 
   # The arm64 runner's core has the crypto extension, so this job denies it
   # to check vpaes, NEON GHASH, and the scalar SHA-1 and SHA-256 that cores
@@ -300,18 +286,16 @@ jobs:
   # thing, as valgrind under qemu-arm would take days: see UPSTREAM.md, "Some
   # GitHub arm64 runners lack AArch32".
   #
-  # Release and debug builds, each suite its own job.
+  # Each suite is its own job, of under an hour.
   #
   # The `no-neon` rows run the unit suite with NEON denied, to check the code
   # cores without it run, such as OpenSSL's integer Keccak-f. The denial takes
   # `--cfg rind_cpu_disable`, as above.
   #
-  # The debug unit rows take about two hours, the rest under one.
-  #
   # Ubuntu's armhf valgrind rather than `devShells.ctgrind`: nixpkgs caches no
   # armhf valgrind for an arm64 host, and building it builds its gdb too.
   armv7:
-    name: armv7 (${{ matrix.suite }}, ${{ matrix.build }})
+    name: armv7 (${{ matrix.suite }})
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7')) }}
     strategy:
@@ -319,7 +303,6 @@ jobs:
       fail-fast: false
       matrix:
         suite: [unit, no-neon, adapters]
-        build: [debug, release]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').armv7 || fromJSON('[]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 240
@@ -358,7 +341,7 @@ jobs:
             suite=unit
             export RIND_CPU_DISABLE_neon=1 RUSTFLAGS='--cfg rind_cpu_disable'
           fi
-          admin/ctgrind "$suite" --target armv7-unknown-linux-gnueabihf ${{ matrix.build == 'release' && '--release' || '' }}
+          admin/ctgrind "$suite" --target armv7-unknown-linux-gnueabihf --release
         env:
           SUITE: ${{ matrix.suite }}
           CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
@@ -408,6 +391,25 @@ jobs:
             CXX_arm_unknown_linux_gnueabihf=/usr/bin/arm-linux-gnueabihf-g++ \
             admin/ctgrind unit --target arm-unknown-linux-gnueabihf --release
 
+  # Whole operations built for `thumbv6m-none-eabi`, which has no conditional
+  # move, so LLVM may lower a select on a secret to a branch. Its memcheck is
+  # ARM's, on qemu-arm, which can run it on this static program, so it needs no
+  # runner that executes AArch32.
+  thumbv6m:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'thumbv6m')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: ctgrind tests
+        run: nix develop .#ctgrind-thumbv6m --command admin/ctgrind thumbv6m
+
   # Valgrind hides armv7's crypto extension, so `admin/ct-qemu` compares
   # qemu-arm traces of its AES, GHASH, SHA-1, and SHA-256 for two secrets
   # instead, as `x86_64-sde` does with SDE.
@@ -448,13 +450,21 @@ jobs:
       - name: ct-qemu
         run: nix develop .#ct-qemu-aarch64 --command admin/ct-qemu --target aarch64-unknown-linux-gnu
 
-  # Valgrind has no LoongArch port (UPSTREAM.md, "Valgrind has no LoongArch
-  # port"), so `admin/ct-qemu` traces the portable backend's `ct_qemu` tests
-  # under qemu-loongarch64 instead, as `portable-targets` checks the other
-  # portable targets with valgrind.
-  loongarch64-qemu:
+  # The portable backend built for each target that runs nothing else, since a
+  # compiler can turn a mask select into a branch where the target has no
+  # conditional move. `admin/ct-qemu` traces its `ct_qemu` tests under
+  # qemu-user: memcheck of the whole unit suite, which the `portable` job runs
+  # on the same Rust built for x86_64, takes hours there, and valgrind has no
+  # LoongArch port (UPSTREAM.md, "Valgrind has no LoongArch port").
+  portable-qemu:
+    name: portable-qemu (${{ matrix.shell }})
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'loongarch64-qemu')) }}
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable-qemu')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [i686, loongarch64, riscv64, s390x]
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['portable-qemu'] || fromJSON('[]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -464,8 +474,13 @@ jobs:
 
       - uses: ./.github/actions/nix
 
+      # The shell names its target in `RIND_QEMU_TARGET`.
       - name: ct-qemu
-        run: nix develop .#ct-qemu-loongarch64 --command admin/ct-qemu --target loongarch64-unknown-linux-gnu
+        run: |
+          nix develop ".#ct-qemu-$SHELL_NAME" --command sh -c \
+            "admin/ct-qemu --target \"\$RIND_QEMU_TARGET\""
+        env:
+          SHELL_NAME: ${{ matrix.shell }}
 
   # BINSEC proves each `ct_binsec` test's region constant time for every
   # secret at once, symbolically, on the code the runner's CPU takes short of
