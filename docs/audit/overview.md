@@ -225,9 +225,9 @@ establishes, and what it does not:
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
   floating point, against an allowlist of public operands; on `thumbv6m`
-  it also reads the 64-bit multiply routine, and every conditional branch in
-  the ciphers, hashes, and arithmetic, against a list of those on public
-  values
+  it also reads the 64-bit multiply routine, and there and on
+  `riscv32imac-unknown-none-elf` every conditional branch in the ciphers,
+  hashes, and arithmetic, against a list of those on public values
   ([TESTING.md](../../TESTING.md#running-the-tools) has each row). On the x86_64 backend it also fails on a
   multiply whose timing depends on MXCSR that an export reaches on a path
   that has not entered `rind::low::Mcdt`, the mitigation, or has left it; on
@@ -472,7 +472,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/aarch64` | the same | the same |
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
 | `rind/src/low/generic` | Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe, and `admin/loom` every order two threads can take through `ReuseCache` |
-| `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare | the same |
+| `rind/src/low/portable` | volatile writes for the wipe | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |

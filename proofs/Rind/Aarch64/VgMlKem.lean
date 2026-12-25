@@ -1,90 +1,51 @@
 module
-public import Rind.Aarch64.Generated.VgMlKem
-public import Rind.VgOutcome
+public import Rind.Aarch64.MlKemLayout
+public import Rind.MlKemSample
 @[expose] public section
-open Aeneas Aeneas.Std Result VG.Spec.MlKem rind.aarch64.mlkem
 
-/- The Rust dispatch, argument layout and return conversion at the FFI boundary.
+/-!
+# pyca/verified-garbage's ML-KEM-768 behind `low::aarch64::mlkem768_vg`
 
-```rust
-struct Scratch(MaybeUninit<[u64; 4096]>);
-
-    pub(crate) fn check_ek(self, ek: &[u8; 1184]) -> bool {
-        // SAFETY: `ek` is valid for reads of its size, and a Rust object, so
-        // it neither overlaps the stack nor wraps around the address space.
-        unsafe { vg::vg_mlkem768_check_ek::vg_mlkem768_check_ek(ek) == 1 }
-    }
-
-    pub(crate) fn encaps(
-        self,
-        ek: &[u8; 1184],
-        h: Option<&[u8; 32]>,
-        m: &[u8; 32],
-    ) -> Option<([u8; 32], [u8; 1088])> {
-        use vg::*;
-        let mut key = [0u8; 32];
-        let mut ct = [0u8; 1088];
-        let mut scratch = Scratch(MaybeUninit::uninit());
-        let (k, c, s) = (&mut key, &mut ct, scratch.0.as_mut_ptr());
-        // SAFETY: every pointer is to a distinct Rust object valid for its
-        // size, so none overlaps another, the stack, or the end of the
-        // address space. The caller checked `ek` and that `h` is its hash.
-        // `self` proves the CPU has the SHA-3 instructions.
-        let ok = unsafe {
-            match h {
-                None => vg_mlkem768_encaps_x2_sha3_keccak_sha3::vg_mlkem768_encaps_x2_sha3_keccak_sha3(ek, m, k, c, s),
-                Some(h) => vg_mlkem768_encaps_h_x2_sha3_keccak_sha3::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3(ek, h, m, k, c, s),
-            }
-        };
-        (ok == 1).then_some((key, ct))
-    }
-
-```
+What rind asks of it, in SymCrypt's FIPS 203. `Rind.Aarch64.VgMlKemAudit` proves it from the release build's words.
 -/
 
+open Aeneas Aeneas.Std Result Spec Spec.MLKEM rind.spec.mlkem rind.aarch64.mlkem
+open scoped Spec.Notations
 namespace rind.aarch64
 
-@[step]
-theorem vg_mlkem768_check_ek_spec (self : low.aarch64.mlkem768_vg.Encaps)
-    (ek : Std.Array U8 1184#usize) :
-    low.aarch64.mlkem768_vg.Encaps.check_ek self ek ⦃ b =>
-      b = ekCheck mlKem768 (vgBytes ek) ⦄ := by
-  apply WP.spec_mono (vg_mlkem768_check_ek_ffi self ek)
-  rintro r ⟨e, mem, mem', v, he, hr, post⟩
-  unfold vg_mlkem768_check_ek_post at post
-  rw [he] at post
-  rw [hr, post]
-  unfold vgBytes
-  cases ekCheck mlKem768 (ek.val.map (·.bv)) <;> rfl
+/-- The key check is FIPS 203's (section 7.2). An encapsulation given the key's hash, or none, that returns a result
+returns `Encaps_internal`'s, and every sample of the key's matrix finished. Without a result it promises nothing: rind
+falls back to its own arithmetic. -/
+structure MlKem768Vg : Prop where
+  check_ek (vg : low.aarch64.mlkem768_vg.Encaps) (ek : Std.Array U8 1184#usize) (E : 𝔹 (384 * k .ML_KEM_768 + 32))
+      (hE : ek.val.map (·.bv) = E.toList) :
+    low.aarch64.mlkem768_vg.Encaps.check_ek vg ek ⦃ b => b = Encaps.KeyCheck .ML_KEM_768 E ⦄
+  encaps (vg : low.aarch64.mlkem768_vg.Encaps) (ek : Std.Array U8 1184#usize) (h : Option (Std.Array U8 32#usize))
+      (m : Std.Array U8 32#usize) (E : 𝔹 (384 * k .ML_KEM_768 + 32)) (M : 𝔹 32) (hE : ek.val.map (·.bv) = E.toList)
+      (hM : m.val.map (·.bv) = M.toList) (hh : ∀ h', h = some h' → h'.val.map (·.bv) = (MLKEM.H E).toList) :
+    low.aarch64.mlkem768_vg.Encaps.encaps vg ek h m ⦃ r => ∀ K c, r = some (K, c) →
+      K.val.map (·.bv) = (Encaps_internal .ML_KEM_768 E M).1.toList ∧
+        c.val.map (·.bv) = (Encaps_internal .ML_KEM_768 E M).2.toList ∧
+        ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
+          Halts (slice E (384 * k .ML_KEM_768) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList ⦄
 
-@[step]
-theorem vg_mlkem768_encaps_spec (self : low.aarch64.mlkem768_vg.Encaps)
-    (ek : Std.Array U8 1184#usize) (h : Option (Std.Array U8 32#usize))
-    (m : Std.Array U8 32#usize)
-    (hh : ∀ h', h = some h' → vgBytes h' = H (vgBytes ek)) :
-    low.aarch64.mlkem768_vg.Encaps.encaps self ek h m ⦃ r =>
-      vgOutcome (fun iters => encapsInternal mlKem768 iters (vgBytes ek) (vgBytes m))
-        (fun kc => (vgBytes kc.1, vgBytes kc.2)) r ⦄ := by
-  cases h with
-  | none =>
-    apply WP.spec_mono (vg_mlkem768_encaps_ffi self ek m)
-    rintro r ⟨e, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
-    unfold vg_mlkem768_encaps_post at post
-    rw [he, hb, hk, hc] at post
-    rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
-    · exact ok
-    · exact fail
-  | some hash =>
-    apply WP.spec_mono (vg_mlkem768_encaps_h_ffi self ek hash m (by
-      intro e a b k ct s mem he ha
-      unfold vg_mlkem768_encaps_h_pre
-      rw [he, ha]
-      exact hh hash rfl))
-    rintro r ⟨e, a, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
-    unfold vg_mlkem768_encaps_h_post at post
-    rw [he, hb, hk, hc] at post
-    rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
-    · exact ok
-    · exact fail
+/-- For a rank-3 matrix, the only one pyca/verified-garbage handles, its routines do what FIPS 203 says
+(`rind.aarch64.runsMlKemVg`). -/
+def RunsMlKemVg (k : ℕ) : Prop := k = 3 → MlKem768Vg
 
+namespace MlKemLayout
+
+/-- What rind asks of pyca/verified-garbage's encapsulation, for a rank-3 matrix alone: its CPU probe, the SHA3
+instructions' own on Apple's cores, answers, and its routines do what FIPS 203 says. -/
+def EncapsProbe (k : ℕ) : Prop :=
+  (k = 3 → ∃ o, low.aarch64.cpu.HaveSha3.check_fast = ok o) ∧ RunsMlKemVg k
+
+theorem encaps_check (h : EncapsProbe 3) : ∃ o, low.aarch64.mlkem768_vg.Encaps.check = ok o :=
+  encaps_check_eq ▸ h.1 rfl
+
+theorem encaps_runs (h : EncapsProbe 3) : MlKem768Vg := h.2 rfl
+
+theorem encapsProbe_of_ne {k : ℕ} (h : k ≠ 3) : EncapsProbe k := ⟨fun h3 => absurd h3 h, fun h3 => absurd h3 h⟩
+
+end MlKemLayout
 end rind.aarch64

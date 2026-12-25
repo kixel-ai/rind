@@ -55,6 +55,11 @@ Rind.X86_64.* Rind.Portable
 Rind.X86_64.* Rind.Argon2
 Rind.Portable.Bignum Rind.Armv7.Bignum
 Rind.Portable.Bignum Rind.Mcu.Bignum
+Rind.Aarch64.RsaExp Rind.Armv7.RsaExp
+Rind.Mcu.Limbs Rind.Armv7.Limbs
+Rind.Portable.Mont Rind.Armv7.LimbMont
+Rind.Mcu.RsaMont Rind.Armv7.LimbWords
+Rind.X86_64.SignatureBuffer Rind.Armv7.RsaSignatureBuffer
 Rind.Armv7.Nist.Wide Rind.Armv7.Nist.P384.Wide
 Rind.Armv7.Nist.Square Rind.Armv7.Nist.P384.Square
 Rind.Armv7.Nist.Montgomery Rind.Armv7.Nist.P384.Montgomery

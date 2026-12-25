@@ -83,6 +83,8 @@ CACHE_INVARIANTS = {
     for name in ("MlDsaVerify", "P256Ecdsa", "P384Ecdsa", "P384Signature", "P521Ecdsa", "P521Signature")
 }
 TARGET = re.compile(r"^Rind\.(?:Aarch64|Armv7|Portable|Mcu)\.")
+# The markers whose lines `admin/prove` uncomments in each target's copies.
+MARKERS = {"Aarch64": "aarch64", "Armv7": "armv7|portable", "Portable": "portable", "Mcu": "portable|mcu"}
 
 
 def opened(source):
@@ -127,9 +129,12 @@ RUN_ONLY = {
     "proofs/DropCheck.lean": None,
     "proofs/DropPaths.lean": None,
 }
-# A small module over Mathlib, for a diff that reaches a step but no module:
-# `admin/prove` takes no modules to mean all of them.
-SAMPLE = "Rind.Keccak"
+# The one module to replay for a diff that reaches a step but no module:
+# `admin/prove` takes no modules to mean all of them. A changed replay checker
+# voids its cached verdict, and the replay takes every importer of a module it
+# rechecks along, so nothing may import this one. Its proofs over HACL*'s HPKE
+# hold theorems, definitions, inductive types, constructors and recursors.
+SAMPLE = "Rind.HaclHpke"
 
 
 class Check(NamedTuple):
@@ -187,7 +192,7 @@ CHECKS = {
     ),
     "fixtures": Check(
         r"admin/(kernel-replay(\.lean|-cache\.py|-cache-test)|lean_\w+\.py|test-lean-(cache|dependencies)|lean-reviewed"
-        r"|olean-audit\.lean|olean-audit-fixtures/.*|check-bv-lrat(\.lean)?)|proofs/KernelReplayFixture\.lean"
+        r"|slow-declaration\.lean|olean-audit\.lean|olean-audit-fixtures/.*|check-bv-lrat(\.lean)?)|proofs/KernelReplayFixture\.lean"
     ),
     # What each pinned theorem rests on, which any affected module can change.
     # The paths are all else admin/lean_dependencies.py classifies them by, as
@@ -200,13 +205,13 @@ CHECKS = {
 }
 # Lean inputs beyond lean_dependencies.INPUT_PATHSPECS, which the CI key hashes.
 MORE_INPUTS = (
-    "flake.nix", "flake.lock", "admin/lean_kem_params.py", "admin/olean-audit-fixtures", "admin/spec-tests/check-core-models",
+    "flake.nix", "flake.lock", "admin/olean-audit-fixtures", "admin/spec-tests/check-core-models",
     "admin/spec-tests/list-core-models.lean", "admin/drop-manifest", "admin/upstream", "rind-tests/tests/zeroing.rs",
 )
 # Inputs a scoped run needs no selection for: it runs or reads them itself, or
 # `just ci` or a push to main checks them, or the lines `left` always holds cover them.
 COVERED = re.compile(
-    r"admin/(import-(fiat|hacl|proof-quotes|vg-models)|proof-quotes|lean_kem_params\.py|lean-modules|ledger"
+    r"admin/(import-(fiat|hacl|proof-quotes|vg-models)|proof-quotes|lean-modules|ledger"
     r"|check-hand-model-quotes|check-quote\.sh|tcb-allowlist|hol-axioms.*)"
     r"|proofs/(hol-light|upstream-statements)/.*"
 )
@@ -289,7 +294,6 @@ def affected(base, families):
     if "proofs/ExternalKernelFixture.lean" in changes:
         left.append("proofs/ExternalKernelFixture.lean, which the weekly nanoda workflow runs")
     if "admin/kernel-replay.lean" in changes:
-        seeds.add(SAMPLE)
         left.append("the replay of every other proof by the changed admin/kernel-replay.lean")
     packages = set()
     if "proofs/lake-manifest.json" in changes:
@@ -357,7 +361,7 @@ def affected(base, families):
     reverse = defaultdict(set)
     # Generated definitions bridge their hand-written external models to
     # proofs. Keep these edges even before the first extraction.
-    for family in [*families, "X86_64.Kdf", "Aarch64.Kdf", "Portable.Kdf"]:
+    for family in [*families, "X86_64.Kdf", "Aarch64.Kdf", "Portable.Kdf", "Armv7.Kdf"]:
         prefix = f"Rind.{family}."
         reverse[prefix + "TypesExternal"].add(prefix + "Types")
         reverse[prefix + "Types"].add(prefix + "Funs")
@@ -448,7 +452,8 @@ def affected(base, families):
             for dep in copy_imports:
                 reverse[dep].add(copy)
             continue
-        for dep in sources[source]:
+        marked = MARKERS.get(copy_parts[1], "(?!)")
+        for dep in imports(re.sub(rf"^-- (?:{marked}): (?=.*\bimport )", "", texts(source), flags=re.M)):
             if dep.startswith(source_prefix + "."):
                 renamed = copy_prefix + dep[len(source_prefix):]
             else:
@@ -509,7 +514,7 @@ if __name__ == "__main__":
                 print(kind, value)
         sys.exit(0)
 
-    failed = False
+    failed, names = False, set()
     for tree in PROOF_TREES:
         for path in sorted((ROOT / tree).rglob("*.lean")):
             if not path.is_file():
@@ -518,7 +523,15 @@ if __name__ == "__main__":
             if not starts_with_module(source):
                 print(f"{name}: expected a leading `module` header", file=sys.stderr)
                 failed = True
+            names.add(module(name))
+            if SAMPLE in imports(source):
+                print(f"{name}: may not import {SAMPLE}, which `admin/prove lean --changed` replays alone: "
+                      "first make SAMPLE in admin/lean-modules another module that nothing imports", file=sys.stderr)
+                failed = True
             for other in opens_cache(module(name), source):
                 print(f"{name}: may not `import all {other}`, which only a key's cache invariant needs", file=sys.stderr)
                 failed = True
+    if SAMPLE not in names:
+        print(f"admin/lean-modules: {SAMPLE}, its SAMPLE, does not exist", file=sys.stderr)
+        failed = True
     sys.exit(failed)

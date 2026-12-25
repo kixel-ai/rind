@@ -2,6 +2,7 @@ module
 public import Rind.MlKem
 public import Rind.MlKemCoding
 public import Rind.MlKemSample
+public import Rind.VgOutcome
 public import Rind.VgSha3
 public import VerifiedGarbage.Spec.MlKem
 @[expose] public section
@@ -1232,5 +1233,28 @@ theorem ekCheck_eq (ek : 𝔹 (384 * k .ML_KEM_768 + 32)) :
   rw [decodeVec_768, encodeVec_768, ht,
     ← encode12_3 (PolyVector.ByteDecode (k := k .ML_KEM_768) 12 (slice ek 0 (384 * k .ML_KEM_768) (by decide))
       (by omega)), Bool.eq_iff_iff, beq_iff_eq, keyCheck_iff]
+
+/-! ## What rind takes from a call -/
+
+section
+open Aeneas Aeneas.Std
+
+/-- An encapsulation to `E` that returned a result returned FIPS 203's, and every sample of `E`'s matrix finished.
+Without a result it promises nothing: rind falls back to its own arithmetic. -/
+theorem encapsulated {E : 𝔹 (384 * k .ML_KEM_768 + 32)} {m : 𝔹 32} {ek msg : List Byte} (hE : ek = E.toList)
+    (hm : msg = m.toList) {r : Option (Std.Array U8 32#usize × Std.Array U8 1088#usize)}
+    (h : vgOutcome (fun iters => VG.Spec.MlKem.encapsInternal VG.Spec.MlKem.mlKem768 iters ek msg)
+      (fun kc => (vgBytes kc.1, vgBytes kc.2)) r) (K : Std.Array U8 32#usize) (c : Std.Array U8 1088#usize)
+    (hr : r = some (K, c)) :
+    K.val.map (·.bv) = (Encaps_internal .ML_KEM_768 E m).1.toList ∧
+      c.val.map (·.bv) = (Encaps_internal .ML_KEM_768 E m).2.toList ∧
+      ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
+        Halts (slice E (384 * k .ML_KEM_768) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList := by
+  subst hE hm hr
+  obtain ⟨iters, h⟩ := h
+  obtain ⟨hK, hc⟩ := encapsInternal_eq iters E m _ _ h
+  exact ⟨hK.symm, hc.symm, encapsInternal_halts E h⟩
+
+end
 
 end rind.spec.vgMlKem

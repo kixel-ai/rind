@@ -128,6 +128,7 @@ theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : 
 #check_spec_boundary rind.aarch64.aapcs64_call.vgpbkdf2 using rind.aarch64.VgPbkdf2Linked.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.vgp256 using rind.aarch64.VgP256Linked.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.vgp384 using rind.aarch64.VgP384Linked.possible
+#check_spec_boundary rind.aarch64.aapcs64_call.vgmlkem using rind.aarch64.VgMlKemLinked.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aes using rind.aarch64.aes_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcm using rind.aarch64.aesGcm_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort using rind.aarch64.aesGcmShort_possible

@@ -77,11 +77,9 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
     {
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/GhashModel.lean",
-        "proofs/Rind/X86_64/KemModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/VaesInitBinding.lean",
         "proofs/Rind/X86_64/VgAesGcmModel.lean",
-        "proofs/Rind/X86_64/XWingModel.lean",
     }
 )
 
@@ -834,7 +832,7 @@ def lineages(module: str, tracked) -> list[tuple[str, ...]]:
 COPY_RENAMES = (
     # The portable backend's Rust keeps its own path in every target.
     (r"Rind\.(Armv7|Mcu)\..+", r"\.low\.(armv7|mcu)\.", ".low.portable."),
-    (r"Rind\.(Portable|Mcu)\.(AesGcm|AesModesApi|GhashNohw)", r"^(rind\.\w+)\.", r"\1.aes."),
+    (r"Rind\.(Portable|Mcu)\.(AesCipher|AesGcm|AesKw|AesModesApi|GhashNohw)", r"^(rind\.\w+)\.", r"\1.aes."),
     (r"Rind\.(Portable|Mcu)\.GhashFold", r"\.integer\.", ".aes."),
     (r"Rind\.Armv7\.GhashFold", r"\.integer\.", "."),
     (r"Rind\.Armv7\.Nist\.P384\..+", r"^rind\.armv7\.nist\.", "rind.armv7.nist.P384."),
@@ -846,7 +844,11 @@ COPY_RENAMES = (
 # The listed definitions a copy leaves out with the section that holds them, by
 # the copy, and why each is no loss. Every other one must be there, under the
 # name `copied` gives, or the full replay fails.
-OMITTED_FROM_COPIES: dict[str, dict[str, str]] = {}
+OMITTED_FROM_COPIES: dict[str, dict[str, str]] = {
+    "Rind.Armv7.HpkeConstructors": {
+        "Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.seedBytes": "the copy proves DHKEM alone, and only the post-quantum KEMs derive a seed",
+    },
+}
 
 
 def copied(name: str, chain) -> str:

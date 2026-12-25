@@ -14,6 +14,7 @@ import sys
 import tempfile
 from unittest.mock import patch
 
+import git_env
 import lean_dependencies
 import lean_foundations
 from lean_dependencies import (
@@ -55,6 +56,8 @@ from lean_foundations import (
     unsigned,
 )
 
+git_env.clear()
+
 
 # Keep this check before the replay fixtures and before admin/prove starts the
 # expensive full kernel replay.
@@ -62,8 +65,8 @@ validate_reviewed_sources()
 
 
 # A hand model blocks in every target it is copied to, and nowhere else.
-assert unaudited_reason("proofs/Rind/X86_64/KemModel.lean") and unaudited_reason("proofs/Rind/Portable/KemModel.lean")
-assert unaudited_reason("proofs/Rind/Aarch64/KemModel.lean") and not unaudited_reason("proofs/Rind/Argon2/KemModel.lean")
+assert unaudited_reason("proofs/Rind/X86_64/GhashModel.lean") and unaudited_reason("proofs/Rind/Portable/GhashModel.lean")
+assert unaudited_reason("proofs/Rind/Aarch64/GhashModel.lean") and not unaudited_reason("proofs/Rind/Argon2/GhashModel.lean")
 
 
 # Kraken's definitions count as audited at the approved commit and no other.
