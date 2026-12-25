@@ -20,6 +20,6 @@ out of place, avoiding a copy and a memset; read it first.
 
 Decided 2026-12-13 (maintainer, /quest-run): ✅ keep a `rustls-0.23` maintenance branch once rustls 0.24.0 ships (rejected: moving `main` to 0.24 only).
 
-## Required
+## Waiting
 
-- [rustls 0.24 is released](/quest/m4/adoption/rustls-0.24-release.md) - the release this ports to
+- rustls/rustls: `rustls` 0.24.0 is published on crates.io (check `cargo search rustls --limit 1` or [rustls releases](https://github.com/rustls/rustls/releases)).

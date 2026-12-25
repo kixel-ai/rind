@@ -21,7 +21,19 @@ def require(condition, message):
 
 
 def signature(text):
-    return re.sub(r"\s+", "", text).replace(",)", ")")
+    """`text` without spacing, and each `asm_call!(unsafe extern "abi" f(..))`
+    as the `f(..)` it makes, so a check reads a routine's arguments the same
+    either way. `rind/src/low/abi_inventory.rs` checks which calls are wrapped."""
+    text = re.sub(r"\s+", "", text).replace(",)", ")")
+    out, at = [], 0
+    for call in re.finditer(r'asm_call!\(unsafeextern"(?:sysv64|C)"', text):
+        depth, end = 1, call.end()
+        while depth:
+            depth += {"(": 1, ")": -1}.get(text[end], 0)
+            end += 1
+        out += [text[at:call.start()], re.sub(r"^\(([\w:]+)\)(?=\()", r"\1", text[call.end():end - 1])]
+        at = end
+    return "".join(out) + text[at:]
 
 
 def contracts(lines):
@@ -1547,7 +1559,7 @@ def vgLimbBytes (a : Std.Array U64 4#usize) : List VG.Byte :=
             short = ("vexExchange" if method == "x25519" else "vexVerify") if vex else sym
             name = "avx_ifma_" + method if vex else "vg_" + ("x25519_exchange" if method == "x25519" else method)
             row = rows["x86_64", short]
-            call = f'asm_call!(unsafeextern"sysv64"({module}::{sym}::{sym})({args},scratch.as_mut_ptr()))'
+            call = f"{module}::{sym}::{sym}({args},scratch.as_mut_ptr())"
             body = rust.split(f"fn{method}(", 1)[1].split("{", 1)[1].split("}", 1)[0]
             require(body.endswith(call) and rust.count(call) == 1, f"wrong call to {short}")
             if method == "ed25519_sign":
@@ -2242,10 +2254,10 @@ def check_arguments(model, arch, rust, calls):
         once("public_vg(out.as_mut_ptr(),k,pre.as_ptr(),pre.len(),e.as_ptr(),e.len(),x.as_ptr(),k,"
              "scratch.as_mut_ptr(),scratch.len())")
         once("let f=match self.takes_512(token){true=>crt_vg512,false=>crt_vg,};")
-        once("(f)(out.as_mut_ptr(),k,n_bytes.as_ptr(),k,x.as_ptr(),k,p.as_ptr(),p_len,q.as_ptr(),p_len,"
+        once("f(out.as_mut_ptr(),k,n_bytes.as_ptr(),k,x.as_ptr(),k,p.as_ptr(),p_len,q.as_ptr(),p_len,"
              "dp.as_ptr(),p_len,dq.as_ptr(),p_len,qinv.as_ptr(),p_len,scratch.as_mut_ptr(),scratch.len(),"
              "pre.as_ptr(),pre.len())")
-        once("(vg::vg_rsa_public_precompute_adx::vg_rsa_public_precompute_adx)(pre.as_mut_ptr(),pre.len(),"
+        once("vg::vg_rsa_public_precompute_adx::vg_rsa_public_precompute_adx(pre.as_mut_ptr(),pre.len(),"
              "n.as_ptr(),k,scratch.as_mut_ptr().cast::<u64>(),8*w+48)")
 
 

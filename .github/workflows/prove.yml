@@ -516,7 +516,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.os == 'ubuntu-24.04' && (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || matrix.os }}
+    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON(matrix.os == 'ubuntu-24.04' && '["self-hosted","public-async"]' || '["self-hosted","public-async-arm64"]') || matrix.os }}
     # The public-async x86 nightly took 17m07s. The dispatch was still
     # running at shutdown after 35m08s, and hosted x86 exceeded 90m.
     timeout-minutes: ${{ matrix.os == 'ubuntu-24.04' && 150 || 90 }}

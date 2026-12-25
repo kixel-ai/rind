@@ -55,11 +55,11 @@ impl P256 {
         // address space; `self.adx` proves the CPU has the routine's
         // features.
         let ok = unsafe {
-            vg::vg_ec_p256_public_key_adx::vg_ec_p256_public_key_adx(
+            asm_call!(unsafe extern "sysv64" (vg::vg_ec_p256_public_key_adx::vg_ec_p256_public_key_adx)(
                 &mut out,
                 d,
                 scratch.as_mut_ptr(),
-            )
+            ))
         };
         (ct::into_public(ok) == 1).then_some(out)
     }
@@ -108,11 +108,13 @@ fn ecdh(width: Width, d: &[u8; 32], peer: &[u8; 65]) -> Option<[u8; 32]> {
     // `width` proves the CPU has its variant's features.
     let ok = unsafe {
         match width {
-            Width::Adx(_) => vg_ecdh_p256_adx::vg_ecdh_p256_adx(o, d, peer, s),
+            Width::Adx(_) => {
+                asm_call!(unsafe extern "sysv64" (vg_ecdh_p256_adx::vg_ecdh_p256_adx)(o, d, peer, s))
+            }
             Width::Ifma(_) => {
                 // `vpmadd52luq` and `vpmadd52huq` multiply the secret `d`.
                 let _mcdt = crate::low::Mcdt::enter();
-                vg_ecdh_p256_ifma::vg_ecdh_p256_ifma(o, d, peer, s)
+                asm_call!(unsafe extern "sysv64" (vg_ecdh_p256_ifma::vg_ecdh_p256_ifma)(o, d, peer, s))
             }
         }
     };
@@ -130,13 +132,13 @@ fn verify(width: Width, public: &[u8; 65], e: &[u8; 32], sig: &[u8; 64]) -> bool
     let ok = unsafe {
         match width {
             Width::Adx(_) => {
-                vg_ecdsa_p256_verify_adx::vg_ecdsa_p256_verify_adx(public, p, e.len(), sig, s)
+                asm_call!(unsafe extern "sysv64" (vg_ecdsa_p256_verify_adx::vg_ecdsa_p256_verify_adx)(public, p, e.len(), sig, s))
             }
             Width::Ifma(_) => {
                 // Its inputs are public, but `admin/ct-vartime` holds every
                 // `vpmadd52luq` to the mitigation, as for RSA's public IFMA.
                 let _mcdt = crate::low::Mcdt::enter();
-                vg_ecdsa_p256_verify_ifma::vg_ecdsa_p256_verify_ifma(public, p, e.len(), sig, s)
+                asm_call!(unsafe extern "sysv64" (vg_ecdsa_p256_verify_ifma::vg_ecdsa_p256_verify_ifma)(public, p, e.len(), sig, s))
             }
         }
     };

@@ -7,8 +7,6 @@ on:
       - flake.nix
       - flake.lock
       - Cargo.toml
-      - "*/Cargo.toml"
-      - "admin/*/Cargo.toml"
       - quest.toml
       - proofs/lean-toolchain
       - .github/workflows/nix-cache.yml
