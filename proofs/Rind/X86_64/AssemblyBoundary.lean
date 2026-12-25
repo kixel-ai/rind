@@ -4,6 +4,7 @@ import Rind.X86_64.SysVProof
 import VerifiedGarbage.Proof.Framework.Contract
 import all Rind.X86_64.Abi
 import all Rind.X86_64.AesCbcVaesAsm
+import all Rind.X86_64.AesCtr
 import all Rind.X86_64.AesGcmAvx2Asm
 import all Rind.X86_64.AesGcmAvx2Update
 import all Rind.X86_64.AesGcmAvx512Asm
@@ -142,6 +143,7 @@ theorem rind.x86_64.vgaeskey_possible {α} {c : rind.abi.Call VG.X86_64.isa α} 
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.enc_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.dec_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.update
+#check_spec_boundary rind.x86_64.aesCtr.ctr_correct
 #check_spec_boundary rind.x86_64.aesNi.encrypt_correct
 #check_spec_boundary rind.x86_64.aesNi.decrypt_correct
 #check_spec_boundary rind.x86_64.aesNi.invert_correct
@@ -299,6 +301,27 @@ theorem invert256_constant_time : ConstantTime asm.I (InvertPre 14) InvertPublic
     (registered_program% "rind::low::x86_64::aes::aes256_invert") := (invert_correct (.inr (.inr rfl))).2.1
 end rind.x86_64.aesNi
 
+-- AES-NI's counter mode's timing depends on its two pointers and the number of rounds.
+namespace rind.x86_64.aesCtr
+open VG aesNi (Rounds)
+theorem same_rounds {n r r' : Nat} (hr : Rounds r) (hr' : Rounds r') {s t : asm.S} (h : Pre n r s) (h' : Pre n r' t)
+    (hp : Public s t) : r = r' := by
+  have same := congrArg BitVec.toNat (h.len.symm.trans (hp.2.2.trans h'.len))
+  simp only [BitVec.toNat_ofNat] at same
+  unfold Rounds at hr hr'
+  omega
+theorem ctr5_constant_time : ConstantTime asm.I (fun s => ∃ r, Rounds r ∧ Pre 5 r s) Public
+    (registered_program% "rind::low::x86_64::aes_ctr::xor_ctr5") :=
+  fun _ _ _ _ _ _ ⟨r, hr, h₁⟩ ⟨r', hr', h₂⟩ hp => by
+    obtain rfl := same_rounds hr hr' h₁ h₂ hp
+    exact (ctr_correct (.inl rfl) hr).2.1 _ _ _ _ _ _ h₁ h₂ hp
+theorem ctr8_constant_time : ConstantTime asm.I (fun s => ∃ r, Rounds r ∧ Pre 8 r s) Public
+    (registered_program% "rind::low::x86_64::aes_ctr::xor_ctr8") :=
+  fun _ _ _ _ _ _ ⟨r, hr, h₁⟩ ⟨r', hr', h₂⟩ hp => by
+    obtain rfl := same_rounds hr hr' h₁ h₂ hp
+    exact (ctr_correct (.inr rfl) hr).2.1 _ _ _ _ _ _ h₁ h₂ hp
+end rind.x86_64.aesCtr
+
 open rind.x86_64 point keccakLanes in
 run_cmd
   Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.X86_64.Generated.AssemblyLinked
@@ -312,7 +335,8 @@ run_cmd
       ``compare.ct_compare_16_constant_time,
       ``aesNi.encrypt128_constant_time, ``aesNi.decrypt128_constant_time, ``aesNi.invert128_constant_time,
       ``aesNi.encrypt192_constant_time, ``aesNi.decrypt192_constant_time, ``aesNi.invert192_constant_time,
-      ``aesNi.encrypt256_constant_time, ``aesNi.decrypt256_constant_time, ``aesNi.invert256_constant_time]
+      ``aesNi.encrypt256_constant_time, ``aesNi.decrypt256_constant_time, ``aesNi.invert256_constant_time,
+      ``aesCtr.ctr5_constant_time, ``aesCtr.ctr8_constant_time]
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.
 -- Check a binding from each of the three former tables.

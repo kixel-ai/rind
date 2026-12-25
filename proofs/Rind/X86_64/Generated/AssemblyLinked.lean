@@ -287,6 +287,30 @@ def aes256InvertCall (inverse round_keys : Std.Array (Std.Array U8 16#usize) 15#
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
+def xorCtr5Call (data : Std.Array (Std.Array U8 16#usize) 5#usize) (counter : Std.Array U8 16#usize)
+    (round_keys : Slice (Std.Array U8 16#usize)) (hround_keys : 16 * round_keys.length < 2 ^ 63) :=
+  CallDesc.call (low.x86_64.aes_ctr.xor_ctr5 data counter round_keys)
+    (registered_program% "rind::low::x86_64::aes_ctr::xor_ctr5") {
+    args := [(.rdi, .refMut (bytes data)), (.rax, .imm ((BitVec.fromLEBytes (bytes counter)).setWidth 64)),
+      (.rdx, .imm ((BitVec.fromLEBytes (bytes counter) >>> 64).setWidth 64)), (.rsi, .ref (bytes round_keys)),
+      (.rcx, .imm (BitVec.ofNat 64 round_keys.length))]
+    clobbers := [.r8, .rcx, .rsi]
+    low := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def xorCtr8Call (data : Std.Array U8 128#usize) (counter : Std.Array U8 16#usize)
+    (round_keys : Slice (Std.Array U8 16#usize)) (hround_keys : 16 * round_keys.length < 2 ^ 63) :=
+  CallDesc.call (low.x86_64.aes_ctr.xor_ctr8 data counter round_keys)
+    (registered_program% "rind::low::x86_64::aes_ctr::xor_ctr8") {
+    args := [(.rdi, .refMut (bytes data)), (.rax, .imm ((BitVec.fromLEBytes (bytes counter)).setWidth 64)),
+      (.rdx, .imm ((BitVec.fromLEBytes (bytes counter) >>> 64).setWidth 64)), (.rsi, .ref (bytes round_keys)),
+      (.rcx, .imm (BitVec.ofNat 64 round_keys.length))]
+    clobbers := [.r8, .rcx, .rsi]
+    low := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
 def copyRowCall (z table : Slice U64) (height idx : U64) (token : low.x86_64.cpu.HaveAvx2)
     (hz : 8 * z.length < 2 ^ 63) (htable : 8 * table.length < 2 ^ 63) :=
   CallDesc.call (low.x86_64.bignum_copy_row_from_table_avx2.copy_row z table height idx token)
@@ -436,6 +460,10 @@ inductive AesNiLinked : {α : Type} → abi.Call asm.I α → Prop where
   | aes256Encrypt (out block round_keys) : AesNiLinked (aes256EncryptCall out block round_keys)
   | aes256Decrypt (out block round_keys) : AesNiLinked (aes256DecryptCall out block round_keys)
   | aes256Invert (inverse round_keys) : AesNiLinked (aes256InvertCall inverse round_keys)
+  | xorCtr5 (data counter round_keys) (hround_keys : 16 * round_keys.length < 2 ^ 63) :
+      AesNiLinked (xorCtr5Call data counter round_keys hround_keys)
+  | xorCtr8 (data counter round_keys) (hround_keys : 16 * round_keys.length < 2 ^ 63) :
+      AesNiLinked (xorCtr8Call data counter round_keys hround_keys)
 
 inductive CopyRowLinked : {α : Type} → abi.Call asm.I α → Prop where
   | copyRow (z table height idx token) (hz : 8 * z.length < 2 ^ 63) (htable : 8 * table.length < 2 ^ 63)

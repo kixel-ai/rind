@@ -5,7 +5,7 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-! The GHASH assembly, which `HashBlocksBridge` and `GhashSsse3Ffi` specify,
-and AES-NI's, which `AesNiBridge` and `VgAesKey` do. -/
+and AES-NI's, which `AesNiBridge`, `AesCtrBridge` and `VgAesKey` do. -/
 
 namespace rind.x86_64
 
@@ -63,5 +63,14 @@ opaque low.x86_64.aes.aes256_encrypt : Std.Array U8 16#usize → Std.Array U8 16
 /-- The inverse cipher of the second argument, over whatever the first holds. -/
 opaque low.x86_64.aes.aes256_decrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →
   Std.Array (Std.Array U8 16#usize) 15#usize → Result (Std.Array U8 16#usize)
+
+/-- The first argument's blocks, each XORed with the cipher of a counter block:
+the second argument, then that with its last four bytes counted up. -/
+opaque low.x86_64.aes_ctr.xor_ctr5 : Std.Array (Std.Array U8 16#usize) 5#usize → Std.Array U8 16#usize →
+  Slice (Std.Array U8 16#usize) → Result (Std.Array (Std.Array U8 16#usize) 5#usize)
+
+/-- `xor_ctr5` over eight blocks. -/
+opaque low.x86_64.aes_ctr.xor_ctr8 : Std.Array U8 128#usize → Std.Array U8 16#usize →
+  Slice (Std.Array U8 16#usize) → Result (Std.Array U8 128#usize)
 
 end rind.x86_64
