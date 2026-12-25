@@ -88,8 +88,9 @@ the bytes at every length. The theorems assume `RunsAesGcm`: rind's
 entry guard passes and the CPU-feature checks pick the SSE2 fallback
 (`AesSse2Checks`), Vale's tier (`RunsValeAesGcm`), the PCLMULQDQ tier
 (`RunsClmulAesGcm`), or a VAES tier (`RunsVaesAesGcm`), which also holds that
-the AVX-512 tier's Zen 5 test and lazy verified-garbage key, opaque functions,
-succeed, and the opens that `ct_equal`'s entry guard passes.
+the AVX-512 tier's Zen 5 test and verified-garbage token, and the AVX2 tier's
+conversion to Vale's token, opaque functions, return, and the opens that
+`ct_equal`'s entry guard passes.
 `Rind/X86_64/AesGcmVaes.lean` proves `AesGcm::new` on a VAES tier makes the
 kernel's table from the hash key, with the PCLMULQDQ powers and Vale's, and
 states `encrypt`, `decrypt`, and `tagged_from` there from
@@ -264,11 +265,13 @@ wrapper contract, including the short open branch where `vale_avx2_select`
 selects Vale.
 `Rind/X86_64/VgAesGcm.lean` composes the prepared verified-garbage
 contracts on the Zen 5 VG branch of `encrypt` and `decrypt`
-(`aes_gcm_encrypt_vg`, `aes_gcm_decrypt_vg`). `LazyVgKey::get` is opaque, and
-the cache model proves what it returns only on a cell `VgCellFor` its key,
-empty or holding that key's context (`Rind/X86_64/VgAesGcmModel.lean`, which
-quotes the Rust); `VaesReady` carries that invariant from `AesGcm::new`,
-taking that `LazyVgKey::with` makes an empty cell (`RunsVaesAesGcm`). The
+(`aes_gcm_encrypt_vg`, `aes_gcm_decrypt_vg`). The quote-checked `LazyVgKey`
+model in `Rind/X86_64/AesOps/TypesExternal.lean` represents a null context by
+`none`, and `Aes/FunsExternal.lean`'s `LazyVgKey::with` constructs that empty
+cell: Aeneas has no null pointer or `AtomicPtr` to translate either from. The
+cache model proves what `LazyVgKey::get` returns only on a cell `VgCellFor` its
+key, empty or holding that key's context (`Rind/X86_64/VgAesGcmModel.lean`,
+which quotes the Rust); `VaesReady` carries that invariant from `AesGcm::new`. The
 context `VgKey::new` makes satisfies VG's key contract (`vg_get_key_rounds`),
 and VG's AES and GCM specs agree with Vale's (`Rind/VgGcm.lean`'s
 `vg.gcm_aes_eq`, `vg.encryptWith_eq`, `vg.decryptWith_eq`).

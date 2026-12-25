@@ -35,9 +35,21 @@ opaque low.x86_64.aes_cbc.hw_decrypt
   : low.x86_64.aes.HwDecKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
 
-/-- The empty cell for VG's AES-GCM context. -/
-opaque low.x86_64.aes_gcm_vg.LazyVgKey.with
-  : low.x86_64.cpu.HaveAvx512ForVgAesGcm → Result low.x86_64.aes_gcm_vg.LazyVgKey
+/-- A fresh cell has the caller's feature token and no context.
+`admin/prove` fails unless this quote is still its body:
+
+```rust
+    pub(crate) fn with(token: HaveAvx512ForVgAesGcm) -> Self {
+        Self {
+            ctx: AtomicPtr::new(ptr::null_mut()),
+            token,
+        }
+    }
+
+```
+-/
+def low.x86_64.aes_gcm_vg.LazyVgKey.with (token : low.x86_64.cpu.HaveAvx512ForVgAesGcm) :
+    Result low.x86_64.aes_gcm_vg.LazyVgKey := ok ⟨none, token⟩
 
 /-- A copy of the cell, holding its own copy of VG's context if one was made. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
@@ -46,8 +58,6 @@ opaque low.x86_64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
 /-- Wiping and freeing VG's AES-GCM context, which no proof observes. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.wipe
   : low.x86_64.aes_gcm_vg.LazyVgKey → Result low.x86_64.aes_gcm_vg.LazyVgKey
-
-opaque low.x86_64.aes_gcm_vg.LazyVgKey.cached : low.x86_64.aes_gcm_vg.LazyVgKey → Option low.x86_64.aes_gcm_vg.VgKey
 
 opaque low.x86_64.aes_gcm_vg.prepare : (BitVec 64 → BitVec 8) → Result (BitVec 64 → BitVec 8)
 
@@ -64,7 +74,7 @@ def low.x86_64.aes_gcm_vg.VgKey.make (key : low.x86_64.aes.HwKey) : Result low.x
 /-- A miss makes a context. A racing initializer uses the same key. -/
 def low.x86_64.aes_gcm_vg.LazyVgKey.get (c : low.x86_64.aes_gcm_vg.LazyVgKey) (k : low.x86_64.aes.HwKey) :
     Result low.x86_64.aes_gcm_vg.VgKey :=
-  match low.x86_64.aes_gcm_vg.LazyVgKey.cached c with
+  match c.ctx with
   | none => low.x86_64.aes_gcm_vg.VgKey.make k
   | some vk => ok vk
 
