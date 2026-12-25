@@ -6,7 +6,14 @@ Aeneas translates the Rust that `proofs/` models by hand today, so each hand mod
 
 ## Plan
 
-Scope (maintainer, 2026-11-09): ✅ widen this one quest to retire every hand model of untranslated Rust (rejected: one quest per Aeneas limitation; leave it to the recurring re-audit). It was "Aeneas translates function pointers", which covered half of them. Re-sized from L to XL: the limitations affect dispatch throughout the API and retiring each model requires proving the theorems above it again.
+Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit, superseding the 2026-12-06 `#1584` fn-pointer hold): ✅ pull high-level dispatch models (`*Dispatch.lean`, `DigestAlgorithm`, `SignatureBuffer`, `P256/P384/P521Dispatch`, `Setup`/`Constructors` dispatch shims) and avoidable `Rind/Core.lean` stdlib models out of `m4` into `m1` ([enum-dispatch-retire-models](/quest/m1/foundations/enum-dispatch-retire-models.md), [trim-core-hand-models](/quest/m1/foundations/trim-core-hand-models.md)) so they are eliminated before release via `pub const` + `#[inline]` enum dispatch and internal Rust refactors instead of waiting on `AeneasVerif/aeneas#1500` and `#727` (rejected: keeping ~6,500 LOC of hand-rolled dispatch models in `m4` for manual sign-off).
+
+This `m4` quest now tracks ONLY the upstream-Aeneas-blocked remnants that cannot be cleanly restructured in Rust:
+- `ReuseCache` atomics & `UnsafeCell` (`proofs/Rind/ReuseCache/TypesExternal.lean`) and `Entry`'s thread-local `Cell` ([AeneasVerif/aeneas#1525](https://github.com/AeneasVerif/aeneas/issues/1525));
+- Raw-pointer `zeroise` (`X86_64/FunsExternal.lean`, [AeneasVerif/aeneas#1428](https://github.com/AeneasVerif/aeneas/pull/1428)); Argon2's `Argon2Memory` is removed with Argon2id in [PR #2737](https://github.com/kixel-ai/rind/pull/2737);
+- `Sealer`'s held `&'a Key` borrow across `&mut self` calls (`AeadDispatch.lean`'s `Sealer` slice, if Aeneas still cannot translate it);
+- AArch64 ML-KEM's 4096-byte rejection-table literal (`Aarch64/MlKem/AssemblyExternal.lean`);
+- Unavoidable `core`/`alloc` stdlib models retained in `proofs/Rind/Core.lean` after [trim-core-hand-models](/quest/m1/foundations/trim-core-hand-models.md).
 
 The models, each quoting the Rust it models, which `admin/prove`'s `check_quote` calls check against the source, by the limitation that blocks them:
 
@@ -56,3 +63,8 @@ Route:
 - AeneasVerif/aeneas: a borrow can end across a `'static` reference. Check `gh issue view 727 --repo AeneasVerif/aeneas`; open on 2026-11-09.
 - AeneasVerif/aeneas: `Cell::set` and `Atomic*::fetch_add` through `&self` are modelled as effects, not pure. Check `gh issue view 1525 --repo AeneasVerif/aeneas`; open on 2026-12-06.
 - AeneasVerif/aeneas: the raw-pointer heap model ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)) reaches Aeneas's main or a release. It is merged only into `cezar/std_reorg`, whose merge into main ([#1430](https://github.com/AeneasVerif/aeneas/pull/1430)) left it out. Check `gh api 'repos/AeneasVerif/aeneas/git/trees/main?recursive=1' --jq '.tree[].path' | grep Std/Heap`; on 2026-12-06 it printed nothing, main holding only the placeholder `Std/RawPtr.lean`.
+
+## Related
+
+- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m4/api-cleanup/monomorphic-aead.md) - retires `AeadDispatch`'s fn-pointer dispatch and `QuicDispatch` directly instead of waiting on `aeneas#1500`
+- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m4/api-cleanup/monomorphic-digest-hmac-hkdf.md) - retires `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` directly instead of waiting on `aeneas#1500` and `#727`

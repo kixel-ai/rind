@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
+#[cfg(target_os = "none")]
+use alloc::vec::Vec;
+
 use rind::Error;
 use rind::kem::*;
+#[cfg(not(target_os = "none"))]
 use serde::Deserialize;
 
 use crate::unit::ct;
+#[cfg(not(target_os = "none"))]
 use crate::vectors::{Acvp, Expected, acvp, cctv, wycheproof};
 
 /// Runs the generic test `f` for every parameter set.
@@ -16,6 +21,7 @@ macro_rules! each_set {
     };
 }
 
+#[cfg(not(target_os = "none"))]
 #[derive(Deserialize, Debug)]
 struct KemTest {
     #[serde(rename = "tcId")]
@@ -74,8 +80,8 @@ fn decapsulate<A: Algorithm>(key: &DecapsulationKey<A>, c: &[u8]) -> Result<Vec<
 }
 
 /// A cloned ciphertext decapsulates to the same secret.
-#[test]
-fn cloned_ciphertext_decapsulates() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn cloned_ciphertext_decapsulates() {
     fn check<A: Algorithm>() {
         let key = DecapsulationKey::<A>::generate().unwrap();
         let (ciphertext, secret) = key.public_key().encapsulate().unwrap();
@@ -91,8 +97,8 @@ fn cloned_ciphertext_decapsulates() {
 
 /// Under `admin/ctgrind`, memcheck checks loading a key from its seed or
 /// its expanded form, and copying its retained seed back out.
-#[test]
-fn keys_load_in_constant_time() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn keys_load_in_constant_time() {
     fn check<A: MlKem>() {
         let mut seed = [0x5a; 64];
         ct::secret_slice(&mut seed);
@@ -247,6 +253,7 @@ fn wycheproof_semi_expanded_decaps() {
 // CCTV's keys come from FIPS 203's draft, whose key generation lacked
 // `k` in `G(d || k)`, so these check encapsulation and decapsulation,
 // which the final standard kept, from the encoded keys.
+#[cfg(not(target_os = "none"))]
 fn cctv_encaps_decaps<A: MlKem>(record: &[(String, Vec<u8>)]) {
     let ek = EncapsulationKey::<A>::new(cctv_value(record, "ek")).unwrap();
     let (secret, ciphertext) = encaps(&ek, cctv_value(record, "m"));
@@ -399,8 +406,8 @@ fn xwing_decapsulates_small_order_shares() {
 // seed export and load, encapsulation, or decapsulation (with a ciphertext
 // it accepts and one it rejects) branches on or indexes by the seed or a
 // secret derived from it. Nothing secret is compared until the end.
-#[test]
-fn xwing_stays_secret() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn xwing_stays_secret() {
     let key = DecapsulationKey::<XWing>::generate().unwrap();
     let (ciphertext, secret) = key.public_key().encapsulate().unwrap();
     let decapsulated = key.decapsulate(&ciphertext);
@@ -429,7 +436,7 @@ fn xwing_stays_secret() {
 // carry its combiner: libcrux-kem and RustCrypto's x-wing (aws-lc-rs has
 // none). Both are fed the same seeds and `eseed`s, and what each makes of
 // them is compared byte for byte, in both directions.
-#[cfg(not(any(miri, target_family = "wasm")))]
+#[cfg(not(any(miri, target_family = "wasm", target_os = "none")))]
 mod xwing_crosscheck {
     use libcrux_kem::Algorithm as LibcruxAlgorithm;
     use x_wing::{Decapsulate, Decapsulator, KeyExport, TryDecapsulate};
@@ -647,7 +654,7 @@ mod xwing_crosscheck {
     }
 }
 
-#[cfg(not(any(miri, target_family = "wasm")))]
+#[cfg(not(any(miri, target_family = "wasm", target_os = "none")))]
 mod crosscheck {
     use aws_lc_rs::kem::{self, AlgorithmId, ML_KEM_512, ML_KEM_768, ML_KEM_1024};
     use proptest::prelude::*;
@@ -816,6 +823,7 @@ mod crosscheck {
 }
 /// Reads a CCTV file of `name = hex` lines, each blank-line-separated record
 /// as its values in order.
+#[cfg(not(target_os = "none"))]
 fn cctv_records(name: &str) -> Vec<Vec<(String, Vec<u8>)>> {
     let path = format!("{}.zst", cctv(name));
     let text = std::io::read_to_string(crate::vectors::open_zst(&path)).unwrap();
@@ -837,6 +845,7 @@ fn cctv_records(name: &str) -> Vec<Vec<(String, Vec<u8>)>> {
 }
 
 /// The first value named `name` in a CCTV record.
+#[cfg(not(target_os = "none"))]
 fn cctv_value<'a>(record: &'a [(String, Vec<u8>)], name: &str) -> &'a [u8] {
     &record
         .iter()

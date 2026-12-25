@@ -133,8 +133,8 @@ print("EXIT {}".format(int(gdb.parse_and_eval("$_exitcode"))))
 # AVX-IFMA's VEX one; on aarch64, the crypto extension's AES, PMULL, and
 # SHA instructions, SHA3's, SVE2's `xar`, and the `msr` that sets DIT.
 # Denying AES leaves vpaes, whose `tbl` the script stubs, but a region that
-# calls verified-garbage's AES routines expands its key with AES-NI, whose
-# instructions `STUBS` gives fresh secret results. rind does not run
+# calls verified-garbage's AES routines encrypts single blocks with AES-NI,
+# whose instructions `STUBS` gives fresh secret results. rind does not run
 # the SHA512 instructions, which BINSEC also cannot decode.
 # See UPSTREAM.md, "BINSEC cannot decode much of what rind runs".
 UNDECODED = {
@@ -194,6 +194,9 @@ ECDH = ([PTR] * 4, [(0, 32)], [(2, 0, 65)])
 # Verification exposes all three inputs, including the entire digest.
 VERIFY256 = ([PTR, 2, LEN, PTR, PTR], [], [(0, 0, 65), (1, 0, LEN), (3, 0, 64)])
 VERIFY384 = ([PTR, 2, LEN, PTR, PTR], [], [(0, 0, 97), (1, 0, LEN), (3, 0, 96)])
+# AES-NI's key schedule, which every region that makes a hardware key runs. It
+# returns nothing, and its wrapper reads no result.
+EXPAND_KEY = ([1, LEN, PTR], [(2, 240)], [])
 # The modulus is public. The output holds its Montgomery values in words.
 PRECOMPUTE = ([1, LEN, 3, LEN, 5, LEN], [(0, "vg1 * 8")], [(2, 0, LEN)])
 PBKDF2 = ([1, LEN, 3, LEN, LEN, 6, LEN], [(5, LEN)], [])
@@ -230,11 +233,13 @@ CONTRACTS = {
             "vg_poly1305_update_ifma": POLY1305,
         },
         "ct_binsec_aes_gcm_prepared": {
+            "vg_aes_expand_key_scratch_aesni": EXPAND_KEY,
             "vg_aes_gcm_prepare_vpclmul_avx512": PREPARE48,
             "vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512": SEAL48,
             "vg_aes_gcm_open_prepared_vaes_vpclmul_avx512": OPEN48,
         },
         "ct_binsec_aes_ctr_vaes": {
+            "vg_aes_expand_key_scratch_aesni": EXPAND_KEY,
             "vg_aes_ctr_vaes": ([PTR, LEN, PTR, 4, LEN, PTR], [(2, 16), (3, "vg4 * 16")], [(2, 12, 4)]),
         },
         "ct_binsec_mlkem768_widths": {

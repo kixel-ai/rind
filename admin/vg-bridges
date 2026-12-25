@@ -24,6 +24,14 @@ def signature(text):
     return re.sub(r"\s+", "", text).replace(",)", ")")
 
 
+# VG declares a function only its own code calls with no parameters, though its
+# proof gives it a contract. rind's caller gives the declaration the contract's
+# type, and the function that writes the bridge checks that call.
+INTERNAL = {
+    "vg_aes_expand_key_scratch_aesni": "(key: *const u8, key_len: usize, schedule: *mut [u8; 240])",  # aes_key
+}
+
+
 def contracts(lines):
     """Check the printer index and every typed Rust declaration, including VEX."""
     roots = runpy.run_path(str(ROOT / "admin/import-vg"))["ROOTS"]
@@ -43,7 +51,11 @@ def contracts(lines):
             file = LOW / arch / directory / f"{symbol}.rs"
             abi = "sysv64" if arch == "x86_64" else "C"
             decl = re.search(rf'pub\(crate\) unsafe extern "{abi}" fn {symbol}([^{{]+){{', file.read_text())
-            require(decl and signature(decl[1]) == signature(row["rust"]), f"ABI mismatch for {name}")
+            declared = row["rust"]
+            if symbol in INTERNAL:
+                require(signature(row["rust"]) == signature(INTERNAL[symbol]), f"changed contract signature of {name}")
+                declared = "()"
+            require(decl and signature(decl[1]) == signature(declared), f"ABI mismatch for {name}")
         result[arch, short] = row
     require(not expected, f"missing sources: {sorted(expected)}")
     return result
