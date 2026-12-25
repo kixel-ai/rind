@@ -46,17 +46,6 @@ import Rind.BvAxioms
 import all Rind.Aes
 import all Rind.AesInverse
 import all Rind.AesRoundtrip
-import all Rind.Argon2Avx2.Mixing
-import all Rind.Argon2Avx2.Rounds
-import all Rind.X86_64.Argon2Avx2Stack
-import all Rind.Argon2Avx512.Mixing
-import all Rind.Argon2Avx512.Rounds
-import all Rind.Argon2Avx512.Permutation
-import all Rind.X86_64.Argon2Avx512Stack
-import all Rind.Argon2Ssse3.Mixing
-import all Rind.Argon2Ssse3.Round
-import all Rind.Argon2Ssse3.Block
-import all Rind.X86_64.Argon2Ssse3Stack
 import all Rind.X86_64.AesNohw
 import all Rind.X86_64.AesNohwCtr
 import all Rind.X86_64.AesNohwKey
@@ -85,7 +74,6 @@ import Rind.X86_64.Generated.S2nMlKem
 import Rind.X86_64.Generated.S2nSha3
 import Rind.X86_64.Generated.S2nAes
 import Rind.X86_64.Generated.ChaCha20Ssse3
-public import Rind.X86_64.Argon2
 public import Rind.X86_64.Md5
 public import Rind.X86_64.PanicFree
 public import Rind.X86_64.X25519Agreement
@@ -17365,25 +17353,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms md5_context_spec
-
-/-- info: rind.witness.noArguments witnesses Rind.Argon2.X86_64.dispatch_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness Rind.Argon2.X86_64.dispatch_spec using rind.witness.noArguments
-
-#bv_axioms Rind.Argon2.X86_64.dispatch_spec sysv_x86_64_call.argon2 sysv_x86_64_call.argon2avx512
-
-/-- info: Rind.Argon2.apiWitness witnesses Rind.Argon2.X86_64.derive_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness Rind.Argon2.X86_64.derive_spec using Rind.Argon2.apiWitness
-
-#bv_axioms Rind.Argon2.X86_64.derive_spec sysv_x86_64_call.argon2 sysv_x86_64_call.argon2avx512
-
-/-- info: Rind.Argon2.apiWitness witnesses Rind.Argon2.X86_64.verify_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness Rind.Argon2.X86_64.verify_spec using Rind.Argon2.apiWitness
-
-#bv_axioms Rind.Argon2.X86_64.verify_spec ct_compare_bytes_generated sysv_x86_64_call.argon2
-  sysv_x86_64_call.argon2avx512 sysv_x86_64_call.compare
 
 /- ECDSA signing loader panic-freedom pins. -/
 /-- info: rind.x86_64.witness.p256SigningPkcs8 witnesses rind.x86_64.p256_signing_pkcs8_panic_free; outside facts: [(∃ e,

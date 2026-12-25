@@ -56,7 +56,7 @@ def mismatches (proven release : List (String × List String)) : List String :=
 -- Every certificate is one of `drops`, `drops_hpke` and `drops_enum`.
 #guard aarch64.all fun g => g.name == "hpke_private_key" || AArch64.entries.any (·.glue == g.name)
 #guard x86_64.all fun g => g.name == "hpke_private_key" || X86_64.entries.any (·.glue == g.name)
-#guard [aarch64, x86_64].all fun gs => gs.length = 75 ∧ (gs.map (·.name)).Nodup
+#guard [aarch64, x86_64].all fun gs => gs.length = 74 ∧ (gs.map (·.name)).Nodup
 #guard [aarch64Enums, x86_64Enums].all fun es => es.map (fun e => (e.name, e.variants.length)) = [("key_pair", 20)]
 #guard (AArch64.all.map (·.name)).Nodup ∧ (X86_64.all.map (·.name)).Nodup
 

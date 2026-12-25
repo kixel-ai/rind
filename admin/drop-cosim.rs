@@ -245,7 +245,6 @@ entries! {
     drop_gcm_key: rind::aead::gcm::Key;
     drop_quic_header_protection_key: rind::aead::quic::HeaderProtectionKey;
     drop_agreement_scalar: rind::agreement::Scalar;
-    drop_argon2_secret: rind::argon2::Secret;
     drop_aes: rind::cipher::Aes;
     drop_aes_cbc_decrypting_key: rind::cipher::AesCbcDecryptingKey;
     drop_aes_cbc_encrypting_key: rind::cipher::AesCbcEncryptingKey;
@@ -702,7 +701,6 @@ fn symmetric(r: &mut Runner) {
     ] {
         entry::drop_pbkdf2_secret(r, "-", pbkdf2::Secret::new(algorithm, b"password"));
     }
-    entry::drop_argon2_secret(r, "-", rind::argon2::Secret::new(b"password"));
     for algorithm in [
         &aead::AES_128_GCM,
         &aead::AES_192_GCM,

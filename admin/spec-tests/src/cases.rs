@@ -1,7 +1,6 @@
 //! The tests: each spec on its published vectors, then on random inputs
 //! against rind.
 
-mod argon;
 mod hand;
 mod hpke;
 
@@ -78,12 +77,8 @@ pub const SECTIONS: &[Section] = &[
         mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 3, 4)
     }),
     ("aes_modes", "rest", aes_modes),
-    ("argon-block", "models", argon::run),
     ("rsa-model", "models", |run| hand::run(run, "rsa-model")),
     ("der-model", "models", |run| hand::run(run, "der-model")),
-    ("argon2-model", "models", |run| {
-        hand::run(run, "argon2-model")
-    }),
     ("mcu", "models", mcu),
     ("mldsa65.0", "rest", |run| {
         mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 0, 3)
@@ -3932,7 +3927,7 @@ fn slhdsa_fuzz<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
 }
 
 /// The operations `fuzz_case` selects among, by its first byte modulo this.
-pub const FUZZ_OPERATIONS: u8 = 52;
+pub const FUZZ_OPERATIONS: u8 = 50;
 
 /// The first operation of `hand::CASES`, which come last.
 const HAND_OPERATIONS: usize = FUZZ_OPERATIONS as usize - hand::CASES.len();
@@ -4025,10 +4020,9 @@ pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
         36 => clmul_random(run),
         37 => shuffle_random(run),
         38 => gcm_stream_random(run),
-        39 => argon::random(run),
-        40 => mcu_random(run),
+        39 => mcu_random(run),
         _ => {
-            const { assert!(HAND_OPERATIONS == 41, "an operation has no case, or two") };
+            const { assert!(HAND_OPERATIONS == 40, "an operation has no case, or two") };
             let (_, _, random) = hand::CASES[usize::from(operation) - HAND_OPERATIONS];
             random(run);
         }

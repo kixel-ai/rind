@@ -335,14 +335,6 @@
      "ring": 106.8,
      "verified-garbage": 75.02
     },
-    "argon2id-16MiB-t1-p1/*": {
-     "rind": 4090000.0,
-     "rustcrypto": 7012000.0
-    },
-    "argon2id-64MiB-t3-p4/*": {
-     "rind": 101800000.0,
-     "rustcrypto": 134800000.0
-    },
     "chacha20poly1305/*/1200B": {
      "aws-lc-rs": 707.4,
      "rind": 690.4,
@@ -7061,14 +7053,6 @@
     "dit-per-call/aes128-gcm/*/32B": {
      "rind": 34.01
     },
-    "argon2id-16MiB-t1-p1/*": {
-     "rind": 6775000.0,
-     "rustcrypto": 6924000.0
-    },
-    "argon2id-64MiB-t3-p4/*": {
-     "rind": 122800000.0,
-     "rustcrypto": 130800000.0
-    },
     "chacha20poly1305/*/1200B": {
      "aws-lc-rs": 1218.0,
      "rind": 1004.0,
@@ -11796,14 +11780,6 @@
      "rind": 106.3,
      "ring": 1399.0,
      "verified-garbage": 1854.0
-    },
-    "argon2id-16MiB-t1-p1/*": {
-     "rind": 27290000.0,
-     "rustcrypto": 27500000.0
-    },
-    "argon2id-64MiB-t3-p4/*": {
-     "rind": 289400000.0,
-     "rustcrypto": 317800000.0
     },
     "chacha20poly1305/*/1200B": {
      "aws-lc-rs": 2250.0,
