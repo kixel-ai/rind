@@ -1716,14 +1716,17 @@ pub(super) fn store(v: __m128i) -> [u8; 16] {
 #[test]
 fn abi() {
     if HaveAesHardware::check().is_some() {
-        // SAFETY: AES-NI was checked above.
+        // SAFETY: AES-NI and SSSE3 were checked above.
         unsafe {
+            crate::low::abi::call!(unsafe aes128_expand, &mut [[0; 16]; 15], &[1; 16]);
             crate::low::abi::call!(unsafe aes128_invert, &mut [[0; 16]; 11], &[[1; 16]; 11]);
             crate::low::abi::call!(unsafe aes128_encrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 11]);
             crate::low::abi::call!(unsafe aes128_decrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 11]);
+            crate::low::abi::call!(unsafe aes192_expand, &mut [[0; 16]; 15], &[1; 24]);
             crate::low::abi::call!(unsafe aes192_invert, &mut [[0; 16]; 13], &[[1; 16]; 13]);
             crate::low::abi::call!(unsafe aes192_encrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 13]);
             crate::low::abi::call!(unsafe aes192_decrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 13]);
+            crate::low::abi::call!(unsafe aes256_expand, &mut [[0; 16]; 15], &[1; 32]);
             crate::low::abi::call!(unsafe aes256_invert, &mut [[0; 16]; 15], &[[1; 16]; 15]);
             crate::low::abi::call!(unsafe aes256_encrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 15]);
             crate::low::abi::call!(unsafe aes256_decrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 15]);
