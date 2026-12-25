@@ -349,9 +349,9 @@ functions against FIPS 180-4 in Lean, and its ports of constant-time AES and int
 armv7 without NEON and x86_64 without SSSE3, against FIPS 197 and SP 800-38D, and composes
 armv7's AES-GCM, `cipher::Aes`, AES-CTR, AES-CBC and AES header protection around its
 crypto-extension AES and GHASH routines and its NEON vpaes, bsaes, and GHASH routines, and armv7's `cipher::ChaCha20`, ChaCha20-Poly1305, and XChaCha20-Poly1305
-APIs around its ChaCha20 and NEON Poly1305 routines. On armv7 it proves RSA public key loading
-and PKCS#1 v1.5 and PSS verification through the Rust Montgomery dispatch. Signing remains
-outside that proof.
+APIs around its ChaCha20 and NEON Poly1305 routines. On armv7 it proves RSA key loading,
+PKCS#1 v1.5 and PSS verification, and signing with RSA-2048 and RSA-4096 keys, through the Rust
+Montgomery dispatch.
 '''
 
 [[upstream]]

@@ -20,10 +20,16 @@ pub(super) const MAX_WORDS: usize = 128;
 /// Inputs x[m], y[n]; outputs function return (carry-out) and z[p]
 ///
 /// Truncates modulo p words, returning the carry out of the p'th place.
+// Indexed, as `bignum_bitsize` is.
+#[allow(
+    clippy::needless_range_loop,
+    reason = "indexes, for Aeneas, as the comment above says"
+)]
+#[expect(clippy::indexing_slicing, reason = "i < z.len()")]
 pub(crate) fn bignum_add(z: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
     let mut carry = 0;
-    for (i, z) in z.iter_mut().enumerate() {
-        (*z, carry) = add_carry(word(x, i), word(y, i), carry);
+    for i in 0..z.len() {
+        (z[i], carry) = add_carry(word(x, i), word(y, i), carry);
     }
     opaque(carry)
 }
@@ -86,8 +92,8 @@ pub(crate) fn bignum_copy_row_from_table(
     for row in 0..height as usize {
         let entry = &table[row * width..][..width];
         let keep = mask(nonzero(row as u64 ^ index) ^ 1);
-        for (z, e) in z.iter_mut().zip(entry) {
-            *z |= e & keep;
+        for i in 0..width {
+            z[i] |= entry[i] & keep;
         }
     }
 }
@@ -115,14 +121,20 @@ pub(crate) fn bignum_ctz(x: &[u64]) -> usize {
 /// Input x[k]; output function return
 ///
 /// In the case of a zero bignum as input the result is 0
+// Indexed, as `bignum_bitsize` is.
+#[allow(
+    clippy::needless_range_loop,
+    reason = "indexes, for Aeneas, as the comment above says"
+)]
 #[expect(
+    clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
     reason = "i < x.len(), shorter than 2^61, so i + 1 fits in u64"
 )]
 pub(crate) fn bignum_digitsize(x: &[u64]) -> usize {
     let mut digits = 0;
-    for (i, w) in x.iter().enumerate() {
-        digits = select(nonzero(*w), i as u64 + 1, digits);
+    for i in 0..x.len() {
+        digits = select(nonzero(x[i]), i as u64 + 1, digits);
     }
     digits as usize
 }
@@ -179,19 +191,29 @@ fn mod_sub_masked(x: &mut [u64], y: &[u64], m: &[u64], keep: u64) {
 }
 
 /// `x := x + y` where `keep` is all ones, returning the carry.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "y holds at least x.len() words, and i < x.len()"
+)]
 fn add_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
+    let y = &y[..x.len()];
     let mut carry = 0;
-    for (x, y) in x.iter_mut().zip(y) {
-        (*x, carry) = add_carry(*x, y & keep, carry);
+    for i in 0..x.len() {
+        (x[i], carry) = add_carry(x[i], y[i] & keep, carry);
     }
     opaque(carry)
 }
 
 /// `x := x - y` where `keep` is all ones, returning the borrow.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "y holds at least x.len() words, and i < x.len()"
+)]
 fn sub_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
+    let y = &y[..x.len()];
     let mut borrow = 0;
-    for (x, y) in x.iter_mut().zip(y) {
-        (*x, borrow) = sub_borrow(*x, y & keep, borrow);
+    for i in 0..x.len() {
+        (x[i], borrow) = sub_borrow(x[i], y[i] & keep, borrow);
     }
     opaque(borrow)
 }
