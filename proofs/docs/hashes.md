@@ -37,7 +37,7 @@ the finish's padding, `padded` and `ended`, gives FIPS 180-4's last blocks.
 from the generated axiom for OpenSSL's AVX2 routine.
 On aarch64, `Sha1Blocks` and `Sha256Blocks` assume the CPU check returns and
 rind's entry checks pass. `Rind/Aarch64/Sha1Sail.lean` proves SHA-1's dispatch
-for either CPU check result from both routines' runs on Arm's Sail model,
+for either CPU check result from both routines' runs on the `ArmPilot` model,
 through the [`aapcs64_call.sha1`](aarch64-sail.md#the-aarch64-sail-pilot) ABI rule.
 `Rind/Aarch64/Sha256Hw.lean` proves SHA-256's from both routines' runs on the
 same model (`Rind/Aarch64/Sha256Sail.lean`), through `aapcs64_call.sha256`, and

@@ -195,7 +195,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   vg` checks the same way and `admin/prove lean` against the bytes rind's
   Linux build emits. On aarch64 only constant-time theorems over VG's programs
   and rind's read these models. The functional proofs run on
-  [Arm's Sail model](aarch64-sail.md).
+  [the ArmPilot model](aarch64-sail.md).
 - For every `aapcs64_call` rule but `vgpbkdf2`, and x86_64's ML-DSA products, row
   copy, multi-way Keccak and SHA-256, mixed additions and 16-byte comparison, one
   rule per target for how Rust enters assembly, what it relies on afterwards and
@@ -280,7 +280,8 @@ A ✓ may rest on these, each publicly maintained with named human reviewers.
 The last column samples 20 pull requests merged by rind's pin, the latest
 updated ones on GitHub as of 2026-12-23: how many someone other than the author
 approved, and who did most often. It is thinnest for Lean, fiat-crypto,
-sail-arm and SymCrypt.
+sail-arm and SymCrypt. No ✓ may rest on Arm ASL via Sail until
+[three conditions](aarch64-sail.md) hold.
 
 | Foundation | Owner | Revision, and what pins it | Review evidence |
 |---|---|---|---|
@@ -289,7 +290,7 @@ sail-arm and SymCrypt.
 | Aeneas | AeneasVerif | [b434e6e83413](https://github.com/AeneasVerif/aeneas/tree/b434e6e83413c88a359dd15a2068885ccc4744c2), `proofs/lakefile.toml` and `flake.nix` | 11 of 20 approved (`sonmarcho`, `oliver-butterley`, `Nadrieril`); 18 of 20 merged by another maintainer |
 | Charon | AeneasVerif | [d8d7ce8db0d3](https://github.com/AeneasVerif/charon/tree/d8d7ce8db0d39b017f79d139ecf838134e22c14e), Aeneas's `charon-pin` | 7 of 20 approved (`Nadrieril`, `N1ark`) |
 | Kraken | AeneasVerif | [2d43729d743c](https://github.com/AeneasVerif/kraken/tree/2d43729d743c5c28a1f66ccb71de275c95ddcc2e), `proofs/lakefile.toml`, and `PINNED_UPSTREAM` in `admin/lean_foundations.py` accepts no other | 19 of 20 approved (`zrlk`, `protz`, `miriampolzer`) |
-| Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8), `admin/import-sail` | 1 of all 8 approved; 6 of 8 merged by another maintainer (`bacam`, `bauereiss`, `Alasdair`) |
+| Arm ASL via Sail, not counted yet | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8), `admin/import-sail` | 1 of all 8 approved; 6 of 8 merged by another maintainer (`bacam`, `bauereiss`, `Alasdair`) |
 | HOL Light | John Harrison | [a4e3638841f8](https://github.com/jrh13/hol-light/tree/a4e3638841f84c246c7fd58f092f1f2734a0514d), `flake.nix` | 9 of 20 approved, and `jrh13` merged all 20 |
 | s2n-bignum | AWS | [aa59eba476b9](https://github.com/awslabs/s2n-bignum/tree/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0), `thirdparty/s2n-bignum/RIND.md`, which lists the files rind's fork changes | 9 of 20 approved (`hanno-becker`, `jargh`, `aqjune-aws`) |
 | mlkem-native | Post-Quantum Cryptography Alliance | [e03f864b922a](https://github.com/pq-code-package/mlkem-native/tree/e03f864b922a3162f31f32d62b49080a4ad9919c), `admin/import-mlkem-native` | 20 of 20 approved (`hanno-becker`, `mkannwischer`) |
