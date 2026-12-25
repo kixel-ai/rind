@@ -4,7 +4,7 @@
 
 Remove `crabgrind` from `rind` (optional `__ctgrind` dependency) and all 9 workspace test/adapter crates by providing Valgrind's 4 client requests (`RUNNING_ON_VALGRIND`, `MAKE_MEM_UNDEFINED`, `MAKE_MEM_DEFINED`, `GET_VBITS`) in an unconditionally compiled, `#[doc(hidden)] pub mod __ctgrind` module on `rind` whose Valgrind trap bodies are gated on `--cfg rind_ctgrind` (matching `rind_portable`, `rind_cpu_disable`, and `rind_loom`) for `x86_64`, `aarch64`, and `arm` (including an A32 interworking helper for `thumbv6m`). Removing `crabgrind` removes the only dependency tying `__ctgrind` to a Cargo feature, so this quest also removes the public `__ctgrind` Cargo feature from `rind` and `rind-tests` and switches `rind`'s `[package.metadata.docs.rs]` to `all-features = true`, eliminating `rind`'s 10 `crabgrind`/`bindgen` `cargo-vet` exemptions in `supply-chain/config.toml` and removing `LIBCLANG_PATH`, `VALGRIND_INCLUDE`, and `pkg-config` from `devShells.ctgrind` and `thumbv6m` shells.
 
-Non-goals: supporting Valgrind client requests on `i686`, `riscv64`, or `s390x` (which [overhaul-ctgrind](/quest/m0/ci-diet/overhaul-ctgrind.md) moves to `admin/ct-qemu`), exposing a stable public API on `rind`, removing `admin/audit:109`'s `bindgen 0.73.2` guard (still needed because `rind-bench-boring` pulls `boring-sys` -> `bindgen 0.73.2`), or changing `libcrux-secrets`'s transitive `crabgrind` in `rind-bench`/`rind-tests` (covered by [trim-workspace-dev-and-bench-deps](/quest/m4/trim-workspace-dev-and-bench-deps.md)).
+Non-goals: supporting Valgrind client requests on `i686`, `riscv64`, or `s390x` (which [overhaul-ctgrind](/quest/m0/ci-diet/overhaul-ctgrind.md) moves to `admin/ct-qemu`), exposing a stable public API on `rind`, removing `admin/audit:109`'s `bindgen 0.73.2` guard (still needed because `rind-bench-boring` pulls `boring-sys` -> `bindgen 0.73.2`), or changing `libcrux-secrets`'s transitive `crabgrind` in `rind-bench`/`rind-tests`.
 
 ## Plan
 
@@ -41,4 +41,3 @@ Implementation:
 - [Deduplicate flake.lock inputs and trim devShells.default](/quest/m0/ci-speed/dedup-flake-and-trim-default-shell.md) - removes `valgrind` from `devShells.default`
 - [Delete libcrux-hacl-rs, libcrux-macros, and cfg-if from rind](/quest/m2/delete-libcrux-and-cfg-if-from-rind.md) - complementary `rind` TCB and `cargo-vet` exemption cut
 - [Explicit additive std, alloc, and wasm_js Cargo features](/quest/m4/api-cleanup/cargo-features-std-alloc-wasm.md) - builds on this quest's removal of the `__ctgrind` Cargo feature
-- [Trim and deduplicate workspace dev, bench, and test dependencies](/quest/m4/trim-workspace-dev-and-bench-deps.md) - drops `libcrux-*`'s stale duplicate `crabgrind 0.3.1` in `rind-bench`

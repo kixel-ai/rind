@@ -4,7 +4,7 @@
 
 Remove `libcrux-hacl-rs`, `libcrux-macros`, and `cfg-if` from `rind/Cargo.toml` by inlining the 3 endian helpers, 2-variant `error_code`, and 3 small ARM ChaCha20 setup loops and replacing the 4 `cfg_if!` sites with standard `#[cfg(...)]`, eliminating the only proc-macro (`syn 3` + `quote`) in `rind`'s portable/armv7/wasm build, deleting 2 `cargo-vet` exemptions, and preserving every existing Lean proof without weakening theorems or adding `HUMAN_REVIEWED_FOUNDATIONS`.
 
-Non-goals: rewriting HACL* Poly1305's core block math in `rind/src/low/portable/mac_poly1305.rs`, changing `libcrux-*` dev/bench versions (covered by [trim-workspace-dev-and-bench-deps](/quest/m4/trim-workspace-dev-and-bench-deps.md)), or touching `HUMAN_REVIEWED_FOUNDATIONS`.
+Non-goals: rewriting HACL* Poly1305's core block math in `rind/src/low/portable/mac_poly1305.rs`, changing `libcrux-*` dev/bench versions, or touching `HUMAN_REVIEWED_FOUNDATIONS`.
 
 ## Plan
 
@@ -30,4 +30,3 @@ Implementation:
 
 - [Delete crabgrind and use internal Valgrind client requests](/quest/m2/delete-crabgrind.md) - complementary `rind` TCB and `cargo-vet` exemption cut
 - [Spike fiat-crypto Curve25519/Ed25519 speed and Aeneas translatability](/quest/m3/verified/fiat-curve25519-spike.md) - removes `rind`'s remaining portable dependency (`curve25519-dalek`)
-- [Trim and deduplicate workspace dev, bench, and test dependencies](/quest/m4/trim-workspace-dev-and-bench-deps.md) - aligns `libcrux-*` in `rind-bench`/`rind-tests`/`fuzz`
