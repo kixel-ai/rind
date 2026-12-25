@@ -28,6 +28,7 @@ public import RindIsa.AArch64.Vpaes
 public import RindIsa.AArch64.Zero
 public import RindIsa.X86_64.Affine
 public import RindIsa.X86_64.AesCbcVaes
+public import RindIsa.X86_64.AesCtr
 public import RindIsa.X86_64.AesHwCbc
 public import RindIsa.X86_64.AesNi
 public import RindIsa.X86_64.AesGcmAvx2
@@ -434,6 +435,8 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::x86_64::aes::aes256_encrypt", AesNi.encrypt 14),
    ("rind::low::x86_64::aes::aes256_decrypt", AesNi.decrypt 14),
    ("rind::low::x86_64::aes::aes256_invert", AesNi.invert 14),
+   ("rind::low::x86_64::aes_ctr::xor_ctr5", AesCtr.prog 5),
+   ("rind::low::x86_64::aes_ctr::xor_ctr8", AesCtr.prog 8),
    ("rind::low::x86_64::ghash::hash_blocks", GhashClmul.prog),
    ("rind::low::x86_64::ghash::key_powers", GhashClmul.keyPowers),
    ("rind::low::x86_64::sha3_keccak4x_avx2::permute", KeccakPermute.prog),

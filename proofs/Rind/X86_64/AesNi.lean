@@ -65,11 +65,14 @@ theorem At.gpr {e s : S} {v : BitVec 128} (h : At e v s) (r : Reg) : s.vg.gpr r 
 
 theorem At.mem {e s : S} {v : BitVec 128} (h : At e v s) : s.vg.mem = e.vg.mem := congrArg (·.1) h.frame.fixed
 
+/-- Two words `movq` loaded, as one vector. -/
+theorem joined (u v : BitVec 64) :
+    XBinOp.eval .punpcklqdq ((0 : BitVec 64) ++ u) ((0 : BitVec 64) ++ v) = v ++ u := by
+  change lo ((0 : BitVec 64) ++ v) ++ lo ((0 : BitVec 64) ++ u) = v ++ u
+  rw [lo_append, lo_append]
+
 theorem enter_run (e : S) :
     WP I (.block Rind.X86_64.AesNi.enter) e (At e (e.vg.gpr .rcx ++ e.vg.gpr .rax)) := by
-  have joined (u v : BitVec 64) : XBinOp.eval .punpcklqdq ((0 : BitVec 64) ++ u) ((0 : BitVec 64) ++ v) = v ++ u := by
-    change lo ((0 : BitVec 64) ++ v) ++ lo ((0 : BitVec 64) ++ u) = v ++ u
-    rw [lo_append, lo_append]
   apply start
   simp only [Rind.X86_64.AesNi.enter, x]
   rw [run_x, run_x, run_x, run_nil]

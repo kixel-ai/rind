@@ -1,6 +1,7 @@
 module
 public import Rind.Aes
 public import Rind.AesSbox
+public import Rind.GcmSpec
 public import Rind.GhashSpec
 public import VerifiedGarbage.TCB.X86_64.Avx512
 @[expose] public section
@@ -135,6 +136,56 @@ theorem paddd_inc32 (x : BitVec 128) (n : Nat) :
     high _ (by decide : 32 ≤ 96), BitVec.add_zero, BitVec.extractLsb'_append_eq_right]
   rw [BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide),
     BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide)]
+
+/-! ## A counter with the bytes of each half reversed
+
+`swap` of the counter block's big-endian value is that register, and its
+counter is a doubleword of it. -/
+
+open rind.simd (lane32 ofLanes32)
+
+theorem reverseBytes_swap (q : Quad32) : reverseBytesQuad32 (swap q) = swap (reverseBytesQuad32 q) := by
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  rw [getLsbD_reverseBytesQuad32 _ hk, getLsbD_swap, getLsbD_swap, getLsbD_reverseBytesQuad32 _ (by omega)]
+  simp only [hk, decide_true, Bool.true_and, show 8 * (15 - k / 8) + k % 8 < 128 by omega]
+  congr 1; omega
+
+private theorem byte_swap (x : BitVec 128) {i : Nat} (hi : i < 16) : byte (swap x) i = byte x ((i + 8) % 16) := by
+  apply BitVec.eq_of_getLsbD_eq; intro j hj
+  rw [getLsbD_byte _ _ hj, getLsbD_byte _ _ hj, getLsbD_swap, show (8 * i + j + 64) % 128 = 8 * ((i + 8) % 16) + j by omega,
+    decide_eq_true (show 8 * i + j < 128 by omega), Bool.true_and]
+
+/-- The shuffle that reverses the bytes of each half. -/
+theorem pshufb_halves (x : BitVec 128) :
+    VG.X86_64.XBinOp.eval .pshufb x 0x08090a0b0c0d0e0f0001020304050607#128 = swap (reverseBytesQuad32 x) := by
+  simp only [VG.X86_64.XBinOp.eval, bytes_eq]
+  apply eq_of_byte_eq
+  intro i hi
+  rw [byte_ofBytes _ hi, byte_swap _ hi, byte_reverseBytes _ (Nat.mod_lt _ (by decide))]
+  interval_cases i <;> rfl
+
+/-- It takes the register back to the counter block. -/
+theorem pshufb_swap (q : Quad32) :
+    VG.X86_64.XBinOp.eval .pshufb (swap q) 0x08090a0b0c0d0e0f0001020304050607#128 = reverseBytesQuad32 q := by
+  rw [pshufb_halves, reverseBytes_swap, swap_swap]
+
+/-- Adding one to that doubleword counts the block up, modulo 2³². -/
+theorem paddd_swap (q : Quad32) :
+    VG.X86_64.XBinOp.eval .paddd (swap q) 0x10000000000000000#128 = swap (inc32 q 1) := by
+  change ofLanes32 (fun i => lane32 (swap q) i + lane32 0x10000000000000000#128 i) = _
+  refine Eq.trans ?_ (ofLanes32_lane32 _)
+  apply ofLanes32_ext
+  intro i hi
+  have c0 : lane32 0x10000000000000000#128 0 = 0#32 := by decide
+  have c1 : lane32 0x10000000000000000#128 1 = 0#32 := by decide
+  have c2 : lane32 0x10000000000000000#128 2 = 1#32 := by decide
+  have c3 : lane32 0x10000000000000000#128 3 = 0#32 := by decide
+  rw [lane32_swap _ hi, lane32_swap _ hi]
+  interval_cases i
+  · rw [c0, BitVec.add_zero]; exact (lane32_inc32 q 1 (by omega) (by omega)).symm
+  · rw [c1, BitVec.add_zero]; exact (lane32_inc32 q 1 (by omega) (by omega)).symm
+  · rw [c2, show (2 + 2) % 4 = 0 by rfl, lane32_inc32_zero]
+  · rw [c3, BitVec.add_zero]; exact (lane32_inc32 q 1 (by omega) (by omega)).symm
 
 end rind.x86_64.vaes
 
