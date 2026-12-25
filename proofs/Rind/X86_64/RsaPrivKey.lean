@@ -1796,17 +1796,20 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
     rw [List.take_zero, List.nil_append, zero_add, hl] at this
     rw [s7_post2, this, hsplit, hb4, hb6]
     simp only [List.append_assoc]
+  have hrep : ∀ k : Usize, (Array.repeat k 0#u8).val.length = k.val := fun k => by
+    rw [Array.repeat_val, List.length_replicate]
+  have hk256 : 8 * w ≤ 256 := by omega
   refine ⟨hpl, ?_, ?_, ?_, ?_, ?_⟩
   · rw [show 2 * w = min (2 * w) (6 * w) by omega, ← List.take_take, hpre, List.append_assoc,
       List.append_assoc, List.take_left' hn]
   · rw [hnb2]
-    exact stored_bytes _ s2 _ _ (hs2l.trans (hnb1.trans hkb')) (by simp; omega)
+    exact stored_bytes _ s2 _ _ (hs2l.trans (hnb1.trans hkb')) (hk512.trans_eq (hrep 512#usize).symm)
       (by rw [hs2v, hxc, hxv, hnb1, hkb', Nat.mod_eq_of_lt (lt_256_octetLen _)])
   · rw [hpb2]
-    exact stored_bytes _ s4 _ _ (hs4l.trans (hpb1.trans hi6v)) (by simp; omega)
+    exact stored_bytes _ s4 _ _ (hs4l.trans (hpb1.trans hi6v)) (hk256.trans_eq (hrep 256#usize).symm)
       (by rw [hs4v, hyc, hyv, hpb1, hi6v, h256, Nat.mod_eq_of_lt hP])
   · rw [hqb2]
-    exact stored_bytes _ s6 _ _ (hs6l.trans (hqb1.trans hi6v)) (by simp; omega)
+    exact stored_bytes _ s6 _ _ (hs6l.trans (hqb1.trans hi6v)) (hk256.trans_eq (hrep 256#usize).symm)
       (by rw [hs6v, hzc, hzv, hqb1, hi6v, h256, Nat.mod_eq_of_lt hQ])
   · exact ⟨n.val, nm.val, s13.val, s16.val, hpre, rfl, hn, hnm, hs13l, hs16l, hNo, htop,
       hb1t, hP, hQ, hnmv, by rw [hs13v, hpiv, hyv, hyu, hpw], by rw [hs16v, hpi1v, hzv, hzu, hqw]⟩

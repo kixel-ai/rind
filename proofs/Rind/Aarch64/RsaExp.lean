@@ -337,9 +337,7 @@ theorem posint_mont_exp_in_spec (gather : MontGather N) (self one e n : PosInt N
     obtain ⟨_, htop, _⟩ := ho
     unfold PosInt.as_words_with_len_of
     step with core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := n.used } tb
-      (by simp only; omega) as ⟨p, _, hsl, hb⟩
-    obtain ⟨s, back⟩ := p
-    dsimp only at *
+      (by simp only; omega) as ⟨s, back, _, hsl, hb⟩
     step as ⟨a, hav, hal⟩
     step as ⟨s', hs'⟩
     subst s'
@@ -348,9 +346,7 @@ theorem posint_mont_exp_in_spec (gather : MontGather N) (self one e n : PosInt N
       simp only [Slice.length, hb, List.length_setSlice!]; exact hv
     step with core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
       { start := n.used, «end» := k2 } (back a) (by simp only [UScalar.le_equiv]; omega)
-      (by simp only; omega) as ⟨p1, _, hs1l, hb'⟩
-    obtain ⟨s1, back1⟩ := p1
-    dsimp only at *
+      (by simp only; omega) as ⟨s1, back1, _, hs1l, hb'⟩
     step as ⟨b, hbv, hbl⟩
     step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU64 s1 b
       (by rw [hs1l, hbl]; omega) as ⟨s2, hs2⟩
