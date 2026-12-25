@@ -38,7 +38,7 @@ Still standing (maintainer, 2026-11-09, 2026-11-29 and 2026-12-02):
 
 The plan:
 
-- **`release-checks.yml`** (`workflow_call` with `ref`, plus `workflow_dispatch` for a commit already on `main` or `stable`) calls [`nightly.yml`](/.github/workflows/nightly.yml)'s gating suites, passing each its `ref` and `runner` inputs, with `prove` in `mode: strict`, and ends in one `release-gate` result that fails unless every job succeeded. A push to `quest-queue/stable/candidate` runs it. Alert on a failed dispatch; a candidate's failure stays on its PR.
+- **`release-checks.yml`** (`workflow_call` with `ref`, plus `workflow_dispatch` for a commit already on `main` or `stable`) calls each of [`nightly.yml`](/.github/workflows/nightly.yml)'s gating suite workflows directly (`build.yml`, `check.yml`, `lints.yml`, `prove.yml`, `regenerate.yml`, `sanitizers.yml` — not through `nightly.yml`), passing each its `ref` and `runner` inputs plus `tier: full` (their `workflow_call` default) on `build.yml` and `sanitizers.yml` so release checks run every leg, with `prove` in `mode: strict`, and ends in one `release-gate` result that fails unless every job succeeded. A push to `quest-queue/stable/candidate` runs it. Alert on a failed dispatch; a candidate's failure stays on its PR.
 - **Extra checks by candidate**:
   - A promotion fails when its preview names another `stable` tip or latest release.
   - It fails when its preview raises `rind` to the minor version [bench-report-refresh](/quest/m5/bench-report-refresh.md) still names, since that quest moves on to the next minor only once its refresh lands.

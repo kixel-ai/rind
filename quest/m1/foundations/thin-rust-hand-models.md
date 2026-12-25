@@ -83,11 +83,13 @@ Decided 2026-12-25 (maintainer): ✅ retire `KemModel` and `XWingModel` now, wit
 
 ### Remains
 
+- **Update (2026-12-24):** `KemModel`, `XWingModel` and `SlhDsaGlue` are retired, so this quest can close. `PosInt.mod_inverse` is owned by [revert-unaudited-fork-and-peephole](/quest/m1/foundations/revert-unaudited-fork-and-peephole.md).
 - `Mcu/WordCast`'s `words` models a raw pointer cast as a load of each word. It holds the 32-bit half of the portable AES-GCM rows at `?` too, since `AeadDispatch` reaches every AEAD's Rust. Have Aeneas translate the load, or keep the other AEADs out of what the AES-GCM theorems state.
 - Most other models still unrun reach assembly, which Lean only declares, so running them needs an executable model of each routine.
 
 ## Related
 
 - [Retire Rust SIMD intrinsic models and enforce asm-only low SIMD](/quest/m1/foundations/simd-to-asm/README.md) - replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Neon.lean`, and the SIMD kernel hand-models
-- [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - tracks the upstream Aeneas issues that retire the remaining non-computing API wrappers
-- [Quarantine Rind's proof foundations under proofs/Foundations/](/quest/m1/foundations/quarantine-layout.md) - quarantines any remaining models under `proofs/Foundations/RustModels/`
+- [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - tracks the upstream Aeneas issues that retire remaining unavoidable wrappers
+- [Revert MulP521 peephole and s2n-bignum ML-KEM fork edits, and translate PosInt::mod_inverse](/quest/m1/foundations/revert-unaudited-fork-and-peephole.md) - retires `PosInt.mod_inverse` from `COMPUTING_HAND_MODELS`
+- [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - retires ~6,500 LOC of non-computing dispatch/wrapper hand-models in `m1`
