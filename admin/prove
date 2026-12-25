@@ -5879,7 +5879,7 @@ for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispat
 done
 # P-256 and P-384 take VG's routines as hypotheses (`RunsP256Vg`, `RunsP384Vg`)
 # that `Rind.Aarch64.VgCurveAudit` proves, so these modules import no VG proof.
-# P-521's signing proves its nonce generator, which x86_64's takes as a hypothesis.
+# P-521's signing takes SHA-512's contract, where x86_64's takes HMAC's.
 for file in P256Agree P256 P256Ecdsa P384Keygen P384Ecdsa P384Signature P521Signature; do
     sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e '/^\/- BEGIN aarch64$/d; /^END aarch64 -\/$/d' \
         -e 's/^\( *\)-- aarch64: /\1/' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
