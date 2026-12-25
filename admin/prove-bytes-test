@@ -189,7 +189,8 @@ class CallDescTests(unittest.TestCase):
             with self.subTest(refused=new):
                 self.assertIn(old, source)
                 with self.assertRaisesRegex(ValueError, "unsupported (Rust wrapper binding|calling convention|signature|statics)|"
-                                            "does not return|must return|is `nostack`, but its routine uses the stack"):
+                                            "does not return|must return|is `nostack`, but its routine uses the stack|"
+                                            "expected a byte slice|is no binding form the generator reads"):
                     describe(source.replace(old, new, 1))
         for old, new, line in changed:
             with self.subTest(changed=new):
@@ -649,6 +650,40 @@ class CallDescTests(unittest.TestCase):
              'in("rdx") blocks.as_ptr(),\n            in("rsi") table.as_ptr()', "(.rdx, .ref (bytes blocks)), (.rsi,"),
             ('            out("r9") _,\n', "", "clobbers := [.r11, .rax, .rcx]"),
         ])
+
+        count = 'inout("rdx") blocks.len() / 64 => _,'
+        check("sha256.rs", "shaextCompress", refused=[
+            ("blocks: &[u8]", "blocks: &[u32]"),
+            ("state: &mut [u32; 8]", "state: &[u32; 8]"),
+            ("_token: super::cpu::HaveSha256", "_token: ()"),
+            (count, 'inout("rdx") state.len() / 64 => _,'),
+            (count, 'inout("rdx") blocks.len() / 0 => _,'),
+            (count, 'inout("rdx") blocks.len() / 64 => _,\n            in("r8") blocks.len(),'),
+            (count, ""),
+            # The model has no opmask register, so no block may change one.
+            ('out("xmm15") _,', 'out("xmm15") _,\n            out("k1") _,'),
+            ("options(att_syntax, nostack)", "options(att_syntax, nostack, readonly)"),
+            # A static that may change, or that another file declares.
+            ("static K: Aligned", "static mut K: Aligned"),
+            ('in("rcx") K.0.as_ptr()', 'in("rcx") super::K.0.as_ptr()'),
+        ], changed=[
+            (count, 'inout("rdx") blocks.len() / 128 => _,', "(BitVec.ofNat 64 (blocks.length / 128))"),
+            (count, 'inout("rdx") blocks.len() => _,', "(BitVec.ofNat 64 blocks.length)"),
+            (count, 'in("rdx") blocks.len() / 64,', "clobbers := [.rsi]"),
+            # A block changes the vector registers it lists, not all sixteen or none.
+            ('out("xmm15") _,', "", ".mm13, .mm14]"),
+            ('in("rcx") K.0.as_ptr()', 'in("rcx") K256.0.as_ptr()', "(kraken.Sha256Shaext.K256.flatMap BitVec.toLEBytes) 64)"),
+            ("#[repr(C, align(16))]\nstruct Aligned", "#[repr(C, align(32))]\nstruct Aligned",
+             "(kraken.Sha256Shaext.K.flatMap BitVec.toLEBytes) 32)"),
+        ])
+        # What the function asserts is a premise of the rule, and only that.
+        hol = self.bindings["hol"]
+        bound = self.bindings["inline_blocks"](hol, "x86_64")["shaextCompress"][2].premises
+        self.assertEqual(bound, ["(_ : blocks.length % 64 = 0)"])
+        # Only a release listing says what a static holds.
+        block = hol["Wrapper"]("x86_64", "rind::low::x86_64::sha256::sha256_compress_blocks_shaext", inline=True)
+        with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
+            self.bindings["inline_call"](block)
 
         check("ghash.rs", "hashBlocks", refused=[
             ("xi: &mut [u8; 16], powers: &[[u8; 16]; 8]", "xi: &[u8; 16], powers: &[[u8; 16]; 8]"),

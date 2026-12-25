@@ -275,7 +275,7 @@ restated as a work list:
    `CallDesc` entries take their meaning from `Rind/CallDesc.lean`,
    `Rind/CallBuffers.lean`, `Rind/Aarch64/Machine.lean`,
    `Rind/Aarch64/Aapcs64.lean`, `Rind/X86_64/SysV.lean` and
-   `Rind/X86_64/Kraken/Call.lean`: check that these
+   `Rind/X86_64/Kraken/{Call,Block}.lean`: check that these
    assume only what Rust guarantees and keep all that Rust relies on.
    `admin/aarch64-words` compares the words in `Rind/Aarch64/Release/`, which the
    aarch64 entries name, with the release build, and `admin/kraken-objects` the

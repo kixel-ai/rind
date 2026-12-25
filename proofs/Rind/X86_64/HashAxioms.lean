@@ -16,8 +16,9 @@ open rind.x86_64
 
 /-!
 The axioms the SHA-1, SHA-256, HMAC, and digest API theorems rest on, beyond
-Lean's own. The generated axioms for SHA extensions and AVX2 come
-from rind's HOL Light proofs. The scalar, SSSE3 and AVX SHA-256 axioms
+Lean's own. The generated axioms for the SHA extensions' finish and AVX2 come
+from rind's HOL Light proofs, and `Sha256ShaextBridge` runs the release's compression for the
+SHA extensions on Kraken through its calling rule alone. The scalar, SSSE3 and AVX SHA-256 axioms
 come from `Sha2Proof`. `admin/apple-bytes` checks the Apple copies. `Axioms` pins the theorems over every HMAC
 algorithm, which rest on SHA-512's. A change here is a change to the trust base.
 -/
@@ -35,8 +36,8 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  sha256_block_data_order_avx_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
+ sha256_finish_shaext_generated,
+ sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #print axioms sha256_hash
 
@@ -69,8 +70,8 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  sha256_block_data_order_avx_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
+ sha256_finish_shaext_generated,
+ sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #print axioms hmac_sha256_sign
 
@@ -100,15 +101,15 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  rind.x86_64.sha256_block_data_order_avx_spec_generated,
  rind.x86_64.sha256_block_data_order_nohw_spec_generated,
  rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
- rind.x86_64.sha256_compress_blocks_shaext_generated,
- rind.x86_64.sha256_finish_shaext_generated] -/
+ rind.x86_64.sha256_finish_shaext_generated,
+ rind.x86_64.sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #check_witness hmac_start_spec using witness.hmacStart with [rind.x86_64.sha256_block_data_order_avx2_generated,
  rind.x86_64.sha256_block_data_order_avx_spec_generated,
  rind.x86_64.sha256_block_data_order_nohw_spec_generated,
  rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
- rind.x86_64.sha256_compress_blocks_shaext_generated,
- rind.x86_64.sha256_finish_shaext_generated]
+ rind.x86_64.sha256_finish_shaext_generated,
+ rind.x86_64.sysv_x86_64_call.sha256shaext]
 
 /-- info: 'rind.x86_64.hmac_start_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -124,15 +125,15 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  rind.x86_64.sha256_block_data_order_avx_spec_generated,
  rind.x86_64.sha256_block_data_order_nohw_spec_generated,
  rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
- rind.x86_64.sha256_compress_blocks_shaext_generated,
- rind.x86_64.sha256_finish_shaext_generated] -/
+ rind.x86_64.sha256_finish_shaext_generated,
+ rind.x86_64.sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #check_witness hmac_update_spec using witness.hmacUpdate with [rind.x86_64.sha256_block_data_order_avx2_generated,
  rind.x86_64.sha256_block_data_order_avx_spec_generated,
  rind.x86_64.sha256_block_data_order_nohw_spec_generated,
  rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
- rind.x86_64.sha256_compress_blocks_shaext_generated,
- rind.x86_64.sha256_finish_shaext_generated]
+ rind.x86_64.sha256_finish_shaext_generated,
+ rind.x86_64.sysv_x86_64_call.sha256shaext]
 
 /-- info: 'rind.x86_64.hmac_update_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -148,15 +149,15 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  rind.x86_64.sha256_block_data_order_avx_spec_generated,
  rind.x86_64.sha256_block_data_order_nohw_spec_generated,
  rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
- rind.x86_64.sha256_compress_blocks_shaext_generated,
- rind.x86_64.sha256_finish_shaext_generated] -/
+ rind.x86_64.sha256_finish_shaext_generated,
+ rind.x86_64.sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #check_witness hmac_finish_spec using witness.hmacFinish with [rind.x86_64.sha256_block_data_order_avx2_generated,
  rind.x86_64.sha256_block_data_order_avx_spec_generated,
  rind.x86_64.sha256_block_data_order_nohw_spec_generated,
  rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
- rind.x86_64.sha256_compress_blocks_shaext_generated,
- rind.x86_64.sha256_finish_shaext_generated]
+ rind.x86_64.sha256_finish_shaext_generated,
+ rind.x86_64.sysv_x86_64_call.sha256shaext]
 
 /-- info: 'rind.x86_64.hmac_finish_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -175,9 +176,9 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  sha256_block_data_order_avx_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
- sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sysv_x86_64_call.sha1] -/
+ sysv_x86_64_call.sha1,
+ sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #print axioms digest_spec
 
@@ -202,9 +203,9 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  sha256_block_data_order_avx_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
- sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sysv_x86_64_call.sha1] -/
+ sysv_x86_64_call.sha1,
+ sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #print axioms digest_ctx_update_spec
 
@@ -221,9 +222,9 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  sha256_block_data_order_avx_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
- sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sysv_x86_64_call.sha1] -/
+ sysv_x86_64_call.sha1,
+ sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #print axioms digest_ctx_finish_spec
 
