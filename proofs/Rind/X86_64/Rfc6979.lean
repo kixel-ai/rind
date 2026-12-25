@@ -159,4 +159,25 @@ theorem drbg_sha384 (h : RunsHmac512) :
 -- armv7:         mid.sha2.Sha512State.hmac_sha384, low.generic.hmac_vg.sha384, h.2.1, core.option.Option.map]))
 -- armv7:     (by decide) sha384_zeroed _ (by decide)
 
+/-- `Digest::zeroed` for SHA-512. -/
+private theorem sha512_zeroed :
+    ∃ d, high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.zeroed_output = ok d :=
+  ⟨⟨.SHA512, Array.repeat 64#usize 0#u8⟩, by
+    simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.ALGORITHM,
+      high.digest.SHA512, high.digest.Digest.zeroed]⟩
+
+/-- P-521's nonce generator, over SHA-512. -/
+-- BEGIN x86_64
+theorem drbg_sha512 (h : RunsHmac512) :
+    Drbg high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State 66#usize :=
+  drbg_spec (sha512_hashSpec h.sha512) (key_sha512_spec h) (by decide) sha512_zeroed _ (by decide)
+-- END x86_64
+-- armv7: theorem drbg_sha512 (h : RunsSha512) :
+-- armv7:     Drbg high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State 66#usize :=
+-- armv7:   drbg_spec (sha512_hashSpec h)
+-- armv7:     (fun k hk hk32 => hmac_key_fallback_spec (sha512_hashSpec h) k hk hk32 (by
+-- armv7:       simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states,
+-- armv7:         mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, h.2.1, core.option.Option.map]))
+-- armv7:     (by decide) sha512_zeroed _ (by decide)
+
 end rind.x86_64
