@@ -318,9 +318,6 @@ theorem parse_pq_result : hypotheses_of% constructors.parse_pq_result :=
 
 theorem derive_mlkem_result (h : Runs) (h3 : RunsSha3) : hypotheses_of% constructors.derive_mlkem_result :=
   ⟨ml512, emptyBytes, h, kem.simd h3, h3, .ML_KEM_512,
-    -- BEGIN x86_64
-    (fun hx => by cases hx),
-    -- END x86_64
     kem.hkc, kem.hvc, .MlKem512, .MlKem512, rfl, rfl, trivial⟩
 
 theorem mlkem_encap_result (h : Runs) (h3 : RunsSha3) (hf : getrandom.Returns 32#usize) :
@@ -328,9 +325,6 @@ theorem mlkem_encap_result (h : Runs) (h3 : RunsSha3) (hf : getrandom.Returns 32
   obtain ⟨key, _, hd, _⟩ := kem.key512
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
   exact ⟨_, ml512, h, kem.simd h3, h3, .ML_KEM_512,
-    -- BEGIN x86_64
-    (fun hx => by cases hx),
-    -- END x86_64
     kem.hvc, key.public, .ml512 _, _, hd.public, r, out, getrandom.fill_length hr, hr, trivial⟩
 
 private theorem zeros_length (n : Usize) : (Array.repeat n 0#u8).to_slice.length = n.val := by
@@ -338,30 +332,16 @@ private theorem zeros_length (n : Usize) : (Array.repeat n 0#u8).to_slice.length
 
 theorem mlkemKeys (h : Runs) (h3 : RunsSha3) : hypotheses_of% constructors.mlkem_keys_panic_free :=
   ⟨ml512, emptyBytes, h, kem.simd h3, h3, .ML_KEM_512,
-    -- BEGIN x86_64
-    (fun hx => by cases hx),
-    -- END x86_64
     kem.hkc, kem.hvc, .MlKem512, .MlKem512, rfl, trivial⟩
 
 theorem mlkem_decap_result (h : Runs) (h3 : RunsSha3) : hypotheses_of% constructors.mlkem_decap_result := by
   obtain ⟨key, d, hd, _⟩ := kem.key512
   exact ⟨ciphertext, _, h, kem.simd h3, h3, .ML_KEM_512,
-    -- BEGIN x86_64
-    (fun hx => by cases hx),
-    -- END x86_64
     kem.hkc, key, .ml512 _, mlPub key, d, hd, zeros_length 768#usize, trivial⟩
 
 theorem mlkem_decap_panic_free (h : Runs) (h3 : RunsSha3) : hypotheses_of% constructors.mlkem_decap_panic_free := by
-  obtain ⟨b, r, _, hs, _, ps,
-    -- BEGIN x86_64
-    h8x,
-    -- END x86_64
-    hv, sk, handle, pub, d, hk, _⟩ := mlkem_decap_result h h3
-  exact ⟨b, r, h, hs, h3, ps,
-    -- BEGIN x86_64
-    h8x,
-    -- END x86_64
-    hv, sk, handle, pub, d, hk, trivial⟩
+  obtain ⟨b, r, _, hs, _, ps, hv, sk, handle, pub, d, hk, _⟩ := mlkem_decap_result h h3
+  exact ⟨b, r, h, hs, h3, ps, hv, sk, handle, pub, d, hk, trivial⟩
 
 /-! Recover the shared setup inputs from the original operation's premises.
 Decapsulation succeeds for this key and wire. For encapsulation we can prove
@@ -383,7 +363,6 @@ theorem recipient_result (h : Runs)
   obtain ⟨key, d, hd, halts⟩ := kem.key512
   obtain ⟨_, hk, sh, ss, rfl, _, hs⟩ := constructors.returned
     (constructors.mlkem_decap (b := ciphertext) h (kem.simd h3) h3 .ML_KEM_512
-      (fun hx => by cases hx)
       kem.hkc key (.ml512 _) (mlPub key) d hd (zeros_length 768#usize) (fun _ _ => halts))
   refine ⟨suite, ml512, ss.toList, emptyBytes, ChaChaKeyHolds, ⟨.MlKem512 key, mlPub key⟩, ciphertext,
     ⟨h.1, h5⟩, .chacha, by decide, ?_, trivial⟩
@@ -409,9 +388,6 @@ theorem sender_result (h : Runs) (h3 : RunsSha3) (h5 : RunsHmac512) (hf : getran
   obtain ⟨key, _, hd, halts⟩ := kem.key512
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
   have hp := constructors.mlkem_encap_result ml512 h (kem.simd h3) h3 .ML_KEM_512
-    -- BEGIN x86_64
-    (fun hx => by cases hx)
-    -- END x86_64
     kem.hvc key.public (.ml512 _) _ hd.public r out (getrandom.fill_length hr) hr
   cases r with
   | Ok =>

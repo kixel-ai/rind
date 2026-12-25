@@ -56,13 +56,6 @@ def hpkeBoxes (d e : Nat) : List Boxed :=
     (["", "ml_kem512", "ml_kem768", "ml_kem1024", "xwing"][tag]?).bind fun kem =>
       if kem = "" then none else some ⟨role ++ kem, half + 8⟩
 
-/-- The `free` of a half with that key, which calls the one in its static table. -/
-def hpkeKey (key ops kem : String) : String :=
-  "<rind::high::hpke::Key<rind::high::kem::" ++ key ++ "<" ++ kem ++ ">, rind::high::hpke::" ++ ops ++ "<" ++ kem ++ ">>>::free"
-def private' : String → String := hpkeKey "DecapsulationKey" "PrivateOps"
-def public' : String → String := hpkeKey "EncapsulationKey" "PublicOps"
-def hpkePrivate : String := "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop"
-
 /-- An HPKE private key under those tags, where `table` are the blocks of each
 certificate's value and `symbol` is the function it certifies. -/
 def hpkeShape (table : String → List Block) (symbol : String → String) (d e : Nat) : Shape where

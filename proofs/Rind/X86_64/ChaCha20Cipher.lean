@@ -1,7 +1,6 @@
 module
 public import Rind.X86_64.VgChaCha20
 public import Rind.X86_64.ChaCha20Generic
-public import Rind.X86_64.LinuxBuild
 import Rind.X86_64.Generated.ChaCha20Ssse3
 import Rind.X86_64.HolBindings
 @[expose] public section
@@ -19,7 +18,7 @@ where it picked none but found SSSE3, aws-lc's `ChaCha20_ctr32_ssse3_4x` from
 from VG's checked executions (`StreamRuns`) through the shared ABI rule, `Rind.X86_64.ChaCha20Generic` HACL*'s loop, and this file `cipher` and the
 API's `apply_keystream`, at every length.
 
-`ChaCha20Ssse3Proof.lean` proves the Linux routine computes RFC 8439
+`ChaCha20Ssse3Proof.lean` proves aws-lc's routine computes RFC 8439
 encryption in place for every nonempty length, including counter wrap.
 It also proves the System V frame and equal branch and address traces.
 `admin/prove` matches the instructions, relocations and aligned table
@@ -30,13 +29,12 @@ extends from 328 bytes below RSP through the eight-byte return address.
 The routine writes only the first 320 bytes of scratch before releasing all
 328. The ABI aligns RSP plus eight to 16 bytes at entry.
 
-The proof is of the `x86_64-unknown-linux-gnu` build's object only. Apple's build assembles its own
-copy, `ChaCha20_ctr32_ssse3_4x.apple.s`, which lacks the entry's `.align 32`,
-so its branches can land at other offsets. The generated theorem and
-`RunsCipher` take `LinuxBuild`, that rind's build assembled the Linux object,
-as a hypothesis, which no axiom states; `cipher_all_spec` and `RunsCipher` take
-it only where `new` picks no VG routine and finds SSSE3, so a CPU that runs
-VG's routines keeps its proof on any OS.
+`admin/prove` checks the `x86_64-unknown-linux-gnu` build's object. Apple's
+build assembles its own copy, `ChaCha20_ctr32_ssse3_4x.apple.s`, in a Mach-O
+section of its own, which keeps the entry 32-byte aligned as on Linux.
+`admin/apple-bytes` checks that it holds the same bytes in any layout, reaches
+the same offsets of both tables, and that they hold the same bytes and are
+aligned at least as far.
 -/
 
 namespace rind.x86_64
@@ -44,18 +42,17 @@ open rind.x86_64.chacha20
 
 /-! ## The dispatch, `ChaCha20::cipher` -/
 
-/-- aws-lc's
-`ChaCha20_ctr32_ssse3_4x`, as `cipher_ssse3_4x` calls it, XORs RFC 8439's
-keystream into a nonempty buffer in place, the block counter wrapping, in
-rind's Linux build: the proof is of that object only. -/
+/-- aws-lc's `ChaCha20_ctr32_ssse3_4x`, as `cipher_ssse3_4x` calls it, XORs
+RFC 8439's keystream into a nonempty buffer in place, the block counter
+wrapping. -/
 @[step]
 theorem chacha20_ctr32_ssse3_4x_spec (t : low.x86_64.cpu.HaveSsse3) (key : Std.Array U32 8#usize)
-    (counter_nonce : Std.Array U32 4#usize) (buffer : Slice U8) (hlinux : LinuxBuild)
+    (counter_nonce : Std.Array U32 4#usize) (buffer : Slice U8)
     (hn : 0 < buffer.length) (hobj : buffer.length < 2 ^ 63) :
     low.x86_64.chacha20.cipher_ssse3_4x t key counter_nonce buffer ⦃ r =>
       bvs r.val = chacha20.encrypt (wordBytes key.val) counter_nonce.val[0]!.bv
         (wordBytes (counter_nonce.val.drop 1)) (bvs buffer.val) ⦄ := by
-  exact WP.spec_mono (chacha20_ctr32_ssse3_4x_generated t key counter_nonce buffer hlinux hobj hn
+  exact WP.spec_mono (chacha20_ctr32_ssse3_4x_generated t key counter_nonce buffer hobj hn
     (length_lt_word buffer)) fun _ h => h.2
 
 /-- `cipher` runs VG's routine where `new` picked one, aws-lc's SSSE3 routine
@@ -123,11 +120,9 @@ theorem cipher_spec_of (c : low.x86_64.chacha20.ChaCha20) (buffer : Slice U8)
 
 /-- `cipher` XORs RFC 8439's keystream into the buffer, for as many blocks as
 remain before the block counter wraps, on whichever routine it picks, and moves
-the counter past them. The SSSE3 routine takes `LinuxBuild`: the proof is of the
-Linux object. -/
+the counter past them. -/
 theorem cipher_all_spec (runs : StreamRuns)
-    (c : low.x86_64.chacha20.ChaCha20) (hlinux : c.vg = none → c.ssse3.isSome → LinuxBuild)
-    (buffer : Slice U8)
+    (c : low.x86_64.chacha20.ChaCha20) (buffer : Slice U8)
     (hl : c.counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
     low.x86_64.chacha20.ChaCha20.cipher c buffer ⦃ c' r =>
       bvs r.val = chacha20.encrypt (wordBytes c.key.val) c.counter_nonce.val[0]!.bv
@@ -137,8 +132,7 @@ theorem cipher_all_spec (runs : StreamRuns)
         ⟨c.counter_nonce.val[0]!.bv + BitVec.ofNat 32 ((buffer.length + 63) / 64)⟩ ⦄ :=
   cipher_spec_of c buffer
     (fun v _ => WP.spec_mono (cipher_vg_spec runs v c.key c.counter_nonce buffer hl) fun _ h => h.2)
-    (fun t hv hs _ => chacha20_ctr32_ssse3_4x_spec t _ _ _ (hlinux hv (by simp [hs])) (by omega)
-      (by omega))
+    (fun t _ _ _ => chacha20_ctr32_ssse3_4x_spec t _ _ _ (by omega) (by omega))
 
 /-- Below the 65-byte accelerated-path threshold, every arm runs HACL*'s rounds.
 The 32-byte Poly1305 key advances counter 0 to 1. -/
@@ -154,34 +148,12 @@ theorem cipher_short_spec (c : low.x86_64.chacha20.ChaCha20) (buffer : Slice U8)
 
 /-! ## The API, `mid::chacha20` -/
 
-/-- rind runs ChaCha20 on this CPU: the entry guard admits the call, the
-CPU-feature checks return, whatever they find, and, where `new` picks no VG
-routine and finds SSSE3, so that `cipher` can run aws-lc's SSSE3 routine, the
-build assembled the Linux object (`LinuxBuild`). A CPU where either VG feature
-check returns a token (AVX2 with BMI2, which they require) needs no such
-premise. None reads an input. -/
+/-- rind runs ChaCha20 on this CPU: the entry guard admits the call, and the
+CPU-feature checks that pick its routine return, whatever they find. None reads
+an input. -/
 def RunsCipher : Prop :=
-  (∃ e, low.entry.Entry.new_secret = ok e) ∧
-  ∃ a b s, low.x86_64.cpu.HaveAvx512Vl.check = ok a ∧ low.x86_64.cpu.HaveAvx2.check = ok b ∧
-    low.x86_64.cpu.HaveSsse3.check = ok s ∧ (¬ (a.isSome ∨ b.isSome) → s.isSome → LinuxBuild)
-
-/-- The entry guard admits a call, and the CPU-feature checks that pick
-ChaCha20's routine return, whatever they find: `RunsCipher` on any build. -/
-def CipherChecks : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧ (∃ a, low.x86_64.cpu.HaveAvx512Vl.check = ok a) ∧
   (∃ b, low.x86_64.cpu.HaveAvx2.check = ok b) ∧ ∃ s, low.x86_64.cpu.HaveSsse3.check = ok s
-
-/-- On Linux, whichever routine runs. -/
-theorem RunsCipher.linux : CipherChecks → LinuxBuild → RunsCipher
-  | ⟨he, ⟨a, ha⟩, ⟨b, hb⟩, s, hs⟩, hl => ⟨he, a, b, s, ha, hb, hs, fun _ _ => hl⟩
-
-/-- On any build where the CPU has AVX2, which picks a VG routine. -/
-theorem RunsCipher.avx2 : CipherChecks → (∃ t, low.x86_64.cpu.HaveAvx2.check = ok (some t)) → RunsCipher
-  | ⟨he, ⟨a, ha⟩, _, s, hs⟩, ⟨t, ht⟩ => ⟨he, a, some t, s, ha, ht, hs, by simp⟩
-
-/-- On any build where the CPU lacks SSSE3. -/
-theorem RunsCipher.no_ssse3 : CipherChecks → low.x86_64.cpu.HaveSsse3.check = ok none → RunsCipher
-  | ⟨he, ⟨a, ha⟩, ⟨b, hb⟩, _⟩, hs => ⟨he, a, b, none, ha, hb, hs, by simp⟩
 
 /-- ChaCha20: RFC 8439's encryption of the buffer under the key, the block
 counter, and the nonce, if the counter covers it before it wraps; otherwise
@@ -190,8 +162,7 @@ theorem apply_keystream_spec (runs : StreamRuns) (he : ∃ e, low.entry.Entry.ne
     (va : Option low.x86_64.cpu.HaveAvx512Vl) (vb : Option low.x86_64.cpu.HaveAvx2)
     (vs : Option low.x86_64.cpu.HaveSsse3) (ha : low.x86_64.cpu.HaveAvx512Vl.check = ok va)
     (hb : low.x86_64.cpu.HaveAvx2.check = ok vb) (hs : low.x86_64.cpu.HaveSsse3.check = ok vs)
-    (hlinux : ¬ (va.isSome ∨ vb.isSome) → vs.isSome → LinuxBuild) (k : mid.chacha20.ChaCha20)
-    (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
+    (k : mid.chacha20.ChaCha20) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
     k.apply_keystream nonce counter inout ⦃ r inout' =>
       if counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
         r = .Ok () ∧
@@ -215,15 +186,7 @@ theorem apply_keystream_spec (runs : StreamRuns) (he : ∃ e, low.entry.Entry.ne
       have hcv : cc.counter_nonce.val[0]!.val = counter.val := by
         have := congrArg BitVec.toNat hcn0
         simpa only [UScalar.bv_toNat] using this
-      have hsc : cc.ssse3.isSome → vs.isSome := by
-        rw [‹cc.ssse3 = vs›]
-        exact id
-      have hvg : cc.vg = none → ¬ (va.isSome ∨ vb.isSome) := by
-        intro hv h
-        have := cc_post2.mpr h
-        simp [hv] at this
-      step with cipher_all_spec runs cc (fun hv hs' => hlinux (hvg hv) (hsc hs')) inout
-        (by rw [hcv]; exact hc) as ⟨c', inout1, h1, _⟩
+      step with cipher_all_spec runs cc inout (by rw [hcv]; exact hc) as ⟨c', inout1, h1, _⟩
       step*
     · subst r_post
       simp_all
@@ -232,10 +195,7 @@ theorem apply_keystream_spec (runs : StreamRuns) (he : ∃ e, low.entry.Entry.ne
 
 /-- ChaCha20 on any x86_64 CPU: RFC 8439's encryption of the buffer under the
 key, the block counter, and the nonce, if the counter covers it before it
-wraps; otherwise `WrongLength`, with the buffer unchanged. Where `new` picks no
-VG routine and finds SSSE3, this holds of rind's `x86_64-unknown-linux-gnu`
-build (`LinuxBuild`); an x86_64 Mac's SSSE3 routine is Apple's copy, which no
-proof covers. -/
+wraps; otherwise `WrongLength`, with the buffer unchanged. -/
 theorem chacha20_apply_keystream_of_runs (runs : StreamRuns) (h : RunsCipher) (k : mid.chacha20.ChaCha20)
     (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
     k.apply_keystream nonce counter inout ⦃ r inout' =>
@@ -243,7 +203,7 @@ theorem chacha20_apply_keystream_of_runs (runs : StreamRuns) (h : RunsCipher) (k
         r = .Ok () ∧
           bvs inout'.val = chacha20.encrypt (bvs k.key.val) counter.bv (bvs nonce.val) (bvs inout.val)
       else r = .Err .WrongLength ∧ inout' = inout ⦄ :=
-  let ⟨he, a, b, s, ha, hb, hs, hlinux⟩ := h
-  apply_keystream_spec runs he a b s ha hb hs hlinux k nonce counter inout
+  let ⟨he, ⟨a, ha⟩, ⟨b, hb⟩, s, hs⟩ := h
+  apply_keystream_spec runs he a b s ha hb hs k nonce counter inout
 
 end rind.x86_64

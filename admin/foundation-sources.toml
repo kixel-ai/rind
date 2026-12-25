@@ -115,6 +115,28 @@
 ]
 "Rind.Exec.Sha3:rind.spec.xorAt" = "FIPS 202, section 4, Algorithm 8 step 6"
 "Rind.Spec:rind.spec.leNat" = "RFC 7748, section 5, decodeLittleEndian"
+"Rind.XWing:rind.spec.xwing.Expanded" = "https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem/blob/984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/draft-connolly-cfrg-xwing-kem.md#L309-L314"
+"Rind.XWing:rind.spec.xwing.bytesLE" = "RFC 7748, section 5, encodeUCoordinate"
+"Rind.XWing:rind.spec.xwing.combiner" = "https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem/blob/984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/draft-connolly-cfrg-xwing-kem.md#L355-L362"
+"Rind.XWing:rind.spec.xwing.decapsulate" = "https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem/blob/984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/draft-connolly-cfrg-xwing-kem.md#L431-L437"
+"Rind.XWing:rind.spec.xwing.encapsulateChecked" = "https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem/blob/984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/draft-connolly-cfrg-xwing-kem.md#L408-L417"
+"Rind.XWing:rind.spec.xwing.encapsulateDerand" = [
+  "https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem/blob/984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/draft-connolly-cfrg-xwing-kem.md#L408-L417",
+  "https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem/blob/984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/draft-connolly-cfrg-xwing-kem.md#L260-L261",
+]
+"Rind.XWing:rind.spec.xwing.expandDecapsulationKey" = "https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem/blob/984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/draft-connolly-cfrg-xwing-kem.md#L309-L314"
+"Rind.XWing:rind.spec.xwing.expanded" = "https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem/blob/984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/draft-connolly-cfrg-xwing-kem.md#L310"
+"Rind.XWing:rind.spec.xwing.label" = "https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem/blob/984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/draft-connolly-cfrg-xwing-kem.md#L365-L374"
+"Rind.XWing:rind.spec.xwing.numLE" = "RFC 7748, section 5, decodeLittleEndian"
+"Rind.XWing:rind.spec.xwing.publicKey" = "https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem/blob/984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/draft-connolly-cfrg-xwing-kem.md#L335-L337"
+"Rind.XWing:rind.spec.xwing.x25519" = [
+  "https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem/blob/984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/draft-connolly-cfrg-xwing-kem.md#L265-L267",
+  "RFC 7748, section 5, the X25519 function",
+]
+"Rind.XWing:rind.spec.xwing.x25519Base" = [
+  "https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem/blob/984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/draft-connolly-cfrg-xwing-kem.md#L268-L272",
+  "RFC 7748, section 6.1, X25519(a, 9)",
+]
 
 [routine-contract]
 "Rind.*.Blockwise:rind.*.bv" = "own: the translation's bytes as the specs' bytes, the same bits"
@@ -480,7 +502,6 @@
 "Rind.Core:core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L2889-L2893"
 "Rind.Core:core.option.Option.Insts.CoreOpsTry_traitTry.branch" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L2875-L2880"
 "Rind.Core:core.option.Option.and_then" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L1539-L1547"
-"Rind.Core:core.option.Option.as_deref_mut.match_1" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L1412-L1417"
 "Rind.Core:core.option.OptionShared0T.copied" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L2135-L2145"
 "Rind.Core:core.result.Result.map" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/result.rs#L832-L840"
 "Rind.Core:core.result.Result.ok" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/result.rs#L709-L718"

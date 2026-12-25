@@ -474,7 +474,9 @@
   partial-block paths share a byte loop. `RindIsa/Proven.lean` registers
   the graph for the release-object check and instruction cosimulation.
   The object check covers the 2,516 bytes of code, five relocations, and
-  the alignment and used bytes of ZERO and ROT16.
+  the alignment and used bytes of ZERO and ROT16. `admin/apple-bytes`
+  checks that Apple's copy, whose own Mach-O section keeps the 32-byte
+  entry alignment, holds the same bytes and aligns both tables as far.
 
   `ChaCha20Ssse3Core.lean` proves the common path from four initial
   states through the ten double rounds, feed-forward, transpose, and
