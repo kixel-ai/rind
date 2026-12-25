@@ -204,7 +204,7 @@ holds, and, if `decode`, decodes its encapsulation key when `SampleNTT`
 finishes on each of the matrix's inputs, diverging without failing or panicking
 otherwise; if `¬ decode`, the key holds no decoded form and returns
 unconditionally. -/
-theorem decode_any_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
+theorem decode_any_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (dk : DkBytes ps) (decode : Bool) :
     ((decode = true → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (slice (slice (toVec _ dk.val (dk_length ps dk)) (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32 ‖
@@ -300,7 +300,7 @@ theorem decode_any_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Pr
     · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
       exact (WP.spec_ok _).2 ⟨hB, hE, hh, rfl, rfl⟩
     · simp only [↓reduceIte]
-      step with (decoded_new_spec hv h ps h8x P hP (Std.Array.from (n := ekU ps) ek.val hekl')).1
+      step with (decoded_new_spec hv h ps P hP (Std.Array.from (n := ekU ps) ek.val hekl')).1
         (by rw [hE]; exact hH rfl) as ⟨D, hD⟩
       exact ⟨hB, hE, hh, D, rfl, hE ▸ hD⟩
   · intro hdec hn
@@ -339,13 +339,13 @@ theorem decode_any_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Pr
         slice (toVec _ dk.val hdl) (384 * k ps) (384 * k ps + 32) := by
       rw [slice_toVec]
       exact toVec_congr _ _ _ _ _ (by rw [Std.Array.from_val, hekv])
-    step with (decoded_new_spec hv h ps h8x P hP (Std.Array.from (n := ekU ps) ek.val hekl')).2
+    step with (decoded_new_spec hv h ps P hP (Std.Array.from (n := ekU ps) ek.val hekl')).2
       (by rw [hE]; exact hn)
 
 /-- `DecapKey::decode` with its decoded form splits `dk` into its fields,
 and decodes its encapsulation key when `SampleNTT` finishes on each of
 the matrix's inputs, diverging without failing or panicking otherwise. -/
-theorem decode_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
+theorem decode_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (dk : DkBytes ps) :
     ((∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (slice (slice (toVec _ dk.val (dk_length ps dk)) (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32 ‖
@@ -363,12 +363,12 @@ theorem decode_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes
         Halts (slice (slice (toVec _ dk.val (dk_length ps dk)) (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32 ‖
           #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
       mid.mlkem.DecapKey.decode P dk true ⦃ _ => False ⦄div) :=
-  ⟨fun hH => WP.spec_mono ((decode_any_spec hv h ps h8x P hP dk true).1 (fun _ => hH)) fun _ hk => hk,
-   (decode_any_spec hv h ps h8x P hP dk true).2 rfl⟩
+  ⟨fun hH => WP.spec_mono ((decode_any_spec hv h ps P hP dk true).1 (fun _ => hH)) fun _ hk => hk,
+   (decode_any_spec hv h ps P hP dk true).2 rfl⟩
 
 /-! ## `DecapKey::from_bytes_mitigated` -/
 
-private theorem from_bytes_mitigated_div (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+private theorem from_bytes_mitigated_div (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
     {X : Type} (P : Params ps X) (hP : IsSet ps P) (dk : DkBytes ps)
     (hkt : Decaps.KeyCheck ps (toVec _ dk.val (dk_length ps dk)) = true)
     (hn : ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
@@ -422,14 +422,14 @@ private theorem from_bytes_mitigated_div (hv : Simd) (h : RunsSha3) (ps : Parame
     have hkf := hkc.mp hbt
     rw [hkt] at hkf
     cases hkf
-  · exact WP.dspec_bind ((decode_spec hv h ps h8x P hP dk).2 hn) (fun _ h => h.elim)
+  · exact WP.dspec_bind ((decode_spec hv h ps P hP dk).2 hn) (fun _ h => h.elim)
 
 /-- `DecapKey::from_bytes_mitigated`, which `DecapKey::from_bytes` runs, is
 FIPS 203's decapsulation input check (`Decaps.KeyCheck`, section 7.3): it
 refuses any key whose hash fails the check before sampling, returns a key
 holding `dk` (`DkHolds`) when the check passes and `SampleNTT` finishes on
 each matrix input, and diverges without failing or panicking otherwise. -/
-theorem from_bytes_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem from_bytes_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
     {X : Type} (P : Params ps X) (hP : IsSet ps P) (dk : DkBytes ps) :
     ((Decaps.KeyCheck ps (toVec _ dk.val (dk_length ps dk)) = true →
         ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
@@ -449,7 +449,7 @@ theorem from_bytes_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
   have hk := k_bounds ps
   have hk4 := kU_le ps
   have hmul : (kU ps).val * (384#usize).val ≤ UScalar.max .Usize := by scalar_tac
-  refine ⟨?_, from_bytes_mitigated_div hv h ps h8x P hP dk⟩
+  refine ⟨?_, from_bytes_mitigated_div hv h ps P hP dk⟩
   intro hH
   unfold mid.mlkem.DecapKey.from_bytes_mitigated
   simp only [hP.dk.as_ref, hP.K, bind_ok]
@@ -497,7 +497,7 @@ theorem from_bytes_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
       cases hc' : Decaps.KeyCheck ps (toVec _ dk.val hdl)
       · exact absurd (hkc.mpr hc') hbf
       · rfl
-    step with (decode_spec hv h ps h8x P hP dk).1 (hH hkt) as ⟨key, hkb, hke, hkh, hks, D, hD, hDE⟩
+    step with (decode_spec hv h ps P hP dk).1 (hH hkt) as ⟨key, hkb, hke, hkh, hks, D, hD, hDE⟩
     refine ⟨hkt, ⟨hkb, hke, fun _ => ?_, fun D' hD' => ?_⟩, by rw [hD]; rfl⟩
     · rw [hkh]
       exact ((decapsKeyCheck_iff ps _).mp hkt).symm
@@ -513,7 +513,7 @@ encapsulation key check on `ek`, or the modulus check on `dkPKE` (`Accepted`)
 before sampling; otherwise it returns a key holding `dk` (`DkHolds`) when
 `SampleNTT` finishes on each matrix input, and diverges without failing or
 panicking otherwise. -/
-theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
+theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (dk : DkBytes ps) :
     ((Accepted ps (toVec _ dk.val (dk_length ps dk)) →
         ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
@@ -577,7 +577,7 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
       exact hne' (hand.mpr ⟨hb.mpr he, hb1.mpr hr⟩)
     · rename_i heq
       obtain ⟨hbt, hb1t⟩ := hand.mp (UScalar.eq_of_val_eq (by simpa using heq))
-      step with (from_bytes_mitigated_fips hv h ps h8x P hP dk).1
+      step with (from_bytes_mitigated_fips hv h ps P hP dk).1
         (fun hkc => hH ⟨hkc, hb.mp hbt, hb1.mp hb1t⟩) as ⟨o, ho⟩
       cases o with
       | none =>
@@ -622,7 +622,7 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x
     split
     · rename_i hne
       exact absurd hand (by simpa using hne)
-    · exact WP.dspec_bind ((from_bytes_mitigated_fips hv h ps h8x P hP dk).2 hacc.1 hn) (fun _ h => h.elim)
+    · exact WP.dspec_bind ((from_bytes_mitigated_fips hv h ps P hP dk).2 hacc.1 hn) (fun _ h => h.elim)
 
 /-! ## pyca/verified-garbage's key pair -/
 
@@ -676,7 +676,7 @@ key's fields, with no decoded form. Otherwise, or where VG's `SampleNTT`
 reaches its bound, rind's arithmetic computes the key, with its decoded form,
 exactly when `SampleNTT` finishes on each matrix input. Otherwise key
 generation diverges without failing or panicking. -/
-theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
+theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
     (P : Params ps X) (hP : IsSet ps P)
     (hvk : ∃ o, mid.mlkem.vg_key_pair P = ok o) (seed : Std.Array U8 64#usize) :
     ((∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
@@ -732,7 +732,7 @@ theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
           apply Vector.toList_inj.mp
           rw [hK2, hdk', toVec_toList, Std.Array.from_val, hs, Std.Array.val_to_slice]
           rfl
-        step with (decode_any_spec hv h _ h8x P hP _ false).1 (by intro hf; cases hf) as ⟨key, hkb, hke, hkh, hks, hkd⟩
+        step with (decode_any_spec hv h _ P hP _ false).1 (by intro hf; cases hf) as ⟨key, hkb, hke, hkh, hks, hkd⟩
         simp only [hP.ek.clone, low.ct.into_public, bind_ok, WP.spec_ok]
         rw [hD] at hkb hke hkh
         obtain ⟨hdk_ek, hc⟩ := keygen_holds_ek _ (slice (toVec 64 seed.val seed.property) 0 32)
@@ -765,7 +765,7 @@ theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
         apply toVec_congr
         rw [Std.Array.from_val, hzv, hs, Std.Array.val_to_slice]
         simp [sub, List.take_of_length_le, hsl]
-      step with (kpke_keygen_fips hv h _ h8x P hP _).1 (by rw [hd]; exact hH) as ⟨ek, dk, hek, hdk, hk⟩
+      step with (kpke_keygen_fips hv h _ P hP _).1 (by rw [hd]; exact hH) as ⟨ek, dk, hek, hdk, hk⟩
       rw [hd] at hek hdk
       refine ⟨hek, ?_, EkHolds.has hk⟩
       apply Vector.toList_inj.mp
@@ -805,7 +805,7 @@ theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
         apply toVec_congr
         rw [Std.Array.from_val, hdv, hs, Std.Array.val_to_slice]
         simp [sub]
-      exact WP.dspec_bind ((kpke_keygen_fips hv h _ h8x P hP _).2 (by rw [hd]; exact hn)) (fun _ h => h.elim)
+      exact WP.dspec_bind ((kpke_keygen_fips hv h _ P hP _).2 (by rw [hd]; exact hn)) (fun _ h => h.elim)
 
 /-! ## The accessors -/
 
@@ -866,7 +866,7 @@ theorem encode_spec (ps : ParameterSet) {X : Type} (P : Params ps X) (hP : IsSet
 encoding `dk`, decoded with its decoded form, which rind's decapsulation then
 reads, when `SampleNTT` finishes on each of the matrix's inputs; otherwise the
 decoding diverges without failing or panicking. -/
-theorem decode_decaps_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
+theorem decode_decaps_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X) (dk : DkBytes ps)
     (hdk : toVec _ dk.val (dk_length ps dk) = dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z)
     (c : CtBytes ps) :
@@ -884,13 +884,13 @@ theorem decode_decaps_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x :
       mid.mlkem.DecapKey.decode P dk true ⦃ _ => False ⦄div) := by
   constructor
   · intro hH
-    apply WP.spec_mono ((decode_spec hv h ps h8x P hP dk).1 (by rw [hdk]; exact hH))
+    apply WP.spec_mono ((decode_spec hv h ps P hP dk).1 (by rw [hdk]; exact hH))
     rintro key' ⟨hkb, hke, _, _, D, hD, hDE⟩
     refine ⟨D, hD, ?_⟩
     rw [← hdk, ← hkb]
     exact decaps_rind_fips hv h ps P hP key' D (by rw [hke]; exact hDE) c
   · intro hn
-    exact (decode_spec hv h ps h8x P hP dk).2 (by rw [hdk]; exact hn)
+    exact (decode_spec hv h ps P hP dk).2 (by rw [hdk]; exact hn)
 
 -- The closing `all_goals cases vg` is aarch64's, whose copy drops the x86_64
 -- block before it; on x86_64 it finds no goal.
@@ -907,7 +907,7 @@ bridge to SymCrypt's spec give it, falling back to rind's arithmetic where VG's
 decoded with its decoded form and rind's arithmetic, returning `Decaps_internal`
 exactly when `SampleNTT` finishes on each matrix input and diverging otherwise
 without failing or panicking. -/
-theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
+theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (hvk : ∃ o, mid.mlkem.vg_key_pair P = ok o) (key : DecapKey ps X)
     (ek : EncapKey ps X) (hd : key.ek_pke.decoded = none) (hde : ek.decoded = none) (c : CtBytes ps) :
     ((∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
@@ -931,7 +931,7 @@ theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
     cases o with
     | none =>
       try dsimp only
-      step with (decode_decaps_fips hv h ps h8x P hP key dk hdk c).1 hH as ⟨key', D, hD, hk⟩
+      step with (decode_decaps_fips hv h ps P hP key dk hdk c).1 hH as ⟨key', D, hD, hk⟩
       simp only [hD]
       exact hk
     | some vg =>
@@ -953,7 +953,7 @@ theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
       cases o1 with
       | none =>
         try dsimp only
-        step with (decode_decaps_fips hv h _ h8x P hP key dk hdk c).1 hH as ⟨key', D, hD, hk⟩
+        step with (decode_decaps_fips hv h _ P hP key dk hdk c).1 hH as ⟨key', D, hD, hk⟩
         simp only [hD]
         exact hk
       | some kk =>
@@ -975,7 +975,7 @@ theorem decaps_undecoded_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
     refine WP.dspec_bind (WP.spec_dspec _ _ _ (encode_spec ps P hP key)) ?_
     intro dk hdk
     simp only [hvg, bind_ok]
-    have hdiv := (decode_decaps_fips hv h ps h8x P hP key dk hdk c).2 hn
+    have hdiv := (decode_decaps_fips hv h ps P hP key dk hdk c).2 hn
     cases o with
     | none => exact WP.dspec_bind hdiv (fun _ h => h.elim)
     | some vg =>
@@ -1015,9 +1015,6 @@ on a CPU whose check for VG's decapsulation returns (`hvk`). -/
 theorem decaps_split_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X) (ek : EncapKey ps X)
     (hvk : key.ek_pke.decoded = none → ek.decoded = none → ∃ o, mid.mlkem.vg_key_pair P = ok o)
-    -- BEGIN x86_64
-    (h8x : key.ek_pke.decoded = none → ek.decoded = none → Probes8x (k ps))
-    -- END x86_64
     (D : 𝔹 (768 * k ps + 96)) (hk : Decaps.KeyCheck ps D = true) (hkey : DkHolds ps key D)
     (hek : EkHas ps ek (slice D (384 * k ps) (384 * k ps + 32))) (c : CtBytes ps) :
     ((key.ek_pke.decoded = none → ek.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
@@ -1045,10 +1042,7 @@ theorem decaps_split_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Ty
           obtain ⟨hDE, -⟩ := hek.decoded Dd hde
           exact decaps_mitigated_fips hv h ps P hP key ek Dd (.inr ⟨hd, hde⟩) (by rw [hkey.ek.bytes]; exact hDE) c
         | none =>
-          -- BEGIN x86_64
-          have h8x := h8x hd hde
-          -- END x86_64
-          exact (decaps_undecoded_fips hv h ps h8x P hP (hvk hd hde) key ek hd hde c).1
+          exact (decaps_undecoded_fips hv h ps P hP (hvk hd hde) key ek hd hde c).1
             (by rw [hkey.bytes]; exact hH hd hde)
     apply WP.spec_mono hint
     intro k hk'
@@ -1057,10 +1051,7 @@ theorem decaps_split_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Ty
     simp only [↓reduceIte]
     rw [hk']
   · intro hd hde hn
-    -- BEGIN x86_64
-    have h8x := h8x hd hde
-    -- END x86_64
-    exact (decaps_undecoded_fips hv h ps h8x P hP (hvk hd hde) key ek hd hde c).2 (by rw [hkey.bytes]; exact hn)
+    exact (decaps_undecoded_fips hv h ps P hP (hvk hd hde) key ek hd hde c).2 (by rw [hkey.bytes]; exact hn)
 
 /-- `decaps_split_fips` for a key with its own encapsulation key, as
 `DecapKey::decaps` passes: FIPS 203's `ML-KEM.Decaps` on `dk`, through rind's
@@ -1068,9 +1059,6 @@ arithmetic unconditionally for a key that holds its decoded form. -/
 theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X)
     (hvk : key.ek_pke.decoded = none → ∃ o, mid.mlkem.vg_key_pair P = ok o)
-    -- BEGIN x86_64
-    (h8x : key.ek_pke.decoded = none → Probes8x (k ps))
-    -- END x86_64
     (D : 𝔹 (768 * k ps + 96)) (hk : Decaps.KeyCheck ps D = true) (hkey : DkHolds ps key D) (c : CtBytes ps) :
     ((key.ek_pke.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32 ‖
@@ -1083,9 +1071,6 @@ theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : T
           #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
       mid.mlkem.DecapKey.decaps_mitigated P key key.ek_pke c ⦃ _ => False ⦄div) :=
   have hs := decaps_split_fips hv h ps P hP key key.ek_pke (fun hd _ => hvk hd)
-    -- BEGIN x86_64
-    (fun hd _ => h8x hd)
-    -- END x86_64
     D hk hkey hkey.ek c
   ⟨fun hH => hs.1 (fun hd _ => hH hd), fun hd hn => hs.2 hd hd hn⟩
 

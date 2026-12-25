@@ -116,7 +116,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 
 | Backend | Tier | Vectors and differential tests | Fuzz targets | Constant time |
 |---|---|---|---|---|
-| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH. Graviola's AVX-512 sampler reads only the public matrix |
+| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH |
 | x86_64 | AVX-IFMA without AVX-512 (Sierra Forest, Arrow Lake, Lunar Lake) | SDE: Arrow Lake, Sierra Forest; denied | SDE: Diamond Rapids, AVX-512 denied | `admin/ct-sde`: X25519; `admin/ctgrind` never takes it, as valgrind reports `cpuid` leaf 7 subleaf 1 as zero, hiding AVX-IFMA; `admin/ct-binsec`: denied |
 | x86_64 | VAES without AVX-512 (Alder Lake, Arrow Lake, Zen 3) | SDE: Alder Lake, Arrow Lake, Sierra Forest; the runner, when Zen 3 | SDE: Diamond Rapids, denied; the runner's tier, when Zen 3; denied, when it has AVX-512 | `admin/ct-sde`: AES-GCM, AES-CTR, AES-CBC |
 | x86_64 | SHA extensions (Goldmont, Cannon Lake and later, Zen) | SDE: Goldmont and later | SDE: Diamond Rapids; the runner's tier | `admin/ct-sde`: HMAC |
@@ -302,10 +302,9 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::aes_gcm::test::ct_sde_aes256_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vaes_avx2`,
   `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg`,
-  `low::x86_64::ghash::test::ct_sde_ghash_clmul`. [VgAesGcmCt on x86_64](proofs/Rind/X86_64/VgAesGcmCt.lean) and [aarch64](proofs/Rind/Aarch64/VgAesGcmCt.lean)
-  cover preparation, seal and open. BINSEC checks both wrappers in
-  `low::x86_64::aes_gcm_vg::ct_binsec_aes_gcm_prepared` and
-  `low::aarch64::aes_gcm_vg::ct_binsec_aes_gcm_prepared`. QEMU runs `mid::portable::aes_gcm::ct_qemu_aes_gcm`
+  `low::x86_64::ghash::test::ct_sde_ghash_clmul`. [VgAesGcmCt](proofs/Rind/X86_64/VgAesGcmCt.lean)
+  covers x86_64's preparation, seal and open. BINSEC checks their wrapper in
+  `low::x86_64::aes_gcm_vg::ct_binsec_aes_gcm_prepared`. QEMU runs `mid::portable::aes_gcm::ct_qemu_aes_gcm`
   and `low::aarch64::aes_gcm::ct_qemu_aes_gcm`.
   HOL Light checks the branch and memory-access traces of armv7's crypto-extension [key
   setup](proofs/hol-light/armv7/aes_hw_set_key.ml),
@@ -1131,9 +1130,8 @@ adapters under `cargo test`, leaving out the tools
 the full suites with `SLOW_TESTS=1`, then exercises CPU fallbacks. On x86_64
 it reruns only the affected primitive tests under each CPU mask and Intel
 SDE, plus the TLS and DTLS suite preference and peer handshake tests without
-hardware AES. SDE also runs the ML-KEM tests on Skylake server to cover the
-eight-way AVX-512 matrix sampler without VBMI2, and an RSA-2048 signing test
-on Ice Lake server to cover IFMA dispatch without FP16. `portable` forces the
+hardware AES. SDE also runs an RSA-2048 signing test on Ice Lake server to
+cover IFMA dispatch without FP16. `portable` forces the
 portable backend on x86_64 Linux, and `armv7` runs `just armv7`'s three tiers.
 
 The nightly `coverage` workflow measures the native tier on x86_64 Linux,
@@ -1336,6 +1334,14 @@ families by backend and algorithm. Shared inputs, including `admin/prove` and
 `proofs/allowed-axioms.jsonl` selects the module that declares the axiom, and
 one of `admin/tcb-allowlist` the modules it names.
 
+A diff that reaches a step but no module, such as one to the replay checker
+`admin/kernel-replay.lean` alone, replays one module as a sample, `Rind.HaclHpke`.
+The replay takes along every importer of a module it rechecks, so
+`admin/lean-modules` lets nothing import that one. A changed checker also runs its
+rejection fixtures and cache tests, and audits every module's axioms and the
+verdicts, as below. It voids every cached replay verdict, so main's next nightly
+run replays every proof with it.
+
 If the diff affects a module, or a file that decides what counts as proven, the run
 also checks the verdicts in `benchmarks/lean-proofs.json`
 ([what to do when they differ](CONTRIBUTING.md#benchmark-proof-marks)). Any pinned
@@ -1367,6 +1373,14 @@ To replay a scoped module and its exact local import closure, including every
 allowlist, prints the checked module list and both check results, and writes no
 whole-run Lean summary. It accepts the same verdict-cache options as other
 Lean runs. Like the full Lean proof check, it requires Linux for `cake_lpr`.
+
+A replay that is slow on a proof names only the chunk of up to 16 modules it is
+in: `still replaying a declaration of one of #[...]`. To find the declaration,
+run `lake env lean --run ../admin/slow-declaration.lean <module>...` from
+`proofs/` on those modules, separated by spaces. It checks their declarations
+one at a time, all but inductive types, and names each that takes over 5
+seconds while it runs, then the slowest. It is a diagnostic: it gives and
+caches no verdict.
 
 Bare `admin/prove lean`, which main runs [every night](#strict-lean), does all
 of this for every proof, rejects unused allowlist entries, and compares the

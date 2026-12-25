@@ -32,9 +32,10 @@ namespace rind.x86_64.power5
 `power` the stack argument: `num` a multiple of eight from eight, below `2^27`; the routine may read `ap`'s and
 `np`'s `num` words, the table's `32 num`, the word at `n0`, `power`'s, and the increments' four, and write `rp`'s and
 the stack's below the return address, which `lo` bounds to `frameLen num` bytes; the stack pointer is below
-`2^63`; none of the arrays overlaps the frame, the return address, or `power`, nor
-`rp` `np`, the table, or the increments; the table and the increments are 16-byte aligned; `n0` is `-np⁻¹ mod 2^64`;
-`power` is below 32; and `np`'s words end below the top of the address space. `rp` may be `ap`. -/
+`2^63`; none of the arrays overlaps the frame or the return address, nor `rp` `np`,
+the table, the increments, or `power`; the table and the increments are 16-byte aligned; `n0` is `-np⁻¹ mod 2^64`;
+`power` is below 32; and `np`'s words end below the top of the address space, and the table 256 bytes below it, as the
+multiplication's pointer passes its end. `rp` may be `ap`. -/
 structure Pre (s : S) : Prop where
   nEnd : (s.vg.gpr .rcx).toNat + 8 * width s < 2 ^ 64
   k8 : 8 ≤ width s
@@ -53,13 +54,16 @@ structure Pre (s : S) : Prop where
   oN : OffFrame (s.vg.gpr .rcx) (8 * width s) (s.vg.gpr .rsp) (width s)
   oN0 : OffFrame (s.vg.gpr .r8) 8 (s.vg.gpr .rsp) (width s)
   oP : OffFrame (s.vg.gpr .rdi) (8 * width s) (s.vg.gpr .rsp) (width s)
-  oT : OffFrame (s.vg.gpr .rdx) (256 * width s + 256) (s.vg.gpr .rsp) (width s)
+  oT : OffFrame (s.vg.gpr .rdx) (256 * width s) (s.vg.gpr .rsp) (width s)
+  tEnd : (s.vg.gpr .rdx).toNat + 256 * width s + 256 ≤ 2 ^ 64
   oI : OffFrame (incAddr s) 32 (s.vg.gpr .rsp) (width s)
   sepPN : (s.vg.gpr .rdi).toNat + 8 * width s ≤ (s.vg.gpr .rcx).toNat ∨
     (s.vg.gpr .rcx).toNat + 8 * width s ≤ (s.vg.gpr .rdi).toNat
   sepPT : (s.vg.gpr .rdi).toNat + 8 * width s ≤ (s.vg.gpr .rdx).toNat ∨
     (s.vg.gpr .rdx).toNat + 256 * width s ≤ (s.vg.gpr .rdi).toNat
   sepPI : (s.vg.gpr .rdi).toNat + 8 * width s ≤ (incAddr s).toNat ∨ (incAddr s).toNat + 32 ≤ (s.vg.gpr .rdi).toNat
+  sepPW : (s.vg.gpr .rdi).toNat + 8 * width s ≤ (s.vg.gpr .rsp).toNat + 8 ∨
+    (s.vg.gpr .rsp).toNat + 16 ≤ (s.vg.gpr .rdi).toNat
   alT : (s.vg.gpr .rdx).toNat % 16 = 0
   alI : (incAddr s).toNat % 16 = 0
   inc : ∀ i < 4, s.vg.mem.readW (wa (incAddr s) i) 64 = Rind.X86_64.Mulx4xInternal.incWords.getD i 0
@@ -94,8 +98,8 @@ set_option maxHeartbeats 16000000 in
 theorem correct (mT : Nat → Addr → Addr → Addr → Addr → Addr → Addr → Addr → List Leak)
     (hmul : mul4xi.Internal mT) (s : S) (h : Pre s) :
     ∃ s', Exec I Rind.X86_64.Power5.prog s (trace mT s) s' ∧ Post s s' := by
-  obtain ⟨nEnd, k8, k0, k27, ⟨rest, hwr, hrpw⟩, rA, rN, rT, rN0, rW, rI, hlo, hsp, oA, oN, oN0, oP, oT, oI, sepPN, sepPT,
-    sepPI, alT, alI, hinc, hn0, hpw⟩ := id h
+  obtain ⟨nEnd, k8, k0, k27, ⟨rest, hwr, hrpw⟩, rA, rN, rT, rN0, rW, rI, hlo, hsp, oA, oN, oN0, oP, oT, tEnd, oI, sepPN,
+    sepPT, sepPI, sepPW, alT, alI, hinc, hn0, hpw⟩ := id h
   have k29 : width s < 2 ^ 29 := by omega
   unfold trace
   unfold power at hpw
@@ -147,7 +151,7 @@ theorem correct (mT : Nat → Addr → Addr → Addr → Addr → Addr → Addr 
       have := y.isLt
       omega)]
   have offB : ∀ (q : Addr) (M i c : Nat), c < 8 → i < M → q.toNat + 8 * M ≤ 2 ^ 64 →
-      (q.toNat + 8 * M ≤ sp0.toNat - (40 * k + 760) ∨ sp0.toNat + 16 ≤ q.toNat) →
+      (q.toNat + 8 * M ≤ sp0.toNat - (40 * k + 760) ∨ sp0.toNat + 8 ≤ q.toNat) →
       sp0.toNat - wsp.toNat ≤ (wa q i + BitVec.ofNat 64 c - wsp).toNat := by
     intro q M i c hc hi hq h
     simp only [BitVec.toNat_sub, BitVec.toNat_add, wa_toNat hq hi, BitVec.toNat_ofNat]
@@ -276,7 +280,7 @@ theorem correct (mT : Nat → Addr → Addr → Addr → Addr → Addr → Addr 
       have := (sp0 + 8 + BitVec.ofNat 64 c).isLt
       rw [m1s _ (by rw [BitVec.toNat_sub, e]; omega) (off_rp oP.1 (by
           rw [e]
-          rcases oP.2 with h | h
+          rcases sepPW with h | h
           · left; omega
           · right; omega)),
         keepOut _ (by rw [BitVec.toNat_sub, e]; omega)]
@@ -409,8 +413,8 @@ set_option maxRecDepth 8192 in
 /-- The precondition holds of `Powerx5Proof`'s witness. -/
 theorem pre_witness : Pre witness := by
   have hk : width witness = 8 := by decide
-  refine ⟨?_, ?_, ?_, ?_, ⟨[⟨0x200000#64, 64⟩], rfl, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (try simp only [hk, OffFrame, frameLen]) <;> decide
+  refine ⟨?_, ?_, ?_, ?_, ⟨[⟨0x200000#64, 64⟩], rfl, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (try simp only [hk, OffFrame, frameLen]) <;> decide
 
 /-- Given `bn_mul4x_internal`'s contract, the routine raises `ap` to the 32nd and multiplies by the table's entry
 `power`, in Montgomery form, keeping what the System V ABI and its contract require; its trace depends only on its
