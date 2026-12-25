@@ -83,8 +83,9 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   512-bit registers are in use. rind still runs a 512-bit kernel there
   wherever the core has the features it needs, without having measured
   whether that slows other work sharing the core.
-- 32-bit `arm` from ARMv7 on (tested on `armv7-unknown-linux-gnueabihf` and
-  `armv7-linux-androideabi`) runs portable Rust instead, mostly from
+- 32-bit `arm` on little-endian A/R-profile ARMv7+ ELF targets (tested on
+  `armv7-unknown-linux-gnueabihf` and `armv7-linux-androideabi`) runs portable
+  Rust instead, mostly from
   [libcrux] (see [ALGORITHMS.md](../ALGORITHMS.md)), and needs no CPU features. RSA's
   Montgomery multiplication runs [aws-lc]'s assembly, with NEON where the CPU
   has it. Where
@@ -116,8 +117,10 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   markers once either flag stabilizes.
 
 - Every other architecture, big-endian `aarch64` and `arm`, whose assembly
-  assumes little-endian, and `arm` before ARMv7, which rind's ARMv7 assembly
-  does not run on, run the portable backend: what 32-bit `arm` runs without
+  assumes little-endian, `arm` before ARMv7, Cortex-M (`thumbv7m`,
+  `thumbv7em`, `thumbv8m.*`), and non-ELF ARM targets such as Windows ARM
+  (`thumbv7a-pc-windows-msvc`), which rind's A32 ELF ARMv7 assembly does not
+  run on, run the portable backend: what 32-bit `arm` runs without
   NEON and the crypto extension, with portable Rust in place of the assembly
   `arm` always runs (see [ALGORITHMS.md](../ALGORITHMS.md)). It needs no CPU
   features, `rind::cpu::has_aes_hardware()` is false, and rind-rustls and
@@ -231,9 +234,11 @@ arithmetic on any architecture, as `admin/ct-vartime` checks, but it multiplies
 secrets, so it runs in constant time only where the integer multiplier does.
 rind has no masked multiply for the cores whose multiplier finishes early for
 some operands, so it is not constant-time on them. The one exception built is
-the portable backend's 26-bit Poly1305 (`low::generic::poly1305_32`), which
+the portable backend's 26-bit Poly1305 (`low::generic::poly1305_32`, used by
+`aead::Sealer` or with `--cfg rind_poly1305_32`), which
 builds each product from 16-bit halves where build.rs sets `rind_mul16`:
-plain 32-bit `mul`s on `thumbv6m`, which has no `umull`, and the same `mul`s
+plain 32-bit `mul`s on `thumbv6m`, `thumbv7m`, and `thumbv8m.base`, which
+either have no `umull` or end it early, and the same `mul`s
 with bit 31 set on ARMv4T and ARMv5TE (`rind_mul16_top`), which misses every
 early-out row of [XScale] Table 10-6 and the ARM7TDMI's. `admin/ct-vartime`
 scans that code, but those cores run HACL*'s Poly1305 until a board times
@@ -273,6 +278,13 @@ this one faster there, so the cores below keep their exposure:
   HACL*'s Poly1305 all multiply secrets. A core with Zmmul but not M is
   refused too, since stable `cfg(target_feature)` cannot see Zmmul
   (UPSTREAM.md, "Build scripts cannot see Zmmul or ARMv4T and ARMv5TE").
+- `thumbv7m` (Cortex-M3) and `thumbv8m.base` (Cortex-M23): Cortex-M3's
+  `umull`, `smull`, `umlal`, and `smlal` terminate early based on their
+  operands, and Cortex-M23 has no `umull`, so 32x32->64-bit multiplies call
+  `__aeabi_lmul`. `rind_mul16` only mitigates the 26-bit Poly1305
+  (`generic::poly1305_32`, used by `aead::Sealer` or with
+  `--cfg rind_poly1305_32`); one-shot HACL\* Poly1305, X25519, the NIST curves,
+  and RSA still execute operand-dependent multiplies on those cores.
 - `thumbv6m`: Arm's Cortex-M0, M0+, and M1 take the same time for every `muls`,
   however many cycles the chip's multiplier was built with, and
   `__aeabi_lmul`, which multiplies to 64 bits with them, holds no branch, as

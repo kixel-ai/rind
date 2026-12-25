@@ -10,9 +10,12 @@
 //! `*-none-softfloat` targets disable, and the x86_64 backend SSE2, so a
 //! build without it, such as one for the kernel and firmware targets
 //! `x86_64-unknown-none` and `x86_64-unknown-uefi`, gets the portable backend.
-//! The 32-bit ARM assembly is cut for ARMv7, so a target
-//! for an earlier core, such as ARMv6's `arm-unknown-linux-gnueabihf` or
-//! ARMv5TE's `arm-linux-androideabi`, gets the portable backend too.
+//! The 32-bit ARM assembly is cut for little-endian A/R-profile ARMv7+ ELF
+//! targets, so an earlier core such as ARMv6's `arm-unknown-linux-gnueabihf`
+//! or ARMv5TE's `arm-linux-androideabi`, an M-profile microcontroller such as
+//! `thumbv7m-none-eabi`, `thumbv7em-none-eabihf`, or `thumbv8m.base-none-eabi`,
+//! or a non-ELF target such as `thumbv7a-pc-windows-msvc` gets the portable
+//! backend instead.
 //! `--cfg rind_portable` forces it anywhere, so CI tests it on x86_64 without
 //! emulation; it is for testing, not for shipping.
 //!
@@ -47,8 +50,9 @@
 //!
 //! Where that Poly1305's 32x32->64-bit multiply ends early, is missing, or is
 //! a library call, it sets `rind_mul16`, so each limb product is built from
-//! 16-bit halves (`low::generic::mul16`): on `thumbv6m`, which has no
-//! `umull`, each half is one 32-bit `mul`, which its cores do in fixed time.
+//! 16-bit halves (`low::generic::mul16`): on `thumbv6m`, `thumbv7m`, and
+//! `thumbv8m.base`, which either have no `umull` or end it early, each half
+//! is one 32-bit `mul`, which their cores do in fixed time.
 //! ARMv4T and ARMv5TE end that `mul` early too, so `rind_mul16_top` also sets
 //! bit 31 of each half and the early-out takes its long path; so does a
 //! 32-bit ARM target whose triple names no version this script knows, such
@@ -116,12 +120,8 @@ pub fn main() {
     let enabled = |feature: &str| {
         env::var("CARGO_CFG_TARGET_FEATURE").is_ok_and(|f| f.split(',').any(|f| f == feature))
     };
-    let backend = match arch.as_str() {
-        "x86_64" if little && !forced && enabled("sse2") => "x86_64",
-        "aarch64" if little && !forced && enabled("neon") => "aarch64",
-        "arm" if little && !forced && armv7_or_later() => "arm",
-        _ => "portable",
-    };
+    let target = env::var("TARGET").expect("cargo sets the target");
+    let backend = select_backend(&arch, &target, &os, little, forced, &enabled);
     println!(r#"cargo::rustc-cfg=rind_backend="{backend}""#);
 
     let wide = env::var("CARGO_CFG_TARGET_POINTER_WIDTH").is_ok_and(|w| w == "64")
@@ -133,7 +133,6 @@ pub fn main() {
         println!(r#"cargo::rustc-cfg=rind_limb="{limb}""#);
     }
 
-    let target = env::var("TARGET").expect("cargo sets the target");
     let forced_poly1305_32 = env::var_os("CARGO_CFG_RIND_POLY1305_32").is_some();
     assert!(
         !forced_poly1305_32 || backend == "portable",
@@ -161,7 +160,7 @@ pub fn main() {
 
 /// How the 26-bit Poly1305 multiplies a 16-bit half, where it must not use a
 /// 32x32->64-bit product.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Half {
     /// One 32-bit `mul`, which takes the same time for every operand.
     Plain,
@@ -170,41 +169,147 @@ enum Half {
     Top,
 }
 
+/// ARM architecture profile parsed from a target triple.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ArmProfile {
+    /// A/R-profile, or a version without an explicit profile suffix.
+    Standard,
+    /// M-profile core whose 32x32->64-bit multiply is missing (`v6m`,
+    /// `v8m.base`) or terminates early (`v7m`).
+    MBase,
+    /// M-profile core with single-cycle DSP `umull` (`v7em`, `v8m.main`,
+    /// `v8.1m.main`).
+    MMain,
+}
+
+/// Capability facts parsed from a 32-bit ARM or Thumb target triple and OS.
+///
+/// Stable Rust hides the `v7` target feature from build scripts, so the triple
+/// is all there is. See UPSTREAM.md, "Build scripts cannot see ARM's `v7`
+/// target feature".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ArmTarget {
+    version: Option<u32>,
+    profile: ArmProfile,
+    big_endian: bool,
+    elf: bool,
+}
+
+fn is_elf_os(os: &str) -> bool {
+    !matches!(
+        os,
+        "windows" | "uefi" | "macos" | "ios" | "tvos" | "watchos" | "visionos"
+    )
+}
+
+fn parse_arm_target(target: &str, os: &str) -> ArmTarget {
+    let elf = is_elf_os(os);
+    let name = target.split('-').next().unwrap_or_default();
+    let Some(rest) = name
+        .strip_prefix("arm")
+        .or_else(|| name.strip_prefix("thumb"))
+    else {
+        return ArmTarget {
+            version: None,
+            profile: ArmProfile::Standard,
+            big_endian: false,
+            elf,
+        };
+    };
+    let (rest, big_endian) = match rest.strip_prefix("eb") {
+        Some(after) => (after, true),
+        None => (rest, false),
+    };
+    let Some(after_v) = rest.strip_prefix('v') else {
+        return ArmTarget {
+            version: None,
+            profile: ArmProfile::Standard,
+            big_endian,
+            elf,
+        };
+    };
+    let digits = after_v.bytes().take_while(u8::is_ascii_digit).count();
+    let version = after_v[..digits].parse::<u32>().ok();
+    let mut suffix = &after_v[digits..];
+    if let Some(after_dot) = suffix.strip_prefix('.') {
+        let minor_digits = after_dot.bytes().take_while(u8::is_ascii_digit).count();
+        if minor_digits > 0 {
+            suffix = &after_dot[minor_digits..];
+        }
+    }
+    let profile = if suffix.starts_with("em") || suffix.starts_with("m.main") {
+        ArmProfile::MMain
+    } else if suffix.starts_with('m') {
+        ArmProfile::MBase
+    } else {
+        ArmProfile::Standard
+    };
+    ArmTarget {
+        version,
+        profile,
+        big_endian,
+        elf,
+    }
+}
+
+impl ArmTarget {
+    /// Whether this target can run rind's A32 ELF assembly backend.
+    fn uses_arm_backend(self, little: bool, forced: bool) -> bool {
+        little
+            && !forced
+            && !self.big_endian
+            && self.elf
+            && self.profile == ArmProfile::Standard
+            && self.version.is_some_and(|v| v >= 7)
+    }
+
+    /// Which 16-bit half the 26-bit Poly1305 needs on this ARM target.
+    fn poly1305_half(self, os: &str) -> Option<Half> {
+        match (self.version, self.profile) {
+            // Cortex-M0/M0+/M1 (`v6m`) and Cortex-M23 (`v8m.base`) have no
+            // `umull`, and Cortex-M3 (`v7m`) ends `umull` early. Plain 32-bit
+            // `mul` is fixed-time on these cores.
+            (Some(6..=9), ArmProfile::MBase) => Some(Half::Plain),
+            // Cortex-M4/M7 (`v7em`) and Cortex-M33/M55/M85 (`v8m.main`,
+            // `v8.1m.main`) have single-cycle `umull`.
+            (Some(7..=9), ArmProfile::MMain) => None,
+            // ARMv4T and ARMv5TE end `mul` and `umull` early.
+            (Some(4 | 5), _) => Some(Half::Top),
+            // `arm-linux-androideabi` is ARMv5TE, and Rust's other
+            // unversioned 32-bit ARM triples are Linux's, for ARMv6.
+            (None, _) if os == "android" => Some(Half::Top),
+            (None, _) if os == "linux" => None,
+            // ARMv6+ A/R-profile cores (including ARMv6's ARM1176,
+            // docs/platforms.md) take the same time for every operand.
+            (Some(6..=9), ArmProfile::Standard) => None,
+            // Anything else, such as a custom specification's file name,
+            // could be an ARMv4T or ARMv5TE core.
+            _ => Some(Half::Top),
+        }
+    }
+}
+
+fn select_backend(
+    arch: &str,
+    target: &str,
+    os: &str,
+    little: bool,
+    forced: bool,
+    enabled: &dyn Fn(&str) -> bool,
+) -> &'static str {
+    match arch {
+        "x86_64" if little && !forced && enabled("sse2") => "x86_64",
+        "aarch64" if little && !forced && enabled("neon") => "aarch64",
+        "arm" if parse_arm_target(target, os).uses_arm_backend(little, forced) => "arm",
+        _ => "portable",
+    }
+}
+
 /// Which half the target needs, or none where a 32x32->64-bit product is one
 /// instruction that takes the same time for every operand.
-///
-/// ARMv7-M's Cortex-M3 ends `umull` early and ARMv8-M Baseline has none,
-/// but their triples take the `arm` backend (`armv7_or_later`), which this
-/// Poly1305 is not part of.
 fn poly1305_half(arch: &str, target: &str, os: &str) -> Option<Half> {
     match arch {
-        "arm" => {
-            let name = target.split('-').next().unwrap_or_default();
-            let version = name
-                .strip_prefix("arm")
-                .or_else(|| name.strip_prefix("thumb"))
-                .map(|v| v.strip_prefix("eb").unwrap_or(v))
-                .unwrap_or_default();
-            match version {
-                "v6m" => Some(Half::Plain),
-                "v4t" | "v5te" => Some(Half::Top),
-                // `arm-linux-androideabi` is ARMv5TE, and Rust's other
-                // unversioned 32-bit ARM triples are Linux's, for ARMv6.
-                "" if os == "android" => Some(Half::Top),
-                "" if os == "linux" => None,
-                // A later version takes the same time for every operand.
-                // ARMv6's ARM1176 does (docs/platforms.md).
-                v if v.strip_prefix('v').is_some_and(|v| {
-                    v.bytes().next().is_some_and(|d| (b'6'..=b'9').contains(&d))
-                }) =>
-                {
-                    None
-                }
-                // Anything else, such as a custom specification's file name,
-                // could be an ARMv4T or ARMv5TE core.
-                _ => Some(Half::Top),
-            }
-        }
+        "arm" => parse_arm_target(target, os).poly1305_half(os),
         _ => None,
     }
 }
@@ -224,26 +329,117 @@ fn rustc_minor() -> u32 {
         .unwrap_or_else(|| panic!("unrecognised compiler version {version:?}"))
 }
 
-/// Whether the 32-bit ARM target's triple names ARMv7 or later, as in
-/// `armv7-unknown-linux-gnueabihf` or `thumbv7neon-linux-androideabi`.
-/// Stable Rust hides the `v7` target feature from build scripts, so the
-/// triple is all there is. A triple naming no version, such as
-/// `arm-unknown-linux-gnueabi`, is for an earlier core.
-/// See UPSTREAM.md, "Build scripts cannot see ARM's `v7` target feature".
-fn armv7_or_later() -> bool {
-    let target = env::var("TARGET").expect("cargo sets the target");
-    let arch = target.split('-').next().unwrap_or_default();
-    let version = arch
-        .strip_prefix("arm")
-        .or_else(|| arch.strip_prefix("thumb"))
-        .and_then(|rest| rest.strip_prefix('v'))
-        .unwrap_or_default();
-    let digits = version.bytes().take_while(u8::is_ascii_digit).count();
-    version[..digits].parse::<u32>().is_ok_and(|v| v >= 7)
-}
-
 /// Whether the target has compare-and-swap on a 32-bit word, which `WaitOnce`
 /// needs.
 fn target_has_cas() -> bool {
     env::var("CARGO_CFG_TARGET_HAS_ATOMIC").is_ok_and(|widths| widths.split(',').any(|w| w == "32"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arm_target_table() {
+        let cases = [
+            // A/R-profile ARMv7+ ELF -> arm backend, no mul16
+            ("armv7-unknown-linux-gnueabihf", "linux", true, "arm", None),
+            ("armv7-linux-androideabi", "android", true, "arm", None),
+            (
+                "thumbv7neon-unknown-linux-gnueabihf",
+                "linux",
+                true,
+                "arm",
+                None,
+            ),
+            ("armv7a-none-eabi", "none", true, "arm", None),
+            ("armv7r-none-eabi", "none", true, "arm", None),
+            // M-profile -> portable backend; v6m/v7m/v8m.base use Plain mul16
+            (
+                "thumbv6m-none-eabi",
+                "none",
+                true,
+                "portable",
+                Some(Half::Plain),
+            ),
+            (
+                "thumbv7m-none-eabi",
+                "none",
+                true,
+                "portable",
+                Some(Half::Plain),
+            ),
+            ("thumbv7em-none-eabi", "none", true, "portable", None),
+            ("thumbv7em-none-eabihf", "none", true, "portable", None),
+            (
+                "thumbv8m.base-none-eabi",
+                "none",
+                true,
+                "portable",
+                Some(Half::Plain),
+            ),
+            ("thumbv8m.main-none-eabi", "none", true, "portable", None),
+            ("thumbv8m.main-none-eabihf", "none", true, "portable", None),
+            ("thumbv8.1m.main-none-eabi", "none", true, "portable", None),
+            // Non-ELF ARMv7+ -> portable backend
+            (
+                "thumbv7a-pc-windows-msvc",
+                "windows",
+                true,
+                "portable",
+                None,
+            ),
+            // Pre-ARMv7 and unversioned ARM -> portable backend
+            (
+                "arm-unknown-linux-gnueabihf",
+                "linux",
+                true,
+                "portable",
+                None,
+            ),
+            (
+                "arm-linux-androideabi",
+                "android",
+                true,
+                "portable",
+                Some(Half::Top),
+            ),
+            (
+                "armv4t-none-eabi",
+                "none",
+                true,
+                "portable",
+                Some(Half::Top),
+            ),
+            (
+                "armv5te-none-eabi",
+                "none",
+                true,
+                "portable",
+                Some(Half::Top),
+            ),
+            // Big-endian -> portable backend
+            (
+                "armeb-unknown-linux-gnueabi",
+                "linux",
+                false,
+                "portable",
+                None,
+            ),
+            ("armebv7r-none-eabi", "none", false, "portable", None),
+        ];
+
+        for (target, os, little, want_backend, want_half) in cases {
+            let got_backend = select_backend("arm", target, os, little, false, &|_| false);
+            let got_half = poly1305_half("arm", target, os);
+            assert_eq!(
+                (got_backend, got_half),
+                (want_backend, want_half),
+                "target={target} os={os} little={little}"
+            );
+            // --cfg rind_portable always forces portable without changing half.
+            let forced_backend = select_backend("arm", target, os, little, true, &|_| false);
+            assert_eq!(forced_backend, "portable", "forced target={target}");
+        }
+    }
 }
