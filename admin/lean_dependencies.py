@@ -22,6 +22,7 @@ from lean_foundations import (
     check_declared,
     check_inventory,
     computing_hand_model,
+    concerns,
     full_theorems,
     lean_path,
     lineages,
@@ -344,6 +345,10 @@ class Graph:
                 if not any(translated(module) for module, *_ in self.declarations[dep])}
         return unsignable(format_name(owner), format_name(name), kind, uses)
 
+    def key(self, name):
+        """What a signature calls a declaration."""
+        return f"{format_name(self.contents[name][0])}:{format_name(name)}"
+
     def record(self, name):
         """What the maintainer signs of a declaration, and its key: the digest
         and size of all it rests on, and its own source."""
@@ -374,7 +379,7 @@ class Graph:
                 record["refused"] = refused[0]
             elif not record["source"]:
                 record["refused"] = "a declaration with no source to read"
-            self.records[name] = (f"{format_name(owner)}:{format_name(name)}", record)
+            self.records[name] = (self.key(name), record)
         return self.records[name]
 
     def foundations(self, root):
@@ -399,6 +404,22 @@ class Graph:
                         (matchers if self.is_matcher(name) else found).add(name)
         found |= {n for n in matchers if not any(n in self.closure(self.unit(user)) for user in found)}
         return dict(self.record(self.unit(name)) for name in found)
+
+    def named(self):
+        """The key and record of every target's copy of what a review names."""
+        wanted = {any_target(r.key) for r in self.reviews}
+        copies = {n: self.record(n) for n in self.contents if any_target(self.key(n)) in wanted and self.unit(n) == n}
+        return {n: copy for n, copy in copies.items() if any(concerns(r, *copy) for r in self.reviews)}
+
+    def signed(self):
+        """The record of each copy a review covers, whether or not a ✓ rests on
+        it yet, and of each declaration under it, whose own text an edit can
+        change. Another target's copy with another digest is not signed."""
+        covered = {n for n, copy in self.named().items() if signature(*copy, self.reviews)[0]}
+        # What names a matcher shows it, and `check_vendored` pins what is vendored.
+        under = {self.unit(d) for n in covered for d in self.closure(n)
+                 if not self.is_matcher(d) and format_name(self.contents[d][0]) not in VENDORED_UPSTREAM}
+        return dict(self.record(n) for n in covered | under)
 
     def start(self, root):
         """A pinned theorem's statement and proof."""
@@ -627,14 +648,30 @@ def replay_groups(directory, reviewed_modules, reviewed_axioms, reviews=HUMAN_RE
             yield Graph(map(json.loads, stream), reviewed_modules, reviewed_axioms, map(json.loads, rows), reviews, sources)
 
 
+def add_records(found, records):
+    """Collect the records another replay group gives."""
+    for key, record in records.items():
+        if found.setdefault(key, record) != record:
+            raise ValueError(f"two replay groups disagree on {key}")
+
+
 def add_foundations(found, graph, theorems):
     """Collect each theorem's foundations from another group that replays it."""
     for theorem in theorems:
         if (name := tuple(theorem.split("."))) in graph.declarations:
-            records = found.setdefault(theorem, {})
-            for key, record in graph.foundations(name).items():
-                if records.setdefault(key, record) != record:
-                    raise ValueError(f"two replay groups disagree on {key}")
+            add_records(found.setdefault(theorem, {}), graph.foundations(name))
+
+
+# The evidence of a declaration under no signature that precedes its ✓.
+UNSIGNED = {"blockers": [], "assumes": [], "foundations": {}}
+
+
+def signed_ahead(records, evidence):
+    """The evidence of each declaration signed, or under one that is, that none
+    of `evidence`'s theorems lists: itself, under its own key, whose colon no
+    theorem's name holds."""
+    listed = {k for e in evidence.values() for k in e.get("foundations", ())}
+    return {k: UNSIGNED | {"foundations": {k: r}} for k, r in records.items() if k not in listed}
 
 
 def foundations_of(graphs, theorems):
@@ -652,12 +689,15 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
     """What each pinned theorem rests on: its unaudited `blockers`, and the
     requirements its statement `assumes`, plus the modules whose definitions
     those statements name. Those in `signing` also list the `foundations` the
-    maintainer must sign. `declared` collects every (module, name) replayed,
+    maintainer must sign, and what is signed before any of them needs it, with
+    all under that, is there by its own key (`signed_ahead`). `declared` collects every (module, name) replayed,
     and `owners` the modules that prove each theorem."""
     wanted = {tuple(n.split(".")): n for n in roots}
-    blockers, statements, stated_modules, foundations = {}, {}, set(), {}
+    blockers, statements, stated_modules, foundations, signed, named = {}, {}, set(), {}, {}, {}
     for graph in replay_groups(directory, reviewed_modules, reviewed_axioms, reviews, sources):
         add_foundations(foundations, graph, signing)
+        add_records(signed, graph.signed())
+        add_records(named, dict(graph.named().values()))
         here = sorted(wanted.keys() & graph.declarations.keys())
         found, stated = graph.classify(here)
         stated_modules |= stated
@@ -675,6 +715,12 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
         raise ValueError(f"theorems absent from kernel replay: {sorted(missing)}")
     if missing := roots - statements.keys():
         raise ValueError(f"the kernel replay read no statement of {sorted(missing)}")
+    # A review that covers no copy keeps each it names, so that `check_used` can
+    # say what changed.
+    for r in reviews:
+        copies = {key: record for key, record in named.items() if concerns(r, key, record)}
+        if not any(signature(key, record, [r])[0] for key, record in copies.items()):
+            add_records(signed, copies)
     outright = unconditional(statements)
     evidence = {
         root: {
@@ -684,7 +730,7 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
         }
         for root in sorted(roots)
     }
-    return evidence, stated_modules
+    return evidence | signed_ahead(signed, evidence), stated_modules
 
 
 def unconditional(statements):
@@ -1079,13 +1125,14 @@ def load_summary(text, shown):
         or summary.get("checksum") != checksum([inputs, evidence, *([records] if records else [])])
         or not all(map(valid_evidence, evidence.values()))
         or not all(map(valid_record, records.values()))
-        or {k for e in evidence.values() for k in e.get("foundations", [])} != records.keys()
+        or not records.keys() >= {k for e in evidence.values() for k in e.get("foundations", [])}
     ):
         raise ValueError(f"{shown}: invalid Lean evidence. Restore main's copy, and `just prove lean --changed` writes the right one")
-    return inputs, {
+    evidence = {
         name: e | {"foundations": {k: records[k] for k in e["foundations"]}} if "foundations" in e else e
         for name, e in evidence.items()
     }
+    return inputs, evidence | signed_ahead(records, evidence)
 
 
 def read_summary(roots, *, check_inputs=True, path=None):
@@ -1098,9 +1145,9 @@ def read_summary(roots, *, check_inputs=True, path=None):
     """
     path = SUMMARY if path is None else path
     inputs, evidence = load_summary(path.read_text(), path)
-    if evidence.keys() != roots:
+    if (theorems := {name for name in evidence if ":" not in name}) != roots:
         raise ValueError(f"{path}: invalid Lean evidence: benchmarks/verified.toml pins other theorems, such as "
-                         f"{min(evidence.keys() ^ roots)}. `just prove lean --changed` writes the right file")
+                         f"{min(theorems ^ roots)}. `just prove lean --changed` writes the right file")
     if check_inputs and inputs != input_digest(roots):
         raise ValueError(f"{path}: stale Lean evidence, proof inputs differ from this checkout. Run admin/prove lean")
     return evidence
@@ -1159,9 +1206,10 @@ def untargeted_unused(declared):
 
 def summary_text(inputs, evidence):
     """The summary's JSON, one theorem or foundation a line, so a refresh shows
-    which changed. Theorems share foundations, so each is written once."""
+    which changed. Theorems share foundations, so each is written once, and one
+    that no theorem lists is `signed_ahead`."""
     records = {k: r for e in evidence.values() for k, r in e.get("foundations", {}).items()}
-    evidence = {n: e | {"foundations": sorted(e["foundations"])} if "foundations" in e else e for n, e in evidence.items()}
+    evidence = {n: e | {"foundations": sorted(e["foundations"])} if "foundations" in e else e for n, e in evidence.items() if n not in records}
 
     def section(title, rows):
         lines = ",\n".join(f"    {json.dumps(name)}: {json.dumps(row, sort_keys=True)}" for name, row in sorted(rows.items()))
@@ -1225,7 +1273,7 @@ def reaches(name, old, new, owners, affected):
     """Whether a change to the modules `affected` can be why a theorem's
     evidence differs from the committed. What it rests on, and what it assumes,
     are up to what its own module imports, and who proves that to the provers'."""
-    if old is None or new is None or owners[name] & affected or old.get("foundations") != new.get("foundations"):
+    if old is None or new is None or old.get("foundations") != new.get("foundations") or owners[name] & affected:
         return True
     proofs = [{(r["assumption"], p) for r in named(e["assumes"]) for p in r["by"]} for e in (old, new)]
     return any(p not in owners or owners[p] & affected for _, p in proofs[0] ^ proofs[1])
@@ -1252,8 +1300,8 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None):
     a change to the modules `affected`, or, given none, to what classifies them,
     which also answers for a ✓ that the verdicts, right or not, do not bear out."""
     inputs, committed = load_summary(SUMMARY.read_text(), SUMMARY)
-    differing = {t: (committed.get(t), evidence.get(t)) for t in sorted(committed.keys() | evidence.keys())
-                 if committed.get(t) != evidence.get(t)}
+    differing = {t: tuple(e.get(t, UNSIGNED if ":" in t else None) for e in (committed, evidence))
+                 for t in sorted(committed.keys() | evidence.keys()) if committed.get(t) != evidence.get(t)}
     marks = list(moved_marks(entries, committed, evidence))
     for mark in marks:
         print(f"\nneeds the maintainer: benchmarks/verified.toml {mark}", file=sys.stderr)

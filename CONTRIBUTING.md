@@ -238,9 +238,13 @@ and `admin/bench-report` refuse a ✓ without them.
   and a function it makes of a `match` by what that does, not by the number in
   its name. One signature covers every target's identical copy of
   a definition, but never another target's axiom.
-- **When an edit voids it:** at once, in `just ci`, if the edit is to a signed
-  declaration's own text or its Rust. A change to its meaning from outside that
-  text, such as an `open` above it, fails `just prove lean --changed`.
+- **When it may land:** at any time, even before a ✓ needs it. `just ci` refuses
+  one unless `benchmarks/lean-proofs.json` holds that declaration with that
+  digest, which `just prove lean --changed` finds and writes there, with all
+  under it.
+- **When an edit voids it:** at once, in `just ci`, if the edit is to the text of a
+  signed declaration or one under it, or to its Rust. A change to its meaning from
+  outside those, such as an `open` above it, fails `just prove lean --changed`.
 - **What it cannot cover:** `Rind.Der`, ISA models, vendored LLM-generated code,
   hand models that compute on data, or more lines than its category allows. Those
   need a proof against an audited source. The one exception is a `core-or-shim`

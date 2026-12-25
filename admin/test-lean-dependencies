@@ -20,6 +20,7 @@ from lean_dependencies import (
     Graph,
     audited_axioms,
     changes_to,
+    described,
     evidence_of,
     hol_axioms,
     open_assumptions,
@@ -40,6 +41,7 @@ from lean_foundations import (
     Review,
     check_inventory,
     check_reviews,
+    check_used,
     computing_hand_model,
     copied,
     inventory,
@@ -817,6 +819,10 @@ def rind.core.isB : rind.core.Kind → Nat
 def rind.core.isC : rind.core.Kind → Nat
   | .c => 1
   | _ => 0
+def rind.core.bound : Nat := 5
+private opaque rind.core.promise : {n : Nat // n < rind.core.bound} := ⟨0, by decide⟩
+private opaque rind.core.kept : {n : Nat // n < 5} := ⟨0, by decide⟩
+def rind.core.gone (n : Nat) : Nat := n
 def rind.core.other : Fin 7 × Fin 5 := (⟨3, by decide⟩, ⟨2, by decide⟩)
 def rind.core.moved : Fin 7 := ⟨3, by decide⟩
 def rind.core.renumbered : Fin 5 := ⟨2, by decide⟩
@@ -825,6 +831,9 @@ def rind.core.restated : Fin 9 := ⟨2, (by decide : 1 + 1 < 9)⟩""",
     "Rind.X86_64.Funs": "import Rind.X86_64.Types\ndef rind.x86_64.permute (s : rind.x86_64.State) : rind.x86_64.State := s",
     **{f"Rind.{t.capitalize()}.RsaKey": f"namespace rind.{t}\ninductive Hash where\n  | sha256\n  | sha384\n"
        f"def KeyOk (n : Nat) : Hash → Prop\n  | .sha256 => 32 ≤ n\n  | .sha384 => 48 ≤ n\nend rind.{t}" for t in ("x86_64", "aarch64")},
+    # Two copies that differ, one of which rests on what the other does not.
+    "Rind.X86_64.Ladder": "def rind.x86_64.wide (n : Nat) : Nat := n + 1\ndef rind.x86_64.Ladder (n : Nat) : Nat := rind.x86_64.wide n",
+    "Rind.Aarch64.Ladder": "def rind.aarch64.narrow (n : Nat) : Nat := n\ndef rind.aarch64.Ladder (n : Nat) : Nat := rind.aarch64.narrow n",
     "Rind.X86_64.Contract": "import Rind.X86_64.Funs\nimport Rind.Exec.Keccak\n"
         "/-- A comment. -/\ndef rind.x86_64.Permutes (s : rind.x86_64.State) : Prop :=\n"
         "  -- Another.\n  ∃ n, (rind.x86_64.permute s).words = rind.spec.keccak n",
@@ -921,6 +930,8 @@ signed_changes = {
                   ("  | none => 0\n  | some n => n\n", "  | o => o.getD 0\n"),
                   ("(match k with | .a => 1 | _ => 0, match k with | .b => 1 | _ => 0)", "(match k with | .b => 1 | _ => 0, match k with | .a => 1 | _ => 0)"),
                   ("  | .c => 1", "  | .b => 1"),
+                  ("rind.core.bound : Nat := 5", "rind.core.bound : Nat := 6"),
+                  ("def rind.core.gone (n : Nat) : Nat := n\n", ""),
                   ("Fin 7 × Fin 5 := (⟨3, by decide⟩, ⟨2, by decide⟩)", "Fin 5 × Fin 8 := (⟨2, by decide⟩, ⟨3, by decide⟩)"),
                   ("1 + 1 < 9", "2 + 0 < 9")],
     "Rind.Aarch64.Api": [(":= rfl", ":= Eq.refl k")],
@@ -972,10 +983,23 @@ signed_roots = {
 }
 
 
+# What is signed though no theorem names it, and whether the second tree voids it.
+signed_early = {"_private.Rind.Core.0.rind.core.promise": True, "_private.Rind.Core.0.rind.core.kept": False, "rind.core.gone": True}
+
+
+def early(name, digest="0" * 64, module="Rind.Core"):
+    return Review(module, name, "core-or-shim", "@kixelated", "2026-12-24", digest, "a fixture")
+
+
+def ladder(digest="0" * 64):
+    return early("rind.aarch64.Ladder", digest, "Rind.Aarch64.Ladder")
+
+
 def signed_tree(root, changes):
     """Build and replay one version of the fixtures."""
     env = dict(os.environ, LEAN_PATH=str(root), ELAN_TOOLCHAIN=toolchain.read_text().strip())
     (root / "roots").write_text("\n".join(sorted(signed_roots)) + "\n")
+    (root / "described").write_text("\n".join(sorted(signed_roots | described((), [*map(early, signed_early), ladder()]))) + "\n")
     (root / "allowed").write_text(
         '["Aeneas","Std","upstream"]\n["rind","x86_64","sha3_keccak_f1600_spec_generated"]\n["rind","x86_64","sysv_x86_64_call","select"]\n'
         '["rind","x86_64","compress_avx_spec"]\n["rind","der","high","asn1","Context","Insts","RindHighAsn1Type","encoded_len"]\n'
@@ -991,7 +1015,7 @@ def signed_tree(root, changes):
         path.write_text(body + "\n")
         subprocess.run(["lean", "-Dlinter.unusedVariables=false", "-o", built, path], cwd=root, env=env, check=True)
     subprocess.run(
-        ["lean", "--run", replay, "--allowed-axioms=allowed", "--dependencies=.", "--roots=roots", "--describe=roots",
+        ["lean", "--run", replay, "--allowed-axioms=allowed", "--dependencies=.", "--roots=roots", "--describe=described",
          *signed_fixtures], cwd=root, env=env, check=True,
     )
 
@@ -1098,6 +1122,53 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
         assert read_summary(signed_roots, check_inputs=False, path=path) == signed
         path.write_text(text.replace("n + 1", "n + 3"))
         refused(lambda: read_summary(signed_roots, check_inputs=False, path=path), "invalid Lean evidence")
+
+    # A signature may precede its ✓. Until a run is committed that found the
+    # declaration, none counts, and one on another digest never does.
+    def committed(root, reviews):
+        """What a committed run over `root` records, through the file it writes."""
+        found = signed_evidence(root, reviews)
+        path = root / "summary.json"
+        path.write_text(summary_text("0" * 64, found))
+        assert read_summary(signed_roots, check_inputs=False, path=path) == found
+        return json.loads(path.read_text())
+
+    unconfirmed = [early(name) for name in signed_early]
+    first = committed(before, unconfirmed)
+    assert first["theorems"].keys() == signed_roots
+    assert first["foundations"].keys() == records.keys() | {f"Rind.Core:{name}" for name in signed_early}
+    ahead = [early(name, first["foundations"][f"Rind.Core:{name}"]["sha256"]) for name in signed_early]
+    check_reviews(ahead)
+    # What lies under a signature is recorded too, so that an edit to its text shows.
+    confirmed = committed(before, ahead)["foundations"]
+    assert confirmed.keys() == first["foundations"].keys() | {"Rind.Core:rind.core.bound"}
+    check_used(confirmed, ahead)
+    for good, bad in zip(ahead, unconfirmed):
+        refused(lambda: check_used(first["foundations"], [bad]), "changed since its review of 2026-12-24")
+        refused(lambda: check_used(records, [good]), "is in no committed kernel replay")
+    # A later change under it still voids it, and so does its removal.
+    second = committed(after, ahead)["foundations"]
+    for r in ahead:
+        if signed_early[r.declaration]:
+            refused(lambda: check_used(second, [r]), "is in no committed kernel replay" if "gone" in r.declaration else "changed since its review of 2026-12-24")
+        else:
+            check_used(second, [r])
+    # It covers only the copies with its digest, so nothing holds another
+    # target's different one, or what lies under that, to it.
+    copies = {f"Rind.{t}.Ladder:rind.{t.lower()}.Ladder" for t in ("X86_64", "Aarch64")}
+    neither = committed(before, [ladder()])["foundations"]
+    ours = ladder(neither["Rind.Aarch64.Ladder:rind.aarch64.Ladder"]["sha256"])
+    covered = committed(before, [ours])["foundations"]
+    assert covered.keys() == records.keys() | {f"Rind.Aarch64.Ladder:rind.aarch64.{n}" for n in ("Ladder", "narrow")}, covered.keys() - records.keys()
+    check_used(covered, [ours])
+    # One that covers no copy keeps each it names, to say what changed.
+    assert neither.keys() == records.keys() | copies, neither.keys() - records.keys()
+    refused(lambda: check_used(neither, [ladder()]), "changed since its review of 2026-12-24")
+    # Nor does one on part of a declaration, whose own signature covers it whole.
+    part = committed(before, [early("rind.core.Kind.a")])["foundations"]
+    refused(lambda: check_used(part, [early("rind.core.Kind.a")]), "is in no committed kernel replay")
+    # One that a ✓ rests on is recorded once, where that lists it.
+    assert committed(before, tuple(reviews.values()))["foundations"].keys() == records.keys()
 
 # A scoped run audits every module a full one does, but builds and replays only
 # those that admin/lean-modules says a diff affects. It must still give every
