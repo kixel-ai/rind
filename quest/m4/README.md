@@ -2,7 +2,7 @@
 
 ## Goal
 
-Adoption beyond MoQ, announcements and crates.io housekeeping, CI/release follow-ups to [release-gate](/quest/m0/release-gate.md), test-suite cleanup ([test-diet](/quest/m4/test-diet/README.md)), pre-1.0 public API cleanup ([api-cleanup](/quest/m4/api-cleanup/README.md)), and work deferred by priority or waiting on an outside party or an upstream release.
+Adoption beyond MoQ, consumer docs and migration examples ([consumer-docs](/quest/m4/consumer-docs/README.md)), announcements and crates.io housekeeping, CI/release follow-ups to [release-gate](/quest/m0/release-gate.md), test-suite cleanup ([test-diet](/quest/m4/test-diet/README.md)), pre-1.0 public API cleanup ([api-cleanup](/quest/m4/api-cleanup/README.md)), and work deferred by priority or waiting on an outside party or an upstream release.
 
 ## Plan
 
