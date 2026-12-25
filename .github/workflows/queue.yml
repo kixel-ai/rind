@@ -32,4 +32,8 @@ jobs:
   # hosted runner.
   build:
     name: Queue build
+    permissions:
+      contents: read
+      # queue-build.yml's jobs record passes in the remote task cache.
+      id-token: write
     uses: kixel-ai/rind/.github/workflows/queue-build.yml@main
