@@ -38,4 +38,4 @@ Implementation guidance:
 ## Related
 
 - [Publish rind-low on crates.io](/quest/m4/publish-internal-crates.md) - one-time manual crates.io creation immediately after this lands
-- [Explicit additive std, alloc, and wasm_js Cargo features and cfg-gated ctgrind](/quest/m4/api-cleanup/cargo-features-std-alloc-wasm.md) - replaces `build.rs` `rind_std` with explicit `std` and `alloc` features to mirror across `rind-low` and `rind`
+- [Explicit additive std, alloc, and wasm_js Cargo features](/quest/m4/api-cleanup/cargo-features-std-alloc-wasm.md) - replaces `build.rs` `rind_std` with explicit `std` and `alloc` features to mirror across `rind-low` and `rind`
