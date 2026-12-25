@@ -1,10 +1,9 @@
 module
-public import Rind.X86_64.Sha2Head
 public import Rind.X86_64.Sha2Feed
 import VerifiedGarbage.Proof.Framework.AddrArith
 @[expose] public section
 
-/-! # One outer iteration of the four x86 SHA-2 programs -/
+/-! # One outer iteration of the two scalar SHA-2 programs -/
 
 open VG VG.X86_64 Rind.X86_64.Sha2 rind.x86_64.asm rind.spec
 
@@ -14,77 +13,30 @@ abbrev Block (p : Path) := List (BitVec (8*p.bytes))
 
 def ring (p : Path) (sp : Addr) : Region := ⟨sp, 16*p.bytes⟩
 
-structure VectorData (p : Path) (M : Words) (s : S) : Prop where
-  head : HeadData p M s
-  masks : MaskRegs p s
-  stack : Stack s
-  table : Table (s.vg.syms p.name) s
-
 def Data : (p : Path) → Block p → S → Prop
   | .scalar256, M, s => Scalar.Data .sha256 (s.vg.syms Path.scalar256.name) M s
   | .scalar512, M, s => Scalar.Data .sha512 (s.vg.syms Path.scalar512.name) M s
-  | .ssse3, M, s => VectorData .ssse3 M s
-  | .avx, M, s => VectorData .avx M s
 
 def core : Path → Prog I
   | .scalar256 => Scalar.program .sha256
   | .scalar512 => Scalar.program .sha512
-  | p => .seq (.block (vectorHead p)) (vectorRounds p)
 
 def transform : (p : Path) → Block p → Block p → Block p
-  | .scalar256, M, H | .ssse3, M, H | .avx, M, H => rounds (sha256.schedule M) H 64
+  | .scalar256, M, H => Scalar.work .sha256 M H 64
   | .scalar512, M, H => Scalar.work .sha512 M H 80
 
 def compress (p : Path) (H M : Block p) : Block p :=
   List.zipWith (· + ·) (transform p M H) H
 
-theorem compress256 (H : Words) (b : List _root_.Byte) :
-    compress .scalar256 H (spec.words b) = sha256.compress H b ∧
-    compress .ssse3 H (spec.words b) = sha256.compress H b ∧
-    compress .avx H (spec.words b) = sha256.compress H b := ⟨rfl, rfl, rfl⟩
-
 theorem compress512 (H M : List (BitVec 64)) :
     compress .scalar512 H M = fips512.compressBlock H M := rfl
 
-theorem vector_run {p : Path} (hp : p = .avx ∨ p = .ssse3) {s : S} {M : Words}
-    (h : VectorData p M s) :
-    ∃ t u, Exec I (.seq (.block (vectorHead p)) (vectorRounds p)) s t u ∧
-      vectorWorking u 0 = rounds (sha256.schedule M) (working 32 s 0) 64 ∧ context u = context s ∧
-      VG.Frame [ringRegion (s.vg.gpr .rsp)] s.vg.mem u.vg.mem ∧ MaskRegs p u := by
-  obtain ⟨a, ⟨_, ea⟩, start, ca, fa⟩ := vector_head hp h.head h.masks h.stack h.table
-  obtain ⟨_, u, eu, work, cu, fu, masks⟩ := vector_rounds p hp start
-  rw [show a.vg.gpr .rsp = s.vg.gpr .rsp from congrArg Prod.fst ca] at fu
-  exact ⟨_, u, .seq (.block ea) eu, work, cu.trans ca, fa.trans fu, masks⟩
-
 theorem core_run {p : Path} {s : S} {M : Block p} (h : Data p M s) :
     ∃ t u, Exec I (core p) s t u ∧ result p u = transform p M (working (8*p.bytes) s 0) ∧
-      context u = context s ∧ VG.Frame [ring p (s.vg.gpr .rsp)] s.vg.mem u.vg.mem ∧ MaskRegs p u := by
+      context u = context s ∧ VG.Frame [ring p (s.vg.gpr .rsp)] s.vg.mem u.vg.mem := by
   cases p with
-  | ssse3 => exact vector_run (p := .ssse3) (.inr rfl) h
-  | avx => exact vector_run (p := .avx) (.inl rfl) h
-  | scalar256 =>
-    obtain ⟨t, u, e, w, c, f⟩ := Scalar.rounds_run (a := .sha256) (M := M) (s := s) h
-    exact ⟨t, u, e, w, c, f, by simp [MaskRegs]⟩
-  | scalar512 =>
-    obtain ⟨t, u, e, w, c, f⟩ := Scalar.rounds_run (a := .sha512) (M := M) (s := s) h
-    exact ⟨t, u, e, w, c, f, by simp [MaskRegs]⟩
-
-theorem vector_core_trace {p : Path} (hp : p = .avx ∨ p = .ssse3) {s s' u u' : S}
-    {t t' : List Leak} {M M' : Words} (h : VectorData p M s) (h' : VectorData p M' s')
-    (ha : taint.Agree [p.name] input s s')
-    (he : Exec I (.seq (.block (vectorHead p)) (vectorRounds p)) s t u)
-    (he' : Exec I (.seq (.block (vectorHead p)) (vectorRounds p)) s' t' u') : t = t' := by
-  obtain ⟨a, ⟨_, ea⟩, start, _⟩ := vector_head hp h.head h.masks h.stack h.table
-  obtain ⟨b, ⟨_, eb⟩, start', _⟩ := vector_head hp h'.head h'.masks h'.stack h'.table
-  have ht : Preserves p (vectorHead p) input pointers := by rcases hp with rfl | rfl <;> exact head_trace _
-  obtain ⟨eq, hb⟩ := ht ha ea eb
-  cases he with
-  | seq x y =>
-    cases he' with
-    | seq x' y' =>
-      obtain ⟨rfl, rfl⟩ := exec_det x (.block ea)
-      obtain ⟨rfl, rfl⟩ := exec_det x' (.block eb)
-      rw [eq, (vector_trace p hp start start' hb y y').1]
+  | scalar256 => exact Scalar.rounds_run (a := .sha256) (M := M) (s := s) h
+  | scalar512 => exact Scalar.rounds_run (a := .sha512) (M := M) (s := s) h
 
 theorem core_trace {p : Path} {s s' u u' : S} {t t' : List Leak} {M M' : Block p}
     (h : Data p M s) (h' : Data p M' s') (ha : taint.Agree [p.name] input s s')
@@ -92,23 +44,11 @@ theorem core_trace {p : Path} {s s' u u' : S} {t t' : List Leak} {M M' : Block p
   cases p with
   | scalar256 => exact (Scalar.trace (a := .sha256) (M := M) (M' := M') h h' ha he he').1
   | scalar512 => exact (Scalar.trace (a := .sha512) (M := M) (M' := M') h h' ha he he').1
-  | ssse3 => exact vector_core_trace (p := .ssse3) (.inr rfl) (M := M) (M' := M') h h' ha he he'
-  | avx => exact vector_core_trace (p := .avx) (.inl rfl) (M := M) (M' := M') h h' ha he he'
-
-private theorem reassoc {a b c : Prog I} {s v u : S} {t t' : List Leak}
-    (h : Exec I (.seq a b) s t v) (e : Exec I c v t' u) :
-    Exec I (.seq a (.seq b c)) s (t ++ t') u := by
-  cases h with
-  | seq x y => rw [List.append_assoc]; exact .seq x (.seq y e)
 
 theorem block_exec {p : Path} {s v u : S} {t t' : List Leak} (h : Exec I (core p) s t v)
     (e : execBlock I (feedForward p) v = some (u, t')) : Exec I (block p) s (t ++ t') u := by
-  cases p with
-  | scalar256 | scalar512 => exact reassoc h (.block e)
-  | avx | ssse3 =>
-    unfold core at h
-    cases h with
-    | seq x y => rw [List.append_assoc]; exact .seq x (reassoc y (.block e))
+  cases p <;> cases h with
+  | seq x y => rw [List.append_assoc]; exact .seq x (.seq y (.block e))
 
 theorem width (p : Path) : 8*p.bytes = 32 ∨ 8*p.bytes = 64 := by cases p <;> decide
 
@@ -155,7 +95,6 @@ structure BlockOutput (p : Path) (H : Block p) (s u : S) (a stop : Addr) : Prop 
   wr : u.vg.wr = s.vg.wr
   sym : u.vg.syms = s.vg.syms
   lo : u.lo = s.lo
-  masks : MaskRegs p u
 
 private theorem feed_keep {p : Path} {s u : S} {a stop : Addr} (h : FeedData p s a stop)
     (hc : context u = context s) (hf : VG.Frame [ring p (s.vg.gpr .rsp)] s.vg.mem u.vg.mem) :
@@ -181,7 +120,7 @@ private theorem feed_keep {p : Path} {s u : S} {a stop : Addr} (h : FeedData p s
 theorem block_run {p : Path} {M H : Block p} {s : S} {a stop : Addr} (h : BlockInput p M H s a stop) :
     ∃ t u, Exec I (block p) s t u ∧ BlockOutput p (compress p H M) s u a stop ∧
       ∃ tc v, Exec I (core p) s tc v ∧ t = tc ++ feedLeaks p (s.vg.gpr .rsp) a := by
-  obtain ⟨tc, v, ec, work, ctx, frame, masks⟩ := core_run h.data
+  obtain ⟨tc, v, ec, work, ctx, frame⟩ := core_run h.data
   obtain ⟨u, ef, fed⟩ := feed_run p v a stop (feed_keep h.feed ctx frame)
   have same := snapshot_keep (width p) (a := a) frame (by simpa using h.sep)
   have sum := fed.sum
@@ -189,7 +128,7 @@ theorem block_run {p : Path} {M H : Block p} {s : S} {a stop : Addr} (h : BlockI
   simp only [context, Prod.mk.injEq] at ctx
   obtain ⟨sp, si, rd, wr, sym, lo⟩ := ctx
   refine ⟨_, u, block_exec ec ef, ⟨sum, ?_, ?_, ?_, ?_, fed.stack.trans sp, fed.rd.trans rd,
-    fed.wr.trans wr, fed.sym.trans sym, fed.lo.trans lo, ?_⟩, tc, v, ec, by rw [sp]⟩
+    fed.wr.trans wr, fed.sym.trans sym, fed.lo.trans lo⟩, tc, v, ec, by rw [sp]⟩
   · rw [fed.mem, snapshot_write (width p) _ _ _ (by simp [working])]
     exact sum
   · rw [fed.mem]
@@ -197,7 +136,6 @@ theorem block_run {p : Path} {M H : Block p} {s : S} {a stop : Addr} (h : BlockI
       ((writeBack_ok (width p) _ _ _ 8 le_rfl).1.mono (by simp [changes]))
   · rw [fed.next, si]
   · rw [fed.test, si]
-  · rw [MaskRegs, fed.mask]; exact masks
 
 theorem block_trace {p : Path} {M H M' H' : Block p} {s s' u u' : S} {a stop : Addr}
     {t t' : List Leak} (h : BlockInput p M H s a stop) (h' : BlockInput p M' H' s' a stop)

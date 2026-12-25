@@ -38,19 +38,24 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   and rind-rustls and rind-dimpl prefer ChaCha20-Poly1305. Without `avx2`, as
   on Sandy Bridge, Ivy Bridge, and AMD's Bulldozer and Jaguar cores,
   ChaCha20-Poly1305 runs rind's copies of [aws-lc]'s SSE4.1 assembly,
-  ChaCha20, SHA1, and SHA256 aws-lc's SSSE3 assembly, or for SHA its AVX
+  ChaCha20 and SHA1 aws-lc's SSSE3 assembly, or for SHA1 its AVX
   assembly on Intel's cores,
+  SHA256 its integer assembly where the CPU lacks the SHA extensions too,
   SHA-512 its scalar assembly on other vendors' cores,
   ML-KEM's and ML-DSA's arithmetic runs Rust ports of [mlkem-native]'s and
   [mldsa-native]'s portable C, but for ML-KEM-768's encapsulation, which runs
   [verified-garbage]'s assembly, and
-  table lookups use SSE2 (see [ALGORITHMS.md](../ALGORITHMS.md)). Without `sse4.1`,
+  table lookups use SSE2 (see [ALGORITHMS.md](../ALGORITHMS.md)). That SHA256
+  is slower than aws-lc's own there: by [its table](https://github.com/aws/aws-lc/blob/3368c472b359e47089b28c3d66937eb55bcbe75e/crypto/fipsmodule/sha/asm/sha512-x86_64.pl#L80-L102),
+  the integer assembly takes 13% (Core 2) to 54% (Bulldozer) more cycles per
+  byte than the SSSE3 or AVX assembly aws-lc picks, and 50% more on Sandy
+  Bridge. Without `sse4.1`,
   as on the first Core 2s and Atoms and AMD's Bobcat, ChaCha20 and Poly1305
   run in separate passes.
   Without `ssse3` either, as on Intel's CPUs before Core 2, AMD's before
   Bobcat and Bulldozer, and QEMU's default `qemu64` model, AES runs rind's
   constant-time bitsliced Rust, GHASH a Rust port of [aws-lc]'s integer C, SHA1
-  and SHA256 its integer assembly, and ChaCha20 [HACL\*]'s verified rounds.
+  its integer assembly, and ChaCha20 [HACL\*]'s verified rounds.
   Without `adx`, as on Haswell, AMD's cores before Zen, and virtual CPUs
   that hide it, [s2n-bignum]'s `_alt` routines replace those that use it,
   P-384's `d·G`, for key generation and ECDSA signing, runs

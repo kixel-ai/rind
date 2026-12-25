@@ -18,14 +18,12 @@ structure At (p : Path) (s : S) (a : Addr) (i : Nat) (u : S) : Prop where
   env : fixed u = fixed s
   msg : u.vg.gpr .rsi = cursor p (s.vg.gpr .rsi) i
   mem : VG.Frame (changes p (s.vg.gpr .rsp) a) s.vg.mem u.vg.mem
-  masks : MaskRegs p u
 
 structure LoopInput (p : Path) (xs : List (Block p)) (H : Block p) (s : S) (a stop : Addr) : Prop where
   bound : (s.vg.gpr .rsi).toNat + 16*p.bytes*xs.length = stop.toNat
   regs : working (8*p.bytes) s 0 = H
   state : snapshot (8*p.bytes) s.vg.mem a = H
   sep : (stateRegion a (8*p.bytes)).Disjoint (ring p (s.vg.gpr .rsp))
-  masks : MaskRegs p s
   ready : ∀ i (hi : i < xs.length) u, At p s a i u → Data p xs[i] u ∧ FeedData p u a stop
 
 structure LoopOutput (p : Path) (H : Block p) (s u : S) (a : Addr) : Prop where
@@ -36,7 +34,7 @@ structure LoopOutput (p : Path) (H : Block p) (s u : S) (a : Addr) : Prop where
 variable {p : Path} {s u v : S} {a stop : Addr} {M H : Block p} {xs : List (Block p)}
 
 theorem LoopInput.head (h : LoopInput p (M :: xs) H s a stop) : BlockInput p M H s a stop := by
-  obtain ⟨d, f⟩ := h.ready 0 (by simp) s ⟨rfl, by simp [cursor], VG.Frame.refl _ _, h.masks⟩
+  obtain ⟨d, f⟩ := h.ready 0 (by simp) s ⟨rfl, by simp [cursor], VG.Frame.refl _ _⟩
   exact ⟨d, h.regs, h.state, h.sep, f⟩
 
 theorem BlockOutput.env (b : BlockOutput p H s u a stop) : fixed u = fixed s := by
@@ -51,12 +49,12 @@ theorem LoopInput.step (h : LoopInput p (M :: xs) H s a stop)
     rw [advance, BitVec.toNat_add, BitVec.toNat_ofNat]
     rw [Nat.mod_eq_of_lt (show 16*p.bytes < 2^64 by omega), Nat.mod_eq_of_lt (by omega)]
     omega
-  refine ⟨⟨by rw [b.next]; exact next, b.regs, b.state, by rw [b.stack]; exact h.sep, b.masks, ?_⟩, ?_⟩
+  refine ⟨⟨by rw [b.next]; exact next, b.regs, b.state, by rw [b.stack]; exact h.sep, ?_⟩, ?_⟩
   · intro i hi v hv
     apply h.ready (i+1) (by simp [hi]) v
     have fm := hv.mem
     rw [b.stack] at fm
-    refine ⟨hv.env.trans b.env, ?_, b.frame.trans fm, hv.masks⟩
+    refine ⟨hv.env.trans b.env, ?_, b.frame.trans fm⟩
     rw [hv.msg, b.next, cursor, advance, cursor, Nat.mul_succ, Nat.add_comm (16*p.bytes*i),
       BitVec.ofNat_add, BitVec.add_assoc]
   · rw [b.test]

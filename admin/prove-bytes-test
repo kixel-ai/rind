@@ -816,7 +816,6 @@ class LeanKeyWrapperTests(unittest.TestCase):
             affine_calls = bindings["affine"]((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
             arm_calls = {"Sha256": bindings["sha256"](), "Sha1": bindings["sha1_arm"](),
                          "RsaMont": bindings["rsa_arm"](), **bindings["chacha_arm"]()}
-            sha2_calls = bindings["sha2"]()
             function_calls = bindings["sysv_functions"]()
             compare_blocks = {arch: bindings["compares"](hol, arch) for arch in ("aarch64", "x86_64")}
             arm_points = bindings["pointwise"](hol, "aarch64")
@@ -834,7 +833,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 (out / "Aarch64").mkdir(parents=True)
                 (out / "X86_64").mkdir(parents=True)
                 bindings["emit"](
-                    out, arm_calls, sha2_calls, compare_blocks,
+                    out, arm_calls, compare_blocks,
                     {"aarch64": arm_points, "x86_64": bindings["pointwise"](hol_mod, "x86_64")},
                     copy_row_call, scalar_sha_calls, function_calls, point_select_call, bindings["aes"](), affine_calls, chacha_call,
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),

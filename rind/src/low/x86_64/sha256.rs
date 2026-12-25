@@ -510,64 +510,10 @@ unsafe fn sha256_compress_blocks_avx2_unchecked(
     }
 }
 
-/// SHA-256 without the SHA extensions or AVX2 on Intel, with aws-lc's
-/// `sha256_block_data_order_avx`, imported by `admin/import-aws-lc`. It
-/// rotates with `shrd`, which is fast on Intel's cores and slow on pre-Zen
-/// AMD's, so aws-lc runs it on Intel only, and so does rind.
-pub(in crate::low) fn sha256_compress_blocks_avx(
-    state: &mut [u32; 8],
-    blocks: &[u8],
-    _token: super::cpu::HaveAvx,
-) {
-    assert!(blocks.len().is_multiple_of(64));
-    // As for the AVX2 routine.
-    if blocks.is_empty() {
-        return;
-    }
-    // SAFETY: The slice holds at least one whole block.
-    unsafe { compress_avx(state, blocks, _token) }
-}
-
-/// # Safety
-///
-/// `blocks` must be nonempty and its length a multiple of 64.
-unsafe fn compress_avx(state: &mut [u32; 8], blocks: &[u8], _token: super::cpu::HaveAvx) {
-    // SAFETY: `blocks` is `blocks.len() / 64` readable blocks, and `_token`
-    // proves AVX.
-    unsafe {
-        asm_call!(unsafe extern "sysv64" sha256_block_data_order_avx(state, blocks.as_ptr(), blocks.len() / 64))
-    }
-}
-
-/// SHA-256 without the SHA extensions or AVX2 on other vendors' CPUs, with
-/// aws-lc's `sha256_block_data_order_ssse3`, as aws-lc runs there.
-pub(in crate::low) fn sha256_compress_blocks_ssse3(
-    state: &mut [u32; 8],
-    blocks: &[u8],
-    _token: super::cpu::HaveSsse3,
-) {
-    assert!(blocks.len().is_multiple_of(64));
-    // As for the AVX2 routine.
-    if blocks.is_empty() {
-        return;
-    }
-    // SAFETY: The slice holds at least one whole block.
-    unsafe { compress_ssse3(state, blocks, _token) }
-}
-
-/// # Safety
-///
-/// `blocks` must be nonempty and its length a multiple of 64.
-unsafe fn compress_ssse3(state: &mut [u32; 8], blocks: &[u8], _token: super::cpu::HaveSsse3) {
-    // SAFETY: `blocks` is `blocks.len() / 64` readable blocks, and `_token`
-    // proves SSSE3.
-    unsafe {
-        asm_call!(unsafe extern "sysv64" sha256_block_data_order_ssse3(state, blocks.as_ptr(), blocks.len() / 64))
-    }
-}
-
-/// SHA-256 on CPUs without SSSE3, with aws-lc's integer
-/// `sha256_block_data_order_nohw`, as aws-lc runs there.
+/// SHA-256 on CPUs with neither the SHA extensions nor AVX2, with aws-lc's
+/// integer `sha256_block_data_order_nohw`. Those with SSSE3 or AVX could hash
+/// faster with aws-lc's vector routines, which rind does not carry
+/// (`docs/platforms.md`).
 pub(in crate::low) fn sha256_compress_blocks_nohw(state: &mut [u32; 8], blocks: &[u8]) {
     assert!(blocks.len().is_multiple_of(64));
     // As for the AVX2 routine.
@@ -627,56 +573,6 @@ unsafe extern "sysv64" fn sha256_block_data_order_avx2(
 #[unsafe(naked)]
 #[cfg_attr(
     target_vendor = "apple",
-    unsafe(link_section = "__TEXT,__text_sha256_a")
-)]
-unsafe extern "sysv64" fn sha256_block_data_order_avx(
-    state: *mut [u32; 8],
-    data: *const u8,
-    blocks: usize,
-) {
-    #[cfg(not(target_vendor = "apple"))]
-    core::arch::naked_asm!(
-        include_str!("aws_lc/sha256_block_data_order_avx.linux.s"),
-        K256 = sym K256,
-        options(att_syntax),
-    );
-    #[cfg(target_vendor = "apple")]
-    core::arch::naked_asm!(
-        ".p2align 6",
-        include_str!("aws_lc/sha256_block_data_order_avx.apple.s"),
-        K256 = sym K256,
-        options(att_syntax),
-    );
-}
-
-#[unsafe(naked)]
-#[cfg_attr(
-    target_vendor = "apple",
-    unsafe(link_section = "__TEXT,__text_sha256_s")
-)]
-unsafe extern "sysv64" fn sha256_block_data_order_ssse3(
-    state: *mut [u32; 8],
-    data: *const u8,
-    blocks: usize,
-) {
-    #[cfg(not(target_vendor = "apple"))]
-    core::arch::naked_asm!(
-        include_str!("aws_lc/sha256_block_data_order_ssse3.linux.s"),
-        K256 = sym K256,
-        options(att_syntax),
-    );
-    #[cfg(target_vendor = "apple")]
-    core::arch::naked_asm!(
-        ".p2align 6",
-        include_str!("aws_lc/sha256_block_data_order_ssse3.apple.s"),
-        K256 = sym K256,
-        options(att_syntax),
-    );
-}
-
-#[unsafe(naked)]
-#[cfg_attr(
-    target_vendor = "apple",
     unsafe(link_section = "__TEXT,__text_sha256_n")
 )]
 unsafe extern "sysv64" fn sha256_block_data_order_nohw(
@@ -703,7 +599,7 @@ unsafe extern "sysv64" fn sha256_block_data_order_nohw(
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
-    use crate::low::x86_64::cpu::{HaveAvx, HaveAvx2, HaveSha256, HaveSsse3};
+    use crate::low::x86_64::cpu::{HaveAvx2, HaveSha256};
     use crate::low::{ct, generic};
 
     const START: [u32; 8] = [
@@ -711,15 +607,13 @@ mod tests {
         0x5be0cd19,
     ];
 
-    // The SHA extensions, AVX2, SSSE3, and the vendor hide all but one path from
-    // every other test, so each the CPU can run is checked against the
-    // portable code directly, on blocks `admin/ctgrind` keeps secret: odd and
-    // even block counts, with distinct bytes in every block. That checks
-    // Intel's AVX code, which only Intel CPUs without AVX2 pick, on any CPU.
+    // The SHA extensions and AVX2 hide all but one path from every other test,
+    // so each the CPU can run is checked against the portable code directly, on
+    // blocks `admin/ctgrind` keeps secret: odd and even block counts, with
+    // distinct bytes in every block.
     #[test]
     fn paths_match_generic() {
-        let (ssse3, avx, avx2) = (HaveSsse3::check(), HaveAvx::check(), HaveAvx2::check());
-        let sha = HaveSha256::check();
+        let (avx2, sha) = (HaveAvx2::check(), HaveSha256::check());
         let mut blocks: Vec<u8> = (0..5 * 64u32)
             .map(|i| (i.wrapping_mul(0x9e3779b9) >> 24) as u8)
             .collect();
@@ -733,16 +627,6 @@ mod tests {
             let mut got = START;
             sha256_compress_blocks_nohw(&mut got, blocks);
             assert_eq!(ct::into_public(got), wanted, "nohw, {n} blocks");
-            if let Some(token) = ssse3 {
-                let mut got = START;
-                sha256_compress_blocks_ssse3(&mut got, blocks, token);
-                assert_eq!(ct::into_public(got), wanted, "ssse3, {n} blocks");
-            }
-            if let Some(token) = avx {
-                let mut got = START;
-                sha256_compress_blocks_avx(&mut got, blocks, token);
-                assert_eq!(ct::into_public(got), wanted, "avx, {n} blocks");
-            }
             if let Some(token) = avx2 {
                 let mut got = START;
                 sha256_compress_blocks_avx2(&mut got, blocks, token);

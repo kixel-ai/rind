@@ -4,7 +4,7 @@ import Rind.X86_64.Sha2Abi
 import VerifiedGarbage.Proof.Framework.AddrArith
 @[expose] public section
 
-/-! # System V correctness and constant time for aws-lc's x86 SHA-2 routines -/
+/-! # System V correctness and constant time for aws-lc's scalar SHA-2 routines -/
 
 open VG VG.X86_64 Rind.X86_64.Sha2 rind.x86_64.asm
 
@@ -59,8 +59,8 @@ theorem paired (h : Pre p s) (h' : Pre p s') (pub : Pub p s s') :
     cases r <;> first | exact di | exact si | exact dx | exact sp | contradiction
   obtain ⟨n, w⟩ := h.wr
   obtain ⟨n', w'⟩ := h'.wr
-  obtain ⟨u, ⟨t, a⟩, e⟩ := entry_run w (List.mem_singleton_self _) h.space h.masks
-  obtain ⟨u', ⟨t', a'⟩, e'⟩ := entry_run w' (List.mem_singleton_self _) h'.space h'.masks
+  obtain ⟨u, ⟨t, a⟩, e⟩ := entry_run w (List.mem_singleton_self _) h.space
+  obtain ⟨u', ⟨t', a'⟩, e'⟩ := entry_run w' (List.mem_singleton_self _) h'.space
   obtain ⟨rfl, agree⟩ := prologue_trace p argsEq a a'
   have ne : blocks p s ≠ [] := by simp [blocks, h.pos]
   have len : (blocks p s).length = (blocks p s').length := by simp [blocks, count, dx]
@@ -118,16 +118,6 @@ theorem sha256_block_data_order_nohw_correct :
     (∀ s, Pre .scalar256 s → ∃ t u, Exec I (prog .scalar256) s t u ∧ Post .scalar256 s u) ∧
     ConstantTime I (Pre .scalar256) (Pub .scalar256) (prog .scalar256) ∧ ∃ s, Pre .scalar256 s :=
   correct .scalar256
-
-theorem sha256_block_data_order_ssse3_correct :
-    (∀ s, Pre .ssse3 s → ∃ t u, Exec I (prog .ssse3) s t u ∧ Post .ssse3 s u) ∧
-    ConstantTime I (Pre .ssse3) (Pub .ssse3) (prog .ssse3) ∧ ∃ s, Pre .ssse3 s :=
-  correct .ssse3
-
-theorem sha256_block_data_order_avx_correct :
-    (∀ s, Pre .avx s → ∃ t u, Exec I (prog .avx) s t u ∧ Post .avx s u) ∧
-    ConstantTime I (Pre .avx) (Pub .avx) (prog .avx) ∧ ∃ s, Pre .avx s :=
-  correct .avx
 
 theorem sha512_block_data_order_nohw_correct :
     (∀ s, Pre .scalar512 s → ∃ t u, Exec I (prog .scalar512) s t u ∧ Post .scalar512 s u) ∧

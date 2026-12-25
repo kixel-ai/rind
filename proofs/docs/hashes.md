@@ -18,7 +18,8 @@ a hypothesis, in each target's own `Rind/<Arch>/ShaBlocks.lean`. On x86_64
 routine. `Sha1Blocks` also states that the SHA extensions', AVX2, AVX and SSSE3
 routines compute FIPS 180-4's block function, and that the SHA extensions'
 routine for the padded last blocks pads as FIPS 180-4 does, as no proof covers
-those yet. The integer routines, which CPUs without SSSE3 run, are proven on
+those yet. The integer routines, which run for SHA-1 without SSSE3 and for
+SHA-256 without AVX2 or the SHA extensions, are proven on
 [Kraken](../Foundations/Isa/README.md#calls-from-rust) from their bytes in rind's
 release build: `Rind/X86_64/Sha1Bridge.lean` carries
 [`Sha1Proof.lean`](assembly-x86_64.md)'s contract to `compress_nohw` through
