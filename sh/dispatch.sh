@@ -115,7 +115,7 @@ module ledger \
 module ledger-test \
     tools='python3 git' check
 module prove-test \
-    tools='python3 git flock' check
+    tools='python3 git flock curl' check
 module versions tools='cargo jq' check
 module license \
     tools='cargo cmp find grep jq python3' check fix
@@ -717,6 +717,8 @@ step() {
             run python3 admin/drop-manifest
             run python3 admin/drop-glue-test
             ;;
+        # Its message names the command that fixes it, or the instruction the proofs' model lacks.
+        check:drop-listings) run sh/subshell.sh ct-vartime -- admin/prove drop-listings --check ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
             run diff -u docs/compatibility.md "$logs/compat.md"

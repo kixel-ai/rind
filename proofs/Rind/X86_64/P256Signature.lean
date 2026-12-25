@@ -72,9 +72,9 @@ theorem signing_new_spec (k : mid.p256.StaticPrivateKey)
     (hk0 : 0 < scNat k.scalar) (hk : scNat k.scalar < n256) :
     high.ecdsa.SigningKey.new P256C k ⦃ key => SigningKeyOf key (scNat k.scalar) ⦄ := by
   unfold high.ecdsa.SigningKey.new
-  obtain ⟨c, hcn, hco⟩ := encoded_point_cache_new
+  obtain ⟨c, hcn, hco⟩ := KeepsPublicKey.new
   simp only [hcn, bind_ok, WP.spec_ok]
-  exact ⟨rfl, hk0, hk, hco _⟩
+  exact ⟨rfl, hk0, hk, hco _ rfl⟩
 
 /-- A signing key's public key: X9.62's uncompressed encoding of its scalar
 times G, in the first 65 bytes, built on the first read and kept. -/
@@ -83,9 +83,10 @@ theorem public_key_bytes_spec (h : Runs) (hvg : RunsP256) (key : P256SigningKey)
     high.ecdsa.SigningKey.public_key_uncompressed P256C key ⦃ ep =>
       ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65) ⦄ := by
   unfold high.ecdsa.SigningKey.public_key_uncompressed
-  exact rind.reuseCache.get_or_build_now_spec
+  obtain rfl := hs.1
+  exact hs.2.2.2.get_or_build_now
     (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P256C)
-    key.public_key key _ hs.2.2.2 (point_build_spec h hvg key d hs)
+    key (point_build_spec h hvg key _ hs)
 
 /-- An encoded point's bytes. -/
 theorem encoded_point_as_ref_spec (ep : high.ecdsa.EncodedPoint) (h : ep.len.val ≤ 133) :
@@ -264,11 +265,11 @@ theorem is_public_key_spec (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d
     (hs : SigningKeyOf key d) (enc : Slice U8) :
     high.ecdsa.SigningKey.is_public_key P256C key enc ⦃ b =>
       ∃ B, p256PublicKey d B ∧ (b ↔ enc.val = B ∨ enc.val = x962Compress B ∨ enc.val = x962Hybrid B) ⦄ := by
-  obtain ⟨hsd, hd0, hd, hown⟩ := hs
-  apply is_public_key_of h key enc (hsd ▸ hd0) (hsd ▸ hd)
+  have hsd := hs.1
+  apply is_public_key_of h key enc d hs
   swap
   · intro m h4 hm
-    obtain ⟨ep, hl, hpk⟩ := WP.spec_exists (public_key_bytes_spec h hvg key d ⟨hsd, hd0, hd, hown⟩)
+    obtain ⟨ep, hl, hpk⟩ := WP.spec_exists (public_key_bytes_spec h hvg key d hs)
     cases m
     · refine ⟨_, hpk, ?_⟩
       simp only [Bool.false_eq_true, false_iff, not_or]
@@ -283,7 +284,6 @@ theorem is_public_key_spec (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d
           exact absurd h4 (by decide)
     · obtain ⟨hl65, hq⟩ := hm.mp rfl
       exact ⟨enc.val, ⟨hl65, h4, hsd ▸ hq⟩, by simp⟩
-  have hs : SigningKeyOf key d := ⟨hsd, hd0, hd, hown⟩
   step with public_key_bytes_spec h hvg key d hs as ⟨ep, hl, hpk⟩
   step with encoded_point_as_ref_spec ep (by rw [hl]; decide) as ⟨sl, hsl⟩
   rw [hl] at hsl

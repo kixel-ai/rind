@@ -50,9 +50,9 @@ verified-garbage's routines re-encoded for it ?.
 | AES block, AES-CTR | Graviola + aws-lc ✓ (GNU/Linux and macOS) + verified-garbage ? (AES-CTR from four blocks) | Graviola + aws-lc ✓ (GNU/Linux and macOS) |  | aws-lc | aws-lc + rind |
 | AES-KW, AES-KWP | Graviola + rind |  |  | aws-lc + rind |  |
 | AES-CBC | Graviola + aws-lc ✓ (GNU/Linux and macOS) + rind ? (GNU/Linux and macOS) | Graviola + aws-lc ✓ (GNU/Linux and macOS) + rind |  | aws-lc + rind |  |
-| ChaCha20 | verified-garbage ? + Graviola ✓ + HACL* ✓ | aws-lc ✓ (x86_64-unknown-linux-gnu only) + HACL* ✓ |  |  | HACL* ✓ |
+| ChaCha20 | verified-garbage ? + Graviola ✓ + HACL* ✓ | aws-lc ✓ (GNU/Linux and macOS) + HACL* ✓ |  |  | HACL* ✓ |
 | ChaCha20 (header protection) | HACL* ✓ + rind |  |  |  |  |
-| ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ? + HACL* ✓ + aws-lc ✓ (short messages, GNU/Linux and macOS) | aws-lc ✓ (GNU/Linux and macOS) |  | HACL* ✓ + aws-lc ✓ (x86_64-unknown-linux-gnu only) + Graviola ✓ | HACL* ✓ + Graviola ✓ |
+| ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ? + HACL* ✓ + aws-lc ✓ (short messages, GNU/Linux and macOS) | aws-lc ✓ (GNU/Linux and macOS) |  | HACL* ✓ + aws-lc ✓ (GNU/Linux and macOS) + Graviola ✓ | HACL* ✓ + Graviola ✓ |
 | MD5 | rind ? |  |  |  |  |
 | SHA-1 | rind | aws-lc |  |  |  |
 | SHA-256 | Graviola ⚡ + rind ⚡ | aws-lc ✓ |  |  |  |
@@ -287,10 +287,10 @@ including the proof and test inputs that differ from the shipped code.
   which computes RFC 8439's keystream one block at a time and XORs it into the buffer. They also
   cover ML-KEM's FIPS 203 construction, from rind's KEM API down to the polynomial routines and
   SHA-3, for all three parameter sets on portable, aarch64 and x86_64, including ML-KEM-1024's
-  AVX-512 eight-way matrix sampler and ML-KEM-768's verified-garbage routines where they run: rind
-  refuses invalid inputs before sampling. Where sampling is needed, it returns FIPS 203's result
-  exactly when `SampleNTT` finishes on every matrix input and diverges without failing or panicking
-  otherwise, including on fallback. They also cover the Graviola-derived Ed25519
+  matrix sampling over AVX-512 eight-way Keccak-f and ML-KEM-768's verified-garbage routines where
+  they run: rind refuses invalid inputs before sampling. Where sampling is needed, it returns FIPS
+  203's result exactly when `SampleNTT` finishes on every matrix input and diverges without failing
+  or panicking otherwise, including on fallback. They also cover the Graviola-derived Ed25519
   (`high/ed25519.rs`), P-384 (`mid/p384.rs`), and ECDSA (`high/ecdsa.rs`) wrappers on the targets
   where the `rind` entry below covers those operations, and its scalar Poly1305
   (`low/generic/poly1305.rs`) against RFC 8439, both for one-shot use on x86_64 without SSE4.1 and
@@ -760,13 +760,11 @@ including the proof and test inputs that differ from the shipped code.
   key derivation, ECDH, and ECDSA verification on x86_64 with BMI2 and ADX, ECDH and verification
   also for AVX-512 IFMA, and on aarch64, and its P-384 `d·G` on x86_64 and aarch64 and ECDSA
   verification on x86_64 with AVX2, BMI2 and ADX and on aarch64, and its x86_64 AES-GCM seal and
-  open with AVX-512, VAES, and VPCLMULQDQ, which rind runs on Zen 5 for long messages, its x86_64
-  AES-CTR with AVX2 and VAES, which rind runs from four blocks, and its aarch64 AES-GCM seal and
-  open with the crypto extension, with the routine that writes their key's powers, which rind runs
-  for AES-192 keys past the short path on cores without the SHA-3 instructions, with the Keccak,
-  hash, arithmetic, and point routines and tables they call, as Rust naked functions, byte for byte
-  but for `.base64` directives written out as `.byte`, which rind's minimum Rust cannot assemble. At
-  the same commit, `admin/import-vg-models` copies the Lean ISA models, printers, encoders, specs,
+  open with AVX-512, VAES, and VPCLMULQDQ, which rind runs on Zen 5 for long messages, and its
+  x86_64 AES-CTR with AVX2 and VAES, which rind runs from four blocks, with the Keccak, hash,
+  arithmetic, and point routines and tables they call, as Rust naked functions, byte for byte but
+  for `.base64` directives written out as `.byte`, which rind's minimum Rust cannot assemble. At the
+  same commit, `admin/import-vg-models` copies the Lean ISA models, printers, encoders, specs,
   implementations and proofs needed by the registrations under `proofs/verified-garbage/`. rind
   maintains the individual registrations in [`VgOwned/`](proofs/verified-garbage/VgOwned/),
   including selected cleanup proofs. The importer applies the [BTR
@@ -820,20 +818,13 @@ including the proof and test inputs that differ from the shipped code.
   setup, which earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over them to be the one
   `HmacKey::new` computes. It uses those of its aarch64 PBKDF2, which earns a ?, and proves rind's
   key setup, derivation, and verification around them, whose hash of a secret past a block runs
-  rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of its aarch64 AES-GCM over VG's own SP
-  800-38D spec, which it proves is the Vale-based one rind's proofs use for AES-192, proves from a
-  hand model of `VgKey::new` that rind's key context holds the key schedule and hash subkey VG's
-  contract names, and proves rind's AES-GCM API around them for AES-192 keys on cores without SHA-3,
-  which so earns a ? there; it derives their constant-time theorems from VG's checked registrations.
-  No theorem about rind's wrapper uses those results yet, so the wrapper's timing rests on
-  `admin/ctgrind`, which suppresses every secret-dependent branch report inside VG's open, and on
-  BINSEC in `ct_binsec_aes_gcm_prepared`. It uses those of its x86_64 AES-CTR, which earns a ?, and
-  proves rind's AES-CTR API around them from four blocks, with VG's AES spec proven the one rind's
-  Vale-based proofs use. rind proves its adapted AES-CBC decryption meets VG's CBC contract over the
-  equivalent inverse cipher, binds its Rust call to that contract by an axiom `admin/prove lean`
-  checks the bytes of, and proves rind's AES-CBC API around it from sixteen blocks on Linux and
-  macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's AES-GCM spec is Vale's,
-  and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
+  rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of its x86_64 AES-CTR, which earns a ?,
+  and proves rind's AES-CTR API around them from four blocks, with VG's AES spec proven the one
+  rind's Vale-based proofs use. rind proves its adapted AES-CBC decryption meets VG's CBC contract
+  over the equivalent inverse cipher, binds its Rust call to that contract by an axiom `admin/prove
+  lean` checks the bytes of, and proves rind's AES-CBC API around it from sixteen blocks on Linux
+  and macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's AES-GCM spec is
+  Vale's, and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
 
 ### [sail-arm](https://github.com/rems-project/sail-arm)
 
@@ -1401,7 +1392,7 @@ ML-KEM-768, and ML-KEM-1024 against FIPS 203 in Lean, from the API down to
 those routines, on the paths rind's arithmetic runs, and around
 verified-garbage's routines where they run: every operation of
 ML-KEM-512 and ML-KEM-1024 on aarch64 and on x86_64, ML-KEM-1024's
-eight-way AVX-512 matrix sampling included, and every operation of
+matrix sampling over eight-way AVX-512 Keccak-f included, and every operation of
 ML-KEM-768 on aarch64 and on x86_64, where they run
 verified-garbage's routines as below. Ciphertext compression at each width (4, 5, 10, and 11
 bits) runs mlkem-native's AVX2 assembly with AVX2, and its verified NEON
@@ -1473,28 +1464,27 @@ division behind the KyberSlash attacks.
 For sampling, which is a significant factor in ML-KEM performance, we
 have some different options depending on CPU features:
 
-- We have a `SampleNTT()` which does 8-wide Keccak-f permutation followed by
-  rejection sampling using AVX-512 (F, BW, VL, VBMI, VBMI2) on x86-64, for
-  ML-KEM-1024. On AVX-512 (F, VL) CPUs without VBMI/VBMI2, ML-KEM-1024 still
-  squeezes eight SHAKE128 sponges at once before running rejection sampling
-  separately, and otherwise falls back to four at a time. ML-KEM-512's four
-  polynomials never fill a batch of eight.
+- ML-KEM-1024 on x86-64 CPUs with AVX-512 F and VL squeezes eight SHAKE128
+  sponges at once before running s2n-bignum's rejection sampling on each, and
+  otherwise samples four at a time. ML-KEM-512's four polynomials never fill
+  a batch of eight.
   ML-KEM-768's nine could, but rind skips it for ML-KEM-768, including when
   it falls back from verified-garbage's routines, and samples eight four at
-  a time and the ninth alone. Under the SHA-3 entry guard and dispatch
-  hypotheses, Graviola's eight-way sampler returns FIPS 203's matrix when
-  every `SampleNTT` finishes and diverges without failing or panicking otherwise.
+  a time and the ninth alone. Graviola's fused eight-way sampler, which kept
+  candidates with VBMI2's `VPCOMPRESSW`, took 5–6% off ML-KEM-1024's
+  key generation and encapsulation on Zen 5 and 8–10% on Granite Rapids; rind
+  dropped it for the routine s2n-bignum proves.
 - ML-KEM-768 key generation with AVX2 and without AVX-512 VL on x86-64, and
   with SHA3 on aarch64, samples three matrix polynomials per row. Apple
   processes the four lanes in two pairs. The fourth lane produces two noise samples
   while sampling the first row and absorbs five blocks of `H(ek)` while
   sampling the next two rows. The remaining hash blocks finish in keygen.
-- Its 8-wide Keccak-f also runs on its own for two to eight states on x86-64
+- rind's 8-wide Keccak-f also runs for two to eight states on x86-64
   with AVX-512 F and VL: ML-DSA's matrix, secret, and mask expansion, eight
   polynomials at a time, ML-KEM's noise sampling up to eight polynomials at a
   time (including fused `y`, `e_1`, and `e_2` in ML-KEM-768/1024 encryption),
-  ML-KEM-512's matrix sampling four polynomials at a time (and ML-KEM-1024's
-  eight at a time on AVX-512 F and VL without VBMI/VBMI2), and SLH-DSA's SHAKE
+  ML-KEM-512's matrix sampling four polynomials at a time and ML-KEM-1024's
+  eight at a time, and SLH-DSA's SHAKE
   sets' one-block hashes five to eight lanes at a time. On Zen 5 eight
   states took 192 ns, against 291 ns for four on s2n-bignum's AVX2 routine
   and 172 ns for one on its scalar one, so four states run on it too, and
@@ -1807,7 +1797,9 @@ hold, which took 0.55-0.63x aws-lc's routine's time from 1200 bytes to 16 KB
 on Arrow Lake; its constant time is proven, and that it computes CBC
 decryption is proven for the bytes checked on Linux and macOS.
 
-AES-GCM has a stitched by-8 AES-CTR and a by-8 GHASH, SSE-encoded on every
+AES-GCM has a by-8 AES-CTR, and a GHASH that reduces once per eight blocks and
+hashes the ciphertext in one pass before or after it. That GHASH is rind's own
+assembly, proven in Lean. Both are SSE-encoded on every
 CPU: VEX encoding measured no faster with AVX, and without it, as on Westmere
 and the Goldmont and Tremont Atoms, this is 1.02-1.28x faster than aws-lc's
 SSE `aesni-x86_64` and `ghash-x86_64` routines. With AVX and MOVBE but no
@@ -1860,7 +1852,8 @@ update kernel earlier took 0.78–1.42× on P-cores and 1.12–1.42× on E-cores
 On the SSE path, a message of at most four blocks whose padded AAD,
 padded ciphertext and length block fit in eight blocks uses one reduction.
 AES-NI encrypts the tag mask and four counters in parallel. The existing
-PCLMULQDQ tail hashes the packed blocks with descending powers of H.
+PCLMULQDQ GHASH takes the packed blocks in one call, with descending powers
+of H.
 The [short-record sweep](benchmarks/x86-aes-gcm-short.md) found that
 extending this to multiple groups lost at some lengths and that replacing
 Vale for opens cost 5-6% above 128 bytes on Arrow Lake. The Vale thresholds
@@ -1940,16 +1933,18 @@ AES-192 takes each of these paths with 12 rounds, but for three sources with
 no AES-192: Vale's AES-GCM, so x86_64 runs the by-8 code where Vale would
 run; s2n-bignum's aarch64 AES-GCM kernels, so aarch64 runs rind's
 structured copy of aws-lc's by-8 `aesv8_gcm_8x_enc_192` and
-`aesv8_gcm_8x_dec_192` past `short`'s lengths on a core with SHA3, which aws-lc runs on Apple and Neoverse V cores, and without
-it [verified-garbage]'s `vg_aes_gcm_{seal_contiguous,open}_prepared_aes` past
-`short`'s lengths, with the key context and powers it reads made on a key's
-first such message. They measured 0.82-0.86x of the AES-CTR and then GHASH
-rind ran there before at 16 KB, 0.86-0.89x at 1200 bytes, and 0.89-0.92x
-at 512 bytes, and 0.96x sealing at 256, on a Neoverse N2 with
-SHA3 denied, and 0.85-0.95x aws-lc-rs's AES-192-GCM from 1200 bytes. The check
-for them costs every key size 1 to 4 ns on messages up to 128 bytes,
-measuring 1.01-1.10x of before there; AES-128 and AES-256 keys never run
-them.
+`aesv8_gcm_8x_dec_192` past `short`'s lengths on a core with SHA3, which aws-lc
+runs on Apple and Neoverse V cores, and without it AES-CTR and then GHASH.
+There [verified-garbage]'s AES-192-GCM measured 0.92-0.95x of that from 1200
+bytes on a Neoverse V3 with SHA3 denied, but 1.06-1.16x sealing 256 and 512
+bytes, and its proof rests on an ungrounded model. Dropping it also made 32-byte
+AES-128 and AES-256 seals 5.6-6.7% faster on that V3 with SHA3. The maintainer
+approved leaving it out
+([#2490](https://github.com/kixel-ai/rind/pull/2490#issuecomment-8000633558)):
+on that V3, AES-CTR and GHASH take 0.87-0.92x of aws-lc-rs's time at those
+sizes. An older Neoverse N2 run with SHA3 denied favored [verified-garbage]'s
+more: it took 0.82-0.89x of their time from 1200 bytes and 0.85-0.95x of
+aws-lc-rs's, so they may trail aws-lc-rs there. N2 has not been measured since.
 `proofs/Rind/Aarch64/AesGcm8x192Kernel.lean` proves both complete kernels
 compute AES-192 CTR and GHASH over their whole blocks in place on rind's
 AArch64 model, `AesGcm8x192Asm.lean` proves them constant-time, and

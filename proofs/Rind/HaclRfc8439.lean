@@ -113,6 +113,16 @@ private theorem core_eq (key nonce : Bytes) (c : BitVec 32) (i : Nat) :
   rw [s2n.map2_eq _ _ _ (by rw [hr, hs]), s2n.foldr_bytelistOfNum, ← rounds_eq _ hs]
   rfl
 
+/-- HACL*'s `chacha20_init` is Rind's initial state. -/
+theorem init_eq (key nonce : Bytes) (c : BitVec 32) (hk : key.length = 32) (hn : nonce.length = 12) :
+    init key nonce c = chacha20.init key c nonce := by
+  rw [init, chacha20.init, s2n.chacha20Words_eq 8 key hk, s2n.chacha20Words_eq 3 nonce hn]
+  simp only [List.append_assoc, List.cons_append, List.nil_append]
+
+/-- HACL*'s `rounds` are Rind's on a 16-word state. -/
+theorem rounds_iterate (s : State) (hs : s.length = 16) : doubleRound^[10] s = chacha20.rounds s := by
+  rw [rounds_eq _ hs, (s2n.chacha20Rounds_eq _ hs 10).1, chacha20.rounds, exec.iterate_eq]
+
 /-- The key block at any initial counter, including HACL*'s key_block0. -/
 theorem block_eq (key nonce : Bytes) (c : BitVec 32) (hk : key.length = 32)
     (hn : nonce.length = 12) :
@@ -180,6 +190,27 @@ theorem encrypt_eq (key nonce : Bytes) (c : BitVec 32) (msg : Bytes) (hk : key.l
       simp
     rw [trunc]
   · rw [show (msg.length + 63) / 64 = n by omega]
+
+/-! ## What HACL* does not specify
+
+HACL* has neither RFC 9001's header protection nor draft-irtf-cfrg-xchacha-03.
+These state Rind's definitions of the two over HACL*'s functions, so that only
+each definition's own line or two still rests on Rind. -/
+
+/-- The header-protection mask is HACL*'s ChaCha20 of five zero bytes. -/
+theorem headerProtectionMask_eq (key sample : Bytes) (hk : key.length = 32) (hs : sample.length = 16) :
+    encryptBytes key (sample.drop 4) (chacha20.le32 sample[0]! sample[1]! sample[2]! sample[3]!)
+      (List.replicate 5 0) = chacha20.headerProtectionMask key sample :=
+  encrypt_eq _ _ _ _ hk (by simp [hs])
+
+/-- HChaCha20 is the first and last four words of HACL*'s rounds over its
+initial state. -/
+theorem hchacha20_eq (key nonce : Bytes) (hk : key.length = 32) (hn : nonce.length = 16) :
+    (let s := doubleRound^[10] (init key (nonce.drop 4) (chacha20.le32 nonce[0]! nonce[1]! nonce[2]! nonce[3]!))
+     (s.take 4 ++ s.drop 12).flatMap BitVec.toLEBytes) = chacha20.hchacha20 key nonce := by
+  have hd : (nonce.drop 4).length = 12 := by simp [hn]
+  simp only [init_eq _ _ _ hk hd, chacha20.hchacha20, exec.bytesLE_eq]
+  rw [rounds_iterate _ (by simp [chacha20.init, chacha20.words, hk, hd])]
 
 /-! ## Spec.Poly1305 -/
 
@@ -409,5 +440,33 @@ theorem open_eq (key nonce ct tag aad : Bytes) (hk : key.length = 32) (hn : nonc
       if result.2 then some result.1 else none := by
   simp only [aeadDecrypt, encrypt_eq _ _ _ _ hk hn, tag_eq _ _ _ _ hk hn, chacha20poly1305.open,
     beq_iff_eq]
+
+private theorem length_hchacha20 (key nonce : Bytes) (hk : key.length = 32) (hn : nonce.length = 16) :
+    (chacha20.hchacha20 key nonce).length = 32 := by
+  have hs : (chacha20.init key (chacha20.le32 nonce[0]! nonce[1]! nonce[2]! nonce[3]!) (nonce.drop 4)).length = 16 := by
+    simp [chacha20.init, chacha20.words, hk, hn]
+  have hr : (chacha20.rounds (chacha20.init key (chacha20.le32 nonce[0]! nonce[1]! nonce[2]! nonce[3]!)
+      (nonce.drop 4))).length = 16 := by
+    rw [chacha20.rounds, exec.iterate_eq, ← (s2n.chacha20Rounds_eq _ hs 10).1]
+    exact (s2n.chacha20Rounds_eq _ hs 10).2
+  simp only [chacha20.hchacha20]
+  generalize chacha20.rounds _ = s at hr ⊢
+  simp [List.length_flatMap, BitVec.toLEBytes_length, hr]
+
+/-- XChaCha20-Poly1305 seals as HACL*'s AEAD does, under the subkey and the
+rest of the nonce. -/
+theorem xseal_eq (key nonce msg aad : Bytes) (hk : key.length = 32) (hn : nonce.length = 24) :
+    aeadEncrypt (chacha20.hchacha20 key (nonce.take 16)) ([0, 0, 0, 0] ++ nonce.drop 16) msg aad =
+      let result := chacha20poly1305.xchacha chacha20poly1305.seal key nonce aad msg
+      result.1 ++ result.2 :=
+  seal_eq _ _ _ _ (length_hchacha20 _ _ hk (by simp [hn])) (by simp [hn])
+
+/-- XChaCha20-Poly1305 releases a plaintext, and refuses one, exactly when
+HACL*'s AEAD does under the subkey and the rest of the nonce. -/
+theorem xopen_eq (key nonce ct tag aad : Bytes) (hk : key.length = 32) (hn : nonce.length = 24) :
+    aeadDecrypt (chacha20.hchacha20 key (nonce.take 16)) ([0, 0, 0, 0] ++ nonce.drop 16) ct tag aad =
+      let result := chacha20poly1305.xchacha chacha20poly1305.open key nonce aad ct tag
+      if result.2 then some result.1 else none :=
+  open_eq _ _ _ _ _ (length_hchacha20 _ _ hk (by simp [hn])) (by simp [hn])
 
 end rind.spec.hacl

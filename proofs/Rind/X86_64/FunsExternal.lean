@@ -336,9 +336,6 @@ opaque low.x86_64.sha512.path : Result low.x86_64.sha512.Path
 opaque low.x86_64.cpu.HaveBmi2Adx.check
   : Result (Option low.x86_64.cpu.HaveBmi2Adx)
 
-/-- The check for what the eight-way ML-KEM sampler needs. -/
-opaque low.x86_64.cpu.HaveAvx512ForMlKem.check : Result (Option low.x86_64.cpu.HaveAvx512ForMlKem)
-
 opaque low.x86_64.mlkem768_vg.Encaps.check : Result (Option low.x86_64.mlkem768_vg.Encaps)
 
 opaque low.x86_64.mlkem768_vg.KeyPair.check : Result (Option low.x86_64.mlkem768_vg.KeyPair)
@@ -658,28 +655,6 @@ def low.x86_64.ecp_nistz256.p256_point_add_affine
   match o with
   | some token => low.x86_64.ecp_nistz256.affinex_call p1 p2 token
   | none => low.x86_64.ecp_nistz256.affine_call p1 p2
-
-/-! `Rind.ReuseCache` models the four slices of an ECDSA verification
-key, the encoded public key of a signing key and the expansion of an
-ML-DSA verification key. The model quotes the Rust source. -/
-
-abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
-    (coredefaultDefaultInst : core.default.Default T) :=
-  rind.reuseCache.new coredefaultDefaultInst
-
-abbrev low.generic.reuse_cache.ReuseCache.get_or_build_now {T T1 : Type}
-    (_coremarkerCopyInst : core.marker.Copy T) (_coredefaultDefaultInst : core.default.Default T)
-    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
-  rind.reuseCache.get_or_build_now coreopsfunctionFnOnceT1TupleTInst
-
-abbrev low.generic.reuse_cache.ReuseCache.get_or_build {T T1 : Type}
-    (_coredefaultDefaultInst : core.default.Default T)
-    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
-  rind.reuseCache.get_or_build coreopsfunctionFnOnceT1TupleTInst
-
-abbrev low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone {T : Type}
-    (_coremarkerCopyInst : core.marker.Copy T) (coredefaultDefaultInst : core.default.Default T) :=
-  rind.reuseCache.clone coredefaultDefaultInst
 
 /-! Whether the CPU runs pyca/verified-garbage's P-256, which reads no input,
 and its routines behind their Rust wrappers, whose contracts

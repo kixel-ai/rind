@@ -547,15 +547,22 @@ fn ecdsa_cloned_public_key_outlives_signer() {
         let pair = ecdsa::KeyPair::generate(signing).unwrap();
         let signature = pair.sign(b"message").unwrap();
         let original = pair.public_key();
-        original.verify(b"message", signature.as_ref()).unwrap();
-        let cloned = original.clone();
-        assert_eq!(cloned.as_ref(), original.as_ref());
+        // The second verification keeps a table, which the second clone copies.
+        let clones = [(); 2].map(|()| {
+            original.verify(b"message", signature.as_ref()).unwrap();
+            original.clone()
+        });
+        for cloned in &clones {
+            assert_eq!(cloned.as_ref(), original.as_ref());
+        }
         drop(pair);
-        cloned.verify(b"message", signature.as_ref()).unwrap();
-        assert_eq!(
-            cloned.verify(b"changed", signature.as_ref()),
-            Err(Error::BadSignature)
-        );
+        for cloned in clones {
+            cloned.verify(b"message", signature.as_ref()).unwrap();
+            assert_eq!(
+                cloned.verify(b"changed", signature.as_ref()),
+                Err(Error::BadSignature)
+            );
+        }
     }
 }
 
@@ -581,4 +588,102 @@ fn slh_dsa_small_signature_encodings() {
     check::<SlhDsaShake128s>();
     check::<SlhDsaShake192s>();
     check::<SlhDsaShake256s>();
+}
+
+#[test]
+fn ecdsa_algorithms_are_distinct() {
+    let algorithms = ecdsa_algorithms();
+    crate::unit::assert_distinct(&algorithms.map(|(signing, _, _)| signing));
+    crate::unit::assert_distinct(&algorithms.map(|(_, verification, _)| verification));
+}
+
+// A key pair, generated or loaded, reports the static it was made for, and
+// its public key, or one parsed from it, the matching verification static.
+#[test]
+fn ecdsa_keys_report_their_algorithm() {
+    for (signing, verification, _) in ecdsa_algorithms() {
+        let pair = ecdsa::KeyPair::generate(signing).unwrap();
+        assert!(core::ptr::eq(pair.algorithm(), signing), "{signing:?}");
+        assert!(core::ptr::eq(pair.public_key().algorithm(), verification));
+        let reloaded = ecdsa::KeyPair::from_pkcs8(signing, pair.to_pkcs8().as_ref()).unwrap();
+        assert!(core::ptr::eq(reloaded.algorithm(), signing));
+        let public = ecdsa::PublicKey::new(verification, pair.public_key().as_ref()).unwrap();
+        assert!(core::ptr::eq(public.algorithm(), verification));
+        assert!(core::ptr::eq(public.clone().algorithm(), verification));
+    }
+}
+
+#[test]
+fn rsa_algorithms_are_distinct() {
+    use rind::rsa::verify::legacy;
+    use rind::rsa::{sign, verify};
+
+    crate::unit::assert_distinct(&[
+        &sign::PKCS1_SHA256,
+        &sign::PKCS1_SHA384,
+        &sign::PKCS1_SHA512,
+        &sign::PSS_SHA256,
+        &sign::PSS_SHA384,
+        &sign::PSS_SHA512,
+    ]);
+    crate::unit::assert_distinct(&[
+        &verify::PKCS1_SHA256,
+        &verify::PKCS1_SHA384,
+        &verify::PKCS1_SHA512,
+        &verify::PSS_SHA256,
+        &verify::PSS_SHA384,
+        &verify::PSS_SHA512,
+        &verify::PSS_SHA256_ANY_SALT,
+        &verify::PSS_SHA384_ANY_SALT,
+        &verify::PSS_SHA512_ANY_SALT,
+        &legacy::PKCS1_SHA1,
+        &legacy::PKCS1_1024_SHA1,
+        &legacy::PKCS1_1024_SHA256,
+        &legacy::PKCS1_1024_SHA512,
+        &legacy::PKCS1_3072_SHA384,
+    ]);
+}
+
+// Algorithms built at run time compare by what they verify and their floor,
+// not by address.
+#[test]
+fn rsa_built_algorithms_compare_by_value() {
+    use rind::rsa::verify::legacy;
+    use rind::rsa::{PssSaltLength, SigningAlgorithm, VerificationAlgorithm, sign, verify};
+
+    let floored = verify::PKCS1_SHA256.floor_in_bytes();
+    assert_eq!(floored, verify::PKCS1_SHA256.floor_in_bytes());
+    assert_ne!(floored, verify::PKCS1_SHA256);
+    assert_ne!(floored, legacy::PKCS1_1024_SHA256.floor_in_bytes());
+    // Flooring again changes nothing.
+    assert_eq!(floored.floor_in_bytes(), floored);
+
+    let custom = |len| VerificationAlgorithm::pss_sha256(PssSaltLength::Custom(len));
+    assert_eq!(custom(20), custom(20));
+    assert_ne!(custom(20), custom(21));
+    assert_ne!(
+        custom(20),
+        VerificationAlgorithm::pss_sha384(PssSaltLength::Custom(20))
+    );
+    assert_ne!(
+        custom(20),
+        VerificationAlgorithm::pss_sha256(PssSaltLength::Max)
+    );
+    assert_ne!(
+        VerificationAlgorithm::pss_sha256(PssSaltLength::Max),
+        verify::PSS_SHA256_ANY_SALT
+    );
+    // A salt as long as the hash names its length apart from the hash's, as
+    // `Debug` shows.
+    assert_ne!(custom(32), verify::PSS_SHA256);
+
+    let custom = |len| SigningAlgorithm::pss_sha256(PssSaltLength::Custom(len));
+    assert_eq!(custom(20), custom(20));
+    assert_ne!(custom(20), custom(21));
+    assert_ne!(
+        custom(20),
+        SigningAlgorithm::pss_sha512(PssSaltLength::Custom(20))
+    );
+    assert_ne!(custom(20), SigningAlgorithm::pss_sha256(PssSaltLength::Max));
+    assert_ne!(custom(32), sign::PSS_SHA256);
 }

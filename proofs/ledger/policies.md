@@ -14,7 +14,7 @@ The shortest salt Argon2id takes, in [`Rind.Argon2.Api`](../Rind/Argon2/Api.lean
 
 ## `Rind.X86_64.MlKemDecapKey:rind.x86_64.MlKemDecapKey.Accepted`
 
-The encoded ML-KEM decapsulation keys that load, in [`Rind.X86_64.MlKemDecapKey`](../Rind/X86_64/MlKemDecapKey.lean). FIPS 203 checks a decapsulation key's length and hash alone, so running the modulus checks is the API's choice. The check of the secret vector, `Reduced`, and the layout, `dkEk`, are FIPS 203's, listed as specs awaiting grounding.
+The encoded ML-KEM decapsulation keys that load, in [`Rind.X86_64.MlKemDecapKey`](../Rind/X86_64/MlKemDecapKey.lean). FIPS 203 checks a decapsulation key's length and hash alone, so running the modulus checks is the API's choice. Both are `Rind.SymCrypt.MlKem`'s `Encaps.KeyCheck`, the secret vector's on the key's first `384 k + 32` bytes, of which it reads only the vector.
 
 | Limit | Source | Read at |
 |---|---|---|

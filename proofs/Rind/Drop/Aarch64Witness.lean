@@ -112,17 +112,16 @@ theorem loaded {part : List Fun} (sub : ∀ f ∈ part, f ∈ all) : Loaded imag
 
 section
 -- Which functions these are says nothing here.
-attribute [local irreducible] code hpkeCode keyPairDrop
+attribute [local irreducible] plainCode hpkeShared boxCode hpkeKeyDrop hpkeOnly keyPairDrop keyPairOnly
 
 theorem code_all (f : Fun) (h : f ∈ code) : f ∈ all := List.mem_append_right _ h
-theorem enum_all (f : Fun) (h : f ∈ enumCode) : f ∈ all := by
-  rcases List.mem_cons.mp h with rfl | h
-  · exact List.mem_append_left _ (.head _)
-  · exact code_all f h
+theorem enum_all (f : Fun) (h : f ∈ enumCode) : f ∈ all :=
+  (List.mem_append.mp h).elim (List.mem_append_left _ <| List.mem_append_left _ ·) (code_all f)
 theorem hpke_all (f : Fun) (h : f ∈ hpkeCode) : f ∈ all := by
-  by_cases c : f ∈ code
-  · exact code_all f c
-  · exact List.mem_append_left _ (.tail _ (List.mem_filter.mpr ⟨h, by rw [Bool.not_eq_true', ← Bool.not_eq_true, List.contains_iff_mem]; exact c⟩))
+  rcases List.mem_append.mp h with h | h
+  · exact (List.mem_append.mp h).elim (List.mem_append_left _ <| List.mem_append_right _ ·)
+      (code_all f <| List.mem_append_left _ <| List.mem_append_right _ ·)
+  · exact code_all f (List.mem_append_right _ h)
 end
 
 /-- It never reuses a block, and needs no stack. -/

@@ -179,20 +179,6 @@ def affine(source):
     return parsed
 
 
-def rsa_arm():
-    module = rust.parse((ROOT / "rind/src/low/aarch64/mont.rs").read_text(), "aarch64")
-    calls = wrapper(module, "mul_mont", "z:&mut[u64],x:&[u64],y:&[u64],m:&[u64],n0:u64", [
-        "let k=m.len();", "assert!(k>=2&&z.len()==k&&x.len()==k&&y.len()==k);", "unsafe{asm_call!(0)};",
-    ])
-    symbol = "bn_mul_mont"
-    args = ("z.as_mut_ptr()", "x.as_ptr()", "y.as_ptr()", "m.as_ptr()", "&n0", "k")
-    expect(symbol, calls, [("C", symbol, args)])
-    check_callee(module, symbol, "C", "rp:*mut u64,ap:*const u64,bp:*const u64,np:*const u64,n0:*const u64,num:usize", "i32")
-    regs = rust.function(module, "mul_mont")["calls"][0]["registers"]
-    expect(symbol, tuple(regs), AAPCS64[:len(args)])
-    return symbol, " ".join("." + reg for reg in regs)
-
-
 def rsa():
     parsed = []
     module = rust.parse((ROOT / RSA_RUST).read_text(), "x86_64")
@@ -232,8 +218,9 @@ class Call:
 
     `params` gives each parameter's `(element, count, row length)` for a borrow
     and `(Lean type, None, None)` otherwise. `operands` gives each register's
-    value: `("mut" | "ref", parameter, align)`, `("out", size, align)` for the
-    uninitialized value the function returns, `("word", parameter, i)` for 64-bit
+    value: `("mut" | "ref", parameter, align)`, `("local", parameter, align)` for
+    the address of Rust's copy of a word, `("out", size, align)` for the
+    uninitialized buffer the function gives back, `("word", parameter, i)` for 64-bit
     word `i` of a 16-byte block, or `("imm", expression)`. `fields` gives the
     description's other fields, whose names differ by target. `result` is the
     register that a call writing no buffer returns. `run` names the `CallDesc`
@@ -245,11 +232,15 @@ class Call:
             "usize": ("registered_program%", "abi.Call asm.I"),
             "sail": ("registered_sail_program%", "ArmPilot.Routine.SailCall"),
             "sailBlock": ("registered_sail_block%", "ArmPilot.Routine.SailBlockCall"),
+            "sailBlockUsize": ("registered_sail_block%", "ArmPilot.Routine.SailBlockCall"),
             "words": (None, "ArmPilot.Routine.MachineCall")}
 
     def __init__(self, lean, program, params, operands, fields, *, run="call", result=None):
         self.lean, self.program, self.params = lean, program, params
         self.operands, self.fields, self.run, self.result = operands, fields, run, result
+        # Whether the words are laid out as straight-line code, since the kernel
+        # cannot lay out the longest block within its recursion limit.
+        self.plain = False
         self.slices = [name for name, (elem, count, _) in params.items() if elem in self.SCALARS and count is None]
         borrows = [value[1] for _, value in operands if value[0] in ("mut", "ref") or value[0] == "word" and value[2] == 0]
         expect(lean, sorted(borrows), sorted(n for n, (elem, _, _) in params.items() if elem in self.SCALARS))
@@ -292,7 +283,8 @@ class Call:
         if kind == "word":
             block = f"BitVec.fromLEBytes (bytes {name})"
             return f".imm (({block}{f' >>> {64 * align[0]}' if align[0] else ''}).setWidth 64)"
-        held = {"ref": f"ref (bytes {name})", "mut": f"refMut (bytes {name})", "out": f"out {name}"}[kind]
+        held = {"ref": f"ref (bytes {name})", "local": f"ref (bytes {name})",
+                "mut": f"refMut (bytes {name})", "out": f"out {name}"}[kind]
         return f".{held}" + (f" {align[0]}" if align[0] != 1 else "")
 
     @staticmethod
@@ -314,11 +306,12 @@ class Call:
         onto = "⟨(), rfl⟩" if self.result else f"{onto} _ (by simp [contents, refMuts, memoryBytes])"
         lookup = self.RUNS[self.run][0]
         code = f'({lookup} "{self.program}")' if lookup else self.program
+        loads = "\n    (ArmPilot.Routine.plain_loads (by decide +kernel))" if self.plain else ""
         return f"""{doc}{self.fill([f"def {name}", *self.binders(), *self.facts.values(), ":="], "    ")}
   CallDesc.{self.run} ({self.lean} {" ".join(self.params)})
     {code}{f" .{self.result}" if self.result else ""} {{
 {self.fill(args, "      ")}{fields}
-    onto := fun _ _ => {onto} }}"""
+    onto := fun _ _ => {onto} }}{loads}"""
 
 
 def registers(names):
@@ -329,7 +322,8 @@ def registers(names):
 
 def inline_call(block, stack=0):
     """Describe an inline block that takes the function's parameters unchanged,
-    or 16-byte blocks as their words, and may return a register as a `usize`."""
+    slices as their address and length, or 16-byte blocks as their words, and
+    may return a register as a `usize`."""
     returned = rust.function(block.module, block.name)["ret"]
     expect(block.path, returned in (None, "usize"), True)
     # A block that passes no memory cannot use any, and its proof holds of every run.
@@ -352,8 +346,9 @@ def inline_call(block, stack=0):
         general = {f"X{i}" for i in range(31) if i not in (18, 19, 29)}
         vectors = {reg for reg in block.written - general if re.fullmatch(r"Q\d+", reg)}
         expect(block.path, block.written - general - vectors, set())
-        run, fields = "sailBlock", {"clobbers": registers(block.written & general),
-                                    "vectors": registers("V" + reg[1:] for reg in vectors)}
+        run = "sailBlockUsize" if returned else "sailBlock"
+        fields = {**({"stack": str(stack)} if stack else {}), "clobbers": registers(block.written & general),
+                  "vectors": registers("V" + reg[1:] for reg in vectors)}
     inputs = {expr: reg.lower() for reg, expr in block.inputs.items()}
     expect(block.path, len(inputs), len(block.inputs))
     params, operands = {}, []
@@ -363,8 +358,11 @@ def inline_call(block, stack=0):
         pointer = f"{name}{'.0' if name in block.structs else ''}.as_{'mut_' if mode == 'mut' else ''}ptr()"
         # `prepared` read these as the words of `u128::from_ne_bytes(*name)`.
         words = [f"{name} as u64", f"({name}>>64)as u64"]
-        if elem in Call.SCALARS and count is not None and pointer in inputs:
+        if elem in Call.SCALARS and pointer in inputs:
             operands.append((inputs.pop(pointer), (mode, name, block.align[name])))
+            if count is None:
+                expect(block.path, f"{name}.len()" in inputs, True)
+                operands.append((inputs.pop(f"{name}.len()"), ("imm", f"(BitVec.ofNat 64 {name}.length)")))
         elif all(word in block.prepared and word in inputs for word in words):
             operands.extend((inputs.pop(word), ("word", name, i)) for i, word in enumerate(words))
         else:
@@ -375,14 +373,26 @@ def inline_call(block, stack=0):
                 result=block.output.lower() if returned else None)
 
 
-def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="", aliases=None, words=None):
+def newtype(module, name):
+    """The array that a `#[repr(C, align(a))]` struct wraps, and its alignment."""
+    record = module["records"].get(name) or {"repr": [], "generics": "", "fields": []}
+    align = re.fullmatch(r"repr\(C,align\((\d+)\)\)", "".join(record["repr"]))
+    expect(name, (align is not None, record["generics"], [field for field, _ in record["fields"]]), (True, "", [None]))
+    [[_, array]] = record["fields"]
+    return array, int(align[1])
+
+
+def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="", aliases=None, types=None,
+                  words=None, **extra):
     """Describe a function whose last statement calls a naked routine, or that
     routine itself, which Rust then calls with its parameters.
 
     Return the statements before that call for the caller to account for.
-    `family` is the Lean namespace of a translation with its own, and `aliases`
-    the types whose names the caller has checked. `words` names a Lean `Object`
-    that a check of its own compares with the symbol, and its statics if any."""
+    `family` is the Lean namespace of a translation with its own, `aliases` the
+    types whose names the caller has checked, and `types` the modules of the
+    structs it has checked are imported. `words` names a Lean `Object` that a
+    check of its own compares with the symbol, and its statics if any. `extra`
+    gives the fields that no Rust decides, only what the routine's proof counts on."""
     fn, callee = rust.function(module, name), rust.function(module, symbol)
     x86 = path.startswith("rind::low::x86_64::")
 
@@ -391,11 +401,16 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
             ty = re.sub(rf"\b{alias}\b", meaning, ty)
         return ty
 
+    def pointer(mut, ty):
+        return f"*{'mut' if mut else 'const'}{'' if ty.startswith('[') else ' '}{ty}"
+
     # Its own section keeps a routine's padding the same in every Apple build.
     section = r'cfg_attr\(target_vendor="apple",unsafe\(link_section="[\w,]+"\)\)'
+    # A status that Rust drops says nothing: it is in a register that any function may change.
+    status = callee["ret"] == "i32"
     expect(symbol, (callee["unsafe"], callee["calling_conv"], callee["ret"],
                     [attr for attr in callee["attrs"] if not re.fullmatch(section, attr)]),
-           (True, "sysv64" if x86 else "C", None, ["unsafe(naked)"]))
+           (True, "sysv64" if x86 else "C", "i32" if status else None, ["unsafe(naked)"]))
     expect(name, fn["unsafe"], unsafe or name == symbol)
     params, forms = {}, {}
     if name == symbol:
@@ -410,35 +425,50 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
             array = re.fullmatch(r"\[\[u8;(\d+)\];(\d+)\]", result)
             expect(name, array is not None, True)
             forms["&mut out", f"&mut core::mem::MaybeUninit<{result}>"] = ("out", int(array[1]) * int(array[2]), 1)
-        if fn["ret"] is not None or last == "unsafe{asm_call!(0)}":
+        if fn["ret"] is not None or last == f"unsafe{{asm_call!(0)}}{';' if status else ''}":
             [call] = fn["calls"]
             expect(name, (call["calling_conv"], call["symbol"]), (callee["calling_conv"], symbol))
             values = call["args"]
         else:
             call = re.fullmatch(rf"unsafe\{{{symbol}\((.*)\)\}}", last)
-            values = call[1].split(",") if call else []
+            values = call[1].split(",") if call and not status else []
     for p in fn["params"]:
         parameter, ty = p["name"], resolve(p["ty"])
-        if borrow := re.fullmatch(r"&(mut)?\[(\w+|\[(\w+);(\d+)\])(?:;(\d+))?\]", ty):
-            mut, item, scalar, row, count = borrow.groups()
-            row = row and int(row)
-            params[parameter] = (scalar or item, count and int(count) * (row or 1), row)
-            mode = "mut" if mut else "ref"
-            pointer = f"*{'mut' if mut else 'const'}"
-            if count is None:
-                item = item if scalar else f" {item}"
-                forms[f"{parameter}.as_{'mut_' if mut else ''}ptr()", pointer + item] = (mode, parameter, 1)
-                length = ("imm", f"(BitVec.ofNat 64 {parameter}.length)")
-                forms[f"{parameter}.len()as u64", "u64"] = forms[f"{parameter}.len()", "usize"] = length
-                for value in values:
-                    if quotient := re.fullmatch(rf"{parameter}\.len\(\)/(\d+)", value):
-                        forms[value, "usize"] = ("imm", f"(BitVec.ofNat 64 ({parameter}.length / {quotient[1]}))")
-            else:
-                array = ty.removeprefix("&").removeprefix("mut")
-                forms[parameter, pointer + array] = forms[parameter, ty] = (mode, parameter, 1)
+        if ty.startswith("&"):
+            mut, target = re.fullmatch(r"&(mut\b)? ?(.+)", ty).groups()
+            fresh = re.fullmatch(r"MaybeUninit<(\w+)>", target)
+            # The routine takes a pointer to a slice's elements, or to the whole of anything else.
+            several = re.fullmatch(r"\[(\w+|\[\w+;\d+\])\]", target)
+            held = next((match[1] for match in (fresh, several) if match), target)
+            array, align = held, 1
+            if re.fullmatch(r"[A-Z]\w*", held):
+                array, align = newtype((types or {}).get(held, module), held)
+            elem, sizes = re.fullmatch(r"\[*(\w+)((?:;\d+\])*)", array).groups()
+            sizes = [int(size) for size in re.findall(r"\d+", sizes)]
+            row = sizes[0] if len(sizes) == (1 if several else 2) else None
+            if elem not in Call.SCALARS or len(sizes) != (0 if several else 1) + bool(row):
+                raise ValueError(f"{path}: unsupported Rust wrapper binding for {parameter}: {ty}")
+            if fresh:
+                expect(name, (mut, rust.imports(module, "core::mem", "MaybeUninit")), ("mut", True))
+                size = Call.SCALARS[elem][1] * sizes[0] * (sizes[1] if row else 1)
+                forms[f"{parameter}.as_mut_ptr()", pointer(mut, held)] = ("out", size, align)
+                continue
+            operand = "mut" if mut else "ref", parameter, align
+            if not several:
+                params[parameter] = (elem, sizes[0] * (sizes[1] if row else 1), row)
+                forms[parameter, pointer(mut, held)] = forms[parameter, ty] = operand
+                continue
+            params[parameter] = (elem, None, row)
+            forms[f"{parameter}.as_{'mut_' if mut else ''}ptr()", pointer(mut, held)] = operand
+            length = ("imm", f"(BitVec.ofNat 64 {parameter}.length)")
+            forms[f"{parameter}.len()as u64", "u64"] = forms[f"{parameter}.len()", "usize"] = length
+            for value in values:
+                if quotient := re.fullmatch(rf"{parameter}\.len\(\)/(\d+)", value):
+                    forms[value, "usize"] = ("imm", f"(BitVec.ofNat 64 ({parameter}.length / {quotient[1]}))")
         elif ty == "u64":
             params[parameter] = ("U64", None, None)
             forms[parameter, "u64"] = ("imm", f"{parameter}.bv")
+            forms[f"&{parameter}", "*const u64"] = ("local", parameter, 8)
         elif ty in ("u8", "u32"):
             params[parameter] = (ty.upper(), None, None)
             forms[f"u64::from({parameter})", "u64"] = ("imm", f"({parameter}.bv.setWidth 64)")
@@ -450,12 +480,13 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
             params[parameter] = (f"low.{arch}.cpu.{token[2]}", None, None)
         else:
             raise ValueError(f"{path}: unsupported Rust wrapper binding for {parameter}: {ty}")
-    types = [resolve(p["ty"]) for p in callee["params"]]
-    expect(symbol, [(value, ty) for value, ty in zip(values, types) if (value, ty) not in forms], [])
-    expect(symbol, len(values), len(types))
+    tys = [resolve(p["ty"]) for p in callee["params"]]
+    forms |= {(value, ty): ("imm", value) for value in values if value.isdecimal() for ty in ("u64", "usize")}
+    expect(symbol, [(value, ty) for value, ty in zip(values, tys) if (value, ty) not in forms], [])
+    expect(symbol, len(values), len(tys))
     registers = SYSV64 if x86 else AAPCS64
     expect(symbol, len(values) <= len(registers), True)
-    operands = [(reg, forms[value, ty]) for reg, value, ty in zip(registers, values, types)]
+    operands = [(reg, forms[value, ty]) for reg, value, ty in zip(registers, values, tys)]
     program, statics = words or (f"{path}::{symbol}", f'staticBytes (registered_statics% "{path}::{symbol}")')
     # Rust names each `static` whose address the routine loads, in every build of it alike.
     linked = {"=sym " in statement for statement in callee["body"]}
@@ -464,7 +495,7 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
     [linked] = linked
     fields = {**({"stack": str(stack)} if stack else {}), "clobbers": "volatile",
               **(dict.fromkeys(("low", "high", "masks"), "true") if x86 else {"vectors": "volatileV"}),
-              **({"statics": statics} if linked else {})}
+              **({"statics": statics} if linked else {}), **extra}
     lean = f"{family}{path.removeprefix('rind::').replace('::', '.')}.{name}"
     return checks, Call(lean, program, params, operands, fields, run="call" if x86 else "words" if words else "sail")
 
@@ -486,6 +517,8 @@ class Linkage:
         """Link one Rust call through its target's `CallDesc`."""
         rule = "SysV" if self.arch == "X86_64" else "Aapcs64"
         self.modules.update([f"Rind.{self.arch}.{rule}", "Rind.CallLayout", "Rind.AssemblyAxiom", module])
+        if call.plain:
+            self.modules.add("Rind.Aarch64.PlainWords")
         expect(family, self.runs.setdefault(family, call.run), call.run)
         self.layouts.append(call.definition(name + "Call"))
         names = " ".join(call.params)
@@ -494,15 +527,12 @@ class Linkage:
             [f"  | {name} ({names})", *call.facts.values(), *premises, ":", f"{family}Linked ({name}Call {used})"], "      "))
 
     def add(self, name, args, path, call, output, binding, *, bounds=""):
-        # The binding namespace fixes the import, the closed relation used by the
-        # constructor and by its wrapper proof, and the run where a family has
-        # one, which a witness that its calls are possible needs.
-        module, family, *run = {
+        # The binding namespace fixes the import and the closed relation used by the
+        # constructor and by its wrapper proof.
+        module, family = {
             "chacha20poly1305binding": ("ChaCha20Poly1305", "ChaCha20Poly1305"),
             "onePass": ("OnePass", "ChaCha20Poly1305"),
             "chacha20ssse3": ("ChaCha20Ssse3", "ChaCha20"),
-            "compare": ("Compare", "Compare"),
-            "mix": ("Mix", "MixAdd", "sailBlock"),
             "affine": ("Affine", "Affine"),
             "montBinding": ("RsaMont", "RsaMont"),
             "rsazBinding": ("Rsaz", "RsaMont"),
@@ -512,10 +542,7 @@ class Linkage:
         self.layouts.append(f'''def {name}Call := assembly_call% "{path}"
   {call} {output}
   ({binding})''')
-        if run:
-            [self.runs[family]] = run
-        else:
-            self.general.add(family)
+        self.general.add(family)
         entries = self.families.setdefault(family, [])
         entries.append(f"  | {name} ({args}){bounds} :\n      {family}Linked ({name}Call {args})")
         return family.lower()
@@ -657,22 +684,6 @@ def declaration(folder, arch, stem, module, label, rust_path, source, call, outp
 '''
 
 
-FIXED_PROOF = """rintro s ⟨a₀, a₁, b₀, b₁⟩
-    obtain ⟨t, u, e, p⟩ := RUN s ⟨⟩
-    refine ⟨t, u, e, ⟨p.frame.v, p.frame.gpr, p.frame.others, p.frame.x29⟩, ?_⟩
-    intro r hr
-    rw [← hr, p.equal, a₀, a₁, b₀, b₁]"""
-
-
-MIX_PROOF = """rintro s ⟨rd, wr, sep, sp, hj, hx⟩
-    obtain ⟨t, u, e, p⟩ := RUN s ⟨⟨rd, wr, sep⟩, sp⟩
-    refine ⟨t, u, e, ⟨p.frame.gpr, p.frame.v, p.frame.sp, p.frame.others, p.frame.x29, p.mem⟩, ?_⟩
-    intro r hz
-    have h := p.seen
-    rw [hj, hx, hz] at h
-    exact h"""
-
-
 def mont_proof(name):
     square = name.startswith("sqr")
     strict = name == "sqr8x"
@@ -711,56 +722,37 @@ SSSE3_PROOF = """rintro s ⟨src, wr, key, nonce, room, align, sep, m16, m8, sig
 
 
 def compares(hol, arch):
-    """Use the same inline operand and result reader as the HOL Light bindings.
-    `inline_blocks` describes x86_64's comparison of 16 bytes."""
-    byte_writes = {
+    """Read the comparison of byte slices with the HOL Light bindings' reader of operands and results.
+    `inline_blocks` describes the comparison of 16 bytes."""
+    writes = {
         "aarch64": {f"X{i}" for i in range(6)},
         "x86_64": {"RAX", "RCX", "RDX", "RSI", "RDI", "R8"},
     }[arch]
-    fixed = ("16", "usize", 16, ["a as u64", "(a>>64)as u64", "b as u64", "(b>>64)as u64"],
-             {"X0", "X1"}, {"pure", "nomem", "nostack", "preserves_flags"})
-    parsed = []
-    for suffix, result, size, inputs, writes, options in [
-        *([fixed] if arch == "aarch64" else []),
-        ("bytes", "u8", None, ["a", "b", "len", "0u64"], byte_writes, {"nostack", "readonly"}),
-    ]:
-        name = f"ct_compare_{suffix}"
-        path = f"rind::low::{arch}::cpu::{name}"
-        try:
-            block = hol["Wrapper"](arch, path, inline=arch == "x86_64")
-        except hol["Untranslatable"] as e:
-            raise ValueError(str(e)) from e
-        expect(name, block.order, ["a", "b"])
-        expect(name, block.args, {arg: ("ref", "u8", size) for arg in block.order})
-        expect(name, (block.return_type, block.written, block.options), (result, writes, options))
-        if size:
-            expect(name, set(block.prepared), set(inputs))
-        else:
-            expect(name, block.prepared, {"a": ("address", "a"), "b": ("address", "b"), "len": ("length", ("a", "b"))})
-        expect(name, sorted(block.inputs.values()), sorted(inputs))
-        registers = {expr: reg for reg, expr in block.inputs.items()}
-        roles = " ".join("." + reg.lower() for reg in [*(registers[arg] for arg in inputs), block.output])
-        parsed.append((name, path, "fixed" if size else "bytes", roles))
-    return parsed
+    name = "ct_compare_bytes"
+    path = f"rind::low::{arch}::cpu::{name}"
+    try:
+        block = hol["Wrapper"](arch, path, inline=arch == "x86_64")
+    except hol["Untranslatable"] as e:
+        raise ValueError(str(e)) from e
+    inputs = ["a", "b", "len", "0u64"]
+    expect(name, block.order, ["a", "b"])
+    expect(name, block.args, {arg: ("ref", "u8", None) for arg in block.order})
+    expect(name, (block.return_type, block.written, block.options), ("u8", writes, {"nostack", "readonly"}))
+    expect(name, block.prepared, {"a": ("address", "a"), "b": ("address", "b"), "len": ("length", ("a", "b"))})
+    expect(name, sorted(block.inputs.values()), sorted(inputs))
+    registers = {expr: reg for reg, expr in block.inputs.items()}
+    return name, path, " ".join("." + reg.lower() for reg in [*(registers[arg] for arg in inputs), block.output])
 
 
-def compare_drivers(folder, arch, blocks, table):
-    # AArch64's theorems state the machine's own runs on Arm's Sail model.
-    proven = "sail" if arch == "aarch64" else "correct"
-    module = f"Rind.{arch.capitalize()}.CompareBridge"
-    ns = f"rind.{arch}"
-    suffix = "spec_generated" if arch == "aarch64" else "generated"
-    drivers = [
-        declaration(
-            folder, arch.capitalize(), f"Compare{kind.capitalize()}",
-            f"Rind.{arch.capitalize()}.AssemblyProof" if kind == "fixed" else module, f"{ns}.{name}_{suffix}",
-            path, f"{ns}.compare.{name}_{proven}", f"{ns}.low.{arch}.cpu.{name}", "_",
-            f"{ns}.compare.{kind}Binding {roles}",
-            link=(table, "compare16", "a b", "", "", FIXED_PROOF) if kind == "fixed" else None,
-        )
-        for name, path, kind, roles in blocks
-    ]
-    return f"import {module}", drivers
+def compare_bytes(folder, arch, block):
+    """Write the comparison's own axiom, which covers every length in one theorem."""
+    name, path, roles = block
+    # AArch64's theorem states the machine's own runs on Arm's Sail model.
+    suffix, proven = ("spec_generated", "sail") if arch == "aarch64" else ("generated", "correct")
+    module, ns = f"Rind.{arch.capitalize()}.CompareBridge", f"rind.{arch}"
+    return f"import {module}", declaration(
+        folder, arch.capitalize(), "CompareBytes", module, f"{ns}.{name}_{suffix}", path,
+        f"{ns}.compare.{name}_{proven}", f"{ns}.low.{arch}.cpu.{name}", "_", f"{ns}.compare.bytesBinding {roles}")
 
 
 def chacha(hol):
@@ -783,33 +775,6 @@ def chacha(hol):
     check_callee(rust.parse(Path(block.file).read_text(), "x86_64"), block.naked, "sysv64",
                  "out:*mut u8,input:*const u8,len:usize,key:*const[u32;8],counter_nonce:*const[u32;4]")
     return block.naked, f"{module}::{block.naked}", " ".join("." + reg.lower() for reg in block.inputs)
-
-
-def arm_mix_adds(hol):
-    """Validate the inline array wrappers, including the extra declared P-384 clobbers."""
-    parsed = []
-    for curve, limbs in [("p256", 4), ("p384", 6)]:
-        name = f"{curve}_montjmixadd"
-        path = f"rind::low::aarch64::{name}::{name}"
-        try:
-            block = hol["Wrapper"]("aarch64", path)
-        except hol["Untranslatable"] as e:
-            raise ValueError(str(e)) from e
-        expect(name, block.order, ["p3", "p1", "p2"])
-        expect(name, block.args, {"p3": ("mut", "u64", 3*limbs), "p1": ("ref", "u64", 3*limbs),
-                                  "p2": ("ref", "u64", 2*limbs)})
-        expect(name, (block.prepared, block.options, block.return_type), ({}, set(), None))
-        writes = {f"X{i}" for i in range(18)}
-        if curve == "p384":
-            writes.update(f"X{i}" for i in range(20, 27))
-        expect(name, block.written, writes)
-        inputs = ["p3.as_mut_ptr()", "p1.as_ptr()", "p2.as_ptr()"]
-        expect(name, sorted(block.inputs.values()), sorted(inputs))
-        registers = {expr: reg for reg, expr in block.inputs.items()}
-        roles = " ".join("." + registers[arg].lower() for arg in inputs)
-        clobbers = ", ".join(f".x{i}" for i in range(18))
-        parsed.append((curve, name, path, f"{3*limbs}#usize {2*limbs}#usize {roles} [{clobbers}]"))
-    return parsed
 
 
 def pointwise(hol, arch):
@@ -895,6 +860,35 @@ def sha256():
     return calls, premises
 
 
+def rsa_arm():
+    """Describe aws-lc's Montgomery product, whose words `admin/prove bytes` compares with `rind-asm`'s. It
+    saves 64 bytes, takes twice the modulus's width and aligns that to 16, and compares an end pointer that
+    must not wrap."""
+    module = rust.parse((ROOT / "rind/src/low/aarch64/mont.rs").read_text(), "aarch64")
+    checks, call = function_call(module, "rind::low::aarch64::mont", "mul_mont", "bn_mul_mont",
+                                 stack="16 * m.length + 128", words=("ArmPilot.Routine.Mont.object", None),
+                                 limit="some (2 ^ 64)")
+    expect("mul_mont", checks, ["assert!(m.len()>=2&&z.len()==m.len()&&x.len()==m.len()&&y.len()==m.len());"])
+    # Memory has room for the stack only because the slices are as long as the modulus.
+    call.facts.update((f"h{name}", f"(h{name} : {name}.length = m.length)") for name in "zxy")
+    return {"mulMont": call}, {"mulMont": ["(hk : 2 ≤ m.length)"]}
+
+
+def argon2_arm():
+    """Describe Argon2's compression, whose code keeps 2 KiB and, without SHA3, ten registers on the stack."""
+    module = rust.parse((ROOT / "rind/src/low/aarch64/argon2.rs").read_text(), "aarch64")
+    block = "generic::argon2", "Argon2Block"
+    expect("Argon2Block", rust.imports(module, "crate::low::" + block[0], block[1]), True)
+    types = {"Argon2Block": rust.parse((ROOT / "rind/src/low/generic/argon2.rs").read_text(), "aarch64")}
+    calls = {}
+    for symbol, stack in ("sha3", 2048), ("neon", 2128):
+        for mode in ("set", "xor"):
+            checks, calls[symbol + mode.capitalize()] = function_call(
+                module, "rind::low::aarch64::argon2", f"{symbol}_{mode}", symbol, stack=stack, unsafe=True, types=types)
+            expect(symbol, checks, [])
+    return calls, {}
+
+
 def aes():
     """Describe the AES instructions' routines, which macros write: single
     blocks and key inversions, which Rust calls directly, then the wrappers."""
@@ -918,10 +912,15 @@ def aes():
     return calls
 
 
-def inline_blocks(hol):
-    """Describe x86_64's inline blocks by family, but for ML-DSA's, which `pointwise` reads."""
+def inline_blocks(hol, arch):
+    """Describe a target's inline blocks by family, but for ML-DSA's, which `pointwise` reads."""
     calls = {}
     for family, module, name, path, stack in [
+        *(("MixAdd", "FunsExternal", f"p{bits}", f"p{bits}_montjmixadd::p{bits}_montjmixadd", stack)
+          # The block's temporaries, below P-384's four saved pairs of registers.
+          for bits, stack in ((256, 192), (384, 64 + 288))),
+        ("Compare", "FunsExternal", "compare16", "cpu::ct_compare_16", 0),
+    ] if arch == "aarch64" else [
         *(("MixAdd", "FunsExternal", f"p{bits}{alt}", f"p{bits}_montjmixadd{alt}::p{bits}_montjmixadd{alt}", stack)
           # Six saved registers, then the block's temporaries.
           for bits, stack in ((256, 48 + 192), (384, 48 + 304)) for alt in ("", "_alt")),
@@ -932,16 +931,20 @@ def inline_blocks(hol):
         # The rounds align RSP to 32 bytes, then reserve 2304.
         ("Sha256x8", "SlhDsa.AssemblyExternal", "sha256x8", "sha256x8::compress", 32 + 2304),
         ("Compare", "FunsExternal", "compare16", "cpu::ct_compare_16", 0),
+        ("GhashClmul", "AesOps.AssemblyExternal", "hashBlocks", "ghash::hash_blocks", 0),
+        ("GhashClmul", "AesOps.AssemblyExternal", "keyPowers", "ghash::key_powers", 0),
     ]:
         try:
-            block = hol["Wrapper"]("x86_64", f"rind::low::x86_64::{path}", inline=not stack)
+            block = hol["Wrapper"](arch, f"rind::low::{arch}::{path}", inline=arch == "x86_64" and not stack)
         except hol["Untranslatable"] as e:
             raise ValueError(str(e)) from e
-        calls[name] = family, f"Rind.X86_64.{module}", inline_call(block, stack)
+        call = inline_call(block, stack)
+        call.plain = arch == "aarch64"
+        calls[name] = family, f"Rind.{arch.capitalize()}.{module}", call
     return calls
 
 
-def emit(folder, arm_mont, sha1_arm_calls, sha256_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls):
+def emit(folder, arm_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls):
     arm, sysv = Linkage("Aarch64"), Linkage("X86_64")
     imports, drivers = [], []
     arm_module = "Rind.Aarch64.AssemblyProof"
@@ -965,55 +968,36 @@ def emit(folder, arm_mont, sha1_arm_calls, sha256_calls, sha2_calls, rsa_calls, 
             link=(arm, "chacha" + direction.capitalize(), "key nonce aad inout", "hl ha", "hl ha", proof),
             bounds=" (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63)",
         ))
-    compare_import, compare = compare_drivers(folder, "aarch64", compare_blocks["aarch64"], arm)
+    compare_import, compare = compare_bytes(folder, "aarch64", compare_blocks["aarch64"])
     imports.append(compare_import)
-    drivers.extend(compare)
-    for curve, name, path, roles in arm_mix:
-        drivers.append(declaration(
-            folder, "Aarch64", f"MixAdd{curve.upper()}", arm_module, f"rind.aarch64.{name}_same_x_spec_generated",
-            path, f"rind.aarch64.mix.{curve}_sail", f"rind.aarch64.mix.{curve}Call", "p3",
-            f"rind.aarch64.mix.binding .{curve} {roles}",
-            link=(arm, curve, "d a b", "", "", MIX_PROOF),
-        ))
+    drivers.append(compare)
     imports.append(f"import {arm_module}")
     for rows, call in point_calls["aarch64"].items():
         arm.describe(f"l{rows}", "MlDsa", "Rind.Aarch64.MlDsa.AssemblyExternal", call)
     arm.describe("pointSelect", "PointSelect", "Rind.Aarch64.FunsExternal", point_select_call, ["(size : table.length = 288)"])
     for name, call in aes_calls.items():
         arm.describe(name, "Aes", "Rind.Aarch64.Aes.AssemblyExternal", call)
-    for family, (calls, premises) in [("Sha256", sha256_calls), ("Sha1", sha1_arm_calls)]:
+    for name, (family, module, call) in inline_calls["aarch64"].items():
+        arm.describe(name, family, module, call)
+    for family, (calls, premises) in arm_calls.items():
         for name, call in calls.items():
-            arm.describe(name, family, "Rind.Aarch64.FunsExternal", call, premises[name])
-    arm.modules.add("Rind.Aarch64.Sha1Layout")
-    symbol, roles = arm_mont
-    proof = """rintro s ⟨nw, al, st, dst, rx, ry, rm, ri, sep, sx, zx, sy, zy, sm, zm, si, zi, k, a, b, n, w⟩
-    obtain ⟨t, u, run, ret, mem, out⟩ := RUN s
-      ⟨k.symm ▸ hk, k.symm ▸ hw, nw, al, st, dst, rx, ry, rm, ri, sep, ⟨sx,zx⟩, ⟨sy,zy⟩,
-        ⟨sm,zm⟩, ⟨si,zi⟩, by rw [n, w]; exact hn⟩
-    refine ⟨t, u, run, ⟨ret.regs, ret.sp, ret.fp, ret.x19, ret.x20, ret.x21, ret.x22,
-      ret.x23, ret.x24, ret.ok, mem⟩, ?_⟩
-    rintro r ⟨len, value⟩
-    rw [a, b, n, value, k] at out
-    exact ⟨len, out⟩"""
-    drivers.append(declaration(
-        folder, "Aarch64", "RsaMont", arm_module, "rind.aarch64.mul_mont_spec_generated",
-        f"rind::low::aarch64::mont::{symbol}", "rind.aarch64.bn.bn_mul_mont_sail",
-        "rind.aarch64.montBinding.call", "z", f"rind.aarch64.montBinding.binding {roles}",
-        link=(arm, "mulMont", "z x y m n0", "hx hy hz hk hw hn", "hx hy hz hk hw", proof),
-        bounds=" (hx : x.length = m.length) (hy : y.length = m.length)\n"
-               "      (hz : z.length = m.length) (hk : 2 ≤ m.length) (hw : m.length < 2 ^ 58)",
-    ))
+            arm.describe(name, family, "Rind.Aarch64.FunsExternal", call, premises.get(name, ()))
+    # The objects whose words checks of their own compare.
+    arm.modules.update(["Rind.Aarch64.Sha1Layout", "Rind.Aarch64.BnMontSailLayout"])
     (folder / "generate-aarch64-axioms.lean").write_text(
         "\n".join(imports) + "\n\n" + "\n".join(drivers))
     rsa_ns = "rind.x86_64.montBinding"
     sha2_module = "Rind.X86_64.Sha2Binding"
     sha2_ns = "rind.x86_64.sha2Binding"
-    compare_import, x86_drivers = compare_drivers(folder, "x86_64", compare_blocks["x86_64"], sysv)
+    compare_import, compare = compare_bytes(folder, "x86_64", compare_blocks["x86_64"])
+    x86_drivers = [compare]
     sysv_module = "Rind.X86_64.AssemblyProof"
     for rows, call in point_calls["x86_64"].items():
         sysv.describe(f"l{rows}", "MlDsa", "Rind.X86_64.MlDsa.AssemblyExternal", call)
-    for name, (family, module, call) in inline_calls.items():
-        sysv.describe(name, family, module, call)
+    # Its callers pass at least one block.
+    premises = {"hashBlocks": ["(pos : 0 < blocks.length)"]}
+    for name, (family, module, call) in inline_calls["x86_64"].items():
+        sysv.describe(name, family, module, call, premises.get(name, ()))
     sysv.describe("copyRow", "CopyRow", "Rind.X86_64.FunsExternal", copy_row_call, [
         "(avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token))", "(size : table.length = height.val * z.length)"])
     sysv.describe("sha1Nohw", "Sha1", "Rind.X86_64.FunsExternal", sha1_call, ["(hsome : 64 ≤ blocks.length)"])
@@ -1090,8 +1074,8 @@ def emit(folder, arm_mont, sha1_arm_calls, sha256_calls, sha2_calls, rsa_calls, 
     cipher = declaration(
         folder, "X86_64", "ChaCha20Ssse3", sysv_module, f"rind.x86_64.{symbol}_generated",
         path, f"{ns}.{symbol}_correct", f"{ns}.wrapperCall", "buffer", f"{ns}.binding {roles}",
-        link=(sysv, "ssse3", "t k c b", "linux obj pos bound", "linux obj pos", SSSE3_PROOF),
-        bounds=" (_ : LinuxBuild) (obj : b.length < 2 ^ 63) (pos : 0 < b.length)",
+        link=(sysv, "ssse3", "t k c b", "obj pos bound", "obj pos", SSSE3_PROOF),
+        bounds=" (obj : b.length < 2 ^ 63) (pos : 0 < b.length)",
     )
     emit_one_pass(folder, sysv, one_pass_calls)
     arm.write(folder)
@@ -1107,20 +1091,20 @@ def main():
     try:
         powers = power_calls((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())
         affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
-        sha1_arm_calls, sha256_calls, sha2_calls, rsa_calls, compare_blocks = sha1_arm(), sha256(), sha2(), rsa(), {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
+        arm_calls = {"Sha256": sha256(), "Sha1": sha1_arm(), "RsaMont": rsa_arm(), "Argon2": argon2_arm()}
+        sha2_calls, rsa_calls = sha2(), rsa()
+        compare_blocks = {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
         point_calls = {arch: pointwise(hol, arch) for arch in ("aarch64", "x86_64")}
         copy_row_call = copy_row((ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
         sha1_call = sha1((ROOT / "rind/src/low/x86_64/sha1.rs").read_text())
         point_select_call = point_select((ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text())
         aes_calls = aes()
-        arm_mix = arm_mix_adds(hol)
         chacha_call = chacha(hol)
-        arm_mont = rsa_arm()
         chacha_arm_calls = chacha_arm()
         one_pass_calls = one_pass((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text())
-        inline_calls = inline_blocks(hol)
+        inline_calls = {arch: inline_blocks(hol, arch) for arch in ("aarch64", "x86_64")}
         if options.emit is not None:
-            emit(options.emit, arm_mont, sha1_arm_calls, sha256_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls)
+            emit(options.emit, arm_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

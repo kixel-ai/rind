@@ -145,6 +145,26 @@
   `r10`, which the add changes (`addAt_ok`), among them.
   No axiom restates it yet: the proofs of seal and open that inline it will.
 
+- `Rind/X86_64/HashBlocks.lean`: `hash_blocks_correct`, that
+  `low::x86_64::ghash::hash_blocks`, rind's PCLMULQDQ GHASH, run from a state
+  its `Pre n` holds of (the state's 16 bytes at `rdi`, writable; eight key
+  powers at `rsi`; and at `rdx` the `n` blocks, one or more, that `rcx`
+  counts, neither overlapping the state), folds the blocks into the state:
+  every group of up to eight is summed under descending powers and reduced
+  once, as a Horner rule over the blocks would (`GhashClmul.lean`). It
+  changes no other memory; its trace is a function of the three pointers and
+  `n` (`ConstantTime`); and some state meets `Pre n`. `HashBlocksLayout.lean`
+  reads the powers and blocks from memory, and `HashBlocksBridge.lean` turns
+  the call into `Clmul::ghash`'s contract.
+
+- `Rind/X86_64/KeyPowers.lean`: `key_powers_correct`, that
+  `low::x86_64::ghash::key_powers`, run from a state its `Pre` holds of (the
+  table's 128 bytes at `rdi`, writable), fills the rows before the last with
+  H^8 down to H^2, for the H in the last. Each power is one product of two
+  before it. It changes no other memory; its trace is a function of `rdi`
+  alone (`ConstantTime`); and some state meets `Pre`. `HashBlocksBridge.lean`
+  turns the call into `ClmulTable::new`'s contract.
+
 - `Rind/X86_64/GcmInitAvx2.lean`: `gcm_init_vpclmulqdq_avx2_correct`, that
   `low::x86_64::aes_gcm_vaes::gcm_init_vpclmulqdq_avx2`, BoringSSL's key
   setup for its AVX2 AES-GCM routines, run from a state its `Pre` holds of
@@ -454,7 +474,9 @@
   partial-block paths share a byte loop. `RindIsa/Proven.lean` registers
   the graph for the release-object check and instruction cosimulation.
   The object check covers the 2,516 bytes of code, five relocations, and
-  the alignment and used bytes of ZERO and ROT16.
+  the alignment and used bytes of ZERO and ROT16. `admin/apple-bytes`
+  checks that Apple's copy, whose own Mach-O section keeps the 32-byte
+  entry alignment, holds the same bytes and aligns both tables as far.
 
   `ChaCha20Ssse3Core.lean` proves the common path from four initial
   states through the ten double rounds, feed-forward, transpose, and
