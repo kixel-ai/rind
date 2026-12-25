@@ -54,4 +54,4 @@ Implementation steps:
 ## Related
 
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - this quest directly retires `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch`
-- [Deduplicate ML-KEM ek storage and shrink rind-rustls hybrid KX allocations](/quest/m5/speed/rustls-kx-and-mlkem-ek-dedup.md) - complementary non-breaking `rind-rustls` handshake allocation win
+- [Hold an ML-KEM key pair's encapsulation key once](/quest/m5/speed/rustls-kx-and-mlkem-ek-dedup.md) - complementary non-breaking memory win for `rind-rustls` handshakes
