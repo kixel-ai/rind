@@ -122,20 +122,20 @@ static uint64_t s390x_operand(const unsigned char *bd, uint64_t insn) {
 
 // The storage-to-storage instructions whose accesses qemu's helpers make
 // through host pointers, which no memory callback sees: MVC, NC, OC, XC, and
-// the rest of the 0xd0s, MVCIN, MVO, and MVCRL, which all encode their
-// operands' addresses alike. Qemu does report the accesses of some of the
-// 0xd0s, such as CLC, whose operands are then traced twice.
+// the rest of the 0xd0s, MVCIN, and MVO, which all encode their operands'
+// addresses alike. Qemu does report the accesses of some of the 0xd0s, such as
+// CLC, whose operands are then traced twice.
 static bool s390x_is_ss(const unsigned char *b) {
-    return (b[0] & 0xf0) == 0xd0 || b[0] == 0xe8 || b[0] == 0xf1 ||
-           (b[0] == 0xe5 && b[1] == 0x0a);
+    return (b[0] & 0xf0) == 0xd0 || b[0] == 0xe8 || b[0] == 0xf1;
 }
 
-// The others qemu hides the accesses of: MVCL, MVCLE, MVCLU, MVPG, MVST, and
-// MVCOS. Nothing traced runs one, so this traces none.
+// The others qemu hides the accesses of: MVCL, MVCLE, MVCLU, MVPG, MVST,
+// MVCOS, and MVCRL, whose length is in a register. Nothing traced runs one, so
+// this traces none.
 static bool s390x_is_hidden(const unsigned char *b, size_t size) {
     return b[0] == 0x0e || b[0] == 0xa8 || (b[0] == 0xeb && size == 6 && b[5] == 0x8e) ||
            (b[0] == 0xb2 && (b[1] == 0x54 || b[1] == 0x55)) ||
-           (b[0] == 0xc8 && (b[1] & 0xf) == 0);
+           (b[0] == 0xc8 && (b[1] & 0xf) == 0) || (b[0] == 0xe5 && b[1] == 0x0a);
 }
 
 static void s390x_hidden(unsigned int vcpu, void *udata) {
@@ -149,11 +149,13 @@ static void s390x_hidden(unsigned int vcpu, void *udata) {
 static void s390x_ss_exec(unsigned int vcpu, void *udata) {
     uint64_t addr = (uintptr_t)udata;
     g_autoptr(GByteArray) code = g_byte_array_new();
-    if (!qemu_plugin_read_memory_vaddr(addr, code, 6)) {
+    // EX has four bytes, and may end its page. The others have six.
+    if (!qemu_plugin_read_memory_vaddr(addr, code, 4) ||
+        (code->data[0] != 0x44 && !qemu_plugin_read_memory_vaddr(addr, code, 6))) {
         refuse(addr, "cannot read an instruction");
     }
-    unsigned char b[6];
-    memcpy(b, code->data, sizeof b);
+    unsigned char b[6] = {0};
+    memcpy(b, code->data, code->len);
     if (b[0] == 0x44 || b[0] == 0xc6) {
         unsigned r1 = b[1] >> 4, x2 = b[1] & 0xf;
         uint64_t target;
