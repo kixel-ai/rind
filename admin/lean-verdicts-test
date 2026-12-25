@@ -242,6 +242,7 @@ class Inputs(unittest.TestCase):
         with (d.ROOT / "benchmarks/verified.toml").open("rb") as f:
             entries = d.tomllib.load(f)["verified"]
         d.audited_axioms()
+        d.pinned_upstream()
         d.check_inventory(d.reviewed_modules())
         # A copy's definitions are classified under its source's name.
         self.assertIsNotNone(d.ungrounded_spec(("Rind", "Aarch64", "P256Signature"), ("rind", "aarch64", "x962Hybrid")))

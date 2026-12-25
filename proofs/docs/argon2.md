@@ -38,7 +38,8 @@ its own line. `X86_64/Argon2Avx512Correct.lean` proves the two
 two-iteration loops compute G for Set and Xor. Its unaligned 64-byte
 loads, stores and memory-operand xors need no block alignment, and it
 reads no static data. The byte check and `Argon2Avx512Asm.lean`'s trace
-proof use the same program.
+proof use the same program. `X86_64/Argon2Avx512Bridge.lean` applies
+`sysv_x86_64_call.argon2avx512` to it, once for each mode's Rust call.
 
 `Rind/Argon2Ssse3/` proves that the eight XMM registers implement one
 scalar line, including the two-lane BlaMka and the diagonal shuffles.
@@ -57,8 +58,8 @@ including the row and column loops, stack frame and saved registers.
 with public pointers and output mode. The byte checks cover both ELF
 and Mach-O. `Argon2Sail.lean` lifts both programs to Arm's Sail model from
 their loaded words, with the same result, frame and trace claims. Dispatch
-crosses `aapcs64_call.argon2`, which reads those Sail runs, through one Rust
-wrapper for each program and output mode. The ArmPilot
+crosses `aapcs64_call.argon2`, which runs the release build's words on that
+model, through one Rust wrapper for each program and output mode. The ArmPilot
 slice, the lift and the block specification remain unaudited.
 
 The AVX2 and NEON translations also extract each target's kernel
