@@ -1,11 +1,11 @@
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 module
-public import RindIsa.X86_64.GhashClmul
+public import RindIsa.X86_64.Vpaes
 @[expose] public section
 
 /-!
-# The AES-NI single blocks and inverse key schedules of `aes.rs`
+# The AES-NI single blocks and key schedules of `aes.rs`
 
 `encrypt n` and `decrypt n` are `aes*_encrypt` and `aes*_decrypt`, for a
 schedule of `n + 1` round keys at RDX. The block is in RAX and RCX, its first
@@ -14,11 +14,18 @@ each round key.
 
 `invert n` is `aes*_invert`. It writes the `n + 1` round keys at RSI to RDI in
 reverse, all but the first and last through InvMixColumns.
+
+`expand128`, `expand192` and `expand256` are `aes*_expand`. They write the
+round keys of the key at RDI to RDX, four or six words a step. XMM1 and XMM2
+hold the last words, XMM5 to XMM14 the round constants, and XMM0 a byte shuffle
+that spreads one word, rotated by a byte, to every word. Their instructions
+are pyca/verified-garbage's (commit c692639e134fb199aac147ef6883c4f064390d62),
+Copyright (c) Individual contributors, licensed Apache-2.0 OR BSD-3-Clause.
 -/
 
 namespace Rind.X86_64.AesNi
 open VG VG.X86_64
-open Rind.X86_64.GhashClmul (m x)
+open Rind.X86_64.Vpaes (m x)
 
 /-- The block as one vector. -/
 def enter : List Instr :=
@@ -50,5 +57,56 @@ def keys (n : Nat) : Nat → List Instr
   | i + 1 => keys n i ++ key n i
 
 def invert (n : Nat) : Prog isa := .block (keys n (n + 1))
+
+def shift (op : XShiftOp) (d : XReg) (n : Nat) : Instr := .vg (.xop (.shift op d n))
+def load (d : XReg) (b : Reg) (off : Nat) : Instr := .vg (.movdquLoad d (m b off))
+def store (d : XReg) (off : Nat) : Instr := .vg (.movdquStore (m .rdx off) d)
+
+/-- The register with round constant `k + 1` in every word. -/
+def rcon (k : Nat) : XReg :=
+  [.xmm5, .xmm6, .xmm7, .xmm8, .xmm9, .xmm10, .xmm11, .xmm12, .xmm13].getD k .xmm14
+
+/-- Constants 1 to 0x80, each twice the last. -/
+def rcons : List Instr :=
+  [x .pcmpeqd .xmm5 .xmm5, shift .psrld .xmm5 31] ++
+    (List.range 7).flatMap fun k => [x .movdqa (rcon (k + 1)) (rcon k), x .paddd (rcon (k + 1)) (rcon (k + 1))]
+
+/-- XMM0 is `half` twice. -/
+def shuffle (half : BitVec 64) : List Instr :=
+  [.vg (.movImm64 .rax half), .vg (.xop (.movq .xmm0 .rax)), x .punpcklqdq .xmm0 .xmm0]
+
+/-- `d`'s four words, each added to those after it, and XMM3 added to all. -/
+def mix (d : XReg) (off : Nat) : List Instr :=
+  [x .movdqa .xmm4 d, shift .pslldq .xmm4 4, x .pxor d .xmm4, x .movdqa .xmm4 d, shift .pslldq .xmm4 8,
+   x .pxor d .xmm4, x .pxor d .xmm3, store d off]
+
+/-- `d` is the next four words, from `s`'s last, rotated and substituted, and round constant `k + 1`. -/
+def rotated (d s : XReg) (k off : Nat) : List Instr :=
+  [x .movdqa .xmm3 s, x .pshufb .xmm3 .xmm0, x .aesenclast .xmm3 (rcon k)] ++ mix d off
+
+/-- AES-256's other four words, from XMM1's last, substituted. XMM15 is zero. -/
+def substituted (off : Nat) : List Instr :=
+  [.vg (.xop (.pshufd .xmm3 .xmm1 0xff)), x .aesenclast .xmm3 .xmm15] ++ mix .xmm2 off
+
+/-- AES-192's other two words, from XMM1's last. -/
+def pair (off : Nat) : List Instr :=
+  [.vg (.xop (.pshufd .xmm3 .xmm1 0xff)), x .movdqa .xmm4 .xmm2, shift .pslldq .xmm4 4, x .pxor .xmm2 .xmm4,
+   x .pxor .xmm2 .xmm3, store .xmm2 off]
+
+def expand128 : Prog isa := .block <| rcons ++
+  [x .movdqa .xmm13 .xmm5, x .pxor .xmm13 .xmm6, x .pxor .xmm13 .xmm8, x .pxor .xmm13 .xmm9,
+   x .movdqa .xmm14 .xmm13, x .paddd .xmm14 .xmm14] ++
+  shuffle 0x0c0f0e0d0c0f0e0d ++ [load .xmm1 .rdi 0, store .xmm1 0] ++
+  (List.range 10).flatMap fun k => rotated .xmm1 .xmm1 k (16 * (k + 1))
+
+def expand192 : Prog isa := .block <| rcons ++ shuffle 0x0407060504070605 ++
+  [load .xmm1 .rdi 0, load .xmm2 .rdi 8, shift .psrldq .xmm2 8, store .xmm1 0, store .xmm2 16] ++
+  ((List.range 7).flatMap fun k => rotated .xmm1 .xmm2 k (24 * (k + 1)) ++ pair (24 * (k + 1) + 16)) ++
+  rotated .xmm1 .xmm2 7 192
+
+def expand256 : Prog isa := .block <| rcons ++ shuffle 0x0c0f0e0d0c0f0e0d ++
+  [x .pxor .xmm15 .xmm15, load .xmm1 .rdi 0, load .xmm2 .rdi 16, store .xmm1 0, store .xmm2 16] ++
+  ((List.range 6).flatMap fun k => rotated .xmm1 .xmm2 k (32 * (k + 1)) ++ substituted (32 * (k + 1) + 16)) ++
+  rotated .xmm1 .xmm2 6 224
 
 end Rind.X86_64.AesNi

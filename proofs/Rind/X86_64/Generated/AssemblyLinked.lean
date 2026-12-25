@@ -202,6 +202,14 @@ def keyPowersCall (powers : Std.Array (Std.Array U8 16#usize) 8#usize) :=
     low := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
+def aes128ExpandCall (schedule : Std.Array (Std.Array U8 16#usize) 15#usize) (key : Std.Array U8 16#usize) :=
+  CallDesc.call (low.x86_64.aes.aes128_expand schedule key)
+    (registered_program% "rind::low::x86_64::aes::aes128_expand") {
+    args := [(.rdx, .refMut (bytes schedule)), (.rdi, .ref (bytes key))]
+    clobbers := [.rax]
+    low := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
 def aes128EncryptCall (out block : Std.Array U8 16#usize)
     (round_keys : Std.Array (Std.Array U8 16#usize) 11#usize) :=
   CallDesc.call (low.x86_64.aes.aes128_encrypt out block round_keys)
@@ -230,6 +238,14 @@ def aes128InvertCall (inverse round_keys : Std.Array (Std.Array U8 16#usize) 11#
     low := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
+def aes192ExpandCall (schedule : Std.Array (Std.Array U8 16#usize) 15#usize) (key : Std.Array U8 24#usize) :=
+  CallDesc.call (low.x86_64.aes.aes192_expand schedule key)
+    (registered_program% "rind::low::x86_64::aes::aes192_expand") {
+    args := [(.rdx, .refMut (bytes schedule)), (.rdi, .ref (bytes key))]
+    clobbers := [.rax]
+    low := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
 def aes192EncryptCall (out block : Std.Array U8 16#usize)
     (round_keys : Std.Array (Std.Array U8 16#usize) 13#usize) :=
   CallDesc.call (low.x86_64.aes.aes192_encrypt out block round_keys)
@@ -255,6 +271,14 @@ def aes192InvertCall (inverse round_keys : Std.Array (Std.Array U8 16#usize) 13#
     (registered_program% "rind::low::x86_64::aes::aes192_invert") {
     args := [(.rdi, .refMut (bytes inverse)), (.rsi, .ref (bytes round_keys))]
     clobbers := []
+    low := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def aes256ExpandCall (schedule : Std.Array (Std.Array U8 16#usize) 15#usize) (key : Std.Array U8 32#usize) :=
+  CallDesc.call (low.x86_64.aes.aes256_expand schedule key)
+    (registered_program% "rind::low::x86_64::aes::aes256_expand") {
+    args := [(.rdx, .refMut (bytes schedule)), (.rdi, .ref (bytes key))]
+    clobbers := [.rax]
     low := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
@@ -451,12 +475,15 @@ inductive GhashClmulLinked : {α : Type} → abi.Call asm.I α → Prop where
   | keyPowers (powers) : GhashClmulLinked (keyPowersCall powers)
 
 inductive AesNiLinked : {α : Type} → abi.Call asm.I α → Prop where
+  | aes128Expand (schedule key) : AesNiLinked (aes128ExpandCall schedule key)
   | aes128Encrypt (out block round_keys) : AesNiLinked (aes128EncryptCall out block round_keys)
   | aes128Decrypt (out block round_keys) : AesNiLinked (aes128DecryptCall out block round_keys)
   | aes128Invert (inverse round_keys) : AesNiLinked (aes128InvertCall inverse round_keys)
+  | aes192Expand (schedule key) : AesNiLinked (aes192ExpandCall schedule key)
   | aes192Encrypt (out block round_keys) : AesNiLinked (aes192EncryptCall out block round_keys)
   | aes192Decrypt (out block round_keys) : AesNiLinked (aes192DecryptCall out block round_keys)
   | aes192Invert (inverse round_keys) : AesNiLinked (aes192InvertCall inverse round_keys)
+  | aes256Expand (schedule key) : AesNiLinked (aes256ExpandCall schedule key)
   | aes256Encrypt (out block round_keys) : AesNiLinked (aes256EncryptCall out block round_keys)
   | aes256Decrypt (out block round_keys) : AesNiLinked (aes256DecryptCall out block round_keys)
   | aes256Invert (inverse round_keys) : AesNiLinked (aes256InvertCall inverse round_keys)

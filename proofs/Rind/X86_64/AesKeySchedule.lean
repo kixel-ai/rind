@@ -1,50 +1,37 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-public import Rind.X86_64.Abi
-public import Rind.X86_64.Generated.VgAesKey
-public import Rind.X86_64.HashBlocksBridge
-import Rind.VgAes
-import VerifiedGarbage.Proof.Aes.X86_64.AesNi.ExpandKey
+public import Rind.X86_64.AesNiBridge
+public import Rind.X86_64.Aes.Funs
+import Rind.GcmSlices
 @[expose] public section
 
 /-!
 # `aes::expand` is FIPS 197's key expansion
 
-VG proves its AES-NI routine against the schedule's bytes. `aes::expand`
-writes 240 of them, whose first 11, 13 or 15 round keys are Vale's.
+It hands the key to its size's block, which writes the 11, 13 or 15 round keys
+to the front of the schedule.
 -/
 
-open Aeneas Aeneas.Std Result VG rind.vale rind.simd rind.abi rind.spec
+open Aeneas Aeneas.Std Result VG rind.vale rind.spec
 
 namespace rind.x86_64
-
-/-- VG's proof, for the program that `VgAesKeyAudit` finds registered under the symbol Rust calls. -/
-theorem aesKeyRuns_proof : AesKeyRuns where
-  expand := VG.Proof.Aes.X86_64.AesNi.Key.expandKey3_verified.1
+open rind.x86_64.aes
 
 theorem expand_spec (alg : Algorithm) (schedule : Std.Array (Std.Array U8 16#usize) 15#usize) (key : Slice U8) (hk : key.length = 4 * nk alg)
     (t : low.x86_64.cpu.HaveAesHardware) :
     low.x86_64.aes.expand schedule key t ⦃ r => ∀ i ≤ nr alg,
       (r.val.map decodeKeyBlock)[i]! = (keyToRoundKeys alg (seqNat8ToSeqNat32LE (bvs key.val)))[i]! ⦄ := by
-  have size : key.length = 16 ∨ key.length = 24 ∨ key.length = 32 := by rw [hk]; cases alg <;> decide
-  refine WP.spec_mono (vg_aes_expand_key_scratch_aesni_ffi aesKeyRuns_proof.expand schedule key t
-    (sysv_x86_64_call.vgaeskey (.expand schedule key t size))) ?_
-  rintro r ⟨k, p, m, m', n, hn, held, written, post⟩
-  intro i hi
-  have rounds : VG.Spec.Aes.rounds (n.toNat / 4) = nr alg := by rw [hn, hk]; cases alg <;> rfl
-  have bytes : memoryBytes m' p (16 * (nr alg + 1)) =
-      le (keyToRoundKeys alg (seqNat8ToSeqNat32LE (bvs key.val))) := by
-    have := post (by rw [hn]; exact size)
-    rw [rounds, hn] at this
-    refine this.trans ?_
-    rw [show VG.Spec.Aes.bytesAt m k key.length = bvs key.val from held,
-      rind.vale.vg.expandKey_eq alg (bvs key.val) (by simpa [bvs] using hk), leSeqQuad32ToBytes, le]
-    exact List.flatMap_congr fun x _ => (rind.vale.toLEBytes_eq x).symm
-  have len : (keyToRoundKeys alg (seqNat8ToSeqNat32LE (bvs key.val))).length = nr alg + 1 := by
-    simp [keyToRoundKeys_eq]
-  have most : nr alg ≤ 14 := by cases alg <;> decide
-  have mine : i < r.val.length := by simp; omega
-  rw [getElem!_pos _ i (by simp; omega), List.getElem_map, getElem!_pos _ i (by omega), ← row_of written mine]
-  exact read_le (k := 16) (by decide) bytes i (by omega)
+  have size : (Slice.len key).val = 4 * nk alg := by rw [Slice.len_val]; exact hk
+  unfold low.x86_64.aes.expand
+  cases alg <;> simp only [size, nk]
+  · obtain ⟨a, ha, hv⟩ := try_from_len 16#usize key hk
+    simp only [ha, bind_ok, core.result.Result.unwrap, ← hv]
+    exact aesNi.aes128_expand_spec schedule a
+  · obtain ⟨a, ha, hv⟩ := try_from_len 24#usize key hk
+    simp only [ha, bind_ok, core.result.Result.unwrap, ← hv]
+    exact aesNi.aes192_expand_spec schedule a
+  · obtain ⟨a, ha, hv⟩ := try_from_len 32#usize key hk
+    simp only [ha, bind_ok, core.result.Result.unwrap, ← hv]
+    exact aesNi.aes256_expand_spec schedule a
 
 end rind.x86_64

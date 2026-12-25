@@ -10,7 +10,6 @@ use core::mem::size_of;
 
 use super::aes_nohw::NohwKey;
 use super::cpu::{HaveAesHardware, HaveSsse3};
-use super::vg::vg_aes_expand_key_scratch_aesni::vg_aes_expand_key_scratch_aesni;
 use super::vpaes_x86_64::{VpaesDecKey, VpaesKey};
 use crate::low;
 
@@ -496,22 +495,613 @@ impl AesKey256 {
 }
 
 /// Expands a key of 16, 24, or 32 bytes into `schedule` as FIPS 197 section 5.2
-/// does, with pyca/verified-garbage's AES-NI routine.
+/// does.
 ///
 /// The round keys, 11, 13, or 15, come first, and what follows them is
 /// unspecified.
+#[expect(
+    clippy::unwrap_used,
+    reason = "each arm's match on key.len() fixes the array length"
+)]
 fn expand(schedule: &mut [[u8; 16]; 15], key: &[u8], _: HaveAesHardware) {
-    assert!(
-        matches!(key.len(), 16 | 24 | 32),
-        "callers check the AES key length"
-    );
-    // SAFETY: the routine takes the key, its length, which the assertion
-    // checks, and 240 bytes to write, none of which overlap, and it leaves its
-    // fourth argument alone. The token proves the CPU has AES-NI and SSSE3.
+    match key.len() {
+        // SAFETY: the token proves the CPU has AES-NI and SSSE3.
+        16 => unsafe { aes128_expand(schedule, key.try_into().unwrap()) },
+        // SAFETY: as above.
+        24 => unsafe { aes192_expand(schedule, key.try_into().unwrap()) },
+        // SAFETY: as above.
+        32 => unsafe { aes256_expand(schedule, key.try_into().unwrap()) },
+        _ => unreachable!("callers check the AES key length"),
+    }
+}
+
+/// AES-128's round keys, the first 11 of `schedule`. The rest is left alone.
+///
+/// The instructions are those of pyca/verified-garbage's
+/// `vg_aes_expand_key_scratch_aesni` (commit
+/// c692639e134fb199aac147ef6883c4f064390d62), whose proof
+/// `proofs/Rind/X86_64/AesNi.lean` reuses. Copyright (c) Individual
+/// contributors, licensed Apache-2.0 OR BSD-3-Clause.
+#[target_feature(enable = "aes,ssse3")]
+#[inline(never)]
+fn aes128_expand(schedule: &mut [[u8; 16]; 15], key: &[u8; 16]) {
+    // SAFETY: the target features are enabled. The block reads the 16 bytes of
+    // `key` and writes the first 176 of `schedule`'s 240.
     unsafe {
-        let expand_key: unsafe extern "sysv64" fn(*const u8, usize, *mut [[u8; 16]; 15]) =
-            core::mem::transmute(vg_aes_expand_key_scratch_aesni as unsafe extern "sysv64" fn());
-        asm_call!(unsafe extern "sysv64" expand_key(key.as_ptr(), key.len(), schedule));
+        core::arch::asm!(
+            // Round constants 1 to 0x80, one in every word of each of xmm5 to xmm12.
+            "pcmpeqd xmm5, xmm5",
+            "psrld xmm5, 31",
+            "movdqa xmm6, xmm5",
+            "paddd xmm6, xmm6",
+            "movdqa xmm7, xmm6",
+            "paddd xmm7, xmm7",
+            "movdqa xmm8, xmm7",
+            "paddd xmm8, xmm8",
+            "movdqa xmm9, xmm8",
+            "paddd xmm9, xmm9",
+            "movdqa xmm10, xmm9",
+            "paddd xmm10, xmm10",
+            "movdqa xmm11, xmm10",
+            "paddd xmm11, xmm11",
+            "movdqa xmm12, xmm11",
+            "paddd xmm12, xmm12",
+            // 0x1b in every word of xmm13, and 0x36 of xmm14.
+            "movdqa xmm13, xmm5",
+            "pxor xmm13, xmm6",
+            "pxor xmm13, xmm8",
+            "pxor xmm13, xmm9",
+            "movdqa xmm14, xmm13",
+            "paddd xmm14, xmm14",
+            // xmm0 spreads word 3, rotated by a byte, to every word.
+            "movabs rax, 0x0c0f0e0d0c0f0e0d",
+            "movq xmm0, rax",
+            "punpcklqdq xmm0, xmm0",
+            "movdqu xmm1, [rdi]",
+            "movdqu [rdx], xmm1",
+            // Round key 1.
+            "movdqa xmm3, xmm1",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm5",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 16], xmm1",
+            // Round key 2.
+            "movdqa xmm3, xmm1",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm6",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 32], xmm1",
+            // Round key 3.
+            "movdqa xmm3, xmm1",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm7",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 48], xmm1",
+            // Round key 4.
+            "movdqa xmm3, xmm1",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm8",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 64], xmm1",
+            // Round key 5.
+            "movdqa xmm3, xmm1",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm9",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 80], xmm1",
+            // Round key 6.
+            "movdqa xmm3, xmm1",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm10",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 96], xmm1",
+            // Round key 7.
+            "movdqa xmm3, xmm1",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm11",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 112], xmm1",
+            // Round key 8.
+            "movdqa xmm3, xmm1",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm12",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 128], xmm1",
+            // Round key 9.
+            "movdqa xmm3, xmm1",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm13",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 144], xmm1",
+            // Round key 10.
+            "movdqa xmm3, xmm1",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm14",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 160], xmm1",
+            in("rdi") key.as_ptr(),
+            in("rdx") schedule.as_mut_ptr(),
+            out("rax") _,
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
+}
+
+/// AES-192's round keys, the first 13 of `schedule`. The rest is left alone.
+///
+/// The instructions are verified-garbage's, as [`aes128_expand`]'s are.
+#[target_feature(enable = "aes,ssse3")]
+#[inline(never)]
+fn aes192_expand(schedule: &mut [[u8; 16]; 15], key: &[u8; 24]) {
+    // SAFETY: the target features are enabled. The block reads the 24 bytes of
+    // `key` and writes the first 208 of `schedule`'s 240.
+    unsafe {
+        core::arch::asm!(
+            // Round constants 1 to 0x80, one in every word of each of xmm5 to xmm12.
+            "pcmpeqd xmm5, xmm5",
+            "psrld xmm5, 31",
+            "movdqa xmm6, xmm5",
+            "paddd xmm6, xmm6",
+            "movdqa xmm7, xmm6",
+            "paddd xmm7, xmm7",
+            "movdqa xmm8, xmm7",
+            "paddd xmm8, xmm8",
+            "movdqa xmm9, xmm8",
+            "paddd xmm9, xmm9",
+            "movdqa xmm10, xmm9",
+            "paddd xmm10, xmm10",
+            "movdqa xmm11, xmm10",
+            "paddd xmm11, xmm11",
+            "movdqa xmm12, xmm11",
+            "paddd xmm12, xmm12",
+            // xmm0 spreads word 1, rotated by a byte, to every word.
+            "movabs rax, 0x0407060504070605",
+            "movq xmm0, rax",
+            "punpcklqdq xmm0, xmm0",
+            "movdqu xmm1, [rdi]",
+            "movdqu xmm2, [rdi + 8]",
+            "psrldq xmm2, 8",
+            "movdqu [rdx], xmm1",
+            "movdqu [rdx + 16], xmm2",
+            // Words 6 to 11.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm5",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 24], xmm1",
+            "pshufd xmm3, xmm1, 0xff",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 4",
+            "pxor xmm2, xmm4",
+            "pxor xmm2, xmm3",
+            "movdqu [rdx + 40], xmm2",
+            // Words 12 to 17.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm6",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 48], xmm1",
+            "pshufd xmm3, xmm1, 0xff",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 4",
+            "pxor xmm2, xmm4",
+            "pxor xmm2, xmm3",
+            "movdqu [rdx + 64], xmm2",
+            // Words 18 to 23.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm7",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 72], xmm1",
+            "pshufd xmm3, xmm1, 0xff",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 4",
+            "pxor xmm2, xmm4",
+            "pxor xmm2, xmm3",
+            "movdqu [rdx + 88], xmm2",
+            // Words 24 to 29.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm8",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 96], xmm1",
+            "pshufd xmm3, xmm1, 0xff",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 4",
+            "pxor xmm2, xmm4",
+            "pxor xmm2, xmm3",
+            "movdqu [rdx + 112], xmm2",
+            // Words 30 to 35.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm9",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 120], xmm1",
+            "pshufd xmm3, xmm1, 0xff",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 4",
+            "pxor xmm2, xmm4",
+            "pxor xmm2, xmm3",
+            "movdqu [rdx + 136], xmm2",
+            // Words 36 to 41.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm10",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 144], xmm1",
+            "pshufd xmm3, xmm1, 0xff",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 4",
+            "pxor xmm2, xmm4",
+            "pxor xmm2, xmm3",
+            "movdqu [rdx + 160], xmm2",
+            // Words 42 to 47.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm11",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 168], xmm1",
+            "pshufd xmm3, xmm1, 0xff",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 4",
+            "pxor xmm2, xmm4",
+            "pxor xmm2, xmm3",
+            "movdqu [rdx + 184], xmm2",
+            // Words 48 to 51.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm12",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 192], xmm1",
+            in("rdi") key.as_ptr(),
+            in("rdx") schedule.as_mut_ptr(),
+            out("rax") _,
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
+}
+
+/// AES-256's 15 round keys.
+///
+/// The instructions are verified-garbage's, as [`aes128_expand`]'s are.
+#[target_feature(enable = "aes,ssse3")]
+#[inline(never)]
+fn aes256_expand(schedule: &mut [[u8; 16]; 15], key: &[u8; 32]) {
+    // SAFETY: the target features are enabled. The block reads the 32 bytes of
+    // `key` and writes the 240 of `schedule`.
+    unsafe {
+        core::arch::asm!(
+            // Round constants 1 to 0x80, one in every word of each of xmm5 to xmm12.
+            "pcmpeqd xmm5, xmm5",
+            "psrld xmm5, 31",
+            "movdqa xmm6, xmm5",
+            "paddd xmm6, xmm6",
+            "movdqa xmm7, xmm6",
+            "paddd xmm7, xmm7",
+            "movdqa xmm8, xmm7",
+            "paddd xmm8, xmm8",
+            "movdqa xmm9, xmm8",
+            "paddd xmm9, xmm9",
+            "movdqa xmm10, xmm9",
+            "paddd xmm10, xmm10",
+            "movdqa xmm11, xmm10",
+            "paddd xmm11, xmm11",
+            "movdqa xmm12, xmm11",
+            "paddd xmm12, xmm12",
+            // xmm0 spreads word 3, rotated by a byte, to every word.
+            "movabs rax, 0x0c0f0e0d0c0f0e0d",
+            "movq xmm0, rax",
+            "punpcklqdq xmm0, xmm0",
+            "pxor xmm15, xmm15",
+            "movdqu xmm1, [rdi]",
+            "movdqu xmm2, [rdi + 16]",
+            "movdqu [rdx], xmm1",
+            "movdqu [rdx + 16], xmm2",
+            // Round keys 2 and 3.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm5",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 32], xmm1",
+            "pshufd xmm3, xmm1, 0xff",
+            "aesenclast xmm3, xmm15",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 4",
+            "pxor xmm2, xmm4",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 8",
+            "pxor xmm2, xmm4",
+            "pxor xmm2, xmm3",
+            "movdqu [rdx + 48], xmm2",
+            // Round keys 4 and 5.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm6",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 64], xmm1",
+            "pshufd xmm3, xmm1, 0xff",
+            "aesenclast xmm3, xmm15",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 4",
+            "pxor xmm2, xmm4",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 8",
+            "pxor xmm2, xmm4",
+            "pxor xmm2, xmm3",
+            "movdqu [rdx + 80], xmm2",
+            // Round keys 6 and 7.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm7",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 96], xmm1",
+            "pshufd xmm3, xmm1, 0xff",
+            "aesenclast xmm3, xmm15",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 4",
+            "pxor xmm2, xmm4",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 8",
+            "pxor xmm2, xmm4",
+            "pxor xmm2, xmm3",
+            "movdqu [rdx + 112], xmm2",
+            // Round keys 8 and 9.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm8",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 128], xmm1",
+            "pshufd xmm3, xmm1, 0xff",
+            "aesenclast xmm3, xmm15",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 4",
+            "pxor xmm2, xmm4",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 8",
+            "pxor xmm2, xmm4",
+            "pxor xmm2, xmm3",
+            "movdqu [rdx + 144], xmm2",
+            // Round keys 10 and 11.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm9",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 160], xmm1",
+            "pshufd xmm3, xmm1, 0xff",
+            "aesenclast xmm3, xmm15",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 4",
+            "pxor xmm2, xmm4",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 8",
+            "pxor xmm2, xmm4",
+            "pxor xmm2, xmm3",
+            "movdqu [rdx + 176], xmm2",
+            // Round keys 12 and 13.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm10",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 192], xmm1",
+            "pshufd xmm3, xmm1, 0xff",
+            "aesenclast xmm3, xmm15",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 4",
+            "pxor xmm2, xmm4",
+            "movdqa xmm4, xmm2",
+            "pslldq xmm4, 8",
+            "pxor xmm2, xmm4",
+            "pxor xmm2, xmm3",
+            "movdqu [rdx + 208], xmm2",
+            // Round key 14.
+            "movdqa xmm3, xmm2",
+            "pshufb xmm3, xmm0",
+            "aesenclast xmm3, xmm11",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 4",
+            "pxor xmm1, xmm4",
+            "movdqa xmm4, xmm1",
+            "pslldq xmm4, 8",
+            "pxor xmm1, xmm4",
+            "pxor xmm1, xmm3",
+            "movdqu [rdx + 224], xmm1",
+            in("rdi") key.as_ptr(),
+            in("rdx") schedule.as_mut_ptr(),
+            out("rax") _,
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
     }
 }
 
@@ -1136,14 +1726,17 @@ pub(super) fn store(v: __m128i) -> [u8; 16] {
 #[test]
 fn abi() {
     if HaveAesHardware::check().is_some() {
-        // SAFETY: AES-NI was checked above.
+        // SAFETY: AES-NI and SSSE3 were checked above.
         unsafe {
+            crate::low::abi::call!(unsafe aes128_expand, &mut [[0; 16]; 15], &[1; 16]);
             crate::low::abi::call!(unsafe aes128_invert, &mut [[0; 16]; 11], &[[1; 16]; 11]);
             crate::low::abi::call!(unsafe aes128_encrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 11]);
             crate::low::abi::call!(unsafe aes128_decrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 11]);
+            crate::low::abi::call!(unsafe aes192_expand, &mut [[0; 16]; 15], &[1; 24]);
             crate::low::abi::call!(unsafe aes192_invert, &mut [[0; 16]; 13], &[[1; 16]; 13]);
             crate::low::abi::call!(unsafe aes192_encrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 13]);
             crate::low::abi::call!(unsafe aes192_decrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 13]);
+            crate::low::abi::call!(unsafe aes256_expand, &mut [[0; 16]; 15], &[1; 32]);
             crate::low::abi::call!(unsafe aes256_invert, &mut [[0; 16]; 15], &[[1; 16]; 15]);
             crate::low::abi::call!(unsafe aes256_encrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 15]);
             crate::low::abi::call!(unsafe aes256_decrypt, &mut [0; 16], &[1; 16], &[[1; 16]; 15]);

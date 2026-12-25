@@ -98,7 +98,6 @@ def crt (layout : Lay) : Prog X86_64.isa :=
 open Ecdsa.X86_64.VerifyHash Ecdsa.Verify.X86_64 in
 def x86_64Routines : List (String × Prog X86_64.isa) :=
   [("vg_aes_ctr_vaes", aesCtrVaes),
-   ("vg_aes_expand_key_scratch_aesni", Aes.X86_64.AesNi.expandKey),
    ("vg_aes_gcm_prepare_vpclmul_avx512", Gcm.X86_64.Fn.prepareZ),
    ("vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512", GcmCalls.sealPrepared),
    ("vg_aes_gcm_open_prepared_vaes_vpclmul_avx512",

@@ -2,7 +2,6 @@ module
 -- The standalone driver imports each audit with private definitions visible.
 -- None of these imports belongs in an Aeneas target.
 import Lean
-meta import VerifiedGarbage.Spec.Aes.Contract
 meta import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
 meta import VerifiedGarbage.Spec.Ctr.Contract
 meta import VerifiedGarbage.Spec.EcKey.P256
@@ -51,7 +50,6 @@ import all Rind.VgAudit.Artifacts.Poly1305.X86_64
 import all Rind.VgAudit.Artifacts.Rsa.AArch64
 import all Rind.VgAudit.Artifacts.Rsa.X86_64
 import all Rind.VgAudit.Artifacts.X25519.X86_64
-import all Rind.VgAudit.Proof.Aes.X86_64.AesNi.ExpandKey
 import all Rind.VgAudit.Proof.Sha512.AArch64.Sha3Backend
 import all Rind.VgAudit.Proof.Variants.RsaPrivateCrt.X86_64.Ifma
 import all Rind.VgAudit.Proof.Variants.RsaPublicPrecomputed.X86_64.Ifma
@@ -175,7 +173,6 @@ private unsafe def extract (src : Name) : Term.TermElabM Unit := do
     IO.println (Json.mkObj fields).compress
 
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_ctr_vaes
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_expand_key_scratch_aesni
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_gcm_prepare_vpclmul_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512

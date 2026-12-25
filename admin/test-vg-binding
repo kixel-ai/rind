@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Negative regressions for admin/vg-binding on the pinned VG checkout."""
 
-import json
 import pathlib
 import runpy
 import sys
@@ -242,24 +241,6 @@ end A
                 for field in ("sig", "pre", "post"):
                     with self.assertRaisesRegex(SystemExit, "unexpected precondition|wrong contract"):
                         render(rows | {key: row | {field: "changed"}}, arch)
-
-    def test_internal_contracts(self):
-        bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
-        contracts, internal = bridges["contracts"], bridges["INTERNAL"]
-        rows = [{"source": f"rind.vg.{a}.{s}", "symbol": s} for a, names in IMPORTER["ROOTS"].items() for s in names]
-        rows += [{"source": "rind.vg.x86_64.vexExchange", "symbol": "vg_x25519_exchange_ifma"},
-                 {"source": "rind.vg.x86_64.vexVerify", "symbol": "vg_ed25519_verify_avx2_ifma"}]
-        typed = [row | {"rust": internal[row["symbol"]]} if row["symbol"] in internal else row for row in rows]
-        self.assertEqual(sum("rust" in row for row in typed), len(internal))
-        contracts(map(json.dumps, typed))
-        for symbol in internal:
-            for rust in ("()", internal[symbol].replace("*mut", "*const")):
-                changed = [row | {"rust": rust} if row["symbol"] == symbol else row for row in typed]
-                with self.assertRaisesRegex(SystemExit, "changed contract signature"):
-                    contracts(map(json.dumps, changed))
-        symbol = "vg_aes_ctr_vaes"
-        with self.assertRaisesRegex(SystemExit, "ABI mismatch"):
-            contracts(json.dumps(row | {"rust": "()"} if row["symbol"] == symbol else row) for row in typed)
 
     def test_hmac_contracts(self):
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))

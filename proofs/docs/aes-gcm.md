@@ -80,7 +80,7 @@ hash under it, which the SSE `open` compares through `ct_equal`, so the opens
 rest on `Rind/X86_64/CtEqual.lean`'s contracts too. AES-192 keys run SSE on
 both tiers, since Vale's routines take only AES-128 and AES-256
 (`vale_192_none`). The key
-setup is rind's: its AES-NI key expansion, by verified-garbage's routine, and block cipher, which
+setup is rind's: its AES-NI key expansion and block cipher, which
 `Rind/X86_64/AesKey.lean` proves for AES header protection too, and its
 PCLMULQDQ GHASH key powers (`clmul_new_eq`), whose Karatsuba product and reduction
 `Rind/Gf128.lean` proves to be Vale's `gf128_mul_rev` of the shifted keys
