@@ -43,4 +43,3 @@ Implementation steps:
 ## Related
 
 - [Clean up rind's pre-1.0 public API for safety, footprint, and consistency](/quest/m4/api-cleanup/README.md) - coordinates pre-1.0 API breaking changes
-- [Trim published adapter dependencies across rind adapters](/quest/m4/trim-published-adapter-deps.md) - defers `rind-jsonwebtoken`'s `pkcs1` removal here so no throwaway DER reader is written

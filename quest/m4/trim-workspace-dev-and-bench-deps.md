@@ -4,7 +4,7 @@
 
 Eliminate ~35 duplicate and dead crate entries from `Cargo.lock`, `proofs/lakefile.toml`, `deny.toml`, and `supply-chain/config.toml` by aligning `libcrux-*` versions across dev/bench/fuzz crates, removing dead `rind-bench` dependencies, replacing single-use dev-dependencies (`x509-parser`, `flate2`) with already-present workspace crates (`x509-cert`, `ruzstd`), trimming `proptest` default features in two adapters, and cleaning up stale audit/Lakefile entries.
 
-Non-goals: touching `fips205 0.5` (left to draft PR [kixel-ai/rind#2739](https://github.com/kixel-ai/rind/pull/2739), `feat!: remove SLH-DSA`), removing `shake 0.1` from `admin/spec-tests` (`sha3 0.12` moved `Shake128`/`Shake256` into `shake`, and `hpke`/`ml-dsa`/`ml-kem`/`slh-dsa`/`x-wing` pull `shake` anyway), modifying published runtime dependencies (covered by [delete-libcrux-and-cfg-if-from-rind](/quest/m2/delete-libcrux-and-cfg-if-from-rind.md) and [trim-published-adapter-deps](/quest/m4/trim-published-adapter-deps.md)), or changing `rind`'s public API.
+Non-goals: touching `fips205 0.5` (left to draft PR [kixel-ai/rind#2739](https://github.com/kixel-ai/rind/pull/2739), `feat!: remove SLH-DSA`), removing `shake 0.1` from `admin/spec-tests` (`sha3 0.12` moved `Shake128`/`Shake256` into `shake`, and `hpke`/`ml-dsa`/`ml-kem`/`slh-dsa`/`x-wing` pull `shake` anyway), modifying published runtime dependencies (covered by [delete-libcrux-and-cfg-if-from-rind](/quest/m2/delete-libcrux-and-cfg-if-from-rind.md) and [rsa-hardening-and-components](/quest/m4/api-cleanup/rsa-hardening-and-components.md)), or changing `rind`'s public API.
 
 ## Plan
 
@@ -32,5 +32,4 @@ Implementation:
 
 - [Delete libcrux-hacl-rs, libcrux-macros, and cfg-if from rind](/quest/m2/delete-libcrux-and-cfg-if-from-rind.md) - deletes `libcrux-hacl-rs`/`libcrux-macros` from `rind`
 - [Delete crabgrind and use internal Valgrind client requests](/quest/m2/delete-crabgrind.md) - deletes workspace `crabgrind` usage
-- [Trim published adapter dependencies across rind adapters](/quest/m4/trim-published-adapter-deps.md) - trims published adapter runtime deps
 - [kixel-ai/rind#2739](https://github.com/kixel-ai/rind/pull/2739) - draft PR removing SLH-DSA (owns `fips205 0.5`)
