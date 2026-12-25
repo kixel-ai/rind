@@ -1989,16 +1989,15 @@ mod tests {
         );
     }
 
-    // The portable backend's RSA on loongarch64, which valgrind has no port
-    // for, for `admin/ct-qemu`: loading a key's components, which checks
-    // them, then signing with PKCS #1 v1.5 and PSS and decrypting OAEP. A
-    // key's public modulus takes `pub_` paths, whose time may depend on it,
-    // so both runs load one RSA-2048 key, whose primes the extreme run
-    // swaps: q above p rather than below, with each CRT exponent and the
-    // coefficient changed with them. Its private integers are padded to one
-    // width each, as their encodings' lengths are public but may differ.
-    // `test::qemu::ct_qemu_bignum` runs the Montgomery products on extreme
-    // operands.
+    // The portable backend's RSA, for `admin/ct-qemu`: loading a key's
+    // components, which checks them, then signing with PKCS #1 v1.5 and PSS
+    // and decrypting OAEP. A key's public modulus takes `pub_` paths, whose
+    // time may depend on it, so both runs load one RSA-2048 key, whose primes
+    // the extreme run swaps: q above p rather than below, with each CRT
+    // exponent and the coefficient changed with them. Its private integers
+    // are padded to one width each, as their encodings' lengths are public
+    // but may differ. `test::qemu::ct_qemu_bignum` runs the Montgomery
+    // products on extreme operands.
     #[cfg(rind_backend = "portable")]
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
@@ -2061,9 +2060,56 @@ mod tests {
             key.sign_pkcs1_sha256(&mut out, b"message").unwrap();
             key.sign_pss_sha256(PssSalt::Len(0), &mut out, b"message")
                 .unwrap();
+            key.sign_pkcs1_sha384(&mut out, b"message").unwrap();
+            key.sign_pkcs1_sha512(&mut out, b"message").unwrap();
+            key.sign_pss_sha384(PssSalt::Len(0), &mut out, b"message")
+                .unwrap();
+            key.sign_pss_sha512(PssSalt::Len(0), &mut out, b"message")
+                .unwrap();
             key.decrypt_oaep::<hash::Sha256>(&mut out, &ciphertext, b"label")
                 .unwrap()
                 .len()
+        });
+    }
+
+    // The same swap at RSA-3072, through each encoding of the key, on one
+    // whose swapped integers all encode to the lengths they had: DER's are
+    // public. `pkcs1::ct_qemu_oaep` traces each hash's decoding.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_rsa_der() {
+        use crate::low::ct_qemu;
+
+        let c = private_components(include_bytes!("rsa/rsa3072-other.der")).unwrap();
+        // The swapped key's coefficient, p^-1 mod q. Built in both runs.
+        let mut qi = [0; 192];
+        let p = PosInt::<24>::from_bytes(c.p).unwrap();
+        let q = PosInt::<24>::from_bytes(c.q).unwrap();
+        i2osp(&ct::into_public(p.mod_inverse(&q)), &mut qi).unwrap();
+        let swapped = Components {
+            p: c.q,
+            q: c.p,
+            dp: c.dq,
+            dq: c.dp,
+            qi: &qi,
+            ..c
+        };
+        let components = match ct_qemu::extreme() {
+            true => swapped,
+            false => c,
+        };
+        let key = SigningKey::from_unsigned(&components).unwrap();
+
+        let (mut pkcs1, mut pkcs8) = ([0; 4096], [0; 4096]);
+        ct_qemu::traced(|| {
+            let pkcs1 = key.to_pkcs1_der(&mut pkcs1).unwrap();
+            let pkcs8 = key.to_pkcs8_der(&mut pkcs8).unwrap();
+            core::hint::black_box(SigningKey::from_pkcs1_der(pkcs1).unwrap());
+            let key = SigningKey::from_pkcs8_der(pkcs8).unwrap();
+            let mut out = [0; 384];
+            key.sign_pkcs1_sha256(&mut out, b"message").unwrap();
+            core::hint::black_box(out);
         });
     }
 }

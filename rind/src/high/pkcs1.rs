@@ -726,6 +726,45 @@ mod tests {
         verify_pss_sig::<hash::Sha256>(&mut buf.clone(), 2047, hash, Some(32)).unwrap();
         verify_pss_sig::<hash::Sha256>(&mut buf, 2047, hash, None).unwrap();
     }
+
+    // OAEP's encoding of a secret message, its decoding, and its refusals,
+    // which must hide their reason: Manger's oracle is a leading byte that is
+    // not zero, as in the extreme run, told apart from a wrong label, as in
+    // the other.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_oaep() {
+        use crate::low::ct_qemu;
+
+        fn check<H: Hash>() {
+            let message: [u8; 40] = ct_qemu::bytes();
+            let mut em = [0u8; 256];
+            ct_qemu::traced(|| {
+                let mut seed = SliceRandomSource(&[7; 64][..H::zeroed_output().as_ref().len()]);
+                encode_oaep::<H>(&mut em, &mut seed, &message, b"label").unwrap()
+            });
+            let mut out = [0u8; 256];
+            let mut good = em;
+            ct_qemu::traced(|| {
+                decode_oaep::<H>(&mut good, b"label", &mut out)
+                    .unwrap()
+                    .len()
+            });
+            let mut label = *b"label";
+            match ct_qemu::extreme() {
+                true => em[0] = 1,
+                false => label[0] = b'L',
+            }
+            let refused = ct_qemu::traced(|| decode_oaep::<H>(&mut em, &label, &mut out).is_err());
+            assert!(refused);
+        }
+
+        check::<hash::LegacySha1>();
+        check::<hash::Sha256>();
+        check::<hash::Sha384>();
+        check::<hash::Sha512>();
+    }
 }
 
 #[cfg(test)]

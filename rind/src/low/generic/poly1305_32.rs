@@ -958,4 +958,26 @@ mod tests {
     fn hex16(s: &str) -> [u8; 16] {
         hex(s).try_into().unwrap()
     }
+
+    // This Poly1305 and HACL*'s, which the 32-bit targets ship, whole and
+    // in pieces, on a key and message of all ones in the extreme run.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_poly1305_32() {
+        use crate::low::ct_qemu;
+
+        let secret: [u8; 182] = ct_qemu::bytes();
+        let (key, message) = secret.split_first_chunk().unwrap();
+        ct_qemu::traced(|| {
+            for piece in [150, 7] {
+                let (mut ours, mut hacl) = (Poly1305::new(key), Hacl::new(key));
+                for piece in message.chunks(piece) {
+                    ours.add_bytes(piece);
+                    hacl.add_bytes(piece);
+                }
+                core::hint::black_box((ours.finish(), hacl.finish()));
+            }
+        });
+    }
 }

@@ -318,7 +318,9 @@ secret names a zeroing test, or says why it has none.
   [PMULL GHASH setup and update](proofs/Rind/Aarch64/GhashPmullAsm.lean), of the
   [one-pass routines for short messages](proofs/Rind/Aarch64/AesGcmShortAsm.lean) and of the VPAES calls
   listed below; qemu on
-  loongarch64: `test::qemu::ct_qemu_aes_gcm`
+  loongarch64: `test::qemu::ct_qemu_aes_gcm`,
+  `test::qemu::ct_qemu_aead_pieces`,
+  `test::qemu::ct_qemu_failures`
 - **Zeroing** `zeroing::aead`
 
 ### ChaCha20-Poly1305
@@ -355,7 +357,11 @@ secret names a zeroing test, or says why it has none.
   1089-byte pieces on x86_64 (AVX2 where available) and aarch64 (scalar) in
   `test::binsec::ct_binsec_chacha20_poly1305_sealer`, and on aarch64 the Rust around VG's SVE2
   seal and open, each stubbed by its contract, `test::binsec::ct_binsec_chacha20_poly1305_vg`;
-  qemu on loongarch64: `test::qemu::ct_qemu_chacha20_poly1305`
+  qemu on loongarch64: `test::qemu::ct_qemu_chacha20_poly1305`,
+  `test::qemu::ct_qemu_aead_pieces`,
+  `test::qemu::ct_qemu_failures`,
+  `low::generic::poly1305_32::ct_qemu_poly1305_32`,
+  `low::generic::mul16::ct_qemu_mul16`
 - **Zeroing** `zeroing::aead`
 
 ### XChaCha20-Poly1305
@@ -369,7 +375,8 @@ secret names a zeroing test, or says why it has none.
 - **Constant time** ctgrind: the key `mid::xchacha20poly1305::new`, the rolled 32-bit body
   `low::generic::chacha20::rolled_hchacha_matches_rounds`; BINSEC:
   `test::binsec::ct_binsec_xchacha20_poly1305`; qemu on loongarch64:
-  `test::qemu::ct_qemu_chacha20_poly1305`
+  `test::qemu::ct_qemu_chacha20_poly1305`,
+  `low::generic::chacha20::ct_qemu_hchacha20_rolled`
 - **Zeroing** `zeroing::aead`
 
 ### QUIC header protection
@@ -435,7 +442,8 @@ secret names a zeroing test, or says why it has none.
   crypto-extension [key setups](proofs/hol-light/armv7/aes_hw_set_key.ml) and
   [CBC](proofs/hol-light/armv7/aes_hw_cbc_encrypt.ml), both directions. Lean checks the [aarch64
   VPAES CBC traces](proofs/Rind/Aarch64/VpaesModes.lean) in both directions. BINSEC:
-  `test::binsec::ct_binsec_aes_cbc`; qemu on loongarch64: `test::qemu::ct_qemu_aes`
+  `test::binsec::ct_binsec_aes_cbc`; qemu on loongarch64: `test::qemu::ct_qemu_aes`,
+  `test::qemu::ct_qemu_failures`
 - **Zeroing** `zeroing::cipher`
 
 ### ChaCha20
@@ -468,7 +476,8 @@ secret names a zeroing test, or says why it has none.
   `crosschecks_symmetric::key_wrap::wrap_and_unwrap_padded`
 - **Independent oracle** RustCrypto's `aes-kw`
 - **Constant time** ctgrind: the key `mid::aes_kw::new`; qemu: `mid::aes_kw::ct_qemu_aes_kw`;
-  BINSEC: `test::binsec::ct_binsec_aes_kw`; qemu on loongarch64: `test::qemu::ct_qemu_aes`
+  BINSEC: `test::binsec::ct_binsec_aes_kw`; qemu on loongarch64: `test::qemu::ct_qemu_aes`,
+  `test::qemu::ct_qemu_failures`
 - **Zeroing** `zeroing::key_wrap`
 
 ### MD5
@@ -480,7 +489,8 @@ secret names a zeroing test, or says why it has none.
   `crosschecks_symmetric::hashes_every_length`
 - **Independent oracle** RustCrypto's `md-5`
 - **Constant time** ctgrind: `unit::high::digest::secret_message`; BINSEC:
-  `test::binsec::ct_binsec_digest`; qemu on loongarch64: `test::qemu::ct_qemu_digest`
+  `test::binsec::ct_binsec_digest`; qemu on loongarch64: `test::qemu::ct_qemu_digest`,
+  `test::qemu::ct_qemu_streaming`
 - **Zeroing** none: a digest context is not wiped
 
 ### SHA-1
@@ -496,7 +506,8 @@ secret names a zeroing test, or says why it has none.
   `test::binsec::ct_binsec_digest`; proof: the branch and memory-access traces of armv7's
   [crypto-extension, NEON, and integer routines](proofs/hol-light/armv7/sha1_armv4.ml) and aarch64's
   [crypto-extension and scalar routines](proofs/Rind/Aarch64/Sha1Sail.lean); qemu on
-  loongarch64: `test::qemu::ct_qemu_digest`
+  loongarch64: `test::qemu::ct_qemu_digest`,
+  `test::qemu::ct_qemu_streaming`
 - **Zeroing** none: a digest context is not wiped
 
 ### SHA-2
@@ -519,7 +530,9 @@ secret names a zeroing test, or says why it has none.
   On aarch64, [VgSha512Ct](proofs/Rind/Aarch64/VgSha512Ct.lean) and `low::aarch64::sha512::ct_binsec_sha512_vg` cover SHA-512 compression.
   Lean checks the [aarch64 scalar SHA-256
   trace](proofs/Rind/Aarch64/Sha256ScalarAsm.lean). BINSEC: `test::binsec::ct_binsec_digest`;
-  qemu on loongarch64: `test::qemu::ct_qemu_digest`
+  qemu on loongarch64: `test::qemu::ct_qemu_digest`,
+  `test::qemu::ct_qemu_streaming`,
+  `low::generic::sha512_rolled::ct_qemu_sha512_rolled`
 - **Zeroing** none: a digest context is not wiped
 
 ### SHA-3
@@ -538,7 +551,8 @@ secret names a zeroing test, or says why it has none.
   theorems, for the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems)
   lists with one; qemu: `low::aarch64::sha3_keccak_nof4_f1600::ct_qemu_sha3_kernels`, and
   aarch64's SHA3 kernels through ML-KEM; BINSEC: `test::binsec::ct_binsec_digest`; qemu on
-  loongarch64: `test::qemu::ct_qemu_digest`
+  loongarch64: `test::qemu::ct_qemu_digest`,
+  `test::qemu::ct_qemu_streaming`
 - **Zeroing** none: a digest context is not wiped
 
 ### HMAC
@@ -556,7 +570,9 @@ secret names a zeroing test, or says why it has none.
   `high::hmac::ct_sde_hmac`, `high::hmac::ct_sde_key_fp16`. [VgHmacCt](proofs/Rind/X86_64/VgHmacCt.lean) covers key setup for SHA-384 and
   SHA-512 with `high::hmac::ct_binsec_hmac_key_vg`. qemu: `high::hmac::ct_qemu_hmac` on armv7,
   `high::hmac::ct_qemu_hmac_sha512_vg` on aarch64.
-  BINSEC: `test::binsec::ct_binsec_hmac`; qemu on loongarch64: `test::qemu::ct_qemu_hmac`
+  BINSEC: `test::binsec::ct_binsec_hmac`; qemu on loongarch64: `test::qemu::ct_qemu_hmac`,
+  `test::qemu::ct_qemu_streaming`,
+  `test::qemu::ct_qemu_failures`
 - **Zeroing** `zeroing::hmac`
 
 ### HKDF
@@ -571,7 +587,8 @@ secret names a zeroing test, or says why it has none.
 - **Independent oracle** RustCrypto's `hkdf`, which refuses a PRK shorter than the hash, so
   aws-lc-rs alone checks those
 - **Constant time** ctgrind: `unit::high::hkdf::secret_ikm`; BINSEC:
-  `test::binsec::ct_binsec_hkdf`; qemu on loongarch64: `test::qemu::ct_qemu_hkdf`
+  `test::binsec::ct_binsec_hkdf`; qemu on loongarch64: `test::qemu::ct_qemu_hkdf`,
+  `test::qemu::ct_qemu_hkdf_keys`
 - **Zeroing** `zeroing::hkdf`
 
 ### PBKDF2
@@ -589,7 +606,8 @@ secret names a zeroing test, or says why it has none.
   with `low::aarch64::pbkdf2_vg::test::ct_binsec_pbkdf2_vg`; qemu, over SHA-384 and SHA-512:
   `high::pbkdf2::ct_qemu_pbkdf2`.
   BINSEC: `test::binsec::ct_binsec_pbkdf2`; qemu on loongarch64:
-  `test::qemu::ct_qemu_pbkdf2`
+  `test::qemu::ct_qemu_pbkdf2`,
+  `test::qemu::ct_qemu_failures`
 - **Zeroing** `zeroing::pbkdf2`
 
 ### Argon2id
@@ -611,7 +629,8 @@ secret names a zeroing test, or says why it has none.
   plain NEON; SDE: `low::x86_64::argon2_avx512::ct_sde_argon2_avx512`; qemu:
   `low::aarch64::argon2::ct_qemu_argon2` for plain NEON and the SHA3 fill; BINSEC, but not on
   aarch64, where it cannot finish in a nightly's time: `test::binsec::ct_binsec_argon2`; qemu on
-  loongarch64: `mid::argon2::ct_qemu_argon2`
+  loongarch64: `mid::argon2::ct_qemu_argon2`,
+  `mid::argon2::ct_qemu_argon2_ends`
 - **Zeroing** `zeroing::argon2`, and tests/heap_scratch.rs checks that its memory and the
   password's copy are wiped
 
@@ -637,7 +656,8 @@ secret names a zeroing test, or says why it has none.
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one, and for the
   AVX-IFMA ladder VG's leakage contract, which rind's Lean proof carries to the re-encoded
   exchange (proofs/docs/assembly-x86_64.md, "The AVX-IFMA re-encoding"); BINSEC:
-  `test::binsec::ct_binsec_x25519`; qemu on loongarch64: `test::qemu::ct_qemu_x25519`
+  `test::binsec::ct_binsec_x25519`; qemu on loongarch64: `test::qemu::ct_qemu_x25519`,
+  `test::qemu::ct_qemu_agreement_keys`
 - **Zeroing** `zeroing::ecdh`
 
 ### ECDH P-256, P-384, P-521
@@ -670,7 +690,8 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::p256_vg::ct_binsec_p256_ifma_ecdh` and `low::x86_64::p384_vg::ct_binsec_p384_base` on x86_64.
   Other regions include `test::binsec::ct_binsec_ecdh_p256`,
   `test::binsec::ct_binsec_ecdh_p384`, `test::binsec::ct_binsec_ecdh_p521`; qemu on loongarch64:
-  `test::qemu::ct_qemu_ecdh`
+  `test::qemu::ct_qemu_ecdh`,
+  `test::qemu::ct_qemu_agreement_keys`
 - **Zeroing** `zeroing::ecdh`
 
 ### ML-KEM-512, ML-KEM-768, ML-KEM-1024
@@ -723,6 +744,7 @@ secret names a zeroing test, or says why it has none.
   [verified-garbage’s two aarch64 encapsulation
   routines](proofs/Rind/Aarch64/VgMlKem768Ct.lean), with and without H(ek);
   qemu: `mid::mlkem::ct_qemu_mlkem`, on aarch64 and on loongarch64's portable backend,
+  whose key generation is `mid::mlkem::ct_qemu_mlkem_keygen`,
   and verified-garbage's aarch64 encapsulation,
   `low::aarch64::mlkem768_vg::ct_qemu_mlkem768_keccak_sha3`; SDE, its AVX-512 routines:
   `low::x86_64::mlkem768_vg::ct_sde_mlkem768_encaps`,
@@ -751,7 +773,8 @@ secret names a zeroing test, or says why it has none.
   as aws-lc-rs has no X-Wing
 - **Independent oracle** `libcrux-kem` and RustCrypto's `x-wing`
 - **Constant time** ctgrind: `unit::high::kem::xwing_stays_secret`, and ML-KEM-768's, X25519's,
-  and SHA-3's rows
+  and SHA-3's rows; qemu on loongarch64:
+  `mid::xwing::ct_qemu_xwing`
 - **Zeroing** `zeroing::mlkem`
 
 ### HPKE
@@ -780,7 +803,9 @@ secret names a zeroing test, or says why it has none.
   for the protocol; the rows it builds on check its primitives
 - **Constant time** ctgrind: `unit::high::hpke::secret_decapsulation`,
   `unit::high::hpke::secret_key_derivation`, every KEM; the keys, as X25519, ECDH, ML-KEM,
-  and X-Wing above; BINSEC, with ChaCha20-Poly1305: `test::binsec::ct_binsec_hpke`
+  and X-Wing above; BINSEC, with ChaCha20-Poly1305: `test::binsec::ct_binsec_hpke`;
+  qemu on loongarch64: `test::qemu::ct_qemu_hpke`,
+  `high::hpke::ct_qemu_hpke_seed`
 - **Zeroing** `zeroing::hpke`
 
 ### Ed25519 signing
@@ -800,7 +825,8 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::curve25519_ifma::ct_sde_ed25519_sign`; proof: s2n-bignum's _SAFE theorems, for
   the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one;
   BINSEC: `test::binsec::ct_binsec_ed25519`; qemu on loongarch64:
-  `test::qemu::ct_qemu_ed25519`
+  `test::qemu::ct_qemu_ed25519`,
+  `test::qemu::ct_qemu_ed25519_keys`
 - **Zeroing** `zeroing::ed25519`, and inside rind::KeyPair: `zeroing::key_pair`
 
 ### Ed25519 verification
@@ -855,7 +881,9 @@ secret names a zeroing test, or says why it has none.
   routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one;
   BINSEC, in both encodings: `test::binsec::ct_binsec_ecdsa_p256`,
   `test::binsec::ct_binsec_ecdsa_p384`, `test::binsec::ct_binsec_ecdsa_p521`; qemu on
-  loongarch64: `test::qemu::ct_qemu_ecdsa`
+  loongarch64: `test::qemu::ct_qemu_ecdsa`,
+  `test::qemu::ct_qemu_ecdsa_keys`,
+  `high::hmac_drbg::ct_qemu_hmac_drbg`
 - **Zeroing** `zeroing::ecdsa`, and inside rind::KeyPair: `zeroing::key_pair`
 
 ### ECDSA verification
@@ -928,7 +956,9 @@ secret names a zeroing test, or says why it has none.
   exponentiation in a scheduled run's time: `test::binsec::ct_binsec_rsa2048_sign`,
   `test::binsec::ct_binsec_rsa2048_pss`, `test::binsec::ct_binsec_rsa3072_sign`,
   `test::binsec::ct_binsec_mont_mul`; qemu on loongarch64: `high::rsa::ct_qemu_rsa`,
-  `test::qemu::ct_qemu_bignum`
+  `test::qemu::ct_qemu_bignum`,
+  `high::rsa::ct_qemu_rsa_der`,
+  `mid::rsa_priv::generate::ct_qemu_rsa_generate`
 - **Zeroing** `zeroing::rsa`, and inside rind::KeyPair: `zeroing::key_pair`
 
 ### RSA verification
@@ -976,7 +1006,8 @@ secret names a zeroing test, or says why it has none.
   and both targets' multiply-accumulates, including overlapping inputs; BINSEC of key generation
   and signing through the Rust wrappers on x86_64 and aarch64, one region per parameter set:
   `test::binsec::ct_binsec_mldsa_44`, `test::binsec::ct_binsec_mldsa_65`,
-  `test::binsec::ct_binsec_mldsa_87`; qemu on loongarch64: `mid::mldsa::ct_qemu_mldsa`
+  `test::binsec::ct_binsec_mldsa_87`; qemu on loongarch64: `mid::mldsa::ct_qemu_mldsa`,
+  `mid::mldsa::ct_qemu_mldsa_steps`
 - **Zeroing** `zeroing::ml_dsa`, and inside rind::KeyPair: `zeroing::key_pair`
 
 ### ML-DSA verification
@@ -1069,7 +1100,8 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::rsa_ifma::ct_sde_public_ifma_3072`,
   `low::x86_64::rsa_ifma::ct_sde_public_ifma_4096`; BINSEC of loading the key and decrypting, at
   2048 bits: `test::binsec::ct_binsec_rsa2048_oaep`, and the rest as RSA signing; qemu on
-  loongarch64: `high::rsa::ct_qemu_rsa`
+  loongarch64: `high::rsa::ct_qemu_rsa`,
+  `high::pkcs1::ct_qemu_oaep`
 - **Zeroing** `zeroing::rsa_oaep`
 
 ### Key encodings

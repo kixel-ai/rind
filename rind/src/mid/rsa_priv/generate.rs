@@ -542,4 +542,48 @@ mod tests {
             );
         }
     }
+
+    // Key generation's steps on two primes that complete a key together, the
+    // one a step takes first differing between the runs: the primality test,
+    // ordering the pair, and completing the key. Which candidates are
+    // discarded is public, so whole runs, whose candidates differ, trace
+    // apart.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_rsa_generate() {
+        use crate::low::ct_qemu;
+
+        let mut p = read_hex_from_file(include_str!(
+            "../../testdata/rsa.phi-not-coprime-e.2048.txt"
+        ));
+        p.truncate(128);
+        // `test_p_q_close`'s second prime.
+        let mut q = p.clone();
+        q[1] ^= 1;
+        let q = offset(&q, 346);
+        // Copies, so both runs read them from the same addresses.
+        let (mut first, mut second) = ([0; 128], [0; 128]);
+        let (from, to) = match ct_qemu::extreme() {
+            true => (&p, &q),
+            false => (&q, &p),
+        };
+        first.copy_from_slice(from);
+        second.copy_from_slice(to);
+
+        let bases = [0x5a; 5 * 136];
+        let key = ct_qemu::traced(|| {
+            let first = candidate(&mut first).unwrap();
+            let second = candidate(&mut second).unwrap();
+            let size = RsaKeySize::Rsa2048;
+            assert_eq!(
+                is_prime(&first, size, &mut SliceRandomSource(&bases)),
+                Ok(true)
+            );
+            let (hi, lo) = ordered(&first, &second, 16).unwrap();
+            core::hint::black_box(hi.sub(&lo));
+            finish(first, second, 16).unwrap()
+        });
+        assert!(key.is_some());
+    }
 }

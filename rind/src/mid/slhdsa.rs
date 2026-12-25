@@ -1777,16 +1777,15 @@ mod tests {
         });
     }
 
-    // The portable backend's SLH-DSA on loongarch64, which valgrind has no
-    // port for, for `admin/ct-qemu`. A signature's FORS and hypertree
-    // indices come from the message's digest under the secret randomiser,
-    // and are public, as the signature carries them, but differ between
-    // runs whose secrets differ, so whole signing traces apart: this
+    // The portable backend's SLH-DSA, for `admin/ct-qemu`. A signature's FORS
+    // and hypertree indices come from the message's digest under the secret
+    // randomiser, and are public, as the signature carries them, but differ
+    // between runs whose secrets differ, so whole signing traces apart: this
     // traces each step at fixed public indices instead. `SK.seed` and
     // `SK.prf` come from the seed under a fixed `PK.seed`: the randomiser,
-    // the key pair's top tree, one FORS signature, and one XMSS layer, for
-    // a 128f set of each hash family, and the randomiser's HMAC-SHA-512 in
-    // the larger SHA-2 sets.
+    // the key pair's top tree, one FORS signature, and one XMSS layer, for a
+    // 128f set of each hash family and for SHA2-192f, whose trees hash with
+    // SHA-512, and the randomiser alone for SHA2-256f.
     #[cfg(rind_backend = "portable")]
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
@@ -1802,7 +1801,9 @@ mod tests {
             if !trees {
                 return;
             }
-            ct_qemu::traced(|| KeyPair::<P>::from_seeds(sk_seed, sk_prf, pk_seed));
+            let key = ct_qemu::traced(|| KeyPair::<P>::from_seeds(sk_seed, sk_prf, pk_seed));
+            let sk = key.secret_key().as_ref();
+            ct_qemu::traced(|| KeyPair::<P>::from_secret_key(sk).unwrap());
 
             let mut fors = vec![0u8; P::FORS_LEN];
             let mut fors_addr = Address::new(FORS_TREE);
@@ -1828,7 +1829,7 @@ mod tests {
 
         check::<SlhDsaSha2_128f>(true);
         check::<SlhDsaShake128f>(true);
-        check::<SlhDsaSha2_192f>(false);
+        check::<SlhDsaSha2_192f>(true);
         check::<SlhDsaSha2_256f>(false);
     }
 }

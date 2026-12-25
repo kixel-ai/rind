@@ -156,4 +156,25 @@ mod tests {
             check(z as u32, (z >> 32) as u32);
         }
     }
+
+    // Every half's product, whichever this target selects.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_mul16() {
+        use crate::low::ct_qemu;
+
+        // Hidden, so the compiler makes no copy of the products for each.
+        let (a, b) = core::hint::black_box(match ct_qemu::extreme() {
+            true => (u32::MAX, u32::MAX),
+            false => (0, 1),
+        });
+        ct_qemu::traced(|| {
+            (
+                mul16(a, b),
+                from_halves(mul_half_plain, a, b),
+                from_halves(mul_half_top, a, b),
+            )
+        });
+    }
 }
