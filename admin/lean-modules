@@ -149,7 +149,8 @@ CHECKS = {
     # Any type's layout can reach the drop glue.
     "isa": Check(
         RELEASE + r"|rind-tests/tests/zeroing\.rs"
-        r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|linked-words|test-rust-mask|prove-bytes)|proofs/hol-light/objects\.txt"
+        r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|linked-words|aarch64-words|test-rust-mask|prove-bytes)|proofs/hol-light/objects\.txt"
+        r"|proofs/Rind/Aarch64/Release/.*"
         r"|proofs/Drop(Check|Paths)\.lean",
         ("RindIsa.Main", "Cosim.WordsMain"),
         ("proofs/DropCheck.lean", "proofs/DropPaths.lean"),
