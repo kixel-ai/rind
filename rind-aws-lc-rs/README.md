@@ -38,7 +38,7 @@ patch fixture tests TLS 1.2 and TLS 1.3 with the adapter from this checkout
 A library cannot patch for the binaries that use it, since Cargo applies a
 patch only in the workspace that declares it.
 
-It panics wherever aws-lc-rs panics, such as `pbkdf2::derive` asked for more than PBKDF2 allows, but for `pbkdf2::verify` ([below](#behaves-differently)), so its signatures stay aws-lc-rs's, as rind-ring's stay ring's.
+It panics wherever aws-lc-rs panics, such as `pbkdf2::derive` asked for more than PBKDF2 allows, but for the exceptions [below](#behaves-differently), so its signatures stay aws-lc-rs's, as rind-ring's stay ring's.
 
 Every aws-lc-rs feature but `fips` is accepted. `alloc`, `ring-io`, `ring-sig-verify`, `unstable`, and `dev-tests-only` gate the items they gate in aws-lc-rs, and the rest change nothing.
 
