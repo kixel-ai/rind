@@ -74,13 +74,16 @@ pub(crate) fn mont_exp(z: &mut [u64], x: &[u64], one: &[u64], e: &[u64], m: &[u6
     mont_exp_by(z, x, one, e, m, n0, HaveBmi2Adx::check());
 }
 
+/// The widest modulus, in words, whose powers go on the stack: an RSA-4096
+/// key's primes, which take 8.5 KiB.
+const STACK_WORDS: usize = 32;
+
 /// `mont_exp` by `mulx`, `adcx`, and `adox` given the proof of BMI2 and ADX.
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "k and e.len() are at most a PosInt's few hundred words, so 34 * w and 64 * e.len() fit in usize; \
-              each slice is k <= w words within one of the 32 rows; lsb > 0 is a multiple of 5 before each \
-              subtraction; and bignum_cmp_lt returns 0 or 1"
+    reason = "k is at most a PosInt's few hundred words, so 34 * w fits in usize, and k <= STACK_WORDS, \
+              a multiple of 4, bounds w by it"
 )]
 fn mont_exp_by(
     z: &mut [u64],
@@ -93,20 +96,52 @@ fn mont_exp_by(
 ) {
     let k = m.len();
     assert!(k >= 1 && z.len() == k && x.len() == k && one.len() == k);
+    // Each row of the powers takes `w` words, `k` rounded up to whole AVX2
+    // vectors, so the gather loads none partly, and two rows of scratch follow.
+    let w = k.next_multiple_of(4);
+    if k <= STACK_WORDS {
+        let mut stack = [0; 34 * STACK_WORDS];
+        mont_exp_in(z, x, one, e, m, n0, adx, &mut stack[..34 * w]);
+    } else {
+        let mut heap = alloc::vec![0; 34 * w];
+        mont_exp_in(z, x, one, e, m, n0, adx, &mut heap);
+        // The powers of a secret base, on the heap.
+        low::zeroise(&mut heap);
+    }
+}
+
+/// `mont_exp_by` in `room`, 34 rows of `m.len()` words, each rounded up to a
+/// multiple of four, whose contents it does not read before writing.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::too_many_arguments,
+    reason = "k and e.len() are at most a PosInt's few hundred words, so 32 * w and 64 * e.len() fit in usize; \
+              each slice is k <= w words within one of the 32 rows; lsb > 0 is a multiple of 5 before each \
+              subtraction; and bignum_cmp_lt returns 0 or 1"
+)]
+fn mont_exp_in(
+    z: &mut [u64],
+    x: &[u64],
+    one: &[u64],
+    e: &[u64],
+    m: &[u64],
+    n0: u64,
+    adx: Option<HaveBmi2Adx>,
+    room: &mut [u64],
+) {
+    let k = m.len();
     let Some(top) = (e.len() * 64).checked_sub(1) else {
         z.copy_from_slice(one);
         return;
     };
 
     // `powers` holds `x^i` at row `i`: each even power squares its half, and
-    // each odd one multiplies the power below it by `x`. Each row takes `w`
-    // words, `k` rounded up to whole AVX2 vectors, zero above `k`, so the
-    // gather loads none partly. Two rows of scratch follow in the same
-    // allocation, which is wiped before it is freed, as `table` is.
+    // each odd one multiplies the power below it by `x`.
     let w = k.next_multiple_of(4);
-    let mut heap = alloc::vec![0; 32 * w + k + w];
-    let (powers, scratch) = heap.split_at_mut(32 * w);
-    let (spare, term) = scratch.split_at_mut(k);
+    let (powers, scratch) = room.split_at_mut(32 * w);
+    let (spare, term) = scratch.split_at_mut(w);
+    let spare = &mut spare[..k];
     powers[..k].copy_from_slice(one);
     powers[w..w + k].copy_from_slice(x);
     // Rows are sliced inline, not by a closure, which Aeneas cannot
@@ -141,16 +176,17 @@ fn mont_exp_by(
     } else {
         while lsb > 0 {
             lsb -= 5;
-            for _ in 0..5usize {
+            // Five squares and one multiply land back in `z` without swapping
+            // mutable references, which Aeneas cannot translate.
+            for _ in 0..2usize {
                 mont_sqr(spare, z, m, n0);
-                z.copy_from_slice(spare);
+                mont_sqr(z, spare, m, n0);
             }
+            mont_sqr(spare, z, m, n0);
             gather(term, powers, bits(e, lsb, 5));
-            mont_mul(spare, z, &term[..k], m, n0);
-            z.copy_from_slice(spare);
+            mont_mul(z, spare, &term[..k], m, n0);
         }
     }
-    low::zeroise(&mut heap);
 }
 
 /// The 32 powers of `powers`, rows of `w` words of which the first `k` are

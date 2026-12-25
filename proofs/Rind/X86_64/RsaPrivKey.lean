@@ -1611,7 +1611,11 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
     (hNo : wordsNat n.val % 2 = 1) (htop : 2 ^ (64 * (2 * w - 1)) ≤ wordsNat n.val)
     (hb1t : wordsNat p.val * wordsNat q.val = wordsNat n.val) :
     low.x86_64.rsa_ifma.IfmaCrt.precompute n nm p q ⦃ r => ∃ c, r = some c ∧
-      c.w.val = w ∧ c.pre.val.take (2 * w) = n.val ∧ c.p.val.take w = p.val ∧ c.q.val.take w = q.val ∧
+      c.w.val = w ∧ c.pre.val.take (2 * w) = n.val ∧
+      (c.n.val.take (octetLen (wordsNat n.val))).map (·.bv) =
+        VG.Spec.Rsa.i2osp (wordsNat n.val) (octetLen (wordsNat n.val)) ∧
+      (c.p.val.take (8 * w)).map (·.bv) = VG.Spec.Rsa.i2osp (wordsNat p.val) (8 * w) ∧
+      (c.q.val.take (8 * w)).map (·.bv) = VG.Spec.Rsa.i2osp (wordsNat q.val) (8 * w) ∧
       CrtTable (wordsNat n.val) (wordsNat p.val) (wordsNat q.val) w (c.pre.val.take (6 * w)) ⦄ := by
   unfold low.x86_64.rsa_ifma.IfmaCrt.precompute
   have h64 : (64#usize : Usize).val = 64 := rfl
@@ -1784,11 +1788,16 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
 /-- What `IfmaCrt::new` holds when it sets pyca/verified-garbage's CRT up
 for a modulus `n` and primes `p` and `q`: a CPU whose AVX-512 check passes;
 the primes' width `w`, 16, 24, or 32 words and half the modulus's; the
-modulus's and primes' words; and the Montgomery table. -/
+modulus's words; its and the primes' big-endian bytes; and the Montgomery
+table. -/
 def IfmaCrtSet (n p q : Slice U64) (c : low.x86_64.rsa_ifma.IfmaCrt) : Prop :=
   (∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = ok (some t)) ∧
     (c.w.val = 16 ∨ c.w.val = 24 ∨ c.w.val = 32) ∧ c.w.val = p.length ∧ n.length = 2 * c.w.val ∧
-    c.pre.val.take (2 * c.w.val) = n.val ∧ c.p.val.take c.w.val = p.val ∧ c.q.val.take c.w.val = q.val ∧
+    c.pre.val.take (2 * c.w.val) = n.val ∧
+    (c.n.val.take (octetLen (wordsNat n.val))).map (·.bv) =
+      VG.Spec.Rsa.i2osp (wordsNat n.val) (octetLen (wordsNat n.val)) ∧
+    (c.p.val.take (8 * c.w.val)).map (·.bv) = VG.Spec.Rsa.i2osp (wordsNat p.val) (8 * c.w.val) ∧
+    (c.q.val.take (8 * c.w.val)).map (·.bv) = VG.Spec.Rsa.i2osp (wordsNat q.val) (8 * c.w.val) ∧
     CrtTable (wordsNat n.val) (wordsNat p.val) (wordsNat q.val) c.w.val (c.pre.val.take (6 * c.w.val))
 
 /-- The constructor can skip a supported width only when IFMA is unavailable. -/
@@ -1840,13 +1849,13 @@ theorem ifma_crt_new_spec (hifma : IfmaCheckReturns) (n nm p q : Slice U64)
   have hnl' : n.length = 2 * p.length := by rw [← Slice.len_val n, hnl, hv]
   simp only [hnm, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
   step with precompute_spec n nm p q p.length (by omega) (by omega) rfl hq hnl' (hm.trans hnl')
-    (by rw [hnmv, hnl']) hNo (by rwa [hnl'] at htop) hpq as ⟨r, c, hr, hcw, hpre, hp, hq', hvg⟩
+    (by rw [hnmv, hnl']) hNo (by rwa [hnl'] at htop) hpq as ⟨r, c, hr, hcw, hpre, hnb, hp, hq', hvg⟩
   subst hr
   simp only [core.option.Option.unwrap_or]
   right
   unfold IfmaCrtSet
   rw [hcw]
-  exact ⟨⟨t, ho⟩, hw, rfl, hnl', hpre, hp, hq', hvg⟩
+  exact ⟨⟨t, ho⟩, hw, rfl, hnl', hpre, hnb, hp, hq', hvg⟩
 
 -- END x86_64
 /-! ## The rest of `RsaPrivateKey::new` -/
@@ -2316,11 +2325,12 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
 -- BEGIN x86_64
   -- pyca/verified-garbage's CRT values, where `IfmaCrt::new` set them up.
   dsimp only [IfmaCrtInv]
-  rcases hic with hw0 | ⟨hck, hw3, hwp, hnw, hpre, hpp, hqq, hvg⟩
+  rcases hic with hw0 | ⟨hck, hw3, hwp, hnw, hpre, hnb, hpp, hqq, hvg⟩
   · exact Or.inl ⟨hw0.1, by rw [hs2l, hsl] at hw0; exact hw0.2⟩
   rw [hsv, hs2v, hs3v] at hvg
+  rw [hsv] at hnb
   refine Or.inr ⟨UScalar.eq_of_val_eq (by rw [hwp, hs2l]), hck, hw3, by rw [← hsl, hnw], by rw [hpre, hsv],
-    by rw [hpp, hs2v], by rw [hqq, hs3v], hvg⟩
+    hnb, by rw [hpp, hs2v], by rw [hqq, hs3v], hvg⟩
 
 -- END x86_64
 
