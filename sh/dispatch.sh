@@ -708,6 +708,7 @@ step() {
             run python3 admin/vg-bridges-test
             run python3 admin/memory-budget-test
             run python3 admin/external-kernels-test
+            run python3 admin/kraken-objects-test
             run python3 admin/dalek-test
             run python3 admin/prove-fork-dependents-test
             ;;
@@ -764,6 +765,7 @@ step() {
             run bash sh/test-alert.sh
             run python3 sh/test_nightly.py
             run python3 sh/test_prove_nightly.py
+            run python3 sh/test_fixture_git.py
             ;;
         check:nix)
             files '*.nix'
