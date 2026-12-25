@@ -53,6 +53,8 @@ The maintainer allows signing exactly these seven, as a narrow exception, and ha
 
 This is its own small pull request. It makes the exception and signs nothing. Signing happens only in a pull request that the maintainer approves on GitHub.
 
+**The same pull request makes CI compare `Armv9/` with Sail's output.** Until then nothing may count from `Armv9/`: see [TRUST.md](TRUST.md). A task in `quest.toml` fits, with `tier = "pr"` and `Armv9/`, `scripts/`, `trial`, `sail.nix` and `admin/import-sail`, which pins Arm's model, as its paths: it runs only when one of them changes, and it blocks the merge. It runs `sail.nix` in CI, which the maintainer has not allowed yet.
+
 **The final text**, a new module `ArmState` in `proofs/verified-garbage`, which `EL0.lean` then imports. The definitions are EL0's own, moved with their names, so nothing else changes. Only the comments are new:
 
 ```lean
@@ -126,4 +128,5 @@ Making the memory assumptions true added nothing to the seven.
 |---|---|
 | `proofs/verified-garbage/ArmState.lean` (new), its `lakefile.toml`, `ArmPilot/EL0.lean` | The move above. `ArmPilot/Generated` does not change |
 | `AGENTS.md`, `admin/lean_foundations.py`, `admin/ledger` and its test | The exception above, and a rule for Sail's output: audited because Sail printed it from the pinned Arm model, which `trial sail` checks. Then entries for `Sail`, `Armv9.Hooks`, `Trial.Relation` and `ArmState` |
-| `benchmarks/lean-proofs.json`, `docs/benchmarks.md`, `proofs/docs/trust-base.md` | Written again from the result |
+| `quest.toml`, `sh/dispatch.sh` | The task that runs `trial sail` |
+| `benchmarks/lean-proofs.json`, `docs/benchmarks.md`, `proofs/docs/trust-base.md` | Written again, since signing changes the marks |

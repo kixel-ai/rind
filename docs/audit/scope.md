@@ -61,7 +61,11 @@ registrations and proofs against them.
 "Generated" is code an importer or `admin/parse-asm` writes, or
 an imported `.s` file; `admin/regenerate` fails if it differs from what the
 importer writes at its pin, so a reviewer reads the importer and its pin
-([docs/audit/overview.md's Provenance](overview.md#provenance)), not the output. rind's
+([docs/audit/overview.md's Provenance](overview.md#provenance)), not the output.
+`proofs/sail-trial/Armv9/` is the exception. `proofs/sail-trial/trial sail`
+prints it again from the pinned Sail and sail-arm and compares, but
+`admin/regenerate` does not run that and no workflow does, so run it at the
+commit the audit names before leaving those files unread. rind's
 structured copy of aws-lc's aarch64 ChaCha20-Poly1305
 (`rind/src/low/aarch64/chacha20poly1305/`) is hand-written: no importer
 writes it. So are its x86_64 structured copies of aws-lc's

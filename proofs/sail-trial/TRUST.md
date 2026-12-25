@@ -5,6 +5,11 @@ Below is all it asks a person to believe. `trial prove` counts it by program: ev
 
 **Nobody has signed it.** The maintainer has accepted the unreleased Sail that prints Arm's model and the calling rules' text over it, and allows signing seven definitions of `ArmPilot/EL0.lean`, but has not signed anything yet. See steps 1 and 5 of [LANDING.md](LANDING.md).
 
+**Two conditions before anything here may count towards a ✓:**
+
+- **CI compares `Armv9/` with what the pinned Sail prints**, and a change that makes them differ cannot merge. No job does that yet, so today a hand edit to `Armv9/`, with its proof adjusted, would pass every check.
+- **Whoever signs has run `trial sail` first**, on the commit they sign.
+
 ## Read these
 
 | What | Lines | If it were wrong | What checks it |

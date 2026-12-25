@@ -3,7 +3,8 @@
 # fails if the generated code differs from the committed code or a committed
 # file is one nothing generates, or if a file of rind's fork of s2n-bignum
 # differs from upstream's at the fork's base, or one of them lacks it, without
-# the fork's `RIND.md` listing it.
+# the fork's `RIND.md` listing it. It leaves out `proofs/sail-trial/Armv9/`,
+# which `proofs/sail-trial/trial sail` checks, after building Sail from source.
 #
 # Usage: admin/regenerate
 #
