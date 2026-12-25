@@ -295,14 +295,14 @@ theorem context_new_spec : mid.sha2.Sha512Context.new ⦃ c => Hashed sha512Iv c
 
 @[step]
 theorem ed25519_digest_spec (h : RunsSha512) (x1 x2 x3 : Slice U8)
-    (hl : x1.length + x2.length + x3.length < 2 ^ 64) :
+    (hl : x1.length + x2.length + x3.length < 2 ^ 64) /- bound -/ (h1 : x1.length < 2 ^ 63) (h2 : x2.length < 2 ^ 63) (h3 : x3.length < 2 ^ 63) /- end -/ :
     mid.ed25519.ed25519_digest x1 x2 x3 ⦃ d => d.val = sha512 (x1.val ++ x2.val ++ x3.val) ⦄ := by
   unfold mid.ed25519.ed25519_digest
   simp only [Slice.length] at hl
   step with context_new_spec as ⟨c, hc⟩
-  step with context_update_spec h _ c [] x1 hc (by simp [Slice.length]; omega) as ⟨c1, hc1⟩
-  step with context_update_spec h _ c1 _ x2 hc1 (by simp [Slice.length]; omega) as ⟨c2, hc2⟩
-  step with context_update_spec h _ c2 _ x3 hc2 (by simp [Slice.length]; omega) as ⟨c3, hc3⟩
+  step with context_update_spec h _ c [] x1 hc (by simp [Slice.length]; omega) /- bound -/ h1 /- end -/ as ⟨c1, hc1⟩
+  step with context_update_spec h _ c1 _ x2 hc1 (by simp [Slice.length]; omega) /- bound -/ h2 /- end -/ as ⟨c2, hc2⟩
+  step with context_update_spec h _ c2 _ x3 hc2 (by simp [Slice.length]; omega) /- bound -/ h3 /- end -/ as ⟨c3, hc3⟩
   step with context_finish_spec h _ c3 _ hc3 as ⟨d, hd⟩
   simpa [sha512] using hd
 
@@ -626,7 +626,7 @@ theorem from_seed_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (seed : S
   simp only [bind_ok]
   step with context_new_spec as ⟨c, hc⟩
   step as ⟨s1, hs1⟩
-  step with context_update_spec hs _ c [] s1 hc (by simp [Slice.length, hs1]) as ⟨c1, hc1⟩
+  step with context_update_spec hs _ c [] s1 hc (by simp [Slice.length, hs1]) /- bound -/ (by simp [Slice.length, hs1]) /- end -/ as ⟨c1, hc1⟩
   step with context_finish_spec hs _ c1 _ hc1 as ⟨hh, hhv⟩
   step*
   step with compress_bytes_spec point _ point_post as ⟨cey, hcey⟩
@@ -638,7 +638,7 @@ theorem from_seed_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (seed : S
 
 /-- `sign` with a key whose private key is `seed`: RFC 8032's signature. -/
 theorem mid_sign_spec (h : Runs) (hs : RunsSha512) (k : mid.ed25519.SigningKey) (seed : List U8)
-    (hk : SeedKey k seed) (msg : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
+    (hk : SeedKey k seed) (msg : Slice U8) (hm : msg.length < 2 ^ 63) :
     mid.ed25519.SigningKey.sign k msg ⦃ sig => sig.val = ed25519Sign seed msg.val ⦄ := by
   obtain ⟨-, hke, hkb, pt, hpath, -⟩ := hk
   unfold mid.ed25519.SigningKey.sign
@@ -650,7 +650,7 @@ theorem mid_sign_spec (h : Runs) (hs : RunsSha512) (k : mid.ed25519.SigningKey) 
   step as ⟨s, hs0⟩
   have hkp : s.val = (sha512 seed).drop 32 := by rw [hs0, Array.val_to_slice, hke]
   step as ⟨s1, hs1⟩
-  step with ed25519_digest_spec hs s msg s1 (by simp [Slice.length, hs0, hs1] at *; omega) as ⟨rh, hrh⟩
+  step with ed25519_digest_spec hs s msg s1 (by simp [Slice.length, hs0, hs1] at *; omega) /- bound -/ (by simp [Slice.length, hs0]) hm (by simp [Slice.length, hs1]) /- end -/ as ⟨rh, hrh⟩
   step as ⟨rw', hrw⟩
   step as ⟨s2, hs2⟩
   step as ⟨r, hr⟩
@@ -659,6 +659,7 @@ theorem mid_sign_spec (h : Runs) (hs : RunsSha512) (k : mid.ed25519.SigningKey) 
   step as ⟨s3, hs3⟩
   step as ⟨s4, hs4⟩
   step with ed25519_digest_spec hs s3 s4 msg (by simp [Slice.length, hs3, hs4, hsr] at *; omega)
+    /- bound -/ (by simp [Slice.length, hs3]) (by simp [Slice.length, hs4]) hm /- end -/
     as ⟨kh, hkh⟩
   step as ⟨k1, hk1⟩
   step as ⟨S, hS⟩
@@ -685,7 +686,7 @@ theorem mid_sign_spec (h : Runs) (hs : RunsSha512) (k : mid.ed25519.SigningKey) 
 /-! ## The Ed25519 keys, `high::ed25519` -/
 
 theorem high_sign_spec (h : Runs) (hs : RunsSha512) (k : high.ed25519.Ed25519SigningKey) (seed : List U8)
-    (hk : SeedKey k seed) (msg : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
+    (hk : SeedKey k seed) (msg : Slice U8) (hm : msg.length < 2 ^ 63) :
     high.ed25519.Ed25519SigningKey.sign k msg ⦃ sig => sig.val = ed25519Sign seed msg.val ⦄ := by
   unfold high.ed25519.Ed25519SigningKey.sign
   step
@@ -869,9 +870,9 @@ theorem ed25519_from_seed_and_public_key (h : Runs) (hs : RunsSha512) (hi : NoCu
     (ed25519PublicKey seed.val = pk.val) (fun _ hk => by rw [hk.2.2.1])
 
 /-- An Ed25519 signature's bytes: RFC 8032's PureEd25519 signature of the
-message under the key pair's seed, for messages under 2⁶⁴ - 64 bytes. -/
+message under the key pair's seed, for messages under 2⁶³ bytes. -/
 theorem ed25519_sign (h : Runs) (hs : RunsSha512) (kp : high.signature.ed25519.KeyPair) (seed : List U8)
-    (hkp : KeyPairOf kp seed) (msg : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
+    (hkp : KeyPairOf kp seed) (msg : Slice U8) (hm : msg.length < 2 ^ 63) :
     (do
       let sig ← high.signature.ed25519.KeyPair.sign kp msg
       high.signature.ed25519.Signature.Insts.CoreConvertAsRefSliceU8.as_ref sig) ⦃ b =>

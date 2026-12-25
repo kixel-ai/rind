@@ -45,6 +45,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "proofs/Rind/X86_64/Avx512Vectors.lean", "module\npublic import Rind.X86_64.Simd\n")
     write(root / "proofs/Foundations/Isa/X86_64.lean", "import Rind.X86_64.Program\n")
     write(root / "proofs/DropCheck.lean", "import Rind.Drop.Aarch64Code\nimport Rind.Drop.X86_64Code\n")
+    write(root / "proofs/DropPaths.lean", "import Rind.Drop.Aarch64Code\n")
     write(root / "admin/test-hol-axioms.lean", "import Rind.Hol\nimport Rind.HolOther\n")
 
     # Stub the upstream quote checks and P-256 table generation.
@@ -319,7 +320,14 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     found = select()
     assert {"apple", "isa", "pilot", "dalek", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
     assert "what the change to admin/prove affects" in found["left"], found
+    prove = found["module"]
     restore("admin/prove")
+
+    # It runs Aeneas, and says which types are Aeneas's own.
+    write(root / "admin/translation-cache.sh", "# edit\n")
+    found = select()
+    assert found["module"] == prove and "verdicts" in found["check"] and "translation-cache" not in str(found["left"]), found
+    write(root / "admin/translation-cache.sh", "")
 
     # What decides a verdict checks them all, though it affects no module. Where
     # neither changes, main's run has nothing new to judge.
