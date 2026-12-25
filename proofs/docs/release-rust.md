@@ -227,7 +227,8 @@ variant's payload if the value's tag is one of the variant's, or null if not, an
 leaves the value as it was. The tag's offset and width, the variant's tags and the
 payload's offset are the certificate's.
 
-- **Code**. `{Aarch64,X86_64}{Code,Tagged}.lean` hold every accessor and every function an entry reaches: on aarch64
+- **Code**. `{Aarch64,X86_64}Listing.lean`, which [a command writes](#after-a-change-to-the-drop-code),
+  hold every accessor and every function an entry reaches: on aarch64
   its words, which Sail's own decoder reads, and on x86_64 instructions that
   `Op.directive` gives Kraken's syntax and `Fun.encode` bytes. Both hold their jump tables.
 - **ELF**. [`admin/drop-glue`](../../admin/drop-glue) decodes no instruction. It prints
@@ -298,6 +299,34 @@ What stays trusted is Sail or Kraken, the ELF reader, LLVM's
 disassembler on x86_64, the linker and loader, `detect_once`, `__rust_dealloc`,
 the tables of blocks, and that a valid HPKE key's tags are the five in `Tagged.lean`
 and its table that of the key it holds.
+
+### After a change to the drop code
+
+Any change to rind's Rust, its dependencies or rustc can change this code. `just ci`
+and the merge queue then fail in seconds, in the `drop-listings` task. Its message says
+which of two things it is:
+
+- **The listing is stale.** It names the entries. `just prove drop-listings` updates the proofs.
+- **The model lacks an instruction.** It names the instruction, and the files to add it
+  to: `Op` in `X86_64Ops.lean`, `step` in `X86_64.lean` and `ops` in
+  [`admin/drop-listings`](../../admin/drop-listings). Only Lean decodes aarch64, so there it names
+  the instructions that no proven drop has had, and the command says whether `step` in
+  `Aarch64.lean` needs one.
+
+`just prove drop-listings` builds both targets, writes `{Aarch64,X86_64}Listing.lean`,
+explores each entry's new code with [DropPaths.lean](../DropPaths.lean), rewrites the
+certificates in `Drop.lean` whose paths or size changed, sets the sizes in the table above,
+and prints which entries those are. It takes seconds, and a Lean slot only where modules
+outside `Rind.Drop` must compile first. None of it is trusted: the kernel checks the
+certificates against the listings, and `DropCheck.lean` the listings against the ELF, so run
+`just prove lean --changed` after it.
+
+It edits nothing that says what is proven. It stops, changes nothing, and names the
+entry and the instruction where its path stops, if one owns other blocks (`Blocks.lean`,
+or `shape` in `{Aarch64,X86_64}Entries.lean`), is new or uses more stack
+(`{Aarch64,X86_64}Entries.lean`, or `Aarch64Tagged.lean` for `rind::KeyPair`), an HPKE
+key's tags mean something else (`Tagged.lean`), or `step` lacks the instruction. Edit
+that by hand and run it again.
 
 ### Cosimulation
 

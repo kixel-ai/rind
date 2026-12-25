@@ -11,10 +11,13 @@
   and `Tagged.lean` by the value's tags,
   `Aarch64.lean` and `X86_64.lean` are the two machines (`{Aarch64,X86_64}Ops.lean`
   step Sail's and Kraken's instructions, `X86_64Zero.lean` proves both wipes on
-  Kraken), `{Aarch64,X86_64}Code.lean` hold the release code and each entry's
+  Kraken), `{Aarch64,X86_64}Listing.lean` are the release code, which
+  `just prove drop-listings` writes, `{Aarch64,X86_64}Entries.lean` each entry and
+  what its value is, `{Aarch64,X86_64}Code.lean` have each entry's
   theorem, `{Aarch64,X86_64}Tagged.lean` those of an HPKE private key and a
   `rind::KeyPair`, and `{Heap,Aarch64,X86_64}Witness.lean` meet their premises.
-  `DropCheck.lean` compares the code and its jump tables with the release ELF.
+  `DropCheck.lean` compares the code and its jump tables with the release ELF, and
+  `DropPaths.lean` finds the certificates of new code.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.

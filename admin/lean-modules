@@ -132,6 +132,7 @@ RUN_ONLY = {
     "proofs/Sha1HwCheck.lean": "Rind.Aarch64.Sha1HwRoutine",
     "proofs/Foundations/Isa/X86_64.lean": None,
     "proofs/DropCheck.lean": None,
+    "proofs/DropPaths.lean": None,
 }
 # A small module over Mathlib, for a diff that reaches a step but no module:
 # `admin/prove` takes no modules to mean all of them.
@@ -156,9 +157,9 @@ CHECKS = {
     "isa": Check(
         RELEASE + r"|rind-tests/tests/zeroing\.rs"
         r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|linked-words|test-rust-mask|prove-bytes)|proofs/hol-light/objects\.txt"
-        r"|proofs/DropCheck\.lean",
+        r"|proofs/Drop(Check|Paths)\.lean",
         ("RindIsa.Main", "Cosim.WordsMain"),
-        ("proofs/DropCheck.lean",),
+        ("proofs/DropCheck.lean", "proofs/DropPaths.lean"),
     ),
     # The release build's bytes for Apple against those for Linux. The full Lean
     # run leaves it to the workflow's `bytes` job, which runs only on main.
