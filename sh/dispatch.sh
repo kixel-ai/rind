@@ -120,6 +120,7 @@ module versions tools='cargo jq' check
 module license \
     tools='cargo cmp find git grep jq python3' check fix
 module testing tools='python3' check
+module structure-source tools='python3' check
 module audit \
     tools='python3 git' check fix
 module ct-sde tools='python3' check
@@ -668,7 +669,10 @@ step() {
             fi
             ;;
         check:structure) run admin/structure ;;
-        check:structure-source) run admin/structure source ;;
+        check:structure-source)
+            run admin/structure source
+            run python3 admin/aeneas-lint-test
+            ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;

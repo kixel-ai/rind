@@ -41,7 +41,7 @@ run = "sh/dispatch.sh task format"
 # nightly `structure` runs them too, before the module graph.
 [tests.structure-source]
 tier = "pr"
-paths = ["rind/src/", "admin/structure"]
+paths = ["rind/src/", "admin/structure", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "UPSTREAM.md"]
 run = "sh/dispatch.sh task structure-source"
 
 # The host's tests of the crates a change reaches and their dependents, linted
@@ -643,7 +643,7 @@ run = "sh/dispatch.sh task patch"
 # source text, as `structure-source`, and by cargo-modules' graph.
 [tests.structure]
 tier = "nightly"
-paths = ["rind/src/", "rind/README.md", "rind/build.rs", "rind/Cargo.toml", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure"]
+paths = ["rind/src/", "rind/README.md", "rind/build.rs", "rind/Cargo.toml", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure", "admin/aeneas-lint", "admin/prove", "UPSTREAM.md"]
 cache = true
 run = "sh/dispatch.sh task structure"
 
