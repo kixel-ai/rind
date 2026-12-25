@@ -1039,7 +1039,11 @@ fn verify_internal<P: Params>(
     // `t1` a row at a time, as an unkept `t1 * 2^d` would only cost memory
     // traffic.
     match expanded.get_or_build(|| Some(expand_public::<P>(pk))) {
-        Some(Some(kept)) => verify_expanded::<P>(pk, Some(kept), &mut [], mu, signature, &z),
+        Some(Some(kept)) => {
+            // Not `&mut []`, a constant Aeneas can't translate.
+            let mut rows = [];
+            verify_expanded::<P>(pk, Some(kept), &mut rows, mu, signature, &z)
+        }
         _ => {
             let mut rows = [Poly::ZERO; ROWS_LEN];
             verify_expanded::<P>(pk, None, &mut rows, mu, signature, &z)
