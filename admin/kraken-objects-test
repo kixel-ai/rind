@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Check admin/kraken-objects on a routine written here, and that it refuses each broken variant.
+
+The listing is written here too, so this needs no x86 objdump."""
+import importlib.machinery
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+LOADER = importlib.machinery.SourceFileLoader("kraken_objects", str(Path(__file__).resolve().parent / "kraken-objects"))
+KO = importlib.util.module_from_spec(importlib.util.spec_from_loader(LOADER.name, LOADER))
+LOADER.exec_module(KO)
+
+PATH = "rind::low::x86_64::demo::demo"
+BUILD = """\
+function rind::low::x86_64::demo::other
+text 00000000 c3
+function rind::low::x86_64::demo::demo
+text 00000000 488d2d00000000488d
+text 00000009 0d0000000075f00f1f4000f3c3
+reloc 3 R_X86_64_PC32 T-0x4
+reloc 10 R_X86_64_PC32 T+0x4
+static T rind::low::x86_64::demo::T 01000000000000000200000000000000
+block rind::low::x86_64::demo::block
+text 00000000 90
+"""
+LISTING = """\
+
+demo.bin:     file format binary
+
+0000000000000000 <.data>:
+   0:\t48 8d 2d 00 00 00 00 \tlea    0x0(%rip),%rbp        # 0x7
+   7:\t48 8d 0d 00 00 00 00 \tlea    0x0(%rip),%rcx        # 0xe
+   e:\t75 f0                \tjne    0x0
+  10:\t0f 1f 40 00          \tnopl   0x0(%rax)
+  14:\tf3 c3                \trepz ret
+"""
+
+
+def module(build=BUILD, listing=LISTING):
+    return KO.module("Demo", PATH, KO.load(build, PATH), listing)
+
+
+class Tests(unittest.TestCase):
+    def refused(self, why, build=(), listing=()):
+        for edit, text in ((build, BUILD), (listing, LISTING)):
+            self.assertTrue(not edit or text.count(edit[0]) == 1, edit)
+        with self.assertRaisesRegex(KO.Refusal, why):
+            module(BUILD.replace(*build) if build else BUILD, LISTING.replace(*listing) if listing else LISTING)
+
+    def test_routine(self):
+        self.assertEqual(module().partition("namespace rind.x86_64.kraken.Demo\n")[2], """
+/-- The static's little-endian words. -/
+def T : List (BitVec 64) := [
+  0x0000000000000001, 0x0000000000000002]
+@[simp] theorem T_length : T.length = 2 := rfl
+
+def c0 : List Line := [
+  ⟨0, 0, ⸨dir| .L0: ⸩⟩,
+  ⟨7, 0x488d2d00000000, ⸨dir| lea T(%rip),%rbp ⸩⟩,
+  ⟨7, 0x488d0d00000000, ⸨dir| lea T+8(%rip),%rcx ⸩⟩,
+  ⟨2, 0x75f0, ⸨dir| jne .L0 ⸩⟩,
+  ⟨4, 0x0f1f4000, ⸨dir| nop 4 ⸩⟩,
+  ⟨2, 0xf3c3, ⸨dir| retq ⸩⟩]
+
+/-- Each instruction's size, bytes and assembly, and a label at each branch target. -/
+def code : List Line := c0
+
+end rind.x86_64.kraken.Demo
+""")
+
+    def test_chunks(self):
+        count = 2 * KO.CHUNK + 1
+        build = f"function {PATH}\ntext 00000000 {'53' * count}\n"
+        listing = "".join(f"{i:x}:\t53 \tpush   %rbx\n" for i in range(count))
+        text = module(build, listing)
+        self.assertEqual(text.count("⟨1, 0x53, ⸨dir| push %rbx ⸩⟩"), count)
+        self.assertIn("code : List Line := c0 ++ c1 ++ c2\n", text)
+
+    def test_every_nop(self):
+        for data, text in (("90", "nop"), ("66 90", "xchg   %ax,%ax"), ("0f 1f 00", "nopl   (%rax)"),
+                           ("66 2e 0f 1f 84 00 00 00 00 00", "cs nopw 0x0(%rax,%rax,1)")):
+            size = len(bytes.fromhex(data))
+            got = module(f"function {PATH}\ntext 00000000 {data.replace(' ', '')}\n", f"0:\t{data} \t{text}\n")
+            self.assertIn(f"⸨dir| nop {size} ⸩", got)
+
+    def test_missing_or_twice(self):
+        self.refused("0 functions", build=("demo::demo\n", "demo::moved\n"))
+        self.refused("2 functions", build=("demo::other\n", "demo::demo\n"))
+
+    def test_text(self):
+        self.refused("after", build=("text 00000009", "text 0000000a"))
+        self.refused("the listing is not the code", build=("f3c3\n", "f3c390\n"))
+        self.refused("the listing is not the code", build=("0f1f40", "0f1f44"))
+        self.refused("no instruction", listing=("\tlea    0x0(%rip),%rbp        # 0x7", ""))
+        self.refused("does not start", listing=("  10:", "  11:"))
+        self.refused("no instruction", listing=("jne    0x0", "(bad)"))
+
+    def test_relocations(self):
+        self.refused("relocation R_X86_64_PLT32", build=("3 R_X86_64_PC32", "3 R_X86_64_PLT32"))
+        self.refused("relocation R_X86_64_PC32", build=("T-0x4", "a::b-0x4"))
+        self.refused("two relocations", build=("reloc 10", "reloc 3"))
+        self.refused("has 0 relocations", build=("reloc 10 R_X86_64_PC32 T+0x4\n", ""))
+        self.refused("has 2 relocations", build=("reloc 10", "reloc 4"))
+        self.refused("already has a displacement", build=("reloc 10", "reloc 9"))
+        self.refused("already has a displacement", build=("reloc 10", "reloc 11"))
+        self.refused("has 1 relocations", build=("static T", "reloc 14 R_X86_64_PC32 T-0x4\nstatic T"))
+        self.refused("relocations outside", build=("static T", "reloc 40 R_X86_64_PC32 T-0x4\nstatic T"))
+        self.refused("relocations and statics differ",
+                     build=("static T rind::low::x86_64::demo::T", "static U rind::low::x86_64::demo::U"))
+        self.refused("already has a displacement", build=("488d2d00", "488d2d01"),
+                     listing=("48 8d 2d 00", "48 8d 2d 01"))
+
+    def test_statics(self):
+        self.refused("two statics", build=("block rind", "static T rind::low::x86_64::demo::T 00\nblock rind"))
+        self.refused("static T is rind::low::x86_64::other::T", build=("demo::T ", "other::T "))
+        self.refused("whole 64-bit words", build=("0200000000000000\n", "02000000000000\n"))
+
+    def test_branches(self):
+        self.refused("a branch goes", listing=("jne    0x0", "jne    0x3"))
+        self.refused("a branch goes", listing=("jne    0x0", "jne    0x16"))
+        for text in ("call   0x0", "jmp    *%rax", "loop   0x0", "jne,pn 0x0"):
+            self.refused("leaves the routine", listing=("jne    0x0", text))
+
+    def test_only_the_modules_it_writes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            build, release = root / "got", root / "Release"
+            build.write_text(BUILD)
+            with patch.multiple(KO, ROOT=root, RELEASE=release, ROUTINES={"Demo": PATH}, disassemble=lambda _: LISTING):
+                KO.main("write", build)
+                KO.main("check", build)
+                for stray in ("Other.lean", ".Other.lean", "Demo/Other.lean", "Deep/Er/Other.lean"):
+                    path = release / stray
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(module())
+                    with self.subTest(stray), self.assertRaisesRegex(KO.Refusal, "not one module per routine"):
+                        KO.main("check", build)
+                    path.unlink()
+                    for parent in path.parents[:len(Path(stray).parts) - 1]:
+                        parent.rmdir()
+                demo = release / "Demo.lean"
+                demo.write_text(demo.read_text().replace("0xf3c3", "0xf3c2"))
+                with self.assertRaisesRegex(KO.Refusal, "Demo.lean is not the release build"):
+                    KO.main("check", build)
+                demo.unlink()
+                with self.assertRaisesRegex(KO.Refusal, "not one module per routine"):
+                    KO.main("check", build)
+
+
+if __name__ == "__main__":
+    unittest.main()
