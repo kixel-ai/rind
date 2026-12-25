@@ -413,7 +413,7 @@ theorem keySchedule_eq (H : Bytes → Bytes) (B hashLen : Nat)
   simp only [keySchedule, rind.spec.hpke.scheduleKey, rind.spec.hpke.scheduleBaseNonce,
     rind.spec.hpke.scheduleExporterSecret]
   rw [keyScheduleCore_eq H B hashLen hH suiteId sharedSecret info]
-  simp only [Prod.fst, Prod.snd, rind.spec.hpke.scheduleExporterSecret]
+  simp only [rind.spec.hpke.scheduleExporterSecret]
   rw [labeledExpand_eq H B hashLen hH, labeledExpand_eq H B hashLen hH]
   rw [labelKey_eq, labelBaseNonce_eq]
 
