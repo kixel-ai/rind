@@ -172,10 +172,10 @@ paths = [
 ]
 run = "sh/dispatch.sh task gh"
 
-# An adapter's manifest holds both its version and its upstream requirement.
+# A manifest holds a crate's version, and an adapter's its upstream requirement.
 [tests.versions]
 tier = "pr"
-paths = ["**/Cargo.toml", "sh/adapter-versions.sh"]
+paths = ["**/Cargo.toml", ".release-plz.toml", "sh/adapter-versions.sh", "sh/test-adapter-versions.sh"]
 run = "sh/dispatch.sh task versions"
 
 # ALGORITHMS.md's sources share the overview's pins and the license manifest,

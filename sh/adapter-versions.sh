@@ -5,6 +5,10 @@
 # dependency named after it, or `package.metadata.rind.upstream` for an adapter
 # that implements its upstream's API without depending on it, as rind-ring does.
 #
+# Also refuse a release note in .release-plz.toml for a version older than its
+# crate's, which has shipped, and a published crate that depends on a library
+# rind replaces outside its tests.
+#
 # Usage: sh/adapter-versions.sh [--list]
 #
 # --list prints the checked adapters' names instead, one per line.
@@ -50,8 +54,31 @@ def norm: gsub("-"; "_");
     "\(.name) \(.version): version must begin with \($req | breaking), the breaking part of \($upstream) \($req)"
   else empty end
 '
+# shellcheck disable=SC2016 # A jq program, not a shell expansion.
+releases='
+# A version'"'"'s numbers, without a pre-release or build part.
+def numbers: sub("[-+].*"; "") | split(".") | map(tonumber);
+(.packages | map({key: .name, value: .version}) | from_entries) as $versions
+| ($notes | scan("package == \"([^\"]+)\" and version == \"([^\"]+)\"")) as [$name, $version]
+| if $versions[$name] == null then
+    ".release-plz.toml: a note names \($name), which is no crate here"
+  elif ($version | numbers) < ($versions[$name] | numbers) then
+    ".release-plz.toml: delete the note for \($name) \($version), which shipped before \($versions[$name])"
+  else empty end
+'
+# shellcheck disable=SC2016 # A jq program, not a shell expansion.
+replaced='
+.packages[] | select(.publish == null or .publish == ["crates-io"]) | .name as $name | .dependencies[]
+| select(.kind != "dev" and (.name | IN("aws-lc-rs", "aws-lc-sys", "aws-lc-fips-sys", "ring")))
+| "\($name): depends on \(.name) outside its tests, which rind replaces"
+'
 
-errors=$(cargo metadata --no-deps --format-version 1 | jq -r "$program")
+metadata=$(cargo metadata --no-deps --format-version 1)
+errors=$(
+    jq -r "$program" <<<"$metadata"
+    jq -r --rawfile notes .release-plz.toml "$releases" <<<"$metadata"
+    jq -r "$replaced" <<<"$metadata"
+)
 if [[ -n "$errors" ]]; then
     echo "$errors" >&2
     exit 1

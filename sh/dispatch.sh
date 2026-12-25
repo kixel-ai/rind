@@ -663,7 +663,10 @@ step() {
         check:structure-source) run admin/structure source ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
-        check:versions) run sh/adapter-versions.sh ;;
+        check:versions)
+            run bash sh/test-adapter-versions.sh
+            run sh/adapter-versions.sh
+            ;;
         check:semver)
             run bash sh/test-semver.sh
             # Reuse sh/ci.sh's diff base, Quest's QUEST_BASE, so a second PR
