@@ -295,7 +295,6 @@ impl Argon2Kernel {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::generic::argon2::assert_matches_portable;

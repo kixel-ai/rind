@@ -219,9 +219,9 @@ suites_case() {
 }
 
 suites_case "one alert per failed suite" failure '[[1, "build / linux", "success"], [3, "build / mac", "failure"],
-    [2, "build / wasm", "failure"], [4, "build / arm", "cancelled"], [5, "coverage / native", "timed_out"],
-    [6, "verdicts", "success"]]' $'r nightly / build failure job-2\nr nightly / coverage timed_out job-5'
-suites_case "a suite at its time limit" failure '[[8, "kani / kani", "cancelled"], [9, "prove / lean", "cancelled"]]' \
+    [2, "build / wasm", "failure"], [4, "build / arm", "cancelled"], [5, "sanitizers / asan", "timed_out"],
+    [6, "verdicts", "success"]]' $'r nightly / build failure job-2\nr nightly / sanitizers timed_out job-5'
+suites_case "a suite at its time limit" failure '[[8, "check / Check", "cancelled"], [9, "prove / lean", "cancelled"]]' \
     'r nightly / prove cancelled at its time limit job-9'
 suites_case "a batch that cancelled itself" cancelled '[[1, "promote / cancel", "cancelled"]]' ''
 suites_case "a run cancelled before any job" cancelled '[]' ''
