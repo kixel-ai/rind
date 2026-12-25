@@ -445,6 +445,17 @@ def change(arch, theorem, old, new):
     return mutate
 
 
+def omit_last_sha256_word(stmts, manifest):
+    # The AVX2 input and output both project word 7. Change only the result.
+    theorem = "SHA256_AVX2_SUBROUTINE_CORRECT_WORDS"
+    key = ha.statement_key("x86_64", "theorem", theorem)
+    word = find(stmts[key], lambda t: (args := ha.app(t, "EL", 2)) is not None
+                and ha.numeral(args[0]) == 7 and ha.app(args[1], "sha256_hash_blocks", 3) is not None)
+    assert word is not None
+    stmts[key] = replace(stmts[key], word, replace(word, ("N", 7), ("N", 6)))
+    manifest["axiom"] = [e for e in manifest["axiom"] if e["theorem"] == theorem]
+
+
 def arm_change(theorem, old, new):
     return change("aarch64", theorem, old, new)
 
@@ -733,8 +744,8 @@ ARMV7_WRAPPERS = [
 
 CASES = [
     (
-        "a state result omitting the last word",
-        change("x86_64", "SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT_WORDS", 7, 6),
+        "an AVX2 state result omitting the last word",
+        omit_last_sha256_word,
         "expected consecutive projections",
     ),
     (

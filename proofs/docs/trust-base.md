@@ -211,6 +211,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 - For x86_64's scalar SHA-512, one rule for how Rust calls rind's release build
   on Kraken: `Rind/X86_64/Kraken/Call.lean`, over `Rind/CallDesc.lean`'s
   arguments and `Rind/CallBuffers.lean`, which both release-build rules share.
+  `Rind/X86_64/Kraken/Block.lean` is that rule for an inline block, the SHA
+  extensions' SHA-256 compression.
   `Rind/X86_64/Release/` holds the code, each instruction beside its bytes.
   [The calling rule](../Foundations/Isa/README.md#calls-from-rust) says what
   checks that and what Lean's kernel does not.

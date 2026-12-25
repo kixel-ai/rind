@@ -8,9 +8,11 @@ public import Rind.X86_64.Argon2.AssemblyExternal
 public import Rind.X86_64.ChaCha20Ssse3Binding
 public import Rind.X86_64.FunsExternal
 public import Rind.X86_64.KeccakLanesExternal
+public import Rind.X86_64.Kraken.Block
 public import Rind.X86_64.LinuxBuild
 public import Rind.X86_64.MlDsa.AssemblyExternal
 public import Rind.X86_64.OnePassBinding
+public import Rind.X86_64.Release.Sha256Shaext
 public import Rind.X86_64.Release.Sha512Nohw
 public import Rind.X86_64.Rsa.AssemblyExternal
 public import Rind.X86_64.RsazBinding
@@ -184,6 +186,19 @@ def compare16Call (a b : Std.Array U8 16#usize) :=
       (.r8, .imm ((BitVec.fromLEBytes (bytes b) >>> 64).setWidth 64))]
     clobbers := [.rax, .rcx]
     onto := fun _ _ => ⟨(), rfl⟩ }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def shaextCompressCall (state : Std.Array U32 8#usize) (blocks : Slice U8) (token : low.x86_64.cpu.HaveSha256)
+    (hblocks : blocks.length < 2 ^ 63) :=
+  kraken.Block.mk (low.x86_64.sha256.sha256_compress_blocks_shaext state blocks token)
+    kraken.Sha256Shaext.code {
+    args := [(.reg .rdi, .refMut (bytes state) 4), (.reg .rsi, .ref (bytes blocks)),
+      (.reg .rdx, .imm (BitVec.ofNat 64 (blocks.length / 64))),
+      (.reg .rcx, .ref (kraken.Sha256Shaext.K.flatMap BitVec.toLEBytes) 16)]
+    clobbers := [.rdx, .rsi]
+    vectors := [.mm0, .mm1, .mm2, .mm3, .mm4, .mm5, .mm6, .mm7, .mm8, .mm9, .mm10, .mm11, .mm12, .mm13, .mm14,
+      .mm15]
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def hashBlocksCall (xi : Std.Array U8 16#usize) (powers : Std.Array (Std.Array U8 16#usize) 8#usize)
@@ -476,6 +491,10 @@ inductive Sha256x8Linked : {α : Type} → abi.Call asm.I α → Prop where
 
 inductive CompareLinked : {α : Type} → abi.Call asm.I α → Prop where
   | compare16 (a b) : CompareLinked (compare16Call a b)
+
+inductive Sha256ShaextLinked : {α : Type} → [Layout α] → kraken.Block α → Prop where
+  | shaextCompress (state blocks token) (hblocks : blocks.length < 2 ^ 63) (_ : blocks.length % 64 = 0) :
+      Sha256ShaextLinked (shaextCompressCall state blocks token hblocks)
 
 inductive GhashClmulLinked : {α : Type} → abi.Call asm.I α → Prop where
   | hashBlocks (xi powers blocks) (hblocks : 16 * blocks.length < 2 ^ 63) (pos : 0 < blocks.length) :

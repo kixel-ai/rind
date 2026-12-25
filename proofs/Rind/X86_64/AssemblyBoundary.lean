@@ -29,6 +29,7 @@ import all Rind.X86_64.KeccakPermuteCt
 import all Rind.X86_64.KeccakPermuteProof
 import all Rind.X86_64.KeccakWordsProof
 import all Rind.X86_64.KeyPowers
+import all Rind.X86_64.Kraken.Blocks
 import all Rind.X86_64.Kraken.Calls
 import all Rind.X86_64.Kraken.Oblivious
 import all Rind.X86_64.MixAddProof
@@ -40,6 +41,7 @@ import all Rind.X86_64.PolyHashAdProof
 import all Rind.X86_64.Power5Proof
 import all Rind.X86_64.Powerx5Proof
 import all Rind.X86_64.Sha1Proof
+import all Rind.X86_64.Sha256ShaextBridge
 import all Rind.X86_64.Sha256x8Ct
 import all Rind.X86_64.Sha256x8Proof
 import all Rind.X86_64.Sha2Proof
@@ -86,6 +88,10 @@ theorem rind.x86_64.sha512_possible {α} [rind.abi.Layout α] {c : rind.x86_64.k
     rind.x86_64.Sha512Linked c → rind.x86_64.kraken.Possible c := by
   have ok : Rind.X86_64.Ground.links "K512" rind.x86_64.kraken.Sha512Nohw.code = true := by decide +kernel
   rintro ⟨⟩; exact Rind.X86_64.Ground.possible "K512" (by simp [rind.x86_64.sha512NohwCall]) ok
+theorem rind.x86_64.sha256shaext_possible {α} [rind.abi.Layout α] {c : rind.x86_64.kraken.Block α} :
+    rind.x86_64.Sha256ShaextLinked c → c.Possible := by
+  have ok : Rind.X86_64.Ground.links "" rind.x86_64.kraken.Sha256Shaext.code = true := by decide +kernel
+  rintro ⟨⟩; exact Rind.X86_64.Ground.blockPossible "" (by simp [rind.x86_64.shaextCompressCall]) ok
 theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.Sha256x8Linked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
@@ -102,6 +108,7 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mont using rind.x86_64.mont_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.rsamont
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha1 using rind.x86_64.sha1_possible
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256shaext using rind.x86_64.sha256shaext_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256x8 using rind.x86_64.sha256x8_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha512 using rind.x86_64.sha512_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20
@@ -158,6 +165,8 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.powerx5.bn_powerx5_correct
 #check_spec_boundary rind.x86_64.sha1.correct
 #check_spec_boundary rind.x86_64.sha2asm.correct
+#check_spec_boundary rind.x86_64.sha256shaext.constant_time
+#check_spec_boundary rind.x86_64.sha256shaext.sha256_compress_blocks_shaext_correct
 #check_spec_boundary rind.x86_64.sha256x8.constant_time
 #check_spec_boundary rind.x86_64.sha256x8.compress_correct
 #check_spec_boundary rind.x86_64.sqr8x.bn_sqr8x_internal_correct
@@ -216,8 +225,8 @@ theorem deinterleave_constant_time : ConstantTime asm.I (Pre 1600 1600) Public
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::deinterleave") := deinterleave_correct.2.1
 end rind.x86_64.keccakLanes
 
--- The mixed additions' and the SHA-256 rounds' timing depends on their pointers and RSP,
--- and SHA-1's on the block count too.
+-- The mixed additions' and the eight-way SHA-256 rounds' timing depends on their pointers and
+-- RSP, and SHA-1's on its block count too.
 namespace rind.x86_64.mixAdd
 open VG
 theorem p256_constant_time : ConstantTime asm.I (Pre false) pub
@@ -266,13 +275,19 @@ theorem rind.x86_64.argon2avx512asm.compress_constant_time : VG.ConstantTime asm
 theorem rind.x86_64.compare.ct_compare_16_constant_time : VG.ConstantTime asm.I FixedPre (fun _ _ => True)
     (registered_program% "rind::low::x86_64::cpu::ct_compare_16") := ct_compare_16_correct.2.1
 
--- Kraken's calls name the release's code, which `binds` holds to the text of the proof.
+-- Kraken's calls and blocks name the release's code, which `binds` holds to the text of the proof.
 def rind.x86_64.kraken.Timed (code : List kraken.Line) (Pre : Rind.X86_64.State → Prop)
     (Pub : Rind.X86_64.State → Rind.X86_64.State → Prop) : Prop :=
   ∃ N prog, Rind.X86_64.Ground.binds N prog code = true ∧ Rind.X86_64.Ground.ObliviousCall N prog Pre Pub
 theorem rind.x86_64.sha2asm.sha512_nohw_timed :
     kraken.Timed kraken.Sha512Nohw.code (Pre .scalar512) (Pub .scalar512) :=
   ⟨_, _, sha512_binds, Rind.X86_64.Ground.sha512_block_data_order_nohw_oblivious⟩
+def rind.x86_64.kraken.Block.Timed (code : List kraken.Line) (Pre : Rind.X86_64.State → Prop)
+    (Pub : Rind.X86_64.State → Rind.X86_64.State → Prop) : Prop :=
+  ∃ N prog, Rind.X86_64.Ground.bindsBlock N prog code = true ∧ Rind.X86_64.Ground.Oblivious N prog Pre Pub
+-- The SHA extensions' compression's timing depends on its pointers and block count.
+theorem rind.x86_64.sha256shaext.compress_blocks_timed : kraken.Block.Timed kraken.Sha256Shaext.code Pre Pub :=
+  ⟨_, _, compress_binds, Rind.X86_64.Ground.sha256_compress_blocks_shaext_oblivious⟩
 
 -- GHASH's timing depends on its three pointers and how many blocks it hashes.
 open rind.x86_64.hashBlocks in
@@ -294,7 +309,7 @@ open rind.x86_64 point keccakLanes in
 run_cmd
   Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.X86_64.Generated.AssemblyLinked
     [(``sysv.CallDesc.call, ``VG.ConstantTime, 3), (``sysv.CallDesc.usize, ``VG.ConstantTime, 3),
-      (``kraken.Call.mk, ``kraken.Timed, 0)]
+      (``kraken.Call.mk, ``kraken.Timed, 0), (``kraken.Block.mk, ``kraken.Block.Timed, 0)]
     [``Rind.X86_64.CopyRow.constantTime, ``l1_constant_time, ``l4_constant_time, ``l5_constant_time, ``l7_constant_time,
       ``permute_constant_time, ``permute4_constant_time, ``permute8_constant_time, ``absorb8_constant_time,
       ``digests4_constant_time, ``digests8_constant_time, ``interleave_constant_time, ``deinterleave_constant_time,
@@ -304,7 +319,7 @@ run_cmd
       ``compare.ct_compare_16_constant_time, ``ssse3.ghash_constant_time, ``argon2avx512asm.compress_constant_time,
       ``montCall.nohw_constant_time, ``montCall.mul4x_constant_time, ``montCall.mulx4x_constant_time,
       ``montCall.sqr8x_constant_time, ``montCall.sqrx8x_constant_time, ``montCall.power5_constant_time,
-      ``montCall.powerx5_constant_time, ``sha2asm.sha512_nohw_timed]
+      ``montCall.powerx5_constant_time, ``sha2asm.sha512_nohw_timed, ``sha256shaext.compress_blocks_timed]
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.
 -- Check a binding from each other kind of family.
