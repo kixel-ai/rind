@@ -6,6 +6,7 @@ public import VerifiedGarbage.Spec.MlKem.EncapsH
 public import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
 public import VerifiedGarbage.Spec.ChaCha20.Contract
 public import VerifiedGarbage.Spec.Poly1305.Contract
+public import VerifiedGarbage.Spec.Aes.Contract
 public import VerifiedGarbage.Spec.EcKey.P256
 public import VerifiedGarbage.Spec.Ecdh.Generic
 public import VerifiedGarbage.Spec.Ecdsa.Verify.Generic

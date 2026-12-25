@@ -41,8 +41,9 @@ theorem aes128_new_spec (key : Std.Array U8 16#usize) (hw : low.x86_64.cpu.HaveA
   simp only [lift, bind_ok]
   apply WP.spec_bind (expand_spec .AES_128 _ (Std.Array.to_slice key) (by simp [Std.Array.to_slice, Slice.length, nk]) hw)
   intro s hs
-  simp only [first_keys (N := 11#usize) (by decide), bind_ok, core.option.Option.unwrap, WP.spec_ok]
-  exact ⟨by rw [Std.Array.from_val]; exact schedule_eq .AES_128 _ s hs, rfl⟩
+  simp only [first_keys (N := 11#usize) (by decide), bind_ok, core.option.Option.unwrap]
+  rw [WP.spec_ok]
+  exact ⟨(congrArg (List.map decodeKeyBlock) (Std.Array.from_val _ _)).trans (schedule_eq .AES_128 _ s hs), rfl⟩
 
 theorem aes192_new_spec (key : Std.Array U8 24#usize) (hw : low.x86_64.cpu.HaveAesHardware) :
     low.x86_64.aes.AesKey192.new key hw ⦃ k =>
@@ -52,8 +53,9 @@ theorem aes192_new_spec (key : Std.Array U8 24#usize) (hw : low.x86_64.cpu.HaveA
   simp only [lift, bind_ok]
   apply WP.spec_bind (expand_spec .AES_192 _ (Std.Array.to_slice key) (by simp [Std.Array.to_slice, Slice.length, nk]) hw)
   intro s hs
-  simp only [first_keys (N := 13#usize) (by decide), bind_ok, core.option.Option.unwrap, WP.spec_ok]
-  exact ⟨by rw [Std.Array.from_val]; exact schedule_eq .AES_192 _ s hs, rfl⟩
+  simp only [first_keys (N := 13#usize) (by decide), bind_ok, core.option.Option.unwrap]
+  rw [WP.spec_ok]
+  exact ⟨(congrArg (List.map decodeKeyBlock) (Std.Array.from_val _ _)).trans (schedule_eq .AES_192 _ s hs), rfl⟩
 
 theorem aes256_new_spec (key : Std.Array U8 32#usize) (hw : low.x86_64.cpu.HaveAesHardware) :
     low.x86_64.aes.AesKey256.new key hw ⦃ k =>

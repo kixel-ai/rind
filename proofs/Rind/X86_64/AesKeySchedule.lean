@@ -33,13 +33,13 @@ theorem expand_spec (alg : Algorithm) (schedule : Std.Array (Std.Array U8 16#usi
   intro i hi
   have rounds : VG.Spec.Aes.rounds (n.toNat / 4) = nr alg := by rw [hn, hk]; cases alg <;> rfl
   have bytes : memoryBytes m' p (16 * (nr alg + 1)) =
-      le (k := 16) (keyToRoundKeys alg (seqNat8ToSeqNat32LE (bvs key.val))) := by
+      le (keyToRoundKeys alg (seqNat8ToSeqNat32LE (bvs key.val))) := by
     have := post (by rw [hn]; exact size)
     rw [rounds, hn] at this
     refine this.trans ?_
-    rw [show bytesAt m k key.length = bvs key.val from held,
-      expandKey_eq alg _ (by simpa [bvs] using hk), leSeqQuad32ToBytes, le]
-    exact List.flatMap_congr fun x _ => (toLEBytes_eq x).symm
+    rw [show VG.Spec.Aes.bytesAt m k key.length = bvs key.val from held,
+      rind.vale.vg.expandKey_eq alg (bvs key.val) (by simpa [bvs] using hk), leSeqQuad32ToBytes, le]
+    exact List.flatMap_congr fun x _ => (rind.vale.toLEBytes_eq x).symm
   have len : (keyToRoundKeys alg (seqNat8ToSeqNat32LE (bvs key.val))).length = nr alg + 1 := by
     simp [keyToRoundKeys_eq]
   have most : nr alg ≤ 14 := by cases alg <;> decide

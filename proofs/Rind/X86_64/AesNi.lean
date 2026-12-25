@@ -58,12 +58,12 @@ theorem inside {rs : List Region} {a : Addr} {n i : Nat} (h : ⟨a, 16 * (n + 1)
 
 /-- A run so far: the state is in XMM0, and only it and XMM1 changed. -/
 structure At (e : S) (v : BitVec 128) (s : S) : Prop where
-  only : Only [] [.xmm0, .xmm1] e s
+  frame : Only [] [.xmm0, .xmm1] e s
   state : s.vg.xmm .xmm0 = v
 
-theorem At.gpr {e s : S} {v : BitVec 128} (h : At e v s) (r : Reg) : s.vg.gpr r = e.vg.gpr r := h.only.gpr r (by simp)
+theorem At.gpr {e s : S} {v : BitVec 128} (h : At e v s) (r : Reg) : s.vg.gpr r = e.vg.gpr r := h.frame.gpr r (by simp)
 
-theorem At.mem {e s : S} {v : BitVec 128} (h : At e v s) : s.vg.mem = e.vg.mem := congrArg (·.1) h.only.fixed
+theorem At.mem {e s : S} {v : BitVec 128} (h : At e v s) : s.vg.mem = e.vg.mem := congrArg (·.1) h.frame.fixed
 
 theorem enter_run (e : S) :
     WP I (.block Rind.X86_64.AesNi.enter) e (At e (e.vg.gpr .rcx ++ e.vg.gpr .rax)) := by
@@ -81,7 +81,7 @@ theorem enter_run (e : S) :
 
 theorem round_run {n i : Nat} {e s : S} {v : BitVec 128} (he : Pre n e) (hi : i ≤ n) (op : XBinOp) (h : At e v s) :
     WP I (.block (Rind.X86_64.AesNi.round op i)) s (At e (op.eval v (row e.vg.mem (e.vg.gpr .rdx) i))) := by
-  have rd : s.vg.rd = e.vg.rd := congrArg (·.2.1) h.only.fixed
+  have rd : s.vg.rd = e.vg.rd := congrArg (·.2.1) h.frame.fixed
   have key : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rdx + BitVec.ofNat 64 (16 * i)) 16 := by
     rw [rd, he.rd, h.gpr]
     exact inside (List.mem_append_left _ (List.mem_singleton_self _)) hi
@@ -92,8 +92,8 @@ theorem round_run {n i : Nat} {e s : S} {v : BitVec 128} (he : Pre n e) (hi : i 
   · simpa using h.gpr r
   · have hr' := hr
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr'
-    simpa [hr'] using h.only.xmm r hr
-  · simpa using h.only.fixed
+    simpa [hr'] using h.frame.xmm r hr
+  · simpa using h.frame.fixed
   · simp [h.state, h.gpr, h.mem]
 
 theorem rounds_run {n : Nat} {e s : S} {v : BitVec 128} (he : Pre n e) (op : XBinOp) (h : At e v s) :
@@ -108,14 +108,14 @@ theorem store_run {n : Nat} {e s : S} {v : BitVec 128} (he : Pre n e) (h : At e 
     WP I (.block [.vg (.movdquStore (m .rdi 0) .xmm0)]) s fun u =>
       u.vg.gpr = e.vg.gpr ∧ rest u = rest e ∧ abi.Outside [⟨e.vg.gpr .rdi, 16⟩] e.vg.mem u.vg.mem ∧
         u.vg.mem.readW (e.vg.gpr .rdi) 128 = v := by
-  have wr : s.vg.wr = e.vg.wr := congrArg (·.2.2.1) h.only.fixed
+  have wr : s.vg.wr = e.vg.wr := congrArg (·.2.2.1) h.frame.fixed
   have zero (a : Addr) : a + BitVec.ofNat 64 (16 * 0) = a := by simp
   have out : InRegions s.vg.wr (s.vg.gpr .rdi + BitVec.ofNat 64 (16 * 0)) 16 := by
     rw [wr, he.wr, h.gpr, zero]
     exact ⟨_, List.mem_singleton_self _, by simp [Region.Contains]⟩
   have run := run_put (d := .xmm0) (i := 0) out [] s
   rw [run_nil, zero] at run
-  refine start ⟨_, run, funext h.gpr, congrArg (·.2.2.2) h.only.fixed, fun a ha => ?_, ?_⟩
+  refine start ⟨_, run, funext h.gpr, congrArg (·.2.2.2) h.frame.fixed, fun a ha => ?_, ?_⟩
   · have ha' := ha _ (List.mem_singleton_self _)
     simp only [Region.Contains] at ha'
     refine (rind.asm.write_other _ _ _ _ _ ?_).trans (congrFun h.mem a)
@@ -172,16 +172,30 @@ theorem key_run {n i : Nat} {e s : S} (hn : 16 * (n + 1) < 2 ^ 64) (he : InvertP
     have rdi : s.vg.gpr .rdi = e.vg.gpr .rdi := by rw [h.gpr]
     rw [Rind.X86_64.AesNi.key, run_key src]
     by_cases edge : i = 0 ∨ i = n
-    · rw [ite_eq_left edge, List.nil_append, run_put (dst _ rfl rfl), run_nil]
+    · rw [ite_eq_left edge, List.nil_append,
+        run_put (dst (s.vg.setXmm .xmm0 (row s.vg.mem (s.vg.gpr .rsi) (n - i))) rfl rfl), run_nil]
       refine ⟨_, ?_, ?_, ?_, ?_, ?_, rfl⟩
-      any_goals rfl
+      · rfl
+      · rfl
+      · rfl
+      · rfl
       rw [inverse, ite_eq_left edge, ← loaded, ← rdi]
-      simp
-    · rw [ite_eq_right edge, List.singleton_append, x, run_x, run_put (dst _ rfl rfl), run_nil]
+      change s.vg.mem.writeW (s.vg.gpr .rdi + BitVec.ofNat 64 (16 * i))
+        ((s.vg.setXmm .xmm0 (row s.vg.mem (s.vg.gpr .rsi) (n - i))).xmm .xmm0) = _
+      rw [xmm_setXmm, ite_eq_left rfl]
+    · rw [ite_eq_right edge, List.singleton_append, x, run_x,
+        run_put (dst ((XOp.bin .aesimc .xmm0 .xmm0).exec
+          (s.vg.setXmm .xmm0 (row s.vg.mem (s.vg.gpr .rsi) (n - i)))) rfl rfl), run_nil]
       refine ⟨_, ?_, ?_, ?_, ?_, ?_, rfl⟩
-      any_goals rfl
+      · rfl
+      · rfl
+      · rfl
+      · rfl
       rw [inverse, ite_eq_right edge, ← loaded, ← rdi]
-      simp [vaes.aesimc_eq]
+      change s.vg.mem.writeW (s.vg.gpr .rdi + BitVec.ofNat 64 (16 * i))
+        (((XOp.bin .aesimc .xmm0 .xmm0).exec
+          (s.vg.setXmm .xmm0 (row s.vg.mem (s.vg.gpr .rsi) (n - i)))).xmm .xmm0) = _
+      rw [xmm_bin, ite_eq_left rfl, vaes.aesimc_eq, xmm_setXmm, ite_eq_left rfl]
   obtain ⟨g, gpr, rd, wr, rest', mem, run⟩ := step
   refine start ⟨_, run, gpr.trans h.gpr, rest'.trans h.rest, rd.trans h.rd, wr.trans h.wr, fun a ha => ?_,
     fun j hj => ?_, fun j hj => ?_⟩
@@ -191,7 +205,8 @@ theorem key_run {n i : Nat} {e s : S} (hn : 16 * (n + 1) < 2 ^ 64) (he : InvertP
     refine (Mem.write_apply fun inRow => ha' ?_).trans (h.mem a ha)
     exact (contains_row hi hn).byte inRow
   · change row g.mem _ _ = _
-    rw [mem, row, Mem.readW_writeW_sep (he.apart.sep (contains_row hj hn) (contains_row hi hn)) (by decide)]
+    rw [mem, row, Mem.readW_writeW_sep (w := 128) (w' := 128)
+      (he.apart.sep (contains_row hj hn) (contains_row hi hn)) (by decide)]
     exact h.keys j hj
   · change row g.mem _ _ = _
     rw [mem]
@@ -217,23 +232,23 @@ theorem invert_run {n : Nat} {e : S} (hn : 16 * (n + 1) < 2 ^ 64) (he : InvertPr
 theorem constant_time_of {P : S → Prop} {Pub : S → S → Prop} {code : Prog I} {regs : List Reg}
     (hc : (check [] code (entry regs)).isSome = true)
     (hp : ∀ s t, Pub s t → ∀ r, (entry regs).pub r = true → s.vg.gpr r = t.vg.gpr r)
-    (hf : (entry regs).cf = false ∧ (entry regs).zso = false) (hk : ∀ k, (entry regs).kpub k = false) :
+    (hf : (entry regs).cf = false ∧ (entry regs).zso = false ∧ (entry regs).ks = 0) :
     ConstantTime I P Pub code := by
   obtain ⟨_, h⟩ := Option.isSome_iff_exists.mp hc
   intro s₁ s₂ t₁ t₂ s₁' s₂' _ _ pub e₁ e₂
   refine constantTime_of_check h s₁ s₂ t₁ t₂ s₁' s₂' trivial trivial ?_ e₁ e₂
   exact Agree.of_agreeV ⟨fun r hr => hp _ _ pub r hr, fun h => absurd (hf.1.symm.trans h) (by decide),
-    fun h => absurd (hf.2.symm.trans h) (by decide), fun k h => absurd ((hk k).symm.trans h) (by decide)⟩ rfl
+    fun h => absurd (hf.2.1.symm.trans h) (by decide), nofun⟩ hf.2.2
 
 theorem block_constant_time {n : Nat} {code : Prog I} (hc : (check [] code (entry [.rdi, .rdx])).isSome = true) :
     ConstantTime I (Pre n) Public code :=
   constant_time_of hc (fun s t pub r hr => by cases r <;> first | exact pub.1 | exact pub.2 | exact absurd hr (by decide))
-    ⟨by decide, by decide⟩ (fun k => by cases k <;> decide)
+    ⟨by decide, by decide, by decide⟩
 
 theorem invert_constant_time_of {n : Nat} {code : Prog I} (hc : (check [] code (entry [.rdi, .rsi])).isSome = true) :
     ConstantTime I (InvertPre n) InvertPublic code :=
   constant_time_of hc (fun s t pub r hr => by cases r <;> first | exact pub.1 | exact pub.2 | exact absurd hr (by decide))
-    ⟨by decide, by decide⟩ (fun k => by cases k <;> decide)
+    ⟨by decide, by decide, by decide⟩
 
 /-! ## A state Rust can enter with, all of its memory zero -/
 

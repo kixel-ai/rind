@@ -73,11 +73,9 @@ theorem block_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N.val ≤
   have pre : Pre n s := by
     refine ⟨?_, ?_⟩
     · rw [rd]
-      simp only [blockDesc, refs, List.filterMap_cons, List.filterMap_nil, bytes_length, size_array, size_u8, hN]
-      rfl
+      simp only [blockDesc, refs, List.filterMap_cons, List.filterMap_nil, bytes_length, size_array, size_u8, hN] <;> rfl
     · rw [wr]
-      simp only [blockDesc, refMuts, List.filterMap_cons, List.filterMap_nil, bytes_length, size_array, size_u8]
-      rfl
+      simp only [blockDesc, refMuts, List.filterMap_cons, List.filterMap_nil, bytes_length, size_array, size_u8] <;> rfl
   obtain ⟨t, u, run, post⟩ := correct s pre
   have len : rk.val.length = n + 1 := by rw [rk.property, hN]
   have key (i : Nat) (hi : i ≤ n) : row s.vg.mem (s.vg.gpr .rdx) i = (rk.val.map decodeKeyBlock)[i]! := by
@@ -90,7 +88,7 @@ theorem block_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N.val ≤
     induction k with
     | zero => rfl
     | succ k ih => rw [rounds, rounds, ih (by omega), key _ hk]
-  refine ⟨t, u, run, ⟨fun r _ => congrFun post.gpr r, nofun, fun _ => ?_, fun _ => ?_, ?_, ?_⟩, fun r hr => ?_⟩
+  refine ⟨t, u, run, ⟨fun r _ => congrFun post.gpr r, fun h => nomatch (show true = false from h), fun _ => ?_, fun _ => ?_, ?_, ?_⟩, fun r hr => ?_⟩
   · exact congrArg (fun r => (r.1, r.2.1)) post.rest
   · exact congrArg (·.2.2.2) post.rest
   · exact congrArg (·.2.2.1) post.rest
@@ -99,7 +97,7 @@ theorem block_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N.val ≤
       simp only [List.mem_singleton] at hw
       subst hw
       simp [blockDesc, Operands.owned, refMuts])
-  · change bytes r = memoryBytes _ _ _ ++ [] at hr
+  · change bytes r = memoryBytes u.vg.mem (s.vg.gpr .rdi) _ ++ [] at hr
     rw [List.append_nil] at hr
     have read : u.vg.mem.readW (s.vg.gpr .rdi) 128 = decodeKeyBlock r := by
       have := row_of (xs := [r]) (by simpa using hr.symm) (i := 0) (by simp)
@@ -117,22 +115,20 @@ theorem invert_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N.val �
   simp only [invertDesc, List.forall_mem_cons, Arg.At] at regs
   obtain ⟨-, ⟨keys, -⟩, -⟩ := regs
   have size (x : Std.Array (Std.Array U8 16#usize) N) : (bytes x).length = 16 * (n + 1) := by
-    simp only [bytes_length, size_array, size_u8, hN]
-    rfl
+    simp only [bytes_length, size_array, size_u8, hN] <;> rfl
   have pre : InvertPre n s := by
     refine ⟨?_, ?_, ?_⟩
     · rw [rd]
-      simp only [invertDesc, refs, List.filterMap_cons, List.filterMap_nil, size]
+      simp only [invertDesc, refs, List.filterMap_cons, List.filterMap_nil, size] <;> rfl
     · rw [wr]
-      simp only [invertDesc, refMuts, List.filterMap_cons, List.filterMap_nil, size]
-      rfl
-    · exact shared _ (by simp [invertDesc, refs, size]) _ (by simp [invertDesc, Operands.owned, refMuts, size])
+      simp only [invertDesc, refMuts, List.filterMap_cons, List.filterMap_nil, size] <;> rfl
+    · exact shared _ (by simp [invertDesc, refs, size, hN]) _ (by simp [invertDesc, Operands.owned, refMuts, size, hN])
   obtain ⟨t, u, run, post⟩ := correct s pre
   have len (x : Std.Array (Std.Array U8 16#usize) N) : x.val.length = n + 1 := by rw [x.property, hN]
   have key (i : Nat) (hi : i ≤ n) : row s.vg.mem (s.vg.gpr .rsi) i = (rk.val.map decodeKeyBlock)[i]! := by
     rw [getElem!_pos _ i (by simp [len]; omega), List.getElem_map]
     exact row_of keys (by rw [len]; omega)
-  refine ⟨t, u, run, ⟨fun r _ => congrFun post.gpr r, nofun, fun _ => ?_, fun _ => ?_, ?_, ?_⟩, fun r hr => ?_⟩
+  refine ⟨t, u, run, ⟨fun r _ => congrFun post.gpr r, fun h => nomatch (show true = false from h), fun _ => ?_, fun _ => ?_, ?_, ?_⟩, fun r hr => ?_⟩
   · exact congrArg (fun r => (r.1, r.2.1)) post.rest
   · exact congrArg (·.2.2.2) post.rest
   · exact congrArg (·.2.2.1) post.rest
@@ -140,8 +136,8 @@ theorem invert_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N.val �
     exact post.mem a fun w hw => ha w (by
       simp only [List.mem_singleton] at hw
       subst hw
-      simp [invertDesc, Operands.owned, refMuts, size])
-  · change bytes r = memoryBytes _ _ _ ++ [] at hr
+      simp [invertDesc, Operands.owned, refMuts, size, hN])
+  · change bytes r = memoryBytes u.vg.mem (s.vg.gpr .rdi) _ ++ [] at hr
     rw [List.append_nil] at hr
     intro i hi
     rw [getElem!_pos _ i (by simp [len]; omega), List.getElem_map, ← row_of hr.symm (by rw [len]; omega),
@@ -164,7 +160,8 @@ theorem rounds_foldl (step : BitVec 128 → BitVec 128 → BitVec 128) (l : List
 
 theorem cipher_eq (alg : Algorithm) (l : List (BitVec 128)) (hl : l.length = nr alg + 1) (x : BitVec 128) :
     cipher evalRound (fun s k => shiftRows (subBytes s) ^^^ k) (nr alg) (fun i => l[i]!) x = evalCipher alg x l := by
-  rw [cipher, rounds_foldl _ _ _ _ (by omega), evalCipher, evalRounds_foldl _ _ (by omega)]
+  simp only [cipher, evalCipher]
+  rw [rounds_foldl _ _ _ _ (by omega), evalRounds_foldl _ _ (by omega)]
 
 theorem inverse_cipher_eq (alg : Algorithm) (l : List (BitVec 128)) (hl : l.length = nr alg + 1) (x : BitVec 128) :
     cipher eqInvRound (fun s k => invShiftRows (invSubBytes s) ^^^ k) (nr alg) (fun i => l[i]!) x =
@@ -179,7 +176,8 @@ theorem inverse_cipher_eq (alg : Algorithm) (l : List (BitVec 128)) (hl : l.leng
     simp [hl]
   have middle := reverse_slice l.reverse hr
   rw [List.reverse_reverse] at middle
-  rw [cipher, rounds_foldl _ _ _ _ (by omega), eqInvCipher, eqInvRounds_foldl _ _ _ (by omega),
+  simp only [cipher, eqInvCipher]
+  rw [rounds_foldl _ _ _ _ (by omega), eqInvRounds_foldl _ _ _ (by omega),
     Nat.sub_add_cancel pos, first, final, middle]
 
 /-! ## The nine functions -/
