@@ -12,10 +12,7 @@
     # whose shells also set the RUSTUP_TOOLCHAIN mbx-shim does.
     nixpkgs.follows = "quest/nixpkgs";
     flake-utils.url = "github:numtide/flake-utils";
-    rust-overlay = {
-      url = "github:oxalica/rust-overlay";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    rust-overlay.follows = "quest/rust-overlay";
     quest = {
       url = "github:kixel-ai/quest";
       inputs.flake-utils.follows = "flake-utils";
@@ -26,6 +23,12 @@
     # every count and start new series. Cargo.toml pins its
     # `swole` harness: move both together.
     swole.url = "github:kixel-ai/swole/f71ab4f5698518430d13efc46183c6b5597a4a29";
+    swole.inputs = {
+      quest.follows = "quest";
+      nixpkgs.follows = "nixpkgs";
+      flake-utils.follows = "flake-utils";
+      rust-overlay.follows = "rust-overlay";
+    };
   };
 
   outputs =
@@ -925,51 +928,45 @@
             inherit hol-light;
 
             default = mkDevShell {
-              packages =
-                with pkgs;
-                [
-                  rust-toolchain
-                  just
-                  git
-                  jq
-                  zstd
-                  python3
-                  # aws-lc-rs (dev-dependency, the differential-test oracle),
-                  # libfuzzer-sys and both SSL benchmarks build C/C++.
-                  rustPlatform.bindgenHook
-                  cmake
-                  pkg-config
-                  openssl
-                  # admin/build-cost's vendored OpenSSL configures with it. A
-                  # host's own can lack core modules, as Fedora's lacks FindBin;
-                  # git already brings this one.
-                  perl
-                  cargo-deny
-                  # Audits of rind's own dependencies (supply-chain/).
-                  cargo-vet
-                  # `just powerset` and the quality lints workflow.
-                  cargo-hack
-                  cargo-nextest
-                  cargo-semver-checks
-                  # Linters used by `just check` and `just fix`, which skip a
-                  # module whose tools aren't on $PATH; `just ci`'s tasks fail
-                  # instead (see sh/dispatch.sh).
-                  shellcheck
-                  actionlint
-                  # sh/alert.sh reads the workflows.
-                  yq-go
-                  nixfmt
-                  cargo-modules
-                  rustfmt-unstable
-                  release-plz
-                  # admin/translation-cache-test, which the ledger module runs,
-                  # locks as admin/prove does.
-                  flock
-                ]
-                ++ pkgs.lib.optionals (!pkgs.stdenv.hostPlatform.isDarwin) [
-                  # admin/ctgrind's constant-time checks.
-                  valgrind
-                ];
+              packages = with pkgs; [
+                rust-toolchain
+                just
+                git
+                jq
+                zstd
+                python3
+                # aws-lc-rs (dev-dependency, the differential-test oracle),
+                # libfuzzer-sys and both SSL benchmarks build C/C++.
+                rustPlatform.bindgenHook
+                cmake
+                pkg-config
+                openssl
+                # admin/build-cost's vendored OpenSSL configures with it. A
+                # host's own can lack core modules, as Fedora's lacks FindBin;
+                # git already brings this one.
+                perl
+                cargo-deny
+                # Audits of rind's own dependencies (supply-chain/).
+                cargo-vet
+                # `just powerset` and the quality lints workflow.
+                cargo-hack
+                cargo-nextest
+                cargo-semver-checks
+                # Linters used by `just check` and `just fix`, which skip a
+                # module whose tools aren't on $PATH; `just ci`'s tasks fail
+                # instead (see sh/dispatch.sh).
+                shellcheck
+                actionlint
+                # sh/alert.sh reads the workflows.
+                yq-go
+                nixfmt
+                cargo-modules
+                rustfmt-unstable
+                release-plz
+                # admin/translation-cache-test, which the ledger module runs,
+                # locks as admin/prove does.
+                flock
+              ];
 
               env = {
                 # What sh/dispatch.sh checks before a scoped `just check` or
