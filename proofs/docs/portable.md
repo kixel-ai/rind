@@ -102,5 +102,5 @@ some code with other targets.
   and P-384 also use different scalar arithmetic on 64-bit limbs.
 - RSA: signing over the products used by verification.
 
-[The re-audit](/quest/m2/verified/re-audit.md) plans whatever still lacks a
-proof after those.
+The marks in [ALGORITHMS.md](/ALGORITHMS.md) show what still lacks a proof after
+those.

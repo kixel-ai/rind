@@ -7,9 +7,9 @@ Eliminate redundant ML-KEM encapsulation-key copies and nested heap boxes on the
 - Deduplicate `ek` inside `rind/src/mid/mlkem.rs` (`DecapKey<P>`) and `rind/src/high/kem.rs` (`DecapsulationKey<A>`) so an ML-KEM-768 key pair holds the 1,184-byte encapsulation key once instead of twice (shrinking `Active<MlKem768>` from 3,728 B to ~2,544 B).
 - Replace `ActiveHybrid`'s two `Box<dyn ActiveKeyExchange>` fields in `rind-rustls/src/kx_group/hybrid.rs` with concrete classical + ML-KEM active-exchange values (dropping 2 heap allocations per client hybrid handshake) and avoid the extra copy when constructing the combined client share where layout allows.
 - Override `SupportedKxGroup::start_and_complete` on `rind-rustls/src/kx_group.rs`'s `KxGroup` (eliminating the server-side 248-byte `Box<Active>` allocation and drop on every classical and hybrid handshake).
-- Relax `XChaCha20Ticketer::maximum_ciphertext_len` in `rind-rustls/src/ticketer.rs` from `Ordering::SeqCst` to `Ordering::Relaxed` (single-allocation ticket sealing rides with `RandomizedNonceKey::seal_in_place_separate_tag` in [monomorphic-aead](/quest/m4/api-cleanup/monomorphic-aead.md)).
+- Relax `XChaCha20Ticketer::maximum_ciphertext_len` in `rind-rustls/src/ticketer.rs` from `Ordering::SeqCst` to `Ordering::Relaxed` (single-allocation ticket sealing rides with `RandomizedNonceKey::seal_in_place_separate_tag` in [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md)).
 
-Non-goals: changing `rind`'s public symmetric AEAD/HKDF/digest APIs (owned by [monomorphic-aead](/quest/m4/api-cleanup/monomorphic-aead.md) and [monomorphic-digest-hmac-hkdf](/quest/m4/api-cleanup/monomorphic-digest-hmac-hkdf.md)), adding new assembly, or modifying `rind-rustls`'s exported provider surface.
+Non-goals: changing `rind`'s public symmetric AEAD/HKDF/digest APIs (owned by [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) and [monomorphic-digest-hmac-hkdf](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md)), adding new assembly, or modifying `rind-rustls`'s exported provider surface.
 
 ## Plan
 
@@ -34,6 +34,6 @@ Implementation steps:
 
 ## Related
 
-- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m4/api-cleanup/monomorphic-aead.md) - finishes `Tls13Cipher` ChaCha20 footprint reduction and single-alloc `XChaCha20Ticketer`
-- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m4/api-cleanup/monomorphic-digest-hmac-hkdf.md) - shrinks `Expander` and `hash::Context` and removes `fork_finish`'s clone
+- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - finishes `Tls13Cipher` ChaCha20 footprint reduction and single-alloc `XChaCha20Ticketer`
+- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - shrinks `Expander` and `hash::Context` and removes `fork_finish`'s clone
 - [rind-rustls supports rustls 0.24](/quest/m4/rind-rustls-0.24.md) - carries these KX improvements into the 0.24 provider port

@@ -1,8 +1,8 @@
-# m4: adoption, CI/release waits, layout, and deferred work
+# m4: adoption, CI/release waits, and deferred work
 
 ## Goal
 
-Adoption beyond MoQ ([adoption](/quest/m4/adoption/README.md)), announcements and crates.io housekeeping, CI/release follow-ups to [release-gate](/quest/m0/release-gate.md) and externally blocked automation (`dev-speed`, `nightly-green`, `release-checks`), test-suite cleanup ([test-diet](/quest/m4/test-diet/README.md)), pre-1.0 public API cleanup ([api-cleanup](/quest/m4/api-cleanup/README.md)), workspace layout cleanup ([repo-layout](/quest/m4/repo-layout/README.md)), and work deferred by priority or waiting on an outside party, an upstream release, a final standard (FN-DSA, HQC, CFRG hybrid KEMs), or contributor-owned hardware.
+Adoption beyond MoQ, consumer docs and migration examples ([consumer-docs](/quest/m4/consumer-docs/README.md)), announcements and crates.io housekeeping, CI/release follow-ups to [release-gate](/quest/m0/release-gate.md), test-suite cleanup ([test-diet](/quest/m4/test-diet/README.md)), pre-1.0 public API cleanup ([api-cleanup](/quest/m4/api-cleanup/README.md)), and work deferred by priority or waiting on an outside party or an upstream release.
 
 ## Plan
 

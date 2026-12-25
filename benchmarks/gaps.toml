@@ -48,7 +48,7 @@ reason = "Unwrapping a short key takes a fixed 30 to 55 ns more than aws-lc-rs o
 [[gap]]
 operations = ["mlkem768-keygen"]
 on = ["mini"]
-quest = "/quest/m5/speed/mlkem768-keygen-lazy-decode.md"
+reason = "Closed in [kixel-ai/rind#1968](https://github.com/kixel-ai/rind/pull/1968) (7.5% faster on Apple silicon, within 10% of verified-garbage). Delete this entry once the next mini refresh lands."
 
 [[gap]]
 operations = ["aes*-gcm*/16KB"]

@@ -497,10 +497,12 @@ step() {
         check:msrv)
             # An adapter whose upstream needs a newer Rust declares that
             # rust-version instead, which its users need anyway, so it is
-            # checked on its own version, in the flake's msrv-<version>
-            # shell, on every run. An unpublished crate with a rust-version
-            # of its own is left out, since no user builds it on that version;
-            # a published one with none promises no Rust version, an error.
+            # checked on its own version, in a msrv-<version> shell (`.` as
+            # `_`) that flake.nix must define, on every run; without one this
+            # fails. No crate needs one today. An unpublished crate with a
+            # rust-version of its own is left out, since no user builds it on
+            # that version; a published one with none promises no Rust
+            # version, an error.
             local own args=() versions=() name version
             # Plain assignments, so a failing cargo or jq stops the module.
             own=$(cargo metadata --format-version 1 --no-deps --locked)

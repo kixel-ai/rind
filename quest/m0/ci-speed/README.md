@@ -2,13 +2,13 @@
 
 ## Goal
 
-Cut post-`ci-diet` CI runner-hours, `public-async` queue waits, GitHub Actions cache quota pressure, and merge-queue tail latency across `prove.yml`, `release.yml`, `check.yml`, `queue-build.yml`, `build.yml`, `sanitizers.yml`, `lints.yml`, `miri.yml`, `nanoda.yml`, `nix-cache.yml`, `site-deploy.yml`, and `x86-cpu.yml` without weakening verification soundness, test coverage, or `ci.md` runner trust boundaries.
+Cut post-`ci-diet` CI runner-hours, `public-async` queue waits, GitHub Actions cache quota pressure, local Rust/asm inner-loop rebuilds, and merge-queue tail latency across `prove.yml`, `release.yml`, `check.yml`, `queue-build.yml`, `build.yml`, `sanitizers.yml`, `lints.yml`, `miri.yml`, `nanoda.yml`, `nix-cache.yml`, `site-deploy.yml`, `x86-cpu.yml`, `quest.toml`, `admin/test-scope.toml`, `admin/regenerate`, `justfile`, `sh/dispatch.sh`, and `rind/src/low/mod.rs` without weakening verification soundness, test coverage, or `ci.md` runner trust boundaries.
 
-Non-goals: duplicating `quest/m0/ci-diet/*`, `quest/m0/proof-speed/*`, or [release-checks-speed](/quest/m4/release-checks-speed.md); moving untrusted PR or fork code onto self-hosted runners or trusted write caches; editing other repositories (`kixel-ai/dotfiles#1443` and `kixel-ai/quest#2466` track upstream allowlist and per-crate Cargo task-cache changes).
+Non-goals: duplicating `quest/m0/ci-diet/*` or `quest/m0/proof-speed/*`; moving untrusted PR or fork code onto self-hosted runners or trusted write caches; editing other repositories (`kixel-ai/quest#2466` tracks per-crate Cargo task-cache changes).
 
 ## Plan
 
-Most quests in this group are independent and can land in parallel, with one ordering guard: `route-arm64-and-nanoda-to-async` waits on [kixel-ai/dotfiles#1443](https://github.com/kixel-ai/dotfiles/issues/1443) for the runner-group allowlists.
+Most quests in this group are independent and can land in parallel.
 
 ## Related
 
