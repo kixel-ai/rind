@@ -2675,7 +2675,7 @@ build_aarch64_asm() {
 # lists, as `rind-asm` prints its programs.
 rind_listing() {
     local dir=$out/rind-isa kind a b c n=0 rodata obj sym arch section size secsize off type target base callee
-    local func table offset addend
+    local func table offset addend unit
     local -A statics=() targets=() direct=()
     # x86_64 ELF relocations can name a section shared by multiple
     # statics. Look up the symbol each instruction expects in that section.
@@ -2740,10 +2740,12 @@ rind_listing() {
             fi
             relocations "$obj" "$section" | while read -r off type target; do
                 base=${target%%[-+]0x*} rodata=
-                if [[ $type == R_X86_64_PLT32 || $type == R_AARCH64_CALL26 ]]; then
+                if [[ $type == R_X86_64_PLT32 || $type == R_AARCH64_CALL26 || $arch == aarch64 && $base == _R* && -z ${direct[$a,$base]:-} ]]; then
                     # A call of a local function may name its section, which holds it alone.
-                    callee=$(awk -F '\t' -v s="${base#.text.}" '$2 == s { print $3 }' "$(rind_index "$arch")")
-                    if [[ -z $callee || $(wc -l <<<"$callee") != 1 ]]; then
+                    # An indirect call loads its function's address instead.
+                    IFS=$'\t' read -r unit _ callee < <(awk -F '\t' -v s="${base#.text.}" '
+                        $2 == s { n++; row = $0 } END { if (n == 1) print row }' "$(rind_index "$arch")") || true
+                    if [[ -z $callee || $(symbol_bounds "$unit" "${base#.text.}") != .text* ]]; then
                         echo "admin/prove: $a calls $target, which is not one function rind defines" >&2
                         exit 1
                     fi
@@ -5261,6 +5263,7 @@ translating extract_family aarch64 Aarch64 MlKem "${mlkem[@]}" \
     --opaque crate::low::aarch64::mlkem::mlkem_rej_uniform_vartime \
     --include crate::low::aarch64::mlkem768_vg::Encaps \
     --include 'crate::low::aarch64::mlkem768_vg::_::check' \
+    --include 'crate::low::aarch64::mlkem768_vg::_::encaps' \
     --start-from crate::low::aarch64::mlkem768_vg::Encaps::check \
     --start-from crate::low::aarch64::mlkem768_vg::Encaps::check_ek \
     --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps
@@ -6175,7 +6178,10 @@ for dir in Aarch64 Portable Armv7; do
     files=("${mlkem_copies[@]}")
     edits=()
     case $dir in
-        Aarch64) files+=(XWingApi MlKemKeygenRow HpkeConstructors HpkePanicFree) ;;
+        Aarch64)
+            files+=(XWingApi MlKemKeygenRow HpkeConstructors HpkePanicFree)
+            edits+=(-e 's/with vg_mlkem768_\(check_ek\|encaps\)_spec vg/with (encaps_runs hvc).\1 vg/')
+            ;;
         Portable)
             files+=(XWingApi)
             edits+=(-e 's/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g')

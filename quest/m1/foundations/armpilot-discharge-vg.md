@@ -68,8 +68,8 @@ its symbol with direct BLs.
   there until their instructions, PCs and data accesses are proven. This avoids
   trusting silent linker steps or proving every veneer template up front.
 
-Of the seven `vg*` rules, ChaCha20, ChaCha20-Poly1305, SHA-512, P-256, P-384 and RSA's
-take their calls from `CallDesc.callWith` over release words. `VgReleased.lean` has the
+Of the eight `vg*` rules, ChaCha20, ChaCha20-Poly1305, SHA-512, P-256, P-384, RSA and
+ML-KEM-768's take their calls from `CallDesc.callWith` over release words. `VgReleased.lean` has the
 kernel compare those words, their callees' and their tables with VG's programs, and
 `VgRelease.lean` carries VG's contracts onto them. PBKDF2's takes its call from `vgCall` in
 `VgCallLayout.lean`, which reads `CallDesc`'s description of the Rust call off the
@@ -81,24 +81,15 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 
 **Remains**
 
-102 published aarch64 theorems name our own modules (`ArmPilot.*`, `RindIsa.*`,
-`VerifiedGarbage.TCB.*`). 97 of them name only `ArmPilot`'s machine, which is `EL0`, `Step` and the
-decoder and instructions generated from Sail. The other 5 also name older models, by route 3. The
-routes:
+No published aarch64 theorem names an older model any more. Of our machine
+models, the published theorems now name only four `ArmPilot` modules: the decoder
+and instructions generated from Sail, and the hand-written `EL0` and `Step`,
+through the calling rules they rest on.
+https://github.com/kixel-ai/rind/issues/2689 is to prove them equal to Arm's
+specification.
 
-1. The statements of the calling rules not yet over release words reach them. A
-   theorem drops them only when every rule it rests on has moved. Only `vgpbkdf2` is
-   left, on which no published theorem rests. `ArmPilot` stays the model under
-   them, and https://github.com/kixel-ai/rind/issues/2689 is to prove it equal to
-   Arm's specification.
-2. A `bv_decide` certificate's axiom names the formula it refutes, which
-   `admin/lean_dependencies.py` counts as stated
-   (https://github.com/kixel-ai/rind/pull/2494). Restating a rule cannot remove
-   these; whether they should count is a separate, maintainer-approved change.
-3. ML-KEM-768's key check and encapsulation, and X-Wing's above them, rest on three axioms,
-   `vg_mlkem768_*_ffi`, which state VG's memory, signatures and specs. One rule over release words
-   replaces them, once an Arm model is chosen
-   (https://github.com/kixel-ai/rind/issues/2689).
+Only `vgpbkdf2`'s rule is not yet over release words, and no published theorem rests
+on it.
 
 No published theorem names our modules in a statement of its own any more: a
 VPAES key is what `VpaesKey::new` makes (`VpaesKeyIs.lean`), not a schedule in

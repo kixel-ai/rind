@@ -93,11 +93,15 @@ def low.generic.mlkem768_vg.KeyPair.decaps (k : low.generic.mlkem768_vg.KeyPair)
 opaque low.aarch64.mlkem768_vg.Encaps.check_ek
   : low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Result Bool
 
-opaque low.aarch64.mlkem768_vg.Encaps.encaps
-  :
-  low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Option (Array
-    Std.U8 32#usize) → Array Std.U8 32#usize → Result (Option ((Array
-    Std.U8 32#usize) × (Array Std.U8 1088#usize)))
+opaque low.aarch64.mlkem768_vg.Encaps.call_encaps
+  : low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Array Std.U8 32#usize →
+    Array Std.U8 32#usize → Array Std.U8 1088#usize →
+    Result (Std.U32 × Array Std.U8 32#usize × Array Std.U8 1088#usize)
+
+opaque low.aarch64.mlkem768_vg.Encaps.call_encaps_h
+  : low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Array Std.U8 32#usize →
+    Array Std.U8 32#usize → Array Std.U8 32#usize → Array Std.U8 1088#usize →
+    Result (Std.U32 × Array Std.U8 32#usize × Array Std.U8 1088#usize)
 
 /-- Whether ML-KEM-768's key generation interleaves its matrix sampling with
 its noise and public-key hash, a check of the CPU that reads no input,
