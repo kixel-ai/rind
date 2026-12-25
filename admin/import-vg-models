@@ -299,9 +299,6 @@ def internal_roots():
         ("x86_64", "vg_rsa_private_crt_precomputed_ifma512"):
             (crt, f"{crt}.variant512", "P", "VG.Proof.Bignum.X86_64.crtContractP.clearN 2"),
         ("aarch64", "vg_sha512_compress_sha512"): (sha + "Backend", f"{sha}.backend", "", None),
-        # A theorem rather than a variant, so there is no name to compare.
-        ("x86_64", "vg_aes_expand_key_scratch_aesni"):
-            ("Proof.Aes.X86_64.AesNi.ExpandKey", "Proof.Aes.X86_64.AesNi.Key.expandKey3_verified", None, None),
     }
 
 
@@ -347,10 +344,8 @@ def proof_roots():
             if (arch, symbol) in internals:
                 module, backend, suffix, contract = internals.pop((arch, symbol))
                 variant = "VG." + backend
-                body = "\n" if suffix is None else f'\nexample : {variant}.name{suffix} = "{symbol}" := rfl\n'
-                if suffix is None:
-                    term = f"rind.vg.ofVerified {variant} rfl"
-                elif contract:
+                body = f'\nexample : {variant}.name{suffix} = "{symbol}" := rfl\n'
+                if contract:
                     term = (f"⟨{variant}.code{suffix}, {contract}, rfl,\n"
                             f"   {variant}.ok{suffix}, {variant}.ct{suffix}⟩")
                 else:

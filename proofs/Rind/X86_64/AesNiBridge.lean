@@ -6,12 +6,13 @@ public import Rind.X86_64.HashBlocksBridge
 @[expose] public section
 
 /-!
-# AES-NI's single blocks and inverse schedules as Rust calls them
+# AES-NI's single blocks and key schedules as Rust calls them
 
 The generic call rule gives each block's proof its entry state and turns the
 final memory into what Rust reads: `aes*_encrypt` is the cipher under the
 round keys Rust passes, `aes*_decrypt` the equivalent inverse cipher under
-the same keys reversed, and `aes*_invert` writes those keys.
+the same keys reversed, and `aes*_invert` writes those keys. `aes*_expand`
+writes the key's round keys.
 -/
 
 open Aeneas Aeneas.Std Result VG rind.vale rind.simd rind.abi rind.x86_64.sysv
@@ -42,6 +43,15 @@ def invertDesc {N : Usize} (small : N.val ≤ 15) (out rk : Std.Array (Std.Array
     CallDesc (Std.Array (Std.Array U8 16#usize) N) where
   args := [(.rdi, .refMut (bytes out)), (.rsi, .ref (bytes rk))]
   clobbers := []
+  low := true
+  fits := by simp [Arg.room]; omega
+  onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes])
+
+/-- What the three key schedules pass. -/
+def expandDesc {L : Usize} (small : L.val ≤ 32) (out : Std.Array (Std.Array U8 16#usize) 15#usize)
+    (key : Std.Array U8 L) : CallDesc (Std.Array (Std.Array U8 16#usize) 15#usize) where
+  args := [(.rdx, .refMut (bytes out)), (.rdi, .ref (bytes key))]
+  clobbers := [.rax]
   low := true
   fits := by simp [Arg.room]; omega
   onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes])
@@ -149,6 +159,44 @@ theorem invert_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N.val �
       · subst final; simp [first]
       · simp [first, final]
 
+theorem expand_call (alg : Algorithm) {L : Usize} (hL : L.val = 4 * nk alg) (small : L.val ≤ 32)
+    {out : Std.Array (Std.Array U8 16#usize) 15#usize} {key : Std.Array U8 L}
+    {rust : Result (Std.Array (Std.Array U8 16#usize) 15#usize)}
+    (sound : Sound (CallDesc.call rust (expand alg) (expandDesc small out key))) :
+    rust ⦃ r => ∀ i ≤ nr alg,
+      (r.val.map decodeKeyBlock)[i]! = (keyToRoundKeys alg (seqNat8ToSeqNat32LE (spec.bvs key.val)))[i]! ⦄ := by
+  refine sound _ fun s ⟨⟨regs, _, _⟩, _, rd, wr⟩ => ?_
+  simp only [expandDesc, List.forall_mem_cons, Arg.At] at regs
+  obtain ⟨-, ⟨held, -⟩, -⟩ := regs
+  have size : (bytes key).length = 4 * nk alg := by simp [bytes_length, size_array, size_u8, hL]
+  have room (x : Std.Array (Std.Array U8 16#usize) 15#usize) : (bytes x).length = 240 := by
+    simp [bytes_length, size_array, size_u8]
+  have pre : ExpandPre alg s := by
+    refine ⟨?_, ?_⟩
+    · rw [rd]
+      simp only [expandDesc, refs, List.filterMap_cons, List.filterMap_nil, size] <;> rfl
+    · rw [wr]
+      simp only [expandDesc, refMuts, List.filterMap_cons, List.filterMap_nil, room] <;> rfl
+  obtain ⟨t, u, run, post⟩ := (expand_correct alg).1 s pre
+  refine ⟨t, u, run, ⟨fun r hr => post.gpr r fun h => ?_, nofun, fun _ => ?_, fun _ => ?_, ?_, ?_⟩, fun r hr => ?_⟩
+  · subst h; simp [expandDesc] at hr
+  · exact congrArg (fun r => (r.1, r.2.1)) post.rest
+  · exact congrArg (·.2.2.2) post.rest
+  · exact congrArg (·.2.2.1) post.rest
+  · intro a ha
+    exact post.mem a fun w hw => ha w (by
+      simp only [List.mem_singleton] at hw
+      subst hw
+      simp [expandDesc, Operands.owned, refMuts, room])
+  · change bytes r = memoryBytes u.vg.mem (s.vg.gpr .rdx) _ ++ [] at hr
+    rw [List.append_nil] at hr
+    intro i hi
+    have most : nr alg ≤ 14 := by cases alg <;> decide
+    have mine : i < r.val.length := by simp; omega
+    have read : memoryBytes s.vg.mem (s.vg.gpr .rdi) (4 * nk alg) = spec.bvs key.val := by
+      rw [← size]; exact held.trans (flatMap_u8 key.val)
+    rw [getElem!_pos _ i (by simpa using mine), List.getElem_map, ← row_of hr.symm mine, post.out i hi, read]
+
 /-! ## FIPS 197's ciphers -/
 
 theorem rounds_foldl (step : BitVec 128 → BitVec 128 → BitVec 128) (l : List (BitVec 128)) (x : BitVec 128) :
@@ -181,7 +229,7 @@ theorem inverse_cipher_eq (alg : Algorithm) (l : List (BitVec 128)) (hl : l.leng
   rw [rounds_foldl _ _ _ _ (by omega), eqInvRounds_foldl _ _ _ (by omega),
     Nat.sub_add_cancel pos, first, final, middle]
 
-/-! ## The nine functions -/
+/-! ## The twelve functions -/
 
 variable (out b : Std.Array U8 16#usize)
 
@@ -250,5 +298,22 @@ theorem aes256_invert_spec (inverse rk : Std.Array (Std.Array U8 16#usize) 15#us
   WP.spec_mono (invert_call (n := 14) rfl (by decide) (invert_correct (.inr (.inr rfl))).1
     (sysv_x86_64_call.aesni (.aes256Invert inverse rk)))
     fun r h => invKeys_reverse .AES_256 _ _ (length r rfl) fun i hi => h i (Nat.le_of_lt_succ hi)
+
+variable (schedule : Std.Array (Std.Array U8 16#usize) 15#usize)
+
+theorem aes128_expand_spec (key : Std.Array U8 16#usize) :
+    low.x86_64.aes.aes128_expand schedule key ⦃ r => ∀ i ≤ nr .AES_128,
+      (r.val.map decodeKeyBlock)[i]! = (keyToRoundKeys .AES_128 (seqNat8ToSeqNat32LE (spec.bvs key.val)))[i]! ⦄ :=
+  expand_call .AES_128 rfl (by decide) (sysv_x86_64_call.aesni (.aes128Expand schedule key))
+
+theorem aes192_expand_spec (key : Std.Array U8 24#usize) :
+    low.x86_64.aes.aes192_expand schedule key ⦃ r => ∀ i ≤ nr .AES_192,
+      (r.val.map decodeKeyBlock)[i]! = (keyToRoundKeys .AES_192 (seqNat8ToSeqNat32LE (spec.bvs key.val)))[i]! ⦄ :=
+  expand_call .AES_192 rfl (by decide) (sysv_x86_64_call.aesni (.aes192Expand schedule key))
+
+theorem aes256_expand_spec (key : Std.Array U8 32#usize) :
+    low.x86_64.aes.aes256_expand schedule key ⦃ r => ∀ i ≤ nr .AES_256,
+      (r.val.map decodeKeyBlock)[i]! = (keyToRoundKeys .AES_256 (seqNat8ToSeqNat32LE (spec.bvs key.val)))[i]! ⦄ :=
+  expand_call .AES_256 rfl (by decide) (sysv_x86_64_call.aesni (.aes256Expand schedule key))
 
 end rind.x86_64.aesNi

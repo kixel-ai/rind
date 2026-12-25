@@ -417,6 +417,14 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   Copyright (c) Individual contributors.
   License: Apache-2.0 OR BSD-3-Clause.
 
+  What: the instructions of aes128_expand, aes192_expand and aes256_expand
+  in rind/src/low/x86_64/aes.rs and of their Lean programs in
+  proofs/verified-garbage/RindIsa/X86_64/AesNi.lean, taken from its x86_64
+  AES key schedule with AES-NI, vg_aes_expand_key_scratch_aesni, at the
+  same commit.
+  Copyright (c) Individual contributors.
+  License: Apache-2.0 OR BSD-3-Clause.
+
   What: the Lean ISA models, specifications, implementations and proofs
   under proofs/verified-garbage/VerifiedGarbage from the same commit.
   admin/import-vg-models applies rind's BTR correction and taint proof,

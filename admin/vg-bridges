@@ -24,14 +24,6 @@ def signature(text):
     return re.sub(r"\s+", "", text).replace(",)", ")")
 
 
-# VG declares a function only its own code calls with no parameters, though its
-# proof gives it a contract. rind's caller gives the declaration the contract's
-# type, and the function that writes the bridge checks that call.
-INTERNAL = {
-    "vg_aes_expand_key_scratch_aesni": "(key: *const u8, key_len: usize, schedule: *mut [u8; 240])",  # aes_key
-}
-
-
 def contracts(lines):
     """Check the printer index and every typed Rust declaration, including VEX."""
     roots = runpy.run_path(str(ROOT / "admin/import-vg"))["ROOTS"]
@@ -51,11 +43,7 @@ def contracts(lines):
             file = LOW / arch / directory / f"{symbol}.rs"
             abi = "sysv64" if arch == "x86_64" else "C"
             decl = re.search(rf'pub\(crate\) unsafe extern "{abi}" fn {symbol}([^{{]+){{', file.read_text())
-            declared = row["rust"]
-            if symbol in INTERNAL:
-                require(signature(row["rust"]) == signature(INTERNAL[symbol]), f"changed contract signature of {name}")
-                declared = "()"
-            require(decl and signature(decl[1]) == signature(declared), f"ABI mismatch for {name}")
+            require(decl and signature(decl[1]) == signature(row["rust"]), f"ABI mismatch for {name}")
         result[arch, short] = row
     require(not expected, f"missing sources: {sorted(expected)}")
     return result
@@ -282,8 +270,7 @@ def linked_modules(arch):
                     "Rind.Aarch64.Rsa.AssemblyExternal", "VerifiedGarbage.Impl.Rsa.AArch64.Fn",
                     "Rind.Program", "VerifiedGarbage.TCB.Registration", "Cosim.ProgsAArch64")
     else:
-        modules += ("Rind.X86_64.AesOps.AssemblyExternal", "VerifiedGarbage.Impl.Aes.X86_64.AesNi",
-                    "VerifiedGarbage.Impl.Poly1305.X86_64.Fn", "Rind.CallDesc", "Rind.Exec.Sha2", "Rind.Program", "Rind.X86_64.FunsExternal",
+        modules += ("VerifiedGarbage.Impl.Poly1305.X86_64.Fn", "Rind.CallDesc", "Rind.Exec.Sha2", "Rind.Program", "Rind.X86_64.FunsExternal",
                     "Cosim.ProgsX86_64Roots")
     return modules
 
@@ -771,8 +758,7 @@ def interface_roots():
     roots = [f"Rind.{target}.{module}" for target in ARCH.values()
              for module in ("Abi", "Generated.VgChaCha20Poly1305", "Generated.VgChaCha20")]
     return [*roots, "Rind.Aarch64.Generated.VgRsa", "Rind.Aarch64.Generated.VgPbkdf2",
-            "Rind.X86_64.Generated.VgPoly1305", "Rind.X86_64.Generated.VgHmac",
-            "Rind.X86_64.Generated.VgAesKey"]
+            "Rind.X86_64.Generated.VgPoly1305", "Rind.X86_64.Generated.VgHmac"]
 
 
 def source_imports(root, proofs=ROOT / "proofs"):
@@ -1349,83 +1335,6 @@ theorem {sym}_ffi (run : {prefix}_exec) {binders}
         text += f"  {method} : {prefix}_exec\n"
     audit = audit_module("x86_64", "Poly1305", "PolyRuns", evidence)
     return text + "\nend rind.x86_64\n", audit, linkage, constructors
-
-
-def aes_key(rows):
-    """AES-NI's key schedule on x86_64: `aes::expand` passes the key and its
-    length, and the whole 240-byte schedule to write."""
-    sym, name = "vg_aes_expand_key_scratch_aesni", "aes_expand_key"
-    row = rows["x86_64", sym]
-    source = (LOW / "x86_64/aes.rs").read_text()
-    params, body = source.split("fn expand(", 1)[1].split("{", 1)
-    body = re.sub(r"//[^\n]*", "", body.split("\n}", 1)[0])
-    require(signature(params) == signature("schedule: &mut [[u8; 16]; 15], key: &[u8], _: HaveAesHardware)"),
-            "changed signature of expand")
-    expected = ('assert!(matches!(key.len(), 16 | 24 | 32), "callers check the AES key length");'
-                'unsafe { let expand_key: unsafe extern "sysv64" fn(*const u8, usize, *mut [[u8; 16]; 15]) ='
-                f'core::mem::transmute({sym} as unsafe extern "sysv64" fn());'
-                'asm_call!(unsafe extern "sysv64" expand_key(key.as_ptr(), key.len(), schedule)); }')
-    # rustfmt ends the assertion's arguments with a comma.
-    require(signature(body).replace('",)', '")') == signature(expected), f"changed call to {sym}")
-    require(row["sig"] == "VG.Spec.Aes.expandKeySig" and row["pre"] == "VG.Spec.Aes.expandKeyPre 64" and
-            row["post"] == "VG.Spec.Aes.expandKeyPost 64", f"wrong contract for {sym}")
-    contract = "leakage.aesExpandKeyContract VG.X86_64.abi"
-    binders = "(schedule : Std.Array (Std.Array U8 16#usize) 15#usize) (key : Slice U8) (t : low.x86_64.cpu.HaveAesHardware)"
-    linkage = f"""
--- {row['source']}
-def {name}_code : VG.Prog VG.X86_64.isa := VG.Impl.Aes.X86_64.AesNi.expandKey
-
-def {name}_call {binders} :
-    abi.Call VG.X86_64.isa (Std.Array (Std.Array U8 16#usize) 15#usize) where
-  rust := low.x86_64.aes.expand schedule key t
-  code := {name}_code
-  entry := fun s => ({contract}).pre s ∧ (s.gpr .rsi).toNat = key.length ∧
-    memoryBytes s.mem (s.gpr .rdi) key.length = key.val.map (·.bv)
-  frame := VG.X86_64.abiPreserved
-  output := fun s u r => memoryBytes u.mem (s.gpr .rdx) 240 = abi.bytes r
-"""
-    constructors = [f"""  | expand {binders}
-      (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32) : VgAesKeyLinked ({name}_call schedule key t)"""]
-    text = f"""module
-{HEADER}
-public import Rind.X86_64.Generated.VgLinked
-public import VerifiedGarbage.Spec.Aes.Contract
-@[expose] public section
-
-open Aeneas Aeneas.Std Result
-namespace rind.x86_64
-
-example : leakage.aesExpandKeySig = VG.Spec.Aes.expandKeySig := rfl
-example : VG.X86_64.abi.args ((leakage.aesExpandKeySig.words 64).map (·.bits 64)) =
-    some (fun s => [s.gpr .rdi, s.gpr .rsi, s.gpr .rdx]) := rfl
-
-def {name}_post : {row['sig']}.Post 64 := {row['post']}
-
-def {name}_exec : Prop :=
-  ∀ s, ({contract}).pre s → ∃ tr u,
-    VG.Exec VG.X86_64.isa {name}_code s tr u ∧ VG.X86_64.abiPreserved s u ∧
-    (VG.Spec.Aes.expandKeyContract VG.X86_64.abi).post s u
-
-theorem {sym}_ffi (run : {name}_exec) {binders}
-    (call : abi.Sound ({name}_call schedule key t)) :
-    low.x86_64.aes.expand schedule key t ⦃ r =>
-      ∃ (k p : VG.Addr) (m m' : VG.Mem) (n : BitVec 64),
-        n.toNat = key.length ∧ memoryBytes m k key.length = key.val.map (·.bv) ∧
-        memoryBytes m' p 240 = abi.bytes r ∧ {name}_post k n p m m' 0 ⦄ := by
-  refine call _ ?_
-  rintro s ⟨hp, hn, hk⟩
-  obtain ⟨tr, u, e, frame, post⟩ := run s hp
-  exact ⟨tr, u, e, frame, fun r hr => ⟨_, _, _, _, _, hn, hk, hr, post⟩⟩
-
-structure AesKeyRuns : Prop where
-  expand : {name}_exec
-
-end rind.x86_64
-"""
-    audit = audit_module("x86_64", "AesKey", "AesKeyRuns", [("expand", name, row["source"])])
-    # An internal routine has no artifact of its own.
-    audit = audit.replace("Rind.VgAudit.Artifacts.AesKey.X86_64", "Rind.VgAudit.Proof.Aes.X86_64.AesNi.ExpandKey")
-    return text, audit, linkage, constructors
 
 
 def common(rows, arch, symbols, name, needs_pre=False):
@@ -2353,13 +2262,13 @@ def check_sources(path, arch, rows):
             continue
         if path.stem == "VgLinked" and module in linked_modules(arch):
             continue
-        if path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgPoly1305", "VgHmac", "VgAesKey") and module == f"Rind.{ARCH[arch]}.Generated.VgLinked":
+        if path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgPoly1305", "VgHmac") and module == f"Rind.{ARCH[arch]}.Generated.VgLinked":
             continue
         require(re.fullmatch(rf"Rind\.{ARCH[arch]}\.(?:(?:Aes|AesOps|ChaCha20|MlKem|Rsa)\.)?(?:Funs(?:External)?|AssemblyExternal)"
                              r"|VerifiedGarbage\.Spec\.\w[\w.]*|VerifiedGarbage\.Proof\.Sha512\.Spec", module),
                 f"proof import in {path}: {module}")
     # These callers are compared to their complete Rust bodies during rendering.
-    if path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgCurvePrograms", "VgLinked", "VgPbkdf2", "VgSha512", "VgPoly1305", "VgAesKey"):
+    if path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgCurvePrograms", "VgLinked", "VgPbkdf2", "VgSha512", "VgPoly1305"):
         return
     models = [path.stem]
     if path.stem == "VgCurve25519":
@@ -2429,10 +2338,6 @@ if __name__ == "__main__":
             audits.append(("VgHmacAudit", hmac_audit()))
             families.append(("VgPoly1305", extra_linkage, extra_constructors))
             families.append(("VgHmac", *hmac_linkage(rows)))
-            key, key_audit, key_linkage, key_constructors = aes_key(rows)
-            (out / "VgAesKey.lean").write_text(key)
-            audits.append(("VgAesKeyAudit", key_audit))
-            families.append(("VgAesKey", key_linkage, key_constructors))
         if arch == "aarch64":
             families.append(("VgRsa", *rsa_linkage()))
             families.append(("VgPbkdf2", *pbkdf2_linkage(rows)))

@@ -23,8 +23,6 @@ pub(crate) mod vg_aes_ctr32_vaes;
 #[rustfmt::skip]
 pub(crate) mod vg_aes_ctr_vaes;
 #[rustfmt::skip]
-pub(crate) mod vg_aes_expand_key_scratch_aesni;
-#[rustfmt::skip]
 pub(crate) mod vg_aes_gcm_bounded_seal_avx512;
 #[rustfmt::skip]
 pub(crate) mod vg_aes_gcm_decrypt_blocks_prepared_vaes_vpclmul_avx512;

@@ -2,15 +2,17 @@ module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Abi
 public import Rind.Aes
+public import Rind.MemoryBytes
 public import Rind.X86_64.HashBlocksLayout
 @[expose] public section
 
 /-!
-# What Rust hands `aes*_encrypt`, `aes*_decrypt` and `aes*_invert`
+# What Rust hands `aes*_encrypt`, `aes*_decrypt`, `aes*_invert` and `aes*_expand`
 
 The single blocks take the block in RAX and RCX, and `n + 1` round keys at
 RDX, and write 16 bytes at RDI. The inverse schedules take the round keys at
-RSI, and write as many at RDI. `AesNi` proves the blocks against these terms,
+RSI, and write as many at RDI. The key schedules take the key at RDI, and
+write 240 bytes at RDX, the round keys first. `AesNi` proves the blocks against these terms,
 and `AesNiBridge` finds them in the buffers Rust passes.
 -/
 
@@ -62,5 +64,18 @@ structure InvertPost (n : Nat) (s u : S) : Prop where
   rest : hashBlocks.rest u = hashBlocks.rest s
   mem : abi.Outside [⟨s.vg.gpr .rdi, 16 * (n + 1)⟩] s.vg.mem u.vg.mem
   out : ∀ i ≤ n, row u.vg.mem (s.vg.gpr .rdi) i = inverse n (row s.vg.mem (s.vg.gpr .rsi)) i
+
+/-- Rust's entry to a key schedule: the key shared at RDI, and 240 exclusive bytes at RDX. -/
+structure ExpandPre (alg : Algorithm) (s : S) : Prop where
+  rd : s.vg.rd = [⟨s.vg.gpr .rdi, 4 * nk alg⟩]
+  wr : s.vg.wr = [⟨s.vg.gpr .rdx, 240⟩]
+
+/-- The bytes at RDX start with FIPS 197's round keys for the key at RDI. -/
+structure ExpandPost (alg : Algorithm) (s u : S) : Prop where
+  gpr : ∀ r, r ≠ Reg.rax → u.vg.gpr r = s.vg.gpr r
+  rest : hashBlocks.rest u = hashBlocks.rest s
+  mem : abi.Outside [⟨s.vg.gpr .rdx, 240⟩] s.vg.mem u.vg.mem
+  out : ∀ i ≤ nr alg, row u.vg.mem (s.vg.gpr .rdx) i =
+    (keyToRoundKeys alg (seqNat8ToSeqNat32LE (memoryBytes s.vg.mem (s.vg.gpr .rdi) (4 * nk alg))))[i]!
 
 end rind.x86_64.aesNi

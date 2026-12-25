@@ -46,10 +46,12 @@ use intrinsics, modelled in `GhashModel.lean`. The blocks have no Kraken
 grounding, since Kraken has no PCLMULQDQ.
 
 Slice 4 is the AES-NI kernels in `aes.rs` and `aes_gcm.rs`. Its first part has
-landed: verified-garbage's `vg_aes_expand_key_scratch_aesni` expands every key,
-and nine assembly blocks in `aes.rs` run one block each way and invert a key
-schedule, so `AesKey.lean` no longer rests on `Simd.lean`. The CTR in `short`
-and `by8` is left, which takes the AES state in intrinsics. It retires `AesGcmModel.lean`'s `shortCtr`, `by8_loop` and
+landed: twelve assembly blocks in `aes.rs` expand a key, run one block each way
+and invert a key schedule, so `AesKey.lean` no longer rests on `Simd.lean`. The
+key schedules are verified-garbage's instructions, whose proof `AesNi.lean`
+reuses, in rind's own programs, so `expand_spec` states nothing about
+verified-garbage's. The CTR in `short` and `by8` is left, which takes the AES
+state in intrinsics. It retires `AesGcmModel.lean`'s `shortCtr`, `by8_loop` and
 `Counter`. Have `by8` take turns between the two blocks in groups, as
 `composed` does, if messages past L2 matter. The AVX-512 kernels
 (`_cipher_avx512`, `by16`, `_mul_tail`), which only short and mid-length

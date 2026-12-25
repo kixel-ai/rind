@@ -6,8 +6,6 @@ public import Rind.Leakage
 public import VerifiedGarbage.TCB.X86_64.Target
 public import VerifiedGarbage.Impl.ChaCha20Poly1305.X86_64.Fn
 public import VerifiedGarbage.Impl.ChaCha20.X86_64.Fn
-public import Rind.X86_64.AesOps.AssemblyExternal
-public import VerifiedGarbage.Impl.Aes.X86_64.AesNi
 public import VerifiedGarbage.Impl.Poly1305.X86_64.Fn
 public import Rind.CallDesc
 public import Rind.Exec.Sha2
@@ -179,18 +177,6 @@ noncomputable def vg_hmac_sha512_init_avx512_call (t : low.x86_64.cpu.HaveFp16Fo
   output := fun s u r => memoryBytes u.mem (s.gpr .rdi) 192 = abi.bytes r.1 ∧
     memoryBytes u.mem (s.gpr .rsi) 192 = abi.bytes r.2
 
--- rind.vg.x86_64.vg_aes_expand_key_scratch_aesni
-def aes_expand_key_code : VG.Prog VG.X86_64.isa := VG.Impl.Aes.X86_64.AesNi.expandKey
-
-def aes_expand_key_call (schedule : Std.Array (Std.Array U8 16#usize) 15#usize) (key : Slice U8) (t : low.x86_64.cpu.HaveAesHardware) :
-    abi.Call VG.X86_64.isa (Std.Array (Std.Array U8 16#usize) 15#usize) where
-  rust := low.x86_64.aes.expand schedule key t
-  code := aes_expand_key_code
-  entry := fun s => (leakage.aesExpandKeyContract VG.X86_64.abi).pre s ∧ (s.gpr .rsi).toNat = key.length ∧
-    memoryBytes s.mem (s.gpr .rdi) key.length = key.val.map (·.bv)
-  frame := VG.X86_64.abiPreserved
-  output := fun s u r => memoryBytes u.mem (s.gpr .rdx) 240 = abi.bytes r
-
 inductive VgChaCha20Poly1305Linked : {α : Type} → abi.Call VG.X86_64.isa α → Prop where
   | seal_ifma (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
@@ -226,9 +212,5 @@ inductive VgHmacLinked : {α : Type} → abi.Call VG.X86_64.isa α → Prop wher
       (hk : key.length < 2 ^ 63) : VgHmacLinked (vg_hmac_sha384_init_avx512_call t inner outer key)
   | sha512 (t : low.x86_64.cpu.HaveFp16ForVgHmac) (inner outer : HmacState) (key : Slice U8)
       (hk : key.length < 2 ^ 63) : VgHmacLinked (vg_hmac_sha512_init_avx512_call t inner outer key)
-
-inductive VgAesKeyLinked : {α : Type} → abi.Call VG.X86_64.isa α → Prop where
-  | expand (schedule : Std.Array (Std.Array U8 16#usize) 15#usize) (key : Slice U8) (t : low.x86_64.cpu.HaveAesHardware)
-      (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32) : VgAesKeyLinked (aes_expand_key_call schedule key t)
 
 end rind.x86_64
