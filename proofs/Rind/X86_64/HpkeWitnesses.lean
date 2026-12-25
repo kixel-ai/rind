@@ -430,33 +430,51 @@ theorem xwingKeys (h : Runs) (h3 : RunsSha3) (hc : ∃ o, CurveIfma o)
     -- BEGIN x86_64
     (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
     -- END x86_64
+    /- BEGIN aarch64
+    (hvg : RunsMlKemVg 3)
+    END aarch64 -/
     : hypotheses_of% constructors.xwing_keys_panic_free := by
   obtain ⟨o, _, _, hkc, hv, hi, _, _⟩ := xwingApi.fromSeed h h3 hc
     -- BEGIN x86_64
     hk he
     -- END x86_64
+    /- BEGIN aarch64
+    hvg
+    END aarch64 -/
   exact ⟨wing, emptyBytes, o, h, h3, hi, hkc, hv, rfl, trivial⟩
 
 theorem derive_xwing_result (h : Runs) (h3 : RunsSha3) (hc : ∃ o, CurveIfma o)
     -- BEGIN x86_64
     (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
     -- END x86_64
+    /- BEGIN aarch64
+    (hvg : RunsMlKemVg 3)
+    END aarch64 -/
     : hypotheses_of% constructors.derive_xwing_result := by
   obtain ⟨o, _, _, hkc, hv, hi, _, _⟩ := xwingApi.fromSeed h h3 hc
     -- BEGIN x86_64
     hk he
     -- END x86_64
+    /- BEGIN aarch64
+    hvg
+    END aarch64 -/
   exact ⟨wing, emptyBytes, o, h, h3, hi, hkc, hv, rfl, rfl, trivial⟩
 
 theorem xwing_encap_result (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma)
     -- BEGIN x86_64
     (ha : NoAvxIfma) (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
     -- END x86_64
+    /- BEGIN aarch64
+    (hvg : RunsMlKemVg 3)
+    END aarch64 -/
     (hf : getrandom.Returns 64#usize) : hypotheses_of% constructors.xwing_encap_result := by
   obtain ⟨o, _, _, hl, hv, ek, pk, hpk, r, out, hout, hr, _⟩ := xwingApi.encapsulate h h3 hc
     -- BEGIN x86_64
     ha hk he
     -- END x86_64
+    /- BEGIN aarch64
+    hvg
+    END aarch64 -/
     hf
   exact ⟨o, wing, h, h3, hl, hv, ek, pk, ⟨hpk.1, hpk.2.1, hpk.2.2.1⟩, r, out, hout, hr, trivial⟩
 
@@ -464,11 +482,17 @@ theorem xwing_decap (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma)
     -- BEGIN x86_64
     (ha : NoAvxIfma) (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
     -- END x86_64
+    /- BEGIN aarch64
+    (hvg : RunsMlKemVg 3)
+    END aarch64 -/
     : hypotheses_of% constructors.xwing_decap := by
   obtain ⟨o, _, _, hkc, hl, key, seed, hd, _, _⟩ := xwingApi.decapsulate h h3 hc
     -- BEGIN x86_64
     ha hk he
     -- END x86_64
+    /- BEGIN aarch64
+    hvg
+    END aarch64 -/
   exact ⟨(Array.repeat 1120#usize 0#u8).to_slice, o, h, h3, hl, hkc, key,
     ⟨wing, .XWing key.public⟩, seed, hd, zeros_length 1120#usize, trivial⟩
 
@@ -476,11 +500,17 @@ theorem xwing_decap_panic_free (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma)
     -- BEGIN x86_64
     (ha : NoAvxIfma) (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
     -- END x86_64
+    /- BEGIN aarch64
+    (hvg : RunsMlKemVg 3)
+    END aarch64 -/
     : hypotheses_of% constructors.xwing_decap_panic_free := by
   obtain ⟨b, o, _, _, hl, hv, sk, pub, seed, hk, _⟩ := xwing_decap h h3 hc
     -- BEGIN x86_64
     ha hk he
     -- END x86_64
+    /- BEGIN aarch64
+    hvg
+    END aarch64 -/
   exact ⟨b, o, h, h3, hl, hv, sk, pub, seed, hk, trivial⟩
 
 -- These two wrappers inspect only the retained seed or the ciphertext length.

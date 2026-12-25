@@ -809,6 +809,48 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
     hypotheses_of% ecdsa_signing_scalar_panic_free :=
   witness.ecdsaSigningScalar h (runsP256 hv256) (runsP384 hv384) held
 
+private theorem discharge_witness_xwing_generate (h : Runs) (h3 : RunsSha3) (hc : ∃ o, CurveIfma o)
+    (hf : getrandom.Returns 32#usize) :
+    hypotheses_of% XWingApi.keygen := witness.xwingApi.generate h h3 hc (runsMlKemVg 3) hf
+
+private theorem discharge_witness_xwing_fromSeed (h : Runs) (h3 : RunsSha3) (hc : ∃ o, CurveIfma o) :
+    hypotheses_of% XWingApi.from_seed := witness.xwingApi.fromSeed h h3 hc (runsMlKemVg 3)
+
+private theorem discharge_witness_xwing_parse (h : Runs) (h3 : RunsSha3) :
+    hypotheses_of% XWingApi.parse_encapsulation_key := witness.xwingApi.parse h h3 (runsMlKemVg 3)
+
+private theorem discharge_witness_xwing_encapsulate (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma)
+    (hf : getrandom.Returns 64#usize) :
+    hypotheses_of% XWingApi.encapsulate := witness.xwingApi.encapsulate h h3 hc (runsMlKemVg 3) hf
+
+private theorem discharge_witness_xwing_decapsulate (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma) :
+    hypotheses_of% XWingApi.decapsulate := witness.xwingApi.decapsulate h h3 hc (runsMlKemVg 3)
+
+private theorem discharge_witness_hpke_xwingKeys (h : Runs) (h3 : RunsSha3) (hc : ∃ o, CurveIfma o) :
+    hypotheses_of% constructors.xwing_keys_panic_free := witness.hpke.xwingKeys h h3 hc (runsMlKemVg 3)
+
+private theorem discharge_witness_hpke_derive_xwing_result (h : Runs) (h3 : RunsSha3) (hc : ∃ o, CurveIfma o) :
+    hypotheses_of% constructors.derive_xwing_result := witness.hpke.derive_xwing_result h h3 hc (runsMlKemVg 3)
+
+private theorem discharge_witness_hpke_xwing_encap_result (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma)
+    (hf : getrandom.Returns 64#usize) :
+    hypotheses_of% constructors.xwing_encap_result := witness.hpke.xwing_encap_result h h3 hc (runsMlKemVg 3) hf
+
+private theorem discharge_witness_hpke_xwing_decap (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma) :
+    hypotheses_of% constructors.xwing_decap := witness.hpke.xwing_decap h h3 hc (runsMlKemVg 3)
+
+private theorem discharge_witness_hpke_xwing_decap_panic_free (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma) :
+    hypotheses_of% constructors.xwing_decap_panic_free := witness.hpke.xwing_decap_panic_free h h3 hc (runsMlKemVg 3)
+
+private theorem discharge_witness_mlkemParse (h3 : RunsSha3) :
+    hypotheses_of% MlKemKem.parse_mitigated_fips := witness.mlkemParse h3 (runsMlKemVg 3)
+
+private theorem discharge_witness_mlkemEncap (h3 : RunsSha3) :
+    hypotheses_of% MlKemKem.encaps_mitigated_fips := witness.mlkemEncap h3 (runsMlKemVg 3)
+
+private theorem discharge_witness_xwing_vgChecks (h3 : RunsSha3) :
+    hypotheses_of% XWingApi.vgEncapsChecks := witness.xwingApi.vgChecks h3 (runsMlKemVg 3)
+
 /-- info: rind.aarch64.witness.x25519Generate witnesses rind.aarch64.x25519_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
@@ -2143,7 +2185,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs (whitespace := lax) in
 #print axioms constructors.mlkem_keys_panic_free
 
-/-- info: rind.aarch64.witness.hpke.xwingKeys witnesses rind.aarch64.constructors.xwing_keys_panic_free; outside facts: [(∃ e,
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_xwingKeys witnesses rind.aarch64.constructors.xwing_keys_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2152,7 +2194,8 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
        ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t,
  ∃ o, low.aarch64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok o]; additional axioms: [rind.aarch64.aapcs64_call.vgmlkem] and bv_decide's -/
 #guard_msgs (whitespace := lax) in
-#bv_witness constructors.xwing_keys_panic_free using witness.hpke.xwingKeys with [rind.aarch64.aapcs64_call.vgmlkem]
+#bv_witness constructors.xwing_keys_panic_free using discharge_witness_hpke_xwingKeys with [
+    rind.aarch64.aapcs64_call.vgmlkem]
 /-- info: 'rind.aarch64.constructors.xwing_keys_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -2217,7 +2260,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
   sha3_keccak_f1600_spec_generated aapcs64_call.aes aapcs64_call.compare aapcs64_call.ghashneon
   aapcs64_call.ghashpmull aapcs64_call.sha1 aapcs64_call.sha256 aapcs64_call.vpaes
 
-/-- info: rind.aarch64.witness.hpke.xwing_decap_panic_free witnesses rind.aarch64.constructors.xwing_decap_panic_free; outside facts: [(∃
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_xwing_decap_panic_free witnesses rind.aarch64.constructors.xwing_decap_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2231,7 +2274,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  rind.aarch64.mlkem_tobytes_generated,
  rind.aarch64.mlkem_tomont_generated] and bv_decide's -/
 #guard_msgs (whitespace := lax) in
-#bv_witness constructors.xwing_decap_panic_free using witness.hpke.xwing_decap_panic_free with [
+#bv_witness constructors.xwing_decap_panic_free using discharge_witness_hpke_xwing_decap_panic_free with [
     rind.aarch64.aapcs64_call.vgmlkem,
   curve25519_x25519base_spec_generated,
   mlkem_tobytes_generated,
@@ -2467,7 +2510,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #print axioms constructors.derive_mlkem_result
 
-/-- info: rind.aarch64.witness.hpke.derive_xwing_result witnesses rind.aarch64.constructors.derive_xwing_result; outside facts: [(∃
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_derive_xwing_result witnesses rind.aarch64.constructors.derive_xwing_result; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2478,7 +2521,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
    low.aarch64.curve25519_ifma.Curve25519Ifma.check =
      Aeneas.Std.Result.ok o]; additional axioms: [rind.aarch64.aapcs64_call.vgmlkem] and bv_decide's -/
 #guard_msgs in
-#bv_witness constructors.derive_xwing_result using witness.hpke.derive_xwing_result with [
+#bv_witness constructors.derive_xwing_result using discharge_witness_hpke_derive_xwing_result with [
     rind.aarch64.aapcs64_call.vgmlkem]
 
 /-- info: 'rind.aarch64.constructors.derive_xwing_result' depends on axioms: [propext,
@@ -2604,7 +2647,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
   sha3_keccak4_f1600_spec_generated sha3_keccak_f1600_alt_spec_generated
   sha3_keccak_f1600_spec_generated aapcs64_call.compare
 
-/-- info: rind.aarch64.witness.hpke.xwing_encap_result witnesses rind.aarch64.constructors.xwing_encap_result; outside facts: [(∃
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_xwing_encap_result witnesses rind.aarch64.constructors.xwing_encap_result; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2619,7 +2662,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  rind.aarch64.mlkem_tobytes_generated,
  rind.aarch64.mlkem_tomont_generated] and bv_decide's -/
 #guard_msgs in
-#bv_witness constructors.xwing_encap_result using witness.hpke.xwing_encap_result with [
+#bv_witness constructors.xwing_encap_result using discharge_witness_hpke_xwing_encap_result with [
     rind.aarch64.aapcs64_call.vgmlkem,
     mlkem_tobytes_generated,
     mlkem_tomont_generated]
@@ -2649,8 +2692,8 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #print axioms constructors.xwing_encap_result
 
-/-- info: rind.aarch64.witness.hpke.xwing_decap witnesses rind.aarch64.constructors.xwing_decap; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_xwing_decap witnesses rind.aarch64.constructors.xwing_decap; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
@@ -2663,7 +2706,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  rind.aarch64.mlkem_tobytes_generated,
  rind.aarch64.mlkem_tomont_generated] and bv_decide's -/
 #guard_msgs in
-#bv_witness constructors.xwing_decap using witness.hpke.xwing_decap with [rind.aarch64.aapcs64_call.vgmlkem,
+#bv_witness constructors.xwing_decap using discharge_witness_hpke_xwing_decap with [rind.aarch64.aapcs64_call.vgmlkem,
     curve25519_x25519base_spec_generated,
     mlkem_tobytes_generated,
     mlkem_tomont_generated]
@@ -4315,15 +4358,15 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 
 #bv_axioms runsMlKemVg aapcs64_call.vgmlkem
 
-/-- info: rind.aarch64.witness.mlkemEncap witnesses rind.aarch64.MlKemKem.encaps_mitigated_fips; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_mlkemEncap witnesses rind.aarch64.MlKemKem.encaps_mitigated_fips; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
        ∃ t,
          low.aarch64.cpu.HaveSha3.check =
            Aeneas.Std.Result.ok t]; additional axioms: [rind.aarch64.aapcs64_call.vgmlkem] and bv_decide's -/
 #guard_msgs in
-#bv_witness MlKemKem.encaps_mitigated_fips using witness.mlkemEncap with [rind.aarch64.aapcs64_call.vgmlkem]
+#bv_witness MlKemKem.encaps_mitigated_fips using discharge_witness_mlkemEncap with [rind.aarch64.aapcs64_call.vgmlkem]
 
 /-- info: 'rind.aarch64.MlKemKem.encaps_mitigated_fips' depends on axioms: [propext,
  Classical.choice,
@@ -4348,15 +4391,15 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #print axioms MlKemKem.encaps_mitigated_fips
 
-/-- info: rind.aarch64.witness.mlkemParse witnesses rind.aarch64.MlKemKem.parse_mitigated_fips; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_mlkemParse witnesses rind.aarch64.MlKemKem.parse_mitigated_fips; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
        ∃ t,
          low.aarch64.cpu.HaveSha3.check =
            Aeneas.Std.Result.ok t]; additional axioms: [rind.aarch64.aapcs64_call.vgmlkem] and bv_decide's -/
 #guard_msgs in
-#bv_witness MlKemKem.parse_mitigated_fips using witness.mlkemParse with [rind.aarch64.aapcs64_call.vgmlkem]
+#bv_witness MlKemKem.parse_mitigated_fips using discharge_witness_mlkemParse with [rind.aarch64.aapcs64_call.vgmlkem]
 
 /-- info: 'rind.aarch64.MlKemKem.parse_mitigated_fips' depends on axioms: [propext,
  Classical.choice,
@@ -7884,8 +7927,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs (whitespace := lax) in
 #print axioms SlhDsaSign.new_panic_free
 
-/-- info: rind.aarch64.witness.xwingApi.generate witnesses rind.aarch64.XWingApi.keygen; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_xwing_generate witnesses rind.aarch64.XWingApi.keygen; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
@@ -7896,7 +7939,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
      Aeneas.Std.Result.ok p]; additional axioms: [rind.aarch64.aapcs64_call.vgmlkem] and bv_decide's -/
 #guard_msgs in
-#bv_witness XWingApi.keygen using witness.xwingApi.generate with [rind.aarch64.aapcs64_call.vgmlkem]
+#bv_witness XWingApi.keygen using discharge_witness_xwing_generate with [rind.aarch64.aapcs64_call.vgmlkem]
 
 /-- info: 'rind.aarch64.XWingApi.keygen' depends on axioms: [propext,
  Classical.choice,
@@ -7919,8 +7962,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms XWingApi.keygen
 
-/-- info: rind.aarch64.witness.xwingApi.encapsulate witnesses rind.aarch64.XWingApi.encapsulate; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_xwing_encapsulate witnesses rind.aarch64.XWingApi.encapsulate; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
@@ -7932,7 +7975,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
      Aeneas.Std.Result.ok
        p]; additional axioms: [rind.aarch64.aapcs64_call.vgmlkem, rind.aarch64.mlkem_tomont_generated] and bv_decide's -/
 #guard_msgs in
-#bv_witness XWingApi.encapsulate using witness.xwingApi.encapsulate with [
+#bv_witness XWingApi.encapsulate using discharge_witness_xwing_encapsulate with [
     rind.aarch64.aapcs64_call.vgmlkem, rind.aarch64.mlkem_tomont_generated]
 
 /-- info: 'rind.aarch64.XWingApi.encapsulate' depends on axioms: [propext,
@@ -7961,8 +8004,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms XWingApi.encapsulate
 
-/-- info: rind.aarch64.witness.xwingApi.decapsulate witnesses rind.aarch64.XWingApi.decapsulate; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_xwing_decapsulate witnesses rind.aarch64.XWingApi.decapsulate; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
@@ -7975,7 +8018,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  rind.aarch64.mlkem_tobytes_generated,
  rind.aarch64.mlkem_tomont_generated] and bv_decide's -/
 #guard_msgs in
-#bv_witness XWingApi.decapsulate using witness.xwingApi.decapsulate with [rind.aarch64.aapcs64_call.vgmlkem,
+#bv_witness XWingApi.decapsulate using discharge_witness_xwing_decapsulate with [rind.aarch64.aapcs64_call.vgmlkem,
   rind.aarch64.curve25519_x25519base_spec_generated, rind.aarch64.mlkem_tobytes_generated,
   rind.aarch64.mlkem_tomont_generated]
 
@@ -7988,8 +8031,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
   sha3_keccak4_f1600_spec_generated sha3_keccak_f1600_alt_spec_generated
   sha3_keccak_f1600_spec_generated aapcs64_call.compare
 
-/-- info: rind.aarch64.witness.xwingApi.fromSeed witnesses rind.aarch64.XWingApi.from_seed; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_xwing_fromSeed witnesses rind.aarch64.XWingApi.from_seed; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
@@ -7999,7 +8042,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.aarch64.curve25519_ifma.Curve25519Ifma.check =
      Aeneas.Std.Result.ok o]; additional axioms: [rind.aarch64.aapcs64_call.vgmlkem] and bv_decide's -/
 #guard_msgs in
-#bv_witness XWingApi.from_seed using witness.xwingApi.fromSeed with [rind.aarch64.aapcs64_call.vgmlkem]
+#bv_witness XWingApi.from_seed using discharge_witness_xwing_fromSeed with [rind.aarch64.aapcs64_call.vgmlkem]
 
 /-- info: 'rind.aarch64.XWingApi.from_seed' depends on axioms: [propext,
  Classical.choice,
@@ -8022,8 +8065,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms XWingApi.from_seed
 
-/-- info: rind.aarch64.witness.xwingApi.parse witnesses rind.aarch64.XWingApi.parse_encapsulation_key; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_xwing_parse witnesses rind.aarch64.XWingApi.parse_encapsulation_key; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
@@ -8032,7 +8075,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
          low.aarch64.cpu.HaveSha3.check =
            Aeneas.Std.Result.ok t]; additional axioms: [rind.aarch64.aapcs64_call.vgmlkem] and bv_decide's -/
 #guard_msgs in
-#bv_witness XWingApi.parse_encapsulation_key using witness.xwingApi.parse with [rind.aarch64.aapcs64_call.vgmlkem]
+#bv_witness XWingApi.parse_encapsulation_key using discharge_witness_xwing_parse with [
+    rind.aarch64.aapcs64_call.vgmlkem]
 
 /-- info: 'rind.aarch64.XWingApi.parse_encapsulation_key' depends on axioms: [propext,
  Classical.choice,
@@ -8048,8 +8092,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms XWingApi.parse_encapsulation_key
 
-/-- info: rind.aarch64.witness.xwingApi.fromSeed witnesses rind.aarch64.XWingApi.from_seed_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_xwing_fromSeed witnesses rind.aarch64.XWingApi.from_seed_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
@@ -8059,7 +8103,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.aarch64.curve25519_ifma.Curve25519Ifma.check =
      Aeneas.Std.Result.ok o]; additional axioms: [rind.aarch64.aapcs64_call.vgmlkem] and bv_decide's -/
 #guard_msgs in
-#bv_witness XWingApi.from_seed_panic_free using witness.xwingApi.fromSeed with [rind.aarch64.aapcs64_call.vgmlkem]
+#bv_witness XWingApi.from_seed_panic_free using discharge_witness_xwing_fromSeed with [
+    rind.aarch64.aapcs64_call.vgmlkem]
 
 /-- info: 'rind.aarch64.XWingApi.from_seed_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -8082,7 +8127,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms XWingApi.from_seed_panic_free
 
-/-- info: rind.aarch64.witness.xwingApi.parse witnesses rind.aarch64.XWingApi.encapsulation_key_new_panic_free; outside facts: [(∃
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_xwing_parse witnesses rind.aarch64.XWingApi.encapsulation_key_new_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -8092,7 +8137,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
          low.aarch64.cpu.HaveSha3.check =
            Aeneas.Std.Result.ok t]; additional axioms: [rind.aarch64.aapcs64_call.vgmlkem] and bv_decide's -/
 #guard_msgs in
-#bv_witness XWingApi.encapsulation_key_new_panic_free using witness.xwingApi.parse with [
+#bv_witness XWingApi.encapsulation_key_new_panic_free using discharge_witness_xwing_parse with [
     rind.aarch64.aapcs64_call.vgmlkem]
 
 /-- info: 'rind.aarch64.XWingApi.encapsulation_key_new_panic_free' depends on axioms: [propext,
@@ -8109,8 +8154,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms XWingApi.encapsulation_key_new_panic_free
 
-/-- info: rind.aarch64.witness.xwingApi.decapsulate witnesses rind.aarch64.XWingApi.decapsulate_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_xwing_decapsulate witnesses rind.aarch64.XWingApi.decapsulate_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
@@ -8123,7 +8168,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  rind.aarch64.mlkem_tobytes_generated,
  rind.aarch64.mlkem_tomont_generated] and bv_decide's -/
 #guard_msgs in
-#bv_witness XWingApi.decapsulate_panic_free using witness.xwingApi.decapsulate with [rind.aarch64.aapcs64_call.vgmlkem,
+#bv_witness XWingApi.decapsulate_panic_free using discharge_witness_xwing_decapsulate with [
+    rind.aarch64.aapcs64_call.vgmlkem,
   rind.aarch64.curve25519_x25519base_spec_generated, rind.aarch64.mlkem_tobytes_generated,
   rind.aarch64.mlkem_tomont_generated]
 
@@ -8144,15 +8190,19 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms XWingApi.vgKeyPairChecks
 
-/-- info: rind.aarch64.witness.xwingApi.vgChecks witnesses rind.aarch64.XWingApi.vgEncapsChecks; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_xwing_vgChecks witnesses rind.aarch64.XWingApi.vgEncapsChecks; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
+       ∃ t,
+         low.aarch64.cpu.HaveSha3.check =
+           Aeneas.Std.Result.ok t]; additional axioms: [rind.aarch64.aapcs64_call.vgmlkem] and bv_decide's -/
 #guard_msgs in
-#check_witness XWingApi.vgEncapsChecks using witness.xwingApi.vgChecks
+#bv_witness XWingApi.vgEncapsChecks using discharge_witness_xwing_vgChecks with [rind.aarch64.aapcs64_call.vgmlkem]
 
-#bv_axioms XWingApi.vgEncapsChecks aapcs64_call.vgmlkem
+/-- info: 'rind.aarch64.XWingApi.vgEncapsChecks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms XWingApi.vgEncapsChecks
 
 /-! Panic freedom: each hostile-input entry point's `PanicFree` corollary,
 which rests on its total-correctness theorem's axioms and nothing more. -/

@@ -1,4 +1,5 @@
 module
+public import Rind.HypothesisWitness
 public import Rind.Aarch64.VgMlKem
 import Rind.Aarch64.Abi
 import Rind.Aarch64.VgMlKemReleased
@@ -167,5 +168,7 @@ private theorem mlKem768Vg : MlKem768Vg where
       fun _ => rind.spec.vgMlKem.encapsulated hE hM
 
 theorem runsMlKemVg (k : ℕ) : RunsMlKemVg k := fun _ => mlKem768Vg
+
+theorem witness.mlkemVg : hypotheses_of% runsMlKemVg := ⟨3, rfl, trivial⟩
 
 end rind.aarch64

@@ -1,6 +1,5 @@
 module
 public import Rind.Aarch64.XWingApi
-import Rind.Aarch64.VgMlKemAudit
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.aarch64.mlkem
 
@@ -18,6 +17,7 @@ theorem vgKeyPairChecks : MlKemApi.VgKeyPairChecks .ML_KEM_768 := trivial
 
 /-- VG checks the modulus and encapsulates where Keccak-f runs on the SHA3
 instructions, on Apple's cores, so SHA-3's own checks answer for the CPU. -/
-theorem vgEncapsChecks (h3 : RunsSha3) : MlKemKem.VgEncapsChecks .ML_KEM_768 := ⟨fun _ => h3.2.2.1, runsMlKemVg _⟩
+theorem vgEncapsChecks (h3 : RunsSha3) (hvg : RunsMlKemVg 3) : MlKemKem.VgEncapsChecks .ML_KEM_768 :=
+  ⟨fun _ => h3.2.2.1, hvg⟩
 
 end rind.aarch64.XWingApi
