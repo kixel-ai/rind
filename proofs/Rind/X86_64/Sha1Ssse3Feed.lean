@@ -143,6 +143,86 @@ theorem fetch_run (h : Fetch s) : ∃ u, Runs (fetch ++ [bin .pshufb .xmm0 .xmm6
         rd_arithFlags, wr_arithFlags, syms_arithFlags, upper_arithFlags]
     · xmm_simp [mem_setXmm]
 
+/-- Load the first block, and prepare its first three groups. -/
+theorem prepare_run (h : Fetch s) : ∃ u, Runs prepare s u ∧
+    Fresh (words (memoryBytes s.vg.mem (s.vg.gpr .r9) 64)) u 3 ∧ Loaded s u ∧
+    VG.Frame [slots (s.vg.gpr .rsp)] s.vg.mem u.vg.mem := by
+  obtain ⟨tb, st, input⟩ := h
+  have a4 := tb.align 4 (by decide)
+  have r4 := tb.read 4 (by decide)
+  have a0 := tb.align 0 (by decide)
+  have r0 := tb.read 0 (by decide)
+  have v4 := tb.swap
+  have v0 := tb.key 0 (by decide)
+  have i0 := input 0 (by decide)
+  have i1 := input 1 (by decide)
+  have i2 := input 2 (by decide)
+  have i3 := input 3 (by decide)
+  have b0 := st.align 0
+  have b1 := st.align 1
+  have b2 := st.align 2
+  have w0 := st.write 0
+  have w1 := st.write 1
+  have w2 := st.write 2
+  simp only [quadAt, Nat.reduceMod] at b0 b1 b2 w0 w1 w2
+  simp only [keyAt, show (32 * ((4 : Nat) : Int) - 64) = 64 from rfl,
+    show (32 * ((0 : Nat) : Int) - 64) = -64 from rfl] at a4 r4 a0 r0 v4 v0
+  have sw := fun {q} hq => swapped s.vg.mem (s.vg.gpr .r9) (q := q) hq
+  generalize words (memoryBytes s.vg.mem (s.vg.gpr .r9) 64) = N at sw ⊢
+  have s0 := sw (q := 0) (by decide)
+  have s1 := sw (q := 1) (by decide)
+  have s2 := sw (q := 2) (by decide)
+  have s3 := sw (q := 3) (by decide)
+  have k0 := keyed_comm N (q := 0) (by decide)
+  have k1 := keyed_comm N (q := 1) (by decide)
+  have k2 := keyed_comm N (q := 2) (by decide)
+  have u0 : XBinOp.eval .psubd (keyed N 0) (constant 0) = quad N 0 := by rw [← k0, unkey]
+  have u1 : XBinOp.eval .psubd (keyed N 1) (constant 0) = quad N 1 := by rw [← k1, unkey]
+  have u2 : XBinOp.eval .psubd (keyed N 2) (constant 0) = quad N 2 := by rw [← k2, unkey]
+  let g₁ := s.vg.mem.writeW (quadAt (s.vg.gpr .rsp) 0) (keyed N 0)
+  let g₂ := g₁.writeW (quadAt (s.vg.gpr .rsp) 1) (keyed N 1)
+  let g₃ := g₂.writeW (quadAt (s.vg.gpr .rsp) 2) (keyed N 2)
+  have mem : ∀ u : S, u.vg.mem = g₃ → u.vg.gpr .rsp = s.vg.gpr .rsp →
+      (∀ q < 3, u.vg.mem.readW (quadAt (u.vg.gpr .rsp) q) 128 = keyed N q) ∧
+      VG.Frame [slots (s.vg.gpr .rsp)] s.vg.mem u.vg.mem := by
+    intro u hu sp
+    rw [hu, sp]
+    constructor
+    · intro q hq
+      by_cases e₂ : q = 2
+      · subst e₂; exact readW_writeW_128 ..
+      refine (readW_writeW_disj _ _ _ _ _ (quad_apart (s.vg.gpr .rsp) (p := 2) (q := q) (by omega))).trans ?_
+      by_cases e₁ : q = 1
+      · subst e₁; exact readW_writeW_128 ..
+      refine (readW_writeW_disj _ _ _ _ _ (quad_apart (s.vg.gpr .rsp) (p := 1) (q := q) (by omega))).trans ?_
+      obtain rfl : q = 0 := by omega
+      exact readW_writeW_128 ..
+    · iterate 3 refine VG.Frame.writeW ?_ (List.mem_singleton_self _) _ (quad_in _ _)
+      exact .refl _ _
+  apply runs_of_eq
+  · rw [execBlock_acc]
+    xmm_simp [prepare, fetch, four, List.map_cons, List.map_nil, w, a4, a0, v4, v0, Nat.reduceMod,
+      List.getD_cons_zero, List.getD_cons_succ, s0, s1, s2, s3, k0, k1, k2, u0, u1, u2, b0, b1, b2]
+    rfl
+  · have x0 : w 0 = .xmm0 := rfl
+    have x1 : w 1 = .xmm1 := rfl
+    have x2 : w 2 = .xmm2 := rfl
+    have x3 : w 3 = .xmm3 := rfl
+    refine ⟨⟨?_, fun q lo hi => absurd hi (by omega), ?_, ?_, (mem _ ?_ ?_).1⟩, ⟨?_, ?_, ?_⟩, (mem _ ?_ ?_).2⟩
+    · intro q hq
+      interval_cases q <;> xmm_simp [x0, x1, x2, x3]
+    · xmm_simp [x0]
+    · xmm_simp [x0]
+    · xmm_simp [mem_setXmm]; rfl
+    · xmm_simp [mem_setXmm]
+    · xmm_simp [show (64 : BitVec 32).signExtend 64 = BitVec.ofNat 64 64 by decide]
+    · intro r hr
+      xmm_simp [hr]
+    · xmm_simp [rd_setXmm, wr_setXmm, syms_setXmm, upper_setXmm, rd_setReg, wr_setReg, syms_setReg, upper_setReg,
+        rd_arithFlags, wr_arithFlags, syms_arithFlags, upper_arithFlags, rd_setMem, wr_setMem, syms_setMem, upper_setMem]
+    · xmm_simp [mem_setXmm]; rfl
+    · xmm_simp [mem_setXmm]
+
 /-- The vector instructions of the last three groups each finish one group of the next block. -/
 theorem Fresh.step {n : Nat} (hn : n < 3) (h : Fresh M s n) (st : Stack s) :
     ∃ u, Runs (schedule (17 + n)) s u ∧ Fresh M u (n + 1) ∧ still u = still s ∧
