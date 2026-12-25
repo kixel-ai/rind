@@ -5,7 +5,7 @@ a portable Rust backend for every other architecture. CI tests Linux (glibc
 and musl) and Windows on `x86_64` and `aarch64`, macOS on `aarch64`,
 Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android on `aarch64`,
 `armv7`, ARMv5TE, `x86_64`, and 32-bit `x86`, all but the `x86` ones under qemu, and
-Linux on `armv7`, big-endian `s390x`, and `riscv64gc` under qemu. CI builds for
+Linux on `armv7`, partly under qemu. CI builds for
 iOS devices and the `x86_64` iOS simulator without running them. Builds for
 `x86_64` macOS are untested.
 

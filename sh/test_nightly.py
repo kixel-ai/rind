@@ -3,6 +3,7 @@
 permissions it needs, which verdicts a batch records, the version preview, and
 where the fuzzers find their last corpus."""
 
+import itertools
 import json
 import os
 import re
@@ -76,6 +77,40 @@ class Callers(unittest.TestCase):
             self.assertEqual(job["uses"], f"{LOCAL}{id}.yml")
             self.assertEqual([i for i, j in jobs.items() if evaluate(j["if"], {"inputs.suite": id})], [id])
         self.assertEqual((jobs["prove"]["with"]["mode"], NIGHTLY["jobs"]["prove"]["with"]["mode"]), ("full", "push"))
+
+    def test_the_two_schedules_split_every_leg(self):
+        def legs(name, tier):
+            """Each step a tier runs, by job and matrix row, but for those that only realize the dev shell."""
+            ctx, found = {"inputs.tier": tier}, set()
+            value = lambda v: evaluate(v, ctx) if isinstance(v, str) and v.startswith("${{") else v
+            for id, job in suite(name)["jobs"].items():
+                if "if" in job and not evaluate(job["if"], ctx):
+                    continue
+                matrix = {k: value(v) for k, v in job.get("strategy", {}).get("matrix", {}).items()}
+                include, axes = matrix.pop("include", []), {k: [value(v) for v in vs] for k, vs in matrix.items()}
+                rows = [dict(zip(axes, row)) for row in itertools.product(*axes.values())] if axes or not include else []
+                for extra in include:
+                    # As GitHub does: it extends the rows whose axes it agrees with, or is a row itself.
+                    same = [r for r in rows if axes and all(r[k] == extra.get(k, r[k]) for k in axes)]
+                    for row in same:
+                        row.update(extra)
+                    rows += [] if same else [dict(extra)]
+                for row in rows:
+                    at = {**ctx, **{f"matrix.{k}": v for k, v in row.items()}}
+                    ran = [s["name"] for s in job["steps"] if s.get("run", "true") != "true" and ("if" not in s or evaluate(s["if"], at))]
+                    self.assertTrue(ran, (name, id, row))
+                    found |= {(id, *sorted(map(str, row.values())), step) for step in ran}
+            return found
+
+        for name in ("build", "sanitizers"):
+            on = suite(name)["on"]
+            for trigger in ("workflow_call", "workflow_dispatch"):
+                self.assertEqual(on[trigger]["inputs"]["tier"]["default"], "full", name)
+            for caller, tier in ((NIGHTLY, "nightly"), (WEEKLY, "weekly")):
+                self.assertEqual(caller["jobs"][name]["with"]["tier"], tier)
+            full, nightly, weekly = (legs(name, tier) for tier in ("full", "nightly", "weekly"))
+            self.assertEqual(nightly | weekly, full, name)
+            self.assertEqual(nightly & weekly, set(), name)
 
     def test_suites_run_only_when_called_or_dispatched(self):
         for name in GATING | WEEKLY["jobs"].keys():

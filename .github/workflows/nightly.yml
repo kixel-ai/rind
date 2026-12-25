@@ -60,6 +60,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       ref: ${{ needs.batch.outputs.head }}
+      tier: nightly
 
   check:
     needs: batch
@@ -104,6 +105,7 @@ jobs:
     uses: ./.github/workflows/sanitizers.yml
     with:
       ref: ${{ needs.batch.outputs.head }}
+      tier: nightly
 
   # Only a schedule's verdicts count, and a suite whose tests never ran, such
   # as one whose setup failed, gets none.
