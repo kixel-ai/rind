@@ -61,9 +61,7 @@ rather than adding more bespoke `*Binding.lean` files. Drop `Rind/Lanes.lean`'s
 16-bit intrinsic models, with the next change that rebuilds that module's
 importers. `AesGcmModel.lean` also models `composed`, the loop that takes turns
 between CTR and GHASH on the SSSE3 and bitsliced tiers. Isolate the atomic
-cache in `LazyVgKey` (coordinating with
-[discharge-tls13-assumptions/aead](/quest/m1/foundations/discharge-tls13-assumptions/aead.md))
-to retire `VgAesGcmModel.lean`.
+cache in `LazyVgKey` to retire `VgAesGcmModel.lean`.
 
 ## Related
 
@@ -71,4 +69,3 @@ to retire `VgAesGcmModel.lean`.
 - [Port x86_64 AES HOL Light proofs to Lean](/quest/m3/verified/hol-light-to-lean/x86-aes.md) - coordinates x86_64 AES Lean ISA coverage
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces `VaesInitBinding.lean` and supplies `SysV` `CallDesc` for remaining slices
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - enforces entry and output satisfiability witnesses
-- [Discharge open assumptions on x86_64 AES-GCM theorems](/quest/m1/foundations/discharge-tls13-assumptions/aead.md) - coordinates `LazyVgKey` isolation
