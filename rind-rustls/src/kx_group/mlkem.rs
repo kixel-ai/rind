@@ -33,6 +33,25 @@ impl<A: kem::Algorithm> MlKem<A> {
             set: PhantomData,
         }
     }
+
+    pub(super) fn generate(&self) -> Result<Active<A>, Error> {
+        let decaps_key =
+            kem::DecapsulationKey::<A>::generate().map_err(|_| Error::FailedToGetRandomBytes)?;
+        Ok(Active {
+            decaps_key,
+            group: self.group,
+        })
+    }
+
+    /// The ciphertext and shared secret for a client's share.
+    pub(super) fn encapsulate(
+        client_share: &[u8],
+    ) -> Result<(kem::Ciphertext<A>, kem::SharedSecret<A>), Error> {
+        kem::EncapsulationKey::<A>::new(client_share)
+            .map_err(|_| INVALID_KEY_SHARE)?
+            .encapsulate()
+            .map_err(|_| Error::FailedToGetRandomBytes)
+    }
 }
 
 impl MlKem768 {
@@ -42,22 +61,11 @@ impl MlKem768 {
 
 impl<A: kem::Algorithm> SupportedKxGroup for MlKem<A> {
     fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error> {
-        let decaps_key =
-            kem::DecapsulationKey::<A>::generate().map_err(|_| Error::FailedToGetRandomBytes)?;
-        Ok(Box::new(Active {
-            decaps_key,
-            group: self.group,
-        }))
+        Ok(Box::new(self.generate()?))
     }
 
     fn start_and_complete(&self, client_share: &[u8]) -> Result<CompletedKeyExchange, Error> {
-        let encaps_key =
-            kem::EncapsulationKey::<A>::new(client_share).map_err(|_| INVALID_KEY_SHARE)?;
-
-        let (ciphertext, shared_secret) = encaps_key
-            .encapsulate()
-            .map_err(|_| Error::FailedToGetRandomBytes)?;
-
+        let (ciphertext, shared_secret) = Self::encapsulate(client_share)?;
         Ok(CompletedKeyExchange {
             group: self.name(),
             pub_key: Vec::from(ciphertext.as_ref()),
@@ -78,21 +86,31 @@ impl<A: kem::Algorithm> SupportedKxGroup for MlKem<A> {
     }
 }
 
-struct Active<A: kem::Algorithm> {
+pub(super) struct Active<A: kem::Algorithm> {
     decaps_key: kem::DecapsulationKey<A>,
     group: NamedGroup,
 }
 
+impl<A: kem::Algorithm> Active<A> {
+    /// The shared secret, by reference, so that a hybrid's key is wiped where
+    /// it lies.
+    pub(super) fn decapsulate(&self, server_share: &[u8]) -> Result<kem::SharedSecret<A>, Error> {
+        let ciphertext = kem::Ciphertext::<A>::new(server_share).map_err(|_| INVALID_KEY_SHARE)?;
+        Ok(self.decaps_key.decapsulate(&ciphertext))
+    }
+
+    pub(super) fn share(&self) -> &[u8] {
+        self.decaps_key.public_key().as_ref()
+    }
+}
+
 impl<A: kem::Algorithm> ActiveKeyExchange for Active<A> {
     fn complete(self: Box<Self>, peer_pub_key: &[u8]) -> Result<SharedSecret, Error> {
-        let ciphertext = kem::Ciphertext::<A>::new(peer_pub_key).map_err(|_| INVALID_KEY_SHARE)?;
-        let shared_secret = self.decaps_key.decapsulate(&ciphertext);
-
-        Ok(SharedSecret::from(shared_secret.as_ref()))
+        Ok(SharedSecret::from(self.decapsulate(peer_pub_key)?.as_ref()))
     }
 
     fn pub_key(&self) -> &[u8] {
-        self.decaps_key.public_key().as_ref()
+        self.share()
     }
 
     fn ffdhe_group(&self) -> Option<FfdheGroup<'static>> {
