@@ -1,5 +1,4 @@
 module
-public import Rind.Aarch64.GhashPmullLayout
 public import Rind.Aarch64.GhashPmullSteps
 public import Rind.Aarch64.GhashNeon
 public import Rind.Aarch64.Taint
@@ -21,6 +20,10 @@ pointers and the block count.
 -/
 
 namespace rind.aarch64.ghashPmull
+
+/-- The key is readable and the table writable. The two may overlap. -/
+def InitPre (s : S) : Prop :=
+  InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .x1) 16 ∧ InRegions s.vg.wr (s.vg.gpr .x0) 192
 
 /-! ## Constant time -/
 

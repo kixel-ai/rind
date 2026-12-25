@@ -2,10 +2,8 @@ module
 public import Rind.BytesLayout
 public import Rind.Aarch64.Generated.VgLinked
 public import Rind.Aarch64.Generated.AssemblyLinked
-public import Rind.Aarch64.AesGcm192Binding
 public import Rind.Aarch64.AesGcmShortBinding
 public import Rind.Aarch64.VpaesBinding
-public import Rind.Aarch64.GhashPmullBinding
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
@@ -14,14 +12,6 @@ open rind.aarch64.asm
 
 /- Extern calls awaiting operand extraction. Keep each family closed and
 separate: an axiom depends on every constructor of its input relation. -/
-
-/-- Both kernels run on Arm's Sail model from their loaded words. The caller
-bounds the blocks below 2^61 bytes, which leaves room for the other borrows
-and the frame: `gcm8x192.linked_entry` gives every call here an entry state. -/
-inductive AesGcmLinked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
-  | gcm192 (enc) (blocks : Slice (Std.Array U8 16#usize)) (tag ivec keys table)
-      (h0 : 0 < blocks.length) (hn : blocks.length < 2 ^ 57) :
-      AesGcmLinked (gcm8x192.invocation enc blocks tag ivec keys table)
 
 /-- Each routine runs on Arm's Sail model from its loaded words. GCM bounds
 the AAD and the message below 2^61 bytes each. The 2^63 that Rust gives a
@@ -60,20 +50,6 @@ inductive VpaesLinked : {α : Type} → ArmPilot.Routine.CallsCall α → Prop w
 
 end
 
-/-- Both routines run on Arm's Sail model from their loaded words. The Rust
-wrapper skips an empty fold, and Rust bounds the blocks as for `VpaesLinked`. -/
-inductive GhashNeonLinked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
-  | init (h : Std.Array U64 2#usize) : GhashNeonLinked (ghashNeon.initCall h)
-  | ghash (xi t) (bs : Slice vpaes.Block) (hne : 0 < bs.length) (hn : 16 * bs.length < 2 ^ 63) :
-      GhashNeonLinked (ghashNeon.ghashCall xi t bs)
-
-/-- Both routines run on Arm's Sail model from their loaded words. Rust bounds
-the blocks as for `VpaesLinked`. -/
-inductive GhashPmullLinked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
-  | init (h : vpaes.Block) : GhashPmullLinked (ghashPmull.initCall h)
-  | ghash (xi t) (bs : Slice vpaes.Block) (hn : 16 * bs.length < 2 ^ 63) :
-      GhashPmullLinked (ghashPmull.ghashCall xi t bs)
-
 /- Rust enters each linked program with its declared arguments, permissions
 and stack space and observes its output locations. Execution, frame and
 readback correctness remain proof obligations of each wrapper. -/
@@ -92,7 +68,7 @@ axiom aapcs64_call.vgchacha20 {α} {c : ArmPilot.Routine.VgCall α} :
     VgChaCha20Linked c → abi.Sound c
 axiom aapcs64_call.vgchacha20poly1305 {α} {c : ArmPilot.Routine.VgCall α} :
     VgChaCha20Poly1305Linked c → abi.Sound c
-axiom aapcs64_call.vgrsa {α} {c : ArmPilot.Routine.VgCall α} :
+axiom aapcs64_call.vgrsa {α} {c : aapcs64.Call α} :
     VgRsaLinked c → abi.Sound c
 axiom aapcs64_call.vgsha512 {α} {c : ArmPilot.Routine.VgCall α} :
     VgSha512Linked c → abi.Sound c
@@ -105,15 +81,15 @@ axiom aapcs64_call.vgp384 {α} {c : ArmPilot.Routine.VgCall α} :
 
 axiom aapcs64_call.aes {α} {c : aapcs64.Call α} :
     AesLinked c → abi.Sound c
-axiom aapcs64_call.aesgcm {α} {c : ArmPilot.Routine.SailCall α} :
+axiom aapcs64_call.aesgcm {α} {c : aapcs64.Call α} :
     AesGcmLinked c → abi.Sound c
 axiom aapcs64_call.aesgcmshort {α} {c : ArmPilot.Routine.SailCall α} :
     AesGcmShortLinked c → abi.Sound c
 axiom aapcs64_call.argon2 {α} {c : aapcs64.Call α} :
     Argon2Linked c → abi.Sound c
-axiom aapcs64_call.ghashneon {α} {c : ArmPilot.Routine.SailCall α} :
+axiom aapcs64_call.ghashneon {α} {c : aapcs64.Call α} :
     GhashNeonLinked c → abi.Sound c
-axiom aapcs64_call.ghashpmull {α} {c : ArmPilot.Routine.SailCall α} :
+axiom aapcs64_call.ghashpmull {α} {c : aapcs64.Call α} :
     GhashPmullLinked c → abi.Sound c
 axiom aapcs64_call.pointselect {α} {c : aapcs64.Call α} :
     PointSelectLinked c → abi.Sound c

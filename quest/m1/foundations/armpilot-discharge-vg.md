@@ -38,14 +38,16 @@ block function (`_hw`, `_nohw` and `_x4`), which TLS 1.3, HMAC, HKDF and
 SLH-DSA's SHA2 sets rest on. No axiom under AES-GCM's proofs reads `Exec` any
 more.
 
-The AES, `argon2`, `compare`, `mixadd`, `mldsa`, `pointselect`, `rsamont`, `sha1` and
-`sha256` rules read no RindIsa program, encoder or VG state either: a call names the Rust computation, its `CallDesc`,
-the release build's words and Arm's Sail machine running them (the design below).
+The AES, `aesgcm`, `argon2`, `compare`, `ghashneon`, `ghashpmull`, `mixadd`, `mldsa`,
+`pointselect`, `rsamont`, `sha1`, `sha256` and `vgrsa` rules read no RindIsa program,
+encoder or VG state either: a call names the Rust computation, its `CallDesc`, the
+release build's words and `ArmPilot`, our Lean model generated from Sail's Arm
+specification, running them (the design below).
 
-`gcm8x192.linked_entry` and `linked_output` in `AesGcm8x192Witness.lean` prove
-that every call `aesgcm` admits has an entry state, a loaded machine in that
-state, which `SailRun` is vacuous without, and a readback. `CallDesc.possible` in
-`Aapcs64Possible.lean` proves the same of every call over release words. That
+`CallDesc.possible` in `Aapcs64Possible.lean`, and `CallDesc.possible_with` in
+`Aapcs64ResultProof.lean`, prove that every call over release words has an entry
+state, a loaded machine in that state, which `SailRun` is vacuous without, and a
+readback. That
 needed a bound on the slices, below 2^63 bytes in total: no memory holds the
 2^64 - 64 bytes the axioms used to allow beside the scalar SHA-256 routine's
 144-byte frame.
@@ -68,8 +70,8 @@ BLs. `callsCall` builds such a call from a RindIsa entry, frame and output.
   there until their instructions, PCs and data accesses are proven. This avoids
   trusting silent linker steps or proving every veneer template up front.
 
-The seven `vg*` rules, ChaCha20, ChaCha20-Poly1305, PBKDF2, SHA-512, RSA's
-precomputation, P-256 and P-384, take their calls from `vgCall` in
+The six `vg*` rules other than `vgrsa`, ChaCha20, ChaCha20-Poly1305, PBKDF2,
+SHA-512, P-256 and P-384, take their calls from `vgCall` in
 `VgCallLayout.lean`, which reads `CallDesc`'s description of the Rust call off the
 machine. VG's state, contracts and `Exec` left the trusted rules and appear only
 in the proofs (`VgCallSail.lean`). `VgWitness.lean` proves an entry state, in the
@@ -84,9 +86,10 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 
 1. The statements of the calling rules not yet over release words reach them. A
    theorem drops them only when every rule it rests on has moved. Left to move:
-   `aesgcm`, `aesgcmshort`, `ghashneon`, `ghashpmull`, `vpaes` and `chacha20poly1305`, which
-   need register results or callees; and the `vg*` rules, whose words, callees and
-   tables `admin/aarch64-words` does not list yet.
+   `aesgcmshort`, `vpaes` and `chacha20poly1305`, which need register results or
+   callees, and the `vg*` rules other than `vgrsa`. `ArmPilot` stays the model under
+   them, and https://github.com/kixel-ai/rind/issues/2689 is to prove it equal to
+   Arm's specification.
 2. A `bv_decide` certificate's axiom names the formula it refutes, which
    `admin/lean_dependencies.py` counts as stated
    (https://github.com/kixel-ai/rind/pull/2494). Restating a rule cannot remove
@@ -122,6 +125,9 @@ encoder, `RindRelated`, `SailRun` and VG's contracts stay in the proofs.
   x29 included, where RindIsa's `Frame` could not say x18.
 - `Rind.abi.Invocation` takes a state and a trace type instead of a `VG.ISA`. The
   x86_64 rule passes the same types as before, so what it states does not change.
+- `Rind/Aarch64/Aapcs64Result.lean`, trusted, adds `CallDesc.callWith` for code that
+  returns an integer, writes a buffer Rust drops or takes one pointer twice. The
+  generators write its `value` and `copies` from the Rust.
 - `Rind/Aarch64/Release/*.lean` holds each family's words and address pairs, and
   the generated call names the statics. `admin/aarch64-words` writes them from the
   release listing that `admin/prove` extracts, which fails if a file differs.
