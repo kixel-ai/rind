@@ -203,7 +203,7 @@ MORE_INPUTS = (
     "admin/spec-tests/list-core-models.lean", "admin/drop-manifest", "admin/upstream", "rind-tests/tests/zeroing.rs",
 )
 # Inputs a scoped run needs no selection for: it runs or reads them itself, or
-# `just ci` or a push to main checks them, or the lines `left` always holds cover them.
+# `just ci` or main's nightly run checks them, or the lines `left` always holds cover them.
 COVERED = re.compile(
     r"admin/(import-(fiat|hacl|proof-quotes|vg-models)|proof-quotes|lean_kem_params\.py|lean-modules|ledger"
     r"|check-hand-model-quotes|check-quote\.sh|tcb-allowlist|hol-axioms.*)"

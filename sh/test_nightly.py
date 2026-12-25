@@ -90,7 +90,13 @@ class Callers(unittest.TestCase):
                 matrix = {k: value(v) for k, v in job.get("strategy", {}).get("matrix", {}).items()}
                 include, axes = matrix.pop("include", []), {k: [value(v) for v in vs] for k, vs in matrix.items()}
                 rows = [dict(zip(axes, row)) for row in itertools.product(*axes.values())] if axes or not include else []
-                for row in rows + include:
+                for extra in include:
+                    # As GitHub does: it extends the rows whose axes it agrees with, or is a row itself.
+                    same = [r for r in rows if axes and all(r[k] == extra.get(k, r[k]) for k in axes)]
+                    for row in same:
+                        row.update(extra)
+                    rows += [] if same else [dict(extra)]
+                for row in rows:
                     at = {**ctx, **{f"matrix.{k}": v for k, v in row.items()}}
                     ran = [s["name"] for s in job["steps"] if "run" in s and ("if" not in s or evaluate(s["if"], at))]
                     self.assertTrue(ran, (name, id, row))

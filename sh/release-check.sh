@@ -24,9 +24,11 @@ declare -A skipped=(
     [bench]="measures speed; its gate runs only on main's schedule"
     [nanoda]="weekly independent check; releases use Lean replay and the compiled axiom audit"
     [nix-cache]="publishes shell closures only from main"
+    [release-pr]="opens the release PR, only from main"
     # Scorecard publishes only from the default branch, and scores the
     # repository rather than the release.
     [scorecard]="scores main and the repository's settings, not the release"
+    [site-deploy]="deploys the site from main, the only branch its environment admits"
 )
 
 # The workflow files, by file name, at REV, or in the working tree when REV is

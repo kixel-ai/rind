@@ -378,6 +378,11 @@ step() {
             link_target
             # Its cfg shares no build of rind with `rs`, so a directory of its
             # own lets the two compile at once rather than wait for one lock.
+            CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target}/abi-check run sh/abi-check.sh --lib
+            ;;
+        task:abi-check-extended)
+            clippy_wrapper
+            link_target
             CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target}/abi-check run sh/abi-check.sh
             ;;
         task:format) rustfmt_changed --check ;;
@@ -799,7 +804,7 @@ if [[ "$action" == task ]]; then
     logs=$(mktemp -d)
     trap 'rm -rf "$logs" "$changed"' EXIT
     case "$base" in
-        format | rs | rs-extended | abi-check | wasm-fixture) step task "$base" ;;
+        format | rs | rs-extended | abi-check | abi-check-extended | wasm-fixture) step task "$base" ;;
         *) step check "$base" ;;
     esac
     exit
