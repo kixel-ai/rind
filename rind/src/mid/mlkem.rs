@@ -13,6 +13,7 @@
 use alloc::boxed::Box;
 use core::fmt;
 use core::marker::PhantomData;
+use core::panic::{RefUnwindSafe, UnwindSafe};
 
 use crate::error::{Error, KeyFormatError};
 use crate::low;
@@ -43,10 +44,10 @@ pub enum MlKem1024 {}
 /// compute from the constants.
 ///
 /// Its bounds, like [`FixedArray`]'s, let a generic caller rely on the auto
-/// traits every key and ciphertext has. They leave out `UnwindSafe` and
-/// `RefUnwindSafe`, which `high::kem`'s types implement themselves: see
-/// UPSTREAM.md, "Aeneas cannot translate an auto trait's built-in impl".
-pub trait Params: fmt::Debug + Sized + Send + Sync + Unpin + 'static {
+/// traits every key and ciphertext has.
+pub trait Params:
+    fmt::Debug + Sized + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static
+{
     #[doc(hidden)]
     const K: usize;
     #[doc(hidden)]
@@ -73,19 +74,11 @@ pub trait Params: fmt::Debug + Sized + Send + Sync + Unpin + 'static {
     /// FIPS-203's name for the set.
     #[cfg(test)]
     const NAME: &'static str;
-}
 
-/// A parameter set's algorithms.
-///
-/// A trait of their own, so that the arithmetic they call needs only
-/// [`Params`]. An impl holding both would be defined in terms of itself, which
-/// Aeneas cannot translate: see UPSTREAM.md, "Aeneas cannot translate an impl
-/// whose methods use the impl".
-pub trait Operations: Params {
-    // As methods of each set's impl, they compile in rind, not in each generic
-    // caller, so `admin/ct-vartime` sees them, and the MXCSR mitigation they
-    // hold, from what rind exports. Each takes an `Internal`, which only rind
-    // can make.
+    // The algorithms at this parameter set. As methods of each set's impl,
+    // they compile in rind, not in each generic caller, so `admin/ct-vartime`
+    // sees them, and the MXCSR mitigation they hold, from what rind exports.
+    // Each takes an `Internal`, which only rind can make.
     #[doc(hidden)]
     fn keygen(_: Internal, seed: &[u8; 64]) -> DecapKey<Self>;
     #[doc(hidden)]
@@ -103,16 +96,16 @@ pub trait Operations: Params {
     fn encaps(_: Internal, key: &EncapKey<Self>, m: Message) -> (SharedSecret, Ciphertext<Self>);
 }
 
-/// Proof that a call to an [`Operations`] method comes from rind: no other crate
+/// Proof that a call to a [`Params`] method comes from rind: no other crate
 /// can make one, though a generic caller can name the methods.
 #[doc(hidden)]
 #[derive(Clone, Copy)]
 pub struct Internal(());
 
-// Each set's `Operations`, each holding Intel's MXCSR mitigation over the
+// Each set's `Params` methods, each holding Intel's MXCSR mitigation over the
 // arithmetic it runs.
-macro_rules! operations {
-    ($($set:ident),*) => {$(impl Operations for $set {
+macro_rules! algorithms {
+    () => {
         #[inline(never)]
         fn keygen(_: Internal, seed: &[u8; 64]) -> DecapKey<Self> {
             let _mcdt = low::Mcdt::enter();
@@ -151,7 +144,7 @@ macro_rules! operations {
             let _mcdt = low::Mcdt::enter();
             key.encaps_mitigated(m)
         }
-    })*};
+    };
 }
 
 impl Params for MlKem512 {
@@ -166,6 +159,7 @@ impl Params for MlKem512 {
     type DecapKeyBytes = [u8; 1632];
     #[cfg(test)]
     const NAME: &'static str = "ML-KEM-512";
+    algorithms!();
 }
 
 impl Params for MlKem768 {
@@ -180,6 +174,7 @@ impl Params for MlKem768 {
     type DecapKeyBytes = [u8; 2400];
     #[cfg(test)]
     const NAME: &'static str = "ML-KEM-768";
+    algorithms!();
 }
 
 impl Params for MlKem1024 {
@@ -194,13 +189,21 @@ impl Params for MlKem1024 {
     type DecapKeyBytes = [u8; 3168];
     #[cfg(test)]
     const NAME: &'static str = "ML-KEM-1024";
+    algorithms!();
 }
-
-operations!(MlKem512, MlKem768, MlKem1024);
 
 /// A fixed-size array, of a length a [`Params`] picks.
 pub trait FixedArray<T>:
-    Clone + fmt::Debug + AsRef<[T]> + AsMut<[T]> + Send + Sync + Unpin + 'static
+    Clone
+    + fmt::Debug
+    + AsRef<[T]>
+    + AsMut<[T]>
+    + Send
+    + Sync
+    + Unpin
+    + UnwindSafe
+    + RefUnwindSafe
+    + 'static
 {
     /// Every element `value`.
     #[doc(hidden)]
@@ -213,7 +216,7 @@ pub trait FixedArray<T>:
 
 impl<T, const L: usize> FixedArray<T> for [T; L]
 where
-    T: Copy + fmt::Debug + Send + Sync + Unpin + 'static,
+    T: Copy + fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static,
 {
     fn filled(value: T) -> Self {
         [value; L]
@@ -305,7 +308,7 @@ pub struct DecapKey<P: Params> {
     z: [u8; 32],
 }
 
-impl<P: Operations> DecapKey<P> {
+impl<P: Params> DecapKey<P> {
     /// Generate a random [`DecapKey`] (which contains the corresponding
     /// [`EncapKey`]), and the seed `d || z` it came from.
     ///
@@ -336,22 +339,6 @@ impl<P: Operations> DecapKey<P> {
         P::decaps(Internal(()), self, ek, c)
     }
 
-    /// Parses FIPS 203's encoding `dk` of a key from outside rind: refused
-    /// unless it passes the decapsulation input check (section 7.3), whose
-    /// `H(ek)` must be its encapsulation key's, and the modulus check, on
-    /// its encapsulation key (section 7.2) and on its secret vector, whose
-    /// every coefficient must be below q, as Wycheproof holds such a key to.
-    pub(crate) fn parse(dk: &P::DecapKeyBytes) -> Result<Self, Error> {
-        let _entry = low::Entry::new_secret();
-        P::parse_decap_key(Internal(()), dk)
-    }
-
-    pub(crate) fn keygen_internal(seed: &[u8; 64]) -> Self {
-        P::keygen(Internal(()), seed)
-    }
-}
-
-impl<P: Params> DecapKey<P> {
     /// Wipes and frees the encapsulation key's decoded form, so that a
     /// holder's drop can wipe the rest of the key's value.
     pub(crate) fn free_decoded(&mut self) {
@@ -483,6 +470,16 @@ impl<P: Params> DecapKey<P> {
         Some(Self::decode(dk, true))
     }
 
+    /// Parses FIPS 203's encoding `dk` of a key from outside rind: refused
+    /// unless it passes the decapsulation input check (section 7.3), whose
+    /// `H(ek)` must be its encapsulation key's, and the modulus check, on
+    /// its encapsulation key (section 7.2) and on its secret vector, whose
+    /// every coefficient must be below q, as Wycheproof holds such a key to.
+    pub(crate) fn parse(dk: &P::DecapKeyBytes) -> Result<Self, Error> {
+        let _entry = low::Entry::new_secret();
+        P::parse_decap_key(Internal(()), dk)
+    }
+
     /// [`Self::parse`], under the caller's MXCSR mitigation.
     #[expect(
         clippy::arithmetic_side_effects,
@@ -523,6 +520,10 @@ impl<P: Params> DecapKey<P> {
         encoded.as_mut().as_flattened_mut().copy_from_slice(bytes);
         let decoded = Coeffs::<P::Vector, Ntt>::from_bytes(&encoded);
         ct_equal_word(decoded.to_bytes().as_ref().as_flattened(), bytes)
+    }
+
+    pub(crate) fn keygen_internal(seed: &[u8; 64]) -> Self {
+        P::keygen(Internal(()), seed)
     }
 
     /// [`Self::keygen_internal`], under the caller's MXCSR mitigation.
@@ -1036,29 +1037,6 @@ impl<P: Params> Clone for EncapKey<P> {
     }
 }
 
-impl<P: Operations> EncapKey<P> {
-    /// Create a new [`EncapKey`] from bytes.
-    pub(crate) fn from_bytes(input: &P::EncapKeyBytes) -> Result<Self, Error> {
-        let _entry = low::Entry::new_public();
-        P::parse(Internal(()), input)
-    }
-
-    /// Encapsulate a random shared secret, returning the shared secret and a ciphertext.
-    ///
-    /// The ciphertext can be returned to the holder of the [`DecapKey`] who can then
-    /// derive the same [`SharedSecret`].
-    pub(crate) fn encaps(&self) -> Result<(SharedSecret, Ciphertext<P>), Error> {
-        let _entry = low::Entry::new_secret();
-        let mut m = Message([0; 32]);
-        SystemRandom.fill(&mut m.0)?;
-        Ok(self.encaps_internal(m))
-    }
-
-    pub(crate) fn encaps_internal(&self, m: Message) -> (SharedSecret, Ciphertext<P>) {
-        P::encaps(Internal(()), self, m)
-    }
-}
-
 impl<P: Params> EncapKey<P> {
     /// A key decoded for rind's arithmetic, from its encoding `bytes`, which
     /// it hashes.
@@ -1071,6 +1049,12 @@ impl<P: Params> EncapKey<P> {
             bytes,
             decoded: Some(decoded),
         }
+    }
+
+    /// Create a new [`EncapKey`] from bytes.
+    pub(crate) fn from_bytes(input: &P::EncapKeyBytes) -> Result<Self, Error> {
+        let _entry = low::Entry::new_public();
+        P::parse(Internal(()), input)
     }
 
     /// [`Self::from_bytes`], under the caller's MXCSR mitigation.
@@ -1114,9 +1098,24 @@ impl<P: Params> EncapKey<P> {
         Ok(Self::new(input.clone(), decoded))
     }
 
+    /// Encapsulate a random shared secret, returning the shared secret and a ciphertext.
+    ///
+    /// The ciphertext can be returned to the holder of the [`DecapKey`] who can then
+    /// derive the same [`SharedSecret`].
+    pub(crate) fn encaps(&self) -> Result<(SharedSecret, Ciphertext<P>), Error> {
+        let _entry = low::Entry::new_secret();
+        let mut m = Message([0; 32]);
+        SystemRandom.fill(&mut m.0)?;
+        Ok(self.encaps_internal(m))
+    }
+
     /// The [`EncapKey`] as FIPS 203 encodes it.
     pub(crate) fn as_bytes(&self) -> &P::EncapKeyBytes {
         &self.bytes
+    }
+
+    pub(crate) fn encaps_internal(&self, m: Message) -> (SharedSecret, Ciphertext<P>) {
+        P::encaps(Internal(()), self, m)
     }
 
     /// [`Self::encaps_internal`], under the caller's MXCSR mitigation.
@@ -1191,6 +1190,12 @@ impl<P: Params> Ciphertext<P> {
 impl<P: Params> Clone for Ciphertext<P> {
     fn clone(&self) -> Self {
         Self(self.0.clone())
+    }
+}
+
+impl<P: Params> fmt::Debug for Ciphertext<P> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Ciphertext").field(&self.0).finish()
     }
 }
 
@@ -1876,7 +1881,7 @@ mod tests {
     // still encapsulate and decapsulate as the whole key does.
     #[test]
     fn split_moves_decoded() {
-        fn check<P: Operations>() {
+        fn check<P: Params>() {
             let seed = core::array::from_fn(|i| i as u8);
             let secret = |k: SharedSecret| low::ct::into_public(*k.as_ref());
             let whole = DecapKey::<P>::keygen_internal(&seed);
@@ -1949,7 +1954,7 @@ mod tests {
 
     #[test]
     fn acvp_key_gen() {
-        fn check<P: Operations>(group: &serde_json::Value) {
+        fn check<P: Params>(group: &serde_json::Value) {
             for test in group.tests() {
                 let dk = DecapKey::<P>::keygen_internal(&acvp_seed(test));
                 assert_eq!(
@@ -1981,7 +1986,7 @@ mod tests {
 
     #[test]
     fn acvp_encap_decap() {
-        fn check<P: Operations>(group: &serde_json::Value) {
+        fn check<P: Params>(group: &serde_json::Value) {
             for test in group.tests() {
                 let ek = || {
                     EncapKey::<P>::from_bytes(
@@ -2059,7 +2064,7 @@ mod tests {
 
     #[test]
     fn pairwise() {
-        fn check<P: Operations>() {
+        fn check<P: Params>() {
             let (d, _) = DecapKey::<P>::generate().unwrap();
             let (ess, ct) = d.encapsulation_key().encaps().unwrap();
             let dss = d.decaps(&ct);
@@ -2072,7 +2077,7 @@ mod tests {
 
     #[test]
     fn encaps_modulus_test() {
-        fn check<P: Operations>() {
+        fn check<P: Params>() {
             assert_eq!(
                 EncapKey::<P>::from_bytes(&P::EncapKeyBytes::filled(0xff)).err(),
                 Some(KeyFormatError::MlKemModulus.into())
@@ -2088,7 +2093,7 @@ mod tests {
         // A decapsulation key whose embedded encapsulation key holds the
         // coefficient q, with that key's hash: FIPS 203's section 7.3 checks
         // only the hash, and ByteDecode_12 reduces q to 0.
-        fn check<P: Operations>() {
+        fn check<P: Params>() {
             let mut dk = DecapKey::<P>::keygen_internal(&[0x5a; 64]).as_bytes();
             let dk = dk.as_mut();
             dk[P::K * 384] = 0x01;
@@ -2178,7 +2183,7 @@ mod tests {
     fn ct_qemu_mlkem() {
         use crate::low::ct_qemu;
 
-        fn check<P: Operations>(seed: &[u8]) {
+        fn check<P: Params>(seed: &[u8]) {
             let dk = DecapKey::<P>::keygen_internal(&[0x5a; 64]);
             let m = Message(core::array::from_fn(|i| seed[i % seed.len()]));
             let (_, c) = ct_qemu::traced(|| dk.ek_pke.encaps_internal(m));

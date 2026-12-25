@@ -698,6 +698,7 @@ step() {
             ;;
         check:prove-test)
             run bash admin/check-quote-test
+            run python3 admin/lean-kem-params-test
             run bash admin/translation-cache-test
             run python3 admin/vg-bytes --self-test
             run python3 admin/lean-modules-test

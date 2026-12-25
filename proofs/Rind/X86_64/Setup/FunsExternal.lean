@@ -271,61 +271,58 @@ def high.agreement.PrivateKey.to_scalar (k : high.agreement.PrivateKey) : Result
   | .Err _ => fail .panic
 
 /-- PrivateOps expects a retained seed, then copies it into the fixed-size buffer. -/
-def serialize {S Dk Ek Ct Ss Seed : Type} (A : high.kem.Algorithm S Dk Ek Ct Ss Seed)
-    (key : high.kem.DecapsulationKey S Dk Ek Ct Ss Seed) :
+def serialize (A : high.kem.Impl) (key : high.kem.Impl.DecapsulationKey A) :
     Result high.hpke.PrivateKeyBytes := do
-  let opt ← high.kem.DecapsulationKey.to_seed A key
+  let opt ← high.kem.DecapsulationKey.to_seed A.inst key
   let seed ← match opt with
     | some seed => ok seed
     | none => fail .panic
-  let bytes ← high.kem.Seed.Insts.CoreConvertAsRefSliceU8.as_ref A seed
+  let bytes ← high.kem.Seed.Insts.CoreConvertAsRefSliceU8.as_ref A.inst seed
   high.signature.Buffer.from_slice 66#usize bytes
 
 /-- The PublicOps function uses the KEM's ciphertext and shared secret directly. -/
-def encap {S Dk Ek Ct Ss Seed : Type} (A : high.kem.Algorithm S Dk Ek Ct Ss Seed)
-    (key : high.kem.EncapsulationKey S Dk Ek Ct Ss Seed) (kem : kdf.high.hpke.Kem) :
+def encap (A : high.kem.Impl) (key : high.kem.Impl.EncapsulationKey A) (kem : kdf.high.hpke.Kem) :
     Result (core.result.Result (high.hpke.Enc × kdf.high.hpke.SharedSecret) error.Error) := do
-  let result ← high.kem.EncapsulationKey.encapsulate A key
+  let result ← high.kem.EncapsulationKey.encapsulate A.inst key
   match result with
   | .Err e => ok (.Err e)
   | .Ok (ct, secret) =>
-    let c ← high.kem.Ciphertext.Insts.CoreConvertAsRefSliceU8.as_ref A ct
-    let s ← high.kem.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref A secret
+    let c ← high.kem.Ciphertext.Insts.CoreConvertAsRefSliceU8.as_ref A.inst ct
+    let s ← high.kem.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref A.inst secret
     let sh ← kdf.high.hpke.SharedSecret.impl.kem kem s
     ok (.Ok (.Kem c, sh))
 
 /-- PrivateOps maps a bad ciphertext length to a key format error. -/
-def decap {S Dk Ek Ct Ss Seed : Type} (A : high.kem.Algorithm S Dk Ek Ct Ss Seed)
-    (key : high.kem.DecapsulationKey S Dk Ek Ct Ss Seed) (kem : kdf.high.hpke.Kem)
+def decap (A : high.kem.Impl) (key : high.kem.Impl.DecapsulationKey A) (kem : kdf.high.hpke.Kem)
     (enc : Slice U8) : Result (core.result.Result kdf.high.hpke.SharedSecret error.Error) := do
-  let result ← high.kem.Ciphertext.new A enc
+  let result ← high.kem.Ciphertext.new A.inst enc
   match result with
   | .Err _ => ok (.Err (.KeyRejected .WrongLength))
   | .Ok ct =>
-    let secret ← high.kem.DecapsulationKey.decapsulate A key ct
-    let s ← high.kem.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref A secret
+    let secret ← high.kem.DecapsulationKey.decapsulate A.inst key ct
+    let s ← high.kem.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref A.inst secret
     let sh ← kdf.high.hpke.SharedSecret.impl.kem kem s
     ok (.Ok sh)
 
-abbrev high.hpke.MlKem512Private.serialize := setup.serialize (MlKemApi.inst .ML_KEM_512)
-abbrev high.hpke.MlKem512Private.decap := setup.decap (MlKemApi.inst .ML_KEM_512)
-abbrev high.hpke.MlKem512Public.serialize := high.kem.EncapsulationKey.Insts.CoreConvertAsRefSliceU8.as_ref (MlKemApi.inst .ML_KEM_512)
-abbrev high.hpke.MlKem512Public.encap := setup.encap (MlKemApi.inst .ML_KEM_512)
+abbrev high.hpke.MlKem512Private.serialize := setup.serialize (MlKemApi.alg .ML_KEM_512)
+abbrev high.hpke.MlKem512Private.decap := setup.decap (MlKemApi.alg .ML_KEM_512)
+abbrev high.hpke.MlKem512Public.serialize := high.kem.EncapsulationKey.Insts.CoreConvertAsRefSliceU8.as_ref (MlKemApi.alg .ML_KEM_512).inst
+abbrev high.hpke.MlKem512Public.encap := setup.encap (MlKemApi.alg .ML_KEM_512)
 
-abbrev high.hpke.MlKem768Private.serialize := setup.serialize (MlKemApi.inst .ML_KEM_768)
-abbrev high.hpke.MlKem768Private.decap := setup.decap (MlKemApi.inst .ML_KEM_768)
-abbrev high.hpke.MlKem768Public.serialize := high.kem.EncapsulationKey.Insts.CoreConvertAsRefSliceU8.as_ref (MlKemApi.inst .ML_KEM_768)
-abbrev high.hpke.MlKem768Public.encap := setup.encap (MlKemApi.inst .ML_KEM_768)
+abbrev high.hpke.MlKem768Private.serialize := setup.serialize (MlKemApi.alg .ML_KEM_768)
+abbrev high.hpke.MlKem768Private.decap := setup.decap (MlKemApi.alg .ML_KEM_768)
+abbrev high.hpke.MlKem768Public.serialize := high.kem.EncapsulationKey.Insts.CoreConvertAsRefSliceU8.as_ref (MlKemApi.alg .ML_KEM_768).inst
+abbrev high.hpke.MlKem768Public.encap := setup.encap (MlKemApi.alg .ML_KEM_768)
 
-abbrev high.hpke.MlKem1024Private.serialize := setup.serialize (MlKemApi.inst .ML_KEM_1024)
-abbrev high.hpke.MlKem1024Private.decap := setup.decap (MlKemApi.inst .ML_KEM_1024)
-abbrev high.hpke.MlKem1024Public.serialize := high.kem.EncapsulationKey.Insts.CoreConvertAsRefSliceU8.as_ref (MlKemApi.inst .ML_KEM_1024)
-abbrev high.hpke.MlKem1024Public.encap := setup.encap (MlKemApi.inst .ML_KEM_1024)
+abbrev high.hpke.MlKem1024Private.serialize := setup.serialize (MlKemApi.alg .ML_KEM_1024)
+abbrev high.hpke.MlKem1024Private.decap := setup.decap (MlKemApi.alg .ML_KEM_1024)
+abbrev high.hpke.MlKem1024Public.serialize := high.kem.EncapsulationKey.Insts.CoreConvertAsRefSliceU8.as_ref (MlKemApi.alg .ML_KEM_1024).inst
+abbrev high.hpke.MlKem1024Public.encap := setup.encap (MlKemApi.alg .ML_KEM_1024)
 
-abbrev high.hpke.XWingPrivate.serialize := setup.serialize XWing.inst
-abbrev high.hpke.XWingPrivate.decap := setup.decap XWing.inst
-abbrev high.hpke.XWingPublic.serialize := high.kem.EncapsulationKey.Insts.CoreConvertAsRefSliceU8.as_ref XWing.inst
-abbrev high.hpke.XWingPublic.encap := setup.encap XWing.inst
+abbrev high.hpke.XWingPrivate.serialize := setup.serialize XWingApi.xwing
+abbrev high.hpke.XWingPrivate.decap := setup.decap XWingApi.xwing
+abbrev high.hpke.XWingPublic.serialize := high.kem.EncapsulationKey.Insts.CoreConvertAsRefSliceU8.as_ref XWingApi.xwing.inst
+abbrev high.hpke.XWingPublic.encap := setup.encap XWingApi.xwing
 
 end rind.x86_64.setup
 end

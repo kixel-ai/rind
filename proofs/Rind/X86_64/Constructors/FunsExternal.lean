@@ -204,12 +204,11 @@ def dh (d : high.hpke.DhKem) : Table where
   load b := liftKey (high.hpke.DhKem.pair d) (high.agreement.PrivateKey.from_scalar d.agreement b)
   parse := high.hpke.DhKem.parse d
 
-def pq {S Dk Ek Ct Ss Seed : Type} (A : high.kem.Algorithm S Dk Ek Ct Ss Seed)
-    (sk : high.kem.DecapsulationKey S Dk Ek Ct Ss Seed → high.hpke.Decap)
-    (pk : high.kem.EncapsulationKey S Dk Ek Ct Ss Seed → high.hpke.Encap) : Table :=
-  let pair := fun k : high.kem.DecapsulationKey S Dk Ek Ct Ss Seed => ok (sk k, pk k.public)
-  let load := fun b => liftKey pair (high.kem.DecapsulationKey.from_seed A b)
-  { generate := liftKey pair (high.kem.DecapsulationKey.generate A)
+def pq (A : high.kem.Impl) (sk : high.kem.Impl.DecapsulationKey A → high.hpke.Decap)
+    (pk : high.kem.Impl.EncapsulationKey A → high.hpke.Encap) : Table :=
+  let pair := fun k : high.kem.Impl.DecapsulationKey A => ok (sk k, pk k.public)
+  let load := fun b => liftKey pair (high.kem.DecapsulationKey.from_seed A.inst b)
+  { generate := liftKey pair (high.kem.DecapsulationKey.generate A.inst)
     derive := fun kem ikm =>
       if kem.private_len.val > 66 then ok (.Err .WrongLength) else do
         let (r, seed) ← high.hpke.labeled_derive_seed kem ikm (Array.repeat kem.private_len 0#u8).to_slice
@@ -217,7 +216,7 @@ def pq {S Dk Ek Ct Ss Seed : Type} (A : high.kem.Algorithm S Dk Ek Ct Ss Seed)
         | .Err _ => ok (.Err .WrongLength)
         | .Ok _ => load seed
     load
-    parse := fun b => liftKey (fun k => ok (pk k)) (high.kem.EncapsulationKey.new A b) }
+    parse := fun b => liftKey (fun k => ok (pk k)) (high.kem.EncapsulationKey.new A.inst b) }
 
 opaque otherTable : Nat → Table := fun _ => ⟨.div, fun _ _ => .div, fun _ => .div, fun _ => .div⟩
 
@@ -227,10 +226,10 @@ def table (id : Nat) : Table :=
   | 16 => dh ⟨.ECDH_P256, .HMAC_SHA256, 65#usize, 32#usize, some 255#u8⟩
   | 17 => dh ⟨.ECDH_P384, .HMAC_SHA384, 97#usize, 48#usize, some 255#u8⟩
   | 18 => dh ⟨.ECDH_P521, .HMAC_SHA512, 133#usize, 66#usize, some 1#u8⟩
-  | 64 => pq (MlKemApi.inst .ML_KEM_512) .MlKem512 .MlKem512
-  | 65 => pq (MlKemApi.inst .ML_KEM_768) .MlKem768 .MlKem768
-  | 66 => pq (MlKemApi.inst .ML_KEM_1024) .MlKem1024 .MlKem1024
-  | 0x647a => pq XWing.inst .XWing .XWing
+  | 64 => pq (MlKemApi.alg .ML_KEM_512) .MlKem512 .MlKem512
+  | 65 => pq (MlKemApi.alg .ML_KEM_768) .MlKem768 .MlKem768
+  | 66 => pq (MlKemApi.alg .ML_KEM_1024) .MlKem1024 .MlKem1024
+  | 0x647a => pq XWingApi.xwing .XWing .XWing
   | _ => otherTable id
 
 def high.hpke.Kem.generate_pair (k : high.hpke.Kem) := (table k.id.val).generate

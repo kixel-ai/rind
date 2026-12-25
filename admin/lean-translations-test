@@ -66,7 +66,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "X86_64/Rsa/AssemblyExternal.lean", "module\npublic import Rind.X86_64.Rsa.Types\n")
     write(rind / "X86_64/Setup/FunsExternal.lean", "module\npublic import Rind.X86_64.Funs\npublic import Rind.X86_64.Setup.Types\n")
     write(rind / "X86_64/Setup/Types.lean", "module\n")
-    assert select("Rind.X86_64.Setup.FunsExternal") == ["Der", "ReuseCache", "X86_64", "X86_64.Aes", "X86_64.AesOps", "X86_64.ChaCha20", "X86_64.Curve25519", "X86_64.Curves", "X86_64.MlDsa", "X86_64.MlKem", "X86_64.Nist", "X86_64.Rsa", "X86_64.Setup", "X86_64.Symmetric", "X86_64.XWing"]
+    assert select("Rind.X86_64.Setup.FunsExternal") == ["Der", "ReuseCache", "X86_64", "X86_64.Aes", "X86_64.AesOps", "X86_64.ChaCha20", "X86_64.Curve25519", "X86_64.Curves", "X86_64.MlDsa", "X86_64.MlKem", "X86_64.Nist", "X86_64.Rsa", "X86_64.Setup", "X86_64.Symmetric"]
     write(rind / "ScopedCheck.lean", "module\npublic meta import Rind.X86_64.AesGcmApi\n")
 
     # On a cold checkout, a root outside the translated namespaces still
@@ -102,14 +102,9 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.Aarch64.MlKemCopy") == ["Aarch64", "Aarch64.MlKem", "Der"]
     # aarch64's copy of an x86_64 proof imports what its source does,
     # renamed, so it reaches aarch64's ML-KEM family through that source.
-    write(rind / "X86_64/KemProof.lean", "module\npublic import Rind.X86_64.MlKem.AssemblyExternal\n")
-    write(rind / "Aarch64/KemCheck.lean", "module\npublic import Rind.Aarch64.KemProof\n")
+    write(rind / "X86_64/KemModel.lean", "module\npublic import Rind.X86_64.MlKem.AssemblyExternal\n")
+    write(rind / "Aarch64/KemCheck.lean", "module\npublic import Rind.Aarch64.KemModel\n")
     assert select("Rind.Aarch64.KemCheck") == ["Aarch64", "Aarch64.MlKem", "Der"]
-    # X-Wing's family is above ML-KEM's and, but for the portable backend,
-    # X25519's.
-    write(rind / "X86_64/XWing.lean", "module\npublic import Rind.X86_64.XWing.Funs\n")
-    assert select("Rind.X86_64.XWing") == ["Der", "X86_64", "X86_64.Curve25519", "X86_64.MlKem", "X86_64.XWing"]
-    assert select("Rind.Portable.XWing.Funs") == ["Der", "Portable", "Portable.MlKem", "Portable.XWing"]
     write(rind / "Portable/MlKemLayout.lean", "module\npublic import Rind.Portable.MlKemPortable\n")
     write(rind / "X86_64/MlKemPortable.lean", "module\npublic import Rind.X86_64.MlKem.Funs\n")
     assert select("Rind.Portable.MlKemLayout") == ["Der", "Portable", "Portable.MlKem"]
@@ -255,7 +250,7 @@ public import Rind.X86_64.RsaSign
         setup = f"Rind.{target}.Setup.Funs"
         expected = sorted(base + ops + ["ReuseCache"] +
                           [f"{target}.{family}" for family in
-                           ("Aes", "ChaCha20", "Curve25519", "Curves", "MlDsa", "MlKem", "Nist", "Rsa", "Setup", "Symmetric", "XWing")])
+                           ("Aes", "ChaCha20", "Curve25519", "Curves", "MlDsa", "MlKem", "Nist", "Rsa", "Setup", "Symmetric")])
         assert select(setup) == expected
         write(rind / target / "Setup/Funs.lean", "module\n")
         assert select(setup) == expected

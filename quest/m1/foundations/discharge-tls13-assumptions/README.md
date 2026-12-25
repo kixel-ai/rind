@@ -40,5 +40,5 @@ Once every child quest merges, this final PR:
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - replaces VG specifications rather than duplicating VG contract work
 - [Share closed ABI axioms by calling convention and assembly family](/quest/m1/foundations/unify-ffi-axioms.md) - replaces per-routine VG contracts under shared ABI rules
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds AArch64 ISA foundations separately
-- [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - retires remaining non-SIMD hand-models
+- [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - retires remaining non-SIMD hand-models such as `KemModel`
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - retires `Held` and `Entry.new_secret` assumptions (`aeneas-fn-pointers.md:37`)
