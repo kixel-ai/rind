@@ -40,6 +40,10 @@ FAMILIES = {
     "GhashNeon": ("NEON GHASH", ["ghash_neon_armv8::gcm_init_neon", "ghash_neon_armv8::gcm_ghash_neon"]),
     "GhashPmull": ("PMULL GHASH", ["ghash_pmull::gcm_init_pmull", "ghash_pmull::gcm_ghash_pmull"]),
     "AesGcm": ("eight-way AES-192-GCM kernels", [f"aes_gcm::aesv8_gcm_8x_{direction}_192" for direction in ("enc", "dec")]),
+    "AesGcmShort": ("one-pass AES-GCM", [f"aes_gcm_short::aes{bits}_gcm_short_{direction}"
+                                          for bits in (128, 192, 256) for direction in ("seal", "open")]),
+    "Vpaes": ("AES on NEON alone", [f"vpaes_armv8::vpaes_{name}" for name in (
+        "set_encrypt_key", "set_decrypt_key", "encrypt", "decrypt", "ctr32_encrypt_blocks", "cbc_encrypt")]),
     "VgRsa": ("RSA `R² mod n`", ["vg::vg_rsa_public_precompute::vg_rsa_public_precompute"]),
 }
 # Routines with no RindIsa program, and the symbol, path and size of each static they name.
@@ -47,6 +51,9 @@ OTHERS = {
     "sha1::sha1_block_data_order_nohw": [],
     "sha1::sha1_block_data_order_hw": [("sha1_CONST", "sha1::CONST", 64)],
 }
+# Statics that several routines of one family read, so the family defines each once.
+# VPAES's code masks an address in its table, so its proofs need the alignment.
+SHARED = {"vpaes_armv8::VPAES_CONSTS"}
 VG = re.compile(r"vg::(\w+)::\1")
 PAGE, LOW, CALL = "R_AARCH64_ADR_PREL_PG_HI21", "R_AARCH64_ADD_ABS_LO12_NC", "R_AARCH64_CALL26"
 
@@ -62,20 +69,22 @@ def rust(module):
 
 
 def alignment(path):
-    """What Rust aligns the `Table` static at `path` to, from the attribute on its type."""
+    """What Rust aligns the static at `path` to, from the attribute on its type."""
     module, symbol = path.rsplit("::", 1)
     text = rust(module)
-    if len(re.findall(rf"^pub static {symbol}: Table<\d+> = ", text, re.MULTILINE)) != 1:
-        fail(f"{module} declares no `static {symbol}: Table`")
-    while not (types := re.findall(r"((?:^#\[.*\]\n)*)^(?:pub(?:\(\w+\))? )?struct Table\b", text, re.MULTILINE)):
-        used = re.findall(r"^(?:pub(?:\(\w+\))? )?use (super|crate(?:::\w+)+)::Table;$", text, re.MULTILINE)
+    declared = re.findall(rf"^(?:pub )?static {symbol}: (\w+)(?:<\d+>)? = ", text, re.MULTILINE)
+    if len(declared) != 1:
+        fail(f"{module} declares no one `static {symbol}` of a named type")
+    [name] = declared
+    while not (types := re.findall(rf"((?:^#\[.*\]\n)*)^(?:pub(?:\(\w+\))? )?struct {name}\b", text, re.MULTILINE)):
+        used = re.findall(rf"^(?:pub(?:\(\w+\))? )?use (super|crate(?:::\w+)+)::{name};$", text, re.MULTILINE)
         if len(used) != 1:
-            fail(f"{module} doesn't say which `Table` {symbol} is")
+            fail(f"{module} doesn't say which `{name}` {symbol} is")
         module = module.rsplit("::", 1)[0] if used[0] == "super" else used[0].replace("crate", "rind", 1)
         text = rust(module)
     aligned = re.findall(r"^#\[repr\(C, align\((\d+)\)\)\]$", types[0], re.MULTILINE)
     if len(types) != 1 or len(aligned) != 1:
-        fail(f"{module}'s `Table` has no one `#[repr(C, align(N))]`")
+        fail(f"{module}'s `{name}` has no one `#[repr(C, align(N))]`")
     return int(aligned[0])
 
 
@@ -195,6 +204,11 @@ def body(name, routine):
                       for part in pieces(name, words, relocs)) + "]"
 
 
+def static(symbol, path, data):
+    align = f", align := {alignment(path)}" if "::vg::" in path or path.removeprefix(ARM) in SHARED else ""
+    return f'{{ symbol := "{symbol}", bytes := [\n      {rows(data, 2, 18, 6)}]{align} }}'
+
+
 def definition(name, routines):
     words, _, _, inline = routines[name]
     lean, called = lean_name(name), callees(name, routines)
@@ -207,9 +221,8 @@ def definition(name, routines):
         text.append("  inline := true")
     statics = {static[0]: static for each in [name, *called] for static in routines[each][2]}
     if statics:
-        items = [f'{{ symbol := "{symbol}", bytes := [\n      {rows(data, 2, 18, 6)}]{align} }}'
-                 for symbol, path, data in statics.values()
-                 for align in [f", align := {alignment(path)}" if "::vg::" in path else ""]]
+        items = [lean_name(path.removeprefix(ARM)) if path.removeprefix(ARM) in SHARED else static(symbol, path, data)
+                 for symbol, path, data in statics.values()]
         text += ["", f"/-- What `{name.rsplit('::', 1)[1]}` reads of each static its relocations name. -/",
                  f"def {lean}.statics : List Static := [", ",\n".join("    " + item for item in items) + "]"]
     return "\n".join(text)
@@ -225,6 +238,11 @@ def render(family, routines):
         fail(f"{family}: {both} call and are called")
     parts = [f"/-- `{ARM}{name}`, {len(routines[name][0])} words. -/\ndef {lean_name(name)} : List Piece := [\n"
              + body(name, routines[name]) for name in called]
+    shared = {static for name in [*called, *names] for static in routines[name][2] if static[1].removeprefix(ARM) in SHARED}
+    if len({path for _, path, _ in shared}) != len(shared):
+        fail(f"{family}: two routines read different bytes of one static")
+    parts += [f"/-- `{path}`, {len(data)} bytes. -/\ndef {lean_name(path.removeprefix(ARM))} : Static :=\n"
+              f"    {static(symbol, path, data)}" for symbol, path, data in sorted(shared)]
     parts += [definition(name, routines) for name in names]
     text = "\n\n".join(parts)
     return f"""module

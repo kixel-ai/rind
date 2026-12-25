@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.Aapcs64ResultProof
 public import Rind.Aarch64.GhashPmull
 public import Rind.Aarch64.AesGcmShortSail
 public import Rind.Aarch64.AesKey
@@ -12,7 +13,9 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 
 The assembly of `Rind.Aarch64.AesGcmShortAsm` returns the tag and message that
 Vale's `gctr_encrypt_LE` and `gcm_hash` give (`adapter_spec`), and `short`,
-Aeneas's translation, picks the routine of the key's size (`short_spec`).
+Aeneas's translation, picks the routine of the key's size (`short_spec`). The
+calls use the shared AAPCS64 rule, which names the words of rind's release
+build. The kernel compares those words with `prog`.
 -/
 
 local notation "P" => Polynomial (ZMod 2)
@@ -20,7 +23,7 @@ local notation "P" => Polynomial (ZMod 2)
 set_option maxRecDepth 20000
 
 namespace rind.aarch64.short
-open rind.aarch64.aes hiding Keys
+open rind.aarch64.aes
 
 open rind.aarch64.pmull
 
@@ -244,8 +247,20 @@ end loop
 
 /-! ## The assembly's terms -/
 
-open VG rind.aarch64.asm rind.s2n rind.aarch64.gcmShort
-open rind.aarch64.ghashNeon (pair)
+open VG rind.aarch64.asm rind.s2n rind.aarch64.gcmShort rind.abi
+open rind.aarch64.aesFfi (Points held_byte block_keys)
+
+/-- `l` is the bytes at `p`. -/
+def Bytes (m : Mem) (p : Addr) (l : List U8) : Prop :=
+  ∀ i < l.length, m (p + BitVec.ofNat 64 i) = l[i]!.bv
+
+/-- A slice's bytes, as the calling rule holds them. -/
+theorem bytes_held {m : Mem} {p : Addr} {n : Nat} {l : Slice U8} (h : memoryBytes m p n = bytes l) :
+    n = l.length ∧ Bytes m p l.val := by
+  have e : bytes l = l.val.map (·.bv) := flatMap_u8 l.val
+  have len : n = l.length := by simpa [memoryBytes_length, e] using congrArg List.length h
+  refine ⟨len, fun i hi => ?_⟩
+  rw [held_byte h (len ▸ hi), e, getElem!_pos _ i (by simpa using hi), List.getElem_map, getElem!_pos l.val i hi]
 
 theorem rev32_rev32 (x : BitVec 32) : VG.AArch64.rev32 (VG.AArch64.rev32 x) = x := by
   apply BitVec.eq_of_getLsbD_eq; intro k hk
@@ -353,80 +368,102 @@ def ShortPost (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (j0 : Quad3
   tag = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
     (bvs (if ENC then out.val else inout.val)))) alg kw
 
-/-- Each adapter returns GCTR of the message, and the tag's bytes the first
-least significant. -/
-theorem adapter_spec {N : Usize} {f : low.aarch64.aes_gcm_short.Adapter N} {ENC : Bool} (hf : Linked f (!ENC))
-    (alg : Algorithm) (kw : List (BitVec 32)) (keys : Keys N)
+/-- A call that passes these arguments returns GCTR of the message, and the
+tag's bytes the first least significant. -/
+theorem adapter_spec (ENC : Bool) {N : Usize} (alg : Algorithm) (kw : List (BitVec 32)) (keys : Keys N)
     (hrk : keys.val.map (fun k => loadBytes k.val) = keyToRoundKeys alg kw) (hN : N.val = nr alg + 1)
     (t : low.aarch64.ghash.PmullTable) (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (j0 : Quad32) (lo hi : U64) (hy : hi.bv ++ lo.bv = reverseBytesQuad32 j0) (aad inout : Slice U8)
-    (ha : aad.length < 2 ^ 61) (hn : inout.length < 2 ^ 61) :
-    f lo hi keys t.htable aad inout ⦃ r =>
-      ShortPost ENC alg kw j0 aad inout r.2 (leQuad32ToBytes r.1.bv) ⦄ := by
+    (ha : aad.length < 2 ^ 61) (hn : inout.length < 2 ^ 61)
+    {rust : Result (U128 × Slice U8)} {d : model.CallDesc (Slice U8)}
+    (call : abi.Sound (d.sailWith rust (Rind.AArch64.AesGcmShort.prog (!ENC) (nr alg))
+      (fun out (r : U128) => (r, out)) []))
+    (args : d.args = [(.x0, .imm lo.bv), (.x1, .imm hi.bv), (.x2, .ref (bytes keys)), (.x3, .ref (bytes t.htable)),
+      (.x4, .ref (bytes aad)), (.x5, .imm (BitVec.ofNat 64 aad.length)), (.x6, .refMut (bytes inout)),
+      (.x7, .imm (BitVec.ofNat 64 inout.length))])
+    (clobbers : d.clobbers = model.volatile) (vectors : d.vectors = model.volatileV) :
+    rust ⦃ r => ShortPost ENC alg kw j0 aad inout r.2 (leQuad32ToBytes r.1.bv) ⦄ := by
   obtain ⟨H, hH, ht⟩ := ht
   have hr : nr alg = 10 ∨ nr alg = 12 ∨ nr alg = 14 := by cases alg <;> simp [nr]
-  have e : N.val - 1 = nr alg := by omega
-  refine aapcs64_call.aesgcmshort (.short hf lo hi keys t.htable aad inout ha hn) _ ?_
-  intro s args
-  change ∃ tr u, ArmPilot.Routine.SailRun (Rind.AArch64.AesGcmShort.prog (!ENC) (N.val - 1)) s tr u ∧ _
-  rw [e]
-  have hks : ∀ i ≤ nr alg, (keys.val.map fun k => loadBytes k.val)[i]! = loadBytes keys.val[i]!.val := fun i hi => by
-    have hi : i < keys.val.length := by rw [keys.property]; omega
-    rw [getElem!_pos _ i (by simpa using hi), List.getElem_map, getElem!_pos keys.val i hi]
+  refine call _ ?_
+  rintro s ⟨h, -⟩
+  have wrote : refMuts d.args s.vg.gpr = [⟨s.vg.gpr .x6, inout.length⟩] := by simp [args, refMuts]
+  have own : (⟨s.vg.gpr .x6, inout.length⟩ : Region) ∈ d.owned s.vg.gpr s.vg.sp := by
+    rw [Operands.owned, wrote]; exact .tail _ (.head _)
+  have imm {r v} (m : (r, Arg.imm v) ∈ d.args) : s.vg.gpr r = v := h.args _ m
+  have keysP : Points d .x2 (bytes keys) := ⟨1, .inl (by simp [args])⟩
+  have tableP : Points d .x3 (bytes t.htable) := ⟨1, .inl (by simp [args])⟩
+  have aadP : Points d .x4 (bytes aad) := ⟨1, .inl (by simp [args])⟩
+  have inoutP : Points d .x6 (bytes inout) := ⟨1, .inr (by simp [args])⟩
+  have aadAt := (bytes_held (aadP.held h).1).2
+  have inoutAt := (bytes_held (inoutP.held h).1).2
+  -- Neither the round keys nor the table overlaps the message.
+  have away {r bs} (m : (r, Arg.ref bs) ∈ d.args) {i : Nat} (hi : i < bs.length) (small : bs.length < 2 ^ 64) :
+      inout.length ≤ (s.vg.gpr r + BitVec.ofNat 64 i - s.vg.gpr .x6).toNat :=
+    apart (h.shared ⟨s.vg.gpr r, bs.length⟩ (List.mem_filterMap.mpr ⟨_, m, rfl⟩) _ own) hi small
+  have keysLen : (bytes keys).length = 16 * (nr alg + 1) := by simp [hN]
+  have tableLen : (bytes t.htable).length = 192 := by simp
   have pre : Pre (nr alg) (keys.val.map fun k => loadBytes k.val) H aad.length inout.length s :=
     { rounds := hr
       length := by rw [List.length_map, keys.property, hN]
-      keys := fun i hi => by
-        rw [hks i hi, ← args.keysAt i (by omega)]
-        exact ite_eq_left (InRegions.sub args.keysIn _ _ (by omega))
-      table := fun i hi => ⟨InRegions.sub args.tableIn _ _ (by omega), by
-        rw [args.tableAt i hi, getElem!_pos t.htable.val i (by simpa using hi)]
+      keys := fun i hi => by rw [keysP.load h (by omega), block_keys keys (by omega)]; rfl
+      table := fun i hi => ⟨tableP.readable h (by omega), by
+        rw [aesFfi.read_block (tableP.held h).1 (by omega)]
+        refine (ghashNeon.block_pairs t.htable.val (by simpa using hi)).trans ?_
+        rw [getElem!_pos t.htable.val i (by simpa using hi)]
         simp only [← ht, List.getElem!_eq_getElem?_getD, List.getElem?_map]
         rw [List.getElem?_eq_getElem (by simpa using hi)]; rfl⟩
-      aad := args.aadIn
-      data := args.inoutIn
-      x5 := args.aadLen
-      x7 := args.inoutLen
+      aad := by simpa using aadP.readable h (i := 0) (k := aad.length) (by simp)
+      data := by rw [h.wr]; exact ⟨_, own, by simp [Region.Contains]⟩
+      x5 := imm (by simp [args])
+      x7 := imm (by simp [args])
       alen_lt := by omega
       len_lt := by omega
       key_apart := fun i hi => by
         rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-        exact apart args.keysApart (by omega) (by omega)
-      table_apart := fun i hi => apart args.tableApart hi (by omega) }
+        exact away (r := .x2) (bs := bytes keys) (by simp [args]) (by omega) (by omega)
+      table_apart := fun i hi =>
+        away (r := .x3) (bs := bytes t.htable) (by simp [args]) (hi.trans_eq tableLen.symm) (by omega) }
   obtain ⟨tr, u, run, post⟩ := (sail (!ENC) hr).1 ⟨_, H, _, _⟩ s pre
-  have hfirst : first s = reverseBytesQuad32 j0 := by rw [first, args.x0, args.x1, hy]
-  refine ⟨tr, u, run, ⟨vpaes.frame_abi post.frame (by decide) (by decide), post.frame.x29, fun x hx => ?_⟩, ?_⟩
-  · have : inout.length ≤ (x - s.vg.gpr .x6).toNat := Nat.not_lt.1 (hx ⟨s.vg.gpr .x6, inout.length⟩ (by simp))
+  have hfirst : first s = reverseBytesQuad32 j0 := by
+    rw [first, imm (r := .x0) (v := lo.bv) (by simp [args]), imm (r := .x1) (v := hi.bv) (by simp [args]), hy]
+  refine ⟨tr, u, run, .of post.frame (by rw [clobbers]; decide) (by rw [vectors]; decide) (by decide) fun x hx => ?_,
+    ?_⟩
+  · have : inout.length ≤ (x - s.vg.gpr .x6).toNat := rind.asm.outside (hx _ own)
     rw [post.mem, after, xorInto, ite_eq_right (Nat.not_lt.2 this)]
-  rintro r ⟨rtag, rlen, rout⟩
+  rintro r ⟨out, back, rfl⟩
+  change bytes out = contents u.vg.mem (refMuts d.args s.vg.gpr) at back
+  rw [wrote] at back
+  obtain ⟨rlen, rout⟩ := bytes_held (contents_one back).symm
+  replace rlen : out.length = inout.length := rlen.symm
   have hbyte (i : Nat) (hi : i < inout.length) : u.vg.mem (s.vg.gpr .x6 + BitVec.ofNat 64 i) =
       inout.val[i]!.bv ^^^ ksByte alg kw (inc32 j0 1) i := by
     have h64 : i < 2 ^ 64 := by omega
-    rw [post.mem, after, xorInto, Mem.sub_ofNat_toNat _ h64, ite_eq_left hi, args.inoutAt i hi, stream,
+    rw [post.mem, after, xorInto, Mem.sub_ofNat_toNat _ h64, ite_eq_left hi, inoutAt i hi, stream,
       counterBlock_eq s j0 hfirst, result_eq alg kw _ hrk, byteOf_eq, ksByte, inc32_inc32, Nat.add_comm 1]
-  have hout : bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw := by
+  have hout : bvs out.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw := by
     have g (l : List U8) (i : Nat) (hi : i < l.length) : (bvs l)[i]! = l[i]!.bv := by
       rw [bvs, getElem!_pos _ i (by simpa using hi), List.getElem_map, getElem!_pos l i hi]
-    have l1 : (bvs r.2.val).length = inout.length := by simpa [bvs] using rlen
+    have l1 : (bvs out.val).length = inout.length := by simpa [bvs] using rlen
     have l2 : (bvs inout.val).length = inout.length := by simp [bvs]
     refine eq_gctr _ _ _ _ _ (l1.trans l2.symm) fun i hi => ?_
     rw [l2] at hi
-    rw [g _ _ (by change i < r.2.length; omega), g _ _ hi, ← rout i (by change i < r.2.length; omega), hbyte i hi]
+    rw [g _ _ (by change i < out.length; omega), g _ _ hi, ← rout i (by change i < out.length; omega), hbyte i hi]
   refine ⟨rlen, hout, ?_⟩
   have hhash : hashed (!ENC) (nr alg) (keys.val.map fun k => loadBytes k.val) aad.length inout.length s =
-      padBlocks aad.val ++ padBlocks (if ENC then r.2.val else inout.val) := by
-    refine congrArg₂ (· ++ ·) (blocks_eq args.aadAt) ?_
+      padBlocks aad.val ++ padBlocks (if ENC then out.val else inout.val) := by
+    refine congrArg₂ (· ++ ·) (blocks_eq aadAt) ?_
     cases ENC
-    · exact blocks_eq args.inoutAt
+    · exact blocks_eq inoutAt
     · have := blocks_eq rout
-      rw [show r.2.val.length = inout.length from rlen] at this
+      rw [show out.val.length = inout.length from rlen] at this
       rw [cipher, ← post.mem]; exact this
   have hz : aesBlock.result false (nr alg) (first s) (keys.val.map fun k => loadBytes k.val) =
       aesEncrypt alg kw (reverseBytesQuad32 j0) := by rw [hfirst]; exact result_eq alg kw _ hrk _
-  have hl : (if ENC then r.2.val else inout.val).length = inout.length := by cases ENC <;> [rfl; exact rlen]
+  have hl : (if ENC then out.val else inout.val).length = inout.length := by cases ENC <;> [rfl; exact rlen]
   rw [gctr_block, ← gcmHash_eq _ aad.val _ (nistGhash H 0 (hashed (!ENC) (nr alg)
     (keys.val.map fun k => loadBytes k.val) aad.length inout.length s ++ [lengths aad.length inout.length])) ?_]
-  · exact congrArg leQuad32ToBytes (rtag.trans (post.tag.trans (by rw [hz])))
+  · exact congrArg leQuad32ToBytes (Eq.trans (BitVec.setWidth_eq _) (post.tag.trans (by rw [hz])))
   · rw [toPoly_nistGhash, hhash, List.map_append, ghashPoly_append, List.map_singleton, ghashPoly_cons, ghashPoly_nil, hH,
       hl]
     refine congrArg₂ gf128MulRev (congrArg₂ (· + ·) (by rw [show toPoly (0 : BitVec 128) = 0 from toPoly_zero]) ?_) rfl
@@ -445,6 +482,19 @@ theorem adapter_spec {N : Usize} {f : low.aarch64.aes_gcm_short.Adapter N} {ENC 
     · simp [h]
     · rw [hb.resolve_right h]
       simp [h, show k - 64 < 64 by omega, show k - 64 < 128 by omega]
+
+theorem seal128_released : object release.aes_gcm_short.aes128_gcm_short_seal.body =
+    ⟨Rind.AArch64.function (Rind.AArch64.AesGcmShort.prog false 10)⟩ := by release_words
+theorem open128_released : object release.aes_gcm_short.aes128_gcm_short_open.body =
+    ⟨Rind.AArch64.function (Rind.AArch64.AesGcmShort.prog true 10)⟩ := by release_words
+theorem seal192_released : object release.aes_gcm_short.aes192_gcm_short_seal.body =
+    ⟨Rind.AArch64.function (Rind.AArch64.AesGcmShort.prog false 12)⟩ := by release_words
+theorem open192_released : object release.aes_gcm_short.aes192_gcm_short_open.body =
+    ⟨Rind.AArch64.function (Rind.AArch64.AesGcmShort.prog true 12)⟩ := by release_words
+theorem seal256_released : object release.aes_gcm_short.aes256_gcm_short_seal.body =
+    ⟨Rind.AArch64.function (Rind.AArch64.AesGcmShort.prog false 14)⟩ := by release_words
+theorem open256_released : object release.aes_gcm_short.aes256_gcm_short_open.body =
+    ⟨Rind.AArch64.function (Rind.AArch64.AesGcmShort.prog true 14)⟩ := by release_words
 
 private theorem exists_ok {α : Type} {m : Result α} {p : α → Prop} (h : m ⦃ r => p r ⦄) : ∃ r, m = ok r ∧ p r := by
   revert h; cases m <;> simp
@@ -482,6 +532,7 @@ theorem short_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (
     by_cases h : k < 64
     · simp [h]
     · simp [h, show k - 64 < 64 by omega, show 64 + (k - 64) = k by omega]
+  generalize UScalar.cast .U64 hi = hi', UScalar.cast .U64 (core.num.U128.from_le_bytes y0) = lo at hy0 ⊢
   have done (r : U128 × Slice U8) (h : ShortPost ENC alg kw j0 aad inout r.2 (leQuad32ToBytes r.1.bv)) :
       ShortPost ENC alg kw j0 aad inout r.2 (bvs (core.num.U128.to_le_bytes r.1).val) := by
     have e : bvs (core.num.U128.to_le_bytes r.1).val = leQuad32ToBytes r.1.bv := by
@@ -491,23 +542,35 @@ theorem short_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (
   | Aes128 k =>
     obtain ⟨rfl, hkey⟩ := hkey
     cases ENC
-    · obtain ⟨⟨_, _⟩, e, h⟩ := exists_ok (adapter_spec (ENC := false) .open128 .AES_128 kw _ (hrk _ _ hkey) rfl t ht j0 _ _ hy0 aad inout ha hn)
+    · obtain ⟨⟨_, _⟩, e, h⟩ := exists_ok (adapter_spec false .AES_128 kw _ (hrk _ _ hkey) rfl t ht j0 _ _ hy0 aad inout
+        ha hn ((aapcs64_call.aesgcmshort (.short128Open lo hi' k.round_keys t.htable aad inout ha hn)).sailWith
+          open128_released) rfl rfl rfl)
       simpa [e] using done _ h
-    · obtain ⟨⟨_, _⟩, e, h⟩ := exists_ok (adapter_spec (ENC := true) .seal128 .AES_128 kw _ (hrk _ _ hkey) rfl t ht j0 _ _ hy0 aad inout ha hn)
+    · obtain ⟨⟨_, _⟩, e, h⟩ := exists_ok (adapter_spec true .AES_128 kw _ (hrk _ _ hkey) rfl t ht j0 _ _ hy0 aad inout
+        ha hn ((aapcs64_call.aesgcmshort (.short128Seal lo hi' k.round_keys t.htable aad inout ha hn)).sailWith
+          seal128_released) rfl rfl rfl)
       simpa [e] using done _ h
   | Aes192 k =>
     obtain ⟨rfl, hkey⟩ := hkey
     cases ENC
-    · obtain ⟨⟨_, _⟩, e, h⟩ := exists_ok (adapter_spec (ENC := false) .open192 .AES_192 kw _ (hrk _ _ hkey) rfl t ht j0 _ _ hy0 aad inout ha hn)
+    · obtain ⟨⟨_, _⟩, e, h⟩ := exists_ok (adapter_spec false .AES_192 kw _ (hrk _ _ hkey) rfl t ht j0 _ _ hy0 aad inout
+        ha hn ((aapcs64_call.aesgcmshort (.short192Open lo hi' k.round_keys t.htable aad inout ha hn)).sailWith
+          open192_released) rfl rfl rfl)
       simpa [e] using done _ h
-    · obtain ⟨⟨_, _⟩, e, h⟩ := exists_ok (adapter_spec (ENC := true) .seal192 .AES_192 kw _ (hrk _ _ hkey) rfl t ht j0 _ _ hy0 aad inout ha hn)
+    · obtain ⟨⟨_, _⟩, e, h⟩ := exists_ok (adapter_spec true .AES_192 kw _ (hrk _ _ hkey) rfl t ht j0 _ _ hy0 aad inout
+        ha hn ((aapcs64_call.aesgcmshort (.short192Seal lo hi' k.round_keys t.htable aad inout ha hn)).sailWith
+          seal192_released) rfl rfl rfl)
       simpa [e] using done _ h
   | Aes256 k =>
     obtain ⟨rfl, hkey⟩ := hkey
     cases ENC
-    · obtain ⟨⟨_, _⟩, e, h⟩ := exists_ok (adapter_spec (ENC := false) .open256 .AES_256 kw _ (hrk _ _ hkey) rfl t ht j0 _ _ hy0 aad inout ha hn)
+    · obtain ⟨⟨_, _⟩, e, h⟩ := exists_ok (adapter_spec false .AES_256 kw _ (hrk _ _ hkey) rfl t ht j0 _ _ hy0 aad inout
+        ha hn ((aapcs64_call.aesgcmshort (.short256Open lo hi' k.round_keys t.htable aad inout ha hn)).sailWith
+          open256_released) rfl rfl rfl)
       simpa [e] using done _ h
-    · obtain ⟨⟨_, _⟩, e, h⟩ := exists_ok (adapter_spec (ENC := true) .seal256 .AES_256 kw _ (hrk _ _ hkey) rfl t ht j0 _ _ hy0 aad inout ha hn)
+    · obtain ⟨⟨_, _⟩, e, h⟩ := exists_ok (adapter_spec true .AES_256 kw _ (hrk _ _ hkey) rfl t ht j0 _ _ hy0 aad inout
+        ha hn ((aapcs64_call.aesgcmshort (.short256Seal lo hi' k.round_keys t.htable aad inout ha hn)).sailWith
+          seal256_released) rfl rfl rfl)
       simpa [e] using done _ h
 
 end rind.aarch64.short
