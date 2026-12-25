@@ -254,7 +254,9 @@ Miri and debug builds' overflow checks find Rust's undefined behavior.
   the doctests, since a cross build's doctests lose build scripts' library
   directories ([rust-lang/cargo#8531]). It links Rust's own runtime, which,
   unlike Ubuntu's, locks its allocator across fork, so a forked test child
-  does not deadlock in it.
+  does not deadlock in it. `rind-loom` builds without stack redzones, which
+  report falsely on loom's own thread stacks (UPSTREAM.md, "Loom hides its
+  threads' stacks from AddressSanitizer").
 - **ThreadSanitizer**, on x86_64, fails a data race in rind's unit tests,
   among them those that share keys across threads
   (`unit::high::signature::keys_shared_across_threads`). rind's fork tests, whose
