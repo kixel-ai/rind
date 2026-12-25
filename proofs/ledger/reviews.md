@@ -2,7 +2,7 @@
 
 # Signed foundations
 
-What the maintainer has read against its upstream source, by a digest of each declaration and all it rests on ([how](../../CONTRIBUTING.md#signed-foundations)). A ✓ needs one for every declaration of Rind's own that its theorems' statements and axioms rest on.
+What the maintainer has read against its upstream source, by a digest of each declaration and all it rests on ([how](../../CONTRIBUTING.md#signed-foundations)). A ✓ needs one for every declaration of Rind's own that its theorems' statements and axioms rest on, but an `opaque` stand-in whose type the replay finds to be exactly Aeneas's, which claims nothing. One may be signed before any ✓ needs it.
 
 None yet.
 

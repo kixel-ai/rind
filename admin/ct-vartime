@@ -376,7 +376,7 @@ HELPERS_SAMPLES = (
 # The memory routines, which branch on the addresses and lengths they take,
 # as the C library's do, and which the scan does not read. `memcmp` also stops
 # at the first difference, so it leaks a secret compared with `==`, on every
-# target: only ctgrind and its like see that, and `thumbv6m` runs none.
+# target: only ctgrind and its like see that.
 MEMORY = re.compile(r"__aeabi_mem\w+|mem(cpy|move|set|cmp)|bcmp")
 # Every other compiler routine `check_routines` reads, by its name.
 ROUTINE = re.compile(r"__aeabi_\w+|__[a-z]+[sdt][if]\d")

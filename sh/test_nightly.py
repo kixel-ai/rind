@@ -152,8 +152,9 @@ class Verdicts(unittest.TestCase):
         script = (ROOT / "sh/nightly-verdicts.sh").read_text()
         setup = re.compile(re.search(r"^setup='(.*)'$", script, re.M)[1])
         # The `run:` steps that test nothing. Any other failing turns its suite red.
-        commands = {"Allow user namespaces", "Boot a simulator", "Dev shell", "Install cross", "Install musl-gcc",
-                    "Install qemu-user's binfmt handlers", "Let i686 run natively", "Reject inherited mbx shim"}
+        commands = {"Allow user namespaces", "Boot a simulator", "Cargo shim", "Dev shell",
+                    "Drop another mbx version's private state", "Install cross", "Install musl-gcc",
+                    "Install qemu-user's binfmt handlers", "Let i686 run natively"}
         found = set()
         for name in GATING:
             for job in suite(name)["jobs"].values():

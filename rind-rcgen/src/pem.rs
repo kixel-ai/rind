@@ -1,4 +1,4 @@
-//! PEM as rcgen's `pem` crate (4.0) reads and writes it, with base64ct's
+//! PEM as rcgen's `pem` crate (4.0.1) reads and writes it, with base64ct's
 //! constant-time base64 in place of `pem`'s, which indexes a table with each
 //! secret character.
 //!
@@ -133,23 +133,24 @@ fn skip_whitespace(mut input: &[u8]) -> &[u8] {
 }
 
 /// Splits `input` at the first `marker`, returning what follows it and what
-/// precedes it. Like `pem`'s, a partial match that fails restarts after the
-/// failing byte rather than at it, so `------BEGIN ` holds no `-----BEGIN `.
+/// precedes it. As in `pem` since 4.0.1, that is its first full occurrence,
+/// even one that overlaps a failed partial match, so `------BEGIN ` holds
+/// `-----BEGIN `.
+// Compared a byte at a time rather than as slices, whose `bcmp` would branch
+// outside the frames `admin/ctgrind.supp` names.
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
-    reason = "callers pass a nonempty marker, and found < marker.len() at each read since reaching it returns; found <= index + 1 <= input.len()"
+    reason = "callers pass a nonempty marker, found < marker.len() == window.len() at each read, and at + found is the end of a window of input"
 )]
 fn read_until<'a>(input: &'a [u8], marker: &[u8]) -> Option<(&'a [u8], &'a [u8])> {
-    let mut found = 0;
-    for (index, &byte) in input.iter().enumerate() {
-        if byte == marker[found] {
+    for (at, window) in input.windows(marker.len()).enumerate() {
+        let mut found = 0;
+        while window[found] == marker[found] {
             found += 1;
-        } else {
-            found = 0;
-        }
-        if found == marker.len() {
-            return Some((&input[index + 1..], &input[..index + 1 - found]));
+            if found == marker.len() {
+                return Some((&input[at + found..], &input[..at]));
+            }
         }
     }
     None

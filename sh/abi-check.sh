@@ -1,7 +1,20 @@
 #!/usr/bin/env bash
-# Exercise both private and public callers through the ABI trampoline.
+# Exercise rind's assembly calls through the ABI trampoline, from its unit
+# tests and rind-tests.
+#
+# Usage: sh/abi-check.sh [--lib] [TARGET [COMMAND...]]
+#
+# --lib runs rind's unit tests alone, which hold the inventory of routines and
+# reach every call site that rind-tests does: `just ci` and the merge queue run
+# it, and the nightly checks run both suites. COMMAND runs with the trampoline's
+# flags instead of the tests.
 set -euo pipefail
 
+tests=(-p rind -p rind-tests --tests)
+if [[ ${1:-} == --lib ]]; then
+    tests=(-p rind --lib)
+    shift
+fi
 target=${1:-$(rustc --print host-tuple)}
 flags=CARGO_TARGET_$(echo "$target" | tr '[:lower:]-' '[:upper:]_')_RUSTFLAGS
 # Cargo ignores target flags when either global override is present.
@@ -25,4 +38,4 @@ if [[ $target == armv7-* ]]; then
     export NEXTEST_PROFILE=emulated QEMU_CPU=max
     profile=(--release)
 fi
-exec cargo nextest run -p rind -p rind-tests --tests --target "$target" --locked "${profile[@]}"
+exec cargo nextest run "${tests[@]}" --target "$target" --locked "${profile[@]}"

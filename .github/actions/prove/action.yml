@@ -50,7 +50,7 @@ runs:
         restore-keys: ${{ steps.prefix.outputs.prefix }}
 
     # A key that differs from the one `keys` looked up would save an entry no
-    # lookup finds, so every push to main would check it again without turning red.
+    # lookup finds, so every nightly run would check it again without turning red.
     - name: Check
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
@@ -60,7 +60,12 @@ runs:
         FAST: ${{ steps.prefix.outcome == 'success' && '--fast' || '' }}
       run: |
         if [[ $CHECK == lean ]]; then
-          nix shell --inputs-from . nixpkgs#time --command time -v nix develop .#prove --command admin/prove --verdict-dir .tmp/prove/keys/lean.d lean
+          # The job's `key lean` run already translated everything this checks.
+          reuse=()
+          if [[ -n $LOOKED_UP && -f .tmp/prove/lean-reuse && $(<.tmp/prove/lean-reuse) == "$LOOKED_UP "* ]]; then
+            reuse=(--reuse-key)
+          fi
+          nix shell --inputs-from . nixpkgs#time --command time -v nix develop .#prove --command admin/prove --verdict-dir .tmp/prove/keys/lean.d lean "${reuse[@]}"
         else
           # A hosted runner has four CPUs. A self-hosted slot sets its own count.
           if [[ $RUNNER_ENVIRONMENT != self-hosted ]]; then

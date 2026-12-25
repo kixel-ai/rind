@@ -10,7 +10,7 @@
 //! model checker explores, are no part of these proofs.
 
 use super::{decode_oaep, verify_pss_sig};
-use crate::high::digest::{Algorithm, Digest, SHA1};
+use crate::high::digest::{Digest, Id};
 use crate::high::hash::{Hash, HashBlock, HashContext, HashState, LegacySha1};
 use crate::low::Entry;
 
@@ -44,16 +44,21 @@ const OAEP_K: usize = 48;
 
 /// OAEP decoding, over every encoded message up to [`OAEP_K`] bytes, into an
 /// output of up to 4 bytes, so a message too long for it is in range too.
+///
+/// It checks one length at a time, so each loop unrolls only as far as that
+/// length takes it. Over one unknown length, MGF1's nested loops unroll to the
+/// unwinding bound squared, which took 18 GB, more than CI's runners have.
 #[kani::proof]
-#[kani::unwind(30)]
+#[kani::unwind(50)]
 fn decode_oaep_never_panics() {
     // Its comparison asserts that an `Entry` is held, as a public one is.
     let _entry = Entry::new_public();
-    let mut em: [u8; OAEP_K] = kani::any();
-    let em = kani::slice::any_slice_of_array_mut(&mut em);
-    let mut out = [0u8; 4];
-    let out = kani::slice::any_slice_of_array_mut(&mut out);
-    let _ = decode_oaep::<AnyHash>(em, b"", out);
+    for k in 0..=OAEP_K {
+        let mut em: [u8; OAEP_K] = kani::any();
+        let mut out = [0u8; 4];
+        let out = kani::slice::any_slice_of_array_mut(&mut out);
+        let _ = decode_oaep::<AnyHash>(&mut em[..k], b"", out);
+    }
 }
 
 /// A hash with SHA-1's output length whose every output is any value.
@@ -62,7 +67,7 @@ struct AnyHash;
 impl Hash for AnyHash {
     type Context = AnyOutput;
     type State = AnyOutput;
-    const ALGORITHM: &'static Algorithm = &SHA1;
+    const ID: Id = Id::Sha1;
 
     fn initial() -> Self::State {
         AnyOutput
@@ -104,5 +109,5 @@ impl HashState for AnyOutput {
 }
 
 fn any_digest() -> Digest {
-    Digest::new(AnyHash::ALGORITHM, &kani::any::<[u8; 20]>())
+    Digest::new(AnyHash::ID, &kani::any::<[u8; 20]>())
 }
