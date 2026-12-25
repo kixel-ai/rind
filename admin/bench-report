@@ -1849,6 +1849,14 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         for size in ["32B", "1200B", "1350B", "16KB"]
     )
     rows.extend(f"aes{bits}-cbc-key/decrypt" for bits in [128, 192, 256])
+    # The weekly-only key wrap rows use KEYS in rind-bench/benches/key_wrap.rs.
+    rows.extend(
+        f"aes{bits}-{mode}-{step}/{size}"
+        for bits in [128, 256]
+        for mode in ["kw", "kwp"]
+        for step in ["wrap", "unwrap"]
+        for size in ["16B", "32B"]
+    )
     # The unranked sealers take PIECES in rind-bench/benches/aead_sealer.rs.
     rows.extend(
         f"{aead}-sealer/{size}"

@@ -1281,6 +1281,27 @@ class Verified(unittest.TestCase):
                 host = h | {"cpu": {"arch": arch}}
                 self.assertEqual(br.proof_for(table, "rind", row, host) is not None, covered)
 
+    def test_portable_aes_rows_rest_on_both_widths(self):
+        table = br.load_verified()
+        host = {"main": "HEAD", "cpu": {"arch": "portable"}, "os": "Linux"}
+        rows = [f"aes{bits}-{op}/1350B" for bits in [128, 192, 256] for op in ["ctr", "cbc-encrypt", "cbc-decrypt", "gcm", "gcm-open"]]
+        rows += [f"aes{bits}-{key}" for bits in [128, 192, 256] for key in ["gcm/key", "cbc-key/encrypt", "cbc-key/decrypt"]]
+        rows += ["quic-header-protection/aes128", "quic-header-protection/aes256"]
+        for bench in ["aes128_kw_wrap", "aes128_kwp_unwrap", "aes256_kw_unwrap", "aes256_kwp_wrap"]:
+            name = br.bench_id(f"rind-bench/benches/key_wrap.rs::{bench}::rind[16B]")
+            self.assertIsNone(br.operation_of(name))
+            rows.append(name.replace("/rind/", "/"))
+        for row in rows:
+            with self.subTest(row=row):
+                entry = br.proof_for(table, "rind", row, host)
+                self.assertIsNotNone(entry)
+                self.assertEqual(br.status_of(entry), "assumed")
+                # One mark covers the 64-bit and the microcontroller builds.
+                proofs = {target: {t.removeprefix(f"rind.{target}.") for t in entry["theorems"] if t.startswith(f"rind.{target}.")}
+                          for target in ["portable", "mcu"]}
+                self.assertTrue(proofs["portable"])
+                self.assertEqual(proofs["portable"], proofs["mcu"])
+
     def test_added_file_needs_git_history(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(br, "ROOT", os.path.join(root, "missing")):
             with self.assertRaisesRegex(SystemExit, r"entry 1: cannot read history of proof\.lean"):
