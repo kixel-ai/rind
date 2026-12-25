@@ -196,12 +196,10 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   Linux build emits. On aarch64 only the contracts of VG's ML-KEM
   routines, and constant-time theorems over VG's programs and rind's, read these
   models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
-- For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak and
-  SHA-256, and aarch64's P-521 select, AES instructions, one-pass AES-GCM,
-  eight-way AES-192-GCM kernels, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and Argon2
-  compressors, and both targets' mixed additions and 16-byte
-  comparison, one rule per target for how Rust enters assembly, what it relies on
-  afterwards and how it reads the result:
+- For every `aapcs64_call` rule but `vgpbkdf2`, and x86_64's ML-DSA products, row
+  copy, multi-way Keccak and SHA-256, mixed additions and 16-byte comparison, one
+  rule per target for how Rust enters assembly, what it relies on afterwards and
+  how it reads the result:
   `Rind/CallDesc.lean` with
   `Rind/X86_64/SysV.lean`, or `Rind/Aarch64/Machine.lean`,
   `Rind/Aarch64/Aapcs64.lean` and, for a returned integer, a dropped buffer or a

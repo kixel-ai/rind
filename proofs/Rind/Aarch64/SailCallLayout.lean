@@ -2,8 +2,8 @@ module
 public import Rind.Abi
 public import Rind.Aarch64.SailLayout
 
-/-! The run relations an ABI rule reads for call-free code, so the rule
-trusts Arm's Sail semantics and the loaded words rather than RindIsa's `Exec`.
+/-! The run relations that a theorem about call-free code states, over the Sail
+model and the loaded words rather than RindIsa's `Exec`.
 A function runs to its caller's link, and an inline block to the first word
 after it. `SailCall` proves both. -/
 
