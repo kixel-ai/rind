@@ -14,7 +14,6 @@ pub(crate) mod aes_cbc;
 pub(crate) mod aes_ctr;
 pub(crate) mod aes_gcm;
 mod aes_gcm_short;
-pub(crate) mod argon2;
 pub(crate) mod bignum_add;
 pub(crate) mod bignum_add_p256;
 pub(crate) mod bignum_add_p384;
@@ -150,8 +149,6 @@ pub(crate) mod poly1305;
 pub(crate) mod rsa_vg;
 pub(crate) mod sha1;
 pub(crate) mod sha256;
-#[cfg(feature = "slh-dsa")]
-pub(crate) mod sha256x8;
 pub(crate) mod sha3_keccak2_f1600;
 pub(crate) mod sha3_keccak4_f1600;
 pub(crate) mod sha3_keccak4_f1600_alt;

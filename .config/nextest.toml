@@ -7,8 +7,8 @@
 # runners took 33 s (i686 Windows, November 28), including library builds.
 
 # Native runs: `just check` and `just ci` (test-fast), build.yml's debug and
-# release rows, and the sanitizers. The slowest measured: SLH-DSA's ACVP
-# signing in windows-latest's debug build, 326 s.
+# release rows, and the sanitizers. The slowest measured, before
+# rind dropped SLH-DSA: its ACVP signing in windows-latest's debug build, 326 s.
 [profile.default]
 slow-timeout = { period = "60s", terminate-after = 15 }
 
@@ -19,8 +19,8 @@ slow-timeout = { period = "60s", terminate-after = 15 }
 filter = 'test(/rsa8192_/) | test(=rsa::key_generation_8192)'
 slow-timeout = { period = "120s", terminate-after = 60 }
 
-# qemu-user and wasmtime: sh/armv7.sh, sh/qemu.sh, and sh/wasm.sh. The slowest measured besides RSA-8192: qemu's
-# riscv64 SLH-DSA ACVP signing, 358 s.
+# qemu-user and wasmtime: sh/armv7.sh, sh/qemu.sh, and sh/wasm.sh. The slowest measured besides RSA-8192,
+# before rind dropped SLH-DSA: its ACVP signing under qemu's riscv64, 358 s.
 [profile.emulated]
 slow-timeout = { period = "120s", terminate-after = 10 }
 

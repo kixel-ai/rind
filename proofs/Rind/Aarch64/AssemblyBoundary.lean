@@ -21,7 +21,7 @@ import all ArmPilot.Tables
 import all ArmPilot.TransferWords
 import all ArmPilot.Vector
 import all ArmPilot.VectorWords
-import Rind.Aarch64.Aapcs64Proof
+import Rind.Aarch64.Aapcs64Possible
 import Rind.Aarch64.CallBoundary
 import all Rind.Aarch64.Abi
 import all Rind.Aarch64.AesBlock
@@ -33,7 +33,6 @@ import all Rind.Aarch64.AesGcm8x192Sail
 import all Rind.Aarch64.AesGcm8x192Witness
 import all Rind.Aarch64.AesGcmShortSail
 import all Rind.Aarch64.AesSail
-import all Rind.Aarch64.Argon2Sail
 import all Rind.Aarch64.BignumCmpLtCt
 import all Rind.Aarch64.BignumEqCt
 import all Rind.Aarch64.BignumModAddCt
@@ -53,9 +52,12 @@ import all Rind.Aarch64.GhashNeonInit
 import all Rind.Aarch64.GhashNeonSail
 import all Rind.Aarch64.GhashPmullAsm
 import all Rind.Aarch64.GhashPmullSail
+import Rind.Aarch64.MixAddBridge
 import all Rind.Aarch64.MixSail
 import all Rind.Aarch64.MlDsaAccSail
 import all Rind.Aarch64.PointSelectSail
+import Rind.Aarch64.RsaMontBridge
+import Rind.Aarch64.Sha256Hw
 import all Rind.Aarch64.Sha256HwAsm
 import all Rind.Aarch64.Sha256ScalarAsm
 import all Rind.Aarch64.Sha256Sail
@@ -79,33 +81,22 @@ theorem rind.aarch64.vpaes.possible {α} {c : ArmPilot.Routine.CallsCall α} (h 
     rind.abi.Possible c := by
   refine ⟨(linked_entry h).imp fun s entry => ⟨entry, ?_⟩, fun s u _ _ => linked_output h s u⟩
   cases h <;> exact ⟨entry.1, entry.2.1, entry.2.2.1⟩
-theorem rind.aarch64.mixadd_possible {α} {c : ArmPilot.Routine.SailBlockCall α} :
-    rind.aarch64.MixAddLinked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sailBlock_possible _).imp_right fun h s u _ _ => h s u
-theorem rind.aarch64.compare_possible {α} {c : ArmPilot.Routine.SailBlockCall α} :
-    rind.aarch64.CompareLinked c → rind.abi.Possible c := by
-  rintro ⟨⟩; exact rind.aarch64.aapcs64.sailBlockUsize_possible.imp_right fun h s u _ _ => h s u
-theorem rind.aarch64.rsamont_possible {α} {c : ArmPilot.Routine.MachineCall α} :
-    rind.aarch64.RsaMontLinked c → rind.abi.Possible c := by
-  rintro ⟨⟩; exact (rind.aarch64.aapcs64.words_possible _).imp_right fun h s u _ _ => h s u
-theorem rind.aarch64.argon2_possible {α} {c : ArmPilot.Routine.SailCall α} :
-    rind.aarch64.Argon2Linked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sail_possible _).imp_right fun h s u _ _ => h s u
-theorem rind.aarch64.mldsa_possible {α} {c : ArmPilot.Routine.SailBlockCall α} :
-    rind.aarch64.MlDsaLinked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sailBlock_possible _).imp_right fun h s u _ _ => h s u
-theorem rind.aarch64.pointSelect_possible {α} {c : ArmPilot.Routine.SailCall α} :
-    rind.aarch64.PointSelectLinked c → rind.abi.Possible c := by
-  rintro ⟨⟩; exact (rind.aarch64.aapcs64.sail_possible _).imp_right fun h s u _ _ => h s u
-theorem rind.aarch64.aes_possible {α} {c : ArmPilot.Routine.SailCall α} :
-    rind.aarch64.AesLinked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sail_possible _).imp_right fun h s u _ _ => h s u
-theorem rind.aarch64.sha256_possible {α} {c : ArmPilot.Routine.SailCall α} :
-    rind.aarch64.Sha256Linked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sail_possible _).imp_right fun h s u _ _ => h s u
-theorem rind.aarch64.sha1_possible {α} {c : ArmPilot.Routine.MachineCall α} :
-    rind.aarch64.Sha1Linked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.words_possible _).imp_right fun h s u _ _ => h s u
+theorem rind.aarch64.mixadd_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.MixAddLinked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+theorem rind.aarch64.compare_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.CompareLinked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible_usize
+theorem rind.aarch64.rsamont_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.RsaMontLinked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+theorem rind.aarch64.mldsa_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.MlDsaLinked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+theorem rind.aarch64.pointSelect_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.PointSelectLinked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+theorem rind.aarch64.aes_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.AesLinked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+theorem rind.aarch64.sha256_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.Sha256Linked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.Sha1Linked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
 #check_spec_boundary rind.aarch64.aapcs64_call.chacha20poly1305
@@ -122,7 +113,6 @@ theorem rind.aarch64.sha1_possible {α} {c : ArmPilot.Routine.MachineCall α} :
 #check_spec_boundary rind.aarch64.aapcs64_call.aes using rind.aarch64.aes_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcm using rind.aarch64.gcm8x192.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort
-#check_spec_boundary rind.aarch64.aapcs64_call.argon2 using rind.aarch64.argon2_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect using rind.aarch64.pointSelect_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashneon
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashpmull
@@ -193,12 +183,10 @@ theorem rind.aarch64.sha1_possible {α} {c : ArmPilot.Routine.MachineCall α} :
 #check_spec_boundary rind.aarch64.pointSelect.sail
 #check_spec_boundary rind.aarch64.mix.p256_sail
 #check_spec_boundary rind.aarch64.mix.p384_sail
-#check_spec_boundary rind.aarch64.argon2.sail
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_correct
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_correct
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_sail
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_sail
-#check_spec_boundary rind.aarch64.sha256x4.sha256_compress_x4_sail
 #check_spec_boundary rind.aarch64.sha1Nohw.contract
 #check_spec_boundary rind.aarch64.sha1Hw.contract
 #check_spec_boundary rind.aarch64.sha1.nohw_constant_time
@@ -222,104 +210,92 @@ theorem rind.aarch64.sha1_possible {α} {c : ArmPilot.Routine.MachineCall α} :
 
 -- The calls' timing depends on the stack pointer, their pointers and any length alone.
 namespace rind.aarch64
-open VG
-def pointers (rs : List AArch64.Reg) (s t : asm.S) : Prop :=
-  (∀ r ∈ rs, s.vg.gpr r = t.vg.gpr r) ∧ s.vg.sp = t.vg.sp
-theorem acc.pointers {n p} (h : ArmPilot.Routine.SailBlockCT p (Pre n) Pub) :
-    ArmPilot.Routine.SailBlockCT p (Pre n) (pointers [.x0, .x1, .x2]) :=
-  fun loaded pc hs ht ⟨regs, sp⟩ => h loaded pc hs ht
-    ⟨regs _ (by simp), regs _ (by simp), regs _ (by simp), sp⟩
-theorem acc.l4_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
-    "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4") (Pre 4) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
-  acc.pointers l4_sail.2.1
-theorem acc.l5_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
-    "rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5") (Pre 5) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
-  acc.pointers l5_sail.2.1
-theorem acc.l7_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
-    "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7") (Pre 7) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
-  acc.pointers l7_sail.2.1
-theorem pointSelect.sail_constant_time : ArmPilot.Routine.SailCT (registered_sail_program%
-    "rind::low::aarch64::bignum_point_select::bignum_aff_point_select_p521_neon") Pre (pointers [.x0, .x1]) :=
-  fun loaded pc hs ht ⟨regs, sp⟩ => sail.constant_time loaded pc ⟨(), hs⟩ ⟨(), ht⟩
-    ⟨fun r hr => regs r (by revert hr; cases r <;> decide), nofun, sp, by simp⟩
+open VG aapcs64
+theorem acc.timing {n p} {code : Code} (h : ArmPilot.Routine.SailBlockCT p (Pre n) Pub)
+    (words : object code.body = ArmPilot.Routine.inlineObject p) (block : code.inline = true) :
+    code.ConstantTime (Described (Pre n)) (Public [0, 1, 2]) :=
+  block_constant_time h words (fun rel rel' _ same =>
+    ⟨same.gpr rel rel', same.gpr rel rel', same.gpr rel rel', same.sp rel rel'⟩) block
+theorem acc.l4_constant_time : release.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4.ConstantTime
+    (Described (Pre 4)) (Public [0, 1, 2]) := acc.timing l4_sail.2.1 (by release_words) rfl
+theorem acc.l5_constant_time : release.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5.ConstantTime
+    (Described (Pre 5)) (Public [0, 1, 2]) := acc.timing l5_sail.2.1 (by release_words) rfl
+theorem acc.l7_constant_time : release.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7.ConstantTime
+    (Described (Pre 7)) (Public [0, 1, 2]) := acc.timing l7_sail.2.1 (by release_words) rfl
+
+/-- As `constant_time`, for a proof that names its public registers in a mask. -/
+theorem masked_constant_time {code : Code} {c : Prog asm.I} {β : Type} {m} {Pre : β → asm.S → Prop} {Post}
+    (rs : List (Fin 31)) (h : ArmPilot.Routine.SailContract c (taint.Agree [] ⟨m, false⟩) Pre Post)
+    (words : object code.body = ⟨Rind.AArch64.function c⟩ := by release_words)
+    (pub : ((List.range 31).map taint.regOf).all (fun r =>
+      (⟨m, false⟩ : taint.Taint).pub r → rs.any (·.val == r.index)) = true := by decide)
+    (fn : code.inline = false := by rfl) :
+    code.ConstantTime (Described fun s => ∃ x, Pre x s) (Public rs) :=
+  constant_time h.constant_time words (fun rel rel' _ same => ⟨fun r hr => same.gpr rel rel' (of_decide_eq_true
+    (List.all_eq_true.mp pub r (by cases r <;> decide)) hr), nofun, same.sp rel rel', by simp⟩) fn
+theorem pointSelect.sail_constant_time : release.bignum_point_select.bignum_aff_point_select_p521_neon.ConstantTime
+    (Described fun s => ∃ _ : Unit, Pre s) (Public [0, 1]) := masked_constant_time _ sail
 
 -- SHA-256's proofs name K256's address public too, which the loaded image fixes.
-theorem sha256.pointers {p Pre} (h : ArmPilot.Routine.SailCT p Pre sha256hw.Pub) :
-    ArmPilot.Routine.SailCT p Pre (rind.aarch64.pointers [.x0, .x1, .x2]) :=
-  fun loaded pc hs ht ⟨regs, sp⟩ rel rel' syms syms' => h loaded pc hs ht
-    ⟨regs _ (by simp), regs _ (by simp), regs _ (by simp), sp, by rw [syms, syms']⟩ rel rel' syms syms'
-theorem sha256hw.sail_constant_time : ArmPilot.Routine.SailCT
-    (registered_sail_program% "rind::low::aarch64::sha256::sha256_block_data_order_hw") Pre
-    (pointers [.x0, .x1, .x2]) := sha256.pointers sha256_block_data_order_hw_sail.2.1
-theorem sha256Scalar.sail_constant_time : ArmPilot.Routine.SailCT
-    (registered_sail_program% "rind::low::aarch64::sha256::sha256_block_data_order_nohw") Pre
-    (pointers [.x0, .x1, .x2]) := sha256.pointers sha256_block_data_order_nohw_sail.2.1
-theorem sha256x4.sail_constant_time : ArmPilot.Routine.SailCT
-    (registered_sail_program% "rind::low::aarch64::sha256x8::sha256_compress_x4") Pre
-    (pointers [.x0, .x1, .x2, .x3, .x4, .x5]) :=
-  fun loaded pc hs ht ⟨regs, sp⟩ rel rel' syms syms' => sha256_compress_x4_sail.2.1 loaded pc hs ht
-    ⟨regs _ (by simp), regs _ (by simp), regs _ (by simp), regs _ (by simp), regs _ (by simp), regs _ (by simp), sp,
-      by rw [syms, syms']⟩ rel rel' syms syms'
+theorem sha256.timing {code : Code} {p Pre} (h : ArmPilot.Routine.SailCT p Pre sha256hw.Pub)
+    (words : object code.body = ⟨Rind.AArch64.function p⟩) (fn : code.inline = false) :
+    code.ConstantTime (Described Pre) (Public [0, 1, 2]) :=
+  constant_time h words (fun rel rel' syms same =>
+    ⟨same.gpr rel rel', same.gpr rel rel', same.gpr rel rel', same.sp rel rel', by rw [syms]⟩) fn
+theorem sha256hw.sail_constant_time : release.sha256.sha256_block_data_order_hw.ConstantTime (Described Pre)
+    (Public [0, 1, 2]) := sha256.timing sha256_block_data_order_hw_sail.2.1 released rfl
+theorem sha256Scalar.sail_constant_time : release.sha256.sha256_block_data_order_nohw.ConstantTime (Described Pre)
+    (Public [0, 1, 2]) := sha256.timing sha256_block_data_order_nohw_sail.2.1 released rfl
+theorem sha1.nohw_timing : release.sha1.sha1_block_data_order_nohw.ConstantTime (fun s => sha1Nohw.Pre s.cpu)
+    sha1.Public := words_constant_time (Pre := fun s => sha1Nohw.Pre s.cpu) nohw_constant_time nohw_released
+theorem sha1.hw_timing : release.sha1.sha1_block_data_order_hw.ConstantTime
+    (fun s => sha1Hw.Pre s.cpu (s.image.symbols tableName)) sha1.Public :=
+  words_constant_time (Pre := fun s => sha1Hw.Pre s.cpu (s.image.symbols tableName)) hw_constant_time hw_released
 
 -- The AES calls' entries leave the keys, blocks and CTR's counter to differ.
 namespace aesBlock
-open ArmPilot.Routine Rind.AArch64.AesBlock
-theorem timing (c : Prog asm.I) {β : Type} {m} {Pre : β → asm.S → Prop} {Post} (rs : List AArch64.Reg)
-    (h : SailContract c (taint.Agree [] ⟨m, false⟩) Pre Post)
-    (pub : ((List.range 31).map taint.regOf).all (fun r => (⟨m, false⟩ : taint.Taint).pub r → r ∈ rs) = true := by
-      decide) :
-    SailCT c (fun s => ∃ x, Pre x s) (pointers rs) := fun loaded pc hs ht ⟨regs, sp⟩ =>
-  h.constant_time loaded pc hs ht ⟨fun r hr => regs r (of_decide_eq_true (List.all_eq_true.mp pub r
-    (by cases r <;> decide)) hr), nofun, sp, by simp⟩
-local macro "timed " thm:ident code:term:max pre:term:max rs:term:max sail:term:max : command =>
-  `(theorem $thm : SailCT $code (fun s => ∃ x, $pre x s) (pointers $rs) := timing $code $rs $sail)
-timed encrypt128 (prog false 10) (BlockPre false 10) [.x0, .x1, .x2] (block_sail false (by simp))
-timed encrypt192 (prog false 12) (BlockPre false 12) [.x0, .x1, .x2] (block_sail false (by simp))
-timed encrypt256 (prog false 14) (BlockPre false 14) [.x0, .x1, .x2] (block_sail false (by simp))
-timed decrypt128 (prog true 10) (BlockPre true 10) [.x0, .x1] (block_sail true (by simp))
-timed decrypt192 (prog true 12) (BlockPre true 12) [.x0, .x1] (block_sail true (by simp))
-timed decrypt256 (prog true 14) (BlockPre true 14) [.x0, .x1] (block_sail true (by simp))
-timed invert128 (invert 10) (InvertPre .AES_128) [.x0] (invert_sail .AES_128)
-timed invert192 (invert 12) (InvertPre .AES_192) [.x0] (invert_sail .AES_192)
-timed invert256 (invert 14) (InvertPre .AES_256) [.x0] (invert_sail .AES_256)
-timed expand128 schedule128 (ExpandPre .AES_128) [.x0, .x1] (expand_sail .AES_128)
-timed expand192 schedule192 (ExpandPre .AES_192) [.x0, .x1] (expand_sail .AES_192)
-timed expand256 schedule256 (ExpandPre .AES_256) [.x0, .x1] (expand_sail .AES_256)
-timed ctr128 (ctr8 10) (Ctr8Entry 10) [.x0, .x1, .x2, .x3] (ctr8_sail (by simp))
-timed ctr192 (ctr8 12) (Ctr8Entry 12) [.x0, .x1, .x2, .x3] (ctr8_sail (by simp))
-timed ctr256 (ctr8 14) (Ctr8Entry 14) [.x0, .x1, .x2, .x3] (ctr8_sail (by simp))
-timed cbcEnc128 (cbcEnc 10) (CbcEntry 10) [.x0, .x1, .x2, .x3] (cbc_sail false (by simp))
-timed cbcEnc192 (cbcEnc 12) (CbcEntry 12) [.x0, .x1, .x2, .x3] (cbc_sail false (by simp))
-timed cbcEnc256 (cbcEnc 14) (CbcEntry 14) [.x0, .x1, .x2, .x3] (cbc_sail false (by simp))
-timed cbcDec128 (cbcDec 10) (CbcEntry 10) [.x0, .x1, .x2, .x3] (cbc_sail true (by simp))
-timed cbcDec192 (cbcDec 12) (CbcEntry 12) [.x0, .x1, .x2, .x3] (cbc_sail true (by simp))
-timed cbcDec256 (cbcDec 14) (CbcEntry 14) [.x0, .x1, .x2, .x3] (cbc_sail true (by simp))
+open Rind.AArch64.AesBlock
+local macro "timed " thm:ident code:ident pre:term:max rs:term:max sail:term:max : command =>
+  `(theorem $thm : ($code).ConstantTime (Described fun s => ∃ x, $pre x s) (Public $rs) :=
+    masked_constant_time $rs $sail)
+timed encrypt128 release.aes.aes128_block_asm (BlockPre false 10) [0, 1, 2] (block_sail false (by simp))
+timed encrypt192 release.aes.aes192_block_asm (BlockPre false 12) [0, 1, 2] (block_sail false (by simp))
+timed encrypt256 release.aes.aes256_block_asm (BlockPre false 14) [0, 1, 2] (block_sail false (by simp))
+timed decrypt128 release.aes.aes128_block_dec_asm (BlockPre true 10) [0, 1] (block_sail true (by simp))
+timed decrypt192 release.aes.aes192_block_dec_asm (BlockPre true 12) [0, 1] (block_sail true (by simp))
+timed decrypt256 release.aes.aes256_block_dec_asm (BlockPre true 14) [0, 1] (block_sail true (by simp))
+timed invert128 release.aes.aes128_invert_asm (InvertPre .AES_128) [0] (invert_sail .AES_128)
+timed invert192 release.aes.aes192_invert_asm (InvertPre .AES_192) [0] (invert_sail .AES_192)
+timed invert256 release.aes.aes256_invert_asm (InvertPre .AES_256) [0] (invert_sail .AES_256)
+timed expand128 release.aes.aes128_expand_asm (ExpandPre .AES_128) [0, 1] (expand_sail .AES_128)
+timed expand192 release.aes.aes192_expand_asm (ExpandPre .AES_192) [0, 1] (expand_sail .AES_192)
+timed expand256 release.aes.aes256_expand_asm (ExpandPre .AES_256) [0, 1] (expand_sail .AES_256)
+timed ctr128 release.aes_ctr.aes128_ctr8_asm (Ctr8Entry 10) [0, 1, 2, 3] (ctr8_sail (by simp))
+timed ctr192 release.aes_ctr.aes192_ctr8_asm (Ctr8Entry 12) [0, 1, 2, 3] (ctr8_sail (by simp))
+timed ctr256 release.aes_ctr.aes256_ctr8_asm (Ctr8Entry 14) [0, 1, 2, 3] (ctr8_sail (by simp))
+timed cbcEnc128 release.aes_cbc.aes128_cbc_encrypt_asm (CbcEntry 10) [0, 1, 2, 3] (cbc_sail false (by simp))
+timed cbcEnc192 release.aes_cbc.aes192_cbc_encrypt_asm (CbcEntry 12) [0, 1, 2, 3] (cbc_sail false (by simp))
+timed cbcEnc256 release.aes_cbc.aes256_cbc_encrypt_asm (CbcEntry 14) [0, 1, 2, 3] (cbc_sail false (by simp))
+timed cbcDec128 release.aes_cbc.aes128_cbc_decrypt_asm (CbcEntry 10) [0, 1, 2, 3] (cbc_sail true (by simp))
+timed cbcDec192 release.aes_cbc.aes192_cbc_decrypt_asm (CbcEntry 12) [0, 1, 2, 3] (cbc_sail true (by simp))
+timed cbcDec256 release.aes_cbc.aes256_cbc_decrypt_asm (CbcEntry 14) [0, 1, 2, 3] (cbc_sail true (by simp))
 end aesBlock
-open rind.argon2.low.generic.argon2 in
-abbrev argon2.Blocks := Argon2Block × Argon2Block × Option Argon2Block
-theorem argon2.sha3_constant_time : ArmPilot.Routine.SailCT
-    (registered_sail_program% "rind::low::aarch64::argon2::sha3") (fun s => ∃ b : Blocks, Layout true b.1 b.2.1 b.2.2 s)
-    (pointers [.x0, .x1, .x2, .x3]) := aesBlock.timing _ [.x0, .x1, .x2, .x3] (argon2.sail true)
-theorem argon2.neon_constant_time : ArmPilot.Routine.SailCT
-    (registered_sail_program% "rind::low::aarch64::argon2::neon") (fun s => ∃ b : Blocks, Layout false b.1 b.2.1 b.2.2 s)
-    (pointers [.x0, .x1, .x2, .x3]) := aesBlock.timing _ [.x0, .x1, .x2, .x3] (argon2.sail false)
 
 -- The limbs, the compared bytes and the product's words may differ.
-theorem mix.pointers {p Pre} (h : ArmPilot.Routine.SailBlockCT p Pre Pub) :
-    ArmPilot.Routine.SailBlockCT p Pre (rind.aarch64.pointers [.x0, .x1, .x2]) :=
-  fun loaded pc hs ht ⟨regs, sp⟩ => h loaded pc hs ht
-    ⟨regs _ (by simp), regs _ (by simp), regs _ (by simp), sp⟩
-theorem mix.p256_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
-    "rind::low::aarch64::p256_montjmixadd::p256_montjmixadd") (Pre .p256) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
-  mix.pointers p256_sail.2.1
-theorem mix.p384_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
-    "rind::low::aarch64::p384_montjmixadd::p384_montjmixadd") (Pre .p384) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
-  mix.pointers p384_sail.2.1
-theorem compare.ct_compare_16_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
-    "rind::low::aarch64::cpu::ct_compare_16") FixedPre (rind.aarch64.pointers []) :=
-  fun loaded pc hs ht _ => ct_compare_16_sail.2.1 loaded pc hs ht trivial
-theorem bn.bn_mul_mont_constant_time : ArmPilot.Routine.MachineCT ArmPilot.Routine.Mont.object
-    (fun s => ∃ rd wr, DispatchPre (seen s rd wr)) Public := bn_mul_mont_sail.2
+theorem mix.timing {code : Code} {p Pre} (h : ArmPilot.Routine.SailBlockCT p Pre Pub)
+    (words : object code.body = ArmPilot.Routine.inlineObject p) (block : code.inline = true) :
+    code.ConstantTime (Described Pre) (Public [0, 1, 2]) :=
+  block_constant_time h words (fun rel rel' _ same =>
+    ⟨same.gpr rel rel', same.gpr rel rel', same.gpr rel rel', same.sp rel rel'⟩) block
+theorem mix.p256_constant_time : release.p256_montjmixadd.p256_montjmixadd.ConstantTime (Described (Pre .p256))
+    (Public [0, 1, 2]) := mix.timing p256_sail.2.1 mix.p256_released rfl
+theorem mix.p384_constant_time : release.p384_montjmixadd.p384_montjmixadd.ConstantTime (Described (Pre .p384))
+    (Public [0, 1, 2]) := mix.timing p384_sail.2.1 mix.p384_released rfl
+theorem compare.ct_compare_16_constant_time : release.cpu.ct_compare_16.ConstantTime (Described FixedPre)
+    (Public []) := block_constant_time ct_compare_16_sail.2.1 (by release_words) fun _ _ _ _ => trivial
+theorem bn.bn_mul_mont_constant_time : release.mont.bn_mul_mont.ConstantTime
+    (fun s => ∃ rd wr, DispatchPre (seen ⟨s.image.model, s.cpu⟩ rd wr)) Public :=
+  words_constant_time (Pre := fun s => ∃ rd wr, DispatchPre (seen s rd wr)) bn_mul_mont_sail.2 montCall.released
 end rind.aarch64
 
 namespace rind.aarch64
@@ -330,20 +306,17 @@ meta def timings : List Lean.Name :=
    ``aesBlock.invert256, ``aesBlock.expand128, ``aesBlock.expand192, ``aesBlock.expand256, ``aesBlock.ctr128,
    ``aesBlock.ctr192, ``aesBlock.ctr256, ``aesBlock.cbcEnc128, ``aesBlock.cbcEnc192, ``aesBlock.cbcEnc256,
    ``aesBlock.cbcDec128, ``aesBlock.cbcDec192, ``aesBlock.cbcDec256, ``sha256hw.sail_constant_time,
-   ``sha256Scalar.sail_constant_time, ``sha256x4.sail_constant_time, ``sha1.nohw_constant_time,
-   ``sha1.hw_constant_time, ``argon2.sha3_constant_time, ``argon2.neon_constant_time, ``mix.p256_constant_time,
+   ``sha256Scalar.sail_constant_time, ``sha1.nohw_timing,
+   ``sha1.hw_timing, ``mix.p256_constant_time,
    ``mix.p384_constant_time, ``compare.ct_compare_16_constant_time, ``bn.bn_mul_mont_constant_time]
 
 meta def checkCalls (claims : List Lean.Name) : Lean.Elab.Command.CommandElabM Unit :=
   Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.Aarch64.Generated.AssemblyLinked
-    [(``aapcs64.CallDesc.sail, ``ArmPilot.Routine.SailCT, 0),
-      (``aapcs64.CallDesc.sailBlock, ``ArmPilot.Routine.SailBlockCT, 0),
-      (``aapcs64.CallDesc.sailBlockUsize, ``ArmPilot.Routine.SailBlockCT, 0),
-      (``aapcs64.CallDesc.words, ``ArmPilot.Routine.MachineCT, 0)] claims
+    [(``aapcs64.CallDesc.call, ``Code.ConstantTime, 0), (``aapcs64.CallDesc.callUsize, ``Code.ConstantTime, 0)] claims
 
 run_cmd checkCalls timings
 
--- A constant-time proof over RindIsa's `Exec` does not time a call on Arm's Sail model.
+-- A constant-time proof over RindIsa's `Exec` does not time a call on Arm's machine.
 /-- error: rind.aarch64.pointSelectCall has no constant-time theorem -/
 #guard_msgs in
 run_cmd checkCalls (``pointSelect.constant_time :: timings.erase ``pointSelect.sail_constant_time)
@@ -354,7 +327,7 @@ run_cmd checkCalls (``MlDsaCt.pointwise_acc_l7_ct :: timings.erase ``acc.l7_cons
 -- Neither does a claim about other words time a call on the words it names.
 /-- error: rind.aarch64.sha1HwCall has no constant-time theorem -/
 #guard_msgs in
-run_cmd checkCalls (timings.erase ``sha1.hw_constant_time)
+run_cmd checkCalls (timings.erase ``sha1.hw_timing)
 end rind.aarch64
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.

@@ -139,10 +139,6 @@ partial def outsideFact (p : Expr) (vars indices : Array Expr := #[]) : MetaM Ex
     if vars.isEmpty && indices.isEmpty then
       if let some model := dispatchModels.lookup call then
         if lhs.isConst && rhs.getAppFn.isConstOf model then return e
-      -- Allocation success and refusal are both observable outside choices.
-      if mod == `Rind.Argon2.FunsExternal &&
-          [`rind.argon2.reserveSucceeds, `rind.argon2.low.argon2Allocates].contains call &&
-          (rhs.isConstOf ``true || rhs.isConstOf ``false) then return e
     unless mod == `Rind.FunsExternal || (mod.getPrefix.getPrefix == `Rind && mod.getString! == "FunsExternal") ||
         mod == `Rind.Aarch64.Aes.FunsExternal || mod == `Rind.X86_64.Aes.FunsExternal ||
         mod == `Rind.Aarch64.ChaCha20.FunsExternal || mod == `Rind.X86_64.ChaCha20.FunsExternal ||

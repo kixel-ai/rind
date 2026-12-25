@@ -314,7 +314,7 @@ def check_header():
         f"drop boxed_{k} {len('SIZE_BOXED_' + k)} block" for k in ("ml_dsa_44", "ml_dsa_65", "ml_dsa_87", "rsa_key_pair")]
     assert lines[len(drops):len(drops) + 2] == ["drop box_a 8 box", "drop box_b 8 box"]
     variants = [line.split() for line in lines[len(drops) + 2:]]
-    assert len(variants) == 20 and all(v[:2] == ["variant", "key_pair"] for v in variants)
+    assert len(variants) == 8 and all(v[:2] == ["variant", "key_pair"] for v in variants)
     assert {v[2]: v[4] for v in variants if v[4] != "whole"} == dict.fromkeys(("rsa", "ml_dsa_44", "ml_dsa_65", "ml_dsa_87"), "block")
     entries, boxes = reached[0]
     assert set(entries) == {*drops, *(f"variant_key_pair_{v[2]}" for v in variants)} and set(boxes) == {"box_a", "box_b"}

@@ -8,9 +8,8 @@ publish = false
 role = "internal"
 
 [features]
-default = ["ml-dsa", "slh-dsa"]
+default = ["ml-dsa"]
 ml-dsa = ["rind/ml-dsa"]
-slh-dsa = ["rind/slh-dsa"]
 zeroize = ["rind/zeroize"]
 __ctgrind = ["rind/__ctgrind"]
 
@@ -80,38 +79,34 @@ hpke-rs-crypto = "0.8"
 # `hazmat` feature only documents.
 libcrux-kem = { version = "0.0.10", default-features = false }
 x-wing = { version = "0.1.1", default-features = false }
-# SLH-DSA, which aws-lc-rs lacks: RustCrypto's, whose stable 0.1 predates the
-# digest 0.11 stack the other dependencies share, and integritychain's.
-fips205 = "0.5"
-# Encodes RustCrypto's SLH-DSA keys.
-pkcs8 = { version = "0.11", default-features = false, features = ["alloc"] }
-slh-dsa = "=0.2.0"
+# Reads the keys rind writes, for the curves' oracles.
+pkcs8 = { version = "0.11", default-features = false }
 
 # These cover every algorithm, so a build that leaves one out skips them.
 [[test]]
 name = "crosschecks_curves"
-required-features = ["ml-dsa", "slh-dsa"]
+required-features = ["ml-dsa"]
 
 [[test]]
 name = "crosschecks_pq"
-required-features = ["ml-dsa", "slh-dsa"]
+required-features = ["ml-dsa"]
 
 [[test]]
 name = "crosschecks_hpke"
-required-features = ["ml-dsa", "slh-dsa"]
+required-features = ["ml-dsa"]
 
 [[test]]
 name = "crosschecks_rsa"
-required-features = ["ml-dsa", "slh-dsa"]
+required-features = ["ml-dsa"]
 
 [[test]]
 name = "crosschecks_symmetric"
-required-features = ["ml-dsa", "slh-dsa"]
+required-features = ["ml-dsa"]
 
 [[test]]
 name = "heap_scratch"
-required-features = ["ml-dsa", "slh-dsa"]
+required-features = ["ml-dsa"]
 
 [[test]]
 name = "zeroing"
-required-features = ["ml-dsa", "slh-dsa"]
+required-features = ["ml-dsa"]

@@ -360,8 +360,9 @@ opaque low.x86_64.sha256_mux.path : Result low.x86_64.sha256_mux.Path
 
 /-! SHA-1 and SHA-256's block and finishing functions. `Rind.X86_64.ShaBlocks` states SHA-1's
 contracts as hypotheses, except `compress_nohw`'s, which `Rind.X86_64.Sha1Bridge` proves of its
-assembly, and `Rind.X86_64.Sha256Shaext` SHA-256's as axioms restating their HOL Light proofs.
-`finish_padded` is `sha256_finish_shaext`'s `asm!` block, below its padding. -/
+assembly. `Rind.X86_64.Sha256Shaext` takes the SHA extensions' compression's from its Lean proof
+and their finish's from the axiom restating its HOL Light proof. `finish_padded` is
+`sha256_finish_shaext`'s `asm!` block, below its padding. -/
 
 opaque low.x86_64.sha1.sha1_compress_blocks_shaext
   : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveSha1 →
@@ -394,15 +395,8 @@ opaque low.x86_64.sha256.finish_padded
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.sha256.Padded → low.x86_64.cpu.HaveSha256 →
     Result (Array Std.U8 32#usize)
 
-opaque low.x86_64.sha256.compress_avx
-  : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx → Result (Array Std.U32 8#usize)
-
 opaque low.x86_64.sha256.sha256_compress_blocks_avx2
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx2 → Result (Array Std.U32 8#usize)
-
-opaque low.x86_64.sha256.compress_ssse3
-  : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.cpu.HaveSsse3 →
-    Result (Array Std.U32 8#usize)
 
 opaque low.x86_64.sha256.compress_nohw
   : Array Std.U32 8#usize → Slice Std.U8 → Result (Array Std.U32 8#usize)

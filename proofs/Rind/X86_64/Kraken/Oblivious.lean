@@ -1,6 +1,5 @@
 module
 public import Rind.X86_64.Kraken.Compare
-public import Rind.X86_64.Kraken.Keccak
 public import Rind.X86_64.Kraken.Leakage
 public import Rind.X86_64.Kraken.Rsa
 public import Rind.X86_64.Kraken.Sha1
@@ -109,18 +108,6 @@ theorem rsaz_1024_red2norm_avx2_oblivious :
     ObliviousCall {} RsazRed2Norm.prog rsaz_red2norm.PreAny rsaz_red2norm.Pub :=
   obliviousCall rsaz_1024_red2norm_avx2 (by decide +kernel) rsaz_red2norm.constant_time fun _ _ h => h
 
-theorem keccak4x_permute_oblivious :
-    Oblivious { stack := true } KeccakPermute.prog keccakPermute.Pre keccakPermute.Public :=
-  oblivious keccak4x_permute (by decide +kernel) keccakPermute.permute_correct.2.1 fun _ _ h => h
-
-theorem keccak_digests4_oblivious :
-    Oblivious {} KeccakLanes.digests4 (keccakLanes.Pre 800 128) keccakLanes.Public :=
-  oblivious keccak_digests4 (by decide +kernel) keccakLanes.digests4_correct.2.1 fun _ _ h => h
-
-theorem keccak_digests8_oblivious :
-    Oblivious {} KeccakLanes.digests8 (keccakLanes.Pre 1088 256) keccakLanes.Public :=
-  oblivious keccak_digests8 (by decide +kernel) keccakLanes.digests8_correct.2.1 fun _ _ h => h
-
 theorem sha1_block_data_order_nohw_oblivious : ObliviousCall { stack := true } Sha1.prog sha1.Pre sha1.Pub :=
   obliviousCall sha1_block_data_order_nohw (by decide +kernel) sha1.correct.2.1 fun _ _ h => h
 
@@ -130,8 +117,10 @@ theorem sha256_block_data_order_nohw_oblivious :
   obliviousCall sha256_block_data_order_nohw (by decide +kernel) sha2asm.sha256_block_data_order_nohw_correct.2.1
     fun _ _ h => h
 
-theorem sha256x8_compress_oblivious : Oblivious { stack := true } Sha256x8.prog sha256x8.Pre sha256x8.Public :=
-  oblivious sha256x8_compress (by decide +kernel) sha256x8.compress_correct.2.1 fun _ _ h => h
+theorem sha256_compress_blocks_shaext_oblivious :
+    Oblivious {} Sha256Shaext.compress sha256shaext.Pre sha256shaext.Pub :=
+  oblivious sha256_compress_blocks_shaext (by decide +kernel) sha256shaext.sha256_compress_blocks_shaext_correct.2.1
+    fun _ _ h => h
 
 theorem sha512_block_data_order_nohw_oblivious :
     ObliviousCall { symbols := ["K512"], stack := true } (Sha2.prog .scalar512)

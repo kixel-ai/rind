@@ -20,8 +20,7 @@
 //! answers, and the hand models of Rust code, which the `portable-check` and
 //! `mcu-check` beside it do. The HPKE-PQ section also uses `SPEC_TESTS_SERVER` for the schedule
 //! and AEAD.
-//! With no group the driver runs all spec-server sections.
-//! The weekly spec matrix runs one group per runner. Each group
+//! With no group the driver runs all spec-server sections. Each group
 //! checks that each of its specs ran on enough cases, and fails a section that
 //! runs another group's spec, so the groups together check every spec.
 //!
@@ -31,9 +30,8 @@
 //! runs only those). The exceptions, which no seed reproduces, are what rind
 //! offers no seeded API for and draws from its own generator: RSA and ML-KEM
 //! keys, rind's ML-KEM and X-Wing encapsulations, rind's ML-DSA signatures, ECDSA
-//! nonces, RSA-PSS salts, RSA-OAEP seeds, XChaCha20-Poly1305 nonces, and
-//! SLH-DSA keys and signatures. A failure prints its request, cut short
-//! past 400 characters.
+//! nonces, RSA-PSS salts, RSA-OAEP seeds, and XChaCha20-Poly1305 nonces. A
+//! failure prints its request, cut short past 400 characters.
 //! Without `full`, a vector
 //! file of more than `SAMPLE` cases runs every k-th, and the slowest specs
 //! run a sample of their own, as `cases` says of each; with it, every vector
@@ -65,7 +63,6 @@ const MODELS: &[&str] = &[
     "xwing-encaps",
     "xwing-decaps",
     "gcm-kernels",
-    "argon-block",
     "poly-words",
     "der-model",
     "pshufb",
@@ -81,7 +78,6 @@ const PORTABLE_MODELS: &[&str] = &[
     "hkdf-model",
     "pbkdf2-model",
     "hp-model",
-    "argon2-model",
 ];
 
 /// Requests served by the executable of the microcontroller's translation.
@@ -187,13 +183,10 @@ const SPECS: &[&str] = &[
     "mldsa-keygen",
     "mldsa-sign",
     "mldsa-verify",
-    "slhdsa-keygen",
-    "slhdsa-sign",
-    "slhdsa-verify",
 ];
 
-/// The spec matrix rows and the separate model job in `prove.yml`.
-const GROUPS: &[&str] = &["slhdsa", "rest", "models"];
+/// The `spec-tests` and `model-check` jobs in `prove.yml`.
+const GROUPS: &[&str] = &["specs", "models"];
 
 fn specs() -> impl Iterator<Item = &'static str> {
     SPECS
@@ -209,10 +202,8 @@ fn specs() -> impl Iterator<Item = &'static str> {
 fn group_of(spec: &str) -> &'static str {
     if oracle(spec) != Oracle::Specs {
         "models"
-    } else if spec.starts_with("slhdsa") {
-        "slhdsa"
     } else {
-        "rest"
+        "specs"
     }
 }
 
@@ -699,7 +690,7 @@ pub fn run_cli() -> ExitCode {
                         // runs on vectors, so another section's of the same
                         // spec, such as another ML-KEM set's, cannot stand in.
                         for (spec, [v, r]) in &run.counts {
-                            let composed = paired && group_of(spec) == "rest";
+                            let composed = paired && group_of(spec) == "specs";
                             if group_of(spec) != *section_group && !composed {
                                 failures.push(format!(
                                     "{name}: {spec} belongs to the {} group, not {section_group}'s",

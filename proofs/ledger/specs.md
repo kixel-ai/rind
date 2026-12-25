@@ -4,12 +4,6 @@
 
 Rind-authored specs awaiting external grounding, unaudited until a proof shows each equal to an audited spec ([spec-grounding](/quest/m2/tcb/spec-grounding/README.md)):
 
-- [`Rind.Argon2.BlakeSpec`](../Rind/Argon2/BlakeSpec.lean), RFC 7693's BLAKE2b streaming invariant: `Rind.Argon2.Hashes`
-- [`Rind.Argon2.BlockSpec`](../Rind/Argon2/BlockSpec.lean), RFC 9106's compression function G: every definition
-- [`Rind.Argon2.HashSpec`](../Rind/Argon2/HashSpec.lean), RFC 9106's H0 and variable-length hash H': every definition
-- [`Rind.Argon2.MixingSpec`](../Rind/Argon2/MixingSpec.lean), RFC 9106's BlaMka permutation P: `Rind.Argon2.blaMka`, `Rind.Argon2.modifiedAdd`, `Rind.Argon2.permute`
-- [`Rind.Argon2.Spec`](../Rind/Argon2/Spec.lean), RFC 9106's Argon2id indexing and input lengths: every definition
-- [`Rind.Argon2.TraversalSpec`](../Rind/Argon2/TraversalSpec.lean), RFC 9106's memory traversal and tag: every definition
 - [`Rind.Der.EcdsaSig`](../Rind/Der/EcdsaSig.lean), X.690's DER of ECDSA signatures: every definition
 - [`Rind.Der.Keys`](../Rind/Der/Keys.lean), X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers: every definition
 - [`Rind.Der.Oid`](../Rind/Der/Oid.lean), X.690's DER of object identifiers: every definition
@@ -20,7 +14,6 @@ Rind-authored specs awaiting external grounding, unaudited until a proof shows e
 - [`Rind.Exec.HashSpec`](../Rind/Exec/HashSpec.lean), RFC 8018's PBKDF2: `rind.spec.pbkdf2`
 - [`Rind.Exec.HpkeSpec`](../Rind/Exec/HpkeSpec.lean), RFC 9180's HPKE suite-ID encodings and ExtractAndExpand, its DHKEM scalar derivation, and draft-ietf-hpke-pq's labeled SHAKE256 seed derivation: `rind.spec.hpke.deriveSeedInput`, `rind.spec.hpke.extractAndExpand`, `rind.spec.hpke.deriveX25519`, `rind.spec.hpke.scalarValue`, `rind.spec.hpke.candidate`, `rind.spec.hpke.deriveNist`, `rind.spec.hpke.kemSuiteId`, `rind.spec.hpke.hpkeSuiteId`
 - [`Rind.Exec.Rsa`](../Rind/Exec/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP: `rind.spec.rsa.emsaPkcs1v15Encode`, `rind.spec.rsa.digestInfoSha1`, `rind.spec.rsa.digestInfoSha256`, `rind.spec.rsa.digestInfoSha384`, `rind.spec.rsa.digestInfoSha512`, `rind.spec.rsa.emeOaepEncode`, `rind.spec.rsa.emeOaepDecode`
-- [`Rind.Exec.SlhDsa`](../Rind/Exec/SlhDsa.lean), FIPS 205's SLH-DSA: `rind.spec.slhdsa`
 - [`Rind.GcmSpec`](../Rind/GcmSpec.lean), SP 800-38D's truncated GCM tags: `rind.vale.gcmDecryptTrunc`
 - [`Rind.Rsa`](../Rind/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP: `rind.spec.rsa.rsassaPkcs1v15Verify`, `rind.spec.rsa.rsassaPkcs1v15Sign`, `rind.spec.rsa.rsaesOaepDecrypt`, `rind.spec.rsa.rsaesOaepEncrypt`
 - [`Rind.RsaCrt`](../Rind/RsaCrt.lean), RFC 8017 section 3.2's relations between an RSA private key's numbers: `rind.spec.rsa.CrtRelations`

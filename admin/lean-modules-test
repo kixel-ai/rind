@@ -148,8 +148,10 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "proofs/Rind/X86_64/Poly1305Init.lean", signature)
     write(root / "proofs/Rind/Aarch64/Poly1305Init.lean", "module\n-- edited\n")
     write(root / "proofs/Rind/Aarch64/User.lean", "module\n-- keep me\n")
+    write(root / "proofs/Rind/Argon2/CtEqual.lean", "module\nnamespace rind.argon2\n")
     subprocess.run([BASH, "admin/lean-copies", "--clean"], cwd=root, check=True)
     assert not (root / "proofs/Rind/Aarch64/Poly1305Fold.lean").exists()
+    assert not (root / "proofs/Rind/Argon2/CtEqual.lean").exists()
     assert (root / "proofs/Rind/Aarch64/Poly1305Init.lean").exists()
     assert (root / "proofs/Rind/Aarch64/User.lean").exists()
 
@@ -310,7 +312,14 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     found = select()
     assert {"apple", "isa", "pilot", "dalek", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
     assert "what the change to admin/prove affects" in found["left"], found
+    prove = found["module"]
     restore("admin/prove")
+
+    # It runs Aeneas, and says which types are Aeneas's own.
+    write(root / "admin/translation-cache.sh", "# edit\n")
+    found = select()
+    assert found["module"] == prove and "verdicts" in found["check"] and "translation-cache" not in str(found["left"]), found
+    write(root / "admin/translation-cache.sh", "")
 
     # What decides a verdict checks them all, though it affects no module. Where
     # neither changes, main's run has nothing new to judge.

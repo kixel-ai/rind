@@ -371,14 +371,42 @@ correctness and constant-time theorems. An inline block has no RET, so
 `SailBlock` ends at the word after it (`blockExit`). `sailFunction` and
 `sailBlock` restate a model theorem over those relations with its leakage claim
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
-AArch64 routine it binds. For a call built from a `CallDesc`,
-`registered_sail_program%` returns only a function and `registered_sail_block%`
-only an inline block. The `aapcs64_call` rules for Argon2's compressors, the
-AES instructions' blocks, key schedules, CTR and CBC, both GHASHes, the one-pass
-short AES-GCM routines, the eight-way AES-192-GCM kernels, P-521's comb row
-select, the 16-byte comparison, the P-256 and P-384 mixed additions, ML-DSA's
-inner products, SHA-256 and ChaCha20-Poly1305 read these runs, and the generated
-`ct_compare_bytes` axiom comes from them.
+AArch64 routine it binds. The `aapcs64_call` rules for both GHASHes, the
+one-pass short AES-GCM routines, the eight-way AES-192-GCM kernels and
+ChaCha20-Poly1305 read these runs, and the generated `ct_compare_bytes` axiom
+comes from them.
+
+### Calls over release words
+
+The rules for the AES instructions' blocks, key schedules, CTR and CBC,
+the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's comb row
+select, ML-DSA's inner products, RSA's Montgomery product, SHA-1 and SHA-256
+name neither RindIsa nor VG. Such a call is `CallDesc.call`, or
+`CallDesc.callUsize` for the comparison, which returns a register. Its trusted
+statement is:
+
+- the Rust computation and its `CallDesc`, which `admin/assembly-wrapper-bindings`
+  writes from the Rust;
+- the release build's words, as data, in `Rind/Aarch64/Release/`;
+- [Machine.lean](../Rind/Aarch64/Machine.lean), what a linker makes of those words
+  and what running them on Arm's machine is;
+- [Aapcs64.lean](../Rind/Aarch64/Aapcs64.lean), what holds at entry, what the code
+  must keep and how Rust reads the result, over the arguments and buffers of
+  [CallDesc.lean](../Rind/CallDesc.lean) and [CallBuffers.lean](../Rind/CallBuffers.lean).
+
+`admin/aarch64-words` writes the words from the listing that `admin/prove` extracts
+from the release objects, and `admin/prove lean` fails if a file differs from the
+build. ADRP, ADD and BL, whose operands the linker fills in, are pieces of their
+own.
+
+[Aapcs64Proof.lean](../Rind/Aarch64/Aapcs64Proof.lean) turns the rule into the one a
+routine's proof needs. `Sound.sail` takes a function, `Sound.sailBlock` an inline
+block, and `Sound.words` a contract on the machine itself. Each asks the kernel to
+compare the proof's program with the release words (`release_words`), and
+`constant_time` carries leakage to them. A run also keeps x18, which RindIsa's
+states omit.
+[Aapcs64Possible.lean](../Rind/Aarch64/Aapcs64Possible.lean) links any code with its
+callees and statics, so every description has an entry state and a result.
 
 [SailLink.lean](../Rind/Aarch64/SailLink.lean) builds the machines that show those
 contracts are not vacuous: `linked` is an image of the given objects, and
@@ -386,11 +414,9 @@ contracts are not vacuous: `linked` is an image of the given objects, and
 relocation types rind's encoder emits, for BL, ADRP and ADD. A symbol that names
 no object is a table, at address 1024 unless a witness places it. `linked_code`
 proves that each object meets the loading contract there.
-[Aapcs64Proof.lean](../Rind/Aarch64/Aapcs64Proof.lean) proves that every
-`CallDesc` has an entry state a loaded machine represents, its statics within
-ADRP's reach of the code, and that every exit state reads back as a Rust result.
-It links one object to its statics with `imageOf` in
-[SailWitness.lean](../Rind/Aarch64/SailWitness.lean).
+[Aapcs64Possible.lean](../Rind/Aarch64/Aapcs64Possible.lean) proves that every
+`CallDesc` has an entry state in which a machine holds its code, its statics
+within ADRP's reach, and that every exit state reads back as a Rust result.
 
 A function that calls others may leave a callee's return address below the
 stack pointer, as VPAES key setup does, so its exit state depends on where the
@@ -465,13 +491,11 @@ like the scalar check.
 `nohw_constant_time` state matching fetch and data traces (`MachineCT`) for calls
 that agree on the pointers, block count and stack. The contracts leave the
 scratch registers open, so `RindRelated`'s states cannot name a result, and
-the `aapcs64_call.sha1` ABI rule observes the Sail machine itself through
-`MachineCall` in [SailMachineLayout.lean](../Rind/Aarch64/SailMachineLayout.lean).
-`CallDesc.words` in [Aapcs64.lean](../Rind/Aarch64/Aapcs64.lean) gives such a call
-its entry, frame and output from the generated description, whose words and table
-come from `Sha1Layout.lean`, which imports no proof. RSA's `aapcs64_call.rsamont`
-reads the machine the same way, since `bn_mul_mont`'s proof runs over a graph of
-its words, and `BnMontSailLayout.lean` gives them. Aeneas translates the dispatcher
+the proofs read the Sail machine itself through `MachineCall` in
+[SailMachineLayout.lean](../Rind/Aarch64/SailMachineLayout.lean), to which
+`Sound.words` carries `aapcs64_call.sha1`. It carries RSA's
+`aapcs64_call.rsamont` the same way, since `bn_mul_mont`'s proof runs over a
+graph of its words, which `BnMontSailLayout.lean` gives. Aeneas translates the dispatcher
 `sha1_compress_blocks`, which `compress_blocks_spec` proves computes FIPS
 180-4's block function for either CPU check result.
 

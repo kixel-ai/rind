@@ -1,7 +1,6 @@
 module
 public import Rind.X86_64.PanicFree
 public import Rind.X86_64.Ed25519Keys
-public import Rind.X86_64.SlhDsaKeys
 @[expose] public section
 
 /-!
@@ -69,7 +68,7 @@ macro_rules! key_pair {
             )*
         }
 
-        /// The ML-DSA and SLH-DSA OIDs, each with its loader.
+        /// The ML-DSA OIDs, each with its loader.
         static POST_QUANTUM: &[(&asn1::ObjectId, fn(&[u8]) -> Result<KeyPair, Error>)] = &[$(
             #[cfg(feature = $feature)]
             (
@@ -83,7 +82,7 @@ macro_rules! key_pair {
 
         /// The OIDs of the parameter sets this build leaves out, each with
         /// the Cargo feature that builds it in.
-        #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
+        #[cfg(not(feature = "ml-dsa"))]
         static LEFT_OUT: &[(&asn1::ObjectId, &str)] = &[$(
             #[cfg(not(feature = $feature))]
             (&oid::$oid, $feature),
@@ -112,18 +111,6 @@ key_pair! {
     "ml-dsa" MlDsa44(ml_dsa::<MlDsa44>) boxed = id_ml_dsa_44,
     "ml-dsa" MlDsa65(ml_dsa::<MlDsa65>) boxed = id_ml_dsa_65,
     "ml-dsa" MlDsa87(ml_dsa::<MlDsa87>) boxed = id_ml_dsa_87,
-    "slh-dsa" SlhDsaSha2_128s(slh_dsa::<SlhDsaSha2_128s>) = id_slh_dsa_sha2_128s,
-    "slh-dsa" SlhDsaSha2_128f(slh_dsa::<SlhDsaSha2_128f>) = id_slh_dsa_sha2_128f,
-    "slh-dsa" SlhDsaSha2_192s(slh_dsa::<SlhDsaSha2_192s>) = id_slh_dsa_sha2_192s,
-    "slh-dsa" SlhDsaSha2_192f(slh_dsa::<SlhDsaSha2_192f>) = id_slh_dsa_sha2_192f,
-    "slh-dsa" SlhDsaSha2_256s(slh_dsa::<SlhDsaSha2_256s>) = id_slh_dsa_sha2_256s,
-    "slh-dsa" SlhDsaSha2_256f(slh_dsa::<SlhDsaSha2_256f>) = id_slh_dsa_sha2_256f,
-    "slh-dsa" SlhDsaShake128s(slh_dsa::<SlhDsaShake128s>) = id_slh_dsa_shake_128s,
-    "slh-dsa" SlhDsaShake128f(slh_dsa::<SlhDsaShake128f>) = id_slh_dsa_shake_128f,
-    "slh-dsa" SlhDsaShake192s(slh_dsa::<SlhDsaShake192s>) = id_slh_dsa_shake_192s,
-    "slh-dsa" SlhDsaShake192f(slh_dsa::<SlhDsaShake192f>) = id_slh_dsa_shake_192f,
-    "slh-dsa" SlhDsaShake256s(slh_dsa::<SlhDsaShake256s>) = id_slh_dsa_shake_256s,
-    "slh-dsa" SlhDsaShake256f(slh_dsa::<SlhDsaShake256f>) = id_slh_dsa_shake_256f,
 }
 
 impl<T> Boxed<T> {
@@ -141,12 +128,12 @@ impl KeyPair {
     /// curve picks its hash, with ASN.1 signatures, since PKCS#8 names no
     /// hash; load it with [`ecdsa::KeyPair::from_pkcs8`] to name another
     /// algorithm. A key of another algorithm, such as X25519, is refused,
-    /// naming it if rind knows it, as is an ML-DSA or SLH-DSA key in a build
-    /// without its Cargo feature, naming the feature.
+    /// naming it if rind knows it, as is an ML-DSA key in a build without the
+    /// `ml-dsa` Cargo feature, naming the feature.
     ///
     /// Calling this links every signing algorithm's code, so a program that
-    /// loads no ML-DSA or SLH-DSA keys this way shrinks by leaving out the
-    /// `ml-dsa` and `slh-dsa` features.
+    /// loads no ML-DSA keys this way shrinks by leaving out the `ml-dsa`
+    /// feature.
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
         let key: pkix::OneAsymmetricKey<'_> = asn1::decode_key(der)?;
@@ -177,7 +164,7 @@ impl KeyPair {
         if let Some((_, load)) = POST_QUANTUM.iter().find(|(oid, _)| *oid == id) {
             return load(der);
         }
-        #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
+        #[cfg(not(feature = "ml-dsa"))]
         if let Some(&(_, feature)) = LEFT_OUT.iter().find(|(oid, _)| *oid == id) {
             return Err(KeyFormatError::FeatureDisabled(feature).into());
         }
@@ -205,7 +192,7 @@ open Aeneas Aeneas.Std Result rind.spec
 noncomputable section
 namespace rind.x86_64.anyKey
 
-open rind.x86_64.mldsa rind.x86_64.slhdsa rind.x86_64.curve25519
+open rind.x86_64.mldsa rind.x86_64.curve25519
 open rind.spec.mldsa MlDsaLoad MlDsaKeyPair MlDsaApi MlDsaKeygen MlDsaVerifyFips
 
 abbrev Bytes := Std.Array U8
@@ -232,19 +219,11 @@ inductive Row where
     (ho : MlDsaPkcs8.HasOid P rind.der.high.asn1.oid.id_ml_dsa_87)
     (hP : Is87 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
     (hI : IsKeygen P.midmldsaParamsInst) (hL : IsLoad P.midmldsaParamsInst)
-  | slh {X : Type} {mp m : Usize}
-    (inst : high.signature.slh_dsa.ParameterSet X (Bytes mp) (Bytes m))
-    (P : rind.spec.slhdsa.Params) (hP : P ∈ rind.spec.slhdsa.all)
-    (hc : SlhDsaApi.Consts inst.midslhdsaParamsInst P)
-    (hpk : SlhDsaApi.IsBytes inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst) (hmp : mp.val = 2 * P.n)
-    (hsk : SlhDsaApi.IsBytes inst.midslhdsaParamsInst.utilByteArraySecretKeyInst) (hm : m.val = 4 * P.n)
-    (alg : high.signature.slh_dsa.Algorithm) (ho : inst.ALGORITHM = ok alg)
 
 def Row.oid : Row → Oid
   | .ml44 .. => rind.der.mlDsa44Oid
   | .ml65 .. => rind.der.mlDsa65Oid
   | .ml87 .. => rind.der.mlDsa87Oid
-  | .slh _ _ _ _ _ _ _ _ alg _ => oidToDer alg.oid
 
 def erase {α : Type} (r : Result α) : Result Unit := do
   let _ ← r
@@ -262,17 +241,14 @@ def Row.load (der : Slice U8) : Row → Result Unit
   | .ml44 p .. => erase (high.signature.ml_dsa.KeyPair.from_pkcs8 p der)
   | .ml65 p .. => erase (high.signature.ml_dsa.KeyPair.from_pkcs8 p der)
   | .ml87 p .. => erase (high.signature.ml_dsa.KeyPair.from_pkcs8 p der)
-  | .slh p .. => erase (high.signature.slh_dsa.KeyPair.from_pkcs8 p der)
 
 private theorem row_safe (h : Runs) (h3 : RunsSha3)
-    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hb : Sha256Blocks) (h5 : RunsSha512)
-    (hg : SlhDsaGlue.Glue) (der : Slice U8) (row : Row) : PanicFree (row.load der) := by
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (der : Slice U8) (row : Row) :
+    PanicFree (row.load der) := by
   cases row with
   | ml44 p ho hp pk hi hl => exact erase_safe (mldsa44_from_pkcs8_panic_free h3 hmcdt h.1 p ho hp pk hi hl der)
   | ml65 p ho hp pk hi hl => exact erase_safe (mldsa65_from_pkcs8_panic_free h3 hmcdt h.1 p ho hp pk hi hl der)
   | ml87 p ho hp pk hi hl => exact erase_safe (mldsa87_from_pkcs8_panic_free h3 hmcdt h.1 p ho hp pk hi hl der)
-  | slh p P hp hc pk np sk ns a ho =>
-    exact erase_safe (SlhDsaSign.pkcs8_panic_free hb h5 h3 h.1 p P hp hc hg pk np sk ns ⟨a, ho⟩ der)
 
 open high.signature.ecdsa
 
@@ -318,7 +294,7 @@ theorem from_pkcs8_panic_free (h : Runs) (h256 : RunsP256) (h384 : RunsP384) (he
     (hi : ∃ o, CurveIfma o) (hr : IfmaCheckReturns)
     (hl : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild)
     (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    (hb : Sha256Blocks) (h5 : RunsSha512) (hg : SlhDsaGlue.Glue)
+    (h5 : RunsSha512)
     (table : List Row) (der : Slice U8) : PanicFree (from_pkcs8 table der) := by
   obtain ⟨_, he⟩ := h.1
   have read := rind.der.decode_key_reads rind.der.high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type
@@ -347,7 +323,7 @@ theorem from_pkcs8_panic_free (h : Runs) (h256 : RunsP256) (h384 : RunsP384) (he
     split
     · exact erase_safe (rsa_key_pair_from_pkcs8_panic_free h held hr hl der)
     split
-    · exact row_safe h h3 hmcdt hb h5 hg der _
+    · exact row_safe h h3 hmcdt der _
     · intro e; simp
   · intro e; simp
 
