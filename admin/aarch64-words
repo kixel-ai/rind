@@ -54,6 +54,8 @@ FAMILIES = {
             "chacha20_poly1305_open_neon", "chacha20_poly1305_seal_sve2", "chacha20_poly1305_open_sve2"]),
         ("VgCurves", "P-256 and P-384", ["ec_p256_public_key", "ecdh_p256", "ecdsa_p256_verify",
                                          "ec_p384_public_key", "ecdsa_p384_verify"]),
+        ("VgMlKem", "ML-KEM-768 key check and encapsulation", ["mlkem768_check_ek"] + [
+            f"mlkem768_encaps_{h}x2_sha3_keccak_sha3" for h in ("", "h_")]),
     ]},
 }
 # Routines with no RindIsa program, and the symbol, path and size of each static they name.
