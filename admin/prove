@@ -3642,9 +3642,7 @@ RIND_PROVE_QUOTE=1 source admin/check-hand-model-quotes
 # parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
 # built-in impl"; `KemModel.lean` models the impls, `P: Params`'s `Algorithm`
 # among them. Both assembly targets translate from key generation, x86_64's AVX2
-# schedule included. x86_64's eight-way matrix sampler, which only
-# ML-KEM-1024 runs, leaves its raw-pointer loads and stores opaque.
-# See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
+# schedule included.
 # X-Wing's combiner, ciphertext split, and the X25519 key wrappers it calls are
 # translated; its key and Algorithm methods are generic over `MlKem768: Params`
 # and `XWing: Algorithm`, which Aeneas cannot translate, so `XWingModel.lean`
@@ -4182,7 +4180,6 @@ aes=(
     --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks
     --start-from 'crate::mid::aes_kw::AesKek::_'
     --start-from '{impl core::clone::Clone for crate::mid::aes_gcm::AesGcm}'
-    --start-from crate::mid::aes_gcm::AesGcm::release
     --start-from crate::mid::aes_gcm::AesGcm::new
     --start-from crate::mid::aes_gcm::AesGcm::ctr
     --start-from crate::mid::aes_gcm::AesGcm::ghash
@@ -5221,11 +5218,6 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[
     --opaque crate::low::ct::opaque_u64 \
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
-    --include crate::low::x86_64::mlkem_sample_poly_ntt_8x \
-    --include crate::low::x86_64::sha3_keccak8_f1600::Lanes \
-    "${keccak_lanes[@]}" \
-    --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::load \
-    --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::store_low \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::check_ek \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::encaps \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::keygen \
@@ -5371,6 +5363,7 @@ translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@
     --opaque crate::high::rsa::private_components \
     --opaque crate::high::rsa::pkcs8_private_components
 translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
+    --start-from crate::mid::aes_gcm::AesGcm::release \
     "${x86_aes[@]}" \
     --start-from crate::low::x86_64::aes::AesDecKey::new \
     --start-from crate::low::x86_64::aes::AesDecKey::decrypt_block \
@@ -6091,8 +6084,8 @@ vg_hmac_none Aarch64
 sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
     s/bignum_\(mul\|sqr\)_p521_mux_spec _hr /bignum_\1_p521_spec /' \
     proofs/Rind/X86_64/P521Msm.lean >proofs/Rind/Aarch64/P521Msm.lean
-# Every target uses the four-way sampler at every rank. Only x86_64 has
-# Probes8x or VG key pairs; x86_64 and aarch64 share interleaved keygen.
+# Every other target uses the four-way sampler at every rank. Only x86_64 has
+# VG key pairs; x86_64 and aarch64 share interleaved keygen.
 # Portable and armv7 have neither interleaved keygen nor VG encapsulation.
 # Portable's RunsSha3 has no CPU checks after the entry guard, and armv7's
 # compares take a 32-bit length bound. armv7 has no X-Wing proof.
@@ -6115,15 +6108,11 @@ for dir in Aarch64 Portable Armv7; do
             s/^public import Rind\.X86_64\.S2nBignum$/public import Rind.X86_64.Entry/')
     fi
     for file in "${files[@]}"; do
-        sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d
-            s/, h8x,/,/g
-            s/ (h8x : Probes8x (k ps))//g
-            s/ (h8x : Probes8x k)//g
-            s/ h8x\b//g' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+        sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
     copies=("${files[@]/#/proofs/Rind/$dir/}")
-    if translates "$dir" && grep -n 'h8x\|Probes8x\|Sample8x' "${copies[@]/%/.lean}" >&2; then
+    if translates "$dir" && grep -n 'Sample8x' "${copies[@]/%/.lean}" >&2; then
         echo "admin/prove: $dir's ML-KEM copies still name x86_64's eight-way sampler" >&2
         exit 1
     fi
@@ -6198,13 +6187,11 @@ sed -i '/-- BEGIN vg/,/-- END vg/d' proofs/Rind/Aarch64/Kdf/TypesExternal.lean p
 sed -i 's/^public import Rind.Aarch64.Kdf.Types$/&\npublic import Rind.Aarch64.Kdf.VgExternal/' proofs/Rind/Aarch64/Kdf/FunsExternal.lean
 # Hostile-input panic freedom is x86_64's corollaries with the target renamed,
 # without the sections marked as x86_64's alone, RSA's and the AVX-512 IFMA
-# Ed25519 verifiers', which aarch64 does not prove, with the lines marked as
-# aarch64's in their place, and without the hypotheses aarch64's theorems drop.
-sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- aarch64: /\1/' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
-    -e 's/ (h8x : Probes8x (k ps))//g; s/ h8x\b//g' \
+# Ed25519 verifiers', which aarch64 does not prove.
+sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
     proofs/Rind/X86_64/PanicFree.lean >proofs/Rind/Aarch64/PanicFree.lean
-if grep -n 'HasAvx2\|Probes8x\|-- aarch64: ' proofs/Rind/Aarch64/PanicFree.lean >&2; then
-    echo "admin/prove: aarch64's PanicFree.lean still names an unstripped aarch64 line" >&2
+if grep -n 'HasAvx2' proofs/Rind/Aarch64/PanicFree.lean >&2; then
+    echo "admin/prove: aarch64's PanicFree.lean still names x86_64's AVX2" >&2
     exit 1
 fi
 # Rewrites an x86_64 proof on stdin for the portable backend's target `$1`,
@@ -7194,28 +7181,21 @@ fi
 # vector types' own, is tested against the instruction: `admin/simd-vectors.rs`
 # runs each one on this CPU and writes checks that the models compute the
 # same, which Lean checks once the proofs build. `proofs/Rind/X86_64/Avx512Vectors.lean` holds what
-# `admin/avx512-vectors.rs` printed on a CPU with AVX-512, VBMI, VBMI2, VAES,
-# and VPCLMULQDQ, which this checks is still what it prints where this CPU has
-# them, through the line before the eight-way ML-KEM sampler's unless it also
-# has VBMI and VBMI2; no CI runner is sure to. Fail on a model none tests, so
-# a new one cannot go untested.
+# `admin/avx512-vectors.rs` printed on a CPU with AVX-512, VAES, and
+# VPCLMULQDQ, which this checks is still what it prints where this CPU has
+# them; no CI runner is sure to. Fail on a model none tests, so a new one
+# cannot go untested.
 if [[ -n $vectors ]]; then
     rustc --edition 2024 -O -o "$out/simd-vectors" admin/simd-vectors.rs
     "$out/simd-vectors" >"$out/SimdVectors.lean"
-    # It detects the CPU's features itself: it exits 2 without AVX-512, and
-    # prints nothing after the sampler's marker without VBMI and VBMI2.
+    # It detects the CPU's features itself, and exits 2 without them.
     rustc --edition 2024 -O -o "$out/avx512-vectors" admin/avx512-vectors.rs
-    marker="-- The eight-way ML-KEM sampler's intrinsics, which need VBMI and VBMI2"
     status=0
     "$out/avx512-vectors" >"$out/Avx512Vectors.lean" || status=$?
     if ((status == 2)); then
         echo "admin/prove: this CPU lacks AVX-512, so proofs/Rind/X86_64/Avx512Vectors.lean is checked against the models but not rerun" >&2
     elif ((status != 0)); then
         exit "$status"
-    elif [[ $(tail -n 1 "$out/Avx512Vectors.lean") == "$marker" ]]; then
-        echo "admin/prove: this CPU lacks AVX-512 VBMI or VBMI2, so the eight-way ML-KEM sampler's vectors are checked against the models but not rerun" >&2
-        awk -v marker="$marker" '{ print } $0 == marker { exit }' proofs/Rind/X86_64/Avx512Vectors.lean |
-            diff -u --label avx512-vectors "$out/Avx512Vectors.lean" -
     else
         diff -u --label avx512-vectors "$out/Avx512Vectors.lean" proofs/Rind/X86_64/Avx512Vectors.lean
     fi

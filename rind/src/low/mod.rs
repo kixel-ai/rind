@@ -103,8 +103,7 @@ mod generic {
     pub(crate) mod edwards25519_msm;
     #[cfg(test)]
     pub(crate) mod ghash;
-    // The heap cache of pyca/verified-garbage's AES-GCM key context, whose
-    // aarch64 cell is its own.
+    // The heap cache of pyca/verified-garbage's AES-GCM key context.
     #[cfg(any(rind_backend = "x86_64", test))]
     pub(crate) mod lazy_box;
     // The register barrier MD5's steps and the 26-bit Poly1305 pass values
@@ -598,7 +597,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::mont_exp::mont_exp;
         pub(crate) use x86_64::rsaz::Rsaz;
         pub(crate) use x86_64::rsa_ifma::{IfmaCrt, RsaIfma};
-        pub(crate) use x86_64::mlkem_sample_poly_ntt_8x::mlkem_sample_poly_ntt_8x;
 
         pub(crate) use x86_64::adx_mux::p256_montjadd;
         pub(crate) use x86_64::adx_mux::p256_montjdouble;
