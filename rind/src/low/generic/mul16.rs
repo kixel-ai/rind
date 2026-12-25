@@ -164,7 +164,7 @@ mod tests {
     fn ct_qemu_mul16() {
         use crate::low::ct_qemu;
 
-        // Hidden, so the compiler makes no copy of the products for each.
+        // Hidden, so the compiler makes this choice before the region, not in it.
         let (a, b) = core::hint::black_box(match ct_qemu::extreme() {
             true => (u32::MAX, u32::MAX),
             false => (0, 1),

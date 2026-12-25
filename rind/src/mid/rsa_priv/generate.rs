@@ -552,21 +552,19 @@ mod tests {
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_rsa_generate() {
+        use crate::high::asn1::{self, pkix};
         use crate::low::ct_qemu;
 
-        let mut p = read_hex_from_file(include_str!(
-            "../../testdata/rsa.phi-not-coprime-e.2048.txt"
-        ));
-        p.truncate(128);
-        // `test_p_q_close`'s second prime.
-        let mut q = p.clone();
-        q[1] ^= 1;
-        let q = offset(&q, 346);
+        // A key whose primes differ throughout, unlike `test_p_q_close`'s.
+        let key: pkix::RSAPrivateKey<'_> =
+            asn1::decode_key(include_bytes!("../../high/rsa/rsa2048.der")).unwrap();
+        // Without the sign byte.
+        let (p, q) = (&key.prime1.as_bytes()[1..], &key.prime2.as_bytes()[1..]);
         // Copies, so both runs read them from the same addresses.
         let (mut first, mut second) = ([0; 128], [0; 128]);
         let (from, to) = match ct_qemu::extreme() {
-            true => (&p, &q),
-            false => (&q, &p),
+            true => (p, q),
+            false => (q, p),
         };
         first.copy_from_slice(from);
         second.copy_from_slice(to);
