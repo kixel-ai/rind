@@ -460,6 +460,7 @@ proofs/Rind/*/Constructors/Funs.lean
 proofs/Rind/Aarch64/Constructors/TypesExternal.lean
 proofs/Rind/Aarch64/Constructors/FunsExternal.lean
 proofs/Rind/Aarch64/HpkeConstructors.lean
+proofs/Rind/Aarch64/HpkeHacl.lean
 proofs/Rind/Aarch64/HpkePanicFree.lean
 proofs/Rind/Aarch64/PanicFree.lean
 proofs/Rind/Armv7/QuicDispatch.lean

@@ -5,6 +5,7 @@
 
 module
 public import Rind.HashSpec
+public import Rind.Hacl.RsaPss
 @[expose] public section
 
 /-!
@@ -14,13 +15,12 @@ A transliteration of HACL* commit `f557259007db9933442dde10aa995c1b00bd3446`'s
 * https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HMAC.fst
   (with `xor` from its `Spec.Agile.HMAC.fsti`),
 * https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HKDF.fst,
-* and the library functions they call: `Lib.Sequence.generate_blocks` and `sub`
-  (https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/lib/Lib.Sequence.fst),
-  `Lib.LoopCombinators.repeat_gen` and `repeat_right`
-  (https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/lib/Lib.LoopCombinators.fst),
-  and `Spec.Loops.seq_map` from the karamel revision that commit's `flake.lock`
+* and `Spec.Loops.seq_map` from the karamel revision that commit's `flake.lock`
   pins
   (https://github.com/FStarLang/karamel/blob/bd2d4fa8a61344042c7cd7a31013d72bfe4568ce/krmllib/Spec.Loops.fst).
+
+The library functions they call, `Lib.Sequence.generate_blocks` and `sub`, and
+`Lib.LoopCombinators.repeat_gen`, are `Rind.Hacl.RsaPss`'s.
 
 The hash algorithm `a` becomes its hash function `H`, `block_length a`
 becomes `B`, and `hash_length a` becomes `hashLen`. `bytes` and `seq t` become
@@ -42,33 +42,6 @@ namespace rind.hacl
 def seqMap {α β : Type} (f : α → β) : List α → List β
   | [] => []
   | x :: s => f x :: seqMap f s
-
-/-- HACL* `Lib.LoopCombinators.repeat_right`, whose precondition `lo ≤ hi`
-makes `lo = hi` and `¬ lo < hi` the same test. -/
-def repeatRight {α : Type} (lo hi : Nat) (f : Nat → α → α) (acc : α) : α :=
-  if lo < hi then f (hi - 1) (repeatRight lo (hi - 1) f acc) else acc
-termination_by hi - lo
-
-/-- HACL* `Lib.LoopCombinators.repeat_gen`. -/
-def repeatGen {α : Type} (n : Nat) (f : Nat → α → α) (acc0 : α) : α :=
-  repeatRight 0 n f acc0
-
-/-- HACL* `Lib.Sequence.generate_blocks_inner`. -/
-def generateBlocksInner {α t : Type} (f : Nat → α → α × List t) (i : Nat)
-    (acc : α × List t) : α × List t :=
-  let (acc, o) := acc
-  let (acc', block) := f i acc
-  let o' := o ++ block
-  (acc', o')
-
-/-- HACL* `Lib.Sequence.generate_blocks`. -/
-def generateBlocks {α t : Type} (n : Nat) (f : Nat → α → α × List t) (acc0 : α) : α × List t :=
-  let a0 := (acc0, ([] : List t))
-  repeatGen n (generateBlocksInner f) a0
-
-/-- HACL* `Lib.Sequence.sub`, which is F*'s `Seq.slice s start (start + n)`. -/
-def sub {t : Type} (s : List t) (start n : Nat) : List t :=
-  (s.drop start).take (start + n - start)
 
 /-- HACL* `Spec.Agile.HMAC.xor`. -/
 def xor (x : Byte) (v : List Byte) : List Byte :=
@@ -117,20 +90,12 @@ theorem seqMap_eq {α β : Type} (f : α → β) (s : List α) : seqMap f s = s.
   | nil => rfl
   | cons x s ih => simp [seqMap, ih]
 
-theorem repeatGen_zero {α : Type} (f : Nat → α → α) (acc : α) : repeatGen 0 f acc = acc := by
-  simp [repeatGen, repeatRight]
-
-theorem repeatGen_succ {α : Type} (n : Nat) (f : Nat → α → α) (acc : α) :
-    repeatGen (n + 1) f acc = f n (repeatGen n f acc) := by
-  rw [repeatGen, repeatRight]
-  simp [repeatGen]
-
 /-- `repeat_gen` is a left fold over `0, ..., n - 1`. -/
 theorem repeatGen_eq_foldl {α : Type} (n : Nat) (f : Nat → α → α) (acc : α) :
     repeatGen n f acc = (List.range n).foldl (fun acc i => f i acc) acc := by
   induction n with
-  | zero => simp [repeatGen_zero]
-  | succ n ih => simp [repeatGen_succ, ih, List.range_succ, List.foldl_append]
+  | zero => rfl
+  | succ n ih => simp [repeatGen, ih, List.range_succ, List.foldl_append]
 
 /-- HACL* and Rind HMAC compute the same bytes. -/
 theorem hmac_eq (H : List Byte → List Byte) (B : Nat) (key data : List Byte) :
@@ -198,7 +163,7 @@ theorem expand_eq (H : List Byte → List Byte) (B hashLen : Nat)
   · subst h0
     have hz : ∀ x, rind.spec.hmac H B prk x = [] :=
       fun _ => List.eq_nil_of_length_eq_zero (hprf _ _)
-    simp [sub, hmac_eq, hz]
+    simp [sub, slice, hmac_eq, hz]
   · have hdm := Nat.div_add_mod' len hashLen
     have hfn := hfold (len / hashLen)
     split
@@ -210,7 +175,7 @@ theorem expand_eq (H : List Byte → List Byte) (B hashLen : Nat)
       generalize List.foldl (step (rind.spec.hmac H B) prk info) ([], [])
         (List.range (len / hashLen)) = F at hfn ⊢
       obtain ⟨tag, out⟩ := F
-      simp only [List.foldl_cons, List.foldl_nil, step, sub, hmac_eq, List.drop_zero,
+      simp only [List.foldl_cons, List.foldl_nil, step, sub, slice, hmac_eq, List.drop_zero,
         Nat.zero_add, Nat.sub_zero, List.take_append, List.append_assoc] at hfn ⊢
       rw [List.take_of_length_le (by omega : out.length ≤ len), hfn]
       rfl
