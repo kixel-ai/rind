@@ -2,6 +2,7 @@ import Cosim.HolFlags
 import Cosim.X86_64
 import Cosim.AArch64
 import Cosim.Inventory
+import Cosim.InventoryX86
 import Cosim.RindX86_64
 import Std.Data.HashMap
 
@@ -28,6 +29,9 @@ functions rind proves in its own model of `arch` instead (`Cosim/Rind.lean`,
 
 `vg-cosim aarch64 --inventory imported.tsv` checks VG's encodings and
 prints the instruction forms used by both sources, for `admin/prove vg`.
+
+`vg-cosim x86_64 --inventory groups.tsv` prints the x86_64 forms of VG's
+groups and of rind's programs, with the CPU features each needs.
 -/
 
 open Cosim
@@ -38,6 +42,9 @@ def main (args : List String) : IO UInt32 := do
     return 0
   if let ["aarch64", "--inventory", path] := args then
     Inventory.printForms path
+    return 0
+  if let ["x86_64", "--inventory", path] := args then
+    InventoryX86.printForms path
     return 0
   let (arch, groups, n, seed, feats, cpuOut, emu) ← match args with
     | [a, g, n, s, f, o] => pure (a, g, n, s, f, o, none)

@@ -857,6 +857,118 @@ end VG"""
         self.assertEqual(LEDGER["tcb_allowlist"](root / "allow"), [("init", witness, "rind.witness.checked", None)])
 
 
+class SecondSourceTests(unittest.TestCase):
+    """`admin/ledger check` refuses a second-source match whose theorem or forms are gone."""
+
+    def source(self, theorem="rind.x86_64.rattle.vpmadd52_ymm", forms=("vg vop.vpmadd52luq.l256",), kind="adapted"):
+        base = LEDGER["SECOND_SOURCES"][0]
+        return base._replace(matches=((theorem, tuple(forms), kind),))
+
+    def test_recorded_matches_pass(self):
+        self.assertEqual(LEDGER["second_source_problems"](), [])
+
+    def test_missing_theorem_is_refused(self):
+        problems = LEDGER["second_source_problems"]([self.source(theorem="rind.x86_64.rattle.no_such_theorem")])
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("no_such_theorem is gone", problems[0])
+
+    def test_theorem_in_another_namespace_is_refused(self):
+        problems = LEDGER["second_source_problems"]([self.source(theorem="rind.x86_64.elsewhere.vpmadd52_ymm")])
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("is gone", problems[0])
+
+    def test_theorem_moved_to_another_namespace_in_same_file_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            imported = root / self.source().imported
+            imported.parent.mkdir(parents=True)
+            imported.write_text("-- imported\n")
+            match_file = root / "proofs/Rind/X86_64/Match.lean"
+            inventory = {"vg vop.vpmadd52luq.l256": "cpu"}
+
+            for bad in (
+                # Both the namespace and the theorem exist in the file, but in different scopes.
+                "namespace rind.x86_64.rattle\nend rind.x86_64.rattle\n"
+                "namespace rind.x86_64.other\ntheorem vpmadd52_ymm : True := trivial\nend rind.x86_64.other\n",
+                # Theorem placed after closing the namespace.
+                "namespace rind.x86_64.rattle\nend rind.x86_64.rattle\ntheorem vpmadd52_ymm : True := trivial\n",
+                # Private theorem in the right namespace is not a public match.
+                "namespace rind.x86_64.rattle\nprivate theorem vpmadd52_ymm : True := trivial\nend rind.x86_64.rattle\n",
+            ):
+                match_file.write_text(bad)
+                problems = LEDGER["second_source_problems"]([self.source()], root=root, inventory=inventory)
+                self.assertEqual(len(problems), 1, (bad, problems))
+                self.assertIn("is gone", problems[0])
+
+            for good in (
+                "namespace rind.x86_64\nnamespace rattle\ntheorem vpmadd52_ymm : True := trivial\nend rattle\nend rind.x86_64\n",
+                "namespace rind.x86_64.rattle\nnamespace sub\nend sub\ntheorem vpmadd52_ymm : True := trivial\nend rind.x86_64.rattle\n",
+            ):
+                match_file.write_text(good)
+                problems = LEDGER["second_source_problems"]([self.source()], root=root, inventory=inventory)
+                self.assertEqual(problems, [], good)
+
+    def test_form_missing_from_inventory_is_refused(self):
+        problems = LEDGER["second_source_problems"]([self.source(forms=("vg vop.no_such_form",))])
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("which the x86_64 inventory lacks", problems[0])
+
+    def test_unknown_definition_kind_is_refused(self):
+        problems = LEDGER["second_source_problems"]([self.source(kind="rewritten")])
+        self.assertTrue(any("not copied or adapted" in p for p in problems), problems)
+
+
+class X86InventoryTests(unittest.TestCase):
+    """`admin/x86-inventory` checks forms on every host and records CPU or SDE only on update."""
+
+    SCRIPT = ROOT / "admin/x86-inventory"
+
+    def run_inventory(self, root, *args):
+        return subprocess.run(
+            [sys.executable, str(root / "admin/x86-inventory"), *args], cwd=root, capture_output=True, text=True
+        )
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "admin").mkdir()
+        shutil.copy(self.SCRIPT, self.root / "admin/x86-inventory")
+        (self.root / "proofs/verified-garbage/Cosim").mkdir(parents=True)
+        self.inventory = self.root / "proofs/verified-garbage/Cosim/x86_64-inventory.txt"
+        self.forms = self.root / "forms.tsv"
+        self.forms.write_text("vg a\tavx2\nvg b\tavxifma\nrind c\t\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_update_records_cpu_and_sde(self):
+        r = self.run_inventory(self.root, "update", str(self.forms), "avx2", "avx2,avxifma")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.inventory.read_text(), "rind c cpu\nvg a cpu\nvg b sde\n")
+
+    def test_check_compares_forms_only(self):
+        self.inventory.write_text("rind c sde\nvg a sde\nvg b sde\n")
+        r = self.run_inventory(self.root, "check", str(self.forms), "", "")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.forms.write_text("vg a\tavx2\nvg d\t\n")
+        r = self.run_inventory(self.root, "check", str(self.forms), "", "")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("+vg d", r.stdout)
+        self.assertIn("-vg b", r.stdout)
+
+    def test_update_refuses_cpu_to_sde(self):
+        self.inventory.write_text("rind c cpu\nvg a cpu\nvg b cpu\n")
+        r = self.run_inventory(self.root, "update", str(self.forms), "avx2", "avx2,avxifma")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("refusing to turn a CPU row into an SDE one: vg b", r.stderr)
+        self.assertEqual(self.inventory.read_text(), "rind c cpu\nvg a cpu\nvg b cpu\n")
+
+    def test_update_refuses_form_nothing_runs(self):
+        r = self.run_inventory(self.root, "update", str(self.forms), "avx2", "avx2")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("vg b needs avxifma, which neither this CPU nor the emulator", r.stderr)
+
+
 class FoundationSources(unittest.TestCase):
     """What the maintainer compares each foundation with, and the order to sign them in."""
 

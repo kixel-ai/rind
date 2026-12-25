@@ -23,7 +23,7 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg [--update-inventory] | dalek | lean [--changed[=<base>] | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
@@ -119,7 +119,7 @@ MINGW* | MSYS*)
     ;;
 esac
 
-usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
+usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg [--update-inventory] | dalek | lean [--changed[=<base>] | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
 verdict_dir= no_verdict_cache=
 if [[ ${1:-} == --no-verdict-cache ]]; then
     no_verdict_cache=1
@@ -138,6 +138,7 @@ if [[ ${1:-} == --fast ]]; then
     fast=1
     shift
 fi
+vg_update_inventory=
 key_only=
 if [[ ${1:-} == key ]]; then
     if [[ ! (($# -eq 3 && $2 == hol-light && $3 != '') || ($# -eq 2 && ($2 == cosim || $2 == bytes || $2 == lean))) ]]; then
@@ -167,7 +168,16 @@ report_left() {
     printf "admin/prove: left to main's nightly run: %s\n" "${left[@]}" >&2
 }
 case "${1:-}" in
-'' | bytes | cosim | vg | dalek | quotes) only=${1:-} ;;
+'' | bytes | cosim | dalek | quotes) only=${1:-} ;;
+vg)
+    only=vg
+    if [[ $# == 2 && $2 == --update-inventory ]]; then
+        vg_update_inventory=1
+    elif [[ $# != 1 ]]; then
+        echo "$usage" >&2
+        exit 2
+    fi
+    ;;
 lean)
     only=lean
     shift
@@ -1968,6 +1978,19 @@ vg() {
     for pid in "${pids[@]}"; do
         wait "$pid" || vg_status=1
     done
+    # The x86_64 instruction inventory: every form the cosimulation above
+    # runs, and where it ran. Every host checks the forms. Only
+    # `admin/prove vg --update-inventory` records CPU or SDE.
+    if [[ $arch == x86_64 && $vg_status == 0 ]]; then
+        "$cosim" x86_64 --inventory "$dir/groups.tsv" >"$dir/x86_64-forms.tsv" || vg_status=1
+        if [[ $vg_status == 0 ]]; then
+            if [[ -n $vg_update_inventory ]]; then
+                python3 admin/x86-inventory update "$dir/x86_64-forms.tsv" "$cpu" "$emulated" || vg_status=1
+            else
+                python3 admin/x86-inventory check "$dir/x86_64-forms.tsv" "$cpu" "$emulated" || vg_status=1
+            fi
+        fi
+    fi
     return $vg_status
 }
 

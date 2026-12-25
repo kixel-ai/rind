@@ -220,6 +220,37 @@ A ✓ that reaches an upstream HOL Light theorem also needs a record of
 which `admin/bench-report` names the command for
 ([how it works](proofs/docs/hol-light.md#replayed-upstream-proofs)).
 
+### `?²`: a second source
+
+`?²` is still a `?`, and counts as one in every share. An operation on any
+architecture earns it with:
+
+- **Two proofs of the same claim.** The second states what the first states
+  about the operation, proven for every input over the second source. Where a
+  specification is unaudited, each proof uses its own, and a third theorem
+  proves the two definitions equal.
+- **Every unaudited part replaced**: specifications, instruction and memory
+  models, call axioms and Rust models. The two proofs share only publicly
+  maintained upstream foundations with named human reviewers and
+  transitive-hash-pinned CODEOWNERS-reviewed non-upstream declarations
+  (`HUMAN_REVIEWED_FOUNDATIONS`), which need no second source.
+- **An independent source.** An importer copies it unchanged from a pinned
+  commit of another project, and neither source derives from the other. A
+  Rind-written adaptation, such as the pilot's two lines, is evidence for the
+  ledger but not a second source.
+- **Tests.** Every instruction form the operation runs passes Rind's
+  cosimulation on a real CPU, or under Intel SDE where no test CPU has it, and
+  is labelled so. Specifications pass published vectors, Rust models the tests
+  against the compiled Rust or CPU, and call axioms `sh/abi-check.sh`.
+- **Composites** (`needs`) take their weakest part's mark, ordered ✓, `?²`, ?,
+  ◐ (functional correctness + Rust panic-freedom; constant time is tracked in
+  its own badge/column per
+  [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)).
+
+No row has the badge, and `admin/bench-report` can't grant it yet, so nobody
+writes it by hand. The matches recorded so far, which are evidence and not a
+badge, are in the [ledger's second-source page](proofs/ledger/second-sources.md).
+
 ## Signed foundations
 
 A ✓ still trusts some Lean that rind wrote: upstream theorems restated as axioms,
