@@ -227,6 +227,15 @@ fn spki(pkcs1: &[u8]) -> Result<PublicKeyX509Der<'static>, Unspecified> {
     Ok(PublicKeyX509Der::new(key.to_spki()))
 }
 
+/// The key in `input`, a PKCS#1 `RSAPublicKey` or a `SubjectPublicKeyInfo`,
+/// without the restrictions of one for PSS alone.
+fn load_unrestricted(input: &[u8]) -> Result<PublicEngine, KeyRejected> {
+    match pss::PssOnly::from_spki(input) {
+        Some(key) => key.map(pss::PssOnly::into_key),
+        None => PublicEngine::from_der(input),
+    }
+}
+
 /// An RSA public key, whose bytes are its PKCS#1 `RSAPublicKey` DER.
 #[derive(Clone)]
 pub struct PublicKey {
@@ -250,10 +259,15 @@ impl PublicKey {
         })
     }
 
-    /// Parses a PKCS#1 `RSAPublicKey` or an `rsaEncryption`
-    /// `SubjectPublicKeyInfo`.
+    /// Parses a PKCS#1 `RSAPublicKey` or a `SubjectPublicKeyInfo`.
+    ///
+    /// This type holds only the modulus and exponent, so an `id-RSASSA-PSS`
+    /// key (RFC 4055) loses its restriction to PSS and its parameters. To
+    /// verify within them, pass its `SubjectPublicKeyInfo` to
+    /// [`UnparsedPublicKey::new`](crate::signature::UnparsedPublicKey::new) or
+    /// [`ParsedPublicKey::new`](crate::signature::ParsedPublicKey::new).
     pub fn from_der(input: &[u8]) -> Result<Self, KeyRejected> {
-        PublicEngine::from_der(input)
+        load_unrestricted(input)
             .map_err(unspecified)
             .and_then(|key| Self::from_pkcs1(key.pkcs1()))
             .map_err(|_| KeyRejected::invalid_encoding())
@@ -1082,6 +1096,9 @@ struct EncryptingInner {
     /// The key's PKCS#1 `RSAPublicKey` DER.
     der: Box<[u8]>,
     bits: usize,
+    /// Whether the key was loaded as one for PSS alone, which encrypts
+    /// nothing and does not encode, as in AWS-LC.
+    pss_only: bool,
     /// The key parsed for each algorithm, by [`OaepAlgorithm::index`].
     keys: [OnceBox<::rind::rsa::EncryptingKey>; 4],
 }
@@ -1093,18 +1110,29 @@ pub struct PublicEncryptingKey(Arc<EncryptingInner>);
 impl PublicEncryptingKey {
     /// Wraps a PKCS#1 `RSAPublicKey` that rind has already parsed.
     fn new(pkcs1: &[u8]) -> Result<Self, KeyRejected> {
+        Self::with_pss_only(pkcs1, false)
+    }
+
+    fn with_pss_only(pkcs1: &[u8], pss_only: bool) -> Result<Self, KeyRejected> {
         let (n, _) = der::rsa_public_key(pkcs1).or(Err(KeyRejected::invalid_encoding()))?;
         let bits = der::bits(n);
         check_bits(bits)?;
         Ok(Self(Arc::new(EncryptingInner {
             der: pkcs1.into(),
             bits,
+            pss_only,
             keys: [const { OnceBox::new() }; 4],
         })))
     }
 
-    /// Parses an `rsaEncryption` `SubjectPublicKeyInfo`.
+    /// Parses a `SubjectPublicKeyInfo`.
+    ///
+    /// One for an `id-RSASSA-PSS` key (RFC 4055) loads, but encrypting with it
+    /// and encoding it fail.
     pub fn from_der(value: &[u8]) -> Result<Self, KeyRejected> {
+        if let Some(key) = pss::PssOnly::from_spki(value) {
+            return Self::with_pss_only(key?.into_key().pkcs1(), true);
+        }
         if !der::is_spki(value) {
             return Err(KeyRejected::invalid_encoding());
         }
@@ -1126,6 +1154,9 @@ impl PublicEncryptingKey {
     }
 
     fn key(&self, algorithm: &OaepAlgorithm) -> Result<&::rind::rsa::EncryptingKey, Unspecified> {
+        if self.0.pss_only {
+            return Err(Unspecified);
+        }
         algorithm.slot(&self.0.keys).get_or_try_init(|| {
             ::rind::rsa::EncryptingKey::from_pkcs1(algorithm.rind(), &self.0.der)
                 .map(Box::new)
@@ -1142,7 +1173,10 @@ impl fmt::Debug for PublicEncryptingKey {
 
 impl AsDer<PublicKeyX509Der<'static>> for PublicEncryptingKey {
     fn as_der(&self) -> Result<PublicKeyX509Der<'static>, Unspecified> {
-        spki(&self.0.der)
+        match self.0.pss_only {
+            true => Err(Unspecified),
+            false => spki(&self.0.der),
+        }
     }
 }
 

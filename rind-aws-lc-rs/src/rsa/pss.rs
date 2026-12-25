@@ -54,6 +54,11 @@ impl PssOnly {
         Ok(Self { key, params })
     }
 
+    /// The key without its restriction.
+    pub(super) fn into_key(self) -> PublicEngine {
+        self.key
+    }
+
     /// The key, if it may verify with `algorithm`: PSS, with the hash and
     /// MGF1 hash the key names, and a salt of at least the length it names.
     pub(super) fn for_verifying(

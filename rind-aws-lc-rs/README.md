@@ -69,7 +69,6 @@ These items are left out, so code using them fails to build:
 - ECDSA and ECDH key pairs whose curve is given by explicit parameters rather
   than its name are refused, which AWS-LC loads when they match a curve it knows.
 - An Ed25519, RSA, or ML-DSA `SubjectPublicKeyInfo` with bytes after it is refused, which aws-lc-rs ignores.
-- `rsa::PublicKey::from_der` and `rsa::PublicEncryptingKey::from_der` refuse an `id-RSASSA-PSS` `SubjectPublicKeyInfo` (RFC 4055), which aws-lc-rs loads there. The first would drop the key's restriction to PSS, so it could then verify PKCS#1 v1.5 signatures, and the second could encrypt nothing. `signature::UnparsedPublicKey` and `signature::ParsedPublicKey` take one, and hold signatures to its parameters, as aws-lc-rs 1.20 does.
 - `pbkdf2::verify` fails if the value to check is longer than PBKDF2 allows, where aws-lc-rs panics.
 - An RSA public key, from `rsa::PublicKey::from_der` or elsewhere, must have a modulus of 1024 to 8192 bits, the range rind verifies with.
 - `sign` on an RSA key pair fails if the signature buffer is not as long as the modulus, where aws-lc-rs panics.
