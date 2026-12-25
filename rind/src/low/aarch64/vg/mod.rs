@@ -47,18 +47,6 @@ macro_rules! vg_sym_pageoff {
 pub(crate) use crate::low::generic::vg::Table;
 
 #[rustfmt::skip]
-pub(crate) mod vg_aes_ctr32_aes;
-#[rustfmt::skip]
-pub(crate) mod vg_aes_ctr32_to_aes;
-#[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_open_prepared_aes;
-#[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_prepare_aes;
-#[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_seal_batches_aes;
-#[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_seal_contiguous_prepared_aes;
-#[rustfmt::skip]
 pub(crate) mod vg_chacha20_apply_neon;
 #[rustfmt::skip]
 pub(crate) mod vg_chacha20_apply_sve2;
@@ -116,12 +104,6 @@ pub(crate) mod vg_ecdh_p256;
 pub(crate) mod vg_ecdsa_p256_verify;
 #[rustfmt::skip]
 pub(crate) mod vg_ecdsa_p384_verify;
-#[rustfmt::skip]
-pub(crate) mod vg_gcm_tail_idx_table;
-#[rustfmt::skip]
-pub(crate) mod vg_ghash_aes;
-#[rustfmt::skip]
-pub(crate) mod vg_ghash_with_powers_aes;
 #[rustfmt::skip]
 pub(crate) mod vg_hmac_keys_20_64;
 #[rustfmt::skip]

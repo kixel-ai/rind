@@ -395,7 +395,7 @@ theorem sign_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (
     ∀ (iters : ℕ) (kappa : Usize) (scratch : Slice Coeffs) (sig : Slice U8) (ct : List Byte) (zs : List Poly)
       (hs : List (Vector Bool n)), scratch.length = scrLen → sig.length = sigLen →
       kappa.val + iters * L.val ≤ 65535 →
-      signLoop p b Ahat s1Hat s2Hat t0Hat (bv mu.val) (bv rho.val) iters kappa.val = some (ct, zs, hs) →
+      signLoop p b Ahat s1Hat s2Hat t0Hat (bv mu.val) (bv rho.val) iters kappa.val = some (some (ct, zs, hs)) →
       mid.mldsa.sign_internal_loop P expanded mu scratch sig rho false kappa ⦃ r =>
         r.1.length = scrLen ∧ r.2.1.length = sigLen ∧ r.2.2 = true ∧
         bv r.2.1.val = sigEncode p ct (zs.map fun zi => zi.map fun c => modPm c.val q) hs ⦄ := by
@@ -416,7 +416,7 @@ theorem sign_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (
     cases res with
     | some zh =>
       obtain ⟨z, h'⟩ := zh
-      simp only at hrest
+      simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at hrest
       obtain ⟨rfl, rfl, rfl⟩ := hrest
       have ha1 : a1 = true := hacc.mpr rfl
       subst ha1
@@ -442,39 +442,22 @@ theorem minBounds_le_signAttempts :
     minBounds.sign ≤ signAttempts mlDsa44 ∧ minBounds.sign ≤ signAttempts mlDsa65 ∧
       minBounds.sign ≤ signAttempts mlDsa87 := by decide
 
-/-- Each of the `iters` iterations of Algorithm 7's loop from counter `κ` finishes
-within `b` and rejects: the loop's `none` is its own bound's, not a sampler's. -/
-def signLoopRejects (p : Params) (b : Bounds) (Ahat : List (List Poly)) (s1Hat s2Hat t0Hat : List Poly)
-    (μ ρ'' : List Byte) : ℕ → ℕ → Prop
-  | 0, _ => True
-  | iters + 1, κ => (∃ ct, signIteration p b Ahat s1Hat s2Hat t0Hat μ ρ'' κ = some (ct, none)) ∧
-      signLoopRejects p b Ahat s1Hat s2Hat t0Hat μ ρ'' iters (κ + p.ℓ)
-
-theorem signLoopRejects_none (p : Params) (b : Bounds) (Ahat : List (List Poly)) (s1Hat s2Hat t0Hat : List Poly)
-    (μ ρ'' : List Byte) : ∀ iters κ, signLoopRejects p b Ahat s1Hat s2Hat t0Hat μ ρ'' iters κ →
-      signLoop p b Ahat s1Hat s2Hat t0Hat μ ρ'' iters κ = none
-  | 0, _, _ => rfl
-  | iters + 1, κ, ⟨⟨ct, hsi⟩, hrest⟩ => by
-    rw [signLoop, hsi]
-    exact signLoopRejects_none p b Ahat s1Hat s2Hat t0Hat μ ρ'' iters _ hrest
-
-/-- `ML-DSA.Sign_internal` from `μ` on (`signMu`) within `b` runs `ExpandA` and
-every iteration of its loop to the end, and each iteration rejects: its `none`
-is the signing loop's bound `b.sign`, not a sampler's. -/
-def signMuRejects (p : Params) (b : Bounds) (sk μ rnd : List Byte) : Prop :=
-  match skDecode p sk with
-  | (ρ, K, _, s₁, s₂, t₀) => ∃ Ahat, expandA p b ρ = some Ahat ∧
-    signLoopRejects p b Ahat (s₁.map fun s => ntt (toRq s)) (s₂.map fun s => ntt (toRq s))
-      (t₀.map fun t => ntt (toRq t)) μ (H (K ++ rnd ++ μ) 64) b.sign 0
-
-theorem signMuRejects_none (p : Params) (b : Bounds) (sk μ rnd : List Byte) (h : signMuRejects p b sk μ rnd) :
-    signMu p b sk μ rnd = none := by
-  unfold signMuRejects at h
-  generalize hd : skDecode p sk = dec at h
-  obtain ⟨ρ, K, tr, s1, s2, t0⟩ := dec
-  obtain ⟨Ahat, hA, hrej⟩ := h
-  simp only [signMu, hd, Option.bind_eq_bind, Option.pure_def, hA, Option.bind_some,
-    signLoopRejects_none p b _ _ _ _ _ _ _ _ hrej, Option.bind_none]
+/-- Algorithm 7's loop ends with no signature exactly when its next iteration
+finishes and rejects, and the loop after it ends the same way. -/
+theorem signLoop_rejects (p : Params) (b : Bounds) (Ahat : List (List Poly)) (s1Hat s2Hat t0Hat : List Poly)
+    (μ ρ'' : List Byte) (iters κ : ℕ) :
+    signLoop p b Ahat s1Hat s2Hat t0Hat μ ρ'' (iters + 1) κ = some none ↔
+      (∃ ct, signIteration p b Ahat s1Hat s2Hat t0Hat μ ρ'' κ = some (ct, none)) ∧
+        signLoop p b Ahat s1Hat s2Hat t0Hat μ ρ'' iters (κ + p.ℓ) = some none := by
+  rw [signLoop]
+  constructor
+  · intro h
+    obtain ⟨⟨ct, _ | zh⟩, hsi, hrest⟩ := Option.bind_eq_some_iff.1 h
+    · exact ⟨⟨ct, hsi⟩, hrest⟩
+    · simp at hrest
+  · rintro ⟨⟨ct, hsi⟩, hrest⟩
+    rw [hsi]
+    exact hrest
 
 /-- The loop's body gives up once the next attempt's nonces would pass `MAX_KAPPA`. -/
 theorem body_exit_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (L : Usize) (hL : P.L = ok L)
@@ -498,7 +481,7 @@ theorem sign_loop_rejects_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK S
     (hatt : AttemptSpec P L expanded mu rho scrLen sigLen p b Ahat s1Hat s2Hat t0Hat) :
     ∀ (iters : ℕ) (kappa : Usize) (scratch : Slice Coeffs) (sig : Slice U8), scratch.length = scrLen →
       sig.length = sigLen → kappa.val + iters * L.val ≤ 65535 → 65535 < kappa.val + (iters + 1) * L.val →
-      signLoopRejects p b Ahat s1Hat s2Hat t0Hat (bv mu.val) (bv rho.val) iters kappa.val →
+      signLoop p b Ahat s1Hat s2Hat t0Hat (bv mu.val) (bv rho.val) iters kappa.val = some none →
       mid.mldsa.sign_internal_loop P expanded mu scratch sig rho false kappa ⦃ r =>
         r.1.length = scrLen ∧ r.2.1.length = sigLen ∧ r.2.2 = false ⦄ := by
   intro iters
@@ -513,7 +496,7 @@ theorem sign_loop_rejects_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK S
     exact ⟨hsc, hsig, trivial⟩
   | succ iters ih =>
     intro kappa scratch sig hsc hsig hb hb' hrej
-    obtain ⟨⟨ct, hsi⟩, hrest⟩ := hrej
+    obtain ⟨⟨ct, hsi⟩, hrest⟩ := (signLoop_rejects _ _ _ _ _ _ _ _ _ _).1 hrej
     unfold mid.mldsa.sign_internal_loop
     rw [loop]
     apply WP.spec_bind (body_false_spec P L hL expanded mu rho scrLen sigLen p b Ahat s1Hat s2Hat t0Hat hatt
@@ -528,10 +511,10 @@ theorem sign_loop_rejects_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK S
 
 /-- `ML-DSA.Sign_internal` from `μ` on (`signMu`) within `b` has outcome `o`:
 `some σ` when it returns `σ`, and `none` when `b`'s signing bound is rind's
-attempt limit and each attempt rejects (`signMuRejects`). -/
+attempt limit and each attempt rejects. -/
 def SignMuOutcome (p : Params) (b : Bounds) (sk μ rnd : List Byte) : Option (List Byte) → Prop
-  | some σ => signMu p b sk μ rnd = some σ
-  | none => b.sign = signAttempts p ∧ signMuRejects p b sk μ rnd
+  | some σ => signMu p b sk μ rnd = some (some σ)
+  | none => b.sign = signAttempts p ∧ signMu p b sk μ rnd = some none
 
 /-- What `sign_internal` returns for outcome `o`: `Ok` and `σ` for `some σ`,
 and `Fault` for `none`. -/
@@ -571,23 +554,25 @@ theorem sign_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = 
   obtain ⟨Ahat, hAe, hlo⟩ : ∃ Ahat, expandA p b ρ = some Ahat ∧ match o with
       | some σ => ∃ ct zs hh, signLoop p b Ahat (s1.map fun s => ntt (toRq s)) (s2.map fun s => ntt (toRq s))
           (t0.map fun t => ntt (toRq t)) (bv mu.val) (H (Kb ++ bv rnd.val ++ bv mu.val) 64) b.sign 0 =
-            some (ct, zs, hh) ∧ sigEncode p ct (zs.map fun zi => zi.map fun c => modPm c.val q) hh = σ
-      | none => b.sign = signAttempts p ∧ signLoopRejects p b Ahat (s1.map fun s => ntt (toRq s))
+            some (some (ct, zs, hh)) ∧ sigEncode p ct (zs.map fun zi => zi.map fun c => modPm c.val q) hh = σ
+      | none => b.sign = signAttempts p ∧ signLoop p b Ahat (s1.map fun s => ntt (toRq s))
           (s2.map fun s => ntt (toRq s)) (t0.map fun t => ntt (toRq t)) (bv mu.val)
-          (H (Kb ++ bv rnd.val ++ bv mu.val) 64) b.sign 0 := by
+          (H (Kb ++ bv rnd.val ++ bv mu.val) 64) b.sign 0 = some none := by
     cases o with
     | some σ =>
       simp only [SignMuOutcome, signMu, hd, Option.bind_eq_bind, Option.pure_def] at ho
       obtain ⟨Ahat, hAe, hσ⟩ := Option.bind_eq_some_iff.1 ho
-      obtain ⟨⟨ct, zs, hh⟩, hloop, hσ⟩ := Option.bind_eq_some_iff.1 hσ
-      simp only [Option.some.injEq] at hσ
+      obtain ⟨_ | ⟨ct, zs, hh⟩, hloop, hσ⟩ := Option.bind_eq_some_iff.1 hσ
+      · simp at hσ
+      simp only [Option.map_some, Option.some.injEq] at hσ
       exact ⟨Ahat, hAe, ct, zs, hh, hloop, hσ⟩
     | none =>
       obtain ⟨hbs, hrej⟩ := ho
-      unfold signMuRejects at hrej
-      rw [hd] at hrej
-      obtain ⟨Ahat, hAe, hrej⟩ := hrej
-      exact ⟨Ahat, hAe, hbs, hrej⟩
+      simp only [signMu, hd, Option.bind_eq_bind, Option.pure_def] at hrej
+      obtain ⟨Ahat, hAe, hrej⟩ := Option.bind_eq_some_iff.1 hrej
+      obtain ⟨_ | _, hloop, hrej⟩ := Option.bind_eq_some_iff.1 hrej
+      · exact ⟨Ahat, hAe, hbs, hloop⟩
+      · simp at hrej
   obtain ⟨hel, hA, hS1, hS2, hs2η, hT0⟩ := hold ρ Kb tr s1 s2 t0 hd Ahat hAe
   have hd' := hd
   simp only [skDecode, Prod.mk.injEq] at hd'
@@ -834,14 +819,14 @@ theorem signIteration_mono (p : Params) (b b' : Bounds) (hle : b.ball ≤ b'.bal
 /-- Algorithm 7's loop, as `signIteration_mono`. -/
 theorem signLoop_mono (p : Params) (b b' : Bounds) (hle : b.ball ≤ b'.ball) (Ahat : List (List Poly))
     (s1Hat s2Hat t0Hat : List Poly) (μ ρ'' : List Byte) :
-    ∀ (iters κ : ℕ) (x : List Byte × List Poly × List (Vector Bool n)),
+    ∀ (iters κ : ℕ) (x : Option (List Byte × List Poly × List (Vector Bool n))),
       signLoop p b Ahat s1Hat s2Hat t0Hat μ ρ'' iters κ = some x →
       signLoop p b' Ahat s1Hat s2Hat t0Hat μ ρ'' iters κ = some x := by
   intro iters
   induction iters with
   | zero =>
     intro κ x h
-    simp [signLoop] at h
+    exact h
   | succ iters ih =>
     intro κ x h
     rw [signLoop] at h ⊢
@@ -942,15 +927,6 @@ def AttemptReturns {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (L : 
         (∀ zs hs, res = some (zs, hs) →
           bv r.2.2.val = sigEncode p ct (zs.map fun zi => zi.map fun c => modPm c.val q) hs) ⦄div
 
-theorem signLoopRejects_mono (p : Params) (b b' : Bounds) (hle : b.ball ≤ b'.ball) (Ahat : List (List Poly))
-    (s1Hat s2Hat t0Hat : List Poly) (μ ρ'' : List Byte) : ∀ iters κ,
-      signLoopRejects p b Ahat s1Hat s2Hat t0Hat μ ρ'' iters κ →
-      signLoopRejects p b' Ahat s1Hat s2Hat t0Hat μ ρ'' iters κ
-  | 0, _, _ => trivial
-  | iters + 1, κ, ⟨⟨ct, hsi⟩, hrest⟩ =>
-    ⟨⟨ct, signIteration_mono p b b' hle _ _ _ _ _ _ _ _ hsi⟩,
-      signLoopRejects_mono p b b' hle Ahat s1Hat s2Hat t0Hat μ ρ'' iters _ hrest⟩
-
 /-- Given what each attempt does when it returns, rind's loop from attempt `i`,
 counter `κ = i ℓ`, against Algorithm 7's loop from `κ` with rind's remaining
 `signAttempts p - i` iterations, within some `SampleInBall` bound: whenever it
@@ -967,10 +943,10 @@ theorem sign_loop_returns {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig
       r.1.length = scrLen ∧ r.2.1.length = sigLen ∧
       (r.2.2 = true → ∃ ball ct zs hs,
         signLoop p { b with ball := ball } Ahat s1Hat s2Hat t0Hat (bv mu.val) (bv rho.val) (signAttempts p - i)
-          kappa.val = some (ct, zs, hs) ∧
+          kappa.val = some (some (ct, zs, hs)) ∧
         bv r.2.1.val = sigEncode p ct (zs.map fun zi => zi.map fun c => modPm c.val q) hs) ∧
-      (r.2.2 = false → ∃ ball, signLoopRejects p { b with ball := ball } Ahat s1Hat s2Hat t0Hat (bv mu.val)
-        (bv rho.val) (signAttempts p - i) kappa.val) ⦄div := by
+      (r.2.2 = false → ∃ ball, signLoop p { b with ball := ball } Ahat s1Hat s2Hat t0Hat (bv mu.val)
+        (bv rho.val) (signAttempts p - i) kappa.val = some none) ⦄div := by
   have hL0 : 0 < L.val := by omega
   have hL7 : L.val ≤ 7 := by omega
   have hN : ∀ j, (j < signAttempts p ↔ (j + 1) * L.val ≤ 65535) := fun j => by
@@ -983,10 +959,10 @@ theorem sign_loop_returns {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig
       (x.2.2.1 = false → ∀ j, x.2.2.2.val = j * L.val →
         (y.2.2 = true → ∃ ball ct zs hs,
           signLoop p { b with ball := ball } Ahat s1Hat s2Hat t0Hat (bv mu.val) (bv rho.val) (signAttempts p - j)
-            x.2.2.2.val = some (ct, zs, hs) ∧
+            x.2.2.2.val = some (some (ct, zs, hs)) ∧
           bv y.2.1.val = sigEncode p ct (zs.map fun zi => zi.map fun c => modPm c.val q) hs) ∧
-        (y.2.2 = false → ∃ ball, signLoopRejects p { b with ball := ball } Ahat s1Hat s2Hat t0Hat (bv mu.val)
-          (bv rho.val) (signAttempts p - j) x.2.2.2.val))
+        (y.2.2 = false → ∃ ball, signLoop p { b with ball := ball } Ahat s1Hat s2Hat t0Hat (bv mu.val)
+          (bv rho.val) (signAttempts p - j) x.2.2.2.val = some none))
   unfold mid.mldsa.sign_internal_loop
   refine WP.dspec_mono (loop_dspec_dep (fun x => x.1.length = scrLen ∧ x.2.1.length = sigLen ∧
       ∃ j ≤ signAttempts p, x.2.2.2.val = j * L.val) Post _ ?_ (scratch, sig, false, kappa) ⟨hsc, hsig, i, hi, hk⟩)
@@ -1045,9 +1021,9 @@ theorem sign_loop_returns {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig
         · obtain ⟨ball2, hrej⟩ := hF hacc'
           refine ⟨max ball ball2, ?_⟩
           rw [hNj]
-          exact ⟨⟨ct, signIteration_mono p { b with ball := ball } { b with ball := max ball ball2 }
-            (le_max_left _ _) _ _ _ _ _ _ _ _ hsi⟩,
-            signLoopRejects_mono p _ _ (le_max_right _ _) _ _ _ _ _ _ _ _ hrej⟩
+          exact (signLoop_rejects _ _ _ _ _ _ _ _ _ _).2 ⟨⟨ct, signIteration_mono p { b with ball := ball }
+            { b with ball := max ball ball2 } (le_max_left _ _) _ _ _ _ _ _ _ _ hsi⟩,
+            signLoop_mono p _ _ (le_max_right _ _) _ _ _ _ _ _ _ _ _ hrej⟩
       | true =>
         obtain ⟨⟨zs, hs2⟩, hres⟩ := Option.isSome_iff_exists.1 (hacc.1 rfl)
         subst hres
@@ -1071,7 +1047,7 @@ theorem sign_loop_returns {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig
       obtain rfl : j' = j := Nat.eq_of_mul_eq_mul_right hL0 (hj'.symm.trans hkj)
       refine ⟨fun h' => (by cases h'), fun _ => ⟨0, ?_⟩⟩
       rw [hjN]
-      trivial
+      rfl
 
 /-- What `sign_internal` returns, against `ML-DSA.Sign_internal` from `μ` on
 (`signMu`) at rind's attempt limit, within some `SampleInBall` bound: `Ok` and
@@ -1079,9 +1055,9 @@ its signature, or `Fault` when each attempt rejects. -/
 def SignsOrRejects (p : Params) (b : Bounds) (sk : Slice U8) (mu : Std.Array U8 64#usize)
     (rnd : Std.Array U8 32#usize) (r : core.result.Result Unit error.Error) (sig : Slice U8) : Prop :=
   (r = .Ok () → ∃ ball, signMu p { b with ball := ball, sign := signAttempts p } (bv sk.val) (bv mu.val)
-    (bv rnd.val) = some (bv sig.val)) ∧
-  (r ≠ .Ok () → r = .Err .Fault ∧
-    ∃ ball, signMuRejects p { b with ball := ball, sign := signAttempts p } (bv sk.val) (bv mu.val) (bv rnd.val))
+    (bv rnd.val) = some (some (bv sig.val))) ∧
+  (r ≠ .Ok () → r = .Err .Fault ∧ ∃ ball, signMu p { b with ball := ball, sign := signAttempts p } (bv sk.val)
+    (bv mu.val) (bv rnd.val) = some none)
 
 set_option maxHeartbeats 4000000 in
 /-- `sign_internal`, whenever it returns, is FIPS 204's `ML-DSA.Sign_internal` from `μ`
@@ -1186,7 +1162,7 @@ theorem sign_internal_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter
     simp only [signMu, hd, Option.bind_eq_bind, Option.pure_def]
     rw [show expandA p { b with ball := ball, sign := signAttempts p } ρ = expandA p b ρ from rfl, hAe,
       Option.bind_some]
-    rw [hloop', Option.bind_some, hbytes]
+    rw [hloop', Option.bind_some, Option.map_some, hbytes]
   | false =>
     refine (WP.dspec_ok _).mpr ⟨hl1.trans hsc.symm, hl2.trans hsig.symm, ?_⟩
     unfold SignsOrRejects
@@ -1194,10 +1170,11 @@ theorem sign_internal_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter
     refine ⟨rfl, ?_⟩
     obtain ⟨ball, hr⟩ := hrej rfl
     refine ⟨ball, ?_⟩
-    unfold signMuRejects
-    rw [hd]
-    exact ⟨Ahat, hAe, signLoopRejects_mono p { b with ball := ball } { b with ball := ball, sign := signAttempts p }
-      le_rfl _ _ _ _ _ _ _ _ hr⟩
+    simp only [signMu, hd, Option.bind_eq_bind, Option.pure_def]
+    rw [show expandA p { b with ball := ball, sign := signAttempts p } ρ = expandA p b ρ from rfl, hAe,
+      Option.bind_some, signLoop_mono p { b with ball := ball } { b with ball := ball, sign := signAttempts p }
+        le_rfl _ _ _ _ _ _ _ _ _ hr]
+    rfl
 
 /-- `sign_internal_returns` from a parameter set's constants. -/
 theorem sign_set_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)

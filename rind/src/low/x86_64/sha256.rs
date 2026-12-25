@@ -5,11 +5,11 @@ use core::arch::asm;
 use core::arch::x86_64::__m128i;
 
 // The SHA extensions' routines are `asm!` blocks with fixed registers, so
-// that the bytes rind runs are those a HOL Light proof is about, and their
-// rounds are LLVM's output of the intrinsics Graviola wrote. Each block reads
-// the round constants and byte-swap mask from `K` through rcx, not at a
-// relocation, which the block's bytes alone could not resolve. Out of line,
-// so each block is in rind's build once.
+// that the bytes rind runs are those a proof is about, Lean's on Kraken for
+// the compression and HOL Light's for the finish. Their rounds are LLVM's
+// output of the intrinsics Graviola wrote. Each block reads the round constants
+// and byte-swap mask from `K` through rcx, not at a relocation, which its bytes
+// alone could not resolve. Out of line, so each block is in rind's build once.
 
 /// Compresses `blocks`.
 #[inline(never)]

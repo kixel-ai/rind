@@ -15,7 +15,7 @@ One assumption is left, `RunsVaesAesGcm` (`proofs/Rind/X86_64/AesGcmVaes.lean`),
 - **`LazyVgKey.with`** is `opaque` (`proofs/Rind/X86_64/Aes/FunsExternal.lean`), so nothing proves the cell it makes is `VgCellEmpty`. A `def` of it alone proves nothing, since the `LazyVgKey` type and its `cached` are `opaque` too: model the type as what `cached` reads, an `Option` of a `VgKey`, and `with` as the empty one, both quote-checked in `admin/check-hand-model-quotes`. Then drop the clause from `RunsVaesAesGcm` and prove it.
 - **`HaveVaesAvx2ForAesGcm.avx_movbe`** returns a token and reads nothing: a quote-checked `def`, or an `ENVIRONMENT` entry the maintainer approves.
 
-If a disjunction over tiers still leaves `RunsAesGcm` open, pin a theorem per tier that proves it, as `RunsCipher.linux`, `.avx2` and `.no_ssse3` (`proofs/Rind/X86_64/ChaCha20Cipher.lean`) do for ChaCha20's entries.
+If a disjunction over tiers still leaves `RunsAesGcm` open, pin a theorem per tier that proves it beside the general ones.
 
 Verify with `admin/prove lean --changed`, refresh `benchmarks/lean-proofs.json` [as its rules say](/CONTRIBUTING.md#benchmark-proof-marks) and `docs/benchmarks.md`, and run `admin/test-lean-dependencies`, `admin/bench-report-test` and `just ci`.
 
