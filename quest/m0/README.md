@@ -5,7 +5,7 @@
 The work that cannot wait: security advisories against rind or its
 dependencies, a failing `main`, anything that breaks MoQ on a published
 rind release, a published adapter that diverges from its upstream's API,
-ready formal-verification velocity work (`proof-speed`), active CI flake/cost/cache/queue cleanup (`ci-diet`, `ci-speed`), and rind's side of the
+ready formal-verification velocity work (`proof-speed`), active CI flake/cost/cache/queue cleanup (`ci-diet`, `ci-speed`), agent/proof-PR velocity and mechanical-enforcement cleanup (`prose-diet`), and rind's side of the
 shared release pilot (`release-gate`). Otherwise empty while nothing is urgent.
 
 ## Plan

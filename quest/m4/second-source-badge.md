@@ -47,10 +47,6 @@ Other rows may also need their Rust hand models [thinned](/quest/m1/foundations/
 
 - [Record second-source matches and the rule for the ?² badge](/quest/m4/second-source-evidence.md) - the rule, inventory and registry this enforces
 
-## Closes
-
-- [#2482](https://github.com/kixel-ai/rind/issues/2482)
-
 ## Related
 
 - [Ground Lean's x86_64 ISA semantics against Kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - the route to ✓, which a badge doesn't replace

@@ -54,6 +54,10 @@ jobs:
   build:
     needs: batch
     if: contains(fromJSON(needs.batch.outputs.pending), 'build')
+    permissions:
+      contents: read
+      # build.yml's hosted jobs' mbx key.
+      id-token: write
     uses: ./.github/workflows/build.yml
     with:
       ref: ${{ needs.batch.outputs.head }}

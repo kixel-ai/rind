@@ -1390,9 +1390,9 @@ verdicts in `benchmarks/lean-proofs.json`.
 The weekly `nanoda` workflow runs `nix develop .#prove --command admin/prove external-kernels`.
 It builds the pinned fork on demand (or uses `RIND_NANODA_BIN`) and checks
 Rind roots outside the VG registration audits and their importers.
-Dependencies of those roots are checked too. It builds con-leche with
-the same Lean toolchain and requires verified acceptance of each export
-that uses only standard Lean axioms. This job alerts on failure
+Dependencies of those roots are checked too. It takes con-leche, built with
+the same Lean toolchain, from `nix build .#con-leche` and requires verified
+acceptance of each export that uses only standard Lean axioms. This job alerts on failure
 and does not gate releases.
 
 ## Lean spec fuzzing
@@ -1470,11 +1470,18 @@ dispatch records a verdict or promotes anything. A scheduled suite's artifacts
 belong to its caller's run, whose jobs are named `<suite> / <job>`.
 
 On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`,
-`check`, `miri`, `x86-cpu`, `build` (wasm, qemu and portable) and `fuzz` (SDE
-replay) use the `public-async` runners with Nix preinstalled, except `prove`'s
-`bytes`, `keys` and HOL Light jobs, which need no x86 CPU and use azure-arm's
-`public-async-arm64` runners ([measured](#proofs-on-public-async-arm64)). So do
-`nanoda`, `build`'s aarch64 glibc and `armv7` jobs and `lints`' aarch64 clippy.
+`check`, `miri`, `x86-cpu`, `sanitizers`, `build` (stable glibc, wasm, qemu and
+portable) and `fuzz` (SDE replay) use the `public-async` runners with Nix
+preinstalled, except `prove`'s `bytes`, `keys` and HOL Light jobs, which need no
+x86 CPU and use azure-arm's `public-async-arm64` runners
+([measured](#proofs-on-public-async-arm64)). So do `nanoda`, `prove`'s aarch64
+`vg` row, `build`'s aarch64 glibc and `armv7` jobs and `lints`' aarch64 clippy.
+Those of `build`, `sanitizers` and `miri` build through the slot's own mbx store
+(`.github/actions/slot-mbx`). `build`'s hosted Windows, macOS and nightly rows
+use Kixel Quest's shared mbx cache. Only `main`'s scheduled nightly writes to it,
+from the Windows and macOS rows, which
+[compiled cold](https://github.com/kixel-ai/rind/actions/runs/51795579557)
+before it did.
 The nightly batch starts all of its suites at once, so these queue behind each
 other. Branch and fork dispatches use GitHub-hosted runners, as do the other ARM
 jobs, `prove`'s selector, and all of `coverage` and `lints`' powerset
@@ -1847,7 +1854,7 @@ lands a release PR ([kixel-ai/rind#2198](https://github.com/kixel-ai/rind/pull/2
 and moved scheduled Lean from daily to weekly on Sunday (`0 18 * * 0`) while
 capping local proof memory, workers, and per-user cross-checkout Lean concurrency so
 runaway local proofs cannot starve sibling builds on shared hosts.
-[Per-module replay verdicts](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md)
+[Per-module replay verdicts](https://github.com/kixel-ai/rind/pull/2300)
 were to remove most of each miss.
 
 On 2026-12-22 the maintainer brought daily Lean back, since PRs now recheck
@@ -1875,6 +1882,26 @@ that misses the whole key still builds every proof, audits every module's axioms
 and compiled files, checks every LRAT certificate, and compares every verdict
 with `benchmarks/lean-proofs.json`. Sunday's `full` run reads no verdict and
 replays every module.
+
+The first such night to finish,
+[Dec 24](https://github.com/kixel-ai/rind/actions/runs/51653317889),
+spent 97 minutes building 4,864 modules, though the slot had kept its Lake
+cache: the toolchain directory dates from Dec 14, its 36 GB still held the
+mappings Dec 14 to 20 wrote, and all of Mathlib and Aeneas came from it. Main had
+changed the modules instead. Since the last builds there, Dec 17's and Dec 21's
+failed one, 1,608 of them had changed themselves and 2,441 more imported
+one that had. 758 were translations or Kraken's, whose pin had moved, and all
+but two of the other 57 import one. The edit to
+`VerifiedGarbage.Proof.Framework.GetElem` alone reached 2,842.
+A night after such an edit builds that long wherever the cache is, and the next
+one is warm again.
+
+That run also translated everything twice, in 11 minutes for its key and
+again for the check, and cloned Lake's 11 repositories. A miss now checks what
+its key translated (`admin/prove lean --reuse-key`), a nightly or a branch
+dispatch reads `artifacts.kixel.quest`'s translations without writing any, and
+the slot keeps the clones. `full` and `strict` runs translate from source: what
+a run reads from there stays out of the slot's own translations.
 
 From the slot restart to 12:28, while E and F overlapped,
 `ci-slot-kx-async.service` peaked at 63.8 GiB against `async.slice`'s 64 GiB

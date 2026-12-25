@@ -23,14 +23,14 @@ cache = [
   "devShells.ctgrind",
   "devShells.msrv",
   "devShells.site",
+  "packages.con-leche",
   "packages.nanoda",
 ]
 # Every task runs the dispatcher.
 invalidate_all = ["sh/dispatch.sh", "sh/doctest-env.sh"]
-# The files flake.nix reads to evaluate the dev shells: the workspace's
-# Cargo.toml and each member's, for msrv-shells' names, which the default
-# shell's attribute set merges in.
-shell = ["Cargo.toml", "*/Cargo.toml", "admin/*/Cargo.toml"]
+# flake.nix reads the workspace's rust-version from it, for the msrv shell. No
+# shell reads a member's manifest, so editing one leaves them all cached.
+shell = ["Cargo.toml"]
 
 [tests.format]
 tier = "pr"
