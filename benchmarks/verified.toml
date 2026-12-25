@@ -28,8 +28,9 @@
 # Everything else a ✓ theorem's statement or axioms rest on is Lean of rind's
 # own, and needs the maintainer's signature in admin/lean_foundations.py's
 # HUMAN_REVIEWED_FOUNDATIONS, pinned to a SHA-256 of all it rests on
-# (maintainer, 2026-12-22, CONTRIBUTING.md#signed-foundations). A signed entry
-# is a foundation. AWAITING_HUMAN_REVIEW there lists the theorems whose ✓s
+# (maintainer, 2026-12-22, CONTRIBUTING.md#signed-foundations). Only an `opaque`
+# stand-in of exactly the type Aeneas gives it needs none. A signed entry is a
+# foundation. AWAITING_HUMAN_REVIEW there lists the theorems whose ✓s
 # predate that rule and keep their marks until they are signed.
 # verified-garbage is not a foundation on its own unless its instruction models
 # are refined against an audited ISA and its specs are proven equivalent to

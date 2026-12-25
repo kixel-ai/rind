@@ -77,7 +77,8 @@ jobs:
   # Valgrind hides SHA3 and SVE2 from aarch64 programs, so the arm64 rows
   # check the code for cores with the crypto extension but without either,
   # and say so; `aarch64-qemu` checks the SHA3 and SVE2 paths. x86_64
-  # ignores the variables.
+  # ignores the variables. Release builds only, as they are what ships: the
+  # `portable` and `armv7` jobs check debug builds.
   build:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'build')) }}
@@ -86,7 +87,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm]
-        build: [debug, release]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').build || fromJSON('[]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
@@ -102,7 +102,7 @@ jobs:
       - uses: ./.github/actions/nix
 
       - name: ctgrind tests
-        run: nix develop .#ctgrind --command admin/ctgrind ${{ matrix.build == 'release' && '--release' || '' }}
+        run: nix develop .#ctgrind --command admin/ctgrind --release
 
   # Valgrind hides ADX, which `admin/ctgrind`'s build switch overrides to
   # check s2n-bignum's ADX routines, so this job denies it to check what
@@ -170,11 +170,10 @@ jobs:
   # public-key arithmetic runs on 64-bit limbs there, so the `32` row forces
   # the 32-bit limbs 32-bit targets run.
   #
-  # Release and debug builds, as `build` checks, but the schedule skips the
-  # 32-bit limbs' debug row to spare a hosted job, since only the limb
-  # arithmetic differs between the two. A dispatch of `portable` skips it too;
-  # one naming rows, such as `portable:debug`, runs every row it names, that
-  # one included.
+  # Release and debug builds, but the schedule skips the 32-bit limbs' debug
+  # row to spare a hosted job, since only the limb arithmetic differs between
+  # the two. A dispatch of `portable` skips it too; one naming rows, such as
+  # `portable:debug`, runs every row it names, that one included.
   portable:
     name: portable (${{ matrix.limb }}-bit limbs, ${{ matrix.build }})
     needs: select
@@ -301,7 +300,7 @@ jobs:
   # thing, as valgrind under qemu-arm would take days: see UPSTREAM.md, "Some
   # GitHub arm64 runners lack AArch32".
   #
-  # Release and debug builds, as `build` checks, each suite its own job.
+  # Release and debug builds, each suite its own job.
   #
   # The `no-neon` rows run the unit suite with NEON denied, to check the code
   # cores without it run, such as OpenSSL's integer Keccak-f. The denial takes

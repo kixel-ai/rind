@@ -77,7 +77,7 @@ the docs (`rs-extended`), the site, and the semver marks. Quest keeps each
 passing task's result on this host, keyed on what it reads, so a rerun on
 unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
-the cross, MSRV, wasm, no-std, adapter-API, constant-time, structure,
+the cross, MSRV, wasm, no-std, adapter-API, constant-time, module-graph,
 patch, and `admin/build-cost` fixture tasks among them. The
 nightly run selects the same matrix and reuses public Quest passes, as does
 the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
@@ -229,7 +229,9 @@ and `admin/bench-report` refuse a ✓ without them.
 - **What needs one:** every declaration that a ✓ theorem's statement, or an axiom
   its proof uses, rests on. Exempt are the libraries Lake pins, SymCrypt's
   vendored specs, pinned by file digest, and Aeneas's translations, which are the
-  code being proven.
+  code being proven. So is an `opaque` stand-in for a function or type they leave
+  out, while it claims nothing: the replay must find that Aeneas, in the same run,
+  gives it exactly that type, with no definition of rind's in it or in its value.
 - **What it covers:** a SHA-256 of the declaration and all it leads to, such as a
   helper's body, an inductive type's constructors, or, for an upstream theorem's
   axiom, its manifest entry or quote and the Rust and assembly it speaks for.
@@ -238,9 +240,13 @@ and `admin/bench-report` refuse a ✓ without them.
   and a function it makes of a `match` by what that does, not by the number in
   its name. One signature covers every target's identical copy of
   a definition, but never another target's axiom.
-- **When an edit voids it:** at once, in `just ci`, if the edit is to a signed
-  declaration's own text or its Rust. A change to its meaning from outside that
-  text, such as an `open` above it, fails `just prove lean --changed`.
+- **When it may land:** at any time, even before a ✓ needs it. `just ci` refuses
+  one unless `benchmarks/lean-proofs.json` holds that declaration with that
+  digest, which `just prove lean --changed` finds and writes there, with all
+  under it.
+- **When an edit voids it:** at once, in `just ci`, if the edit is to the text of a
+  signed declaration or one under it, or to its Rust. A change to its meaning from
+  outside those, such as an `open` above it, fails `just prove lean --changed`.
 - **What it cannot cover:** `Rind.Der`, ISA models, vendored LLM-generated code,
   hand models that compute on data, or more lines than its category allows. Those
   need a proof against an audited source. The one exception is a `core-or-shim`
@@ -339,7 +345,7 @@ Never run an outside contributor's PR (its author lacks write access) on your ow
 PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
 Pull requests run no CI stub: `queue.yml` runs only on pushes to the protected `quest-queue/main/candidate` branch (leaving `quest-queue/stable/candidate` untouched). The candidate build runs `just ci` against `main` on the self-hosted runner, reporting `Queue build / Build`.
-It runs `quest.toml`'s `pr` tier with no pass reused from the runner's disk (`CHECK_QUEUE` in `sh/ci.sh`): the host's Rust tests of every crate the candidate changes and their dependents, and the quick repository lints. Changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled (`wasm-fixture`). A change to the ESP32-S3's 26-bit Poly1305 (`rind/src/low/generic/poly1305_32.rs` and the helpers it inlines) or its scan (`admin/esp32s3-poly1305`) also runs the scan on both ESP32-S3 targets (`esp32s3-poly1305`), in `nix develop .#esp32s3`, whose esp toolchain `flake.nix` pins by hash. The rest of `rs` (`rs-extended`: the other targets' builds, rind's feature sets, the doc tests, and the docs) and the slower nightly tasks run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
+It runs `quest.toml`'s `pr` tier with no pass reused from an earlier job on the runner's disk (`CHECK_QUEUE` in `sh/ci.sh`), and records its passes in Quest's remote task cache for `check.yml`'s nightly run: the host's Rust tests of every crate the candidate changes and their dependents, and the quick repository lints. Changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled (`wasm-fixture`). A change to the ESP32-S3's 26-bit Poly1305 (`rind/src/low/generic/poly1305_32.rs` and the helpers it inlines) or its scan (`admin/esp32s3-poly1305`) also runs the scan on both ESP32-S3 targets (`esp32s3-poly1305`), in `nix develop .#esp32s3`, whose esp toolchain `flake.nix` pins by hash. The rest of `rs` (`rs-extended`: the other targets' builds, rind's feature sets, the doc tests, and the docs) and the slower nightly tasks run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
 Beside it, `Queue build / Build aarch64 Linux` runs the candidate's tests natively on aarch64, on the `public-linux-arm64` runner (`azure-arm`'s `kx-arm64` slot, which kixel-ai's dotfiles sets up); `main`'s ruleset requires its context too, so it fails the candidate as `Build` does.
 These builds live in `.github/workflows/queue-build.yml`, which `queue.yml` calls from `main`, so a PR's edit to it runs only after the PR lands.
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
