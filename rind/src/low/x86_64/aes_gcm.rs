@@ -6,10 +6,10 @@
 use core::arch::x86_64::*;
 use core::mem;
 
-use super::aes::{AesKey, HwKey, load_stored, store};
+use super::aes::{AesKey, HwKey, load, load_stored, store};
 use super::aes_ctr;
 use super::aes_gcm_avx::AvxKernel;
-use super::aes_gcm_vaes::{VaesKernel, add_to_counter};
+use super::aes_gcm_vaes::VaesKernel;
 use super::aes_gcm_vg::VgKey;
 use super::cpu::HaveAvx512ForAesGcm;
 use super::ghash::{self, Clmul, Ghash, GhashTable, GhashTableAvx512};
@@ -70,10 +70,13 @@ pub(crate) fn seal_blocks(
     };
     let mut ghash = Ghash::new(table);
     ghash.current = *xi;
-    // `counter_block` counts from 1, and the kernel starts from the block
-    // after the one it is given.
-    let y0 = add_to_counter(&counter_block(nonce), counter.wrapping_sub(2));
-    vaes.cipher::<true>(hw_key, &y0, &mut ghash, blocks);
+    // The kernel starts from the block after the one it is given.
+    // A vector XOR, so `cipher`'s 16-byte load of the block is forwarded.
+    let change = 1 ^ u128::from(counter.wrapping_sub(1));
+    let (first, change) = (load(&counter_block(nonce)), load(&change.to_be_bytes()));
+    // SAFETY: every x86_64 CPU has SSE2
+    let y0 = unsafe { _mm_xor_si128(first, change) };
+    vaes.cipher::<true>(hw_key, &store(y0), &mut ghash, blocks);
     *xi = ghash.current;
     true
 }
