@@ -35,7 +35,7 @@ theorem encapsChecks (he : EncapsProbe) : MlKemKem.VgEncapsChecks .ML_KEM_768 :=
 /- BEGIN aarch64
 theorem vgKeyChecks : hypotheses_of% XWingApi.vgKeyPairChecks := trivial
 
-theorem vgChecks (h : RunsSha3) : hypotheses_of% XWingApi.vgEncapsChecks := ⟨h, rfl, trivial⟩
+theorem vgChecks (h : RunsSha3) (hvg : RunsMlKemVg 3) : hypotheses_of% XWingApi.vgEncapsChecks := ⟨h, hvg, trivial⟩
 END aarch64 -/
 
 abbrev zero := Array.repeat 32#usize 0#u8
@@ -58,6 +58,9 @@ theorem generate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, CurveIf
     -- BEGIN x86_64
     (hk : KeyProbe) (he : EncapsProbe)
     -- END x86_64
+    /- BEGIN aarch64
+    (hvg : RunsMlKemVg 3)
+    END aarch64 -/
     (hf : getrandom.Returns 32#usize) : hypotheses_of% XWingApi.keygen := by
   obtain ⟨o, ho⟩ := hc
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
@@ -66,7 +69,7 @@ theorem generate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, CurveIf
     checks hk, encapsChecks he,
     -- END x86_64
     /- BEGIN aarch64
-    XWingApi.vgKeyPairChecks, XWingApi.vgEncapsChecks h3,
+    XWingApi.vgKeyPairChecks, XWingApi.vgEncapsChecks h3 hvg,
     END aarch64 -/
     ho, r, out, getrandom.fill_length hr, hr, trivial⟩
 
@@ -74,6 +77,9 @@ theorem fromSeed (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, CurveIf
     -- BEGIN x86_64
     (hk : KeyProbe) (he : EncapsProbe)
     -- END x86_64
+    /- BEGIN aarch64
+    (hvg : RunsMlKemVg 3)
+    END aarch64 -/
     : hypotheses_of% XWingApi.from_seed := by
   obtain ⟨o, ho⟩ := hc
   exact ⟨o, h, h3, hm,
@@ -81,7 +87,7 @@ theorem fromSeed (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, CurveIf
     checks hk, encapsChecks he,
     -- END x86_64
     /- BEGIN aarch64
-    XWingApi.vgKeyPairChecks, XWingApi.vgEncapsChecks h3,
+    XWingApi.vgKeyPairChecks, XWingApi.vgEncapsChecks h3 hvg,
     END aarch64 -/
     ho, input, trivial⟩
 
@@ -89,13 +95,16 @@ theorem parse (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt)
     -- BEGIN x86_64
     (he : EncapsProbe)
     -- END x86_64
+    /- BEGIN aarch64
+    (hvg : RunsMlKemVg 3)
+    END aarch64 -/
     : hypotheses_of% XWingApi.parse_encapsulation_key :=
   ⟨h, h3, hm,
     -- BEGIN x86_64
     encapsChecks he,
     -- END x86_64
     /- BEGIN aarch64
-    XWingApi.vgEncapsChecks h3,
+    XWingApi.vgEncapsChecks h3 hvg,
     END aarch64 -/
     bytes.to_slice, trivial⟩
 
@@ -103,6 +112,9 @@ theorem encapsulate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurveIfma
     -- BEGIN x86_64
     (ha : NoAvxIfma) (hk : KeyProbe) (he : EncapsProbe)
     -- END x86_64
+    /- BEGIN aarch64
+    (hvg : RunsMlKemVg 3)
+    END aarch64 -/
     (hf : getrandom.Returns 64#usize) : hypotheses_of% XWingApi.encapsulate := by
   -- BEGIN x86_64
   have hl : CurveIfmaLadder none := ⟨hc, fun _ => ⟨none, ha⟩⟩
@@ -112,7 +124,7 @@ theorem encapsulate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurveIfma
   /- BEGIN aarch64
   have hl : CurveIfmaLadder none := hc
   have hkc := XWingApi.vgKeyPairChecks
-  have hvg := XWingApi.vgEncapsChecks h3
+  have hvg := XWingApi.vgEncapsChecks h3 hvg
   END aarch64 -/
   obtain ⟨key, seed, hd⟩ := derived h h3 hm hc hkc hvg
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
@@ -122,6 +134,9 @@ theorem decapsulate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurveIfma
     -- BEGIN x86_64
     (ha : NoAvxIfma) (hk : KeyProbe) (he : EncapsProbe)
     -- END x86_64
+    /- BEGIN aarch64
+    (hvg : RunsMlKemVg 3)
+    END aarch64 -/
     : hypotheses_of% XWingApi.decapsulate := by
   -- BEGIN x86_64
   have hl : CurveIfmaLadder none := ⟨hc, fun _ => ⟨none, ha⟩⟩
@@ -131,7 +146,7 @@ theorem decapsulate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurveIfma
   /- BEGIN aarch64
   have hl : CurveIfmaLadder none := hc
   have hkc := XWingApi.vgKeyPairChecks
-  have hvg := XWingApi.vgEncapsChecks h3
+  have hvg := XWingApi.vgEncapsChecks h3 hvg
   END aarch64 -/
   obtain ⟨key, seed, hd⟩ := derived h h3 hm hc hkc hvg
   exact ⟨none, h, h3, hm, hkc, hl, key, seed, hd, ⟨Array.repeat 1120#usize 0#u8⟩, trivial⟩
@@ -186,12 +201,15 @@ theorem xwingParseKey (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt)
     -- BEGIN x86_64
     (he : xwingApi.EncapsProbe)
     -- END x86_64
+    /- BEGIN aarch64
+    (hvg : RunsMlKemVg 3)
+    END aarch64 -/
     : hypotheses_of% xwing_parse_encapsulation_key := by
   -- BEGIN x86_64
   have hvg := xwingApi.encapsChecks he
   -- END x86_64
   /- BEGIN aarch64
-  have hvg := XWingApi.vgEncapsChecks h3
+  have hvg := XWingApi.vgEncapsChecks h3 hvg
   END aarch64 -/
   refine ⟨h, MlKemKem.EkHas .ML_KEM_768, bytes.to_slice, fun _ b hb =>
     XWingApi.from_bytes_holds h h3 hm hvg b fun _ _ i hi j hj => ?_, trivial⟩
@@ -216,6 +234,9 @@ theorem xwingPublicKey (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, C
     -- BEGIN x86_64
     (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
     -- END x86_64
+    /- BEGIN aarch64
+    (hvg : RunsMlKemVg 3)
+    END aarch64 -/
     : hypotheses_of% xwing_public_key := by
   obtain ⟨o, ho⟩ := hc
   -- BEGIN x86_64
@@ -224,7 +245,7 @@ theorem xwingPublicKey (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, C
   -- END x86_64
   /- BEGIN aarch64
   have hkc := XWingApi.vgKeyPairChecks
-  have hvg := XWingApi.vgEncapsChecks h3
+  have hvg := XWingApi.vgEncapsChecks h3 hvg
   END aarch64 -/
   obtain ⟨key, seed, hd⟩ := xwingApi.derived h h3 hm ho hkc hvg
   exact ⟨h, _, _, _, XWingApi.public_holds h hvg, key.key, arr seed, hd.expanded, trivial⟩
@@ -233,11 +254,17 @@ theorem xwingDecapsulate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurv
     -- BEGIN x86_64
     (ha : NoAvxIfma) (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
     -- END x86_64
+    /- BEGIN aarch64
+    (hvg : RunsMlKemVg 3)
+    END aarch64 -/
     : hypotheses_of% xwing_decapsulate := by
   obtain ⟨o, _, _, _, hkc, hl, key, seed, hd, c, _⟩ := xwingApi.decapsulate h h3 hm hc
     -- BEGIN x86_64
     ha hk he
     -- END x86_64
+    /- BEGIN aarch64
+    hvg
+    END aarch64 -/
   exact ⟨o, h, h3, hl, _, _, XWingApi.ciphertext_holds, XWingApi.decaps_holds h h3 hm hkc, key.key, arr seed,
     hd.expanded, key.public.key, c, trivial⟩
 

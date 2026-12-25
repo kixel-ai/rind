@@ -66,22 +66,47 @@ impl Encaps {
         h: Option<&[u8; 32]>,
         m: &[u8; 32],
     ) -> Option<([u8; 32], [u8; 1088])> {
-        use vg::*;
         let mut key = [0u8; 32];
         let mut ct = [0u8; 1088];
-        let mut scratch = Scratch(MaybeUninit::uninit());
-        let (k, c, s) = (&mut key, &mut ct, scratch.0.as_mut_ptr());
-        // SAFETY: every pointer is to a distinct Rust object valid for its
-        // size, so none overlaps another, the stack, or the end of the
-        // address space. The caller checked `ek` and that `h` is its hash.
-        // `self` proves the CPU has the SHA-3 instructions.
-        let ok = unsafe {
-            match h {
-                None => vg_mlkem768_encaps_x2_sha3_keccak_sha3::vg_mlkem768_encaps_x2_sha3_keccak_sha3(ek, m, k, c, s),
-                Some(h) => vg_mlkem768_encaps_h_x2_sha3_keccak_sha3::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3(ek, h, m, k, c, s),
-            }
+        let ok = match h {
+            None => self.call_encaps(ek, m, &mut key, &mut ct),
+            Some(h) => self.call_encaps_h(ek, h, m, &mut key, &mut ct),
         };
         (ok == 1).then_some((key, ct))
+    }
+
+    /// VG's encapsulation, which hashes `ek` itself, and its return code.
+    fn call_encaps(
+        self,
+        ek: &[u8; 1184],
+        m: &[u8; 32],
+        key: &mut [u8; 32],
+        ct: &mut [u8; 1088],
+    ) -> u32 {
+        use vg::vg_mlkem768_encaps_x2_sha3_keccak_sha3::vg_mlkem768_encaps_x2_sha3_keccak_sha3;
+        let mut scratch = Scratch(MaybeUninit::uninit());
+        // SAFETY: every pointer is to a distinct Rust object valid for its
+        // size, so none overlaps another, the stack, or the end of the
+        // address space. `encaps`'s caller checked `ek`, and `self` proves the
+        // CPU has the SHA-3 instructions.
+        unsafe { vg_mlkem768_encaps_x2_sha3_keccak_sha3(ek, m, key, ct, scratch.0.as_mut_ptr()) }
+    }
+
+    /// [`Self::call_encaps`], given `H(ek)` as `h`.
+    fn call_encaps_h(
+        self,
+        ek: &[u8; 1184],
+        h: &[u8; 32],
+        m: &[u8; 32],
+        key: &mut [u8; 32],
+        ct: &mut [u8; 1088],
+    ) -> u32 {
+        use vg::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3;
+        let mut scratch = Scratch(MaybeUninit::uninit());
+        // SAFETY: as for `call_encaps`, whose caller also gives `ek`'s hash.
+        unsafe {
+            vg_mlkem768_encaps_h_x2_sha3_keccak_sha3(ek, h, m, key, ct, scratch.0.as_mut_ptr())
+        }
     }
 }
 
