@@ -167,18 +167,10 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** no.
 - **Goes when:** valgrind faults the read on ARM, if the bounds tests are ever wanted under ctgrind.
 
-### nixpkgs' valgrind cannot be cross-built for s390x
-
-- **Breaks:** `pkgsCross.s390x.valgrind` fails to assemble VEX's `guest_s390_helpers.c` (`Unrecognized opcode: ldgr`): the cross compiler's default s390x CPU predates the z196 instructions valgrind's own code uses.
-- **Reproduce:** `nix build nixpkgs#pkgsCross.s390x.valgrind`.
-- **Workaround:** `flake.nix`'s `ctgrind-shell` builds s390x's with `-march=z196`.
-- **Reported:** no (NixOS/nixpkgs).
-- **Goes when:** nixpkgs' valgrind cross-builds for s390x.
-
 ### Memcheck blames an s390x condition read on a register's stale bits
 
 - **Breaks:** LLVM reads an s390x compare's result with `ipm`, which keeps the register's other bits, then adds `0xF0000000` and shifts out bit 31. Memcheck's default addition rule spreads any undefined low bit up through the sum, so a stale, never-written register makes the result look undefined, and a branch on it is flagged with no origin, though no secret reaches it. ML-KEM's `sample_poly_cbd2` reported 604 such errors.
-- **Reproduce:** `admin/ctgrind unit --target s390x-unknown-linux-gnu --release -- mlkem` in `nix develop .#ctgrind-s390x`, without `--expensive-definedness-checks=yes`.
+- **Reproduce:** `admin/ctgrind unit --target s390x-unknown-linux-gnu --release -- mlkem` in `nix develop github:kixel-ai/rind/0016e4967#ctgrind-s390x`, without `--expensive-definedness-checks=yes`.
 - **Workaround:** `admin/ctgrind` passes `--expensive-definedness-checks=yes`, which models additions exactly, on every target.
 - **Reported:** no.
 - **Goes when:** memcheck's default instrumentation of s390x additions is exact where the addend's low bits are zero.
@@ -186,7 +178,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Memcheck flags a byte atomic's neighbours on riscv64 and s390x
 
 - **Breaks:** neither riscv64gc nor s390x has byte-wide atomics, so Rust's `AtomicU8` operations load-reserve the surrounding word and compare it under a mask; memcheck flags the loop's branch when the neighbouring bytes are uninitialised padding. s390x's byte compare-and-swap passed in one run, riscv64's failed.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- wait_once` in `nix develop .#ctgrind-riscv64`, with `WaitOnce`'s state back on `AtomicU8`: each `wait_once` test fails in its `compare_exchange_weak`.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- wait_once` in `nix develop github:kixel-ai/rind/0016e4967#ctgrind-riscv64`, with `WaitOnce`'s state back on `AtomicU8`: each `wait_once` test fails in its `compare_exchange_weak`.
 - **Workaround:** `low::generic::reuse_cache::ReuseCache` and `low::generic::wait_once::WaitOnce` keep their state in an `AtomicU32`.
 - **Reported:** no.
 - **Goes when:** memcheck tracks a masked compare's definedness bit by bit on both.
@@ -194,7 +186,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Memcheck flags `FlatMap`'s size hint on s390x
 
 - **Breaks:** on s390x, `FlatMap`'s size hint branches on an unused inner slot's uninitialised length, so memcheck flags a branch no secret reaches. RSA's `key_generation_known_answer` reported it, flat-mapping its hex input.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- key_generation_known_answer` in `nix develop .#ctgrind-s390x`, with that test's input built by `flat_map` again.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- key_generation_known_answer` in `nix develop github:kixel-ai/rind/0016e4967#ctgrind-s390x`, with that test's input built by `flat_map` again.
 - **Workaround:** the test collects each line and joins them (`rind/src/high/rsa.rs`).
 - **Reported:** no.
 - **Goes when:** memcheck stops flagging it, checked when a test next wants `flat_map` under ctgrind on s390x.
@@ -227,9 +219,9 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** valgrind (through 3.27) does not run on loongarch64, so `admin/ctgrind` cannot check the portable backend built for it.
 - **Reproduce:** valgrind 3.27.1's source has no LoongArch guest: `VEX/priv/guest_*_toIR.c` covers x86, amd64, ppc, arm, arm64, s390, mips, nanomips, and riscv64.
-- **Workaround:** `admin/ct-qemu --target loongarch64-unknown-linux-gnu` compares qemu-loongarch64 traces of the portable backend's `ct_qemu` tests for two secrets, in `ctgrind.yml`'s `loongarch64-qemu` job; unlike valgrind, it checks only the calls those tests mark, and misses a branch both secrets steer the same way.
+- **Workaround:** `admin/ct-qemu --target loongarch64-unknown-linux-gnu` compares qemu-loongarch64 traces of the portable backend's `ct_qemu` tests for two secrets, in `ctgrind.yml`'s `portable-qemu` job; unlike valgrind, it checks only the calls those tests mark, and misses a branch both secrets steer the same way.
 - **Reported:** no.
-- **Goes when:** valgrind merges a LoongArch port; then loongarch64 joins `ctgrind.yml`'s `portable-targets` in place of `loongarch64-qemu`.
+- **Goes when:** valgrind merges a LoongArch port that can run rind's whole unit suite there.
 
 ### BINSEC cannot decode much of what rind runs
 
@@ -534,7 +526,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### fiat-crypto's Rust selects with no value barrier
 
 - **Breaks:** fiat-crypto's printed Rust computes each `cmovznz` mask in the open, and its C printer's `--use-value-barrier` has no Rust counterpart, so LLVM turns the select into a branch on the secret flag where the target has no conditional move: riscv64 without Zicond, s390x before z196, and PowerPC without `isel`. Every NIST curve field operation, and every P-256 and P-384 scalar one, reaches one. Its `subborrowx` borrows are open too, and once a field addition is inlined into its caller, LLVM rebuilds its conditional subtraction of the modulus, with the addition's carry out, as a comparison and branches on it on s390x. As rind's own code, its unwrapped `+`, `-`, and `*` would also branch on secret carries in debug builds.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in `nix develop .#ctgrind-riscv64`, with the `fiat-crypto` 0.3.0 crate in place of `low/generic/fiat/`.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in `nix develop github:kixel-ai/rind/0016e4967#ctgrind-riscv64`, with the `fiat-crypto` 0.3.0 crate in place of `low/generic/fiat/`.
 - **Workaround:** `admin/import-fiat` vendors fiat-crypto's `fiat-rust/src` into `rind/src/low/generic/fiat/`, with each mask and each `subborrowx` borrow behind `low::ct::opaque`, and the arithmetic wrapping; `admin/import-fiat --check` undoes the edits to upstream's files.
 - **Reported:** no.
 - **Goes when:** fiat-crypto's Rust printer emits a value barrier and wrapping arithmetic, and a release carries them.
@@ -542,7 +534,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### HACL\*'s Poly1305 finish selects with no value barrier
 
 - **Breaks:** libcrux-poly1305's `poly1305_finish` reduces the tag with krmllib's `eq_mask` and `gte_mask`, which LLVM reads as comparisons and turns into branches on the tag on s390x and 32-bit PowerPC.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- poly1305` in `nix develop .#ctgrind-s390x`, with `poly1305_finish` in `low/portable/mac_poly1305.rs` calling libcrux-hacl-rs's `fstar::uint64::eq_mask` and `gte_mask` again.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- poly1305` in `nix develop github:kixel-ai/rind/0016e4967#ctgrind-s390x`, with `poly1305_finish` in `low/portable/mac_poly1305.rs` calling libcrux-hacl-rs's `fstar::uint64::eq_mask` and `gte_mask` again.
 - **Workaround:** `poly1305_finish` in `rind/src/low/portable/mac_poly1305.rs`, rind's copy of libcrux-poly1305 0.0.8's, takes its masks from copies of those two helpers at the end of that file, with their values hidden behind `low::ct::opaque`.
 - **Reported:** no.
 - **Goes when:** libcrux-poly1305 or libcrux-hacl-rs hides the masks behind a value barrier, and a release carries it. libcrux-hacl-rs 0.0.7 marks both helpers `#[inline(never)]` for this reason, which rests on LLVM's inlining and interprocedural choices rather than hiding the values.
