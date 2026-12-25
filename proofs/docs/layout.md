@@ -103,7 +103,7 @@
   running release code on our Lean model of Arm's specification is,
   `Rind/Aarch64/Release/`, that code's words, and
   `Rind/Aarch64/VgCallLayout.lean`, the trusted rule for VG's
-  aarch64 routines but RSA's; `Rind/CallLayout.lean`, the size facts a description needs;
+  aarch64 PBKDF2; `Rind/CallLayout.lean`, the size facts a description needs;
   `Rind/CallBuffersProof.lean`, which carries those buffers to the regions that
   proofs read; `Rind/CallDescProof.lean`, `Rind/X86_64/SysVProof.lean`, and
   `Rind/Aarch64/Aapcs64Possible.lean`, which prove that every call they describe can
