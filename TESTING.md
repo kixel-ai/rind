@@ -1263,6 +1263,15 @@ public division. Set `CARGO_PROFILE_RELEASE_LTO=fat` and
 against RSA-OAEP decryption. It needs quiet hardware: the weekly `timing`
 workflow runs it on GitHub's runners, and a shared host adds noise that no gate
 removes.
+`sh/subshell.sh timing -- admin/timing dudect` runs dudect's fixed-against-random
+t-test on the operations that take 512-bit VAES or AVX-512 IFMA and whose
+secret the API can set (`rind-timing/src/cases.rs`). It looks for timing effects
+inside a core, which the trace checks above cannot see. No workflow runs it,
+since it needs a dedicated core: pick one with `RIND_TIMING_CPU` and keep its SMT
+sibling idle. The script's header says how it judges a case, and
+[the security review guide](docs/audit/overview.md#checks-and-their-limits) has
+the one run so far, a contributor's on Zen 5 and Zen 5c. Report a leak privately
+([SECURITY.md](SECURITY.md)).
 `just prove` checks rind's HOL Light proofs of
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
