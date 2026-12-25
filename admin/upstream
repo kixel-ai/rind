@@ -8,6 +8,10 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# A Git hook's GIT_DIR would send every command below to rind's repository.
+git_env=$(git rev-parse --local-env-vars)
+# shellcheck disable=SC2086
+unset $git_env
 pin=REV
 case "${1:-}" in
 aws-lc) url=https://github.com/aws/aws-lc script=admin/import-aws-lc ;;

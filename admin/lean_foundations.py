@@ -36,6 +36,7 @@ import datetime
 import functools
 import hashlib
 import itertools
+import json
 from pathlib import Path
 import re
 import shutil
@@ -519,9 +520,11 @@ class Review(NamedTuple):
 # Everything the maintainer has signed (maintainer, 2026-12-22,
 # https://github.com/kixel-ai/rind/pull/2593). A ✓ needs an entry here for each
 # declaration of rind's own that its theorems' statements, or the axioms under
-# their proofs, rest on. The digest covers the declaration, all it leads to, and
+# their proofs, rest on, but none for a `Graph.stand_in`. The digest covers the declaration, all it leads to, and
 # for an upstream theorem's axiom the Rust it speaks for and any quote beside
-# it, so changing any of that voids the entry. Only a pull request @kixelated approves may add one
+# it, so changing any of that voids the entry. An entry may precede the ✓ that
+# needs it (maintainer, 2026-12-24), but its digest must be the one a committed
+# kernel replay found. Only a pull request @kixelated approves may add one
 # (CONTRIBUTING.md#signed-foundations). Never add, edit or re-hash an entry on
 # an agent's own judgment.
 HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...] = ()
@@ -578,6 +581,11 @@ VENDORED_UPSTREAM = {
     "Rind.SymCrypt.Xof": "1441c3d9e1e192530512d793976c3406f1b0950cecec641c0067c947fb36cee2",
 }
 
+# Packages whose definitions count as audited only at the commit the maintainer
+# approved (2026-12-24, https://github.com/kixel-ai/rind/pull/2682#issuecomment-8035697876).
+# Moving Lake's pin needs a new approval.
+PINNED_UPSTREAM = {"Kraken": "2d43729d743c5c28a1f66ccb71de275c95ddcc2e"}
+
 # What no signature can stand in for: these need a proof against an audited
 # source (maintainer, 2026-12-21). Module prefixes, with why. `unsignable` makes
 # the one exception, below.
@@ -622,8 +630,7 @@ def unsignable(module: str, name: str, kind: str | None = None, uses=()) -> str 
     The kernel replay also gives its `kind` and what it `uses` beyond Aeneas's
     translation. Without those, only its names are judged."""
     if module == DER_EXTERNAL:
-        shim, _, proof = name.partition("._proof_")
-        if shim in DER_SHIMS and kind in (("theorem",) if proof else (None, "definition")):
+        if name in DER_SHIMS and kind in (None, "definition"):
             return None
         if DER_STAND_IN.fullmatch(name) and (kind is None or kind == "opaque" and DER_STAND_IN_USES.issuperset(uses)):
             return None
@@ -686,6 +693,12 @@ def any_target(key):
     return re.sub(rf"\b(Rind|rind)\.(?:{_TARGET})(?=\.)", r"\1.*", key)
 
 
+def concerns(review, key, record):
+    """Whether a review is of the declaration `key` or of another target's copy.
+    An axiom speaks for one target's assembly, so no copy shares its review."""
+    return review.key == key if record["axiom"] else any_target(review.key) == any_target(key)
+
+
 def signature(key, record, reviews=None):
     """The review that covers a foundation's `record`, or None and why not. A
     changed declaration, or a change to anything under it, has another digest."""
@@ -694,8 +707,7 @@ def signature(key, record, reviews=None):
     why = "has no review"
     for r in HUMAN_REVIEWED_FOUNDATIONS if reviews is None else reviews:
         category = CATEGORIES[r.category]
-        # An axiom speaks for one target's assembly, so no copy shares its review.
-        if not (r.key == key if record["axiom"] else any_target(r.key) == any_target(key)):
+        if not concerns(r, key, record):
             continue
         if r.sha256 != record["sha256"]:
             why = f"changed since its review of {r.date}"
@@ -709,8 +721,10 @@ def signature(key, record, reviews=None):
 
 
 def unsigned(foundations, reviews=None):
-    """Why no review covers each of a theorem's `foundations` that none does."""
-    return {key: why for key, record in sorted(foundations.items()) if (why := signature(key, record, reviews)[1])}
+    """Why no review covers each of a theorem's `foundations` that needs one and
+    has none. A stand-in that `Graph.stand_in` finds says nothing of its own."""
+    return {key: why for key, record in sorted(foundations.items())
+            if "stand_in" not in record and (why := signature(key, record, reviews)[1])}
 
 
 def full_theorems(entries):
@@ -719,12 +733,14 @@ def full_theorems(entries):
 
 
 def check_used(foundations, reviews=None):
-    """Refuse a review that covers none of the `foundations` a ✓ rests on, as
-    one does once anything under what it signed changes."""
+    """Refuse a review of what the last kernel replay did not find, or found to
+    have another digest, as it does once anything under that changes. It records
+    in `foundations` all that a ✓ rests on, and all that a signature covers,
+    since one may precede its ✓."""
     for r in HUMAN_REVIEWED_FOUNDATIONS if reviews is None else reviews:
         why = [signature(key, record, [r])[1] for key, record in foundations.items() if any_target(key) == any_target(r.key)]
         if all(why):
-            raise ValueError(f"admin/lean_foundations.py: {r.key}, reviewed {r.date}, " + (why[0] if why else "is nothing a ✓ rests on"))
+            raise ValueError(f"admin/lean_foundations.py: {r.key}, reviewed {r.date}, " + (why[0] if why else "is in no committed kernel replay, so run `just prove lean --changed`"))
 
 
 def check_awaiting(entries, awaiting=None):
@@ -741,6 +757,17 @@ def check_vendored(root: Path):
         path = root / "proofs" / f"{module.replace('.', '/')}.lean"
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError(f"{path} is not the vendored file admin/lean_foundations.py reviewed against upstream")
+
+
+@functools.cache
+def pinned_upstream(root: Path = ROOT):
+    """PINNED_UPSTREAM's packages, refusing one that Lake fetches at another commit."""
+    fetched = {p["name"]: p.get("rev") for p in json.loads((root / "proofs/lake-manifest.json").read_text())["packages"]}
+    for name, approved in PINNED_UPSTREAM.items():
+        if fetched.get(name) != approved:
+            raise ValueError(f"proofs/lake-manifest.json pins {name} at {fetched.get(name)}, but the maintainer "
+                             f"approved only {approved} (admin/lean_foundations.py's PINNED_UPSTREAM)")
+    return frozenset(PINNED_UPSTREAM)
 
 
 # The directories under proofs/Rind/ that hold one target's proofs each.
@@ -807,7 +834,7 @@ def lineages(module: str, tracked) -> list[tuple[str, ...]]:
 COPY_RENAMES = (
     # The portable backend's Rust keeps its own path in every target.
     (r"Rind\.(Armv7|Mcu)\..+", r"\.low\.(armv7|mcu)\.", ".low.portable."),
-    (r"Rind\.(Portable|Mcu)\.(AesGcm|AesModesApi|GhashNohw)", r"^(rind\.\w+)\.", r"\1.aes."),
+    (r"Rind\.(Portable|Mcu)\.(AesCipher|AesGcm|AesKw|AesModesApi|GhashNohw)", r"^(rind\.\w+)\.", r"\1.aes."),
     (r"Rind\.(Portable|Mcu)\.GhashFold", r"\.integer\.", ".aes."),
     (r"Rind\.Armv7\.GhashFold", r"\.integer\.", "."),
     (r"Rind\.Armv7\.Nist\.P384\..+", r"^rind\.armv7\.nist\.", "rind.armv7.nist.P384."),
