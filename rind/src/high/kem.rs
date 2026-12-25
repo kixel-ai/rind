@@ -6,7 +6,7 @@ use core::panic::{RefUnwindSafe, UnwindSafe};
 use crate::Error;
 use crate::error::KeyFormatError;
 use crate::low;
-use crate::mid::mlkem::{self, FixedArray, Operations};
+use crate::mid::mlkem::{self, FixedArray, Params};
 pub use crate::mid::mlkem::{MlKem512, MlKem768, MlKem1024};
 use crate::mid::xwing;
 
@@ -20,7 +20,7 @@ pub enum XWing {}
 
 mod sealed {
     pub trait Sealed {}
-    impl<P: super::Operations> Sealed for P {}
+    impl<P: super::Params> Sealed for P {}
     impl Sealed for super::XWing {}
 }
 
@@ -39,7 +39,7 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     type EncapKey: Plain + Clone;
     /// A ciphertext.
     #[doc(hidden)]
-    type Ciphertext: Plain + Clone + AsRef<[u8]>;
+    type Ciphertext: Plain + Clone + fmt::Debug + AsRef<[u8]>;
     /// A shared secret.
     #[doc(hidden)]
     type SharedSecret: Plain + AsRef<[u8; 32]>;
@@ -49,7 +49,7 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
 
     // The operations, each taking an `Internal`, which only rind can make, so
     // that no other crate calls them. Each algorithm's compile in rind, not in
-    // each generic caller, as `Operations`'s do.
+    // each generic caller, as `Params`'s do.
     #[doc(hidden)]
     fn generate(_: Internal) -> Result<(Self::DecapKey, Self::Seed), Error>;
     #[doc(hidden)]
@@ -87,7 +87,7 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
 /// the algorithms with FIPS 203's expanded decapsulation key, which X-Wing
 /// lacks.
 pub trait MlKem:
-    Operations
+    Params
     + Algorithm<
         DecapKey = mlkem::DecapKey<Self>,
         EncapKey = mlkem::EncapKey<Self>,
@@ -97,16 +97,14 @@ pub trait MlKem:
 {
 }
 
-impl<P: Operations> MlKem for P {}
+impl<P: Params> MlKem for P {}
 
 /// The auto traits every key, ciphertext, and secret has, which a generic
-/// caller may rely on. The types below add `UnwindSafe` and `RefUnwindSafe`
-/// themselves: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
-/// built-in impl".
+/// caller may rely on.
 #[doc(hidden)]
-pub trait Plain: Send + Sync + Unpin + 'static {}
+pub trait Plain: Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static {}
 
-impl<T: Send + Sync + Unpin + 'static> Plain for T {}
+impl<T: Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static> Plain for T {}
 
 /// Proof that a call to an [`Algorithm`] method comes from rind: no other
 /// crate can make one, though a generic caller can name the methods.
@@ -114,9 +112,9 @@ impl<T: Send + Sync + Unpin + 'static> Plain for T {}
 #[derive(Clone, Copy)]
 pub struct Internal(());
 
-// Each ML-KEM parameter set, whose operations run under `Operations`'s MXCSR
+// Each ML-KEM parameter set, whose operations run under `Params`'s MXCSR
 // mitigation.
-impl<P: Operations> Algorithm for P {
+impl<P: Params> Algorithm for P {
     type DecapKey = mlkem::DecapKey<P>;
     type EncapKey = mlkem::EncapKey<P>;
     type Ciphertext = mlkem::Ciphertext<P>;
@@ -455,44 +453,6 @@ impl<A: Algorithm> fmt::Debug for EncapsulationKey<A> {
     }
 }
 
-// Every algorithm's keys, ciphertexts, and secrets hold only owned data, with no
-// interior mutability, so a panic leaves none half-changed behind a shared
-// borrow. `Plain` cannot say so for a generic caller, since Aeneas translates no
-// supertrait that is one of these two.
-macro_rules! unwind_safe {
-    ($($type:ident: $bound:ident),*) => {$(
-        impl<A: $bound> UnwindSafe for $type<A> {}
-        impl<A: $bound> RefUnwindSafe for $type<A> {}
-    )*};
-}
-unwind_safe!(
-    DecapsulationKey: Algorithm,
-    EncapsulationKey: Algorithm,
-    Seed: Algorithm,
-    DecapsulationKeyBytes: MlKem,
-    Ciphertext: Algorithm,
-    SharedSecret: Algorithm
-);
-
-// What the impls above claim holds of each algorithm's own types, which carry no
-// such impl.
-const _: () = {
-    const fn unwind_safe<T: UnwindSafe + RefUnwindSafe>() {}
-    macro_rules! held {
-        ($($a:ty),*) => {$(
-            unwind_safe::<<$a as Algorithm>::DecapKey>();
-            unwind_safe::<<$a as Algorithm>::EncapKey>();
-            unwind_safe::<<$a as Algorithm>::Ciphertext>();
-            unwind_safe::<<$a as Algorithm>::SharedSecret>();
-            unwind_safe::<<$a as Algorithm>::Seed>();
-        )*};
-    }
-    held!(MlKem512, MlKem768, MlKem1024, XWing);
-    unwind_safe::<<MlKem512 as mlkem::Params>::DecapKeyBytes>();
-    unwind_safe::<<MlKem768 as mlkem::Params>::DecapKeyBytes>();
-    unwind_safe::<<MlKem1024 as mlkem::Params>::DecapKeyBytes>();
-};
-
 // Moving a key calls `memcpy`, which from 8 KiB is glibc's `rep movsb` on
 // AVX2 CPUs without FSRM. Valgrind counts that per byte, which would swamp
 // real changes in the ML-KEM benchmarks.
@@ -601,7 +561,7 @@ impl<A: Algorithm> Clone for Ciphertext<A> {
 
 impl<A: Algorithm> fmt::Debug for Ciphertext<A> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("Ciphertext").field(&self.as_ref()).finish()
+        self.0.fmt(f)
     }
 }
 
@@ -661,7 +621,7 @@ mod tests {
 
     /// The parameter set's size, as file names spell it: `512`, `768`, or
     /// `1024`.
-    fn size<A: Operations>() -> &'static str {
+    fn size<A: Params>() -> &'static str {
         A::NAME.trim_start_matches("ML-KEM-")
     }
 
@@ -671,7 +631,7 @@ mod tests {
         bytes
     }
 
-    fn keygen<A: Operations>(seed: &[u8]) -> mlkem::DecapKey<A> {
+    fn keygen<A: Params>(seed: &[u8]) -> mlkem::DecapKey<A> {
         mlkem::DecapKey::keygen_internal(&seed.try_into().unwrap())
     }
 
@@ -684,7 +644,7 @@ mod tests {
     }
 
     /// The expanded decapsulation key `dk`, or `None` if rind refuses it.
-    fn expanded<A: Operations>(dk: &[u8]) -> Option<DecapsulationKey<A>> {
+    fn expanded<A: Params>(dk: &[u8]) -> Option<DecapsulationKey<A>> {
         DecapsulationKey::new(dk).ok()
     }
 
@@ -694,7 +654,7 @@ mod tests {
 
     #[test]
     fn wycheproof_decaps() {
-        fn check<A: Operations>() {
+        fn check<A: Params>() {
             let file = format!("mlkem_{}_test.json", size::<A>());
             for test in wycheproof::<KemTest>(&file) {
                 // Generation never makes a seed of another length.
@@ -726,7 +686,7 @@ mod tests {
     /// vector, or in its encapsulation key's, is refused for its modulus.
     #[test]
     fn expanded_key_modulus() {
-        fn check<A: Operations>() {
+        fn check<A: Params>() {
             let key = DecapsulationKey::<A>::from_seed(&[7; 64]).unwrap();
             let dk = low::ct::into_public(key.to_bytes()).as_ref().to_vec();
             // `dkPKE` and `ek`'s `t_hat` are each the length of `ek` less
@@ -752,7 +712,7 @@ mod tests {
     // and position.
     #[test]
     fn cctv_modulus() {
-        fn check<A: Operations>(want: usize) {
+        fn check<A: Params>(want: usize) {
             use std::io::{BufRead, BufReader};
 
             let path = cctv(&format!("ML-KEM/modulus/{}.txt.gz", A::NAME));
@@ -851,7 +811,7 @@ mod tests {
     fn boringssl() {
         use crate::test::file_test::tests;
 
-        fn check<A: Operations>() {
+        fn check<A: Params>() {
             let file =
                 |name: &str| format!("boringssl/crypto/mlkem/mlkem{}_{name}.txt", size::<A>());
 

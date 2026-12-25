@@ -315,7 +315,7 @@ fn ct_binsec_ecdh_p521() {
     ecdh(&crate::agreement::ECDH_P521, 66);
 }
 
-fn mlkem<P: crate::mid::mlkem::Operations>() {
+fn mlkem<P: crate::mid::mlkem::Params>() {
     use crate::mid::mlkem::{DecapKey, Message};
 
     // A fixed message, so every run explores the same ciphertext: BINSEC's

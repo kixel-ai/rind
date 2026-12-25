@@ -4,18 +4,20 @@ X-Wing's construction on x86_64, aarch64 and the portable backend, against
 draft-connolly-cfrg-xwing-kem as rind pins it, transliterated in
 `Rind/XWing.lean` over SymCrypt's FIPS 202 and FIPS 203 specs, in
 `Rind/X86_64/XWing.lean`, which `admin/prove` also writes for aarch64 and portable.
-Aeneas translates `mid::xwing`'s keys, `impl Algorithm for XWing`
-(`XWing.inst`), and what they call: the combiner, the ciphertext split, the
-SHAKE256 sponge, `MlKem768`'s impls, and the X25519 wrappers
+Aeneas cannot translate `mid::xwing`'s keys or `impl Algorithm for XWing`,
+which are generic over `MlKem768: Params`, so
+`Rind/X86_64/XWingModel.lean` models them over the translated combiner,
+ciphertext split, SHAKE256 sponge, and X25519 wrappers
 (`PrivateKey::from_array`, `PublicKey::from_array`, and
-`diffie_hellman_unchecked`, which `Rind/X86_64/X25519.lean` states).
-`XWing.lean`'s theorems take ML-KEM-768 as contracts on its translated
-methods, hypotheses no axiom states: `KeygenHolds` (key generation from
-`d ‖ z` holds FIPS 203's `ML-KEM.KeyGen_internal`), `PublicHolds` (its
-encapsulation key and that key's bytes), `FromBytesHolds` (parsing accepts
-exactly the keys `Encaps.KeyCheck` does), `EncapsHolds`
-(`ML-KEM.Encaps_internal`), and `CiphertextHolds` and `DecapsHolds`
-(`ML-KEM.Decaps_internal` of every 1,088-byte ciphertext). All three proofs assume the entry guards in `Runs`
+`diffie_hellman_unchecked`, which `Rind/X86_64/X25519.lean` states), and
+takes ML-KEM-768's key type and methods as a structure `M`. The theorems take
+ML-KEM-768 as contracts on `M`, hypotheses no axiom states, so they hold
+whichever backend runs it: `KeygenHolds` (key generation from `d ‖ z` holds
+FIPS 203's `ML-KEM.KeyGen_internal`), `PublicHolds` (its encapsulation key
+and that key's bytes), `FromBytesHolds` (parsing accepts exactly the keys
+`Encaps.KeyCheck` does), `EncapsHolds` (`ML-KEM.Encaps_internal`), and
+`CiphertextHolds` and `DecapsHolds` (`ML-KEM.Decaps_internal` of every
+1,088-byte ciphertext). All three proofs assume the entry guards in `Runs`
 and `RunsSha3`. The assembly targets use `cpuX25519Base o` for key expansion
 and encapsulation's `ct_X`, and `cpuX25519 o` for a peer share, under
 `CurveIfma o` and `CurveIfmaLadder o` respectively. At both word widths, portable
@@ -27,8 +29,7 @@ RFC 7748 without a CPU probe.
 - `xwing_generate` and `xwing_from_seed`: the key keeps its seed and is the
   draft's `expandDecapsulationKey` of it (`Expands`): ML-KEM-768's key from
   SHAKE256's first 64 bytes, and the X25519 scalar and public key from the
-  next 32. Where ML-KEM-768's key generation diverges, so do they, and a
-  failed draw is refused;
+  next 32;
 - `xwing_public_key` and `xwing_encapsulation_key_bytes`: its encapsulation
   key's 1,216 bytes are `GenerateKeyPairDerand`'s, `pk_M ‖ pk_X`;
 - `xwing_parse_encapsulation_key`: a key of another length than 1,216 bytes
@@ -45,7 +46,7 @@ RFC 7748 without a CPU probe.
 
 `Rind/X86_64/XWingApi.lean`, which `admin/prove` also writes for aarch64 and portable,
 discharges the ML-KEM-768 contracts with `MlKemApi`, `MlKemKem` and
-`MlKemDecapKey`, given that `Mcdt::enter` returns. All three axiom ledgers pin the five public operations.
+`MlKemDecapKey`. All three axiom ledgers pin the five public operations.
 The three timed in `rind-bench/benches/xwing.rs` use `rind::kem::XWing`.
 TLS's `X25519MLKEM768` concatenates shares and secrets separately.
 

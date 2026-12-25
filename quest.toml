@@ -234,7 +234,7 @@ paths = [
 inputs = [
   "admin/bench-report", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/proof-docs-test",
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
-  "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes",
+  "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/lean_kem_params.py",
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*", "admin/dalek-closure",
   "admin/linked-words", "admin/aarch64-words", "admin/kraken-objects", "admin/vg-*", "admin/translation-cache.sh", "admin/upstream", "admin/spec-tests/check-core-models",
   "admin/test-lean-dependencies",
@@ -349,6 +349,7 @@ paths = [
   "proofs/hol-light/objects.txt", "thirdparty/s2n-bignum/", ".gitignore", "sh/memory-cap.sh", "sh/prove.sh",
   "admin/prove", "admin/upstream", "admin/lean_*.py",
   "admin/check-quote.sh", "admin/check-quote-test", "admin/proof-quotes",
+  "admin/lean-kem-params-test",
   "admin/translation-cache.sh", "admin/translation-cache-test",
   "admin/vg-bytes",
   "admin/lean-modules", "admin/lean-modules-test", "admin/lean-verdicts-test", "admin/lean-reviewed", "admin/lean-copies", "admin/import-fiat", "admin/import-proof-quotes", "admin/import-vg-models",

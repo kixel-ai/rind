@@ -62,7 +62,7 @@ the underlying agreement or KEM operations.
 - `setup.dh_private` proves scalar serialization, including the P-521 order
   bound. `mlkem_seed` and `xwing_seed` prove serialization of retained seeds.
   `PublicHandle` and `PrivateHandle` associate each concrete variant with
-  its live translated key. `pq_encap` and `pq_decap` transfer the KEM outputs
+  its live `KemModel` key. `pq_encap` and `pq_decap` transfer the KEM outputs
   to HPKE. Both ciphertext parsers reject incorrect lengths.
 - `setup.sender_new` and `recipient_new` establish `Ready` from successful
   KEM operations. `first_seal`, `first_open` and `export_context` consume it.

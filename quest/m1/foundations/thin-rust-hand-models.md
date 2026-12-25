@@ -2,7 +2,7 @@
 
 ## Goal
 
-Eliminate or shrink the remaining non-SIMD LLM-written Rust hand-models listed in `admin/lean_foundations.py` (`SlhDsaGlue.lean`, `SlhDsaShake.lean`, `GcmStreamModel.lean`, `ChaChaSealerModel.lean`, `X86_64/VpaesModel.lean`, `Aarch64/NeonModel.lean`, and `Mcu/Poly1305Model.lean`) by isolating untranslatable lines into tiny `#[inline(always)]` Rust helpers, rewriting `zip` loops, and binding assembly entry states so Aeneas translates the surrounding logic within `AGENTS.md`'s 20% threshold, and differentially fuzz every remaining executable hand-model against compiled Rust.
+Eliminate or shrink the remaining non-SIMD LLM-written Rust hand-models listed in `admin/lean_foundations.py` (`KemModel.lean`, `XWingModel.lean`, `SlhDsaGlue.lean`, `SlhDsaShake.lean`, `GcmStreamModel.lean`, `ChaChaSealerModel.lean`, `X86_64/VpaesModel.lean`, `Aarch64/NeonModel.lean`, and `Mcu/Poly1305Model.lean`) by isolating untranslatable lines into tiny `#[inline(always)]` Rust helpers, rewriting `zip` loops, binding assembly entry states, and moving to an Aeneas release that fixes [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642) so Aeneas translates the surrounding logic within `AGENTS.md`'s 20% threshold, and differentially fuzz every remaining executable hand-model against compiled Rust.
 
 Non-goals: refactoring `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels, their `__m128i` key/wrapper models (`X86_64/{VgAesGcmModel,VaesKeyModel}.lean`), or adopting SymCrypt Lean intrinsic axioms—those kernels and `Simd.lean` are retired by moving them to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md).
 
@@ -14,8 +14,9 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIM
 
 Decided 2026-12-22 (maintainer, [PR #2527](https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276)): ✅ remove computing hand models where possible within `AGENTS.md`'s 3% speed budget (bind aarch64 AES's proven assembly, rewrite `Nonce::from_sequence` without `zip`, restructure the ChaCha20-Poly1305 streaming sealer like Slice 10's AES-GCM sealer, bind `hashValue`), and keep `set_row` in `simd-to-asm` (rejected: only listing them; splitting modules into separate files; Close).
 
-Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/aeneas/pull/1#issuecomment-7960895184)): ✅ wait for upstream to fix [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642) before retiring `KemModel` and `XWingModel`, since a translator patched by our own agents would weaken trust in every proof (rejected: reviewing that patch and publishing a release of it for the four hosts). Slice 19 retired both without a patched translator by changing rind's traits instead.
+Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/aeneas/pull/1#issuecomment-7960895184)): ✅ wait for upstream to fix [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642) before retiring `KemModel` and `XWingModel`, since a translator patched by our own agents would weaken trust in every proof (rejected: reviewing that patch and publishing a release of it for the four hosts).
 
+- Once an upstream Aeneas release fixes [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642), pin it to retire what is left of `X86_64/KemModel.lean` (383 lines) and `X86_64/XWingModel.lean` (541 lines), preserving production bounds and deleting superseded quotes and ledger entries. Remains says how.
 - Status of original targets by size: `{X86_64,Aarch64}/SlhDsaGlue.lean` (~1,523 lines, retired), `Rind/ChaChaSealerModel.lean` (~359 lines, retired), `Rind/GcmStreamModel.lean` (~261 lines, retired), `X86_64/VpaesModel.lean` (~202 lines, thinned to six opaque adapters in Slice 11), `Aarch64/NeonModel.lean` (~194 lines, retired), and `Mcu/Poly1305Model.lean` (retired).
 - For each file, refactor the Rust (measuring benchmarks to stay within `AGENTS.md`'s 20% threshold) or split out the few lines using raw pointers, atomics, `as_chunks`, or `zip` into tiny `#[inline(always)]` helpers so Aeneas translates 90%+ of the function automatically.
 - Remove each retired hand-model from `admin/lean_foundations.py`, `admin/prove`'s `check_quote` list, and `proofs/README.md`.
@@ -92,13 +93,12 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 - Retired `Portable/Compare` and its MCU copy. The compares read through slices and hide the difference with `low::ct::opaque`, whose existing identity shims are all that Aeneas leaves opaque. `u128::from_le_bytes` makes the 16-byte compare's proof exact on big-endian targets too.
 - Retired `X86_64/HkdfExpand` and its AArch64 and portable copies. Aeneas translates no loop with a slice of borrows in scope, so HKDF-Expand recurses instead, once per block and once per `info` part, and both calls compile to loops. Nothing is left to model.
 
-### Progress in [the nineteenth slice](https://github.com/kixel-ai/rind/pull/2699)
-
-- Retired `KemModel` and `XWingModel`. ML-KEM's `Params`, `Vector`, `FixedArray` and the KEM API's `Plain` no longer require `UnwindSafe` and `RefUnwindSafe`, which `high::kem`'s public types now implement explicitly, and each parameter set's methods moved from `Params` to `Operations: Params`. Aeneas translates every `Params`, `Operations` and `Algorithm` impl, X-Wing's keys included, and the theorems are about those translations on every target. The hand model left out the MXCSR mitigation each method holds. The translation runs it, so the theorems that reach one also take `Mcdt::enter` returning, as ML-DSA's do.
-
 ### Remains
 
+- Waits on [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642): pin the first upstream Aeneas release that fixes it. `KemModel` and `XWingModel` stay until then. A trial with both markers filtered translated the three concrete `Params` impls, `Algorithm for P`, and every X-Wing key method, with only the `Debug` impls kept out (`--opaque 'crate::mid::xwing::_::fmt' --opaque 'crate::mid::mlkem::_::fmt'`, which stop at `&dyn Debug`). Once pinned, start the extraction from those impls, delete `KemModel` and `XWingModel`, and drop their quotes and ledger entries.
+
 - Decided 2026-12-20 (afk, /quest-afk): Keep the three `SlhDsaGlue` modules out of `admin/lean-reviewed` until a full replay can refresh the nine theorem verdicts in `benchmarks/lean-proofs.json` and the six assumed notes in `benchmarks/verified.toml` together. Review `SlhDsaShake` in that pass too. A scoped build cannot publish this evidence.
+- `KemModel` is executable but unrun, since upstream's fix deletes it. If the wait is dropped, add a `kem-model` request to `portable-check`: nothing under Portable's copy reaches assembly.
 - Most other models still unrun reach assembly, which Lean only declares, so running them needs an executable model of each routine.
 
 ## Related

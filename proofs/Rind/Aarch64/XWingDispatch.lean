@@ -5,12 +5,12 @@ open Aeneas Aeneas.Std Result rind.aarch64.mlkem
 
 namespace rind.aarch64.XWingApi
 
-open MlKemApi (params params_set)
+open MlKemApi (base base_set)
 
 /-- VG never generates or decapsulates a key on aarch64. -/
-theorem vgKeyPairNone : mid.mlkem.vg_key_pair (params .ML_KEM_768) = ok none := by
+theorem vgKeyPairNone : mid.mlkem.vg_key_pair (base .ML_KEM_768) = ok none := by
   unfold mid.mlkem.vg_key_pair
-  simp only [(params_set _).K, bind_ok]
+  simp only [(base_set _).K, bind_ok]
   rfl
 
 theorem vgKeyPairChecks : MlKemApi.VgKeyPairChecks .ML_KEM_768 := trivial
