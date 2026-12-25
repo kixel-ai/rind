@@ -52,8 +52,7 @@ covers, and what none does.
 
 The `clmul` section compares the executable 512-bit VPCLMULQDQ model
 with a Rust polynomial product. It covers every immediate byte on distinct
-lanes, zero and random inputs. `admin/spec-fuzz` drives the same comparison
-through the binary server.
+lanes, zero and random inputs.
 
 The `shuffle` section tests the byte selectors. The `gcm-kernels` section
 seals with rind's `Sealer` in two updates, including a split inside a block and

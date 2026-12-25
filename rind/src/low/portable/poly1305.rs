@@ -80,7 +80,6 @@ impl Hacl {
 
 #[cfg(test)]
 #[cfg(target_pointer_width = "64")]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::ct;

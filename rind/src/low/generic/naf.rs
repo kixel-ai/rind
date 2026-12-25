@@ -48,7 +48,6 @@ fn bit(k: &[u64], i: usize) -> i32 {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     #[cfg(not(miri))]
     use proptest::prelude::*;

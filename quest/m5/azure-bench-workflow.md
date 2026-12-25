@@ -4,7 +4,7 @@
 
 `.github/workflows/bench.yml`'s `main` runs on `kixel-ai/rind` run on `azure-ci` (`[self-hosted, public-async]`) for `instructions` (once cross-vendor SwoleSim parity with hosted runners is verified) and all nine `x86_64-unknown-linux-gnu` `native` matrix rows, and on `azure-arm` (`[self-hosted, public-async-arm64]`) for the three `aarch64-unknown-linux-gnu` `native` matrix rows, while keeping `armv7-unknown-linux-gnueabihf` (two rows), `gate`, and all branch, fork, and non-`main` dispatches on GitHub's hosted runners. Before-and-after runs confirm clean NixOS execution (without `apt-get`, `dtolnay/rust-toolchain`, or compiling `cargo-swole`), repeatable ratios under `async.slice` load verified via `admin/bench-report gate`, no merge-queue latency regression on `public` or `public-linux-arm64`, and updated `benchmarks/gaps.toml`, `admin/bench-report` generated prose, `TESTING.md`, and workflow comments for the fixed Xeon 6973P-C and Cobalt 200 CPUs.
 
-Non-goals: moving `armv7-unknown-linux-gnueabihf` rows off hosted `ubuntu-24.04-arm` (Cobalt 200 lacks AArch32, so `setarch linux32` fails); moving `timing.yml` or `ctgrind.yml`.
+Non-goals: moving `armv7-unknown-linux-gnueabihf` rows off hosted `ubuntu-24.04-arm` (Cobalt 200 lacks AArch32, so `setarch linux32` fails); moving `ctgrind.yml`.
 
 ## Plan
 

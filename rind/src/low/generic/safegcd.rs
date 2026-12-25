@@ -352,7 +352,6 @@ fn from_signed(x: &[Signed], z: &mut [u64]) {
 /// The values are marked secret, so under `admin/ctgrind` these also check
 /// each routine is constant time in them.
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use num_bigint::BigUint;
     use proptest::prelude::*;

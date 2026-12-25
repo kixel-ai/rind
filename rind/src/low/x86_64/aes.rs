@@ -696,7 +696,6 @@ fn hw_decrypt_block<const N: usize>(round_keys: &[[u8; 16]; N], block_inout: &mu
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

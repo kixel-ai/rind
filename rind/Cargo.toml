@@ -92,7 +92,6 @@ aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
-  "cfg(coverage_nightly)",
   "cfg(rind_abi_check)",
   # Distinguishes the AEAD and HMAC KeyType impls in Aeneas.
   "cfg(rind_kdf)",
@@ -102,8 +101,6 @@ unexpected_cfgs = { level = "warn", check-cfg = [
   "cfg(rind_vartime_planted)",
   # Forces the portable backend, for testing it on x86_64 (see build.rs).
   "cfg(rind_portable)",
-  # Parser harnesses and inline assembly exclusions in sh/kani.sh.
-  "cfg(kani)",
   # Builds `low::ReuseCache` over loom's atomics in admin/loom.
   "cfg(rind_loom)",
   # curve25519-dalek's backend overrides, which armv7 refuses.
