@@ -185,7 +185,7 @@ theorem correct (s : S) (p : Pre s) : ∃ u, Exec I prog s (routineTrace s) u �
   obtain ⟨v, ev, mv, abi, x29⟩ := epilogue_ok s w p.align (by rw [wr]; exact frame128 p)
     aw.saved aw.frame aw.stack aw.v
   have run := Exec.seq (.block eu) (.seq ew (.block ev))
-  refine ⟨v, run, ?_, ?_, abi, x29, dit.kept (by decide +kernel) (by decide +kernel) run⟩
+  refine ⟨v, run, ?_, ?_, abi, x29, dit.kept (by decide +kernel) run⟩
   · rw [mv, ← aw.live, aw.hash]
   · intro x hx hy; rw [mv]; exact aw.mem x hx hy
 

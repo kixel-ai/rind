@@ -191,10 +191,10 @@
   `Rind/X86_64/{Ghash,PartialBlock,AesGcmGlue,AesGcm,HashBlocksLayout,HashBlocks,KeyPowers,GhashClmul,HashBlocksBridge,GhashDispatch,AesGcmBy8,AesGcmClmul,AesGcmAead,AesGcmAny,GhashAvx512,AesGcmAvx512,AesGcmVaes}.lean`:
   the AES-GCM proof, on x86_64 alone; `Rind/Aarch64/{AesGcmBytes,GhashPmull,AesGcmShort,AesGcm,AesGcmComposed,AesGcmLong,AesGcmAead,AesGcmAny}.lean`,
   aarch64's GHASH and AES-GCM proofs with
-  `Rind/Aarch64/{VpaesKeyIs,VpaesBinding,VpaesCallsSail,VpaesWitness,VpaesFfi,GhashDispatch}.lean`, and
+  `Rind/Aarch64/{VpaesKeyIs,VpaesCallsSail,VpaesFfi,GhashDispatch}.lean`, and
   `Rind/Aarch64/{AsmRuns,GhashPmullSteps,GhashPmullAsm,GhashPmullSail,GhashCall}.lean`,
   its PMULL GHASH assembly's proofs, and
-  `Rind/Aarch64/{AesGcmShortCt,AesGcmShortHash,AesGcmShortBytes,AesGcmShortSteps,AesGcmShortInv,AesGcmShortBlocks,AesGcmShortPartial,AesGcmShortAsm,AesGcmShortSail,AesGcmShortBinding}.lean`,
+  `Rind/Aarch64/{AesGcmShortCt,AesGcmShortHash,AesGcmShortBytes,AesGcmShortSteps,AesGcmShortInv,AesGcmShortBlocks,AesGcmShortPartial,AesGcmShortAsm,AesGcmShortSail}.lean`,
   its short AES-GCM assembly's;
   `Rind/S2nGcm.lean`, s2n-bignum's AES and GHASH specs, transliterated, and
   their proofs that they are Vale's; `Rind/S2nGcmAe.lean`, its GCM-AE,
