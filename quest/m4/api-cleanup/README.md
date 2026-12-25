@@ -1,4 +1,4 @@
-# Clean up rind's pre-1.0 public API for safety, footprint, and consistency
+# [M] Clean up rind's pre-1.0 public API for safety, footprint, and consistency
 
 ## Goal
 
