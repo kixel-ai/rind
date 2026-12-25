@@ -423,7 +423,6 @@ fn long_hash_finish(h: Blake2b, out: &mut [u8]) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

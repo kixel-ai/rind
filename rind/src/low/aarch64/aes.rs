@@ -616,7 +616,6 @@ aes192_expand_kernel!(aes192_expand_asm, 0);
 aes192_expand_kernel!(aes192_expand_inverse_asm, 1);
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::aes_ctr;

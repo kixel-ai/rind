@@ -383,7 +383,6 @@ impl Poly1305Neon {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

@@ -197,7 +197,6 @@ fn compress_pass(token: HaveCryptoExt, states: &mut [[u32; 8]; WIDTH], b: [&[u8]
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

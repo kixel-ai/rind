@@ -91,7 +91,6 @@ fn mul_half_top(a: u32, b: u32) -> u32 {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::ct;

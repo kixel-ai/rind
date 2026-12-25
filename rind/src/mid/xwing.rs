@@ -293,7 +293,6 @@ impl Drop for SharedSecret {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     // The shared secret's Debug, which no public type's Debug reaches, shows
     // nothing of it.

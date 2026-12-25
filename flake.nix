@@ -318,8 +318,8 @@
               }
             );
 
-          # Intel SDE, which `x86-cpu.yml`, `coverage.yml`, `admin/x86-cpu`,
-          # and `admin/ct-sde` run to emulate Intel CPU models. Its license allows use and
+          # Intel SDE, which `x86-cpu.yml`, `admin/x86-cpu`, and
+          # `admin/ct-sde` run to emulate Intel CPU models. Its license allows use and
           # redistribution only unmodified, so its 64-bit launcher runs as
           # shipped in an FHS sandbox for its /lib64 loader, rather than
           # patched for Nix. The kit's `sde` launcher is 32-bit; `sde64` takes
@@ -606,49 +606,6 @@
             installPhase = "cp -r . $out";
           };
 
-          # Kani's release bundle, which `devShells.kani` holds for sh/kani.sh:
-          # kani-driver, kani-compiler, CBMC and its goto tools, built against
-          # the nightly the bundle's `rust-toolchain-version` names, which
-          # `rust-kani` pins and the install checks. The driver finds the
-          # bundle from its own path and the toolchain at `toolchain/` in it.
-          # Bump the version, the nightly, and the hash together.
-          kani-version = "0.67.0";
-          rust-kani = pkgs.rust-bin.nightly."2025-11-21".minimal.override {
-            extensions = [
-              "rustc-dev"
-              "rust-src"
-              "llvm-tools"
-            ];
-          };
-          kani = pkgs.stdenv.mkDerivation {
-            pname = "kani";
-            version = kani-version;
-            src = pkgs.fetchurl {
-              url = "https://github.com/model-checking/kani/releases/download/kani-${kani-version}/kani-${kani-version}-x86_64-unknown-linux-gnu.tar.gz";
-              hash = "sha256-O196/TtRYD7nINt7wbxP5GtaT1022q2ZOcS0xli1GsA=";
-            };
-            nativeBuildInputs = [
-              pkgs.autoPatchelfHook
-              pkgs.makeWrapper
-            ];
-            buildInputs = [
-              rust-kani
-              pkgs.stdenv.cc.cc.lib
-              pkgs.zlib
-            ];
-            # Stripping would rewrite the bundle's prebuilt Kani library rlibs.
-            dontStrip = true;
-            installPhase = ''
-              test "$(cat rust-toolchain-version)" = nightly-2025-11-21-x86_64-unknown-linux-gnu
-              mkdir -p $out/libexec $out/bin
-              cp -r . $out/libexec/kani
-              ln -s ${rust-kani} $out/libexec/kani/toolchain
-              makeWrapper $out/libexec/kani/bin/kani-driver $out/bin/cargo-kani \
-                --argv0 cargo-kani \
-                --prefix PATH : $out/libexec/kani/bin:${rust-kani}/bin
-            '';
-          };
-
           # HOL Light at the commit s2n-bignum's CI checks the fork's base
           # with, `HOLLIGHT_COMMIT` in its `tools/hol-light-version.env`: the
           # fork's GHASH and POLYVAL specs need the algebra libraries it
@@ -656,12 +613,21 @@
           # older commit lacks.
           hol-light-pkg = pkgs.hol_light.overrideAttrs (old: {
             version = "0-unstable-2026-12-07";
-            src = pkgs.fetchFromGitHub {
-              owner = "jrh13";
-              repo = "hol-light";
-              rev = "a4e3638841f84c246c7fd58f092f1f2734a0514d";
-              hash = "sha256-P7ThTzCd1OEepVKP8vcr1trfuhUOCqyABLVXAuwo8Rk=";
-            };
+            # nixpkgs' install phase prints `src.tag` in `hol_light -version`,
+            # which a source fetched by commit leaves null.
+            src =
+              let
+                rev = "a4e3638841f84c246c7fd58f092f1f2734a0514d";
+              in
+              pkgs.fetchFromGitHub {
+                owner = "jrh13";
+                repo = "hol-light";
+                inherit rev;
+                hash = "sha256-P7ThTzCd1OEepVKP8vcr1trfuhUOCqyABLVXAuwo8Rk=";
+              }
+              // {
+                tag = rev;
+              };
             # nixpkgs' patch, which links findlib into the toplevel, as an
             # edit: the Makefile's lines moved since its commit.
             patches = [ ];
@@ -852,6 +818,83 @@
             };
           };
 
+          # con-leche, a Lean checker with a consistency proof, which
+          # `admin/prove external-kernels` runs on every export with only
+          # standard axioms. Lake refuses any toolchain but the one its
+          # `lean-toolchain` names, so this unpacks that release, as elan does
+          # in the prove shell, rather than taking nixpkgs' Lean. Bump the
+          # revision and the toolchain together with `proofs/lean-toolchain`:
+          # evaluation fails while they differ. The weekly job builds
+          # `packages.con-leche` on demand, as it does nanoda.
+          con-leche =
+            let
+              toolchain = "leanprover/lean4:v4.36.0";
+              lean = pkgs.fetchurl (
+                {
+                  x86_64-linux = {
+                    url = "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst";
+                    hash = "sha256-K3qx7YuS0uar+vQTRII7UQBk28nAJgysc+tJarLepus=";
+                  };
+                  aarch64-linux = {
+                    url = "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux_aarch64.tar.zst";
+                    hash = "sha256-NUcZmBUhke+AlBjOW/Yfj8XyCeXjvgW0i9xJSf2z5yY=";
+                  };
+                  aarch64-darwin = {
+                    url = "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-darwin_aarch64.tar.zst";
+                    hash = "sha256-SaytqHSa0TQ+/xIko9JRCsYe1TNj03tec46MWH596r0=";
+                  };
+                }
+                .${system}
+              );
+            in
+            assert pkgs.lib.assertMsg (pkgs.lib.trim (builtins.readFile ./proofs/lean-toolchain) == toolchain)
+              "con-leche builds with ${toolchain}, which proofs/lean-toolchain no longer names. Update them together.";
+            pkgs.stdenv.mkDerivation {
+              pname = "con-leche";
+              version = "0-unstable-2026-12-14";
+              src = pkgs.fetchFromGitHub {
+                owner = "leanprover";
+                repo = "con-leche";
+                rev = "442df7edad19516790536bd8b7d495c2ad08b884";
+                hash = "sha256-ZC5f9dI+Ep48QAKdveeXaKZPLffDDYW3G1sPT/SHO9g=";
+              };
+              nativeBuildInputs = [ pkgs.zstd ];
+              buildPhase = ''
+                runHook preBuild
+                [[ $(<lean-toolchain) == ${toolchain} ]]
+                lean=$TMPDIR/lean
+                mkdir "$lean"
+                tar -xf ${lean} -C "$lean" --strip-components=1
+              ''
+              # The release's binaries name a loader NixOS and the build
+              # sandbox lack.
+              + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+                for tool in lean lake leanc; do
+                  patchelf --set-interpreter "$(<${pkgs.stdenv.cc}/nix-support/dynamic-linker)" "$lean/bin/$tool"
+                done
+              ''
+              + ''
+                # The release's own C compiler knows no store path, so stdenv's
+                # links, against the libraries the release bundles.
+                export HOME=$TMPDIR LEAN_CC=$TMPDIR/lean-cc LEAN_AR=$(command -v ar)
+                printf '#!%s\nexec cc "$@" -L%s/lib\n' "$SHELL" "$lean" >"$LEAN_CC"
+                chmod +x "$LEAN_CC"
+                LEAN_NUM_THREADS=$NIX_BUILD_CORES "$lean/bin/lake" build con-leche
+                runHook postBuild
+              '';
+              installPhase = ''
+                runHook preInstall
+                install -Dm755 .lake/build/bin/con-leche "$out/bin/con-leche"
+                runHook postInstall
+              '';
+              # Upstream's CI runs its tests.
+              doCheck = false;
+              meta = {
+                description = "Lean 4 checker with a consistency proof";
+                license = pkgs.lib.licenses.asl20;
+              };
+            };
+
         in
         {
           devShells = {
@@ -993,39 +1036,6 @@
                   ];
                 })
               ];
-            };
-
-            # `coverage.yml` runs `admin/coverage` in it. On x86_64 Linux it
-            # adds `sde`, for the pass that covers the AVX-512 paths, and on
-            # Linux the armv7 shell's toolchain, for the armv7 tier.
-            coverage = mkDevShell {
-              packages = [
-                (rust-stable.minimal.override {
-                  extensions = [ "llvm-tools" ];
-                  targets = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-                    "armv7-unknown-linux-gnueabihf"
-                  ];
-                })
-                pkgs.cargo-llvm-cov
-                # aws-lc-rs builds C.
-                pkgs.cmake
-                pkgs.pkg-config
-                pkgs.git
-                pkgs.python3
-                pkgs.jq
-              ]
-              # The armv7 compiler stays off PATH, where its setup hook would
-              # make it every build's `cc`; the armv7 shell's variables name it
-              # by path.
-              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-                pkgs.qemu-user
-                pkgs.util-linux
-              ]
-              ++ pkgs.lib.optionals (system == "x86_64-linux") [ sde ];
-
-              env = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux armv7-shell.env;
-
-              shellHook = pkgs.lib.optionalString (system == "x86_64-linux") sde-certs;
             };
 
             # `just ci` builds and checks the landing page with Bun.
@@ -1295,16 +1305,6 @@
               };
             };
 
-            # The daily kani workflow uses the x86_64 Linux release bundle.
-            # `cargo kani` needs the bundle's nightly Cargo on PATH before
-            # the `cargo-kani` wrapper adds it.
-            kani = mkDevShell {
-              packages = [
-                rust-kani
-                kani
-              ];
-            };
-
             sde = mkDevShell {
               packages = with pkgs; [
                 rust-stable.minimal
@@ -1340,15 +1340,7 @@
 
           packages = {
             # Built on demand for the weekly check and published in the Linux cache.
-            nanoda = nanoda;
-
-            # Build with the proof shell's elan toolchain, matching leanexport.
-            con-leche-src = pkgs.fetchFromGitHub {
-              owner = "leanprover";
-              repo = "con-leche";
-              rev = "442df7edad19516790536bd8b7d495c2ad08b884";
-              hash = "sha256-ZC5f9dI+Ep48QAKdveeXaKZPLffDDYW3G1sPT/SHO9g=";
-            };
+            inherit nanoda con-leche;
 
             # The swole the bench shell counts with, which times anywhere: the
             # weekly bench's native rows and `admin/bench-report` build it.

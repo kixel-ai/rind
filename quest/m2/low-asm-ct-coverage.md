@@ -13,7 +13,7 @@ Decided 2026-12-25 (maintainer, `/quest-plan` prose-diet audit): ✅ generalize 
 Implementation scope:
 
 1. **Inventory every `low/` assembly symbol:**
-   - Reuse the recursive `low::abi` symbol inventory from [recursive-abi-inventory-vg](/quest/m2/recursive-abi-inventory-vg.md) (covering `asm_call!`, `naked_asm!`, and `global_asm!` roots across `x86_64`, `aarch64`, and `arm`).
+   - Reuse the recursive `low::abi` symbol inventory from recursive-abi-inventory-vg (covering `asm_call!`, `naked_asm!`, and `global_asm!` roots across `x86_64`, `aarch64`, and `arm`).
 2. **Generalize `admin/check-vg-traces` → `admin/check-ct-coverage`:**
    - Preserve every VG check from [drop-testing-mirror](/quest/m0/ci-diet/drop-testing-mirror.md) (`TRACED`, `CTGRIND`, `GROUNDED` verified against `benchmarks/lean-proofs.json`, and `ctgrind.yml` `x86_64-sde` coverage; if `drop-testing-mirror` has not yet merged, extract cleanly alongside or after it without regressing `admin/testing`).
    - Require every remaining `low/` assembly symbol to appear in exactly one of:
@@ -24,10 +24,6 @@ Implementation scope:
 3. **Wire into `quest.toml` and `sh/dispatch.sh`:**
    - Run `admin/check-ct-coverage` alongside `admin/ct-binsec --check` in the PR-tier task covering `rind/src/low/`, `admin/import-vg`, `benchmarks/lean-proofs.json`, and `.github/workflows/ctgrind.yml`, with self-tests verifying rejection of an uncovered symbol and stale allowlist entries.
 4. **Verify:** run `just ci` (`testing` / replacement task, `rs`, `shell`, `quest`).
-
-## Required
-
-- [Make low::abi inventory recursive and route VG/AVX-IFMA roots through asm_call!](/quest/m2/recursive-abi-inventory-vg.md) - supplies the complete recursive `low/` assembly symbol inventory
 
 ## Related
 
