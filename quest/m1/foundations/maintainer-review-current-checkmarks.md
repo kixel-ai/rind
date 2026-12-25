@@ -10,9 +10,9 @@ Reading can start now.
 
 ## Goal
 
-Without waiting on `quarantine-layout` or ABI axioms, the maintainer reviews and signs off in `HUMAN_REVIEWED_FOUNDATIONS` (via a bot-opened PR approved by `@kixelated` with no merge-queue App bypass) every non-upstream Lean item reached by today's five live `✓` entries (`aarch64 x25519-ecdh`, `aarch64 sha3`, `x86_64 sha3` added by [kixel-ai/rind#2542](https://github.com/kixel-ai/rind/pull/2542), `portable sha3`, and `md5` on every architecture, which [kixel-ai/rind#2494](https://github.com/kixel-ai/rind/pull/2494) cleared and which reaches no HOL Light axiom): the six generated HOL Light axioms (`aarch64` `curve25519_x25519`, `curve25519_x25519base`, `bignum_eq`, `sha3_keccak_f1600`, `sha3_keccak_f1600_alt`, and `x86_64` `sha3_keccak_f1600`), their reached transliterated specs (`HolX25519`, `Keccak`, and MD5's), and their reached slice of `Rind/Core.lean` and `Dispatch.lean`, and confirms GitHub rulesets enforce `.github/CODEOWNERS` on trust-boundary paths with no queue-App bypass.
+Without waiting on ABI axioms, the maintainer reviews and signs off in `HUMAN_REVIEWED_FOUNDATIONS` (via a bot-opened PR approved by `@kixelated` with no merge-queue App bypass) every non-upstream Lean item reached by today's five live `✓` entries (`aarch64 x25519-ecdh`, `aarch64 sha3`, `x86_64 sha3` added by [kixel-ai/rind#2542](https://github.com/kixel-ai/rind/pull/2542), `portable sha3`, and `md5` on every architecture, which [kixel-ai/rind#2494](https://github.com/kixel-ai/rind/pull/2494) cleared and which reaches no HOL Light axiom): the six generated HOL Light axioms (`aarch64` `curve25519_x25519`, `curve25519_x25519base`, `bignum_eq`, `sha3_keccak_f1600`, `sha3_keccak_f1600_alt`, and `x86_64` `sha3_keccak_f1600`), their reached transliterated specs (`HolX25519`, `Keccak`, and MD5's), and their reached slice of `Rind/Core.lean` and `Dispatch.lean`, and confirms GitHub rulesets enforce `.github/CODEOWNERS` on trust-boundary paths with no queue-App bypass.
 
-Non-goals: signing off post-quarantine tiny specs or ABI call axioms (tracked in [maintainer-review-tiny-foundations](/quest/m1/foundations/maintainer-review-tiny-foundations.md)), or reviewing ISA models or any of `Rind.Der` beyond the stand-ins and shims in `Rind.Der.FunsExternal`.
+Non-goals: signing off the remaining wave of tiny specs, `ReuseCache`, or collapsed ABI call axioms (tracked in [maintainer-review-tiny-foundations](/quest/m1/foundations/maintainer-review-tiny-foundations.md)), or reviewing ISA models or any of `Rind.Der` beyond the stand-ins and shims in `Rind.Der.FunsExternal`.
 
 ## Plan
 
@@ -41,4 +41,4 @@ Decided 2026-12-24 ([maintainer](https://github.com/kixel-ai/rind/issues/2684#is
 ## Related
 
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - renders these signed declarations verbatim on `rind.kixel.me`
-- [Maintainer reviews and hash-pins the eligible tiny specs and minimal ABI axioms](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - covers the post-quarantine wave
+- [Maintainer reviews and hash-pins the remaining foundations wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - covers tiny specs, `ReuseCache`, and collapsed ABI rules

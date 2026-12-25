@@ -1354,7 +1354,9 @@ AVX2. Only `proofs/lean-toolchain`, and `proofs/lake-manifest.json` for any
 package but Kraken, sit under every proof and still need the full run.
 
 Local replays share per-module verdicts under
-`${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`. Use
+`${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`, one empty file per module, mode
+and hash of what the replay read, so concurrent branches keep each other's. A run
+that passes deletes those no run has used for 14 days. Use
 `admin/prove --no-verdict-cache lean` for a cold replay or
 `--verdict-dir <dir>` to choose another directory. GitHub Actions uses only
 an explicit verdict directory.
@@ -1531,8 +1533,8 @@ as `sh/select-jobs.sh` describes, and a dispatched `prove` every job unless
 `-f jobs='hol-light-armv7 cosim'` names some, which main refuses since a
 release takes any passing run there. A dispatched `fuzz` fuzzes and replays
 every target unless `-f targets='keys verify'` names the ones to. `alert.yml`
-reports failed runs to T3 (`kixel.quest`) when `ALERT_TOKEN` is set and falls
-back to Discord if the token is unset or delivery fails. Timeouts also
+reports failed runs to T3 (`alerts.kixel.quest`) when `ALERT_TOKEN` is set and
+falls back to Discord if the token is unset or delivery fails. Timeouts also
 trigger alerts, even when GitHub marks the run cancelled. A nightly or weekly
 run alerts once per failed suite, and not at all when a batch with nothing to do
 cancels itself.

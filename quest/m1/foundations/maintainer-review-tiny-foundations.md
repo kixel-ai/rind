@@ -1,33 +1,38 @@
-# [XS] Maintainer reviews and hash-pins the post-quarantine wave of tiny specs, generic ABI rules, and reached closures
+# [XS] Maintainer reviews and hash-pins the remaining foundations wave
 
 ## Goal
 
-After statement-level classification, `proofs/Foundations/` quarantine, and the generic calling-convention descriptor replace the 35 bespoke `*Binding.lean` files, the maintainer reviews the post-quarantine wave of non-upstream declarations reached by newly promotable `✓` entries—eligible tiny standard specs (RFC 9001 5-byte AES/ChaCha header masks, SP 800-38A CBC/CTR, RFC 8017 PKCS#1 v1.5/OAEP, P-384/P-521 ECDSA), the two quarantined generic ABI calling-convention rules (`SysV` and `Aapcs64`, ~100 LOC each) plus their ~5-line `CallDesc` descriptors, and any reached `api-policy` (`KeyOk`, `PrivKeyOk`), `routine-contract`, `core-or-shim`, `transliterated-spec`, `quoted-upstream-axiom`, or `generated-hol-axiom` entries—approves their transitive-closure hashes in `HUMAN_REVIEWED_FOUNDATIONS` via a bot-opened PR, and refreshes `benchmarks/lean-proofs.json` and `benchmarks/verified.toml`.
+Incrementally review and sign off in `HUMAN_REVIEWED_FOUNDATIONS` (via bot-opened PRs approved by `@kixelated` with no merge-queue App bypass, taking advantage of [PR #2702](https://github.com/kixel-ai/rind/pull/2702) allowing signatures before their `✓`s) the minimal retained non-upstream declarations reached by newly promotable hot-tier `✓` entries:
+- Eligible tiny standard specs prepared by [ground-or-prep-hot-tier-specs](/quest/m1/foundations/ground-or-prep-hot-tier-specs.md) (RFC 9001 5-byte AES/ChaCha header masks, XChaCha over HACL*, SP 800-38A CBC/CTR, RFC 8017 `RsaCrt` / PKCS#1 v1.5 / OAEP, `x962Hybrid`, PBKDF2, remaining HPKE glue) and `Rind.ReuseCache.TypesExternal` (97 LOC, `loom`-verified).
+- The two collapsed audited ABI calling-convention rules (`SysV` on Kraken and `Aapcs64` on Sail, ~100 LOC each, plus their ~8-line generated `CallDesc` descriptors) once [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md) and [retire-ct-compare-and-collapse-abi](/quest/m1/foundations/retire-ct-compare-and-collapse-abi.md) collapse them.
+- Any remaining reached `api-policy` (`KeyOk`, `PrivKeyOk`), `routine-contract`, minimal retained `core-or-shim` (`Rind/Core.lean`), `transliterated-spec`, `quoted-upstream-axiom`, or `generated-hol-axiom` declarations, then refresh `benchmarks/lean-proofs.json` and `benchmarks/verified.toml`.
 
-Non-goals: signing off today's five live `✓` entries' six HOL axioms and reached specs/shims (split out to run immediately in [maintainer-review-current-checkmarks](/quest/m1/foundations/maintainer-review-current-checkmarks.md)), signing bespoke `*Binding.lean` files scheduled for deletion, or reviewing `Rind.Der`'s specs or ISA models, which remain mechanically grounded.
+Non-goals: signing off today's five live `✓` entries ([maintainer-review-current-checkmarks](/quest/m1/foundations/maintainer-review-current-checkmarks.md)), signing bespoke `*Binding.lean` files or `*Dispatch.lean` hand-models scheduled for deletion ([generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md), [enum-dispatch-retire-models](/quest/m1/foundations/enum-dispatch-retire-models.md)), or reviewing `Rind.Der`'s specs or ISA models, which remain mechanically grounded.
 
 ## Plan
 
 Decided 2026-12-21 (maintainer, `/quest-plan` pre-announcement audit): ✅ only the maintainer (never an agent) signs off entries in `HUMAN_REVIEWED_FOUNDATIONS`, and trust-boundary PRs are opened from a bot account so `@kixelated` can submit the required GitHub CODEOWNERS approval without hitting self-approval deadlock or granting the queue App a bypass.
 
-Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ split immediate sign-off for today's live `✓` entries into [maintainer-review-current-checkmarks](/quest/m1/foundations/maintainer-review-current-checkmarks.md) so they don't wait on `quarantine-layout`, and wait on [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md) here so `@kixelated` signs the two ~100-line generic ABI rules once instead of 35 bespoke `*Binding.lean` files that get deleted (rejected: holding all sign-offs behind `quarantine-layout`; signing bespoke bindings before migration).
-
 Decided 2026-12-23 (maintainer): ✅ add an eighth category, `quoted-upstream-axiom`, for the axioms that quote fiat-crypto's, Vale's, SAW's and NSym's theorems. `proofs/allowed-axioms.jsonl` pins each one's name and `admin/proof-quotes` checks its quote, so the signature covers how rind restated it. It must link the upstream theorem (rejected: widening `generated-hol-axiom`, whose statements `admin/hol-axioms` writes; exempting them as pinned quotes, which leaves nobody signing the hand-written restatement).
 
-- No ABI axiom can be signed today, because each one's type reaches an instruction model (`RindIsa`, VG's, or `ArmPilot`), which `admin/lean_dependencies.py` refuses. A generic rule must reach only audited ISA semantics ([armpilot-discharge-vg](/quest/m1/foundations/armpilot-discharge-vg.md), [x86-kraken-isa-refinement](/quest/m1/foundations/x86-kraken-isa-refinement.md)) before it can be.
-- Wait for both required quests so file paths under `proofs/Foundations/`, statement-level closures, and the two generic ABI rules are stable before computing hashes.
-- Open a bot-authored PR adding the verified reviewer (`@kixelated`), date, and transitive-closure SHA-256 digests in `HUMAN_REVIEWED_FOUNDATIONS` across every category reached by the post-quarantine wave, have `@kixelated` review each definition and approve the PR, and refresh `benchmarks/lean-proofs.json`, `benchmarks/verified.toml`, `docs/benchmarks.md`, and `benchmarks/report.json`.
+Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit): ✅ drop `quarantine-layout.md` file-renaming churn (relying on kernel-derived `just foundations` + [checkmark-audit-pages](/quest/m1/foundations/checkmark-audit-pages.md) so module paths never churn) and drop hard `## Required` gates here so `@kixelated` can sign prepared tiny specs and `Rind.ReuseCache.TypesExternal` incrementally now via [PR #2702](https://github.com/kixel-ai/rind/pull/2702), signing the two collapsed generic ABI axioms once `CallDesc` + Sail/Kraken collapse lands (rejected: holding all tiny-spec and `ReuseCache` signatures behind `quarantine-layout` and `generic-abi-descriptor`).
+
+- Sign in small incremental batches as items stabilize so nothing stalls on unrelated work:
+  1. Prepared tiny specs (`headerProtectionMask`, `aesHeaderMask`, `hchacha20`/`xchacha`, `RsaCrt`, PKCS#1 v1.5/OAEP, `x962Hybrid`, PBKDF2, HPKE glue) and `Rind.ReuseCache.TypesExternal` as [ground-or-prep-hot-tier-specs](/quest/m1/foundations/ground-or-prep-hot-tier-specs.md) prepares their `admin/foundation-sources.toml` citations.
+  2. Minimal retained `Rind/Core.lean` items after [trim-core-hand-models](/quest/m1/foundations/trim-core-hand-models.md) prunes avoidable combinators.
+  3. The two collapsed audited ABI axioms (`aapcs64_call` over Sail, `sysv_x86_64_call.kraken` over Kraken) once [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md) and [retire-ct-compare-and-collapse-abi](/quest/m1/foundations/retire-ct-compare-and-collapse-abi.md) finish (never sign bespoke `*Binding.lean` files or the 42 pre-collapse family axioms; an ABI axiom can be signed only once its type reaches audited ISA semantics alone).
+- Open bot-authored PRs adding `@kixelated`'s accepted entries and committed kernel-replay digests in `HUMAN_REVIEWED_FOUNDATIONS`, have `@kixelated` inspect each against its cited source and approve, and refresh `benchmarks/lean-proofs.json`, `benchmarks/verified.toml`, `docs/benchmarks.md`, and `benchmarks/report.json`.
 
 ## Waiting
 
-- Maintainer (action): inspect the post-quarantine wave's eligible tiny standard specs, the two quarantined generic ABI rules (`SysV` and `Aapcs64`), and any reached API policies, routine contracts, shims, or generated HOL or quoted upstream axioms, and approve their transitive-closure hashes in `HUMAN_REVIEWED_FOUNDATIONS` on a bot-opened PR. Check: `admin/ledger check` passes with the signed hashes.
-
-## Required
-
-- [Quarantine Rind's proof foundations under proofs/Foundations/](/quest/m1/foundations/quarantine-layout.md) - moves minimal specs and ABI rules to their final paths so pinned hashes do not churn immediately after review
-- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - collapses 35 bespoke `*Binding.lean` files into the two ~100-line generic rules signed here
+- Maintainer (action): inspect each incremental batch (prepared tiny specs, `Rind.ReuseCache.TypesExternal`, collapsed `SysV`/`Aapcs64` audited ABI rules, and remaining reached API policies, routine contracts, retained `Core.lean`, and generated HOL / quoted upstream axioms) and approve their transitive-closure hashes in `HUMAN_REVIEWED_FOUNDATIONS` on bot-opened PRs. Check: `admin/ledger check` passes with the signed hashes.
 
 ## Related
 
-- [Maintainer reviews and hash-pins the foundations of today's live ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - signs off today's five live `✓` entries without waiting on quarantine
-- [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures no legacy ABI axiom constructor is vacuous during migration
+- [Maintainer reviews and hash-pins the foundations of today's live ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - signs off today's five live `✓` entries
+- [Ground or prep remaining hot-tier specs (#2608, #2609, #2610) and ReuseCache for sign-off](/quest/m1/foundations/ground-or-prep-hot-tier-specs.md) - prepares tiny-spec and `ReuseCache` citations for incremental signing
+- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with `CallDesc`
+- [Retire ct_compare_bytes axioms and collapse per-family ABI axioms to one per audited ISA](/quest/m1/foundations/retire-ct-compare-and-collapse-abi.md) - collapses 42 per-family ABI axioms down to 2 audited architecture rules
+- [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - eliminates ~5,562 LOC of `*Dispatch.lean` models before signing
+- [Trim unused and avoidable stdlib hand-models from Rind/Core.lean](/quest/m1/foundations/trim-core-hand-models.md) - shrinks `Rind/Core.lean` before signing
+- [Prove every *Linked ABI constructor satisfiable](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures no ABI axiom constructor is vacuous
