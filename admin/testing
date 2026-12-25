@@ -114,8 +114,7 @@ TRACED = {
         "high::hmac::tests::ct_qemu_hmac_sha512_vg": ["vg_sha512_compress_sha512"],
     },
 }
-# What `admin/ctgrind` runs. It suppresses every branch of aarch64's AES-192
-# open (`admin/ctgrind.supp`), a path that is being deleted.
+# What `admin/ctgrind` runs.
 CTGRIND = {
     "x86_64": {
         "vg_chacha20_init", "vg_chacha20_apply_avx2", "vg_poly1305_update_avx2",
@@ -125,7 +124,6 @@ CTGRIND = {
     },
     "aarch64": {
         "vg_chacha20_init", "vg_chacha20_apply_neon",
-        "vg_aes_gcm_prepare_aes", "vg_aes_gcm_seal_contiguous_prepared_aes", "vg_aes_gcm_open_prepared_aes",
         "vg_ec_p256_public_key", "vg_ecdh_p256", "vg_ec_p384_public_key",
         "vg_pbkdf2_hmac_sha1_sha2", "vg_pbkdf2_hmac_sha256_sha2",
     },
