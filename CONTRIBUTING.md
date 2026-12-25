@@ -64,8 +64,10 @@ in the unpublished `rind-tests`, with public unit tests under `it::unit`.
 `just check` selects the affected primitive families across both packages
 for a change to `rind/src/{low,mid,high}/`, by the map in `admin/test-scope.toml`.
 An unmapped file runs both suites in full. Private changes skip downstream
-adapters. The dedicated `abi-check` task runs both suites through assembly
-trampolines on supported hosts (`sh/abi-check.sh`). A test added to
+adapters. The dedicated `abi-check` task runs `rind`'s tests through assembly
+trampolines on supported hosts (`sh/abi-check.sh --lib`), and the nightly
+`abi-check-extended` both suites. An assembly call needs a test in `rind` that
+reaches it. A test added to
 `rind-tests/tests/`, or a primitive's new file, needs its entry there, which `just
 check` checks. `just check` runs three modules at a time (`sh/dispatch.sh`
 lists the `CHECK_*` variables that change that).

@@ -12,11 +12,12 @@ import subprocess, json, os, signal, sys, glob, tarfile
 #   admin/x86-cpu archive
 #   admin/x86-cpu test SDE_MODEL [TEST_ARGS...]
 #
-# `matrix` prints MODELS as x86-cpu.yml's `check` matrix. `archive` builds the
-# release tests into ARCHIVE, and `test` runs them under `sde SDE_MODEL --`,
+# `matrix` prints MODELS as x86-cpu.yml's `check` matrix. `archive` builds
+# rind's and rind-tests' release tests, as the adapters dispatch on no CPU
+# feature, into ARCHIVE, and `test` runs them under `sde SDE_MODEL --`,
 # passing each binary TEST_ARGS, so all jobs share one build. Not
 # nextest: its process per test starts SDE, and re-instruments the code, for
-# each of the workspace's tests, which made rind's library tests over three
+# each of the tests, which made rind's library tests over three
 # times slower under SDE than one process for the binary, as `cargo test` runs
 # it.
 ARCHIVE = "target/x86-cpu-tests.tar"
@@ -24,20 +25,20 @@ ARCHIVE = "target/x86-cpu-tests.tar"
 # `cargo test` runs it in and where it finds its vector files.
 TESTS = "target/x86-cpu-tests.tsv"
 
-# Bound each invocation separately. On hosts without AVX-512 the matrix
-# splits the slowest library tests out so they can run in parallel.
+# Bound each invocation separately. On an EPYC 7763, which lacks AVX-512, SDE
+# took 39 minutes over the library binary on the slowest models, 29 of them
+# signing with SLH-DSA's SHAKE sets, whose eight-way Keccak it emulates. So
+# `test` runs those in an invocation of their own.
 BINARY_TIMEOUT = 45 * 60
+SHAKE_SIGNING = "mid::slhdsa::tests::acvp_sig_gen::shake_"
 
-# Every model skips aws-lc-rs's `large_digest` tests, which hash 8 GiB per
-# hash and took 21 to 28 minutes per SHA model under SDE. They check the
-# length counter, which no CPU path changes, and run natively in build.yml.
-SKIP = ["--skip", "large_digest"]
-# And the differential tests of SLH-DSA's small-signature sets, which took
-# 1186 of the differential tests' 1413 seconds under Diamond Rapids on a Zen 3
+# Every model skips the differential tests of SLH-DSA's small-signature sets,
+# which took 1186 of the differential tests' 1413 seconds under Diamond Rapids on a Zen 3
 # host, mostly RustCrypto and fips205 signing as oracles. The fast sets run
 # the same hash kernels, `mid::slhdsa`'s ACVP tests check every set's
 # signatures byte for byte on each model, and these run natively in every
 # merge queue build.
+SKIP = []
 for _hash in ["sha2", "shake"]:
     for _bits in [128, 192, 256]:
         SKIP += ["--skip", f"slh_dsa_{_hash}_{_bits}s::sign_verify"]
@@ -134,12 +135,10 @@ MODELS = [
     # Ice Lake and Tiger Lake select the same paths.
     ("Ice Lake server", "icx", _AVX512 + ["MCDT"]),
     # Granite Rapids also runs HMAC-SHA384's and HMAC-SHA512's AVX-512 FP16
-    # key setup. Sapphire and Emerald Rapids select the same paths.
+    # key setup. Sapphire, Emerald, and Diamond Rapids select the same paths.
+    # Diamond Rapids also has the SHA512 instructions, which rind does not run.
     ("Granite Rapids", "gnr", _AVX512 + ["FP16_VG_HMAC", "MCDT"]),
-    # Diamond Rapids selects Granite Rapids' paths. It also has the SHA512
-    # instructions, which rind does not run.
-    ("Diamond Rapids", "dmr", _AVX512 + ["FP16_VG_HMAC", "MCDT"]),
-    # Nova Lake runs Diamond Rapids' paths without the guard, as it reports
+    # Nova Lake runs Granite Rapids' paths without the guard, as it reports
     # `MCDT_NO`.
     ("Nova Lake", "nvl", _AVX512 + ["FP16_VG_HMAC"]),
 ]
@@ -191,8 +190,8 @@ def build():
     # they reach, the unit tests check on every model.
     # Some assembly runs only on these CPU models. Check its ABI there.
     out = subprocess.run(
-        ["sh/abi-check.sh", "x86_64-unknown-linux-gnu", "cargo", "test", "--release", "--workspace"]
-        + ["--locked", "--no-run", "--message-format=json-render-diagnostics"],
+        ["sh/abi-check.sh", "x86_64-unknown-linux-gnu", "cargo", "test", "--release"]
+        + ["-p", "rind", "-p", "rind-tests", "--locked", "--no-run", "--message-format=json-render-diagnostics"],
         stdout=subprocess.PIPE,
         check=True,
         encoding="utf-8",
@@ -308,18 +307,7 @@ elif mode == "markdown-table":
 elif mode == "matrix":
     if sys.argv[2:]:
         sys.exit("usage: admin/x86-cpu matrix")
-    # These models have AVX-512 VL, so SLH-DSA uses eight-way Keccak.
-    # On EPYC 7763 SDE emulates it: SHAKE signing alone took 29 minutes
-    # of the library binary's 39. Give it a parallel job on the same build.
-    shake = "mid::slhdsa::tests::acvp_sig_gen::shake_"
-    matrix = []
-    for name, sde, _ in MODELS:
-        args = ""
-        if sde in ("skx", "cnl", "icx", "gnr", "dmr", "nvl"):
-            matrix.append(dict(model=f"{name}, SLH-DSA SHAKE signing", sde=sde, args=shake))
-            args = f"--skip {shake}"
-        matrix.append(dict(model=name, sde=sde, args=args))
-    print(json.dumps(matrix))
+    print(json.dumps([dict(model=name, sde=sde) for name, sde, _ in MODELS]))
 elif mode == "archive":
     tests = build()
     with tarfile.open(ARCHIVE, "w") as tar:
@@ -336,7 +324,12 @@ elif mode == "test":
         tar.extractall(filter="tar")
     # The binaries hold their CARGO_MANIFEST_DIR as an absolute path, which
     # holds because x86-cpu.yml's jobs check out to the same path.
-    failed = [exe for exe, package in tests() if not run(model, exe, package, args, sys.stdout)]
+    failed = []
+    for exe, package in tests():
+        split = package == "rind" and not args
+        for run_args in [["--skip", SHAKE_SIGNING], [SHAKE_SIGNING]] if split else [args]:
+            if not run(model, exe, package, run_args, sys.stdout):
+                failed.append(exe)
     if failed:
         sys.exit("Failed: " + " ".join(failed))
 else:

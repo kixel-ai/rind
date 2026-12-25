@@ -81,10 +81,25 @@ rind-rustls = ["rind-tests/tests/freed/"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
 
-# Instrument assembly calls in the library linked by the integration tests
-# as well as in the unit-test build. The rest of the suites are cache inputs.
+# rind's unit tests with its assembly calls instrumented. They reach every call
+# site that rind-tests does, which abi-check-extended runs too, every night.
 [tests.abi-check]
 tier = "pr"
+cpu_features = true
+paths = [
+  "rind/src/low/x86_64/", "rind/src/low/aarch64/", "rind/src/low/arm/",
+  "rind/src/low/abi*.rs", "rind/src/low/abi/", "rind/src/low/mod.rs",
+  "rind/src/low/macros.rs", "rind/src/lib.rs", "rind-low/",
+  "admin/parse-asm/", "sh/abi-check.sh", "rind/build.rs",
+  "rind/Cargo.toml", "Cargo.toml", "Cargo.lock",
+  "flake.nix", "flake.lock",
+]
+inputs = ["rind/src/", "thirdparty/", "clippy.toml", ".config/nextest.toml"]
+run = "sh/dispatch.sh task abi-check"
+
+# A task of its own, since Quest would take abi-check's pass for the rest too.
+[tests.abi-check-extended]
+tier = "nightly"
 cpu_features = true
 paths = [
   "rind/src/low/x86_64/", "rind/src/low/aarch64/", "rind/src/low/arm/",
@@ -95,7 +110,7 @@ paths = [
   "flake.nix", "flake.lock",
 ]
 inputs = ["rind/src/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml"]
-run = "sh/dispatch.sh task abi-check"
+run = "sh/dispatch.sh task abi-check-extended"
 
 # admin/test-scope.toml's map against the tests nextest lists: on a change to
 # the map, its script, or a test, and (sh/ci.sh) one adding or deleting a file
@@ -280,6 +295,7 @@ paths = [
   "proofs/Rind/*/Axioms.lean", "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean",
   "admin/bench-report", "admin/bench-report-test", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/hol-replays-test", "admin/apple-bytes", "admin/apple-bytes-test",
   "admin/hol-axioms", "admin/hol-axioms*.toml", "admin/import-vg", "admin/lean-copies", "admin/lean_*.py", "admin/prove-bytes", "admin/wrapper-abi/manifest.py",
+  ".github/workflows/bench.yml",
 ]
 run = "sh/dispatch.sh task bench-test"
 
