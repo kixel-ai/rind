@@ -648,11 +648,15 @@ pub mod argon2 {
 /// let key = Key::new(&AES_128_GCM, &[0x42; 16]).unwrap();
 ///
 /// let mut in_out = b"hello".to_vec();
-/// let nonce = || Nonce::assume_unique_for_key([0; 12]);
-/// key.seal_in_place_append_tag(nonce(), b"header", &mut in_out)
+/// // The IV comes from the key exchange, and each message takes the next number.
+/// let iv = [0x24; 12];
+/// let sequence = 0;
+/// key.seal_in_place_append_tag(Nonce::from_sequence(&iv, sequence), b"header", &mut in_out)
 ///     .unwrap();
 ///
-/// let plaintext = key.open_in_place(nonce(), b"header", &mut in_out).unwrap();
+/// let plaintext = key
+///     .open_in_place(Nonce::from_sequence(&iv, sequence), b"header", &mut in_out)
+///     .unwrap();
 /// assert_eq!(plaintext, b"hello");
 /// ```
 pub mod aead;

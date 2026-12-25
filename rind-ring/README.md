@@ -5,8 +5,14 @@
 [![Documentation](https://img.shields.io/docsrs/rind-ring)](https://docs.rs/rind-ring/)
 
 This crate offers [ring](https://github.com/briansmith/ring) 0.17's API, name for name, backed by [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
-A crate on ring swaps it in by renaming its dependency, with no code
-changes:
+
+Pick the change that fits:
+
+- **One crate that calls ring**: rename its dependency, as below.
+- **A binary whose dependencies use ring too**: [patch the whole tree](#patch-a-whole-tree).
+- **A library that must keep ring**: [offer rind as a feature](#offer-it-as-a-feature).
+
+The rename needs no code changes:
 
 ```toml
 [dependencies]
@@ -18,6 +24,8 @@ errors' `std::error::Error` impls, and `wasm32_unknown_unknown_js` the
 browser's random source (see [WebAssembly](#webassembly)); the rest change
 nothing. Like ring, it builds without `std`, but always needs a global
 allocator, as rind does, even without `alloc`.
+
+## Patch a whole tree
 
 The rename reaches only the crate that makes it. A binary moves every crate
 in its tree on ring 0.17 to rind, including dependencies that name ring such
@@ -35,10 +43,36 @@ its own, which re-exports rind-ring and accepts every ring feature.
 crates.io has the name, so that crate is never published. Its version, 0.17.999, meets every ring
 0.17 requirement. Where the patch is not used, such as for an exact
 requirement like `=0.17.14` or before the lockfile is updated, Cargo builds
-crates.io's ring and only warns, so check that `cargo tree -i ring` prints
-`ring v0.17.999` from rind-patch alone. A dependency on ring 0.16 or
-older keeps it, and a library cannot patch for the binaries that use it,
-since Cargo applies a patch only in the workspace that declares it.
+crates.io's ring and only warns, so check that
+`cargo tree --target all -e normal,build -i ring` prints `ring v0.17.999` from
+rind-patch alone. A dependency on ring 0.16 or older keeps it.
+
+## Offer it as a feature
+
+A library cannot patch for the binaries that use it, since Cargo applies a
+patch only in the workspace that declares it. One that must keep ring can
+offer rind as a feature that is off by default, and make ring one that is on:
+
+```toml
+[dependencies]
+ring = { version = "0.17", optional = true }
+rind-ring = { version = "0.17", optional = true }
+
+[features]
+default = ["ring"]
+ring = ["dep:ring"]
+rind = ["dep:rind-ring"]
+```
+
+Then one line at the crate's root points every `ring::` path at rind,
+for a build with `default-features = false` and `rind`:
+
+```rust,ignore
+#[cfg(feature = "rind")]
+extern crate rind_ring as ring;
+```
+
+## Panics
 
 rind-ring panics wherever ring panics, such as `pbkdf2::derive` on an
 output over (2^32 - 1) hash outputs, so its signatures match ring's

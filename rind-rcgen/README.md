@@ -23,12 +23,12 @@ and leaves its key identifiers empty unless `key_identifier_method` is set.
 ```rust
 use rind_rcgen::KeyPair;
 
-let key = KeyPair::generate()?;
+let key = KeyPair::generate().unwrap();
 
-let mut params = rcgen::CertificateParams::new(["localhost".to_string()])?;
+let mut params = rcgen::CertificateParams::new(["localhost".to_string()]).unwrap();
 params.serial_number = Some(rcgen::SerialNumber::from(1));
 
-let cert = params.self_signed(&key)?;
+let cert = params.self_signed(&key).unwrap();
 let key = key.serialize_der();
 ```
 

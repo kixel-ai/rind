@@ -538,7 +538,7 @@ paths = [
   "flake.nix",
   "flake.lock",
 ]
-inputs = ["rind/src/", "rind/README.md", "rind-aws-lc-rs/README.md", "rind/build.rs", "thirdparty/", "clippy.toml"]
+inputs = ["rind/src/", "rind/README.md", "rind-*/README.md", "rind/build.rs", "thirdparty/", "clippy.toml"]
 cache = true
 run = "sh/dispatch.sh task wasm"
 
@@ -556,7 +556,7 @@ paths = [
   "flake.nix",
   "flake.lock",
 ]
-inputs = ["rind/src/", "rind/README.md", "rind-aws-lc-rs/README.md", "rind/build.rs", "thirdparty/", "clippy.toml"]
+inputs = ["rind/src/", "rind/README.md", "rind-*/README.md", "rind/build.rs", "thirdparty/", "clippy.toml"]
 cache = true
 run = "sh/dispatch.sh task nostd"
 
@@ -564,7 +564,7 @@ run = "sh/dispatch.sh task nostd"
 # adapter's own where its upstream needs a newer Rust.
 [tests.msrv]
 tier = "nightly"
-paths = ["rind*/**/src/", "rind*/**/build.rs", "rind*/Cargo.toml", "rind*/**/Cargo.toml", "rind/README.md", "rind-aws-lc-rs/README.md", "admin/loom/", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
+paths = ["rind*/**/src/", "rind*/**/build.rs", "rind*/Cargo.toml", "rind*/**/Cargo.toml", "rind/README.md", "rind-*/README.md", "admin/loom/", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
 cache = true
 run = "sh/dispatch.sh task msrv"
 

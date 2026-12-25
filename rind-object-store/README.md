@@ -12,19 +12,21 @@ Build object_store with its `aws-base`, `azure-base`, or `gcp-base` features rat
 ```toml
 [dependencies]
 object_store = { version = "0.14", default-features = false, features = ["gcp-base", "reqwest"] }
-reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rind-object-store = "0.14"
+rind-rustls = "0.23"
 ```
 
-The `-base` features bring no HTTP transport: `reqwest` supplies one, and its `native-tls` feature keeps it off aws-lc-rs.
+The `-base` features bring no HTTP transport: `reqwest` supplies one, and its `rustls-no-provider` feature takes TLS from [rind-rustls](https://github.com/kixel-ai/rind/tree/main/rind-rustls) rather than aws-lc-rs.
 
-Then hand the provider to each store's builder:
+Then install rind-rustls's provider once at startup, `rind_rustls::default_provider().install_default().unwrap()`, and hand this crate's to each store's builder:
 
 ```rust,no_run
 let store = object_store::gcp::GoogleCloudStorageBuilder::new()
     .with_bucket_name("bucket")
     .with_crypto_provider(rind_object_store::default_provider())
-    .build()?;
+    .build()
+    .unwrap();
 ```
 
 ## What rind cannot back

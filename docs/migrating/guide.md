@@ -9,6 +9,8 @@ patches it in for every crate in its tree on ring 0.17. A crate on aws-lc-rs
 renames [rind-aws-lc-rs](#rind-aws-lc-rs) to `aws-lc-rs` the same way, or a
 binary patches it throughout its tree on aws-lc-rs 1.x.
 
+It describes `main`, which may name items the newest release lacks; [docs.rs](https://docs.rs/rind/) and the [adapters' pages](https://rind.kixel.me/from) describe the releases.
+
 ## Across the API
 
 | aws-lc-rs | rind |
@@ -609,7 +611,7 @@ install ring's if nothing is installed first.
 | jsonrpsee 0.26 | `tls` enables and installs ring | **Patch** |
 | pingora 0.9 | pingora-rustls depends on ring | **Patch**: `rustls` |
 | tiny_http 0.12 | `ssl-rustls` is rustls 0.20 | Unsupported over TLS |
-| webpki 0.22 | calls ring's `io` DER reader, which rind-ring leaves out | Unsupported: legacy; move to rustls 0.23 and rustls-webpki |
+| webpki 0.22.3, 0.22.4 | ring 0.17, whose `io` DER reader it also calls | **Patch**, on which 0.22.4 verified ECDSA P-256 and RSA signatures on 2026-12-25. Unmaintained: prefer rustls 0.23 and rustls-webpki. 0.22.2 and older need ring 0.16 and are unsupported |
 | sct 0.7 | ring, unconditionally | **Patch** |
 
 ### QUIC, WebRTC, and peer-to-peer
@@ -627,7 +629,7 @@ install ring's if nothing is installed first.
 | webrtc 0.21 (rtc 0.21) | default `crypto-ring`, or `crypto-aws-lc-rs` | **Patch**: the default `crypto-ring` |
 | webrtc-dtls 0.12, stun 0.17, turn 0.17 | ring, unconditionally | **Patch** |
 | libp2p-tls 0.7, libp2p-quic 0.14, libp2p-noise 0.47 | aws-lc-rs and ring, unconditionally | **Patch**: both the ring and aws-lc-rs patches. With rustls's `tls12` enabled, see the [release limit](#rind-aws-lc-rs). |
-| snow 0.10 | opt-in `ring-resolver` | **Pure Rust** by default. Adapter through `CryptoResolver`, once rind loads static X25519 keys |
+| snow 0.10 | opt-in `ring-resolver` | **Pure Rust** by default. Adapter through `CryptoResolver`, for suites without BLAKE2, which rind's API lacks |
 | boringtun 0.7 | ring's ChaCha20-Poly1305 and constant-time comparison | **Patch** |
 
 ### DNS
@@ -684,7 +686,7 @@ Nor are these worth a crate:
 
 - **AWS SDK**: the adapter would be a whole HTTP client; stabilizing
   `CryptoMode::Custom` upstream needs none.
-- **snow**: its default backend is already pure Rust, and rind cannot yet
-  load a static X25519 key or hash with BLAKE2.
+- **snow**: its default backend is already pure Rust, and rind's API has no
+  BLAKE2, which Noise's suites may hash with.
 - **poem** and **jwtk**: each is a few lines of the caller's code over
   tokio-rustls or rind's signatures.
