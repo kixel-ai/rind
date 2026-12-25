@@ -741,6 +741,7 @@ UNCHECKED = {
     },
     ("x86_64", "bn_mulx4x_mont"): "Apple's copy includes an attribution string after the return. The RSA rows use Karatsuba",
     ("x86_64", "chacha20_ctr32_ssse3_4x"): "Apple omits the 32-byte entry alignment, so padding can move. Only the Linux row covers this path",
+    ("x86_64", "sha1_block_data_order_ssse3"): "It aligns its loops to 16 bytes, so padding can move. No row covers x86_64's SHA-1",
 }
 
 
