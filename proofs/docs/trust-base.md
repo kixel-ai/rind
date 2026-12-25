@@ -197,8 +197,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   routines, and constant-time theorems over VG's programs and rind's, read these
   models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak and
-  SHA-256, and aarch64's P-521 select, AES instructions, eight-way AES-192-GCM
-  kernels, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and Argon2
+  SHA-256, and aarch64's P-521 select, AES instructions, one-pass AES-GCM,
+  eight-way AES-192-GCM kernels, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and Argon2
   compressors, and both targets' mixed additions and 16-byte
   comparison, one rule per target for how Rust enters assembly, what it relies on
   afterwards and how it reads the result:
@@ -240,7 +240,9 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   regions at entry. `admin/prove lean` checks the Rust quotes and the
   calls' ABI and symbols against the callees' signatures.
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
-  its ABI register and wrapper argument to the Lean generator. For x86_64 aws-lc P-256
+  its ABI register and wrapper argument to the Lean generator. It also checks, by
+  name and not in Lean, that only `new` makes the `VpaesKey` that aarch64's AES,
+  AES-GCM and HPKE theorems speak of. For x86_64 aws-lc P-256
   it checks that both RDI and RSI receive the mutable Jacobian pointer
   and RDX receives the affine pointer. The statement
   for `bn_mulx4x_mont` takes `LinuxBuild`. For the remaining

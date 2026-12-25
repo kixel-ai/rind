@@ -156,19 +156,27 @@
   trace. The model's helper calls allow linker veneers to clobber x16, x17 and
   flags, but `aapcs64_call.vpaes` covers only BLs that go straight to their
   helper. The count lives in x12, which the importer checks no helper uses.
+  Of the memory a call reads, only the round count that key setup stores in the
+  key is public.
 
 - Aeneas translates the VPAES key constructors, block calls, CTR32 and
   CBC, and the NEON GHASH table and fold. `Aes/AssemblyExternal.lean`
-  leaves their eight raw-pointer adapters opaque, and PMULL GHASH's two.
-  `VpaesBinding.lean` quotes VPAES's six and the key layouts, and
-  binds each call's arguments to its assembly entry state under the `aapcs64_call.vpaes`
-  axiom, which reads runs on Arm's Sail model and whose
-  buffers stay below Rust's object bound of 2^63 bytes. The four GHASH calls are
-  generated `AssemblyLinked` entries over the release build's words, and
-  `GhashCall.lean` turns the rule's bytes into the blocks and pairs their proofs
-  read. `VpaesFfi.lean` proves that the
+  leaves VPAES's seven raw-pointer adapters opaque, and each GHASH's two. All
+  eleven calls are generated `AssemblyLinked` entries over the release build's
+  words, whose buffers stay below Rust's object bound of 2^63 bytes. VPAES's
+  entries take a key as its `repr(C)` fields in order, and hold for the key
+  lengths and round counts that the adapters' `# Safety` sections allow.
+  `GhashCall.lean` turns the rule's bytes into the blocks and pairs GHASH's
+  proofs read, and `VpaesFfi.lean` proves that the
   constructors pass the correct bit count and accept the return code, and
-  the block, CTR, CBC and GHASH results. `GhashDispatch.lean` proves the
+  the block, CTR, CBC and GHASH results.
+  `VpaesKeyIs.lean` says which AES key a `VpaesKey` holds by the Rust that made
+  it: some key of that length for which `VpaesKey::new` returns it. So a theorem
+  about AES, AES-GCM or HPKE states neither aws-lc's schedule layout nor the
+  models it is written in. `VpaesFfi.lean` proves that such a key holds the
+  schedule the routines read (`KeyIs.holds`) and that every AES key has one
+  (`KeyIs.exists`). `admin/assembly-wrapper-bindings` checks that no other
+  Rust that names the types makes one. `GhashDispatch.lean` proves the
   zero-padded tail. The assembly proofs cover Linux objects. Apple's
   release targets enable crypto at compile time and omit the software key
   setup and scalar SHA-256.
@@ -237,9 +245,9 @@
   `AesGcmShortBlocks.lean` and `AesGcmShortPartial.lean` prove the whole
   blocks and the last partial one keep it. `constant_time` proves that the
   branches and addresses depend only on the pointers and the two lengths.
-  `AesGcmShortSail.lean` lifts both to Arm's Sail model, whose runs
-  `aapcs64_call.aesgcmshort` reads over `AesGcmShortBinding.lean`'s quoted
-  adapters.
+  `AesGcmShortSail.lean` lifts both to our Lean model, generated from Sail's Arm
+  specification, and `AesGcmShort.lean` proves the wrappers' contract from them
+  through `aapcs64_call.aesgcmshort`, over the release build's words.
 
 - `Rind/Aarch64/ChaCha20Poly1305Asm.lean`: `seal_constant_time` and
   `open_constant_time`, that rind's copy of aws-lc's NEON ChaCha20-Poly1305

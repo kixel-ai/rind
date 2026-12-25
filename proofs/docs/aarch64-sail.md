@@ -220,6 +220,8 @@ from `LoadedCalls`, which holds the function and each one it reaches at its
 symbol, with every BL encoding its callee's address (`vpaesScheduleCoreDirect`,
 `vpaesSetKeyDirect`, `vpaesModeDirect` and `vpaesEmptyDirect` in
 [VpaesCallsSail.lean](../Rind/Aarch64/VpaesCallsSail.lean), and `block_direct`).
+All but the core's also give back the caller's DIT, which `dit.kept` in
+[Dit.lean](../Rind/Aarch64/Dit.lean) proves of a program that never writes it.
 The run fetches the image's words, which the routine's stores must leave
 unchanged.
 
@@ -371,19 +373,19 @@ correctness and constant-time theorems. An inline block has no RET, so
 `SailBlock` ends at the word after it (`blockExit`). `sailFunction` and
 `sailBlock` restate a model theorem over those relations with its leakage claim
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
-AArch64 routine it binds. The `aapcs64_call` rules for the
-one-pass short AES-GCM routines and ChaCha20-Poly1305 read these runs, and the generated `ct_compare_bytes` axiom
-comes from them.
+AArch64 routine it binds. The `aapcs64_call` rule for ChaCha20-Poly1305 reads
+these runs, and the generated `ct_compare_bytes` axiom comes from them.
 
 ### Calls over release words
 
 The rules for the AES instructions' blocks, key schedules, CTR and CBC, Argon2's
 compressors, the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
 comb row select, ML-DSA's inner products, RSA's Montgomery product and
-`R² mod n`, the eight-way AES-192-GCM kernels, both GHASHes, SHA-1 and SHA-256
-name neither RindIsa nor VG. Such a call is `CallDesc.call`, `CallDesc.callUsize`
-for the comparison, which returns a register, or `CallDesc.callWith` for the
-AES-192-GCM kernels and `R² mod n`. Its trusted statement is:
+`R² mod n`, one-pass AES-GCM, the eight-way AES-192-GCM kernels, both GHASHes,
+SHA-1 and SHA-256 name neither RindIsa nor VG. Such a call is `CallDesc.call`,
+`CallDesc.callUsize` for the comparison, which returns a register, or
+`CallDesc.callWith` for both kinds of AES-GCM and `R² mod n`. Its trusted
+statement is:
 
 - the Rust computation and its `CallDesc`, which `admin/assembly-wrapper-bindings`
   writes from the Rust;
@@ -395,8 +397,9 @@ AES-192-GCM kernels and `R² mod n`. Its trusted statement is:
   must keep and how Rust reads the result, over the arguments and buffers of
   [CallDesc.lean](../Rind/CallDesc.lean) and [CallBuffers.lean](../Rind/CallBuffers.lean);
 - for `callWith`, [Aapcs64Result.lean](../Rind/Aarch64/Aapcs64Result.lean), which
-  adds an integer the code returns, a buffer that Rust drops, as `R² mod n`'s
-  scratch, and a pointer that Rust passes twice, as the kernels' blocks. The
+  adds an integer the code returns, as one-pass AES-GCM's tag, a buffer that Rust
+  drops, as `R² mod n`'s scratch, and a pointer that Rust passes twice, as the
+  kernels' blocks. The
   integer has the width that the routine's Rust declaration gives it, so no rule
   can read the bits AAPCS64 leaves unspecified.
 
@@ -430,15 +433,12 @@ within ADRP's reach, and that every exit state reads back as a Rust result.
 
 A function that calls others may leave a callee's return address below the
 stack pointer, as VPAES key setup does, so its exit state depends on where the
-image puts it. `CallsRun` in
-[SailMachineLayout.lean](../Rind/Aarch64/SailMachineLayout.lean) therefore runs
-from a state that holds the image and the machine beside the RindIsa state that
-describes them. `aapcs64_call.vpaes` reads it for key setup, both one-block
-wrappers, CTR and CBC, including zero-count calls.
-[VpaesWitness.lean](../Rind/Aarch64/VpaesWitness.lean) links the six callers and
-their helpers into one image and proves that every call the rule admits has an
-entry state there and a readback. `blockLayout` checks each wrapper's emitted
-calls, helper bodies and return.
+image puts it. The rule over release words already runs from a machine and its
+image, and its `Code` lists the words of each callee.
+[Aapcs64CallsProof.lean](../Rind/Aarch64/Aapcs64CallsProof.lean) proves such a
+call: `Built` has the kernel compare the proof's program and every function it
+reaches with those words, `Sound.sailCalls` then turns the rule into the contract
+the routine's proof meets, and `calls_constant_time` carries its leakage.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin
