@@ -52,6 +52,12 @@ proofs/Rind/*/Curves/Types.lean
 proofs/Rind/*/Curves/Funs.lean
 proofs/Rind/Aarch64/Curves/TypesExternal.lean
 proofs/Rind/Aarch64/Curves/FunsExternal.lean
+proofs/Rind/*/XWing/Types.lean
+proofs/Rind/*/XWing/Funs.lean
+proofs/Rind/Aarch64/XWing/TypesExternal.lean
+proofs/Rind/Aarch64/XWing/FunsExternal.lean
+proofs/Rind/Portable/XWing/TypesExternal.lean
+proofs/Rind/Portable/XWing/FunsExternal.lean
 proofs/Rind/Aarch64/RsaPublic.lean
 proofs/Rind/Aarch64/RsaWindow.lean
 proofs/Rind/Aarch64/RsaBytes.lean
@@ -237,7 +243,6 @@ proofs/Rind/Aarch64/SlhDsaXmss.lean
 proofs/Rind/Aarch64/SlhDsaSign.lean
 proofs/Rind/Aarch64/SlhDsaKeys.lean
 proofs/Rind/Aarch64/SlhDsaWitnesses.lean
-proofs/Rind/Portable/KemModel.lean
 proofs/Rind/Portable/MlKemCoding.lean
 proofs/Rind/Portable/MlKemCbd.lean
 proofs/Rind/Portable/MlKemTail.lean
@@ -255,7 +260,6 @@ proofs/Rind/Portable/MlKemKem.lean
 proofs/Rind/Portable/MlKemDecapKey.lean
 proofs/Rind/Portable/MlKemApi.lean
 proofs/Rind/Portable/MlKemApiWitnesses.lean
-proofs/Rind/Portable/XWingModel.lean
 proofs/Rind/Portable/XWing.lean
 proofs/Rind/Portable/XWingApi.lean
 proofs/Rind/Portable/Dispatch.lean
@@ -421,7 +425,6 @@ proofs/Rind/Aarch64/MlKemTail.lean
 proofs/Rind/Aarch64/AeadDispatch.lean
 proofs/Rind/Aarch64/AeadVec.lean
 proofs/Rind/Aarch64/ChaCha20Poly1305Api.lean
-proofs/Rind/Aarch64/XWingModel.lean
 proofs/Rind/Aarch64/XWing.lean
 proofs/Rind/Aarch64/XWingWitnesses.lean
 proofs/Rind/Aarch64/Sha256Witnesses.lean
@@ -431,7 +434,6 @@ proofs/Rind/Aarch64/KwWitnesses.lean
 proofs/Rind/Aarch64/ChaChaApiWitnesses.lean
 proofs/Rind/Aarch64/EcdsaPublicWitnesses.lean
 proofs/Rind/Aarch64/XWingApi.lean
-proofs/Rind/Aarch64/KemModel.lean
 proofs/Rind/Aarch64/MlKemPoly.lean
 proofs/Rind/Aarch64/MlKemPke.lean
 proofs/Rind/Aarch64/MlKemEncrypt.lean
@@ -560,7 +562,6 @@ proofs/Rind/Armv7/MlKem/FunsExternal.lean
 proofs/Rind/Armv7/MlKemRoutines.lean
 proofs/Rind/Armv7/MlKemLayout.lean
 proofs/Rind/Armv7/MlKem.lean
-proofs/Rind/Armv7/KemModel.lean
 proofs/Rind/Armv7/MlKemCoding.lean
 proofs/Rind/Armv7/MlKemCbd.lean
 proofs/Rind/Armv7/MlKemTail.lean

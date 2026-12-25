@@ -258,12 +258,6 @@ impl Ciphertext {
     }
 }
 
-impl fmt::Debug for Ciphertext {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("Ciphertext").field(&self.bytes).finish()
-    }
-}
-
 impl AsRef<[u8]> for Ciphertext {
     fn as_ref(&self) -> &[u8] {
         &self.bytes
