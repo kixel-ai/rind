@@ -81,10 +81,10 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 
 **Remains**
 
-No published aarch64 theorem names an older model any more. Those that still name
-our own modules name only `ArmPilot`'s machine, which is `EL0`, `Step` and the
-decoder and instructions generated from Sail, through the calling rules they rest
-on. https://github.com/kixel-ai/rind/issues/2689 is to prove that machine equal to
+No published aarch64 theorem names an older model any more. Of our machine models,
+they name only four `ArmPilot` modules, through the calling rules they rest on: the
+decoder and instructions generated from Sail, and the hand-written `EL0` and `Step`.
+https://github.com/kixel-ai/rind/issues/2689 is to prove that machine equal to
 Arm's specification. `compare`, `mldsa` and `mixadd` are to leave it for
 s2n-bignum's HOL Light model instead, which the maintainer
 [allowed on 2026-12-24](https://github.com/kixel-ai/rind/issues/2689#issuecomment-8044268934).
