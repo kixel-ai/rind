@@ -4,7 +4,6 @@
 
 Hand models that compute on data, in modules whose other definitions do not. Each keeps every theorem stated over it, or over a copy `admin/prove` makes of it, at `?`, whatever is signed. `admin/lean_foundations.py` lists whole files of them as `NON_TRIVIAL_HAND_MODELS`:
 
-- [`Rind.Aarch64.Aes.FunsExternal:rind.aarch64.aes.low.aarch64.aes_gcm_vg.VgKey.make`](../Rind/Aarch64/Aes/FunsExternal.lean): a GCM key's round keys and hash key, laid out for the routine
 - [`Rind.Argon2.FunsExternal:rind.argon2.low.argon2Xor`](../Rind/Argon2/FunsExternal.lean): the XOR of a block into its destination
 - [`Rind.Argon2.FunsExternal:rind.argon2.low.generic.argon2.Argon2Memory.block`](../Rind/Argon2/FunsExternal.lean): a block's load from the memory
 - [`Rind.Argon2.FunsExternal:rind.argon2.low.generic.argon2.Argon2Memory.compress`](../Rind/Argon2/FunsExternal.lean): the memory's compression step, in place
@@ -16,8 +15,6 @@ Hand models that compute on data, in modules whose other definitions do not. Eac
 - [`Rind.Argon2.FunsExternal:rind.argon2.low.generic.zeroise.zeroise`](../Rind/Argon2/FunsExternal.lean): the wipe of a buffer
 - [`Rind.Argon2.Wipe:rind.argon2.wipe`](../Rind/Argon2/Wipe.lean): the assembly's wipe loop
 - [`Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make`](../Rind/X86_64/Aes/FunsExternal.lean): a GCM key's round keys and hash key, laid out for the routine
-- [`Rind.X86_64.MlKem.AssemblyExternal:rind.x86_64.low.x86_64.mlkem_sample_poly_ntt_8x.load`](../Rind/X86_64/MlKem/AssemblyExternal.lean): a 512-bit vector load
-- [`Rind.X86_64.MlKem.AssemblyExternal:rind.x86_64.low.x86_64.mlkem_sample_poly_ntt_8x.store_low`](../Rind/X86_64/MlKem/AssemblyExternal.lean): a store of half a coefficient vector
 - [`Rind.X86_64.Rsa.AssemblyExternal:rind.x86_64.low.posint.PosInt.mod_inverse`](../Rind/X86_64/Rsa/AssemblyExternal.lean): an inverse, zero past its own words
 
 Whole files:

@@ -45,6 +45,17 @@ fn mac(key: &[u8; 32], input: &[u8], piece: usize, kernel: &Option<Kernel>) -> [
     ct::into_public(stream.finish())
 }
 
+/// The tag of `prefix`, 1 to 16 bytes, then `piece`, through the AVX2 update
+/// on any CPU with AVX2, where `Unbounded` may pick IFMA's.
+fn mac_avx2(avx2: HaveAvx2, key: &[u8; 32], prefix: &[u8], piece: &[u8]) -> [u8; 16] {
+    let mut stream = Unbounded::new(key);
+    stream.add_bytes(prefix);
+    stream
+        .poly
+        .add_bytes_by(piece, |h, r, blocks| update_avx2(avx2, h, r, 16, blocks));
+    stream.finish()
+}
+
 fn reference(key: &[u8; 32], input: &[u8]) -> [u8; 16] {
     let mut reference = Poly1305::new(key);
     reference.add_bytes(input);
@@ -149,6 +160,27 @@ fn ones_carry_far() {
     }
 }
 
+// The stream `ct_binsec_poly1305_vg` checks, at each of its lengths.
+#[test]
+fn avx2_matches_26_bit_limbs() {
+    let Some(avx2) = HaveAvx2::check() else {
+        return;
+    };
+    let mut key = core::array::from_fn(|i| (i as u8).wrapping_mul(29).wrapping_add(7));
+    let mut message: [u8; 3 + VG_FROM + 31] = core::array::from_fn(|i| i as u8);
+    ct::secret_slice(&mut key);
+    ct::secret_slice(&mut message);
+    for tail in 0..=31 {
+        let input = &message[..3 + VG_FROM + tail];
+        let (prefix, piece) = input.split_at(3);
+        assert_eq!(
+            ct::into_public(mac_avx2(avx2, &key, prefix, piece)),
+            reference(&key, input),
+            "{tail}"
+        );
+    }
+}
+
 // VG's AVX-512 IFMA update, which valgrind cannot run, through `Unbounded`
 // with a secret key and message, for `admin/ct-sde`: a buffered prefix, a
 // long piece that it hands to VG after topping up the block, and a tail.
@@ -192,11 +224,6 @@ fn ct_binsec_poly1305_vg() {
         stream.add_bytes(piece);
         core::hint::black_box(stream.finish());
 
-        let mut stream = Unbounded::new(&key);
-        stream.add_bytes(prefix);
-        stream
-            .poly
-            .add_bytes_by(piece, |h, r, blocks| update_avx2(avx2, h, r, 16, blocks));
-        core::hint::black_box(stream.finish());
+        core::hint::black_box(mac_avx2(avx2, &key, prefix, piece));
     });
 }

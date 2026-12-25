@@ -11,10 +11,13 @@
   and `Tagged.lean` by the value's tags,
   `Aarch64.lean` and `X86_64.lean` are the two machines (`{Aarch64,X86_64}Ops.lean`
   step Sail's and Kraken's instructions, `X86_64Zero.lean` proves both wipes on
-  Kraken), `{Aarch64,X86_64}Code.lean` hold the release code and each entry's
+  Kraken), `{Aarch64,X86_64}Listing.lean` are the release code, which
+  `just prove drop-listings` writes, `{Aarch64,X86_64}Entries.lean` each entry and
+  what its value is, `{Aarch64,X86_64}Code.lean` have each entry's
   theorem, `{Aarch64,X86_64}Tagged.lean` those of an HPKE private key and a
   `rind::KeyPair`, and `{Heap,Aarch64,X86_64}Witness.lean` meet their premises.
-  `DropCheck.lean` compares the code and its jump tables with the release ELF.
+  `DropCheck.lean` compares the code and its jump tables with the release ELF, and
+  `DropPaths.lean` finds the certificates of new code.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
@@ -75,8 +78,7 @@
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
   The AWS and Vale docstrings quote [pinned upstream excerpts](../upstream-statements/README.md).
 - `Rind/X86_64/Simd.lean`: models of the x86_64 intrinsics rind's AES,
-  AES-GCM setup, partial blocks, by-8 and by-16 kernels,
-  and eight-way ML-KEM sampler call;
+  AES-GCM setup, partial blocks, and by-8 and by-16 kernels call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   by-8 AES-GCM and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas
@@ -274,7 +276,7 @@
   `Rind/X86_64/MlKemTail.lean`, on all three targets: `tail_case` and the
   sampling inputs' layout; `Rind/X86_64/MlKemSample.lean`: rind's matrix
   sampling and `Decoded::new`; `Rind/X86_64/MlKemSample8x.lean`:
-  ML-KEM-1024's eight-way AVX-512 matrix sampling;
+  ML-KEM-1024's matrix, eight polynomials at a time;
   `Rind/X86_64/MlKemKeygen.lean`: K-PKE key generation;
   `Rind/X86_64/MlKemKeygenRow.lean`: the lanes of x86_64's and aarch64's
   interleaved key generation;
