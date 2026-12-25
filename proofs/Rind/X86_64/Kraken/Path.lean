@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.Kraken.Observed
+public import Rind.X86_64.Kraken.Keeps
 public import Rind.X86_64.Kraken.Translate
 public import Kraken.X64.OmniSemantics
 
@@ -12,22 +13,24 @@ trace is what the observer sees of each step.
 @[expose] public section
 namespace Rind.X86_64.Ground
 
-def relative (disp : Int64) : AddrExpr := ⟨some .rip, none, .int64 disp⟩
+/-- The operand `disp(%rip)`. A label's displacement is an expression that
+Kraken evaluates where the instruction is. -/
+def relative (disp : ConstExpr) : AddrExpr := ⟨some .rip, none, disp⟩
 
 inductive AccessOp : _root_.Instr → Prop
   | packed {m a i j} (form : PackedRead (.sym m) a i j) : AccessOp j
   | push (r : Gpr) : AccessOp (.regular .W64 .W64 (.push (.reg (g r))))
   | pop (r : Gpr) : AccessOp (.regular .W64 .W64 (.pop (.reg (g r))))
-  | call (off : Int64) : AccessOp (.regular .W64 .W64 (.call (.rel (.int64 off))))
-  | symbol (r : Gpr) (disp : Int64) :
+  | call (off : ConstExpr) : AccessOp (.regular .W64 .W64 (.call (.rel off)))
+  | symbol (r : Gpr) (disp : ConstExpr) :
       AccessOp (.regular .W64 .W64 (.mov (.reg (g r)) (.mem (relative disp))))
-  | movdqa (d : Xmm) (disp : Int64) :
+  | movdqa (d : Xmm) (disp : ConstExpr) :
       AccessOp (.avx .W64 .W128 (.movdqa (.avx (x d)) (.mem (relative disp))))
-  | vmovdqa (l : VG.X86_64.VLen) (d : Xmm) (disp : Int64) :
+  | vmovdqa (l : VG.X86_64.VLen) (d : Xmm) (disp : ConstExpr) :
       AccessOp (.avx .W64 (wide l) (.vmovdqa (.avx (v l d)) (.mem (relative disp))))
-  | vmovdqa64 (d : VG.X86_64.VReg) (disp : Int64) :
+  | vmovdqa64 (d : VG.X86_64.VReg) (disp : ConstExpr) :
       AccessOp (.avx .W64 .W256 (.vmovdqa (.avx (.ymm (vreg d))) (.mem (relative disp))))
-  | vmovdqu (l : VG.X86_64.VLen) (d : Xmm) (disp : Int64) :
+  | vmovdqu (l : VG.X86_64.VLen) (d : Xmm) (disp : ConstExpr) :
       AccessOp (.avx .W64 (wide l) (.vmovdqu (.avx (v l d)) (.mem (relative disp))))
 
 /-- The instructions that read a memory operand and write it back. -/
@@ -52,19 +55,20 @@ inductive Edge (base : DataMem) [Kraken.Labels] (p : Std.Rco Int64) :
   | zero {label target} (s : State) (hl : Kraken.label? label = some target) :
       Edge base p (.regular .W64 .W64 (.jrcxz label)) s [.branch (s.vg.gpr .rcx == 0)] s
         (if s.vg.gpr .rcx == 0 then target else p.upper)
-  | symbol {d : Gpr} {disp : Int64} (s : State) (v : VG.Addr) (rel : p.upper.toBitVec + disp.toBitVec = v) :
+  | symbol {d : Gpr} {disp : ConstExpr} (s : State) (v : VG.Addr)
+      (rel : p.upper.toBitVec + (disp.interp! p).toBitVec = v) :
       Edge base p (.regular .W64 .W64 (.lea (g d) (relative disp))) s []
         { s with vg := s.vg.setReg d v } p.upper
-  | jump (s : State) (off : Int64) :
-      Edge base p (.regular .W64 .W64 (.jmp (.rel (.int64 off)))) s [] s (p.upper + off)
+  | jump (s : State) (off : ConstExpr) :
+      Edge base p (.regular .W64 .W64 (.jmp (.rel off))) s [] s (p.upper + off.interp! p)
   | nop (s : State) (size : Nat) : Edge base p (.regular .W64 .W64 (.nop size)) s [] s p.upper
   | access {j} {s : State} {a t pc} (op : AccessOp j)
       (step : ∀ k : MachineData, Extends base k.dmem → Matches s.vg k →
-        Transfer p (run j k p) a (Result k t pc)) :
+        Transfer t.vg.wr p (run j k p) a (Result k t pc)) :
       Edge base p j s [.addr a] t pc
   | update {j} {s : State} {a t pc} (op : UpdateOp j)
       (step : ∀ k : MachineData, Extends base k.dmem → Matches s.vg k →
-        Transfers p (run j k p) [a, a] (Result k t pc)) :
+        Transfers t.vg.wr p (run j k p) [a, a] (Result k t pc)) :
       Edge base p j s [.addr a, .addr a] t pc
   | moves {j} {s t : State} (op : SpOp j)
       (step : ∀ k : MachineData, Extends base k.dmem → Matches s.vg k →
@@ -72,16 +76,16 @@ inductive Edge (base : DataMem) [Kraken.Labels] (p : Std.Rco Int64) :
       Edge base p j s [] t p.upper
   | returns {s : State} {a t pc}
       (step : ∀ k : MachineData, Extends base k.dmem → Matches s.vg k →
-        Transfer p (run (.regular .W64 .W64 .ret) k p) a (Result k t pc)) :
+        Transfer [] p (run (.regular .W64 .W64 .ret) k p) a (Result k t pc)) :
       Edge base p (.regular .W64 .W64 .ret) s [.addr a, .addr pc.toBitVec] t pc
 
 variable {base : DataMem} {p : Std.Rco Int64} {j : _root_.Instr}
     {s t : State} {tr : List VG.Leak} {pc : Int64} {k : MachineData}
 
-theorem relative_eq [Kraken.Labels] (disp : Int64) (p : Std.Rco Int64) (r : Reg64s) :
+theorem relative_eq [Kraken.Labels] (disp : ConstExpr) (p : Std.Rco Int64) (r : Reg64s) :
     (relative disp).interp (address_size := ⟨.W64⟩) r p =
-      p.upper.toBitVec + disp.toBitVec := by
-  simp [relative, AddrExpr.interp, ConstExpr.interp!, BitVec.ofInt_add, Width.bits]
+      p.upper.toBitVec + (disp.interp! p).toBitVec := by
+  simp [relative, AddrExpr.interp, BitVec.ofInt_add, Width.bits]
 
 theorem Edge.step [Kraken.Labels] (edge : Edge base p j s tr t pc)
     (d : Extends base k.dmem) (h : Matches s.vg k) :
@@ -113,7 +117,7 @@ inductive Path (base : DataMem) (prog : Program) [Kraken.WellFormedLayout prog] 
   | nil {pc : Int64} {s : State} : Path base prog pc s [] pc s
   | one {n : Nat} {j : _root_.Instr} {s : State} {tr : List VG.Leak} {t : State} {pc : Int64} (atPC : prog[n]? = some (.instr j))
       (edge : letI := prog.toExecutable.labels
-              Edge base (span prog n) j s tr t pc) :
+              Edge base (span prog n) j s tr t pc) (keeps : Keeps s t) :
       Path base prog (span prog n).lower s tr pc t
   | seq {start mid stop : Int64} {s u t : State} {l r : List VG.Leak}
       (a : Path base prog start s l mid u) (b : Path base prog mid u r stop t) :
@@ -125,7 +129,7 @@ theorem Path.functional {prog : Program} [Kraken.WellFormedLayout prog] {start}
     Eventually (step1 prog.toExecutable) (Result k t pc) ⟨k, start⟩ := by
   induction path generalizing k with
   | nil => exact .done _ ⟨rfl, rfl, fun _ => id, h⟩
-  | one atPC edge =>
+  | one atPC edge _ =>
     letI := prog.toExecutable.labels
     exact eventually_of_interp atPC (edge.step d h)
   | seq _ _ left right =>

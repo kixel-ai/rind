@@ -497,7 +497,6 @@
 "Rind.Core:core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L2889-L2893"
 "Rind.Core:core.option.Option.Insts.CoreOpsTry_traitTry.branch" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L2875-L2880"
 "Rind.Core:core.option.Option.and_then" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L1539-L1547"
-"Rind.Core:core.option.Option.as_deref_mut.match_1" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L1412-L1417"
 "Rind.Core:core.option.OptionShared0T.copied" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/option.rs#L2135-L2145"
 "Rind.Core:core.result.Result.map" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/result.rs#L832-L840"
 "Rind.Core:core.result.Result.ok" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/result.rs#L709-L718"

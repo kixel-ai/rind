@@ -9,6 +9,10 @@ public import Rind.Armv7.Nist.OrderOps
 public import Rind.Armv7.Nist.P384.OrderOps
 public import Rind.Armv7.Nist.P384.Coordinates
 public import Rind.Armv7.Nist.P384.Row
+public import Rind.Armv7.Nist.P521.OrderOps
+public import Rind.Armv7.Nist.P521.Multiply
+public import Rind.Armv7.Nist.P521.Naf
+public import Rind.P521Multiples
 public import Rind.Armv7.P256Table
 public import Rind.Der.EcdsaSig
 @[expose] public section
@@ -152,6 +156,91 @@ theorem demont : hypotheses_of% rind.armv7.P384.scalar_demont_spec := ⟨sc, by 
 
 end p384arith
 
+namespace p521arith
+set_option exponentiation.threshold 600
+
+private abbrev sc := Array.repeat 9#usize 0#u64
+private abbrev limbs521 := Array.repeat 18#usize 0#u32
+private abbrev jac521 := Array.repeat 27#usize 0#u64
+private abbrev affine (P : rind.spec.nist.Point) (h : (coords 9 id P).length = 18) : mid.p521.AffinePoint :=
+  ⟨Array.from (coords 9 id P) h⟩
+private abbrev g := affine p521G (by decide)
+private theorem rep : p521Affine p521G g.xy.val := by
+  change p521Affine p521G (coords 9 id p521G)
+  unfold p521Affine
+  decide
+
+/-- The generator's negation, a second finite point of the curve. -/
+private abbrev negG := rind.spec.nist.neg p521 p521G
+private abbrev ng := affine negG (by decide)
+private theorem negRep : p521Affine negG ng.xy.val := by
+  change p521Affine negG (coords 9 id negG)
+  unfold p521Affine
+  decide
+
+theorem word : hypotheses_of% nist.P521.split_spec := ⟨sc, trivial⟩
+theorem join : hypotheses_of% nist.P521.join_spec := ⟨limbs521, trivial⟩
+theorem unary : hypotheses_of% nist.P521.bignum_mod_n521_spec := ⟨sc, sc, trivial⟩
+theorem binary : hypotheses_of% nist.P521.bignum_add_p521_spec := ⟨sc, sc, sc, trivial⟩
+theorem montMul : hypotheses_of% nist.P521.mont_mul_spec :=
+  ⟨limbs521, limbs521, by decide, by decide, trivial⟩
+theorem montPow : hypotheses_of% nist.P521.mont_pow_spec :=
+  ⟨0, limbs521, ⟨by decide, by rw [show nist.P521.eval521 limbs521 = 0 by decide]; simp⟩, trivial⟩
+theorem orderBinary : hypotheses_of% nist.P521.bignum_montmul_spec :=
+  ⟨sc.to_slice, sc.to_slice, sc.to_slice, rfl, rfl, rfl, by decide, by decide, trivial⟩
+theorem orderUnary : hypotheses_of% nist.P521.bignum_demont_spec :=
+  ⟨sc.to_slice, sc.to_slice, rfl, rfl, by decide, trivial⟩
+theorem orderInverse : hypotheses_of% nist.P521.bignum_modinv_spec :=
+  ⟨sc.to_slice, sc.to_slice, sc.to_slice, rfl, rfl, trivial⟩
+
+theorem encoded : hypotheses_of% nist.P521.words_spec := by
+  obtain ⟨x, hx⟩ := WP.spec_exists (nist.P521.fe_spec sc)
+  exact ⟨x, _, hx, trivial⟩
+
+theorem double : hypotheses_of% nist.P521.double_spec := ⟨jac521, jac521, trivial⟩
+theorem jacAdd : hypotheses_of% nist.P521.add_spec_points := by
+  obtain ⟨p, hp⟩ := WP.spec_exists (P521.from_affine_spec g p521G rep)
+  obtain ⟨q, hq⟩ := WP.spec_exists (P521.from_affine_spec ng negG negRep)
+  exact ⟨jac521, p.xyz, q.xyz, p521G, negG, hp, hq, by decide, by decide, by decide, trivial⟩
+theorem mixAdd : hypotheses_of% nist.P521.mix_spec := ⟨jac521, jac521, g.xy, trivial⟩
+theorem affineRow : hypotheses_of% nist.P521.select_row :=
+  ⟨g.xy, (Array.repeat 288#usize 0#u64).to_slice, 1#u8, by simp, trivial⟩
+theorem jacMultiply : hypotheses_of% nist.P521.p521_jscalarmul_spec := by
+  obtain ⟨p, hp⟩ := WP.spec_exists (P521.from_affine_spec g p521G rep)
+  exact ⟨jac521, sc, p.xyz, p521G, p521OnCurve_G, hp, trivial⟩
+
+theorem nafs : hypotheses_of% nist.P521.from_nafs_spec := by
+  obtain ⟨X, hX, -, -⟩ := p521_fromM_G
+  obtain ⟨t, ht⟩ := WP.spec_exists (P521.generator_rows X hX)
+  have hd : ∀ i < 522, Naf.nafDigit 16 ((Array.repeat 522#usize 0#i8).val[i]!).val := by
+    intro i hi
+    left
+    rw [Array.repeat_val, getElem!_pos _ i (by rw [List.length_replicate]; exact hi), List.getElem_replicate]
+    rfl
+  exact ⟨X, X, _, _, t, t, ht, ht, hd, hd, trivial⟩
+
+theorem multiply (h : Runs) : hypotheses_of% rind.armv7.P521.multiply_spec :=
+  ⟨h, sc, g, p521G, p521OnCurve_G, rep, trivial⟩
+
+theorem base (h : Runs) : hypotheses_of% rind.armv7.P521.base_multiply_spec :=
+  ⟨h, rind.armv7.P521.tabulated, sc, by decide, trivial⟩
+
+theorem twin (h : Runs) : hypotheses_of% rind.armv7.P521.twin_multiply_spec := by
+  obtain ⟨X, hX, hX0, -⟩ := p521_fromM_G
+  obtain ⟨odd, ho⟩ := WP.spec_exists (rind.armv7.P521.odd_multiples_spec h g X
+    (p521_addOrderOf X hX0) (by rw [hX]; exact rep))
+  exact ⟨h, sc, sc, by decide, by decide, X, X, hX, odd, ho, trivial⟩
+
+theorem sliced (h : Runs) : hypotheses_of% rind.armv7.P521.sliced_multiply_spec := by
+  obtain ⟨X, hX, hX0, -⟩ := p521_fromM_G
+  obtain ⟨table, ht⟩ := WP.spec_exists (rind.armv7.P521.build_slices_spec h g X
+    (p521_addOrderOf X hX0) (by rw [hX]; exact rep))
+  exact ⟨h, sc, sc, X, X, hX, table, ht, by decide, by decide, trivial⟩
+
+theorem demont : hypotheses_of% rind.armv7.P521.scalar_demont_spec := ⟨sc, by decide, trivial⟩
+
+end p521arith
+
 theorem sha384 (h : RunsSha512) : hypotheses_of% sha384_hashSpec := ⟨h, trivial⟩
 
 open agreementKeys in
@@ -162,15 +251,13 @@ open agreementKeys in
 theorem p384Agree (h : Runs) : hypotheses_of% p384_agree :=
   ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, empty, by decide, trivial⟩
 
-open rind.armv7.curves in
-theorem p521Agree (h : Runs) : hypotheses_of% p521_agree_panic_free := by
-  let k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey := ⟨⟨scalarOne 9#usize⟩, ()⟩
-  let pk : high.agreement.PublicKey :=
-    ⟨high.agreement.ECDH_P521, Array.from (encode 66 p521G) (by decide), 133#usize⟩
-  exact ⟨h, ⟨.P521 k, pk⟩, k, rfl, empty, trivial⟩
+open agreementKeys in
+theorem p521Agree (h : Runs) : hypotheses_of% p521_agree :=
+  ⟨h, ⟨.P521 p521k, pk521⟩, p521k, rfl, empty, trivial⟩
 
 theorem p256Secret : hypotheses_of% p256_shared_secret := ⟨Array.repeat 32#usize 0#u8, trivial⟩
 theorem p384Secret : hypotheses_of% p384_shared_secret := ⟨Array.repeat 48#usize 0#u8, trivial⟩
+theorem p521Secret : hypotheses_of% p521_shared_secret := ⟨Array.repeat 66#usize 0#u8, trivial⟩
 
 theorem p256Generate (h : Runs)
     (hd : ∀ i, ∃ p, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok p) :
@@ -180,6 +267,11 @@ theorem p256Generate (h : Runs)
 theorem p384Generate (h : Runs)
     (hd : ∀ i, ∃ p, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok p) :
     hypotheses_of% p384_generate :=
+  ⟨h, fun i => (hd i).choose, fun i => (hd i).choose_spec, trivial⟩
+
+theorem p521Generate (h : Runs)
+    (hd : ∀ i, ∃ p, mid.p521.PrivateKey.draw i (Array.repeat 66#usize 0#u8).to_slice = ok p) :
+    hypotheses_of% p521_generate :=
   ⟨h, fun i => (hd i).choose, fun i => (hd i).choose_spec, trivial⟩
 
 theorem load (h : Runs) : hypotheses_of% p256_from_scalar := ⟨h, empty, trivial⟩
@@ -196,12 +288,19 @@ theorem p256EcdsaGenerate (h : Runs) (held : Held) (hf : getrandom.Returns 32#us
 theorem p384EcdsaGenerate (h : Runs) (held : Held) (hf : getrandom.Returns 48#usize) :
     hypotheses_of% p384_ecdsa_generate := ⟨h, held, hf, trivial⟩
 
+theorem p521EcdsaGenerate (h : Runs) (held : Held) (hf : getrandom.Returns 66#usize) :
+    hypotheses_of% p521_ecdsa_generate := ⟨h, held, hf, trivial⟩
+
 theorem p256EcdsaPublic : hypotheses_of% p256_ecdsa_key_pair_public_key := by
   obtain ⟨kp, hk⟩ := p256KeyPair
   exact ⟨kp, 1, hk, trivial⟩
 
 theorem p384EcdsaPublic : hypotheses_of% p384_ecdsa_key_pair_public_key := by
   obtain ⟨kp, hk⟩ := p384KeyPair
+  exact ⟨kp, 1, hk, trivial⟩
+
+theorem p521EcdsaPublic : hypotheses_of% p521_ecdsa_key_pair_public_key := by
+  obtain ⟨kp, hk⟩ := p521KeyPair
   exact ⟨kp, 1, hk, trivial⟩
 
 private theorem bound : empty.length ≤ min maxInput (2 ^ 32 - 1) := by decide
@@ -213,6 +312,10 @@ theorem p256Verify (h : Runs) (hs : HashChecks) : hypotheses_of% p256_ecdsa_key_
 
 theorem p384Verify (h : Runs) (hs : RunsSha512) : hypotheses_of% p384_ecdsa_key_pair_verify := by
   obtain ⟨kp, hk⟩ := p384KeyPair
+  exact ⟨h, hs, kp, 1, hk, empty, empty, bound, trivial⟩
+
+theorem p521Verify (h : Runs) (hs : RunsSha512) : hypotheses_of% p521_ecdsa_key_pair_verify := by
+  obtain ⟨kp, hk⟩ := p521KeyPair
   exact ⟨h, hs, kp, 1, hk, empty, empty, bound, trivial⟩
 
 theorem p256New (h : Runs) (hs : HashChecks) : hypotheses_of% p256_ecdsa_public_key_new :=
@@ -242,5 +345,18 @@ theorem p384Sign (h : Runs) (hs : RunsSha512) (hf : getrandom.Returns 16#usize) 
     hypotheses_of% p384_ecdsa_sign := by
   obtain ⟨kp, hk⟩ := p384KeyPair
   exact ⟨h, hf, hs, kp, 1, hk, empty, bound, trivial⟩
+
+theorem p521Sign (h : Runs) (hs : RunsSha512) (hf : getrandom.Returns 16#usize) :
+    hypotheses_of% p521_ecdsa_sign := by
+  obtain ⟨kp, hk⟩ := p521KeyPair
+  have hd := drbg_spec (sha512_hashSpec hs)
+    (fun k hk hk32 => hmac_key_fallback_spec (sha512_hashSpec hs) k hk hk32 (by
+      simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states,
+        mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, hs.2.1, core.option.Option.map]))
+    (by decide)
+    ⟨⟨.SHA512, Array.repeat 64#usize 0#u8⟩, by
+      simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.ALGORITHM,
+        high.digest.SHA512, high.digest.Digest.zeroed]⟩ 66#usize (by decide)
+  exact ⟨h, hd, hf, hs, kp, 1, hk, empty, bound, trivial⟩
 
 end rind.armv7.witness
