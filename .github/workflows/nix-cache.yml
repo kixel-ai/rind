@@ -69,7 +69,7 @@ jobs:
         run: |
           nix develop --command quest cache push 2>&1 | tee "$RUNNER_TEMP/second.log"
           grep -q ' 0 for public-ci to upload$' "$RUNNER_TEMP/second.log"
-      - name: Substitute nanoda and all three shell profiles into a fresh store
+      - name: Substitute nanoda and the default and proof shell profiles into a fresh store
         if: github.event_name != 'push' || steps.publish.outputs.uploaded == 'true'
         run: |
           nanoda=$(nix build --no-link --print-out-paths .#nanoda)

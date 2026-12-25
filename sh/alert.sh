@@ -92,7 +92,7 @@ alert() {
         fi
     fi
 
-    local t3_url="${ALERT_T3_URL:-https://kixel.quest/alerts}"
+    local t3_url="${ALERT_T3_URL:-https://alerts.kixel.quest/alerts}"
     if [[ -n "${ALERT_TOKEN:-}" ]]; then
         local t3_payload response body status reason
         t3_payload=$(jq -cn \

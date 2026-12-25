@@ -80,7 +80,16 @@ jobs:
       # out.
       - name: Tests
         if: inputs.tier != 'weekly' || matrix.os != 'ubuntu-latest'
-        run: cargo nextest run "$FIPS205" --release --target="$(rustc --print host-tuple)" --workspace --tests
+        run: cargo nextest run "$FIPS205" --release --target="$(rustc --print host-tuple)" --workspace --exclude rind-loom --tests
+
+      # Loom runs its threads on coroutine stacks it never tells ASan of, so
+      # stack redzones there give false reports (UPSTREAM.md, "Loom hides its
+      # threads' stacks from AddressSanitizer"). This build has none, and still
+      # checks the heap and globals. The steps around it run `ReuseCache`'s own
+      # tests, `shared_across_threads` among them, with stack redzones.
+      - name: Loom tests, without stack redzones
+        if: inputs.tier != 'weekly' || matrix.os != 'ubuntu-latest'
+        run: RUSTFLAGS="$RUSTFLAGS -Cllvm-args=-asan-stack=0" cargo nextest run --release --target="$(rustc --print host-tuple)" -p rind-loom --tests
 
       # The fallback paths each slower CPU runs, the Rust ones among them
       # instrumented.

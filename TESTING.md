@@ -255,7 +255,9 @@ Miri and debug builds' overflow checks find Rust's undefined behavior.
   purpose, and the doctests, since a cross build's doctests lose build scripts' library
   directories ([rust-lang/cargo#8531]). It links Rust's own runtime, which,
   unlike Ubuntu's, locks its allocator across fork, so a forked test child
-  does not deadlock in it.
+  does not deadlock in it. `rind-loom` builds without stack redzones, which
+  report falsely on loom's own thread stacks (UPSTREAM.md, "Loom hides its
+  threads' stacks from AddressSanitizer").
 - **ThreadSanitizer**, nightly on x86_64, fails a data race in rind's unit tests,
   among them those that share keys across threads
   (`unit::high::signature::keys_shared_across_threads`). rind's fork tests, whose
@@ -1262,6 +1264,15 @@ public division. Set `CARGO_PROFILE_RELEASE_LTO=fat` and
 against RSA-OAEP decryption. It needs quiet hardware: the weekly `timing`
 workflow runs it on GitHub's runners, and a shared host adds noise that no gate
 removes.
+`sh/subshell.sh timing -- admin/timing dudect` runs dudect's fixed-against-random
+t-test on the operations that take 512-bit VAES or AVX-512 IFMA and whose
+secret the API can set (`rind-timing/src/cases.rs`). It looks for timing effects
+inside a core, which the trace checks above cannot see. No workflow runs it,
+since it needs a dedicated core: pick one with `RIND_TIMING_CPU` and keep its SMT
+sibling idle. The script's header says how it judges a case, and
+[the security review guide](docs/audit/overview.md#checks-and-their-limits) has
+the one run so far, a contributor's on Zen 5 and Zen 5c. Report a leak privately
+([SECURITY.md](SECURITY.md)).
 `just prove` checks rind's HOL Light proofs of
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
@@ -1355,7 +1366,9 @@ AVX2. Only `proofs/lean-toolchain`, and `proofs/lake-manifest.json` for any
 package but Kraken, sit under every proof and still need the full run.
 
 Local replays share per-module verdicts under
-`${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`. Use
+`${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`, one empty file per module, mode
+and hash of what the replay read, so concurrent branches keep each other's. A run
+that passes deletes those no run has used for 14 days. Use
 `admin/prove --no-verdict-cache lean` for a cold replay or
 `--verdict-dir <dir>` to choose another directory. GitHub Actions uses only
 an explicit verdict directory.
@@ -1489,9 +1502,8 @@ then times only those of them it covers.
 rind-bench's benchmarks are kixel-ai/swole `#[bench]` functions, which the
 `swole` that `flake.nix` pins counts and times.
 `bench`'s `instructions` job counts each benchmark's instructions under
-SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them
-for Kixel Quest, which bisects a count that moved by dispatching the workflow
-with `benchmarks`, the names to count. Its other jobs time the CPU tiers with
+SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them as
+the `kixel-metrics` artifact. Its other jobs time the CPU tiers with
 `swole bench`. SwoleSim shows the guest the host's CPUID less RDRAND, RDSEED,
 AVX-512, AVX10, AMX, and APX ([swole's
 reference](https://github.com/kixel-ai/swole/blob/f71ab4f5698518430d13efc46183c6b5597a4a29/docs/reference.md#cpu-features-swolesim-hides)),
@@ -1537,8 +1549,8 @@ as `sh/select-jobs.sh` describes, and a dispatched `prove` every job unless
 `-f jobs='hol-light-armv7 cosim'` names some, which main refuses since a
 release takes any passing run there. A dispatched `fuzz` fuzzes and replays
 every target unless `-f targets='keys verify'` names the ones to. `alert.yml`
-reports failed runs to T3 (`kixel.quest`) when `ALERT_TOKEN` is set and falls
-back to Discord if the token is unset or delivery fails. Timeouts also
+reports failed runs to T3 (`alerts.kixel.quest`) when `ALERT_TOKEN` is set and
+falls back to Discord if the token is unset or delivery fails. Timeouts also
 trigger alerts, even when GitHub marks the run cancelled. A nightly or weekly
 run alerts once per failed suite, and not at all when a batch with nothing to do
 cancels itself.
