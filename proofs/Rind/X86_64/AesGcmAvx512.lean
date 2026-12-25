@@ -67,8 +67,8 @@ theorem add_counter_word (q : Quad32) (n : Nat) :
   by_cases h : i = 2
   · subst h
     rw [ite_eq_left rfl, show (2 + 2) % 4 = 0 by rfl, lane32_inc32_zero]
-  · rw [ite_eq_right h, BitVec.add_zero]
-    exact (lane32_inc32 q n (by omega) (by omega)).symm
+  · rw [ite_eq_right h]
+    exact (BitVec.add_zero _).trans (lane32_inc32 q n (by omega) (by omega)).symm
 
 theorem add_counter4 (q : Quad32) : paddd (swap q) 0x4_00000000_00000000#128 = swap (inc32 q 4) := by
   rw [show (0x4_00000000_00000000#128 : BitVec 128) = ofLanes32 fun i => if i = 2 then BitVec.ofNat 32 4 else 0 by

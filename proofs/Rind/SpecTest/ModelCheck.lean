@@ -155,8 +155,7 @@ open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64 Aeneas.Std.Result
 independent inputs from Rust. The bitsliced key and the integer table run,
 since they are translated: AES-NI's and PCLMULQDQ's are assembly. -/
 def gcmKernels (key : Slice U8) (iv : Std.Array U8 12#usize) (aad plain cipher : Slice U8) :
-    Std.Result String := do
-  if key.length ∉ [16, 24, 32] then fail .panic
+    Std.Result String := if key.length ∉ [16, 24, 32] then fail .panic else do
   let sw ← aes_nohw.NohwKey.new key
   let h ← aes_nohw.NohwKey.encrypt_block sw (Std.Array.repeat 16#usize 0#u8)
   let nohw ← ghash_nohw.NohwTable.new h

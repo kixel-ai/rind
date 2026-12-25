@@ -22,20 +22,16 @@ open rind.x86_64.aes
 
 /-! ## The counter block and the tag -/
 
+private theorem exists_ok {α : Type} {m : Result α} {p : α → Prop} (h : m ⦃ r => p r ⦄) : ∃ r, m = ok r ∧ p r := by
+  revert h; cases m <;> simp
+
 theorem counter_block_eq (hLE : Quad32) (nonce : Std.Array U8 12#usize) :
     ∃ y0, low.x86_64.aes_gcm.counter_block nonce = ok y0 ∧
       loadBytes y0.val = reverseBytesQuad32 (computeIvBE hLE (nonce.val.map (·.bv))) := by
-  have h := aesCtr.counter_block_spec nonce 1#u32
-  rw [low.x86_64.aes_gcm.counter_block]
-  revert h
-  cases low.x86_64.aes_ctr.counter_block nonce 1#u32 with
-  | ok y0 =>
-    intro h
-    refine ⟨y0, rfl, ((WP.spec_ok _).1 h).trans ?_⟩
-    rw [rind.modes.initial_nonce_counter hLE _ (by simp), reverseBytesQuad32_involutive]
-    rfl
-  | fail e => intro h; simp at h
-  | div => intro h; simp at h
+  obtain ⟨y0, run, h⟩ := exists_ok (aesCtr.counter_block_spec nonce 1#u32)
+  refine ⟨y0, run, h.trans ?_⟩
+  rw [rind.modes.initial_nonce_counter hLE _ (by simp), reverseBytesQuad32_involutive]
+  rfl
 
 /-! ## The short path's loops -/
 
@@ -63,7 +59,9 @@ theorem xor_spec (a b : Std.Array U8 16#usize) :
       · subst e
         have hx : x = b.val[it.start.val]! := by rw [hx, getElem!_pos]
         have hy : y = out.val[it.start.val]! := by rw [hy, getElem!_pos]
-        rw [ite_eq_left rfl, ite_eq_left (by omega), UScalar.bv_xor, hy, hx, inv _ hi, ite_eq_right (by omega)]
+        rw [ite_eq_left rfl, ite_eq_left (by omega)]
+        have hy : y.bv = a.val[it.start.val]!.bv := by rw [hy, inv _ hi, ite_eq_right (by omega)]
+        exact congrArg₂ (· ^^^ ·) hy (congrArg UScalar.bv hx)
       · rw [ite_eq_right e, inv i hi]
         by_cases h : i < it.start.val
         · rw [ite_eq_left h, ite_eq_left (by omega)]
@@ -116,7 +114,6 @@ theorem load_partial_slot (X : List U8) (q : Nat) (tail : Slice U8) (hq : q = X.
   intro b hb i hi
   have hbl : b.val.length = 16 := b.property
   have at_i := congrArg (·[i]!) hb
-  simp only at at_i
   rw [bvs, rind.modes.getElem!_bvs _ (by omega)] at at_i
   rw [at_i]
   by_cases h : i < tail.val.length
@@ -151,7 +148,6 @@ theorem pack_spec (out : Slice (Std.Array U8 16#usize)) (bytes : Slice U8)
   have whole (q : Nat) (hq : q < blocks.val.length) : Slot bytes.val q blocks.val[q]! := by
     intro i hi
     have := congrArg (·[i]!) (hbs q hq)
-    simp only at this
     rw [this, yb_of_lt (by omega)]
     simp [List.getElem!_eq_getElem?_getD, hi]
   have copied : low.x86_64.aes_gcm.pack_loop { start := 0#usize, «end» := Slice.len blocks } out blocks ⦃ r =>
@@ -300,12 +296,14 @@ private theorem length_bits (x : Usize) :
     have := usize_lt_64 x
     rw [cast_u128_val, e8, em]
     omega
-  have h := U128.mul_spec bound
-  revert h
-  cases UScalar.cast .U128 x * 8#u128 with
-  | ok y => intro h; exact ⟨y, rfl, u128_bits_eq x y ((WP.spec_ok _).1 h)⟩
-  | fail e => intro h; simp at h
-  | div => intro h; simp at h
+  obtain ⟨y, run, h⟩ := exists_ok (U128.mul_spec bound)
+  exact ⟨y, run, u128_bits_eq x y h⟩
+
+private theorem lengths_bits {la lm top : U128} {a m : Nat} (htop : top.bv = la.bv <<< 64)
+    (hla : la.bv = BitVec.ofNat 128 a) (hlm : lm.bv = BitVec.ofNat 128 m) :
+    (top ||| lm).bv = BitVec.ofNat 128 a <<< 64 ||| BitVec.ofNat 128 m := by
+  rw [← hla, ← hlm, ← htop]
+  rfl
 
 /-- The four blocks of keystream cover the message and one call hashes the whole
 authenticated stream, including both paddings and the length block. -/
@@ -331,18 +329,18 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
   unfold low.x86_64.aes_gcm.short
   simp only [ea, em, lift, bind_ok, ela, elm]
   step as ⟨n, hn⟩
-  step as ⟨top, -, htop⟩
+  step as ⟨top, _, htop⟩
   -- The lengths, past the blocks to hash.
   step with Std.Array.update_spec as ⟨auth1, hauth1⟩
   have hlen8 : blockBE (auth1.val[8]!).val =
       insertNat64 (insertNat64 (mkfour 0 0 0 0) (8 * aad.val.length) 1) (8 * msg.val.length) 0 := by
     rw [hauth1, Std.Array.set_val_eq, show (8#usize : Usize).val = 8 from rfl, getElem!_set _ _ _ (by simp),
-      ite_eq_left rfl, blockBE_to_be, UScalar.bv_or, htop, hla, hlm]
-    exact lengths_eq _ _ (by omega)
+      ite_eq_left rfl, blockBE_to_be]
+    exact (lengths_bits htop hla hlm).trans (lengths_eq _ _ (by omega))
   -- The mask and the keystream.
   step with aesCtr.xor_first5_spec hkey j0 y0 hy _ as ⟨ks, hks⟩
   have zeros (q : Nat) (hq : q < 5) : loadBytes ((Std.Array.repeat 5#usize
-      (Std.Array.repeat 16#usize 0#u8)).val[q]!).val = 0 := by
+      (Std.Array.repeat 16#usize 0#u8)).val[q]!).val = 0#128 := by
     rw [getElem!_pos _ q (by simpa using hq)]
     simp only [Std.Array.repeat_val, List.getElem_replicate]
     decide
@@ -358,10 +356,9 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
   have h9 : auth1.val.length = 9 := auth1.property
   step with pack_spec auth1.to_slice aad (by rw [hs0, h9]; omega) as ⟨s1, hs1l, hs1, hs1'⟩
   rw [hs0] at hs1l hs1'
-  step with rind.modes.as_chunks_mut_spec 16#usize msg (by decide) as ⟨blocks, tail, back, hcl, hci, htl, hback⟩
-  rw [h16] at hcl hci htl
+  step with rind.modes.as_chunks_mut_spec 16#usize (by decide) msg as ⟨blocks, tail, back, hcl, hci, htl, hback⟩
   have hcl : blocks.val.length = msg.val.length / 16 := hcl
-  have htl' : tail.val.length = msg.val.length - msg.val.length / 16 * 16 := by rw [htl, List.length_drop]; rfl
+  have htl' : tail.val.length = msg.val.length - msg.val.length / 16 * 16 := by rw [htl, List.length_drop]
   have hpacked : (auth1.from_slice s1).val = s1.val := Array.from_slice_val _ _ (by rw [hs1l, h9]; rfl)
   step with short_loop_spec ENC a (auth1.from_slice s1) ks blocks (by omega) (by omega)
     as ⟨auth3, blocks1, hbl, hb, hau, hkeep⟩
@@ -374,6 +371,7 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
     rw [htl, hcl]
     simp [List.getElem!_eq_getElem?_getD, Nat.mul_comm, Slice.length]
   -- The last block, if it is partial.
+  simp only [core.slice.Slice.is_empty, bind_ok]
   apply WP.spec_bind (Pₘ := fun r : Std.Array (Std.Array U8 16#usize) 9#usize × Slice U8 =>
     r.2.val.length = tail.val.length ∧
     (∀ i < tail.val.length, r.2.val[i]!.bv =
@@ -381,8 +379,7 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
     (∀ p, p ≠ a.val + blocks.val.length ∨ tail.val.length = 0 → r.1.val[p]! = auth3.val[p]!) ∧
     (tail.val.length ≠ 0 → ∀ i < 16, (r.1.val[a.val + blocks.val.length]!).val[i]!.bv =
       yb (if ENC then r.2.val else tail.val) i))
-  · simp only [core.slice.Slice.is_empty, bind_ok]
-    by_cases none : tail.length = 0
+  · by_cases none : tail.length = 0
     · have none' : tail.val.length = 0 := none
       rw [ite_eq_left (by simpa using none), WP.spec_ok]
       exact ⟨rfl, fun i hi => by omega, fun _ _ => rfl, fun h => absurd none' h⟩
@@ -396,10 +393,10 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
       rw [ite_eq_right (by simpa using none)]
       step with padded tail short as ⟨last, hlast⟩
       step as ⟨k1, hk1⟩
-      step as ⟨k, hk⟩
-      have hk : k = ks.val[1 + blocks.val.length]! := by
-        have e : k1.val = 1 + blocks.val.length := by simpa using hk1
-        rw [hk, ← getElem!_pos, e]
+      have hk1 : k1.val = 1 + blocks.val.length := by simpa using hk1
+      step with Array.index_usize_spec ks k1 (by change k1.val < ks.val.length; rw [ks.property]; change _ < 5; omega)
+        as ⟨kb, hkb⟩
+      have hkb : kb = ks.val[1 + blocks.val.length]! := by rw [hkb, ← getElem!_pos, hk1]
       step with xor_spec as ⟨c, hc⟩
       step with store_partial_spec tail c short as ⟨tail1, hl1, ht1⟩
       have hl1' : tail1.val.length = tail.val.length := hl1
@@ -409,10 +406,10 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
         have at_i := congrArg (·[i]!) ht1
         simp only [bvs] at at_i
         rw [rind.modes.getElem!_bvs _ (by omega)] at at_i
-        rw [at_i, ← stream _ i (by omega) (by omega), ← hk]
+        rw [at_i, ← stream _ i (by omega) (by omega), ← hkb]
         have pad : last.val[i]!.bv = tail.val[i]!.bv := by rw [hlast i (by omega), yb_of_lt hi]
         rw [← pad, ← hc i (by omega), ← rind.modes.getElem!_bvs _ (by omega)]
-        simp [List.getElem!_eq_getElem?_getD, List.getElem?_take, Slice.length, hi]
+        simp [List.getElem!_eq_getElem?_getD, Slice.length, hi]
       apply WP.spec_bind (Pₘ := fun b : Std.Array U8 16#usize =>
         ∀ i < 16, b.val[i]!.bv = yb (if ENC then tail1.val else tail.val) i)
       · cases ENC
@@ -480,7 +477,7 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
     rw [hkeep4 8 (by omega), hkeep 8 (by omega), hs1' 8 (by omega)]
   have h94 : auth4.val.length = 9 := auth4.property
   step as ⟨len, hlen⟩
-  have hlen : len = auth1.val[8]! := by rw [hlen, ← top4, getElem!_pos]; rfl
+  have hlen : len = auth1.val[8]! := by rw [hlen, ← top4, getElem!_pos]
   have hn : n.val = a.val + m.val := by simpa using hn
   have hn9 : n.val < auth4.val.length := by omega
   step with Std.Array.update_spec as ⟨auth5, hauth5⟩
@@ -489,8 +486,6 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
   have h95 : auth5.val.length = 9 := auth5.property
   step as ⟨n1, hn1⟩
   have hn1 : n1.val = n.val + 1 := by simpa using hn1
-  simp only [core.array.Array.index, core.ops.index.IndexSlice, core.slice.index.Slice.index,
-    core.slice.index.SliceIndexRangeToUsizeSlice]
   step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := n1 } auth5.to_slice
     (by simp [Array.to_slice, Slice.from_val]; omega) as ⟨s2, hs2, hs2l⟩
   have hs2 : s2.val = auth5.val.take (n.val + 1) := by
@@ -534,9 +529,10 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
   intro hash hp
   have hhash := gcmHash_eq (aesEncrypt alg kw (mkfour 0 0 0 0)) aad.val (if ENC then out.val else msg.val)
     (blockBE hash.val) (by
-      rw [hp, inputs, blockBE_zero, toPoly_zero, ghashPoly_append, ghashPoly_cons, ghashPoly_nil, hC])
+      rw [hp, inputs, blockBE_zero, toPoly_zero, ghashPoly_append, ghashPoly_cons, ghashPoly_nil, hC]
+      rfl)
   step as ⟨k0, hk0⟩
-  have hk0 : k0 = ks.val[0]! := by rw [hk0, getElem!_pos]; rfl
+  have hk0 : k0 = ks.val[0]! := by rw [hk0, getElem!_pos]
   step with xor_spec as ⟨tag, htag⟩
   have htag : loadBytes tag.val = loadBytes hash.val ^^^ loadBytes k0.val := by
     apply eq_of_byte_eq
@@ -547,11 +543,7 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
   refine ⟨hol, hout, ?_⟩
   have bytes_tag : bvs tag.val = leQuad32ToBytes (loadBytes tag.val) :=
     (leQuad32ToBytes_leBytesToQuad32' (tag.val.map U8.bv) (by simp)).symm
-  have pick : (if ENC then out else msg).val = if ENC then out.val else msg.val := by cases ENC <;> rfl
-  rw [bytes_tag, htag, hk0, mask, gctr_block]
-  first
-    | rw [← hhash, rev_blockBE]
-    | (rw [← pick] at hhash; rw [← hhash, rev_blockBE])
+  rw [bytes_tag, htag, hk0, mask, gctr_block, ← hhash, rev_blockBE]
 
 /-! ## The tag -/
 

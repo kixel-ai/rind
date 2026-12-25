@@ -303,7 +303,8 @@ end rind.x86_64.aesNi
 
 -- AES-NI's counter mode's timing depends on its two pointers and the number of rounds.
 namespace rind.x86_64.aesCtr
-open VG aesNi (Rounds)
+open VG
+open rind.x86_64.aesNi (Rounds)
 theorem same_rounds {n r r' : Nat} (hr : Rounds r) (hr' : Rounds r') {s t : asm.S} (h : Pre n r s) (h' : Pre n r' t)
     (hp : Public s t) : r = r' := by
   have same := congrArg BitVec.toNat (h.len.symm.trans (hp.2.2.trans h'.len))
