@@ -145,7 +145,7 @@ theorem table : hypotheses_of% rind.armv7.P384.tabulated :=
   ⟨0, by decide, 1, by decide, by decide, trivial⟩
 
 theorem base (h : Runs) : hypotheses_of% rind.armv7.P384.base_multiply_spec :=
-  ⟨h, rind.armv7.P384.tabulated, sc, by decide, trivial⟩
+  ⟨h, sc, by decide, trivial⟩
 
 theorem twin (h : Runs) : hypotheses_of% rind.armv7.P384.twin_multiply_spec := by
   obtain ⟨odd, ho⟩ := WP.spec_exists (rind.armv7.P384.odd_multiples_spec h g p384G
@@ -223,7 +223,7 @@ theorem multiply (h : Runs) : hypotheses_of% rind.armv7.P521.multiply_spec :=
   ⟨h, sc, g, p521G, p521OnCurve_G, rep, trivial⟩
 
 theorem base (h : Runs) : hypotheses_of% rind.armv7.P521.base_multiply_spec :=
-  ⟨h, rind.armv7.P521.tabulated, sc, by decide, trivial⟩
+  ⟨h, sc, by decide, trivial⟩
 
 theorem twin (h : Runs) : hypotheses_of% rind.armv7.P521.twin_multiply_spec := by
   obtain ⟨X, hX, hX0, -⟩ := p521_fromM_G
@@ -349,14 +349,6 @@ theorem p384Sign (h : Runs) (hs : RunsSha512) (hf : getrandom.Returns 16#usize) 
 theorem p521Sign (h : Runs) (hs : RunsSha512) (hf : getrandom.Returns 16#usize) :
     hypotheses_of% p521_ecdsa_sign := by
   obtain ⟨kp, hk⟩ := p521KeyPair
-  have hd := drbg_spec (sha512_hashSpec hs)
-    (fun k hk hk32 => hmac_key_fallback_spec (sha512_hashSpec hs) k hk hk32 (by
-      simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states,
-        mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, hs.2.1, core.option.Option.map]))
-    (by decide)
-    ⟨⟨.SHA512, Array.repeat 64#usize 0#u8⟩, by
-      simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.ALGORITHM,
-        high.digest.SHA512, high.digest.Digest.zeroed]⟩ 66#usize (by decide)
-  exact ⟨h, hd, hf, hs, kp, 1, hk, empty, bound, trivial⟩
+  exact ⟨h, hf, hs, kp, 1, hk, empty, bound, trivial⟩
 
 end rind.armv7.witness

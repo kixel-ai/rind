@@ -586,7 +586,13 @@ nonce in [1, n), neither zero. Signing is refused only if the nonce's random
 input cannot be drawn, a nonce draw fails, or none of a nonce's 64 draws is
 in [1, n). The nonces, RFC 6979's hedged with that input, are
 outside the functional spec. -/
-theorem p521_ecdsa_sign (h : Runs) (hdrbg : Drbg Sha512Sig.HashInst 66#usize) (hfill : getrandom.Returns 16#usize)
+theorem p521_ecdsa_sign (h : Runs)
+-- BEGIN vg
+-- BEGIN x86_64
+    (hdrbg : Drbg Sha512Sig.HashInst 66#usize)
+-- END x86_64
+-- END vg
+    (hfill : getrandom.Returns 16#usize)
     (hsha : RunsSha512) (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf521 kp d)
     (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     high.signature.ecdsa.KeyPair.sign kp msg ⦃ r =>
@@ -602,6 +608,8 @@ theorem p521_ecdsa_sign (h : Runs) (hdrbg : Drbg Sha512Sig.HashInst 66#usize) (h
   unfold high.signature.ecdsa.KeyPair.sign high.signature.Buffer.write high.signature.Buffer.new
   rw [hkey]
   simp only [lift, bind_ok, Array.to_slice_mut]
+  -- aarch64: have hdrbg := drbg_sha512 hsha
+  -- armv7: have hdrbg := drbg_sha512 hsha
   apply WP.dspec_bind (ecdsa_sign_spec h hfill Sha512Sig hdrbg signing (by rw [hsd]; exact hd) msg _ dg dd
     hhash hdg')
   rintro ⟨r, s1⟩ ⟨hok, herr⟩
