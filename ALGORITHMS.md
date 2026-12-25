@@ -27,9 +27,8 @@ POPCNT, and SSSE3 run [OpenSSL]'s verified ✓ AVX2 SHA-384 and SHA-512,
 including those with the SHA512 instructions, which rind does not run. Below that feature set,
 Intel CPUs with AVX and SSSE3 run [aws-lc]'s AVX SHA-1 and verified ✓ AVX
 SHA-384 and SHA-512. Other CPUs use its verified ✓ scalar SHA-384 and SHA-512.
-Without SHA-NI or the full AVX2 set, SHA-256 runs aws-lc's verified ✓ AVX
-routine on Intel with AVX and SSSE3, its verified ✓ SSSE3 routine elsewhere
-with SSSE3, and its verified ✓ scalar routine otherwise. CPUs with AVX2 but without AVX-512 run ML-KEM-768's key generation
+Without SHA-NI or the full AVX2 set, SHA-256 runs aws-lc's verified ✓ scalar
+routine. CPUs with AVX2 but without AVX-512 run ML-KEM-768's key generation
 and decapsulation on s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓, rind's
 construction proven for ML-KEM-768, and only its encapsulation
 on [verified-garbage] (see [ML-KEM](#ml-kem)), as CPUs without AVX2 do over
@@ -426,10 +425,10 @@ including the proof and test inputs that differ from the shipped code.
 - **License** Apache-2.0, including the SSSE3 GHASH table setup; Poly1305, ChaCha20-Poly1305, SSSE3
   GHASH assembly, integer GHASH, and constant-time AES ISC
 - **Use** copied, by `admin/import-aws-lc`: its SHA-384/512 assembly for x86_64 and aarch64, its
-  x86_64 AVX, SSSE3 and scalar SHA-256 routines and its aarch64 one for the SHA-256 instructions,
-  Montgomery multiplication and the x86_64 exponentiation's gather increments. rind's structured
-  copies of `bn_power5` and `bn_powerx5` each call separate routines for squaring, postprocessing
-  and multiplication by the gathered power. Only `bn_powerx5` uses BMI1, BMI2 and ADX. rind's
+  x86_64 scalar SHA-256 routine and its aarch64 one for the SHA-256 instructions, Montgomery
+  multiplication and the x86_64 exponentiation's gather increments. rind's structured copies of
+  `bn_power5` and `bn_powerx5` each call separate routines for squaring, postprocessing and
+  multiplication by the gathered power. Only `bn_powerx5` uses BMI1, BMI2 and ADX. rind's
   `bn_sqrx8x_mont` and `bn_powerx5` zero two scratch words their `mulx` squaring reads unwritten,
   which valgrind reports though results and timing do not depend on them. rind squares by its own
   structured copies of `bn_sqr8x_mont`, keeping aws-lc's instructions: with BMI2 and ADX by
@@ -476,23 +475,23 @@ including the proof and test inputs that differ from the shipped code.
   `admin/apple-bytes` checks Apple's holds, compute AES-192 CTR and SP 800-38D's GHASH over their
   whole blocks in place with secret-independent traces; they took 0.99 to 1.01 of aws-lc's time in
   paired medians from 16 B to 16 KB on an Apple M5 Pro and from 256 B, the sizes past the short
-  path, on a Neoverse N2), its x86_64 assembly for CPUs without AVX2 (SSSE3 ChaCha20 and SSSE3 and
-  AVX SHA-1) without AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer SHA-1 and SHA-256),
-  its aarch64 Montgomery multiplication, and its aarch64 assembly for CPUs without the crypto
-  extension (NEON GHASH, scalar SHA-1 and SHA-256, and NEON AES, where rind drops vpaes's zeroing of
-  temporary registers after key setup and keeps the CTR and CBC counts in x12 across calls because a
-  linker veneer may overwrite x17), as Rust naked functions; its 32-bit ARM assembly for ChaCha20,
-  SHA-1 and SHA-256 (NEON and integer), SHA-384/512, Montgomery multiplication, the ARMv8 crypto
-  extension (AES, GHASH, SHA-1, SHA-256), NEON AES (vpaes and bsaes, with one deliberate change:
-  rind's copies drop bsaes's wipe of the key schedule it builds on the stack each call and vpaes's
-  zeroing of its registers after key setup and its conversion to bsaes's schedule, temporaries rind
-  leaves unwiped) and GHASH, and NEON Poly1305, in Rust `global_asm!`; and the C that drives that
-  Poly1305, RSAZ, and `bn_power5`, that sets up its x86_64 SSSE3 GHASH table, that computes its
-  integer GHASH for armv7 without NEON, the portable backend, and x86_64 CPUs without SSSE3, ported
-  to Rust, the S-box circuit of its constant-time bitsliced AES, in rind's own bitsliced AES for the
-  same CPUs, and its C SHA-256 and 64-bit SHA-384/512 block functions, ported to Rust for the
-  portable backend. aws-lc takes its Poly1305, ChaCha20-Poly1305, SSSE3 GHASH, and constant-time AES
-  and GHASH from BoringSSL and the rest from OpenSSL
+  path, on a Neoverse N2), its x86_64 assembly for CPUs without AVX2 (SSSE3 ChaCha20, SSSE3 and AVX
+  SHA-1, and integer SHA-256), without AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer
+  SHA-1), its aarch64 Montgomery multiplication, and its aarch64 assembly for CPUs without the
+  crypto extension (NEON GHASH, scalar SHA-1 and SHA-256, and NEON AES, where rind drops vpaes's
+  zeroing of temporary registers after key setup and keeps the CTR and CBC counts in x12 across
+  calls because a linker veneer may overwrite x17), as Rust naked functions; its 32-bit ARM assembly
+  for ChaCha20, SHA-1 and SHA-256 (NEON and integer), SHA-384/512, Montgomery multiplication, the
+  ARMv8 crypto extension (AES, GHASH, SHA-1, SHA-256), NEON AES (vpaes and bsaes, with one
+  deliberate change: rind's copies drop bsaes's wipe of the key schedule it builds on the stack each
+  call and vpaes's zeroing of its registers after key setup and its conversion to bsaes's schedule,
+  temporaries rind leaves unwiped) and GHASH, and NEON Poly1305, in Rust `global_asm!`; and the C
+  that drives that Poly1305, RSAZ, and `bn_power5`, that sets up its x86_64 SSSE3 GHASH table, that
+  computes its integer GHASH for armv7 without NEON, the portable backend, and x86_64 CPUs without
+  SSSE3, ported to Rust, the S-box circuit of its constant-time bitsliced AES, in rind's own
+  bitsliced AES for the same CPUs, and its C SHA-256 and 64-bit SHA-384/512 block functions, ported
+  to Rust for the portable backend. aws-lc takes its Poly1305, ChaCha20-Poly1305, SSSE3 GHASH, and
+  constant-time AES and GHASH from BoringSSL and the rest from OpenSSL
 - **Verification** [SAW and NSym
   proofs](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80)
   that its x86_64 AVX and aarch64 scalar SHA-384/512 routines compute their specified result for all
@@ -553,14 +552,14 @@ including the proof and test inputs that differ from the shipped code.
   page-crossing branches and in-place products. [The window proof](proofs/Rind/X86_64/RsazExp.lean)
   follows the translated Rust through all six routines and the final subtraction.
   [`proofs/`](proofs/README.md) includes [Lean proofs](proofs/Rind/X86_64/Sha2Proof.lean) of x86_64
-  scalar, SSSE3 and AVX SHA-256 and scalar SHA-512 against FIPS 180-4, including their address and
-  branch traces. It proves rind's SHA-384/512 around the AVX and scalar routines, and on armv7 the
-  SHA-512 context Ed25519 hashes through around the NEON and integer routines and the SHA-1 and
-  SHA-256 digest APIs and HMAC over them around their crypto-extension, NEON, and integer routines,
-  `cipher::ChaCha20` around the SSSE3 ChaCha20, and proves rind's Rust port of its C SHA-256 and
-  64-bit SHA-384/512 block functions against FIPS 180-4 in Lean, and its ports of constant-time AES
-  and integer GHASH on armv7 without NEON and x86_64 without SSSE3, against FIPS 197 and SP 800-38D,
-  and composes armv7's AES-GCM, `cipher::Aes`, AES-CTR, AES-CBC and AES header protection around its
+  scalar SHA-256 and SHA-512 against FIPS 180-4, including their address and branch traces. It
+  proves rind's SHA-384/512 around the AVX and scalar routines, and on armv7 the SHA-512 context
+  Ed25519 hashes through around the NEON and integer routines and the SHA-1 and SHA-256 digest APIs
+  and HMAC over them around their crypto-extension, NEON, and integer routines, `cipher::ChaCha20`
+  around the SSSE3 ChaCha20, and proves rind's Rust port of its C SHA-256 and 64-bit SHA-384/512
+  block functions against FIPS 180-4 in Lean, and its ports of constant-time AES and integer GHASH
+  on armv7 without NEON and x86_64 without SSSE3, against FIPS 197 and SP 800-38D, and composes
+  armv7's AES-GCM, `cipher::Aes`, AES-CTR, AES-CBC and AES header protection around its
   crypto-extension AES and GHASH routines and its NEON vpaes, bsaes, and GHASH routines, and armv7's
   `cipher::ChaCha20`, ChaCha20-Poly1305, and XChaCha20-Poly1305 APIs around its ChaCha20 and NEON
   Poly1305 routines. On armv7 it proves RSA key loading, PKCS#1 v1.5 and PSS verification, and
@@ -1568,12 +1567,16 @@ x86_64 selects aws-lc's AVX2 SHA-1 schedule and OpenSSL's AVX2 SHA-256 routine,
 which aws-lc leaves out: 1.12x faster than aws-lc's AVX routine on an i7-8700
 and 1.13x on Arrow Lake, and 1.17x faster than the Rust AVX2 port it replaces
 on the i7-8700.
-Without AVX2, both run aws-lc's AVX routines on Intel and its SSSE3 ones
-elsewhere, as aws-lc picks; they are
-2.2x (SHA256) and 1.7x (SHA1) faster than the pure Rust ones on Intel.
-Without SSSE3 too, both run aws-lc's integer routines, as aws-lc does: 2.2x
-(SHA256) and 1.25x (SHA1) faster than the pure Rust ones, and 1.3-1.5x
-faster than HACL*'s SHA256.
+Without AVX2, SHA1 runs aws-lc's AVX routine on Intel, 1.7x faster than the
+pure Rust one, its SSSE3 one elsewhere, and without SSSE3 its integer one,
+1.25x faster than the pure Rust one, as aws-lc picks.
+SHA256 runs aws-lc's integer routine on all of them, 2.2x faster than the
+pure Rust one and 1.3-1.5x faster than HACL*'s. With SSSE3, aws-lc runs its
+SSSE3 or AVX routine instead: by [its
+table](https://github.com/aws/aws-lc/blob/3368c472b359e47089b28c3d66937eb55bcbe75e/crypto/fipsmodule/sha/asm/sha512-x86_64.pl#L80-L102),
+the integer one takes 13% (Core 2) to 54% (Bulldozer) more cycles per byte,
+and 50% more on Sandy Bridge. rind accepts that rather than carry two more
+routines, which it proved only on its own x86_64 model.
 aarch64 without the crypto extension runs aws-lc's
 scalar SHA1 and SHA256 assembly. On armv7, SHA1 and SHA256 run aws-lc's
 crypto-extension routines where available, its NEON routines on CPUs with

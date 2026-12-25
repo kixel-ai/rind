@@ -617,7 +617,7 @@ theorems = [
 operations = ["sha256/*", "hmac-sha256/*", "hkdf-sha256/*", "sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 arch = "x86_64"
 status = "assumed"
-proof = "rind's Lean proofs of digest, HMAC and HKDF cover every SHA-2 dispatch path. Sha2Proof checks aws-lc's sha256_block_data_order_nohw, sha512_block_data_order_nohw, sha256_block_data_order_ssse3 and sha256_block_data_order_avx against FIPS 180-4, including the address and branch traces. The assembly contracts bind to the translated Rust length checks and empty returns. The other rows describe the SHA extensions, AVX2, AVX SHA-512 and AVX-512 key setup."
+proof = "rind's Lean proofs of digest, HMAC and HKDF cover every SHA-2 dispatch path. Sha2Proof checks aws-lc's sha256_block_data_order_nohw and sha512_block_data_order_nohw against FIPS 180-4, including the address and branch traces. The assembly contracts bind to the translated Rust length checks and empty returns. The other rows describe the SHA extensions, AVX2, AVX SHA-512 and AVX-512 key setup."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha2Proof.lean"
 
 [[verified]]

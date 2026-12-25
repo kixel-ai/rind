@@ -97,7 +97,7 @@ target and operand objdump and Kraken's parser read with `Text.link` at the
 addresses `ld` chose. It does so for each routine and for every callee's text
 its `Site` asks for, up to and including the return.
 
-Kraken has every form of 21 of the 93 x86_64 functions and blocks rind proves
+Kraken has every form of 21 of the 91 x86_64 functions and blocks rind proves
 over RindIsa. All 21 are bound, 4,932 instructions: both constant-time
 comparisons, both zeroing loops, the scalar Montgomery product, RSAZ's two
 radix conversions, the integer SHA-1 blocks, the scalar SHA-256 and SHA-512
@@ -178,10 +178,10 @@ VPERM2I128 between registers has a witness for every immediate:
 or zero as VG's.
 
 [Scalar](../../Rind/X86_64/Kraken/Scalar.lean) covers INC and DEC (which keep
-CF), DEC of a 32-bit register, SAR, ROL and SHLD by an immediate, SHRD of a
-32-bit register with itself, 32-bit IMUL, 32-bit LEA and VEX VMOVQ to a
-general-purpose register. It also covers SHL, SHR and SAR by CL, whose count
-may be zero, and an immediate shift by zero, which changes nothing. OF after a shift by more than one is undefined in both models, so
+CF), DEC of a 32-bit register, SAR, ROL and SHLD by an immediate, 32-bit IMUL,
+32-bit LEA and VEX VMOVQ to a general-purpose register. It also covers SHL, SHR
+and SAR by CL, whose count may be zero, and an immediate shift by zero, which
+changes nothing. OF after a shift by more than one is undefined in both models, so
 the proofs hold for each value Kraken may choose. MUL and IMUL of a memory
 quadword have access witnesses for every choice of their undefined flags.
 
@@ -255,12 +255,12 @@ Kraken choice. The path records the full address. Binding these steps
 into a text takes the table's contents from `Linkage.Holds`, and
 `Linkage.expose` maps the source's offset to the address.
 
-The corpus run covers 893,529 of 986,300 instructions through 24,678 distinct
-encodings, leaving 92,771 unproved. Of the covered instructions, 1,063 have a
+The corpus run covers 891,447 of 984,190 instructions through 24,493 distinct
+encodings, leaving 92,743 unproved. Of the covered instructions, 1,057 have a
 RIP-relative operand that requires a linked displacement, 386 of them symbol
 LEAs the assembler encodes, and 5,342 are table-image reads. Including the
 operand matrix and RIP-relative forms, objdump and Kraken's AT&T parser check
-175,164 rows.
+174,483 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
 moves, MOVUPS loads and stores, VMOVD stores, VMOVDQU64 at both widths,
 32-bit LEA, the MUL and IMUL reads and the twenty-three non-symbol packed
@@ -269,8 +269,8 @@ destinations for each RIP-relative MOVDQA and VMOVDQA form. For VINSERTI64X4 it 
 all 256 immediates, each destination aliasing either source, and base,
 displacement and indexed memory operands. It checks every register pair for
 both VG forms of the 512-bit VMOVDQA64 copy and both VMOVQ register sources.
-SAR, ROL, SHLD and the 32-bit SHRD are checked on every register and count, and
-VPERM2I128 on every immediate.
+SAR, ROL and SHLD are checked on every register and count, and VPERM2I128 on
+every immediate.
 Every VEX, legacy and EVEX operation above is checked on every register pair
 (a legacy shift on every register), with commutative VEX operations on both
 sides of the source swap and VPSHUFB with its destination as the second

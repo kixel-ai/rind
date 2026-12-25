@@ -8,9 +8,7 @@ public import RindIsa.X86_64.Sha2
 
 At the beginning of a block the message and stack pointers are public.
 The first sixteen rounds also set the round-constant pointer. Each pass
-of the inner loop keeps all three public, including on the SSSE3 and AVX
-paths which interleave the next schedule words with the current rounds.
-The checker treats the entire contents of memory as secret. In particular
+of the inner loop keeps all three public. The checker treats the entire contents of memory as secret. In particular
 these facts do not assume equality of either the state or the message.
 
 The comparison byte at the end of each pass, and the pointers reloaded
@@ -50,17 +48,11 @@ set_option maxRecDepth 8192
 theorem prologue_trace (p : Path) : Preserves p (prologue p) args input := by
   cases p <;> apply preserves <;> decide +kernel
 
-theorem head_trace (p : Path) : Preserves p
-    (if p = .scalar256 ∨ p = .scalar512 then scalarHead p else vectorHead p) input pointers := by
+theorem head_trace (p : Path) : Preserves p (scalarHead p) input pointers := by
   cases p <;> apply preserves <;> decide +kernel
 
-theorem pass_trace (p : Path) : Preserves p
-    (if p = .scalar256 ∨ p = .scalar512 then scalarBody p else vectorBody p) pointers pointers := by
+theorem pass_trace (p : Path) : Preserves p (scalarBody p) pointers pointers := by
   cases p <;> apply preserves <;> decide +kernel
-
-theorem drain_trace (p : Path) (hp : p = .ssse3 ∨ p = .avx) :
-    Preserves p ((List.range 16).flatMap (vectorRound p)) pointers pointers := by
-  rcases hp with rfl | rfl <;> apply preserves <;> decide +kernel
 
 /-- From the reload of the public state pointer in rdi up to the
 outer loop test. -/

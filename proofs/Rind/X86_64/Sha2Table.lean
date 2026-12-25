@@ -60,16 +60,27 @@ theorem aligned_pair (hb : b.toNat % 16 = 0) (j : Nat) : (pairAddr b j).toNat % 
   simp only [pairAddr, BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 
-theorem pair_words (i : Nat) : pair .scalar256 i = pack k256 (4*i) := by
+theorem pair_words (i : Nat) : pair .scalar256 i =
+    ofDwords (k256 (4*i)) (k256 (4*i+1)) (k256 (4*i+2)) (k256 (4*i+3)) := by
   have split (x y : BitVec 64) : y ++ x = ofDwords (x.extractLsb' 0 32) (x.extractLsb' 32 32)
       (y.extractLsb' 0 32) (y.extractLsb' 32 32) := by
     apply BitVec.eq_of_getLsbD_eq
     intro j hj
     simp only [BitVec.getLsbD_append, getLsbD_ofDwords, BitVec.getLsbD_extractLsb']
     split_ifs <;> first | omega | (simp (disch := omega) only [decide_eq_true, Bool.true_and]; congr 1; omega)
-  unfold pack k256
+  unfold k256
   rw [show pair .scalar256 i = table256[4*i+1]! ++ table256[4*i]! by rfl, split]
   congr 1 <;> congr 1 <;> first | omega | (congr 1; omega)
+
+private theorem qword_append_0 (h l : BitVec 64) : qword (h ++ l) 0 = l := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [qword, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, Nat.mul_zero, Nat.zero_add,
+    hi, decide_true, Bool.true_and, ite_true]
+
+private theorem qword_append_1 (h l : BitVec 64) : qword (h ++ l) 1 = h := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [qword, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, Nat.mul_one, hi, decide_true,
+    Bool.true_and, show ¬ 64 + i < 64 by omega, ite_false, Nat.add_sub_cancel_left]
 
 theorem scalar_in (a : Scalar n) (b : Addr) (i : Nat) (hi : i < 16*(a.count+1)) :
     (tableRegion a.path b).Contains (Scalar.key b n i) (n/8) := by
@@ -86,10 +97,10 @@ theorem scalar_word (h : TableAt a.path mem b) (i : Nat) (hi : i < 16*(a.count+1
       pairAddr, BitVec.add_assoc, ← BitVec.ofNat_add,
       show 32*(i/4)+4*(i%4) = 32/8*i+16*(i/(128/32)) by omega] at lane
     rw [Scalar.key, ← lane]
-    change dword (pack k256 (4*(i/4))) (i%4) = k256 i
+    change dword (ofDwords (k256 (4*(i/4))) (k256 (4*(i/4)+1)) (k256 (4*(i/4)+2)) (k256 (4*(i/4)+3))) (i%4) = k256 i
     generalize hx : i%4 = d
     have hd : d < 4 := by omega
-    interval_cases d <;> simp only [pack, dword_ofDwords_0, dword_ofDwords_1,
+    interval_cases d <;> simp only [dword_ofDwords_0, dword_ofDwords_1,
       dword_ofDwords_2, dword_ofDwords_3] <;> congr 1 <;> omega
   | sha512 =>
     change i < 80 at hi

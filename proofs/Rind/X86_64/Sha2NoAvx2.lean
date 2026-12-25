@@ -7,12 +7,10 @@ public import Std.Tactic.BVDecide
 /-!
 # SHA-2 without AVX2, round arithmetic and loop bounds
 
-The scalar and vector schedules use different addition orders, and both
-carry a xor b to form the next majority. In the scalar loop the last
-addition to a crosses the back edge. The SIMD paths instead save a in
-r14 and pre-add K in the vector unit. The equations below use the
-instructions' groupings so they apply before the next round, including
-when the pending addition is in the feed-forward.
+The rounds carry a xor b to form the next majority, and the last addition
+to a crosses the back edge. The equations below use the instructions'
+groupings so they apply before the next round, including when the pending
+addition is in the feed-forward.
 -/
 
 namespace rind.x86_64.sha2asm
@@ -34,8 +32,7 @@ theorem constants256 : ∀ i : Fin 64, k256 i = sha256.K[i.val]! := by decide +k
 set_option maxHeartbeats 2000000 in
 theorem constants512 : ∀ i : Fin 80, k512 i = fips512.K[i.val]! := by decide +kernel
 
-/-- The scalar SHA-256 loop tests the next group's first constant at
-byte 3. The two vector loops test byte 131 from one group earlier. -/
+/-- The SHA-256 loop tests the next group's first constant at byte 3. -/
 theorem more256 : ∀ i : Fin 3, ((k256 (32 + 16*i.val)).extractLsb' 24 8 != 0) =
     decide (i.val + 1 < 3) := by decide +kernel
 
@@ -148,17 +145,6 @@ open sha256_rounds in
 theorem scalar256_round (a b c d e f g h : BitVec 32) (W : List (BitVec 32)) (t : Nat) :
     let x := W[t]! + h + choose e f g + k256 t + big e 14 5 6
     t < 64 → [majority a b c + x + big a 9 11 2, a, b, c, d + x, e, f, g] =
-      sha256Round W [a,b,c,d,e,f,g,h] t := by
-  intro x ht
-  have hk : k256 t = sha256.K[t]! := constants256 ⟨t, ht⟩
-  simp only [x, big0_256, big1_256, majority256, choose, ch_eq, hk,
-    sha256Round, List.getElem!_cons_succ, List.getElem!_cons_zero, List.cons.injEq, and_true]
-  constructor <;> ac_rfl
-
-open sha256_rounds in
-theorem vector_round (a b c d e f g h : BitVec 32) (W : List (BitVec 32)) (t : Nat) :
-    let x := h + (W[t]! + k256 t) + choose e f g + big e 14 5 6
-    t < 64 → [big a 9 11 2 + (x + majority a b c), a, b, c, d + x, e, f, g] =
       sha256Round W [a,b,c,d,e,f,g,h] t := by
   intro x ht
   have hk : k256 t = sha256.K[t]! := constants256 ⟨t, ht⟩
