@@ -2,7 +2,7 @@
 
 ## Goal
 
-`rind` stops blindly mirroring `pyca/verified-garbage`'s 4,015-file transitive `Artifacts.*` closure: `proofs/verified-garbage/` holds only VG's `TCB/` ISA models (`X86_64`, `AArch64`), the specific high-benchmark-win VG routines `rind` keeps (pruning routines whose non-VG `s2n-bignum`/`aws-lc`/`BoringSSL`/`mlkem-native` fallback is within the 3% threshold decided below), and their minimal pruned, kernel-checked Lean proofs owned directly in this repository—completely severing unrelated algorithms (Blowfish, RC4, SM4/SM4-GCM, BrainpoolP256–P512, P-224, Camellia, RC2, FFDH) and unused variants. Unchanged pruned VG modules hit the unified per-module `kernel-replay` cache in [verdict-cache-and-streaming-replay](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md) automatically without a second VG-specific cache layer. VG is never trusted as an axiom.
+`rind` stops blindly mirroring `pyca/verified-garbage`'s 4,015-file transitive `Artifacts.*` closure: `proofs/verified-garbage/` holds only VG's `TCB/` ISA models (`X86_64`, `AArch64`), the specific high-benchmark-win VG routines `rind` keeps (pruning every VG routine whose non-VG audited `s2n-bignum`/`aws-lc`/`BoringSSL`/`mlkem-native` fallback is within `AGENTS.md`'s 20% threshold), and their minimal pruned, kernel-checked Lean proofs owned directly in this repository—completely severing unrelated algorithms (Blowfish, RC4, SM4/SM4-GCM, BrainpoolP256–P512, P-224, Camellia, RC2, FFDH) and unused variants. Unchanged pruned VG modules hit the unified per-module `kernel-replay` cache in [verdict-cache-and-streaming-replay](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md) automatically without a second VG-specific cache layer. VG is never trusted as an axiom.
 
 Non-goals: trusting VG as an unverified upstream axiom, dropping VG's `TCB/` ISA models used by `RindIsa`/`ArmPilot`, adding a bespoke VG-only verdict cache that bypasses `admin/kernel-replay.lean`, or leaving unbridged hand-restated VG axioms on kept routines.
 
@@ -14,10 +14,16 @@ Slice 7 measured every AArch64 row on two cores, dropped the two ML-KEM-768 enca
 
 Slice 8 cut the modules only unused declarations kept, and those declarations. The implementation PR is https://github.com/kixel-ai/rind/pull/2583.
 
-Remaining work. The first two need x86_64 hosts:
+Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit, amending the 2026-12-14 3% bar to match `AGENTS.md`'s 20% verification-first threshold from [PR #2601](https://github.com/kixel-ai/rind/pull/2601)): ✅ raise VG pruning from 3% to **20%** on published `docs/benchmarks.md` rows and drop every unaudited VG routine whose audited fallback stays within 20% (rejected: keeping the 3% bar).
 
-- Measure x86_64 without AVX-512, HMAC on AVX-512 FP16 and ML-KEM encapsulation with a prehashed key, and drop what misses 3%.
-- Profile the Zen 5 AES-GCM seal variance before changing that path.
+**Already-measured `<20%` VG routines to drop immediately:**
+- **AArch64** (from Slice 7 measurements on Neoverse V3 and Apple M5 Pro): P-256 ECDH (`5.3–5.9%` V3, `2.8–3.5%` M5), P-256 ECDSA (`9.7–11.8%` V3, `6.6–13.0%` M5), RSA-2048 verify (`8.5%` V3, `8.1%` M5; keep `vg_rsa_public_precompute` only if SPKI load's `52.9–79.1%` earns its own exception), and PBKDF2 (`6.4–16.0%` V3, `5.1–18.5%` M5). Dropping these deletes `VgP256` and `VgPbkdf2` axioms/hand-models on AArch64 and routes directly onto audited `s2n-bignum` / `aws-lc`.
+- **x86_64** (from Ryzen 9 9950X and [PR #2720](https://github.com/kixel-ai/rind/pull/2720) measurements): AES-GCM (`1.26–5.16%` — deletes `VgAesGcmModel` and `VgAesGcm` axioms completely), P-256 stored ECDH (`16.69%`), RSA ADX precompute on verify (`8.17–19.55%`, checking SPKI load's `131.9%` exception separately), and `vg_mlkem768_encaps_h_avx2` (`55%` *slower* than rind in `#2720`).
+- **Keep (`>20%` wins):** AVX-512 IFMA X25519/Ed25519/RSA/ChaCha20-Poly1305, SVE2 ChaCha20-Poly1305, AArch64 Apple M5 Pro ML-KEM-768 encapsulation (`23.8%` on the published `mini` ML-KEM-768 encapsulate row; `VgMlKem` stays on AArch64), P-384 ECDSA (`28–139%`), P-256 x86_64 verify/keygen (`35–102%`), x86_64 ML-KEM-768 (`50–88%`), and AES-CTR (`40–100%`).
+
+Remaining work. The first needs x86_64 and aarch64 hosts:
+
+- Drop the `<20%` routines above (retiring their `.byte` files, dispatch branches, VG hand-models, FFI axioms, and unreachable `VerifiedGarbage/` modules), measure AArch64 SHA-384/512 (`VgSha512`, whose Slice 7 figures compared against `aws-lc` rather than `rind`'s own fallback), x86_64 HMAC on AVX-512 FP16, and prehashed ML-KEM encaps on AVX-512 against `rind`'s own non-VG fallback under the 20% bar, and drop any that miss 20%.
 - Cut the declarations no kept proof mentions from the modules that stay: up to 8,557 of them, 86,810 lines in 1,079 modules. `admin/vg-unused.toml` can name them, but five times the names it holds now may cost more to read than owning those files in `VgOwned/`.
 - Record cold and warm `admin/prove lean` times for the final tree.
 
@@ -81,9 +87,9 @@ the larger sizes. No CPU sampling profile was available.
 
 Decided 2026-12-14 (maintainer, `/quest-plan`, superseding the 2026-12-04 raw-mirror and no-drop rulings in [verified](/quest/m2/verified/README.md)): ✅ take ownership of a pruned subset of VG (keep only high-win routines + minimal kernel-checked proofs + `TCB/` ISA models; sever the 4,015-file upstream mirror), rely on the single unified `main`-only per-module Lean verdict cache in [verdict-cache-and-streaming-replay](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md) rather than a separate VG cache layer, and apply `AGENTS.md`'s amended <3% simplicity-versus-speed threshold when deciding which VG routines earn their proof and tarball cost (rejected: dropping all 60+ VG assembly routines completely; keeping the full 4,015-file raw mirror behind a `REV` cache; maintaining a second VG-specific verdict cache). Why: VG is AI-generated code and cannot be trusted as an axiom, so we must check its Lean proofs ourselves—but mirroring `VerifiedGarbage.Artifacts.*` pulled 4,015 files / 1.24M LOC / 4.77 GiB of `.olean`+IR (including Blowfish, RC4, 44 SM4 modules, Brainpool, P-224, and 69 FFDH modules) into every strict Lean run, pushing warm `admin/prove lean` past 90 minutes and blocking releases.
 
-- **Benchmark audit derived dynamically from `ROOTS` (`admin/import-vg`, currently 40 x86_64 + 24 aarch64 = 64 roots; the aarch64 half is done):**
+- **Benchmark audit derived dynamically from `ROOTS` (`admin/import-vg`; the aarch64 half is done):**
   - Measure every VG root in `admin/import-vg`'s `ROOTS` against `rind`'s existing non-VG `s2n-bignum`/`aws-lc`/`BoringSSL`/`mlkem-native` implementation across its dispatched sizes using `swole`.
-  - Drop VG routines whose non-VG alternative ties within noise or loses by <3% across dispatched sizes (per the 2026-12-14 decision above), removing their `.byte` files under `rind/src/low/{x86_64,aarch64}/vg/`, dispatch branches, and proof axioms; keep clear material winners (>3%, e.g., AVX-512 IFMA curves/RSA, standout ML-KEM-768 / ChaCha20-Poly1305 / AES-GCM / P-256 / P-384 wins).
+  - Drop VG routines whose non-VG alternative stays within 20% on published rows (per the 2026-12-24 amendment above, superseding the 2026-12-14 3% bar), removing their `.byte` files under `rind/src/low/{x86_64,aarch64}/vg/`, dispatch branches, and proof axioms; keep only routines exceeding 20% as listed under the 2026-12-24 decision above.
 - **Prune `proofs/verified-garbage/`:** the raw mirror and its unrelated algorithms are gone. For each further cut, update `proofs/docs/`, `docs/audit/overview.md`, `ALGORITHMS.md`, and `benchmarks/verified.toml`. Preserve the binding between checked programs and printed assembly, ISA cosimulation, and the ledger checks against handwritten VG axioms outside the FFI seam and any axioms in `Vg*Ct.lean`.
 - **Validation:** report before/after module count, `.lean` LOC, `.lake/build` bytes, crates.io tarball size, and warm/cold `admin/prove lean` wall time; verify `admin/ledger`, `admin/vg-bytes`, `admin/prove vg`, and `admin/prove lean` pass with zero `sorry` and zero unbridged VG axioms on kept routines.
 
@@ -173,8 +179,9 @@ V3. Swole's 95% intervals were within ±1 point but where a range is given.
 P-256 ECDH shares its routines with no other row. It misses 3% on Apple's
 cores alone, so it stays for the V3. SHA-384/512's compression has no row
 rind can switch alone. Its published rows beat aws-lc's by 4–5% on the V3
-and 17–20% on the M5. AES-192-GCM without SHA-3 belongs to
-[quick-verified-wins](/quest/m1/foundations/quick-verified-wins-and-drop-harmful-vg.md).
+and 17–20% on the M5. https://github.com/kixel-ai/rind/pull/2490 dropped
+AES-192-GCM without SHA-3, 4.9–9.3% slower on the V3 from 1,200 B, which
+the maintainer approved.
 
 So only ML-KEM-768's two encapsulations for other cores left, for 64 roots.
 `Encaps::check` now asks `HaveSha3::check_fast`, which the theorems leave

@@ -1,15 +1,25 @@
 #!/usr/bin/env python3
-"""Compute replay markers in the same Lake environment as kernel-replay."""
+"""Compute replay markers in the same Lake environment as kernel-replay.
+
+Each marker is an empty file whose name holds the hash of what its replay read,
+so checkouts that share a directory keep their results side by side.
+"""
 import hashlib
 import json
 import os
+import re
 from functools import cache
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
+import time
 
 PARTS = (".olean", ".olean.server", ".olean.private")
+# As long as admin/prove keeps an unread translation.
+UNUSED_SECONDS = 14 * 24 * 60 * 60
+# The hash is optional, since markers once kept it inside. Any other file in a
+# directory the caller picked, such as a private key, is not this script's.
+MARKER = re.compile(r".+\.(replay|total)(\.[0-9a-f]{64})?\.key")
 
 
 def write_keys(verdicts: Path, new: Path, modules: Path, hits: Path, mode: str) -> None:
@@ -52,22 +62,29 @@ def write_keys(verdicts: Path, new: Path, modules: Path, hits: Path, mode: str) 
                 key = seed.copy()
                 for name in sorted({module, *json.loads(line)}):
                     key.update(fingerprint(name))
-                marker = f"{module}.{mode}.key"
-                value = key.hexdigest() + "\n"
-                old = verdicts / marker
-                if old.is_file() and old.read_text() == value:
+                marker = f"{module}.{mode}.{key.hexdigest()}.key"
+                try:
+                    # Looks up the marker and renews it in one step, since
+                    # another checkout's publish may evict it at any time.
+                    os.utime(verdicts / marker)
                     print(module, file=output)
-                else:
-                    (new / marker).write_text(value, newline="\n")
+                except FileNotFoundError:
+                    (new / marker).touch()
 
 
 def publish(verdicts: Path, new: Path) -> None:
-    """Replace each passed marker atomically, even across filesystems."""
-    with tempfile.TemporaryDirectory(dir=verdicts) as stage:
-        for marker in new.glob("*.key"):
-            temp = Path(stage) / marker.name
-            temp.write_bytes(marker.read_bytes())
-            os.replace(temp, verdicts / marker.name)
+    """Add each passed marker, then evict those no run has used for 14 days."""
+    for marker in new.glob("*.key"):
+        (verdicts / marker.name).touch()
+    oldest = time.time() - UNUSED_SECONDS
+    for marker in verdicts.glob("*.key"):
+        if not MARKER.fullmatch(marker.name):
+            continue
+        try:
+            if marker.stat().st_mtime < oldest:
+                marker.unlink()
+        except FileNotFoundError:
+            pass  # Another checkout evicted it first.
 
 
 if __name__ == "__main__":

@@ -100,9 +100,9 @@ theorem hchacha20_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 16#us
   intro out hout
   have hst : (to_slice_mut_back s1).val = s1.val := by
     rw [to_slice_mut_back_post]; simp [Std.Array.from_slice, s1_post]
-  rw [bvs, hout, hwords, hst, s1_post1, s_post, st_post,
-    chacha20.hchacha20, rind.exec.iterate_eq, rind.exec.bytesLE_eq]
-  rfl
+  rw [bvs, hout, hwords, hst, s1_post1, s_post, st_post, words_counter_nonce (nonce.val.map (·.bv)) (by simp)]
+  simp only [bvs, chacha20.hchacha20, chacha20.rounds, chacha20.init, rind.exec.iterate_eq,
+    rind.exec.bytesLE_eq, List.append_assoc]
 
 end rind.armv7.chacha
 
@@ -113,7 +113,8 @@ namespace rind.armv7.chacha20poly1305
 /-- The subkey and nonce are draft-irtf-cfrg-xchacha-03's. -/
 theorem subkey_spec (k : mid.xchacha20poly1305.XChaCha20Poly1305) (nonce : Std.Array U8 24#usize) :
     mid.xchacha20poly1305.XChaCha20Poly1305.subkey k nonce ⦃ r =>
-      (bvs r.1.val, bvs r.2.val) = chacha20poly1305.xKeyNonce (bvs k.key.val) (bvs nonce.val) ⦄ := by
+      bvs r.1.val = chacha20.hchacha20 (bvs k.key.val) ((bvs nonce.val).take 16) ∧
+        bvs r.2.val = [0, 0, 0, 0] ++ (bvs nonce.val).drop 16 ⦄ := by
   unfold mid.xchacha20poly1305.XChaCha20Poly1305.subkey
   step*
   simp only [core.array.TryFromSharedArraySlice.try_from]
@@ -124,14 +125,10 @@ theorem subkey_spec (k : mid.xchacha20poly1305.XChaCha20Poly1305) (nonce : Std.A
   have ht : tail.val.length = 8 := by
     have : tail.length = 8 := by rw [head_post1]; simp [s_post]
     exact this
-  refine Prod.ext ?_ ?_
-  · rw [chacha20poly1305.xKeyNonce]
-    dsimp only
-    rw [a1_post, Std.Array.from_val, head_post2, hs]
+  refine ⟨?_, ?_⟩
+  · rw [a1_post, Std.Array.from_val, head_post2, hs]
     simp [bvs, List.map_take]
-  · rw [chacha20poly1305.xKeyNonce]
-    dsimp only
-    rw [s1_post2, s2_post, head_post3, hs]
+  · rw [s1_post2, s2_post, head_post3, hs]
     rw [head_post3, hs] at ht
     simp [bvs, Std.Array.repeat, List.setSlice!, ht, List.map_drop]
 
@@ -144,7 +141,8 @@ theorem xencrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     k.encrypt nonce aad inout tag ⦃ r =>
       r.1 = .Ok () ∧ r.2.1.length = inout.length ∧
         (bvs r.2.1.val, bvs r.2.2.val) =
-          chacha20poly1305.xseal (bvs k.key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ := by
+          chacha20poly1305.xchacha chacha20poly1305.seal
+            (bvs k.key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ := by
   obtain ⟨e, he⟩ := he
   unfold mid.xchacha20poly1305.XChaCha20Poly1305.encrypt
   rw [he, bind_ok]
@@ -157,7 +155,7 @@ theorem xencrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   rintro ⟨tag', ct⟩ ⟨hl, hv⟩
   simp only [low.ct.public_slice, Array.to_slice_mut, uncurry_apply_pair, Array.from_slice_self, lift, bind_ok]
   refine (WP.spec_ok _).2 ⟨rfl, hl, ?_⟩
-  rw [chacha20poly1305.xseal, ← hsk]
+  rw [chacha20poly1305.xchacha, ← hsk.1, ← hsk.2]
   exact hv
 
 /-- `XChaCha20Poly1305::decrypt`: the call succeeds exactly when
@@ -169,7 +167,8 @@ theorem xdecrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     {o : Option low.arm.cpu.HaveNeon} (ho : low.arm.cpu.HaveNeon.check = ok o)
     (hfit : MacFits aad inout) :
     k.decrypt nonce aad inout tag ⦃ r =>
-      let out := chacha20poly1305.xopen (bvs k.key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
+      let out := chacha20poly1305.xchacha chacha20poly1305.open
+        (bvs k.key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
         (bvs tag.val)
       if out.2 then r.1 = .Ok () ∧ bvs r.2.val = out.1
       else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄ := by
@@ -181,7 +180,7 @@ theorem xdecrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   apply WP.spec_bind (subkey_spec k nonce)
   rintro ⟨sk, sn⟩ hsk
-  rw [chacha20poly1305.xopen, ← hsk]
+  rw [chacha20poly1305.xchacha, ← hsk.1, ← hsk.2]
   apply WP.spec_bind (open_spec hheld sk sn aad inout tag ho hfit)
   rintro ⟨valid, pt⟩ ⟨hlen, hv, hpt⟩
   simp only [low.ct.into_public, bind_ok]
@@ -226,7 +225,8 @@ theorem randomized_nonce_key_seal_append_tag (he : ∃ e, low.entry.Entry.new_se
     (hext : ∀ (n : aead.RandomNonce) (ct : Slice U8) (tag : Std.Array U8 16#usize), rr = .Ok () →
       n.bytes.val = nonce.val → ct.length = view.length →
       (bvs ct.val, bvs tag.val) =
-        chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs view.val) →
+        chacha20poly1305.xchacha chacha20poly1305.seal
+          (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs view.val) →
       ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) (back ct)
         tag.to_slice ⦃ out => Q (.Ok n, out) ⦄) :
     k.seal_in_place_append_tag AsMutInst ExtendInst aad in_out ⦃ Q ⦄ := by
@@ -296,7 +296,8 @@ theorem randomized_nonce_key_seal_append_tag_vec (he : ∃ e, low.entry.Entry.ne
       (rr = .Ok () →
         ∃ n : aead.RandomNonce, r.1 = .Ok n ∧ n.bytes.val = nonce.val ∧ r.2.length = in_out.length + 16 ∧
           (bvs (r.2.val.take in_out.length), bvs (r.2.val.drop in_out.length)) =
-            chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs in_out.val)) ∧
+            chacha20poly1305.xchacha chacha20poly1305.seal
+              (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs in_out.val)) ∧
       (rr ≠ .Ok () → r.1 = .Err .RngFailed ∧ r.2 = in_out) ⦄ := by
   have hl : in_out.slice.length = in_out.length := rfl
   have hmax : in_out.length + 16 ≤ Usize.max := by
@@ -324,7 +325,8 @@ theorem randomized_nonce_key_open (he : ∃ e, low.entry.Entry.new_secret = ok e
     (nonce : aead.RandomNonce) (aad in_out : Slice U8) (live : JointInputs aad in_out) :
     k.open_in_place nonce aad in_out ⦃ r =>
       if in_out.length < 16 then r.1 = .Err .DecryptFailed else
-        let out := chacha20poly1305.xopen (bvs k.key.key.val) (bvs nonce.bytes.val) (bvs aad.val)
+        let out := chacha20poly1305.xchacha chacha20poly1305.open
+          (bvs k.key.key.val) (bvs nonce.bytes.val) (bvs aad.val)
           (bvs (in_out.val.take (in_out.length - 16))) (bvs (in_out.val.drop (in_out.length - 16)))
         if out.2 then r.1 = .Ok r.2 ∧ bvs r.2.val = out.1
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate (in_out.length - 16) 0#u8 ⦄ := by

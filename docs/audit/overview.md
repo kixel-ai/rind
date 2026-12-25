@@ -207,11 +207,11 @@ establishes, and what it does not:
   aws-lc-rs. A disagreement can expose a bug in either implementation.
   The weekly job runs the native x86_64 backend and checks results and
   refusal verdicts. See [TESTING.md](../../TESTING.md#lean-spec-fuzzing).
-- **ctgrind** (`admin/ctgrind`, weekly, in release and debug builds, armv7's
-  included) runs the unit tests under valgrind, failing on a branch or address
-  that depends on a marked secret. It sees only the paths the tests take,
-  with the secrets they mark; it cannot run AVX-512, VAES, the SHA
-  extensions, or ARM's crypto extension and SHA3; and it sees no
+- **ctgrind** (`admin/ctgrind`, weekly, in release builds, and in debug builds on
+  armv7 and the portable backend) runs the unit tests under valgrind, failing on
+  a branch or address that depends on a marked secret. It sees only the paths
+  the tests take, with the secrets they mark; it cannot run AVX-512, VAES, the
+  SHA extensions, or ARM's crypto extension and SHA3; and it sees no
   variable-time instruction.
 - **`admin/ct-sde` and `admin/ct-qemu`** compare execution traces of the
   code valgrind cannot run under two secrets, so they see only a difference
@@ -264,7 +264,9 @@ establishes, and what it does not:
   regenerates from a formula the kernel confirms is the axiom's, so Lean's
   compiled bit-blaster and CNF generator stay trusted but its LRAT checker does
   not
-  ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)). A weekly
+  ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)).
+  A formula that passes is plain data, so it is no assumption of the theorems
+  whose proofs use it. A weekly
   workflow has nanoda independently check Rind roots outside the VG registration audits
   and their importers. It has con-leche also check each export that uses only
   standard Lean axioms.

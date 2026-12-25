@@ -6,7 +6,14 @@ Aeneas translates the Rust that `proofs/` models by hand today, so each hand mod
 
 ## Plan
 
-Scope (maintainer, 2026-11-09): ✅ widen this one quest to retire every hand model of untranslated Rust (rejected: one quest per Aeneas limitation; leave it to the recurring re-audit). It was "Aeneas translates function pointers", which covered half of them. Re-sized from L to XL: the limitations affect dispatch throughout the API and retiring each model requires proving the theorems above it again.
+Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit, superseding the 2026-12-06 `#1584` fn-pointer hold): ✅ pull high-level dispatch models (`*Dispatch.lean`, `DigestAlgorithm`, `SignatureBuffer`, `P256/P384/P521Dispatch`, `Setup`/`Constructors` dispatch shims) and avoidable `Rind/Core.lean` stdlib models out of `m4` into `m1` ([enum-dispatch-retire-models](/quest/m1/foundations/enum-dispatch-retire-models.md), [trim-core-hand-models](/quest/m1/foundations/trim-core-hand-models.md)) so they are eliminated before release via `pub const` + `#[inline]` enum dispatch and internal Rust refactors instead of waiting on `AeneasVerif/aeneas#1500` and `#727` (rejected: keeping ~6,500 LOC of hand-rolled dispatch models in `m4` for manual sign-off).
+
+This `m4` quest now tracks ONLY the upstream-Aeneas-blocked remnants that cannot be cleanly restructured in Rust:
+- `ReuseCache` atomics & `UnsafeCell` (`proofs/Rind/ReuseCache/TypesExternal.lean`) and `Entry`'s thread-local `Cell` ([AeneasVerif/aeneas#1525](https://github.com/AeneasVerif/aeneas/issues/1525));
+- Raw-pointer `zeroise` (`X86_64/FunsExternal.lean`, [AeneasVerif/aeneas#1428](https://github.com/AeneasVerif/aeneas/pull/1428)); Argon2's `Argon2Memory` is removed with Argon2id in [PR #2737](https://github.com/kixel-ai/rind/pull/2737);
+- `Sealer`'s held `&'a Key` borrow across `&mut self` calls (`AeadDispatch.lean`'s `Sealer` slice, if Aeneas still cannot translate it);
+- AArch64 ML-KEM's 4096-byte rejection-table literal (`Aarch64/MlKem/AssemblyExternal.lean`);
+- Unavoidable `core`/`alloc` stdlib models retained in `proofs/Rind/Core.lean` after [trim-core-hand-models](/quest/m1/foundations/trim-core-hand-models.md).
 
 The models, each quoting the Rust it models, which `admin/prove`'s `check_quote` calls check against the source, by the limitation that blocks them:
 
@@ -29,7 +36,6 @@ The models, each quoting the Rust it models, which `admin/prove`'s `check_quote`
 - Raw-pointer loads and stores: `proofs/Rind/X86_64/FunsExternal.lean` models the wipe `zeroise` (`rind/src/low/generic/zeroise.rs:10`), and `proofs/Rind/Argon2/FunsExternal.lean:279-327` models Argon2's raw-pointer memory (`Argon2Memory`). Aeneas's raw-pointer model is merged only into a side branch ([AeneasVerif/aeneas#1428](https://github.com/AeneasVerif/aeneas/pull/1428)).
 - A borrow held across mutable calls: the `Sealer` section of `Rind/X86_64/AeadDispatch.lean` quotes incremental AES-GCM's `GcmSealer` and ChaCha20-Poly1305's `ChaCha20Poly1305Sealer` on both targets, each a key in a `ZeroableBorrow` beside the translated `State` of `rind/src/mid/{gcm_sealer,chacha20poly1305}.rs`, whose steps take the key by argument. See the [Aeneas failures](/UPSTREAM.md#aeneas-cannot-translate-several-kinds-of-rust).
 - Atomics and interior mutability (no request for support found; [AeneasVerif/aeneas#1525](https://github.com/AeneasVerif/aeneas/issues/1525), open, reports `Cell::set` and `Atomic*::fetch_add` modelled as pure):
-  - `proofs/Rind/Aarch64/Aes/{Types,Funs}External.lean` model the token and initially null `AtomicPtr` of `LazyVgKey` (`rind/src/low/aarch64/aes_gcm_vg.rs`). The effects of `get` and `clone` remain opaque.
   - `proofs/Rind/ReuseCache/TypesExternal.lean` states a contract, no model, for the six `ReuseCache` methods over its `AtomicU32` and `UnsafeCell`, which `admin/loom` checks of the Rust;
   - the `Held` hypothesis (`P256Ecdsa.lean:1435`) and the `new_secret` half of each `Runs` hypothesis: the entry guard's thread-local `Cell` (`rind/src/low/entry.rs:8`).
 - A literal too long for Lean to elaborate: `proofs/Rind/Aarch64/MlKem/AssemblyExternal.lean` quotes aarch64's rejection sampler wrapper (`rind/src/low/aarch64/mlkem.rs:32`), which passes the 4096-byte table; x86_64 translates its wrapper and leaves only the table opaque.
@@ -38,7 +44,7 @@ The models, each quoting the Rust it models, which `admin/prove`'s `check_quote`
 
 Not this quest's, and they stay or move elsewhere:
 
-- `proofs/Rind/X86_64/Simd.lean`, `Argon2Simd.lean`, and the `low/{x86_64,aarch64}` SIMD-intrinsic kernel hand-models (`AesGcmModel.lean`, `sha3_keccak4x_avx2`, `sha3_keccak8_f1600`, `mlkem_sample_poly_ntt_8x`): retired by moving those SIMD kernels to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md) rather than waiting on Aeneas raw-pointer or `transmute` support (maintainer, 2026-12-18).
+- `proofs/Rind/X86_64/Simd.lean`, `Argon2Simd.lean`, and the `low/{x86_64,aarch64}` SIMD-intrinsic kernel hand-models (`AesGcmModel.lean`): retired by moving those SIMD kernels to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md) rather than waiting on Aeneas raw-pointer or `transmute` support (maintainer, 2026-12-18).
 - Removable computing hand models retired by restructuring Rust or binding proven assembly rather than waiting on upstream Aeneas (maintainer, 2026-12-22, [PR #2527](https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276)): `Aarch64/Aes/FunsExternal.lean`'s result-restating AES block/key-setup/inversion/CTR/CBC models (bound to proven assembly) in [PR #2580](https://github.com/kixel-ai/rind/pull/2580).
 - `getrandom.Returns` (`Rind/Core.lean`), that the system source returns on the zeroed buffer of the requested length, and the dispatch half of `Runs`, `RunsSha512`, `RunsValeAesGcm`, `RunsHmac`, and `RunsDigest`, which CPU the code is on: facts about the machine, not Rust.
 - `ShaBlocks`, retired by its own quest.
