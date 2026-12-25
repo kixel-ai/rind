@@ -1602,7 +1602,11 @@ the Dec 20 UTC scheduled runs on `main` passed on Azure:
 
 Check reached the nightly tasks, and the full CPU rows passed the spec tests
 under SDE. Keep the existing limits. They cover the slower reference runs
-above, including 60m13s for Diamond Rapids. On `public-async`, Check uses
+above, including 60m13s for Diamond Rapids. `x86-cpu` has since dropped Diamond
+Rapids and packed the other rows into five jobs, four balanced by the model
+times above and one for all the signing, so its limit is now 300 minutes: on
+hosted runners without AVX-512, one four-model job [took
+147](https://github.com/kixel-ai/rind/actions/runs/51755313554). On `public-async`, Check uses
 Quest's remote task cache and the preinstalled Nix store. The [hosted Check baseline](https://github.com/kixel-ai/rind/actions/runs/49743361057)
 used `mbx`.
 
