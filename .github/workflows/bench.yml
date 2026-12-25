@@ -5,30 +5,50 @@ on:
   workflow_call:
   # A dispatch measures every bench target, unless `benches` names some, such
   # as `-f benches='aes_gcm sha2'`: then each row times only those of them it
-  # times at all, and a row left with none skips.
+  # times at all, and a row left with none skips. Off main, it has to name some
+  # or pass `-f all=true`: see `guard`.
   workflow_dispatch:
     inputs:
       benches:
         description: Bench targets of rind-bench to measure, space-separated; empty measures all
         type: string
         default: ""
+      all:
+        description: Run everything on a ref other than main, where a dispatch otherwise has to name benches
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# A newer run on a ref replaces an older one.
+# A newer run on a ref replaces an older one, but not if `guard` refuses it.
 concurrency:
-  group: bench-${{ github.workflow }}-${{ github.ref }}
+  group: bench-${{ github.workflow }}-${{ github.ref }}${{ github.workflow == 'bench' && github.ref != 'refs/heads/main' && !inputs.benches && !inputs.all && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Fails a dispatch off main that names no `benches` and does not ask for `all`.
+  # A call never matches, since `github.workflow` is then its caller's name. It
+  # always runs, as a skipped job would skip every job after it.
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Refuse a bare dispatch off main
+        if: ${{ github.workflow == 'bench' && github.ref != 'refs/heads/main' && !inputs.benches && !inputs.all }}
+        run: |
+          echo "::error::bench runs everything only on main: pass -f benches='aes_gcm sha2' to name what the change reaches, or -f all=true to run everything on this ref"
+          exit 1
+
   # Each benchmark's instruction count under SwoleSim, from `swole` in
   # the flake's `bench` shell, which an agent runs locally to the same count.
   # The `kixel-metrics` artifact holds the counts.
   instructions:
+    needs: guard
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -113,6 +133,7 @@ jobs:
   # assembly, which aws-lc-sys's cc builder builds only below opt-level 3 and
   # its CMake builder, its default without assembly, only at 0.
   native:
+    needs: guard
     name: &name native (${{ matrix.target }}${{ matrix.portable && ', portable' || '' }}${{ matrix.cpu && format(', {0}', matrix.cpu) || '' }})
     strategy:
       fail-fast: false
@@ -469,6 +490,7 @@ jobs:
   # backend, which the schedule leaves out. admin/bench-report's DISPATCHED
   # names the same rows.
   legacy:
+    needs: guard
     name: *name
     if: github.event_name != 'schedule'
     strategy:

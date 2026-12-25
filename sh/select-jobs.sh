@@ -22,11 +22,15 @@
 # since GitHub adds back an excluded row that an `include` names.
 #
 # `--check`, which `just ci` runs, fails a job of a workflow taking a `jobs`
-# input that would run whatever the selection says, or that lacks the
-# `!cancelled()` that keeps GitHub from skipping it whenever `select` skips,
-# and a workflow whose concurrency group keys on `inputs.jobs` without
-# naming each job, which keeps one set of whole jobs to one group however its
-# entries are ordered (a group cannot sort).
+# input that would run whatever the selection says, or after `select` failed,
+# or that lacks the `!cancelled()` that keeps GitHub from skipping it whenever
+# `select` skips, and a workflow whose concurrency group keys on `inputs.jobs`
+# without naming each job, which keeps one set of whole jobs to one group
+# however its entries are ordered (a group cannot sort). It also fails a
+# workflow taking `jobs`, `benches` or `targets` whose `select` or `guard` job
+# does not refuse a dispatch off main that names none and does not pass `all`,
+# or whose concurrency group lets a refused run cancel another.
+# sh/test_dispatch_guard.py checks which jobs then run.
 set -euo pipefail
 
 usage="usage: sh/select-jobs.sh WORKFLOW 'ENTRY...' | --check"
@@ -39,10 +43,24 @@ if [[ "${1:-}" == --check ]]; then
     }
     errors=0
     for file in .github/workflows/*.yml; do
-        [[ $(yq '.on.workflow_dispatch.inputs | has("jobs")' "$file") == true ]] || continue
         # shellcheck disable=SC2016 # A jq program, not a shell expansion.
         problems=$(yq -o=json . "$file" | jq -r '
-            if .jobs | has("select") | not then "has no select job"
+            (.on | if type == "object" then .workflow_dispatch.inputs // {} else {} end) as $inputs
+            | ("jobs", "benches", "targets" | select(. as $i | $inputs | has($i))) as $filter
+            | "github.workflow == '\''\(.name)'\'' && github.ref != '\''refs/heads/main'\'' && !inputs.\($filter) && !inputs.all" as $bare
+            | "${{ \($bare) && format('\''-{0}'\'', github.run_id) || '\'\'' }}" as $suffix
+            | (if $inputs.all | .type == "boolean" and .default == false | not then
+                    "takes \($filter) but no boolean input all, false by default"
+                else empty end),
+                (if [.jobs | .select // .guard // {} | .steps // [] | .[]
+                        | select(.if == "${{ \($bare) }}" and (.run // "" | contains("exit 1")))] == [] then
+                    "no step of a select or guard job fails if: ${{ \($bare) }}"
+                else empty end),
+                (if .concurrency and (.concurrency | tostring | contains($suffix) | not) then
+                    "a run it refuses can cancel another: end the concurrency group with \($suffix)"
+                else empty end),
+            if $filter != "jobs" then empty
+            elif .jobs | has("select") | not then "has no select job"
             else
                 (.concurrency.group // "" | tostring) as $group
                 | ((if $group | contains("inputs.jobs") then
@@ -55,6 +73,8 @@ if [[ "${1:-}" == --check ]]; then
                         | if ([.needs // []] | flatten | index("select")) == null then "\($id) does not need select"
                           elif (.if // "" | tostring | contains("needs.select.outputs.jobs") and contains("'\''\($id)'\''") | not)
                           then "\($id) does not check needs.select.outputs.jobs for itself in its if:"
+                          elif (.if | tostring | contains("needs.select.result == '\''skipped'\''") and (contains("inputs.jobs") | not) | not)
+                          then "\($id) can run after select fails: its if: needs needs.select.result == '\''skipped'\'' in place of !inputs.jobs"
                           elif (.if | tostring | test("!\\s*cancelled\\(\\)") | not)
                           then "\($id) skips whenever select does: its if: needs !cancelled()"
                           else empty end))

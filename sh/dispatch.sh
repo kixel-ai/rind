@@ -775,6 +775,7 @@ step() {
             run bash sh/test-alert.sh
             run python3 sh/test_nightly.py
             run python3 sh/test_prove_nightly.py
+            run python3 sh/test_dispatch_guard.py
             ;;
         check:nix)
             files '*.nix'

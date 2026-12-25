@@ -1379,7 +1379,10 @@ daily, keep workflows and crons of their own.
 
 Each suite is a workflow that these two call, and that runs on demand with
 `gh workflow run <name> --ref <branch>`. `gh workflow run nightly.yml -f
-suite=<name>`, or `weekly.yml`, runs one as the schedule calls it. Neither
+suite=<name>`, or `weekly.yml`, runs one as the schedule calls it. On a ref
+other than `main`, `bench`, `ctgrind`, `prove` and `fuzz` fail unless the
+dispatch names what to run, as below, or passes `-f all=true`, as
+`just release-check` does. Neither
 dispatch records a verdict or promotes anything. A scheduled suite's artifacts
 belong to its caller's run, whose jobs are named `<suite> / <job>`.
 

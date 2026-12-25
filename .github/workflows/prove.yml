@@ -48,13 +48,17 @@ on:
         default: ""
   # A dispatch runs every job, unless `jobs` names some, such as
   # `-f jobs='hol-light-armv7 cosim'`, on a branch other than main: see
-  # sh/select-jobs.sh.
+  # sh/select-jobs.sh. There it has to name some or pass `-f all=true`.
   workflow_dispatch:
     inputs:
       jobs:
         description: Job IDs to run, space-separated; empty runs all
         type: string
         default: ""
+      all:
+        description: Run everything on a ref other than main, where a dispatch otherwise has to name jobs
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -162,9 +166,11 @@ jobs:
   # `jobs` skips it and runs them all. A release takes any passing run on main
   # (sh/release-proved.sh), so `jobs` there fails the run. On a push event it
   # tells the other jobs whether the push landed a release PR, and they skip
-  # one that did not. They skip too if it fails, which fails the run.
+  # one that did not. It fails a dispatch off main that names no `jobs` and does
+  # not ask for `all`; a call never matches, since `github.workflow` is then its
+  # caller's name. They skip too if it fails, which fails the run.
   select:
-    if: inputs.jobs || (!inputs.mode && github.event_name == 'push')
+    if: ${{ inputs.jobs || (!inputs.mode && github.event_name == 'push') || (github.workflow == 'prove' && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -179,6 +185,12 @@ jobs:
       - if: inputs.jobs && github.ref == 'refs/heads/main'
         run: |
           echo "::error::prove on main checks every job, since a release takes any passing run there; dispatch it without jobs"
+          exit 1
+
+      - name: Refuse a bare dispatch off main
+        if: ${{ github.workflow == 'prove' && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all }}
+        run: |
+          echo "::error::prove runs everything only on main: pass -f jobs='hol-light-armv7 cosim' to name what the change reaches, or -f all=true to run everything on this ref"
           exit 1
 
       # release-plz's and sh/release-proved.sh's test for a release commit: a
@@ -238,7 +250,7 @@ jobs:
   # 34m38s excluding queue time. See TESTING.md for both runs.
   bytes:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') }}
+    if: ${{ !cancelled() && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 105
     steps:
@@ -333,7 +345,7 @@ jobs:
   # architecture, so this runs on the same runners as the HOL Light jobs.
   keys:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') }}
+    if: ${{ !cancelled() && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     # Push lookups took up to 71s in the canary sample, uncached runs up to 14s.
     timeout-minutes: 30
@@ -409,7 +421,7 @@ jobs:
   # slower one.
   hol-light-aarch64:
     needs: [select, keys]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
+    if: ${{ !cancelled() && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
@@ -433,7 +445,7 @@ jobs:
   # them. At up to 1.8 times as long, a slow runner takes about 80.
   hol-light-x86_64:
     needs: [select, keys]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
+    if: ${{ !cancelled() && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 100
     steps:
@@ -456,7 +468,7 @@ jobs:
   # slow runner takes about 60.
   hol-light-armv7:
     needs: [select, keys]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
+    if: ${{ !cancelled() && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 75
     steps:
@@ -483,7 +495,7 @@ jobs:
   # 37 to 44. Public-async nightlies took up to 11m17s. Keep room for hosted runs.
   cosim:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') }}
+    if: ${{ !cancelled() && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
@@ -511,7 +523,7 @@ jobs:
   # Each run takes its run ID as the seed, so each tries new cases.
   vg:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'vg')) && (inputs.mode || github.event_name) != 'push' }}
+    if: ${{ !cancelled() && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'vg')) && (inputs.mode || github.event_name) != 'push' }}
     strategy:
       fail-fast: false
       matrix:
@@ -556,7 +568,7 @@ jobs:
   # so allow the full six hours on both runner classes.
   lean:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) && (inputs.mode || github.event_name != 'push' || needs.select.outputs.release == 'true') }}
+    if: ${{ !cancelled() && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 360
     env:
@@ -615,7 +627,7 @@ jobs:
   # job builds the Aeneas and SymCrypt dependencies and checks core coverage.
   spec-server-build:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && (inputs.mode || github.event_name) != 'push' }}
+    if: ${{ !cancelled() && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && (inputs.mode || github.event_name) != 'push' }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
@@ -653,7 +665,7 @@ jobs:
   # 15m52s for slhdsa and 7m35s for rest.
   spec-tests:
     needs: [select, spec-server-build]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && (inputs.mode || github.event_name) != 'push' && needs.spec-server-build.result == 'success' }}
+    if: ${{ !cancelled() && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && (inputs.mode || github.event_name) != 'push' && needs.spec-server-build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -688,7 +700,7 @@ jobs:
 
   model-check:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'model-check')) && (inputs.mode || github.event_name) != 'push' }}
+    if: ${{ !cancelled() && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'model-check')) && (inputs.mode || github.event_name) != 'push' }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
