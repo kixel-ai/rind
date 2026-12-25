@@ -1,9 +1,6 @@
 module
-public import Rind.X86_64.Generated.Mul4x
-public import Rind.X86_64.Generated.Mulx4x
-public import Rind.X86_64.Generated.Nohw
-public import Rind.X86_64.Generated.Sqr8x
-public import Rind.X86_64.Generated.Sqrx8x
+public import Rind.X86_64.MontBridge
+public import Rind.X86_64.Rsa.Funs
 public import Rind.X86_64.S2nRsa
 public import Rind.RsaLemmas
 @[expose] public section
@@ -20,25 +17,18 @@ they run aws-lc's `bn_mul4x_mont`, or with BMI2 and ADX its
 `bn_mulx4x_mont`. Squaring at a multiple of eight runs rind's copy of
 `bn_sqr8x_mont`, with `bn_sqrx8x_internal` when BMI2 and ADX are present
 and `bn_sqr8x_internal` otherwise. Every other width runs aws-lc's
-`bn_mul_mont_nohw`. The generated proofs of all five wrappers apply the
-shared System V call rule to the corresponding execution theorems.
+`bn_mul_mont_nohw`. `MontBridge.lean` applies the generic System V call
+rule to the five routines' execution theorems.
 `admin/apple-bytes` checks Apple's copies against the Linux build for all
 but `bn_mulx4x_mont`, whose Apple object carries extra bytes after its return.
 `mont_products` therefore requires `LinuxBuild` only when `HaveBmi2Adx.check`
 returns a token. `MontArgs` bounds every width below `2^29` words, the most
 `bn_mulx4x_mont` takes.
 
-`MontNohwProof.lean` proves the scalar routine on the bytes rind emits.
-Its hypotheses hold for every call `nohw` makes: `z`, `x`, `y`, and
-`m` are `k` words, at least two; `z` is a `&mut` slice, so disjoint from the
-others, the code, and the frame of up to `8k + 1088` bytes below the stack
-pointer that the routine owns, which the stack holds, as Aeneas's model takes
-every call's frame to; and `n0` is read through a reference to the word
-`nohw` passes, in its caller's frame above the stack pointer. The routine
-reads the width as 32 bits (`mov r9d, r9d`), so the theorem needs
+`MontNohwProof.lean` proves the scalar routine on the bytes rind emits,
+which reads the width as 32 bits (`mov r9d, r9d`), so its theorem needs
 `k < 2^32`, which `MontArgs`'s `2^29` keeps. `MontArgs` also gives the
-required `x < m` and low-word inverse. The generator checks the pointers
-and width against the wrapper.
+required `x < m` and low-word inverse.
 -/
 
 namespace rind.x86_64
@@ -73,13 +63,19 @@ theorem lowWordInverse {n w : Nat} (h : (n * w + 1) % 2 ^ 64 = 0) :
   rw [← h]
   exact (Nat.mod_modEq n (2 ^ 64)).mul_right w |>.add_right 1
 
+/-- What a routine's call returns, at the widths its caller checked. -/
+theorem MontResult.of {z x y m r : Slice U64} (hz : z.length = m.length)
+    (h : r.length = z.length ∧ montCall.Product x y m r) : MontResult x.val y.val m.val r.val :=
+  ⟨h.1.trans hz, h.2⟩
+
 /-- The scalar fallback handles every supported width, including two words. -/
 theorem nohw_spec (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length)
     (hargs : MontArgs x.val y.val m.val n0) :
     low.x86_64.mont.nohw z x y m n0 ⦃ r => MontResult x.val y.val m.val r.val ⦄ := by
   obtain ⟨hx, hy, hk2, hbig, -, hn0, hxm⟩ := hargs
-  simpa [low.x86_64.mont.nohw, MontResult, hz, hx, hy, hk2, Slice.length] using
-    nohw_spec_generated z x y m n0 hz hx hy hk2 (lt_trans hbig (by norm_num)) (lowWordInverse hn0) hxm
+  unfold low.x86_64.mont.nohw
+  step*
+  exact WP.spec_mono (montCall.nohw_call_spec x y hz hx hbig (lowWordInverse hn0) hxm hy hk2) fun _ => .of hz
 
 /-! ## aws-lc's `bn_mul4x_mont` -/
 
@@ -90,26 +86,18 @@ rind's extension of pyca/verified-garbage's x86_64 model, writes to `z` the
 Montgomery product of `k`-word `x` and `y` modulo `m`, below `m`, for `k` a
 multiple of four from eight and below `2^32`, `n0` the `-m⁻¹ mod 2^64` of
 `m`, and `x` below `m`. `mul4x` runs it without BMI2 and ADX.
-
-Its hypotheses hold for every call `mul4x` makes: `z`, `x`, `y`, and `m` are
-`k` words; `z` is a `&mut` slice, so disjoint from `m` and from the frame of
-up to `8k + 1104` bytes below the stack pointer the routine owns, which the
-stack holds, as Aeneas's model takes every call's frame to; `x`, `y`, and
-`m` are shared slices outside that frame; and `n0` is read through a
-reference to the word `mul4x` passes, in its caller's frame above the
-stack pointer. `admin/prove lean` checks that the theorem's program is the
-Linux build's object. `admin/prove lean` checks the
-binding's operands against the Rust call; its entry assumptions (the frame
-below the stack pointer and the regions' separation) and the dispatch
-`FunsExternal` models are trusted. -/
+`admin/prove lean` checks that the theorem's program is the Linux build's
+object, and the call's description against the Rust call. The generic call
+rule and the dispatch `FunsExternal` models are trusted. -/
 @[step]
 theorem mul4x_spec (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length)
     (hx : x.length = m.length) (hy : y.length = m.length) (h8 : 8 ≤ m.length) (h4 : m.length % 4 = 0)
-    (hbig : m.length < 2 ^ 32) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
+    (hbig : m.length < 2 ^ 29) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
     (hxm : wordsNat x.val < wordsNat m.val) :
     low.x86_64.mont.mul4x z x y m n0 none ⦃ r => MontResult x.val y.val m.val r.val ⦄ := by
-  simpa [low.x86_64.mont.mul4x, MontResult, hz, hx, hy, h8, h4, Slice.length] using
-    mul4x_spec_generated z x y m n0 hz hx hy h8 h4 hbig (lowWordInverse hn0) hxm
+  unfold low.x86_64.mont.mul4x
+  step*
+  exact WP.spec_mono (montCall.mul4x_call_spec x y hz hx hbig (lowWordInverse hn0) hxm hy h8 h4) fun _ => .of hz
 
 /-- `bn_mulx4x_mont_correct`, rind's Lean theorem in
 `Rind/X86_64/Mulx4xProof.lean`, which the same build checks: the naked
@@ -120,22 +108,16 @@ multiple of four from eight and below `2^29`, `n0` the `-m⁻¹ mod 2^64` of
 `m`, and `x` below `m`. `mul4x` runs it given BMI2 and ADX, the token `t`.
 The routine scales the width to bytes in 32 bits (`shl r9d, 3`), so the
 theorem needs `k < 2^29`, which `MontArgs` bounds.
-
-Its hypotheses hold for every such call `mul4x` makes, as `mul4x_spec`'s
-do, but that the frame the routine owns is of up to `8k + 248` bytes below
-the stack pointer. `admin/prove lean` checks that the theorem's program is
-the Linux build's object. `LinuxBuild` names the build it covers. `admin/prove lean` checks the
-binding's operands against the Rust call; its entry assumptions (the frame
-below the stack pointer and the regions' separation) and the dispatch
-`FunsExternal` models are trusted. -/
+`LinuxBuild` names the build it covers, and the rest is as `mul4x_spec`'s. -/
 @[step]
 theorem mulx4x_spec (z x y m : Slice U64) (n0 : U64) (t : low.x86_64.cpu.HaveBmi2Adx)
     (hlinux : LinuxBuild) (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length) (h8 : 8 ≤ m.length)
     (h4 : m.length % 4 = 0) (hbig : m.length < 2 ^ 29) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
     (hxm : wordsNat x.val < wordsNat m.val) :
     low.x86_64.mont.mul4x z x y m n0 (some t) ⦃ r => MontResult x.val y.val m.val r.val ⦄ := by
-  simpa [low.x86_64.mont.mul4x, MontResult, hz, hx, hy, h8, h4, Slice.length] using
-    mulx4x_spec_generated z x y m n0 t hlinux hz hx hy h8 h4 hbig (lowWordInverse hn0) hxm
+  unfold low.x86_64.mont.mul4x
+  step*
+  exact WP.spec_mono (montCall.mulx4x_call_spec x y hz hx hbig (lowWordInverse hn0) hxm t hlinux hy h8 h4) fun _ => .of hz
 
 /-- `mul4x` returns the Montgomery product of its arguments: by
 `mul4x_spec` without BMI2 and ADX and `mulx4x_spec` with them. -/
@@ -145,7 +127,7 @@ theorem mul4x_result (z x y m : Slice U64) (n0 : U64) (adx : Option low.x86_64.c
     low.x86_64.mont.mul4x z x y m n0 adx ⦃ r => MontResult x.val y.val m.val r.val ⦄ := by
   obtain ⟨hx, hy, -, hbig, -, hn0, hxm⟩ := hargs
   cases adx with
-  | none => exact mul4x_spec z x y m n0 hz hx hy h8 h4 (lt_trans hbig (by norm_num)) hn0 hxm
+  | none => exact mul4x_spec z x y m n0 hz hx hy h8 h4 hbig hn0 hxm
   | some t => exact mulx4x_spec z x y m n0 t (hlinux rfl) hz hx hy h8 h4 hbig hn0 hxm
 
 /-! ## rind's `bn_sqrx8x_mont` and `bn_sqr8x_mont` -/
@@ -160,23 +142,18 @@ below `m`, for `k` a multiple of eight from eight and below `2^29`, `n0` the
 `-m⁻¹ mod 2^64` of `m`, and `x` below `m`. `sqr8x` runs it given BMI2 and
 ADX, the token `t`. The routine scales the width to bytes in 32 bits, so the
 theorem needs `k < 2^29`, which `MontArgs` bounds.
-
-Its hypotheses hold for every such call `sqr8x` makes, as `mulx4x_spec`'s
-do, but that the frame the routine owns is of up to `48k + 184` bytes below
-the stack pointer, and that the stack pointer is below `2^63`, as every
-user-space stack on x86_64 is. `admin/prove lean` checks that the theorems'
-programs are the Linux build's objects. `admin/prove lean` checks the
-binding's operands against the Rust call; its entry assumptions (the frame
-below the stack pointer and the regions' separation) and the dispatch
-`FunsExternal` models are trusted. -/
+Its proof needs every buffer and the stack below `2^63`, as all of user space
+on x86_64 is, which the call's description states. The rest is as
+`mul4x_spec`'s. -/
 @[step]
 theorem sqrx8x_spec (z x m : Slice U64) (n0 : U64) (t : low.x86_64.cpu.HaveBmi2Adx)
     (hz : z.length = m.length) (hx : x.length = m.length) (h8 : 8 ≤ m.length)
     (h8m : m.length % 8 = 0) (hbig : m.length < 2 ^ 29) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
     (hxm : wordsNat x.val < wordsNat m.val) :
     low.x86_64.mont.sqr8x z x m n0 (some t) ⦃ r => MontResult x.val x.val m.val r.val ⦄ := by
-  simpa [low.x86_64.mont.sqr8x, MontResult, hz, hx, h8, h8m, Slice.length] using
-    sqrx8x_spec_generated z x m n0 t hz hx h8 h8m hbig (lowWordInverse hn0) hxm
+  unfold low.x86_64.mont.sqr8x
+  step*
+  exact WP.spec_mono (montCall.sqrx8x_call_spec x hz hx hbig (lowWordInverse hn0) hxm t h8 h8m) fun _ => .of hz
 
 /-- `bn_sqr8x_mont_correct`, rind's Lean theorem in
 `Rind/X86_64/Sqr8xInternal.lean`, which the same build checks: the naked
@@ -185,23 +162,16 @@ squares by `bn_sqr8x_internal`, and rind's copy of that routine, as rind's
 Linux release build emits them, run in rind's extension of
 pyca/verified-garbage's x86_64 model, write to `z` the Montgomery square of
 `k`-word `x` modulo `m`, below `m`, under `sqrx8x_spec`'s hypotheses.
-`sqr8x` runs it without BMI2 and ADX. Its hypotheses hold for every such call
-`sqr8x` makes, as `sqrx8x_spec`'s do, but for the same trusted frame and stack
-bounds, and that `m` ends below the top of the address space, as no Rust
-slice's end is null.
-`admin/prove lean` checks that the theorems' programs are the Linux build's
-objects. `admin/prove lean` checks the
-binding's operands against the Rust call; its entry assumptions (the frame
-below the stack pointer and the regions' separation) and the dispatch
-`FunsExternal` models are trusted. -/
+`sqr8x` runs it without BMI2 and ADX. -/
 @[step]
 theorem sqr8x_spec (z x m : Slice U64) (n0 : U64)
     (hz : z.length = m.length) (hx : x.length = m.length) (h8 : 8 ≤ m.length)
     (h8m : m.length % 8 = 0) (hbig : m.length < 2 ^ 29) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
     (hxm : wordsNat x.val < wordsNat m.val) :
     low.x86_64.mont.sqr8x z x m n0 none ⦃ r => MontResult x.val x.val m.val r.val ⦄ := by
-  simpa [low.x86_64.mont.sqr8x, MontResult, hz, hx, h8, h8m, Slice.length] using
-    sqr8x_spec_generated z x m n0 hz hx h8 h8m hbig (lowWordInverse hn0) hxm
+  unfold low.x86_64.mont.sqr8x
+  step*
+  exact WP.spec_mono (montCall.sqr8x_call_spec x hz hx hbig (lowWordInverse hn0) hxm h8 h8m) fun _ => .of hz
 
 /-- `sqr8x` returns the Montgomery square of its argument: by `sqrx8x_spec`
 with BMI2 and ADX, and by `sqr8x_spec` without them. -/

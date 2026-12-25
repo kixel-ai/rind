@@ -73,7 +73,7 @@ private theorem test_at {c : Rind.X86_64.Cond} {code : CondCode} {l : String} {k
   letI := p.toExecutable.labels
   subst next
   rw [Bool.xor_false]
-  exact .one h (.branch hc to e)
+  exact .one h (.branch hc to e) (.refl _)
 
 /-- A run of instructions that `translate` covers. -/
 private theorem block_at {items : List Rind.X86_64.Instr} {k : Nat}
@@ -95,7 +95,7 @@ private theorem block_at {items : List Rind.X86_64.Instr} {k : Nat}
     cases r with
     | cons e kept tail =>
       letI := p.toExecutable.labels
-      exact .seq (.one here ((Placed.plain tr).edge holds e kept)) (rest (holds.exec e) tail)
+      exact .seq (.one here ((Placed.plain tr).edge holds e kept) (exec_keeps e)) (rest (holds.exec e) tail)
 
 private def phase_at {n : Nat} {store : VG.X86_64.Instr} {again done : String} {k : Nat}
     (covered : [(.vg (.alu .cmp .rsi (.imm (BitVec.ofNat 32 n))) : Rind.X86_64.Instr), .vg store,

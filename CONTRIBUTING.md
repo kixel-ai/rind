@@ -229,16 +229,24 @@ and `admin/bench-report` refuse a ✓ without them.
 - **What needs one:** every declaration that a ✓ theorem's statement, or an axiom
   its proof uses, rests on. Exempt are the libraries Lake pins, SymCrypt's
   vendored specs, pinned by file digest, and Aeneas's translations, which are the
-  code being proven.
+  code being proven. So is an `opaque` stand-in for a function or type they leave
+  out, while it claims nothing: the replay must find that Aeneas, in the same run,
+  gives it exactly that type, with no definition of rind's in it or in its value.
 - **What it covers:** a SHA-256 of the declaration and all it leads to, such as a
   helper's body, an inductive type's constructors, or, for an upstream theorem's
   axiom, its manifest entry or quote and the Rust and assembly it speaks for.
   Changing any of it voids the signature. Other comments, variable names and
-  proofs are free to change. One signature covers every target's identical copy of
+  proofs are free to change. So a side proof Lean makes counts by what it states,
+  and a function it makes of a `match` by what that does, not by the number in
+  its name. One signature covers every target's identical copy of
   a definition, but never another target's axiom.
-- **When an edit voids it:** at once, in `just ci`, if the edit is to a signed
-  declaration's own text or its Rust. A change to its meaning from outside that
-  text, such as an `open` above it, fails `just prove lean --changed`.
+- **When it may land:** at any time, even before a ✓ needs it. `just ci` refuses
+  one unless `benchmarks/lean-proofs.json` holds that declaration with that
+  digest, which `just prove lean --changed` finds and writes there, with all
+  under it.
+- **When an edit voids it:** at once, in `just ci`, if the edit is to the text of a
+  signed declaration or one under it, or to its Rust. A change to its meaning from
+  outside those, such as an `open` above it, fails `just prove lean --changed`.
 - **What it cannot cover:** `Rind.Der`, ISA models, vendored LLM-generated code,
   hand models that compute on data, or more lines than its category allows. Those
   need a proof against an audited source. The one exception is a `core-or-shim`
