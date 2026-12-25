@@ -5,9 +5,7 @@ set -euo pipefail
 root=$PWD
 
 # Every file flake.nix names by a fixed path, read or built from, is one
-# dev-shell-exec watches. (Member manifests read by name only name the msrv-*
-# shells, so an edit there names a new, uncached shell rather than changing a
-# cached one.)
+# dev-shell-exec watches.
 while IFS= read -r file; do
     grep -qF -- "--watch $file" sh/subshell.sh || {
         echo "sh/subshell.sh does not watch $file, which flake.nix reads" >&2

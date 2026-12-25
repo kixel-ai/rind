@@ -763,38 +763,6 @@
             export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
           '';
 
-          # `msrv-<version>`, with `.` as `_`, for each rust-version a workspace
-          # member declares itself. `just ci` checks each published member
-          # there. Read from the manifests, so a new adapter with its own
-          # rust-version needs no edit here. Nix evaluates a shell only when
-          # it is entered, so an unpublished member's version costs nothing.
-          msrv-shells =
-            let
-              workspace = builtins.fromTOML (builtins.readFile ./Cargo.toml);
-              declared = map (
-                member:
-                (builtins.fromTOML (builtins.readFile (./. + "/${member}/Cargo.toml"))).package.rust-version or null
-              ) workspace.workspace.members;
-              versions = pkgs.lib.unique (
-                builtins.filter (
-                  version: builtins.isString version && version != workspace.workspace.package.rust-version
-                ) declared
-              );
-            in
-            builtins.listToAttrs (
-              map (version: {
-                name = "msrv-${builtins.replaceStrings [ "." ] [ "_" ] version}";
-                value = mkDevShell {
-                  packages = [
-                    (pkgs.rust-bin.fromRustupToolchain {
-                      channel = version;
-                      profile = "minimal";
-                    })
-                  ];
-                };
-              }) versions
-            );
-
           # nanoda 0.4.33 plus rind's change, the head of the `rind/<base>`
           # branch of rind's fork, whose `RIND.md` lists the change. The Lean
           # toolchain `proofs/lean-toolchain` names ships 0.4.17, whose
@@ -1366,8 +1334,7 @@
                 pkgs.openssl
               ];
             };
-          }
-          // msrv-shells;
+          };
 
           packages = {
             # Built on demand for the weekly check and published in the Linux cache.
