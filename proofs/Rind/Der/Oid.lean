@@ -136,13 +136,18 @@ theorem path_inner_spec (W : List U8) (a : Std.Array U8 16#usize) (i item : Usiz
   · exact ⟨hc1, le_refl _, [], by simp, by simp [ha], by simp [hi]⟩
 
 theorem leading_zeros_val (a : Usize) (h : a.val ≠ 0) :
-    (core.num.Usize.leading_zeros a).val = Usize.numBits - Nat.log2 a.val - 1 := by
+    (core.num.Usize.leading_zeros a).val = Usize.numBits - 1 - Nat.log2 a.val := by
   have hb : a.bv ≠ 0 := by intro hb; apply h; simp [UScalar.val, hb]
-  have h64 : Usize.numBits ≤ 64 := by
-    cases System.Platform.numBits_eq <;> simp [Usize.numBits, UScalarTy.numBits, *]
-  simp only [core.num.Usize.leading_zeros, BitVec.leadingZeros, hb, ↓reduceIte, Nat.log2_eq_log_two]
+  have h64 : System.Platform.numBits ≤ 64 := by
+    cases System.Platform.numBits_eq <;> omega
+  simp only [core.num.Usize.leading_zeros, BitVec.leadingZeros, hb, ↓reduceIte]
   show (BitVec.ofNat 32 _).toNat = _
-  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; rfl
+  rw [BitVec.toNat_ofNat, Nat.log2_eq_log_two]
+  have hU : Usize.numBits = System.Platform.numBits := by simp [Usize.numBits]
+  rw [hU]
+  show (System.Platform.numBits - Nat.log 2 a.bv.toNat - 1) % 2 ^ 32 =
+    System.Platform.numBits - 1 - Nat.log 2 a.bv.toNat
+  omega
 
 theorem arcBytes_length_pos (x : Nat) : 0 < (arcBytes x).length := by
   unfold arcBytes; split <;> simp
@@ -211,6 +216,7 @@ theorem path_outer_spec (path : Slice Usize) (W : List U8) (a : Std.Array U8 16#
         step as ⟨l, hl⟩
         step as ⟨d, hd⟩
         step as ⟨ch, hch⟩
+        have hnb : UScalarTy.Usize.numBits = Usize.numBits := by simp [Usize.numBits]
         have hcv : ch.val = (Nat.log2 x + 1 + 7 - 1) / 7 := by omega
         have harc : arcBytes x = hiBytes x (ch.val - 1) ++ [byte (x % 128)] := by
           simp only [arcBytes, show ¬ x < 127 by omega, ↓reduceIte, hcv]
@@ -221,18 +227,18 @@ theorem path_outer_spec (path : Slice Usize) (W : List U8) (a : Std.Array U8 16#
         step*
         rw [hx] at hr1
         have hand : x &&& 127 = x % 128 := Nat.and_two_pow_sub_one_eq_mod x 7
-        have hb : i8 = byte (x % 128) := by
+        have hb : i10 = byte (x % 128) := by
           apply UScalar.eq_of_val_eq
-          rw [i8_post, UScalar.cast_val_eq, i7_post, UScalar.val_and, hx]
+          rw [i10_post, UScalar.cast_val_eq, i9_post, UScalar.val_and, hx]
           simp [hand]
-        refine ⟨by omega, ⟨V ++ hiBytes x (ch.val - 1) ++ [i8], ?_, ?_, ?_⟩, by omega⟩
+        refine ⟨by omega, ⟨V ++ hiBytes x (ch.val - 1) ++ [i10], ?_, ?_, ?_⟩, by omega⟩
         · rw [i3_post, hb, ← hV]; simp
         · rw [a2_post, Std.Array.set_val_eq, hr1, hr2]
           have : V.length + (ch.val - 1) = (V ++ hiBytes x (ch.val - 1)).length := by
             simp [hiBytes_length]
           rw [this]
           exact pad_set (by simp [hiBytes_length]; omega)
-        · simp [i9_post, hr2, hiBytes_length]; omega
+        · simp [i11_post, hr2, hiBytes_length]; omega
   · exact ⟨hk, W, hF, ha, hi⟩
 
 theorem from_path_spec (path : Slice Usize)

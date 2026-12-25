@@ -103,8 +103,9 @@ theorem sha256_length_spec (P : List U8) (s : mid.sha2.Sha256State) (more : Usiz
   · simp only at o_post; rw [hi] at o_post; omega
   simp only at o_post
   have hz : z.val = P.length := by rw [o_post.2.1, hi, hn]
-  step*
-  have hx : x.val = more.val := by rw [x_post]; simp
+  simp only [lift, bind_ok]
+  generalize hxe : UScalar.cast .U64 more = x
+  have hx : x.val = more.val := by rw [← hxe]; simp
   have ha := U64.checked_add_bv_spec z x
   rcases hz2 : z.checked_add x with _ | z2
   · rw [hz2] at ha; simp only at ha; omega
@@ -116,7 +117,7 @@ theorem sha256_length_spec (P : List U8) (s : mid.sha2.Sha256State) (more : Usiz
   · rw [hz3] at hm; simp only at hm; rw [h8] at hm; omega
   rw [hz3] at hm
   simp only at hm
-  simp only [core.option.Option.expect, Result.ofOption, bind_ok]
+  simp only [hz3, core.option.Option.expect, Result.ofOption, bind_ok]
   step*
   have hbytes := core.num.U64.to_be_bytes.step_spec bits
   simp only [lift, WP.spec_ok] at hbytes
@@ -452,8 +453,9 @@ theorem sha1_finish_with_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1
   · simp only at o_post; rw [hi] at o_post; omega
   simp only at o_post
   have hz : z.val = P.length := by rw [o_post.2.1, hi, hn]
-  step*
-  have hx : x.val = message.length := by rw [x_post, ← hml]; simp
+  simp only [lift, bind_ok]
+  generalize hxe : UScalar.cast .U64 message.len = x
+  have hx : x.val = message.length := by rw [← hxe, ← hml]; simp
   have ha := U64.checked_add_bv_spec z x
   rcases hz2 : z.checked_add x with _ | z2
   · rw [hz2] at ha; simp only at ha; omega
@@ -466,8 +468,10 @@ theorem sha1_finish_with_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1
   rw [hz3] at hm
   simp only at hm
   have hbits : bits.val = 8 * (P.length + message.length) := by rw [hm.2.1, h8, ha.2.1]; omega
-  simp only [core.option.Option.expect, Result.ofOption, bind_ok, hb.held]
-  step*
+  simp only [hz3, core.option.Option.expect, Result.ofOption, bind_ok, hb.held]
+  have a_post := core.num.U64.to_be_bytes.step_spec bits
+  simp only [lift, WP.spec_ok] at a_post
+  generalize core.num.U64.to_be_bytes bits = a at a_post ⊢
   step with sha1_compress_padded_spec hb P s.h message a ⟨hh, hP⟩ /- armv7: hsl -/ as ⟨h', hh'⟩
   simp only [core.slice.Slice.iter]
   step*
@@ -476,7 +480,7 @@ theorem sha1_finish_with_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1
   · intro r hr
     rw [hr, bv_flatMap_beBytes, hh'.1, a_post, pad_bv P message.val bits hP hbits,
       sha1.hash, rind.exec.bytesBE_eq]
-  all_goals simp [iter_post, iter_post1, s_post, Array.val_to_slice]
+  all_goals simp [iter_post, iter_post1, Array.val_to_slice]
 
 theorem sha1_update_blocks_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1State)
     (blk : Slice U8) (hs : Sha1Absorbed P s) (hl : blk.length % 64 = 0)
