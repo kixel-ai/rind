@@ -254,7 +254,9 @@ Miri and debug builds' overflow checks find Rust's undefined behavior.
   the doctests, since a cross build's doctests lose build scripts' library
   directories ([rust-lang/cargo#8531]). It links Rust's own runtime, which,
   unlike Ubuntu's, locks its allocator across fork, so a forked test child
-  does not deadlock in it.
+  does not deadlock in it. `rind-loom` builds without stack redzones, which
+  report falsely on loom's own thread stacks (UPSTREAM.md, "Loom hides its
+  threads' stacks from AddressSanitizer").
 - **ThreadSanitizer**, on x86_64, fails a data race in rind's unit tests,
   among them those that share keys across threads
   (`unit::high::signature::keys_shared_across_threads`). rind's fork tests, whose
@@ -1215,10 +1217,11 @@ the 64-bit shifts must branch on nothing but their count, and a call to
 listed public ([docs/platforms.md](docs/platforms.md)).
 rind refuses to build on 32-bit RISC-V without the M extension, whose multiply
 routines loop over an operand's bits.
-Its `thumbv6m-none-eabi+kernels` row reads every conditional branch in rind's
-ciphers, hashes, and arithmetic there, taking all they are passed or load as
-secret, and fails on one `admin/ct-vartime.toml` does not list as public.
-That target has no run of ctgrind or the trace checks, so nothing repeats a
+Its `thumbv6m-none-eabi+kernels` and `riscv32imac-unknown-none-elf+kernels`
+rows read every conditional branch in rind's ciphers, hashes, and arithmetic
+there, taking all they are passed or load as secret, and fail on one
+`admin/ct-vartime.toml` does not list as public for that target.
+Neither target has a run of ctgrind or the trace checks, so nothing repeats a
 check of the code around those, or of any address computed from a secret
 ([docs/platforms.md](docs/platforms.md) says what was
 checked once).
@@ -1334,6 +1337,14 @@ families by backend and algorithm. Shared inputs, including `admin/prove` and
 `proofs/allowed-axioms.jsonl` selects the module that declares the axiom, and
 one of `admin/tcb-allowlist` the modules it names.
 
+A diff that reaches a step but no module, such as one to the replay checker
+`admin/kernel-replay.lean` alone, replays one module as a sample, `Rind.HaclHpke`.
+The replay takes along every importer of a module it rechecks, so
+`admin/lean-modules` lets nothing import that one. A changed checker also runs its
+rejection fixtures and cache tests, and audits every module's axioms and the
+verdicts, as below. It voids every cached replay verdict, so main's next nightly
+run replays every proof with it.
+
 If the diff affects a module, or a file that decides what counts as proven, the run
 also checks the verdicts in `benchmarks/lean-proofs.json`
 ([what to do when they differ](CONTRIBUTING.md#benchmark-proof-marks)). Any pinned
@@ -1365,6 +1376,14 @@ To replay a scoped module and its exact local import closure, including every
 allowlist, prints the checked module list and both check results, and writes no
 whole-run Lean summary. It accepts the same verdict-cache options as other
 Lean runs. Like the full Lean proof check, it requires Linux for `cake_lpr`.
+
+A replay that is slow on a proof names only the chunk of up to 16 modules it is
+in: `still replaying a declaration of one of #[...]`. To find the declaration,
+run `lake env lean --run ../admin/slow-declaration.lean <module>...` from
+`proofs/` on those modules, separated by spaces. It checks their declarations
+one at a time, all but inductive types, and names each that takes over 5
+seconds while it runs, then the slowest. It is a diagnostic: it gives and
+caches no verdict.
 
 Bare `admin/prove lean`, which main runs [every night](#strict-lean), does all
 of this for every proof, rejects unused allowlist entries, and compares the
@@ -1483,9 +1502,8 @@ then times only those of them it covers.
 rind-bench's benchmarks are kixel-ai/swole `#[bench]` functions, which the
 `swole` that `flake.nix` pins counts and times.
 `bench`'s `instructions` job counts each benchmark's instructions under
-SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them
-for Kixel Quest, which bisects a count that moved by dispatching the workflow
-with `benchmarks`, the names to count. Its other jobs time the CPU tiers with
+SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them as
+the `kixel-metrics` artifact. Its other jobs time the CPU tiers with
 `swole bench`. SwoleSim shows the guest the host's CPUID less RDRAND, RDSEED,
 AVX-512, AVX10, AMX, and APX ([swole's
 reference](https://github.com/kixel-ai/swole/blob/f71ab4f5698518430d13efc46183c6b5597a4a29/docs/reference.md#cpu-features-swolesim-hides)),

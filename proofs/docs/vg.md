@@ -277,7 +277,9 @@ proofs use. Rind's ML-DSA theorems and [spec tests](spec-tests.md#the-spec-tests
 `Rind/MlDsaSpec.lean`, adapted from the vendored FIPS 204 transcription
 with Rind's SHAKE functions. `Rind/VgMlDsa.lean` proves agreement for
 framing, key generation, signing and verification at every loop bound,
-using the SHAKE equivalences in `Rind/VgSha3.lean`.
+using the SHAKE equivalences in `Rind/VgSha3.lean`. For signing it first merges
+Rind's two failures, every attempt rejecting and a sampler overrunning its
+bound, since VG returns `none` for both.
 
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review

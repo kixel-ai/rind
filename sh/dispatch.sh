@@ -118,7 +118,7 @@ module prove-test \
     tools='python3 git flock curl' check
 module versions tools='cargo jq' check
 module license \
-    tools='cargo cmp find grep jq python3' check fix
+    tools='cargo cmp find git grep jq python3' check fix
 module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
@@ -650,6 +650,7 @@ step() {
             fi
             ;;
         check:structure) run admin/structure ;;
+        check:structure-source) run admin/structure source ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
@@ -669,6 +670,7 @@ step() {
         check:license)
             run bash admin/scan-license
             run python3 admin/check-upstream-license
+            run python3 admin/check-upstream-license-test
             ;;
         fix:license) run bash admin/scan-license fix ;;
         check:testing)
@@ -700,7 +702,6 @@ step() {
             ;;
         check:prove-test)
             run bash admin/check-quote-test
-            run python3 admin/lean-kem-params-test
             run bash admin/translation-cache-test
             run python3 admin/vg-bytes --self-test
             run python3 admin/lean-modules-test
@@ -765,6 +766,7 @@ step() {
             run bash sh/test-alert.sh
             run python3 sh/test_nightly.py
             run python3 sh/test_prove_nightly.py
+            run python3 sh/test_fixture_git.py
             ;;
         check:nix)
             files '*.nix'

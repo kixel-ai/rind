@@ -81,10 +81,12 @@ So a formula that passes is plain data of Lean's own library, whoever wrote its
 module, and `admin/lean_dependencies.py` does not count it as an assumption of
 the theorems whose proofs use the axiom: the kernel checked what each concludes
 from it, so a wrong formula fails the proof instead of weakening the theorem. It
-does not test that itself: this check covers every module the kernel replay
-does, the replay refuses a certificate axiom from any other, such as a fetched
-package's, and `admin/prove lean` gives no verdict without this check. A theorem
-whose statement names the formula still rests on it.
+does not test that itself: a full run's check covers every module its kernel
+replay does, the replay refuses a certificate axiom from any other, such as a
+fetched package's, and `admin/prove lean` gives no verdict where this check
+cannot run. `--changed` checks only the certificates of the modules the diff
+affects, though its verdicts rest on every module's: main's nightly run checks
+the rest. A theorem whose statement names the formula still rests on it.
 
 That leaves trusted Lean's own compiled bit-blaster and CNF generator, which
 must compute what the kernel's definitions do, its quoting of a value as a term,
@@ -119,13 +121,13 @@ and named axioms the theorem no longer uses. For `VG.ConstantTime`,
 execution with matching public inputs.
 
 Every `#check_witness` checks the statement boundary. The witness module's
-`#print axioms` handler also checks theorem pins without witnesses, including
-ARMv7 P-521. Standalone assembly pins use `#check_spec_boundary` in
-each architecture's `AssemblyBoundary.lean`. The check follows
-structure fields, types and definitions visible in Lean's environment and
-rejects dependencies on `VerifiedGarbage.Spec` modules. Theorem bodies can
-use VG for checked equivalences. The separate axiom pins still include
-per-routine FFI assumptions whose types reference VG.
+`#print axioms` handler also checks any theorem pin without a witness.
+Standalone assembly pins use `#check_spec_boundary` in each architecture's
+`AssemblyBoundary.lean`. The check follows structure fields, types and
+definitions visible in Lean's environment and rejects dependencies on
+`VerifiedGarbage.Spec` modules. Theorem bodies can use VG for checked
+equivalences. The separate axiom pins still include per-routine FFI assumptions
+whose types reference VG.
 
 A calling rule, `Linked c → Sound c`, proves `False` if it covers a call with no
 entry state or an exit no Rust result matches. `#check_spec_boundary rule using

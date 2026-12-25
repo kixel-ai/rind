@@ -62,7 +62,7 @@ the underlying agreement or KEM operations.
 - `setup.dh_private` proves scalar serialization, including the P-521 order
   bound. `mlkem_seed` and `xwing_seed` prove serialization of retained seeds.
   `PublicHandle` and `PrivateHandle` associate each concrete variant with
-  its live `KemModel` key. `pq_encap` and `pq_decap` transfer the KEM outputs
+  its live translated key. `pq_encap` and `pq_decap` transfer the KEM outputs
   to HPKE. Both ciphertext parsers reject incorrect lengths.
 - `setup.sender_new` and `recipient_new` establish `Ready` from successful
   KEM operations. `first_seal`, `first_open` and `export_context` consume it.
@@ -101,6 +101,13 @@ when the draw succeeds and sampling finishes, propagate divergence when
 sampling runs forever, and return `RngFailed` when the draw fails.
 `HpkeWitnesses.lean` supplies a single set of inputs for each contract.
 It need not find a nonterminating sample or assume a successful draw.
+
+armv7's copies of these files prove HPKE with DHKEM alone. `admin/prove` drops the
+`assembly` sections, which hold key serialization, the post-quantum KEMs and the
+public constructors. The setup translation keeps the post-quantum handles as opaque
+types and functions. Slices are under 2^32 bytes rather than at most 2^56, a sealed vector has at most
+2^30 bytes with its tag, and ChaCha20-Poly1305's condition is `JointInputs`.
+`Rind/Armv7/Hpke/Axioms.lean` holds the witnesses and pins what the theorems rest on.
 
 The `hpke` section of `admin/spec-tests` runs the schedule, nonce, export
 and AEAD specs against RFC 9180 and draft-ietf-hpke-pq, exercises all twelve

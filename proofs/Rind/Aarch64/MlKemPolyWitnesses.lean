@@ -60,8 +60,6 @@ private def fixedArray (α : Type) (n : Usize) : mid.mlkem.FixedArray (Array α 
   corefmtDebugInst := ⟨fun _ f => ok (core.result.Result.Ok (), f)⟩
   coreconvertAsRefSelfSliceInst := Array.Insts.CoreConvertAsRefSlice α n
   coreconvertAsMutSelfSliceInst := Array.Insts.CoreConvertAsMutSlice α n
-  corepanicunwind_safeUnwindSafeInst := ⟨⟩
-  corepanicunwind_safeRefUnwindSafeInst := ⟨⟩
   filled x := ok (Array.repeat n x)
   from_slice s := ok (if h : s.length = n.val then some (Array.from s.val h) else none)
 
@@ -94,7 +92,7 @@ open MlKemPke MlKemSample MlKemKeygen MlKemEncrypt MlKemKem MlKemDecapKey MlKemA
 -- The ML-KEM-768 instance the API runs.
 private abbrev ps : ParameterSet := .ML_KEM_768
 private abbrev X := Marker ps
-private theorem hP : IsSet ps (base ps) := base_set ps
+private theorem hP : IsSet ps (params ps) := params_set ps
 
 private abbrev ekBytes : EkBytes ps := Array.repeat 1184#usize 0#u8
 private abbrev ctBytes : CtBytes ps := Array.repeat 1088#usize 0#u8
@@ -103,7 +101,7 @@ private abbrev bytes32 := Array.repeat 32#usize 0#u8
 private abbrev seed := Array.repeat 64#usize 0#u8
 
 theorem mlkemDecrypt : hypotheses_of% kpke_decrypt_fips :=
-  ⟨trivial, ps, X, base ps, hP,
+  ⟨trivial, ps, X, params ps, hP,
     ⟨⟨ekBytes, bytes32, false, none⟩, Array.repeat 3#usize (Array.repeat 384#usize 0#u8), bytes32⟩,
     ctBytes, trivial⟩
 
@@ -126,60 +124,60 @@ private theorem zeroMatrixHalts : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k p
   exact zeroHalts i hi j hj
 
 theorem mlkemDecoded (h : RunsSha3) : hypotheses_of% decoded_new_spec :=
-  ⟨trivial, h, ps, X, base ps, hP, ekBytes, trivial⟩
+  ⟨trivial, h, ps, X, params ps, hP, ekBytes, trivial⟩
 
 theorem mlkemParse (h : RunsSha3) (hvg : RunsMlKemVg 3) :
     hypotheses_of% MlKemKem.parse_mitigated_fips :=
-  ⟨trivial, h, ps, XWingApi.vgEncapsChecks h hvg, X, base ps, hP, ekBytes, trivial⟩
+  ⟨trivial, h, ps, XWingApi.vgEncapsChecks h hvg, X, params ps, hP, ekBytes, trivial⟩
 
 theorem mlkemDecapLoad (h : RunsSha3) : hypotheses_of% from_bytes_mitigated_fips :=
-  ⟨trivial, h, ps, X, base ps, hP, dkZero, trivial⟩
+  ⟨trivial, h, ps, X, params ps, hP, dkZero, trivial⟩
 
 theorem mlkemDecapParse (h : RunsSha3) : hypotheses_of% MlKemDecapKey.parse_mitigated_fips :=
-  ⟨trivial, h, ps, X, base ps, hP, dkZero, trivial⟩
+  ⟨trivial, h, ps, X, params ps, hP, dkZero, trivial⟩
 
 theorem mlkemKpkeKeygen (h : RunsSha3) : hypotheses_of% kpke_keygen_fips :=
-  ⟨trivial, h, ps, X, base ps, hP, bytes32, trivial⟩
+  ⟨trivial, h, ps, X, params ps, hP, bytes32, trivial⟩
 
 theorem mlkemKeygen (h : RunsSha3) : hypotheses_of% keygen_mitigated_fips :=
-  ⟨trivial, h, ps, X, base ps, hP, ⟨none, XWingApi.vgKeyPairNone⟩, seed, trivial⟩
+  ⟨trivial, h, ps, X, params ps, hP, ⟨none, XWingApi.vgKeyPairNone⟩, seed, trivial⟩
 
 theorem mlkemEncap (h : RunsSha3) (hvg : RunsMlKemVg 3) :
     hypotheses_of% encaps_mitigated_fips := by
   let ek : EncapKey ps X := ⟨ekBytes, bytes32, false, none⟩
-  exact ⟨trivial, h, ps, XWingApi.vgEncapsChecks h hvg, X, base ps, hP, ek, ekVec,
+  exact ⟨trivial, h, ps, XWingApi.vgEncapsChecks h hvg, X, params ps, hP, ek, ekVec,
     ⟨rfl, (fun he => by cases he), (fun _ hd => by cases hd)⟩, bytes32, trivial⟩
 
 private theorem decodedZero (h : RunsSha3) : ∃ d : Decoded ps X, EkDecoded ps d ekVec :=
-  WP.spec_exists ((decoded_new_spec trivial h ps (base ps) hP ekBytes).1 zeroMatrixHalts)
+  WP.spec_exists ((decoded_new_spec trivial h ps (params ps) hP ekBytes).1 zeroMatrixHalts)
 
 theorem mlkemEncrypt (h : RunsSha3) : hypotheses_of% kpke_encrypt_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
-  exact ⟨trivial, h, ps, X, base ps, hP, d, ekVec, hd, bytes32, bytes32, trivial⟩
+  exact ⟨trivial, h, ps, X, params ps, hP, d, ekVec, hd, bytes32, bytes32, trivial⟩
 
 private abbrev decapKey (d : Decoded ps X) : DecapKey ps X :=
   ⟨⟨ekBytes, bytes32, false, some d⟩, Array.repeat 3#usize (Array.repeat 384#usize 0#u8), bytes32⟩
 
 theorem mlkemDecapsRind (h : RunsSha3) : hypotheses_of% decaps_rind_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
-  exact ⟨trivial, h, ps, X, base ps, hP, decapKey d, d, hd, ctBytes, trivial⟩
+  exact ⟨trivial, h, ps, X, params ps, hP, decapKey d, d, hd, ctBytes, trivial⟩
 
 theorem mlkemDecaps (h : RunsSha3) : hypotheses_of% decaps_mitigated_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
-  exact ⟨trivial, h, ps, X, base ps, hP, decapKey d, (decapKey d).ek_pke, d, Or.inl rfl, hd, ctBytes, trivial⟩
+  exact ⟨trivial, h, ps, X, params ps, hP, decapKey d, (decapKey d).ek_pke, d, Or.inl rfl, hd, ctBytes, trivial⟩
 
 theorem mlkemEncapsRind (h : RunsSha3) : hypotheses_of% encaps_rind_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
-  obtain ⟨ek, _, hash, _, _⟩ := WP.spec_exists (encap_key_new_spec h ps (base ps) hP ekBytes d)
+  obtain ⟨ek, _, hash, _, _⟩ := WP.spec_exists (encap_key_new_spec h ps (params ps) hP ekBytes d)
   have hh : toVec 32 ek.h_ek.val ek.h_ek.property = H ekVec := by
     apply h_eq
     rw [MlKemCbd.toVec_toList]
     exact hash
-  exact ⟨trivial, h, ps, X, base ps, hP, ek, ekVec, hh, d, hd, bytes32, trivial⟩
+  exact ⟨trivial, h, ps, X, params ps, hP, ek, ekVec, hh, d, hd, bytes32, trivial⟩
 
 theorem mlkemDecapsParsed (h : RunsSha3) : hypotheses_of% decaps_parsed_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
-  obtain ⟨ek, he, hash, hashed, decoded⟩ := WP.spec_exists (encap_key_new_spec h ps (base ps) hP ekBytes d)
+  obtain ⟨ek, he, hash, hashed, decoded⟩ := WP.spec_exists (encap_key_new_spec h ps (params ps) hP ekBytes d)
   let key : DecapKey ps X := { decapKey d with ek_pke := ek }
   let D := dkBytes ps key.dk_pke ek.bytes ek.h_ek key.z
   have hf : (key.dk_pke.val.flatMap (·.val)).length = 1152 := enc_flat_length ps key.dk_pke
@@ -199,7 +197,7 @@ theorem mlkemDecapsParsed (h : RunsSha3) : hypotheses_of% decaps_parsed_fips := 
     apply h_eq
     rw [hE, MlKemCbd.toVec_toList, he]
     exact hash
-  refine ⟨trivial, h, ps, X, base ps, hP, key, fun _ => ⟨none, XWingApi.vgKeyPairNone⟩, D, (decapsKeyCheck_iff ps D).2 ?_,
+  refine ⟨trivial, h, ps, X, params ps, hP, key, fun _ => ⟨none, XWingApi.vgKeyPairNone⟩, D, (decapsKeyCheck_iff ps D).2 ?_,
     ⟨rfl, hE.symm, fun _ => hh, ?_⟩, ctBytes, trivial⟩
   · rw [hH, hh]
   · intro d' hd'

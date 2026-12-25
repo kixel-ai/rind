@@ -79,12 +79,14 @@ on:
       - admin/kernel-replay.lean
       - admin/kernel-replay-cache.py
       - admin/kernel-replay-cache-test
+      - admin/slow-declaration.lean
       - admin/lean_source.py
       - admin/lean_axioms.py
       - admin/lean_dependencies.py
       - admin/lean_foundations.py
       - admin/lean-reviewed
       - admin/test-lean-dependencies
+      - admin/git_env.py
       - admin/lean_cache.py
       - admin/test-lean-cache
       - admin/check-bv-lrat
@@ -114,7 +116,6 @@ on:
       - admin/limb32-proof
       - admin/check-quote.sh
       - admin/check-hand-model-quotes
-      - admin/lean_kem_params.py
       - admin/translation-cache.sh
       - admin/proof-quotes
       - admin/import-proof-quotes

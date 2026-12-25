@@ -145,6 +145,8 @@ closed `aapcs64_call.vgrsa` rule, which names the release build's words and the
 Its `rsa_signature_from_{pkcs1,spki}_closed` and
 `rsa_key_pair_from_{pkcs1,pkcs8}_closed` are the signature API's DER loaders
 with those runs supplied, assuming only `Runs` and the entry guard.
+`rsa_oaep_{encrypting,decrypting}_from_pkcs1_closed` are OAEP's PKCS#1 loaders
+likewise.
 The loader computes `-n⁻¹ mod 2⁶⁴` with s2n-bignum's
 `bignum_negmodinv`, whose HOL Light theorem `Rind/Aarch64/S2nRsa.lean`
 restates. `Rind/Aarch64/Rsa.lean` composes them with `mont_products` into
@@ -196,7 +198,9 @@ returns on the digest-length salt buffer, including an error return.
 `Rind/Aarch64/Rsa.lean` derives panic freedom under the same hypotheses, and
 its `rsa2048_pkcs1_sha256_sign_spec` and `rsa2048_pss_sha256_sign_spec` derive
 the 16-word factors from a 2048-bit modulus whose factors are primes of at
-most 1024 bits.
+most 1024 bits. Its `rsa4096_pkcs1_sha256_sign_spec` derives the 32-word
+factors from a 4096-bit modulus whose factors are primes of at most 2048 bits,
+and its witness is a 4096-bit key.
 
 RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `private_op_spec` proves that `RsaPrivateKey::private_op` refuses with
@@ -358,6 +362,11 @@ and the hash's input bound for the label. Encryption assumes the system
 draw returns on a zeroed seed buffer. Decryption assumes the entry guard.
 On aarch64, `mont_products` supplies the Montgomery products and decryption
 requires 16- or 32-word factors, covering balanced RSA-2048 and RSA-4096.
+There `Rsa.lean` supplies SHA-256's hash contracts:
+`rsa_oaep_sha256_encrypt_spec` takes any loaded key bound to `OAEP_SHA256`, and
+`rsa2048_oaep_sha256_decrypt_spec` derives the 16-word factors as RSA-2048
+signing does, from a 2048-bit modulus whose factors are primes of at most
+1024 bits.
 On x86_64, both operations assume `IfmaCheckReturns` and `MontProducts` at
 the modulus width. Without IFMA, decryption takes the same `CrtProducts`
 premise as signing at the larger factor's width. The model binds SHA-1, SHA-256, SHA-384 and

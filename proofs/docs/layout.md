@@ -247,7 +247,8 @@
   prove OAEP key loading, encoding and decoding and the API operations over them.
 - `Rind/Aarch64/RsaMont.lean`: the Montgomery product proofs derived from
   `Rind/Aarch64/RsaMontBridge.lean`; `Rind/Aarch64/Rsa.lean`: the
-  signature API's RSA verification, key loading and SHA-2 signing theorems;
+  signature API's RSA verification, key loading and SHA-2 signing theorems, and
+  OAEP's with SHA-256;
   `Rind/Aarch64/VgRsaAudit.lean`: its DER loaders with VG's precomputation
   supplied. `Rind/{Portable,Mcu}/Rsa.lean`: SHA-256 verification with the
   Montgomery products supplied.
@@ -297,13 +298,11 @@
   check, and decapsulation of a key with its decoded form, as FIPS 203's;
   `Rind/X86_64/MlKemDecapKey.lean`: its decapsulation key parsing, as FIPS
   203's input checks, key generation, and decapsulation of any key, VG's
-  routines included where they run; `Rind/X86_64/KemModel.lean`: the hand
-  model of the parameter sets' impls;
+  routines included where they run;
   `Rind/X86_64/MlKemApi.lean`: the KEM API for ML-KEM-512, ML-KEM-768, and
   ML-KEM-1024.
 - `Rind/XWing.lean`: draft-connolly-cfrg-xwing-kem, transliterated;
-  `Rind/X86_64/XWingModel.lean`: the hand model of X-Wing's keys and
-  `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on all three targets:
+  `Rind/X86_64/XWing.lean`, on all three targets:
   X-Wing's construction and public KEM wrappers, given ML-KEM-768's
   contracts. `Rind/X86_64/XWingApi.lean` instantiates them on all three targets.
   `Rind/Aarch64/XWingDispatch.lean` answers its CPU checks from SHA-3's.
