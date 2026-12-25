@@ -4,8 +4,8 @@
 
 use rcgen::{
     Error, PKCS_ECDSA_P256_SHA256, PKCS_ECDSA_P384_SHA384, PKCS_ECDSA_P521_SHA512, PKCS_ED25519,
-    PKCS_RSA_SHA256, PKCS_RSA_SHA384, PKCS_RSA_SHA512, PublicKeyData, SignatureAlgorithm,
-    SigningKey,
+    PKCS_ML_DSA_44, PKCS_ML_DSA_65, PKCS_ML_DSA_87, PKCS_RSA_SHA256, PKCS_RSA_SHA384,
+    PKCS_RSA_SHA512, PublicKeyData, SignatureAlgorithm, SigningKey,
 };
 use rind::ecdsa::{self, KeyPair as EcdsaKeyPair};
 use rind_rcgen::KeyPair;
@@ -19,6 +19,15 @@ const ALGORITHMS: [&SignatureAlgorithm; 6] = [
     &PKCS_RSA_SHA256,
     &PKCS_RSA_SHA384,
     &PKCS_RSA_SHA512,
+];
+
+/// The algorithms rcgen names only with its `aws_lc_rs` feature, which builds
+/// AWS-LC, so rind-rcgen refuses the keys rcgen loads for them.
+const AWS_LC_ONLY: [&SignatureAlgorithm; 4] = [
+    &PKCS_ECDSA_P521_SHA512,
+    &PKCS_ML_DSA_44,
+    &PKCS_ML_DSA_65,
+    &PKCS_ML_DSA_87,
 ];
 
 /// `der` with its first `INTEGER`, the PKCS#8 or SEC1 version, set to `version`.
@@ -67,20 +76,23 @@ fn encodings() -> Vec<(&'static str, Vec<u8>)> {
                 .as_ref()
                 .to_vec(),
         ),
-        (
-            "ML-DSA-44 PKCS#8",
-            // RFC 9881's seed form, written out since this crate builds rind
-            // without ML-DSA.
-            [
-                &[0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b, 0x06, 0x09][..],
-                &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x11],
-                &[0x04, 0x22, 0x80, 0x20],
-                &[0x42; 32],
-            ]
-            .concat(),
-        ),
         ("garbage", vec![0x30, 0x03, 0x02, 0x01, 0x00]),
     ];
+    // RFC 9881's seed form, written out since this crate builds rind without
+    // ML-DSA.
+    for (name, id) in [
+        ("ML-DSA-44 PKCS#8", 0x11),
+        ("ML-DSA-65 PKCS#8", 0x12),
+        ("ML-DSA-87 PKCS#8", 0x13),
+    ] {
+        let der = [
+            &[0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b, 0x06, 0x09][..],
+            &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, id],
+            &[0x04, 0x22, 0x80, 0x20],
+            &[0x42; 32],
+        ];
+        out.push((name, der.concat()));
+    }
     for (name, alg) in [
         ("P-256", &ecdsa::sign::P256_SHA256_ASN1),
         ("P-384", &ecdsa::sign::P384_SHA384_ASN1),
@@ -211,14 +223,12 @@ fn loads_as_rcgen() {
             let theirs = rcgen::KeyPair::try_from(key);
             if theirs
                 .as_ref()
-                .is_ok_and(|key| key.algorithm() == &PKCS_ECDSA_P521_SHA512)
+                .is_ok_and(|key| AWS_LC_ONLY.contains(&key.algorithm()))
             {
-                // rcgen names P-521 only with its `aws_lc_rs` feature, which
-                // builds AWS-LC.
                 assert_eq!(ours.err(), Some(Error::CouldNotParseKeyPair), "{what}");
-                continue;
+            } else {
+                same(&what, ours, theirs);
             }
-            same(&what, ours, theirs);
 
             for alg in ALGORITHMS {
                 let what = format!("{what} for {alg:?}");

@@ -4,8 +4,8 @@ name: quality lints
 # over every combination of Cargo features, with the flake's pinned tools so a
 # new stable release can't fail them. `just ci`
 # already runs x86_64 clippy and both rustfmt checks on every merge, and
-# `admin/structure` and the MSRV check nightly, when nightly.yml calls both this
-# and check.yml.
+# `admin/structure`'s module graph and the MSRV check nightly, when nightly.yml
+# calls both this and check.yml.
 on:
   workflow_call:
     inputs:
@@ -27,7 +27,7 @@ env:
 
 jobs:
   clippy-aarch64:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,6 +36,7 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/nix
+      - uses: ./.github/actions/slot-mbx
 
       - name: clippy
         run: nix develop --command cargo clippy --workspace --all-targets --locked -- --deny warnings

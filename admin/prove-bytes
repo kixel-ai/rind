@@ -792,6 +792,12 @@ def inventory(out):
     return "\n".join(rows) + "\n"
 
 
+def committed_inventory():
+    """The inventory ALGORITHMS.md holds, all this script reads of it."""
+    text = Path(ROOT, "ALGORITHMS.md").read_text()
+    return text[text.index(INVENTORY[0]) + len(INVENTORY[0]) : text.index(INVENTORY[1])]
+
+
 def table_size(path):
     """The size of the one table the naked function at `path` names as a
     `sym` operand, from its type: a struct around an array of integers."""
@@ -844,6 +850,9 @@ def main():
         return
     if sys.argv[1:] == ["aws-lc-revision"]:
         print(AWS_LC_REVISION)
+        return
+    if sys.argv[1:] == ["committed-inventory"]:
+        print(committed_inventory(), end="")
         return
     if len(sys.argv) == 3 and sys.argv[1] == "inventory":
         print(inventory(sys.argv[2]), end="")
@@ -923,9 +932,7 @@ def main():
             failed += 1
     if failed:
         sys.exit(f"admin/prove-bytes: {failed} routines differ from their proofs' code")
-    text = Path(ROOT, "ALGORITHMS.md").read_text()
-    start, end = text.index(INVENTORY[0]) + len(INVENTORY[0]), text.index(INVENTORY[1])
-    if text[start:end].strip() != inventory(out).strip():
+    if committed_inventory().strip() != inventory(out).strip():
         sys.exit(f"admin/prove-bytes: ALGORITHMS.md's inventory is stale; `admin/prove-bytes inventory {out}` prints it")
 
 

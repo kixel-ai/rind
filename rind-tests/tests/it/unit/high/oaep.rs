@@ -56,8 +56,8 @@ fn every_failure_is_the_same() {
 /// Under `admin/ctgrind`, memcheck fails this if encryption branches on
 /// or indexes by the message or seed, or decryption by the key or the
 /// decrypted value, before its padding is found valid.
-#[test]
-fn stays_secret() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn stays_secret() {
     for algorithm in ALGORITHMS {
         let key = DecryptingKey::from_pkcs8(
             algorithm,
