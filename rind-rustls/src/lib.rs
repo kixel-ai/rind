@@ -1,18 +1,4 @@
-//! <h1 align="center">rind-rustls</h1>
-//! <img width="40%" align="right" src="https://rind.kixel.me/logo.png">
-//!
-//! This crate provides an integration between [rustls](https://github.com/rustls/rustls) and [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
-//!
-//! Use it like:
-//!
-//! ```rust
-//! rind_rustls::default_provider().install_default().unwrap();
-//! ```
-//!
-//! And then use rustls as normal.
-//!
-//! Its API is rustls's `crypto::aws_lc_rs` provider's, item for item.
-
+#![doc = include_str!("../README.md")]
 #![no_std]
 #![cfg_attr(coverage_nightly, feature(coverage_attribute))]
 // Library code never panics by accident: what can fail returns an error, and

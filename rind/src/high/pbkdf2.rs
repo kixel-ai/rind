@@ -116,7 +116,9 @@ impl Secret {
     /// PKCS#12 parameters.
     ///
     /// Fails with [`Error::WrongLength`], leaving `out` unchanged, if `out`
-    /// is empty or longer than PBKDF2 allows.
+    /// is empty or longer than PBKDF2 allows. Give `out` at least the HMAC
+    /// output's length for a stored password hash: [`Secret::verify`] refuses
+    /// a shorter one.
     pub fn derive(&self, iterations: NonZeroU32, salt: &[u8], out: &mut [u8]) -> Result<(), Error> {
         match &self.0 {
             Keyed::Rind(rind) => rind.derive(iterations, salt, out),

@@ -37,6 +37,5 @@ Implementation steps:
 
 ## Related
 
-- [Single-source adapter rustdoc, enrich swap READMEs, and fix unsafe doctests and stale docs](/quest/m4/consumer-docs/single-source-adapter-docs-and-fixes.md) - enriches the adapter READMEs and fixes stale entries in `docs/migrating/guide.md`
 - [Ship doctested docs/cookbook.md, rind/examples/, and an isolated zero-legacy-crypto examples/ workspace](/quest/m4/consumer-docs/doctested-cookbook-and-isolated-examples.md) - adds `/cookbook.md` to `site/src/lib/pages.ts` and `/llms.txt`
 - [Explicit additive std, alloc, and wasm_js Cargo features and cfg-gated ctgrind](/quest/m4/api-cleanup/cargo-features-std-alloc-wasm.md) - updates `rind/Cargo.toml` features reflected in `/api.md` and `/llms.txt`

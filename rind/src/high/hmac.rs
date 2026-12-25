@@ -405,6 +405,9 @@ pub fn verify(key: &Key, data: &[u8], tag: &[u8]) -> Result<(), Error> {
 }
 
 /// An HMAC tag.
+///
+/// It has no `PartialEq`: check a peer's tag with [`verify`], never by comparing
+/// `as_ref()` with `==`, which leaks how much of a forgery matches.
 #[derive(Clone)]
 pub struct Tag(Digest);
 

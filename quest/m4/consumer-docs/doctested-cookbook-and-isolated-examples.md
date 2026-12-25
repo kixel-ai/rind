@@ -36,7 +36,6 @@ Implementation steps:
 ## Related
 
 - [Generate /api.md from rustdoc JSON, expose API map and compat matrix, and upgrade /llms.txt](/quest/m4/consumer-docs/generated-api-and-llms-txt.md) - indexes `/cookbook.md` in `/llms.txt`
-- [Single-source adapter rustdoc, enrich swap READMEs, and fix unsafe doctests and stale docs](/quest/m4/consumer-docs/single-source-adapter-docs-and-fixes.md) - links runnable examples from adapter READMEs
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - updates `docs/cookbook.md` and `rind/examples/` automatically via CI doctests/builds when landed
 - [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - updates `docs/cookbook.md` and `rind/examples/` automatically via CI doctests/builds when landed
 - [Explicit additive std, alloc, and wasm_js Cargo features and cfg-gated ctgrind](/quest/m4/api-cleanup/cargo-features-std-alloc-wasm.md) - simplifies the `no_std` and `wasm-browser` examples once landed

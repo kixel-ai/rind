@@ -21,7 +21,8 @@ Then hand the provider to each config, where dimpl's `crypto::aws_lc_rs::default
 ```rust
 let config = dimpl::Config::builder()
     .with_crypto_provider(rind_dimpl::default_provider())
-    .build()?;
+    .build()
+    .unwrap();
 ```
 
 Or install it for the process with `dimpl::crypto::CryptoProvider::install_default`.
