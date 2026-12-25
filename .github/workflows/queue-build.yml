@@ -79,6 +79,17 @@ jobs:
           base=$(git merge-base refs/remotes/origin/main HEAD)
           [[ "$base" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::could not determine queue base commit (got '$base')" >&2; exit 1; }
           echo "BASE=$base" >> "$GITHUB_ENV"
+      # A candidate no Cargo task tests, such as a quest or docs edit, needs no
+      # mbx, whose setup has dropped such candidates. If the script fails, or
+      # the candidate deleted it, everything is set up.
+      - name: Select what to set up
+        id: select
+        run: |
+          if ! outputs=$(sh/queue-setup.sh "$BASE"); then
+            echo "::warning::sh/queue-setup.sh failed, so this sets up everything." >&2
+            outputs=$'has_tasks=true\nneeds_mbx=true'
+          fi
+          printf '%s\n' "$outputs" | tee -a "$GITHUB_OUTPUT"
       # mbx keys every compilation on its compiler, target, and inputs, so the
       # runner's store serves every group without a cache key of ours, and its
       # managed target, outside the checkout, survives the checkout's clean.
@@ -95,6 +106,7 @@ jobs:
       # jdx/mr-boxington#993).
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
         id: mbx
+        if: steps.select.outputs.needs_mbx != 'false'
         with:
           backend: local
           empty-volume-fallback: false
@@ -103,6 +115,7 @@ jobs:
       # mbx version left is not trusted, so it goes before the first build on a
       # new version; the shared store stays. Each workspace has its own stamp.
       - name: Drop another mbx version's private state
+        if: steps.select.outputs.needs_mbx != 'false'
         env:
           VERSION: ${{ steps.mbx.outputs.mbx-version }}
         run: |
@@ -119,6 +132,7 @@ jobs:
       # assertion: a setup that quietly did nothing would build cold and still
       # pass.
       - name: Cargo shim
+        if: steps.select.outputs.needs_mbx != 'false'
         run: |
           mbx setup --yes
           shim=$(mbx setup --status 2>/dev/null | sed -n '1s/.*: //p' || true)
@@ -127,6 +141,7 @@ jobs:
             exit 1
           fi
       - name: Check and test the queue candidate
+        if: steps.select.outputs.has_tasks != 'false'
         # Every candidate waits on this build, so it waits only for memory, never
         # behind the host's agent load.
         env:
@@ -182,6 +197,15 @@ jobs:
           base=$(git merge-base refs/remotes/origin/main HEAD)
           [[ "$base" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::could not determine queue base commit (got '$base')" >&2; exit 1; }
           echo "BASE=$base" >> "$GITHUB_ENV"
+      # As in `Build`. A diff that reaches neither task here starts nothing.
+      - name: Select what to set up
+        id: select
+        run: |
+          if ! outputs=$(sh/queue-setup.sh "$BASE"); then
+            echo "::warning::sh/queue-setup.sh failed, so this sets up everything." >&2
+            outputs=$'has_tasks=true\nneeds_mbx=true'
+          fi
+          printf '%s\n' "$outputs" | tee -a "$GITHUB_OUTPUT"
       # Explicit local mode clears MBX_REMOTE_URL and uses the slot's local mbx
       # store and managed targets on /scratch (dotfiles' ci-slot/ supplies
       # MBX_CACHE_DIR, MBX_TARGET_ROOT, MBX_GC_AUTO=false, and job-boundary
@@ -189,6 +213,7 @@ jobs:
       # runs the mbx the slot puts on PATH (1.31.0 floor, as in `Build`).
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
         id: mbx
+        if: steps.select.outputs.needs_mbx != 'false'
         with:
           backend: local
           empty-volume-fallback: false
@@ -196,6 +221,7 @@ jobs:
       # another mbx version before the first build on a new one; the shared
       # store stays.
       - name: Drop another mbx version's private state
+        if: steps.select.outputs.needs_mbx != 'false'
         env:
           VERSION: ${{ steps.mbx.outputs.mbx-version }}
         run: |
@@ -209,6 +235,7 @@ jobs:
       # Same Cargo shim setup and assertion as `Build`: flake.nix's `mbx-shim`
       # puts this shim ahead of the dev shell's pinned toolchain.
       - name: Cargo shim
+        if: steps.select.outputs.needs_mbx != 'false'
         run: |
           mbx setup --yes
           shim=$(mbx setup --status 2>/dev/null | sed -n '1s/.*: //p' || true)
@@ -217,6 +244,7 @@ jobs:
             exit 1
           fi
       - name: Test the queue candidate
+        if: steps.select.outputs.has_tasks != 'false'
         env:
           QUEST_GATE_PRIORITY: 1
         run: nix develop --command quest gate just ci "$BASE"

@@ -41,7 +41,7 @@ unset CHECK_QUEUE CHECK_MODULES GITHUB_ACTIONS
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
-cp sh/{ci,changed,dispatch,doctest-env}.sh sh/affected.py "$fixture/sh/"
+cp sh/{ci,changed,dispatch,doctest-env,queue-setup}.sh sh/affected.py "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"
@@ -166,6 +166,35 @@ expect "test --tier nightly --all --no-cache"
 # Nothing affected runs nothing.
 PICKED='{"include":[{"task":"cross","tier":"nightly"}]}' bash sh/ci.sh "$(git rev-parse HEAD)" >/dev/null 2>&1
 expect "test --tier nightly --base $(git rev-parse HEAD) --query"
+
+# The queue skips mbx for tasks that compile nothing, and `just ci` for none.
+setup() {
+    local want=$1 got
+    shift
+    got=$(CHECK_QUEUE=1 "$@" bash sh/queue-setup.sh "$parent" 2>/dev/null | paste -sd ' ')
+    rm -f quest.calls
+    if [[ "$got" != "$want" ]]; then
+        printf 'expected sh/queue-setup.sh to print %s, got %s\n' "$want" "$got" >&2
+        exit 1
+    fi
+}
+setup 'has_tasks=true needs_mbx=false' env PICKED='{"include":[{"task":"quest","tier":"pr"},{"task":"bench","tier":"pr"}]}'
+setup 'has_tasks=true needs_mbx=true' env PICKED='{"include":[{"task":"quest","tier":"pr"},{"task":"rs","tier":"pr"}]}'
+setup 'has_tasks=true needs_mbx=true' env PICKED='{"include":[{"task":"unlisted","tier":"pr"}]}'
+setup 'has_tasks=false needs_mbx=false' env PICKED='{"include":[]}'
+setup 'has_tasks=false needs_mbx=false' env CHECK_MODULES='rs abi-check' PICKED='{"include":[{"task":"quest","tier":"pr"}]}'
+if CHECK_QUEUE=1 PICKED='not JSON' bash sh/queue-setup.sh "$parent" >/dev/null 2>&1; then
+    echo 'sh/queue-setup.sh passed a failed query' >&2
+    exit 1
+fi
+rm -f quest.calls
+# A name it lists that is no task would hide a rename.
+python3 - <<'PYTHON'
+import re, sys, tomllib
+listed = re.search(r'^light="(.*)"$', open("sh/queue-setup.sh").read(), re.M)[1].split()
+if unknown := set(listed) - set(tomllib.load(open("quest.toml", "rb"))["tests"]):
+    sys.exit(f"sh/queue-setup.sh lists {', '.join(sorted(unknown))}, which quest.toml has no task for")
+PYTHON
 
 # A task ignores the CHECK_MODULES that picked it, as the merge queue's
 # aarch64 job sets.
