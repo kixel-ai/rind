@@ -88,9 +88,10 @@ and RFC 8018 as `Rind/HashSpec.lean` transliterates them:
   whatever it finds; and `Secret::derive` and `Secret::verify` on either,
   from `Rind/Aarch64/VgPbkdf2.lean`'s theorems. VG's branch also takes the
   iteration count to be positive, which its `NonZeroU32` holds and the
-  translation forgets. `Rind/Aarch64/Kdf/VgExternal.lean` models the slice
-  wipe by replacing each byte with zero. Only aarch64 translates `mid::pbkdf2_vg`; the other targets'
-  second pass leaves it opaque, as no CPU of theirs runs it.
+  translation forgets. `Secret::verify` hands a key past the 256 bytes that
+  routine checks to rind's loop, keyed by the HMAC key it keeps. Only aarch64
+  translates `mid::pbkdf2_vg`; the other targets' second pass leaves it
+  opaque, as no CPU of theirs runs it.
 
 HKDF's `prk_expand_spec` proves that `Prk::expand` passes exactly the requested
 HKDF-Expand bytes to the key constructor. Its concrete instances are in `Rind/X86_64/Hkdf.lean`,

@@ -41,7 +41,10 @@ opaque mid.pbkdf2_vg.Key.derive (self : mid.pbkdf2_vg.Key)
 opaque mid.pbkdf2_vg.Key.verify (self : mid.pbkdf2_vg.Key)
     (iterations : core.num.nonzero.NonZero Std.U32 core.num.niche_types.NonZeroU32Inner)
     (salt previously_derived : Slice Std.U8) :
-    Result (core.result.Result Unit error.Error)
+    Result (Option (core.result.Result Unit error.Error))
+
+/-- `pbkdf2_vg::Key::key_bytes`. -/
+opaque mid.pbkdf2_vg.Key.key_bytes (self : mid.pbkdf2_vg.Key) : Result (Slice Std.U8)
 -- END vg
 
 /-! The header and AEAD models, lifted into what this translation calls them

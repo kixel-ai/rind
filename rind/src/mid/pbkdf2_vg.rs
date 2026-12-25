@@ -13,7 +13,10 @@ use super::sha1::Sha1Context;
 use super::sha2::{Sha256Context, Sha384Context, Sha512Context};
 use crate::Error;
 use crate::low::pbkdf2_vg::Pbkdf2;
-use crate::low::{Entry, ZeroableRef, ct, ct_equal, zeroable, zeroise};
+use crate::low::{Entry, ZeroableRef, ct, ct_equal, zeroable};
+
+// The longest derived key [`Key::verify`] checks: four of SHA-512's blocks.
+const MAX_VERIFY: usize = 256;
 
 /// One hash's PBKDF2 on VG's routine.
 #[derive(Clone, Copy)]
@@ -125,34 +128,47 @@ impl Key {
         Ok(())
     }
 
-    /// `pbkdf2::Secret::verify`, over the whole derived key, since VG's
-    /// routine derives no block alone. That key is heap scratch derived from
-    /// the secret, so it is wiped.
+    /// `pbkdf2::Secret::verify`, or `None` for a key longer than
+    /// [`MAX_VERIFY`]. VG's routine derives no block alone, so checking one
+    /// that long would take a buffer as long as the caller's input.
+    /// The caller checks such a key's length too.
     #[expect(
         clippy::indexing_slicing,
-        reason = "len is the HMAC key's length, at most 128 bytes, the key's"
+        reason = "len is the HMAC key's length, at most 128 bytes, the key's, and previously_derived.len() <= MAX_VERIFY, the buffer's"
     )]
     pub(crate) fn verify(
         &self,
         iterations: NonZeroU32,
         salt: &[u8],
         previously_derived: &[u8],
-    ) -> Result<(), Error> {
+    ) -> Option<Result<(), Error>> {
         let _entry = Entry::new_secret();
         if previously_derived.len() < self.tag_len {
-            return Err(Error::WrongLength);
+            return Some(Err(Error::WrongLength));
         }
-        self.check_len(previously_derived.len())?;
-        let mut derived = alloc::vec![0u8; previously_derived.len()];
+        if previously_derived.len() > MAX_VERIFY {
+            return None;
+        }
+        let mut buffer = [0u8; MAX_VERIFY];
+        let derived = &mut buffer[..previously_derived.len()];
         self.routine
             .get()
-            .derive(&self.key[..self.len], salt, iterations, &mut derived);
-        let equal = ct_equal(&derived, previously_derived);
-        zeroise(&mut derived);
-        match ct::into_public(equal) {
-            true => Ok(()),
-            false => Err(Error::BadSignature),
-        }
+            .derive(&self.key[..self.len], salt, iterations, derived);
+        Some(
+            match ct::into_public(ct_equal(derived, previously_derived)) {
+                true => Ok(()),
+                false => Err(Error::BadSignature),
+            },
+        )
+    }
+
+    /// HMAC's key for the secret, which keys HMAC as the secret does.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "len is the HMAC key's length, at most 128 bytes, the key's"
+    )]
+    pub(crate) fn key_bytes(&self) -> &[u8] {
+        &self.key[..self.len]
     }
 
     // RFC 8018 numbers blocks with a 32-bit counter starting at 1. By

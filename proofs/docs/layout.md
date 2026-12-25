@@ -127,8 +127,7 @@
   `Rind/X86_64/Buffer.lean`: the signature modules' `Buffer` holds the bytes
   it is built from;
   `Rind/X86_64/Kdf/{TypesExternal,FunsExternal}.lean`, of what the HKDF and
-  PBKDF2 pass leaves opaque, and `Rind/Aarch64/Kdf/VgExternal.lean`, of what
-  aarch64's alone does; `Rind/<Arch>/MlKem/{TypesExternal,FunsExternal}.lean`,
+  PBKDF2 pass leaves opaque; `Rind/<Arch>/MlKem/{TypesExternal,FunsExternal}.lean`,
   of what the ML-KEM pass leaves opaque, including portable's drop-time wipes,
   and `Rind/<Arch>/MlKem/AssemblyExternal.lean`, the assembly targets' opaque
   polynomial routines and their modelled wrappers.
