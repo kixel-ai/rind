@@ -241,6 +241,16 @@ impl HwKey {
         }
     }
 
+    /// All of the key's round keys: 11, 13, or 15.
+    #[inline(always)]
+    pub(crate) fn all_round_keys(&self) -> &[[u8; 16]] {
+        match self {
+            Self::Aes128(a128) => &a128.round_keys,
+            Self::Aes192(a192) => &a192.round_keys,
+            Self::Aes256(a256) => &a256.round_keys,
+        }
+    }
+
     /// This key as pyca/verified-garbage's AES routines take it: the 240
     /// bytes whose first `16 * (rounds + 1)` are the FIPS 197 key schedule,
     /// and the number of rounds, 10, 12, or 14.
