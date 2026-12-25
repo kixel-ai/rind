@@ -17,7 +17,7 @@ TASKS = MANIFEST["tests"]
 # the proofs offline names. Anything else belongs in both.
 PROVE_ONLY = matcher([
     # Tests and fixtures only a full proof run executes.
-    "admin/test-*", "admin/spec-tests/list-core-models.lean",
+    "admin/test-*", "admin/spec-tests/list-core-models.lean", "admin/slow-declaration.lean",
 ])
 TASKS_ONLY = matcher([
     # The offline checks' own tests and tools.
@@ -92,6 +92,13 @@ class Selection(unittest.TestCase):
         ], ["quest/README.md", proof])
         self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
         self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
+
+    def test_drop_listings(self):
+        # What decides the release drop code, or the proofs' copy of it, but not the theorems on it.
+        self.check("drop-listings", [
+            "rind/src/high/aead.rs", "Cargo.lock", "flake.lock", "admin/drop-glue.rs", "admin/drop-listings",
+            "proofs/Rind/Drop/Aarch64Listing.lean", "proofs/verified-garbage/RindIsa/Drop.lean",
+        ], ["rind-tests/tests/zeroing.rs", "proofs/Rind/Drop/Aarch64Code.lean", "docs/architecture.md"])
 
     def test_local(self):
         self.check("rs", [
