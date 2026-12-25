@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.Machine
-public import Rind.CallDesc
+public import Rind.CallBuffers
 @[expose] public section
 
 /-!
@@ -21,32 +21,6 @@ machine loaded with its code and a result, so no rule over them is vacuous
 open Aeneas.Std ArmPilot
 namespace rind.aarch64.aapcs64
 open abi
-
-/-- The `len` bytes from `base`, wrapping modulo 2⁶⁴. -/
-structure Buffer where
-  base : BitVec 64
-  len : Nat
-
-def Buffer.Has (b : Buffer) (p : BitVec 64) : Prop := (p - b.base).toNat < b.len
-def Buffer.Apart (b c : Buffer) : Prop := ∀ p, b.Has p → ¬ c.Has p
-
-section
-variable {R : Type} (args : List (R × Arg)) (addr : R → BitVec 64)
-
-/-- The buffers that `args` lets the code only read, by where their pointers are. -/
-def shared : List Buffer := args.filterMap fun
-  | (r, .ref bytes _) => some ⟨addr r, bytes.length⟩
-  | _ => none
-
-/-- The buffers that it lets the code write. -/
-def writable : List Buffer := args.filterMap fun
-  | (r, .refMut bytes _) => some ⟨addr r, bytes.length⟩
-  | (r, .out size _) => some ⟨addr r, size⟩
-  | _ => none
-end
-
-def held (m : BitVec 64 → BitVec 8) (buffers : List Buffer) : List (BitVec 8) :=
-  buffers.flatMap fun b => memoryBytes m b.base b.len
 
 /-- The registers an AAPCS64 function may change. `Frame` keeps half of v8–v15. -/
 def volatile : List (Fin 31) := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]

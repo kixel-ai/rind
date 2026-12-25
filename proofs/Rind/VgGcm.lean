@@ -404,47 +404,4 @@ theorem decryptWith_eq (alg : Algorithm) (key iv c a tag : List (BitVec 8)) (hk 
   rw [hd]
   by_cases h : gcmTag alg key iv c a = tag <;> simp [h]
 
-/-! ## AES-192 reads six key words -/
-
-/-- An AES-192 key's bytes from its first six words, all its key schedule reads. -/
-def key192 (kw : List (BitVec 32)) : List (BitVec 8) := seqNat32ToSeqNat8LE ((List.range 6).map fun i => kw[i]!)
-
-theorem length_key192 (kw : List (BitVec 32)) : (key192 kw).length = 24 := by
-  simp [key192, seqNat32ToSeqNat8LE, List.range_succ]
-
-theorem expandKey_congr (alg : Algorithm) (kw kw' : List (BitVec 32)) (h : ∀ i < nk alg, kw[i]! = kw'[i]!) :
-    ∀ n, expandKey alg kw n = expandKey alg kw' n
-  | 0 => rfl
-  | n + 1 => by
-    rw [expandKey, expandKey, expandKey_congr alg kw kw' h n]
-    by_cases hn : n < nk alg
-    · simp only [hn, ↓reduceIte, h n hn]
-    · simp only [hn, ↓reduceIte]
-
-theorem keyToRoundKeys_key192 (kw : List (BitVec 32)) :
-    keyToRoundKeys .AES_192 (seqNat8ToSeqNat32LE (key192 kw)) = keyToRoundKeys .AES_192 kw := by
-  rw [key192, seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE, keyToRoundKeys, keyToRoundKeys,
-    expandKey_congr _ _ kw (fun i hi => getElem!_range_map _ (by simpa [nk] using hi))]
-
-theorem aesEncrypt_key192 (kw : List (BitVec 32)) :
-    aesEncrypt .AES_192 (seqNat8ToSeqNat32LE (key192 kw)) = aesEncrypt .AES_192 kw := by
-  funext x; rw [aesEncrypt, aesEncrypt, keyToRoundKeys_key192]
-
-theorem gctr_key192 (kw : List (BitVec 32)) (icb : Quad32) (p : List (BitVec 8)) :
-    gctrEncrypt icb p .AES_192 (seqNat8ToSeqNat32LE (key192 kw)) = gctrEncrypt icb p .AES_192 kw := by
-  refine (eq_gctr _ _ _ _ _ (by rw [length_gctrEncrypt]) fun j hj => ?_).symm
-  rw [gctr_getElem! _ _ _ _ hj, ksByte, ksByte, aesEncrypt_key192]
-
-/-- AES-192-GCM's encryption reads only the key's first six words. -/
-theorem gcmEncrypt_key192 (kw : List (BitVec 32)) :
-    gcmEncrypt .AES_192 (key192 kw) = gcmEncrypt .AES_192 (seqNat32ToSeqNat8LE kw) := by
-  funext iv p a
-  simp only [gcmEncrypt, gctr_key192, aesEncrypt_key192, seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE]
-
-/-- AES-192-GCM's decryption reads only the key's first six words. -/
-theorem gcmDecrypt_key192 (kw : List (BitVec 32)) :
-    gcmDecrypt .AES_192 (key192 kw) = gcmDecrypt .AES_192 (seqNat32ToSeqNat8LE kw) := by
-  funext iv c a t
-  simp only [gcmDecrypt, gctr_key192, aesEncrypt_key192, seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE]
-
 end rind.vale.vg

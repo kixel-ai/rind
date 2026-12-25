@@ -68,12 +68,19 @@ impl Ssse3Table {
         if input.is_empty() {
             return;
         }
-        // SAFETY: `input` is `size_of_val(input)` readable bytes, a multiple
-        // of 16, and `self` an aligned table. The routine needs only SSSE3,
-        // and only a `HaveSsse3` token builds `self`.
-        unsafe {
-            asm_call!(unsafe extern "sysv64" gcm_ghash_ssse3(xi, self, input.as_ptr().cast(), size_of_val(input)))
-        }
+        // SAFETY: `input` is not empty, and only a `HaveSsse3` token builds
+        // `self`.
+        unsafe { ghash_call(xi, self, input) }
+    }
+}
+
+/// Folds `input`, which must not be empty, into `xi`, on a CPU with SSSE3.
+unsafe fn ghash_call(xi: &mut [u8; 16], table: &Ssse3Table, input: &[[u8; 16]]) {
+    // SAFETY: `input` is `size_of_val(input)` readable bytes, a multiple of
+    // 16, and `table` is aligned. The caller proved SSSE3, all the routine
+    // needs.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" gcm_ghash_ssse3(xi, table, input.as_ptr(), size_of_val(input)))
     }
 }
 
@@ -111,7 +118,7 @@ static LOW4_MASK: Words = Words(include!("aws_lc/ghash-ssse3-x86_64.low4_mask.rs
 unsafe extern "sysv64" fn gcm_ghash_ssse3(
     xi: *mut [u8; 16],
     htable: *const Ssse3Table,
-    input: *const u8,
+    input: *const [u8; 16],
     len: usize,
 ) {
     #[cfg(not(target_vendor = "apple"))]
