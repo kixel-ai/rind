@@ -106,7 +106,7 @@ it because Argon2id uses the output length during derivation.
 | `seal_in_place_append_tag(nonce, Aad::from(aad), in_out)` | `seal_in_place_append_tag(nonce, &[aad], in_out)`, for one slice `aad: &[u8]`. Pass `pieces: &[&[u8]]` directly for a split header. The caller need not join them in a separate buffer |
 | `seal_in_place_separate_tag` | `seal_in_place_separate_tag(nonce, &[aad], in_out)` for one slice |
 | `open_in_place(nonce, aad, in_out)` | `open_in_place(nonce, &[aad], in_out)`, with `nonce: &[u8; 12]` |
-| `open_in_place_separate_tag(nonce, aad, tag, in_out)`, which ring takes as `(nonce, aad, tag, in_out, range)` | `open_in_place_separate_tag(nonce, &[aad], Tag::try_from(tag)?, ciphertext)`, with `nonce: &[u8; 12]` |
+| `open_in_place_separate_tag(nonce, aad, tag, in_out)`, which ring takes as `(nonce, aad, tag, in_out, range)` | `open_in_place_separate_tag(nonce, &[aad], Tag::try_from(tag)?, ciphertext)`, with `nonce: &[u8; 12]`, where `ciphertext` is the mutable subslice selected by ring's `range`, and the plaintext stays in that subslice |
 | `open_within(nonce, aad, in_out, range)` | `open_in_place` on the ciphertext's subslice, which leaves the plaintext there rather than moving it to the front |
 | `Aad::from(aad)`, `Aad::empty()` | `&[aad]`, `&[]` |
 | `Nonce::assume_unique_for_key` | the same, only to seal: opening takes the bytes, which `Nonce::as_bytes` gives of one from `from_sequence` |

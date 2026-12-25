@@ -574,14 +574,16 @@ fn symmetric() {
     for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
         assert_independent(&format!("{algorithm:?}"), keys, |key| {
             let key = aead::Key::new(algorithm, &key[..algorithm.key_len()]).unwrap();
-            AADS.map(|aad| {
-                let nonce = Nonce::assume_unique_for_key([7; 12]);
+            core::array::from_fn::<_, { AADS.len() }, _>(|i| {
+                let aad = AADS[i];
+                let nonce = Nonce::from_sequence(&[7; 12], i as u64);
+                let bytes = *nonce.as_bytes();
                 let mut message = [0x33u8; 80];
                 let tag = key
                     .seal_in_place_separate_tag(nonce, aad, &mut message)
                     .unwrap();
                 let mut forged = [0x44u8; 96];
-                let refused = key.open_in_place(&[7; 12], aad, &mut forged).is_err();
+                let refused = key.open_in_place(&bytes, aad, &mut forged).is_err();
                 (message, tag, refused)
             })
         });
@@ -598,8 +600,10 @@ fn symmetric() {
         use rind::key_wrap::{AesKek, Mode};
         assert_independent("AES-GCM with a long IV", keys, |key| {
             let key = Key::new(algorithm, &key[..len], TagLength::Truncated32).unwrap();
-            let iv = [7u8; 20];
-            AADS.map(|aad| {
+            core::array::from_fn::<_, { AADS.len() }, _>(|i| {
+                let aad = AADS[i];
+                let mut iv = [7u8; 20];
+                iv[19] = i as u8;
                 let unique = Iv::assume_unique_for_key(&iv).unwrap();
                 let mut message = [0x33u8; 80];
                 let tag = key

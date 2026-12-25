@@ -15,6 +15,8 @@ fn pieces_match_one_shot() {
         .map(|i| (i.wrapping_mul(0x9e37_79b9) >> 24) as u8)
         .collect();
     let (nonce, aad) = ([9; 12], b"seventeen bytes!!");
+    let split_aad: &[&[u8]] = &[&aad[..5], &[], &aad[5..15], &aad[15..]];
+    let aads: [&[&[u8]]; 2] = [&[&aad[..]], split_aad];
     for key_len in [16, 24, 32] {
         let key = AesGcm::new(&[0x5a; 32][..key_len]);
         for len in [0, 1, 15, 16, 17, 100, 3300] {
@@ -22,20 +24,23 @@ fn pieces_match_one_shot() {
             let mut want_tag = [0; 16];
             key.encrypt(&nonce, aad, &mut want, &mut want_tag).unwrap();
 
-            for piece in [1, 7, 16, 33, 3100] {
-                let mut got = msg[..len].to_vec();
-                ct::secret_slice(&mut got);
-                let mut sealer = GcmSealer::new(&key, &nonce, &[aad]).unwrap();
-                for chunk in got.chunks_mut(piece) {
-                    sealer.update(chunk).unwrap();
-                    sealer.update(&mut []).unwrap();
+            for aad_pieces in aads {
+                for piece in [1, 7, 16, 33, 3100] {
+                    let mut got = msg[..len].to_vec();
+                    ct::secret_slice(&mut got);
+                    let mut sealer = GcmSealer::new(&key, &nonce, aad_pieces).unwrap();
+                    for chunk in got.chunks_mut(piece) {
+                        sealer.update(chunk).unwrap();
+                        sealer.update(&mut []).unwrap();
+                    }
+                    let tag = sealer.finish();
+                    assert_eq!(
+                        (got.as_slice(), tag),
+                        (want.as_slice(), want_tag),
+                        "{key_len} {len} {piece} {}",
+                        aad_pieces.len()
+                    );
                 }
-                let tag = sealer.finish();
-                assert_eq!(
-                    (got.as_slice(), tag),
-                    (want.as_slice(), want_tag),
-                    "{key_len} {len} {piece}"
-                );
             }
         }
     }

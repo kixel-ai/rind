@@ -151,15 +151,20 @@ fn aes_gcm_any_iv_and_tag() {
         let key = gcm::Key::new(&AES_128, &[7; 16], tag_len).unwrap();
         for len in 1..=200 {
             iv.each(&message(len), |iv| {
-                let seal = |in_out: &mut [u8]| {
+                const AADS: [&[&[u8]]; 2] = [&[b"aad"], &[b"a", b"ad"]];
+                let seal = |aad: &[&[u8]], in_out: &mut [u8]| {
                     let iv = gcm::Iv::assume_unique_for_key(iv).unwrap();
-                    key.seal_in_place_separate_tag(iv, &[b"aad"], in_out)
-                        .unwrap()
+                    key.seal_in_place_separate_tag(iv, aad, in_out).unwrap()
                 };
                 let mut expect = message(70);
-                let sealed = seal(&mut expect);
+                let sealed = seal(AADS[0], &mut expect);
+                let mut split = message(70);
+                let split_tag = seal(AADS[1], &mut split);
+                assert_eq!(
+                    (split.as_slice(), split_tag.as_ref()),
+                    (expect.as_slice(), sealed.as_ref())
+                );
                 tag.each(sealed.as_ref(), |tag| {
-                    const AADS: [&[&[u8]]; 2] = [&[b"aad"], &[b"a", b"ad"]];
                     for aad in AADS {
                         let mut in_out = expect.clone();
                         key.open_in_place_separate_tag(iv, aad, tag, &mut in_out)

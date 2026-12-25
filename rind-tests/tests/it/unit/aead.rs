@@ -227,18 +227,33 @@ fn randomized_nonce_key_separate_tag() {
         );
         assert_eq!(wrong, [0; 100]);
 
-        // A clone lives on without the key it copied.
-        let opener = {
-            let copied = clone.clone();
-            copied.clone()
-        };
         assert_eq!(
-            opener
+            clone
                 .open_in_place_separate_tag(nonce.as_bytes(), open_aad, tag, &mut sealed)
                 .unwrap(),
             [5; 100]
         );
     }
+
+    drop((key, clone));
+
+    // A clone lives on without the key it copied.
+    let (opener, nonce, tag, mut sealed) = {
+        let original = RandomizedNonceKey::new(&raw);
+        let mut sealed = [5u8; 100];
+        crate::unit::ct::secret_slice(&mut sealed);
+        let (nonce, tag) = original
+            .seal_in_place_separate_tag(&[head, tail], &mut sealed)
+            .unwrap();
+        let opener = original.clone();
+        (opener, nonce, tag, sealed)
+    };
+    assert_eq!(
+        opener
+            .open_in_place_separate_tag(nonce.as_bytes(), &[name], tag, &mut sealed)
+            .unwrap(),
+        [5; 100]
+    );
 }
 
 #[test]

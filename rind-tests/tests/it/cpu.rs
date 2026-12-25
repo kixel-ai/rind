@@ -60,16 +60,17 @@ fn upper_vector_state_left_clean() {
         let key = check(&format!("{algorithm:?} key"), || {
             Key::new(algorithm, &vec![1; key_len]).unwrap()
         });
-        for len in [32, 1200, 16384] {
+        for (seq, len) in [32, 1200, 16384].into_iter().enumerate() {
+            let nonce = Nonce::from_sequence(&[0; 12], seq as u64);
+            let bytes = *nonce.as_bytes();
             let mut data = vec![2; len];
             let tag = check(&format!("{algorithm:?} seal {len}"), || {
-                let nonce = Nonce::assume_unique_for_key([0; 12]);
                 key.seal_in_place_separate_tag(nonce, &[b"aad"], &mut data)
                     .unwrap()
             });
             data.extend_from_slice(tag.as_ref());
             check(&format!("{algorithm:?} open {len}"), || {
-                key.open_in_place(&[0; 12], &[b"aad"], &mut data)
+                key.open_in_place(&bytes, &[b"aad"], &mut data)
                     .unwrap()
                     .len()
             });
