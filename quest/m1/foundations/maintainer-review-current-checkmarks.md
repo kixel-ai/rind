@@ -6,7 +6,7 @@
 2. Tell an agent which blocks you accept, by name and targets (block numbers change), with the commit at the top of the list. Say what is wrong with any other. Stop anywhere: signatures can land before the ✓ entry they help finish.
 3. The agent writes your entries and digests in a pull request a bot account opens. **Your approval of it is the signature.** Run `just foundations` again for what is left.
 
-Reading can start now. [kixel-ai/rind#2684](https://github.com/kixel-ai/rind/issues/2684) should land before the agent writes any entry, since it changes many digests but no text you read.
+Reading can start now.
 
 ## Goal
 
@@ -19,6 +19,8 @@ Non-goals: signing off the remaining wave of tiny specs, `ReuseCache`, or collap
 Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ split immediate human sign-off for today's live `✓` entries away from `quarantine-layout` and ABI axioms so our live `✓` marks carry real maintainer signatures over their generated HOL axioms and reached specs/shims right away (rejected: holding all sign-off behind `quarantine-layout`).
 
 Decided 2026-12-23 (maintainer): ✅ allow this one file. X25519 reads its keys through `Rind.Der`, whose theorems name 44 declarations in `Rind.Der.FunsExternal`: 42 `opaque` stand-ins for encoders and `Debug` impls, which say nothing about what they return, and the shims `low::ct::into_public` and `low::ct::is_zero`. They may be signed as `core-or-shim`, since they state no DER rule, and `unsignable` in `admin/lean_foundations.py` still refuses every other `Rind.Der` module and any other kind of declaration in that file (rejected: restructuring X25519's theorems so they never reach it; dropping X25519's `✓` until `Rind.Der` is grounded).
+
+Decided 2026-12-24 ([maintainer](https://github.com/kixel-ai/rind/issues/2684#issuecomment-8031550446)): ✅ an `opaque` stand-in needs no signature where the replay finds its type to be exactly the one Aeneas generates, which spares 156 of 342. One that makes a claim, as `rind.reuseCache.contract` does, still needs one (rejected: signing each).
 
 **State** ([PR #2593](https://github.com/kixel-ai/rind/pull/2593)). [Signed foundations](/CONTRIBUTING.md#signed-foundations) holds the rules. The 27 theorems behind the five entries are in `AWAITING_HUMAN_REVIEW` (`admin/lean_foundations.py`), so they keep their `✓` unsigned; any other `✓` is refused until its foundations are signed. One signature covers every target's identical copy.
 
