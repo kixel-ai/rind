@@ -5293,7 +5293,8 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::check_ek \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::encaps \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::keygen \
-    --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps
+    --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps \
+    --start-from crate::low::x86_64::mlkem768_vg::KeyPair::encaps_hashed
 translating extract_family aarch64 Aarch64 MlKem "${mlkem[@]}" \
     --include crate::low::generic::mlkem \
     --start-from crate::low::generic::mlkem::mlkem_frombytes \
@@ -5307,7 +5308,8 @@ translating extract_family aarch64 Aarch64 MlKem "${mlkem[@]}" \
     --include 'crate::low::aarch64::mlkem768_vg::_::check' \
     --start-from crate::low::aarch64::mlkem768_vg::Encaps::check \
     --start-from crate::low::aarch64::mlkem768_vg::Encaps::check_ek \
-    --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps
+    --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps \
+    --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps_hashed
 translating extract_family x86_64 X86_64 MlDsa "${mldsa[@]}" \
     --include crate::low::x86_64::mldsa
 translating extract_family aarch64 Aarch64 MlDsa "${mldsa[@]}" "${aarch64_checking[@]}" \

@@ -3764,7 +3764,8 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ o, low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok o,
  ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
- ∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o] -/
+ (∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o) ∧
+   ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs (whitespace := lax) in
 #check_witness constructors.xwing_keys_panic_free using witness.hpke.xwingKeys
 /-- info: 'rind.x86_64.constructors.xwing_keys_panic_free' depends on axioms: [propext,
@@ -3862,10 +3863,11 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
  low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none,
  ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
- ∃ o,
-   low.x86_64.mlkem768_vg.Encaps.check =
-     Aeneas.Std.Result.ok
-       o]; additional axioms: [rind.x86_64.curve25519_x25519base_alt_spec_generated,
+ (∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o) ∧
+   ∃ o,
+     low.x86_64.mlkem768_vg.KeyPair.check =
+       Aeneas.Std.Result.ok
+         o]; additional axioms: [rind.x86_64.curve25519_x25519base_alt_spec_generated,
  rind.x86_64.curve25519_x25519base_spec_generated,
  rind.x86_64.mlkem_tobytes_generated,
  rind.x86_64.mlkem_tomont_generated,
@@ -4327,7 +4329,8 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ o, low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok o,
  ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
- ∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o] -/
+ (∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o) ∧
+   ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness constructors.derive_xwing_result using witness.hpke.derive_xwing_result
 
@@ -4607,7 +4610,8 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
  low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none,
  ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
- ∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o,
+ (∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o) ∧
+   ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
  ∃ p,
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice =
      Aeneas.Std.Result.ok
@@ -4664,10 +4668,11 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
  low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none,
  ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
- ∃ o,
-   low.x86_64.mlkem768_vg.Encaps.check =
-     Aeneas.Std.Result.ok
-       o]; additional axioms: [rind.x86_64.curve25519_x25519base_alt_spec_generated,
+ (∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o) ∧
+   ∃ o,
+     low.x86_64.mlkem768_vg.KeyPair.check =
+       Aeneas.Std.Result.ok
+         o]; additional axioms: [rind.x86_64.curve25519_x25519base_alt_spec_generated,
  rind.x86_64.curve25519_x25519base_spec_generated,
  rind.x86_64.mlkem_tobytes_generated,
  rind.x86_64.mlkem_tomont_generated,
@@ -10422,13 +10427,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms vg_mlkem768_decaps_avx512_ct
 
-/-- info: rind.x86_64.vg_mlkem768_encaps_h_avx2_ct.witness witnesses rind.x86_64.vg_mlkem768_encaps_h_avx2_ct; outside facts: [] -/
-#guard_msgs in
-#check_witness vg_mlkem768_encaps_h_avx2_ct using vg_mlkem768_encaps_h_avx2_ct.witness
-/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms vg_mlkem768_encaps_h_avx2_ct
-
 /-- info: rind.x86_64.vg_mlkem768_encaps_avx2_ct.witness witnesses rind.x86_64.vg_mlkem768_encaps_avx2_ct; outside facts: [] -/
 #guard_msgs in
 #check_witness vg_mlkem768_encaps_avx2_ct using vg_mlkem768_encaps_avx2_ct.witness
@@ -10436,26 +10434,12 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms vg_mlkem768_encaps_avx2_ct
 
-/-- info: rind.x86_64.vg_mlkem768_encaps_h_avx_ct.witness witnesses rind.x86_64.vg_mlkem768_encaps_h_avx_ct; outside facts: [] -/
-#guard_msgs in
-#check_witness vg_mlkem768_encaps_h_avx_ct using vg_mlkem768_encaps_h_avx_ct.witness
-/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms vg_mlkem768_encaps_h_avx_ct
-
 /-- info: rind.x86_64.vg_mlkem768_encaps_avx_ct.witness witnesses rind.x86_64.vg_mlkem768_encaps_avx_ct; outside facts: [] -/
 #guard_msgs in
 #check_witness vg_mlkem768_encaps_avx_ct using vg_mlkem768_encaps_avx_ct.witness
 /-- info: 'rind.x86_64.vg_mlkem768_encaps_avx_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms vg_mlkem768_encaps_avx_ct
-
-/-- info: rind.x86_64.vg_mlkem768_encaps_h_ct.witness witnesses rind.x86_64.vg_mlkem768_encaps_h_ct; outside facts: [] -/
-#guard_msgs in
-#check_witness vg_mlkem768_encaps_h_ct using vg_mlkem768_encaps_h_ct.witness
-/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms vg_mlkem768_encaps_h_ct
 
 /-- info: rind.x86_64.vg_mlkem768_encaps_ct.witness witnesses rind.x86_64.vg_mlkem768_encaps_ct; outside facts: [] -/
 #guard_msgs in
@@ -10704,13 +10688,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms vg_mlkem768_decaps_avx512_scrubbed
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_h_avx2_scrubbed; outside facts: [] -/
-#guard_msgs in
-#check_witness vg_mlkem768_encaps_h_avx2_scrubbed using rind.witness.noArguments
-/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx2_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms vg_mlkem768_encaps_h_avx2_scrubbed
-
 /-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_avx2_scrubbed; outside facts: [] -/
 #guard_msgs in
 #check_witness vg_mlkem768_encaps_avx2_scrubbed using rind.witness.noArguments
@@ -10718,26 +10695,12 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms vg_mlkem768_encaps_avx2_scrubbed
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_h_avx_scrubbed; outside facts: [] -/
-#guard_msgs in
-#check_witness vg_mlkem768_encaps_h_avx_scrubbed using rind.witness.noArguments
-/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms vg_mlkem768_encaps_h_avx_scrubbed
-
 /-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_avx_scrubbed; outside facts: [] -/
 #guard_msgs in
 #check_witness vg_mlkem768_encaps_avx_scrubbed using rind.witness.noArguments
 /-- info: 'rind.x86_64.vg_mlkem768_encaps_avx_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms vg_mlkem768_encaps_avx_scrubbed
-
-/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_h_scrubbed; outside facts: [] -/
-#guard_msgs in
-#check_witness vg_mlkem768_encaps_h_scrubbed using rind.witness.noArguments
-/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms vg_mlkem768_encaps_h_scrubbed
 
 /-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_scrubbed; outside facts: [] -/
 #guard_msgs in
@@ -12057,7 +12020,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ o, low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok o,
  ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
- ∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o,
+ (∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o) ∧
+   ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness XWingApi.keygen using witness.xwingApi.generate
@@ -12098,7 +12062,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
  low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none,
  ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
- ∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o,
+ (∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o) ∧
+   ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
  ∃ p,
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice =
      Aeneas.Std.Result.ok
@@ -12153,10 +12118,11 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
  low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none,
  ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
- ∃ o,
-   low.x86_64.mlkem768_vg.Encaps.check =
-     Aeneas.Std.Result.ok
-       o]; additional axioms: [rind.x86_64.curve25519_x25519base_alt_spec_generated,
+ (∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o) ∧
+   ∃ o,
+     low.x86_64.mlkem768_vg.KeyPair.check =
+       Aeneas.Std.Result.ok
+         o]; additional axioms: [rind.x86_64.curve25519_x25519base_alt_spec_generated,
  rind.x86_64.curve25519_x25519base_spec_generated,
  rind.x86_64.mlkem_tobytes_generated,
  rind.x86_64.mlkem_tomont_generated,
@@ -12208,7 +12174,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ o, low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok o,
  ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
- ∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o] -/
+ (∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o) ∧
+   ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness XWingApi.from_seed using witness.xwingApi.fromSeed
 
@@ -12245,7 +12212,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
- ∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o] -/
+ (∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o) ∧
+   ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness XWingApi.parse_encapsulation_key using witness.xwingApi.parse
 
@@ -12275,7 +12243,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ o, low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok o,
  ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
- ∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o] -/
+ (∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o) ∧
+   ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness XWingApi.from_seed_panic_free using witness.xwingApi.fromSeed
 
@@ -12312,7 +12281,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
- ∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o] -/
+ (∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o) ∧
+   ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness XWingApi.encapsulation_key_new_panic_free using witness.xwingApi.parse
 
@@ -12343,10 +12313,11 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
  low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none,
  ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
- ∃ o,
-   low.x86_64.mlkem768_vg.Encaps.check =
-     Aeneas.Std.Result.ok
-       o]; additional axioms: [rind.x86_64.curve25519_x25519base_alt_spec_generated,
+ (∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o) ∧
+   ∃ o,
+     low.x86_64.mlkem768_vg.KeyPair.check =
+       Aeneas.Std.Result.ok
+         o]; additional axioms: [rind.x86_64.curve25519_x25519base_alt_spec_generated,
  rind.x86_64.curve25519_x25519base_spec_generated,
  rind.x86_64.mlkem_tobytes_generated,
  rind.x86_64.mlkem_tomont_generated,
