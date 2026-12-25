@@ -712,7 +712,7 @@ with lists(COMPUTING_HAND_MODELS={model: "an XOR"}):
         module = f"Rind.{target}.AeadDispatch:rind.{target.lower()}.symmetric.aead"
         assert stated([f"{module}.fixtureXor"]) == [model], target
         assert stated([f"{module}.Key.new"]) == [], target
-xor, count = (f"Rind.X86_64.MlKem.AssemblyExternal:rind.x86_64.low.x86_64.mlkem_sample_poly_ntt_8x.{name}" for name in ("load", "store_low"))
+xor, count = (f"Rind.X86_64.AeadDispatch:rind.x86_64.symmetric.aead.{name}" for name in ("fixtureCount", "fixtureXor"))
 # The path to each blocker goes by the blocker's name, so entries that share a
 # module each get one, and a copy's goes by its source's.
 rows = [(["Rind", "Api"], ["claim"], "theorem", [["xor"], ["points"]], [])]
@@ -722,13 +722,14 @@ rows += [(module.split("."), alias.split("."), "definition", [], uses) for modul
     ("Rind.Aarch64.P256Signature", "rind.aarch64.x962Hybrid", []),
     *((*key.split(":"), []) for key in (xor, count)),
 ]]
-listed = Graph(rows, {("Rind", "Api"), ("Rind", "Aarch64", "P256Signature"), ("Rind", "X86_64", "MlKem", "AssemblyExternal")}, set())
-assert sorted(listed.paths(("claim",))) == listed.classify([("claim",)])[0][("claim",)] == [xor, count, points]
-assert listed.paths(("claim",))[points] == {
-    "declaration": "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid",
-    "path": ["Rind.Api.claim", "Rind.Api.points", "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid"],
-}
-assert stated([xor]) == [xor] and stated(["Rind.X86_64.MlKem.AssemblyExternal:rind.x86_64.low.x86_64.mlkem_sample_poly_ntt_8x.permute"]) == []
+listed = Graph(rows, {("Rind", "Api"), ("Rind", "Aarch64", "P256Signature"), ("Rind", "X86_64", "AeadDispatch")}, set())
+with lists(COMPUTING_HAND_MODELS={xor: "an XOR", count: "a count"}):
+    assert sorted(listed.paths(("claim",))) == listed.classify([("claim",)])[0][("claim",)] == [xor, count, points]
+    assert listed.paths(("claim",))[points] == {
+        "declaration": "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid",
+        "path": ["Rind.Api.claim", "Rind.Api.points", "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid"],
+    }
+    assert stated([xor]) == [xor]
 
 
 def signs(key, category):
@@ -736,7 +737,8 @@ def signs(key, category):
     return Review(module, declaration, category, "@kixelated", "2026-12-23", "0" * 64, "a fixture", "a source")
 
 
-refused(lambda: check_reviews([signs(xor, "core-or-shim")]), "a hand model that computes on data")
+with lists(COMPUTING_HAND_MODELS={xor: "an XOR"}):
+    refused(lambda: check_reviews([signs(xor, "core-or-shim")]), "a hand model that computes on data")
 # A policy is signed as one, and nothing else is.
 check_reviews([signs("Rind.Armv7.RsaKey:rind.armv7.KeyOk", "api-policy")])
 for of, category in ((key, "routine-contract"), ("Rind.X86_64.RsaKey:rind.x86_64.KeyLoaded", "api-policy")):
