@@ -186,6 +186,8 @@ export interface Report {
 		note?: string;
 		proof: string;
 		link: string;
+		// The module `link`'s proof is copied to for this target.
+		copy?: string;
 		// The keys in `foundations` of what a ✓ rests on.
 		foundations?: string[];
 		// Whether a ✓ predates the maintainer's signatures and still awaits them.
