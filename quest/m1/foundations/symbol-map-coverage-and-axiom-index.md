@@ -42,7 +42,6 @@ Implementation scope:
 
 - [Shard benchmarks/lean-proofs.json and decouple committed ledger and benchmark markdown](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md) - shards `benchmarks/lean-proofs.json` and adds `admin/ledger render --site` in `m0`
 - [Shard verified.toml and foundation registries and inline hand-model quotes](/quest/m0/proof-ergonomics/shard-verified-foundations-and-inline-quotes.md) - shards `benchmarks/verified.toml`, `proofs/allowed-axioms.jsonl`, and `admin/lean_foundations.py` tables in `m0`
-- [Fix non-x86_64 verified.toml proof links and diagram the TCB pipeline](/quest/m1/foundations/verified-toml-links-and-tcb-diagram.md) - fixes underlying target links and diagrams the TCB pipeline
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - owns verbatim-source audit pages for `✓` entries
 - [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - owns the structured CT badge and scheduled-replay freshness state
 - [Single-source AUDITED_FOUNDATIONS and ratchet AWAITING_HUMAN_REVIEW](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md) - single-sources upstream foundation metadata read by the axiom index

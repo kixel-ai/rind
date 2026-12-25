@@ -1867,7 +1867,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         entries = tomllib.load(f).get("verified", [])
     rows = verified_rows()
     required = {"library", "operations", "proof", "link"}
-    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs", "theorems"}
+    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs", "theorems", "copy"}
     dependencies = graphlib.TopologicalSorter()
     for i, e in enumerate(entries, 1):
         where = f"{shown_path(path)}: entry {i}"
@@ -1942,6 +1942,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
             source = e["link"].removeprefix(proof_url).partition("?")[0].partition("#")[0]
             if source not in tracked or not os.path.isfile(os.path.join(ROOT, source)):
                 fail(f"{shown_path(path)}: entry {i}: untracked proof or missing source {source}")
+        check_link(e, entries, tracked, f"{shown_path(path)}: entry {i}")
         if "theorems" not in e:
             continue
         # Everything between this entry and a ✓, each named with its first theorem.
@@ -1965,6 +1966,41 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         if "note" not in e and status_of(e) != "full":
             fail(f"{shown_path(path)}: entry {i}: nothing blocks it, so it needs a note saying why it falls short of a ✓")
     return entries
+
+
+PROOF_DIRS = {"aarch64": "Aarch64", "armv7": "Armv7", "portable": "Portable"}
+
+
+def check_link(e, entries, tracked, where):
+    """Refuse a rind proof link that shows another target's proof without
+    saying so, or an old commit's where no newer entry took over from it."""
+    template = re.fullmatch(rf"https://github\.com/{REPO}/blob/[^/]+/proofs/Rind/X86_64/(\w+)\.lean(?:[?#].*)?", e["link"])
+    if e["library"] == "rind" and template and e.get("arch") in PROOF_DIRS:
+        name = template[1]
+        target = f"Rind.{PROOF_DIRS[e['arch']]}.{name}"
+        own = f"proofs/{target.replace('.', '/')}.lean"
+        if own in tracked:
+            fail(f"{where}: links x86_64's {name}.lean, not {own}, which this checkout has")
+        if e.get("copy") != target:
+            fail(f'{where}: links x86_64\'s {name}.lean, so it needs copy = "{target}", the module `admin/prove` copies it to')
+    elif "copy" in e:
+        fail(f"{where}: copy is only for an entry of another target that links an x86_64 proof")
+    if re.match(rf"https://github\.com/{REPO}/blob/[0-9a-f]{{40}}/", e["link"]) and not succeeded(e, entries):
+        fail(f"{where}: pins its link to a commit, which only results before a later entry's `since` may, so link main or add that entry")
+
+
+def succeeded(old, entries):
+    """Whether entries with a `since` cover every operation of `old`, on every
+    host it covers."""
+    # `os` and `arch` name one host kind or all, and each CPU feature narrows them.
+    newer = [
+        e for e in entries
+        if e is not old and e["library"] == old["library"] and "since" in e
+        and all(e.get(key) in (None, old.get(key)) for key in ("arch", "os"))
+        and set(e.get("cpu", [])) <= set(old.get("cpu", []))
+    ]
+    covers = lambda e, row: any(fnmatch.fnmatchcase(row, pattern) for pattern in e["operations"])
+    return all(any(covers(e, row) for e in newer) for row in verified_rows() if covers(old, row))
 
 
 def signed_foundations(theorems, evidence, where):
@@ -3351,6 +3387,7 @@ def site_data(hosts, tiers, verified, gaps):
                 **({"note": e["note"]} if "note" in e else {}),
                 "proof": e["proof"],
                 "link": e["link"],
+                **({"copy": e["copy"]} if "copy" in e else {}),
                 **({"foundations": list(e["reviews"])} if "reviews" in e else {}),
                 **({"awaiting_review": True} if e.get("awaiting") else {}),
             }
@@ -3773,7 +3810,8 @@ def report(hosts, tiers, verified, gaps):
     for e in verified:
         ops = ", ".join(f"`{p}`" for p in e["operations"])
         coverage = f" · [Coverage](https://rind.kixel.me/verified#proof-{next(rind)})" if e["library"] == "rind" else ""
-        md.append(f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [Source]({e['link']}){coverage} |")
+        copy = f", copied to `{e['copy']}`" if "copy" in e else ""
+        md.append(f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [Source]({e['link']}){copy}{coverage} |")
     md += [
         "",
         "## What blocks a ✓",

@@ -870,6 +870,42 @@ class Verified(unittest.TestCase):
             self.load(self.entry(link=f'"{base}MissingFile.lean#L1"'))
         self.load(self.entry(link=f'"{base}Sha3.lean?plain=1#L1"'))
 
+    def test_a_link_to_x86_64s_proof_names_the_copy(self):
+        def link(file, commit="main"):
+            return f'"https://github.com/{br.REPO}/blob/{commit}/proofs/Rind/X86_64/{file}.lean"'
+
+        named = self.entry(arch='"portable"', link=link("Sha3"), copy='"Rind.Portable.Sha3"')
+        self.assertIn("copied to `Rind.Portable.Sha3`", br.report(hosts(), None, self.load(named), [])[br.REPORT])
+        for status in ['"full"', '"assumed"', '"partial"']:
+            for copy in [None, '"Rind.Armv7.Sha3"', '"Rind.Portable.Sha1"']:
+                note = None if status == '"full"' else '"n"'
+                with self.subTest(status=status, copy=copy), \
+                        self.assertRaisesRegex(SystemExit, 'needs copy = "Rind.Portable.Sha3"'):
+                    self.load(self.entry(arch='"portable"', link=link("Sha3"), copy=copy, status=status, note=note))
+        # Each target's own Axioms.lean is in the checkout.
+        with self.assertRaisesRegex(SystemExit, "not proofs/Rind/Portable/Axioms.lean, which this checkout has"):
+            self.load(self.entry(arch='"portable"', link=link("Axioms"), copy='"Rind.Portable.Axioms"'))
+        with self.assertRaisesRegex(SystemExit, "copy is only for"):
+            self.load(self.entry(link=link("Sha3"), copy='"Rind.Portable.Sha3"'))
+
+    def test_only_a_succeeded_entry_pins_its_link(self):
+        head = br.output(["git", "-C", br.ROOT, "rev-parse", "HEAD"]).strip()
+        base = f"https://github.com/{br.REPO}/blob"
+        old = {"link": f'"{base}/{"a" * 40}/proofs/Rind/Sha3.lean"', "cpu": '["avx2", "bmi2"]'}
+        new = {"link": f'"{base}/main/proofs/Rind/Sha3.lean"', "since": f'"{head}"'}
+        self.load(self.entry(**old) + self.entry(**new))
+        self.load(self.entry(**old) + self.entry(**new, cpu='["avx2"]'))
+        for name, others in {
+            "no other entry": "",
+            "no since": self.entry(**{**new, "since": None}),
+            "another architecture": self.entry(**new, arch='"aarch64"'),
+            "another operation": self.entry(**new, operations='["p256-ecdh"]'),
+            "fewer CPUs": self.entry(**new, cpu='["avx2", "adx"]'),
+            "one OS": self.entry(**new, os='"linux"'),
+        }.items():
+            with self.subTest(name), self.assertRaisesRegex(SystemExit, "pins its link to a commit"):
+                self.load(self.entry(**old) + others)
+
     def test_validate_before_import(self):
         with mock.patch.object(br, "read_summary", side_effect=ValueError("stale evidence")), \
                 mock.patch.object(br, "import_hosts") as copy:

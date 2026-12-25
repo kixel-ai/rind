@@ -172,6 +172,46 @@ How copied code is regenerated and checked:
 - [UPSTREAM.md](../../UPSTREAM.md) lists every workaround for a bug in a tool or
   dependency rind does not own.
 
+## From source to a ✓
+
+What `admin/prove` checks on the way to a ✓ in
+[docs/benchmarks.md](../benchmarks.md#verified-code), and what it trusts there.
+Rounded boxes are the trusted inputs. A row takes the assembly steps only if
+it runs assembly.
+
+```mermaid
+flowchart TD
+    rust[Rust source] --> aeneas["Lean translation of that Rust: admin/prove lean"]
+    asm[Assembly source] --> build[rind's Linux release build]
+    build --> bytes["ELF bytes equal the proven code: admin/prove bytes, admin/prove lean"]
+    bytes --> apple["Mach-O bytes equal the ELF's: admin/apple-bytes"]
+    bytes --> hol["Upstream HOL Light proofs replay on those bytes: admin/prove hol-light"]
+    hol --> axioms["Lean axioms match the upstream statements: admin/prove bytes, admin/prove quotes"]
+    aeneas --> kernel["Lean's kernel replays the theorems: admin/prove lean"]
+    bytes --> kernel
+    axioms --> kernel
+    kernel --> audit["Axioms and foundations are all allowed: admin/bench-report"]
+    build --> drop["Drop glue wipes secrets, proven on the ELF: admin/prove lean"]
+    apple --> mark["✓"]
+    audit --> mark
+    drop -. beside the ✓, which does not claim it .-> mark
+    kernel -. rechecked weekly, no ✓ rests on it .-> weekly[nanoda and con-leche]
+
+    upstream(["Audited upstream foundations, by pinned revision"]) --> audit
+    signed(["Rind's own definitions, signed in HUMAN_REVIEWED_FOUNDATIONS"]) --> audit
+    tools(["Compiler, assembler and linker, past the bytes compared"]) --> build
+    translators(["Charon and Aeneas"]) --> aeneas
+```
+
+- [Upstream foundations](../../proofs/docs/trust-base.md#upstream-foundations)
+  lists each revision and what pins it. `admin/lean_foundations.py` holds the
+  signatures, and its `AWAITING_HUMAN_REVIEW` the theorems whose ✓s predate that
+  rule.
+- For Rust code there is no byte check: a ✓ trusts rustc to compile what Aeneas
+  translated, but for the [release Rust proofs](../../proofs/docs/release-rust.md#release-rust).
+- Nothing compares Windows's PE/COFF objects with the proven bytes, and a row
+  marked `os = "linux"` is one `admin/apple-bytes` cannot extend to macOS.
+
 ## Checks and their limits
 
 [TESTING.md](../../TESTING.md) says which checks reach each primitive on each CPU

@@ -48,11 +48,20 @@ export const sections: { title: string; rows: { label: string; primitive: boolea
 	rows: s.operations.map((op) => ({ label: op.label, primitive: op.primitive, cells: measured.map((h) => h.grid[op.id].rind) })),
 }));
 
-// Link directly to Rind’s proof files, named by file. The inventory records
+// Link directly to Rind’s proof files, named by file, and by the
+// module an x86_64 one is copied to for another target. The inventory records
 // how each theorem was composed, including the provenance of imported code.
 export const proofs: Proof[] = report.verified.flatMap((p, index) =>
 	p.library === "rind"
-		? [{ ...p, index, proof: p.link.endsWith(".lean") ? p.link.slice(p.link.lastIndexOf("/") + 1) : p.proof }]
+		? [
+				{
+					...p,
+					index,
+					proof: p.link.endsWith(".lean")
+						? `${p.link.slice(p.link.lastIndexOf("/") + 1)}${p.copy ? `, copied to ${p.copy}` : ""}`
+						: p.proof,
+				},
+			]
 		: [],
 );
 const byIndex = new Map(proofs.map((p) => [p.index, p]));
