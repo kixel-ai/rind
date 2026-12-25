@@ -155,7 +155,7 @@ fn field(tag: u8, input: &[u8]) -> Option<(Option<&[u8]>, &[u8])> {
 
 /// The hash `input`, one `AlgorithmIdentifier`, names, if AWS-LC knows it.
 /// Its parameters may be absent or `NULL`.
-#[allow(
+#[expect(
     clippy::option_option,
     reason = "a hash unknown to AWS-LC is malformed, and one no algorithm uses is not"
 )]
