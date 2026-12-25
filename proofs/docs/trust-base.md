@@ -197,15 +197,19 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   routines, and constant-time theorems over VG's programs and rind's, read these
   models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak and
-  SHA-256, and aarch64's P-521 select, AES instructions, SHA-1, SHA-256, RSA
-  products and Argon2 compressors, and both targets' mixed additions and 16-byte
+  SHA-256, and aarch64's P-521 select, AES instructions, eight-way AES-192-GCM
+  kernels, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and Argon2
+  compressors, and both targets' mixed additions and 16-byte
   comparison, one rule per target for how Rust enters assembly, what it relies on
   afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
-  `Rind/X86_64/SysV.lean`, or `Rind/Aarch64/Machine.lean` and
-  `Rind/Aarch64/Aapcs64.lean`. Also
+  `Rind/X86_64/SysV.lean`, or `Rind/Aarch64/Machine.lean`,
+  `Rind/Aarch64/Aapcs64.lean` and, for a returned integer, a dropped buffer or a
+  repeated pointer, `Rind/Aarch64/Aapcs64Result.lean`. Also
   `admin/assembly-wrapper-bindings`, which describes each call from its Rust
-  operands. `SysVProof.lean` and `Aapcs64Possible.lean` prove that every
+  operands, and `admin/vg-bridges` for `R² mod n`, which takes the returned type
+  from the Rust declaration. `SysVProof.lean`, `Aapcs64Possible.lean` and
+  `Aapcs64ResultProof.lean` prove that every
   description has an entry state and a result, on aarch64 a machine loaded with
   the code, so no such rule is vacuous.
 - For x86_64's scalar SHA-1, SHA-256 and SHA-512, one rule for how Rust calls
@@ -220,7 +224,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 - For those aarch64 calls, the words in `Rind/Aarch64/Release/`, which the rule
   names in place of a program and an encoder. `admin/prove lean` compares each file
   with the release build through `admin/aarch64-words`.
-- For VG's aarch64 routines other than ML-KEM's, `Rind/CallDesc.lean`
+- For VG's aarch64 routines other than ML-KEM's and RSA's, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
   routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
   proves that every call their rules admit has an entry state and a result. They cover a

@@ -16,8 +16,6 @@ namespace rind.aarch64
 
 theorem sha512_links : vgLinks sha512_compress_code [] ∧ OneBody sha512_compress_code :=
   ⟨by decide +kernel, by unfold OneBody; kernel_rfl⟩
-theorem rsa_links : vgLinks rsaPrecomputeCode [] ∧ OneBody rsaPrecomputeCode :=
-  ⟨by decide +kernel, by unfold OneBody; kernel_rfl⟩
 theorem vg_p384_public_key_links : vgLinks vg_p384_public_key_code vg_p384_public_key_consts ∧
     OneBody vg_p384_public_key_code :=
   ⟨by decide +kernel, by unfold OneBody; kernel_rfl⟩
