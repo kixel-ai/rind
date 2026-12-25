@@ -7,11 +7,18 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "admin"))
+
+import git_env
+
+# Also for sh/test_nightly.py, which imports this.
+git_env.clear()
 WORKFLOW = ".github/workflows/prove.yml"
 
 
