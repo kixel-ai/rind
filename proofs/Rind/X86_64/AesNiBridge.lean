@@ -56,9 +56,10 @@ theorem words (b : Std.Array U8 16#usize) :
   rw [BitVec.fromLEBytes_toLEBytes (by decide : 128 % 8 = 0)]
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
+  rw [BitVec.getLsbD_append]
   by_cases h : i < 64
-  · simp [BitVec.getLsbD_append, h, hi]
-  · simp [BitVec.getLsbD_append, h, show i - 64 < 64 by omega, show 64 + (i - 64) = i by omega]
+  · simp [h]
+  · simp [h, BitVec.getLsbD_ushiftRight, show i - 64 < 64 by omega, show 64 + (i - 64) = i by omega]
 
 theorem block_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N.val ≤ 15)
     {step last : BitVec 128 → BitVec 128 → BitVec 128} {code : Prog asm.I}
@@ -88,7 +89,7 @@ theorem block_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N.val ≤
     induction k with
     | zero => rfl
     | succ k ih => rw [rounds, rounds, ih (by omega), key _ hk]
-  refine ⟨t, u, run, ⟨fun r _ => congrFun post.gpr r, fun h => nomatch (show true = false from h), fun _ => ?_, fun _ => ?_, ?_, ?_⟩, fun r hr => ?_⟩
+  refine ⟨t, u, run, ⟨fun r _ => congrFun post.gpr r, nofun, fun _ => ?_, fun _ => ?_, ?_, ?_⟩, fun r hr => ?_⟩
   · exact congrArg (fun r => (r.1, r.2.1)) post.rest
   · exact congrArg (·.2.2.2) post.rest
   · exact congrArg (·.2.2.1) post.rest
@@ -128,7 +129,7 @@ theorem invert_call {n : Nat} {N : Usize} (hN : N.val = n + 1) (small : N.val �
   have key (i : Nat) (hi : i ≤ n) : row s.vg.mem (s.vg.gpr .rsi) i = (rk.val.map decodeKeyBlock)[i]! := by
     rw [getElem!_pos _ i (by simp [len]; omega), List.getElem_map]
     exact row_of keys (by rw [len]; omega)
-  refine ⟨t, u, run, ⟨fun r _ => congrFun post.gpr r, fun h => nomatch (show true = false from h), fun _ => ?_, fun _ => ?_, ?_, ?_⟩, fun r hr => ?_⟩
+  refine ⟨t, u, run, ⟨fun r _ => congrFun post.gpr r, nofun, fun _ => ?_, fun _ => ?_, ?_, ?_⟩, fun r hr => ?_⟩
   · exact congrArg (fun r => (r.1, r.2.1)) post.rest
   · exact congrArg (·.2.2.2) post.rest
   · exact congrArg (·.2.2.1) post.rest

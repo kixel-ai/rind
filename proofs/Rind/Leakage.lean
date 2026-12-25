@@ -150,5 +150,6 @@ def aesExpandKeySig : Sig where
 /-- The key is secret, but not its length. -/
 def aesExpandKeyContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Inputs M :=
   inputs A stack aesExpandKeySig (fun _ n _ _ => n.toNat = 16 ∨ n.toNat = 24 ∨ n.toNat = 32)
+    (writeArgs := false)
 
 end rind.leakage
