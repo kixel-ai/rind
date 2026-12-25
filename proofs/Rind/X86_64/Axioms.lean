@@ -254,13 +254,7 @@ ML-KEM-768's key check, encapsulation, key generation and decapsulation take
 VG's bounded contracts in `Rind.X86_64.VgMlKem`. `Rind.VgMlKemSpec` proves
 that a successful matrix sample witnesses termination on every entry, so
 the fallback needs no termination assumption.
-ML-KEM-1024's matrix sampling, `MlKemSample8x.sample_ntt_fips`, takes
-`RunsMlKem8x` for the eight-way sampler and `RunsSha3` for the SHA-3 entry
-guard and dispatch. The sampler's AVX-512 body rests on that Keccak-f, those
-models, and `Rind.X86_64.FunsExternal`'s hand models of its load and stores,
-and its tails on s2n-bignum's Keccak-f; it returns FIPS 203's matrix when
-`SampleNTT` finishes on every input and diverges without failing or panicking
-otherwise. The generator tables' point selects and RSA's table gather
+The generator tables' point selects and RSA's table gather
 use `Rind.X86_64.CopyRow` through `sysv_x86_64_call.copyrow` on AVX2 and
 s2n-bignum's scalar row copy elsewhere. P-256's generator multiplication also rests
 on `p256_point_add_affine_spec` in `Rind.X86_64.S2nNist`, which dispatches
@@ -11677,23 +11671,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemApi.message_encapsulate_fips
-
-/-- info: rind.x86_64.witness.mlKemAvx2.sample witnesses rind.x86_64.MlKemSample8x.sample_ntt_fips; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
- ∃ t, low.x86_64.cpu.HaveAvx512ForMlKem.check = Aeneas.Std.Result.ok (some t)] -/
-#guard_msgs in
-#check_witness MlKemSample8x.sample_ntt_fips using witness.mlKemAvx2.sample
-
-/-- info: 'rind.x86_64.MlKemSample8x.sample_ntt_fips' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sha3_keccak_f1600_spec_generated,
- sysv_x86_64_call.keccak] -/
-#guard_msgs in
-#print axioms MlKemSample8x.sample_ntt_fips
 
 /-- info: rind.x86_64.witness.p521AffineOfJacobian witnesses rind.x86_64.P521.Field.as_affine_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
