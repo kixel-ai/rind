@@ -1,0 +1,585 @@
+#!/usr/bin/env python3
+"""Writes the release build's drop code as Lean, for the drop theorems.
+
+Usage: admin/drop-listings (check | write | certify) <llvm tools> <dir>
+
+`Rind.Drop` proves the machine code that drops rind's secrets, so the proofs
+list that code. `just prove drop-listings` writes the list after a change to
+it, and runs this on `<dir>/{aarch64,x86_64}/code`, which `admin/drop-glue`'s
+`code` mode wrote of each release build:
+
+- `write` writes `proofs/Rind/Drop/{Aarch64,X86_64}Listing.lean` and prints
+  the entries whose code changed.
+- `certify` rewrites the certificates in
+  `proofs/verified-garbage/RindIsa/Drop.lean` that `<dir>/paths` has, which
+  `proofs/DropPaths.lean` printed after it explored the new code, or none if
+  any entry needs an edit by hand. `admin/prove` then puts the old listings back.
+  It also sets the sizes in `proofs/docs/release-rust.md`'s table.
+- `check` only fails if the listings, or the sizes in the certificates, are
+  not the release build's. It needs no Lean, so `just ci` runs it.
+
+Each says which it is: listings that are stale, which the command updates, or
+an instruction that the proofs' model lacks, which someone must add. Only Lean
+decodes aarch64, so there `check` names the instructions that no listing has
+had, and `certify` the one that stops a path.
+
+It never edits what the theorems say: their statements, the blocks each value
+owns (`Blocks.lean`), what each tag means (`Tagged.lean`), or the entries and
+their stack (`{Aarch64,X86_64}Entries.lean`). Where a change needs one of
+those, `certify` names the entry and fails.
+
+Nothing here is trusted. Lean's kernel checks the certificates against the
+listings, and `proofs/DropCheck.lean` the listings against the release build.
+"""
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+DROP = Path("proofs/Rind/Drop")
+CERTIFICATES = Path("proofs/verified-garbage/RindIsa/Drop.lean")
+DOC = Path("proofs/docs/release-rust.md")
+# Each architecture's Lean namespace, module prefix and what its listing imports.
+ARCHES = {"aarch64": ("AArch64", "Aarch64", "Aarch64"), "x86_64": ("X86_64", "X86_64", "X86_64Zero")}
+COMMAND = "just prove drop-listings"
+
+REGS = "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15".split()
+# Symbols that the Lean names.
+DEALLOC = "_RNvC7___rustc14___rust_dealloc"
+ARM = {"rind::low::aarch64::cpu::zero_bytes": "zeroName", DEALLOC: "deallocName"}
+X86 = {"rind::low::x86_64::cpu::FEATURES": "features", "rind::low::x86_64::cpu::zero_bytes_avx2": "avx2",
+       "rind::low::x86_64::cpu::zero_bytes_sse2": "sse2", "rind::low::x86_64::cpu::detect_once": "detect", DEALLOC: "dealloc"}
+# Functions a drop calls whose contracts `Rind.Drop` states or proves elsewhere, so no listing has them.
+OUTSIDE = {
+    "aarch64": {"rind::low::aarch64::cpu::zero_bytes"},
+    "x86_64": {f"rind::low::x86_64::cpu::{f}" for f in ("zero_bytes_avx2", "zero_bytes_sse2", "detect_once")},
+}
+# The drop that `Tagged.lean` proves for each value of its tags, besides the enums'.
+HPKE = "hpke_private_key"
+NOTES = {
+    "aarch64": """
+abbrev tail (off : Nat) (sym : String) : Rind.AArch64.Reloc := ⟨off, "R_AARCH64_JUMP26", sym, 0⟩
+abbrev call (off : Nat) (sym : String) : Rind.AArch64.Reloc := ⟨off, "R_AARCH64_CALL26", sym, 0⟩
+""",
+    "x86_64": "",
+}
+
+
+class Refusal(Exception):
+    """Code this cannot write, which the proofs cannot step either."""
+
+
+class Unmodelled(Refusal):
+    """An x86_64 instruction that no `Op` has."""
+
+    def __init__(self, name, start):
+        super().__init__(f"{name}+{start:#x}")
+        self.name, self.start = name, start
+
+
+def parse(text):
+    """The header's lines, and each function's bytes and relocations, in order."""
+    header, functions, body = [], {}, None
+    for line in text.splitlines():
+        if line.startswith("function "):
+            if line[9:] in functions:
+                raise Refusal(f"two functions named {line[9:]}")
+            body = functions[line[9:]] = bytearray(), []
+        elif body is None:
+            header.append(line)
+        elif line.startswith("text "):
+            body[0].extend(bytes.fromhex(line[5:]))
+        else:
+            _, off, kind, addend, sym = line.split(" ", 4)
+            body[1].append((int(off), kind, int(addend), sym))
+    return header, functions
+
+
+def wrap(items, indent, width=118):
+    """`items` joined by commas, wrapped."""
+    lines, line = [], ""
+    for i, item in enumerate(items):
+        item += "," if i + 1 < len(items) else ""
+        if line and len(indent) + len(line) + 1 + len(item) > width:
+            lines.append(line)
+            line = item
+        else:
+            line = f"{line} {item}" if line else item
+    return ("\n" + indent).join([*lines, line])
+
+
+def quote(sym, names):
+    """A symbol, by the name Lean gives it if it has one."""
+    return names.get(sym) or f'"{sym}"'
+
+
+def arm(name, functions):
+    """A `Rind.Drop.AArch64.Fun`."""
+    text, relocs = functions[name]
+    words = [f"0x{int.from_bytes(text[i:i + 4], 'little'):08x}" for i in range(0, len(text), 4)]
+    rels = []
+    for off, kind, addend, sym in relocs:
+        make = {"R_AARCH64_JUMP26": "tail", "R_AARCH64_CALL26": "call"}.get(kind)
+        rels.append(f"{make} {off} {quote(sym, ARM)}" if make and not addend else f'⟨{off}, "{kind}", {quote(sym, ARM)}, {addend}⟩')
+    out = f'{{ name := "{name}",\n     words := [{wrap(words, " " * 7)}],\n     relocs := [{wrap(rels, " " * 7)}]'
+    if (data := functions.get(".rodata." + name)):
+        if data[1]:
+            raise Refusal(f"{name}'s jump table has relocations")
+        out += f",\n     table := [{wrap([str(b) for b in data[0]], ' ' * 7)}]"
+    return out + " }"
+
+
+def ops(name, functions):
+    """x86_64 instructions as `Op`s, with a label where each branch or table entry goes, the jump tables, and each `Op`'s first byte."""
+    text, relocs = functions[name]
+    rel = {off: (kind, addend, sym) for off, kind, addend, sym in relocs}
+    used, out, at = set(), [], 0
+
+    def link(off, *kinds):
+        kind, addend, sym = rel[off]
+        if kind not in kinds or addend != -4:
+            raise Refusal(f"{name}+{off:#x}: unexpected relocation {kind} {addend}")
+        used.add(off)
+        return quote(sym, X86)
+
+    while at < len(text):
+        start, rex = at, 0
+        if text[at] & 0xF0 == 0x40:
+            rex, at = text[at], at + 1
+        code, at = text[at], at + 1
+        wide, regx, basex = rex >> 3 & 1, (rex >> 2 & 1) * 8, (rex & 1) * 8
+
+        def imm(size, signed=False):
+            nonlocal at
+            at += size
+            return int.from_bytes(text[at - size:at], "little", signed=signed)
+
+        def extended(size):
+            """A field that the CPU sign-extends, which an `Op` has only where that changes nothing."""
+            value = imm(size, signed=True)
+            if value < 0:
+                raise bad()
+            return value
+
+        def rm():
+            """ModRM: its `reg` field, whether `rm` is a register, the register, and the displacement."""
+            nonlocal at
+            byte, at = text[at], at + 1
+            mod, reg, base = byte >> 6, byte >> 3 & 7, byte & 7
+            if mod == 3:
+                return reg, True, REGS[base + basex], 0
+            if mod == 0 and base == 5:
+                return reg, False, "rip", 0
+            if base == 4:
+                raise bad()
+            return reg, False, REGS[base + basex], 0 if mod == 0 else extended(1 if mod == 1 else 4)
+
+        def bad():
+            return Unmodelled(name, start)
+
+        def branch(size, op):
+            nonlocal at
+            if at in rel:
+                target = f"(.sym {link(at, 'R_X86_64_PLT32')})"
+                at += 4
+                return f".{op} {target}"
+            d = imm(size, signed=True)
+            return op, "here" if size == 1 else "far", at + d
+
+        if 0x50 <= code <= 0x57:
+            op = f".push .{REGS[code - 0x50 + basex]}"
+        elif 0x58 <= code <= 0x5F:
+            op = f".pop .{REGS[code - 0x58 + basex]}"
+        elif 0xB8 <= code <= 0xBF and not wide:
+            op = f".imm .{REGS[code - 0xB8 + basex]} {imm(4)}"
+        elif code in (0x74, 0x75, 0xEB, 0x77, 0x76):
+            op = branch(1, {0x74: "je", 0x75: "jne", 0xEB: "jmp", 0x77: "ja", 0x76: "jbe"}[code])
+        elif code == 0xE9:
+            op = branch(4, "jmp")
+        elif code == 0xE8:
+            op = f".call {link(at, 'R_X86_64_PLT32')}"
+            at += 4
+        elif code == 0xC3:
+            op = ".ret"
+        elif code == 0xA9:
+            op = f".mask {imm(4):#x}"
+        elif code == 0x0F:
+            code, at = text[at], at + 1
+            if code in (0x84, 0x85, 0x87, 0x86):
+                op = branch(4, {0x84: "je", 0x85: "jne", 0x87: "ja", 0x86: "jbe"}[code])
+            elif code == 0xB6:
+                reg, direct, base, off = rm()
+                if reg or direct or rex:
+                    raise bad()
+                op = f".tag {off}" + ("" if base == "rbx" else f" .{base}")
+            elif code == 0x44 and wide and text[at] == 0xC1:
+                op, at = ".cmove", at + 1
+            else:
+                raise bad()
+        elif code == 0x63 and wide and text[at:at + 2] == b"\x04\x81":
+            op, at = ".entry", at + 2
+        else:
+            if code not in (0x31, 0x85, 0x89, 0x8B, 0x8D, 0x01, 0xC7, 0xF7, 0x83, 0x81, 0xC1, 0xFF, 0x80):
+                raise bad()
+            reg, direct, base, off = rm()
+            d = REGS[reg + regx]
+            if code == 0x31 and direct and not rex and d == base == "rax":
+                op = ".zero"
+            elif code == 0x85 and direct and d == base:
+                op = f".testq .{base}" if wide else ".test" if base == "rax" else None
+            elif code == 0x89 and direct and wide:
+                op = f".mov .{base} .{d}"
+            elif code == 0x01 and direct and wide and (d, base) == ("rcx", "rax"):
+                op = ".based"
+            elif code == 0x8B and base == "rip":
+                if wide:
+                    op = f".loadGot .{d} {link(at, 'R_X86_64_GOTPCREL')}"
+                else:
+                    op = f".load {link(at, 'R_X86_64_PC32')}" if d == "rax" else None
+                at += 4
+            elif code == 0x8B and wide and not direct:
+                op = f".get .{d} .{base} {off}"
+            elif code == 0x8D and base == "rip":
+                kind, addend, sym = rel[at]
+                op = f".table {addend + 4}" if (kind, sym, d) == ("R_X86_64_PC32", ".rodata." + name, "rcx") else None
+                used.add(at)
+                at += 4
+            elif code == 0x8D and wide and not direct:
+                op = f".lea .{d} .{base} {off}"
+            elif code == 0xC7 and reg == 0 and not direct:
+                op = f".clear{'' if wide else '32'} .{base} {off}" if imm(4) == 0 else None
+            elif code == 0xF7 and direct and reg == 2 and base == "rax" and not rex:
+                op = ".not"
+            elif code == 0x83 and direct and reg == 0 and wide:
+                n = extended(1)
+                op = ".free" if (base, n) == ("rsp", 8) else f".add .{base} {n}" if base != "rsp" else None
+            elif code == 0x81 and direct and reg == 0 and wide and base != "rsp":
+                op = f".add .{base} {extended(4)}"
+            elif code == 0x83 and direct and reg == 7 and base == "rax":
+                op = f".cmp{'q' if wide else 'Tag'} {extended(1)}"
+            elif code == 0xC1 and direct and reg == 4 and wide:
+                op = f".shl .{base}" if imm(1) == 10 else None
+            elif code == 0x80 and reg == 7 and not direct:
+                op = f".cmp .{base} {off} {imm(1)}"
+            elif code == 0xFF and base == "rip" and reg in (2, 4):
+                op = f".{'callGot' if reg == 2 else 'jmpGot'} {link(at, 'R_X86_64_GOTPCREL')}"
+                at += 4
+            elif code == 0xFF and direct and reg in (2, 4):
+                op = f".{'callReg' if reg == 2 else 'jmpReg'} .{base}"
+            elif code == 0xFF and reg == 4 and off == 0:
+                op = f".jmpMem .{base}"
+            else:
+                op = None
+            if op is None:
+                raise bad()
+        out.append((start, op))
+    if at != len(text):
+        raise Refusal(f"{name}: ends inside an instruction")
+    if used != rel.keys():
+        raise Refusal(f"{name}: relocations outside an instruction's field: {sorted(rel.keys() - used)}")
+    tables = []
+    if (data := functions.get(".rodata." + name)):
+        starts = sorted({int(o[1].split()[1]) for o in out if isinstance(o[1], str) and o[1].startswith(".table ")})
+        ends = {start: end for start, end in zip(starts, [*starts[1:], len(data[0])])}
+        for start in starts:
+            entries = [r for r in data[1] if start <= r[0] < ends[start]]
+            for i, (off, kind, addend, sym) in enumerate(entries):
+                if (off, kind, sym) != (start + 4 * i, "R_X86_64_PC32", name):
+                    raise Refusal(f"{name}: a jump table entry against {sym}")
+            tables.append((start, [addend - 4 * i for i, (_, _, addend, _) in enumerate(entries)]))
+        if 4 * sum(len(t) for _, t in tables) != len(data[0]):
+            raise Refusal(f"{name}: jump tables of an unexpected size")
+    targets = sorted({o[1][2] for o in out if isinstance(o[1], tuple)} | {t for _, ts in tables for t in ts})
+    if not set(targets) <= {start for start, _ in out}:
+        raise Refusal(f"{name}: a branch into an instruction")
+    label = {t: i for i, t in enumerate(targets)}
+    body, starts = [], []
+    for start, op in out:
+        if start in label:
+            body.append(f".label {label[start]}")
+            starts.append(start)
+        body.append(op if isinstance(op, str) else f".{op[0]} (.{op[1]} {label[op[2]]})")
+        starts.append(start)
+    return body, [(start, [label[t] for t in ts]) for start, ts in tables], starts
+
+
+def x86(name, functions):
+    """A `Rind.Drop.X86_64.Fun`."""
+    body, tables, _ = ops(name, functions)
+    out = f'{{ name := "{name}",\n     body := [{wrap(body, " " * 7)}]'
+    if tables:
+        out += f",\n     tables := [{', '.join(f'({s}, {ls})' for s, ls in tables)}]"
+    return out + " }"
+
+
+def show(arch, name, functions):
+    """A function as Lean."""
+    try:
+        return {"aarch64": arm, "x86_64": x86}[arch](name, functions)
+    except (IndexError, KeyError) as e:
+        raise Refusal(f"{name}: not code that this can read: {e!r}") from e
+
+
+def reached(roots, functions, outside):
+    """The functions that `roots` reach, but for those outside the listing."""
+    found, pending = set(), list(roots)
+    while pending:
+        name = pending.pop()
+        if name in found or name in outside or name not in functions or name.startswith(".rodata."):
+            continue
+        found.add(name)
+        pending += [sym for *_, sym in functions[name][1]]
+    return found
+
+
+def entries(header):
+    """The symbol of each drop, box and accessor the header has, by what to call it."""
+    lines = [line.split() for line in header]
+    return {line[1]: line[1] if line[3] == "box" else f"drop_{line[1]}" for line in lines if line[0] == "drop"} | {
+        f"{line[1]}'s {line[2]} accessor": f"variant_{line[1]}_{line[2]}" for line in lines if line[0] == "variant"}
+
+
+def listing(arch, header, functions):
+    """The Lean file that lists an architecture's drop code."""
+    outside = OUTSIDE[arch]
+    symbols = entries(header)
+    if missing := sorted(s for s in symbols.values() if s not in functions):
+        raise Refusal(f"no code for {', '.join(missing)}")
+    enums = {line.split()[1] for line in header if line.startswith("variant ")}
+    if len(enums) != 1 or HPKE not in symbols:
+        raise Refusal(f"expected {HPKE} and one enum, not {sorted(enums)}")
+    [enum] = enums
+    boxes = reached([s for s in symbols.values() if s.startswith("box_")], functions, outside)
+    plain = reached([s for e, s in symbols.items() if e not in (enum, HPKE)], functions, outside) - boxes
+    hpke = reached([symbols[HPKE]], functions, outside) - boxes
+    pair = reached([symbols[enum]], functions, outside) - boxes - plain
+    if both := pair & hpke:
+        raise Refusal(f"only {HPKE} and {enum} reach {', '.join(sorted(both))}: no list of `Entries.lean` has it")
+    known = boxes | plain | hpke | pair | reached(outside, functions, set())
+    if left := [name for name in functions if name not in known and not name.startswith(".rodata.")]:
+        raise Refusal(f"nothing reaches {', '.join(left)}")
+    one = lambda name: show(arch, name, functions)
+    many = lambda names: "[" + ",\n   ".join(one(name) for name in functions if name in names) + "]"
+    space, _, imports = ARCHES[arch]
+    return f"""module
+public import Rind.Drop.{imports}
+@[expose] public section
+
+/-!
+# The {space} release build's drop code
+
+Written by `{COMMAND}`: run it after a change to this
+code, and don't edit this file. `proofs/DropCheck.lean` requires the release
+build to hold every function here.
+-/
+
+namespace Rind.Drop.{space}
+{NOTES[arch]}
+/-- An HPKE private key's glue. -/
+def hpkeKeyDrop : Fun :=
+  {one(symbols[HPKE])}
+
+/-- What else only it reaches. -/
+def hpkeOnly : List Fun :=
+  {many(hpke - plain - {symbols[HPKE]})}
+
+/-- What it and the entries of `code` reach. -/
+def hpkeShared : List Fun :=
+  {many(hpke & plain)}
+
+/-- What the boxes' `free`s reach. -/
+def boxCode : List Fun :=
+  {many(boxes)}
+
+/-- `rind::KeyPair`'s glue. -/
+def keyPairDrop : Fun :=
+  {one(symbols[enum])}
+
+/-- What else only it reaches. -/
+def keyPairOnly : List Fun :=
+  {many(pair - {symbols[enum]})}
+
+/-- What the other entries and the accessors reach. -/
+def plainCode : List Fun :=
+  {many(plain - hpke)}
+
+end Rind.Drop.{space}
+"""
+
+
+def listed(text):
+    """Each function of a listing as it stands there, which `show` indents by five."""
+    return {m[1]: m[0].rstrip(",]\n") for m in re.finditer(r'\{ name := "([^"]*)",\n(?: {5}.*\n)*', text)}
+
+
+def changed(arch, header, functions, old, new):
+    """The entries that reach a function the listing `old` does not have as `new` does."""
+    was = listed(old)
+    differ = {name for name, text in listed(new).items() if was.get(name) != text}
+    return [entry for entry, symbol in entries(header).items() if reached([symbol], functions, OUTSIDE[arch]) & differ]
+
+
+def section(text, name):
+    """Where the certificates `name` start and end."""
+    start = text.index(f"\ndef {name} : List ")
+    return start, text.index("\n\n", start)
+
+
+RECORD = r"^(?:  \[|   )(?=⟨)"
+
+
+def resized(arch, header, text):
+    """The drops whose certificate has another size, or that have none, or are gone."""
+    glues, enums = (text[slice(*section(text, arch + kind))] for kind in ("", "Enums"))
+    certified = {f"drop {name} {size} {wipes}" for name, size, wipes in
+                 re.findall(RECORD + r'⟨"(\w+)", (\d+), \.(\w+)', glues, re.M)}
+    for enum in re.split(RECORD, enums, flags=re.M)[1:]:
+        name, size = re.match(r'⟨"(\w+)", (\d+),', enum).groups()
+        certified.add(f"drop {name} {size} whole")
+        certified |= {f"variant {name} {variant} {size} {wipes}" for variant, size, wipes in
+                      re.findall(r'⟨"(\w+)", \d+, \d+, \d+, (\d+), \.(\w+)⟩', enum)}
+    built = {line for line in header if line.startswith(("drop ", "variant "))}
+    return sorted({line.split()[1] for line in certified ^ built})
+
+
+def disassemble(tools, arch, code):
+    """Each instruction of some code, by its offset."""
+    target = {"aarch64": "elf64-littleaarch64", "x86_64": "elf64-x86-64"}[arch]
+    with tempfile.TemporaryDirectory() as tmp:
+        raw, obj = Path(tmp) / "code.bin", Path(tmp) / "code.o"
+        raw.write_bytes(code)
+        subprocess.run([f"{tools}/llvm-objcopy", "-I", "binary", "-O", target, "--rename-section", ".data=.text,code", raw, obj], check=True)
+        out = subprocess.run([f"{tools}/llvm-objdump", "-d", "--no-show-raw-insn", obj], check=True, capture_output=True, text=True).stdout
+    found = re.findall(r"^\s*([0-9a-f]+):\s+(.*)$", out, re.M)
+    return {int(at, 16): " ".join(re.split(r"\s(?:#|//|<)", text)[0].split()) for at, text in found}
+
+
+def instruction(tools, arch, functions, name, start):
+    """The instruction at a byte of a function, and where that is."""
+    text = functions[name][0]
+    # An unknown one may span the bytes after it, so none is read past the longest.
+    known = disassemble(tools, arch, bytes(text[start:start + 15])).get(0, "<unknown>")
+    return f"`{text[start:start + 4].hex() if known.startswith('<') else known}` (byte {start} of `{name}`)"
+
+
+def mnemonics(tools, listing):
+    """Those of every instruction in an aarch64 listing."""
+    words = sorted(set(re.findall(r"\b0x([0-9a-f]{8})\b", listing)))
+    code = b"".join(int(word, 16).to_bytes(4, "little") for word in words)
+    return {text.split()[0] for text in disassemble(tools, "aarch64", code).values()} if words else set()
+
+
+def novel(tools, functions, old, new):
+    """The first instruction of each kind that `new` has and `old` has none of."""
+    known, was, found = mnemonics(tools, old), listed(old), {}
+    for name in (name for name, text in listed(new).items() if was.get(name) != text):
+        for start, text in disassemble(tools, "aarch64", bytes(functions[name][0])).items():
+            if text.split()[0] not in known:
+                found.setdefault(text.split()[0], (name, start))
+    return [instruction(tools, "aarch64", functions, *at) for at in found.values()]
+
+
+def explain(tools, arch, functions, old, reason):
+    """Why DropPaths.lean refused an entry, with the instruction where it stopped."""
+    if not (stop := re.fullmatch(r"(.*)stops at (\d+) of (.*)", reason)):
+        return reason
+    before, index, name = stop[1], int(stop[2]), stop[3]
+    start = 4 * index if arch == "aarch64" else ops(name, functions)[2][index]
+    where = f"{before}stops at {instruction(tools, arch, functions, name, start)}"
+    module = ARCHES[arch][1]
+    if arch == "aarch64" and (kind := disassemble(tools, arch, bytes(functions[name][0]))[start].split()[0]) not in mnemonics(tools, old):
+        return f"{where}. No proven drop has had `{kind}`: add it to `step` in {DROP}/{module}.lean"
+    return (f"{where}, which `step` in {DROP}/{module}.lean has in other drops. Either what this entry owns has changed "
+            f"(`Blocks.lean`, or `shape` in `{module}Entries.lean`), or `step` needs this form of it")
+
+
+def certify(text, updates):
+    """The certificates with those that DropPaths.lean printed in the place of their old ones, and what it did."""
+    done, refused = [], []
+    for update in re.split(r"^(?=(?:glue|enum|refused) )", updates, flags=re.M)[1:]:
+        line, _, record = update.partition("\n")
+        kind, arch, name = line.split(" ", 2)
+        if kind == "refused":
+            refused.append((arch, *name.split(": ", 1)))
+            continue
+        start, end = section(text, arch + ("Enums" if kind == "enum" else ""))
+        found = re.search(RECORD + rf'⟨"{name}", ', text[start:end], re.M)
+        at = start + found.end() - len(f'⟨"{name}", ')
+        depth = 0
+        for stop in range(at, end):
+            depth += {"⟨": 1, "⟩": -1}.get(text[stop], 0)
+            if not depth:
+                break
+        text = text[:at] + record.rstrip("\n") + text[stop + 1:]
+        done.append(f"{arch} {name}")
+    return text, done, refused
+
+
+def tabled(text, headers):
+    """The document with each drop's sizes in its table, x86_64's first."""
+    x86, arm = ({line.split()[1]: line.split()[2] for line in headers[arch] if line.startswith("drop ")} for arch in ("x86_64", "aarch64"))
+    return re.sub(r"^(\| .* \| `(\w+)` \|) (\d+) \| (\d+) \|$",
+                  lambda row: f"{row[1]} {x86.get(row[2], row[3])} | {arm.get(row[2], row[4])} |", text, flags=re.M)
+
+
+def main():
+    if len(sys.argv) != 4 or sys.argv[1] not in ("check", "write", "certify"):
+        sys.exit("usage: admin/drop-listings (check | write | certify) <llvm tools> <dir>")
+    action, tools, build = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+    certificates = CERTIFICATES.read_text()
+    code = {arch: (build / arch / "code").read_text() for arch in ARCHES}
+    if action == "certify":
+        text, done, refused = certify(certificates, (build / "paths").read_text())
+        if refused:
+            # `admin/prove` keeps the listings from before here.
+            why = [f"{arch} {name}: " + explain(tools, arch, parse(code[arch])[1], (build / f"{ARCHES[arch][1]}Listing.lean").read_text(), reason)
+                   for arch, name, reason in refused]
+            sys.exit(f"admin/drop-listings: changed nothing, since these need an edit by hand, then `{COMMAND}` again:\n" + "\n".join(why))
+        if text != certificates:
+            CERTIFICATES.write_text(text)
+        doc = DOC.read_text()
+        if (sized := tabled(doc, {arch: parse(code[arch])[0] for arch in ARCHES})) != doc:
+            DOC.write_text(sized)
+            print(f"{DOC}: set the sizes in its table")
+        print(f"{CERTIFICATES}: " + (f"rewrote {len(done)} certificates: {', '.join(done)}" if done else "every certificate still holds"))
+        return
+    stale, new = False, []
+    for arch, (_, module, _) in ARCHES.items():
+        path = DROP / f"{module}Listing.lean"
+        header, functions = [], {}
+        try:
+            header, functions = parse(code[arch])
+            text = listing(arch, header, functions)
+        except Unmodelled as e:
+            names = [entry for entry, symbol in entries(header).items() if e.name in reached([symbol], functions, OUTSIDE[arch])]
+            sys.exit(f"""admin/drop-listings: the proofs' model lacks an instruction that the release build's drop code now has, so this is more than a stale listing:
+{arch} {', '.join(names)}: {instruction(tools, arch, functions, e.name, e.start)}
+Add it to `Op` in {DROP}/{module}Ops.lean, to `step` in {DROP}/{module}.lean and to `ops` in admin/drop-listings, or
+change the Rust so that LLVM does not emit it. Then run `{COMMAND}`.""")
+        except Refusal as e:
+            sys.exit(f"admin/drop-listings: {arch}: {e}")
+        old = path.read_text() if path.exists() else ""
+        lines = []
+        if text != old:
+            names = changed(arch, header, functions, old, text)
+            lines.append(f"{path}: {'the code of ' + ', '.join(names) if names else 'only its form'} changed")
+            if arch == "aarch64" and action == "check" and old:
+                new = novel(tools, functions, old, text)
+        if sizes := resized(arch, header, certificates):
+            lines.append(f"{CERTIFICATES}: another size or kind of {arch}'s {', '.join(sizes)}")
+        if lines:
+            stale = True
+            print("\n".join(lines))
+        if text != old and action == "write":
+            path.write_text(text)
+    if stale and action == "check":
+        sys.exit(f"""admin/drop-listings: the proofs' listing of the release build's drop code is stale, so they would fail.
+Run `{COMMAND}`, which rewrites the listings and the certificates whose paths changed, then
+`just prove lean --changed`.""" + (f"""
+The aarch64 code also has instructions that no proven drop has had: {', '.join(new)}.
+Unless `step` in {DROP}/Aarch64.lean has them, that command will name them, and they must be added there first.""" if new else ""))
+
+
+if __name__ == "__main__":
+    main()

@@ -14,8 +14,8 @@ each architecture's Apple target as `admin/prove` builds it for Linux,
 `cargo rustc --lib --release -C codegen-units=16`, reads both builds' objects
 with `llvm-objdump`, and compares each proven routine: the bytes of each
 `asm!` block and of each naked function, with a relocation's field masked,
-the symbol it reaches and the offset into it compared, and the bytes of each
-static it reaches, and trailing alignment padding left out. Linux builds'
+the symbol it reaches and the offset into it compared, and the bytes and
+alignment of each static it reaches, and trailing alignment padding left out. Linux builds'
 bytes are the ones the proofs assert, so equal bytes mean the proof covers the
 Apple build too.
 
@@ -585,6 +585,23 @@ def same_statics(lin, app):
     return lin.keys() == app.keys() and all(app[n][:len(b)] == b and len(app[n]) >= len(b) for n, b in lin.items())
 
 
+def static_alignment(triple, name):
+    """The alignment, in bytes, the static `demangled` names `name` keeps
+    wherever the linker puts its section: at most the section's, less where
+    its offset is a smaller multiple. `static_bytes` refuses a static not
+    defined once."""
+    obj, _, section, addr, _ = defs(triple)[name][0]
+    start, alignment = sections(obj)[section]
+    offset = addr - start
+    return min(alignment, offset & -offset) if offset else alignment
+
+
+def less_aligned(arch, names):
+    """The statics among `names` that the Apple build aligns less than the
+    Linux build, whose alignment the proofs of aligned loads rest on."""
+    return [n for n in names if static_alignment(APPLE[arch], n) < static_alignment(LINUX[arch], n)]
+
+
 def same_instructions(a, b):
     """Whether two routines hold the same instructions in order, ignoring
     padding and branch targets' addresses: the difference is only alignment."""
@@ -659,7 +676,9 @@ def compare(arch, kind, path, linux_idx, apple_idx):
         if not all(here):
             return "differs", f"only in the {'Linux' if here[0] else 'Apple'} build"
         lin, app = static_bytes(LINUX[arch], path), static_bytes(APPLE[arch], path)
-        return ("same", f"{len(lin)} B") if same_statics({path: lin}, {path: app}) else ("differs", "its bytes differ")
+        if not same_statics({path: lin}, {path: app}):
+            return "differs", "its bytes differ"
+        return ("differs", "Apple aligns it less") if less_aligned(arch, [path]) else ("same", f"{len(lin)} B")
     here = [path in linux_idx, path in apple_idx]
     if not any(here):
         return "absent", "in neither build"
@@ -672,6 +691,8 @@ def compare(arch, kind, path, linux_idx, apple_idx):
         sys.exit(f"admin/apple-bytes: the {'Linux' if not lin else 'Apple'} build defines {path}, but its instructions could not be read")
     if not same_statics(lin["statics"], app["statics"]):
         return "differs", "a static it reaches holds other bytes: " + ", ".join(n for n in lin["statics"] if lin["statics"][n] != app["statics"].get(n, b"")[:len(lin["statics"][n])])
+    if less := less_aligned(arch, lin["statics"]):
+        return "differs", "Apple aligns a static it reaches less: " + ", ".join(less)
     if lin["data"] != app["data"] or lin["relocs"] != app["relocs"]:
         why = "padding only" if same_instructions(lin["insns"], app["insns"]) else "instructions differ"
         return "differs", f"{why}: linux {len(lin['data'])} B, apple {len(app['data'])} B, apple entry at {app['entry'] % 64} mod 64"
@@ -740,7 +761,6 @@ UNCHECKED = {
         )
     },
     ("x86_64", "bn_mulx4x_mont"): "Apple's copy includes an attribution string after the return. The RSA rows use Karatsuba",
-    ("x86_64", "chacha20_ctr32_ssse3_4x"): "Apple omits the 32-byte entry alignment, so padding can move. Only the Linux row covers this path",
     ("x86_64", "sha1_block_data_order_ssse3"): "It aligns its loops to 16 bytes, so padding can move. No row covers x86_64's SHA-1",
 }
 
