@@ -3,6 +3,7 @@ public import Rind.Aarch64.Abi
 public import Rind.Aarch64.Aes.Funs
 public import Rind.Aarch64.GhashNeonSail
 public import Rind.Aarch64.VpaesCallsSail
+public import Rind.Aarch64.VpaesKeyIs
 public import Rind.ValeBytes
 @[expose] public section
 
@@ -72,8 +73,9 @@ theorem key_bits_eq (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk a
   simp only [key_bits, Slice.len_val, hk]
   cases a <;> rfl
 
-theorem new_spec (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk a) :
-    VpaesKey.new key ⦃ k => KeyIs a (seqNat8ToSeqNat32LE (bvs key.val)) k ⦄ := by
+/-- Key setup stores the schedule that the routines read. -/
+theorem new_holds (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk a) :
+    VpaesKey.new key ⦃ k => KeyHolds a (seqNat8ToSeqNat32LE (bvs key.val)) k ⦄ := by
   simp only [VpaesKey.new, key_bits_eq a key hk, bind_ok]
   apply WP.spec_bind (setup (.set_encrypt a key hk))
   rintro ⟨ret, k⟩ ⟨hr, hs⟩
@@ -82,8 +84,8 @@ theorem new_spec (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk a) :
   intro _ _
   exact (WP.spec_ok k).mpr hs
 
-theorem dec_new_spec (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk a) :
-    VpaesDecKey.new key ⦃ k => DecKeyIs a (seqNat8ToSeqNat32LE (bvs key.val)) k ⦄ := by
+theorem dec_new_holds (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk a) :
+    VpaesDecKey.new key ⦃ k => DecKeyHolds a (seqNat8ToSeqNat32LE (bvs key.val)) k ⦄ := by
   simp only [VpaesDecKey.new, key_bits_eq a key hk, bind_ok]
   apply WP.spec_bind (setup (.set_decrypt a key hk))
   rintro ⟨ret, k⟩ ⟨hr, hs⟩
@@ -91,6 +93,39 @@ theorem dec_new_spec (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk 
   apply WP.spec_bind (massert_spec _ hr)
   intro _ _
   exact (WP.spec_ok k).mpr hs
+
+theorem KeyIs.holds {a kw k} : KeyIs a kw k → KeyHolds a kw k
+  | ⟨key, len, words, made⟩ => words ▸ (WP.spec_ok k).mp (made ▸ new_holds a key len)
+
+theorem DecKeyIs.holds {a kw k} : DecKeyIs a kw k → DecKeyHolds a kw k
+  | ⟨key, len, words, made⟩ => words ▸ (WP.spec_ok k).mp (made ▸ dec_new_holds a key len)
+
+theorem new_spec (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk a) :
+    VpaesKey.new key ⦃ k => KeyIs a (seqNat8ToSeqNat32LE (bvs key.val)) k ⦄ := by
+  obtain ⟨k, made, -⟩ := ok_of_spec (new_holds a key hk)
+  exact made ▸ (WP.spec_ok k).mpr ⟨key, hk, rfl, made⟩
+
+theorem dec_new_spec (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk a) :
+    VpaesDecKey.new key ⦃ k => DecKeyIs a (seqNat8ToSeqNat32LE (bvs key.val)) k ⦄ := by
+  obtain ⟨k, made, -⟩ := ok_of_spec (dec_new_holds a key hk)
+  exact made ▸ (WP.spec_ok k).mpr ⟨key, hk, rfl, made⟩
+
+/-- The bytes `key` as Rust passes them. -/
+private theorem slice {a : Algorithm} {key : List (BitVec 8)} (hk : key.length = 4 * nk a) :
+    ∃ s : Slice U8, s.length = 4 * nk a ∧ bvs s.val = key :=
+  ⟨Slice.from (key.map (⟨·⟩)) (by rw [List.length_map, hk]; cases a <;> simp [nk] <;> scalar_tac),
+    by simpa [Slice.length, Slice.from_val] using hk, by simp [bvs, Slice.from_val, Function.comp_def]⟩
+
+/-- Every key of an AES length has a `VpaesKey`, so no theorem about one is vacuous. -/
+theorem KeyIs.exists (a : Algorithm) (key : List (BitVec 8)) (hk : key.length = 4 * nk a) :
+    ∃ k, KeyIs a (seqNat8ToSeqNat32LE key) k := by
+  obtain ⟨s, len, rfl⟩ := slice hk
+  exact WP.spec_exists (new_spec a s len)
+
+theorem DecKeyIs.exists (a : Algorithm) (key : List (BitVec 8)) (hk : key.length = 4 * nk a) :
+    ∃ k, DecKeyIs a (seqNat8ToSeqNat32LE key) k := by
+  obtain ⟨s, len, rfl⟩ := slice hk
+  exact WP.spec_exists (dec_new_spec a s len)
 
 private theorem block_sound {rust : Result Block} {d a kw b}
     (link : VpaesLinked (blockCall rust d a kw b)) :
@@ -106,11 +141,11 @@ private theorem block_sound {rust : Result Block} {d a kw b}
 
 theorem KeyIs.encrypt {a kw k} (h : KeyIs a kw k) (b : Block) :
     VpaesKey.encrypt_block k b ⦃ r => r = storeBytes (aesEncrypt a kw (loadBytes b.val)) ⦄ :=
-  block_sound (.encrypt h b)
+  block_sound (.encrypt h.holds b)
 
 theorem DecKeyIs.decrypt {a kw k} (h : DecKeyIs a kw k) (b : Block) :
     VpaesDecKey.decrypt_block k b ⦃ r => r = storeBytes (aesDecrypt a kw (loadBytes b.val)) ⦄ :=
-  block_sound (.decrypt h b)
+  block_sound (.decrypt h.holds b)
 
 theorem clone_spec (k : VpaesKey) : VpaesKey.Insts.CoreCloneClone.clone k ⦃ c => c = k ⦄ := by
   unfold VpaesKey.Insts.CoreCloneClone.clone
@@ -190,7 +225,7 @@ theorem KeyIs.ctr32 {a kw k} (h : KeyIs a kw k) (iv : Block) (blocks : Slice Blo
     VpaesKey.ctr32 k iv blocks ⦃ r =>
       r.length = blocks.length ∧ ∀ i < blocks.length, loadBytes r.val[i]!.val =
         loadBytes blocks.val[i]!.val ^^^ aesEncrypt a kw (counter (loadBytes iv.val) i) ⦄ :=
-  mode_sound (.ctr h iv blocks hn) _ fun _ hl hr => ⟨hl, hr⟩
+  mode_sound (.ctr h.holds iv blocks hn) _ fun _ hl hr => ⟨hl, hr⟩
 
 private theorem cbc_run {a kw K} {key : K} {m} (h : CbcSchedule a kw key m) (iv : Block)
     (blocks : Slice Block) (hn : 16 * blocks.length ≤ Usize.max / 2) (Q : Slice Block → Prop)
@@ -217,7 +252,7 @@ theorem KeyIs.cbc_encrypt {a kw k} (h : KeyIs a kw k) (iv : Block) (blocks : Sli
       r.length = blocks.length ∧ ∀ i < blocks.length, loadBytes r.val[i]!.val =
         aesEncrypt a kw (loadBytes blocks.val[i]!.val ^^^
           if i = 0 then loadBytes iv.val else loadBytes r.val[i-1]!.val) ⦄ := by
-  apply cbc_run (.enc h) iv blocks hn
+  apply cbc_run (.enc h.holds) iv blocks hn
   intro r hl hr
   refine ⟨hl, fun i hi => ?_⟩
   rw [hr i hi]
@@ -233,7 +268,7 @@ theorem DecKeyIs.cbc_decrypt {a kw k} (h : DecKeyIs a kw k) (iv : Block) (blocks
       r.length = blocks.length ∧ ∀ i < blocks.length, loadBytes r.val[i]!.val =
         aesDecrypt a kw (loadBytes blocks.val[i]!.val) ^^^
           if i = 0 then loadBytes iv.val else loadBytes blocks.val[i-1]!.val ⦄ := by
-  apply cbc_run (.dec h) iv blocks hn
+  apply cbc_run (.dec h.holds) iv blocks hn
   intro r hl hr
   refine ⟨hl, fun i hi => ?_⟩
   rw [hr i hi]

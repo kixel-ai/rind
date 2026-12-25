@@ -165,7 +165,14 @@
   `aapcs64_call.ghashneon` axioms, which read runs on Arm's Sail model and whose
   buffers stay below Rust's object bound of 2^63 bytes. `VpaesFfi.lean` proves that the
   constructors pass the correct bit count and accept the return code, and
-  the block, CTR, CBC and GHASH results. `GhashDispatch.lean` proves the
+  the block, CTR, CBC and GHASH results.
+  `VpaesKeyIs.lean` says which AES key a `VpaesKey` holds by the Rust that made
+  it: some key of that length for which `VpaesKey::new` returns it. So a theorem
+  about AES, AES-GCM or HPKE states neither aws-lc's schedule layout nor the
+  models it is written in. `VpaesFfi.lean` proves that such a key holds the
+  schedule the routines read (`KeyIs.holds`) and that every AES key has one
+  (`KeyIs.exists`). `admin/assembly-wrapper-bindings` checks that no other
+  Rust that names the types makes one. `GhashDispatch.lean` proves the
   zero-padded tail. The assembly proofs cover Linux objects. Apple's
   release targets enable crypto at compile time and omit the software key
   setup and scalar SHA-256.
