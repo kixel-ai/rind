@@ -180,7 +180,7 @@ def check_manifest():
         manifest = root / "admin/drop-glue.rs"
         checker = root / "admin/drop-manifest"
         for target in (listing, manifest, checker, root / "rind/src/high/signature/any.rs",
-                       root / "rind-tests/tests/zeroing.rs"):
+                       root / "rind-tests/tests/zeroing.rs", root / "quest.toml", root / "sh/affected.py"):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((path.parent.parent / target.relative_to(root)).read_bytes())
 
@@ -200,6 +200,14 @@ def check_manifest():
                "ExtraKey has no glue entry")
         reject(listing, source + "\nwipes!(crate::ExtraKey);\n", "must invoke wipes! exactly once")
         reject(listing.with_name("other.rs"), "use zeroize::ZeroizeOnDrop;\n", "names ZeroizeOnDrop outside")
+        # A file whose change can alter the drop code, which quest.toml's `drop-listings` misses.
+        for source in ("impl Drop for Planted {}\n", "impl<const N: usize> Drop for Planted<N> {}\n",
+                       "impl<P: Params> core::ops::Drop\n    for Planted<P>\n{\n}\n", "pub struct AesKek {\n"):
+            reject(listing.with_name("planted.rs"), source, "does not run on a change to rind/src/planted.rs")
+        for source in ("// impl Drop for Planted {}\n", "impl Dropped for Planted {}\n", "pub struct AesKekLen;\n"):
+            listing.with_name("planted.rs").write_text(source)
+            subprocess.run([sys.executable, checker], check=True)
+        listing.with_name("planted.rs").unlink()
         variants = root / "rind/src/high/signature/any.rs"
         reject(variants, variants.read_text().replace("Rsa(Boxed<rsa::KeyPair>),",
                                                      "Rsa( Boxed<extra::KeyPair> ),"),

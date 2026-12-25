@@ -5,7 +5,7 @@
 Eliminate all-or-nothing regeneration and manual test/verification command assembly during local Rust and assembly development by:
 1. Adding `--only <upstream>` (repeatable) and `--list` to `admin/regenerate` so updating a single pinned upstream (e.g. `s2n-bignum`, `aws-lc`, `mlkem-native`) fetches and regenerates only that upstream's outputs without wiping unrelated generated directories.
 2. Adding single-driver / single-routine filtering and parallel execution across the 11 `driver.*.py` scripts in `admin/parse-asm/all.sh`, plus an optional routine filter (`--routine <name>`) on `admin/prove bytes` / `admin/prove-bytes check`.
-3. Adding fast, agent-ergonomic targeted inner-loop recipes to `justfile`: `just test <family>` (via `admin/test-scope`), `just abi-check <family>`, `just regenerate <upstream>`, `just parse-asm [driver]`, `just ctgrind <filter>`, and `just prove-bytes [routine]`.
+3. Adding fast, agent-ergonomic targeted inner-loop recipes to `justfile`: `just test <family>` (via `admin/test-scope`), `just regenerate <upstream>`, `just parse-asm [driver]`, `just ctgrind <filter>`, and `just prove-bytes [routine]`.
 
 Non-goals: altering default full `admin/regenerate` behavior in `.github/workflows/regenerate.yml`, changing any generated Rust/asm/Lean output bytes, or replacing `just check` / `just ci`.
 
@@ -24,7 +24,6 @@ Implementation guidance:
 3. **Targeted `justfile` recipes**:
    - Add concise recipes using `just`'s `{{ARGS}}` interpolation (matching existing recipes, since `justfile` does not set `positional-arguments`):
      - `test FAMILY`: run `cargo nextest run --cargo-profile test-fast` filtered to `{{FAMILY}}` via `admin/test-scope`.
-     - `abi-check *ARGS`: run `sh/abi-check.sh {{ARGS}}` with optional family/filter forwarding.
      - `regenerate *ARGS`: run `sh/subshell.sh regenerate -- admin/regenerate {{ARGS}}`.
      - `parse-asm *ARGS`: run `sh/subshell.sh regenerate -- admin/parse-asm/all.sh {{ARGS}}`.
      - `ctgrind *ARGS`: run `sh/subshell.sh ctgrind -- admin/ctgrind {{ARGS}}`.
@@ -33,7 +32,3 @@ Implementation guidance:
 4. **Verify**:
    - Test `admin/regenerate --list`, invalid `--only` rejection, and `admin/parse-asm/all.sh <single-driver>` + parallel full run confirming identical generated outputs (`git diff --exit-code`).
    - Test `just --list`, `just test aes`, and `just ci`.
-
-## Related
-
-- [Right-size PR task triggers and close all unmapped admin/test-scope files](/quest/m0/ci-speed/right-size-pr-tasks-and-test-scope.md) - supplies complete family mappings reused by `just test <family>` and `just abi-check <family>`

@@ -23,7 +23,7 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check | --self-test] | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
@@ -121,7 +121,7 @@ MINGW* | MSYS*)
     ;;
 esac
 
-usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
+usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check | --self-test] | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
 verdict_dir= no_verdict_cache=
 if [[ ${1:-} == --no-verdict-cache ]]; then
     no_verdict_cache=1
@@ -195,7 +195,7 @@ lean)
     modules=("$@")
     ;;
 drop-listings)
-    if [[ $# -gt 2 || ($# -eq 2 && $2 != --check) ]]; then
+    if [[ $# -gt 2 || ($# -eq 2 && $2 != --check && $2 != --self-test) ]]; then
         echo "$usage" >&2
         exit 2
     fi
@@ -2976,26 +2976,31 @@ drop_glue_object() {
 # certificates that `proofs/DropPaths.lean` finds other paths for. With
 # `--check`, it only fails if a listing or a size is stale, in seconds, in the
 # small `ct-vartime` shell. Each target has its own directory, so they build at
-# once and beside a run that holds `scratch`.
+# once and beside a run that holds `scratch`, and it is under Cargo's, so a
+# later build recompiles only what changed. `--self-test` tests
+# `admin/drop-listings` instead, which needs LLVM, and builds nothing.
 drop_listings() {
-    local dir=.tmp/drops arch failed='' pid
+    if [[ $drop_check == --self-test ]]; then
+        python3 admin/drop-listings-test "$tools"
+        return
+    fi
+    local dir=.tmp/drops builds=${CARGO_TARGET_DIR:-target}/drop-listings arch failed='' pid
     local -a pids=() needs
     # macOS has no flock outside the `prove` shell.
     if command -v flock >/dev/null 2>&1; then hold drops; fi
     for arch in aarch64 x86_64; do
         (
-            out=$dir/$arch
+            out=$builds/$arch
+            mkdir -p "$dir/$arch"
             build_asm "$arch"
             drop_glue_object "$arch" "$out/glue.o"
-            python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$out/glue.o" code >"$out/code"
+            python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$out/glue.o" code >"$dir/$arch/code"
         ) &
         pids+=($!)
     done
     for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
     [[ -z $failed ]] || exit 1
     if [[ -n $drop_check ]]; then
-        # Its self-test needs LLVM, which this shell has and `just ci`'s does not.
-        python3 admin/drop-listings-test "$tools"
         python3 admin/drop-listings check "$tools" "$dir"
         return
     fi

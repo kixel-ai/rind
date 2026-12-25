@@ -25,6 +25,5 @@ Implementation guidance:
 
 ## Related
 
-- [Right-size PR task triggers and close all unmapped admin/test-scope files](/quest/m0/ci-speed/right-size-pr-tasks-and-test-scope.md) - maps the newly split `low/` modules cleanly in `admin/test-scope.toml`
 - [Auto-verify quest.toml task inputs and derive admin/prove result_hash lists](/quest/m0/ci-speed/trace-task-inputs-and-result-hash.md) - verifies each per-task script's `quest.toml` inputs stay complete
 - [Extract rind-low crate to speed up mid/high Rust edits](/quest/m4/extract-rind-low.md) - cleaner crate boundary once `low/mod.rs` is modularized

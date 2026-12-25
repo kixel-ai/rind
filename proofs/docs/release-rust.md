@@ -304,8 +304,10 @@ and its table that of the key it holds.
 ### After a change to the drop code
 
 Any change to rind's Rust, its dependencies or rustc can change this code. `just ci`
-and the merge queue then fail in seconds, in the `drop-listings` task. Its message says
-which of two things it is:
+and the merge queue then fail in seconds, in the `drop-listings` task, if the change is to
+a file that implements `Drop`, defines a type that wipes itself or wipes one. After any
+other change the nightly `drop-listings-full` fails instead. The message says which of two
+things it is:
 
 - **The listing is stale.** It names the entries. `just prove drop-listings` updates the proofs.
 - **The model lacks an instruction.** It names the instruction, and the files to add it

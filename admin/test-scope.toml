@@ -3,9 +3,17 @@
 # [families]: each family's names. A file under rind/src/{low,mid,high}/
 # belongs to every family one of its names matches: its directories below
 # that layer and its file name up to the first dot, each matched whole. A
-# file no family names is shared, and a diff that changes one runs every test.
+# file no family names is shared, and a diff that changes one runs every test:
+# `full` lists each, so a new file is put in one or the other.
 # A unit test belongs to the families its module path names the same way, and
 # one in a module no family names runs on every scoped run.
+#
+# A routine several families call, such as a general bignum one, belongs to
+# each that calls it, itself or through another shared one.
+#
+# full: the files any test may depend on, such as the CPU dispatch, and test
+# code that is no one binary's. `*` matches within one directory, and a
+# trailing `/` covers all under it.
 #
 # [units]: unit tests that run a family's primitive from another family's
 # module, and so belong to it too, as HPKE's suites run its AEADs.
@@ -23,33 +31,114 @@
 # them, since renaming a unit test or its module changes no file this map's
 # self-test watches.
 
+full = [
+    "rind/src/low/mod.rs",
+    "rind/src/low/*/mod.rs",
+    "rind/src/low/*/vg/mod.rs",
+    "rind/src/low/cpu.rs",
+    "rind/src/low/*/cpu.rs",
+    "rind/src/low/x86_64/cpuid.rs",
+    "rind/src/low/entry.rs",
+    "rind/src/low/macros.rs",
+    "rind/src/low/mcdt.rs",
+    "rind/src/low/mcdt_none.rs",
+    "rind/src/low/inline_assembly_safety.rs",
+    "rind/src/low/ct.rs",
+    "rind/src/low/ct/",
+    "rind/src/low/generic/ct_equal.rs",
+    "rind/src/low/generic/reuse_cache.rs",
+    "rind/src/low/generic/reuse_none.rs",
+    "rind/src/low/generic/wait_once.rs",
+    "rind/src/low/generic/zeroise.rs",
+    # Tests over every family's routines, and what they share.
+    "rind/src/low/abi.rs",
+    "rind/src/low/abi/",
+    "rind/src/low/abi_inventory.rs",
+    "rind/src/low/arm/axiom_vectors.*",
+    "rind/src/low/ct_binsec.rs",
+    "rind/src/low/ct_qemu.rs",
+    "rind/src/low/x86_64/ct_sde.rs",
+    "rind/src/low/generic/splitmix.rs",
+    "rind/src/low/guard_pages.rs",
+    "rind/src/low/tests.rs",
+    "rind/src/low/vartime_planted.rs",
+    "rind/src/mid/mod.rs",
+    "rind/src/mid/rng.rs",
+    "rind/src/high/mod.rs",
+    "rind/src/high/asn1.rs",
+    "rind/src/high/asn1/*.rs",
+    "rind/src/high/asn1/testdata/spki-rsa-2k.bin",
+    "rind/src/high/constant_time.rs",
+    "rind/src/high/pkcs8.rs",
+    "rind/src/high/signature.rs",
+    "rind/src/high/signature/any.rs",
+    "rind/src/high/signature/tests.rs",
+    "rind/src/high/spki.rs",
+    "rind-tests/tests/cctv/",
+    "rind-tests/tests/common/",
+    "rind-tests/tests/freed/",
+    "rind-tests/tests/oracle/",
+    "rind-tests/tests/proptest-regressions/",
+]
+
 [families]
-aes = ['aes[\w-]*', 'vpaes[\w-]*', 'bsaes[\w-]*', 'ghash[\w-]*', 'gcm\w*', 'compute_iv_stdcall', 'ctr', 'quic']
-chacha = ['x?chacha[\w-]*', 'ChaCha20\w*', 'poly1305[\w-]*', 'mul16', 'poly_hash_ad(_internal)?', 'vg_chacha20\w*', 'vg_poly1305\w*', 'quic']
+aes = [
+    'aes[\w-]*', 'vpaes[\w-]*', 'bsaes[\w-]*', 'ghash[\w-]*', 'gcm\w*', 'compute_iv_stdcall', 'ctr', 'quic',
+    'vg_(aes|gcm|ghash)\w*',
+]
+chacha = [
+    'x?chacha[\w-]*', 'ChaCha20\w*', 'poly1305[\w-]*', 'mul16', 'poly_hash_ad(_internal)?', 'vg_chacha20\w*', 'vg_poly1305\w*', 'quic',
+    'vg_chachapoly\w*', 'vg_mcdt_enter', 'mac_poly1305', 'blockwise', 'hide',
+]
 hash = [
     'sha1[\w-]*', 'sha256[\w-]*', 'sha512[\w-]*', 'sha2', 'sha(_\w+)?', 'vg_(sha1|sha256|sha384|sha512|hmac|pbkdf2)\w*',
     'md5', 'digest', 'hash', 'hmac', 'hmac_drbg', 'hkdf', 'pbkdf2[\w-]*',
+    'hmac_vg', 'vg_clear_regs', 'hide',
 ]
-sha3 = ['sha3[\w-]*', 'keccak[\w-]*', 'vg_keccak\w*', 'digest']
-p256 = ['[\w-]*[pnz]256[\w-]*', 'ecdsa', 'curve', 'sec1', 'agreement']
-p384 = ['[\w-]*[pn]384[\w-]*', 'ecdsa', 'curve', 'sec1', 'agreement']
-p521 = ['[\w-]*[pn]521[\w-]*', 'ecdsa', 'curve', 'sec1', 'agreement']
-curve25519 = ['[\w-]*25519[\w-]*', 'half_size', 'agreement']
+sha3 = ['sha3[\w-]*', 'keccak[\w-]*', 'vg_keccak\w*', 'digest', 'xwing']
+p256 = [
+    '[\w-]*[pnz]256[\w-]*', 'ecdsa', 'curve', 'sec1', 'agreement',
+    'bignum_(demont|eq|modadd|modinv|montifier|montmul|mux|copy_row_from_table\w*)',
+    'bignum', 'limb(32|64)', 'order', 'safegcd', 'util', 'bignum_point_select', 'adx_mux', 'naf',
+    'vg_(divsteps59|inv4|inv_lin)',
+]
+p384 = [
+    '[\w-]*[pn]384[\w-]*', 'ecdsa', 'curve', 'sec1', 'agreement',
+    'bignum_(demont|eq|modadd|modinv|montifier|montmul|mux|copy_row_from_table\w*)',
+    'bignum', 'limb(32|64)', 'order', 'safegcd', 'util', 'bignum_modsub', 'bignum_point_select', 'adx_mux', 'naf',
+    'vg_(divsteps59|inv6|inv_lin)',
+]
+p521 = [
+    '[\w-]*[pn]521[\w-]*', 'ecdsa', 'curve', 'sec1', 'agreement',
+    'bignum_(demont|eq|modadd|modinv|montifier|montmul|mux|copy_row_from_table\w*)',
+    'bignum', 'limb(32|64)', 'order', 'safegcd', 'util', 'bignum_point_select', 'adx_mux', 'naf',
+]
+curve25519 = [
+    '[\w-]*25519[\w-]*', 'half_size', 'agreement',
+    'bignum_(cmp_lt|eq|modsub)', 'bignum', 'limb(32|64)', 'order', 'safegcd', 'adx_mux', 'naf', 'util',
+    'avx_ifma', 'xwing',
+]
 rsa = [
     'rsa[\w-]*', 'vg_rsa\w*', 'oaep', 'pkcs1', 'posint', 'mont', 'mont_exp', 'x86_64-mont5', 'armv4-mont',
     'bn_\w+', 'sqrx?8x_\w+', 'bignum_(kmul|ksqr|emontredc)\w*', 'extract_multiplier\w*', 'word_recip',
+    'bignum_(add|bitsize|cmp_lt|coprime|copy_row_from_table\w*|ctz|demont|digitsize|eq|modadd|modinv|modsub)',
+    'bignum_(montifier|montmul|montredc|montsqr|mul|mux|negmodinv|optsub)', 'bignum', 'limb(32|64)', 'safegcd',
+    '(mul|mulx|post|postx)4x_internal', 'powerx?5', 'vg_(ifma_mont_mul|ifma_to52|mont)_\w+',
 ]
 mlkem = [
     'mlkem[\w-]*', 'vg_mlkem\w*', 'vg_keccak\w*', 'kem', 'sha3', 'keccak8', 'sha3_keccak_lanes',
     'sha3_keccak(8|4|_nof4|2)_f1600\w*',
+    'vg_clear_regs_hi', 'vg_zeroize\w*', 'ct_copy', 'xwing',
 ]
 mldsa = [
     'mldsa[\w-]*', 'ml_dsa', 'sha3', 'keccak8', 'sha3_keccak_lanes',
     'sha3_keccak(8|4|_nof4|2)_f1600\w*',
+    'util',
 ]
 slhdsa = [
     'slhdsa', 'slh_dsa', 'sha256x8', 'sha3', 'keccak4x', 'keccak8',
     'sha3_keccak4x_avx2', 'sha3_keccak_lanes', 'sha3_keccak(8|4|_nof4|2)_f1600\w*',
+    'util', 'hide',
 ]
 argon2 = ['argon2\w*', 'blake2b']
 hpke = ['hpke']

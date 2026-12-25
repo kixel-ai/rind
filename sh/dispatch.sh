@@ -247,7 +247,7 @@ rs_select() {
 }
 
 rs_scope() {
-    if [[ " $* " == *" -p rind "* ]]; then
+    if [[ " $* " == *" -p rind "* || " $* " == *" -p rind-tests "* ]]; then
         python3 admin/test-scope args "$changed" "$merge_base"
     fi
 }
@@ -342,7 +342,7 @@ step() {
             # Not for a change to a file other than Rust source, such as a
             # key under rind/src/high/ the fuzz targets include.
             if [[ -n "$filter" ]] && ! grep '^rind/' "$changed" | grep -v '\.rs$' >/dev/null; then
-                grep -v '^rind/' "$changed" >"$logs/rs.outside" || true
+                grep -vE '^(rind|rind-tests)/' "$changed" >"$logs/rs.outside" || true
                 mapfile -t rest < <(sh/select.sh "$logs/rs.outside")
             fi
             rustfmt_changed --check
@@ -353,10 +353,11 @@ step() {
             # share a build, and one Cargo run builds rind's library tests
             # beside its integration tests rather than before them. A scoped
             # run's arguments end with its `-E` filter, which the listing
-            # leaves out so it sees every unit test.
+            # leaves out so it sees every unit test. One that only edits
+            # integration tests has no unit tests to list.
             if [[ -n "$filter" ]]; then
                 mapfile -t scoped <<<"$filter"
-                run python3 admin/test-scope units -p rind -p rind-tests "${scoped[@]:0:${#scoped[@]}-2}"
+                [[ "${scoped[0]}" != --lib ]] || run python3 admin/test-scope units -p rind -p rind-tests "${scoped[@]:0:${#scoped[@]}-2}"
             elif names rind "${packages[@]}"; then
                 run python3 admin/test-scope units "${packages[@]}" --tests
             fi
@@ -659,7 +660,10 @@ step() {
             fi
             ;;
         check:structure) run admin/structure ;;
-        check:structure-source) run admin/structure source ;;
+        check:structure-source)
+            run admin/structure source
+            run python3 admin/test-scope check-files
+            ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
@@ -729,7 +733,10 @@ step() {
             run python3 admin/drop-glue-test
             ;;
         # Its message names the command that fixes it, or the instruction the proofs' model lacks.
-        check:drop-listings) run sh/subshell.sh ct-vartime -- admin/prove drop-listings --check ;;
+        check:drop-listings | check:drop-listings-full)
+            run sh/subshell.sh ct-vartime -- admin/prove drop-listings --check
+            ;;
+        check:drop-listings-test) run sh/subshell.sh ct-vartime -- admin/prove drop-listings --self-test ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
             run diff -u docs/compatibility.md "$logs/compat.md"

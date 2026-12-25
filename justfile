@@ -31,6 +31,10 @@ ci-select $BASE="":
 fix $BASE="":
     sh/dispatch.sh fix "$BASE"
 
+# Run rind's unit tests through the ABI trampoline, for FAMILIES such as `aes rsa` (admin/test-scope.toml), or those the branch changed.
+abi-check *FAMILIES:
+    nix develop --command sh/abi-check.sh --families "{{FAMILIES}}"
+
 # Build, lint, and test armv7 on each CPU tier, under qemu or natively on an aarch64 host that runs AArch32 code (Linux only).
 armv7:
     sh/subshell.sh armv7 -- sh/armv7.sh

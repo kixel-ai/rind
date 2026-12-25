@@ -41,7 +41,7 @@ run = "sh/dispatch.sh task format"
 # nightly `structure` runs them too, before the module graph.
 [tests.structure-source]
 tier = "pr"
-paths = ["rind/src/", "admin/structure"]
+paths = ["rind/src/", "rind-tests/tests/", "admin/structure", "admin/test-scope", "admin/test-scope.toml"]
 run = "sh/dispatch.sh task structure-source"
 
 # The host's tests of the crates a change reaches and their dependents, linted
@@ -82,6 +82,9 @@ rind-loom = ["rind/src/low/generic/"]
 
 # rind's unit tests with its assembly calls instrumented. They reach every call
 # site that rind-tests does, which abi-check-extended runs too, every night.
+# On a pull request they run for a change to the routines, their wrappers, or
+# the trampoline; `rs` and that nightly run cover the callers in mid and high.
+# The result is not cached, since a file outside `paths` can change it.
 [tests.abi-check]
 tier = "pr"
 cpu_features = true
@@ -93,7 +96,8 @@ paths = [
   "rind/Cargo.toml", "Cargo.toml", "Cargo.lock",
   "flake.nix", "flake.lock",
 ]
-inputs = ["rind/src/", "thirdparty/", "clippy.toml", ".config/nextest.toml"]
+inputs = ["thirdparty/", "clippy.toml", ".config/nextest.toml"]
+cache = false
 run = "sh/dispatch.sh task abi-check"
 
 # A task of its own, since Quest would take abi-check's pass for the rest too.
@@ -221,14 +225,103 @@ run = "sh/dispatch.sh task ct-sde"
 # Check the drop-glue manifest and ELF reader without building release objects.
 [tests.drops]
 tier = "pr"
-paths = ["admin/drop-cosim", "admin/drop-glue", "admin/drop-glue-test", "admin/drop-glue.rs", "admin/drop-manifest", "rind/src/**/*.rs", "rind-low/src/low/x86_64/cpuid.rs", "rind-tests/tests/zeroing.rs"]
+paths = ["admin/drop-cosim", "admin/drop-glue", "admin/drop-glue-test", "admin/drop-glue.rs", "admin/drop-manifest", "quest.toml", "sh/affected.py", "rind/src/**/*.rs", "rind-low/src/low/x86_64/cpuid.rs", "rind-tests/tests/zeroing.rs"]
 run = "sh/dispatch.sh task drops"
 
 # The release builds' drop code against what its proofs list. A change to
 # either that leaves them apart fails here in seconds, not in a Lean run, and
-# two PRs that each pass alone fail in the merge queue, not on main.
+# two PRs that each pass alone fail in the merge queue, not on main. On a pull
+# request it runs for the files that decide the code most directly: those that
+# implement `Drop` or define a type that wipes itself, which admin/drop-manifest
+# holds this list to, and those that wipe. `drop-listings-full` runs for all of
+# rind's. Its result is not cached, since a file outside `paths` can change it.
 [tests.drop-listings]
 tier = "pr"
+paths = [
+  "rind/src/aead.rs",
+  "rind/src/aead/gcm.rs",
+  "rind/src/aead/quic.rs",
+  "rind/src/high/agreement.rs",
+  "rind/src/high/argon2.rs",
+  "rind/src/high/digest.rs",
+  "rind/src/high/hkdf.rs",
+  "rind/src/high/hmac.rs",
+  "rind/src/high/hpke.rs",
+  "rind/src/high/kem.rs",
+  "rind/src/high/oaep.rs",
+  "rind/src/high/pbkdf2.rs",
+  "rind/src/high/signature.rs",
+  "rind/src/high/signature/any.rs",
+  "rind/src/high/signature/ecdsa.rs",
+  "rind/src/high/signature/ed25519.rs",
+  "rind/src/high/signature/ml_dsa.rs",
+  "rind/src/high/signature/rsa.rs",
+  "rind/src/high/signature/slh_dsa.rs",
+  "rind/src/lib.rs",
+  "rind/src/low/aarch64/aes.rs",
+  "rind/src/low/aarch64/cpu.rs",
+  "rind/src/low/aarch64/ghash.rs",
+  "rind/src/low/aarch64/ghash_neon_armv8.rs",
+  "rind/src/low/aarch64/vpaes_armv8.rs",
+  "rind/src/low/arm/aes.rs",
+  "rind/src/low/arm/aesv8_armx.rs",
+  "rind/src/low/arm/ghash_armv4.rs",
+  "rind/src/low/arm/ghashv8_armx.rs",
+  "rind/src/low/arm/vpaes_armv7.rs",
+  "rind/src/low/cpu.rs",
+  "rind/src/low/entry.rs",
+  "rind/src/low/generic/aes_nohw.rs",
+  "rind/src/low/generic/argon2.rs",
+  "rind/src/low/generic/ghash_nohw.rs",
+  "rind/src/low/generic/poly1305_32.rs",
+  "rind/src/low/generic/wait_once.rs",
+  "rind/src/low/generic/zeroise.rs",
+  "rind/src/low/guard_pages.rs",
+  "rind/src/low/mcdt.rs",
+  "rind/src/low/mod.rs",
+  "rind/src/low/portable/aes.rs",
+  "rind/src/low/posint.rs",
+  "rind/src/low/x86_64/aes.rs",
+  "rind/src/low/x86_64/aes_gcm_vg.rs",
+  "rind/src/low/x86_64/cpu.rs",
+  "rind/src/low/x86_64/ghash.rs",
+  "rind/src/low/x86_64/ghash_ssse3_x86_64.rs",
+  "rind/src/low/x86_64/rsa_ifma.rs",
+  "rind/src/low/x86_64/vpaes_x86_64.rs",
+  "rind/src/mid/aes.rs",
+  "rind/src/mid/aes_cbc.rs",
+  "rind/src/mid/aes_kw.rs",
+  "rind/src/mid/chacha20.rs",
+  "rind/src/mid/chacha20poly1305.rs",
+  "rind/src/mid/ed25519.rs",
+  "rind/src/mid/mldsa.rs",
+  "rind/src/mid/mlkem.rs",
+  "rind/src/mid/portable/ed25519.rs",
+  "rind/src/mid/rsa_priv.rs",
+  "rind/src/mid/slhdsa.rs",
+  "rind/src/mid/xchacha20poly1305.rs",
+  "rind/src/mid/xwing.rs",
+  "rind/src/zeroize_on_drop.rs",
+  "rind/Cargo.toml",
+  "rind/build.rs",
+  "Cargo.toml",
+  "Cargo.lock",
+  "flake.nix",
+  "flake.lock",
+  "admin/drop-glue",
+  "admin/drop-glue.rs",
+  "admin/drop-listings",
+  "admin/prove",
+  "proofs/Rind/Drop/Aarch64Listing.lean",
+  "proofs/Rind/Drop/X86_64Listing.lean",
+  "proofs/verified-garbage/RindIsa/Drop.lean",
+  "sh/subshell.sh",
+]
+cache = false
+run = "sh/dispatch.sh task drop-listings"
+
+[tests.drop-listings-full]
+tier = "nightly"
 paths = [
   "rind/src/",
   "rind/README.md",
@@ -242,7 +335,6 @@ paths = [
   "admin/drop-glue",
   "admin/drop-glue.rs",
   "admin/drop-listings",
-  "admin/drop-listings-test",
   "admin/prove",
   "proofs/Rind/Drop/Aarch64Listing.lean",
   "proofs/Rind/Drop/X86_64Listing.lean",
@@ -253,7 +345,13 @@ paths = [
 # What every run of admin/prove reads.
 inputs = ["admin/memory-budget", "admin/translation-cache.sh", "proofs/hol-light/objects.txt"]
 cache = true
-run = "sh/dispatch.sh task drop-listings"
+run = "sh/dispatch.sh task drop-listings-full"
+
+# admin/drop-listings on small builds of its own, which needs LLVM.
+[tests.drop-listings-test]
+tier = "pr"
+paths = ["admin/drop-listings", "admin/drop-listings-test", "flake.nix", "flake.lock"]
+run = "sh/dispatch.sh task drop-listings-test"
 
 # docs/compatibility.md is generated from the CPU scans.
 [tests.compat]
