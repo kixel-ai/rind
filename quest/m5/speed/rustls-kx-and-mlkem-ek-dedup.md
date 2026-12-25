@@ -10,7 +10,7 @@ Non-goals: changing `rind`'s public symmetric AEAD/HKDF/digest APIs (owned by [m
 
 Decided 2026-12-24 (maintainer, `/quest-plan`): ✅ ship the non-breaking ML-KEM `ek` dedup and `rind-rustls` KX allocation wins independently of the breaking monomorphic symmetric API quests so `rind-rustls` handshakes (and downstream `moq` / `moq.pro` / `web-transport`) benefit immediately without serialization (rejected: blocking KX dedup on the `[XL]` symmetric API breaks).
 
-The `rind-rustls` half is done: `ActiveHybrid` holds both keys inline in one box, `KxGroup` overrides `start_and_complete`, and the ticketer's length hint is `Relaxed`. The ML-KEM half remains, because it changes the struct layout the Lean proofs state.
+The `rind-rustls` half is done: `ActiveHybrid` holds both keys inline in one box, `KxGroup` overrides `start_and_complete`, and the ticketer's length hint is `Relaxed`. The ML-KEM half remains, because it changes the struct layout the Lean proofs state. It touches the same proof files as [kixel-ai/rind#2699](https://github.com/kixel-ai/rind/pull/2699), which deletes `KemModel.lean` and `XWingModel.lean`, so start it after that lands.
 
 Implementation steps:
 
