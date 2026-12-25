@@ -54,7 +54,7 @@ any key it returns, on CPUs without AVX-512 IFMA. -/
 theorem ed25519_verify_panic_free (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma)
     (ha : NoAvxIfma) (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
-      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length + 64 < 2 ^ 64 →
+      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length < 2 ^ 63 →
         PanicFree (high.signature.ed25519.PublicKey.verify pk msg sig) ⦄ := by
   apply WP.spec_mono (ed25519_public_key_new h hs hi ha key)
   rintro r hr pk rfl msg sig hm
@@ -302,9 +302,9 @@ theorem mlkem_ciphertext_new_panic_free (ps : ParameterSet) (bytes : Slice U8) :
 /-- `EncapsulationKey::new` never panics: it returns, or diverges only where
 FIPS 203's `SampleNTT` would. -/
 theorem mlkem_encapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
-    (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps) (bytes : Slice U8) :
+    (hv : VgEncapsChecks ps) (bytes : Slice U8) :
     PanicFree (high.kem.EncapsulationKey.new (alg ps).inst bytes) := by
-  obtain ⟨h1, h2⟩ := encapsulation_key_new_fips h hs h3 ps h8x hv bytes
+  obtain ⟨h1, h2⟩ := encapsulation_key_new_fips h hs h3 ps hv bytes
   refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
   intro hvg hl hkc
   by_contra hH
@@ -314,9 +314,9 @@ theorem mlkem_encapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : Runs
 FIPS 203's `SampleNTT` would. A key it returns meets `KeyHolds` and has a
 decoded public key, so `mlkem_decapsulate_panic_free` needs nothing more of it. -/
 theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
-    (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps) (bytes : Slice U8) :
+    (hv : VgEncapsChecks ps) (bytes : Slice U8) :
     PanicFree (high.kem.DecapsulationKey.new (high.kem.mlkemSet (params ps)) bytes) := by
-  obtain ⟨h1, h2⟩ := new_fips h hs h3 ps h8x hv bytes
+  obtain ⟨h1, h2⟩ := new_fips h hs h3 ps hv bytes
   exact Classical.byContradiction fun hpf => hpf (.of_dspec (h2 fun hH => hpf (.of_spec (h1 hH))))
 
 /-- Decapsulating any ciphertext never panics, with a key that holds `D`. A
@@ -327,23 +327,13 @@ them it returns, or diverges only where FIPS 203's `SampleNTT` would. -/
 theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (sk : high.kem.Impl.DecapsulationKey (alg ps)) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
     (hund : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none →
-      VgKeyPairChecks ps
-      -- BEGIN x86_64
-      ∧ Probes8x (k ps)
-      -- END x86_64
-      )
+      VgKeyPairChecks ps)
     (c : (alg ps).Ciphertext) :
     PanicFree (high.kem.DecapsulationKey.decapsulate (alg ps).inst sk c) := by
   by_cases hn : sk.key.ek_pke.decoded = none ∧ sk.public.key.decoded = none
   · obtain ⟨hn1, hn2⟩ := hn
-    -- BEGIN x86_64
-    obtain ⟨hkc, h8x⟩ := hund hn1 hn2
-    -- END x86_64
-    -- aarch64: have hkc := hund hn1 hn2
+    have hkc := hund hn1 hn2
     have hd := decapsulate_fips h hs h3 ps sk (fun _ _ => hkc)
-      -- BEGIN x86_64
-      (fun _ _ => h8x)
-      -- END x86_64
       D hk c
     by_cases hH : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (Vector.append (Vector.append (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32)
@@ -353,9 +343,6 @@ theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps 
   · have none_none : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → False :=
       fun h1 h2 => hn ⟨h1, h2⟩
     exact .of_spec ((decapsulate_fips h hs h3 ps sk (fun h1 h2 => (none_none h1 h2).elim)
-      -- BEGIN x86_64
-      (fun h1 h2 => (none_none h1 h2).elim)
-      -- END x86_64
       D hk c).1 (fun h1 h2 => (none_none h1 h2).elim))
 
 end

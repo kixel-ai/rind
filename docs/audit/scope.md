@@ -273,8 +273,13 @@ restated as a work list:
    each architecture’s `Abi.lean` names the right
    wrapper, code, input layout, permitted changes and output locations.
    `CallDesc` entries take their meaning from `Rind/CallDesc.lean`,
-   `Rind/Aarch64/Aapcs64.lean` and `Rind/X86_64/SysV.lean`: check that these
+   `Rind/CallBuffers.lean`, `Rind/Aarch64/Machine.lean`,
+   `Rind/Aarch64/Aapcs64.lean`, `Rind/X86_64/SysV.lean` and
+   `Rind/X86_64/Kraken/{Call,Block}.lean`: check that these
    assume only what Rust guarantees and keep all that Rust relies on.
+   `admin/aarch64-words` compares the words in `Rind/Aarch64/Release/`, which the
+   aarch64 entries name, with the release build, and `admin/kraken-objects` the
+   code in `Rind/X86_64/Release/`. Neither checks a disassembly against a second one.
    For ChaCha20-Poly1305, check
    the AAD and message bounds and the key, nonce and tag locations.
    For the ChaCha20 stream, check the 768-byte state, the key and counter-nonce

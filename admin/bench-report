@@ -1983,6 +1983,7 @@ def signed_foundations(theorems, evidence, where):
             "source": record["source"],
         }
         for key, record in sorted(found.items())
+        if "stand_in" not in record
     }
 
 

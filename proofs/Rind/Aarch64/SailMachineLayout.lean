@@ -7,8 +7,9 @@ public import Rind.Aarch64.SailLayout
 
 `SailCall` reads a run through `RindRelated`, so its result fixes every
 register. A contract proved on the machine itself may leave the scratch
-registers open, so its ABI rule observes the machine. `MachineCall` trusts
-Arm's Sail semantics and the loaded words, and names no RindIsa state.
+registers open, so `MachineCall` observes the machine and names no RindIsa
+state. No calling rule names one: `Sound.words` in `Aapcs64Proof.lean` turns the
+rule over release words into it.
 `CallsCall` covers a function that calls others, and does name one.
 -/
 
@@ -20,29 +21,6 @@ open VG Rind.AArch64
 structure Running where
   image : Image
   cpu : Machine
-
-/-- `σ` as the state of an ABI rule, which reads nothing else of an ISA.
-It has no instructions, so no structured program runs on it. -/
-def observe (σ : Type) : ISA where
-  State := σ
-  Instr := Empty
-  Cond := Empty
-  exec := nofun
-  addrs := nofun
-  eval := nofun
-  call _ := none
-  callAddrs _ := []
-  ret _ _ := none
-  retAddrs _ := []
-  writesSp := nofun
-  push := nofun
-  pop := nofun
-  requires := nofun
-  ptrEq _ _ k _ := k ()
-  ptrEqDec _ _ k := k ()
-
-/-- `Running` as the state of an ABI rule. -/
-abbrev sail : ISA := observe Running
 
 /-- From `c` loaded at the PC, the machine's own run returns to its link. The
 entry layout supplies the loaded words. The model trace stays unused, as in
@@ -57,8 +35,8 @@ def MachineCT (c : Object) (Pre : Running → Prop) (Pub : Machine → Machine �
     ∃ pcs data x y, im.Runs a pcs x ∧ im.Runs b pcs y ∧ x.pc = a.x 30 ∧ y.pc = b.x 30 ∧
       x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
 
-/-- A call whose ABI rule observes the machine's own Sail run. -/
-abbrev MachineCall (α : Type) := rind.abi.Invocation sail α Object MachineRun
+/-- A call read from the machine's own Sail run. -/
+abbrev MachineCall (α : Type) := rind.abi.Invocation Running (List Leak) α Object MachineRun
 
 /-- A running machine and the RindIsa state that describes it. -/
 structure Described extends Running where
@@ -73,7 +51,7 @@ def CallsRun (c : Prog isa) (s : Described) (_ : List Leak) (u : Described) : Pr
     RindRelated u.state u.cpu ∧ u.cpu.pc = s.cpu.x 30
 
 /-- A call, to a function that calls others, whose ABI rule reads the machine's own Sail run. -/
-abbrev CallsCall (α : Type) := rind.abi.Invocation (observe Described) α (Prog isa) CallsRun
+abbrev CallsCall (α : Type) := rind.abi.Invocation Described (List Leak) α (Prog isa) CallsRun
 
 /-- The layout of such a call, stated over the states that describe its
 machine. The entry supplies the loaded words of `code` and its callees. -/
