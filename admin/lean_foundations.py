@@ -352,10 +352,7 @@ COMPUTING_HAND_MODELS = {
         }.items()
     },
     "Rind.Argon2.Wipe:rind.argon2.wipe": "the assembly's wipe loop",
-    "Rind.X86_64.MlKem.AssemblyExternal:rind.x86_64.low.x86_64.mlkem_sample_poly_ntt_8x.load": "a 512-bit vector load",
-    "Rind.X86_64.MlKem.AssemblyExternal:rind.x86_64.low.x86_64.mlkem_sample_poly_ntt_8x.store_low": "a store of half a coefficient vector",
     "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make": "a GCM key's round keys and hash key, laid out for the routine",
-    "Rind.Aarch64.Aes.FunsExternal:rind.aarch64.aes.low.aarch64.aes_gcm_vg.VgKey.make": "a GCM key's round keys and hash key, laid out for the routine",
     "Rind.X86_64.Rsa.AssemblyExternal:rind.x86_64.low.posint.PosInt.mod_inverse": "an inverse, zero past its own words",
 }
 
@@ -393,7 +390,6 @@ ENVIRONMENT = frozenset({
     "low.x86_64.cpu.HaveAvx512ForAesGcm.check",
     "low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5",
     "low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere",
-    "low.x86_64.cpu.HaveAvx512ForMlKem.check",
     "low.x86_64.cpu.HaveAvx512ForRsa.check",
     "low.x86_64.cpu.HaveAvx512Vl.check",
     "low.x86_64.cpu.HaveAvxMovbeForAesGcm.check",
@@ -626,8 +622,7 @@ def unsignable(module: str, name: str, kind: str | None = None, uses=()) -> str 
     The kernel replay also gives its `kind` and what it `uses` beyond Aeneas's
     translation. Without those, only its names are judged."""
     if module == DER_EXTERNAL:
-        shim, _, proof = name.partition("._proof_")
-        if shim in DER_SHIMS and kind in (("theorem",) if proof else (None, "definition")):
+        if name in DER_SHIMS and kind in (None, "definition"):
             return None
         if DER_STAND_IN.fullmatch(name) and (kind is None or kind == "opaque" and DER_STAND_IN_USES.issuperset(uses)):
             return None

@@ -81,7 +81,7 @@ the larger sizes. No CPU sampling profile was available.
 
 Decided 2026-12-14 (maintainer, `/quest-plan`, superseding the 2026-12-04 raw-mirror and no-drop rulings in [verified](/quest/m2/verified/README.md)): ✅ take ownership of a pruned subset of VG (keep only high-win routines + minimal kernel-checked proofs + `TCB/` ISA models; sever the 4,015-file upstream mirror), rely on the single unified `main`-only per-module Lean verdict cache in [verdict-cache-and-streaming-replay](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md) rather than a separate VG cache layer, and apply `AGENTS.md`'s amended <3% simplicity-versus-speed threshold when deciding which VG routines earn their proof and tarball cost (rejected: dropping all 60+ VG assembly routines completely; keeping the full 4,015-file raw mirror behind a `REV` cache; maintaining a second VG-specific verdict cache). Why: VG is AI-generated code and cannot be trusted as an axiom, so we must check its Lean proofs ourselves—but mirroring `VerifiedGarbage.Artifacts.*` pulled 4,015 files / 1.24M LOC / 4.77 GiB of `.olean`+IR (including Blowfish, RC4, 44 SM4 modules, Brainpool, P-224, and 69 FFDH modules) into every strict Lean run, pushing warm `admin/prove lean` past 90 minutes and blocking releases.
 
-- **Benchmark audit derived dynamically from `ROOTS` (`admin/import-vg`, currently 40 x86_64 + 24 aarch64 = 64 roots; the aarch64 half is done):**
+- **Benchmark audit derived dynamically from `ROOTS` (`admin/import-vg`; the aarch64 half is done):**
   - Measure every VG root in `admin/import-vg`'s `ROOTS` against `rind`'s existing non-VG `s2n-bignum`/`aws-lc`/`BoringSSL`/`mlkem-native` implementation across its dispatched sizes using `swole`.
   - Drop VG routines whose non-VG alternative ties within noise or loses by <3% across dispatched sizes (per the 2026-12-14 decision above), removing their `.byte` files under `rind/src/low/{x86_64,aarch64}/vg/`, dispatch branches, and proof axioms; keep clear material winners (>3%, e.g., AVX-512 IFMA curves/RSA, standout ML-KEM-768 / ChaCha20-Poly1305 / AES-GCM / P-256 / P-384 wins).
 - **Prune `proofs/verified-garbage/`:** the raw mirror and its unrelated algorithms are gone. For each further cut, update `proofs/docs/`, `docs/audit/overview.md`, `ALGORITHMS.md`, and `benchmarks/verified.toml`. Preserve the binding between checked programs and printed assembly, ISA cosimulation, and the ledger checks against handwritten VG axioms outside the FFI seam and any axioms in `Vg*Ct.lean`.
@@ -173,8 +173,9 @@ V3. Swole's 95% intervals were within ±1 point but where a range is given.
 P-256 ECDH shares its routines with no other row. It misses 3% on Apple's
 cores alone, so it stays for the V3. SHA-384/512's compression has no row
 rind can switch alone. Its published rows beat aws-lc's by 4–5% on the V3
-and 17–20% on the M5. AES-192-GCM without SHA-3 belongs to
-[quick-verified-wins](/quest/m1/foundations/quick-verified-wins-and-drop-harmful-vg.md).
+and 17–20% on the M5. https://github.com/kixel-ai/rind/pull/2490 dropped
+AES-192-GCM without SHA-3, 4.9–9.3% slower on the V3 from 1,200 B, which
+the maintainer approved.
 
 So only ML-KEM-768's two encapsulations for other cores left, for 64 roots.
 `Encaps::check` now asks `HaveSha3::check_fast`, which the theorems leave
