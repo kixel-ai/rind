@@ -1,6 +1,8 @@
 //! AES-GCM keys for TLS records, which refuse a nonce whose sequence number
 //! does not increase, as AWS-LC's TLS AEADs do.
 
+#[cfg(feature = "alloc")]
+use alloc::vec::Vec;
 use core::fmt;
 use core::ops::RangeFrom;
 
@@ -128,6 +130,27 @@ impl TlsRecordSealingKey {
             extra_out_and_tag.fill(0);
         }
         sealed
+    }
+
+    /// As [`LessSafeKey::seal_out_of_place_append`].
+    #[cfg(feature = "alloc")]
+    pub fn seal_out_of_place_append<A>(
+        &mut self,
+        nonce: Nonce,
+        aad: Aad<A>,
+        in_plaintext: &[u8],
+        extra_in: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<(), Unspecified>
+    where
+        A: AsRef<[u8]>,
+    {
+        let aad = Aad::from(aad.as_ref());
+        // If `out` cannot grow, the nonce is left unused, as in aws-lc-rs.
+        super::append_sealed(in_plaintext, extra_in, out, |in_out| {
+            self.check(&nonce, in_out.len(), 0)?;
+            self.key.seal_in_place_separate_tag(nonce, aad, in_out)
+        })
     }
 
     /// The algorithm this key was made for.
