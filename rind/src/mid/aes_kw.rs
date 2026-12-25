@@ -398,7 +398,6 @@ fn block(a: &[u8; 8], r_i: &[u8; 8]) -> [u8; 16] {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::cipher::{AES_128, AES_256};

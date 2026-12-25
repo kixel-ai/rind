@@ -233,7 +233,6 @@ impl KeyPair {
 // `cfg(test)` alone, so clippy sees a test module.
 #[cfg(test)]
 #[cfg(all(feature = "ml-dsa", feature = "slh-dsa"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::high::agreement;
@@ -474,7 +473,6 @@ mod tests {
 
 #[cfg(test)]
 #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod left_out_tests {
     use super::*;
     use crate::high::pkcs8;
