@@ -69,6 +69,21 @@ impl Algorithm {
         }
     }
 
+    /// Whether one message may hold `len` and `extra_len` bytes together: up
+    /// to 2^36 - 32 for AES-GCM and 2^38 - 64 for ChaCha20-Poly1305, whose
+    /// block counters are 32 bits.
+    fn takes_message(&self, len: usize, extra_len: usize) -> bool {
+        let max: u64 = match self.id {
+            AlgorithmId::AES_128_GCM | AlgorithmId::AES_192_GCM | AlgorithmId::AES_256_GCM => {
+                (1 << 36) - 32
+            }
+            AlgorithmId::CHACHA20_POLY1305 => (1 << 38) - 64,
+        };
+        len.checked_add(extra_len)
+            .and_then(|len| u64::try_from(len).ok())
+            .is_some_and(|len| len <= max)
+    }
+
     fn is_aes_gcm_128_or_256(&self) -> bool {
         matches!(self.id, AlgorithmId::AES_128_GCM | AlgorithmId::AES_256_GCM)
     }
@@ -866,5 +881,28 @@ pub(crate) fn check_scatter(
     {
         true => Ok(()),
         false => Err(error::Unspecified),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The longest message, split anywhere, and one byte more.
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn takes_message() {
+        for (algorithm, max) in [
+            (&AES_128_GCM, (1 << 36) - 32),
+            (&AES_192_GCM, (1 << 36) - 32),
+            (&AES_256_GCM, (1 << 36) - 32),
+            (&CHACHA20_POLY1305, (1 << 38) - 64),
+        ] {
+            for extra_len in [0, 1, max] {
+                assert!(algorithm.takes_message(max - extra_len, extra_len));
+                assert!(!algorithm.takes_message(max - extra_len + 1, extra_len));
+            }
+            assert!(!algorithm.takes_message(usize::MAX, 1));
+        }
     }
 }
