@@ -23,3 +23,6 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/nix
       - run: nix develop .#prove --command admin/prove external-kernels
+        # Public translations, which `admin/prove` only reads.
+        env:
+          ARTIFACT_CACHE_URL: https://artifacts.kixel.quest

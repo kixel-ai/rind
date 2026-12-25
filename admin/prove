@@ -23,7 +23,7 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
@@ -104,7 +104,9 @@
 # own cache. `key`, given `hol-light <arch>`, `cosim`, `bytes`, or `lean`, checks
 # nothing either: it prints the key that check's result is cached under,
 # which `result_key` below describes, running only what the key hashes;
-# `lean`'s runs in the `prove` dev shell, the others' in `hol-light`. `lean`
+# `lean`'s runs in the `prove` dev shell, the others' in `hol-light`. After
+# `key lean`, `lean --reuse-key` checks what that run translated and built
+# instead of repeating it, as `reusable` below decides. `lean`
 # also runs on aarch64 macOS, in the same shell, where it names the intrinsic
 # vector checks the host cannot run and exits nonzero after everything else
 # passes. On a native Windows x86_64 host, in Git for Windows' bash, it runs
@@ -119,7 +121,7 @@ MINGW* | MSYS*)
     ;;
 esac
 
-usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
+usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
 verdict_dir= no_verdict_cache=
 if [[ ${1:-} == --no-verdict-cache ]]; then
     no_verdict_cache=1
@@ -158,7 +160,7 @@ families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X
 # `admin/lean-modules` also picks the full run's steps to run, the modules those
 # read, the changed files that decide what counts as proven, and what to name as
 # left to main's nightly run.
-modules=() hol_light_only=() changed='' replay='' checks=() builds=() policy=() left=()
+modules=() hol_light_only=() changed='' replay='' reuse='' checks=() builds=() policy=() left=()
 # Whether this run includes the full run's step `$1`, a key of CHECKS there.
 due() {
     [[ ${#modules[@]} -eq 0 || " ${checks[*]} " == *" $1 "* ]]
@@ -175,6 +177,11 @@ lean)
         replay=1
         shift
         [[ $# -gt 0 ]] || { echo "$usage" >&2; exit 2; }
+    fi
+    if [[ ${1:-} == --reuse-key ]]; then
+        [[ $# == 1 && -z $replay$key_only ]] || { echo "$usage" >&2; exit 2; }
+        reuse=1
+        shift
     fi
     if [[ ${1:-} == --changed || ${1:-} == --changed=* ]]; then
         if [[ $1 == --changed && $# -le 2 ]]; then
@@ -933,45 +940,19 @@ rooted_hash() {
 # changes none. Each entry holds what one translation wrote, under a key that
 # hashes everything it reads, so checkouts and hosts share it. Entries unread
 # for 14 days go. A miss here reads the artifact cache, an S3-style store
-# whose base URL `${XDG_CONFIG_HOME:-$HOME/.config}/artifact-cache/url`
-# holds, at `rind/translations/<key>.tar.gz`, and a new entry goes there too,
-# with the writers' token in `token` beside it, so one translation serves
-# every host. The store expires and evicts its own objects. A host without
-# the `url` file shares nothing; with it, an unreachable store or a missing
-# token fails the run, since the file says the store is there. Windows only
-# reads the store, needing no token, so the translations Linux's proofs build
-# on never come from kixel-ai/aeneas's Windows build of Charon and Aeneas.
+# whose base URL `ARTIFACT_CACHE_URL` or else
+# `${XDG_CONFIG_HOME:-$HOME/.config}/artifact-cache/url` holds, at
+# `rind/translations/<key>.tar.gz`. With the writers' token in `token` beside
+# that file, a new entry goes there too, so one translation serves every host.
+# The store expires and evicts its own objects. A run that names no store
+# shares nothing; with one, an unreachable store fails the run. Without the
+# token, or where `ARTIFACT_CACHE_URL` names the store, the run only reads it.
+# So does Windows, so the translations Linux's proofs build on never come from
+# kixel-ai/aeneas's Windows build of Charon and Aeneas.
 translations=${XDG_CACHE_HOME:-$HOME/.cache}/rind/translations
 mkdir -p "$translations"
 find "$translations" -type f -mtime +14 -delete
 store='' store_token='' store_curl=()
-
-# Reads the artifact cache's URL and token into `store` and `store_token`, on
-# every run, so a host's change takes effect without a restart.
-artifact_cache() {
-    local dir=${XDG_CONFIG_HOME:-$HOME/.config}/artifact-cache
-    if [[ ! -e $dir/url ]]; then
-        echo "admin/prove: no $dir/url, so translations stay on this host" >&2
-        return
-    fi
-    store=$(<"$dir/url")
-    store=${store%/}
-    # Plain HTTP only to this host, as through a forwarder, since an upload
-    # carries the token and a download is unauthenticated.
-    if [[ $store != https://* && ! $store =~ ^http://(localhost|127(\.[0-9]+){3}|\[::1\])(:[0-9]+)?(/|$) ]]; then
-        echo "admin/prove: $dir/url holds neither an https URL nor an http one on this host" >&2
-        exit 1
-    fi
-    # Nor through a proxy, which would carry it off this host.
-    [[ $store == https://* ]] || store_curl=(--noproxy '*')
-    [[ -z ${RIND_WINDOWS_SHELL:-} ]] || return 0
-    [[ ! -s $dir/token ]] || store_token=$(<"$dir/token")
-    if [[ -z $store_token ]]; then
-        echo "admin/prove: $dir/url names an artifact cache, but $dir/token holds no token to write to it" >&2
-        exit 1
-    fi
-}
-
 source admin/translation-cache.sh
 
 # Writes to `$out/keys/<name>`, and with `key` prints, the key the prove
@@ -1090,7 +1071,7 @@ result_inputs() {
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
         else
             helpers+=(hold_lean_host start_lean_budget release_lean_host start_translations aeneas_cached prepare_charon_target
-                dalek_translate dalek fork_unchanged lake_build kraken_bytes drop_code lean_deps
+                dalek_translate dalek fork_unchanged lake_build kraken_bytes drop_code lean_deps lean_packages
                 olean_audit_fixtures replay_fixtures kernel_replay replay_graphs replay_modules bv_lrat_check)
             declare -p montgomery_roots dalek_edwards dalek_scalars dalek_copied dalek_patches
             # Lean's translation helpers and replay driver live together after bytes.
@@ -2303,7 +2284,9 @@ drop_code() {
 # "Mathlib's cache unpacks a copy into each checkout".
 lean_deps() {
     local status=0 fetch locks=${XDG_CACHE_HOME:-$HOME/.cache}/rind/locks
+    lean_packages restore
     lake build --no-build --no-cache Mathlib Aeneas || status=$?
+    ((status == 0)) && lean_packages save
     ((status == 3)) || return "$status"
     mkdir -p "$locks"
     exec {fetch}>"$locks/lean-deps.lock"
@@ -2317,7 +2300,51 @@ lean_deps() {
         status=0
     fi
     exec {fetch}>&-
+    ((status == 0)) && lean_packages save
     return "$status"
+}
+
+# Keeps the Git directory of each repository Lake checks out for the proofs in
+# `~/.cache/rind/lake-packages/<revision>.git`, so a new worktree, or a
+# runner's after actions/checkout cleans it, checks them out from there rather
+# than fetching all of them from GitHub again. Lake's own artifact cache holds
+# what they build. `restore` gives Lake each checkout it lacks, at the
+# manifest's revision and URL, which Lake compares, and `save` keeps the ones
+# Lake fetched. Neither changes a checkout that exists. Each entry appears by
+# rename, and one no run restored for 14 days goes.
+lean_packages() {
+    local action=$1 kept=${XDG_CACHE_HOME:-$HOME/.cache}/rind/lake-packages name url rev dir entry tmp
+    # A damaged entry must fail, not lead Git up to rind's own repository.
+    local -x GIT_CEILING_DIRECTORIES=$PWD/.lake/packages
+    mkdir -p "$kept" .lake/packages
+    find "$kept" -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +
+    python3 -c '
+import json
+for package in json.load(open("lake-manifest.json"))["packages"]:
+    if package["type"] == "git":
+        print(package["name"].strip("«»"), package["url"], package["rev"])' >"../$out/lake-packages"
+    while read -r name url rev; do
+        dir=.lake/packages/$name entry=$kept/$rev.git
+        if [[ $action == restore && ! -e $dir && -d $entry ]]; then
+            tmp=.lake/packages/.$name.$$
+            rm -rf "$tmp"
+            mkdir "$tmp"
+            if touch "$entry" && cp -R "$entry" "$tmp/.git" && git -C "$tmp" remote set-url origin "$url" &&
+                git -C "$tmp" checkout -q --force --detach "$rev" --; then
+                mv "$tmp" "$dir"
+            else
+                echo "admin/prove: dropping $entry, which $name does not check out from, so Lake fetches it" >&2
+                rm -rf "$tmp" "$entry"
+            fi
+        elif [[ $action == save && ! -e $entry && $(git -C "$dir" rev-parse HEAD) == "$rev" ]]; then
+            tmp=$(mktemp -d "$kept/.tmp.XXXXXXXX")
+            cp -R "$dir/.git" "$tmp/git"
+            rm -f "$tmp/git/index"
+            # Another checkout may have kept it first.
+            mv -T "$tmp/git" "$entry" 2>/dev/null || [[ -d $entry ]]
+            rm -rf "$tmp"
+        fi
+    done <"../$out/lake-packages"
 }
 
 # The libraries that `proofs/lakefile.toml` builds by default, from `proofs/`.
@@ -3462,7 +3489,7 @@ if [[ $only == bytes && -n $key_only ]]; then
     exit 0
 fi
 
-# Before the first check, so a missing token fails a run at once, but only
+# Before the first check, so an invalid URL fails a run at once, but only
 # for the checks that translate, and `bytes`, whose generated axioms' HOL
 # Light statements are cached alike. A scoped `lean` reads it once it knows
 # it translates something.
@@ -3523,6 +3550,39 @@ if [[ ${modules[*]} == RindIsa.Rust && -z $key_only$changed$replay ]]; then
     rind_isa
     exit 0
 fi
+
+# `key lean` writes `<key> <checkout_state>` to `$out/lean-reuse` once it has
+# computed the key, so `lean --reuse-key` can check the translations, vectors
+# and release code that run left rather than make them again. The key hashes
+# all of those, and the run computes it again from the files it checks, which
+# fails it if they changed. But the key leaves out the Rust they come from, so
+# this compares every file of the checkout Git does not ignore. Anything else
+# starts over. Outside `$out/keys`, which CI restores from another run.
+checkout_state() {
+    {
+        git rev-parse 'HEAD^{tree}'
+        git diff --no-ext-diff --no-textconv --binary HEAD
+        git ls-files -z --others --exclude-standard | xargs -0r sha256sum
+    } | sha256sum | cut -d' ' -f1
+}
+reusable() {
+    local state
+    [[ -f $out/lean-reuse ]] || return
+    state=$(checkout_state) || return
+    [[ $(<"$out/lean-reuse") == "lean-"*" $state" ]]
+}
+if [[ -n $reuse ]] && ! reusable; then
+    echo "admin/prove: no key lean run of this checkout to reuse, so translating again" >&2
+    reuse=
+fi
+reused_key=
+if [[ -n $reuse ]]; then
+    read -r reused_key _ <"$out/lean-reuse"
+    echo "admin/prove: reusing what the run that computed $reused_key translated" >&2
+fi
+# Left unindented, down to `rind_isa`: everything `--reuse-key` skips.
+if [[ -z $reuse ]]; then
+rm -f "$out/lean-reuse"
 
 # The source of the curve25519-dalek rind depends on for armv7, and of the
 # subtle that dalek depends on, whose getters armv7's translation reaches.
@@ -7050,6 +7110,7 @@ for funs in proofs/Rind/{X86_64,Aarch64,Portable,Armv7}/{MlKem/,}Funs.lean; do
     admin/lean_kem_params.py "$funs"
 done
 
+fi
 # Check the files written by the translation and copy steps before Lake runs.
 python3 admin/lean-modules
 if [[ $only == external-kernels ]]; then
@@ -7138,7 +7199,7 @@ fi
 # VPCLMULQDQ, which this checks is still what it prints where this CPU has
 # them; no CI runner is sure to. Fail on a model none tests, so a new one
 # cannot go untested.
-if [[ -n $vectors ]]; then
+if [[ -n $vectors && -z $reuse ]]; then
     rustc --edition 2024 -O -o "$out/simd-vectors" admin/simd-vectors.rs
     "$out/simd-vectors" >"$out/SimdVectors.lean"
     # It detects the CPU's features itself, and exits 2 without them.
@@ -7163,7 +7224,7 @@ if [[ -n $vectors ]]; then
     fi
 fi
 
-if due isa; then
+if [[ -z $reuse ]] && due isa; then
     rind_isa
 fi
 
@@ -7201,7 +7262,17 @@ if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
     python3 admin/lean_dependencies.py --pass-inputs >"$out/lean-inputs"
     files_hash "$out/lean-normalized" benchmarks/lean-proofs.json "$out/lean-inputs" | sha256sum |
         sed 's/^\([0-9a-f]*\) .*/lean-\1/' >"$out/keys/lean"
-    [[ -z $key_only ]] || cat "$out/keys/lean" >&3
+    if [[ -n $reuse && $(<"$out/keys/lean") != "$reused_key" ]]; then
+        echo "admin/prove: what $reused_key covered changed since, so its key is now $(<"$out/keys/lean"); rerun without --reuse-key" >&2
+        exit 1
+    fi
+    # Only once: the check writes its logs among the files the key hashes.
+    [[ -z $reuse ]] || rm "$out/lean-reuse"
+    if [[ -n $key_only ]]; then
+        state=$(checkout_state)
+        echo "$(<"$out/keys/lean") $state" >"$out/lean-reuse"
+        cat "$out/keys/lean" >&3
+    fi
 fi
 [[ -z $key_only ]] || exit 0
 if [[ -n ${PROVE_REFRESH_SUMMARY:-} && $only == lean && -z $changed ]]; then
