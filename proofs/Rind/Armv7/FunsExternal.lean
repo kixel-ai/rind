@@ -2,7 +2,7 @@ module
 public import Aeneas
 public import Rind.Hide
 public import Rind.Armv7.DerLink
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

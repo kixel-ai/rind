@@ -105,7 +105,7 @@ def opens_cache(name, source):
 
 
 # What a hypothesis witness may assume: a return of a declaration that
-# Rind.WitnessAttributes' attributes mark. Only these stand-ins for the CPU, the
+# Rind.HypothesisWitness' attributes mark. Only these stand-ins for the CPU, the
 # system and the allocator may use them, so no proof widens that by itself.
 WITNESS_ATTRIBUTE = re.compile(r"\brind_(?:external|dispatch_model)\b")
 WITNESS_EXTERNALS = {
@@ -113,7 +113,7 @@ WITNESS_EXTERNALS = {
     "Rind.Aarch64.FunsExternal", "Rind.Aarch64.ChaCha20.FunsExternal",
     "Rind.X86_64.FunsExternal", "Rind.X86_64.Aes.FunsExternal", "Rind.X86_64.ChaCha20.FunsExternal", "Rind.X86_64.Rsa.AssemblyExternal",
     # Their definition and their test.
-    "Rind.WitnessAttributes", "Rind.HypothesisWitnessTest",
+    "Rind.HypothesisWitness", "Rind.HypothesisWitnessTest",
 }
 
 

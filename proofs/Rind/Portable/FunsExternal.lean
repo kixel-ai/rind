@@ -3,7 +3,7 @@ public import Aeneas
 public import Curve25519Dalek.Funs
 public import Rind.Hide
 public import Rind.Portable.DerLink
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
