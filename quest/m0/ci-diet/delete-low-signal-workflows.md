@@ -23,12 +23,6 @@ Implementation scope:
 4. **Spec-fuzz**: delete `.github/workflows/spec-fuzz.yml` and `admin/spec-fuzz/`, and remove `spec-fuzz` from `.github/workflows/weekly.yml` and `quest.toml` path lists.
 5. Update `sh/test_nightly.py`, `sh/alert.sh check`, `sh/release-check.sh --check`, and `docs/audit/` references; verify with `just ci`.
 
-## Closes
-
-- [kixel-ai/rind#1582](https://github.com/kixel-ai/rind/issues/1582)
-- [kixel-ai/rind#2023](https://github.com/kixel-ai/rind/issues/2023)
-- [kixel-ai/rind#2769](https://github.com/kixel-ai/rind/issues/2769)
-
 ## Related
 
 - [Total hostile-input panic-freedom is machine-checked in Lean](/quest/m2/tcb/panic-freedom/README.md) - amended to retire supplemental Kani

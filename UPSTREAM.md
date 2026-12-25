@@ -16,7 +16,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Breaks:** s2n-bignum's HOL Light x86_64 model cannot decode some instructions of aws-lc's ChaCha20-Poly1305 and ChaCha20 routines, or the SHA extensions rind's SHA-256 blocks run, its SHA-256 and SHA-512 specs are in pull requests not yet merged, and it has no AArch32 model, so those routines and armv7's assembly cannot be proven on it.
 - **Fork:** `thirdparty/s2n-bignum`, upstream's whole tree at the base its `RIND.md` names (maintainer, 2026-11-13, on [kixel-ai/rind#701](https://github.com/kixel-ai/rind/pull/701)).
 - **Changes:** listed in [its `RIND.md`](/thirdparty/s2n-bignum/RIND.md), which `admin/regenerate` checks lists every file that differs from upstream's: the model additions of [awslabs/s2n-bignum#450](https://github.com/awslabs/s2n-bignum/pull/450), the SHA extensions among them, rind's own additions, both cosimulated against the CPU, rind's AArch32 model in `aarch32/`, cosimulated against qemu-arm, rind's ChaCha20-Poly1305 spec, the VEX constant loads of x86_64's `mlkem_reduce` and its proof, the 384-byte output extent in the `mlkem_tobytes` proof, and the specs of [awslabs/s2n-bignum#415](https://github.com/awslabs/s2n-bignum/pull/415) and [#420](https://github.com/awslabs/s2n-bignum/pull/420).
-- **Offered:** no. #415, #420, and #450 are upstream's own open pull requests; rind's own changes need the maintainer's approval to post ([kixel-ai/rind#448](https://github.com/kixel-ai/rind/pull/448)), which [upstream-reports](/quest/m5/upstream-reports.md) asks for. The `mlkem_tobytes` bound is reported as [awslabs/s2n-bignum#531](https://github.com/awslabs/s2n-bignum/issues/531) (maintainer, 2026-12-12, on [kixel-ai/rind#1807](https://github.com/kixel-ai/rind/pull/1807)).
+- **Offered:** no. #415, #420, and #450 are upstream's own open pull requests; rind's own changes need the maintainer's approval to post ([kixel-ai/rind#448](https://github.com/kixel-ai/rind/pull/448)). The `mlkem_tobytes` bound is reported as [awslabs/s2n-bignum#531](https://github.com/awslabs/s2n-bignum/issues/531) (maintainer, 2026-12-12, on [kixel-ai/rind#1807](https://github.com/kixel-ai/rind/pull/1807)).
 - **Goes when:** s2n-bignum merges each change and the fork's base moves past it.
 
 ### elliptic-curve
@@ -24,7 +24,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Breaks:** Beneficial AI Foundation's elliptic-curve, which the curve25519-dalek specs in `proofs/curve25519-dalek` import whole, fails to build on Mathlib v4.36, which Aeneas pins: Mathlib made `Polynomial` an `AddMonoidAlgebra`, so `Weierstrass/Generic.lean`'s and `Weierstrass/Iso.lean`'s bare `coeff` under `open Polynomial` is an unknown identifier. Its newest revision (2026-12-01) still builds on v4.35.
 - **Fork:** `proofs/elliptic-curve`, upstream's whole tree at the base its `RIND.md` names, which `proofs/lakefile.toml` takes by path. Found in [kixel-ai/rind#1298](https://github.com/kixel-ai/rind/pull/1298).
 - **Changes:** listed in [its `RIND.md`](/proofs/elliptic-curve/RIND.md).
-- **Offered:** no; offering it needs the maintainer's approval, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
+- **Offered:** no; offering it needs the maintainer's approval.
 - **Goes when:** upstream builds on the Mathlib Aeneas pins.
 
 ### nanoda
@@ -32,7 +32,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Breaks:** `leanprover/lean4:v4.36.0`, which `proofs/lean-toolchain` pins, ships `nanoda_bin` 0.4.17 (`4c544ed4099c8227f07d5de77ad1e69fb0740a27`). Each checking worker gets Rust's default stack, about 2 MiB, and the configuration has no stack setting, so several groups of rind's declarations overflow it. It also unfolds a proof after the two sides' types already differ, which is the behavior [ammkrn/nanoda_lib#44](https://github.com/ammkrn/nanoda_lib/issues/44) reports, and `rind.aarch64.chacha20poly1305asm.sflags_flagsAdd` (`proofs/Rind/Aarch64/ChaCha20Poly1305Hash.lean`) then exceeds the 8 GB cap on one step.
 - **Fork:** [kixel-ai/nanoda](https://github.com/kixel-ai/nanoda), not vendored, since rind only builds it as a tool (maintainer, 2026-12-11, on [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543#issuecomment-7607293213)). Its branch `rind/<base>` holds rind's change over upstream's base, and `flake.nix` pins that branch's head by revision and hash. The weekly `admin/prove external-kernels` builds `.#nanoda` on demand unless `RIND_NANODA_BIN` names the binary. To bump, branch from upstream's new revision, cherry-pick the old branch's commits, and repin. Found in [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543).
 - **Changes:** listed in [its `RIND.md`](https://github.com/kixel-ai/nanoda/blob/rind/7aa17cf/RIND.md), one commit each. The base is upstream's 0.4.33 (`7aa17cf6d5aca6a298db935f5a317076db2d1e25`), which stops when two proofs have different types and takes `stack_size_bytes`. `admin/external-kernels` passes 256 MiB, since x86_64's ML-DSA sign and verify roots overflow 128 MiB. rind's one change compares a closed `Nat.succ a` with a numeral or zero without reducing `a`: upstream reduces it, and on `rind.x86_64.mulx4x.sub_ok` (`proofs/Rind/X86_64/Mulx4xTail.lean`) that peels a literal near 2^63 one successor at a time, overflowing any stack that fits the cap.
-- **Reported:** [ammkrn/nanoda_lib#44](https://github.com/ammkrn/nanoda_lib/issues/44), which upstream closed in this revision. The stack setting is upstream's too. The `Nat.succ` comparison is not reported; it needs the maintainer's approval to post, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
+- **Reported:** [ammkrn/nanoda_lib#44](https://github.com/ammkrn/nanoda_lib/issues/44), which upstream closed in this revision. The stack setting is upstream's too. The `Nat.succ` comparison is not reported; it needs the maintainer's approval to post.
 - **Offered:** no. The stack and proof-type fixes are already on upstream's master; offering rind's `Nat.succ` change needs the maintainer's approval.
 - **Goes when:** the Lean toolchain rind pins bundles a `nanoda_bin` that checks every group inside the cap, `rind.x86_64.mulx4x.sub_ok` included, and `admin/external-kernels` calls that binary.
 
@@ -42,7 +42,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Fork:** [kixel-ai/charon](https://github.com/kixel-ai/charon) and [kixel-ai/aeneas](https://github.com/kixel-ai/aeneas), not vendored, since rind runs the pair as tools it never builds. For the tag `flake.nix`'s `aeneas-release` names, Aeneas's branch `rind/windows-<revision>` holds rind's changes over upstream's revision, its `charon-pin` names Charon's branch `rind/windows-<revision>` over upstream's pin, and its `rind-windows` workflow, run by the tag `rind-<tag>`, publishes that release's `aeneas-windows-x86_64.tar.gz`, whose hash `flake.nix` pins and which `admin/windows-shell` installs. To bump, branch both from upstream's new revisions, cherry-pick the old branches' commits, point `charon-pin` at the new Charon branch, push the tag, and pin the release's hash. Found in [kixel-ai/rind#1725](https://github.com/kixel-ai/rind/pull/1725).
 - **Changes:** Charon keeps a Windows path's prefix and root and spells file names with `/` on Windows; Aeneas opens its outputs and stdout in binary mode and runs its version rules through `bash`; Aeneas's `charon-pin` and the workflow. Each is a commit on its branch, and none changes what Linux or macOS write.
 - **Reported:** [AeneasVerif/charon#1720](https://github.com/AeneasVerif/charon/issues/1720) and [AeneasVerif/aeneas#1644](https://github.com/AeneasVerif/aeneas/issues/1644).
-- **Offered:** no; offering it needs the maintainer's approval, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
+- **Offered:** no; offering it needs the maintainer's approval.
 - **Goes when:** Aeneas's releases include a Windows build that translates as Linux's does.
 
 ## Compilers and linkers
@@ -259,7 +259,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reproduce:** `generate-core-file` in a thread of any Rust test on a kernel and glibc that install guard regions; BINSEC then finds the stack unmapped.
 - **Workaround:** `admin/ct-binsec` calls `madvise(MADV_GUARD_REMOVE)` on the stack's mapping before dumping.
 - **Reported:** [sourceware bug 33855](https://sourceware.org/bugzilla/show_bug.cgi?id=33855), fixed in gdb 18.1.
-- **Goes when:** the flake's gdb is 18.1 or later ([gdb-guard-regions](/quest/m4/gdb-guard-regions.md)).
+- **Goes when:** the flake's gdb is 18.1 or later.
 
 ### BINSEC stalls on some ML-KEM ciphertexts
 
@@ -450,7 +450,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reproduce:** `dmtcp_launch --new-coordinator --port-file port sleep 100 &`, then `dmtcp_command --coord-port "$(<port)" --kcheckpoint; echo $?` prints 2 beside the checkpoint it wrote.
 - **Workaround:** `admin/prove`'s `session_image` ignores the exit status and requires the checkpoint file once the computation has exited.
 - **Reported:** no; it still fails on DMTCP 4.2.0, and is fixed on DMTCP's `main` (checked at 8678983d67) for its next release.
-- **Goes when:** the flake's DMTCP is a release whose `dmtcp_command --kcheckpoint` exits 0 once it has checkpointed and killed the computation ([dmtcp-kcheckpoint-status](/quest/m4/dmtcp-kcheckpoint-status.md)).
+- **Goes when:** the flake's DMTCP is a release whose `dmtcp_command --kcheckpoint` exits 0 once it has checkpointed and killed the computation.
 
 ### Mathlib's cache unpacks a copy into each checkout
 
@@ -530,6 +530,13 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** `sh/dispatch.sh`'s `nostd` builds pass `--cfg curve25519_dalek_backend="serial"` for `x86_64-unknown-none`, and [docs/platforms.md](docs/platforms.md) tells callers to do the same.
 - **Reported:** [curve25519-dalek#601](https://github.com/dalek-cryptography/curve25519-dalek/issues/601).
 - **Goes when:** curve25519-dalek falls back to its serial backend where the target lacks SSE.
+
+### dimpl checks CertificateVerify curves only behind `_crypto-common`
+
+- **Breaks:** dimpl 0.9 runs its DTLS 1.3 RFC 8446 §4.4.3 check that a `CertificateVerify` scheme's curve matches the peer's certificate only behind its internal `_crypto-common` feature; a custom `CryptoProvider` cannot enforce it otherwise.
+- **Workaround:** `rind-dimpl/Cargo.toml` enables `dimpl`'s `_crypto-common` feature ([kixel-ai/rind#16](https://github.com/kixel-ai/rind/pull/16)).
+- **Reported:** [algesten/dimpl#208](https://github.com/algesten/dimpl/issues/208); upstream fix [algesten/dimpl#209](https://github.com/algesten/dimpl/pull/209) adds required `SignatureVerifier::cert_named_group`.
+- **Goes when:** dimpl merges [#209](https://github.com/algesten/dimpl/pull/209) and ships a release carrying `cert_named_group`; then `rind-dimpl` implements it (sharing `Verifier::verify_signature`'s curve parse in `rind-dimpl/src/sign.rs`), drops `_crypto-common` from `rind-dimpl/Cargo.toml`, and keeps the mismatched-scheme test.
 
 ### fiat-crypto's Rust selects with no value barrier
 

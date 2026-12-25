@@ -72,8 +72,8 @@
 # check is named as not run and the run fails at its end. The weekly
 # `external-kernels` check runs nanoda on Rind roots outside the VG audits
 # and their importers, using `nix build .#nanoda` unless `RIND_NANODA_BIN`
-# names the binary. It also builds con-leche from the pinned source and
-# requires it on every export with only standard axioms. A run of
+# names the binary. It also runs `nix build .#con-leche`'s checker, required
+# on every export with only standard axioms. A run of
 # everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the weekly run does unsampled, as
@@ -2608,14 +2608,10 @@ external_kernels() (
     fi
     sample_memory_gib
     export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 4 11 4)}}
-    package=$(nix build --no-link --print-out-paths .#con-leche-src)
-    cmp proofs/lean-toolchain "$package/lean-toolchain"
+    package=$(nix build --no-link --print-out-paths .#con-leche)
+    export RIND_CON_LECHE_BIN=$package/bin/con-leche
     rm -rf "$dir"
     mkdir -p "$dir/export"
-    cp -R "$package" "$dir/con-leche"
-    chmod -R u+w "$dir/con-leche"
-    (cd "$dir/con-leche" && lake build con-leche)
-    export RIND_CON_LECHE_BIN=$dir/con-leche/.lake/build/bin/con-leche
     cd proofs
     lean_deps
     lake query --text Rind:modules >"$dir/roots"

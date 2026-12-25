@@ -40,10 +40,6 @@ Decided 2026-12-25 (maintainer, `/quest-import`, [kixel-ai/rind#2700](https://gi
 - kixel-ai/rind: [refactor(kem)!: prove ML-KEM and X-Wing over their translated impls](https://github.com/kixel-ai/rind/pull/2699) merges into `main`, establishing the `Operations: Params` split, explicit `UnwindSafe`/`RefUnwindSafe` impl pattern, and `UPSTREAM.md` updates to mirror. Check with `gh pr view 2699 --repo kixel-ai/rind --json state`.
 - kixel-ai/rind: [feat!: remove SLH-DSA](https://github.com/kixel-ai/rind/pull/2739) merges into `main`, removing SLH-DSA from `mid::util::ByteArray`, `AnyKey.lean`, `Axioms.lean`, and `admin/check-hand-model-quotes` so ML-DSA lands cleanly without conflicts. Check with `gh pr view 2739 --repo kixel-ai/rind --json state`.
 
-## Closes
-
-- [kixel-ai/rind#2700](https://github.com/kixel-ai/rind/issues/2700)
-
 ## Related
 
 - [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - tracks the ML-KEM/X-Wing hand-model retirement in #2699 whose pattern this quest mirrors

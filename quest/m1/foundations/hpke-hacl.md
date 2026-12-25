@@ -20,10 +20,6 @@ Decided 2026-12-25 (maintainer, `/quest-import`): ✅ wire published P-256 and X
 
 - steelhead99x: [rind#2749](https://github.com/kixel-ai/rind/pull/2749) (outside contributor draft PR, `read` permission, no security pass yet) settles—either passes security review and lands via takeover, or is closed/dropped so this quest proceeds directly by extending `proofs/Rind/HaclHpke.lean`. Check: `gh pr view 2749 --repo kixel-ai/rind --json state,isDraft`.
 
-## Closes
-
-- [#2609](https://github.com/kixel-ai/rind/issues/2609)
-
 ## Related
 
 - [Maintainer signs remaining short HPKE spec definitions](/quest/m1/foundations/hpke-tiny-spec.md) - signs the non-HACL* HPKE definitions (P-384, P-521, PQ KEMs, non-HACL* export-only) in parallel without waiting on `#2749`

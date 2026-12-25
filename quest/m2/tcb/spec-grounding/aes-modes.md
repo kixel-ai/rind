@@ -27,7 +27,3 @@ When a publicly maintained upstream spec with named human reviewers appears for 
 ## Waiting
 
 - Upstream: an audited spec of one of the modes above. Check HACL*'s and aws-lc-verification's newest revisions, fiat-crypto, SymCrypt and s2n-bignum for AES-128 or AES-192 key wrap, CBC, PKCS#7, CTR beyond HACL*'s domain, QUIC header protection, or truncated GCM tags.
-
-## Closes
-
-- [#2446](https://github.com/kixel-ai/rind/issues/2446)
