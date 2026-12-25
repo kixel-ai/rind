@@ -25,7 +25,8 @@ theorem copyRow.bridge {z table : Slice U64} {height index : U64} {token hz ht} 
     (size : table.length = height.val * z.length) (h : (copyRowCall z table height index token hz ht).entry s) :
     Rind.X86_64.CopyRow.Entry (args z height s) s ∧ s.vg.gpr .r8 = index.bv ∧
       words s.vg.mem (s.vg.gpr .rsi) table.val := by
-  obtain ⟨⟨regs, apart, shared⟩, stack, rd, wr⟩ := h
+  obtain ⟨rd, wr⟩ := Entry.plain h ⟨rfl, rfl, rfl⟩
+  obtain ⟨⟨regs, apart, shared⟩, stack, -⟩ := h
   simp only [List.forall_mem_cons, Arg.At] at regs
   obtain ⟨-, ⟨src, -⟩, rdx, rcx, r8, -⟩ := regs
   have total : height.val * (8 * z.length) = 8 * table.length := by rw [size]; ring
@@ -79,7 +80,7 @@ theorem copy_row_spec (z table : Slice U64) (height index : U64) (token : low.x8
   refine sysv_x86_64_call.copyrow (.copyRow z table height index token out input avx size) _ fun s h => ?_
   obtain ⟨entry, sel, src⟩ := bridge size h
   obtain ⟨tr, u, e, post⟩ := correct entry
-  refine ⟨tr, u, e, ⟨fun r hr => ?_, nofun, nofun, nofun, mxcsr.kept (by decide +kernel) (by decide +kernel) e, ?_⟩, ?_⟩
+  refine ⟨tr, u, e, ⟨fun r hr => ?_, nofun, nofun, nofun, mxcsr.kept (by decide +kernel) e, ?_⟩, ?_⟩
   · have keep := post.keep
     simp only [saved, Prod.mk.injEq] at keep
     change r ∉ volatile at hr

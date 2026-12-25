@@ -23,7 +23,7 @@ open VG rind.leakage.gcm
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 8192
 
-/-- Wide GCM context with room for 48 powers and a count word. -/
+/-- GCM context with room for 48 powers and a count word. -/
 @[expose] def gcmPrepareInputs : rind.leakage.Inputs X86_64.isa :=
   rind.leakage.inputs X86_64.abi 0 { params := [("ctx", .array true .u64 (33 + 2 * 48))] }
 
@@ -44,14 +44,14 @@ theorem vg_aes_gcm_prepare_vpclmul_avx512_ct.witness : hypotheses_of% vg_aes_gcm
   specialize_program% Cosim.ProgsX86_64.GcmCalls.sealPrepared
 
 theorem vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct :
-    ConstantTime X86_64.isa (sealContiguousPreparedContract X86_64.abi 2640 .wide).pre
-      (sealContiguousPreparedContract X86_64.abi 2640 .wide).pub
+    ConstantTime X86_64.isa (sealContiguousPreparedContract X86_64.abi 2640).pre
+      (sealContiguousPreparedContract X86_64.abi 2640).pub
       gcmSealProgram := by
-  rw [wideSeal_eq]
+  rw [seal_eq]
   exact rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512.ct
 
 theorem vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct.witness : hypotheses_of% vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct := by
-  rw [wideSeal_eq]
+  rw [seal_eq]
   exact rind.vg.paired rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
@@ -60,14 +60,14 @@ theorem vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct.witness : hyp
         Cosim.ProgsX86_64.GcmCalls.base)
 
 theorem vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct :
-    ConstantTime X86_64.isa (openPreparedContract X86_64.abi 2632 .wide).pre
-      (openPreparedContract X86_64.abi 2632 .wide).pub
+    ConstantTime X86_64.isa (openPreparedContract X86_64.abi 2632).pre
+      (openPreparedContract X86_64.abi 2632).pub
       gcmOpenProgram := by
-  rw [wideOpen_eq]
+  rw [open_eq]
   exact rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512.ct
 
 theorem vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct.witness : hypotheses_of% vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct := by
-  rw [wideOpen_eq]
+  rw [open_eq]
   exact rind.vg.paired rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 

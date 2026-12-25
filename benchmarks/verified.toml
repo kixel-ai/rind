@@ -28,8 +28,9 @@
 # Everything else a ✓ theorem's statement or axioms rest on is Lean of rind's
 # own, and needs the maintainer's signature in admin/lean_foundations.py's
 # HUMAN_REVIEWED_FOUNDATIONS, pinned to a SHA-256 of all it rests on
-# (maintainer, 2026-12-22, CONTRIBUTING.md#signed-foundations). A signed entry
-# is a foundation. AWAITING_HUMAN_REVIEW there lists the theorems whose ✓s
+# (maintainer, 2026-12-22, CONTRIBUTING.md#signed-foundations). Only an `opaque`
+# stand-in of exactly the type Aeneas gives it needs none. A signed entry is a
+# foundation. AWAITING_HUMAN_REVIEW there lists the theorems whose ✓s
 # predate that rule and keep their marks until they are signed.
 # verified-garbage is not a foundation on its own unless its instruction models
 # are refined against an audited ISA and its specs are proven equivalent to
@@ -334,7 +335,7 @@ operations = ["rsa2048-pss-sha256-verify"]
 arch = "x86_64"
 since = "871353c8f83b7d64ff0921f83751d12b990396ce"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's RSASSA-PSS SHA-256 verification with RSA-2048 keys against RFC 8017, MGF1 and H' with SHA-256 and a 32-byte salt, PKCS#1 DER decoding, key loading's checks, R^2 mod n (by rind's Rust or, with BMI2 and ADX, pyca/verified-garbage's routine), and -n^-1 mod 2^64 included, down to s2n-bignum's, rind's, and pyca/verified-garbage's routines and its SHA-256 routines, composed with s2n-bignum's HOL Light proofs of bignum_kmul_16_32, bignum_kmul_32_64, bignum_ksqr_16_32, bignum_ksqr_32_64, bignum_emontredc_8n, bignum_optsub, bignum_cmp_lt, bignum_bitsize, and bignum_negmodinv, of s2n-bignum's own object code, which rind transliterates, rind's Lean proofs of bn_mul4x_mont, bn_sqr8x_mont, bn_sqr8x_internal, and bn_mul_mont_nohw on VG's x86_64 model, pyca/verified-garbage's Lean proof of vg_rsa_public_precompute_adx and, with AVX-512 IFMA, of vg_rsa_public_precomputed_checked_ifma against its model of its own machine code, which rind vendors, rind's Lean proofs of ct_compare_16 and ct_compare_bytes, and rind's SHA-256 proofs on every path, with padding in Lean, HOL Light for SHA extensions and AVX2 and Lean for AVX, SSSE3 and scalar compression against FIPS 180-4"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's RSASSA-PSS SHA-256 verification with RSA-2048 keys against RFC 8017, MGF1 and H' with SHA-256 and a 32-byte salt, PKCS#1 DER decoding, key loading's checks, R^2 mod n (by rind's Rust or, with BMI2 and ADX, pyca/verified-garbage's routine), and -n^-1 mod 2^64 included, down to s2n-bignum's, rind's, and pyca/verified-garbage's routines and its SHA-256 routines, composed with s2n-bignum's HOL Light proofs of bignum_kmul_16_32, bignum_kmul_32_64, bignum_ksqr_16_32, bignum_ksqr_32_64, bignum_emontredc_8n, bignum_optsub, bignum_cmp_lt, bignum_bitsize, and bignum_negmodinv, of s2n-bignum's own object code, which rind transliterates, rind's Lean proofs of bn_mul4x_mont, bn_sqr8x_mont, bn_sqr8x_internal, and bn_mul_mont_nohw on VG's x86_64 model, pyca/verified-garbage's Lean proof of vg_rsa_public_precompute_adx and, with AVX-512 IFMA, of vg_rsa_public_precomputed_checked_ifma against its model of its own machine code, which rind vendors, rind's Lean proofs of ct_compare_16 and ct_compare_bytes, and rind's SHA-256 proofs on every path, with padding in Lean, HOL Light for the SHA extensions' finish and AVX2 and Lean for the SHA extensions', AVX, SSSE3 and scalar compression against FIPS 180-4"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean"
 
 [[verified]]
@@ -362,7 +363,7 @@ arch = "x86_64"
 cpu = ["bmi2", "adx"]
 since = "1d639fb01bbf24b258b454cdd01880e04025115e"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's RSASSA-PSS SHA-256 signing against HACL*'s Spec.RSAPSS, for keys whose factors are 1024-bit primes, as loading does not check, EMSA-PSS-ENCODE with MGF1 and H with SHA-256 and a 32-byte salt, the salt's draw left out, the benchmark's PKCS#1 key's DER decoding, which rind's Lean proof shows accepts only DER, the canonical encoding of the key it reads, numerical key checks, and Montgomery constants, RSASP1 by the CRT, proven equal to m^d mod n, its fixed-window exponentiation and table gather, and the fault check included, down to s2n-bignum's and pyca/verified-garbage's routines and its SHA-256 routines, composed with s2n-bignum's HOL Light proofs of bignum_kmul_16_32, bignum_kmul_32_64, bignum_ksqr_16_32, bignum_ksqr_32_64, bignum_emontredc_8n, bignum_optsub, bignum_cmp_lt, bignum_bitsize, bignum_negmodinv, bignum_montifier, word_recip, bignum_modsub, bignum_montredc, bignum_mul, bignum_add, bignum_eq, bignum_digitsize, and bignum_copy_row_from_table, of s2n-bignum's own object code, which rind transliterates, pyca/verified-garbage's Lean proof of vg_rsa_public_precompute_adx and, with AVX-512 IFMA, of vg_rsa_private_crt_precomputed_ifma, vg_rsa_private_crt_precomputed_ifma512, and vg_rsa_public_precomputed_checked_ifma against its model of its own machine code, which rind vendors, and rind's SHA-256 proofs on every path, with padding in Lean, HOL Light for SHA extensions and AVX2 and Lean for AVX, SSSE3 and scalar compression against FIPS 180-4"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's RSASSA-PSS SHA-256 signing against HACL*'s Spec.RSAPSS, for keys whose factors are 1024-bit primes, as loading does not check, EMSA-PSS-ENCODE with MGF1 and H with SHA-256 and a 32-byte salt, the salt's draw left out, the benchmark's PKCS#1 key's DER decoding, which rind's Lean proof shows accepts only DER, the canonical encoding of the key it reads, numerical key checks, and Montgomery constants, RSASP1 by the CRT, proven equal to m^d mod n, its fixed-window exponentiation and table gather, and the fault check included, down to s2n-bignum's and pyca/verified-garbage's routines and its SHA-256 routines, composed with s2n-bignum's HOL Light proofs of bignum_kmul_16_32, bignum_kmul_32_64, bignum_ksqr_16_32, bignum_ksqr_32_64, bignum_emontredc_8n, bignum_optsub, bignum_cmp_lt, bignum_bitsize, bignum_negmodinv, bignum_montifier, word_recip, bignum_modsub, bignum_montredc, bignum_mul, bignum_add, bignum_eq, bignum_digitsize, and bignum_copy_row_from_table, of s2n-bignum's own object code, which rind transliterates, pyca/verified-garbage's Lean proof of vg_rsa_public_precompute_adx and, with AVX-512 IFMA, of vg_rsa_private_crt_precomputed_ifma, vg_rsa_private_crt_precomputed_ifma512, and vg_rsa_public_precomputed_checked_ifma against its model of its own machine code, which rind vendors, and rind's SHA-256 proofs on every path, with padding in Lean, HOL Light for the SHA extensions' finish and AVX2 and Lean for the SHA extensions', AVX, SSSE3 and scalar compression against FIPS 180-4"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean"
 
 [[verified]]
@@ -411,7 +412,7 @@ operations = ["sha256/*", "hmac-sha256/*", "hkdf-sha256/*"]
 arch = "x86_64"
 cpu = ["sha", "ssse3", "sse4.1"]
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-256, down to sha256_compress_blocks_shaext and sha256_finish_shaext, which rind runs with the SHA extensions, the finish's padding proven in Lean, composed with rind's HOL Light proofs of those routines, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions awslabs/s2n-bignum#450, unmerged, adds to it at 7ef212f3, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#415, unmerged, which rind pins at 79120e64 and proves FIPS 180-4's"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-256, down to sha256_compress_blocks_shaext and sha256_finish_shaext, which rind runs with the SHA extensions, the finish's padding proven in Lean, composed with rind's Lean proof of the compression, which it carries to AeneasVerif/kraken's x86_64 semantics and applies to the Rust call through a generated System V rule, and rind's HOL Light proof of the finish, on s2n-bignum's x86 model with the instructions awslabs/s2n-bignum#450, unmerged, adds to it at 7ef212f3, which rind cosimulates against the CPU, both of the object code rind's build emits, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#415, unmerged, which rind pins at 79120e64 and proves FIPS 180-4's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha256Shaext.lean"
 
 [[verified]]
@@ -1476,7 +1477,7 @@ operations = [
 arch = "x86_64"
 cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "sha", "sse4.1"]
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to sha256_compress_blocks_shaext and sha256_finish_shaext, which rind runs with the SHA extensions for every lane, rind's four-way AVX2 SHAKE256, or on CPUs with AVX-512 F and VL its eight-way Keccak-f and SHAKE256, whose Lean proofs are on the unaudited RindIsa model, and s2n-bignum's Keccak-f routines, composed with rind's HOL Light proofs of those SHA-256 routines, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions awslabs/s2n-bignum#450, unmerged, adds to it at 7ef212f3, which rind cosimulates against the CPU, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600 and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512"
+proof = "rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to sha256_compress_blocks_shaext and sha256_finish_shaext, which rind runs with the SHA extensions for every lane, rind's four-way AVX2 SHAKE256, or on CPUs with AVX-512 F and VL its eight-way Keccak-f and SHAKE256, whose Lean proofs are on the unaudited RindIsa model, and s2n-bignum's Keccak-f routines, composed with rind's Lean proof of the SHA-256 compression, which it carries to AeneasVerif/kraken's x86_64 semantics and applies to the Rust call through a generated System V rule, and rind's HOL Light proof of the SHA-256 finish, on s2n-bignum's x86 model with the instructions awslabs/s2n-bignum#450, unmerged, adds to it at 7ef212f3, which rind cosimulates against the CPU, both of the object code rind's build emits, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600 and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean"
 
 [[verified]]
@@ -1699,7 +1700,7 @@ operations = ["mlkem512-keygen", "mlkem512-decaps", "mlkem1024-keygen", "mlkem10
 arch = "x86_64"
 cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params and Algorithm impls, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-512 and ML-KEM-1024 key generation, from the system random source or a seed, and decapsulation, implicit rejection included, against FIPS 203 as SymCrypt's Lean spec states it, refusing invalid inputs before sampling and returning FIPS 203's result exactly where FIPS 203's SampleNTT finishes on each of the matrix's inputs (and diverging without failing or panicking otherwise), down to s2n-bignum's and mlkem-native's AVX2 routines and the SHA-3 sponge, which rind runs on CPUs with AVX2, pyca/verified-garbage's covering only ML-KEM-768, over s2n-bignum's Keccak-f routines or, on CPUs with AVX-512 F and VL, rind's eight-way Keccak-f, whose Lean proof is on the unaudited RindIsa model, and for ML-KEM-1024's matrix on CPUs with AVX-512 F, BW, VL, VBMI, and VBMI2 rind's eight-way sampler, whose Lean proof is over its models of the AVX-512 intrinsics, which rind tests against the CPU, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k2, mlkem_basemul_k4, mlkem_tomont, mlkem_frombytes, mlkem_tobytes, mlkem_unpack, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, rind's fork's edit of s2n-bignum's HOL Light proof of mlkem_reduce, for its VEX constant loads, which admin/prove hol-light checks, mlkem-native's HOL Light proofs of its 4-, 5-, 10-, and 11-bit compression, of its own object code, which rind imports, and rind's Lean proofs of ct_compare_16 and ct_compare_bytes in the object code rind's build emits, on pyca/verified-garbage's x86_64 model, which rind cosimulates against the CPU"
+proof = "rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params and Algorithm impls, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-512 and ML-KEM-1024 key generation, from the system random source or a seed, and decapsulation, implicit rejection included, against FIPS 203 as SymCrypt's Lean spec states it, refusing invalid inputs before sampling and returning FIPS 203's result exactly where FIPS 203's SampleNTT finishes on each of the matrix's inputs (and diverging without failing or panicking otherwise), down to s2n-bignum's and mlkem-native's AVX2 routines and the SHA-3 sponge, which rind runs on CPUs with AVX2, pyca/verified-garbage's covering only ML-KEM-768, over s2n-bignum's Keccak-f routines or, on CPUs with AVX-512 F and VL, rind's eight-way Keccak-f, whose Lean proof is on the unaudited RindIsa model, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k2, mlkem_basemul_k4, mlkem_tomont, mlkem_frombytes, mlkem_tobytes, mlkem_unpack, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, rind's fork's edit of s2n-bignum's HOL Light proof of mlkem_reduce, for its VEX constant loads, which admin/prove hol-light checks, mlkem-native's HOL Light proofs of its 4-, 5-, 10-, and 11-bit compression, of its own object code, which rind imports, and rind's Lean proofs of ct_compare_16 and ct_compare_bytes in the object code rind's build emits, on pyca/verified-garbage's x86_64 model, which rind cosimulates against the CPU"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean"
 
 [[verified]]
@@ -1714,7 +1715,7 @@ arch = "x86_64"
 cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]
 status = "assumed"
 note = "results before #1740 ran EncapKey::parse_mitigated sampling the matrix before checking the modulus, whose proof assumed FIPS 203's SampleNTT finishes (Halts in proofs/Rind/MlKemSample.lean)"
-proof = "rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params and Algorithm impls, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-512 and ML-KEM-1024 encapsulation key parsing, FIPS 203's modulus check included, and encapsulation, from the system random source, against FIPS 203 as SymCrypt's Lean spec states it, refusing invalid keys before sampling and returning FIPS 203's result exactly where FIPS 203's SampleNTT finishes on each of the matrix's inputs (and diverging without failing or panicking otherwise), down to s2n-bignum's and mlkem-native's AVX2 routines and the SHA-3 sponge, which rind runs on CPUs with AVX2, pyca/verified-garbage's covering only ML-KEM-768, over s2n-bignum's Keccak-f routines or, on CPUs with AVX-512 F and VL, rind's eight-way Keccak-f, whose Lean proof is on the unaudited RindIsa model, and for ML-KEM-1024's matrix on CPUs with AVX-512 F, BW, VL, VBMI, and VBMI2 rind's eight-way sampler, whose Lean proof is over its models of the AVX-512 intrinsics, which rind tests against the CPU, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k2, mlkem_basemul_k4, mlkem_frombytes, mlkem_tobytes, mlkem_unpack, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, rind's fork's edit of s2n-bignum's HOL Light proof of mlkem_reduce, for its VEX constant loads, which admin/prove hol-light checks, and mlkem-native's HOL Light proofs of its 4-, 5-, 10-, and 11-bit compression, of its own object code, which rind imports"
+proof = "rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params and Algorithm impls, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-512 and ML-KEM-1024 encapsulation key parsing, FIPS 203's modulus check included, and encapsulation, from the system random source, against FIPS 203 as SymCrypt's Lean spec states it, refusing invalid keys before sampling and returning FIPS 203's result exactly where FIPS 203's SampleNTT finishes on each of the matrix's inputs (and diverging without failing or panicking otherwise), down to s2n-bignum's and mlkem-native's AVX2 routines and the SHA-3 sponge, which rind runs on CPUs with AVX2, pyca/verified-garbage's covering only ML-KEM-768, over s2n-bignum's Keccak-f routines or, on CPUs with AVX-512 F and VL, rind's eight-way Keccak-f, whose Lean proof is on the unaudited RindIsa model, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k2, mlkem_basemul_k4, mlkem_frombytes, mlkem_tobytes, mlkem_unpack, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, rind's fork's edit of s2n-bignum's HOL Light proof of mlkem_reduce, for its VEX constant loads, which admin/prove hol-light checks, and mlkem-native's HOL Light proofs of its 4-, 5-, 10-, and 11-bit compression, of its own object code, which rind imports"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean"
 
 [[verified]]
@@ -1729,7 +1730,7 @@ arch = "x86_64"
 cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]
 since = "61b07ab52410f39fed38db496e1c2db139592043"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params and Algorithm impls, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-512 and ML-KEM-1024 encapsulation key parsing, FIPS 203's modulus check included, and encapsulation, from the system random source, against FIPS 203 as SymCrypt's Lean spec states it, refusing invalid keys before sampling and returning FIPS 203's result exactly where FIPS 203's SampleNTT finishes on each of the matrix's inputs (and diverging without failing or panicking otherwise), down to s2n-bignum's and mlkem-native's AVX2 routines and the SHA-3 sponge, which rind runs on CPUs with AVX2, pyca/verified-garbage's covering only ML-KEM-768, over s2n-bignum's Keccak-f routines or, on CPUs with AVX-512 F and VL, rind's eight-way Keccak-f, whose Lean proof is on the unaudited RindIsa model, and for ML-KEM-1024's matrix on CPUs with AVX-512 F, BW, VL, VBMI, and VBMI2 rind's eight-way sampler, whose Lean proof is over its models of the AVX-512 intrinsics, which rind tests against the CPU, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k2, mlkem_basemul_k4, mlkem_frombytes, mlkem_tobytes, mlkem_unpack, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, rind's fork's edit of s2n-bignum's HOL Light proof of mlkem_reduce, for its VEX constant loads, which admin/prove hol-light checks, and mlkem-native's HOL Light proofs of its 4-, 5-, 10-, and 11-bit compression, of its own object code, which rind imports"
+proof = "rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params and Algorithm impls, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-512 and ML-KEM-1024 encapsulation key parsing, FIPS 203's modulus check included, and encapsulation, from the system random source, against FIPS 203 as SymCrypt's Lean spec states it, refusing invalid keys before sampling and returning FIPS 203's result exactly where FIPS 203's SampleNTT finishes on each of the matrix's inputs (and diverging without failing or panicking otherwise), down to s2n-bignum's and mlkem-native's AVX2 routines and the SHA-3 sponge, which rind runs on CPUs with AVX2, pyca/verified-garbage's covering only ML-KEM-768, over s2n-bignum's Keccak-f routines or, on CPUs with AVX-512 F and VL, rind's eight-way Keccak-f, whose Lean proof is on the unaudited RindIsa model, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k2, mlkem_basemul_k4, mlkem_frombytes, mlkem_tobytes, mlkem_unpack, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, rind's fork's edit of s2n-bignum's HOL Light proof of mlkem_reduce, for its VEX constant loads, which admin/prove hol-light checks, and mlkem-native's HOL Light proofs of its 4-, 5-, 10-, and 11-bit compression, of its own object code, which rind imports"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean"
 
 [[verified]]
@@ -2216,7 +2217,7 @@ os = "linux"
 # The verified CTR routine keeps the block count in x12 across helper calls.
 since = "35a5aec5ef4c9ee988e8ccd550a44f5fa67103c7"
 status = "assumed"
-proof = "rind's Lean proof through Aeneas of AES-GCM key setup, seal and open against Vale's SP 800-38D spec at every accepted length. Without the crypto extension it composes vpaes_set_encrypt_key, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, gcm_init_neon and gcm_ghash_neon over eight-block chunks and a tail. The hand models quote the Rust. The proof checks those quotes and trusts that the wrappers pass the modeled arguments. VpaesBinding relates the modeled results to the Linux machine code of vpaes and NEON GHASH on Arm's Sail model through rind's unaudited lift. With the extension it uses PMULL and the short path, s2n-bignum or the AES-192 kernels, including VG's contracts on cores without SHA3. Single-block hardware AES uses the assembly proofs on the unaudited RindIsa model, and PMULL GHASH and the one-pass short path use their assembly proofs on Arm's Sail model through rind's unaudited lift, with the quoted call boundaries trusting the argument layouts."
+proof = "rind's Lean proof through Aeneas of AES-GCM key setup, seal and open against Vale's SP 800-38D spec at every accepted length. Without the crypto extension it composes vpaes_set_encrypt_key, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, gcm_init_neon and gcm_ghash_neon over eight-block chunks and a tail. The hand models quote the Rust. The proof checks those quotes and trusts that the wrappers pass the modeled arguments. VpaesBinding relates the modeled results to the Linux machine code of vpaes and NEON GHASH on Arm's Sail model through rind's unaudited lift. With the extension it uses PMULL and the short path, s2n-bignum or the AES-192 kernels, and CTR then GHASH for AES-192 on cores without SHA3. Single-block hardware AES uses the assembly proofs on the unaudited RindIsa model, and PMULL GHASH and the one-pass short path use their assembly proofs on Arm's Sail model through rind's unaudited lift, with the quoted call boundaries trusting the argument layouts."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean"
 
 [[verified]]
@@ -2367,8 +2368,8 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Po
 
 # x86_64 CPUs without SSE4.1 run ChaCha20 and Graviola's scalar Poly1305 in
 # separate passes. With SSSE3, ChaCha20 runs aws-lc's ChaCha20_ctr32_ssse3_4x
-# above 128 bytes, whose Lean proof is of the Linux build's object, so
-# that half is Linux only.
+# above 128 bytes, whose Lean proof is of the Linux build's object, which
+# admin/apple-bytes checks Apple's build matches.
 [[verified]]
 library = "rind"
 theorems = [
@@ -2382,7 +2383,6 @@ theorems = [
     "rind.x86_64.randomized_nonce_key_open",
     "rind.x86_64.seals_separate",
     "rind.x86_64.opens_separate",
-    "rind.x86_64.RunsCipher.no_ssse3",
 ]
 operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "x86_64"
@@ -2404,14 +2404,12 @@ theorems = [
     "rind.x86_64.randomized_nonce_key_open",
     "rind.x86_64.seals_separate",
     "rind.x86_64.opens_separate",
-    "rind.x86_64.RunsCipher.linux",
 ]
 operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "x86_64"
 cpu = ["!sse4.1", "ssse3"]
-os = "linux"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the separate ChaCha20 and Poly1305 passes rind runs on CPUs without SSE4.1: Graviola's scalar Poly1305, whose Rust the proof covers, and for ChaCha20 HACL*'s rounds up to 128 bytes, whose Rust the proof also covers, and aws-lc's ChaCha20_ctr32_ssse3_4x above, with rind's Lean proof of the x86_64-unknown-linux-gnu object's in-place encryption and secret-independent branch and address trace on the extended VG model, whose instructions rind cosimulates against the CPU"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the separate ChaCha20 and Poly1305 passes rind runs on CPUs without SSE4.1: Graviola's scalar Poly1305, whose Rust the proof covers, and for ChaCha20 HACL*'s rounds up to 128 bytes, whose Rust the proof also covers, and aws-lc's ChaCha20_ctr32_ssse3_4x above, with rind's Lean proof of the x86_64-unknown-linux-gnu object's in-place encryption and secret-independent branch and address trace on the extended VG model, whose instructions rind cosimulates against the CPU. rind checks that Apple's copy holds that object's bytes"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean"
 
 [[verified]]
@@ -2471,32 +2469,6 @@ since = "d5bef85ceac5703dc72a676a13346881f2f1cd56"
 status = "assumed"
 proof = "Lean proves Argon2id derive and verify against RFC 9106 with empty secret and associated data for every cost Params::new accepts, including wrong lengths and refused allocations. The proof covers streaming BLAKE2b, H0, H', memory traversal, final xor and G for both Set and Xor. The NEON and SHA3 programs are checked against ELF and Mach-O and proved on Arm's Sail model through the AAPCS64 call boundary, including the compression routines' memory accesses and branch traces. The 64-bit Rust proof uses Aeneas, quote-checked models of the memory wrapper, dispatch and scratch wipe, and the generated comparison contracts. It does not model physical allocation or Rust destructors."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Argon2.lean"
-
-# Where rind's code below proven glue has no proof, the glue earns a ◐ on
-# every CPU, and the entries above that cover the rest of the code a ✓ where
-# they hold.
-[[verified]]
-library = "rind"
-theorems = [
-    "rind.x86_64.chacha20_poly1305_new",
-    "rind.x86_64.chacha20_poly1305_seal",
-    "rind.x86_64.chacha20_poly1305_open",
-    "rind.x86_64.chacha20_poly1305_seal_append_tag",
-    "rind.x86_64.chacha20_poly1305_open_separate_tag",
-    "rind.x86_64.randomized_nonce_key_new",
-    "rind.x86_64.randomized_nonce_key_seal_append_tag_vec",
-    "rind.x86_64.randomized_nonce_key_open",
-    "rind.x86_64.seals_separate",
-    "rind.x86_64.opens_separate",
-]
-operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
-arch = "x86_64"
-cpu = ["!sse4.1", "ssse3"]
-os = "macos"
-status = "partial"
-note = "the separate ChaCha20 pass above 128 bytes uses an SSSE3 routine whose proof covers only the Linux object"
-proof = "rind's Lean proof of the separate ChaCha20 and Poly1305 passes covers the AEAD API, HChaCha20, scalar Poly1305 and ChaCha20 through 128 bytes. For longer messages the SSSE3 proof covers the Linux object only."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean"
 
 # aws-lc-rs: a ✓ for SHA-512 on Intel x86_64 alone. On aarch64, NSym's proof
 # of sha512_block_data_order_hw asserts the digest in registers at its loop's
@@ -2953,15 +2925,11 @@ status = "assumed"
 proof = "rind's Lean proof of RFC 8017 RSASSA-PKCS1-v1_5 SHA-256 signing for RSA-4096 keys whose factors are 2048-bit primes, as loading does not check, including the benchmark's PKCS#8 loader, the CRT, proven equal to m^d mod n, fixed-window exponentiation, table gather and fault check. Aeneas translates the Rust below the hand-modelled API dispatch. The proof combines s2n-bignum's HOL Light proofs for its transliterated routines with rind's proofs of the 64-word Montgomery products. For rind's vendored AVX-512 IFMA path, it checks precomputation and assumes the CRT routine meets its specification."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean"
 
-# The x86_64 ChaCha20 proof needs the Linux object only when dispatch
-# selects SSSE3. On macOS exclude hosts with SSSE3 unless the full
-# HaveAvx2 guard passes, so dispatch never selects that routine.
 [[verified]]
 library = "rind"
-theorems = ["rind.x86_64.chacha20_poly1305_sealer", "rind.x86_64.RunsCipher.linux"]
+theorems = ["rind.x86_64.chacha20_poly1305_sealer"]
 operations = ["chacha20poly1305-sealer/*"]
 arch = "x86_64"
-os = "linux"
 since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
 status = "assumed"
 proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps, which call the translated ChaCha20 and Poly1305 paths, whose updates of 512 bytes or more run vendored, scrubbing AVX2 and AVX-512 IFMA routines with unaudited Lean proofs over their own x86_64 model."
@@ -2975,30 +2943,6 @@ arch = "aarch64"
 since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
 status = "assumed"
 proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps, which call the translated ChaCha20 and generic 64-bit Poly1305 paths."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
-
-[[verified]]
-library = "rind"
-theorems = ["rind.x86_64.chacha20_poly1305_sealer", "rind.x86_64.RunsCipher.avx2"]
-operations = ["chacha20poly1305-sealer/*"]
-arch = "x86_64"
-os = "macos"
-cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]
-since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
-status = "assumed"
-proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps, which call the translated ChaCha20 and Poly1305 paths, whose updates of 512 bytes or more run vendored, scrubbing AVX2 and AVX-512 IFMA routines with unaudited Lean proofs over their own x86_64 model."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
-
-[[verified]]
-library = "rind"
-theorems = ["rind.x86_64.chacha20_poly1305_sealer", "rind.x86_64.RunsCipher.no_ssse3"]
-operations = ["chacha20poly1305-sealer/*"]
-arch = "x86_64"
-os = "macos"
-cpu = ["!ssse3"]
-since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
-status = "assumed"
-proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps, which call the translated ChaCha20 and Poly1305 paths. Only scalar Poly1305 runs here."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
 
 [[verified]]

@@ -2,7 +2,6 @@ module
 public import Rind.AssemblyAxiom
 public import Rind.Abi
 public import VerifiedGarbage.TCB.X86_64.Target
-public import Rind.X86_64.LinuxBuild
 public import Rind.X86_64.ChaCha20.FunsExternal
 public import Rind.X86_64.ChaCha20Ssse3Layout
 @[expose] public section
@@ -55,7 +54,7 @@ def binding (dst src count keyReg ctrReg : Reg) (_token : low.x86_64.cpu.HaveSss
       ⟨_,nonceBytes s,((words c).drop 1).flatMap BitVec.toLEBytes,vg.wordBytes (counter_nonce.val.drop 1)⟩,
       ⟨_,rind.memoryBytes s.vg.mem (buf s) (len s),rind.memoryBytes s.vg.mem (addr dst) n,bvs buffer.val⟩,
       ⟨_,rind.memoryBytes u.vg.mem (buf s) (len s),rind.memoryBytes u.vg.mem (addr dst) n,bvs r.val⟩]
-    premises := [LinuxBuild, buffer.length < 2 ^ 63]
+    premises := [buffer.length < 2 ^ 63]
     pub := ([dst,src,count,keyReg,ctrReg,.rsp].map fun reg => ⟨_,addr reg⟩) ++
       [⟨_,s.vg.syms rotName⟩,⟨_,s.vg.syms zeroName⟩] }
 
