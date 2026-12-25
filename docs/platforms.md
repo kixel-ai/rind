@@ -25,9 +25,9 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   Apple's do, secret-dependent code runs with data-independent timing, set
   and cleared in each call unless `rind::cpu::Dit::hold()` holds it across a
   batch of calls, as Arm
-  [recommends](https://developer.arm.com/documentation/ka005181/1-0/). An
-  `sb` speculation barrier follows setting it where the CPU has one, as Apple
-  asks, on Linux too, and `dsb nsh; isb sy` on Apple's platforms without `sb`. It
+  [recommends](https://developer.arm.com/documentation/ka005181/1-0/). On
+  Apple's cores, under Linux too, an `sb` speculation barrier follows setting
+  it, as Apple asks, or `dsb nsh; isb sy` on Apple's platforms without `sb`. It
   runs without DIT wherever the OS doesn't report it: Rust's detection finds
   it only on Linux, Android, and Apple's platforms, not on Windows or the
   BSDs, and a hypervisor may hide it, as that of GitHub's Neoverse N2

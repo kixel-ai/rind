@@ -220,6 +220,7 @@ pub(crate) fn force_vg_contracts() {
 const CRYPTO_EXT: u8 = 1 << 1;
 const SHA3: u8 = 1 << 2;
 const DIT: u8 = 1 << 3;
+/// `sb`, on Apple's cores alone, the only ones asked to run it (`dit::write`).
 const SB: u8 = 1 << 4;
 const SVE2: u8 = 1 << 5;
 const DETECTED: u8 = 1 << 7;
@@ -295,12 +296,40 @@ fn detect() -> u8 {
     let sha3 = test_toggle("sha3", detected!("sha3"));
     let sve2 = test_toggle("sve2", detected!("sve2"));
     let dit = test_toggle("dit", detected!("dit"));
-    let sb = test_toggle("sb", detected!("sb"));
+    let sb = dit && test_toggle("sb", detected!("sb")) && apple_core();
     (if crypto_ext { CRYPTO_EXT } else { 0 })
         | (if sha3 { SHA3 } else { 0 })
         | (if sve2 { SVE2 } else { 0 })
         | (if dit { DIT } else { 0 })
         | (if sb { SB } else { 0 })
+}
+
+/// Whether Apple made the CPU, which Linux also runs on.
+fn apple_core() -> bool {
+    cfg_if::cfg_if! {
+        if #[cfg(target_vendor = "apple")] {
+            true
+        } else if #[cfg(all(rind_std, any(target_os = "linux", target_os = "android")))] {
+            unsafe extern "C" {
+                safe fn getauxval(kind: core::ffi::c_ulong) -> core::ffi::c_ulong;
+            }
+            const AT_HWCAP: core::ffi::c_ulong = 16;
+            // The kernel answers a read of an ID register from user space.
+            const HWCAP_CPUID: core::ffi::c_ulong = 1 << 11;
+            const APPLE: u64 = 0x61;
+            if getauxval(AT_HWCAP) & HWCAP_CPUID == 0 {
+                return false;
+            }
+            let midr: u64;
+            // SAFETY: HWCAP_CPUID says user space may read MIDR_EL1.
+            unsafe {
+                core::arch::asm!("mrs {}, MIDR_EL1", out(reg) midr, options(nomem, nostack, preserves_flags));
+            }
+            midr >> 24 & 0xff == APPLE
+        } else {
+            false
+        }
+    }
 }
 
 // Set on every core whose OS reports it, which a hypervisor, Windows, or a
@@ -360,9 +389,9 @@ mod dit {
             unsafe { core::arch::asm!("msr DIT, #1") }
             // Arm requires no barrier after a PSTATE write, but Apple asks
             // for a speculation barrier after setting DIT, so that nothing
-            // after it runs speculatively without DIT. Every core with `sb`
-            // gets one, since Linux also runs on Apple's cores and naming them
-            // would take a model check.
+            // after it runs speculatively without DIT. `SB` is set only on
+            // Apple's cores, since `sb` doubles the time of a short AES-GCM
+            // seal on a Neoverse V3.
             if super::features() & super::SB != 0 {
                 // SAFETY: in this branch, we verified `sb` cpu feature is supported
                 unsafe { speculation_barrier() }
@@ -442,7 +471,21 @@ mod tests {
             cfg!(target_vendor = "apple") && available!("sha3")
         );
         assert_eq!(HaveSve2::check().is_some(), available!("sve2"));
-        assert_eq!(features() & SB != 0, available!("sb"));
+        assert_eq!(
+            features() & SB != 0,
+            available!("dit", "sb") && apple_core()
+        );
+    }
+
+    /// `apple_core` agrees with the implementer the kernel lists for each
+    /// core. An emulator may show the host's list instead, which has none.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[test]
+    fn names_apple_cores() {
+        let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+        for line in cpuinfo.lines().filter(|l| l.starts_with("CPU implementer")) {
+            assert_eq!(apple_core(), line.ends_with("0x61"), "{line}");
+        }
     }
 
     // CI runs the aarch64 suite on a CPU with the crypto extension, then
