@@ -36,6 +36,7 @@ def fileOf (m : Name) : String :=
   let path := "/".intercalate (m.components.map (·.toString (escape := false)))
   if [`VerifiedGarbage, `VgOwned, `RindIsa, `AvxIfma, `Cosim, `ArmPilot].contains m.getRoot then
     s!"proofs/verified-garbage/{path}.lean"
+  else if [`Sail, `Armv9, `Trial].contains m.getRoot then s!"proofs/sail-trial/{path}.lean"
   else if [`Curve25519Dalek, `ForHumans, `Proofs].contains m.getRoot then
     s!"proofs/curve25519-dalek/{path}.lean"
   else if m.getRoot == `EllipticCurve then s!"proofs/elliptic-curve/{path}.lean"
@@ -63,7 +64,7 @@ def parsePins (text : String) : Except String (Std.HashMap String (Array Pin)) :
       | [_, file, decl] =>
         if kind == "implemented_by" && !file.startsWith vgProof then
           throw s!"olean-audit: {decl} in {file} needs an equality theorem"
-        if kind == "init" && file != "proofs/Rind/HypothesisWitness.lean" then
+        if kind == "init" && !["proofs/Rind/HypothesisWitness.lean", "proofs/sail-trial/Trial/Attr.lean"].contains file then
           throw s!"olean-audit: {file} permits no initializer"
         if kind == "unsafe" && file.startsWith "proofs/Rind/" then
           throw s!"olean-audit: {file} permits no unsafe declaration"

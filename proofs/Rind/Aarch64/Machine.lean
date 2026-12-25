@@ -1,20 +1,20 @@
 module
-public import ArmPilot.Generated.Execute
-public import ArmPilot.Step
+public import Trial.Relation
 @[expose] public section
 
 /-!
 # Release code on Arm's machine
 
-**Trusted.** `Machine` and `step` are Arm's Sail model of one instruction. This
-file says what a linker makes of a routine's words, `Code.Loaded`, and what
-running them is, `Code.Runs`. It names no other model of an instruction.
+**Trusted.** `Machine` is the registers and memory of Arm's machine, and
+`Trial.OnSail` a run of it on what Sail prints of Arm's model. This file says
+what a linker makes of a routine's words, `Code.Loaded`, and what running them
+is, `Code.Runs`. It names no other model of an instruction.
 
 `admin/linked-words` checks `AddressWords` and the direct calls in a link of
 rind's own release build.
 -/
 
-open ArmPilot
+open ArmPilot Trial
 namespace rind.aarch64
 
 /-- The instruction word at each address, and the address of each symbol. -/
@@ -25,13 +25,10 @@ structure Image where
 /-- A machine and the image it fetches from. -/
 structure Running where
   image : Image
+  /-- Where the process may load from, and store to. -/
+  loads : BitVec 64 → Prop
+  stores : BitVec 64 → Prop
   cpu : Machine
-
-/-- From `a` the machine executes the words at exactly `pcs`, each at its own
-PC, and stops at `z`. -/
-def Image.Runs (im : Image) (a : Machine) : List (BitVec 64) → Machine → Prop
-  | [], z => z = a
-  | pc :: pcs, z => a.pc = pc ∧ ∃ w b, im.fetch pc = some w ∧ step execute w a = some b ∧ im.Runs b pcs z
 
 /-- Part of a routine, in address order. The linker fills in the last two. -/
 inductive Piece where
@@ -95,14 +92,14 @@ def exit (a : Machine) : BitVec 64 := if c.inline then a.pc + .ofNat 64 (4 * c.s
 
 /-- The machine's own run to that address. -/
 def Runs (s : Running) (pcs : List (BitVec 64)) (u : Running) : Prop :=
-  s.image.Runs s.cpu pcs u.cpu ∧ u.cpu.pc = c.exit s.cpu
+  OnSail s.image.fetch s.loads s.stores s.cpu pcs u.cpu ∧ u.cpu.pc = c.exit s.cpu
 
-/-- Runs from one address in one image, of machines that agree on `Pub`, fetch
+/-- Runs from one address in one process, of machines that agree on `Pub`, fetch
 the same PCs and access the same data addresses. -/
 def ConstantTime (Pre : Running → Prop) (Pub : Machine → Machine → Prop) : Prop :=
-  ∀ im a b, c.Loaded im a.pc → b.pc = a.pc → Pre ⟨im, a⟩ → Pre ⟨im, b⟩ → Pub a b →
-    ∃ pcs data x y, c.Runs ⟨im, a⟩ pcs ⟨im, x⟩ ∧ c.Runs ⟨im, b⟩ pcs ⟨im, y⟩ ∧
-      x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
+  ∀ (s : Running) b, c.Loaded s.image s.cpu.pc → b.pc = s.cpu.pc → Pre s → Pre { s with cpu := b } → Pub s.cpu b →
+    ∃ pcs data x y, c.Runs s pcs { s with cpu := x } ∧ c.Runs { s with cpu := b } pcs { s with cpu := y } ∧
+      x.trace = s.cpu.trace ++ data ∧ y.trace = b.trace ++ data
 
 end Code
 end rind.aarch64

@@ -55,10 +55,12 @@ OUT = (
 # instruction, and a transliteration of a standard or an upstream spec. Chosen
 # by name, from proofs/docs/layout.md; proofs/ledger/ is authoritative.
 LEAN_MODEL = re.compile(
-    # ArmPilot and Kraken both have Compare and Simd proofs.
-    r"^proofs/(?!verified-garbage/ArmPilot/|Rind/X86_64/Kraken/).*(Model|External|Dispatch|Compare|DigestAlgorithm|Simd|Avx512Vectors|Lanes512)\.lean$"
+    # ArmPilot, Kraken and the Sail trial all have proofs with such names.
+    r"^proofs/(?!verified-garbage/ArmPilot/|sail-trial/|Rind/X86_64/Kraken/).*(Model|External|Dispatch|Compare|DigestAlgorithm|Simd|Avx512Vectors|Lanes512)\.lean$"
     # Include the contracts for traces, frames, control flow and linked data.
     r"|^proofs/verified-garbage/ArmPilot/(Generated/.*|Address|EL0|Forward|Relation|Step|Scope|Trace|Frame|Branch|Layout|Link|Symbol|Tables)\.lean$"
+    # What Sail's own output of Arm's model rests on, by proofs/sail-trial/TRUST.md.
+    r"|^proofs/sail-trial/(Sail|Armv9/.*|Trial/Relation)\.lean$"
     # Closed linkage fixes the programs and layouts the per-family ABI rules may trust.
     r"|^proofs/Rind/(?:.*/)?(Aapcs64|Aapcs64Result|Abi|AssemblyAxiom|CallBuffers|CallDesc|CompareBridge|Leakage|Aarch64/Machine|X86_64/Kraken/(?:Block|Call)|(?:Aarch64|X86_64)/Release/\w+|Aarch64/VpaesKeyIs|MemoryBytes|SysV|.*Binding|.*Layout|.*Linked)\.lean$"
     r"|^proofs/Rind/(SymCrypt/|Portable/Keccak\.lean)"
@@ -80,7 +82,7 @@ AXIOM = re.compile(r"^\s*(private |protected )?axiom ", re.M)
 FORK = "thirdparty/s2n-bignum/"
 HOL_OWN = "HOL Light: rind-authored models and specs in its s2n-bignum fork"
 
-GEN = re.compile(r"generated source|[Gg]enerated by `?admin/")
+GEN = re.compile(r"generated source|[Gg]enerated by `?admin/|Written by proofs/sail-trial/trial")
 # rind's structured copies of aws-lc's AArch64 ChaCha20-Poly1305 and of its
 # x86_64 `poly_hash_ad_internal`, 8x square, and `bn_power5` and `bn_powerx5`
 # with their multiplications and postprocessing, which no importer writes:
@@ -191,7 +193,7 @@ def generated(f):
         return True
     if f.endswith(".s"):
         return not f.startswith(HAND_ASM)
-    if not (f.endswith(".rs") or f.startswith(("proofs/verified-garbage/ArmPilot/Generated/", "proofs/Rind/Aarch64/Release/", "proofs/Rind/X86_64/Release/"))):
+    if not (f.endswith(".rs") or f.startswith(("proofs/sail-trial/Armv9/", "proofs/verified-garbage/ArmPilot/Generated/", "proofs/Rind/Aarch64/Release/", "proofs/Rind/X86_64/Release/"))):
         return False
     head = (ROOT / f).read_text(errors="replace").split("\n", 8)[:8]
     return any(GEN.search(line) for line in head)

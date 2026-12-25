@@ -50,6 +50,7 @@ PINS = [
     ("pyca/verified-garbage", "copied code and the Lean ISA models its proofs rest on", "admin/import-vg", REV),
     ("sail-arm", "Armv9.4-A, translated from Arm ASL 2023-03", "admin/import-sail", REV),
     ("Sail", "Lean backend for the AArch64 pilot", "admin/sail-snapshot", REV),
+    ("Sail", "Lean backend for the trial against Arm's unedited model", "proofs/sail-trial/sail.nix", rf'^  rev = "{SHA}";$'),
     ("fiat-crypto", "the NIST curves' field arithmetic on armv7 and the portable backend", "admin/import-fiat", REV),
     ("mlkem-native", "aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's", "admin/import-mlkem-native", REV),
     (

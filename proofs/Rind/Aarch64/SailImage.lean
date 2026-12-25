@@ -94,7 +94,7 @@ theorem Layout.lifts (h : Layout im c p r) (ok : supportedCode c) : Lifts im c p
     refine ⟨Chain D (Fixed [q]), hd.chain (uniqueFixed _), ?_⟩
     intro s a n rel v pc total
     obtain ⟨t,b,xs,l,z,e,path,rb,sym,pz,data,obs,log⟩ := go s a n rel v pc total
-    refine ⟨_,_,_,_,_,e, .seq path (.word (pz ▸ fetch) (take z)),
+    refine ⟨_,_,_,_,_,e, .seq path (.word (pz ▸ fetch) (take z) (Bounds.quiet rfl)),
       ⟨⟨rb.gpr, rb.sp, rb.nzcv, rb.dit, rb.low, rb.mem⟩, rb.fp⟩, sym,
       by simp [target,pz,edge.dest], data, ?_, log.trace, log.x18⟩
     rw [pz]

@@ -11,13 +11,14 @@ after it. `SailCall` proves both. -/
 namespace ArmPilot.Routine
 open VG Rind.AArch64
 
-/-- From every machine related to `s` at the loaded function, the machine's
-own run returns to the entry link in a machine related to `u`, and x18, which
-RindIsa's states omit, is unchanged. The model trace stays unused: `SailCT`
-and `LoadedCode.paired` state leakage over the Sail runs. -/
+/-- From every machine related to `s` at the loaded function, whose process may
+use the memory that `s` lists, the machine's own run returns to the entry link
+in a machine related to `u`, and x18, which RindIsa's states omit, is unchanged.
+The model trace stays unused: `SailCT` and `LoadedCode.confined` state leakage
+over the Sail runs. -/
 def SailRun (c : Prog isa) (s : State) (_ : List Leak) (u : State) : Prop :=
-  ∀ {im : Image} {a : Machine}, LoadedCode im c a.pc → RindRelated s a → s.vg.syms = im.symbols →
-    ∃ pcs x, im.Runs a pcs x ∧ RindRelated u x ∧ x.pc = s.vg.gpr .x30 ∧ x.x 18 = a.x 18
+  ∀ {im : Image} {a : Machine}, LoadedCode im c a.pc → RindRelated s a → Admits im s →
+    ∃ pcs x, im.OnSail a pcs x ∧ RindRelated u x ∧ x.pc = s.vg.gpr .x30 ∧ x.x 18 = a.x 18
 
 /-- Machines at the loaded function related to entries with equal public
 parts run to their own entry links, fetching the same PCs and appending the
@@ -25,8 +26,8 @@ same data addresses. -/
 def SailCT (c : Prog isa) (Pre : State → Prop) (Pub : State → State → Prop) : Prop :=
   ∀ {im : Image} {a b : Machine} {s u : State}, LoadedCode im c a.pc → b.pc = a.pc →
     Pre s → Pre u → Pub s u → RindRelated s a → RindRelated u b →
-    s.vg.syms = im.symbols → u.vg.syms = im.symbols →
-    ∃ pcs data x y, im.Runs a pcs x ∧ im.Runs b pcs y ∧
+    Admits im s → Admits im u →
+    ∃ pcs data x y, im.OnSail a pcs x ∧ im.OnSail b pcs y ∧
       x.pc = s.vg.gpr .x30 ∧ y.pc = u.vg.gpr .x30 ∧
       x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
 
@@ -39,15 +40,15 @@ def blockExit (c : Prog isa) (p : Addr) : Option Addr :=
 rather than through a RET. -/
 def SailBlock (c : Prog isa) (s : State) (_ : List Leak) (u : State) : Prop :=
   ∀ {im : Image} {a : Machine}, LoadedCode im (inlineObject c) a.pc → RindRelated s a →
-    s.vg.syms = im.symbols →
-    ∃ pcs x, im.Runs a pcs x ∧ RindRelated u x ∧ blockExit c a.pc = some x.pc ∧ x.x 18 = a.x 18
+    Admits im s →
+    ∃ pcs x, im.OnSail a pcs x ∧ RindRelated u x ∧ blockExit c a.pc = some x.pc ∧ x.x 18 = a.x 18
 
 /-- As `SailCT`, for an inline block: both runs end at the block's exit. -/
 def SailBlockCT (c : Prog isa) (Pre : State → Prop) (Pub : State → State → Prop) : Prop :=
   ∀ {im : Image} {a b : Machine} {s u : State}, LoadedCode im (inlineObject c) a.pc → b.pc = a.pc →
     Pre s → Pre u → Pub s u → RindRelated s a → RindRelated u b →
-    s.vg.syms = im.symbols → u.vg.syms = im.symbols →
-    ∃ pcs data x y, im.Runs a pcs x ∧ im.Runs b pcs y ∧
+    Admits im s → Admits im u →
+    ∃ pcs data x y, im.OnSail a pcs x ∧ im.OnSail b pcs y ∧
       blockExit c a.pc = some x.pc ∧ blockExit c a.pc = some y.pc ∧
       x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
 

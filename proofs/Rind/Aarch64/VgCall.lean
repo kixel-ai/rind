@@ -53,10 +53,16 @@ def Tabled (ts : List (String × List (BitVec 64))) (stack : Nat) (a : State) : 
   ∀ t ∈ ts, (vgStatic t.2).At a.mem (a.syms t.1) ∧ (a.syms t.1).toNat + 8 * t.2.length ≤ 2 ^ 64 ∧
     ∀ w ∈ owned stack a, Region.Disjoint ⟨a.syms t.1, 8 * t.2.length⟩ w
 
+/-- The process may use a call's memory: what `a` lists, the stack and the tables. -/
+structure Granted (im : Image) (ts : List (String × List (BitVec 64))) (stack : Nat) (a : State) : Prop where
+  reads : ∀ p, InRegions a.rd p 1 → im.loads p
+  owned : ∀ p, InRegions (owned stack a) p 1 → im.loads p ∧ im.stores p
+  constants : ∀ t ∈ ts, ∀ p, InRegions [⟨im.symbols t.1, 8 * t.2.length⟩] p 1 → im.loads p
+
 /-- A contract of VG's `code`, on the Sail machine. -/
 def VgRuns (code : Prog isa) (stack : Nat) (pre : State → Prop) (post : State → State → Prop) : Prop :=
   ∀ (s : Running) (a : State), LoadedVg s.image code s.cpu.pc → Related a s.cpu → a.syms = s.image.symbols →
-    a.sp.toNat % 16 = 0 → Tabled (vgTables code) stack a → pre a →
+    a.sp.toNat % 16 = 0 → Tabled (vgTables code) stack a → Granted s.image (vgTables code) stack a → pre a →
     ∃ u b, VgRun code s [] u ∧ Related b u.cpu ∧ post a b ∧
       Preserves (fun p => InRegions (owned stack a) p 1) s.cpu u.cpu
 
@@ -80,8 +86,24 @@ theorem VgRuns.spec {rust : Aeneas.Std.Result α} {code : Prog isa} {d : Operand
     (refMuts d.args (Machine.gpr s.cpu))
   have entered : Entered statics d a :=
     ⟨hs.toPassed, rfl, rfl, hs.room, hs.whole, fun t ht => hs.static t (List.mem_append_left _ ht)⟩
+  have table {t : String × List (BitVec 64)} (ht : t ∈ statics ++ vgTables code) {p : Addr}
+      (has : (⟨s.image.symbols t.1, 8 * t.2.length⟩ : Region).Contains p 1) : s.image.loads p :=
+    hs.loads p ⟨_, List.mem_append_right _ (List.mem_map_of_mem ht), has⟩
+  have granted : Granted s.image (vgTables code) d.stack a := {
+    reads p hp := by
+      obtain ⟨r, mem, has⟩ := hp
+      rcases List.mem_append.mp mem with mem | mem
+      · exact hs.loads p ⟨r, List.mem_append_left _ (List.mem_append_right _ mem), has⟩
+      · obtain ⟨t, ht, rfl⟩ := List.mem_map.mp mem
+        exact table (List.mem_append_left _ ht) has
+    owned p hp :=
+      ⟨hs.loads p (hp.imp fun _ h => ⟨List.mem_append_left _ (List.mem_append_left _ h.1), h.2⟩), hs.stores p hp⟩
+    constants t ht p hp := by
+      obtain ⟨r, mem, has⟩ := hp
+      obtain rfl := List.mem_singleton.mp mem
+      exact table (List.mem_append_right _ ht) has }
   obtain ⟨u, b, ran, related, post, frame⟩ := run s a hs.toLoadedVg (describe_related ..) rfl hs.aligned
-    (fun t ht => hs.static t (List.mem_append_right _ ht)) (enter a entered)
+    (fun t ht => hs.static t (List.mem_append_right _ ht)) granted (enter a entered)
   refine ⟨[], u, ran, frame, ?_⟩
   rintro r ⟨out, returned, rfl⟩
   exact ⟨a, b, out, entered, post, by rw [← related.mem]; exact returned, by rw [← related.gpr]; rfl⟩

@@ -66,8 +66,8 @@ variable {im : Image} {c : Prog isa} {p r : Addr}
 /-- Every successful model run from `p` reaches `r` in Sail. The fetched
 PCs and data addresses are decoded from the model trace alone. -/
 def Lifted (im : Image) (c : Prog isa) (p r : Addr) : Prop :=
-  ∃ D, UniqueTrace D ∧ ∀ {s a t b}, Exec isa c s t b → RindRelated s a → s.vg.syms = im.symbols →
-    a.pc = p → ∃ pcs data z, SailExec im a pcs z ∧ RindRelated b z ∧ z.pc = r ∧ D t pcs data ∧ Logged a z data
+  ∃ D, UniqueTrace D ∧ ∀ {s a t b}, Exec isa c s t b → RindRelated s a → Admits im s →
+    a.pc = p → ∃ pcs data z, Confined im a pcs z ∧ RindRelated b z ∧ z.pc = r ∧ D t pcs data ∧ Logged a z data
 
 theorem Lifts.lifted (h : Lifts im c p r) (flat : callFree c) : Lifted im c p r := by
   obtain ⟨D, hd, go⟩ := h
@@ -89,8 +89,8 @@ theorem Layout.lifted (h : Layout im c p r) (ok : supportedCode c) (flat : callF
 same data addresses, whatever their registers and memory. -/
 theorem Lifted.same (h : Lifted im c p r) {s u a b t s' u'} (e : Exec isa c s t s')
     (e' : Exec isa c u t u') (rel : RindRelated s a) (rel' : RindRelated u b)
-    (sym : s.vg.syms = im.symbols) (sym' : u.vg.syms = im.symbols) (pc : a.pc = p) (pc' : b.pc = p) :
-    ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧ RindRelated s' x ∧ RindRelated u' y ∧
+    (sym : Admits im s) (sym' : Admits im u) (pc : a.pc = p) (pc' : b.pc = p) :
+    ∃ pcs data x y, Confined im a pcs x ∧ Confined im b pcs y ∧ RindRelated s' x ∧ RindRelated u' y ∧
       x.pc = r ∧ y.pc = r ∧ Logged a x data ∧ Logged b y data := by
   obtain ⟨_, unique, go⟩ := h
   obtain ⟨l, d, x, path, rx, px, obs, log⟩ := go e rel sym pc
@@ -103,9 +103,9 @@ same PCs and append the same data addresses on their way to `r`. -/
 def LiftedConstant (im : Image) (c : Prog isa) (p r : Addr) (Pre : State → Prop)
     (Pub : State → State → Prop) : Prop :=
   ∀ {s u a b s' u' t t'}, Pre s → Pre u → Pub s u → Exec isa c s t s' → Exec isa c u t' u' →
-    RindRelated s a → RindRelated u b → s.vg.syms = im.symbols → u.vg.syms = im.symbols →
+    RindRelated s a → RindRelated u b → Admits im s → Admits im u →
     a.pc = p → b.pc = p →
-    ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧ RindRelated s' x ∧ RindRelated u' y ∧
+    ∃ pcs data x y, Confined im a pcs x ∧ Confined im b pcs y ∧ RindRelated s' x ∧ RindRelated u' y ∧
       x.pc = r ∧ y.pc = r ∧ Logged a x data ∧ Logged b y data
 
 def PreservesX30 (c : Prog isa) (Pre : State → Prop) : Prop :=
@@ -122,8 +122,8 @@ theorem Lifted.constant {Pre : State → Prop} {Pub : State → State → Prop} 
 link, using a checked model preservation theorem. -/
 def Returned (im : Image) (c : Prog isa) (p : Addr) (Pre : State → Prop) : Prop :=
   ∃ D, UniqueTrace D ∧ ∀ {s a t b}, Pre s → Exec isa c s t b →
-    RindRelated s a → s.vg.syms = im.symbols → a.pc = p →
-    ∃ pcs data z, SailExec im a pcs z ∧ RindRelated b z ∧ z.pc = a.x 30 ∧ D t pcs data ∧
+    RindRelated s a → Admits im s → a.pc = p →
+    ∃ pcs data z, Confined im a pcs z ∧ RindRelated b z ∧ z.pc = a.x 30 ∧ D t pcs data ∧
       Logged a z data
 
 theorem Lifted.returned {Pre : State → Prop} (h : Lifted im c p r) (preserve : PreservesX30 c Pre)
@@ -136,7 +136,7 @@ theorem Lifted.returned {Pre : State → Prop} (h : Lifted im c p r) (preserve :
   obtain ⟨pcs, data, z, path, rb, pz, obs, log⟩ := go e rel sym pc
   have valid : isa.ret s b = some b := by simp [isa, AArch64.ret, link]
   obtain ⟨m, stepOk, rm, ef⟩ := rind_returns s b b z rb valid
-  refine ⟨_, data, m, .seq path (.word (pz ▸ ret) stepOk), rm, ef.pc.trans (rel.gpr .x30).symm, ?_,
+  refine ⟨_, data, m, .seq path (.word (pz ▸ ret) stepOk (Bounds.quiet (by simpa using ef.trace))), rm, ef.pc.trans (rel.gpr .x30).symm, ?_,
     by simpa [log.trace] using ef.trace, ef.x18.trans log.x18⟩
   rw [pz]
   simpa using (Chain.join (E := Fixed [r]) obs (u := []) (k := [r]) (y := []) ⟨rfl, rfl, rfl⟩)
@@ -146,9 +146,9 @@ preservation theorem on the two preconditioned runs. -/
 def ReturnedConstant (im : Image) (c : Prog isa) (p : Addr) (Pre : State → Prop)
     (Pub : State → State → Prop) : Prop :=
   ∀ {s u a b s' u' t t'}, Pre s → Pre u → Pub s u → Exec isa c s t s' → Exec isa c u t' u' →
-    RindRelated s a → RindRelated u b → s.vg.syms = im.symbols → u.vg.syms = im.symbols →
+    RindRelated s a → RindRelated u b → Admits im s → Admits im u →
     a.pc = p → b.pc = p →
-    ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧ RindRelated s' x ∧ RindRelated u' y ∧
+    ∃ pcs data x y, Confined im a pcs x ∧ Confined im b pcs y ∧ RindRelated s' x ∧ RindRelated u' y ∧
       x.pc = a.x 30 ∧ y.pc = b.x 30 ∧ Logged a x data ∧ Logged b y data
 
 theorem Returned.constant {Pre : State → Prop} {Pub : State → State → Prop}

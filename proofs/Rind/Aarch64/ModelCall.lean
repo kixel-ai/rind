@@ -67,11 +67,18 @@ def CallDesc.sailBlockUsize (rust : Result Usize) (code : Prog I) (reg : Reg) (d
     SailBlockCall Usize :=
   ⟨rust, code, Entry d, Frame d, fun _ u r => r.val = 0 ↔ u.vg.gpr reg = 0⟩
 
+/-- The process may use the call's memory. -/
+structure Allowed (s : Running) : Prop where
+  loads : ∀ p, InRegions (refs d.args (s.cpu.x ·.index) ++ refs d.tables s.image.symbols ++
+    d.owned (s.cpu.x ·.index) s.cpu.sp) p 1 → s.image.loads p
+  stores : ∀ p, InRegions (d.owned (s.cpu.x ·.index) s.cpu.sp) p 1 → s.image.stores p
+
 /-- `CallDesc.sail` for a proof about the machine itself, with no RindIsa program or state. -/
 def CallDesc.words (rust : Result α) (code : Object) (d : CallDesc α) : MachineCall α where
   rust := rust
   code := code
-  entry s := LoadedCode s.image code s.cpu.pc ∧ Held d (s.cpu.x ·.index) s.cpu.sp s.cpu.mem s.image.symbols
+  entry s := LoadedCode s.image code s.cpu.pc ∧ Held d (s.cpu.x ·.index) s.cpu.sp s.cpu.mem s.image.symbols ∧
+    Allowed d s
   frame s u := Preserves (fun x => InRegions (d.owned (s.cpu.x ·.index) s.cpu.sp) x 1) s.cpu u.cpu
   output s u := d.Returned (s.cpu.x ·.index) u.cpu.mem
 

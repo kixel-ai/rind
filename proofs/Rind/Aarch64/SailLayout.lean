@@ -2,9 +2,11 @@ module
 public import ArmPilot.Address
 public import ArmPilot.Forward
 public import ArmPilot.Generated.Execute
+public import Trial.Relation
 
-/-! Loaded code and the Sail machine's own run over it, without the lifts
-that relate those runs to the models. -/
+/-! Loaded code and the machine's own run over it, without the lifts that relate
+those runs to the models. `Image.Runs` runs `ArmPilot`'s slice of Arm's model,
+and `Image.OnSail` Sail's output of the whole of it. -/
 
 @[expose] public section
 namespace ArmPilot.Routine
@@ -14,10 +16,20 @@ open VG Rind.AArch64
 structure Image where
   symbols : String → Addr
   fetch : Addr → Option (BitVec 32)
+  /-- Where the process may load from, and store to. -/
+  loads : Addr → Prop
+  stores : Addr → Prop
   veneerAt : Addr → Option Addr
   ip0 : Machine → Addr
   ip1 : Machine → Addr
   nzcv : Machine → BitVec 4
+
+/-- What a state says of the image it runs in: symbols are where the image has them,
+and the process may use all the memory that the state lists. -/
+structure Admits (im : Image) (s : State) : Prop where
+  syms : s.vg.syms = im.symbols
+  loads : ∀ p, InRegions (s.vg.rd ++ s.vg.wr) p 1 → im.loads p
+  stores : ∀ p, InRegions s.vg.wr p 1 → im.stores p
 
 /-- Word offsets relative to the function entry, with wrapping PC arithmetic. -/
 def wordPc (p : Addr) : Nat → Addr
@@ -76,5 +88,9 @@ def Image.run (im : Image) : Nat → Machine → Option (List Addr × Machine)
 /-- The machine's own run from `a` fetches exactly `pcs` and stops at `z`. -/
 def Image.Runs (im : Image) (a : Machine) (pcs : List Addr) (z : Machine) : Prop :=
   im.run pcs.length a = some (pcs, z)
+
+/-- The same run on Sail's output, in any process that may use the memory `im` names. -/
+def Image.OnSail (im : Image) (a : Machine) (pcs : List Addr) (z : Machine) : Prop :=
+  Trial.OnSail im.fetch im.loads im.stores a pcs z
 
 end ArmPilot.Routine

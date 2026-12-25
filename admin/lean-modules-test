@@ -477,6 +477,8 @@ eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)"; ec
         "proofs/Rind/Subdir/Missing.lean": "import Lean\n",
         "proofs/Rind/CommentOnly.lean": "/- module\n",
         "proofs/Rind/Qualified.lean": "module.foo\n",
+        "proofs/sail-trial/Armv9/Missing.lean": "import Lean\n",
+        "proofs/sail-trial/Trial/Forms/Missing.lean": "import Lean\n",
         "proofs/verified-garbage/ArmPilot/Missing.lean": "import Lean\n",
         "proofs/verified-garbage/RindIsa/Prefix.lean": "module₁\n",
         "proofs/verified-garbage/VgOwned/Artifacts/Rsa/Missing.lean": "import Lean\n",

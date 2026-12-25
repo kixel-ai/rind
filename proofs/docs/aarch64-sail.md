@@ -11,7 +11,10 @@ on it earns at most a ? until
 - `ArmPilot` is proven equal to Sail's output on that library, and
 - the edits made before that output are accounted for.
 
-It checks single instructions in the EL0 projection of that translation. The [scope](../verified-garbage/ArmPilot/Scope.lean)
+[Sail's own output](#sails-own-output) proves the second and accounts for the third, and rind's
+calling rules rest on it instead.
+
+`ArmPilot` checks single instructions in the EL0 projection of that translation. The [scope](../verified-garbage/ArmPilot/Scope.lean)
 defines the same forms and operand restrictions the inventory checks.
 For each ordinary legal instance, the encoder emits a natural number equal to the
 unsigned value of one 32-bit word. Given related states and a successful
@@ -223,8 +226,8 @@ witness for general images.
 target to be the callee's symbol. `SailExec.run` shows that every Sail
 execution there is the machine's own run (`Image.run` in `SailLayout.lean`): each step executes
 the word fetched at the current PC, and the run is a function of its start
-and the loaded words. `Paired im.Runs` states a paired lift for those runs.
-`LoadedCode.paired` concludes it from `LoadedCode` alone, since a call-free
+and the loaded words. `Paired im.OnSail` states a paired lift for those runs on
+[Sail's own output](#sails-own-output). `LoadedCode.confined` leads to it from `LoadedCode` alone, since a call-free
 function needs no call resolution. The VPAES schedule
 core, key setup, both modes, empty calls and one-block wrappers conclude it
 from `LoadedCalls`, which holds the function and each one it reaches at its
@@ -376,7 +379,7 @@ active lanes. Only their low 128 bits enter the refinement.
 Every row of the AArch64 inventory is marked `sail`.
 [SailCall.lean](../Rind/Aarch64/SailCall.lean) turns a terminating RindIsa run
 of any placed, call-free function into the machine's own Sail run through RET
-(`LoadedCode.paired`). `SailRun` in
+(`LoadedCode.confined`). `SailRun` in
 [SailCallLayout.lean](../Rind/Aarch64/SailCallLayout.lean) is the relation a
 routine's theorem states instead of RindIsa's `Exec`. `sailContract` derives a
 routine's result over it, and its leakage over paired runs, from the model's
@@ -386,6 +389,33 @@ correctness and constant-time theorems. An inline block has no RET, so
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
 AArch64 routine it binds. The generated `ct_compare_bytes` axiom comes from these
 runs. `#check_spec_boundary` refuses a calling rule over them.
+
+### Sail's own output
+
+[`sail-trial`](../sail-trial/README.md) holds what the slice's 175 forms reach of the
+Lean that Sail prints for Arm's whole model, and proves that a run of the slice is one
+of that text (`Trial.onSail`). `Trial.OnSail` is such a run, and `Code.Runs`, which every
+calling rule but `vgpbkdf2` reads, is built on it. [TRUST.md](../sail-trial/TRUST.md) lists
+what it asks a reader to believe. None of that is signed yet.
+
+`OnSail` names the addresses the process may load from and store to, and says nothing of a
+run that leaves them. So a routine's proof must show that it stays in the call's memory:
+
+- `Running` in [Machine.lean](../Rind/Aarch64/Machine.lean) has those addresses, and `Entry`
+  grants the call's stack, buffers and statics and no more.
+  [Aapcs64Bounds.lean](../Rind/Aarch64/Aapcs64Bounds.lean) proves that a proof for every such
+  entry has a run that touches nothing else.
+- [SailBounds.lean](../Rind/Aarch64/SailBounds.lean) proves that a step which RindIsa's or VG's
+  model allows stays in the regions its state lists. `Admits` in
+  [SailLayout.lean](../Rind/Aarch64/SailLayout.lean) says that the process may use those,
+  and `Confined` in [Sail.lean](../Rind/Aarch64/Sail.lean) carries it along a run.
+- [Sha1Bounds.lean](../Rind/Aarch64/Sha1Bounds.lean) proves it of the two SHA-1 routines,
+  whose proofs use neither model, from the addresses their contracts list.
+
+`OnSail` also says nothing of code at 2^55 or above. So
+[CallBoundary.lean](../Rind/Aarch64/CallBoundary.lean) asks each rule for an entry state
+whose code and return address lie below. [Drops](release-rust.md#drops-proven-from-machine-code)
+still rest on the slice.
 
 ### Calls over release words
 
@@ -397,8 +427,7 @@ register, or `CallDesc.callWith`. Its trusted statement is:
   writes from the Rust;
 - the release build's words, as data, in `Rind/Aarch64/Release/`;
 - [Machine.lean](../Rind/Aarch64/Machine.lean), what a linker makes of those words
-  and what running them is on our Lean model, generated from Sail's Arm
-  specification;
+  and what running them is on [Sail's own output](#sails-own-output) of Arm's model;
 - [Aapcs64.lean](../Rind/Aarch64/Aapcs64.lean), what holds at entry, what the code
   must keep and how Rust reads the result, over the arguments and buffers of
   [CallDesc.lean](../Rind/CallDesc.lean) and [CallBuffers.lean](../Rind/CallBuffers.lean);

@@ -24,13 +24,13 @@ variable {im : Image} {tables : Tables} {p q r : Addr} {i : Instr} {is : List In
 /-- Decode the original address count, then relocate table offsets. -/
 def Word (im : Image) (tables : Tables) (i : Instr) (p q : Addr) : Prop :=
   ∃ D, UniqueTrace D ∧ ∀ s a b, Related s a → Valid im tables s 0 → a.pc = p → exec i s = some b →
-    ∃ pcs z, SailExec im a pcs z ∧ Related b z ∧ z.pc = q ∧
+    ∃ pcs z, Confined im a pcs z ∧ Related b z ∧ z.pc = q ∧
       ∃ data, D ((addrs i s).map Leak.addr) pcs data ∧ Logs a z data
 
 private theorem single (fetch : At im p i) (relocate : Addr → Addr)
     (refineWord : ∃ w : BitVec 32, i.encode = some [w.toNat] ∧
       ∀ s a b, Related s a → Valid im tables s 0 → exec i s = some b →
-        ∃ z, step execute w a = some z ∧ After b a z ((addrs i s).map relocate)) :
+        ∃ z, step execute w a = some z ∧ After b a z ((addrs i s).map relocate) ∧ Trial.Stays im.loads im.stores w a z) :
     Word im tables i p (p + 4) := by
   obtain ⟨w, enc, go⟩ := refineWord
   obtain ⟨n, size⟩ := count i
@@ -39,8 +39,8 @@ private theorem single (fetch : At im p i) (relocate : Addr → Addr)
     obtain ⟨rfl, rfl, rest⟩ := uniqueWord _ _ _ x y h
     exact ⟨rfl, rfl, rest⟩
   intro s a b rel v pc ok
-  obtain ⟨z, stepOk, ef⟩ := go s a b rel v ok
-  exact ⟨_, z, .word (pc ▸ fetch.fetch enc) stepOk, ef.toRelated, by rw [ef.pc, pc],
+  obtain ⟨z, stepOk, ef, stays⟩ := go s a b rel v ok
+  exact ⟨_, z, .word (pc ▸ fetch.fetch enc) stepOk stays, ef.toRelated, by rw [ef.pc, pc],
     _, ⟨_, ⟨_, size s, rfl, by rw [pc], rfl⟩, rfl⟩, ef.logs⟩
 
 theorem Word.ordinary (fetch : At im p i) (hc : covered i) (hl : Legal i) :
@@ -50,15 +50,28 @@ theorem Word.ordinary (fetch : At im p i) (hc : covered i) (hl : Legal i) :
   intro s a b rel v ok
   have ready : Ready (.vg i) a := by
     cases i <;> first | trivial | rw [Ready, rel.sp, v.aligned]
-  simpa using go s a b rel ready ok
+  obtain ⟨z, stepOk, ef⟩ := go s a b rel ready ok
+  have known : Bounds.Known (.vg i) ∧ Bounds.table (.vg i) = none :=
+    ⟨.inl ⟨hc, hl⟩, by cases i <;> first | rfl | cases hc⟩
+  have stays := Bounds.stays (s := ⟨s, 0⟩) (t := ⟨b, 0⟩) known.1 known.2 enc
+    (by simp only [Rind.AArch64.exec, ok, Option.map_some]) ef.trace
+  exact ⟨z, stepOk, by simpa using ef, stays.mono
+    (fun p h => by
+      obtain ⟨r, mem, has⟩ := h
+      rcases List.mem_append.mp mem with mem | mem
+      · exact v.reads p ⟨r, mem, has⟩
+      · exact (v.owned p ⟨r, List.mem_append_left _ mem, has⟩).1)
+    fun p h => (v.owned p (h.imp fun _ h => ⟨List.mem_append_left _ h.1, h.2⟩)).2⟩
 
 theorem Word.table {name ws} (fetch : At im p i) (present : tables name ws)
-    (ref : TableRefines i name ws) : Word im tables i p (p + 4) := by
+    (legal : Legal i) (named : Bounds.table (.vg i) = some (name, ws)) (ref : TableRefines i name ws) : Word im tables i p (p + 4) := by
   obtain ⟨w, enc, go⟩ := ref
   refine single fetch (im.symbols name + ·) ⟨w, enc, ?_⟩
   intro s a b rel v ok
-  rw [← v.symbols]
-  exact go s a b rel (v.immutable s.mem (.refl _ _) name ws present) ok
+  obtain ⟨z, stepOk, ef⟩ := go s a b rel (v.immutable s.mem (.refl _ _) name ws present) ok
+  refine ⟨z, stepOk, by rw [← v.symbols]; exact ef, (Bounds.table_stays legal named enc ok ef.trace).mono ?_ fun _ h => h⟩
+  rw [v.symbols]
+  exact v.constants name ws present
 
 theorem Word.symbol {w w' : BitVec 32} (d : Reg) (name : String)
     (words : AddressWords d p (im.symbols name) w w')
@@ -69,7 +82,8 @@ theorem Word.symbol {w w' : BitVec 32} (d : Reg) (name : String)
   obtain ⟨m, z, first, mid, second, ef⟩ :=
     ArmPilot.symbol d name s b a rel ok (by rw [pc, v.symbols]; exact words)
   have next : m.pc = p + 4 := by rw [mid, pc]
-  exact ⟨_, z, .seq (.word (pc ▸ hi) first) (.word (next ▸ lo) second), ef.toRelated,
+  have quiet : Trial.Stays im.loads im.stores w a m ∧ Trial.Stays im.loads im.stores w' m z := Bounds.address_quiet (by rw [pc]; exact words) first (c := z) (by simpa [addrs] using ef.trace)
+  exact ⟨_, z, .seq (.word (pc ▸ hi) first quiet.1) (.word (next ▸ lo) second quiet.2), ef.toRelated,
     by rw [ef.pc, pc], [], ⟨rfl, by rw [pc, next]; rfl, rfl⟩, ef.logs⟩
 
 /-- Any run of NOPs implements the silent step, as for `Placed.align`. -/

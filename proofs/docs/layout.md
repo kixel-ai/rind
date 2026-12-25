@@ -31,6 +31,8 @@
   See also `verified-garbage/RindIsa/`, rind's extension of them and its programs,
   with `rind-asm`; and `verified-garbage/Cosim/`, the cosimulation of both,
   which [verified-garbage's models](vg.md#verified-garbages-models) describes.
+- `sail-trial/`: [Sail's own output of Arm's model](aarch64-sail.md#sails-own-output), which
+  the aarch64 calling rules rest on, and the proof that `ArmPilot` agrees with it.
 - `curve25519-dalek/`: BAIF's translation, specs and proofs, which
   [curve25519-dalek's proofs](curve25519-dalek.md#curve25519-daleks-proofs) describes.
 - `Rind/<Arch>/{Types,Funs}.lean`: Aeneas's translation, which `admin/prove`
@@ -80,7 +82,7 @@
   with `Rind/X86_64/SysV.lean` and `Rind/Aarch64/Aapcs64.lean`, the trusted rules
   each target adds, `Rind/Aarch64/Aapcs64Result.lean`, what a returned integer, a
   dropped buffer or a repeated pointer adds, `Rind/Aarch64/Machine.lean`, what
-  running release code on our Lean model of Arm's specification is,
+  running release code on Sail's own output of Arm's model is,
   `Rind/Aarch64/Release/`, that code's words, and
   `Rind/Aarch64/VgCallLayout.lean`, the trusted rule for VG's
   aarch64 PBKDF2; `Rind/CallLayout.lean`, the size facts a description needs;

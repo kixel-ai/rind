@@ -105,6 +105,13 @@ theorem AddressWords.run {d : Reg} {p : VG.Addr} {hi lo : BitVec 32} (a : Machin
     rw [adr, fits, show a.pc + 4 + (p - (a.pc + 4)) = p by bv_omega, eight]
     rfl
 
+/-- The first word logs no access. -/
+theorem AddressWords.silent {d : Reg} {p : VG.Addr} {hi lo : BitVec 32} {a b : Machine}
+    (w : AddressWords d a.pc p hi lo) (first : step execute hi a = some b) : b.trace = a.trace := by
+  cases w with
+  | relocated fits => rw [adrp d a p fits] at first; cases first; rfl
+  | relaxed fits => rw [(nop a).2] at first; cases first; rfl
+
 private theorem written {d : Reg} {p : VG.Addr} {s : State} {a : Machine} (h : Related s a) :
     VGEffects (s.write .x d p) a { a.writeX d.index p with pc := a.pc + 8 } [] (a.pc + 8) := by
   have r := h.write .x d p

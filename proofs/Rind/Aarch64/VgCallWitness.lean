@@ -211,15 +211,31 @@ def withTables (d : Operands Reg β) (ts : List (String × List (BitVec 64))) (d
     omega
   onto m g := (d.onto m (g ∘ .inr)).imp fun _ eq => eq.trans (congrArg (contents m) (tabled_refMuts d.args g).symm)
 
+/-- `passed_near`, with 0 in a register that holds no argument. -/
+theorem passed_free {R : Type} [DecidableEq R] (d : Operands R β) {q : R} (free : ∀ a ∈ d.args, a.1 ≠ q) :
+    ∃ g m, d.Passed g (BitVec.ofNat 64 d.stack) m ∧ (∀ l r, d.args = l ++ r → ∀ t ∈ refs l g ++ refMuts l g,
+      t.base.toNat + t.len ≤ d.stack + (l.map (·.2.room)).sum) ∧ g q = 0 := by
+  obtain ⟨g, m, passed, near⟩ := d.passed_near
+  have same : ∀ a ∈ d.args, Function.update g q 0 a.1 = g a.1 := fun a ha => Function.update_of_ne (free a ha) ..
+  have own (sp) : d.owned (Function.update g q 0) sp = d.owned g sp := congrArg (_ :: ·) (refMuts_congr same)
+  refine ⟨Function.update g q 0, m, ⟨fun a ha => by rw [same a ha]; exact passed.args a ha, own _ ▸ passed.owned, ?_⟩,
+    fun l r eq => ?_, Function.update_self ..⟩
+  · rw [refs_congr same, own]
+    exact passed.shared
+  · have same : ∀ a ∈ l, Function.update g q 0 a.1 = g a.1 := fun a ha => same a (eq ▸ List.mem_append_left _ ha)
+    rw [refs_congr same, refMuts_congr same]
+    exact near l r eq
+
 variable {rust : Aeneas.Std.Result α} {code : Prog isa} {d : Operands Reg β} {value : β → BitVec 64 → α}
   {statics : List (String × List (BitVec 64))} {stack : Nat}
 
 /-- Some machine can enter the call, if its program and tables link and memory
-has 32 MiB for the tables and the stack beside the buffers. -/
+has 32 MiB for the tables and the stack beside the buffers. Its code and its
+link are below 2^55, so that `VgRun` says something of it. -/
 theorem vgCall_entry (ready : vgReady code stack) (links : vgLinks code statics) (one : OneBody code)
     (aligned : d.stack % 16 = 0) (small : d.stack ≤ 2 ^ 24)
-    (room : (d.args.map (·.2.room)).sum ≤ 2 ^ 64 - 2 ^ 25) :
-    ∃ s, (vgCall rust code d value statics).entry s := by
+    (room : (d.args.map (·.2.room)).sum ≤ 2 ^ 64 - 2 ^ 25) (free : ∀ a ∈ d.args, a.1 ≠ .x30) :
+    ∃ s, (vgCall rust code d value statics).entry s ∧ Represents.state (run := VgRun) code s := by
   simp only [vgReady, placeable, vgLinks, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, bne_iff_ne,
     beq_iff_eq] at ready links
   obtain ⟨⟨⟨fn, fns⟩, _⟩, _⟩ := ready
@@ -232,7 +248,10 @@ theorem vgCall_entry (ready : vgReady code stack) (links : vgLinks code statics)
     rw [show (t.2.flatMap BitVec.toLEBytes).length = 8 * t.2.length from le_length (k := 8) t.2]
   have distinct : (ts.map (·.1)).Nodup := def' ▸ named_nodup _
   let e := withTables d ts distinct (by rw [rooms]; omega)
-  obtain ⟨g, m, passed, near⟩ := e.passed_near
+  obtain ⟨g, m, passed, near, link⟩ := passed_free e (q := .inr .x30) fun a ha => by
+    rcases List.mem_append.mp ha with ha | ha <;> obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
+    · exact nofun
+    · exact fun eq => free b hb (Sum.inr.inj eq)
   have whole : ∀ r ∈ refs e.args g ++ refMuts e.args g, r.base.toNat + r.len ≤ 2 ^ 64 := fun r hr =>
     (near _ [] (List.append_nil _).symm r hr).trans e.fits.2
   have mem : ∀ t ∈ ts, (Sum.inl t.1, vgStatic t.2) ∈ e.args := fun t ht =>
@@ -289,10 +308,13 @@ theorem vgCall_entry (ready : vgReady code stack) (links : vgLinks code statics)
     rw [show e.args = tabled ts d.args from rfl, tabled_refs]
     exact List.mem_append_right _ hr
   have top : (BitVec.ofNat 64 d.stack).toNat = d.stack := Nat.mod_eq_of_lt d.fits.1
-  refine ⟨a, ⟨⟨linked_code fits (k := 0) rfl, fun x hx => ?_⟩, ?_, ?_, ?_, ?_, ?_⟩⟩
-  · obtain ⟨j, eq, at'⟩ := links_symbol (tables := tables) hx (callees x hx).2 one
+  have loaded : LoadedVg a.image code a.cpu.pc := by
+    refine ⟨linked_code fits (k := 0) rfl, fun x hx => ?_⟩
+    obtain ⟨j, eq, at'⟩ := links_symbol (tables := tables) hx (callees x hx).2 one
     rw [show a.image.symbols x.1 = _ from eq]
     exact linked_code fits at'
+  refine ⟨a, ⟨loaded, ?_, ?_, ?_, ?_, ?_, fun _ _ => trivial, fun _ _ => trivial⟩, loaded, linked_low fits, by
+    rw [show a.cpu.x 30 = _ from related.gpr .x30, show s.vg.gpr .x30 = 0 from link]; decide⟩
   · rw [gpr, sp, mem']
     refine ⟨fun b hb => passed.args (.inr b.1, b.2) (List.mem_append_right _ (List.mem_map.mpr ⟨b, hb, rfl⟩)),
       owned ▸ passed.owned, fun r hr => owned ▸ passed.shared r (refs' r hr)⟩
@@ -311,8 +333,9 @@ theorem vgCall_entry (ready : vgReady code stack) (links : vgLinks code statics)
 /-- That machine is loaded with the program, and every exit reads back as some result. -/
 theorem vgCall_possible (ready : vgReady code stack) (links : vgLinks code statics) (one : OneBody code)
     (aligned : d.stack % 16 = 0) (small : d.stack ≤ 2 ^ 24)
-    (room : (d.args.map (·.2.room)).sum ≤ 2 ^ 64 - 2 ^ 25) : Possible (vgCall rust code d value statics) :=
-  ⟨(vgCall_entry ready links one aligned small room).imp fun _ s => ⟨s, s.toLoadedVg⟩, fun s u _ _ =>
+    (room : (d.args.map (·.2.room)).sum ≤ 2 ^ 64 - 2 ^ 25) (free : ∀ a ∈ d.args, a.1 ≠ .x30) :
+    Possible (vgCall rust code d value statics) :=
+  ⟨vgCall_entry ready links one aligned small room free, fun s u _ _ =>
     let ⟨b, h⟩ := d.onto u.cpu.mem (Machine.gpr s.cpu)
     ⟨_, b, h, rfl⟩⟩
 

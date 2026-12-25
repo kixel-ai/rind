@@ -283,6 +283,8 @@ def release (code : ByteArray) : Image where
       some (readLE (fun p => BitVec.ofNat 8 code[p.toNat]!.toNat) pc 4)
     else none
   symbols := fun _ => 0
+  loads := fun _ => True
+  stores := fun _ => True
   veneerAt := fun _ => none
   ip0 := fun s => s.x 16
   ip1 := fun s => s.x 17

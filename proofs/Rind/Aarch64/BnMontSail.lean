@@ -28,9 +28,9 @@ variable {im : Image} {p : Addr} {a b : Machine} {s s' : State}
 theorem Loaded.same (h : Loaded im p) {l t t' v v'}
     (left : Run l s t v) (right : Run l s' t' v') (eq : t = t')
     (rel : RindRelated s a) (rel' : RindRelated s' b)
-    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols)
+    (sym : Admits im s) (sym' : Admits im s')
     (pc : a.pc = location p s l) (pc' : b.pc = location p s' l) :
-    ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧ RindRelated v x ∧ RindRelated v' y ∧
+    ∃ pcs data x y, Confined im a pcs x ∧ Confined im b pcs y ∧ RindRelated v x ∧ RindRelated v' y ∧
       x.pc = v.vg.gpr .x30 ∧ y.pc = v'.vg.gpr .x30 ∧
       Logged a x data ∧ Logged b y data := by
   induction left generalizing s' t' v' a b with
@@ -66,15 +66,15 @@ theorem contract {Pre : State → Prop} {Post : State → State → Prop}
     (ct : GraphCT Pre Pub) (lr : ∀ s u, Post s u → u.vg.gpr .x30 = s.vg.gpr .x30)
     (loaded : Loaded im a.pc) (pc : b.pc = a.pc) (pre : Pre s) (pre' : Pre s') (pub : Pub s s')
     (rel : RindRelated s a) (rel' : RindRelated s' b)
-    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
-    ∃ pcs data x y u, im.Runs a pcs x ∧ im.Runs b pcs y ∧ RindRelated u x ∧ Post s u ∧ x.x 18 = a.x 18 ∧
+    (sym : Admits im s) (sym' : Admits im s') :
+    ∃ pcs data x y u, im.OnSail a pcs x ∧ im.OnSail b pcs y ∧ RindRelated u x ∧ Post s u ∧ x.x 18 = a.x 18 ∧
       x.pc = a.x 30 ∧ y.pc = b.x 30 ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data := by
   obtain ⟨_, _, run, post⟩ := correct s pre
   obtain ⟨_, _, run', post'⟩ := correct s' pre'
   have direct : Loaded im.direct a.pc := ⟨loaded.plain, loaded.address⟩
   obtain ⟨_, _, _, _, left, right, rx, _, px, py, tx, ty⟩ :=
-    direct.same run run' (ct _ _ _ _ _ _ pre pre' pub run run') rel rel' sym sym' rfl pc
-  exact ⟨_, _, _, _, _, left.run, right.run, rx, post, tx.x18,
+    direct.same run run' (ct _ _ _ _ _ _ pre pre' pub run run') rel rel' sym.direct sym'.direct rfl pc
+  exact ⟨_, _, _, _, _, left.onSail, right.onSail, rx, post, tx.x18,
     px.trans ((lr _ _ post).trans (rel.gpr .x30).symm),
     py.trans ((lr _ _ post').trans (rel'.gpr .x30).symm), tx.trace, ty.trace⟩
 

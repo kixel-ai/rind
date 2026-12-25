@@ -13,12 +13,12 @@ private def Invoke (im : Image) (tables : Tables) (name : String) (c : Prog isa)
     (p : Addr) (guard : State → Prop) :=
   ∃ D, UniqueTrace D ∧ ∀ s a n, Related s a → Valid im tables s c.aarch64Depth →
     a.pc = p → Total (.call name c) s n → guard s →
-    ∃ t b xs pcs z, Consumes (.call name c) s t b xs ∧ SailExec im a pcs z ∧
+    ∃ t b xs pcs z, Consumes (.call name c) s t b xs ∧ Confined im a pcs z ∧
       Related b z ∧ z.pc = p + 4 ∧ ∃ data, D t pcs data ∧ Logs a z data
 
 private theorem invoke (name : String) (guard : State → Prop)
     (start : ∀ s a, Related s a → a.pc = p → guard s →
-      ∃ via x y f, SailExec im a [p] (veneer (linked a via) q x y f))
+      ∃ via x y f, Confined im a [p] (veneer (linked a via) q x y f))
     (body : Lifts im tables c q r) (stop : im.fetch r = some (.ofNat 32 retWord)) :
     Invoke im tables name c p guard := by
   obtain ⟨D, hd, body⟩ := body
@@ -44,7 +44,8 @@ private theorem invoke (name : String) (guard : State → Prop)
     have eq : { s with unknowns := supply xs g.unknowns }.callEntry = g :=
       Option.some.inj (first g.unknowns)
     rw [← eq]
-    exact ⟨valid.symbols, valid.aligned, valid.bound, fun m h name ws ht => valid.immutable m h name ws ht⟩
+    exact ⟨valid.symbols, valid.reads, valid.owned, valid.constants, valid.aligned, valid.bound,
+      fun m h name ws ht => valid.immutable m h name ws ht⟩
   obtain ⟨t, b, ys, pcs, z, run, path, rb, pz, data, obs, trace⟩ :=
     body g m n rm.toRelated vg rfl runs
   obtain ⟨_, _, _, e, ok, _⟩ := inner (supply ys b.unknowns)
@@ -52,7 +53,7 @@ private theorem invoke (name : String) (guard : State → Prop)
   have saved : b.gpr .x30 = g.gpr .x30 := (Option.ite_none_right_eq_some.mp ok).1
   obtain ⟨endState, last, rf⟩ := returns g b b z rb (by simp [ret, saved])
   refine ⟨_, _, _, _, _, Consumes.call name first run saved,
-    .seq firstStep (.seq path (.word (pz ▸ stop) last)), rf.toRelated, rf.pc.trans lr, data, ?_,
+    .seq firstStep (.seq path (.word (pz ▸ stop) last (Bounds.quiet (by simpa using rf.trace)))), rf.toRelated, rf.pc.trans lr, data, ?_,
     by simpa using (rm.logs.trans trace).trans rf.logs⟩
   · rw [pz]
     simpa using (Chain.join (D := Fixed [p]) (E := Chain D (Fixed [r]))
@@ -65,7 +66,7 @@ theorem Lifts.call (name : String) (off : Int) (reach : -2^25 ≤ off ∧ off < 
     (body : Lifts im tables c q r) (stop : im.fetch r = some (.ofNat 32 retWord)) :
     Lifts im tables (.call name c) p (p + 4) := by
   have start (s a) (_ : Related s a) (pc : a.pc = p) (_ : True) :
-      ∃ via x y f, SailExec im a [p] (veneer (linked a via) q x y f) := by
+      ∃ via x y f, Confined im a [p] (veneer (linked a via) q x y f) := by
     let via := p + BitVec.ofInt 64 (4 * off)
     obtain ⟨w, enc, bl⟩ := (direct off reach).2
     rw [enc, Option.map_some, BitVec.ofNat_toNat] at fetch
@@ -73,7 +74,7 @@ theorem Lifts.call (name : String) (off : Int) (reach : -2^25 ≤ off ∧ off < 
     obtain ⟨x, y, f, shape⟩ := arrival im a via
     change (im.veneerAt via).getD via = q at dest
     rw [dest] at shape
-    exact ⟨via, x, y, f, by rw [← shape, ← pc]; exact .bl (pc ▸ fetch) enc jump⟩
+    exact ⟨via, x, y, f, by rw [← shape, ← pc]; exact .bl (pc ▸ fetch) enc jump (Bounds.quiet rfl)⟩
   obtain ⟨D, hd, go⟩ := invoke name (fun _ => True) start body stop
   exact ⟨D, hd, fun s a n rel v pc total => go s a n rel v pc total trivial⟩
 
@@ -112,7 +113,7 @@ theorem Lifts.icall (reg : Reg) (name : String) (fetch : At im p (.blr reg))
     (next : d = .block [] ∨ Lifts im tables d p (p + 4)) :
     Lifts im tables (.icall (.blr reg) name c d) p (p + 4) := by
   have start (s a) (rel : Related s a) (pc : a.pc = p) (matchReg : s.gpr reg = im.symbols name) :
-      ∃ via x y f, SailExec im a [p] (veneer (linked a via) (im.symbols name) x y f) := by
+      ∃ via x y f, Confined im a [p] (veneer (linked a via) (im.symbols name) x y f) := by
     obtain ⟨w, enc, go⟩ := indirect reg
     have stepOk := go s a (im.symbols name) rel (congrArg some matchReg)
     refine ⟨im.symbols name, a.x 16, a.x 17, a.nzcv, ?_⟩
@@ -122,12 +123,12 @@ theorem Lifts.icall (reg : Reg) (name : String) (fetch : At im p (.blr reg))
       funext i
       by_cases h : i = 17 <;> by_cases k : i = 16 <;> simp [h, k]
     rw [eq, ← pc]
-    exact .word (pc ▸ fetch.fetch enc) stepOk
+    exact .word (pc ▸ fetch.fetch enc) stepOk (Bounds.quiet rfl)
   obtain ⟨D, hd, go⟩ := invoke name (fun s => s.gpr reg = im.symbols name) start body stop
   have tailCase : ∃ E, UniqueTrace E ∧ ∀ (nm : String) (b rest : Prog isa),
       d = .icall (.blr reg) nm b rest →
       ∀ s a n, Related s a → Valid im tables s d.aarch64Depth → a.pc = p → Total d s n →
-        ∃ t u xs pcs z, Consumes d s t u xs ∧ SailExec im a pcs z ∧ Related u z ∧ z.pc = p + 4 ∧
+        ∃ t u xs pcs z, Consumes d s t u xs ∧ Confined im a pcs z ∧ Related u z ∧ z.pc = p + 4 ∧
           ∃ data, E t pcs data ∧ Logs a z data := by
     rcases next with rfl | ⟨E, he, step⟩
     · exact ⟨Fixed [], uniqueFixed _, fun _ _ _ h => by cases h⟩

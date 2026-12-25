@@ -2,7 +2,7 @@
 
 # Compiled-code trust
 
-`admin/ledger` forbids the listed constructs in `proofs/Foundations/` and checks them in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. `admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.
+`admin/ledger` forbids the listed constructs in `proofs/Foundations/` and checks them in `proofs/Rind/`, `proofs/sail-trial/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. `admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.
 
 - `@[csimp]` theorems, each a kernel-checked equation the compiler substitutes:
   - `Rind/Exec/Keccak.lean`: `rind.spec.compile_keccak`
@@ -54,3 +54,4 @@
   - `verified-garbage/VerifiedGarbage/Proof/Weierstrass/X86_64/FieldErase.lean`: `VG.Proof.Weierstrass.X86_64.elab.def_literal`
 - proof metadata registered at elaboration:
   - `Rind/HypothesisWitness.lean`: `rind.witness.checked`, `rind.witness.rind.requireWitness`
+  - `sail-trial/Trial/Attr.lean`: `Trial.sailRules`

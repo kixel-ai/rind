@@ -30,6 +30,7 @@ files = [
   "admin/import-sail",
   "admin/sail-snapshot",
   "admin/sail/Armv9.lean.txt",
+  "proofs/sail-trial/Armv9/*.lean",
   "proofs/verified-garbage/ArmPilot/Generated/*.lean",
 ]
 

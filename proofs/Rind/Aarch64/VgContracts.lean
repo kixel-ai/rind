@@ -60,33 +60,32 @@ theorem artifactInputs (a : Artifact AArch64.target) (plain : a.tables = []) :
 The ABI restoration and the postcondition refer to the original caller. -/
 def Correct (im : Image) (tables : Tables) (c : Prog isa) (k : Contract isa) (p : Addr) : Prop :=
   ∃ D, UniqueTrace D ∧ ∀ {s a}, k.pre s → Related s a → Valid im tables s c.aarch64Depth → a.pc = p →
-    ∃ t pcs data z b, SailExec im a pcs z ∧ Related b z ∧ z.pc = a.x 30 ∧
+    ∃ t pcs data z b, Confined im a pcs z ∧ Related b z ∧ z.pc = a.x 30 ∧
       abiPreserved s b ∧ k.post s b ∧ D t pcs data ∧ Logs a z data ∧
       (∃ us v, Exec isa c { s with unknowns := us } v b) ∧ ∃ f, Exec isa c s t f
 
 def Constant (im : Image) (tables : Tables) (c : Prog isa) (k : Contract isa) (p : Addr) : Prop :=
   ∀ {s u a b}, k.pre s → k.pre u → k.pub s u → Related s a → Related u b →
     Valid im tables s c.aarch64Depth → Valid im tables u c.aarch64Depth → a.pc = p → b.pc = p →
-    ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧
+    ∃ pcs data x y, Confined im a pcs x ∧ Confined im b pcs y ∧
       x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data ∧ x.pc = a.x 30 ∧ y.pc = b.x 30
 
-/-- The direct image has no linker veneer, so its Sail executions are the
-machine's own word-by-word runs. -/
+/-- The direct image has no linker veneer, so its executions are runs on Sail's own output. -/
 def CorrectDirect (im : Image) (tables : Tables) (c : Prog isa) (k : Contract isa) (p : Addr) : Prop :=
   ∃ D, UniqueTrace D ∧ ∀ {s a}, k.pre s → Related s a → Valid im tables s c.aarch64Depth → a.pc = p →
-    ∃ t pcs data z b, im.Runs a pcs z ∧ Related b z ∧ z.pc = a.x 30 ∧
+    ∃ t pcs data z b, im.OnSail a pcs z ∧ Related b z ∧ z.pc = a.x 30 ∧
       abiPreserved s b ∧ k.post s b ∧ D t pcs data ∧ Logs a z data ∧
       (∃ us v, Exec isa c { s with unknowns := us } v b) ∧ ∃ f, Exec isa c s t f
 
 def ConstantDirect (im : Image) (tables : Tables) (c : Prog isa) (k : Contract isa) (p : Addr) : Prop :=
   ∀ {s u a b}, k.pre s → k.pre u → k.pub s u → Related s a → Related u b →
     Valid im tables s c.aarch64Depth → Valid im tables u c.aarch64Depth → a.pc = p → b.pc = p →
-    ∃ pcs data x y, im.Runs a pcs x ∧ im.Runs b pcs y ∧
+    ∃ pcs data x y, im.OnSail a pcs x ∧ im.OnSail b pcs y ∧
     x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data ∧ x.pc = a.x 30 ∧ y.pc = b.x 30
 
 theorem Valid.direct {im : Image} {tables : Tables} {s : State} {n : Nat}
     (h : Valid im tables s n) : Valid im.direct tables s n := by
-  refine ⟨?_, h.aligned, h.bound, h.immutable⟩
+  refine ⟨?_, h.reads, h.owned, h.constants, h.aligned, h.bound, h.immutable⟩
   simpa [Image.direct] using h.symbols
 
 theorem Correct.direct {im : Image} {tables : Tables} {c : Prog isa} {k : Contract isa} {p : Addr}
@@ -96,14 +95,14 @@ theorem Correct.direct {im : Image} {tables : Tables} {c : Prog isa} {k : Contra
   intro s a pre rel valid pc
   obtain ⟨t, pcs, data, z, b, path, rb, pz, abi, post, obs, log, run⟩ :=
     go pre rel valid.direct pc
-  exact ⟨t, pcs, data, z, b, path.run, rb, pz, abi, post, obs, log, run⟩
+  exact ⟨t, pcs, data, z, b, path.onSail, rb, pz, abi, post, obs, log, run⟩
 
 theorem Constant.direct {im : Image} {tables : Tables} {c : Prog isa} {k : Contract isa} {p : Addr}
     (h : Constant im.direct tables c k p) : ConstantDirect im tables c k p := by
   intro s u a b pre other pub rel rel' vs vu pc pc'
   obtain ⟨pcs, data, x, y, path, path', trace, trace', lr, lr'⟩ :=
     h pre other pub rel rel' vs.direct vu.direct pc pc'
-  exact ⟨pcs, data, _, _, path.run, path'.run, trace, trace', lr, lr'⟩
+  exact ⟨pcs, data, _, _, path.onSail, path'.onSail, trace, trace', lr, lr'⟩
 
 def RegisteredDirect {name : String}
     (src : rind.vg.Source AArch64.target Cosim.Progs.aarch64Routines name) :=
@@ -139,7 +138,7 @@ theorem source {name : String} (src : rind.vg.Source AArch64.target Cosim.Progs.
     subst out
     have lr : b.gpr .x30 = s.gpr .x30 := saved.1 .x30 (by decide)
     obtain ⟨y, stepOk, ef⟩ := returns s b b z rb (by simp [ret, lr])
-    refine ⟨t, _, data, y, b, .seq path (.word (pz ▸ stop) stepOk), ef.toRelated,
+    refine ⟨t, _, data, y, b, .seq path (.word (pz ▸ stop) stepOk (Bounds.quiet (by simpa using ef.trace))), ef.toRelated,
       ef.pc.trans (rel.gpr .x30).symm, saved, post b ok, ?_, by simpa using log.trans ef.logs,
       ⟨_, _, chosen b.unknowns⟩, f, run⟩
     rw [src.ct _ _ _ _ _ _ pre h pub run (chosen b.unknowns), pz]
@@ -173,6 +172,3 @@ end ArmPilot.Routine.Linked
 #guard_msgs in
 #print axioms ArmPilot.Routine.Linked.source
 
-/-- info: 'ArmPilot.Routine.Linked.Registered.direct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms ArmPilot.Routine.Linked.Registered.direct

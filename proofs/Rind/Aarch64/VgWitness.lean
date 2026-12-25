@@ -49,5 +49,6 @@ theorem VgPbkdf2Linked.possible (h : VgPbkdf2Linked c) : rind.abi.Possible c := 
       (by cases h <;> simp [pbkdf2Operands, pbkdf2Stack])
       (by cases h <;> simp [pbkdf2Operands, pbkdf2Stack])
       (by cases h <;> simp [pbkdf2Operands, Arg.room, pbkdf2Digest] at hp hs hl ⊢ <;> omega)
+      (by cases h <;> simp [pbkdf2Operands])
 
 end rind.aarch64

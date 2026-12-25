@@ -28,8 +28,8 @@ theorem Words.block {im tables is p r} (h : Words im tables is p r) : Block im t
   induction h with
   | nil => exact .nil _
   | word hc hl atPC _ ih => exact .cons (.ordinary atPC hc hl) ih
-  | scalar hl present atPC _ ih => exact .cons (.table atPC present (scalar_table _ _ _ _ _ _ hl)) ih
-  | quad hl present atPC _ ih => exact .cons (.table atPC present (quad_table _ _ _ _ _ hl)) ih
+  | scalar hl present atPC _ ih => exact .cons (.table atPC present hl rfl (scalar_table _ _ _ _ _ _ hl)) ih
+  | quad hl present atPC _ ih => exact .cons (.table atPC present hl rfl (quad_table _ _ _ _ _ hl)) ih
   | address words hi lo _ ih => exact .cons (.symbol _ _ words hi lo) ih
   | align hl pad _ ih => exact .cons (.align hl pad) ih
 
@@ -146,7 +146,7 @@ theorem Placed.liftsDirect {im tables c p r} (h : Placed im tables c p r) :
     refine ⟨Chain D (Fixed [q]), hd.chain (uniqueFixed _), ?_⟩
     intro s a n rel v pc total
     obtain ⟨t,b,xs,l,z,e,path,rb,pz,data,obs,log⟩ := go s a n rel v pc total
-    refine ⟨_,_,_,_,_,e, .seq path (.word (pz ▸ (by simpa [Image.direct] using fetch)) (take z)),
+    refine ⟨_,_,_,_,_,e, .seq path (.word (pz ▸ (by simpa [Image.direct] using fetch)) (take z) (Bounds.quiet rfl)),
       ⟨rb.gpr, rb.sp, rb.nzcv, rb.dit, rb.low, rb.mem⟩, by simp [target,pz,edge.dest], data, ?_, ⟨log.trace, log.x18, log.x29⟩⟩
     rw [pz]
     simpa using (Chain.join (E := Fixed [q]) obs (u := []) (k := [q]) (y := []) ⟨rfl,rfl,rfl⟩)
@@ -167,10 +167,10 @@ theorem Lifts.ofDirect {im tables c p r} (h : Lifts im.direct tables c p r) :
   refine ⟨D, hd, ?_⟩
   intro s a n rel valid pc total
   have valid' : Valid im.direct tables s c.aarch64Depth :=
-    ⟨valid.symbols, valid.aligned, valid.bound, valid.immutable⟩
+    ⟨valid.symbols, valid.reads, valid.owned, valid.constants, valid.aligned, valid.bound, valid.immutable⟩
   obtain ⟨t, b, xs, pcs, z, run, path, rb, pz, data, obs, log⟩ :=
     go s a n rel valid' pc total
-  exact ⟨t, b, xs, pcs, z, run, (Image.Runs.sail (SailExec.run path)), rb, pz, data, obs, log⟩
+  exact ⟨t, b, xs, pcs, z, run, path.indirect, rb, pz, data, obs, log⟩
 
 theorem Placed.lifts {im tables c p r} (h : Placed im tables c p r) : Lifts im tables c p r :=
   h.liftsDirect.ofDirect
@@ -185,6 +185,8 @@ private def sample : Image where
     | 8 => some 0xf84107fe
     | 16 | 20 => some 0xd65f03c0
     | _ => none
+  loads _ := False
+  stores _ := False
   veneerAt _ := none
   ip0 a := a.x 16
   ip1 a := a.x 17
@@ -196,6 +198,8 @@ private def callSample : Image where
     | 0 => some 0x94000004
     | 16 => some 0xd65f03c0
     | _ => none
+  loads _ := False
+  stores _ := False
   veneerAt _ := some 99
   ip0 a := a.x 16
   ip1 a := a.x 17

@@ -85,8 +85,8 @@ theorem Released.of {code : Code} {prog : Prog isa} (body : prints code.body pro
     rw [eq, List.map_inj_left.mp one x hx] at words
     exact ⟨f.2, eq ▸ hf, words⟩
 
-theorem Released.loaded {code : Code} {prog : Prog isa} (words : Released code prog) {im : Image} {p : BitVec 64}
-    (loaded : code.Loaded im p) : LoadedVg im.model prog p := by
+theorem Released.loaded {code : Code} {prog : Prog isa} (words : Released code prog) {s : Running} {p : BitVec 64}
+    (loaded : code.Loaded s.image p) : LoadedVg s.model prog p := by
   refine ⟨prints.linked words.body loaded.body.linked, fun x hx => ?_⟩
   obtain ⟨ps, mem, eq⟩ := words.callee x hx
   exact prints.linked eq (loaded.callees _ mem).linked
@@ -106,16 +106,27 @@ variable {α β ρ : Type} [Layout β] [Returns ρ] {rust : Aeneas.Std.Result α
   {ok : Copied d copies = true} {prog : Prog isa} {statics : List (String × List (BitVec 64))} {pre : State → Prop}
   {post : State → State → Prop}
 
+theorem Tables.input {s : Running} {ts : List (String × List (BitVec 64))} (tables : Tables d.statics ts)
+    {t : String × List (BitVec 64)} (ht : t ∈ ts) : (⟨s.image.symbols t.1, 8 * t.2.length⟩ : Buffer) ∈ d.inputs s := by
+  have len : (t.2.flatMap BitVec.toLEBytes).length = 8 * t.2.length := le_length (k := 8) t.2
+  refine List.mem_append_right _ (List.mem_filterMap.mpr ⟨_, List.mem_map_of_mem (tables t ht), ?_⟩)
+  simp only [Static.arg, len]
+
+/-- The process may load from each table of the call. -/
+theorem Tables.loads {s : Running} {ts : List (String × List (BitVec 64))} (entry : Entry d code s)
+    (tables : Tables d.statics ts) {t : String × List (BitVec 64)} (ht : t ∈ ts) {p : BitVec 64}
+    (hp : InRegions [⟨s.image.symbols t.1, 8 * t.2.length⟩] p 1) : s.loads p := by
+  obtain ⟨r, mem, has⟩ := hp
+  obtain rfl := List.mem_singleton.mp mem
+  exact entry.loads _ (List.mem_append_right _ (tables.input ht)) p has
+
 theorem tabled_of {s : Running} {a : State} {ts : List (String × List (BitVec 64))} {named : d.Named}
     (entry : Entry d code s) (tables : Tables d.statics ts) (mem : a.mem = s.cpu.mem)
     (syms : a.syms = s.image.symbols)
     (own : owned d.stack a = (d.model named).owned (Machine.gpr s.cpu) s.cpu.sp) : Tabled ts d.stack a := by
   intro t ht
   have at' := entry.statics _ (List.mem_map_of_mem (tables t ht))
-  have len : (t.2.flatMap BitVec.toLEBytes).length = 8 * t.2.length := le_length (k := 8) t.2
-  have input : (⟨s.image.symbols t.1, 8 * t.2.length⟩ : Buffer) ∈ d.inputs s := by
-    refine List.mem_append_right _ (List.mem_filterMap.mpr ⟨_, List.mem_map_of_mem (tables t ht), ?_⟩)
-    simp only [Static.arg, len]
+  have input := tables.input (s := s) ht
   rw [mem, syms]
   refine ⟨at', (entry.whole _ (List.mem_append_left _ input)).le, fun w hw => ?_⟩
   replace hw : w ∈ (d.owned s.cpu).map Buffer.region := owned_region (named := named) ▸ own ▸ hw
@@ -134,18 +145,28 @@ theorem Released.spec (call : Sound (d.callWith rust code value copies link ok))
       (d.model named).Returned a.gpr b.mem out ∧ r = value out (Returns.read (b.gpr .x1 ++ b.gpr .x0)) := by
   refine call _ fun s ⟨hs, same⟩ => ?_
   have model := hs.model (named := named)
-  let m : ArmPilot.Routine.Running := ⟨s.image.model, s.cpu⟩
+  let m : ArmPilot.Routine.Running := ⟨s.model, s.cpu⟩
   let a := ArmPilot.Routine.describe m (refs (d.model named).args (Machine.gpr s.cpu) ++ Abi.constRegions s.image.symbols statics)
     (refMuts (d.model named).args (Machine.gpr s.cpu))
   have tabled : Tabled (statics ++ vgTables prog) d.stack a := tabled_of hs tables rfl rfl rfl
   have entered : Entered statics (d.model named).toOperands a :=
     ⟨model.toPassed, rfl, rfl, hs.room, fun r hr => (model.whole r hr).le,
       fun t ht => tabled t (List.mem_append_left _ ht)⟩
+  have admits := hs.admits (named := named)
+  have granted : Granted s.model (vgTables prog) d.stack a := {
+    reads p hp := by
+      obtain ⟨r, mem, has⟩ := hp
+      rcases List.mem_append.mp mem with mem | mem
+      · exact admits.loads p ⟨r, List.mem_append_left _ (List.mem_append_left _ mem), has⟩
+      · obtain ⟨t, ht, rfl⟩ := List.mem_map.mp mem
+        exact tables.loads hs (List.mem_append_left _ ht) ⟨_, List.mem_singleton_self _, has⟩
+    owned p hp := ⟨admits.loads p (hp.imp fun _ h => ⟨List.mem_append_right _ h.1, h.2⟩), admits.stores p hp⟩
+    constants t ht _ hp := tables.loads hs (List.mem_append_right _ ht) hp }
   obtain ⟨u, b, ⟨-, ⟨pcs, path⟩, exit⟩, related, post, keeps⟩ := run m a (words.loaded hs.loaded) (ArmPilot.Routine.describe_related ..) rfl hs.align
-    (fun t ht => tabled t (List.mem_append_right _ ht)) (enter a entered fun c hc => by
+    (fun t ht => tabled t (List.mem_append_right _ ht)) granted (enter a entered fun c hc => by
       change s.cpu.x (taint.regOf c.1).index = s.cpu.x (taint.regOf c.2).index
       rw [(indices c hc).1, (indices c hc).2, same c hc])
-  refine ⟨pcs, ⟨s.image, u.cpu⟩, ⟨.of_model path, ?_⟩, .of_preserves (named := named) keeps clobbers vectors, ?_⟩
+  refine ⟨pcs, { s with cpu := u.cpu }, ⟨path, ?_⟩, .of_preserves (named := named) keeps clobbers vectors, ?_⟩
   · change u.cpu.pc = code.exit s.cpu
     rw [Code.exit, fn]
     exact exit

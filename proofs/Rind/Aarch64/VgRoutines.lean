@@ -128,9 +128,10 @@ open VG VG.AArch64 ArmPilot ArmPilot.Routine rind.vg.aarch64 aapcs64 leakage
 set_option maxRecDepth 100000
 set_option exponentiation.threshold 1024
 
-/-- A state that a contract allows describes the machine. -/
+/-- A state that a contract allows describes the machine, whose process may use the call's memory. -/
 def Described (prog : Prog isa) (stack : Nat) (Pre : State → Prop) (s : Running) : Prop :=
-  ∃ a, Related a s.cpu ∧ a.syms = s.image.symbols ∧ a.sp.toNat % 16 = 0 ∧ Tabled (vgTables prog) stack a ∧ Pre a
+  ∃ a, Related a s.cpu ∧ a.syms = s.image.symbols ∧ a.sp.toNat % 16 = 0 ∧ Tabled (vgTables prog) stack a ∧
+    Granted s.model (vgTables prog) stack a ∧ Pre a
 
 /-- The machines hold the same values in these registers, in `sp` and in DIT. -/
 def Public (rs : List (Fin 31)) (a b : Machine) : Prop := aapcs64.Public rs a b ∧ a.dit = b.dit
@@ -153,14 +154,12 @@ theorem released {name' : String} {src : rind.vg.Source AArch64.target Cosim.Pro
   subst contract
   simp only [vgReady, Bool.and_eq_true, decide_eq_true_eq] at ready
   have deep := ready.1.2
-  rintro im a b loaded pc ⟨s, rel, syms, align, tabled, pre⟩ ⟨u, rel', syms', align', tabled', pre'⟩ same
-  have valid {s : State} (syms : s.syms = im.symbols) (align : s.sp.toNat % 16 = 0)
-      (tabled : Tabled (vgTables src.code) stack s) :
-      Linked.Valid im.model (fun f ws => (f, ws) ∈ vgTables src.code) s src.code.aarch64Depth :=
-    ⟨syms, align, by omega, fun m f _ _ mem => tabled.immutable deep small f mem⟩
+  rintro p b loaded pc ⟨s, rel, syms, align, tabled, granted, pre⟩
+    ⟨u, rel', syms', align', tabled', granted', pre'⟩ same
   obtain ⟨pcs, data, x, y, run, run', log, log', link, link'⟩ := (sail (words.loaded loaded)).2 pre pre'
-    (pub rel rel' (syms.trans syms'.symm) same) rel rel' (valid syms align tabled) (valid syms' align' tabled') rfl pc
-  refine ⟨pcs, data, x, y, ⟨.of_model run, ?_⟩, ⟨.of_model run', ?_⟩, log, log'⟩ <;> rw [Code.exit, fn]
+    (pub rel rel' (syms.trans syms'.symm) same) rel rel' (granted.valid syms align tabled deep small)
+    (granted'.valid syms' align' tabled' deep small) rfl pc
+  refine ⟨pcs, data, x, y, ⟨run, ?_⟩, ⟨run', ?_⟩, log, log'⟩ <;> rw [Code.exit, fn]
   exacts [link, link']
 
 /-- Without a slice of slices, a signature has no descriptors. -/

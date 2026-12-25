@@ -14,6 +14,9 @@ abbrev Tables := String → List Addr → Prop
 
 structure Valid (im : Image) (tables : Tables) (s : State) (depth : Nat) : Prop where
   symbols : s.syms = im.symbols
+  reads : ∀ p, InRegions s.rd p 1 → im.loads p
+  owned : ∀ p, InRegions (s.wr ++ [below s.sp (16 * depth)]) p 1 → im.loads p ∧ im.stores p
+  constants : ∀ name ws, tables name ws → ∀ p, InRegions [⟨im.symbols name, 8 * ws.length⟩] p 1 → im.loads p
   aligned : s.sp.toNat % 16 = 0
   bound : 16 * depth < 2^64
   immutable : ∀ m, Frame (s.wr ++ [below s.sp (16 * depth)]) s.mem m →
@@ -22,19 +25,31 @@ structure Valid (im : Image) (tables : Tables) (s : State) (depth : Nat) : Prop 
 variable {im : Image} {tables : Tables} {s b : State} {n k : Nat} {c d : Prog isa}
   {p q r : Addr} {t : List Leak} {xs : List Addr}
 
+theorem InRegions.sub {rs rs' : List Region} {p : Addr} (h : InRegions rs p 1)
+    (sub : ∀ r ∈ rs, ∃ r' ∈ rs', Region.Sub r r') : InRegions rs' p 1 := by
+  obtain ⟨r, mem, has⟩ := h
+  obtain ⟨r', mem', le⟩ := sub r mem
+  exact ⟨r', mem', le p has⟩
+
 theorem Valid.limit (v : Valid im tables s n) (le : k ≤ n) : Valid im tables s k :=
-  ⟨v.symbols, v.aligned, by have := v.bound; omega, fun m f => v.immutable m
+  ⟨v.symbols, v.reads, fun p h => v.owned p (InRegions.sub h fun r hr => by
+    rcases List.mem_append.mp hr with hr | hr
+    · exact ⟨r, List.mem_append_left _ hr, fun _ h => h⟩
+    · obtain rfl := List.mem_singleton.mp hr
+      exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), below_sub (by omega) v.bound⟩),
+    v.constants, v.aligned, by have := v.bound; omega, fun m f => v.immutable m
     (AArch64.Frame.below_mono f (by omega) v.bound)⟩
 
 theorem Valid.after (v : Valid im tables s n) (run : Consumes c s t b xs)
     (le : c.aarch64Depth ≤ n) : Valid im tables b n := by
   have e := run b.unknowns
   have sym : b.syms = s.syms := by exact (AArch64.Exec.syms (s := { s with unknowns := supply xs b.unknowns }) e)
+  have rd : b.rd = s.rd := (AArch64.Exec.rdwr e).1
   have wr : b.wr = s.wr := (AArch64.Exec.rdwr e).2.1
   have sp : b.sp = s.sp := AArch64.Exec.sp (s := { s with unknowns := supply xs b.unknowns }) e
   have mem : Frame (s.wr ++ [below s.sp (16 * c.aarch64Depth)]) s.mem b.mem :=
     AArch64.Exec.frameSp (s := { s with unknowns := supply xs b.unknowns }) e (v.limit le).bound
-  refine ⟨sym.trans v.symbols, by rw [sp]; exact v.aligned, v.bound, ?_⟩
+  refine ⟨sym.trans v.symbols, by rw [rd]; exact v.reads, by rw [wr, sp]; exact v.owned, v.constants, by rw [sp]; exact v.aligned, v.bound, ?_⟩
   intro m f name ws h
   rw [wr, sp] at f
   have base := v.immutable m ((AArch64.Frame.below_mono mem (by omega) v.bound).trans f) name ws h
@@ -45,18 +60,18 @@ theorem Valid.push {i : Instr} (v : Valid im tables s (n + i.frameUnits))
     Valid im tables b n := by
   have bound := v.bound
   obtain ⟨size, head, sp⟩ := push_sp ok
-  have shape : size = 16 * i.frameUnits ∧ b.wr = ⟨b.sp,size⟩ :: s.wr ∧
+  have shape : size = 16 * i.frameUnits ∧ b.rd = s.rd ∧ b.wr = ⟨b.sp,size⟩ :: s.wr ∧
       Frame [⟨b.sp,size⟩] s.mem b.mem := by
     cases i <;> simp only [AArch64.push, reduceCtorEq] at ok
     all_goals split at ok <;> cases ok
     all_goals simp only [List.head?_cons, Option.some.injEq, Region.mk.injEq] at head
     case push r =>
       obtain rfl := head.2
-      exact ⟨rfl, rfl, Frame.write (.refl _ _) (List.mem_singleton_self _) _
+      exact ⟨rfl, rfl, rfl, Frame.write (.refl _ _) (List.mem_singleton_self _) _
         (by simp [Region.Contains])⟩
     case alloc bytes h =>
-      exact ⟨by simp only [Instr.frameUnits]; omega, by rw [← head.2], .refl _ _⟩
-  obtain ⟨rflSize, wr, mem⟩ := shape
+      exact ⟨by simp only [Instr.frameUnits]; omega, rfl, by rw [← head.2], .refl _ _⟩
+  obtain ⟨rflSize, rd, wr, mem⟩ := shape
   rw [Nat.mul_add, ← rflSize] at bound
   have sub : Region.Sub ⟨b.sp,size⟩ (below s.sp (16*n + size)) := by
     rw [sp]; exact below_sub (by omega) bound
@@ -65,20 +80,21 @@ theorem Valid.push {i : Instr} (v : Valid im tables s (n + i.frameUnits))
     simp only [Region.Contains, sp, BitVec.sub_sub, ← BitVec.ofNat_add] at hx ⊢
     rw [Nat.add_comm size] at hx
     omega
-  refine ⟨(push_syms ok).trans v.symbols, aligned, by omega, ?_⟩
+  have within : ∀ y ∈ b.wr ++ [below b.sp (16*n)], ∃ y' ∈ s.wr ++ [below s.sp (16*n + size)], Region.Sub y y' := by
+    intro y hy
+    simp only [wr, List.cons_append, List.mem_cons, List.mem_append, List.not_mem_nil, or_false] at hy
+    rcases hy with rfl | hy | rfl
+    · exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), sub⟩
+    · exact ⟨_, List.mem_append_left _ hy, fun _ h => h⟩
+    · exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), inner⟩
+  refine ⟨(push_syms ok).trans v.symbols, by rw [rd]; exact v.reads, fun p h => v.owned p (by
+    rw [Nat.mul_add, ← rflSize]; exact InRegions.sub h within), v.constants, aligned, by omega, ?_⟩
   intro m f name ws h
-  rw [wr] at f
   have base := v.immutable m (by
     rw [Nat.mul_add, ← rflSize]
-    refine Frame.trans (Frame.sub mem ?_) (Frame.sub f ?_)
-    · intro y hy; obtain rfl := List.mem_singleton.mp hy
-      exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), sub⟩
-    · intro y hy
-      simp only [List.cons_append, List.mem_cons, List.mem_append, List.not_mem_nil, or_false] at hy
-      rcases hy with rfl | hy | rfl
-      · exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), sub⟩
-      · exact ⟨_, List.mem_append_left _ hy, fun _ h => h⟩
-      · exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), inner⟩) name ws h
+    refine Frame.trans (Frame.sub mem ?_) (Frame.sub f within)
+    intro y hy; obtain rfl := List.mem_singleton.mp hy
+    exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), sub⟩) name ws h
   simpa only [Static, push_syms ok] using base
 
 def Total (code : Prog isa) (s : State) (n : Nat) : Prop :=
@@ -101,7 +117,7 @@ Only the constructed prefix depends on the concrete machine. -/
 def Lifts (im : Image) (tables : Tables) (code : Prog isa) (start stop : Addr) : Prop :=
   ∃ D, UniqueTrace D ∧ ∀ s a n, Related s a → Valid im tables s code.aarch64Depth →
     a.pc = start → Total code s n →
-    ∃ t b xs pcs z, Consumes code s t b xs ∧ SailExec im a pcs z ∧ Related b z ∧ z.pc = stop ∧
+    ∃ t b xs pcs z, Consumes code s t b xs ∧ Confined im a pcs z ∧ Related b z ∧ z.pc = stop ∧
       ∃ data, D t pcs data ∧ Logs a z data
 
 theorem Lifts.seq (left : Lifts im tables c p q) (right : Lifts im tables d q r) :
@@ -161,7 +177,7 @@ theorem Lifts.loop {cond : Cond} {w : BitVec 32} {off : Int}
     obtain ⟨flag, eval, _⟩ := phase b.unknowns
     rw [stable] at eval
     have take := test ⟨b, 0⟩ m flag rb eval
-    have path := SailExec.seq steps (.word (pm ▸ fetch : im.fetch m.pc = some w) take)
+    have path := Confined.seq steps (.word (pm ▸ fetch : im.fetch m.pc = some w) take (Bounds.quiet rfl))
     cases flag with
     | false =>
       refine ⟨t ++ [.branch false], b, xs, _, _, ?_, path, ?_, ?_, x, by rw [pm]; exact .done dx, ⟨tx.trace, tx.x18, tx.x29⟩⟩
@@ -213,7 +229,7 @@ theorem Lifts.branch {cond : Cond} {w : BitVec 32} {off : Int}
       | iteF _ run => exact ⟨_, _, run, by simp at h; omega⟩
     obtain ⟨t, b, xs, pcs, z, e, path, rb, pz, data, obs, trace⟩ := no _ _ n ra (valid.limit (Nat.le_max_right ..)) (by simp [target, pc]) sub
     exact ⟨.branch false :: t, b, xs, _, z, fun u => .iteF ((stable _).trans hx) (e u),
-      .seq (.word (pc ▸ fetch) stepOk) path, rb, pz, data, by rw [pc]; exact .no obs, ⟨trace.trace, trace.x18, trace.x29⟩⟩
+      .seq (.word (pc ▸ fetch) stepOk (Bounds.quiet rfl)) path, rb, pz, data, by rw [pc]; exact .no obs, ⟨trace.trace, trace.x18, trace.x29⟩⟩
   · have sub : Total c s n := by
       intro u
       obtain ⟨_, _, run, h⟩ := total u
@@ -222,7 +238,7 @@ theorem Lifts.branch {cond : Cond} {w : BitVec 32} {off : Int}
       | iteT _ run => exact ⟨_, _, run, by simp at h; omega⟩
     obtain ⟨t, b, xs, pcs, z, e, path, rb, pz, data, obs, trace⟩ := yes _ _ n ra (valid.limit (Nat.le_max_left ..)) (by simp [target, pc]) sub
     exact ⟨.branch true :: t, b, xs, _, z, fun u => .iteT ((stable _).trans hx) (e u),
-      .seq (.word (pc ▸ fetch) stepOk) path, rb, pz, data, by rw [pc]; exact .yes obs, ⟨trace.trace, trace.x18, trace.x29⟩⟩
+      .seq (.word (pc ▸ fetch) stepOk (Bounds.quiet rfl)) path, rb, pz, data, by rw [pc]; exact .yes obs, ⟨trace.trace, trace.x18, trace.x29⟩⟩
 
 theorem Lifts.jump {w : BitVec 32} {off : Int}
     (fetch : im.fetch p = some w) (edge : JumpAt off w)
@@ -232,7 +248,7 @@ theorem Lifts.jump {w : BitVec 32} {off : Int}
   intro s a n rel valid pc total
   have ra : Related s (target a off true) := ⟨rel.gpr, rel.sp, rel.nzcv, rel.dit, rel.low, rel.mem⟩
   obtain ⟨t, b, xs, pcs, z, e, path, rb, pz, data, obs, trace⟩ := body _ _ n ra valid (by simp [target, pc]) total
-  exact ⟨t, b, xs, _, z, e, .seq (.word (pc ▸ fetch) (edge a)) path, rb, pz,
+  exact ⟨t, b, xs, _, z, e, .seq (.word (pc ▸ fetch) (edge a) (Bounds.quiet rfl)) path, rb, pz,
     data, by rw [pc]; exact .join (t := []) (l := [p]) (x := []) ⟨rfl,rfl,rfl⟩ obs, ⟨trace.trace, trace.x18, trace.x29⟩⟩
 
 
@@ -300,12 +316,17 @@ theorem Lifts.frame {i j : Instr} {bytes : Nat}
   have close : pop j saved last = some out := by
     cases j <;> exact ok
   have rl : Related last z := ⟨rb.gpr, rb.sp, rb.nzcv, rb.dit, rb.low, rb.mem⟩
-  have aligned := (good.after run (Nat.le_refl _)).aligned
+  have done := good.after run (Nat.le_refl _)
+  have aligned := done.aligned
   obtain ⟨f, step2, _, rf, _⟩ := popStep saved last z out rl (by rw [rb.sp, aligned]) close
   rw [show last.unknowns = (fun _ => 0) from rfl, unchanged] at rf
   obtain ⟨ys, full⟩ := Consumes.frame first (b := last) (body := c) (t := t) (xs := xs) run close
-  refine ⟨_, _, _, _, _, full, .seq (.seq (.word (pc ▸ start.fetch enc) step1) path)
-    (.word (pz ▸ stop.fetch code) step2), rf.toRelated, by rw [rf.pc, pz], addrs i s ++ data ++ addrs j last, ?_,
+  have entered : Trial.Stays im.loads im.stores w a m := (Bounds.push_stays enc first rm.trace).mono (fun _ h => h)
+    fun p h => (good.owned p (h.imp fun _ h => ⟨List.mem_append_left _ h.1, h.2⟩)).2
+  have left : Trial.Stays im.loads im.stores y z f := (Bounds.pop_stays code close rf.trace).mono
+    (fun p h => (done.owned p (h.imp fun _ h => ⟨List.mem_append_left _ h.1, h.2⟩)).1) fun _ h => h
+  refine ⟨_, _, _, _, _, full, .seq (.seq (.word (pc ▸ start.fetch enc) step1 entered) path)
+    (.word (pz ▸ stop.fetch code) step2 left), rf.toRelated, by rw [rf.pc, pz], addrs i s ++ data ++ addrs j last, ?_,
     (rm.logs.trans trace).trans rf.logs⟩
   exact .join (.join ⟨_, ci s, rfl, by rw [pc], rfl⟩ obs) ⟨_, cj last, rfl, by rw [pz], rfl⟩
 end ArmPilot.Routine.Linked

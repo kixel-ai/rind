@@ -13,14 +13,14 @@ def exitPcs (p : Addr) (n : Nat) : Exit → List Addr
 
 theorem Loaded.exitStep (h : Loaded im p) {e n s a t dst} (ok : exitAt n e)
     (rel : RindRelated s a) (pc : a.pc = wordPc p n) (next : e.next s = some (t, dst)) :
-    ∃ b, SailExec im a (exitPcs p n e) b ∧ RindRelated s b ∧
+    ∃ b, Confined im a (exitPcs p n e) b ∧ RindRelated s b ∧
       b.pc = location p s dst ∧ Logged a b [] := by
   cases e with
   | ret =>
     simp only [Exit.next, Option.some.injEq, Prod.mk.injEq] at next
     obtain ⟨rfl,rfl⟩ := next
     obtain ⟨b, step, rb, ef⟩ := rind_returns s s s a rel (by simp [isa, AArch64.ret])
-    have path := SailExec.word (im := im) (pc ▸ h.plain n AArch64.retWord (of_decide_eq_true ok) : im.fetch a.pc = _) step
+    have path := Confined.word (im := im) (pc ▸ h.plain n AArch64.retWord (of_decide_eq_true ok) : im.fetch a.pc = _) step (Bounds.quiet (by simpa using ef.trace))
     rw [pc] at path
     exact ⟨b, path, rb, ef.pc, by simpa using ef.trace, ef.x18⟩
   | go l =>
@@ -34,7 +34,7 @@ theorem Loaded.exitStep (h : Loaded im p) {e n s a t dst} (ok : exitAt n e)
       obtain ⟨reach, obj⟩ := ok.resolve_left ne
       have edge := h.edge n l.pc reach obj
       obtain ⟨_, fetch, step⟩ := edge.step
-      have path := SailExec.word (im := im) (pc ▸ fetch : im.fetch a.pc = _) (step a)
+      have path := Confined.word (im := im) (pc ▸ fetch : im.fetch a.pc = _) (step a) (Bounds.quiet rfl)
       rw [pc] at path
       exact ⟨_, path, ⟨⟨rel.gpr, rel.sp, rel.nzcv, rel.dit, rel.low, rel.mem⟩, rel.fp⟩,
         by simp [location, target, pc, edge.dest], (List.append_nil _).symm, rfl⟩

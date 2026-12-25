@@ -84,6 +84,9 @@ structure Entry (code : Code) (s : Running) : Prop where
   inputs : ∀ r ∈ d.inputs s, ∀ w ∈ d.owned s.cpu, r.Apart w
   room : d.stack ≤ s.cpu.sp.toNat
   whole : ∀ b ∈ d.inputs s ++ d.outputs s.cpu, b.base.toNat + b.len < 2 ^ 64
+  /-- The process may use the call's memory. Nothing says that it may use more. -/
+  loads : ∀ b ∈ d.owned s.cpu ++ d.inputs s, ∀ p, b.Has p → s.loads p
+  stores : ∀ b ∈ d.owned s.cpu, ∀ p, b.Has p → s.stores p
 
 /-- What the code keeps from its entry `a` to its exit `b`. The machine lacks
 FPCR, which no code changes. -/

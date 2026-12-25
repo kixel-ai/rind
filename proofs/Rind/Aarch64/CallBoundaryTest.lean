@@ -40,7 +40,7 @@ theorem circular {α} {c : Call α} (h : AesGcmLinked c) : rind.abi.Possible c :
 
 /-- At a state that no loaded machine has, `SailRun` reaches every exit, so a rule may pick any result. -/
 theorem vacuous {c : VG.Prog Rind.AArch64.isa} {s} (unloaded : ¬ ∃ (im : ArmPilot.Routine.Image) (a : ArmPilot.Machine),
-    LoadedCode im c a.pc ∧ ArmPilot.RindRelated s a ∧ s.vg.syms = im.symbols) (t u) :
+    LoadedCode im c a.pc ∧ ArmPilot.RindRelated s a ∧ Admits im s) (t u) :
     SailRun c s t u := fun loaded related syms => (unloaded ⟨_, _, loaded, related, syms⟩).elim
 
 inductive OverSailRun : {α : Type} →

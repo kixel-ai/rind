@@ -20,15 +20,15 @@ open VG Rind.AArch64
 
 variable {im : Image} {c : Prog isa} {a b : Machine} {s u v w : State} {t : List Leak}
 
-/-- Two model runs with one trace are the machines' own word-by-word runs
-from the loaded function through RET, with one list of fetched PCs and
-one list of appended data addresses. -/
-theorem LoadedCode.paired (h : LoadedCode im c a.pc) (fits : placed c) (ok : supportedCode c)
+/-- Two model runs with one trace are runs of the loaded words through RET,
+with one list of fetched PCs and one list of appended data addresses, that
+stay in the memory the states list. -/
+theorem LoadedCode.confined (h : LoadedCode im c a.pc) (fits : placed c) (ok : supportedCode c)
     (flat : callFree c) (run : Exec isa c s t v) (run' : Exec isa c u t w)
     (lr : v.vg.gpr .x30 = s.vg.gpr .x30) (lr' : w.vg.gpr .x30 = u.vg.gpr .x30) (pc : b.pc = a.pc)
     (rel : RindRelated s a) (rel' : RindRelated u b)
-    (sym : s.vg.syms = im.symbols) (sym' : u.vg.syms = im.symbols)
-    {P Q : State → Prop} (post : P v) (post' : Q w) : Paired im.Runs a b P Q := by
+    (sym : Admits im s) (sym' : Admits im u)
+    {P Q : State → Prop} (post : P v) (post' : Q w) : Paired (Confined im.direct) a b P Q := by
   have direct : LoadedCode im.direct c a.pc := ⟨h.plain, h.address⟩
   obtain ⟨_, layout, ret⟩ := direct.function fits
   have preserve : PreservesX30 c (fun q => q = s ∨ q = u) := by
@@ -36,17 +36,17 @@ theorem LoadedCode.paired (h : LoadedCode im c a.pc) (fits : placed c) (ok : sup
     · rw [(e.det run).2]; exact lr
     · rw [(e.det run').2]; exact lr'
   obtain ⟨_, unique, go⟩ := (layout.lifted ok flat).returned preserve ret
-  obtain ⟨_, _, _, path, rx, px, obs, log⟩ := go (.inl rfl) run rel sym rfl
-  obtain ⟨_, _, _, path', ry, py, obs', log'⟩ := go (.inr rfl) run' rel' sym' pc
+  obtain ⟨_, _, _, path, rx, px, obs, log⟩ := go (.inl rfl) run rel sym.direct rfl
+  obtain ⟨_, _, _, path', ry, py, obs', log'⟩ := go (.inr rfl) run' rel' sym'.direct pc
   obtain ⟨rfl, rfl, _⟩ := unique obs obs' (a := []) (b := []) rfl
-  exact ⟨_, _, _, _, v, w, path.run, path'.run, rx, ry, post, post', px, py, log, log'⟩
+  exact ⟨_, _, _, _, v, w, path, path', rx, ry, post, post', px, py, log, log'⟩
 
 theorem sailRun (fits : placed c) (ok : supportedCode c) (flat : callFree c)
     (run : Exec isa c s t v) (lr : v.vg.gpr .x30 = s.vg.gpr .x30) : SailRun c s t v := by
   intro im a h rel sym
   obtain ⟨pcs, _, x, _, _, _, path, _, rx, _, rfl, _, px, _, log, _⟩ :=
-    h.paired fits ok flat run run lr lr rfl rel rel sym sym (P := (· = v)) (Q := (· = v)) rfl rfl
-  exact ⟨pcs, x, path, rx, px.trans (rel.gpr .x30), log.x18⟩
+    h.confined fits ok flat run run lr lr rfl rel rel sym sym (P := (· = v)) (Q := (· = v)) rfl rfl
+  exact ⟨pcs, x, path.onSail, rx, px.trans (rel.gpr .x30), log.x18⟩
 
 /-- From every entry `Pre` admits, the loaded function's own runs reach
 `Post`. Two such entries related by `Pub` fetch the same PCs and append the
@@ -55,8 +55,8 @@ def SailContract (c : Prog isa) (Pub : State → State → Prop) {α : Type} (Pr
     (Post : α → State → State → Prop) : Prop :=
   (∀ x s, Pre x s → ∃ t v, SailRun c s t v ∧ Post x s v) ∧
   ∀ {im : Image} {a b : Machine} {x y s u}, LoadedCode im c a.pc → b.pc = a.pc → Pre x s → Pre y u →
-    Pub s u → RindRelated s a → RindRelated u b → s.vg.syms = im.symbols → u.vg.syms = im.symbols →
-    Paired im.Runs a b (Post x s) (Post y u)
+    Pub s u → RindRelated s a → RindRelated u b → Admits im s → Admits im u →
+    Paired im.OnSail a b (Post x s) (Post y u)
 
 /-- The model's total correctness, link register and leakage theorems give
 the contract over the machine's own runs. -/
@@ -73,7 +73,7 @@ theorem sailContract {Pub : State → State → Prop} {α : Type} {Pre : α → 
     obtain ⟨_, _, run, post⟩ := correct x s pre
     obtain ⟨_, _, run', post'⟩ := correct y u pre'
     obtain rfl := leak _ _ _ _ _ _ trivial trivial pub run run'
-    exact loaded.paired fits ok flat run run' (link _ _ _ post) (link _ _ _ post') pc rel rel' sym sym' post post'
+    exact (loaded.confined fits ok flat run run' (link _ _ _ post) (link _ _ _ post') pc rel rel' sym sym' post post').direct
 
 section Generated
 variable {Pre : State → Prop} {Post Pub : State → State → Prop}
@@ -93,8 +93,8 @@ theorem sailFunction (fits : placed c) (ok : supportedCode c) (flat : callFree c
     obtain ⟨_, _, run', post'⟩ := correct u pre'
     obtain rfl := ct _ _ _ _ _ _ pre pre' pub run run'
     obtain ⟨pcs, data, x, y, _, _, path, path', _, _, _, _, px, py, log, log'⟩ :=
-      loaded.paired fits ok flat run run' (link _ _ post) (link _ _ post') pc rel rel' sym sym'
-        (P := fun _ => True) (Q := fun _ => True) trivial trivial
+      (loaded.confined fits ok flat run run' (link _ _ post) (link _ _ post') pc rel rel' sym sym'
+        (P := fun _ => True) (Q := fun _ => True) trivial trivial).direct
     exact ⟨pcs, data, x, y, path, path', px.trans (rel.gpr .x30), py.trans (rel'.gpr .x30), log.trace, log'.trace⟩
 
 /-- A checked theorem about an inline block's model runs holds of the
@@ -113,15 +113,15 @@ theorem sailBlock (fits : InlinePlaced c) (ok : supportedCode c) (flat : callFre
     refine ⟨t, v, ?_, post⟩
     intro im a loaded rel sym
     obtain ⟨r, exit, lift⟩ := place loaded
-    obtain ⟨pcs, _, x, _, path, _, rx, _, px, _, log, _⟩ := lift.same run run rel rel sym sym rfl rfl
-    exact ⟨pcs, x, path.run, rx, by rw [exit, px], log.x18⟩
+    obtain ⟨pcs, _, x, _, path, _, rx, _, px, _, log, _⟩ := lift.same run run rel rel sym.direct sym.direct rfl rfl
+    exact ⟨pcs, x, path.onSail, rx, by rw [exit, px], log.x18⟩
   · intro im a b s u loaded pc pre pre' pub rel rel' sym sym'
     obtain ⟨_, _, run, _⟩ := correct s pre
     obtain ⟨_, _, run', _⟩ := correct u pre'
     obtain ⟨r, exit, lift⟩ := place loaded
     obtain ⟨pcs, data, x, y, path, path', _, _, px, py, log, log'⟩ :=
-      lift.constant ct pre pre' pub run run' rel rel' sym sym' rfl pc
-    exact ⟨pcs, data, x, y, path.run, path'.run, by rw [exit, px], by rw [exit, py], log.trace, log'.trace⟩
+      lift.constant ct pre pre' pub run run' rel rel' sym.direct sym'.direct rfl pc
+    exact ⟨pcs, data, x, y, path.onSail, path'.onSail, by rw [exit, px], by rw [exit, py], log.trace, log'.trace⟩
 
 end Generated
 
