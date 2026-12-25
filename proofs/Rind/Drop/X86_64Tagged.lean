@@ -39,7 +39,7 @@ theorem drops_hpke {p : Program} [Kraken.WellFormedLayout p] {env : Env} (image 
     {d e : Nat} (hd : d < 5) (he : e < 5) {a : MachineData} {ra : Int64} {m : VG.Mem} {rest : Cell → Prop} {pc : Int64}
     (ready : Ready p env hpkeCode a ra m (hpkeKeyShape d e) rest) (statics : Statics p env hpkeCode a m (hpkeKeyShape d e) rest)
     (at' : At p "drop_hpke_private_key" pc) :
-    Eventually (step1 p.toExecutable) (Dropped env a ra m (hpkeKeyShape d e) rest (gpr a .rdi) 432) ⟨a, pc⟩ := by
+    Eventually (step1 p.toExecutable) (Dropped env a ra m (hpkeKeyShape d e) rest (gpr a .rdi) 736) ⟨a, pc⟩ := by
   have ok := List.all_eq_true.mp (hpke_agrees d hd) e (List.mem_range.mpr he)
   rw [Bool.and_eq_true, List.all_eq_true] at ok
   exact X86_64.wipes image.loaded (.head _) (fun es mem => wipesLast_run (by decide) (ok.1 es mem)) ok.2 ready statics at'
