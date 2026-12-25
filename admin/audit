@@ -20,8 +20,8 @@
 # algorithm tables, which benchmarks/verified.toml's entries for rind decide,
 # matched as admin/bench-report matches them to a host.
 # `hygiene` checks what prose names, over the whole tree: a comment or page
-# that cites an UPSTREAM.md entry names its heading, and code cites each
-# entry with a workaround.
+# that cites an UPSTREAM.md entry names its heading, code cites each entry with
+# a workaround, and the docs' backticked paths exist.
 
 import fnmatch, importlib.machinery, importlib.util, itertools, os, pathlib, re, subprocess, sys, textwrap, tomllib
 
@@ -542,6 +542,11 @@ def render_unsafe():
 CITATION = re.compile(r"""UPSTREAM\.md(?:,|'s)? \\?"([^"]+?)\\?"|"([^"]+)" in UPSTREAM\.md|UPSTREAM\.md#([\w-]+)""")
 # A comment's line break, with the next line's marker.
 LINE_BREAK = re.compile(r"\s*\n[ \t]*(?://[/!]?|#|--|\*)?[ \t]*")
+# A backticked path of two or more parts, maybe with an anchor or line numbers.
+DOC_PATH = re.compile(r"`([\w.+-]+(?:/[\w.+-]+)+)/?(?:#[\w-]+|:\d+(?:-\d+)?)?`")
+DOCS = ["*.md", "docs/**/*.md", "proofs/README.md", "proofs/docs/**/*.md", "rind*/README.md", ".claude/rules/*.md"]
+# Where the docs' paths start, since many leave out proofs/ or rind/src/.
+DOC_ROOTS = ["", "proofs/", "rind/src/"]
 
 
 def git(root, *args, **kwargs):
@@ -570,8 +575,28 @@ def upstream_errors(root):
             yield f'UPSTREAM.md: no code cites "{heading}"; name it where the workaround lives, or delete it if that is gone'
 
 
+def doc_path_errors(root):
+    files = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    known = files | {parent.as_posix() for name in files for parent in pathlib.PurePath(name).parents}
+    missing = {}
+    for doc in sorted(git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *(f":(glob){doc}" for doc in DOCS))):
+        if doc.endswith("CHANGELOG.md") or not (root / doc).is_file():
+            continue
+        text = re.sub(r"^ *```.*?^ *```", lambda block: "\n" * block[0].count("\n"), (root / doc).read_text(encoding="utf-8"), flags=re.M | re.S)
+        for match in DOC_PATH.finditer(text):
+            # A first part that is nowhere in the repository names something else.
+            paths = [start + match[1] for start in DOC_ROOTS if start + match[1].split("/")[0] in known]
+            paths = [path + suffix for path in paths for suffix in ("", ".lean")]
+            if paths and known.isdisjoint(paths):
+                missing[f"{doc}:{text.count(chr(10), 0, match.start()) + 1}: `{match[1]}` does not exist"] = paths
+    # Generated files are ignored, some by a pattern for what their directory holds.
+    names = {path: [path, path + "/x"] for paths in missing.values() for path in paths}
+    ignored = git(root, "check-ignore", "--no-index", "-z", "--stdin", input="\0".join(itertools.chain(*names.values()))) if names else set()
+    return [error for error, paths in missing.items() if ignored.isdisjoint(itertools.chain(*(names[path] for path in paths)))]
+
+
 def hygiene_errors(root=ROOT):
-    return [*upstream_errors(root)]
+    return [*upstream_errors(root), *doc_path_errors(root)]
 
 
 def main():

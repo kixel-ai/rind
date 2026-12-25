@@ -90,6 +90,21 @@ class HygieneTests(unittest.TestCase):
         [error] = self.errors()
         self.assertIn("no code cites \"`cc` breaks HACL\\*'s code\"", error)
 
+    def test_checks_the_docs_paths(self):
+        self.write(".gitignore", "/proofs/Rind/*/Funs.lean\n")
+        self.write("proofs/Rind/Kem.lean", "")
+        for path in [
+            "rind/src/mid/kem.rs", "rind/src/mid/", "mid/kem.rs", "Rind/Kem.lean", "Rind/Kem", "rind/src/mid/kem.rs:12-14",
+            "Rind/X86_64/Funs.lean", "rind/src/*/kem.rs", "application/json", "RustCrypto/KEMs",
+        ]:
+            with self.subTest(path=path):
+                self.write("docs/a.md", f"Text.\n\n`{path}`\n")
+                self.assertEqual(self.errors(), [])
+        for path in ["rind/src/mid/gone.rs", "mid/gone.rs", "Rind/Gone.lean", "docs/gone.md#part"]:
+            with self.subTest(path=path):
+                self.write("docs/a.md", f"```\n`rind/example`\n```\n`{path}`\n")
+                self.assertEqual(self.errors(), [f"docs/a.md:4: `{path.split('#')[0]}` does not exist"])
+
 
 class BindgenSynGuardTests(unittest.TestCase):
     def check(self, snippet):

@@ -21,7 +21,6 @@ Implementation scope:
    - In `aarch64-sail.md`, delete the three opcode-enumeration bullet lists (`pilot`, `rindPilot`, `framePilot`) under `### The AArch64 Sail pilot` while keeping the intro paragraph and `Block.lean`/`Inputs.lean` architecture prose.
    - In `release-rust.md`, **keep** the proof assumptions/scope-limits paragraph preceding `### Calibration`; delete the point-in-time desktop timing/line-count `### Calibration` section (and remove the stale `#calibration` link and `885` line-count sentence in `docs/audit/overview.md` in the same PR so no broken anchor occurs); delete the 68-row `| Type | Entry | x86_64 | aarch64 |` table under `## Release drop glue` (whose sizes duplicate `proofs/verified-garbage/RindIsa/Drop.lean`) and remove the `DOC` / `tabled()` table-writing code from `admin/drop-listings` (updating `admin/drop-listings-test` accordingly).
    - In `ledger.md`, drop the hardcoded `68` / `8` / `20` drop and accessor counts in the TCB table.
-   - In `spec-tests.md`, delete the dead `Rind/SpecTest/Upstream.lean` reference (deleted in PR [#2310](https://github.com/kixel-ai/rind/pull/2310)).
    - Check and update every internal cross-link among the 10 kept files that pointed to any of the 23 deleted files (e.g., `trust-base.md` and `ledger.md` links to `generated-axioms.md`).
 3. **Update `proofs/README.md` and all external references:**
    - Replace the 23 deleted table rows in `proofs/README.md` with a concise ~20-line top-level directory map (`Rind/`, `Rind/<Arch>/`, `verified-garbage/`, `hol-light/`, `Foundations/`, `ledger/`).

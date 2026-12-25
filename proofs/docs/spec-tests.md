@@ -132,7 +132,7 @@ coordinate in the masked range, small-order inputs, and scalar clamping.
 X-Wing's spec tests call the same ladder.
 
 The Ed25519 tests use the executable group operations in
-`Rind/SpecTest/Upstream.lean` to exercise hashing, clamping, and encodings.
+`Rind/Exec/Upstream.lean` to exercise hashing, clamping, and encodings.
 Those group operations compute `edwards_add` and double-and-add scalar
 multiplication, since `edPow`'s transliteration of HOL Light's `group_pow`
 adds the point once per unit of the scalar.
