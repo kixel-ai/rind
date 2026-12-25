@@ -37,7 +37,7 @@ impl Spki {
 /// leading zeros.
 #[derive(Debug)]
 pub(crate) struct Curve {
-    oid: &'static [u8],
+    pub(crate) oid: &'static [u8],
     p: &'static [u8],
     a: &'static [u8],
     b: &'static [u8],
@@ -47,9 +47,9 @@ pub(crate) struct Curve {
 }
 
 /// 1.3.101.110, `id-X25519`.
-const ID_X25519: &[u8] = &[0x2b, 0x65, 0x6e];
+pub(crate) const ID_X25519: &[u8] = &[0x2b, 0x65, 0x6e];
 /// 1.2.840.10045.2.1, `id-ecPublicKey`.
-const ID_EC_PUBLIC_KEY: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+pub(crate) const ID_EC_PUBLIC_KEY: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
 /// 1.2.840.10045.1.1, `prime-field`.
 const PRIME_FIELD: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x01, 0x01];
 
@@ -57,11 +57,29 @@ impl Curve {
     /// Whether `parameters` name this curve, as aws-lc's
     /// `EC_KEY_parse_parameters` reads them: by its OID, or as a
     /// `SpecifiedECDomain` (RFC 3279 section 2.3.5) of exactly its values.
-    fn named_by(&self, parameters: &[u8]) -> bool {
+    pub(crate) fn named_by(&self, parameters: &[u8]) -> bool {
         match der(0x06, parameters) {
             Some((oid, rest)) => oid == self.oid && rest.is_empty(),
             None => self.specified_by(parameters).is_some(),
         }
+    }
+
+    /// Whether `scalar`, as long as the curve's order, is from 1 to the order
+    /// less 1. Only that answer depends on its value.
+    pub(crate) fn takes_scalar(&self, scalar: &[u8]) -> bool {
+        // The borrow out of `scalar - n`, and every bit of `scalar`.
+        let (borrow, bits) =
+            scalar
+                .iter()
+                .zip(self.n)
+                .rev()
+                .fold((0u16, 0u8), |(borrow, bits), (&scalar, &n)| {
+                    let difference = u16::from(scalar)
+                        .wrapping_sub(u16::from(n))
+                        .wrapping_sub(borrow);
+                    (difference >> 15, bits | scalar)
+                });
+        scalar.len() == self.n.len() && borrow == 1 && bits != 0
     }
 
     /// As BoringSSL's `parse_explicit_prime_curve` and `integers_equal`: a
@@ -116,7 +134,7 @@ impl Curve {
 /// The value of `integer`, an `INTEGER`'s contents that are not negative or
 /// padded with a zero byte, as BoringSSL's `CBS_is_unsigned_asn1_integer`
 /// checks, without its leading zeros.
-fn unsigned(integer: &[u8]) -> Option<&[u8]> {
+pub(crate) fn unsigned(integer: &[u8]) -> Option<&[u8]> {
     match integer {
         [] | [0x80..=0xff, ..] | [0, 0..=0x7f, ..] => None,
         _ => Some(significant(integer)),
@@ -134,7 +152,7 @@ fn significant(mut bytes: &[u8]) -> &[u8] {
 /// One DER element tagged `tag`, read as BoringSSL's `CBS_get_asn1` reads it:
 /// its contents and the bytes after it. A length takes at most four bytes,
 /// and is in the fewest.
-fn der(tag: u8, input: &[u8]) -> Option<(&[u8], &[u8])> {
+pub(crate) fn der(tag: u8, input: &[u8]) -> Option<(&[u8], &[u8])> {
     let (&first, rest) = input.split_first()?;
     let (&length, rest) = rest.split_first()?;
     if first != tag {
@@ -282,3 +300,34 @@ pub(crate) static P521: Curve = Curve {
         0xb7, 0x1e, 0x91, 0x38, 0x64, 0x09,
     ],
 };
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec;
+
+    use super::*;
+
+    #[test]
+    fn takes_scalar() {
+        for curve in [&P256, &P384, &P521] {
+            let order = curve.n.to_vec();
+            let edit = |at: usize, value: u8| {
+                let mut scalar = order.clone();
+                scalar[at] = value;
+                scalar
+            };
+            let last = order.len() - 1;
+            let zero = vec![0; order.len()];
+            let mut one = zero.clone();
+            one[last] = 1;
+            assert!(curve.takes_scalar(&one));
+            assert!(curve.takes_scalar(&edit(last, order[last] - 1)));
+            assert!(curve.takes_scalar(&edit(0, 0)));
+            assert!(!curve.takes_scalar(&zero));
+            assert!(!curve.takes_scalar(&order));
+            assert!(!curve.takes_scalar(&edit(last, order[last] + 1)));
+            assert!(!curve.takes_scalar(&one[1..]));
+            assert!(!curve.takes_scalar(&[]));
+        }
+    }
+}

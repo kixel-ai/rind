@@ -68,8 +68,8 @@ private item through the public one that calls it or holds the same value:
 - `kem::DecapsulationKey::new` refuses zeroed bytes, and a key it loads gives
   its `encapsulation_key()`, so `test_decapsulation_key_zeroed_bytes` expects
   the refusal and `test_kem_e2e` the encapsulation key.
-- A comparison of `KeyRejected`'s text only checks that the key is refused,
-  since a `KeyRejected` from rind's own checks gives rind's reason.
+- `KeyRejected`'s name is compared as `description_()` gives it, since its
+  `Display` gives rind's reason.
 - RSA `verify_digest` is expected to fail.
 - An RSA key outside an algorithm's modulus range is expected to be refused
   when it is parsed for that algorithm, not when verifying.

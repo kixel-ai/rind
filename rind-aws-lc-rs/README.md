@@ -62,7 +62,7 @@ These items are left out, so code using them fails to build:
 
 - `kem::DecapsulationKey::new` refuses bytes that are not a well-formed key (FIPS 203's input check), where aws-lc-rs checks only their length, and a key it loads gives its `encapsulation_key()`, where aws-lc-rs's fails.
 - Where aws-lc-rs takes a [`rand::SecureRandom`] to generate a key or sign, rind draws from the system random source itself, as [`rand::SystemRandom`], the only `SecureRandom`, does.
-- A [`error::KeyRejected`] from rind's own checks gives rind's reason in its `Display`, and `"InvalidEncoding"` from `description_()`.
+- A [`error::KeyRejected`] from rind's own checks gives rind's reason in its `Display`. Its `description_()` is aws-lc-rs's name for the same key, but that a key of another algorithm, curve, or size whose key material is also malformed may be named for the first, such as `"WrongAlgorithm"`, where aws-lc-rs answers `"InvalidEncoding"` or `"UnexpectedError"`.
 - `VerificationAlgorithm::verify_digest_sig` and `verify_digest` fail for RSA, as they do for Ed25519: rind verifies RSA only over a message it hashes itself.
 - An Ed25519 public key of small order verifies no signature, and a PKCS#8 v2 Ed25519 key whose public key does not match is refused.
 - ECDSA and ECDH key pairs whose curve is given by explicit parameters rather

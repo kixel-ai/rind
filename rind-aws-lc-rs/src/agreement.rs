@@ -12,6 +12,7 @@ use crate::encoding::{
 };
 use crate::error::{KeyRejected, Unspecified};
 use crate::rand::SecureRandom;
+use crate::refused;
 use crate::spki::{self, Spki};
 
 mod engine;
@@ -331,14 +332,17 @@ impl ParsedPublicKey {
             return Err(KeyRejected::unspecified());
         };
         let nist = algorithm.id != AlgorithmId::X25519;
+        let refused = || match algorithm.spki() {
+            Spki::Curve(curve) => refused::ec_public(curve, bytes),
+            Spki::X25519 => KeyRejected::invalid_encoding(),
+        };
         let (format, key) = match algorithm.spki().key(bytes) {
             Some(key) if nist || key.len() == 32 => (
                 ParsedPublicKeyFormat::X509,
-                PublicEngine::new(algorithm, key).ok_or_else(KeyRejected::invalid_encoding)?,
+                PublicEngine::new(algorithm, key).ok_or_else(refused)?,
             ),
             _ => {
-                let key = PublicEngine::new(algorithm, bytes)
-                    .ok_or_else(KeyRejected::invalid_encoding)?;
+                let key = PublicEngine::new(algorithm, bytes).ok_or_else(refused)?;
                 let format = match (algorithm.id, first) {
                     (AlgorithmId::X25519, _) => ParsedPublicKeyFormat::Raw,
                     (_, 0x02 | 0x03) => ParsedPublicKeyFormat::Compressed,

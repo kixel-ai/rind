@@ -8,6 +8,7 @@ mod ctgrind;
 mod differential;
 mod ec_public_keys;
 mod io;
+mod key_rejected;
 mod keys;
 mod tls_prf;
 mod wycheproof;
