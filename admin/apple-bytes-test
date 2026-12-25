@@ -5,11 +5,13 @@ synthetic input.
 Usage: admin/apple-bytes-test
 """
 
+import argparse
 import importlib.machinery
 import importlib.util
 import os
 import runpy
 import sys
+import tempfile
 import tomllib
 import unittest
 from unittest.mock import patch
@@ -108,6 +110,12 @@ class Policy(unittest.TestCase):
     def test_a_routine_in_neither_build_passes(self):
         failures, _, counts = self.judge([], "absent", listed=False)
         self.assertEqual((failures, counts["absent"]), ([], 1))
+
+    def test_a_routine_only_linux_holds_passes_and_lifts_no_marked_row(self):
+        failures, _, counts = self.judge([row("x86_64", "sha512/*", "sha512_block_data_order_avx")], "unused", listed=False)
+        self.assertEqual((failures, counts["unused"]), ([], 1))
+        _, report, _ = self.judge([row("x86_64", "sha512/*", "sha512_block_data_order_avx", os="linux")], "unused", listed=False)
+        self.assertEqual(report, [])
 
     def test_a_marked_row_whose_routines_all_match_is_liftable(self):
         ab.rows = lambda: [row("x86_64", "sha256/*", "sha256_block_data_order_avx2 and bignum_eq", os="linux")]
@@ -322,6 +330,36 @@ class Extraction(unittest.TestCase):
         finally:
             ab.extract = saved
 
+    def one_build(self, path, linux=False, flip=None, **changes):
+        """The verdict on `path`, which one build holds with its proof's
+        instructions but for a bit of instruction `flip` and `changes`."""
+        pb = ab.prove_bytes()
+        arch = "aarch64"
+        source = next(s for a, p, s, _ in pb.routines() if (a, p) == (arch, path))
+        # As rind's block holds them: no landing pad and no final return.
+        words = [bytes(i.data) for i in pb.proven(arch, source)]
+        words = words[words[0] == pb.ARM_BTI_C:-1]
+        if flip is not None:
+            words[flip] = bytes([words[flip][0] ^ 1]) + words[flip][1:]
+        app = {"insns": [[4 * i, w, ""] for i, w in enumerate(words)], "data": b"".join(words), "relocs": [], "fragile": 0, **changes}
+        here, gone = {path: [("a.o", "f")]}, {}
+        with patch.object(ab, "extract", lambda *a: app):
+            return ab.compare(arch, "block", path, *((here, gone) if linux else (gone, here)))[0]
+
+    def test_a_routine_only_apple_holds_is_compared_with_its_proof(self):
+        path = "rind::low::aarch64::sha3_keccak2_f1600::sha3_keccak2_f1600"
+        self.assertEqual(self.one_build(path), "same")
+        self.assertEqual(self.one_build(path, flip=20), "differs")
+        self.assertEqual(self.one_build(path, insns=[[0, bytes(4), ""]]), "differs")
+        self.assertEqual(self.one_build(path, relocs=[(0, "tab", 0)]), "differs")
+        self.assertEqual(self.one_build(path, fragile=16), "fragile")
+
+    def test_a_routine_only_linux_holds_is_unused_if_never_inlined(self):
+        path = "rind::low::aarch64::sha3_keccak4_f1600::sha3_keccak4_f1600"
+        self.assertEqual(self.one_build(path, linux=True), "unused")
+        self.assertEqual(ab.compare("aarch64", "naked", "rind::low::f", {"rind::low::f": [("a.o", "f")]}, {})[0], "differs")
+        self.assertEqual(ab.compare("aarch64", "naked", "rind::low::f", {}, {"rind::low::f": [("a.o", "f")]})[0], "differs")
+
     def test_a_symbol_defined_twice_in_a_build_refuses(self):
         with self.assertRaises(SystemExit):
             ab.extract("x86_64", "x86_64-unknown-linux-gnu", "naked", "rind::low::f", {"rind::low::f": [("a.o", "f"), ("b.o", "f")]})
@@ -366,6 +404,21 @@ class Sections(unittest.TestCase):
         self.assertEqual(state, "differs")
         self.assertIn("alignment", detail)
 
+    def test_a_static_the_apple_build_aligns_less_differs(self):
+        # Equal bytes at the end of a section aligned to 64 keep only what
+        # their offset does, which an aligned load can fault on.
+        elf = "Name: .rodata.t (1)\nAddress: 0x0\nAddressAlignment: 64"
+        macho = READOBJ.replace("Name: __text_f", "Name: __const")
+        ab.tool = lambda tool, option, obj: elf if obj == "elf" else macho
+        for address, state in [(0x80, "same"), (0x48, "differs")]:
+            found = {ab.LINUX["x86_64"]: ("elf", "t", ".rodata.t", 0, 4), ab.APPLE["x86_64"]: ("apple", "_t", "__TEXT,__const", address, None)}
+            with (
+                self.subTest(address=address),
+                patch.object(ab, "defs", lambda triple: {"t": [found[triple]]}),
+                patch.object(ab, "static_bytes", return_value=b"\x01\x02\x03\x04"),
+            ):
+                self.assertEqual(ab.compare("x86_64", "static", "t", {}, {})[0], state)
+
 
 READOBJ = """Sections [
   Section {
@@ -384,6 +437,35 @@ READOBJ = """Sections [
   }
 ]
 """
+
+
+class Tools(unittest.TestCase):
+    def stop(self, building=True):
+        with self.assertRaises(SystemExit) as stopped:
+            ab.require_tools(building)
+        self.assertIn("sh/subshell.sh hol-light -- admin/apple-bytes check", stopped.exception.code)
+        return stopped.exception.code
+
+    def test_a_shell_without_the_tools_or_targets_is_told_which_to_use(self):
+        with tempfile.TemporaryDirectory() as sysroot:
+            tools = os.path.join(sysroot, "rustlib", "host", "bin")
+            os.makedirs(tools)
+            with patch.object(ab, "tools_dir", lambda: tools), patch.object(ab, "build", side_effect=AssertionError("built first")):
+                with self.assertRaises(SystemExit) as stopped:
+                    ab.check(argparse.Namespace(no_build=False))
+                self.assertIn("llvm-ar", stopped.exception.code)
+                for tool in ("llvm-ar", "llvm-nm", "llvm-objdump", "llvm-readobj"):
+                    path = os.path.join(tools, f"{tool}.exe" if os.name == "nt" else tool)
+                    open(path, "w").close()
+                    os.chmod(path, 0o755)
+                message = self.stop()
+                self.assertNotIn("llvm-ar", message)
+                self.assertIn("aarch64-apple-darwin", message)
+                ab.require_tools(building=False)
+
+    def test_no_rustc_is_told_which_shell_to_use(self):
+        with patch.object(ab, "tools_dir", side_effect=FileNotFoundError("rustc")):
+            self.assertIn("lacks rustc", self.stop())
 
 
 class Layout(unittest.TestCase):

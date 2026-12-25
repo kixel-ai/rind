@@ -10,8 +10,8 @@ and the lemmas Mathlib and Aeneas prove:
 | [Drop glue](release-rust.md#release-drop-glue)'s ELF reader, LLVM's x86_64 disassembler, the linker, loader and ABI, `detect_once`, `__rust_dealloc`, and [hand-read](../Rind/Drop/Blocks.lean) [tables](../Rind/Drop/Tagged.lean) of each value's blocks and valid tags | the release rlib and its entries hold the bytes, relocations, sizes and tables printed, and a program links and loads them as such. `detect_once` finds AVX2 only where the CPU has it, and it and `__rust_dealloc` keep the ABI and write only what is theirs. A value holds the blocks its table lists, apart from each other, the value and the stack, and only the one marked public is not secret | [proofs on Sail and Kraken](release-rust.md#drops-proven-on-audited-isas) of all 68 entries, the 8 `box_*` frees and `rind::KeyPair`'s 20 accessors under these premises, which `{Aarch64,X86_64}Witness.lean` meet. `DropCheck.lean` compares the proven code with what the reader prints. [Cosimulation](release-rust.md#cosimulation) checks every entry's certificate on the CPU and under SDE or qemu-aarch64. `admin/drop-glue-test`, `admin/drop-manifest`, and the whole-value and heap wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m4/aeneas-fn-pointers.md) retires them |
 | Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
-| Transliterated upstream specs: s2n-bignum's, mlkem-native's, Vale's, cryptol-specs' SHA-512 and AES-256 key wrap, SymCrypt's and HACL*'s RSASSA-PSS, AES/CTR, BLAKE2b, Ed25519, P-256, agile HMAC/HKDF and agile HPKE | each is the spec it names | review against the pinned upstream file. For AES/CTR, check the FIPS 197 and SP 800-38A vectors in `Rind/HaclAes.lean`, for AES-256 key wrap the vectors cryptol-specs states, in `Rind/CryptolAesKw.lean`, and for BLAKE2b the digests `Rind/Argon2/HaclBlake2Test.lean` checks. For the others, use [`admin/spec-tests`](spec-tests.md#the-spec-tests), which runs each on published vectors and random inputs, HACL*'s RSASSA-PSS through `Rind/RsaPssHacl.lean`'s proof that it equals `Rind/Rsa.lean`'s, its Ed25519 through `Rind/HaclEd25519.lean`'s proof that it equals `Rind.Ed25519`'s, and its HMAC and HKDF through `Rind/HaclHmacHkdf.lean`'s, and its HPKE key schedule through `Rind/HaclHpke.lean`'s |
-| Rind-authored specs: its transcriptions of FIPS 180-4, 186-5, 197's inverse cipher, 204 and 205, SP 800-38A, 38D's truncated tags and 38F, X.690's DER, and RFCs | each is the standard it names | unaudited, so a theorem stated in one earns at most a ? (maintainer, 2026-12-20). The specifications listed in [`admin/lean_foundations.py`](../../admin/lean_foundations.py) additionally await external grounding. `Rind/MlDsaSpec.lean`'s FIPS 204 transcription is not in that list and blocks as an unreviewed module until its proof source is reviewed. [`admin/spec-tests`](spec-tests.md#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
+| Transliterated upstream specs: s2n-bignum's, mlkem-native's, Vale's, cryptol-specs' SHA-512 and AES-256 key wrap, SymCrypt's and HACL*'s RSASSA-PSS, AES/CTR, Ed25519, P-256, agile HMAC/HKDF and agile HPKE, and the Archive of Formal Proofs' SEC 1 | each is the spec it names | review against the pinned upstream file. For AES/CTR, check the FIPS 197 and SP 800-38A vectors in `Rind/HaclAes.lean`, and for AES-256 key wrap the vectors cryptol-specs states, in `Rind/CryptolAesKw.lean`. For the others, use [`admin/spec-tests`](spec-tests.md#the-spec-tests), which runs each on published vectors and random inputs, HACL*'s RSASSA-PSS through `Rind/RsaPssHacl.lean`'s proof that it equals `Rind/Rsa.lean`'s, its Ed25519 through `Rind/HaclEd25519.lean`'s proof that it equals `Rind.Ed25519`'s, and its HMAC and HKDF through `Rind/HaclHmacHkdf.lean`'s, and its HPKE key schedule through `Rind/HaclHpke.lean`'s. For the NIST curves it runs only the curve arithmetic and ECDSA of `Rind/Nist.lean`, not HACL*'s or the Archive of Formal Proofs' point encodings, ECDH and digest conversions |
+| Rind-authored specs: its transcriptions of FIPS 180-4, 186-5, 197's inverse cipher, 204 and 205, SP 800-38A, 38D's truncated tags and 38F, X.690's DER, and RFCs | each is the standard it names | unaudited, so a theorem stated in one earns at most a ? (maintainer, 2026-12-20). The specifications listed in [`admin/lean_foundations.py`](../../admin/lean_foundations.py) additionally await external grounding. `Rind/MlDsaSpec.lean`'s FIPS 204 transcription is not in that list and blocks as an unreviewed module until its proof source is reviewed. [`admin/spec-tests`](spec-tests.md#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` | each computes what its instruction does | `admin/simd-vectors.rs` and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and `admin/prove lean` generates VG's bindings from the checked contracts; those under `Generated/` that `admin/hol-axioms` writes, [its rules](generated-axioms.md#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
@@ -77,6 +77,15 @@ The kernel must then find `exprDef` equal to the value that gave, which refuses
 one that depends on the host, as through `System.Platform.numBits`. A fixture of
 each must fail.
 
+So a formula that passes is plain data of Lean's own library, whoever wrote its
+module, and `admin/lean_dependencies.py` does not count it as an assumption of
+the theorems whose proofs use the axiom: the kernel checked what each concludes
+from it, so a wrong formula fails the proof instead of weakening the theorem. It
+does not test that itself: this check covers every module the kernel replay
+does, the replay refuses a certificate axiom from any other, such as a fetched
+package's, and `admin/prove lean` gives no verdict without this check. A theorem
+whose statement names the formula still rests on it.
+
 That leaves trusted Lean's own compiled bit-blaster and CNF generator, which
 must compute what the kernel's definitions do, its quoting of a value as a term,
 and the DIMACS printer; cake_lpr's HOL4 proof, CakeML's compiler proof, and
@@ -98,7 +107,7 @@ unlisted axioms under the modules an edit affects, and the full run, main's
 nightly, any other and entries unused across all replay groups.
 The weekly check covers a subset, so it allows unused entries.
 
-In the architecture, NIST, RSA, hash and Argon2 pin files,
+In the architecture, NIST, RSA and hash pin files,
 `#check_witness` checks one simultaneous assignment to the arguments of each
 theorem pinned with `#print axioms`, including implicit arguments, proofs and
 binders inside named contracts. `#bv_axioms` always requires a checked witness, including
@@ -138,8 +147,7 @@ specifications. Lean checks that the resulting instruction trees are
 definitionally equal to the ones in the registrations.
 
 The guard records the witness and the opaque calls it assumes return. For x86_64 SHA-1
-it pins the opaque routines to a concrete compression model. Argon2 pins the allocator outcome for
-each success or failure path that assumes one. Direct axiom pins record the
+it pins the opaque routines to a concrete compression model. Direct axiom pins record the
 assumptions themselves. A witness that uses axioms beyond those of the pinned
 theorem and Lean's logic lists its exact additional dependencies with `with [axiom, …]`.
 `#bv_witness` checks the same but accepts `bv_decide` certificates without

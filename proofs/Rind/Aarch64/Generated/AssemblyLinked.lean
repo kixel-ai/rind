@@ -3,16 +3,16 @@ module
 public import Rind.Aarch64.Aapcs64
 public import Rind.Aarch64.Aes.AssemblyExternal
 public import Rind.Aarch64.ChaCha20Poly1305Binding
-public import Rind.Aarch64.CompareBinding
 public import Rind.Aarch64.FunsExternal
-public import Rind.Aarch64.MixBinding
 public import Rind.Aarch64.MlDsa.AssemblyExternal
 public import Rind.Aarch64.Release.Aes
+public import Rind.Aarch64.Release.Compare
+public import Rind.Aarch64.Release.MixAdd
 public import Rind.Aarch64.Release.MlDsa
 public import Rind.Aarch64.Release.PointSelect
+public import Rind.Aarch64.Release.RsaMont
 public import Rind.Aarch64.Release.Sha1
 public import Rind.Aarch64.Release.Sha256
-public import Rind.Aarch64.RsaMontBinding
 public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 @[expose] public section
@@ -28,18 +28,6 @@ def chachaSealCall := assembly_call% "rind::low::aarch64::chacha20poly1305::chac
 def chachaOpenCall := assembly_call% "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_open"
   rind.aarch64.chacha20poly1305binding.openCall inout
   (rind.aarch64.chacha20poly1305binding.binding .x0 .x1 .x2 .x3 .x4 .x5 32 36)
-
-def compare16Call := assembly_call% "rind::low::aarch64::cpu::ct_compare_16"
-  rind.aarch64.low.aarch64.cpu.ct_compare_16 _
-  (rind.aarch64.compare.fixedBinding .x0 .x1 .x2 .x3 .x0)
-
-def p256Call := assembly_call% "rind::low::aarch64::p256_montjmixadd::p256_montjmixadd"
-  rind.aarch64.mix.p256Call p3
-  (rind.aarch64.mix.binding .p256 12#usize 8#usize .x0 .x1 .x2 [.x0, .x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13, .x14, .x15, .x16, .x17])
-
-def p384Call := assembly_call% "rind::low::aarch64::p384_montjmixadd::p384_montjmixadd"
-  rind.aarch64.mix.p384Call p3
-  (rind.aarch64.mix.binding .p384 18#usize 12#usize .x0 .x1 .x2 [.x0, .x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13, .x14, .x15, .x16, .x17])
 
 def l4Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 4#usize) :=
   CallDesc.call (low.aarch64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 c a b)
@@ -238,6 +226,35 @@ def aes256CbcDecryptCall (iv : Std.Array U8 16#usize)
       (3, .imm (BitVec.ofNat 64 blocks.length))]
     onto := by exact fun _ _ => slice_onto blocks _ (by simp [held, writable, memoryBytes]) }
 
+def p256Call (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :=
+  CallDesc.call (low.aarch64.p256_montjmixadd.p256_montjmixadd p3 p1 p2)
+    release.p256_montjmixadd.p256_montjmixadd {
+    args := [(0, .refMut (bytes p3) 8), (1, .ref (bytes p1) 8), (2, .ref (bytes p2) 8)]
+    stack := 192
+    clobbers := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    vectors := []
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+
+def p384Call (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :=
+  CallDesc.call (low.aarch64.p384_montjmixadd.p384_montjmixadd p3 p1 p2)
+    release.p384_montjmixadd.p384_montjmixadd {
+    args := [(0, .refMut (bytes p3) 8), (1, .ref (bytes p1) 8), (2, .ref (bytes p2) 8)]
+    stack := 352
+    clobbers := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26]
+    vectors := []
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+
+def compare16Call (a b : Std.Array U8 16#usize) :=
+  CallDesc.callUsize (low.aarch64.cpu.ct_compare_16 a b)
+    release.cpu.ct_compare_16 0 {
+    args := [(0, .imm ((BitVec.fromLEBytes (bytes a)).setWidth 64)),
+      (1, .imm ((BitVec.fromLEBytes (bytes a) >>> 64).setWidth 64)),
+      (2, .imm ((BitVec.fromLEBytes (bytes b)).setWidth 64)),
+      (3, .imm ((BitVec.fromLEBytes (bytes b) >>> 64).setWidth 64))]
+    clobbers := [0, 1]
+    vectors := []
+    onto := by exact fun _ _ => ⟨(), rfl⟩ }
+
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def sha256NohwCall (state : Std.Array U32 8#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
   CallDesc.call (low.aarch64.sha256.compress_nohw state blocks)
@@ -257,16 +274,6 @@ def sha256HwCall (token : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 
       (2, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
     stack := 16
     statics := release.sha256.sha256_block_data_order_hw.statics
-    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
-
-def sha256X4Call (token : low.aarch64.cpu.HaveCryptoExt) (states : Std.Array (Std.Array U32 8#usize) 4#usize)
-    (b0 b1 b2 b3 : Slice U8) (hslices : b0.length + b1.length + b2.length + b3.length < 2 ^ 63) :=
-  CallDesc.call (low.aarch64.sha256x8.compress_x4 token states b0 b1 b2 b3)
-    release.sha256x8.sha256_compress_x4 {
-    args := [(0, .refMut (bytes states)), (1, .ref (bytes b0)), (2, .ref (bytes b1)), (3, .ref (bytes b2)),
-      (4, .ref (bytes b3)), (5, .imm (BitVec.ofNat 64 (b0.length / 64)))]
-    stack := 64
-    statics := release.sha256x8.sha256_compress_x4.statics
     onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
@@ -289,9 +296,15 @@ def sha1HwCall (token : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 5#
     statics := release.sha1.sha1_block_data_order_hw.statics
     onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
-def mulMontCall := assembly_call% "rind::low::aarch64::mont::bn_mul_mont"
-  rind.aarch64.montBinding.call z
-  (rind.aarch64.montBinding.binding .x0 .x1 .x2 .x3 .x4 .x5)
+def mulMontCall (z x y m : Slice U64) (n0 : U64)
+    (hslices : 8 * z.length + 8 * x.length + 8 * y.length + 8 * m.length < 2 ^ 63) (hz : z.length = m.length)
+    (hx : x.length = m.length) (hy : y.length = m.length) :=
+  CallDesc.call (low.aarch64.mont.mul_mont z x y m n0)
+    release.mont.bn_mul_mont {
+    args := [(0, .refMut (bytes z)), (1, .ref (bytes x)), (2, .ref (bytes y)), (3, .ref (bytes m)),
+      (4, .ref (bytes n0) 8), (5, .imm (BitVec.ofNat 64 m.length))]
+    stack := 16 * m.length + 128
+    onto := by exact fun _ _ => slice_onto z _ (by simp [held, writable, memoryBytes]) }
 
 inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
     abi.Invocation σ ω α Code run → Prop where
@@ -299,17 +312,6 @@ inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ
       ChaCha20Poly1305Linked (chachaSealCall key nonce aad inout)
   | chachaOpen (key nonce aad inout) (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63) :
       ChaCha20Poly1305Linked (chachaOpenCall key nonce aad inout)
-
-inductive CompareLinked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
-    abi.Invocation σ ω α Code run → Prop where
-  | compare16 (a b) :
-      CompareLinked (compare16Call a b)
-
-inductive MixAddLinked : {α : Type} → ArmPilot.Routine.SailBlockCall α → Prop where
-  | p256 (d a b) :
-      MixAddLinked (p256Call d a b)
-  | p384 (d a b) :
-      MixAddLinked (p384Call d a b)
 
 inductive MlDsaLinked : {α : Type} → aapcs64.Call α → Prop where
   | l4 (c a b) : MlDsaLinked (l4Call c a b)
@@ -352,14 +354,18 @@ inductive AesLinked : {α : Type} → aapcs64.Call α → Prop where
   | aes256CbcDecrypt (iv round_keys blocks) (hblocks : 16 * blocks.length < 2 ^ 63) :
       AesLinked (aes256CbcDecryptCall iv round_keys blocks hblocks)
 
+inductive MixAddLinked : {α : Type} → aapcs64.Call α → Prop where
+  | p256 (p3 p1 p2) : MixAddLinked (p256Call p3 p1 p2)
+  | p384 (p3 p1 p2) : MixAddLinked (p384Call p3 p1 p2)
+
+inductive CompareLinked : {α : Type} → aapcs64.Call α → Prop where
+  | compare16 (a b) : CompareLinked (compare16Call a b)
+
 inductive Sha256Linked : {α : Type} → aapcs64.Call α → Prop where
   | sha256Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
       Sha256Linked (sha256NohwCall state blocks hblocks)
   | sha256Hw (token state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
       Sha256Linked (sha256HwCall token state blocks hblocks)
-  | sha256X4 (token states b0 b1 b2 b3) (hslices : b0.length + b1.length + b2.length + b3.length < 2 ^ 63)
-      (hsome : 64 ≤ b0.length) (hsame : ∀ b ∈ [b1, b2, b3], b.length / 64 = b0.length / 64) :
-      Sha256Linked (sha256X4Call token states b0 b1 b2 b3 hslices)
 
 inductive Sha1Linked : {α : Type} → aapcs64.Call α → Prop where
   | sha1Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
@@ -367,10 +373,9 @@ inductive Sha1Linked : {α : Type} → aapcs64.Call α → Prop where
   | sha1Hw (token state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
       Sha1Linked (sha1HwCall token state blocks hblocks)
 
-inductive RsaMontLinked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
-    abi.Invocation σ ω α Code run → Prop where
-  | mulMont (z x y m n0) (hx : x.length = m.length) (hy : y.length = m.length)
-      (hz : z.length = m.length) (hk : 2 ≤ m.length) (hw : m.length < 2 ^ 58) :
-      RsaMontLinked (mulMontCall z x y m n0)
+inductive RsaMontLinked : {α : Type} → aapcs64.Call α → Prop where
+  | mulMont (z x y m n0) (hslices : 8 * z.length + 8 * x.length + 8 * y.length + 8 * m.length < 2 ^ 63)
+      (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length) (hk : 2 ≤ m.length) :
+      RsaMontLinked (mulMontCall z x y m n0 hslices hz hx hy)
 
 end rind.aarch64

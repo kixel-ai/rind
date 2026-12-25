@@ -13,7 +13,6 @@ public import Rind.Exec.RsaTest
 public import Rind.Exec.Gcm
 public import Rind.Exec.Ed25519Test
 public import Rind.Exec.Montgomery
-public import Rind.Exec.SlhDsa
 public import Rind.Exec.Rfc6979
 @[expose] public section
 
@@ -99,12 +98,6 @@ def curveOf : String → Except String Curve
 def point (C : Curve) : nist.Point → String
   | some (x, y) => s!"{hex (beBytesOf C.len x)} {hex (beBytesOf C.len y)}"
   | none => "infinity"
-
-/-- An SLH-DSA parameter set by its FIPS 205 name. -/
-def slhOf (set : String) : Except String slhdsa.Params :=
-  match slhdsa.ofName set with
-  | some p => pure p
-  | none => throw s!"no SLH-DSA set {set}"
 
 /-! ## ML-DSA
 
@@ -239,10 +232,12 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
     let (m, ok) := s2n.chacha20Poly1305Open (← bytesN 32 k) (← bytesN 12 n) (← bytes a) (← bytes c) (← bytes t)
     return s!"{hex m} {bool ok}"
   | [.text "xchacha20poly1305-seal", k, n, a, m] =>
-    let (c, t) := chacha20poly1305.xseal (← bytesN 32 k) (← bytesN 24 n) (← bytes a) (← bytes m)
+    let (c, t) := chacha20poly1305.xchacha chacha20poly1305.seal
+      (← bytesN 32 k) (← bytesN 24 n) (← bytes a) (← bytes m)
     return s!"{hex c} {hex t}"
   | [.text "xchacha20poly1305-open", k, n, a, c, t] =>
-    let (m, ok) := chacha20poly1305.xopen (← bytesN 32 k) (← bytesN 24 n) (← bytes a) (← bytes c) (← bytes t)
+    let (m, ok) := chacha20poly1305.xchacha chacha20poly1305.open
+      (← bytesN 32 k) (← bytesN 24 n) (← bytes a) (← bytes c) (← bytes t)
     return s!"{hex m} {bool ok}"
   | [.text "hp-chacha20", k, s] => return hex (chacha20.headerProtectionMask (← bytesN 32 k) (← bytesN 16 s))
   | [.text "hp-aes", k, s] =>
@@ -402,7 +397,7 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
     let p ← mldsaOf set.asText
     let sk ← bytesN p.skLen sk
     match ← mldsaMu (rind.spec.mldsa.skTr sk) msg with
-    | some mu => return opt (rind.spec.mldsa.signMu p rind.spec.mldsa.minBounds sk mu (← bytesN 32 rnd))
+    | some mu => return opt (rind.spec.mldsa.signMu p rind.spec.mldsa.minBounds sk mu (← bytesN 32 rnd)).join
     | none => return "none"
   | (.text "mldsa-verify") :: set :: pk :: sig :: msg =>
     let p ← mldsaOf set.asText
@@ -414,27 +409,6 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
       | some b => return bool b
       | none => return "none"
     | none => return "0"
-  | [.text "slhdsa-keygen", set, skSeed, skPrf, pkSeed] =>
-    let p ← slhOf set.asText
-    let (sk, pk) := slhdsa.keygenInternal p (← bytes skSeed) (← bytes skPrf) (← bytes pkSeed)
-    return s!"{hex sk} {hex pk}"
-  -- The internal interface signs `m` as it is, and takes no context, `-`.
-  | [.text "slhdsa-sign", set, .text "internal", sk, m, .text "-", addrnd]
-  | [.text "slhdsa-sign", set, .text "internal", sk, m, .raw [], addrnd] =>
-    let p ← slhOf set.asText
-    return hex (slhdsa.signInternal p (← bytes m) (← bytes sk) (← bytes addrnd))
-  | [.text "slhdsa-sign", set, .text "external", sk, m, ctx, addrnd] =>
-    let p ← slhOf set.asText
-    match slhdsa.sign p (← bytes m) (← bytes ctx) (← bytes sk) (← bytes addrnd) with
-    | some sig => return hex sig
-    | none => return "none"
-  | [.text "slhdsa-verify", set, .text "internal", pk, m, .text "-", sig]
-  | [.text "slhdsa-verify", set, .text "internal", pk, m, .raw [], sig] =>
-    let p ← slhOf set.asText
-    return bool (slhdsa.verifyInternal p (← bytes m) (← bytes sig) (← bytes pk))
-  | [.text "slhdsa-verify", set, .text "external", pk, m, ctx, sig] =>
-    let p ← slhOf set.asText
-    return bool (slhdsa.verify p (← bytes m) (← bytes sig) (← bytes ctx) (← bytes pk))
   | _ => throw s!"no request {args.map Arg.asText}"
 
 end rind.spec.server

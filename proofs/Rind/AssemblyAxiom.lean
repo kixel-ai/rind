@@ -147,13 +147,9 @@ private meta def registeredProgram (path : String) : MetaM Program := do
   if ← same (mkConst ``Rind.X86_64.ChaCha20Ssse3.path) (mkStrLit path) then
     matching := [.graph ``Rind.X86_64.isa ``Rind.X86_64.ChaCha20Ssse3.Label.start
       ``Rind.X86_64.ChaCha20Ssse3.Run ``Rind.X86_64.ChaCha20Ssse3.GraphCT]
-  -- The Sail relations live beside ArmPilot, which this module does not
-  -- import; elaborating a call fails if they are missing.
-  if ← same (mkConst ``Rind.AArch64.BnMulMont.path) (mkStrLit path) then
-    matching := .graph ``Rind.AArch64.isa ``Rind.AArch64.BnMulMont.Label.start
-      `ArmPilot.Routine.Mont.SailRun `ArmPilot.Routine.Mont.SailCT :: matching
   let exec (isa : Name) (program : Expr) : Program := .vg (mkConst isa) program
-  -- An aarch64 program states its execution and leakage on Arm's Sail model.
+  -- An aarch64 program states its execution and leakage on Arm's Sail model,
+  -- whose relations live beside ArmPilot, which this module does not import.
   let arm (run ct : Name) (program : Expr) : Program := .sail program run ct
   for (registry, ctor, arity, model) in
       [(``Rind.AArch64.proven, ``Rind.AArch64.Proven.mk, 3, arm `ArmPilot.Routine.SailRun `ArmPilot.Routine.SailCT),

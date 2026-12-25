@@ -1,7 +1,6 @@
 module
 public import RindIsa.AArch64.AesBlock
 public import RindIsa.AArch64.AesGcm8x192
-public import RindIsa.AArch64.Argon2
 public import RindIsa.AArch64.BignumCmpLt
 public import RindIsa.AArch64.BignumDemont
 public import RindIsa.AArch64.BignumEq
@@ -22,7 +21,6 @@ public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
 public import RindIsa.AArch64.PointSelect
 public import RindIsa.AArch64.Sha256Hw
-public import RindIsa.AArch64.Sha256x4
 public import RindIsa.AArch64.Sha256Scalar
 public import RindIsa.AArch64.Vpaes
 public import RindIsa.AArch64.Zero
@@ -31,8 +29,6 @@ public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesHwCbc
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
-public import RindIsa.X86_64.Argon2Avx512
-public import RindIsa.X86_64.Argon2Ssse3
 public import RindIsa.X86_64.ChaCha20Poly1305
 public import RindIsa.X86_64.ChaCha20Ssse3
 public import RindIsa.X86_64.Compare
@@ -46,10 +42,8 @@ public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
 public import RindIsa.X86_64.GhashClmul
 public import RindIsa.X86_64.GhashSsse3
-public import RindIsa.X86_64.KeccakPermute
 public import RindIsa.X86_64.KeccakLanes
 public import RindIsa.X86_64.Sha1
-public import RindIsa.X86_64.Sha256x8
 public import RindIsa.X86_64.Vpaes
 public import RindIsa.X86_64.MlKemCompress
 public import RindIsa.X86_64.Mulx4x
@@ -90,8 +84,6 @@ structure Proven where
 
 def proven : List Proven :=
   [{ path := "rind::low::aarch64::cpu::zero_bytes", prog := Zero.prog, statics := [] },
-   { path := "rind::low::aarch64::argon2::neon", prog := Argon2.prog false, statics := [] },
-   { path := "rind::low::aarch64::argon2::sha3", prog := Argon2.prog true, statics := [] },
    { path := "rind::low::aarch64::aes::aes128_block_asm", prog := AesBlock.prog false 10, statics := [] },
    { path := "rind::low::aarch64::aes::aes128_block_dec_asm", prog := AesBlock.prog true 10, statics := [] },
    { path := "rind::low::aarch64::aes::aes192_block_asm", prog := AesBlock.prog false 12, statics := [] },
@@ -132,8 +124,6 @@ def proven : List Proven :=
      statics := [(Sha256Hw.kName, "rind::low::aarch64::sha256::K256", Sha256Scalar.table)] },
    { path := "rind::low::aarch64::sha256::sha256_block_data_order_hw", prog := Sha256Hw.prog,
      statics := [(Sha256Hw.kName, "rind::low::aarch64::sha256::K256", Sha256Hw.table)] },
-   { path := "rind::low::aarch64::sha256x8::sha256_compress_x4", prog := Sha256x4.prog,
-     statics := [(Sha256x4.kName, "rind::low::aarch64::sha256::K256", Sha256x4.table)] },
    { path := "rind::low::aarch64::vpaes_armv8::vpaes_set_encrypt_key", prog := Vpaes.setKey false,
      statics := [] },
    { path := "rind::low::aarch64::vpaes_armv8::vpaes_set_decrypt_key", prog := Vpaes.setKey true,
@@ -238,15 +228,7 @@ def vpaesStatics : List (String × String × List (BitVec 64)) :=
   [(Vpaes.constsName, "rind::low::x86_64::vpaes_x86_64::VPAES_CONSTS", Vpaes.consts)]
 
 def proven : List Proven :=
-  [{ path := "rind::low::x86_64::argon2::compress_avx2_asm", prog := Argon2Avx2.prog,
-     ret := plainRet, statics := [(Argon2Avx2.rot24Name, "rind::low::x86_64::argon2::ROT24", Argon2Avx2.rot24),
-       (Argon2Avx2.rot16Name, "rind::low::x86_64::argon2::ROT16", Argon2Avx2.rot16)] },
-   { path := "rind::low::x86_64::argon2_avx512::compress_avx512_asm", prog := Argon2Avx512.prog,
-     ret := plainRet, statics := [] },
-   { path := "rind::low::x86_64::argon2_ssse3::compress_ssse3_asm", prog := Argon2Ssse3.prog,
-     ret := plainRet, statics := [(Argon2Avx2.rot24Name, "rind::low::x86_64::argon2::ROT24", Argon2Avx2.rot24),
-       (Argon2Avx2.rot16Name, "rind::low::x86_64::argon2::ROT16", Argon2Avx2.rot16)] },
-   { path := "rind::low::x86_64::cpu::zero_bytes_avx2", prog := Zero.prog true, ret := plainRet, statics := [] },
+  [{ path := "rind::low::x86_64::cpu::zero_bytes_avx2", prog := Zero.prog true, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::bignum_copy_row_from_table_avx2::copy_row_avx2",
      prog := CopyRow.prog, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::cpu::zero_bytes_sse2", prog := Zero.prog false, ret := plainRet, statics := [] },
@@ -426,15 +408,9 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
    ("rind::low::x86_64::ghash::hash_blocks", GhashClmul.prog),
    ("rind::low::x86_64::ghash::key_powers", GhashClmul.keyPowers),
-   ("rind::low::x86_64::sha3_keccak4x_avx2::permute", KeccakPermute.prog),
-   ("rind::low::x86_64::sha3_keccak_lanes::permute4", KeccakLanes.permute4),
    ("rind::low::x86_64::sha3_keccak_lanes::permute8", KeccakLanes.permute8),
-   ("rind::low::x86_64::sha3_keccak_lanes::absorb8", KeccakLanes.absorb8),
-   ("rind::low::x86_64::sha3_keccak_lanes::digests4", KeccakLanes.digests4),
-   ("rind::low::x86_64::sha3_keccak_lanes::digests8", KeccakLanes.digests8),
    ("rind::low::x86_64::sha3_keccak_lanes::interleave", KeccakLanes.interleave),
    ("rind::low::x86_64::sha3_keccak_lanes::deinterleave", KeccakLanes.deinterleave),
-   ("rind::low::x86_64::sha256x8::compress", Sha256x8.prog),
    ("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
    ("rind::low::x86_64::mldsa_intt::mldsa_intt", MlDsa.intt),
    ("rind::low::x86_64::mldsa_reduce::mldsa_reduce", MlDsa.reduce),

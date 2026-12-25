@@ -23,9 +23,8 @@ public import Rind.X86_64.ChaCha20Poly1305Api
 public import Rind.X86_64.MlKemApi
 public import Rind.X86_64.XWing
 public import Rind.X86_64.MlDsaPanicFree
-public import Rind.X86_64.SlhDsaApi
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.x86_64.aes rind.x86_64.chacha20 rind.x86_64.symmetric rind.x86_64.slhdsa rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.aes rind.x86_64.chacha20 rind.x86_64.symmetric rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # Hostile-input entry points never panic, on x86_64
@@ -302,9 +301,9 @@ theorem mlkem_ciphertext_new_panic_free (ps : ParameterSet) (bytes : Slice U8) :
 /-- `EncapsulationKey::new` never panics: it returns, or diverges only where
 FIPS 203's `SampleNTT` would. -/
 theorem mlkem_encapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
-    (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps) (bytes : Slice U8) :
+    (hv : VgEncapsChecks ps) (bytes : Slice U8) :
     PanicFree (high.kem.EncapsulationKey.new (alg ps).inst bytes) := by
-  obtain ⟨h1, h2⟩ := encapsulation_key_new_fips h hs h3 ps h8x hv bytes
+  obtain ⟨h1, h2⟩ := encapsulation_key_new_fips h hs h3 ps hv bytes
   refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
   intro hvg hl hkc
   by_contra hH
@@ -314,9 +313,9 @@ theorem mlkem_encapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : Runs
 FIPS 203's `SampleNTT` would. A key it returns meets `KeyHolds` and has a
 decoded public key, so `mlkem_decapsulate_panic_free` needs nothing more of it. -/
 theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
-    (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps) (bytes : Slice U8) :
+    (hv : VgEncapsChecks ps) (bytes : Slice U8) :
     PanicFree (high.kem.DecapsulationKey.new (high.kem.mlkemSet (params ps)) bytes) := by
-  obtain ⟨h1, h2⟩ := new_fips h hs h3 ps h8x hv bytes
+  obtain ⟨h1, h2⟩ := new_fips h hs h3 ps hv bytes
   exact Classical.byContradiction fun hpf => hpf (.of_dspec (h2 fun hH => hpf (.of_spec (h1 hH))))
 
 /-- Decapsulating any ciphertext never panics, with a key that holds `D`. A
@@ -327,23 +326,13 @@ them it returns, or diverges only where FIPS 203's `SampleNTT` would. -/
 theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (sk : high.kem.Impl.DecapsulationKey (alg ps)) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
     (hund : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none →
-      VgKeyPairChecks ps
-      -- BEGIN x86_64
-      ∧ Probes8x (k ps)
-      -- END x86_64
-      )
+      VgKeyPairChecks ps)
     (c : (alg ps).Ciphertext) :
     PanicFree (high.kem.DecapsulationKey.decapsulate (alg ps).inst sk c) := by
   by_cases hn : sk.key.ek_pke.decoded = none ∧ sk.public.key.decoded = none
   · obtain ⟨hn1, hn2⟩ := hn
-    -- BEGIN x86_64
-    obtain ⟨hkc, h8x⟩ := hund hn1 hn2
-    -- END x86_64
-    -- aarch64: have hkc := hund hn1 hn2
+    have hkc := hund hn1 hn2
     have hd := decapsulate_fips h hs h3 ps sk (fun _ _ => hkc)
-      -- BEGIN x86_64
-      (fun _ _ => h8x)
-      -- END x86_64
       D hk c
     by_cases hH : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (Vector.append (Vector.append (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32)
@@ -353,9 +342,6 @@ theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps 
   · have none_none : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → False :=
       fun h1 h2 => hn ⟨h1, h2⟩
     exact .of_spec ((decapsulate_fips h hs h3 ps sk (fun h1 h2 => (none_none h1 h2).elim)
-      -- BEGIN x86_64
-      (fun h1 h2 => (none_none h1 h2).elim)
-      -- END x86_64
       D hk c).1 (fun h1 h2 => (none_none h1 h2).elim))
 
 end
@@ -387,26 +373,6 @@ theorem xwing_decapsulate_panic_free {o : Option low.x86_64.curve25519_ifma.Curv
     (sk : 𝔹 32) (hk : Expands M (cpuX25519Base o) DkHolds key sk) (c : mid.xwing.Ciphertext) :
     PanicFree (high.kem.XWing.decapsulate M key c) :=
   .of_spec (xwing_decapsulate M h h3 hi DkHolds CtHolds hc hd key sk hk c)
-
-end
-
-/-! ## SLH-DSA -/
-
-section
-open rind.spec.slhdsa mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage
-  SlhDsaGlue SlhDsaApi
-
-/-- Verification never panics for any public key bytes and signature, with
-the prefixed message within the hash's input bound for accepted contexts. -/
-theorem slhdsa_verify_panic_free (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
-    (hent : ∃ e, low.entry.Entry.new_public = ok e)
-    {X SK : Type} {mp : Usize} (inst : high.signature.slh_dsa.ParameterSet X (Std.Array U8 mp) SK)
-    (P : Params) (hP : P ∈ all) (hc : Consts inst.midslhdsaParamsInst P) (hg : Glue)
-    (hpk : IsBytes inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst)
-    (pk : Std.Array U8 mp) (ctx message signature : Slice U8)
-    (hmsg : ctx.length ≤ 255 → 2 + ctx.length + message.length ≤ maxInput - 96) :
-    PanicFree (high.signature.slh_dsa.PublicKey.verify inst pk ctx message signature) :=
-  .of_spec (api_verify_spec hb h512 h3 hent inst P hP hc hg hpk pk ctx message signature hmsg)
 
 end
 

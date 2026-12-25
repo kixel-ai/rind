@@ -9,9 +9,9 @@ mode=${1:-}
     exit 2
 }
 
-# These files were copies of the x86_64 Poly1305 proof family.  The aarch64
-# backend now proves the scalar implementation directly, so they are retired
-# outputs even though an older checkout may still contain them.
+# Copies admin/prove no longer writes, which an older checkout may still hold
+# and Lake would build. The aarch64 backend proves the scalar Poly1305 directly
+# rather than copying x86_64's proofs, and rind dropped Argon2id and SLH-DSA.
 retired=(
     proofs/Rind/Aarch64/Poly1305Fold.lean
     proofs/Rind/Aarch64/Poly1305Init.lean
@@ -19,6 +19,8 @@ retired=(
     proofs/Rind/Aarch64/Poly1305Powers.lean
     proofs/Rind/Aarch64/Poly1305Setup.lean
     proofs/Rind/Aarch64/Poly1305Update.lean
+    proofs/Rind/Argon2/CtEqual.lean
+    proofs/Rind/{Aarch64,Armv7,Portable}/{SlhDsa*,SlhDsa/*External}.lean
 )
 
 if [[ $mode == --clean ]]; then
@@ -26,16 +28,15 @@ if [[ $mode == --clean ]]; then
     for path in "${retired[@]}"; do
         [[ -f $path && ! -L $path ]] || continue
         # A tracked file is never a generated copy, even if a broad ignore
-        # rule happens to match it. Retired Poly1305 names are owned by this
-        # manifest even after their ignore entries were removed.
+        # rule happens to match it. Retired names are owned by this manifest
+        # even after their ignore entries were removed.
         git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 && continue
-        grep -qxF -- 'namespace rind.aarch64.poly_simd' "$path" || continue
-        grep -qF -- 'low.generic.poly1305_simd' "$path" || continue
+        grep -qE -- '^(namespace rind\.|public import Rind\.)' "$path" || continue
         printf 'admin/lean-copies: removing stale generated copy %s\n' "$path" >&2
         rm -f -- "$path"
     done
 
-    for path in proofs/Rind/{Argon2Ssse3,Argon2Avx512,Sha256x8Ops}/{Funs,Types}.lean; do
+    for path in proofs/Rind/{Argon2,Argon2Avx2,Argon2Neon,Argon2Ssse3,Argon2Avx512,Sha256x8Ops,{X86_64,Aarch64,Armv7,Portable}/SlhDsa}/{Funs,Types,Kernels}.lean; do
         [[ -f $path && ! -L $path ]] || continue
         git check-ignore --quiet -- "$path" || continue
         git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 && continue
@@ -52,7 +53,6 @@ Rind.X86_64.* Rind.Aarch64
 Rind.X86_64.* Rind.Armv7
 Rind.X86_64.* Rind.Mcu
 Rind.X86_64.* Rind.Portable
-Rind.X86_64.* Rind.Argon2
 Rind.Portable.Bignum Rind.Armv7.Bignum
 Rind.Portable.Bignum Rind.Mcu.Bignum
 Rind.Armv7.Nist.Wide Rind.Armv7.Nist.P384.Wide
@@ -74,13 +74,8 @@ Rind.Portable.MlDsa.TypesExternal Rind.Armv7.MlDsa.TypesExternal
 Rind.Portable.MlDsa.AssemblyExternal Rind.Armv7.MlDsa.AssemblyExternal
 Rind.Portable.MlDsaRoutines Rind.Armv7.MlDsaRoutines
 Rind.Armv7.CtrBlocks Rind.Aarch64.CtrBlocks
-Rind.Aarch64.SlhDsaGlue Rind.Portable.SlhDsaGlue
-Rind.Aarch64.SlhDsaGlueSpec Rind.Portable.SlhDsaGlueSpec
-Rind.Aarch64.SlhDsaGlue Rind.Armv7.SlhDsaGlue
-Rind.Aarch64.SlhDsaGlueSpec Rind.Armv7.SlhDsaGlueSpec
 Rind.Portable.Sha1Compress Rind.Mcu.Sha1Compress
 Rind.Portable.Sha256Compress Rind.Mcu.Sha256Compress
-Rind.Portable.Compare Rind.Mcu.Compare
 Rind.Portable.CtEqual Rind.Mcu.CtEqual
 Rind.Portable.Entry Rind.Mcu.Entry
 Rind.Portable.AesSchedule Rind.Armv7.AesSchedule

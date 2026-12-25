@@ -1,8 +1,7 @@
 module
 public import Rind.Aarch64.BnMontPlacement
 public import Rind.Aarch64.SailRun
-public import Rind.Aarch64.BnMul4xMont
-public import Rind.Aarch64.BnSqr8xMont
+public import Rind.Aarch64.BnMontPass
 
 /-! A pair of terminating graph runs with equal leakage traverses the same
 edges. Each block's decoder consumes a unique prefix, leaving equal suffixes
@@ -59,76 +58,24 @@ theorem Loaded.same (h : Loaded im p) {l t t' v v'}
 
 open rind.aarch64.bn
 
-/-- A pair of executions through RET, with the original arithmetic and ABI
-postconditions and identical fetched PCs and data addresses. -/
-def Contract (Pre : State → Prop) (Post : State → State → Prop) : Prop :=
-  ∀ {im : Image} {a b : Machine} {s s' : State}, Loaded im a.pc → b.pc = a.pc →
-    Pre s → Pre s' → Pub s s' → RindRelated s a → RindRelated s' b →
-    s.vg.syms = im.symbols → s'.vg.syms = im.symbols →
-    Paired im.Runs a b (Post s) (Post s')
-
-private theorem compose {Pre : State → Prop} {Post : State → State → Prop}
+/-- A pair of loaded machines at entries with equal public parts run to their
+own links, fetching the same PCs and appending the same data addresses. The
+first ends as the graph's proof says, still holding the platform's x18. -/
+theorem contract {Pre : State → Prop} {Post : State → State → Prop}
     (correct : ∀ s, Pre s → ∃ t u, Run (some .start) s t u ∧ Post s u)
-    (ct : GraphCT Pre Pub) (lr : ∀ s u, Post s u → u.vg.gpr .x30 = s.vg.gpr .x30) :
-    Contract Pre Post := by
-  intro im a b s s' loaded pc pre pre' pub rel rel' sym sym'
-  obtain ⟨_, _, run, post⟩ := correct s pre
-  obtain ⟨_, _, run', post'⟩ := correct s' pre'
-  have direct : Loaded im.direct a.pc := ⟨loaded.plain, loaded.address⟩
-  obtain ⟨_, _, _, _, left, right, rx, ry, px, py, tx, ty⟩ :=
-    direct.same run run' (ct _ _ _ _ _ _ pre pre' pub run run') rel rel' sym sym' rfl pc
-  exact ⟨_, _, _, _, _, _, left.run, right.run, rx, ry, post, post',
-    px.trans ((lr _ _ post).trans (rel.gpr .x30).symm),
-    py.trans ((lr _ _ post').trans (rel'.gpr .x30).symm), tx, ty⟩
-
-theorem generic : Contract Pre Post :=
-  compose bn_mul_mont_generic_correct.1 constant_time fun _ _ h => h.1.regs.2.2.2.2.1
-
-theorem mul4 : Contract Pre4 Post4 :=
-  compose bn_mul4x_mont_correct.1 constant_time4 fun _ _ h => h.1.regs.2.2.2.2.1
-
-theorem square8 : Contract sqr.Pre8 sqr.Post8 :=
-  compose sqr.bn_sqr8x_mont_correct.1
-    (fun _ _ _ _ _ _ h k => sqr.constant_time _ _ _ _ _ _ h.toTracePre k.toTracePre)
-    fun _ _ h => h.1.regs.2.2.2.2.1
-
-/-- The square's leakage result requires neither separation nor a valid
-inverse. Without separation RET uses the final, possibly clobbered link. -/
-theorem square8Trace (loaded : Loaded im a.pc) (pc : b.pc = a.pc)
-    (pre : sqr.TracePre s) (pre' : sqr.TracePre s') (pub : Pub s s')
+    (ct : GraphCT Pre Pub) (lr : ∀ s u, Post s u → u.vg.gpr .x30 = s.vg.gpr .x30)
+    (loaded : Loaded im a.pc) (pc : b.pc = a.pc) (pre : Pre s) (pre' : Pre s') (pub : Pub s s')
     (rel : RindRelated s a) (rel' : RindRelated s' b)
     (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
-    ∃ pcs data x y, im.Runs a pcs x ∧ im.Runs b pcs y ∧
-      x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data := by
-  obtain ⟨_, _, run⟩ := sqr.trace pre.width pre.same
-  obtain ⟨_, _, head, tail, _⟩ := run s pre.entry
-  obtain ⟨_, _, head', tail', _⟩ := run s' (by
-    rw [show args s = args s' from pub]
-    exact pre'.entry)
-  have direct : Loaded im.direct a.pc := ⟨loaded.plain, loaded.address⟩
-  obtain ⟨_, _, _, _, left, right, _, _, _, _, tx, ty⟩ :=
-    direct.same (head tail) (head' tail') rfl rel rel' sym sym' rfl pc
-  exact ⟨_, _, _, _, left.run, right.run, tx.trace, ty.trace⟩
-
-theorem Run.sail {l t u} (run : Run l s t u) (lr : u.vg.gpr .x30 = s.vg.gpr .x30) :
-    SailRun l s t u := by
-  intro im p a loaded pc rel sym
-  have direct : Loaded im.direct p := ⟨loaded.plain, loaded.address⟩
-  obtain ⟨pcs, _, x, _, path, _, rx, _, px, _, log, _⟩ := direct.same run run rfl rel rel sym sym pc pc
-  exact ⟨pcs, x, path.run, rx, px.trans lr, log.x18⟩
-
-theorem GraphCT.sail {Pre : State → Prop} {Post : State → State → Prop}
-    {Pub : State → State → Prop}
-    (correct : ∀ s, Pre s → ∃ t u, Run (some .start) s t u ∧ Post s u)
-    (ct : GraphCT Pre Pub) (lr : ∀ s u, Post s u → u.vg.gpr .x30 = s.vg.gpr .x30) :
-    SailCT Pre Pub := by
-  intro im p a b s s' loaded pc pc' pre pre' pub rel rel' sym sym'
+    ∃ pcs data x y u, im.Runs a pcs x ∧ im.Runs b pcs y ∧ RindRelated u x ∧ Post s u ∧ x.x 18 = a.x 18 ∧
+      x.pc = a.x 30 ∧ y.pc = b.x 30 ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data := by
   obtain ⟨_, _, run, post⟩ := correct s pre
   obtain ⟨_, _, run', post'⟩ := correct s' pre'
-  have direct : Loaded im.direct p := ⟨loaded.plain, loaded.address⟩
-  obtain ⟨pcs, data, x, y, left, right, _, _, px, py, tx, ty⟩ :=
-    direct.same run run' (ct _ _ _ _ _ _ pre pre' pub run run') rel rel' sym sym' pc (pc'.trans pc)
-  exact ⟨pcs, data, x, y, left.run, right.run, px.trans (lr _ _ post), py.trans (lr _ _ post'),
-    tx.trace, ty.trace⟩
+  have direct : Loaded im.direct a.pc := ⟨loaded.plain, loaded.address⟩
+  obtain ⟨_, _, _, _, left, right, rx, _, px, py, tx, ty⟩ :=
+    direct.same run run' (ct _ _ _ _ _ _ pre pre' pub run run') rel rel' sym sym' rfl pc
+  exact ⟨_, _, _, _, _, left.run, right.run, rx, post, tx.x18,
+    px.trans ((lr _ _ post).trans (rel.gpr .x30).symm),
+    py.trans ((lr _ _ post').trans (rel'.gpr .x30).symm), tx.trace, ty.trace⟩
 
 end ArmPilot.Routine.Mont

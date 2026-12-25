@@ -15,7 +15,7 @@ rind's Lean proofs through Aeneas cover aarch64's scalar ChaCha20 from cifra, wh
 RFC 8439's keystream one block at a time and XORs it into the buffer. They
 also cover ML-KEM's FIPS 203 construction, from rind's KEM API down to the polynomial routines
 and SHA-3, for all three parameter sets on portable, aarch64 and x86_64, including
-ML-KEM-1024's AVX-512 eight-way matrix sampler and ML-KEM-768's verified-garbage routines where
+ML-KEM-1024's matrix sampling over AVX-512 eight-way Keccak-f and ML-KEM-768's verified-garbage routines where
 they run: rind refuses invalid inputs before sampling. Where sampling is needed, it returns
 FIPS 203's result exactly when `SampleNTT` finishes on every matrix input and diverges without
 failing or panicking otherwise, including on fallback. They also cover the Graviola-derived
@@ -51,31 +51,6 @@ fiat-crypto and SHA-512 block contracts. On x86_64 and aarch64, Lean proves stre
 and incremental ChaCha20-Poly1305 sealing against RFC 8439 across arbitrary splits. It
 inherits the unaudited verified-garbage models and proofs of ChaCha20's routines and, on
 x86_64, of the Poly1305 updates.
-'''
-
-[[upstream]]
-name = "[Argon2's reference]"
-license = "CC0-1.0 OR Apache-2.0, taken under CC0-1.0"
-use = '''
-ported the BlaMka rounds in `blamka-round-opt.h` to SSSE3, AVX2 and AVX-512F assembly
-for Argon2id on x86_64
-'''
-verification = '''
-rind proves SSSE3, AVX2 and AVX-512F compression and their constant-time traces in Lean
-over its unaudited x86_64 instruction model
-'''
-
-[[upstream]]
-name = "[libsodium]"
-license_from = "rind/src/low/aarch64/argon2.rs"
-license_note = "; the fill's C CC0-1.0, as the reference's"
-use = '''
-ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port of
-the reference's SSSE3 rounds, to AArch64 assembly for Argon2id
-'''
-verification = '''
-rind proves NEON and SHA3 compression and their constant-time traces in Lean
-over its unaudited AArch64 instruction model
 '''
 
 [[upstream]]
@@ -447,39 +422,6 @@ unaudited, so this coverage remains `?`.
 '''
 
 [[upstream]]
-name = "[XKCP]"
-license = "CC0-1.0"
-use = '''
-ported: its AVX2 four-way Keccak-f, `KeccakP1600times4_PermuteAll_24rounds` in
-`KeccakP-1600-times4-SIMD256.c`, one row of the output state at a time as its
-`thetaRhoPiChiIotaPrepareTheta` computes it, to inline assembly for SLH-DSA's SHAKE sets on
-x86_64 CPUs with AVX2 but not AVX-512 VL
-'''
-verification = '''
-[`proofs/`](proofs/README.md) proves the port's one-block SHAKE256 against FIPS 202 in Lean,
-and the assembly's leakage, over RindIsa's x86_64 model, some of whose instruction forms Kraken
-does not yet ground
-'''
-
-[[upstream]]
-name = "[SPHINCS+]"
-license = "public domain, or CC0-1.0, 0BSD, or MIT-0"
-use = '''
-ported: the SPHINCS+ team's FIPS 205 code (`sign.c`, `fors.c`, `wots.c`, `merkle.c`, and its
-AVX2 builds' `treehashx4` and `treehashx8`, generalised over the lane count) on every CPU, to
-Rust, from the `bas/fips205` branch; rind's x86_64 AVX2 eight-way SHA-256 assembly keeps the lane
-layout of its `sha256avx.c`
-'''
-verification = '''
-rind proves its eight-way SHA-256 assembly computes FIPS 180-4 compression on each lane in Lean,
-over RindIsa's x86_64 model, and
-[`proofs/`](proofs/README.md) proves the construction's port, with rind's multilane hash glue,
-against FIPS 205 in Lean, through Aeneas, for every parameter set, on all x86_64, aarch64
-and armv7 tiers and the 64-bit portable backend. The aarch64 fallback without crypto instructions
-is verified on Linux.
-'''
-
-[[upstream]]
 name = "[curve25519-dalek]"
 pin = "admin/import-dalek"
 license = "BSD-3-Clause"
@@ -570,10 +512,8 @@ function for the SHA-512 instructions, and its P-256 public key derivation, ECDH
 x86_64 with BMI2 and ADX, ECDH and verification also for AVX-512 IFMA, and on aarch64, and its
 P-384 `d·G` on x86_64 and aarch64 and ECDSA verification on x86_64 with AVX2, BMI2 and ADX and on
 aarch64, and its x86_64 AES-GCM seal and open with AVX-512, VAES, and VPCLMULQDQ, which rind
-runs on Zen 5 for long messages, its x86_64 AES-CTR with AVX2 and VAES, which rind runs from
-four blocks, and its aarch64 AES-GCM seal and open with the crypto extension, with the routine
-that writes their key's powers, which rind runs for AES-192 keys past the short path on cores
-without the SHA-3 instructions, with the Keccak, hash, arithmetic, and point routines and
+runs on Zen 5 for long messages, and its x86_64 AES-CTR with AVX2 and VAES, which rind runs
+from four blocks, with the Keccak, hash, arithmetic, and point routines and
 tables they call, as Rust naked functions, byte for byte but for `.base64` directives written
 out as `.byte`, which rind's minimum Rust cannot assemble. At the same commit,
 `admin/import-vg-models` copies the Lean ISA models, printers, encoders, specs,
@@ -633,14 +573,7 @@ uses that of its aarch64 SHA-384/512 block function, which is internal to VG, so
 is in its proofs, and proves rind's SHA-384/512, and the HMAC, HKDF, and Ed25519 over it,
 around it, which earns a ?. It uses those of its aarch64 PBKDF2, which earns a ?, and
 proves rind's key setup, derivation, and verification around them, whose hash of a secret past
-a block runs rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of its
-aarch64 AES-GCM over VG's own SP 800-38D spec, which it proves is the Vale-based one rind's
-proofs use for AES-192, proves from a hand model of `VgKey::new` that rind's key context holds
-the key schedule and hash subkey VG's contract names, and proves rind's AES-GCM API around them
-for AES-192 keys on cores without SHA-3, which so earns a ? there; it derives their
-constant-time theorems from VG's checked registrations. No theorem about rind's wrapper uses
-those results yet, so the wrapper's timing rests on `admin/ctgrind`, which suppresses every
-secret-dependent branch report inside VG's open, and on BINSEC in `ct_binsec_aes_gcm_prepared`. It uses those of
+a block runs rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of
 its x86_64 AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from four
 blocks, with VG's AES spec proven the one rind's Vale-based proofs use. rind proves its adapted
 AES-CBC decryption meets VG's CBC contract over the equivalent inverse cipher, binds its Rust

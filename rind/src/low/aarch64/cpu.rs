@@ -121,7 +121,7 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
             inout("x1") (a >> 64) as u64 => _,
             in("x2") b as u64,
             in("x3") (b >> 64) as u64,
-            options(pure, nomem, nostack, preserves_flags),
+            options(pure, nomem, nostack),
         );
     }
     diff as usize
@@ -136,16 +136,6 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
 pub(crate) struct HaveCryptoExt(());
 
 impl HaveCryptoExt {
-    /// BINSEC denies the extension but runs AES-192 key setup natively under gdb.
-    #[cfg(test)]
-    #[cfg_attr(coverage_nightly, coverage(off))]
-    pub(super) fn for_binsec_aes() -> Self {
-        assert!(std::env::var_os("RIND_CT_BINSEC").is_some());
-        assert!(std::arch::is_aarch64_feature_detected!("aes"));
-        assert!(std::arch::is_aarch64_feature_detected!("sha2"));
-        Self(())
-    }
-
     /// Detects the extension once, then answers from the cached result.
     pub(crate) fn check() -> Option<Self> {
         has(CRYPTO_EXT).then_some(Self(()))
@@ -171,13 +161,12 @@ impl HaveSha3 {
         has(SHA3).then_some(Self(()))
     }
 
-    /// The token where Keccak-f, Argon2, and VG's ML-KEM-768 encapsulation
-    /// run on the SHA3 instructions: only
-    /// on Apple targets, whose cores run them on every SIMD unit. Other cores,
-    /// such as Neoverse N2, run them on fewer, so scalar Keccak-f measured
-    /// twice as fast there, and Argon2's plain NEON fill 1.10x and 1.19x its
-    /// SHA3 one; mlkem-native and verified-garbage choose the same way, by
-    /// target, so Linux on Apple's cores runs scalar code too.
+    /// The token where Keccak-f and VG's ML-KEM-768 encapsulation run on the
+    /// SHA3 instructions: only on Apple targets, whose cores run them on every
+    /// SIMD unit. Other cores, such as Neoverse N2, run them on fewer, so
+    /// scalar Keccak-f measured twice as fast there; mlkem-native and
+    /// verified-garbage choose the same way, by target, so Linux on Apple's
+    /// cores runs scalar code too.
     pub(crate) fn check_fast() -> Option<Self> {
         if cfg!(target_vendor = "apple") {
             Self::check()

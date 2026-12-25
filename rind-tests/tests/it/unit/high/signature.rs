@@ -4,8 +4,6 @@ use core::fmt;
 
 #[cfg(feature = "ml-dsa")]
 use rind::ml_dsa::{self, MlDsa44, MlDsa65, MlDsa87, ParameterSet};
-#[cfg(feature = "slh-dsa")]
-use rind::slh_dsa::{self, SlhDsaSha2_128f, SlhDsaSha2_128s};
 use rind::{Error, ecdsa, ed25519, rsa};
 
 const ECDSA_SIGNING: [&ecdsa::SigningAlgorithm; 6] = [
@@ -255,80 +253,6 @@ fn rsa_signs_as_long_as_the_modulus() {
         .unwrap();
 }
 
-#[cfg(feature = "slh-dsa")]
-#[test]
-fn slh_dsa_context() {
-    let pair = slh_dsa::KeyPair::<SlhDsaSha2_128f>::generate().unwrap();
-    let public = pair.public_key();
-    let message = b"message";
-    let too_long = [0xa5; 256];
-
-    for context in [b"".as_slice(), &too_long[..255]] {
-        let signature = pair.sign(context, message).unwrap();
-        public.verify(context, message, signature.as_ref()).unwrap();
-        assert_eq!(
-            public.verify(&too_long, message, signature.as_ref()),
-            Err(Error::BadSignature)
-        );
-    }
-
-    let signature = pair.sign(b"context", message).unwrap();
-    public
-        .verify(b"context", message, signature.as_ref())
-        .unwrap();
-    for other in [b"contexT".as_slice(), b""] {
-        assert_eq!(
-            public.verify(other, message, signature.as_ref()),
-            Err(Error::BadSignature)
-        );
-    }
-    assert_eq!(
-        pair.sign(&too_long, message).err(),
-        Some(Error::WrongLength)
-    );
-}
-
-#[cfg(feature = "slh-dsa")]
-/// RFC 9909's examples: a key pair, and a certificate it signs itself.
-#[test]
-fn slh_dsa_rfc9909() {
-    // Its key is a 128s one, so slow to load under ctgrind's debug build.
-    if cfg!(all(feature = "__ctgrind", debug_assertions)) {
-        return;
-    }
-    let read = |name: &str| {
-        std::fs::read(format!(
-            "{}/../thirdparty/vectors/rfc9909/{name}",
-            env!("CARGO_MANIFEST_DIR")
-        ))
-        .unwrap()
-    };
-    let (public, private, certificate) = (
-        read("public-key.der"),
-        read("private-key.der"),
-        read("certificate.der"),
-    );
-    let pair = slh_dsa::KeyPair::<SlhDsaSha2_128s>::from_pkcs8(&private).unwrap();
-    assert_eq!(pair.to_pkcs8().as_ref(), private);
-    assert_eq!(pair.public_key().to_spki().as_ref(), public);
-
-    // Certificate ::= SEQUENCE { tbsCertificate, signatureAlgorithm,
-    // signatureValue BIT STRING }, each long enough for a two-byte
-    // length.
-    let field = |der: &[u8], tag: u8| -> usize {
-        assert_eq!(der[..2], [tag, 0x82]);
-        4 + usize::from(u16::from_be_bytes([der[2], der[3]]))
-    };
-    let body = &certificate[4..field(&certificate, 0x30)];
-    let tbs = &body[..field(body, 0x30)];
-    let algorithm = &body[tbs.len()..][..13];
-    assert_eq!(algorithm[..4], [0x30, 11, 6, 9]);
-    let signature = &body[tbs.len() + 13..];
-    let signature = &signature[..field(signature, 0x03)][5..];
-    let key = slh_dsa::PublicKey::<SlhDsaSha2_128s>::from_spki(&public).unwrap();
-    key.verify(&[], tbs, signature).unwrap();
-}
-
 #[test]
 fn ed25519_seed_round_trips() {
     use rind::ed25519::KeyPair;
@@ -418,7 +342,7 @@ fn public_keys_round_trip_through_spki() {
 
 /// A cloned public key verifies what the original does, with an expansion
 /// of its own, and a cloned signature is the same bytes.
-#[cfg(all(feature = "ml-dsa", feature = "slh-dsa"))]
+#[cfg(feature = "ml-dsa")]
 #[test]
 fn post_quantum_clones_verify() {
     let key = ml_dsa::KeyPair::<MlDsa44>::generate().unwrap();
@@ -432,14 +356,6 @@ fn post_quantum_clones_verify() {
     assert_eq!(public_key.as_ref(), key.public_key().as_ref());
     let clone = public_key.clone();
     clone.verify(b"", b"message", signature.as_ref()).unwrap();
-
-    let key = slh_dsa::KeyPair::<SlhDsaSha2_128f>::generate().unwrap();
-    let signature = key.sign(&[], b"message").unwrap();
-    let copy = signature.clone();
-    assert_eq!(copy.as_ref(), signature.as_ref());
-    let public_key = key.public_key().clone();
-    assert_eq!(public_key.as_ref(), key.public_key().as_ref());
-    public_key.verify(&[], b"message", copy.as_ref()).unwrap();
 }
 
 /// Ed25519 and RSA signatures show as their bytes.
@@ -547,40 +463,23 @@ fn ecdsa_cloned_public_key_outlives_signer() {
         let pair = ecdsa::KeyPair::generate(signing).unwrap();
         let signature = pair.sign(b"message").unwrap();
         let original = pair.public_key();
-        original.verify(b"message", signature.as_ref()).unwrap();
-        let cloned = original.clone();
-        assert_eq!(cloned.as_ref(), original.as_ref());
+        // The second verification keeps a table, which the second clone copies.
+        let clones = [(); 2].map(|()| {
+            original.verify(b"message", signature.as_ref()).unwrap();
+            original.clone()
+        });
+        for cloned in &clones {
+            assert_eq!(cloned.as_ref(), original.as_ref());
+        }
         drop(pair);
-        cloned.verify(b"message", signature.as_ref()).unwrap();
-        assert_eq!(
-            cloned.verify(b"changed", signature.as_ref()),
-            Err(Error::BadSignature)
-        );
+        for cloned in clones {
+            cloned.verify(b"message", signature.as_ref()).unwrap();
+            assert_eq!(
+                cloned.verify(b"changed", signature.as_ref()),
+                Err(Error::BadSignature)
+            );
+        }
     }
-}
-
-#[cfg(feature = "slh-dsa")]
-#[test]
-fn slh_dsa_small_signature_encodings() {
-    // The small-signature sets build large trees even for key generation.
-    if std::env::var_os("SLOW_TESTS").is_none() {
-        return;
-    }
-    use slh_dsa::*;
-    fn check<P: ParameterSet>() {
-        let pair = KeyPair::<P>::generate().unwrap();
-        let der = pair.to_pkcs8();
-        let loaded = KeyPair::<P>::from_pkcs8(der.as_ref()).unwrap();
-        let spki = pair.public_key().to_spki();
-        let public = PublicKey::<P>::from_spki(spki.as_ref()).unwrap();
-        assert_eq!(loaded.public_key().as_ref(), public.as_ref());
-    }
-    check::<SlhDsaSha2_128s>();
-    check::<SlhDsaSha2_192s>();
-    check::<SlhDsaSha2_256s>();
-    check::<SlhDsaShake128s>();
-    check::<SlhDsaShake192s>();
-    check::<SlhDsaShake256s>();
 }
 
 #[test]

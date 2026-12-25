@@ -427,7 +427,9 @@ theorem possible {c : Call α} (sym : String) (one : ∀ a ∈ c.desc.args, ∀ 
   -- Memory for the call with its return address as more stack, from address 0 up.
   let more : Operands Place α := { args := d.args, stack := d.stack + 8, clobbers := [], regs := d.regs
                                    onto := d.model.onto, fits := ⟨by omega, by omega⟩ }
-  obtain ⟨g, m, passed, whole, near⟩ := more.passed_within
+  obtain ⟨g, m, passed, near⟩ := more.passed_near
+  have whole : ∀ r ∈ refs d.args g ++ refMuts d.args g, r.base.toNat + r.len ≤ 2 ^ 64 := fun r hr =>
+    (near _ [] (List.append_nil _).symm r hr).trans more.fits.2
   let start : Int64 := .ofBitVec (g (.symbol sym))
   let _ := lay.layout start fits small unique
   let prog := lay ((.label sym, 0) :: c.code.map fun l => (l.directive, l.size))

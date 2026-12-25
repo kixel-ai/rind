@@ -15,8 +15,7 @@ and rind-ring's NIST RSA-PSS signing vectors. It also runs on random inputs from
 compared with rind's output, and fails on any disagreement. The seed
 reproduces every random input but those rind draws itself, having no seeded
 API for them (RSA and ML-KEM keys, ML-KEM and X-Wing encapsulations, ML-DSA signatures,
-ECDSA nonces, RSA-PSS salts, XChaCha20-Poly1305 nonces, and SLH-DSA keys and
-signatures), which the module
+ECDSA nonces, RSA-PSS salts, and XChaCha20-Poly1305 nonces), which the module
 documentation of `admin/spec-tests/src/lib.rs` lists. RFC 6979's nonce,
 which rind computes only hedged with randomness of its own, is compared
 instead with RustCrypto's `rfc6979` on every curve under SHA-256, SHA-384,
@@ -32,9 +31,7 @@ the workflow's `spec-server-build` job links with `admin/prove spec-server`
 and hands each row as `SPEC_TESTS_SERVER`. Most filters keep a spec to the domain its
 theorems pass it; one is a runtime limit, PBKDF2's vectors past 100,000
 iterations (RFC 6070's 2^24), which would take hours. A case may send more than one request, ML-KEM's and ML-DSA's sampled runs
-spend a quarter of the budget, SLH-DSA's specs, which hash 1,000 to 2,000 times a
-second, run a handful of each set's ACVP vectors, and a few random cases
-whatever the budget, as `slhdsa` in `cases.rs` lists, and the specs `NO_RANDOM` in
+spend a quarter of the budget, and the specs `NO_RANDOM` in
 `admin/spec-tests/src/lib.rs` lists run on no random inputs; the driver's
 table prints what each ran.
 
@@ -46,7 +43,7 @@ beside `model-check`: every target's translation names some instances alike, so
 no two of x86_64's, Portable's and MCU's link into one. All use
 `Rind.SpecTest.Framing` for line and binary requests.
 
-The sections named `-model`, `ct-compare-bytes` and `ct-compare-16` run rind's hand-modelled Rust.
+The sections named `-model` run rind's hand-modelled Rust.
 [Hand models](hand-models.md#run-against-the-compiled-rust) lists what each
 covers, and what none does.
 
@@ -60,8 +57,7 @@ seals with rind's `Sealer` in two updates, including a split inside a block and
 input spanning the 192-block loop, and checks the short, by-8 and composed
 models' seal and open against the result, hashing with the integer table.
 
-The `argon-block` section compares scalar and SIMD compression with a Rust
-implementation of RFC 9106 §3.5. The `mcu` section checks SHA-256 instruction
+The `mcu` section checks SHA-256 instruction
 RAM accessors against Rust slice operations and the Poly1305 word cast against
 rind's own, whose file the driver includes. The others use independent Rust
 references. GCM calls rind directly. Linking the server translates the imported Rust families.

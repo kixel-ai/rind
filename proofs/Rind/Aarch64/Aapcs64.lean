@@ -52,10 +52,11 @@ structure CallDesc (α : Type) [Layout α] where
   -- code's reach with room left for the arguments.
   regs : (args.map (·.1)).Nodup := by simp
   onto : ∀ m (x : Fin 31 → BitVec 64), ∃ r : α, bytes r = held m (writable args x)
-  aligned : stack % 16 = 0 := by rfl
+  aligned : stack % 16 = 0 := by omega
   symbols : (statics.map (·.symbol)).Nodup := by decide +kernel
-  near : stack + (statics.map (·.arg.room)).sum ≤ 2 ^ 31 := by decide +kernel
-  room : 2 ^ 31 + (args.map (·.2.room)).sum ≤ 2 ^ 64 := by simp [Arg.room] <;> scalar_tac
+  near : statics = [] ∨ stack + (statics.map (·.arg.room)).sum ≤ 2 ^ 31 := by
+    first | exact .inl rfl | exact .inr (by decide +kernel)
+  room : 2 ^ 31 + stack + (args.map (·.2.room)).sum < 2 ^ 64 := by simp [Arg.room] <;> scalar_tac
 
 variable {α : Type} [Layout α] (d : CallDesc α)
 
@@ -72,7 +73,8 @@ def CallDesc.inputs (s : Running) : List Buffer :=
   shared d.args (fun r => s.cpu.x r) ++ shared d.tables s.image.symbols
 
 /-- What holds when the code starts. Nothing overlaps what the call owns, and
-neither the stack nor a Rust object wraps around the address space. -/
+the stack does not wrap around the address space, and every Rust object ends
+below 2⁶⁴, as `core::ptr` guarantees of an allocation. -/
 structure Entry (code : Code) (s : Running) : Prop where
   loaded : code.Loaded s.image s.cpu.pc
   align : s.cpu.sp.toNat % 16 = 0
@@ -81,7 +83,7 @@ structure Entry (code : Code) (s : Running) : Prop where
   owned : (d.owned s.cpu).Pairwise Buffer.Apart
   inputs : ∀ r ∈ d.inputs s, ∀ w ∈ d.owned s.cpu, r.Apart w
   room : d.stack ≤ s.cpu.sp.toNat
-  whole : ∀ b ∈ d.inputs s ++ d.outputs s.cpu, b.base.toNat + b.len ≤ 2 ^ 64
+  whole : ∀ b ∈ d.inputs s ++ d.outputs s.cpu, b.base.toNat + b.len < 2 ^ 64
 
 /-- What the code keeps from its entry `a` to its exit `b`. The machine lacks
 FPCR, which no code changes. -/
@@ -121,5 +123,16 @@ def CallDesc.call (rust : Result α) (code : Code) (d : CallDesc α)
   entry := Entry d code
   frame s u := Frame d s.cpu u.cpu
   output s u := d.Returned s.cpu u.cpu
+
+/-- `CallDesc.call` for code that returns the register `reg` alone, as a
+`usize`. Every use asks whether the result is zero, and a 32-bit `usize` could
+not equal every register. -/
+def CallDesc.callUsize (rust : Result Usize) (code : Code) (reg : Fin 31) (d : CallDesc Unit)
+    (_ : Linkable code d.statics = true := by dsimp only; decide +kernel) : Call Usize where
+  rust := rust
+  code := code
+  entry := Entry d code
+  frame s u := Frame d s.cpu u.cpu
+  output _ u r := r.val = 0 ↔ u.cpu.x reg = 0
 
 end rind.aarch64.aapcs64

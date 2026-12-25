@@ -8,7 +8,7 @@ use rind::aead::gcm::{self, TagLength};
 use rind::{Error, agreement, digest, ecdsa, ed25519, hkdf, hmac, pbkdf2, rsa};
 
 use super::{HASHES, Rind, Run, Vector, js, unhex, wycheproof, xchacha_seal};
-use crate::{hex, low};
+use crate::hex;
 
 /// What a buffer no call has written holds.
 const UNWRITTEN: u8 = 0xa5;
@@ -22,9 +22,6 @@ pub(super) const CASES: &[Case] = &[
     ("hkdf-model", hkdfs, hkdf_random),
     ("pbkdf2-model", pbkdf2s, pbkdf2_random),
     ("hp-model", masks, mask_random),
-    ("ct-compare-bytes", compares, compare_random),
-    ("ct-compare-16", compares16, compare16_random),
-    ("argon2-model", argon2s, argon2_random),
     ("aead-model", aeads, aead_random),
     ("gcm-model", gcms, gcm_random),
     ("xchacha-model", xchachas, xchacha_random),
@@ -414,160 +411,6 @@ fn mask_random(run: &mut Run) {
     let key = run.rng.bytes(len);
     let sample = run.rng.bytes(16).try_into().unwrap();
     mask_case(run, Rind, algorithm, &key, sample);
-}
-
-// ## The portable compares
-
-fn compare_case(run: &mut Run, from: crate::From, a: &[u8], b: &[u8]) {
-    let answer = low::ct_compare_bytes(a, b).to_string();
-    check(
-        run,
-        from,
-        &["ct-compare-bytes", &hex(a), &hex(b)],
-        &[answer],
-    );
-}
-
-fn compares(run: &mut Run) {
-    for (a, b) in [(0, 0), (0, 5), (5, 0), (5, 5), (5, 9), (9, 5)] {
-        compare_case(run, Vector, &ramp(a), &ramp(b));
-    }
-    for at in 0..9 {
-        let mut b = ramp(9);
-        b[at] ^= 1 << (at % 8);
-        compare_case(run, Vector, &ramp(9), &b);
-    }
-}
-
-fn compare_random(run: &mut Run) {
-    let a = piece(run);
-    let b = mangle(run, a.clone());
-    compare_case(run, Rind, &a, &b);
-}
-
-fn compare16_case(run: &mut Run, from: crate::From, a: [u8; 16], b: [u8; 16]) {
-    let answer = low::ct_compare_16(&a, &b).to_string();
-    check(run, from, &["ct-compare-16", &hex(&a), &hex(&b)], &[answer]);
-}
-
-fn compares16(run: &mut Run) {
-    let a = ramp(16).try_into().unwrap();
-    compare16_case(run, Vector, a, a);
-    compare16_case(run, Vector, a, a.map(|x| !x));
-    for bit in 0..128 {
-        let mut b = a;
-        b[bit / 8] ^= 1 << (bit % 8);
-        compare16_case(run, Vector, a, b);
-    }
-}
-
-fn compare16_random(run: &mut Run) {
-    let a: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
-    let mut b = a;
-    for _ in 0..run.rng.below(4) {
-        b[run.rng.below(16)] ^= run.rng.u64() as u8;
-    }
-    compare16_case(run, Rind, a, b);
-}
-
-// ## Argon2
-
-/// `len` derived bytes, and a check of `tag` of those bytes.
-fn argon2_case(
-    run: &mut Run,
-    from: crate::From,
-    [memory, passes, lanes]: [u32; 3],
-    [password, salt]: [&[u8]; 2],
-    len: usize,
-    tag: impl FnOnce(&mut Run, Vec<u8>) -> Vec<u8>,
-) {
-    let mut out = vec![UNWRITTEN; len];
-    let params = rind::argon2::Params::new(rind::argon2::Config {
-        memory_kib: memory,
-        passes,
-        lanes,
-    });
-    let secret = rind::argon2::Secret::new(password);
-    let derived = params.map(|params| verdict(secret.derive(params, salt, &mut out)));
-    let tag = tag(run, out.clone());
-    let answers = match (derived, params) {
-        (Ok(derived), Ok(params)) => {
-            vec![
-                derived,
-                hex(&out),
-                verdict(secret.verify(params, salt, &tag)),
-            ]
-        }
-        (Err(e), _) | (_, Err(e)) => vec![format!("0 {}", error(e))],
-    };
-    let words = [
-        "argon2-model",
-        &memory.to_string(),
-        &passes.to_string(),
-        &lanes.to_string(),
-        &hex(password),
-        &hex(salt),
-        &len.to_string(),
-        &hex(&tag),
-    ];
-    check(run, from, &words, &answers);
-}
-
-fn argon2s(run: &mut Run) {
-    let inputs = [&ramp(5)[..], &ramp(16)];
-    // RFC 9106's floors on each cost, and its ceiling on the lanes.
-    for params in [
-        [0, 1, 1],
-        [7, 1, 1],
-        [8, 0, 1],
-        [8, 1, 0],
-        [15, 1, 2],
-        [u32::MAX, 1, 1 << 24],
-        [8, 1, 1],
-        [11, 1, 1],
-        [12, 2, 1],
-        [8, 3, 1],
-        [16, 1, 2],
-        [24, 2, 2],
-        [32, 1, 4],
-    ] {
-        argon2_case(run, Vector, params, inputs, 32, |_, out| out);
-    }
-    // Around RFC 9106's 4-byte floor for a derived key and rind's 16-byte one
-    // for a stored key, and where H' starts another block.
-    for len in [0, 3, 4, 5, 15, 16, 63, 64, 65, 96, 97, 128, 129] {
-        argon2_case(run, Vector, [8, 1, 1], inputs, len, |_, out| out);
-    }
-    for salt in [0, 7, 8, 9, 130] {
-        argon2_case(
-            run,
-            Vector,
-            [8, 1, 1],
-            [&[], &ramp(salt)],
-            32,
-            |_, mut out| {
-                out[31] ^= 1;
-                out
-            },
-        );
-    }
-}
-
-fn argon2_random(run: &mut Run) {
-    // Each block costs the model tens of milliseconds, so most cases are small.
-    let lanes = [1, 1, 1, 2][run.rng.below(4)];
-    let memory = 8 * lanes - 1 + run.rng.below(7) as u32;
-    let passes = [0, 1, 1, 1, 2, 3][run.rng.below(6)];
-    let (password, salt) = (piece(run), piece(run));
-    let len = [4, 32, 64, 65, run.rng.below(150)][run.rng.below(5)];
-    argon2_case(
-        run,
-        Rind,
-        [memory, passes, lanes],
-        [&password, &salt],
-        len,
-        mangle,
-    );
 }
 
 // ## AEADs

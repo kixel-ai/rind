@@ -50,8 +50,7 @@ rind's defenses are the rules [AGENTS.md](../../AGENTS.md#required) sets: hostil
 input returns an error, never a panic (which Lean proves of the entry points
 [Panic freedom](../../proofs/docs/panic-freedom.md#panic-freedom) lists), and its cost is
 bounded by design;
-secret-dependent code runs in constant time, with the [Argon2id addressing
-exception](../../SECURITY.md#what-counts); and a key type wipes its whole
+secret-dependent code runs in constant time; and a key type wipes its whole
 value on drop, with keyed state and heap scratch derived from a private key
 ([Wiping keys](../../README.md#wiping-keys)). Wiping is a
 second layer against an attacker who later reads freed memory, as in a heap
@@ -264,7 +263,9 @@ establishes, and what it does not:
   regenerates from a formula the kernel confirms is the axiom's, so Lean's
   compiled bit-blaster and CNF generator stay trusted but its LRAT checker does
   not
-  ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)). A weekly
+  ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)).
+  A formula that passes is plain data, so it is no assumption of the theorems
+  whose proofs use it. A weekly
   workflow has nanoda independently check Rind roots outside the VG registration audits
   and their importers. It has con-leche also check each export that uses only
   standard Lean axioms.
@@ -472,7 +473,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](../../rind/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
 | `rind/src/low/aarch64` | the same | the same |
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
-| `rind/src/low/generic` | Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe, and `admin/loom` every order two threads can take through `ReuseCache` |
+| `rind/src/low/generic` | `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe, and `admin/loom` every order two threads can take through `ReuseCache` |
 | `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |

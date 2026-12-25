@@ -9,12 +9,6 @@ import all Rind.X86_64.AesGcmAvx512Asm
 import all Rind.X86_64.AesGcmAvx512Update
 import all Rind.X86_64.AffineProof
 import all Rind.X86_64.AffineTrace
-import all Rind.X86_64.Argon2Avx2Asm
-import all Rind.X86_64.Argon2Ssse3Asm
-import all Rind.X86_64.Argon2Avx512Asm
-import all Rind.X86_64.Argon2Avx2Correct
-import all Rind.X86_64.Argon2Ssse3Correct
-import all Rind.X86_64.Argon2Avx512Correct
 import all Rind.X86_64.ChaCha20Poly1305Asm
 import all Rind.X86_64.ChaCha20Poly1305Correct
 import all Rind.X86_64.ChaCha20Ssse3
@@ -25,8 +19,6 @@ import all Rind.X86_64.GcmInitAvx2
 import all Rind.X86_64.GcmInitAvx512
 import all Rind.X86_64.HashBlocks
 import all Rind.X86_64.KeccakLanesProof
-import all Rind.X86_64.KeccakPermuteCt
-import all Rind.X86_64.KeccakPermuteProof
 import all Rind.X86_64.KeccakWordsProof
 import all Rind.X86_64.KeyPowers
 import all Rind.X86_64.Kraken.Blocks
@@ -44,8 +36,6 @@ import all Rind.X86_64.Sha1Bridge
 import all Rind.X86_64.Sha1Proof
 import all Rind.X86_64.Sha256Bridge
 import all Rind.X86_64.Sha256ShaextBridge
-import all Rind.X86_64.Sha256x8Ct
-import all Rind.X86_64.Sha256x8Proof
 import all Rind.X86_64.Sha2Proof
 import all Rind.X86_64.Sha512Bridge
 import all Rind.X86_64.Sqr8xInternal
@@ -56,9 +46,6 @@ import all Rind.X86_64.VaesApi
 -- Each calling rule names the theorem that its calls are possible, or has a
 -- line in `Rind.CallBoundary`'s `exemptions`.
 instance : rind.abi.Represents (VG.Exec rind.x86_64.asm.I) := ⟨fun _ _ => True⟩
-theorem rind.x86_64.argon2avx512_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
-    rind.x86_64.Argon2Avx512Linked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.compare_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.CompareLinked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.x86_64.sysv.usize_possible).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
@@ -100,9 +87,6 @@ theorem rind.x86_64.sha256shaext_possible {α} [rind.abi.Layout α] {c : rind.x8
     rind.x86_64.Sha256ShaextLinked c → c.Possible := by
   have ok : Rind.X86_64.Ground.links "" rind.x86_64.kraken.Sha256Shaext.code = true := by decide +kernel
   rintro ⟨⟩; exact Rind.X86_64.Ground.blockPossible "" (by simp [rind.x86_64.shaextCompressCall]) ok
-theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
-    rind.x86_64.Sha256x8Linked c → rind.abi.Possible c := by
-  rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.affine
@@ -118,13 +102,10 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha1 using rind.x86_64.sha1_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256 using rind.x86_64.sha256_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256shaext using rind.x86_64.sha256shaext_possible
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256x8 using rind.x86_64.sha256x8_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha512 using rind.x86_64.sha512_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20poly1305
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgpoly1305
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.argon2
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.argon2avx512 using rind.x86_64.argon2avx512_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.copyrow using rind.x86_64.copyRow_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.ghash using rind.x86_64.ghash_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vaescbc
@@ -139,12 +120,6 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.affine.affine_correct
 #check_spec_boundary rind.x86_64.affine.affinex_correct
 #check_spec_boundary rind.x86_64.affine.constant_time
-#check_spec_boundary rind.x86_64.argon2avx2asm.constant_time
-#check_spec_boundary rind.x86_64.argon2ssse3asm.constant_time
-#check_spec_boundary rind.x86_64.argon2avx512asm.constant_time
-#check_spec_boundary rind.x86_64.argon2avx2asm.correct
-#check_spec_boundary rind.x86_64.argon2ssse3asm.correct
-#check_spec_boundary rind.x86_64.argon2avx512asm.correct
 #check_spec_boundary rind.x86_64.chacha20poly1305asm.seal_avx2_constant_time
 #check_spec_boundary rind.x86_64.chacha20poly1305asm.open_avx2_constant_time
 #check_spec_boundary rind.x86_64.chacha20poly1305asm.seal_sse_constant_time
@@ -155,15 +130,9 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.gcm_init_avx2.gcm_init_vpclmulqdq_avx2_correct
 #check_spec_boundary rind.x86_64.gcm_init_avx512.gcm_init_vpclmulqdq_avx512_correct
 #check_spec_boundary rind.x86_64.hashBlocks.hash_blocks_correct
-#check_spec_boundary rind.x86_64.keccakLanes.permute4_correct
 #check_spec_boundary rind.x86_64.keccakLanes.permute8_correct
-#check_spec_boundary rind.x86_64.keccakLanes.absorb8_correct
-#check_spec_boundary rind.x86_64.keccakLanes.digests4_correct
-#check_spec_boundary rind.x86_64.keccakLanes.digests8_correct
 #check_spec_boundary rind.x86_64.keccakLanes.interleave_correct
 #check_spec_boundary rind.x86_64.keccakLanes.deinterleave_correct
-#check_spec_boundary rind.x86_64.keccakPermute.constant_time
-#check_spec_boundary rind.x86_64.keccakPermute.permute_correct
 #check_spec_boundary rind.x86_64.keyPowers.key_powers_correct
 #check_spec_boundary rind.x86_64.montNohw.bn_mul_mont_nohw_correct
 #check_spec_boundary rind.x86_64.mul4x.bn_mul4x_mont_correct
@@ -175,8 +144,6 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.sha2asm.correct
 #check_spec_boundary rind.x86_64.sha256shaext.constant_time
 #check_spec_boundary rind.x86_64.sha256shaext.sha256_compress_blocks_shaext_correct
-#check_spec_boundary rind.x86_64.sha256x8.constant_time
-#check_spec_boundary rind.x86_64.sha256x8.compress_correct
 #check_spec_boundary rind.x86_64.sqr8x.bn_sqr8x_internal_correct
 #check_spec_boundary rind.x86_64.sqr8xmont.bn_sqr8x_mont_correct
 #check_spec_boundary rind.x86_64.sqrx8x.bn_sqrx8x_internal_correct
@@ -204,29 +171,18 @@ theorem l7_constant_time : ConstantTime asm.I (Pre 7) pointers
   mldsa_pointwise_acc_l7_correct.2.1
 end rind.x86_64.point
 
--- The Keccak blocks' timing depends on their two pointers, and the AVX2 rounds' on RSP too.
+-- The Keccak blocks' timing depends on their two pointers.
 namespace rind.x86_64.keccakLanes
 open VG
-theorem permute_constant_time : ConstantTime asm.I keccakPermute.Pre keccakPermute.Public
-    (registered_program% "rind::low::x86_64::sha3_keccak4x_avx2::permute") := keccakPermute.permute_correct.2.1
-theorem permute4_constant_time : ConstantTime asm.I (PermutePre 800) Public
-    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::permute4") := permute4_correct.2.1
-theorem permute8_constant_time : ConstantTime asm.I (PermutePre 1600) Public
+theorem permute8_constant_time : ConstantTime asm.I PermutePre Public
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::permute8") := permute8_correct.2.1
-theorem absorb8_constant_time : ConstantTime asm.I (PermutePre 1088) Public
-    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::absorb8") := absorb8_correct.2.1
-theorem digests4_constant_time : ConstantTime asm.I (Pre 800 128) Public
-    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::digests4") := digests4_correct.2.1
-theorem digests8_constant_time : ConstantTime asm.I (Pre 1088 256) Public
-    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::digests8") := digests8_correct.2.1
 theorem interleave_constant_time : ConstantTime asm.I (Pre 1600 1600) Public
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::interleave") := interleave_correct.2.1
 theorem deinterleave_constant_time : ConstantTime asm.I (Pre 1600 1600) Public
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::deinterleave") := deinterleave_correct.2.1
 end rind.x86_64.keccakLanes
 
--- The mixed additions' and the eight-way SHA-256 rounds' timing depends on their pointers and
--- RSP, and SHA-1's on its block count too.
+-- The mixed additions' timing depends on their pointers and RSP.
 namespace rind.x86_64.mixAdd
 open VG
 theorem p256_constant_time : ConstantTime asm.I (Pre false) pub
@@ -238,8 +194,6 @@ theorem p384_constant_time : ConstantTime asm.I (Pre true) pub
 theorem p384_alt_constant_time : ConstantTime asm.I (Pre true) pub
     (registered_program% "rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt") := p384_alt_correct.2.1
 end rind.x86_64.mixAdd
-theorem rind.x86_64.sha256x8.compress_constant_time : VG.ConstantTime asm.I Pre Public
-    (registered_program% "rind::low::x86_64::sha256x8::compress") := compress_correct.2.1
 
 -- The Montgomery products' timing depends on their pointers, width and RSP, and the powers' on `INC`'s address too.
 namespace rind.x86_64.montCall
@@ -260,14 +214,11 @@ theorem powerx5_constant_time : ConstantTime asm.I powerx5.Pre powerx5.Pub
     (registered_program% "rind::low::x86_64::mont_exp::bn_powerx5") := powerx5.bn_powerx5_correct.2.1
 end rind.x86_64.montCall
 
--- GHASH's timing depends on its operands' registers and its two statics' addresses,
--- and the Argon2 compression's on its pointers, mode and RSP.
+-- GHASH's timing depends on its operands' registers and its two statics' addresses.
 theorem rind.x86_64.ssse3.ghash_constant_time : VG.ConstantTime asm.I (fun _ => True)
     (taint.Agree [Rind.X86_64.GhashSsse3.reverseName, Rind.X86_64.GhashSsse3.maskName]
       (taint.entry [.rdi, .rsi, .rdx, .rcx]))
     (registered_program% "rind::low::x86_64::ghash_ssse3_x86_64::gcm_ghash_ssse3") := ghash_ct
-theorem rind.x86_64.argon2avx512asm.compress_constant_time : VG.ConstantTime asm.I (fun _ => True) Public
-    (registered_program% "rind::low::x86_64::argon2_avx512::compress_avx512_asm") := constant_time
 
 -- Comparing 16 bytes, all in registers, has one trace.
 theorem rind.x86_64.compare.ct_compare_16_constant_time : VG.ConstantTime asm.I FixedPre (fun _ _ => True)
@@ -314,12 +265,11 @@ run_cmd
     [(``sysv.CallDesc.call, ``VG.ConstantTime, 3), (``sysv.CallDesc.usize, ``VG.ConstantTime, 3),
       (``kraken.Call.mk, ``kraken.Timed, 0), (``kraken.Block.mk, ``kraken.Block.Timed, 0)]
     [``Rind.X86_64.CopyRow.constantTime, ``l1_constant_time, ``l4_constant_time, ``l5_constant_time, ``l7_constant_time,
-      ``permute_constant_time, ``permute4_constant_time, ``permute8_constant_time, ``absorb8_constant_time,
-      ``digests4_constant_time, ``digests8_constant_time, ``interleave_constant_time, ``deinterleave_constant_time,
+      ``permute8_constant_time, ``interleave_constant_time, ``deinterleave_constant_time,
       ``mixAdd.p256_constant_time, ``mixAdd.p256_alt_constant_time, ``mixAdd.p384_constant_time,
-      ``mixAdd.p384_alt_constant_time, ``sha256x8.compress_constant_time,
+      ``mixAdd.p384_alt_constant_time,
       ``hashBlocks.hash_blocks_constant_time, ``keyPowers.key_powers_constant_time,
-      ``compare.ct_compare_16_constant_time, ``ssse3.ghash_constant_time, ``argon2avx512asm.compress_constant_time,
+      ``compare.ct_compare_16_constant_time, ``ssse3.ghash_constant_time,
       ``montCall.nohw_constant_time, ``montCall.mul4x_constant_time, ``montCall.mulx4x_constant_time,
       ``montCall.sqr8x_constant_time, ``montCall.sqrx8x_constant_time, ``montCall.power5_constant_time,
       ``montCall.powerx5_constant_time, ``sha1.nohw_timed, ``sha2asm.sha256_nohw_timed, ``sha2asm.sha512_nohw_timed,

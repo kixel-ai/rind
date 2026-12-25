@@ -24,23 +24,20 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
   stays in HOL Light.
 - `admin/linked-words` checks the image assumptions against rind's own link.
 
-`aapcs64_call.rsamont`, `aes`, `aesgcm`, `aesgcmshort`, `argon2`, `ghashneon`,
+`aapcs64_call.rsamont`, `aes`, `aesgcm`, `aesgcmshort`, `ghashneon`,
 `ghashpmull`, `pointselect`, `compare`, `mixadd`, `mldsa`, `chacha20poly1305`,
 `sha1`, `sha256` and `vpaes` read Sail runs, and the generated `ct_compare_bytes`
 axiom comes from them. RindIsa's instruction semantics are no longer trusted for
 RSA's Montgomery products, the eight-way AES-192-GCM kernels, short AES-GCM
-messages, aws-lc's VPAES key setup, single blocks, CTR and CBC, Argon2's
-compressors, either GHASH's key setup and block hashing (`gcm_init_*` and
+messages, aws-lc's VPAES key setup, single blocks, CTR and CBC, either GHASH's key setup and block hashing (`gcm_init_*` and
 `gcm_ghash_*`), P-521's comb row select (`bignum_aff_point_select_p521_neon`),
 the P-256 and P-384 mixed additions, ML-DSA's three inner products, the
 comparisons behind `ct_equal`, aws-lc's NEON ChaCha20-Poly1305, or any SHA-256
-block function (`_hw`, `_nohw` and `_x4`), which TLS 1.3, HMAC, HKDF and
-SLH-DSA's SHA2 sets rest on. No axiom under AES-GCM's proofs reads `Exec` any
-more. The three VG axioms behind AES-192 without SHA3 name no run: they restate
-contracts VG proves over its own `Exec`.
+block function (`_hw` and `_nohw`), which TLS 1.3, HMAC and HKDF rest on. No axiom under AES-GCM's proofs reads `Exec` any
+more.
 
-The AES, `mldsa`, `pointselect`, `sha1` and `sha256` rules read no RindIsa program,
-encoder or VG state either: a call names the Rust computation, its `CallDesc`,
+The AES, `compare`, `mixadd`, `mldsa`, `pointselect`, `rsamont`, `sha1` and
+`sha256` rules read no RindIsa program, encoder or VG state either: a call names the Rust computation, its `CallDesc`,
 the release build's words and Arm's Sail machine running them (the design below).
 
 `gcm8x192.linked_entry` and `linked_output` in `AesGcm8x192Witness.lean` prove
@@ -52,10 +49,9 @@ needed a bound on the slices, below 2^63 bytes in total: no memory holds the
 144-byte frame.
 `SailLink.lean` links objects into one image, resolving the BL, ADRP and ADD
 relocations rind's encoder emits, and gives a machine at each. `linked_alone` serves a call-free function or an
-inline block. `MixWitness.lean` uses it to prove the same of every call `mixadd`
-admits, whose operands have fixed sizes, so it needed no bound. `plain_placed`
-places a long straight-line block in one pass, where `placedInline` is quadratic
-in its length.
+inline block. `plain_placed` places a long straight-line block in one pass, where
+`placedInline` is quadratic in its length, and `plain_words` compares one with
+the release words.
 
 `vpaes` calls helpers, and key setup's leave a return address below the stack
 pointer, so no one exit state fits every image as `SailRun` needs. `CallsRun` in
@@ -86,9 +82,7 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 
 1. The statements of the calling rules not yet over release words reach them. A
    theorem drops them only when every rule it rests on has moved. Left to move:
-   `argon2`, `compare`, `mixadd` and `rsamont`, after
-   https://github.com/kixel-ai/rind/pull/2667 gives them a `CallDesc`; `aesgcm`,
-   `aesgcmshort`, `ghashneon`, `ghashpmull`, `vpaes` and `chacha20poly1305`, which
+   `aesgcm`, `aesgcmshort`, `ghashneon`, `ghashpmull`, `vpaes` and `chacha20poly1305`, which
    need register results or callees; and the `vg*` rules, whose words, callees and
    tables `admin/aarch64-words` does not list yet.
 2. A `bv_decide` certificate's axiom names the formula it refutes, which
@@ -126,11 +120,11 @@ blocker until the maintainer signs it.
 
 Kernel-checked:
 
-- `Sound.sail`, `Sound.sailBlock` and `Sound.words` in `Aapcs64Proof.lean` turn the
+- `Sound.sail`, `Sound.sailBlock`, `Sound.sailBlockUsize` and `Sound.words` in `Aapcs64Proof.lean` turn the
   rule for release words into the contract a routine's proof already meets.
   `release_words` has the kernel compare the proof's program with the words, so a
   bridge proof changes by one term.
-- `CallDesc.possible` proves every `CallDesc.call` `Possible`, and `constant_time`
+- `CallDesc.possible` and `possible_usize` prove every described call `Possible`, and `constant_time`
   carries leakage to the words, which `checkCalls` requires of each call.
 
 A `✓` also requires spec grounding from

@@ -14,9 +14,8 @@
 [modules]
 "Impl.Aes" = """
 AArch64.AeseBlocks AArch64.Alloc AArch64.Blocks AArch64.Ctr32 AArch64.ExpandKey AArch64.Linear
-AArch64.Neon.Blocks AArch64.Neon.Ctr32 AArch64.Neon.Sbox AArch64.OneBlock AArch64.Sbox AArch64.Vperm
-Circuit Vperm X86_64.Alloc X86_64.Blocks X86_64.Ctr32 X86_64.ExpandKey X86_64.Fn X86_64.Linear
-X86_64.Sbox X86_64.Sse"""
+AArch64.OneBlock AArch64.Sbox AArch64.Vperm Circuit Vperm X86_64.Alloc X86_64.Blocks X86_64.Ctr32
+X86_64.ExpandKey X86_64.Fn X86_64.Linear X86_64.Sbox X86_64.Sse"""
 "Impl.AesCbc" = "X86_64.Encrypt"
 "Impl.AesGcm" = """
 X86_64.BoundedGather X86_64.BoundedSeal X86_64.DirectGather X86_64.FastSeal X86_64.OpenSplit
@@ -44,19 +43,14 @@ X86_64.RecoverDet X86_64.WordReduce"""
 "Impl.Sha512" = "X86_64.Rolled X86_64.ShaNi"
 "Impl.Weierstrass" = "AArch64.WindowJ X86_64.JointDouble X86_64.LazyP521 X86_64.WindowJ"
 "Proof.Aes" = """
-AArch64.Aese.Blocks AArch64.Encrypt AArch64.ExpandKey AArch64.Neon.Blocks AArch64.Neon.Crypt8
-AArch64.Neon.Ctr32 AArch64.Neon.Layers AArch64.OneBlock AArch64.Vperm Contract InvSboxSpec Memory
-Rounds Sbox0 SboxSpec Vperm X86_64.Blocks X86_64.ExpandKey X86_64.Frame X86_64.Sbox X86_64.Scrub
-X86_64.Sse.Engine X86_64.VaesBlocks.Dec"""
+AArch64.Aese.Blocks AArch64.Encrypt AArch64.ExpandKey AArch64.OneBlock AArch64.Vperm Contract
+InvSboxSpec Memory Rounds Sbox0 SboxSpec Vperm X86_64.Blocks X86_64.ExpandKey X86_64.Frame
+X86_64.Sbox X86_64.Scrub X86_64.Sse.Engine X86_64.VaesBlocks.Dec"""
 "Proof.AesCbc" = "Mem Rounds X86_64.DecGroup X86_64.Group"
 "Proof.AesCcm" = "X86_64.Callee X86_64.Env"
 "Proof.AesGcm" = """
-AArch64.BasePw AArch64.DirectGather.FragmentCT AArch64.DirectGather.GeneralSetup
-AArch64.DirectGather.GenericLoopCT AArch64.DirectGather.Guard AArch64.DirectGather.MediumCT
-AArch64.DirectGather.Select AArch64.Fast.Entry AArch64.Fast.OpenTo AArch64.Fast.SealPw AArch64.Frame
-AArch64.Gather.Loop AArch64.Gather.LoopCT AArch64.Init AArch64.StreamFinish CtxFrame RoundsTo
-ScratchGather ScratchOpenTo ScratchPrepared16To ScratchPreparedTo ScratchSplit
-X86_64.ContiguousMasks X86_64.DirectGather.Bulk X86_64.DirectGather.Descriptor
+AArch64.Gather.Loop RoundsTo ScratchGather ScratchOpenTo ScratchPrepared16To ScratchPreparedTo
+ScratchSplit X86_64.ContiguousMasks X86_64.DirectGather.Bulk X86_64.DirectGather.Descriptor
 X86_64.DirectGather.Entry X86_64.DirectGather.First X86_64.DirectGather.Fragment
 X86_64.DirectGather.General X86_64.DirectGather.Iteration X86_64.DirectGather.LoopState
 X86_64.DirectGather.LoopTiming X86_64.DirectGather.Piece X86_64.DirectGather.PieceCT
@@ -103,14 +97,13 @@ X86_64.PointSelect X86_64.ScalarBaseAdx"""
 "Proof.Fe48" = "X86_64.Wide"
 "Proof.Framework" = """
 AArch64.Linear AArch64.MemEffect AArch64.ResidueBound AArch64.ScrubAllW AArch64.StackScratchWipe
-AArch64.Steps AArch64.StraightQ Bitslice.Atoms Bitslice.Diag Bitslice.Sym Bitslice.Table FastNames
-FastOps LitHidden Prologue TaintCT X86_64.DepthFill X86_64.InlineCalls X86_64.Linear X86_64.LinearX
-X86_64.ScrubFill X86_64.ScrubSel X86_64.ScrubUp X86_64.ScrubUpFn X86_64.StackScratchWipe
-X86_64.StraightX"""
+AArch64.Steps Bitslice.Atoms Bitslice.Diag Bitslice.Sym Bitslice.Table FastNames FastOps LitHidden
+Prologue TaintCT X86_64.DepthFill X86_64.InlineCalls X86_64.Linear X86_64.LinearX X86_64.ScrubFill
+X86_64.ScrubSel X86_64.ScrubUp X86_64.ScrubUpFn X86_64.StackScratchWipe X86_64.StraightX"""
 "Proof.Gcm" = """
-AArch64.Stitch.DirectGeneral Contract OutOfPlaceContract Prepared16Contract PreparedContract
-X86_64.Cached.DecTo X86_64.Prepare16 X86_64.PrepareAvx.Ok X86_64.PrepareAvx.Step
-X86_64.StitchR.OnePass X86_64.StitchToDec.Lit X86_64.StitchToDec.Loop"""
+Contract OutOfPlaceContract Prepared16Contract PreparedContract X86_64.Cached.DecTo X86_64.Prepare16
+X86_64.PrepareAvx.Ok X86_64.PrepareAvx.Step X86_64.StitchR.OnePass X86_64.StitchToDec.Lit
+X86_64.StitchToDec.Loop"""
 "Proof.MdStream" = "Prefix"
 "Proof.MlKem" = """
 AArch64.Decaps AArch64.DecapsA AArch64.Kem16.Decaps AArch64.Kem16P.DecapsFinal AArch64.KgA
@@ -132,7 +125,7 @@ X86_64.ShaNi.Spec X86_64.Stream.Md"""
 AArch64.OneShot AArch64.Shared AArch64.Stream.Digest Digest PostOut Scratch X86_64.Avx2.Lit
 X86_64.Lit X86_64.Rolled.Lit X86_64.ShaNi.Compress X86_64.ShaNi.Lit X86_64.Stream.Digest"""
 "Proof.Siv" = "Spec"
-"Proof.Variants" = "AesCtr32.AArch64.Neon AesGcm.X86_64.AesNiPclmulAvx AesGcm.X86_64.VaesVpclmul"
+"Proof.Variants" = "AesGcm.X86_64.AesNiPclmulAvx AesGcm.X86_64.VaesVpclmul"
 "Proof.Weierstrass" = """
 AArch64.Forward.ArithmeticJacHead AArch64.JacWindowEntry AArch64.JacWindowSum
 AArch64.JointFixedDigit AArch64.JointFixedDigitTiming AArch64.NafArithmeticTiming AArch64.NafDigit
@@ -221,54 +214,6 @@ group16_ok body16_ok wide_ok correct_wp correct implies verified written"""
 encrypt_mx decrypt_mx encrypt_spSafe decrypt_spSafe encrypt_correct decrypt_correct encrypt_verified
 decrypt_verified"""
 "Proof.AesGcm.AArch64.Callee" = "scalar"
-"Proof.AesGcm.AArch64.DirectGather.FragmentLoop" = "pt"
-"Proof.AesGcm.AArch64.DirectGather.GeneralBodyCT" = """
-generalSetup_rel AadOut aadCode_ok finalCode_rel tailCode_rel setupFrame frontIn aadFromOriginal
-textSetupRun frontGather_rel suffix_rel descBeforeText finishRun generalBody_rel"""
-"Proof.AesGcm.AArch64.DirectGather.GeneralFrame" = """
-sharedGatherContract GeneralEntry generalEntry_run generalFramed_wp generalFramed_rel"""
-"Proof.AesGcm.AArch64.DirectGather.GenericLoop" = """
-textApart StreamAt.cipher StreamAt.data StreamAt.extend keepsHash frag len pos plain PieceAt
-pieceBound PieceAt.inputs PieceAt.sourceBytes PieceAt.advance PieceAt.head_exact PieceAt.tail
-PieceAt.batch_exact decode_ok count_ok body_exact hashCount pieces_exact pieces_ok"""
-"Proof.AesGcm.AArch64.DirectGather.GenericStream" = """
-TextArgs.gl TextArgs.total TextArgs.pt PiecesPre TextAt TextAt.start"""
-"Proof.AesGcm.AArch64.DirectGather.LeafCT" = """
-BoundedLay LocalMem.arg descriptors_lt layoutRecordContract boundedRecordContract
-descriptorBytes_agree"""
-"Proof.AesGcm.AArch64.Fast.CT" = "sealWithEX_ct sealWithE_ct sealWith_ct seal_ct"
-"Proof.AesGcm.AArch64.Fast.OpenVerified" = "openCode_framed"
-"Proof.AesGcm.AArch64.Fast.Seal" = "sealWithE_wp sealWith_wp seal_wp"
-"Proof.AesGcm.AArch64.Gather.Fn" = """
-gl pt gatherPreFor gatherPre gatherPost gatherAArch64 gMem Lay lay Lay.shared hA argIn inArg hlen
-frame_gMem gFrame Ready Ready.callGpr Ready.stackArg0 Ready.call"""
-"Proof.AesGcm.AArch64.Gather.Verified" = "gatherPre_of_spec gatherSat_pre"
-"Proof.AesGcm.AArch64.GhashImpls" = """
-streamInit_scrubbed streamAad_scrubbed streamEncrypt_scrubbed streamDecrypt_scrubbed
-streamFinish_scrubbed streamVerify_scrubbed init_scrubbed openToWithPowers_scrubbed
-openWithPowersBase_scrubbed openToWithPowersBase_scrubbed generalScrub wrapGeneral
-generalGather_shared generalGather_verified streamInitFrameSat_pre784 streamInitFrameSat_pre2576
-streamAadDSSat_pre784 streamAadDSSat_pre2576 initDSSat_pre1040 initDSSat_pre2576
-streamEncryptDSSat_pre800 streamEncryptDSSat_pre2592 streamDecryptDSSat_pre800
-streamDecryptDSSat_pre2592 streamFinishDSSat_pre800 streamFinishDSSat_pre2592
-streamVerifyDSSat_pre800 streamVerifyDSSat_pre2592 streamInitDS_scrubbed streamAadDS_scrubbed
-initDS_scrubbed streamEncryptDS_scrubbed streamDecryptDS_scrubbed streamFinishDS_scrubbed
-streamVerifyDS_scrubbed"""
-"Proof.AesGcm.AArch64.OpenToOne" = "openTo_verified openToFrameSat_pre openTo_framed"
-"Proof.AesGcm.AArch64.PreparedPw" = """
-openPreparedBase_scrubbed openToRest openToO openToM openToPreM openToPreM_imp openTo_hM
-openToPost_local openToPost_out openTo_hpost openTo_hpostOut openTo_hleak openTo_hpre openToPSat_pre
-openToPrepared_scrubbed openToPreparedBase_scrubbed"""
-"Proof.AesGcm.AArch64.Scrub" = "openToWithPowersOk"
-"Proof.AesGcm.AArch64.SealCT" = "streamFinish_ct streamVerify_ct"
-"Proof.AesGcm.AArch64.Stitch.Instances" = "openToPwCode_framedW"
-"Proof.AesGcm.AArch64.Stitch.OpenPw" = """
-openToPwSN openToPwSW openToPwSW_N openToPwSAArch64 gwCallToS_of pwTbl_forT openToPwS_correctN
-openToPwS_ctN openToPwS_correct openToPwS_ct openToPwS_verifiedW openToPwS_framedW"""
-"Proof.AesGcm.AArch64.StreamVerify" = "verEntry_ok tag16_inv ver_run streamVerify_wp"
-"Proof.AesGcm.AArch64.Verified" = """
-init1_ok initWith_ct init_ct init_correct streamFinish_correct streamVerify_correct init_verifiedW
-streamFinish_verifiedW streamVerify_verifiedW"""
 "Proof.AesGcm.Flag" = """
 sealGatherRoundsContract openToRoundsContract sealGather_keyed openTo_keyed
 openToFlaggedRoundsContract openToFlaggedScratchContract openToFlaggedRoundsPost_local
@@ -490,9 +435,6 @@ done_regs noResidue_scrubSel noResidue_of_doneG"""
 "Proof.Framework.AArch64.StackScratchConsts" = "Verified.stackScratchWipedC"
 "Proof.Framework.X86_64.StackScratchConsts" = "Verified.stackScratchWipedC"
 "Proof.Framework.X86_64.TableFill" = "verifiedScrubbedAllUpFill"
-"Proof.Gcm.AArch64.Stitch.DirectBody" = """
-genLay inputsAgree PublicBuffers buffers_of frameTail GeneralAadReady generalPiecesPre
-generalFinSlot generalTail_ok generalBody_ok"""
 "Proof.Gcm.Powers8" = """
 openToWithPowersSig openToWithPowersPre openToWithPowersPost openToWithPowersLeak
 openToWithPowersContract openToWithPowersApi"""
@@ -603,7 +545,6 @@ iter_ok loop_ok body_ok correct compress_verified192 X86_64.Rolled.compress_veri
 shani_ok scalar_verified192 shani_verified0"""
 "Proof.Sha512.X86_64.Variant" = "scalar shani"
 "Proof.Variants.AesCtr32.X86_64" = "scalar variants"
-"Proof.Variants.AesGcm.AArch64" = "neon scalar variants"
 "Proof.Variants.ChaCha20Xor.X86_64" = "ssse3 variants xorVariants"
 "Proof.Variants.MdHash.AArch64" = "sha224 sha224Sha2 sha224Variants variants hashes"
 "Proof.Weierstrass.PointFacts" = "dec_eq"
@@ -656,11 +597,6 @@ openToPreparedContract openToPreparedApi"""
 "Proof.AesCbc.X86_64.CT" = "BlocksImpl"
 "Proof.AesCbc.X86_64.Decrypt" = "VG.Impl.AesCbc.X86_64.Encrypt VG.Proof.CmacAes.X86_64"
 "Proof.AesCbc.X86_64.Verified" = "BlocksImpl"
-"Proof.AesGcm.AArch64.DirectGather.FragmentLoop" = """
-gathered gatheredLen gl_mono gl_succ pt_succ sb sl slice_mem"""
-"Proof.AesGcm.AArch64.DirectGather.GenericLoop" = "gl_mono gl_succ pt_succ sb sl"
-"Proof.AesGcm.AArch64.DirectGather.GenericStream" = "gathered gatheredLen sb sl"
-"Proof.AesGcm.AArch64.Gather.Fn" = "gathered gatheredLen"
 "Proof.AesGcm.X86_64.DirectGather.Whole" = "VG.Impl.AesGcm.X86_64.DirectGather"
 "Proof.AesGcm.X86_64.Fast.TailCT" = "body_ct body_ok fixTlen_check fixTlen_ok fixTlen_oneS"
 "Proof.AesGcm.X86_64.Gather.Verified" = "VG.Impl.AesGcm.X86_64.SealGather VG.Proof.AesSiv.X86_64"

@@ -8,24 +8,16 @@ use core::ops::Deref;
 
 #[cfg(feature = "ml-dsa")]
 use super::ml_dsa;
-#[cfg(feature = "slh-dsa")]
-use super::slh_dsa;
 use super::{ecdsa, ed25519, rsa};
 use crate::error::{Error, KeyFormatError};
 use crate::high::asn1::{self, oid, pkix};
 use crate::low;
 #[cfg(feature = "ml-dsa")]
 use crate::mid::mldsa::{MlDsa44, MlDsa65, MlDsa87};
-#[cfg(feature = "slh-dsa")]
-use crate::mid::slhdsa::{
-    SlhDsaSha2_128f, SlhDsaSha2_128s, SlhDsaSha2_192f, SlhDsaSha2_192s, SlhDsaSha2_256f,
-    SlhDsaSha2_256s, SlhDsaShake128f, SlhDsaShake128s, SlhDsaShake192f, SlhDsaShake192s,
-    SlhDsaShake256f, SlhDsaShake256s,
-};
 
-/// Declares [`KeyPair`] with one variant per ML-DSA and SLH-DSA parameter
-/// set built in, each named after its Cargo feature and boxed if marked so,
-/// and the table that loads each by its OID.
+/// Declares [`KeyPair`] with one variant per ML-DSA parameter set built
+/// in, each named after its Cargo feature and boxed if marked so, and the
+/// table that loads each by its OID.
 macro_rules! key_pair {
     (@field boxed $key:ty) => { Boxed<$key> };
     (@field $key:ty) => { $key };
@@ -72,7 +64,7 @@ macro_rules! key_pair {
             )*
         }
 
-        /// The ML-DSA and SLH-DSA OIDs, each with its loader.
+        /// The ML-DSA OIDs, each with its loader.
         static POST_QUANTUM: &[(&asn1::ObjectId, fn(&[u8]) -> Result<KeyPair, Error>)] = &[$(
             #[cfg(feature = $feature)]
             (
@@ -86,7 +78,7 @@ macro_rules! key_pair {
 
         /// The OIDs of the parameter sets this build leaves out, each with
         /// the Cargo feature that builds it in.
-        #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
+        #[cfg(not(feature = "ml-dsa"))]
         static LEFT_OUT: &[(&asn1::ObjectId, &str)] = &[$(
             #[cfg(not(feature = $feature))]
             (&oid::$oid, $feature),
@@ -115,18 +107,6 @@ key_pair! {
     "ml-dsa" MlDsa44(ml_dsa::<MlDsa44>) boxed = id_ml_dsa_44,
     "ml-dsa" MlDsa65(ml_dsa::<MlDsa65>) boxed = id_ml_dsa_65,
     "ml-dsa" MlDsa87(ml_dsa::<MlDsa87>) boxed = id_ml_dsa_87,
-    "slh-dsa" SlhDsaSha2_128s(slh_dsa::<SlhDsaSha2_128s>) = id_slh_dsa_sha2_128s,
-    "slh-dsa" SlhDsaSha2_128f(slh_dsa::<SlhDsaSha2_128f>) = id_slh_dsa_sha2_128f,
-    "slh-dsa" SlhDsaSha2_192s(slh_dsa::<SlhDsaSha2_192s>) = id_slh_dsa_sha2_192s,
-    "slh-dsa" SlhDsaSha2_192f(slh_dsa::<SlhDsaSha2_192f>) = id_slh_dsa_sha2_192f,
-    "slh-dsa" SlhDsaSha2_256s(slh_dsa::<SlhDsaSha2_256s>) = id_slh_dsa_sha2_256s,
-    "slh-dsa" SlhDsaSha2_256f(slh_dsa::<SlhDsaSha2_256f>) = id_slh_dsa_sha2_256f,
-    "slh-dsa" SlhDsaShake128s(slh_dsa::<SlhDsaShake128s>) = id_slh_dsa_shake_128s,
-    "slh-dsa" SlhDsaShake128f(slh_dsa::<SlhDsaShake128f>) = id_slh_dsa_shake_128f,
-    "slh-dsa" SlhDsaShake192s(slh_dsa::<SlhDsaShake192s>) = id_slh_dsa_shake_192s,
-    "slh-dsa" SlhDsaShake192f(slh_dsa::<SlhDsaShake192f>) = id_slh_dsa_shake_192f,
-    "slh-dsa" SlhDsaShake256s(slh_dsa::<SlhDsaShake256s>) = id_slh_dsa_shake_256s,
-    "slh-dsa" SlhDsaShake256f(slh_dsa::<SlhDsaShake256f>) = id_slh_dsa_shake_256f,
 }
 
 // Every variant left inline is no larger than an ECDSA key pair, so the boxed
@@ -182,12 +162,12 @@ impl KeyPair {
     /// curve picks its hash, with ASN.1 signatures, since PKCS#8 names no
     /// hash; load it with [`ecdsa::KeyPair::from_pkcs8`] to name another
     /// algorithm. A key of another algorithm, such as X25519, is refused,
-    /// naming it if rind knows it, as is an ML-DSA or SLH-DSA key in a build
-    /// without its Cargo feature, naming the feature.
+    /// naming it if rind knows it, as is an ML-DSA key in a build without the
+    /// `ml-dsa` Cargo feature, naming the feature.
     ///
     /// Calling this links every signing algorithm's code, so a program that
-    /// loads no ML-DSA or SLH-DSA keys this way shrinks by leaving out the
-    /// `ml-dsa` and `slh-dsa` features.
+    /// loads no ML-DSA keys this way shrinks by leaving out the `ml-dsa`
+    /// feature.
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
         let key: pkix::OneAsymmetricKey<'_> = asn1::decode_key(der)?;
@@ -218,7 +198,7 @@ impl KeyPair {
         if let Some((_, load)) = POST_QUANTUM.iter().find(|(oid, _)| *oid == id) {
             return load(der);
         }
-        #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
+        #[cfg(not(feature = "ml-dsa"))]
         if let Some(&(_, feature)) = LEFT_OUT.iter().find(|(oid, _)| *oid == id) {
             return Err(KeyFormatError::FeatureDisabled(feature).into());
         }
@@ -232,7 +212,7 @@ impl KeyPair {
 // The tests load every key type.
 // `cfg(test)` alone, so clippy sees a test module.
 #[cfg(test)]
-#[cfg(all(feature = "ml-dsa", feature = "slh-dsa"))]
+#[cfg(feature = "ml-dsa")]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
@@ -250,13 +230,6 @@ mod tests {
             KeyPair::MlDsa44(key) => ("MlDsa44", key.public_key().as_ref().to_vec()),
             KeyPair::MlDsa65(key) => ("MlDsa65", key.public_key().as_ref().to_vec()),
             KeyPair::MlDsa87(key) => ("MlDsa87", key.public_key().as_ref().to_vec()),
-            KeyPair::SlhDsaSha2_128f(key) => {
-                ("SlhDsaSha2_128f", key.public_key().as_ref().to_vec())
-            }
-            KeyPair::SlhDsaShake128f(key) => {
-                ("SlhDsaShake128f", key.public_key().as_ref().to_vec())
-            }
-            other => panic!("no test key for {other:?}"),
         }
     }
 
@@ -313,8 +286,6 @@ mod tests {
             pq!(ml_dsa, MlDsa44),
             pq!(ml_dsa, MlDsa65),
             pq!(ml_dsa, MlDsa87),
-            pq!(slh_dsa, SlhDsaSha2_128f),
-            pq!(slh_dsa, SlhDsaShake128f),
         ]
     }
 
@@ -332,14 +303,9 @@ mod tests {
     #[test]
     fn accepts_exactly_what_each_type_does() {
         for (der, variant, own) in keys() {
-            // Each SLH-DSA load costs a key generation, which ctgrind's debug
-            // build runs too slowly to repeat per byte.
-            if crate::test::CTGRIND_DEBUG && variant.starts_with("SlhDsa") {
-                continue;
-            }
             // Every byte up to the key's first 32 bytes, which cover the
-            // algorithm identifier, and a stride past it, so RSA and
-            // SLH-DSA stay quick.
+            // algorithm identifier, and a stride past it, so RSA stays
+            // quick.
             let positions = (0..der.len()).filter(|&i| i < 48 || i % 7 == 0);
             for i in positions {
                 for flip in [0x01, 0x80] {
@@ -473,7 +439,7 @@ mod tests {
 }
 
 #[cfg(test)]
-#[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
+#[cfg(not(feature = "ml-dsa"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod left_out_tests {
     use super::*;
@@ -493,14 +459,8 @@ mod left_out_tests {
                 KeyFormatError::FeatureDisabled(feature).into()
             );
         }
-        let sets = [("ml-dsa", 3), ("slh-dsa", 12)];
-        let left_out: usize = sets
-            .iter()
-            .filter(|(feature, _)| !POST_QUANTUM_FEATURES.contains(feature))
-            .map(|(_, sets)| sets)
-            .sum();
-        assert_eq!(LEFT_OUT.len(), left_out);
-        assert_eq!(POST_QUANTUM.len(), 15 - left_out);
+        assert_eq!(LEFT_OUT.len(), 3);
+        assert_eq!(POST_QUANTUM.len(), 0);
 
         let ed25519 = include_bytes!("../asn1/testdata/ed25519-p8v2.bin");
         assert!(matches!(
@@ -508,12 +468,4 @@ mod left_out_tests {
             Ok(KeyPair::Ed25519(_))
         ));
     }
-
-    /// The post-quantum features this build has.
-    const POST_QUANTUM_FEATURES: &[&str] = &[
-        #[cfg(feature = "ml-dsa")]
-        "ml-dsa",
-        #[cfg(feature = "slh-dsa")]
-        "slh-dsa",
-    ];
 }

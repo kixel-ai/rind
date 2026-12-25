@@ -56,6 +56,7 @@ const foundations: Group[] = [
 		lead: "State what the code must compute.",
 		tools: [
 			{ name: "SymCrypt", href: "https://github.com/microsoft/SymCrypt", role: "Microsoft’s Lean specifications of SHA-3, SHAKE, ML-KEM, and the carry-less multiplication behind GHASH" },
+			{ name: "Archive of Formal Proofs", href: "https://github.com/isabelle-prover/mirror-afp-devel/tree/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys", role: "only its Crypto_Standards and Elliptic_Curves_Group_Law entries, at one commit, for SEC 1 and the P-384 and P-521 curves" },
 			{ name: "Mathlib", href: "https://github.com/leanprover-community/mathlib4", role: "Lean’s library of mathematics, which the specifications build on" },
 		],
 	},
@@ -90,7 +91,7 @@ const awaiting = report.verified.filter((v) => v.awaiting_review).length;
 // What the proofs assume beyond the foundations above.
 export const assumedTitle = "Also assumed";
 export const assumed = [
-	`**Rind’s own Lean** that a ✓ rests on, as the next items describe, is right. A new ✓ needs the maintainer’s signature on all of it, pinned to a hash that any change voids. ${awaiting > 0 ? `The ${awaiting} proofs marked ✓ before that rule still await theirs. ` : ""}[What is signed](${repoUrl}/blob/main/proofs/ledger/reviews.md)`,
+	`**Rind’s own Lean** that a ✓ rests on, as the next items describe, is right. A new ✓ needs the maintainer’s signature on every part of it that makes a claim, pinned to a hash that any change voids. ${awaiting > 0 ? `The ${awaiting} proofs marked ✓ before that rule still await theirs. ` : ""}[What is signed](${repoUrl}/blob/main/proofs/ledger/reviews.md)`,
 	"**Transliterated specifications** say what the audited originals they copy say, such as Vale’s AES or s2n-bignum’s ML-KEM arithmetic. A specification Rind wrote from a standard counts only once proven equal to an audited one; until then a proof stated in it is a **?**, however many published vectors it passes.",
 	"**The toolchain** (compiler, assembler and linker) preserves the program. For proven assembly, Rind checks that the bytes it ships match the bytes proven. For compiled Rust, it checks only two small constant-time functions and the code that wipes keys, and trusts the compiler for the rest.",
 	"**Imported theorems** are restated correctly. LLM-written, unaudited scripts turn many HOL Light theorems into the Lean axioms Rind’s proofs use.",
@@ -111,7 +112,7 @@ const defense: Group[] = [
 	},
 	{
 		name: "Constant time",
-		lead: "No branch, memory address or variable-time instruction may depend on a secret, except Argon2id's data-dependent addressing, which RFC 9106 specifies.",
+		lead: "No branch, memory address or variable-time instruction may depend on a secret.",
 		tools: [
 			{ name: "Valgrind", href: "https://valgrind.org/", role: "fails any test whose branches or addresses depend on a marked secret (ctgrind)" },
 			{ name: "BINSEC", href: "https://github.com/binsec/binsec", role: "explores each harness symbolically, for every secret value at once" },

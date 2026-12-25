@@ -4,7 +4,6 @@ public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 public import Rind.X86_64.AesOps.AssemblyExternal
 public import Rind.X86_64.AffineBinding
-public import Rind.X86_64.Argon2.AssemblyExternal
 public import Rind.X86_64.ChaCha20Ssse3Binding
 public import Rind.X86_64.FunsExternal
 public import Rind.X86_64.KeccakLanesExternal
@@ -18,7 +17,6 @@ public import Rind.X86_64.Release.Sha256Shaext
 public import Rind.X86_64.Release.Sha512Nohw
 public import Rind.X86_64.Rsa.AssemblyExternal
 public import Rind.X86_64.RsazBinding
-public import Rind.X86_64.SlhDsa.AssemblyExternal
 public import Rind.X86_64.SysV
 @[expose] public section
 
@@ -97,58 +95,13 @@ def p384_altCall (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) 
     clobbers := [.r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15, .rax, .rcx, .rdi, .rdx, .rsi]
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
-def keccakPermuteCall (a : Std.Array (Std.Array U64 4#usize) 25#usize) (k : Std.Array U64 104#usize) :=
-  CallDesc.call (low.x86_64.sha3_keccak4x_avx2.permute a k)
-    (registered_program% "rind::low::x86_64::sha3_keccak4x_avx2::permute") {
-    args := [(.rdi, .refMut (bytes a) 8), (.r8, .ref (bytes k) 8)]
-    stack := 832
-    clobbers := [.r11, .rax, .rdi, .rdx, .rsi]
-    low := true
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
-def permute4Call (a : Std.Array (Std.Array U64 4#usize) 25#usize) (k : Std.Array U64 104#usize) :=
-  CallDesc.call (low.x86_64.sha3_keccak_lanes.permute4 a k)
-    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::permute4") {
-    args := [(.rdi, .refMut (bytes a) 8), (.rsi, .ref (bytes k) 8)]
-    clobbers := [.rax, .rsi]
-    low := true
-    high := true
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
-def permute8Call (a : Std.Array (Std.Array U64 8#usize) 25#usize) (k : Std.Array U64 104#usize) :=
+def permute8Call (a : Std.Array (Std.Array U64 8#usize) 25#usize) (k : Std.Array U64 96#usize) :=
   CallDesc.call (low.x86_64.sha3_keccak_lanes.permute8 a k)
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::permute8") {
     args := [(.rdi, .refMut (bytes a) 8), (.rsi, .ref (bytes k) 8)]
     clobbers := [.rax, .rsi]
     low := true
     high := true
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
-def absorb8Call (a : Std.Array (Std.Array U64 8#usize) 17#usize) (k : Std.Array U64 104#usize) :=
-  CallDesc.call (low.x86_64.sha3_keccak_lanes.absorb8 a k)
-    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::absorb8") {
-    args := [(.rdi, .refMut (bytes a) 8), (.rsi, .ref (bytes k) 8)]
-    clobbers := [.rax, .rsi]
-    low := true
-    high := true
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
-def digests4Call (out : Std.Array (Std.Array U8 32#usize) 4#usize)
-    (a : Std.Array (Std.Array U64 4#usize) 25#usize) :=
-  CallDesc.call (low.x86_64.sha3_keccak_lanes.digests4 out a)
-    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::digests4") {
-    args := [(.rdi, .refMut (bytes out)), (.rsi, .ref (bytes a) 8)]
-    clobbers := []
-    low := true
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
-def digests8Call (out : Std.Array (Std.Array U8 32#usize) 8#usize)
-    (a : Std.Array (Std.Array U64 8#usize) 17#usize) :=
-  CallDesc.call (low.x86_64.sha3_keccak_lanes.digests8 out a)
-    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::digests8") {
-    args := [(.rdi, .refMut (bytes out)), (.rsi, .ref (bytes a) 8)]
-    clobbers := []
-    low := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def interleaveCall (out : Std.Array (Std.Array U64 8#usize) 25#usize)
@@ -166,16 +119,6 @@ def deinterleaveCall (out : Std.Array (Std.Array U64 25#usize) 8#usize)
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::deinterleave") {
     args := [(.rdi, .refMut (bytes out) 8), (.rsi, .ref (bytes a) 8)]
     clobbers := [.rax]
-    low := true
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
-def sha256x8Call (states : Std.Array (Std.Array U32 8#usize) 8#usize)
-    (blocks : Std.Array (Std.Array U8 64#usize) 8#usize) (table : Std.Array U32 520#usize) :=
-  CallDesc.call (low.x86_64.sha256x8.compress states blocks table)
-    (registered_program% "rind::low::x86_64::sha256x8::compress") {
-    args := [(.rdi, .refMut (bytes states) 4), (.rsi, .ref (bytes blocks)), (.rdx, .ref (bytes table) 4)]
-    stack := 2336
-    clobbers := [.r9, .r11, .rax, .rcx]
     low := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
@@ -278,31 +221,6 @@ def ghashCall (xi : Std.Array U8 16#usize) (table : Std.Array (Std.Array U8 16#u
     statics := aligned (registered_statics% "rind::low::x86_64::ghash_ssse3_x86_64::gcm_ghash_ssse3")
       [("rind::low::x86_64::ghash_ssse3_x86_64::REVERSE_BYTES", 16),
       ("rind::low::x86_64::ghash_ssse3_x86_64::LOW4_MASK", 16)]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
-def argon2SetCall (x y : Std.Array U64 128#usize) :=
-  CallDesc.call (low.x86_64.argon2_avx512.set x y)
-    (registered_program% "rind::low::x86_64::argon2_avx512::compress_avx512_asm") {
-    args := [(.rdi, .out 1024 64), (.rsi, .ref (bytes x) 64), (.rdx, .ref (bytes y) 64), (.rcx, .imm 0)]
-    stack := 2119
-    clobbers := volatile
-    low := true
-    high := true
-    masks := true
-    ret := true
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
-
-def argon2XorCall (x y out : Std.Array U64 128#usize) :=
-  CallDesc.call (low.x86_64.argon2_avx512.xor x y out)
-    (registered_program% "rind::low::x86_64::argon2_avx512::compress_avx512_asm") {
-    args := [(.rdi, .refMut (bytes out) 64), (.rsi, .ref (bytes x) 64), (.rdx, .ref (bytes y) 64),
-      (.rcx, .imm 1)]
-    stack := 2119
-    clobbers := volatile
-    low := true
-    high := true
-    masks := true
-    ret := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def nohwCall (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length) (hx : x.length = m.length)
@@ -485,17 +403,9 @@ inductive MixAddLinked : {α : Type} → abi.Call asm.I α → Prop where
   | p384_alt (p3 p1 p2) : MixAddLinked (p384_altCall p3 p1 p2)
 
 inductive KeccakLinked : {α : Type} → abi.Call asm.I α → Prop where
-  | keccakPermute (a k) : KeccakLinked (keccakPermuteCall a k)
-  | permute4 (a k) : KeccakLinked (permute4Call a k)
   | permute8 (a k) : KeccakLinked (permute8Call a k)
-  | absorb8 (a k) : KeccakLinked (absorb8Call a k)
-  | digests4 (out a) : KeccakLinked (digests4Call out a)
-  | digests8 (out a) : KeccakLinked (digests8Call out a)
   | interleave (out a) : KeccakLinked (interleaveCall out a)
   | deinterleave (out a) : KeccakLinked (deinterleaveCall out a)
-
-inductive Sha256x8Linked : {α : Type} → abi.Call asm.I α → Prop where
-  | sha256x8 (states blocks table) : Sha256x8Linked (sha256x8Call states blocks table)
 
 inductive CompareLinked : {α : Type} → abi.Call asm.I α → Prop where
   | compare16 (a b) : CompareLinked (compare16Call a b)
@@ -529,10 +439,6 @@ inductive Sha512Linked : {α : Type} → [Layout α] → kraken.Call α → Prop
 inductive GhashLinked : {α : Type} → abi.Call asm.I α → Prop where
   | ghash (xi table input) (hinput : 16 * input.length < 2 ^ 63) :
       GhashLinked (ghashCall xi table input hinput)
-
-inductive Argon2Avx512Linked : {α : Type} → abi.Call asm.I α → Prop where
-  | argon2Set (x y) : Argon2Avx512Linked (argon2SetCall x y)
-  | argon2Xor (x y out) : Argon2Avx512Linked (argon2XorCall x y out)
 
 inductive MontLinked : {α : Type} → abi.Call asm.I α → Prop where
   | nohw (z x y m n0) (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
@@ -574,7 +480,7 @@ inductive AffineLinked : {σ ω α Code : Type} → {run : Code → σ → ω �
 
 inductive ChaCha20Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
     abi.Invocation σ ω α Code run → Prop where
-  | ssse3 (t k c b) (_ : LinuxBuild) (obj : b.length < 2 ^ 63) (pos : 0 < b.length) :
+  | ssse3 (t k c b) (obj : b.length < 2 ^ 63) (pos : 0 < b.length) :
       ChaCha20Linked (ssse3Call t k c b)
 
 inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →

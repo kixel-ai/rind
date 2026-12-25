@@ -2,10 +2,7 @@
 
 The separate `Portable.MlDsa` translation covers ML-DSA key generation, signing
 and verification for all three parameter sets, as [ML-DSA](mldsa.md) describes.
-The separate `Portable.SlhDsa` translation covers all twelve FIPS 205
-parameter sets over this backend's SHA-256, SHA-512 and Keccak-f proofs.
-SLH-DSA's coverage is limited to 64-bit portable builds. The MCU translation
-includes neither. The separate `Portable.Aes` translation covers the
+The MCU translation leaves it out. The separate `Portable.Aes` translation covers the
 backend's AES keys, the block, CTR, CBC and key wrap APIs, GHASH and
 `mid::aes_gcm`, and `Portable.Symmetric` above it the AEAD and QUIC
 header-protection APIs.
@@ -46,11 +43,10 @@ portable backend's in their place:
   function's theorem in the form the SHA-512 proof takes it.
 - `Rind/Portable/ShaBlocks.lean`: `Sha256Blocks` and `Sha1Blocks`, the entry
   checks alone.
-- `Rind/Portable/Compare.lean` and `Rind/Portable/CtEqual.lean`: the
-  constant-time compares behind ML-KEM implicit rejection, `hmac::verify`,
-  and `pbkdf2::Secret::verify`,
-  Rust here, read through raw pointers and `black_box`, so modelled by hand
-  and proven in Lean. On x86_64 and AArch64 the contracts come from Lean
+- `Rind/Portable/CtEqual.lean`: the constant-time compares behind ML-KEM
+  implicit rejection, `hmac::verify`, and `pbkdf2::Secret::verify`, Rust here,
+  proven over their translation. `low::ct::opaque`, which hides the difference
+  from the compiler, is the identity. On x86_64 and AArch64 the contracts come from Lean
   proofs of the emitted assembly.
 - `Rind/Portable/Mont.lean`: `low::generic::mont`'s routines on 64-bit
   limbs, each against `Nat` arithmetic: CIOS's interleaved loop, the

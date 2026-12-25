@@ -34,6 +34,10 @@ class TestBinding(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "no kept module imports"):
                 closure(VG, [module], dest)
             models["UNUSED"].clear()
+            with self.assertRaisesRegex(SystemExit, "vg-unused.toml names modules"):
+                closure(VG, [module], dest)
+            for cuts in ("UNUSED_DECLARATIONS", "UNUSED_COMMANDS", "UNUSED_OPENS"):
+                models[cuts].clear()
             self.assertEqual(closure(VG, [module], dest), {})
             path.write_text("module\n")
             with self.assertRaisesRegex(SystemExit, "unused local proofs"):
@@ -278,18 +282,12 @@ end A
 
     def test_gcm_in_place_seal(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
-        for arch in ("aarch64", "x86_64"):
-            rust = (ROOT / f"rind/src/low/{arch}/aes_gcm_vg.rs").read_text()
-            check("VgAesGcm", arch, rust, set())
-            old = ("data,\n                data,"
-                   if arch == "aarch64"
-                   else "data.as_mut_ptr(), data.as_mut_ptr()")
-            new = ("data,\n                other,"
-                   if arch == "aarch64"
-                   else "data.as_mut_ptr(), other")
-            self.assertIn(old, rust)
-            with self.assertRaisesRegex(SystemExit, "changed binding"):
-                check("VgAesGcm", arch, rust.replace(old, new), set())
+        rust = (ROOT / "rind/src/low/x86_64/aes_gcm_vg.rs").read_text()
+        check("VgAesGcm", "x86_64", rust, set())
+        old = "data.as_mut_ptr(), data.as_mut_ptr()"
+        self.assertIn(old, rust)
+        with self.assertRaisesRegex(SystemExit, "changed binding"):
+            check("VgAesGcm", "x86_64", rust.replace(old, "data.as_mut_ptr(), other"), set())
 
     def test_mlkem_forwarding(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
