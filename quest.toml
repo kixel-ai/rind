@@ -25,6 +25,13 @@ tier = "pr"
 paths = ["**/*.rs", "**/Cargo.toml", ".rustfmt.toml", ".rustfmt.unstable.toml"]
 run = "sh/dispatch.sh task format"
 
+# admin/structure's passes over rind's source text, which build nothing. The
+# nightly `structure` runs them too, before the module graph.
+[tests.structure-source]
+tier = "pr"
+paths = ["rind/src/", "admin/structure"]
+run = "sh/dispatch.sh task structure-source"
+
 # The host's tests of the crates a change reaches and their dependents, linted
 # by clippy as they build. A change to the map itself runs scope, which checks
 # it whole, so the map is no input that would rerun every crate. Its paths
@@ -601,7 +608,8 @@ tier = "nightly"
 paths = ["patch/", "rind-ring/", "rind-aws-lc-rs/", "Cargo.toml", "rind/Cargo.toml", "sh/patch.sh"]
 run = "sh/dispatch.sh task patch"
 
-# rind's low, mid, and high layers reference only the layers below them.
+# rind's low, mid, and high layers reference only the layers below them, by the
+# source text, as `structure-source`, and by cargo-modules' graph.
 [tests.structure]
 tier = "nightly"
 paths = ["rind/src/", "rind/README.md", "rind/build.rs", "rind/Cargo.toml", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure"]

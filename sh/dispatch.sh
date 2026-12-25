@@ -650,6 +650,7 @@ step() {
             fi
             ;;
         check:structure) run admin/structure ;;
+        check:structure-source) run admin/structure source ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
