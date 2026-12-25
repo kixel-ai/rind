@@ -91,12 +91,21 @@ theorem rind.x86_64.vgaeskey_possible {α} {c : rind.abi.Call VG.X86_64.isa α} 
       (sig_reduce [rind.leakage.aesExpandKeyContract, rind.leakage.inputs, rind.leakage.aesExpandKeySig,
         VG.X86_64.abi, VG.X86_64.argRegs]
        sig_and_intros
-       all_goals first | trivial | decide +kernel)
+       all_goals first
+         | trivial
+         | (refine .cons (fun b hb _ => ?_) (.cons (fun _ h => nomatch h) .nil)
+            obtain rfl := List.mem_singleton.mp hb
+            exact VG.Region.disjoint_of_le (by decide +kernel) (by decide +kernel) (by decide +kernel))
+         | (intro r hr a ha
+            obtain rfl := List.mem_singleton.mp hr
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
+            rcases ha with rfl | rfl <;>
+              exact VG.Region.disjoint_of_le (by decide +kernel) (by decide +kernel) (by decide +kernel)))
   · rcases hk with hk | hk | hk <;> simp [hk]
   · refine List.ext_getElem (by simp [rind.memoryBytes]) fun i h1 h2 => ?_
     have small : i < key.length := by simpa using h2
     have here : (4096#64 + BitVec.ofNat 64 i - 4096#64).toNat = i := by
-      rw [BitVec.add_sub_cancel_left, BitVec.toNat_ofNat]; omega
+      rw [BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat]; omega
     simp only [rind.memoryBytes, List.getElem_map, List.getElem_range]
     change ((key.val.map (·.bv))[(4096#64 + BitVec.ofNat 64 i - 4096#64).toNat]?).getD 0 = _
     rw [here, List.getElem?_eq_getElem (by simpa using small)]
