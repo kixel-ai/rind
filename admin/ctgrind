@@ -133,7 +133,9 @@ fi
 
 # Each adapter's `ctgrind` module of `tests/it` marks the secrets it hands
 # rind, while rind's hooks mark the keys rind generates or parses; the filter
-# leaves out the binary's other modules.
+# leaves out the binary's other modules. rind-loom stays out too: memcheck
+# reports false errors when loom switches coroutine stacks, and its tests mark
+# no secrets. `just ci` runs them natively.
 if [ "$suite" = all ] || [ "$suite" = adapters ]; then
-    cargo nextest run --workspace --exclude rind --exclude rind-tests --lib --test it --features rind/__ctgrind "$@"
+    cargo nextest run --workspace --exclude rind --exclude rind-tests --exclude rind-loom --lib --test it --features rind/__ctgrind "$@"
 fi
