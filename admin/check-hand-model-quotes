@@ -95,7 +95,9 @@ vpaes_items() {
 check_quote X86_64/VpaesBinding vpaes_items
 check_quote X86_64/VgHmac items rind/src/low/x86_64/hmac_vg.rs 'type State =' 'fn init384(' 'fn init512('
 vg_aes_ctr_items() {
-    items rind/src/low/x86_64/aes.rs '    pub(crate) fn vg_schedule(' '    pub(crate) fn as_aes_key('
+    items rind/src/low/x86_64/aes.rs '    pub(crate) fn vg_schedule('
+    # Not `HwDecKey`'s, which comes first.
+    items <(sed -n '/^impl HwKey {/,/^}/p' rind/src/low/x86_64/aes.rs) '    pub(crate) fn as_aes_key('
     items rind/src/low/x86_64/aes_ctr.rs 'fn vg_ctr128('
 }
 check_quote X86_64/VgAesCtr vg_aes_ctr_items
@@ -297,6 +299,8 @@ check_quote Mcu/WordCast items rind/src/low/generic/poly1305_32_words.rs 'fn add
 barrier_items() {
     items rind/src/low/ct.rs '        fn opaque_u32(mut v:' '        fn opaque_u64(mut v:' \
         '        fn opaque_u64(v:' '        fn opaque_u32(v:'
+    # The second `opaque_u64(v:`, which hides the word whole through `black_box`.
+    items <(sed -n '/^        fn opaque_u32(v:/,$p' rind/src/low/ct.rs) '        fn opaque_u64(v:'
 }
 check_quote Portable/FunsExternal barrier_items
 check_quote Mcu/FunsExternal barrier_items
