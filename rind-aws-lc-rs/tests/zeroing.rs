@@ -129,6 +129,38 @@ fn agreement() {
     assert_eq!(leaked, 0);
 }
 
+/// The PKCS#8 document an expanded ML-DSA private key is loaded through,
+/// whether rind takes the key or refuses it.
+#[test]
+fn pqdsa_from_raw_private_key() {
+    use aws_lc_rs::encoding::AsRawBytes as _;
+    use aws_lc_rs::signature as theirs;
+
+    for (algorithm, theirs) in [
+        (&signature::ML_DSA_44_SIGNING, &theirs::ML_DSA_44_SIGNING),
+        (&signature::ML_DSA_65_SIGNING, &theirs::ML_DSA_65_SIGNING),
+        (&signature::ML_DSA_87_SIGNING, &theirs::ML_DSA_87_SIGNING),
+    ] {
+        // rind-aws-lc-rs exports only the seed.
+        let raw = theirs::PqdsaKeyPair::from_seed(theirs, &distinct::<32>(13)).unwrap();
+        let raw = raw.private_key().as_raw_bytes().unwrap();
+        let raw = raw.as_ref();
+        // The bytes past the public seed `rho` are the signing seed `K`.
+        let secret = &raw[32..];
+        let leaked = leaks(secret, || {
+            signature::PqdsaKeyPair::from_raw_private_key(algorithm, raw).unwrap();
+        });
+        assert_eq!(leaked, 0, "{algorithm:?}");
+
+        let mut corrupted = raw.to_vec();
+        *corrupted.last_mut().unwrap() ^= 1;
+        let leaked = leaks(secret, || {
+            signature::PqdsaKeyPair::from_raw_private_key(algorithm, &corrupted).unwrap_err();
+        });
+        assert_eq!(leaked, 0, "{algorithm:?}, refused");
+    }
+}
+
 /// Raw cipher key bytes, held until a mode expands them.
 #[test]
 fn cipher() {
