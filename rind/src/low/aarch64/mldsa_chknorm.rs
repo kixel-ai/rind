@@ -75,7 +75,6 @@ pub(crate) fn mldsa_chknorm(a: &[i32; 256], bound: u64) -> u64 {
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     crate::low::abi::call!(mldsa_chknorm, &crate::low::abi::Aligned([0; 256]).0, 0);

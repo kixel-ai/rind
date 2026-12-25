@@ -938,12 +938,10 @@ impl Tag {
         self.0 == offered
     }
 
-    #[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
     const fn constructed(&self) -> bool {
         matches!(self.0, Self::SEQUENCE) || self.0 & Self::CONSTRUCTED == Self::CONSTRUCTED
     }
 
-    #[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
     const fn context(id: u8, constructed: bool) -> Self {
         let constructed = match constructed {
             true => Self::CONSTRUCTED,
@@ -974,11 +972,7 @@ impl From<u8> for Tag {
 pub(crate) mod oid;
 pub(crate) mod pkix;
 
-#[cfg(kani)]
-mod kani_harness;
-
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

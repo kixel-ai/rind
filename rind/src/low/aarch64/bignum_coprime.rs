@@ -620,7 +620,6 @@ unsafe fn bignum_coprime_unchecked(x: &[u64], y: &[u64], t: &mut [u64]) -> u64 {
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     // SAFETY: the arguments pass `bignum_coprime`'s assertions.

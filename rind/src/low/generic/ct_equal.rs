@@ -34,7 +34,6 @@ pub(crate) fn ct_equal_word(a: &[u8], b: &[u8]) -> u64 {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

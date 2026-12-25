@@ -4,7 +4,7 @@
 
 Cut duplicated foundation, review, queue, and layering prose out of `AGENTS.md`, `CONTRIBUTING.md`, `REVIEW.md`, and `docs/architecture.md`; drop the unenforced conventional-commit prefix rule while keeping `!` breaking markers; fix every verified factual contradiction in migration, upstream, and audit docs; and delete stale maintainer stubs (`docs/audit/funding.md`, `admin/upstream-report-drafts.md`) and the dead `0.5.0` block in `.release-plz.toml`.
 
-Non-goals: changing `.github/CODEOWNERS`-owned files (`admin/lean_foundations.py`, `admin/ledger`, `benchmarks/verified.toml`), deleting `TESTING.md` ([drop-testing-mirror](/quest/m0/ci-diet/drop-testing-mirror.md)), removing `dev-shell-exec` ([kixel-ai/rind#2843](https://github.com/kixel-ai/rind/issues/2843)), updating `docs/architecture.md`'s `cipher` bullet ([adapter-zeroing-and-ct-doc-sync](/quest/m2/adapter-zeroing-and-ct-doc-sync.md)), or changing `proofs/docs/`.
+Non-goals: changing `.github/CODEOWNERS`-owned files (`admin/lean_foundations.py`, `admin/ledger`, `benchmarks/verified.toml`), deleting `TESTING.md` ([drop-testing-mirror](/quest/m0/ci-diet/drop-testing-mirror.md)), updating `docs/architecture.md`'s `cipher` bullet ([adapter-zeroing-and-ct-doc-sync](/quest/m2/adapter-zeroing-and-ct-doc-sync.md)), or changing `proofs/docs/`.
 
 ## Plan
 

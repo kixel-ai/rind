@@ -151,7 +151,6 @@ pub(crate) struct HaveSha3(());
 impl HaveSha3 {
     /// Only for VG encapsulation and compression calls stubbed by `admin/ct-binsec`.
     #[cfg(test)]
-    #[cfg_attr(coverage_nightly, coverage(off))]
     pub(super) fn for_binsec() -> Self {
         assert!(std::env::var_os("RIND_CT_BINSEC").is_some());
         Self(())
@@ -208,7 +207,6 @@ std::thread_local! {
 /// `CONTRACTS`. The test must reach no other forced routine, even during
 /// setup, because gdb runs the rest of the code on the host CPU.
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) fn force_vg_contracts() {
     assert!(
         std::env::var_os("RIND_CT_BINSEC").is_some(),
@@ -398,7 +396,6 @@ fn test_toggle(id: &str, detected: bool) -> bool {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     #[cfg(all(rind_abi_check, rind_std))]

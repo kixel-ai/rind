@@ -936,6 +936,5 @@ const C: [u64; 9] = [
 // `test` alone, so Clippy sees a test module and lets it panic.
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[path = "p521/test.rs"]
 mod test;

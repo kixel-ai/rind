@@ -70,7 +70,6 @@ impl Curve25519AvxIfma {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::super::adx_mux::tests::Rng;
     use super::super::ct_sde;

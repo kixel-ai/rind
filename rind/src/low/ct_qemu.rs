@@ -71,7 +71,6 @@ pub(crate) fn traced<T>(f: impl FnOnce() -> T) -> T {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

@@ -383,7 +383,6 @@ fn mul(a: &[u64], b: &[u64], out: &mut [u64]) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 
