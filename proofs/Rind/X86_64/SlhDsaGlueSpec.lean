@@ -18,7 +18,8 @@ namespace rind.x86_64.SlhDsaGlue
 the digests before `j`. -/
 theorem finish_each_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array U32 8#usize)
     (messages : Slice (Slice U8)) (length : Std.Array U8 8#usize)
-    (hR : Absorbed sha256.compress sha256.H0 P state) :
+    (hR : Absorbed sha256.compress sha256.H0 P state)
+    (h63 : ∀ i < messages.length, (messages.val[i]!).length < 2 ^ 63) :
     ∀ (n : Nat) (j : Usize) (digests : Std.Array (Std.Array U8 32#usize) 8#usize), 8 - j.val = n →
     low.generic.sha256x8.finish_each state messages length digests j ⦃ r => ∀ i < 8,
       (j.val ≤ i → i < messages.length →
@@ -44,6 +45,7 @@ theorem finish_each_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array U3
       have hjl' : j.val < messages.length := by scalar_tac
       rw [ite_eq_left (by scalar_tac)]
       step as ⟨message, hmsg⟩
+      have hm63 : message.length < 2 ^ 63 := by rw [hmsg, ← getElem!_pos messages.val j.val hjl']; exact h63 _ hjl'
       step with sha256_finish_spec hb P state message length hR as ⟨digest, hd⟩
       step as ⟨digests1, hd1⟩
       step as ⟨j1, hj1⟩
@@ -66,11 +68,12 @@ theorem finish_each_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array U3
 that has absorbed `P`. -/
 theorem sha256FinishGeneric_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array U32 8#usize)
     (messages : Slice (Slice U8)) (length : Std.Array U8 8#usize)
-    (hR : Absorbed sha256.compress sha256.H0 P state) (hl : messages.length ≤ 8) :
+    (hR : Absorbed sha256.compress sha256.H0 P state) (hl : messages.length ≤ 8)
+    (h63 : ∀ i < messages.length, (messages.val[i]!).length < 2 ^ 63) :
     low.generic.sha256x8.sha256_finish_x8 state messages length ⦃ r => ∀ j < messages.length,
       bv (r.val[j]!).val = sha256Finished P (messages.val[j]!).val length.val ⦄ := by
   unfold low.generic.sha256x8.sha256_finish_x8
-  apply WP.spec_mono (finish_each_spec hb P state messages length hR _ 0#usize _ rfl)
+  apply WP.spec_mono (finish_each_spec hb P state messages length hR h63 _ 0#usize _ rfl)
   intro r hr j hj
   exact (hr j (by omega)).1 (by simp) hj
 
@@ -645,12 +648,13 @@ theorem sha256FinishX8_spec (hb : Sha256Blocks) (hsha : ∃ t, low.x86_64.cpu.Ha
     (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t) (P : List U8) (state : Std.Array U32 8#usize)
     (messages : Slice (Slice U8)) (length : Std.Array U8 8#usize)
     (hR : Absorbed sha256.compress sha256.H0 P state) (hl : 1 ≤ messages.length ∧ messages.length ≤ 8)
-    (heq : ∀ j < messages.length, (messages.val[j]!).length = (messages.val[0]!).length) :
+    (heq : ∀ j < messages.length, (messages.val[j]!).length = (messages.val[0]!).length)
+    (h63 : (messages.val[0]!).length < 2 ^ 63) :
     low.x86_64.sha256x8.sha256_finish_x8 state messages length ⦃ r => ∀ j < messages.length,
       bv (r.val[j]!).val = sha256Finished P (messages.val[j]!).val length.val ⦄ := by
   obtain ⟨a, ha⟩ := hsha
   obtain ⟨v, hv⟩ := havx
-  have hgen := sha256FinishGeneric_spec hb P state messages length hR hl.2
+  have hgen := sha256FinishGeneric_spec hb P state messages length hR hl.2 fun j hj => heq j hj ▸ h63
   unfold low.x86_64.sha256x8.sha256_finish_x8
   rw [ha, bind_ok, hv, bind_ok]
   cases a <;> cases v <;> simp only
@@ -678,7 +682,7 @@ theorem finish_x8_spec (hg : Glue) (hb : Sha256Blocks) (h3 : RunsSha3) (P : List
   have hml : m0.len.val = m0.length := by simp [Slice.len]
   step with sha256_length_spec P s m0.len hn (by rw [hml, hm0']; omega) as ⟨l, bits, hbits, hlv⟩
   simp only [hb.held, bind_ok]
-  apply WP.spec_mono (sha256FinishX8_spec hb hg.sha256_check h3.2.2.1 P s.h messages l ⟨hh, hP⟩ hl heq)
+  apply WP.spec_mono (sha256FinishX8_spec hb hg.sha256_check h3.2.2.1 P s.h messages l ⟨hh, hP⟩ hl heq (by scalar_tac))
   intro r hr j hj
   rw [hr j hj, sha256Finished, hlv,
     pad_bv P (messages.val[j]!).val bits hP (by rw [hbits, hml, hm0', ← heq j hj]),

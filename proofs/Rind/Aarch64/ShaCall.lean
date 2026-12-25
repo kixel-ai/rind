@@ -10,7 +10,7 @@ A SHA-1 or SHA-256 block function takes its state at x0, its blocks at x1 and
 their count at x2. The rule's bytes are here the words and blocks that the
 proofs read, on RindIsa's state and on Arm's Sail machine alike. -/
 
-open Aeneas Aeneas.Std VG VG.AArch64 rind.abi rind.aarch64.aapcs64
+open Aeneas Aeneas.Std VG VG.AArch64 rind.abi rind.aarch64.model
 namespace rind.aarch64.shaCall
 
 variable {m : Mem} {p : Addr}
@@ -152,7 +152,7 @@ theorem hashBlocks_held {s : asm.S} {N : Usize} {state : Std.Array U32 N} {block
       rind.spec.s2n.hashBlocks (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64)) H
         (blocks.length / 64) := by
   rw [a.count]
-  refine sha256hw.hashBlocks_congr _ fun i hi => ?_
+  refine rind.spec.s2n.hashBlocks_congr _ fun i hi => ?_
   have len : (bv blocks.val).length = blocks.length := by simp [bv]
   rw [sha256hw.inputBlocks, a.count, ite_eq_left hi, sha256hw.msgs, read_block a.input (by omega)]
 

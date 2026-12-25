@@ -33,8 +33,7 @@ theorem GcmChecks.runs (h : GcmChecks) : RunsAesGcm := ⟨h.1, fun _ _ => h.2⟩
 private theorem prepared (h : RunsAesHw) :
     ∃ hk t, HwKeyIs .AES_128 kw hk ∧ pmull.TableFor (polyLE hashBlock) t := by
   obtain ⟨_, k, _, hk⟩ := WP.spec_exists (expand_key128_spec h data rfl)
-  obtain ⟨_, tok, _⟩ := h
-  obtain ⟨t, ht⟩ := pmull.table_exists (reverseBytesQuad32 hashBlock) tok
+  obtain ⟨t, ht⟩ := pmull.table_exists (reverseBytesQuad32 hashBlock)
   exact ⟨.Aes128 k, t, ⟨rfl, hk⟩, ht⟩
 
 theorem ghashTable (h : GcmHardware) : hypotheses_of% pmull.ghash_table_new_spec := by
