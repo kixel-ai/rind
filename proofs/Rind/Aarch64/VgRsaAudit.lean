@@ -1,6 +1,6 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.Aarch64.RsaLoad
+public import Rind.Aarch64.RsaOaepLoad
 import Rind.Aarch64.VgCallSail
 import Rind.Aarch64.VgReady
 import all Rind.VgAudit.Artifacts.Rsa.AArch64
@@ -74,6 +74,18 @@ theorem rsa_key_pair_from_pkcs8_closed (h : Runs) (hheld : low.entry.Entry.asser
       KeyPairLoad rind.der.pkcs8PrivateComponents der.val r ⦄ :=
   rsa_key_pair_from_pkcs8_spec h ⟨hheld, rsaPrecomputeRuns⟩ der
 
+theorem rsa_oaep_encrypting_from_pkcs1_closed (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (a : high.oaep.OaepAlgorithm) (der : Slice U8) :
+    high.oaep.EncryptingKey.from_pkcs1 a der ⦃ r =>
+      OaepPublicLoad a rind.der.pkcs1Components der.val r ⦄ :=
+  rsa_oaep_encrypting_from_pkcs1_spec h ⟨hheld, rsaPrecomputeRuns⟩ a der
+
+theorem rsa_oaep_decrypting_from_pkcs1_closed (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (a : high.oaep.OaepAlgorithm) (der : Slice U8) :
+    high.oaep.DecryptingKey.from_pkcs1 a der ⦃ r =>
+      OaepPrivateLoad a rind.der.privateComponents der.val r ⦄ :=
+  rsa_oaep_decrypting_from_pkcs1_spec h ⟨hheld, rsaPrecomputeRuns⟩ a der
+
 namespace witness
 
 private def modulusBytes := (Array.make 128#usize
@@ -89,6 +101,10 @@ theorem pubPrecompute (h : Runs) : hypotheses_of% pubPrecomputeClosed := by
 theorem rsaLoadClosed (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% rsa_signature_from_pkcs1_closed :=
   ⟨h, held, modulusBytes, trivial⟩
+
+theorem oaepLoadClosed (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% rsa_oaep_encrypting_from_pkcs1_closed :=
+  ⟨h, held, high.oaep.OAEP_SHA256, modulusBytes, trivial⟩
 
 end witness
 end rind.aarch64

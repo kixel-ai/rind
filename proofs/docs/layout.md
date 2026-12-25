@@ -243,7 +243,8 @@
   prove OAEP key loading, encoding and decoding and the API operations over them.
 - `Rind/Aarch64/RsaMont.lean`: the Montgomery product proofs derived from
   `Rind/Aarch64/RsaMontBridge.lean`; `Rind/Aarch64/Rsa.lean`: the
-  signature API's RSA verification, key loading and SHA-2 signing theorems;
+  signature API's RSA verification, key loading and SHA-2 signing theorems, and
+  OAEP's with SHA-256;
   `Rind/Aarch64/VgRsaAudit.lean`: its DER loaders with VG's precomputation
   supplied. `Rind/{Portable,Mcu}/Rsa.lean`: SHA-256 verification with the
   Montgomery products supplied.
