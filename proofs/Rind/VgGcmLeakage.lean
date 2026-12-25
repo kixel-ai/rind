@@ -58,20 +58,6 @@ private theorem block_eq (m : Mem) (p : Addr) :
     VG.Spec.Gcm.ctxH m p = block (bytes m (p + 240) 16) :=
   vg.ofBytes_eq _ (by simp [VG.Spec.Aes.bytesAt])
 
-private theorem prepared_eq : prepared = fun m p => VG.Spec.Gcm.PreparedRepr m p .narrow := by
-  funext m p
-  have e : powers m p 4 = VG.Spec.Gcm.PreparedPowers8Repr m p := by
-    rw [powers, ← block_eq, mul_eq]; rfl
-  rw [prepared, e, VG.Spec.Gcm.PreparedRepr]
-  change _ = ((8 ≤ count m p → _) ∧ (16 ≤ count m p → _) ∧ (48 ≤ count m p → _) ∧
-    ∀ n, some 8 = some n → count m p = n)
-  apply propext
-  constructor
-  · rintro ⟨h, hp⟩
-    exact ⟨fun _ => hp, fun h' => by omega, fun h' => by omega, fun n hn => h.trans (Option.some.inj hn)⟩
-  · rintro ⟨hp, _, _, h⟩
-    exact ⟨h 8 rfl, hp (by rw [h 8 rfl])⟩
-
 private theorem auth_eq (m : Mem) (p : Addr) (r : Nat) (iv a c t : Bytes) (n : Nat) :
     auth m p r iv a c t n =
       if ¬ valid r then [] else
@@ -96,40 +82,25 @@ private theorem auth_eq (m : Mem) (p : Addr) (r : Nat) (iv a c t : Bytes) (n : N
       · simp [h, ← and_assoc]
     exact e _ _
 
-theorem seal_eq {M : ISA} (A : Abi M) (stack : Nat) :
-    sealContiguousPreparedContract A stack =
-      project (VG.Spec.Gcm.sealContiguousPreparedContract A stack .narrow) := by
-  simp only [sealContiguousPreparedContract, Layout.ready, prepared_eq]
-  rfl
-
-theorem open_eq {M : ISA} (A : Abi M) (stack : Nat) :
-    openPreparedContract A stack = project (VG.Spec.Gcm.openPreparedContract A stack .narrow) := by
-  have e : openLeak A.ptrBits = VG.Spec.Gcm.openPreparedLeak A.ptrBits .narrow := by
-    funext p r iv il a al c cl t tl m
-    rw [openLeak, auth_eq]
-    rfl
-  simp only [openPreparedContract, e, Layout.ready, prepared_eq]
-  rfl
-
-private theorem widePrepared_eq : widePrepared = fun m p => VG.Spec.Gcm.PreparedRepr m p .wide := by
+private theorem prepared_eq : prepared = fun m p => VG.Spec.Gcm.PreparedRepr m p .wide := by
   funext m p
-  simp only [widePrepared, powers, ← block_eq, mul_eq, VG.Spec.Gcm.PreparedRepr, VG.Spec.Gcm.Layout.wide,
+  simp only [prepared, powers, ← block_eq, mul_eq, VG.Spec.Gcm.PreparedRepr, VG.Spec.Gcm.Layout.wide,
     reduceCtorEq, false_implies, implies_true, and_true]
   rfl
 
-theorem wideSeal_eq {M : ISA} (A : Abi M) (stack : Nat) :
-    sealContiguousPreparedContract A stack .wide =
+theorem seal_eq {M : ISA} (A : Abi M) (stack : Nat) :
+    sealContiguousPreparedContract A stack =
       project (VG.Spec.Gcm.sealContiguousPreparedContract A stack .wide) := by
-  simp only [sealContiguousPreparedContract, Layout.ready, widePrepared_eq]
+  simp only [sealContiguousPreparedContract, prepared_eq]
   rfl
 
-theorem wideOpen_eq {M : ISA} (A : Abi M) (stack : Nat) :
-    openPreparedContract A stack .wide = project (VG.Spec.Gcm.openPreparedContract A stack .wide) := by
-  have e : openLeak A.ptrBits .wide = VG.Spec.Gcm.openPreparedLeak A.ptrBits .wide := by
+theorem open_eq {M : ISA} (A : Abi M) (stack : Nat) :
+    openPreparedContract A stack = project (VG.Spec.Gcm.openPreparedContract A stack .wide) := by
+  have e : openLeak A.ptrBits = VG.Spec.Gcm.openPreparedLeak A.ptrBits .wide := by
     funext p r iv il a al c cl t tl m
     rw [openLeak, auth_eq]
     rfl
-  simp only [openPreparedContract, e, Layout.ready, widePrepared_eq]
+  simp only [openPreparedContract, e, prepared_eq]
   rfl
 
 end

@@ -239,7 +239,8 @@ theorem randomized_nonce_key_seal_append_tag_vec (k : aead.RandomizedNonceKey)
         if in_out.length ≤ 2 ^ 38 - 64 then
           ∃ n : aead.RandomNonce, r.1 = .Ok n ∧ n.bytes.val = nonce.val ∧ r.2.length = in_out.length + 16 ∧
             (bvs (r.2.val.take in_out.length), bvs (r.2.val.drop in_out.length)) =
-              chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs in_out.val)
+              chacha20poly1305.xchacha chacha20poly1305.seal
+                (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs in_out.val)
         else r.1 = .Err .WrongLength ∧ r.2 = in_out) ∧
       (rr ≠ .Ok () → r.1 = .Err .RngFailed ∧ r.2 = in_out) ⦄ := by
   have hn : nonce.length = 24 := getrandom.fill_length hfill
@@ -290,7 +291,8 @@ theorem randomized_nonce_key_open (k : aead.RandomizedNonceKey)
     k.open_in_place nonce aad in_out ⦃ r =>
       if in_out.length < 16 then r.1 = .Err .DecryptFailed else
       if in_out.length - 16 ≤ 2 ^ 38 - 64 then
-        let out := chacha20poly1305.xopen (bvs k.key.key.val) (bvs nonce.bytes.val) (bvs aad.val)
+        let out := chacha20poly1305.xchacha chacha20poly1305.open
+          (bvs k.key.key.val) (bvs nonce.bytes.val) (bvs aad.val)
           (bvs (in_out.val.take (in_out.length - 16))) (bvs (in_out.val.drop (in_out.length - 16)))
         if out.2 then r.1 = .Ok r.2 ∧ bvs r.2.val = out.1
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate (in_out.length - 16) 0#u8

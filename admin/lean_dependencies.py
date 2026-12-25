@@ -47,11 +47,10 @@ UPSTREAM = {"Init", "Std", "Lean", "Mathlib", "Batteries", "Aeneas", "AeneasMeta
 
 # Declaration keywords whose meaning a statement can rest on, which is all a
 # review is for: the kernel checks theorems, and an axiom has its own review.
-# `bv_decide` defines the formula its axiom states.
 # Comments and literals are masked before this runs.
 REVIEWED_DECLARATION = re.compile(
     r"(?<![A-Za-z0-9_'.!?])"
-    r"(?:def|abbrev|opaque|instance|structure|inductive|class|bv_decide)"
+    r"(?:def|abbrev|opaque|instance|structure|inductive|class)"
     r"(?![A-Za-z0-9_'.!?])"
 )
 
@@ -156,6 +155,29 @@ def trusted_declaration(module, name, kind, reviewed_modules, reviewed_axioms):
     raise ValueError(f"unknown declaration kind {kind}")
 
 
+# Where each kind of node `addNodes` in admin/kernel-replay.lean writes holds
+# the index of another, after its tag.
+NODE_CHILDREN = {"a": (0, 1), "l": (0, 1), "p": (0, 1), "t": (0, 1, 2), "j": (2,)}
+
+
+# What Lean calls the function it makes of a `match`. It numbers them after
+# whichever declaration needed each first, which every later one then names.
+MATCHER = re.compile(r"(match|_sparseCasesOn)_\d+")
+
+
+def shared(value, target):
+    """`value` as text that every target's copy shares, where `target` is the
+    one whose copy it is of. A mention of another target stays, since it would
+    mean something else here."""
+    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    if target:
+        module = target.capitalize()
+        text = text.replace(f'"rind","{target}"', '"rind","*"').replace(f'"Rind","{module}"', '"Rind","*"')
+        # Lean's own names for universes hold the module as text.
+        text = text.replace(f"._@.Rind.{module}.", "._@.Rind.*.")
+    return text
+
+
 class Graph:
     """One replay group's declarations, walked the way a theorem trusts them.
 
@@ -169,7 +191,9 @@ class Graph:
     - proven: something only a checked proof uses. Definitions and lemmas
       here are free, but the axioms they reach are not, and each such axiom's
       statement is stated, a trusted one's too, since a contract over an
-      unaudited model promises nothing.
+      unaudited model promises nothing. Only a `bv_decide` axiom's is not:
+      admin/check-bv-lrat refuses a formula that is not plain data of Lean's
+      own library, which leaves nothing to take at its word.
 
     A stated theorem contributes its statement, and its proof as proven. One
     name can have several declarations, since Lean lets modules prove one
@@ -191,7 +215,7 @@ class Graph:
             own = [first, last] if lines and not maker else None
             self.contents[tuple(parts)] = (tuple(owner), own, [tuple(n) for n in beside], content)
             self.shown[tuple(parts)] = lines and [first, last]
-        self.closures, self.records = {}, {}
+        self.closures, self.meanings, self.records = {}, {}, {}
         self.declarations = defaultdict(list)
         # What each pinned theorem's statement assumes and concludes.
         self.statements = {}
@@ -230,7 +254,7 @@ class Graph:
     def successors(self, name, stated):
         """What a declaration visited one way leads to, and how that is visited."""
         for _, kind, types, bodies in self.declarations[name]:
-            statement = stated or kind in ("axiom", "bv_decide")
+            statement = stated or kind == "axiom"
             for dep in types:
                 yield dep, statement
             for dep in bodies:
@@ -248,21 +272,56 @@ class Graph:
         """Every described declaration `name`'s meaning rests on, itself
         included. The kernel checked the proofs, and rind's translated Rust is
         what a statement is about, so neither is followed, nor are toolchain
-        libraries, which Lake pins."""
+        libraries, which Lake pins. A proof is no part of it either. But what
+        its statement rests on is, and what a `match` does, wherever Lean keeps
+        the proof or the `match`."""
         if name not in self.closures:
-            found, todo = {name}, [name]
+            found, seen, todo = {name}, {name}, [name]
             while todo:
                 n = todo.pop()
                 deps = set(self.contents[n][2])
                 for _, kind, types, bodies in self.declarations[n]:
                     deps.update(types, () if kind == "theorem" else bodies)
-                for dep in deps - found:
-                    owners = [owner for owner, *_ in self.declarations[dep]]
-                    if not any(owner[0] in UPSTREAM or translated(owner) for owner in owners):
+                for dep in deps - seen:
+                    seen.add(dep)
+                    own = not self.is_proof(dep) and not any(owner[0] in UPSTREAM or translated(owner) for owner, *_ in self.declarations[dep])
+                    if own:
                         found.add(dep)
+                    if own or self.is_proof(dep) or self.is_matcher(dep):
                         todo.append(dep)
             self.closures[name] = found
         return self.closures[name]
+
+    def is_proof(self, name):
+        """Whether the replay describes `name` as a theorem."""
+        return name in self.contents and self.contents[name][3][0] == "theorem"
+
+    def is_matcher(self, name):
+        """Whether the replay describes `name` as what Lean made of a `match`,
+        and not as a declaration somebody wrote under such a name."""
+        if name not in self.contents or not MATCHER.fullmatch(str(name[-1])):
+            return False
+        _, lines, _, (kind, _) = self.contents[name]
+        return kind == "definition" and lines is None
+
+    def meaning(self, name, target):
+        """A digest of what one declaration says, the same for every target's
+        copy, where `target` is the one whose copy is read. Lean names the side
+        proofs and the matchers it makes by number, after whichever declaration
+        needed each first, so neither counts by name. A proof counts by what it
+        states, since the kernel takes any proof of a statement for any other,
+        and a matcher by all it is."""
+        if (name, target) not in self.meanings:
+            kind, (levels, facts, nodes, terms) = self.contents[name][3]
+            digests = []
+            for tag, *parts in nodes:
+                if tag == "c" and (self.is_proof(made := tuple(parts[0])) or self.is_matcher(made)):
+                    tag, parts = "made", [self.meaning(made, target), parts[1]]
+                for i in NODE_CHILDREN.get(tag, ()):
+                    parts[i] = digests[parts[i]]
+                digests.append(checksum(shared([tag, *parts], target)))
+            self.meanings[name, target] = checksum([kind, shared([levels, facts], target), [digests[t] for t in terms]])
+        return self.meanings[name, target]
 
     def unit(self, name):
         """The declaration a reader sees `name` in: the one whose source also
@@ -292,19 +351,8 @@ class Graph:
             owner, _, _, (kind, _) = self.contents[name]
             closure = self.closure(name)
             target = name[1] if len(name) > 2 and name[0] == "rind" and name[1].capitalize() in TARGETS else None
-
-            def shared(value):
-                # One review covers every target's copy. A mention of another
-                # target stays, since it would mean something else here.
-                text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-                if target:
-                    module = target.capitalize()
-                    text = text.replace(f'"rind","{target}"', '"rind","*"').replace(f'"Rind","{module}"', '"Rind","*"')
-                    # Lean's own names for universes hold the module as text.
-                    text = text.replace(f"._@.Rind.{module}.", "._@.Rind.*.")
-                return text
-
-            signed = sorted(shared([n, self.contents[n][3]]) for n in closure)
+            # The meaning of what names a matcher holds the matcher's.
+            signed = sorted(shared([n, self.meaning(n, target)], target) for n in closure if n == name or not self.is_matcher(n))
             source = source_text(self.sources, owner, self.shown[name])
             # No Lean term holds what an upstream theorem's axiom speaks for: its
             # Rust, and the theorem, which a quoted axiom's docstring states.
@@ -334,24 +382,23 @@ class Graph:
         `root` counts: every axiom its proof uses and every definition its
         statement or theirs rests on. The kernel's own axioms, `bv_decide`'s
         certificates, which cake_lpr rechecks, toolchain libraries, vendored
-        upstream specs and translated Rust need none."""
-        found, seen, todo = {}, set(), [self.start(root)]
+        upstream specs and translated Rust need none. Nor does a matcher that
+        another record's digest holds, whose own text shows the `match`."""
+        found, matchers, seen, todo = set(), set(), set(), [self.start(root)]
         while todo:
             name, stated = node = todo.pop()
             if node in seen:
                 continue
             seen.add(node)
-            if any(kind == "bv_decide" for _, kind, _, _ in self.declarations[name]):
-                continue
             todo.extend(self.successors(name, stated))
             for owner, kind, _, _ in self.declarations[name]:
                 if (kind == "axiom" and name not in STANDARD) or (kind == "definition" and stated):
                     if not (owner[0] in UPSTREAM or translated(owner) or format_name(owner) in VENDORED_UPSTREAM):
                         if name not in self.contents:
                             raise ValueError(f"the replay describes no {format_name(name)}, which {format_name(root)} rests on")
-                        key, record = self.record(self.unit(name))
-                        found[key] = record
-        return found
+                        (matchers if self.is_matcher(name) else found).add(name)
+        found |= {n for n in matchers if not any(n in self.closure(self.unit(user)) for user in found)}
+        return dict(self.record(self.unit(name)) for name in found)
 
     def start(self, root):
         """A pinned theorem's statement and proof."""

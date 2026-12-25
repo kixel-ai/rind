@@ -232,7 +232,9 @@ theorem vgCall_entry (ready : vgReady code stack) (links : vgLinks code statics)
     rw [show (t.2.flatMap BitVec.toLEBytes).length = 8 * t.2.length from le_length (k := 8) t.2]
   have distinct : (ts.map (·.1)).Nodup := def' ▸ named_nodup _
   let e := withTables d ts distinct (by rw [rooms]; omega)
-  obtain ⟨g, m, passed, whole, near⟩ := e.passed_near
+  obtain ⟨g, m, passed, near⟩ := e.passed_near
+  have whole : ∀ r ∈ refs e.args g ++ refMuts e.args g, r.base.toNat + r.len ≤ 2 ^ 64 := fun r hr =>
+    (near _ [] (List.append_nil _).symm r hr).trans e.fits.2
   have mem : ∀ t ∈ ts, (Sum.inl t.1, vgStatic t.2) ∈ e.args := fun t ht =>
     List.mem_append_left _ (List.mem_map.mpr ⟨t, ht, rfl⟩)
   have len (ws : List (BitVec 64)) : (ws.flatMap BitVec.toLEBytes).length = 8 * ws.length := le_length (k := 8) ws
@@ -260,6 +262,7 @@ theorem vgCall_entry (ready : vgReady code stack) (links : vgLinks code statics)
             rw [refs, List.filterMap_map]
             exact List.mem_filterMap.mpr ⟨t, ht, rfl⟩))
         rw [List.map_map] at near
+        replace near := (Nat.le_add_right _ _).trans near
         change (g (.inl t.1)).toNat ≤ d.stack + (ts.map fun t => (vgStatic t.2).room).sum at near
         rw [rooms] at near
         omega

@@ -239,10 +239,12 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
     let (m, ok) := s2n.chacha20Poly1305Open (← bytesN 32 k) (← bytesN 12 n) (← bytes a) (← bytes c) (← bytes t)
     return s!"{hex m} {bool ok}"
   | [.text "xchacha20poly1305-seal", k, n, a, m] =>
-    let (c, t) := chacha20poly1305.xseal (← bytesN 32 k) (← bytesN 24 n) (← bytes a) (← bytes m)
+    let (c, t) := chacha20poly1305.xchacha chacha20poly1305.seal
+      (← bytesN 32 k) (← bytesN 24 n) (← bytes a) (← bytes m)
     return s!"{hex c} {hex t}"
   | [.text "xchacha20poly1305-open", k, n, a, c, t] =>
-    let (m, ok) := chacha20poly1305.xopen (← bytesN 32 k) (← bytesN 24 n) (← bytes a) (← bytes c) (← bytes t)
+    let (m, ok) := chacha20poly1305.xchacha chacha20poly1305.open
+      (← bytesN 32 k) (← bytesN 24 n) (← bytes a) (← bytes c) (← bytes t)
     return s!"{hex m} {bool ok}"
   | [.text "hp-chacha20", k, s] => return hex (chacha20.headerProtectionMask (← bytesN 32 k) (← bytesN 16 s))
   | [.text "hp-aes", k, s] =>
@@ -402,7 +404,7 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
     let p ← mldsaOf set.asText
     let sk ← bytesN p.skLen sk
     match ← mldsaMu (rind.spec.mldsa.skTr sk) msg with
-    | some mu => return opt (rind.spec.mldsa.signMu p rind.spec.mldsa.minBounds sk mu (← bytesN 32 rnd))
+    | some mu => return opt (rind.spec.mldsa.signMu p rind.spec.mldsa.minBounds sk mu (← bytesN 32 rnd)).join
     | none => return "none"
   | (.text "mldsa-verify") :: set :: pk :: sig :: msg =>
     let p ← mldsaOf set.asText
