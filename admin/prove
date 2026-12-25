@@ -1012,6 +1012,33 @@ workflow_job() {
     ' .github/workflows/prove.yml
 }
 
+# Prints the `Cargo.lock` entries of what rind's library builds with: its
+# manifest's dependencies for any target and feature, and all of theirs. The
+# release builds `bytes` checks compile no other package.
+rind_lock() {
+    python3 -c '
+import json, tomllib
+load = lambda path: tomllib.load(open(path, "rb"))
+manifest = load("rind/Cargo.toml")
+packages = load("Cargo.lock")["package"]
+todo = [spec.get("package", name) if isinstance(spec, dict) else name
+        for table in (manifest, *manifest.get("target", {}).values())
+        for kind in ("dependencies", "build-dependencies")
+        for name, spec in table.get(kind, {}).items()]
+seen = []
+while todo:
+    # `name`, `name version` or `name version (source)`, as ambiguity needs.
+    want = todo.pop().split()
+    found = [p for p in packages if [p["name"], p["version"]][:len(want)] == want[:2]]
+    if not found:
+        raise SystemExit(f"admin/prove: Cargo.lock has no {want}")
+    for package in found:
+        if package not in seen:
+            seen.append(package)
+            todo += package.get("dependencies", [])
+print(*sorted(json.dumps(p, sort_keys=True) for p in seen), sep="\n")'
+}
+
 # Shared inputs are read once per job, even for per-unit HOL Light keys.
 result_inputs() {
     local job=$1 arch entry kind
@@ -1049,12 +1076,17 @@ result_inputs() {
             rind/src/zeroize_on_drop.rs rind/src/high/signature/any.rs rind-tests/tests/zeroing.rs
             admin/linked-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
         if [[ $job == bytes ]]; then
-            helpers+=(bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile s2n_object s2n_objects)
+            # Only the parts of these files the check reads.
+            admin/apple-bytes rows || return
+            admin/prove-bytes committed-inventory || return
+            rind_lock || return
+            helpers+=(rind_lock bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile s2n_object s2n_objects)
             paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl admin/import-vg admin/import-vg-models admin/vg-unused.toml
-                ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock rind/{Cargo.toml,build.rs,src}
+                Cargo.toml rind/{Cargo.toml,build.rs,src}
                 proofs/hol-light/{objects.txt,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
                 proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage,VgOwned,Cosim}
-                proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
+                proofs/Rind/*/Generated proofs/Rind/{Aarch64,Armv7,X86_64}/*/*External.lean
+                proofs/Rind/X86_64/Rattle.lean)
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
         else
             helpers+=(hold_lean_host start_lean_budget release_lean_host start_translations aeneas_cached prepare_charon_target

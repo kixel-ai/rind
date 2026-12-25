@@ -1641,7 +1641,7 @@ CPU_FEATURES = {
 }
 
 # The weekly bench's columns, by target, portability, and denied tier, as
-# bench.yml's `native` matrix defines them.
+# bench.yml's `native` and `legacy` matrices define them.
 TIERS = [
     (("x86_64-unknown-linux-gnu", False, ""), "x86_64"),
     (("x86_64-unknown-linux-gnu", True, "no-ifma"), "no IFMA"),
@@ -1658,6 +1658,10 @@ TIERS = [
     (("armv7-unknown-linux-gnueabihf", True, "no-crypto"), "armv7 NEON"),
     (("x86_64-unknown-linux-gnu", True, "generic"), "portable"),
 ]
+
+# The tiers of bench.yml's `legacy` job, which only a dispatch times, so a
+# scheduled run has every other one.
+DISPATCHED = {("x86_64-unknown-linux-gnu", True, tier) for tier in ("no-avx", "no-aes", "no-ssse3", "generic")}
 
 # The libraries the weekly bench times rind against. It times RustCrypto only
 # for algorithms that aws-lc-rs and ring lack on those tiers.
@@ -3703,16 +3707,22 @@ def report(hosts, tiers, verified, gaps):
         md += ["No weekly results yet.", ""]
     else:
         cpus = sorted({t["cpu"] for t in tiers["tiers"]})
+        # A scheduled run times no DISPATCHED tier.
+        timed = tier_columns(tiers)
+        legacy = "".join(f"; {name}: also {denies}" for name, denies in [
+            ("no AVX", "AVX"), ("no AES-NI", "AES-NI, PCLMULQDQ, and SSE4.1"), ("SSE2", "SSSE3"),
+        ] if name in timed)
+        portable = (
+            " portable times rind's portable backend, forced with `--cfg rind_portable`, against aws-lc's C built "
+            "without assembly; ring has no such build."
+        ) if "portable" in timed else ""
         md += [
             "GitHub's runners, timed by the weekly `bench` workflow with CPU features denied as `bench.yml` "
             "describes: x86_64 runs every feature, its name suffixed with the AES-GCM tier the runner drew (AVX-512 or VAES AVX2); no IFMA denies AVX-512 IFMA, and no AVX-512 all of AVX-512 but "
             "VAES and VPCLMULQDQ; from no ADX, each column denies more (no ADX: ADX and AVX-512 IFMA; "
-            "no AVX2: also AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ; no AVX: also AVX; no AES-NI: "
-            "also AES-NI, PCLMULQDQ, and SSE4.1; SSE2: also SSSE3). aarch64 runs with the crypto extension, "
+            f"no AVX2: also AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ{legacy}). aarch64 runs with the crypto extension, "
             "no SHA-3 without the SHA-512 and SHA-3 instructions, no crypto without any of them, armv7 in 32-bit "
-            "mode on the same core, and armv7 NEON there without the crypto extension. portable times rind's portable "
-            "backend, forced with `--cfg rind_portable`, against aws-lc's C built without assembly; ring has no "
-            "such build.",
+            f"mode on the same core, and armv7 NEON there without the crypto extension.{portable}",
             "",
             "Each cell divides rind’s time by the lowest time among aws-lc-rs, BoringSSL, ring and RustCrypto for that "
             "benchmark. Ring sits out tiers that deny a CPU feature. BoringSSL runs on native x86_64 and aarch64 only. RustCrypto runs on x86_64, aarch64 and "
@@ -4174,7 +4184,7 @@ def refresh_lean(args):
 
 
 def weekly(args):
-    """Save the results of the latest weekly bench on main that timed every tier."""
+    """Save the results of the latest weekly bench on main that timed every scheduled tier."""
     scratch = os.path.join(ROOT, ".tmp", "bench-report", "weekly")
     incomplete = []
     for run in scheduled_runs("databaseId,headSha,createdAt,url"):
@@ -4189,7 +4199,7 @@ def weekly(args):
             continue
         tiers = load_run(paths)
         order = {key: i for i, (key, _) in enumerate(TIERS)}
-        missing = set(order) - {(t["target"], t["portable"], t["tier"]) for t in tiers}
+        missing = set(order) - DISPATCHED - {(t["target"], t["portable"], t["tier"]) for t in tiers}
         if missing:
             incomplete.append(f"{run['databaseId']} lacks {', '.join(dict(TIERS)[k] for k in sorted(missing))}")
             continue
@@ -4228,7 +4238,7 @@ def weekly(args):
         shutil.rmtree(scratch)
         print(f"bench-report: tiers from run {run['databaseId']}", file=sys.stderr)
         return
-    fail("no completed weekly bench run on main timed every tier" + "".join(f"; run {r}" for r in incomplete))
+    fail("no completed weekly bench run on main timed every scheduled tier" + "".join(f"; run {r}" for r in incomplete))
 
 
 def names(args):

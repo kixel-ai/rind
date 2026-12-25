@@ -25,5 +25,4 @@ Implementation guidance:
 
 ## Related
 
-- [Trim bench.yml legacy tiers, x86-cpu SDE overhead, and PR abi-check scope](/quest/m0/ci-diet/trim-bench-sde-and-pr-abi.md) - removes duplicate `Diamond Rapids` and narrows `x86-cpu` SDE target scope
 - [Fix weekly nanoda build and refresh stale ECDSA lean-proofs.json verdicts](/quest/m0/fix-nanoda-and-stale-verdicts.md) - adds non-strict proof-mark integrity check to `site-deploy.yml`
