@@ -15,8 +15,8 @@ call for zero blocks. `admin/assembly-wrapper-bindings` reads the remaining
 call and its System V signature. The mutable borrow separates the state
 from the input, the table and the callee's stack. The stack has room for
 six saves, four arguments, the circular schedule and alignment padding.
-User addresses on x86 end strictly below 2^64. Both tables are aligned to
-64 bytes, and `admin/prove` compares the registered constants with the object.
+User addresses on x86 end strictly below 2^64. The table is aligned to 64
+bytes, and `admin/prove` compares the registered constants with the object.
 -/
 
 def abi (p : Path) (stateReg inputReg countReg : Reg) (stride : Nat)
@@ -30,7 +30,7 @@ def abi (p : Path) (stateReg inputReg countReg : Reg) (stride : Nat)
   let width := stride / 16
   let state : Region := ⟨a, 8*width⟩
   let input : Region := ⟨b, stride*n⟩
-  let table : Region := ⟨base, if p = .scalar512 then 1312 else 608⟩
+  let table : Region := ⟨base, 608⟩
   let ret : Region := ⟨sp, 8⟩
   let bottom := (sp - 48 - (BitVec.ofNat 32 (stride+32)).signExtend 64) &&& (-64 : BitVec 32).signExtend 64
   let frame : Region := ⟨bottom, sp.toNat - bottom.toNat⟩
@@ -57,20 +57,11 @@ def abi (p : Path) (stateReg inputReg countReg : Reg) (stride : Nat)
 def read256 (m : Mem) (b : Addr) :=
   (List.range 16).map fun i => bswap32 (m.readW (b + BitVec.ofNat 64 (4*i)) 32)
 
-def read512 (m : Mem) (b : Addr) :=
-  (List.range 16).map fun i => bswap64 (m.readW (b + BitVec.ofNat 64 (8*i)) 64)
-
 def avxCall (state : Std.Array U32 8#usize) (blocks : Slice U8) (t : low.x86_64.cpu.HaveAvx) :=
   low.x86_64.sha256.compress_avx state blocks t
 
 def ssse3Call (state : Std.Array U32 8#usize) (blocks : Slice U8) (t : low.x86_64.cpu.HaveSsse3) :=
   low.x86_64.sha256.compress_ssse3 state blocks t
-
-def scalar256Call (state : Std.Array U32 8#usize) (blocks : Slice U8) :=
-  low.x86_64.sha256.compress_nohw state blocks
-
-def scalar512Call (state : Std.Array U64 8#usize) (blocks : Slice U8) :=
-  low.x86_64.sha512.compress_nohw state blocks
 
 def avxBinding (a b n : Reg) (stride : Nat) (state : Std.Array U32 8#usize)
     (blocks : Slice U8) (_ : low.x86_64.cpu.HaveAvx) (s u : S) (r : Std.Array U32 8#usize) :=
@@ -82,25 +73,13 @@ def ssse3Binding (a b n : Reg) (stride : Nat) (state : Std.Array U32 8#usize)
   abi .ssse3 a b n stride read256 (state.val.map (·.bv)) (r.val.map (·.bv)) blocks
     (fun bytes => rind.spec.words (bytes.map (·.bv))) s u
 
-def scalar256Binding (a b n : Reg) (stride : Nat) (state : Std.Array U32 8#usize)
-    (blocks : Slice U8) (s u : S) (r : Std.Array U32 8#usize) :=
-  abi .scalar256 a b n stride read256 (state.val.map (·.bv)) (r.val.map (·.bv)) blocks
-    (fun bytes => rind.spec.words (bytes.map (·.bv))) s u
-
-def scalar512Binding (a b n : Reg) (stride : Nat) (state : Std.Array U64 8#usize)
-    (blocks : Slice U8) (s u : S) (r : Std.Array U64 8#usize) :=
-  abi .scalar512 a b n stride read512 (state.val.map (·.bv)) (r.val.map (·.bv)) blocks
-    (fun bytes => (rind.spec.blockWords bytes).map (·.bv)) s u
-
 /-- Bind the table read by `TableAt` to the one checked against the object. -/
 private def registered (p : Path) (moduleName symbol : String) : Prop :=
   let root := "rind::low::x86_64::" ++ moduleName ++ "::"
   (Rind.X86_64.proven.filter (·.path == root ++ symbol)).map (·.statics) =
     [[(p.name, root ++ p.name, constants p)]]
 
-example : registered .scalar256 "sha256" "sha256_block_data_order_nohw" := by rfl
 example : registered .ssse3 "sha256" "sha256_block_data_order_ssse3" := by rfl
 example : registered .avx "sha256" "sha256_block_data_order_avx" := by rfl
-example : registered .scalar512 "sha512" "sha512_block_data_order_nohw" := by rfl
 
 end rind.x86_64.sha2Binding

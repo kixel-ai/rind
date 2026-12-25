@@ -84,7 +84,7 @@ theorem Move.access {m : MemOp} {w : Width} {i j}
       MachineData.set, Width.bytes, AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq,
       h.bytes.load b, readBits]
     first
-    | apply transfer (.inr rfl) b.bound
+    | apply transfer (.inr ⟨rfl, .of hr⟩) b.bound
       refine ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, ?_,
         h.regions.mono (Extends.store _ _ _ _)⟩
       apply h.bytes.store
@@ -160,7 +160,7 @@ theorem EvMove.access {m : MemOp} {w : Width} {i j}
       AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq, h.bytes.load b, readBits,
       h.readVy, h.readVz, imm8_bits, ← quad_append]
     first
-    | apply transfer (.inr rfl) b.bound
+    | apply transfer (.inr ⟨rfl, .of hr⟩) b.bound
       refine ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, ?_,
         h.regions.mono (Extends.store _ _ _ _)⟩
       apply h.bytes.store
@@ -194,7 +194,7 @@ def Result (k : MachineData) (t : State) (pc : Int64) (out : MachineState) : Pro
 def ExtensionAccess (i : Rind.X86_64.Instr) (j : _root_.Instr) : Prop :=
   ∀ ⦃s t : Rind.X86_64.State⦄ ⦃k⦄, Matches s.vg k → Rind.X86_64.exec i s = some t →
     ∀ [Kraken.Labels] (p : Std.Rco Int64), ∃ a, Rind.X86_64.addrs i s = [a] ∧
-      Transfer p (run j k p) a (Result k t p.upper)
+      Transfer s.vg.wr p (run j k p) a (Result k t p.upper)
 
 set_option exponentiation.threshold 512 in
 theorem IsaMove.access {m : MemOp} {w : Width} {i j}
@@ -212,7 +212,7 @@ theorem IsaMove.access {m : MemOp} {w : Width} {i j}
       MachineData.store, h.ea m w hw p, immediate, ConstExpr.interp!, ↓reduceIte,
       Int64.toBitVec_ofBitVec, BitVec.truncate, Width.bytes, BitVec.zeroExtend,
       BitVec.setWidth_eq, h.bytes.load b]
-    apply transfer (.inr rfl) b.bound
+    apply transfer (.inr ⟨rfl, .of hr⟩) b.bound
     exact ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, h.bytes.store _ (n := 8) (by decide) _,
       h.regions.mono (Extends.store _ _ _ _)⟩
   | vmovqStore r =>
@@ -223,7 +223,7 @@ theorem IsaMove.access {m : MemOp} {w : Width} {i j}
     refine ⟨s.vg.ea m, rfl, ?_⟩
     simp only [run, Instr.interp, AvxOperation.interp, MachineData.set, MachineData.store,
       h.ea m w hw p, Width.bytes, BitVec.zeroExtend, BitVec.setWidth_eq, h.readX, h.bytes.load b]
-    apply transfer (.inr rfl) b.bound
+    apply transfer (.inr ⟨rfl, .of hr⟩) b.bound
     exact ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, h.bytes.store _ (n := 8) (by decide) _,
       h.regions.mono (Extends.store _ _ _ _)⟩
   -- Kraken gives legacy MOVUPS and MOVDQU the same unaligned memory
@@ -248,7 +248,7 @@ theorem IsaMove.access {m : MemOp} {w : Width} {i j}
       BitVec.zeroExtend, BitVec.setWidth_eq, h.readX, readBits]
     have hb := h.bytes.load b
     rw [hb]
-    apply transfer (.inr rfl) b.bound
+    apply transfer (.inr ⟨rfl, .of hr⟩) b.bound
     refine ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, ?_,
       h.regions.mono (Extends.store _ _ _ _)⟩
     apply h.bytes.store
@@ -256,10 +256,10 @@ theorem IsaMove.access {m : MemOp} {w : Width} {i j}
 
 /-- The effective address can come from a register operand or a linked RIP displacement. -/
 theorem movdqaRead [Kraken.Labels] {s t : State} {k : MachineData} {d : Xmm} {m : Mem}
-    {a : AddrExpr} {p : Std.Rco Int64} (h : Matches s.vg k)
+    {a : AddrExpr} {p : Std.Rco Int64} {rs : List VG.Region} (h : Matches s.vg k)
     (e : exec (.xload .movdqa d m) s = some t)
     (ea : a.interp (address_size := ⟨.W64⟩) k.regs p = m.ea s.vg) :
-    Transfer p (run (.avx .W64 .W128 (.movdqa (.avx (x d)) (.mem a))) k p)
+    Transfer rs p (run (.avx .W64 .W128 (.movdqa (.avx (x d)) (.mem a))) k p)
       (m.ea s.vg) (Result k t p.upper) := by
   simp only [exec, VG.X86_64.XBinOp.eval, VG.X86_64.State.load128] at e
   split at e <;> try contradiction
@@ -276,10 +276,10 @@ theorem movdqaRead [Kraken.Labels] {s t : State} {k : MachineData} {d : Xmm} {m 
 set_option exponentiation.threshold 512 in
 /-- VEX loads clear the lanes above the loaded width. -/
 theorem vmovdqaRead [Kraken.Labels] {s t : State} {k : MachineData} {d : Xmm} {m : Mem}
-    {l : VG.X86_64.VLen} {a : AddrExpr} {p : Std.Rco Int64} (h : Matches s.vg k)
+    {l : VG.X86_64.VLen} {a : AddrExpr} {p : Std.Rco Int64} {rs : List VG.Region} (h : Matches s.vg k)
     (e : exec (.vmovdqaLoad l d m) s = some t)
     (ea : a.interp (address_size := ⟨.W64⟩) k.regs p = m.ea s.vg) :
-    Transfer p (run (.avx .W64 (wide l) (.vmovdqa (.avx (v l d)) (.mem a))) k p)
+    Transfer rs p (run (.avx .W64 (wide l) (.vmovdqa (.avx (v l d)) (.mem a))) k p)
       (m.ea s.vg) (Result k t p.upper) := by
   cases l <;> simp only [exec, VG.X86_64.State.load128, VG.X86_64.State.load256] at e
   all_goals
@@ -330,7 +330,7 @@ theorem AlignedExtension.access {m : MemOp} {w : Width} {i j}
           h.ea m w hw p,
           AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq, h.bytes.load b, readBits,
           h.readX, h.readV]
-        apply transfer (.inr rfl) b.bound
+        apply transfer (.inr ⟨rfl, .of hr⟩) b.bound
         refine ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, ?_,
           h.regions.mono (Extends.store _ _ _ _)⟩
         apply h.bytes.store
@@ -362,7 +362,7 @@ theorem AlignedExtension.access {m : MemOp} {w : Width} {i j}
             Bool.false_and, Bool.true_and, Bool.not_true, Bool.false_eq_true, ↓reduceIte, isAligned, beq_iff_eq, aligned'',
             h.ea m w hw p, AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq,
             h.bytes.load b', readBits, h.readX, h.readV]
-          apply transfer (p := p) (a := s.vg.ea m) (n := 16) (.inr rfl) b'.bound
+          apply transfer (p := p) (a := s.vg.ea m) (n := 16) (.inr ⟨rfl, .of hr⟩) b'.bound
           refine ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, ?_,
             h.regions.mono (Extends.store _ _ _ _)⟩
           apply h.bytes.store
@@ -392,7 +392,7 @@ theorem AlignedExtension.access {m : MemOp} {w : Width} {i j}
             Bool.false_and, Bool.true_and, Bool.not_true, Bool.false_eq_true, ↓reduceIte, isAligned, beq_iff_eq, aligned'',
             h.ea m w hw p, AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq,
             h.bytes.load b', readBits, h.readX, h.readV]
-          apply transfer (p := p) (a := s.vg.ea m) (n := 32) (.inr rfl) b'.bound
+          apply transfer (p := p) (a := s.vg.ea m) (n := 32) (.inr ⟨rfl, .of hr⟩) b'.bound
           refine ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, ?_,
             h.regions.mono (Extends.store _ _ _ _)⟩
           apply h.bytes.store

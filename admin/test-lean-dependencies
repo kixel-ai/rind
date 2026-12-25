@@ -21,15 +21,19 @@ from lean_dependencies import (
     Graph,
     audited_axioms,
     changes_to,
+    declare_templates,
+    described,
     evidence_of,
     hol_axioms,
     open_assumptions,
     reach_dependencies,
+    replay_groups,
     read_summary,
     rust_binding,
     source_file,
     summary_text,
     valid_evidence,
+    valid_record,
     validate_reviewed_sources,
 )
 from lean_foundations import (
@@ -40,10 +44,12 @@ from lean_foundations import (
     Review,
     check_inventory,
     check_reviews,
+    check_used,
     computing_hand_model,
     copied,
     inventory,
     lineages,
+    pinned_upstream,
     quoted_axioms,
     reviewed_modules,
     unaudited_reason,
@@ -61,6 +67,21 @@ validate_reviewed_sources()
 # A hand model blocks in every target it is copied to, and nowhere else.
 assert unaudited_reason("proofs/Rind/X86_64/KemModel.lean") and unaudited_reason("proofs/Rind/Portable/KemModel.lean")
 assert unaudited_reason("proofs/Rind/Aarch64/KemModel.lean") and not unaudited_reason("proofs/Rind/Argon2/KemModel.lean")
+
+
+# Kraken's definitions count as audited at the approved commit and no other.
+assert lean_dependencies.trusted_declaration(("Kraken", "X64", "Semantics"), "step", "definition", set(), set())
+with tempfile.TemporaryDirectory() as directory:
+    manifest = Path(directory) / "proofs/lake-manifest.json"
+    manifest.parent.mkdir()
+    approved = lean_foundations.PINNED_UPSTREAM["Kraken"]
+    for package in ({"name": "Kraken", "rev": approved}, {"name": "Kraken", "rev": "0" * 40}, {"name": "Kraken"}, {"name": "aeneas"}):
+        manifest.write_text(json.dumps({"packages": [package]}))
+        pinned_upstream.cache_clear()
+        try:
+            assert pinned_upstream(Path(directory)) == {"Kraken"} and package.get("rev") == approved
+        except ValueError as error:
+            assert package.get("rev") != approved and f"approved only {approved}" in str(error)
 
 
 with tempfile.TemporaryDirectory() as directory:
@@ -736,15 +757,49 @@ for name, category in [
     assert unsigned({name: record}, [signs(name, category)]) == {}
 
 
+def naming(made, owner, states, kind="theorem", lines=None):
+    """What a definition needs signed whose body names `made`, which `owner`
+    keeps and which states `states`, or is it, as `kind` says."""
+    api, held = ["Rind", "Api"], {"A": ["Rind", "Api"], "B": ["Rind", "Api"], "rule": ["Rind", "Der", "Oid"]}
+    said = {"user": [["c", made, []]], **{n: [["n", "0"]] for n in held}}
+    rows = [(api, ["root"], "theorem", [["user"]], []), (api, ["user"], "definition", [], [made]),
+            (owner, made, kind, *([[states]], [])[::1 if kind == "theorem" else -1]), *((module, [n], "definition", [], []) for n, module in held.items())]
+    contents = [*(([*held.get(n, api)], [n], None, [], "definition", [[], [], nodes, [0]]) for n, nodes in said.items()),
+                (owner, made, lines, [], kind, [[], [], [["c", [states], []]], [0]])]
+    return Graph(rows, set(), set(), contents).foundations(("root",))
+
+
+# A side proof counts by what it states and a matcher by all it is, whatever
+# Lean calls it and wherever it keeps it, a translation included.
+for kind, names in (("theorem", ("_proof_1", "_proof_2")), ("definition", ("match_1", "match_2")), ("definition", ("_sparseCasesOn_1", "_sparseCasesOn_2"))):
+    kept = naming(["user", names[0]], ["Rind", "Api"], "A", kind)
+    assert kept.keys() == {"Rind.Api:user", "Rind.Api:A"}
+    assert kept["Rind.Api:user"]["refused"] == "a declaration with no source to read"
+    for made, owner in ((["user", names[1]], ["Rind", "Api"]), (["other", names[0]], ["Rind", "Core"]),
+                        (["rind", "x86_64", "f", names[1]], ["Rind", "X86_64", "Funs"]), (["is_zero", names[0]], ["Rind", "Der", "FunsExternal"])):
+        if owner[1] == "Der" and kind == "definition":
+            # A matcher is still refused where a signature covers nothing.
+            assert naming(made, owner, "A", kind)["Rind.Api:user"]["refused"].startswith("Rind.Der.FunsExternal: "), made
+            continue
+        assert naming(made, owner, "A", kind) == kept, (made, owner)
+        # What it states still counts, and so does all that rests on.
+        assert naming(made, owner, "B", kind)["Rind.Api:user"]["sha256"] != kept["Rind.Api:user"]["sha256"], (made, owner)
+        assert naming(made, owner, "rule", kind)["Rind.Api:user"]["refused"].startswith("Rind.Der.Oid: DER specs"), (made, owner)
+
+# But one somebody wrote under a matcher's name is a declaration like any other.
+one, other = (naming(["user", f"match_{n}"], ["Rind", "Core"], "A", "definition", [1, 1]) for n in (1, 2))
+assert one.keys() == {"Rind.Api:user", "Rind.Core:user.match_1", "Rind.Api:A"}
+assert one["Rind.Api:user"]["sha256"] != other["Rind.Api:user"]["sha256"]
+
 # Nobody can sign what has no text to read.
 rows = [(["Rind", "Api"], ["root"], "theorem", [["made"]], []), (["Rind", "Api"], ["made"], "definition", [], [])]
-unwritten = Graph(rows, {("Rind", "Api")}, set(), [(["Rind", "Api"], ["made"], None, [], "definition", [])])
+unwritten = Graph(rows, {("Rind", "Api")}, set(), [(["Rind", "Api"], ["made"], None, [], "definition", [[], [], [], []])])
 assert unwritten.foundations(("root",))["Rind.Api:made"]["refused"] == "a declaration with no source to read"
 
 # A `bv_decide` formula needs no signature, but an axiom under it does.
 rows = [(["Rind", "Api"], ["root"], "theorem", [], [["bv"]]), (["Rind", "Api"], ["bv"], "bv_decide", [["formula"]], []),
         (["Rind", "Api"], ["formula"], "definition", [], [["under"]]), (["Rind", "Api"], ["under"], "axiom", [], [])]
-formula = Graph(rows, set(), set(), [(["Rind", "Api"], ["under"], None, [], "axiom", [])])
+formula = Graph(rows, set(), set(), [(["Rind", "Api"], ["under"], None, [], "axiom", [[], [], [], []])])
 assert formula.foundations(("root",)).keys() == {"Rind.Api:under"}
 
 # What a ✓ rests on needs a signature, which any change under it voids. The
@@ -770,7 +825,29 @@ def rind.core.first : Option Nat → Nat
   | some n => n
 def rind.core.second : Option Nat → Nat
   | none => 1
-  | some n => n""",
+  | some n => n
+inductive rind.core.Kind where
+  | a
+  | b
+  | c
+def rind.core.which (k : rind.core.Kind) : Nat × Nat := (match k with | .a => 1 | _ => 0, match k with | .b => 1 | _ => 0)
+def rind.core.isA : rind.core.Kind → Nat
+  | .a => 1
+  | _ => 0
+def rind.core.isB : rind.core.Kind → Nat
+  | .b => 1
+  | _ => 0
+def rind.core.isC : rind.core.Kind → Nat
+  | .c => 1
+  | _ => 0
+def rind.core.bound : Nat := 5
+private opaque rind.core.promise : {n : Nat // n < rind.core.bound} := ⟨0, by decide⟩
+private opaque rind.core.kept : {n : Nat // n < 5} := ⟨0, by decide⟩
+def rind.core.gone (n : Nat) : Nat := n
+def rind.core.other : Fin 7 × Fin 5 := (⟨3, by decide⟩, ⟨2, by decide⟩)
+def rind.core.moved : Fin 7 := ⟨3, by decide⟩
+def rind.core.renumbered : Fin 5 := ⟨2, by decide⟩
+def rind.core.restated : Fin 9 := ⟨2, (by decide : 1 + 1 < 9)⟩""",
     "Rind.X86_64.Types": "structure rind.x86_64.State where\n  words : Nat",
     "Rind.X86_64.Funs": "import Rind.X86_64.Types\ndef rind.x86_64.permute (s : rind.x86_64.State) : rind.x86_64.State := s",
     **{f"Rind.{t.capitalize()}.RsaKey": f"namespace rind.{t}\ninductive Hash where\n  | sha256\n  | sha384\n"
@@ -831,6 +908,10 @@ theorem policy (k : Nat) (h : KeyOk k .sha256) : k = k := rfl
 theorem contract (s : State) : Permutes s := ⟨_, sha3_keccak_f1600_spec_generated s⟩
 theorem shim (a b : Nat) : core.min a b = core.min a b := rfl
 theorem written (n : Nat) (o : Option Nat) : core.Vec n = n ∧ core.second o = core.second o := ⟨rfl, rfl⟩
+theorem matched (k : core.Kind) : core.isA k = core.isA k ∧ core.isB k = core.isB k ∧ core.isC k = core.isC k := ⟨rfl, rfl, rfl⟩
+theorem sum (p : Nat × Nat) : (match p with | (a, b) => a + b) = p.1 + p.2 := rfl
+theorem stating (p : Nat × Nat) : (match p with | (a, b) => a + b) = p.1 + p.2 := rfl
+theorem proved : core.moved = core.moved ∧ core.renumbered = core.renumbered ∧ core.restated = core.restated := ⟨rfl, rfl, rfl⟩
 theorem vendored (n : Nat) : symcrypt.sha3 n = n := rfl
 theorem encoded (n : Nat) : spec.rsa.emsaPkcs1v15Encode n = n := rfl
 theorem called (n : Nat) : n = n := sysv_x86_64_call.select (.select n)
@@ -859,7 +940,18 @@ signed_changes = {
     "Rind.X86_64.AwsLc": [("blocks = 1", "blocks = 2")],
     # Comments, variables' names, a proof and the code under proof.
     "Rind.X86_64.Contract": [("A comment", "Its comment"), ("Another", "One more")],
-    "Rind.Core": [("(a b : Nat) : Nat := if a < b then a else b", "(x y : Nat) : Nat := if x < y then x else y")],
+    # An unreached function that no longer makes the matcher another reuses, one
+    # that makes its matchers in the other order, and a function whose matcher
+    # alone differs. Likewise for side proofs, and one that states the same
+    # bound another way.
+    "Rind.Core": [("(a b : Nat) : Nat := if a < b then a else b", "(x y : Nat) : Nat := if x < y then x else y"),
+                  ("  | none => 0\n  | some n => n\n", "  | o => o.getD 0\n"),
+                  ("(match k with | .a => 1 | _ => 0, match k with | .b => 1 | _ => 0)", "(match k with | .b => 1 | _ => 0, match k with | .a => 1 | _ => 0)"),
+                  ("  | .c => 1", "  | .b => 1"),
+                  ("rind.core.bound : Nat := 5", "rind.core.bound : Nat := 6"),
+                  ("def rind.core.gone (n : Nat) : Nat := n\n", ""),
+                  ("Fin 7 × Fin 5 := (⟨3, by decide⟩, ⟨2, by decide⟩)", "Fin 5 × Fin 8 := (⟨2, by decide⟩, ⟨3, by decide⟩)"),
+                  ("1 + 1 < 9", "2 + 0 < 9")],
     "Rind.Aarch64.Api": [(":= rfl", ":= Eq.refl k")],
     "Rind.X86_64.Funs": [("State := s", "State := ⟨s.words⟩")],
 }
@@ -877,7 +969,14 @@ signed_expected = {
     "Rind.Core:rind.core.Vec": ("core-or-shim", False),
     "Rind.Core:rind.core.Vec.as_mut": ("core-or-shim", False),
     "Rind.Core:rind.core.second": ("core-or-shim", False),
-    "Rind.Core:rind.core.first.match_1": ("core-or-shim", False),
+    "Rind.Core:rind.core.Kind": ("core-or-shim", False),
+    "Rind.Core:rind.core.isA": ("core-or-shim", False),
+    "Rind.Core:rind.core.isB": ("core-or-shim", False),
+    "Rind.Core:rind.core.isC": ("core-or-shim", True),
+    "Rind.X86_64.Api:rind.x86_64.sum.match_1": ("core-or-shim", False),
+    "Rind.Core:rind.core.moved": ("core-or-shim", False),
+    "Rind.Core:rind.core.renumbered": ("core-or-shim", False),
+    "Rind.Core:rind.core.restated": ("core-or-shim", True),
     "Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode": ("tiny-spec", False),
     "Rind.CallDesc:rind.abi.CallDesc": ("core-or-shim", True),
     "Rind.X86_64.Abi:rind.x86_64.SelectLinked": ("core-or-shim", True),
@@ -897,15 +996,24 @@ signed_refused = {
         "high.asn1.read_length", "low.ct.is_canonical")),
 }
 signed_roots = {
-    *(f"rind.x86_64.{n}" for n in ("policy", "contract", "shim", "written", "vendored", "encoded", "called", "der", "isa", "quoted", "stood", "overstated")),
+    *(f"rind.x86_64.{n}" for n in ("policy", "contract", "shim", "written", "matched", "stating", "proved", "vendored", "encoded", "called", "der", "isa", "quoted", "stood", "overstated")),
     "rind.aarch64.policy",
 }
+
+
+# What is signed though no theorem names it, and whether the second tree voids it.
+signed_early = {"_private.Rind.Core.0.rind.core.promise": True, "_private.Rind.Core.0.rind.core.kept": False, "rind.core.gone": True}
+
+
+def early(name, digest="0" * 64):
+    return Review("Rind.Core", name, "core-or-shim", "@kixelated", "2026-12-24", digest, "a fixture")
 
 
 def signed_tree(root, changes):
     """Build and replay one version of the fixtures."""
     env = dict(os.environ, LEAN_PATH=str(root), ELAN_TOOLCHAIN=toolchain.read_text().strip())
     (root / "roots").write_text("\n".join(sorted(signed_roots)) + "\n")
+    (root / "described").write_text("\n".join(sorted(signed_roots | described((), map(early, signed_early)))) + "\n")
     (root / "allowed").write_text(
         '["Aeneas","Std","upstream"]\n["rind","x86_64","sha3_keccak_f1600_spec_generated"]\n["rind","x86_64","sysv_x86_64_call","select"]\n'
         '["rind","x86_64","compress_avx_spec"]\n["rind","der","high","asn1","Context","Insts","RindHighAsn1Type","encoded_len"]\n'
@@ -921,7 +1029,7 @@ def signed_tree(root, changes):
         path.write_text(body + "\n")
         subprocess.run(["lean", "-Dlinter.unusedVariables=false", "-o", built, path], cwd=root, env=env, check=True)
     subprocess.run(
-        ["lean", "--run", replay, "--allowed-axioms=allowed", "--dependencies=.", "--roots=roots", "--describe=roots",
+        ["lean", "--run", replay, "--allowed-axioms=allowed", "--dependencies=.", "--roots=roots", "--describe=described",
          *signed_fixtures], cwd=root, env=env, check=True,
     )
 
@@ -945,6 +1053,13 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
         list(pool.map(signed_tree, (before, after), ({}, signed_changes)))
     evidence = signed_evidence(before, ())
     records = foundations_in(evidence)
+    # The second tree does give the side proofs and matchers other names.
+    graphs = [next(replay_groups(tree, (), ())) for tree in (before, after)]
+    named = [{n: ".".join(d[2:]) for n in ("moved", "renumbered", "second", "isA", "isB") for _, _, _, bodies in g.declarations["rind", "core", n]
+              for d in bodies if re.search(r"_\d+$", d[-1])} for g in graphs]
+    assert named == [
+        {"moved": "other._proof_1", "renumbered": "other._proof_2", "second": "first.match_1", "isA": "which.match_1", "isB": "which.match_4"},
+        {"moved": "moved._proof_1", "renumbered": "other._proof_1", "second": "second.match_1", "isA": "which.match_4", "isB": "which.match_1"}], named
     # Nothing else blocks: not the translation, the vendored spec, the library.
     assert records.keys() == signed_expected.keys() | signed_refused, records.keys() ^ (signed_expected.keys() | signed_refused)
     assert evidence["rind.x86_64.vendored"]["foundations"] == {}
@@ -953,9 +1068,11 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
         "rind.x86_64.sysv_x86_64_call.select", "rind.x86_64.SelectLinked", "rind.abi.CallDesc"}
     assert records["Rind.Exec.Keccak:rind.spec.rotate"]["source"] == "def rind.spec.rotate (n : Nat) : Nat := n + 1"
     assert records["RindIsa.X86_64.Step:RindIsa.step"]["source"] == "def RindIsa.step (n : Nat) : Nat := n"
-    # What Lean made shows the function that made it, whose lines are not its own.
-    made = records["Rind.Core:rind.core.first.match_1"]
-    assert made["source"].startswith("def rind.core.first ") and made["lines"] == 0, made
+    # A matcher needs a signature only where nothing signed holds it, as in a
+    # theorem's own statement. It then shows what made it, whose lines are not its own.
+    assert evidence["rind.x86_64.stating"]["foundations"].keys() == {"Rind.X86_64.Api:rind.x86_64.sum.match_1"}
+    made = records["Rind.X86_64.Api:rind.x86_64.sum.match_1"]
+    assert made["source"].startswith("theorem sum ") and made["lines"] == 0, made
     # What a stand-in names counts towards the limit on what a signature covers.
     assert records["Rind.X86_64.DerLink:rind.x86_64.linked"]["lines"] == 2
     # Its own three lines, not its comment, and the two under it.
@@ -1019,6 +1136,178 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
         assert read_summary(signed_roots, check_inputs=False, path=path) == signed
         path.write_text(text.replace("n + 1", "n + 3"))
         refused(lambda: read_summary(signed_roots, check_inputs=False, path=path), "invalid Lean evidence")
+
+    # A signature may precede its ✓. Until a run is committed that found the
+    # declaration, none counts, and one on another digest never does.
+    def committed(root, reviews):
+        """What a committed run over `root` records, through the file it writes."""
+        found = signed_evidence(root, reviews)
+        path = root / "summary.json"
+        path.write_text(summary_text("0" * 64, found))
+        assert read_summary(signed_roots, check_inputs=False, path=path) == found
+        return json.loads(path.read_text())
+
+    unconfirmed = [early(name) for name in signed_early]
+    first = committed(before, unconfirmed)
+    assert first["theorems"].keys() == signed_roots
+    # What lies under a signature is recorded too, so that an edit to its text shows.
+    assert first["foundations"].keys() == records.keys() | {f"Rind.Core:{name}" for name in (*signed_early, "rind.core.bound")}
+    ahead = [early(name, first["foundations"][f"Rind.Core:{name}"]["sha256"]) for name in signed_early]
+    check_reviews(ahead)
+    check_used(first["foundations"], ahead)
+    for good, bad in zip(ahead, unconfirmed):
+        refused(lambda: check_used(first["foundations"], [bad]), "changed since its review of 2026-12-24")
+        refused(lambda: check_used(records, [good]), "is in no committed kernel replay")
+    # A later change under it still voids it, and so does its removal.
+    second = committed(after, ahead)["foundations"]
+    for r in ahead:
+        if signed_early[r.declaration]:
+            refused(lambda: check_used(second, [r]), "is in no committed kernel replay" if "gone" in r.declaration else "changed since its review of 2026-12-24")
+        else:
+            check_used(second, [r])
+    # Nor does one on part of a declaration, whose own signature covers it whole.
+    part = committed(before, [early("rind.core.Kind.a")])["foundations"]
+    refused(lambda: check_used(part, [early("rind.core.Kind.a")]), "is in no committed kernel replay")
+    # One that a ✓ rests on is recorded once, where that lists it.
+    assert committed(before, tuple(reviews.values()))["foundations"].keys() == records.keys()
+
+# An `opaque` stand-in for what a translation leaves out needs no signature where
+# its type is the one Aeneas gives that in the same run. `Family`'s translation,
+# below `X86_64`'s, reads the same names.
+stand_in_tree = {
+    "Aeneas.Std": """inductive Aeneas.Std.Result (α : Type) where
+  | ok (a : α)
+  | fail
+instance Aeneas.Std.Result_Inhabited (α : Type) : Inhabited (Aeneas.Std.Result α) := ⟨.fail⟩
+def Aeneas.Std.Sized (_ : Fin 5) : Type := Nat
+theorem Aeneas.Std.small : 1 < 128 := by decide
+def Aeneas.Std.least (n : Nat) (_ : n < 128) : Nat := n""",
+    "Rind.X86_64.TypesExternal": """namespace rind.x86_64
+opaque low.Key : Type
+def low.Small : Type := {n : Nat // n < 128}
+end rind.x86_64""",
+    "Rind.X86_64.Types": """import Rind.X86_64.TypesExternal
+namespace rind.x86_64
+structure State where
+  key : low.Key
+structure Wrap where
+  small : low.Small
+end rind.x86_64""",
+    "Rind.X86_64.Family.Types": """import Rind.X86_64.Types
+namespace rind.x86_64.family
+structure Own where
+  state : State
+end rind.x86_64.family""",
+    "Rind.X86_64.FunsExternal": """import Aeneas.Std
+import Rind.X86_64.Types
+namespace rind.x86_64
+open Aeneas.Std
+def low.first : Fin 5 := ⟨3, by decide +kernel⟩
+opaque low.same : State → Result (Sized ⟨3, by decide +kernel⟩)
+opaque low.sameValue (_ : State) : Result Nat := .ok 7
+opaque low.absent : State → Result Nat
+opaque low.other : State → Result Nat
+opaque low.bounded : State → Result {n : Nat // n < 128}
+opaque low.aliased : State → Result low.Small
+opaque low.wrapped : Wrap → Result Nat
+def low.helper (n : Nat) : Nat := n
+opaque low.computed (_ : State) : Result Nat := .ok (low.helper 1)
+opaque low.proved (_ : State) : Result Nat := .ok (least 1 small)
+def low.defined (_ : State) : Result Nat := .fail
+axiom low.assumed : State → Result Nat
+opaque low.disputed : State → Result Nat
+opaque low.unread : State → Result Nat
+opaque low.shadowed : State → Result Nat
+structure Contract where
+  Cache : Type
+  get : Cache → Result Nat
+  get_spec : ∀ c, get c ≠ .ok 1
+opaque contract : Contract := ⟨Unit, fun _ => .fail, fun _ h => nomatch h⟩
+end rind.x86_64""",
+}
+# Another replay group, since both declare `Clash`, whose own stand-in for a
+# function takes the family's template.
+stand_in_tree["Rind.X86_64.Family.Api"] = """import Aeneas.Std
+import Rind.X86_64.Family.Types
+def Clash : Nat := 1
+opaque rind.x86_64.family.low.shadowed : rind.x86_64.family.Own → Aeneas.Std.Result Nat"""
+stand_ins = {"low.Key", "low.same", "low.sameValue", "low.shadowed"}
+claims = {f"low.{n}" for n in ("absent", "other", "bounded", "aliased", "wrapped", "computed", "proved", "defined", "assumed", "disputed", "unread")}
+stand_in_tree["Rind.X86_64.Api"] = "import Rind.X86_64.FunsExternal\nimport Rind.X86_64.Family.Types\ndef Clash : Nat := 0\nnamespace rind.x86_64\n" + "\n".join(
+    f"theorem on_{n.replace('.', '_')} : {n} = {n} := rfl" for n in sorted(stand_ins | claims | {"contract"})) + "\nend rind.x86_64"
+header = "-- THIS FILE WAS AUTOMATICALLY GENERATED BY AENEAS\nimport Aeneas.Std\n{}open Aeneas.Std\n\n"
+templates = {
+    "x86/Rind/X86_64/TypesExternal_Template.lean": header.format("") + """/-- [rind::low::Key] -/
+axiom low.Key : Type
+
+/-- [rind::low::Small] -/
+axiom low.Small : Type
+""",
+    "x86/Rind/X86_64/FunsExternal_Template.lean": header.format("import Rind.X86_64.Types\n") + "\n".join(
+        f"/-- [rind::low::{name}] -/\naxiom low.{name}\n  : {type_}\n" for name, type_ in {
+            "same": "State → Result (Sized ⟨3, by decide +kernel⟩)", "aliased": "State → Result low.Small", "wrapped": "Wrap → Result Nat",
+            "other": "State → Nat → Result Nat",
+            **dict.fromkeys(("sameValue", "bounded", "computed", "proved", "defined", "assumed", "disputed", "unread", "shadowed"), "State → Result Nat"),
+        }.items()),
+    "family/Rind/X86_64/Family/FunsExternal_Template.lean": header.format("import Rind.X86_64.Family.Types\n") + """/-- [rind::low::same] -/
+axiom low.same
+  : State → Result (Sized ⟨3, by decide +kernel⟩)
+
+/-- [rind::low::disputed] -/
+axiom low.disputed : Own → Result Nat
+
+/-- [rind::low::shadowed] -/
+axiom low.shadowed : Own → Result Nat
+
+/-- [rind::low::unread] -/
+axiom low.unread : State → Result low.Undeclared
+""",
+}
+with tempfile.TemporaryDirectory() as tree:
+    tree = Path(tree)
+    env = dict(os.environ, LEAN_PATH=str(tree), ELAN_TOOLCHAIN=toolchain.read_text().strip())
+    roots = {f"rind.x86_64.on_{n.replace('.', '_')}" for n in stand_ins | claims | {"contract"}}
+    files = {f"{m.replace('.', '/')}.lean": body for m, body in stand_in_tree.items()} | {f"aeneas/{name}": text for name, text in templates.items()}
+    for name, text in files.items():
+        (tree / name).parent.mkdir(parents=True, exist_ok=True)
+        (tree / name).write_text(text + "\n")
+    for module in stand_in_tree:
+        path = Path(f"{module.replace('.', '/')}.lean")
+        subprocess.run(["lean", "-o", path.with_suffix(".olean"), path], cwd=tree, env=env, check=True)
+    (tree / "roots").write_text("\n".join(sorted(roots)) + "\n")
+    (tree / "allowed").write_text('["rind","x86_64","low","assumed"]\n')
+    subprocess.run(["lean", "--run", replay, "--allowed-axioms=allowed", "--dependencies=.", "--roots=roots", "--describe=roots", *stand_in_tree],
+                   cwd=tree, env=env, check=True)
+
+    def standing():
+        """What each theorem rests on, and which of it needs no signature."""
+        records = foundations_in(evidence_of(tree, roots, set(), set(), signing=roots, reviews=(), sources=tree)[0])
+        return records, {k.partition(":rind.x86_64.")[2] for k in records.keys() - unsigned(records, ()).keys()}
+
+    # Without Aeneas's own declarations, every one needs a signature.
+    unread, spared = standing()
+    assert spared == set() and not any("stand_in" in r for r in unread.values())
+    aeneas = [tree / "aeneas/x86", tree / "aeneas/family"]
+    declare_templates(tree, aeneas, sources=tree, env=env)
+    records, spared = standing()
+    assert spared == stand_ins, spared ^ stand_ins
+    # Each stays listed, so that an edit to it shows before the next replay.
+    assert records.keys() == unread.keys() and {k: {f: v for f, v in r.items() if f != "stand_in"} for k, r in records.items()} == unread
+    assert {"Rind.X86_64.FunsExternal:rind.x86_64.contract", "Rind.X86_64.FunsExternal:rind.x86_64.Contract"} <= unsigned(records, ()).keys()
+    assert valid_record(records["Rind.X86_64.FunsExternal:rind.x86_64.low.same"])
+    # Lean names the side proof in one type after whichever needed it first.
+    graph = next(g for g in replay_groups(tree, (), ()) if ("rind", "x86_64", "low", "same") in g.declarations)
+    named = [{n for _, _, types, _ in graph.declarations["rind", "x86_64", "low", "same"] for n in types if graph.is_proof(n)}]
+    named += [{tuple(p) for tag, p, *_ in graph.contents[t][3][1][2] if tag == "c" and graph.is_proof(tuple(p))}
+              for t in graph.templates["rind", "x86_64", "low", "same"]]
+    assert len(named) == 3 and all(len(n) == 1 for n in named) and len(set.union(*named)) == 3, named
+    # The family's template alone had held these two back.
+    declare_templates(tree, aeneas[:1], sources=tree, env=env)
+    assert standing()[1] == stand_ins | {"low.disputed", "low.unread"}
+    # No declaration of rind's can pass for one of Aeneas's.
+    rows = [(["Rind", "Api"], ["rind", "aeneas 0", "f"], "axiom", [], [])]
+    refused(lambda: Graph(rows, set(), set(), templates=[(["T"], rows[0][1], None, "axiom", [[], [], [["s", "0"]], [0]])]),
+            "is a name for Aeneas's templates alone")
 
 # A scoped run audits every module a full one does, but builds and replays only
 # those that admin/lean-modules says a diff affects. It must still give every

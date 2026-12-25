@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the ledger's scanner, rejected proofs, and published documentation."""
 
+from contextlib import nullcontext
 from itertools import product
 from pathlib import Path
 import random
@@ -531,7 +532,7 @@ class SignatureTests(unittest.TestCase):
                 check_reviews([self.SHIM._replace(**change)])
         with self.assertRaisesRegex(ValueError, "listed twice"):
             check_reviews([self.SHIM, self.SHIM])
-        with self.assertRaisesRegex(ValueError, "is nothing a ✓ rests on"):
+        with self.assertRaisesRegex(ValueError, "is in no committed kernel replay"):
             check_used({}, [self.SHIM])
 
     def test_signs_a_quote_only_where_upstream_states_it(self):
@@ -674,8 +675,20 @@ class SignatureTests(unittest.TestCase):
         check = LEDGER["check_signatures"]
         check()
         with patch.dict(check.__globals__, check_used=lambda records: check_used(records, [self.SHIM])), \
-                self.assertRaisesRegex(SystemExit, "Rind.Core:rind.core.min, reviewed 2026-12-23, is nothing a ✓ rests on"):
+                self.assertRaisesRegex(SystemExit, "Rind.Core:rind.core.min, reviewed 2026-12-23, is in no committed kernel replay"):
             check()
+        # An edit to what is signed, or to what that rests on, voids it before
+        # the next replay, ✓ or not.
+        signed = self.SHIM._replace(declaration="core.option.Option.and_then")
+        core = (ROOT / "proofs/Rind/Core.lean").read_text()
+        under = "Rind.Core:core.option.Option.ok_or_else"
+        texts = {key: core[core.index(f"def {key.partition(':')[2]} "):].partition("\n\n")[0] for key in (signed.key, under)}
+        for edited_key in (None, signed.key, under):
+            records = {key: self.RECORD | {"source": text + " id" * (key == edited_key)} for key, text in texts.items()}
+            with self.subTest(edited=edited_key), patch.object(lean_foundations, "HUMAN_REVIEWED_FOUNDATIONS", (signed,)), \
+                    patch.dict(check.__globals__, foundations=lambda: records), \
+                    self.assertRaisesRegex(SystemExit, f"rest on {edited_key}, which changed since the last replay") if edited_key else nullcontext():
+                check()
         with patch("subprocess.check_output", return_value="proofs/Rind/Funs.lean\0proofs/Rind/FunsExternal.lean\0proofs/Rind/X86_64/Types.lean\0"), \
                 self.assertRaisesRegex(SystemExit, "only Aeneas may write proofs/Rind/Funs.lean, proofs/Rind/X86_64/Types.lean, "):
             check()
@@ -925,14 +938,18 @@ make! {
         ]:
             with self.subTest(key=key, sources=sources), self.assertRaisesRegex(SystemExit, re.escape(why)):
                 check({key: (category, sources)})
+        # Lean calls a private one by its module too.
+        check({"Rind.ReuseCache.TypesExternal:_private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.contract": ("routine-contract", [rust])})
         for source in (rust, "RFC 7748, section 5", "FIPS 202, appendix B.2, Table 6", "own: a name", "unknown: nobody looked",
                        f"https://github.com/rust-lang/rust/blob/{'0' * 40}/library/core/src/option.rs#L1-L2"):
             check({shim: ("core-or-shim", [source])})
         record = {"axiom": False}
         with patch.dict(check.__globals__, foundations=lambda: {"Rind.Aarch64.Md5:rind.aarch64.RunsMd5": record}):
             check()
-            with self.assertRaisesRegex(SystemExit, re.escape("Rind.*.Md5:rind.*.RunsMd5, which a ✓ rests on, has no source")):
+            with self.assertRaisesRegex(SystemExit, re.escape("Rind.*.Md5:rind.*.RunsMd5 has no source to sign it against")):
                 check({})
+        with patch.dict(check.__globals__, foundations=lambda: {"Rind.Aarch64.Md5:rind.aarch64.RunsMd5": record | {"stand_in": True}}):
+            check({})
 
     def test_finds_the_modules_to_build(self):
         def modules(*theorems):
@@ -955,12 +972,23 @@ make! {
     def test_keeps_no_graphs_an_edit_overtook(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.multiple(foundation_sources, PROVE=root, GRAPHS=root / "foundations"))
-        run, theorems = subprocess.run, {"rind.portable.md5_digest_api_spec"}
-        self.enterContext(patch("subprocess.run", lambda command, *args, **options: subprocess.CompletedProcess(command, 0, "[]")
-                                if command[0] in ("lake", "python3") else run(command, *args, **options)))
+        run, theorems, lean = subprocess.run, {"rind.portable.md5_digest_api_spec"}, []
+
+        def ran(command, *args, **options):
+            if command[0] not in ("lake", "python3"):
+                return run(command, *args, **options)
+            lean.append(command)
+            return subprocess.CompletedProcess(command, 0, "[]")
+
+        self.enterContext(patch("subprocess.run", ran))
         kept = root / "foundations/state"
         foundation_sources.graphs(theorems, foundation_sources.state(theorems))
         self.assertEqual(kept.read_text(), foundation_sources.state(theorems))
+        # Aeneas's own types, which spare a stand-in, are read once the graphs are.
+        self.assertIn("--workers=4", lean[-2])
+        self.assertEqual(lean[-1][-2:], ["--templates", str(root / "foundations/dependencies")])
+        with patch.object(foundation_sources, "declare_templates", lambda: "reads them another way"):
+            self.assertNotEqual(kept.read_text(), foundation_sources.state(theorems))
         with self.assertRaisesRegex(SystemExit, "changed since the build began"):
             foundation_sources.graphs(theorems, "what the build started from")
         self.assertFalse(kept.exists())

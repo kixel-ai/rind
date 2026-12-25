@@ -16,7 +16,7 @@ blocks that it stores into Rust's result. Every routine reads and writes
 -/
 
 open Aeneas Aeneas.Std Result VG VG.AArch64 rind.vale rind.simd rind.abi
-open rind.aarch64.asm rind.aarch64.aapcs64 rind.aarch64.aesBlock
+open rind.aarch64.asm rind.aarch64.model rind.aarch64.aesBlock
 
 namespace rind.aarch64.aesFfi
 open rind.aarch64.aes
@@ -165,8 +165,8 @@ theorem Writes.apart (w : Writes d dst n) (h : Entry d s) (m : (r, .ref bs) ∈ 
     ((Nat.add_le_add_right (offset_le ..) 1).trans hk))
 
 /-- A call returns the blocks that its code stores. -/
-theorem Writes.returns (w : Writes d dst n) {rust : Result α} {code : Prog I} {loads : Loads code d.statics}
-    (sound : abi.Sound (d.sail rust code loads)) (fit : 16 * n < 2 ^ 64) (f : Nat → BitVec 128) {Q : α → Prop}
+theorem Writes.returns (w : Writes d dst n) {rust : Result α} {code : Prog I}
+    (sound : abi.Sound (d.sail rust code)) (fit : 16 * n < 2 ^ 64) (f : Nat → BitVec 128) {Q : α → Prop}
     (run : ∀ s, Entry d s → ∃ t u, ArmPilot.Routine.SailRun code s t u ∧
       u.vg.mem = cbcStores s.vg.mem (s.vg.gpr dst) f n ∧ Keeps s u)
     (done : ∀ r, (bytes r).length = 16 * n → (∀ i < n, block (bytes r) i = f i) → Q r) : rust ⦃ Q ⦄ := by
@@ -190,10 +190,11 @@ end
 code. `shape` reads the hypotheses about its registers off that description. -/
 
 macro "shape" : tactic => `(tactic| first
-  | simp; done
-  | apply Or.inl; simp; done
-  | apply Or.inr; simp; done
-  | exact { one := fun g => by simp [refMuts] <;> first | rfl | omega, clobbers := rfl, vectors := rfl })
+  | simp [aapcs64.CallDesc.model, taint.regOf]; done
+  | apply Or.inl; simp [aapcs64.CallDesc.model, taint.regOf]; done
+  | apply Or.inr; simp [aapcs64.CallDesc.model, taint.regOf]; done
+  | exact { one := fun g => by simp [aapcs64.CallDesc.model, taint.regOf, refMuts] <;> first | rfl | omega,
+            clobbers := rfl, vectors := rfl })
 
 section
 variable {N : Usize} {rust : Result Block} {b : Block} {keys : Keys N}
@@ -205,8 +206,7 @@ theorem keys_loaded {α : Type} [Layout α] {d : CallDesc α} {s : S} (p : Point
   rw [p.load h (by simp; omega), block_keys keys hi]
 
 theorem block_spec (dec : Bool) {n : Nat} (hN : N.val = n + 1) (hn : n = 10 ∨ n = 12 ∨ n = 14) {d : CallDesc Block}
-    {loads : Loads (Rind.AArch64.AesBlock.prog dec n) d.statics}
-    (sound : abi.Sound (d.sail rust (Rind.AArch64.AesBlock.prog dec n) loads))
+    (sound : abi.Sound (d.sail rust (Rind.AArch64.AesBlock.prog dec n)))
     (input : Points d .x0 (bytes b)) (sched : Points d .x1 (bytes keys))
     (w : Writes d (Rind.AArch64.AesBlock.dest dec) 1) :
     rust ⦃ r => loadBytes r.val = result dec n (loadBytes b.val) (keyList keys) ⦄ := by
@@ -221,8 +221,8 @@ theorem block_spec (dec : Bool) {n : Nat} (hN : N.val = n + 1) (hn : n = 10 ∨ 
 end
 
 theorem invert_spec (alg : Algorithm) {N : Usize} (hN : N.val = nr alg + 1) {rust : Result (Keys N)} {keys : Keys N}
-    {d : CallDesc (Keys N)} {loads : Loads (Rind.AArch64.AesBlock.invert (nr alg)) d.statics}
-    (sound : abi.Sound (d.sail rust (Rind.AArch64.AesBlock.invert (nr alg)) loads))
+    {d : CallDesc (Keys N)}
+    (sound : abi.Sound (d.sail rust (Rind.AArch64.AesBlock.invert (nr alg))))
     (input : Points d .x0 (bytes keys)) (w : Writes d .x0 (nr alg + 1)) :
     rust ⦃ r => r.val = (eqInvRoundKeys alg (keyList keys)).reverse.map bytesOf ⦄ := by
   have small : nr alg < 15 := by cases alg <;> decide
@@ -261,8 +261,8 @@ private theorem key_tail (alg : Algorithm) {K : Usize} (hK : K.val = 4 * nk alg)
     rwa [block, quad_take] at this
 
 theorem expand_spec (alg : Algorithm) {N K : Usize} (hN : N.val = nr alg + 1) (hK : K.val = 4 * nk alg)
-    {rust : Result (Keys N)} {key : Std.Array U8 K} {d : CallDesc (Keys N)} {loads : Loads (schedule alg) d.statics}
-    (sound : abi.Sound (d.sail rust (schedule alg) loads))
+    {rust : Result (Keys N)} {key : Std.Array U8 K} {d : CallDesc (Keys N)}
+    (sound : abi.Sound (d.sail rust (schedule alg)))
     (input : Points d .x0 (bytes key)) (w : Writes d .x1 (nr alg + 1)) :
     rust ⦃ r => r.val = (keyToRoundKeys alg (seqNat8ToSeqNat32LE (bvs key.val))).map bytesOf ⦄ := by
   have small : nr alg < 15 := by cases alg <;> decide
@@ -284,7 +284,7 @@ def cbcRun {N : Usize} (n : Nat) (iv : Block) (keys : Keys N) (blocks : Slice Bl
 
 theorem cbc_spec (dec : Bool) {n : Nat} {N : Usize} (hN : N.val = n + 1) (hn : n = 10 ∨ n = 12 ∨ n = 14)
     {rust : Result (Slice Block)} {iv : Block} {keys : Keys N} {blocks : Slice Block} {d : CallDesc (Slice Block)}
-    {loads : Loads (aesBlock.cbc dec n) d.statics} (sound : abi.Sound (d.sail rust (aesBlock.cbc dec n) loads))
+    (sound : abi.Sound (d.sail rust (aesBlock.cbc dec n)))
     (fit : 16 * blocks.length < 2 ^ 63) (first : Points d .x0 (bytes iv)) (sched : (.x1, .ref (bytes keys)) ∈ d.args)
     (input : Points d .x2 (bytes blocks)) (count : (.x3, .imm (BitVec.ofNat 64 blocks.length)) ∈ d.args)
     (w : Writes d .x2 blocks.length) :
@@ -311,8 +311,7 @@ theorem cbc_spec (dec : Bool) {n : Nat} {N : Usize} (hN : N.val = n + 1) (hn : n
 theorem ctr8_spec {n : Nat} {N : Usize} (hN : N.val = n + 1) (hn : n = 10 ∨ n = 12 ∨ n = 14)
     {rust : Result (Slice (Std.Array U8 128#usize))} {nonce : Std.Array U8 12#usize} {keys : Keys N}
     {chunks : Slice (Std.Array U8 128#usize)} {counter : U32} {d : CallDesc (Slice (Std.Array U8 128#usize))}
-    {loads : Loads (Rind.AArch64.AesBlock.ctr8 n) d.statics}
-    (sound : abi.Sound (d.sail rust (Rind.AArch64.AesBlock.ctr8 n) loads))
+    (sound : abi.Sound (d.sail rust (Rind.AArch64.AesBlock.ctr8 n)))
     (nonempty : 0 < chunks.length) (fit : 128 * chunks.length < 2 ^ 63)
     (first : Points d .x0 (bytes nonce)) (sched : (.x1, .ref (bytes keys)) ∈ d.args)
     (input : Points d .x2 (bytes chunks)) (count : (.x3, .imm (BitVec.ofNat 64 chunks.length)) ∈ d.args)

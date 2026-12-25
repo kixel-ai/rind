@@ -22,6 +22,11 @@ namespace rind.x86_64.sysv
 open abi
 open asm (S I)
 
+/-- The symbols and contents of the statics `registered_statics%` returns, each
+a symbol, a Rust path and words, with the alignment of the path's Rust type. -/
+def aligned (listed : List (String × String × List (BitVec 64))) (aligns : List (String × ℕ+)) : List (String × Arg) :=
+  listed.map fun t => (t.1, .ref (t.2.2.flatMap BitVec.toLEBytes) ((aligns.lookup t.2.1).getD 1))
+
 /-- One call of a Rust function. -/
 structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
   /-- Whether it may change `zmm0`–`zmm15`. -/
@@ -30,19 +35,49 @@ structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
   high : Bool := false
   /-- Whether it may change `k1`–`k7`. -/
   masks : Bool := false
-  rsp : ∀ a ∈ args, a.1 ≠ .rsp := by simp
+  /-- Whether it may use the return address, the 8 bytes at `rsp`, if it puts them back. -/
+  ret : Bool := false
+  /-- The integer arguments past the sixth, which Rust pushes above the return address. -/
+  pushed : List (BitVec 64) := []
+  /-- The Rust `static`s it reads, by the symbols its relocations name. -/
+  statics : List (String × Arg) := []
+  /-- Registers that repeat an argument, each with the register that holds it. -/
+  same : List (Reg × Reg) := []
+  /-- An address that all of its memory ends below, if it counts on one. No
+  Rust allocation reaches `2 ^ 64`, and user space ends before `2 ^ 63`. -/
+  limit : Option Nat := none
+  -- Each register and symbol holds one thing, and memory has room for everything below the limit.
+  distinct : (.rsp :: args.map (·.1) ++ same.map (·.1)).Nodup ∧ ∀ r ∈ same, r.2 ∉ same.map (·.1) := by simp
+  symbols : (statics.map (·.1)).Nodup := by decide +kernel
+  room : stack + (if ret ∨ pushed ≠ [] then 8 + 8 * pushed.length else 0) + (statics.map (·.2.room)).sum +
+      (args.map (·.2.room)).sum < min (2 ^ 64 + 1) (limit.getD (2 ^ 64 + 1)) := by
+    first
+    | simp [Arg.room] <;> scalar_tac
+    | refine lt_of_le_of_lt (Nat.add_le_add_right (Nat.add_le_add_left (show _ ≤ 2 ^ 31 by decide +kernel) _) _) ?_
+      simp [Arg.room] <;> scalar_tac
 
 /-- The registers a System V function may change. -/
 def volatile : List Reg := [.rax, .rcx, .rdx, .rsi, .rdi, .r8, .r9, .r10, .r11]
 
 variable {α : Type} [Layout α] (d : CallDesc α)
 
-/-- `rd` and `wr` let the code access exactly its buffers and, by moving
-`rsp`, its stack. -/
+/-- What Rust leaves for the code in memory alone, each with its address. -/
+def CallDesc.constants (s : S) : List (Addr × Arg) :=
+  d.pushed.mapIdx (fun i value => (s.vg.gpr .rsp + BitVec.ofNat 64 (8 * i + 8), .ref value.toLEBytes)) ++
+    d.statics.map (Prod.map s.vg.syms id)
+
+/-- `rd` and `wr` let the code access exactly its buffers, its constants and,
+by moving `rsp`, its stack. -/
 structure Entry (s : S) : Prop extends d.Passed s.vg.gpr (s.vg.gpr .rsp) s.vg.mem where
   stack : s.lo.toNat + d.stack ≤ (s.vg.gpr .rsp).toNat
-  rd : s.vg.rd = refs d.args s.vg.gpr
-  wr : s.vg.wr = (if d.stack = 0 then [] else [⟨s.vg.gpr .rsp, 0⟩]) ++ refMuts d.args s.vg.gpr
+  rd : s.vg.rd = refs d.args s.vg.gpr ++ refs (d.constants s) id
+  wr : s.vg.wr = (if d.ret then [⟨s.vg.gpr .rsp, 8⟩] else if d.stack = 0 then [] else [⟨s.vg.gpr .rsp, 0⟩]) ++
+    refMuts d.args s.vg.gpr
+  same : ∀ r ∈ d.same, s.vg.gpr r.1 = s.vg.gpr r.2
+  constants : ∀ a ∈ d.constants s, a.2.At s.vg.mem a.1
+  constant : ∀ r ∈ refs (d.constants s) id, ∀ w ∈ d.owned s.vg.gpr (s.vg.gpr .rsp), r.Disjoint w
+  ret : d.ret → ∀ r ∈ s.vg.rd ++ refMuts d.args s.vg.gpr, r.Disjoint ⟨s.vg.gpr .rsp, 8⟩
+  limit : ∀ l ∈ d.limit, ∀ r ∈ s.vg.rd ++ s.vg.wr, r.base.toNat + r.len < l
 
 structure Frame (s u : S) : Prop where
   gpr : ∀ r ∉ d.clobbers, u.vg.gpr r = s.vg.gpr r
