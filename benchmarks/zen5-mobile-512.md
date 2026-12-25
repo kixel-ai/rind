@@ -2,7 +2,7 @@
 
 On a Ryzen AI 9 HX 470, whose Zen 5 and Zen 5c cores run 512-bit instructions
 on a 256-bit datapath, rind's 512-bit kernels beat or matched their 256-bit
-tier at most sizes on both core types. Seven isolated AEAD sizes took 0.95 or
+tier at most sizes on both core types. Seven isolated AEAD rows took 0.95 or
 less of the shipped time on another tier, on both core types and in both
 captures. No dispatch changes here.
 
