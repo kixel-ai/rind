@@ -1,6 +1,7 @@
 module
 public import VerifiedGarbage.Spec.Gcm
 import all Rind.FunsExternal
+public import Rind.Argon2.FunsExternal
 public import Rind.BvAxioms
 public import Rind.Core
 public import Rind.CallBoundary
@@ -67,6 +68,55 @@ theorem existentialInput (_ : ∃ s : Slice U8, ∃ p, getrandom.fillBorrowed s 
 /-- error: expected closed inputs at getrandom.fillBorrowed s -/
 #guard_msgs in
 #check_witness noArguments using existentialInput
+
+opaque unmarked : Nat → Result Unit
+
+theorem unmarkedFact (_ : unmarked 0 = ok ()) : hypotheses_of% noArguments := trivial
+
+/--
+error: rind.witness.test.unmarked is not marked @[rind_external], so no witness may assume what it returns
+-/
+#guard_msgs in
+#check_witness noArguments using unmarkedFact
+
+theorem unopened (_ : argon2.low.argon2Allocates 0#usize 0#usize = true) : hypotheses_of% noArguments := trivial
+
+/--
+error: import all Rind.Argon2.FunsExternal so rind.argon2.low.argon2Allocates retains its opaque definition
+-/
+#guard_msgs in
+#check_witness noArguments using unopened
+
+@[rind_dispatch_model rind.witness.test.model]
+opaque dispatched : Nat → Nat
+def model : Nat → Nat := id
+def other : Nat → Nat := id
+
+-- A witnessed theorem of its own, as later tests need `noArguments` unwitnessed.
+theorem dispatches : True := trivial
+
+theorem dispatchedModel (_ : dispatched = model) : hypotheses_of% dispatches := trivial
+
+/-- info: rind.witness.test.dispatchedModel witnesses rind.witness.test.dispatches; outside facts: [dispatched = model] -/
+#guard_msgs in
+#check_witness dispatches using dispatchedModel
+
+theorem dispatchedOther (_ : dispatched = other) : hypotheses_of% noArguments := trivial
+
+/-- error: expected rind.witness.test.dispatched to equal its model at dispatched = other -/
+#guard_msgs in
+#check_witness noArguments using dispatchedOther
+
+theorem dispatchedValue (_ : dispatched 0 = 0) : hypotheses_of% noArguments := trivial
+
+/-- error: expected rind.witness.test.dispatched to equal its model at dispatched 0 = 0 -/
+#guard_msgs in
+#check_witness noArguments using dispatchedValue
+
+/-- error: @[rind_external] marks an opaque declaration, which rind.witness.test.defined is not -/
+#guard_msgs in
+@[rind_external]
+def defined : Nat := 0
 
 /-- error: witness has no additional dependency on propext -/
 #guard_msgs in

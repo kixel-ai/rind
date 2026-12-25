@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""Refuse Rust idioms that Aeneas cannot translate, or translates wrongly.
+
+UPSTREAM.md describes each one. The scan covers rind/src/mid/, rind/src/high/,
+and every module an extraction in admin/prove starts from or includes, but no
+`#[cfg(test)]` code. Code the translation never reads may keep an idiom under
+
+    // aeneas-lint: allow(<rule>, reason = "...")
+
+on its line, or in the comment just above it. An allowance nothing needs is an
+error too.
+"""
+
+from functools import cache
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# Each rule's title in UPSTREAM.md, and what to write instead.
+RULES = {
+    "get-mut-from": (
+        "Aeneas writes a `get_mut(start..)` back in the wrong place",
+        "give both ends, `.get_mut(start..end)`"),
+    "split-at-mut-checked": (
+        "Aeneas crashes on a checked mutable split",
+        "take each part with `get_mut` and `checked_sub`"),
+    "constructor-as-function": (
+        "Aeneas names a function item's impl after a type parameter",
+        "apply it directly, `Some(Self(value?))`"),
+    "first-chunk-as-function": (
+        "Aeneas cannot translate `<[T]>::first_chunk` passed as a function",
+        "call it directly, or copy into an array"),
+    "public-comparison": (
+        "Aeneas types a comparison by its use",
+        "compare in a helper that returns `bool`"),
+    "item-named-array": (
+        "Aeneas's Lean resolves a Rust item named `Array` to itself",
+        "give the item another name"),
+    "unwind-safe-supertrait": (
+        "Aeneas cannot translate an auto trait's built-in impl",
+        "drop the supertrait, or keep its impls out of the translation"),
+}
+
+ALLOW = re.compile(r'aeneas-lint: allow\(([\w-]+), reason = "([^"]*[^"\s][^"]*)"\)')
+# Comments, strings and character literals. A lifetime is not a literal.
+OPAQUE = re.compile(
+    r'(?P<line>//[^\n]*)|(?P<block>/\*)|(?P<raw>\b(?:b|c)?r(?P<hashes>#*)".*?"(?P=hashes))'
+    r"""|(?P<string>"(?:\\.|[^"\\])*")|(?P<char>'(?:\\[^\n]+?|[^'\\\n])')""", re.S)
+PASSED = r"\.\s*(?:map|and_then|map_or_else|then)\s*\(\s*(?:Self|[A-Z]\w*)(?:::\w+)*\s*,?\s*\)"
+CALLS = re.compile(r"(?P<get>\.\s*get_mut\s*\()|(?P<public>\binto_public\s*\()")
+TEST = re.compile(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*")
+
+
+def blank(text):
+    return re.sub(r"[^\n]", " ", text)
+
+
+@cache
+def strip(source):
+    """The source with comments and literals blanked, and its line comments
+    by offset. Every offset and line number stays the same."""
+    out, comments, at = [], {}, 0
+    while match := OPAQUE.search(source, at):
+        out.append(source[at:match.start()])
+        end = match.end()
+        if match["block"]:
+            depth = 1
+            while depth:
+                step = re.compile(r"/\*|\*/").search(source, end)
+                if step is None:
+                    raise ValueError("unterminated block comment")
+                depth += 1 if step[0] == "/*" else -1
+                end = step.end()
+        elif match["line"]:
+            comments[match.start()] = match[0]
+        out.append(blank(source[match.start():end]))
+        at = end
+    return "".join(out) + source[at:], comments
+
+
+def closing(code, start):
+    """The offset of the bracket that closes the one at `start`."""
+    depth = 0
+    for at in range(start, len(code)):
+        if code[at] in "([{":
+            depth += 1
+        elif code[at] in ")]}":
+            depth -= 1
+            if depth == 0:
+                return at
+    raise ValueError("unbalanced brackets")
+
+
+def item_end(code, start):
+    """The end of the item at `start`: its closing brace or its semicolon."""
+    at = start
+    while at < len(code):
+        if code[at] in "([":
+            at = closing(code, at)
+        elif code[at] == "{":
+            return closing(code, at) + 1
+        elif code[at] == ";":
+            return at + 1
+        at += 1
+    return at
+
+
+def without_tests(code):
+    while match := TEST.search(code):
+        end = item_end(code, match.end())
+        code = code[:match.start()] + blank(code[match.start():end]) + code[end:]
+    return code
+
+
+def generic_over_p(header):
+    """Whether an `impl` or `fn` header declares a type parameter named `P`,
+    which captures the `P` of the impl Aeneas names `P.Insts…`."""
+    opened = re.match(r"(?:impl|fn\s+\w+)\s*<", header)
+    if opened is None:
+        return False
+    depth, start = 1, opened.end()
+    for at in range(start, len(header)):
+        if header[at] == "<":
+            depth += 1
+        elif header[at] == ">" and header[at - 1] != "-":
+            depth -= 1
+        if depth == 0 or depth == 1 and header[at] == ",":
+            if re.match(r"\s*P\b", header[start:at]):
+                return True
+            if depth == 0:
+                return False
+            start = at + 1
+    return False
+
+
+def generic_spans(code):
+    """The functions and impls that are generic over a type named `P`."""
+    for match in re.finditer(r"(?:(?<=[\n;{}])|^)[ \t]*(?:pub(?:\([^)]*\))?\s+)?(?:(?:const|unsafe|async)\s+)*(?=(?:impl|fn)\b)", code):
+        start = match.end()
+        end = item_end(code, start)
+        if code[end - 1:end] == "}" and generic_over_p(code[start:end]):
+            yield start, end
+
+
+def top_level(argument):
+    """The argument with everything inside brackets blanked."""
+    out, depth = [], 0
+    for char in argument:
+        if char in ")]}":
+            depth -= 1
+        out.append(char if depth == 0 or char == "\n" else " ")
+        if char in "([{":
+            depth += 1
+    return "".join(out)
+
+
+def findings(code):
+    """Each `(offset, rule)` in stripped, test-free source."""
+    for match in CALLS.finditer(code):
+        opened = match.end() - 1
+        argument = top_level(code[opened + 1:closing(code, opened)]).strip().rstrip(",").rstrip()
+        if match["get"] and argument.endswith(".."):
+            yield match.start(), "get-mut-from"
+        # rustfmt puts spaces around a comparison and none inside generics.
+        if match["public"] and re.search(r"\s(?:<=?|>=?|==|!=)\s", argument):
+            yield match.start(), "public-comparison"
+    for match in re.finditer(r"\bsplit_at_mut_checked\b", code):
+        yield match.start(), "split-at-mut-checked"
+    for match in re.finditer(r"\(\s*<\[[^\]]*\]>::first_chunk(?:::<[^>]*>)?\s*,?\s*\)", code):
+        yield match.start(), "first-chunk-as-function"
+    for match in re.finditer(r"\b(?:trait|struct|enum|union|type)\s+Array\b", code):
+        yield match.start(), "item-named-array"
+    for match in re.finditer(r"\btrait\s+\w+[^{;]*", code):
+        if re.search(r"\b(?:Ref)?UnwindSafe\b", match[0]):
+            yield match.start(), "unwind-safe-supertrait"
+    generic = list(generic_spans(code))
+    for match in re.finditer(PASSED, code):
+        if any(start <= match.start() < end for start, end in generic):
+            yield match.start(), "constructor-as-function"
+
+
+def lint(source):
+    """Each `(line, message)` wrong with one file."""
+    code, comments = strip(source)
+    code = without_tests(code)
+    lines = source.split("\n")
+    line_of = lambda offset: source.count("\n", 0, offset) + 1
+    allowed, errors = {}, []
+    for offset, comment in sorted(comments.items()):
+        if "aeneas-lint:" not in comment:
+            continue
+        line = line_of(offset)
+        match = ALLOW.search(comment)
+        if match is None:
+            errors.append((line, 'write `// aeneas-lint: allow(<rule>, reason = "...")`'))
+        elif match[1] not in RULES:
+            errors.append((line, f"no such rule: {match[1]}"))
+        else:
+            allowed[line, match[1]] = False
+    for offset, rule in sorted(set(findings(code))):
+        line = line_of(offset)
+        candidates = [line]
+        above = line - 1
+        while above and lines[above - 1].lstrip().startswith("//"):
+            candidates.append(above)
+            above -= 1
+        used = next((at for at in candidates if (at, rule) in allowed), None)
+        if used is not None:
+            allowed[used, rule] = True
+        else:
+            title, instead = RULES[rule]
+            errors.append((line, f'{rule}: {instead}; see UPSTREAM.md, "{title}"'))
+    for (line, rule), used in allowed.items():
+        if not used:
+            errors.append((line, f"allows {rule}, which nothing here needs"))
+    return sorted(errors)
+
+
+def module_file(root, parts):
+    """The file of the innermost module a Rust path names."""
+    for length in range(len(parts), 0, -1):
+        stem = root / "rind/src" / "/".join(parts[:length])
+        for path in (stem.with_suffix(".rs"), stem / "mod.rs"):
+            if path.is_file():
+                return path
+    return None
+
+
+def translated(root):
+    """The files admin/prove's extractions start from or include."""
+    arguments = re.findall(r"--(?:start-from|include)\s+('[^']*'|\S+)", (root / "admin/prove").read_text())
+    files = set()
+    for argument in arguments:
+        for path in re.findall(r"\bcrate::([\w:]+)", argument):
+            parts = [part for part in path.split("::") if part]
+            file = module_file(root, parts)
+            if file is None:
+                continue
+            files.add(file)
+            # A path to a module, not into one, takes its submodules too.
+            if file == module_file(root, parts + ["_"]) and file.name == "mod.rs" and file.parent.name == parts[-1]:
+                files.update(file.parent.rglob("*.rs"))
+    return files
+
+
+def test_files(files):
+    """The files that `#[cfg(test)] mod name;` loads."""
+    found = set()
+    for file in files:
+        code, _ = strip(file.read_text())
+        for match in TEST.finditer(code):
+            module = re.match(r"(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", code[match.end():])
+            if module is None:
+                continue
+            path = re.search(r'#\[path = "([^"]+)"\]', file.read_text()[match.start():match.end()])
+            inside = file.parent if file.name in ("mod.rs", "lib.rs") else file.with_suffix("")
+            if path:
+                found.add((file.parent / path[1]).resolve())
+            else:
+                found.add(inside / f"{module[1]}.rs")
+                found.add(inside / module[1] / "mod.rs")
+    return found
+
+
+def scanned(root):
+    files = translated(root)
+    if not files:
+        raise ValueError("found no extraction targets in admin/prove")
+    for layer in ("mid", "high"):
+        files.update((root / "rind/src" / layer).rglob("*.rs"))
+    tests = test_files(files)
+    return sorted(file for file in files if file.resolve() not in tests)
+
+
+def main():
+    if len(sys.argv) != 1:
+        sys.exit("usage: admin/aeneas-lint")
+    upstream = (ROOT / "UPSTREAM.md").read_text()
+    count = 0
+    for rule, (title, _) in RULES.items():
+        if f"### {title}\n" not in upstream:
+            print(f"ERROR: admin/aeneas-lint: {rule} names no entry in UPSTREAM.md: {title}", file=sys.stderr)
+            count += 1
+    files = scanned(ROOT)
+    for file in files:
+        for line, message in lint(file.read_text()):
+            print(f"ERROR: {file.relative_to(ROOT)}:{line}: {message}", file=sys.stderr)
+            count += 1
+    print(f"aeneas-lint: {len(files)} files, {count} errors", file=sys.stderr)
+    sys.exit(count > 0)
+
+
+if __name__ == "__main__":
+    main()

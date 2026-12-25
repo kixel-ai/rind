@@ -2,6 +2,7 @@ module
 public import Aeneas
 public import Rind.Hide
 public import Rind.Aarch64.DerLink
+public import Rind.HypothesisWitness
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -278,25 +279,33 @@ def low.generic.zeroise.ZeroableRef.get {T : Type} (r : low.generic.zeroise.Zero
 /-! The entry guard, the data-independent timing guard, and CPU dispatch,
 which read no input. -/
 
+@[rind_external]
 opaque low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt
 
+@[rind_external]
 opaque low.entry.Entry.new_secret : Result low.entry.Entry
 
+@[rind_external]
 opaque low.entry.Entry.new_public : Result low.entry.Entry
 
 /-- Whether an entry guard is held, which a debug build asserts. -/
+@[rind_external]
 opaque low.entry.Entry.assert_held : Result Unit
 
 /-- Whether a secret entry guard is held, which a debug build asserts. -/
+@[rind_external]
 opaque low.entry.Entry.assert_secret_held : Result Unit
 
+@[rind_external]
 opaque low.aarch64.cpu.HaveSha3.check : Result (Option low.aarch64.cpu.HaveSha3)
 
+@[rind_external]
 opaque low.aarch64.cpu.HaveSha3.check_fast : Result (Option low.aarch64.cpu.HaveSha3)
 
 opaque low.aarch64.cpu.HaveSha3.Insts.CoreCloneClone.clone
   : low.aarch64.cpu.HaveSha3 → Result low.aarch64.cpu.HaveSha3
 
+@[rind_external]
 opaque low.aarch64.cpu.HaveCryptoExt.check : Result (Option low.aarch64.cpu.HaveCryptoExt)
 
 /-! aws-lc's SHA-1 routines, behind their Rust wrappers. `Rind.Aarch64.Sha1Sail`
@@ -392,6 +401,7 @@ generation and ECDSA's nonces, and its ECDSA verification, which read no
 input, and its routines behind their Rust wrappers, whose contracts
 `Rind.Aarch64.VgP384` states. -/
 
+@[rind_external]
 opaque low.aarch64.p384_vg.MulBase.check
   : Result (Option low.aarch64.p384_vg.MulBase)
 
@@ -399,6 +409,7 @@ opaque low.aarch64.p384_vg.MulBase.public_key
   : low.aarch64.p384_vg.MulBase → Array Std.U8 48#usize →
     Result (Option (Array Std.U8 97#usize))
 
+@[rind_external]
 opaque low.aarch64.p384_vg.Verify.check
   : Result (Option low.aarch64.p384_vg.Verify)
 
@@ -426,8 +437,10 @@ opaque low.aarch64.p384_montjadd.p384_montjadd
 and its routines behind their Rust wrappers, whose contracts
 `Rind.Aarch64.VgP256` states. -/
 
+@[rind_external]
 opaque low.aarch64.p256_vg.P256.check : Result (Option low.aarch64.p256_vg.P256)
 
+@[rind_external]
 opaque low.aarch64.p256_vg.P256.check_public_key : Result (Option low.aarch64.p256_vg.P256)
 
 opaque low.aarch64.p256_vg.P256.public_key
@@ -481,6 +494,7 @@ opaque low.aarch64.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Resu
 
 /-- x86_64's AVX-512 IFMA X25519 and Ed25519, which no aarch64 CPU runs, and
 which the proofs here take as not running. -/
+@[rind_external]
 opaque low.aarch64.curve25519_ifma.Curve25519Ifma.check : Result (Option low.aarch64.curve25519_ifma.Curve25519Ifma)
 
 opaque low.aarch64.curve25519_ifma.Curve25519Ifma.ed25519_key_pair
@@ -497,6 +511,7 @@ opaque low.aarch64.curve25519_ifma.Curve25519Ifma.Insts.CoreCloneClone.clone : l
 
 /-- x86_64's AVX-IFMA X25519 and Ed25519 verification, which no aarch64 CPU
 runs, and which the proofs here take as not running. -/
+@[rind_external]
 opaque low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check : Result (Option low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma)
 
 opaque low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.ed25519_verify

@@ -38,5 +38,4 @@ Implementation guidance:
 ## Related
 
 - [Shard benchmarks/lean-proofs.json and decouple committed ledger and benchmark markdown](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md) - complementary sharding of `benchmarks/lean-proofs*` (independent; can land in either order)
-- [Replace hardcoded HypothesisWitness allowlists and add Rust-side Aeneas-compat lint](/quest/m0/proof-ergonomics/explicit-witness-command-and-aeneas-lint.md) - cleans up `#check_witness` diagnostics and allowlists without renaming the command or prematurely removing the `printAxioms` handler
 - [Fix weekly nanoda build and refresh stale ECDSA lean-proofs.json verdicts](/quest/m0/fix-nanoda-and-stale-verdicts.md) - touches `Rind.Armv7.Rsa.Axioms` in `nanoda.yml`

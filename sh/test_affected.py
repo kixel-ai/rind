@@ -111,6 +111,7 @@ class Selection(unittest.TestCase):
         # Every source file the passes read, in any layer or none, and their script.
         self.check("structure-source", [
             "rind/src/lib.rs", "rind/src/low/x86_64/cpu.rs", "rind/src/high/hash.rs", "admin/structure",
+            "admin/aeneas-lint", "admin/prove", "UPSTREAM.md",
         ], ["rind-tests/tests/api.rs", "docs/architecture.md"])
 
     def test_local(self):

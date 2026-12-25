@@ -99,6 +99,7 @@ sets! {
 ///
 /// Its bounds, like [`ByteArray`]'s, let a generic caller rely on the auto
 /// traits every key and signature has.
+// aeneas-lint: allow(unwind-safe-supertrait, reason = "translated only as a parameter, never at a concrete type")
 pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static {
     /// SHAKE256 rather than SHA-2.
     #[doc(hidden)]
