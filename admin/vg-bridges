@@ -21,7 +21,19 @@ def require(condition, message):
 
 
 def signature(text):
-    return re.sub(r"\s+", "", text).replace(",)", ")")
+    """`text` without spacing, and each `asm_call!(unsafe extern "abi" f(..))`
+    as the `f(..)` it makes, so a check reads a routine's arguments the same
+    either way. `rind/src/low/abi_inventory.rs` checks which calls are wrapped."""
+    text = re.sub(r"\s+", "", text).replace(",)", ")")
+    out, at = [], 0
+    for call in re.finditer(r'asm_call!\(unsafeextern"(?:sysv64|C)"', text):
+        depth, end = 1, call.end()
+        while depth:
+            depth += {"(": 1, ")": -1}.get(text[end], 0)
+            end += 1
+        out += [text[at:call.start()], re.sub(r"^\(([\w:]+)\)(?=\()", r"\1", text[call.end():end - 1])]
+        at = end
+    return "".join(out) + text[at:]
 
 
 def contracts(lines):
@@ -83,8 +95,8 @@ def pbkdf2_linkage(rows):
         type Routine = unsafe extern "C" fn(*const u8, usize, *const u8, usize, u32, *mut u8, usize);
         let (routine, hash_len): (Routine, usize) = match self.0 {""" + dispatch + """};
         assert!(hash_len.checked_mul(u32::MAX as usize).is_none_or(|most| out.len() <= most));
-        unsafe { asm_call!(unsafe extern "C" routine(password.as_ptr(), password.len(), salt.as_ptr(), salt.len(),
-                         iterations.get(), out.as_mut_ptr(), out.len())) }
+        unsafe { routine(password.as_ptr(), password.len(), salt.as_ptr(), salt.len(), iterations.get(),
+                         out.as_mut_ptr(), out.len()) }
         }}"""), "PBKDF2 dispatch, arguments or length guard changed")
     return f"""
 section
@@ -1545,7 +1557,7 @@ def vgLimbBytes (a : Std.Array U64 4#usize) : List VG.Byte :=
             short = ("vexExchange" if method == "x25519" else "vexVerify") if vex else sym
             name = "avx_ifma_" + method if vex else "vg_" + ("x25519_exchange" if method == "x25519" else method)
             row = rows["x86_64", short]
-            call = f'asm_call!(unsafeextern"sysv64"({module}::{sym}::{sym})({args},scratch.as_mut_ptr()))'
+            call = f"{module}::{sym}::{sym}({args},scratch.as_mut_ptr())"
             body = rust.split(f"fn{method}(", 1)[1].split("{", 1)[1].split("}", 1)[0]
             require(body.endswith(call) and rust.count(call) == 1, f"wrong call to {short}")
             if method == "ed25519_sign":
@@ -2150,7 +2162,6 @@ def check_arguments(model, arch, rust, calls):
 
     x86 = arch == "x86_64"
     if model == "VgMlKem":
-        call = f'asm_call!(unsafeextern"{"sysv64" if x86 else "C"}"('
         scratch = "scratch" if x86 else "scratch.0"
         once(f"let(k,c,s)=(&mut key,&mut ct,{scratch}.as_mut_ptr());")
         if x86:
@@ -2169,7 +2180,7 @@ def check_arguments(model, arch, rust, calls):
                     arm = f"Width::{width.capitalize()}(_)" if width.startswith("avx") else "Width::Base"
                 hash = "Some(h)" if cached else "None"
                 pattern = f"({arm},{hash})=>" if x86 else f"{hash}=>"
-                require(re.search(re.escape(pattern) + r"\{?" + re.escape(f"{call}{sym}::"), text),
+                require(re.search(re.escape(pattern) + r"\{?" + re.escape(sym + "::"), text),
                         f"wrong dispatch for {sym}")
             elif "check_ek" in sym:
                 args = "ek"
@@ -2177,14 +2188,13 @@ def check_arguments(model, arch, rust, calls):
                 args = "seed,&mut ek,&mut dk,scratch.as_mut_ptr()"
             else:
                 args = "dk,ct,&mut key,scratch.as_mut_ptr()"
-            module = "" if "encaps" in sym else "vg::"
-            once(f"{call}{module}{sym}::{sym})({args}))")
+            once(f"{sym}::{sym}({args})")
         if x86:
             once("(ok==1).then_some(dk)")
             once("(ok==1).then_some(key)")
             once("ok==1}")
         else:
-            once("vg_mlkem768_check_ek)(ek))==1}")
+            once("vg_mlkem768_check_ek(ek)==1}")
     elif model in ("VgP256", "VgP384"):
         once("ok==1}")
         if model == "VgP256":
@@ -2200,8 +2210,7 @@ def check_arguments(model, arch, rust, calls):
         for sym in calls:
             bits = sym.split("_")[2].removeprefix("sha")
             once(f"fn init{bits}(_: HaveFp16ForVgHmac, inner: &mut State, outer: &mut State, key: &[u8]) {{ unsafe {{"
-                 f'asm_call!(unsafe extern "sysv64" {sym}(ptr::from_mut(inner).cast(), ptr::from_mut(outer).cast(), '
-                 "key.as_ptr(), key.len()));}}")
+                 f"{sym}(ptr::from_mut(inner).cast(), ptr::from_mut(outer).cast(), key.as_ptr(), key.len());}}}}")
         once("type State = [[u64; 8]; 3];")
     elif model == "VgAesCtr":
         once("vg_aes_ctr_vaes(schedule,rounds,&mut ctr,run.as_mut_ptr(),run.len(),scratch.as_mut_ptr())")
@@ -2243,10 +2252,10 @@ def check_arguments(model, arch, rust, calls):
         once("public_vg(out.as_mut_ptr(),k,pre.as_ptr(),pre.len(),e.as_ptr(),e.len(),x.as_ptr(),k,"
              "scratch.as_mut_ptr(),scratch.len())")
         once("let f=match self.takes_512(token){true=>crt_vg512,false=>crt_vg,};")
-        once("(f)(out.as_mut_ptr(),k,n_bytes.as_ptr(),k,x.as_ptr(),k,p.as_ptr(),p_len,q.as_ptr(),p_len,"
+        once("f(out.as_mut_ptr(),k,n_bytes.as_ptr(),k,x.as_ptr(),k,p.as_ptr(),p_len,q.as_ptr(),p_len,"
              "dp.as_ptr(),p_len,dq.as_ptr(),p_len,qinv.as_ptr(),p_len,scratch.as_mut_ptr(),scratch.len(),"
              "pre.as_ptr(),pre.len())")
-        once("(vg::vg_rsa_public_precompute_adx::vg_rsa_public_precompute_adx)(pre.as_mut_ptr(),pre.len(),"
+        once("vg::vg_rsa_public_precompute_adx::vg_rsa_public_precompute_adx(pre.as_mut_ptr(),pre.len(),"
              "n.as_ptr(),k,scratch.as_mut_ptr().cast::<u64>(),8*w+48)")
 
 
