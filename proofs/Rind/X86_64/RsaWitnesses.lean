@@ -239,8 +239,8 @@ private def fixture (pub : mid.rsa_pub.RsaPublicKey) (len wide bits : Usize) (p 
     p_bits := bits
     q_bits := bits
 -- BEGIN x86_64
-    ifma := ⟨0#usize, Array.repeat 192#usize 0#u64,
-      Array.repeat 32#usize 0#u64, Array.repeat 32#usize 0#u64⟩
+    ifma := ⟨0#usize, Array.repeat 192#usize 0#u64, Array.repeat 512#usize 0#u8,
+      Array.repeat 256#usize 0#u8, Array.repeat 256#usize 0#u8⟩
 -- END x86_64
   }
 
