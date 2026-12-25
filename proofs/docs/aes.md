@@ -162,6 +162,16 @@ unwraps with, against FIPS 197's equivalent inverse cipher, which
   decryption schedule, as `Rind/Aarch64/VpaesSetKey.lean` proves.
 - `aes_decrypt` proves that each backend computes `EqInvCipher`.
 
+On x86_64 with AES-NI, the nine programs that encrypt or decrypt one block, or
+invert a key schedule, are rind's own assembly. `Rind/X86_64/AesNi.lean` proves
+their results and constant time on the unaudited RindIsa model, and
+`AesNiBridge.lean` carries them to Rust by the rule `sysv_x86_64_call.aesni`.
+verified-garbage's `vg_aes_expand_key_scratch_aesni` expands every key size.
+`Rind/X86_64/AesKeySchedule.lean` restates its theorem through
+`sysv_x86_64_call.vgaeskey`. That routine is internal to verified-garbage, so
+its Rust declaration has no parameters, and `admin/vg-bridges` checks rind's
+typed call to it instead.
+
 On AArch64 with the crypto extension, `Rind/Aarch64/AesBlock.lean`
 proves the six single-block programs store the round fold used by
 `AesKey.lean` and the three in-place inverse schedule programs write
