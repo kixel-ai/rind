@@ -36,6 +36,7 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/nix
+      - uses: ./.github/actions/slot-mbx
 
       - name: Miri tests
         run: nix develop .#miri --command sh/miri.sh ${{ matrix.target }}

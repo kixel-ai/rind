@@ -201,7 +201,7 @@ establishes, and what it does not:
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
   replayed on every tier and against the portable backend. Coverage does
   not measure what fuzzing reaches.
-  [OSS-Fuzz](/quest/m2/confidence/oss-fuzz.md) is not running yet.
+  [OSS-Fuzz](https://github.com/google/oss-fuzz/pull/16607) is not running yet.
 - **Lean spec fuzzing** runs the compiled specs and rind on the same
   generated cases, independently of assembly that rind shares with
   aws-lc-rs. A disagreement can expose a bug in either implementation.

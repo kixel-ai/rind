@@ -129,7 +129,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | aarch64 | crypto extension, SHA-512 and SHA-3 instructions, and SVE2 where the CPU has it (Graviton 3, Apple M; Cobalt 100 with SVE2) | `build.yml` on the arm64 runners | the arm64 runner | `admin/ct-qemu`: AES inverse key setup, eight-way AES-GCM, HMAC and PBKDF2 over SHA-384 and SHA-512, SHA3's Keccak kernels, ML-KEM, and verified-garbage's SVE2 ChaCha20 and its SVE2 and NEON ChaCha20-Poly1305; ctgrind for the rest, as the next row |
 | aarch64 | crypto extension without SHA-3 or SVE2 (Graviton 2, Raspberry Pi 5) | denied | denied | ctgrind on the arm64 runner, which valgrind hides SHA3 and SVE2 from |
 | aarch64 | no crypto extension (Raspberry Pi 4) | denied | denied | ctgrind: denied (`aarch64-portable`); `admin/ct-binsec`: denied |
-| armv7 | crypto extension (most 32-bit Android) | `just armv7`: natively on an aarch64 host whose AArch32 has the extension, such as `build.yml`'s arm64 runner, else qemu `max` | the arm64 runner: natively where its CPU's AArch32 has the extension, else qemu `max` | `admin/ct-qemu`: AES, AES-CBC, AES-KW, AES-GCM, HMAC |
+| armv7 | crypto extension (most 32-bit Android) | `just armv7`: natively on an aarch64 host whose AArch32 has the extension, such as most of GitHub's arm64 runners, else qemu `max`, as `build.yml` on main | the arm64 runner: natively where its CPU's AArch32 has the extension, else qemu `max` | `admin/ct-qemu`: AES, AES-CBC, AES-KW, AES-GCM, HMAC |
 | armv7 | NEON without the crypto extension | `just armv7`: qemu Cortex-A15 | denied | ctgrind on the arm64 runner, which valgrind hides the crypto extension from |
 | armv7 | no NEON | `just armv7`: denied, natively on an aarch64 host that runs AArch32 code, else on qemu Cortex-A15 | denied | ctgrind: denied (`no-neon`) |
 | portable | forced on x86_64 (`--cfg rind_portable`) | `just portable`: clippy and release vectors and differential tests | `fuzz.yml`'s `fuzz-portable` job: every target, from the x86_64 corpus and a corpus of its own | ctgrind: the `portable` job forces this backend, in release and debug builds; the schedule skips the 32-bit limbs' debug row, which a dispatch naming it runs |
@@ -139,6 +139,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | portable | PowerPC Linux (32-bit and 64-bit) | none: `admin/ct-vartime` builds it nightly | as above | none: s390x covers big-endian, and [platforms](docs/platforms.md) lists curve25519-dalek's branches on 32-bit |
 | portable | LoongArch64 Linux | none: `admin/ct-vartime` builds it nightly | as above | `admin/ct-qemu` under qemu-loongarch64 (`loongarch64-qemu`), since valgrind has no LoongArch port: the `ct_qemu` tests the rows below name for loongarch64 |
 | portable | ARMv5TE (Android) and ARMv6 Linux | `build.yml`'s `android (arm-linux-androideabi)` job for ARMv5TE, unit tests only for ARMv6 | as above | ctgrind's unit suite on hard-float ARMv6 on the arm64 runner (`armv6`), forced x86_64 portable build for ARMv5TE |
+| portable | ARMv6-M without an OS (`thumbv6m-none-eabi`) | none: `just ci` builds it | as above | ctgrind: the cases `rind-tests/thumbv6m` names, under ARM's memcheck on qemu-arm (`thumbv6m`) |
 | portable | wasm32-wasip2 and wasm32-unknown-unknown | `just wasm`: release vectors, and rind-rustls's and rind-ring's tests, under wasmtime, then the adapters' tests on the browser's target in Node, in the nightly `build.yml`; no differential tests, since aws-lc does not build for wasm, and `just portable` runs the same Rust against it | as above | unchecked: a wasm engine compiles rind again, and its JIT may turn a select into a branch |
 
 ## Vector suites
@@ -1220,10 +1221,12 @@ routines loop over an operand's bits.
 Its `thumbv6m-none-eabi+kernels` row reads every conditional branch in rind's
 ciphers, hashes, and arithmetic there, taking all they are passed or load as
 secret, and fails on one `admin/ct-vartime.toml` does not list as public.
-That target has no run of ctgrind or the trace checks, so nothing repeats a
-check of the code around those, or of any address computed from a secret
-([docs/platforms.md](docs/platforms.md) says what was
-checked once).
+`sh/subshell.sh ctgrind-thumbv6m -- admin/ctgrind thumbv6m`, a job of the
+weekly `ctgrind` workflow, checks whole operations there, addresses and
+`memcmp` included: `rind-tests/thumbv6m` runs cases of the unit and
+`ct_qemu` tests, built for that target, under ARM's memcheck on qemu-arm.
+Each of its `planted_leak_...` tests fails unless memcheck reports it
+([docs/platforms.md](docs/platforms.md) says what it leaves out).
 Its `+mul16` and `+branch` rows scan the 26-bit Poly1305
 (`--cfg rind_poly1305_32`): where build.rs builds its products from 16-bit
 halves, on ARMv5TE and `thumbv6m`, for a long multiply, a
@@ -1386,9 +1389,9 @@ verdicts in `benchmarks/lean-proofs.json`.
 The weekly `nanoda` workflow runs `nix develop .#prove --command admin/prove external-kernels`.
 It builds the pinned fork on demand (or uses `RIND_NANODA_BIN`) and checks
 Rind roots outside the VG registration audits and their importers.
-Dependencies of those roots are checked too. It builds con-leche with
-the same Lean toolchain and requires verified acceptance of each export
-that uses only standard Lean axioms. This job alerts on failure
+Dependencies of those roots are checked too. It takes con-leche, built with
+the same Lean toolchain, from `nix build .#con-leche` and requires verified
+acceptance of each export that uses only standard Lean axioms. This job alerts on failure
 and does not gate releases.
 
 ## Lean spec fuzzing
@@ -1461,13 +1464,21 @@ dispatch records a verdict or promotes anything. A scheduled suite's artifacts
 belong to its caller's run, whose jobs are named `<suite> / <job>`.
 
 On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`,
-`check`, `miri`, `x86-cpu`, `build` (wasm, qemu and portable) and `fuzz` (SDE
-replay) use the `public-async` runners with Nix preinstalled, except `prove`'s
-`bytes`, `keys` and HOL Light jobs, which need no x86 CPU and use azure-arm's
-`public-async-arm64` runners ([measured](#proofs-on-public-async-arm64)). The
-nightly batch starts all of its suites at once, so these queue behind each
-other. Branch and fork dispatches use GitHub-hosted runners, as do the ARM jobs,
-`prove`'s selector, and all of `coverage` and `lints`
+`check`, `miri`, `x86-cpu`, `sanitizers`, `build` (stable glibc, wasm, qemu and
+portable) and `fuzz` (SDE replay) use the `public-async` runners with Nix
+preinstalled, except `prove`'s `bytes`, `keys` and HOL Light jobs, which need no
+x86 CPU and use azure-arm's `public-async-arm64` runners
+([measured](#proofs-on-public-async-arm64)). So do `nanoda`, `prove`'s aarch64
+`vg` row, `build`'s aarch64 glibc and `armv7` jobs and `lints`' aarch64 clippy.
+Those of `build`, `sanitizers` and `miri` build through the slot's own mbx store
+(`.github/actions/slot-mbx`). `build`'s hosted Windows, macOS and nightly rows
+use Kixel Quest's shared mbx cache. Only `main`'s scheduled nightly writes to it,
+from the Windows and macOS rows, which
+[compiled cold](https://github.com/kixel-ai/rind/actions/runs/51795579557)
+before it did.
+The nightly batch starts all of its suites at once, so these queue behind each
+other. Branch and fork dispatches use GitHub-hosted runners, as do the other ARM
+jobs, `prove`'s selector, and all of `coverage` and `lints`' powerset
 ([why](#coverage-and-lints-back-on-hosted-runners)).
 
 `check` runs `quest test --tier nightly --all`. It selects every task through
@@ -1599,7 +1610,11 @@ the Dec 20 UTC scheduled runs on `main` passed on Azure:
 
 Check reached the nightly tasks, and the full CPU rows passed the spec tests
 under SDE. Keep the existing limits. They cover the slower reference runs
-above, including 60m13s for Diamond Rapids. On `public-async`, Check uses
+above, including 60m13s for Diamond Rapids. `x86-cpu` has since dropped Diamond
+Rapids and packed the other rows into five jobs, four balanced by the model
+times above and one for all the signing, so its limit is now 300 minutes: on
+hosted runners without AVX-512, one four-model job [took
+147](https://github.com/kixel-ai/rind/actions/runs/51755313554). On `public-async`, Check uses
 Quest's remote task cache and the preinstalled Nix store. The [hosted Check baseline](https://github.com/kixel-ai/rind/actions/runs/49743361057)
 used `mbx`.
 
@@ -1643,6 +1658,17 @@ with `RIND_PROVE_HOL_JOBS=8`, the runners' own count:
 A result's key hashes the dev shell, so an aarch64 runner's differs from an
 x86_64 one's: `keys` runs where the HOL Light jobs do, and a branch's hosted
 `bytes` prints every statement rather than reuse main's.
+
+On Dec 25, 2026, `nanoda`, `build`'s aarch64 glibc and `armv7` jobs and
+`lints`' aarch64 clippy followed. The commands of the last three passed on
+azure-arm that day, run by hand outside the runners with a warm mbx store and
+`CARGO_BUILD_JOBS=16`. Its CPU has no AArch32, so qemu ran every armv7 tier:
+
+| Job | Wall time | Limit (min) |
+| --- | ---: | ---: |
+| build, aarch64 glibc | 5m16s | 75 |
+| build, armv7 | 28m58s | 60 |
+| lints, aarch64 clippy | 41s | 12 |
 
 ### public-async canary
 
@@ -1822,7 +1848,7 @@ lands a release PR ([kixel-ai/rind#2198](https://github.com/kixel-ai/rind/pull/2
 and moved scheduled Lean from daily to weekly on Sunday (`0 18 * * 0`) while
 capping local proof memory, workers, and per-user cross-checkout Lean concurrency so
 runaway local proofs cannot starve sibling builds on shared hosts.
-[Per-module replay verdicts](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md)
+[Per-module replay verdicts](https://github.com/kixel-ai/rind/pull/2300)
 were to remove most of each miss.
 
 On 2026-12-22 the maintainer brought daily Lean back, since PRs now recheck
@@ -1850,6 +1876,26 @@ that misses the whole key still builds every proof, audits every module's axioms
 and compiled files, checks every LRAT certificate, and compares every verdict
 with `benchmarks/lean-proofs.json`. Sunday's `full` run reads no verdict and
 replays every module.
+
+The first such night to finish,
+[Dec 24](https://github.com/kixel-ai/rind/actions/runs/51653317889),
+spent 97 minutes building 4,864 modules, though the slot had kept its Lake
+cache: the toolchain directory dates from Dec 14, its 36 GB still held the
+mappings Dec 14 to 20 wrote, and all of Mathlib and Aeneas came from it. Main had
+changed the modules instead. Since the last builds there, Dec 17's and Dec 21's
+failed one, 1,608 of them had changed themselves and 2,441 more imported
+one that had. 758 were translations or Kraken's, whose pin had moved, and all
+but two of the other 57 import one. The edit to
+`VerifiedGarbage.Proof.Framework.GetElem` alone reached 2,842.
+A night after such an edit builds that long wherever the cache is, and the next
+one is warm again.
+
+That run also translated everything twice, in 11 minutes for its key and
+again for the check, and cloned Lake's 11 repositories. A miss now checks what
+its key translated (`admin/prove lean --reuse-key`), a nightly or a branch
+dispatch reads `artifacts.kixel.quest`'s translations without writing any, and
+the slot keeps the clones. `full` and `strict` runs translate from source: what
+a run reads from there stays out of the slot's own translations.
 
 From the slot restart to 12:28, while E and F overlapped,
 `ci-slot-kx-async.service` peaked at 63.8 GiB against `async.slice`'s 64 GiB

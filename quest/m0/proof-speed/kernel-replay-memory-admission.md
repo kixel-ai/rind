@@ -21,11 +21,6 @@ Updated 2026-12-22 ([maintainer](https://github.com/kixel-ai/rind/pull/2374#issu
 
 - linux - measures in a Linux cgroup v2 scope on `azure-x64`
 
-## Closes
-
-- [#1985](https://github.com/kixel-ai/rind/issues/1985)
-- [#2270](https://github.com/kixel-ai/rind/issues/2270)
-
 ## Related
 
 - [Proof checks run fast on pushes and dev, with strict full verification on release gates](/quest/m0/proof-speed/README.md) - overarching proof speedup epic

@@ -1,0 +1,42 @@
+# [L] Monomorphic typed ECDSA API with compile-time digest hash matching
+
+## Goal
+
+Replace `rind::ecdsa`'s dynamic `&'static SigningAlgorithm` / `&'static VerificationAlgorithm` descriptors with monomorphic generic types parameterized by sealed scheme markers, making digest-hash mismatches uncompilable and linking only the named curve's code automatically:
+
+- Define sealed `ecdsa::Scheme` (with associated `type Hash: digest::Algorithm`, curve, and encoding) implemented for uninhabited scheme markers (e.g. `P256Sha256Asn1`, `P256Sha256Fixed`, `P384Sha384Asn1`, `P384Sha384Fixed`, `P521Sha512Asn1`, `P521Sha512Fixed`, and the remaining curve/hash/encoding combinations `rind::ecdsa` exposes today).
+- Parameterize `ecdsa::PublicKey<S: Scheme>` and `ecdsa::KeyPair<S: Scheme>` over `S`, storing the concrete curve key directly without dynamic `Ops` function pointers or enum bloat.
+- Type `PublicKey::<S>::verify_digest(&self, digest: &digest::Digest<S::Hash>, signature: &[u8]) -> Result<(), Error>` and `KeyPair::<S>::sign_digest(&self, digest: &digest::Digest<S::Hash>) -> Result<Signature, Error>` over `S::Hash` so passing a digest from a mismatched hash algorithm is a compile-time error instead of a runtime `Error::Unsupported`.
+- Update `rind::KeyPair` (`rind/src/high/signature/any.rs`) to hold concrete `ecdsa::KeyPair<P256Sha256Asn1>` / `P384Sha384Asn1` / `P521Sha512Asn1` variants (or preserve multi-hash signing where adapters need it via concrete helpers without dynamic `Ops`).
+
+All workspace callers, adapters, tests, benchmarks, `docs/migrating/guide.md`, and ECDSA Lean proofs pass.
+
+Non-goals: keeping `&'static SigningAlgorithm` / `&'static VerificationAlgorithm` alongside `KeyPair<S>` / `PublicKey<S>` (one way to do each job per `AGENTS.md`), or changing `ed25519` / `ml_dsa` / `rsa`.
+
+## Plan
+
+Decided 2026-12-25 (maintainer, `/quest-plan`): ✅ monomorphize `rind::ecdsa` so `verify_digest`/`sign_digest` bind `Digest<S::Hash>` at compile time (rejected: keeping `ecdsa` on `&'static Algorithm` with runtime hash matching).
+
+1. **Monomorphic `ecdsa` trait and marker design (Aeneas-clean):**
+   - Define sealed `ecdsa::Scheme` with `type Hash: digest::Algorithm` and hidden concrete curve key/signing ops, following [PR #2699](https://github.com/kixel-ai/rind/pull/2699)'s Aeneas pattern (no `UnwindSafe`/`RefUnwindSafe` supertraits on the sealed trait; explicit impls + compile-time `const` assertions on `PublicKey<S>` and `KeyPair<S>`).
+   - Keep `KeyPair<S>` wiping its whole value on drop (`low::zeroise_value`, `ZeroizeOnDrop` in `rind/src/zeroize_on_drop.rs`, verified by `rind-tests/tests/zeroing.rs`).
+   - Delete `check_digest` and the runtime `Error::Unsupported` mismatch branch from `verify_digest` and `sign_digest`.
+2. **Update workspace callers and adapters:**
+   - Update `rind/src/high/signature/any.rs`, `rind-rustls/src/{sign.rs, verify.rs}`, `rind-ring/src/signature.rs`, `rind-aws-lc-rs/src/signature.rs`, `rind-rcgen`, `rind-dimpl`, `rind-str0m`, `rind-jsonwebtoken`, `rind-bench`, `fuzz`, `rind-tests`, and `docs/migrating/guide.md`.
+   - Confirm dead-code stripping: a binary using only `P256Sha256Asn1` links neither P-384 nor P-521 code.
+3. **Proofs & validation:**
+   - Re-extract with Aeneas and update ECDSA Lean proofs (`P256Ecdsa`, `P384Ecdsa`, `P521Ecdsa`, `EcdsaPublicKey`, `AnyKey`, retiring any remaining `EcdsaDispatch` shims) across x86_64, aarch64, armv7, and portable.
+   - Verify with `just prove lean --changed`, `admin/ctgrind`, `rind-tests/tests/zeroing.rs`, paired `swole` benchmarks, and `just ci`.
+   - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
+
+## Hosts
+
+- linux - Lean proof checking and Aeneas extraction run on Linux (`azure-x64` or `azure-arm`)
+
+## Required
+
+- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - introduces typed `digest::Digest<H>` and `digest::Algorithm` markers that `ecdsa::Scheme::Hash` binds to
+
+## Related
+
+- [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - m1 internal dispatch retirement ahead of this m4 breaking API cleanup

@@ -24,6 +24,6 @@ Decided 2026-12-25 (maintainer, `/quest-import`): ✅ allow `@kixelated` to read
 
 ## Related
 
-- [Wire published P-256 and X25519 HPKE rows onto HACL*-grounded theorems](/quest/m1/foundations/hpke-hacl.md) - owns `Closes #2609` and wires published P-256/X25519 HPKE rows onto HACL*'s `Spec.Agile.HPKE`
+- [Wire published P-256 and X25519 HPKE rows onto HACL*-grounded theorems](/quest/m1/foundations/hpke-hacl.md) - wires published P-256/X25519 HPKE rows onto HACL*'s `Spec.Agile.HPKE`
 - [Maintainer signs X-Wing's spec](/quest/m2/tcb/spec-grounding/xwing.md) - same `tiny-spec` signing pattern
 - [Maintainer reviews and hash-pins the remaining foundations wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - signs the other tiny specs
