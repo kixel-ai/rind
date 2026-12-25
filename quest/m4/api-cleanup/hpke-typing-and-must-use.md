@@ -37,4 +37,3 @@ Decided 2026-12-25 (maintainer, `/quest-plan`): ✅ keep `hpke` runtime-negotiat
 
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - adds `#[must_use]` on `aead::Tag`/`gcm::Tag`/`Sealer::finish` and `InOut` checks on `aead::*::seal_in_place_append_tag`
 - [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - adds `#[must_use]` on `digest::Digest<H>` and `hmac::Tag<H>`
-- [Take &PublicKey in agreement::PrivateKey::agree and cache the parsed point](/quest/m4/api-cleanup/agreement-agree-public-key.md) - sibling typed-wire-input cleanup in `agreement`
