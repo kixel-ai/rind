@@ -129,7 +129,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | aarch64 | crypto extension, SHA-512 and SHA-3 instructions, and SVE2 where the CPU has it (Graviton 3, Apple M; Cobalt 100 with SVE2) | `build.yml` on the arm64 runners | the arm64 runner | `admin/ct-qemu`: AES inverse key setup, eight-way AES-GCM, HMAC and PBKDF2 over SHA-384 and SHA-512, SHA3's Keccak kernels, ML-KEM, and verified-garbage's SVE2 ChaCha20 and its SVE2 and NEON ChaCha20-Poly1305; ctgrind for the rest, as the next row |
 | aarch64 | crypto extension without SHA-3 or SVE2 (Graviton 2, Raspberry Pi 5) | denied | denied | ctgrind on the arm64 runner, which valgrind hides SHA3 and SVE2 from |
 | aarch64 | no crypto extension (Raspberry Pi 4) | denied | denied | ctgrind: denied (`aarch64-portable`); `admin/ct-binsec`: denied |
-| armv7 | crypto extension (most 32-bit Android) | `just armv7`: natively on an aarch64 host whose AArch32 has the extension, such as `build.yml`'s arm64 runner, else qemu `max` | the arm64 runner: natively where its CPU's AArch32 has the extension, else qemu `max` | `admin/ct-qemu`: AES, AES-CBC, AES-KW, AES-GCM, HMAC |
+| armv7 | crypto extension (most 32-bit Android) | `just armv7`: natively on an aarch64 host whose AArch32 has the extension, such as most of GitHub's arm64 runners, else qemu `max`, as `build.yml` on main | the arm64 runner: natively where its CPU's AArch32 has the extension, else qemu `max` | `admin/ct-qemu`: AES, AES-CBC, AES-KW, AES-GCM, HMAC |
 | armv7 | NEON without the crypto extension | `just armv7`: qemu Cortex-A15 | denied | ctgrind on the arm64 runner, which valgrind hides the crypto extension from |
 | armv7 | no NEON | `just armv7`: denied, natively on an aarch64 host that runs AArch32 code, else on qemu Cortex-A15 | denied | ctgrind: denied (`no-neon`) |
 | portable | forced on x86_64 (`--cfg rind_portable`) | `just portable`: clippy and release vectors and differential tests | `fuzz.yml`'s `fuzz-portable` job: every target, from the x86_64 corpus and a corpus of its own | ctgrind: the `portable` job forces this backend, in release and debug builds; the schedule skips the 32-bit limbs' debug row, which a dispatch naming it runs |
@@ -1467,10 +1467,11 @@ On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`,
 `check`, `miri`, `x86-cpu`, `build` (wasm, qemu and portable) and `fuzz` (SDE
 replay) use the `public-async` runners with Nix preinstalled, except `prove`'s
 `bytes`, `keys` and HOL Light jobs, which need no x86 CPU and use azure-arm's
-`public-async-arm64` runners ([measured](#proofs-on-public-async-arm64)). The
-nightly batch starts all of its suites at once, so these queue behind each
-other. Branch and fork dispatches use GitHub-hosted runners, as do the ARM jobs,
-`prove`'s selector, and all of `coverage` and `lints`
+`public-async-arm64` runners ([measured](#proofs-on-public-async-arm64)). So do
+`nanoda`, `build`'s aarch64 glibc and `armv7` jobs and `lints`' aarch64 clippy.
+The nightly batch starts all of its suites at once, so these queue behind each
+other. Branch and fork dispatches use GitHub-hosted runners, as do the other ARM
+jobs, `prove`'s selector, and all of `coverage` and `lints`' powerset
 ([why](#coverage-and-lints-back-on-hosted-runners)).
 
 `check` runs `quest test --tier nightly --all`. It selects every task through
@@ -1650,6 +1651,17 @@ with `RIND_PROVE_HOL_JOBS=8`, the runners' own count:
 A result's key hashes the dev shell, so an aarch64 runner's differs from an
 x86_64 one's: `keys` runs where the HOL Light jobs do, and a branch's hosted
 `bytes` prints every statement rather than reuse main's.
+
+On Dec 25, 2026, `nanoda`, `build`'s aarch64 glibc and `armv7` jobs and
+`lints`' aarch64 clippy followed. The commands of the last three passed on
+azure-arm that day, run by hand outside the runners with a warm mbx store and
+`CARGO_BUILD_JOBS=16`. Its CPU has no AArch32, so qemu ran every armv7 tier:
+
+| Job | Wall time | Limit (min) |
+| --- | ---: | ---: |
+| build, aarch64 glibc | 5m16s | 75 |
+| build, armv7 | 28m58s | 60 |
+| lints, aarch64 clippy | 41s | 12 |
 
 ### public-async canary
 
