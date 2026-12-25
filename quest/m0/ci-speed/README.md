@@ -8,7 +8,7 @@ Non-goals: duplicating `quest/m0/ci-diet/*`, `quest/m0/proof-speed/*`, or [relea
 
 ## Plan
 
-Most quests in this group are independent and can land in parallel, with two ordering guards: `async-runners-and-mbx-for-builds` requires `gate-push-prove-and-release` so nightly `build`/`sanitizers` jobs do not queue behind non-release `prove.yml` pushes on `public-async`, and `route-arm64-and-nanoda-to-async` waits on [kixel-ai/dotfiles#1443](https://github.com/kixel-ai/dotfiles/issues/1443) for the runner-group allowlists.
+Most quests in this group are independent and can land in parallel, with one ordering guard: `route-arm64-and-nanoda-to-async` waits on [kixel-ai/dotfiles#1443](https://github.com/kixel-ai/dotfiles/issues/1443) for the runner-group allowlists.
 
 ## Related
 

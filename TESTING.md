@@ -1450,8 +1450,9 @@ ESP32-S3 Poly1305 check, `spec-fuzz` and the full `prove` (18:00 UTC) on Sunday
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue. Its
 six-hour portable jobs can overlap `bench`, which starts five hours later.
-`nanoda` (Sunday), `nix-cache` and OpenSSF `Scorecard` (Monday, and whenever
-branch protection changes) keep workflows and crons of their own.
+`nanoda` (Sunday), `nix-cache`, OpenSSF `Scorecard` (Monday, and whenever
+branch protection changes) and `release-pr`, which refreshes the release PR
+daily, keep workflows and crons of their own.
 
 Each suite is a workflow that these two call, and that runs on demand with
 `gh workflow run <name> --ref <branch>`. `gh workflow run nightly.yml -f
@@ -1483,12 +1484,10 @@ modules that changed or import, even indirectly, one that did
 mode and dispatches run everything, always with strict `admin/prove lean`,
 including fresh kernel replay and the compiled axiom audit. `strict`, for a
 release candidate, also runs everything but skips a check that passed on `main`
-with the same inputs. `prove` also runs in `push` mode on each push to `main`
-that reaches it, but without Lean unless the push lands a release PR
-([Strict Lean](#strict-lean)). Each of those jobs runs for one push at a time,
-and a newer push replaces the one waiting, unless that one lands a release PR. A
-release waits for that push's run, or a dispatch on its inputs, to pass with its
-`lean` job.
+with the same inputs. `prove` also runs in `push` mode on a push to `main` that
+lands a release PR, and checks no other push, so a mistake that a PR's own
+checks miss can sit on `main` until the next night. A release waits for that
+push's run, or a dispatch on its inputs, to pass with its `lean` job.
 
 A dispatched `bench` measures every bench target unless
 `-f benches='aes_gcm sha2'` names the ones to measure, and each CPU-tier row
