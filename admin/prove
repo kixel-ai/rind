@@ -6872,7 +6872,7 @@ sed -i -E '
     s/ \(h[ibc] : CurveIfma(Ladder)? o\)//g
     s/ \(o := o\)//g
     s/ h h3 (hb |hbase )?h[ic] / h h3 /g
-    s/ hvg hc input/ hvg input/
+    s/ hc input/ input/
     s/(_spec h) h[ib] /\1 /g
     s/\(cpuX25519Base o\)/(rfcx25519 · 9)/g; s/cpuX25519 o/rfcx25519/g
 ' proofs/Rind/Portable/XWing{,Api}.lean
