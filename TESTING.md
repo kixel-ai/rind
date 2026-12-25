@@ -1870,6 +1870,26 @@ and compiled files, checks every LRAT certificate, and compares every verdict
 with `benchmarks/lean-proofs.json`. Sunday's `full` run reads no verdict and
 replays every module.
 
+The first such night to finish,
+[Dec 24](https://github.com/kixel-ai/rind/actions/runs/51653317889),
+spent 97 minutes building 4,864 modules, though the slot had kept its Lake
+cache: the toolchain directory dates from Dec 14, its 36 GB still held the
+mappings Dec 14 to 20 wrote, and all of Mathlib and Aeneas came from it. Main had
+changed the modules instead. Since the last builds there, Dec 17's and Dec 21's
+failed one, 1,608 of them had changed themselves and 2,441 more imported
+one that had. 758 were translations or Kraken's, whose pin had moved, and all
+but two of the other 57 import one. The edit to
+`VerifiedGarbage.Proof.Framework.GetElem` alone reached 2,842.
+A night after such an edit builds that long wherever the cache is, and the next
+one is warm again.
+
+That run also translated everything twice, in 11 minutes for its key and
+again for the check, and cloned Lake's 11 repositories. A miss now checks what
+its key translated (`admin/prove lean --reuse-key`), a nightly or a branch
+dispatch reads `artifacts.kixel.quest`'s translations without writing any, and
+the slot keeps the clones. `full` and `strict` runs translate from source: what
+a run reads from there stays out of the slot's own translations.
+
 From the slot restart to 12:28, while E and F overlapped,
 `ci-slot-kx-async.service` peaked at 63.8 GiB against `async.slice`'s 64 GiB
 MemoryHigh, with a 45.6 GiB zram swap peak. Full memory stall totalled 45 s,

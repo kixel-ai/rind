@@ -1,8 +1,5 @@
 module
 public import Rind.X86_64.Curves.Funs
-public import Rind.X86_64.P256Dispatch
-public import Rind.X86_64.P384Dispatch
-public import Rind.X86_64.P521Dispatch
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
 
@@ -122,22 +119,24 @@ impl PrivateKey {
     /// does, with its public key.
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let public = self.public.as_ref();
-        Pkcs8::encode::<MAX_CURVE_PKCS8_LEN>(|output| match &self.private {
-            Private::X25519(key) => key.to_pkcs8(public, output),
-            Private::P256(key) => key.to_pkcs8(public, output),
-            Private::P384(key) => key.to_pkcs8(public, output),
-            Private::P521(key) => key.to_pkcs8(public, output),
+        let mut output = [0; MAX_CURVE_PKCS8_LEN];
+        Pkcs8::encoded(match &self.private {
+            Private::X25519(key) => key.to_pkcs8(public, &mut output),
+            Private::P256(key) => key.to_pkcs8(public, &mut output),
+            Private::P384(key) => key.to_pkcs8(public, &mut output),
+            Private::P521(key) => key.to_pkcs8(public, &mut output),
         })
     }
 
     /// Encodes the private key as the scalar [`Self::from_scalar`] loads.
     pub fn to_scalar(&self) -> Scalar {
         let _entry = low::Entry::new_secret();
-        Scalar(Buffer::encode(|output| match &self.private {
-            Private::X25519(key) => key.to_scalar(output),
-            Private::P256(key) => key.to_scalar(output),
-            Private::P384(key) => key.to_scalar(output),
-            Private::P521(key) => key.to_scalar(output),
+        let mut output = [0; MAX_SCALAR_LEN];
+        Scalar(Buffer::encoded(match &self.private {
+            Private::X25519(key) => key.to_scalar(&mut output),
+            Private::P256(key) => key.to_scalar(&mut output),
+            Private::P384(key) => key.to_scalar(&mut output),
+            Private::P521(key) => key.to_scalar(&mut output),
         }))
     }
 }
@@ -221,8 +220,6 @@ The model departs from the Rust as follows, and adds no axiom:
   that the quote holds every `= Algorithm {` there. The separate HPKE setup
   translation models `parse_public` for `PublicKey::new` and `from_spki`.
   Agreement takes the peer's bytes directly.
-- P-256's `random` is `p256::PrivateKey::generate`, which
-  `Rind.X86_64.P256Dispatch` models by its draws.
 - `Ops<K::Key>` holds nothing, and `Keyed::agree` calls `K::agree` directly: `Ops`
   is private to `high::agreement`, whose only value of one is
   `Keyed::private_key`'s, of `K`'s own functions. `admin/prove` checks that
@@ -231,7 +228,6 @@ The model departs from the Rust as follows, and adds no axiom:
   left out: no theorem states what they return.
 - `ZeroableRef<T>` is its `T`: only the drop that wipes it leaves it `None`.
 - `?` is a `match`, since each error it passes on is already an `Error`.
-
 - Where X25519 is curve25519-dalek's, the functions that match on the curve
   take its `Agree` impl as the parameter `x25519`. The X25519 theorems give it
   the translation's impl. The NIST theorems hold whatever it is, so that what
@@ -285,21 +281,6 @@ def high.agreement.Keyed.agree {K Key : Type} (AgreeInst : high.agreement.Agree 
     Result (core.result.Result high.agreement.Secret error.Error) :=
   AgreeInst.agree self.key peer
 
-/-- P-256's `Agree` impl, with `random` the `p256::PrivateKey::generate` that
-`Rind.X86_64.P256Dispatch` names. -/
-def high.agreement.p256Agree : high.agreement.Agree high.curve.P256 mid.p256.PrivateKey :=
-  { high.curve.P256.Insts.RindHighAgreementAgreePrivateKey with random := mid.p256.PrivateKey.generate }
-
-/-- P-384's `Agree` impl, with `random` the `p384::PrivateKey::new_random` that
-`Rind.X86_64.P384Dispatch` models. -/
-def high.agreement.p384Agree : high.agreement.Agree high.curve.P384 mid.p384.PrivateKey :=
-  { high.curve.P384.Insts.RindHighAgreementAgreePrivateKey with random := mid.p384.PrivateKey.generate }
-
-/-- P-521's `Agree` impl, with `random` the `p521::PrivateKey::new_random` that
-`Rind.X86_64.P521Dispatch` models. -/
-def high.agreement.p521Agree : high.agreement.Agree high.curve.P521 mid.p521.PrivateKey :=
-  { high.curve.P521.Insts.RindHighAgreementAgreePrivateKey with random := mid.p521.PrivateKey.generate }
-
 -- armv7: /-- An impl of `Agree` for X25519. -/
 -- armv7: abbrev high.agreement.X25519Agree := high.agreement.Agree high.agreement.X25519Curve mid.x25519.PrivateKey
 
@@ -310,9 +291,9 @@ def high.agreement.Algorithm.generate (algorithm : high.agreement.Algorithm)
     Result (core.result.Result high.agreement.PrivateKey error.Error) :=
   match algorithm with
   | .X25519 => high.agreement.Keyed.generate high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey algorithm
-  | .ECDH_P256 => high.agreement.Keyed.generate high.agreement.p256Agree algorithm
-  | .ECDH_P384 => high.agreement.Keyed.generate high.agreement.p384Agree algorithm
-  | .ECDH_P521 => high.agreement.Keyed.generate high.agreement.p521Agree algorithm
+  | .ECDH_P256 => high.agreement.Keyed.generate high.curve.P256.Insts.RindHighAgreementAgreePrivateKey algorithm
+  | .ECDH_P384 => high.agreement.Keyed.generate high.curve.P384.Insts.RindHighAgreementAgreePrivateKey algorithm
+  | .ECDH_P521 => high.agreement.Keyed.generate high.curve.P521.Insts.RindHighAgreementAgreePrivateKey algorithm
 
 /-- An `Algorithm`'s `load`, given the static itself, as `PrivateKey`'s loaders
 pass it. -/
@@ -322,9 +303,9 @@ def high.agreement.Algorithm.load (algorithm : high.agreement.Algorithm) /- armv
   match algorithm with
   | .X25519 =>
     high.agreement.Keyed.load high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey algorithm source
-  | .ECDH_P256 => high.agreement.Keyed.load high.agreement.p256Agree algorithm source
-  | .ECDH_P384 => high.agreement.Keyed.load high.agreement.p384Agree algorithm source
-  | .ECDH_P521 => high.agreement.Keyed.load high.agreement.p521Agree algorithm source
+  | .ECDH_P256 => high.agreement.Keyed.load high.curve.P256.Insts.RindHighAgreementAgreePrivateKey algorithm source
+  | .ECDH_P384 => high.agreement.Keyed.load high.curve.P384.Insts.RindHighAgreementAgreePrivateKey algorithm source
+  | .ECDH_P521 => high.agreement.Keyed.load high.curve.P521.Insts.RindHighAgreementAgreePrivateKey algorithm source
 
 /-- The `X25519` static. -/
 def high.agreement.X25519 : high.agreement.Algorithm := .X25519

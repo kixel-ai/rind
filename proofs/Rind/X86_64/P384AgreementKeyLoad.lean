@@ -119,7 +119,7 @@ theorem load_sec1_spec (h : Runs) (hvg : RunsP384) (algorithm : high.agreement.A
 /-- A key `Keyed::private_key` keeps, from what `load` returned for `d`. -/
 theorem keyed_private_key_spec (k : mid.p384.PrivateKey) (pk : high.agreement.PublicKey) (d : Nat)
     (hk : AgreeLoaded (k, pk) d) :
-    high.agreement.Keyed.private_key high.agreement.p384Agree k pk ⦃ key => p384Key d key ⦄ := by
+    high.agreement.Keyed.private_key high.curve.P384.Insts.RindHighAgreementAgreePrivateKey k pk ⦃ key => p384Key d key ⦄ := by
   obtain ⟨hk, hpk⟩ := hk
   subst hk
   exact private_key_spec k pk hpk
@@ -137,7 +137,6 @@ theorem p384_from_pkcs8 /- armv7: {x25519 : high.agreement.X25519Agree} -/
         (rind.der.decodeSec1Pkcs8 rind.der.secp384r1Oid) der.val key ⦄ := by
   unfold high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P384 high.agreement.Algorithm.load
     high.agreement.Keyed.load
-  simp only [P384.p384Agree_load]
   step with P384.load_pkcs8_spec h hvg _ der as ⟨r, hr⟩
   rcases r with ⟨k, pk⟩ | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
@@ -159,7 +158,6 @@ theorem p384_from_sec1 /- armv7: {x25519 : high.agreement.X25519Agree} -/
         (rind.der.decodeSec1 rind.der.secp384r1Oid) der.val key ⦄ := by
   unfold high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P384 high.agreement.Algorithm.load
     high.agreement.Keyed.load
-  simp only [P384.p384Agree_load]
   step with P384.load_sec1_spec h hvg _ der as ⟨r, hr⟩
   rcases r with ⟨k, pk⟩ | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
