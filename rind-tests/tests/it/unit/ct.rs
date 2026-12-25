@@ -2,6 +2,9 @@
 
 //! Mark test inputs secret and release outputs for assertions under ctgrind.
 
+#[cfg(target_os = "none")]
+use alloc::boxed::Box;
+
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};
 

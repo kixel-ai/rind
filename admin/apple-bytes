@@ -5,6 +5,7 @@ row says it is not.
 
 Usage: admin/apple-bytes check [--no-build]
        admin/apple-bytes list
+       admin/apple-bytes rows
 
 `admin/prove bytes`, `admin/prove hol-light`, and `admin/vg-bytes` check that
 rind's Linux build holds the instructions each proof is about, and
@@ -635,10 +636,16 @@ def extract(arch, triple, kind, path, found):
     return {"insns": insns, "data": data, "relocs": relocs, "statics": statics, "entry": insns[0][0], "fragile": layout, "own": own}
 
 
+# All this check reads of a row. `admin/prove` keys the bytes check on `rows`'s
+# output rather than the whole file, so a field missing here is never read.
+ROW_FIELDS = ("arch", "cpu", "operations", "os", "proof")
+
+
 @functools.cache
 def all_rows():
-    toml = tomllib.load(open(os.path.join(ROOT, "benchmarks", "verified.toml"), "rb"))["verified"]
-    return tuple(r for r in toml if r.get("library") == "rind")
+    with open(os.path.join(ROOT, "benchmarks", "verified.toml"), "rb") as f:
+        toml = tomllib.load(f)["verified"]
+    return tuple({k: r[k] for k in ROW_FIELDS if k in r} for r in toml if r.get("library") == "rind" and r.get("arch") in ARCHES)
 
 
 def rows():
@@ -803,12 +810,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list")
+    sub.add_parser("rows")
     c = sub.add_parser("check")
     c.add_argument("--no-build", action="store_true")
     args = parser.parse_args()
     if args.command == "list":
         for a, kind, path, name in routines():
             print(a, kind, path)
+    elif args.command == "rows":
+        for row in all_rows():
+            print(json.dumps(row, sort_keys=True))
     else:
         check(args)
 

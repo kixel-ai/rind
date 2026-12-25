@@ -82,6 +82,17 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
     assert keys() == Path("modules").read_text()
     replay(error="unpermitted axiom unpinned")
 
+    # A module heavy enough to end a chunk does not split its importer from its import.
+    Path("Low.lean").write_text("inductive Low where | mk\n")
+    Path("Heavy.lean").write_text("import Low\ninductive Heavy where | mk : Low → Heavy\n" + "".join(
+        f"theorem t{n} : {n} + 1 = {n + 1} := by decide\n" for n in range(41)))
+    Path("High.lean").write_text("import Heavy\ndef high : Heavy := .mk .mk\n")
+    for module in ("Low", "Heavy", "High"):
+        subprocess.run(["lake", "env", "lean", "-o", f"{module}.olean", f"{module}.lean"],
+                       env=os.environ | {"LEAN_PATH": os.getcwd()}, check=True)
+    subprocess.run(["lake", "env", "lean", "--run", admin / "kernel-replay.lean", "--allowed-axioms=allowed",
+                    "Low", "Heavy", "High"], env=os.environ | {"LEAN_PATH": os.getcwd()}, check=True)
+
     # A chunk the kernel is slow on is named while it still runs. These gcds
     # take it a minute or so in little memory, and the build doesn't check them.
     Path("Slow.lean").write_text("""import Lean
@@ -103,25 +114,48 @@ run_meta withOptions (debug.skipKernelTC.set · true) do
         finally:
             slow.kill()
 
-    # A reader holding the old inode must see its complete old verdict, even
-    # while two checkouts replace the same name with different fingerprints.
+    # Two checkouts that share the directory keep both of their results.
+    Path("Trial.lean").write_text("def first := 1\n")
+    subprocess.run(["lake", "build", "Trial"], check=True)
+    keys()
+    publish()
+    first = {path.name for path in Path("new").iterdir()}
+    Path("Trial.lean").write_text("def second := 2\n")
+    subprocess.run(["lake", "build", "Trial"], check=True)
+    assert keys() == "Trial.Dep\n"
+    publish()
+    second = {path.name for path in Path("new").iterdir()}
+    assert len(first) == len(second) == 1 and first != second, (first, second)
+    assert keys() == Path("modules").read_text()
+    Path("Trial.lean").write_text("def first := 1\n")
+    subprocess.run(["lake", "build", "Trial"], check=True)
+    assert keys() == Path("modules").read_text()
+
+    # A hit renews its marker. Publishing evicts the ones unused for 14 days,
+    # those named without a hash included, and leaves other files alone.
+    cache = Path("cache")
+    for name in ("Trial.replay.key", "server.key"):
+        (cache / name).touch()
+    for path in cache.iterdir():
+        os.utime(path, (0, 0))
+    assert keys() == Path("modules").read_text()
+    publish()
+    kept = {path.name for path in cache.iterdir()}
+    assert first < kept and not second & kept, kept
+    assert len(kept) == 3 and "server.key" in kept, kept
+
+    # Checkouts can publish and evict in one directory at once.
     publish_keys = runpy.run_path(str(admin / "kernel-replay-cache.py"))["publish"]
-    marker = Path("cache/Trial.replay.key")
-    before = marker.read_bytes()
-    os.link(marker, "reader")
-    values = [c * 64 + b"\n" for c in (b"a", b"b")]
+    for i in range(200):
+        (cache / f"Old{i}.replay.key").touch()
+        os.utime(cache / f"Old{i}.replay.key", (0, 0))
+    others = [Path(f"other{i}") for i in range(4)]
+    for i, other in enumerate(others):
+        other.mkdir()
+        (other / f"Trial.replay.{i}.key").touch()
     with ThreadPoolExecutor() as pool:
-        jobs = []
-        for i, value in enumerate(values):
-            other = Path(f"other{i}")
-            other.mkdir()
-            (other / marker.name).write_bytes(value)
-            jobs.append(pool.submit(publish_keys, marker.parent, other))
-        for job in jobs:
-            job.result()
-    assert marker.read_bytes() in values
-    assert Path("reader").read_bytes() == before
-    assert sorted(p.name for p in marker.parent.iterdir()) == ["Trial.Dep.replay.key", marker.name]
+        list(pool.map(lambda other: publish_keys(cache, other), others))
+    assert {path.name for path in cache.iterdir()} == kept | {f"Trial.replay.{i}.key" for i in range(4)}
 
     # B's inductive needs A even when B is a hit between two misses in one chunk.
     Path("modules").write_text("Trial.A\nTrial.B\nTrial.C\nTrial.D\n")

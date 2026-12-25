@@ -9,9 +9,8 @@ concurrency:
   group: release
   cancel-in-progress: false
 
-# release-plz opens a release PR from `main` and publishes once that PR merges
-# (release_always = false in .release-plz.toml), so an ordinary merge never
-# publishes on its own.
+# Publishes a release PR, which release-pr.yml opens, once it merges. An
+# ordinary merge stops after `proofs`.
 on:
   push:
     branches:
@@ -51,6 +50,8 @@ jobs:
       actions: read
       # To find the pull request that landed each commit.
       pull-requests: read
+    outputs:
+      has_release: ${{ steps.proved.outputs.has_release }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,6 +60,7 @@ jobs:
           persist-credentials: false
 
       - name: Wait for the proofs
+        id: proved
         run: sh/release-proved.sh "$BEFORE"
         env:
           BEFORE: ${{ github.event.before || inputs.before }}
@@ -70,7 +72,7 @@ jobs:
     needs: proofs
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' }}
+    if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' && (needs.proofs.outputs.has_release == 'true' || github.event_name == 'workflow_dispatch') }}
     # The environment, which only `main` can deploy to, holds the App key, and
     # crates.io trusts only this workflow in it, so a workflow on another
     # branch can neither read the key nor publish.
@@ -85,8 +87,8 @@ jobs:
       actions: write
 
     steps:
-      # A GitHub App token, since the repository does not let GITHUB_TOKEN open
-      # pull requests.
+      # release-plz tags and creates GitHub Releases with the App's token,
+      # since this job's own only reads the repository's contents.
       - name: Generate GitHub token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         id: generate-token

@@ -36,7 +36,7 @@ python3 sh/test_affected.py
 
 # The merge queue runs this under its own CHECK_QUEUE and CHECK_MODULES, which
 # each case below sets for itself.
-unset CHECK_QUEUE CHECK_MODULES
+unset CHECK_QUEUE CHECK_MODULES GITHUB_ACTIONS
 
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
@@ -131,6 +131,17 @@ test $q --only rs"
 PICKED='{"include":[{"task":"wasm-fixture","tier":"pr"},{"task":"rs-extended","tier":"nightly"}]}' CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test $q --query
 test $q --only wasm-fixture"
+# On the queue's runner it empties Quest's disk cache instead, so that Quest
+# uploads the passes, and only when it runs the tasks.
+mkdir -p cache/quest/{tasks,dev-shell-env,dev-shell-drv,gate}
+GITHUB_ACTIONS=true XDG_CACHE_HOME=$PWD/cache CHECK_QUEUE=1 bash sh/ci.sh "$parent" --query >/dev/null 2>&1
+[[ -d cache/quest/tasks ]]
+rm quest.calls
+GITHUB_ACTIONS=true XDG_CACHE_HOME=$PWD/cache CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test ${q% --no-local-cache} --query
+test ${q% --no-local-cache} --only rs"
+[[ "$(ls cache/quest)" == gate ]]
+rm -r cache
 # The queue's CHECK_MODULES keeps only the affected tasks it names, and runs
 # nothing when it names none of them.
 PICKED='{"include":[{"task":"wasm-fixture","tier":"pr"},{"task":"format","tier":"pr"},{"task":"rs","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES='rs wasm-fixture' bash sh/ci.sh "$parent" >/dev/null 2>&1

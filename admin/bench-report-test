@@ -918,6 +918,12 @@ class Verified(unittest.TestCase):
                 self.load(entry)
         data = br.site_data({}, None, table, [])
         self.assertEqual(data["verified"][0]["foundations"], [HOL_X25519])
+        # Nobody signs a stand-in whose type is Aeneas's own, but an edit voids it too.
+        with signed(), mock.patch.dict(FOUNDATION, stand_in=True):
+            self.assertEqual(br.site_data({}, None, self.load(entry), [])["verified"][0]["foundations"], [])
+            with mock.patch.dict(FOUNDATION, source=FOUNDATION["source"] + " + 1"), \
+                    self.assertRaisesRegex(SystemExit, "changed since the last replay"):
+                self.load(entry)
         self.assertNotIn("awaiting_review", data["verified"][0])
         self.assertEqual(data["foundations"][HOL_X25519], {
             "module": module, "declaration": declaration, "category": "transliterated-spec", "reviewer": "@kixelated",
@@ -1695,6 +1701,39 @@ class Gaps(unittest.TestCase):
             gaps.write_text(decision.replace(b, "123"))
             with self.assertRaisesRegex(SystemExit, "slowdown"):
                 week(c, {})
+
+    def test_weekly_takes_a_run_without_the_dispatched_tiers(self):
+        scheduled = [key for key, _ in br.TIERS if key not in br.DISPATCHED]
+        # The newest run lacks a scheduled tier, and the next only DISPATCHED ones.
+        runs = {3: scheduled[1:], 2: scheduled, 1: [key for key, _ in br.TIERS]}
+
+        def download(cmd, capture_output):
+            self.assertEqual(cmd[1:3], ["run", "download"])
+            for i, (target, portable, tier) in enumerate(runs[int(cmd[3])]):
+                folder = pathlib.Path(cmd[cmd.index("--dir") + 1]) / f"bench-{i}"
+                folder.mkdir(parents=True)
+                saved = dict(target=target, portable=portable, tier=tier, cpu="c", results=[{"id": "sha256/rind/64B", "ns": 1.0}])
+                (folder / "bench-results.json").write_text(json.dumps(saved))
+            return subprocess.CompletedProcess(cmd, 0)
+
+        listed = [dict(databaseId=n, headSha="a" * 40, createdAt="2026-01-01T00:00:00Z", url="u") for n in runs]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.multiple(
+            br, ROOT=tmp, DATA_DIR=tmp, scheduled_runs=lambda _: listed
+        ), mock.patch.object(br.subprocess, "run", download), contextlib.redirect_stderr(io.StringIO()):
+            br.weekly(None)
+            saved = json.loads((pathlib.Path(tmp) / "tiers.json").read_text())
+        self.assertEqual(saved["run"], 2)
+        self.assertEqual([(t["target"], t["portable"], t["tier"]) for t in saved["tiers"]], scheduled)
+
+    def test_dispatched_tiers_are_the_legacy_rows(self):
+        # `yq` is not on every host's PATH, so read the job's `cpu:` lines.
+        workflow = pathlib.Path(HERE, "..", ".github", "workflows", "bench.yml").read_text(encoding="utf-8")
+        jobs = dict(re.findall(r"^  ([a-z]+):\n((?:(?:    .*)?\n)+)", workflow, re.M))
+        legacy = {(target, True, cpu) for target, cpu in re.findall(
+            r"- target: (\S+)\n(?: {12}(?!cpu:).*\n)*? {12}cpu: (\S+)", jobs["legacy"])}
+        self.assertEqual(legacy, br.DISPATCHED)
+        self.assertIn("if: github.event_name != 'schedule'", jobs["legacy"])
+        self.assertFalse({cpu for _, _, cpu in legacy} & set(re.findall(r"cpu: (\S+)", jobs["native"])))
 
     def test_scheduled_history_skips_missing_tier_and_cancelled_runs(self):
         def gh(cmd):

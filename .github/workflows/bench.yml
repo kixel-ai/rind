@@ -5,26 +5,20 @@ on:
   workflow_call:
   # A dispatch measures every bench target, unless `benches` names some, such
   # as `-f benches='aes_gcm sha2'`: then each row times only those of them it
-  # times at all, and a row left with none skips. Kixel Quest's bisect steps
-  # pass `benchmarks` instead, which only the instructions job runs.
+  # times at all, and a row left with none skips.
   workflow_dispatch:
     inputs:
       benches:
         description: Bench targets of rind-bench to measure, space-separated; empty measures all
         type: string
         default: ""
-      benchmarks:
-        description: Benchmark IDs to count instructions for, newline-separated as metrics.json names them; skips the timed rows
-        type: string
-        default: ""
 
 permissions:
   contents: read
 
-# A newer run on a ref replaces an older one, except a bisect step's: each
-# counts its own commit, so none may cancel another or the weekly run.
+# A newer run on a ref replaces an older one.
 concurrency:
-  group: bench-${{ github.workflow }}-${{ github.ref }}-${{ inputs.benchmarks != '' && github.run_id || 'timed' }}
+  group: bench-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -33,8 +27,7 @@ env:
 jobs:
   # Each benchmark's instruction count under SwoleSim, from `swole` in
   # the flake's `bench` shell, which an agent runs locally to the same count.
-  # Kixel Quest reads the `kixel-metrics` artifact and bisects a count that
-  # moved through the `benchmarks` input.
+  # The `kixel-metrics` artifact holds the counts.
   instructions:
     runs-on: ubuntu-24.04
     permissions:
@@ -46,60 +39,36 @@ jobs:
 
       - uses: ./.github/actions/nix
 
-      # The bench targets the dispatch asked for, narrowed to those holding a
-      # benchmark it names, as `metrics.json` names them:
-      # `rind-bench/benches/<target>.rs::<module>::...`. Without names, every
-      # benchmark those targets list but the rows UNCOUNTED matches.
+      # Every benchmark in the bench targets the dispatch asked for, less the
+      # rows UNCOUNTED matches.
       - name: Select benchmarks
         id: select
         run: |
           selected=$(nix develop .#bench --command sh/bench-select.sh '')
           read -ra benches <<<"$selected"
-          list=$RUNNER_TEMP/benchmarks
-          if [ -n "$BENCHMARKS" ]; then
-            printf '%s\n' "$BENCHMARKS" | sed '/^$/d' >"$list"
-            mapfile -t named < <(sed 's/::.*//; s#^rind-bench/benches/##; s/\.rs$//' "$list" | sort -u)
-            kept=()
-            for name in "${benches[@]}"; do
-              printf '%s\n' "${named[@]}" | grep -qxF -- "$name" && kept+=("$name")
-            done
-            benches=("${kept[@]}")
-            echo "named=true" >>"$GITHUB_OUTPUT"
-          elif [ ${#benches[@]} -gt 0 ]; then
+          if [ ${#benches[@]} -gt 0 ]; then
             nix develop .#bench --command admin/bench-report names "${benches[@]/#/--bench=}" >"$RUNNER_TEMP/listed"
-            grep -vE "$UNCOUNTED" "$RUNNER_TEMP/listed" >"$list"
-          fi
-          if [ ${#benches[@]} -eq 0 ]; then
-            # A bisect step that counts nothing must fail, not pass empty.
-            [ -z "$BENCHMARKS" ] || { echo "No bench target holds the benchmarks named: each must start rind-bench/benches/<target>.rs::"; exit 1; }
+            grep -vE "$UNCOUNTED" "$RUNNER_TEMP/listed" >"$RUNNER_TEMP/benchmarks"
+          else
             echo "skip=true" >>"$GITHUB_OUTPUT"
             echo "This job counts none of: $BENCHES"
           fi
           echo "benches=${benches[*]}" >>"$GITHUB_OUTPUT"
         env:
           BENCHES: ${{ inputs.benches }}
-          BENCHMARKS: ${{ inputs.benchmarks }}
           # The rows a count would get wrong. rustls's threaded rows count
           # what each thread runs while the others wait, which the scheduler
           # decides.
           UNCOUNTED: '^rind-bench/benches/rustls\.rs::rustls_(full|resumed)_handshake_threads\['
 
-      # A bisect step names benchmarks with `--benchmarks`, some of which a
-      # commit before one was added, or after a rename, lacks. With
-      # `--allow-missing`, swole names each missing one, counts the rest, and
-      # fails only when none is there; Kixel Quest reads a benchmark
-      # `metrics.json` lacks as unmeasured.
       - name: Count instructions
         if: steps.select.outputs.skip != 'true'
         run: |
           read -ra benches <<<"$SELECTED"
-          args=(--out metrics.json --benchmarks "$RUNNER_TEMP/benchmarks")
-          [ "$NAMED" != true ] || args+=(--allow-missing)
-          nix develop .#bench --command swole sim "${args[@]}" -- \
+          nix develop .#bench --command swole sim --out metrics.json --benchmarks "$RUNNER_TEMP/benchmarks" -- \
             -p rind-bench "${benches[@]/#/--bench=}"
         env:
           SELECTED: ${{ steps.select.outputs.benches }}
-          NAMED: ${{ steps.select.outputs.named }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.select.outputs.skip != 'true'
@@ -129,22 +98,22 @@ jobs:
   # AVX-512 but keeps VAES and VPCLMULQDQ, so the VAES AVX2 path of Zen 3 and
   # Intel's client cores is timed every run, not only when the native row
   # draws a CPU without AVX-512.
-  # Two more x86_64 rows time mostly AES: one also denies AVX, as Westmere
+  # The `legacy` job's x86_64 rows run only on a dispatch. Two time mostly
+  # AES: one also denies AVX, as Westmere
   # and the Goldmont Atoms lack it, and one AES-NI, PCLMULQDQ, and SSE4.1
   # too, as the first Core 2s lack them, which also times ChaCha20-Poly1305
-  # in separate passes. A last row denies SSSE3 as well, as QEMU's default
+  # in separate passes. A third denies SSSE3 as well, as QEMU's default
   # `qemu64` model and pre-Core 2 CPUs lack it, and times the primitives that
   # then run integer or SSE2 code. rind's denial takes `--cfg
   # rind_cpu_disable`, so these rows time release code, without the debug
   # assertions that would otherwise enable it. ring has no way to deny it a
   # feature, so these rows leave it out. Each times the benchmarks whose
-  # code the denied features change. The generic row times rind's portable
+  # code the denied features change. Its generic row times rind's portable
   # backend, forced by `--cfg rind_portable`, against aws-lc's C without
   # assembly, which aws-lc-sys's cc builder builds only below opt-level 3 and
   # its CMake builder, its default without assembly, only at 0.
   native:
-    name: native (${{ matrix.target }}${{ matrix.portable && ', portable' || '' }}${{ matrix.cpu && format(', {0}', matrix.cpu) || '' }})
-    if: inputs.benchmarks == ''
+    name: &name native (${{ matrix.target }}${{ matrix.portable && ', portable' || '' }}${{ matrix.cpu && format(', {0}', matrix.cpu) || '' }})
     strategy:
       fail-fast: false
       matrix:
@@ -198,36 +167,13 @@ jobs:
             portable: true
             cpu: no-adx
             benches: --bench rsa_priv --bench rsa_pub --bench rsa_gen --bench p256 --bench p384 --bench p521 --bench x25519 --bench ed25519
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-            personality: linux64
-            portable: true
-            cpu: no-avx
-            benches: --bench aes_gcm --bench cipher --bench sha1 --bench sha2
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-            personality: linux64
-            portable: true
-            cpu: no-aes
-            benches: --bench aes_gcm --bench cipher --bench key_wrap --bench chacha20poly1305 --bench xchacha20poly1305
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-            personality: linux64
-            portable: true
-            cpu: no-ssse3
-            benches: --bench aes_gcm --bench cipher --bench key_wrap --bench chacha20poly1305 --bench xchacha20poly1305 --bench sha1 --bench sha2
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-            personality: linux64
-            portable: true
-            cpu: generic
     runs-on: ${{ matrix.runner }}
-    permissions:
+    permissions: &permissions
       contents: read
       actions: read
-    env:
+    env: &env
       ARTIFACT: bench-${{ matrix.target }}${{ matrix.portable && '-portable' || '' }}${{ matrix.cpu && format('-{0}', matrix.cpu) || '' }}
-    steps:
+    steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -518,6 +464,44 @@ jobs:
                   | ([$v["aws-lc-rs"], $boring, $v.ring, $v.rustcrypto] | map(select(.)) | min) as $best
                   | "| \(.key) | \($v.rind | time) | \($v["aws-lc-rs"] | time) | \($v.boringssl | time) | \($v.ring | time) | \($v.rustcrypto | time) | \(if $v.rind and $best then $v.rind / $best * 100 | round / 100 else "-" end) | \($v["verified-garbage"] | time) | \(if $v.rind and $v["verified-garbage"] then $v.rind / $v["verified-garbage"] * 100 | round / 100 else "-" end) |")' |
             tee -a "$GITHUB_STEP_SUMMARY"
+
+  # `native`'s steps on the paths of x86_64 CPUs before AVX2, and on the portable
+  # backend, which the schedule leaves out. admin/bench-report's DISPATCHED
+  # names the same rows.
+  legacy:
+    name: *name
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            personality: linux64
+            portable: true
+            cpu: no-avx
+            benches: --bench aes_gcm --bench cipher --bench sha1 --bench sha2
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            personality: linux64
+            portable: true
+            cpu: no-aes
+            benches: --bench aes_gcm --bench cipher --bench key_wrap --bench chacha20poly1305 --bench xchacha20poly1305
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            personality: linux64
+            portable: true
+            cpu: no-ssse3
+            benches: --bench aes_gcm --bench cipher --bench key_wrap --bench chacha20poly1305 --bench xchacha20poly1305 --bench sha1 --bench sha2
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            personality: linux64
+            portable: true
+            cpu: generic
+    runs-on: ${{ matrix.runner }}
+    permissions: *permissions
+    env: *env
+    steps: *steps
 
   # Fails the scheduled run, and so alerts, on a gap over 10% that
   # benchmarks/gaps.toml holds no decision for and that the previous

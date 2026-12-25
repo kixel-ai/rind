@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests admin/audit's static Cargo.lock guard.
+"""Tests admin/audit's proof marks, `unsafe` counts and Cargo.lock guard.
 
 Usage: admin/audit-test
 """
@@ -8,8 +8,10 @@ import importlib.machinery
 import importlib.util
 from pathlib import Path
 import sys
+import tempfile
 import tomllib
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
@@ -91,6 +93,79 @@ class BindgenSynGuardTests(unittest.TestCase):
         )
         self.assertEqual(errors, [])
         self.assertEqual(audit.bindgen_syn_errors(audit.load_lock()), [])
+
+
+class MarksTests(unittest.TestCase):
+    """The marks verified.toml's entries give cells of ALGORITHMS.md's tables."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.report = audit.load_bench_report()
+
+    def marks(self, *entries):
+        return audit.Marks([{"library": "rind"} | e for e in entries], self.report)
+
+    def test_a_cell_takes_its_weakest_mark(self):
+        ecdh = {"operations": ["p256-ecdh"]}
+        ecdsa = {"operations": ["p256-ecdsa-*"], "status": "assumed"}
+        for entries, mark in [
+            ((ecdh, ecdsa), "? (ECDH, ECDSA with SHA-256) · "),
+            ((ecdh, ecdsa | {"status": "full"}), "✓ (ECDH, ECDSA with SHA-256) · "),
+            ((ecdh, ecdsa | {"status": "partial"}), "◐ (ECDH, ECDSA with SHA-256) · "),
+            ((ecdh,), "✓ (ECDH) · "),
+            ((ecdh, {"operations": ["p256-ecdsa-sign"]}), "✓ (ECDH) · "),
+            ((ecdh | {"library": "graviola"},), ""),
+        ]:
+            with self.subTest(mark=mark):
+                self.assertEqual(self.marks(*entries).cell("P-256 ECDH, ECDSA", "aarch64"), mark)
+
+    def test_a_mark_needs_every_cpu_of_the_column(self):
+        entry = {"operations": ["md5/*"], "arch": "x86_64"}
+        self.assertEqual(self.marks(entry | {"cpu": ["avx2"]}).cell("MD5", "x86_64"), "✓ · ")
+        self.assertEqual(self.marks(entry | {"cpu": ["avx2"]}).cell("MD5", "no AVX2"), "")
+        # Only some CPUs with AVX but not AVX2 have MOVBE.
+        self.assertEqual(self.marks(entry | {"cpu": ["movbe"]}).cell("MD5", "no AVX2"), "")
+        both = [entry | {"cpu": ["movbe"]}, entry | {"cpu": ["!movbe"], "status": "assumed"}]
+        self.assertEqual(self.marks(*both).cell("MD5", "no AVX2"), "? · ")
+        self.assertEqual(self.marks(entry).cell("MD5", "aarch64"), "")
+
+    def test_a_mark_names_the_os_it_is_limited_to(self):
+        sha1 = {"operations": ["hmac-sha1/*"], "os": "linux"}
+        rest = {"operations": ["hmac-sha256/*", "hmac-sha384/*", "hmac-sha512/*"]}
+        self.assertEqual(self.marks(sha1).cell("HMAC", "aarch64"), "✓ (SHA-1; Linux only) · ")
+        self.assertEqual(
+            self.marks(sha1, rest).cell("HMAC", "aarch64"), "✓ (SHA-1 on Linux only, SHA-256, SHA-384, SHA-512) · "
+        )
+        self.assertEqual(self.marks(sha1, rest).cell("HMAC", "armv7"), "✓ · ")
+
+    def test_an_empty_cell_shares_the_mark_on_its_left(self):
+        table = "| Algorithm | aarch64 | no crypto | armv7 |\n|---|---|---|---|\n| MD5 | rind ✓ |  |  |"
+        head = table.rpartition("\n")[0]
+        everywhere, arm = {"operations": ["md5/*"]}, {"operations": ["md5/*"], "arch": "aarch64"}
+        self.assertEqual(audit.render_marks(table, self.marks(everywhere)), f"{head}\n| MD5 | ✓ · rind |  |  |")
+        rendered = audit.render_marks(table, self.marks(arm))
+        self.assertEqual(rendered, f"{head}\n| MD5 | ✓ · rind |  | rind |")
+        # And rendering what it wrote changes nothing.
+        self.assertEqual(audit.render_marks(rendered, self.marks(arm)), rendered)
+
+    def test_rejects_unknown_rows_and_columns(self):
+        for table in ["| Algorithm | riscv |\n|---|---|\n| MD5 | rind |", "| Algorithm | armv7 |\n|---|---|\n| MD6 | rind |"]:
+            with self.subTest(table=table), self.assertRaises(SystemExit):
+                audit.render_marks(table, self.marks())
+
+    def test_committed_marks_match_and_a_stale_one_fails(self):
+        text = audit.ALGORITHMS.read_text(encoding="utf-8")
+        marks = audit.load_marks()
+        self.assertEqual(audit.render_algorithms(text, marks), text)
+        for old, new in [("| MD5 | ✓ · rind", "| MD5 | ? · rind"), ("| X25519 | ? · ", "| X25519 | ✓ · "), ("| X25519 | ? · ", "| X25519 | ")]:
+            with self.subTest(new=new):
+                stale = text.replace(old, new, 1)
+                self.assertNotEqual(stale, text)
+                self.assertEqual(audit.render_algorithms(stale, marks), text)
+                with tempfile.TemporaryDirectory() as tmp, mock.patch.object(audit, "ALGORITHMS", Path(tmp, "ALGORITHMS.md")):
+                    audit.ALGORITHMS.write_text(stale, encoding="utf-8")
+                    with mock.patch.object(sys, "argv", ["audit", "check"]), self.assertRaisesRegex(SystemExit, "proof marks"):
+                        audit.main()
 
 
 if __name__ == "__main__":
