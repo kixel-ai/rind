@@ -179,7 +179,7 @@ end A
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
         rows = {(a, name): {"symbol": name} for a, names in IMPORTER["ROOTS"].items() for name in names}
         for arch, target, file, bound in (
-            ("aarch64", "Aarch64", "VgAesGcm.lean", "vg_aes_gcm_prepare_aes"),
+            ("aarch64", "Aarch64", "VgRsa.lean", "vg_rsa_public_precompute"),
             ("x86_64", "X86_64", "VgMlKem.lean", "vg_mlkem768_encaps_h"),
         ):
             with self.subTest(arch=arch), tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:

@@ -768,6 +768,7 @@ def mlkem_linkage(rows):
         value = "fun _ (r : U32) => decide (r = 1#u32)" if check else "fun out (r : U32) => (r, out.1, out.2.1)"
         extra = "" if check else f"\n      stack := 192\n      statics := release.vg.{sym}.statics"
         text += f"""
+-- rind.vg.aarch64.{sym}
 def mlkem768_{name}_call
     {binders} :
     aapcs64.Call ({result}) :=

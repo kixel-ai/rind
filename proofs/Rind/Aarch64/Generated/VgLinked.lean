@@ -303,6 +303,7 @@ end
 
 section
 open abi aapcs64 mlkem
+-- rind.vg.aarch64.vg_mlkem768_check_ek
 def mlkem768_check_ek_call
     (self : low.aarch64.mlkem768_vg.Encaps) (ek : Std.Array U8 1184#usize) :
     aapcs64.Call (Bool) :=
@@ -312,6 +313,7 @@ def mlkem768_check_ek_call
       onto := by exact fun _ _ => ⟨(), rfl⟩ }
     fun _ (r : U32) => decide (r = 1#u32)
 
+-- rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3_keccak_sha3
 def mlkem768_encaps_call
     (self : low.aarch64.mlkem768_vg.Encaps) (ek : Std.Array U8 1184#usize) (m key : Std.Array U8 32#usize) (ct : Std.Array U8 1088#usize) :
     aapcs64.Call (U32 × Std.Array U8 32#usize × Std.Array U8 1088#usize) :=
@@ -323,6 +325,7 @@ def mlkem768_encaps_call
       onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
     fun out (r : U32) => (r, out.1, out.2.1)
 
+-- rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3
 def mlkem768_encaps_h_call
     (self : low.aarch64.mlkem768_vg.Encaps) (ek : Std.Array U8 1184#usize) (h : Std.Array U8 32#usize) (m key : Std.Array U8 32#usize) (ct : Std.Array U8 1088#usize) :
     aapcs64.Call (U32 × Std.Array U8 32#usize × Std.Array U8 1088#usize) :=
