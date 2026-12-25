@@ -207,9 +207,9 @@ establishes, and what it does not:
   SHA extensions, or ARM's crypto extension and SHA3; and it sees no
   variable-time instruction.
 - **`admin/ct-sde` and `admin/ct-qemu`** compare execution traces of the
-  code valgrind cannot run, and of the portable backend on i686, loongarch64,
-  riscv64, and s390x, under two secrets, so they see only a difference between
-  those two, in the calls their tests mark.
+  code valgrind cannot run, and of the portable backend on i686, under two
+  secrets, so they see only a difference between those two, in the calls their
+  tests mark.
 - **`admin/ct-binsec`** has BINSEC check each `ct_binsec_...` region for
   every value of its secrets at once, on x86_64, aarch64, and the portable
   backend. Its public inputs are fixed, it cannot decode AES-NI, VAES,

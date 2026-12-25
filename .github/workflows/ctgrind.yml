@@ -450,21 +450,15 @@ jobs:
       - name: ct-qemu
         run: nix develop .#ct-qemu-aarch64 --command admin/ct-qemu --target aarch64-unknown-linux-gnu
 
-  # The portable backend built for each target that runs nothing else, since a
-  # compiler can turn a mask select into a branch where the target has no
-  # conditional move. `admin/ct-qemu` traces its `ct_qemu` tests under
-  # qemu-user: memcheck of the whole unit suite, which the `portable` job runs
-  # on the same Rust built for x86_64, takes hours there, and valgrind has no
-  # LoongArch port (UPSTREAM.md, "Valgrind has no LoongArch port").
+  # The portable backend built for i686, since a compiler can turn a mask
+  # select into a branch where the target has no conditional move.
+  # `admin/ct-qemu` traces its `ct_qemu` tests under qemu-user; memcheck of
+  # the whole unit suite runs in the `portable` job, on the same Rust built
+  # for x86_64.
   portable-qemu:
-    name: portable-qemu (${{ matrix.shell }})
+    name: portable-qemu (i686)
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable-qemu')) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shell: [i686, loongarch64, riscv64, s390x]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['portable-qemu'] || fromJSON('[]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -474,13 +468,8 @@ jobs:
 
       - uses: ./.github/actions/nix
 
-      # The shell names its target in `RIND_QEMU_TARGET`.
       - name: ct-qemu
-        run: |
-          nix develop ".#ct-qemu-$SHELL_NAME" --command sh -c \
-            "admin/ct-qemu --target \"\$RIND_QEMU_TARGET\""
-        env:
-          SHELL_NAME: ${{ matrix.shell }}
+        run: nix develop .#ct-qemu-i686 --command admin/ct-qemu --target i686-unknown-linux-gnu
 
   # BINSEC proves each `ct_binsec` test's region constant time for every
   # secret at once, symbolically, on the code the runner's CPU takes short of

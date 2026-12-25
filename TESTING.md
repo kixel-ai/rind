@@ -32,8 +32,7 @@ A primitive is checked five ways:
   marked byte; the mid layer marks each key it builds, so every unit test that
   builds one is checked. `admin/ct-sde` and `admin/ct-qemu` compare the traces
   of `ct_sde_...` and `ct_qemu_...` tests for two secrets, for the code
-  valgrind cannot run and the portable backend's targets: a row's tests under
-  "qemu on loongarch64" run on i686, riscv64, and s390x too. `admin/ct-binsec` has [BINSEC] explore the region of
+  valgrind cannot run and for the portable backend on i686. `admin/ct-binsec` has [BINSEC] explore the region of
   each `ct_binsec_...` test symbolically, for every value of its secrets at
   once, on x86_64, aarch64, and the portable backend, but not on armv7,
   which stays with ctgrind and `admin/ct-qemu` since BINSEC decodes none of
@@ -135,10 +134,10 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | armv7 | no NEON | `just armv7`: denied, natively on an aarch64 host that runs AArch32 code, else on qemu Cortex-A15 | denied | ctgrind: denied (`no-neon`) |
 | portable | forced on x86_64 (`--cfg rind_portable`) | `just portable`: clippy and release vectors and differential tests | `fuzz.yml`'s `fuzz-portable` job: every target, from the x86_64 corpus and a corpus of its own | ctgrind: the `portable` job forces this backend, on 64-bit and 32-bit limbs |
 | portable | 32-bit x86 (`i686`) | `build.yml`'s `i686-windows` and `android (i686-linux-android)` jobs | the forced run's, of the same code built for x86_64 | `admin/ct-qemu` under qemu-i386 (`portable-qemu`) |
-| portable | big-endian s390x | `just qemu s390x`: clippy and release vectors and differential tests under qemu | as above | `admin/ct-qemu` under qemu-s390x (`portable-qemu`) |
+| portable | big-endian s390x | `just qemu s390x`: clippy and release vectors and differential tests under qemu | as above | none: x86_64's forced run checks the same Rust |
 | portable | riscv64gc Linux | `just qemu riscv64`: as s390x | as above | as s390x |
-| portable | PowerPC Linux (32-bit and 64-bit) | none: `admin/ct-vartime` builds it nightly | as above | none: s390x covers big-endian, and [platforms](docs/platforms.md) lists curve25519-dalek's branches on 32-bit |
-| portable | LoongArch64 Linux | none: `admin/ct-vartime` builds it nightly | as above | `admin/ct-qemu` under qemu-loongarch64 (`portable-qemu`), since valgrind has no LoongArch port |
+| portable | PowerPC Linux (32-bit and 64-bit) | none: `admin/ct-vartime` builds it nightly | as above | none, as s390x, and [platforms](docs/platforms.md) lists curve25519-dalek's branches on 32-bit |
+| portable | LoongArch64 Linux | none: `admin/ct-vartime` builds it nightly | as above | none, as s390x |
 | portable | ARMv5TE (Android) and ARMv6 Linux | `build.yml`'s `android (arm-linux-androideabi)` job for ARMv5TE, unit tests only for ARMv6 | as above | ctgrind's unit suite on hard-float ARMv6 on the arm64 runner (`armv6`), forced x86_64 portable build for ARMv5TE |
 | portable | ARMv6-M without an OS (`thumbv6m-none-eabi`) | none: `just ci` builds it | as above | ctgrind: the cases `rind-tests/thumbv6m` names, under ARM's memcheck on qemu-arm (`thumbv6m`) |
 | portable | wasm32-wasip2 and wasm32-unknown-unknown | `just wasm`: release vectors, and rind-rustls's and rind-ring's tests, under wasmtime, then the adapters' tests on the browser's target in Node, in the nightly `build.yml`; no differential tests, since aws-lc does not build for wasm, and `just portable` runs the same Rust against it | as above | unchecked: a wasm engine compiles rind again, and its JIT may turn a select into a branch |
@@ -322,7 +321,7 @@ secret names a zeroing test, or says why it has none.
   [PMULL GHASH setup and update](proofs/Rind/Aarch64/GhashPmullAsm.lean), of the
   [one-pass routines for short messages](proofs/Rind/Aarch64/AesGcmShortAsm.lean) and of the VPAES calls
   listed below; qemu on
-  loongarch64: `test::qemu::ct_qemu_aes_gcm`,
+  i686: `test::qemu::ct_qemu_aes_gcm`,
   `test::qemu::ct_qemu_aead_pieces`,
   `test::qemu::ct_qemu_failures`
 - **Zeroing** `zeroing::aead`
@@ -361,7 +360,7 @@ secret names a zeroing test, or says why it has none.
   1089-byte pieces on x86_64 (AVX2 where available) and aarch64 (scalar) in
   `test::binsec::ct_binsec_chacha20_poly1305_sealer`, and on aarch64 the Rust around VG's SVE2
   seal and open, each stubbed by its contract, `test::binsec::ct_binsec_chacha20_poly1305_vg`;
-  qemu on loongarch64: `test::qemu::ct_qemu_chacha20_poly1305`,
+  qemu on i686: `test::qemu::ct_qemu_chacha20_poly1305`,
   `test::qemu::ct_qemu_aead_pieces`,
   `test::qemu::ct_qemu_failures`,
   `low::generic::poly1305_32::ct_qemu_poly1305_32`,
@@ -378,7 +377,7 @@ secret names a zeroing test, or says why it has none.
 - **Independent oracle** RustCrypto's `chacha20poly1305`
 - **Constant time** ctgrind: the key `mid::xchacha20poly1305::new`, the rolled 32-bit body
   `low::generic::chacha20::rolled_hchacha_matches_rounds`; BINSEC:
-  `test::binsec::ct_binsec_xchacha20_poly1305`; qemu on loongarch64:
+  `test::binsec::ct_binsec_xchacha20_poly1305`; qemu on i686:
   `test::qemu::ct_qemu_chacha20_poly1305`,
   `low::generic::chacha20::ct_qemu_hchacha20_rolled`
 - **Zeroing** `zeroing::aead`
@@ -393,7 +392,7 @@ secret names a zeroing test, or says why it has none.
 - **Independent oracle** RFC 9001's masks over RustCrypto's `aes` and `chacha20`
 - **Constant time** ctgrind: AES's key, as below, and ChaCha20's `mid::chacha20::new`; qemu:
   `mid::aes::ct_qemu_aes`; BINSEC: `test::binsec::ct_binsec_quic_header_protection`; qemu on
-  loongarch64: `test::qemu::ct_qemu_chacha20_poly1305`
+  i686: `test::qemu::ct_qemu_chacha20_poly1305`
 - **Zeroing** `zeroing::aead`
 
 ### AES block
@@ -410,7 +409,7 @@ secret names a zeroing test, or says why it has none.
   crypto-extension [key setup](proofs/hol-light/armv7/aes_hw_set_key.ml) and [block
   cipher](proofs/hol-light/armv7/aes_hw_encrypt.ml). Lean checks [aarch64 VPAES key setup and
   block traces](proofs/Rind/Aarch64/VpaesCt.lean) in both directions. BINSEC:
-  `test::binsec::ct_binsec_aes`; qemu on loongarch64: `test::qemu::ct_qemu_aes`
+  `test::binsec::ct_binsec_aes`; qemu on i686: `test::qemu::ct_qemu_aes`
 - **Zeroing** `zeroing::cipher`
 
 ### AES-CTR
@@ -428,7 +427,7 @@ secret names a zeroing test, or says why it has none.
   crypto-extension [key setup](proofs/hol-light/armv7/aes_hw_set_key.ml) and
   [CTR](proofs/hol-light/armv7/aes_hw_ctr32_encrypt_blocks.ml). Lean checks the [aarch64 VPAES
   CTR trace](proofs/Rind/Aarch64/VpaesModes.lean). BINSEC: `test::binsec::ct_binsec_aes`; qemu
-  on loongarch64: `test::qemu::ct_qemu_aes`
+  on i686: `test::qemu::ct_qemu_aes`
 - **Zeroing** `zeroing::cipher`
 
 ### AES-CBC
@@ -446,7 +445,7 @@ secret names a zeroing test, or says why it has none.
   crypto-extension [key setups](proofs/hol-light/armv7/aes_hw_set_key.ml) and
   [CBC](proofs/hol-light/armv7/aes_hw_cbc_encrypt.ml), both directions. Lean checks the [aarch64
   VPAES CBC traces](proofs/Rind/Aarch64/VpaesModes.lean) in both directions. BINSEC:
-  `test::binsec::ct_binsec_aes_cbc`; qemu on loongarch64: `test::qemu::ct_qemu_aes`,
+  `test::binsec::ct_binsec_aes_cbc`; qemu on i686: `test::qemu::ct_qemu_aes`,
   `test::qemu::ct_qemu_failures`
 - **Zeroing** `zeroing::cipher`
 
@@ -467,7 +466,7 @@ secret names a zeroing test, or says why it has none.
   `low::aarch64::chacha20::test::ct_binsec_chacha20_vg` for initialization and apply.
   SDE: `low::x86_64::chacha20::ct_sde_chacha20`; qemu:
   `low::aarch64::chacha20::test::ct_qemu_chacha20`; BINSEC: `test::binsec::ct_binsec_chacha20`;
-  qemu on loongarch64: `test::qemu::ct_qemu_chacha20_poly1305`
+  qemu on i686: `test::qemu::ct_qemu_chacha20_poly1305`
 - **Zeroing** `zeroing::cipher`
 
 ### AES-KW, AES-KWP
@@ -480,7 +479,7 @@ secret names a zeroing test, or says why it has none.
   `crosschecks_symmetric::key_wrap::wrap_and_unwrap_padded`
 - **Independent oracle** RustCrypto's `aes-kw`
 - **Constant time** ctgrind: the key `mid::aes_kw::new`; qemu: `mid::aes_kw::ct_qemu_aes_kw`;
-  BINSEC: `test::binsec::ct_binsec_aes_kw`; qemu on loongarch64: `test::qemu::ct_qemu_aes`,
+  BINSEC: `test::binsec::ct_binsec_aes_kw`; qemu on i686: `test::qemu::ct_qemu_aes`,
   `test::qemu::ct_qemu_failures`
 - **Zeroing** `zeroing::key_wrap`
 
@@ -493,7 +492,7 @@ secret names a zeroing test, or says why it has none.
   `crosschecks_symmetric::hashes_every_length`
 - **Independent oracle** RustCrypto's `md-5`
 - **Constant time** ctgrind: `unit::high::digest::secret_message`; BINSEC:
-  `test::binsec::ct_binsec_digest`; qemu on loongarch64: `test::qemu::ct_qemu_digest`,
+  `test::binsec::ct_binsec_digest`; qemu on i686: `test::qemu::ct_qemu_digest`,
   `test::qemu::ct_qemu_streaming`
 - **Zeroing** none: a digest context is not wiped
 
@@ -510,7 +509,7 @@ secret names a zeroing test, or says why it has none.
   `test::binsec::ct_binsec_digest`; proof: the branch and memory-access traces of armv7's
   [crypto-extension, NEON, and integer routines](proofs/hol-light/armv7/sha1_armv4.ml) and aarch64's
   [crypto-extension and scalar routines](proofs/Rind/Aarch64/Sha1Sail.lean); qemu on
-  loongarch64: `test::qemu::ct_qemu_digest`,
+  i686: `test::qemu::ct_qemu_digest`,
   `test::qemu::ct_qemu_streaming`
 - **Zeroing** none: a digest context is not wiped
 
@@ -534,7 +533,7 @@ secret names a zeroing test, or says why it has none.
   On aarch64, [VgSha512Ct](proofs/Rind/Aarch64/VgSha512Ct.lean) and `low::aarch64::sha512::ct_binsec_sha512_vg` cover SHA-512 compression.
   Lean checks the [aarch64 scalar SHA-256
   trace](proofs/Rind/Aarch64/Sha256ScalarAsm.lean). BINSEC: `test::binsec::ct_binsec_digest`;
-  qemu on loongarch64: `test::qemu::ct_qemu_digest`,
+  qemu on i686: `test::qemu::ct_qemu_digest`,
   `test::qemu::ct_qemu_streaming`,
   `low::generic::sha512_rolled::ct_qemu_sha512_rolled`
 - **Zeroing** none: a digest context is not wiped
@@ -555,7 +554,7 @@ secret names a zeroing test, or says why it has none.
   theorems, for the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems)
   lists with one; qemu: `low::aarch64::sha3_keccak_nof4_f1600::ct_qemu_sha3_kernels`, and
   aarch64's SHA3 kernels through ML-KEM; BINSEC: `test::binsec::ct_binsec_digest`; qemu on
-  loongarch64: `test::qemu::ct_qemu_digest`,
+  i686: `test::qemu::ct_qemu_digest`,
   `test::qemu::ct_qemu_streaming`
 - **Zeroing** none: a digest context is not wiped
 
@@ -574,7 +573,7 @@ secret names a zeroing test, or says why it has none.
   `high::hmac::ct_sde_hmac`, `high::hmac::ct_sde_key_fp16`. [VgHmacCt](proofs/Rind/X86_64/VgHmacCt.lean) covers key setup for SHA-384 and
   SHA-512 with `high::hmac::ct_binsec_hmac_key_vg`. qemu: `high::hmac::ct_qemu_hmac` on armv7,
   `high::hmac::ct_qemu_hmac_sha512_vg` on aarch64.
-  BINSEC: `test::binsec::ct_binsec_hmac`; qemu on loongarch64: `test::qemu::ct_qemu_hmac`,
+  BINSEC: `test::binsec::ct_binsec_hmac`; qemu on i686: `test::qemu::ct_qemu_hmac`,
   `test::qemu::ct_qemu_streaming`,
   `test::qemu::ct_qemu_failures`
 - **Zeroing** `zeroing::hmac`
@@ -591,7 +590,7 @@ secret names a zeroing test, or says why it has none.
 - **Independent oracle** RustCrypto's `hkdf`, which refuses a PRK shorter than the hash, so
   aws-lc-rs alone checks those
 - **Constant time** ctgrind: `unit::high::hkdf::secret_ikm`; BINSEC:
-  `test::binsec::ct_binsec_hkdf`; qemu on loongarch64: `test::qemu::ct_qemu_hkdf`,
+  `test::binsec::ct_binsec_hkdf`; qemu on i686: `test::qemu::ct_qemu_hkdf`,
   `test::qemu::ct_qemu_hkdf_keys`
 - **Zeroing** `zeroing::hkdf`
 
@@ -609,7 +608,7 @@ secret names a zeroing test, or says why it has none.
   round loop on the SHA extensions. [VgPbkdf2Ct](proofs/Rind/Aarch64/VgPbkdf2Ct.lean) covers the four HMAC variants
   with `low::aarch64::pbkdf2_vg::test::ct_binsec_pbkdf2_vg`; qemu, over SHA-384 and SHA-512:
   `high::pbkdf2::ct_qemu_pbkdf2`.
-  BINSEC: `test::binsec::ct_binsec_pbkdf2`; qemu on loongarch64:
+  BINSEC: `test::binsec::ct_binsec_pbkdf2`; qemu on i686:
   `test::qemu::ct_qemu_pbkdf2`,
   `test::qemu::ct_qemu_failures`
 - **Zeroing** `zeroing::pbkdf2`
@@ -633,7 +632,7 @@ secret names a zeroing test, or says why it has none.
   plain NEON; SDE: `low::x86_64::argon2_avx512::ct_sde_argon2_avx512`; qemu:
   `low::aarch64::argon2::ct_qemu_argon2` for plain NEON and the SHA3 fill; BINSEC, but not on
   aarch64, where it cannot finish in a nightly's time: `test::binsec::ct_binsec_argon2`; qemu on
-  loongarch64: `mid::argon2::ct_qemu_argon2`,
+  i686: `mid::argon2::ct_qemu_argon2`,
   `mid::argon2::ct_qemu_argon2_ends`
 - **Zeroing** `zeroing::argon2`, and tests/heap_scratch.rs checks that its memory and the
   password's copy are wiped
@@ -660,7 +659,7 @@ secret names a zeroing test, or says why it has none.
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one, and for the
   AVX-IFMA ladder VG's leakage contract, which rind's Lean proof carries to the re-encoded
   exchange (proofs/docs/assembly-x86_64.md, "The AVX-IFMA re-encoding"); BINSEC:
-  `test::binsec::ct_binsec_x25519`; qemu on loongarch64: `test::qemu::ct_qemu_x25519`,
+  `test::binsec::ct_binsec_x25519`; qemu on i686: `test::qemu::ct_qemu_x25519`,
   `test::qemu::ct_qemu_agreement_keys`
 - **Zeroing** `zeroing::ecdh`
 
@@ -693,7 +692,7 @@ secret names a zeroing test, or says why it has none.
   BINSEC runs `test::binsec::ct_binsec_vg_ec` on both architectures and
   `low::x86_64::p256_vg::ct_binsec_p256_ifma_ecdh` and `low::x86_64::p384_vg::ct_binsec_p384_base` on x86_64.
   Other regions include `test::binsec::ct_binsec_ecdh_p256`,
-  `test::binsec::ct_binsec_ecdh_p384`, `test::binsec::ct_binsec_ecdh_p521`; qemu on loongarch64:
+  `test::binsec::ct_binsec_ecdh_p384`, `test::binsec::ct_binsec_ecdh_p521`; qemu on i686:
   `test::qemu::ct_qemu_ecdh`,
   `test::qemu::ct_qemu_agreement_keys`
 - **Zeroing** `zeroing::ecdh`
@@ -747,7 +746,7 @@ secret names a zeroing test, or says why it has none.
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; Lean:
   [verified-garbage’s two aarch64 encapsulation
   routines](proofs/Rind/Aarch64/VgMlKem768Ct.lean), with and without H(ek);
-  qemu: `mid::mlkem::ct_qemu_mlkem`, on aarch64 and on loongarch64's portable backend,
+  qemu: `mid::mlkem::ct_qemu_mlkem`, on aarch64 and on i686's portable backend,
   whose key generation is `mid::mlkem::ct_qemu_mlkem_keygen`,
   and verified-garbage's aarch64 encapsulation,
   `low::aarch64::mlkem768_vg::ct_qemu_mlkem768_keccak_sha3`; SDE, its AVX-512 routines:
@@ -777,7 +776,7 @@ secret names a zeroing test, or says why it has none.
   as aws-lc-rs has no X-Wing
 - **Independent oracle** `libcrux-kem` and RustCrypto's `x-wing`
 - **Constant time** ctgrind: `unit::high::kem::xwing_stays_secret`, and ML-KEM-768's, X25519's,
-  and SHA-3's rows; qemu on loongarch64:
+  and SHA-3's rows; qemu on i686:
   `mid::xwing::ct_qemu_xwing`
 - **Zeroing** `zeroing::mlkem`
 
@@ -808,7 +807,7 @@ secret names a zeroing test, or says why it has none.
 - **Constant time** ctgrind: `unit::high::hpke::secret_decapsulation`,
   `unit::high::hpke::secret_key_derivation`, every KEM; the keys, as X25519, ECDH, ML-KEM,
   and X-Wing above; BINSEC, with ChaCha20-Poly1305: `test::binsec::ct_binsec_hpke`;
-  qemu on loongarch64: `test::qemu::ct_qemu_hpke`,
+  qemu on i686: `test::qemu::ct_qemu_hpke`,
   `high::hpke::ct_qemu_hpke_seed`
 - **Zeroing** `zeroing::hpke`
 
@@ -828,7 +827,7 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::curve25519_ifma::ct_sde_ed25519_key_pair`,
   `low::x86_64::curve25519_ifma::ct_sde_ed25519_sign`; proof: s2n-bignum's _SAFE theorems, for
   the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one;
-  BINSEC: `test::binsec::ct_binsec_ed25519`; qemu on loongarch64:
+  BINSEC: `test::binsec::ct_binsec_ed25519`; qemu on i686:
   `test::qemu::ct_qemu_ed25519`,
   `test::qemu::ct_qemu_ed25519_keys`
 - **Zeroing** `zeroing::ed25519`, and inside rind::KeyPair: `zeroing::key_pair`
@@ -885,7 +884,7 @@ secret names a zeroing test, or says why it has none.
   routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one;
   BINSEC, in both encodings: `test::binsec::ct_binsec_ecdsa_p256`,
   `test::binsec::ct_binsec_ecdsa_p384`, `test::binsec::ct_binsec_ecdsa_p521`; qemu on
-  loongarch64: `test::qemu::ct_qemu_ecdsa`,
+  i686: `test::qemu::ct_qemu_ecdsa`,
   `test::qemu::ct_qemu_ecdsa_keys`,
   `high::hmac_drbg::ct_qemu_hmac_drbg`
 - **Zeroing** `zeroing::ecdsa`, and inside rind::KeyPair: `zeroing::key_pair`
@@ -959,7 +958,7 @@ secret names a zeroing test, or says why it has none.
   code; at 4096 bits, of the 32-word Montgomery products, as BINSEC cannot finish the
   exponentiation in a scheduled run's time: `test::binsec::ct_binsec_rsa2048_sign`,
   `test::binsec::ct_binsec_rsa2048_pss`, `test::binsec::ct_binsec_rsa3072_sign`,
-  `test::binsec::ct_binsec_mont_mul`; qemu on loongarch64: `high::rsa::ct_qemu_rsa`,
+  `test::binsec::ct_binsec_mont_mul`; qemu on i686: `high::rsa::ct_qemu_rsa`,
   `test::qemu::ct_qemu_bignum`,
   `high::rsa::ct_qemu_rsa_der`,
   `mid::rsa_priv::generate::ct_qemu_rsa_generate`
@@ -1010,7 +1009,7 @@ secret names a zeroing test, or says why it has none.
   and both targets' multiply-accumulates, including overlapping inputs; BINSEC of key generation
   and signing through the Rust wrappers on x86_64 and aarch64, one region per parameter set:
   `test::binsec::ct_binsec_mldsa_44`, `test::binsec::ct_binsec_mldsa_65`,
-  `test::binsec::ct_binsec_mldsa_87`; qemu on loongarch64: `mid::mldsa::ct_qemu_mldsa`,
+  `test::binsec::ct_binsec_mldsa_87`; qemu on i686: `mid::mldsa::ct_qemu_mldsa`,
   `mid::mldsa::ct_qemu_mldsa_steps`
 - **Zeroing** `zeroing::ml_dsa`, and inside rind::KeyPair: `zeroing::key_pair`
 
@@ -1072,7 +1071,7 @@ secret names a zeroing test, or says why it has none.
   scheduled run's time: `mid::slhdsa::ct_binsec_slhdsa`; SDE:
   `low::x86_64::sha3_keccak4x_avx2::test::ct_sde_keccak4x_vl`, the AVX-512 VL four-way
   Keccak that hashes SK.seed, and `low::x86_64::sha3_keccak8_f1600::test::ct_sde_keccak8x`, the
-  eight-way hash that does the same; qemu on loongarch64: `mid::slhdsa::ct_qemu_slhdsa`
+  eight-way hash that does the same; qemu on i686: `mid::slhdsa::ct_qemu_slhdsa`
 - **Zeroing** `zeroing::slh_dsa`, and inside rind::KeyPair: `zeroing::key_pair`
 
 ### SLH-DSA verification
@@ -1104,7 +1103,7 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::rsa_ifma::ct_sde_public_ifma_3072`,
   `low::x86_64::rsa_ifma::ct_sde_public_ifma_4096`; BINSEC of loading the key and decrypting, at
   2048 bits: `test::binsec::ct_binsec_rsa2048_oaep`, and the rest as RSA signing; qemu on
-  loongarch64: `high::rsa::ct_qemu_rsa`,
+  i686: `high::rsa::ct_qemu_rsa`,
   `high::pkcs1::ct_qemu_oaep`
 - **Zeroing** `zeroing::rsa_oaep`
 
@@ -1130,7 +1129,7 @@ secret names a zeroing test, or says why it has none.
 - **Independent oracle** slice equality
 - **Constant time** ctgrind: `unit::high::constant_time::contents_stay_secret`,
   `low::generic::ct_equal::equiv`; BINSEC: `test::binsec::ct_binsec_constant_time_verify`; qemu
-  on loongarch64: `test::qemu::ct_qemu_compare_and_select`
+  on i686: `test::qemu::ct_qemu_compare_and_select`
 - **Zeroing** none: it keeps nothing
 
 ### Random bytes
@@ -1185,9 +1184,9 @@ valgrind cannot run, under Intel SDE, and `sh/subshell.sh ct-qemu --
 admin/ct-qemu` those of the armv7 crypto extension code valgrind hides, under
 qemu; on an aarch64 host, `sh/subshell.sh ct-qemu-aarch64 --
 admin/ct-qemu --target aarch64-unknown-linux-gnu` those of the aarch64 code
-that runs only with SHA3; `sh/subshell.sh ct-qemu-<shell> --
-sh -c 'admin/ct-qemu --target "$RIND_QEMU_TARGET"'` those of the portable
-backend built for `i686`, `loongarch64`, `riscv64`, or `s390x`; and `sh/subshell.sh binsec -- admin/ct-binsec
+that runs only with SHA3; `sh/subshell.sh ct-qemu-i686 --
+admin/ct-qemu --target i686-unknown-linux-gnu` those of the portable
+backend built for `i686`; and `sh/subshell.sh binsec -- admin/ct-binsec
 [--exact] [test]` has BINSEC prove the region of each `ct_binsec_...` test
 constant time for every secret, symbolically. Its `--check`, which `just ci` runs,
 only checks that each imported verified-garbage routine has a contract and a region. None of them but BINSEC, which

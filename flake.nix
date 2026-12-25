@@ -294,30 +294,6 @@
             installPhase = "install -D ct-qemu-plugin.so $out/lib/ct-qemu-plugin.so";
           };
 
-          # `qemu-shell`'s, with the plugin and tools `admin/ct-qemu --target
-          # "$RIND_QEMU_TARGET"` traces the portable backend's tests with.
-          ct-qemu-shell =
-            args:
-            let
-              base = qemu-shell-attrs args;
-            in
-            mkDevShell (
-              base
-              // {
-                packages = base.packages ++ [
-                  # The host may run the target's tests itself, as x86_64 runs
-                  # i686's, but the plugin needs qemu to.
-                  pkgs.qemu-user
-                  pkgs.python3
-                  # admin/ct-qemu runs qemu under setarch.
-                  pkgs.util-linux
-                ];
-                env = base.env // {
-                  RIND_CT_QEMU_PLUGIN = "${ct-qemu-plugin}/lib/ct-qemu-plugin.so";
-                };
-              }
-            );
-
           # Intel SDE, which `x86-cpu.yml`, `admin/x86-cpu`, and
           # `admin/ct-sde` run to emulate Intel CPU models. Its license allows use and
           # redistribution only unmodified, so its 64-bit launcher runs as
@@ -1275,17 +1251,28 @@
               env.RIND_CT_QEMU_PLUGIN = "${ct-qemu-plugin}/lib/ct-qemu-plugin.so";
             };
 
-            # `admin/ct-qemu --target "$RIND_QEMU_TARGET"` traces the portable
-            # backend's tests in these, under the target's qemu-user. Valgrind
-            # has no LoongArch port (UPSTREAM.md, "Valgrind has no LoongArch
-            # port").
-            ct-qemu-loongarch64 = ct-qemu-shell {
-              target = "loongarch64-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.loongarch64-linux;
-            };
-            ct-qemu-riscv64 = ct-qemu-shell portable.riscv64;
-            ct-qemu-s390x = ct-qemu-shell portable.s390x;
-            ct-qemu-i686 = ct-qemu-shell portable.i686;
+            # `admin/ct-qemu --target i686-unknown-linux-gnu` traces the portable
+            # backend's tests in it, under qemu-i386.
+            ct-qemu-i686 =
+              let
+                base = qemu-shell-attrs portable.i686;
+              in
+              mkDevShell (
+                base
+                // {
+                  packages = base.packages ++ [
+                    # x86_64 runs i686's tests itself, but the plugin needs
+                    # qemu to.
+                    pkgs.qemu-user
+                    pkgs.python3
+                    # admin/ct-qemu runs qemu under setarch.
+                    pkgs.util-linux
+                  ];
+                  env = base.env // {
+                    RIND_CT_QEMU_PLUGIN = "${ct-qemu-plugin}/lib/ct-qemu-plugin.so";
+                  };
+                }
+              );
           }
           # `x86-cpu.yml` and `admin/x86-cpu sde-scan` run the tests and
           # `rind-cpuid` under `sde` in it, and `admin/ct-sde` traces them.

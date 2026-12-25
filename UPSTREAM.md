@@ -194,7 +194,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Valgrind faults in nixpkgs' armhf dynamic loader
 
 - **Breaks:** armhf memcheck faults in nixpkgs’ glibc 2.44 loader before main, writing below the stack pointer. It happens under qemu-arm and [natively on arm64](https://github.com/kixel-ai/rind/actions/runs/49162821631).
-- **Reproduce:** memcheck from `pkgsCross.armv7l-hf-multiplatform.valgrind`, run as `flake.nix`'s `ctgrind-shell` runs s390x's, on any armhf C program.
+- **Reproduce:** memcheck from `pkgsCross.armv7l-hf-multiplatform.valgrind`, run as `flake.nix`'s `ctgrind-shell` runs ARMv6's, on any armhf C program.
 - **Workaround:** `ctgrind.yml`'s `armv6` and `armv7` jobs run armhf valgrind natively on the arm64 runner and link the tests with Ubuntu’s armhf gcc and glibc.
 - **Reported:** no.
 - **Goes when:** memcheck runs a dynamically linked armhf binary with nixpkgs’ loader.
@@ -214,14 +214,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** `ctgrind-armv6` patches VEX's ARM decoder to guard the existing fence with the instruction's condition. The test binary still targets ARMv6.
 - **Reported:** no.
 - **Goes when:** the pinned Valgrind decodes predicated `mcr p15, 0, Rt, c7, c10, 5`.
-
-### Valgrind has no LoongArch port
-
-- **Breaks:** valgrind (through 3.27) does not run on loongarch64, so `admin/ctgrind` cannot check the portable backend built for it.
-- **Reproduce:** valgrind 3.27.1's source has no LoongArch guest: `VEX/priv/guest_*_toIR.c` covers x86, amd64, ppc, arm, arm64, s390, mips, nanomips, and riscv64.
-- **Workaround:** `admin/ct-qemu --target loongarch64-unknown-linux-gnu` compares qemu-loongarch64 traces of the portable backend's `ct_qemu` tests for two secrets, in `ctgrind.yml`'s `portable-qemu` job; unlike valgrind, it checks only the calls those tests mark, and misses a branch both secrets steer the same way.
-- **Reported:** no.
-- **Goes when:** valgrind merges a LoongArch port that can run rind's whole unit suite there.
 
 ### BINSEC cannot decode much of what rind runs
 

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! The harnesses `admin/ct-qemu` traces for the portable backend on
-//! loongarch64, which valgrind has no port for, and on riscv64, s390x, and
-//! i686, where it takes hours, as `binsec.rs`'s are BINSEC's: each runs one primitive's secret paths through the public API
-//! on secrets from [`bytes`], which steer each branch-prone idiom one way in
+//! The harnesses `admin/ct-qemu` traces for the portable backend on i686, as
+//! `binsec.rs`'s are BINSEC's: each runs one primitive's secret paths through
+//! the public API on secrets from [`bytes`], which steer each branch-prone idiom one way in
 //! one seed's run and the other way in the other's. Two runs trace alike
 //! only where their public paths agree, so each region keeps its public
 //! inputs fixed, and an outcome rind reveals by design, such as a tag check

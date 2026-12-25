@@ -129,9 +129,9 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   scalar crypto extensions), on `arm-linux-androideabi`, which Rust builds for
   ARMv5TE, and on `x86_64`, where `--cfg rind_portable` forces it. ctgrind
   checks the release builds for `x86_64` and hard-float ARMv6, and
-  `admin/ct-qemu` compares two secrets' traces of the release builds for
-  `i686`, `s390x`, `riscv64gc`, and `loongarch64`
-  ([TESTING.md](../TESTING.md#tiers)).
+  `admin/ct-qemu` compares two secrets' traces of the release build for
+  `i686`; nothing checks `s390x`, `riscv64gc`, or `loongarch64` builds for
+  secret-dependent branches ([TESTING.md](../TESTING.md#tiers)).
   32-bit and 64-bit PowerPC are built and scanned for variable-time
   instructions (`admin/ct-vartime`), but no job runs rind's tests or ctgrind
   there.
@@ -352,10 +352,9 @@ runs it, also branch in X25519's ladder, on each scalar bit's test against
 `Option`'s niche, which `opt-level = 3` folds away. Your workspace must set
 that itself: see [Debug builds](#debug-builds).
 rind's own portable code compiles without a secret branch on `riscv64gc` and
-`s390x`, as ctgrind checked under qemu in release and debug builds, and
-`ctgrind.yml`'s `portable-qemu` job traces release builds weekly on both, for
-two secrets. ctgrind found none in rind's own code on 32-bit `powerpc` either, but
-rind no longer runs it there, so a newer rind or compiler may add one. That
+`s390x`, as ctgrind checked under qemu in release and debug builds. ctgrind found
+none in rind's own code on 32-bit `powerpc` either, but rind no longer runs it
+on any of the three, so a newer rind or compiler may add one. That
 check held only from Rust 1.95 on PowerPC, whose inline assembly
 rind's value barrier needs: before it, the barrier is `core::hint::black_box`,
 which LLVM honors only as a hint.

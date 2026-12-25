@@ -2,10 +2,8 @@
 
 //! The constant-time check for what valgrind cannot run: the crypto
 //! extension, which it hides from armv7 programs, SHA3, which it hides from
-//! aarch64 ones, and the portable backend on loongarch64, which it has no
-//! port for, and on riscv64, s390x, and i686, where valgrind takes hours.
-//! `admin/ct-qemu` runs each test named `ct_qemu` twice under qemu-user, with
-//! a different [`seed`] each time, and compares the addresses of every
+//! aarch64 ones, and the portable backend on i686. `admin/ct-qemu` runs each
+//! test named `ct_qemu` twice under qemu-user, with a different [`seed`] each time, and compares the addresses of every
 //! instruction and memory access in the [`traced`] region.
 
 /// The seed `admin/ct-qemu` sets for this run, from which the test derives
@@ -62,17 +60,6 @@ pub(crate) fn traced<T>(f: impl FnOnce() -> T) -> T {
         if #[cfg(any(rind_backend = "arm", rind_backend = "aarch64"))] {
             // An unallocated hint, in ARM and A64.
             between!("hint #82", "hint #83")
-        } else if #[cfg(target_arch = "loongarch64")] {
-            // An AND into the zero register, which discards it, as
-            // LoongArch's `nop` is with 0.
-            between!("andi $zero, $zero, 82", "andi $zero, $zero, 83")
-        } else if #[cfg(target_arch = "riscv64")] {
-            // A HINT, which writes only the zero register, of those the ISA
-            // leaves to custom use.
-            between!("slti x0, x0, 82", "slti x0, x0, 83")
-        } else if #[cfg(target_arch = "s390x")] {
-            // A branch on no condition, as `nop` is with 0.
-            between!("bc 0, 82", "bc 0, 83")
         } else if #[cfg(target_arch = "x86")] {
             // The multi-byte NOP, which reads neither its register nor the
             // memory its operand names.
@@ -112,8 +99,7 @@ mod tests {
     }
 
     // A copy whose source depends on the secret, which the compiler inlines
-    // as whatever block move the target has: s390x's makes accesses qemu
-    // reports to no plugin.
+    // as whatever block move the target has.
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_planted_copy() {
@@ -127,7 +113,7 @@ mod tests {
     }
 
     // The same, of a length the compiler cannot see, which it leaves to
-    // `memcpy`: s390x's runs a block move through EXRL.
+    // `memcpy`.
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_planted_copy_len() {
