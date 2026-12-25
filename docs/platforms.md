@@ -110,10 +110,12 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   bare-metal targets, ESP-IDF, QNX and the other real-time OSes, it encodes
   it at load.
 - Builds with `-Z cf-protection=branch` or `-Z branch-protection=bti`, both
-  unstable, are unsupported: rind calls aws-lc's x86_64 and aarch64 routines
+  unstable, are unsupported: rind calls imported naked/assembly routines
+  (`aws-lc`, `verified-garbage`, `BoringSSL`, `OpenSSL`, `HACL*`/Vale,
+  `s2n-bignum` where `bti c` is stripped, and rind's own naked routines)
   through function pointers, and their text, as rind imports it, holds no
-  `endbr64` or `bti` landing pad. `admin/import-aws-lc` should keep aws-lc's
-  markers once either flag stabilizes.
+  `endbr64` or `bti` landing pad. `admin/import-aws-lc` and the other importers
+  should keep landing-pad markers once either flag stabilizes.
 
 - Every other architecture, big-endian `aarch64` and `arm`, whose assembly
   assumes little-endian, and `arm` before ARMv7, which rind's ARMv7 assembly
@@ -303,7 +305,10 @@ this one faster there, so the cores below keep their exposure:
     of RSA and the NIST curves, with their scalar multiplications and table
     lookups; curve25519-dalek, for X25519 and Ed25519; and ML-KEM's and
     ML-DSA's polynomial arithmetic, with ML-KEM's re-encryption, comparison,
-    and implicit rejection. It takes that list on trust, and reads no address.
+    and implicit rejection. It takes that list on trust, reads no address, and
+    matches branches on loaded values by count only (`N loaded`, as
+    `admin/ct-vartime` notes), so a secret branch replacing a public loaded-value
+    branch would pass that check alone.
   - Once, on this target's first build in December 2026, [an
     emulator](https://github.com/kixel-ai/rind/issues/2647) that tracks which
     bits derive from a secret ran rind's ciphers, AEADs, digests, MACs, key

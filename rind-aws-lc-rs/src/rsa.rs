@@ -187,6 +187,15 @@ impl fmt::Debug for KeyPair {
     }
 }
 
+impl Drop for KeyPair {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.public.der.zeroize();
+        self.public.n.zeroize();
+        self.public.e.zeroize();
+    }
+}
+
 impl AsDer<Pkcs8V1Der<'static>> for KeyPair {
     fn as_der(&self) -> Result<Pkcs8V1Der<'static>, Unspecified> {
         Ok(Pkcs8V1Der::new(self.key.to_pkcs8().as_ref().to_vec()))

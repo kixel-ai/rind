@@ -230,3 +230,70 @@ fn ml_dsa() {
         assert_eq!(leaked, 0);
     }
 }
+
+/// An RSA signing key pair wipes its copied `PublicKey` (`der`, `n`, `e`) on
+/// drop, including when cloned.
+#[test]
+fn rsa_key_pair() {
+    let pkcs8 = include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der");
+    let key = rsa::KeyPair::from_pkcs8(pkcs8).unwrap();
+    let public_der = key.public_key().as_ref().to_vec();
+    // Skip the ASN.1 sequence/integer header at the start of RSAPublicKey DER.
+    let public_needle = public_der[16..16 + NEEDLE_LEN].to_vec();
+    let secret_needle = pkcs8[pkcs8.len() - NEEDLE_LEN..].to_vec();
+    drop(key);
+
+    let leaked = freed::leaks(&[&secret_needle, &public_needle], || {
+        let key = rsa::KeyPair::from_pkcs8(pkcs8).unwrap();
+        let clone = key.clone();
+        drop((key, clone));
+    });
+    assert_eq!(leaked, 0);
+}
+
+/// An ECDSA key pair wipes its copied `EcdsaPublicKey` (`point`, `spki`) on
+/// drop, including when cloned.
+#[test]
+fn ecdsa_key_pair() {
+    use rind_aws_lc_rs::encoding::PublicKeyX509Der;
+
+    let key =
+        signature::EcdsaKeyPair::generate(&signature::ECDSA_P256_SHA256_ASN1_SIGNING).unwrap();
+    let pkcs8 = key.to_pkcs8v1().unwrap();
+    // Past the 0x04 uncompressed-point tag.
+    let point_needle = key.public_key().as_ref()[1..1 + NEEDLE_LEN].to_vec();
+    let spki: PublicKeyX509Der<'static> = key.public_key().as_der().unwrap();
+    let spki_needle = spki.as_ref()[spki.as_ref().len() - NEEDLE_LEN..].to_vec();
+    drop((key, spki));
+
+    // Construct before recording so `rind::Spki`'s unwiped temporary from
+    // `to_spki()` is separated from `EcdsaKeyPair::drop` wiping `point` and
+    // `spki`.
+    let key = signature::EcdsaKeyPair::from_pkcs8(
+        &signature::ECDSA_P256_SHA256_ASN1_SIGNING,
+        pkcs8.as_ref(),
+    )
+    .unwrap();
+    let clone = key.clone();
+    let leaked = freed::leaks(&[&point_needle, &spki_needle], || {
+        drop((key, clone));
+    });
+    assert_eq!(leaked, 0);
+}
+
+/// An Ed25519 key pair wipes its inline copied `Ed25519PublicKey` on drop,
+/// including when cloned.
+#[test]
+fn ed25519_key_pair() {
+    let seed: [u8; 32] = distinct(13);
+    let key = signature::Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
+    let public_needle = key.public_key().as_ref()[..NEEDLE_LEN].to_vec();
+    drop(key);
+
+    let leaked = freed::leaks(&[&seed[..NEEDLE_LEN], &public_needle], || {
+        let key = Box::new(signature::Ed25519KeyPair::from_seed_unchecked(&seed).unwrap());
+        let clone = key.clone();
+        drop((key, clone));
+    });
+    assert_eq!(leaked, 0);
+}

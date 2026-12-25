@@ -683,6 +683,14 @@ impl fmt::Debug for EcdsaKeyPair {
     }
 }
 
+impl Drop for EcdsaKeyPair {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.public_key.point.zeroize();
+        self.public_key.spki.zeroize();
+    }
+}
+
 /// An [`EcdsaKeyPair`]'s private key, to serialize.
 pub struct EcdsaPrivateKey<'a>(&'a EcdsaKeyPair);
 
@@ -901,6 +909,13 @@ impl KeyPair for Ed25519KeyPair {
 impl fmt::Debug for Ed25519KeyPair {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Ed25519KeyPair {{ public_key: {:?} }}", self.public_key)
+    }
+}
+
+impl Drop for Ed25519KeyPair {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.public_key.0.zeroize();
     }
 }
 

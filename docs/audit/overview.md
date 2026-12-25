@@ -221,7 +221,10 @@ establishes, and what it does not:
   backend. Its public inputs are fixed, it cannot decode AES-NI, VAES,
   AVX-512, or aarch64's crypto extension and SHA3, it
   does not run on armv7, and its lifter misses a secret branch whose two
-  sides are empty.
+  sides are empty. Under `#[cfg(all(test, not(feature = "__ctgrind")))]`,
+  `rind/src/low/{x86_64,aarch64}/mldsa.rs`'s `rej_eta!` macro also declassifies
+  `buf` via `into_public(*buf)`, leaving `mldsa_rej_uniform_eta{2,4}_vartime`
+  checked by ctgrind's `Public!` marks rather than BINSEC.
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
   floating point, against an allowlist of public operands; on `thumbv6m`
