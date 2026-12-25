@@ -49,6 +49,31 @@ pub(crate) fn open(
     ct_equal(&tagged::<false>(key, table, nonce, aad, cipher_inout), tag)
 }
 
+/// Encrypts `blocks`, whole blocks of a longer message, in place from the
+/// counter block `nonce || counter`, folds the ciphertext into the GHASH state
+/// `xi`, in GCM's byte order, and returns true, if a stitched kernel takes the
+/// key. Otherwise it changes nothing and returns false.
+#[inline(always)]
+pub(crate) fn seal_blocks(
+    key: &AesKey,
+    table: &GhashTable,
+    nonce: &[u8; 12],
+    counter: u32,
+    xi: &mut [u8; 16],
+    blocks: &mut [u8],
+) -> bool {
+    let (AesKey::Hw(hw_key), GhashTable::Pmull(table)) = (key, table) else {
+        return false;
+    };
+    if let (HwKey::Aes192(_), None) = (hw_key, table.eight_way) {
+        return false;
+    }
+    let y0 = u128::from_be_bytes(counter_block(nonce));
+    let mut block = (y0 ^ 1 ^ u128::from(counter)).to_be_bytes();
+    stitched::<true>(hw_key, table, xi, &mut block, blocks.as_chunks_mut().0);
+    true
+}
+
 #[inline(always)]
 fn tagged<const ENC: bool>(
     key: &AesKey,

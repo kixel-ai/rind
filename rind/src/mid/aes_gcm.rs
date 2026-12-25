@@ -54,6 +54,20 @@ impl AesGcm {
         *xi = ghash.current;
     }
 
+    /// Encrypts whole `blocks` from counter block `nonce || counter` and folds
+    /// the ciphertext into the GHASH state `xi`, in one pass, and returns
+    /// true, where a stitched kernel does it faster than [`Self::ctr`] and
+    /// [`Self::ghash`]. Otherwise it changes nothing and returns false.
+    pub(crate) fn seal_blocks(
+        &self,
+        nonce: &[u8; 12],
+        counter: u32,
+        xi: &mut [u8; 16],
+        blocks: &mut [u8],
+    ) -> bool {
+        aes_gcm::seal_blocks(&self.key, &self.gh, nonce, counter, xi, blocks)
+    }
+
     /// Encrypts the given message.
     ///
     /// On entry, `cipher_inout` contains the plaintext of the message.
