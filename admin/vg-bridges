@@ -282,7 +282,7 @@ def linked_modules(arch):
                     "VerifiedGarbage.Impl.Sha512.AArch64", "VerifiedGarbage.Impl.Sha512.AArch64.Sha3",
                     "Rind.Aarch64.FunsExternal", "Rind.Aarch64.Generated.VgCurvePrograms",
                     "Rind.Aarch64.Rsa.AssemblyExternal", "Rind.Aarch64.Aapcs64Result",
-                    *(f"Rind.Aarch64.Release.{family}" for family in sorted(RELEASED)),
+                    *(f"Rind.Aarch64.Release.{family}" for family in sorted({*RELEASED.values()})),
                     "Rind.Program", "VerifiedGarbage.TCB.Registration", "Cosim.ProgsAArch64")
     else:
         modules += ("VerifiedGarbage.Impl.Poly1305.X86_64.Fn", "Rind.CallDesc", "Rind.Exec.Sha2", "Rind.Program", "Rind.X86_64.FunsExternal",
@@ -355,13 +355,6 @@ def curve_call(c):
             "self pub e sig", f"{ty}.{method}", "Bool")
 
 
-def curve_inputs(c):
-    """The binders and names of the arguments the routine reads."""
-    binders, names, *_ = curve_call(c)
-    receiver = re.match(r"\(self : [\w.]+\)\s*", binders)
-    return binders[receiver.end():], names.removeprefix("self ")
-
-
 def curve_programs():
     """Evaluate VG's specifications out of the programs and tables the closed table names.
     `whnf` exposes the curve records nested in the public-key and verification
@@ -402,38 +395,36 @@ end rind.aarch64
 
 
 def curve_linkage(rows, bits):
-    """Close each AArch64 call on one curve through its ABI family."""
-    text = "\nsection\nopen abi model\n"
+    """Describe each AArch64 call on one curve, over the release build's words."""
+    text = "\nsection\nopen abi aapcs64\n"
     for c in (c for c in CURVE_CALLS if c["bits"] == bits):
         require(("aarch64", c["sym"]) in rows, f"missing curve contract {c['sym']}")
         n = c["bits"] // 8
         width = 2 * n + 1
         binders, args, method, result = curve_call(c)
-        inputs, names = curve_inputs(c)
         # `scratch` is `[u64; 1024]`. Rust reads neither its contents nor `out` after a failure.
         if c["op"] == "verify":
-            regs = f""".ref (bytes pub)), (.x1, .ref (bytes e)), (.x2, .imm {n}), (.x3, .ref (bytes sig)),
-    (.x4, .out 8192)]
-  stack := {c['stack']}"""
-            view, value = "Vector (BitVec 8) 8192", "fun _ x0 => decide (x0.setWidth 32 = 1#32)"
+            regs = f"""(0, .ref (bytes pub)), (1, .ref (bytes e)), (2, .imm {n}), (3, .ref (bytes sig)),
+        (4, .out 8192)"""
+            view, value = "Vector (BitVec 8) 8192", "fun _ (r : U32) => decide (r = 1#u32)"
         else:
             size = n if c["op"] == "ecdh" else width
-            regs = f""".out {size}), (.x1, .ref (bytes d)), {
-                "(.x2, .ref (bytes peer)), (.x3, .out 8192)" if c["op"] == "ecdh" else "(.x2, .out 8192)"}]"""
+            regs = f"""(0, .out {size}), (1, .ref (bytes d)), {
+                "(2, .ref (bytes peer)), (3, .out 8192)" if c["op"] == "ecdh" else "(2, .out 8192)"}"""
             view = f"Std.Array U8 {size}#usize × Vector (BitVec 8) 8192"
-            value = "fun out x0 => if x0.setWidth 32 = 1#32 then some out.1 else none"
+            value = "fun out (r : U32) => if r = 1#u32 then some out.1 else none"
         # The bridge records the Source, which `check_sources` matches to the
         # Rust calls `Rind/Aarch64/VgP256.lean` and `VgP384.lean` quote.
-        text += f"""def {c['name']}_operands {inputs} :
-    Operands VG.AArch64.Reg ({view}) where
-  args := [(.x0, {regs}
-  clobbers := volatile
-  onto _ _ := Fixed.onto _ (by simp [contents_length, refMuts])
-
-noncomputable def {c['name']}_call {binders} :
-    VgCall {result} :=
-  vgCall ({method} {args}) {c['name']}_code ({c['name']}_operands {names})
-    ({value}){f" {c['name']}_consts" if c["consts"] else ""}
+        stack = f"\n      stack := {c['stack']}" if c["stack"] else ""
+        statics = f"""
+      statics := release.vg.{c['sym']}.statics
+      near := by exact table_near rfl (by decide +kernel)""" if c["consts"] else ""
+        text += f"""def {c['name']}_call {binders} :
+    aapcs64.Call {result} :=
+  CallDesc.callWith (β := {view}) ({method} {args}) release.vg.{c['sym']} {{
+      args := [{regs}]{stack}{statics}
+      onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }}
+    {value}
 
 """
     return text + "end\n"
@@ -526,19 +517,18 @@ def sha512_compress_code : VG.Prog VG.AArch64.isa :=
   VG.Impl.Sha512.AArch64.Sha3.compress
 
 section
-open abi model
-def sha512_compress_operands (state : Std.Array U64 8#usize) (blocks : Slice U8) (hb : blocks.length < 2 ^ 63) :
-    Operands VG.AArch64.Reg (Std.Array U64 8#usize × Vector (BitVec 8) 640) where
-  args := [(.x0, .refMut (bytes state)), (.x1, .ref (bytes blocks)),
-    (.x2, .imm (BitVec.ofNat 64 (blocks.length / 128))), (.x3, .out 640)]
-  clobbers := volatile
-  onto _ _ := Fixed.onto _ (by simp [contents_length, refMuts])
-
+open abi aapcs64
+/-- Rust enters the routine through one branch to it. Its contract lends it scratch that it never touches. -/
 def sha512_compress_call (c : low.aarch64.cpu.HaveSha3)
     (state : Std.Array U64 8#usize) (blocks : Slice U8) (hb : blocks.length < 2 ^ 63) :
-    VgCall (Std.Array U64 8#usize) :=
-  vgCall (low.aarch64.sha512.compress_hw c state blocks) sha512_compress_code
-    (sha512_compress_operands state blocks hb) fun out _ => out.1
+    aapcs64.Call (Std.Array U64 8#usize) :=
+  CallDesc.callWith (β := Std.Array U64 8#usize × Vector (BitVec 8) 640)
+    (low.aarch64.sha512.compress_hw c state blocks) release.vg.vg_sha512_compress_sha512 {{
+      args := [(0, .refMut (bytes state)), (1, .ref (bytes blocks)),
+        (2, .imm (BitVec.ofNat 64 (blocks.length / 128))), (3, .out 640)]
+      statics := release.vg.vg_sha512_compress_sha512.statics
+      onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }}
+    fun out (_ : Unit) => out.1
 end
 """
 
@@ -625,8 +615,7 @@ def sha512(rows):
     require("VG.AArch64" not in post and "VG.Proof" not in post, "unknown SHA-512 register")
     return f"""module
 {HEADER}
-public import Rind.Aarch64.Generated.VgLinked
-public import Rind.Aarch64.VgCall
+public import Rind.Aarch64.VgReleased
 public import VerifiedGarbage.Spec.Sha512
 @[expose] public section
 
@@ -662,16 +651,16 @@ theorem vg_sha512_compress_sha512_ffi (run : sha512_compress_exec)
         VG.Spec.Sha512.bytesAt m input blocks.length = blocks.val.map (·.bv) ∧
         (VG.Spec.Sha512.stateAt m' statePtr).toList = r.val.map (·.bv) ∧
         sha512_compress_post statePtr input count m m' 0 ⦄ := by
-  let d := sha512_compress_operands state blocks hb
-  have count (a) (h : Entered [] d a) : (a.gpr .x2).toNat = blocks.length / 128 := by
-    rw [h.value (r := .x2) (.tail _ (.tail _ (.head _)))]
-    exact Nat.mod_eq_of_lt (by omega)
-  refine WP.spec_mono (VgRuns.spec (d := d) run call fun a h => ?_) ?_
+  have count {{x : BitVec 64}} (h : x = BitVec.ofNat 64 (blocks.length / 128)) : x.toNat = blocks.length / 128 :=
+    h ▸ Nat.mod_eq_of_lt (by omega)
+  refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run sha512_released sha512_tables rfl
+    fun a h _ => ?_) ?_
   · have rd : a.rd = [⟨a.gpr .x1, 128 * (a.gpr .x2).toNat⟩] := by
-      rw [count a h, Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hm)]
-      simpa [d, sha512_compress_operands, abi.refs, VG.Abi.constRegions] using h.rd
+      rw [count (h.value (r := .x2) (.tail _ (.tail _ (.head _)))),
+        Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hm)]
+      simpa [aapcs64.CallDesc.model, taint.regOf, abi.refs, VG.Abi.constRegions] using h.rd
     have wr : a.wr = [⟨a.gpr .x0, 64⟩, ⟨a.gpr .x3, 640⟩] := by
-      simpa [d, sha512_compress_operands, abi.refMuts] using h.wr
+      simpa [aapcs64.CallDesc.model, taint.regOf, abi.refMuts] using h.wr
     have own := h.apart
     have shared := h.reads
     simp only [rd, wr, List.pairwise_cons, List.forall_mem_cons] at own shared
@@ -684,9 +673,10 @@ theorem vg_sha512_compress_sha512_ffi (run : sha512_compress_exec)
         exact abi.read_words h i (by simpa using hi)
     have input := h.ref (r := .x1) (.tail _ (.head _))
     have final := (abi.contents_pair ret (.inl (by simp))).1
-    exact ⟨a.gpr .x0, a.gpr .x1, a.gpr .x2, a.mem, b.mem, count a h,
+    exact ⟨a.gpr .x0, a.gpr .x1, a.gpr .x2, a.mem, b.mem,
+      count (h.value (r := .x2) (.tail _ (.tail _ (.head _)))),
       words _ _ _ (by simpa using h.refMut (r := .x0) (.head _)),
-      by simpa [bytes_slice, memoryBytes, VG.Spec.Sha512.bytesAt] using input, words _ _ _ (by simpa using final.symm), post⟩
+      by simpa [bytes_slice, memoryBytes, VG.Spec.Sha512.bytesAt] using input, words _ _ _ (by simpa [taint.regOf] using final.symm), post⟩
 
 end rind.aarch64
 """
@@ -725,8 +715,26 @@ theorem {runs[0].lower() + runs[1:]} : {runs} where
     return text + f"\nend rind.{arch}\n"
 
 
-# The aarch64 families whose calls run the release build's words.
-RELEASED = {"VgRsa"}
+# The aarch64 families whose calls run the release build's words, and the file that `admin/aarch64-words` writes them to.
+RELEASED = {"VgRsa": "VgRsa", "VgSha512": "VgSha512", "VgChaCha20": "VgChaCha20", "VgChaCha20Poly1305": "VgChaCha20",
+            "VgP256": "VgCurves", "VgP384": "VgCurves"}
+
+
+# Lean's kernel would count each byte of a table.
+TABLE_NEAR = """
+/-- A table's room, from how many words it holds. -/
+theorem table_near {d : List aapcs64.Static} {s : String} {ws : List (BitVec 64)} {a : ℕ+} {stack : Nat}
+    (table : d = [⟨s, ws.flatMap BitVec.toLEBytes, a⟩]) (fits : stack + (8 * ws.length + (a - 1)) ≤ 2 ^ 31) :
+    d = [] ∨ stack + (d.map (·.arg.room)).sum ≤ 2 ^ 31 := by
+  have len : (ws.flatMap BitVec.toLEBytes).length = 8 * ws.length := by
+    clear table fits
+    induction ws with
+    | nil => rfl
+    | cons w ws ih => simp_all [BitVec.toLEBytes]; omega
+  subst table
+  refine .inr ?_
+  rwa [← len] at fits
+"""
 
 
 def linked(arch, families):
@@ -747,7 +755,7 @@ public import Rind.{ARCH[arch]}.ChaCha20.FunsExternal
 open Aeneas Aeneas.Std Result{chr(10) + "open ArmPilot.Routine (VgCall vgCall)" if arch == "aarch64" else ""}
 namespace rind.{arch}
 open rind.{arch}.chacha20
-{definitions}
+{TABLE_NEAR if arch == "aarch64" else ""}{definitions}
 """ + "\n".join(tables) + f"\nend rind.{arch}\n"
 
 
@@ -828,34 +836,27 @@ def aead_aarch64(row, sym, method, op, variant, program, binders, rust_args, res
     opening = op == "open"
     names = "key nonce aad inout" + (" tag" if opening else "")
     tag_arg = " (tag : Std.Array U8 16#usize)" if opening else ""
-    linkage = ""
-    if variant == "sve2":
-        view = "Slice U8" if opening else "Slice U8 × Std.Array U8 16#usize"
-        onto = "slice_onto inout" if opening else "slice_fixed_onto inout"
-        linkage += f"""
-section
-open abi model
-def {op}_operands (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8){tag_arg}
-    (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-    Operands VG.AArch64.Reg ({view}) where
-  args := [(.x0, .ref (bytes key)), (.x1, .ref (bytes nonce)), (.x2, .ref (bytes aad)),
-    (.x3, .imm (BitVec.ofNat 64 aad.length)), (.x4, .refMut (bytes inout)),
-    (.x5, .imm (BitVec.ofNat 64 inout.length)), (.x6, {".ref (bytes tag)" if opening else ".out 16"})]
-  stack := {stack}
-  clobbers := volatile
-  onto _ _ := {onto} _ (by simp [contents_length, refMuts])
-end
-"""
-    value = "fun out x0 => (decide (x0.setWidth 32 = 1#32), out)" if opening else "fun out _ => (out.2, out.1)"
-    linkage += f"""
+    view = "Slice U8" if opening else "Slice U8 × Std.Array U8 16#usize"
+    onto = "slice_onto inout" if opening else "slice_fixed_onto inout"
+    value = "fun out (r : U32) => (decide (r = 1#u32), out)" if opening else "fun out (_ : Unit) => (out.2, out.1)"
+    linkage = f"""
 -- {row['source']}
 def {method}_code : VG.Prog VG.AArch64.isa := {program}
 
+section
+open abi aapcs64
 def {method}_call{binders}
     (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-    VgCall ({result_ty} × Slice U8) :=
-  vgCall (low.aarch64.chacha20poly1305.{method}{rust_args}) {method}_code ({op}_operands {names} ha hm)
-    ({value})
+    aapcs64.Call ({result_ty} × Slice U8) :=
+  CallDesc.callWith (β := {view})
+    (low.aarch64.chacha20poly1305.{method}{rust_args}) release.vg.{sym} {{
+      args := [(0, .ref (bytes key)), (1, .ref (bytes nonce)), (2, .ref (bytes aad)),
+        (3, .imm (BitVec.ofNat 64 aad.length)), (4, .refMut (bytes inout)),
+        (5, .imm (BitVec.ofNat 64 inout.length)), (6, {".ref (bytes tag)" if opening else ".out 16"})]
+      stack := {stack}
+      onto := by exact fun _ _ => {onto} _ (by simp [held, writable, memoryBytes]) }}
+    {value}
+end
 """
     result = "m t 16 = tag.val.map (·.bv)" if opening else "m' t 16 = r.1.val.map (·.bv)"
     ret = "∃ v : BitVec 32, r.1 = decide (v = 1) ∧\n        " if opening else ""
@@ -893,19 +894,19 @@ theorem {sym}_ffi (run : {method}_exec){binders}
         bytesAt m a aad.length = aad.val.map (·.bv) ∧ bytesAt m d inout.length = inout.val.map (·.bv) ∧
         bytesAt m' d inout.length = r.2.val.map (·.bv) ∧ bytesAt {result} ∧
         {ret}{row['post']} k iv a an d n t m m' {'v' if opening else '0'} ⦄ := by
-  let d := {op}_operands {names} ha hm
-  have lens (a) (h : Entered [] d a) : (a.gpr .x3).toNat = aad.length ∧ (a.gpr .x5).toNat = inout.length := by
-    rw [h.value (r := .x3) ({at(3)}), h.value (r := .x5) ({at(5)})]
-    simp only [BitVec.toNat_ofNat]
-    omega
-  refine WP.spec_mono (VgRuns.spec (d := d) run call fun a h => ?_) ?_
-  · obtain ⟨h3, h5⟩ := lens a h
+  have len {{x : BitVec 64}} {{n : Nat}} (h : x = BitVec.ofNat 64 n) (lt : n < 2 ^ 64) : x.toNat = n :=
+    h ▸ Nat.mod_eq_of_lt lt
+  refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run {method}_released {method}_tables rfl fun a h _ => ?_) ?_
+  · have h3 := len (h.value (r := .x3) ({at(3)})) (by omega)
+    have h5 := len (h.value (r := .x5) ({at(5)})) (by omega)
     refine h.plain ⟨by decide, rfl, ?_, trivial⟩
-    change [(_, false), (_, false), (_, false), (_, true), (_, {'false' if opening else 'true'})] =
-      buffers ({op}_operands {names} ha hm).args a.gpr
-    simp [buffers, {op}_operands, h3, h5, VG.Elem.size]
+    change [((⟨a.gpr .x0, _⟩ : VG.Region), false), (⟨a.gpr .x1, _⟩, false), (⟨a.gpr .x2, _⟩, false), (⟨a.gpr .x4, _⟩, true),
+      (⟨a.gpr .x6, _⟩, {'false' if opening else 'true'})] = [(⟨a.gpr .x0, _⟩, false), (⟨a.gpr .x1, _⟩, false),
+      (⟨a.gpr .x2, _⟩, false), (⟨a.gpr .x4, _⟩, true), (⟨a.gpr .x6, _⟩, {'false' if opening else 'true'})]
+    simp [h3, h5, VG.Elem.size]
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
-    obtain ⟨h3, h5⟩ := lens a h
+    have h3 := len (h.value (r := .x3) ({at(3)})) (by omega)
+    have h5 := len (h.value (r := .x5) ({at(5)})) (by omega)
     have hk := h.ref (r := .x0) ({at(0)})
     have hiv := h.ref (r := .x1) ({at(1)})
     have had := h.ref (r := .x2) ({at(2)})
@@ -913,7 +914,7 @@ theorem {sym}_ffi (run : {method}_exec){binders}
     rw [abi.bytes_length, bytes_array] at hk hiv
     simp only [bytes_slice, List.length_map] at had hd hout
     exact ⟨a.gpr .x0, a.gpr .x1, a.gpr .x2, a.gpr .x4, a.gpr .x6, a.mem, b.mem, a.gpr .x3, a.gpr .x5, h3, h5,
-      hk, hiv, had, hd, hout, ht, {"_, rfl, " if opening else ""}post⟩
+      hk, hiv, had, hd, hout, ht, {"_, decide_eq_decide.mpr aapcs64.returned_u32, " if opening else ""}post⟩
 """
     return linkage, bridge
 
@@ -930,7 +931,7 @@ def poly1305(rows, arch):
     constructors = []
     text = f"""module
 {HEADER}
-public import Rind.{target}.Generated.VgLinked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgCall"}
+public import Rind.{target}.Generated.VgLinked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgReleased"}
 public import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
 @[expose] public section
 
@@ -1047,39 +1048,32 @@ theorem {sym}_ffi (run : {method}_exec){binders}
 
 def stream_call(row, prefix, method, program, binders, rust_args, result_ty):
     """An AArch64 stream-cipher call, run on Arm's Sail model."""
-    initial, linkage = method == "init", ""
-    if initial:
-        linkage = """
-section
-open abi model
-def chacha20_init_operands (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
-    Operands VG.AArch64.Reg low.aarch64.chacha20.VgState where
-  args := [(.x0, .out 768), (.x1, .ref (bytes key)), (.x2, .ref (bytes nonce))]
-  clobbers := volatile
-  onto _ _ := Fixed.onto _ (by simp [contents_length, refMuts])
-
-def chacha20_apply_operands (st : low.aarch64.chacha20.VgState) (data : Slice U8) (hd : data.length < 2 ^ 63) :
-    Operands VG.AArch64.Reg (low.aarch64.chacha20.VgState × Slice U8) where
-  args := [(.x0, .refMut (bytes st)), (.x1, .refMut (bytes data)), (.x2, .imm (BitVec.ofNat 64 data.length))]
-  clobbers := volatile
-  onto _ _ := fixed_slice_onto data _ (by simp [contents_length, refMuts])
-end
-"""
-    operands = "chacha20_init_operands key nonce" if initial else "chacha20_apply_operands st data hd"
-    value = "fun out _ => out" if initial else "fun out x0 => (⟨x0.setWidth 32⟩, out)"
-    return linkage + f"""
+    initial = method == "init"
+    args = ("[(0, .out 768), (1, .ref (bytes key)), (2, .ref (bytes nonce))]" if initial else
+            "[(0, .refMut (bytes st)), (1, .refMut (bytes data)), (2, .imm (BitVec.ofNat 64 data.length))]")
+    onto = "Fixed.onto _" if initial else "fixed_slice_onto data _"
+    value = "fun out (_ : Unit) => out" if initial else "fun out (r : U32) => (r, out)"
+    view = "low.aarch64.chacha20.VgState" + ("" if initial else " × Slice U8")
+    return f"""
 -- {row['source']}
 def {prefix}_code : VG.Prog VG.AArch64.isa := {program}
 
+section
+open abi aapcs64
 def {prefix}_call{binders}{"" if initial else " (hd : data.length < 2 ^ 63)"} :
-    VgCall {result_ty} :=
-  vgCall (low.aarch64.chacha20.VgState.{method}{rust_args}) {prefix}_code ({operands}) ({value})
+    aapcs64.Call {result_ty} :=
+  CallDesc.callWith (β := {view})
+    (low.aarch64.chacha20.VgState.{method}{rust_args}) release.vg.vg_{prefix} {{
+      args := {args}
+      onto := by exact fun _ _ => {onto} (by simp [held, writable, memoryBytes]) }}
+    {value}
+end
 """
 
 
-STREAM_INIT = """  refine WP.spec_mono (VgRuns.spec (d := chacha20_init_operands key nonce) run call fun a h => ?_) ?_
+STREAM_INIT = """  refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run PREFIX_released PREFIX_tables rfl fun a h _ => ?_) ?_
   · refine h.plain ⟨by decide, rfl, ?_, trivial⟩
-    simp [buffers, chacha20_init_operands]
+    simp [buffers, aapcs64.CallDesc.model, taint.regOf]
     rfl
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
     have hk := h.ref (r := .x1) (.tail _ (.head _))
@@ -1089,14 +1083,13 @@ STREAM_INIT = """  refine WP.spec_mono (VgRuns.spec (d := chacha20_init_operands
     rw [bytes_array] at ho
     exact ⟨a.gpr .x0, a.gpr .x1, a.gpr .x2, a.mem, b.mem, hk.trans (abi.flatMap_le _ _), hiv.trans (abi.flatMap_le _ _), ho, post⟩
 """
-STREAM_APPLY = """  let d := chacha20_apply_operands st data hd
-  have len (a) (h : Entered [] d a) : (a.gpr .x2).toNat = data.length := by
-    rw [h.value (r := .x2) (.tail _ (.tail _ (.head _)))]
-    exact Nat.mod_eq_of_lt (by omega)
-  refine WP.spec_mono (VgRuns.spec (d := d) run call fun a h => ?_) ?_
+STREAM_APPLY = """  have len {x : BitVec 64} (h : x = BitVec.ofNat 64 data.length) : x.toNat = data.length :=
+    h ▸ Nat.mod_eq_of_lt (by omega)
+  refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run PREFIX_released PREFIX_tables rfl fun a h _ => ?_) ?_
   · refine h.plain ⟨by decide, rfl, ?_, trivial⟩
-    change [(⟨_, 96 * 8⟩, true), (⟨_, (a.gpr .x2).toNat * 1⟩, true)] = buffers (chacha20_apply_operands st data hd).args a.gpr
-    simp [buffers, chacha20_apply_operands, len a h]
+    change [((⟨a.gpr .x0, 96 * 8⟩ : VG.Region), true), (⟨a.gpr .x1, (a.gpr .x2).toNat * 1⟩, true)] =
+      [(⟨a.gpr .x0, _⟩, true), (⟨a.gpr .x1, _⟩, true)]
+    simp [len (h.value (r := .x2) (.tail _ (.tail _ (.head _))))]
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
     have hst := h.refMut (r := .x0) (.head _)
     have hdata := h.refMut (r := .x1) (.tail _ (.head _))
@@ -1105,9 +1098,11 @@ STREAM_APPLY = """  let d := chacha20_apply_operands st data hd
     replace hdata' := (abi.contents_one hdata').symm
     have size := congrArg List.length hdata'
     rw [abi.memoryBytes_length] at size
-    rw [abi.bytes_length, bytes_array] at hst hst'
+    rw [abi.bytes_length] at hst hst'
     simp only [bytes_slice, List.length_map] at hdata hdata' size
-    exact ⟨size.symm, a.gpr .x0, a.gpr .x1, a.mem, b.mem, a.gpr .x2, len a h, hst, hst', hdata, hdata', post⟩
+    exact ⟨size.symm, a.gpr .x0, a.gpr .x1, a.mem, b.mem, a.gpr .x2, len (h.value (r := .x2) (.tail _ (.tail _ (.head _)))), hst.trans (bytes_array _),
+      hst'.trans (bytes_array _), hdata, hdata',
+      aapcs64.returned_u32.mp rfl ▸ post⟩
 """
 
 
@@ -1118,7 +1113,7 @@ def stream(rows, arch):
     state, ptr, size = [f"(s.gpr .{r})" for r in (("rdi", "rsi", "rdx") if x86 else ("x0", "x1", "x2"))]
     text = f"""module
 {HEADER}
-public import Rind.{target}.Generated.VgLinked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgCall"}
+public import Rind.{target}.Generated.VgLinked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgReleased"}
 public import VerifiedGarbage.Spec.ChaCha20.Contract
 @[expose] public section
 
@@ -1219,7 +1214,7 @@ theorem {sym}_ffi (run : {prefix}_exec) (st : VgState) (key : Std.Array U32 8#us
         bytesAt m iv 16 = (nonce.val.map (·.bv)).flatMap BitVec.toLEBytes ∧
         bytesAt m' p 768 = st'.val.map (·.bv) ∧ {sym}_post p k iv m m' 0 ⦄ := by
 """
-            text += STREAM_INIT if not x86 else f"""  refine call _ ?_
+            text += STREAM_INIT.replace("PREFIX", prefix) if not x86 else f"""  refine call _ ?_
   rintro s ⟨hp, hk, hiv⟩
   obtain ⟨tr, u, e, frame, post⟩ := run s hp
   refine ⟨tr, u, e, frame, ?_⟩
@@ -1237,7 +1232,7 @@ theorem {sym}_ffi (run : {prefix}_exec) (st : VgState){tok} (data : Slice U8){""
         bytesAt m' p 768 = st'.val.map (·.bv) ∧ bytesAt m d data.length = data.val.map (·.bv) ∧
         bytesAt m' d data.length = data'.val.map (·.bv) ∧ {sym}_post p d n m m' r.bv ⦄ := by
 """
-            text += STREAM_APPLY if not x86 else f"""  refine call _ ?_
+            text += STREAM_APPLY.replace("PREFIX", prefix) if not x86 else f"""  refine call _ ?_
   rintro s ⟨hp, hn, hst, hd⟩
   obtain ⟨tr, u, e, frame, post⟩ := run s hp
   refine ⟨tr, u, e, frame, ?_⟩
@@ -1396,7 +1391,7 @@ def curves(rows, arch, bits):
     extra = "public import VerifiedGarbage.Spec.Ecdh.Generic\n" if small else ""
     base = "Rind.X86_64.Funs" if x86 else "Rind.Aarch64.Generated.VgLinked"
     if not x86:
-        base += "\npublic import Rind.Aarch64.VgCall"
+        base += "\npublic import Rind.Aarch64.VgReleased"
     text = f"""module
 {HEADER}
 public import {base}
@@ -1473,7 +1468,6 @@ def curve_bridge(c, ds, ec):
     name, n = c["name"], c["bits"] // 8
     width = 2 * n + 1
     binders, args, method, _ = curve_call(c)
-    _, names = curve_inputs(c)
     rind, vg, _ = curve_contracts(c)
     statics = f"{name}_consts" if c["consts"] else "[]"
     lemma = "consts" if c["consts"] else "plain"
@@ -1492,22 +1486,25 @@ theorem {name}_ffi (run : {name}_exec) {binders}
         VG.Spec.Ecdsa.bytesAt m digest {n} = e.val.map (·.bv) ∧
         VG.Spec.Ecdsa.bytesAt m s (2 * {ds}) = sig.val.map (·.bv) ∧
         b = decide (v = 1) ∧ {name}_post pk digest {n} s tmp m m' v ⦄ := by
-  let d := {name}_operands {names}
-  have len (a) (h : Entered {statics} d a) : a.gpr .x2 = {n} := h.value (.tail _ (.tail _ (.head _)))
-  refine WP.spec_mono (VgRuns.spec (d := d) run call fun a h => ?_) ?_
-  · refine h.{lemma} ⟨by decide, rfl, ?_, trivial⟩
-    change [(_, false), (⟨_, (a.gpr .x2).toNat * 1⟩, false), (_, false), (_, true)] =
-      buffers ({name}_operands {names}).args a.gpr
-    simp [buffers, {name}_operands, len a h, VG.Elem.size]
+  refine WP.spec_mono (aapcs64.Released.spec (statics := {statics}) call run {name}_released {name}_tables rfl
+    fun a h _ => ?_) ?_
+  · have len : a.gpr .x2 = {n} := h.value (.tail _ (.tail _ (.head _)))
+    refine h.{lemma} ⟨by decide, rfl, ?_, trivial⟩
+    change [((⟨a.gpr .x0, _⟩ : VG.Region), false), (⟨a.gpr .x1, (a.gpr .x2).toNat * 1⟩, false), (⟨a.gpr .x3, _⟩, false),
+      (⟨a.gpr .x4, _⟩, true)] = [(⟨a.gpr .x0, _⟩, false), (⟨a.gpr .x1, _⟩, false), (⟨a.gpr .x3, _⟩, false),
+      (⟨a.gpr .x4, _⟩, true)]
+    simp [len, VG.Elem.size]
   · rintro r ⟨a, b, out, h, post, _, rfl⟩
+    have len : a.gpr .x2 = {n} := h.value (.tail _ (.tail _ (.head _)))
     have hpk := h.ref (r := .x0) (.head _)
     have he := h.ref (r := .x1) (.tail _ (.head _))
     have hs := h.ref (r := .x3) (.tail _ (.tail _ (.tail _ (.head _))))
     rw [abi.bytes_length, bytes_array] at hpk he hs
     change {name}_post (a.gpr .x0) (a.gpr .x1) (a.gpr .x2) (a.gpr .x3) (a.gpr .x4) a.mem b.mem
       ((b.gpr .x0).setWidth 32) at post
-    rw [len a h] at post
-    exact ⟨a.gpr .x0, a.gpr .x1, a.gpr .x3, a.gpr .x4, a.mem, b.mem, _, hpk, he, hs, rfl, post⟩
+    rw [len] at post
+    exact ⟨a.gpr .x0, a.gpr .x1, a.gpr .x3, a.gpr .x4, a.mem, b.mem, _, hpk, he, hs,
+      decide_eq_decide.mpr aapcs64.returned_u32, post⟩
 """
     dh = c["op"] == "ecdh"
     size = n if dh else width
@@ -1522,9 +1519,10 @@ theorem {name}_ffi (run : {name}_exec) {binders}
         VG.Spec.EcKey.bytesAt m k {ec} = d.val.map (·.bv) ∧
         {peer_read}VG.Spec.EcKey.bytesAt m' o {ec if dh else f"(2 * {ec} + 1)"} = out.val.map (·.bv) ∧
         r = (if v = 1 then some out else none) ∧ {name}_post o k{peer} tmp m m' v ⦄ := by
-  refine WP.spec_mono (VgRuns.spec (d := {name}_operands {names}) run call fun a h => ?_) ?_
+  refine WP.spec_mono (aapcs64.Released.spec (statics := {statics}) call run {name}_released {name}_tables rfl
+    fun a h _ => ?_) ?_
   · refine h.{lemma} ⟨by decide, rfl, ?_, trivial⟩
-    simp [buffers, {name}_operands]
+    simp [buffers, aapcs64.CallDesc.model, taint.regOf]
     rfl
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
     have hd := h.ref (r := .x1) (.tail _ (.head _)){q}
@@ -1533,7 +1531,8 @@ theorem {name}_ffi (run : {name}_exec) {binders}
     rw [bytes_array] at ho
     change {name}_post (a.gpr .x0) (a.gpr .x1) (a.gpr .x2){regs} a.mem b.mem
       ((b.gpr .x0).setWidth 32) at post
-    exact ⟨out.1, a.gpr .x0, a.gpr .x1, a.gpr .x2{', a.gpr .x3' if dh else ''}, a.mem, b.mem, _, hd{', hq' if dh else ''}, ho, rfl, post⟩
+    exact ⟨out.1, a.gpr .x0, a.gpr .x1, a.gpr .x2{', a.gpr .x3' if dh else ''}, a.mem, b.mem, _, hd{', hq' if dh else ''}, ho,
+      if_congr aapcs64.returned_u32 rfl rfl, post⟩
 """
 
 
@@ -2279,7 +2278,7 @@ def check_sources(path, arch, rows):
     for module in re.findall(r"\bimport\s+(\S+)", text):
         if path.stem in ("VgSha512", "VgP256", "VgP384", "VgRsa", "VgPbkdf2") and module == "Rind.Aarch64.Generated.VgLinked":
             continue
-        if arch == "aarch64" and module == "Rind.Aarch64.VgCall":
+        if arch == "aarch64" and module in ("Rind.Aarch64.VgCall", "Rind.Aarch64.VgReleased"):
             continue
         if path.stem == "VgRsa" and arch == "aarch64" and module == "Rind.Aarch64.RsaPrecompute":
             continue
