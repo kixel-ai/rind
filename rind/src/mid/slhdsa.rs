@@ -1540,7 +1540,6 @@ impl<P: Params> Hasher<P> {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::slh_dsa::{ParameterSet, PublicKey};

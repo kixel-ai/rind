@@ -968,11 +968,7 @@ fn i2osp<const N: usize>(x: &PosInt<N>, out: &mut [u8]) -> Result<(), Error> {
     Ok(())
 }
 
-#[cfg(kani)]
-mod kani_harness;
-
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::high::hmac_drbg::HmacDrbg;

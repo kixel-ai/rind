@@ -1868,7 +1868,6 @@ const N: usize = 256;
 mod test;
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::test::{Acvp, acvp};

@@ -1704,7 +1704,6 @@ fn pack_w1_32(a: &Poly) -> [u8; 128] {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::test::{Acvp, Expected, acvp, wycheproof_groups};

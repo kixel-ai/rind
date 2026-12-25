@@ -88,7 +88,6 @@ unsafe extern "C" fn sha1_block_data_order_hw(
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::generic;

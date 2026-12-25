@@ -689,7 +689,6 @@ pub(crate) unsafe fn aes128_gcm_enc(
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     if !(std::arch::is_aarch64_feature_detected!("aes")

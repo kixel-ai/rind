@@ -680,7 +680,6 @@ pub(crate) fn mldsa_ntt(a: &mut [i32; 256], z_012345: &[i32; 144], z_67: &[i32; 
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     crate::low::abi::call!(

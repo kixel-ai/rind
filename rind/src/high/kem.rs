@@ -588,7 +588,6 @@ impl<A: Algorithm> fmt::Debug for SharedSecret<A> {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use serde::Deserialize;
 
