@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Open or update the release PR, then publish a release PR that landed since
-# BEFORE.
+# Publish a release PR that landed since BEFORE.
 #
 # Usage: sh/release.sh [BEFORE]
 # release-plz publishes only when HEAD is a release PR's commit (release_always
@@ -13,8 +12,6 @@ set -euo pipefail
 
 before=${1:-}
 : "${GITHUB_TOKEN:?GITHUB_TOKEN is required}"
-
-release-plz release-pr --git-token "$GITHUB_TOKEN"
 
 cargo_wrapper=()
 publish_dir=

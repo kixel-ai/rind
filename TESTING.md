@@ -116,7 +116,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 
 | Backend | Tier | Vectors and differential tests | Fuzz targets | Constant time |
 |---|---|---|---|---|
-| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH |
+| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH |
 | x86_64 | AVX-IFMA without AVX-512 (Sierra Forest, Arrow Lake, Lunar Lake) | SDE: Arrow Lake, Sierra Forest; denied | SDE: Diamond Rapids, AVX-512 denied | `admin/ct-sde`: X25519; `admin/ctgrind` never takes it, as valgrind reports `cpuid` leaf 7 subleaf 1 as zero, hiding AVX-IFMA; `admin/ct-binsec`: denied |
 | x86_64 | VAES without AVX-512 (Alder Lake, Arrow Lake, Zen 3) | SDE: Alder Lake, Arrow Lake, Sierra Forest; the runner, when Zen 3 | SDE: Diamond Rapids, denied; the runner's tier, when Zen 3; denied, when it has AVX-512 | `admin/ct-sde`: AES-GCM, AES-CTR, AES-CBC |
 | x86_64 | SHA extensions (Goldmont, Cannon Lake and later, Zen) | SDE: Goldmont and later | SDE: Diamond Rapids; the runner's tier | `admin/ct-sde`: HMAC |
@@ -254,7 +254,9 @@ Miri and debug builds' overflow checks find Rust's undefined behavior.
   the doctests, since a cross build's doctests lose build scripts' library
   directories ([rust-lang/cargo#8531]). It links Rust's own runtime, which,
   unlike Ubuntu's, locks its allocator across fork, so a forked test child
-  does not deadlock in it.
+  does not deadlock in it. `rind-loom` builds without stack redzones, which
+  report falsely on loom's own thread stacks (UPSTREAM.md, "Loom hides its
+  threads' stacks from AddressSanitizer").
 - **ThreadSanitizer**, on x86_64, fails a data race in rind's unit tests,
   among them those that share keys across threads
   (`unit::high::signature::keys_shared_across_threads`). rind's fork tests, whose
@@ -1293,6 +1295,15 @@ public division. Set `CARGO_PROFILE_RELEASE_LTO=fat` and
 against RSA-OAEP decryption. It needs quiet hardware: the weekly `timing`
 workflow runs it on GitHub's runners, and a shared host adds noise that no gate
 removes.
+`sh/subshell.sh timing -- admin/timing dudect` runs dudect's fixed-against-random
+t-test on the operations that take 512-bit VAES or AVX-512 IFMA and whose
+secret the API can set (`rind-timing/src/cases.rs`). It looks for timing effects
+inside a core, which the trace checks above cannot see. No workflow runs it,
+since it needs a dedicated core: pick one with `RIND_TIMING_CPU` and keep its SMT
+sibling idle. The script's header says how it judges a case, and
+[the security review guide](docs/audit/overview.md#checks-and-their-limits) has
+the one run so far, a contributor's on Zen 5 and Zen 5c. Report a leak privately
+([SECURITY.md](SECURITY.md)).
 `just prove` checks rind's HOL Light proofs of
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
@@ -1386,7 +1397,9 @@ AVX2. Only `proofs/lean-toolchain`, and `proofs/lake-manifest.json` for any
 package but Kraken, sit under every proof and still need the full run.
 
 Local replays share per-module verdicts under
-`${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`. Use
+`${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`, one empty file per module, mode
+and hash of what the replay read, so concurrent branches keep each other's. A run
+that passes deletes those no run has used for 14 days. Use
 `admin/prove --no-verdict-cache lean` for a cold replay or
 `--verdict-dir <dir>` to choose another directory. GitHub Actions uses only
 an explicit verdict directory.
@@ -1469,8 +1482,9 @@ ESP32-S3 Poly1305 check, `spec-fuzz` and the full `prove` (18:00 UTC) on Sunday
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue. Its
 six-hour portable jobs can overlap `bench`, which starts five hours later.
-`nanoda` (Sunday), `nix-cache` and OpenSSF `Scorecard` (Monday, and whenever
-branch protection changes) keep workflows and crons of their own.
+`nanoda` (Sunday), `nix-cache`, OpenSSF `Scorecard` (Monday, and whenever
+branch protection changes) and `release-pr`, which refreshes the release PR
+daily, keep workflows and crons of their own.
 
 Each suite is a workflow that these two call, and that runs on demand with
 `gh workflow run <name> --ref <branch>`. `gh workflow run nightly.yml -f
@@ -1502,22 +1516,21 @@ modules that changed or import, even indirectly, one that did
 mode and dispatches run everything, always with strict `admin/prove lean`,
 including fresh kernel replay and the compiled axiom audit. `strict`, for a
 release candidate, also runs everything but skips a check that passed on `main`
-with the same inputs. `prove` also runs in `push` mode on each push to `main`
-that reaches it, but without Lean unless the push lands a release PR
-([Strict Lean](#strict-lean)). Each of those jobs runs for one push at a time,
-and a newer push replaces the one waiting, unless that one lands a release PR. A
-release waits for that push's run, or a dispatch on its inputs, to pass with its
-`lean` job.
+with the same inputs. `prove` also runs in `push` mode on a push to `main` that
+lands a release PR, and checks no other push, so a mistake that a PR's own
+checks miss can sit on `main` until the next night. A release waits for that
+push's run, or a dispatch on its inputs, to pass with its `lean` job.
 
 A dispatched `bench` measures every bench target unless
 `-f benches='aes_gcm sha2'` names the ones to measure, and each CPU-tier row
-then times only those of them it covers.
+then times only those of them it covers. The weekly run leaves out x86_64's
+rows without AVX, AES-NI or SSSE3 and rind's portable backend, which only a
+dispatch times.
 rind-bench's benchmarks are kixel-ai/swole `#[bench]` functions, which the
 `swole` that `flake.nix` pins counts and times.
 `bench`'s `instructions` job counts each benchmark's instructions under
-SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them
-for Kixel Quest, which bisects a count that moved by dispatching the workflow
-with `benchmarks`, the names to count. Its other jobs time the CPU tiers with
+SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them as
+the `kixel-metrics` artifact. Its other jobs time the CPU tiers with
 `swole bench`. SwoleSim shows the guest the host's CPUID less RDRAND, RDSEED,
 AVX-512, AVX10, AMX, and APX ([swole's
 reference](https://github.com/kixel-ai/swole/blob/f71ab4f5698518430d13efc46183c6b5597a4a29/docs/reference.md#cpu-features-swolesim-hides)),
@@ -1563,8 +1576,8 @@ as `sh/select-jobs.sh` describes, and a dispatched `prove` every job unless
 `-f jobs='hol-light-armv7 cosim'` names some, which main refuses since a
 release takes any passing run there. A dispatched `fuzz` fuzzes and replays
 every target unless `-f targets='keys verify'` names the ones to. `alert.yml`
-reports failed runs to T3 (`kixel.quest`) when `ALERT_TOKEN` is set and falls
-back to Discord if the token is unset or delivery fails. Timeouts also
+reports failed runs to T3 (`alerts.kixel.quest`) when `ALERT_TOKEN` is set and
+falls back to Discord if the token is unset or delivery fails. Timeouts also
 trigger alerts, even when GitHub marks the run cancelled. A nightly or weekly
 run alerts once per failed suite, and not at all when a batch with nothing to do
 cancels itself.

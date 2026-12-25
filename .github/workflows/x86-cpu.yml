@@ -16,7 +16,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Every model in `admin/x86-cpu`'s MODELS, with its test filters.
+  # Every model in `admin/x86-cpu`'s MODELS.
   scope:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -68,7 +68,6 @@ jobs:
           if-no-files-found: error
 
   # Each model runs the build job's tests and asserts its dispatch paths.
-  # On AVX-512 VL models the matrix runs SHAKE signing in a separate job.
   check:
     name: check (${{ matrix.model }})
     needs: [scope, build]
@@ -99,4 +98,4 @@ jobs:
           path: target
 
       - name: Check ${{ matrix.model }}
-        run: nix develop .#sde --command admin/x86-cpu test -${{ matrix.sde }} ${{ matrix.args }}
+        run: nix develop .#sde --command admin/x86-cpu test -${{ matrix.sde }}

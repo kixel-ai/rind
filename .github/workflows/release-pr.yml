@@ -1,0 +1,59 @@
+name: Release PR
+
+# Opens or updates the release PR from `main` once a day. A dispatch refreshes
+# it at once, such as after a correction to its notes. release.yml publishes
+# the PR once it merges.
+on:
+  schedule:
+    - cron: "47 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-pr
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' }}
+    # Holds the App key, and only `main` can deploy to it.
+    environment: publish
+    env:
+      # The dev shell's Rust (flake.nix), which cargo-semver-checks must support.
+      RUSTUP_TOOLCHAIN: "1.98.1"
+    steps:
+      # A GitHub App token, since the repository does not let GITHUB_TOKEN open
+      # pull requests.
+      - name: Generate GitHub token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        id: generate-token
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # release-plz pushes through the GitHub API, not git.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+
+      # The dev shell's versions. release-plz skips its API check without a
+      # word when cargo-semver-checks is missing.
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: release-plz@0.4.3,cargo-semver-checks@0.51.0
+
+      - name: Refresh the release PR
+        run: release-plz release-pr --git-token "$GITHUB_TOKEN"
+        env:
+          GITHUB_TOKEN: ${{ steps.generate-token.outputs.token }}
