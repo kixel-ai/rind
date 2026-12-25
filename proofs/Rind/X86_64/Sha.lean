@@ -103,8 +103,6 @@ theorem sha256_length_spec (P : List U8) (s : mid.sha2.Sha256State) (more : Usiz
   · simp only at o_post; rw [hi] at o_post; omega
   simp only at o_post
   have hz : z.val = P.length := by rw [o_post.2.1, hi, hn]
-  simp only [core.option.Option.and_then,
-    mid.sha2.Sha256State.length.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once]
   step*
   have hx : x.val = more.val := by rw [x_post]; simp
   have ha := U64.checked_add_bv_spec z x
@@ -112,8 +110,6 @@ theorem sha256_length_spec (P : List U8) (s : mid.sha2.Sha256State) (more : Usiz
   · rw [hz2] at ha; simp only at ha; omega
   rw [hz2] at ha
   simp only at ha
-  simp only [mid.sha2.Sha256State.length.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once,
-    bind_ok]
   have hm := U64.checked_mul_bv_spec z2 8#u64
   have h8 : (8#u64).val = 8 := by simp
   rcases hz3 : z2.checked_mul 8#u64 with _ | bits
@@ -456,8 +452,6 @@ theorem sha1_finish_with_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1
   · simp only at o_post; rw [hi] at o_post; omega
   simp only at o_post
   have hz : z.val = P.length := by rw [o_post.2.1, hi, hn]
-  simp only [core.option.Option.and_then,
-    mid.sha1.Sha1State.finish_with.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once]
   step*
   have hx : x.val = message.length := by rw [x_post, ← hml]; simp
   have ha := U64.checked_add_bv_spec z x
@@ -465,8 +459,6 @@ theorem sha1_finish_with_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1
   · rw [hz2] at ha; simp only at ha; omega
   rw [hz2] at ha
   simp only at ha
-  simp only [mid.sha1.Sha1State.finish_with.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once,
-    bind_ok]
   have hm := U64.checked_mul_bv_spec z2 8#u64
   have h8 : (8#u64).val = 8 := by simp
   rcases hz3 : z2.checked_mul 8#u64 with _ | bits

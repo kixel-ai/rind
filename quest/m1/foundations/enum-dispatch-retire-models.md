@@ -47,5 +47,5 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit, s
 
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - retains only upstream-blocked remnants (`ReuseCache`, `Cell`, raw pointers, `Sealer` borrows, remaining `Core.lean`)
 - [Decouple cross-tier and cross-algorithm theorem tainting](/quest/m1/foundations/decouple-clean-theorems.md) - ensures translated dispatch units do not pull unrelated unaudited models into clean rows
-- [Trim unused and avoidable stdlib hand-models from Rind/Core.lean](/quest/m1/foundations/trim-core-hand-models.md) - shrinks the remaining `core-or-shim` signing surface
+- [Trim avoidable stdlib hand-models from Rind/Core.lean](/quest/m1/foundations/trim-core-hand-models.md) - shrinks the remaining `core-or-shim` signing surface
 - [Maintainer reviews and hash-pins the remaining foundations wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - avoids signing thousands of lines of `*Dispatch.lean` hand-models

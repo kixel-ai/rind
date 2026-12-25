@@ -41,12 +41,16 @@ impl Sha1State {
     )]
     pub(crate) fn finish_with(&self, message: &[u8]) -> [u8; Sha1Context::OUTPUT_SZ] {
         const BLOCK_SZ: usize = Sha1Context::BLOCK_SZ;
-        let bits = self
-            .nblocks
-            .checked_mul(BLOCK_SZ as u64)
-            .and_then(|bytes| bytes.checked_add(message.len() as u64))
-            .and_then(|bytes| bytes.checked_mul(8))
-            .expect("excess data processed by hash function");
+        // Matches rather than calling `and_then`, which `proofs/` would have
+        // to model by hand.
+        let bits = match self.nblocks.checked_mul(BLOCK_SZ as u64) {
+            Some(bytes) => match bytes.checked_add(message.len() as u64) {
+                Some(bytes) => bytes.checked_mul(8),
+                None => None,
+            },
+            None => None,
+        };
+        let bits = bits.expect("excess data processed by hash function");
 
         // Copies `h` alone: copying the whole state can leave it straddling
         // two stores, which the SHA extensions' 16-byte load of it then

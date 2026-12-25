@@ -34,5 +34,5 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit): 
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with `CallDesc`
 - [Retire ct_compare_bytes axioms and collapse per-family ABI axioms to one per audited ISA](/quest/m1/foundations/retire-ct-compare-and-collapse-abi.md) - collapses 42 per-family ABI axioms down to 2 audited architecture rules
 - [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - eliminates ~5,562 LOC of `*Dispatch.lean` models before signing
-- [Trim unused and avoidable stdlib hand-models from Rind/Core.lean](/quest/m1/foundations/trim-core-hand-models.md) - shrinks `Rind/Core.lean` before signing
+- [Trim avoidable stdlib hand-models from Rind/Core.lean](/quest/m1/foundations/trim-core-hand-models.md) - shrinks `Rind/Core.lean` before signing
 - [Prove every *Linked ABI constructor satisfiable](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures no ABI axiom constructor is vacuous

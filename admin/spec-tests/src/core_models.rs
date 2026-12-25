@@ -115,14 +115,6 @@ fn width(i: &Case, by_width: [fn(&Case) -> String; 3]) -> String {
     by_width[i.width()](i)
 }
 
-fn chunks(mut iter: std::slice::Chunks<'_, u8>, len: usize) -> String {
-    // Include next() calls after exhaustion, even for an empty slice.
-    (0..len + 2)
-        .map(|_| opt(iter.next(), hex))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 fn flatten(i: &Case, mutable: bool) -> String {
     // Use [[T; 2]] with empty, singleton and multi-array inputs.
     let mut rows = i.a.as_chunks::<2>().0.to_vec();
@@ -235,33 +227,9 @@ fn find_map(i: &Case) -> String {
     pair(opt(found, number), hex(it.as_slice()))
 }
 
-fn all(i: &Case) -> String {
-    let mut state = i.y as u8;
-    let mut it = i.a.iter();
-    let result = it.all(|&x| step(&mut state, x) < 200);
-    pair(flag(result), hex(it.as_slice()))
-}
-
-fn any(i: &Case) -> String {
-    let mut state = i.y as u8;
-    let mut it = i.a.iter();
-    let result = it.any(|&x| step(&mut state, x) >= 200);
-    pair(flag(result), hex(it.as_slice()))
-}
-
 type Model = (&'static str, fn(&Case) -> String);
 
 const MODELS: &[Model] = &[
-    ("core.option.Option.and_then", |i| {
-        opt(
-            i.a.first().copied().and_then(|x| {
-                let y = i.y as u8;
-                assert_ne!(y, u8::MAX);
-                x.checked_add(y)
-            }),
-            number,
-        )
-    }),
     ("core.result.Result.ok", |i| opt(i.result().ok(), number)),
     ("core.result.Result.is_err", |i| flag(i.result().is_err())),
     ("alloc.vec.Vec.try_reserve_exact", |i| {
@@ -282,9 +250,6 @@ const MODELS: &[Model] = &[
     }),
     ("core.slice.Slice.split_first", |i| {
         opt(i.a.split_first(), split)
-    }),
-    ("core.slice.Slice.split_last", |i| {
-        opt(i.a.split_last(), split)
     }),
     ("core.option.Option.as_deref", |i| {
         let value = (i.x & 1 == 1).then(|| i.a.clone());
@@ -349,10 +314,6 @@ const MODELS: &[Model] = &[
     ("core.num.Usize.div_ceil", |i| {
         number((i.x as usize).div_ceil(i.y as usize))
     }),
-    ("core.num.U32.div_ceil", |i| {
-        number((i.x as u32).div_ceil(i.y as u32))
-    }),
-    ("core.num.Usize.ilog2", |i| number((i.x as usize).ilog2())),
     ("core.bool.Bool.then_some", |i| {
         opt((i.x & 1 == 1).then_some(i.y as u8), number)
     }),
@@ -381,16 +342,6 @@ const MODELS: &[Model] = &[
     ("core.slice.Slice.as_chunks", |i| {
         width(i, [as_chunks::<0>, as_chunks::<1>, as_chunks::<2>])
     }),
-    ("core.slice.Slice.chunks", |i| {
-        chunks(i.a.chunks(i.y as usize), i.a.len())
-    }),
-    (
-        "core.slice.iter.Chunks.Insts.CoreIterTraitsIteratorIteratorSharedASlice.next",
-        |i| {
-            // A Chunks value exists only for a nonzero size.
-            chunks(i.a.chunks((i.y as usize).max(1)), i.a.len())
-        },
-    ),
     ("core.slice.Slice.as_chunks_mut", |i| {
         width(
             i,
@@ -449,14 +400,8 @@ const MODELS: &[Model] = &[
     ("Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr", |i| {
         number(<&u64>::shr(&i.x, i.y as usize))
     }),
-    ("Shared0U8.Insts.CoreOpsBitShrI32U8.shr", |i| {
-        number(<&u8>::shr(&(i.x as u8), i.y as i32))
-    }),
     ("Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand", |i| {
         number(<&u8>::bitand(&(i.x as u8), i.y as u8))
-    }),
-    ("Shared0U64.Insts.CoreOpsBitBitAndU64U64.bitand", |i| {
-        number(<&u64>::bitand(&i.x, i.y))
     }),
     ("alloc.vec.Vec.Insts.CoreConvertAsMutSlice.as_mut", as_mut),
     ("alloc.vec.Vec.Insts.CoreConvertAsMutSlice", as_mut),
@@ -484,20 +429,11 @@ const MODELS: &[Model] = &[
             [array_from_fn::<0>, array_from_fn::<1>, array_from_fn::<2>],
         )
     }),
-    ("core.num.U32.swap_bytes", |i| {
-        number((i.x as u32).swap_bytes())
-    }),
-    ("core.num.U32.count_ones", |i| {
-        number((i.x as u32).count_ones())
-    }),
     ("core.num.nonzero.NonZero.get", |i| {
         number(NonZeroU32::new((i.x as u32).max(1)).unwrap().get())
     }),
     ("core.convert.FromU64Bool", |i| {
         number(u64::from(i.x & 1 == 1))
-    }),
-    ("core.convert.FromU8Bool", |i| {
-        number(u8::from(i.x & 1 == 1))
     }),
     ("I32.Insts.CoreConvertFromU8.from", |i| {
         number(i32::from(i.y as u8))
@@ -529,31 +465,12 @@ const MODELS: &[Model] = &[
     ("core.num.U64.wrapping_rem", |i| {
         number(i.x.wrapping_rem(i.y))
     }),
-    ("core.option.Option.ok_or_else", |i| {
-        let result = i.a.first().copied().ok_or_else(|| {
-            let y = i.y as u8;
-            assert_ne!(y, u8::MAX);
-            y
-        });
-        match result {
-            Ok(x) => pair("1".into(), number(x)),
-            Err(x) => pair("0".into(), number(x)),
-        }
-    }),
     ("core.option.Option.unwrap_or_else", |i| {
         number(i.a.first().copied().unwrap_or_else(|| {
             let y = i.y as u8;
             assert_ne!(y, u8::MAX);
             y
         }))
-    }),
-    ("core.option.Option.as_ref", |i| {
-        opt(i.a.first().copied().as_ref(), number)
-    }),
-    ("core.slice.Slice.split_at_checked", |i| {
-        opt(i.a.split_at_checked(i.y as usize), |(head, tail)| {
-            pair(hex(head), hex(tail))
-        })
     }),
     (
         "Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter",
@@ -575,29 +492,8 @@ const MODELS: &[Model] = &[
         chain,
     ),
     (
-        "SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter",
-        |i| {
-            let mut it = IntoIterator::into_iter(&i.a);
-            drain(|| it.next(), number, i.a.len() + 2)
-        },
-    ),
-    ("Slice.Insts.CoreCmpPartialEqArray.eq", |i| {
-        flag(<[u8] as PartialEq<[u8; 2]>>::eq(
-            i.a.as_slice(),
-            &i.array::<2>(),
-        ))
-    }),
-    (
         "core.iter.traits.iterator.Iterator.find_map.default",
         find_map,
-    ),
-    (
-        "core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all",
-        all,
-    ),
-    (
-        "core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any",
-        any,
     ),
     ("Shared0T.Insts.CoreConvertAsRef.as_ref", |i| {
         hex(<&[u8] as AsRef<[u8]>>::as_ref(&i.a.as_slice()))

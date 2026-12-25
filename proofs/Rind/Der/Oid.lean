@@ -135,15 +135,14 @@ theorem path_inner_spec (W : List U8) (a : Std.Array U8 16#usize) (i item : Usiz
       simp [hi', hiBytes_length]
   · exact ⟨hc1, le_refl _, [], by simp, by simp [ha], by simp [hi]⟩
 
-theorem ilog2_spec (a : Usize) (h : a.val ≠ 0) :
-    core.num.Usize.ilog2 a ⦃ r => r.val = Nat.log2 a.val ⦄ := by
-  unfold core.num.Usize.ilog2
-  simp [h]
-
-theorem u32_div_ceil_spec (a b : U32) (h : b.val ≠ 0) :
-    core.num.U32.div_ceil a b ⦃ r => r.val = (a.val + b.val - 1) / b.val ⦄ := by
-  unfold core.num.U32.div_ceil
-  simp [h]
+theorem leading_zeros_val (a : Usize) (h : a.val ≠ 0) :
+    (core.num.Usize.leading_zeros a).val = Usize.numBits - Nat.log2 a.val - 1 := by
+  have hb : a.bv ≠ 0 := by intro hb; apply h; simp [UScalar.val, hb]
+  have h64 : Usize.numBits ≤ 64 := by
+    cases System.Platform.numBits_eq <;> simp [Usize.numBits, UScalarTy.numBits, *]
+  simp only [core.num.Usize.leading_zeros, BitVec.leadingZeros, hb, ↓reduceIte, Nat.log2_eq_log_two]
+  show (BitVec.ofNat 32 _).toNat = _
+  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; rfl
 
 theorem arcBytes_length_pos (x : Nat) : 0 < (arcBytes x).length := by
   unfold arcBytes; split <;> simp
@@ -198,17 +197,21 @@ theorem path_outer_spec (path : Slice Usize) (W : List U8) (a : Std.Array U8 16#
       · rename_i hbig
         have hbig' : ¬ (path.val[k'.val]).val < 127 := by scalar_tac
         have hne : (path.val[k'.val]).val ≠ 0 := by omega
-        step with ilog2_spec _ hne as ⟨l2, hl2⟩
+        have hlz := leading_zeros_val _ hne
         generalize hx : (path.val[k'.val]).val = x at *
         have hxb : x < 2 ^ Usize.numBits := by
           have := (path.val[k'.val]).hBounds; rw [hx] at this; simpa [Usize.numBits] using this
         have hlog : Nat.log2 x < Usize.numBits := (Nat.log2_lt hne).mpr hxb
         have h64 : Usize.numBits ≤ 64 := by
           cases System.Platform.numBits_eq <;> simp [Usize.numBits, UScalarTy.numBits, *]
-        have hl2' : l2.val < 64 := by omega
-        step as ⟨l3, hl3⟩
-        step with u32_div_ceil_spec l3 7#u32 (by simp) as ⟨ch, hch⟩
-        have hcv : ch.val = (Nat.log2 x + 1 + 7 - 1) / 7 := by rw [hch, hl3, hl2]
+        have hbits : core.num.Usize.BITS.val = Usize.numBits := by simp [Usize.numBits]
+        step as ⟨top, htop⟩
+        step as ⟨lz, hlz'⟩
+        rw [← hlz'] at hlz
+        step as ⟨l, hl⟩
+        step as ⟨d, hd⟩
+        step as ⟨ch, hch⟩
+        have hcv : ch.val = (Nat.log2 x + 1 + 7 - 1) / 7 := by omega
         have harc : arcBytes x = hiBytes x (ch.val - 1) ++ [byte (x % 128)] := by
           simp only [arcBytes, show ¬ x < 127 by omega, ↓reduceIte, hcv]
         rw [harc] at hV hlen
