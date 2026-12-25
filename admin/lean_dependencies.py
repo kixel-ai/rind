@@ -477,17 +477,21 @@ class Graph:
         found |= {n for n in matchers if not any(n in self.closure(self.unit(user)) for user in found)}
         return dict(self.record(self.unit(name)) for name in found)
 
-    def signed(self):
-        """The record of each declaration a review names, in every copy, whether
-        or not a ✓ rests on it yet, and of each under it, whose own text an edit
-        can change."""
+    def named(self):
+        """The key and record of every target's copy of what a review names."""
         wanted = {any_target(r.key) for r in self.reviews}
-        named = {n for n in self.contents if any_target(self.key(n)) in wanted and self.unit(n) == n
-                 and any(concerns(r, *self.record(n)) for r in self.reviews)}
+        copies = {n: self.record(n) for n in self.contents if any_target(self.key(n)) in wanted and self.unit(n) == n}
+        return {n: copy for n, copy in copies.items() if any(concerns(r, *copy) for r in self.reviews)}
+
+    def signed(self):
+        """The record of each copy a review covers, whether or not a ✓ rests on
+        it yet, and of each declaration under it, whose own text an edit can
+        change. Another target's copy with another digest is not signed."""
+        covered = {n for n, copy in self.named().items() if signature(*copy, self.reviews)[0]}
         # What names a matcher shows it, and `check_vendored` pins what is vendored.
-        under = {self.unit(d) for n in named for d in self.closure(n)
+        under = {self.unit(d) for n in covered for d in self.closure(n)
                  if not self.is_matcher(d) and format_name(self.contents[d][0]) not in VENDORED_UPSTREAM}
-        return dict(self.record(n) for n in named | under)
+        return dict(self.record(n) for n in covered | under)
 
     def start(self, root):
         """A pinned theorem's statement and proof."""
@@ -810,10 +814,11 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
     all under that, is there by its own key (`signed_ahead`). `declared` collects every (module, name) replayed,
     and `owners` the modules that prove each theorem."""
     wanted = {tuple(n.split(".")): n for n in roots}
-    blockers, statements, stated_modules, foundations, signed = {}, {}, set(), {}, {}
+    blockers, statements, stated_modules, foundations, signed, named = {}, {}, set(), {}, {}, {}
     for graph in replay_groups(directory, reviewed_modules, reviewed_axioms, reviews, sources):
         add_foundations(foundations, graph, signing)
         add_records(signed, graph.signed())
+        add_records(named, dict(graph.named().values()))
         here = sorted(wanted.keys() & graph.declarations.keys())
         found, stated = graph.classify(here)
         stated_modules |= stated
@@ -831,6 +836,12 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
         raise ValueError(f"theorems absent from kernel replay: {sorted(missing)}")
     if missing := roots - statements.keys():
         raise ValueError(f"the kernel replay read no statement of {sorted(missing)}")
+    # A review that covers no copy keeps each it names, so that `check_used` can
+    # say what changed.
+    for r in reviews:
+        copies = {key: record for key, record in named.items() if concerns(r, key, record)}
+        if not any(signature(key, record, [r])[0] for key, record in copies.items()):
+            add_records(signed, copies)
     outright = unconditional(statements)
     evidence = {
         root: {
