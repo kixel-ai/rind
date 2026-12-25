@@ -185,7 +185,7 @@ proof, so every state the contract admits runs to its link with the contract's
 postcondition, and states that agree on the public inputs fetch the same
 instructions and access the same addresses.
 [VgRoutines.lean](../Rind/Aarch64/VgRoutines.lean) states this of every
-registered routine, including SHA-512, AES-GCM and ML-KEM. The image must
+registered routine, including SHA-512 and ML-KEM. The image must
 supply the words, alignment NOPs, relocated or relaxed address pairs, direct
 CALL26 targets and tables. Dispatch alternatives share one BLR.
 
@@ -360,7 +360,7 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
-The AArch64 inventory has 324 instruction-form rows, all marked `sail`.
+Every row of the AArch64 inventory is marked `sail`.
 [SailCall.lean](../Rind/Aarch64/SailCall.lean) turns a terminating RindIsa run
 of any placed, call-free function into the machine's own Sail run through RET
 (`LoadedCode.paired`). `SailRun` in
@@ -391,7 +391,8 @@ statement is:
 - [Machine.lean](../Rind/Aarch64/Machine.lean), what a linker makes of those words
   and what running them on Arm's machine is;
 - [Aapcs64.lean](../Rind/Aarch64/Aapcs64.lean), what holds at entry, what the code
-  must keep and how Rust reads the result.
+  must keep and how Rust reads the result, over the arguments and buffers of
+  [CallDesc.lean](../Rind/CallDesc.lean) and [CallBuffers.lean](../Rind/CallBuffers.lean).
 
 `admin/aarch64-words` writes the words from the listing that `admin/prove` extracts
 from the release objects, and `admin/prove lean` fails if a file differs from the

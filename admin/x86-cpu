@@ -56,7 +56,6 @@ PATHS = [
     "VAES_AES_GCM",
     "AVX_MOVBE_AES_GCM",
     "AVX512_AES_GCM",
-    "AVX512_ML_KEM",
     "AVX512_RSA",
     "AVX_IFMA_CURVE25519",
     "FP16_VG_HMAC",
@@ -64,7 +63,7 @@ PATHS = [
 ]
 _AVX2 = ["SSSE3", "SSE41", "AES_HARDWARE", "AVX", "AVX2", "AVX_MOVBE_AES_GCM"]
 _AVX512 = _AVX2 + ["BMI2_ADX", "SHA", "VAES_AES_GCM", "AVX512_AES_GCM"]
-_AVX512 += ["AVX512_ML_KEM", "AVX512_RSA"]
+_AVX512 += ["AVX512_RSA"]
 
 # One SDE model for each distinct set of dispatch paths: its name, its SDE
 # flag, and the paths it takes. Each comment names the other models that
@@ -107,7 +106,7 @@ MODELS = [
     # and OpenSSL's AVX2 SHA-256 and SHA-512. Broadwell, Skylake, Cascade
     # Lake, and Cooper Lake select the same paths.
     ("Skylake server", "skx", _AVX2 + ["BMI2_ADX", "MCDT"]),
-    # Cannon Lake adds SHA and AVX-512 IFMA, but lacks VAES and AVX-512 VBMI2,
+    # Cannon Lake adds SHA and AVX-512 IFMA, but lacks VAES,
     # so it runs Skylake server's paths with SHA-1 and SHA-256 on the SHA
     # extensions, and RSA on pyca/verified-garbage's IFMA routines.
     ("Cannon Lake", "cnl", _AVX2 + ["BMI2_ADX", "SHA", "AVX512_RSA", "MCDT"]),
@@ -131,7 +130,7 @@ MODELS = [
         "srf",
         _AVX2 + ["BMI2_ADX", "SHA", "VAES_AES_GCM", "AVX_IFMA_CURVE25519", "MCDT"],
     ),
-    # Ice Lake server runs AVX-512 AES-GCM, ML-KEM, and RSA and lacks FP16.
+    # Ice Lake server runs AVX-512 AES-GCM and RSA and lacks FP16.
     # Ice Lake and Tiger Lake select the same paths.
     ("Ice Lake server", "icx", _AVX512 + ["MCDT"]),
     # Granite Rapids also runs HMAC-SHA384's and HMAC-SHA512's AVX-512 FP16

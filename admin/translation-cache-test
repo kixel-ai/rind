@@ -107,6 +107,28 @@ wait $!
 runs killed 2
 grep -qx 'translated killed' "$work/f/out"
 
+# A run lists the directories its own translations wrote, from the cache too,
+# and nothing an earlier run or a failed translation left.
+out=$work/out
+mkdir "$out"
+rooted_hash() { sha256sum "$@"; }
+aeneas() {
+    [[ $1 != -version ]] || return 0
+    [[ $2 != -fail ]] || return 1
+    echo >>"$work/aeneas.runs"
+    echo translated >"${*: -2:1}/Funs.lean"
+}
+echo source >"$work/a.llbc"
+aeneas_cached aeneas "$work/a.llbc" "$out/earlier"
+start_translations
+aeneas_cached aeneas "$work/a.llbc" "$out/lean-a"
+if aeneas_cached aeneas "$work/a.llbc" "$out/lean-b" -fail; then
+    echo "a failed translation was listed" >&2
+    exit 1
+fi
+runs aeneas 1
+[[ $(<"$out/aeneas-wrote") == "$out/lean-a" && $(<"$out/lean-a/Funs.lean") == translated ]]
+
 # A shared store on this host. It logs each request to `$work/requests`, and
 # answers one with the next line of `$work/refuse/<method>-<key>`, a status and
 # a `Retry-After`, until that file has none left.

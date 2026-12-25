@@ -229,16 +229,24 @@ and `admin/bench-report` refuse a ✓ without them.
 - **What needs one:** every declaration that a ✓ theorem's statement, or an axiom
   its proof uses, rests on. Exempt are the libraries Lake pins, SymCrypt's
   vendored specs, pinned by file digest, and Aeneas's translations, which are the
-  code being proven.
+  code being proven. So is an `opaque` stand-in for a function or type they leave
+  out, while it claims nothing: the replay must find that Aeneas, in the same run,
+  gives it exactly that type, with no definition of rind's in it or in its value.
 - **What it covers:** a SHA-256 of the declaration and all it leads to, such as a
   helper's body, an inductive type's constructors, or, for an upstream theorem's
   axiom, its manifest entry or quote and the Rust and assembly it speaks for.
   Changing any of it voids the signature. Other comments, variable names and
-  proofs are free to change. One signature covers every target's identical copy of
+  proofs are free to change. So a side proof Lean makes counts by what it states,
+  and a function it makes of a `match` by what that does, not by the number in
+  its name. One signature covers every target's identical copy of
   a definition, but never another target's axiom.
-- **When an edit voids it:** at once, in `just ci`, if the edit is to a signed
-  declaration's own text or its Rust. A change to its meaning from outside that
-  text, such as an `open` above it, fails `just prove lean --changed`.
+- **When it may land:** at any time, even before a ✓ needs it. `just ci` refuses
+  one unless `benchmarks/lean-proofs.json` holds that declaration with that
+  digest, which `just prove lean --changed` finds and writes there, with all
+  under it.
+- **When an edit voids it:** at once, in `just ci`, if the edit is to the text of a
+  signed declaration or one under it, or to its Rust. A change to its meaning from
+  outside those, such as an `open` above it, fails `just prove lean --changed`.
 - **What it cannot cover:** `Rind.Der`, ISA models, vendored LLM-generated code,
   hand models that compute on data, or more lines than its category allows. Those
   need a proof against an audited source. The one exception is a `core-or-shim`
@@ -333,7 +341,7 @@ Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to se
 
 Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test trusted code on another platform, such as macOS, run the checks on a host that has it over SSH.
 
-`nightly.yml` and `weekly.yml` run the suites that [TESTING.md](TESTING.md#scheduled-workflows) lists. Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It also runs on each push to main that reaches it, checking the bytes, the HOL Light proofs and the cosimulation the same way; a newer push replaces one still waiting, so a failure can come from an earlier push than the one it names. A push checks the Lean proofs only when it lands a release PR; a PR checks those it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)).
+`nightly.yml` and `weekly.yml` run the suites that [TESTING.md](TESTING.md#scheduled-workflows) lists. Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It also runs on each push to main that reaches it, checking the bytes, the HOL Light proofs and the cosimulation the same way; a newer push replaces one still waiting, so a failure can come from an earlier push than the one it names. A push checks the Lean proofs only when it lands a release PR; a PR checks those it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
 PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
 Pull requests run no CI stub: `queue.yml` runs only on pushes to the protected `quest-queue/main/candidate` branch (leaving `quest-queue/stable/candidate` untouched). The candidate build runs `just ci` against `main` on the self-hosted runner, reporting `Queue build / Build`.
