@@ -134,8 +134,8 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | armv7 | no NEON | `just armv7`: denied, natively on an aarch64 host that runs AArch32 code, else on qemu Cortex-A15 | denied | ctgrind: denied (`no-neon`) |
 | portable | forced on x86_64 (`--cfg rind_portable`) | `just portable`: clippy and release vectors and differential tests | `fuzz.yml`'s `fuzz-portable` job: every target, from the x86_64 corpus and a corpus of its own | ctgrind: the `portable` job forces this backend, on 64-bit and 32-bit limbs |
 | portable | 32-bit x86 (`i686`) | `build.yml`'s `i686-windows` and `android (i686-linux-android)` jobs | the forced run's, of the same code built for x86_64 | `admin/ct-qemu` under qemu-i386 (`portable-qemu`) |
-| portable | big-endian s390x | `just qemu s390x`: clippy and release vectors and differential tests under qemu | as above | none: x86_64's forced run checks the same Rust |
-| portable | riscv64gc Linux | `just qemu riscv64`: as s390x | as above | as s390x |
+| portable | big-endian s390x | none: Miri interprets part of the unit tests, and `admin/ct-vartime` builds it nightly | as above | none: x86_64's forced run checks the same Rust |
+| portable | riscv64gc Linux | none: `admin/ct-vartime` builds it nightly | as above | none, as s390x |
 | portable | PowerPC Linux (32-bit and 64-bit) | none: `admin/ct-vartime` builds it nightly | as above | none, as s390x, and [platforms](docs/platforms.md) lists curve25519-dalek's branches on 32-bit |
 | portable | LoongArch64 Linux | none: `admin/ct-vartime` builds it nightly | as above | none, as s390x |
 | portable | ARMv5TE (Android) and ARMv6 Linux | `build.yml`'s `android (arm-linux-androideabi)` job for ARMv5TE, unit tests only for ARMv6 | as above | ctgrind's unit suite on hard-float ARMv6 on the arm64 runner (`armv6`), forced x86_64 portable build for ARMv5TE |
@@ -1161,9 +1161,9 @@ Adapter fuzz targets: `fuzz::rustls`, `fuzz::dimpl`, `fuzz::str0m`.
 On Linux, `just armv7` runs the nightly armv7 job: it builds and lints for
 32-bit ARM, then runs the tests with the ARMv8 crypto extension and with NEON
 denied, each natively on an aarch64 host whose AArch32 can run it and under
-qemu elsewhere, and under qemu's Cortex-A15 with NEON alone. `just qemu <shell>` runs an entry of
-the nightly `qemu` job, which lints and tests the portable backend under
-qemu: `s390x` (64-bit big-endian) or `riscv64` (64-bit little-endian).
+qemu elsewhere, and under qemu's Cortex-A15 with NEON alone. `just qemu aarch64`
+lints and tests aarch64 under qemu, or natively on an aarch64 host. No CI job
+runs it.
 `just powerset` runs the `lints` workflow's `powerset` job, nightly and on
 dispatch, never on pull requests: clippy over each published crate's library
 under every combination of its Cargo features, through cargo-hack, with the
@@ -1524,7 +1524,7 @@ signatures. Miri interprets all three targets on an x86_64 host.
 | [build](https://github.com/kixel-ai/rind/actions/runs/49752444726) | wasm / slowest qemu (powerpc, retired) / portable | 8m00s / 92m52s / 12m43s | 20 / 200 / 30 |
 | [fuzz](https://github.com/kixel-ai/rind/actions/runs/49001267632) | slowest SDE replay (frost) | 4m39s | 60 |
 
-The powerpc qemu row is historical and retired. The current qemu matrix retains s390x and riscv64, while the build job keeps its 200-minute limit for the remaining emulated targets. All rows above passed. The separate hosted coverage gate failed.
+The qemu rows, here and below, are historical: rind no longer emulates powerpc, s390x, or riscv64. All rows above passed. The separate hosted coverage gate failed.
 
 ### Second public-async rollout
 

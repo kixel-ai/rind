@@ -19,8 +19,9 @@ slow-timeout = { period = "60s", terminate-after = 15 }
 filter = 'test(/rsa8192_/) | test(=rsa::key_generation_8192)'
 slow-timeout = { period = "120s", terminate-after = 60 }
 
-# qemu-user and wasmtime: sh/armv7.sh, sh/qemu.sh, and sh/wasm.sh. The slowest measured besides RSA-8192: qemu's
-# riscv64 SLH-DSA ACVP signing, 358 s.
+# qemu-user and wasmtime: sh/armv7.sh, sh/qemu.sh, and sh/wasm.sh. The slowest
+# measured besides RSA-8192: SLH-DSA ACVP signing on riscv64, which rind no
+# longer emulates, 358 s.
 [profile.emulated]
 slow-timeout = { period = "120s", terminate-after = 10 }
 

@@ -5,7 +5,7 @@ a portable Rust backend for every other architecture. CI tests Linux (glibc
 and musl) and Windows on `x86_64` and `aarch64`, macOS on `aarch64`,
 Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android on `aarch64`,
 `armv7`, ARMv5TE, `x86_64`, and 32-bit `x86`, all but the `x86` ones under qemu, and
-Linux on `armv7`, big-endian `s390x`, and `riscv64gc` under qemu. CI builds for
+Linux on `armv7`, partly under qemu. CI builds for
 iOS devices and the `x86_64` iOS simulator without running them. Builds for
 `x86_64` macOS are untested.
 
@@ -124,10 +124,12 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   rind-dimpl prefer ChaCha20-Poly1305. Stable Rust shows a build script an
   ARM target's version only in its triple, so `arm-unknown-linux-gnueabihf`
   runs the portable backend even when built for a newer core. CI tests it on
-  32-bit `x86` (`i686`, on Windows and Android), and under qemu on big-endian
-  `s390x`, on `riscv64gc` (scalar only: rind uses neither the vector nor the
-  scalar crypto extensions), on `arm-linux-androideabi`, which Rust builds for
-  ARMv5TE, and on `x86_64`, where `--cfg rind_portable` forces it. ctgrind
+  32-bit `x86` (`i686`, on Windows and Android), on `arm-linux-androideabi`,
+  which Rust builds for ARMv5TE, under qemu, and on `x86_64`, where
+  `--cfg rind_portable` forces it. It runs no build for `s390x`, `riscv64gc`,
+  or `loongarch64`: Miri interprets part of the unit tests as big-endian
+  `s390x`, and no big-endian target runs the test vectors. On `riscv64gc` rind
+  uses neither the vector nor the scalar crypto extensions. ctgrind
   checks the release builds for `x86_64` and hard-float ARMv6, and
   `admin/ct-qemu` compares two secrets' traces of the release build for
   `i686`; nothing checks `s390x`, `riscv64gc`, or `loongarch64` builds for
