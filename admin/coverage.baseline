@@ -63,7 +63,6 @@
 5 0 0 rind/src/aead/gcm.rs
 28 0 0 rind/src/error.rs
 6 0 0 rind/src/high/agreement.rs
-2 4 0 rind/src/high/argon2.rs
 0 1 4 rind/src/high/asn1.rs
 3 0 0 rind/src/high/asn1/pkix.rs
 19 5 2 rind/src/high/ecdsa.rs

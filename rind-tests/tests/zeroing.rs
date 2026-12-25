@@ -460,11 +460,6 @@ fn pbkdf2() {
 }
 
 #[test]
-fn argon2() {
-    check_zeroed_on_drop(Box::pin(rind::argon2::Secret::new(b"password")));
-}
-
-#[test]
 fn aead() {
     use rind::aead::{
         AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce, RandomizedNonceKey,

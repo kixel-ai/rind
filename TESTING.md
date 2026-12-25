@@ -116,7 +116,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 
 | Backend | Tier | Vectors and differential tests | Fuzz targets | Constant time |
 |---|---|---|---|---|
-| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH |
+| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, and verified-garbage's ML-KEM-768 and P-256 ECDH |
 | x86_64 | AVX-IFMA without AVX-512 (Sierra Forest, Arrow Lake, Lunar Lake) | SDE: Arrow Lake, Sierra Forest; denied | SDE: Diamond Rapids, AVX-512 denied | `admin/ct-sde`: X25519; `admin/ctgrind` never takes it, as valgrind reports `cpuid` leaf 7 subleaf 1 as zero, hiding AVX-IFMA; `admin/ct-binsec`: denied |
 | x86_64 | VAES without AVX-512 (Alder Lake, Arrow Lake, Zen 3) | SDE: Alder Lake, Arrow Lake, Sierra Forest; the runner, when Zen 3 | SDE: Diamond Rapids, denied; the runner's tier, when Zen 3; denied, when it has AVX-512 | `admin/ct-sde`: AES-GCM, AES-CTR, AES-CBC |
 | x86_64 | SHA extensions (Goldmont, Cannon Lake and later, Zen) | SDE: Goldmont and later | SDE: Diamond Rapids; the runner's tier | `admin/ct-sde`: HMAC |
@@ -593,29 +593,6 @@ secret names a zeroing test, or says why it has none.
   BINSEC: `test::binsec::ct_binsec_pbkdf2`; qemu on loongarch64:
   `test::qemu::ct_qemu_pbkdf2`
 - **Zeroing** `zeroing::pbkdf2`
-
-### Argon2id
-
-- **Exports** `argon2::{Config, Params, Secret}`
-- **Vectors** RFC 9106: `mid::argon2::rfc9106_vector`, the reference implementation's test.c:
-  `mid::argon2::reference_kat`, whose 64 and 256 MiB vectors run only when SLOW_TESTS is set,
-  BLAKE2b's RFC 7693 and reference: `mid::blake2b::rfc7693_appendix_a`
-- **Fuzz target** `fuzz::argon2`, against RustCrypto's argon2 crate
-- **Differential test** `mid::argon2::matches_rustcrypto`, against RustCrypto's argon2 crate, as
-  aws-lc-rs has no Argon2; BLAKE2b at every output length: `mid::blake2b::matches_rustcrypto`,
-  against RustCrypto's blake2 crate; each SIMD kernel against the portable one:
-  `low::x86_64::argon2::matches_portable` (AVX2),
-  `low::x86_64::argon2_avx512::matches_portable`, `low::x86_64::argon2_ssse3::matches_portable`,
-  `low::aarch64::argon2::neon_matches_portable`, `low::aarch64::argon2::sha3_matches_portable`
-- **Independent oracle** RustCrypto's `argon2` and `blake2`
-- **Constant time** ctgrind: `unit::high::argon2::secret_password`, but for the data-dependent
-  references, which it declassifies, over AVX2, SSSE3 with AVX2 denied, the portable G, and
-  plain NEON; SDE: `low::x86_64::argon2_avx512::ct_sde_argon2_avx512`; qemu:
-  `low::aarch64::argon2::ct_qemu_argon2` for plain NEON and the SHA3 fill; BINSEC, but not on
-  aarch64, where it cannot finish in a nightly's time: `test::binsec::ct_binsec_argon2`; qemu on
-  loongarch64: `mid::argon2::ct_qemu_argon2`
-- **Zeroing** `zeroing::argon2`, and tests/heap_scratch.rs checks that its memory and the
-  password's copy are wiped
 
 ### X25519
 

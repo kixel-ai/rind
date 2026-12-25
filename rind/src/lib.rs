@@ -604,39 +604,6 @@ pub mod pbkdf2 {
     }
 }
 
-/// Password hashing and key derivation with Argon2id.
-///
-/// An [`argon2::Secret`] holds a password, whose
-/// [`derive`](argon2::Secret::derive) derives a key from a salt at the memory
-/// and time [`argon2::Params`] sets, and whose
-/// [`verify`](argon2::Secret::verify) checks one derived before, as
-/// [`pbkdf2::Secret`]'s do. Use [`argon2::Config`] with
-/// [`argon2::Params::new`] to set a custom cost. This example takes RFC
-/// 9106's second recommendation, 64 MiB over three passes, so it is not run
-/// as a test.
-///
-/// ```no_run
-/// use rind::argon2;
-///
-/// let params = argon2::Params::SECOND_RECOMMENDED;
-/// let secret = argon2::Secret::new(b"password");
-/// let mut stored = [0u8; 32];
-/// // Each account's salt is its own, stored beside its key.
-/// secret
-///     .derive(params, b"per-user salt", &mut stored)
-///     .unwrap();
-///
-/// secret.verify(params, b"per-user salt", &stored).unwrap();
-/// ```
-///
-/// After the first half of its first pass, Argon2id reads memory at offsets
-/// that depend on the password, so an attacker who can watch the cache learns
-/// something about the password. That is the price of its resistance to
-/// trading memory for time, which RFC 9106 accepts.
-pub mod argon2 {
-    pub use super::high::argon2::{Config, Params, Secret};
-}
-
 /// Authenticated encryption.
 ///
 /// An [`aead::Key`] is built from an algorithm constant and key bytes, and

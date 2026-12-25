@@ -108,9 +108,6 @@ slow=(
     low::posint::tests::aws_lc_mod_mul
     low::posint::tests::mont_exp_matches_square_and_multiply
     low::posint::tests::pub_montifier
-    mid::argon2::tests::matches_rustcrypto
-    mid::argon2::tests::reference_kat
-    mid::blake2b::tests::matches_rustcrypto
     mid::aes::tests::srtp_aes_cm
     mid::mldsa::tests::wycheproof
     mid::p256::test::base_point_precomp

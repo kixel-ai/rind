@@ -36,7 +36,6 @@ import all Rind.Aarch64.AesGcm8x192Sail
 import Rind.Aarch64.AesGcmShort
 import all Rind.Aarch64.AesGcmShortSail
 import all Rind.Aarch64.AesSail
-import all Rind.Aarch64.Argon2Sail
 import all Rind.Aarch64.BignumCmpLtCt
 import all Rind.Aarch64.BignumEqCt
 import all Rind.Aarch64.BignumModAddCt
@@ -86,8 +85,6 @@ theorem rind.aarch64.compare_possible {α} {c : rind.aarch64.aapcs64.Call α} (h
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible_usize
 theorem rind.aarch64.rsamont_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.RsaMontLinked c) :
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
-theorem rind.aarch64.argon2_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.Argon2Linked c) :
-    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 theorem rind.aarch64.mldsa_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.MlDsaLinked c) :
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 theorem rind.aarch64.pointSelect_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.PointSelectLinked c) :
@@ -132,7 +129,6 @@ theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : 
 #check_spec_boundary rind.aarch64.aapcs64_call.aes using rind.aarch64.aes_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcm using rind.aarch64.aesGcm_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort using rind.aarch64.aesGcmShort_possible
-#check_spec_boundary rind.aarch64.aapcs64_call.argon2 using rind.aarch64.argon2_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect using rind.aarch64.pointSelect_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashneon using rind.aarch64.ghashNeon_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashpmull using rind.aarch64.ghashPmull_possible
@@ -201,7 +197,6 @@ theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : 
 #check_spec_boundary rind.aarch64.pointSelect.sail
 #check_spec_boundary rind.aarch64.mix.p256_sail
 #check_spec_boundary rind.aarch64.mix.p384_sail
-#check_spec_boundary rind.aarch64.argon2.sail
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_correct
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_correct
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_sail
@@ -429,14 +424,6 @@ theorem cbcEncrypt : vpaes_cbc_encrypt.ConstantTime (Described (Entered .enc)) (
 theorem cbcDecrypt : vpaes_cbc_encrypt.ConstantTime (Described (Entered .dec)) (Rounds 3 [0, 2, 4]) :=
   mode_timing (by decide +kernel) rfl
 end vpaes
-open rind.argon2.low.generic.argon2 in
-abbrev argon2.Blocks := Argon2Block × Argon2Block × Option Argon2Block
-theorem argon2.sha3_constant_time : release.argon2.sha3.ConstantTime
-    (Described fun s => ∃ b : Blocks, Layout true b.1 b.2.1 b.2.2 s) (Public [0, 1, 2, 3]) :=
-  masked_constant_time _ (argon2.sail true)
-theorem argon2.neon_constant_time : release.argon2.neon.ConstantTime
-    (Described fun s => ∃ b : Blocks, Layout false b.1 b.2.1 b.2.2 s) (Public [0, 1, 2, 3]) :=
-  masked_constant_time _ (argon2.sail false)
 
 -- The limbs, the compared bytes and the product's words may differ.
 theorem mix.timing {code : Code} {p Pre} (h : ArmPilot.Routine.SailBlockCT p Pre Pub)
@@ -464,7 +451,7 @@ meta def timings : List Lean.Name :=
    ``aesBlock.ctr192, ``aesBlock.ctr256, ``aesBlock.cbcEnc128, ``aesBlock.cbcEnc192, ``aesBlock.cbcEnc256,
    ``aesBlock.cbcDec128, ``aesBlock.cbcDec192, ``aesBlock.cbcDec256, ``sha256hw.sail_constant_time,
    ``sha256Scalar.sail_constant_time, ``sha256x4.sail_constant_time, ``sha1.nohw_timing,
-   ``sha1.hw_timing, ``argon2.sha3_constant_time, ``argon2.neon_constant_time, ``mix.p256_constant_time,
+   ``sha1.hw_timing, ``mix.p256_constant_time,
    ``mix.p384_constant_time, ``compare.ct_compare_16_constant_time, ``bn.bn_mul_mont_constant_time,
    ``ghashNeon.init_timing, ``ghashNeon.timing, ``ghashPmull.init_timing, ``ghashPmull.timing,
    ``gcm8x192.enc_timing, ``gcm8x192.dec_timing, ``gcmShort.seal128, ``gcmShort.open128, ``gcmShort.seal192,
