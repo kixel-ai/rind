@@ -1,14 +1,13 @@
 module
 public import Rind.X86_64.Kraken.Grounded
-public import RindIsa.X86_64.Compare
 
 /-!
 # One block bound through every part of the contract
 
 It names a static, moves the stack, shifts by CL and reads the static. Its
 site puts the static at 64, so the linked text holds the displacements 57
-and 44. Broken texts of the byte comparison and of a small caller show what
-the checker refuses.
+and 44. Broken texts of a loop over bytes and of a small caller show what the
+checker refuses.
 -/
 
 @[expose] public section
@@ -71,8 +70,21 @@ example : items.all quiet = false := rfl
 
 /-! ## What the checker refuses of a text -/
 
-/-- Whether the byte comparison still runs with its text changed by `f`. -/
-def survives (f : Text → Text) : Bool := (f (text Compare.bytes)).runs {} [] Compare.bytes
+/-- One byte from each of two slices, folded into RAX. -/
+def step : VG.Prog isa := .block [
+  .vg (.movzx8 .rcx { base := .rdi, disp := 0 }),
+  .vg (.movzx8 .r8 { base := .rsi, disp := 0 }),
+  .vg (.alu32 .xor .rcx (.reg .r8)), .vg (.alu32 .or .rax (.reg .rcx)),
+  .vg (.alu .add .rdi (.imm 1)), .vg (.alu .add .rsi (.imm 1)),
+  .vg (.alu .sub .rdx (.imm 1))]
+
+/-- A comparison of slices, whose entry and tail share one CMP in the text. -/
+def bytes : VG.Prog isa :=
+  let test : VG.Prog isa := .block [.vg (.alu .cmp .rdx (.imm 0))]
+  .seq test (.ite (.vg .e) (.block []) (.loop (.seq step test) (.vg .ne)))
+
+/-- Whether the loop still runs with its text changed by `f`. -/
+def survives (f : Text → Text) : Bool := (f (text bytes)).runs {} [] bytes
 
 example : survives id = true := by decide +kernel
 
@@ -124,7 +136,7 @@ example : calls id id {} = false := by decide +kernel
 
 /-- Texts that share a label or a name cannot be linked together, and
 `Kraken.WellFormedLayout` admits no program with a label twice. -/
-example : (text Compare.bytes).links {} [("f", text Compare.bytes)] = false := by decide +kernel
+example : (text bytes).links {} [("f", text bytes)] = false := by decide +kernel
 example : (text caller).links {} [("f", text callee), ("f", text callee)] = false := by decide +kernel
 
 end Rind.X86_64.Ground.Sample

@@ -261,7 +261,7 @@ argon2_items() {
     items rind/src/low/aarch64/cpu.rs 'pub(crate) fn enter_cpu_state('
     items rind/src/low/mcdt.rs '    pub(crate) fn enter(' 'fn enter('
     items rind/src/low/mcdt_none.rs '    pub(crate) fn enter('
-    items rind/src/low/ct.rs '        fn opaque_u64(mut v:'
+    items rind/src/low/ct.rs '        fn opaque_u32(mut v:' '        fn opaque_u64(mut v:'
 }
 check_quote Argon2/FunsExternal argon2_items
 argon2_wipe_items() {

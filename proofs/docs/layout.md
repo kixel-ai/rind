@@ -327,7 +327,7 @@
   x86_64's `GhashFold`, `AeadDispatch`, `AeadVec`, `AesGcmApi`, `GcmKey`, `GcmState`,
   `GcmSealer`, `AesQuicDispatch` and `AesQuic`; `Rind/Mcu/` also takes the portable
   `GcmPanicFree` and `GcmWitnesses`.
-- `Rind/Portable/{TypesExternal,FunsExternal,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqual,Mont,RsaMont,Bignum}.lean`:
+- `Rind/Portable/{TypesExternal,FunsExternal,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqualBindings,Mont,RsaMont,Bignum}.lean`:
   the portable backend's opaque items and its own proofs, which [the portable backend](portable.md#the-portable-backend) describes.
 - `admin/prove` copies the portable backend's SHA-256 block, hash, HMAC, and
   header-protection files to `Rind/Mcu/` with the namespace renamed. It

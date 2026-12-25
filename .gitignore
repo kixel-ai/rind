@@ -392,6 +392,8 @@ proofs/Rind/Mcu/VgHmac.lean
 proofs/Rind/Mcu/HmacApi.lean
 proofs/Rind/Mcu/DigestApi.lean
 proofs/Rind/Mcu/CtEqual.lean
+proofs/Rind/Mcu/CtEqualBindings.lean
+proofs/Rind/Portable/CtEqual.lean
 proofs/Rind/Aarch64/Sha3.lean
 proofs/Rind/Aarch64/P256.lean
 proofs/Rind/Aarch64/P256Agreement.lean
