@@ -18,7 +18,7 @@ impl Ticketer {
     ///
     /// Tickets are encrypted with XChaCha20Poly1305.
     /// Ticket keys are rotated every 6 hours.
-    #[allow(
+    #[expect(
         clippy::new_ret_no_self,
         reason = "rustls's providers return the ticketer as a trait object"
     )]

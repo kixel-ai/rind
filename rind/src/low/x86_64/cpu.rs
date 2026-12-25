@@ -828,6 +828,7 @@ fn decode(r: Registers) -> u32 {
 #[inline]
 pub(crate) fn prefetch<T>(table: &[T], stride: usize) {
     #[allow(
+        clippy::allow_attributes,
         unused_unsafe,
         reason = "`_mm_prefetch` is safe on newer Rust but `unsafe` on the 1.90 MSRV"
     )]
@@ -1092,7 +1093,7 @@ mod tests {
 
     #[test]
     fn detects_intel() {
-        #[allow(
+        #[expect(
             unused_unsafe,
             reason = "`__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV"
         )]

@@ -238,6 +238,7 @@ mod private {
     /// callers can hold one but name no use for it.
     pub struct SymmetricCipherKey(
         #[allow(
+            clippy::allow_attributes,
             dead_code,
             reason = "held, never read, as aws-lc-rs's is to its callers"
         )]

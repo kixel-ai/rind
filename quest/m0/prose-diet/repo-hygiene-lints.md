@@ -4,7 +4,7 @@
 
 Encode five currently prose-only rules in `just ci` (`site`, `audit`, `license`, `versions`/`deny`) without touching `.github/CODEOWNERS`-protected proof-trust files: (1) full-site and `README.md` marketing ban on LLM-generated project names (`verified-garbage`, `BAIF`, `Beneficial AI`), (2) generalized upstream license/SPDX scanning across all upstreams in `admin/upstream-licenses.toml` plus Graviola attribution, (3) bidirectional `UPSTREAM.md` workaround and repo-path validation, (4) dead shipped-version detection in `.release-plz.toml` plus a non-dev `aws-lc-rs`/`ring` dependency ban on published crates, and (5) backticked repo-path validation across kept docs.
 
-Non-goals: editing `.github/CODEOWNERS`-owned files ([foundation-single-source-and-ratchet](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md)), changing Rust Clippy lints ([clippy-allow-attributes](/quest/m4/clippy-allow-attributes.md)), or adding workflow dispatch guards ([workflow-dispatch-filter-guard](/quest/m0/prose-diet/workflow-dispatch-filter-guard.md)).
+Non-goals: editing `.github/CODEOWNERS`-owned files ([foundation-single-source-and-ratchet](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md)), changing Rust Clippy lints, or adding workflow dispatch guards ([workflow-dispatch-filter-guard](/quest/m0/prose-diet/workflow-dispatch-filter-guard.md)).
 
 ## Plan
 

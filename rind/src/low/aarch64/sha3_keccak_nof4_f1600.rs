@@ -16,7 +16,7 @@ use super::sha3_keccak4_f1600_alt::sha3_keccak4_f1600 as sha3_keccak4_f1600_alt;
 /// since the hybrid always permutes all four.
 // The fallback indexes rather than iterates, which `proofs/` reasons about
 // more simply.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "the fallback indexes, as the comment above says"
 )]

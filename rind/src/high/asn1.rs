@@ -34,14 +34,22 @@ pub(crate) use _asn1_struct_parse_ty;
 
 macro_rules! asn1_struct {
     ($name:ident ::= SEQUENCE { $($itname:ident $([$context:literal])? $($itty:ident)+ ),+ }) => {
-        #[allow(non_snake_case, reason = "fields keep their names from the ASN.1 module")]
+        #[allow(
+            clippy::allow_attributes,
+            non_snake_case,
+            reason = "fields keep their names from the ASN.1 module"
+        )]
         #[derive(Clone, Debug)]
         pub(crate) struct $name<'a> {
             $( pub(crate) $itname: $crate::high::asn1::_asn1_struct_ty!($([$context])? $($itty)+), )+
         }
 
         impl<'a> $name<'a> {
-            #[allow(dead_code, reason = "a SEQUENCE rind only parses never asks its length")]
+            #[allow(
+                clippy::allow_attributes,
+                dead_code,
+                reason = "a SEQUENCE rind only parses never asks its length"
+            )]
             pub(crate) fn body_len(&self) -> usize {
                 use $crate::high::asn1::Type;
                 // Saturates, as `encoded_length_for` does: no output fits
@@ -85,7 +93,11 @@ macro_rules! asn1_struct {
 
 macro_rules! asn1_enum {
     ($name:ident ::= INTEGER { $( $vname:ident($num:expr) ),+ }) => {
-        #[allow(non_camel_case_types, reason = "names are kept from the ASN.1 module")]
+        #[allow(
+            clippy::allow_attributes,
+            non_camel_case_types,
+            reason = "names are kept from the ASN.1 module"
+        )]
         #[derive(Copy, Clone, Debug, PartialEq)]
         pub(crate) enum $name {
             $( $vname = $num, )+
@@ -594,10 +606,6 @@ impl<'a> Integer<'a> {
     /// By index rather than zipping reversed iterators, and by value, as
     /// Aeneas can translate neither the iterators nor a loop under a borrowed
     /// `self` that itself borrows, so `proofs/` can prove key loading.
-    #[allow(
-        clippy::needless_range_loop,
-        reason = "Aeneas cannot translate the iterator it suggests"
-    )]
     #[expect(clippy::indexing_slicing, reason = "i < len from the range")]
     pub(crate) fn into_usize(self) -> Result<usize, Error> {
         let len = self.twos_complement.len();
@@ -1223,7 +1231,7 @@ mod tests {
         test_round_trip(&[], None::<ObjectId>);
     }
 
-    #[allow(
+    #[expect(
         clippy::enum_clike_unportable_variant,
         reason = "the test enum takes a 64-bit value, and runs only where usize is 64 bits"
     )]

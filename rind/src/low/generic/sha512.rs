@@ -26,7 +26,7 @@
     )),
     test
 ))]
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the eight working variables and the round's word and constant, inlined"
 )]

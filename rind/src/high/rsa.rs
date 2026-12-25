@@ -45,7 +45,7 @@ pub(crate) use key_algorithms;
 ///
 /// By index rather than folding through a closure, which Aeneas cannot
 /// translate, so `proofs/` can prove RSA key loading.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "Aeneas cannot translate the iterator it suggests"
 )]
@@ -941,7 +941,7 @@ impl SigningKey {
 /// Its excess is read by index rather than folded through a closure, and it
 /// returns nothing borrowed, which Aeneas cannot translate past a `?`, so
 /// `proofs/` can prove RSA verification.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "Aeneas cannot translate the iterator it suggests"
 )]

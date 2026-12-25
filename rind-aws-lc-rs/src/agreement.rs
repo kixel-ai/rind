@@ -456,7 +456,7 @@ impl fmt::Debug for EphemeralPrivateKey {
 
 /// Agrees on a secret with the peer's public key, consuming
 /// `my_private_key`, and returns `kdf` of it, as [`agree`] does.
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "aws-lc-rs takes the peer's key by value, so a drop-in does too"
 )]

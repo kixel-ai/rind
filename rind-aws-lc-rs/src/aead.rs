@@ -32,7 +32,7 @@ pub struct Algorithm {
     id: AlgorithmId,
 }
 
-#[allow(
+#[expect(
     non_camel_case_types,
     reason = "named as aws-lc-rs names its algorithms"
 )]
@@ -155,7 +155,7 @@ impl From<&[u8; NONCE_LEN]> for Nonce {
 }
 
 /// Encodes each word little-endian.
-#[allow(
+#[expect(
     useless_deprecated,
     reason = "aws-lc-rs deprecates this, so a caller sees the same warning"
 )]
@@ -193,10 +193,6 @@ pub struct Aad<A: AsRef<[u8]>>(A);
 
 impl<A: AsRef<[u8]>> Aad<A> {
     /// Wraps `aad`.
-    #[allow(
-        clippy::should_implement_trait,
-        reason = "aws-lc-rs's inherent `Aad::from`, which a drop-in keeps"
-    )]
     pub fn from(aad: A) -> Self {
         Self(aad)
     }
@@ -283,7 +279,7 @@ impl LessSafeKey {
 
     /// Opens the ciphertext `in_out` against the separate `tag`, and returns
     /// the plaintext, written over it.
-    #[allow(
+    #[expect(
         clippy::needless_pass_by_value,
         reason = "aws-lc-rs takes `aad` by value, so a drop-in does too"
     )]
@@ -780,10 +776,6 @@ impl RandomizedNonceKey {
 
     /// Seals `in_out` in place under a random nonce, appends the tag, and returns the nonce.
     // aws-lc-rs names the lifetime, so this does too.
-    #[allow(
-        clippy::needless_lifetimes,
-        reason = "aws-lc-rs names the lifetime, as the comment above says"
-    )]
     pub fn seal_in_place_append_tag<'a, A, InOut>(
         &self,
         aad: Aad<A>,

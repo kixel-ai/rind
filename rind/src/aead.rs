@@ -276,6 +276,7 @@ pub struct Sealer<'a>(SealerState<'a>);
 // All-zero is the `AesGcm` variant of an all-zero `GcmSealer`, which
 // `Zeroable` requires to be valid.
 #[allow(
+    clippy::allow_attributes,
     clippy::large_enum_variant,
     reason = "fires only where Poly1305's state is large, and the sealer lives once per message"
 )]
@@ -354,7 +355,7 @@ impl fmt::Debug for Sealer<'_> {
 // Boxing the AES-GCM table would allocate for every key to save space only on
 // ChaCha20-Poly1305 keys; the 32-bit arm table is small, so the lint is allowed
 // rather than expected.
-#[allow(
+#[expect(
     clippy::large_enum_variant,
     reason = "fires only where the AES-GCM table is large, and boxing it would allocate per key"
 )]
