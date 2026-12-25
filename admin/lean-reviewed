@@ -61,15 +61,15 @@ Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Exec Aes AesInverse ChaCha Clmul Ed25519 Fips512 Gf128 HashSpec HpkeSpec Keccak Nist Prelude Rsa
 Rind.Exec S2nChaCha20Poly1305 S2nSha256 S2nSha512 Sha2 Sha3 Vale
 Rind.Hacl RsaPss
-Rind.Mcu AeadDispatch AesGcm AesGcmApi AesKey AesKw AesModesApi AesNohw AesNohwCipher AesNohwCtr AesNohwKey AesNohwLanes
+Rind.Mcu AeadDispatch AesGcm AesGcmApi AesKey AesKw AesModesApi AesNohw AesNohwCipher AesNohwKey AesNohwLanes
 Rind.Mcu AesNohwRound AesQuicDispatch Blockwise ChaCha20 CipherConstants DigestAlgorithm DigestApi DigestDispatch Entry
 Rind.Mcu Funs FunsExternal GhashFold GhashNohw Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha512
 Rind.Mcu Sha512Context Sha512Entry ShaBlocks Types TypesExternal VgHmac
 Rind.Mcu.Aes Funs Types
 Rind.Mcu.Symmetric Funs Types TypesExternal
-Rind.Portable AeadDispatch AesGcm AesGcmApi AesKey AesKw AesModesApi AesNohw AesNohwCipher AesNohwCtr AesNohwKey
+Rind.Portable AeadDispatch AesGcm AesGcmApi AesKey AesKw AesModesApi AesNohw AesNohwCipher AesNohwKey
 Rind.Portable AesNohwLanes AesNohwRound AesQuicDispatch Blockwise ChaCha20 CipherConstants DerLink DigestAlgorithm
-Rind.Portable DigestApi DigestDispatch Dispatch Entry Funs FunsExternal GhashFold GhashNohw GhashWide Hkdf Hmac HmacApi
+Rind.Portable DigestApi DigestDispatch Dispatch Entry Funs FunsExternal GhashFold GhashWide Hkdf Hmac HmacApi
 Rind.Portable HmacDispatch KeccakDispatch Md5 MlDsaApi MlDsaKeyPair MlDsaKeygen MlDsaNatural MlDsaRoutines MlDsaSignApi
 Rind.Portable MlDsaSignFips MlDsaVerify MlDsaVerifyFips MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem
 Rind.Portable MlKemKeygen MlKemLayout MlKemPke MlKemPoly QuicDispatch RsaPublic Sha Sha3 Sha512 Sha512Context
