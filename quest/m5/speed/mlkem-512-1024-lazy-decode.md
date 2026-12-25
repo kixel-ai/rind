@@ -8,6 +8,16 @@ Non-goals: changing ML-KEM-768's VG fast path, adding new assembly or SIMD intri
 
 ## Plan
 
+Measured 2026-12-25: [a prototype of steps 1 and 2](https://github.com/steelhead99x/rind/commit/8b43243e4670e4a1420f1469cb6af758374821c3) says the heap is not what one-shot encapsulation pays for: sampling the matrix is, and it still happens. Change in time per operation against `12c238ad40` on a Ryzen AI 9 HX 470 (Zen 5), pinned, the median of 11 alternating runs:
+
+| | ML-KEM-512 | ML-KEM-1024 | 512 without AVX-512 | 1024 without AVX-512 |
+|---|---|---|---|---|
+| Parse, encapsulate once | −0.7% | −1.6% | −1.2% | −1.0% |
+| Parse, encapsulate twice | +27.1% | +45.9% | +25.2% | +51.6% |
+| Encapsulate again, form kept | +1.2% | +0.8% | −1.9% | −0.2% |
+
+A second use samples the matrix again, to keep it. The public type cannot tell which keys are used once. ML-KEM-768 encapsulates faster than ML-KEM-512 because VG's routine runs it: removing the allocation moves ML-KEM-512 by about 1%. The prototype's ML-KEM unit tests pass; its proofs were not attempted.
+
 Decided 2026-12-24 (maintainer, `/quest-plan`): ✅ defer `A^T` sampling out of `EncapKey::new` on ML-KEM-512/1024 — stream `A` on the stack for one-shot encapsulation and cache `Decoded` lazily via `low::ReuseCache` on reuse (rejected: always streaming without `ReuseCache`; keeping eager `Box<Decoded>`).
 
 Implementation steps:
@@ -27,6 +37,10 @@ Implementation steps:
 ## Hosts
 
 - linux - Lean proof checking runs on Linux (`azure-x64` or `azure-arm`)
+
+## Waiting
+
+- Maintainer: drop this quest, or keep it for the allocation alone and accept the cost of a second use. The numbers above favour dropping it.
 
 ## Related
 
