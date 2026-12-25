@@ -864,6 +864,37 @@ class SecondSourceTests(unittest.TestCase):
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("is gone", problems[0])
 
+    def test_theorem_moved_to_another_namespace_in_same_file_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            imported = root / self.source().imported
+            imported.parent.mkdir(parents=True)
+            imported.write_text("-- imported\n")
+            match_file = root / "proofs/Rind/X86_64/Match.lean"
+            inventory = {"vg vop.vpmadd52luq.l256": "cpu"}
+
+            for bad in (
+                # Both the namespace and the theorem exist in the file, but in different scopes.
+                "namespace rind.x86_64.rattle\nend rind.x86_64.rattle\n"
+                "namespace rind.x86_64.other\ntheorem vpmadd52_ymm : True := trivial\nend rind.x86_64.other\n",
+                # Theorem placed after closing the namespace.
+                "namespace rind.x86_64.rattle\nend rind.x86_64.rattle\ntheorem vpmadd52_ymm : True := trivial\n",
+                # Private theorem in the right namespace is not a public match.
+                "namespace rind.x86_64.rattle\nprivate theorem vpmadd52_ymm : True := trivial\nend rind.x86_64.rattle\n",
+            ):
+                match_file.write_text(bad)
+                problems = LEDGER["second_source_problems"]([self.source()], root=root, inventory=inventory)
+                self.assertEqual(len(problems), 1, (bad, problems))
+                self.assertIn("is gone", problems[0])
+
+            for good in (
+                "namespace rind.x86_64\nnamespace rattle\ntheorem vpmadd52_ymm : True := trivial\nend rattle\nend rind.x86_64\n",
+                "namespace rind.x86_64.rattle\nnamespace sub\nend sub\ntheorem vpmadd52_ymm : True := trivial\nend rind.x86_64.rattle\n",
+            ):
+                match_file.write_text(good)
+                problems = LEDGER["second_source_problems"]([self.source()], root=root, inventory=inventory)
+                self.assertEqual(problems, [], good)
+
     def test_form_missing_from_inventory_is_refused(self):
         problems = LEDGER["second_source_problems"]([self.source(forms=("vg vop.no_such_form",))])
         self.assertEqual(len(problems), 1, problems)
@@ -922,7 +953,7 @@ class X86InventoryTests(unittest.TestCase):
     def test_update_refuses_form_nothing_runs(self):
         r = self.run_inventory(self.root, "update", str(self.forms), "avx2", "avx2")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("neither this CPU nor the emulator", r.stderr)
+        self.assertIn("vg b needs avxifma, which neither this CPU nor the emulator", r.stderr)
 
 
 class FoundationSources(unittest.TestCase):

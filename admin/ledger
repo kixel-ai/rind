@@ -257,6 +257,9 @@ NEXT_DECL = re.compile(rf"\s*(?:(?:{MODIFIER}|@\[[^\]]*\])\s+)*{DECL_KEYWORD}\s+
 ANY_DECL = re.compile(
     rf"(?:^[ \t]*|\bin\s+)(?:@\[[^\]]*\]\s*)*((?:{MODIFIER}\s+)*){DECL_KEYWORD}\s+{NAME}", re.M
 )
+THEOREM_DECL = re.compile(
+    rf"(?:^[ \t]*|\bin\s+)(?:@\[[^\]]*\]\s*)*((?:{MODIFIER}\s+)*)(?:theorem|lemma)\s+{NAME}", re.M
+)
 ELAB = re.compile(r'^[ \t]*(?:elab\s+[^"\n]*"([0-9a-f]+)"|elab_rules\s*:\s*\w+\s*\|\s*`\(([^\s)]+))', re.M)
 UNSAFE_TERM = re.compile(rf"(?<![{IDENT}])unsafe(?![{IDENT}])")
 INITIALIZE = re.compile(rf"(?<![{IDENT}])(builtin_initialize|initialize|register_option|register_builtin_option)(?![{IDENT}])(?:\s+([^\s:]+)\s*:)?")
@@ -274,11 +277,15 @@ def namespaces(text):
     stack, out = [], [(0, "")]
     for m in SCOPE.finditer(text):
         if m[1] == "namespace":
-            stack.append(m[2])
-        elif m[1] in ("section", "mutual"):
+            stack.extend(m[2].split("."))
+        elif m[1] == "section":
+            stack.extend([None] * (len(m[2].split(".")) if m[2] else 1))
+        elif m[1] == "mutual":
             stack.append(None)
-        elif stack:
-            stack.pop()
+        else:
+            for _ in (m[2].split(".") if m[2] else [""]):
+                if stack:
+                    stack.pop()
         out.append((m.start(), ".".join(s for s in stack if s)))
     return out
 
@@ -720,27 +727,43 @@ def inventory_rows(path=X86_INVENTORY):
     return rows
 
 
+@functools.cache
+def theorems_in(text):
+    """Fully-qualified names of non-private theorems declared in one Lean file."""
+    text = strip(text, elab=True)
+    scopes = namespaces(text)
+    return frozenset(
+        full_name(scopes, d.start(2), unescape(d[2]).rstrip("."))
+        for d in THEOREM_DECL.finditer(text)
+        if "private" not in d[1].split()
+    )
+
+
 def second_source_problems(sources=SECOND_SOURCES, root=ROOT, inventory=None):
     """Why a recorded match is not one: its theorem is gone, or a form it names is not in the inventory."""
     problems = []
     try:
-        rows = inventory_rows() if inventory is None else inventory
+        rows = inventory_rows(root / X86_INVENTORY.relative_to(ROOT)) if inventory is None else inventory
     except (OSError, ValueError) as e:
         return [f"cannot read the x86_64 instruction inventory: {e}"]
+    wanted = {theorem for source in sources for theorem, _, _ in source.matches}
+    short_names = {t.rpartition(".")[2] for t in wanted}
+    found = set()
+    rind_dir = root / "proofs/Rind"
+    if wanted and rind_dir.is_dir():
+        for path in rind_dir.rglob("*.lean"):
+            text = path.read_text()
+            if any(name in text for name in short_names):
+                found |= wanted & theorems_in(text)
+                if found == wanted:
+                    break
     for source in sources:
         if not (root / source.imported).is_file():
             problems.append(f"{source.name}: imported module {source.imported} does not exist")
         for theorem, forms, kind in source.matches:
             if kind not in ("copied", "adapted"):
                 problems.append(f"{source.name}: {theorem} is {kind!r}, not copied or adapted")
-            module, _, name = theorem.rpartition(".")
-            found = False
-            for path in (root / "proofs/Rind").rglob("*.lean"):
-                text = path.read_text()
-                if re.search(rf"^theorem {re.escape(name)}\b", text, re.M) and f"namespace {module}\n" in text:
-                    found = True
-                    break
-            if not found:
+            if theorem not in found:
                 problems.append(f"{source.name}: theorem {theorem} is gone")
             for form in forms:
                 if form not in rows:
