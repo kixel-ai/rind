@@ -116,13 +116,13 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 
 | Backend | Tier | Vectors and differential tests | Fuzz targets | Constant time |
 |---|---|---|---|---|
-| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH. Graviola's AVX-512 sampler reads only the public matrix |
+| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, and verified-garbage's ML-KEM-768 and P-256 ECDH |
 | x86_64 | AVX-IFMA without AVX-512 (Sierra Forest, Arrow Lake, Lunar Lake) | SDE: Arrow Lake, Sierra Forest; denied | SDE: Diamond Rapids, AVX-512 denied | `admin/ct-sde`: X25519; `admin/ctgrind` never takes it, as valgrind reports `cpuid` leaf 7 subleaf 1 as zero, hiding AVX-IFMA; `admin/ct-binsec`: denied |
 | x86_64 | VAES without AVX-512 (Alder Lake, Arrow Lake, Zen 3) | SDE: Alder Lake, Arrow Lake, Sierra Forest; the runner, when Zen 3 | SDE: Diamond Rapids, denied; the runner's tier, when Zen 3; denied, when it has AVX-512 | `admin/ct-sde`: AES-GCM, AES-CTR, AES-CBC |
 | x86_64 | SHA extensions (Goldmont, Cannon Lake and later, Zen) | SDE: Goldmont and later | SDE: Diamond Rapids; the runner's tier | `admin/ct-sde`: HMAC |
 | x86_64 | AVX2 and ADX, no SHA extensions or VAES (Broadwell to Cooper Lake) | SDE: Skylake server; denied | denied | ctgrind: valgrind hides AVX-512, VAES, and the SHA extensions, so the runner's own run lands here |
 | x86_64 | AVX2 without ADX (Haswell) | SDE: Haswell; denied | denied | ctgrind: denied (`no-adx`) |
-| x86_64 | AVX without AVX2 (Sandy and Ivy Bridge, Bulldozer, Jaguar) | SDE: Sandy Bridge, which runs Intel's AVX SHA; denied, which runs other vendors' | denied | ctgrind: denied (`no-avx2`); Intel's AVX SHA, which GitHub's AMD runners never pick, in the SHA `paths_match` tests |
+| x86_64 | AVX without AVX2 (Sandy and Ivy Bridge, Bulldozer, Jaguar) | SDE: Sandy Bridge, which runs Intel's AVX SHA-1 and SHA-512; denied, which runs other vendors' | denied | ctgrind: denied (`no-avx2`); Intel's AVX SHA-1 and SHA-512, which GitHub's AMD runners never pick, in the SHA `paths_match` tests |
 | x86_64 | AES-NI without AVX (Westmere, Silvermont, Goldmont) | SDE: Westmere, Goldmont; denied | denied | ctgrind: denied (`no-avx`) |
 | x86_64 | SSSE3 without AES-NI (Core 2, Nehalem) | SDE: Merom, Nehalem; denied | denied | ctgrind: denied (`no-aes`) |
 | x86_64 | SSE2 (Pentium 4, `qemu64`) | SDE: Prescott; denied | denied | ctgrind: denied (`no-ssse3`) |
@@ -254,7 +254,9 @@ Miri and debug builds' overflow checks find Rust's undefined behavior.
   the doctests, since a cross build's doctests lose build scripts' library
   directories ([rust-lang/cargo#8531]). It links Rust's own runtime, which,
   unlike Ubuntu's, locks its allocator across fork, so a forked test child
-  does not deadlock in it.
+  does not deadlock in it. `rind-loom` builds without stack redzones, which
+  report falsely on loom's own thread stacks (UPSTREAM.md, "Loom hides its
+  threads' stacks from AddressSanitizer").
 - **ThreadSanitizer**, on x86_64, fails a data race in rind's unit tests,
   among them those that share keys across threads
   (`unit::high::signature::keys_shared_across_threads`). rind's fork tests, whose
@@ -302,10 +304,9 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::aes_gcm::test::ct_sde_aes256_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vaes_avx2`,
   `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg`,
-  `low::x86_64::ghash::test::ct_sde_ghash_clmul`. [VgAesGcmCt on x86_64](proofs/Rind/X86_64/VgAesGcmCt.lean) and [aarch64](proofs/Rind/Aarch64/VgAesGcmCt.lean)
-  cover preparation, seal and open. BINSEC checks both wrappers in
-  `low::x86_64::aes_gcm_vg::ct_binsec_aes_gcm_prepared` and
-  `low::aarch64::aes_gcm_vg::ct_binsec_aes_gcm_prepared`. QEMU runs `mid::portable::aes_gcm::ct_qemu_aes_gcm`
+  `low::x86_64::ghash::test::ct_sde_ghash_clmul`. [VgAesGcmCt](proofs/Rind/X86_64/VgAesGcmCt.lean)
+  covers x86_64's preparation, seal and open. BINSEC checks their wrapper in
+  `low::x86_64::aes_gcm_vg::ct_binsec_aes_gcm_prepared`. QEMU runs `mid::portable::aes_gcm::ct_qemu_aes_gcm`
   and `low::aarch64::aes_gcm::ct_qemu_aes_gcm`.
   HOL Light checks the branch and memory-access traces of armv7's crypto-extension [key
   setup](proofs/hol-light/armv7/aes_hw_set_key.ml),
@@ -592,29 +593,6 @@ secret names a zeroing test, or says why it has none.
   BINSEC: `test::binsec::ct_binsec_pbkdf2`; qemu on loongarch64:
   `test::qemu::ct_qemu_pbkdf2`
 - **Zeroing** `zeroing::pbkdf2`
-
-### Argon2id
-
-- **Exports** `argon2::{Config, Params, Secret}`
-- **Vectors** RFC 9106: `mid::argon2::rfc9106_vector`, the reference implementation's test.c:
-  `mid::argon2::reference_kat`, whose 64 and 256 MiB vectors run only when SLOW_TESTS is set,
-  BLAKE2b's RFC 7693 and reference: `mid::blake2b::rfc7693_appendix_a`
-- **Fuzz target** `fuzz::argon2`, against RustCrypto's argon2 crate
-- **Differential test** `mid::argon2::matches_rustcrypto`, against RustCrypto's argon2 crate, as
-  aws-lc-rs has no Argon2; BLAKE2b at every output length: `mid::blake2b::matches_rustcrypto`,
-  against RustCrypto's blake2 crate; each SIMD kernel against the portable one:
-  `low::x86_64::argon2::matches_portable` (AVX2),
-  `low::x86_64::argon2_avx512::matches_portable`, `low::x86_64::argon2_ssse3::matches_portable`,
-  `low::aarch64::argon2::neon_matches_portable`, `low::aarch64::argon2::sha3_matches_portable`
-- **Independent oracle** RustCrypto's `argon2` and `blake2`
-- **Constant time** ctgrind: `unit::high::argon2::secret_password`, but for the data-dependent
-  references, which it declassifies, over AVX2, SSSE3 with AVX2 denied, the portable G, and
-  plain NEON; SDE: `low::x86_64::argon2_avx512::ct_sde_argon2_avx512`; qemu:
-  `low::aarch64::argon2::ct_qemu_argon2` for plain NEON and the SHA3 fill; BINSEC, but not on
-  aarch64, where it cannot finish in a nightly's time: `test::binsec::ct_binsec_argon2`; qemu on
-  loongarch64: `mid::argon2::ct_qemu_argon2`
-- **Zeroing** `zeroing::argon2`, and tests/heap_scratch.rs checks that its memory and the
-  password's copy are wiped
 
 ### X25519
 
@@ -1006,52 +984,6 @@ secret names a zeroing test, or says why it has none.
 - **Zeroing** none: a signer or verifier borrows its key and holds only the message's public
   hash; the key pair's row wipes the key
 
-### SLH-DSA signing
-
-- **Exports** `slh_dsa::{KeyPair, ParameterSet, Signature, SlhDsaSha2_128s, SlhDsaSha2_128f,
-  SlhDsaSha2_192s, SlhDsaSha2_192f, SlhDsaSha2_256s, SlhDsaSha2_256f, SlhDsaShake128s,
-  SlhDsaShake128f, SlhDsaShake192s, SlhDsaShake192f, SlhDsaShake256s, SlhDsaShake256f}`
-- **Vectors** ACVP: `mid::slhdsa::acvp_key_gen`, `mid::slhdsa::acvp_sig_gen`; RFC 9909's
-  examples: `unit::high::signature::slh_dsa_rfc9909`
-- **Fuzz target** `fuzz::keys`, against RustCrypto's, which signs with each key it loads, and in
-  the f sets with seeds, contexts, and messages it writes, but in a replay only with the first
-  of each set and arm
-- **Differential test** `crosschecks_pq::slh_dsa_sha2_128s::sign_verify`,
-  `crosschecks_pq::slh_dsa_sha2_128f::sign_verify`,
-  `crosschecks_pq::slh_dsa_sha2_192s::sign_verify`,
-  `crosschecks_pq::slh_dsa_sha2_192f::sign_verify`,
-  `crosschecks_pq::slh_dsa_sha2_256s::sign_verify`,
-  `crosschecks_pq::slh_dsa_sha2_256f::sign_verify`,
-  `crosschecks_pq::slh_dsa_shake_128s::sign_verify`,
-  `crosschecks_pq::slh_dsa_shake_128f::sign_verify`,
-  `crosschecks_pq::slh_dsa_shake_192s::sign_verify`,
-  `crosschecks_pq::slh_dsa_shake_192f::sign_verify`,
-  `crosschecks_pq::slh_dsa_shake_256s::sign_verify`,
-  `crosschecks_pq::slh_dsa_shake_256f::sign_verify`, against RustCrypto's and fips205's, in
-  release builds only
-- **Independent oracle** RustCrypto's `slh-dsa` and `fips205`
-- **Constant time** ctgrind: SK.seed and SK.prf, from `mid::slhdsa::from_seeds` and
-  `mid::slhdsa::from_secret_key`, and every value derived from them;
-  `unit::high::signature::slh_dsa_context` exercises the public API with empty and non-empty
-  contexts; the debug build checks only the 128f sets; BINSEC of loading an SLH-DSA-SHA2-128f
-  key and signing through the hypertree's first layer, as BINSEC cannot finish all 22 in a
-  scheduled run's time: `mid::slhdsa::ct_binsec_slhdsa`; SDE:
-  `low::x86_64::sha3_keccak4x_avx2::test::ct_sde_keccak4x_vl`, the AVX-512 VL four-way
-  Keccak that hashes SK.seed, and `low::x86_64::sha3_keccak8_f1600::test::ct_sde_keccak8x`, the
-  eight-way hash that does the same; qemu on loongarch64: `mid::slhdsa::ct_qemu_slhdsa`
-- **Zeroing** `zeroing::slh_dsa`, and inside rind::KeyPair: `zeroing::key_pair`
-
-### SLH-DSA verification
-
-- **Exports** `slh_dsa::PublicKey`
-- **Vectors** ACVP: `mid::slhdsa::acvp_sig_ver`, through the public API for the external
-  interface
-- **Fuzz target** `fuzz::verify`, against RustCrypto's, `fuzz::keys`
-- **Differential test** the same tests, both ways
-- **Independent oracle** RustCrypto's `slh-dsa` and `fips205`
-- **Constant time**
-- **Zeroing**
-
 ### RSA-OAEP
 
 - **Exports** `rsa::{Ciphertext, DecryptingKey, EncryptingKey, OaepAlgorithm, Plaintext,
@@ -1131,9 +1063,8 @@ adapters under `cargo test`, leaving out the tools
 the full suites with `SLOW_TESTS=1`, then exercises CPU fallbacks. On x86_64
 it reruns only the affected primitive tests under each CPU mask and Intel
 SDE, plus the TLS and DTLS suite preference and peer handshake tests without
-hardware AES. SDE also runs the ML-KEM tests on Skylake server to cover the
-eight-way AVX-512 matrix sampler without VBMI2, and an RSA-2048 signing test
-on Ice Lake server to cover IFMA dispatch without FP16. `portable` forces the
+hardware AES. SDE also runs an RSA-2048 signing test on Ice Lake server to
+cover IFMA dispatch without FP16. `portable` forces the
 portable backend on x86_64 Linux, and `armv7` runs `just armv7`'s three tiers.
 
 The nightly `coverage` workflow measures the native tier on x86_64 Linux,
@@ -1217,10 +1148,11 @@ the 64-bit shifts must branch on nothing but their count, and a call to
 listed public ([docs/platforms.md](docs/platforms.md)).
 rind refuses to build on 32-bit RISC-V without the M extension, whose multiply
 routines loop over an operand's bits.
-Its `thumbv6m-none-eabi+kernels` row reads every conditional branch in rind's
-ciphers, hashes, and arithmetic there, taking all they are passed or load as
-secret, and fails on one `admin/ct-vartime.toml` does not list as public.
-That target has no run of ctgrind or the trace checks, so nothing repeats a
+Its `thumbv6m-none-eabi+kernels` and `riscv32imac-unknown-none-elf+kernels`
+rows read every conditional branch in rind's ciphers, hashes, and arithmetic
+there, taking all they are passed or load as secret, and fail on one
+`admin/ct-vartime.toml` does not list as public for that target.
+Neither target has a run of ctgrind or the trace checks, so nothing repeats a
 check of the code around those, or of any address computed from a secret
 ([docs/platforms.md](docs/platforms.md) says what was
 checked once).
@@ -1336,6 +1268,14 @@ families by backend and algorithm. Shared inputs, including `admin/prove` and
 `proofs/allowed-axioms.jsonl` selects the module that declares the axiom, and
 one of `admin/tcb-allowlist` the modules it names.
 
+A diff that reaches a step but no module, such as one to the replay checker
+`admin/kernel-replay.lean` alone, replays one module as a sample, `Rind.HaclHpke`.
+The replay takes along every importer of a module it rechecks, so
+`admin/lean-modules` lets nothing import that one. A changed checker also runs its
+rejection fixtures and cache tests, and audits every module's axioms and the
+verdicts, as below. It voids every cached replay verdict, so main's next nightly
+run replays every proof with it.
+
 If the diff affects a module, or a file that decides what counts as proven, the run
 also checks the verdicts in `benchmarks/lean-proofs.json`
 ([what to do when they differ](CONTRIBUTING.md#benchmark-proof-marks)). Any pinned
@@ -1368,6 +1308,14 @@ allowlist, prints the checked module list and both check results, and writes no
 whole-run Lean summary. It accepts the same verdict-cache options as other
 Lean runs. Like the full Lean proof check, it requires Linux for `cake_lpr`.
 
+A replay that is slow on a proof names only the chunk of up to 16 modules it is
+in: `still replaying a declaration of one of #[...]`. To find the declaration,
+run `lake env lean --run ../admin/slow-declaration.lean <module>...` from
+`proofs/` on those modules, separated by spaces. It checks their declarations
+one at a time, all but inductive types, and names each that takes over 5
+seconds while it runs, then the slowest. It is a diagnostic: it gives and
+caches no verdict.
+
 Bare `admin/prove lean`, which main runs [every night](#strict-lean), does all
 of this for every proof, rejects unused allowlist entries, and compares the
 verdicts in `benchmarks/lean-proofs.json`.
@@ -1397,11 +1345,7 @@ a root workspace member outside `fuzz/`, so it shares the vetted
 
 Saved crashes reproduce from the input and the checkout's vectors.
 ML-KEM keys come from `DecapsulationKey::from_seed` and encapsulations
-from `kem::Message`. RSA-PSS signs with an empty salt. SLH-DSA fuzzes
-verification across all twelve parameter sets by selecting ACVP cases
-and mutating the key, message, context or signature. The line-mode suite
-checks SLH-DSA key generation and signing, which can take minutes per case
-in Lean. For ECDSA, hedged ML-DSA, X-Wing encapsulation, and `RandomizedNonceKey`,
+from `kem::Message`. RSA-PSS signs with an empty salt. For ECDSA, hedged ML-DSA, X-Wing encapsulation, and `RandomizedNonceKey`,
 which take no caller randomness, the spec signs, encapsulates, or seals
 with input bytes and rind must verify, decapsulate, or open the result. The
 line-mode vector driver still checks rind's own randomized outputs.
@@ -1485,9 +1429,8 @@ then times only those of them it covers.
 rind-bench's benchmarks are kixel-ai/swole `#[bench]` functions, which the
 `swole` that `flake.nix` pins counts and times.
 `bench`'s `instructions` job counts each benchmark's instructions under
-SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them
-for Kixel Quest, which bisects a count that moved by dispatching the workflow
-with `benchmarks`, the names to count. Its other jobs time the CPU tiers with
+SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them as
+the `kixel-metrics` artifact. Its other jobs time the CPU tiers with
 `swole bench`. SwoleSim shows the guest the host's CPUID less RDRAND, RDSEED,
 AVX-512, AVX10, AMX, and APX ([swole's
 reference](https://github.com/kixel-ai/swole/blob/f71ab4f5698518430d13efc46183c6b5597a4a29/docs/reference.md#cpu-features-swolesim-hides)),

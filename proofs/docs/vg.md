@@ -17,7 +17,7 @@ only output words from final memory. Their cleanup proofs need no FFDH proofs.
 `admin/import-vg-models` follows these imports and the internal proofs back
 to the models, specs and implementations at the commit `admin/import-vg`
 pins for the assembly. It applies the [BTR flag correction](#x86_64-flag-definedness)
-and its taint proof, removes the SM4-GCM sections from both architectures'
+and its taint proof, removes the SM4-GCM sections from x86_64's
 AES-GCM proofs and uses ML-KEM's existing vector load lemma in place of
 RC4's. It also leaves out the modules and declarations no kept proof uses,
 which `admin/vg-unused.toml` lists. Import and check apply the same edits. The importer also generates
@@ -52,7 +52,9 @@ rule on their respective targets. `Generated/VgLinked.lean` fixes the register a
 locations, checked against `VG.Abi.args` and each `VG.Sig` in the generated bridge.
 The generated interface binds the opaque Rust call
 to the program, register and stack arguments, Rind memory layout, frame
-and result reads. Each conditional theorem needs an execution of that
+and result reads. On AArch64 it names the release build's words instead of the
+program, except for PBKDF2, and `VgReleased.lean` has the kernel check that they are
+the program's. Each conditional theorem needs an execution of that
 program satisfying the checked contract. The family rules remain
 unaudited. `#check_spec_boundary` checks their types and, on aarch64, that
 `VgWitness.lean` proves their calls possible. It still exempts x86_64's from
@@ -73,8 +75,11 @@ The generated interfaces import only translations and specifications,
 plus the shared ABI and layout definitions and the target and program
 definitions of their families: ChaCha20-Poly1305 and ChaCha20 on both targets,
 and on AArch64 SHA-512 and the P-256 and P-384 programs and tables in
-`Generated/VgCurvePrograms.lean`. AArch64's bridges also import the call lemmas in
-`Rind/Aarch64/VgCall.lean` and VG's memory lemmas (`VerifiedGarbage.Proof.Framework`), which
+`Generated/VgCurvePrograms.lean`. AArch64's bridges also import the checks in
+`Rind/Aarch64/VgReleased.lean` and `RsaPrecompute.lean`, through them `VgRelease.lean` with the
+proofs about the calling rule that it reads (`RULE_PROOFS` in `admin/vg-bridges`), or for PBKDF2
+the call lemmas in `Rind/Aarch64/VgCall.lean`, and VG's
+memory lemmas (`VerifiedGarbage.Proof.Framework`), which
 the ABI modules and their tables may not. `admin/prove lean` checks the latter
 interfaces' and ABI modules' transitive imports so the registrations stay out of weekly
 nanoda replay. It compares the generated files in both directions,
@@ -272,7 +277,9 @@ proofs use. Rind's ML-DSA theorems and [spec tests](spec-tests.md#the-spec-tests
 `Rind/MlDsaSpec.lean`, adapted from the vendored FIPS 204 transcription
 with Rind's SHAKE functions. `Rind/VgMlDsa.lean` proves agreement for
 framing, key generation, signing and verification at every loop bound,
-using the SHAKE equivalences in `Rind/VgSha3.lean`.
+using the SHAKE equivalences in `Rind/VgSha3.lean`. For signing it first merges
+Rind's two failures, every attempt rejecting and a sampler overrunning its
+bound, since VG returns `none` for both.
 
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
@@ -371,9 +378,15 @@ HMAC API theorems. aarch64, portable, and mcu get no joint pad states from
 `low::generic::hmac_vg`, so there `RunsHmac512` is `RunsSha512`. `admin/prove`
 writes their `VgHmac.lean` and `HmacDispatch.lean`.
 
-`Rind/VgOutcome.lean` and `Rind/<Arch>/VgMlKem.lean` restate VG's contracts
-for the ML-KEM-768 routines rind runs through a generated axiom per wrapper in
-`low::<arch>::mlkem768_vg`. Each states only what the wrapper returns,
+`Rind/VgOutcome.lean` and `Rind/X86_64/VgMlKem.lean` restate VG's contracts
+for the ML-KEM-768 routines rind runs, through a generated axiom per
+wrapper in `low::x86_64::mlkem768_vg`. aarch64's
+[`VgMlKem.lean`](../Rind/Aarch64/VgMlKem.lean) states what rind asks of its
+wrappers in SymCrypt's FIPS 203 (`RunsMlKemVg`), which the theorems take.
+[`VgMlKemAudit.lean`](../Rind/Aarch64/VgMlKemAudit.lean) proves it through
+`aapcs64_call.vgmlkem`, over the release build's words, which
+[`VgMlKemReleased.lean`](../Rind/Aarch64/VgMlKemReleased.lean) shows hold
+VG's programs. Each states only what the wrapper returns,
 not VG's wipe of its scratch or what the routine may leak. The contracts
 they use, VG's `Spec/MlKem/Contract.lean` and `Spec/MlKem/EncapsH.lean`,
 are vendored by `admin/import-vg-models` with the modules of VG's `Impl/` the
@@ -403,6 +416,7 @@ On aarch64, `Rind/Aarch64/VgMlKem768Ct.lean` checks the encapsulation key
 check and both encapsulation programs in `Cosim.ProgsAArch64` against the registered proofs, including
 their constant tables and Keccak callees. The only input bytes the traces of encapsulation
 may reveal are the public matrix seed ρ at the end of the encapsulation key.
+`VgRoutines.lean` states the same of the release words that Rust calls.
 `low::aarch64::mlkem768_vg::ct_binsec_mlkem768_vg_aarch64` checks the Rust
 key check and encapsulation, with and without the cached hash.
 

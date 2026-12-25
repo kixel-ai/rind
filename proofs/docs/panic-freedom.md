@@ -38,13 +38,11 @@ stated within that constructor's post, for every key it returns.
   (including its custom-IV separate-tag open), ChaCha20-Poly1305, and
   XChaCha20-Poly1305 opening; ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation;
-  X-Wing ciphertexts, encapsulation keys, and decapsulation, over
-  `XWingModel`'s abstract ML-KEM-768, whose `from_bytes` and decapsulation
-  returning are hypotheses until
-  `quest/m4/aeneas-fn-pointers.md` lands; ML-DSA public
+  X-Wing ciphertexts, encapsulation keys, and decapsulation, given that
+  ML-KEM-768's `from_bytes` and decapsulation return; ML-DSA public
   keys, alone and from SPKI, one-shot verification, streaming verification
   with no limit on the combined length of the chunks, expanded secret keys
-  and PKCS#8 key pairs; and SLH-DSA verification;
+  and PKCS#8 key pairs;
   `Rind/X86_64/XWingApi.lean` adds X-Wing's seed import, encapsulation keys,
   and decapsulation over the concrete ML-KEM-768 on every CPU tier;
 - aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
@@ -54,17 +52,14 @@ stated within that constructor's post, for every key it returns.
   It covers verification with every signature algorithm and any signature,
   SHA-2 signing under the key, hash and message bounds above, and RSA-OAEP
   loading, encryption and decryption;
-- the portable backend also covers SLH-DSA verification in
-  `Rind/Portable/PanicFree.lean`.
-  `Rind/Portable/MlKem.lean` covers ML-KEM
+- the portable backend: `Rind/Portable/MlKem.lean` covers ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation
   without CPU assumptions. Its copy of `XWingApi.lean` covers seed import,
   encapsulation key parsing and decapsulation over portable ML-KEM-768.
   `Rind/Portable/GcmPanicFree.lean`, which `admin/prove` copies to
   `Rind/Mcu/`, covers AES-GCM and GCM opening on 64-bit and 32-bit targets;
 - armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
-  keys and verification, SLH-DSA verification of a message under 2^32 bytes,
-  and AES-GCM, GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305 opening. Its RSA corollaries are in `Rind/Armv7/Rsa.lean`
+  keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305 opening. Its RSA corollaries are in `Rind/Armv7/Rsa.lean`
   and the shared `RsaDispatch.lean`;
 - ESP32-S3, in `Rind/Mcu/PanicFree.lean`, covers ChaCha20-Poly1305 and
   XChaCha20-Poly1305 opening with the split 26-bit Poly1305 implementation.
@@ -79,9 +74,7 @@ The following proofs also cover the outer key encodings and dispatch.
 - On x86_64 and aarch64, `RsaOaepLoad.lean` covers all five RSA-OAEP
   loaders, encryption and decryption. The operations inherit the hypotheses
   of `RsaOaepApi.lean` above. The message and ciphertext are arbitrary.
-- `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
-  aarch64, armv7 and 64-bit portable.
-  `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
+- `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
   every curve and digest pairing on x86_64, aarch64 and armv7.
   `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
   Both wrappers model the descriptor projection and call the translated
@@ -92,7 +85,7 @@ The following proofs also cover the outer key encodings and dispatch.
   returned values after each loader and preserves failure and divergence.
   The ECDSA signing statics use the same point parsers for ASN.1 and fixed
   signatures. The typed post-quantum table allows any selection of the
-  ML-DSA and SLH-DSA parameter sets. The dispatcher and static projections
+  ML-DSA parameter sets. The dispatcher and static projections
   are quote-checked until Aeneas translates function pointers.
 - `HpkePanicFree.lean` on x86_64 and aarch64 covers HPKE public and
   private key parsing for the DH, ML-KEM and X-Wing table entries.

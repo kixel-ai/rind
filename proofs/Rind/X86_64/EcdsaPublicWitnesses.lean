@@ -12,30 +12,6 @@ open rind.x86_64.nist
 
 open keys
 
-private theorem p521KeyPair : ∃ kp, EcdsaKeyPairOf521 kp 1 := by
-  obtain ⟨c, -, hc⟩ := KeepsPublicKey521.new
-  obtain ⟨pc, -, hp⟩ := P521.Caches.new
-  let signing : P521SigningKey := ⟨⟨scalarOne 9#usize⟩, c⟩
-  let point : mid.p521.AffinePoint := ⟨Array.from (coords 9 id p521G) (by decide)⟩
-  let vk : P521VerifyingKey := ⟨⟨point, pc⟩⟩
-  let ep : high.ecdsa.EncodedPoint := ⟨Array.from (encode 66 p521G) (by decide), 133#usize⟩
-  have hs : P521.scNat (scalarOne 9#usize) = 1 := by decide
-  refine ⟨⟨.P521Sha512Fixed signing, ⟨.P521Sha512Fixed vk, ep⟩⟩,
-    ⟨⟨signing, rfl, hs, by decide, by decide, hc _ rfl⟩, ⟨vk, ?_, rfl⟩, rfl, ?_⟩⟩
-  · unfold P521.VKey
-    rw [show p521Pow p521G 1 = p521G from rfl]
-    refine ⟨?_, by decide, ?_, hp _ rfl⟩
-    · unfold p521OnCurve nist.OnCurve p521G
-      dsimp only
-      decide
-    · change p521Affine p521G (coords 9 id p521G)
-      unfold p521Affine
-      decide
-  · change p521PublicKey 1 (ep.bytes.val.take 133)
-    refine ⟨by decide, by decide, ?_⟩
-    rw [show p521Pow p521G 1 = p521G from rfl]
-    decide
-
 theorem p521AffineOfJacobian (h : Runs) : hypotheses_of% P521.Field.as_affine_spec := by
   obtain ⟨pt, hp⟩ := WP.spec_exists P521.infinity_spec
   exact ⟨h, pt, none, hp, trivial⟩
@@ -158,12 +134,12 @@ theorem p521EcdsaFromScalar (h : Runs) (held : rind.x86_64.Held) :
 theorem p521EcdsaSign (h : Runs) (hs : RunsHmac512) (hf : getrandom.Returns 16#usize) :
     hypotheses_of% p521_ecdsa_sign := by
   obtain ⟨kp, hkp⟩ := p521KeyPair
-  have hd := drbg_spec (sha512_hashSpec hs.sha512)
-    (key_sha512_spec hs) (by decide)
-    ⟨⟨.SHA512, Array.repeat 64#usize 0#u8⟩, by
-      simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.ALGORITHM,
-        high.digest.SHA512, high.digest.Digest.zeroed]⟩ 66#usize (by decide)
-  exact ⟨h, hd, hf, hs.sha512, kp, 1, hkp, emptyBytes, emptyBound, trivial⟩
+-- BEGIN x86_64
+  exact ⟨h, drbg_sha512 hs, hf, hs.sha512, kp, 1, hkp, emptyBytes, emptyBound, trivial⟩
+-- END x86_64
+/- BEGIN aarch64
+  exact ⟨h, hf, hs, kp, 1, hkp, emptyBytes, emptyBound, trivial⟩
+END aarch64 -/
 
 theorem p256SigningPkcs8 (h : Runs) (hv : RunsP256) (held : rind.x86_64.Held) :
     hypotheses_of% p256_signing_pkcs8_panic_free :=

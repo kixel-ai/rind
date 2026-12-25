@@ -47,20 +47,6 @@ variable {p : Path} {s u v : S} {n : Nat}
 theorem Pre.space (h : Pre p s) : Space p s.lo (s.vg.gpr .rsp) (fp p s) :=
   space_of _ _ _ h.lo h.top
 
-theorem Pre.masks (h : Pre p s) (v : S) (hv : Prepared p s v (fp p s) n [dst p s]) :
-    entryMasks p v.vg := by
-  intro eq
-  subst p
-  have env := hv.env
-  simp only [fixed, entryEnv, Prod.mk.injEq] at env
-  have hf : VG.Frame [stack .avx s] s.vg.mem v.vg.mem := by rw [hv.mem]; exact setup_frame h.space
-  have k := h.keys.keep hf (by simpa [tab] using h.table)
-  have t : tab .avx s ∈ v.vg.rd := by rw [env.2.1, h.rd]; simp
-  rw [env.2.2.2.1]
-  exact ⟨aligned_pair h.align 17, aligned_pair h.align 18,
-    (k.load t 17 (by decide)).trans (congrArg some masks.2.1),
-    (k.load t 18 (by decide)).trans (congrArg some masks.2.2)⟩
-
 theorem Pre.endPtr (h : Pre p s) :
     (s.vg.gpr .rsi).toNat + 16*p.bytes*count s = (limit p s).toNat := by
   have b := h.bound
@@ -103,7 +89,7 @@ theorem Started.ready (e : Started p s u n) (h : Pre p s) (i : Nat) (hi : i < co
   rw [inputBlocks, ite_eq_left hi, ← msg]
   constructor
   · apply View.data (src := src p s)
-    refine ⟨by rw [rd, h.rd]; simp, sub, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hv.masks⟩
+    refine ⟨by rw [rd, h.rd]; simp, sub, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro x hx
       apply f
       simp only [List.mem_cons, List.not_mem_nil, or_false]
@@ -141,7 +127,7 @@ theorem Started.loop (e : Started p s u n) (h : Pre p s) :
     rw [e.mem]
     exact snapshot_keep (width p) (setup_frame h.space) (by simpa [dst, stack] using h.state)
   refine ⟨by rw [len, e.si]; exact h.endPtr, e.regs.trans same, same,
-    by rw [e.sp]; exact h.state.sub_right h.space.ring, e.masks, ?_⟩
+    by rw [e.sp]; exact h.state.sub_right h.space.ring, ?_⟩
   intro i hi v hv
   simp only [blocks, List.getElem_map, List.getElem_range]
   exact e.ready h i (by omega) hv

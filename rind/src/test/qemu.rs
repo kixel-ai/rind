@@ -9,9 +9,9 @@
 //! inputs fixed, and an outcome rind reveals by design, such as a tag check
 //! or a key check, comes out the same in both, but for the verdicts a
 //! harness contrasts on purpose, such as [`ct_qemu_compare_and_select`]'s,
-//! which the region holds as a value and never branches on. ML-KEM, ML-DSA, SLH-DSA, RSA,
-//! and Argon2, whose public paths depend on more than their inputs, keep
-//! their harnesses beside their internals.
+//! which the region holds as a value and never branches on. ML-KEM, ML-DSA, and
+//! RSA, whose public paths depend on more than their inputs, keep their
+//! harnesses beside their internals.
 
 use core::hint::black_box;
 

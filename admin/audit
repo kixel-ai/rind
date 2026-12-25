@@ -257,14 +257,14 @@ UNSAFE = [
     ("rind/src/low/arm/", "`global_asm!` and the calls into it", "the same"),
     (
         "rind/src/low/generic/",
-        "Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time "
-        "initialization, the volatile wipe, and MD5's empty `asm!` barrier",
+        "`ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty "
+        "`asm!` barrier",
         "each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe, and `admin/loom` "
         "every order two threads can take through `ReuseCache`",
     ),
     (
         "rind/src/low/portable/",
-        "volatile writes and reads for the wipe and the constant-time compare",
+        "volatile writes for the wipe",
         "the same",
     ),
     (

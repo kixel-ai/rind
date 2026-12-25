@@ -40,6 +40,13 @@ theorem oaep_seed_draw {L : Usize} (hf : getrandom.Returns L) (src : Slice U8)
       mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once],
       hl, by simp⟩
 
+/-- SHA-256's zeroed output is as long as its digests. -/
+theorem sha256_zeroed_output_spec :
+    high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.zeroed_output
+      ⦃ d => outLen d.algorithm = 32 ⦄ := by
+  simp [high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.ALGORITHM,
+    high.digest.SHA256, high.digest.Digest.zeroed, outLen]
+
 /-! ## Slices -/
 
 private theorem get_to_spec (s : Slice U8) (n : Usize) (hn : n.val ≤ s.length) :

@@ -11,9 +11,6 @@ pub(crate) mod aes_gcm_vaes;
 pub(crate) mod aes_gcm_vg;
 #[path = "../generic/aes_nohw.rs"]
 pub(crate) mod aes_nohw;
-pub(crate) mod argon2;
-pub(crate) mod argon2_avx512;
-pub(crate) mod argon2_ssse3;
 pub(crate) mod avx_ifma;
 pub(crate) mod bignum_add;
 pub(crate) mod bignum_add_p256;
@@ -161,7 +158,6 @@ pub(crate) mod mlkem_mulcache_compute;
 pub(crate) mod mlkem_ntt;
 pub(crate) mod mlkem_reduce;
 pub(crate) mod mlkem_rej_uniform_vartime;
-pub(crate) mod mlkem_sample_poly_ntt_8x;
 pub(crate) mod mlkem_tobytes;
 pub(crate) mod mlkem_tomont;
 pub(crate) mod mlkem_unpack;
@@ -201,12 +197,8 @@ pub(crate) mod sha1;
 pub(crate) mod sha1_mux;
 pub(crate) mod sha256;
 pub(crate) mod sha256_mux;
-#[cfg(feature = "slh-dsa")]
-pub(crate) mod sha256x8;
 pub(crate) mod sha3_keccak4_f1600_alt;
 pub(crate) mod sha3_keccak4_f1600_shim;
-#[cfg(feature = "slh-dsa")]
-pub(crate) mod sha3_keccak4x_avx2;
 pub(crate) mod sha3_keccak8_f1600;
 pub(crate) mod sha3_keccak_f1600;
 mod sha3_keccak_lanes;

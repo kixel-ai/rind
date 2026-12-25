@@ -191,9 +191,9 @@ programs against the release ELF objects and `admin/prove bytes` compares
 the Apple build.
 
 The Aeneas adapters of the 21 calls are opaque. `admin/assembly-wrapper-bindings`
-generates each call's descriptor from its Rust signature and program, and the
-one rule `aapcs64_call.aes` says that a call returns what every Sail run of the
-descriptor's program returns. `Rind/Aarch64/AesFfi.lean` gets each adapter's
+generates each call's descriptor from its Rust signature and release words, and the
+one rule `aapcs64_call.aes` says that a call returns what every Sail run of
+those words returns. `Rind/Aarch64/AesFfi.lean` gets each adapter's
 result from that rule and the program's proof, and `AesKey.lean` and
 `AesModesLow.lean` prove `generic::ctr::by8`'s single call, its padded tail and
 the CBC modes over them. A key expansion's output is `MaybeUninit`, so the rule

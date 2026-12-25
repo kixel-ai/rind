@@ -50,8 +50,7 @@ rind's defenses are the rules [AGENTS.md](../../AGENTS.md#required) sets: hostil
 input returns an error, never a panic (which Lean proves of the entry points
 [Panic freedom](../../proofs/docs/panic-freedom.md#panic-freedom) lists), and its cost is
 bounded by design;
-secret-dependent code runs in constant time, with the [Argon2id addressing
-exception](../../SECURITY.md#what-counts); and a key type wipes its whole
+secret-dependent code runs in constant time; and a key type wipes its whole
 value on drop, with keyed state and heap scratch derived from a private key
 ([Wiping keys](../../README.md#wiping-keys)). Wiping is a
 second layer against an attacker who later reads freed memory, as in a heap
@@ -225,9 +224,9 @@ establishes, and what it does not:
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
   floating point, against an allowlist of public operands; on `thumbv6m`
-  it also reads the 64-bit multiply routine, and every conditional branch in
-  the ciphers, hashes, and arithmetic, against a list of those on public
-  values
+  it also reads the 64-bit multiply routine, and there and on
+  `riscv32imac-unknown-none-elf` every conditional branch in the ciphers,
+  hashes, and arithmetic, against a list of those on public values
   ([TESTING.md](../../TESTING.md#running-the-tools) has each row). On the x86_64 backend it also fails on a
   multiply whose timing depends on MXCSR that an export reaches on a path
   that has not entered `rind::low::Mcdt`, the mitigation, or has left it; on
@@ -293,10 +292,10 @@ establishes, and what it does not:
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/docs/release-rust.md#release-drop-glue)
-  cover all 68 entries on Linux x86_64
+  cover all 61 entries on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
   They are [proven from the release machine code](../../proofs/docs/release-rust.md#drops-proven-from-machine-code)
-  on the `ArmPilot` model and on Kraken, along with `rind::KeyPair`'s 20 accessors and the
+  on the `ArmPilot` model and on Kraken, along with `rind::KeyPair`'s 8 accessors and the
   frees that HPKE's key tables point to. The proofs take `__rust_dealloc`'s and
   `detect_once`'s contracts and tables of the blocks each type may own, read by
   hand from the Rust. `admin/drop-glue`, which reads the machine code from the ELF
@@ -372,12 +371,10 @@ Hand-written arithmetic no proof covers, by where it came from:
   X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
   routine. For the Linux aarch64 fallback, Aeneas translates the VPAES and
-  NEON GHASH wrappers, and [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
-  binds each raw-pointer call to its assembly entry state under the
-  `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms, which read runs on
-  the `ArmPilot` model. The vpaes rule, like the seven `aapcs64_call.vg*` rules, covers a
-  link whose calls to its helpers use no veneer, which `admin/linked-words` checks of
-  rind's own link. CTR takes a
+  NEON GHASH wrappers, and each VPAES call is a generated entry over the release
+  build's words under the `aapcs64_call.vpaes` axiom. The vpaes rule, like the
+  seven `aapcs64_call.vg*` rules, covers a link whose calls to its helpers use no
+  veneer, which `admin/linked-words` checks of rind's own link. CTR takes a
   block count, while CBC and GHASH take byte counts, each below Rust's
   object bound of 2^63 bytes. With the crypto extension, AES's blocks, key
   schedules, CTR and CBC, GHASH, and AES-GCM of short messages are rind's own
@@ -385,11 +382,11 @@ Hand-written arithmetic no proof covers, by where it came from:
   generated `AssemblyLinked` entries under `aapcs64_call.aes`. CTR and CBC take
   a count of chunks or blocks, and a key expansion's output is uninitialized on
   entry.
-  [GhashPmullBinding](../../proofs/Rind/Aarch64/GhashPmullBinding.lean) binds
-  its two calls under `aapcs64_call.ghashpmull`; its update takes a block count.
-  [AesGcmShortBinding](../../proofs/Rind/Aarch64/AesGcmShortBinding.lean) binds
-  the six one-pass calls under `aapcs64_call.aesgcmshort`; both lengths are in
-  bytes, each below 2^61, and the tag returns in x0 and x1.
+  Both GHASHes' key setups and updates are generated entries too, under
+  `aapcs64_call.ghashneon`, whose update takes a byte count and at least one block,
+  and `aapcs64_call.ghashpmull`, whose update takes a block count.
+  The six one-pass calls are generated entries under `aapcs64_call.aesgcmshort`;
+  both lengths are in bytes, each below 2^61, and the tag returns in x0 and x1.
   Both aarch64 SHA-1 routines and the three SHA-256 block functions are proven
   correct and constant-time on the `ArmPilot` model for the Linux build's words.
   Their five calls are generated `AssemblyLinked` entries under
@@ -398,13 +395,12 @@ Hand-written arithmetic no proof covers, by where it came from:
   of 64-byte blocks, at least one, and the four-way routine's slices hold as many
   each, as their Rust `# Safety` sections require.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
-  proven correct and constant-time for the Linux build's bytes, which
-  `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`
-  and the generated `AssemblyLinked` calls against the Rust entry layout
-  and returned bytes. The wrapper theorems apply `aapcs64_call.chacha20poly1305` to
-  `seal_sail` and `open_sail`, which lift the proofs to the `ArmPilot` model,
-  within Rust's object bounds. Its
-  copies of aws-lc's x86_64 seal and open have functional and constant-time
+  proven correct and constant-time for the Linux build's words, which
+  `admin/apple-bytes` checks Apple's build holds too. Its two calls are generated
+  `AssemblyLinked` entries under `aapcs64_call.chacha20poly1305`: a message below
+  2^62 bytes and AAD below 2^63, with the zero block counter that the Rust
+  `# Safety` sections require. The routine writes the tag over the first 16 bytes
+  of the `Data` block. Its copies of aws-lc's x86_64 seal and open have functional and constant-time
   proofs for SSE4.1 and AVX2. Compare the four generated `AssemblyLinked` calls and `OnePassBinding`
   with the SysV calls, the in-place slice, the key block and the returned tag. The Linux byte
   check and Apple comparison cover all four bodies. Its copies of BoringSSL's AVX2
@@ -474,8 +470,8 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](../../rind/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
 | `rind/src/low/aarch64` | the same | the same |
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
-| `rind/src/low/generic` | Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe, and `admin/loom` every order two threads can take through `ReuseCache` |
-| `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare | the same |
+| `rind/src/low/generic` | `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe, and `admin/loom` every order two threads can take through `ReuseCache` |
+| `rind/src/low/portable` | volatile writes for the wipe | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |

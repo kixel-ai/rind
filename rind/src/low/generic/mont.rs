@@ -48,6 +48,9 @@ const PER_WORD: usize = (u64::BITS / Limb::BITS) as usize;
 /// that add them: eight at 32 bits, four at 64.
 const BLOCK: usize = if Limb::BITS == 32 { 8 } else { 4 };
 
+/// The Newton steps from 5 bits to a limb's: 5, 10, 20, 40, 80.
+const NEWTON_STEPS: usize = if Limb::BITS == 32 { 3 } else { 4 };
+
 /// `MAX_WORDS` in limbs.
 const MAX_LIMBS: usize = MAX_WORDS * PER_WORD;
 
@@ -101,14 +104,14 @@ pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
     // bits of bn below its top one raise it to 2^bn, whose Montgomery form
     // 2^2bn is the montifier.
     let mut top = 0;
-    for (i, limb) in m.iter().enumerate() {
-        top = select(nonzero(u64::from(*limb)), i as u64, top);
+    for i in 0..n {
+        top = select(nonzero(u64::from(m[i])), i as u64, top);
     }
     let top = ct::into_public(top) as usize;
     let mut r = [0; MAX_LIMBS];
     let r = &mut r[..n];
     r[top] = 1;
-    for _ in 0..=Limb::BITS as usize * (n - top) {
+    for _ in 0..Limb::BITS as usize * (n - top) + 1 {
         mod_double(r, m);
     }
     let e = Limb::BITS as usize * n;
@@ -142,8 +145,8 @@ pub(crate) fn bignum_montredc(z: &mut [u64], x: &[u64], m: &[u64], p: u64) {
     let p = p as usize * PER_WORD;
     let mut t = [0; MAX_LIMBS * 2];
     let t = &mut t[..p + m.len()];
-    for (i, t) in t.iter_mut().enumerate() {
-        *t = (word(x, i / PER_WORD) >> (Limb::BITS as usize * (i % PER_WORD))) as Limb;
+    for i in 0..t.len() {
+        t[i] = (word(x, i / PER_WORD) >> (Limb::BITS as usize * (i % PER_WORD))) as Limb;
     }
     redc(t, m, neg_inverse(m[0]));
     join(&t[p..], z);
@@ -164,8 +167,8 @@ pub(crate) fn bignum_mul(z: &mut [u64], x: &[u64], y: &[u64]) {
     let (x, y) = (limbs(x, &mut x_limbs), limbs(y, &mut y_limbs));
     let n = y.len();
     let mut product = [0; MAX_LIMBS * 2];
-    for (i, x) in x.iter().enumerate() {
-        product[i + n] = mul_add(&mut product[i..i + n], y, *x) as Limb;
+    for i in 0..x.len() {
+        product[i + n] = mul_add(&mut product[i..i + n], y, x[i]) as Limb;
     }
     z.fill(0);
     join(&product, z);
@@ -612,11 +615,12 @@ fn mul_add_limb(a: Limb, b: Limb, c: Limb, d: Wide) -> Wide {
 }
 
 /// `r := 2r mod m`, for `r` below `m`.
+#[expect(clippy::indexing_slicing, reason = "i < r.len()")]
 fn mod_double(r: &mut [Limb], m: &[Limb]) {
     let mut out = 0;
-    for r in r.iter_mut() {
-        let next = *r >> (Limb::BITS - 1);
-        *r = *r << 1 | out;
+    for i in 0..r.len() {
+        let next = r[i] >> (Limb::BITS - 1);
+        r[i] = r[i] << 1 | out;
         out = next;
     }
     let below = cmp_lt_limbs(r, m);
@@ -624,14 +628,10 @@ fn mod_double(r: &mut [Limb], m: &[Limb]) {
 }
 
 /// `-m^-1` mod a limb, for an odd `m`.
-#[expect(
-    clippy::arithmetic_side_effects,
-    reason = "Limb::BITS is 32 or 64, so its log2 is 5 or 6, above 2"
-)]
 fn neg_inverse(m: Limb) -> Limb {
     // Correct to 5 bits, then Newton's iteration doubles that each time.
     let mut inv = m.wrapping_mul(3) ^ 2;
-    for _ in 0..Limb::BITS.ilog2() - 2 {
+    for _ in 0..NEWTON_STEPS {
         inv = inv.wrapping_mul(Limb::wrapping_sub(2, m.wrapping_mul(inv)));
     }
     inv.wrapping_neg()

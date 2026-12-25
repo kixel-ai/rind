@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Tests that admin/check-upstream-license refuses an unlisted HACL* transliteration.
+
+Usage: admin/check-upstream-license-test
+"""
+
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("check", str(ROOT / "admin/check-upstream-license"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+check = importlib.util.module_from_spec(spec)
+loader.exec_module(check)
+
+COMMIT = "f557259007db9933442dde10aa995c1b00bd3446"
+SOURCE = f"https://github.com/hacl-star/hacl-star/blob/{COMMIT}/specs/Spec.MD5.fst"
+NOTICE = "-- Copyright (c) 2022-2023 HACL* Contributors\n"
+LISTED = NOTICE + "-- SPDX-License-Identifier: Apache-2.0\n"
+MANIFEST = """imported = []
+[[source]]
+license = "Apache-2.0"
+copyright = ["Copyright (c) 2022-2023 HACL* Contributors"]
+files = ["proofs/Rind/Listed.lean"]
+"""
+MISSING = "proofs/Rind/New.lean: transliterates HACL* but is missing from upstream-licenses.toml"
+
+
+class HaclTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.addCleanup(setattr, check, "ROOT", check.ROOT)
+        check.ROOT = self.root
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        self.write("admin/upstream-licenses.toml", MANIFEST)
+        self.write("proofs/Rind/Listed.lean", f"{LISTED}/-! {SOURCE} -/\n")
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def errors(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            failed = check.main()
+        errors = stderr.getvalue().splitlines()
+        self.assertEqual(failed, bool(errors))
+        return errors
+
+    def test_accepts_a_listed_file(self):
+        self.assertEqual(self.errors(), [])
+
+    def test_refuses_an_unlisted_file_even_with_the_notice(self):
+        for header in ("", LISTED):
+            for source in (
+                SOURCE,
+                SOURCE.replace("hacl-star/hacl-star", "project-everest/hacl-star"),
+                f"https://raw.githubusercontent.com/hacl-star/hacl-star/{COMMIT}/specs/Spec.MD5.fst",
+                f"HACL*'s `specs/Spec.MD5.fst` at commit\n{COMMIT}.",
+            ):
+                with self.subTest(header=header, source=source):
+                    self.write("proofs/Rind/New.lean", f"{header}/-! A transliteration of\n{source} -/\n")
+                    self.assertEqual(self.errors(), [MISSING])
+        subprocess.run(["git", "add", "."], cwd=self.root, check=True)
+        self.assertEqual(self.errors(), [MISSING])
+
+    def test_refuses_an_unlisted_file_with_the_notice_alone(self):
+        self.write("proofs/Rind/New.lean", f"{LISTED}\nmodule\n")
+        self.assertEqual(self.errors(), [MISSING])
+
+    def test_refuses_a_listed_file_without_the_notice(self):
+        self.write("proofs/Rind/Listed.lean", LISTED.replace(NOTICE, "") + f"/-! {SOURCE} -/\n")
+        self.assertEqual(self.errors(), ["proofs/Rind/Listed.lean: missing Copyright (c) 2022-2023 HACL* Contributors"])
+
+    def test_leaves_other_mentions_alone(self):
+        self.write("proofs/Rind/New.lean", "/-! `Rind.Listed` transliterates HACL*'s `specs/Spec.MD5.fst`,\nfrom https://github.com/hacl-star/hacl-star. -/\n")
+        self.write("proofs/Rind/Other.lean", f"/-! s2n-bignum at commit {COMMIT}. -/\n")
+        self.write("proofs/Rind/Digest.lean", f"/-! HACL*'s SHA-256 gives {COMMIT}{COMMIT[:24]}. -/\n")
+        self.write("proofs/docs/trust-base.md", SOURCE)
+        self.write(".gitignore", "proofs/Rind/Generated.lean\n")
+        self.write("proofs/Rind/Generated.lean", SOURCE)
+        self.assertEqual(self.errors(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

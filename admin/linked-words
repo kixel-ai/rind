@@ -281,7 +281,8 @@ def main():
 
     def target(function, name):
         base, _, addend = re.fullmatch(r"([^+]+)(\+0x([0-9a-f]+))?", name).groups()
-        return address[symbol(function.statics[base])] + int(addend or "0", 16)
+        # A function's address goes by its path, as a call's does. `symbol` refuses a name the build lacks.
+        return address[symbol(function.statics.get(base, base))] + int(addend or "0", 16)
 
     def check(name, actual):
         function = functions[name]

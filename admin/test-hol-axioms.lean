@@ -76,6 +76,7 @@ example (a b : List (BitVec 8)) (ha : a.length = 2 ^ 64 - 48) (hb : b.length = 4
      fits := by
       simp only [Arg.room, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, ha, hb, PNat.val_ofNat]
       omega
+     room := by simp [Arg.room, ha, hb]
      onto := fun m gpr => ⟨⟨contents m (refMuts [(.rdi, .refMut a), (.rsi, .ref b)] gpr),
       by simp [refMuts, contents, memoryBytes]⟩, rfl⟩ }, rfl⟩
 
@@ -86,10 +87,42 @@ example (d : CallDesc Unit) (r : VG.X86_64.Reg) (bs : List (BitVec 8)) (al : ℕ
   have := List.flatMap_eq_nil_iff.mp (Eq.symm e) ⟨0, bs.length⟩ (List.mem_filterMap.mpr ⟨_, h, rfl⟩)
   simpa [memoryBytes] using this
 
--- A description that does not mention the vector registers or masks keeps them all.
-example (o : Operands VG.X86_64.Reg Unit) (rsp) :
-    let d : CallDesc Unit := { o with rsp }
-    (d.low, d.high, d.masks) = (false, false, false) := rfl
+-- One register cannot hold two arguments or be both an argument and the stack pointer,
+-- and one symbol cannot name two statics.
+example (d : CallDesc Unit) (r : VG.X86_64.Reg) (a b : Arg) : d.args ≠ [(r, a), (r, b)] := fun args => by
+  simpa [args] using d.distinct.1
+example (d : CallDesc Unit) (a : Arg) : d.args ≠ [(.rsp, a)] := fun args => by simpa [args] using d.distinct.1
+example (d : CallDesc Unit) (n : String) (a b : Arg) : d.statics ≠ [(n, a), (n, b)] := fun statics => by
+  simpa [statics] using d.symbols
+
+-- A static has only the alignment that Rust states for its path.
+example (n path other : String) (words : List (BitVec 64)) (align : ℕ+) (h : path ≠ other) :
+    aligned [(n, path, words)] [(other, align)] = [(n, .ref (words.flatMap BitVec.toLEBytes))] := by
+  simp [aligned, List.lookup, beq_eq_false_iff_ne.mpr h]
+
+-- A register that repeats an argument is not itself passed one, and repeats no other repeat.
+example (d : CallDesc Unit) (r q : VG.X86_64.Reg) (a : Arg) (args : d.args = [(r, a)]) : d.same ≠ [(r, q)] :=
+  fun same => by simpa [args, same] using d.distinct.1
+example (d : CallDesc Unit) (r q : VG.X86_64.Reg) : d.same ≠ [(r, q), (q, r)] := fun same => by
+  simpa [same] using d.distinct.2
+
+-- A limit leaves room for the stack and the return address, and none lets them pass the end of memory.
+example (d : CallDesc Unit) (ret : d.ret = true) (limit : d.limit = some (2 ^ 12)) : d.stack ≠ 2 ^ 12 - 8 :=
+  fun stack => by
+    have := d.room
+    simp only [limit, stack, ret, true_or, ↓reduceIte, Option.getD_some] at this
+    omega
+example (d : CallDesc Unit) (ret : d.ret = true) : d.stack ≠ 2 ^ 64 - 7 := fun stack => by
+  have := d.room
+  simp only [stack, ret, true_or, ↓reduceIte] at this
+  omega
+
+-- A description that does not mention the vector registers, masks or return address keeps them all, and one
+-- that names no pushed argument, static, repeated register or limit has none.
+example (o : Operands VG.X86_64.Reg Unit) (distinct) (symbols) (room) :
+    let d : CallDesc Unit := { o with distinct, symbols, room }
+    (d.low, d.high, d.masks, d.ret) = (false, false, false, false) ∧
+      d.pushed = [] ∧ d.statics = [] ∧ d.same = [] ∧ d.limit = none := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 end
 

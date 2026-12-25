@@ -34,6 +34,10 @@ class TestBinding(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "no kept module imports"):
                 closure(VG, [module], dest)
             models["UNUSED"].clear()
+            with self.assertRaisesRegex(SystemExit, "vg-unused.toml names modules"):
+                closure(VG, [module], dest)
+            for cuts in ("UNUSED_DECLARATIONS", "UNUSED_COMMANDS", "UNUSED_OPENS"):
+                models[cuts].clear()
             self.assertEqual(closure(VG, [module], dest), {})
             path.write_text("module\n")
             with self.assertRaisesRegex(SystemExit, "unused local proofs"):
@@ -178,18 +182,24 @@ end A
     def test_call_and_import_isolation(self):
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
         rows = {(a, name): {"symbol": name} for a, names in IMPORTER["ROOTS"].items() for name in names}
-        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
-            path = pathlib.Path(tmp) / "VgMlKem.lean"
-            original = (ROOT / "proofs/Rind/Aarch64/Generated" / path.name).read_text()
-            path.write_text(original)
-            bridges["check_sources"](path, "aarch64", rows)
-            for module in ("Rind.VgAudit", "VerifiedGarbage.Proof.Rsa.X86_64.PubChecked"):
-                path.write_text(original + f"import {module}\n")
-                with self.assertRaisesRegex(SystemExit, "proof import"):
-                    bridges["check_sources"](path, "aarch64", rows)
-            path.write_text(original.replace("-- rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3\n", ""))
-            with self.assertRaisesRegex(SystemExit, "Rust calls and generated contracts differ"):
-                bridges["check_sources"](path, "aarch64", rows)
+        for arch, target, file, bound in (
+            ("aarch64", "Aarch64", "VgRsa.lean", "vg_rsa_public_precompute"),
+            ("x86_64", "X86_64", "VgMlKem.lean", "vg_mlkem768_encaps_h"),
+        ):
+            with self.subTest(arch=arch), tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
+                path = pathlib.Path(tmp) / file
+                original = (ROOT / f"proofs/Rind/{target}/Generated" / file).read_text()
+                path.write_text(original)
+                bridges["check_sources"](path, arch, rows)
+                for module in ("Rind.VgAudit", "VerifiedGarbage.Proof.Rsa.X86_64.PubChecked"):
+                    path.write_text(original + f"import {module}\n")
+                    with self.assertRaisesRegex(SystemExit, "proof import"):
+                        bridges["check_sources"](path, arch, rows)
+                header = f"-- rind.vg.{arch}.{bound}\n"
+                self.assertIn(header, original)
+                path.write_text(original.replace(header, ""))
+                with self.assertRaisesRegex(SystemExit, "Rust calls and generated contracts differ"):
+                    bridges["check_sources"](path, arch, rows)
 
     def test_aead_interfaces(self):
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
@@ -203,7 +213,7 @@ end A
                     modules = bridges["linked_modules"](arch)
                     root = f"Rind.{target}.Generated.{path.stem}"
                     bridges["check_interface_imports"](root, [*modules, "VgOwned.Impl.ByteCopy.AArch64.Stream"])
-                    for proof in (f"Rind.{target}.AssemblyProof", f"Rind.{target}.ChaCha20Poly1305Asm",
+                    for proof in ("Rind.X86_64.AssemblyProof", f"Rind.{target}.ChaCha20Poly1305Asm",
                                   "Rind.VgAudit", "Rind.VgAudit.Artifacts.ChaCha20Poly1305.AArch64", "VgOwned.Artifacts.Rsa.AArch64",
                                   "VgOwned.Proof.ByteCopy.AArch64.Copy",
                                   "VerifiedGarbage.Proof.ChaCha20Poly1305", "VgOwned.Artifacts.ChaCha20Poly1305"):
@@ -298,18 +308,12 @@ end A
 
     def test_gcm_in_place_seal(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
-        for arch in ("aarch64", "x86_64"):
-            rust = (ROOT / f"rind/src/low/{arch}/aes_gcm_vg.rs").read_text()
-            check("VgAesGcm", arch, rust, set())
-            old = ("data,\n                data,"
-                   if arch == "aarch64"
-                   else "data.as_mut_ptr(), data.as_mut_ptr()")
-            new = ("data,\n                other,"
-                   if arch == "aarch64"
-                   else "data.as_mut_ptr(), other")
-            self.assertIn(old, rust)
-            with self.assertRaisesRegex(SystemExit, "changed binding"):
-                check("VgAesGcm", arch, rust.replace(old, new), set())
+        rust = (ROOT / "rind/src/low/x86_64/aes_gcm_vg.rs").read_text()
+        check("VgAesGcm", "x86_64", rust, set())
+        old = "data.as_mut_ptr(), data.as_mut_ptr()"
+        self.assertIn(old, rust)
+        with self.assertRaisesRegex(SystemExit, "changed binding"):
+            check("VgAesGcm", "x86_64", rust.replace(old, "data.as_mut_ptr(), other"), set())
 
     def test_mlkem_forwarding(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]

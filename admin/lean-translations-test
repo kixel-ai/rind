@@ -6,6 +6,9 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import git_env
+
+git_env.clear()
 ROOT = Path(__file__).resolve().parents[1]
 # Through bash from PATH, since Windows runs no shebang and looks in System32,
 # which may hold WSL's bash, first.
@@ -56,19 +59,17 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "Aarch64/Spec.lean", "module\nimport Rind.Aarch64.X25519\n")
     # Generated x86 bindings import the tracked ABI chain. Its binding modules
     # reach generated signature-family types, so a scoped build must include
-    # all three families even when their outputs are absent from the checkout.
+    # both families even when their outputs are absent from the checkout.
     write(rind / "X86_64/Abi.lean", "module\npublic import Rind.X86_64.Generated.AssemblyLinked\n")
     write(rind / "X86_64/Generated/AssemblyLinked.lean", "module\n"
           "public import Rind.X86_64.MlDsa.AssemblyExternal\n"
-          "public import Rind.X86_64.SlhDsa.AssemblyExternal\n"
-          "public import Rind.X86_64.RsaMontBinding\n")
-    write(rind / "X86_64/RsaMontBinding.lean", "module\npublic import Rind.X86_64.Rsa.AssemblyExternal\n")
+          "public import Rind.X86_64.RsazBinding\n")
+    write(rind / "X86_64/RsazBinding.lean", "module\npublic import Rind.X86_64.Rsa.AssemblyExternal\n")
     write(rind / "X86_64/MlDsa/AssemblyExternal.lean", "module\npublic import Rind.X86_64.MlDsa.Types\n")
-    write(rind / "X86_64/SlhDsa/AssemblyExternal.lean", "module\npublic import Rind.X86_64.SlhDsa.Types\n")
     write(rind / "X86_64/Rsa/AssemblyExternal.lean", "module\npublic import Rind.X86_64.Rsa.Types\n")
     write(rind / "X86_64/Setup/FunsExternal.lean", "module\npublic import Rind.X86_64.Funs\npublic import Rind.X86_64.Setup.Types\n")
     write(rind / "X86_64/Setup/Types.lean", "module\n")
-    assert select("Rind.X86_64.Setup.FunsExternal") == ["Der", "ReuseCache", "X86_64", "X86_64.Aes", "X86_64.AesOps", "X86_64.ChaCha20", "X86_64.Curve25519", "X86_64.Curves", "X86_64.MlDsa", "X86_64.MlKem", "X86_64.Nist", "X86_64.Rsa", "X86_64.Setup", "X86_64.SlhDsa", "X86_64.Symmetric"]
+    assert select("Rind.X86_64.Setup.FunsExternal") == ["Der", "ReuseCache", "X86_64", "X86_64.Aes", "X86_64.AesOps", "X86_64.ChaCha20", "X86_64.Curve25519", "X86_64.Curves", "X86_64.MlDsa", "X86_64.MlKem", "X86_64.Nist", "X86_64.Rsa", "X86_64.Setup", "X86_64.Symmetric", "X86_64.XWing"]
     write(rind / "ScopedCheck.lean", "module\npublic meta import Rind.X86_64.AesGcmApi\n")
 
     # On a cold checkout, a root outside the translated namespaces still
@@ -89,15 +90,6 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.Aarch64.AeadDispatch") == ["Aarch64", "Aarch64.Aes", "Aarch64.ChaCha20", "Aarch64.Symmetric", "Der"]
     (rind / "Aarch64/AeadDispatch.lean").unlink()
 
-    # The API uses the shared translation's ct_equal and the target's
-    # comparison contracts. Only the NEON family owns the Arm constructor.
-    write(rind / "Aarch64/Argon2.lean", "module\npublic import Rind.Argon2.CtEqual\n"
-          "public import Rind.Argon2Neon.Funs\npublic import Rind.Aarch64.CtEqual\n")
-    assert select("Rind.Aarch64.Argon2") == ["Aarch64", "Argon2", "Argon2Neon", "Der"]
-    write(rind / "Argon2/CtEqual.lean", "module\n")
-    write(rind / "Argon2Neon/Funs.lean", "module\n")
-    assert select("Rind.Aarch64.Argon2") == ["Aarch64", "Argon2", "Argon2Neon", "Der"]
-
     # A target's ML-KEM family, walked from its hand-written assembly
     # boundary, selects the family and the target's translation it imports.
     # aarch64's family externals are copies, generated like translations.
@@ -113,9 +105,14 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.Aarch64.MlKemCopy") == ["Aarch64", "Aarch64.MlKem", "Der"]
     # aarch64's copy of an x86_64 proof imports what its source does,
     # renamed, so it reaches aarch64's ML-KEM family through that source.
-    write(rind / "X86_64/KemModel.lean", "module\npublic import Rind.X86_64.MlKem.AssemblyExternal\n")
-    write(rind / "Aarch64/KemCheck.lean", "module\npublic import Rind.Aarch64.KemModel\n")
+    write(rind / "X86_64/KemProof.lean", "module\npublic import Rind.X86_64.MlKem.AssemblyExternal\n")
+    write(rind / "Aarch64/KemCheck.lean", "module\npublic import Rind.Aarch64.KemProof\n")
     assert select("Rind.Aarch64.KemCheck") == ["Aarch64", "Aarch64.MlKem", "Der"]
+    # X-Wing's family is above ML-KEM's and, but for the portable backend,
+    # X25519's.
+    write(rind / "X86_64/XWing.lean", "module\npublic import Rind.X86_64.XWing.Funs\n")
+    assert select("Rind.X86_64.XWing") == ["Der", "X86_64", "X86_64.Curve25519", "X86_64.MlKem", "X86_64.XWing"]
+    assert select("Rind.Portable.XWing.Funs") == ["Der", "Portable", "Portable.MlKem", "Portable.XWing"]
     write(rind / "Portable/MlKemLayout.lean", "module\npublic import Rind.Portable.MlKemPortable\n")
     write(rind / "X86_64/MlKemPortable.lean", "module\npublic import Rind.X86_64.MlKem.Funs\n")
     assert select("Rind.Portable.MlKemLayout") == ["Der", "Portable", "Portable.MlKem"]
@@ -143,17 +140,6 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.X86_64.MlDsaRoutines") == ["Der", "ReuseCache", "X86_64", "X86_64.MlDsa"]
     assert select("Rind.Aarch64.MlDsaRoutines") == ["Aarch64", "Aarch64.MlDsa", "Der", "ReuseCache"]
 
-    write(rind / "X86_64/SlhDsaAddress.lean", "module\npublic import Rind.X86_64.SlhDsa.Funs\n")
-    write(rind / "X86_64/SlhDsaGlue.lean", "module\npublic import Rind.X86_64.SlhDsaAddress\n")
-    write(rind / "Aarch64/SlhDsaGlue.lean", "module\npublic import Rind.Aarch64.SlhDsa.Funs\n")
-    assert select("Rind.X86_64.SlhDsaAddress") == ["Der", "X86_64", "X86_64.SlhDsa"]
-    assert select("Rind.X86_64.SlhDsaGlue") == ["Der", "X86_64", "X86_64.SlhDsa"]
-    assert select("Rind.Aarch64.SlhDsaGlue") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
-    assert select("Rind.Portable.SlhDsaGlue") == ["Der", "Portable", "Portable.SlhDsa"]
-    assert select("Rind.Portable.SlhDsaAddress") == ["Der", "Portable", "Portable.SlhDsa"]
-    assert select("Rind.Armv7.SlhDsaGlue") == ["Armv7", "Armv7.SlhDsa", "Der"]
-    assert select("Rind.Armv7.SlhDsaAddress") == ["Armv7", "Armv7.SlhDsa", "Der"]
-
     write(rind / "X86_64/RsaMont.lean", "module\npublic import Rind.X86_64.Rsa.Funs\n")
     write(rind / "Armv7/RsaMont.lean", "module\npublic import Rind.Armv7.Bignum\n")
     write(rind / "X86_64/RsaSign.lean", "module\npublic import Rind.X86_64.Rng\n")
@@ -167,6 +153,13 @@ public import Rind.X86_64.RsaSign
     assert select("Rind.Armv7.RsaDispatch") == ["Armv7", "Armv7.Rsa", "Der"]
     assert select("Rind.Armv7.Rsa.Funs") == ["Armv7", "Armv7.Rsa", "Der"]
     assert select("Rind.Armv7.RsaMont") == ["Armv7", "Armv7.Rsa", "Der"]
+    # armv7's exponentiation is aarch64's without the lines marked its own, and
+    # its loader imports what the armv7 markers name.
+    write(rind / "Aarch64/RsaExp.lean", "module\n-- BEGIN aarch64\npublic import Rind.Aarch64.Nist.Funs\n-- END aarch64\n-- armv7: public import Rind.Armv7.LimbMont\n")
+    assert select("Rind.Armv7.RsaExp") == ["Armv7", "Armv7.Rsa", "Der"]
+    write(rind / "X86_64/RsaPrivKey.lean", "module\n-- armv7: public import Rind.Armv7.WordRecip\n")
+    assert select("Rind.Armv7.RsaPrivKey") == ["Armv7", "Armv7.Rsa", "Der"]
+    assert select("Rind.Armv7.RsaSignatureBuffer") == ["Armv7", "Armv7.Rsa", "Der"]
     write(rind / "X86_64/RsaWitnesses.lean", "module\npublic import Rind.X86_64.PanicFree\n")
     write(rind / "Armv7/PanicFree.lean", "module\npublic import Rind.Armv7.P384\n")
     write(rind / "Armv7/Rsa.lean", "module\npublic import Rind.Armv7.RsaDispatch\n")
@@ -254,10 +247,18 @@ public import Rind.X86_64.RsaSign
         for module in ("Symmetric.Funs", "AesGcmApi", "GcmWitnesses"):
             assert select(f"Rind.{target}.{module}") == sorted([*cipher, f"{target}.Symmetric"]), (target, module)
     write(rind / "Aarch64/Pbkdf2Vg.lean", "module\npublic import Rind.Aarch64.Kdf.Funs\n")
-    assert select("Rind.Aarch64.CtrBlocks") == ["Aarch64", "Aarch64.Aes", "Der"]
     assert select("Rind.Aarch64.AesKey") == ["Aarch64", "Aarch64.Aes", "Der"]
+    assert select("Rind.Armv7.Hkdf") == ["Armv7", "Armv7.Aes", "Armv7.ChaCha20", "Armv7.Symmetric", "Der"]
     assert select("Rind.X86_64.Hkdf") == ["Der", "X86_64", "X86_64.Aes", "X86_64.AesOps", "X86_64.ChaCha20", "X86_64.Symmetric"]
     assert select("Rind.Aarch64.Pbkdf2Vg") == ["Aarch64", "Aarch64.Aes", "Aarch64.ChaCha20", "Aarch64.Symmetric", "Der"]
+    # aarch64's CTR loop is armv7's over aarch64's keys, whose ABI imports
+    # reach other families. A cold checkout has only armv7's source to walk.
+    write(rind / "Aarch64/AesFfi.lean", "module\npublic import Rind.Aarch64.Rsa.Types\n")
+    write(rind / "Aarch64/AesKey.lean", "module\npublic import Rind.Aarch64.Aes.Funs\npublic import Rind.Aarch64.AesFfi\n")
+    write(rind / "Armv7/CtrBlocks.lean", "module\npublic import Rind.Armv7.AesHw\npublic import Rind.Armv7.Aes.Funs\n")
+    for checkout in ("cold", "warm"):
+        assert select("Rind.Aarch64.CtrBlocks") == ["Aarch64", "Aarch64.Aes", "Aarch64.Rsa", "Der"], checkout
+        write(rind / "Aarch64/CtrBlocks.lean", "module\npublic import Rind.Aarch64.AesKey\npublic import Rind.Aarch64.Aes.Funs\n")
 
     # Setup opens the agreement and KDF families and imports the KEM proofs.
     for target in ("X86_64", "Aarch64"):
@@ -272,9 +273,7 @@ public import Rind.X86_64.RsaSign
         setup = f"Rind.{target}.Setup.Funs"
         expected = sorted(base + ops + ["ReuseCache"] +
                           [f"{target}.{family}" for family in
-                           ("Aes", "ChaCha20", "Curve25519", "Curves", "MlKem", "Nist", "Setup", "Symmetric") +
-                           (("MlDsa", "Rsa", "SlhDsa") if target == "X86_64" else
-                            ("MlDsa", "Rsa") if target == "Aarch64" else ())])
+                           ("Aes", "ChaCha20", "Curve25519", "Curves", "MlDsa", "MlKem", "Nist", "Rsa", "Setup", "Symmetric", "XWing")])
         assert select(setup) == expected
         write(rind / target / "Setup/Funs.lean", "module\n")
         assert select(setup) == expected
@@ -284,20 +283,30 @@ public import Rind.X86_64.RsaSign
         write(rind / target / "Constructors/Funs.lean", "module\n")
         assert select(constructors) == expected
 
+    # armv7's setup is a copy without the `assembly` sections, whose KEM and
+    # constructor proofs would select families armv7 does not translate.
+    write(rind / "X86_64/HpkeSetup.lean", "module\n-- BEGIN assembly\npublic import Rind.X86_64.Constructors.Funs\n"
+          "-- END assembly\npublic import Rind.X86_64.Setup.Funs\n")
+    for module in ("Setup.Funs", "HpkeSetup"):
+        selected = select(f"Rind.Armv7.{module}")
+        assert {"Armv7", "Armv7.Curves", "Armv7.Setup", "Armv7.Symmetric"} <= set(selected), (module, selected)
+        assert not {"Armv7.Constructors", "Armv7.MlKem"} & set(selected), (module, selected)
+    assert "X86_64.Constructors" in select("Rind.X86_64.HpkeSetup")
+
     # A translation imports its family's externals, hand-written on x86_64 and
     # copied to aarch64, which can reach other families. A cold checkout selects
     # those before the translation exists, and a warm one the same.
-    write(rind / "X86_64/SlhDsa/TypesExternal.lean", "module\npublic import Rind.X86_64.Rsa.Types\n")
-    write(rind / "X86_64/SlhDsa/FunsExternal.lean", "module\npublic import Rind.X86_64.SlhDsa.Types\npublic import Rind.X86_64.Nist.Funs\n")
+    write(rind / "X86_64/MlDsa/TypesExternal.lean", "module\npublic import Rind.X86_64.Rsa.Types\n")
+    write(rind / "X86_64/MlDsa/FunsExternal.lean", "module\npublic import Rind.X86_64.MlDsa.Types\npublic import Rind.X86_64.Nist.Funs\n")
     for target in ("X86_64", "Aarch64"):
-        family = rind / target / "SlhDsa"
-        types = sorted([target, f"{target}.Rsa", f"{target}.SlhDsa", "Der"])
-        funs = sorted([*types, f"{target}.Nist", "ReuseCache"])
+        family = rind / target / "MlDsa"
+        types = sorted([target, f"{target}.Rsa", f"{target}.MlDsa", "Der", "ReuseCache"])
+        funs = sorted([*types, f"{target}.Nist"])
         for checkout in ("cold", "warm"):
-            assert select(f"Rind.{target}.SlhDsa.Types") == types, (target, checkout)
-            assert select(f"Rind.{target}.SlhDsa.Funs") == funs, (target, checkout)
-            write(family / "Types.lean", f"module\npublic import Rind.{target}.SlhDsa.TypesExternal\n")
-            write(family / "Funs.lean", f"module\npublic import Rind.{target}.SlhDsa.Types\npublic import Rind.{target}.SlhDsa.FunsExternal\n")
+            assert select(f"Rind.{target}.MlDsa.Types") == types, (target, checkout)
+            assert select(f"Rind.{target}.MlDsa.Funs") == funs, (target, checkout)
+            write(family / "Types.lean", f"module\npublic import Rind.{target}.MlDsa.TypesExternal\n")
+            write(family / "Funs.lean", f"module\npublic import Rind.{target}.MlDsa.Types\npublic import Rind.{target}.MlDsa.FunsExternal\n")
 
     write(rind / "Typo.lean", "module\nimport Rind.Missing\n")
     typo = subprocess.run([BASH, "admin/lean-translations", "Rind.Typo"], cwd=root, capture_output=True, text=True)

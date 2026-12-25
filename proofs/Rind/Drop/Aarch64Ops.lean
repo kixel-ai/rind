@@ -155,7 +155,7 @@ theorem step_ldrb {w : BitVec 32} {t n : BitVec 5} {imm : BitVec 9} (dec : dispa
   rfl
 
 /-- NZCV after comparing `x` with `y`. -/
-def compared (x y : BitVec 32) : BitVec 4 := (AddWithCarry x (~~~y) 1).2
+def compared {w : Nat} (x y : BitVec w) : BitVec 4 := (AddWithCarry x (~~~y) 1).2
 
 /-- Whether NZCV meets the condition `c`. -/
 def holds (c nzcv : BitVec 4) : Bool :=
@@ -177,14 +177,14 @@ private theorem condition (c : BitVec 4) (a : Machine) : (ConditionHolds c).run 
   rcases all c with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 /-- Subtracting as Arm does sets Z where the operands are equal. -/
-theorem compared_zero (x y : BitVec 32) : holds 0 (compared x y) = (x == y) := by
+theorem compared_zero {w : Nat} (x y : BitVec w) : holds 0 (compared x y) = (x == y) := by
   have flag : (compared x y).extractLsb' 2 1 = BitVec.ofBool (x == y) := by
     unfold compared
-    have sum : BitVec.ofNat 32 (x.toNat + (~~~y).toNat + (1 : BitVec 1).toNat) = x - y := by
+    have sum : BitVec.ofNat w (x.toNat + (~~~y).toNat + (1 : BitVec 1).toNat) = x - y := by
       apply BitVec.eq_of_toNat_eq
       have := y.isLt
       simp only [BitVec.toNat_ofNat, BitVec.toNat_not, BitVec.toNat_sub, show (1 : BitVec 1).toNat = 1 from rfl]
-      omega
+      exact congrArg (· % 2 ^ w) (by omega)
     have bit (n z c v : BitVec 1) : (((n ++ z) ++ c) ++ v).extractLsb' 2 1 = z := by
       revert n z c v; decide
     simp only [AddWithCarry, sum]
@@ -197,12 +197,14 @@ theorem compared_zero (x y : BitVec 32) : holds 0 (compared x y) = (x == y) := b
   rw [flag]
   cases x == y <;> rfl
 
-/-- Comparing a byte as a word is comparing the byte. -/
-theorem byte_eq (x : BitVec 8) (imm : BitVec 12) (h : imm.toNat < 256) :
-    ((x.setWidth 64).setWidth 32 == imm.setWidth 32) = (x == imm.setWidth 8) := by
+/-- Comparing a byte as a word or quadword is comparing the byte. -/
+theorem byte_eq {w : Nat} (word : 32 ≤ w) (x : BitVec 8) (imm : BitVec 12) (h : imm.toNat < 256) :
+    ((x.setWidth 64).setWidth w == imm.setWidth w) = (x == imm.setWidth 8) := by
   have := x.isLt
+  have : 2 ^ 32 ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) word
   rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, ← BitVec.toNat_inj, ← BitVec.toNat_inj]
   simp only [BitVec.toNat_setWidth]
+  rw [Nat.mod_eq_of_lt (a := x.toNat % 2 ^ 64) (by omega), Nat.mod_eq_of_lt (a := imm.toNat) (by omega)]
   omega
 
 /-- `CMP Wn, #imm`. -/
@@ -210,6 +212,15 @@ theorem step_cmp {w : BitVec 32} {n : BitVec 5} {imm : BitVec 12} (dec : dispatc
     (nn : n ≠ 31) (a : Machine) : ArmPilot.step execute w a =
       some { a with nzcv := compared ((a.x n.toNat).setWidth 32) (imm.setWidth 32), pc := a.pc + 4 } := by
   refine stepped (b := { a with nzcv := compared ((a.x n.toNat).setWidth 32) (imm.setWidth 32) }) dec rfl ?_
+  simp only [execute, ArmPilot.run, decode_add_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate,
+    execute_aarch64_instrs_integer_arithmetic_add_sub_immediate, X_read, reg31 nn]
+  rfl
+
+/-- `CMP Xn, #imm`. -/
+theorem step_cmpX {w : BitVec 32} {n : BitVec 5} {imm : BitVec 12} (dec : dispatch w = some (.subsImm 31 n imm 0 1 1 1))
+    (nn : n ≠ 31) (a : Machine) : ArmPilot.step execute w a =
+      some { a with nzcv := compared (a.x n.toNat) (imm.setWidth 64), pc := a.pc + 4 } := by
+  refine stepped (b := { a with nzcv := compared (a.x n.toNat) (imm.setWidth 64) }) dec rfl ?_
   simp only [execute, ArmPilot.run, decode_add_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate,
     execute_aarch64_instrs_integer_arithmetic_add_sub_immediate, X_read, reg31 nn]
   rfl
@@ -537,6 +548,27 @@ theorem step_cbzX {w : BitVec 32} {t : BitVec 5} {off : BitVec 19} (dec : dispat
   simp only [ArmPilot.step, dec, Fields.branch, Option.bind_eq_bind, Option.bind_some, run]
   rfl
 
+/-- `CBNZ Xt, #off`. -/
+theorem step_cbnzX {w : BitVec 32} {t : BitVec 5} {off : BitVec 19} (dec : dispatch w = some (.cbnz t off 1 1))
+    (nt : t ≠ 31) (a : Machine) : ArmPilot.step execute w a =
+      some { a with pc := a.pc + if a.x t.toNat = 0 then 4 else (off ++ 0#2).signExtend 64 } := by
+  have go (z : Bool) : ((if z == true then do
+        let pc ← PC_read ()
+        BranchTo (pc + (off ++ 0#2).signExtend 64) .BranchType_DIR true
+      else BranchNotTaken .BranchType_DIR true).run a).map Prod.snd =
+      some { a with pc := a.pc + if z = true then (off ++ 0#2).signExtend 64 else 4 } := by cases z <;> rfl
+  have run : execute (.cbnz t off 1 1) a =
+      some { a with pc := a.pc + if a.x t.toNat = 0 then 4 else (off ++ 0#2).signExtend 64 } := by
+    simp only [execute, ArmPilot.run, decode_cbnz_aarch64_instrs_branch_conditional_compare,
+      execute_aarch64_instrs_branch_conditional_compare, X_read, reg31 nt]
+    refine (go (((a.x t.toNat).setWidth 64 == 0) == false)).trans ?_
+    rw [BitVec.setWidth_eq]
+    by_cases z : a.x t.toNat = 0
+    · simp only [z, beq_self_eq_true, Bool.true_beq, Bool.false_eq_true, ↓reduceIte]
+    · simp only [z, beq_eq_false_iff_ne.mpr z, beq_self_eq_true, ↓reduceIte]
+  simp only [ArmPilot.step, dec, Fields.branch, Option.bind_eq_bind, Option.bind_some, run]
+  rfl
+
 /-- `B.cond #off`. -/
 theorem step_bcond {w : BitVec 32} {c : BitVec 4} {off : BitVec 19} (dec : dispatch w = some (.bcond c off)) (a : Machine) :
     ArmPilot.step execute w a =
@@ -799,7 +831,7 @@ theorem zero_bytes {im : Image} {a : Machine} (load : LoadedCode im Zero.prog a.
   have gpr (r : AArch64.Reg) (h : r ∈ AArch64.preserved) : t.vg.gpr r = (stateOf im a).vg.gpr r := by
     simpa only [ite_eq_left h] using congrFun gpr r
   have link := gpr .x30 (by decide)
-  obtain ⟨pcs, z, path, rz, pc⟩ :=
+  obtain ⟨pcs, z, path, rz, pc, -⟩ :=
     sailRun (by decide +kernel) (by decide +kernel) (by decide +kernel) run link load rel rfl
   refine ⟨pcs, z, path, ⟨pc, rz.sp.trans sp, fun r lo hi => ?_, fun r lo hi => ?_⟩, rz.mem.trans mem⟩
   · have x (q : AArch64.Reg) (h : q ∈ AArch64.preserved) (e : q.index = r) : z.x r = a.x r := by

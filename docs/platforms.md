@@ -21,10 +21,7 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   SVE2, as Armv9 cores from Neoverse N2 and Cortex-A710 on do,
   ChaCha20-Poly1305 runs [verified-garbage]'s SVE2 assembly; otherwise it
   selects between verified-garbage's NEON assembly and aws-lc's by
-  [message length](../ALGORITHMS.md#symmetric-cryptography). With the crypto
-  extension but without `sha3`, as on the Raspberry Pi 5,
-  AES-192-GCM seals and opens of more than a few hundred bytes run
-  verified-garbage's assembly. Where the CPU has DIT, as Armv8.4 cores and
+  [message length](../ALGORITHMS.md#symmetric-cryptography). Where the CPU has DIT, as Armv8.4 cores and
   Apple's do, secret-dependent code runs with data-independent timing, set
   and cleared in each call unless `rind::cpu::Dit::hold()` holds it across a
   batch of calls, as Arm
@@ -41,19 +38,24 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   and rind-rustls and rind-dimpl prefer ChaCha20-Poly1305. Without `avx2`, as
   on Sandy Bridge, Ivy Bridge, and AMD's Bulldozer and Jaguar cores,
   ChaCha20-Poly1305 runs rind's copies of [aws-lc]'s SSE4.1 assembly,
-  ChaCha20, SHA1, and SHA256 aws-lc's SSSE3 assembly, or for SHA its AVX
+  ChaCha20 and SHA1 aws-lc's SSSE3 assembly, or for SHA1 its AVX
   assembly on Intel's cores,
+  SHA256 its integer assembly where the CPU lacks the SHA extensions too,
   SHA-512 its scalar assembly on other vendors' cores,
   ML-KEM's and ML-DSA's arithmetic runs Rust ports of [mlkem-native]'s and
   [mldsa-native]'s portable C, but for ML-KEM-768's encapsulation, which runs
   [verified-garbage]'s assembly, and
-  table lookups use SSE2 (see [ALGORITHMS.md](../ALGORITHMS.md)). Without `sse4.1`,
+  table lookups use SSE2 (see [ALGORITHMS.md](../ALGORITHMS.md)). That SHA256
+  is slower than aws-lc's own there: by [its table](https://github.com/aws/aws-lc/blob/3368c472b359e47089b28c3d66937eb55bcbe75e/crypto/fipsmodule/sha/asm/sha512-x86_64.pl#L80-L102),
+  the integer assembly takes 13% (Core 2) to 54% (Bulldozer) more cycles per
+  byte than the SSSE3 or AVX assembly aws-lc picks, and 50% more on Sandy
+  Bridge. Without `sse4.1`,
   as on the first Core 2s and Atoms and AMD's Bobcat, ChaCha20 and Poly1305
   run in separate passes.
   Without `ssse3` either, as on Intel's CPUs before Core 2, AMD's before
   Bobcat and Bulldozer, and QEMU's default `qemu64` model, AES runs rind's
   constant-time bitsliced Rust, GHASH a Rust port of [aws-lc]'s integer C, SHA1
-  and SHA256 its integer assembly, and ChaCha20 [HACL\*]'s verified rounds.
+  its integer assembly, and ChaCha20 [HACL\*]'s verified rounds.
   Without `adx`, as on Haswell, AMD's cores before Zen, and virtual CPUs
   that hide it, [s2n-bignum]'s `_alt` routines replace those that use it,
   P-384's `d·G`, for key generation and ECDSA signing, runs
@@ -61,10 +63,7 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   and [aws-lc]'s Montgomery multiplication replaces its Karatsuba routines
   for RSA; with `avx2` there, as on Haswell, RSA-2048 signing runs aws-lc's
   RSAZ exponentiation. Ed25519 verification's multiplication runs the generic Straus loop over
-  [s2n-bignum]'s proven point routines on every x86_64 CPU without AVX-512 IFMA. With `avx2` but without `sha`, as on
-  Intel's cores before Ice Lake and AMD's before Zen, SLH-DSA's SHA-2
-  parameter sets hash eight SHA-256 inputs at once with a port of the
-  SPHINCS+ team's AVX2 code. With `avxifma` but without `avx512ifma`, as on
+  [s2n-bignum]'s proven point routines on every x86_64 CPU without AVX-512 IFMA. With `avxifma` but without `avx512ifma`, as on
   Arrow Lake, X25519 and Ed25519 verification with a public key loaded from
   its bytes run [verified-garbage]'s AVX-512 IFMA routines re-encoded for it. With `avx512ifma`, as on Ice Lake,
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
@@ -295,25 +294,26 @@ this one faster there, so the cores below keep their exposure:
   as a window's bit in a scalar or a byte's in a word, a length, or a bit of
   a public exponent; the one taken from a secret, `PosInt::reduce_even`'s,
   is a prime's length, which RSA reveals. Nothing checks that of new code.
-  ARMv6-M has no conditional move either, so LLVM may lower a select on a
-  secret to a branch. Two checks of `thumbv6m-none-eabi`'s release build found
-  no select compiled so:
+- ARMv6-M, and 32-bit RISC-V without Zicond, have no conditional move, so LLVM
+  may lower a select on a secret to a branch. Two checks of release builds, the
+  first of `thumbv6m-none-eabi` and `riscv32imac-unknown-none-elf`, the second
+  of `thumbv6m-none-eabi` alone, found no select compiled so:
   - Nightly, `admin/ct-vartime` proves that rind's ciphers, hashes, and
     arithmetic (`KERNELS` there) branch on no argument and no value they load,
     but for the lengths, counts, and other public values
-    `admin/ct-vartime.toml` lists. They are AES with its key expansion and key
-    wrap, GHASH, ChaCha20, Poly1305, SHA-1, SHA-2, and SHA-3; the arithmetic
-    of RSA and the NIST curves, with their scalar multiplications and table
-    lookups; curve25519-dalek, for X25519 and Ed25519; and ML-KEM's and
-    ML-DSA's polynomial arithmetic, with ML-KEM's re-encryption, comparison,
-    and implicit rejection. It takes that list on trust, and reads no address.
-  - Once, on this target's first build in December 2026, [an
+    `admin/ct-vartime.toml` lists for each target. They are AES with its key
+    expansion and key wrap, GHASH, ChaCha20, Poly1305, SHA-1, SHA-2, and
+    SHA-3; the arithmetic of RSA and the NIST curves, with their scalar
+    multiplications and table lookups; curve25519-dalek, for X25519 and
+    Ed25519; and ML-KEM's and ML-DSA's polynomial arithmetic, with ML-KEM's
+    re-encryption, comparison, and implicit rejection. It takes that list on
+    trust, and reads no address.
+  - Once, on `thumbv6m-none-eabi`'s first build in December 2026, [an
     emulator](https://github.com/kixel-ai/rind/issues/2647) that tracks which
     bits derive from a secret ran rind's ciphers, AEADs, digests, MACs, key
     derivations, key agreements, KEMs, HPKE, and signing, with the keys they
     load or generate, on a few inputs each, watching every branch, jump, and
-    address. It left out nine of SLH-DSA's twelve parameter sets, HKDF with
-    SHA-1, AEAD messages sealed in pieces, and RSA key generation above 2048
+    address. It left out HKDF with SHA-1, AEAD messages sealed in pieces, and RSA key generation above 2048
     bits. Each branch it found to depend on a secret was on a value rind
     declassifies for ctgrind too, such as which candidates ML-DSA rejects, but
     for one: RSA key generation branches, on every target, on the leading zero
@@ -321,11 +321,10 @@ this one faster there, so the cores below keep their exposure:
 
   Nothing repeats the second, so a change to code only it reached may add
   such a branch unseen: RSA's integers (`PosInt`), CRT, and padding checks,
-  ML-DSA's signing loop, ML-KEM's noise sampling, Argon2id, and the rest of
-  `rind::mid` and `rind::high`. Neither covers another compiler, `opt-level`,
-  or LTO setting, nor 32-bit RISC-V, which has no conditional move either and
-  is checked only in the 26-bit Poly1305
-  ([rind#2648](https://github.com/kixel-ai/rind/issues/2648)).
+  ML-DSA's signing loop, ML-KEM's noise sampling, and the rest of
+  `rind::mid` and `rind::high`. On 32-bit RISC-V nothing has checked those at
+  all. Neither check covers another compiler, `opt-level`, or LTO setting, nor
+  `riscv32imc`, which is `riscv32imac` without its atomics.
 - Xtensa: Cadence and Espressif publish no instruction timing for the
   ESP32-S3's LX7, so rind cannot say whether its `mull` and `muluh` take the
   same time for every operand. The 26-bit Poly1305 runs there on them, and

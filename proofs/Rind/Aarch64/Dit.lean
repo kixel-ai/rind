@@ -16,7 +16,9 @@ def keeps : Ins → Bool
   | .stpFrame | .movFp | .ldrFp | .ld1 .. | .st1 .. | .stpDPre .. | .stpD .. | .ldpD .. | .ldpDPost ..
   | .ldrQPost .. | .saveFrame128 | .restoreFrame128 | .subSp16 | .addSp16 | .ldpW .. | .ldpWPost .. | .stpW ..
   | .ldrFrame .. | .strFrame .. | .ldpFrame .. | .stpFrameAt .. | .ldrWPost .. | .addLsl .. | .bicW ..
-  | .eorLsrW .. | .cmpReg .. => true
+  | .eorLsrW .. | .cmpReg .. | .adrOffset .. | .moviB .. | .movReg .. | .andImm .. | .eorImm .. | .subsImm ..
+  | .cmpImmW .. | .tstBit .. | .restoreFrame16 | .cmpImm .. | .ldpPost .. | .adcZr .. | .ldrbReg .. | .ld4r ..
+  | .ldrbPreDec .. | .umovB .. | .strbPostInc .. | .neg .. | .addsImm .. => true
   | _ => false
 
 private theorem loads {g g' : VG.AArch64.State} : ∀ {k : Nat} {t : VReg} {a : Addr},
@@ -25,6 +27,13 @@ private theorem loads {g g' : VG.AArch64.State} : ∀ {k : Nat} {t : VReg} {a : 
   | k + 1, t, a, h => by
     obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
     exact (loads h).trans rfl
+
+private theorem reps {g g' : VG.AArch64.State} : ∀ {k : Nat} {t : VReg} {a : Addr},
+    Rind.AArch64.ldReps g a t k = some g' → g'.dit = g.dit
+  | 0, _, _, h => by cases h; rfl
+  | k + 1, t, a, h => by
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    exact (reps h).trans rfl
 
 private theorem stored {g g' : VG.AArch64.State} {a : Addr} {n : Nat} {v} (h : g.store a n v = some g') :
     g'.dit = g.dit := by
@@ -48,12 +57,23 @@ private theorem instr_keeps {s u : S} {i : Ins} (hi : keeps i = true) (h : Rind.
     simp only [Rind.AArch64.exec, Rind.AArch64.loadPairW, Rind.AArch64.ldD, Rind.AArch64.stD, Rind.AArch64.advance,
       Option.map_eq_some_iff, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.ite_none_right_eq_some,
       Option.ite_none_left_eq_some, Option.pure_def, Option.some.injEq] at h
-    grind [→ loads, → stores, → stored, VG.AArch64.State.write, VG.AArch64.State.setV, VG.AArch64.State.flagsAdd]
+    grind [→ loads, → reps, → stores, → stored, VG.AArch64.State.write, VG.AArch64.State.setV, VG.AArch64.State.flagsAdd,
+      VG.AArch64.State.addWithCarry]
 
-/-- A program whose instructions pass the check returns with the caller's DIT. -/
-theorem kept {c : Prog I} (hc : c.allInstrs keeps = true) (calls : c.noCalls = true) {s u : S} {t : List Leak}
-    (e : Exec I c s t u) : u.vg.dit = s.vg.dit := by
+/-- A call and its return leave DIT alone. -/
+private theorem call_keeps {s s₁ s₂ u : S} (call : I.call s = some s₁) (ret : I.ret s₁ s₂ = some u)
+    (body : s₂.vg.dit = s₁.vg.dit) : u.vg.dit = s.vg.dit := by
+  cases call
+  obtain ⟨g, eq, rfl⟩ := Option.map_eq_some_iff.mp ret
+  unfold VG.AArch64.ret at eq
+  split at eq <;> cases eq
+  exact body
+
+/-- A program whose instructions, with those of every function it calls, pass the check returns with the caller's
+DIT. -/
+theorem kept {c : Prog I} (hc : c.allInstrs keeps = true) {s u : S} {t : List Leak} (e : Exec I c s t u) :
+    u.vg.dit = s.vg.dit := by
   rw [Code.allInstrs_eq, List.all_eq_true] at hc
-  exact Exec.keep (M := I) (·.vg.dit) instr_keeps (fun _ h => nomatch h) hc (.inl calls) e
+  exact Exec.keep (M := I) (·.vg.dit) instr_keeps (fun _ h => nomatch h) hc (.inr fun _ _ _ _ => call_keeps) e
 
 end rind.aarch64.dit

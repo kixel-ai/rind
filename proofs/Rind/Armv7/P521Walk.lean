@@ -35,7 +35,7 @@ theorem add_affine_spec (_hr : Runs) (s : Sum521) (p : mid.p521.AffinePoint)
     mid.p521.PublicSum.public_add_affine s p ⦃ r => tracks (X + Y) r ⦄ :=
   Accumulates.add hs p.xy hp
 
-private theorem generator_rows (X : C) (hX : nist.fromM X = p521G) :
+theorem generator_rows (X : C) (hX : nist.fromM X = p521G) :
     core.array.from_fn 8#usize
       mid.p521.JacobianPoint.public_twin_multiply_naf.closure.Insts.CoreOpsFunctionFnMutTupleUsizeArrayU6418 ()
       ⦃ r => OddRows X r ⦄ := by

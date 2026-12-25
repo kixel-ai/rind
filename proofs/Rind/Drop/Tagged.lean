@@ -7,7 +7,7 @@ public import Rind.Drop.Blocks
 # Values whose tags say what they own
 
 An HPKE private key has two halves, each a Diffie-Hellman key or a boxed KEM
-key, which the `free` in a static table frees. A `rind::KeyPair` is one of 20
+key, which the `free` in a static table frees. A `rind::KeyPair` is one of eight
 keys. So each has a `Shape` per value of its tags, with the blocks the values
 under them own, and a drop theorem for all of those shapes.
 
@@ -55,13 +55,6 @@ def hpkeBoxes (d e : Nat) : List Boxed :=
   [("box_decapsulation_key_", 0, d), ("box_encapsulation_key_", 256, e)].filterMap fun (role, half, tag) =>
     (["", "ml_kem512", "ml_kem768", "ml_kem1024", "xwing"][tag]?).bind fun kem =>
       if kem = "" then none else some ⟨role ++ kem, half + 8⟩
-
-/-- The `free` of a half with that key, which calls the one in its static table. -/
-def hpkeKey (key ops kem : String) : String :=
-  "<rind::high::hpke::Key<rind::high::kem::" ++ key ++ "<" ++ kem ++ ">, rind::high::hpke::" ++ ops ++ "<" ++ kem ++ ">>>::free"
-def private' : String → String := hpkeKey "DecapsulationKey" "PrivateOps"
-def public' : String → String := hpkeKey "EncapsulationKey" "PublicOps"
-def hpkePrivate : String := "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop"
 
 /-- An HPKE private key under those tags, where `table` are the blocks of each
 certificate's value and `symbol` is the function it certifies. -/
@@ -118,26 +111,20 @@ def Variant.glue (v : Variant) : String := "boxed_" ++ if v.name = "rsa" then "r
 def Enum.shape (table : String → List Block) (e : Enum) (v : Variant) (t : Nat) : Shape where
   size := e.size
   blocks := if v.wipes = .block then (table v.glue).map (Block.at v.off) else []
-  tags := [(e.tagOff, .ofNat 8 t)]
+  tags := (e.tagOff, .ofNat 8 t) :: e.high
 
 /-- How much of the variant's payload its drop wipes: a key, but not a box's pointer. -/
 def Variant.span (v : Variant) : Nat := if v.wipes = .whole then v.size else 0
 
 /-- What the variant's drop does to its value is a wipe of the payload that its
 accessor returns. -/
-theorem Enum.covers {table : String → List Block} {e : Enum} (ok : e.ok = true) (width : e.tagWidth = 1) {v : Variant}
-    (hv : v ∈ e.variants) {t : Nat} (ht : v.lo ≤ t ∧ t ≤ v.hi) {h : Heap} {rest : Cell → Prop} {scratch : VG.Addr → Prop}
+theorem Enum.covers {table : String → List Block} {e : Enum} (ok : e.ok = true) (wide : 0 < e.tagWidth) {v : Variant}
+    (hv : v ∈ e.variants) (byte : v.hi < 256) {t : Nat} (ht : v.lo ≤ t ∧ t ≤ v.hi) {h : Heap} {rest : Cell → Prop} {scratch : VG.Addr → Prop}
     {m : VG.Mem} {p : VG.Addr} (own : (e.shape table v t).Owns h rest scratch m p) {es : List Effect} (hes : es ∈ e.on t) :
     run (fun _ _ => 0) p m es = Rind.Zero.wipe m (v.payload e m p) v.span := by
-  have small : t < 256 := by
-    simp only [Enum.ok, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, width] at ok
-    have := (ok.2 v hv).1.2
-    omega
-  have byte : ∀ a w, w = 1 → (m.read a w).toNat = (m a).toNat := by
-    rintro a _ rfl
-    simp [VG.Mem.read]
+  have valid : e.Valid m p := fun off k high => own.tags off k (.tail _ high)
   have tag : e.tag m p = t := by
-    rw [Enum.tag, byte _ _ width, own.tags e.tagOff _ (.head _), BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
+    rw [valid.tag wide, own.tags e.tagOff _ (.head _), BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   rw [Variant.payload, tag, ite_eq_left ht, Enum.correct e ok v hv t ht es hes, Variant.span]
   cases v.wipes with
   | whole => rfl

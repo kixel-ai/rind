@@ -86,7 +86,7 @@ For Linux x86_64 and aarch64, `admin/prove lean` builds
 [one downstream instantiation](../../admin/drop-glue.rs) of
 `core::ptr::drop_in_place::<T>` per type with optimizations, aborting panics
 and no LTO. The helper exports each target's `size_of::<T>()`. The checked-in
-[certificates](../verified-garbage/RindIsa/Drop.lean) cover all 68 entries,
+[certificates](../verified-garbage/RindIsa/Drop.lean) cover all 61 entries,
 the enum `rind::KeyPair` among them. The table gives each value's size in bytes, excluding
 heap allocations. For the `boxed_*` entries the proof covers the freed block,
 leaving the pointer itself outside the wipe requirement, and for the rest the
@@ -104,7 +104,6 @@ deallocation, except ML-DSA's public expansion (below).
 | `cipher::AesCtr` | `aes_ctr` | 304 | 288 |
 | `key_wrap::AesKek` | `aes_kek` | 40 | 40 |
 | `agreement::Scalar` | `agreement_scalar` | 80 | 80 |
-| `argon2::Secret` | `argon2_secret` | 16 | 16 |
 | `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>>` | `boxed_ml_dsa_44` | 8 | 8 |
 | `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>>` | `boxed_ml_dsa_65` | 8 | 8 |
 | `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>>` | `boxed_ml_dsa_87` | 8 | 8 |
@@ -157,12 +156,6 @@ deallocation, except ML-DSA's public expansion (below).
 | `rsa::KeyPair` | `rsa_key_pair` | 12528 | 10472 |
 | `encoding::Sec1` | `sec1` | 336 | 336 |
 | `agreement::SharedSecret` | `secret` | 67 | 67 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_128f>` | `slh_dsa_sha2_128f` | 96 | 96 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_192f>` | `slh_dsa_sha2_192f` | 144 | 144 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_256f>` | `slh_dsa_sha2_256f` | 192 | 192 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake128f>` | `slh_dsa_shake128f` | 96 | 96 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake192f>` | `slh_dsa_shake192f` | 144 | 144 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake256f>` | `slh_dsa_shake256f` | 192 | 192 |
 
 Copies inlined into downstream callers and stack scratch are outside the
 proof.
@@ -203,15 +196,15 @@ blocks it has wiped whole and never touches again. The exceptions:
 
 ### Drops proven from machine code
 
-[Rind.Drop](../Rind/Drop/) proves the certificates of all 68 entries, `rind::KeyPair`
-among them, of the 8 `box_*` frees and of `rind::KeyPair`'s 20 accessors, from the
+[Rind.Drop](../Rind/Drop/) proves the certificates of all 61 entries, `rind::KeyPair`
+among them, of the 8 `box_*` frees and of `rind::KeyPair`'s 8 accessors, from the
 release machine code, on the `ArmPilot` model and on Kraken.
 
 `drops` says that an entry called at its symbol returns to its caller with every
 byte of its value zero, or for a `box_*` the pointer it holds, none of the blocks the
 value owned still live, the callee-saved registers and stack pointer kept, and
 all other memory unchanged but the allocator's own, the stack below the caller's
-(up to 128 bytes on aarch64, none of it for 29 entries) and, on x86_64, the cache
+(up to 128 bytes on aarch64, none of it for 31 entries) and, on x86_64, the cache
 `detect_once` writes. It holds on `ArmPilot` in any image that links the
 functions, and on Kraken in any program and layout that holds them, even where
 LLVM merged two into one. The four `boxed_*` entries leave the pointer they take
@@ -227,7 +220,8 @@ variant's payload if the value's tag is one of the variant's, or null if not, an
 leaves the value as it was. The tag's offset and width, the variant's tags and the
 payload's offset are the certificate's.
 
-- **Code**. `{Aarch64,X86_64}{Code,Tagged}.lean` hold every accessor and every function an entry reaches: on aarch64
+- **Code**. `{Aarch64,X86_64}Listing.lean`, which [a command writes](#after-a-change-to-the-drop-code),
+  hold every accessor and every function an entry reaches: on aarch64
   its words, which `ArmPilot`'s decoder reads, and on x86_64 instructions that
   `Op.directive` gives Kraken's syntax and `Fun.encode` bytes. Both hold their jump tables.
 - **ELF**. [`admin/drop-glue`](../../admin/drop-glue) decodes no instruction. It prints
@@ -255,11 +249,12 @@ payload's offset are the certificate's.
   wipes, which would make 4¹⁶ paths.
   The AES, QUIC and PBKDF2 glue reads its enum's tag after a wipe has reached it, so the tag is
   zero and the path takes that branch alone. An AEAD key's is read as it was on
-  entry, so the path forks and each side records what it found of that byte.
+  entry on x86_64, so the path forks and each side records what it found of that
+  byte. On aarch64 no AEAD key owns a block, so its drop reads no tag.
   HPKE's and `rind::KeyPair`'s glue is explored once per value of the tags, which
   picks the entry of a jump table and the function a static table holds.
-  `variants_agree` explores every variant's accessor on all 256
-  values of its one-byte tag.
+  `variants_agree` explores every variant's accessor on each of the
+  256 tags that fit a byte, as every valid one does.
 - **Blocks**. [Blocks.lean](../Rind/Drop/Blocks.lean) lists the blocks each value may
   own: where its pointer is, its size, which ML-DSA's and the byte boxes read from
   the value, its alignment, and the tags of an enum that has it.
@@ -298,6 +293,34 @@ What stays trusted is `ArmPilot` or Kraken, the ELF reader, LLVM's
 disassembler on x86_64, the linker and loader, `detect_once`, `__rust_dealloc`,
 the tables of blocks, and that a valid HPKE key's tags are the five in `Tagged.lean`
 and its table that of the key it holds.
+
+### After a change to the drop code
+
+Any change to rind's Rust, its dependencies or rustc can change this code. `just ci`
+and the merge queue then fail in seconds, in the `drop-listings` task. Its message says
+which of two things it is:
+
+- **The listing is stale.** It names the entries. `just prove drop-listings` updates the proofs.
+- **The model lacks an instruction.** It names the instruction, and the files to add it
+  to: `Op` in `X86_64Ops.lean`, `step` in `X86_64.lean` and `ops` in
+  [`admin/drop-listings`](../../admin/drop-listings). Only Lean decodes aarch64, so there it names
+  the instructions that no proven drop has had, and the command says whether `step` in
+  `Aarch64.lean` needs one.
+
+`just prove drop-listings` builds both targets, writes `{Aarch64,X86_64}Listing.lean`,
+explores each entry's new code with [DropPaths.lean](../DropPaths.lean), rewrites the
+certificates in `Drop.lean` whose paths or size changed, sets the sizes in the table above,
+and prints which entries those are. It takes seconds, and a Lean slot only where modules
+outside `Rind.Drop` must compile first. None of it is trusted: the kernel checks the
+certificates against the listings, and `DropCheck.lean` the listings against the ELF, so run
+`just prove lean --changed` after it.
+
+It edits nothing that says what is proven. It stops, changes nothing, and names the
+entry and the instruction where its path stops, if one owns other blocks (`Blocks.lean`,
+or `shape` in `{Aarch64,X86_64}Entries.lean`), is new or uses more stack
+(`{Aarch64,X86_64}Entries.lean`, or `Aarch64Tagged.lean` for `rind::KeyPair`), an HPKE
+key's tags mean something else (`Tagged.lean`), or `step` lacks the instruction. Edit
+that by hand and run it again.
 
 ### Cosimulation
 

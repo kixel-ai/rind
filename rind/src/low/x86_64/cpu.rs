@@ -248,6 +248,7 @@ impl HaveVaesAvx2ForAesGcm {
 
     /// Vale's AES-GCM, for short messages, runs here too.
     pub(crate) fn avx_movbe(self) -> HaveAvxMovbeForAesGcm {
+        const { assert!(VAES_AVX2_AES_GCM & VALE_AES_GCM == VALE_AES_GCM) };
         HaveAvxMovbeForAesGcm(())
     }
 }
@@ -279,27 +280,11 @@ impl HaveVaesForAesCbc {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAvxMovbeForAesGcm(());
 
+const VALE_AES_GCM: u32 = AES | PCLMULQDQ | SSSE3 | SSE41 | AVX | MOVBE;
+
 impl HaveAvxMovbeForAesGcm {
     pub(crate) fn check() -> Option<Self> {
-        has(AES | PCLMULQDQ | SSSE3 | SSE41 | AVX | MOVBE).then_some(Self(()))
-    }
-}
-
-/// Token type reflecting the check for CPU features needed for AVX512-ML-KEM
-///
-/// A value of this type is proof that the CPU dynamic feature check has happened.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx512ForMlKem(());
-
-impl HaveAvx512ForMlKem {
-    pub(crate) fn check() -> Option<Self> {
-        // It runs inside rind's AVX2 ML-KEM. It needs no VL, which every CPU
-        // with VBMI2 has, but asking for it keeps ML-KEM-768 off this sampler
-        // wherever VG's AVX-512 key generation does not run.
-        match has(AVX2_KERNELS | AVX512F | AVX512BW | AVX512VL | AVX512VBMI | AVX512VBMI2) {
-            true => Some(Self(())),
-            false => None,
-        }
+        has(VALE_AES_GCM).then_some(Self(()))
     }
 }
 
@@ -481,18 +466,6 @@ impl HaveSha256 {
     }
 }
 
-/// Proof that the CPU has AVX-512F, all Argon2's AVX-512 fill uses, and what
-/// `HaveAvx2` proves, which every such CPU has, so that denying AVX2 or SSSE3
-/// denies it too, as it does rind's other AVX-512 paths.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx512ForArgon2(());
-
-impl HaveAvx512ForArgon2 {
-    pub(crate) fn check() -> Option<Self> {
-        has(AVX2_KERNELS | AVX512F).then_some(Self(()))
-    }
-}
-
 /// Proof that the CPU has AVX2, and the BMI1, BMI2, POPCNT, and SSSE3 that
 /// rind's AVX2 kernels also use: ChaCha20, SHA-1, SHA-2, ML-KEM, the 4-way
 /// Keccak-f, and the constant-time table selects.
@@ -610,7 +583,7 @@ impl HaveAesHardware {
 /// What [`HaveAesHardware`] proves.
 const AES_HARDWARE: u32 = AES | PCLMULQDQ | SSSE3 | SSE41;
 
-/// Proof that the CPU has AVX, which aws-lc's AVX SHA routines use, and the
+/// Proof that the CPU has AVX, which aws-lc's AVX SHA-1 and SHA-512 use, and the
 /// SSSE3 they also use.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAvx(());
@@ -621,12 +594,11 @@ impl HaveAvx {
     }
 }
 
-/// Proof that the CPU has SSSE3, which aws-lc's vpaes, GHASH, ChaCha20,
-/// SHA-1, and SHA-256 routines for CPUs without AES-NI or AVX2 use.
+/// Proof that the CPU has SSSE3, which aws-lc's vpaes, GHASH, ChaCha20, and
+/// SHA-1 routines for CPUs without AES-NI or AVX2 use.
 ///
-/// Without it, aws-lc's integer SHA-1 and SHA-256 routines, a port of its
-/// integer GHASH, rind's bitsliced AES, and HACL*'s ChaCha20 rounds run
-/// instead.
+/// Without it, aws-lc's integer SHA-1, a port of its integer GHASH, rind's
+/// bitsliced AES, and HACL*'s ChaCha20 rounds run instead.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveSsse3(());
 
@@ -1160,9 +1132,6 @@ mod tests {
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_AES_GCM") {
             assert_eq!(HaveAvx512ForAesGcm::check().is_some(), expected == "1");
-        }
-        if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_ML_KEM") {
-            assert_eq!(HaveAvx512ForMlKem::check().is_some(), expected == "1");
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_RSA") {
             assert_eq!(HaveAvx512ForRsa::check().is_some(), expected == "1");
