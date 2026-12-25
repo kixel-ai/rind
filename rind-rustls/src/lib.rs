@@ -65,16 +65,10 @@ pub use ticketer::Ticketer;
 ///
 /// This offers the same cipher suites and key exchange groups as the rustls
 /// aws-lc-rs provider's defaults, and verifies and signs the same signature
-/// schemes.
-/// It prefers ChaCha20-Poly1305 where rind runs AES without CPU instructions.
+/// schemes, all in the same order on every CPU.
 pub fn default_provider() -> CryptoProvider {
-    let cipher_suites = if rind::cpu::has_aes_hardware() {
-        DEFAULT_CIPHER_SUITES
-    } else {
-        CHACHA20_FIRST
-    };
     CryptoProvider {
-        cipher_suites: cipher_suites.to_vec(),
+        cipher_suites: DEFAULT_CIPHER_SUITES.to_vec(),
         kx_groups: DEFAULT_KX_GROUPS.to_vec(),
         signature_verification_algorithms: SUPPORTED_SIG_ALGS,
         secure_random: &Rind,
@@ -82,47 +76,26 @@ pub fn default_provider() -> CryptoProvider {
     }
 }
 
-/// The cipher suites [`default_provider`] offers, in its order where rind runs
-/// AES on CPU instructions; elsewhere it puts ChaCha20-Poly1305 first.
+/// The cipher suites [`default_provider`] offers, in its order.
 pub static DEFAULT_CIPHER_SUITES: &[SupportedCipherSuite] = ALL_CIPHER_SUITES;
 
 /// Every cipher suite this crate supports, in preference order.
 pub static ALL_CIPHER_SUITES: &[SupportedCipherSuite] = &[
-    cipher_suite::TLS13_AES_128_GCM_SHA256,
     cipher_suite::TLS13_AES_256_GCM_SHA384,
+    cipher_suite::TLS13_AES_128_GCM_SHA256,
     cipher_suite::TLS13_CHACHA20_POLY1305_SHA256,
-    #[cfg(feature = "tls12")]
-    cipher_suite::TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
     #[cfg(feature = "tls12")]
     cipher_suite::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
     #[cfg(feature = "tls12")]
-    cipher_suite::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
-    #[cfg(feature = "tls12")]
-    cipher_suite::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
-    #[cfg(feature = "tls12")]
-    cipher_suite::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
-    #[cfg(feature = "tls12")]
-    cipher_suite::TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
-];
-
-/// [`DEFAULT_CIPHER_SUITES`] with ChaCha20-Poly1305 first, which outruns AES
-/// without AES instructions.
-static CHACHA20_FIRST: &[SupportedCipherSuite] = &[
-    cipher_suite::TLS13_CHACHA20_POLY1305_SHA256,
-    cipher_suite::TLS13_AES_128_GCM_SHA256,
-    cipher_suite::TLS13_AES_256_GCM_SHA384,
-    #[cfg(feature = "tls12")]
-    cipher_suite::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
-    #[cfg(feature = "tls12")]
     cipher_suite::TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
     #[cfg(feature = "tls12")]
-    cipher_suite::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+    cipher_suite::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
     #[cfg(feature = "tls12")]
-    cipher_suite::TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+    cipher_suite::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
     #[cfg(feature = "tls12")]
     cipher_suite::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
     #[cfg(feature = "tls12")]
-    cipher_suite::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+    cipher_suite::TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
 ];
 
 /// The key exchange groups [`default_provider`] offers, in its order.
@@ -144,29 +117,29 @@ pub static ALL_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
     kx_group::MLKEM1024,
 ];
 
-/// Every signature verification algorithm this crate supports, in the order
-/// [`default_provider`] verifies with them.
+/// Every signature verification algorithm this crate supports, in the order of
+/// rustls's aws-lc-rs provider, whose `mapping` order a ClientHello offers.
 static SUPPORTED_SIG_ALGS: WebPkiSupportedAlgorithms = WebPkiSupportedAlgorithms {
     all: &[
-        verify::ECDSA_P256_SHA512,
-        verify::ECDSA_P256_SHA384,
         verify::ECDSA_P256_SHA256,
-        verify::ECDSA_P384_SHA512,
-        verify::ECDSA_P384_SHA384,
+        verify::ECDSA_P256_SHA384,
+        verify::ECDSA_P256_SHA512,
         verify::ECDSA_P384_SHA256,
-        verify::ECDSA_P521_SHA512,
-        verify::ECDSA_P521_SHA384,
+        verify::ECDSA_P384_SHA384,
+        verify::ECDSA_P384_SHA512,
         verify::ECDSA_P521_SHA256,
+        verify::ECDSA_P521_SHA384,
+        verify::ECDSA_P521_SHA512,
         verify::ED25519,
-        verify::RSA_PSS_SHA512,
-        verify::RSA_PSS_SHA384,
         verify::RSA_PSS_SHA256,
-        verify::RSA_PKCS1_SHA512,
-        verify::RSA_PKCS1_SHA384,
+        verify::RSA_PSS_SHA384,
+        verify::RSA_PSS_SHA512,
         verify::RSA_PKCS1_SHA256,
-        verify::RSA_PKCS1_SHA512_ABSENT_PARAMS,
-        verify::RSA_PKCS1_SHA384_ABSENT_PARAMS,
+        verify::RSA_PKCS1_SHA384,
+        verify::RSA_PKCS1_SHA512,
         verify::RSA_PKCS1_SHA256_ABSENT_PARAMS,
+        verify::RSA_PKCS1_SHA384_ABSENT_PARAMS,
+        verify::RSA_PKCS1_SHA512_ABSENT_PARAMS,
         verify::ML_DSA_44,
         verify::ML_DSA_65,
         verify::ML_DSA_87,
@@ -175,19 +148,19 @@ static SUPPORTED_SIG_ALGS: WebPkiSupportedAlgorithms = WebPkiSupportedAlgorithms
     // every curve; TLS 1.3 binds the curve and uses only the first.
     mapping: &[
         (
-            SignatureScheme::ECDSA_NISTP256_SHA256,
-            &[
-                verify::ECDSA_P256_SHA256,
-                verify::ECDSA_P384_SHA256,
-                verify::ECDSA_P521_SHA256,
-            ],
-        ),
-        (
             SignatureScheme::ECDSA_NISTP384_SHA384,
             &[
                 verify::ECDSA_P384_SHA384,
                 verify::ECDSA_P256_SHA384,
                 verify::ECDSA_P521_SHA384,
+            ],
+        ),
+        (
+            SignatureScheme::ECDSA_NISTP256_SHA256,
+            &[
+                verify::ECDSA_P256_SHA256,
+                verify::ECDSA_P384_SHA256,
+                verify::ECDSA_P521_SHA256,
             ],
         ),
         (

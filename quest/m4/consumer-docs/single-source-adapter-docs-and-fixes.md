@@ -4,7 +4,7 @@
 
 Eliminate `docs.rs`-vs-`README.md` drift across every published adapter, make the three primary drop-in adapter READMEs (`rind-ring`, `rind-aws-lc-rs`, `rind-rustls`) self-contained 5-minute swap guides (automatically shared across crates.io, `docs.rs`, and `/from/<slug>`), replace unsafe doctests, and fix verified stale/contradictory migration and API docs not already owned by other quests.
 
-Non-goals: editing the `rind-aws-lc-rs 1.0.3` `tls_prf` warnings ([core-prose-and-stale-fixes](/quest/m0/prose-diet/core-prose-and-stale-fixes.md)), updating `docs/architecture.md`'s `cipher` bullet ([adapter-zeroing-and-ct-doc-sync](/quest/m2/adapter-zeroing-and-ct-doc-sync.md)), changing `rind-rustls`'s cipher-suite order ([rustls-suite-order-and-ticketer](/quest/m0/rustls-suite-order-and-ticketer.md)), or creating standalone `docs/migrating/from-*.md` files that duplicate adapter READMEs.
+Non-goals: editing the `rind-aws-lc-rs 1.0.3` `tls_prf` warnings ([core-prose-and-stale-fixes](/quest/m0/prose-diet/core-prose-and-stale-fixes.md)), updating `docs/architecture.md`'s `cipher` bullet ([adapter-zeroing-and-ct-doc-sync](/quest/m2/adapter-zeroing-and-ct-doc-sync.md)), or creating standalone `docs/migrating/from-*.md` files that duplicate adapter READMEs.
 
 ## Plan
 
@@ -37,5 +37,4 @@ Implementation steps:
 
 - [Slim root agent prose and fix verified stale doc claims](/quest/m0/prose-diet/core-prose-and-stale-fixes.md) - owns the `rind-aws-lc-rs 1.0.3` `tls_prf` doc fixes
 - [Enforce adapter KeyPair drop zeroing and sync CT/platform docs](/quest/m2/adapter-zeroing-and-ct-doc-sync.md) - owns `docs/architecture.md`'s `AES-CBC` bullet
-- [Align rind-rustls cipher suites, signature order, and empty-ticket decryption with upstream](/quest/m0/rustls-suite-order-and-ticketer.md) - updates `rind-rustls` suite ordering and `iroh` doc row
 - [Generate /api.md from rustdoc JSON, expose API map and compat matrix, and upgrade /llms.txt](/quest/m4/consumer-docs/generated-api-and-llms-txt.md) - consumes these READMEs and `guide.md` on the site
