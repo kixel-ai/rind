@@ -2,7 +2,7 @@
 
 ## Goal
 
-Measure an uncached Sunday run and a cache-miss push on `main` with the faster HOL Light statement printers. Record both `public-async-arm64` job times in [TESTING.md](/TESTING.md#proofs-on-public-async-arm64) and keep the `bytes` timeout at about twice the slower of the hosted and self-hosted measurements, excluding queue time.
+Measure an uncached Sunday run and a cache-miss push on `main` with the faster HOL Light statement printers. Record both `public-async-arm64` job times in `.github/workflows/prove.yml` and keep the `bytes` timeout at about twice the slower of the hosted and self-hosted measurements, excluding queue time.
 
 ## Plan
 

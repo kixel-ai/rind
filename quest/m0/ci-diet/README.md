@@ -8,4 +8,4 @@ Non-goals: weakening Lean proofs, Wycheproof/differential coverage, or determini
 
 ## Plan
 
-All children except `overhaul-fuzz` are independent and can land in parallel; `overhaul-fuzz` requires [drop-testing-mirror](/quest/m0/ci-diet/drop-testing-mirror.md) so fuzz target consolidation does not churn `TESTING.md`.
+All children are independent and can land in parallel.

@@ -250,7 +250,7 @@ code retains its original licenses, listed in [LICENSE].
 [security]: https://github.com/kixel-ai/rind/blob/main/SECURITY.md
 [gaps]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#known-gaps
 [build-cost]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost
-[testing]: https://github.com/kixel-ai/rind/blob/main/TESTING.md#primitives
+[testing]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md#checks-and-their-limits
 [proofs]: https://github.com/kixel-ai/rind/blob/main/proofs/README.md
 [algorithms]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md
 [sources]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md#sources

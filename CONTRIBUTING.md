@@ -4,7 +4,7 @@
 [docs/platforms.md](docs/platforms.md) the CPU requirements,
 [ALGORITHMS.md](ALGORITHMS.md) whose code runs on each path,
 [Building and testing](#building-and-testing) the tests, and
-[TESTING.md](TESTING.md) what checks each primitive on each CPU tier.
+[docs/audit/overview.md](docs/audit/overview.md#checks-and-their-limits) what each check establishes and its limits.
 Agents should also read [AGENTS.md](AGENTS.md) and the instructions nested
 under the files they change.
 
@@ -24,7 +24,7 @@ benchmarks paired with main's, on any host:
 nix run .#swole -- bench main -- -p rind-bench --bench sha2
 ```
 
-On x86_64 Linux, count a change's instructions against main's under SwoleSim, as the weekly bench does ([TESTING.md](TESTING.md#scheduled-workflows) says what it counts):
+On x86_64 Linux, count a change's instructions against main's under SwoleSim, as the weekly bench does ([Scheduled workflows](#scheduled-workflows) says what it counts):
 ```shell
 sh/subshell.sh bench -- swole sim main -- -p rind-bench --bench sha2
 ```
@@ -82,7 +82,7 @@ patch, and `admin/build-cost` fixture tasks among them. The
 nightly run selects the same matrix and reuses public Quest passes, as does
 the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
 diff. The
-scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools),
+scheduled workflows' tools are in [Running the tools](#running-the-tools),
 including scoped Lean builds for proof development.
 
 Both build their tests under the `test-fast` profile in `Cargo.toml`, a lightly
@@ -119,6 +119,64 @@ recorded, and `cargo vet trust` renews a trust whose `end` date has passed.
 Otherwise review its code with `cargo vet diff` or `cargo vet inspect` and
 record the review with `cargo vet certify`. A new exemption needs the
 maintainer's approval.
+
+## Running the tools
+
+- **Cross and feature matrices**: `just armv7` builds, lints, and tests ARMv7
+  tiers (crypto extension, NEON, and no-NEON, natively on AArch32-capable arm64
+  or under qemu); `just qemu <shell>` tests `s390x` or `riscv64`; `just portable`
+  tests the forced portable backend; `just wasm` tests `wasm32-wasip2` and the
+  adapters on `wasm32-unknown-unknown`; `just powerset` runs clippy over Cargo
+  feature combinations; `just miri [TARGET]` runs portable tests under Miri
+  (`x86_64`, `s390x`, `i686`); `sh/subshell.sh kani -- sh/kani.sh` runs the
+  bounded Kani panic-freedom harnesses on x86_64 Linux.
+- **Constant time**: `sh/subshell.sh ctgrind -- admin/ctgrind` runs unit and
+  adapter constant-time checks under Valgrind; `sh/subshell.sh sde -- admin/ct-sde`
+  and `sh/subshell.sh ct-qemu -- admin/ct-qemu` (plus `ct-qemu-aarch64` and
+  `ct-qemu-loongarch64`) compare two-secret traces for code Valgrind cannot run;
+  `sh/subshell.sh binsec -- admin/ct-binsec [--exact] [test]` checks
+  `ct_binsec_*` regions symbolically (`--check`, paired with
+  `admin/check-vg-traces` in `just ci`, checks VG contracts and trace coverage).
+  `sh/subshell.sh ct-vartime -- admin/ct-vartime` scans release builds across
+  supported Linux targets and `thumbv6m-none-eabi` (including `+kernels`,
+  `+mul16`, and `+branch` rows) for variable-time instructions, and
+  `nix develop .#esp32s3 --command admin/esp32s3-poly1305` scans ESP32-S3's
+  26-bit Poly1305. `sh/subshell.sh timing -- admin/timing marvin` runs the
+  Marvin RSA-OAEP timing test on quiet hardware.
+- **Proofs**: `just prove [ARGS]` runs `sh/subshell.sh prove -- admin/prove`
+  under `quest gate` (do not double-gate it). On x86_64 Linux with AVX2 it runs
+  HOL Light, `admin/prove bytes`, and Lean; aarch64 macOS and native x86_64
+  Windows run `admin/prove lean` only (omitting Linux-only LRAT checks and, on
+  macOS, AVX2 intrinsic vectors). On a PR, run `just prove lean --changed` to
+  check changed Lean modules, their importers, and `benchmarks/lean-proofs.json`;
+  `admin/prove lean <Module>...` builds selected modules, and
+  `admin/prove lean --replay <Module>...` replays a module's import closure and
+  LRAT certificates. Local Lean runs coordinate memory-capped slots across
+  checkouts (`admin/memory-budget --lean-slot`) and cache per-module verdicts
+  under `${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts` (`--no-verdict-cache`
+  forces a cold replay).
+- **Lean spec fuzzing**: build `spec-server` and `model-check` in
+  `nix develop .#prove` (`admin/prove spec-server`, `admin/prove model-check`),
+  then run `cargo +nightly fuzz run --fuzz-dir admin/spec-fuzz lean_oracle` with
+  `SPEC_FUZZ_SERVER` and `SPEC_FUZZ_MODELS` pointing to the built binaries.
+
+## Scheduled workflows
+
+- **`nightly.yml`** runs the daily release-gating suites on `main` (`build`,
+  `check`, `kani`, `lints`, `regenerate`, `sanitizers`, and `prove` in
+  `mode: push`, plus non-gating `coverage`), skipping suites already green at
+  that head. `check` runs `quest test --tier nightly --all`.
+- **`weekly.yml`** runs the longer suites (`fuzz`, `ctgrind`, `bench`, `miri`,
+  `timing`, `x86-cpu`, `esp32s3-poly1305`, `spec-fuzz`, and full uncached
+  `prove` on Sunday). `nanoda.yml`, `nix-cache.yml`, and `scorecard.yml` keep
+  their own schedules.
+- **On-demand dispatches**: each suite runs via
+  `gh workflow run <name>.yml --ref <branch>`. Scope dispatches to what a
+  change reaches: `bench` takes `-f benches='...'` (its `instructions` job
+  counts instructions deterministically under SwoleSim, hiding AVX-512/RDRAND),
+  `ctgrind` takes `-f jobs='...'` (`sh/select-jobs.sh`), `fuzz` takes
+  `-f targets='...'`, and `prove` takes `-f jobs='...'` (branches only).
+  `alert.yml` reports failed or timed-out scheduled runs.
 
 ## Benchmark proof marks
 
@@ -304,7 +362,7 @@ host with AVX2, without nix or WSL, given:
 In Git for Windows' bash, `admin/prove lean` runs itself through
 `admin/windows-shell`, which on first use installs the rest, the toolchains
 through rustup and Charon and Aeneas under `~/.cache/rind/`, as
-[TESTING.md](TESTING.md#running-the-tools) describes.
+[Running the tools](#running-the-tools) describes.
 It names the `bv_decide` certificate check as not run, since `flake.nix`
 builds its checker, cake_lpr, only for Linux, and exits nonzero after
 everything else passes.
@@ -339,7 +397,7 @@ Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to se
 
 Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test trusted code on another platform, such as macOS, run the checks on a host that has it over SSH.
 
-`nightly.yml` and `weekly.yml` run the suites that [TESTING.md](TESTING.md#scheduled-workflows) lists. Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It also runs on each push to main that reaches it, checking the bytes, the HOL Light proofs and the cosimulation the same way; a newer push replaces one still waiting, so a failure can come from an earlier push than the one it names. A push checks the Lean proofs only when it lands a release PR; a PR checks those it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
+`nightly.yml` and `weekly.yml` run the suites that [Scheduled workflows](#scheduled-workflows) lists. Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It also runs on each push to main that reaches it, checking the bytes, the HOL Light proofs and the cosimulation the same way; a newer push replaces one still waiting, so a failure can come from an earlier push than the one it names. A push checks the Lean proofs only when it lands a release PR; a PR checks those it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
 PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
 Pull requests run no CI stub: `queue.yml` runs only on pushes to the protected `quest-queue/main/candidate` branch (leaving `quest-queue/stable/candidate` untouched). The candidate build runs `just ci` against `main` on the self-hosted runner, reporting `Queue build / Build`.

@@ -46,7 +46,7 @@ str0m-aws-lc-rs = "0.7"
 pkcs8 = { version = "0.11", default-features = false, features = ["alloc"] }
 slh-dsa = "=0.2.0"
 # Each primitive's independent oracle beside aws-lc, which shares no code
-# with the path rind runs, as TESTING.md's primitives table names it.
+# with the path rind runs.
 aes = "0.9"
 aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }
 aes-kw = "0.3"

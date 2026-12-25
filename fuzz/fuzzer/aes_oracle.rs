@@ -1,5 +1,4 @@
-//! RustCrypto's AES, the AES modes' independent oracle, as TESTING.md's
-//! primitives table names it.
+//! RustCrypto's AES, the AES modes' independent oracle.
 
 /// Runs `$body` with `$aes` naming RustCrypto's AES type for the size of
 /// `$key`: 16, 24, or 32 bytes.

@@ -38,8 +38,7 @@ jobs:
             tier: native
 
     # Hosted even on main: on public-async the x86_64 tiers queued for up to
-    # two hours and ran no faster (TESTING.md, "Coverage and lints back on
-    # hosted runners").
+    # two hours and ran no faster.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:

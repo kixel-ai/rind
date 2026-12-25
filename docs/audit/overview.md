@@ -174,19 +174,15 @@ How copied code is regenerated and checked:
 
 ## Checks and their limits
 
-[TESTING.md](../../TESTING.md) says which checks reach each primitive on each CPU
-tier, and `admin/testing`, in `just ci`, fails when an export, test, fuzz
-target, or vector file is missing from its tables. What each check
-establishes, and what it does not:
+What each check establishes, and what it does not:
 
 - **Vectors**: Wycheproof, NIST's CAVP and ACVP samples, CCTV, the RFCs,
-  and aws-lc's and BoringSSL's files, run by `cargo test` on each tier
-  [TESTING.md's tier table](../../TESTING.md#tiers) names. They check only the
+  and aws-lc's and BoringSSL's files, run by `cargo nextest run` on each CPU
+  tier (`build.yml`, `x86-cpu.yml`, and `sh/cpu-tiers.sh`). They check only the
   cases published, and each tier only where CI runs it, natively, under
   Intel SDE, or under qemu.
 - **Differential tests** against aws-lc-rs, where it has the primitive, and
-  against the independent oracle [TESTING.md's primitives
-  table](../../TESTING.md#primitives) names, a Rust implementation that shares no
+  against an independent oracle in `rind-tests/tests/crosschecks_*.rs`, a Rust implementation that shares no
   code with the path rind runs, on the same tiers. Where rind runs aws-lc's
   own routine, as for RSA's RSAZ exponentiation, aws-lc-rs compares that
   routine with itself, so it checks rind's glue around it, and the oracle
@@ -206,7 +202,7 @@ establishes, and what it does not:
   generated cases, independently of assembly that rind shares with
   aws-lc-rs. A disagreement can expose a bug in either implementation.
   The weekly job runs the native x86_64 backend and checks results and
-  refusal verdicts. See [TESTING.md](../../TESTING.md#lean-spec-fuzzing).
+  refusal verdicts. See [CONTRIBUTING.md](../../CONTRIBUTING.md#running-the-tools).
 - **ctgrind** (`admin/ctgrind`, weekly, in release and debug builds, armv7's
   included) runs the unit tests under valgrind, failing on a branch or address
   that depends on a marked secret. It sees only the paths the tests take,
@@ -228,7 +224,7 @@ establishes, and what it does not:
   it also reads the 64-bit multiply routine, and every conditional branch in
   the ciphers, hashes, and arithmetic, against a list of those on public
   values
-  ([TESTING.md](../../TESTING.md#running-the-tools) has each row). On the x86_64 backend it also fails on a
+  ([CONTRIBUTING.md](../../CONTRIBUTING.md#running-the-tools) lists the rows). On the x86_64 backend it also fails on a
   multiply whose timing depends on MXCSR that an export reaches on a path
   that has not entered `rind::low::Mcdt`, the mitigation, or has left it; on
   32-bit x86 and the portable backend,
@@ -246,8 +242,9 @@ establishes, and what it does not:
   inputs that rind allows to overlap, verified-garbage's or rind's Lean
   proofs cover the branch and memory-address traces. Inferring constant
   time from the traces requires data-independent instruction timing.
-  [TESTING.md](../../TESTING.md#primitives) lists the separate BINSEC checks
-  of the Rust wrappers by primitive.
+  `admin/ct-binsec --check` and `admin/check-vg-traces` verify the separate
+  BINSEC wrapper regions and trace tests for each imported verified-garbage
+  routine.
 - **The Marvin timing test** (`admin/timing`, weekly on GitHub's runners) runs
   the Marvin toolkit against RSA-OAEP decryption. It is statistical, on shared
   hardware, and times nothing else: rind runs no dudect, whose noise on
@@ -345,7 +342,7 @@ establishes, and what it does not:
 
 ## Where the checks are thinnest
 
-Built from TESTING.md's tables, ALGORITHMS.md's ✓ marks,
+Built from ALGORITHMS.md's ✓ marks,
 `benchmarks/verified.toml`, and the nightly coverage gate's
 `admin/coverage.allow`. Every primitive has a differential test and vectors, but for
 random bytes, which have neither, and the constant-time compare, which has
@@ -421,8 +418,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   Montgomery products on 64-bit limbs and, as the MCU translation runs them,
   on 32-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
   and each Montgomery routine's unit tests compare it with proven or
-  portable arithmetic on edge-case limbs, as
-  [TESTING.md](../../TESTING.md#vector-suites) describes.
+  portable arithmetic on edge-case limbs.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
   proofs; and aws-lc's integer GHASH. The bitsliced AES beside it is rind's
   own around aws-lc's S-box circuit. Lean proves both functionally correct on

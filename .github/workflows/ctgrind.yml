@@ -1,6 +1,6 @@
 name: ctgrind
 
-# weekly.yml calls it: see TESTING.md, "Scheduled workflows".
+# weekly.yml calls it: see CONTRIBUTING.md, "Scheduled workflows".
 on:
   workflow_call:
   # A dispatch runs every job the weekly run does, unless `jobs` names some,
@@ -243,7 +243,7 @@ jobs:
 
   # Valgrind runs no AVX-512, VAES, VPCLMULQDQ, or SHA instruction, so
   # `admin/ct-sde` compares Intel SDE traces of those paths for two secrets
-  # instead. `admin/testing` checks that the rows reach every test.
+  # instead. `admin/check-vg-traces` checks that the rows reach every test.
   x86_64-sde:
     name: x86_64-sde (${{ matrix.test }})
     needs: select

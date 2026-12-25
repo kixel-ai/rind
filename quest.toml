@@ -98,22 +98,19 @@ paths = ["admin/wasm-fixture/", "sh/crates.sh"]
 cache = false
 run = "sh/dispatch.sh task wasm-fixture"
 
-# TESTING.md's table names every export, test, and vector file, and
-# admin/ct-binsec has a contract and a region for every VG routine.
-[tests.testing]
+# Every unaudited VG routine has a CT trace and a BINSEC contract, and every
+# ct_sde test runs in ctgrind.yml.
+[tests.vg-traces]
 tier = "pr"
 paths = [
   ".github/workflows/ctgrind.yml",
-  "TESTING.md",
+  "admin/check-vg-traces",
   "admin/ct-binsec",
   "admin/import-vg",
-  "admin/testing",
   "benchmarks/lean-proofs.json",
-  "fuzz/",
-  "rind-tests/",
-  "rind/",
+  "rind/src/",
 ]
-run = "sh/dispatch.sh task testing"
+run = "sh/dispatch.sh task vg-traces"
 
 # alert.yml watches every workflow that runs outside a pull request, every
 # third-party action is pinned, every scheduled workflow runs whole when the
@@ -468,7 +465,7 @@ paths = [
   "rind-str0m/Cargo.toml",
   "rind-object-store/README.md",
   "rind-object-store/Cargo.toml",
-  "TESTING.md",
+  "docs/audit/overview.md",
 ]
 run = "sh/dispatch.sh task site"
 

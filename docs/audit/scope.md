@@ -172,8 +172,8 @@ Where the hand-written lines are, and what the reviewer does with each:
 
 Use a clean clone with [Nix](https://nixos.org) and the host Quest CLI.
 [CONTRIBUTING.md](../../CONTRIBUTING.md#building-and-testing) explains how to select
-the locked Quest revision for the full gate. [TESTING.md](../../TESTING.md) says which check
-reaches which primitive on which CPU tier, and [CONTRIBUTING.md](../../CONTRIBUTING.md)
+the locked Quest revision for the full gate. [docs/audit/overview.md](overview.md#checks-and-their-limits) says what each check
+establishes, and [CONTRIBUTING.md](../../CONTRIBUTING.md#running-the-tools)
 says how to run them. The ones an auditor will want:
 
 | What | Command | Notes |
@@ -183,8 +183,8 @@ says how to run them. The ones an auditor will want:
 | Constant time under valgrind | `sh/subshell.sh ctgrind -- admin/ctgrind` | Weekly in CI. Sees only the paths the tests take. |
 | Constant time, symbolically | `sh/subshell.sh binsec -- admin/ct-binsec` | Checks each `ct_binsec_...` region for every secret. |
 | Constant time under SDE and qemu | `sh/subshell.sh sde -- admin/ct-sde`; `sh/subshell.sh ct-qemu -- admin/ct-qemu`; `sh/subshell.sh ct-qemu-loongarch64 -- admin/ct-qemu --target loongarch64-unknown-linux-gnu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run, and the portable backend on loongarch64, which it has no port for. |
-| Variable-time instructions | `sh/subshell.sh ct-vartime -- admin/ct-vartime` | Scans release builds for divisions and floating point, each target's row as [TESTING.md](../../TESTING.md#running-the-tools) lists. |
-| HOL Light and Lean proofs | `sh/prove.sh`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [TESTING.md](../../TESTING.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (the AArch32 model against qemu-arm, rind's x86 model instructions against the CPU, and the Lean x86_64 models' flags against upstream HOL Light's on fixed register cases, on x86_64 with AVX2) and `sh/subshell.sh vg -- admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
+| Variable-time instructions | `sh/subshell.sh ct-vartime -- admin/ct-vartime` | Scans release builds for divisions and floating point, each target's row as [CONTRIBUTING.md](../../CONTRIBUTING.md#running-the-tools) lists. |
+| HOL Light and Lean proofs | `sh/prove.sh`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [CONTRIBUTING.md](../../CONTRIBUTING.md#running-the-tools)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (the AArch32 model against qemu-arm, rind's x86 model instructions against the CPU, and the Lean x86_64 models' flags against upstream HOL Light's on fixed register cases, on x86_64 with AVX2) and `sh/subshell.sh vg -- admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
 | Imported code matches its pin | `sh/subshell.sh regenerate -- admin/regenerate` | Reruns every importer; fails on a difference. |
 | Zeroing and heap scratch | `nix develop --command cargo nextest run -p rind-tests --test zeroing --test heap_scratch` | |
 
@@ -232,7 +232,7 @@ by property.
 | Wiping | `rind-tests/tests/zeroing.rs` and `heap_scratch.rs` over the values they drop and the blocks they free | That every key type, and every heap scratch derived from a private key, is covered; that the wipe survives the optimizer in builds CI does not make. |
 | API misuse resistance | Types make some misuse a compile error; `admin/adapter-api` checks the adapters' public items against upstream | Whether a caller can still do the unsafe thing by the API's intended route: nonce handling, key reuse, error types that distinguish what they should not (oracles in RSA, ECDSA, and AEAD failures). |
 | Randomness | Random bytes have neither vectors nor a differential test | The `getrandom` use and behavior across `fork`. |
-| CPU dispatch | The tiers in [TESTING.md](../../TESTING.md#tiers) run under SDE and qemu | That every feature check selects only code the CPU, and the compile-time target, can run, and that no feature is assumed from another's presence. |
+| CPU dispatch | CPU tiers run under SDE (`x86-cpu.yml`), qemu (`just armv7`, `just qemu`), and denied-feature runs (`sh/cpu-tiers.sh`) | That every feature check selects only code the CPU, and the compile-time target, can run, and that no feature is assumed from another's presence. |
 
 ### Where Phase 1 should spend its time
 

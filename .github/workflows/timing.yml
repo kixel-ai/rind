@@ -3,7 +3,7 @@ name: timing
 # Times rind's RSA-OAEP decryption on GitHub's x86_64 and arm64 runners with
 # `admin/timing`: the Marvin toolkit's probes. Weekly, called by weekly.yml,
 # since a run takes hours of runner time, and a leak shows on any run: see
-# TESTING.md, "Scheduled workflows".
+# CONTRIBUTING.md, "Scheduled workflows".
 
 on:
   workflow_call:

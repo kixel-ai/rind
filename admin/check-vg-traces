@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+
+# Usage: admin/check-vg-traces [--self-test]
+#
+# Checks constant-time trace coverage for pyca/verified-garbage routines and
+# Intel SDE workflow coverage:
+# - every routine `admin/import-vg` lists is covered by an existing
+#   `ct_sde_*`/`ct_qemu_*` test in TRACED, by `admin/ctgrind` in CTGRIND, by
+#   PUBLIC (takes only public inputs), or retired in GROUNDED;
+# - every test named in TRACED exists in `rind/src`;
+# - every GROUNDED retirement is backed by a theorem in
+#   `benchmarks/lean-proofs.json` with no blockers or assumptions;
+# - every `ct_sde_*` test in `rind/src` (excluding planted-leak fixtures) is
+#   matched by at least one row of `.github/workflows/ctgrind.yml`'s
+#   `x86_64-sde` matrix.
+
+import json
+import pathlib
+import re
+import runpy
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SRC = ROOT / "rind/src"
+
+# How each verified-garbage routine's timing is checked besides by its leakage
+# theorem in `proofs/Rind/<Arch>/Vg*Ct.lean`. That theorem rests on VG's
+# unaudited ISA model, so a routine that takes a secret keeps its trace until
+# the theorem rests on audited foundations alone: only then may it move to
+# GROUNDED and its test go (quest/m2/verified/README.md, 2026-12-21).
+#
+# The traces of the code valgrind cannot run, by the libtest path of the test
+# that takes them, which should trace nothing else, so that dropping the
+# routine's case drops the name.
+TRACED = {
+    "x86_64": {
+        "low::x86_64::chacha20::tests::ct_sde_chacha20": ["vg_chacha20_apply_avx512vl"],
+        "low::x86_64::chacha20poly1305::tests::ct_sde_chacha20poly1305": [
+            "vg_chacha20_poly1305_seal_ifma",
+            "vg_chacha20_poly1305_open_ifma",
+        ],
+        "low::x86_64::poly1305::test::ct_sde_poly1305": ["vg_poly1305_update_ifma"],
+        "low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg": [
+            "vg_aes_gcm_prepare_vpclmul_avx512",
+            "vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512",
+            "vg_aes_gcm_open_prepared_vaes_vpclmul_avx512",
+        ],
+        "low::x86_64::mlkem768_vg::tests::ct_sde_mlkem768_encaps": [
+            "vg_mlkem768_encaps_avx512",
+            "vg_mlkem768_encaps_h_avx512",
+        ],
+        "low::x86_64::mlkem768_vg::tests::ct_sde_mlkem768_keygen": ["vg_mlkem768_keygen_avx512"],
+        "low::x86_64::mlkem768_vg::tests::ct_sde_mlkem768_decaps": ["vg_mlkem768_decaps_avx512"],
+        "low::x86_64::p256_vg::tests::ct_sde_p256_ifma_ecdh": ["vg_ecdh_p256_ifma"],
+        "low::x86_64::aes_ctr::tests::ct_sde_aes_ctr_vaes_avx2": ["vg_aes_ctr_vaes"],
+        "low::x86_64::curve25519_ifma::tests::ct_sde_x25519": ["vg_x25519_exchange_ifma"],
+        "low::x86_64::curve25519_ifma::tests::ct_sde_x25519_base": ["vg_x25519_base_ifma"],
+        "low::x86_64::curve25519_ifma::tests::ct_sde_ed25519_key_pair": ["vg_ed25519_key_pair_avx2_ifma"],
+        "low::x86_64::curve25519_ifma::tests::ct_sde_ed25519_sign": ["vg_ed25519_sign_expanded_avx2_ifma"],
+        **dict.fromkeys(
+            [
+                "low::x86_64::rsa_ifma::tests::ct_sde_public_ifma_2048",
+                "low::x86_64::rsa_ifma::tests::ct_sde_public_ifma_3072",
+                "low::x86_64::rsa_ifma::tests::ct_sde_public_ifma_4096",
+            ],
+            ["vg_rsa_public_precomputed_checked_ifma"],
+        ),
+        **dict.fromkeys(
+            [
+                "low::x86_64::rsa_ifma::tests::ct_sde_crt_ifma_2048",
+                "low::x86_64::rsa_ifma::tests::ct_sde_crt_ifma_3072",
+                "low::x86_64::rsa_ifma::tests::ct_sde_crt_ifma_4096",
+            ],
+            ["vg_rsa_private_crt_precomputed_ifma"],
+        ),
+        **dict.fromkeys(
+            [
+                "low::x86_64::rsa_ifma::tests::ct_sde_crt_ifma512_2048",
+                "low::x86_64::rsa_ifma::tests::ct_sde_crt_ifma512_nofp16_2048",
+                "low::x86_64::rsa_ifma::tests::ct_sde_crt_ifma512_3072",
+                "low::x86_64::rsa_ifma::tests::ct_sde_crt_ifma512_4096",
+            ],
+            ["vg_rsa_private_crt_precomputed_ifma512"],
+        ),
+        **dict.fromkeys(
+            ["high::hmac::tests::ct_sde_key_fp16", "high::hmac_drbg::tests::ct_sde_hmac_drbg_key_fp16"],
+            ["vg_hmac_sha384_init_avx512", "vg_hmac_sha512_init_avx512"],
+        ),
+    },
+    "aarch64": {
+        "low::aarch64::chacha20::test::ct_qemu_chacha20": ["vg_chacha20_apply_sve2"],
+        "low::aarch64::chacha20poly1305::tests::ct_qemu_chacha20poly1305": [
+            "vg_chacha20_poly1305_seal_neon",
+            "vg_chacha20_poly1305_open_neon",
+            "vg_chacha20_poly1305_seal_sve2",
+            "vg_chacha20_poly1305_open_sve2",
+        ],
+        "low::aarch64::mlkem768_vg::tests::ct_qemu_mlkem768_keccak_sha3": [
+            "vg_mlkem768_encaps_x2_sha3_keccak_sha3",
+            "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3",
+        ],
+        "high::pbkdf2::tests::ct_qemu_pbkdf2": ["vg_pbkdf2_hmac_sha384_sha512", "vg_pbkdf2_hmac_sha512_sha512"],
+        "high::hmac::tests::ct_qemu_hmac_sha512_vg": ["vg_sha512_compress_sha512"],
+    },
+}
+
+# What `admin/ctgrind` runs.
+CTGRIND = {
+    "x86_64": {
+        "vg_chacha20_init", "vg_chacha20_apply_avx2", "vg_poly1305_update_avx2",
+        "vg_mlkem768_encaps", "vg_mlkem768_encaps_avx", "vg_mlkem768_encaps_avx2",
+        "vg_mlkem768_encaps_h", "vg_mlkem768_encaps_h_avx", "vg_mlkem768_encaps_h_avx2",
+        "vg_ec_p256_public_key_adx", "vg_ecdh_p256_adx", "vg_ec_p384_public_key", "vg_ec_p384_public_key_avx2",
+    },
+    "aarch64": {
+        "vg_chacha20_init", "vg_chacha20_apply_neon",
+        "vg_ec_p256_public_key", "vg_ecdh_p256", "vg_ec_p384_public_key",
+        "vg_pbkdf2_hmac_sha1_sha2", "vg_pbkdf2_hmac_sha256_sha2",
+    },
+}  # fmt: skip
+
+# What takes only public inputs, so has no secret to trace.
+PUBLIC = {
+    "x86_64": {
+        "vg_mlkem768_check_ek", "vg_mlkem768_check_ek_avx2", "vg_ecdsa_p256_verify_adx", "vg_ecdsa_p256_verify_ifma",
+        "vg_ecdsa_p384_verify_avx2", "vg_ed25519_verify_avx2_ifma", "vg_rsa_public_precompute_adx",
+    },
+    "aarch64": {"vg_mlkem768_check_ek", "vg_ecdsa_p256_verify", "vg_ecdsa_p384_verify", "vg_rsa_public_precompute"},
+}  # fmt: skip
+
+# Each routine whose trace was retired, by its leakage theorem, which
+# benchmarks/lean-proofs.json must record as resting on nothing unaudited.
+GROUNDED = {"x86_64": {}, "aarch64": {}}
+
+# One alternation, so each token starts at its own leftmost delimiter and a
+# `//` inside a string, or a quote inside a comment or char literal, is inert.
+LEXEME = re.compile(
+    r"(?P<comment>//[^\n]*|/\*.*?\*/)"
+    r'|(?P<literal>r(?P<hashes>#*)".*?"(?P=hashes)|"(?:\\.|[^"\\])*"|\'(?:\\.[^\']*|[^\'\\])\')',
+    re.S,
+)
+
+
+def strip_literals(text):
+    """`text` with each comment a space and each string or char literal empty,
+    so only code's own braces, items, and attributes remain."""
+    return LEXEME.sub(lambda m: " " if m.lastgroup == "comment" else '""', text)
+
+
+def test_paths(text):
+    """The module path of each `#[test]` in the Rust source `text`, as
+    `mod::fn`, with a test a macro defines counted under each module it is
+    invoked in, and a `$name` module it declares named by the invocation's
+    argument."""
+    tokens = re.findall(r"\$?[A-Za-z_][A-Za-z0-9_]*|[{}()\[\]!#;,]", strip_literals(text))
+    macros, found, stack, marked, i = {}, set(), [], False, 0
+
+    def group(pos):
+        depth = 0
+        while True:
+            depth += tokens[pos] in "{(["
+            depth -= tokens[pos] in "})]"
+            pos += 1
+            if depth == 0:
+                return pos
+
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok == "#" and tokens[i + 1 : i + 2] == ["["]:
+            end = group(i + 1)
+            marked |= tokens[i + 2 : end - 1] == ["test"]
+            i = end
+        elif tok == "mod" and tokens[i + 2 : i + 3] == ["{"]:
+            stack.append(("mod", tokens[i + 1]))
+            i += 3
+        elif tok == "macro_rules" and tokens[i + 1 : i + 2] == ["!"]:
+            macros[tokens[i + 2]] = []
+            stack.append(("macro", tokens[i + 2]))
+            i += 4
+        elif tok == "{":
+            stack.append(("other", None))
+            marked = False
+            i += 1
+        elif tok == "}":
+            stack.pop()
+            marked = False
+            i += 1
+        elif tok == "fn" and marked:
+            mods = [n for kind, n in stack if kind == "mod"]
+            macro = next((n for kind, n in stack if kind == "macro"), None)
+            if macro is None:
+                found.add("::".join([*mods, tokens[i + 1]]))
+            else:
+                depth = [k for k, (kind, _) in enumerate(stack) if kind == "macro"][0]
+                macros[macro].append(([n for kind, n in stack[depth:] if kind == "mod"], tokens[i + 1]))
+            marked = False
+            i += 2
+        elif (
+            tok in macros
+            and tokens[i + 1 : i + 2] == ["!"]
+            and tokens[i + 2 : i + 3] in (["("], ["{"], ["["])
+            and not any(k == "macro" for k, _ in stack)
+        ):
+            end = group(i + 2)
+            args = tokens[i + 3 : end - 1]
+            first = args[0] if args else ""
+            mods = [n for kind, n in stack if kind == "mod"]
+            for relative, test in macros[tok]:
+                found.add("::".join([*mods, *(first if m.startswith("$") else m for m in relative), test]))
+            i = end
+        else:
+            if tok == ";":
+                marked = False
+            i += 1
+    return found
+
+
+def module_parts(path, root):
+    parts = list(path.with_suffix("").relative_to(root).parts)
+    if len(parts) >= 2:
+        for parent in path.parent.glob("*.rs"):
+            match = re.search(rf'#\[path\s*=\s*"{re.escape(path.name)}"\]\s*mod\s+(\w+)\s*;', parent.read_text(encoding="utf-8"))
+            if match:
+                parts[-1:] = [parent.stem, match[1]]
+                break
+    return parts
+
+
+def trace_errors(roots, exist, theorems, traced=TRACED, ctgrind=CTGRIND, public=PUBLIC, grounded=GROUNDED):
+    """What `roots`, `admin/import-vg`'s routines, lack of the tests that
+    `exist` and `theorems`' evidence."""
+    found = []
+    for arch, names in roots.items():
+        for test in sorted(set(traced[arch]) - exist):
+            found.append(
+                f"`{test}` traces {', '.join(traced[arch][test])} on {arch} but does not exist: "
+                "a trace is retired only through GROUNDED"
+            )
+        for routine, theorem in grounded[arch].items():
+            evidence = theorems.get(theorem, {"blockers": ["no recorded theorem"], "assumes": []})
+            if rests := [*evidence["blockers"], *(a["assumption"] for a in evidence["assumes"])]:
+                found.append(f"{routine} is GROUNDED on {arch}, but `{theorem}` rests on {', '.join(rests)}")
+        checked = {r for routines in traced[arch].values() for r in routines}
+        checked |= ctgrind[arch] | public[arch] | set(grounded[arch])
+        for routine in sorted(set(names) - checked):
+            found.append(f"{routine} on {arch} has no constant-time trace: add one to TRACED, or say why it needs none")
+    return found
+
+
+def untraced_rows(paths, rows):
+    """The `ct_sde` tests, by libtest path, that no row's filter matches."""
+    return sorted(p for p in paths if not any(row in p for row in rows))
+
+
+def sde_matrix_rows(workflow_text):
+    """The `x86_64-sde` matrix `test` entries in `.github/workflows/ctgrind.yml`."""
+    match = re.search(r"\n  x86_64-sde:\n.*?\n        test: \[([^]]+)\]", workflow_text, re.S)
+    if match is None:
+        sys.exit("admin/check-vg-traces: ctgrind.yml has no `x86_64-sde` matrix")
+    return [row.strip() for row in match[1].split(",")]
+
+
+def self_test():
+    evidence = {
+        "ungrounded": {"blockers": ["VG"], "assumes": []},
+        "conditional": {"blockers": [], "assumes": [{"assumption": "Runs", "by": []}]},
+        "sound": {"blockers": [], "assumes": []},
+    }
+    empty = {"x86_64": set()}
+    checks = [
+        ({"t"}, {"t": ["r"]}, empty, empty, {}, 0),
+        (set(), {"t": ["r"]}, empty, empty, {}, 1),
+        ({"t"}, {"t": []}, empty, empty, {}, 1),
+        (set(), {}, {"x86_64": {"r"}}, empty, {}, 0),
+        (set(), {}, empty, {"x86_64": {"r"}}, {}, 0),
+        (set(), {}, empty, empty, {"r": "ungrounded"}, 1),
+        (set(), {}, empty, empty, {"r": "conditional"}, 1),
+        (set(), {}, empty, empty, {"r": "missing"}, 1),
+        (set(), {}, empty, empty, {"r": "sound"}, 0),
+    ]
+    for exist, traced, ctgrind, public, retired, want in checks:
+        got = trace_errors(
+            {"x86_64": ["r"]}, exist, evidence, {"x86_64": traced}, ctgrind, public, {"x86_64": retired}
+        )
+        if len(got) != want:
+            sys.exit(f"admin/check-vg-traces: trace check failed: {got}, not {want} errors")
+
+    if untraced_rows(["a::ct_sde_x", "b::ct_sde_y"], ["_x"]) != ["b::ct_sde_y"]:
+        sys.exit("admin/check-vg-traces: an SDE test no row runs passed")
+
+    if sde_matrix_rows("\n  x86_64-sde:\n    strategy:\n      matrix:\n        test: [foo, bar]\n") != ["foo", "bar"]:
+        sys.exit("admin/check-vg-traces: failed to parse x86_64-sde matrix")
+
+    parser_checks = [
+        ('#[test]\nfn first() { let _ = "https://example.test"; }\n#[test]\nfn second() { let _ = "ok"; }', {"first", "second"}),
+        ('#[test]\nfn a() { let _ = r#"// "x"#; }\n#[test]\nfn b() { let _ = \'"\'; }\n#[test]\nfn c() {}', {"a", "b", "c"}),
+        ('// "\n#[test]\nfn a() {}\n/* " */\n#[test]\nfn b() { let _ = "}"; }', {"a", "b"}),
+        ('#[test]\nfn a() { let _ = "/* "; }\n#[test]\nfn b() { let _ = " */"; }', {"a", "b"}),
+        ('macro_rules! m { ($n:ident) => { mod $n { #[test] fn ct_sde_t() {} } }; }\nmod tests { m!(sub); }', {"tests::sub::ct_sde_t"}),
+    ]
+    for source, want in parser_checks:
+        got = test_paths(source)
+        if got != want:
+            sys.exit(f"admin/check-vg-traces: parser check failed: found {sorted(got)}, not {sorted(want)}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        (root / "low").mkdir()
+        (root / "low/parent.rs").write_text('#[path = "child_impl.rs"]\nmod tests;\n', encoding="utf-8")
+        child = root / "low/child_impl.rs"
+        child.write_text("", encoding="utf-8")
+        if module_parts(child, root) != ["low", "parent", "tests"]:
+            sys.exit("admin/check-vg-traces: #[path] module_parts check failed")
+
+
+def main():
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
+        return
+    if sys.argv[1:]:
+        sys.exit("usage: admin/check-vg-traces [--self-test]")
+
+    self_test()
+    trace_paths = {
+        "::".join([*module_parts(p, SRC), name])
+        for p in SRC.rglob("*.rs")
+        for name in test_paths(p.read_text(encoding="utf-8"))
+        if re.match(r"ct_(sde|qemu)_(?!planted_)", name.split("::")[-1])
+    }
+    errors = trace_errors(
+        runpy.run_path(str(ROOT / "admin/import-vg"))["ROOTS"],
+        trace_paths,
+        json.loads((ROOT / "benchmarks/lean-proofs.json").read_text(encoding="utf-8"))["theorems"],
+    )
+    rows = sde_matrix_rows((ROOT / ".github/workflows/ctgrind.yml").read_text(encoding="utf-8"))
+    errors += [
+        f"no row of ctgrind.yml's `x86_64-sde` job runs `{name}`"
+        for name in untraced_rows([p for p in trace_paths if "::ct_sde_" in p], rows)
+    ]
+    for error in errors:
+        print(f"admin/check-vg-traces: {error}", file=sys.stderr)
+    sys.exit(1 if errors else 0)
+
+
+if __name__ == "__main__":
+    main()

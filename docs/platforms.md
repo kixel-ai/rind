@@ -130,7 +130,7 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   ARMv5TE, and on `x86_64`, where `--cfg rind_portable` forces it. ctgrind
   checks the release builds for `i686`, `s390x`, `riscv64gc`, and hard-float
   ARMv6, and `admin/ct-qemu` traces the release build for `loongarch64`, which
-  valgrind has no port for, under qemu ([TESTING.md](../TESTING.md#tiers)).
+  valgrind has no port for, under qemu (`ctgrind.yml`).
   32-bit and 64-bit PowerPC are built and scanned for variable-time
   instructions (`admin/ct-vartime`), but no job runs rind's tests or ctgrind
   there.

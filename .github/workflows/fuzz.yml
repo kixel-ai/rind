@@ -7,7 +7,7 @@ name: fuzz
 # own. A crash, timeout, or out-of-memory fails the run, which alert.yml
 # reports, and the input that caused it is uploaded as an artifact.
 
-# weekly.yml calls it: see TESTING.md, "Scheduled workflows".
+# weekly.yml calls it: see CONTRIBUTING.md, "Scheduled workflows".
 on:
   workflow_call:
   # A dispatch fuzzes every target, unless `targets` names some, such as

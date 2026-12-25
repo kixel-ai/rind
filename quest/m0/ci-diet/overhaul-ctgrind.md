@@ -21,12 +21,11 @@ Implementation scope:
    - Remove `debug` from `portable` (`64-bit limbs, debug` alone is 100.8m/wk) and `armv7` (3 debug rows = 68.6m/wk; also cuts exposure to hosted arm64 runners lacking AArch32). Release builds are what ship.
 3. **Build once + shard `x86_64-sde` (~119m/wk → ~35m/wk, ~-364 min/mo)**:
    - Replace the 20–25 individual `x86_64-sde` jobs (each installing Nix+SDE and compiling `rind` from scratch for one 15s trace) with one build job uploading the compiled test binary artifact + 3 sharded SDE trace jobs (matching `x86-cpu.yml`'s pattern).
-   - Keep `sh/select-jobs.sh` and `admin/check-vg-traces` (or `admin/testing` if landing first) aligned with the sharded SDE job so every `ct_sde_*` test stays verified.
+   - Keep `sh/select-jobs.sh` and `admin/check-vg-traces` aligned with the sharded SDE job so every `ct_sde_*` test stays verified.
 4. **Explicitly retained**: all 5 `x86_64-portable` release tiers (`no-adx`, `no-avx2`, `no-avx`, `no-aes`, `no-ssse3`), `armv6` (portable ARMv6 Valgrind, 23m/wk, also relied on by `/quest/m4/extract-rind-low.md`), and `profile` (`lto` and `opt-z`, since fat-LTO `opt-level = "z"` cannot be checked by pre-LTO `admin/ct-vartime`).
 5. Verify with a targeted `workflow_dispatch` of `ctgrind.yml` and `just ci`.
 
 ## Related
 
 - [kixel-ai/rind#2763](https://github.com/kixel-ai/rind/issues/2763) - removes `debug` from `ctgrind.yml`'s `build` matrix (complementary)
-- [Replace TESTING.md mirror and admin/testing with a focused VG trace check](/quest/m0/ci-diet/drop-testing-mirror.md) - checks `x86_64-sde` test coverage in `ctgrind.yml`
 - [Extract rind/src/low into a single internal rind-low crate](/quest/m4/extract-rind-low.md) - relies on the retained `armv6` job

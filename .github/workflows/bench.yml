@@ -1,6 +1,6 @@
 name: bench
 
-# weekly.yml calls it: see TESTING.md, "Scheduled workflows".
+# weekly.yml calls it: see CONTRIBUTING.md, "Scheduled workflows".
 on:
   workflow_call:
   # A dispatch measures every bench target, unless `benches` names some, such

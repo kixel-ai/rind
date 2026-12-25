@@ -34,16 +34,16 @@ Primitives. Only operations whose secret the API lets the test set, as before #9
 - AVX-512/VAES: AES-GCM seal and open on the 512-bit VAES short-record kernel and on VG's ≥ 9 KB kernel (the key is the secret class; the nonce, AAD, and length stay fixed, since they are public). The old harness's AES-GCM cases use 1347 B, below `VG_FROM` (9216 B, `rind/src/low/x86_64/aes_gcm.rs`), so also run them at 9216 B or more to reach VG's kernel.
 - AVX-512 IFMA: ChaCha20-Poly1305 open (VG's IFMA path); X25519 shared secret and Ed25519 signing; RSA-2048 signing (VG's IFMA CRT). RSA-OAEP decryption stays Marvin's (`admin/timing marvin`), run once on each core type as part of this quest.
 - ML-KEM-768 decapsulation on VG's AVX-512 path, in two cases: the ciphertext varied (valid against invalid, for the implicit-rejection branch); and the rejection secret `z` fixed against random, with `d` and so the public key held fixed (`DecapsulationKey::from_seed` takes `d || z`) and an invalid ciphertext held fixed.
-- Portable: the same operations in a separate build with `--cfg rind_portable` (TESTING.md's portable row), so the portable backend is measured on the same silicon. `RIND_CPU_DISABLE_*` alone would leave the x86_64 backend's assembly in place, such as RSA's Montgomery multiplication.
+- Portable: the same operations in a separate build with `--cfg rind_portable`, so the portable backend is measured on the same silicon. `RIND_CPU_DISABLE_*` alone would leave the x86_64 backend's assembly in place, such as RSA's Montgomery multiplication.
 
 Deliverable, one PR:
 
-- the results (|t| per case per core type, with A/A controls) in a short section of docs/audit/overview.md's timing-tests paragraph, plus TESTING.md's matching text;
+- the results (|t| per case per core type, with A/A controls) in a short section of docs/audit/overview.md's timing-tests paragraph;
 - the restored harness (from `227f8119d^`) as an ad hoc `admin/timing dudect` subcommand with no workflow job, so anyone can rerun it on a new CPU.
 
 Decided 2026-12-09 (maintainer, /quest-run): run once and keep the ad hoc harness (rejected: commit only the results; drop the quest). With no scheduled run, the noise that ended dudect in [kixel-ai/rind#915](https://github.com/kixel-ai/rind/pull/915) costs nothing.
 
-If a leak reproduces, report it privately through the repository's Security tab, as [SECURITY.md](/SECURITY.md) says, before anything public. Keep its details out of docs/audit/overview.md, TESTING.md, quests, issues, and pull requests until the advisory is coordinated, and fix it through that advisory. A clean result is recorded as a clean result on this one CPU, not as a general guarantee.
+If a leak reproduces, report it privately through the repository's Security tab, as [SECURITY.md](/SECURITY.md) says, before anything public. Keep its details out of docs/audit/overview.md, quests, issues, and pull requests until the advisory is coordinated, and fix it through that advisory. A clean result is recorded as a clean result on this one CPU, not as a general guarantee.
 
 Recurrence: none. A rerun on another microarchitecture is a new quest, planned only if this run finds something or the maintainer asks for one.
 

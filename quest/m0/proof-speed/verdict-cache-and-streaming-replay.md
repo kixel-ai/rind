@@ -16,7 +16,7 @@ Updated 2026-12-18 (maintainer, `/quest-plan` after [kixel-ai/rind#2224](https:/
 
 - **Remaining streaming check in `admin/kernel-replay.lean`:**
   - Confirm whether lazy `.olean*` mapping (`readModule` per group/chunk instead of upfront across all modules) is still needed given #2224's bounded worker pool and reachable-only `buildChunkEnv`; keep `proofs/KernelReplayFixture.lean` failing when a declaration skips the kernel.
-- Record before/after `admin/prove lean` wall time, peak RSS and modules replayed in [TESTING.md](/TESTING.md) for a full uncached run and a warm run after a one-line edit in one algorithm family. Compare with the implementation PR's merge base and keep the same host, toolchain and worker count.
+- Record before/after `admin/prove lean` wall time, peak RSS and modules replayed in `.github/workflows/prove.yml` (or the closing PR) for a full uncached run and a warm run after a one-line edit in one algorithm family. Compare with the implementation PR's merge base and keep the same host, toolchain and worker count.
 - With all markers warm, remove a required allowlist entry and verify the aggregate key misses and the full audit fails. The scoped test covers the warm audit separately.
 
 ## Closes

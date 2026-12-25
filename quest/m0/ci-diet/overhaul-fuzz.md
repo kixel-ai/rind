@@ -24,10 +24,6 @@ Implementation scope:
    - Replace per-target matrices in `replay-aarch64`, `replay-armv7`, and `replay-x86_64-sde` with 1 job per arch/SDE tier (3–4 jobs total) looping over all targets in a single checkout and artifact download.
 4. Verify with `sh/fuzz-replay.sh` locally (or a narrow `workflow_dispatch` of `fuzz.yml`) and `just ci`.
 
-## Required
-
-- [Replace TESTING.md mirror and admin/testing with a focused VG trace check](/quest/m0/ci-diet/drop-testing-mirror.md) - avoids churning `TESTING.md` when removing 13 fuzz targets
-
 ## Related
 
 - [rind runs in OSS-Fuzz](/quest/m2/confidence/oss-fuzz.md) - keep `fuzz/oss-fuzz/` aligned with `cargo fuzz list`
