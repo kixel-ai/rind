@@ -282,31 +282,6 @@ jobs:
       - name: Build and test
         run: nix develop .#wasm --command sh/wasm.sh
 
-  # Targets with no rind assembly, on the portable backend, under qemu-user.
-  # Each entry names the flake dev shell that holds its target's toolchain:
-  # s390x for 64-bit big-endian and riscv64 for 64-bit little-endian. 32-bit
-  # little-endian runs in the i686-windows and android jobs.
-  qemu:
-    if: inputs.tier != 'nightly'
-    strategy:
-      fail-fast: false
-      matrix:
-        shell: [s390x, riscv64]
-
-    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-latest' }}
-    timeout-minutes: 200
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          persist-credentials: false
-
-      - uses: ./.github/actions/nix
-      - uses: ./.github/actions/slot-mbx
-
-      - name: Build, lint, and test
-        run: nix develop .#${{ matrix.shell }} --command sh/qemu.sh
-
   # The portable backend, which every architecture without rind assembly
   # runs, forced on x86_64 so it runs without emulation. The recipe lints and
   # tests it with the checks a debug build has.

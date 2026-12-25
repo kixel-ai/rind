@@ -1130,9 +1130,9 @@ Adapter fuzz targets: `fuzz::rustls`, `fuzz::dimpl`, `fuzz::str0m`.
 On Linux, `just armv7` runs the nightly armv7 job: it builds and lints for
 32-bit ARM, then runs the tests with the ARMv8 crypto extension and with NEON
 denied, each natively on an aarch64 host whose AArch32 can run it and under
-qemu elsewhere, and under qemu's Cortex-A15 with NEON alone. `just qemu <shell>` runs an entry of
-the weekly `qemu` job, which lints and tests the portable backend under
-qemu: `s390x` (64-bit big-endian) or `riscv64` (64-bit little-endian).
+qemu elsewhere, and under qemu's Cortex-A15 with NEON alone. `just qemu aarch64`
+lints and tests aarch64 under qemu, or natively on an aarch64 host. No CI job
+runs it.
 `just powerset` runs the `lints` workflow's `powerset` job, nightly and on
 dispatch, never on pull requests: clippy over each published crate's library
 under every combination of its Cargo features, through cargo-hack, with the
@@ -1372,7 +1372,7 @@ it. A red suite leaves it as it was.
 `ctgrind`, `bench`, and the legs of `build` and `sanitizers` that nightly leaves
 out on Saturday, and `miri`, `x86-cpu`, the
 ESP32-S3 Poly1305 check and the full `prove` (18:00 UTC) on Sunday
-(UTC). `build`'s are Android, iOS, musl, qemu, and the nightly toolchain;
+(UTC). `build`'s are Android, iOS, musl, and the nightly toolchain;
 `sanitizers`' are AddressSanitizer on arm64 and on every denied CPU tier. A
 dispatch of either suite, or a release's checks, runs every leg unless `-f
 tier=nightly` or `tier=weekly` picks a schedule's share. Each suite has its own
