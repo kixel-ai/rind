@@ -116,20 +116,23 @@ def foreign_imports(lean_root, files):
     return bad
 
 
-def vg_text(vg, arch):
-    """VG's routines for `arch`, each with the routines its text calls."""
+def vg_text(vg, arch, importer):
+    """VG's routines for `arch`, each with the routines its text calls once
+    `admin/import-vg` has cut the guard of its `UNGUARDED` ones."""
     asm = vg / "crates" / f"verified-garbage-asm-{arch}" / "assembly"
-    calls, cur = {}, None
+    text, cur = {}, None
     for path in sorted(asm.glob("*.s")) + sorted(asm.glob("internal/*.s")):
         for line in path.read_text().splitlines():
             m = re.match(r"^(vg_[a-z0-9_]+):$", line)
             if m:
-                cur = calls[m.group(1)] = set()
-            elif cur is not None and not line.startswith("//"):
-                cur.update(SYM.findall(line))
-    if not calls:
+                cur = text[m.group(1)] = []
+            elif cur is not None and line.strip() and not line.startswith("//"):
+                cur.append(line.strip())
+    if not text:
         fail(f"no routines in {asm}")
-    return calls
+    for name in importer["UNGUARDED"][arch]:
+        text[name] = importer["unguard"](name, text[name])
+    return {name: {s for line in lines for s in SYM.findall(line)} for name, lines in text.items()}
 
 
 def vendored(arch):
@@ -203,7 +206,7 @@ def main():
         fail(f"a sorry or an axiom in VG's {', '.join(sorry)}")
 
     for arch, target in ARCHS.items():
-        calls = vg_text(vg, arch)
+        calls = vg_text(vg, arch, importer)
         covered = covered_roots(arch, ROOT / "proofs/Rind" / target)
         if extra := covered - set(roots[arch]):
             fail(f"unexpected {arch} bindings: {sorted(extra)}")

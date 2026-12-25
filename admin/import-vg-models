@@ -522,6 +522,65 @@ def prune(module, data):
         if client in uses:
             replace(r"Proof\.Cmac\.Stream\b", "Proof.Framework.BytesAt")
 
+    # `admin/import-vg` cuts the guard of its `UNGUARDED` routines, whose
+    # callers in rind hold Intel's MXCSR mitigation for the whole call. Cut
+    # it from their programs too. Their proofs already cover the vector code
+    # from any state with the arguments (`big_ok`), whatever MXCSR holds.
+    if module == "VerifiedGarbage.Impl.Poly1305.X86_64.Avx2":
+        replace(r"^public import VerifiedGarbage\.Impl\.Mcdt\.X86_64\n")
+        replace(r": the function calls\n  `vg_mcdt_enter`(?s:.*?)  pay nothing for it\.$",
+                ": rind's callers\n  hold MXCSR at `0x1FBF` for the whole call where the processor needs it\n  (`low::mcdt`).")
+        replace(r"(?s)^/-- `inner` \(which reads `n` from `rdx`\).*?(?=^/-- The vector code)")
+        replace(r"^/-- The function: the vector code run only once(?s:.*?)-/$", "/-- The function. -/")
+        replace(r"\(guard big\)", "big")
+    if module in {"VerifiedGarbage.Impl.Poly1305.X86_64.Avx512", "VerifiedGarbage.Impl.Poly1305.X86_64.Ifma"}:
+        replace(r"the vector code runs only once its own\s+call\s+of `vg_mcdt_enter` has returned 1 \(`Avx2\.guard`\)\.",
+                "rind's callers hold MXCSR at\n  `0x1FBF`.")
+        replace(r"^/-- The function, with its own call of `vg_mcdt_enter` \(`Avx2\.guard`\)\. -/$", "/-- The function. -/")
+        replace(r"\(Avx2\.guard big\)", "big")
+    if module == "VerifiedGarbage.Impl.Poly1305.X86_64.Avx512":
+        replace(r" with its own call of `vg_mcdt_enter`\n\(`Avx2\.blocksAvx2`, inline(?s:.*?)\)\.", "\n(`Avx2.blocksAvx2`, inline).")
+    if module == "VerifiedGarbage.Proof.Poly1305.X86_64.Ifma.Blocks":
+        replace(r"(?<=import VerifiedGarbage\.Proof\.)Mcdt\.X86_64\.Op$", "Framework.X86_64.TaintMx", count=2)
+        replace(r"for the last `n mod 4`, or if\nits call of `vg_mcdt_enter` returns 0 \(`guard_ok`\), it calls", "and for the last `n mod 4`, it calls")
+        replace(r"bytes of stack below the return address that its calls use(?s:.*?)frame\), and MXCSR public\.",
+                "bytes of stack below the return address, of which its call of\n`vg_poly1305_blocks` uses 8, and MXCSR public.")
+        replace(r"^/-- What the 16 bytes of stack the call of `vg_mcdt_enter` uses need\. -/$", "/-- What the 16 bytes of stack below the return address need. -/")
+        replace(r"^/-! ## The call of `vg_mcdt_enter` -/\n(?s:.*?)(?=^/-- A state that differs)", "/-! ## From a state like the one on entry -/\n\n")
+        replace(r"(?s)^/-- `inner` run only once `vg_mcdt_enter`.*?(?=^theorem correct )", """\
+/-- `inner` from a state with the registers and memory of `s₀`, as from any
+state with its arguments, `rsp` and regions (`Like`). -/
+theorem like_ok {s₀ : State} (hp : APre s₀) (h16 : G16 s₀) {inner : Prog isa} {s : State}
+    (hg : s.gpr = s₀.gpr) (hm : s.mem = s₀.mem) (hk : VKeep s₀ s)
+    (hin : ∀ u, Like s₀ u → WP isa inner u (Post u)) : WP isa inner s (Post s₀) :=
+  WP.mono (hin s ⟨hk.rd, hk.wr, by rw [hg], by rw [hg], by rw [hg], by rw [hg]⟩) fun _ h =>
+    post_congr h16 hp (fun r _ => by rw [hg]) (by rw [hg]) (by rw [hg]) (by rw [hg])
+      (by rw [hm]; exact Frame.refl _ _) (by rw [hk.mxcsr]) h
+
+""".replace("\\", r"\\"))
+        replace(r"\bexact (Avx2\.)?guard_ok ", r"exact \1like_ok ", count=3)
+        replace(r"once its call of `vg_mcdt_enter` has\nreturned 1 \(`Avx2\.guard(?:_ok)?`\), ", "", count=2)
+        replace(r"constantTime_of_sem(?= \(A := taintMx\))", "constantTime", count=3)
+        replace(r"taint_decide_ops \[Mcdt\.X86_64\.enterOpMx_ok\]", "taint_decide", count=3)
+    if module == "VerifiedGarbage.Proof.Poly1305.X86_64.UpdateResidue":
+        replace(r"^public (?:meta )?import VerifiedGarbage\.Proof\.Mcdt\.X86_64\.Op\n", count=2)
+        replace(r" and a call of\n`vg_mcdt_enter` as an operation, `enterOpR`\)", ")")
+        replace(r"OpsCheck rtaintMx \[Mcdt\.X86_64\.enterOpR\]", "OpsCheck rtaintMx []", count=4)
+        replace(r"⟨\[Mcdt\.X86_64\.enterOpR\], ⟨Mcdt\.X86_64\.enterOpR_sound, trivial⟩,", "⟨[], trivial,", count=4)
+    if module == "VerifiedGarbage.Proof.ChaCha20Poly1305.X86_64.CT":
+        replace(r"^(?:meta )?import VerifiedGarbage\.Proof\.Mcdt\.X86_64\.Op\n", count=2)
+        replace(r"using Mcdt\.X86_64\.enterOpMx_ok ", "using ", count=12)
+        replace(r"^/-- A call of an implementation of `vg_poly1305_blocks` with its own call of\n`vg_mcdt_enter`, whose frame and calls use 16 bytes of stack below its return\naddress\. -/$",
+                "/-- A call of an implementation of `vg_poly1305_blocks` that calls the scalar\none, which uses 8 bytes of stack below its return address. -/")
+        replace(r"\bmcdt_call\b", "vector_call", count=4)
+        replace(r"x86_64Depth = 16\)", "x86_64Depth = 8)")
+        replace(r"⟨hrd, hwr, hcs, hf, by rw \[hkeep \.rdi hdi, hrdi\], fun key msg hr => \?_, hmx⟩$",
+                """⟨hrd, hwr, hcs, hf.sub fun r hr => ?_, by rw [hkeep .rdi hdi, hrdi], fun key msg hr => ?_, hmx⟩
+    · simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl
+      · exact ⟨_, by simp, fun _ h => h⟩
+      · exact ⟨below (s.gpr .rsp) 24, by simp, below_sub (by lit_omega) (by lit_omega)⟩""")
+
     # These files are generic byte, vector-lane and word-pair lemmas. Keep
     # their source in the owned tree so importing one cannot retain the
     # algorithm whose directory first happened to contain the helper.

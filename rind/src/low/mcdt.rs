@@ -44,18 +44,6 @@ impl Mcdt {
     pub(crate) fn enter() -> Self {
         Self(enter())
     }
-
-    /// As [`Mcdt::enter`], for code that may change MXCSR itself, such as
-    /// pyca/verified-garbage's routines that enter the mitigation on their
-    /// own and leave it entered: on drop this restores any MXCSR the code
-    /// changed, on a CPU that needs no mitigation and under one already held.
-    #[cfg(rind_backend = "x86_64")]
-    #[inline(always)]
-    pub(crate) fn enter_restoring() -> Self {
-        // `enter` returns nothing where the CPU needs no mitigation or MXCSR
-        // already holds it, and either way MXCSR is still what to restore.
-        Self(Some(enter().unwrap_or_else(mxcsr)))
-    }
 }
 
 impl Drop for Mcdt {
@@ -220,42 +208,6 @@ mod tests {
         assert_eq!(mxcsr() == MITIGATED, needed());
         drop(guard);
         assert_eq!(mxcsr(), before);
-    }
-
-    // As pyca/verified-garbage's routines change it, loading Intel's value
-    // with its six status flags set, from the caller's value or from Intel's
-    // already held, and as other code inside the guard might, toggling a
-    // status flag, on a CPU that needs the mitigation or not.
-    #[test]
-    #[cfg(rind_backend = "x86_64")]
-    #[cfg_attr(
-        feature = "__ctgrind",
-        ignore = "valgrind models only MXCSR's rounding mode"
-    )]
-    fn restoring_guard_undoes_a_change() {
-        fn set(value: u32) {
-            // SAFETY: loads MXCSR from a valid value, which the test restores.
-            unsafe {
-                core::arch::asm!("ldmxcsr dword ptr [{v}]", v = in(reg) &value, options(nostack));
-            }
-        }
-        let before = mxcsr();
-        assert_ne!(before, MITIGATED);
-        for start in [before, MITIGATED] {
-            set(start);
-            let guard = Mcdt::enter_restoring();
-            set(MITIGATED);
-            drop(guard);
-            assert_eq!(mxcsr(), start);
-
-            let guard = Mcdt::enter_restoring();
-            let changed = mxcsr() ^ 1;
-            set(changed);
-            assert_eq!(mxcsr(), changed);
-            drop(guard);
-            assert_eq!(mxcsr(), start);
-        }
-        set(before);
     }
 
     #[test]

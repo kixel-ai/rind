@@ -3,7 +3,6 @@ module
 public import VerifiedGarbage.Proof.Framework.X86_64.ResidueScrub
 public import VerifiedGarbage.Proof.Framework.X86_64.ResidueMx
 public import VerifiedGarbage.Proof.Framework.X86_64.ScrubProved
-public import VerifiedGarbage.Proof.Mcdt.X86_64.Op
 public import VerifiedGarbage.Spec.Poly1305.Contract
 public import VerifiedGarbage.Impl.Poly1305.X86_64.Callee
 public import VerifiedGarbage.Impl.Poly1305.X86_64
@@ -15,7 +14,6 @@ public import VerifiedGarbage.Proof.Poly1305.X86_64.Ifma.Lit
 public meta import VerifiedGarbage.Proof.Framework.X86_64.ResidueScrub
 public meta import VerifiedGarbage.Proof.Framework.X86_64.ResidueMx
 public meta import VerifiedGarbage.Proof.Framework.X86_64.ScrubProved
-public meta import VerifiedGarbage.Proof.Mcdt.X86_64.Op
 public meta import VerifiedGarbage.Spec.Poly1305.Contract
 public meta import VerifiedGarbage.Impl.Poly1305.X86_64.Callee
 public meta import VerifiedGarbage.Impl.Poly1305.X86_64
@@ -33,8 +31,7 @@ public meta import VerifiedGarbage.Proof.Poly1305.X86_64.Ifma.Lit
 
 `vg_poly1305_update` over the implementation of `vg_poly1305_blocks` with
 code `code` and symbol `name` (its code, `updateCode`), analysed for what it
-may leave of secrets (with MXCSR the same in both runs and a call of
-`vg_mcdt_enter` as an operation, `enterOpR`): over each implementation,
+may leave of secrets (with MXCSR the same in both runs): over each implementation,
 whose stores the analysis places in the state, the frame of saved
 registers, or the stack below. `UpdScrub` is what its cleanup,
 `Impl.Poly1305.X86_64.Fn.update`, needs of each: the level of its vector
@@ -67,7 +64,7 @@ structure UpdScrub (name : String) (code : Prog isa) where
   side : Scrub.scrubSideG (updateCode name code) 160 0 level true (Impl.Scrub.X86_64.runKs runs)
     (Impl.Scrub.X86_64.chunksA 160) (Impl.Scrub.X86_64.gsAll (Impl.Scrub.X86_64.runKs runs)) [] = true
 
-theorem scalarUpdate_okF : VG.Taint.OpsCheck rtaintMx [Mcdt.X86_64.enterOpR] (RScrub.init Spec.Poly1305.updateApi.sig 160 [])
+theorem scalarUpdate_okF : VG.Taint.OpsCheck rtaintMx [] (RScrub.init Spec.Poly1305.updateApi.sig 160 [])
     (updateCode (Impl.Poly1305.X86_64.Blocks.name .scalar) (Impl.Poly1305.X86_64.Blocks.code .scalar))
     (RScrub.resOkF · 160 [] (Impl.Scrub.X86_64.chunksA 160)) := by
   taint_decide_ops_check
@@ -80,11 +77,11 @@ theorem scalarUpdate_side : Scrub.scrubSideG (updateCode (Impl.Poly1305.X86_64.B
 def scalarUpdate : UpdScrub (Impl.Poly1305.X86_64.Blocks.name .scalar) (Impl.Poly1305.X86_64.Blocks.code .scalar) where
   level := .sse
   runs := []
-  ok := ⟨[Mcdt.X86_64.enterOpR], ⟨Mcdt.X86_64.enterOpR_sound, trivial⟩,
+  ok := ⟨[], trivial,
     let ⟨h, h₁, h₂⟩ := scalarUpdate_okF; ⟨h, RScrub.any_resOkB h₁, h₂⟩⟩
   side := scalarUpdate_side
 
-theorem avx2Update_okF : VG.Taint.OpsCheck rtaintMx [Mcdt.X86_64.enterOpR] (RScrub.init Spec.Poly1305.updateApi.sig 160 [])
+theorem avx2Update_okF : VG.Taint.OpsCheck rtaintMx [] (RScrub.init Spec.Poly1305.updateApi.sig 160 [])
     (updateCode (Impl.Poly1305.X86_64.Blocks.name .avx2) (Impl.Poly1305.X86_64.Blocks.code .avx2))
     (RScrub.resOkF · 160 [] (Impl.Scrub.X86_64.chunksA 160)) := by
   taint_decide_ops_check
@@ -97,11 +94,11 @@ theorem avx2Update_side : Scrub.scrubSideG (updateCode (Impl.Poly1305.X86_64.Blo
 def avx2Update : UpdScrub (Impl.Poly1305.X86_64.Blocks.name .avx2) (Impl.Poly1305.X86_64.Blocks.code .avx2) where
   level := .avx
   runs := []
-  ok := ⟨[Mcdt.X86_64.enterOpR], ⟨Mcdt.X86_64.enterOpR_sound, trivial⟩,
+  ok := ⟨[], trivial,
     let ⟨h, h₁, h₂⟩ := avx2Update_okF; ⟨h, RScrub.any_resOkB h₁, h₂⟩⟩
   side := avx2Update_side
 
-theorem avx512Update_okF : VG.Taint.OpsCheck rtaintMx [Mcdt.X86_64.enterOpR] (RScrub.init Spec.Poly1305.updateApi.sig 160 [])
+theorem avx512Update_okF : VG.Taint.OpsCheck rtaintMx [] (RScrub.init Spec.Poly1305.updateApi.sig 160 [])
     (updateCode (Impl.Poly1305.X86_64.Blocks.name .avx512) (Impl.Poly1305.X86_64.Blocks.code .avx512))
     (RScrub.resOkF · 160 [] (Impl.Scrub.X86_64.chunksA 160)) := by
   taint_decide_ops_check
@@ -114,11 +111,11 @@ theorem avx512Update_side : Scrub.scrubSideG (updateCode (Impl.Poly1305.X86_64.B
 def avx512Update : UpdScrub (Impl.Poly1305.X86_64.Blocks.name .avx512) (Impl.Poly1305.X86_64.Blocks.code .avx512) where
   level := .avx
   runs := []
-  ok := ⟨[Mcdt.X86_64.enterOpR], ⟨Mcdt.X86_64.enterOpR_sound, trivial⟩,
+  ok := ⟨[], trivial,
     let ⟨h, h₁, h₂⟩ := avx512Update_okF; ⟨h, RScrub.any_resOkB h₁, h₂⟩⟩
   side := avx512Update_side
 
-theorem ifmaUpdate_okF : VG.Taint.OpsCheck rtaintMx [Mcdt.X86_64.enterOpR] (RScrub.init Spec.Poly1305.updateApi.sig 160 [])
+theorem ifmaUpdate_okF : VG.Taint.OpsCheck rtaintMx [] (RScrub.init Spec.Poly1305.updateApi.sig 160 [])
     (updateCode (Impl.Poly1305.X86_64.Blocks.name .ifma) (Impl.Poly1305.X86_64.Blocks.code .ifma))
     (RScrub.resOkF · 160 [] (Impl.Scrub.X86_64.chunksA 160)) := by
   taint_decide_ops_check
@@ -131,7 +128,7 @@ theorem ifmaUpdate_side : Scrub.scrubSideG (updateCode (Impl.Poly1305.X86_64.Blo
 def ifmaUpdate : UpdScrub (Impl.Poly1305.X86_64.Blocks.name .ifma) (Impl.Poly1305.X86_64.Blocks.code .ifma) where
   level := .avx
   runs := []
-  ok := ⟨[Mcdt.X86_64.enterOpR], ⟨Mcdt.X86_64.enterOpR_sound, trivial⟩,
+  ok := ⟨[], trivial,
     let ⟨h, h₁, h₂⟩ := ifmaUpdate_okF; ⟨h, RScrub.any_resOkB h₁, h₂⟩⟩
   side := ifmaUpdate_side
 

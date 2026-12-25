@@ -17,7 +17,9 @@ every function of rind's named as one of VG's routines against that routine's
 compiled code, byte for byte, since those are the bytes the cosimulation runs.
 It also fails unless each static such a function reaches is VG's, in size,
 bytes, and relocations, so a relocation's target name stands for the contents
-VG's proofs read.
+VG's proofs read. A routine of `admin/import-vg`'s `UNGUARDED`, whose entry to
+Intel's MXCSR mitigation the import cuts, is compared with VG's text and
+machine code after the same cut (`unguarded`).
 
 With `--vex-progs`, `vg-print x86_64-vex`'s text of the code rind runs with
 AVX-IFMA (`proofs/verified-garbage/AvxIfma/Progs.lean`), it also checks each
@@ -413,6 +415,41 @@ def compare(arch, name, text, got, want, what, exact=False):
                      f"but {w.raw} ({w.text}) assembled")
             ENCODINGS[(t, g.raw, w.raw)] += 1
     return lines, got
+
+
+def unguarded(a, text, compiled):
+    """VG's `text` and `compiled` code of each routine, with those of
+    `admin/import-vg`'s `UNGUARDED` as it cuts them: the text by its
+    `unguard`, and that text assembled, each instruction but a branch or call
+    then given VG's own machine code of it."""
+    importer = runpy.run_path(str(Path(__file__).with_name("import-vg")))
+    cut = {name: importer["unguard"](name, text[name]) for name in importer["UNGUARDED"][a.arch]}
+    if not cut:
+        return text, compiled
+    out = a.out / "unguarded"
+    out.mkdir(exist_ok=True)
+    assembled = disassemble(a.arch, assemble_text(a.arch, cut, out), lambda path, name: name in cut)
+    for name, lines in cut.items():
+        def encoded(lines, insns):
+            lines = [t for t in lines if not t.startswith(".") and not t.endswith(":")]
+            return [(t, i) for t, i in zip(lines, insns) if t.split()[0] not in BRANCHES[a.arch]]
+
+        kept, _ = instructions(a.arch, name, lines, assembled[name], "the assembled text")
+        vg, _ = instructions(a.arch, name, text[name], compiled[name], "VG's compiled code")
+        rest = iter(encoded(text[name], vg))
+        for t, insn in encoded(lines, kept):
+            # `unguard` only drops lines, so VG's are these in order, with
+            # the guard's between.
+            for u, theirs in rest:
+                if u == t:
+                    break
+            else:
+                fail(f"{name}: {t!r} is not in VG's text in the order of the cut text")
+            if insn.text != theirs.text:
+                fail(f"{name}: {t!r} is {theirs.raw} ({theirs.text}) in VG's compiled code "
+                     f"but {insn.raw} ({insn.text}) assembled")
+            insn.raw = theirs.raw
+    return {**text, **cut}, {**compiled, **assembled}
 
 
 def bind_statics(name, got, got_statics, want, want_statics, bound, text, checked):
@@ -820,6 +857,8 @@ def main():
                     seen.setdefault(("insn", t), ("insn", [t], NOP))
                     if name in imported:
                         inventory.append(("insn", t, NOP))
+    # What rind vendors, and the models its proofs are about.
+    text, compiled = unguarded(a, text, compiled)
     printed = check_progs(a, text) if a.progs else {}
     # The Rust dispatchers' own statics, `CHOSEN` in each, are no routine's.
     vg_statics, _ = data_symbols(vg_obj, lambda path: "::dispatch::" not in path)
