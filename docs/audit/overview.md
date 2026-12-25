@@ -292,10 +292,10 @@ establishes, and what it does not:
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/docs/release-rust.md#release-drop-glue)
-  cover all 67 entries on Linux x86_64
+  cover all 61 entries on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
   They are [proven from the release machine code](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas)
-  on Arm's Sail model and on Kraken, along with `rind::KeyPair`'s 20 accessors and the
+  on Arm's Sail model and on Kraken, along with `rind::KeyPair`'s 8 accessors and the
   frees that HPKE's key tables point to. The proofs take `__rust_dealloc`'s and
   `detect_once`'s contracts and tables of the blocks each type may own, read by
   hand from the Rust. `admin/drop-glue`, which reads the machine code from the ELF

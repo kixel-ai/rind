@@ -258,6 +258,8 @@ def ops(name, functions):
                 op = f".add .{base} {extended(4)}"
             elif code == 0x83 and direct and reg == 7 and base == "rax":
                 op = f".cmp{'q' if wide else 'Tag'} {extended(1)}"
+            elif code == 0x83 and reg == 7 and not direct:
+                op = f".cmpd .{base} {off} {extended(1)}{' true' if wide else ''}"
             elif code == 0xC1 and direct and reg == 4 and wide:
                 op = f".shl .{base}" if imm(1) == 10 else None
             elif code == 0x80 and reg == 7 and not direct:

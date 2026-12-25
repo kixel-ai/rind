@@ -332,11 +332,6 @@ opaque low.aarch64.sha1.compress_nohw
 proves both contracts from the wrapper axioms that `admin/prove lean`
 generates from rind's assembly proofs. -/
 
-opaque low.aarch64.sha256x8.compress_x4 :
-  low.aarch64.cpu.HaveCryptoExt → Array (Array Std.U32 8#usize) 4#usize →
-    Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
-    Result (Array (Array Std.U32 8#usize) 4#usize)
-
 opaque low.aarch64.sha256.compress_hw
   :
   low.aarch64.cpu.HaveCryptoExt → Array Std.U32 8#usize → Slice Std.U8 → Result

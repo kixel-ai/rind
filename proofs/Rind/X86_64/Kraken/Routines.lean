@@ -1,15 +1,12 @@
 module
 public import Rind.X86_64.Kraken.Link
 public import RindIsa.X86_64.Compare
-public import RindIsa.X86_64.KeccakLanes
-public import RindIsa.X86_64.KeccakPermute
 public import RindIsa.X86_64.MontNohw
 public import RindIsa.X86_64.RsazNorm2Red
 public import RindIsa.X86_64.RsazRed2Norm
 public import RindIsa.X86_64.Sha1
 public import RindIsa.X86_64.Sha2
 public import RindIsa.X86_64.Sha256Shaext
-public import RindIsa.X86_64.Sha256x8
 public import RindIsa.X86_64.Vpaes
 public import RindIsa.X86_64.Zero
 
@@ -56,11 +53,7 @@ compiler's code goes on after them. -/
 def blocks : List Routine :=
   [{ path := "cpu::ct_compare_16", code := Compare.fixed },
     { path := "cpu::ct_compare_bytes", code := Compare.bytes },
-    { path := "sha3_keccak4x_avx2::permute", needs := { stack := true }, code := KeccakPermute.prog },
-    { path := "sha3_keccak_lanes::digests4", code := KeccakLanes.digests4 },
-    { path := "sha3_keccak_lanes::digests8", code := KeccakLanes.digests8 },
-    { path := "sha256::sha256_compress_blocks_shaext", code := Sha256Shaext.compress },
-    { path := "sha256x8::compress", needs := { stack := true }, code := Sha256x8.prog }]
+    { path := "sha256::sha256_compress_blocks_shaext", code := Sha256Shaext.compress }]
 
 def routines : List Routine := functions ++ blocks
 

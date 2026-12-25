@@ -984,52 +984,6 @@ secret names a zeroing test, or says why it has none.
 - **Zeroing** none: a signer or verifier borrows its key and holds only the message's public
   hash; the key pair's row wipes the key
 
-### SLH-DSA signing
-
-- **Exports** `slh_dsa::{KeyPair, ParameterSet, Signature, SlhDsaSha2_128s, SlhDsaSha2_128f,
-  SlhDsaSha2_192s, SlhDsaSha2_192f, SlhDsaSha2_256s, SlhDsaSha2_256f, SlhDsaShake128s,
-  SlhDsaShake128f, SlhDsaShake192s, SlhDsaShake192f, SlhDsaShake256s, SlhDsaShake256f}`
-- **Vectors** ACVP: `mid::slhdsa::acvp_key_gen`, `mid::slhdsa::acvp_sig_gen`; RFC 9909's
-  examples: `unit::high::signature::slh_dsa_rfc9909`
-- **Fuzz target** `fuzz::keys`, against RustCrypto's, which signs with each key it loads, and in
-  the f sets with seeds, contexts, and messages it writes, but in a replay only with the first
-  of each set and arm
-- **Differential test** `crosschecks_pq::slh_dsa_sha2_128s::sign_verify`,
-  `crosschecks_pq::slh_dsa_sha2_128f::sign_verify`,
-  `crosschecks_pq::slh_dsa_sha2_192s::sign_verify`,
-  `crosschecks_pq::slh_dsa_sha2_192f::sign_verify`,
-  `crosschecks_pq::slh_dsa_sha2_256s::sign_verify`,
-  `crosschecks_pq::slh_dsa_sha2_256f::sign_verify`,
-  `crosschecks_pq::slh_dsa_shake_128s::sign_verify`,
-  `crosschecks_pq::slh_dsa_shake_128f::sign_verify`,
-  `crosschecks_pq::slh_dsa_shake_192s::sign_verify`,
-  `crosschecks_pq::slh_dsa_shake_192f::sign_verify`,
-  `crosschecks_pq::slh_dsa_shake_256s::sign_verify`,
-  `crosschecks_pq::slh_dsa_shake_256f::sign_verify`, against RustCrypto's and fips205's, in
-  release builds only
-- **Independent oracle** RustCrypto's `slh-dsa` and `fips205`
-- **Constant time** ctgrind: SK.seed and SK.prf, from `mid::slhdsa::from_seeds` and
-  `mid::slhdsa::from_secret_key`, and every value derived from them;
-  `unit::high::signature::slh_dsa_context` exercises the public API with empty and non-empty
-  contexts; the debug build checks only the 128f sets; BINSEC of loading an SLH-DSA-SHA2-128f
-  key and signing through the hypertree's first layer, as BINSEC cannot finish all 22 in a
-  scheduled run's time: `mid::slhdsa::ct_binsec_slhdsa`; SDE:
-  `low::x86_64::sha3_keccak4x_avx2::test::ct_sde_keccak4x_vl`, the AVX-512 VL four-way
-  Keccak that hashes SK.seed, and `low::x86_64::sha3_keccak8_f1600::test::ct_sde_keccak8x`, the
-  eight-way hash that does the same; qemu on loongarch64: `mid::slhdsa::ct_qemu_slhdsa`
-- **Zeroing** `zeroing::slh_dsa`, and inside rind::KeyPair: `zeroing::key_pair`
-
-### SLH-DSA verification
-
-- **Exports** `slh_dsa::PublicKey`
-- **Vectors** ACVP: `mid::slhdsa::acvp_sig_ver`, through the public API for the external
-  interface
-- **Fuzz target** `fuzz::verify`, against RustCrypto's, `fuzz::keys`
-- **Differential test** the same tests, both ways
-- **Independent oracle** RustCrypto's `slh-dsa` and `fips205`
-- **Constant time**
-- **Zeroing**
-
 ### RSA-OAEP
 
 - **Exports** `rsa::{Ciphertext, DecryptingKey, EncryptingKey, OaepAlgorithm, Plaintext,
@@ -1393,11 +1347,7 @@ a root workspace member outside `fuzz/`, so it shares the vetted
 
 Saved crashes reproduce from the input and the checkout's vectors.
 ML-KEM keys come from `DecapsulationKey::from_seed` and encapsulations
-from `kem::Message`. RSA-PSS signs with an empty salt. SLH-DSA fuzzes
-verification across all twelve parameter sets by selecting ACVP cases
-and mutating the key, message, context or signature. The line-mode suite
-checks SLH-DSA key generation and signing, which can take minutes per case
-in Lean. For ECDSA, hedged ML-DSA, X-Wing encapsulation, and `RandomizedNonceKey`,
+from `kem::Message`. RSA-PSS signs with an empty salt. For ECDSA, hedged ML-DSA, X-Wing encapsulation, and `RandomizedNonceKey`,
 which take no caller randomness, the spec signs, encapsulates, or seals
 with input bytes and rind must verify, decapsulate, or open the result. The
 line-mode vector driver still checks rind's own randomized outputs.

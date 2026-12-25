@@ -123,6 +123,11 @@ with tempfile.TemporaryDirectory() as tmp:
         f"{root}/Aarch64Listing.lean: the code of key changed\n{root}/X86_64Listing.lean: the code of pair changed\n"
     assert stale() == f"{root}/X86_64Listing.lean: the code of pair changed\n"
 
+    # A tag in memory, compared as a word and as a quadword.
+    stale(x86_64=X86.replace("83f8037702eb00c3", "833f0348837b0804c3"))
+    assert "body := [.cmpd .rdi 0 3, .cmpd .rbx 8 4 true, .ret] }" in (root / "X86_64Listing.lean").read_text()
+    stale()
+
     # Sizes, kinds, and drops with no certificate or the other way round, which no listing has.
     for old, new, name in (("drop key 32", "drop key 40", "key"), ("drop key 32 whole", "drop key 32 block", "key"),
                            ("variant pair a 32", "variant pair a 24", "pair"),
@@ -140,6 +145,7 @@ with tempfile.TemporaryDirectory() as tmp:
                                         ("83f803", "488d7bf883f803", "drop_pair", 0, "leaq -0x8(%rbx), %rdi"),
                                         ("83f803", "4883c3f883f803", "drop_pair", 0, "addq $-0x8, %rbx"),
                                         ("83f803", "83f8ff", "drop_pair", 0, "cmpl $-0x1, %eax"),
+                                        ("83f803", "833fff", "drop_pair", 0, "cmpl $-0x1, (%rdi)"),
                                         ("function wipe\ntext c70700000000", "function wipe\ntext c707000000000fa2", "wipe", 6, "cpuid")):
         assert old in X86
         for action in ("check", "write"):

@@ -763,8 +763,9 @@ def peepholes():
 def built_routines(out):
     """Each s2n-bignum routine whose code in rind's release build the check
     compares: not one LLVM may inline, whose inlined copies no symbol marks,
-    nor one `admin/prove` marks absent, which nothing in the library calls
-    since it is never inlined."""
+    nor one `admin/prove` marks absent, which nothing in the Linux library
+    calls since it is never inlined. `admin/apple-bytes` compares one only
+    Apple's build holds."""
     for arch, path, source, inline in routines():
         if not inline and not os.path.exists(os.path.join(out, arch, os.path.basename(source) + ".absent")):
             yield arch, path, source
@@ -776,12 +777,12 @@ def inventory(out):
     under `low::<arch>` where that differs from the function."""
     cells = {}
     for arch, path, source, inline in routines():
-        if not inline and os.path.exists(os.path.join(out, arch, os.path.basename(source) + ".absent")):
-            continue
         theorem = safe_theorem(arch, source, proven(arch, source))
         cell = f"`{os.path.basename(source)}`: " + (f"`{theorem}`" if theorem else "none")
         if inline:
             cell += "; inlinable, so unchecked"
+        elif os.path.exists(os.path.join(out, arch, os.path.basename(source) + ".absent")):
+            cell += "; not in the Linux build"
         module, fn = path.split("::")[-2:]
         # A checking wrapper's routine, by the wrapper's name.
         fn = fn.removesuffix("_unchecked")

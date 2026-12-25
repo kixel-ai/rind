@@ -176,13 +176,6 @@ mldsa_params_items() {
 check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
-# SLH-DSA's `Params` trait and impls, which `Rind/X86_64/SlhDsaApi.lean`'s
-# `Consts` and `IsBytes` describe, since Aeneas cannot translate the impls.
-slhdsa_params_items() {
-    items rind/src/mid/slhdsa.rs 'pub trait Params:' 'macro_rules! params {' 'params! {'
-    items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
-}
-check_quote X86_64/SlhDsaApi slhdsa_params_items
 check_quote Aarch64/Aes/FunsExternal items rind/src/low/aarch64/aes_gcm.rs 'fn in_low_half('
 check_quote Aarch64/Rsa/FunsExternal items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
 check_quote Aarch64/Kdf/VgExternal items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'

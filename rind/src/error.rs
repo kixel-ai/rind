@@ -78,7 +78,7 @@ pub(crate) enum KeyFormatError {
     UnsupportedCurve,
     X25519CannotSign,
     /// A key of an algorithm that the Cargo feature it names builds in.
-    #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
+    #[cfg(not(feature = "ml-dsa"))]
     FeatureDisabled(&'static str),
 }
 
@@ -148,7 +148,7 @@ impl core::fmt::Display for KeyRejected {
                 write!(f, "an EC key on a curve rind does not support")
             }
             KeyFormatError::X25519CannotSign => write!(f, "an X25519 key, which cannot sign"),
-            #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
+            #[cfg(not(feature = "ml-dsa"))]
             KeyFormatError::FeatureDisabled(feature) => {
                 write!(
                     f,
