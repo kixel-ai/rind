@@ -26,7 +26,8 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ add an end-to-en
   - Test the same pattern against the unfixed `copyrow` axiom from [kixel-ai/rind#2552](https://github.com/kixel-ai/rind/issues/2552) to confirm Lean rejects instantiation.
   - Measure ergonomics, proof churn, build time, and compatibility with `kernel-replay` / `nanoda` / `con-leche`, and write a crisp go/no-go recommendation.
 - **Spike 2 — Sail-native aarch64 Keccak (`docs/sail-keccak-spike.md`):**
-  - Prototype proving `sha3_keccak_f1600` (or `sha3_keccak_f1600_alt`) directly over `ArmPilot`'s Arm Sail model so `aarch64 sha3` drops its HOL Light axiom entirely.
+  - Waits: `ArmPilot` is not audited (maintainer, 2026-12-24, [rind#2689](https://github.com/kixel-ai/rind/issues/2689)), so moving Keccak onto it would cost `aarch64 sha3` its `✓` until `ArmPilot` is [proven against an audited Arm model](/quest/m1/foundations/armpilot-discharge-vg.md).
+  - Prototype proving `sha3_keccak_f1600` (or `sha3_keccak_f1600_alt`) directly over `ArmPilot` so `aarch64 sha3` drops its HOL Light axiom entirely.
   - Measure proof LOC, wall-clock replay time, peak RSS, and `bv_decide` certificate count, and write a crisp go/no-go recommendation comparing Sail-native proof vs. keeping locally replayed + human-reviewed HOL Light axioms.
 
 ## Role

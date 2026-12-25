@@ -8,7 +8,7 @@ Every AArch64 instruction form executed by Rind's VG and `RindIsa` assembly rout
 
 **Done**
 
-Every form in the AArch64 inventory refines Arm's Sail model, and every
+Every form in the AArch64 inventory refines `ArmPilot`, and every
 registered routine lifts from its loaded words to the machine's own
 word-by-word runs through RET, or for an inline block to its end. Git history holds the slices.
 [`proofs/README.md`](/proofs/README.md) describes the lifts:
@@ -82,9 +82,25 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 No published aarch64 theorem names an older model any more. Of our machine
 models, the published theorems now name only four `ArmPilot` modules: the decoder
 and instructions generated from Sail, and the hand-written `EL0` and `Step`,
-through the calling rules they rest on.
-https://github.com/kixel-ai/rind/issues/2689 is to prove them equal to Arm's
-specification.
+through the calling rules they rest on. That includes `compare`, `mldsa` and
+`mixadd`, whose proofs
+[stay in Lean](https://github.com/kixel-ai/rind/issues/2689#issuecomment-8045514896).
+
+Nothing counts from Sail until the first three hold (maintainer, 2026-12-24,
+[rind#2689](https://github.com/kixel-ai/rind/issues/2689), whose
+[trial](https://github.com/kixel-ai/rind/issues/2689#issuecomment-8042110151) has the
+relation, the method and the cost per class of form).
+
+1. Write a small library of Rind's own for Sail's Lean output to run on, which the
+   maintainer reads and signs. Never lean-sail: it has no licence, and it silently
+   turns negative integers into 0, which makes `smull`, `smlal`, `smlsl` and `sshr` wrong.
+2. Prove `ArmPilot` equal to Sail's output on that library, for every form in the
+   inventory.
+3. Account for the edits `admin/import-sail`'s `prepare` makes to Sail's files before
+   that output.
+4. Update the compiled foundation classifier in `admin/lean_dependencies.py`.
+
+The existing marks stay until then.
 
 Only `vgpbkdf2`'s rule is not yet over release words, and no published theorem rests
 on it.
@@ -96,7 +112,7 @@ RindIsa's tables.
 ### Design: a rule over release words
 
 A call's trusted statement names the Rust computation, its `CallDesc`, the
-release build's words as data, and Arm's Sail machine. RindIsa programs, the
+release build's words as data, and `ArmPilot`'s machine. RindIsa programs, the
 encoder, `RindRelated`, `SailRun` and VG's contracts stay in the proofs.
 
 - `ArmPilot/Step.lean` holds `step`. It is part of the ISA model, so it stays
@@ -134,10 +150,8 @@ Kernel-checked:
   carries leakage to the words, which `checkCalls` requires of each call.
 
 A `✓` also requires spec grounding from
-[vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md),
-sign-off from [signed foundations](/CONTRIBUTING.md#signed-foundations), and
-`ArmPilot.EL0` and `Generated.{Decode,Execute}` proven equal to Sail's own Lean
-output (https://github.com/kixel-ai/rind/issues/2689). Sail leakage claims feed the separate constant-time badge in
+[vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and
+sign-off from [signed foundations](/CONTRIBUTING.md#signed-foundations). Sail leakage claims feed the separate constant-time badge in
 [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md).
 
 ## Related
