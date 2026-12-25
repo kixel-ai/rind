@@ -6,6 +6,9 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import git_env
+
+git_env.clear()
 ROOT = Path(__file__).resolve().parents[1]
 # Through bash from PATH, since Windows runs no shebang and looks in System32,
 # which may hold WSL's bash, first.

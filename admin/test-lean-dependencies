@@ -14,6 +14,7 @@ import sys
 import tempfile
 from unittest.mock import patch
 
+import git_env
 import lean_dependencies
 import lean_foundations
 from lean_dependencies import (
@@ -54,6 +55,8 @@ from lean_foundations import (
     unaudited_reason,
     unsigned,
 )
+
+git_env.clear()
 
 
 # Keep this check before the replay fixtures and before admin/prove starts the
