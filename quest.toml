@@ -168,6 +168,7 @@ inputs = [
   "admin/upstream-licenses.toml",
   "admin/import-*",
   "admin/sail-snapshot",
+  "proofs/sail-trial/sail.nix",
   "admin/prove-bytes",
   "admin/sync-acvp",
   "Cargo.toml",

@@ -1,5 +1,6 @@
 module
 public import Rind.Aarch64.Sail
+public import Trial.EndToEnd
 
 /-!
 # Word-by-word Sail runs
@@ -9,7 +10,9 @@ through a call is only a matching-execution witness. Read without veneers
 (`Image.direct`), a BL lands on its encoded target and every step executes
 the word fetched at the current PC. Such an execution is the machine's own
 run (`Image.run`), a function of the start and the loaded words, so the
-lifted claims hold for the run every caller observes.
+lifted claims hold for the run every caller observes. Where that run also stays
+in the memory its process may use (`Confined`), it is one on Sail's own output
+of Arm's model (`Confined.onSail`).
 -/
 
 @[expose] public section
@@ -21,6 +24,8 @@ each BL's encoded target to be the callee's symbol. -/
 def Image.direct (im : Image) : Image := { im with veneerAt := fun _ => none }
 
 variable {im : Image} {a b c z : Machine} {pcs : List Addr}
+
+theorem Admits.direct {s : State} (h : Admits im s) : Admits im.direct s := ⟨h.syms, h.loads, h.stores⟩
 
 theorem Image.run_append {m n : Nat} {xs ys : List Addr}
     (first : im.run m a = some (xs, b)) (rest : im.run n b = some (ys, c)) :
@@ -61,6 +66,67 @@ theorem Image.Runs.sail (h : im.Runs a pcs z) : SailExec im a pcs z := by
     obtain ⟨⟨rfl, rfl⟩, rfl⟩ := Prod.mk.inj eq
     exact .seq (xs := [a.pc]) (.word fetch ok) (ih run)
 
+/-- Where a run may go does not matter to what it does. -/
+theorem Confined.exec {im : Image} (h : Confined im a pcs z) : SailExec im a pcs z := by
+  induction h with
+  | nil => exact .nil _
+  | word fetch ok => exact .word fetch ok
+  | bl fetch enc ok => exact .bl fetch enc ok
+  | seq _ _ left right => exact .seq left right
+
+/-- With no veneer, a call's target is its callee, so this is also a run where veneers are allowed. -/
+theorem Confined.indirect (h : Confined im.direct a pcs z) : Confined im a pcs z := by
+  induction h with
+  | nil => exact .nil _
+  | word fetch ok stays | bl fetch _ ok stays => exact .word fetch ok stays
+  | seq _ _ left right => exact .seq left right
+
+theorem step_same : Trial.step = step execute := by
+  funext w m
+  simp only [Trial.step, step]
+  rcases dispatch w with _ | f <;> [rfl; (cases f <;> rfl)]
+
+theorem runs_same (n : Nat) (a : Machine) : Trial.runs im.fetch n a = im.run n a := by
+  induction n generalizing a with
+  | zero => rfl
+  | succ n ih => simp only [Trial.runs, Image.run, step_same, ih]
+
+theorem stays_append {loads stores : Addr → Prop} {m n : Nat} {xs : List Addr} (first : im.run m a = some (xs, b))
+    (left : Trial.StaysFor loads stores im.fetch m a) (right : Trial.StaysFor loads stores im.fetch n b) :
+    Trial.StaysFor loads stores im.fetch (m + n) a := by
+  induction m generalizing a xs with
+  | zero =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj first).symm
+    simpa using right
+  | succ m ih =>
+    simp only [Image.run, Option.bind_eq_some_iff, Option.map_eq_some_iff] at first
+    obtain ⟨w, fetch, d, ok, ⟨ws, e⟩, run, eq⟩ := first
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj eq.symm
+    rw [Nat.add_right_comm]
+    intro v c fetch' ok'
+    obtain rfl := Option.some.inj (fetch.symm.trans fetch')
+    obtain rfl := Option.some.inj (ok.symm.trans (congrFun (congrFun step_same w) a ▸ ok'))
+    have here := left w d fetch ok'
+    exact ⟨here.1, ih run here.2⟩
+
+/-- A run is one on Sail's output if it stays in the memory its process may use. -/
+theorem SailExec.onSail (h : SailExec im.direct a pcs z) (stays : Trial.StaysFor im.loads im.stores im.fetch pcs.length a) :
+    im.OnSail a pcs z :=
+  Trial.onSail ((runs_same _ a).trans h.run) stays
+
+theorem Confined.onSail (h : Confined im.direct a pcs z) : im.OnSail a pcs z := by
+  refine h.exec.onSail ?_
+  induction h with
+  | nil => trivial
+  | word fetch ok stays | bl fetch _ ok stays =>
+    intro v c fetch' ok'
+    obtain rfl := Option.some.inj (fetch.symm.trans fetch')
+    obtain rfl := Option.some.inj (ok.symm.trans (congrFun (congrFun step_same _) _ ▸ ok'))
+    exact ⟨stays, trivial⟩
+  | seq left _ ih ih' =>
+    rw [List.length_append]
+    exact stays_append left.exec.run ih ih'
+
 /-- Executions from `a` and `b` with the same fetched PCs and appended data
 addresses, each through RET to its own link with its own postcondition. -/
 def Paired (exec : Machine → List Addr → Machine → Prop) (a b : Machine)
@@ -73,20 +139,20 @@ theorem Paired.mono {E F : Machine → List Addr → Machine → Prop} {P Q : St
   obtain ⟨pcs, data, x, y, v, w, e, e', rest⟩ := h
   exact ⟨pcs, data, x, y, v, w, f e, f e', rest⟩
 
-/-- Through a veneer-free image, paired Sail executions are the machines' own runs. -/
-theorem Paired.direct {P Q : State → Prop} (h : Paired (SailExec im.direct) a b P Q) :
-    Paired im.Runs a b P Q :=
-  h.mono SailExec.run
+/-- Through a veneer-free image, paired executions are the machines' own runs. -/
+theorem Paired.direct {P Q : State → Prop} (h : Paired (Confined im.direct) a b P Q) :
+    Paired im.OnSail a b P Q :=
+  h.mono Confined.onSail
 
 /-- Two fixed-trace input contracts share one decoder through the outer RET. -/
 theorem ThroughRet.paired {code : Prog isa} {s s' : State} {t : List Leak}
     (lift : ThroughRet im code a.pc)
     (pc : b.pc = a.pc) (rel : RindRelated s a) (rel' : RindRelated s' b)
-    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols)
+    (sym : Admits im s) (sym' : Admits im s')
     (P Q : State → Prop)
     (left : ∀ u, ∃ v, Exec isa code (feed s u) t v ∧ v.vg.gpr .x30 = s.vg.gpr .x30 ∧ P v)
     (right : ∀ u, ∃ w, Exec isa code (feed s' u) t w ∧ w.vg.gpr .x30 = s'.vg.gpr .x30 ∧ Q w) :
-    Paired (SailExec im) a b P Q := by
+    Paired (Confined im) a b P Q := by
   obtain ⟨_, unique, go⟩ := lift
   obtain ⟨_, _, _, _, path, rv, lr, post, obs, log⟩ := go t P rel sym rfl left
   obtain ⟨_, _, _, _, path', relW, lr', post', obs', log'⟩ := go t Q rel' sym' pc right

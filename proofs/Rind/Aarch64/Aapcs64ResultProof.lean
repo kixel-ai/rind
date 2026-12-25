@@ -48,23 +48,17 @@ variable {rust : Aeneas.Std.Result α} {code : Code} {value : β → ρ → α} 
   {ok : Copied d copies = true}
 
 /-- No rule over these calls is vacuous. -/
-theorem CallDesc.possible_with : Possible (d.callWith rust code value copies link ok) := by
-  obtain ⟨s, entry⟩ := entry_satisfiable d link
-  let t : Running := ⟨s.image, { s.cpu with x := copying copies s.cpu.x }⟩
-  have keep {r : Fin 31} (h : r ∈ d.args.map (·.1)) : t.cpu.x r = s.cpu.x r := copying_arg ok h _
-  have outs : d.outputs t.cpu = d.outputs s.cpu := writable_congr fun a ha => keep (List.mem_map_of_mem ha)
-  have ins : d.inputs t = d.inputs s := congrArg (· ++ _) (shared_congr fun a ha => keep (List.mem_map_of_mem ha))
-  have own : d.owned t.cpu = d.owned s.cpu := congrArg (_ :: ·) outs
-  have entry' : Entry d code t := {
-    loaded := entry.loaded
-    align := entry.align
-    args a ha := (keep (List.mem_map_of_mem ha)).symm ▸ entry.args a ha
-    statics := entry.statics
-    owned := own ▸ entry.owned
-    inputs := by rw [ins, own]; exact entry.inputs
-    room := entry.room
-    whole := by rw [ins, outs]; exact entry.whole }
-  refine ⟨⟨t, ⟨entry', fun c hc => copying_copy ok hc _⟩, entry'.loaded⟩, fun a u _ _ => ?_⟩
+theorem CallDesc.possible_with (links : Links code (d.args.map (·.1) ++ copies.map (·.1)) = true := by rfl) :
+    Possible (d.callWith rust code value copies link ok) := by
+  obtain ⟨s, entry, low, pc⟩ := entry_satisfiable d link
+  have keep {r : Fin 31} (h : r ∈ d.args.map (·.1)) : linking code (copying copies s.cpu.x) r = s.cpu.x r :=
+    (linking_arg links (List.mem_append_left _ h) _).trans (copying_arg ok h _)
+  refine ⟨⟨_, ⟨entry.regs fun _ => keep, fun c hc => ?_⟩,
+    linking_represented (pc ▸ entry.loaded) pc low (Linkable.small link)⟩, fun a u _ _ => ?_⟩
+  · change linking code _ c.1 = linking code _ c.2
+    rw [linking_arg links (List.mem_append_right _ (List.mem_map_of_mem hc)),
+      linking_arg links (List.mem_append_left _ (Copied.arg ok hc))]
+    exact copying_copy ok hc _
   obtain ⟨b, h⟩ := d.onto u.cpu.mem fun r => a.cpu.x r
   exact ⟨_, b, h, rfl⟩
 

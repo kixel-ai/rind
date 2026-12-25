@@ -28,6 +28,8 @@ def linked (objects : List (String × Object)) (statics : String → Addr := fun
   symbols := symbol objects statics
   fetch q := (objects[q.toNat / 32768]?).bind fun x =>
     (site x.2 (q.toNat % 32768 / 4)).map (resolve (symbol objects statics) q)
+  loads _ := True
+  stores _ := True
   veneerAt _ := none
   ip0 _ := 0
   ip1 _ := 0
@@ -87,6 +89,13 @@ theorem linked_fetch (ok : Fits objects statics) (at' : objects[k]? = some x) {i
   rw [nat, show (32768 * k + 4 * i) / 32768 = k by omega, at', Option.bind_some]
   rw [show (32768 * k + 4 * i) % 32768 / 4 = i by omega, h, Option.map_some]
 
+/-- Its code is in the first 32 MiB. -/
+theorem linked_low (ok : Fits objects statics) (p : Addr) (w : BitVec 32) (h : (linked objects statics).fetch p = some w) :
+    p.toNat < 2 ^ 55 := by
+  obtain ⟨x, at', _⟩ := Option.bind_eq_some_iff.mp h
+  have := index_lt ok at'
+  omega
+
 theorem linked_code (ok : Fits objects statics) (at' : objects[k]? = some x) :
     LinkedCode (linked objects statics) x.2 (loadAddr k) where
   plain i w h := linked_fetch ok at' h
@@ -134,8 +143,9 @@ def tables : String → Addr := symbol [("", ⟨none⟩)] fun _ => 1024
 
 /-- A machine at an object linked alone, in any state with its symbols. -/
 theorem linked_alone {c : Object} (ok : fits [("", c)]) (s : State) (syms : s.vg.syms = tables) :
-    ∃ im a, LoadedCode im c a.pc ∧ RindRelated s a ∧ s.vg.syms = im.symbols :=
-  ⟨linked [("", c)], machineAt 0 s, (linked_code (k := 0) (fits_all ok) rfl).toLoadedCode, machineAt_related 0 s, syms⟩
+    ∃ im a, LoadedCode im c a.pc ∧ RindRelated s a ∧ Admits im s :=
+  ⟨linked [("", c)], machineAt 0 s, (linked_code (k := 0) (fits_all ok) rfl).toLoadedCode, machineAt_related 0 s,
+    syms, fun _ _ => trivial, fun _ _ => trivial⟩
 
 /-- Ordered ranges that do not wrap are apart, either way round. -/
 theorem ordered {r₁ r₂ : Region} (h : r₁.base.toNat + r₁.len ≤ r₂.base.toNat)

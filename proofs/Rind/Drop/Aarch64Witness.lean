@@ -39,6 +39,8 @@ def word (q : Addr) : Nat × Option Rind.AArch64.Reloc → BitVec 32
 
 def image : Image where
   symbols := symbol
+  loads _ := True
+  stores _ := True
   fetch q := (objects[q.toNat / 4096]?).bind fun x => (site x.2 (q.toNat % 4096 / 4)).map (word q)
   veneerAt _ := none
   ip0 _ := 0

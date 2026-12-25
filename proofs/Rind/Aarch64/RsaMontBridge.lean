@@ -38,7 +38,7 @@ theorem product {z x y m : Slice U64} {n0 : U64} {d : CallDesc (Slice U64)} {rus
       (wordsNat x.val * wordsNat y.val ≤ 2 ^ (64 * m.length) * wordsNat m.val →
         wordsNat r.val = holInverseMod (wordsNat m.val) (2 ^ (64 * m.length)) * (wordsNat x.val * wordsNat y.val) %
           wordsNat m.val) ⦄ := by
-  refine sound _ fun s ⟨loaded, ⟨regs, apart, shared⟩, align, _, _, below⟩ => ?_
+  refine sound _ fun s ⟨loaded, ⟨⟨regs, apart, shared⟩, align, _, _, below⟩, loads, stores⟩ => ?_
   have size {xs : Slice U64} (h : xs.length = m.length) : (bytes xs).length = 8 * m.length := by
     rw [slice_length, ← h]; simp
   let gpr : Reg → Addr := (s.cpu.x ·.index)
@@ -99,7 +99,12 @@ theorem product {z x y m : Slice U64} {n0 : U64} {d : CallDesc (Slice U64)} {rus
         change (val (words s.cpu.mem (gpr .x3)) k * (Mem.read s.cpu.mem (gpr .x4) 8).toNat + 1) % 2 ^ 64 = 0
         rw [held mm rfl, low]
         exact inverse }
-  obtain ⟨t, run, kept, out⟩ := bn_mul_mont_sail.1 s _ _ loaded pre
+  have admits : Admits s.image (seen s (refs d.args gpr) (d.owned gpr s.cpu.sp)) :=
+    ⟨rfl, fun p ⟨r, mem, at'⟩ => loads p ⟨r, by
+      rcases List.mem_append.mp mem with h | h
+      · exact List.mem_append_left _ (List.mem_append_left _ h)
+      · exact List.mem_append_right _ h, at'⟩, stores⟩
+  obtain ⟨t, run, kept, out⟩ := bn_mul_mont_sail.1 s _ _ loaded admits pre
   rw [e] at kept out
   refine ⟨[], ⟨s.image, t⟩, run, ?_, fun r hr => ?_⟩
   · change Preserves (fun x => InRegions (d.owned gpr s.cpu.sp) x 1) s.cpu t

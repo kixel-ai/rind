@@ -83,6 +83,21 @@ theorem kept {a b : State} {x y : Machine} (ra : Related a x) (rb : Related b y)
     · exact keep .v14 (by decide)
     · exact keep .v15 (by decide)
 
+/-- What a lift asks of a state follows from what its caller says of it. -/
+theorem Granted.valid {im : Image} {ts : List (String × List (BitVec 64))} {stack n : Nat} {a : State}
+    (h : Granted im ts stack a) (syms : a.syms = im.symbols) (aligned : a.sp.toNat % 16 = 0) (tabled : Tabled ts stack a)
+    (deep : 16 * n ≤ stack) (small : stack < 2 ^ 64) : Linked.Valid im (fun f ws => (f, ws) ∈ ts) a n where
+  symbols := syms
+  reads := h.reads
+  owned p hp := h.owned p (Linked.InRegions.sub hp fun r hr => by
+    rcases List.mem_append.mp hr with hr | hr
+    · exact ⟨r, List.mem_cons_of_mem _ hr, fun _ h => h⟩
+    · exact List.mem_singleton.mp hr ▸ ⟨_, List.mem_cons_self, below_sub deep small⟩)
+  constants f ws mem := h.constants (f, ws) mem
+  aligned := aligned
+  bound := by omega
+  immutable _ f _ _ mem := tabled.immutable deep small f mem
+
 /-- Loaded words meet a registered contract on Arm's machine. From every state it admits
 they run to the caller, with its postcondition, and states that agree on its public
 inputs fetch the same instructions and access the same addresses. -/
@@ -112,12 +127,12 @@ theorem vgRuns {name' : String} (src : rind.vg.Source AArch64.target Cosim.Progs
     (printed : Cosim.Progs.aarch64Routines.lookup name' = some code) {stack : Nat} (small : stack < 2 ^ 64)
     (ready : vgReady code stack) : VgRuns code stack src.contract.pre src.contract.post := by
   obtain rfl : src.code = code := Option.some.inj (src.printed.symm.trans printed)
-  intro s a loaded related syms aligned tabled pre
+  intro s a loaded related syms aligned tabled granted pre
   simp only [vgReady, Bool.and_eq_true, decide_eq_true_eq] at ready
   obtain ⟨⟨ok, deep⟩, dit⟩ := ready
   obtain ⟨_, _, go⟩ := (onSail src inputs ok loaded).1
   have valid : Linked.Valid s.image _ a src.code.aarch64Depth :=
-    ⟨syms, aligned, by omega, fun m f _ _ mem => tabled.immutable deep small f mem⟩
+    granted.valid syms aligned tabled deep small
   obtain ⟨_, pcs, _, z, b, runs, rb, link, saved, post, _, log, ⟨_, _, run⟩, _⟩ := go pre related valid rfl
   have dit : b.dit = _ := AArch64.Exec.dit dit run
   have frame := AArch64.Frame.below_mono (AArch64.Exec.frameSp run valid.bound) deep small

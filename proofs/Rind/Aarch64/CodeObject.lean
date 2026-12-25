@@ -16,36 +16,16 @@ the program they equal.
 open VG VG.AArch64 ArmPilot ArmPilot.Routine
 namespace rind.aarch64
 
-/-- An image as the model's lifts read it. It has no veneers. -/
-def Image.model (im : Image) : ArmPilot.Routine.Image where
-  symbols := im.symbols
-  fetch := im.fetch
+/-- The image of a process as the model's lifts read it. It has no veneers. -/
+def Running.model (s : Running) : ArmPilot.Routine.Image where
+  symbols := s.image.symbols
+  fetch := s.image.fetch
+  loads := s.loads
+  stores := s.stores
   veneerAt _ := none
   ip0 a := a.x 16
   ip1 a := a.x 17
   nzcv a := a.nzcv
-
-theorem Image.Runs.model {im : Image} {a z : Machine} {pcs : List (BitVec 64)} (h : im.Runs a pcs z) :
-    im.model.Runs a pcs z := by
-  induction pcs generalizing a with
-  | nil => obtain rfl : z = a := h; rfl
-  | cons pc pcs ih =>
-    obtain ⟨rfl, w, b, fetch, ok, rest⟩ := h
-    simp only [ArmPilot.Routine.Image.Runs, List.length_cons, ArmPilot.Routine.Image.run]
-    rw [show im.model.fetch a.pc = some w from fetch, Option.bind_some, ok, Option.bind_some,
-      show im.model.run pcs.length b = some (pcs, z) from ih rest]
-    rfl
-
-theorem Image.Runs.of_model {im : Image} {a z : Machine} {pcs : List (BitVec 64)} (h : im.model.Runs a pcs z) :
-    im.Runs a pcs z := by
-  induction pcs generalizing a with
-  | nil => exact (Prod.mk.inj (Option.some.inj h)).2.symm
-  | cons p pcs ih =>
-    simp only [ArmPilot.Routine.Image.Runs, List.length_cons, ArmPilot.Routine.Image.run, Option.bind_eq_some_iff,
-      Option.map_eq_some_iff] at h
-    obtain ⟨w, fetch, b, ok, ⟨xs, y⟩, run, eq⟩ := h
-    obtain ⟨⟨rfl, rfl⟩, rfl⟩ := Prod.mk.inj eq
-    exact ⟨rfl, w, b, fetch, ok, ih run⟩
 
 /-- A word before linking, with its relocation's type, symbol and addend. -/
 abbrev Emitted := Nat × Option (String × String × Nat)
@@ -229,8 +209,8 @@ theorem holds_call {ps : List Piece} {p : BitVec 64} (h : im.Holds ps p) {i w of
       rwa [BitVec.add_assoc, ← BitVec.ofNat_add, ← Nat.mul_add, Nat.add_sub_cancel' (by omega)] at rest
 
 /-- Code that an image holds is loaded as the model's lifts read it. -/
-theorem Image.Holds.linked {ps : List Piece} {p : BitVec 64} (h : im.Holds ps p) :
-    LinkedCode im.model (object ps) p where
+theorem Image.Holds.linked {s : Running} {ps : List Piece} {p : BitVec 64} (h : s.image.Holds ps p) :
+    LinkedCode s.model (object ps) p where
   plain i w at' := by
     rw [object_site, Option.map_eq_some_iff] at at'
     obtain ⟨⟨v, r⟩, at', eq⟩ := at'

@@ -305,8 +305,8 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** Sail 0.20.3's split Lean output aborts with `Invalid_argument("List.combine")` on the pilot. In single-file output, assigning the pair from `AddWithCarry` to local variables translates to a nested `let _ : Unit`, leaving both the result and flags undefined. The same loss affects the masks from `DecodeBitMasks`, the lane and saturation flag from `SignedSatQ`, CCMP’s flags, UMOV’s lane size and MOVI’s operation. Reproduce with `admin/sail-snapshot` by omitting `--lean-single-file` or the binding rewrites in `admin/import-sail`, respectively.
 - **Workaround:** generate a single file. Bind each pair with `let` at its sole assignment. Bind the CCMP flags outside the inner block. Bind the UMOV size and MOVI operation to the results of their matches. The original Sail sources stay pinned and unmodified.
-- **Reported:** [split output](https://github.com/rems-project/sail/pull/1754) and [tuple assignments](https://github.com/rems-project/sail/pull/1772).
-- **Goes when:** the pinned binary release includes each fix and the regenerated slice passes replay.
+- **Reported:** [split output](https://github.com/rems-project/sail/pull/1754) and [tuple assignments](https://github.com/rems-project/sail/pull/1772), the second merged but in no release. `proofs/sail-trial/sail.nix` builds that commit, prints Arm's model unedited, and [the trial](/proofs/sail-trial/README.md) proves the slice against it.
+- **Goes when:** the pinned binary release includes each fix and the regenerated slice passes replay. `sail.nix` goes with it.
 
 ### Aeneas cannot translate several kinds of Rust
 

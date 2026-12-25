@@ -11,7 +11,7 @@ VPAES key setup, the schedule core and both modes have fixed-trace runs for
 every input stream. Their emitted functions, and the one-block wrappers of
 `VpaesSail`, lift through RET under linker assumptions, including empty calls.
 When every BL encodes its callee's address (`LoadedCalls`), the `Direct`
-theorems state these lifts for the machines' own word-by-word runs.
+theorems state these lifts for runs on Sail's own output.
 -/
 
 @[expose] public section
@@ -87,8 +87,8 @@ theorem vpaesScheduleCoreSail {a b : Machine} {s' : State} {k' : Setup}
     (core : Loaded im scheduleCore a.pc) (helpers : ScheduleHelpers im) (pc : b.pc = a.pc)
     (h : ScheduleEntry s k) (h' : ScheduleEntry s' k') (pub : SchedulePublic s s')
     (rel : RindRelated s a) (rel' : RindRelated s' b)
-    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
-    Paired (SailExec im) a b (Done k) (Done k') := by
+    (sym : Admits im s) (sym' : Admits im s') :
+    Paired (Confined im) a b (Done k) (Done k') := by
   obtain ⟨t, _, run, _⟩ := vpaesScheduleCoreRun ⟨k, h⟩
   obtain ⟨t', _, run', _⟩ := vpaesScheduleCoreRun ⟨k', h'⟩
   obtain rfl := vpaesScheduleCoreConstantTime _ _ _ _ _ _ trivial trivial pub run run'
@@ -106,14 +106,14 @@ theorem LoadedCalls.schedule {c : Prog isa} {p : Addr} (h : LoadedCalls im c p)
   round := h.helperOf (reach _ (List.mem_of_getElem? (i := 4) rfl))
   mangle := h.helperOf (reach _ (List.mem_of_getElem? (i := 3) rfl))
 
-/-- When each BL encodes its callee's address, the paired calls are the
-machines' own word-by-word runs. -/
+/-- When each BL encodes its callee's address, the paired calls are runs on
+Sail's own output. -/
 theorem vpaesScheduleCoreDirect {a b : Machine} {s' : State} {k' : Setup}
     (loaded : LoadedCalls im scheduleCore a.pc) (pc : b.pc = a.pc) (h : ScheduleEntry s k) (h' : ScheduleEntry s' k')
     (pub : SchedulePublic s s') (rel : RindRelated s a) (rel' : RindRelated s' b)
-    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
-    Paired im.Runs a b (Done k) (Done k') :=
-  (vpaesScheduleCoreSail loaded.direct (loaded.schedule fun _ => id) pc h h' pub rel rel' sym sym').direct
+    (sym : Admits im s) (sym' : Admits im s') :
+    Paired im.OnSail a b (Done k) (Done k') :=
+  (vpaesScheduleCoreSail loaded.direct (loaded.schedule fun _ => id) pc h h' pub rel rel' sym.direct sym'.direct).direct
 
 end ScheduleCore
 
@@ -167,8 +167,8 @@ theorem vpaesSetKeySail {a b : Machine} {s s' : State} {alg : rind.vale.Algorith
     (pc : b.pc = a.pc) (pre : KeyPre alg kw s) (pre' : KeyPre alg kw' s')
     (pub : Agree [consts] ⟨7, false⟩ s s')
     (rel : RindRelated s a) (rel' : RindRelated s' b)
-    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
-    Paired (SailExec im) a b (rind.aarch64.dit.Kept s (KeyPost dec alg kw s))
+    (sym : Admits im s) (sym' : Admits im s') :
+    Paired (Confined im) a b (rind.aarch64.dit.Kept s (KeyPost dec alg kw s))
       (rind.aarch64.dit.Kept s' (KeyPost dec alg kw' s')) := by
   obtain ⟨_, _, run, _⟩ := setKey_run dec pre
   obtain ⟨_, _, run', _⟩ := setKey_run dec pre'
@@ -180,20 +180,20 @@ theorem vpaesSetKeySail {a b : Machine} {s s' : State} {alg : rind.vale.Algorith
     (rind.aarch64.dit.Kept.of (vpaesSetKeyInputs dec alg kw' pre' run') keeps)
 
 open Rind.AArch64.Vpaes _root_.rind.aarch64.vpaes rind.aarch64.taint in
-/-- When each BL encodes its callee's address, the paired calls are the
-machines' own word-by-word runs. -/
+/-- When each BL encodes its callee's address, the paired calls are runs on
+Sail's own output. -/
 theorem vpaesSetKeyDirect {a b : Machine} {s s' : State} {alg : rind.vale.Algorithm}
     {kw kw' : Words} (dec : Bool) (loaded : LoadedCalls im (setKey dec) a.pc)
     (pc : b.pc = a.pc) (pre : KeyPre alg kw s) (pre' : KeyPre alg kw' s')
     (pub : Agree [consts] ⟨7, false⟩ s s')
     (rel : RindRelated s a) (rel' : RindRelated s' b)
-    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
-    Paired im.Runs a b (rind.aarch64.dit.Kept s (KeyPost dec alg kw s))
+    (sym : Admits im s) (sym' : Admits im s') :
+    Paired im.OnSail a b (rind.aarch64.dit.Kept s (KeyPost dec alg kw s))
       (rind.aarch64.dit.Kept s' (KeyPost dec alg kw' s')) := by
   have calls : (setKey dec).calls = (helperName "schedule_core", scheduleCore) :: scheduleCore.calls := by
     cases dec <;> rfl
   exact (vpaesSetKeySail dec loaded.direct (loaded.helper (k := 0) (by rw [calls]; rfl))
-    (loaded.schedule fun _ h => by rw [calls]; exact .tail _ h) pc pre pre' pub rel rel' sym sym').direct
+    (loaded.schedule fun _ h => by rw [calls]; exact .tail _ h) pc pre pre' pub rel rel' sym.direct sym'.direct).direct
 
 section Modes
 open _root_.rind.aarch64.vpaes
@@ -269,31 +269,31 @@ theorem vpaesModeSail {a b : Machine} {s' : State} {l : _root_.rind.aarch64.vpae
     (helpers : ModeHelpers im l.mode) (pc : b.pc = a.pc)
     (pre : ModePre ⟨l, ks, s⟩) (pre' : ModePre ⟨l, ks', s'⟩)
     (rel : RindRelated s a) (rel' : RindRelated s' b)
-    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
-    Paired (SailExec im) a b (rind.aarch64.dit.Kept s (ModePost ⟨l, ks, s⟩))
+    (sym : Admits im s) (sym' : Admits im s') :
+    Paired (Confined im) a b (rind.aarch64.dit.Kept s (ModePost ⟨l, ks, s⟩))
       (rind.aarch64.dit.Kept s' (ModePost ⟨l, ks', s'⟩)) :=
   (modeThroughRet caller helpers).paired pc rel rel' sym sym' _ _
     (rind.aarch64.dit.Kept.of (vpaesModeInputs pre) (modeKeeps _))
     (rind.aarch64.dit.Kept.of (vpaesModeInputs pre') (modeKeeps _))
 
-/-- When each BL encodes its callee's address, the paired calls are the
-machines' own word-by-word runs. -/
+/-- When each BL encodes its callee's address, the paired calls are runs on
+Sail's own output. -/
 theorem vpaesModeDirect {a b : Machine} {s' : State} {l : _root_.rind.aarch64.vpaes.Layout}
     {ks ks' : List rind.vale.Quad32} (loaded : LoadedCalls im (modeCode l.mode) a.pc) (pc : b.pc = a.pc)
     (pre : ModePre ⟨l, ks, s⟩) (pre' : ModePre ⟨l, ks', s'⟩)
     (rel : RindRelated s a) (rel' : RindRelated s' b)
-    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
-    Paired im.Runs a b (rind.aarch64.dit.Kept s (ModePost ⟨l, ks, s⟩))
+    (sym : Admits im s) (sym' : Admits im s') :
+    Paired im.OnSail a b (rind.aarch64.dit.Kept s (ModePost ⟨l, ks, s⟩))
       (rind.aarch64.dit.Kept s' (ModePost ⟨l, ks', s'⟩)) :=
-  (vpaesModeSail loaded.direct loaded.mode pc pre pre' rel rel' sym sym').direct
+  (vpaesModeSail loaded.direct loaded.mode pc pre pre' rel rel' sym.direct sym'.direct).direct
 
 /-- Empty calls need no valid data, key or IV pointers. Only CTR uses the stack. -/
 theorem vpaesEmptySail {a b : Machine} {s' : State} (caller : Loaded im (modeCode m) a.pc)
     (helpers : ModeHelpers im m) (pc : b.pc = a.pc)
     (pre : EmptyPre m s) (pre' : EmptyPre m s') (sp : m = .ctr → s.vg.sp = s'.vg.sp)
     (rel : RindRelated s a) (rel' : RindRelated s' b)
-    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
-    Paired (SailExec im) a b (rind.aarch64.dit.Kept s (EmptyPost m s))
+    (sym : Admits im s) (sym' : Admits im s') :
+    Paired (Confined im) a b (rind.aarch64.dit.Kept s (EmptyPost m s))
       (rind.aarch64.dit.Kept s' (EmptyPost m s')) := by
   refine (modeThroughRet caller helpers).paired pc rel rel' sym sym' _ _
     (rind.aarch64.dit.Kept.of (vpaesEmptyInputs pre) (modeKeeps m)) ?_
@@ -304,15 +304,15 @@ theorem vpaesEmptySail {a b : Machine} {s' : State} (caller : Loaded im (modeCod
   rw [same]
   exact rind.aarch64.dit.Kept.of (vpaesEmptyInputs pre') (modeKeeps m)
 
-/-- When each BL encodes its callee's address, the paired calls are the
-machines' own word-by-word runs. -/
+/-- When each BL encodes its callee's address, the paired calls are runs on
+Sail's own output. -/
 theorem vpaesEmptyDirect {a b : Machine} {s' : State} (loaded : LoadedCalls im (modeCode m) a.pc) (pc : b.pc = a.pc)
     (pre : EmptyPre m s) (pre' : EmptyPre m s') (sp : m = .ctr → s.vg.sp = s'.vg.sp)
     (rel : RindRelated s a) (rel' : RindRelated s' b)
-    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
-    Paired im.Runs a b (rind.aarch64.dit.Kept s (EmptyPost m s))
+    (sym : Admits im s) (sym' : Admits im s') :
+    Paired im.OnSail a b (rind.aarch64.dit.Kept s (EmptyPost m s))
       (rind.aarch64.dit.Kept s' (EmptyPost m s')) :=
-  (vpaesEmptySail loaded.direct loaded.mode pc pre pre' sp rel rel' sym sym').direct
+  (vpaesEmptySail loaded.direct loaded.mode pc pre pre' sp rel rel' sym.direct sym'.direct).direct
 
 end Modes
 

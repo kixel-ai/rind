@@ -2388,6 +2388,14 @@ olean_audit_fixtures() {
             return 1
         fi
     done
+    # Only the files that hold proof metadata may pin an initializer.
+    echo 'init proofs/sail-trial/Trial/Sail.lean f' >"$dir/allowlist"
+    if LEAN_PATH=$dir lake env lean --run "$root/admin/olean-audit.lean" "$dir/allowlist" OleanAuditFixture.Pinned 2>"$dir/rejected" ||
+        ! grep -qF 'proofs/sail-trial/Trial/Sail.lean permits no initializer' "$dir/rejected"; then
+        cat "$dir/rejected" >&2
+        echo "admin/prove: the .olean audit let another file register an initializer" >&2
+        return 1
+    fi
 }
 
 # Replays the declarations of the modules the proofs build from this

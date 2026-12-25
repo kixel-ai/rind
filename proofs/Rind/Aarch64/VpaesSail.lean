@@ -81,8 +81,8 @@ theorem block_sail_ct {a b : ArmPilot.Machine} {u : S} {keys : List Quad32}
     (helpers : if dec then DecryptHelpers im else EncryptHelpers im) (pc : b.pc = a.pc)
     (pre : BlockPre dec alg ks s) (other : BlockPre dec alg keys u) (pub : Public s u)
     (rel : ArmPilot.RindRelated s a) (rel' : ArmPilot.RindRelated u b)
-    (sym : s.vg.syms = im.symbols) (sym' : u.vg.syms = im.symbols) :
-    Paired (SailExec im) a b (dit.Kept s (BlockPost dec alg ks s)) (dit.Kept u (BlockPost dec alg keys u)) := by
+    (sym : Admits im s) (sym' : Admits im u) :
+    Paired (Confined im) a b (dit.Kept s (BlockPost dec alg ks s)) (dit.Kept u (BlockPost dec alg keys u)) := by
   obtain ⟨t, _, run, _⟩ := block_run pre
   obtain ⟨v, _, run', _⟩ := block_run other
   obtain rfl := block_ct dec alg _ _ _ _ _ _ ⟨ks, pre⟩ ⟨keys, other⟩ pub run run'
@@ -90,15 +90,15 @@ theorem block_sail_ct {a b : ArmPilot.Machine} {u : S} {keys : List Quad32}
   exact (blockThroughRet caller helpers).paired pc rel rel' sym sym' _ _
     (dit.Kept.of (block_inputs pre run) keeps) (dit.Kept.of (block_inputs other run') keeps)
 
-/-- When both BLs encode their callees' addresses, the paired calls are the
-machines' own word-by-word runs. -/
+/-- When both BLs encode their callees' addresses, the paired calls are runs on
+Sail's own output. -/
 theorem block_direct {a b : ArmPilot.Machine} {u : S} {keys : List Quad32}
     (loaded : LoadedCalls im (blockCode dec) a.pc) (pc : b.pc = a.pc)
     (pre : BlockPre dec alg ks s) (other : BlockPre dec alg keys u) (pub : Public s u)
     (rel : ArmPilot.RindRelated s a) (rel' : ArmPilot.RindRelated u b)
-    (sym : s.vg.syms = im.symbols) (sym' : u.vg.syms = im.symbols) :
-    Paired im.Runs a b (dit.Kept s (BlockPost dec alg ks s)) (dit.Kept u (BlockPost dec alg keys u)) := by
-  refine (block_sail_ct loaded.direct ?_ pc pre other pub rel rel' sym sym').direct
+    (sym : Admits im s) (sym' : Admits im u) :
+    Paired im.OnSail a b (dit.Kept s (BlockPost dec alg ks s)) (dit.Kept u (BlockPost dec alg keys u)) := by
+  refine (block_sail_ct loaded.direct ?_ pc pre other pub rel rel' sym.direct sym'.direct).direct
   cases dec
   · exact ⟨loaded.helper (k := 0) rfl, loaded.helper (k := 1) rfl⟩
   · exact ⟨loaded.helper (k := 0) rfl, loaded.helper (k := 1) rfl⟩

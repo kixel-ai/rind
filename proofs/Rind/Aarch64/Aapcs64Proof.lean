@@ -122,6 +122,24 @@ theorem inputs_region : refs (d.model named).args (fun r => s.cpu.x r.index) ++
   refine congrArg (· ++ _) ((shared_region (fun i : Fin 31 => taint.regOf i) d.args _).trans (congrArg _ ?_))
   exact shared_congr fun a ha => congrArg s.cpu.x (named.index ha)
 
+/-- The process may use every region that the description lists. -/
+theorem Entry.admits {code : Code} (h : Entry d code s) : Admits s.model (describe d named s) where
+  syms := rfl
+  loads p hp := by
+    obtain ⟨r, mem, has⟩ := hp
+    have mem : r ∈ (d.owned s.cpu ++ d.inputs s).map Buffer.region := by
+      rw [List.map_append]
+      rcases List.mem_append.mp mem with mem | mem
+      · exact List.mem_append_right _ (inputs_region (named := named) ▸ mem)
+      · exact List.mem_append_left _ (owned_region (named := named) ▸ mem)
+    obtain ⟨b, held, rfl⟩ := List.mem_map.mp mem
+    exact h.loads b held p has
+  stores p hp := by
+    obtain ⟨r, mem, has⟩ := hp
+    have mem : r ∈ (d.owned s.cpu).map Buffer.region := owned_region (named := named) ▸ mem
+    obtain ⟨b, held, rfl⟩ := List.mem_map.mp mem
+    exact h.stores b held p has
+
 theorem Entry.model {code : Code} (h : Entry d code s) : model.Entry (d.model named) (describe d named s) where
   args a ha := by
     obtain ⟨a, mem, rfl⟩ := List.mem_map.mp ha
@@ -247,8 +265,8 @@ theorem sound_function {β : Type} {rust : Aeneas.Std.Result β} {entry : Runnin
   obtain ⟨t, u, run, frame, out⟩ := h _ start
   have loaded := entry.loaded.body.linked.toLoadedCode
   rw [words] at loaded
-  obtain ⟨pcs, x, path, rel, link, x18⟩ := run (im := s.image.model) loaded describe_related rfl
-  refine ⟨pcs, ⟨s.image, x⟩, ⟨.of_model path, ?_⟩, .of_model frame rel x18, fun r hr => out r (returned rel hr)⟩
+  obtain ⟨pcs, x, path, rel, link, x18⟩ := run (im := s.model) loaded describe_related entry.admits
+  refine ⟨pcs, { s with cpu := x }, ⟨path, ?_⟩, .of_model frame rel x18, fun r hr => out r (returned rel hr)⟩
   change x.pc = code.exit s.cpu
   rw [Code.exit, fn]
   exact link
@@ -270,8 +288,8 @@ theorem sound_block {β : Type} {rust : Aeneas.Std.Result β} {out : Running →
   obtain ⟨t, u, run, frame, out⟩ := h _ (entry.model (named := named))
   have loaded := entry.loaded.body.linked.toLoadedCode
   rw [words] at loaded
-  obtain ⟨pcs, x, path, rel, link, x18⟩ := run (im := s.image.model) loaded describe_related rfl
-  refine ⟨pcs, ⟨s.image, x⟩, ⟨.of_model path, ?_⟩, .of_model frame rel x18, fun r hr => out r (returned rel hr)⟩
+  obtain ⟨pcs, x, path, rel, link, x18⟩ := run (im := s.model) loaded describe_related entry.admits
+  refine ⟨pcs, { s with cpu := x }, ⟨path, ?_⟩, .of_model frame rel x18, fun r hr => out r (returned rel hr)⟩
   change x.pc = code.exit s.cpu
   rw [Code.exit, block]
   exact block_exit words link
@@ -319,8 +337,8 @@ theorem _root_.rind.abi.Sound.words (sound : Sound (d.call rust code link)) {c :
   have loaded := entry.loaded.body.linked.toLoadedCode
   rw [words] at loaded
   obtain ⟨-, u, ⟨-, ⟨pcs, path⟩, link⟩, keeps, out⟩ :=
-    h ⟨s.image.model, s.cpu⟩ ⟨loaded, (entry.model (named := named)).toHeld⟩
-  refine ⟨pcs, ⟨s.image, u.cpu⟩, ⟨.of_model path, ?_⟩, .of_preserves keeps clobbers vectors, fun r hr => out r ?_⟩
+    h ⟨s.model, s.cpu⟩ ⟨loaded, (entry.model (named := named)).toHeld, ⟨entry.admits.loads, entry.admits.stores⟩⟩
+  refine ⟨pcs, { s with cpu := u.cpu }, ⟨path, ?_⟩, .of_preserves keeps clobbers vectors, fun r hr => out r ?_⟩
   · change u.cpu.pc = code.exit s.cpu
     rw [Code.exit, fn]
     exact link
@@ -328,9 +346,9 @@ theorem _root_.rind.abi.Sound.words (sound : Sound (d.call rust code link)) {c :
 
 /-! ## Constant time -/
 
-/-- A state that a proof allows describes the machine. -/
+/-- A state that a proof allows describes the machine, whose process may use the memory it lists. -/
 def Described (Pre : S → Prop) (s : Running) : Prop :=
-  ∃ st, RindRelated st s.cpu ∧ st.vg.syms = s.image.symbols ∧ Pre st
+  ∃ st, RindRelated st s.cpu ∧ Admits s.model st ∧ Pre st
 
 /-- The machines hold the same values in these registers and in `sp`. -/
 def Public (rs : List (Fin 31)) (a b : Machine) : Prop := (∀ r ∈ rs, a.x r = b.x r) ∧ a.sp = b.sp
@@ -350,35 +368,35 @@ variable {Pre : S → Prop} {Pub : S → S → Prop} {PubM : Machine → Machine
 theorem constant_time (h : SailCT prog Pre Pub) (words : object code.body = ⟨function prog⟩)
     (pub : ∀ {s u a b}, RindRelated s a → RindRelated u b → s.vg.syms = u.vg.syms → PubM a b → Pub s u)
     (fn : code.inline = false := by rfl) : code.ConstantTime (Described Pre) PubM := by
-  rintro im a b loaded pc ⟨s, rel, sym, pre⟩ ⟨u, rel', sym', pre'⟩ same
+  rintro p b loaded pc ⟨s, rel, sym, pre⟩ ⟨u, rel', sym', pre'⟩ same
   have loaded := loaded.body.linked.toLoadedCode
   rw [words] at loaded
   obtain ⟨pcs, data, x, y, run, run', link, link', log, log'⟩ :=
-    h loaded pc pre pre' (pub rel rel' (sym.trans sym'.symm) same) rel rel' sym sym'
-  refine ⟨pcs, data, x, y, ⟨.of_model run, ?_⟩, ⟨.of_model run', ?_⟩, log, log'⟩ <;> rw [Code.exit, fn]
+    h loaded pc pre pre' (pub rel rel' (sym.syms.trans sym'.syms.symm) same) rel rel' sym sym'
+  refine ⟨pcs, data, x, y, ⟨run, ?_⟩, ⟨run', ?_⟩, log, log'⟩ <;> rw [Code.exit, fn]
   · exact link.trans (rel.gpr .x30).symm
   · exact link'.trans (rel'.gpr .x30).symm
 
 theorem block_constant_time (h : SailBlockCT prog Pre Pub) (words : object code.body = inlineObject prog)
     (pub : ∀ {s u a b}, RindRelated s a → RindRelated u b → s.vg.syms = u.vg.syms → PubM a b → Pub s u)
     (block : code.inline = true := by rfl) : code.ConstantTime (Described Pre) PubM := by
-  rintro im a b loaded pc ⟨s, rel, sym, pre⟩ ⟨u, rel', sym', pre'⟩ same
+  rintro p b loaded pc ⟨s, rel, sym, pre⟩ ⟨u, rel', sym', pre'⟩ same
   have loaded := loaded.body.linked.toLoadedCode
   rw [words] at loaded
   obtain ⟨pcs, data, x, y, run, run', link, link', log, log'⟩ :=
-    h loaded pc pre pre' (pub rel rel' (sym.trans sym'.symm) same) rel rel' sym sym'
-  refine ⟨pcs, data, x, y, ⟨.of_model run, ?_⟩, ⟨.of_model run', ?_⟩, log, log'⟩ <;> rw [Code.exit, block]
+    h loaded pc pre pre' (pub rel rel' (sym.syms.trans sym'.syms.symm) same) rel rel' sym sym'
+  refine ⟨pcs, data, x, y, ⟨run, ?_⟩, ⟨run', ?_⟩, log, log'⟩ <;> rw [Code.exit, block]
   · exact block_exit words link
   · exact pc ▸ block_exit words link'
 
 theorem words_constant_time {c : Object} {Pre : ArmPilot.Routine.Running → Prop} (h : MachineCT c Pre PubM)
     (words : object code.body = c) (fn : code.inline = false := by rfl) :
-    code.ConstantTime (fun s => Pre ⟨s.image.model, s.cpu⟩) PubM := by
-  intro im a b loaded pc pre pre' same
+    code.ConstantTime (fun s => Pre ⟨s.model, s.cpu⟩) PubM := by
+  intro s b loaded pc pre pre' same
   have loaded := loaded.body.linked.toLoadedCode
   rw [words] at loaded
   obtain ⟨pcs, data, x, y, run, run', link, link', log⟩ := h loaded pc pre pre' same
-  refine ⟨pcs, data, x, y, ⟨.of_model run, ?_⟩, ⟨.of_model run', ?_⟩, log⟩ <;> rw [Code.exit, fn]
+  refine ⟨pcs, data, x, y, ⟨run, ?_⟩, ⟨run', ?_⟩, log⟩ <;> rw [Code.exit, fn]
   · exact link
   · exact link'
 

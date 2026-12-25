@@ -845,6 +845,7 @@ end VG"""
             ("implemented_by proofs/Rind/A.lean f", "needs the kernel-checked theorem"),
             ("implemented_by proofs/verified-garbage/VerifiedGarbage/TCB/A.lean f", "needs the kernel-checked theorem"),
             ("init proofs/Rind/A.lean f", "only proof metadata"),
+            ("init proofs/sail-trial/Trial/Sail.lean f", "only proof metadata"),
             ("unsafe proofs/Rind/A.lean f", "permits no unsafe"),
             ("extern proofs/Rind/A.lean f", "want <implemented_by"),
             ("csimp proofs/Rind/A.lean f t", "only an implemented_by"),

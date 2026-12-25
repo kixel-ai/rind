@@ -69,6 +69,24 @@ globs = ["Rind.+"]
 # 256-word rows of P-256's generator table in the translation.
 leanOptions = { maxRecDepth = 1024 }
 
+# Sail's own Lean output of Arm's model, which every aarch64 calling rule reads,
+# and the proof that `ArmPilot` agrees with it. `sail-trial/TRUST.md` says what
+# a reader needs of it.
+[[lean_lib]]
+name = "Sail"
+srcDir = "sail-trial"
+
+[[lean_lib]]
+name = "Armv9"
+srcDir = "sail-trial"
+globs = ["Armv9.+"]
+moreLeanArgs = ["--tstack=400000"]
+
+[[lean_lib]]
+name = "Trial"
+srcDir = "sail-trial"
+globs = ["Trial.+"]
+
 # The specs, compiled, which `admin/spec-tests` runs against the vectors and
 # rind: `Rind.SpecTest.Server`.
 [[lean_exe]]

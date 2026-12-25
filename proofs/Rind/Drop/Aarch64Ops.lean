@@ -831,8 +831,13 @@ theorem zero_bytes {im : Image} {a : Machine} (load : LoadedCode im Zero.prog a.
   have gpr (r : AArch64.Reg) (h : r ∈ AArch64.preserved) : t.vg.gpr r = (stateOf im a).vg.gpr r := by
     simpa only [ite_eq_left h] using congrFun gpr r
   have link := gpr .x30 (by decide)
-  obtain ⟨pcs, z, path, rz, pc, -⟩ :=
-    sailRun (by decide +kernel) (by decide +kernel) (by decide +kernel) run link load rel rfl
+  -- What a run does is the same whatever memory its process may use.
+  let any : Image := { im with loads := fun _ => True, stores := fun _ => True }
+  have admits : Admits any (stateOf im a) := ⟨rfl, fun _ _ => trivial, fun _ _ => trivial⟩
+  obtain ⟨pcs, _, z, _, _, _, path, _, rz, _, rfl, _, pc, _⟩ :=
+    LoadedCode.confined (im := any) ⟨load.plain, load.address⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel)
+      run run link link rfl rel rel admits admits (P := (· = t)) (Q := (· = t)) rfl rfl
+  have path : im.Runs a pcs z := (runs_same (im := im) _ a).symm.trans ((runs_same (im := any) _ a).trans path.exec.run)
   refine ⟨pcs, z, path, ⟨pc, rz.sp.trans sp, fun r lo hi => ?_, fun r lo hi => ?_⟩, rz.mem.trans mem⟩
   · have x (q : AArch64.Reg) (h : q ∈ AArch64.preserved) (e : q.index = r) : z.x r = a.x r := by
       rw [← e]; exact (rz.gpr q).trans (gpr q h)

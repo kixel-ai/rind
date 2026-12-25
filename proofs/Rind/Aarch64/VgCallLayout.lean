@@ -31,7 +31,7 @@ structure LoadedVg (im : Image) (c : Prog isa) (p : Addr) : Prop extends LinkedC
 
 /-- As `MachineRun`, for a function that calls others. -/
 def VgRun (c : Prog isa) (s : Running) (_ : List Leak) (u : Running) : Prop :=
-  LoadedVg s.image c s.cpu.pc ∧ (∃ pcs, s.image.Runs s.cpu pcs u.cpu) ∧ u.cpu.pc = s.cpu.x 30
+  LoadedVg s.image c s.cpu.pc ∧ (∃ pcs, s.image.OnSail s.cpu pcs u.cpu) ∧ u.cpu.pc = s.cpu.x 30
 
 /-- A call to a VG function whose ABI rule observes the machine's own Sail run. -/
 abbrev VgCall (α : Type) := rind.abi.Invocation Running (List Leak) α (Prog isa) VgRun
@@ -58,6 +58,10 @@ structure VgEntry (code : Prog isa) (statics : List (String × List (BitVec 64))
   static : ∀ t ∈ statics ++ vgTables code, (vgStatic t.2).At s.cpu.mem (s.image.symbols t.1) ∧
     (s.image.symbols t.1).toNat + 8 * t.2.length ≤ 2 ^ 64 ∧
     ∀ w ∈ d.owned (Machine.gpr s.cpu) s.cpu.sp, Region.Disjoint ⟨s.image.symbols t.1, 8 * t.2.length⟩ w
+  /-- The process may use the call's memory. Nothing says that it may use more. -/
+  loads : ∀ p, InRegions (d.owned (Machine.gpr s.cpu) s.cpu.sp ++ refs d.args (Machine.gpr s.cpu) ++
+    Abi.constRegions s.image.symbols (statics ++ vgTables code)) p 1 → s.image.loads p
+  stores : ∀ p, InRegions (d.owned (Machine.gpr s.cpu) s.cpu.sp) p 1 → s.image.stores p
 
 /-- Rust's `rust` calls `code` as `d` describes. `value` is how the wrapper
 reads its result from the final contents of the mutable buffers and x0. The

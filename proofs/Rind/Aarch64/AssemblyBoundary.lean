@@ -21,6 +21,21 @@ import all ArmPilot.Tables
 import all ArmPilot.TransferWords
 import all ArmPilot.Vector
 import all ArmPilot.VectorWords
+import all Trial.Auto
+import all Trial.Decode.All
+import all Trial.Decode.Integer
+import all Trial.Decode.LoadStore
+import all Trial.Decode.Vector
+import all Trial.Forms.Integer
+import all Trial.Forms.IntegerForms
+import all Trial.Forms.IntegerLoops
+import all Trial.Forms.VectorAes
+import all Trial.Forms.VectorHash
+import all Trial.Forms.VectorRev
+import all Trial.Forms.VectorRounds
+import all Trial.Forms.VectorTable
+import all Trial.Refines
+import all Rind.Aarch64.SailBounds
 import Rind.Aarch64.Aapcs64CallsProof
 import Rind.Aarch64.Aapcs64Possible
 import Rind.Aarch64.Aapcs64ResultProof
@@ -79,38 +94,38 @@ import Rind.Aarch64.VpaesFfi
 -- Each calling rule names the theorem that its calls are possible, or has a
 -- line in `Rind.CallBoundary`'s `exemptions`.
 theorem rind.aarch64.mixadd_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.MixAddLinked c) :
-    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible
 theorem rind.aarch64.compare_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.CompareLinked c) :
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible_usize
 theorem rind.aarch64.rsamont_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.RsaMontLinked c) :
-    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible
 theorem rind.aarch64.mldsa_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.MlDsaLinked c) :
-    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible
 theorem rind.aarch64.pointSelect_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.PointSelectLinked c) :
-    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible
 theorem rind.aarch64.aes_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.AesLinked c) :
-    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible
 theorem rind.aarch64.aesGcm_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.AesGcmLinked c) :
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible_with
 theorem rind.aarch64.aesGcmShort_possible {α} {c : rind.aarch64.aapcs64.Call α}
     (h : rind.aarch64.AesGcmShortLinked c) : rind.abi.Possible c := by
   cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible_with
 theorem rind.aarch64.ghashNeon_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.GhashNeonLinked c) :
-    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible
 theorem rind.aarch64.ghashPmull_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.GhashPmullLinked c) :
-    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible
 theorem rind.aarch64.sha256_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.Sha256Linked c) :
-    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible
 theorem rind.aarch64.vpaes_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.VpaesLinked c) :
     rind.abi.Possible c := by
   cases h <;> first
-    | exact rind.aarch64.aapcs64.CallDesc.possible _
+    | exact rind.aarch64.aapcs64.CallDesc.possible
     | exact rind.aarch64.aapcs64.CallDesc.possible_with
 theorem rind.aarch64.chacha20poly1305_possible {α} {c : rind.aarch64.aapcs64.Call α}
     (h : rind.aarch64.ChaCha20Poly1305Linked c) : rind.abi.Possible c := by
   cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible_with
 theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.Sha1Linked c) :
-    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
 #check_spec_boundary rind.aarch64.aapcs64_call.chacha20poly1305 using rind.aarch64.chacha20poly1305_possible
@@ -269,11 +284,16 @@ theorem sha256hw.sail_constant_time : release.sha256.sha256_block_data_order_hw.
     (Public [0, 1, 2]) := sha256.timing sha256_block_data_order_hw_sail.2.1 released rfl
 theorem sha256Scalar.sail_constant_time : release.sha256.sha256_block_data_order_nohw.ConstantTime (Described Pre)
     (Public [0, 1, 2]) := sha256.timing sha256_block_data_order_nohw_sail.2.1 released rfl
-theorem sha1.nohw_timing : release.sha1.sha1_block_data_order_nohw.ConstantTime (fun s => sha1Nohw.Pre s.cpu)
-    sha1.Public := words_constant_time (Pre := fun s => sha1Nohw.Pre s.cpu) nohw_constant_time nohw_released
+theorem sha1.nohw_timing : release.sha1.sha1_block_data_order_nohw.ConstantTime
+    (fun s => sha1Nohw.Pre s.cpu ∧ Sha1Bounds.Memory s.loads s.stores s.cpu 96) sha1.Public :=
+  words_constant_time (Pre := fun s => sha1Nohw.Pre s.cpu ∧ Sha1Bounds.Memory s.image.loads s.image.stores s.cpu 96)
+    nohw_constant_time nohw_released
 theorem sha1.hw_timing : release.sha1.sha1_block_data_order_hw.ConstantTime
-    (fun s => sha1Hw.Pre s.cpu (s.image.symbols tableName)) sha1.Public :=
-  words_constant_time (Pre := fun s => sha1Hw.Pre s.cpu (s.image.symbols tableName)) hw_constant_time hw_released
+    (fun s => sha1Hw.Pre s.cpu (s.image.symbols tableName) ∧ Sha1Bounds.Memory s.loads s.stores s.cpu 16 ∧
+      Trial.Within s.loads (s.image.symbols tableName) 64) sha1.Public :=
+  words_constant_time (Pre := fun s => sha1Hw.Pre s.cpu (s.image.symbols tableName) ∧
+    Sha1Bounds.Memory s.image.loads s.image.stores s.cpu 16 ∧ Trial.Within s.image.loads (s.image.symbols tableName) 64)
+    hw_constant_time hw_released
 
 -- The AES calls' entries leave the keys, blocks and CTR's counter to differ.
 namespace aesBlock
@@ -343,7 +363,7 @@ theorem key_timing {code : Code} {dec : Bool} (built : Built code (setKey dec) =
       pre.bits.symm.trans ((congrArg (·.setWidth 32) (same.gpr rel rel')).trans pre'.bits)
     revert this; cases a <;> cases a' <;> decide
   exact ⟨_, _, vpaesSetKeyDirect _ loaded pc pre pre' ⟨fun r hr => same.gpr rel rel' (by revert hr; cases r <;> decide),
-    nofun, same.sp rel rel', by simp [sym, sym']⟩ rel rel' sym sym'⟩
+    nofun, same.sp rel rel', by simp [sym.syms, sym'.syms]⟩ rel rel' sym sym'⟩
 
 /-- As `aapcs64.Public`, with the round count of the key at `key`. -/
 def Rounds (key : Fin 31) (rs : List (Fin 31)) (a b : Machine) : Prop :=
@@ -359,7 +379,7 @@ theorem block_timing {code : Code} {dec : Bool} (built : Built code (blockCode d
   have count : s.vg.mem.read (s.vg.gpr .x2 + 240) 4 = u.vg.mem.read (u.vg.gpr .x2 + 240) 4 := by
     rw [← rel.mem, ← rel'.mem, ← rel.gpr, ← rel'.gpr]; exact count
   obtain rfl : a = a' := same_alg (pre.schedule.rounds.symm.trans (count.trans pre'.schedule.rounds))
-  exact ⟨_, _, block_direct loaded pc pre pre' ⟨⟨same.gpr rel rel', count, by rw [sym, sym'], same.sp rel rel'⟩,
+  exact ⟨_, _, block_direct loaded pc pre pre' ⟨⟨same.gpr rel rel', count, by rw [sym.syms, sym'.syms], same.sp rel rel'⟩,
     same.gpr rel rel', same.gpr rel rel'⟩ rel rel' sym sym'⟩
 
 /-- What a mode's entry state may be, with blocks or without. -/
@@ -385,7 +405,7 @@ theorem mode_timing {code : Code} {m : Mode} (built : Built code (modeCode m) = 
         rw [← pre.schedule, ← pre'.schedule, ← rel.mem, ← rel'.mem, ← rel.gpr, ← rel'.gpr]; exact count) pre'.rounds))
       have data : l.data = l'.data := pre.src.symm.trans ((same.gpr rel rel').trans pre'.src)
       have iv : l.iv = l'.iv := pre.iv.symm.trans ((same.gpr rel rel').trans pre'.iv)
-      have table : l.table = l'.table := pre.syms.symm.trans ((congrFun (sym.trans sym'.symm) _).trans pre'.syms)
+      have table : l.table = l'.table := pre.syms.symm.trans ((congrFun (sym.syms.trans sym'.syms.symm) _).trans pre'.syms)
       have sp : l.sp = l'.sp := pre.sp.symm.trans (Eq.trans (by
         rw [bottom, bottom, same.sp rel rel']
         exact congrArg (fun m => _ - BitVec.ofNat 64 (Mode.depth m)) hm.symm) pre'.sp)
@@ -431,8 +451,9 @@ theorem mix.p384_constant_time : release.p384_montjmixadd.p384_montjmixadd.Const
 theorem compare.ct_compare_16_constant_time : release.cpu.ct_compare_16.ConstantTime (Described FixedPre)
     (Public []) := block_constant_time ct_compare_16_sail.2.1 (by release_words) fun _ _ _ _ => trivial
 theorem bn.bn_mul_mont_constant_time : release.mont.bn_mul_mont.ConstantTime
-    (fun s => ∃ rd wr, DispatchPre (seen ⟨s.image.model, s.cpu⟩ rd wr)) Public :=
-  words_constant_time (Pre := fun s => ∃ rd wr, DispatchPre (seen s rd wr)) bn_mul_mont_sail.2 montCall.released
+    (fun s => ∃ rd wr, ArmPilot.Routine.Admits s.model (seen ⟨s.model, s.cpu⟩ rd wr) ∧ DispatchPre (seen ⟨s.model, s.cpu⟩ rd wr)) Public :=
+  words_constant_time (Pre := fun s => ∃ rd wr, ArmPilot.Routine.Admits s.image (seen s rd wr) ∧ DispatchPre (seen s rd wr))
+    bn_mul_mont_sail.2 montCall.released
 end rind.aarch64
 
 namespace rind.aarch64

@@ -27,10 +27,10 @@ open VG Rind.AArch64 rind.aarch64 rind.aarch64.taint
 def Contract (c : Prog isa) (start : Taint) (Pre : State → Prop) : Prop :=
   ∀ {im : Image} {s u : State} {a b : Machine}, LoadedCode im (inlineObject c) a.pc →
     b.pc = a.pc → Pre s → Pre u → Agree [] start s u →
-    RindRelated s a → RindRelated u b → s.vg.syms = im.symbols → u.vg.syms = im.symbols →
+    RindRelated s a → RindRelated u b → Admits im s → Admits im u →
     ∃ t s' u' ws pcs data x y, Exec isa c s t s' ∧ Exec isa c u t u' ∧
       Rind.AArch64.layout c 0 = some (ws, []) ∧
-      im.Runs a pcs x ∧ im.Runs b pcs y ∧ RindRelated s' x ∧ RindRelated u' y ∧
+      im.OnSail a pcs x ∧ im.OnSail b pcs y ∧ RindRelated s' x ∧ RindRelated u' y ∧
       x.pc = wordPc a.pc ws.length ∧ y.pc = x.pc ∧
       x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
 
@@ -48,8 +48,8 @@ private theorem compose {c : Prog isa} {start : Taint} {Pre : State → Prop}
   obtain ⟨ws, enc, lay⟩ := place direct
   simp only [Bool.and_eq_true] at ok
   obtain ⟨_, _, _, _, left, right, rx, ry, px, py, tx, ty⟩ :=
-    (lay.lifted ok.1 ok.2).constant ct trivial trivial pub e f rel rel' sym sym' rfl pc
-  exact ⟨_, _, _, ws, _, _, _, _, e, f, enc, left.run, right.run, rx, ry, px, py.trans px.symm, tx.trace, ty.trace⟩
+    (lay.lifted ok.1 ok.2).constant ct trivial trivial pub e f rel rel' sym.direct sym'.direct rfl pc
+  exact ⟨_, _, _, ws, _, _, _, _, e, f, enc, left.onSail, right.onSail, rx, ry, px, py.trans px.symm, tx.trace, ty.trace⟩
 
 private theorem standard {c : Prog isa} {start : Taint} {Pre : State → Prop}
     (wp : ∀ s, Pre s → WP isa c s (fun _ => True))

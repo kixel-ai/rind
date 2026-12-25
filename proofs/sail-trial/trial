@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Compare rind's slice of Arm's model with Sail's own Lean text for it, and check the trial proofs.
+
+    proofs/sail-trial/trial sail                               print Arm's whole model again, and compare with Armv9/
+    proofs/sail-trial/trial prove                              check the proofs and list their axioms
+    proofs/sail-trial/trial compare [runs per form] [seed]     run both sides on random words and states
+    proofs/sail-trial/trial cpu [runs per form] [seed]         run Sail's text and this CPU on random words and states
+    proofs/sail-trial/trial controls                           after `sail`: plant wrong edits, and see it and `prove` refuse them
+    proofs/sail-trial/trial write                              after `sail` failed: write Armv9/ from what it printed
+    proofs/sail-trial/trial table                              write Trial/Table.lean from the slice's forms
+
+`sail` and `controls` each need Nix, 8.3 GB and 9 minutes. Lean needs about 5 GB. Cap them, for
+example with `quest gate systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 --
+<command>`. Everything downloaded or generated goes under .tmp/sail-trial.
+"""
+import os, re, runpy, shutil, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+WORK = ROOT / ".tmp/sail-trial"
+BUILD = WORK / "build"
+TEXT = WORK / "text"  # what `sail` printed last
+SAIL = HERE / "Armv9"
+ARM = ROOT / ".tmp/upstream/sail-arm/arm-v9.4-a"
+SLICE = ROOT / "proofs/verified-garbage"
+DECODE = SLICE / "ArmPilot/Generated/Decode.lean"
+
+
+def run(*cmd, **kw):
+    return subprocess.run([str(c) for c in cmd], check=True, **kw)
+
+
+def py(script, *args):
+    """A script's output. What it says when it refuses goes to the caller's stderr."""
+    return run(sys.executable, "-I", HERE / f"scripts/{script}.py", *args, stdout=subprocess.PIPE, text=True).stdout
+
+
+def refused(script, *args):
+    """Why the script refuses these, or nothing."""
+    got = subprocess.run([sys.executable, "-I", HERE / f"scripts/{script}.py", *map(str, args)], capture_output=True, text=True)
+    return got.stderr.strip()
+
+
+def printed(out, arm=WORK / "arm", plant=None):
+    """What `extract.py` takes from Sail's text for the whole of Arm's model, as Arm publishes it. `arm` keeps both."""
+    run(ROOT / "admin/upstream", "sail-arm")  # at its pin, without local changes
+    shutil.rmtree(arm, ignore_errors=True)
+    shutil.copytree(ARM, arm, ignore=shutil.ignore_patterns("snapshots"))
+    if plant:
+        swap(arm / "src/instrs64.sail", *plant)
+    (arm / "lean").mkdir(exist_ok=True)
+    tool = run("nix-build", "--no-out-link", HERE / "sail.nix", stdout=subprocess.PIPE, text=True).stdout.strip()
+    # the files Arm's own Makefile names, and the flags of its `lean` target that change the text
+    sources = re.search(r"^SAIL_SRCS=(.*)", (arm / "Makefile").read_text(), re.M)[1].replace("$(DEVICES_PATH)", "src/devices.sail")
+    run(f"{tool}/bin/sail", "--no-warn", "--memo-z3", "--lean", "--lean-single-file", "--lean-force-output",
+        "--lean-line-width", "100000", "--lean-output-dir", "lean", "-o", "armv9", *sources.split(), "src/termination_measures.sail", cwd=arm)
+    shutil.rmtree(out, ignore_errors=True)
+    print(py("extract", arm / "lean/armv9", DECODE, out), end="")
+
+
+def changed(text, ours=SAIL):
+    """The functions of `Armv9/` that are not Sail's text."""
+    why = refused("prep", "--check", text, ours)
+    if why and not why.startswith("not Sail's text: "):
+        raise SystemExit(why)
+    return why.removeprefix("not Sail's text: ").split(", ") if why else []
+
+
+def swap(path, old, new):
+    text = path.read_text()
+    if text.count(old) != 1:
+        raise SystemExit(f"{path}: {text.count(old)} places to plant {new!r}")
+    path.write_text(text.replace(old, new))
+
+
+def sail():
+    """One run of Sail, on files nothing of ours has touched."""
+    printed(TEXT)
+    if why := refused("prep", "--check", TEXT, SAIL):
+        raise SystemExit(f"Armv9/ is not what the pinned Sail prints: {why}. Its text is in {TEXT}")
+    print(py("prep", "--check", TEXT, SAIL) + "Armv9/ is what the pinned Sail prints for the pinned sail-arm")
+
+
+def write():
+    run(sys.executable, HERE / "scripts/mark.py", TEXT, HERE / "Sail.lean", SAIL, WORK / "mark")
+    print(py("prep", "--check", TEXT, SAIL), end="")
+
+
+def controls():
+    """A wrong edit, MADD subtracting its product, in Sail's text and then in Arm's source, and a
+    decode clause that takes MADD's words."""
+    madd = "execute_aarch64_instrs_integer_arithmetic_mul_uniform_add_sub"
+    planted, build = WORK / "planted", WORK / "planted-build"
+    shutil.rmtree(planted, ignore_errors=True)
+    shutil.copytree(SAIL, planted / "Armv9")
+    plus, minus = (f"    else ((BitVec.toNat operand3) {op}i ((BitVec.toNat operand1) *i (BitVec.toNat operand2)))\n  let result := result\n  (X_set d destsize"
+                   for op in "+-")
+    swap(next(p for p in (planted / "Armv9").iterdir() if f"def {madd} " in p.read_text()), plus, minus)
+    if changed(TEXT) or changed(TEXT, planted / "Armv9") != [madd]:
+        raise SystemExit("the comparison misses an edit of Sail's text")
+    print("planted in Sail's text: `sail` names it")
+    project()
+    lake("build", "Trial.Forms.IntegerForms")
+    shutil.rmtree(build, ignore_errors=True)
+    shutil.copytree(BUILD, build, symlinks=True)
+    project(build, planted)
+    got = subprocess.run(["lake", "build", "Trial.Forms.IntegerForms"], cwd=build, capture_output=True, text=True)
+    if got.returncode == 0 or not re.search(r"error: \S*Trial/Forms/Integer", got.stdout):
+        raise SystemExit("the proofs accept an edit of Sail's text:\n" + got.stdout[-2000:])
+    print("planted in Sail's text: `prove` fails")
+    head = "function " + madd + " (a, d, datasize, destsize, m, n, sub_op) = {"
+    source = (ARM / "src/instrs64.sail").read_text().split(head)[1].split("\n}")[0]
+    printed(WORK / "planted-text", WORK / "planted-arm", (head + source, head + source.replace("operand3) + UInt", "operand3) - UInt")))
+    if changed(WORK / "planted-text") != [madd]:
+        raise SystemExit("the comparison misses an edit of Arm's source")
+    print("planted in Arm's source: `sail` names it")
+    # ABS's clause comes first in its table, and the forms do not reach it: give it MADD's words
+    lean = WORK / "planted-arm/lean/armv9"
+    swap(lean / "Armv9.lean", "  if ((((Sail.BitVec.extractLsb __opcode 30 10) == (0b101101011000000001000#21 : (BitVec 21)))",
+         "  if ((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011011000#10 : (BitVec 10)))")
+    print(py("extract", lean, DECODE, WORK / "planted-text"), end="")
+    if "decode_abs_aarch64_instrs_integer_arithmetic_unary_abs" not in changed(WORK / "planted-text"):
+        raise SystemExit("extract.py drops a clause that takes a form's words")
+    print("a decode clause that takes MADD's words first: `extract.py` keeps it, and `sail` names it")
+    # and then the opposite of those bits, which `extract.py` must not read as the bits themselves
+    fixed = "((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011011000#10 : (BitVec 10)))"
+    swap(lean / "Armv9.lean", f"  if (({fixed}", f"  if ((!{fixed}")
+    if "does not plainly ask" not in refused("extract", lean, DECODE, WORK / "planted-text"):
+        raise SystemExit("extract.py reads bits a guard refuses as bits it asks for")
+    print("a decode clause that refuses those bits: `extract.py` stops")
+
+
+def project(build=BUILD, armv9=HERE):
+    """The Lean project: this directory's sources and the slice's, as rind's own Lake file would name them."""
+    build.mkdir(parents=True, exist_ok=True)
+    here, armv9, piece = (os.path.relpath(d, build) for d in (HERE, armv9, SLICE))
+    shutil.copy(ROOT / "proofs/lean-toolchain", build)
+    (build / "lakefile.toml").write_text(f"""name = "trial"
+
+[[lean_lib]]
+name = "Sail"
+srcDir = "{here}"
+
+[[lean_lib]]
+name = "Armv9"
+srcDir = "{armv9}"
+globs = ["Armv9.+"]
+moreLeanArgs = ["--tstack=400000"]
+
+[[lean_lib]]
+name = "ArmPilot"
+srcDir = "{piece}"
+globs = ["ArmPilot.EL0", "ArmPilot.Generated.Decode", "ArmPilot.Generated.Execute"]
+
+[[lean_lib]]
+name = "Trial"
+srcDir = "{here}"
+globs = ["Trial.+"]
+
+[[lean_lib]]
+name = "Compare"
+srcDir = "{here}"
+globs = ["Compare.Concrete"]
+
+[[lean_exe]]
+name = "compare"
+srcDir = "{here}"
+root = "Compare.Main"
+""")
+
+
+def lake(*args, **kw):
+    return run("lake", *args, cwd=BUILD, **kw)
+
+
+def prove():
+    project()
+    lake("build", "Trial")
+    for report in ("Refused", "Axioms"):
+        lake("env", "lean", HERE / f"Report/{report}.lean")
+
+
+def forms():
+    """The slice's forms: the mask, value and fields of each, and Sail's decoder for it."""
+    run(ROOT / "admin/upstream", "sail-arm")
+    imp = runpy.run_path(str(ROOT / "admin/import-sail"))
+    table = WORK / "forms.tsv"
+    table.parent.mkdir(parents=True, exist_ok=True)
+    table.write_text("".join(
+        f"{key}\t{group}\t0x{mask:08x}\t0x{value:08x}\t{see}\t{','.join(f'{n}:{lo}+{w}' for n, lo, w in fields)}\t{imp['PILOT'][key]}\n"
+        for key, (group, (mask, value), fields, see) in imp["clauses"]().items()))
+    return table
+
+
+def split(runs, seed, *mode, out=lambda i: []):
+    """The comparison's executable over all forms, in four processes."""
+    project()
+    table = forms()
+    count = len(table.read_text().splitlines())
+    lake("build", "compare")
+    step = -(-count // 4)
+    parts = [subprocess.Popen([BUILD / ".lake/build/bin/compare", *mode, table, str(i), str(i + step), runs, seed, *out(i)],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for i in range(0, count, step)]
+    text = "".join(p.communicate()[0] for p in parts)
+    # such as the PANIC of a mark that would lose something
+    if odd := [l for l in text.splitlines() if "\t" not in l]:
+        raise SystemExit(f"{len(odd)} lines are not results. The first: {odd[0]}")
+    return text
+
+
+def compare(runs="200", seed="1"):
+    """Sail's output against the slice."""
+    text = split(runs, seed)
+    (WORK / "compare.tsv").write_text(text)
+    number = lambda line, field: int(line.split(field + "=")[1].split()[0])
+    rows = [l for l in text.splitlines() if "DIFFER=" in l]
+    bad = {l.split("\t")[0]: number(l, "DIFFER") for l in rows if number(l, "DIFFER")}
+    print(f"{len(rows)} forms, {sum(number(l, 'agree') for l in rows)} runs agree, {sum(bad.values())} differ {bad or ''}, "
+          f"{sum('slice-only=[]' not in l for l in rows)} forms run by the slice alone")
+
+
+def cpu(runs="100", seed="1"):
+    """Sail's output against this machine's CPU, with rind's own runner."""
+    cases = WORK / "cpu"
+    shutil.rmtree(cases, ignore_errors=True)
+    cases.mkdir()
+    text = split(runs, seed, "cpu", out=lambda i: [cases / f"{i}.bin"])
+    (WORK / "cpu.tsv").write_text(text)
+    rows = [l.split("\t") for l in text.splitlines() if "\t" in l]
+    print(f"{len(rows)} forms, {sum(int(n) for _, n in rows)} cases, fewest {min(int(n) for _, n in rows)}")
+    run("rustc", "--edition", "2024", "-O", "-o", cases / "runner", ROOT / "admin/vg-cosim-runner.rs")
+    run(cases / "runner", *sorted(cases.glob("*.bin")))
+
+
+def table():
+    """The Sail decoder of each form, which the proofs look up."""
+    (HERE / "Trial/Table.lean").write_text(py("sail_table", forms()))
+
+
+commands = dict(sail=sail, prove=prove, compare=compare, cpu=cpu, controls=controls, write=write, table=table)
+if len(sys.argv) < 2 or sys.argv[1] not in commands:
+    raise SystemExit(__doc__)
+commands[sys.argv[1]](*sys.argv[2:])

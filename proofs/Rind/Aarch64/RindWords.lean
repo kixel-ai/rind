@@ -3,13 +3,14 @@ import Mathlib.Tactic.CasesM
 public import Rind.Aarch64.Sail
 public import Rind.Aarch64.Taint
 public import Rind.Aarch64.VgWords
+import VerifiedGarbage.Proof.Framework.AArch64.Inline
 import VerifiedGarbage.Proof.Framework.AArch64.Syms
 
 /-!
 # Shared RindIsa word support
 
-Every RindIsa instruction keeps the symbol map and commutes with replacing
-VG's unused environment inputs, so any covered and legal word discharges a
+Every RindIsa instruction keeps the symbol map and the regions, stays inside
+them, and commutes with replacing VG's unused environment inputs, so any covered and legal word discharges a
 block's `Supported` obligation. `supportedCode` checks a whole program once,
 independently of where it is linked.
 -/
@@ -134,51 +135,93 @@ theorem syms_flagsAdd {w} (a b : BitVec w) (c) : (g.flagsAdd a b c).syms = g.sym
 theorem syms_addWithCarry (sz d a b c) : (g.addWithCarry sz d a b c).syms = g.syms := rfl
 theorem syms_advance (n base cnt post) : (advance g n base cnt post).syms = g.syms := by
   cases post <;> rfl
+theorem rd_write (sz r x) : (g.write sz r x).rd = g.rd := rfl
+theorem rd_setV (r x) : (g.setV r x).rd = g.rd := rfl
+theorem rd_flagsAdd {w} (a b : BitVec w) (c) : (g.flagsAdd a b c).rd = g.rd := rfl
+theorem rd_addWithCarry (sz d a b c) : (g.addWithCarry sz d a b c).rd = g.rd := rfl
+theorem rd_advance (n base cnt post) : (advance g n base cnt post).rd = g.rd := by
+  cases post <;> rfl
+theorem wr_write (sz r x) : (g.write sz r x).wr = g.wr := rfl
+theorem wr_setV (r x) : (g.setV r x).wr = g.wr := rfl
+theorem wr_flagsAdd {w} (a b : BitVec w) (c) : (g.flagsAdd a b c).wr = g.wr := rfl
+theorem wr_addWithCarry (sz d a b c) : (g.addWithCarry sz d a b c).wr = g.wr := rfl
+theorem wr_advance (n base cnt post) : (advance g n base cnt post).wr = g.wr := by
+  cases post <;> rfl
 end
 
-local macro "syms_rw" : tactic => `(tactic|
+/-- What no instruction changes: the symbols and the regions. -/
+def Kept (g b : VG.AArch64.State) : Prop := b.syms = g.syms ∧ b.rd = g.rd ∧ b.wr = g.wr
+
+theorem Kept.trans {g m b : VG.AArch64.State} (h : Kept g m) (k : Kept m b) : Kept g b :=
+  ⟨k.1.trans h.1, k.2.1.trans h.2.1, k.2.2.trans h.2.2⟩
+
+theorem ldVecs_kept {g b : VG.AArch64.State} {a : Addr} {t : VG.AArch64.VReg} {k : Nat} (h : ldVecs g a t k = some b) : Kept g b := by
+  induction k generalizing g a t with
+  | zero => obtain rfl := Option.some.inj h; exact ⟨rfl, rfl, rfl⟩
+  | succ k ih =>
+    obtain ⟨x, -, h⟩ := Option.bind_eq_some_iff.mp h
+    exact .trans (m := g.setV t x) ⟨rfl, rfl, rfl⟩ (ih h)
+
+theorem stVecs_kept {g b : VG.AArch64.State} {a : Addr} {t : VG.AArch64.VReg} {k : Nat} (h : stVecs g a t k = some b) : Kept g b := by
+  induction k generalizing g a t with
+  | zero => obtain rfl := Option.some.inj h; exact ⟨rfl, rfl, rfl⟩
+  | succ k ih =>
+    obtain ⟨m, one, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨-, rfl⟩ := store_some.mp one
+    have kept := ih h
+    exact kept
+
+theorem ldReps_kept {g b : VG.AArch64.State} {a : Addr} {t : VG.AArch64.VReg} {k : Nat} (h : ldReps g a t k = some b) : Kept g b := by
+  induction k generalizing g a t with
+  | zero => obtain rfl := Option.some.inj h; exact ⟨rfl, rfl, rfl⟩
+  | succ k ih =>
+    obtain ⟨x, -, h⟩ := Option.bind_eq_some_iff.mp h
+    exact .trans (m := g.setV t _) ⟨rfl, rfl, rfl⟩ (ih h)
+
+local macro "kept_rw" : tactic => `(tactic|
   first
-    | rw [syms_write]
-    | rw [syms_setV]
-    | rw [syms_flagsAdd]
-    | rw [syms_addWithCarry]
-    | rw [syms_advance])
+    | rw [syms_write] | rw [syms_setV] | rw [syms_flagsAdd] | rw [syms_addWithCarry] | rw [syms_advance]
+    | rw [rd_write] | rw [rd_setV] | rw [rd_flagsAdd] | rw [rd_addWithCarry] | rw [rd_advance]
+    | rw [wr_write] | rw [wr_setV] | rw [wr_flagsAdd] | rw [wr_addWithCarry] | rw [wr_advance])
 
-/-- Close `b.syms = s.syms` by rewriting. `rfl` or `simp` would make the
+/-- Close `Kept s b` by rewriting. `rfl` or `simp` would make the
 kernel compare the updated state with the original, unfolding its values. -/
-local macro "syms_close" : tactic => `(tactic| ((try split) <;> (try dsimp only) <;> repeat syms_rw))
+local macro "kept_close" : tactic => `(tactic| (refine ⟨?_, ?_, ?_⟩ <;> (try split) <;> (try dsimp only) <;> repeat kept_rw))
 
-theorem exec_syms {i : Instr} {s b : State} (h : exec i s = some b) : b.vg.syms = s.vg.syms := by
+theorem exec_kept {i : Instr} {s b : State} (h : exec i s = some b) : Kept s.vg b.vg := by
   cases i
   case vg j =>
     simp only [Rind.AArch64.exec, Option.map_eq_some_iff] at h
     obtain ⟨g, hg, rfl⟩ := h
-    exact VG.AArch64.exec_syms hg
+    exact ⟨VG.AArch64.exec_syms hg, (VG.AArch64.exec_regions hg).1, (VG.AArch64.exec_regions hg).2.1⟩
   case ld1 | st1 | ld4r =>
     simp only [Rind.AArch64.exec, Option.map_eq_some_iff, Option.ite_none_right_eq_some] at h
     first
-      | (obtain ⟨-, g, hg, rfl⟩ := h; cases ‹Bool› <;> first
-          | exact (rind.aarch64.taint.same_ldVecs hg).syms | exact (rind.aarch64.taint.same_stVecs hg).syms)
-      | (obtain ⟨g, hg, rfl⟩ := h; cases ‹Bool› <;> exact (rind.aarch64.taint.same_ldReps hg).syms)
+      | (obtain ⟨-, g, hg, rfl⟩ := h
+         first
+          | refine .trans (ldVecs_kept hg) ?_
+          | refine .trans (stVecs_kept hg) ?_)
+      | (obtain ⟨g, hg, rfl⟩ := h; refine .trans (ldReps_kept hg) ?_)
+    all_goals cases ‹Bool› <;> exact ⟨rfl, rfl, rfl⟩
   case ldpW | ldpWPost =>
     simp only [Rind.AArch64.exec, loadPairW, guard] at h
     split at h
     · simp only [Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff, Option.some.injEq] at h
       casesm* _ ∧ _, ∃ _, _
       subst_vars
-      syms_close
+      kept_close
     · simp only [failure] at h; cases h
   all_goals first
-    | (simp only [Rind.AArch64.exec, Option.some.injEq] at h; subst h; syms_close)
+    | (simp only [Rind.AArch64.exec, Option.some.injEq] at h; subst h; kept_close)
     | (simp only [Rind.AArch64.exec, stD, ldD, ldQ, stQ, store_some,
           Option.map_eq_some_iff, Option.bind_eq_some_iff, Option.ite_none_right_eq_some,
           Option.ite_none_left_eq_some, Option.some.injEq] at h
        casesm* _ ∧ _, ∃ _, _
        subst_vars
-       syms_close)
+       kept_close)
 
 theorem stable (i : Instr) : Stable i := fun s b ok =>
-  ⟨exec_syms ok, fun u => ⟨by rw [exec_feed, ok]; rfl, addrs_feed i s u⟩⟩
+  ⟨exec_kept ok, fun u => ⟨by rw [exec_feed, ok]; rfl, addrs_feed i s u⟩⟩
 
 theorem count (i : Instr) : ∃ n, ∀ s, (addrs i s).length = n := by
   cases i
@@ -197,10 +240,26 @@ def supportedWord : Instr → Bool
   | .vg j => covered j && decide (Legal j) && ready j
   | i => rindCovered i && decide (RindLegal i)
 
+theorem supportedWord.known {i : Instr} (enc : i.encode ≠ none) (ok : supportedWord i) :
+    Bounds.Known i ∧ Bounds.table i = none := by
+  unfold supportedWord at ok
+  split at ok
+  · exact absurd rfl enc
+  · exact absurd rfl enc
+  · exact absurd rfl enc
+  · simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
+    refine ⟨.inl ok.1, ?_⟩
+    have covered := ok.1.1
+    rename_i j _ _
+    cases j <;> first | rfl | cases covered
+  · simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
+    rename_i other
+    cases i <;> first | exact ⟨ok, rfl⟩ | exact (other _ rfl).elim
+
 theorem supported {is : List Instr} (h : is.all supportedWord) : Supported is := by
   intro i hi enc
   have ok := List.all_eq_true.mp h i hi
-  refine ⟨?_, ?_, stable i, count i⟩
+  refine ⟨?_, ?_, stable i, ?_, count i⟩
   · unfold supportedWord at ok
     split at ok
     · exact False.elim (enc rfl)
@@ -214,6 +273,9 @@ theorem supported {is : List Instr} (h : is.all supportedWord) : Supported is :=
     cases i with
     | vg j => cases j <;> first | trivial | simp [supportedWord, ready] at ok
     | _ => trivial
+  · have ⟨known, plain⟩ := supportedWord.known enc ok
+    intro s b w a z code run trace
+    exact Bounds.stays known plain code run trace
 
 /-- Every block of `c` is supported. Calls, branches and loops are placed
 by `Layout`; frames and indirect calls are outside RindIsa. -/

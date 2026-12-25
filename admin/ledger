@@ -241,7 +241,7 @@ def axiom_names(file, text):
 # the paths below must be pinned in TCB_ALLOW, which
 # `admin/olean-audit.lean` also reads to audit the compiled `.olean` files.
 TCB_ALLOW = ROOT / "admin" / "tcb-allowlist"
-TCB_PATHS = ("proofs/Rind/", "proofs/verified-garbage/")
+TCB_PATHS = ("proofs/Rind/", "proofs/sail-trial/", "proofs/verified-garbage/")
 VG_PROOF = "proofs/verified-garbage/VerifiedGarbage/Proof/"
 TCB_ATTRS = ("implemented_by", "extern", "csimp", "init", "builtin_init", "export")
 # Never allowed: each makes Lean trust its compiler or skip the kernel.
@@ -401,7 +401,7 @@ def tcb_allowlist(path=None):
             sys.exit(f"error: {where}: an implemented_by in {file} needs the kernel-checked theorem equating {decl} with its replacement")
         if kind == "unsafe" and file.startswith("proofs/Rind/"):
             sys.exit(f"error: {where}: proofs/Rind/ permits no unsafe declaration")
-        if kind == "init" and file != "proofs/Rind/HypothesisWitness.lean":
+        if kind == "init" and file not in ("proofs/Rind/HypothesisWitness.lean", "proofs/sail-trial/Trial/Attr.lean"):
             sys.exit(f"error: {where}: only proof metadata may register initializers")
         if not compiled:
             entries.append((kind, file, decl, theorem))
@@ -438,7 +438,7 @@ def tcb_inventory(allow):
     lines = [
         "# Compiled-code trust",
         "",
-        "`admin/ledger` forbids the listed constructs in `proofs/Foundations/` and checks them in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. "
+        "`admin/ledger` forbids the listed constructs in `proofs/Foundations/` and checks them in `proofs/Rind/`, `proofs/sail-trial/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. "
         "`admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. "
         "Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. "
         "The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.",

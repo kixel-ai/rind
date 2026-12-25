@@ -47,8 +47,12 @@ open rind.aarch64.aesFfi (Points read_block block_flat block_one)
 
 /-- What the kernels' proof reads of a state is all that a machine holds, so its regions may be listed in any order. -/
 private theorem reorder {c : VG.Prog I} {s u : S} {t} {rd wr : List Region}
-    (run : ArmPilot.Routine.SailRun c { s with vg := { s.vg with rd, wr } } t u) : ArmPilot.Routine.SailRun c s t u :=
-  fun loaded rel syms => run loaded ⟨⟨rel.gpr, rel.sp, rel.nzcv, rel.dit, rel.low, rel.mem⟩, rel.fp⟩ syms
+    (reads : ∀ r ∈ rd, r ∈ s.vg.rd) (writes : ∀ r ∈ wr, r ∈ s.vg.wr) (run : ArmPilot.Routine.SailRun c { s with vg := { s.vg with rd, wr } } t u) : ArmPilot.Routine.SailRun c s t u :=
+  fun loaded rel syms => run loaded ⟨⟨rel.gpr, rel.sp, rel.nzcv, rel.dit, rel.low, rel.mem⟩, rel.fp⟩
+    ⟨syms.syms, fun p ⟨r, m, h⟩ => syms.loads p ⟨r, by
+      rcases List.mem_append.mp m with m | m
+      · exact List.mem_append_left _ (reads r m)
+      · exact List.mem_append_right _ (writes r m), h⟩, fun p ⟨r, m, h⟩ => syms.stores p ⟨r, writes r m, h⟩⟩
 
 private theorem kernel_spec (enc : Bool) (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize)
     (keys : Std.Array (Std.Array U8 16#usize) 13#usize)
@@ -124,7 +128,7 @@ private theorem kernel_spec (enc : Bool) (blocks : Slice (Std.Array U8 16#usize)
     · simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
       exact ⟨xiIvec.symm, tableIvec.symm⟩
   obtain ⟨t, u, run, post⟩ := (sail enc).1 ⟨blocks.length, nonce, c, k, aes192Cipher 0 rk, tag0⟩ _ pre
-  refine ⟨t, u, reorder (t := t) run, .of_abi clobbers vectors post.abi post.x29 post.dit fun a away => ?_, ?_⟩
+  refine ⟨t, u, reorder (t := t) (by simp [h.rd, shared]) (by simp [h.wr, owned]) run, .of_abi clobbers vectors post.abi post.x29 post.dit fun a away => ?_, ?_⟩
   · rw [owned] at away
     simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true] at away
     exact post.mem a away.2.1 away.2.2.1 away.2.2.2 away.1

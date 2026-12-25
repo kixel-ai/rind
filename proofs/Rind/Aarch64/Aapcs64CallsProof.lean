@@ -26,8 +26,8 @@ def Built (code : Code) (prog : Prog I) : Bool :=
 theorem Built.words {code : Code} {prog : Prog I} (h : Built code prog = true) : object code.body = ⟨function prog⟩ :=
   congrArg Object.mk (of_decide_eq_true (Bool.and_eq_true_iff.mp h).1)
 
-theorem Built.loaded {code : Code} {prog : Prog I} (h : Built code prog = true) {im : Image} {p : BitVec 64}
-    (at' : code.Loaded im p) : LoadedCalls im.model prog p where
+theorem Built.loaded {code : Code} {prog : Prog I} (h : Built code prog = true) {s : Running} {p : BitVec 64}
+    (at' : code.Loaded s.image p) : LoadedCalls s.model prog p where
   toLinkedCode := Built.words h ▸ at'.body.linked
   callee x hx := by
     obtain ⟨f, hf, eq⟩ := List.any_eq_true.mp (List.all_eq_true.mp (Bool.and_eq_true_iff.mp h).2 x hx)
@@ -44,9 +44,9 @@ keeps the frame, and whatever Rust reads at its end has `Q`. `statics` gives whe
 def Returning (d : model.CallDesc β) (prog : Prog I) (statics : List (String × Nat)) (copies : List (Reg × Reg))
     (Q : β → ρ → Prop) : Prop :=
   ∀ {im : ArmPilot.Routine.Image} {a : Machine} {s : S}, LoadedCalls im prog a.pc → RindRelated s a →
-    s.vg.syms = im.symbols → model.Entry d s → (∀ c ∈ copies, s.vg.gpr c.1 = s.vg.gpr c.2) →
+    Admits im s → model.Entry d s → (∀ c ∈ copies, s.vg.gpr c.1 = s.vg.gpr c.2) →
     (∀ t ∈ statics, (s.vg.syms t.1).toNat % t.2 = 0) →
-    ∃ P : S → Prop, Paired im.Runs a a P P ∧ ∀ u, P u → model.Frame d s u ∧
+    ∃ P : S → Prop, Paired im.OnSail a a P P ∧ ∀ u, P u → model.Frame d s u ∧
       ∀ b, d.Returned s.vg.gpr u.vg.mem b → Q b (Returns.read (u.vg.gpr .x1 ++ u.vg.gpr .x0))
 
 /-- As `Sound.sailWith`, for a function that calls others. -/
@@ -58,7 +58,7 @@ theorem _root_.rind.abi.Sound.sailCalls (sound : Sound (d.callWith rust code val
     Aeneas.Std.WP.spec rust Q := by
   refine sound Q fun s ⟨entry, same⟩ => ?_
   obtain ⟨P, ⟨pcs, _, x, _, u, _, path, _, rel, _, post, _, ret, _, log, _⟩, done⟩ :=
-    run (im := s.image.model) (Built.loaded built entry.loaded) describe_related rfl (entry.model (named := named))
+    run (im := s.model) (Built.loaded built entry.loaded) describe_related entry.admits (entry.model (named := named))
       (fun c hc => by
         obtain ⟨c, mem, rfl⟩ := List.mem_map.mp hc
         simpa only [describe, (indices c mem).1, (indices c mem).2] using same c mem)
@@ -66,7 +66,7 @@ theorem _root_.rind.abi.Sound.sailCalls (sound : Sound (d.callWith rust code val
         obtain ⟨t, mem, rfl⟩ := List.mem_map.mp ht
         exact (entry.statics _ (List.mem_map_of_mem mem)).2
   obtain ⟨frame, out⟩ := done u post
-  refine ⟨pcs, ⟨s.image, x⟩, ⟨.of_model path, ?_⟩, .of_model frame rel log.x18, ?_⟩
+  refine ⟨pcs, { s with cpu := x }, ⟨path, ?_⟩, .of_model frame rel log.x18, ?_⟩
   · change x.pc = code.exit s.cpu
     rw [Code.exit, fn]
     exact ret
@@ -77,13 +77,13 @@ theorem _root_.rind.abi.Sound.sailCalls (sound : Sound (d.callWith rust code val
 /-- As `constant_time`, for a function that calls others. -/
 theorem calls_constant_time (built : Built code prog = true) {Pre : S → Prop} {PubM : Machine → Machine → Prop}
     (h : ∀ {im : ArmPilot.Routine.Image} {a b : Machine} {s u : S}, LoadedCalls im prog a.pc → b.pc = a.pc →
-      Pre s → Pre u → RindRelated s a → RindRelated u b → s.vg.syms = im.symbols → u.vg.syms = im.symbols → PubM a b →
-      ∃ P Q, Paired im.Runs a b P Q) (fn : code.inline = false := by rfl) :
+      Pre s → Pre u → RindRelated s a → RindRelated u b → Admits im s → Admits im u → PubM a b →
+      ∃ P Q, Paired im.OnSail a b P Q) (fn : code.inline = false := by rfl) :
     code.ConstantTime (Described Pre) PubM := by
-  rintro im a b loaded pc ⟨s, rel, sym, pre⟩ ⟨u, rel', sym', pre'⟩ same
+  rintro p b loaded pc ⟨s, rel, sym, pre⟩ ⟨u, rel', sym', pre'⟩ same
   obtain ⟨_, _, pcs, data, x, y, _, _, run, run', _, _, _, _, link, link', log, log'⟩ :=
     h (Built.loaded built loaded) pc pre pre' rel rel' sym sym' same
-  refine ⟨pcs, data, x, y, ⟨.of_model run, ?_⟩, ⟨.of_model run', ?_⟩, log.trace, log'.trace⟩ <;> rw [Code.exit, fn]
+  refine ⟨pcs, data, x, y, ⟨run, ?_⟩, ⟨run', ?_⟩, log.trace, log'.trace⟩ <;> rw [Code.exit, fn]
   · exact link
   · exact link'
 

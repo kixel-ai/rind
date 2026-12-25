@@ -30,6 +30,8 @@ from lean_source import ID_FIRST, ID_REST, strip
 ROOT = Path(__file__).resolve().parents[1]
 PROOF_TREES = (
     "proofs/Rind",
+    "proofs/sail-trial/Armv9",
+    "proofs/sail-trial/Trial",
     "proofs/verified-garbage/ArmPilot",
     "proofs/verified-garbage/RindIsa",
     "proofs/verified-garbage/VgOwned",
@@ -112,9 +114,9 @@ def paths(*args):
 
 
 def module(path):
-    # The two path dependencies and the Dalek libraries have their own srcDir.
+    # The two path dependencies, the Dalek libraries and Sail's have their own srcDir.
     parts = Path(path).with_suffix("").parts[1:]
-    if parts[0] in {"verified-garbage", "elliptic-curve", "curve25519-dalek"}:
+    if parts[0] in {"verified-garbage", "elliptic-curve", "curve25519-dalek", "sail-trial"}:
         parts = parts[1:]
     return ".".join(parts)
 
@@ -128,6 +130,11 @@ RUN_ONLY = {
     "proofs/Foundations/Isa/X86_64.lean": None,
     "proofs/DropCheck.lean": None,
     "proofs/DropPaths.lean": None,
+    # `proofs/sail-trial/trial` runs these.
+    "proofs/sail-trial/Compare/Concrete.lean": None,
+    "proofs/sail-trial/Compare/Main.lean": None,
+    "proofs/sail-trial/Report/Axioms.lean": None,
+    "proofs/sail-trial/Report/Refused.lean": None,
 }
 # The one module to replay for a diff that reaches a step but no module:
 # `admin/prove` takes no modules to mean all of them. A changed replay checker
@@ -293,6 +300,8 @@ def affected(base, families):
                or any(re.fullmatch(check.paths, p) for check in CHECKS.values())}
     if "proofs/ExternalKernelFixture.lean" in changes:
         left.append("proofs/ExternalKernelFixture.lean, which the weekly nanoda workflow runs")
+    if any(p.startswith(("proofs/sail-trial/Compare/", "proofs/sail-trial/Report/")) for p in changes):
+        left.append("the changed files that `proofs/sail-trial/trial` runs")
     if "admin/kernel-replay.lean" in changes:
         left.append("the replay of every other proof by the changed admin/kernel-replay.lean")
     packages = set()

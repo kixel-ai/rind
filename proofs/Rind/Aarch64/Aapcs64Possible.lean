@@ -9,7 +9,8 @@ public import Rind.Aarch64.CallBoundary
 A rule over a call that no machine could enter would transfer any postcondition
 (https://github.com/kixel-ai/rind/issues/2552). `CallDesc.possible` links the
 code and its callees at address 0, puts the statics and the arguments above the
-stack, and so gives every description an entry state.
+stack, and so gives every description an entry state. A function returns to address
+0, so that its run also ends below 2^55, above which `Trial.OnSail` says nothing.
 -/
 
 open VG ArmPilot ArmPilot.Routine rind.abi
@@ -39,6 +40,11 @@ def Piece.Near (symbols : String → BitVec 64) : Piece → Prop
 
 theorem Piece.link_length (symbols k) (a : Piece) : (a.link symbols k).length = a.size := by
   cases a <;> rfl
+
+theorem link_size (symbols) (ps : List Piece) (k) : (link symbols ps k).length = (ps.map Piece.size).sum := by
+  induction ps generalizing k with
+  | nil => rfl
+  | cons a ps ih => rw [link, List.length_append, Piece.link_length, ih]; rfl
 
 theorem page_reach {x y : BitVec 64} (hx : x.toNat < 2 ^ 32) (hy : y.toNat < 2 ^ 27) :
     (y >>> 12) + (((x >>> 12) - (y >>> 12)).setWidth 21).signExtend 64 = x >>> 12 := by
@@ -183,8 +189,9 @@ def CallDesc.linked : Operands (String ⊕ Fin 31) α where
 theorem statics_shared (g : String → BitVec 64) : writable d.tables g = [] := by
   simp [writable, CallDesc.tables, Static.arg, List.filterMap_map, Function.comp_def]
 
-/-- A machine is in an entry state, with its code loaded. -/
-theorem entry_satisfiable {code : Code} (link : Linkable code d.statics = true) : ∃ s, Entry d code s := by
+/-- A machine is in an entry state, with its code loaded in the first 128 MiB and its PC at address 0. -/
+theorem entry_satisfiable {code : Code} (link : Linkable code d.statics = true) :
+    ∃ s, Entry d code s ∧ (∀ p w, s.image.fetch p = some w → p.toNat < 2 ^ 55) ∧ s.cpu.pc = 0 := by
   obtain ⟨g, m, ⟨args, owned, shared'⟩, near⟩ := d.linked.passed_near
   simp only [Linkable, Bool.and_eq_true, decide_eq_true_eq] at link
   obtain ⟨⟨⟨distinct, apart⟩, small⟩, named⟩ := link
@@ -213,12 +220,7 @@ theorem entry_satisfiable {code : Code} (link : Linkable code d.statics = true) 
   have held : im.Holds all (.ofNat 64 (4 * 0)) := by
     refine holds_link (fun i w h => ?_) (fun a ha => ?_) (by omega)
     · have := (List.getElem?_eq_some_iff.mp h).1
-      have len : ∀ ps k, (rind.aarch64.link syms ps k).length = (ps.map Piece.size).sum := by
-        intro ps
-        induction ps with
-        | nil => exact fun _ => rfl
-        | cons a ps ih => intro k; rw [rind.aarch64.link, List.length_append, Piece.link_length, ih]; rfl
-      rw [show im.symbols = syms from rfl, len] at this
+      rw [show im.symbols = syms from rfl, link_size] at this
       change (rind.aarch64.link syms all 0)[(BitVec.ofNat 64 (4 * (0 + i))).toNat / 4]? = _
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), Nat.mul_div_cancel_left _ (by decide), Nat.zero_add]
       exact h
@@ -237,6 +239,10 @@ theorem entry_satisfiable {code : Code} (link : Linkable code d.statics = true) 
           omega
       | call s =>
         exact callee (List.contains_iff_mem.mp ok)
+  have low_code (p w) (h : im.fetch p = some w) : p.toNat < 2 ^ 55 := by
+    have := (List.getElem?_eq_some_iff.mp h).1
+    rw [link_size] at this
+    omega
   obtain ⟨body, callees⟩ := holds_append.mp held
   let cpu : Machine := {
     x := fun i => if h : i < 31 then g (.inr ⟨i, h⟩) else 0
@@ -253,7 +259,7 @@ theorem entry_satisfiable {code : Code} (link : Linkable code d.statics = true) 
     rw [CallDesc.linked, refMuts, List.filterMap_append, ← refMuts, ← refMuts, writable_region Sum.inl,
       writable_region Sum.inr, statics_shared, CallDesc.outputs, xs]
     rfl
-  have ins : ∀ b ∈ d.inputs ⟨im, cpu⟩, b.region ∈ refs d.linked.args g := by
+  have ins : ∀ b ∈ d.inputs ⟨im, fun _ => True, fun _ => True, cpu⟩, b.region ∈ refs d.linked.args g := by
     have tables : shared d.tables im.symbols = shared d.tables (g ∘ .inl) := shared_congr fun a ha => by
       obtain ⟨t, ht, rfl⟩ := List.mem_map.mp ha
       exact static ht
@@ -268,8 +274,9 @@ theorem entry_satisfiable {code : Code} (link : Linkable code d.statics = true) 
     rw [BitVec.toNat_ofNat]
     omega
   rw [own] at owned shared'
-  refine ⟨⟨im, cpu⟩, ⟨body, fun f hf => ?_⟩, ?_, fun a ha => ?_, fun t ht => ?_,
-    (List.pairwise_map (f := Buffer.region)).mp owned, fun r hr w hw => ?_, stack.ge, fun b hb => ?_⟩
+  refine ⟨⟨im, fun _ => True, fun _ => True, cpu⟩, ⟨⟨body, fun f hf => ?_⟩, ?_, fun a ha => ?_, fun t ht => ?_,
+    (List.pairwise_map (f := Buffer.region)).mp owned, fun r hr w hw => ?_, stack.ge, fun b hb => ?_,
+    fun _ _ _ _ => trivial, fun _ _ _ _ => trivial⟩, low_code, rfl⟩
   · rw [← BitVec.ofNat_add, ← Nat.mul_add, Nat.zero_add] at callees
     obtain ⟨j, eq, held⟩ := starts_hold distinct callees f hf
     change im.Holds f.2 (syms f.1)
@@ -296,16 +303,78 @@ theorem entry_satisfiable {code : Code} (link : Linkable code d.statics = true) 
       · simp only [CallDesc.tables, List.map_map, Function.comp_def]
         omega
 
-/-- No rule over descriptions is vacuous. -/
-theorem CallDesc.possible {rust : Aeneas.Std.Result α} {code : Code} {link : Linkable code d.statics = true} :
-    Possible (d.call rust code link) :=
-  have ⟨s, entry⟩ := entry_satisfiable d link
-  ⟨⟨s, entry, entry.loaded⟩, fun _ _ _ _ => d.onto _ _⟩
+variable {d} {code : Code} {s : Running}
 
-theorem CallDesc.possible_usize {d : CallDesc Unit} {rust : Aeneas.Std.Result Aeneas.Std.Usize} {code : Code}
-    {reg : Fin 31} {link : Linkable code d.statics = true} : Possible (d.callUsize rust code reg link) := by
-  obtain ⟨s, entry⟩ := entry_satisfiable d link
-  refine ⟨⟨s, entry, entry.loaded⟩, fun _ u _ _ => ?_⟩
+/-- An entry state only says what the arguments' registers hold. -/
+theorem Entry.regs (h : Entry d code s) {x : Nat → BitVec 64} (keep : ∀ r : Fin 31, r ∈ d.args.map (·.1) → x r = s.cpu.x r) :
+    Entry d code { s with cpu := { s.cpu with x } } :=
+  let t : Running := { s with cpu := { s.cpu with x } }
+  have keep {a} (ha : a ∈ d.args) : t.cpu.x a.1 = s.cpu.x a.1 := keep _ (List.mem_map_of_mem ha)
+  have outs : d.outputs t.cpu = d.outputs s.cpu := writable_congr fun _ ha => keep ha
+  have ins : d.inputs t = d.inputs s := congrArg (· ++ _) (shared_congr fun _ ha => keep ha)
+  have own : d.owned t.cpu = d.owned s.cpu := congrArg (_ :: ·) outs
+  { loaded := h.loaded
+    align := h.align
+    args a ha := (keep ha).symm ▸ h.args a ha
+    statics := h.statics
+    owned := own ▸ h.owned
+    inputs := by rw [ins, own]; exact h.inputs
+    room := h.room
+    whole := by rw [ins, outs]; exact h.whole
+    loads := by rw [own, ins]; exact h.loads
+    stores := by rw [own]; exact h.stores }
+
+/-- A function's link is no argument, so its caller may be at any address. -/
+def Links (code : Code) (args : List (Fin 31)) : Bool := code.inline || !args.contains 30
+
+/-- The registers `x`, with a function's link at address 0. -/
+def linking (code : Code) (x : Nat → BitVec 64) (i : Nat) : BitVec 64 :=
+  if code.inline = false ∧ i = 30 then 0 else x i
+
+theorem linking_arg {args : List (Fin 31)} (links : Links code args = true) {r : Fin 31} (h : r ∈ args) (x) :
+    linking code x r = x r := by
+  refine if_neg fun ⟨fn, eq⟩ => ?_
+  obtain rfl : r = 30 := Fin.ext eq
+  simp [Links, fn, h] at links
+
+/-- Such a machine ends below 2^55 too, so that its rule says something of it. -/
+theorem linking_represented (loaded : code.Loaded s.image 0) (pc : s.cpu.pc = 0)
+    (low : ∀ p w, s.image.fetch p = some w → p.toNat < 2 ^ 55) (small : code.size < 2 ^ 25) {x : Nat → BitVec 64} :
+    Represents.state (run := Code.Runs) code { s with cpu := { s.cpu with x := linking code x } } := by
+  refine ⟨pc ▸ loaded, low, ?_⟩
+  change (code.exit _).toNat < _
+  rw [Code.exit]
+  split
+  · rw [show ({ s.cpu with x := linking code x } : Machine).pc = 0#64 from pc, BitVec.zero_add, BitVec.toNat_ofNat]
+    omega
+  next fn =>
+    rw [show ({ s.cpu with x := linking code x } : Machine).x 30 = 0 from if_pos ⟨Bool.eq_false_iff.mpr fn, rfl⟩]
+    decide
+
+theorem Linkable.small {statics : List Static} (link : Linkable code statics = true) : code.size < 2 ^ 25 := by
+  simp only [Linkable, Bool.and_eq_true, decide_eq_true_eq, Code.size, List.map_append, List.sum_append] at link
+  have := link.1.2
+  rw [Code.size]
+  omega
+
+/-- Such a machine is in an entry state, whatever else its registers hold. -/
+theorem entry_represented (link : Linkable code d.statics = true) (links : Links code (d.args.map (·.1)) = true) :
+    ∃ s, Entry d code s ∧ Represents.state (run := Code.Runs) code s := by
+  obtain ⟨s, entry, low, pc⟩ := entry_satisfiable d link
+  exact ⟨_, entry.regs fun _ hr => linking_arg links hr s.cpu.x,
+    linking_represented (pc ▸ entry.loaded) pc low (Linkable.small link)⟩
+
+/-- No rule over descriptions is vacuous. -/
+theorem CallDesc.possible {rust : Aeneas.Std.Result α} {link : Linkable code d.statics = true}
+    (links : Links code (d.args.map (·.1)) = true := by rfl) : Possible (d.call rust code link) :=
+  have ⟨s, entry, state⟩ := entry_represented link links
+  ⟨⟨s, entry, state⟩, fun _ _ _ _ => d.onto _ _⟩
+
+theorem CallDesc.possible_usize {d : CallDesc Unit} {rust : Aeneas.Std.Result Aeneas.Std.Usize}
+    {reg : Fin 31} {link : Linkable code d.statics = true} (links : Links code (d.args.map (·.1)) = true := by rfl) :
+    Possible (d.callUsize rust code reg link) := by
+  obtain ⟨s, entry, state⟩ := entry_represented link links
+  refine ⟨⟨s, entry, state⟩, fun _ u _ _ => ?_⟩
   by_cases zero : u.cpu.x reg = 0
   · exact ⟨0#usize, iff_of_true rfl zero⟩
   · exact ⟨1#usize, iff_of_false (by simp) zero⟩
