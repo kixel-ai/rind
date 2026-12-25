@@ -58,11 +58,26 @@ impl AesKey {
     #[must_use]
     #[inline]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+        // Every key writes this one block. Returning a block from each arm costs a
+        // copy, whose reload adds over a tenth to QUIC's header protection.
+        let mut out = [0; 16];
         match self {
-            Self::Hw(key) => key.encrypt_block(block),
-            Self::Vpaes(key) => key.encrypt_block(block),
-            Self::Nohw(key) => key.encrypt_block(block),
+            // SAFETY: only a `HaveAesHardware` token builds the round keys.
+            Self::Hw(HwKey::Aes128(key)) => unsafe {
+                aes128_encrypt(&mut out, block, &key.round_keys)
+            },
+            // SAFETY: as above.
+            Self::Hw(HwKey::Aes192(key)) => unsafe {
+                aes192_encrypt(&mut out, block, &key.round_keys)
+            },
+            // SAFETY: as above.
+            Self::Hw(HwKey::Aes256(key)) => unsafe {
+                aes256_encrypt(&mut out, block, &key.round_keys)
+            },
+            Self::Vpaes(key) => out = key.encrypt_block(block),
+            Self::Nohw(key) => out = key.encrypt_block(block),
         }
+        out
     }
 
     /// The key's length in bytes, 16, 24, or 32.
@@ -328,6 +343,9 @@ pub(crate) struct AesKey128 {
 
 impl AesKey128 {
     #[expect(clippy::unwrap_used, reason = "the schedule has 15 round keys")]
+    // Out of line, so that it writes the key in its place. Inlined, LLVM may
+    // build the key aside and copy it, which adds about an eighth to the time.
+    #[inline(never)]
     pub(crate) fn new(key: &[u8; 16], token: HaveAesHardware) -> Self {
         let mut schedule = [[0; 16]; 15];
         expand(&mut schedule, key, token);
@@ -375,6 +393,8 @@ pub(crate) struct AesKey192 {
 
 impl AesKey192 {
     #[expect(clippy::unwrap_used, reason = "the schedule has 15 round keys")]
+    // Out of line for the same reason as `AesKey128::new`.
+    #[inline(never)]
     pub(crate) fn new(key: &[u8; 24], token: HaveAesHardware) -> Self {
         let mut schedule = [[0; 16]; 15];
         expand(&mut schedule, key, token);
@@ -432,6 +452,8 @@ const _: () = assert!(size_of::<AesKey192>() == 256);
 const _: () = assert!(size_of::<AesKey256>() == 256);
 
 impl AesKey256 {
+    // Out of line for the same reason as `AesKey128::new`.
+    #[inline(never)]
     pub(crate) fn new(key: &[u8; 32], token: HaveAesHardware) -> Self {
         let mut schedule = [[0; 16]; 15];
         expand(&mut schedule, key, token);
@@ -691,17 +713,11 @@ fn aes256_invert(inverse: &mut [[u8; 16]; 15], round_keys: &[[u8; 16]; 15]) {
 }
 
 /// Encrypts one block with AES-128.
-///
-/// It is inlined because a call adds about 6% to QUIC's header protection, and
-/// Rust does not let a function with target features be `#[inline(always)]`.
-///
-/// # Safety
-///
-/// The CPU must have AES-NI.
-#[inline(always)]
-unsafe fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 11]) {
+#[target_feature(enable = "aes")]
+#[inline(never)]
+fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 11]) {
     let block = u128::from_ne_bytes(*block);
-    // SAFETY: the caller checked for AES-NI. The block writes the 16 bytes
+    // SAFETY: the target features are enabled. The block writes the 16 bytes
     // of `out`, and reads the 176 of `round_keys`. It leaves some of xmm0 to
     // xmm15 alone, but its proof's calling rule allows it all sixteen.
     unsafe {
@@ -758,17 +774,11 @@ unsafe fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8
 }
 
 /// Encrypts one block with AES-192.
-///
-/// It is inlined because a call adds about 6% to QUIC's header protection, and
-/// Rust does not let a function with target features be `#[inline(always)]`.
-///
-/// # Safety
-///
-/// The CPU must have AES-NI.
-#[inline(always)]
-unsafe fn aes192_encrypt(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 13]) {
+#[target_feature(enable = "aes")]
+#[inline(never)]
+fn aes192_encrypt(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 13]) {
     let block = u128::from_ne_bytes(*block);
-    // SAFETY: the caller checked for AES-NI. The block writes the 16 bytes
+    // SAFETY: the target features are enabled. The block writes the 16 bytes
     // of `out`, and reads the 208 of `round_keys`. It leaves some of xmm0 to
     // xmm15 alone, but its proof's calling rule allows it all sixteen.
     unsafe {
@@ -829,17 +839,11 @@ unsafe fn aes192_encrypt(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8
 }
 
 /// Encrypts one block with AES-256.
-///
-/// It is inlined because a call adds about 6% to QUIC's header protection, and
-/// Rust does not let a function with target features be `#[inline(always)]`.
-///
-/// # Safety
-///
-/// The CPU must have AES-NI.
-#[inline(always)]
-unsafe fn aes256_encrypt(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 15]) {
+#[target_feature(enable = "aes")]
+#[inline(never)]
+fn aes256_encrypt(out: &mut [u8; 16], block: &[u8; 16], round_keys: &[[u8; 16]; 15]) {
     let block = u128::from_ne_bytes(*block);
-    // SAFETY: the caller checked for AES-NI. The block writes the 16 bytes
+    // SAFETY: the target features are enabled. The block writes the 16 bytes
     // of `out`, and reads the 240 of `round_keys`. It leaves some of xmm0 to
     // xmm15 alone, but its proof's calling rule allows it all sixteen.
     unsafe {

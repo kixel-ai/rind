@@ -276,16 +276,13 @@ theorem hw_encrypt_block (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : Lis
   cases hk with
   | Aes128 k =>
     obtain ⟨rfl, hrk⟩ := h
-    simp only [low.x86_64.aes.AesKey.encrypt_block, low.x86_64.aes.HwKey.encrypt_block,
-      low.x86_64.aes.AesKey128.encrypt_block, aesNi.aes128_encrypt_eq, bind_ok, hrk, aesEncrypt]
+    simp only [low.x86_64.aes.AesKey.encrypt_block, aesNi.aes128_encrypt_eq, hrk, aesEncrypt]
   | Aes192 k =>
     obtain ⟨rfl, hrk⟩ := h
-    simp only [low.x86_64.aes.AesKey.encrypt_block, low.x86_64.aes.HwKey.encrypt_block,
-      low.x86_64.aes.AesKey192.encrypt_block, aesNi.aes192_encrypt_eq, bind_ok, hrk, aesEncrypt]
+    simp only [low.x86_64.aes.AesKey.encrypt_block, aesNi.aes192_encrypt_eq, hrk, aesEncrypt]
   | Aes256 k =>
     obtain ⟨rfl, hrk⟩ := h
-    simp only [low.x86_64.aes.AesKey.encrypt_block, low.x86_64.aes.HwKey.encrypt_block,
-      low.x86_64.aes.AesKey256.encrypt_block, aesNi.aes256_encrypt_eq, bind_ok, hrk, aesEncrypt]
+    simp only [low.x86_64.aes.AesKey.encrypt_block, aesNi.aes256_encrypt_eq, hrk, aesEncrypt]
 
 /-- The AES-NI decryption key holds `KeyExpansionEIC`'s round keys for the AES
 key `kw` and `alg`, in reverse. -/
