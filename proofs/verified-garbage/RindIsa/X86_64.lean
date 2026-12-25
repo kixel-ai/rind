@@ -390,8 +390,6 @@ inductive Instr
   /-- `shrd r64, r64, imm8` (`REX.W 0F AC /r ib`): `d` shifted right by `n`,
   filled from the low bits of `s` -/
   | shrd (d s : Reg) (n : Nat)
-  /-- `shrd r32, r32, imm8` with equal operands (`0F AC /r ib`). -/
-  | shrd32Self (d : Reg) (n : Nat)
   /-- `cmp BYTE PTR [m], 0` (`80 /7 00`). -/
   | cmpByteZero (m : MemOp)
   /-- `movdqa xmm, XMMWORD PTR m` (`66 0F 6F /r`) -/
@@ -898,13 +896,6 @@ def exec : Instr → State → Option State
       some { s with vg := (s.vg.setFlags (some (a.getLsbD (n - 1))) (if n = 1 then some (v.msb != a.msb) else none)
         (some (v == 0)) (some v.msb)).setReg d v }
     else none
-  | .shrd32Self d n, s =>
-    if 1 ≤ n ∧ n ≤ 31 then
-      let a := (s.vg.gpr d).setWidth 32
-      let v := a.rotateRight n
-      some { s with vg := (s.vg.setFlags (some (a.getLsbD (n - 1))) (if n = 1 then some (v.msb != a.msb) else none)
-        (some (v == 0)) (some v.msb)).setReg32 d v }
-    else none
   | .cmpByteZero m, s =>
     (s.vg.load8 (s.vg.ea m)).map fun v => { s with vg := arithFlags s.vg v false false }
   | .movdqaLoad d m, s =>
@@ -1060,7 +1051,7 @@ def addrs : Instr → State → List Addr
   | .vmovdquLoadD32 _ m, s => [s.vg.ea m]
   | .movSym _ m, s | .vbinSym _ _ _ _ m, s => [(Mem.sym m).ea s.vg]
   | .rip .., _ => [0]
-  | .stc, _ | .cmc, _ | .shrd32Self .., _
+  | .stc, _ | .cmc, _
   | .aluRsp .., _ | .lea .., _ | .lea32 .., _ | .shift0 .., _ | .leaSym .., _ | .leaRsp _, _ | .neg _, _ | .dec _, _ | .inc _, _
   | .cmov .., _ | .sar .., _ | .shrd .., _ | .pextrq .., _ | .align _, _ | .jmpAlign _, _
   | .vpxordY .., _ | .vshufi64x2 .., _ | .dec32 _, _ | .zv _, _ | .vmovdqu8MovZ .., _ | .kmovq .., _
@@ -1377,8 +1368,6 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .inc d => Enc.legacy [] true [0xFF] 0 (Enc.RM.reg (Enc.reg d))
   | .sar d n => if n < 256 then Enc.legacy [] true [0xC1] 7 (Enc.RM.reg (Enc.reg d)) [n] else none
   | .shrd d r n => if n < 256 then Enc.legacy [] true [0x0F, 0xAC] (Enc.reg r) (Enc.RM.reg (Enc.reg d)) [n] else none
-  | .shrd32Self d n => do
-    Enc.legacy [] false [0x0F, 0xAC] (Enc.reg d) (.reg (Enc.reg d)) (← Enc.ib n)
   | .cmpByteZero m => Enc.legacy [] false [0x80] 7 (.mem m) [0]
   | .movdqaLoad d m => Enc.sse 1 1 0x6F (Enc.xreg d) (Enc.RM.mem m)
   | .movdqaStore m r => Enc.sse 1 1 0x7F (Enc.xreg r) (Enc.RM.mem m)

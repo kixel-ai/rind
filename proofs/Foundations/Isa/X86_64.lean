@@ -87,7 +87,6 @@ private def scalars : Array Rind.X86_64.Instr := Id.run do
       is := is ++ #[.sar d n, .vg (.shld d .r9 n), .vg (.shld .rcx d n)]
       if d != .rsp then is := is.push (.rol d n)
       if d != .rsp && n < 32 then is := is.push (.rol32 d n)
-      if n < 32 then is := is.push (.shrd32Self d n)
     is := is ++ #[.inc d, .dec d, .dec32 d]
     for r in xregs do is := is.push (.vmovqR d r)
     if d != .rsp then is := is ++ #[.leaSym d ⟨"static", 0⟩, .movSym d ⟨"static", 0⟩]

@@ -37,8 +37,6 @@ public import Rind.X86_64.XWingWitnesses
 import all Rind.X86_64.AesOps.FunsExternal
 import all Rind.X86_64.Aes.FunsExternal
 import all Rind.X86_64.ChaCha20.FunsExternal
-import Rind.X86_64.Generated.Sha256Avx
-import Rind.X86_64.Generated.Sha256Ssse3
 import Rind.BvAxioms
 -- Inspect the private bv_decide declarations behind the exported proofs.
 import all Rind.Aes
@@ -782,8 +780,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha1,
  sysv_x86_64_call.sha256,
@@ -801,8 +797,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha1,
  sysv_x86_64_call.sha256,
@@ -820,8 +814,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha1,
  sysv_x86_64_call.sha256,
@@ -842,8 +834,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -867,8 +857,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -893,8 +881,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  compress_avx_spec,
  ct_compare_bytes_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.compare,
@@ -919,8 +905,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -944,8 +928,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -969,8 +951,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -994,8 +974,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -1019,8 +997,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -1044,8 +1020,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -1772,8 +1746,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -1795,8 +1767,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -1819,8 +1789,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  compress_avx_spec,
  ct_compare_bytes_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.compare,
@@ -1843,8 +1811,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -1866,8 +1832,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -1889,8 +1853,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -1912,8 +1874,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -1935,8 +1895,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -1958,8 +1916,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -1981,8 +1937,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -2004,8 +1958,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -2029,7 +1981,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
 #guard_msgs in
 #check_witness kdf.expand_aes_gcm_spec using discharge_witness_hkdfAesGcm with [sysv_x86_64_call.vghmac]
 #bv_axioms kdf.expand_aes_gcm_spec compress_avx_spec sha256_block_data_order_avx2_generated
-  sha256_block_data_order_avx_spec_generated sha256_block_data_order_ssse3_spec_generated sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
+  sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sysv_x86_64_call.ghash sysv_x86_64_call.sha1 sysv_x86_64_call.sha512 sysv_x86_64_call.vpaes
   sysv_x86_64_call.ghashclmul
@@ -2046,8 +1998,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -2069,8 +2019,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -2093,8 +2041,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  compress_avx_spec,
  ct_compare_bytes_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.compare,
@@ -2117,8 +2063,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -2148,8 +2092,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -2171,8 +2113,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -2216,8 +2156,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
            (some
              t)]; additional axioms: [rind.x86_64.compress_avx_spec,
  rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sha512_block_data_order_avx2_generated,
  rind.x86_64.sysv_x86_64_call.ghash,
@@ -2278,8 +2216,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  sysv_x86_64_call.vghmac,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha256,
@@ -2346,8 +2282,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
            (some
              t)]; additional axioms: [rind.x86_64.compress_avx_spec,
  rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sha512_block_data_order_avx2_generated,
  rind.x86_64.sysv_x86_64_call.ghash,
@@ -2408,8 +2342,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  sysv_x86_64_call.vghmac,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha256,
@@ -2476,8 +2408,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
            (some
              t)]; additional axioms: [rind.x86_64.compress_avx_spec,
  rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sha512_block_data_order_avx2_generated,
  rind.x86_64.sysv_x86_64_call.ghash,
@@ -2538,8 +2468,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  sysv_x86_64_call.vghmac,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha256,
@@ -2607,8 +2535,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -2625,7 +2551,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
 #guard_msgs in
 #check_witness kdf.schedule_spec using discharge_witness_hpkeSchedule with [sysv_x86_64_call.vghmac]
 #bv_axioms kdf.schedule_spec compress_avx_spec sha256_block_data_order_avx2_generated
-  sha256_block_data_order_avx_spec_generated sha256_block_data_order_ssse3_spec_generated sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
+  sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sysv_x86_64_call.ghash sysv_x86_64_call.sha1 sysv_x86_64_call.sha512 sysv_x86_64_call.vpaes
   sysv_x86_64_call.ghashclmul
@@ -2687,7 +2613,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
     vg_mlkem768_encaps_ffi,
     vg_mlkem768_encaps_h_ffi]
 #bv_axioms setup.sender_result compress_avx_spec sha256_block_data_order_avx2_generated
-  sha256_block_data_order_avx_spec_generated sha256_block_data_order_ssse3_spec_generated sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
+  sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sysv_x86_64_call.ghash sysv_x86_64_call.sha1 sysv_x86_64_call.sha512 sysv_x86_64_call.vpaes
   sysv_x86_64_call.ghashclmul
@@ -2750,7 +2676,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   sha3_keccak_f1600_spec_generated,
   vg_mlkem768_decaps_ffi, sysv_x86_64_call.compare]
 #bv_axioms setup.recipient_result compress_avx_spec sha256_block_data_order_avx2_generated
-  sha256_block_data_order_avx_spec_generated sha256_block_data_order_ssse3_spec_generated sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
+  sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sysv_x86_64_call.ghash sysv_x86_64_call.sha1 sysv_x86_64_call.sha512 sysv_x86_64_call.vpaes
   sysv_x86_64_call.ghashclmul
@@ -2813,7 +2739,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   sha3_keccak_f1600_spec_generated,
   vg_mlkem768_decaps_ffi, sysv_x86_64_call.compare]
 #bv_axioms setup.recipient_panic_free compress_avx_spec sha256_block_data_order_avx2_generated
-  sha256_block_data_order_avx_spec_generated sha256_block_data_order_ssse3_spec_generated sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
+  sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sysv_x86_64_call.ghash sysv_x86_64_call.sha1 sysv_x86_64_call.sha512 sysv_x86_64_call.vpaes
   sysv_x86_64_call.ghashclmul
@@ -2994,8 +2920,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  curve25519_x25519base_alt_spec_generated,
  curve25519_x25519base_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  vg_x25519_base_ffi,
@@ -3038,8 +2962,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  bignum_tomont_p256_spec_generated,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  vg_p256_public_key_ffi,
@@ -3089,8 +3011,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  p384_montjmixadd_alt_spec_generated,
  p384_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  vg_p384_public_key_ffi,
@@ -3137,8 +3057,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.copyrow,
@@ -3211,8 +3129,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -3233,8 +3149,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -3349,8 +3263,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
            (some
              t)]; additional axioms: [rind.x86_64.compress_avx_spec,
  rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sha512_block_data_order_avx2_generated,
  rind.x86_64.sysv_x86_64_call.ghash,
@@ -3411,8 +3323,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  sysv_x86_64_call.vghmac,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha256,
@@ -3479,8 +3389,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
            (some
              t)]; additional axioms: [rind.x86_64.compress_avx_spec,
  rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sha512_block_data_order_avx2_generated,
  rind.x86_64.sysv_x86_64_call.ghash,
@@ -3541,8 +3449,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  sysv_x86_64_call.vghmac,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha256,
@@ -3610,8 +3516,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -3633,8 +3537,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.sha1,
@@ -3799,7 +3701,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   curve25519_x25519_spec_generated p256_scalarmul_alt_spec_generated p256_scalarmul_spec_generated
   p384_montjscalarmul_alt_spec_generated p384_montjscalarmul_spec_generated
   p521_jscalarmul_alt_spec_generated p521_jscalarmul_spec_generated sha256_block_data_order_avx2_generated
-  sha256_block_data_order_avx_spec_generated sha256_block_data_order_ssse3_spec_generated sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
+  sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sysv_x86_64_call.sha512
   vg_p256_ecdh_ffi vg_x25519_exchange_ffi sysv_x86_64_call.ghashclmul
@@ -3822,8 +3724,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   mlkem_compress_d4_generated mlkem_compress_d5_generated mlkem_frombytes_generated mlkem_intt_generated
   mlkem_mulcache_compute_generated mlkem_ntt_generated mlkem_reduce_generated
   mlkem_rej_uniform_vartime_unchecked_generated mlkem_unpack_generated
-  sha256_block_data_order_avx2_generated sha256_block_data_order_avx_spec_generated
-  sha256_block_data_order_ssse3_spec_generated
+  sha256_block_data_order_avx2_generated
   sysv_x86_64_call.sha256
   sysv_x86_64_call.sha256shaext sha256_finish_shaext_generated sha3_keccak4_f1600_spec_generated
   sha3_keccak_f1600_spec_generated sha512_block_data_order_avx2_generated
@@ -3867,8 +3768,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   mlkem_compress_d5_generated mlkem_frombytes_generated mlkem_intt_generated
   mlkem_mulcache_compute_generated mlkem_ntt_generated mlkem_reduce_generated
   mlkem_rej_uniform_vartime_unchecked_generated mlkem_unpack_generated
-  sha256_block_data_order_avx2_generated sha256_block_data_order_avx_spec_generated
-  sha256_block_data_order_ssse3_spec_generated
+  sha256_block_data_order_avx2_generated
   sysv_x86_64_call.sha256
   sysv_x86_64_call.sha256shaext sha256_finish_shaext_generated sha3_keccak4_f1600_spec_generated
   sha3_keccak_f1600_spec_generated sha512_block_data_order_avx2_generated
@@ -4110,8 +4010,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  curve25519_x25519base_alt_spec_generated,
  curve25519_x25519base_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  vg_x25519_base_ffi,
@@ -4154,8 +4052,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  bignum_tomont_p256_spec_generated,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  vg_p256_public_key_ffi,
@@ -4205,8 +4101,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  p384_montjmixadd_alt_spec_generated,
  p384_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  vg_p384_public_key_ffi,
@@ -4253,8 +4147,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sysv_x86_64_call.copyrow,
@@ -4414,8 +4306,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  p521_jscalarmul_alt_spec_generated,
  p521_jscalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  vg_p256_ecdh_ffi,
@@ -4491,8 +4381,6 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  p521_jscalarmul_alt_spec_generated,
  p521_jscalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  vg_p256_ecdh_ffi,
@@ -5076,7 +4964,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness kdf.expand_aes_header_spec using discharge_witness_hkdfAesHeader with [sysv_x86_64_call.vghmac]
 #bv_axioms kdf.expand_aes_header_spec compress_avx_spec sha256_block_data_order_avx2_generated
-  sha256_block_data_order_avx_spec_generated sha256_block_data_order_ssse3_spec_generated sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
+  sysv_x86_64_call.sha256 sysv_x86_64_call.sha256shaext
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sysv_x86_64_call.sha1 sysv_x86_64_call.sha512 sysv_x86_64_call.vpaes
 
@@ -5860,8 +5748,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  vg_p256_public_key_ffi,
  sysv_x86_64_call.affine,
@@ -5916,8 +5802,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_ffi,
  sysv_x86_64_call.mixadd,
@@ -5965,8 +5849,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_ffi,
  sysv_x86_64_call.mixadd,
@@ -6014,8 +5896,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_ffi,
  sysv_x86_64_call.mixadd,
@@ -6119,8 +5999,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_ffi,
  sysv_x86_64_call.mixadd,
@@ -7150,8 +7028,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_negmodinv_unchecked_spec_generated,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256shaext] -/
@@ -7187,8 +7063,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ct_compare_bytes_generated,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.compare,
  sysv_x86_64_call.sha256,
@@ -7220,8 +7094,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.mont,
  sysv_x86_64_call.sha256,
@@ -7254,8 +7126,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ct_compare_bytes_generated,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.compare,
  sysv_x86_64_call.mont,
@@ -7418,8 +7288,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
  rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sysv_x86_64_call.sha256,
  rind.x86_64.sysv_x86_64_call.sha256shaext] -/
@@ -7430,8 +7298,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_ksqr_16_32_unchecked_spec_generated,
  bignum_ksqr_32_64_unchecked_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256shaext]
@@ -7492,8 +7358,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.copyrow,
  sysv_x86_64_call.sha256,
@@ -7610,8 +7474,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
  rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sysv_x86_64_call.sha256,
  rind.x86_64.sysv_x86_64_call.sha256shaext] -/
@@ -7622,8 +7484,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_ksqr_16_32_unchecked_spec_generated,
  bignum_ksqr_32_64_unchecked_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256shaext]
@@ -7685,8 +7545,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.copyrow,
  sysv_x86_64_call.sha256,
@@ -7793,15 +7651,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
      Aeneas.Std.Result.ok
        p]; additional axioms: [rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sysv_x86_64_call.sha256,
  rind.x86_64.sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #check_witness encode_pss_sig_spec using witness.pssEncode with [sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256shaext]
@@ -7817,15 +7671,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
      Aeneas.Std.Result.ok
        p]; additional axioms: [rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sysv_x86_64_call.sha256,
  rind.x86_64.sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #check_witness encode_oaep_spec using witness.oaepEncode with [sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256shaext]
@@ -7841,15 +7691,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
        low.x86_64.sha256_mux.path =
          Aeneas.Std.Result.ok
            p]; additional axioms: [rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sysv_x86_64_call.sha256,
  rind.x86_64.sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #check_witness decode_oaep_spec using witness.oaepDecode with [sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256shaext]
@@ -7880,8 +7726,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
  rind.x86_64.bignum_optsub_unchecked_spec_generated,
  rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sysv_x86_64_call.sha256,
  rind.x86_64.sysv_x86_64_call.sha256shaext] -/
@@ -7893,8 +7737,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_ksqr_32_64_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256shaext]
@@ -7926,8 +7768,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
  rind.x86_64.bignum_optsub_unchecked_spec_generated,
  rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sysv_x86_64_call.sha256,
  rind.x86_64.sysv_x86_64_call.sha256shaext] -/
@@ -7939,8 +7779,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_ksqr_32_64_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256shaext]
@@ -7970,8 +7808,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
  rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sysv_x86_64_call.sha256,
  rind.x86_64.sysv_x86_64_call.sha256shaext] -/
@@ -7982,8 +7818,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_ksqr_16_32_unchecked_spec_generated,
  bignum_ksqr_32_64_unchecked_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256shaext]
@@ -8025,8 +7859,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
  rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sysv_x86_64_call.sha256,
  rind.x86_64.sysv_x86_64_call.sha256shaext] -/
@@ -8037,8 +7869,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_ksqr_16_32_unchecked_spec_generated,
  bignum_ksqr_32_64_unchecked_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256shaext]
@@ -8080,8 +7910,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
  rind.x86_64.sha256_block_data_order_avx2_generated,
- rind.x86_64.sha256_block_data_order_avx_spec_generated,
- rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sysv_x86_64_call.sha256,
  rind.x86_64.sysv_x86_64_call.sha256shaext] -/
@@ -8092,8 +7920,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_ksqr_16_32_unchecked_spec_generated,
  bignum_ksqr_32_64_unchecked_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256shaext]
@@ -8151,8 +7977,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.copyrow,
  sysv_x86_64_call.sha256,
@@ -8273,8 +8097,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.copyrow,
  sysv_x86_64_call.sha256,
@@ -8683,8 +8505,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.copyrow,
  sysv_x86_64_call.mont,
@@ -8811,8 +8631,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.copyrow,
  sysv_x86_64_call.mont,
@@ -15045,8 +14863,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_ffi,
  sysv_x86_64_call.mixadd,
@@ -15094,8 +14910,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_ffi,
  sysv_x86_64_call.mixadd,
@@ -15409,8 +15223,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjmixadd_alt_spec_generated,
  p384_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  vg_p384_verify_ffi,
  sysv_x86_64_call.mixadd,
@@ -15458,8 +15270,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjmixadd_alt_spec_generated,
  p384_montjmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  vg_p384_verify_ffi,
  sysv_x86_64_call.mixadd,
@@ -15596,8 +15406,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256shaext] -/
@@ -15640,8 +15448,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.sha256,
  sysv_x86_64_call.sha256shaext] -/
@@ -16036,8 +15842,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  ct_compare_bytes_generated,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.compare,
  sysv_x86_64_call.mont,
@@ -16072,8 +15876,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  ct_compare_bytes_generated,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.compare,
  sysv_x86_64_call.mont,
@@ -16177,8 +15979,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  rsa_ifma_public_ffi,
  rsa_vg_precompute_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.compare,
  sysv_x86_64_call.mont,
@@ -16214,8 +16014,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  rsa_ifma_public_ffi,
  rsa_vg_precompute_ffi,
  sha256_block_data_order_avx2_generated,
- sha256_block_data_order_avx_spec_generated,
- sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.compare,
  sysv_x86_64_call.mont,
