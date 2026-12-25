@@ -14,9 +14,16 @@ Slice 7 measured every AArch64 row on two cores, dropped the two ML-KEM-768 enca
 
 Slice 8 cut the modules only unused declarations kept, and those declarations. The implementation PR is https://github.com/kixel-ai/rind/pull/2583.
 
+A Zen 5 follow-up timed ML-KEM-768 encapsulation to a key pair's own
+public key (`vg_mlkem768_encaps_h_avx512`, and `vg_mlkem768_encaps_h_avx2`
+with AVX-512 disabled) on one Ryzen AI 9 HX 470 core.
+
 Remaining work. The first two need x86_64 hosts:
 
-- Measure x86_64 without AVX-512, HMAC on AVX-512 FP16 and ML-KEM encapsulation with a prehashed key, and drop what misses 3%.
+- Measure x86_64 without AVX-512 on hardware lacking AVX-512 (and decide
+  `vg_mlkem768_encaps_h_avx2` once corroborated across CPUs without
+  AVX-512), HMAC on AVX-512 FP16, and a second AVX-512 CPU for
+  `vg_mlkem768_encaps_h_avx512`, and drop what misses 3%.
 - Profile the Zen 5 AES-GCM seal variance before changing that path.
 - Cut the declarations no kept proof mentions from the modules that stay: up to 8,557 of them, 86,810 lines in 1,079 modules. `admin/vg-unused.toml` can name them, but five times the names it holds now may cost more to read than owning those files in `VgOwned/`.
 - Record cold and warm `admin/prove lean` times for the final tree.
@@ -215,6 +222,87 @@ and the exception that let a file of VG's register initializers.
 
 By Slice 5's procedure, `.olean` files go from 569,447,536 to 495,885,608
 bytes. The crate does not change.
+
+### Prehashed-key ML-KEM-768 encapsulation on Zen 5
+
+ML-KEM-768 encapsulation to a key pair's own public key
+(`pair.public_key().encapsulate()`, which holds `H(ek)` from key generation
+and no published row times), as the change in elapsed time of head relative
+to base across six paired Swole runs pinned to CPU 0 (a Zen 5 core, governor
+`performance`) on an AMD Ryzen AI 9 HX 470 (Zen 5, family 1Ah model 24h
+stepping 0; AVX-512 F/BW/VL/IFMA/VAES/VPCLMULQDQ, no AVX-512 FP16) at
+`86a989e54d`. Hardware counters (`instructions:u`, `cycles:u`) and `gdb`
+breakpoint counts on the release benchmark binary confirmed that every
+configuration dispatched only to its intended symbols.
+
+| Base → head (`pair.public_key().encapsulate()`) | Median change | Run medians (6 runs) | Median 95% CI | Base → head |
+|---|---:|---:|---:|---:|
+| Identical-build control (`vg_mlkem768_encaps_h_avx512` → same) | −0.33% | −2.89% to +1.08% | −1.30% to +0.52% | 2.89 → 2.87 µs |
+| `vg_mlkem768_encaps_h_avx512` → `vg_mlkem768_encaps_avx512` (`h = None`) | +24.62% | +24.23% to +31.18% | +22.77% to +26.05% | 2.88 → 3.61 µs |
+| `vg_mlkem768_encaps_h_avx512` → rind fallback (`Encaps::check = None`, VG keygen) | +135.81% | +133.67% to +139.15% | +129.53% to +141.09% | 2.97 → 7.02 µs |
+| `vg_mlkem768_encaps_h_avx512` → rind fallback (`Encaps` and `KeyPair` = `None`, rind keygen) | **−42.67%** | −46.12% to −41.89% | −43.06% to −42.29% | 2.86 → 1.62 µs |
+| `vg_mlkem768_encaps_h_avx2` → rind fallback (AVX-512 VL Keccak on) | **−61.89%** | −62.16% to −61.45% | −62.21% to −61.65% | 4.20 → 1.61 µs |
+| `vg_mlkem768_encaps_h_avx2` → rind fallback (AVX-512 VL Keccak off) | **−55.58%** | −55.97% to −55.44% | −56.17% to −55.22% | 4.30 → 1.89 µs |
+
+In the identical-build control, the two companion rows stayed within noise
+(`mlkem768_encaps::rind` −0.28%, −0.53% to +0.79%; an unchanged
+`aws_lc_rs` pre-parsed encapsulation row −0.20%, −0.75% to +0.25%). Across
+all five active comparisons, the unchanged `aws_lc_rs` control stayed
+between −0.27% and +0.21% median (run medians −2.06% to +0.57%), and
+`mlkem768_encaps::rind` stayed at −0.53% (−1.68% to +0.29%) under `h = None`
+where it is unaffected. On the published decode-and-encapsulate row
+(`mlkem768_encaps::rind`), VG's encapsulation still won by +85.31% (+83.03%
+to +92.86%) and +82.75% (+82.28% to +83.10%) on AVX-512, and by +28.60%
+(+27.16% to +29.09%) and +28.03% (+25.33% to +28.26%) on AVX2.
+
+What the counters and breakpoints show for the two routines:
+
+- `vg_mlkem768_encaps_h_avx512`: skipping `SHA3-256(ek)` saves 24.62% over
+  `vg_mlkem768_encaps_avx512` (35.2k → 49.0k user instructions, 14.4k →
+  19.7k cycles, 0 heap allocations). Because AVX-512 keeps VG key generation
+  (`KeyPair::check` is `Some`), a generated key pair holds `decoded = None`,
+  so disabling `Encaps::check` alone forces `Decoded::new` and
+  `EncapKey::new` to re-decode `t_hat`, re-sample the 3×3 matrix `A^` and
+  re-hash `ek` on every call (35.1k → 125.4k instructions, 14.8k → 36.7k
+  cycles, 0 → 2 heap allocations, +135.81%). Rind's fallback beats
+  `vg_mlkem768_encaps_h_avx512` (−42.67%; 35.1k → 29.3k instructions, 14.4k
+  → 8.2k cycles) only when VG key generation is also disabled so rind keygen
+  pre-decodes the key—which would give up VG's ~50% AVX-512 keygen and
+  decapsulation wins. On this Zen 5 CPU, `vg_mlkem768_encaps_h_avx512`
+  clearly earns its keep whenever VG keygen stays on.
+- `vg_mlkem768_encaps_h_avx2`: without AVX-512, `KeyPair::check` is already
+  `None`, so rind keygen has already decoded `t_hat` and sampled `A^`, and
+  `DecapKey::split_encapsulation_key` drops `decoded` only because
+  `vg_encaps` is `Some`. Re-sampling from the encoded key loses by −55.58%
+  when `HaveAvx512Vl` is also disabled so rind's `sample_poly_cbd` runs its
+  4-way AVX2 Keccak (84.1k → 36.9k instructions, 21.8k → 10.2k cycles), and
+  by −61.89% with `HaveAvx512Vl` left enabled (8-way AVX-512 Keccak,
+  `permute8`, matching the `avx2-vl` tier without AVX-512 BW; 84.2k → 29.3k
+  instructions, 21.7k → 8.2k cycles).
+
+This is still one Zen 5 CPU, and disabling AVX-512 on Zen 5 simulates the
+AVX2 tier on an AMD Zen 5 microarchitecture rather than timing hardware
+without AVX-512 or an Intel core; it does not decide either routine alone.
+
+To reproduce at `86a989e54d`, add a temporary benchmark module in
+`rind-bench/benches/mlkem.rs` calling `pair.public_key().encapsulate()` on a
+`DecapsulationKey::<MlKem768>::generate()` setup (plus an unchanged
+`aws_lc_rs` pre-parsed encapsulation row), build a detached base commit for
+each base configuration via `git commit-tree`, and run six paired
+`taskset -c 0 swole bench <base> --benchmarks <list> -- -p rind-bench
+--bench mlkem` runs for each temporary edit in
+`rind/src/low/x86_64/mlkem768_vg.rs` (and `cpu.rs` for the last row):
+
+1. `h = None` in `Encaps::encaps` (`vg_mlkem768_encaps_avx512`).
+2. `Encaps::check() -> None`, keeping `KeyPair::check()` (rind fallback with
+   `decoded = None`).
+3. Both `Encaps::check() -> None` and `KeyPair::check() -> None` (rind
+   fallback with pre-decoded key).
+4. Base with `HaveAvx512ForVgMlKem::check()` replaced by `None` in
+   `Width::all` and `KeyPair::check` (`vg_mlkem768_encaps_h_avx2`), against
+   head from (3).
+5. Both base and head of (4) with `HaveAvx512Vl::check() -> None` in
+   `rind/src/low/x86_64/cpu.rs` (pure AVX2 Keccak fallback).
 
 ## Related
 
