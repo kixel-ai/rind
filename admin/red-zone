@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Checks that no code rind's Windows x86_64 build holds reads or writes below
+the stack pointer, or moves it past a page it has not touched.
+
+Usage: admin/red-zone check
+       admin/red-zone read OBJECT...
+
+System V reserves the 128 bytes below `%rsp`, the red zone, for the running
+function. Windows does not: an exception or an asynchronous procedure call may
+overwrite them at any instruction. Windows also grows a stack one 4 KiB guard
+page at a time, so code that skips a page without touching it can fault.
+
+`check` builds rind's release library for x86_64-pc-windows-msvc, which needs
+no Windows linker, and `read` reads objects already built. Reading the build,
+not the sources, covers every `include_str!`, `.byte` line and macro, and
+leaves out what a `cfg` keeps from Windows. A build holds no generic function
+that nothing in it calls.
+
+It rejects a memory operand at a constant offset below `%rsp`, and one
+instruction that lowers `%rsp` by a constant of more than 4 KiB. It does not
+follow a pointer computed from `%rsp`, an indexed operand, or several smaller
+steps that together skip a page.
+"""
+
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+TARGET = "x86_64-pc-windows-msvc"
+PAGE = 4096
+
+SYMBOL = re.compile(r"^[0-9a-f]+ <(.*)>:$")
+BELOW = re.compile(r"-0x([0-9a-f]+)\(%rsp\)")
+# `lea` computes an address and touches no memory.
+LEA = re.compile(r"^leaq?\s")
+LOWER = [
+    re.compile(r"^leaq?\s+-0x([0-9a-f]+)\(%rsp\), %rsp$"),
+    re.compile(r"^subq?\s+\$0x([0-9a-f]+), %rsp$"),
+    re.compile(r"^addq?\s+\$-0x([0-9a-f]+), %rsp$"),
+]
+
+
+def errors(listing):
+    """The rejected instructions of `llvm-objdump -d`'s output, and how many
+    instructions it holds."""
+    found, count, symbol = [], 0, "?"
+    for line in listing.splitlines():
+        if m := SYMBOL.match(line):
+            symbol = m[1]
+        address, tab, insn = line.partition("\t")
+        if not tab or not address.strip().endswith(":"):
+            continue
+        count += 1
+        insn = " ".join(insn.split("#")[0].split())
+        if BELOW.search(insn) and not LEA.match(insn):
+            found.append(f"{symbol}: `{insn}` accesses memory below %rsp")
+        if any(int(m[1], 16) > PAGE for m in (r.match(insn) for r in LOWER) if m):
+            found.append(f"{symbol}: `{insn}` skips a stack page without touching it")
+    return found, count
+
+
+def sysroot():
+    return Path(subprocess.run(["rustc", "--print", "sysroot"], capture_output=True, text=True, check=True).stdout.strip())
+
+
+def objdump():
+    tools = sorted(sysroot().glob("lib/rustlib/*/bin/llvm-objdump"))
+    if not tools:
+        sys.exit("admin/red-zone: no llvm-objdump; run in the flake's ct-vartime shell: sh/subshell.sh ct-vartime -- admin/red-zone check")
+    return tools[0]
+
+
+def read(paths):
+    listing = subprocess.run(
+        [objdump(), "-d", "--no-show-raw-insn", "--demangle", *paths], capture_output=True, text=True, check=True
+    ).stdout
+    found, count = errors(listing)
+    if not count:
+        sys.exit("admin/red-zone: the objects hold no code")
+    for error in found:
+        print(f"admin/red-zone: {error}", file=sys.stderr)
+    if found:
+        sys.exit("admin/red-zone: Windows has no red zone; import the routine's Win64 flavor, or allocate its slots")
+    print(f"admin/red-zone: {count} instructions, none below the stack pointer")
+
+
+def build():
+    if not (sysroot() / "lib/rustlib" / TARGET / "lib").is_dir():
+        sys.exit(f"admin/red-zone: no {TARGET} library; run in the flake's ct-vartime shell: sh/subshell.sh ct-vartime -- admin/red-zone check")
+    target = Path(os.environ.get("CARGO_TARGET_DIR") or ROOT / "target") / "red-zone"
+    # The last build's library, under another hash, would be read too.
+    out = target / TARGET / "release"
+    shutil.rmtree(out, ignore_errors=True)
+    subprocess.run(
+        ["cargo", "build", "--locked", "--release", "-p", "rind", "--lib", "--target", TARGET, "--target-dir", target],
+        cwd=ROOT, check=True,
+    )
+    return [out / "librind.rlib"]
+
+
+def main():
+    match sys.argv[1:]:
+        case ["check"]:
+            read(build())
+        case ["read", *paths] if paths:
+            read(paths)
+        case _:
+            sys.exit("usage: admin/red-zone check | read OBJECT...")
+
+
+if __name__ == "__main__":
+    main()

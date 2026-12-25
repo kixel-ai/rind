@@ -6,6 +6,10 @@ for the [SymCrypt bridge](../Rind/Rust.lean). The full Lean run includes both. O
 aarch64 the same release rlibs as [drop glue](#release-drop-glue) supply
 two complete sections per architecture.
 
+These checks and the [drop glue](#release-drop-glue)'s read Linux ELF objects
+only. They say nothing about what rustc emits for macOS or for Windows, whose
+PE/COFF objects no check here reads.
+
 - `ct_copy::<32>` keeps each output byte for a one and copies the
   corresponding input byte for a zero. The trace theorem allows any
   condition word.

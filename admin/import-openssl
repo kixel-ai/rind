@@ -10,8 +10,10 @@ Undoing those edits, and the `.L` prefix added to the file's own symbols,
 gives OpenSSL's text line for line.
 
 x86_64: OpenSSL's SHA-256 and SHA-512 routines for AVX2 and BMI, which
-aws-lc's perlasm leaves out. The perlasm generates the `elf` flavor for ELF
-and COFF and the `macosx` flavor for Mach-O, and, as admin/import-aws-lc
+aws-lc's perlasm leaves out. The perlasm generates the `elf` flavor for ELF,
+the `macosx` flavor for Mach-O, and the `mingw64` flavor for COFF, which takes
+the Win64 ABI and leaves out the ELF one's writes below `%rsp`, since Windows
+has no red zone. As admin/import-aws-lc
 writes aws-lc's, each routine's
 body goes into one file per flavor for `naked_asm!`. A table aws-lc's routines
 already load is checked against rind's copy of it rather than written again.
@@ -140,15 +142,21 @@ def import_x86_64(openssl):
     out_dir = os.path.join(aws_lc.ROOT, "x86_64", "openssl")
     os.makedirs(out_dir, exist_ok=True)
     for spec in IMPORTS_X86_64:
-        for flavor, perlasm_flavor in [("linux", "elf"), ("apple", "macosx")]:
-            local = arch["flavors"][flavor][3]
+        for flavor, perlasm_flavor in [("linux", "elf"), ("apple", "macosx"), ("windows", "mingw64")]:
+            # COFF's local labels have ELF's prefix.
+            local = arch["flavors"]["linux" if flavor == "windows" else flavor][3]
             lines = generate_x86_64(openssl, spec, perlasm_flavor)
             comment = arch["comment"]
             operands = {name: (name, 0) for name in spec["tables"]}
             for name in spec["routines"]:
                 text = aws_lc.body(lines, f"{name}:", local)
+                if flavor == "windows":
+                    # What follows describes the next routine, or is the
+                    # table for a handler that rind leaves out: like rind's
+                    # other assembly, the routine has no unwind information.
+                    text = text[: aws_lc.find(text, [f".LSEH_end_{name}:"])]
                 # As admin/import-aws-lc does, for ELF and COFF only.
-                if flavor == "linux":
+                if flavor != "apple":
                     text = aws_lc.alignment(lines, name) + text
                 text = aws_lc.escape(text, operands, local, spec["tag"], comment)
                 out = os.path.join(out_dir, f"{name}.{flavor}.s")

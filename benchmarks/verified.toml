@@ -102,6 +102,11 @@
 #               build holds the bytes the proof is of. For rind's x86_64
 #               rows it checks the Linux routines against the Apple build,
 #               including their relocations and the constants they read.
+#               No entry for rind covers a Windows build, `os` or none:
+#               admin/prove-bytes and the drop-glue proofs read Linux ELF
+#               objects, admin/apple-bytes compares macOS's Mach-O ones with
+#               them, and nothing reads the PE/COFF ones, which hold a
+#               different AVX2 SHA-256 and SHA-512 (admin/red-zone).
 #   since       optional: the commit on main the proven code first ran at; a
 #               result whose `main`, the newest commit on main its timed
 #               commit contains, does not descend from it gets no ✓. When the

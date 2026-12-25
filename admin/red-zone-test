@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Tests admin/red-zone's reading of a disassembly.
+
+Usage: admin/red-zone-test
+"""
+
+import importlib.machinery
+import importlib.util
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("red_zone", str(ROOT / "admin/red-zone"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+red_zone = importlib.util.module_from_spec(spec)
+loader.exec_module(red_zone)
+
+
+class RedZoneTests(unittest.TestCase):
+    def check(self, insn, want):
+        found, count = red_zone.errors(f"0000000000000000 <routine>:\n       0:\t{insn}\n")
+        self.assertEqual((len(found), count), (want, 1), insn)
+        self.assertTrue(all(error.startswith("routine: ") for error in found))
+
+    def test_rejects_memory_below_the_stack_pointer(self):
+        for insn in [
+            "movq\t%rdi, -0x8(%rsp)",
+            "movq\t-0x8(%rsp), %rdi",
+            "pushq\t-0x8(%rsp)",
+            "vmovdqa\t%ymm0, -0x80(%rsp)",
+        ]:
+            with self.subTest(insn=insn):
+                self.check(insn, 1)
+
+    def test_rejects_a_skipped_page(self):
+        for insn in ["subq\t$0x1001, %rsp", "leaq\t-0x2000(%rsp), %rsp", "addq\t$-0x2000, %rsp"]:
+            with self.subTest(insn=insn):
+                self.check(insn, 1)
+
+    def test_accepts_allocated_slots(self):
+        for insn in [
+            "movq\t%rdi, 0x8(%rsp)",
+            "movq\t%rdi, (%rsp)",
+            "movq\t-0x8(%rbp), %rdi",
+            "leaq\t-0x80(%rsp), %rsp",
+            "leaq\t-0x80(%rsp), %rax",
+            "subq\t$0x1000, %rsp",
+            "subq\t%rax, %rsp",
+        ]:
+            with self.subTest(insn=insn):
+                self.check(insn, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

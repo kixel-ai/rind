@@ -498,6 +498,7 @@ pub(in crate::low) fn sha256_compress_blocks_avx2(
     unsafe { sha256_compress_blocks_avx2_unchecked(state, blocks, _token) }
 }
 
+#[cfg(not(target_os = "windows"))]
 unsafe fn sha256_compress_blocks_avx2_unchecked(
     state: &mut [u32; 8],
     blocks: &[u8],
@@ -507,6 +508,18 @@ unsafe fn sha256_compress_blocks_avx2_unchecked(
     // proves AVX2, BMI1, and BMI2.
     unsafe {
         asm_call!(unsafe extern "sysv64" sha256_block_data_order_avx2(state, blocks.as_ptr(), blocks.len() / 64))
+    }
+}
+
+#[cfg(target_os = "windows")]
+unsafe fn sha256_compress_blocks_avx2_unchecked(
+    state: &mut [u32; 8],
+    blocks: &[u8],
+    _token: super::cpu::HaveAvx2,
+) {
+    // SAFETY: as above.
+    unsafe {
+        asm_call!(unsafe extern "win64" sha256_block_data_order_avx2(state, blocks.as_ptr(), blocks.len() / 64))
     }
 }
 
@@ -597,8 +610,24 @@ static K256: Table = Table(include!("aws_lc/sha256-x86_64.K256.rs"));
 
 // The routines take the System V ABI on every OS, since their text is
 // OpenSSL's and aws-lc's ELF and Mach-O flavors, which read their arguments
-// from its registers.
+// from its registers. OpenSSL's keep a pointer in the red zone, which Windows
+// lacks, so Windows runs its Win64 flavor, which no proof here covers.
 
+#[cfg(target_os = "windows")]
+#[unsafe(naked)]
+unsafe extern "win64" fn sha256_block_data_order_avx2(
+    state: *mut [u32; 8],
+    data: *const u8,
+    blocks: usize,
+) {
+    core::arch::naked_asm!(
+        include_str!("openssl/sha256_block_data_order_avx2.windows.s"),
+        K256 = sym K256,
+        options(att_syntax),
+    );
+}
+
+#[cfg(not(target_os = "windows"))]
 #[unsafe(naked)]
 #[cfg_attr(
     target_vendor = "apple",

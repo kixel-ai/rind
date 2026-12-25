@@ -15,7 +15,7 @@ Decided 2026-12-24 (maintainer, `/quest-plan`): ✅ replace per-source `✓`/`?`
 Implementation steps:
 1. **Define table-to-`verified.toml` mapping in `admin/audit`**:
    - Map each `(algorithm row, architecture/tier column)` in `ALGORITHMS.md`'s x86_64 and aarch64/armv7/portable tables to the corresponding `benchmarks/verified.toml` `(arch, cpu profile, operation patterns)` query (reusing `admin/bench-report`'s matching logic rather than reimplementing status precedence).
-   - For each cell, compute the exact end-to-end verdict (`✓`, `?`, `◐`, or unmarked) plus OS restriction when `os = "linux"` (noting explicitly that Windows PE/COFF is unverified, aligned with `/quest/m0/windows-x64-sha2-redzone.md`).
+   - For each cell, compute the exact end-to-end verdict (`✓`, `?`, `◐`, or unmarked) plus OS restriction when `os = "linux"` (noting explicitly that Windows PE/COFF is unverified, as `benchmarks/verified.toml` says).
 2. **Generate and verify the tables in `admin/audit check | fix`**:
    - Strip hand-maintained per-source `✓`/`?` glyphs from source names inside `ALGORITHMS.md`'s two tier tables (keeping source attribution and `⚡` speed-choice markers) and render/check the generated end-to-end verdict badge on each cell (or table section delimited by `<!-- admin/audit tables: begin/end -->`), so any drift between `benchmarks/verified.toml` and `ALGORITHMS.md` fails `admin/audit check` in `just ci`.
    - Align the prose above the two tables (`ALGORITHMS.md` lines 8-43 and 155-162) so it no longer puts `✓` on unaudited paths (`OpenSSL ✓`, `aws-lc ✓` on RindIsa/HOL Light, etc.) and explains that each cell's mark is generated from `benchmarks/verified.toml`.
@@ -27,7 +27,6 @@ Implementation steps:
 
 ## Related
 
-- [Fix Windows x64 OpenSSL AVX2 SHA-2 red-zone writes and scope unverified Windows PE/COFF](/quest/m0/windows-x64-sha2-redzone.md) - clarifies OS scope for unverified Windows builds
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - companion single-source proof presentation on `site/`
 - [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - companion `✓` scoping on `site/`
 - [Merge sh/ and admin/ into tools/ and consolidate docs and thirdparty](/quest/m4/repo-layout/unify-tools-and-thirdparty.md) - later relocates `ALGORITHMS.md`

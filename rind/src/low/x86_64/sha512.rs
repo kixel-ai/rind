@@ -60,11 +60,25 @@ fn path() -> Path {
 /// # Safety
 ///
 /// `blocks` must hold at least one whole block.
+#[cfg(not(target_os = "windows"))]
 unsafe fn compress_avx2(_: HaveAvx2, state: &mut [u64; 8], blocks: &[u8]) {
     // SAFETY: `blocks` is `len / 128` readable blocks, at least one, and the
     // token proves AVX2, BMI1, and BMI2.
     unsafe {
         asm_call!(unsafe extern "sysv64" sha512_block_data_order_avx2(state, blocks.as_ptr(), blocks.len() / 128))
+    }
+}
+
+/// As the routine above, with the Win64 flavor.
+///
+/// # Safety
+///
+/// `blocks` must hold at least one whole block.
+#[cfg(target_os = "windows")]
+unsafe fn compress_avx2(_: HaveAvx2, state: &mut [u64; 8], blocks: &[u8]) {
+    // SAFETY: as above.
+    unsafe {
+        asm_call!(unsafe extern "win64" sha512_block_data_order_avx2(state, blocks.as_ptr(), blocks.len() / 128))
     }
 }
 
@@ -102,8 +116,24 @@ static K512: Table = Table(include!("aws_lc/sha512-x86_64.K512.rs"));
 
 // The routines take the System V ABI on every OS, since their text is
 // OpenSSL's and aws-lc's ELF and Mach-O flavors, which read their arguments
-// from its registers.
+// from its registers. OpenSSL's keep a pointer in the red zone, which Windows
+// lacks, so Windows runs its Win64 flavor, which no proof here covers.
 
+#[cfg(target_os = "windows")]
+#[unsafe(naked)]
+unsafe extern "win64" fn sha512_block_data_order_avx2(
+    state: *mut [u64; 8],
+    data: *const u8,
+    blocks: usize,
+) {
+    core::arch::naked_asm!(
+        include_str!("openssl/sha512_block_data_order_avx2.windows.s"),
+        K512 = sym K512,
+        options(att_syntax),
+    );
+}
+
+#[cfg(not(target_os = "windows"))]
 #[unsafe(naked)]
 #[cfg_attr(
     target_vendor = "apple",

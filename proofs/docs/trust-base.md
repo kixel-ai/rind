@@ -238,7 +238,11 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 - That rind's inline assembly is s2n-bignum's, aws-lc's, and Vale's object
   code, as for `benchmarks/verified.toml`'s other entries, except where a
   proof in `hol-light/` or a Lean proof above covers the bytes rind's build
-  emits. For those, HOL
+  emits. That build is Linux's: `admin/prove bytes` reads its ELF objects and
+  `admin/apple-bytes` compares macOS's Mach-O ones with them. Nothing reads a
+  Windows build's PE/COFF objects, so no proof here covers them, and Windows
+  x86_64 runs OpenSSL's Win64 flavor of the AVX2 SHA-256 and SHA-512, which
+  no proof is about. For the proven bytes, HOL
   Light's kernel and s2n-bignum's instruction models, as for s2n-bignum's
   own theorems, with the fork's additions to the x86 model, from
   awslabs/s2n-bignum#450 and rind's own, which
