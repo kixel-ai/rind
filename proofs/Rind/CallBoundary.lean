@@ -93,9 +93,14 @@ def checkTimed (family : InductiveVal) (theorems : List Name) : MetaM Unit := wi
       repeat
         let build := body.getAppFn
         if build.constName?.any (·.getPrefix.componentsRev.head? == some `CallDesc) then
-          let claim ← mkFreshExprMVar none
+          let type ← inferType build
+          let level ← mkFreshLevelMVar
+          let claimType ← mkFreshExprMVar (mkSort level)
+          let claim ← mkFreshExprMVar claimType
           let program ← mkFreshExprMVar (mkConst ``Nat)
-          unless (← synthInstance? (← mkAppM ``rind.abi.CallModel #[build, claim, program])).isSome do
+          let model := mkAppN (mkConst ``rind.abi.CallModel [← getLevel type, level])
+            #[type, build, claimType, claim, program]
+          unless (← synthInstance? model).isSome do
             throwError "no `rind.abi.CallModel` for {build}: import its target's `Boundary`"
           let some claim := (← instantiateMVars claim).getAppFn.constName? | throwError "{build} has no claim"
           let some program ← getNatValue? (← instantiateMVars program) | throwError "{build} has no program"
