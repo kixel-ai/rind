@@ -4,8 +4,8 @@
 //!
 //! Shared between `rind::low::x86_64::cpu` and the `rind-cpuid` tool so
 //! `rind-cpuid` cannot drift from `rind`'s runtime feature and family
-//! detection. Microarchitectural stepping/model gates stay outside this module
-//! in callers so they can be pruned independently.
+//! detection. `decode` reports only architectural features and families: the
+//! one model gate, `desktop_zen5`, is a function of its own.
 
 use core::arch::x86_64::{__cpuid, __cpuid_count, _xgetbv};
 
@@ -37,6 +37,18 @@ pub(crate) const AVX512FP16: u32 = 1 << 22;
 pub(crate) const FAMILY_1AH: u32 = 1 << 23;
 pub(crate) const AVX_IFMA: u32 = 1 << 24;
 pub(crate) const INTEL: u32 = 1 << 30;
+
+/// What the hardware AES kernels run without AVX.
+pub(crate) const AES_HARDWARE: u32 = AES | PCLMULQDQ | SSSE3 | SSE41;
+/// What the AES-GCM kernels for wider vectors build on: the AVX2 ISA, AES-NI
+/// and PCLMULQDQ for their key schedule and tail, and SSE4.1 and MOVBE for
+/// Vale's AES-GCM, which short messages run without AVX-512. Every VAES CPU
+/// has them all.
+pub(crate) const AES_GCM_BASE: u32 = AES_HARDWARE | AVX | AVX2 | MOVBE;
+/// What the AVX-512 AES-GCM kernels run: the base, AVX-512 F, BW, and VL,
+/// VPCLMULQDQ, VAES, and BMI2 for the structured update kernels' `bzhiq`.
+pub(crate) const AVX512_AES_GCM: u32 =
+    AES_GCM_BASE | AVX512F | AVX512BW | AVX512VL | VPCLMULQDQ | VAES | BMI2;
 
 /// Invokes `$mac!` with every architectural feature bit and `std`'s name for
 /// it (which `RIND_CPU_DISABLE_<name>` takes without its dots).
@@ -147,12 +159,20 @@ pub(crate) fn registers() -> Registers {
     found
 }
 
+/// Whether the CPU is AMD's Zen 5 Granite Ridge die (Ryzen 9000 desktops,
+/// Fire Range laptops, and EPYC 4005): family 1Ah, model 44h, at any stepping.
+pub(crate) fn desktop_zen5(r: Registers) -> bool {
+    r.amd && r.eax1 & 0x0fff_0ff0 == 0x00b4_0f40
+}
+
 /// What the registers say the CPU has and the OS saves the state of, read
 /// as `std`'s `is_x86_feature_detected!` reads them (its
 /// `std_detect/src/detect/os/x86.rs`), so a hosted build picks the paths it
 /// did with `std`, and a build without an OS can ask too: `cpuid` and
 /// `xgetbv` need none. A kernel that never enabled the AVX or AVX-512 state
 /// in XCR0 gets no AVX tier, rather than a fault on its first `vmovdqu`.
+/// Unlike `std`, that covers VAES and VPCLMULQDQ, whose every instruction
+/// needs the AVX state.
 pub(crate) fn decode(r: Registers) -> u32 {
     let bit = |register: u32, at: u32| register >> at & 1 != 0;
     let mut features = 0;
@@ -182,8 +202,6 @@ pub(crate) fn decode(r: Registers) -> u32 {
     set(bit(r.ebx7, 8), BMI2);
     set(bit(r.ebx7, 19), ADX);
     set(bit(r.ebx7, 29), SHA);
-    set(bit(r.ecx7, 9), VAES);
-    set(bit(r.ecx7, 10), VPCLMULQDQ);
 
     let xcr0 = r.xcr0.unwrap_or(0);
     // The OS saves the SSE and AVX state.
@@ -191,6 +209,8 @@ pub(crate) fn decode(r: Registers) -> u32 {
         set(bit(r.ecx1, 28), AVX);
         set(bit(r.ebx7, 5), AVX2);
         set(bit(r.eax7_1, 23), AVX_IFMA);
+        set(bit(r.ecx7, 9), VAES);
+        set(bit(r.ecx7, 10), VPCLMULQDQ);
         // And the AVX-512 state. Rust's `avx512f` implies FMA and F16C,
         // which Intel does not promise with it, so `std` requires them.
         let (fma, f16c) = (bit(r.ecx1, 12), bit(r.ecx1, 29));

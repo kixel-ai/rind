@@ -3594,7 +3594,7 @@ RIND_PROVE_QUOTE=1 source admin/check-hand-model-quotes
 # SHA-3's sponge is translated down to its Keccak-f routines, which are
 # opaque, from what the digest API, ML-KEM, and ML-DSA call.
 # MD5's padding and block function, `low::generic::md5`, are translated: its
-# steps' optimiser barrier, `low::generic::hide`, an empty `asm!`, is opaque,
+# steps' optimiser barrier, `low::generic::hide`, over an empty `asm!`, is opaque,
 # and each target's hand model is the identity.
 # P-256's key generation draws through a `dyn RandomSource`, so it is opaque
 # too, and `proofs/Rind/X86_64/P256Dispatch.lean` models it above the

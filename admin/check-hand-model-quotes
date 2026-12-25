@@ -294,7 +294,11 @@ check_quote Argon2/Wipe argon2_wipe_items
 check_quote X86_64/Argon2 items rind/src/low/x86_64/argon2.rs     'use super::super::generic::argon2::' '    pub(in crate::low) fn compress('
 check_quote Aarch64/Argon2 items rind/src/low/aarch64/argon2.rs '    pub(in crate::low) fn compress('
 check_quote Argon2/Block items rind/src/low/generic/argon2.rs 'pub(crate) fn argon2_compress('
-check_quote Hide items rind/src/low/generic/hide.rs 'pub(crate) fn hide(mut v:' 'pub(crate) fn hide(v:'
+hide_items() {
+    items rind/src/low/generic/hide.rs 'pub(crate) fn hide(v:'
+    items rind/src/low/ct.rs '        fn opaque_u32(mut v:' '        fn opaque_u32(v:'
+}
+check_quote Hide hide_items
 check_quote Mcu/WordCast items rind/src/low/generic/poly1305_32_words.rs 'fn address(' 'unsafe fn words('
 barrier_items() {
     items rind/src/low/ct.rs '        fn opaque_u32(mut v:' '        fn opaque_u64(mut v:' \

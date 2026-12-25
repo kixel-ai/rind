@@ -140,8 +140,8 @@ pub(crate) trait Opaque: Copy {
 }
 
 cfg_if::cfg_if! {
-    // An empty `asm!` hides a register's value at no cost, where inline
-    // assembly is stable: the value stays in the register it is tied to, so
+    // An empty `asm!` hides a register's value at no cost, where rind can use
+    // inline assembly: the value stays in the register it is tied to, so
     // the compiler can neither see it nor move it anywhere a branch could
     // rebuild it. `black_box` is only a best-effort hint, and works through
     // memory.
@@ -156,6 +156,8 @@ cfg_if::cfg_if! {
             target_arch = "riscv64",
             target_arch = "loongarch64",
             target_arch = "s390x",
+            // Unstable, but lib.rs enables it.
+            target_arch = "xtensa",
             rind_asm_powerpc,
         )
     ))] {

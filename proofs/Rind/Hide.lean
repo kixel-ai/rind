@@ -8,22 +8,27 @@ open Aeneas Aeneas.Std Result
 
 Aeneas cannot read inline assembly, so the translations leave `hide` opaque
 and each target's `FunsExternal` takes this model of it, which quotes its Rust,
-as `admin/prove` checks against the source: the assembly is empty, so it
-returns its input, as `black_box` does on WebAssembly and under Miri.
+as `admin/prove` checks against the source: `low::ct::opaque`'s barrier on a
+32-bit word, whose assembly is empty, so it returns its input, as `black_box`
+does where rind has no assembly.
 
 ```rust
-pub(crate) fn hide(mut v: u32) -> u32 {
-    // SAFETY: the assembly is empty, so it reads, writes, and clobbers
-    // nothing but returns `v` in the register it took it in.
-    unsafe {
-        core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
-    }
-    v
+pub(crate) fn hide(v: u32) -> u32 {
+    ct::opaque(v)
 }
 
-pub(crate) fn hide(v: u32) -> u32 {
-    core::hint::black_box(v)
-}
+        fn opaque_u32(mut v: u32) -> u32 {
+            // SAFETY: the assembly is empty, so it reads, writes, and
+            // clobbers nothing but returns `v` in the register it took it in.
+            unsafe {
+                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
+            }
+            v
+        }
+
+        fn opaque_u32(v: u32) -> u32 {
+            core::hint::black_box(v)
+        }
 
 ```
 -/
