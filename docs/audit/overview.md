@@ -294,8 +294,8 @@ establishes, and what it does not:
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/docs/release-rust.md#release-drop-glue)
   cover all 61 entries on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
-  They are [proven from the release machine code](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas)
-  on Arm's Sail model and on Kraken, along with `rind::KeyPair`'s 8 accessors and the
+  They are [proven from the release machine code](../../proofs/docs/release-rust.md#drops-proven-from-machine-code)
+  on the `ArmPilot` model and on Kraken, along with `rind::KeyPair`'s 8 accessors and the
   frees that HPKE's key tables point to. The proofs take `__rust_dealloc`'s and
   `detect_once`'s contracts and tables of the blocks each type may own, read by
   hand from the Rust. `admin/drop-glue`, which reads the machine code from the ELF
@@ -388,7 +388,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   The six one-pass calls are generated entries under `aapcs64_call.aesgcmshort`;
   both lengths are in bytes, each below 2^61, and the tag returns in x0 and x1.
   Both aarch64 SHA-1 routines and the three SHA-256 block functions are proven
-  correct and constant-time on Arm's Sail model for the Linux build's words.
+  correct and constant-time on the `ArmPilot` model for the Linux build's words.
   Their five calls are generated `AssemblyLinked` entries under
   `aapcs64_call.sha1` and `aapcs64_call.sha256`, which name each routine's stack
   frame and table and take slices below 2^63 bytes in total. Each passes a count

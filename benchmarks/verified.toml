@@ -22,7 +22,9 @@
 # Sail, SymCrypt, HACL* and Vale, fiat-crypto, and aws-lc-verification
 # (proofs/docs/trust-base.md#upstream-foundations), and the Archive of Formal
 # Proofs' Crypto_Standards and Elliptic_Curves_Group_Law at 0e7ecfb4006a only
-# (maintainer, 2026-12-24). A HOL Light theorem whose
+# (maintainer, 2026-12-24). Arm ASL via Sail counts only once AGENTS.md's
+# conditions hold (maintainer, 2026-12-24,
+# https://github.com/kixel-ai/rind/issues/2689). A HOL Light theorem whose
 # proof or routine rind's s2n-bignum fork changes, or whose code rind rewrites
 # after the proof, is not upstream's.
 # Everything else a ✓ theorem's statement or axioms rest on is Lean of rind's
