@@ -228,11 +228,22 @@ def no_quotes():
 
 
 class RenderTests(unittest.TestCase):
+    def scratch(self):
+        (ROOT / ".tmp").mkdir(exist_ok=True)
+        return Path(self.enterContext(tempfile.TemporaryDirectory(dir=ROOT / ".tmp")))
+
+    def render_of(self, **lists):
+        """`render` with every list it checks against empty but `lists`, so that
+        it needs no upstream statements or checked hand models."""
+        render = LEDGER["render"]
+        empty = dict(ABI={}, GROUPS=[], DALEK={}, QUOTED={}, tcb_allowlist=lambda: [], hand_models=lambda: {})
+        self.enterContext(patch.dict(render.__globals__, empty | lists))
+        self.enterContext(no_quotes())
+        return render
+
     def test_audit_scope(self):
         # The scope report counts Lean declarations with the ledger's scanner.
-        scratch = ROOT / ".tmp"
-        scratch.mkdir(exist_ok=True)
-        root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
+        root = self.scratch()
         subprocess.run(["git", "init", "-q", root], check=True)
         (root / "admin").mkdir()
         for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_axioms.py", "lean_dependencies.py", "lean_foundations.py", "s2n_fork.py"):
@@ -267,16 +278,11 @@ class RenderTests(unittest.TestCase):
     def test_vendored_proof(self):
         # Exercise Git discovery too: dropping the dependency from the scan
         # must fail this test even if the scanner still rejects both tokens.
-        scratch = ROOT / ".tmp"
-        scratch.mkdir(exist_ok=True)
-        root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
+        root = self.scratch()
         subprocess.run(["git", "init", "-q", root], check=True)
         path = root / "proofs/verified-garbage/VerifiedGarbage/Proof/Planted.lean"
         path.parent.mkdir(parents=True)
-        render = LEDGER["render"]
-        self.enterContext(patch.dict(render.__globals__, ROOT=root, GROUPS=[], ABI={}, DALEK={}, tcb_allowlist=lambda: [],
-                                     QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(no_quotes())
+        render = self.render_of(ROOT=root)
         for source, error in [("axiom extra : True", "axioms in a file no group"),
                               ("theorem extra : True := by sorry", "sorry in")]:
             with self.subTest(source=source):
@@ -285,25 +291,18 @@ class RenderTests(unittest.TestCase):
                     render()
 
     def test_unlisted_axiom(self):
-        # An empty ledger needs no upstream statements or checked hand models.
-        render = LEDGER["render"]
         prefix = '/- /- axiom -/ sorry -/\ndef «axiom» := r#"-- native_decide"#\n'
         text = LEDGER["strip"](prefix + "axiom /- why -/ extra : True")
         files = [("proofs/Rind/Unexpected.lean", text)]
-        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=[], tcb_allowlist=lambda: [],
-                                    DALEK={}, QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(no_quotes())
+        render = self.render_of(lean_files=lambda: files)
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
             render()
 
     def test_vg_leakage_axiom(self):
-        render = LEDGER["render"]
         files = [("proofs/Rind/X86_64/VgAesCtr.lean", "axiom wrapper : True"),
                  ("proofs/Rind/X86_64/VgAesCtrCt.lean", "axiom leakage : True")]
         groups = [g for g in LEDGER["GROUPS"] if re.fullmatch(g[0], "X86_64/VgAesCtr.lean")]
-        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=groups, tcb_allowlist=lambda: [],
-                                     DALEK={}, QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(no_quotes())
+        render = self.render_of(lean_files=lambda: files, GROUPS=groups)
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*VgAesCtrCt\.lean"):
             render()
 
@@ -320,14 +319,10 @@ class RenderTests(unittest.TestCase):
                     self.assertLessEqual(names, rules)
 
     def test_closed_abi_families(self):
-        render = LEDGER["render"]
         files = [("proofs/Rind/Aarch64/Abi.lean", "axiom aapcs64_call.mldsa : True"),
                  ("proofs/Rind/Aarch64/AssemblyBoundary.lean", "#check_spec_boundary rind.aarch64.aapcs64_call.mldsa")]
         allowed = {("rind", "aarch64", "aapcs64_call", "mldsa")}
-        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, GROUPS=[], tcb_allowlist=lambda: [],
-                                     ABI={"Aarch64/Abi.lean": "aapcs64_call"}, load_allowed=lambda _: allowed,
-                                     DALEK={}, QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(no_quotes())
+        render = self.render_of(lean_files=lambda: files, ABI={"Aarch64/Abi.lean": "aapcs64_call"}, load_allowed=lambda _: allowed)
         pages = render()
         self.assertIn("Aarch64/Abi::aapcs64_call.mldsa", pages["aarch64.md"])
         self.assertNotIn("aapcs64_call", pages["x86_64.md"])
@@ -339,20 +334,15 @@ class RenderTests(unittest.TestCase):
             render()
 
     def test_extra_dalek_axiom_in_a_known_contract(self):
-        render = LEDGER["render"]
         files = [(f"proofs/curve25519-dalek/ForHumans/Specs/External/{crate}/Contract.lean",
                   f"axiom {name} : True") for crate, (name, _) in LEDGER["DALEK"].items()]
         files.append((files[0][0], "axiom extra : True"))
-        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=[], tcb_allowlist=lambda: [],
-                                    QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(no_quotes())
+        render = self.render_of(lean_files=lambda: files, DALEK=LEDGER["DALEK"])
         with self.assertRaisesRegex(SystemExit, "axioms in a file no group.*curve25519-dalek"):
             render()
 
     def test_published_ledger(self):
-        scratch = ROOT / ".tmp"
-        scratch.mkdir(exist_ok=True)
-        root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
+        root = self.scratch()
         docs, ledger, audit = root / "docs", root / "ledger", root / "AUDIT.md"
         docs.mkdir()
         main = LEDGER["main"]
