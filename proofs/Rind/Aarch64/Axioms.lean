@@ -4829,7 +4829,10 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_gcm_sealer using witness.aesGcmSealer
 
-#bv_axioms aes_gcm_sealer aapcs64_call.aes aapcs64_call.ghashneon aapcs64_call.ghashpmull
+#bv_axioms aes_gcm_sealer aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  aapcs64_call.aes aapcs64_call.aesgcm aapcs64_call.ghashneon aapcs64_call.ghashpmull
   aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesGcmSeal witnesses rind.aarch64.aes_gcm_seal; outside facts: [((∃ e,
