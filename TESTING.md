@@ -1215,10 +1215,11 @@ the 64-bit shifts must branch on nothing but their count, and a call to
 listed public ([docs/platforms.md](docs/platforms.md)).
 rind refuses to build on 32-bit RISC-V without the M extension, whose multiply
 routines loop over an operand's bits.
-Its `thumbv6m-none-eabi+kernels` row reads every conditional branch in rind's
-ciphers, hashes, and arithmetic there, taking all they are passed or load as
-secret, and fails on one `admin/ct-vartime.toml` does not list as public.
-That target has no run of ctgrind or the trace checks, so nothing repeats a
+Its `thumbv6m-none-eabi+kernels` and `riscv32imac-unknown-none-elf+kernels`
+rows read every conditional branch in rind's ciphers, hashes, and arithmetic
+there, taking all they are passed or load as secret, and fail on one
+`admin/ct-vartime.toml` does not list as public for that target.
+Neither target has a run of ctgrind or the trace checks, so nothing repeats a
 check of the code around those, or of any address computed from a secret
 ([docs/platforms.md](docs/platforms.md) says what was
 checked once).

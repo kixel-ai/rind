@@ -225,9 +225,9 @@ establishes, and what it does not:
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
   floating point, against an allowlist of public operands; on `thumbv6m`
-  it also reads the 64-bit multiply routine, and every conditional branch in
-  the ciphers, hashes, and arithmetic, against a list of those on public
-  values
+  it also reads the 64-bit multiply routine, and there and on
+  `riscv32imac-unknown-none-elf` every conditional branch in the ciphers,
+  hashes, and arithmetic, against a list of those on public values
   ([TESTING.md](../../TESTING.md#running-the-tools) has each row). On the x86_64 backend it also fails on a
   multiply whose timing depends on MXCSR that an export reaches on a path
   that has not entered `rind::low::Mcdt`, the mitigation, or has left it; on
