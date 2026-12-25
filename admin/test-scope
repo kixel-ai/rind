@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# Usage: admin/test-scope args CHANGED_FILE MERGE_BASE
+# Usage: admin/test-scope args CHANGED_FILE MERGE_BASE | --family FAMILY...
 #        admin/test-scope units CARGO_ARGS...
 #        admin/test-scope lib CHANGED_FILE MERGE_BASE | --family FAMILY...
 #        admin/test-scope check-files
@@ -17,7 +17,8 @@
 # every test, when a changed path under rind/ lies outside rind/src/{low,mid,
 # high}/, belongs to no family, or changes a public item's signature in mid/
 # or high/, whose change can break a test binary the scoped run never builds,
-# or when one under rind-tests/ is not a single test binary's.
+# or when one under rind-tests/ is not a single test binary's. `--family` names
+# the families instead of the diff (`just test`).
 #
 # `lib` prints the filter of `args` for rind's unit tests alone, or the named
 # families' (sh/abi-check.sh). It too prints nothing for every test.
@@ -261,9 +262,15 @@ def diff_scope(families, changed_file, merge_base):
     return found
 
 
-def args_command(changed_file, merge_base):
+def named_families(families, names):
+    if unknown := set(names) - set(families):
+        sys.exit(f"error: no family {', '.join(sorted(unknown))}; pick from: {' '.join(families)}")
+    return set(names)
+
+
+def args_command(args):
     families, units, tests, _ = load()
-    found = diff_scope(families, changed_file, merge_base)
+    found = (named_families(families, args[1:]), set()) if args[0] == "--family" else diff_scope(families, *args)
     if found is None:
         return
     touched, edited = found
@@ -276,9 +283,7 @@ def args_command(changed_file, merge_base):
 def lib_command(args):
     families, units, _, _ = load()
     if args[0] == "--family":
-        touched = set(args[1:])
-        if unknown := touched - set(families):
-            sys.exit(f"error: no family {', '.join(sorted(unknown))}; pick from: {' '.join(families)}")
+        touched = named_families(families, args[1:])
     else:
         found = diff_scope(families, *args)
         # An edited test binary holds none of rind's unit tests.
@@ -482,8 +487,8 @@ def check_map(families, units, tests, packages, prebuilt, errors):
 
 def main():
     match sys.argv[1:]:
-        case ["args", changed_file, merge_base]:
-            args_command(changed_file, merge_base)
+        case ["args", "--family", _, *_] | ["args", _, _]:
+            args_command(sys.argv[2:])
         case ["units", *cargo_args] if cargo_args:
             units_command(cargo_args)
         case ["lib", "--family", _, *_] | ["lib", _, _]:
@@ -501,7 +506,7 @@ def main():
             ]
             check_command(packages)
         case _:
-            sys.exit("usage: admin/test-scope args CHANGED_FILE MERGE_BASE | units CARGO_ARGS... | lib CHANGED_FILE MERGE_BASE | lib --family FAMILY... | check-files | check [--workspace | -p PACKAGE ...]")
+            sys.exit("usage: admin/test-scope args CHANGED_FILE MERGE_BASE | args --family FAMILY... | units CARGO_ARGS... | lib CHANGED_FILE MERGE_BASE | lib --family FAMILY... | check-files | check [--workspace | -p PACKAGE ...]")
 
 
 if __name__ == "__main__":

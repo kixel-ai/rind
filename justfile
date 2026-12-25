@@ -31,6 +31,10 @@ ci-select $BASE="":
 fix $BASE="":
     sh/dispatch.sh fix "$BASE"
 
+# Run the tests of FAMILIES, such as `aes rsa` (admin/test-scope.toml), whatever the branch changed.
+test +FAMILIES:
+    nix develop --command sh/test.sh {{FAMILIES}}
+
 # Run rind's unit tests through the ABI trampoline, for FAMILIES such as `aes rsa` (admin/test-scope.toml), or those the branch changed.
 abi-check *FAMILIES:
     nix develop --command sh/abi-check.sh --families "{{FAMILIES}}"
@@ -60,6 +64,23 @@ wasm:
 # Test the portable backend under Miri for TARGET, such as s390x-unknown-linux-gnu or i686-unknown-linux-gnu (Linux only).
 miri TARGET="x86_64-unknown-linux-gnu":
     sh/subshell.sh miri -- sh/miri.sh {{TARGET}}
+
+# Regenerate the imported code and compare it with the committed code, for one upstream with `--only s2n-bignum`; `--list` names them.
+regenerate *ARGS:
+    sh/subshell.sh regenerate -- admin/regenerate {{ARGS}}
+
+# Rewrite rind's copies of s2n-bignum's routines, or DRIVERS' alone, such as `p256 mlkem` (admin/parse-asm/driver.*.py).
+parse-asm *DRIVERS:
+    sh/subshell.sh regenerate -- admin/parse-asm/all.sh {{DRIVERS}}
+
+# Check for secret-dependent branches and addresses under Valgrind, in all or part of a suite, such as `unit aes` (Linux only).
+ctgrind *ARGS:
+    sh/subshell.sh ctgrind -- admin/ctgrind {{ARGS}}
+
+# Compare rind's imported routines with the code their proofs checked, or one with `--routine bignum_add` (outside `quest gate`, which it runs itself).
+[no-exit-message]
+prove-bytes *ARGS:
+    sh/prove.sh bytes {{ARGS}}
 
 # Check proofs, such as `just prove lean Rind.X86_64.AesGcm`, waiting for a Lean slot before the run's time budget starts (outside `quest gate`, which it runs itself).
 [no-exit-message]

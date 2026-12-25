@@ -73,6 +73,19 @@ assembly call needs a test in `rind` that reaches it. A test added to
 `rind-tests/tests/`, or a primitive's new file, needs its entry in the map,
 which the `scope` and `structure-source` tasks check. `just check` runs three modules at a time (`sh/dispatch.sh`
 lists the `CHECK_*` variables that change that).
+
+For one part of the code while you edit it:
+
+| Command | Runs |
+|---|---|
+| `just test aes rsa` | both packages' tests of those families, whatever the branch changed |
+| `just abi-check aes` | their unit tests through the assembly trampolines |
+| `just parse-asm p256` | the driver that writes those s2n-bignum routines, or every driver |
+| `just regenerate --only aws-lc` | one upstream's importers, or with no option every upstream's |
+| `just prove-bytes --routine bignum_add` | the comparison of one imported routine with its proof's code |
+| `just ctgrind unit aes` | the constant-time checks whose names match |
+
+None replaces `just check` or `just ci`.
 `just ci` runs the pre-PR gate over the same diff: the tasks in
 [`quest.toml`](quest.toml) the diff reaches, through `quest test` (`sh/ci.sh`).
 Its `pr` tier is the merge queue's set, which tests every crate the diff
