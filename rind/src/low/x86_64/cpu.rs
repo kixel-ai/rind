@@ -881,12 +881,17 @@ mod tests {
         assert_eq!(VG_AES_GCM & BMI2, 0);
     }
 
-    /// The registers decode as `std` reads them on this host.
+    /// The registers decode as `std` reads them on this host, except that
+    /// `std` reports VAES and VPCLMULQDQ even where the OS saves no AVX state.
     #[test]
     fn detects_what_std_does() {
+        let mut expected = std_detected();
+        if expected & AVX == 0 {
+            expected &= !(VAES | VPCLMULQDQ);
+        }
         assert_eq!(
             (decode(registers()) | ENABLED) & !(INTEL | FAMILY_19H | FAMILY_1AH | DESKTOP_ZEN5),
-            std_detected()
+            expected
         );
     }
 
