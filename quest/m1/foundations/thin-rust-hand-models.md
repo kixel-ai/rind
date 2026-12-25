@@ -111,4 +111,6 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 - [Retire Rust SIMD intrinsic models and enforce asm-only low SIMD](/quest/m1/foundations/simd-to-asm/README.md) - replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, `Neon.lean`, and the SIMD kernel hand-models
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - tracks the upstream Aeneas issues that retire remaining unavoidable wrappers
 - [Revert MulP521 peephole and s2n-bignum ML-KEM fork edits, and translate PosInt::mod_inverse](/quest/m1/foundations/revert-unaudited-fork-and-peephole.md) - retires `PosInt.mod_inverse` from `COMPUTING_HAND_MODELS`
-- [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - retires ~6,500 LOC of non-computing dispatch/wrapper hand-models in `m1`
+- [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - retires asymmetric non-computing dispatch/wrapper hand-models in `m1`
+- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - retires `AeadDispatch` and `QuicDispatch` in `m1`
+- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - retires `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` in `m1`

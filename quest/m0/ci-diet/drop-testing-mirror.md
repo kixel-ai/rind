@@ -17,7 +17,3 @@ Implementation scope:
 3. Delete `TESTING.md` and `admin/testing`.
 4. Update all repo references to `TESTING.md` (~39 hits across `README.md`, `CONTRIBUTING.md`, `REVIEW.md`, `docs/audit/{overview,scope}.md`, `docs/{stability,platforms}.md`, `proofs/{README,docs/vg}.md`, `site/inputs.txt`, `site/src/lib/{rigor,side-channels}.ts`, `fuzz/Cargo.toml`, `fuzz/fuzzer/aes_oracle.rs`, `admin/ctgrind`, `sh/fuzz-replay.sh`) to point to `CONTRIBUTING.md`, `docs/audit/overview.md`, `ALGORITHMS.md`, or `.github/workflows/` as appropriate, moving any essential short tool/workflow overview into `CONTRIBUTING.md` if needed so zero broken links remain in `site/` or Markdown docs.
 5. Verify `just ci` and `site` build/link checks pass.
-
-## Related
-
-- [Unify tools and thirdparty layout](/quest/m4/repo-layout/unify-tools-and-thirdparty.md) - no longer needs to move `TESTING.md` or `admin/testing`

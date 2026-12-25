@@ -31,5 +31,4 @@ Implementation:
 
 ## Related
 
-- [Benchmark proof and non-proof builds side-by-side in rind-bench and site](/quest/m3/proof-feature/dual-benchmarks.md) - only needed if a future low-level `proof` gate makes `proof` and `!proof` diverge
 - [Minimize and quarantine Rind's proof foundations](/quest/m1/foundations/README.md) - promotes hot-tier assembly and Rust models onto audited foundations (`Kraken`, `sail-arm`, `SymCrypt`) before cutover

@@ -15,7 +15,7 @@ Implementation scope:
 1. **Merge 13 fixed-primitive/Lean-proven fuzz targets into 1 `symmetric_kdf` target (~-265 min/wk = ~-1,147 min/mo, ~-1,650 LoC)**:
    - Keep dedicated 20m fuzzing on the 10 hostile-input parser/protocol targets: `keys`, `verify`, `sign`, `hpke`, `oaep`, `kem`, `kx`, `rustls`, `dimpl`, `str0m`.
    - Consolidate `sha2`, `sha3`, `hkdf`, `pbkdf2`, `legacy`, `aes_cbc`, `key_wrap`, `xchacha`, `sealer`, `cipher`, `aead`, `xwing`, and `argon2` (if still present after [kixel-ai/rind#2737](https://github.com/kixel-ai/rind/pull/2737)) into a single structured `fuzz/fuzzer/symmetric_kdf.rs` dispatcher testing differential parity against `aws-lc-rs`/RustCrypto oracles.
-   - Update `fuzz/Cargo.toml`, `fuzz/build.rs`, `sh/fuzz-seed.sh`, and `fuzz/oss-fuzz/` (keeping `fuzz/oss-fuzz/build.sh` aligned with [oss-fuzz](/quest/m2/confidence/oss-fuzz.md) / [google/oss-fuzz#16607](https://github.com/google/oss-fuzz/pull/16607); sync `kixelated/oss-fuzz` if `#16607` is still open).
+   - Update `fuzz/Cargo.toml`, `fuzz/build.rs`, `sh/fuzz-seed.sh`, and `fuzz/oss-fuzz/` (keeping `fuzz/oss-fuzz/build.sh` aligned with oss-fuzz / [google/oss-fuzz#16607](https://github.com/google/oss-fuzz/pull/16607); sync `kixelated/oss-fuzz` if `#16607` is still open).
 2. **Replace 23×20m `fuzz-portable` (475 min/wk) with 1 batched portable replay + targeted fuzz job (~20 min/wk, ~-1,970 min/mo)**:
    - Build all fuzz binaries once with `--cfg rind_portable`.
    - Restore **both** the `fuzz-corpus-*` (x86_64) artifacts AND the saved `fuzz-portable-corpus-*` artifacts (preserving portable-specific branch inputs that x86_64 corpus minimization would discard).
@@ -30,5 +30,4 @@ Implementation scope:
 
 ## Related
 
-- [rind runs in OSS-Fuzz](/quest/m2/confidence/oss-fuzz.md) - keep `fuzz/oss-fuzz/` aligned with `cargo fuzz list`
 - [kixel-ai/rind#2737](https://github.com/kixel-ai/rind/pull/2737) - removes Argon2id (including `fuzz/fuzzer/argon2.rs`)
