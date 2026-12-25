@@ -305,31 +305,30 @@ fn detect() -> u8 {
 }
 
 /// Whether Apple made the CPU, which Linux also runs on.
+#[cfg(all(rind_std, any(target_os = "linux", target_os = "android")))]
 fn apple_core() -> bool {
-    cfg_if::cfg_if! {
-        if #[cfg(target_vendor = "apple")] {
-            true
-        } else if #[cfg(all(rind_std, any(target_os = "linux", target_os = "android")))] {
-            unsafe extern "C" {
-                safe fn getauxval(kind: core::ffi::c_ulong) -> core::ffi::c_ulong;
-            }
-            const AT_HWCAP: core::ffi::c_ulong = 16;
-            // The kernel answers a read of an ID register from user space.
-            const HWCAP_CPUID: core::ffi::c_ulong = 1 << 11;
-            const APPLE: u64 = 0x61;
-            if getauxval(AT_HWCAP) & HWCAP_CPUID == 0 {
-                return false;
-            }
-            let midr: u64;
-            // SAFETY: HWCAP_CPUID says user space may read MIDR_EL1.
-            unsafe {
-                core::arch::asm!("mrs {}, MIDR_EL1", out(reg) midr, options(nomem, nostack, preserves_flags));
-            }
-            midr >> 24 & 0xff == APPLE
-        } else {
-            false
-        }
+    unsafe extern "C" {
+        safe fn getauxval(kind: core::ffi::c_ulong) -> core::ffi::c_ulong;
     }
+    const AT_HWCAP: core::ffi::c_ulong = 16;
+    // The kernel answers a read of an ID register from user space.
+    const HWCAP_CPUID: core::ffi::c_ulong = 1 << 11;
+    const APPLE: u64 = 0x61;
+    if getauxval(AT_HWCAP) & HWCAP_CPUID == 0 {
+        return false;
+    }
+    let midr: u64;
+    // SAFETY: HWCAP_CPUID says user space may read MIDR_EL1.
+    unsafe {
+        core::arch::asm!("mrs {}, MIDR_EL1", out(reg) midr, options(nomem, nostack, preserves_flags));
+    }
+    midr >> 24 & 0xff == APPLE
+}
+
+/// Whether Apple made the CPU, as far as the target tells.
+#[cfg(not(all(rind_std, any(target_os = "linux", target_os = "android"))))]
+fn apple_core() -> bool {
+    cfg!(target_vendor = "apple")
 }
 
 // Set on every core whose OS reports it, which a hypervisor, Windows, or a
