@@ -347,14 +347,13 @@ def aligned_statics(module, path, symbol):
 
 
 def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="", aliases=None, release=None,
-                  types=None, lengths=None, **extra):
+                  lengths=None, **extra):
     """Describe a function whose last statement calls a naked routine, or that
     routine itself, which Rust then calls with its parameters.
 
     Return the statements before that call for the caller to account for.
-    `family` is the Lean namespace of a translation with its own, `aliases` the
-    types whose names the caller has checked, and `types` the modules of the
-    structs it has checked are imported. `release` names the module of
+    `family` is the Lean namespace of a translation with its own, and `aliases` the
+    types whose names the caller has checked. `release` names the module of
     `admin/kraken-objects` that holds an x86_64 symbol's release build, if any.
     `lengths` is as for `Call`, and `extra` the fields that no Rust decides,
     only what the routine's proof counts on."""
@@ -405,23 +404,17 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
         parameter, ty = p["name"], resolve(p["ty"])
         if ty.startswith("&"):
             mut, target = re.fullmatch(r"&(mut\b)? ?(.+)", ty).groups()
-            fresh = re.fullmatch(r"MaybeUninit<(\w+)>", target)
             # The routine takes a pointer to a slice's elements, or to the whole of anything else.
             several = re.fullmatch(r"\[(\w+|\[\w+;\d+\])\]", target)
-            held = next((match[1] for match in (fresh, several) if match), target)
+            held = several[1] if several else target
             array, align = held, 1
             if re.fullmatch(r"[A-Z]\w*", held):
-                array, align = newtype((types or {}).get(held, module), held)
+                array, align = newtype(module, held)
             elem, sizes = re.fullmatch(r"\[*(\w+)((?:;\d+\])*)", array).groups()
             sizes = [int(size) for size in re.findall(r"\d+", sizes)]
             row = sizes[0] if len(sizes) == (1 if several else 2) else None
             if elem not in Call.SCALARS or len(sizes) != (0 if several else 1) + bool(row):
                 raise ValueError(f"{path}: unsupported Rust wrapper binding for {parameter}: {ty}")
-            if fresh:
-                expect(name, (mut, rust.imports(module, "core::mem", "MaybeUninit")), ("mut", True))
-                size = Call.SCALARS[elem][1] * sizes[0] * (sizes[1] if row else 1)
-                forms[f"{parameter}.as_mut_ptr()", pointer(mut, held)] = ("out", size, align)
-                continue
             operand = "mut" if mut else "ref", parameter, align
             if not several:
                 params[parameter] = (elem, sizes[0] * (sizes[1] if row else 1), row)
@@ -791,12 +784,12 @@ def copy_row(source):
 
 
 def sysv_functions():
-    """Describe x86_64's calls of Argon2 on AVX-512, GHASH on SSSE3, and RSA's
-    Montgomery products, by family. `extra` says which of them use the return
-    address's word as stack, and which count on where memory ends: an end
-    pointer must not wrap, and `adox` needs addresses that compare as signed."""
+    """Describe x86_64's calls of GHASH on SSSE3 and RSA's Montgomery products, by
+    family. `extra` says which of them use the return address's word as stack, and
+    which count on where memory ends: an end pointer must not wrap, and `adox`
+    needs addresses that compare as signed."""
     modules = {name: rust.parse((ROOT / f"rind/src/low/x86_64/{name}.rs").read_text(), "x86_64")
-               for name in ("argon2_avx512", "ghash_ssse3_x86_64", "mont", "mont_exp")}
+               for name in ("ghash_ssse3_x86_64", "mont", "mont_exp")}
     calls = {}
 
     def describe(key, linked, external, module, name, symbol, premises=(), **options):
@@ -805,13 +798,6 @@ def sysv_functions():
         calls[key] = linked, f"Rind.X86_64.{external}.AssemblyExternal", call, premises
 
     describe("ghash", "Ghash", "AesOps", "ghash_ssse3_x86_64", "ghash_call", "gcm_ghash_ssse3")
-    block = "super::super::generic::argon2", "Argon2Block"
-    expect("Argon2Block", rust.imports(modules["argon2_avx512"], *block), True)
-    types = {"Argon2Block": rust.parse((ROOT / "rind/src/low/generic/argon2.rs").read_text(), "x86_64")}
-    for name in ("set", "xor"):
-        # A saved register, then 2048 bytes aligned down to 64.
-        describe(f"argon2{name.capitalize()}", "Argon2Avx512", "Argon2", "argon2_avx512", name, "compress_avx512_asm",
-                 types=types, stack=8 + 63 + 2048, ret="true")
     for name, stack, limit in (("nohw", "8 * m.length + 1088", 64), ("mul4x", "8 * m.length + 1104", 64),
                                ("mulx4x", "8 * m.length + 248", 64), ("sqr8x", "48 * m.length + 184", 63),
                                ("sqrx8x", "48 * m.length + 184", 63), ("power5", "40 * m.length + 760", 63),
@@ -879,14 +865,11 @@ def sha1_arm():
 
 
 def sha256():
-    """Describe SHA-256's block functions and its four-way compression."""
+    """Describe SHA-256's block functions."""
     calls, premises = {}, {}
-    four = "The four slices must contain the same positive number of whole blocks.", [
-        "(hsome : 64 ≤ b0.length)", "(hsame : ∀ b ∈ [b1, b2, b3], b.length / 64 = b0.length / 64)"]
     for file, name, symbol, stack, contract in [
         ("sha256", "compress_nohw", "sha256_block_data_order_nohw", 144, ONE_BLOCK),
         ("sha256", "compress_hw", "sha256_block_data_order_hw", 16, ONE_BLOCK),
-        ("sha256x8", "compress_x4", "sha256_compress_x4", 64, four),
     ]:
         source = (ROOT / f"rind/src/low/aarch64/{file}.rs").read_text()
         module = rust.parse(source, "aarch64")
@@ -907,21 +890,6 @@ def rsa_arm():
     # Memory has room for the stack only because the slices are as long as the modulus.
     call.facts.update((f"h{name}", f"(h{name} : {name}.length = m.length)") for name in "zxy")
     return {"mulMont": call}, {"mulMont": ["(hk : 2 ≤ m.length)"]}
-
-
-def argon2_arm():
-    """Describe Argon2's compression, whose code keeps 2 KiB and, without SHA3, ten registers on the stack."""
-    module = rust.parse((ROOT / "rind/src/low/aarch64/argon2.rs").read_text(), "aarch64")
-    block = "generic::argon2", "Argon2Block"
-    expect("Argon2Block", rust.imports(module, "crate::low::" + block[0], block[1]), True)
-    types = {"Argon2Block": rust.parse((ROOT / "rind/src/low/generic/argon2.rs").read_text(), "aarch64")}
-    calls = {}
-    for symbol, stack in ("sha3", 2048), ("neon", 2128):
-        for mode in ("set", "xor"):
-            checks, calls[symbol + mode.capitalize()] = function_call(
-                module, "rind::low::aarch64::argon2", f"{symbol}_{mode}", symbol, stack=stack, unsafe=True, types=types)
-            expect(symbol, checks, [])
-    return calls, {}
 
 
 def aes():
@@ -961,12 +929,8 @@ def inline_blocks(hol, arch):
         *(("MixAdd", "FunsExternal", f"p{bits}{alt}", f"p{bits}_montjmixadd{alt}::p{bits}_montjmixadd{alt}", stack)
           # Six saved registers, then the block's temporaries.
           for bits, stack in ((256, 48 + 192), (384, 48 + 304)) for alt in ("", "_alt")),
-        # The AVX2 rounds align RSP to 32 bytes, then reserve 800.
-        ("Keccak", "SlhDsa.AssemblyExternal", "keccakPermute", "sha3_keccak4x_avx2::permute", 32 + 800),
         *(("Keccak", "KeccakLanesExternal", name, f"sha3_keccak_lanes::{name}", 0)
-          for name in ("permute4", "permute8", "absorb8", "digests4", "digests8", "interleave", "deinterleave")),
-        # The rounds align RSP to 32 bytes, then reserve 2304.
-        ("Sha256x8", "SlhDsa.AssemblyExternal", "sha256x8", "sha256x8::compress", 32 + 2304),
+          for name in ("permute8", "interleave", "deinterleave")),
         ("Compare", "FunsExternal", "compare16", "cpu::ct_compare_16", 0),
         ("Sha256Shaext", "FunsExternal", "shaextCompress", "sha256::sha256_compress_blocks_shaext", 0),
         ("GhashClmul", "AesOps.AssemblyExternal", "hashBlocks", "ghash::hash_blocks", 0),
@@ -1069,7 +1033,7 @@ def main():
     options = parser.parse_args()
     try:
         affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
-        arm_calls = {"Sha256": sha256(), "Sha1": sha1_arm(), "RsaMont": rsa_arm(), "Argon2": argon2_arm()}
+        arm_calls = {"Sha256": sha256(), "Sha1": sha1_arm(), "RsaMont": rsa_arm()}
         compare_blocks = {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
         point_calls = {arch: pointwise(hol, arch) for arch in ("aarch64", "x86_64")}
         copy_row_call = copy_row((ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())

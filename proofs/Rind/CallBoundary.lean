@@ -57,7 +57,6 @@ after `using` in the rule's pin and delete its line here. `admin/lean-modules
 --changed` refuses a line or a call the base does not have. -/
 def exemptions : List Exemption := [
   ⟨`rind.x86_64.sysv_x86_64_call.affine, 2, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.argon2, 2, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.chacha20, 1, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.chacha20poly1305, 4, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.rsamont, 6, descriptor⟩,

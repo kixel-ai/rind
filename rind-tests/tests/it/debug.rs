@@ -13,7 +13,6 @@ fn errors_describe_the_failure() {
         (Error::Fault, "consistency check failed"),
         (Error::MessageLimitReached, "message limit"),
         (Error::Unsupported, "algorithm"),
-        (Error::OutOfMemory, "memory"),
     ] {
         assert!(error.to_string().contains(reason), "{error:?}: {error}");
     }
@@ -321,27 +320,6 @@ fn signature() {
     assert_eq!(format!("{signature:?}"), format!("Signature({bytes})"));
     assert_eq!(format!("{:?}", pair.to_seed().unwrap()), "Seed(..)");
     assert_eq!(format!("{:?}", pair.to_pkcs8()), "Pkcs8(..)");
-
-    use rind::slh_dsa::{self, SlhDsaShake128f};
-    let pair = slh_dsa::KeyPair::<SlhDsaShake128f>::generate().unwrap();
-    assert_eq!(
-        format!("{pair:?}"),
-        "KeyPair { algorithm: SLH-DSA-SHAKE-128f, .. }"
-    );
-    let public = pair.public_key();
-    let bytes = format!("{:?}", public.as_ref());
-    assert_eq!(
-        format!("{public:?}"),
-        format!("PublicKey {{ algorithm: SLH-DSA-SHAKE-128f, bytes: {bytes} }}")
-    );
-    assert_eq!(format!("{:?}", pair.to_pkcs8()), "Pkcs8(..)");
-    // A signature takes Miri half an hour; the native runs sign.
-    if cfg!(miri) {
-        return;
-    }
-    let signature = pair.sign(&[], b"").unwrap();
-    let bytes = format!("{:?}", signature.as_ref());
-    assert_eq!(format!("{signature:?}"), format!("Signature({bytes})"));
 }
 
 #[test]

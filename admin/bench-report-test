@@ -516,7 +516,7 @@ class Render(unittest.TestCase):
                 ("ed25519-verify/{lib}", (100, 400, 100)),
                 ("hpke-x25519-setup-sender/{lib}", (100, 600)),
                 ("rustls-full-handshake-group/x25519mlkem768/{lib}", (100, 300)),
-                ("argon2id-16MiB-t1-p1/{lib}", (100, 1, 1)),
+                ("sha3-256/{lib}/64B", (100, 1, 1)),
             ]
             for lib, ns in zip(["rind", "aws-lc-rs", "ring"], values)
         ]
@@ -530,8 +530,8 @@ class Render(unittest.TestCase):
         self.assertIn("| HPKE for ECH | 1.00× | - | - |", summary)
         self.assertIn("aws-lc-rs has no public HPKE API", summary)
         self.assertIn("| X25519MLKEM768 | 1.00× | 3.00× | - |", summary)
-        self.assertNotIn("| Argon2id |", summary)
-        self.assertIn("| Argon2id | 1.00× | 0.01× | 0.01× |", files[br.REPORT])
+        self.assertNotIn("| SHA-3 |", summary)
+        self.assertIn("| SHA-3 | 1.00× | 0.01× | 0.01× |", files[br.REPORT])
 
     def test_dit_per_call_window_uses_the_same_rivals_as_the_ratio(self):
         h = hosts()["mini"]
@@ -634,14 +634,13 @@ class Render(unittest.TestCase):
             ("rind-bench/benches/sha2.rs::sha256::rind[64B]", "sha256/rind/64B"),
             ("rind-bench/benches/aes_gcm.rs::aes128_gcm::ring::key", "aes128-gcm/ring/key"),
             ("rind-bench/benches/rustls.rs::rustls_records[aes128-gcm/rind/64B]", "rustls-records/aes128-gcm/rind/64B"),
-            ("rind-bench/benches/argon2.rs::argon2id_16MiB_t1_p1::rustcrypto", "argon2id-16MiB-t1-p1/rustcrypto"),
         ]:
             self.assertEqual(br.bench_id(name), id)
         for name in ["sha256::rind[64B]", "rind-bench/benches/sha2.rs::sha-256::rind", "rind-bench/benches/sha2.rs::sha256[]"]:
             with self.assertRaises(SystemExit, msg=name):
                 br.bench_id(name)
         self.assertEqual(br.operation_of("p256-ecdh/p256-rustcrypto"), ("p256-ecdh/{lib}", "p256-rustcrypto"))
-        for row in ["x25519-ecdh/rind/extra", "slhdsa-sha2-128s-sign/fips205"]:
+        for row in ["x25519-ecdh/rind/extra", "mldsa44-sign/fips204"]:
             self.assertIsNone(br.operation_of(row), row)
 
     def test_benchmark_packages_select_their_own_targets(self):
@@ -1435,19 +1434,6 @@ class Verified(unittest.TestCase):
             for commit, mark in [(f"{proven}^", None), (proven, "?"), ("HEAD", "?")]:
                 h = {"main": commit, "cpu": {"arch": arch}, "os": "Linux"}
                 for row in ["p521-ecdh", "p521-ecdsa-sign", "p521-ecdsa-verify", "p521-ecdsa-verify-der"]:
-                    with self.subTest(arch=arch, commit=commit, row=row):
-                        proof = br.proof_for(table, "rind", row, h)
-                        self.assertEqual(br.mark_of(proof) if proof else None, mark)
-
-    def test_argon2id_earns_its_tick_only_when_measured_since_its_proof(self):
-        # kixel-ai/rind#1900 proved Argon2id and changed the Rust it proves.
-        proven = "d5bef85ceac5703dc72a676a13346881f2f1cd56"
-        table = br.load_verified()
-        for arch in ["x86_64", "aarch64", "armv7"]:
-            for commit in [f"{proven}^", proven, "HEAD"]:
-                h = {"main": commit, "cpu": {"arch": arch}, "os": "Linux"}
-                mark = "?" if arch != "armv7" and commit != f"{proven}^" else None
-                for row in ["argon2id-16MiB-t1-p1", "argon2id-64MiB-t3-p4"]:
                     with self.subTest(arch=arch, commit=commit, row=row):
                         proof = br.proof_for(table, "rind", row, h)
                         self.assertEqual(br.mark_of(proof) if proof else None, mark)

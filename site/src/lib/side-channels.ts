@@ -99,7 +99,6 @@ export const limits = [
 	"**A ✓ doesn’t mean constant time.** The [coverage page](/verified) tracks correct results, not timing.",
 	"**Compiled Rust is mostly tested, not proven.** A compiler can turn careful Rust into a branch.",
 	"**Rind’s own rules for what leaks are unaudited**, so the [tests](/rigor#defense-in-depth) stay.",
-	"**Argon2id reads secret-dependent addresses**, because [its standard](https://www.rfc-editor.org/rfc/rfc9106) requires it.",
 ];
 export const sources = `[Threat model](${blob}/docs/audit/overview.md) · [Report a leak](${blob}/SECURITY.md)`;
 

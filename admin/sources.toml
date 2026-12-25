@@ -54,31 +54,6 @@ x86_64, of the Poly1305 updates.
 '''
 
 [[upstream]]
-name = "[Argon2's reference]"
-license = "CC0-1.0 OR Apache-2.0, taken under CC0-1.0"
-use = '''
-ported the BlaMka rounds in `blamka-round-opt.h` to SSSE3, AVX2 and AVX-512F assembly
-for Argon2id on x86_64
-'''
-verification = '''
-rind proves SSSE3, AVX2 and AVX-512F compression and their constant-time traces in Lean
-over its unaudited x86_64 instruction model
-'''
-
-[[upstream]]
-name = "[libsodium]"
-license_from = "rind/src/low/aarch64/argon2.rs"
-license_note = "; the fill's C CC0-1.0, as the reference's"
-use = '''
-ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port of
-the reference's SSSE3 rounds, to AArch64 assembly for Argon2id
-'''
-verification = '''
-rind proves NEON and SHA3 compression and their constant-time traces in Lean
-over its unaudited AArch64 instruction model
-'''
-
-[[upstream]]
 name = "[s2n-bignum]"
 pin = "thirdparty/s2n-bignum/RIND.md"
 license = "Apache-2.0 OR ISC OR MIT-0; its ML-KEM, ML-DSA, and aarch64 Keccak-f routines (from mlkem-native and mldsa-native) Apache-2.0 OR ISC OR MIT; its aarch64 AES-GCM `_alt` kernels and x86_64 single-state Keccak-f (from OpenSSL) Apache-2.0"
@@ -444,39 +419,6 @@ rind's build emits, compute their results against s2n-bignum's FIPS 180-4 specs,
 rind's own HOL Light proofs also cover the integer and NEON Keccak-f routines in the armv7 build against s2n-bignum's FIPS 202 spec,
 including their public traces and memory bounds. The AArch32 model and specifications are
 unaudited, so this coverage remains `?`.
-'''
-
-[[upstream]]
-name = "[XKCP]"
-license = "CC0-1.0"
-use = '''
-ported: its AVX2 four-way Keccak-f, `KeccakP1600times4_PermuteAll_24rounds` in
-`KeccakP-1600-times4-SIMD256.c`, one row of the output state at a time as its
-`thetaRhoPiChiIotaPrepareTheta` computes it, to inline assembly for SLH-DSA's SHAKE sets on
-x86_64 CPUs with AVX2 but not AVX-512 VL
-'''
-verification = '''
-[`proofs/`](proofs/README.md) proves the port's one-block SHAKE256 against FIPS 202 in Lean,
-and the assembly's leakage, over RindIsa's x86_64 model, some of whose instruction forms Kraken
-does not yet ground
-'''
-
-[[upstream]]
-name = "[SPHINCS+]"
-license = "public domain, or CC0-1.0, 0BSD, or MIT-0"
-use = '''
-ported: the SPHINCS+ team's FIPS 205 code (`sign.c`, `fors.c`, `wots.c`, `merkle.c`, and its
-AVX2 builds' `treehashx4` and `treehashx8`, generalised over the lane count) on every CPU, to
-Rust, from the `bas/fips205` branch; rind's x86_64 AVX2 eight-way SHA-256 assembly keeps the lane
-layout of its `sha256avx.c`
-'''
-verification = '''
-rind proves its eight-way SHA-256 assembly computes FIPS 180-4 compression on each lane in Lean,
-over RindIsa's x86_64 model, and
-[`proofs/`](proofs/README.md) proves the construction's port, with rind's multilane hash glue,
-against FIPS 205 in Lean, through Aeneas, for every parameter set, on all x86_64, aarch64
-and armv7 tiers and the 64-bit portable backend. The aarch64 fallback without crypto instructions
-is verified on Linux.
 '''
 
 [[upstream]]

@@ -39,26 +39,6 @@ why = "Divides by the window width, a public constant, and never runs: the basep
 "riscv32imac-unknown-none-elf" = "divu"
 
 [[public]]
-function = "rind::mid::argon2::argon2id"
-why = "Sets up from public costs only: divides the memory by the lane count into segments and 2^64 by the lane count for the reciprocal that reduces each reference's lane without a division. No division runs per block, so none takes a password-derived operand."
-[public.holds]
-"x86_64-unknown-linux-gnu" = "div x2"
-"aarch64-unknown-linux-gnu" = "udiv x2"
-"armv7-unknown-linux-gnueabihf" = "calls __aeabi_uidiv, calls __aeabi_uldivmod"
-"x86_64-unknown-linux-gnu+portable" = "div x2"
-"armv7-unknown-linux-gnueabihf+portable" = "calls __aeabi_uidiv, calls __aeabi_uldivmod"
-"i686-unknown-linux-gnu" = "calls __udivdi3, div"
-"arm-unknown-linux-gnueabihf" = "calls __aeabi_uidiv, calls __aeabi_uldivmod"
-"loongarch64-unknown-linux-gnu" = "div.du x2"
-"powerpc-unknown-linux-gnu" = "calls __udivdi3, divwu"
-"powerpc64-unknown-linux-gnu" = "divdu x2"
-"powerpc64le-unknown-linux-gnu" = "divdu x2"
-"riscv64gc-unknown-linux-gnu" = "divu x2"
-"s390x-unknown-linux-gnu" = "dlgr x2"
-"thumbv6m-none-eabi" = "calls __aeabi_uidiv, calls __aeabi_uldivmod"
-"riscv32imac-unknown-none-elf" = "calls __udivdi3, divu"
-
-[[public]]
 function = "<rind::high::pbkdf2::Secret>::derive"
 why = "The length check and step_by iterator divide only the public output length by the selected hash's public tag length; neither operand comes from the password or derived key. Retains the formally verified implementation."
 [public.holds]
@@ -121,11 +101,6 @@ why = "Divides by a limb's bits, and the divstep bound's numerator by its denomi
 [public.functions]
 "rind::low::generic::limb32::safegcd::bignum_coprime" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x5" }
 "rind::low::generic::limb32::safegcd::bignum_modinv" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x3" }
-
-[[public]]
-why = "Divides the bytes of Argon2id's undropped lanes by a lane vector's size to count them. The lane count is a public cost parameter."
-[public.functions]
-"<alloc::vec::drain::Drain<alloc::vec::Vec<rind::low::generic::argon2::Argon2Block>> as core::ops::drop::Drop>::drop" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 
 [[public]]
 why = "Finds the bit where fiat-crypto's limb i starts, 521 * i / 19, from the loop's index, not the limb."
@@ -291,7 +266,6 @@ why = "Branches on the lengths of the message and the additional data, on how ma
 "<rind::low::generic::poly1305_32::Poly1305>::finish" = "3 loaded"
 "<rind::low::portable::poly1305::Hacl>::add_bytes" = "1 loaded"
 "rind::low::generic::chacha20poly1305::cipher" = "[sp, #12], 7 loaded"
-"rind::low::generic::sha256x8::finish_each" = "r2, [sp, #12], 9 loaded"
 "rind::low::portable::mac_poly1305::digest" = "r1, r3, 9 loaded"
 "rind::low::portable::mac_poly1305::update" = "r1, r3, [sp, #0], 14 loaded"
 "rind::low::portable::sha::sha1_compress_padded" = "r2, 3 loaded"

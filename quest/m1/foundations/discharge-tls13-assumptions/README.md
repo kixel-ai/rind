@@ -4,7 +4,7 @@
 
 Every pinned theorem behind a TLS 1.3 primitive row in `benchmarks/verified.toml` (AES-GCM, ChaCha20-Poly1305, SHA-256/384/512 + HMAC/HKDF, X25519, P-256/P-384, Ed25519, RSA-2048 verify/sign/load, and ML-KEM-768) leaves no open assumption under the checker introduced by [kixel-ai/rind#2494](https://github.com/kixel-ai/rind/pull/2494), without loosening that checker.
 
-Non-goals: non-TLS-1.3 entries (such as ML-DSA, SLH-DSA, SHA-1, HPKE, P-521, RSA-4096, and X-Wing), loosening `#2494`'s checker, or grounding unaudited foundations themselves.
+Non-goals: non-TLS-1.3 entries (such as ML-DSA, SHA-1, HPKE, P-521, RSA-4096, and X-Wing), loosening `#2494`'s checker, or grounding unaudited foundations themselves.
 
 ## Plan
 

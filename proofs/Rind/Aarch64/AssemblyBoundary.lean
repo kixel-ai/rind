@@ -33,7 +33,6 @@ import all Rind.Aarch64.AesGcm8x192Sail
 import all Rind.Aarch64.AesGcm8x192Witness
 import all Rind.Aarch64.AesGcmShortSail
 import all Rind.Aarch64.AesSail
-import all Rind.Aarch64.Argon2Sail
 import all Rind.Aarch64.BignumCmpLtCt
 import all Rind.Aarch64.BignumEqCt
 import all Rind.Aarch64.BignumModAddCt
@@ -59,7 +58,6 @@ import all Rind.Aarch64.MlDsaAccSail
 import all Rind.Aarch64.PointSelectSail
 import Rind.Aarch64.RsaMontBridge
 import Rind.Aarch64.Sha256Hw
-import Rind.Aarch64.Sha256x4
 import all Rind.Aarch64.Sha256HwAsm
 import all Rind.Aarch64.Sha256ScalarAsm
 import all Rind.Aarch64.Sha256Sail
@@ -89,8 +87,6 @@ theorem rind.aarch64.compare_possible {α} {c : rind.aarch64.aapcs64.Call α} (h
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible_usize
 theorem rind.aarch64.rsamont_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.RsaMontLinked c) :
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
-theorem rind.aarch64.argon2_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.Argon2Linked c) :
-    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 theorem rind.aarch64.mldsa_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.MlDsaLinked c) :
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 theorem rind.aarch64.pointSelect_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.PointSelectLinked c) :
@@ -117,7 +113,6 @@ theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : 
 #check_spec_boundary rind.aarch64.aapcs64_call.aes using rind.aarch64.aes_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcm using rind.aarch64.gcm8x192.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort
-#check_spec_boundary rind.aarch64.aapcs64_call.argon2 using rind.aarch64.argon2_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect using rind.aarch64.pointSelect_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashneon
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashpmull
@@ -188,12 +183,10 @@ theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : 
 #check_spec_boundary rind.aarch64.pointSelect.sail
 #check_spec_boundary rind.aarch64.mix.p256_sail
 #check_spec_boundary rind.aarch64.mix.p384_sail
-#check_spec_boundary rind.aarch64.argon2.sail
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_correct
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_correct
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_sail
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_sail
-#check_spec_boundary rind.aarch64.sha256x4.sha256_compress_x4_sail
 #check_spec_boundary rind.aarch64.sha1Nohw.contract
 #check_spec_boundary rind.aarch64.sha1Hw.contract
 #check_spec_boundary rind.aarch64.sha1.nohw_constant_time
@@ -253,11 +246,6 @@ theorem sha256hw.sail_constant_time : release.sha256.sha256_block_data_order_hw.
     (Public [0, 1, 2]) := sha256.timing sha256_block_data_order_hw_sail.2.1 released rfl
 theorem sha256Scalar.sail_constant_time : release.sha256.sha256_block_data_order_nohw.ConstantTime (Described Pre)
     (Public [0, 1, 2]) := sha256.timing sha256_block_data_order_nohw_sail.2.1 released rfl
-theorem sha256x4.sail_constant_time : release.sha256x8.sha256_compress_x4.ConstantTime (Described Pre)
-    (Public [0, 1, 2, 3, 4, 5]) :=
-  aapcs64.constant_time sha256_compress_x4_sail.2.1 released fun rel rel' syms same =>
-    ⟨same.gpr rel rel', same.gpr rel rel', same.gpr rel rel', same.gpr rel rel', same.gpr rel rel', same.gpr rel rel',
-      same.sp rel rel', by rw [syms]⟩
 theorem sha1.nohw_timing : release.sha1.sha1_block_data_order_nohw.ConstantTime (fun s => sha1Nohw.Pre s.cpu)
     sha1.Public := words_constant_time (Pre := fun s => sha1Nohw.Pre s.cpu) nohw_constant_time nohw_released
 theorem sha1.hw_timing : release.sha1.sha1_block_data_order_hw.ConstantTime
@@ -292,14 +280,6 @@ timed cbcDec128 release.aes_cbc.aes128_cbc_decrypt_asm (CbcEntry 10) [0, 1, 2, 3
 timed cbcDec192 release.aes_cbc.aes192_cbc_decrypt_asm (CbcEntry 12) [0, 1, 2, 3] (cbc_sail true (by simp))
 timed cbcDec256 release.aes_cbc.aes256_cbc_decrypt_asm (CbcEntry 14) [0, 1, 2, 3] (cbc_sail true (by simp))
 end aesBlock
-open rind.argon2.low.generic.argon2 in
-abbrev argon2.Blocks := Argon2Block × Argon2Block × Option Argon2Block
-theorem argon2.sha3_constant_time : release.argon2.sha3.ConstantTime
-    (Described fun s => ∃ b : Blocks, Layout true b.1 b.2.1 b.2.2 s) (Public [0, 1, 2, 3]) :=
-  masked_constant_time _ (argon2.sail true)
-theorem argon2.neon_constant_time : release.argon2.neon.ConstantTime
-    (Described fun s => ∃ b : Blocks, Layout false b.1 b.2.1 b.2.2 s) (Public [0, 1, 2, 3]) :=
-  masked_constant_time _ (argon2.sail false)
 
 -- The limbs, the compared bytes and the product's words may differ.
 theorem mix.timing {code : Code} {p Pre} (h : ArmPilot.Routine.SailBlockCT p Pre Pub)
@@ -326,8 +306,8 @@ meta def timings : List Lean.Name :=
    ``aesBlock.invert256, ``aesBlock.expand128, ``aesBlock.expand192, ``aesBlock.expand256, ``aesBlock.ctr128,
    ``aesBlock.ctr192, ``aesBlock.ctr256, ``aesBlock.cbcEnc128, ``aesBlock.cbcEnc192, ``aesBlock.cbcEnc256,
    ``aesBlock.cbcDec128, ``aesBlock.cbcDec192, ``aesBlock.cbcDec256, ``sha256hw.sail_constant_time,
-   ``sha256Scalar.sail_constant_time, ``sha256x4.sail_constant_time, ``sha1.nohw_timing,
-   ``sha1.hw_timing, ``argon2.sha3_constant_time, ``argon2.neon_constant_time, ``mix.p256_constant_time,
+   ``sha256Scalar.sail_constant_time, ``sha1.nohw_timing,
+   ``sha1.hw_timing, ``mix.p256_constant_time,
    ``mix.p384_constant_time, ``compare.ct_compare_16_constant_time, ``bn.bn_mul_mont_constant_time]
 
 meta def checkCalls (claims : List Lean.Name) : Lean.Elab.Command.CommandElabM Unit :=

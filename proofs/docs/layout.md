@@ -35,7 +35,7 @@
   [curve25519-dalek's proofs](curve25519-dalek.md#curve25519-daleks-proofs) describes.
 - `Rind/<Arch>/{Types,Funs}.lean`: Aeneas's translation, which `admin/prove`
   writes and git ignores, and `Rind/<Arch>/<Family>/{Types,Funs}.lean`, the
-  families it translates on their own (`Kdf`, `MlKem`, `MlDsa`, `SlhDsa`,
+  families it translates on their own (`Kdf`, `MlKem`, `MlDsa`,
   `Rsa`, `Aes`, `ChaCha20`, `Symmetric` above both cipher families,
   `Curve25519`, `Nist`, and `Curves` above both curve families), so an
   edit to one rebuilds only the proofs importing it. On x86_64 `AesOps`
@@ -56,26 +56,6 @@
   the contract its proofs, `Rind/ReuseCache.lean`, take for its atomics and
   cell. Both are private to the modules that define a key's cache invariant,
   as `Rind/ReuseCacheTest.lean` checks.
-- `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
-  `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU guards,
-  allocator and standard library in `{Types,Funs}External.lean`, and the
-  scalar destination dispatch in `Block.lean`. `Wipe.lean` models the scratch
-  wipe. `Backend.lean` ties the API to the target implementations in
-  `Rind/<Arch>/Argon2.lean`. The trusted specifications
-  are `Spec.lean` for the reference area, `MixingSpec.lean` and `BlockSpec.lean`
-  for compression, `HashSpec.lean` and `HaclBlake2.lean`, HACL\*'s BLAKE2b, for
-  the hashes, and `TraversalSpec.lean` for the matrix and tag. `Axioms.lean`
-  checks the proofs' axiom dependencies.
-- `Rind/Argon2Avx2/` proves the register rounds against the scalar
-  permutation. `Rind/X86_64/Argon2Avx2*.lean` proves the complete program,
-  its leakage contract and its SysV frame. `Argon2Avx2/Axioms.lean`
-  checks the dependencies through dispatch.
-- `Rind/Argon2Avx512/`: the register rounds and block layout, with axiom
-  checks for the complete `Rind/X86_64/Argon2Avx512*.lean` program.
-- `Rind/Argon2Ssse3/`: the register round and block layout, with axiom
-  checks for the complete `Rind/X86_64/Argon2Ssse3*.lean` program.
-- `Rind/Argon2Neon/`: the extracted constructor, CPU feature token
-  and axiom checks for the `Rind/Aarch64/Argon2*.lean` assembly proofs.
 - `Rind/<Arch>/S2nBignum.lean` and its family modules (`S2nCurve25519`,
   `S2nNist`, `S2nRsa`, `S2nSha3`, ...), `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and
@@ -256,11 +236,6 @@
   on each target, and `Rind/Portable/Keccak.lean`: the portable backend's
   Keccak-f; `Rind/X86_64/Sha3.lean`: the SHA-3 and
   SHAKE proofs, which `admin/prove` writes for aarch64, armv7, and the portable backend.
-- `Rind/SlhDsa.lean`: FIPS 205's SLH-DSA, transliterated over the SHA-2,
-  SHAKE256, HMAC, and MGF1 specs above, which `admin/spec-tests` runs on
-  ACVP's vectors and against rind, and which the `SlhDsa*.lean` proofs state
-  rind's against; `Rind/SlhDsaTree.lean`, `Rind/SlhDsaChainOrder.lean`, and
-  `Rind/SlhDsaWots.lean`: their target-independent lemmas.
 - `Rind/SymCrypt/{NatBit,Round,Xof,MlKem,MlKemPolynomials,MlKemNtt}.lean`:
   SymCrypt's Lean FIPS 203 spec and its NTT lemmas, vendored;
   `Rind/MlKem.lean`: FIPS 203's NTT and inverse NTT in closed form;
@@ -305,9 +280,8 @@
   `Rind/Aarch64/XWingDispatch.lean` answers its CPU checks from SHA-3's.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 and SHA-256's block
   functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
-  finish; `Rind/Aarch64/Sha256Hw.lean` and `Rind/Aarch64/Sha256x4.lean`, the
-  wrapper theorems for the AArch64 routines, and
-  `Rind/Aarch64/Sha256{Hw,Scalar,x4}Asm.lean`, their Lean proofs, which
+  finish; `Rind/Aarch64/Sha256Hw.lean`, the wrapper theorems for the AArch64
+  routines, and `Rind/Aarch64/Sha256{Hw,Scalar}Asm.lean`, their Lean proofs, which
   `Rind/Aarch64/Sha256Sail.lean` lifts to Arm's Sail model;
   `Rind/Aarch64/Sha1Sail.lean`, the same theorems for both AArch64 SHA-1
   routines, over their proofs in `Rind/Aarch64/Sha1{Hw,Nohw}Routine.lean` and

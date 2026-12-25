@@ -6,6 +6,8 @@ proofs/.lake/
 # What admin/import-vg-models --tables writes.
 proofs/verified-garbage/VerifiedGarbage/Impl/P256/CombTable7.lean
 proofs/verified-garbage/VerifiedGarbage/Impl/P256/GTable9.lean
+# What admin/prove wrote for SLH-DSA, which rind dropped: an older checkout may hold copies.
+proofs/Rind/*/SlhDsa*
 # What admin/prove writes.
 # The source-to-copy rules used by admin/lean-modules are in
 # admin/lean-copies --map. These ignore rules cover its generated outputs.
@@ -24,11 +26,6 @@ proofs/Rind/*/MlDsa/Types.lean
 proofs/Rind/*/MlDsa/Funs.lean
 proofs/Rind/Aarch64/MlDsa/TypesExternal.lean
 proofs/Rind/Aarch64/MlDsa/FunsExternal.lean
-proofs/Rind/*/SlhDsa/Types.lean
-proofs/Rind/*/SlhDsa/Funs.lean
-proofs/Rind/*/SlhDsa/Kernels.lean
-proofs/Rind/Aarch64/SlhDsa/TypesExternal.lean
-proofs/Rind/Aarch64/SlhDsa/FunsExternal.lean
 proofs/Rind/*/Rsa/Types.lean
 proofs/Rind/*/Rsa/Funs.lean
 proofs/Rind/X86_64/AesOps/Types.lean
@@ -131,7 +128,6 @@ proofs/Rind/Aarch64/VgHmac.lean
 proofs/Rind/Aarch64/Kdf/TypesExternal.lean
 proofs/Rind/Aarch64/Kdf/FunsExternal.lean
 proofs/Rind/Aarch64/CtEqual.lean
-proofs/Rind/Argon2/CtEqual.lean
 proofs/Rind/Aarch64/HmacApi.lean
 proofs/Rind/Aarch64/DigestApi.lean
 proofs/Rind/Aarch64/Hkdf.lean
@@ -201,42 +197,6 @@ proofs/Rind/Portable/MlDsa/FunsExternal.lean
 proofs/Rind/Portable/MlDsaPortable.lean
 proofs/Rind/Portable/MlDsaPortableNtt.lean
 proofs/Rind/Portable/MlDsaNatural.lean
-proofs/Rind/Portable/SlhDsa/TypesExternal.lean
-proofs/Rind/Portable/SlhDsa/FunsExternal.lean
-proofs/Rind/Portable/SlhDsaAddress.lean
-proofs/Rind/Portable/SlhDsaDigits.lean
-proofs/Rind/Portable/SlhDsaHash.lean
-proofs/Rind/Portable/SlhDsaVerify.lean
-proofs/Rind/Portable/SlhDsaChains.lean
-proofs/Rind/Portable/SlhDsaHt.lean
-proofs/Rind/Portable/SlhDsaMessage.lean
-proofs/Rind/Portable/SlhDsaShake.lean
-proofs/Rind/Portable/SlhDsaLanes.lean
-proofs/Rind/Portable/SlhDsaApi.lean
-proofs/Rind/Portable/SlhDsaTreehash.lean
-proofs/Rind/Portable/SlhDsaFors.lean
-proofs/Rind/Portable/SlhDsaXmss.lean
-proofs/Rind/Portable/SlhDsaSign.lean
-proofs/Rind/Portable/SlhDsaKeys.lean
-proofs/Rind/Portable/SlhDsaWitnesses.lean
-proofs/Rind/Portable/SlhDsaGlue.lean
-proofs/Rind/Portable/SlhDsaGlueSpec.lean
-proofs/Rind/Aarch64/SlhDsaAddress.lean
-proofs/Rind/Aarch64/SlhDsaDigits.lean
-proofs/Rind/Aarch64/SlhDsaHash.lean
-proofs/Rind/Aarch64/SlhDsaVerify.lean
-proofs/Rind/Aarch64/SlhDsaChains.lean
-proofs/Rind/Aarch64/SlhDsaHt.lean
-proofs/Rind/Aarch64/SlhDsaMessage.lean
-proofs/Rind/Aarch64/SlhDsaShake.lean
-proofs/Rind/Aarch64/SlhDsaLanes.lean
-proofs/Rind/Aarch64/SlhDsaApi.lean
-proofs/Rind/Aarch64/SlhDsaTreehash.lean
-proofs/Rind/Aarch64/SlhDsaFors.lean
-proofs/Rind/Aarch64/SlhDsaXmss.lean
-proofs/Rind/Aarch64/SlhDsaSign.lean
-proofs/Rind/Aarch64/SlhDsaKeys.lean
-proofs/Rind/Aarch64/SlhDsaWitnesses.lean
 proofs/Rind/Portable/KemModel.lean
 proofs/Rind/Portable/MlKemCoding.lean
 proofs/Rind/Portable/MlKemCbd.lean
@@ -609,26 +569,6 @@ proofs/Rind/Armv7/MlDsa/FunsExternal.lean
 proofs/Rind/Armv7/MlDsaPortable.lean
 proofs/Rind/Armv7/MlDsaPortableNtt.lean
 proofs/Rind/Armv7/MlDsaNatural.lean
-proofs/Rind/Armv7/SlhDsa/TypesExternal.lean
-proofs/Rind/Armv7/SlhDsa/FunsExternal.lean
-proofs/Rind/Armv7/SlhDsaAddress.lean
-proofs/Rind/Armv7/SlhDsaDigits.lean
-proofs/Rind/Armv7/SlhDsaHash.lean
-proofs/Rind/Armv7/SlhDsaVerify.lean
-proofs/Rind/Armv7/SlhDsaChains.lean
-proofs/Rind/Armv7/SlhDsaHt.lean
-proofs/Rind/Armv7/SlhDsaMessage.lean
-proofs/Rind/Armv7/SlhDsaShake.lean
-proofs/Rind/Armv7/SlhDsaLanes.lean
-proofs/Rind/Armv7/SlhDsaApi.lean
-proofs/Rind/Armv7/SlhDsaTreehash.lean
-proofs/Rind/Armv7/SlhDsaFors.lean
-proofs/Rind/Armv7/SlhDsaXmss.lean
-proofs/Rind/Armv7/SlhDsaSign.lean
-proofs/Rind/Armv7/SlhDsaKeys.lean
-proofs/Rind/Armv7/SlhDsaWitnesses.lean
-proofs/Rind/Armv7/SlhDsaGlue.lean
-proofs/Rind/Armv7/SlhDsaGlueSpec.lean
 proofs/Rind/Armv7/DigestAlgorithm.lean
 proofs/Rind/Armv7/DigestDispatch.lean
 proofs/Rind/Armv7/Sha.lean

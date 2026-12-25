@@ -223,7 +223,7 @@ class CallDescTests(unittest.TestCase):
         """Calls that pass slices, statics, the address of a local, or an argument on the stack."""
         root = ROOT / "rind/src/low"
         sources = {name: (root / f"{name}.rs").read_text() for name in (
-            "generic/argon2", "x86_64/argon2_avx512", "x86_64/ghash_ssse3_x86_64", "x86_64/mont", "x86_64/mont_exp")}
+            "x86_64/ghash_ssse3_x86_64", "x86_64/mont", "x86_64/mont_exp")}
 
         def check(module, call, **cases):
             with tempfile.TemporaryDirectory() as tmp:
@@ -251,20 +251,6 @@ class CallDescTests(unittest.TestCase):
             ("size_of_val(input)))", "input.len()))", "(.rcx, .imm (BitVec.ofNat 64 input.length))"),
             ("#[repr(C, align(16))]\nstruct Words(", "#[repr(C, align(8))]\nstruct Words(", 'LOW4_MASK", 8)]'),
         ])
-        check("x86_64/argon2_avx512", "argon2Set", refused=[
-            ("use super::super::generic::argon2::Argon2Block;", "use super::super::generic::other::Argon2Block;"),
-            ("out: &mut MaybeUninit<Argon2Block>", "out: &mut Argon2Block"),
-            ("out: &mut MaybeUninit<Argon2Block>", "out: &MaybeUninit<Argon2Block>"),
-            ("(out.as_mut_ptr(), x, y, 0)", "(x, x, y, 0)"),
-            ("(out.as_mut_ptr(), x, y, 0)", "(out.as_mut_ptr(), x, y)"),
-        ], changed=[
-            ("(out.as_mut_ptr(), x, y, 0)", "(out.as_mut_ptr(), y, x, 0)", "(.rsi, .ref (bytes y) 64)"),
-            ("(out.as_mut_ptr(), x, y, 0)", "(out.as_mut_ptr(), x, y, 1)", "(.rcx, .imm 1)"),
-        ])
-        check("x86_64/argon2_avx512", "argon2Xor", refused=[
-            ("y: &Argon2Block, out: &mut Argon2Block)", "y: &Argon2Block, out: &Argon2Block)"),
-        ])
-        check("generic/argon2", "argon2Xor", changed=[("align(64)", "align(16)", "(.rdi, .refMut (bytes out) 16)")])
         check("x86_64/mont", "nohw", refused=[
             ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), n0, m.len(),"),
             ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), m.as_ptr(), m.len(),"),
@@ -376,7 +362,7 @@ class CallDescTests(unittest.TestCase):
 
     def test_sha256_functions(self):
         """Functions that keep a frame, load a static and hash whole blocks."""
-        check = self.family("sha256", ("sha256", "sha256x8"), lambda described: described[0])
+        check = self.family("sha256", ("sha256",), lambda described: described[0])
         check("sha256", "sha256Hw", refused=[
             ("use super::cpu::HaveCryptoExt;", "use super::other::HaveCryptoExt;"),
             ("(_: HaveCryptoExt, state: &mut [u32; 8]", "(_: Other, state: &mut [u32; 8]"),
@@ -391,15 +377,6 @@ class CallDescTests(unittest.TestCase):
         ], changed=[
             ("_hw(state, blocks.as_ptr(), blocks.len() / 64)", "_hw(state, blocks.as_ptr(), blocks.len() / 32)",
              "(blocks.length / 32)"),
-        ])
-        check("sha256x8", "sha256X4", refused=[
-            ("must contain the same positive number of whole blocks", "must contain whole blocks"),
-            ("    b3: &[u8],\n) {", "    b3: &[u32],\n) {"),
-            ("    b3: &[u8],\n) {", "    b3: &mut [u8],\n) {"),
-            ("states: &mut [[u32; 8]; 4],", "states: &mut [[u32; 8]; 5],"),
-        ], changed=[
-            ("            b0.as_ptr(),\n            b1.as_ptr(),", "            b1.as_ptr(),\n            b0.as_ptr(),",
-             "(1, .ref (bytes b1))"),
         ])
 
     def test_sha1_words(self):
@@ -581,28 +558,10 @@ class CallDescTests(unittest.TestCase):
             (call, call.replace("x.as_ptr(), y.as_ptr()", "y.as_ptr(), x.as_ptr()"), "(1, .ref (bytes y)), (2, .ref (bytes x))"),
         ])
 
-    def test_argon2_functions(self):
-        """Wrappers that a macro writes for each kernel and output mode, over a newtype another module declares."""
-        check = self.family("argon2_arm", ("argon2", "../generic/argon2"), lambda described: described[0])
-        out = "out: &mut MaybeUninit<Argon2Block>"
-        for name in ("sha3Set", "sha3Xor", "neonXor"):
-            check("argon2", name)
-        check("argon2", "neonSet", refused=[
-            (out, "out: &mut Argon2Block"),
-            (out, "out: &MaybeUninit<Argon2Block>"),
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(x, out.as_mut_ptr(), y, 0)"),
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(out.as_mut_ptr(), x, y)"),
-            ("unsafe fn $set(", "fn $set("),
-            ("use crate::low::generic::argon2::", "use crate::low::generic::other::"),
-        ], changed=[
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(out.as_mut_ptr(), x, y, 1)", "(3, .imm 1)"),
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(out.as_mut_ptr(), y, x, 0)", "(1, .ref (bytes y) 64)"),
-        ])
-
     def test_inline_table(self):
         check = self.table("x86_64")
-        for name in ("keccakPermute", "permute4", "permute8", "absorb8", "digests4", "digests8", "deinterleave"):
-            check("sha3_keccak4x_avx2.rs" if name == "keccakPermute" else "sha3_keccak_lanes.rs", name)
+        for name in ("permute8", "deinterleave"):
+            check("sha3_keccak_lanes.rs", name)
         check("sha3_keccak_lanes.rs", "interleave", refused=[
             # The rule promises nothing about flags, so Rust must not rely on them.
             ("options(nostack)", "options(nostack, preserves_flags)"),
@@ -635,18 +594,6 @@ class CallDescTests(unittest.TestCase):
             ("p1: &[u64; 12]", "p1: &[u64; 11]", "(p1 : Std.Array U64 11#usize)"),
             (jacobian, 'in("rsi") p1.as_ptr(),', ".rax, .rcx, .rdi, .rdx]"),
             ('out("rax") _,', 'out("rax") _,\n' + "".join(f'        out("ymm{i}") _,\n' for i in range(16)), "low := true"),
-        ])
-
-        check("sha256x8.rs", "sha256x8", refused=[
-            ("fn compress(states: &mut [[u32; 8]; 8]", "fn compress(states: &[[u32; 8]; 8]"),
-            ('            out("ymm15") _,\n', ""),
-            ('            out("ymm15") _,\n', '            out("ymm15") _,\n            options(nostack),\n'),
-            ('            out("ymm15") _,\n', '            out("ymm15") _,\n            options(readonly),\n'),
-            ('in("rdx") table.as_ptr()', 'in("rdx") blocks.as_ptr()'),
-        ], changed=[
-            ('in("rsi") blocks.as_ptr(),\n            in("rdx") table.as_ptr()',
-             'in("rdx") blocks.as_ptr(),\n            in("rsi") table.as_ptr()', "(.rdx, .ref (bytes blocks)), (.rsi,"),
-            ('            out("r9") _,\n', "", "clobbers := [.r11, .rax, .rcx]"),
         ])
 
         count = 'inout("rdx") blocks.len() / 64 => _,'
@@ -768,7 +715,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
             hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
             affine_calls = bindings["affine"]((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
             arm_calls = {"Sha256": bindings["sha256"](), "Sha1": bindings["sha1_arm"](),
-                         "RsaMont": bindings["rsa_arm"](), "Argon2": bindings["argon2_arm"]()}
+                         "RsaMont": bindings["rsa_arm"]()}
             function_calls = bindings["sysv_functions"]()
             compare_blocks = {arch: bindings["compares"](hol, arch) for arch in ("aarch64", "x86_64")}
             arm_points = bindings["pointwise"](hol, "aarch64")

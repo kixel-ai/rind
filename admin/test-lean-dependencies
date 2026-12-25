@@ -63,7 +63,7 @@ validate_reviewed_sources()
 
 # A hand model blocks in every target it is copied to, and nowhere else.
 assert unaudited_reason("proofs/Rind/X86_64/KemModel.lean") and unaudited_reason("proofs/Rind/Portable/KemModel.lean")
-assert unaudited_reason("proofs/Rind/Aarch64/KemModel.lean") and not unaudited_reason("proofs/Rind/Argon2/KemModel.lean")
+assert unaudited_reason("proofs/Rind/Aarch64/KemModel.lean") and not unaudited_reason("proofs/Rind/Der/KemModel.lean")
 
 
 # Kraken's definitions count as audited at the approved commit and no other.
@@ -655,7 +655,7 @@ with lists(**half, OMITTED_FROM_COPIES=omitted):
 with lists(**half):
     refused(lambda: summarized([*complete, *whole]), "Rind.Armv7.P384 does not declare rind.armv7.p384Coords")
 # A stale entry of each list, which would cover whatever later takes its name.
-for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.seedBytes", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.Argon2.FunsExternal:rind.argon2.low.argon2Xor"):
+for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.seedBytes", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.X86_64.Rsa.AssemblyExternal:rind.x86_64.low.posint.PosInt.mod_inverse"):
     refused(lambda: summarized(without(key)), f"no module declares {key}")
 
 # Loading a key keeps what decodes it: neither a loader nor a policy it applies
@@ -709,7 +709,7 @@ with lists(COMPUTING_HAND_MODELS={model: "an XOR"}):
         module = f"Rind.{target}.AeadDispatch:rind.{target.lower()}.symmetric.aead"
         assert stated([f"{module}.fixtureXor"]) == [model], target
         assert stated([f"{module}.Key.new"]) == [], target
-xor, count = (f"Rind.Argon2.FunsExternal:rind.argon2.low.{name}" for name in ("argon2Xor", "generic.argon2.Argon2Memory.count"))
+xor, count = (f"Rind.X86_64.MlKem.AssemblyExternal:rind.x86_64.low.x86_64.mlkem_sample_poly_ntt_8x.{name}" for name in ("load", "store_low"))
 # The path to each blocker goes by the blocker's name, so entries that share a
 # module each get one, and a copy's goes by its source's.
 rows = [(["Rind", "Api"], ["claim"], "theorem", [["xor"], ["points"]], [])]
@@ -719,13 +719,13 @@ rows += [(module.split("."), alias.split("."), "definition", [], uses) for modul
     ("Rind.Aarch64.P256Signature", "rind.aarch64.x962Hybrid", []),
     *((*key.split(":"), []) for key in (xor, count)),
 ]]
-listed = Graph(rows, {("Rind", "Api"), ("Rind", "Aarch64", "P256Signature"), ("Rind", "Argon2", "FunsExternal")}, set())
+listed = Graph(rows, {("Rind", "Api"), ("Rind", "Aarch64", "P256Signature"), ("Rind", "X86_64", "MlKem", "AssemblyExternal")}, set())
 assert sorted(listed.paths(("claim",))) == listed.classify([("claim",)])[0][("claim",)] == [xor, count, points]
 assert listed.paths(("claim",))[points] == {
     "declaration": "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid",
     "path": ["Rind.Api.claim", "Rind.Api.points", "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid"],
 }
-assert stated([xor]) == [xor] and stated(["Rind.Argon2.FunsExternal:rind.argon2.low.argon2G"]) == []
+assert stated([xor]) == [xor] and stated(["Rind.X86_64.MlKem.AssemblyExternal:rind.x86_64.low.x86_64.mlkem_sample_poly_ntt_8x.permute"]) == []
 
 
 def signs(key, category):

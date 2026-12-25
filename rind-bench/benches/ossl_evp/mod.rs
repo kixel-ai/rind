@@ -298,32 +298,6 @@ impl Kdf {
             }
         }
     }
-
-    pub fn argon2id(
-        &mut self,
-        password: &[u8],
-        salt: &[u8],
-        mut iter: u32,
-        mut lanes: u32,
-        mut memory: u32,
-        out: &mut [u8],
-    ) {
-        // SAFETY: all inputs and the output remain live through derive.
-        unsafe {
-            let params = [
-                octets(c"pass", password),
-                octets(c"salt", salt),
-                openssl_sys::OSSL_PARAM_construct_uint(c"iter".as_ptr(), &mut iter),
-                openssl_sys::OSSL_PARAM_construct_uint(c"lanes".as_ptr(), &mut lanes),
-                openssl_sys::OSSL_PARAM_construct_uint(c"memcost".as_ptr(), &mut memory),
-                openssl_sys::OSSL_PARAM_construct_end(),
-            ];
-            check(
-                openssl_sys::EVP_KDF_derive(self.ctx, out.as_mut_ptr(), out.len(), params.as_ptr()),
-                "ARGON2ID",
-            );
-        }
-    }
 }
 
 impl Drop for Kdf {

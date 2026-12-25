@@ -18,7 +18,7 @@
 # HPKE's do to its KEMs', KDFs', and AEADs' families. A hash a scheme fixes
 # internally, such as Ed25519's SHA-512, does not make its tests the hash's.
 # For a hash path with a few direct users, list the path in their families
-# too: ML-KEM, ML-DSA, and SLH-DSA share multi-lane Keccak. A `[units]` name,
+# too: ML-KEM and ML-DSA share multi-lane Keccak. A `[units]` name,
 # module path and all, is checked against rind's unit tests on every run of
 # them, since renaming a unit test or its module changes no file this map's
 # self-test watches.
@@ -47,11 +47,6 @@ mldsa = [
     'mldsa[\w-]*', 'ml_dsa', 'sha3', 'keccak8', 'sha3_keccak_lanes',
     'sha3_keccak(8|4|_nof4|2)_f1600\w*',
 ]
-slhdsa = [
-    'slhdsa', 'slh_dsa', 'sha256x8', 'sha3', 'keccak4x', 'keccak8',
-    'sha3_keccak4x_avx2', 'sha3_keccak_lanes', 'sha3_keccak(8|4|_nof4|2)_f1600\w*',
-]
-argon2 = ['argon2\w*', 'blake2b']
 hpke = ['hpke']
 
 [units]
@@ -85,18 +80,6 @@ hpke = ['hpke']
 "ml_dsa_65::" = ["mldsa", "sha3"]
 "ml_dsa_87::" = ["mldsa", "sha3"]
 "mlkem::" = ["mlkem", "sha3"]
-"slh_dsa_sha2_128f::" = ["slhdsa"]
-"slh_dsa_sha2_128s::" = ["slhdsa"]
-"slh_dsa_sha2_192f::" = ["slhdsa"]
-"slh_dsa_sha2_192s::" = ["slhdsa"]
-"slh_dsa_sha2_256f::" = ["slhdsa"]
-"slh_dsa_sha2_256s::" = ["slhdsa"]
-"slh_dsa_shake_128f::" = ["slhdsa"]
-"slh_dsa_shake_128s::" = ["slhdsa"]
-"slh_dsa_shake_192f::" = ["slhdsa"]
-"slh_dsa_shake_192s::" = ["slhdsa"]
-"slh_dsa_shake_256f::" = ["slhdsa"]
-"slh_dsa_shake_256s::" = ["slhdsa"]
 
 [tests.crosschecks_hpke]
 "hpke::matches_hpke_rs" = ["hpke", "aes", "chacha", "hash", "curve25519", "p256", "p384", "mlkem", "sha3"]
@@ -128,7 +111,6 @@ hmac_matches = ["hash", "sha3"]
 slice_comparison_matches_aws_lc_rs = ["shared"]
 
 [tests.heap_scratch]
-argon2 = ["argon2"]
 detects_a_leak = ["shared"]
 detects_a_leak_in_key_generation = ["shared"]
 detects_a_leak_in_key_generation_through_assert_zeroed = ["shared"]
@@ -144,7 +126,6 @@ pbkdf2 = ["hash"]
 rsa = ["rsa"]
 rsa_generate = ["rsa"]
 rsa_oaep = ["rsa"]
-slh_dsa = ["slhdsa"]
 symmetric = ["aes", "chacha", "hash"]
 
 [tests.it]
@@ -158,7 +139,6 @@ symmetric = ["aes", "chacha", "hash"]
 "unit::aead::gcm::" = ["aes"]
 "unit::aead::quic::" = ["aes", "chacha"]
 "unit::high::agreement::" = ["p256", "p384", "p521", "curve25519"]
-"unit::high::argon2::" = ["argon2"]
 "unit::high::constant_time::" = ["shared"]
 "unit::high::digest::" = ["hash", "sha3"]
 "unit::high::hkdf::" = ["hash"]
@@ -206,7 +186,6 @@ symmetric = ["aes", "chacha", "hash"]
 
 [tests.zeroing]
 aead = ["aes", "chacha"]
-argon2 = ["argon2"]
 cipher = ["aes", "chacha"]
 ecdh = ["p256", "p384", "p521", "curve25519"]
 ecdsa = ["p256", "p384", "p521"]
@@ -214,11 +193,10 @@ ed25519 = ["curve25519"]
 hkdf = ["hash"]
 hmac = ["hash"]
 hpke = ["hpke", "aes", "chacha", "hash", "curve25519", "p256", "p384", "p521", "mlkem", "sha3"]
-key_pair = ["p256", "p384", "p521", "curve25519", "rsa", "mldsa", "slhdsa"]
+key_pair = ["p256", "p384", "p521", "curve25519", "rsa", "mldsa"]
 key_wrap = ["aes"]
 ml_dsa = ["mldsa"]
 mlkem = ["mlkem"]
 pbkdf2 = ["hash"]
 rsa = ["rsa"]
 rsa_oaep = ["rsa"]
-slh_dsa = ["slhdsa"]

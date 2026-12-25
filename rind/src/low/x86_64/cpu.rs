@@ -463,18 +463,6 @@ impl HaveSha256 {
     }
 }
 
-/// Proof that the CPU has AVX-512F, all Argon2's AVX-512 fill uses, and what
-/// `HaveAvx2` proves, which every such CPU has, so that denying AVX2 or SSSE3
-/// denies it too, as it does rind's other AVX-512 paths.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx512ForArgon2(());
-
-impl HaveAvx512ForArgon2 {
-    pub(crate) fn check() -> Option<Self> {
-        has(AVX2_KERNELS | AVX512F).then_some(Self(()))
-    }
-}
-
 /// Proof that the CPU has AVX2, and the BMI1, BMI2, POPCNT, and SSSE3 that
 /// rind's AVX2 kernels also use: ChaCha20, SHA-1, SHA-2, ML-KEM, the 4-way
 /// Keccak-f, and the constant-time table selects.

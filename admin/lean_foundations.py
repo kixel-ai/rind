@@ -156,7 +156,6 @@ SPECS_AWAITING_GROUNDING = {
         ),
     ),
     "Rind.XWing": ("draft-connolly-cfrg-xwing-kem", ("rind.spec.xwing",)),
-    "Rind.Exec.SlhDsa": ("FIPS 205's SLH-DSA", ("rind.spec.slhdsa",)),
     "Rind.Exec.Aes": ("RFC 9001's AES header protection", ("rind.vale.aesHeaderMask",)),
     # `aesCtr128`, CTR's 128-bit-counter AES-128 and AES-256 slice below 2^32
     # bytes, is grounded in HACL*'s `Spec.Agile.CTR` (`Rind.HaclAesEq`).
@@ -179,19 +178,6 @@ SPECS_AWAITING_GROUNDING = {
     "Rind.Der.EcdsaSig": ("X.690's DER of ECDSA signatures", None),
     "Rind.Der.Keys": ("X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers", None),
     "Rind.Der.Oid": ("X.690's DER of object identifiers", None),
-    "Rind.Argon2.Spec": ("RFC 9106's Argon2id indexing and input lengths", None),
-    # `Rind.Argon2.HaclBlakeSpec` grounds the one-shot hash, not the streaming
-    # invariant stated over it.
-    "Rind.Argon2.BlakeSpec": ("RFC 7693's BLAKE2b streaming invariant", ("Rind.Argon2.Hashes",)),
-    "Rind.Argon2.HashSpec": ("RFC 9106's H0 and variable-length hash H'", None),
-    "Rind.Argon2.BlockSpec": ("RFC 9106's compression function G", None),
-    # BLAKE2b's round, `mix` and `schedule` are grounded through
-    # `Rind.Argon2.HaclBlakeSpec`; only the BlaMka permutation awaits.
-    "Rind.Argon2.MixingSpec": (
-        "RFC 9106's BlaMka permutation P",
-        ("Rind.Argon2.blaMka", "Rind.Argon2.modifiedAdd", "Rind.Argon2.permute"),
-    ),
-    "Rind.Argon2.TraversalSpec": ("RFC 9106's memory traversal and tag", None),
     # The limits on a private key's sizes are rind's, in `PrivKeyOk` below.
     "Rind.RsaCrt": ("RFC 8017 section 3.2's relations between an RSA private key's numbers", ("rind.spec.rsa.CrtRelations",)),
     # Rind.X86_64.P256Hacl proves P-256's uncompressed and compressed encodings,
@@ -317,18 +303,6 @@ TRUSTED_API_POLICIES = {
         "Both are `Rind.SymCrypt.MlKem`'s `Encaps.KeyCheck`, the secret vector's on the key's first `384 k + 32` bytes, "
         "of which it reads only the vector.",
     ),
-    "Rind.Argon2.Api:Rind.Argon2.ValidLengths": Policy(
-        "The shortest salt Argon2id takes",
-        (
-            Clause(
-                "A salt has at least eight bytes",
-                "rind, `check_lengths` in rind/src/high/argon2.rs, as the `argon2` crate's `MIN_SALT_LEN` has it",
-                "argon2 0.6.0",
-            ),
-        ),
-        "RFC 9106 only recommends a salt's length, so refusing a short one is the API's choice. Its own limits, "
-        "`RfcLengths`, are listed as specs awaiting grounding with `Rind.Argon2.Spec`.",
-    ),
 }
 
 
@@ -339,20 +313,6 @@ TRUSTED_API_POLICIES = {
 # routine is bound to it, or an audit replaces it. A wrapper that never touches
 # the data belongs here never.
 COMPUTING_HAND_MODELS = {
-    **{
-        f"Rind.Argon2.FunsExternal:rind.argon2.low.{name}": what for name, what in {
-            "argon2Xor": "the XOR of a block into its destination",
-            "generic.zeroise.zeroise": "the wipe of a buffer",
-            "generic.argon2.write_word": "a word's store into a block",
-            "generic.argon2.Argon2Memory.new": "the allocation of the memory",
-            "generic.argon2.Argon2Memory.count": "how many of a lane's blocks are set",
-            "generic.argon2.Argon2Memory.write": "a block's store into the memory",
-            "generic.argon2.Argon2Memory.push": "a lane's next block",
-            "generic.argon2.Argon2Memory.block": "a block's load from the memory",
-            "generic.argon2.Argon2Memory.compress": "the memory's compression step, in place",
-        }.items()
-    },
-    "Rind.Argon2.Wipe:rind.argon2.wipe": "the assembly's wipe loop",
     "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make": "a GCM key's round keys and hash key, laid out for the routine",
     "Rind.X86_64.Rsa.AssemblyExternal:rind.x86_64.low.posint.PosInt.mod_inverse": "an inverse, zero past its own words",
 }
@@ -472,7 +432,7 @@ def quoted_axioms() -> dict[tuple[tuple, tuple], str]:
 # axiom, 125 for an ABI rule over the generic call descriptor, 216 for HACL*'s
 # AES, 95 for CBC, 103 for an X25519 shim, 178 for SHA-3's streaming state and
 # 221 for a quote of Vale's AES-GCM.
-# So rind's ML-DSA and SLH-DSA specs, at 353 and 461, need an audited source.
+# So rind's ML-DSA spec, at 353, needs an audited source.
 CATEGORIES = {
     "generated-hol-axiom": Category(
         True, 200, True, re.compile(r"Rind\.(X86_64|Aarch64)\.Generated\.\w+:rind\.(x86_64|aarch64)\.\w+").fullmatch,
@@ -937,7 +897,7 @@ def check_inventory(reviewed):
             fail(key, f"names no declaration, as each {kind} must")
         # Every definition of an unreviewed module blocks a ✓ already. A spec
         # the targets share may be listed before its module is reviewed.
-        per_target = module.split(".")[1] in (*TARGETS, "Argon2")
+        per_target = module.split(".")[1] in TARGETS
         if (per_target or kind != "spec awaiting grounding") and tuple(module.split(".")) not in reviewed:
             fail(key, "is in a module that admin/lean-reviewed does not list")
     for (kind, key, module, name), (other, taken, held, inner) in itertools.combinations(entries, 2):

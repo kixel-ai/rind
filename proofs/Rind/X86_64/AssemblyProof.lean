@@ -12,6 +12,4 @@ public import Rind.X86_64.HashBlocks
 public import Rind.X86_64.KeyPowers
 public import Rind.X86_64.Power5Proof
 public import Rind.X86_64.KeccakLanesProof
-public import Rind.X86_64.KeccakPermuteProof
 public import Rind.X86_64.KeccakWordsProof
-public import Rind.X86_64.Sha256x8Proof
