@@ -14750,6 +14750,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_tomont_p256_spec_generated,
  bignum_tomont_p384_alt_spec_generated,
  bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
  ct_compare_bytes_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
