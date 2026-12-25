@@ -9,16 +9,30 @@ imported = [
   "rind/src/low/generic/fiat/*.rs",
   "rind/src/low/*/boringssl/*",
   "rind/src/low/*/openssl/*",
-  "rind/src/low/*/hacl/*.s",
   "rind/src/low/*/mlkem_native/*",
   "rind/src/low/*/vg/*.rs",
   "rind/src/low/x86_64/avx_ifma/vg_*.rs",
-  "rind/src/low/*/chacha20poly1305/*.s",
-  "rind/src/low/aarch64/aes_gcm/*.s",
-  "rind/src/low/x86_64/aes_gcm_vaes/*.s",
+  "rind/src/low/**/*.s",
   "proofs/verified-garbage/ArmPilot/Generated/*",
   "proofs/verified-garbage/VgOwned/**/*.lean",
 ]
+
+# How files name the upstreams under narrower terms than rind's own, as patterns.
+# s2n-bignum is under rind's.
+narrower = [
+  "HACL\\*", "hacl-star", "SymCrypt", "cryptol-specs", "Crypto_Standards", "mirror-afp-devel",
+  "Archive of Formal Proofs", "fiat-crypto", "FStar", "karamel", "aws-lc", "AWS-LC", "[Bb]oring(SSL|ssl)",
+  "[Oo]pen(SSL|ssl)", "libsodium", "mlkem-native", "mldsa-native", "secp256k1", "libcrux", "[Rr]attle",
+  "verified-garbage", "dalek",
+]
+
+# Unlisted files that name one as a listed copy would, with the reason.
+[cites]
+"proofs/Rind/Exec/Fips256.lean" = "undecided: follows cryptol-specs' SHA.cry, which had no clear license at that commit"
+"proofs/Rind/Exec/Sha2.lean" = "undecided: links the same SHA.cry, but compresses in FIPS 180-4's order"
+"proofs/Rind/Sha2.lean" = "undecided: links the same SHA.cry, but compresses in FIPS 180-4's order"
+"proofs/Rind/X86_64/MontNohwHead.lean" = "a proof about the instructions RindIsa/X86_64/MontNohw.lean holds, which is listed"
+"rind/src/low/x86_64/ghash.rs" = "a Graviola file whose references include BoringSSL's AES-GCM"
 
 [[source]]
 license = "BSD-3-Clause-Clear"

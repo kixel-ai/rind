@@ -212,7 +212,9 @@ inputs = [
 ]
 run = "sh/dispatch.sh task audit"
 
-# What prose and comments name, which reads every file.
+# The names prose gives: UPSTREAM.md's citations, the docs' paths, and the
+# README's projects, which read every file, and the attributions a diff
+# removes, which reads the Git base. All of it takes two seconds.
 [tests.hygiene]
 tier = "pr"
 cache = false

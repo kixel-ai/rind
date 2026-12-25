@@ -692,7 +692,11 @@ step() {
             run python3 admin/audit-test
             ;;
         fix:audit) run python3 admin/audit fix ;;
-        check:hygiene) run python3 admin/audit hygiene ;;
+        check:hygiene)
+            run python3 admin/audit hygiene
+            # A run over every task has no base.
+            if [[ -n "$merge_base" ]]; then run python3 admin/check-upstream-license attribution "$merge_base"; fi
+            ;;
         check:ledger)
             run python3 admin/lean-modules
             run python3 admin/vg-bridges --imports
