@@ -3,7 +3,17 @@
 # This script analyses the structure of rind to ensure there are no references
 # from rind::low to rind::mid, or rind::mid to rind::high, and no `target_arch`
 # outside rind::low.
+#
+# `admin/structure source` stops after the passes over the source text, which
+# build nothing: quest.toml's `structure-source`, which the merge queue runs.
+# With no argument it also checks cargo-modules' graph, which compiles rind:
+# the nightly `structure`.
 set -e
+
+if [ $# -gt 1 ] || [ "${1:-source}" != source ]; then
+  echo "usage: admin/structure [source]" >&2
+  exit 2
+fi
 
 # cargo-modules reads only signatures and `use` items, so also grep the source
 # for a path into a higher layer. A file's `#[cfg(test)] mod x {` is skipped up
@@ -77,6 +87,8 @@ set -e
     }
   ' $files
 )
+
+if [ "${1:-}" = source ]; then exit; fi
 
 # Captured first so a cargo-modules failure fails the script rather than
 # feeding the filter an empty graph.
