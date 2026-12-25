@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Exercise admin/aeneas-lint's rules, its allowances, and which files it scans."""
+
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.dont_write_bytecode = True
+lint = SourceFileLoader("aeneas_lint", str(Path(__file__).with_name("aeneas-lint"))).load_module()
+
+
+def rules(source):
+    """The rule each line of the source breaks."""
+    return [(line, message.split(":")[0]) for line, message in lint.lint(source)]
+
+
+class Rules(unittest.TestCase):
+    def refuses(self, rule, *sources):
+        for source in sources:
+            with self.subTest(source):
+                self.assertEqual([found for _, found in rules(source)], [rule])
+
+    def accepts(self, *sources):
+        for source in sources:
+            with self.subTest(source):
+                self.assertEqual(rules(source), [])
+
+    def test_get_mut_from(self):
+        self.refuses(
+            "get-mut-from",
+            "fn f() { out.get_mut(start..)?; }",
+            "fn f() { out.get_mut(1 + g(2, 3)..)?; }",
+            "fn f() {\n    out\n        .get_mut(\n            start..,\n        )?;\n}",
+        )
+        self.accepts(
+            "fn f() { out.get_mut(start..end)?; }", "fn f() { out.get_mut(..end)?; }",
+            "fn f() { out.get(start..)?; }", "fn f() { out.get_mut(i)?; }",
+            "fn f() { cell.get_mut(); }", "fn f() { out.get_mut(g(a..))?; }",
+        )
+
+    def test_split(self):
+        self.refuses("split-at-mut-checked", "fn f() { out.split_at_mut_checked(4)?; }")
+        self.accepts("fn f() { out.split_at_mut(4); }", "fn f() { out.split_at_checked(4)?; }")
+
+    def test_constructor(self):
+        self.refuses(
+            "constructor-as-function",
+            "impl<P: Params> Key<P> {\n    fn f(x: X) -> Option<Self> {\n        g(x).map(Self)\n    }\n}",
+            "impl<'a, const N: usize, P> Key<'a, N, P> { fn f() { g().map(Self::from_parts) } }",
+            "impl<T: Into<Option<u8>>, P: Params> Key<T, P> { fn f() { g().map(Signature) } }",
+            "pub(crate) fn f<P: Params>() { g()\n    .and_then(Self::new) }",
+        )
+        self.accepts(
+            # Aeneas names the impl `P.Insts…`, which only a `P` captures.
+            "impl<A: Algorithm> Key<A> { fn f() { g().map(Self) } }",
+            "impl Key { fn f() { g().map(Self) } }",
+            "impl<'p, const P: usize> Key<'p, P> { fn f() { g().map(Self) } }",
+            "impl<P: Params> Key<P> { fn f() { Ok(Self(g()?)) } }",
+            "impl<P: Params> Key<P> { fn f() { g().map(|x| Self(x)) } }",
+            "impl<P: Params> Key<P> { fn f() {} }\nimpl Other { fn f() { g().map(Self) } }",
+        )
+
+    def test_first_chunk(self):
+        self.refuses("first-chunk-as-function", "fn f() { s.get(8..).and_then(<[u8]>::first_chunk) }",
+                     "fn f() { s.and_then(<[u8]>::first_chunk::<4>) }")
+        self.accepts("fn f() { s.first_chunk::<4>() }")
+
+    def test_public_comparison(self):
+        self.refuses("public-comparison", *(f"fn f() {{ ct::into_public(a {op} b); }}" for op in ("<", "<=", ">", ">=", "==", "!=")))
+        self.accepts(
+            "fn f() { ct::into_public(below(a, b)); }", "fn f() { ct::into_public(g(a == b)); }",
+            "fn f() { ct::into_public(a >> b); }", "fn f() { ct::into_public(draw::<Sha512>(&x)); }",
+            "fn f() { ct::into_public(a & b) == 0; }",
+        )
+
+    def test_array(self):
+        self.refuses("item-named-array", "pub trait Array: Sized {}", "struct Array([u8; 4]);")
+        self.accepts("pub trait ByteArray {}", "pub trait ArrayLike {}")
+
+    def test_supertrait(self):
+        self.refuses("unwind-safe-supertrait", "pub trait Params: Send + UnwindSafe {}",
+                     "trait Params:\n    Send\n    + core::panic::RefUnwindSafe\n{\n}",
+                     "trait Params where Self: UnwindSafe {}")
+        self.accepts("trait Params: Send + Sync + Unpin {}", "impl<T: UnwindSafe> UnwindSafe for Cache<T> {}",
+                     "trait Params { fn f() { AssertUnwindSafe(1); } }")
+
+
+class Text(unittest.TestCase):
+    BAD = "out.split_at_mut_checked(4);"
+
+    def test_comments_and_literals(self):
+        for source in (f"// {self.BAD}\n", f"/* /* */ {self.BAD} */", f'const S: &str = "\\"{self.BAD}";',
+                       f'const S: &str = r#""{self.BAD}"#;'):
+            with self.subTest(source):
+                self.assertEqual(rules(source), [])
+        # Neither a brace nor a quote in a literal, nor a lifetime, hides code.
+        for source in (f"fn f<'a>(x: &'a str) {{ g('\"', '{{', '\\'', \"}}\"); {self.BAD} }}",):
+            self.assertEqual(rules(source), [(1, "split-at-mut-checked")])
+
+    def test_line_numbers(self):
+        self.assertEqual(rules(f'/* a\nb */\nconst S: &str = "x\ny";\n{self.BAD}\n'), [(5, "split-at-mut-checked")])
+
+    def test_skips_tests(self):
+        for source in (f"#[cfg(test)]\nmod tests {{\n    fn f() {{ {self.BAD} }}\n}}\n",
+                       f"#[cfg(test)]\n#[inline]\nfn f() -> [u8; 4] {{ {self.BAD} }}\n",
+                       "#[cfg(test)]\ntrait Array;\n"):
+            with self.subTest(source):
+                self.assertEqual(rules(source), [])
+                self.assertEqual([rule for _, rule in rules(f"{source}fn g() {{ {self.BAD} }}")], ["split-at-mut-checked"])
+
+
+class Allowances(unittest.TestCase):
+    BAD = "out.split_at_mut_checked(4);"
+    ALLOW = '// aeneas-lint: allow(split-at-mut-checked, reason = "opaque")'
+
+    def test_allows(self):
+        for source in (f"{self.BAD} {self.ALLOW}", f"{self.ALLOW}\n{self.BAD}", f"{self.ALLOW}\n// More.\n{self.BAD}"):
+            with self.subTest(source):
+                self.assertEqual(rules(source), [])
+
+    def test_reaches_one_statement(self):
+        found = lint.lint(f"{self.ALLOW}\n{self.BAD}\n{self.BAD}")
+        self.assertEqual([line for line, _ in found], [3])
+
+    def test_refuses(self):
+        for comment, message in (
+            ("// aeneas-lint: allow(split-at-mut-checked)", "write `"),
+            ('// aeneas-lint: allow(split-at-mut-checked, reason = " ")', "write `"),
+            ('// aeneas-lint: allow(no-such, reason = "x")', "no such rule"),
+            ('// aeneas-lint: allow(get-mut-from, reason = "x")', "allows get-mut-from, which nothing"),
+        ):
+            with self.subTest(comment):
+                found = [text for _, text in lint.lint(f"{comment}\n{self.BAD}")]
+                self.assertEqual(len(found), 2)
+                self.assertTrue(any(text.startswith(message) for text in found), found)
+
+
+class Files(unittest.TestCase):
+    def test_scanned(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            files = {
+                "admin/prove": "  --start-from 'crate::low::one::Key::_'\n  --include crate::low::two\n"
+                               "  --start-from '{impl core::clone::Clone for crate::low::three::Key}'\n"
+                               "  --opaque crate::low::four\n",
+                "rind/src/low/mod.rs": "", "rind/src/low/one.rs": "#[cfg(test)]\nmod tests;\n",
+                "rind/src/low/two/mod.rs": '#[cfg(test)]\n#[path = "checks.rs"]\nmod x;\n',
+                "rind/src/low/two/part.rs": "", "rind/src/low/two/checks.rs": "",
+                "rind/src/low/three.rs": "", "rind/src/low/four.rs": "",
+                "rind/src/mid/a.rs": "#[cfg(test)]\nmod test;\n", "rind/src/mid/a/test.rs": "", "rind/src/high/b.rs": "",
+            }
+            for name, text in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+            self.assertEqual([str(file.relative_to(root / "rind/src")) for file in lint.scanned(root)],
+                             ["high/b.rs", "low/one.rs", "low/three.rs", "low/two/mod.rs", "low/two/part.rs", "mid/a.rs"])
+            (root / "admin/prove").write_text("")
+            with self.assertRaises(ValueError):
+                lint.scanned(root)
+
+
+if __name__ == "__main__":
+    unittest.main()

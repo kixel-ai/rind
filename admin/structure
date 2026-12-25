@@ -1,8 +1,8 @@
 #!/bin/sh
 #
 # This script analyses the structure of rind to ensure there are no references
-# from rind::low to rind::mid, or rind::mid to rind::high, and no `target_arch`
-# outside rind::low.
+# from rind::low to rind::mid, or rind::mid to rind::high, no `target_arch`
+# outside rind::low, and no idiom that Aeneas mistranslates (admin/aeneas-lint).
 #
 # `admin/structure source` stops after the passes over the source text, which
 # build nothing: quest.toml's `structure-source`, which the merge queue runs.
@@ -87,6 +87,9 @@ fi
     }
   ' $files
 )
+
+# Rust that Aeneas cannot translate, or translates wrongly.
+"$(dirname "$0")/aeneas-lint"
 
 if [ "${1:-}" = source ]; then exit; fi
 
