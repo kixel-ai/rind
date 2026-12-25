@@ -8,6 +8,7 @@ public import RindIsa.X86_64.RsazNorm2Red
 public import RindIsa.X86_64.RsazRed2Norm
 public import RindIsa.X86_64.Sha1
 public import RindIsa.X86_64.Sha2
+public import RindIsa.X86_64.Sha256Shaext
 public import RindIsa.X86_64.Sha256x8
 public import RindIsa.X86_64.Vpaes
 public import RindIsa.X86_64.Zero
@@ -58,6 +59,7 @@ def blocks : List Routine :=
     { path := "sha3_keccak4x_avx2::permute", needs := { stack := true }, code := KeccakPermute.prog },
     { path := "sha3_keccak_lanes::digests4", code := KeccakLanes.digests4 },
     { path := "sha3_keccak_lanes::digests8", code := KeccakLanes.digests8 },
+    { path := "sha256::sha256_compress_blocks_shaext", code := Sha256Shaext.compress },
     { path := "sha256x8::compress", needs := { stack := true }, code := Sha256x8.prog }]
 
 def routines : List Routine := functions ++ blocks

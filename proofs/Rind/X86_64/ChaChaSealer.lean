@@ -31,9 +31,6 @@ structure Keyed (k n : Bytes) (c : BitVec 32) (cc : low.x86_64.chacha20.ChaCha20
   key : vg.wordBytes cc.key.val = k
   counter : cc.counter_nonce.val[0]!.bv = c
   nonce : vg.wordBytes (cc.counter_nonce.val.drop 1) = n
-  -- BEGIN x86_64
-  linux : cc.vg = none → cc.ssse3.isSome → LinuxBuild
-  -- END x86_64
 
 /-- The blocks `len` bytes touch. -/
 abbrev blocks (len : Nat) : BitVec 32 := BitVec.ofNat 32 ((len + 63) / 64)
@@ -51,8 +48,8 @@ theorem Keyed.cipher (streams : StreamRuns) (runs : RunsCipher) {k n : Bytes} {c
   have hn : n.length = 12 := by rw [← h.nonce]; simp [vg.length_wordBytes]
   have hcn : cc.counter_nonce.val.length = 4 := cc.counter_nonce.property
   -- BEGIN x86_64
-  apply WP.spec_mono (cipher_all_spec streams cc h.linux buffer hl')
-  rintro ⟨cc', r⟩ ⟨he, hkey, hvg, hss, hc⟩
+  apply WP.spec_mono (cipher_all_spec streams cc buffer hl')
+  rintro ⟨cc', r⟩ ⟨he, hkey, -, -, hc⟩
   -- END x86_64
 -- aarch64:   apply WP.spec_mono (cipher_spec streams cc buffer hl')
 -- aarch64:   rintro ⟨cc', r⟩ ⟨he, hkey, -, hc⟩
@@ -66,16 +63,13 @@ theorem Keyed.cipher (streams : StreamRuns) (runs : RunsCipher) {k n : Bytes} {c
     · rw [hc, Array.set_val_eq, ← h.counter]
       exact congrArg _ (rind.Loop.getElem!_set_self _ 0 _ (by simp [hcn]))
     · rw [hc, Array.set_val_eq, ← h.nonce, List.drop_set_of_lt (by simp)]
-    -- BEGIN x86_64
-    · rw [hvg, hss]; exact h.linux
-    -- END x86_64
 
 theorem chacha20_spec (runs : RunsCipher) (g : mid.chacha20poly1305.ChaCha20Poly1305)
     (nonce : Std.Array U8 12#usize) (counter : U32) :
     mid.chacha20poly1305.chacha20 g nonce counter ⦃ cc =>
       Keyed (bvs g.key.val) (bvs nonce.val) counter.bv cc ⦄ := by
   -- BEGIN x86_64
-  obtain ⟨-, a, b, s, ha, hb, hs, hlinux⟩ := runs
+  obtain ⟨-, ⟨a, ha⟩, ⟨b, hb⟩, s, hs⟩ := runs
   -- END x86_64
 -- aarch64:   obtain ⟨-, s, hs⟩ := runs
   have hT : counter.bv.toLEBytes.length = 4 := by simp [BitVec.toLEBytes_length]
@@ -89,7 +83,7 @@ theorem chacha20_spec (runs : RunsCipher) (g : mid.chacha20poly1305.ChaCha20Poly
   step as ⟨s4, hs4⟩
   step as ⟨s5, hs5⟩
   -- BEGIN x86_64
-  step with new_spec _ _ a b s ha hb hs as ⟨cc, hkey, hcn, hvg, hss⟩
+  step with new_spec _ _ a b s ha hb hs as ⟨cc, hkey, hcn, _, _⟩
   -- END x86_64
 -- aarch64:   step with new_spec _ _ s hs as ⟨cc, hkey, hcn, _⟩
   have hB : vg.wordBytes cc.counter_nonce.val = counter.bv.toLEBytes ++ bvs nonce.val := by
@@ -102,12 +96,6 @@ theorem chacha20_spec (runs : RunsCipher) (g : mid.chacha20poly1305.ChaCha20Poly
   · exact hkey
   · exact h0
   · exact h1
-  -- BEGIN x86_64
-  · intro hv hs'
-    refine hlinux (fun h => ?_) (hss ▸ hs')
-    have := hvg.mpr h
-    simp [hv] at this
-  -- END x86_64
 
 /-! ## The XORs and the padded last blocks -/
 
