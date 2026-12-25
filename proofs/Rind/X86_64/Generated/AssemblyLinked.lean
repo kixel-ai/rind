@@ -574,7 +574,7 @@ inductive AffineLinked : {σ ω α Code : Type} → {run : Code → σ → ω �
 
 inductive ChaCha20Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
     abi.Invocation σ ω α Code run → Prop where
-  | ssse3 (t k c b) (_ : LinuxBuild) (obj : b.length < 2 ^ 63) (pos : 0 < b.length) :
+  | ssse3 (t k c b) (obj : b.length < 2 ^ 63) (pos : 0 < b.length) :
       ChaCha20Linked (ssse3Call t k c b)
 
 inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →

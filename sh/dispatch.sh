@@ -718,6 +718,8 @@ step() {
             run python3 admin/drop-manifest
             run python3 admin/drop-glue-test
             ;;
+        # Its message names the command that fixes it, or the instruction the proofs' model lacks.
+        check:drop-listings) run sh/subshell.sh ct-vartime -- admin/prove drop-listings --check ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
             run diff -u docs/compatibility.md "$logs/compat.md"

@@ -31,20 +31,48 @@ namespace rind.x86_64
 
 /-! ## `sec1::hybrid` -/
 
-/-- Whether `b` is an X9.62 hybrid point whose prefix, 6 or 7, agrees with
-the parity of its last byte. -/
-def hybridAgrees : List U8 → Prop
-  | [] => False
-  | t :: rest => (t = 6#u8 ∨ t = 7#u8) ∧ ∃ y, rest.getLast? = some y ∧ y &&& 1#u8 = t &&& 1#u8
+/-- A hybrid encoding, `x962Hybrid` of itself, by its prefix, 6 or 7, and the
+parity of its last byte. -/
+theorem eq_x962Hybrid_iff (t : U8) (rest : List U8) :
+    1 < (t :: rest).length ∧ x962Hybrid (t :: rest) = t :: rest ↔
+      (t = 6#u8 ∨ t = 7#u8) ∧ ∃ y, rest.getLast? = some y ∧ y &&& 1#u8 = t &&& 1#u8 := by
+  by_cases hr : rest = []
+  · simp [hr]
+  obtain ⟨ys, y, rfl⟩ : ∃ ys y, rest = ys ++ [y] := by
+    rcases List.eq_nil_or_concat rest with h | ⟨ys, y, h⟩
+    · exact (hr h).elim
+    · exact ⟨ys, y, by simpa using h⟩
+  have hlast : (t :: (ys ++ [y])).getLastD 0#u8 = y := by rw [← List.cons_append, List.getLastD_concat]
+  have hbit : y &&& 1#u8 = 0#u8 ∨ y &&& 1#u8 = 1#u8 := by
+    have h : ∀ v : BitVec 8, v &&& 1#8 = 0#8 ∨ v &&& 1#8 = 1#8 := by decide
+    exact (h y.bv).imp (fun h => (UScalar.eq_equiv_bv_eq _ _).mpr h) fun h => (UScalar.eq_equiv_bv_eq _ _).mpr h
+  have h6 : (6#u8 ||| 0#u8 : U8) = 6#u8 ∧ (6#u8 ||| 1#u8 : U8) = 7#u8 ∧ (6#u8 &&& 1#u8 : U8) = 0#u8 ∧
+      (7#u8 &&& 1#u8 : U8) = 1#u8 := by decide
+  have hlen : 1 < (t :: (ys ++ [y])).length := by simp
+  simp only [hlen, x962Hybrid, hlast, List.drop_succ_cons, List.drop_zero, List.cons.injEq, and_true, true_and,
+    List.getLast?_append, List.getLast?_singleton, Option.some_or, Option.some.injEq, exists_eq_left']
+  rcases hbit with h | h <;> rw [h]
+  · rw [h6.1]
+    constructor
+    · rintro rfl; exact ⟨.inl rfl, h6.2.2.1.symm⟩
+    · rintro ⟨rfl | rfl, h'⟩
+      · rfl
+      · rw [h6.2.2.2] at h'; cases h'
+  · rw [h6.2.1]
+    constructor
+    · rintro rfl; exact ⟨.inr rfl, h6.2.2.2.symm⟩
+    · rintro ⟨rfl | rfl, h'⟩
+      · rw [h6.2.2.1] at h'; cases h'
+      · rfl
 
 theorem is_hybrid_spec (b : Slice U8) :
-    high.sec1.is_hybrid b ⦃ r => r = true ↔ hybridAgrees b.val ⦄ := by
+    high.sec1.is_hybrid b ⦃ r => r = true ↔ 1 < b.val.length ∧ x962Hybrid b.val = b.val ⦄ := by
   unfold high.sec1.is_hybrid
   step with P256.split_first_spec b as ⟨o, ho⟩
   rcases hb : b.val with _ | ⟨t, rest⟩
   · rw [hb] at ho
     subst ho
-    simp [hybridAgrees]
+    simp
   · rw [hb] at ho
     obtain ⟨cs, rfl, hcs⟩ := ho
     simp only
@@ -53,15 +81,16 @@ theorem is_hybrid_spec (b : Slice U8) :
           let o1 ← core.slice.Slice.last cs
           core.option.Option.is_some_and
             high.sec1.is_hybrid.closure.Insts.CoreOpsFunctionFnOnceTupleShared1U8Bool o1 u)
-          ⦃ r => r = true ↔ hybridAgrees (u :: rest) ⦄ := by
+          ⦃ r => r = true ↔ 1 < (u :: rest).length ∧ x962Hybrid (u :: rest) = u :: rest ⦄ := by
       intro u hu
+      rw [eq_x962Hybrid_iff]
       cases hl : rest.getLast? with
       | none =>
-        simp [core.slice.Slice.last, hcs, hl, core.option.Option.is_some_and, hybridAgrees]
+        simp [core.slice.Slice.last, hcs, hl, core.option.Option.is_some_and]
       | some y =>
         simp [core.slice.Slice.last, hcs, hl, core.option.Option.is_some_and,
           high.sec1.is_hybrid.closure.Insts.CoreOpsFunctionFnOnceTupleShared1U8Bool.call_once,
-          Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand, lift, hybridAgrees, hu]
+          Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand, lift, hu]
     conv => lhs; whnf
     split
     · exact hlast _ (Or.inl (UScalar.eq_of_val_eq rfl))
@@ -69,7 +98,8 @@ theorem is_hybrid_spec (b : Slice U8) :
     · rename_i hn6 hn7
       have h6 : t ≠ 6#u8 := fun h => hn6 (h.trans (UScalar.eq_of_val_eq rfl))
       have h7 : t ≠ 7#u8 := fun h => hn7 (h.trans (UScalar.eq_of_val_eq rfl))
-      simp [hybridAgrees, h6, h7]
+      rw [eq_x962Hybrid_iff]
+      simp [h6, h7]
 
 theorem get_mut_rangeTo' (s : Slice U8) (r : core.ops.range.RangeTo Usize) :
     core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) s r =
@@ -80,7 +110,7 @@ open Classical in
 the prefix 4, if its prefix agrees with its y and `output` holds it. -/
 theorem hybrid_spec (b out : Slice U8) :
     high.sec1.hybrid b out ⦃ p =>
-      if hybridAgrees b.val then
+      if 1 < b.val.length ∧ x962Hybrid b.val = b.val then
         if b.length ≤ out.length then ∃ u : Slice U8, p.1 = .Ok u ∧ u.val = 4#u8 :: b.val.tail
         else p.1 = .Err (.KeyRejected .WrongLength)
       else p.1 = .Err (.KeyRejected .PointEncoding) ⦄ := by
@@ -89,7 +119,7 @@ theorem hybrid_spec (b out : Slice U8) :
   split
   · rename_i hct
     have hag := hc.mp hct
-    simp only [hag, ↓reduceIte]
+    simp only [hag]
     rw [get_mut_rangeTo']
     unfold core.slice.index.SliceIndexRangeToUsizeSlice.get_mut
     by_cases hl : b.length ≤ out.length
@@ -105,7 +135,7 @@ theorem hybrid_spec (b out : Slice U8) :
         have := hc.mp hct
         revert this
         cases b.val with
-        | nil => simp [hybridAgrees]
+        | nil => simp
         | cons t rest => intro _; exact ⟨t, rest, rfl⟩
       have hlen : 0 < b.length := by simp [Slice.length, hb]
       step as ⟨w, hw⟩
@@ -115,7 +145,7 @@ theorem hybrid_spec (b out : Slice U8) :
     · rw [ite_eq_right (by simpa [Slice.len, Slice.length] using hl)]
       simp [hl, error.Error.Insts.CoreConvertFromKeyFormatError.from]
   · rename_i hcf
-    have hag : ¬hybridAgrees b.val := fun h => hcf (hc.mpr h)
+    have hag : ¬(1 < b.val.length ∧ x962Hybrid b.val = b.val) := fun h => hcf (hc.mpr h)
     simp [hag, error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
 /-! ## P-256 -/
@@ -210,7 +240,7 @@ def sec1Outcome {α : Type} (bytes : List U8) (good : nist.Point → α → Prop
       | some X => ∃ a, r = .Ok a ∧ good (nist.fromM X) a
       | none => ∃ e, r = .Err e
     else if t = 6#u8 ∨ t = 7#u8 then
-      if hybridAgrees bytes then
+      if 1 < bytes.length ∧ x962Hybrid bytes = bytes then
         x962Outcome (4#u8 :: rest) (good (some (x962Coords (4#u8 :: rest)))) r
       else r = .Err (.KeyRejected .PointEncoding)
     else r = .Err (.KeyRejected .PointEncoding)
@@ -267,8 +297,8 @@ theorem parse_sec1 {α : Type} (h : Runs) (hheld : Held) (n : Usize) (hn : 65 �
       rintro ⟨p1, p2⟩ hp
       rw [hb] at hp
       simp only at hp ⊢
-      by_cases hag : hybridAgrees (t :: rest)
-      · simp only [hag, ↓reduceIte] at hp ⊢
+      by_cases hag : 1 < (t :: rest).length ∧ x962Hybrid (t :: rest) = t :: rest
+      · simp only [hag] at hp ⊢
         by_cases hlen : bytes.length ≤ (Array.to_slice (Array.repeat n 0#u8)).length
         · simp only [hlen, ↓reduceIte] at hp
           obtain ⟨u, rfl, huv⟩ := hp
@@ -480,7 +510,7 @@ def sec1Outcome {α : Type} (bytes : List U8) (good : nist.Point → α → Prop
       | some X => ∃ a, r = .Ok a ∧ good (nist.fromM X) a
       | none => ∃ e, r = .Err e
     else if t = 6#u8 ∨ t = 7#u8 then
-      if hybridAgrees bytes then
+      if 1 < bytes.length ∧ x962Hybrid bytes = bytes then
         x962Outcome (4#u8 :: rest) (good (some (p384Coords (4#u8 :: rest)))) r
       else r = .Err (.KeyRejected .PointEncoding)
     else r = .Err (.KeyRejected .PointEncoding)
@@ -537,8 +567,8 @@ theorem parse_sec1 {α : Type} (h : Runs) (n : Usize) (hn : 97 ≤ n.val)
       rintro ⟨p1, p2⟩ hp
       rw [hb] at hp
       simp only at hp ⊢
-      by_cases hag : hybridAgrees (t :: rest)
-      · simp only [hag, ↓reduceIte] at hp ⊢
+      by_cases hag : 1 < (t :: rest).length ∧ x962Hybrid (t :: rest) = t :: rest
+      · simp only [hag] at hp ⊢
         by_cases hlen : bytes.length ≤ (Array.to_slice (Array.repeat n 0#u8)).length
         · simp only [hlen, ↓reduceIte] at hp
           obtain ⟨u, rfl, huv⟩ := hp
@@ -951,7 +981,7 @@ def sec1Outcome {α : Type} (bytes : List U8) (good : nist.Point → α → Prop
       | some c => ∃ a, r = .Ok a ∧ good (some c) a
       | none => ∃ e, r = .Err e
     else if t = 6#u8 ∨ t = 7#u8 then
-      if hybridAgrees bytes then
+      if 1 < bytes.length ∧ x962Hybrid bytes = bytes then
         x962Outcome (4#u8 :: rest) (good (some (p521Coords (4#u8 :: rest)))) r
       else r = .Err (.KeyRejected .PointEncoding)
     else r = .Err (.KeyRejected .PointEncoding)
@@ -1008,8 +1038,8 @@ theorem parse_sec1 {α : Type} (h : Runs) (n : Usize) (hn : 133 ≤ n.val)
       rintro ⟨p1, p2⟩ hp
       rw [hb] at hp
       simp only at hp ⊢
-      by_cases hag : hybridAgrees (t :: rest)
-      · simp only [hag, ↓reduceIte] at hp ⊢
+      by_cases hag : 1 < (t :: rest).length ∧ x962Hybrid (t :: rest) = t :: rest
+      · simp only [hag] at hp ⊢
         by_cases hlen : bytes.length ≤ (Array.to_slice (Array.repeat n 0#u8)).length
         · simp only [hlen, ↓reduceIte] at hp
           obtain ⟨u, rfl, huv⟩ := hp

@@ -472,6 +472,23 @@ opaque low.aarch64.pbkdf2_vg.Pbkdf2.derive
 `Rind.Hide` models. -/
 abbrev low.generic.hide.hide := rind.hide
 
+/-! Argon2's compression on each kernel and in each output mode, which
+`Rind.Aarch64.Argon2Bridge` proves. -/
+
+opaque low.aarch64.argon2.sha3_set
+  : Array Std.U64 128#usize → Array Std.U64 128#usize → Result (Array Std.U64 128#usize)
+
+opaque low.aarch64.argon2.sha3_xor
+  : Array Std.U64 128#usize → Array Std.U64 128#usize → Array Std.U64 128#usize →
+    Result (Array Std.U64 128#usize)
+
+opaque low.aarch64.argon2.neon_set
+  : Array Std.U64 128#usize → Array Std.U64 128#usize → Result (Array Std.U64 128#usize)
+
+opaque low.aarch64.argon2.neon_xor
+  : Array Std.U64 128#usize → Array Std.U64 128#usize → Array Std.U64 128#usize →
+    Result (Array Std.U64 128#usize)
+
 /-! The constant-time compares behind `low::generic::ct_equal`, whose inline
 assembly `Rind.Aarch64.CompareAsm` proves and `CtEqualBindings` uses. -/
 

@@ -33,17 +33,18 @@ theorem restore {sha x y out s} (h : Layout sha x y out s) {u : S}
     (hc : control sha u = cursor (params sha s) false 4)
     (hu : Unchanged (params sha s) (stage sha s) u.vg.mem) :
     ∃ t, run (epilogue sha) u = some t ∧ t.vg.mem = u.vg.mem ∧ t.vg.sp = s.vg.sp ∧
-      t.x29 = s.x29 ∧ callee true t = callee true s := by
+      t.x29 = s.x29 ∧ callee true t = callee true s ∧ t.vg.dit = s.vg.dit := by
   have rr := regions hc
   have sp : u.vg.sp = top sha s - 2048 := congrArg (fun a => a.2.2.2.2.2.2.2.2.1) hc
   have fp : u.x29 = s.x29 := congrArg (fun a => a.2.2.2.2.2.2.2.2.2.2.1) hc
+  have dit : u.vg.dit = s.vg.dit := congrArg (fun a => a.2.2.2.2.2.2.2.2.2.1.1) hc
   have hv : callee sha u = callee sha s := congrArg (fun a => a.2.2.2.2.2.2.2.2.2.2.2) hc
   cases sha
   case true =>
     simp only [epilogue, ↓reduceIte, run_cons, run_nil, Rind.AArch64.exec, Option.bind_some,
       Option.some.injEq, exists_eq_left', sp, show BitVec.ofNat 64 (2048 : Fin 4096).val = 2048 from rfl,
       BitVec.sub_add_cancel, true_and, fp]
-    exact ⟨rfl, hv⟩
+    exact ⟨rfl, hv, dit⟩
   case false =>
     have perm : InRegions (u.vg.rd ++ u.vg.wr) (top false s) 80 := by
       rw [rr.1]
@@ -58,7 +59,7 @@ theorem restore {sha x y out s} (h : Layout sha x y out s) {u : S}
       BitVec.add_assoc, sub_at perm, unspill h hu, BitVec.setWidth_eq, callee, nonvolatile, hv, true_and]
     rw [top, show BitVec.ofNat 64 (80 : Fin 4096).val = 80 from rfl]
     simp only [Bool.false_eq_true, ↓reduceIte, BitVec.sub_add_cancel, true_and]
-    rfl
+    exact ⟨rfl, dit⟩
 
 theorem preserved_abi {s t : S} (sp : t.vg.sp = s.vg.sp) (hc : callee true t = callee true s) :
     abiPreserved s.vg t.vg := by

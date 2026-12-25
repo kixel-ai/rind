@@ -205,9 +205,9 @@ LONG = {"RIND_PROVE_BUDGET_MINUTES": "659"}
 class LeanRun:
     """One checkout's run. `cap` is its scope's memory.max, None for none, and
     `used` its non-reclaimable memory. It had run for `elapsed` seconds before
-    it asked for a slot."""
+    it asked for a slot. `beside` is a run whose scope it shares."""
 
-    def __init__(self, host, kind="new", cap=CAP, used=0, elapsed=0, env={}):
+    def __init__(self, host, kind="new", cap=CAP, used=0, elapsed=0, env={}, beside=None):
         self.host, self.kind, self.number = host, kind, host.runs
         self.budget = env.get("RIND_PROVE_BUDGET_MINUTES", "240")
         self.process = subprocess.Popen(
@@ -219,9 +219,10 @@ class LeanRun:
             # A group of its own, which a test can stop as `quest gate` stops its command.
             start_new_session=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         pid = self.process.pid
-        self.scope = f"background.slice/run-{pid}.scope"
-        write(host.cgroups / self.scope / "memory.max", "max\n" if cap is None else f"{cap}\n")
-        write(host.cgroups / self.scope / "memory.stat", f"anon {used}\n")
+        self.scope = beside.scope if beside else f"background.slice/run-{pid}.scope"
+        if not beside:
+            write(host.cgroups / self.scope / "memory.max", "max\n" if cap is None else f"{cap}\n")
+            write(host.cgroups / self.scope / "memory.stat", f"anon {used}\n")
         # The run's own view, where `self` is its scope, shares the rest.
         view = host.root / str(host.runs)
         write(view / "proc/self/cgroup", f"0::/{self.scope}\n")
@@ -356,6 +357,53 @@ def mixed_scripts():
         last.expect_held("lean")
 
 
+def waiters_queue():
+    """Slot two goes to the waiters in the order they came."""
+    with Host() as host:
+        start(host, "lean")
+        running = start(host, "lean-2")
+        waiters = [wait(host, reason) for reason in ("both slots are taken", "next in line", "next in line")]
+        for waiter in waiters:
+            running.release()
+            waiter.expect_held("lean-2")
+            running = waiter
+
+
+def queue_beside_old_scripts():
+    """A waiter that isn't next yet still keeps its place on slot one, ahead of
+    an old script that came later, which keeps its own."""
+    with Host() as host:
+        first, second = start(host, "lean"), start(host, "lean-2")
+        head, behind = wait(host, "both slots are taken"), wait(host, "next in line")
+        old, last = wait(host, "lean.lock", "old"), wait(host, "next in line")
+        first.release()
+        head.expect_held("lean")
+        head.release()
+        behind.expect_held("lean")
+        behind.release()
+        old.expect_held("lean")
+        second.release()
+        last.expect_held("lean-2")
+
+
+def slot_two_passes_over():
+    """A waiter that cannot use slot two, having no memory cap or the running
+    proof's, leaves it to those behind and takes slot one in its turn."""
+    for reason, waiting in (("this run has no memory cap", dict(cap=None)), ("both proofs share one memory cap", {})):
+        with Host() as host:
+            first = start(host, "lean")
+            if not waiting:
+                waiting = dict(beside=first)
+            head = wait(host, reason, **waiting)
+            second = start(host, "lean-2")
+            behind = wait(host, "both slots are taken")
+            second.release()
+            behind.expect_held("lean-2")
+            first.release()
+            behind.release()
+            head.expect_held("lean")
+
+
 def take_turns(reason, available=200 * GiB, slice_high=None, running={}, waiting={}):
     """Without two caps, or room for both to grow to them, one runs at a time."""
     with Host(available, slice_high) as host:
@@ -472,8 +520,9 @@ if sys.platform == "linux":
     # Together, since each mostly waits for a run to look at its slots again.
     with ThreadPoolExecutor(16) as pool:
         for scenario in [
-            *map(pool.submit, (three_runs, mixed_scripts, counts_growth, admitted_later, slot_one_beside_slot_two, cancelled_waiter,
-                                budget_starts_at_slot, gives_up_waiting, own_status, stopped_proof)),
+            *map(pool.submit, (three_runs, mixed_scripts, waiters_queue, queue_beside_old_scripts, slot_two_passes_over,
+                                counts_growth, admitted_later, slot_one_beside_slot_two, cancelled_waiter, budget_starts_at_slot,
+                                gives_up_waiting, own_status, stopped_proof)),
             pool.submit(take_turns, "the running proof has no memory cap", running=dict(kind="old", cap=None)),
             pool.submit(take_turns, "this run has no memory cap", waiting=dict(cap=None)),
             pool.submit(take_turns, "the two may use 80 GiB more, and only 79 GiB is free", available=90 * GiB),

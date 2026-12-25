@@ -330,6 +330,16 @@ fiat-crypto <https://github.com/mit-plv/fiat-crypto>
   License: MIT OR Apache-2.0 OR BSD-1-Clause, which the files keep, taken
   under Apache-2.0. fiat-crypto has no NOTICE file.
 
+Archive of Formal Proofs <https://www.isa-afp.org>
+
+  What: proofs/Rind/AfpSec1.lean, a Lean transliteration of parts of its
+  Crypto_Standards entry, by A Whitley, and Elliptic_Curves_Group_Law, by
+  Stefan Berghofer, at commit 0e7ecfb4006aeae4b694816c1d291a710c4367ab of
+  <https://github.com/isabelle-prover/mirror-afp-devel>.
+  Copyright (c) 2004, Gerwin Klein, Tobias Nipkow, Lawrence C. Paulson
+  Copyright (c) 2004, contributing authors
+  License: BSD-3-Clause.
+
 ref-impl-simulation <https://github.com/Beneficial-AI-Foundation/ref-impl-simulation>
 
   What: proofs/Rind/Edwards.lean, the twisted Edwards group law from its
@@ -749,6 +759,8 @@ SOFTWARE.
 BSD 3-Clause license
 -------------------------------------
 
+Copyright (c) 2004, Gerwin Klein, Tobias Nipkow, Lawrence C. Paulson. All rights reserved.
+Copyright (c) 2004, contributing authors of the Archive of Formal Proofs. All rights reserved.
 Copyright (c) 2013-2019 Galois Inc. All rights reserved.
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
