@@ -5,11 +5,14 @@ use rustls::crypto::{ActiveKeyExchange, CompletedKeyExchange, SharedSecret, Supp
 use rustls::ffdhe_groups::FfdheGroup;
 use rustls::{Error, NamedGroup, PeerMisbehaved, ProtocolVersion};
 
+use super::KxGroup;
+use super::mlkem::{self, MlKem768};
+
 /// A hybrid key exchange, which concatenates its parts' shares and secrets.
 #[derive(Debug)]
 pub(super) struct Hybrid {
-    pub(super) classical: &'static dyn SupportedKxGroup,
-    pub(super) post_quantum: &'static dyn SupportedKxGroup,
+    pub(super) classical: &'static KxGroup,
+    pub(super) post_quantum: &'static MlKem768,
     pub(super) name: NamedGroup,
     pub(super) layout: Layout,
 }
@@ -50,11 +53,9 @@ impl Layout {
 
 impl SupportedKxGroup for Hybrid {
     fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error> {
-        let classical = self.classical.start()?;
-        let post_quantum = self.post_quantum.start()?;
-        let combined_pub_key = self
-            .layout
-            .concat(post_quantum.pub_key(), classical.pub_key());
+        let classical = self.classical.generate()?;
+        let post_quantum = self.post_quantum.generate()?;
+        let combined_pub_key = self.layout.concat(post_quantum.share(), classical.share());
 
         Ok(Box::new(ActiveHybrid {
             classical,
@@ -70,16 +71,14 @@ impl SupportedKxGroup for Hybrid {
             .layout
             .split(client_share, self.layout.post_quantum_client_share_len)?;
 
-        let cl = self.classical.start_and_complete(classical_share)?;
-        let pq = self.post_quantum.start_and_complete(post_quantum_share)?;
+        let classical = self.classical.generate()?;
+        let cl = classical.agree(classical_share)?;
+        let (ciphertext, pq) = MlKem768::encapsulate(post_quantum_share)?;
 
         Ok(CompletedKeyExchange {
             group: self.name,
-            pub_key: self.layout.concat(&pq.pub_key, &cl.pub_key),
-            secret: SharedSecret::from(
-                self.layout
-                    .concat(pq.secret.secret_bytes(), cl.secret.secret_bytes()),
-            ),
+            pub_key: self.layout.concat(ciphertext.as_ref(), classical.share()),
+            secret: SharedSecret::from(self.layout.concat(pq.as_ref(), cl.as_ref())),
         })
     }
 
@@ -96,9 +95,11 @@ impl SupportedKxGroup for Hybrid {
     }
 }
 
+/// Both parts' private keys lie in the one box. Completing it borrows them, so
+/// they are wiped there when the box drops, not moved out and left behind.
 struct ActiveHybrid {
-    classical: Box<dyn ActiveKeyExchange>,
-    post_quantum: Box<dyn ActiveKeyExchange>,
+    classical: super::Active,
+    post_quantum: mlkem::Active<rind::kem::MlKem768>,
     name: NamedGroup,
     layout: Layout,
     combined_pub_key: Vec<u8>,
@@ -110,24 +111,26 @@ impl ActiveKeyExchange for ActiveHybrid {
             .layout
             .split(peer_pub_key, self.layout.post_quantum_server_share_len)?;
 
-        let cl = self.classical.complete(classical_share)?;
-        let pq = self.post_quantum.complete(post_quantum_share)?;
+        let cl = self.classical.agree(classical_share)?;
+        let pq = self.post_quantum.decapsulate(post_quantum_share)?;
 
         Ok(SharedSecret::from(
-            self.layout.concat(pq.secret_bytes(), cl.secret_bytes()),
+            self.layout.concat(pq.as_ref(), cl.as_ref()),
         ))
     }
 
     /// Allow the classical computation to be offered and selected separately.
     fn hybrid_component(&self) -> Option<(NamedGroup, &[u8])> {
-        Some((self.classical.group(), self.classical.pub_key()))
+        Some((self.classical.group, self.classical.share()))
     }
 
     fn complete_hybrid_component(
         self: Box<Self>,
         peer_pub_key: &[u8],
     ) -> Result<SharedSecret, Error> {
-        self.classical.complete(peer_pub_key)
+        Ok(SharedSecret::from(
+            self.classical.agree(peer_pub_key)?.as_ref(),
+        ))
     }
 
     fn pub_key(&self) -> &[u8] {
