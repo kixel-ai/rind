@@ -480,7 +480,7 @@ def encStart : Taint := entry [.rax, .rcx, .rdx, .rsi, .rdi, .r10, .r11]
 
 /-- Two runs agree on the registers that drive the loop. -/
 def EncPub (s t : Rind.X86_64.State) : Prop :=
-  ∀ r ∈ [Reg.rax, .rcx, .rdx, .rsi, .rdi, .r10, .r11], s.vg.gpr r = t.vg.gpr r
+  ∀ r ∈ [VG.X86_64.Reg.rax, .rcx, .rdx, .rsi, .rdi, .r10, .r11], s.vg.gpr r = t.vg.gpr r
 
 theorem agree_of_encPub {s t : Rind.X86_64.State} (h : EncPub s t) : Agree [] encStart s t := by
   refine Agree.of_agreeV ⟨fun r hr => ?_, fun hf => absurd hf (by decide), fun hf => absurd hf (by decide),
