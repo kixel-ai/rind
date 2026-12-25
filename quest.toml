@@ -382,7 +382,7 @@ paths = [
   "admin/aes-gcm-x86/",
   "admin/chacha20poly1305-x86/",
 ]
-inputs = ["admin/check-upstream-license", "admin/scan-license", "admin/upstream-licenses.toml"]
+inputs = ["admin/check-upstream-license", "admin/check-upstream-license-test", "admin/scan-license", "admin/upstream-licenses.toml"]
 run = "sh/dispatch.sh task license"
 
 # The rest of `rs` for the same crates, which `just ci` runs before a PR: the
