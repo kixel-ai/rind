@@ -4701,7 +4701,7 @@ extract_kdf() {
         --opaque crate::aead \
         "$@" \
         --dest-file "$PWD/../$out/${dir,,}-kdf.llbc" \
-        -- -p rind --lib --target "$arch-unknown-linux-gnu")
+        -- -p rind --lib --target "$(triple "$arch")")
     local lean=$out/lean-${dir,,}-kdf
     aeneas_cached aeneas "$out/${dir,,}-kdf.llbc" "$lean" -backend lean -split-files -abort-on-error \
         -no-progress-bar -subdir "Rind/$dir/Kdf" -namespace "rind.${dir,,}.kdf"
@@ -5669,6 +5669,7 @@ portable_cipher=(
     "${gcm_sealer[@]}"
 )
 translating extract_armv7
+translating extract_kdf armv7 Armv7
 translating extract_family armv7 Armv7 Aes "${portable_aes[@]}" \
     --include crate::cipher \
     --include crate::mid::aes_gcm \
@@ -5909,7 +5910,7 @@ family_lean Portable MlDsa
 family_lean Portable MlKem
 family_lean Portable SlhDsa
 
-mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Armv7/{MlKem,MlDsa,SlhDsa} proofs/Rind/Aarch64/{Aes,ChaCha20,Symmetric,MlDsa,Curve25519,Nist,Curves,Setup,Constructors}
+mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Armv7/{Kdf,MlKem,MlDsa,SlhDsa} proofs/Rind/Aarch64/{Aes,ChaCha20,Symmetric,MlDsa,Curve25519,Nist,Curves,Setup,Constructors}
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
@@ -5918,11 +5919,13 @@ mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Armv7/{Ml
 # HMAC-SHA-384's and HMAC-SHA-512's key setup runs pyca/verified-garbage's
 # routines only on x86_64 (`Rind/X86_64/VgHmac.lean`), so every other target
 # gets no joint pad states from `low::generic::hmac_vg` and proves
-# `key_sha{384,512}_spec` from `HmacKey::new`'s.
+# `key_sha{384,512}_spec` from `HmacKey::new`'s, on armv7 for a key its 32-bit
+# length can hold.
 vg_hmac_none() {
-    local dir=$1
+    local dir=$1 bound='' hk32=''
     sed -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
         proofs/Rind/X86_64/HmacDispatch.lean >"proofs/Rind/$dir/HmacDispatch.lean"
+    [[ $dir != Armv7 ]] || bound=' (hk32 : key.length < 2 ^ 32)' hk32=' hk32'
     cat >"proofs/Rind/$dir/VgHmac.lean" <<LEAN
 module
 public import Rind.$dir.Hmac
@@ -5944,21 +5947,21 @@ abbrev RunsHmac512 : Prop := RunsSha512
 
 theorem RunsHmac512.sha512 (h : RunsHmac512) : RunsSha512 := h
 
-theorem key_sha384_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) :
+theorem key_sha384_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput)$bound :
     high.hmac.HmacKey.with_key Sha384Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha384Iv) sha384Bytes 128 (bv key.val) k ⦄ := by
   have hn : high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states key = ok none := by
     simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states,
       mid.sha2.Sha512State.hmac_sha384, low.generic.hmac_vg.sha384, hc.sha512.held, core.option.Option.map]
-  exact hmac_key_fallback_spec (sha384_hashSpec hc.sha512) key hk hn
+  exact hmac_key_fallback_spec (sha384_hashSpec hc.sha512) key hk$hk32 hn
 
-theorem key_sha512_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) :
+theorem key_sha512_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput)$bound :
     high.hmac.HmacKey.with_key Sha512Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha512Iv) sha512Bytes 128 (bv key.val) k ⦄ := by
   have hn : high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states key = ok none := by
     simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states,
       mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, hc.sha512.held, core.option.Option.map]
-  exact hmac_key_fallback_spec (sha512_hashSpec hc.sha512) key hk hn
+  exact hmac_key_fallback_spec (sha512_hashSpec hc.sha512) key hk$hk32 hn
 
 end rind.${dir,,}
 LEAN
@@ -6200,6 +6203,12 @@ portable_symmetric() {
     sed "s/X86_64/$1/g; s/x86_64/${1,,}/g; s/Rind\.$1\.ChaCha20\./Rind.$1./g
         /^open rind\.${1,,}\.chacha20\$/d; /^open /s/ rind\.${1,,}\.chacha20\$//; s/rind\.${1,,}\.chacha20\>/rind.${1,,}/g"
 }
+# Drops the AEAD models from `$1`'s copies of the KDF pass's externals, where
+# that pass translates no `aead::Key` from HKDF, nor HPKE.
+kdf_without_aead() {
+    sed -i "/Rind.$1.AeadDispatch/d; /^abbrev aead\.Algorithm /,/^-- END symmetric/d" "proofs/Rind/$1/Kdf/TypesExternal.lean"
+    sed -i '/-- BEGIN aead/,/-- END aead/d' "proofs/Rind/$1/Kdf/FunsExternal.lean"
+}
 # The portable backend's hash, HMAC, KDF, and header-protection proofs are the
 # x86_64 ones with the target renamed, over its own block functions' contracts
 # in `Sha512Entry.lean` and `ShaBlocks.lean`, and its compares' proof in
@@ -6328,8 +6337,7 @@ while read -r source copy; do
     mkdir -p "$(dirname "$dst")"
     sed 's/Rind\.Portable/Rind.Armv7/g; s/rind\.portable/rind.armv7/g' "$src" >"$dst"
 done < <(admin/lean-copies --map)
-sed -i '/Rind.Portable.AeadDispatch/d; /^abbrev aead\.Algorithm /,/^-- END symmetric/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
-sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.lean
+kdf_without_aead Portable
 # 32-bit microcontrollers' SHA-1 and SHA-256 block, hash, HMAC, and header-protection
 # proofs and compares' are the portable backend's with the namespace
 # renamed, over `Rind/Mcu/`'s own rolled SHA-512 proof: the Rust paths are
@@ -6849,14 +6857,14 @@ sed '/^-- BEGIN x86_64/,/^-- END x86_64/d; /-- armv7:/d; s/X86_64/Armv7/g; s/x86
     sed '1,/^-- BEGIN generic keccak8$/d; s/rind\.portable/rind.armv7/g' proofs/Rind/Portable/KeccakDispatch.lean
 } >proofs/Rind/Armv7/Keccak8.lean
 sed -i 's/Rind\.Armv7\.KeccakDispatch/Rind.Armv7.Keccak8/' proofs/Rind/Armv7/Sha3.lean
-# HMAC over SHA-1 and SHA-256 is x86_64's proof with the target renamed, over
-# those two hashes' `HashSpec`s above. Its dispatch model and API proof keep
-# only the SHA-1 and SHA-256 statics, keys, and computations.
-sed 's|/- armv7: \([^/]*\) -/|\1|g; s/X86_64/Armv7/g; s/x86_64/armv7/g' proofs/Rind/X86_64/Hmac.lean >proofs/Rind/Armv7/Hmac.lean
-for file in HmacDispatch HmacApi; do
-    sed '/^-- BEGIN other hashes$/,/^-- END other hashes$/d; s|/- armv7: \([^/]*\) -/|\1|g; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
+# HMAC and HKDF are x86_64's proofs with the target renamed, over the
+# `HashSpec`s above and `Sha512.lean`'s.
+for file in Hmac HmacApi Kdf/TypesExternal Kdf/FunsExternal Hkdf; do
+    sed 's|/- armv7: \([^/]*\) -/|\1|g; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
+vg_hmac_none Armv7
+kdf_without_aead Armv7
 # The ARMv7 HashSpec takes a 32-bit bound on each slice.
 sed -i 's|/- armv7: \([^/]*\) -/|\1|g' proofs/Rind/Armv7/{Sha512Context,Sha512,RsaVerify,RsaPss,RsaDispatch}.lean
 # ARMv7 passes the digest's length in a 32-bit register. HMAC and PSS
