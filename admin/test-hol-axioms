@@ -728,6 +728,33 @@ def without_last_digit(stmts):
     stmts[key] = replace(th, last, ha.app(last, "/\\", 2)[0])
 
 
+def unquantified_pair32(stmts):
+    """`poly1305_pair32` with its first parameter left free instead of
+    universally quantified."""
+    key = ha.statement_key("armv7", "theorem", "poly1305_pair32")
+    stmts[key] = ha.app(stmts[key], "!", 1)[0][2]
+
+
+def read_past_struct_array(stmts):
+    """A zero-length byte read right at the end of `precomp: [Fe1305x2; 2]`
+    (offset 96), which `region()` admits as `96 + 0 <= 96` but has `k = 2`."""
+    key = ha.statement_key("armv7", "theorem", BLOCKS)
+    th = stmts[key]
+    # Replace the first `read (memory :> bytes (inp, len)) s = ...` conjunct's
+    # read with a zero-length read at `word_add keys (word 96)` compared to 0.
+    read_inp = find(th, applies("read", 2, lambda a: (m := ha.app(a[0], ":>", 2)) is not None
+                                and ha.is_const(m[0], "memory") and ha.app(m[1], "bytes", 1) is not None))
+    eq = find(th, applies("=", 2, lambda a: a[0] == read_inp))
+    pair = ha.app(ha.app(ha.app(read_inp, "read", 2)[0], ":>", 2)[1], "bytes", 1)[0]
+    add = find(th, applies("word_add", 2, lambda a: a[0][:2] == ("V", "keys")))
+    end_addr = replace(add, ("N", 48), ("N", 96))
+    end_pair = ("A", ("A", ha.strip_comb(pair)[0], end_addr), ("N", 0))
+    end_read = replace(read_inp, pair, end_pair)
+    conj = find(th, const("/\\"))
+    extra = ("A", ("A", ha.strip_comb(eq)[0], end_read), ("N", 0))
+    stmts[key] = replace(th, eq, ("A", ("A", conj, eq), extra))
+
+
 ARMV7_POLY1305 = [
     # The aliasing each call needs: only a theorem that allows it will do.
     armv7_poly1305("its first two inputs kept apart", "poly1305_square_spec_generated", apart("x", "y"), "does not establish"),
@@ -751,6 +778,8 @@ ARMV7_POLY1305 = [
                    unfold=["poly1305_pair32"]),
     armv7_poly1305("a definition no proof printed", "poly1305_square_spec_generated", None, "no definition of poly1305_products",
                    unfold=["poly1305_products"]),
+    armv7_poly1305("an unquantified definition argument", "poly1305_square_spec_generated", unquantified_pair32,
+                   "has an unquantified argument"),
     # What the routine may write and read.
     armv7_poly1305("a frame writing its input", "poly1305_square_spec_generated",
                    armv7_edited(ADDMULMOD, applies("MAYCHANGE", 1, lambda a: ha.app(ha.hol_list(a[0])[0], ":>", 2) is not None),
@@ -776,6 +805,12 @@ ARMV7_POLY1305 = [
                    "unsupported memory"),
     armv7_poly1305("the message read from the key table", "poly1305_blocks_spec_generated",
                    armv7_edited(BLOCKS, applies("poly1305_run", 7), var("inp"), named("keys")), "outside what the precondition gives"),
+    armv7_poly1305("the message read at a wrapped 32-bit offset", "poly1305_blocks_spec_generated",
+                   armv7_edited(BLOCKS, applies("word_add", 2, lambda a: a[0][:2] == ("V", "inp")),
+                                lambda t: t == ("N", 16), lambda th: ("N", 2**32)),
+                   "outside what the precondition gives"),
+    armv7_poly1305("a zero-length read past the struct array", "poly1305_blocks_spec_generated",
+                   read_past_struct_array, "exceeds the array of structs"),
     # The return word, all of which the wrapper returns.
     armv7_poly1305("no return word", "poly1305_blocks_spec_generated",
                    armv7_edited(BLOCKS, const("R0"), const("R0"), lambda th: ("C", "R1", find(th, const("R0"))[2])),
@@ -788,6 +823,43 @@ def armv7_run_without_memory(stmts, base):
     m = dict(base, axiom=[entry(base, "poly1305_blocks_spec_generated")])
     m["target_vocab"] = dict(m["target_vocab"], armv7=[{k: x for k, x in v.items() if k != "memory"} for v in m["target_vocab"]["armv7"]])
     return expect_failure("an ARMv7 constant given a memory its entry does not state", stmts, m, "takes the memory mem")
+
+
+def armv7_run_non_word32_pointer(stmts, base):
+    """A memory-consuming constant whose pointer parameter is not `(32)word`
+    must be rejected."""
+    s = stmts.copy()
+    key = ha.statement_key("armv7", "theorem", BLOCKS)
+    th = s[key]
+    run = find(th, const("poly1305_run"))
+    # Replace only the 4th argument's `(32)word` domain (after `((32)word->(8)word)`).
+    t0, r0 = run[2][2]
+    t1, r1 = r0[2]
+    t2, r2 = r1[2]
+    w32, r3 = r2[2]
+    w64 = ("T", "word", (("T", "tybit0", w32[2]),))
+    bad_ty = ("T", "fun", (t0, ("T", "fun", (t1, ("T", "fun", (t2, ("T", "fun", (w64, r3))))))))
+    s[key] = replace(th, run, ("C", "poly1305_run", bad_ty))
+    m = dict(base, axiom=[entry(base, "poly1305_blocks_spec_generated")])
+    m["target_vocab"] = dict(m["target_vocab"], armv7=[
+        dict(v, type=v["type"].replace("((32)word->(8)word)->(32)word->", "((32)word->(8)word)->(64)word->"))
+        if v.get("hol") == "poly1305_run" else v for v in m["target_vocab"]["armv7"]])
+    return expect_failure("an ARMv7 memory constant with a non-(32)word pointer domain", s, m,
+                          "takes (64)word after memory mem, not (32)word")
+
+
+def armv7_aliases_order(stmts, base):
+    """Alias groups match regardless of order within or across groups, while
+    preserving the original lists in mismatch errors."""
+    ax = entry(base, "poly1305_square_spec_generated")
+    want = ha.generate(stmts, dict(base, axiom=[ax]))
+    reordered = ha.generate(stmts, dict(base, axiom=[dict(ax, aliases=[["y", "x"]])]))
+    if reordered != want:
+        print("admin/test-hol-axioms: reordered ARMv7 aliases changed generated output", file=sys.stderr)
+        return True
+    return expect_failure("mismatched ARMv7 aliases preserve original order", stmts,
+                          dict(base, axiom=[dict(ax, aliases=[["z", "a"]])]),
+                          "the manifest states [['z', 'a']]")
 
 
 CHACHA_STATE = "ChaCha20_ctr32_nohw(\n            ptr, ptr, buffer.len(), {}, {},"
@@ -859,6 +931,12 @@ ARMV7_WRAPPERS = [
     # accumulator's, and its length one only an unsafe wrapper may take.
     armv7_wrapper_edited("poly1305_arm.rs", "static ZERO: Fe1305x2 = Fe1305x2 { v: [0; 12] };",
                          "static ZERO: Fe1305x2 = Fe1305x2 { v: [1; 12] };", "poly1305_square_spec_generated", "no struct of zeros"),
+    armv7_wrapper_edited("poly1305_arm.rs", "struct Fe1305x2 {\n    v: [u32; 12],\n}\n\nstatic ZERO: Fe1305x2 = Fe1305x2 { v: [0; 12] };",
+                         "struct Fe1305x2 {\n    v: [u32; 11],\n}\n\nstatic ZERO: Fe1305x2 = Fe1305x2 { v: [0; 11] };",
+                         "poly1305_square_spec_generated", "has padding"),
+    armv7_wrapper_edited("poly1305_arm.rs", "struct Fe1305x2 {\n    v: [u32; 12],\n}\n\nstatic ZERO: Fe1305x2 = Fe1305x2 { v: [0; 12] };",
+                         "struct Fe1305x2 {\n    pad: u8,\n    v: [u32; 11],\n}\n\nstatic ZERO: Fe1305x2 = Fe1305x2 { pad: 0, v: [0; 11] };",
+                         "poly1305_square_spec_generated", "has padding"),
     armv7_wrapper_edited("poly1305_arm.rs", "static ZERO:", "static mut ZERO:", "poly1305_square_spec_generated",
                          "`ZERO` is no argument or local"),
     armv7_wrapper_edited("poly1305_arm.rs", "openssl_poly1305_neon2_addmulmod(out, x, x, &ZERO)",
@@ -1483,7 +1561,8 @@ def generator_checks(stmts, base):
         checks.append(partial(with_wrapper, partial(frees_register, path, reg), f"a block omitting its {reg} clobber", stmts, base, f"may change {reg}"))
     checks.append(partial(with_wrapper, byte_slice_at_by_value_count, "a byte slice read at a by-value word count", stmts, base, "cannot read"))
     checks += [partial(check, stmts, base) for check in [
-        *ARMV7_WRAPPERS, *ARMV7_SUBSLICES, *ARMV7_POLY1305, armv7_run_without_memory, armv7_commented_symbols]]
+        *ARMV7_WRAPPERS, *ARMV7_SUBSLICES, *ARMV7_POLY1305, armv7_run_without_memory,
+        armv7_run_non_word32_pointer, armv7_aliases_order, armv7_commented_symbols]]
     return checks
 
 

@@ -516,6 +516,13 @@ class Binding:
         if len(found) != 1 or found[0][2] != found[0][1] or [f.split(":")[0] for f in fields] != [n for n, _, _ in ty.struct.fields] \
                 or not all(re.fullmatch(r"\w+:(\[0(u\d+)?;\d+\]|0)", f) for f in fields):
             self.fail(f"the static `{name}` is no struct of zeros")
+        pos = 0
+        for _, fty, foff in ty.struct.fields:
+            if foff != pos:
+                self.fail(f"the static `{name}` has padding")
+            pos = foff + fty.size
+        if pos != ty.size:
+            self.fail(f"the static `{name}` has padding")
         root = Root(name, "struct", ty, "ref")
         root.zero = True
         return root
@@ -690,7 +697,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             th = stmts.get(hol.statement_key("armv7", "theorem", name))
             if th is None:
                 self.fail(f"no definition of {name}")
-            _, body = hol.strip_forall(th)
+            vs, body = hol.strip_forall(th)
             eq = hol.app(body, "=", 2)
             f, args = hol.strip_comb(eq[0]) if eq else (None, [])
             if not eq or not hol.is_const(f, name) or not args:
@@ -707,6 +714,8 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 bound += parts
             if len(set(bound)) != len(bound):
                 self.fail(f"{name} repeats an argument")
+            if not set(bound) <= set(vs):
+                self.fail(f"{name} has an unquantified argument")
 
             def closed(t):
                 if t[0] == "L" or (t[0] == "V" and t not in bound):
@@ -1077,7 +1086,8 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 return False
             if base == "stack" and len(off[1]) == 1 and (r := self.roundings.get(next(iter(off[1])))) is not None:
                 c, unit = r
-                return list(off[1].values()) == [-1] and unit % n == 0 and (off[0] - c) % n == 0
+                if list(off[1].values()) == [-1] and unit % n == 0 and (off[0] - c) % n == 0:
+                    return True
             if base == "stack":
                 vals = self.values(off)
                 return vals is not None and all(v % 4 == 0 for v in vals) and n <= 4
@@ -1217,7 +1227,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 for t, p in pointers:
                     groups.setdefault((p.root.name, p.offset), []).append(t[1])
                 self.aliases = [names for names in groups.values() if len(names) > 1]
-                if self.aliases != self.stated_aliases:
+                if sorted(sorted(g) for g in self.aliases) != sorted(sorted(g) for g in self.stated_aliases):
                     self.fail(f"the call aliases {self.aliases}, but the manifest states {self.stated_aliases}")
             # The callee's frame below sp, which every antecedent `aarch32_nowrap`
             # of a stack range bounds.
@@ -1268,7 +1278,8 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 self.results.append(self.return_word(register(post, final, "R0")))
             post = [c for c in post if not self.assertion(c, final)]
             if (whole := self.array_result(post, final)) is not None:
-                self.results, post = [whole], []
+                self.results.append(whole)
+                post = []
             for c in post:
                 if self.assertion(c, final):
                     continue
@@ -1667,7 +1678,11 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             """The bytes of the memory `m` from the address `p` on."""
             place, lean = self.memories[m]
             base, off = self.address(p)
-            if not isinstance(base, Place) or base.root is not place.root or off[1] or off[0] < 0:
+            # `lean` already applies `.take` to the bound prefix length, so
+            # `.drop off[0]` yields `[]` (zero-padded) when `off[0]` exceeds
+            # that length, matching `m` being zero outside the prefix; reject
+            # offsets `>= 2 ^ 32` where 32-bit address addition would wrap.
+            if not isinstance(base, Place) or base.root is not place.root or off[1] or off[0] < 0 or off[0] >= 2 ** 32:
                 self.fail(f"reads {hol.show(m)} at {hol.show(p)}, outside what the precondition gives")
             return f"({lean}.drop {off[0]})" if off[0] else lean
 
@@ -1767,6 +1782,8 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 if xs:
                     self.fail("an indexed read of an array of structs")
                 k, rel = divmod(rel, ty.elem.size)
+                if not (0 <= k < ty.n):
+                    self.fail("a read exceeds the array of structs")
                 obj, ty = f"{obj}.val[{k}]!", ty.elem
             while ty.kind == "struct":
                 for fname, fty, foff in ty.struct.fields:
@@ -1814,7 +1831,10 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 # Two words, the first the low half.
                 if xs or rel % 4:
                     self.fail("an indexed or unaligned read of a word array")
-                return f"(({lean}.val[{rel // 4 + 1}]!).bv ++ ({lean}.val[{rel // 4}]!).bv)"
+                idx = rel // 4
+                if not (0 <= idx and idx + 1 < ty.n):
+                    self.fail("a 64-bit read exceeds the u32 array")
+                return f"(({lean}.val[{idx + 1}]!).bv ++ ({lean}.val[{idx}]!).bv)"
             pair = Ty("array", elem=Ty("int", "u64"), n=2)
             if width == 128 and ty.kind == "array" and pair in (ty, ty.elem):
                 # Two `u64`s, the first the low half.
@@ -2057,7 +2077,11 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     p = next(args, None)
                     if not v.get("memory") or p is None:
                         self.fail(f"{f[1]} takes the memory {hol.show(x)}, which its vocabulary entry does not say")
-                    _, tys = tys[2]
+                    if tys[:2] != ("T", "fun"):
+                        self.fail(f"{f[1]} has no pointer argument after memory {hol.show(x)}")
+                    pdom, tys = tys[2]
+                    if pdom[:2] != ("T", "word") or len(pdom[2]) != 1 or hol.type_size(pdom[2][0]) != 32:
+                        self.fail(f"{f[1]} takes {hol.show_type(pdom)} after memory {hol.show(x)}, not (32)word")
                     parts.append(self.bytes_from(x, p))
                     continue
                 if dom[0] == "T" and dom[1] == "prod" and v.get("curry"):
