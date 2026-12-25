@@ -170,16 +170,19 @@
   x86_64 model whose Rust quotes it checks. `Rind/Armv7/Axioms.lean` checks
   the new theorems use only the generated SHA-256 assembly axioms
   beyond Lean's axioms.
-  HMAC over SHA-1 and SHA-256 composes both `Hash` impls' proofs: the
-  generated `Rind/Armv7/Hmac.lean`, `HmacDispatch.lean`, and `HmacApi.lean`
-  are x86_64's with the target renamed and with only the SHA-1 and SHA-256
-  statics, keys, and computations in the HMAC API model. The digest model
-  also covers the SHA-512 family. The HMAC proofs cover `Key::new` with keys of any
+  HMAC over SHA-1, SHA-256, SHA-384, and SHA-512 composes the `Hash` impls'
+  proofs, SHA-512's over `armv7/sha512_armv4.ml` below: the generated
+  `Rind/Armv7/Hmac.lean`, `HmacDispatch.lean`, and `HmacApi.lean` are
+  x86_64's with the target renamed and each slice under 2^32 bytes. The HMAC
+  proofs cover `Key::new` with keys of any
   length, `sign`, `verify`, updates, `Context::sign`, keyed restart with
   `Context::sign_reset`, and cloning the
   streaming state under a `Context` on every armv7 CPU, and
-  `Rind/Armv7/Axioms.lean` checks they rest only on the SHA-1 and SHA-256
-  generated axioms above and, for `verify`, the constant-time compares'.
+  `Rind/Armv7/Axioms.lean` checks they rest only on the SHA-1, SHA-256, and
+  SHA-512 generated axioms and, for `verify`, the constant-time compares'.
+  HKDF's generated `Rind/Armv7/Hkdf.lean` composes extract and expand over
+  them, without the AEAD keys and HPKE schedule that x86_64's translation
+  also takes from HKDF.
 - `armv7/sha512_armv4.ml`: `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha512_block_data_order_neon` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has NEON, stores to

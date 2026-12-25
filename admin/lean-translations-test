@@ -263,6 +263,7 @@ public import Rind.X86_64.RsaSign
             assert select(f"Rind.{target}.{module}") == sorted([*cipher, f"{target}.Symmetric"]), (target, module)
     write(rind / "Aarch64/Pbkdf2Vg.lean", "module\npublic import Rind.Aarch64.Kdf.Funs\n")
     assert select("Rind.Aarch64.AesKey") == ["Aarch64", "Aarch64.Aes", "Der"]
+    assert select("Rind.Armv7.Hkdf") == ["Armv7", "Armv7.Aes", "Armv7.ChaCha20", "Armv7.Symmetric", "Der"]
     assert select("Rind.X86_64.Hkdf") == ["Der", "X86_64", "X86_64.Aes", "X86_64.AesOps", "X86_64.ChaCha20", "X86_64.Symmetric"]
     assert select("Rind.Aarch64.Pbkdf2Vg") == ["Aarch64", "Aarch64.Aes", "Aarch64.ChaCha20", "Aarch64.Symmetric", "Der"]
     # aarch64's CTR loop is armv7's over aarch64's keys, whose ABI imports
