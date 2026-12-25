@@ -381,7 +381,7 @@ establishes, and what it does not:
 
 ## Where the checks are thinnest
 
-Built from TESTING.md's tables, ALGORITHMS.md's ✓ marks,
+Built from TESTING.md's tables, ALGORITHMS.md's [Sources](../../ALGORITHMS.md#sources),
 `benchmarks/verified.toml`, and the nightly coverage gate's
 `admin/coverage.allow`. Every primitive has a differential test and vectors, but for
 random bytes, which have neither, and the constant-time compare, which has
@@ -391,7 +391,7 @@ still reaches each.
 Hand-written arithmetic no proof covers, by where it came from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
-  ✓, such as all of armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
+  proof of the routine, such as all of armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
   `vpaes_set_decrypt_key`, `vpaes_encrypt_key_to_bsaes`,
   `vpaes_decrypt_key_to_bsaes`, `vpaes_encrypt`, `vpaes_decrypt`,
   `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place

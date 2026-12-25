@@ -238,7 +238,7 @@ if [[ -n $fast && ($only != hol-light || -n $key_only) ]]; then
     echo "admin/prove: --fast applies only to hol-light" >&2
     exit 2
 fi
-if [[ -n $verdict_dir$no_verdict_cache && (-n $key_only || ! $only =~ ^(lean|vg|)$) ]]; then
+if [[ -n $verdict_dir$no_verdict_cache && (-n $key_only || ! $only =~ ^(lean|vg)?$) ]]; then
     echo "admin/prove: verdict cache options require lean, vg or a run of everything" >&2
     exit 2
 fi
