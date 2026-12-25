@@ -252,6 +252,85 @@ class Call:
     onto := {by}fun _ _ => {onto} }}"""
 
 
+# Rust's tokens, with its comments and literals whole.
+RUST_TOKEN = re.compile(r"""//[^\n]*|/\*.*?\*/|b?r(#*)".*?"\1|[bc]?"(?:\\.|[^"\\])*"|b?'(?:\\[^\n]+?|[^'\\])'|'?\w+|->|\S""",
+                        re.DOTALL)
+VPAES = "rind/src/low/aarch64/vpaes_armv8.rs"
+
+
+def vpaes_sources():
+    """Rind's Rust by path, but for x86_64's, whose key types share these names."""
+    return {str(path.relative_to(ROOT)): path.read_text() for path in sorted((ROOT / "rind/src").rglob("*.rs"))
+            if "x86_64" not in path.parts}
+
+
+def vpaes_keys(sources):
+    """Check in the Rust `sources`, by path, that only `new` makes a `VpaesKey` or a
+    `VpaesDecKey`, as `Rind.Aarch64.VpaesKeyIs` says. A clone is equal, as
+    `vpaes.clone_spec` proves.
+
+    Rust lets no other module name their private fields. In theirs, nothing else
+    may build or return one, or borrow one to write but to set it up or wipe it.
+    Elsewhere code may name the types only to import, make or hold one or to give
+    one `Ctr32`, whose method returns nothing.
+
+    This reads names and not types, so it misses a key that code makes or
+    overwrites without naming its type: through `unsafe`, or by wiping one in use."""
+    keys = ("VpaesKey", "VpaesDecKey")
+
+    def refuse(at, why):
+        raise ValueError(f"{path}: `{' '.join(tokens[max(at - 3, 0):at + 4])}` {why}: only `new` may make a VPAES key")
+
+    def span(*head, within=None):
+        """Where the one item that starts with `head` is, to the end of its braces."""
+        within = within or range(len(tokens))
+        starts = [i for i in within if tuple(tokens[i:i + len(head)]) == head]
+        expect(f"{path}: {' '.join(head)}", len(starts), 1)
+        end, depth = tokens.index("{", starts[0]) + 1, 1
+        while depth:
+            depth += {"{": 1, "}": -1}.get(tokens[end], 0)
+            end += 1
+        return range(starts[0], end)
+
+    expect(VPAES, VPAES in sources, True)
+    for path, source in sources.items():
+        tokens = [match[0] for match in RUST_TOKEN.finditer(source) if not match[0].startswith(("//", "/*"))]
+        if path != VPAES:
+            use = False
+            for i, token in enumerate(tokens):
+                use = token == "use" or use and token != ";"
+                if token in keys and not (
+                        use and tokens[i + 1] != "as" or tokens[i + 1:i + 4] == [":", ":", "new"]
+                        or tokens[i - 3:i] == ["impl", "Ctr32", "for"]
+                        or tokens[i - 2:i] == ["Vpaes", "("] and tokens[i + 1] == ")"):
+                    refuse(i, "names one")
+                if tokens[i:i + 2] == ["Vpaes", "("] and tokens[i + 2] not in keys and tokens[i + 3] != ")":
+                    refuse(i, "may hold another")
+            continue
+        makers = [span("fn", "new", "(", within=span("impl", key, "{")) for key in keys]
+        wipes = [span("impl", "Drop", "for", key) for key in keys]
+        fields = [span("struct", key) for key in keys]
+        setters = [span(*head, f"{prefix}_{kind}_key{suffix}") for kind in ("encrypt", "decrypt")
+                   for prefix, suffix, *head in [("set", "_asm", "fn"), ("vpaes_set", "", "vpaes_routine", "!", "(")]]
+
+        def inside(at, spans):
+            return any(at in span for span in spans)
+
+        for i, token in enumerate(tokens):
+            before, after = tokens[max(i - 1, 0)], tokens[min(i + 1, len(tokens) - 1)]
+            if token == "mod" or token == "pub" and inside(i, fields):
+                refuse(i, "lets other code name its fields")
+            elif token == "derive" and tokens[i + 1:i + 4] != ["(", "Clone", ")"]:
+                refuse(i, "may make one")
+            elif token == "self" and before == "mut" and not inside(i, wipes):
+                refuse(i, "may write one")
+            elif token in (*keys, "Self") and not (
+                    before in ("struct", "impl", "for", "&") or tokens[i - 2:i] == ["*", "const"]
+                    or inside(i, makers) and (before == "->" or after == "{")
+                    or inside(i, setters) and before == "mut"):
+                refuse(i, "makes, takes or may write one")
+
+
 def release_code(path):
     """The Lean name that `admin/aarch64-words` gives a routine's release words."""
     return "release." + path.removeprefix("rind::low::aarch64::").replace("::", ".")
@@ -1099,6 +1178,7 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
+        vpaes_keys(vpaes_sources())
         affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
         arm_calls = {"Sha256": sha256(), "Sha1": sha1_arm(), "RsaMont": rsa_arm(), "Argon2": argon2_arm()}
         sha2_calls = sha2()
