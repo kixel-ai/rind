@@ -553,8 +553,40 @@ with TemporaryDirectory(dir=ROOT / ".tmp") as d:
     (Path(d) / "quest").chmod(0o755)
     env = {**os.environ, "PATH": f"{d}:{os.environ['PATH']}"}
     env.pop("QUEST_GATE_ADMITTED", None)
+    env["RIND_PROVE_NO_PREFLIGHT"] = "1"
     for admitted, want in ({}, (75, "gate --timeout 12h sh/subshell.sh prove -- admin/prove lean Rind.Der\n")), ({"QUEST_GATE_ADMITTED": "1"}, (2, "")):
         run = subprocess.run([shutil.which("bash"), ROOT / "sh/prove.sh", "lean", "Rind.Der"], cwd=ROOT, env={**env, **admitted}, capture_output=True, text=True)
         if (run.returncode, run.stdout) != want:
             sys.exit(f"admin/memory-budget-test: sh/prove.sh with {admitted}: {run}")
+
+    # A failed preflight check stops a Lean run before the gate. A run of named
+    # modules skips only the hand-model quotes, and other checks skip them all.
+    root = Path(d) / "root"
+    (root / "admin").mkdir(parents=True)
+    (root / "sh").mkdir()
+    shutil.copy(ROOT / "sh/prove.sh", root / "sh")
+    scripts = {"lean-modules": "import sys; print('modules'); sys.exit(7 * ('modules' == {fail!r}))",
+               "check-hand-model-quotes": "echo hand; [[ {fail} != hand ]]",
+               "proof-quotes": "import sys; print('quotes'); sys.exit(7 * ('quotes' == {fail!r}))"}
+    whole, named, gated = "modules quotes hand", "modules quotes", "gate"
+    for args, fail, want in (
+        (["lean"], "none", f"{whole} {gated}"),
+        ([], "none", f"{whole} {gated}"),
+        (["lean", "--changed=main"], "none", f"{whole} {gated}"),
+        (["--no-verdict-cache", "lean", "--changed"], "none", f"{whole} {gated}"),
+        (["--verdict-dir", "v", "lean", "Rind.Der"], "none", f"{named} {gated}"),
+        (["lean", "--replay", "Rind.Der"], "none", f"{named} {gated}"),
+        (["bytes"], "modules", gated),
+        (["key", "lean"], "modules", gated),
+        (["lean"], "modules", "modules"),
+        (["lean"], "quotes", "modules quotes"),
+        (["lean", "--changed"], "hand", whole),
+        (["lean", "Rind.Der"], "hand", f"{named} {gated}"),
+    ):
+        for name, text in scripts.items():
+            write(root / "admin" / name, text.format(fail=fail))
+        run = subprocess.run([shutil.which("bash"), root / "sh/prove.sh", *args], cwd=root, env={**env, "RIND_PROVE_NO_PREFLIGHT": ""}, capture_output=True, text=True)
+        got = " ".join(line.split()[0] for line in run.stdout.splitlines())
+        if got != want or (run.returncode == 75) != want.endswith(gated) or run.returncode == 0:
+            sys.exit(f"admin/memory-budget-test: sh/prove.sh {args} with {fail} failing: want {want!r}, got {run}")
 print("admin/memory-budget-test: memory budgets and Lean slots pass")

@@ -41,6 +41,5 @@ Implementation guidance:
 
 ## Related
 
-- [Fast-path non-Rust PRs past mbx setup and preflight proofs before quest gate](/quest/m0/ci-speed/queue-non-rust-fast-path-and-prove-preflight.md) - complementary merge-queue fast path
 - [Auto-verify quest.toml task inputs and derive admin/prove result_hash lists](/quest/m0/ci-speed/trace-task-inputs-and-result-hash.md) - keeps narrowed `quest.toml` inputs sound automatically
 - [Extract rind-low crate to speed up mid/high Rust edits](/quest/m4/extract-rind-low.md) - complementary crate-level compilation split
