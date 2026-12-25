@@ -167,7 +167,6 @@ rej_eta!(
 );
 
 /// For each 8-bit mask, the indices of its set bits, packed low first.
-#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
@@ -206,5 +205,4 @@ static POINTWISE_QDATA: Coeffs<16> = Coeffs([
 ]);
 
 #[cfg(all(test, feature = "__ctgrind"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod test;

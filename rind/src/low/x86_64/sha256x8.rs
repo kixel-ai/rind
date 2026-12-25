@@ -1253,5 +1253,4 @@ fn compress(states: &mut [[u32; 8]; 8], blocks: &[[u8; 64]; 8], table: &[u32; 52
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod test;

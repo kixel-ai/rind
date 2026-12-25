@@ -308,5 +308,4 @@ fn add_padding(poly: &mut Poly1305, len: u64) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod test;

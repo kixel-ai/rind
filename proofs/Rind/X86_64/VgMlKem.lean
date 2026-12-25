@@ -50,8 +50,12 @@ fn check_ek(avx2: Option<HaveAvx2>, ek: &[u8; 1184]) -> bool {
     // AVX2 variant runs only where the CPU has AVX and AVX2.
     let ok = unsafe {
         match avx2 {
-            Some(_) => vg::vg_mlkem768_check_ek_avx2::vg_mlkem768_check_ek_avx2(ek),
-            None => vg::vg_mlkem768_check_ek::vg_mlkem768_check_ek(ek),
+            Some(_) => {
+                asm_call!(unsafe extern "sysv64" (vg::vg_mlkem768_check_ek_avx2::vg_mlkem768_check_ek_avx2)(ek))
+            }
+            None => {
+                asm_call!(unsafe extern "sysv64" (vg::vg_mlkem768_check_ek::vg_mlkem768_check_ek)(ek))
+            }
         }
     };
     ok == 1
@@ -75,23 +79,29 @@ fn encaps(
     // the AVX-512 one, AVX and AVX2 for the AVX2 one, and AVX for the AVX one.
     let ok = unsafe {
         match (width, h) {
-            (Width::Base, None) => vg_mlkem768_encaps::vg_mlkem768_encaps(ek, m, k, c, s),
-            (Width::Avx(_), None) => vg_mlkem768_encaps_avx::vg_mlkem768_encaps_avx(ek, m, k, c, s),
+            (Width::Base, None) => {
+                asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps::vg_mlkem768_encaps)(ek, m, k, c, s))
+            }
+            (Width::Avx(_), None) => {
+                asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_avx::vg_mlkem768_encaps_avx)(ek, m, k, c, s))
+            }
             (Width::Avx2(_), None) => {
-                vg_mlkem768_encaps_avx2::vg_mlkem768_encaps_avx2(ek, m, k, c, s)
+                asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_avx2::vg_mlkem768_encaps_avx2)(ek, m, k, c, s))
             }
             (Width::Avx512(_), None) => {
-                vg_mlkem768_encaps_avx512::vg_mlkem768_encaps_avx512(ek, m, k, c, s)
+                asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_avx512::vg_mlkem768_encaps_avx512)(ek, m, k, c, s))
             }
-            (Width::Base, Some(h)) => vg_mlkem768_encaps_h::vg_mlkem768_encaps_h(ek, h, m, k, c, s),
+            (Width::Base, Some(h)) => {
+                asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_h::vg_mlkem768_encaps_h)(ek, h, m, k, c, s))
+            }
             (Width::Avx(_), Some(h)) => {
-                vg_mlkem768_encaps_h_avx::vg_mlkem768_encaps_h_avx(ek, h, m, k, c, s)
+                asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_h_avx::vg_mlkem768_encaps_h_avx)(ek, h, m, k, c, s))
             }
             (Width::Avx2(_), Some(h)) => {
-                vg_mlkem768_encaps_h_avx2::vg_mlkem768_encaps_h_avx2(ek, h, m, k, c, s)
+                asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_h_avx2::vg_mlkem768_encaps_h_avx2)(ek, h, m, k, c, s))
             }
             (Width::Avx512(_), Some(h)) => {
-                vg_mlkem768_encaps_h_avx512::vg_mlkem768_encaps_h_avx512(ek, h, m, k, c, s)
+                asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_h_avx512::vg_mlkem768_encaps_h_avx512)(ek, h, m, k, c, s))
             }
         }
     };
@@ -106,12 +116,12 @@ fn encaps(
         // size, so none overlaps another, the stack, or the end of the
         // address space; `self` proves the CPU has the routine's features.
         let ok = unsafe {
-            vg::vg_mlkem768_keygen_avx512::vg_mlkem768_keygen_avx512(
+            asm_call!(unsafe extern "sysv64" (vg::vg_mlkem768_keygen_avx512::vg_mlkem768_keygen_avx512)(
                 seed,
                 &mut ek,
                 &mut dk,
                 scratch.as_mut_ptr(),
-            )
+            ))
         };
         (ok == 1).then_some(dk)
     }
@@ -121,12 +131,12 @@ fn encaps(
         let mut scratch = Scratch::new();
         // SAFETY: as for `keygen`, and `keygen` wrote `dk`.
         let ok = unsafe {
-            vg::vg_mlkem768_decaps_avx512::vg_mlkem768_decaps_avx512(
+            asm_call!(unsafe extern "sysv64" (vg::vg_mlkem768_decaps_avx512::vg_mlkem768_decaps_avx512)(
                 dk,
                 ct,
                 &mut key,
                 scratch.as_mut_ptr(),
-            )
+            ))
         };
         (ok == 1).then_some(key)
     }

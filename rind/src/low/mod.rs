@@ -61,7 +61,6 @@ mod macros;
 
 pub(crate) mod ct;
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) mod ct_binsec;
 #[cfg(test)]
 #[cfg(any(
@@ -69,7 +68,6 @@ pub(crate) mod ct_binsec;
     rind_backend = "aarch64",
     rind_backend = "portable"
 ))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) mod ct_qemu;
 
 #[cfg(rind_vartime_planted)]
@@ -323,12 +321,12 @@ pub(crate) const fn cpu_enabled(enabled: u32, wanted: u32) -> bool {
 }
 
 // Intel's MXCSR mitigation, where the instructions it covers exist: on x86
-// and x86_64 targets with SSE2, outside Miri and Kani, which run no assembly.
+// and x86_64 targets with SSE2, outside Miri, which runs no assembly.
 #[cfg_attr(
     not(all(
         any(target_arch = "x86_64", target_arch = "x86"),
         target_feature = "sse2",
-        not(any(miri, kani))
+        not(miri)
     )),
     path = "mcdt_none.rs"
 )]
@@ -368,12 +366,10 @@ pub(crate) use posint::{ModExp, PosInt, SecretPosInt, trim_leading_zeroes};
 
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests;
 
 #[cfg(test)]
 #[cfg(not(rind_backend = "portable"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod abi_inventory;
 
 #[cfg(all(rind_abi_check, rind_std, not(rind_backend = "portable")))]
@@ -385,7 +381,6 @@ pub(crate) mod abi;
 // See UPSTREAM.md, "Valgrind on ARM does not fault guard pages".
 #[cfg(test)]
 #[cfg(all(unix, not(feature = "__ctgrind"), not(miri)))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod guard_pages;
 
 #[cfg(feature = "ml-dsa")]
