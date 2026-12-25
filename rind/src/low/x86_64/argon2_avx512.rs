@@ -9,16 +9,38 @@
 //! feed-forward value on a 64-byte-aligned stack, leaving no SIMD intrinsics in
 //! Rust or LLVM's constant-time TCB.
 
+use core::mem::MaybeUninit;
+
+use super::super::generic::argon2::Argon2Block;
+
+/// Writes the compression of `x` and `y` to `out`.
+///
+/// # Safety
+/// The caller must have checked AVX-512F.
+pub(super) unsafe fn set(x: &Argon2Block, y: &Argon2Block, out: &mut MaybeUninit<Argon2Block>) {
+    // SAFETY: the caller checked AVX-512F, and each pointer names a full block.
+    unsafe { compress_avx512_asm(out.as_mut_ptr(), x, y, 0) }
+}
+
+/// XORs the compression of `x` and `y` into `out`.
+///
+/// # Safety
+/// The caller must have checked AVX-512F.
+pub(super) unsafe fn xor(x: &Argon2Block, y: &Argon2Block, out: &mut Argon2Block) {
+    // SAFETY: as `set`.
+    unsafe { compress_avx512_asm(out, x, y, 1) }
+}
+
 /// Compresses two Argon2 blocks with AVX-512F.
 ///
 /// # Safety
 /// The caller must have checked AVX-512F and pass three complete blocks.
 /// `xor_dst` is zero for set mode and nonzero for xor mode.
 #[unsafe(naked)]
-pub(super) unsafe extern "sysv64" fn compress_avx512_asm(
-    dst: *mut [u64; 128],
-    a: *const [u64; 128],
-    b: *const [u64; 128],
+unsafe extern "sysv64" fn compress_avx512_asm(
+    dst: *mut Argon2Block,
+    a: *const Argon2Block,
+    b: *const Argon2Block,
     xor_dst: usize,
 ) {
     core::arch::naked_asm!(
@@ -212,7 +234,7 @@ pub(super) unsafe extern "sysv64" fn compress_avx512_asm(
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
-    use crate::low::generic::argon2::{Argon2Block, Argon2Out, assert_matches_portable};
+    use crate::low::generic::argon2::{Argon2Out, assert_matches_portable};
     use crate::low::x86_64::cpu::HaveAvx512ForArgon2;
 
     #[test]
@@ -222,14 +244,12 @@ mod tests {
         };
         assert_matches_portable(|x, y, out| {
             let (dst, xor_dst) = match out {
-                Argon2Out::Set(dst) => (dst.as_mut_ptr().cast(), 0usize),
-                Argon2Out::Xor(dst) => (core::ptr::from_mut(dst).cast(), 1usize),
+                Argon2Out::Set(dst) => (dst.as_mut_ptr(), 0usize),
+                Argon2Out::Xor(dst) => (core::ptr::from_mut(dst), 1usize),
             };
             // SAFETY: the test checked AVX-512F and owns complete blocks.
             unsafe {
-                asm_call!(unsafe extern "sysv64" compress_avx512_asm(
-                    dst, x.0.as_ptr().cast(), y.0.as_ptr().cast(), xor_dst
-                ));
+                asm_call!(unsafe extern "sysv64" compress_avx512_asm(dst, x, y, xor_dst));
             }
         });
     }
@@ -249,9 +269,8 @@ mod tests {
             out.0[i] = 0xFFFF_0000_FFFF_0000 ^ seed.wrapping_add(i as u64);
         }
         let word = ct_sde::traced(|| {
-            let dst = core::ptr::from_mut(&mut out).cast();
-            // SAFETY: the assertion above proves AVX-512F and all pointers name full blocks.
-            unsafe { compress_avx512_asm(dst, x.0.as_ptr().cast(), y.0.as_ptr().cast(), 1) };
+            // SAFETY: the assertion above proves AVX-512F.
+            unsafe { xor(&x, &y, &mut out) };
             out.0[0]
         });
         core::hint::black_box(word);

@@ -259,7 +259,7 @@ RSA's Montgomery products rest on `Rind.Aarch64.RsaMont`'s Lean proof of the
 joined `bn_mul_mont` dispatch on Arm's Sail model, whose assembly call uses the
 `aapcs64_call.rsamont` ABI rule. `admin/apple-bytes` checks that Apple's build
 holds the same bytes. The 4x path's `x + 32` and `m + 32` need every Rust
-allocation to end below `2^64`, which the call's `limit` says. RSA
+allocation to end below `2^64`, which the rule's `Entry` says. RSA
 verification in `Rind.Aarch64.Rsa` also rests on the
 generated axiom restating s2n-bignum's HOL Light proof of
 `bignum_negmodinv`, and RSA public key loading on pyca/verified-garbage's
@@ -410,6 +410,80 @@ private theorem discharge_oaepLoadComponents (h : Runs) (held : low.entry.Entry.
   bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
   bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont
   aapcs64_call.sha256
+
+/-- info: rind.aarch64.witness.sign4096 witnesses rind.aarch64.rsa4096_pkcs1_sha256_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness rsa4096_pkcs1_sha256_sign_spec using witness.sign4096
+
+#bv_axioms rsa4096_pkcs1_sha256_sign_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont
+  aapcs64_call.sha256
+
+/-- info: rind.aarch64.witness.oaepLoadClosed witnesses rind.aarch64.rsa_oaep_encrypting_from_pkcs1_closed; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_oaep_encrypting_from_pkcs1_closed using witness.oaepLoadClosed
+
+#bv_axioms rsa_oaep_encrypting_from_pkcs1_closed bignum_negmodinv_unchecked_spec_generated
+  aapcs64_call.vgrsa
+
+/-- info: rind.aarch64.witness.oaepLoadClosed witnesses rind.aarch64.rsa_oaep_decrypting_from_pkcs1_closed; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_oaep_decrypting_from_pkcs1_closed using witness.oaepLoadClosed
+
+#bv_axioms rsa_oaep_decrypting_from_pkcs1_closed bignum_bitsize_spec_generated bignum_cmp_lt_spec_generated
+  bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
+
+/-- info: rind.aarch64.witness.oaepSha256Encrypt witnesses rind.aarch64.rsa_oaep_sha256_encrypt_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness rsa_oaep_sha256_encrypt_spec using witness.oaepSha256Encrypt
+
+#bv_axioms rsa_oaep_sha256_encrypt_spec bignum_cmp_lt_spec_generated
+  bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont aapcs64_call.sha256
+
+/-- info: rind.aarch64.witness.oaepSha256Decrypt2048 witnesses rind.aarch64.rsa2048_oaep_sha256_decrypt_spec; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness rsa2048_oaep_sha256_decrypt_spec using witness.oaepSha256Decrypt2048
+
+#bv_axioms rsa2048_oaep_sha256_decrypt_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated ct_compare_bytes_spec_generated aapcs64_call.compare
+  aapcs64_call.rsamont aapcs64_call.sha256
 
 /-- info: rind.aarch64.witness.sha512Hardware witnesses rind.aarch64.sha512Hw; outside facts: [∃ c,
    low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok (some c)] -/

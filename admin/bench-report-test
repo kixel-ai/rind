@@ -918,6 +918,12 @@ class Verified(unittest.TestCase):
                 self.load(entry)
         data = br.site_data({}, None, table, [])
         self.assertEqual(data["verified"][0]["foundations"], [HOL_X25519])
+        # Nobody signs a stand-in whose type is Aeneas's own, but an edit voids it too.
+        with signed(), mock.patch.dict(FOUNDATION, stand_in=True):
+            self.assertEqual(br.site_data({}, None, self.load(entry), [])["verified"][0]["foundations"], [])
+            with mock.patch.dict(FOUNDATION, source=FOUNDATION["source"] + " + 1"), \
+                    self.assertRaisesRegex(SystemExit, "changed since the last replay"):
+                self.load(entry)
         self.assertNotIn("awaiting_review", data["verified"][0])
         self.assertEqual(data["foundations"][HOL_X25519], {
             "module": module, "declaration": declaration, "category": "transliterated-spec", "reviewer": "@kixelated",
@@ -1163,6 +1169,10 @@ class Verified(unittest.TestCase):
 
     def test_accepts_weekly_update_rows_without_weekly_results(self):
         entry = self.entry(operations='["sha256-updates/1B", "sha256-updates/16B"]', arch='"armv7"')
+        self.assertEqual(len(self.load(entry)), 1)
+
+    def test_accepts_weekly_rsa_oaep_rows(self):
+        entry = self.entry(operations='["rsa2048-oaep-sha256-encrypt", "rsa2048-oaep-sha256-decrypt"]', cpu=None)
         self.assertEqual(len(self.load(entry)), 1)
 
     def test_refuses_what_names_nothing(self):
@@ -1420,6 +1430,36 @@ class Verified(unittest.TestCase):
             for feature in ["bmi2", "adx"]:
                 missing = host | {"rind_cpu": {"cpuid": cpu | {feature: 0}}}
                 self.assertIsNone(br.proof_for(table, "rind", row, missing))
+
+    def test_aarch64_rsa4096_sign_is_assumed_on_linux(self):
+        table = br.load_verified()
+        row = "rsa4096-pkcs1-sha256-sign"
+        since = "d74c1239680c062ae041992c12d8cf9bc9579aed"
+        cpu = {"aes": 1, "pmull": 1, "sha2": 1}
+        host = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}, "main": since}
+        proof = br.proof_for(table, "rind", row, host)
+        self.assertIsNotNone(proof)
+        self.assertEqual(br.status_of(proof), "assumed")
+        self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
+        self.assertIsNone(br.proof_for(table, "rind", row, host | {"os": "macOS"}))
+        self.assertIsNone(br.proof_for(table, "rind", row, host | {"rind_cpu": {"cpuid": cpu | {"sha2": 0}}}))
+
+    def test_aarch64_rsa_oaep_is_assumed_on_linux(self):
+        table = br.load_verified()
+        since = "af80bcb3e23d33333fb5cbefc80b8ad8938328b5"
+        cpu = {"aes": 1, "pmull": 1, "sha2": 1}
+        host = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}, "main": since}
+        for step, load in [("encrypt", "encrypting"), ("decrypt", "decrypting")]:
+            row = br.row_name(f"rsa2048-oaep-sha256-{step}/{{lib}}")
+            with self.subTest(row=row):
+                proof = br.proof_for(table, "rind", row, host)
+                self.assertIsNotNone(proof)
+                self.assertEqual(br.status_of(proof), "assumed")
+                # The benchmark's own loader, from PKCS#1.
+                self.assertIn(f"rind.aarch64.rsa_oaep_{load}_from_pkcs1_closed", proof["theorems"])
+                self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
+                self.assertIsNone(br.proof_for(table, "rind", row, host | {"os": "macOS"}))
+                self.assertIsNone(br.proof_for(table, "rind", row, host | {"rind_cpu": {"cpuid": cpu | {"sha2": 0}}}))
 
     def test_p521_earns_its_tick_only_when_measured_since_its_proof(self):
         # The proven comb and twin multiplication first ran in kixel-ai/rind#1551.

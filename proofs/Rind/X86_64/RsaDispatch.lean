@@ -1539,6 +1539,16 @@ theorem rsa2048_widths (N P Q : Nat) (hn : N = P * Q) (hN : N.size = 2048) (hP :
   unfold keyWords
   omega
 
+/-- Primes of at most 2048 bits whose product has 4096 bits fill 32 words. -/
+theorem rsa4096_key_words (N P Q : Nat) (hn : N = P * Q) (hN : N.size = 4096) (hP : P.size ≤ 2048)
+    (hQ : Q.size ≤ 2048) : keyWords P Q = 32 := by
+  have hlt : N < 2 ^ (P.size + Q.size) := by
+    rw [hn, pow_add]
+    exact Nat.mul_lt_mul'' (Nat.lt_size_self P) (Nat.lt_size_self Q)
+  have := Nat.size_le.mpr hlt
+  unfold keyWords
+  omega
+
 /-- RSA signing with `sign::PKCS1_SHA256`. -/
 theorem rsa_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
 -- BEGIN x86_64
@@ -1618,16 +1628,9 @@ theorem rsa4096_products (hl : LinuxBuild) (t : low.x86_64.cpu.HaveBmi2Adx)
     (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     {kp : high.signature.rsa.KeyPair} {N E D P Q DP DQ QINV : Nat}
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hN : N.size = 4096) (hP : P.size ≤ 2048) (hQ : Q.size ≤ 2048) :
-    MontProducts ((N.size + 63) / 64) ∧ (kp.key.ifma.w = 0#usize → CrtProducts (some t) (keyWords P Q)) := by
-  obtain ⟨hinv, hpub, ⟨-, -, -, hused⟩, -, -, -, -, -, -, hpw, ⟨hn, -⟩, -⟩ := hkp
-  have hlt : N < 2 ^ (P.size + Q.size) := by
-    rw [hn, pow_add]
-    exact Nat.mul_lt_mul'' (Nat.lt_size_self P) (Nat.lt_size_self Q)
-  have := Nat.size_le.mpr hlt
-  have hw : keyWords P Q = 32 := by unfold keyWords; omega
-  rw [hpub, hN] at hused
-  refine ⟨mont_products _ hadx (fun _ => hl), fun _ =>
-    karatsuba_crt t hadx (Or.inr hw)⟩
+    MontProducts ((N.size + 63) / 64) ∧ (kp.key.ifma.w = 0#usize → CrtProducts (some t) (keyWords P Q)) :=
+  ⟨mont_products _ hadx (fun _ => hl), fun _ =>
+    karatsuba_crt t hadx (Or.inr (rsa4096_key_words N P Q hkp.crt.1 hN hP hQ))⟩
 
 /-- RSA-2048 PKCS#1 v1.5 signing for all three hashes, discharging the products and CRT. -/
 theorem rsa2048_pkcs1_sign_spec (h : Runs) (a : RsaHash) (hb : a.Pkcs1Spec)

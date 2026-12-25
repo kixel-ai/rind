@@ -75,8 +75,8 @@ fallback `bn_mul_mont_nohw` handles every width from two words to below
 `2^32` for a reduced first operand and the low-word Montgomery inverse.
 `MontNohwProof.lean` proves its product, the probed `8k + 1088` byte frame
 and register restoration. Its leakage trace depends only on the five
-pointers, width and stack pointer. The scalar, four- and eight-way specs
-apply `sysv_x86_64_call.rsamont` to the execution theorems in
+pointers, width and stack pointer. `MontBridge.lean` applies
+`sysv_x86_64_call.mont` to the execution theorems in
 `MontNohwProof.lean`, `Mul4xProof.lean`, `Mulx4xProof.lean`, `Sqrx8xInternal.lean`,
 and `Sqr8xInternal.lean`. `admin/apple-bytes` verifies all these routines
 except `bn_mulx4x_mont`, whose Apple object carries an attribution string
@@ -88,7 +88,7 @@ Because `mont_products` holds with or without BMI2 and ADX, and
 check returns a token and otherwise proves the square-and-multiply loop directly
 over `MontProducts`, public RSA verification never calls `bn_power5` or
 `bn_powerx5`. For private exponentiation, `power5_spec` in `RsaExp.lean` covers the
-Rust dispatcher and both assembly leaves through `sysv_x86_64_call`.
+Rust dispatcher and both assembly leaves through `MontBridge.lean`.
 `mont_exp_by_spec` covers both loops for widths from two words below
 `2^29`, with multiples of eight below `2^27` and scratch sizes fitting
 `usize`. The translated `power5_table` copies each active row prefix
@@ -98,7 +98,7 @@ first operand then gives a reduced result, since the second operand fits
 the radix and the product is below the modulus times the radix.
 The other loop gathers whole padded rows and multiplies their active
 prefixes, including at widths indivisible by four.
-`Power5Binding.lean` locates the index at the first stack argument. The
+Each call's description pushes the index as the first stack argument. The
 trace is independent of the index. For the separate AVX2 RSAZ path,
 `RsazMulProof.lean` proves the 36-limb product, including in-place calls,
 and `RsazSqrProof.lean`'s `rsaz_1024_sqr_avx2_correct` the square,
@@ -143,6 +143,8 @@ model to `Rind/Aarch64/VgRsa.lean` through the closed `aapcs64_call.vgrsa` rule.
 Its `rsa_signature_from_{pkcs1,spki}_closed` and
 `rsa_key_pair_from_{pkcs1,pkcs8}_closed` are the signature API's DER loaders
 with those runs supplied, assuming only `Runs` and the entry guard.
+`rsa_oaep_{encrypting,decrypting}_from_pkcs1_closed` are OAEP's PKCS#1 loaders
+likewise.
 The loader computes `-n⁻¹ mod 2⁶⁴` with s2n-bignum's
 `bignum_negmodinv`, whose HOL Light theorem `Rind/Aarch64/S2nRsa.lean`
 restates. `Rind/Aarch64/Rsa.lean` composes them with `mont_products` into
@@ -194,7 +196,9 @@ returns on the digest-length salt buffer, including an error return.
 `Rind/Aarch64/Rsa.lean` derives panic freedom under the same hypotheses, and
 its `rsa2048_pkcs1_sha256_sign_spec` and `rsa2048_pss_sha256_sign_spec` derive
 the 16-word factors from a 2048-bit modulus whose factors are primes of at
-most 1024 bits.
+most 1024 bits. Its `rsa4096_pkcs1_sha256_sign_spec` derives the 32-word
+factors from a 4096-bit modulus whose factors are primes of at most 2048 bits,
+and its witness is a 4096-bit key.
 
 RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `private_op_spec` proves that `RsaPrivateKey::private_op` refuses with
@@ -356,6 +360,11 @@ and the hash's input bound for the label. Encryption assumes the system
 draw returns on a zeroed seed buffer. Decryption assumes the entry guard.
 On aarch64, `mont_products` supplies the Montgomery products and decryption
 requires 16- or 32-word factors, covering balanced RSA-2048 and RSA-4096.
+There `Rsa.lean` supplies SHA-256's hash contracts:
+`rsa_oaep_sha256_encrypt_spec` takes any loaded key bound to `OAEP_SHA256`, and
+`rsa2048_oaep_sha256_decrypt_spec` derives the 16-word factors as RSA-2048
+signing does, from a 2048-bit modulus whose factors are primes of at most
+1024 bits.
 On x86_64, both operations assume `IfmaCheckReturns` and `MontProducts` at
 the modulus width. Without IFMA, decryption takes the same `CrtProducts`
 premise as signing at the larger factor's width. The model binds SHA-1, SHA-256, SHA-384 and
