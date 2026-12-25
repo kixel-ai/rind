@@ -637,12 +637,21 @@
           # older commit lacks.
           hol-light-pkg = pkgs.hol_light.overrideAttrs (old: {
             version = "0-unstable-2026-12-07";
-            src = pkgs.fetchFromGitHub {
-              owner = "jrh13";
-              repo = "hol-light";
-              rev = "a4e3638841f84c246c7fd58f092f1f2734a0514d";
-              hash = "sha256-P7ThTzCd1OEepVKP8vcr1trfuhUOCqyABLVXAuwo8Rk=";
-            };
+            # nixpkgs' install phase prints `src.tag` in `hol_light -version`,
+            # which a source fetched by commit leaves null.
+            src =
+              let
+                rev = "a4e3638841f84c246c7fd58f092f1f2734a0514d";
+              in
+              pkgs.fetchFromGitHub {
+                owner = "jrh13";
+                repo = "hol-light";
+                inherit rev;
+                hash = "sha256-P7ThTzCd1OEepVKP8vcr1trfuhUOCqyABLVXAuwo8Rk=";
+              }
+              // {
+                tag = rev;
+              };
             # nixpkgs' patch, which links findlib into the toplevel, as an
             # edit: the Makefile's lines moved since its commit.
             patches = [ ];
