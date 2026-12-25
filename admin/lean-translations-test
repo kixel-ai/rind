@@ -307,6 +307,16 @@ public import Rind.X86_64.RsaSign
         write(rind / target / "Constructors/Funs.lean", "module\n")
         assert select(constructors) == expected
 
+    # armv7's setup is a copy without the `assembly` sections, whose KEM and
+    # constructor proofs would select families armv7 does not translate.
+    write(rind / "X86_64/HpkeSetup.lean", "module\n-- BEGIN assembly\npublic import Rind.X86_64.Constructors.Funs\n"
+          "-- END assembly\npublic import Rind.X86_64.Setup.Funs\n")
+    for module in ("Setup.Funs", "HpkeSetup"):
+        selected = select(f"Rind.Armv7.{module}")
+        assert {"Armv7", "Armv7.Curves", "Armv7.Setup", "Armv7.Symmetric"} <= set(selected), (module, selected)
+        assert not {"Armv7.Constructors", "Armv7.MlKem"} & set(selected), (module, selected)
+    assert "X86_64.Constructors" in select("Rind.X86_64.HpkeSetup")
+
     # A translation imports its family's externals, hand-written on x86_64 and
     # copied to aarch64, which can reach other families. A cold checkout selects
     # those before the translation exists, and a warm one the same.
