@@ -249,10 +249,16 @@ taking the encoded key, cannot. That is the likely cause, not a profiled
 one. Ignoring the stored hash instead, so that VG's other encapsulation
 runs, takes 20.21–21.67% longer than today.
 
-`VG_MIN_BLOCKS` in `rind/src/low/x86_64/aes_ctr.rs`, set on Arrow Lake, is
-too low here. In 64-byte pieces, which are four blocks, the AES-GCM sealer
-is 23.3–24.6% faster on the fallback. In 256-byte pieces it is 7.4–11.9%
-slower. Sizes in between and other CPUs were not timed.
+`VG_MIN_BLOCKS` in `rind/src/low/x86_64/aes_ctr.rs` is 4, set on Arrow Lake,
+which is too low here. At `0d729d531`, timed at every count from 2 to 32
+blocks a call and at 39, 47 and 63, the fallback is faster at every count
+from 2 to 15 and VG's routine at 16. For AES-128 and AES-256, VG takes 9–67%
+longer than the fallback at 4 to 15 blocks, in both AES-CTR and the AES-GCM
+sealer. The fallback also wins at a few counts from 21 to 31 that leave a
+long remainder modulo 8, by up to 20%. Of 4, 8, 16 and 24, 16 loses the least
+time over all sizes but for the AES-256 sealer, where 24 is about as good. No
+published AES-CTR row is 4 to 15 blocks. Other CPUs were not timed, so this
+alone does not decide the constant.
 
 This CPU cannot reach the other 30 of the 42 x86_64 roots. To reproduce,
 use the edits listed after the Ryzen 9 9950X table, and return `None` from
