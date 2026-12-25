@@ -36,5 +36,4 @@ Implementation scope:
 
 - [Slim root agent prose and fix verified stale doc claims](/quest/m0/prose-diet/core-prose-and-stale-fixes.md) - sibling prose cleanup outside `proofs/docs/`
 - [Single-source AUDITED_FOUNDATIONS and ratchet AWAITING_HUMAN_REVIEW](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md) - owns CODEOWNERS-protected `proofs/Foundations/Isa/README.md` count trimming
-- [Encode repository hygiene, license, and marketing rules mechanically](/quest/m0/prose-diet/repo-hygiene-lints.md) - adds backticked repo-path validation across kept docs
 - [Automated attribute-parsing guard checks translated clippy panic-expects against Lean PanicFree statements](/quest/m2/tcb/panic-freedom/expect-guard.md) - replaces manual `panic-freedom.md` tracking with a machine-checked manifest
