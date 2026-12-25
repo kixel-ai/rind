@@ -1128,10 +1128,9 @@ the published code its own tests run on one tier: the `rind` crate and its
 adapters, leaving out the tools
 (rind-bench, rind-cpuid, rind-timing, and the fuzzer). The suites run under
 nextest, since threads of one process contend for its coverage counters. The
-native tier runs
-the full suites with `SLOW_TESTS=1`, then exercises CPU fallbacks. On x86_64
-it reruns only the affected primitive tests, under `cargo test`, with each CPU
-mask and Intel
+native tier runs the full suites with `SLOW_TESTS=1`, then exercises CPU
+fallbacks. On x86_64 it reruns only the affected primitive tests, under
+`cargo test`, with each CPU mask and Intel
 SDE, plus the TLS and DTLS suite preference and peer handshake tests without
 hardware AES. SDE also runs an RSA-2048 signing test on Ice Lake server to
 cover IFMA dispatch without FP16. `portable` forces the
