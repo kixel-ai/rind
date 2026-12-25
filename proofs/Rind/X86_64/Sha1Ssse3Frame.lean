@@ -84,7 +84,7 @@ theorem pushed_saved (s : S) : Saved s (pushed s) := by
   simp only [spills, List.mem_cons, List.not_mem_nil, or_false] at hk
   rcases hk with rfl | rfl | rfl | rfl | rfl <;>
     simp (disch := no_recover (unfold Apart; bv_omega)) only [pushed, spills, List.foldl_cons, List.foldl_nil,
-      spilled, BitVec.ofNat_eq_ofNat, readW_writeW_self, readW_writeW_sep]
+      spilled, readW_writeW_self, readW_writeW_sep]
 
 theorem Saved.keep {m m' : Mem} (h : Saved s m) (hs : room ≤ (s.vg.gpr .rsp).toNat)
     (sep : (stateAt (s.vg.gpr .rdi)).Disjoint (below (s.vg.gpr .rsp)))
@@ -247,9 +247,6 @@ theorem setup_run (h : ∃ r ∈ s.vg.wr, r.Contains (s.vg.gpr .rdi) 20) : ∃ u
          simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
          rcases hr with rfl | rfl | rfl <;> rfl)
       | (rw [dig (by decide)]; exact low_extend _)
-      | (rw [dig (by decide), dig (by decide), dig (by decide)]
-         simp only [word, gpr_setReg, gpr_arithFlags, gpr_setFlags, low_extend, reduceCtorEq, ↓reduceIte]
-         rfl)
 
 /-! ## Exit -/
 

@@ -122,6 +122,22 @@
   linked text and, through `Kraken/Returns.lean`, to Kraken's run of its `ret`
   back to the caller.
 
+- `Rind/X86_64/Sha1Ssse3Proof.lean`: `sha1ssse3.correct`, the same of
+  `low::x86_64::sha1::sha1_block_data_order_ssse3`, aws-lc's SSSE3 SHA-1
+  (`RindIsa/X86_64/Sha1Ssse3.lean`), whose `Pre` also asks that the message be
+  shorter than `2^64` bytes and that `K_XX_XX` hold its words, readable, 64-byte
+  aligned and apart from the state and the 167 bytes of stack. Its trace also
+  depends on the table's address. `Sha1Ssse3Schedule` proves the vector schedule
+  computes FIPS 180-4's, by its own recurrence to word 31 and by the one
+  unrolled once from word 32, `Sha1Ssse3Round` each scalar round,
+  `Sha1Ssse3Interleave` that the interleaved code runs as its two halves in
+  turn, `Sha1Ssse3Vector` and `Sha1Ssse3Block` the vector half and the 80
+  rounds, `Sha1Ssse3Feed` the feed-forward and the next block's preparation,
+  `Sha1Ssse3Loop` the loop, which is entered at its middle, and
+  `Sha1Ssse3Frame` the entry and exit. It is on VG's model only: the pinned
+  Kraken has no PSUBD, PSLLDQ or PSRLDQ, so nothing binds it to Kraken or to
+  Rust yet.
+
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as
   structured code (`RindIsa/X86_64/PolyHashAd.lean`), which each of rind's

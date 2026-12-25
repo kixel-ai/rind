@@ -213,10 +213,10 @@ theorem entry_run (h : Pre s) : ∃ u N, Runs prologue s u ∧ Entered s u N := 
   have ou : outer u = outer x := by
     have o := la.other
     simp only [Prod.mk.injEq] at o
-    simp only [outer, Prod.mk.injEq, o, la.gpr _ (show Reg.rsp ≠ .r9 by decide), la.gpr _ (show Reg.r8 ≠ .r9 by decide),
+    simp only [outer, o, la.gpr _ (show Reg.rsp ≠ .r9 by decide), la.gpr _ (show Reg.r8 ≠ .r9 by decide),
       la.gpr _ (show Reg.r10 ≠ .r9 by decide), la.gpr _ (show Reg.r11 ≠ .r9 by decide),
       la.gpr _ (show Reg.r12 ≠ .r9 by decide), la.gpr _ (show Reg.r13 ≠ .r9 by decide),
-      la.gpr _ (show Reg.r14 ≠ .r9 by decide), la.gpr _ (show Reg.r15 ≠ .r9 by decide), and_self]
+      la.gpr _ (show Reg.r14 ≠ .r9 by decide), la.gpr _ (show Reg.r15 ≠ .r9 by decide)]
   have bu : Buffers u (count s - 1) := by
     rw [pos] at b
     let z : S := { u with vg := { u.vg with mem := x.vg.mem } }

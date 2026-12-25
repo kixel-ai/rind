@@ -21,7 +21,9 @@ routine for the padded last blocks pads as FIPS 180-4 does, as no proof covers
 those yet. The integer routine, which CPUs without SSSE3 run, is proven:
 `Rind/X86_64/Sha1Bridge.lean` carries
 [`Sha1Proof.lean`](assembly-x86_64.md)'s contract to `compress_nohw` through the
-generated call description and `sysv_x86_64_call.sha1`. Rust allows no slice of
+generated call description and `sysv_x86_64_call.sha1`.
+[`Sha1Ssse3Proof.lean`](assembly-x86_64.md) proves the SSSE3 routine on VG's
+model, but nothing carries it to Rust yet. Rust allows no slice of
 2^63 bytes, and the theorems over SHA-1's blocks take that bound.
 `Rind/X86_64/Sha256Shaext.lean` derives `sha256_compress_blocks_shaext_spec`
 and `finish_padded_spec` from the generated SHA-extension axioms and proves that

@@ -92,7 +92,7 @@ theorem down_eq (a b c d : BitVec 32) : XShiftOp.eval .psrldq (Q a b c d) 4 = Q 
   change Q a b c d >>> 32 = _
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
-  simp only [BitVec.getLsbD_ushiftRight, getLsbD_ofDwords, BitVec.getLsbD_zero]
+  simp only [BitVec.getLsbD_ushiftRight, getLsbD_ofDwords]
   split_ifs <;> first
     | omega
     | exact congrArg d.getLsbD (by omega)
@@ -104,7 +104,7 @@ theorem up_eq (a b c d : BitVec 32) : XShiftOp.eval .pslldq (Q a b c d) 12 = Q 0
   change Q a b c d <<< 96 = _
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
-  simp only [BitVec.getLsbD_shiftLeft, getLsbD_ofDwords, BitVec.getLsbD_zero, hi, decide_true, Bool.true_and]
+  simp only [BitVec.getLsbD_shiftLeft, getLsbD_ofDwords, hi, decide_true, Bool.true_and]
   by_cases h : i < 96
   · simp only [h, decide_true, Bool.not_true, Bool.false_and]
     split_ifs <;> first | omega | simp

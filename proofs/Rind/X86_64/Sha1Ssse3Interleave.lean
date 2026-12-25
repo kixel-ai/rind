@@ -71,7 +71,7 @@ private theorem Agree.scalar_step {q : Nat} {s v u : S} {i : Ins} (hi : scalar q
   all_goals
     simp only [Rind.X86_64.exec, VG.X86_64.exec, execAlu32, execShift32, readSrc32, Option.bind_some,
       Option.map_some] at e ⊢
-    try (split at e <;> rename_i hh <;> first | contradiction | rw [ite_eq_left hh])
+    try (split at e <;> rename_i hh <;> try rw [ite_eq_left hh])
   all_goals first
     | contradiction
     | (cases e

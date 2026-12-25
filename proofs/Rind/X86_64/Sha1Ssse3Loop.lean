@@ -87,7 +87,7 @@ theorem Buffers.next (h : Buffers s (n + 1)) (e : outer u = outer s)
   simp only [outer, Prod.mk.injEq] at e
   obtain ⟨rd, wr, -, -, -, -, sp, r8, r10, -, -, -, r14, -⟩ := e
   have small := h.small
-  constructor <;> try simp only [rd, wr, sp, r8, r9, r10, r14, f]
+  constructor <;> try simp only [rd, wr, sp, r8, r9, r10, r14]
   · constructor <;> simp only [rd, wr, r14, f]
     · exact h.table.align
     · exact h.table.read
@@ -163,7 +163,6 @@ theorem enter_run (h : Start M H s) (tb : Table s) (st : Stack s) :
       · exact hd
       · exact he
       · refine (low_extend _).trans ?_
-        change BitVec.setWidth 32 (s.vg.gpr .rsi) ^^^ BitVec.setWidth 32 (s.vg.gpr .rdx) = _
         rw [ht, hd]; rfl
       · exact fun _ => (low_extend _).trans ha
     · exact fun q _ hq _ => f.ring q (by omega)

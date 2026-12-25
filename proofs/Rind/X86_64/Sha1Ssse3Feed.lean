@@ -375,7 +375,7 @@ theorem feedAgain_run : ∃ u, Runs feedAgain s u ∧ Fed s u (fed r (digest s.v
         List.getElem!_cons_succ, word]
       feed_simp [low_extend]
       repeat' apply And.intro
-      all_goals first | trivial | rfl
+      all_goals trivial
 
 end
 
