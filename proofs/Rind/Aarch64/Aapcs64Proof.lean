@@ -1,176 +1,401 @@
 module
-public import Rind.CallDescProof
 public import Rind.Aarch64.Aapcs64
-public import Rind.Aarch64.Asm
-public import Rind.Aarch64.SailCall
-public import Rind.Aarch64.SailWitness
+public import Rind.Aarch64.CodeObject
+public import Rind.Aarch64.ModelCallProof
+public import Rind.Aarch64.Taint
+public import Rind.CallDescProof
+import Mathlib.Tactic.IntervalCases
 @[expose] public section
 
-/-! Every description has a possible entry state, a machine loaded with its
-code and statics in that state, and a possible result. A proof's own register
-frame gives the rule's, and its Sail contract the constant time that
-`AssemblyBoundary` asks of a call. -/
+/-!
+# From the calling rule to our instruction model
 
-open VG VG.AArch64 ArmPilot ArmPilot.Routine rind.abi
+The rule names Arm's machine, the words of the release build and registers by
+number. Proofs about a routine read RindIsa's state. `Sound.sail` and
+`Sound.sailBlock` give such a proof the rule it needs once the kernel has
+compared the program it is about with the release words, and `Sound.words` one
+that reads the machine itself.
+-/
+
+open VG VG.AArch64 Rind.AArch64 ArmPilot ArmPilot.Routine rind.abi
 open rind.aarch64.asm (S I)
 namespace rind.aarch64.aapcs64
 
-variable {α : Type} [Layout α] (d : CallDesc α)
+/-! ## Buffers and regions -/
 
-/-! ## A possible entry -/
+def Buffer.region (b : Buffer) : Region := ⟨b.base, b.len⟩
 
-theorem refMuts_map {ρ σ : Type} (f : ρ → σ) (g : σ → Addr) (l : List (ρ × Arg)) :
-    refMuts (l.map (Prod.map f id)) g = refMuts l (g ∘ f) := by
-  induction l with
+variable {R R' : Type}
+
+theorem shared_region (f : R → R') (args : List (R × Arg)) (g : R' → BitVec 64) :
+    refs (args.map fun a => (f a.1, a.2)) g = (shared args (g ∘ f)).map Buffer.region := by
+  induction args with
   | nil => rfl
-  | cons a l ih => obtain ⟨r, a⟩ := a; cases a <;> simp_all [refMuts]
+  | cons a l ih => obtain ⟨r, a⟩ := a; cases a <;> simp_all [refs, shared, Buffer.region]
 
-theorem refs_map {ρ σ : Type} (f : ρ → σ) (g : σ → Addr) (l : List (ρ × Arg)) :
-    refs (l.map (Prod.map f id)) g = refs l (g ∘ f) := by
-  induction l with
+theorem writable_region (f : R → R') (args : List (R × Arg)) (g : R' → BitVec 64) :
+    refMuts (args.map fun a => (f a.1, a.2)) g = (writable args (g ∘ f)).map Buffer.region := by
+  induction args with
   | nil => rfl
-  | cons a l ih => obtain ⟨r, a⟩ := a; cases a <;> simp_all [refs]
+  | cons a l ih => obtain ⟨r, a⟩ := a; cases a <;> simp_all [refMuts, writable, Buffer.region]
 
-theorem CallDesc.refMuts_linked (g : String ⊕ Reg → Addr) :
-    refMuts (d.tables.map (Prod.map .inl id) ++ d.args.map (Prod.map .inr id)) g = refMuts d.args (g ∘ .inr) := by
-  rw [← refMuts_map Sum.inr, refMuts, List.filterMap_append]
-  exact (congrArg (· ++ _) (List.filterMap_eq_nil_iff.mpr (by rintro _ h; simp [tables] at h; grind))).trans
-    (List.nil_append _)
+theorem shared_eq (args : List (R × Arg)) (g : R → BitVec 64) :
+    refs args g = (shared args g).map Buffer.region := by
+  simpa using shared_region id args g
 
-/-- The statics as shared operands below the arguments, named by their symbols. -/
-def CallDesc.linked : Operands (String ⊕ Reg) α where
-  args := d.tables.map (Prod.map .inl id) ++ d.args.map (Prod.map .inr id)
+theorem contents_region (m : Mem) (bs : List Buffer) :
+    abi.contents m (bs.map Buffer.region) = held m bs := by
+  simp [abi.contents, held, List.flatMap_map, Buffer.region]
+
+theorem writable_congr {args : List (R × Arg)} {g h : R → BitVec 64} (e : ∀ a ∈ args, g a.1 = h a.1) :
+    writable args g = writable args h :=
+  List.filterMap_congr fun a ha => by rcases a with ⟨r, _ | _ | _ | _ | _⟩ <;> simp [e _ ha]
+
+theorem shared_congr {args : List (R × Arg)} {g h : R → BitVec 64} (e : ∀ a ∈ args, g a.1 = h a.1) :
+    shared args g = shared args h :=
+  List.filterMap_congr fun a ha => by rcases a with ⟨r, _ | _ | _ | _ | _⟩ <;> simp [e _ ha]
+
+/-! ## A description over the model's registers -/
+
+def gprs : List Reg := [.x0, .x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13, .x14, .x15, .x16,
+  .x17, .x19, .x20, .x21, .x22, .x23, .x24, .x25, .x26, .x27, .x28, .x30]
+
+def vecOf (i : Nat) : VReg := model.volatileV.getD i .v0
+
+theorem vecOf_index (i : Nat) (h : i < 32) : (vecOf i).index = i := by interval_cases i <;> rfl
+theorem regOf_reg (i : Nat) (h : i < 31) (h18 : i ≠ 18) (h29 : i ≠ 29) : (taint.regOf i).index = i := by
+  interval_cases i <;> first | rfl | contradiction
+
+variable {α : Type} [Layout α]
+
+/-- The model has no x18 or x29, which hold no argument. -/
+abbrev CallDesc.Named (d : CallDesc α) : Prop :=
+  (d.args.map (·.1)).all (fun r => decide (r.val ≠ 18 ∧ r.val ≠ 29)) = true
+
+theorem CallDesc.Named.index {d : CallDesc α} (h : d.Named) {a} (ha : a ∈ d.args) :
+    (taint.regOf a.1.val).index = a.1.val := by
+  have := of_decide_eq_true (List.all_eq_true.mp h _ (List.mem_map_of_mem ha))
+  exact regOf_reg _ a.1.isLt this.1 this.2
+
+/-- The same call, as a proof about RindIsa's state reads it. -/
+def CallDesc.model (d : CallDesc α) (named : d.Named := by rfl) : model.CallDesc α where
+  args := d.args.map fun a => (taint.regOf a.1, a.2)
   stack := d.stack
-  clobbers := []
+  clobbers := gprs.filter fun r => d.clobbers.any (·.val == r.index)
+  vectors := model.volatileV.filter fun r => d.vectors.any (·.val == r.index)
+  statics := d.statics.map fun t => (t.symbol, t.bytes)
   regs := by
-    simp only [List.map_append, List.map_map, tables]
-    refine List.nodup_append'.mpr ⟨?_, ?_, ?_⟩
-    · simpa [Function.comp_def] using d.symbols.map Sum.inl_injective
-    · simpa [Function.comp_def] using d.regs.map Sum.inr_injective
-    · simp [List.disjoint_left]
+    have distinct := d.regs
+    rw [List.map_map]
+    refine (List.pairwise_map.mp distinct).imp_of_mem ?_ |> List.pairwise_map.mpr
+    intro a b ha hb ne eq
+    exact ne (Fin.ext ((named.index ha).symm.trans ((congrArg Reg.index eq).trans (named.index hb))))
   fits := by
-    have fits := d.fits
+    have near := d.near
     have room := d.room
-    have sizes : ((d.tables.map (Prod.map (Sum.inl (β := Reg)) id)).map (·.2.room)).sum =
-        (d.statics.map (·.2.length)).sum := by simp [tables, Function.comp_def, Arg.room]
-    have rooms : ((d.args.map (Prod.map (Sum.inr (α := String)) id)).map (·.2.room)).sum =
-        (d.args.map (·.2.room)).sum := by simp [Function.comp_def]
-    rw [List.map_append, List.sum_append, sizes, rooms]
-    rcases d.near with none | near
-    · simpa [none] using fits
-    · omega
-  onto m g := by
-    obtain ⟨r, h⟩ := d.onto m (g ∘ .inr)
-    exact ⟨r, h.trans (congrArg _ (d.refMuts_linked g).symm)⟩
-
-theorem held_satisfiable : ∃ g m syms, Held d g (BitVec.ofNat 64 d.stack) m syms ∧
-    ∀ s, d.statics.any (·.1 == s) → (syms s).toNat ≤ 2 ^ 31 := by
-  obtain ⟨g, m, ⟨args, owned, shared⟩, near⟩ := d.linked.passed_near
-  have reads : refs d.linked.args g = refs d.tables (g ∘ .inl) ++ refs d.args (g ∘ .inr) := by
-    rw [← refs_map Sum.inl, ← refs_map Sum.inr, refs, CallDesc.linked, List.filterMap_append]
-    rfl
-  have own : d.linked.owned g (BitVec.ofNat 64 d.linked.stack) = d.owned (g ∘ .inr) (BitVec.ofNat 64 d.stack) :=
-    congrArg _ (d.refMuts_linked g)
-  rw [reads] at shared
-  rw [own] at owned shared
-  refine ⟨g ∘ .inr, m, g ∘ .inl, ⟨⟨fun a ha => ?_, owned, fun r hr => ?_⟩, ?_, fun t ht => ?_, fun r hr => ?_,
-    fun l hl r hr => ?_⟩, ?_⟩
-  · exact args (Prod.map .inr id a) (List.mem_append_right _ (List.mem_map_of_mem ha))
-  · exact shared r (List.mem_append_right _ hr)
-  · have := d.aligned
-    have := d.fits.1
-    rw [BitVec.toNat_ofNat]
+    rw [List.map_map]
+    change _ ∧ d.stack + (d.args.map (·.2.room)).sum ≤ _
     omega
-  · exact args (Prod.map .inl id t) (List.mem_append_left _ (List.mem_map_of_mem ht))
-  · exact shared r (List.mem_append_left _ hr)
-  · refine lt_of_le_of_lt (near d.linked.args [] (List.append_nil _).symm r ?_) (lt_of_eq_of_lt ?_ (d.below l hl))
-    · rw [reads, CallDesc.linked, d.refMuts_linked]
-      rcases List.mem_append.mp hr with hr | hr <;> simp [hr]
-    · simp [CallDesc.linked, CallDesc.tables, Function.comp_def, Arg.room, Nat.add_assoc]
-  · intro s h
-    obtain ⟨⟨s, bs⟩, hs, e⟩ := List.any_eq_true.mp h
-    obtain rfl := eq_of_beq e
-    have := near _ _ rfl ⟨g (.inl s), bs.length⟩ (List.mem_append_left _ (List.mem_filterMap.mpr
-      ⟨(.inl s, .ref bs), List.mem_map.mpr ⟨(s, .ref bs), List.mem_map.mpr ⟨_, hs, rfl⟩, rfl⟩, rfl⟩))
-    have reach := d.near.resolve_left (List.ne_nil_of_mem hs)
-    refine (Nat.le_add_right _ _).trans (this.trans (le_trans (le_of_eq ?_) reach))
-    simp [CallDesc.linked, CallDesc.tables, Function.comp_def, Arg.room]
+  onto m g := by
+    obtain ⟨r, h⟩ := d.onto m fun i => g (taint.regOf i)
+    refine ⟨r, h.trans ?_⟩
+    rw [writable_region (fun i : Fin 31 => taint.regOf i), contents_region]
+    rfl
+variable {d : CallDesc α} {named : d.Named}
 
-/-- A machine loaded with the code is in an entry state. -/
-theorem entry_satisfiable {code : Object} (loads : Loads code d.statics) : ∃ s, Entry d s ∧
-    LoadedCode (imageOf s.vg.syms code) code (machineOf s).pc ∧ RindRelated s (machineOf s) := by
-  obtain ⟨g, m, syms, held, near⟩ := held_satisfiable d
-  obtain ⟨⟨ws, rs⟩, emitted, ok⟩ := (Option.any_eq_true ..).mp loads
-  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at ok
-  let s : S := { x29 := 0, vg := {
-    gpr := g, sp := BitVec.ofNat 64 d.stack, mem := m, syms
-    rd := refs d.args g ++ refs d.tables syms, wr := d.owned g (BitVec.ofNat 64 d.stack) } }
-  exact ⟨s, ⟨held, rfl, rfl⟩, imageOf_loaded emitted ok.1 fun r hr => ⟨(ok.2 r hr).1, near _ (ok.2 r hr).2⟩,
-    machineOf_related s⟩
+theorem CallDesc.model_tables : (d.model named).tables = d.statics.map fun t => (t.symbol, .ref t.bytes) := by
+  simp [CallDesc.model, model.CallDesc.tables, Function.comp_def]
 
-theorem sail_possible {rust : Aeneas.Std.Result α} {code : Prog I} {loads : Loads code d.statics} :
-    (∃ s, (d.sail rust code loads).entry s ∧ ∃ im a, LoadedCode im code a.pc ∧ RindRelated s a ∧
-      s.vg.syms = im.symbols) ∧ ∀ s u, ∃ r, (d.sail rust code loads).output s u r := by
-  obtain ⟨s, entry, loaded, rel⟩ := entry_satisfiable d loads
-  exact ⟨⟨s, entry, _, _, loaded, rel, rfl⟩, fun _ _ => d.returned_satisfiable _ _⟩
+theorem tables_shared (syms : String → BitVec 64) :
+    refs (d.model named).tables syms = (shared d.tables syms).map Buffer.region := by
+  rw [CallDesc.model_tables, shared_eq, CallDesc.tables, shared, shared, List.filterMap_map, List.filterMap_map]
+  rfl
 
-theorem sailBlock_possible {rust : Aeneas.Std.Result α} {code : Prog I} {loads : Loads (inlineObject code) d.statics} :
-    (∃ s, (d.sailBlock rust code loads).entry s ∧ ∃ im a, LoadedCode im (inlineObject code) a.pc ∧
-      RindRelated s a ∧ s.vg.syms = im.symbols) ∧ ∀ s u, ∃ r, (d.sailBlock rust code loads).output s u r := by
-  obtain ⟨s, entry, loaded, rel⟩ := entry_satisfiable d loads
-  exact ⟨⟨s, entry, _, _, loaded, rel, rfl⟩, fun _ _ => d.returned_satisfiable _ _⟩
+/-- The state that describes a machine in a call. -/
+def describe (d : CallDesc α) (named : d.Named) (s : Running) : S where
+  x29 := s.cpu.x 29
+  vg := {
+    gpr r := s.cpu.x r.index
+    sp := s.cpu.sp
+    nf := s.cpu.nzcv.getLsbD 3
+    zf := s.cpu.nzcv.getLsbD 2
+    c := s.cpu.nzcv.getLsbD 1
+    vf := s.cpu.nzcv.getLsbD 0
+    dit := s.cpu.dit
+    v r := (s.cpu.z r.index).setWidth 128
+    mem := s.cpu.mem
+    syms := s.image.symbols
+    rd := refs (d.model named).args (fun r => s.cpu.x r.index) ++ refs (d.model named).tables s.image.symbols
+    wr := (d.model named).owned (fun r => s.cpu.x r.index) s.cpu.sp }
 
-theorem sailBlockUsize_possible {d : CallDesc Unit} {rust : Aeneas.Std.Result Aeneas.Std.Usize} {code : Prog I}
-    {reg : AArch64.Reg} {loads : Loads (inlineObject code) d.statics} :
-    (∃ s, (d.sailBlockUsize rust code reg loads).entry s ∧ ∃ im a, LoadedCode im (inlineObject code) a.pc ∧
-      RindRelated s a ∧ s.vg.syms = im.symbols) ∧ ∀ s u, ∃ r, (d.sailBlockUsize rust code reg loads).output s u r := by
-  obtain ⟨s, entry, loaded, rel⟩ := entry_satisfiable d loads
-  refine ⟨⟨s, entry, _, _, loaded, rel, rfl⟩, fun _ u => ?_⟩
-  by_cases zero : u.vg.gpr reg = 0
-  · exact ⟨0#usize, iff_of_true rfl zero⟩
-  · exact ⟨1#usize, iff_of_false (by simp) zero⟩
+variable {s : Running}
 
-theorem words_possible {rust : Aeneas.Std.Result α} {code : Object} {loads : Loads code d.statics} {abi} :
-    (∃ s, (d.words rust code loads abi).entry s ∧ LoadedCode s.image code s.cpu.pc) ∧
-      ∀ s u, ∃ r, (d.words rust code loads abi).output s u r := by
-  obtain ⟨s, entry, loaded, rel⟩ := entry_satisfiable d loads
-  have gpr : ((machineOf s).x ·.index) = s.vg.gpr := funext rel.gpr
-  refine ⟨⟨⟨imageOf s.vg.syms code, machineOf s⟩, ⟨loaded, ?_⟩, loaded⟩, fun _ _ => d.returned_satisfiable _ _⟩
-  change Held d ((machineOf s).x ·.index) s.vg.sp s.vg.mem s.vg.syms
-  rw [gpr]
-  exact entry.toHeld
+theorem describe_related : RindRelated (describe d named s) s.cpu where
+  gpr _ := rfl
+  sp := rfl
+  nzcv := by
+    simp only [flags, describe]
+    generalize s.cpu.nzcv = f
+    decide +revert
+  dit := rfl
+  low _ := rfl
+  mem := rfl
+  fp := rfl
 
-/-! ## A proof's own frame and contract -/
+theorem owned_region : (d.model named).owned (fun r => s.cpu.x r.index) s.cpu.sp =
+    (d.owned s.cpu).map Buffer.region := by
+  refine congrArg _ ((writable_region (fun i : Fin 31 => taint.regOf i) d.args _).trans (congrArg _ ?_))
+  exact writable_congr fun a ha => congrArg s.cpu.x (named.index ha)
 
-variable {d} in
-/-- The code may change every register its proof says it does. -/
-theorem Frame.of {s u : S} {vs : List VReg} {gs : List Reg} (h : asm.Frame s u vs gs) (hg : ∀ r ∈ gs, r ∈ d.clobbers)
-    (hv : ∀ r ∈ vs, r ∈ d.vectors) (low : ∀ r ∈ preservedV, r ∉ vs)
-    (mem : Outside (d.owned s.vg.gpr s.vg.sp) s.vg.mem u.vg.mem) : Frame d s u where
-  gpr r hr := h.gpr r fun m => hr (hg r m)
-  v r hr := h.v r fun m => hr (hv r m)
-  low r hr := by rw [h.v r (low r hr)]
-  rest := Prod.ext h.sp (Prod.ext h.x29 (congrArg Prod.fst h.others))
-  mem := mem
+theorem outputs_region : refMuts (d.model named).args (fun r => s.cpu.x r.index) =
+    (d.outputs s.cpu).map Buffer.region := (List.cons.inj owned_region).2
 
-variable {d} in
-/-- As `Frame.of`, for a function whose proof states AAPCS64's own obligations. -/
-theorem Frame.of_abi {s u : S} (clobbers : d.clobbers = volatile) (vectors : d.vectors = volatileV)
-    (h : abiPreserved s.vg u.vg) (x29 : u.x29 = s.x29) (dit : u.vg.dit = s.vg.dit)
-    (mem : Outside (d.owned s.vg.gpr s.vg.sp) s.vg.mem u.vg.mem) : Frame d s u where
-  gpr r hr := h.1 r (by rw [clobbers] at hr; revert hr; cases r <;> decide)
-  v r hr := absurd (by rw [vectors]; cases r <;> decide) hr
-  low := h.2.2
-  rest := Prod.ext h.2.1 (Prod.ext x29 dit)
-  mem := mem
+theorem inputs_region : refs (d.model named).args (fun r => s.cpu.x r.index) ++
+    refs (d.model named).tables s.image.symbols = (d.inputs s).map Buffer.region := by
+  rw [CallDesc.inputs, List.map_append, tables_shared]
+  refine congrArg (· ++ _) ((shared_region (fun i : Fin 31 => taint.regOf i) d.args _).trans (congrArg _ ?_))
+  exact shared_congr fun a ha => congrArg s.cpu.x (named.index ha)
 
-/-- The two runs may differ in what `Pre` quantifies, such as a key. -/
-theorem _root_.ArmPilot.Routine.SailContract.constant_time {code : Prog I} {Pub : S → S → Prop} {β : Type}
-    {Pre : β → S → Prop} {Post : β → S → S → Prop} (h : SailContract code Pub Pre Post) :
-    SailCT code (fun s => ∃ x, Pre x s) Pub := by
-  intro im a b s u loaded pc ⟨x, pre⟩ ⟨y, pre'⟩ pub rel rel' sym sym'
-  obtain ⟨pcs, data, x, y, _, _, run, run', _, _, _, _, link, link', log, log'⟩ :=
-    h.2 loaded pc pre pre' pub rel rel' sym sym'
-  exact ⟨pcs, data, x, y, run, run', link.trans (rel.gpr .x30), link'.trans (rel'.gpr .x30), log, log'⟩
+theorem Entry.model {code : Code} (h : Entry d code s) : model.Entry (d.model named) (describe d named s) where
+  args a ha := by
+    obtain ⟨a, mem, rfl⟩ := List.mem_map.mp ha
+    change a.2.At s.cpu.mem (s.cpu.x (taint.regOf a.1).index)
+    rw [named.index mem]
+    exact h.args a mem
+  owned := by
+    change ((d.model named).owned (fun r => s.cpu.x r.index) s.cpu.sp).Pairwise _
+    rw [owned_region]
+    exact List.pairwise_map.mpr h.owned
+  shared r hr w hw := by
+    have hr := List.mem_append_left (refs (d.model named).tables s.image.symbols) hr
+    replace hr : r ∈ (d.inputs s).map Buffer.region := inputs_region (named := named) ▸ hr
+    replace hw : w ∈ (d.owned s.cpu).map Buffer.region := owned_region (named := named) ▸ hw
+    obtain ⟨r, mr, rfl⟩ := List.mem_map.mp hr
+    obtain ⟨w, mw, rfl⟩ := List.mem_map.mp hw
+    exact h.inputs r mr w mw
+  align := h.align
+  statics t ht := by
+    rw [CallDesc.model_tables] at ht
+    obtain ⟨t, mem, rfl⟩ := List.mem_map.mp ht
+    exact ⟨(h.statics _ (List.mem_map_of_mem mem)).1, Nat.mod_one _⟩
+  constant r hr w hw := by
+    have hr := List.mem_append_right (refs (d.model named).args fun r => s.cpu.x r.index) hr
+    replace hr : r ∈ (d.inputs s).map Buffer.region := inputs_region (named := named) ▸ hr
+    replace hw : w ∈ (d.owned s.cpu).map Buffer.region := owned_region (named := named) ▸ hw
+    obtain ⟨r, mr, rfl⟩ := List.mem_map.mp hr
+    obtain ⟨w, mw, rfl⟩ := List.mem_map.mp hw
+    exact h.inputs r mr w mw
+  whole r hr := by
+    have mem : r ∈ (d.inputs s ++ d.outputs s.cpu).map Buffer.region := by
+      rw [List.map_append]
+      rcases List.mem_append.mp hr with hr | hr
+      · exact List.mem_append_left _ (inputs_region (named := named) ▸ List.mem_append_left _ hr)
+      · exact List.mem_append_right _ (outputs_region (named := named) ▸ hr)
+    obtain ⟨b, held, rfl⟩ := List.mem_map.mp mem
+    exact h.whole b held
+  rd := rfl
+  wr := rfl
+
+theorem low_half (z : BitVec 2048) : (z.setWidth 128).extractLsb' 0 64 = z.setWidth 64 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp [BitVec.getLsbD_extractLsb', BitVec.getLsbD_setWidth, hi, show i < 128 by omega]
+
+/-- The model omits only x18, which the run itself keeps. -/
+theorem Frame.of_model {u : S} {x : Machine} (h : model.Frame (d.model named) (describe d named s) u)
+    (rel : RindRelated u x) (x18 : x.x 18 = s.cpu.x 18) : Frame d s.cpu x where
+  x r hr := by
+    by_cases e : r.val = 18
+    · exact e ▸ x18
+    by_cases f : r.val = 29
+    · exact f ▸ rel.fp.trans (congrArg (·.2.1) h.rest)
+    have index := regOf_reg r r.isLt e f
+    have kept := h.gpr (taint.regOf r) fun m => hr (by
+      obtain ⟨q, hq, eq⟩ := List.any_eq_true.mp (List.mem_filter.mp m).2
+      rw [index] at eq
+      exact Fin.ext (eq_of_beq eq) ▸ hq)
+    rw [← rel.gpr, index] at kept
+    exact kept.trans (congrArg s.cpu.x index)
+  v r hr := by
+    have index := vecOf_index r r.isLt
+    have kept := h.v (vecOf r) fun m => hr (by
+      obtain ⟨q, hq, eq⟩ := List.any_eq_true.mp (List.mem_filter.mp m).2
+      rw [index] at eq
+      exact Fin.ext (eq_of_beq eq) ▸ hq)
+    rw [← rel.low, index] at kept
+    exact kept.trans (congrArg (fun i => (s.cpu.z i).setWidth 128) index)
+  low r hr le := by
+    have index := vecOf_index r (by omega)
+    have kept := h.low (vecOf r) (by interval_cases r <;> decide)
+    rw [← rel.low, index, low_half] at kept
+    exact kept.trans ((low_half _).trans (congrArg (fun i => (s.cpu.z i).setWidth 64) index))
+  sp := rel.sp.trans (congrArg (·.1) h.rest)
+  dit := rel.dit.trans (congrArg (·.2.2) h.rest)
+  mem p hp := by
+    rw [rel.mem]
+    refine h.mem p fun r hr => ?_
+    replace hr : r ∈ (d.owned s.cpu).map Buffer.region := owned_region (named := named) ▸ hr
+    obtain ⟨r, mem, rfl⟩ := List.mem_map.mp hr
+    exact hp r mem
+
+theorem returned_model {u : S} {x : Machine} (rel : RindRelated u x) {r : α} (h : d.Returned s.cpu x r) :
+    (d.model named).Returned (describe d named s).vg.gpr u.vg.mem r := by
+  change bytes r = abi.contents u.vg.mem (refMuts (d.model named).args _)
+  rw [← rel.mem]
+  exact h.trans ((contents_region _ _).symm.trans (congrArg _ (outputs_region (named := named)).symm))
+
+/-! ## The rule a proof about the model reads -/
+
+variable {rust : Aeneas.Std.Result α} {code : Code} {link : Linkable code d.statics = true} {prog : Prog I}
+
+theorem object_size {ps : List Piece} {ws rs} (h : (object ps).emitted = some (ws, rs)) :
+    ws.length = (ps.map Piece.size).sum := by
+  rw [← entries_length, ← (Prod.mk.inj (Option.some.inj h)).1, List.length_map]
+
+theorem block_exit (words : object code.body = inlineObject prog) {p q : BitVec 64} (e : blockExit prog p = some q) :
+    q = p + .ofNat 64 (4 * code.size) := by
+  obtain ⟨⟨ws, rs⟩, enc, eq⟩ := Option.map_eq_some_iff.mp e
+  change wordPc p ws.length = q at eq
+  rw [← eq, pc_eq, object_size (congrArg Object.emitted words |>.trans enc)]
+  rfl
+
+/-- The kernel compares a program with the release words. -/
+macro "release_words" : tactic => `(tactic| exact congrArg ArmPilot.Routine.Object.mk (by decide +kernel))
+
+/-- `release_words` for a straight-line block that is too long to lay out word by word. -/
+theorem plain_words {ps : List Piece} {is : List Rind.AArch64.Instr}
+    (h : (object ps).emitted = (is.mapM plainWord).map fun ws => (ws, [])) : object ps = inlineObject (.block is) := by
+  obtain ⟨ws, words, eq⟩ := Option.map_eq_some_iff.mp h.symm
+  exact congrArg Object.mk ((plain_layout words).trans (congrArg some eq)).symm
+
+/-- The rule for the release words of `prog`, a function that calls no other. -/
+theorem _root_.rind.abi.Sound.sail (sound : Sound (d.call rust code link))
+    (words : object code.body = ⟨function prog⟩ := by release_words) (named : d.Named := by rfl)
+    (fn : code.inline = false := by rfl) :
+    Sound ((d.model named).sail rust prog) := by
+  refine fun P h => sound P fun s entry => ?_
+  obtain ⟨t, u, run, frame, out⟩ := h _ (entry.model (named := named))
+  have loaded := entry.loaded.body.linked.toLoadedCode
+  rw [words] at loaded
+  obtain ⟨pcs, x, path, rel, link, x18⟩ := run (im := s.image.model) loaded describe_related rfl
+  refine ⟨pcs, ⟨s.image, x⟩, ⟨.of_model path, ?_⟩, .of_model frame rel x18, fun r hr => out r (returned_model rel hr)⟩
+  change x.pc = code.exit s.cpu
+  rw [Code.exit, fn]
+  exact link
+
+/-- An inline block's rule, however Rust reads its result. -/
+theorem sound_block {β : Type} {rust : Aeneas.Std.Result β} {out : Running → Running → β → Prop}
+    {out' : S → S → β → Prop} (sound : Sound (⟨rust, code, Entry d code, fun s u => Frame d s.cpu u.cpu, out⟩ : Call β))
+    (words : object code.body = inlineObject prog) (named : d.Named) (block : code.inline = true)
+    (returned : ∀ {s u x r}, RindRelated u x.cpu → out s x r → out' (describe d named s) u r) :
+    Sound (⟨rust, prog, model.Entry (d.model named), model.Frame (d.model named), out'⟩ : SailBlockCall β) := by
+  refine fun P h => sound P fun s entry => ?_
+  obtain ⟨t, u, run, frame, out⟩ := h _ (entry.model (named := named))
+  have loaded := entry.loaded.body.linked.toLoadedCode
+  rw [words] at loaded
+  obtain ⟨pcs, x, path, rel, link, x18⟩ := run (im := s.image.model) loaded describe_related rfl
+  refine ⟨pcs, ⟨s.image, x⟩, ⟨.of_model path, ?_⟩, .of_model frame rel x18, fun r hr => out r (returned rel hr)⟩
+  change x.pc = code.exit s.cpu
+  rw [Code.exit, block]
+  exact block_exit words link
+
+/-- As `Sound.sail`, for an inline block. -/
+theorem _root_.rind.abi.Sound.sailBlock (sound : Sound (d.call rust code link))
+    (words : object code.body = inlineObject prog := by release_words) (named : d.Named := by rfl)
+    (block : code.inline = true := by rfl) : Sound ((d.model named).sailBlock rust prog) :=
+  sound_block sound words named block fun rel out => returned_model rel out
+
+/-- As `Sound.sailBlock`, for a block that returns `reg`. -/
+theorem _root_.rind.abi.Sound.sailBlockUsize {d : CallDesc Unit} {rust : Aeneas.Std.Result Aeneas.Std.Usize}
+    {link : Linkable code d.statics = true} {reg : Fin 31} (sound : Sound (d.callUsize rust code reg link))
+    (words : object code.body = inlineObject prog := by release_words) (named : d.Named := by rfl)
+    (block : code.inline = true := by rfl) (index : (taint.regOf reg).index = reg := by rfl) :
+    Sound ((d.model named).sailBlockUsize rust prog (taint.regOf reg)) :=
+  sound_block sound words named block fun rel out => by
+    rw [← rel.gpr, index]
+    exact out
+
+/-- As `Sound.sail`, for a proof that reads the machine itself. -/
+theorem _root_.rind.abi.Sound.words (sound : Sound (d.call rust code link)) {c : Object} (words : object code.body = c)
+    (named : d.Named := by rfl) (fn : code.inline = false := by rfl) (clobbers : d.clobbers = volatile := by rfl)
+    (vectors : d.vectors = volatileV := by rfl) : Sound ((d.model named).words rust c) := by
+  refine fun P h => sound P fun s entry => ?_
+  have loaded := entry.loaded.body.linked.toLoadedCode
+  rw [words] at loaded
+  obtain ⟨-, u, ⟨-, ⟨pcs, path⟩, link⟩, keeps, out⟩ :=
+    h ⟨s.image.model, s.cpu⟩ ⟨loaded, (entry.model (named := named)).toHeld⟩
+  refine ⟨pcs, ⟨s.image, u.cpu⟩, ⟨.of_model path, ?_⟩, ⟨?_, ?_, ?_, keeps.sp, keeps.dit, fun p hp => ?_⟩,
+    fun r hr => out r ?_⟩
+  · change u.cpu.pc = code.exit s.cpu
+    rw [Code.exit, fn]
+    exact link
+  · intro r hr
+    refine keeps.gpr r ?_ (by omega)
+    rw [clobbers] at hr
+    revert hr
+    decide +revert
+  · exact fun r hr => absurd (by rw [vectors]; exact List.mem_finRange r) hr
+  · exact fun r hr le => keeps.vector r le hr
+  · refine keeps.mem p (decide_eq_false fun ⟨r, hr, has⟩ => ?_)
+    replace hr : r ∈ (d.owned s.cpu).map Buffer.region := owned_region (named := named) ▸ hr
+    obtain ⟨r, mem, rfl⟩ := List.mem_map.mp hr
+    exact hp r mem has
+  · exact Eq.trans hr ((contents_region _ _).symm.trans (congrArg _ (outputs_region (named := named)).symm))
+
+/-! ## Constant time -/
+
+/-- A state that a proof allows describes the machine. -/
+def Described (Pre : S → Prop) (s : Running) : Prop :=
+  ∃ st, RindRelated st s.cpu ∧ st.vg.syms = s.image.symbols ∧ Pre st
+
+/-- The machines hold the same values in these registers and in `sp`. -/
+def Public (rs : List (Fin 31)) (a b : Machine) : Prop := (∀ r ∈ rs, a.x r = b.x r) ∧ a.sp = b.sp
+
+theorem Public.gpr {rs : List (Fin 31)} {a b : Machine} {s u : S} (h : Public rs a b) (rel : RindRelated s a)
+    (rel' : RindRelated u b) {r : Reg} (listed : rs.any (·.val == r.index) = true := by decide) :
+    s.vg.gpr r = u.vg.gpr r := by
+  obtain ⟨q, hq, eq⟩ := List.any_eq_true.mp listed
+  rw [← rel.gpr, ← rel'.gpr, ← eq_of_beq eq]
+  exact h.1 q hq
+
+theorem Public.sp {rs : List (Fin 31)} {a b : Machine} {s u : S} (h : Public rs a b) (rel : RindRelated s a)
+    (rel' : RindRelated u b) : s.vg.sp = u.vg.sp := rel.sp.symm.trans (h.2.trans rel'.sp)
+
+variable {Pre : S → Prop} {Pub : S → S → Prop} {PubM : Machine → Machine → Prop}
+
+theorem constant_time (h : SailCT prog Pre Pub) (words : object code.body = ⟨function prog⟩)
+    (pub : ∀ {s u a b}, RindRelated s a → RindRelated u b → s.vg.syms = u.vg.syms → PubM a b → Pub s u)
+    (fn : code.inline = false := by rfl) : code.ConstantTime (Described Pre) PubM := by
+  rintro im a b loaded pc ⟨s, rel, sym, pre⟩ ⟨u, rel', sym', pre'⟩ same
+  have loaded := loaded.body.linked.toLoadedCode
+  rw [words] at loaded
+  obtain ⟨pcs, data, x, y, run, run', link, link', log, log'⟩ :=
+    h loaded pc pre pre' (pub rel rel' (sym.trans sym'.symm) same) rel rel' sym sym'
+  refine ⟨pcs, data, x, y, ⟨.of_model run, ?_⟩, ⟨.of_model run', ?_⟩, log, log'⟩ <;> rw [Code.exit, fn]
+  · exact link.trans (rel.gpr .x30).symm
+  · exact link'.trans (rel'.gpr .x30).symm
+
+theorem block_constant_time (h : SailBlockCT prog Pre Pub) (words : object code.body = inlineObject prog)
+    (pub : ∀ {s u a b}, RindRelated s a → RindRelated u b → s.vg.syms = u.vg.syms → PubM a b → Pub s u)
+    (block : code.inline = true := by rfl) : code.ConstantTime (Described Pre) PubM := by
+  rintro im a b loaded pc ⟨s, rel, sym, pre⟩ ⟨u, rel', sym', pre'⟩ same
+  have loaded := loaded.body.linked.toLoadedCode
+  rw [words] at loaded
+  obtain ⟨pcs, data, x, y, run, run', link, link', log, log'⟩ :=
+    h loaded pc pre pre' (pub rel rel' (sym.trans sym'.symm) same) rel rel' sym sym'
+  refine ⟨pcs, data, x, y, ⟨.of_model run, ?_⟩, ⟨.of_model run', ?_⟩, log, log'⟩ <;> rw [Code.exit, block]
+  · exact block_exit words link
+  · exact pc ▸ block_exit words link'
+
+theorem words_constant_time {c : Object} {Pre : ArmPilot.Routine.Running → Prop} (h : MachineCT c Pre PubM)
+    (words : object code.body = c) (fn : code.inline = false := by rfl) :
+    code.ConstantTime (fun s => Pre ⟨s.image.model, s.cpu⟩) PubM := by
+  intro im a b loaded pc pre pre' same
+  have loaded := loaded.body.linked.toLoadedCode
+  rw [words] at loaded
+  obtain ⟨pcs, data, x, y, run, run', link, link', log⟩ := h loaded pc pre pre' same
+  refine ⟨pcs, data, x, y, ⟨.of_model run, ?_⟩, ⟨.of_model run', ?_⟩, log⟩ <;> rw [Code.exit, fn]
+  · exact link
+  · exact link'
 
 end rind.aarch64.aapcs64
