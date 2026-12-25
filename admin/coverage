@@ -56,6 +56,10 @@ if [[ $tier == portable ]]; then
     # portable backend run, rather than the AVX2 one dalek picks here.
     RUSTFLAGS=$(<sh/portable.rustflags)
     export RUSTFLAGS
+    # nextest runs a process per test. Pool their profiles, a file per CPU for
+    # each test binary, rather than write one each, as show-env's default does.
+    LLVM_PROFILE_FILE_NAME=rind-%$(nproc)m.profraw
+    export LLVM_PROFILE_FILE_NAME
 elif [[ $tier == armv7 ]]; then
     cross=(--target armv7-unknown-linux-gnueabihf)
 fi
@@ -76,6 +80,10 @@ mkdir -p "$out"
 cargo llvm-cov show-env --sh "${OPTIONS[@]}" "${cross[@]}" > "$out/env.sh"
 # shellcheck source=/dev/null
 source "$out/env.sh"
+if [[ $tier == portable && $LLVM_PROFILE_FILE != */"$LLVM_PROFILE_FILE_NAME" ]]; then
+    echo "error: cargo-llvm-cov ignored LLVM_PROFILE_FILE_NAME: $LLVM_PROFILE_FILE" >&2
+    exit 1
+fi
 cargo llvm-cov clean --workspace
 
 # The portable tier runs a process per test, under nextest. The others run
@@ -163,16 +171,9 @@ case $tier in
         esac
         ;;
     portable)
-        # Without show-env's `%p`, the processes of each test binary merge
-        # their profiles into a pool of files, rather than write one each.
-        if [[ $LLVM_PROFILE_FILE != *%p-%*m.profraw ]]; then
-            echo "error: cargo-llvm-cov no longer names profiles by process, then pool: $LLVM_PROFILE_FILE" >&2
-            exit 1
-        fi
-        export LLVM_PROFILE_FILE=${LLVM_PROFILE_FILE//%p-/}
+        # It leaves out the doc tests, which never counted: rustdoc links them
+        # without the profiler's runtime, so they write no profile.
         env SLOW_TESTS=1 NEXTEST_PROFILE=coverage timeout 2h cargo nextest run --locked "${cargo_args[@]}" "${packages[@]}"
-        # nextest runs no doc tests; this bounds theirs (.config/nextest.toml).
-        timeout 5m cargo test --doc --locked "${cargo_args[@]}" "${packages[@]}"
         ;;
     armv7)
         # shellcheck source=sh/armv7-tiers.sh
