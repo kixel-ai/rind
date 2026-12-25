@@ -844,7 +844,11 @@ COPY_RENAMES = (
 # The listed definitions a copy leaves out with the section that holds them, by
 # the copy, and why each is no loss. Every other one must be there, under the
 # name `copied` gives, or the full replay fails.
-OMITTED_FROM_COPIES: dict[str, dict[str, str]] = {}
+OMITTED_FROM_COPIES: dict[str, dict[str, str]] = {
+    "Rind.Armv7.HpkeConstructors": {
+        "Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.seedBytes": "the copy proves DHKEM alone, and only the post-quantum KEMs derive a seed",
+    },
+}
 
 
 def copied(name: str, chain) -> str:
