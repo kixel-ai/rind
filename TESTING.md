@@ -139,6 +139,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | portable | PowerPC Linux (32-bit and 64-bit) | none: `admin/ct-vartime` builds it nightly | as above | none: s390x covers big-endian, and [platforms](docs/platforms.md) lists curve25519-dalek's branches on 32-bit |
 | portable | LoongArch64 Linux | none: `admin/ct-vartime` builds it nightly | as above | `admin/ct-qemu` under qemu-loongarch64 (`loongarch64-qemu`), since valgrind has no LoongArch port: the `ct_qemu` tests the rows below name for loongarch64 |
 | portable | ARMv5TE (Android) and ARMv6 Linux | `build.yml`'s `android (arm-linux-androideabi)` job for ARMv5TE, unit tests only for ARMv6 | as above | ctgrind's unit suite on hard-float ARMv6 on the arm64 runner (`armv6`), forced x86_64 portable build for ARMv5TE |
+| portable | ARMv6-M without an OS (`thumbv6m-none-eabi`) | none: `just ci` builds it | as above | ctgrind: the cases `rind-tests/thumbv6m` names, under ARM's memcheck on qemu-arm (`thumbv6m`) |
 | portable | wasm32-wasip2 and wasm32-unknown-unknown | `just wasm`: release vectors, and rind-rustls's and rind-ring's tests, under wasmtime, then the adapters' tests on the browser's target in Node, in the nightly `build.yml`; no differential tests, since aws-lc does not build for wasm, and `just portable` runs the same Rust against it | as above | unchecked: a wasm engine compiles rind again, and its JIT may turn a select into a branch |
 
 ## Vector suites
@@ -1220,10 +1221,12 @@ routines loop over an operand's bits.
 Its `thumbv6m-none-eabi+kernels` row reads every conditional branch in rind's
 ciphers, hashes, and arithmetic there, taking all they are passed or load as
 secret, and fails on one `admin/ct-vartime.toml` does not list as public.
-That target has no run of ctgrind or the trace checks, so nothing repeats a
-check of the code around those, or of any address computed from a secret
-([docs/platforms.md](docs/platforms.md) says what was
-checked once).
+`sh/subshell.sh ctgrind-thumbv6m -- admin/ctgrind thumbv6m`, a job of the
+weekly `ctgrind` workflow, checks whole operations there, addresses and
+`memcmp` included: `rind-tests/thumbv6m` runs cases of the unit and
+`ct_qemu` tests, built for that target, under ARM's memcheck on qemu-arm.
+Each of its `planted_leak_...` tests fails unless memcheck reports it
+([docs/platforms.md](docs/platforms.md) says what it leaves out).
 Its `+mul16` and `+branch` rows scan the 26-bit Poly1305
 (`--cfg rind_poly1305_32`): where build.rs builds its products from 16-bit
 halves, on ARMv5TE and `thumbv6m`, for a long multiply, a

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
+#[cfg(target_os = "none")]
+use alloc::vec::Vec;
 use core::fmt;
 
 #[cfg(feature = "ml-dsa")]
@@ -23,8 +25,8 @@ fn rejected(result: Result<impl fmt::Debug, Error>) -> Error {
 
 // Each reader of a generated key pair's public key sees the same key,
 // whichever reads first.
-#[test]
-fn ecdsa_generated_public_key_agrees_whichever_reads_first() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn ecdsa_generated_public_key_agrees_whichever_reads_first() {
     type Reader = fn(&'static ecdsa::SigningAlgorithm, &ecdsa::KeyPair) -> Vec<u8>;
     let readers: [Reader; 4] = [
         |_, pair| pair.public_key().as_ref().to_vec(),
@@ -224,8 +226,8 @@ fn ecdsa_pins_the_digest_hash() {
     }
 }
 
-#[test]
-fn rsa_signs_as_long_as_the_modulus() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn rsa_signs_as_long_as_the_modulus() {
     use rind::rsa::{KeyPair, PublicKey, sign, verify};
 
     let pair = KeyPair::from_pkcs1(include_bytes!(
@@ -256,8 +258,8 @@ fn rsa_signs_as_long_as_the_modulus() {
 }
 
 #[cfg(feature = "slh-dsa")]
-#[test]
-fn slh_dsa_context() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn slh_dsa_context() {
     let pair = slh_dsa::KeyPair::<SlhDsaSha2_128f>::generate().unwrap();
     let public = pair.public_key();
     let message = b"message";
@@ -329,8 +331,8 @@ fn slh_dsa_rfc9909() {
     key.verify(&[], tbs, signature).unwrap();
 }
 
-#[test]
-fn ed25519_seed_round_trips() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn ed25519_seed_round_trips() {
     use rind::ed25519::KeyPair;
 
     // The seed stays secret, so ctgrind checks the copy out and the load
@@ -464,8 +466,8 @@ fn signatures_debug_as_bytes() {
 
 /// A modulus a bit under an algorithm's floor verifies only once the floor is
 /// counted in whole bytes, as ring counts it.
-#[test]
-fn byte_floor_takes_a_modulus_a_bit_short() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn byte_floor_takes_a_modulus_a_bit_short() {
     let key = rsa::KeyPair::from_pkcs1(include_bytes!(
         "../../../../../rind/src/high/rsa/rsa2047.der"
     ))
@@ -488,9 +490,9 @@ fn byte_floor_takes_a_modulus_a_bit_short() {
 /// A message given in pieces takes a context of at most 255 bytes, as one
 /// given whole does; a signer's or verifier's clone goes on from the same
 /// pieces; and neither shows more than its algorithm.
-#[test]
+#[cfg_attr(not(target_os = "none"), test)]
 #[cfg(feature = "ml-dsa")]
-fn ml_dsa_streams() {
+pub(crate) fn ml_dsa_streams() {
     ml_dsa_streams_as::<MlDsa44>("ML-DSA-44");
     ml_dsa_streams_as::<MlDsa65>("ML-DSA-65");
     ml_dsa_streams_as::<MlDsa87>("ML-DSA-87");
