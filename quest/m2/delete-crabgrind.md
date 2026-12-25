@@ -4,7 +4,7 @@
 
 Remove `crabgrind` from `rind` (optional `__ctgrind` dependency) and all 9 workspace test/adapter crates by providing Valgrind's 4 client requests (`RUNNING_ON_VALGRIND`, `MAKE_MEM_UNDEFINED`, `MAKE_MEM_DEFINED`, `GET_VBITS`) in an unconditionally compiled, `#[doc(hidden)] pub mod __ctgrind` module on `rind` whose Valgrind trap bodies are gated on `--cfg rind_ctgrind` (matching `rind_portable`, `rind_cpu_disable`, and `rind_loom`) for `x86_64`, `aarch64`, and `arm` (including an A32 interworking helper for `thumbv6m`). Removing `crabgrind` removes the only dependency tying `__ctgrind` to a Cargo feature, so this quest also removes the public `__ctgrind` Cargo feature from `rind` and `rind-tests` and switches `rind`'s `[package.metadata.docs.rs]` to `all-features = true`, eliminating `rind`'s 10 `crabgrind`/`bindgen` `cargo-vet` exemptions in `supply-chain/config.toml` and removing `LIBCLANG_PATH`, `VALGRIND_INCLUDE`, and `pkg-config` from `devShells.ctgrind` and `thumbv6m` shells.
 
-Non-goals: supporting Valgrind client requests on `i686`, `riscv64`, or `s390x` (which [overhaul-ctgrind](/quest/m0/ci-diet/overhaul-ctgrind.md) moves to `admin/ct-qemu`), exposing a stable public API on `rind`, removing `admin/audit:109`'s `bindgen 0.73.2` guard (still needed because `rind-bench-boring` pulls `boring-sys` -> `bindgen 0.73.2`), or changing `libcrux-secrets`'s transitive `crabgrind` in `rind-bench`/`rind-tests` (covered by [trim-workspace-dev-and-bench-deps](/quest/m4/trim-workspace-dev-and-bench-deps.md)).
+Non-goals: supporting Valgrind client requests on `i686`, `riscv64`, or `s390x` (which `admin/ct-qemu` traces instead), exposing a stable public API on `rind`, removing `admin/audit:109`'s `bindgen 0.73.2` guard (still needed because `rind-bench-boring` pulls `boring-sys` -> `bindgen 0.73.2`), or changing `libcrux-secrets`'s transitive `crabgrind` in `rind-bench`/`rind-tests` (covered by [trim-workspace-dev-and-bench-deps](/quest/m4/trim-workspace-dev-and-bench-deps.md)).
 
 ## Plan
 
@@ -31,10 +31,6 @@ Implementation:
    - Run `nix develop .#ctgrind --command admin/ctgrind` on host (`x86_64`/`aarch64`), verify a planted secret-dependent branch and `GET_VBITS` tests fail/pass as expected under Valgrind, and verify `armv7`/`armv6` and `nix develop .#ctgrind-thumbv6m --command admin/ctgrind thumbv6m` pass (confirming `runs_under_valgrind` and planted leaks fire on `thumbv6m`).
    - Run `cargo check -p rind --all-features`, `just ci` (including ordinary non-`rind_ctgrind` adapter and `rind-tests` builds), and `just powerset`.
    - Mark the PR as breaking (`feat!:`) for removing the `__ctgrind` Cargo feature from `rind`.
-
-## Required
-
-- [Overhaul ctgrind.yml to cut ~60% runtime and eliminate flakes](/quest/m0/ci-diet/overhaul-ctgrind.md) - moves `riscv64`, `s390x`, and `i686` off Valgrind onto `admin/ct-qemu` so Valgrind client requests only need `x86_64`, `aarch64`, and `arm` (open PR [kixel-ai/rind#2826](https://github.com/kixel-ai/rind/pull/2826))
 
 ## Related
 
