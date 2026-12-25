@@ -18,11 +18,6 @@
 )]
 #![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 
-// aws-lc-rs's build script refuses the feature outside a dev or test profile.
-// Whether debug assertions are on tells the two apart without a build script.
-#[cfg(all(feature = "dev-tests-only", not(debug_assertions)))]
-compile_error!("dev-tests-only feature only allowed for dev profile builds");
-
 use core::fmt;
 
 extern crate alloc;
