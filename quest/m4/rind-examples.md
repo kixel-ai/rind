@@ -4,7 +4,7 @@
 
 Ship a focused, CI-compiled set of runnable examples under `rind/examples/` demonstrating `rind`'s settled pre-1.0 idioms so developers evaluating `rind` from `crates.io` or `docs.rs` have copy-pasteable, verified starting points covering authenticated encryption, post-quantum key exchange, signatures, key encoding, password hashing, and Arm DIT guards.
 
-Non-goals: adding examples for `rind-*` adapters (covered by [docs-rs-and-crates-io-polish](/quest/m4/docs-rs-and-crates-io-polish.md)), duplicating unit test suites, or introducing new dev-dependencies just for examples.
+Non-goals: adding examples for `rind-*` adapters (hosted in the isolated zero-legacy-crypto `examples/` workspace in [doctested-cookbook-and-isolated-examples](/quest/m4/consumer-docs/doctested-cookbook-and-isolated-examples.md)), duplicating unit test suites, or introducing new dev-dependencies just for examples.
 
 ## Plan
 
@@ -18,7 +18,7 @@ Implementation scope:
    - `kem_hkdf.rs`: hybrid X-Wing / ML-KEM-768 encapsulation + HKDF key derivation.
    - `signatures.rs`: Ed25519 / ECDSA and streaming ML-DSA signing and verification (with `required-features = ["ml-dsa"]` in `rind/Cargo.toml` if gated).
    - `keys.rs`: PKCS#8 / SPKI key generation, serialization, and loading.
-   - `argon2.rs`: Argon2id password hashing (omit if Argon2id has been removed before this quest starts).
+   - `argon2.rs`: Argon2id password hashing (omit if [PR #2737](https://github.com/kixel-ai/rind/pull/2737) removes Argon2id before this quest starts).
    - `dit.rs`: guarding secret-handling work on Arm with `rind::cpu::Dit::hold()`.
 2. **Link and verify:**
    - Link the examples from `rind/src/lib.rs` crate-root rustdoc.
@@ -30,4 +30,5 @@ Implementation scope:
 
 ## Related
 
-- [Polish docs.rs feature badges, crate docs, metadata, and adapter examples](/quest/m4/docs-rs-and-crates-io-polish.md) - delivers adapter examples and `rind/src/lib.rs` crate-root rustdoc
+- [Single-source adapter docs, polish docs.rs metadata, and fix unsafe doctests](/quest/m4/consumer-docs/single-source-adapter-docs-and-fixes.md) - delivers dedicated `rind/src/lib.rs` crate-root rustdoc where these examples are linked
+- [Ship doctested docs/cookbook.md and an isolated zero-legacy-crypto examples/ workspace](/quest/m4/consumer-docs/doctested-cookbook-and-isolated-examples.md) - delivers `docs/cookbook.md` and all runnable adapter examples in a zero-legacy-crypto workspace

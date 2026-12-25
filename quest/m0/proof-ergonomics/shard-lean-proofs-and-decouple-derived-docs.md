@@ -8,7 +8,7 @@ Non-goals: weakening offline verdict/mark validation in `just ci` or `admin/benc
 
 ## Plan
 
-Decided 2026-12-25 (maintainer, `/quest-plan` proof/CI velocity audit): ✅ shard `benchmarks/lean-proofs/` by target/family, un-commit generated `proofs/ledger/*.md` (render on the website and update `site/src/lib/rigor.ts` + `docs/audit/overview.md`), and stop PR-gating `docs/benchmarks.md` on every proof/verdict PR (moving the `tierIntro` prose `site/` reads out of the generated report and refreshing `docs/benchmarks.md` only on benchmark/release refreshes or retiring it in favor of `/benchmarks`) (rejected: keeping `proofs/ledger/` committed per family; keeping `proofs/ledger/*.md` and `docs/benchmarks.md` PR-checked as today).
+Decided 2026-12-25 (maintainer, `/quest-plan` proof/CI velocity audit; reconciled across waves): ✅ shard `benchmarks/lean-proofs/` by target/family, un-commit generated `proofs/ledger/*.md` (render on the website and update `site/src/lib/rigor.ts` + `docs/audit/overview.md`), and decouple `docs/benchmarks.md` from ordinary proof/verdict PRs while keeping `docs/benchmarks.md` committed and refreshed on benchmark, build-cost, and release refreshes (moving the `tierIntro` prose `site/` reads out of the generated report; rejected: keeping `proofs/ledger/` committed per family; keeping `proofs/ledger/*.md` and `docs/benchmarks.md` PR-checked on every proof PR; replacing `docs/benchmarks.md` with a stub pointer to `/benchmarks`).
 
 Evidence: 11 of 17 (65%) recent merge-queue drops were `merge_conflict` on proof PRs; across local agent transcripts, `benchmarks/lean-proofs.json` caused 30 conflicts (25 Claude, 5 Codex), `proofs/ledger/x86_64.md` caused 12, and `docs/benchmarks.md` caused 15 (following [kixel-ai/rind#2554](https://github.com/kixel-ai/rind/pull/2554), which eliminated `benchmarks/report.json`'s 36 conflicts by un-committing it).
 
@@ -23,7 +23,7 @@ Implementation guidance:
    - Delete committed `proofs/ledger/*.md` and remove `proofs/ledger/*.md` from `admin/prove`'s `lean_proof_files` exclusion if obsolete.
 3. **Decouple PRs from regenerating `docs/benchmarks.md`**:
    - Extract the static `CPU tiers` prose paragraph that `site/src/lib/benchmarks.ts:307-309` currently scrapes from `docs/benchmarks.md` into a small source file (e.g., `benchmarks/tiers-intro.md` or `site/src/lib/benchmarks.ts`).
-   - Change `admin/bench-report check` (and `[tests.bench]` in `quest.toml`) so ordinary proof/verdict PRs validate `benchmarks/verified.toml`, `benchmarks/lean-proofs/`, `benchmarks/hol-replays.json`, and `README.md` without failing on stale `docs/benchmarks.md` tables (either rendering `docs/benchmarks.md` only during `bench-report-refresh` / release refreshes, or replacing `docs/benchmarks.md` with a short pointer to the live `/benchmarks` site page while keeping `admin/bench-report render` available on demand).
+   - Change `admin/bench-report check` (and `[tests.bench]` in `quest.toml`) so ordinary proof/verdict PRs validate `benchmarks/verified*`, `benchmarks/lean-proofs/`, `benchmarks/hol-replays.json`, and `README.md` without failing on stale `docs/benchmarks.md` tables, while keeping `docs/benchmarks.md` committed and refreshed by `admin/bench-report render` on benchmark, build-cost, and release refreshes.
 4. **Verify**:
    - Confirm `.github/CODEOWNERS` protects `/benchmarks/lean-proofs/`, `admin/lean_dependencies.py`, `admin/ledger`, and `admin/bench-report` (requires `@kixelated` approval per `CONTRIBUTING.md#signed-foundations`).
    - Run `admin/test-lean-dependencies`, `admin/ledger-test`, `admin/bench-report-test`, `admin/lean-verdicts-test`, `sh/site.sh`, and `just ci`.
@@ -33,3 +33,5 @@ Implementation guidance:
 - [Retire Axioms.lean monoliths and 3,987 guard_msgs pins](/quest/m0/proof-ergonomics/retire-axioms-guard-msgs-monoliths.md) - also reads/extends `benchmarks/lean-proofs*` (can land in either order)
 - [Split monolithic AssemblyBoundary.lean into per-family boundary checks](/quest/m0/proof-ergonomics/split-assembly-boundary.md) - eliminates the other main proof merge-conflict file
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - complementary website rigor/audit rendering
+- [Populate clean-runner build-cost benchmarks and add local benchmark runner](/quest/m5/reproducible-build-cost-and-local-bench.md) - updates `docs/benchmarks.md` host headers and build-cost sections on benchmark/build-cost refreshes
+- [Refresh the benchmark report before rind 0.7.0](/quest/m5/bench-report-refresh.md) - regenerates `docs/benchmarks.md` before minor releases
