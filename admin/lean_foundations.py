@@ -620,8 +620,7 @@ def unsignable(module: str, name: str, kind: str | None = None, uses=()) -> str 
     The kernel replay also gives its `kind` and what it `uses` beyond Aeneas's
     translation. Without those, only its names are judged."""
     if module == DER_EXTERNAL:
-        shim, _, proof = name.partition("._proof_")
-        if shim in DER_SHIMS and kind in (("theorem",) if proof else (None, "definition")):
+        if name in DER_SHIMS and kind in (None, "definition"):
             return None
         if DER_STAND_IN.fullmatch(name) and (kind is None or kind == "opaque" and DER_STAND_IN_USES.issuperset(uses)):
             return None

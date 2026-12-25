@@ -9,6 +9,16 @@
 //! It needs no CPU features, and each operation's time depends on no secret,
 //! given a CPU whose multiply takes the same time for every operand.
 
+// A 32-bit RISC-V core without the M extension multiplies through
+// `__mulsi3` and `__muldi3`, loops over an operand's bits, so rind's secret
+// arithmetic would run secret-dependent code there (docs/platforms.md). Zmmul
+// cores are refused too, since stable `cfg(target_feature)` cannot see Zmmul
+// (UPSTREAM.md, "Build scripts cannot see Zmmul or ARMv4T and ARMv5TE").
+#[cfg(all(target_arch = "riscv32", not(target_feature = "m")))]
+compile_error!(
+    "rind needs a hardware multiply on 32-bit RISC-V: build for a target with the M extension, such as riscv32imc-unknown-none-elf"
+);
+
 pub(crate) mod aes;
 pub(crate) mod aes_cbc;
 pub(crate) mod aes_ctr;
