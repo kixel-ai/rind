@@ -8,14 +8,13 @@ namespace rind.portable.MlKemApi
 
 /-! The shared API proof splits on each CPU probe. The portable Rust, which
 the portable backend and armv7 run, asks the CPU nothing and always returns
-`none`, including at rank three, so every probe `MlKemLayout` states holds
-outright. `admin/prove` writes armv7's copy of this file. -/
+`none`, including at rank three. `admin/prove` writes armv7's copy of this file. -/
 
 /-- Every parameter set uses rind's portable arithmetic in both directions. -/
 theorem portable_dispatch (ps : ParameterSet) :
-    MlKemLayout.Simd ∧ VgKeyPairChecks ps ∧ MlKemKem.VgEncapsChecks ps ∧
+    MlKemLayout.Simd ∧
     mid.mlkem.vg_key_pair (params ps) = ok none ∧ mid.mlkem.vg_encaps (params ps) = ok none := by
-  refine ⟨trivial, trivial, trivial, ?_, (MlKemKem.vg_encaps_none_iff ps _ (params_set ps)).2 trivial⟩
+  refine ⟨trivial, ?_, (MlKemKem.vg_encaps_none_iff ps _ (params_set ps)).2 trivial⟩
   unfold mid.mlkem.vg_key_pair
   simp only [(params_set _).K, bind_ok]
   cases ps <;> rfl
@@ -39,8 +38,8 @@ theorem mlkem_encapsulation_key_new_panic_free (h : Runs) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet)
     (bytes : Slice U8) :
     PanicFree (high.kem.EncapsulationKey.new (inst ps) bytes) := by
-  obtain ⟨hs, -, hv, -, -⟩ := portable_dispatch ps
-  obtain ⟨h1, h2⟩ := encapsulation_key_new_fips h hs h3 hmcdt ps hv bytes
+  obtain ⟨hs, -, -⟩ := portable_dispatch ps
+  obtain ⟨h1, h2⟩ := encapsulation_key_new_fips h hs h3 hmcdt ps bytes
   refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
   intro hvg hl hkc
   by_contra hH
@@ -52,8 +51,8 @@ theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet)
     (bytes : Slice U8) :
     PanicFree (high.kem.DecapsulationKey.new (mlkem ps) bytes) := by
-  obtain ⟨hs, -, hv, -, -⟩ := portable_dispatch ps
-  obtain ⟨h1, h2⟩ := new_fips h hs h3 hmcdt ps hv bytes
+  obtain ⟨hs, -, -⟩ := portable_dispatch ps
+  obtain ⟨h1, h2⟩ := new_fips h hs h3 hmcdt ps bytes
   exact Classical.byContradiction fun hpf => hpf (.of_dspec (h2 fun hH => hpf (.of_spec (h1 hH))))
 
 /-- Decapsulating any ciphertext never panics, with a key that holds `D`: it
@@ -63,8 +62,8 @@ theorem mlkem_decapsulate_panic_free (h : Runs) (h3 : RunsSha3)
     (sk : MlKemApi.DecapsulationKey ps) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
     (c : MlKemPke.CtBytes ps) :
     PanicFree (high.kem.DecapsulationKey.decapsulate (inst ps) sk c) := by
-  obtain ⟨hs, hkc, -, -, -⟩ := portable_dispatch ps
-  have hd := decapsulate_fips h hs h3 hmcdt ps sk (fun _ _ => hkc) D hk c
+  obtain ⟨hs, -, -⟩ := portable_dispatch ps
+  have hd := decapsulate_fips h hs h3 hmcdt ps sk D hk c
   refine Classical.byContradiction fun hpf => hpf (.of_spec (hd.1 ?_))
   intro hn1 hn2
   by_contra hH

@@ -20,8 +20,12 @@ private abbrev X := Marker ps
 private theorem hP : IsSet ps (params ps) := params_set ps
 /-- `Mcdt::enter`, which sets Intel's MXCSR mitigation, returns. -/
 abbrev Mcdt := ∃ g, low.mcdt.Mcdt.enter = ok g
-theorem hkc : VgKeyPairChecks .ML_KEM_512 := keyPairProbe_of_ne (by decide)
-theorem hvc : VgEncapsChecks .ML_KEM_512 := encapsProbe_of_ne (by decide)
+-- BEGIN x86_64
+theorem hvgKey : VgKeyPairChecks .ML_KEM_512 := keyPairProbe_of_ne (by decide)
+theorem hvgRuns : VgEncapsChecks .ML_KEM_512 := encapsProbe_of_ne (by decide)
+abbrev hvgProbe := hvgRuns
+-- END x86_64
+-- aarch64: theorem hvgRuns : RunsMlKemVg (k .ML_KEM_512) := fun h => absurd h (by decide)
 
 private abbrev ekBytes : EkBytes ps := Array.repeat 800#usize 0#u8
 private abbrev ctBytes : CtBytes ps := Array.repeat 768#usize 0#u8
@@ -93,26 +97,29 @@ theorem simd (h : RunsSha3) : Simd := by
   tauto
 
 theorem fromSeed (h : Runs) (h3 : RunsSha3) (hm : Mcdt) : hypotheses_of% from_seed_fips :=
-  ⟨h, simd h3, h3, hm, ps, hkc, hvc, seed.to_slice, trivial⟩
+  ⟨h, simd h3, h3, hm, ps, hvgKey, hvgProbe, seed.to_slice, trivial⟩
 
 theorem generate (h : Runs) (h3 : RunsSha3) (hm : Mcdt) (hf : getrandom.Returns 64#usize) :
     hypotheses_of% generate_fips := by
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  exact ⟨h, simd h3, h3, hm, ps, hkc, hvc, r, out, getrandom.fill_length hr, hr, trivial⟩
+  exact ⟨h, simd h3, h3, hm, ps, hvgKey, hvgProbe, r, out, getrandom.fill_length hr, hr, trivial⟩
 
 theorem newKey (h : Runs) (h3 : RunsSha3) (hm : Mcdt) : hypotheses_of% new_fips :=
-  ⟨h, simd h3, h3, hm, ps, hvc, ekBytes.to_slice, trivial⟩
+  ⟨h, simd h3, h3, hm, ps, hvgProbe, ekBytes.to_slice, trivial⟩
+
+-- aarch64: theorem newEncapsKey (h : Runs) (h3 : RunsSha3) (hm : Mcdt) : hypotheses_of% encapsulation_key_new_fips :=
+-- aarch64:   ⟨h, simd h3, h3, hm, ps, hvgRuns, ekBytes.to_slice, trivial⟩
 
 theorem encapsulate (h : Runs) (h3 : RunsSha3) (hm : Mcdt) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% encapsulate_fips := by
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  exact ⟨h, simd h3, h3, hm, ps, hvc, ⟨ek⟩, E, has, r, out, getrandom.fill_length hr, hr, trivial⟩
+  exact ⟨h, simd h3, h3, hm, ps, hvgRuns, ⟨ek⟩, E, has, r, out, getrandom.fill_length hr, hr, trivial⟩
 
 theorem message (h : Runs) (h3 : RunsSha3) (hm : Mcdt) : hypotheses_of% message_encapsulate_fips :=
-  ⟨h, simd h3, h3, hm, ps, hvc, bytes32, ⟨ek⟩, E, has, trivial⟩
+  ⟨h, simd h3, h3, hm, ps, hvgRuns, bytes32, ⟨ek⟩, E, has, trivial⟩
 
 theorem decapsulate (h : Runs) (h3 : RunsSha3) (hm : Mcdt) : hypotheses_of% decapsulate_fips :=
-  ⟨h, simd h3, h3, hm, ps, sk, fun _ _ => hkc,
+  ⟨h, simd h3, h3, hm, ps, sk, fun _ _ => hvgKey,
     D, keyHolds, ctBytes, trivial⟩
 
 theorem ciphertextNew : hypotheses_of% ciphertext_new_spec := ⟨ps, ctBytes.to_slice, trivial⟩
@@ -120,7 +127,7 @@ theorem ciphertextNew : hypotheses_of% ciphertext_new_spec := ⟨ps, ctBytes.to_
 theorem encode : hypotheses_of% MlKemDecapKey.encode_spec := ⟨ps, X, params ps, hP, dk, trivial⟩
 
 theorem undecoded (h3 : RunsSha3) : hypotheses_of% decaps_undecoded_fips :=
-  ⟨simd h3, h3, ps, X, params ps, hP, vg_key_pair_checks ps hkc, dk, ek, rfl, rfl, ctBytes, trivial⟩
+  ⟨simd h3, h3, ps, X, params ps, hP, vg_key_pair_checks ps hvgKey, dk, ek, rfl, rfl, ctBytes, trivial⟩
 
 -- BEGIN x86_64
 theorem decrypt (hs : Simd) : hypotheses_of% kpke_decrypt_fips :=
@@ -130,7 +137,7 @@ theorem decoded (h : RunsSha3) : hypotheses_of% decoded_new_spec :=
   ⟨simd h, h, ps, X, params ps, hP, ekBytes, trivial⟩
 
 theorem parse (h : RunsSha3) : hypotheses_of% MlKemKem.parse_mitigated_fips :=
-  ⟨simd h, h, ps, hvc, X, params ps, hP, ekBytes, trivial⟩
+  ⟨simd h, h, ps, hvgRuns, X, params ps, hP, ekBytes, trivial⟩
 
 private abbrev dkBytesZero : DkBytes ps := Array.repeat 1632#usize 0#u8
 
@@ -144,13 +151,13 @@ theorem kpke (h : RunsSha3) : hypotheses_of% kpke_keygen_fips :=
   ⟨simd h, h, ps, X, params ps, hP, bytes32, trivial⟩
 
 theorem keygen (h : RunsSha3) : hypotheses_of% keygen_mitigated_fips :=
-  ⟨simd h, h, ps, X, params ps, hP, vg_key_pair_checks ps hkc, seed, trivial⟩
+  ⟨simd h, h, ps, X, params ps, hP, vg_key_pair_checks ps hvgKey, seed, trivial⟩
 
 theorem encap (h : RunsSha3) : hypotheses_of% encaps_mitigated_fips :=
-  ⟨simd h, h, ps, hvc, X, params ps, hP, ek, E, has, bytes32, trivial⟩
+  ⟨simd h, h, ps, hvgRuns, X, params ps, hP, ek, E, has, bytes32, trivial⟩
 
 theorem parsed (h : RunsSha3) : hypotheses_of% decaps_parsed_fips :=
-  ⟨simd h, h, ps, X, params ps, hP, dk, fun _ => vg_key_pair_checks ps hkc,
+  ⟨simd h, h, ps, X, params ps, hP, dk, fun _ => vg_key_pair_checks ps hvgKey,
     D, keyHolds.check, keyHolds.key, ctBytes, trivial⟩
 
 private theorem decodedZero (h : RunsSha3) : ∃ d : Decoded ps X, EkDecoded ps d E := by

@@ -128,7 +128,7 @@ theorem mlkemDecoded (h : RunsSha3) : hypotheses_of% decoded_new_spec :=
 
 theorem mlkemParse (h : RunsSha3) (hvg : RunsMlKemVg 3) :
     hypotheses_of% MlKemKem.parse_mitigated_fips :=
-  ⟨trivial, h, ps, XWingApi.vgEncapsChecks h hvg, X, params ps, hP, ekBytes, trivial⟩
+  ⟨trivial, h, ps, hvg, X, params ps, hP, ekBytes, trivial⟩
 
 theorem mlkemDecapLoad (h : RunsSha3) : hypotheses_of% from_bytes_mitigated_fips :=
   ⟨trivial, h, ps, X, params ps, hP, dkZero, trivial⟩
@@ -145,7 +145,7 @@ theorem mlkemKeygen (h : RunsSha3) : hypotheses_of% keygen_mitigated_fips :=
 theorem mlkemEncap (h : RunsSha3) (hvg : RunsMlKemVg 3) :
     hypotheses_of% encaps_mitigated_fips := by
   let ek : EncapKey ps X := ⟨ekBytes, bytes32, false, none⟩
-  exact ⟨trivial, h, ps, XWingApi.vgEncapsChecks h hvg, X, params ps, hP, ek, ekVec,
+  exact ⟨trivial, h, ps, hvg, X, params ps, hP, ek, ekVec,
     ⟨rfl, (fun he => by cases he), (fun _ hd => by cases hd)⟩, bytes32, trivial⟩
 
 private theorem decodedZero (h : RunsSha3) : ∃ d : Decoded ps X, EkDecoded ps d ekVec :=

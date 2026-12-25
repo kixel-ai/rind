@@ -238,8 +238,8 @@ compare's contracts (derived from generated axioms in `Rind/X86_64/CtEqual.lean`
 `ct_copy_spec`; and the
 entry points each `Params` method calls reach them: `decaps_mitigated_fips`,
 for a key that holds its decoded form, as every key rind's arithmetic makes
-does, and, on every CPU whose VG check returns (`VgEncapsChecks`), where x86_64's
-AVX2 check returns (`Simd`), `encaps_mitigated_fips` and `MlKemKem.parse_mitigated_fips`, which accepts a key exactly when FIPS
+does, and, where x86_64's AVX2 and VG checks return (`Simd` and
+`VgEncapsChecks`), `encaps_mitigated_fips` and `MlKemKem.parse_mitigated_fips`, which accepts a key exactly when FIPS
 203's encapsulation key check (`Encaps.KeyCheck`, section 7.2) does. Where
 VG's encapsulation runs, for ML-KEM-768 on every x86_64 CPU and on Apple's
 aarch64 cores, the two compose VG's contracts in
@@ -306,10 +306,10 @@ armv7, and portable, proves the API over them, for each set's impls
 `DecapsulationKey::from_seed`, `generate`, and `new` return a key that holds
 the decapsulation key it encodes (`KeyHolds`), and `decapsulate` is
 `ML-KEM.Decaps` on it (`decapsulate_fips`), where x86_64's AVX2 check returns, with AVX2 or without
-(`Simd`), on
-every CPU whose check for pyca/verified-garbage's key generation and
-decapsulation returns (`VgKeyPairChecks`), through VG's routines where they
-run. The API refuses invalid inputs before sampling. Whenever a matrix must
+(`Simd`), and
+its check for pyca/verified-garbage's key generation and decapsulation returns
+(`VgKeyPairChecks`), through VG's routines where they run. No other target has
+those routines or this premise. The API refuses invalid inputs before sampling. Whenever a matrix must
 be sampled, including for decapsulation with no decoded form, it returns
 FIPS 203's result exactly when every `SampleNTT` finishes and diverges without
 failing or panicking otherwise. The public key a generated key holds
@@ -317,8 +317,10 @@ keeps its bytes and hash, and its decoded form only where VG's encapsulation
 does not run: `DecapKey::encapsulation_key` drops it where VG encapsulates,
 and decapsulation reads only the key's own. `EncapsulationKey::new`,
 `encapsulate`, and `Message::encapsulate` are the encapsulation key check and
-`ML-KEM.Encaps` on every CPU whose VG check returns (`VgEncapsChecks`), for
-each parameter set; a key VG's check parsed holds neither its hash nor its
+`ML-KEM.Encaps` for each parameter set, where x86_64's VG check returns
+(`VgEncapsChecks`). aarch64 selects VG with SHA-3's own probe, for which
+`RunsSha3` answers, so there they take only VG's contracts (`RunsMlKemVg`,
+which `runsMlKemVg` proves). A key VG's check parsed holds neither its hash nor its
 decoded form (`EkHas`).
 
 `Rind/MlKemCoding.lean` states what they need of the spec, with no Rust:

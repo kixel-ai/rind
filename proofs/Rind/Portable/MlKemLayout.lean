@@ -23,26 +23,18 @@ open low.generic.mlkem (MlkemPoly MlkemMulCache)
 /-- The portable routines have no CPU requirements. -/
 def Simd : Prop := True
 
-/-- pyca/verified-garbage's routines never run on the portable backend, so
-nothing is asked of the CPU. -/
-def KeyPairProbe (_ : ℕ) : Prop := True
-
-@[inherit_doc KeyPairProbe]
-def EncapsProbe (_ : ℕ) : Prop := True
-
 /-- pyca/verified-garbage's encapsulation does not run at any rank. -/
 def NoEncaps (_ : ℕ) : Prop := True
 
-theorem keyPair_check (_ : KeyPairProbe 3) : ∃ o, low.generic.mlkem768_vg.KeyPair.check = ok o := ⟨none, rfl⟩
+/-- pyca/verified-garbage's routines never run on the portable backend, so
+nothing is asked of the CPU. -/
+theorem keyPair_check : ∃ o, low.generic.mlkem768_vg.KeyPair.check = ok o := ⟨none, rfl⟩
 
-theorem encaps_check (_ : EncapsProbe 3) : ∃ o, low.generic.mlkem768_vg.Encaps.check = ok o := ⟨none, rfl⟩
+@[inherit_doc keyPair_check]
+theorem encaps_check : ∃ o, low.generic.mlkem768_vg.Encaps.check = ok o := ⟨none, rfl⟩
 
 theorem noEncaps_iff : NoEncaps 3 ↔ low.generic.mlkem768_vg.Encaps.check = ok none :=
   ⟨fun _ => rfl, fun _ => trivial⟩
-
-theorem keyPairProbe_of_ne {k : ℕ} (_ : k ≠ 3) : KeyPairProbe k := trivial
-
-theorem encapsProbe_of_ne {k : ℕ} (_ : k ≠ 3) : EncapsProbe k := trivial
 
 theorem noEncaps_of_ne {k : ℕ} (_ : k ≠ 3) : NoEncaps k := trivial
 

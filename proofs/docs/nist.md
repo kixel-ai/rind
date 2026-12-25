@@ -352,7 +352,8 @@ proves for any points. The theorems assume the same system and
 entry checks as P-256, and the cache invariants for public key encodings
 and the four slices. `drbg_sha512` proves the nonces' `Drbg` from SHA-512's
 own checks on aarch64 and armv7. On x86_64 it takes `RunsHmac512`, as P-384's
-does, so `p521_ecdsa_sign` still assumes `Drbg` there.
+does, and so does `p521_ecdsa_sign`: VG keys SHA-512's HMAC there on CPUs with
+AVX-512 FP16, and `Rind/X86_64/VgHmacAudit.lean`'s `hmacVg` proves that run.
 Loading and cloning preserve the latter, as `Rind/ReuseCache.lean` proves of
 the translated cache.
 

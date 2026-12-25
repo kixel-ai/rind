@@ -35,17 +35,9 @@ def RunsMlKemVg (k : ℕ) : Prop := k = 3 → MlKem768Vg
 
 namespace MlKemLayout
 
-/-- What rind asks of pyca/verified-garbage's encapsulation, for a rank-3 matrix alone: its CPU probe, the SHA3
-instructions' own on Apple's cores, answers, and its routines do what FIPS 203 says. -/
-def EncapsProbe (k : ℕ) : Prop :=
-  (k = 3 → ∃ o, low.aarch64.cpu.HaveSha3.check_fast = ok o) ∧ RunsMlKemVg k
-
-theorem encaps_check (h : EncapsProbe 3) : ∃ o, low.aarch64.mlkem768_vg.Encaps.check = ok o :=
-  encaps_check_eq ▸ h.1 rfl
-
-theorem encaps_runs (h : EncapsProbe 3) : MlKem768Vg := h.2 rfl
-
-theorem encapsProbe_of_ne {k : ℕ} (h : k ≠ 3) : EncapsProbe k := ⟨fun h3 => absurd h3 h, fun h3 => absurd h3 h⟩
+/-- VG's probe for its encapsulation is SHA-3's own on Apple's cores, so SHA-3's premise answers for it. -/
+theorem encaps_check (h : ∃ t, low.aarch64.cpu.HaveSha3.check_fast = ok t) :
+    ∃ o, low.aarch64.mlkem768_vg.Encaps.check = ok o := encaps_check_eq ▸ h
 
 end MlKemLayout
 end rind.aarch64

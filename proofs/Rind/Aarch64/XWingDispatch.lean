@@ -13,11 +13,4 @@ theorem vgKeyPairNone : mid.mlkem.vg_key_pair (params .ML_KEM_768) = ok none := 
   simp only [(params_set _).K, bind_ok]
   rfl
 
-theorem vgKeyPairChecks : MlKemApi.VgKeyPairChecks .ML_KEM_768 := trivial
-
-/-- VG checks the modulus and encapsulates where Keccak-f runs on the SHA3
-instructions, on Apple's cores, so SHA-3's own checks answer for the CPU. -/
-theorem vgEncapsChecks (h3 : RunsSha3) (hvg : RunsMlKemVg 3) : MlKemKem.VgEncapsChecks .ML_KEM_768 :=
-  ⟨fun _ => h3.2.2.1, hvg⟩
-
 end rind.aarch64.XWingApi
