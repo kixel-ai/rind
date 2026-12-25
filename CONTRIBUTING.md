@@ -229,7 +229,9 @@ and `admin/bench-report` refuse a ✓ without them.
 - **What needs one:** every declaration that a ✓ theorem's statement, or an axiom
   its proof uses, rests on. Exempt are the libraries Lake pins, SymCrypt's
   vendored specs, pinned by file digest, and Aeneas's translations, which are the
-  code being proven.
+  code being proven. So is an `opaque` stand-in for a function or type they leave
+  out, while it claims nothing: the replay must find that Aeneas, in the same run,
+  gives it exactly that type, with no definition of rind's in it or in its value.
 - **What it covers:** a SHA-256 of the declaration and all it leads to, such as a
   helper's body, an inductive type's constructors, or, for an upstream theorem's
   axiom, its manifest entry or quote and the Rust and assembly it speaks for.

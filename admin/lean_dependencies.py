@@ -1,13 +1,16 @@
 """Classify what each pinned theorem rests on, from the kernel replay's dependency graph."""
 
 from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
 import functools
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 from lean_axioms import STANDARD, load_allowed
@@ -156,6 +159,12 @@ def trusted_declaration(module, name, kind, reviewed_modules, reviewed_axioms):
     raise ValueError(f"unknown declaration kind {kind}")
 
 
+# What starts the namespace that `declare_templates` gives each of Aeneas's
+# templates, inside its translation's own. No name of rind's holds a space.
+TEMPLATE = "aeneas "
+# The file of a replay's graphs that holds what those templates declare.
+TEMPLATES = "templates.declarations"
+
 # Where each kind of node `addNodes` in admin/kernel-replay.lean writes holds
 # the index of another, after its tag.
 NODE_CHILDREN = {"a": (0, 1), "l": (0, 1), "p": (0, 1), "t": (0, 1, 2), "j": (2,)}
@@ -202,7 +211,7 @@ class Graph:
     """
 
     def __init__(self, rows, reviewed_modules, reviewed_axioms, contents=(),
-                 reviews=HUMAN_REVIEWED_FOUNDATIONS, sources=ROOT / "proofs"):
+                 reviews=HUMAN_REVIEWED_FOUNDATIONS, sources=ROOT / "proofs", templates=()):
         self.reviewed_modules = reviewed_modules
         self.reviewed_axioms = reviewed_axioms
         self.reviews = reviews
@@ -216,7 +225,7 @@ class Graph:
             own = [first, last] if lines and not maker else None
             self.contents[tuple(parts)] = (tuple(owner), own, [tuple(n) for n in beside], content)
             self.shown[tuple(parts)] = lines and [first, last]
-        self.closures, self.meanings, self.records = {}, {}, {}
+        self.closures, self.contained, self.records, self.stand_ins = {}, {}, {}, {}
         self.declarations = defaultdict(list)
         # What each pinned theorem's statement assumes and concludes.
         self.statements = {}
@@ -234,6 +243,15 @@ class Graph:
                 for dep in (*types, *bodies):
                     if dep not in self.declarations:
                         raise ValueError(f"missing dependency {dep}")
+        # Aeneas's own declarations of what it leaves to rind, by the
+        # declaration of rind's that `declare_templates` finds each stands for.
+        self.templates = defaultdict(list)
+        for owner, parts, read, *content in templates:
+            if (name := tuple(parts)) in self.contents or name in self.declarations:
+                raise ValueError(f"{format_name(name)} is a name for Aeneas's templates alone")
+            self.contents[name] = (tuple(owner), None, [], content)
+            if read:
+                self.templates[tuple(read)].append(name)
 
     def blockers(self, name, stated):
         """The unaudited modules or listed entries this declaration itself belongs to."""
@@ -305,15 +323,16 @@ class Graph:
         _, lines, _, (kind, _) = self.contents[name]
         return kind == "definition" and lines is None
 
-    def meaning(self, name, target):
-        """A digest of what one declaration says, the same for every target's
-        copy, where `target` is the one whose copy is read. Lean names the side
-        proofs and the matchers it makes by number, after whichever declaration
-        needed each first, so neither counts by name. A proof counts by what it
-        states, since the kernel takes any proof of a statement for any other,
-        and a matcher by all it is."""
-        if (name, target) not in self.meanings:
-            kind, (levels, facts, nodes, terms) = self.contents[name][3]
+    def content(self, name, target):
+        """What one declaration's type and then its value say, as digests after
+        its universes, the same for every target's copy, where `target` is the
+        one whose copy is read. Lean names the side proofs and the matchers it
+        makes by number, after whichever declaration needed each first, so
+        neither counts by name. A proof counts by what it states, since the
+        kernel takes any proof of a statement for any other, and a matcher by
+        all it is."""
+        if (name, target) not in self.contained:
+            _, (levels, facts, nodes, terms) = self.contents[name][3]
             digests = []
             for tag, *parts in nodes:
                 if tag == "c" and (self.is_proof(made := tuple(parts[0])) or self.is_matcher(made)):
@@ -321,8 +340,51 @@ class Graph:
                 for i in NODE_CHILDREN.get(tag, ()):
                     parts[i] = digests[parts[i]]
                 digests.append(checksum(shared([tag, *parts], target)))
-            self.meanings[name, target] = checksum([kind, shared([levels, facts], target), [digests[t] for t in terms]])
-        return self.meanings[name, target]
+            self.contained[name, target] = shared([levels, facts], target), [digests[t] for t in terms]
+        return self.contained[name, target]
+
+    def meaning(self, name, target):
+        """A digest of what one declaration says, as `content` reads it."""
+        return checksum([self.contents[name][3][0], *self.content(name, target)])
+
+    def stand_in(self, name):
+        """Whether `name` is an `opaque` that says only that some value has its
+        type, and that type is the one Aeneas gives what it stands for: no
+        proof can assume more of it, so it needs no signature. Fails where no
+        template of this run's own translations declares it, where any that does
+        gives another type, where its type reaches a definition of rind's, and
+        where its value names one, or a proof, that its type does not."""
+        if name not in self.stand_ins:
+            declared = self.declarations[name]
+            _, _, types, bodies = declared[0]
+            self.stand_ins[name] = (
+                len(declared) == 1 and name in self.contents and self.contents[name][3][0] == "opaque"
+                and bool(self.templates[name])
+                and all(self.typed(t) == self.typed(name) for t in self.templates[name])
+                and all(owner[0] in UPSTREAM and kind == "definition" for n in bodies for owner, kind, _, _ in self.declarations[n])
+                and self.generated(types)
+            )
+        return self.stand_ins[name]
+
+    def typed(self, name):
+        """A declaration's universes and a digest of its type."""
+        universes, (type_, *_) = self.content(name, None)
+        return universes, type_
+
+    def generated(self, names):
+        """Whether all that `names` rest on is a pinned library's, Aeneas's
+        translation, or a stand-in for what that leaves out."""
+        seen, todo = set(names), list(names)
+        while todo:
+            for owner, kind, types, bodies in self.declarations[name := todo.pop()]:
+                if owner[0] in UPSTREAM:
+                    continue
+                if not (translated(owner) or kind == "theorem" or self.stand_in(name)):
+                    return False
+                deps = {*types, *(bodies if kind == "definition" else ())} - seen
+                seen |= deps
+                todo.extend(deps)
+        return True
 
     def unit(self, name):
         """The declaration a reader sees `name` in: the one whose source also
@@ -375,7 +437,9 @@ class Graph:
                 "source": source,
                 **({"rust": rust} if rust else {}),
             }
-            if refused := sorted({f"{format_name(self.contents[n][0])}: {why}" for n in closure if (why := self.unsignable(n))}):
+            if self.stand_in(name):
+                record["stand_in"] = True
+            elif refused := sorted({f"{format_name(self.contents[n][0])}: {why}" for n in closure if (why := self.unsignable(n))}):
                 record["refused"] = refused[0]
             elif not record["source"]:
                 record["refused"] = "a declaration with no source to read"
@@ -388,7 +452,9 @@ class Graph:
         statement or theirs rests on. The kernel's own axioms, `bv_decide`'s
         certificates, which cake_lpr rechecks, toolchain libraries, vendored
         upstream specs and translated Rust need none. Nor does a matcher that
-        another record's digest holds, whose own text shows the `match`."""
+        another record's digest holds, whose own text shows the `match`. A
+        `stand_in` is listed only so that an edit to it shows before the next
+        replay."""
         found, matchers, seen, todo = set(), set(), set(), [self.start(root)]
         while todo:
             name, stated = node = todo.pop()
@@ -637,11 +703,60 @@ def described(entries, reviews=HUMAN_REVIEWED_FOUNDATIONS):
 
 def replay_groups(directory, reviewed_modules, reviewed_axioms, reviews=HUMAN_REVIEWED_FOUNDATIONS, sources=ROOT / "proofs"):
     """Yield each replay group's graph. Groups reuse names, so never mix them."""
+    def rows(path):
+        return map(json.loads, path.read_text().splitlines() if path.exists() else [])
+
     for path in sorted(Path(directory).glob("*.jsonl")):
-        contents = path.with_suffix(".declarations")
-        rows = contents.read_text().splitlines() if contents.exists() else []
         with path.open() as stream:
-            yield Graph(map(json.loads, stream), reviewed_modules, reviewed_axioms, map(json.loads, rows), reviews, sources)
+            yield Graph(map(json.loads, stream), reviewed_modules, reviewed_axioms, rows(path.with_suffix(".declarations")),
+                        reviews, sources, rows(Path(directory) / TEMPLATES))
+
+
+def declare_templates(directory, translations, sources=ROOT / "proofs", env=os.environ):
+    """Write what Aeneas itself declares in place of each type and function
+    that `translations`, the directories it wrote in this run, leave to rind's
+    `*External.lean`, for `Graph.stand_in`: its `*External_Template.lean`, which
+    nothing imports, each compiled where its translation reads those names.
+    Each declaration goes with the one of rind's, in any of the replay's graphs
+    in `directory`, that its translation finds by that name: the first in its
+    namespace or one above."""
+    templates = [(t, sources / t.parent.relative_to(d) / "Types.lean")
+                 for d in sorted({Path(d) for d in translations}) for t in sorted(d.rglob("*External_Template.lean"))]
+    with tempfile.TemporaryDirectory() as built:
+        env = {**env, "LEAN_PATH": os.pathsep.join(filter(None, (built, env.get("LEAN_PATH"))))}
+
+        def declare(at):
+            template, types = templates[at]
+            header, *declarations = re.split(r"(?m)^(?=/-- \[)", template.read_text())
+            scope, opened = re.search(r"(?m)^namespace (\S+)\n(open .*\n)?", types.read_text()).groups()
+            # The types' template imports nothing that declares a sibling's namespace.
+            if "FunsExternal" not in template.name:
+                opened = None
+            # One that names what only a hand-written module declares keeps an
+            # error in its type, which then matches none.
+            text = "#guard_msgs (drop all) in\n".join([f"{header}namespace {scope}.«{TEMPLATE}{at}»\n{opened or ''}", *declarations])
+            source = Path(built) / f"Template{at}.lean"
+            source.write_text(text)
+            subprocess.run(["lean", f"--root={built}", "-o", source.with_suffix(".olean"), source], cwd=sources, env=env, check=True)
+            return len(re.findall(r"(?m)^axiom\b", text))
+
+        with ThreadPoolExecutor(min(8, os.cpu_count())) as pool:
+            declared = sum(pool.map(declare, range(len(templates))))
+        out = Path(built) / TEMPLATES
+        subprocess.run(["lean", "--run", ROOT / "admin/kernel-replay.lean", f"--describe-only={out}",
+                        *(f"Template{at}" for at in range(len(templates)))], cwd=sources, env=env, check=True)
+        rows = [json.loads(row) for row in out.read_text().splitlines()]
+    ours = {tuple(json.loads(row)[1]) for path in Path(directory).glob("*.jsonl") for row in path.open()}
+
+    def read(name):
+        at = next(i for i, part in enumerate(name) if str(part).startswith(TEMPLATE))
+        return next((n for i in range(at, -1, -1) if (n := (*name[:i], *name[at + 1:])) in ours), None)
+
+    if (found := sum(kind == "axiom" for *_, kind, _ in rows)) != declared:
+        raise ValueError(f"read {found} of the {declared} declarations in Aeneas's templates")
+    (Path(directory) / TEMPLATES).write_text("".join(
+        json.dumps([owner, name, read(name) if kind == "axiom" else None, kind, content]) + "\n"
+        for owner, name, _, _, kind, content in rows))
 
 
 def add_records(found, records):
@@ -1162,9 +1277,9 @@ def valid_evidence(e):
 def valid_record(r):
     """Whether a foundation's record has the shape `Graph.record` writes."""
     return (
-        isinstance(r, dict) and r.keys() - {"original", "refused", "rust"} == {"axiom", "lines", "sha256", "source"}
+        isinstance(r, dict) and r.keys() - {"original", "refused", "rust", "stand_in"} == {"axiom", "lines", "sha256", "source"}
         and isinstance(r["axiom"], bool) and type(r["lines"]) is int and isinstance(r["source"], str)
-        and isinstance(r.get("refused", ""), str)
+        and isinstance(r.get("refused", ""), str) and r.get("stand_in", True) is True
         and all(isinstance(d, str) and re.fullmatch(r"[0-9a-f]{64}", d) for d in (r["sha256"], r.get("rust", "0" * 64), r.get("original", "0" * 64)))
     )
 
@@ -1249,7 +1364,8 @@ def changes_to(old, new):
         for r in named(e["assumes"]):
             within = f", within {', '.join(r['within'])}" if "within" in r else ""
             lines.add(f"assumes {r['assumption']}, proven by {', '.join(r['by']) or 'nothing'}{within}")
-        return lines | {f"foundations {k} {r['sha256']}" for k, r in e.get("foundations", {}).items()}
+        return lines | {f"foundations {k} {r['sha256']}{', a stand-in' if 'stand_in' in r else ''}"
+                        for k, r in e.get("foundations", {}).items()}
 
     lost, gained = facts(old) - facts(new), facts(new) - facts(old)
     fields = [f for f in ("assumes", "foundations") if old.get(f) != new.get(f)]
@@ -1366,6 +1482,11 @@ if __name__ == "__main__":
         print(*sorted(described(entries)), sep="\n")
         sys.exit()
     argv = sys.argv[1:]
+    if argv and argv[0] == "--templates":
+        if len(argv) != 2:
+            sys.exit("--templates requires a dependencies directory")
+        declare_templates(argv[1], [ROOT / line for line in (ROOT / ".tmp/prove/aeneas-wrote").read_text().splitlines()])
+        sys.exit()
     if argv and argv[0] == "--foundations":
         # What to sign for some theorems, by default each a ✓ rests on.
         if len(argv) < 2:
@@ -1385,7 +1506,7 @@ if __name__ == "__main__":
         else:
             for key in sorted(records):
                 r = records[key]
-                print(f"{r['sha256']} {r['lines']:4} {key} {missing.get(key, 'is signed')}")
+                print(f"{r['sha256']} {r['lines']:4} {key} {missing.get(key, 'needs none' if 'stand_in' in r else 'is signed')}")
             print(f"{len(missing)} of {len(records)} foundations unsigned", file=sys.stderr)
         sys.exit()
     if argv and argv[0] == "--reach":
