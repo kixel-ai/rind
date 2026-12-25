@@ -156,6 +156,7 @@ cfg_if::cfg_if! {
             target_arch = "riscv64",
             target_arch = "loongarch64",
             target_arch = "s390x",
+            target_arch = "xtensa",
             rind_asm_powerpc,
         )
     ))] {
@@ -164,7 +165,7 @@ cfg_if::cfg_if! {
             asm_sub_register,
             reason = "the operand appears only in a comment, so no register width is printed"
         )]
-        fn opaque_u32(mut v: u32) -> u32 {
+        pub(crate) fn opaque_u32(mut v: u32) -> u32 {
             // SAFETY: the assembly is empty, so it reads, writes, and
             // clobbers nothing but returns `v` in the register it took it in.
             unsafe {
@@ -193,7 +194,7 @@ cfg_if::cfg_if! {
         // WebAssembly's inline assembly is unstable, as PowerPC's is before
         // Rust 1.95 (build.rs), and neither Miri nor Kani runs any.
         #[inline(always)]
-        fn opaque_u32(v: u32) -> u32 {
+        pub(crate) fn opaque_u32(v: u32) -> u32 {
             core::hint::black_box(v)
         }
 
