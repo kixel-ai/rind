@@ -5,8 +5,9 @@ public import Rind.X86_64.Kraken.Link
 # A machine and a site for an entry state
 
 Every premise of a bound routine can be met at once. `machine_exists` builds
-the Kraken machine a model state describes, and `Site.beside` links a text
-and the functions it calls one after another, from the one symbol they name.
+the Kraken machine a model state describes, `lay` a program of given
+directives, and `Site.beside` links a text and the functions it calls one
+after another, from the one symbol they name.
 -/
 
 @[expose] public section
@@ -77,37 +78,6 @@ theorem machine_exists (s : State) (fits : ∀ r ∈ s.vg.rd ++ reach s, r.base.
   exact ⟨machine s.vg (image s.vg.mem as),
     { machine_related s.vg _ with bytes := image_bytes _ _, regions := mapped.regions }, mapped⟩
 
-/-- Whether a text names no symbol but `name`, no further than a gigabyte
-into it, and reads no static. -/
-def Text.names (T : Text) (name : String) : Bool := T.all fun
-  | .instr i _ => match symbol i, i with
-    | some m, _ => m.name == name && decide (m.disp.natAbs < 2 ^ 30)
-    | none, .rip .. => false
-    | none, _ => true
-  | _ => true
-
-theorem Text.offset_le (T : Text) (n : Nat) : T.offset n ≤ T.offset T.length := by
-  unfold Text.offset
-  rw [List.take_length]
-  conv => rhs; rw [← List.take_append_drop n T, List.map_append, List.sum_append]
-  exact Nat.le_add_right _ _
-
-theorem beside {a : VG.Addr} {disp : Int} {off : Nat} (hd : disp.natAbs < 2 ^ 30) (ho : off < 2 ^ 30) :
-    (a + BitVec.ofInt 64 disp - (Int64.ofBitVec a + Int64.ofNat off).toBitVec).toInt = disp - off := by
-  rw [Int64.toBitVec_add, Int64.toBitVec_ofBitVec, Int64.toBitVec_ofNat',
-    show a + BitVec.ofInt 64 disp - (a + BitVec.ofNat 64 off) = BitVec.ofInt 64 (disp - off) by
-      rw [Int.sub_eq_add_neg, BitVec.ofInt_add, BitVec.ofInt_neg, BitVec.ofInt_natCast]
-      bv_omega,
-    BitVec.toInt_ofInt]
-  exact Int.bmod_eq_of_le (by omega) (by omega)
-
-theorem symbol_alignment {i : Instr} {m : SymOp} (h : symbol i = some m) : alignment i = 1 := by
-  unfold alignment
-  split
-  · exact nomatch (show none = some m from h)
-  · exact nomatch (show none = some m from h)
-  · rfl
-
 def Text.labels (T : Text) : List String := T.filterMap fun
   | .label n => some n
   | _ => none
@@ -115,15 +85,7 @@ def Text.labels (T : Text) : List String := T.filterMap fun
 /-- The bytes a text and its return take, one after another. -/
 def Text.span (T : Text) : Nat := T.offset T.length + 1
 
-/-- The directives of texts laid one after another from `start`, each before
-its return, and the bytes each takes. -/
-def laid (L : Linkage) : Int64 → List Text → List (Directive × Nat)
-  | _, [] => []
-  | start, T :: Ts => (T.mapIdx fun n p => (p.directive L T start n, p.size)) ++
-      (.instr (.regular .W64 .W64 .ret), 1) :: laid L (start + .ofNat T.span) Ts
-
-/-- Where the text `i` of them starts, from the first. -/
-def before (Ts : List Text) (i : Nat) : Nat := ((Ts.take i).map Text.span).sum
+/-! ## A program of given directives -/
 
 /-- A directive takes the bytes Kraken gives it. -/
 def Fits (d : Directive × Nat) : Prop := match d.1 with
@@ -132,250 +94,191 @@ def Fits (d : Directive × Nat) : Prop := match d.1 with
   | .byteArray a => a.size = d.2
   | .word n _ => n = d.2
 
-theorem directive_fits (L : Linkage) (T : Text) (start : Int64) (n : Nat) (p : Piece) :
-    Fits (p.directive L T start n, p.size) := by
-  have datum (size : Nat) : (Array.replicate (max 1 size) (0xCC : UInt8)).size = max 1 size :=
-    Array.size_replicate
-  have some_ (size : Nat) : 0 < max 1 size := by omega
-  cases p <;> simp only [Piece.directive]
-  case instr i size => cases form (T.disp L start n i) i <;> first | exact datum size | exact some_ size
-  case jcc c to size => cases cc c <;> first | exact datum size | exact some_ size
-  case label => rfl
-  all_goals exact some_ _
+instance : DecidablePred Fits := fun d => by unfold Fits; split <;> infer_instance
 
-theorem laid_fits (L : Linkage) (Ts : List Text) (start : Int64) : ∀ d ∈ laid L start Ts, Fits d := by
-  induction Ts generalizing start with
-  | nil => exact fun _ h => nomatch h
-  | cons T Ts ih =>
-    intro d h
-    rcases List.mem_append.mp h with h | h
-    · obtain ⟨n, _, rfl⟩ := List.mem_mapIdx.mp h; exact directive_fits ..
-    · rcases List.mem_cons.mp h with rfl | h
-      · exact Nat.one_pos
-      · exact ih _ d h
-
-theorem laid_labels (L : Linkage) (Ts : List Text) (start : Int64) :
-    Kraken.Program.labels ((laid L start Ts).map Prod.fst) = Ts.flatMap Text.labels := by
-  have one (T' T : Text) (start : Int64) (n : Nat) :
-      Kraken.Program.labels ((T'.mapIdx fun i p => (p.directive L T start (i + n), p.size)).map Prod.fst) =
-        Text.labels T' := by
-    induction T' generalizing n with
-    | nil => rfl
-    | cons p T' ih =>
-      have ih := ih (n + 1)
-      simp only [Kraken.Program.labels, Text.labels, List.mapIdx_cons, List.map_cons, List.filterMap_cons,
-        Nat.zero_add, Nat.add_assoc, Nat.add_comm 1 n] at ih ⊢
-      rw [ih]
-      cases p <;> simp only [Piece.directive]
-      case instr i _ => cases form (T.disp L start n i) i <;> rfl
-      case jcc c _ _ => cases cc c <;> rfl
-  induction Ts generalizing start with
-  | nil => rfl
-  | cons T Ts ih =>
-    rw [List.flatMap_cons, ← ih (start + .ofNat T.span), ← one T T start 0]
-    simp only [laid, List.map_append, List.map_cons, Kraken.Program.labels, List.filterMap_append,
-      List.filterMap_cons, Nat.add_zero]
-
-theorem laid_size (L : Linkage) (Ts : List Text) (start : Int64) :
-    ((laid L start Ts).map Prod.snd).sum = (Ts.map Text.span).sum := by
-  induction Ts generalizing start with
-  | nil => rfl
-  | cons T Ts ih =>
-    have own : ((T.mapIdx fun n p => (p.directive L T start n, p.size)).map Prod.snd) = T.map Piece.size := by
-      apply List.ext_getElem? ; intro i
-      simp only [List.getElem?_map, List.getElem?_mapIdx, Option.map_map]; rfl
-    simp only [laid, List.map_append, List.sum_append, own, List.map_cons, List.sum_cons, ih, Text.span,
-      Text.offset, List.take_length]
-    omega
-
-/-- The directives before the text `i` of them. -/
-def index (Ts : List Text) (i : Nat) : Nat := ((Ts.take i).map (·.length + 1)).sum
-
-/-- Texts laid one after another are each where `before` says. -/
-theorem laid_sits {L : Linkage} {prog : Program} [Kraken.WellFormedLayout prog] :
-    ∀ (Ts : List Text) (k : Nat) {start : Int64} (_ : (span prog k).lower = start)
-      (_ : ∀ n d, (laid L start Ts)[n]? = some d → prog[k + n]? = some d.1 ∧ Kraken.Layout.size (p := prog) (k + n) = d.2)
-      (_ : ∀ i T, Ts[i]? = some T → Linkable L T (start + .ofNat (before Ts i))),
-      ∀ i T, Ts[i]? = some T → Whole L T prog (k + index Ts i) ∧
-        (span prog (k + index Ts i)).lower = start + .ofNat (before Ts i)
-  | [], _, _, _, _, _, _, _, h => nomatch h
-  | T :: Ts, k, start, at_, here, linkable, i, T', h => by
-    have zero : start + Int64.ofNat (before (T :: Ts) 0) = start := by simp [before]
-    have own {n} {p : Piece} (h : T[n]? = some p) : (laid L start (T :: Ts))[n]? = some (p.directive L T start n, p.size) := by
-      have lt := (List.getElem?_eq_some_iff.mp h).1
-      rw [laid, List.getElem?_append_left (by simpa using lt), List.getElem?_mapIdx, h]; rfl
-    have ret : (laid L start (T :: Ts))[T.length]? = some (.instr (.regular .W64 .W64 .ret), 1) := by
-      rw [laid, List.getElem?_append_right (by simp)]; simp
-    have S : Sits L T prog k := {
-      here := fun h => at_.symm ▸ (here _ _ (own h)).1
-      size := fun h => (here _ _ (own h)).2
-      linkable := by rw [at_, ← zero]; exact linkable 0 T rfl }
-    cases i with
-    | zero => cases h; exact ⟨⟨S, (here _ _ ret).1⟩, by rw [zero]; exact at_⟩
-    | succ i =>
-      have next : (span prog (k + (T.length + 1))).lower = start + .ofNat T.span := by
-        have step : prog.toExecutable.program[k + T.length]? =
-            some ⟨.instr (.regular .W64 .W64 .ret), Kraken.Layout.size (p := prog) (k + T.length)⟩ := by
-          simp only [Kraken.Layout.apply, List.getElem?_mapIdx, (here _ _ ret).1, Option.map_some]
-        have end_ := S.lower (Nat.le_refl _)
-        simp only [span] at end_ at_ ⊢
-        rw [← Nat.add_assoc, Kraken.Executable.addrOf_succ _ step, end_, (here _ _ ret).2]
-        simp only [Sits.pc, Text.pc, span, at_, Text.span]
-        rw [Int64.ofNat_add, Int64.add_assoc]
-      have moved (j) : start + Int64.ofNat (before (T :: Ts) (j + 1)) = start + .ofNat T.span + .ofNat (before Ts j) := by
-        rw [Int64.add_assoc, ← Int64.ofNat_add]; simp [before]
-      rw [moved, show k + index (T :: Ts) (i + 1) = k + (T.length + 1) + index Ts i by simp [index, Nat.add_assoc]]
-      refine laid_sits Ts (k + (T.length + 1)) next (fun n d h => ?_) (fun i T h => moved i ▸ linkable (i + 1) T h) i T' h
-      have := here (T.length + 1 + n) d (by
-        rw [laid, List.getElem?_append_right (by simp; omega)]
-        simp only [List.length_mapIdx, show T.length + 1 + n - T.length = n + 1 by omega, List.getElem?_cons_succ]
-        exact h)
-      rwa [← Nat.add_assoc] at this
-
-theorem before_le {Ts : List Text} {i : Nat} {T : Text} (h : Ts[i]? = some T) :
-    before Ts i + T.span ≤ (Ts.map Text.span).sum := by
-  obtain ⟨lt, rfl⟩ := List.getElem?_eq_some_iff.mp h
-  have split : (Ts.map Text.span).sum = before Ts i + ((Ts.drop i).map Text.span).sum := by
-    rw [before, ← List.sum_append, ← List.map_append, List.take_append_drop]
-  rw [split, List.drop_eq_getElem_cons lt, List.map_cons, List.sum_cons]
-  omega
-
-/-- A text that `names` one symbol links anywhere within a gigabyte of it. -/
-theorem Text.names_linkable {T : Text} {name : String} (ok : T.names name = true) {L : Linkage} {o : Nat}
-    (small : o + T.span ≤ 2 ^ 30) : Linkable L T (.ofBitVec (L.addr name) + .ofNat o) where
-  near {n i size} here a ha := by
-    have fits := List.all_eq_true.mp ok _ (List.mem_of_getElem? here)
-    have off := T.offset_le (n + 1)
-    simp only at fits
-    unfold target at ha
-    split at ha <;> rename_i sym
-    · rw [sym] at fits
-      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at fits
-      cases ha
-      rw [fits.1, Text.pc, Int64.add_assoc, ← Int64.ofNat_add]
-      unfold Text.span at small
-      have far := Ground.beside (a := L.addr name) fits.2 (off := o + T.offset (n + 1)) (by omega)
-      omega
-    · rw [sym] at fits; cases fits
-    · cases ha
-  aligned {i size} here a ha := by
-    have fits := List.all_eq_true.mp ok _ here
-    simp only at fits
-    cases sym : symbol i with
-    | some m => rw [symbol_alignment sym, Nat.mod_one]
-    | none =>
-      rw [sym] at fits
-      unfold target at ha
-      rw [sym] at ha
-      split at ha <;> first | cases fits | cases ha
-      rename_i h; cases h
-
-/-- Whether a text and the functions it calls link one after another beside
-the one symbol they name: they take less than a gigabyte, read no static and
-share no label, and no two names are the same. -/
-def Text.links (T : Text) (N : Needs) (lib : Library) : Bool :=
-  let Ts := T :: lib.map Prod.snd
-  decide ((Ts.map Text.span).sum < 2 ^ 30) && Ts.all (·.names (N.symbols.headD "")) &&
-    decide (Ts.flatMap Text.labels).Nodup && decide (lib.map Prod.fst).Nodup &&
-    lib.all fun f => !("" :: N.symbols).contains f.1
-
-/-- The program that holds just those texts, from `start`. -/
-def lay (L : Linkage) (start : Int64) (Ts : List Text) : Program := (laid L start Ts).map Prod.fst
+/-- The program that holds just these directives, each beside the bytes it takes. -/
+abbrev lay (ds : List (Directive × Nat)) : Program := ds.map Prod.fst
 
 section Lay
-variable {L : Linkage} {start : Int64} {Ts : List Text}
+variable {start : Int64} {ds : List (Directive × Nat)}
 
 @[implicit_reducible]
-def lay.sizes (L : Linkage) (start : Int64) (Ts : List Text) : Kraken.Layout (lay L start Ts) :=
-  { start, instrSize := fun n => max 1 (((laid L start Ts)[n]?.map Prod.snd).getD 1), instrSize_pos := fun _ => by omega }
+def lay.sizes (start : Int64) (ds : List (Directive × Nat)) : Kraken.Layout (lay ds) :=
+  { start, instrSize := fun n => max 1 ((ds[n]?.map Prod.snd).getD 1), instrSize_pos := fun _ => by omega }
 
-theorem lay.here {n : Nat} {d : Directive × Nat} (h : (laid L start Ts)[n]? = some d) :
-    (lay L start Ts)[n]? = some d.1 ∧
-      (letI := lay.sizes L start Ts; Kraken.Layout.size (p := lay L start Ts) n = d.2) := by
-  letI := lay.sizes L start Ts
-  have at_ : (lay L start Ts)[n]? = some d.1 := by simp only [lay, List.getElem?_map, h, Option.map_some]
-  have fits := laid_fits L Ts start d (List.mem_of_getElem? h)
+theorem lay.here (fits : ∀ d ∈ ds, Fits d) {n : Nat} {d : Directive × Nat} (h : ds[n]? = some d) :
+    (lay ds)[n]? = some d.1 ∧ (letI := lay.sizes start ds; Kraken.Layout.size (p := lay ds) n = d.2) := by
+  letI := lay.sizes start ds
+  have at_ : (lay ds)[n]? = some d.1 := by simp only [lay, List.getElem?_map, h, Option.map_some]
+  have fits := fits d (List.mem_of_getElem? h)
   refine ⟨at_, ?_⟩
   obtain ⟨j, size⟩ := d
   simp only [Kraken.Layout.size, at_]
   cases j with
-  | instr => change max 1 (((laid L start Ts)[n]?.map Prod.snd).getD 1) = size; rw [h]; exact Nat.max_eq_right fits
+  | instr => change max 1 ((ds[n]?.map Prod.snd).getD 1) = size; rw [h]; exact Nat.max_eq_right fits
   | label => exact Eq.symm fits
   | byteArray | word => exact fits
 
 @[implicit_reducible]
-def lay.layout (L : Linkage) (start : Int64) {Ts : List Text} (small : (Ts.map Text.span).sum < 2 ^ 64)
-    (labels : (Ts.flatMap Text.labels).Nodup) : Kraken.WellFormedLayout (lay L start Ts) :=
-  { lay.sizes L start Ts with
+def lay.layout (start : Int64) {ds : List (Directive × Nat)} (fits : ∀ d ∈ ds, Fits d)
+    (small : (ds.map Prod.snd).sum < 2 ^ 64) (labels : (Kraken.Program.labels (lay ds)).Nodup) :
+    Kraken.WellFormedLayout (lay ds) :=
+  { lay.sizes start ds with
     no_overflow := by
-      letI := lay.sizes L start Ts
-      have all : ((lay L start Ts).mapIdx fun i _ => Kraken.Layout.size (p := lay L start Ts) i) =
-          (laid L start Ts).map Prod.snd := by
+      letI := lay.sizes start ds
+      have all : ((lay ds).mapIdx fun i _ => Kraken.Layout.size (p := lay ds) i) = ds.map Prod.snd := by
         apply List.ext_getElem?; intro i
         simp only [List.getElem?_mapIdx, List.getElem?_map]
-        cases h : (laid L start Ts)[i]? with
-        | none => simp [lay, h]
-        | some d => simp only [(lay.here h).1, Option.map_some, (lay.here h).2]
-      change ((lay L start Ts).mapIdx fun i _ => Kraken.Layout.size (p := lay L start Ts) i).sum < 2 ^ 64
-      rw [all, laid_size]
+        cases h : ds[i]? with
+        | none => simp [h]
+        | some d => simp only [(lay.here fits h).1, Option.map_some, (lay.here fits h).2]
+      change ((lay ds).mapIdx fun i _ => Kraken.Layout.size (p := lay ds) i).sum < 2 ^ 64
+      rw [all]
       exact small
-    unique_labels := by rw [lay, laid_labels]; exact labels }
-
-/-- Each text sits where `before` says. -/
-theorem lay_sits (small : (Ts.map Text.span).sum < 2 ^ 64) (labels : (Ts.flatMap Text.labels).Nodup)
-    (linkable : ∀ i T, Ts[i]? = some T → Linkable L T (start + .ofNat (before Ts i))) :
-    letI := lay.layout L start small labels
-    ∀ i T, Ts[i]? = some T → Whole L T (lay L start Ts) (index Ts i) ∧
-      (span (lay L start Ts) (index Ts i)).lower = start + .ofNat (before Ts i) := by
-  letI := lay.layout L start small labels
-  have := laid_sits (L := L) (prog := lay L start Ts) Ts 0 (start := start) (Kraken.Executable.addrOf_zero _)
-    (fun n d h => by rw [Nat.zero_add]; exact lay.here h) linkable
-  simpa only [Nat.zero_add] using this
+    unique_labels := labels }
 
 end Lay
+
+/-- A name is at the directive after its label. -/
+theorem named {prog : Program} [Kraken.WellFormedLayout prog] {n : Nat} {name : String}
+    (h : prog[n]? = some (.label name)) : (span prog (n + 1)).lower.toBitVec = addresses prog name := by
+  letI := prog.toExecutable.labels
+  have step : prog.toExecutable.program[n]? = some ⟨.label name, 0⟩ := by
+    simp only [Kraken.Layout.apply, List.getElem?_mapIdx, h, Option.map_some, Kraken.Layout.size]
+  rw [addresses, Kraken.Labels.label!_of_label?
+    (Kraken.label?_eq_some_addrOf (findLabel Kraken.WellFormedLayout.unique_labels h))]
+  simp only [span]
+  rw [Kraken.Executable.addrOf_succ _ step]
+  simp
+
+/-! ## A routine beside the functions it calls -/
+
+theorem directive_fits (p : Piece) : Fits (p.directive, p.size) := by
+  have datum (size : Nat) : (Array.replicate (max 1 size) (0xCC : UInt8)).size = max 1 size :=
+    Array.size_replicate
+  have some_ (size : Nat) : 0 < max 1 size := by omega
+  cases p <;> simp only [Piece.directive, Piece.code]
+  case instr i size => cases form _ i <;> first | exact datum size | exact some_ size
+  case jcc c to size => cases cc c <;> first | exact datum size | exact some_ size
+  case label => rfl
+  all_goals exact some_ _
+
+/-- The directives of functions laid one after another, each after its name
+and before its return, and the bytes each takes. -/
+def laid : List (String × Text) → List (Directive × Nat)
+  | [] => []
+  | (name, T) :: fs => (.label name, 0) :: T.map (fun p => (p.directive, p.size)) ++
+      (.instr (.regular .W64 .W64 .ret), 1) :: laid fs
+
+theorem laid_fits (fs : List (String × Text)) : ∀ d ∈ laid fs, Fits d := by
+  induction fs with
+  | nil => exact fun _ h => nomatch h
+  | cons f fs ih =>
+    intro d h
+    rcases List.mem_append.mp h with h | h
+    · rcases List.mem_cons.mp h with rfl | h
+      · rfl
+      · obtain ⟨p, _, rfl⟩ := List.mem_map.mp h; exact directive_fits p
+    · rcases List.mem_cons.mp h with rfl | h
+      · exact Nat.one_pos
+      · exact ih d h
+
+theorem laid_labels (fs : List (String × Text)) :
+    Kraken.Program.labels (lay (laid fs)) = fs.flatMap fun f => f.1 :: f.2.labels := by
+  have one (T : Text) : Kraken.Program.labels (T.map Piece.directive) = T.labels := by
+    simp only [Kraken.Program.labels, Text.labels, List.filterMap_map]
+    congr 1
+    funext p
+    cases p <;> simp only [Function.comp, Piece.directive, Piece.code]
+    case instr i _ => cases form _ i <;> rfl
+    case jcc c _ _ => cases cc c <;> rfl
+  induction fs with
+  | nil => rfl
+  | cons f fs ih =>
+    rw [List.flatMap_cons, ← ih, ← one]
+    simp only [lay, laid, Kraken.Program.labels, List.map_cons, List.map_append, List.map_map, List.filterMap_cons,
+      List.filterMap_append, List.cons_append, Function.comp_def]
+
+theorem laid_size (fs : List (String × Text)) :
+    ((laid fs).map Prod.snd).sum = (fs.map fun f => f.2.span).sum := by
+  induction fs with
+  | nil => rfl
+  | cons f fs ih =>
+    have own : (f.2.map fun p => (p.directive, p.size)).map Prod.snd = f.2.map Piece.size := by rw [List.map_map]; rfl
+    simp only [laid, List.cons_append, List.map_cons, List.map_append, List.sum_cons, List.sum_append, own, ih, Text.span,
+      Text.offset, List.take_length]
+    omega
+
+/-- Whether every static the text loads needs no alignment. -/
+def Text.unaligned (T : Text) : Bool := T.all fun
+  | .instr i _ => alignment i == 1
+  | _ => true
+
+/-- Functions laid one after another are each at the address of their name. -/
+theorem laid_sits {prog : Program} [Kraken.WellFormedLayout prog] : ∀ (fs : List (String × Text)) (k : Nat)
+    (_ : ∀ n d, (laid fs)[n]? = some d → prog[k + n]? = some d.1 ∧ Kraken.Layout.size (p := prog) (k + n) = d.2)
+    (_ : ∀ f ∈ fs, f.2.unaligned = true), ∀ f ∈ fs, Function prog f
+  | [], _, _, _, _, h => nomatch h
+  | (name, T) :: fs, k, here, plain, f, h => by
+    have own {n} {p : Piece} (h : T[n]? = some p) : (laid ((name, T) :: fs))[n + 1]? = some (p.directive, p.size) := by
+      have lt := (List.getElem?_eq_some_iff.mp h).1
+      rw [laid, List.cons_append, List.getElem?_cons_succ, List.getElem?_append_left (by simpa using lt), List.getElem?_map, h]; rfl
+    have ret : (laid ((name, T) :: fs))[T.length + 1]? = some (.instr (.regular .W64 .W64 .ret), 1) := by
+      rw [laid, List.cons_append, List.getElem?_cons_succ, List.getElem?_append_right (by simp)]; simp
+    have shift (n : Nat) : k + 1 + n = k + (n + 1) := by omega
+    rcases List.mem_cons.mp h with rfl | h
+    · refine ⟨k + 1, ⟨⟨fun h => ?_, fun h => ?_, fun {i size} h m _ => ?_⟩, ?_⟩, named (here 0 _ rfl).1⟩
+      · rw [shift]; exact (here _ _ (own h)).1
+      · rw [shift]; exact (here _ _ (own h)).2
+      · rw [eq_of_beq (List.all_eq_true.mp (plain _ (.head _)) _ h), Nat.mod_one]
+      · rw [shift]; exact (here _ _ ret).1
+    · refine laid_sits fs (k + (T.length + 2)) (fun n d h => ?_) (fun f h => plain f (.tail _ h)) f h
+      have := here (T.length + 2 + n) d (by
+        rw [laid, List.cons_append, show T.length + 2 + n = T.length + 1 + n + 1 by omega, List.getElem?_cons_succ,
+          List.getElem?_append_right (by simp; omega)]
+        simp only [List.length_map, show T.length + 1 + n - T.length = n + 1 by omega, List.getElem?_cons_succ]
+        exact h)
+      rwa [← Nat.add_assoc] at this
+
+/-- The routine at the symbol it names, if any, and the functions it calls. -/
+def Text.laid (T : Text) (N : Needs) (lib : Library) : List (String × Text) := (N.symbols.headD "", T) :: lib
+
+/-- Whether a text and the functions it calls link one after another beside
+the one symbol they name: they load no aligned static, and no two labels or
+names are the same. -/
+def Text.links (T : Text) (N : Needs) (lib : Library) : Bool :=
+  let fs := T.laid N lib
+  decide (N.symbols.length ≤ 1) && decide ((fs.map fun f => f.2.span).sum < 2 ^ 64) && fs.all (·.2.unaligned) &&
+    decide (fs.flatMap fun f => f.1 :: f.2.labels).Nodup
 
 /-- A linker may put such a routine right where its symbol starts, its return
 next and its functions after that. -/
 theorem Site.beside {T : Text} {N : Needs} {lib : Library} (syms : String → VG.Addr) (ok : T.links N lib = true) :
-    ∃ S : Site N lib T, S.Returns ∧ ∀ n ∈ N.symbols, S.addr n = syms n := by
-  let name := N.symbols.headD ""
-  let Ts := T :: lib.map Prod.snd
-  simp only [Text.links, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.not_eq_true',
-    List.contains_eq_mem, decide_eq_false_iff_not] at ok
-  obtain ⟨⟨⟨⟨small, named⟩, labels⟩, names⟩, free⟩ := ok
-  let addr (n : String) : VG.Addr := match lib.findIdx? (·.1 == n) with
-    | some i => syms name + .ofNat 64 (before Ts (i + 1))
-    | none => syms n
-  have kept {n} (h : n ∈ "" :: N.symbols) : addr n = syms n := by
-    have none : lib.findIdx? (·.1 == n) = none := by
-      rw [List.findIdx?_eq_none_iff]
-      intro f hf
-      simp only [beq_eq_false_iff_ne]
-      rintro rfl
-      exact free f hf h
-    simp only [addr, none]
-  have own : addr name = syms name := kept (by
-    simp only [name]; cases N.symbols <;> simp)
-  let L : Linkage := { N with addr }
-  let start : Int64 := .ofBitVec (syms name)
-  have fits : (Ts.map Text.span).sum < 2 ^ 64 := Nat.lt_trans small (by decide)
-  have sits := lay_sits (L := L) (start := start) fits labels fun i T h => by
-    have link := Text.names_linkable (named T (List.mem_of_getElem? h)) (L := L) (o := before Ts i)
-      (Nat.le_trans (before_le h) (Nat.le_of_lt small))
-    rwa [show L.addr (N.symbols.headD "") = syms name from own] at link
-  letI := lay.layout L start fits labels
-  refine ⟨⟨lay L start Ts, lay.layout L start fits labels, addr, _, (sits 0 T rfl).1.toSits, fun f hf => ?_⟩,
-    (sits 0 T rfl).1, fun n hn => kept (.tail _ hn)⟩
-  obtain ⟨i, lt, rfl⟩ := List.getElem_of_mem hf
-  obtain ⟨S, at_⟩ := sits (i + 1) lib[i].2 (by simp [Ts, List.getElem?_eq_getElem lt])
-  refine ⟨_, S, ?_⟩
-  have found : lib.findIdx? (·.1 == lib[i].1) = some i := by
-    rw [List.findIdx?_eq_some_iff_getElem]
-    refine ⟨lt, by simp, fun j hj => ?_⟩
-    have := (List.pairwise_iff_getElem.mp names) j i (by simp; omega) (by simpa using lt) hj
-    simpa using this
-  rw [at_]
-  simp only [addr, found, start, Int64.toBitVec_add, Int64.toBitVec_ofBitVec, Int64.toBitVec_ofNat']
+    ∃ S : Site N lib T, S.Returns ∧ ∀ n ∈ N.symbols, S.linkage.addr n = syms n := by
+  simp only [Text.links, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at ok
+  obtain ⟨⟨⟨one, small⟩, plain⟩, labels⟩ := ok
+  let start : Int64 := .ofBitVec (syms (N.symbols.headD ""))
+  letI := lay.layout start (laid_fits (T.laid N lib)) (by rw [laid_size]; exact small) (by rw [laid_labels]; exact labels)
+  have here n d (h : (Ground.laid (T.laid N lib))[n]? = some d) := lay.here (start := start) (laid_fits (T.laid N lib)) h
+  have sits := laid_sits (prog := lay (Ground.laid (T.laid N lib))) (T.laid N lib) 0
+    (fun n d h => by rw [Nat.zero_add]; exact here n d h) plain
+  obtain ⟨k, whole, -⟩ := sits _ (.head _)
+  refine ⟨⟨_, inferInstance, k, whole.toSits, fun f hf => sits f (.tail _ hf)⟩, whole, fun n hn => ?_⟩
+  have own : n = N.symbols.headD "" := by
+    match h : N.symbols with
+    | [] => rw [h] at hn; cases hn
+    | [m] => rw [h] at hn; exact List.mem_singleton.mp hn
+    | _ :: _ :: _ => rw [h] at one; simp at one
+  subst own
+  have at_ := named (prog := lay (Ground.laid (T.laid N lib))) (n := 0) (here 0 _ rfl).1
+  change addresses _ _ = _
+  rw [← at_]
+  have step : (lay (Ground.laid (T.laid N lib))).toExecutable.program[0]? = some ⟨.label (N.symbols.headD ""), 0⟩ := by
+    simp only [Kraken.Layout.apply, List.getElem?_mapIdx, (here 0 _ rfl).1, Option.map_some, (here 0 _ rfl).2]
+  simp only [span]
+  rw [Kraken.Executable.addrOf_succ _ step, Kraken.Executable.addrOf_zero]
+  refine (congrArg Int64.toBitVec (a₂ := start) ?_).trans (Int64.toBitVec_ofBitVec _)
+  exact Int64.add_zero _
 
 /-- A state a routine starts from that some machine is in. -/
 structure Starts (Pre : State → Prop) (s : State) : Prop where
