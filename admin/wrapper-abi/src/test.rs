@@ -17,6 +17,10 @@ fn operands_and_comments() {
     assert_eq!(f["blocks"][0]["clobbers"], json!(["rdi", "rax"]));
     assert_eq!(f["blocks"][0]["operands"][0]["input"], "b.len()");
     assert_eq!(f["blocks"][0]["operands"][2]["output"], "n");
+    // A function that says it returns `()` returns nothing.
+    let unit = source.replace("-> usize", "-> ()").replace("        n\n", "");
+    let unit = manifest("x86_64", &unit).unwrap();
+    assert_eq!(unit["functions"]["f"]["ret"], json!(null));
     let edited = source
         .replace("unsafe fn", "/// documentation\nunsafe\nfn")
         .replace("b.len()", "b /* ) */ . len ( )")
@@ -77,6 +81,10 @@ fn functions_macros_write() {
     assert_eq!(all["b"]["calls"][0]["symbol"], "b_asm");
     assert_eq!(all["b_asm"]["attrs"], json!(["unsafe(naked)"]));
 
+    // A parameter that takes any one token takes this one.
+    let tree = rule.replace("$asm:ident", "$asm:tt") + "kernel!(a_asm, a, 11, []);";
+    assert_eq!(functions(&tree)["a"]["calls"][0]["symbol"], "a_asm");
+
     // An expansion that repeats a function's name stays an error.
     let twice = functions(&format!("{rule} kernel!(a_asm, a, 11, []); fn a() {{}}"));
     assert_eq!(twice["a"], json!({"error": "ambiguous function"}));
@@ -91,7 +99,7 @@ fn functions_macros_write() {
         format!("{rule} kernel!(a_asm; a, 11, []);"),
         format!("{rule} kernel!(a_asm, a, 11, ());"),
         rule.replace("};\n    }", "}; () => {}; }") + "kernel!(a_asm, a, 11, []);",
-        rule.replace("$asm:ident", "$asm:tt") + "kernel!(a_asm, a, 11, []);",
+        rule.replace("$asm:ident", "$asm:path") + "kernel!(a_asm, a, 11, []);",
         rule.replace("fn $name(", "fn $other(") + "kernel!(a_asm, a, 11, []);",
     ] {
         assert_eq!(functions(&source), json!({}), "{source}");
