@@ -166,48 +166,54 @@ fn found_algorithms_match_aws_lc_rs() {
     assert_eq!(ours.3, theirs.3);
 }
 
-/// Which digests each of `$c`'s lookups finds an algorithm for.
+/// Whether each of `$c`'s lookups finds an algorithm, for every combination
+/// each takes: by digest, `(rsa, nist, secp256k1)`.
 macro_rules! found {
     ($c:ident) => {{
         use $c::rsa::{KeySize, RsaParameters, RsaSignaturePadding};
         use $c::signature::*;
 
         digests!($c).map(|digest| {
-            let rsa = [RsaSignaturePadding::PKCS1, RsaSignaturePadding::PSS].map(|padding| {
-                (
-                    RsaSignatureEncoding::get(padding, digest).is_some(),
-                    RsaParameters::get(padding, digest, KeySize::Rsa2048).is_some(),
-                )
-            });
-            let ecdsa = [EcdsaCurve::P256, EcdsaCurve::P384, EcdsaCurve::P521].map(|curve| {
-                (
-                    EcdsaSigningAlgorithm::get(curve, digest, EcdsaSignatureFormat::ASN1).is_some(),
-                    EcdsaVerificationAlgorithm::get(curve, digest, EcdsaSignatureFormat::Fixed)
-                        .is_some(),
-                )
-            });
-            (rsa, ecdsa)
+            let mut rsa = Vec::new();
+            for padding in [RsaSignaturePadding::PKCS1, RsaSignaturePadding::PSS] {
+                rsa.push(RsaSignatureEncoding::get(padding, digest).is_some());
+                for size in [
+                    KeySize::Rsa2048,
+                    KeySize::Rsa3072,
+                    KeySize::Rsa4096,
+                    KeySize::Rsa8192,
+                ] {
+                    rsa.push(RsaParameters::get(padding, digest, size).is_some());
+                }
+            }
+            let ecdsa = |curves: &[EcdsaCurve]| {
+                let mut found = Vec::new();
+                for &curve in curves {
+                    for format in [EcdsaSignatureFormat::ASN1, EcdsaSignatureFormat::Fixed] {
+                        found.push(EcdsaSigningAlgorithm::get(curve, digest, format).is_some());
+                        found
+                            .push(EcdsaVerificationAlgorithm::get(curve, digest, format).is_some());
+                    }
+                }
+                found
+            };
+            let nist = ecdsa(&[EcdsaCurve::P256, EcdsaCurve::P384, EcdsaCurve::P521]);
+            (rsa, nist, ecdsa(&[EcdsaCurve::P256K1]))
         })
     }};
 }
 
 /// The lookups refuse SHA-1 as aws-lc-rs's do, and, as the README records,
-/// SHA-512/256 and SHA-3, which aws-lc-rs finds.
+/// SHA-512/256, SHA-3, and secp256k1, for which aws-lc-rs finds algorithms.
 #[test]
-fn lookups_find_the_digests_rind_signs_with() {
-    let (ours, theirs) = (found!(ours), found!(theirs));
-    let (all, none) = (
-        ([(true, true); 2], [(true, true); 3]),
-        ([(false, false); 2], [(false, false); 3]),
-    );
-    for (i, (ours, theirs)) in ours.into_iter().zip(theirs).enumerate() {
-        assert_eq!(ours, if i < SUPPORTED_DIGESTS { all } else { none }, "{i}");
+fn lookups_find_what_rind_signs_with() {
+    let expected =
+        |rind: bool, secp256k1: bool| (vec![rind; 10], vec![rind; 12], vec![secp256k1; 4]);
+    for (i, (ours, theirs)) in found!(ours).into_iter().zip(found!(theirs)).enumerate() {
+        assert_eq!(ours, expected(i < SUPPORTED_DIGESTS, false), "{i}");
         // SHA-1 is the first digest rind does not sign with.
-        assert_eq!(
-            theirs,
-            if i == SUPPORTED_DIGESTS { none } else { all },
-            "{i}"
-        );
+        let sha1 = i == SUPPORTED_DIGESTS;
+        assert_eq!(theirs, expected(!sha1, !sha1), "{i}");
     }
 }
 

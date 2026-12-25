@@ -68,7 +68,6 @@ omitted = [
   "signature::ECDSA_*_SHA1_*",
   "signature::ECDSA_*_SHA3_*",
   "signature::ECDSA_P521_SHA224_*",
-  "signature::EcdsaCurve::P256K1",
   "test",
   "test_file",
   "try_fips_self_test",

@@ -17,7 +17,7 @@ use aws_lc_rs::signature::{
 
 use crate::{test, test_file};
 
-// rind-aws-lc-rs: secp256k1 is not offered, nor ECDSA with any digest but these.
+// rind-aws-lc-rs: rind has no ECDSA on secp256k1, nor with any digest but these.
 const ECDSA_CURVES: [EcdsaCurve; 3] = [EcdsaCurve::P256, EcdsaCurve::P384, EcdsaCurve::P521];
 const ECDSA_SIGNATURE_FORMATS: [EcdsaSignatureFormat; 2] =
     [EcdsaSignatureFormat::ASN1, EcdsaSignatureFormat::Fixed];
@@ -214,6 +214,21 @@ fn ecdsa_lookups_reject_sha1() {
 fn ecdsa_lookups_reject_digests_rind_lacks() {
     for digest_alg in [&SHA512_256, &SHA3_256, &SHA3_384, &SHA3_512] {
         assert_ecdsa_lookups_reject(digest_alg);
+    }
+}
+
+// rind-aws-lc-rs: aws-lc-rs finds an algorithm for each of these.
+#[test]
+fn ecdsa_lookups_reject_secp256k1() {
+    for digest_alg in ECDSA_SIGNING_DIGESTS {
+        for format in ECDSA_SIGNATURE_FORMATS {
+            let curve = EcdsaCurve::P256K1;
+            assert_eq!(EcdsaSigningAlgorithm::get(curve, digest_alg, format), None);
+            assert_eq!(
+                EcdsaVerificationAlgorithm::get(curve, digest_alg, format),
+                None
+            );
+        }
     }
 }
 

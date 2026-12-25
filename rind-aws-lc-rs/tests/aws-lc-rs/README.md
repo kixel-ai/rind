@@ -43,8 +43,8 @@ or skip those cases where a test covers more:
   (`legacy-des`); and the streaming cipher contexts (`src/cipher/streaming.rs`).
 - SHA-224, Keccak-256 (`unstable`), ECDSA with SHA-1, SHA-224, SHA-512/256, or
   SHA-3, ECDSA on secp256k1, and RSA with SHA-224, SHA-512/256, or SHA-3. The
-  algorithm lookups are expected to find nothing for the digests among these
-  that rind-aws-lc-rs has.
+  algorithm lookups are expected to find nothing for secp256k1, or for the
+  digests among these that rind-aws-lc-rs has.
 - `RsaKeyPair::sign_digest`, `Digest::import_less_safe`, and PKCS#1 v1.5
   encryption.
 - `awslc_version` and `try_fips_self_test`, and everything under the `fips`

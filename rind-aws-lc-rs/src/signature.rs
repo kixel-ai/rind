@@ -382,6 +382,8 @@ pub enum EcdsaCurve {
     P384,
     /// NIST P-521.
     P521,
+    /// secp256k1, for which rind has no algorithm.
+    P256K1,
 }
 
 /// A curve under the name aws-lc-rs's `Debug` output gives it.
@@ -442,8 +444,8 @@ impl fmt::Debug for EcdsaVerificationAlgorithm {
 impl EcdsaVerificationAlgorithm {
     /// The algorithm for `curve`, `digest`, and `sig_format`.
     ///
-    /// `None` for a digest rind does not verify ECDSA with: any but SHA-256,
-    /// SHA-384, and SHA-512.
+    /// `None` for what rind does not verify ECDSA with: secp256k1, and any
+    /// digest but SHA-256, SHA-384, and SHA-512.
     #[must_use]
     #[inline]
     pub const fn get(
@@ -555,8 +557,8 @@ impl fmt::Debug for EcdsaSigningAlgorithm {
 impl EcdsaSigningAlgorithm {
     /// The algorithm for `curve`, `digest`, and `sig_format`.
     ///
-    /// `None` for a digest rind does not sign ECDSA with: any but SHA-256,
-    /// SHA-384, and SHA-512.
+    /// `None` for what rind does not sign ECDSA with: secp256k1, and any
+    /// digest but SHA-256, SHA-384, and SHA-512.
     #[must_use]
     #[inline]
     pub const fn get(
