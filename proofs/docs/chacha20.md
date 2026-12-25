@@ -6,9 +6,9 @@ backend, from `HeaderProtectionKey` to HACL*'s rounds, in
 
 - `chacha20_new`: a key that is not 32 bytes is refused, and otherwise the
   key holds its bytes;
-- `chacha20_mask`: the mask is RFC 9001's, the first five bytes of RFC 8439's
-  keystream block for the key, with the sample's first four bytes as the
-  little-endian block counter and the rest as the nonce.
+- `chacha20_mask`: the mask is RFC 9001's, RFC 8439's ChaCha20 of five zero
+  bytes under the key, with the sample's first four bytes as the little-endian
+  block counter and the rest as the nonce.
 
 HACL*'s rounds are Rust, so they are translated and proven with the rest, and
 no axiom stands in for HACL*'s proof of them. `chacha20_mask` assumes only
@@ -34,7 +34,10 @@ aarch64:
 - `randomized_nonce_key_new`, `randomized_nonce_key_seal_append_tag_vec`,
   and `randomized_nonce_key_open`: the same for draft-irtf-cfrg-xchacha-03's
   XChaCha20-Poly1305, under the nonce the system's random source fills, whose
-  failure the seal returns as `RngFailed`.
+  failure the seal returns as `RngFailed`. `xchacha` states it as the AEAD above
+  under HChaCha20's subkey, and `xseal_eq` and `xopen_eq` in
+  `Rind/HaclRfc8439.lean` prove that HACL*'s AEAD under that subkey seals the
+  same bytes and accepts and refuses the same ciphertexts.
 
 HChaCha20, which derives XChaCha20's subkey, runs HACL*'s rounds, which
 `hchacha20_spec` proves. The [32-bit portable proof](mcu.md#32-bit-microcontrollers)
@@ -105,9 +108,7 @@ feeds, reduces and adds `s`, its carries and borrows from the top bits as
 `Rind/X86_64/ChaCha20Audit.lean` from their `_of_runs` forms) prove `Seals` and
 `Opens` from `RunsCipher` and `SealsSeparately` or `OpensSeparately`, that the
 checks pick neither one pass for that length, and the AEAD
-API, XChaCha included, follows, so those CPUs earn their mark, the ones with SSSE3
-on `x86_64-unknown-linux-gnu` only, whose SSSE3 ChaCha20 object the Lean
-proof covers. `AeadDispatch` models
+API, XChaCha included, follows, so those CPUs earn their mark. `AeadDispatch` models
 `RandomizedNonceKey`, which reaches the system's random source, and
 `Rind/ChaCha20Poly1305Test.lean` checks `Rind/Spec.lean`'s transliterations
 against RFC 8439's and draft-irtf-cfrg-xchacha-03's test vectors.
@@ -154,26 +155,21 @@ pyca/verified-garbage's AVX2 and AVX-512 VL routines, aws-lc's SSSE3 routine,
 and HACL*'s rounds, in `Rind/X86_64/ChaCha20Cipher.lean`, closed in
 `Rind/X86_64/ChaCha20Audit.lean`:
 
-- `chacha20_apply_keystream`, on any CPU (where `new` picks no VG routine and
-  finds SSSE3 it assumes `LinuxBuild`, rind's `x86_64-unknown-linux-gnu` build;
-  an x86_64 Mac's SSSE3 routine is Apple's copy, which no proof covers): a
-  buffer that needs more blocks than remain before the 32-bit block counter
-  wraps is refused with `WrongLength` and left as it is, and otherwise it
-  becomes RFC 8439's encryption of it under the key, the block counter, and
-  the nonce.
+- `chacha20_apply_keystream`, on any CPU: a buffer that needs more blocks
+  than remain before the 32-bit block counter wraps is refused with
+  `WrongLength` and left as it is, and otherwise it becomes RFC 8439's
+  encryption of it under the key, the block counter, and the nonce.
 
 It rests on `vg_chacha20_init_spec`, `vg_chacha20_apply_avx2_spec`,
 `vg_chacha20_apply_avx512vl_spec`, and `chacha20_ctr32_ssse3_4x_spec`, which
 carry the checked executions (`StreamRuns`) through `sysv_x86_64_call.vgchacha20` and
 the SSSE3 binding through `sysv_x86_64_call.chacha20`, and composes them as `cipher` does.
 `chacha20_apply_keystream` assumes `RunsCipher`: the entry guard admits the
-call, the CPU-feature checks return, and, where `new` picks no VG routine and
-finds SSSE3, rind's build assembles the `x86_64-unknown-linux-gnu` object the
-Lean proof covers (`LinuxBuild`, which no axiom states). Three theorems prove it
-from what the machine returns: `RunsCipher.linux` on that build,
-`RunsCipher.avx2` where `HaveAvx2`'s check returns a token, and
-`RunsCipher.no_ssse3` where `HaveSsse3`'s returns none. None covers an x86_64
-Mac with SSSE3 but not AVX2, so its rows keep the assumption open.
+call and the CPU-feature checks return. The SSSE3 proof is of the Linux build's
+object. Apple's copy, `ChaCha20_ctr32_ssse3_4x.apple.s`, starts a Mach-O section
+of its own, whose alignment keeps its entry 32-byte aligned as on Linux, and
+`admin/apple-bytes` checks that it holds the same bytes in any layout, and that
+the two tables it loads hold the same bytes and are aligned at least as far.
 
 ChaCha20 on aarch64, at every length, from `cipher::ChaCha20` down to
 pyca/verified-garbage's NEON and SVE2 routines and cifra's scalar loop,

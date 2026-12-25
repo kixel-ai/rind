@@ -2,7 +2,6 @@ module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.MlKemRoutines
 public import Rind.X86_64.MlKemPortableBytes
-public import Rind.X86_64.MlKemSample8x
 @[expose] public section
 
 open Aeneas Aeneas.Std Result Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
@@ -131,11 +130,6 @@ private theorem portableCacheHolds (n : Usize) (k : Nat) (hk : k < n.val) :
   rw [Array.repeat_val, List.getElem!_replicate _ hk, Array.repeat_val,
     List.getElem!_replicate _ (show i < (128#usize).val from hi), zeroPoly_at]
   simp
-
-theorem sample (h : RunsSha3) (h8 : MlKemSample8x.RunsMlKem8x) : hypotheses_of% MlKemSample8x.sample_ntt_fips := by
-  let rho := Array.repeat 32#usize 0#u8
-  exact ⟨h, h8, rho, toVec _ rho.val rho.property, (MlKemCbd.toVec_toList _ _ _).symm, false,
-    (Array.repeat 16#usize zero).to_slice, by decide, trivial⟩
 
 theorem portableBase2 : hypotheses_of% MlKemPortable.mlkem_basemul_k2_spec :=
   ⟨zero, Array.repeat 2#usize zero, Array.repeat 2#usize zero, Array.repeat 2#usize zeroCache, fun _ => 0, fun _ => 0,

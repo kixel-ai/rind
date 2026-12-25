@@ -4,8 +4,7 @@ ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding
 below it and, on portable, armv7, aarch64 and x86_64 with AVX2 or without, the construction
 above it for ML-KEM-512, ML-KEM-768, and ML-KEM-1024: the matrix sampling,
-K-PKE, the key encapsulation, the decapsulation key parsing, and the API, with
-ML-KEM-1024's eight-way matrix sampling on x86_64 with AVX-512 VBMI and VBMI2:
+K-PKE, the key encapsulation, the decapsulation key parsing, and the API:
 
 - `NTT_get`, `NTTInv_get` (`Rind/MlKem.lean`): Algorithms 9 and 10 compute
   the residues FIPS 203's Equations (4.12) and (4.13) define, and back;
@@ -164,8 +163,7 @@ order); `NHolds` and its kin, the specs in that order; and a `poly_*_spec` per
 routine. So the construction's proofs above it are written once, in
 `Rind/X86_64/`, and `admin/prove` writes aarch64's, armv7's, and portable's copies, dropping the lines
 between `-- BEGIN x86_64` and `-- END x86_64` that only x86_64's translation
-needs, and x86_64's hypothesis that its AVX-512 probe answers for a rank-4
-matrix (`Probes8x`). Each proof is over a parameter set `ps`, and unrolls
+needs. Each proof is over a parameter set `ps`, and unrolls
 FIPS 203's loops over the rank `k` by cases. `Rind/X86_64/MlKemPoly.lean` lifts the routines to `mid::mlkem`'s
 vectors: the NTT, mulcache, inverse NTT, dot product, reduction, 12-bit
 coding, and coefficient-wise sums and differences. The following proofs use
@@ -199,43 +197,18 @@ transposed matrix as `DecodedHolds` states, so `kpke_encrypt_fips` holds of
 the key's bytes. With AVX2 or on aarch64 it also uses s2n-bignum's rejection
 sampling axiom. It returns `DecodedHolds` when FIPS 203's `SampleNTT` finishes on every matrix
 input (`Halts`), and diverges without failing or panicking otherwise. `sample_ntt_spec`
-covers `sample_ntt` for every rank: on x86_64 a rank-4 matrix runs the
-eight-way sampler `sample_ntt_fips` below proves where the CPU has AVX-512
-with VBMI/VBMI2, eight-way SHAKE128 squeezing (`shake128_8x_squeeze_spec`)
-followed by separate rejection sampling where it has AVX-512 F and VL without
-VBMI/VBMI2, and the four-way sampler on each half where it does not
-(`samples8x_fallback`), so there it assumes the CPU's AVX-512 probe answers
-(`Probes8x`). The four-way
+covers `sample_ntt` for every rank: on x86_64 a rank-4 matrix goes eight
+polynomials at a time (`Rind/X86_64/MlKemSample8x.lean`) through eight-way
+SHAKE128 squeezing (`shake128_8x_squeeze_spec`) followed by rejection sampling
+where the CPU has AVX-512 F and VL, and the four-way sampler on each half where
+it does not (`samples8x`). The four-way
 sampler hashes four polynomials at a time through `shake128x4_squeeze_spec` and the
 rest one at a time, takes each one's first three blocks through the rejection
 sampler and then a block at a time through `tail_case`, and writes SHAKE128's
 first 256 12-bit candidates below `q`. `sampleNTT_eq` (`Rind/MlKemSample.lean`)
 shows, with no Rust, that those are `SampleNTT`'s, through the spec's
 incremental sponge. `tail_case`'s proof and the inputs' layout are in
-`Rind/X86_64/MlKemTail.lean`, which `admin/prove` also writes for aarch64, armv7, and portable,
-since x86_64's eight-way sampling below runs them too.
-
-`sample_ntt_fips` (`Rind/X86_64/MlKemSample8x.lean`): on x86_64 with AVX-512
-F, BW, VL, VBMI, and VBMI2 (`RunsMlKem8x`) and with the SHA-3 entry guard and
-dispatch hypotheses (`RunsSha3`), `sample_ntt` writes ML-KEM-1024's matrix or
-its transpose. Polynomial `4i + j` is FIPS 203's `SampleNTT(ρ ‖ j ‖ i)`, or
-`SampleNTT(ρ ‖ i ‖ j)` for the transpose, when `SampleNTT` finishes on every
-input, and diverges without failing or panicking otherwise. The
-proof uses s2n-bignum's Keccak-f axiom for the tails. It samples eight
-polynomials at a time on
-`low::x86_64::mlkem_sample_poly_ntt_8x`, which `sample_poly_ntt_8x_avx512_spec`
-proves: it lays each padded input into the eight-way Keccak-f's rows,
-whose proof `Rind/X86_64/KeccakLanesProof.lean` gives, and of each of three
-blocks keeps the 12-bit candidates below `q`, 32 at a time, through
-`VPERMB`, `VPSRLVW`, `VPCMPUW`, and `VPCOMPRESSW` over `Rind/X86_64/Simd.lean`'s
-models and `Rind/X86_64/MlKem/AssemblyExternal.lean`'s hand models of its load and
-stores, then hands back each tail's state, from which `tail_case` fills the
-rest. Without VBMI/VBMI2 it falls back to eight-way SHAKE128 squeezing on
-AVX-512 F and VL and four at a time otherwise, over s2n-bignum's AVX2
-rejection sampling, whose HOL Light theorem
-`Rind/X86_64/MlKemRoutines.lean` restates, or without AVX2 the proved
-portable Rust sampler, and `samples8x_any`
-(`Rind/X86_64/MlKemSample.lean`) composes the two.
+`Rind/X86_64/MlKemTail.lean`, which `admin/prove` also writes for aarch64, armv7, and portable.
 
 `kpke_keygen_fips` (`Rind/X86_64/MlKemKeygen.lean`): on all four targets,
 `DecapKey::kpke_keygen` is FIPS 203's `K-PKE.KeyGen` (Algorithm 13) for

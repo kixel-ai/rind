@@ -36,8 +36,7 @@ the P-256 and P-384 mixed additions, ML-DSA's three inner products, the
 comparisons behind `ct_equal`, aws-lc's NEON ChaCha20-Poly1305, or any SHA-256
 block function (`_hw`, `_nohw` and `_x4`), which TLS 1.3, HMAC, HKDF and
 SLH-DSA's SHA2 sets rest on. No axiom under AES-GCM's proofs reads `Exec` any
-more. The three VG axioms behind AES-192 without SHA3 name no run: they restate
-contracts VG proves over its own `Exec`.
+more.
 
 Those rules, and the `vg*` rules other than `vgpbkdf2`, read no RindIsa program,
 encoder or VG state either: a call names the Rust computation, its `CallDesc`, the
@@ -82,10 +81,8 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 
 **Remains**
 
-103 published aarch64 theorems name our own modules (`ArmPilot.*`, `RindIsa.*`,
-`VerifiedGarbage.TCB.*`). 97 of them name only `ArmPilot`'s machine, which is `EL0`, `Step` and the
-decoder and instructions generated from Sail. The other 6 also name older models, by route 3. The
-routes:
+Published aarch64 theorems still name our own modules (`ArmPilot.*`, `RindIsa.*`,
+`VerifiedGarbage.TCB.*`), by two routes:
 
 1. The statements of the calling rules not yet over release words reach them. A
    theorem drops them only when every rule it rests on has moved. Only `vgpbkdf2` is
@@ -98,11 +95,6 @@ routes:
    `admin/lean_dependencies.py` counts as stated
    (https://github.com/kixel-ai/rind/pull/2494). Restating a rule cannot remove
    these; whether they should count is a separate, maintainer-approved change.
-3. AES-GCM's seal and open, and HPKE's above them, rest on three axioms for
-   AES-192 without SHA3, `vg_aes_gcm_{prepare,seal_contiguous_prepared,open_prepared}_aes_ffi`,
-   which state VG's memory, signatures and specs. One rule over release words
-   replaces them, once an Arm model is chosen
-   (https://github.com/kixel-ai/rind/issues/2689).
 
 No published theorem names our modules in a statement of its own any more: a
 VPAES key is what `VpaesKey::new` makes (`VpaesKeyIs.lean`), not a schedule in

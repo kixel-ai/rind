@@ -294,7 +294,7 @@ theorem encapsulation_key_as_ref_spec (ps : ParameterSet) (ek : EncapsulationKey
 /-! ## Key generation -/
 
 /-- `DecapKey::from_seed` of `d ‖ z` holds `ML-KEM.KeyGen_internal(d, z)`. -/
-theorem keygen_internal_fips (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem keygen_internal_fips (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (hkc : VgKeyPairChecks ps) (seed : Std.Array U8 64#usize) :
     ((∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (slice (K_PKE.KeyGen ps (slice (toVec 64 seed.val seed.property) 0 32)).1 (384 * k ps) 32 ‖
@@ -310,7 +310,7 @@ theorem keygen_internal_fips (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8
   · intro hH
     unfold mid.mlkem.DecapKey.keygen_internal
     rw [params_keygen]
-    apply WP.spec_mono ((keygen_mitigated_fips hs h3 ps h8x _ (base_set ps) (vg_key_pair_checks ps hkc) seed).1 hH)
+    apply WP.spec_mono ((keygen_mitigated_fips hs h3 ps _ (base_set ps) (vg_key_pair_checks ps hkc) seed).1 hH)
     rintro key ⟨hek, hdk, hk⟩
     obtain ⟨hdk_ek, -⟩ := keygen_holds_ek ps (slice (toVec 64 seed.val seed.property) 0 32)
       (slice (toVec 64 seed.val seed.property) 32 32)
@@ -318,7 +318,7 @@ theorem keygen_internal_fips (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8
   · intro hn
     unfold mid.mlkem.DecapKey.keygen_internal
     rw [params_keygen]
-    exact (keygen_mitigated_fips hs h3 ps h8x _ (base_set ps) (vg_key_pair_checks ps hkc) seed).2 hn
+    exact (keygen_mitigated_fips hs h3 ps _ (base_set ps) (vg_key_pair_checks ps hkc) seed).2 hn
 
 /-- `DecapsulationKey::from_seed` refuses a seed of any length but 64 bytes
 before sampling, and from `d ‖ z` returns a key holding
@@ -326,7 +326,7 @@ before sampling, and from `d ‖ z` returns a key holding
 encapsulation key, and the seed, which `to_seed` returns, when `SampleNTT`
 finishes on each matrix input. It diverges without failing or panicking
 otherwise. -/
-theorem from_seed_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem from_seed_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps) (seed : Slice U8) :
     ((∀ s : Std.Array U8 64#usize, s.val = seed.val → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1 (384 * k ps) 32 ‖
@@ -355,7 +355,7 @@ theorem from_seed_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet
       unfold mid.mlkem.DecapKey.from_seed
       step with new_secret_spec h
       set s := Std.Array.make 64#usize seed.val hl
-      step with (keygen_internal_fips hs h3 ps h8x hkc s).1
+      step with (keygen_internal_fips hs h3 ps hkc s).1
         (hH s (Std.Array.make_val _ _ _)) as ⟨key, hkey⟩
       refine WP.spec_bind (from_parts_spec h ps hv key _ hkey (some s)) ?_
       rintro sk ⟨hk1, hk2, -, hk3, hk4⟩
@@ -383,14 +383,14 @@ theorem from_seed_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet
     set s' := Std.Array.make 64#usize seed.val hl
     have hsd : slice (toVec 64 s'.val s'.property) 0 32 = slice (toVec 64 s.val s.property) 0 32 := by
       rw [show toVec 64 s'.val _ = toVec 64 s.val s.property from toVec_congr _ _ _ _ _ (by simp [s', Std.Array.make_val, hsval])]
-    step with (keygen_internal_fips hs h3 ps h8x hkc s').2
+    step with (keygen_internal_fips hs h3 ps hkc s').2
       (by rw [hsd]; exact hn)
 
 /-- `DecapKey::generate`: for the 64 bytes the system random source drew,
 `keygen_internal` of them, and the seed; a failed draw is refused before
 sampling. -/
 theorem decap_key_generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
-    (h8x : Probes8x (k ps)) (hkc : VgKeyPairChecks ps)
+    (hkc : VgKeyPairChecks ps)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
     (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out)) :
     ((r = .Ok () → ∀ s : Std.Array U8 64#usize, s.val = out.val → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
@@ -422,7 +422,7 @@ theorem decap_key_generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : Par
     · run_try
       set s := Std.Array.from_slice (Std.Array.repeat 64#usize 0#u8) out
       have hval : s.val = out.val := Std.Array.from_slice_val _ _ hout
-      step with (keygen_internal_fips hs h3 ps h8x hkc s).1 (hH rfl s hval) as ⟨key, hkey⟩
+      step with (keygen_internal_fips hs h3 ps hkc s).1 (hH rfl s hval) as ⟨key, hkey⟩
       exact ⟨key, s, rfl, hval, hkey⟩
     · run_try
       simp [mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
@@ -441,12 +441,12 @@ theorem decap_key_generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : Par
     have hval : s'.val = out.val := Std.Array.from_slice_val _ _ hout
     have hsd : slice (toVec 64 s'.val s'.property) 0 32 = slice (toVec 64 s.val s.property) 0 32 := by
       rw [show toVec 64 s'.val _ = toVec 64 s.val s.property from toVec_congr _ _ _ _ _ (by simp [hval, hsval])]
-    step with (keygen_internal_fips hs h3 ps h8x hkc s').2 (by rw [hsd]; exact hn)
+    step with (keygen_internal_fips hs h3 ps hkc s').2 (by rw [hsd]; exact hn)
 
 /-- `DecapsulationKey::generate`: for the 64 bytes the system random source
 drew, the key `from_seed` returns from them; a failed draw is refused before
 sampling. The draw itself is outside the functional spec. -/
-theorem generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
     (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out)) :
@@ -472,7 +472,7 @@ theorem generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
   · intro hH
     unfold high.kem.DecapsulationKey.generate
     rw [alg_generate]
-    step with (decap_key_generate_fips h hs h3 ps h8x hkc r out hout hfill).1 hH as ⟨res, hres⟩
+    step with (decap_key_generate_fips h hs h3 ps hkc r out hout hfill).1 hH as ⟨res, hres⟩
     rcases r with _ | err
     · obtain ⟨key, s, rfl, hval, hkey⟩ := hres
       run_try
@@ -492,7 +492,7 @@ theorem generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
   · intro hr s hsval hn
     unfold high.kem.DecapsulationKey.generate
     rw [alg_generate]
-    exact WP.dspec_bind ((decap_key_generate_fips h hs h3 ps h8x hkc r out hout hfill).2 hr s hsval hn)
+    exact WP.dspec_bind ((decap_key_generate_fips h hs h3 ps hkc r out hout hfill).2 hr s hsval hn)
       (fun _ h => h.elim)
 
 /-- `DecapsulationKey::to_seed` returns the seed the key holds, if it holds
@@ -518,9 +518,6 @@ diverges without failing or panicking unless
 theorem decapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (sk : DecapsulationKey ps)
     (hkc : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → VgKeyPairChecks ps)
-    -- BEGIN x86_64
-    (h8x : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → Probes8x (k ps))
-    -- END x86_64
     (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D) (c : CtBytes ps) :
     ((sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32 ‖
@@ -533,7 +530,7 @@ theorem decapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterS
           #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
       high.kem.DecapsulationKey.decapsulate (inst ps) sk c ⦃ _ => False ⦄div) := by
   have hs := decaps_split_fips hs h3 ps _ (base_set ps) sk.key sk.public.key
-    (fun hd he => vg_key_pair_checks ps (hkc hd he)) h8x D hk.check hk.key hk.public c
+    (fun hd he => vg_key_pair_checks ps (hkc hd he)) D hk.check hk.key hk.public c
   constructor
   · intro hH
     unfold high.kem.DecapsulationKey.decapsulate
@@ -566,7 +563,7 @@ key's decoded form, in the key or its public key, when `SampleNTT` finishes on
 each matrix input, diverging without failing or panicking otherwise. That
 second case negates the first's condition whole: `Accepted` as a premise of its
 own would count as an open assumption. -/
-theorem new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (hv : VgEncapsChecks ps) (bytes : Slice U8) :
     ((∀ hl : bytes.length = 768 * k ps + 96, Accepted ps (toVec _ bytes.val hl) →
         ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
@@ -599,7 +596,7 @@ theorem new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x
       rw [params_parse_decap_key]
       have hdk : toVec _ dk.val (dk_length ps dk) = toVec _ bytes.val hl :=
         toVec_congr _ _ _ _ _ (Std.Array.make_val _ _ _)
-      step with (MlKemDecapKey.parse_mitigated_fips hs h3 ps h8x _ (base_set ps) dk).1
+      step with (MlKemDecapKey.parse_mitigated_fips hs h3 ps _ (base_set ps) dk).1
         (by rw [hdk]; exact hH hl) as ⟨r, hr⟩
       rw [hdk] at hr
       cases r with
@@ -630,7 +627,7 @@ theorem new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x
     rw [params_parse_decap_key]
     have hdk : toVec _ dk.val (dk_length ps dk) = toVec _ bytes.val hl :=
       toVec_congr _ _ _ _ _ (Std.Array.make_val _ _ _)
-    step with (MlKemDecapKey.parse_mitigated_fips hs h3 ps h8x _ (base_set ps) dk).2
+    step with (MlKemDecapKey.parse_mitigated_fips hs h3 ps _ (base_set ps) dk).2
       (by rw [hdk]; exact hacc) (by rw [hdk]; exact hn)
 
 /-- `DecapsulationKey::to_bytes` of a key holding `D` writes `D`. -/
@@ -653,7 +650,7 @@ it returns a key holding them (unconditionally where VG's check runs, and
 exactly when `SampleNTT` finishes on each matrix input where rind's arithmetic
 runs, diverging without failing or panicking otherwise). -/
 theorem encapsulation_key_new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
-    (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps) (bytes : Slice U8) :
+    (hv : VgEncapsChecks ps) (bytes : Slice U8) :
     ((NoVgEncaps ps → ∀ hl : bytes.length = 384 * k ps + 32,
         Encaps.KeyCheck ps (toVec _ bytes.val hl) = true → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
           Halts (slice (toVec _ bytes.val hl) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
@@ -682,7 +679,7 @@ theorem encapsulation_key_new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : 
       rw [params_parse]
       have hek : toVec _ ek.val (ek_length ps ek) = toVec _ bytes.val hl :=
         toVec_congr _ _ _ _ _ (Std.Array.make_val _ _ _)
-      step with (MlKemKem.parse_mitigated_fips hs h3 ps h8x hv _ (base_set ps) ek).1
+      step with (MlKemKem.parse_mitigated_fips hs h3 ps hv _ (base_set ps) ek).1
         (fun hvg hkc => by
           rw [hek]
           exact hH ((vg_encaps_none_iff ps _ (base_set ps)).1 hvg) hl (by rwa [← hek])) as ⟨r, hr⟩
@@ -709,11 +706,11 @@ theorem encapsulation_key_new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : 
     rw [params_parse]
     have hek : toVec _ ek.val (ek_length ps ek) = toVec _ bytes.val hl :=
       toVec_congr _ _ _ _ _ (Std.Array.make_val _ _ _)
-    step with (MlKemKem.parse_mitigated_fips hs h3 ps h8x hv _ (base_set ps) ek).2
+    step with (MlKemKem.parse_mitigated_fips hs h3 ps hv _ (base_set ps) ek).2
       ((vg_encaps_none_iff ps _ (base_set ps)).2 hvg) (by rw [hek]; exact hkc) (by rw [hek]; exact hn)
 
 /-- `encaps_internal` from a key holding `E` is `ML-KEM.Encaps_internal(E, m)`. -/
-theorem encaps_internal_fips (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem encaps_internal_fips (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (hv : VgEncapsChecks ps) (ek : EncapKey ps (Marker ps)) (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek E)
     (m : mid.mlkem.Message) :
     ((ek.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
@@ -727,12 +724,12 @@ theorem encaps_internal_fips (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8
       mid.mlkem.EncapKey.encaps_internal (params ps) ek m ⦃ _ => False ⦄div) := by
   unfold mid.mlkem.EncapKey.encaps_internal
   rw [params_encaps]
-  exact encaps_mitigated_fips hs h3 ps h8x hv _ (base_set ps) ek E he m
+  exact encaps_mitigated_fips hs h3 ps hv _ (base_set ps) ek E he m
 
 /-- `EncapKey::encaps` to a key holding `E`: for the 32 bytes `m` the system random source
 drew, `ML-KEM.Encaps_internal(E, m)`'s secret and ciphertext; a failed draw is
 refused before sampling. -/
-theorem encaps_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem encaps_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (hv : VgEncapsChecks ps) (ek : EncapKey ps (Marker ps)) (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek E)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
@@ -763,7 +760,7 @@ theorem encaps_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (
       set m := Std.Array.from_slice (Std.Array.repeat 32#usize 0#u8) out
       have hm : toVec 32 m.val m.property = toVec 32 out.val hout :=
         toVec_congr _ _ _ _ _ (Std.Array.from_slice_val _ _ hout)
-      step with (encaps_internal_fips hs h3 ps h8x hv ek E he m).1 (hH rfl) as ⟨res, hss, hc⟩
+      step with (encaps_internal_fips hs h3 ps hv ek E he m).1 (hH rfl) as ⟨res, hss, hc⟩
       rw [hm] at hss hc
       exact ⟨res.1, res.2, rfl, hss, hc⟩
     · run_try
@@ -779,12 +776,12 @@ theorem encaps_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (
     unfold mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
     simp only [hfill, bind_ok]
     run_try
-    step with (encaps_internal_fips hs h3 ps h8x hv ek E he _).2 hd hn
+    step with (encaps_internal_fips hs h3 ps hv ek E he _).2 hd hn
 
 /-- `EncapsulationKey::encapsulate` to a key holding `E`: for the 32 bytes `m`
 the system random source drew, `ML-KEM.Encaps_internal(E, m)`'s ciphertext and
 secret; a failed draw is refused before sampling. -/
-theorem encapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem encapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (hv : VgEncapsChecks ps) (ek : EncapsulationKey ps) (E : 𝔹 (384 * k ps + 32))
     (he : EkHas ps ek.key E)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
@@ -806,7 +803,7 @@ theorem encapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterS
   · intro hH
     unfold high.kem.EncapsulationKey.encapsulate
     rw [alg_encapsulate]
-    step with (encaps_fips h hs h3 ps h8x hv ek.key E he r out hout hfill).1 hH as ⟨res, hres⟩
+    step with (encaps_fips h hs h3 ps hv ek.key E he r out hout hfill).1 hH as ⟨res, hres⟩
     rcases r with _ | err
     · obtain ⟨ss, c, rfl, hss, hc⟩ := hres
       run_try
@@ -817,13 +814,13 @@ theorem encapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterS
   · intro hr hd hn
     unfold high.kem.EncapsulationKey.encapsulate
     rw [alg_encapsulate]
-    exact WP.dspec_bind ((encaps_fips h hs h3 ps h8x hv ek.key E he r out hout hfill).2 hr hd hn)
+    exact WP.dspec_bind ((encaps_fips h hs h3 ps hv ek.key E he r out hout hfill).2 hr hd hn)
       (fun _ h => h.elim)
 
 /-- `Message::encapsulate` to a key holding `E` is `ML-KEM.Encaps_internal(E, m)` of the
 message's bytes. -/
 theorem message_encapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
-    (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps) (m : mid.mlkem.Message)
+    (hv : VgEncapsChecks ps) (m : mid.mlkem.Message)
     (ek : EncapsulationKey ps) (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek.key E) :
     ((ek.key.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (slice E (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
@@ -838,12 +835,12 @@ theorem message_encapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : Pa
   · intro hH
     unfold high.kem.Message.encapsulate
     step with new_secret_spec h
-    step with (encaps_internal_fips hs h3 ps h8x hv ek.key E he m).1 hH as ⟨ss, c, hss, hc⟩
+    step with (encaps_internal_fips hs h3 ps hv ek.key E he m).1 hH as ⟨ss, c, hss, hc⟩
     exact ⟨hss, hc⟩
   · intro hd hn
     unfold high.kem.Message.encapsulate
     step with new_secret_spec h
-    step with (encaps_internal_fips hs h3 ps h8x hv ek.key E he m).2 hd hn
+    step with (encaps_internal_fips hs h3 ps hv ek.key E he m).2 hd hn
 
 /-! ## Ciphertexts -/
 

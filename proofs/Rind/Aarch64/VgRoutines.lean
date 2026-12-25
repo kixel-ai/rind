@@ -9,8 +9,6 @@ public import Rind.Aarch64.VgMlKem768Ct
 public import Rind.Aarch64.VgMlKemReleased
 public import Rind.VgLeakage
 import Rind.Aarch64.VgReady
-public import Rind.VgAudit.Artifacts.AesGcm.AArch64
-import all Rind.VgAudit.Artifacts.AesGcm.AArch64
 public import Rind.VgAudit.Artifacts.ChaCha20.AArch64
 import all Rind.VgAudit.Artifacts.ChaCha20.AArch64
 public import Rind.VgAudit.Artifacts.ChaCha20Poly1305.AArch64
@@ -57,15 +55,6 @@ set_option exponentiation.threshold 1024
 
 -- The kernel places every routine below. A new registration must pass here to join them.
 #guard Cosim.Progs.aarch64Routines.all (placeable ·.2)
-
-theorem vg_aes_gcm_prepare_aes_sail : OnSail vg_aes_gcm_prepare_aes :=
-  onSail _ (artifactInputs vg_aes_gcm_prepare_aes.artifact rfl) (by decide +kernel)
-
-theorem vg_aes_gcm_seal_contiguous_prepared_aes_sail : OnSail vg_aes_gcm_seal_contiguous_prepared_aes :=
-  onSail _ (artifactInputs vg_aes_gcm_seal_contiguous_prepared_aes.artifact rfl) (by decide +kernel)
-
-theorem vg_aes_gcm_open_prepared_aes_sail : OnSail vg_aes_gcm_open_prepared_aes :=
-  onSail _ (artifactInputs vg_aes_gcm_open_prepared_aes.artifact rfl) (by decide +kernel)
 
 theorem vg_chacha20_init_sail : OnSail vg_chacha20_init :=
   onSail _ (artifactInputs vg_chacha20_init.artifact rfl) (vgReady.placeable chacha20_init_ready rfl)

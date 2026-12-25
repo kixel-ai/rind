@@ -20,10 +20,11 @@ pyca/verified-garbage's SVE2 routines; without it, VG's NEON routines at the
 lengths `SealsNeon` and `OpensNeon` name, and rind's structured copy of
 aws-lc's NEON routines at the rest.
 
-The shared AAPCS64 rule binds each wrapper to the program checked against
-the emitted bytes. Lean uses `seal_sail` and `open_sail` to prove the
-frame and read the result at the original X0 and X5. The Rust AAD bound
-and the message counter limit imply the machine length requirements.
+The AAPCS64 rule binds `seal_asm` and `open_asm` to the release build's
+words, which `seal_released` and `open_released` show are the proven
+programs'. Lean uses `seal_sail` and `open_sail` to prove the frame and read
+the result at the original X0 and X5. The Rust AAD bound and the message
+counter limit imply the machine length requirements.
 -/
 
 namespace rind.aarch64

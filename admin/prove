@@ -23,7 +23,7 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
@@ -89,7 +89,10 @@
 # translation checks. Copy guards run only for their selected architectures. Scoped
 # builds (except `lean RindIsa.Rust`, the standalone release ELF check)
 # skip Rust quotation checks, intrinsic vectors, `rind_isa`, and
-# `dalek`. They compute no key. `session` checks
+# `dalek`. They compute no key. `drop-listings` rewrites the release build's
+# drop code in `proofs/Rind/Drop/` and the certificates whose paths changed,
+# as `drop_listings` below describes; with `--check`, it only fails if they
+# are stale, which takes no Lean, so `just ci` runs it. `session` checks
 # nothing: it starts a HOL Light session for developing the proofs of `arch`,
 # `x86_64`, `aarch64`, or `armv7`, which `session` below describes. Run it in the flake's
 # `prove` dev shell: `just prove`, or for the HOL
@@ -116,7 +119,7 @@ MINGW* | MSYS*)
     ;;
 esac
 
-usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
+usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
 verdict_dir= no_verdict_cache=
 if [[ ${1:-} == --no-verdict-cache ]]; then
     no_verdict_cache=1
@@ -183,6 +186,13 @@ lean)
         set --
     fi
     modules=("$@")
+    ;;
+drop-listings)
+    if [[ $# -gt 2 || ($# -eq 2 && $2 != --check) ]]; then
+        echo "$usage" >&2
+        exit 2
+    fi
+    only=drop-listings drop_check=${2:-}
     ;;
 external-kernels | spec-tests | spec-server | model-check)
     # The spec tests' settings come from the environment, as `spec_tests` says.
@@ -964,32 +974,6 @@ artifact_cache() {
 
 source admin/translation-cache.sh
 
-# Runs Aeneas, `$1`, on the `.llbc` file `$2` with the options after them,
-# into `$3`, through the cache. The key is the `.llbc`, hashed as
-# `rooted_hash` hashes it, since Charon writes the destination's path into
-# it; Aeneas's version; and the options. Charon lists one of its maps in
-# another order on macOS than on Linux, so the two share no entries. Charon
-# itself runs every time: it
-# costs little once its target directory is warm, and the key would otherwise
-# have to name every file the crate's build reads.
-#
-# Each translation runs in one domain. Aeneas's default pool of OCaml domains
-# writes the same Lean for some 15 times the CPU, so four at once contend: on
-# a 64-core host all of them took 637 seconds, and 259 in one domain each.
-# Alone, the pool is faster on a third of them, by at most 12 seconds.
-# `dalek_translate`, which runs alone, keeps it.
-aeneas_cached() {
-    local aeneas=$1 llbc=$2 dest=$3 key
-    shift 3
-    set -- -sequential "$@"
-    key=$({
-        "$aeneas" -version
-        printf '%q\n' "$@"
-        rooted_hash "$llbc" | cut -d' ' -f1
-    } | sha256sum | cut -d' ' -f1) || return
-    cached "$key" "$dest" "$aeneas" "$@" -dest "$dest" "$llbc"
-}
-
 # Writes to `$out/keys/<name>`, and with `key` prints, the key the prove
 # workflow caches the result of the check `name` under, `<name>-<hash>`, as
 # `result_hash` computes it. The workflow saves it once the check passes on
@@ -1063,17 +1047,17 @@ result_inputs() {
             admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/import-fiat admin/import-proof-quotes
             admin/drop-glue admin/drop-glue.rs admin/drop-glue-test admin/drop-cosim admin/drop-manifest
             rind/src/zeroize_on_drop.rs rind/src/high/signature/any.rs rind-tests/tests/zeroing.rs
-            admin/linked-words admin/aarch64-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
+            admin/linked-words admin/aarch64-words admin/kraken-objects admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
         if [[ $job == bytes ]]; then
             helpers+=(bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile s2n_object s2n_objects)
             paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl admin/import-vg admin/import-vg-models admin/vg-unused.toml
                 ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock rind/{Cargo.toml,build.rs,src}
                 proofs/hol-light/{objects.txt,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
                 proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage,VgOwned,Cosim}
-                proofs/Rind/*/Generated proofs/Rind/Aarch64/Release proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
+                proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/Release proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
         else
-            helpers+=(hold_lean_host start_lean_budget release_lean_host aeneas_cached prepare_charon_target
+            helpers+=(hold_lean_host start_lean_budget release_lean_host start_translations aeneas_cached prepare_charon_target
                 dalek_translate dalek fork_unchanged lake_build kraken_bytes drop_code lean_deps
                 olean_audit_fixtures replay_fixtures kernel_replay replay_graphs replay_modules bv_lrat_check)
             declare -p montgomery_roots dalek_edwards dalek_scalars dalek_copied dalek_patches
@@ -2266,6 +2250,14 @@ kraken_bytes() {
 drop_code() {
     lake_build +Rind.Drop.Aarch64Tagged +Rind.Drop.X86_64Tagged +Kraken.X64.Parser
     lean_check --run DropCheck.lean "$tools" "../$out/rind-isa/"{aarch64,x86_64}.code
+    # `just prove drop-listings` must find these certificates again, or its next
+    # user would commit others.
+    local paths
+    paths=$(lean_check --run DropPaths.lean "../$out/rind-isa/"{aarch64,x86_64}.code)
+    if [[ -n $paths ]]; then
+        printf 'admin/prove: proofs/DropPaths.lean finds other drop certificates than the proven ones:\n%s\n' "$paths" >&2
+        return 1
+    fi
 }
 
 # Fetches Mathlib and Aeneas for the Lean proofs, from `proofs/`. Mathlib's
@@ -2434,11 +2426,13 @@ mutual
 end
 LEAN
     printf 'import MutualDep\ndef left (x : LeftType) := x\n' >"$dir/MutualFixture.lean"
+    printf 'import Std.Tactic.BVDecide\ntheorem byBv (x y : BitVec 8) : (x ^^^ y) + 2 * (x &&& y) = x + y := by bv_decide\n' >"$dir/BvDep.lean"
+    printf 'import BvDep\ntheorem usesBv (x y : BitVec 8) : (x ^^^ y) + 2 * (x &&& y) = x + y := byBv x y\n' >"$dir/BvFixture.lean"
     local fixture message inputs
-    for fixture in AuditFixture SorryFixture CleanFixture BothFixture ImportFixture MutualDep MutualFixture; do
+    for fixture in AuditFixture SorryFixture CleanFixture BothFixture ImportFixture MutualDep MutualFixture BvDep BvFixture; do
         LEAN_PATH=$dir lake env lean --root="$dir" -o "$dir/$fixture.olean" "$dir/$fixture.lean"
     done
-    for fixture in KernelReplayFixture AuditFixture SorryFixture BothFixture ImportFixture MutualFixture CleanFixture; do
+    for fixture in KernelReplayFixture AuditFixture SorryFixture BothFixture ImportFixture MutualFixture BvFixture CleanFixture; do
         inputs=("$fixture")
         case $fixture in
         KernelReplayFixture) message="the kernel rejects a declaration of one of #[KernelReplayFixture]" ;;
@@ -2451,6 +2445,11 @@ LEAN
             message="unused allowed axioms: [unpinned]"
             ;;
         SorryFixture | MutualFixture) message="unpermitted axiom sorryAx" ;;
+        BvFixture)
+            # Only a replayed module's certificate reaches admin/check-bv-lrat.
+            LEAN_PATH=$dir lake env lean --run ../admin/kernel-replay.lean "--allowed-axioms=$dir/allowed" BvDep BvFixture
+            message="unpermitted axiom byBv._native.bv_decide.ax_"
+            ;;
         ImportFixture)
             inputs=(ImportFixture CleanFixture)
             message="unpermitted axiom sorryAx"
@@ -2495,13 +2494,16 @@ kernel_replay() {
 
 # Replays the modules `$1/modules` lists, all of the default libraries' among
 # them, and writes what each declaration rests on to `$1/dependencies`, for
-# `admin/lean_dependencies.py`, only once every group has passed.
+# `admin/lean_dependencies.py`, only once every group has passed. Beside that
+# goes what Aeneas declares in place of each function and type that this run's
+# translations leave to rind, which clears a stand-in of the same type.
 replay_graphs() {
     local dir=$1
     mkdir "$dir/pending"
     python3 ../admin/lean_dependencies.py --roots >"$dir/roots"
     python3 ../admin/lean_dependencies.py --described >"$dir/described"
     replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending" "--roots=$dir/roots" "--describe=$dir/described"
+    lake env python3 ../admin/lean_dependencies.py --templates "$dir/pending"
     mv "$dir/pending" "$dir/dependencies"
 }
 
@@ -2846,6 +2848,12 @@ rind_isa() {
     # callee's address in a link of these same objects.
     python3 admin/linked-words "$tools" "$(rind_index aarch64)" "$(<"$out/asm/aarch64-rlib")" \
         "$dir/release-words" "$dir/vg" "$dir/offsets" "$dir/linked"
+    # What `Rind.X86_64.Kraken.Call` runs. It needs GNU objdump's native target.
+    if [[ $(uname -sm) == "Linux x86_64" ]]; then
+        python3 admin/kraken-objects check "$dir/got"
+    else
+        echo "admin/prove: skipped the Kraken listings of the release build (require Linux x86_64)" >&2
+    fi
 
     # admin/drop-manifest checks that it names every type zeroing.rs checks.
     python3 admin/drop-manifest
@@ -2876,6 +2884,70 @@ drop_glue_object() {
     rustc --edition 2024 --crate-type lib -O -C panic=abort --emit=obj --target "$(triple "$arch")" \
         --extern "rind=$(<"$out/asm/$arch-rlib")" -L "dependency=$out/asm/$(triple "$arch")/release/deps" \
         admin/drop-glue.rs -o "$dest"
+}
+
+# Updates the proofs to the drop code of rind's release builds, which takes no
+# judgement, as `admin/drop-listings` describes: the listings, then the
+# certificates that `proofs/DropPaths.lean` finds other paths for. With
+# `--check`, it only fails if a listing or a size is stale, in seconds, in the
+# small `ct-vartime` shell. Each target has its own directory, so they build at
+# once and beside a run that holds `scratch`.
+drop_listings() {
+    local dir=.tmp/drops arch failed='' pid
+    local -a pids=() needs
+    # macOS has no flock outside the `prove` shell.
+    if command -v flock >/dev/null 2>&1; then hold drops; fi
+    for arch in aarch64 x86_64; do
+        (
+            out=$dir/$arch
+            build_asm "$arch"
+            drop_glue_object "$arch" "$out/glue.o"
+            python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$out/glue.o" code >"$out/code"
+        ) &
+        pids+=($!)
+    done
+    for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+    [[ -z $failed ]] || exit 1
+    if [[ -n $drop_check ]]; then
+        # Its self-test needs LLVM, which this shell has and `just ci`'s does not.
+        python3 admin/drop-listings-test "$tools"
+        python3 admin/drop-listings check "$tools" "$dir"
+        return
+    fi
+    # What follows may wait hours for `lake` or a Lean slot, and `--check` must not.
+    drop_run=$(mktemp -d "$dir/run.XXXXXX")
+    trap 'rm -rf "$drop_run"' EXIT
+    for arch in aarch64 x86_64; do install -D "$dir/$arch/code" "$drop_run/$arch/code"; done
+    release drops
+    # Compiling the certificates and the few files of `Rind.Drop` that explore
+    # them, and doing so, takes seconds and 3 GiB, so it takes a Lean slot only
+    # where what those import from elsewhere has to compile first.
+    mapfile -t needs < <(sed -nE 's/^(public )?import (all )?//p' proofs/verified-garbage/RindIsa/Drop.lean \
+        proofs/Rind/Drop/{Explore,Heap,Blocks,Tagged,Aarch64Ops,Aarch64,X86_64Ops,X86_64,X86_64Zero}.lean |
+        grep -vE '^(Rind\.Drop\..*|RindIsa\.Drop)$' | LC_ALL=C sort -u | sed 's/^/+/')
+    hold lake
+    if ! (cd proofs && lake_build --no-build "${needs[@]}") >/dev/null 2>&1; then
+        # In the order every other run takes them.
+        release lake
+        hold_lean_host
+        hold lake
+        (cd proofs && lean_deps)
+    fi
+    # The listings and certificates change together or not at all, or `--check`
+    # would pass on listings whose certificates never followed.
+    cp proofs/Rind/Drop/{Aarch64,X86_64}Listing.lean "$drop_run/"
+    trap 'cp "$drop_run"/*Listing.lean proofs/Rind/Drop/; rm -rf "$drop_run"' EXIT
+    python3 admin/drop-listings write "$tools" "$drop_run"
+    (
+        cd proofs
+        lake_build --log-level=error +Rind.Drop.Aarch64Entries +Rind.Drop.X86_64Entries
+        lean_check --run DropPaths.lean "../$drop_run/"{aarch64,x86_64}/code >"../$drop_run/paths"
+    )
+    python3 admin/drop-listings certify "$tools" "$drop_run"
+    trap - EXIT
+    rm -rf "$drop_run"
+    release lake
+    release_lean_host
 }
 
 # The file each target's proofs load first, which its session images hold
@@ -3408,6 +3480,9 @@ fi
 if [[ $only == dalek ]]; then
     dalek
 fi
+if [[ $only == drop-listings ]]; then
+    drop_listings
+fi
 if [[ $only == session ]]; then
     session "$session_arch" "$session_file"
 fi
@@ -3564,9 +3639,7 @@ RIND_PROVE_QUOTE=1 source admin/check-hand-model-quotes
 # parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
 # built-in impl"; `KemModel.lean` models the impls, `P: Params`'s `Algorithm`
 # among them. Both assembly targets translate from key generation, x86_64's AVX2
-# schedule included. x86_64's eight-way matrix sampler, which only
-# ML-KEM-1024 runs, leaves its raw-pointer loads and stores opaque.
-# See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
+# schedule included.
 # X-Wing's combiner, ciphertext split, and the X25519 key wrappers it calls are
 # translated; its key and Algorithm methods are generic over `MlKem768: Params`
 # and `XWing: Algorithm`, which Aeneas cannot translate, so `XWingModel.lean`
@@ -4104,7 +4177,6 @@ aes=(
     --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks
     --start-from 'crate::mid::aes_kw::AesKek::_'
     --start-from '{impl core::clone::Clone for crate::mid::aes_gcm::AesGcm}'
-    --start-from crate::mid::aes_gcm::AesGcm::release
     --start-from crate::mid::aes_gcm::AesGcm::new
     --start-from crate::mid::aes_gcm::AesGcm::ctr
     --start-from crate::mid::aes_gcm::AesGcm::ghash
@@ -4885,6 +4957,7 @@ if [[ ${#modules[@]} -gt 0 ]]; then
     echo "admin/prove: building ${modules[*]}, translating ${families[*]:-nothing}" >&2
     [[ ${#families[@]} -eq 0 ]] || artifact_cache
 fi
+start_translations
 # A full run translates every family, so a new one missing from the list
 # above is still translated; the list selects only for a scoped run.
 translates() {
@@ -5036,7 +5109,7 @@ x86_ghash=(
     --opaque 'crate::low::x86_64::ghash::_::by16'
     --include crate::low::x86_64::ghash_nohw
     --include crate::low::x86_64::ghash_ssse3_x86_64
-    --opaque 'crate::low::x86_64::ghash_ssse3_x86_64::_::ghash'
+    --opaque crate::low::x86_64::ghash_ssse3_x86_64::ghash_call
     --include crate::low::x86_64::aes_gcm_vaes
     --opaque 'crate::low::x86_64::aes_gcm_vaes::_::cipher'
     --opaque crate::low::x86_64::aes_gcm_vaes::init_avx2
@@ -5141,11 +5214,6 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[
     --opaque crate::low::ct::opaque_u64 \
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
-    --include crate::low::x86_64::mlkem_sample_poly_ntt_8x \
-    --include crate::low::x86_64::sha3_keccak8_f1600::Lanes \
-    "${keccak_lanes[@]}" \
-    --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::load \
-    --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::store_low \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::check_ek \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::encaps \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::keygen \
@@ -5198,6 +5266,14 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include crate::low::x86_64::mont::karatsuba_mul \
     --include crate::low::x86_64::mont::karatsuba_sqr \
     --include crate::low::x86_64::mont::redc_8n \
+    --include crate::low::x86_64::mont::nohw \
+    --include crate::low::x86_64::mont::mul4x \
+    --include crate::low::x86_64::mont::sqr8x \
+    --opaque crate::low::x86_64::mont::nohw_call \
+    --opaque crate::low::x86_64::mont::mul4x_call \
+    --opaque crate::low::x86_64::mont::mulx4x_call \
+    --opaque crate::low::x86_64::mont::sqr8x_call \
+    --opaque crate::low::x86_64::mont::sqrx8x_call \
     --include crate::high::asn1 \
     --opaque 'crate::high::asn1::_::fmt' \
     --opaque 'crate::high::asn1::pkix::_::fmt' \
@@ -5292,6 +5368,7 @@ translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@
     --opaque crate::high::rsa::private_components \
     --opaque crate::high::rsa::pkcs8_private_components
 translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
+    --start-from crate::mid::aes_gcm::AesGcm::release \
     "${x86_aes[@]}" \
     --start-from crate::low::x86_64::aes::AesDecKey::new \
     --start-from crate::low::x86_64::aes::AesDecKey::decrypt_block \
@@ -5904,7 +5981,7 @@ for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispat
     DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Md5 Hmac Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher AesQuic HkdfAes HkdfAead AesGcmApi AesModesApi AesKw Rng Rfc6979 EcdsaDispatch Naf P256Signature \
-    P521Ecdsa P521Signature KeyLoad EcdsaPublicKey EcdsaPanicFree P256Hacl MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
+    P521Ecdsa P521Signature KeyLoad EcdsaPublicKey EcdsaPanicFree P256Hacl NistAfp MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
     Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmState GcmSealer Poly1305Scalar Poly1305Finish ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
@@ -6013,8 +6090,8 @@ vg_hmac_none Aarch64
 sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
     s/bignum_\(mul\|sqr\)_p521_mux_spec _hr /bignum_\1_p521_spec /' \
     proofs/Rind/X86_64/P521Msm.lean >proofs/Rind/Aarch64/P521Msm.lean
-# Every target uses the four-way sampler at every rank. Only x86_64 has
-# Probes8x or VG key pairs; x86_64 and aarch64 share interleaved keygen.
+# Every other target uses the four-way sampler at every rank. Only x86_64 has
+# VG key pairs; x86_64 and aarch64 share interleaved keygen.
 # Portable and armv7 have neither interleaved keygen nor VG encapsulation.
 # Portable's RunsSha3 has no CPU checks after the entry guard, and armv7's
 # compares take a 32-bit length bound. armv7 has no X-Wing proof.
@@ -6040,15 +6117,11 @@ for dir in Aarch64 Portable Armv7; do
             s/^public import Rind\.X86_64\.S2nBignum$/public import Rind.X86_64.Entry/')
     fi
     for file in "${files[@]}"; do
-        sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d
-            s/, h8x,/,/g
-            s/ (h8x : Probes8x (k ps))//g
-            s/ (h8x : Probes8x k)//g
-            s/ h8x\b//g' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+        sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
     copies=("${files[@]/#/proofs/Rind/$dir/}")
-    if translates "$dir" && grep -n 'h8x\|Probes8x\|Sample8x' "${copies[@]/%/.lean}" >&2; then
+    if translates "$dir" && grep -n 'Sample8x' "${copies[@]/%/.lean}" >&2; then
         echo "admin/prove: $dir's ML-KEM copies still name x86_64's eight-way sampler" >&2
         exit 1
     fi
@@ -6123,13 +6196,11 @@ sed -i '/-- BEGIN vg/,/-- END vg/d' proofs/Rind/Aarch64/Kdf/TypesExternal.lean p
 sed -i 's/^public import Rind.Aarch64.Kdf.Types$/&\npublic import Rind.Aarch64.Kdf.VgExternal/' proofs/Rind/Aarch64/Kdf/FunsExternal.lean
 # Hostile-input panic freedom is x86_64's corollaries with the target renamed,
 # without the sections marked as x86_64's alone, RSA's and the AVX-512 IFMA
-# Ed25519 verifiers', which aarch64 does not prove, with the lines marked as
-# aarch64's in their place, and without the hypotheses aarch64's theorems drop.
-sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- aarch64: /\1/' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
-    -e 's/ (h8x : Probes8x (k ps))//g; s/ h8x\b//g' \
+# Ed25519 verifiers', which aarch64 does not prove.
+sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
     proofs/Rind/X86_64/PanicFree.lean >proofs/Rind/Aarch64/PanicFree.lean
-if grep -n 'HasAvx2\|Probes8x\|-- aarch64: ' proofs/Rind/Aarch64/PanicFree.lean >&2; then
-    echo "admin/prove: aarch64's PanicFree.lean still names an unstripped aarch64 line" >&2
+if grep -n 'HasAvx2' proofs/Rind/Aarch64/PanicFree.lean >&2; then
+    echo "admin/prove: aarch64's PanicFree.lean still names x86_64's AVX2" >&2
     exit 1
 fi
 # Rewrites an x86_64 proof on stdin for the portable backend's target `$1`,
@@ -6514,7 +6585,7 @@ sed 's/X86_64/Armv7/g; s/rind\.x86_64\.integer/rind.armv7/g; s/low\.x86_64/low.p
 # The generic backend never enters verified-garbage. Its field arithmetic
 # takes reduced operands and its variable-base multiplication uses the
 # same Rust affine conversion as x86_64's generator multiplication.
-for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement EcdsaDispatch P256Ecdsa P256Signature P384Ecdsa P384Signature P521Signature KeyLoad P256AgreementKeyLoad P384AgreementKeyLoad P256Mont P256Decompress NistField P384Decompress EcdsaPublicKey EcdsaPanicFree P256Hacl; do
+for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement EcdsaDispatch P256Ecdsa P256Signature P384Ecdsa P384Signature P521Signature KeyLoad P256AgreementKeyLoad P384AgreementKeyLoad P256Mont P256Decompress NistField P384Decompress EcdsaPublicKey EcdsaPanicFree P256Hacl NistAfp; do
     sed '/^-- BEGIN vg$/,/^-- END vg$/d
         /^-- BEGIN assembly$/,/^-- END assembly$/d
         /^-- BEGIN product bound$/,/^-- END product bound$/d
@@ -6821,12 +6892,12 @@ for file in X25519 X25519Agreement; do
     /The CPU-check hypotheses/,/NEON dispatch proof/d
     s/ (hi : NeonCheck o)//g; s/ h hi / h /g
     s/ (o : Option low.arm.cpu.HaveNeon)//
-    s/x25519Key o/x25519Key/g; s/cpuX25519Base o/cpuX25519Base/g; s/cpuX25519 o/rfcx25519/g
+    s/x25519Key o/x25519Key/g; s/cpuX25519Base o \(([^()]*)\|d\)/rfcx25519 \1 9/g; s/cpuX25519 o/rfcx25519/g
     s/Armv7/Portable/g; s/armv7/portable/g' "proofs/Rind/Armv7/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 # The portable witnesses need neither a NEON check nor a dispatch choice.
 sed 's/ (hc : ∃ o, NeonCheck o)//; /obtain ⟨o, ho⟩ := hc/d
-    s/⟨o, h, ho, /⟨h, /; s/⟨none, ⟨.X25519/⟨⟨.X25519/
+    s/⟨o, h, ho, /⟨h, /; s/⟨none, ⟨.X25519/⟨⟨.X25519/; s/cpuX25519Base, //
     s/Armv7/Portable/g; s/armv7/portable/g' \
     proofs/Rind/Armv7/X25519Witnesses.lean >proofs/Rind/Portable/X25519Witnesses.lean
 # Portable keeps both curve families in its target translation.
@@ -6856,7 +6927,7 @@ sed -i -E '
     s/ h h3 (hb |hbase )?h[ic] / h h3 /g
     s/ hvg hc input/ hvg input/
     s/(_spec h) h[ib] /\1 /g
-    s/cpuX25519Base o/cpuX25519Base/g; s/cpuX25519 o/rfcx25519/g
+    s/\(cpuX25519Base o\)/(rfcx25519 · 9)/g; s/cpuX25519 o/rfcx25519/g
 ' proofs/Rind/Portable/XWing{,Api}.lean
 # Both translations run low::portable::bignum_eq for all-zero rejection.
 sed '/^public import/c\public import Rind.Portable.CtEqual
@@ -6882,6 +6953,19 @@ if translates Armv7; then
         echo "admin/prove: proofs/Rind/X86_64/{AesGcmApi,GcmKey}.lean no longer have the lines armv7's copies rewrite" >&2
         exit 1
     fi
+fi
+
+# Only x86_64's calls into SHA-512's assembly need each slice to be shorter than
+# 2^63 bytes, as every Rust slice is (`Rind.X86_64.Kraken.Call` says why), so
+# every other target's copy leaves the bound out.
+while read -r copy; do
+    sed -i -e '/^ *\/- bound -\/ [^/]* \/- end -\/$/d; s|/- bound -/ [^/]* /- end -/ ||g; /^ *-- BEGIN bound$/,/^ *-- END bound$/d
+        s/^\( *\)-- unbound: /\1/
+        s/\<msg\.length < 2 ^ 63/msg.length + 64 < 2 ^ 64/; s/for messages under 2⁶³ bytes/for messages under 2⁶⁴ - 64 bytes/' "$copy"
+done < <(grep -rlE -e '/- bound -/|^ *-- BEGIN bound$|msg\.length < 2 \^ 63' proofs/Rind/{Aarch64,Armv7,Portable,Mcu})
+if grep -rnE -e '/- bound -/|-- (BEGIN|END) bound|-- unbound: ' proofs/Rind/{Aarch64,Armv7,Portable,Mcu} >&2; then
+    echo "admin/prove: a copy still holds x86_64's bound on a slice" >&2
+    exit 1
 fi
 
 # The elements of the HOL Light list `$2` that `$1` defines, as Lean writes
@@ -7119,28 +7203,21 @@ fi
 # vector types' own, is tested against the instruction: `admin/simd-vectors.rs`
 # runs each one on this CPU and writes checks that the models compute the
 # same, which Lean checks once the proofs build. `proofs/Rind/X86_64/Avx512Vectors.lean` holds what
-# `admin/avx512-vectors.rs` printed on a CPU with AVX-512, VBMI, VBMI2, VAES,
-# and VPCLMULQDQ, which this checks is still what it prints where this CPU has
-# them, through the line before the eight-way ML-KEM sampler's unless it also
-# has VBMI and VBMI2; no CI runner is sure to. Fail on a model none tests, so
-# a new one cannot go untested.
+# `admin/avx512-vectors.rs` printed on a CPU with AVX-512, VAES, and
+# VPCLMULQDQ, which this checks is still what it prints where this CPU has
+# them; no CI runner is sure to. Fail on a model none tests, so a new one
+# cannot go untested.
 if [[ -n $vectors ]]; then
     rustc --edition 2024 -O -o "$out/simd-vectors" admin/simd-vectors.rs
     "$out/simd-vectors" >"$out/SimdVectors.lean"
-    # It detects the CPU's features itself: it exits 2 without AVX-512, and
-    # prints nothing after the sampler's marker without VBMI and VBMI2.
+    # It detects the CPU's features itself, and exits 2 without them.
     rustc --edition 2024 -O -o "$out/avx512-vectors" admin/avx512-vectors.rs
-    marker="-- The eight-way ML-KEM sampler's intrinsics, which need VBMI and VBMI2"
     status=0
     "$out/avx512-vectors" >"$out/Avx512Vectors.lean" || status=$?
     if ((status == 2)); then
         echo "admin/prove: this CPU lacks AVX-512, so proofs/Rind/X86_64/Avx512Vectors.lean is checked against the models but not rerun" >&2
     elif ((status != 0)); then
         exit "$status"
-    elif [[ $(tail -n 1 "$out/Avx512Vectors.lean") == "$marker" ]]; then
-        echo "admin/prove: this CPU lacks AVX-512 VBMI or VBMI2, so the eight-way ML-KEM sampler's vectors are checked against the models but not rerun" >&2
-        awk -v marker="$marker" '{ print } $0 == marker { exit }' proofs/Rind/X86_64/Avx512Vectors.lean |
-            diff -u --label avx512-vectors "$out/Avx512Vectors.lean" -
     else
         diff -u --label avx512-vectors "$out/Avx512Vectors.lean" proofs/Rind/X86_64/Avx512Vectors.lean
     fi
@@ -7178,12 +7255,15 @@ if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
     python3 admin/lean_dependencies.py --described >"$out/lean-described"
     lean_proof_files >"$out/lean-proof-files"
     mapfile -d '' -t proof_files <"$out/lean-proof-files"
+    # The replay also reads these, which are installed nowhere under proofs/.
+    mapfile -t wrote <"$out/aeneas-wrote"
+    mapfile -d '' -t templates < <(find "${wrote[@]}" -name '*External_Template.lean' -print0)
     result_shell=prove result_hash "$out/lean-normalized" lean admin/lean-copies admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" "$out/lean-described" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/check-hand-model-quotes admin/lean_kem_params.py admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
+        admin/check-quote.sh admin/check-hand-model-quotes admin/lean_kem_params.py admin/assembly-wrapper-bindings admin/kraken-objects admin/test-vg-programs.lean \
         "$out/sha1-nohw.bin" "$out/sha1-hw.bin"{,.relocs,.data} \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models admin/vg-unused.toml \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64,-armv7}.lean \
-        admin/import-dalek admin/dalek-closure admin/proof-quotes "${proof_files[@]}" "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/"{aarch64,x86_64}.code "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
+        admin/import-dalek admin/dalek-closure admin/proof-quotes "${proof_files[@]}" "${templates[@]}" "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/"{aarch64,x86_64}.code "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
     # Keep the normalized translation key independent of the offline source
     # fingerprint. Reuse only the last complete replay in this checkout.
     # The CI pass includes offline freshness, even on a normalized cache hit.
@@ -7343,7 +7423,7 @@ if [[ -n $bv_lrat && ${#skipped[@]} -eq 0 && -z $changed ]]; then
         files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" >"$out/kernel-replay/receipt"
     fi
     python3 admin/lean_dependencies.py "$out/kernel-replay/dependencies" "$lean_inputs" || summary_failed=1
-elif [[ -n $changed ]] && due verdicts; then
+elif [[ -n $bv_lrat && -n $changed ]] && due verdicts; then
     # The change answers for a verdict it can reach, or for every one where it
     # changes what decides them. Kept graphs show why one changed (`--reach`).
     reached=()
