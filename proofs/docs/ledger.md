@@ -121,13 +121,13 @@ and named axioms the theorem no longer uses. For `VG.ConstantTime`,
 execution with matching public inputs.
 
 Every `#check_witness` checks the statement boundary. The witness module's
-`#print axioms` handler also checks theorem pins without witnesses, including
-ARMv7 P-521. Standalone assembly pins use `#check_spec_boundary` in
-each architecture's `AssemblyBoundary.lean`. The check follows
-structure fields, types and definitions visible in Lean's environment and
-rejects dependencies on `VerifiedGarbage.Spec` modules. Theorem bodies can
-use VG for checked equivalences. The separate axiom pins still include
-per-routine FFI assumptions whose types reference VG.
+`#print axioms` handler also checks any theorem pin without a witness.
+Standalone assembly pins use `#check_spec_boundary` in each architecture's
+`AssemblyBoundary.lean`. The check follows structure fields, types and
+definitions visible in Lean's environment and rejects dependencies on
+`VerifiedGarbage.Spec` modules. Theorem bodies can use VG for checked
+equivalences. The separate axiom pins still include per-routine FFI assumptions
+whose types reference VG.
 
 A calling rule, `Linked c → Sound c`, proves `False` if it covers a call with no
 entry state or an exit no Rust result matches. `#check_spec_boundary rule using
