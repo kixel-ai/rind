@@ -12,6 +12,7 @@ mislead a reviewer but never sign for them.
 
 from collections import defaultdict
 import hashlib
+import inspect
 import json
 from pathlib import Path
 import re
@@ -21,7 +22,7 @@ import subprocess
 import sys
 import tomllib
 
-from lean_dependencies import input_paths, source_file
+from lean_dependencies import declare_templates, input_paths, source_file
 from lean_foundations import CATEGORIES, any_target, committed, copied, copies, full_theorems, lean_path, lineages, unsignable
 from lean_source import strip
 
@@ -171,7 +172,8 @@ def malformed(source, root=ROOT):
 def check(sources, foundations, declared, root=ROOT):
     """Refuse an entry of admin/foundation-sources.toml that is malformed or for
     a declaration that `declared` says is gone, and any of `foundations`, which
-    a ✓ rests on or a signature covers, that has none."""
+    a ✓ rests on or a signature covers, that has none and is no stand-in the
+    replay cleared."""
     wrong = []
     for key, (category, listed) in sorted(sources.items()):
         module, _, name = key.partition(":")
@@ -189,7 +191,7 @@ def check(sources, foundations, declared, root=ROOT):
         wrong += [f"{key} lists no source"] if not listed else [
             f"{key}: {source!r} {why}" for source in listed if (why := malformed(source, root))]
     wrong += [f"{key} has no source to sign it against" for key in sorted(
-        {name_of(k, r) for k, r in foundations.items()} - sources.keys())]
+        {name_of(k, r) for k, r in foundations.items() if "stand_in" not in r} - sources.keys())]
     if wrong:
         raise ValueError("\n".join(f"admin/foundation-sources.toml: {x}" for x in wrong))
 
@@ -362,7 +364,7 @@ def listing(records, users, entries, sources, commit, root=ROOT):
 def state(theorems):
     """What the graphs depend on. What only judges them, such as a signature,
     stays out, so the maintainer can sign and list again without a build."""
-    digest = hashlib.sha256("\n".join(sorted(theorems)).encode())
+    digest = hashlib.sha256("\n".join([*sorted(theorems), inspect.getsource(declare_templates)]).encode())
     paths = [p for p in input_paths() if not re.fullmatch(r"admin/(lean_\w+\.py|lean-reviewed|ledger|import-.*)", p)]
     for path in [*paths, "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock"]:
         digest.update(f"\n{path} {hashlib.sha256((ROOT / path).read_bytes()).hexdigest()}".encode())
@@ -397,6 +399,8 @@ def graphs(theorems, before):
         lean("python3", ROOT / "admin/lean_cache.py", "env", "lean", "-j4", "--run", ROOT / "admin/kernel-replay.lean",
              "--workers=4", f"--skip-replay={manifest}", "--allowed-axioms=allowed-axioms.jsonl",
              f"--dependencies={GRAPHS / 'dependencies'}", f"--roots={named}", f"--describe={named}", f"@{manifest}")
+        # Which stand-ins have the type Aeneas gives them, and so need no signature.
+        lean("lake", "env", "python3", ROOT / "admin/lean_dependencies.py", "--templates", GRAPHS / "dependencies")
     if state(theorems) != before:
         sys.exit("a proof, the Rust or a tool changed since the build began, so run it again")
     (GRAPHS / "state").write_text(before)
