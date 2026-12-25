@@ -555,6 +555,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** no; nixpkgs' contributing policy bans LLM-written issues.
 - **Goes when:** on Linux and macOS, with nixpkgs' Lean matching `proofs/lean-toolchain`, `lake exe cache get` downloads and unpacks Mathlib's cache in a fresh checkout with an empty `MATHLIB_CACHE_DIR`. Then `lake build Mathlib` reuses those outputs.
 
+### Loom hides its threads' stacks from AddressSanitizer
+
+- **Breaks:** loom 0.7.3 runs each model thread on a stack of generator 0.8.17's, which switches stacks without `__sanitizer_start_switch_fiber`. AddressSanitizer then cannot clear a stack's redzones when a panic unwinds it, as generator does to end a thread, and reports libgcc's next write there as a `stack-buffer-underflow` or `stack-use-after-scope`. Whether a write lands on a stale redzone depends on the frames' layout: nightly 2026-12-24 fails every `rind-loom` test on aarch64 and none on x86_64.
+- **Reproduce:** `RUSTFLAGS=-Zsanitizer=address cargo +nightly nextest run --release --target aarch64-unknown-linux-gnu -p rind-loom` warns `ASan is ignoring requested __asan_handle_no_return`, then fails. With generator patched to announce each switch, the same build passes without the warning.
+- **Workaround:** `sanitizers.yml` builds `rind-loom` alone with `-Cllvm-args=-asan-stack=0`, which still reports a heap overflow or a use after free on those stacks.
+- **Reported:** [tokio-rs/loom#174](https://github.com/tokio-rs/loom/issues/174); none found for generator.
+- **Goes when:** generator announces its switches to AddressSanitizer.
+
 ## CI tools
 
 ### release-plz does not report the uploaded crate digest

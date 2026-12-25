@@ -24,6 +24,7 @@ declare -A skipped=(
     [bench]="measures speed; its gate runs only on main's schedule"
     [nanoda]="weekly independent check; releases use Lean replay and the compiled axiom audit"
     [nix-cache]="publishes shell closures only from main"
+    [release-pr]="opens the release PR, only from main"
     # Scorecard publishes only from the default branch, and scores the
     # repository rather than the release.
     [scorecard]="scores main and the repository's settings, not the release"

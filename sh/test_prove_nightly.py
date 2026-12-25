@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test which of prove.yml's jobs each mode and event runs, where they may trust
-a cached verdict, which runs may cancel another's jobs, and that only a run with
-Lean opens sh/release-proved.sh's gate."""
+a cached verdict, that only a run with Lean opens sh/release-proved.sh's gate,
+and that release.yml publishes only a release."""
 
 import json
 import os
@@ -66,12 +66,6 @@ def ran(ctx):
     return {job for job, spec in JOBS.items() if "if" not in spec or evaluate(spec["if"], ctx)}
 
 
-def groups(ctx):
-    """Each job's concurrency group, by job, for the jobs that have one."""
-    render = lambda m: str(evaluate(m[0], ctx))
-    return {j: re.sub(r"\$\{\{.*?\}\}", render, JOBS[j]["concurrency"]) for j in ran(ctx) if "concurrency" in JOBS[j]}
-
-
 def step(steps, name):
     return next(s for s in steps if s.get("name") == name)
 
@@ -97,7 +91,9 @@ class Jobs(unittest.TestCase):
         self.assertEqual(ran(self.night), cached | {"lean"})
         for ctx in (self.week, self.strict, self.dispatch):
             self.assertEqual(ran(ctx), everything)
-        self.assertEqual(ran(self.push), cached | {"select"})
+        self.assertEqual(ran(self.push), {"select"})
+        # `select` failed.
+        self.assertEqual(ran({**self.push, "needs.select.outputs.release": ""}), {"select"})
         self.assertEqual(ran(self.release), cached | {"select", "lean"})
         self.assertEqual(ran(context("workflow_dispatch", "refs/heads/x", "lean cosim")), {"select", "lean", "cosim"})
 
@@ -107,23 +103,13 @@ class Jobs(unittest.TestCase):
                 if job != "select" and s.get("uses", "").startswith("actions/checkout@"):
                     self.assertEqual(s["with"]["ref"], "${{ inputs.ref }}", job)
 
-    def test_only_ordinary_pushes_replace_each_other(self):
-        later = {**self.push, "github.run_id": 2}
-        self.assertEqual(groups(self.push), groups(later))
-        self.assertEqual(groups(self.push).keys(), ran(self.push) - {"select"})
-        self.assertEqual(len(set(groups(self.push).values())), len(groups(self.push)))
-        unknown = {**self.push, "needs.select.outputs.release": ""}
-        others = (self.night, self.week, self.strict, self.dispatch, self.release, unknown)
-        for ctx in others:
-            for other in (*others, self.push):
-                self.assertFalse(set(groups(ctx).values()) & set(groups({**other, "github.run_id": 2}).values()))
-        # A group with no `cancel-in-progress` replaces only a job still waiting.
-        self.assertFalse([j for j, spec in JOBS.items() if not isinstance(spec.get("concurrency", ""), str)])
+    def test_no_run_replaces_another(self):
+        self.assertFalse([name for name, spec in [("workflow", PROVE), *JOBS.items()] if "concurrency" in spec])
 
-    def test_replaced_keys_check_nothing(self):
+    def test_cancelled_keys_check_nothing(self):
         hol = {j for j in JOBS if j.startswith("hol-light-")}
-        self.assertEqual(ran({**self.push, "needs.keys.result": "failure"}) & hol, hol)
-        self.assertEqual(ran({**self.push, "needs.keys.result": "cancelled"}) & hol, set())
+        self.assertEqual(ran({**self.release, "needs.keys.result": "failure"}) & hol, hol)
+        self.assertEqual(ran({**self.release, "needs.keys.result": "cancelled"}) & hol, set())
 
     def test_keys_match_their_jobs_runners(self):
         # `admin/prove key` hashes the dev shell, which differs by architecture.
@@ -224,7 +210,7 @@ esac
 GH = r"""#!/usr/bin/env bash
 filter=${*: -1}
 case $2 in
-*/pulls) echo '[{"head":{"ref":"release-plz-1"}}]' ;;
+*/pulls) jq -nc '[{head: {ref: env.FAKE_BRANCH}}]' ;;
 */runs/*) echo "$FAKE_JOBS" ;;
 */workflows/prove.yml/runs?*) echo '{"workflow_runs":[{"id":1,"event":"push","status":"completed","conclusion":"success","html_url":"run"}]}' ;;
 esac | jq -r "$filter"
@@ -232,7 +218,9 @@ esac | jq -r "$filter"
 
 
 class Gate(unittest.TestCase):
-    def passes(self, *names):
+    def gate(self, *names, branch="release-plz-1"):
+        """The gate's exit status, standard error and `has_release` output, for a
+        commit from `branch` whose prove run passed the jobs `names`."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "bin").mkdir()
@@ -241,17 +229,37 @@ class Gate(unittest.TestCase):
             (root / ".github/workflows").mkdir(parents=True)
             (root / WORKFLOW).write_text((ROOT / WORKFLOW).read_text())
             env = {**os.environ, "PATH": f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}", "GH_TOKEN": "x", "GH_REPO": "o/r",
+                   "FAKE_BRANCH": branch, "GITHUB_OUTPUT": str(root / "output"),
                    "FAKE_JOBS": json.dumps({"jobs": [{"name": n, "conclusion": "success"} for n in names]})}
             for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "release"]):
                 subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgSign=false",
                                 *args], cwd=root, check=True)
             result = subprocess.run(["bash", ROOT / "sh/release-proved.sh"], cwd=root, env=env, capture_output=True, text=True)
-            self.assertIn("passed" if result.returncode == 0 else "did not pass with lean", result.stderr)
-            return result.returncode == 0
+            output = (root / "output").read_text() if (root / "output").exists() else ""
+            return result.returncode, result.stderr, output
 
     def test_only_a_run_with_lean_counts(self):
-        self.assertFalse(self.passes("bytes", "cosim"))
-        self.assertTrue(self.passes("bytes", "lean"))
+        status, stderr, output = self.gate("bytes", "cosim")
+        self.assertEqual((status, output), (1, ""))
+        self.assertIn("did not pass with lean", stderr)
+        status, stderr, output = self.gate("bytes", "lean")
+        self.assertEqual((status, output), (0, "has_release=true\n"), stderr)
+        self.assertIn("passed", stderr)
+
+    def test_an_ordinary_commit_waits_for_nothing(self):
+        self.assertEqual(self.gate(branch="quest/other"), (0, "", "has_release=false\n"))
+
+    def test_only_a_release_or_a_dispatch_publishes(self):
+        jobs = parsed(".github/workflows/release.yml")["jobs"]
+        self.assertEqual(jobs["proofs"]["outputs"], {"has_release": "${{ steps.proved.outputs.has_release }}"})
+        self.assertEqual(step(jobs["proofs"]["steps"], "Wait for the proofs")["id"], "proved")
+        self.assertEqual(jobs["release"]["needs"], "proofs")
+        for event, output, publishes in [
+            ("push", "true", True), ("push", "false", False), ("push", "", False), ("workflow_dispatch", "false", True),
+        ]:
+            ctx = {**context(event), "github.repository_owner": "kixel-ai", "needs.proofs.outputs.has_release": output}
+            self.assertEqual(bool(evaluate(jobs["release"]["if"], ctx)), publishes, (event, output))
+            self.assertFalse(evaluate(jobs["release"]["if"], {**ctx, "github.ref": "refs/heads/x"}))
 
 
 if __name__ == "__main__":

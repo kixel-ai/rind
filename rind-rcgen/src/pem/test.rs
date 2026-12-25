@@ -1,7 +1,7 @@
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};
 
-use super::{decode, encode};
+use super::{decode, encode, read_until};
 use crate::KeyPair;
 
 fn mark(value: &[u8], state: MemState) {
@@ -49,4 +49,26 @@ fn constant_time() {
         mark(pem.as_bytes(), MemState::Defined);
         assert_eq!(*decoded, der);
     }
+}
+
+/// A marker is found where it overlaps a failed partial match, as `pem` finds
+/// it since 4.0.1.
+#[test]
+fn finds_overlapping_markers() {
+    for (input, marker, after, before) in [
+        ("------BEGIN A-----", "-----BEGIN ", "A-----", "-"),
+        ("-----B-----BEGIN A-----", "-----BEGIN ", "A-----", "-----B"),
+        ("A: b\r\r\n\r\nc", "\r\n\r\n", "c", "A: b\r"),
+    ] {
+        assert_eq!(
+            read_until(input.as_bytes(), marker.as_bytes()),
+            Some((after.as_bytes(), before.as_bytes())),
+            "{input:?}"
+        );
+    }
+    assert_eq!(read_until(b"----", b"-----"), None);
+    assert_eq!(read_until(b"", b"-----"), None);
+
+    let six_dashes = format!("-{}", encode("PRIVATE KEY", b"key"));
+    assert_eq!(*decode(&six_dashes).unwrap(), *b"key");
 }
