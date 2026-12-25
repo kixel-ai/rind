@@ -4,7 +4,7 @@
 
 `@kixelated` has read `Rind.XWing`'s 13 definitions, 45 lines without comments, against [draft-connolly-cfrg-xwing-kem](https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem) and RFC 7748, and signed them in `HUMAN_REVIEWED_FOUNDATIONS` as `tiny-spec`, so `Rind.XWing` leaves `SPECS_AWAITING_GROUNDING`. `admin/foundation-sources.toml` links the lines to read each one against.
 
-Non-goal: a ✓ for X-Wing. Its proofs also wait for the `KemModel` and `XWingModel` [hand models](/quest/m1/foundations/thin-rust-hand-models.md) to go.
+Non-goal: a ✓ for X-Wing. Its proofs have other blockers too, which [`benchmarks/lean-proofs.json`](/benchmarks/lean-proofs.json) lists.
 
 ## Plan
 
