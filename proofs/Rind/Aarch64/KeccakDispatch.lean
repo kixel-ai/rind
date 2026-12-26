@@ -380,4 +380,8 @@ theorem keccak_nof8_f1600_spec (h : RunsSha3) (n : Usize) (hn : 1 ≤ n.val ∧ 
       (states8 r).take n.val = ((states8 a).take n.val).map (keccak 24) ⦄ :=
   generic_nof8_spec h n hn a
 
+/-- Eight states permute four at a time, never together. -/
+theorem keccak8_together_spec (_h : RunsSha3) :
+    ∃ b, low.generic.keccak8.keccak8_together = ok b := ⟨false, rfl⟩
+
 end rind.aarch64

@@ -612,6 +612,8 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::sha3_keccak4_f1600_shim::sha3_keccak4_f1600;
         pub(crate) use x86_64::sha3_keccak_nof4_f1600::sha3_keccak_nof4_f1600;
         pub(crate) use x86_64::sha3_keccak8_f1600::sha3_keccak_nof8_f1600;
+        #[cfg(feature = "ml-dsa")]
+        pub(crate) use x86_64::sha3_keccak8_f1600::keccak8_together;
 
     } else if #[cfg(rind_backend = "aarch64")] {
         pub(in crate::low) use aarch64::cpu::{enter_cpu_state, zero_bytes, ct_compare_16, leave_cpu_state};
@@ -729,6 +731,8 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::sha3_keccak4_f1600_mux::sha3_keccak4_f1600;
         pub(crate) use aarch64::sha3_keccak_nof4_f1600::sha3_keccak_nof4_f1600;
         pub(crate) use generic::keccak8::sha3_keccak_nof8_f1600;
+        #[cfg(feature = "ml-dsa")]
+        pub(crate) use generic::keccak8::keccak8_together;
         pub(crate) use aarch64::sha512::sha512_compress_blocks;
 
         pub(crate) use aarch64::chacha20;
@@ -756,6 +760,8 @@ cfg_if::cfg_if! {
             sha3_keccak4_f1600, sha3_keccak_f1600, sha3_keccak_nof4_f1600,
         };
         pub(crate) use generic::keccak8::sha3_keccak_nof8_f1600;
+        #[cfg(feature = "ml-dsa")]
+        pub(crate) use generic::keccak8::keccak8_together;
         pub(crate) use arm::sha_armv4::{
             sha1_compress_blocks, sha1_compress_padded, sha256_compress_blocks, sha256_finish,
             sha512_compress_blocks,
@@ -780,6 +786,8 @@ cfg_if::cfg_if! {
             sha3_keccak4_f1600, sha3_keccak_f1600, sha3_keccak_nof4_f1600,
         };
         pub(crate) use generic::keccak8::sha3_keccak_nof8_f1600;
+        #[cfg(feature = "ml-dsa")]
+        pub(crate) use generic::keccak8::keccak8_together;
         pub(crate) use portable::sha::{
             sha1_compress_blocks, sha1_compress_padded, sha256_compress_blocks, sha256_finish,
             sha512_compress_blocks,
