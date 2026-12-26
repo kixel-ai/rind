@@ -483,6 +483,8 @@ impl KeyPair {
     #[inline]
     pub fn sign(&self, algorithm: &SigningAlgorithm, message: &[u8]) -> Result<Signature, Error> {
         let mut output = [0; MAX_PUBLIC_MODULUS_BYTES];
+        // Not `ok_or`: see UPSTREAM.md, "Aeneas mistranslates `ok_or` on a
+        // mutable borrow".
         let Some(output) = output.get_mut(..self.key.modulus_len_bytes()) else {
             return Err(Error::WrongLength);
         };

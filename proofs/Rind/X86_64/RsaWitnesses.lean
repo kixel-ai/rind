@@ -291,17 +291,17 @@ private theorem pairOf : RsaKeyPairOf pair modulus 5 d p q dp dq iqmp := by
 -- aarch64: theorem oaepEncrypt (h : Runs) (hc : Sha256Checks) (hf : getrandom.Returns 32#usize) :
 -- aarch64:     hypotheses_of% rsa_oaep_encrypt_spec :=
 -- aarch64:   ⟨_, _, _, _, _, _, _, _, _, h, 32#usize, sha256_hashSpec (sha256Blocks hc), sha256_ctx_new_spec,
--- aarch64:     sha256Output, by decide, maxInput_ge, hf, oaepKey, ⟨.Sha256, by simp [global_simps], .sha256⟩, modulus, 5, loaded,
+-- aarch64:     sha256Output, by decide, maxInput_ge, hf, oaepKey, ⟨.Sha256, by simp [oaepKey, global_simps], .sha256⟩, modulus, 5, loaded,
 -- aarch64:     emptyBytes, emptyBytes, emptyBound, trivial⟩
 
 -- aarch64: theorem oaepDecrypt (h : Runs) (hc : Sha256Checks) : hypotheses_of% rsa_oaep_decrypt_spec :=
 -- aarch64:   ⟨_, _, _, _, _, _, _, _, _, h, 32, sha256_hashSpec (sha256Blocks hc), sha256_ctx_new_spec,
--- aarch64:     sha256Output, by decide, maxInput_ge, hc.2.1, ⟨privateKey, oaepKey⟩, ⟨.Sha256, by simp [global_simps], .sha256⟩,
+-- aarch64:     sha256Output, by decide, maxInput_ge, hc.2.1, ⟨privateKey, oaepKey⟩, ⟨.Sha256, by simp [oaepKey, global_simps], .sha256⟩,
 -- aarch64:     _, _, _, _, _, _, _, _, pairOf, Or.inl rfl, oaepBuffer, emptyBytes, emptyBound, trivial⟩
 
 -- aarch64: theorem oaepDecryptValid (h : Runs) (hc : Sha256Checks) : hypotheses_of% rsa_oaep_decrypt_valid_spec :=
 -- aarch64:   ⟨_, _, _, _, _, _, _, _, _, h, 32, sha256_hashSpec (sha256Blocks hc), sha256_ctx_new_spec,
--- aarch64:     sha256Output, by decide, maxInput_ge, hc.2.1, ⟨privateKey, oaepKey⟩, ⟨.Sha256, by simp [global_simps], .sha256⟩,
+-- aarch64:     sha256Output, by decide, maxInput_ge, hc.2.1, ⟨privateKey, oaepKey⟩, ⟨.Sha256, by simp [oaepKey, global_simps], .sha256⟩,
 -- aarch64:     _, _, _, _, _, _, _, _, pairOf, rind.spec.rsa.prime1024P_prime, rind.spec.rsa.prime1024Q_prime,
 -- aarch64:     Or.inl rfl, oaepBuffer, emptyBytes, emptyBound, trivial⟩
 

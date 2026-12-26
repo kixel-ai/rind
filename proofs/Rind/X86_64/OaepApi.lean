@@ -147,7 +147,7 @@ def OaepEncrypted (N E : Nat) (H : List Byte → List Byte) (L : Usize)
 variable {Self C S : Type} {inst : high.hash.Hash Self C S} {H : List Byte → List Byte}
   {B max : Nat} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
 
-set_option maxHeartbeats 2000000 in
+set_option maxHeartbeats 1000000 in
 /-- `EncryptingKey::encrypt` returns RFC 8017 section 7.1.1's ciphertext
 for the seed drawn, or the length or randomness error. -/
 theorem rsa_oaep_encrypt_spec (h : Runs) {L : Usize} (hs : HashSpec inst H B L.val max Abs CAbs)
@@ -269,7 +269,7 @@ def OaepDecrypted (N E P Q DP DQ QI : Nat) (H : List Byte → List Byte) (L : Na
       | some message => .Ok message
       | none => .Err .DecryptFailed
 
-set_option maxHeartbeats 2000000 in
+set_option maxHeartbeats 1000000 in
 /-- `DecryptingKey::decrypt` implements RFC 8017 section 7.1.2 with RSADP
 by the CRT, subject to the same fault check as signing. -/
 theorem rsa_oaep_decrypt_spec (h : Runs) {L : Nat} (hs : HashSpec inst H B L max Abs CAbs)

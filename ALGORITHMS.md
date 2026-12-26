@@ -824,17 +824,17 @@ including the proof and test inputs that differ from the shipped code.
   Ed25519 API around them on CPUs with AVX-512 IFMA: the key types, which pass signing the digest
   and public key key-pair derivation wrote, and key loading. It imports those of its x86_64 RSA
   routines and proves verification, key loading, SHA-2 signing and OAEP around them. On CPUs with
-  BMI2 and ADX, [signing](proofs/Rind/X86_64/RsaDispatch.lean) with RSA-4096 is proven of the Linux
-  build only. The [key generation proof](proofs/Rind/X86_64/RsaGenerate.lean) covers the keys it
-  returns, and claims nothing about their randomness, their factors' primality or whether it
-  returns. It uses ML-KEM-768's and proves rind's encapsulation key check, encapsulation, key
-  generation, and decapsulation around them, fallback included, which earns `?` on the tiers where
-  VG's routines run (encapsulation on x86_64 with and without AVX2 and on Apple's aarch64 cores with
-  the SHA-3 instructions, and key generation and decapsulation on x86_64 with AVX-512), and uses its
-  aarch64 SVE2 and NEON and its x86_64 AVX-512 IFMA ChaCha20-Poly1305's and proves rind's AEAD API
-  around them, HChaCha20 over HACL*'s rounds included, which earns a ?, on aarch64 at every length
-  with SVE2 and without it at the lengths the NEON routines run, and on x86_64 at the lengths that
-  run the IFMA routines. It uses those of its P-256 routines and proves rind's P-256 ECDH and ECDSA
+  BMI2 and ADX, [signing](proofs/Rind/X86_64/RsaApi.lean) with RSA-4096 is proven of the Linux build
+  only. The [key generation proof](proofs/Rind/X86_64/RsaGenerate.lean) covers the keys it returns,
+  and claims nothing about their randomness, their factors' primality or whether it returns. It uses
+  ML-KEM-768's and proves rind's encapsulation key check, encapsulation, key generation, and
+  decapsulation around them, fallback included, which earns `?` on the tiers where VG's routines run
+  (encapsulation on x86_64 with and without AVX2 and on Apple's aarch64 cores with the SHA-3
+  instructions, and key generation and decapsulation on x86_64 with AVX-512), and uses its aarch64
+  SVE2 and NEON and its x86_64 AVX-512 IFMA ChaCha20-Poly1305's and proves rind's AEAD API around
+  them, HChaCha20 over HACL*'s rounds included, which earns a ?, on aarch64 at every length with
+  SVE2 and without it at the lengths the NEON routines run, and on x86_64 at the lengths that run
+  the IFMA routines. It uses those of its P-256 routines and proves rind's P-256 ECDH and ECDSA
   around them, which earns a ?, and those of its P-384 routines and proves rind's P-384 key
   generation and ECDSA around them, which earns a ?. It uses that of its aarch64 SHA-384/512 block
   function, which is internal to VG, so its contract is in its proofs, and proves rind's

@@ -140,11 +140,10 @@ theorem rsa_public_key_load (h : Runs) {decode : List U8 → Option (List U8 × 
     -- mcu: simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair]
     -- mcu: apply WP.spec_bind (rsaDer.pkcs1_der_fits h hk hok'.2.2.2.2.2.2)
     -- mcu: rintro ⟨r, _⟩ ⟨s, rfl, -, hs⟩
-    -- mcu: dsimp only [core.result.Result.Insts.CoreOpsTry.branch]
-    -- mcu: simp only [bind_ok]
+    -- mcu: simp only [uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     -- mcu: apply WP.spec_bind (buffer_from_slice_spec (N := 1088#usize) s hs)
     -- mcu: intro _ _
-    -- mcu: simp only [WP.spec_ok]
+    -- mcu: refine (WP.spec_ok _).mpr ?_
     have hmin := hk.1.2.2.2.2.2.2.2.1
     have hmax := hk.1.2.2.2.2.2.2.2.2.1
     rw [hk.2.1] at hmin hmax
@@ -227,11 +226,10 @@ theorem rsa_signature_from_components_spec (h : Runs) (hheld : low.entry.Entry.a
     -- mcu: simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair]
     -- mcu: apply WP.spec_bind (rsaDer.pkcs1_der_fits h hk hok.2.2.2.2.2.2)
     -- mcu: rintro ⟨r, _⟩ ⟨s, rfl, -, hs⟩
-    -- mcu: dsimp only [core.result.Result.Insts.CoreOpsTry.branch]
-    -- mcu: simp only [bind_ok]
+    -- mcu: simp only [uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     -- mcu: apply WP.spec_bind (buffer_from_slice_spec (N := 1088#usize) s hs)
     -- mcu: intro _ _
-    -- mcu: simp only [WP.spec_ok]
+    -- mcu: refine (WP.spec_ok _).mpr ?_
     rintro pk ⟨⟩
     exact ⟨hk, hmin, hmax, hok⟩
   · simp [core.result.Result.Insts.CoreOpsTry.branch,

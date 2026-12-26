@@ -711,7 +711,7 @@ def plainCode : List Fun :=
      body := [.load features, .test, .je (.here 1), .label 0, .not, .imm .rsi 32, .mask 0x1003d0, .jne (.sym sse2),
        .jmp (.sym avx2), .label 1, .push .rbx, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .pop .rbx, .jmp (.here 0)] },
    { name := "<rind::high::signature::ecdsa::KeyPair as core::ops::drop::Drop>::drop",
-     body := [.load features, .test, .je (.here 1), .label 0, .not, .imm .rsi 2872, .mask 0x1003d0, .jne (.sym sse2),
+     body := [.load features, .test, .je (.here 1), .label 0, .not, .imm .rsi 2856, .mask 0x1003d0, .jne (.sym sse2),
        .jmp (.sym avx2), .label 1, .push .rbx, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .pop .rbx, .jmp (.here 0)] },
    { name := "<rind::high::signature::ecdsa::Scalar as core::ops::drop::Drop>::drop",
      body := [.load features, .test, .je (.here 1), .label 0, .not, .imm .rsi 80, .mask 0x1003d0, .jne (.sym sse2),
