@@ -344,7 +344,14 @@ fn by8<const ENC: bool>(
     let nonce = nonce.try_into().unwrap();
     // The first counter block encrypts the tag.
     let ctr = u32::from_be_bytes(ctr.try_into().unwrap()).wrapping_add(1);
-    aes_ctr::apply_by8(key, nonce, ctr, cipher_inout);
+    let (chunks, tail) = cipher_inout.as_chunks_mut::<128>();
+    aes_ctr::apply_by8(key, nonce, ctr, chunks.as_flattened_mut());
+    if !tail.is_empty() {
+        // Keep the short remainder on the serial five-block path. The counter
+        // advances by eight blocks for each full chunk above.
+        let ctr = ctr.wrapping_add((chunks.len() as u32).wrapping_mul(8));
+        aes_ctr::xor_tail(key, nonce, ctr, tail);
+    }
 
     if ENC {
         ghash.add(cipher_inout);

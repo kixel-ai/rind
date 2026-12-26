@@ -46,6 +46,7 @@ narrower = [
 "proofs/Rind/X86_64/PolyHashAdProof.lean" = "proves the instructions in RindIsa/X86_64/PolyHashAd.lean"
 "proofs/Rind/X86_64/Sqr8xMontProof.lean" = "proves the instructions in RindIsa/X86_64/Sqr8xMont.lean"
 "rind/src/low/x86_64/ghash.rs" = "a Graviola file whose references include BoringSSL's AES-GCM"
+"rind/src/low/x86_64/aes.rs" = "uses verified-garbage's AES-NI key expansion routine, whose proof is listed"
 
 [[source]]
 license = "BSD-3-Clause-Clear"
@@ -640,6 +641,11 @@ files = [
   "rind/src/low/*/vg/*.rs",
   "rind/src/low/x86_64/avx_ifma/vg_*.rs",
 ]
+
+[[source]]
+license = "Apache-2.0 OR ISC OR MIT-0"
+copyright = ["Copyright (c) Individual contributors, licensed Apache-2.0 OR BSD-3-Clause."]
+files = ["proofs/verified-garbage/RindIsa/X86_64/AesNi.lean"]
 
 [[source]]
 license = "Apache-2.0"

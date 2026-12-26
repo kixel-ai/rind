@@ -97,6 +97,33 @@ pub(super) fn xor_first5(key: &HwKey, y0: &[u8; 16], data: &mut [[u8; 16]; 5]) {
     unsafe { xor_ctr5(data, y0, key.all_round_keys()) }
 }
 
+/// XORs a short AES-CTR tail without dispatching through the round-count
+/// dependent whole-block routine. At most two five-block calls are needed for
+/// the 1--127 byte tail used by AES-GCM.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the slices are bounded by the tail length"
+)]
+pub(super) fn xor_tail(key: &HwKey, nonce: &[u8; 12], counter: u32, tail: &mut [u8]) {
+    let first = tail.len().min(80);
+    let mut data = [[0u8; 16]; 5];
+    data.as_flattened_mut()[..first].copy_from_slice(&tail[..first]);
+    xor_first5(key, &counter_block(nonce, counter), &mut data);
+    tail[..first].copy_from_slice(&data.as_flattened()[..first]);
+
+    if first < tail.len() {
+        let rest = tail.len().saturating_sub(first);
+        let mut data = [[0u8; 16]; 5];
+        data.as_flattened_mut()[..rest].copy_from_slice(&tail[first..]);
+        xor_first5(
+            key,
+            &counter_block(nonce, counter.wrapping_add(5)),
+            &mut data,
+        );
+        tail[first..].copy_from_slice(&data.as_flattened()[..rest]);
+    }
+}
+
 /// XORs AES-CTR keystream into five blocks: the encryption of `counter`, then
 /// of `counter` with its last four bytes, a big-endian counter, incremented with
 /// 32-bit wrapping.
