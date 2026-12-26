@@ -2165,8 +2165,7 @@ def check_arguments(model, arch, rust, calls):
 
     x86 = arch == "x86_64"
     if model == "VgMlKem":
-        scratch = "scratch" if x86 else "scratch.0"
-        pointers = text.count(signature(f"let(k,c,s)=(&mut key,&mut ct,{scratch}.as_mut_ptr());"))
+        pointers = text.count(signature("let(k,c,s)=(&mut key,&mut ct,scratch.as_mut_ptr().cast());"))
         require(pointers == (1 if x86 else 2), f"{model}: changed binding of the encapsulation outputs")
         if x86:
             once("check_ek(HaveAvx2::check(),ek)")
@@ -2177,7 +2176,7 @@ def check_arguments(model, arch, rust, calls):
             if "encaps" in sym:
                 cached = "encaps_h" in sym
                 args = "ek,h,m," if cached else "ek,m,"
-                args += "&mut key,&mut ct,scratch.as_mut_ptr()" if x86 and cached else "k,c,s"
+                args += "&mut key,&mut ct,scratch.as_mut_ptr().cast()" if x86 and cached else "k,c,s"
                 if x86 and not cached:
                     width = sym.split("_")[-1]
                     arm = f"Width::{width.capitalize()}(_)" if width.startswith("avx") else "Width::Base"
@@ -2191,9 +2190,9 @@ def check_arguments(model, arch, rust, calls):
             elif "check_ek" in sym:
                 args = "ek"
             elif "keygen" in sym:
-                args = "seed,&mut ek,&mut dk,scratch.as_mut_ptr()"
+                args = "seed,&mut ek,&mut dk,scratch.as_mut_ptr().cast()"
             else:
-                args = "dk,ct,&mut key,scratch.as_mut_ptr()"
+                args = "dk,ct,&mut key,scratch.as_mut_ptr().cast()"
             once(f"{sym}::{sym}({args})")
         if x86:
             once("(ok==1).then_some(dk)")
