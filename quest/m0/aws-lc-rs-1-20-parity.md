@@ -54,6 +54,5 @@ Line numbers below are from `main` at `7151e3904` and from the published 1.20.0 
 
 - [Harden rind::rsa key floors, OID separation, component accessors, and OAEP plaintext zeroing](/quest/m4/api-cleanup/rsa-hardening-and-components.md) - makes `untrusted` optional behind `ring-io`, and gives this adapter its own RSA key loader
 - [Type ml_dsa and slh_dsa context strings with Context<'a>](/quest/m4/api-cleanup/ml-dsa-typed-context.md) - changes the rind calls behind `sign_with_context` and `PqdsaVerifier`, whose own signatures stay upstream's
-- [Trim published adapter dependencies across rind adapters](/quest/m4/trim-published-adapter-deps.md) - [#2883](https://github.com/kixel-ai/rind/pull/2883) edits the same manifest and `rsa.rs`
 - [Adapter drop-zeroing and CT/platform doc sync](/quest/m2/adapter-zeroing-and-ct-doc-sync.md) - [#2782](https://github.com/kixel-ai/rind/pull/2782) edits the same `rsa.rs` and `signature.rs`
 - [kixel-ai/rind-patch: bump the shim to 1.20 parity](https://github.com/kixel-ai/rind-patch/blob/main/quest/m1/bump-rind-aws-lc-rs-1-20.md) - waits for this to reach crates.io, and its weekly drift check alerts until then

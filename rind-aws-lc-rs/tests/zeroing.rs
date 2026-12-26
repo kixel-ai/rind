@@ -9,6 +9,9 @@
 #[path = "../../rind-tests/tests/freed/mod.rs"]
 mod freed;
 
+use std::sync::Barrier;
+use std::thread;
+
 use rind_aws_lc_rs::encoding::{
     AsBigEndian, AsDer, Curve25519SeedBin, EcPrivateKeyBin, EcPrivateKeyRfc5915Der, Pkcs8V1Der,
     Pkcs8V2Der,
@@ -86,6 +89,57 @@ fn rsa_oaep() {
         assert_eq!(der.as_ref(), pkcs8);
     });
     assert_eq!(leaked, 0);
+}
+
+/// The keys a decrypting key caches for each algorithm, with those that racing
+/// threads load and lose, are wiped whole.
+#[test]
+fn rsa_oaep_cache() {
+    let pkcs8 = include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der");
+    // The cache keeps each key in a block of its own.
+    let is_key = |block: &Vec<u8>| block.len() == size_of::<rind::rsa::DecryptingKey>();
+    let algorithms = [
+        &rsa::OAEP_SHA1_MGF1SHA1,
+        &rsa::OAEP_SHA384_MGF1SHA384,
+        &rsa::OAEP_SHA512_MGF1SHA512,
+    ];
+    let key = rsa::PrivateDecryptingKey::from_pkcs8(pkcs8).unwrap();
+    let start = Barrier::new(4);
+    let lost: Vec<_> = thread::scope(|scope| {
+        let threads: Vec<_> = (0..4)
+            .map(|_| {
+                scope.spawn(|| {
+                    let decrypting = rsa::OaepPrivateDecryptingKey::new(key.clone()).unwrap();
+                    let ((), freed) = freed::freed(|| {
+                        for algorithm in algorithms {
+                            start.wait();
+                            // Loads the key, then refuses the ciphertext.
+                            decrypting
+                                .decrypt(algorithm, &[0; 256], &mut [0; 256], None)
+                                .unwrap_err();
+                        }
+                    });
+                    freed
+                })
+            })
+            .collect();
+        threads
+            .into_iter()
+            .flat_map(|t| t.join().unwrap())
+            .collect()
+    });
+    // How many lose is up to the scheduler.
+    assert!(
+        lost.iter()
+            .filter(|b| is_key(b))
+            .all(|b| b.iter().all(|byte| *byte == 0))
+    );
+
+    let ((), freed) = freed::freed(|| drop(key));
+    let cached: Vec<_> = freed.iter().filter(|b| is_key(b)).collect();
+    // SHA-256's, which loading fills, and the three above.
+    assert_eq!(cached.len(), 4);
+    assert!(cached.iter().all(|b| b.iter().all(|byte| *byte == 0)));
 }
 
 /// An Ed25519 seed, and the PKCS#8 documents and encodings holding it.

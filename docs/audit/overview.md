@@ -342,9 +342,10 @@ establishes, and what it does not:
   pointer, or x86_64's direction flag comes back changed, and
   `admin/prove-bytes clobbers` checks each s2n-bignum block declares what
   its proof says it may change.
-- **Miri**, weekly, runs the portable backend's unit tests on x86_64,
-  big-endian s390x, and 32-bit i686, failing on undefined behavior. It runs
-  no assembly, and skips the slow tests `sh/miri.sh` lists.
+- **Miri** runs the portable backend's unit tests weekly on x86_64,
+  big-endian s390x, and 32-bit i686. On x86_64 it also runs the `OnceBox`
+  tests in `rind-aws-lc-rs`. Miri fails on undefined behavior, runs no
+  assembly, and skips the slow tests `sh/miri.sh` lists.
 - **Sanitizers**, nightly in `sanitizers`: AddressSanitizer and
   ThreadSanitizer run the native backends' tests,
   failing on an out-of-bounds or freed access or a data race in Rust code.
@@ -429,7 +430,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/portable` | volatile writes for the wipe | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
-| `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
+| `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them, and `OnceBox`'s one-time initialization | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync`; Miri checks `OnceBox` |
 | `zeroable!` in `rind`'s other layers | claims that a type's all-zero bytes are a valid value, which a wipe leaves in it | each claim's `SAFETY:` comment, and `zeroise_value`'s compile-time check of the types it wipes |
 <!-- admin/audit unsafe: end -->
 

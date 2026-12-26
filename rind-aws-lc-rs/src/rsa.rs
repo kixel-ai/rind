@@ -8,12 +8,12 @@
 use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::convert::Infallible;
 use core::fmt;
 use core::ops::RangeInclusive;
 
 use engine::Pkcs1;
 pub(crate) use engine::PublicEngine;
-use once_cell::race::OnceBox;
 use signing::RsaEncoding;
 
 mod engine;
@@ -27,7 +27,7 @@ use crate::io;
 use crate::refused::{self, Wanted};
 use crate::signature::{self, ParsedKey, ParsedPublicKey, private};
 use crate::wipe::Wiped;
-use crate::{der, rand, sealed};
+use crate::{der, once::OnceBox, rand, sealed};
 
 /// An RSA key size.
 #[non_exhaustive]
@@ -851,7 +851,9 @@ impl PrivateDecryptingKey {
         let public = PublicEncryptingKey::new(key.public_key().as_ref())?;
         let keys = [const { OnceBox::new() }; 4];
         let pkcs8 = Wiped::new(key.to_pkcs8().as_ref().to_vec());
-        let _ = OAEP_SHA256_MGF1SHA256.slot(&keys).set(Box::new(key));
+        let Ok(_) = OAEP_SHA256_MGF1SHA256
+            .slot(&keys)
+            .get_or_try_init(|| Ok::<_, Infallible>(key));
         Ok(Self(Arc::new(DecryptingInner {
             pkcs8,
             keys,
@@ -894,7 +896,6 @@ impl PrivateDecryptingKey {
     fn key(&self, algorithm: &OaepAlgorithm) -> Result<&::rind::rsa::DecryptingKey, Unspecified> {
         algorithm.slot(&self.0.keys).get_or_try_init(|| {
             ::rind::rsa::DecryptingKey::from_pkcs8(algorithm.rind(), &self.0.pkcs8)
-                .map(Box::new)
                 .map_err(unspecified)
         })
     }
@@ -962,7 +963,6 @@ impl PublicEncryptingKey {
     fn key(&self, algorithm: &OaepAlgorithm) -> Result<&::rind::rsa::EncryptingKey, Unspecified> {
         algorithm.slot(&self.0.keys).get_or_try_init(|| {
             ::rind::rsa::EncryptingKey::from_pkcs1(algorithm.rind(), &self.0.der)
-                .map(Box::new)
                 .map_err(unspecified)
         })
     }

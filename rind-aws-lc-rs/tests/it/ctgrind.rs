@@ -32,6 +32,31 @@ fn mark<T: ?Sized>(value: &T, state: MemState) {
     }
 }
 
+/// Loading the key primes SHA-256. The first SHA-384 decryption fills a
+/// different slot and the second reuses it. rind marks the parsed key secret.
+#[test]
+fn rsa_oaep_cache() {
+    use rind_aws_lc_rs::rsa;
+
+    let pkcs8 = include_bytes!("../../../rind/src/high/rsa/rsa2048.pkcs8.der");
+    let key = rsa::PrivateDecryptingKey::from_pkcs8(pkcs8).unwrap();
+    let encrypting = rsa::OaepPublicEncryptingKey::new(key.public_key()).unwrap();
+    let decrypting = rsa::OaepPrivateDecryptingKey::new(key).unwrap();
+    let algorithm = &rsa::OAEP_SHA384_MGF1SHA384;
+    let mut ciphertext = [0; 256];
+    let ciphertext = encrypting
+        .encrypt(algorithm, b"message", &mut ciphertext, None)
+        .unwrap();
+    for _ in 0..2 {
+        let mut out = [0; 256];
+        let plaintext = decrypting
+            .decrypt(algorithm, ciphertext, &mut out, None)
+            .unwrap();
+        public(plaintext);
+        assert_eq!(plaintext, b"message");
+    }
+}
+
 #[test]
 fn tls_prf() {
     for algorithm in [&tls_prf::P_SHA256, &tls_prf::P_SHA384, &tls_prf::P_SHA512] {

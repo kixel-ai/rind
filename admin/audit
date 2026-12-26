@@ -470,8 +470,8 @@ UNSAFE = [
     ),
     (
         "rind-aws-lc-rs/src/",
-        "`Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them",
-        "`SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync`",
+        "`Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them, and `OnceBox`'s one-time initialization",
+        "`SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync`; Miri checks `OnceBox`",
     ),
 ]
 

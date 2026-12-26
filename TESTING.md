@@ -199,7 +199,8 @@ backend's tests under [Miri], forced on x86_64, again as
 big-endian `s390x-unknown-linux-gnu`, and as `i686-unknown-linux-gnu`, whose
 32-bit limbs and pointers no other Miri run takes. Miri fails a test on undefined behavior,
 such as a key type's wipe leaving an invalid value for the drop that follows,
-a misaligned or out-of-bounds pointer, or a data race in `ReuseCache` or `WaitOnce`, in rind
+a misaligned or out-of-bounds pointer, or a data race in `ReuseCache` or `WaitOnce`, in rind,
+in rind-aws-lc-rs's `OnceBox` (on x86_64 alone),
 or in the libcrux, fiat-crypto, and curve25519-dalek code it calls; a
 byte-order assumption fails the test's own assertions on s390x. Miri runs no
 assembly, so the other backends are out. It runs weekly, not on pull
@@ -207,7 +208,8 @@ requests: a run takes hours, so a change to the portable backend runs
 `just miri` locally or dispatches the workflow before it lands.
 
 Miri runs each test hundreds of times slower than a native build, so it runs a
-subset: the unit tests and `tests/it/cpu.rs` and `tests/it/debug.rs`, without the
+subset: the unit tests and `tests/it/cpu.rs` and `tests/it/debug.rs`, plus
+rind-aws-lc-rs's `OnceBox` tests on x86_64, without the
 tests `sh/miri.sh` lists as slow, which are the vector sets and long loops
 over inputs, RSA key generation and private-key operations beyond one for each
 key type, and the
