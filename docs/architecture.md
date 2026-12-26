@@ -101,6 +101,8 @@ The public modules wrap three private layers:
 - `mid`: constructions, protocols and encodings.
 - `high`: high level encodings and operations.
 
+`low` and `mid` allocate as little as they can.
+
 `admin/structure` checks the layering, and its comments give the rules and
 their exceptions.
 

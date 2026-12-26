@@ -363,7 +363,8 @@ random bytes, which have neither, and the constant-time compare, which has
 no published vectors. These are the places where a check is weak, and what
 still reaches each.
 
-Hand-written arithmetic no proof covers, by where it came from:
+Hand-written arithmetic that no proof covers, or only in part, by where it came
+from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly**, imported or in rind's
   structured copies. [ALGORITHMS.md](../../ALGORITHMS.md) marks each path that

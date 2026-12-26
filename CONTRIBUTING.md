@@ -123,10 +123,12 @@ maintainer's approval.
 ## Benchmark proof marks
 
 `benchmarks/verified.toml` pins the Lean theorems behind each claim, by fully
-qualified name and with every target's copies. Its header says what each mark
-means, and `admin/lean_foundations.py` what a ✓ may rest on: no unaudited axiom
-under the theorem, no unaudited definition under a statement, and no open
-assumption, besides the [maintainer's signatures](#signed-foundations).
+qualified name and with every target's copies. Each name must exist in the
+current tree, even where `link` points to an older commit. Its header says what
+each mark means, and `admin/lean_foundations.py` what a ✓ may rest on: no
+unaudited axiom under the theorem, no unaudited definition under a statement,
+and no open assumption, besides the [maintainer's
+signatures](#signed-foundations).
 
 Check a change's proofs, and the verdicts it can change, with:
 
@@ -134,10 +136,10 @@ Check a change's proofs, and the verdicts it can change, with:
 just prove lean --changed
 ```
 
-Stage any file deletions first. If a verdict differs, it fails once the proofs
-have run, says what each theorem gains and loses and which changes need the
-maintainer, and writes the new verdicts. Review them, then commit what this
-updates:
+Stage any file deletions first. If a verdict that the change can affect differs,
+it fails once the proofs have run. It says what each theorem gains and loses and
+which changes need the maintainer, and writes the new verdicts. Review them,
+then commit what this updates:
 
 ```shell
 cp .tmp/prove/changed-replay/lean-proofs.json benchmarks/ && admin/bench-report render
@@ -181,8 +183,11 @@ A ✓ still trusts some Lean that rind wrote. The maintainer reads each such
 declaration and signs it in `HUMAN_REVIEWED_FOUNDATIONS` in
 `admin/lean_foundations.py`, which says what needs a signature, what one covers,
 and what none can. Editing a signed declaration, or anything under it, voids its
-signature. Agents prepare the list, but never sign, edit or re-hash an entry on
-their own judgment.
+signature, unless its recorded digest stays the same, as when only a comment or
+a variable's name changes. Agents prepare the list, but never sign, edit or
+re-hash an entry on their own judgment. The theorems in `AWAITING_HUMAN_REVIEW`
+had their ✓ before this rule, and keep it until signed: only remove from that
+list.
 
 List what is left to sign under today's ✓s, each beside its source:
 
@@ -274,7 +279,7 @@ Never run an outside contributor's PR (its author lacks write access) on your ow
 `nightly.yml` and `weekly.yml` run the suites that [TESTING.md](TESTING.md#scheduled-workflows) lists. Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
 PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
-Pull requests run no CI. The queue builds each candidate against `main` on x86_64 and aarch64 Linux, and `main`'s ruleset requires both. [`quest.toml`](quest.toml) lists the tasks, of which the queue runs the `pr` tier, and `CHECK_QUEUE=1 just ci-select <base>` prints the ones a diff reaches. The rest run in `just ci` before the PR, and in the nightly and weekly suites, where a break two PRs make only together shows and alerts.
+Pull requests run no CI. The queue builds each candidate against `main` on x86_64 and aarch64 Linux, and `main`'s ruleset requires both. [`quest.toml`](quest.toml) lists the tasks, of which the queue runs the `pr` tier, and `CHECK_QUEUE=1 just ci-select <base>` prints the ones a diff reaches. `just ci` before the PR adds `rs-extended`, `semver` and `site`. The nightly and weekly suites run the rest, and alert on a break that two PRs make only together.
 These builds live in `.github/workflows/queue-build.yml`, which `queue.yml` calls from `main`, so a PR's edit to it runs only after the PR lands.
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
 The admin bypass of `main`'s ruleset is for emergencies.
