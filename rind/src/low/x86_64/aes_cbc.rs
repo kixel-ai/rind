@@ -158,7 +158,6 @@ unsafe extern "sysv64" fn aes_hw_cbc_encrypt(
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::x86_64::aes_nohw::NohwKey;

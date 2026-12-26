@@ -426,7 +426,6 @@ unsafe fn bignum_copy_row_from_table_32_unchecked(
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     // SAFETY: the arguments pass `bignum_copy_row_from_table_32`'s assertions.

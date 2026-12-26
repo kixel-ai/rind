@@ -146,7 +146,7 @@ namespace xwingApi
 
 -- BEGIN x86_64
 abbrev KeyProbe := ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o
-abbrev EncapsProbe := ∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o
+abbrev EncapsProbe := (∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o) ∧ KeyProbe
 
 private theorem checks (hk : KeyProbe) : MlKemApi.VgKeyPairChecks .ML_KEM_768 := fun _ => hk
 

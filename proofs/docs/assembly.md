@@ -19,9 +19,9 @@ negative offsets for LDP of `q` registers. Its branches are VG's CBZ and CBNZ
 and B.cond on the flags, and it lays an `ite` out as a branch to the `then`
 code placed after the `else` code and a jump over it, or, with no `then`
 code, a branch past the `else` code, and a `loop` as its body and a branch
-back. The byte comparison shares the entry and loop-tail zero tests.
-Its `cmp; b.eq exit; body; b header` layout requires the same register in
-both tests. After the initial test, the emitted exit branch inverts the
+back. A loop that tests one register against zero at entry and at its tail can
+share the test: its `cmp; b.eq exit; body; b header` layout requires the same
+register in both. After the initial test, the emitted exit branch inverts the
 modeled continuation decision and the unconditional jump is fixed.
 Most routines use a `Code` program like the one in `RindIsa/AArch64/Sha256Hw.lean`.
 `RindIsa/Proven.lean` lists each with the Rust path of the naked function

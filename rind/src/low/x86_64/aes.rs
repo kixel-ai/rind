@@ -1745,7 +1745,6 @@ fn abi() {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::ct::{into_public, into_secret};

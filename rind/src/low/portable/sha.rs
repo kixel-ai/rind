@@ -59,7 +59,6 @@ pub(crate) fn sha512_compress_blocks(state: &mut [u64; 8], blocks: &[u8]) {
 
 // Miri and wasm builds have no `sha2`.
 #[cfg(all(test, not(any(miri, target_family = "wasm"))))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::sha256_compress_blocks;
     use crate::low::ct;

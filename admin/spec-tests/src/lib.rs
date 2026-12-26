@@ -355,8 +355,8 @@ enum From {
 
 /// A section's state: its server, its random source, and what ran.
 struct Run<'a> {
-    server: Transport<'a>,
-    pub rng: Rng<'a>,
+    servers: &'a mut Servers,
+    pub rng: Rng,
     pub random: usize,
     pub full: bool,
     pub vectors: PathBuf,
@@ -370,22 +370,11 @@ struct Run<'a> {
     source: Option<String>,
 }
 
-enum Transport<'a> {
-    Lines(&'a mut Servers),
-    Fuzz(&'a mut dyn FnMut(&[&str]) -> String),
-}
-
 impl Run<'_> {
     /// Names the source the vector cases asked from here on come from.
     pub fn source(&mut self, name: &str) {
         self.sources.entry(name.to_owned()).or_default();
         self.source = Some(name.to_owned());
-    }
-
-    /// Whether the fuzzer runs this section, which draws every input from
-    /// its bytes so that a crash reproduces from the saved input alone.
-    pub fn fuzzing(&self) -> bool {
-        matches!(self.server, Transport::Fuzz(_))
     }
 
     /// Asks the server `words` and checks its answer is `want`.
@@ -405,23 +394,18 @@ impl Run<'_> {
 
     /// The server's answer to `words`, counted, for a check of its own.
     pub fn ask(&mut self, from: From, words: &[&str]) -> String {
-        let servers = match &mut self.server {
-            Transport::Fuzz(ask) => return ask(words),
-            Transport::Lines(servers) => servers,
-        };
         self.counts.entry(words[0].to_owned()).or_default()[from as usize] += 1;
         if let (From::Vector, Some(source)) = (from, &self.source) {
             *self.sources.get_mut(source).unwrap() += 1;
         }
         let start = Instant::now();
-        let got = servers.ask(words);
+        let got = self.servers.ask(words);
         *self.times.entry(words[0].to_owned()).or_default() += start.elapsed().as_secs_f64();
         got
     }
 
     /// Records a failed check of an answer `ask` returned.
     pub fn fail(&mut self, message: String) {
-        assert!(!matches!(self.server, Transport::Fuzz(_)), "{message}");
         self.failures.push(message);
     }
 
@@ -461,14 +445,10 @@ fn trim(words: &[&str]) -> String {
 }
 
 /// SplitMix64, for random inputs a seed reproduces.
-struct Rng<'a>(u64, &'a [u8]);
+struct Rng(u64);
 
-impl Rng<'_> {
+impl Rng {
     pub fn u64(&mut self) -> u64 {
-        if let Some((bytes, rest)) = self.1.split_first_chunk() {
-            self.1 = rest;
-            return u64::from_le_bytes(*bytes);
-        }
         self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
@@ -482,12 +462,7 @@ impl Rng<'_> {
     }
 
     pub fn bytes(&mut self, n: usize) -> Vec<u8> {
-        let (direct, rest) = self.1.split_at(n.min(self.1.len()));
-        self.1 = rest;
-        let mut bytes = Vec::with_capacity(n);
-        bytes.extend_from_slice(direct);
-        bytes.extend((direct.len()..n).map(|_| self.u64() as u8));
-        bytes
+        (0..n).map(|_| self.u64() as u8).collect()
     }
 
     /// An AES key of a random length.
@@ -669,8 +644,8 @@ pub fn run_cli() -> ExitCode {
                             started: BTreeMap::new(),
                         };
                         let mut run = Run {
-                            server: Transport::Lines(&mut servers),
-                            rng: Rng(h, &[]),
+                            servers: &mut servers,
+                            rng: Rng(h),
                             random,
                             full,
                             vectors: vectors.clone(),
@@ -803,39 +778,6 @@ pub fn run_cli() -> ExitCode {
     } else {
         ExitCode::FAILURE
     }
-}
-
-pub use cases::FUZZ_OPERATIONS;
-
-/// Checks the operation selected by the first byte, drawing its inputs from
-/// the remaining bytes and padding short inputs with a reproducible stream.
-pub fn fuzz_case(input: &[u8], vectors: &Path, ask: &mut dyn FnMut(&[&str]) -> String) {
-    let Some((&selector, bytes)) = input.split_first() else {
-        return;
-    };
-    let mut run = Run {
-        server: Transport::Fuzz(ask),
-        rng: Rng(0, bytes),
-        random: 1,
-        full: false,
-        vectors: vectors.to_owned(),
-        counts: BTreeMap::new(),
-        times: BTreeMap::new(),
-        failures: Vec::new(),
-        sources: BTreeMap::new(),
-        source: None,
-    };
-    cases::fuzz_case(&mut run, selector);
-}
-
-/// Validates a reply before a shared comparison uses it.
-pub fn check_reply(spec: &str, answer: &str) {
-    assert!(valid_reply(spec, answer), "{spec} answered {answer:?}");
-}
-
-/// Keeps modeled core panics catchable under libFuzzer's panic hook.
-pub fn init_fuzz() {
-    core_models::install_panic_hook();
 }
 
 #[cfg(test)]

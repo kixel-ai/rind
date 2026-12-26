@@ -245,7 +245,6 @@ unsafe fn compress_nohw(state: &mut [u64; 8], blocks: &[u8]) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::generic;

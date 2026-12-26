@@ -1147,7 +1147,6 @@ fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use num_bigint::BigUint;
     use proptest::prelude::*;

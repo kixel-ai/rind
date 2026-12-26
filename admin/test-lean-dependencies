@@ -611,7 +611,7 @@ for name, chain, expected in [
 # A full replay must declare every entry, in its own module and in each copy
 # it replays, or say which section the copy leaves out.
 def summarized(declared):
-    def replayed(_directory, _roots, _reviewed, _axioms, found, _signing, owners):
+    def replayed(_directory, _roots, _reviewed, _axioms, found, _signing, owners=None, workers=1):
         found.update((tuple(module.split(".")), tuple(name.split("."))) for module, _, name in (d.partition(":") for d in declared))
         return {}, reviewed_modules()
 
@@ -1034,12 +1034,45 @@ def foundations_in(evidence):
     return {k: r for e in evidence.values() for k, r in e["foundations"].items()}
 
 
+# In an interpreter of its own, since each worker imports the main script again.
+pooled = """
+import json, pathlib, sys
+admin, tree, roots = sys.argv[1:]
+sys.path.insert(0, admin)
+from lean_dependencies import evidence_of
+tree, roots = pathlib.Path(tree), set(json.loads(roots))
+
+def read(workers):
+    declared, owners = set(), {}
+    return evidence_of(graphs, roots, set(), set(), declared, roots, (), tree, owners, workers), declared, owners
+
+# Two groups that replay the same theorems, whose statements only one reads.
+graphs = tree / "pooled"
+graphs.mkdir()
+group, = tree.glob("*.jsonl")
+for name, columns in ("0", None), ("1", 5):
+    rows = [json.dumps(json.loads(row)[:columns]) + "\\n" for row in group.open()]
+    (graphs / f"{name}.jsonl").write_text("".join(rows))
+    (graphs / f"{name}.declarations").write_text(group.with_suffix(".declarations").read_text())
+serial = read(1)
+assert serial == read(2) and all(serial)
+(graphs / "broken.jsonl").write_text('[["Rind"],["lost"],"theorem",[["missing"]],[]]\\n')
+try:
+    read(2)
+except ValueError as error:
+    assert "missing dependency" in str(error), error
+else:
+    raise SystemExit("a worker's failure passed")
+"""
+
 with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as after:
     before, after = Path(before), Path(after)
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(signed_tree, (before, after), ({}, signed_changes)))
     evidence = signed_evidence(before, ())
     records = foundations_in(evidence)
+    # Workers read the groups to the same end, and one that fails fails the run.
+    subprocess.run([sys.executable, "-c", pooled, replay.parent, before, json.dumps(sorted(signed_roots))], check=True)
     # The second tree does give the side proofs and matchers other names.
     graphs = [next(replay_groups(tree, (), ())) for tree in (before, after)]
     named = [{n: ".".join(d[2:]) for n in ("moved", "renumbered", "second", "isA", "isB") for _, _, _, bodies in g.declarations["rind", "core", n]
@@ -1463,7 +1496,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert committed["rind.x86_64.rests"]["blockers"] == ["Rind.Old"], committed
     summary, committed_text = scoped_root / "committed.json", summary_text("0" * 64, committed)
     summary.write_text(committed_text)
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(8) as pool:
         ran = dict(zip(scoped_changes, pool.map(scoped_change, scoped_changes)))
     for case, (full, evidence, owners, entries, affected) in ran.items():
         assert evidence == full, case

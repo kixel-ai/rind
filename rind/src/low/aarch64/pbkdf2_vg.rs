@@ -94,7 +94,7 @@ impl Pbkdf2 {
         // as just checked; and the constructor checked that the CPU has the
         // instructions the routine needs.
         unsafe {
-            routine(
+            asm_call!(unsafe extern "C" routine(
                 password.as_ptr(),
                 password.len(),
                 salt.as_ptr(),
@@ -102,11 +102,10 @@ impl Pbkdf2 {
                 iterations.get(),
                 out.as_mut_ptr(),
                 out.len(),
-            )
+            ))
         }
     }
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod test;

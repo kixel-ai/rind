@@ -47,17 +47,11 @@
   inverted entry test and doubles as the loop latch. Both sets of lifts
   assume related initial states and the emitted words loaded at entry.
 
-- `Rind/Aarch64/CompareAsm.lean` proves both fixed-register comparison
-  blocks in `low::aarch64::cpu`. The 16-byte comparison reads only registers,
-  keeps the flags, and changes only x0 and x1. The byte loop reads the
-  shorter prefix of each slice, including when they overlap or are empty.
-  Its addresses and branches depend only on the pointers and length, even
-  for an arbitrary initial accumulator. Starting from zero, the accumulator
-  stays below 256. Both blocks return zero exactly for equal inputs over
-  the compared length. `CompareSail.lean` lifts both to Arm's Sail model up
-  to the word after each block. A generated description calls the 16-byte one,
-  and `CompareBridge.lean` binds the loop's byte reads to the Rust arguments and
-  its low byte to the `u8` result.
+- `Rind/Aarch64/CompareAsm.lean` proves the 16-byte comparison block in
+  `low::aarch64::cpu`. It reads only registers, keeps the flags, changes only
+  x0 and x1, and returns zero exactly for equal inputs. `CompareSail.lean` lifts
+  it to Arm's Sail model up to the word after the block, and a generated
+  description calls it.
 
 - `Rind/Aarch64/BignumEqCt.lean` proves `VG.ConstantTime` for s2n-bignum's
   `bignum_eq` inline block, `RindIsa/AArch64/BignumEq.lean`, through its

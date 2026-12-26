@@ -251,7 +251,6 @@ fn copy_dec_key<'a, const N: usize>(key: &[u8], copy: &'a mut [u8; 32]) -> &'a m
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::cipher::{AES_128, AES_192, AES_256};

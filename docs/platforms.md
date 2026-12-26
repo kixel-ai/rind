@@ -73,7 +73,7 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   keys and 32-word Karatsuba for 3969- to 4032-bit keys.
   For RSA-2048 CRT, Zen 5 model
   44h uses the kernel for two 512-bit multipliers. It was 21% slower on
-  both core types of [mobile model 24h](../quest/m5/speed/zen5-mobile-512.md),
+  both core types of [mobile model 24h](https://github.com/kixel-ai/rind/pull/1727),
   so the exception is limited to 44h. On AMD's Zen 5,
   AES-GCM seals and opens of 9 KB or more run [verified-garbage]'s AVX-512
   assembly, which is slower on Intel's cores and for shorter messages. With

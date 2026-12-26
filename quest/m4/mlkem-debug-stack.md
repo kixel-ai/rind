@@ -12,10 +12,6 @@ Settled 2026-12-17 (maintainer, `/quest-import`): ✅ eliminate redundant debug-
 2. `mlkem768_vg` (`rind/src/low/aarch64/mlkem768_vg.rs` and `rind/src/low/x86_64/mlkem768_vg.rs`): eliminate the 2×32 KiB stack slot + `memcpy` caused by `Scratch(MaybeUninit::uninit())` / `Scratch::new()` at `opt-level = 0` (making `encaps_with` 67.6 KiB instead of ~35 KiB, and similarly affecting `encaps`/`keygen`/`decaps` on `x86_64`) without heap-allocating (preserving VG's 32 KiB 64-byte-aligned stack scratch ABI and zero-allocation release throughput). Verify via debug and release disassembly that `rustc` at `opt-level = 0` no longer materializes a second 32 KiB copy. Update the quote-checked Rust snippets in `proofs/Rind/{Aarch64,X86_64}/VgMlKem.lean` (checked by `admin/prove`, updating `admin/prove`'s `check_quote` item list if `Scratch` helpers change) and `admin/vg-bridges` if the scratch binding changes, and keep BINSEC constant-time tests (`ct_binsec_mlkem768_vg*`) passing.
 3. Verification: compare matched debug (`opt-level = 0`) and release builds on the same features and targets (`aarch64` and `x86_64`), confirming reduced peak nested debug stack frames (not just `encaps_with`/`encaps_mitigated` SP deltas), zero heap allocations, no release throughput regression via paired `swole` (`mlkem`), passing `just ci`, `admin/vg-bridges`, BINSEC CT checks, and `admin/prove lean --changed` for the touched ML-KEM families. Downstream context: re-measure the pinned MoQ handshake (https://github.com/moq-dev/moq/issues/12208) on a real Windows target once a `rind` release includes this fix.
 
-## Closes
-
-- https://github.com/kixel-ai/rind/issues/2202
-
 ## Related
 
 - [Extract rind/src/low into a single internal rind-low crate](/quest/m4/extract-rind-low.md) - moves `rind/src/low/` and edits `VgMlKem.lean` / `MlKem/AssemblyExternal.lean` (deferred to `m4`; draft PR [#2125](https://github.com/kixel-ai/rind/pull/2125) closed)
