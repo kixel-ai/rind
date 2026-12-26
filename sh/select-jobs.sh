@@ -47,16 +47,27 @@ if [[ "${1:-}" == --check ]]; then
         problems=$(yq -o=json . "$file" | jq -r '
             (.on | if type == "object" then .workflow_dispatch.inputs // {} else {} end) as $inputs
             | ("jobs", "benches", "targets" | select(. as $i | $inputs | has($i))) as $filter
-            | "github.workflow == '\''\(.name)'\'' && github.ref != '\''refs/heads/main'\'' && !inputs.\($filter) && !inputs.all" as $bare
-            | "${{ \($bare) && format('\''-{0}'\'', github.run_id) || '\'\'' }}" as $suffix
+            | .on.workflow_call.inputs as $call
+            | (if $call.mode.required then "mode" else "called" end) as $caller
+            | "!inputs.\($caller) && github.ref != '\''refs/heads/main'\''" as $direct
+            | "\($direct) && !inputs.\($filter) && !inputs.all" as $bare
+            | (if $filter == "jobs" then $bare else "\($direct) && !inputs.all" end) as $guard
+            | "${{ \($bare) && format('\''-{0}'\'', github.run_id) || '\'''\'' }}" as $suffix
             | (if $inputs.all | .type == "boolean" and .default == false | not then
                     "takes \($filter) but no boolean input all, false by default"
                 else empty end),
-                (if [.jobs | .select // .guard // {} | .steps // [] | .[]
-                        | select(.if == "${{ \($bare) }}" and (.run // "" | contains("exit 1")))] == [] then
-                    "no step of a select or guard job fails if: ${{ \($bare) }}"
+                (if ($inputs | has($caller)) or ($caller == "called" and
+                     ($call.called.type != "boolean" or $call.called.default != true)) then
+                    "needs a workflow_call-only input \($caller)"
                 else empty end),
-                (if .concurrency and (.concurrency | tostring | contains($suffix) | not) then
+                (if [.jobs | .select // .guard // {} | .steps // [] | .[]
+                        | select(.if == "${{ \($guard) }}" and (.run // "" | contains("exit 1"))
+                            and ($filter == "jobs" or (.env.FILTER == "${{ inputs.\($filter) }}" and
+                                (.run | startswith("[[ $FILTER =~ ^[[:blank:]]*[^[:space:]] ]] && exit 0\n")))))] == [] then
+                    "no step of a select or guard job fails if: ${{ \($guard) }} and no \($filter) named"
+                else empty end),
+                (if .concurrency and (.concurrency.group // "" |
+                    endswith($suffix) and (rtrimstr($suffix) | contains("inputs.\($filter)")) | not) then
                     "a run it refuses can cancel another: end the concurrency group with \($suffix)"
                 else empty end),
             if $filter != "jobs" then empty

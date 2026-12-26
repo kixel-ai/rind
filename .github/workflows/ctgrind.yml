@@ -3,6 +3,10 @@ name: ctgrind
 # weekly.yml calls it: see TESTING.md, "Scheduled workflows".
 on:
   workflow_call:
+    inputs:
+      called:
+        type: boolean
+        default: true
   # A dispatch runs every job the weekly run does, unless `jobs` names some,
   # such as `-f jobs='x86_64-sde:aes256_gcm armv7:no-neon'`: see
   # sh/select-jobs.sh.
@@ -47,7 +51,7 @@ concurrency:
     contains(format(' {0} ', inputs.jobs), ' aarch64-qemu ') && 'aarch64-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' loongarch64-qemu ') && 'loongarch64-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' binsec ') && 'binsec ' || '',
-    contains(format(' {0} ', inputs.jobs), ' profile ') && 'profile ' || '') || inputs.jobs }}${{ github.workflow == 'ctgrind' && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all && format('-{0}', github.run_id) || '' }}
+    contains(format(' {0} ', inputs.jobs), ' profile ') && 'profile ' || '') || inputs.jobs }}${{ !inputs.called && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
@@ -58,10 +62,9 @@ jobs:
   # Checks a dispatch's `jobs` and hands each job its part, which its `if:`
   # and its matrix's `exclude` read; every other job needs it, so a run
   # without `jobs` skips it and runs them all. It fails a dispatch off main
-  # that names none and does not ask for `all`, and then they skip. A call never
-  # matches, since `github.workflow` is then its caller's name.
+  # that names none and does not ask for `all`, and then they skip.
   select:
-    if: ${{ inputs.jobs || (github.workflow == 'ctgrind' && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all) }}
+    if: ${{ inputs.jobs || (!inputs.called && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -69,7 +72,7 @@ jobs:
       exclude: ${{ steps.select.outputs.exclude }}
     steps:
       - name: Refuse a bare dispatch off main
-        if: ${{ github.workflow == 'ctgrind' && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all }}
+        if: ${{ !inputs.called && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all }}
         run: |
           echo "::error::ctgrind runs everything only on main: pass -f jobs='armv7:no-neon binsec' to name what the change reaches, or -f all=true to run everything on this ref"
           exit 1

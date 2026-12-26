@@ -167,10 +167,9 @@ jobs:
   # (sh/release-proved.sh), so `jobs` there fails the run. On a push event it
   # tells the other jobs whether the push landed a release PR, and they skip
   # one that did not. It fails a dispatch off main that names no `jobs` and does
-  # not ask for `all`; a call never matches, since `github.workflow` is then its
-  # caller's name. They skip too if it fails, which fails the run.
+  # not ask for `all`. A call supplies `mode`. If selection fails, the jobs skip.
   select:
-    if: ${{ inputs.jobs || (!inputs.mode && github.event_name == 'push') || (github.workflow == 'prove' && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all) }}
+    if: ${{ inputs.jobs || (!inputs.mode && github.event_name == 'push') || (!inputs.mode && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -188,7 +187,7 @@ jobs:
           exit 1
 
       - name: Refuse a bare dispatch off main
-        if: ${{ github.workflow == 'prove' && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all }}
+        if: ${{ !inputs.mode && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all }}
         run: |
           echo "::error::prove runs everything only on main: pass -f jobs='hol-light-armv7 cosim' to name what the change reaches, or -f all=true to run everything on this ref"
           exit 1

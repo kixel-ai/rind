@@ -59,7 +59,11 @@ def simulate(workflow, ctx, release=False):
         # succeed, however far up.
         if not STATUS.search(condition):
             runs = runs and all(results[a] == "success" for a in ancestors[id])
-        refused = any(evaluate(s["if"], known) for s in job["steps"] if s.get("name", "").startswith("Refuse"))
+        refused = False
+        for step in job["steps"]:
+            if runs and step.get("name", "").startswith("Refuse") and evaluate(step["if"], known):
+                env = {key: evaluate(value, known) for key, value in step.get("env", {}).items()}
+                refused = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True).returncode != 0
         results[id] = "skipped" if not runs else "failure" if refused else "success"
 
     for id in jobs:
@@ -89,6 +93,27 @@ class Guard(unittest.TestCase):
                 entry = "select" if "select" in results else "guard"
                 self.assertEqual({k: v for k, v in results.items() if v != "skipped"}, {entry: "failure"}, (name, ref))
 
+    def test_blank_filters(self):
+        for name in ("bench", "fuzz"):
+            workflow, filter = GUARDED[name]
+            for blank in (" ", "  \t ", "\n", "  \nsha2"):
+                with self.subTest(name=name, blank=blank):
+                    ctx = context(name, all=False, **{filter: blank})
+                    results = simulate(workflow, ctx)
+                    self.assertEqual({k: v for k, v in results.items() if v != "skipped"}, {"guard": "failure"})
+                    self.assertNotEqual(group(workflow, ctx), group(workflow, context(name, all=True)))
+
+    def test_main_bench_runs_still_replace_each_other(self):
+        workflow, _ = GUARDED["bench"]
+        self.assertEqual(group(workflow, context("bench", ref=MAIN)),
+                         group(workflow, context("bench", ref=MAIN, benches="sha2")))
+
+    def test_same_name_caller(self):
+        for name, (workflow, _) in GUARDED.items():
+            with self.subTest(name=name):
+                inputs = {"mode": "full"} if name == "prove" else {"called": True}
+                self.assertTrue(self.ran(workflow, context(name, **inputs)))
+
     def test_runs_everything_else(self):
         for name, (workflow, filter) in GUARDED.items():
             whole = workflow["jobs"].keys() - {"select", "guard"}
@@ -102,10 +127,10 @@ class Guard(unittest.TestCase):
             named = self.ran(workflow, context(name, all=False, **{filter: "lean" if name == "prove" else FILTERS[filter]}))
             self.assertEqual(named, {"prove": {"lean"}, "ctgrind": {"binsec"}}.get(name, whole))
             # A call sees its caller's name and event, and no dispatch input.
-            mode = {"mode": "full"} if name == "prove" else {}
+            call = parsed(".github/workflows/weekly.yml")["jobs"][name]["with"]
             for event, ref in (("schedule", MAIN), ("workflow_dispatch", BRANCH), ("push", BRANCH)):
                 expected = whole if name != "bench" or event != "schedule" else whole - {"legacy"} | {"gate"}
-                self.assertEqual(self.ran(workflow, context("weekly", event, ref, **mode)), expected, (name, event))
+                self.assertEqual(self.ran(workflow, context("weekly", event, ref, **call)), expected, (name, event))
 
     def test_prove_on_push(self):
         workflow, _ = GUARDED["prove"]
@@ -121,7 +146,7 @@ class Guard(unittest.TestCase):
                 continue
             refused = group(workflow, context(name, all=False))
             others = [context(name, run=2, all=False), context(name, run=2, all=True),
-                      context(name, run=2, all=False, **{filter: FILTERS[filter]}), context("weekly", run=2)]
+                      context(name, run=2, all=False, **{filter: FILTERS[filter]}), context("weekly", run=2, called=True)]
             self.assertNotIn(refused, [group(workflow, ctx) for ctx in others], name)
             # Whole runs of one ref still replace each other.
             for ref in (BRANCH, MAIN):
@@ -157,12 +182,14 @@ class Check(unittest.TestCase):
         self.assertEqual(self.check(), (0, ""))
         for name, old, new, error in [
             ("bench", "      all:\n", "      whole:\n", "no boolean input all"),
-            ("fuzz", "type: boolean", "type: string", "no boolean input all"),
+            ("fuzz", "type: boolean", "type: string", "workflow_call-only input called"),
+            ("fuzz", "-${{ inputs.targets }}", "", "a run it refuses can cancel another"),
+            ("bench", "FILTER: ${{ inputs.benches }}", "FILTER: x", "no step of"),
+            ("fuzz", "[^[:space:]]", ".", "no step of"),
             ("fuzz", "          exit 1\n", "", "no step of a select or guard job fails"),
             ("bench", "\njobs:\n  # Fails", "\njobs:\n  other: {}\n  # Fails", None),
-            ("prove", "        if: ${{ github.workflow == 'prove' &&", "        if: ${{ github.workflow == 'proof' &&", "no step of"),
-            # A renamed workflow would never match its guard.
-            ("ctgrind", "name: ctgrind\n", "name: constant time\n", "no step of"),
+            ("prove", "        if: ${{ !inputs.mode &&", "        if: ${{ !inputs.called &&", "no step of"),
+            ("ctgrind", "name: ctgrind\n", "name: constant time\n", None),
             ("fuzz", "&& format('-{0}', github.run_id)", "&& 'x'", "a run it refuses can cancel another"),
             ("ctgrind", "(needs.select.result == 'skipped' ||", "(!inputs.jobs ||", "build can run after select fails"),
         ]:

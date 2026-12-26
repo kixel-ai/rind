@@ -10,6 +10,10 @@ name: fuzz
 # weekly.yml calls it: see TESTING.md, "Scheduled workflows".
 on:
   workflow_call:
+    inputs:
+      called:
+        type: boolean
+        default: true
   # A dispatch fuzzes every target, unless `targets` names some, such as
   # `-f targets='keys verify'`: then the run builds all of them but fuzzes and
   # replays only those. Off main, it has to name some or pass `-f all=true`: see
@@ -28,7 +32,7 @@ on:
 # A dispatch naming targets has a group of its own, so it never cancels the
 # full run, and so does one `guard` refuses.
 concurrency:
-  group: fuzz-${{ github.workflow }}-${{ github.ref }}-${{ inputs.targets }}${{ github.workflow == 'fuzz' && github.ref != 'refs/heads/main' && !inputs.targets && !inputs.all && format('-{0}', github.run_id) || '' }}
+  group: fuzz-${{ github.workflow }}-${{ github.ref }}-${{ inputs.targets }}${{ !inputs.called && github.ref != 'refs/heads/main' && !inputs.targets && !inputs.all && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -39,16 +43,18 @@ env:
 
 jobs:
   # Fails a dispatch off main that names no `targets` and does not ask for `all`.
-  # A call never matches, since `github.workflow` is then its caller's name. It
-  # always runs, as a skipped job would skip every job after it.
+  # Always run this job, as skipping it would skip every job after it.
   guard:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Refuse a bare dispatch off main
-        if: ${{ github.workflow == 'fuzz' && github.ref != 'refs/heads/main' && !inputs.targets && !inputs.all }}
+        if: ${{ !inputs.called && github.ref != 'refs/heads/main' && !inputs.all }}
+        env:
+          FILTER: ${{ inputs.targets }}
         run: |
+          [[ $FILTER =~ ^[[:blank:]]*[^[:space:]] ]] && exit 0
           echo "::error::fuzz runs everything only on main: pass -f targets='keys verify' to name what the change reaches, or -f all=true to run everything on this ref"
           exit 1
 
