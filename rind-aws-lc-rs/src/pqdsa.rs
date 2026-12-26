@@ -381,7 +381,7 @@ impl AsRef<[u8]> for PqdsaPublicKey {
 impl AsDer<PublicKeyX509Der<'static>> for PqdsaPublicKey {
     fn as_der(&self) -> Result<PublicKeyX509Der<'static>, Unspecified> {
         let key = self.id.parse_raw(&self.bytes).map_err(unspecified)?;
-        Ok(PublicKeyX509Der::new(key.to_spki()))
+        Ok(PublicKeyX509Der::new(key.to_spki()?))
     }
 }
 

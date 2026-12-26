@@ -14,9 +14,9 @@ two complete sections per architecture.
   ties up. The proof covers the inlined `ct_select_i16(b, 1665, 0)` at
   every lane. There is no general standalone select in these objects.
 
-The optional portable-only comparator is outside this calibration. Its
+The proofs do not cover the optional portable-only comparator. Its
 variable-length loop and x86 tail require different loop invariants.
-Extending the calibration beyond these two functions requires an automated
+Covering more than these two functions requires an automated
 ELF-to-RindIsa decoder.
 
 [The programs](../verified-garbage/RindIsa/Rust.lean) use the same
@@ -48,37 +48,9 @@ fills it with a vector that is not one repeated byte, so the compiler
 emits inline stores instead of a call to the C library's `memset`. The
 proof covers the standalone release symbols up to the ABI return. Copies inlined
 elsewhere in the crate, call-site binding, downstream LTO and timing outside
-VG's leakage model remain out of scope.
-
-### Calibration
-
-On desktop (Linux x86_64, rustc 1.98.1, Lean 4.36.0), before the bridge's
-witnesses, checking the five files sequentially with warm imports took
-9.94 s wall time and 2,133,672 KiB peak RSS. The shared ISA programs occupy 89 lines. The proof files
-total 952 lines including comments, hypothesis witnesses and axiom checks
-(142 common, 251 AArch64, 349 x86_64 and 210 for the bridge). This excludes the shared
-ISA definitions and release builds. To repeat from `proofs/` after both
-scoped checks, run the following in the prove shell.
-
-```sh
-lake env /usr/bin/time -f '%e %M' bash -ec '
-  (cd verified-garbage && lean RindIsa/Rust.lean)
-  lean Rind/Rust/Common.lean
-  lean Rind/Rust/Arm.lean
-  lean Rind/Rust/X86.lean
-  lean Rind/Rust.lean
-'
-```
-
-Adding `-C opt-level=2` to `build_asm` in place of release's level 3
-inlined the copy and scalarized both message loops. Neither architecture
-matched. Such changes need a new lift before the gate can pass.
-
-Forcing `#[inline(never)]` on the select cost 2835 instructions per
-decapsulation (2560 in the 256 calls alone), so it stays inline.
-`sh/subshell.sh bench -- swole sim origin/main -- -p rind-bench --bench mlkem`
-on x86_64 measured increases of 3.22%, 2.69% and 2.02% at ML-KEM-512,
-768 and 1024, with unchanged aws-lc-rs instruction counts.
+VG's leakage model remain out of scope. The proofs cover only the code of
+release's `opt-level=3`: at level 2 neither architecture's code matched, so
+such a change needs a new lift.
 
 ## Release drop glue
 
@@ -86,83 +58,12 @@ For Linux x86_64 and aarch64, `admin/prove lean` builds
 [one downstream instantiation](../../admin/drop-glue.rs) of
 `core::ptr::drop_in_place::<T>` per type with optimizations, aborting panics
 and no LTO. The helper exports each target's `size_of::<T>()`. The checked-in
-[certificates](../verified-garbage/RindIsa/Drop.lean) cover all 68 entries,
-the enum `rind::KeyPair` among them. The table gives each value's size in bytes, excluding
+[certificates](../verified-garbage/RindIsa/Drop.lean) cover every entry,
+the enum `rind::KeyPair` among them, and give each value's size in bytes, excluding
 heap allocations. For the `boxed_*` entries the proof covers the freed block,
 leaving the pointer itself outside the wipe requirement, and for the rest the
 whole value. Every entry must wipe the heap blocks it frees before
 deallocation, except ML-DSA's public expansion (below).
-
-| Type | Entry | x86_64 | aarch64 |
-|---|---|---:|---:|
-| `aead::Key` | `aead_key` | 896 | 512 |
-| `aead::RandomizedNonceKey` | `aead_randomized_nonce_key` | 32 | 32 |
-| `aead::Sealer<'static>` | `aead_sealer` | 200 | 192 |
-| `cipher::Aes` | `aes` | 288 | 272 |
-| `cipher::AesCbcDecryptingKey` | `aes_cbc_decrypting_key` | 304 | 288 |
-| `cipher::AesCbcEncryptingKey` | `aes_cbc_encrypting_key` | 304 | 288 |
-| `cipher::AesCtr` | `aes_ctr` | 304 | 288 |
-| `key_wrap::AesKek` | `aes_kek` | 40 | 40 |
-| `agreement::Scalar` | `agreement_scalar` | 80 | 80 |
-| `argon2::Secret` | `argon2_secret` | 16 | 16 |
-| `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>>` | `boxed_ml_dsa_44` | 8 | 8 |
-| `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>>` | `boxed_ml_dsa_65` | 8 | 8 |
-| `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>>` | `boxed_ml_dsa_87` | 8 | 8 |
-| `Boxed<rind::rsa::KeyPair>` | `boxed_rsa_key_pair` | 8 | 8 |
-| `cipher::ChaCha20` | `chacha20` | 32 | 32 |
-| `ecdsa::KeyPair` | `ecdsa_key_pair` | 2872 | 2872 |
-| `ecdsa::Scalar` | `ecdsa_scalar` | 80 | 80 |
-| `ed25519::KeyPair` | `ed25519` | 304 | 304 |
-| `ed25519::Seed` | `ed25519_seed` | 32 | 32 |
-| `aead::gcm::Key` | `gcm_key` | 960 | 528 |
-| `hkdf::Prk` | `hkdf_prk` | 160 | 160 |
-| `hkdf::Salt` | `hkdf_salt` | 160 | 160 |
-| `hmac::Key` | `hmac` | 160 | 160 |
-| `hmac::Context` | `hmac_context` | 384 | 384 |
-| `hpke::Exporter` | `hpke_exporter` | 176 | 176 |
-| `hpke::PrivateKey` | `hpke_private_key` | 432 | 432 |
-| `hpke::PrivateKeyBytes` | `hpke_private_key_bytes` | 80 | 80 |
-| `hpke::Recipient` | `hpke_recipient` | 1152 | 720 |
-| `hpke::Sender` | `hpke_sender` | 1152 | 720 |
-| `kem::DecapsulationKey<rind::kem::MlKem1024>` | `kem_decapsulation_key_1024` | 4872 | 4872 |
-| `kem::DecapsulationKey<rind::kem::MlKem512>` | `kem_decapsulation_key_512` | 2568 | 2568 |
-| `kem::DecapsulationKey<rind::kem::MlKem768>` | `kem_decapsulation_key_768` | 3720 | 3720 |
-| `kem::DecapsulationKeyBytes<rind::kem::MlKem1024>` | `kem_decapsulation_key_bytes_1024` | 3168 | 3168 |
-| `kem::DecapsulationKeyBytes<rind::kem::MlKem512>` | `kem_decapsulation_key_bytes_512` | 1632 | 1632 |
-| `kem::DecapsulationKeyBytes<rind::kem::MlKem768>` | `kem_decapsulation_key_bytes_768` | 2400 | 2400 |
-| `kem::DecapsulationKey<rind::kem::XWing>` | `kem_decapsulation_key_xwing` | 5000 | 5000 |
-| `kem::EncapsulationKey<rind::kem::MlKem1024>` | `kem_encapsulation_key_1024` | 1616 | 1616 |
-| `kem::EncapsulationKey<rind::kem::MlKem512>` | `kem_encapsulation_key_512` | 848 | 848 |
-| `kem::EncapsulationKey<rind::kem::MlKem768>` | `kem_encapsulation_key_768` | 1232 | 1232 |
-| `kem::EncapsulationKey<rind::kem::XWing>` | `kem_encapsulation_key_xwing` | 2480 | 2480 |
-| `kem::Message` | `kem_message` | 32 | 32 |
-| `kem::Seed<rind::kem::MlKem1024>` | `kem_seed_1024` | 64 | 64 |
-| `kem::Seed<rind::kem::MlKem512>` | `kem_seed_512` | 64 | 64 |
-| `kem::Seed<rind::kem::MlKem768>` | `kem_seed_768` | 64 | 64 |
-| `kem::Seed<rind::kem::XWing>` | `kem_seed_xwing` | 32 | 32 |
-| `kem::SharedSecret<rind::kem::MlKem1024>` | `kem_shared_secret_1024` | 32 | 32 |
-| `kem::SharedSecret<rind::kem::MlKem512>` | `kem_shared_secret_512` | 32 | 32 |
-| `kem::SharedSecret<rind::kem::MlKem768>` | `kem_shared_secret_768` | 32 | 32 |
-| `kem::SharedSecret<rind::kem::XWing>` | `kem_shared_secret_xwing` | 32 | 32 |
-| `KeyPair` | `key_pair` | 2880 | 2880 |
-| `ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>` | `ml_dsa_key_pair_44` | 4016 | 4016 |
-| `ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>` | `ml_dsa_key_pair_65` | 6128 | 6128 |
-| `ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>` | `ml_dsa_key_pair_87` | 7632 | 7632 |
-| `ml_dsa::Seed` | `ml_dsa_seed` | 32 | 32 |
-| `pbkdf2::Secret` | `pbkdf2_secret` | 168 | 168 |
-| `encoding::Pkcs8` | `pkcs8` | 16 | 16 |
-| `agreement::PrivateKey` | `private` | 240 | 240 |
-| `aead::quic::HeaderProtectionKey` | `quic_header_protection_key` | 320 | 304 |
-| `rsa::DecryptingKey` | `rsa_decrypting_key` | 12528 | 10472 |
-| `rsa::KeyPair` | `rsa_key_pair` | 12528 | 10472 |
-| `encoding::Sec1` | `sec1` | 336 | 336 |
-| `agreement::SharedSecret` | `secret` | 67 | 67 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_128f>` | `slh_dsa_sha2_128f` | 96 | 96 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_192f>` | `slh_dsa_sha2_192f` | 144 | 144 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_256f>` | `slh_dsa_sha2_256f` | 192 | 192 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake128f>` | `slh_dsa_shake128f` | 96 | 96 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake192f>` | `slh_dsa_shake192f` | 144 | 144 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake256f>` | `slh_dsa_shake256f` | 192 | 192 |
 
 Copies inlined into downstream callers and stack scratch are outside the
 proof.
@@ -203,8 +104,8 @@ blocks it has wiped whole and never touches again. The exceptions:
 
 ### Drops proven on audited ISAs
 
-[Rind.Drop](../Rind/Drop/) proves the certificates of all 68 entries, `rind::KeyPair`
-among them, of the 8 `box_*` frees and of `rind::KeyPair`'s 20 accessors, from the
+[Rind.Drop](../Rind/Drop/) proves the certificates of every entry, `rind::KeyPair`
+among them, of the `box_*` frees and of `rind::KeyPair`'s accessors, from the
 release machine code, on Arm's Sail model (`sail-arm`) and on Kraken.
 
 `drops` says that an entry called at its symbol returns to its caller with every
@@ -316,7 +217,7 @@ which of two things it is:
 
 `just prove drop-listings` builds both targets, writes `{Aarch64,X86_64}Listing.lean`,
 explores each entry's new code with [DropPaths.lean](../DropPaths.lean), rewrites the
-certificates in `Drop.lean` whose paths or size changed, sets the sizes in the table above,
+certificates in `Drop.lean` whose paths or size changed,
 and prints which entries those are. It takes seconds, and a Lean slot only where modules
 outside `Rind.Drop` must compile first. None of it is trusted: the kernel checks the
 certificates against the listings, and `DropCheck.lean` the listings against the ELF, so run
