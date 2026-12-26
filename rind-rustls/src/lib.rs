@@ -97,6 +97,7 @@ pub static DEFAULT_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
 pub static ALL_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
     kx_group::X25519MLKEM768,
     kx_group::SECP256R1MLKEM768,
+    kx_group::SECP384R1MLKEM1024,
     kx_group::SECP384R1,
     kx_group::X25519,
     kx_group::SECP256R1,

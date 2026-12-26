@@ -4,7 +4,7 @@
 //! Second parameter is an optional path to CA store.
 
 use std::str::FromStr;
-use std::{env, io};
+use std::{env, io, sync::Arc};
 
 use http::Uri;
 use http_body_util::{BodyExt, Empty};
@@ -50,14 +50,18 @@ async fn run_client() -> Result<(), Box<dyn std::error::Error>> {
             let mut roots = RootCertStore::empty();
             roots.add_parsable_certificates(certs);
             // TLS client config using the custom CA store for lookups
-            rustls::ClientConfig::builder()
+            rustls::ClientConfig::builder_with_provider(Arc::new(rind_rustls::default_provider()))
+                .with_safe_default_protocol_versions()?
                 .with_root_certificates(roots)
                 .with_no_client_auth()
         }
         // Default TLS client config with native roots
-        None => rustls::ClientConfig::builder()
-            .with_native_roots()?
-            .with_no_client_auth(),
+        None => {
+            rustls::ClientConfig::builder_with_provider(Arc::new(rind_rustls::default_provider()))
+                .with_safe_default_protocol_versions()?
+                .with_native_roots()?
+                .with_no_client_auth()
+        }
     };
     // Prepare the HTTPS connector
     let https = hyper_rustls::HttpsConnectorBuilder::new()

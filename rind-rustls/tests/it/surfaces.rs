@@ -228,6 +228,10 @@ fn hybrid_groups_match_aws_lc_versions() {
             rind_rustls::kx_group::SECP256R1MLKEM768,
             aws_lc_rs::kx_group::SECP256R1MLKEM768,
         ),
+        (
+            rind_rustls::kx_group::SECP384R1MLKEM1024,
+            aws_lc_rs::kx_group::SECP384R1MLKEM1024,
+        ),
     ];
     for version in [ProtocolVersion::TLSv1_2, ProtocolVersion::TLSv1_3] {
         for (ours, theirs) in pairs {

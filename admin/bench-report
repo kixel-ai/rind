@@ -1696,7 +1696,7 @@ TIER_ROWS = [
     ("ML-KEM", r"mlkem\d+-"),
     ("X-Wing", r"xwing-"),
     ("ML-DSA", r"mldsa(44|65|87)-"),
-    ("RSA signatures", r"rsa\d+-(pkcs1|pss|load/)"),
+    ("RSA signatures", r"rsa\d+-((narrow-)?pkcs1|pss|load/)"),
     ("RSA-OAEP", r"rsa\d+-oaep-"),
     ("HPKE", r"hpke-"),
     ("JSON Web Tokens", r"jwt-[^/]+/\*/token$"),

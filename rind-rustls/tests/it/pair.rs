@@ -76,6 +76,7 @@ fn all_key_exchanges() {
     for group in [
         rind_rustls::kx_group::X25519MLKEM768,
         rind_rustls::kx_group::SECP256R1MLKEM768,
+        rind_rustls::kx_group::SECP384R1MLKEM1024,
         rind_rustls::kx_group::MLKEM768,
         rind_rustls::kx_group::MLKEM1024,
     ] {

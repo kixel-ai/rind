@@ -115,6 +115,7 @@ fn aws_lc_rs_items() {
         kx_group::SECP384R1,
         kx_group::X25519MLKEM768,
         kx_group::SECP256R1MLKEM768,
+        kx_group::SECP384R1MLKEM1024,
         kx_group::MLKEM768,
         kx_group::MLKEM1024,
         sign::any_supported_type,
