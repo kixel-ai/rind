@@ -25,7 +25,7 @@ from lean_foundations import (
     quoted_axioms, signature,
 )
 from lean_source import INTERPOLATED
-from s2n_fork import changed_files
+from s2n_fork import changed_files, forked
 
 ROOT = Path(__file__).resolve().parent.parent
 LEDGER = runpy.run_path(str(ROOT / "admin/ledger"))
@@ -728,17 +728,14 @@ class SignatureTests(unittest.TestCase):
         self.assertTrue(audited(entry, fork))
         # AArch64's routine of the same name is another.
         self.assertTrue(audited(entry, fork | {"arm/sha3/sha3_keccak_f1600.S", "arm/proofs/sha3_keccak_f1600.ml"}))
-        for change in ({"rind": True}, {"peephole": {"import": "Rind.X86_64.MulP521"}}):
-            with self.subTest(change=change):
-                self.assertFalse(audited(entry | change, fork))
+        self.assertFalse(audited(entry | {"rind": True}, fork))
         for file in (entry["file"], "x86/sha3/sha3_keccak_f1600.S", "x86_att/sha3/sha3_keccak_f1600.S"):
             with self.subTest(file=file):
                 self.assertFalse(audited(entry, fork | {file}))
         names = {n for _, n in audited_axioms()}
         self.assertIn(name, names)
-        for lost in ("mlkem_reduce_generated", "mlkem_tobytes_generated", "bignum_mul_p521_spec_generated"):
-            self.assertIn(("rind", "x86_64", lost), hol_axioms())
-            self.assertNotIn(("rind", "x86_64", lost), names)
+        # The fork changes no proof or routine an axiom cites.
+        self.assertEqual({n for n, e in hol_axioms().items() if forked(e, fork)}, set())
 
 
 class TcbTests(unittest.TestCase):

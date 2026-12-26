@@ -21,6 +21,7 @@ pub use crate::pqdsa::{
     PqdsaKeyPair, PqdsaPrivateKey, PqdsaPublicKey, PqdsaSigningAlgorithm,
     PqdsaVerificationAlgorithm,
 };
+use crate::refused::{self, Wanted};
 pub use crate::rsa::signing::{
     RSA_PKCS1_SHA256, RSA_PKCS1_SHA384, RSA_PKCS1_SHA512, RSA_PSS_SHA256, RSA_PSS_SHA384,
     RSA_PSS_SHA512, RsaEncoding, RsaSignatureEncoding,
@@ -36,7 +37,7 @@ pub use crate::rsa::{
     KeyPair as RsaKeyPair, PublicKey as RsaSubjectPublicKey,
     PublicKeyComponents as RsaPublicKeyComponents, RsaParameters, RsaPssSaltLength,
 };
-use crate::spki::{self, Spki};
+use crate::spki::{self, Curve, Spki};
 use crate::wipe::Wiped;
 use crate::{pkcs8, rand, sealed};
 
@@ -380,13 +381,50 @@ impl PartialEq for EcdsaVerificationAlgorithm {
 impl Eq for EcdsaVerificationAlgorithm {}
 
 impl EcdsaVerificationAlgorithm {
-    /// How a `SubjectPublicKeyInfo` names this curve's keys.
-    fn spki(&self) -> Spki {
-        Spki::Curve(match self.id {
+    /// The curve, as a `SubjectPublicKeyInfo` names it.
+    fn curve(&self) -> &'static Curve {
+        match self.id {
             EcdsaCurve::ECDSA_P256 => &spki::P256,
             EcdsaCurve::ECDSA_P384 => &spki::P384,
             EcdsaCurve::ECDSA_P521 => &spki::P521,
-        })
+        }
+    }
+
+    /// AWS-LC reads the scalar as a big-endian integer. Normalize its
+    /// width only to classify a refused pair. Rind checks its range.
+    fn takes_scalar(&self, scalar: &[u8]) -> bool {
+        use rind::agreement::{self, PrivateKey};
+
+        fn valid<const N: usize>(algorithm: &'static agreement::Algorithm, scalar: &[u8]) -> bool {
+            // Split by public length. The low N bytes, left-padded with
+            // zeros, represent the input iff every excess byte is zero.
+            let (excess, low) = scalar.split_at(scalar.len().saturating_sub(N));
+            let mut padded = [0; N];
+            for (out, byte) in padded.iter_mut().rev().zip(low.iter().rev()) {
+                *out = *byte;
+            }
+            let invalid = PrivateKey::from_scalar(algorithm, &padded).is_err();
+            // OR consumes the entire prefix, without locating its first
+            // nonzero byte. Reveal only the combined refusal decision.
+            let high = excess.iter().fold(0u8, |acc, byte| acc | byte);
+            rind::constant_time::verify(&[high, u8::from(invalid)], &[0, 0]).is_ok()
+        }
+
+        match self.id {
+            EcdsaCurve::ECDSA_P256 => valid::<32>(&agreement::ECDH_P256, scalar),
+            EcdsaCurve::ECDSA_P384 => valid::<48>(&agreement::ECDH_P384, scalar),
+            EcdsaCurve::ECDSA_P521 => valid::<66>(&agreement::ECDH_P521, scalar),
+        }
+    }
+
+    /// Why aws-lc-rs refuses `public_key`, a point or a
+    /// `SubjectPublicKeyInfo`.
+    fn refused(&self, public_key: &[u8]) -> KeyRejected {
+        match public_key {
+            // The point at infinity, which it decodes and then refuses.
+            [0] => KeyRejected::inconsistent_components(),
+            _ => refused::ec_public(self.curve(), public_key),
+        }
     }
 }
 
@@ -394,10 +432,12 @@ impl private::Verify for EcdsaVerificationAlgorithm {
     fn parse(&self, public_key: &[u8]) -> Result<ParsedKey, KeyRejected> {
         // A `SubjectPublicKeyInfo` that names the curve, as aws-lc reads
         // one, or else the raw point.
-        let point = self.spki().key(public_key).unwrap_or(public_key);
+        let point = Spki::Curve(self.curve())
+            .key(public_key)
+            .unwrap_or(public_key);
         rind::ecdsa::PublicKey::new(self.rind, point)
             .map(ParsedKey::Ecdsa)
-            .map_err(KeyRejected::rind)
+            .map_err(|error| self.refused(public_key).because(error))
     }
 
     fn verify_parsed(
@@ -597,7 +637,8 @@ impl EcdsaKeyPair {
         alg: &'static EcdsaSigningAlgorithm,
         pkcs8: &[u8],
     ) -> Result<Self, KeyRejected> {
-        let key = rind::ecdsa::KeyPair::from_pkcs8(alg.1, pkcs8).map_err(KeyRejected::rind)?;
+        let key = rind::ecdsa::KeyPair::from_pkcs8(alg.1, pkcs8)
+            .map_err(|error| refused::pkcs8(Wanted::Curve(alg.0.curve()), pkcs8).because(error))?;
         Ok(Self::new(alg, key))
     }
 
@@ -623,7 +664,15 @@ impl EcdsaKeyPair {
         public_key: &[u8],
     ) -> Result<Self, KeyRejected> {
         let key = rind::ecdsa::KeyPair::from_scalar_and_public_key(alg.1, private_key, public_key)
-            .map_err(KeyRejected::rind)?;
+            .map_err(|error| {
+                match rind::ecdsa::PublicKey::new(alg.0.rind, public_key) {
+                    _ if !alg.0.takes_scalar(private_key) => KeyRejected::invalid_encoding(),
+                    Err(_) if public_key != [0] => KeyRejected::invalid_encoding(),
+                    // Sound keys that disagree, or the point at infinity.
+                    _ => KeyRejected::inconsistent_components(),
+                }
+                .because(error)
+            })?;
         Ok(Self::new(alg, key))
     }
 
@@ -634,7 +683,7 @@ impl EcdsaKeyPair {
     ) -> Result<Self, KeyRejected> {
         let key = rind::ecdsa::KeyPair::from_pkcs8(alg.1, private_key)
             .or_else(|_| rind::ecdsa::KeyPair::from_sec1(alg.1, private_key))
-            .map_err(KeyRejected::rind)?;
+            .map_err(|error| refused::ec_private(alg.0.curve(), private_key).because(error))?;
         Ok(Self::new(alg, key))
     }
 
@@ -769,7 +818,7 @@ impl private::Verify for EdDSAParameters {
             _ => rind::ed25519::PublicKey::from_spki(public_key),
         }
         .map(ParsedKey::Ed25519)
-        .map_err(KeyRejected::rind)
+        .map_err(|error| refused::spki(Wanted::Ed25519, public_key).because(error))
     }
 
     fn verify_parsed(
@@ -848,14 +897,22 @@ impl Ed25519KeyPair {
     pub fn from_seed_and_public_key(seed: &[u8], public_key: &[u8]) -> Result<Self, KeyRejected> {
         rind::ed25519::KeyPair::from_seed_and_public_key(seed, public_key)
             .map(Self::new)
-            .map_err(KeyRejected::rind)
+            .map_err(|error| Self::refused_seed(seed).because(error))
     }
 
     /// Loads a 32-byte seed, deriving its public key.
     pub fn from_seed_unchecked(seed: &[u8]) -> Result<Self, KeyRejected> {
         rind::ed25519::KeyPair::from_seed(seed)
             .map(Self::new)
-            .map_err(KeyRejected::rind)
+            .map_err(|error| Self::refused_seed(seed).because(error))
+    }
+
+    /// Why aws-lc-rs refuses `seed`, or a public key that is not its own.
+    fn refused_seed(seed: &[u8]) -> KeyRejected {
+        match seed.len() {
+            0..=32 => KeyRejected::inconsistent_components(),
+            _ => KeyRejected::unspecified(),
+        }
     }
 
     /// Loads a PKCS#8 v1 or v2 key, refused if a v2 public key does not
@@ -863,7 +920,7 @@ impl Ed25519KeyPair {
     pub fn from_pkcs8(pkcs8: &[u8]) -> Result<Self, KeyRejected> {
         rind::ed25519::KeyPair::from_pkcs8(pkcs8)
             .map(Self::new)
-            .map_err(KeyRejected::rind)
+            .map_err(|error| refused::pkcs8(Wanted::Ed25519, pkcs8).because(error))
     }
 
     /// Loads a PKCS#8 v1 or v2 key, as [`Self::from_pkcs8`] does.

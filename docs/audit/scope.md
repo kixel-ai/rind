@@ -162,9 +162,8 @@ Where the hand-written lines are, and what the reviewer does with each:
   The HOL Light row counts the files of rind's s2n-bignum fork that rind wrote.
   The fork also edits upstream's x86 model files (`instruction.ml`, `decode.ml`,
   `x86.ml`, and `simulator.ml`, for `RORX`, `ANDN`, the SHA-NI instructions, and
-  others) and upstream's x86_64 `mlkem_reduce` routine, in both syntaxes, and
-  its proof, for its VEX constant loads: those edits are in Phase 1 too, but
-  are not counted, since the files are upstream's. Read the diff from the base commit that
+  others): those edits are in Phase 1 too, but are not counted, since the files
+  are upstream's. Read the diff from the base commit that
   [`thirdparty/s2n-bignum/RIND.md`](../../thirdparty/s2n-bignum/RIND.md) names, in the
   sections it lists.
 
@@ -182,7 +181,7 @@ says how to run them. The ones an auditor will want:
 | CI's whole gate | `nix develop --command just ci --all` | CI's gate over every crate, with the lints, structure, license, adapter-API, and constant-time scans among them. `just ci` and `just check` pick checks from the branch's diff, so on a clean checkout of a tag they can skip the ones a source change would trigger. |
 | Constant time under valgrind | `sh/subshell.sh ctgrind -- admin/ctgrind` | Weekly in CI. Sees only the paths the tests take. |
 | Constant time, symbolically | `sh/subshell.sh binsec -- admin/ct-binsec` | Checks each `ct_binsec_...` region for every secret. |
-| Constant time under SDE and qemu | `sh/subshell.sh sde -- admin/ct-sde`; `sh/subshell.sh ct-qemu -- admin/ct-qemu`; `sh/subshell.sh ct-qemu-loongarch64 -- admin/ct-qemu --target loongarch64-unknown-linux-gnu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run, and the portable backend on loongarch64, which it has no port for. |
+| Constant time under SDE and qemu | `sh/subshell.sh sde -- admin/ct-sde`; `sh/subshell.sh ct-qemu -- admin/ct-qemu`; `sh/subshell.sh ct-qemu-i686 -- admin/ct-qemu --target i686-unknown-linux-gnu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run, and the portable backend on i686. |
 | Variable-time instructions | `sh/subshell.sh ct-vartime -- admin/ct-vartime` | Scans release builds for divisions and floating point, each target's row as [TESTING.md](../../TESTING.md#running-the-tools) lists. |
 | HOL Light and Lean proofs | `sh/prove.sh`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [TESTING.md](../../TESTING.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (the AArch32 model against qemu-arm, rind's x86 model instructions against the CPU, and the Lean x86_64 models' flags against upstream HOL Light's on fixed register cases, on x86_64 with AVX2) and `sh/subshell.sh vg -- admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
 | Imported code matches its pin | `sh/subshell.sh regenerate -- admin/regenerate` | Reruns every importer; fails on a difference. |
@@ -222,7 +221,7 @@ by property.
 
 | Property | Machine-checked | Needs a human |
 |---|---|---|
-| Functional correctness of imported assembly | The published proofs of s2n-bignum and mlkem-native (HOL Light), HACL\* and Vale (F\*), fiat-crypto (Coq), and aws-lc-verification (SAW); for s2n-bignum's, mlkem-native's, Vale's, and aws-lc's routines `admin/prove bytes` checks that the release build holds the bytes the proof is about, except x86_64 `bignum_mul_p521`, whose rewrite `admin/prove lean` binds to its proof through a Lean equivalence and the trusted HOL-to-RindIsa correspondence in the [axiom ledger](../../proofs/docs/ledger.md#tcb--axiom-ledger) | That each proof's specification is the standard's, and that its preconditions hold at every call. Of upstream's theorems, only the s2n-bignum ones [under a ✓](../../proofs/docs/hol-light.md#replayed-upstream-proofs) are proven again here. |
+| Functional correctness of imported assembly | The published proofs of s2n-bignum and mlkem-native (HOL Light), HACL\* and Vale (F\*), fiat-crypto (Coq), and aws-lc-verification (SAW); for s2n-bignum's, mlkem-native's, Vale's, and aws-lc's routines `admin/prove bytes` checks that the release build holds the bytes the proof is about | That each proof's specification is the standard's, and that its preconditions hold at every call. Of upstream's theorems, only the s2n-bignum ones [under a ✓](../../proofs/docs/hol-light.md#replayed-upstream-proofs) are proven again here. |
 | Functional correctness of rind's own assembly | rind's HOL Light proofs for the routines [`proofs/docs/hol-light.md`](../../proofs/docs/hol-light.md#hol-light-proofs) lists | Every hand-written routine without a proof (the ⚡ and "rind" cells of [ALGORITHMS.md](../../ALGORITHMS.md)), where vectors, differential tests, and fuzzing are the only checks. This is the largest Phase 1 item. |
 | Functional correctness of rind's Rust | Lean proofs over Charon and Aeneas's translation, for the operations [docs/benchmarks.md's verified code](../benchmarks.md#verified-code) lists | That the translation is faithful, that each hand model computes what the Rust it quotes does, that each restated upstream theorem is the upstream statement, and that each transliterated spec is the standard. These are the [trust base](../../proofs/docs/trust-base.md#trust-base). |
 | Correspondence of assembly to its call sites | `low::abi` (calling convention), `low::guard_pages` (bounds, on Unix), `admin/prove bytes` (clobbers and bytes) | The `asm!` operand constraints and `unsafe` contracts, which `low::inline_assembly_safety` argues; the `unsafe` blocks themselves ([docs/audit/overview.md's table](overview.md#unsafe)). |

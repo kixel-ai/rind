@@ -151,10 +151,6 @@ def routines():
         # outside their asm! blocks. Linux still checks through RET.
         kind = "block" if "::cpu::zero_bytes" in path else "naked"
         found.setdefault((arch, path), (arch, kind, path, path.rsplit("::", 1)[1]))
-    # Inline rewrites must already be in prove-bytes' s2n block inventory.
-    for path, arch in re.findall(r'\bblockPath := "(rind::low::(\w+)::[\w:]+)"', proven):
-        if (arch, path) not in found or found[arch, path][1] != "block":
-            sys.exit(f"admin/apple-bytes: {path} missing from the asm! block inventory")
     # Lean's inline block proofs can also be the only registration of a block.
     for path, arch in re.findall(r'\("(rind::low::(\w+)::[\w:]+)",', proven):
         found.setdefault((arch, path), (arch, "block", path, path.rsplit("::", 1)[1]))

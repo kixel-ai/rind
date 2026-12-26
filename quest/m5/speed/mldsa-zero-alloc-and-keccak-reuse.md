@@ -40,6 +40,5 @@ Implementation steps:
 
 ## Related
 
-- [Defer ML-KEM-512/1024 A^T decoding with stack streaming and lazy ReuseCache](/quest/m5/speed/mlkem-512-1024-lazy-decode.md) - also benefits from persistent interleaved 8-way Keccak
 - [Replace x86_64 and aarch64 parallel SHA-256, multi-way Keccak, 8x ML-KEM sampler, and SHA-1 intrinsics with assembly](/quest/m1/foundations/simd-to-asm/parallel-hash-and-mlkem.md) - owns the underlying multi-way Keccak assembly blocks
 - [Reduce ML-KEM debug stack usage in encaps_mitigated and mlkem768_vg](/quest/m4/mlkem-debug-stack.md) - reference for `opt-level = 0` debug-stack hygiene

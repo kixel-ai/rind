@@ -24,6 +24,7 @@ use crate::encoding::{AsDer, Pkcs8V1Der, PublicKeyX509Der};
 use crate::error::{KeyRejected, Unspecified, unspecified};
 #[cfg(feature = "ring-io")]
 use crate::io;
+use crate::refused::{self, Wanted};
 use crate::signature::{self, ParsedKey, ParsedPublicKey, private};
 use crate::wipe::Wiped;
 use crate::{der, rand, sealed};
@@ -66,11 +67,7 @@ impl KeySize {
 
 /// Refuses a modulus outside 2048 to 8192 bits, as aws-lc-rs does.
 fn check_bits(bits: usize) -> Result<(), KeyRejected> {
-    match bits {
-        2048..=8192 => Ok(()),
-        0..=2047 => Err(KeyRejected::too_small()),
-        _ => Err(KeyRejected::too_large()),
-    }
+    refused::rsa_size(2048, bits).map_or(Ok(()), Err)
 }
 
 /// An RSA private key and its public key, for signing.
@@ -103,14 +100,14 @@ impl KeyPair {
     /// Loads a PKCS#8 v1 RSA private key.
     pub fn from_pkcs8(pkcs8: &[u8]) -> Result<Self, KeyRejected> {
         rind::rsa::KeyPair::from_pkcs8(pkcs8)
-            .map_err(KeyRejected::rind)
+            .map_err(|error| refused::pkcs8(Wanted::Rsa(2048), pkcs8).because(error))
             .and_then(Self::new)
     }
 
     /// Loads a PKCS#1 `RSAPrivateKey`.
     pub fn from_der(input: &[u8]) -> Result<Self, KeyRejected> {
         rind::rsa::KeyPair::from_pkcs1(input)
-            .map_err(KeyRejected::rind)
+            .map_err(|error| refused::pkcs1_private(input).because(error))
             .and_then(Self::new)
     }
 
@@ -136,7 +133,10 @@ impl KeyPair {
             dq: components.dQ.as_ref(),
             qi: components.qInv.as_ref(),
         };
-        let key = ::rind::rsa::KeyPair::from_components(&components).map_err(KeyRejected::rind)?;
+        let key = ::rind::rsa::KeyPair::from_components(&components).map_err(|error| {
+            let ::rind::rsa::PublicKeyComponents { n, e } = components.public_key;
+            refused::rsa_components(n, e).because(error)
+        })?;
         Self::new(key)
     }
 
@@ -258,10 +258,9 @@ impl PublicKey {
     /// Parses a PKCS#1 `RSAPublicKey` or an `rsaEncryption`
     /// `SubjectPublicKeyInfo`.
     pub fn from_der(input: &[u8]) -> Result<Self, KeyRejected> {
-        PublicEngine::from_der(input)
-            .map_err(unspecified)
-            .and_then(|key| Self::from_pkcs1(key.pkcs1()))
-            .map_err(|_| KeyRejected::invalid_encoding())
+        let key = PublicEngine::from_der(input)?;
+        // rind's encoding of a key it loaded always parses.
+        Self::from_pkcs1(key.pkcs1()).or(Err(KeyRejected::unexpected_error()))
     }
 
     /// The modulus.
@@ -339,7 +338,7 @@ impl<B: AsRef<[u8]>> PublicKeyComponents<B> {
 
     fn parse(&self) -> Result<PublicEngine, Unspecified> {
         let (n, e) = self.checked()?;
-        PublicEngine::from_components(n, e).map_err(unspecified)
+        PublicEngine::from_components(n, e)
     }
 
     /// Verifies `signature` over `message` with this key and `params`.
@@ -835,7 +834,7 @@ pub const OAEP_SHA512_MGF1SHA512: OaepAlgorithm = OaepAlgorithm {
 struct DecryptingInner {
     /// The key as PKCS#8, from which each algorithm's key is loaded.
     pkcs8: Wiped<Vec<u8>>,
-    /// The key loaded for each algorithm, by [`OaepAlgorithm::index`].
+    /// The key loaded for each algorithm, by [`OaepAlgorithm::slot`].
     keys: [OnceBox<::rind::rsa::DecryptingKey>; 4],
     public: PublicEncryptingKey,
 }
@@ -870,7 +869,7 @@ impl PrivateDecryptingKey {
     /// Loads a PKCS#8 v1 RSA private key.
     pub fn from_pkcs8(pkcs8: &[u8]) -> Result<Self, KeyRejected> {
         ::rind::rsa::DecryptingKey::from_pkcs8(&::rind::rsa::OAEP_SHA256, pkcs8)
-            .map_err(KeyRejected::rind)
+            .map_err(|error| refused::pkcs8(Wanted::Rsa(2048), pkcs8).because(error))
             .and_then(Self::new)
     }
 
@@ -917,7 +916,7 @@ struct EncryptingInner {
     /// The key's PKCS#1 `RSAPublicKey` DER.
     der: Box<[u8]>,
     bits: usize,
-    /// The key parsed for each algorithm, by [`OaepAlgorithm::index`].
+    /// The key parsed for each algorithm, by [`OaepAlgorithm::slot`].
     keys: [OnceBox<::rind::rsa::EncryptingKey>; 4],
 }
 
@@ -944,7 +943,7 @@ impl PublicEncryptingKey {
             return Err(KeyRejected::invalid_encoding());
         }
         let key = ::rind::rsa::EncryptingKey::from_spki(&::rind::rsa::OAEP_SHA256, value)
-            .map_err(KeyRejected::rind)?;
+            .map_err(|error| refused::spki(Wanted::Rsa(2048), value).because(error))?;
         Self::new(key.as_ref())
     }
 

@@ -26,13 +26,6 @@ delete a change upstream has merged, set the base above, and run
 
 Each bullet names one file.
 
-- `x86/mlkem/mlkem_reduce.S`: load both reduction constants with VEX-encoded
-  moves to avoid AVX/SSE transition assists.
-- `x86_att/mlkem/mlkem_reduce.S`: the same moves in AT&T syntax.
-- `x86/proofs/mlkem_reduce.ml`: bind the reduction proof to the VEX encodings.
-- `x86/proofs/mlkem_tobytes.ml`: require the return slot to be disjoint from
-  the 384-byte output, the range the core proof writes, in both System V
-  subroutine theorems. Upstream asks for 512 bytes, the input size.
 - `x86/proofs/x86simulate`: find Bash on PATH for the CPU probe and each
   instruction on NixOS, which has no `/bin/bash`.
 - `x86/proofs/instruction.ml`: the two sets of instructions below.

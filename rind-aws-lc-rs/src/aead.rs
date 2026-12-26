@@ -478,24 +478,28 @@ impl LessSafeKey {
             return Err(error::Unspecified);
         }
         let (extra_out, tag_out) = extra_out_and_tag.split_at_mut(extra_in.len());
-        let tag = match extra_in.is_empty() {
-            true => self.seal_in_place_separate_tag(nonce, aad, in_out)?,
-            // rind seals one contiguous buffer, so join the two plaintexts.
-            false => {
-                let mut joined = Vec::new();
-                let len = in_out.len().checked_add(extra_in.len());
-                joined
-                    .try_reserve_exact(len.ok_or(error::Unspecified)?)
-                    .map_err(|_| error::Unspecified)?;
-                joined.extend_from_slice(in_out);
-                joined.extend_from_slice(extra_in);
-                let tag = self.seal_in_place_separate_tag(nonce, aad, &mut joined)?;
-                let (sealed, extra_sealed) = joined.split_at(in_out.len());
-                in_out.copy_from_slice(sealed);
-                extra_out.copy_from_slice(extra_sealed);
-                tag
-            }
-        };
+        if extra_in.is_empty() {
+            let tag = self.seal_in_place_separate_tag(nonce, aad, in_out)?;
+            tag_out.copy_from_slice(&tag.0);
+            return Ok(());
+        }
+        // Refused before the copy, so what the heap gets back is only ever
+        // ciphertext.
+        if !self.algorithm.takes_message(in_out.len(), extra_in.len()) {
+            return Err(error::Unspecified);
+        }
+        // Joined, since rind seals one buffer faster than `Sealer` seals two.
+        let mut joined = Vec::new();
+        let len = in_out.len().checked_add(extra_in.len());
+        joined
+            .try_reserve_exact(len.ok_or(error::Unspecified)?)
+            .map_err(|_| error::Unspecified)?;
+        joined.extend_from_slice(in_out);
+        joined.extend_from_slice(extra_in);
+        let tag = self.seal_in_place_separate_tag(nonce, aad, &mut joined)?;
+        let (sealed, extra_sealed) = joined.split_at(in_out.len());
+        in_out.copy_from_slice(sealed);
+        extra_out.copy_from_slice(extra_sealed);
         tag_out.copy_from_slice(&tag.0);
         Ok(())
     }
