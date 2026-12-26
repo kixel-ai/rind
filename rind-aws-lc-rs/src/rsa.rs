@@ -10,16 +10,14 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::convert::Infallible;
 use core::fmt;
-use core::ops::RangeInclusive;
 
-use engine::Pkcs1;
 pub(crate) use engine::PublicEngine;
 use signing::RsaEncoding;
 
 mod engine;
 pub(crate) mod pss;
 
-use crate::digest::{self, Digest};
+use crate::digest::{self, AlgorithmId, Digest};
 use crate::encoding::{AsDer, Pkcs8V1Der, PublicKeyX509Der};
 use crate::error::{KeyRejected, Unspecified, unspecified};
 #[cfg(feature = "ring-io")]
@@ -147,7 +145,7 @@ impl KeyPair {
     /// `rng`, the only [`rand::SecureRandom`], also is.
     pub fn sign(
         &self,
-        padding_alg: &'static dyn RsaEncoding,
+        padding_alg: &dyn RsaEncoding,
         rng: &dyn rand::SecureRandom,
         msg: &[u8],
         signature: &mut [u8],
@@ -156,10 +154,7 @@ impl KeyPair {
         if signature.len() != self.public_modulus_len() {
             return Err(Unspecified);
         }
-        let signed = padding_alg
-            .encoding()
-            .with_rind(|algorithm| self.key.sign(algorithm, msg))
-            .map_err(unspecified)?;
+        let signed = padding_alg.encoding().sign(&self.key, msg)?;
         signature
             .get_mut(..signed.as_ref().len())
             .ok_or(Unspecified)?
@@ -232,6 +227,15 @@ fn spki(pkcs1: &[u8]) -> Result<PublicKeyX509Der<'static>, Unspecified> {
     Ok(PublicKeyX509Der::new(key.to_spki()))
 }
 
+/// The key in `input`, a PKCS#1 `RSAPublicKey` or a `SubjectPublicKeyInfo`,
+/// without the restrictions of one for PSS alone.
+fn load_unrestricted(input: &[u8]) -> Result<PublicEngine, KeyRejected> {
+    match pss::PssOnly::from_spki(input) {
+        Some(key) => key.map(pss::PssOnly::into_key),
+        None => PublicEngine::from_der(input),
+    }
+}
+
 /// An RSA public key, whose bytes are its PKCS#1 `RSAPublicKey` DER.
 #[derive(Clone)]
 pub struct PublicKey {
@@ -255,12 +259,17 @@ impl PublicKey {
         })
     }
 
-    /// Parses a PKCS#1 `RSAPublicKey` or an `rsaEncryption`
-    /// `SubjectPublicKeyInfo`.
+    /// Parses a PKCS#1 `RSAPublicKey` or a `SubjectPublicKeyInfo`.
+    ///
+    /// This type holds only the modulus and exponent, so an `id-RSASSA-PSS`
+    /// key (RFC 4055) loses its restriction to PSS and its parameters. To
+    /// verify within them, pass its `SubjectPublicKeyInfo` to
+    /// [`UnparsedPublicKey::new`](crate::signature::UnparsedPublicKey::new) or
+    /// [`ParsedPublicKey::new`](crate::signature::ParsedPublicKey::new).
     pub fn from_der(input: &[u8]) -> Result<Self, KeyRejected> {
-        let key = PublicEngine::from_der(input)?;
-        // rind's encoding of a key it loaded always parses.
-        Self::from_pkcs1(key.pkcs1()).or(Err(KeyRejected::unexpected_error()))
+        load_unrestricted(input).and_then(|key| {
+            Self::from_pkcs1(key.pkcs1()).map_err(|_| KeyRejected::unexpected_error())
+        })
     }
 
     /// The modulus.
@@ -357,11 +366,12 @@ impl<B: AsRef<[u8]>> PublicKeyComponents<B> {
         &self,
         params: &'static RsaParameters,
     ) -> Result<ParsedPublicKey, KeyRejected> {
+        self.checked().or(Err(KeyRejected::invalid_encoding()))?;
         // aws-lc-rs keeps a key outside the range and fails at verify, as
-        // rind does.
+        // this does.
         let key = self
             .parse()
-            .map_err(|_| KeyRejected::inconsistent_components())?;
+            .or(Err(KeyRejected::inconsistent_components()))?;
         let spki = key.to_spki();
         Ok(ParsedPublicKey::from_parts(
             params,
@@ -430,46 +440,120 @@ impl RsaPssSaltLength {
             Self::Custom(len) => Some(::rind::rsa::PssSaltLength::Custom(len)),
         }
     }
-}
 
-/// A PSS hash, which MGF1 also uses.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PssHash {
-    Sha256,
-    Sha384,
-    Sha512,
-}
-
-impl PssHash {
-    /// The length of the hash's output, in bytes.
-    fn len(self) -> usize {
+    /// Ends an algorithm's `Debug` with a salt length that is not the hash's.
+    fn fmt_unless_default(self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Sha256 => 32,
-            Self::Sha384 => 48,
-            Self::Sha512 => 64,
+            Self::Digest => Ok(()),
+            _ => write!(f, ", RSA-PSS salt length: {self:?}"),
         }
     }
 }
 
-/// What an [`RsaParameters`] verifies.
-#[derive(Clone, Copy)]
-enum Verification {
-    /// PKCS#1 v1.5, with the hash and modulus floor.
-    Pkcs1(Pkcs1),
-    /// PSS, with the salt length the parameters name.
-    Pss(PssHash),
+/// An RSA signature padding.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[non_exhaustive]
+pub enum RsaSignaturePadding {
+    /// PKCS#1 v1.5.
+    PKCS1,
+    /// PSS, whose MGF1 uses the message's hash.
+    PSS,
 }
+
+/// The largest modulus any [`RsaParameters`] accepts, in bits.
+const MAX_MODULUS_BITS: u32 = 8192;
 
 /// An RSA verification algorithm: a padding, a hash, a PSS salt length, and
 /// the moduli it accepts, up to 8192 bits.
+///
+/// Two are equal when all of those are.
+// Neither `Clone` nor `Copy`, as aws-lc-rs's is not: either would change what
+// a caller's `.clone()` on a reference returns.
+#[derive(Eq, PartialEq)]
 pub struct RsaParameters {
-    verification: Verification,
+    digest: &'static digest::Algorithm,
+    padding: RsaSignaturePadding,
     pss_salt_length: RsaPssSaltLength,
-    range: RangeInclusive<u32>,
-    id: &'static str,
+    min_modulus_bits: u32,
 }
 
 impl RsaParameters {
+    const fn new(
+        padding: RsaSignaturePadding,
+        digest: &'static digest::Algorithm,
+        min_modulus_bits: u32,
+    ) -> Self {
+        Self {
+            digest,
+            padding,
+            pss_salt_length: RsaPssSaltLength::Digest,
+            min_modulus_bits,
+        }
+    }
+
+    /// The parameters for `padding`, `digest`, and moduli of `min_key_size`
+    /// to 8192 bits, with a PSS salt as long as the digest.
+    ///
+    /// `None` for a digest rind does not verify RSA with: any but SHA-256,
+    /// SHA-384, and SHA-512. SHA-1 has only the constants for legacy use.
+    #[must_use]
+    #[inline]
+    pub const fn get(
+        padding: RsaSignaturePadding,
+        digest: &digest::Algorithm,
+        min_key_size: KeySize,
+    ) -> Option<&'static Self> {
+        macro_rules! lookup {
+            ($($padding:ident, $size:ident, $bits:literal;)+) => {
+                match (padding, min_key_size, digest.id) {
+                    $(
+                        (RsaSignaturePadding::$padding, KeySize::$size, AlgorithmId::SHA256) => {
+                            Some(const { &Self::new(RsaSignaturePadding::$padding, &digest::SHA256, $bits) })
+                        }
+                        (RsaSignaturePadding::$padding, KeySize::$size, AlgorithmId::SHA384) => {
+                            Some(const { &Self::new(RsaSignaturePadding::$padding, &digest::SHA384, $bits) })
+                        }
+                        (RsaSignaturePadding::$padding, KeySize::$size, AlgorithmId::SHA512) => {
+                            Some(const { &Self::new(RsaSignaturePadding::$padding, &digest::SHA512, $bits) })
+                        }
+                    )+
+                    _ => None,
+                }
+            };
+        }
+        lookup!(
+            PKCS1, Rsa2048, 2048;
+            PKCS1, Rsa3072, 3072;
+            PKCS1, Rsa4096, 4096;
+            PKCS1, Rsa8192, 8192;
+            PSS, Rsa2048, 2048;
+            PSS, Rsa3072, 3072;
+            PSS, Rsa4096, 4096;
+            PSS, Rsa8192, 8192;
+        )
+    }
+
+    /// The hash of the message.
+    #[must_use]
+    #[inline]
+    pub const fn digest_algorithm(&self) -> &'static digest::Algorithm {
+        self.digest
+    }
+
+    /// The padding.
+    #[must_use]
+    #[inline]
+    pub const fn padding(&self) -> RsaSignaturePadding {
+        self.padding
+    }
+
+    /// The PSS salt length, which PKCS#1 v1.5 ignores.
+    #[must_use]
+    #[inline]
+    pub const fn pss_salt_length(&self) -> RsaPssSaltLength {
+        self.pss_salt_length
+    }
+
     /// Sets the PSS salt length; PKCS#1 v1.5 has none.
     #[must_use]
     pub const fn with_pss_salt_length(mut self, saltlen: RsaPssSaltLength) -> Self {
@@ -477,24 +561,35 @@ impl RsaParameters {
         self
     }
 
+    /// As [`Self::with_pss_salt_length`], from a reference, such as
+    /// [`Self::get`] returns.
+    #[must_use]
+    pub const fn copy_with_pss_salt_length(&self, saltlen: RsaPssSaltLength) -> Self {
+        Self {
+            pss_salt_length: saltlen,
+            ..*self
+        }
+    }
+
     /// The bit length of the modulus of a PKCS#1 `RSAPublicKey`.
     pub fn public_modulus_len(public_key: &[u8]) -> Result<u32, Unspecified> {
         // aws-lc-rs takes PKCS#1 alone here, which `der` checks.
-        let (n, _) = der::rsa_public_key(public_key)?;
-        PublicEngine::from_der(public_key).map_err(unspecified)?;
-        Ok(u32::try_from(der::bits(n))?)
+        der::rsa_public_key(public_key)?;
+        PublicEngine::from_der(public_key)
+            .map_err(unspecified)?
+            .bits()
     }
 
     /// The smallest modulus accepted, in bits.
     #[must_use]
-    pub fn min_modulus_len(&self) -> u32 {
-        *self.range.start()
+    pub const fn min_modulus_len(&self) -> u32 {
+        self.min_modulus_bits
     }
 
     /// The largest modulus accepted, in bits.
     #[must_use]
-    pub fn max_modulus_len(&self) -> u32 {
-        *self.range.end()
+    pub const fn max_modulus_len(&self) -> u32 {
+        MAX_MODULUS_BITS
     }
 
     /// Verifies with `key` and these parameters.
@@ -504,24 +599,25 @@ impl RsaParameters {
         message: &[u8],
         signature: &[u8],
     ) -> Result<(), Unspecified> {
-        key.verify(self.verification, self.pss_salt_length, message, signature)
+        // rind has no algorithm for each floor, so check it here.
+        if !(self.min_modulus_bits..=MAX_MODULUS_BITS).contains(&key.bits()?) {
+            return Err(Unspecified);
+        }
+        key.verify(self, message, signature)
     }
 }
-
-impl PartialEq for RsaParameters {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id && self.pss_salt_length == other.pss_salt_length
-    }
-}
-
-impl Eq for RsaParameters {}
 
 impl fmt::Debug for RsaParameters {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{{ {}", self.id)?;
-        if self.pss_salt_length != RsaPssSaltLength::Digest {
-            write!(f, ", RSA-PSS salt length: {:?}", self.pss_salt_length)?;
+        write!(
+            f,
+            "{{ RSA_{:?}_{}_{MAX_MODULUS_BITS}_{:?}",
+            self.padding, self.min_modulus_bits, self.digest
+        )?;
+        if self.min_modulus_bits < 2048 || self.digest.id == AlgorithmId::SHA1 {
+            f.write_str("_FOR_LEGACY_USE_ONLY")?;
         }
+        self.pss_salt_length.fmt_unless_default(f)?;
         f.write_str(" }")
     }
 }
@@ -557,84 +653,92 @@ impl private::Verify for RsaParameters {
 signature::verification_algorithm!(RsaParameters);
 
 pub(crate) mod verification {
-    use super::{Pkcs1, PssHash, RsaParameters, RsaPssSaltLength, Verification};
+    use super::{RsaParameters, RsaSignaturePadding};
+    use crate::digest;
 
     macro_rules! rsa_params {
-        ($name:ident, $verification:expr, $range:expr, $doc:expr) => {
+        ($name:ident, $padding:ident, $digest:ident, $min_bits:literal, $doc:expr) => {
             #[doc = $doc]
-            pub const $name: RsaParameters = RsaParameters {
-                verification: $verification,
-                pss_salt_length: RsaPssSaltLength::Digest,
-                range: $range,
-                id: stringify!($name),
-            };
+            pub const $name: RsaParameters =
+                RsaParameters::new(RsaSignaturePadding::$padding, &digest::$digest, $min_bits);
         };
     }
 
     rsa_params!(
         RSA_PKCS1_1024_8192_SHA1_FOR_LEGACY_USE_ONLY,
-        Verification::Pkcs1(Pkcs1::Sha1From1024),
-        1024..=8192,
+        PKCS1,
+        SHA1_FOR_LEGACY_USE_ONLY,
+        1024,
         "PKCS#1 v1.5 with SHA-1 and a modulus of 1024 to 8192 bits, for legacy protocols only."
     );
     rsa_params!(
         RSA_PKCS1_1024_8192_SHA256_FOR_LEGACY_USE_ONLY,
-        Verification::Pkcs1(Pkcs1::Sha256From1024),
-        1024..=8192,
+        PKCS1,
+        SHA256,
+        1024,
         "PKCS#1 v1.5 with SHA-256 and a modulus of 1024 to 8192 bits, for legacy protocols only."
     );
     rsa_params!(
         RSA_PKCS1_1024_8192_SHA512_FOR_LEGACY_USE_ONLY,
-        Verification::Pkcs1(Pkcs1::Sha512From1024),
-        1024..=8192,
+        PKCS1,
+        SHA512,
+        1024,
         "PKCS#1 v1.5 with SHA-512 and a modulus of 1024 to 8192 bits, for legacy protocols only."
     );
     rsa_params!(
         RSA_PKCS1_2048_8192_SHA1_FOR_LEGACY_USE_ONLY,
-        Verification::Pkcs1(Pkcs1::Sha1),
-        2048..=8192,
+        PKCS1,
+        SHA1_FOR_LEGACY_USE_ONLY,
+        2048,
         "PKCS#1 v1.5 with SHA-1 and a modulus of 2048 to 8192 bits, for legacy protocols only."
     );
     rsa_params!(
         RSA_PKCS1_2048_8192_SHA256,
-        Verification::Pkcs1(Pkcs1::Sha256),
-        2048..=8192,
+        PKCS1,
+        SHA256,
+        2048,
         "PKCS#1 v1.5 with SHA-256 and a modulus of 2048 to 8192 bits."
     );
     rsa_params!(
         RSA_PKCS1_2048_8192_SHA384,
-        Verification::Pkcs1(Pkcs1::Sha384),
-        2048..=8192,
+        PKCS1,
+        SHA384,
+        2048,
         "PKCS#1 v1.5 with SHA-384 and a modulus of 2048 to 8192 bits."
     );
     rsa_params!(
         RSA_PKCS1_2048_8192_SHA512,
-        Verification::Pkcs1(Pkcs1::Sha512),
-        2048..=8192,
+        PKCS1,
+        SHA512,
+        2048,
         "PKCS#1 v1.5 with SHA-512 and a modulus of 2048 to 8192 bits."
     );
     rsa_params!(
         RSA_PKCS1_3072_8192_SHA384,
-        Verification::Pkcs1(Pkcs1::Sha384From3072),
-        3072..=8192,
+        PKCS1,
+        SHA384,
+        3072,
         "PKCS#1 v1.5 with SHA-384 and a modulus of 3072 to 8192 bits."
     );
     rsa_params!(
         RSA_PSS_2048_8192_SHA256,
-        Verification::Pss(PssHash::Sha256),
-        2048..=8192,
+        PSS,
+        SHA256,
+        2048,
         "PSS with SHA-256, MGF1, and a modulus of 2048 to 8192 bits."
     );
     rsa_params!(
         RSA_PSS_2048_8192_SHA384,
-        Verification::Pss(PssHash::Sha384),
-        2048..=8192,
+        PSS,
+        SHA384,
+        2048,
         "PSS with SHA-384, MGF1, and a modulus of 2048 to 8192 bits."
     );
     rsa_params!(
         RSA_PSS_2048_8192_SHA512,
-        Verification::Pss(PssHash::Sha512),
-        2048..=8192,
+        PSS,
+        SHA512,
+        2048,
         "PSS with SHA-512, MGF1, and a modulus of 2048 to 8192 bits."
     );
 }
@@ -642,24 +746,75 @@ pub(crate) mod verification {
 pub(crate) mod signing {
     use core::fmt;
 
-    use super::{PssHash, RsaPssSaltLength};
+    use super::{RsaPssSaltLength, RsaSignaturePadding};
+    use crate::digest::{self, AlgorithmId};
+    use crate::error::{Unspecified, unspecified};
     use crate::sealed;
 
-    /// What an [`RsaSignatureEncoding`] signs with.
-    #[derive(Clone, Copy)]
-    enum Scheme {
-        Pkcs1(&'static rind::rsa::SigningAlgorithm),
-        Pss(PssHash),
-    }
-
     /// An RSA signature encoding: a padding, a hash, and a PSS salt length.
+    ///
+    /// Two are equal when all of those are.
+    // Neither `Clone` nor `Copy`, as [`super::RsaParameters`] is not.
+    #[derive(Eq, PartialEq)]
     pub struct RsaSignatureEncoding {
-        scheme: Scheme,
+        digest: &'static digest::Algorithm,
+        padding: RsaSignaturePadding,
         pss_salt_length: RsaPssSaltLength,
-        id: &'static str,
     }
 
     impl RsaSignatureEncoding {
+        const fn new(padding: RsaSignaturePadding, digest: &'static digest::Algorithm) -> Self {
+            Self {
+                digest,
+                padding,
+                pss_salt_length: RsaPssSaltLength::Digest,
+            }
+        }
+
+        /// The encoding for `padding` and `digest`, with a PSS salt as long
+        /// as the digest.
+        ///
+        /// `None` for a digest rind does not sign RSA with: any but SHA-256,
+        /// SHA-384, and SHA-512.
+        #[must_use]
+        #[inline]
+        pub const fn get(
+            padding: RsaSignaturePadding,
+            digest: &digest::Algorithm,
+        ) -> Option<&'static Self> {
+            use RsaSignaturePadding::{PKCS1, PSS};
+            match (padding, digest.id) {
+                (PKCS1, AlgorithmId::SHA256) => Some(const { &RSA_PKCS1_SHA256 }),
+                (PKCS1, AlgorithmId::SHA384) => Some(const { &RSA_PKCS1_SHA384 }),
+                (PKCS1, AlgorithmId::SHA512) => Some(const { &RSA_PKCS1_SHA512 }),
+                (PSS, AlgorithmId::SHA256) => Some(const { &RSA_PSS_SHA256 }),
+                (PSS, AlgorithmId::SHA384) => Some(const { &RSA_PSS_SHA384 }),
+                (PSS, AlgorithmId::SHA512) => Some(const { &RSA_PSS_SHA512 }),
+                _ => None,
+            }
+        }
+
+        /// The hash of the message.
+        #[must_use]
+        #[inline]
+        pub const fn digest_algorithm(&self) -> &'static digest::Algorithm {
+            self.digest
+        }
+
+        /// The padding.
+        #[must_use]
+        #[inline]
+        pub const fn padding(&self) -> RsaSignaturePadding {
+            self.padding
+        }
+
+        /// The PSS salt length, which PKCS#1 v1.5 ignores.
+        #[must_use]
+        #[inline]
+        pub const fn pss_salt_length(&self) -> RsaPssSaltLength {
+            self.pss_salt_length
+        }
+
         /// Sets the PSS salt length; PKCS#1 v1.5 has none.
         #[must_use]
         pub const fn with_pss_salt_length(mut self, saltlen: RsaPssSaltLength) -> Self {
@@ -667,20 +822,45 @@ pub(crate) mod signing {
             self
         }
 
-        /// Calls `f` with rind's algorithm for this encoding.
-        pub(crate) fn with_rind<R>(&self, f: impl FnOnce(&rind::rsa::SigningAlgorithm) -> R) -> R {
-            use rind::rsa::SigningAlgorithm as Alg;
-            use rind::rsa::sign;
-            let salt = self.pss_salt_length.rind();
-            match (self.scheme, salt) {
-                (Scheme::Pkcs1(algorithm), _) => f(algorithm),
-                (Scheme::Pss(PssHash::Sha256), None) => f(&sign::PSS_SHA256),
-                (Scheme::Pss(PssHash::Sha384), None) => f(&sign::PSS_SHA384),
-                (Scheme::Pss(PssHash::Sha512), None) => f(&sign::PSS_SHA512),
-                (Scheme::Pss(PssHash::Sha256), Some(salt)) => f(&Alg::pss_sha256(salt)),
-                (Scheme::Pss(PssHash::Sha384), Some(salt)) => f(&Alg::pss_sha384(salt)),
-                (Scheme::Pss(PssHash::Sha512), Some(salt)) => f(&Alg::pss_sha512(salt)),
+        /// As [`Self::with_pss_salt_length`], from a reference, such as
+        /// [`Self::get`] returns.
+        #[must_use]
+        pub const fn copy_with_pss_salt_length(&self, saltlen: RsaPssSaltLength) -> Self {
+            Self {
+                pss_salt_length: saltlen,
+                ..*self
             }
+        }
+
+        /// Signs `msg` with `key`.
+        pub(super) fn sign(
+            &self,
+            key: &rind::rsa::KeyPair,
+            msg: &[u8],
+        ) -> Result<rind::rsa::Signature, Unspecified> {
+            use RsaSignaturePadding::{PKCS1, PSS};
+            use rind::rsa::{SigningAlgorithm as Alg, sign};
+            let with_salt;
+            let algorithm = match (self.padding, self.digest.id, self.pss_salt_length.rind()) {
+                (PKCS1, AlgorithmId::SHA256, _) => &sign::PKCS1_SHA256,
+                (PKCS1, AlgorithmId::SHA384, _) => &sign::PKCS1_SHA384,
+                (PKCS1, AlgorithmId::SHA512, _) => &sign::PKCS1_SHA512,
+                (PSS, AlgorithmId::SHA256, None) => &sign::PSS_SHA256,
+                (PSS, AlgorithmId::SHA384, None) => &sign::PSS_SHA384,
+                (PSS, AlgorithmId::SHA512, None) => &sign::PSS_SHA512,
+                (PSS, id, Some(salt)) => {
+                    with_salt = match id {
+                        AlgorithmId::SHA256 => Alg::pss_sha256(salt),
+                        AlgorithmId::SHA384 => Alg::pss_sha384(salt),
+                        AlgorithmId::SHA512 => Alg::pss_sha512(salt),
+                        _ => return Err(Unspecified),
+                    };
+                    &with_salt
+                }
+                // No constant or lookup gives any other hash.
+                _ => return Err(Unspecified),
+            };
+            key.sign(algorithm, msg).map_err(unspecified)
         }
     }
 
@@ -689,66 +869,65 @@ pub(crate) mod signing {
     /// An RSA signature encoding, for [`super::KeyPair::sign`].
     pub trait RsaEncoding: 'static + Sync + sealed::Sealed + fmt::Debug {
         /// The encoding.
-        fn encoding(&'static self) -> &'static RsaSignatureEncoding;
+        fn encoding(&self) -> &RsaSignatureEncoding;
     }
 
     impl RsaEncoding for RsaSignatureEncoding {
-        fn encoding(&'static self) -> &'static RsaSignatureEncoding {
+        fn encoding(&self) -> &RsaSignatureEncoding {
             self
         }
     }
 
     impl fmt::Debug for RsaSignatureEncoding {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            write!(f, "{{ {}", self.id)?;
-            if self.pss_salt_length != RsaPssSaltLength::Digest {
-                write!(f, ", RSA-PSS salt length: {:?}", self.pss_salt_length)?;
-            }
+            write!(f, "{{ RSA_{:?}_{:?}", self.padding, self.digest)?;
+            self.pss_salt_length.fmt_unless_default(f)?;
             f.write_str(" }")
         }
     }
 
     macro_rules! encoding {
-        ($name:ident, $scheme:expr, $doc:expr) => {
+        ($name:ident, $padding:ident, $digest:ident, $doc:expr) => {
             #[doc = $doc]
-            pub const $name: RsaSignatureEncoding = RsaSignatureEncoding {
-                scheme: $scheme,
-                pss_salt_length: RsaPssSaltLength::Digest,
-                id: stringify!($name),
-            };
+            pub const $name: RsaSignatureEncoding =
+                RsaSignatureEncoding::new(RsaSignaturePadding::$padding, &digest::$digest);
         };
     }
 
-    use rind::rsa::sign;
-
     encoding!(
         RSA_PKCS1_SHA256,
-        Scheme::Pkcs1(&sign::PKCS1_SHA256),
+        PKCS1,
+        SHA256,
         "PKCS#1 v1.5 signatures with SHA-256."
     );
     encoding!(
         RSA_PKCS1_SHA384,
-        Scheme::Pkcs1(&sign::PKCS1_SHA384),
+        PKCS1,
+        SHA384,
         "PKCS#1 v1.5 signatures with SHA-384."
     );
     encoding!(
         RSA_PKCS1_SHA512,
-        Scheme::Pkcs1(&sign::PKCS1_SHA512),
+        PKCS1,
+        SHA512,
         "PKCS#1 v1.5 signatures with SHA-512."
     );
     encoding!(
         RSA_PSS_SHA256,
-        Scheme::Pss(PssHash::Sha256),
+        PSS,
+        SHA256,
         "PSS signatures with SHA-256, MGF1, and a random salt."
     );
     encoding!(
         RSA_PSS_SHA384,
-        Scheme::Pss(PssHash::Sha384),
+        PSS,
+        SHA384,
         "PSS signatures with SHA-384, MGF1, and a random salt."
     );
     encoding!(
         RSA_PSS_SHA512,
-        Scheme::Pss(PssHash::Sha512),
+        PSS,
+        SHA512,
         "PSS signatures with SHA-512, MGF1, and a random salt."
     );
 }
@@ -917,6 +1096,9 @@ struct EncryptingInner {
     /// The key's PKCS#1 `RSAPublicKey` DER.
     der: Box<[u8]>,
     bits: usize,
+    /// Whether the key was loaded as one for PSS alone, which encrypts
+    /// nothing and does not encode, as in AWS-LC.
+    pss_only: bool,
     /// The key parsed for each algorithm, by [`OaepAlgorithm::slot`].
     keys: [OnceBox<::rind::rsa::EncryptingKey>; 4],
 }
@@ -928,18 +1110,29 @@ pub struct PublicEncryptingKey(Arc<EncryptingInner>);
 impl PublicEncryptingKey {
     /// Wraps a PKCS#1 `RSAPublicKey` that rind has already parsed.
     fn new(pkcs1: &[u8]) -> Result<Self, KeyRejected> {
+        Self::with_pss_only(pkcs1, false)
+    }
+
+    fn with_pss_only(pkcs1: &[u8], pss_only: bool) -> Result<Self, KeyRejected> {
         let (n, _) = der::rsa_public_key(pkcs1).or(Err(KeyRejected::invalid_encoding()))?;
         let bits = der::bits(n);
         check_bits(bits)?;
         Ok(Self(Arc::new(EncryptingInner {
             der: pkcs1.into(),
             bits,
+            pss_only,
             keys: [const { OnceBox::new() }; 4],
         })))
     }
 
-    /// Parses an `rsaEncryption` `SubjectPublicKeyInfo`.
+    /// Parses a `SubjectPublicKeyInfo`.
+    ///
+    /// One for an `id-RSASSA-PSS` key (RFC 4055) loads, but encrypting with it
+    /// and encoding it fail.
     pub fn from_der(value: &[u8]) -> Result<Self, KeyRejected> {
+        if let Some(key) = pss::PssOnly::from_spki(value) {
+            return Self::with_pss_only(key?.into_key().pkcs1(), true);
+        }
         if !der::is_spki(value) {
             return Err(KeyRejected::invalid_encoding());
         }
@@ -961,6 +1154,9 @@ impl PublicEncryptingKey {
     }
 
     fn key(&self, algorithm: &OaepAlgorithm) -> Result<&::rind::rsa::EncryptingKey, Unspecified> {
+        if self.0.pss_only {
+            return Err(Unspecified);
+        }
         algorithm.slot(&self.0.keys).get_or_try_init(|| {
             ::rind::rsa::EncryptingKey::from_pkcs1(algorithm.rind(), &self.0.der)
                 .map_err(unspecified)
@@ -976,7 +1172,10 @@ impl fmt::Debug for PublicEncryptingKey {
 
 impl AsDer<PublicKeyX509Der<'static>> for PublicEncryptingKey {
     fn as_der(&self) -> Result<PublicKeyX509Der<'static>, Unspecified> {
-        spki(&self.0.der)
+        match self.0.pss_only {
+            true => Err(Unspecified),
+            false => spki(&self.0.der),
+        }
     }
 }
 

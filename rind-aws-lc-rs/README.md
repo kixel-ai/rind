@@ -37,9 +37,16 @@ patch fixture tests TLS 1.2 and TLS 1.3 with the adapter from this checkout
 A library cannot patch for the binaries that use it, since Cargo applies a
 patch only in the workspace that declares it.
 
-It panics wherever aws-lc-rs panics, such as `pbkdf2::derive` asked for more than PBKDF2 allows, but for `pbkdf2::verify` ([below](#behaves-differently)), so its signatures stay aws-lc-rs's, as rind-ring's stay ring's.
+It panics wherever aws-lc-rs panics, such as `pbkdf2::derive` asked for more than PBKDF2 allows, but for the exceptions [below](#behaves-differently), so its signatures stay aws-lc-rs's, as rind-ring's stay ring's.
 
-Every aws-lc-rs feature but `fips` is accepted. `ring-io` and `ring-sig-verify` gate the items they gate in aws-lc-rs, and the rest change nothing.
+Every aws-lc-rs feature but `fips` is accepted. `alloc`, `ring-io`, `ring-sig-verify`, `unstable`, and `dev-tests-only` gate the items they gate in aws-lc-rs, and the rest change nothing.
+
+## RSA keys restricted to PSS
+
+As in aws-lc-rs 1.20, pass an `id-RSASSA-PSS` `SubjectPublicKeyInfo` directly to
+`signature::UnparsedPublicKey` or `signature::ParsedPublicKey` to enforce its restrictions.
+`rsa::PublicKey::from_der` keeps only the modulus and exponent, so re-encoding the key loses those restrictions.
+`rsa::PublicEncryptingKey::from_der` loads the key, but encryption and encoding fail.
 
 ## Wiping keys
 
@@ -61,6 +68,7 @@ These items are left out, so code using them fails to build:
 
 - `kem::DecapsulationKey::new` refuses bytes that are not a well-formed key (FIPS 203's input check), where aws-lc-rs checks only their length, and a key it loads gives its `encapsulation_key()`, where aws-lc-rs's fails.
 - Where aws-lc-rs takes a [`rand::SecureRandom`] to generate a key or sign, rind draws from the system random source itself, as [`rand::SystemRandom`], the only `SecureRandom`, does.
+- RSA and ECDSA `get` lookups return `None` for SHA-512/256 and SHA-3 where aws-lc-rs finds an algorithm. ECDSA lookups also return `None` for secp256k1 (`signature::EcdsaCurve::P256K1`).
 - `error::KeyRejected` shows rind's reason in `Display`. Its `description_()` uses aws-lc-rs's names. A malformed key of another algorithm, curve or size may be named for that difference where aws-lc-rs reports `InvalidEncoding`, `UnexpectedError` or `InconsistentComponents`. Unsupported DSA keys and DH public keys can give `InvalidEncoding` where aws-lc-rs reports `WrongAlgorithm`.
 - `EcdsaKeyPair::from_private_key_and_public_key` requires a scalar of the curve's full width. aws-lc-rs accepts the same integer encoded with fewer bytes or extra leading zeros.
 - `VerificationAlgorithm::verify_digest_sig` and `verify_digest` fail for RSA, as they do for Ed25519: rind verifies RSA only over a message it hashes itself.
@@ -68,11 +76,12 @@ These items are left out, so code using them fails to build:
 - ECDSA and ECDH key pairs whose curve is given by explicit parameters rather
   than its name are refused, which AWS-LC loads when they match a curve it knows.
 - A private key, or an Ed25519, RSA, or ML-DSA `SubjectPublicKeyInfo`, with bytes after it is refused, as is an RSA `SubjectPublicKeyInfo` with malformed algorithm parameters. aws-lc-rs loads them.
-- `rsa::PublicKey::from_der` and `rsa::PublicEncryptingKey::from_der` refuse an `id-RSASSA-PSS` `SubjectPublicKeyInfo` (RFC 4055), which aws-lc-rs loads there. The first would drop the key's restriction to PSS, so it could then verify PKCS#1 v1.5 signatures, and the second could encrypt nothing. `signature::UnparsedPublicKey` and `signature::ParsedPublicKey` take one, and hold signatures to its parameters, as aws-lc-rs 1.20 does.
 - `pbkdf2::verify` fails if the value to check is longer than PBKDF2 allows, where aws-lc-rs panics.
 - An RSA public key, from `rsa::PublicKey::from_der` or elsewhere, must have a modulus of 1024 to 8192 bits, the range rind verifies with.
+- `sign` on an RSA key pair fails if the signature buffer is not as long as the modulus, where aws-lc-rs panics.
+- `hkdf::Prk::new_less_safe` takes a key of any length, where aws-lc-rs panics over 64 bytes.
 - `try_fips_cpu_jitter_entropy()` fails, where aws-lc-rs's default build answers `Ok`: rind seeds from the operating system, not from CPU jitter.
-- An RSA-OAEP private key is bound to one algorithm in rind, so a `rsa::PrivateDecryptingKey` loads the key again the first time it decrypts with each other algorithm, and keeps it.
+- An RSA-OAEP private key is bound to one algorithm in rind, so a `rsa::PrivateDecryptingKey` loads the key again the first time it decrypts with each other algorithm, and keeps it. An ECDSA one is too, so `signature::EcdsaKeyPair::with_algorithm` loads the key again for another algorithm.
 
 ## Without `std`
 

@@ -8,6 +8,9 @@ use alloc::vec::Vec;
 use core::fmt;
 use core::ops::RangeFrom;
 
+#[cfg(feature = "alloc")]
+use zeroize::Zeroize;
+
 use crate::{error, hkdf};
 
 pub mod nonce_sequence;
@@ -459,6 +462,26 @@ impl LessSafeKey {
         self.seal_in_place_scatter(nonce, aad, out_ciphertext, extra_in, extra_out_and_tag)
     }
 
+    /// Seals `in_plaintext` and then `extra_in`, appending the ciphertext and
+    /// the tag to `out`, which a failure leaves as it was.
+    #[cfg(feature = "alloc")]
+    pub fn seal_out_of_place_append<A>(
+        &self,
+        nonce: Nonce,
+        aad: Aad<A>,
+        in_plaintext: &[u8],
+        extra_in: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<(), error::Unspecified>
+    where
+        A: AsRef<[u8]>,
+    {
+        let aad = Aad::from(aad.as_ref());
+        append_sealed(in_plaintext, extra_in, out, |in_out| {
+            self.seal_in_place_separate_tag(nonce, aad, in_out)
+        })
+    }
+
     /// Seals `in_out` in place, then `extra_in` into the front of
     /// `extra_out_and_tag`, followed by the tag.
     ///
@@ -869,6 +892,42 @@ where
         return Err(error::Unspecified);
     }
     Ok(in_out.split_at_mut(plaintext_len))
+}
+
+/// Appends `in_plaintext` and `extra_in` to `out`, sealed in place by `seal`,
+/// and then the tag.
+///
+/// `out` grows first, so a refusal to is before `seal` takes the nonce, and
+/// the plaintext never moves. If `seal` fails, the plaintext is wiped, as
+/// AWS-LC zeroes what it would have written, and `out` is as it was.
+#[cfg(feature = "alloc")]
+fn append_sealed(
+    in_plaintext: &[u8],
+    extra_in: &[u8],
+    out: &mut Vec<u8>,
+    seal: impl FnOnce(&mut [u8]) -> Result<Tag, error::Unspecified>,
+) -> Result<(), error::Unspecified> {
+    let len = out.len();
+    let added = in_plaintext
+        .len()
+        .checked_add(extra_in.len())
+        .and_then(|sealed| sealed.checked_add(TAG_LEN))
+        .ok_or(error::Unspecified)?;
+    out.try_reserve(added).map_err(|_| error::Unspecified)?;
+    out.extend_from_slice(in_plaintext);
+    out.extend_from_slice(extra_in);
+    let (_, in_out) = out.split_at_mut(len);
+    match seal(in_out) {
+        Ok(tag) => {
+            out.extend_from_slice(tag.as_ref());
+            Ok(())
+        }
+        Err(refused) => {
+            in_out.zeroize();
+            out.truncate(len);
+            Err(refused)
+        }
+    }
 }
 
 /// Refuses scatter buffers whose lengths do not match, before a sealing key

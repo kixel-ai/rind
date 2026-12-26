@@ -24,8 +24,8 @@ upstream = "1"
 role = "adapter"
 
 # aws-lc-rs's feature names, so a manifest naming them builds unchanged.
-# `ring-io` and `ring-sig-verify` gate what they gate there; the rest change
-# nothing.
+# `alloc`, `dev-tests-only`, `ring-io`, `ring-sig-verify`, and `unstable` gate
+# what they gate there; the rest change nothing.
 # The provider admin/adapter-api diffs this crate's API against.
 [package.metadata.rind.api]
 crate = "aws-lc-rs"
@@ -84,7 +84,7 @@ dev-tests-only = []
 legacy-des = []
 non-fips = ["aws-lc-sys"]
 prebuilt-nasm = []
-ring-io = []
+ring-io = ["alloc"]
 ring-sig-verify = []
 test_logging = []
 unstable = []
@@ -105,6 +105,8 @@ p384 = { version = "0.14", default-features = false, features = ["alloc", "ecdh"
 p521 = { version = "0.14", default-features = false, features = ["alloc", "ecdh", "pkcs8"] }
 hmac = "0.13"
 proptest = { version = "1.5.0", default-features = false, features = ["std", "bit-set"] }
+# Its own `unstable` items, for the tests that cover them.
+rind-aws-lc-rs = { path = ".", default-features = false, features = ["unstable"] }
 ruzstd.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -112,7 +114,7 @@ sha2 = { version = "0.11", default-features = false }
 
 # Only the differential tests use this reference. Miri cannot run its C code.
 [target.'cfg(not(miri))'.dev-dependencies]
-aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips", "ring-io", "ring-sig-verify"] }
+aws-lc-rs = { version = "1.20", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips", "ring-io", "ring-sig-verify", "unstable"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [

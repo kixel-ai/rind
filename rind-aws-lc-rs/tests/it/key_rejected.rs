@@ -170,6 +170,10 @@ fn keys() -> Vec<(String, Vec<u8>)> {
         add(format!("{alg:?} SPKI"), public.as_der().unwrap().as_ref());
     }
     let key = sig::Ed25519KeyPair::generate().unwrap();
+    add(
+        "Ed25519 SPKI".into(),
+        key.public_key().as_der().unwrap().as_ref(),
+    );
     let v1 = key.to_pkcs8v1().unwrap();
     add("Ed25519 PKCS#8 v1".into(), v1.as_ref());
     add("Ed25519 PKCS#8 v2".into(), key.to_pkcs8().unwrap().as_ref());
