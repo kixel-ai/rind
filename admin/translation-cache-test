@@ -391,7 +391,7 @@ prepare_charon_target "$key"
 rmdir target
 ln -s managed target
 prepare_charon_target "$key"
-for triple in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu armv7a-none-eabi; do
+for triple in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu armv7a-none-eabi portable mcu; do
     mkdir -p "target/prove-$key/$triple" "target/prove-fedcba9876543210/$triple"
     touch "target/prove-$key/$triple/reuse"
 done

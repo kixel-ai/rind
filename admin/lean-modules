@@ -362,26 +362,40 @@ def affected(base, families):
 
             backend = targets.get(parts[3]) if len(parts) > 3 and parts[2] == "low" else None
             candidates = {f for f in families if not backend or f.split(".")[0] in backend}
+            relative_name = relative.as_posix().lower()
             stem = Path(path).stem.lower()
-            # These are the extraction roots in admin/prove. The mapping is
-            # intentionally narrow only for a named leaf, and falls back to
-            # every target when a file does not match one of them.
-            owners = (
-                ("mlkem", "MlKem"), ("mldsa", "MlDsa"), ("ml_dsa", "MlDsa"),
-                ("slhdsa", "SlhDsa"), ("slh_dsa", "SlhDsa"),
-                ("argon2", "Argon2"), ("blake2b", "Argon2"),
-                ("aes_gcm", "Aes"), ("aes", "Aes"), ("ghash", "AesOps"),
-                ("chacha", "ChaCha20"), ("poly1305", "ChaCha20"),
-                ("rsa", "Rsa"), ("ecdsa", "Nist"), ("p256", "Nist"),
-                ("p384", "Nist"), ("p521", "Nist"), ("curve25519", "Curve25519"),
-                ("ed25519", "Curve25519"), ("sha3", "SlhDsa"),
-            )
-            owner = next((family for needle, family in owners if needle in stem), None)
-            if owner is None:
-                selected.update(families)
+            # These are the extraction roots in admin/prove. A root may feed
+            # the target translation, a family translation, and the shared DER
+            # translation at once. Keep the complete owner set for each known
+            # root and fall back to every candidate target when it is unknown.
+            target_bases = {"X86_64", "Aarch64", "Armv7", "Portable", "Mcu"}
+            if stem in {"argon2", "blake2b"} or "argon2" in relative_name or "blake2b" in relative_name:
+                owners = {"Argon2", "Argon2Avx2", "Argon2Neon"}
+            elif "mlkem" in relative_name:
+                owners = {"MlKem"}
+            elif "mldsa" in relative_name or "ml_dsa" in relative_name:
+                owners = {"MlDsa", "Der"}
+            elif "slhdsa" in relative_name or "slh_dsa" in relative_name:
+                owners = {"SlhDsa"}
+            elif "sha3" in relative_name:
+                owners = target_bases | {"SlhDsa"}
+            elif "chacha" in relative_name or "poly1305" in relative_name:
+                owners = target_bases | {"ChaCha20", "ChaChaApi", "Symmetric"}
+            elif "rsa" in relative_name:
+                owners = target_bases | {"Rsa", "Der"}
+            elif any(name in relative_name for name in ("ecdsa", "p256", "p384", "p521")):
+                owners = target_bases | {"Nist", "Curves", "Der"}
+            elif "curve25519" in relative_name:
+                owners = target_bases | {"Curve25519", "Curves"}
+            elif "ed25519" in relative_name:
+                owners = target_bases | {"Curve25519", "Edwards", "Curves"}
+            elif "aes" in relative_name or "ghash" in relative_name:
+                owners = {"Aes", "AesOps"}
             else:
-                narrowed = {f for f in candidates if f.endswith("." + owner)}
-                selected.update(narrowed or candidates)
+                selected.update(candidates)
+                continue
+            narrowed = {f for f in candidates if f.rsplit(".", 1)[-1] in owners or f in owners}
+            selected.update(narrowed or candidates)
     generated = {f"Rind.{f}.{suffix}" for f in selected for suffix in ("Types", "Funs")}
     seeds.update(generated)
     for family in selected:

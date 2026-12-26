@@ -304,8 +304,9 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     # module plumbing remains conservative.
     for path, suffixes in (
         ("low/x86_64/aes_gcm.rs", {"X86_64.Aes"}),
-        ("mid/chacha20.rs", {"X86_64.ChaCha20", "Aarch64.ChaCha20", "Armv7.ChaCha20"}),
-        ("high/rsa.rs", {"X86_64.Rsa", "Aarch64.Rsa", "Armv7.Rsa", "Portable.Rsa", "Mcu.Rsa"}),
+        ("mid/chacha20.rs", {"X86_64", "Aarch64", "Armv7", "X86_64.ChaCha20", "Aarch64.ChaCha20", "Armv7.ChaCha20"}),
+        ("mid/sha3.rs", {"X86_64", "Aarch64", "Armv7"}),
+        ("high/rsa.rs", {"X86_64", "Aarch64", "Armv7", "X86_64.Rsa", "Aarch64.Rsa", "Armv7.Rsa", "Portable.Rsa", "Mcu.Rsa"}),
     ):
         write(root / "rind/src" / path, "")
         found = select()

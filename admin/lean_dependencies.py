@@ -1339,18 +1339,21 @@ def valid_record(r):
     )
 
 
-def summarize(directory, roots, signing, owners=None, workers=1):
+def summarize(directory, roots, signing, owners=None, workers=1, delta=False):
     """The evidence for every root, refusing a review nothing needs."""
     modules = reviewed_modules()
     declared = set()
     evidence, stated = evidence_of(directory, roots, modules, audited_axioms(), declared, signing, owners=owners, workers=workers)
-    # A stale entry would pre-approve whatever module later takes its name.
-    if stale := sorted(".".join(m) for m in modules - stated):
-        raise ValueError(f"admin/lean-reviewed names modules no pinned theorem's statement rests on: {stale}")
-    if stale := sorted(untargeted_unused(declared)):
-        raise ValueError(f"admin/lean_foundations.py names definitions the kernel replay never declares: {stale}")
-    check_inventory(modules)
-    check_declared(declared)
+    # Delta replay intentionally contains only affected groups. Inventory and
+    # unused-entry checks require the complete graph and remain full-run gates.
+    if not delta:
+        # A stale entry would pre-approve whatever module later takes its name.
+        if stale := sorted(".".join(m) for m in modules - stated):
+            raise ValueError(f"admin/lean-reviewed names modules no pinned theorem's statement rests on: {stale}")
+        if stale := sorted(untargeted_unused(declared)):
+            raise ValueError(f"admin/lean_foundations.py names definitions the kernel replay never declares: {stale}")
+        check_inventory(modules)
+        check_declared(declared)
     pin_originals(evidence)
     return evidence
 
@@ -1365,6 +1368,8 @@ def delta_roots(directory, roots, affected, reviewed=None, axioms=None):
     reviewed = reviewed_modules() if reviewed is None else reviewed
     axioms = audited_axioms() if axioms is None else axioms
     wanted = set(affected)
+    if not list(Path(directory).glob("*.jsonl")):
+        raise ValueError(f"{directory}: delta replay produced no dependency graphs")
     found = set()
     for graph in replay_groups(directory, reviewed, axioms):
         for theorem in roots:
@@ -1374,7 +1379,39 @@ def delta_roots(directory, roots, affected, reviewed=None, axioms=None):
             owners = {format_name(row[0]) for row in graph.declarations[name]}
             if any(owner == module or owner.startswith(module + ".") for owner in owners for module in wanted):
                 found.add(theorem)
+    # A theorem can change when the pinned theorem that proves one of its
+    # assumptions changes. Keep that reverse dependency in the delta even if
+    # its own declaration lives in an untouched replay group.
+    try:
+        _, committed = load_summary(SUMMARY.read_text(), SUMMARY)
+    except (OSError, ValueError):
+        committed = {}
+    changed = True
+    while changed:
+        changed = False
+        for theorem, evidence in committed.items():
+            if theorem in found:
+                continue
+            if any(prover in found for requirement in named(evidence.get("assumes", [])) for prover in requirement.get("by", [])):
+                found.add(theorem)
+                changed = True
     return found
+
+
+def restore_delta_assumptions(evidence, committed):
+    """Keep committed provers when a partial graph omits their statements."""
+    def restore(requirements, old):
+        old_by = {r["assumption"]: r for r in old}
+        for requirement in requirements:
+            previous = old_by.get(requirement["assumption"])
+            if previous is not None and not requirement.get("by"):
+                requirement["by"] = previous.get("by", [])
+            restore(requirement.get("parts", []), previous.get("parts", []) if previous else [])
+
+    for theorem, current in evidence.items():
+        previous = committed.get(theorem)
+        if previous is not None:
+            restore(current.get("assumes", []), previous.get("assumes", []))
 
 
 def untargeted_unused(declared):
@@ -1634,6 +1671,10 @@ if __name__ == "__main__":
     if delta:
         if mode != "--changed" or not affected:
             sys.exit("--delta requires --changed and an affected module list")
+        _, committed = load_summary(SUMMARY.read_text(), SUMMARY)
+        committed_roots = {name for name in committed if ":" not in name}
+        if committed_roots != roots:
+            sys.exit("--delta requires the committed theorem set to match benchmarks/verified.toml; restore the merged snapshot and run a full `admin/prove lean`")
         reviewed = reviewed_modules()
         axioms = audited_axioms()
         replay_roots = delta_roots(directory, roots, Path(affected[0]).read_text().split(), reviewed, axioms)
@@ -1641,7 +1682,10 @@ if __name__ == "__main__":
             print("lean_dependencies: no pinned theorem reaches the affected modules", file=sys.stderr)
             sys.exit(0)
         signing = signing & replay_roots
-    evidence = summarize(Path(directory), replay_roots, signing, owners, workers)
+    evidence = summarize(Path(directory), replay_roots, signing, owners, workers, delta=delta)
+    if delta:
+        _, committed = load_summary(SUMMARY.read_text(), SUMMARY)
+        restore_delta_assumptions(evidence, committed)
     if input_digest(roots) != expected:
         sys.exit("Lean proof inputs changed during replay, rerun admin/prove lean")
     if mode == "--changed":

@@ -2618,11 +2618,12 @@ kernel_replay() {
 # goes what Aeneas declares in place of each function and type that this run's
 # translations leave to rind, which clears a stand-in of the same type.
 replay_graphs() {
-    local dir=$1
+    local dir=$1 check_unused=()
+    [[ ${2:-} == --delta ]] || check_unused=(--check-unused)
     mkdir "$dir/pending"
     python3 ../admin/lean_dependencies.py --roots >"$dir/roots"
     python3 ../admin/lean_dependencies.py --described >"$dir/described"
-    replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending" "--roots=$dir/roots" "--describe=$dir/described"
+    replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl "${check_unused[@]}" "--dependencies=$dir/pending" "--roots=$dir/roots" "--describe=$dir/described"
     lake env python3 ../admin/lean_dependencies.py --templates "$dir/pending"
     mv "$dir/pending" "$dir/dependencies"
 }
@@ -4356,7 +4357,7 @@ extract() {
     local arch=$1 dir=$2
     shift 2
     translates "$dir" || return 0
-    (cd rind && charon cargo --preset=aeneas "$@" \
+    (cd rind && CARGO_TARGET_DIR=$(charon_target "$arch") charon cargo --preset=aeneas "$@" \
         --dest-file "$PWD/../$out/${dir,,}.llbc" \
         -- -p rind --lib --target "$(triple "$arch")")
     to_lean "${dir,,}" "Rind/$dir" "rind.${dir,,}"
@@ -4437,7 +4438,7 @@ extract_family() {
     local arch=$1 dir=$2 family=$3
     shift 3
     translates "$dir.$family" || return 0
-    (cd rind && charon cargo --preset=aeneas --opaque crate --include crate::error "$@" \
+    (cd rind && CARGO_TARGET_DIR=$(charon_target "$arch") charon cargo --preset=aeneas --opaque crate --include crate::error "$@" \
         --dest-file "$PWD/../$out/${dir,,}-${family,,}.llbc" \
         -- -p rind --lib --target "$(triple "$arch")")
     # AesOps extends the target namespace so the block models and their
@@ -4722,7 +4723,7 @@ translated() {
 # those boundaries.
 extract_armv7() {
     translates Armv7 || return 0
-    (cd rind && charon cargo --preset=aeneas \
+    (cd rind && CARGO_TARGET_DIR=$(charon_target armv7) charon cargo --preset=aeneas \
         "${sha3[@]}" --include crate::low::generic::keccak8 \
         --start-from '{impl crate::high::digest::Variant for crate::high::digest::Sha3_256Context}' \
         --start-from '{impl crate::high::digest::Variant for crate::high::digest::Sha3_384Context}' \
@@ -4801,7 +4802,7 @@ extract_kdf() {
     local arch=$1 dir=$2
     shift 2
     translates "$dir" || return 0
-    (cd rind && charon cargo --preset=aeneas \
+    (cd rind && CARGO_TARGET_DIR=$(charon_target "$arch") charon cargo --preset=aeneas \
         --rustc-arg=--cfg=rind_kdf \
         '--rustc-arg=-Zcrate-attr=feature(register_tool)' \
         '--rustc-arg=-Zcrate-attr=register_tool(aeneas)' \
@@ -5041,7 +5042,21 @@ prepare_charon_target "${toolchain:0:16}"
 x86_64_target=$prove_target/x86_64-unknown-linux-gnu
 aarch64_target=$prove_target/aarch64-unknown-linux-gnu
 armv7_target=$prove_target/armv7a-none-eabi
-portable_target=$x86_64_target
+portable_target=$prove_target/portable
+mcu_target=$prove_target/mcu
+charon_target() {
+    case ${RUSTFLAGS:-} in
+        *rind_poly1305*) printf '%s\n' "$mcu_target" ;;
+        *rind_portable*) printf '%s\n' "$portable_target" ;;
+        *) case $1 in
+               x86_64) printf '%s\n' "$x86_64_target" ;;
+               aarch64) printf '%s\n' "$aarch64_target" ;;
+               armv7) printf '%s\n' "$armv7_target" ;;
+               armv7a-none-eabi) printf '%s\n' "$mcu_target" ;;
+               *) printf '%s\n' "$x86_64_target" ;;
+           esac ;;
+    esac
+}
 prove_target=$x86_64_target
 export CARGO_TARGET_DIR=$prove_target
 
@@ -7539,7 +7554,7 @@ else
     if due verdicts-full; then
         replay_graphs "$dir"
     else
-        replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl
+        replay_graphs "$dir" --delta
     fi
 fi
 echo "admin/prove: checking bv_decide's LRAT certificates with cake_lpr" >&2
