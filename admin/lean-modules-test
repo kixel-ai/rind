@@ -100,7 +100,9 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     def restore(*paths):
         git("checkout", "-q", "HEAD", "--", *paths)
 
-    families = ["X86_64", "Aarch64", "Armv7", "X86_64.MlKem"]
+    families = ["X86_64", "Aarch64", "Armv7", "X86_64.MlKem", "X86_64.Aes", "X86_64.ChaCha20",
+                "Aarch64.ChaCha20", "Armv7.ChaCha20", "X86_64.Rsa", "Aarch64.Rsa", "Armv7.Rsa",
+                "Portable.Rsa", "Mcu.Rsa"]
     git("init", "-q")
     write(root / "proofs/Rind/Leaf.lean", "module\n")
     write(root / "proofs/Rind/Mid.lean", "module\npublic meta import all Rind.Leaf\n")
@@ -280,7 +282,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
                               ("Drop/Aarch64Code", "isa", ["Rind.Drop.X86_64Code"])):
         write(root / f"proofs/Rind/{name}.lean", "module\n-- edit\n")
         found = select()
-        assert (found["check"], found["build"]) == (sorted([step, "verdicts"]), build), found
+        assert (found["check"], found["build"]) == (sorted([step, "verdicts-delta"]), build), found
         restore(f"proofs/Rind/{name}.lean")
     write(root / "proofs/DropCheck.lean", "import Rind.Drop.Aarch64Code\n")
     found = select()
@@ -296,6 +298,26 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         write(root / "rind/src" / path, "")
         found = select()
         assert {"apple", "isa"} <= set(found["check"]) and modules in (None, found["module"]), found
+        (root / "rind/src" / path).unlink()
+
+    # Leaf Rust extraction roots narrow by algorithm and target, while shared
+    # module plumbing remains conservative.
+    for path, suffixes in (
+        ("low/x86_64/aes_gcm.rs", {"X86_64.Aes"}),
+        ("mid/chacha20.rs", {"X86_64", "Aarch64", "Armv7", "X86_64.ChaCha20", "Aarch64.ChaCha20", "Armv7.ChaCha20"}),
+        ("mid/sha3.rs", {"X86_64", "Aarch64", "Armv7"}),
+        ("high/rsa.rs", {"X86_64", "Aarch64", "Armv7", "X86_64.Rsa", "Aarch64.Rsa", "Armv7.Rsa", "Portable.Rsa", "Mcu.Rsa"}),
+    ):
+        write(root / "rind/src" / path, "")
+        found = select()
+        owned = {m.rsplit(".", 1)[0].removeprefix("Rind.") for m in found["module"] if m.endswith((".Funs", ".Types"))}
+        assert suffixes <= owned, (path, found)
+        assert not owned - suffixes, (path, found)
+        (root / "rind/src" / path).unlink()
+    for path in ("low/macros.rs", "low/mod.rs", "low/generic/helper.rs"):
+        write(root / "rind/src" / path, "")
+        found = select()
+        assert len(found["module"]) > 10, (path, found)
         (root / "rind/src" / path).unlink()
 
     # Code no assembly target compiles reaches neither.
@@ -329,13 +351,13 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     # It runs Aeneas, and says which types are Aeneas's own.
     write(root / "admin/translation-cache.sh", "# edit\n")
     found = select()
-    assert found["module"] == prove and "verdicts" in found["check"] and "translation-cache" not in str(found["left"]), found
+    assert found["module"] == prove and found["check"] == ["verdicts-full"] and found["policy"] == ["admin/translation-cache.sh"], found
     write(root / "admin/translation-cache.sh", "")
 
     # What decides a verdict checks them all, though it affects no module. Where
     # neither changes, main's run has nothing new to judge.
-    for path, steps in (("admin/lean-reviewed", ["fixtures", "verdicts"]), ("admin/lean_axioms.py", ["fixtures", "verdicts"]),
-                        ("benchmarks/verified.toml", ["apple", "verdicts"]), ("admin/hol-axioms-x86_64.toml", ["verdicts"])):
+    for path, steps in (("admin/lean-reviewed", ["fixtures", "verdicts-full"]), ("admin/lean_axioms.py", ["fixtures", "verdicts-full"]),
+                        ("benchmarks/verified.toml", ["apple", "verdicts-full"]), ("admin/hol-axioms-x86_64.toml", ["verdicts-full"])):
         kept = (root / path).read_text() if (root / path).exists() else None
         write(root / path, (kept or "") + "# edit\n")
         found = select()
@@ -347,7 +369,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
             write(root / path, kept)
     write(root / "proofs/Rind/Leaf.lean", "module\n-- another edit\n")
     found = select()
-    assert found["check"] == ["verdicts"] and not found["policy"], found
+    assert found["check"] == ["verdicts-delta"] and not found["policy"], found
     restore("proofs/Rind/Leaf.lean")
     write(root / "admin/test-vg-programs.lean", "import Lean\n-- edit\n")
     found = select()
@@ -357,7 +379,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     # Name what a scoped run cannot check, and an input with no rule of its own.
     write(root / "admin/kernel-replay.lean", "-- edit\n")
     found = select()
-    assert found["module"] == ["Rind.Keccak"] and found["check"] == ["fixtures", "verdicts"], found
+    assert found["module"] == ["Rind.Keccak"] and found["check"] == ["fixtures"], found
     assert any("by the changed admin/kernel-replay.lean" in line for line in found["left"]), found
     restore("admin/kernel-replay.lean")
     write(root / "proofs/new-policy.toml", "x = 1\n")
@@ -374,7 +396,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
 
     # Kraken's importers name it. Everything else is under every proof.
     manifest(mathlib="1", Kraken="2")
-    assert (found := select())["module"] == ["Rind.X86_64.Encoding"] and found["check"] == ["kraken", "verdicts"], found
+    assert (found := select())["module"] == ["Rind.X86_64.Encoding"] and found["check"] == ["kraken", "verdicts-full"], found
     manifest(mathlib="2", Kraken="1")
     refused(2, "proofs/lake-manifest.json requires a full `admin/prove lean`: mathlib is under every proof")
     restore("proofs/lake-manifest.json")
@@ -410,8 +432,8 @@ eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)" """
     for state, want in [
         ("bv_lrat=1 changed='' checks=()", "verdicts/kernel-replay/dependencies"),
         ("bv_lrat='' changed='' checks=()", ""),
-        ("bv_lrat=1 changed=main checks=(verdicts)", "--changed"),
-        ("bv_lrat='' changed=main checks=(verdicts)", ""),
+        ("bv_lrat=1 changed=main checks=(verdicts-full)", "--changed"),
+        ("bv_lrat='' changed=main checks=(verdicts-full)", ""),
         ("bv_lrat=1 changed=main checks=()", ""),
     ]:
         actual = subprocess.check_output([BASH, "-c", f"{state}\n{block}"], cwd=root, text=True)

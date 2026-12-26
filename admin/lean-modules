@@ -192,11 +192,17 @@ CHECKS = {
     # The paths are all else admin/lean_dependencies.py classifies them by, as
     # admin/lean-verdicts-test checks, and what lists Aeneas's output for it.
     "verdicts": Check(
-        r"benchmarks/(verified\.toml|lean-proofs\.json)|admin/(kernel-replay\.lean|lean_(axioms|dependencies|foundations|source)\.py"
+        r"benchmarks/verified[^/]*|admin/(lean_(axioms|dependencies|foundations|source)\.py"
         r"|s2n_fork\.py|lean-(copies|reviewed)|translation-cache\.sh|proof-quotes|hol-axioms(-x86_64|-aarch64)?\.toml)"
         r"|proofs/allowed-axioms\.jsonl|thirdparty/s2n-bignum/RIND\.md"
     ),
 }
+# Files whose change alters the verdict algorithm or its complete input graph.
+# The replay driver and the committed delta snapshot are deliberately absent.
+VERDICTS_FULL = re.compile(
+    CHECKS["verdicts"].paths
+    + r"|proofs/(lean-toolchain|lake-manifest\.json)"
+)
 # Lean inputs beyond lean_dependencies.INPUT_PATHSPECS, which the CI key hashes.
 MORE_INPUTS = (
     "flake.nix", "flake.lock", "admin/lean_kem_params.py", "admin/olean-audit-fixtures", "admin/spec-tests/check-core-models",
@@ -273,22 +279,25 @@ def affected(base, families):
         refuse("proofs/lean-toolchain", "another Lean rebuilds and rechecks every proof")
     seeds = {module(p) for p in changes - RUN_ONLY.keys() if p.startswith("proofs/") and p.endswith(".lean")}
     seeds |= {m for p, m in RUN_ONLY.items() if m and p in changes}
-    checks = {name for name, check in CHECKS.items() if any(re.fullmatch(check.paths, p) for p in changes)}
+    checks = {name for name, check in CHECKS.items() if name != "verdicts" and any(re.fullmatch(check.paths, p) for p in changes)}
+    full_verdicts = {p for p in changes if re.fullmatch(VERDICTS_FULL, p)}
+    if full_verdicts:
+        checks.add("verdicts-full")
     if "admin/prove" in changes:
         # It holds the steps' own code. These two run only on x86_64, and `left`
         # names the file.
         checks |= CHECKS.keys() - {"vectors", "kraken", "verdicts"}
+        checks.add("verdicts-full")
     # Their checks run the release words, which no import shows.
     if any(re.fullmatch(r"rind/src/low/aarch64/(aws_lc/)?sha1[^/]*", p) for p in changes):
         seeds |= {"Rind.Aarch64.Sha1NohwRoutine", "Rind.Aarch64.Sha1HwRoutine"}
-    policy = {p for p in changes if re.fullmatch(CHECKS["verdicts"].paths, p)}
+    policy = full_verdicts
     left = []
     handled = {p for p in changes if COVERED.fullmatch(p) or p.startswith("proofs/") and p.endswith(".lean")
                or any(re.fullmatch(check.paths, p) for check in CHECKS.values())}
     if "proofs/ExternalKernelFixture.lean" in changes:
         left.append("proofs/ExternalKernelFixture.lean, which the weekly nanoda workflow runs")
     if "admin/kernel-replay.lean" in changes:
-        seeds.add(SAMPLE)
         left.append("the replay of every other proof by the changed admin/kernel-replay.lean")
     packages = set()
     if "proofs/lake-manifest.json" in changes:
@@ -335,16 +344,58 @@ def affected(base, families):
                 handled.add(path)
         elif path.startswith("rind/src/") and path.endswith(".rs"):
             handled.add(path)
-            dirs = Path(path).parts
-            backend = targets.get(dirs[3]) if dirs[2] == "low" else None
+
+            # Shared dispatch, module declarations, generic helpers and build
+            # inputs can feed any extraction. Keep the conservative full set
+            # for these paths, and for a file whose owner is not known.
+            parts = Path(path).parts
+            relative = Path(*parts[2:])
+            shared = (
+                relative.as_posix() in {"lib.rs", "low/mod.rs", "low/macros.rs", "Cargo.toml", "build.rs"}
+                or relative.as_posix().startswith("low/generic/")
+                or (len(parts) > 4 and parts[2] == "low" and parts[3] in {"aarch64", "x86_64", "arm", "portable"}
+                    and parts[4] in {"mod.rs", "cpu.rs"})
+            )
+            if shared:
+                selected.update(families)
+                continue
+
+            backend = targets.get(parts[3]) if len(parts) > 3 and parts[2] == "low" else None
             candidates = {f for f in families if not backend or f.split(".")[0] in backend}
-            # These algorithms have their own Charon roots on every target
-            # that translates them. Shared helpers must keep the wider scope.
-            if match := re.search(r"/(mlkem|mldsa|slhdsa)(?:[./_])", path):
-                candidates = {f for f in candidates if f.lower().endswith("." + match[1])}
-            elif re.search(r"/(argon2|blake2b)[./_]", path):
-                candidates = {f for f in candidates if f.startswith("Argon2")}
-            selected.update(candidates)
+            relative_name = relative.as_posix().lower()
+            stem = Path(path).stem.lower()
+            # These are the extraction roots in admin/prove. A root may feed
+            # the target translation, a family translation, and the shared DER
+            # translation at once. Keep the complete owner set for each known
+            # root and fall back to every candidate target when it is unknown.
+            target_bases = {"X86_64", "Aarch64", "Armv7", "Portable", "Mcu"}
+            if stem in {"argon2", "blake2b"} or "argon2" in relative_name or "blake2b" in relative_name:
+                owners = {"Argon2", "Argon2Avx2", "Argon2Neon"}
+            elif "mlkem" in relative_name:
+                owners = {"MlKem"}
+            elif "mldsa" in relative_name or "ml_dsa" in relative_name:
+                owners = {"MlDsa", "Der"}
+            elif "slhdsa" in relative_name or "slh_dsa" in relative_name:
+                owners = {"SlhDsa"}
+            elif "sha3" in relative_name:
+                owners = target_bases | {"SlhDsa"}
+            elif "chacha" in relative_name or "poly1305" in relative_name:
+                owners = target_bases | {"ChaCha20", "ChaChaApi", "Symmetric"}
+            elif "rsa" in relative_name:
+                owners = target_bases | {"Rsa", "Der"}
+            elif any(name in relative_name for name in ("ecdsa", "p256", "p384", "p521")):
+                owners = target_bases | {"Nist", "Curves", "Der"}
+            elif "curve25519" in relative_name:
+                owners = target_bases | {"Curve25519", "Curves"}
+            elif "ed25519" in relative_name:
+                owners = target_bases | {"Curve25519", "Edwards", "Curves"}
+            elif "aes" in relative_name or "ghash" in relative_name:
+                owners = {"Aes", "AesOps"}
+            else:
+                selected.update(candidates)
+                continue
+            narrowed = {f for f in candidates if f.rsplit(".", 1)[-1] in owners or f in owners}
+            selected.update(narrowed or candidates)
     generated = {f"Rind.{f}.{suffix}" for f in selected for suffix in ("Types", "Funs")}
     seeds.update(generated)
     for family in selected:
@@ -487,9 +538,11 @@ def affected(base, families):
                 checks.add(name)
             if name in checks:
                 builds |= reads
-    if modules:
-        checks.add("verdicts")
-    if "verdicts" in checks:
+    if modules and "verdicts-full" not in checks:
+        checks.add("verdicts-delta")
+    if "verdicts-full" in checks:
+        checks.discard("verdicts-delta")
+    if "verdicts-full" in checks:
         always = ["the replay, certificates and compiled files of every module outside those above",
                   "entries nothing uses in admin/tcb-allowlist"]
     else:

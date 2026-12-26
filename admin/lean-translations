@@ -29,6 +29,18 @@ imports() {
     sed -nE 's/^(public +)?(meta +)?import +(all +)?([A-Za-z0-9_.]+).*/\4/p' "$1"
 }
 
+# A cold checkout has no ignored Aeneas output. Follow the tracked external
+# declarations beside a missing generated module so discovery still reaches
+# the family and its transitive hand-written models.
+generated_support() {
+    case $1 in
+        Rind.*.Funs)
+            stack+=("${1%Funs}Types" "${1}External") ;;
+        Rind.*.Types)
+            stack+=("${1}External") ;;
+    esac
+}
+
 leaves=false
 if [[ ${1:-} == --leaves ]]; then
     leaves=true
@@ -65,10 +77,8 @@ while ((${#stack[@]} > 0)); do
         done
     # A cold checkout has no translation to read. Aeneas's Funs imports Types
     # and FunsExternal, and its Types imports TypesExternal.
-    elif [[ $module == Rind.*.Funs ]]; then
-        stack+=("${module%Funs}Types" "${module}External")
-    elif [[ $module == Rind.*.Types ]]; then
-        stack+=("${module}External")
+    elif [[ $module == Rind.*.Funs || $module == Rind.*.Types ]]; then
+        generated_support "$module"
     fi
     # ChaChaApi's proofs are the target's own over another translation, and
     # share the rest of what those import, such as `AeadVec`.

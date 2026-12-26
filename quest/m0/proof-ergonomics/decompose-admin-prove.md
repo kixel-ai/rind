@@ -32,6 +32,5 @@ Implementation guidance:
 
 ## Related
 
-- [Scope --changed Lean verdicts to affected families and parallelize Charon](/quest/m0/proof-ergonomics/incremental-changed-verdicts-and-charon-cache.md) - touches `admin/prove` extraction/verdict flow; prefer landing before (or coordinating closely with) this Bash-to-Python rewrite to avoid rebasing conflicts
 - [Isolate generated Lean files in proofs/.generated/ and replace sed copy hacks with copies.toml](/quest/m0/proof-ergonomics/isolate-generated-lean-and-copies-manifest.md) - extracts the copy-generation half into `admin/lean-copies` (prefer landing before this rewrite)
 - [Auto-verify quest.toml task inputs and derive admin/prove result_hash lists](/quest/m0/ci-speed/trace-task-inputs-and-result-hash.md) - verifies per-module `result_hash` input completeness automatically (easiest after this rewrite)

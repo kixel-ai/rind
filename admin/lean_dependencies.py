@@ -1339,20 +1339,79 @@ def valid_record(r):
     )
 
 
-def summarize(directory, roots, signing, owners=None, workers=1):
+def summarize(directory, roots, signing, owners=None, workers=1, delta=False):
     """The evidence for every root, refusing a review nothing needs."""
     modules = reviewed_modules()
     declared = set()
     evidence, stated = evidence_of(directory, roots, modules, audited_axioms(), declared, signing, owners=owners, workers=workers)
-    # A stale entry would pre-approve whatever module later takes its name.
-    if stale := sorted(".".join(m) for m in modules - stated):
-        raise ValueError(f"admin/lean-reviewed names modules no pinned theorem's statement rests on: {stale}")
-    if stale := sorted(untargeted_unused(declared)):
-        raise ValueError(f"admin/lean_foundations.py names definitions the kernel replay never declares: {stale}")
-    check_inventory(modules)
-    check_declared(declared)
+    # Delta replay intentionally contains only affected groups. Inventory and
+    # unused-entry checks require the complete graph and remain full-run gates.
+    if not delta:
+        # A stale entry would pre-approve whatever module later takes its name.
+        if stale := sorted(".".join(m) for m in modules - stated):
+            raise ValueError(f"admin/lean-reviewed names modules no pinned theorem's statement rests on: {stale}")
+        if stale := sorted(untargeted_unused(declared)):
+            raise ValueError(f"admin/lean_foundations.py names definitions the kernel replay never declares: {stale}")
+        check_inventory(modules)
+        check_declared(declared)
     pin_originals(evidence)
     return evidence
+
+
+def delta_roots(directory, roots, affected, reviewed=None, axioms=None):
+    """Pinned theorem roots whose replay graph reaches an affected module.
+
+    A delta replay contains only the selected module closure. Looking for an
+    affected owner in each graph keeps the dependency check bounded while
+    retaining every theorem that can be changed through that closure.
+    """
+    reviewed = reviewed_modules() if reviewed is None else reviewed
+    axioms = audited_axioms() if axioms is None else axioms
+    wanted = set(affected)
+    if not list(Path(directory).glob("*.jsonl")):
+        raise ValueError(f"{directory}: delta replay produced no dependency graphs")
+    found = set()
+    for graph in replay_groups(directory, reviewed, axioms):
+        for theorem in roots:
+            name = tuple(theorem.split("."))
+            if name not in graph.declarations:
+                continue
+            owners = {format_name(row[0]) for row in graph.declarations[name]}
+            if any(owner == module or owner.startswith(module + ".") for owner in owners for module in wanted):
+                found.add(theorem)
+    # A theorem can change when the pinned theorem that proves one of its
+    # assumptions changes. Keep that reverse dependency in the delta even if
+    # its own declaration lives in an untouched replay group.
+    try:
+        _, committed = load_summary(SUMMARY.read_text(), SUMMARY)
+    except (OSError, ValueError):
+        committed = {}
+    changed = True
+    while changed:
+        changed = False
+        for theorem, evidence in committed.items():
+            if theorem in found:
+                continue
+            if any(prover in found for requirement in named(evidence.get("assumes", [])) for prover in requirement.get("by", [])):
+                found.add(theorem)
+                changed = True
+    return found
+
+
+def restore_delta_assumptions(evidence, committed):
+    """Keep committed provers when a partial graph omits their statements."""
+    def restore(requirements, old):
+        old_by = {r["assumption"]: r for r in old}
+        for requirement in requirements:
+            previous = old_by.get(requirement["assumption"])
+            if previous is not None and not requirement.get("by"):
+                requirement["by"] = previous.get("by", [])
+            restore(requirement.get("parts", []), previous.get("parts", []) if previous else [])
+
+    for theorem, current in evidence.items():
+        previous = committed.get(theorem)
+        if previous is not None:
+            restore(current.get("assumes", []), previous.get("assumes", []))
 
 
 def untargeted_unused(declared):
@@ -1454,15 +1513,16 @@ def moved_marks(entries, old, new):
                 yield f"entry {i} ({', '.join(e['operations'])}): nothing holds it at ? now"
 
 
-def compare_changed(directory, roots, entries, evidence, owners, affected=None):
+def compare_changed(directory, roots, entries, evidence, owners, affected=None, delta=False):
     """Hold a pull request to the committed verdicts, and write the right ones
     beside the graphs where any differ. Fails only where the change can be why:
     a change to the modules `affected`, or, given none, to what classifies them,
     which also answers for a ✓ that the verdicts, right or not, do not bear out."""
     inputs, committed = load_summary(SUMMARY.read_text(), SUMMARY)
+    keys = evidence.keys() if delta else committed.keys() | evidence.keys()
     differing = {t: tuple(e.get(t, UNSIGNED if ":" in t else None) for e in (committed, evidence))
-                 for t in sorted(committed.keys() | evidence.keys()) if committed.get(t) != evidence.get(t)}
-    marks = list(moved_marks(entries, committed, evidence))
+                 for t in sorted(keys) if committed.get(t) != evidence.get(t)}
+    marks = list(moved_marks(entries, committed, committed | evidence if delta else evidence))
     for mark in marks:
         print(f"\nneeds the maintainer: benchmarks/verified.toml {mark}", file=sys.stderr)
     if not differing:
@@ -1472,7 +1532,6 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None):
     # The digest stays that of the last full run, which alone replays every
     # proof, so nothing takes this file for one.
     output = Path(directory).parent / SUMMARY.name
-    output.write_text(summary_text(inputs, evidence))
 
     alike = defaultdict(list)
     for theorem, (old, new) in differing.items():
@@ -1481,6 +1540,12 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None):
     for (others, plain, lines), theorems in sorted(alike.items()):
         note = "stale before this change" if others else "blockers only" if plain else "needs the maintainer"
         print(f"\n{len(theorems)} theorem(s), {note}:", *(f"  {t}" for t in theorems), *(f"    {x}" for x in lines), sep="\n", file=sys.stderr)
+    if delta:
+        merged = dict(committed)
+        merged.update({theorem: evidence[theorem] for theorem in ours})
+        output.write_text(summary_text(inputs, merged))
+    else:
+        output.write_text(summary_text(inputs, evidence))
     print(f"\nlean_dependencies: {len(ours)} of {len(evidence)} theorem verdicts change here, and {len(differing) - len(ours)} were stale "
           f"before. Review and copy {output} into benchmarks/, then run admin/bench-report render", file=sys.stderr)
     return not ours
@@ -1593,18 +1658,39 @@ if __name__ == "__main__":
         load_summary(SUMMARY.read_text(), SUMMARY)
         sys.exit()
     workers = int(argv.pop(0).removeprefix("--workers=")) if argv and argv[0].startswith("--workers=") else 1
+    delta = "--delta" in argv
+    if delta:
+        argv.remove("--delta")
     mode = argv.pop(0) if argv and argv[0] in ("--strict-inputs", "--changed") else None
     strict_inputs = mode == "--strict-inputs"
     # A scoped run also names the file that lists the modules it affects, unless
     # what classifies them changed too.
     directory, expected, *affected = argv
     owners = {}
-    evidence = summarize(Path(directory), roots, signing, owners, workers)
+    replay_roots = roots
+    if delta:
+        if mode != "--changed" or not affected:
+            sys.exit("--delta requires --changed and an affected module list")
+        _, committed = load_summary(SUMMARY.read_text(), SUMMARY)
+        committed_roots = {name for name in committed if ":" not in name}
+        if committed_roots != roots:
+            sys.exit("--delta requires the committed theorem set to match benchmarks/verified.toml; restore the merged snapshot and run a full `admin/prove lean`")
+        reviewed = reviewed_modules()
+        axioms = audited_axioms()
+        replay_roots = delta_roots(directory, roots, Path(affected[0]).read_text().split(), reviewed, axioms)
+        if not replay_roots:
+            print("lean_dependencies: no pinned theorem reaches the affected modules", file=sys.stderr)
+            sys.exit(0)
+        signing = signing & replay_roots
+    evidence = summarize(Path(directory), replay_roots, signing, owners, workers, delta=delta)
+    if delta:
+        _, committed = load_summary(SUMMARY.read_text(), SUMMARY)
+        restore_delta_assumptions(evidence, committed)
     if input_digest(roots) != expected:
         sys.exit("Lean proof inputs changed during replay, rerun admin/prove lean")
     if mode == "--changed":
         modules = set(Path(affected[0]).read_text().split()) if affected else None
-        sys.exit(not compare_changed(directory, roots, entries, evidence, owners, modules))
+        sys.exit(not compare_changed(directory, replay_roots, entries, evidence, owners, modules, delta=delta))
     # Only a complete run writes this receipt, and only stable inputs can seal it.
     receipt = Path(directory).parent / "receipt"
     if receipt.exists():

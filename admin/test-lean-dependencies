@@ -1473,7 +1473,7 @@ sys.dont_write_bytecode = True
 modules = SourceFileLoader("lean_modules", "lean-modules").load_module()
 modules.ROOT, modules.CHECKS = pathlib.Path(sys.argv[1]), {"verdicts": modules.CHECKS["verdicts"]}
 affected, checks, _, policy, _ = modules.affected("HEAD", [])
-assert checks == ["verdicts"], checks
+assert checks in (["verdicts-delta"], ["verdicts-full"]), checks
 print(json.dumps([affected, policy]))
 """
 
