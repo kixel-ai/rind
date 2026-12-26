@@ -639,7 +639,7 @@ secret names a zeroing test, or says why it has none.
   s2n-bignum's _SAFE theorems, for the routines
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one, and for the
   AVX-IFMA ladder VG's leakage contract, which rind's Lean proof carries to the re-encoded
-  exchange (proofs/docs/assembly-x86_64.md, "The AVX-IFMA re-encoding"); BINSEC:
+  exchange ([the AVX-IFMA re-encoding](proofs/docs/vg.md#the-avx-ifma-re-encoding)); BINSEC:
   `test::binsec::ct_binsec_x25519`; qemu on loongarch64: `test::qemu::ct_qemu_x25519`
 - **Zeroing** `zeroing::ecdh`
 

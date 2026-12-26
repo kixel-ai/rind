@@ -617,9 +617,10 @@ It uses those of its x86_64 X25519 and Ed25519, which earn
 a ?, and proves rind's X25519 and Ed25519 API around them on CPUs with AVX-512 IFMA: the key
 types, which pass signing the digest and public key key-pair derivation wrote, and key loading.
 It imports those of its x86_64 RSA routines and proves verification, key loading, SHA-2 signing
-and OAEP around them. The [proofs guide](proofs/docs/rsa.md) details the RSA-2048
-and RSA-4096 signing paths on CPUs with BMI2 and ADX, the extra Linux requirement for RSA-4096
-and the key generation model. It uses ML-KEM-768's and proves rind's encapsulation key check,
+and OAEP around them. On CPUs with BMI2 and ADX, [signing](proofs/Rind/X86_64/RsaDispatch.lean) with
+RSA-4096 is proven of the Linux build only. The [key generation proof](proofs/Rind/X86_64/RsaGenerate.lean)
+covers the keys it returns, and claims nothing about their randomness, their factors' primality
+or whether it returns. It uses ML-KEM-768's and proves rind's encapsulation key check,
 encapsulation, key generation, and decapsulation around them, fallback included, which earns
 `?` on the tiers where VG's routines run (encapsulation on x86_64 with and without AVX2 and on
 Apple's aarch64 cores with the SHA-3 instructions, and key generation and decapsulation on x86_64 with

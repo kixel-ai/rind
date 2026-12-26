@@ -36,6 +36,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   derivation, which it proves equal to HACL*'s, and `Rind/X86_64/HpkeHacl.lean` proves that Rind's encapsulation,
   decapsulation, key derivation and export-only setup under them are HACL*'s. The same definitions for P-384, P-521 and
   draft-ietf-hpke-pq remain awaiting grounding.
+  HACL* and Rind also differ where no theorem reaches: HACL*'s `derive_key_pair` takes at least 32 bytes of input and
+  Rind takes fewer, and HACL*'s sequence number has 96 bits where Rind's has 64.
 - That `Rind/HaclCurve25519.lean` transliterates HACL*'s
   [`specs/Spec.Curve25519.fst`](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Curve25519.fst).
   It proves its `scalarmult` equal to HOL Light's `rfcx25519`, below, on every scalar and u-coordinate.
@@ -184,7 +186,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   none under an emulator; `admin/prove` fails on a `core.core_arch` model it
   does not test.
 - For `Rind/X86_64/Generated/S2n*.lean` and their AArch64 counterparts,
-  the [generator's rules](generated-axioms.md#generated-axioms). These trust that loading an
+  the [generator's rules](hol-light.md#axioms-generated-from-hol-light). These trust that loading an
   upstream proof file with `prove` admitting each goal prints the statement
   upstream proves, and that upstream's CI proves it. For rind's own proofs, and
   the [upstream ones a ✓ rests on](hol-light.md#replayed-upstream-proofs), the
@@ -262,6 +264,15 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 - The translation ignores drops, which here wipe keys and keyed state and
   restore CPU state, and computes nothing an output
   depends on.
+- For microcontrollers, that Rust built for `armv7a-none-eabi` computes what it
+  does on the ESP32-S3. Charon cannot build an Xtensa target without
+  Espressif's toolchain, so `admin/prove` translates `Rind/Mcu/` from that
+  target with the ESP32-S3's Poly1305 forced on. These proofs do not reach
+  wasm32's SHA-256, or the 64-bit Poly1305 sums that tests force on other targets.
+
+A theorem about translated Rust states the result, not the timing. So the
+RSA-OAEP decoding theorem does not say that the padding scan reads every byte,
+though the Rust does.
 
 ## Upstream foundations
 
