@@ -333,7 +333,6 @@ pub(crate) fn bignum_montmul_p256(z: &mut [u64; 4], x: &[u64; 4], y: &[u64; 4]) 
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     crate::low::abi::call!(

@@ -125,43 +125,6 @@ unsafe fn zero_bytes_sse2(ptr: *mut u8, len: usize) {
     }
 }
 
-/// Compares the first `min(a.len(), b.len())` bytes of `a` and `b`, reading
-/// every one of them whatever their values.
-///
-/// Returns zero if they are equal, otherwise non-zero.
-#[inline(never)]
-pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
-    let (len, a, b) = (a.len().min(b.len()), a.as_ptr(), b.as_ptr());
-    // The Lean precondition fixes all 64 bits, including on the empty path.
-    let acc: u64;
-    // SAFETY: reads `len` bytes from `a` and `b`, which both hold.
-    // Its registers are fixed, and it is never inlined, so its proof in
-    // `proofs/Rind/X86_64/CompareAsm.lean` is of one copy.
-    unsafe {
-        core::arch::asm!(
-            "   2: cmp   rdx, 0",
-            "      je    3f",
-            "      movzx ecx, byte ptr [rdi]",
-            "      movzx r8d, byte ptr [rsi]",
-            "      xor   ecx, r8d",
-            "      or    eax, ecx",
-            "      add   rdi, 1",
-            "      add   rsi, 1",
-            "      sub   rdx, 1",
-            "      jmp   2b",
-            "   3:  ",
-            inout("rdi") a => _,
-            inout("rsi") b => _,
-            inout("rdx") len => _,
-            inout("rax") 0u64 => acc,
-            out("ecx") _,
-            out("r8d") _,
-            options(nostack, readonly),
-        );
-    }
-    acc as u8
-}
-
 /// Compares two 16-byte blocks, such as AEAD tags, in constant time.
 ///
 /// Returns zero if `a == b`, otherwise non-zero. The words are combined in
@@ -323,7 +286,6 @@ pub(crate) struct VgContracts {
 /// `CONTRACTS`. The test must reach no other forced routine, even during
 /// setup, because gdb runs the rest of the code on the host CPU.
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) fn force_vg_contracts() -> VgContracts {
     assert!(
         std::env::var_os("RIND_CT_BINSEC").is_some(),
@@ -410,7 +372,6 @@ std::thread_local! {
 /// what the CPU must have, as each runs on every CPU [`HaveAvx512ForRsa`] is
 /// for.
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) fn force_rsa_form512(form512: bool) {
     FORCE_RSA_FORM512.set(Some(form512));
 }
@@ -841,7 +802,6 @@ pub(crate) fn prefetch<T>(table: &[T], stride: usize) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     #[cfg(all(rind_abi_check, rind_std))]
@@ -879,8 +839,6 @@ mod tests {
             }
         }
         assert_eq!(bytes, [0; 100]);
-        let (a, b) = ([1u8; 37], [2u8; 37]);
-        assert_ne!(call!(ct_compare_bytes, &a, &b), 0);
         assert_ne!(call!(ct_compare_16, &[1; 16], &[2; 16]), 0);
     }
 

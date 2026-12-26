@@ -217,9 +217,6 @@ run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_avx
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_avx2
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_avx512
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_h
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_h_avx
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_h_avx2
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_h_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_keygen_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_decaps_avx512

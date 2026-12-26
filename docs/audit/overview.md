@@ -199,14 +199,8 @@ establishes, and what it does not:
   wasm runs none, since aws-lc does not build
   for it.
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
-  replayed on every tier and against the portable backend. Coverage does
-  not measure what fuzzing reaches.
+  replayed on every tier and against the portable backend.
   [OSS-Fuzz](https://github.com/google/oss-fuzz/pull/16607) is not running yet.
-- **Lean spec fuzzing** runs the compiled specs and rind on the same
-  generated cases, independently of assembly that rind shares with
-  aws-lc-rs. A disagreement can expose a bug in either implementation.
-  The weekly job runs the native x86_64 backend and checks results and
-  refusal verdicts. See [TESTING.md](../../TESTING.md#lean-spec-fuzzing).
 - **ctgrind** (`admin/ctgrind`, weekly, in release builds, and in debug builds on
   armv7 and the portable backend) runs the unit tests under valgrind, failing on
   a branch or address that depends on a marked secret. It sees only the paths
@@ -248,9 +242,9 @@ establishes, and what it does not:
   time from the traces requires data-independent instruction timing.
   [TESTING.md](../../TESTING.md#primitives) lists the separate BINSEC checks
   of the Rust wrappers by primitive.
-- **The Marvin timing test** (`admin/timing`, weekly on GitHub's runners) runs
-  the Marvin toolkit against RSA-OAEP decryption. It is statistical, on shared
-  hardware, and times nothing else: rind schedules no dudect, whose noise on
+- **The Marvin timing test** (`admin/timing`, by hand on a quiet host) runs
+  the Marvin toolkit against RSA-OAEP decryption. It is statistical and times
+  nothing else: rind schedules no dudect, whose noise on
   shared runners outweighed what the constant-time checks above leave.
   `admin/timing dudect` runs it by hand, on dedicated cores.
 
@@ -354,36 +348,17 @@ establishes, and what it does not:
 - **Miri**, weekly, runs the portable backend's unit tests on x86_64,
   big-endian s390x, and 32-bit i686, failing on undefined behavior. It runs
   no assembly, and skips the slow tests `sh/miri.sh` lists.
-- **Kani**, daily in `kani` on x86_64 Linux, model-checks the `#[kani::proof]`
-  harnesses beside the ASN.1 reader, PKCS#1, PKCS#8, SEC 1, SPKI, the
-  RSA, X25519, Ed25519, HPKE, and ECDSA key loaders, ECDSA's
-  DER signatures, and the ML-KEM and X-Wing ciphertexts HPKE takes, on the
-  portable backend:
-  no panic, overflow, or out-of-bounds index on any input up to each
-  harness's stated bound, which stops short of the curve and RSA arithmetic.
-  Planted bugs check that it catches each kind. Bounded, it supplements the
-  Lean `PanicFree` theorems, which stay the requirement, and proves nothing
-  past its bounds.
 - **Sanitizers**, nightly in `sanitizers`: AddressSanitizer and
   ThreadSanitizer run the native backends' tests,
   failing on an out-of-bounds or freed access or a data race in Rust code.
-- **Coverage** (`admin/coverage`, nightly on x86_64 and aarch64 Linux,
-  macOS, the portable backend, and armv7) fails on a published function no
-  test runs on any tier, under `cargo test`,
-  unless `admin/coverage.allow` says why, and on a file whose uncovered
-  regions, branches, or monomorphization gaps rise past
-  `admin/coverage.baseline`, which leaves out the regions and branches of
-  rind's backends (`rind/src/low/`), as they vary with the runner's CPU;
-  fuzzing doesn't count.
 - **Adapter fuzz targets**, for rind-rustls, rind-dimpl, and rind-str0m,
   feed a hostile peer's bytes and whole handshakes edited in flight, against
   upstream's aws-lc-rs provider. The other adapters have none.
 
 ## Where the checks are thinnest
 
-Built from TESTING.md's tables, ALGORITHMS.md's [Sources](../../ALGORITHMS.md#sources),
-`benchmarks/verified.toml`, and the nightly coverage gate's
-`admin/coverage.allow`. Every primitive has a differential test and vectors, but for
+Built from TESTING.md's tables, ALGORITHMS.md's [Sources](../../ALGORITHMS.md#sources), and
+`benchmarks/verified.toml`. Every primitive has a differential test and vectors, but for
 random bytes, which have neither, and the constant-time compare, which has
 no published vectors. These are the places where a check is weak, and what
 still reaches each.
@@ -489,12 +464,6 @@ Constant time is checked by no tool on:
   which ctgrind, `admin/ct-sde`, and `admin/ct-qemu` cover for one or two
   secrets.
 
-Functions no test runs: the nightly `coverage` workflow fails on a
-published function that no tier runs, unless `admin/coverage.allow` gives
-a reason. It allows the decryption keys' wipes that drop glue never
-reaches; error arms for failures no test can cause; and rind-rustls's error
-builder for a rustls without `std`, which no test builds.
-
 ## `unsafe`
 
 Every `unsafe` block in `rind` carries a `SAFETY:` comment,
@@ -511,7 +480,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/aarch64` | the same | the same |
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
 | `rind/src/low/generic` | Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe, and `admin/loom` every order two threads can take through `ReuseCache` |
-| `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare | the same |
+| `rind/src/low/portable` | volatile writes for the wipe | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them, and `OnceBox`'s one-time initialization | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync`; Miri checks `OnceBox` |

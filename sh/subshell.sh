@@ -2,11 +2,6 @@
 # Run a command in one of flake.nix's named dev shells, from the workspace root:
 # `sh/subshell.sh <subshell> -- <command> [args...]`.
 #
-# With dotfiles' `dev-shell-exec` on PATH, it reuses the checkout's cached
-# `nix print-dev-env` script and evaluates the flake only when the shell may
-# have changed; otherwise it runs `nix develop .#<subshell> --command`, as
-# hosted CI does.
-#
 # Proof shells (`prove`, `hol-light`, `vg`) default to bounded memory outside
 # CI on Linux with a reachable `systemd-run --user`, capped as sh/memory-cap.sh
 # says in the `quest gate` scope they run in or else a transient
@@ -21,18 +16,7 @@ fi
 subshell=$1
 shift 2
 
-if command -v dev-shell-exec >/dev/null 2>&1; then
-    # Files flake.nix reads or builds from besides itself and flake.lock, so an
-    # uncommitted edit renews the cache (sh/test-subshell.sh checks this list).
-    cmd=(
-        dev-shell-exec
-        --watch Cargo.toml --watch Cargo.lock --watch site/package.json
-        --watch admin/ct-qemu-plugin.c --watch proofs/lean-toolchain
-        "$subshell" -- "$@"
-    )
-else
-    cmd=(nix develop ".#$subshell" --command "$@")
-fi
+cmd=(nix develop ".#$subshell" --command "$@")
 
 case $subshell in
 prove | hol-light | vg)

@@ -113,7 +113,6 @@ sha2 = { version = "0.11", default-features = false }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
-  "cfg(coverage_nightly)",
   # aws-lc-rs's own tests (tests/aws-lc-rs) skip their slow cases under it.
   "cfg(disable_slow_tests)",
 ] }

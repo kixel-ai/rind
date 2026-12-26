@@ -347,7 +347,6 @@ fn mask(bit: u64) -> u64 {
 /// each routine is constant time in them.
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(super) mod tests {
     use proptest::prelude::*;
 
@@ -488,7 +487,6 @@ pub(super) mod tests {
 /// The values are marked secret, so under `admin/ctgrind` these also check
 /// each scan is constant time in them.
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod scan_tests {
     use proptest::prelude::*;
 

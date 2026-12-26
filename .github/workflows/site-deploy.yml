@@ -33,9 +33,8 @@ jobs:
   deploy:
     name: Deploy
     runs-on: ubuntu-24.04
-    # A job that runs past this ends `cancelled`, which alert.yml does not
-    # report for this workflow, since a deploy waiting behind another is
-    # replaced by a newer one and ends the same way. Each step therefore has a
+    # A job that runs past this ends `cancelled`, as does a deploy waiting
+    # behind another that a newer one replaces. Each step therefore has a
     # shorter timeout, which fails the step and so the run, and together they
     # stay under this one.
     timeout-minutes: 10

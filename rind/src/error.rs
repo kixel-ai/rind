@@ -183,7 +183,6 @@ impl core::error::Error for KeyRejected {}
 impl core::error::Error for Error {}
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

@@ -447,7 +447,6 @@ pub(super) const MLKEM_REJ_UNIFORM_TABLE: [i8; 4096] = [
 ];
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::MlkemPoly;
     use crate::low::generic::mlkem as generic;

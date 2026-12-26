@@ -945,6 +945,5 @@ impl Schedule {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[path = "aes_nohw/test.rs"]
 mod test;
