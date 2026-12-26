@@ -154,8 +154,7 @@ if [[ "$target" == x86_64-* ]]; then
 fi
 
 # rind-aws-lc-rs's `OnceBox`, the one adapter code that manages raw memory. It
-# is the same on every target, and its crate's dev-dependencies build aws-lc's
-# C, so only x86_64 runs it.
+# is the same on every target, so testing it on x86_64 suffices.
 if [[ "$target" == x86_64-* ]]; then
     cargo miri nextest run -p rind-aws-lc-rs --lib --locked --target "$target" -E 'test(/^once::/)'
 fi

@@ -471,13 +471,11 @@ opaque low.aarch64.argon2.neon_xor
   : Array Std.U64 128#usize → Array Std.U64 128#usize → Array Std.U64 128#usize →
     Result (Array Std.U64 128#usize)
 
-/-! The constant-time compares behind `low::generic::ct_equal`, whose inline
-assembly `Rind.Aarch64.CompareAsm` proves and `CtEqualBindings` uses. -/
+/-! The 16-byte constant-time compare behind `low::generic::ct_equal`, whose
+inline assembly `Rind.Aarch64.CompareAsm` proves and `CtEqualBindings` uses. -/
 
 opaque low.aarch64.cpu.ct_compare_16
   : Array Std.U8 16#usize → Array Std.U8 16#usize → Result Std.Usize
-
-opaque low.aarch64.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result Std.U8
 
 /-- x86_64's AVX-512 IFMA X25519 and Ed25519, which no aarch64 CPU runs, and
 which the proofs here take as not running. -/

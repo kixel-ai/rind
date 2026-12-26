@@ -41,6 +41,9 @@ core::arch::global_asm!(
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Encaps(HaveSha3);
 
+/// Proof that VG's encapsulation given the key's hash runs here.
+pub(crate) type EncapsHashed = Encaps;
+
 impl Encaps {
     pub(crate) fn check() -> Option<Self> {
         // Not `.map(Self)`: see UPSTREAM.md, "Aeneas names a function item's
@@ -59,15 +62,10 @@ impl Encaps {
     }
 
     /// `ML-KEM.Encaps_internal(ek, m)` (FIPS 203 Algorithm 17): the shared
-    /// secret and ciphertext, given `H(ek)` as `h` where the caller has it.
+    /// secret and ciphertext.
     ///
-    /// `ek` must have passed [`Self::check_ek`], and `h` be its hash.
-    pub(crate) fn encaps(
-        self,
-        ek: &[u8; 1184],
-        h: Option<&[u8; 32]>,
-        m: &[u8; 32],
-    ) -> Option<([u8; 32], [u8; 1088])> {
+    /// `ek` must have passed [`Self::check_ek`].
+    pub(crate) fn encaps(self, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8; 1088])> {
         use vg::*;
         let mut key = [0u8; 32];
         let mut ct = [0u8; 1088];
@@ -75,17 +73,32 @@ impl Encaps {
         let (k, c, s) = (&mut key, &mut ct, scratch.0.as_mut_ptr());
         // SAFETY: every pointer is to a distinct Rust object valid for its
         // size, so none overlaps another, the stack, or the end of the
-        // address space. The caller checked `ek` and that `h` is its hash.
-        // `self` proves the CPU has the SHA-3 instructions.
+        // address space. The caller checked `ek`. `self` proves the CPU has
+        // the SHA-3 instructions.
         let ok = unsafe {
-            match h {
-                None => {
-                    asm_call!(unsafe extern "C" (vg_mlkem768_encaps_x2_sha3_keccak_sha3::vg_mlkem768_encaps_x2_sha3_keccak_sha3)(ek, m, k, c, s))
-                }
-                Some(h) => {
-                    asm_call!(unsafe extern "C" (vg_mlkem768_encaps_h_x2_sha3_keccak_sha3::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3)(ek, h, m, k, c, s))
-                }
-            }
+            asm_call!(unsafe extern "C" (vg_mlkem768_encaps_x2_sha3_keccak_sha3::vg_mlkem768_encaps_x2_sha3_keccak_sha3)(ek, m, k, c, s))
+        };
+        (ok == 1).then_some((key, ct))
+    }
+
+    /// [`Self::encaps`], given `H(ek)` as `h`.
+    ///
+    /// `ek` must have passed [`Self::check_ek`], and `h` be its hash.
+    pub(crate) fn encaps_hashed(
+        self,
+        ek: &[u8; 1184],
+        h: &[u8; 32],
+        m: &[u8; 32],
+    ) -> Option<([u8; 32], [u8; 1088])> {
+        use vg::*;
+        let mut key = [0u8; 32];
+        let mut ct = [0u8; 1088];
+        let mut scratch = Scratch(MaybeUninit::uninit());
+        let (k, c, s) = (&mut key, &mut ct, scratch.0.as_mut_ptr());
+        // SAFETY: as for `encaps`, and the caller checked that `h` is `ek`'s
+        // hash.
+        let ok = unsafe {
+            asm_call!(unsafe extern "C" (vg_mlkem768_encaps_h_x2_sha3_keccak_sha3::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3)(ek, h, m, k, c, s))
         };
         (ok == 1).then_some((key, ct))
     }
@@ -116,8 +129,8 @@ mod tests {
                 let mut h = Sha3_256Context::new();
                 h.update(&ek);
                 let h = h.finish();
-                for h in [None, Some(&h)] {
-                    let (k, c) = vg.encaps(&ek, h, &m).unwrap();
+                for got in [vg.encaps(&ek, &m), vg.encaps_hashed(&ek, &h, &m)] {
+                    let (k, c) = got.unwrap();
                     assert_eq!(k, &test.hex("k")[..]);
                     assert_eq!(c, &test.hex("c")[..]);
                     ran += 1;
@@ -138,9 +151,8 @@ mod tests {
         let seed = ct_qemu::seed().to_le_bytes();
         let m = core::array::from_fn(|i| seed[i % seed.len()]);
         let (ek, h) = fixed_key();
-        for h in [None, Some(&h)] {
-            assert!(ct_qemu::traced(|| vg.encaps(&ek, h, &m)).is_some());
-        }
+        assert!(ct_qemu::traced(|| vg.encaps(&ek, &m)).is_some());
+        assert!(ct_qemu::traced(|| vg.encaps_hashed(&ek, &h, &m)).is_some());
     }
 
     /// The encapsulation key from a fixed seed, and its hash.
@@ -167,9 +179,8 @@ mod tests {
         ct_binsec::checked(|| {
             let m = ct::into_secret([0; 32]);
             core::hint::black_box(vg.check_ek(&ek));
-            for h in [None, Some(&h)] {
-                core::hint::black_box(vg.encaps(&ek, h, &m));
-            }
+            core::hint::black_box(vg.encaps(&ek, &m));
+            core::hint::black_box(vg.encaps_hashed(&ek, &h, &m));
         });
     }
 }
