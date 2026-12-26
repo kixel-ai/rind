@@ -4,8 +4,8 @@
 //!
 //! `tests/zeroing.rs` checks each of these, and with the `zeroize` feature
 //! requires the trait of every type it checks, so a key type it gains must
-//! gain its line here too, and an inventory entry in
-//! `admin/drop-glue.rs`, which `admin/drop-manifest` checks against this list.
+//! gain its line here too. Run `admin/drop-manifest --fix` to regenerate the
+//! downstream drop-glue inventory from this list and the zeroing tests.
 
 use zeroize::ZeroizeOnDrop;
 

@@ -30,7 +30,7 @@ Implementation steps:
    - Remove `pkcs1 = "0.8"` from `rind-jsonwebtoken/Cargo.toml` and replace `rind-jsonwebtoken/src/lib.rs`'s DER re-parse with `public_key.modulus()` / `public_key.exponent()`.
    - Remove PKCS#1 component parsing from `rind-ring/src/rsa.rs` and `rind-aws-lc-rs/src/der.rs` (replacing the remaining 15-line `der::is_spki` check with a direct slice check), and make `untrusted` optional in `rind-aws-lc-rs/Cargo.toml` (`ring-io = ["dep:untrusted", "alloc"]`, `ring-sig-verify = ["dep:untrusted"]`).
 3. **OAEP `Plaintext` zeroization:**
-   - Implement `Drop` calling `low::zeroise_value(&mut self.0)` on `rind::rsa::Plaintext`, add `crate::rsa::Plaintext` to `rind/src/zeroize_on_drop.rs`, `admin/drop-glue.rs`, and `rind-tests/tests/zeroing.rs`.
+   - Implement `Drop` calling `low::zeroise_value(&mut self.0)` on `rind::rsa::Plaintext`, add `crate::rsa::Plaintext` to `rind/src/zeroize_on_drop.rs` and `rind-tests/tests/zeroing.rs`, then run `admin/drop-manifest --fix`.
    - Update `AGENTS.md`'s wiping bullet to note that OAEP key-transport plaintexts (`rsa::Plaintext`) and PRF outputs (`hmac::Tag`) are wiped on drop while bulk AEAD plaintexts remain unwiped.
 4. **Proofs & validation:**
    - Re-extract with Aeneas and update RSA / OAEP Lean proofs (`Rsa`, `RsaOaepApi`, `RsaOaepLoad`, `Der/Keys`) across x86_64, aarch64, armv7, and portable; verify with `just prove lean --changed`, `admin/ctgrind`, `rind-tests/tests/zeroing.rs`, `admin/adapter-api`, and `just ci`.

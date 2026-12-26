@@ -368,8 +368,10 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   hand from the Rust. `admin/drop-glue`, which reads the machine code from the ELF
   and decodes none of it, is trusted.
   The boxed entries cover the freed block. The others cover the whole value
-  and any blocks it frees. `admin/drop-manifest` checks that they name every
-  type `zeroing.rs` checks, and `admin/prove vg` runs every entry on the CPU
+  and any blocks it frees. `admin/drop-manifest --fix` generates the entries
+  from the zeroize registry, key pair variants and zeroing tests. The default
+  `--check` mode compares the committed file with that output.
+  `admin/prove vg` runs every entry on the CPU
   and under SDE or qemu-aarch64 and matches each drop to a certified path.
 - **Bounds**: `low::guard_pages` runs each kernel that takes a caller's
   slice against `PROT_NONE` pages, at lengths up to 1100 bytes and, for the
