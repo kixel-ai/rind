@@ -106,7 +106,6 @@ impl Drop for NeonTable {
 unsafe impl low::generic::zeroise::Zeroable for NeonTable {}
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::super::axiom_vectors::{calls, words};
     use super::*;

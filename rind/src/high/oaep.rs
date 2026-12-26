@@ -50,7 +50,6 @@ impl fmt::Debug for OaepAlgorithm {
     }
 }
 
-#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 const fn oaep<H: Hash>(hash: OaepHash) -> OaepAlgorithm {
     OaepAlgorithm {
         hash,
@@ -291,7 +290,6 @@ impl fmt::Debug for Plaintext {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::ct;

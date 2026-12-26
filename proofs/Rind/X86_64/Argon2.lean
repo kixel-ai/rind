@@ -128,12 +128,10 @@ local instance backend : Backend .x86_64 where
     let k ← argon2.Argon2Kernel.new
     ok (kernel k)
   compare16 := rind.x86_64.low.x86_64.cpu.ct_compare_16
-  compareBytes := rind.x86_64.low.x86_64.cpu.ct_compare_bytes
   width := if cpu.HaveAvx2.detected.isSome then .wide else .narrow
 
 local instance comparisons : Comparisons .x86_64 where
   fixed := rind.x86_64.ct_compare_16_spec
-  bytes := rind.x86_64.ct_compare_bytes_spec
 
 theorem dispatch_spec : Dispatch := by
   obtain ⟨k, hk⟩ : ∃ k, argon2.Argon2Kernel.new = ok k := by

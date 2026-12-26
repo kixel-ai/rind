@@ -58,16 +58,13 @@ def decapsAvx512 : Prog VG.X86_64.isa :=
 
 /-! ## Encapsulation with the narrower implementations
 
-The CPUs without AVX-512 run `encaps` and `encaps_h` with `Callee4.avx2` and
-the AVX `vg_zeroize`, `Callee4.scalar` and the AVX one, or `Callee4.scalar`
-and the scalar `vg_zeroize_core`. -/
+The CPUs without AVX-512 run `encaps` with `Callee4.avx2` and the AVX
+`vg_zeroize`, `Callee4.scalar` and the AVX one, or `Callee4.scalar` and the
+scalar `vg_zeroize_core`. -/
 
 def encapsAvx2 := Fn.encaps .avx Callee4.avx2 "_avx2" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
-def encapsHAvx2 := Fn.encapsH .avx Callee4.avx2 "_avx2" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
 def encapsAvx := Fn.encaps .avx Callee4.scalar "" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
-def encapsHAvx := Fn.encapsH .avx Callee4.scalar "" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
 def encapsBase := Fn.encaps .sse Callee4.scalar "" "vg_zeroize_core" Impl.Zeroize.X86_64.zeroize
-def encapsHBase := Fn.encapsH .sse Callee4.scalar "" "vg_zeroize_core" Impl.Zeroize.X86_64.zeroize
 
 /-! ## X25519 and Ed25519 verification with AVX512_IFMA
 

@@ -241,7 +241,6 @@ CONTRACTS = {
             "vg_mlkem768_check_ek": CHECK_EK,
             "vg_mlkem768_check_ek_avx2": CHECK_EK,
             **{"vg_mlkem768_encaps" + suffix: ENCAPS for suffix in ("", "_avx", "_avx2")},
-            **{"vg_mlkem768_encaps_h" + suffix: ENCAPS_H for suffix in ("", "_avx", "_avx2")},
         },
         "ct_binsec_mlkem768_vg": MLKEM_AVX512,
         "ct_binsec_mlkem768_vg_fallback": MLKEM_AVX512,

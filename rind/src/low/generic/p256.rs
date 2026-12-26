@@ -683,7 +683,6 @@ const HALF_N: [u64; 4] = [
 /// `admin/ctgrind` these also check each routine is constant time in them.
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use proptest::prelude::*;
 

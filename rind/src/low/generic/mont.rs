@@ -698,7 +698,6 @@ pub(super) fn sub_borrow(x: Limb, y: Limb, borrow: Limb) -> (Limb, Limb) {
 /// at every width past its block's remainders, on any backend, since it is
 /// the portable code whatever else runs.
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod mul_add2_tests {
     use proptest::prelude::*;
 
@@ -771,7 +770,6 @@ mod mul_add2_tests {
 /// each routine is constant time in them.
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use proptest::prelude::*;
 

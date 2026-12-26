@@ -1381,5 +1381,4 @@ const CURVE_ORDER_MM: [u64; 4] = [
 ];
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod test;

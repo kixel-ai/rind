@@ -26,8 +26,7 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
 
 `aapcs64_call.rsamont`, `aes`, `aesgcm`, `aesgcmshort`, `argon2`, `ghashneon`,
 `ghashpmull`, `pointselect`, `compare`, `mixadd`, `mldsa`, `chacha20poly1305`,
-`sha1`, `sha256` and `vpaes` read Sail runs, and the generated `ct_compare_bytes`
-axiom comes from them. RindIsa's instruction semantics are no longer trusted for
+`sha1`, `sha256` and `vpaes` read Sail runs. RindIsa's instruction semantics are no longer trusted for
 RSA's Montgomery products, the eight-way AES-192-GCM kernels, short AES-GCM
 messages, aws-lc's VPAES key setup, single blocks, CTR and CBC, Argon2's
 compressors, either GHASH's key setup and block hashing (`gcm_init_*` and
