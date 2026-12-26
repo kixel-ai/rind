@@ -26,9 +26,10 @@
 //! call. `--cfg rind_limb="32"` forces 32-bit limbs on a 64-bit target, so
 //! CI checks both widths on x86_64; like `rind_portable`, it is for testing.
 //!
-//! It sets `rind_asm_powerpc` on PowerPC where the compiler takes inline
-//! assembly there, which stable Rust does from 1.95, so `low::ct::opaque`
-//! can hide a value in its register rather than through memory.
+//! It sets `rind_asm` where the compiler takes inline assembly, so
+//! `low::ct::opaque` and `low::generic::hide` hide a value in its register
+//! rather than through memory. PowerPC has it in stable Rust from 1.95, and
+//! Xtensa in the esp toolchain, the only one that targets it.
 //!
 //! It sets `rind_poly1305_32` where the portable backend's Poly1305 runs
 //! 26-bit limbs in `u32`s (`low::generic::poly1305_32`): on each 32-bit core
@@ -76,7 +77,7 @@ pub fn main() {
 
     println!(r#"cargo::rustc-check-cfg=cfg(rind_limb, values("32", "64"))"#);
     println!("cargo::rustc-check-cfg=cfg(rind_std)");
-    println!("cargo::rustc-check-cfg=cfg(rind_asm_powerpc)");
+    println!("cargo::rustc-check-cfg=cfg(rind_asm)");
     println!("cargo::rustc-check-cfg=cfg(rind_lazy_der)");
     println!("cargo::rustc-check-cfg=cfg(rind_poly1305_32)");
     println!("cargo::rustc-check-cfg=cfg(rind_poly1305_split)");
@@ -107,8 +108,14 @@ pub fn main() {
     }
 
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("cargo sets the target arch");
-    if matches!(arch.as_str(), "powerpc" | "powerpc64") && rustc_minor() >= 95 {
-        println!("cargo::rustc-cfg=rind_asm_powerpc");
+    let asm = match arch.as_str() {
+        "x86" | "x86_64" | "arm" | "aarch64" | "riscv32" | "riscv64" | "loongarch64" | "s390x"
+        | "xtensa" => true,
+        "powerpc" | "powerpc64" => rustc_minor() >= 95,
+        _ => false,
+    };
+    if asm {
+        println!("cargo::rustc-cfg=rind_asm");
     }
 
     let little = env::var("CARGO_CFG_TARGET_ENDIAN").is_ok_and(|e| e == "little");

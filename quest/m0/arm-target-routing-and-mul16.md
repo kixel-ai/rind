@@ -27,4 +27,3 @@ Implementation steps:
 ## Related
 
 - [Extract rind/src/low into a single internal rind-low crate](/quest/m4/extract-rind-low.md) - packages this target-selection logic into both `rind` and `rind-low`
-- [Harden low-level CT barriers, CPUID XCR0 checks, and Apple Silicon Linux DIT](/quest/m2/ct-barrier-cpuid-dit-hardening.md) - companion target/CPU hardening
