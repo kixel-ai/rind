@@ -1058,7 +1058,7 @@ result_inputs() {
     bytes | lean)
         helpers+=(release jobs_fitting "${asm[@]}" "${isa[@]}" "${cache[@]}")
         paths+=(admin/upstream admin/hol-axioms* admin/s2n_fork.py admin/prove-bytes admin/apple-bytes admin/import-mlkem-native
-            admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/import-fiat admin/import-proof-quotes
+            admin/lean_registry.py admin/lean_source.py admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py,families} admin/import-fiat admin/import-proof-quotes
             admin/drop-glue admin/drop-glue.rs admin/drop-glue-test admin/drop-cosim admin/drop-manifest
             rind/src/zeroize_on_drop.rs rind/src/high/signature/any.rs rind-tests/tests/zeroing.rs
             admin/linked-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
@@ -1068,11 +1068,13 @@ result_inputs() {
             admin/prove-bytes committed-inventory || return
             rind_lock || return
             helpers+=(rind_lock bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile s2n_object s2n_objects)
-            paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl admin/import-vg admin/import-vg-models admin/vg-unused.toml
+            paths+=(admin/assembly-wrapper-bindings admin/lean_axioms.py proofs/allowed-axioms.jsonl
+                admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl admin/import-vg admin/import-vg-models admin/vg-unused.toml
                 Cargo.toml rind/{Cargo.toml,build.rs,src}
                 proofs/hol-light/{objects.txt,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
                 proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage,VgOwned,Cosim}
                 proofs/Rind/*/Generated proofs/Rind/{Aarch64,Armv7,X86_64}/*/*External.lean
+                proofs/Rind/{Aarch64,X86_64}/{Abi,Boundary,*Binding.lean}
                 proofs/Rind/X86_64/Rattle.lean)
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
         else
@@ -2811,6 +2813,7 @@ rind_isa() {
     proofs/verified-garbage/.lake/build/bin/vg-words >"$dir/vg"
     proofs/verified-garbage/.lake/build/bin/rind-asm aarch64 >"$dir/want"
     proofs/verified-garbage/.lake/build/bin/rind-asm x86_64 >>"$dir/want"
+    admin/prove-bytes registry "$dir/want"
     build_aarch64_asm
     build_asm x86_64
     # x86_64 ELF relocations can name a section shared by multiple
@@ -3435,6 +3438,8 @@ bytes() {
     selected=$(admin/prove-bytes list ${routine:+--routine "$routine"})
     # A full run checks the ELF listing later in the Lean phase.
     if [[ $only == bytes && -z $routine ]]; then
+        # Include paths named only by the generated #assembly_axiom drivers.
+        admin/assembly-wrapper-bindings
         hold lean
         hold lake
         rind_isa

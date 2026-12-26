@@ -1,5 +1,5 @@
 module
-import all Rind.X86_64.Abi
+import all Rind.X86_64.Abi.MixAdd
 import Rind.X86_64.Boundary
 import all Rind.X86_64.MixAddProof
 import Rind.X86_64.SysVProof

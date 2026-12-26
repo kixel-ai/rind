@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.Generated.VgLinked
+public import Rind.Aarch64.Generated.VgRsaLinked
 public import Rind.Aarch64.VgCall
 @[expose] public section
 

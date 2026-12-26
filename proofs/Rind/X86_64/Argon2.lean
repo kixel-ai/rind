@@ -4,7 +4,7 @@ public import Rind.Argon2.Backend
 public import Rind.Argon2.Block
 public import Rind.X86_64.Argon2Ssse3Correct
 public import Rind.Argon2Avx2.Funs
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.Argon2
 public import Rind.X86_64.Argon2Avx2Correct
 public import Rind.X86_64.Argon2Avx512Correct
 public import Rind.X86_64.CtEqual

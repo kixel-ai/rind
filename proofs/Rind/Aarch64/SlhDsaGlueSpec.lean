@@ -118,7 +118,7 @@ theorem all_of_length_spec (messages : Slice (Slice U8)) (len : Usize)
 
 /-! ## Four lanes with the SHA-256 instructions -/
 
-open rind.vale SlhDsaShake
+open SlhDsaShake
 
 /-- `compress_pass` absorbs each of four blocks of one length. -/
 theorem compress_pass_spec (c : low.aarch64.cpu.HaveCryptoExt) (P : Nat → List U8)

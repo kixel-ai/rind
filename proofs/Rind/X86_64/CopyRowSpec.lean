@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.CopyRow
 public import Rind.X86_64.CopyRow
 public import Rind.X86_64.SysVProof
 import Rind.X86_64.Mxcsr

@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.VpaesCbc
 public import Rind.X86_64.ValeAesGcm
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.Vpaes
 @[expose] public section
 
 namespace rind.x86_64.vpaes

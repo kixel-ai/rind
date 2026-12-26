@@ -175,7 +175,7 @@ run_meta requirePossible [⟨``GoodRule, 2, ""⟩] ``GoodRule ``good
 
 /-- error: rind.boundary.test.Gone is gone, so remove its exemption -/
 #guard_msgs in
-run_meta requirePossible [⟨`rind.boundary.test.Gone, 1, ""⟩] ``GoodRule ``good
+run_meta checkExemptions [⟨`rind.boundary.test.Gone, 1, ""⟩] `rind.boundary.test
 
 -- A rule in another shape would escape the check, so it is refused.
 def UnfoldedRule : Prop := ∀ {α} {c : Call α}, Good c → ∀ Q : α → Prop,

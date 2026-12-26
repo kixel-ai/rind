@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.Generated.VgChaCha20
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.VgChaCha20
 public import Rind.X86_64.ChaCha20
 public import Rind.X86_64.CipherBytes
 public import Rind.VgChaCha20Glue

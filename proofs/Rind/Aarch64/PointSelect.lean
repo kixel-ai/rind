@@ -2,7 +2,7 @@ module
 public import Rind.Aarch64.Nist.Funs
 public import Rind.Aarch64.S2nRsa
 public import Rind.Aarch64.Aapcs64Proof
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.PointSelect
 public import Rind.Aarch64.PointSelectSail
 public import Rind.RsaLemmas
 public import Rind.RowSelect

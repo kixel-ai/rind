@@ -3,7 +3,7 @@ public import Rind.Aarch64.Funs
 public import Rind.Slice
 import Rind.Ed25519
 import Rind.CallDescProof
-import Rind.Aarch64.Abi
+import Rind.Aarch64.Abi.Compare
 import Rind.Aarch64.CompareSail
 @[expose] public section
 open Aeneas Aeneas.Std rind.spec

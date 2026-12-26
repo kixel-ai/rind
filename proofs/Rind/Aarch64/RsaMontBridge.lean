@@ -1,6 +1,6 @@
 module
 public import Rind.RsaLemmas
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.RsaMont
 public import Rind.Aarch64.Aapcs64Proof
 public import Rind.Aarch64.BnMulMontJoin
 @[expose] public section

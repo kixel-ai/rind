@@ -1,6 +1,7 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Aarch64.Argon2
+import Rind.Aarch64.Abi.Compare
 import Rind.BvAxioms
 -- `#bv_axioms` reads the Sail lift's `bv_decide` certificates in these modules.
 import all ArmPilot.Bignum

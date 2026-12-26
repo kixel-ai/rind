@@ -6,8 +6,8 @@ set_option linter.dupNamespace false
 
 namespace rind.aarch64.aes
 
-/- `Generated.AssemblyLinked` describes the calls of the AES instructions'
-routines below, the AAPCS64 bindings in `VpaesBinding`, `GhashPmullBinding`,
+/- `Generated.AesLinked` describes the calls of the AES instructions'
+routines below, the AAPCS64 bindings in `VpaesBinding`, `GhashNeonBinding`, `GhashPmullBinding`,
 `AesGcmShortBinding` and `AesGcm192Binding` quote the other raw-pointer calls,
 and `Generated.S2nAesGcm` states s2n-bignum's theorems about the other AES-GCM
 kernels.

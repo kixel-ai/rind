@@ -1,5 +1,5 @@
 module
-import all Rind.X86_64.Abi
+import all Rind.X86_64.Abi.VgHmac
 import Rind.X86_64.Boundary
 import Rind.X86_64.SysVProof
 

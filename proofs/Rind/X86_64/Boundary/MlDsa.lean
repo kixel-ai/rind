@@ -1,5 +1,5 @@
 module
-import all Rind.X86_64.Abi
+import all Rind.X86_64.Abi.MlDsa
 import Rind.X86_64.Boundary
 import all Rind.X86_64.MlDsaPointAsm
 import Rind.X86_64.SysVProof
@@ -30,11 +30,3 @@ end rind.x86_64.point
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mldsa using rind.x86_64.mldsa_possible
   timed [rind.x86_64.point.l1_constant_time, rind.x86_64.point.l4_constant_time, rind.x86_64.point.l5_constant_time,
     rind.x86_64.point.l7_constant_time]
-
--- An axiom pin alone cannot detect extra constructors hidden in its type.
--- Check a binding from each of the three former tables.
-open rind.x86_64 in
-run_cmd do
-  let deps ← Lean.Elab.Command.liftCoreM <| rind.checkSpecBoundary ``sysv_x86_64_call.mldsa {}
-  for other in [``compare16Call, ``chacha20_init_call, ``ssse3.invocation] do
-    if deps.contains other then throwError "ML-DSA depends on unrelated binding {other}"

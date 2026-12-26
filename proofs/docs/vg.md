@@ -48,7 +48,7 @@ checks the expected raw contract, including the CRT stack gap.
 renders `Rind/<Arch>/Generated/Vg*.lean`. Most VG calls still use
 routine-specific FFI axioms. ChaCha20-Poly1305, the ChaCha20 stream and, on
 AArch64, SHA-512 and the five P-256 and P-384 curve calls each use a family ABI
-rule on their respective targets. `Generated/VgLinked.lean` fixes the register and stack
+rule on their respective targets. `Generated/Vg<Family>Linked.lean` fixes the register and stack
 locations, checked against `VG.Abi.args` and each `VG.Sig` in the generated bridge.
 The generated interface binds the opaque Rust call
 to the program, register and stack arguments, Rind memory layout, frame
@@ -119,7 +119,7 @@ On AArch64, `admin/prove vg` also compares the
 [instruction inventory](../verified-garbage/Cosim/aarch64-inventory.txt)
 with the constructor families actually in use. The first column names the
 source. The `rind` rows come from the functions and inline blocks in
-`RindIsa/Proven.lean` and the programs in `RindIsa/Rust.lean`. The `vg` rows come
+`RindIsa/Proven/AArch64/` and the programs in `RindIsa/Rust.lean`. The `vg` rows come
 from the AArch64 roots of `admin/import-vg` and the routines they reach.
 The cosimulation also exercises VG routines outside that set.
 
@@ -235,9 +235,17 @@ only CF, the previous value of the selected bit. The defined-flag mask is 1.
 
 `verified-garbage/RindIsa/` extends VG's x86_64 and AArch64 models with the
 instructions aws-lc's, BoringSSL's and s2n-bignum's code needs, and is trusted
-as VG's models are. `RindIsa/Proven.lean` lists the routines and inline `asm!`
-blocks proven on it. `admin/prove lean` compares their bytes with rind's Linux
-build, and `admin/prove vg` runs each instruction on the CPU. Constant-time
+as VG's models are. `RindIsa/Proven/<Arch>/<Family>.lean` registers each
+routine and inline block. A binding imports its family's list, and
+`Rind.AssemblyAxiom` selects the unique program at the requested Rust path.
+The per-architecture inventories concatenate those lists for `rind-asm`.
+`admin/ledger check` checks the lists and binding paths, including the
+generated `#assembly_axiom` commands. `admin/prove lean` and `admin/prove bytes`
+also check the inventory printed by `rind-asm` before comparing its bytes
+with the Linux builds. The two binding generators discover the family
+descriptors under `admin/wrapper-abi/families/<Arch>/`.
+
+For cosimulation, `admin/prove vg` runs each instruction on the CPU. Constant-time
 theorems, many in `Rind/<Arch>/*Ct.lean`, prove that a program's branches and
 addresses do not depend on its secrets. Limits of the proofs on these models:
 

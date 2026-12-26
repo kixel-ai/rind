@@ -73,7 +73,7 @@ ROOTS = [
     # Rind.VgMlDsa checks agreement with Rind's vector-tested FIPS 204.
     "VerifiedGarbage.Spec.MlDsa",
     # ChaCha20's contracts, which Rind.Leakage's ChaCha20 stream contracts
-    # and the generated VgLinked entries restate: a pin that changes the
+    # and the generated Vg<Family>Linked entries restate: a pin that changes the
     # contracts shows the change in its diff, against which that re-pin must
     # review the linkage.
     "VerifiedGarbage.Spec.ChaCha20.Contract",

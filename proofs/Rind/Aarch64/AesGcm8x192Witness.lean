@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.AesGcm
 public import Rind.Aarch64.AesGcmBytes
 public import Rind.Aarch64.SailLink
 import VerifiedGarbage.Proof.Framework.Mem

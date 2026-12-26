@@ -1,7 +1,7 @@
 module
 public import Rind.MlDsaCall
 public import Rind.Aarch64.Aapcs64Proof
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.MlDsa
 public import Rind.Aarch64.MlDsaAccSail
 @[expose] public section
 

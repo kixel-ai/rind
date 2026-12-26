@@ -1,4 +1,7 @@
 module
+import Rind.Aarch64.Abi.MixAdd
+import Rind.Aarch64.Abi.Compare
+import Rind.CallBoundary
 import Rind.BvWitness
 -- `#bv_axioms` reads the Sail lift's and SHA-1 routine proofs' `bv_decide` certificates in these modules.
 import all ArmPilot.Bignum
@@ -154,6 +157,17 @@ public import Rind.Aarch64.VgSha512Ct
 public import Rind.Aarch64.XWingDispatch
 public import Rind.Aarch64.Sha256x4Asm
 public import Rind.Aarch64.SlhDsaSign
+
+run_meta rind.boundary.checkExemptions rind.boundary.exemptions `rind.aarch64.aapcs64_call
+
+-- An axiom pin alone cannot detect extra constructors hidden in its type.
+-- Check a binding from each of the three former tables.
+open rind.aarch64 in
+run_cmd do
+  let deps ← Lean.Elab.Command.liftCoreM <| rind.checkSpecBoundary ``aapcs64_call.mldsa {}
+  for other in [``compare16Call, ``chacha20_init_call, ``gcm8x192.invocation] do
+    if deps.contains other then throwError "ML-DSA depends on unrelated binding {other}"
+
 @[expose] public section
 set_option rind.requireWitness true
 open rind.aarch64

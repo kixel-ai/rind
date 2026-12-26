@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.Abi.AesGcmShort
 public import Rind.Aarch64.GhashPmull
 public import Rind.Aarch64.AesGcmShortSail
 public import Rind.Aarch64.AesKey

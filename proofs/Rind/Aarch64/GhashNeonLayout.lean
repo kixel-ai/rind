@@ -1,7 +1,6 @@
 module
 public import Rind.Aarch64.AsmLayout
 public import Rind.Vale
-public import RindIsa.AArch64.GhashNeon
 @[expose] public section
 
 /-! Entry conditions of the NEON GHASH calls, which the ABI's closed call

@@ -1,5 +1,6 @@
 module
-import all Rind.X86_64.Abi
+import all Rind.X86_64.Abi.Ghash
+import all Rind.X86_64.Abi.GhashClmul
 import all Rind.X86_64.AesGcmAvx2Asm
 import all Rind.X86_64.AesGcmAvx2Update
 import all Rind.X86_64.AesGcmAvx512Asm

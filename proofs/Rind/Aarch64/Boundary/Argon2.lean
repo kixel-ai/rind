@@ -1,6 +1,6 @@
 module
 import Rind.Aarch64.Aapcs64Proof
-import all Rind.Aarch64.Abi
+import all Rind.Aarch64.Abi.Argon2
 import all Rind.Aarch64.Argon2Sail
 import Rind.Aarch64.Boundary
 

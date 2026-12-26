@@ -845,7 +845,7 @@ def rind.core.restated : Fin 9 := ⟨2, (by decide : 1 + 1 < 9)⟩""",
         "/-- ```saw\nlet blocks = 1;\n``` -/\naxiom rind.x86_64.compress_avx_spec (s : rind.x86_64.State) :\n"
         "    (rind.x86_64.permute s).words = s.words",
     "Rind.CallDesc": "structure rind.abi.CallDesc where\n  reads : Nat\n  writes : Nat",
-    "Rind.X86_64.Abi": "import Rind.CallDesc\nnamespace rind.x86_64\nopen rind.abi\n"
+    "Rind.X86_64.Abi.Select": "import Rind.CallDesc\nnamespace rind.x86_64\nopen rind.abi\n"
         "inductive SelectLinked : CallDesc → Prop where\n  | select (n : Nat) : SelectLinked ⟨n, n⟩\n"
         "axiom sysv_x86_64_call.select {c : CallDesc} : SelectLinked c → c.reads = c.writes\nend rind.x86_64",
     "RindIsa.X86_64.Step": "def RindIsa.step (n : Nat) : Nat := n",
@@ -878,7 +878,7 @@ end rind.x86_64""",
     "Rind.X86_64.Api": """import Rind.X86_64.RsaKey
 import Rind.X86_64.Contract
 import Rind.X86_64.Generated.S2nSha3
-import Rind.X86_64.Abi
+import Rind.X86_64.Abi.Select
 import Rind.X86_64.Machine
 import Rind.Core
 import Rind.Exec.Rsa
@@ -916,7 +916,7 @@ signed_changes = {
     # A helper's body, a constructor's type, one structure's fields in another
     # order, and an inductive type's constructors in another.
     "Rind.Exec.Keccak": [("n + 1", "n + 2")],
-    "Rind.X86_64.Abi": [("⟨n, n⟩", "⟨n + 0, n⟩")],
+    "Rind.X86_64.Abi.Select": [("⟨n, n⟩", "⟨n + 0, n⟩")],
     "Rind.CallDesc": [("  reads : Nat\n  writes : Nat", "  writes : Nat\n  reads : Nat")],
     "Rind.X86_64.RsaKey": [("| sha256\n  | sha384\n", "| sha384\n  | sha256\n")],
     # The theorem a quoted axiom's docstring states.
@@ -962,8 +962,8 @@ signed_expected = {
     "Rind.Core:rind.core.restated": ("core-or-shim", True),
     "Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode": ("tiny-spec", False),
     "Rind.CallDesc:rind.abi.CallDesc": ("core-or-shim", True),
-    "Rind.X86_64.Abi:rind.x86_64.SelectLinked": ("core-or-shim", True),
-    "Rind.X86_64.Abi:rind.x86_64.sysv_x86_64_call.select": ("minimal-abi-axiom", True),
+    "Rind.X86_64.Abi.Select:rind.x86_64.SelectLinked": ("core-or-shim", True),
+    "Rind.X86_64.Abi.Select:rind.x86_64.sysv_x86_64_call.select": ("minimal-abi-axiom", True),
     "Rind.X86_64.AwsLc:rind.x86_64.compress_avx_spec": ("quoted-upstream-axiom", True),
     "Rind.Der.FunsExternal:rind.der.low.ct.into_public": ("core-or-shim", False),
     "Rind.Der.FunsExternal:rind.der.low.ct.is_zero": ("core-or-shim", False),
@@ -1119,7 +1119,7 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
 
     # A signature stands in for an audited source only where the category says.
     blockers = {t.rpartition(".")[2]: e["blockers"] for t, e in evidence.items() if "x86_64" in t}
-    assert blockers["called"] == ["Rind.X86_64.Abi"]
+    assert blockers["called"] == ["Rind.X86_64.Abi.Select"]
     assert blockers["encoded"] == ["Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode"]
     signed = signed_evidence(before, tuple(reviews.values()))
     assert foundations_in(signed) == records
@@ -1134,10 +1134,10 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
     assert {k for k in signed_expected if changed[k]["sha256"] != records[k]["sha256"]} == {
         k for k, (_, voided) in signed_expected.items() if voided}
     void = unsigned(changed, reviews.values())
-    assert void["Rind.X86_64.Abi:rind.x86_64.sysv_x86_64_call.select"] == "changed since its review of 2026-12-23"
+    assert void["Rind.X86_64.Abi.Select:rind.x86_64.sysv_x86_64_call.select"] == "changed since its review of 2026-12-23"
     assert void["Rind.Der.Oid:rind.der.oid"].startswith("rests on Rind.Der.Oid: DER specs")
     # So the blockers a review cleared are back.
-    assert signed_evidence(after, tuple(reviews.values()))["rind.x86_64.called"]["blockers"] == ["Rind.X86_64.Abi"]
+    assert signed_evidence(after, tuple(reviews.values()))["rind.x86_64.called"]["blockers"] == ["Rind.X86_64.Abi.Select"]
 
     # The digest of an upstream theorem's axiom also covers the Rust it speaks for.
     axioms = {k for k, (category, _) in signed_expected.items() if category in ("generated-hol-axiom", "quoted-upstream-axiom")}

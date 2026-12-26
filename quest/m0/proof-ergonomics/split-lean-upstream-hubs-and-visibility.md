@@ -45,6 +45,5 @@ Implementation guidance:
 
 ## Related
 
-- [Break the cross-arch RindIsa.Proven to Abi assembly diamond](/quest/m0/proof-ergonomics/decouple-assembly-abi-diamond.md) - breaks the assembly-side upstream hub
 - [Trim avoidable stdlib hand-models from Rind/Core.lean](/quest/m1/foundations/trim-core-hand-models.md) - trims `Core.lean` models before/alongside splitting `Core/`
 - [Maintainer reviews and hash-pins the foundations of today's live checkmarks](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - benefits from landing these module splits before signatures are pinned

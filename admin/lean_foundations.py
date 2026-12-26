@@ -553,7 +553,7 @@ CATEGORIES = {
         True, 250, True, lambda key: tuple(tuple(part.split(".")) for part in key.split(":")) in quoted_axioms(),
         "a fiat-crypto, Vale, SAW or NSym theorem rind restates beside a quote admin/proof-quotes checks"),
     "minimal-abi-axiom": Category(
-        True, 150, False, re.compile(r"Rind\.(X86_64|Aarch64)\.Abi:rind\.(x86_64\.sysv_x86_64_call|aarch64\.aapcs64_call)\.\w+").fullmatch,
+        True, 150, False, re.compile(r"Rind\.(X86_64|Aarch64)\.Abi\.\w+:rind\.(x86_64\.sysv_x86_64_call|aarch64\.aapcs64_call)\.\w+").fullmatch,
         "one family of Rust calls into proven assembly"),
     "transliterated-spec": Category(False, 250, True, None, "an upstream spec rewritten in Lean"),
     "tiny-spec": Category(False, 100, True, None, "a standard's short definition, read against its text"),

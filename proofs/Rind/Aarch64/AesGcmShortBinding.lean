@@ -1,5 +1,6 @@
 module
-public import Rind.Aarch64.VpaesBinding
+public import Rind.Aarch64.AsmLayout
+public import Rind.Aarch64.AesBlockLayout
 public import RindIsa.AArch64.AesGcmShort
 @[expose] public section
 

@@ -1,7 +1,7 @@
 module
 public import Rind.VgCurve25519
 public import Rind.X86_64.AesCbcVaesCorrect
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.VaesCbc
 import VerifiedGarbage.Proof.AesCbc.X86_64.Loop
 @[expose] public section
 

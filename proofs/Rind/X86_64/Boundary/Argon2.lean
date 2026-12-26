@@ -1,5 +1,5 @@
 module
-import all Rind.X86_64.Abi
+import all Rind.X86_64.Abi.Argon2
 import all Rind.X86_64.Argon2Avx2Asm
 import all Rind.X86_64.Argon2Avx2Correct
 import all Rind.X86_64.Argon2Avx512Asm

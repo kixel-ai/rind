@@ -1,6 +1,6 @@
 module
 import Rind.Aarch64.Aapcs64Proof
-import all Rind.Aarch64.Abi
+import all Rind.Aarch64.Abi.Vpaes
 import Rind.Aarch64.Boundary
 import all Rind.Aarch64.VpaesBinding
 import all Rind.Aarch64.VpaesBlock
