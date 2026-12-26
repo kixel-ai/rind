@@ -2076,12 +2076,12 @@ stay within 3%.
 The sweep found later reversals as the two implementations step at different
 block boundaries. Other CPU families and CPUs without the features for the
 AVX2 one pass use VG at every length that IFMA can cover.
-Where VG's routines hash with
-vectors they set MXCSR's status flags, for Intel's MXCSR mitigation, and
-leave them set; rind's wrappers put MXCSR back, as aws-lc never changes it,
-which cost VG's 32 B seal about 20 ns on Granite Rapids, 1.15 of VG's own
-API's time, which pays it once and leaves the flags set; rind now seals
-that length there with aws-lc's AVX2 routine. VG's AVX-512 and
+Those cutoffs were measured while VG's vector
+Poly1305 routines entered Intel's MXCSR mitigation themselves, on every CPU, and
+rind's wrappers put MXCSR back, which cost a 32 B seal about 20 ns on Granite
+Rapids. rind now cuts that entry from both routines and enters the mitigation
+once, around the whole call, only on a CPU that needs it. Zen 5's cutoffs were
+measured again since and stay; Intel's and Zen 4's have not been. VG's AVX-512 and
 AVX-512 VL variants were slower than its IFMA one on Granite Rapids and
 Zen 5, and no AVX-512 CPU without IFMA was
 measured, so such CPUs keep rind's copies of aws-lc's. OpenSSL's separate AVX-512 passes
