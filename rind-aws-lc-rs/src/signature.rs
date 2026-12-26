@@ -387,6 +387,17 @@ impl EcdsaVerificationAlgorithm {
         }
     }
 
+    /// Whether `scalar` is a private key on the curve: the right length, and
+    /// from 1 to the order less 1.
+    fn takes_scalar(&self, scalar: &[u8]) -> bool {
+        let algorithm = match self.id {
+            EcdsaCurve::ECDSA_P256 => &rind::agreement::ECDH_P256,
+            EcdsaCurve::ECDSA_P384 => &rind::agreement::ECDH_P384,
+            EcdsaCurve::ECDSA_P521 => &rind::agreement::ECDH_P521,
+        };
+        rind::agreement::PrivateKey::from_scalar(algorithm, scalar).is_ok()
+    }
+
     /// Why aws-lc-rs refuses `public_key`, a point or a
     /// `SubjectPublicKeyInfo`.
     fn refused(&self, public_key: &[u8]) -> KeyRejected {
@@ -636,9 +647,7 @@ impl EcdsaKeyPair {
         let key = rind::ecdsa::KeyPair::from_scalar_and_public_key(alg.1, private_key, public_key)
             .map_err(|error| {
                 match rind::ecdsa::PublicKey::new(alg.0.rind, public_key) {
-                    _ if !alg.0.curve().takes_scalar(private_key) => {
-                        KeyRejected::invalid_encoding()
-                    }
+                    _ if !alg.0.takes_scalar(private_key) => KeyRejected::invalid_encoding(),
                     Err(_) if public_key != [0] => KeyRejected::invalid_encoding(),
                     // Sound keys that disagree, or the point at infinity.
                     _ => KeyRejected::inconsistent_components(),

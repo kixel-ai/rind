@@ -64,24 +64,6 @@ impl Curve {
         }
     }
 
-    /// Whether `scalar`, as long as the curve's order, is from 1 to the order
-    /// less 1. Only that answer depends on its value.
-    pub(crate) fn takes_scalar(&self, scalar: &[u8]) -> bool {
-        // The borrow out of `scalar - n`, and every bit of `scalar`.
-        let (borrow, bits) =
-            scalar
-                .iter()
-                .zip(self.n)
-                .rev()
-                .fold((0u16, 0u8), |(borrow, bits), (&scalar, &n)| {
-                    let difference = u16::from(scalar)
-                        .wrapping_sub(u16::from(n))
-                        .wrapping_sub(borrow);
-                    (difference >> 15, bits | scalar)
-                });
-        scalar.len() == self.n.len() && borrow == 1 && bits != 0
-    }
-
     /// As BoringSSL's `parse_explicit_prime_curve` and `integers_equal`: a
     /// prime field, an optional seed, a cofactor of one if any, an
     /// uncompressed base point, and `a`, `b`, and the base point's
@@ -300,34 +282,3 @@ pub(crate) static P521: Curve = Curve {
         0xb7, 0x1e, 0x91, 0x38, 0x64, 0x09,
     ],
 };
-
-#[cfg(test)]
-mod tests {
-    use alloc::vec;
-
-    use super::*;
-
-    #[test]
-    fn takes_scalar() {
-        for curve in [&P256, &P384, &P521] {
-            let order = curve.n.to_vec();
-            let edit = |at: usize, value: u8| {
-                let mut scalar = order.clone();
-                scalar[at] = value;
-                scalar
-            };
-            let last = order.len() - 1;
-            let zero = vec![0; order.len()];
-            let mut one = zero.clone();
-            one[last] = 1;
-            assert!(curve.takes_scalar(&one));
-            assert!(curve.takes_scalar(&edit(last, order[last] - 1)));
-            assert!(curve.takes_scalar(&edit(0, 0)));
-            assert!(!curve.takes_scalar(&zero));
-            assert!(!curve.takes_scalar(&order));
-            assert!(!curve.takes_scalar(&edit(last, order[last] + 1)));
-            assert!(!curve.takes_scalar(&one[1..]));
-            assert!(!curve.takes_scalar(&[]));
-        }
-    }
-}

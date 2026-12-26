@@ -11,7 +11,9 @@ use std::num::NonZeroU32;
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};
 use rind_aws_lc_rs::aead::{self, quic};
+use rind_aws_lc_rs::encoding::{AsBigEndian, EcPrivateKeyBin};
 use rind_aws_lc_rs::kem;
+use rind_aws_lc_rs::signature::{self, KeyPair};
 use rind_aws_lc_rs::{cipher, hkdf, hmac, iv, key_wrap, pbkdf2, tls_prf};
 
 /// Marks `value` secret: memcheck flags any branch or index that depends on it.
@@ -154,7 +156,7 @@ fn open_within() {
     assert_eq!(plaintext, b"prefix--message");
 }
 
-/// Scattered sealing, which streams the message and `extra_in` in turn.
+/// Scattered sealing, which joins the message and `extra_in` and copies both back.
 #[test]
 fn seal_scatter() {
     for algorithm in [
@@ -192,6 +194,30 @@ fn seal_scatter() {
             public(extra);
             assert_eq!(sealed, expected, "{algorithm:?}");
         }
+    }
+}
+
+/// A private scalar whose public key is another's: naming the refusal looks at
+/// the scalar again.
+#[test]
+fn mismatched_ecdsa_pair() {
+    for algorithm in [
+        &signature::ECDSA_P256_SHA256_ASN1_SIGNING,
+        &signature::ECDSA_P384_SHA384_ASN1_SIGNING,
+        &signature::ECDSA_P521_SHA512_ASN1_SIGNING,
+    ] {
+        let generate = || signature::EcdsaKeyPair::generate(algorithm).unwrap();
+        let (key, other) = (generate(), generate());
+        let scalar: EcPrivateKeyBin<'_> = key.private_key().as_be_bytes().unwrap();
+        let scalar = scalar.as_ref();
+        secret(scalar);
+        let refused = signature::EcdsaKeyPair::from_private_key_and_public_key(
+            algorithm,
+            scalar,
+            other.public_key().as_ref(),
+        )
+        .unwrap_err();
+        assert_eq!(refused.description_(), "InconsistentComponents");
     }
 }
 
