@@ -1,40 +1,24 @@
 module
 public import Rind.X86_64.CopyRowLayout
-public import Rind.Asm
+public import Rind.X86_64.AsmTactics
 public import VerifiedGarbage.Proof.Framework.Mem
 import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Framework.Offset
 @[expose] public section
 
-/-! Execution of the SysV row copy. Each Runs witness fixes the entire leak
-trace before quantifying over the entry state, including the secret index,
-table, initial destination, and scratch registers. -/
+/-! Execution of the SysV row copy, in `Rind.Asm.Hoare`'s triples. A state on entry
+includes the secret index, table, initial destination, and scratch registers. -/
 namespace Rind.X86_64.CopyRow
 open VG VG.X86_64
 set_option linter.unusedSimpArgs false
 set_option maxHeartbeats 500000
 set_option maxRecDepth 4096
 
-abbrev P := S → S → Prop
+abbrev P := rind.asm.Rel isa
 
-def Runs (c : Prog isa) (A B : P) : Prop :=
-  ∃ tr, ∀ o s, A o s → ∃ u, Exec isa c s tr u ∧ B o u
+abbrev Runs (c : Prog isa) (A B : P) : Prop := rind.asm.Runs isa c A B
 
-variable {a b : Prog isa} {A B C : P}
-
-theorem Runs.seq (ha : Runs a A B) (hb : Runs b B C) : Runs (.seq a b) A C := by
-  obtain ⟨ta, ha⟩ := ha
-  obtain ⟨tb, hb⟩ := hb
-  refine ⟨ta ++ tb, fun o s h => ?_⟩
-  obtain ⟨u, e, hu⟩ := ha o s h
-  obtain ⟨v, f, hv⟩ := hb o u hu
-  exact ⟨_, .seq e f, hv⟩
-
-theorem Runs.post (ha : Runs a A B) (h : ∀ o s, B o s → C o s) : Runs a A C := by
-  obtain ⟨tr, ha⟩ := ha
-  refine ⟨tr, fun o s hs => ?_⟩
-  obtain ⟨t, e, ht⟩ := ha o s hs
-  exact ⟨_, e, h o t ht⟩
+open rind.asm (Runs.seq Runs.post Runs.assoc)
 
 def Tested (I : P) (exit again : VG.X86_64.Cond) (more : Bool) : P :=
   fun o s => I o s ∧ VG.X86_64.eval exit s.vg = some (!more) ∧ VG.X86_64.eval again s.vg = some more
@@ -43,40 +27,14 @@ theorem scan_runs (I : Nat → P) (n : Nat) {test body : Prog isa} {exit again :
     (check : ∀ j, j ≤ n → Runs test (I j) (Tested (I j) exit again (decide (j < n))))
     (step : ∀ j, j < n → Runs body (I j) (I (j+1))) :
     Runs (scan test body exit again) (I 0) (I n) := by
-  have loop : ∀ j, j < n → Runs (.loop (.seq body test) (.vg again)) (I j) (I n) := by
-    suffices ∀ k j, j + k = n → j < n →
-        Runs (.loop (.seq body test) (.vg again)) (I j) (I n) from
-      fun j hj => this (n-j) j (by omega) hj
-    intro k
-    induction k with
-    | zero => intro j eq hj; omega
-    | succ k ih =>
-      intro j eq hj
-      obtain ⟨t, ht⟩ := (step j hj).seq (check (j+1) hj)
-      by_cases h : j+1 < n
-      · obtain ⟨u, hu⟩ := ih (j+1) (by omega) h
-        refine ⟨t ++ .branch true :: u, fun o s hs => ?_⟩
-        obtain ⟨v, e, hv, -, he⟩ := ht o s hs
-        obtain ⟨w, f, hw⟩ := hu o v hv
-        simp [h] at he
-        exact ⟨_, .loopNext e he f, hw⟩
-      · refine ⟨t ++ [.branch false], fun o s hs => ?_⟩
-        obtain ⟨v, e, hv, -, he⟩ := ht o s hs
-        simp [h] at he
-        exact ⟨_, .loopExit e he, by rwa [show n = j+1 by omega]⟩
-  obtain ⟨tt, h⟩ := check 0 (by omega)
+  refine (check 0 (by omega)).seq (.ite (!decide (0 < n)) (fun _ _ h => h.2.1) ?_)
   by_cases hn : 0 < n
-  · obtain ⟨tb, hb⟩ := loop 0 hn
-    refine ⟨tt ++ .branch false :: tb, fun o s hs => ?_⟩
-    obtain ⟨u, e, hu, he, -⟩ := h o s hs
-    obtain ⟨v, f, hv⟩ := hb o u hu
-    simp [hn] at he
-    exact ⟨_, .seq e (.iteF he f), hv⟩
-  · have : n = 0 := by omega
-    subst n
-    refine ⟨tt ++ [.branch true], fun o s hs => ?_⟩
-    obtain ⟨u, e, hu, he, -⟩ := h o s hs
-    exact ⟨_, .seq e (.iteT (by simpa [Rind.X86_64.eval] using he) (.block rfl)), hu⟩
+  · simp only [hn, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    exact (rind.asm.Runs.loop (M := isa) (q := Rind.X86_64.Cond.vg again) I n
+      (fun j hj => ((step j hj).seq (check (j+1) hj)).post
+        fun _ _ h => ⟨h.1, h.2.2⟩) 0 hn).conseq (fun _ _ h => h.1) (fun _ _ h => h)
+  · obtain rfl : n = 0 := by omega
+    exact ⟨[], fun _ s h => ⟨s, .block rfl, h.1⟩⟩
 
 structure Core (p : Public) (o s : S) : Prop where
   entry : Entry p o
@@ -110,15 +68,20 @@ theorem dst_ok (h : Bounds p) (hc : c + n ≤ 8 * p.w) :
   rw [Mem.sub_ofNat_toNat _ (by have := h.width; omega)]
   exact hc
 
+theorem low_slot (p : Public) : p.stack.Contains p.sp 8 := by
+  simp [Public.stack, Region.Contains]
+
+theorem high_slot (p : Public) : p.stack.Contains (p.sp + 8#64) 8 := by
+  simp [Public.stack, Region.Contains, Offset.add_sub_cancel_left]
+
 theorem Core.store (h : Core p o s) {w : Nat} (v : BitVec w)
     (hc : c + w / 8 ≤ 8 * p.w) :
     Core p o {s with vg := {s.vg with mem := s.vg.mem.writeW (p.dst c) v}} := by
   have d := dst_ok h.entry.toBounds hc
-  refine { h with frame := h.frame.writeW (by simp) v d, sel := ?_, out := ?_ }
-  · exact (Mem.readW_writeW_sep (h.entry.disj.sep (by simp [Public.stack, Region.Contains]) d)
-      (by decide)).trans h.sel
-  · exact (Mem.readW_writeW_sep (h.entry.disj.sep (by simp [Public.stack, Region.Contains]) d)
-      (by decide)).trans h.out
+  exact { h with
+    frame := h.frame.writeW (by simp) v d
+    sel := by frame_solve [h.sel, h.entry.disj, low_slot p, d]
+    out := by frame_solve [h.out, h.entry.disj, high_slot p, d] }
 
 /-- Accumulators contain zero until the matching row has been scanned. -/
 def held (p : Public) (o : S) (r c w : Nat) : BitVec w :=
@@ -157,16 +120,6 @@ theorem Prefix.extend {m : VG.Mem} (q : Prefix p o c m) (n : Nat) (hc : c + n < 
   · rw [Mem.extractLsb'_read _ _ hj, ptr_add]
   · simp
 
-theorem block {is : List Rind.X86_64.Instr} {tr : List Leak} {u : S} {Q : S → Prop}
-    (e : execBlock isa is s = some (u, tr)) (h : Q u) :
-    ∃ t, Exec isa (.block is) s tr t ∧ Q t := ⟨_, .block e, h⟩
-
-theorem low_slot (p : Public) : p.stack.Contains p.sp 8 := by
-  simp [Public.stack, Region.Contains]
-
-theorem high_slot (p : Public) : p.stack.Contains (p.sp + 8#64) 8 := by
-  simp [Public.stack, Region.Contains, Offset.add_sub_cancel_left]
-
 theorem shifts (h : Bounds p) :
     (p.sp + 16#64).toNat = p.sp.toNat + 16 ∧ (p.sp + 8#64).toNat = p.sp.toNat + 8 ∧
     p.sp + 16#64 - 8#64 = p.sp + 8#64 ∧ p.sp + 8#64 + 8#64 = p.sp + 16#64 := by
@@ -191,14 +144,8 @@ theorem enter_runs (p : Public) : Runs enter (fun o s => Entry p o ∧ s = o) (R
   have h2 : InRegions [⟨p.sp, 16⟩, p.dest] p.sp 8 := ⟨_, .head _, low_slot p⟩
   have e : (bv p.w - 18 == 0) = decide (p.w = 18) :=
     Offset.ofNat_sub_ofNat_beq (by have := h.width; omega) (by decide)
-  apply block
-  case e =>
-    simp [enter, execBlock, isa, Rind.X86_64.exec, Rind.X86_64.addrs, VG.X86_64.exec,
-      VG.X86_64.addrs, execAlu, readSrc, srcAddrs, moveSp, claimed, VG.X86_64.State.store64,
-      VG.X86_64.State.setReg, h.sp, h.wr, h.z, h.w, d, a, b, h1, h2, l, -BitVec.toNat_add, -BitVec.toNat_sub,
-      BitVec.add_sub_cancel,
-      show o.lo.toNat ≤ p.sp.toNat + 8 by omega]
-    <;> rfl
+  step_block [enter, h.sp, h.wr, h.z, h.w, d, a, b, h1, h2, l, -BitVec.toNat_add,
+    -BitVec.toNat_sub, BitVec.add_sub_cancel, show o.lo.toNat ≤ p.sp.toNat + 8 by omega]
   refine ⟨⟨h, rfl, rfl, h.table, h.h, h.w, h.rd, rfl, ?_, ?_, ?_⟩, ?_⟩
   · exact ((VG.Frame.refl [p.stack, p.dest] o.vg.mem).writeW (.head _) p.z
       (high_slot p)).writeW (.head _) _ (low_slot p)
@@ -233,17 +180,11 @@ theorem leave_runs (p : Public) : Runs leave (Done p) (Result p) := by
     ⟨⟨p.sp + 8#64, 8⟩, by simp, Region.contains_self _ _⟩
   have f := (release_frame (m := s.vg.mem) s.vg.unknowns (low_slot p)).trans
     (release_frame (fun i => s.vg.unknowns (i + 2)) (high_slot p))
-  apply block
-  case e =>
-    simp [leave, execBlock, isa, Rind.X86_64.exec, Rind.X86_64.addrs, VG.X86_64.exec,
-      VG.X86_64.addrs, moveSp, claimed, VG.X86_64.State.load64, VG.X86_64.State.setReg,
-      h.sp, h.wr, h.rd, d, a, b, -BitVec.toNat_add, Public.stack,
-      show ¬p.sp.toNat + 8 ≤ p.sp.toNat by omega,
-      show ¬p.sp.toNat + 16 ≤ p.sp.toNat + 8 by omega,
-      show p.sp.toNat + 16 - (p.sp.toNat + 8) = 8 by omega,
-      show p.sp.toNat + 8 < p.sp.toNat + 16 by omega, show InRegions [p.src, ⟨p.sp,16⟩, p.dest] p.sp 8 from h1,
-      show InRegions [p.src, ⟨p.sp+8#64,8⟩, p.dest] (p.sp+8#64) 8 from h2]
-    <;> rfl
+  step_block [leave, h.sp, h.wr, h.rd, d, a, b, -BitVec.toNat_add, Public.stack, show
+    ¬p.sp.toNat + 8 ≤ p.sp.toNat by omega, show ¬p.sp.toNat + 16 ≤ p.sp.toNat + 8 by omega, show
+    p.sp.toNat + 16 - (p.sp.toNat + 8) = 8 by omega, show p.sp.toNat + 8 < p.sp.toNat + 16 by
+    omega, show InRegions [p.src, ⟨p.sp,16⟩, p.dest] p.sp 8 from h1, show InRegions [p.src,
+    ⟨p.sp+8#64,8⟩, p.dest] (p.sp+8#64) 8 from h2]
   refine ⟨h.keep, h.entry.sp.symm, h.frame.trans (f.mono (rs' := [p.stack,p.dest]) (by simp)), ?_⟩
   intro i hi
   exact (f _ (by
@@ -263,7 +204,7 @@ theorem Core.load (h : Core p o s) {w : Nat} (hr : r < p.h) (hc : c + w / 8 ≤ 
     InRegions (s.vg.rd ++ s.vg.wr) (p.ptr r c) (w/8) ∧
       s.vg.mem.readW (p.ptr r c) w = o.vg.mem.readW (p.ptr r c) w := by
   have ok := src_ok h.entry.toBounds hr hc
-  exact ⟨⟨p.src, by simp [h.rd], ok⟩, h.frame.readW ok h.entry.sep hw⟩
+  exact ⟨⟨p.src, by simp [h.rd], ok⟩, rind.asm.MemDisjoint.readW ⟨_, ok, h.entry.sep⟩ h.frame hw⟩
 
 theorem Core.slots (h : Core p o s) :
     InRegions (s.vg.rd ++ s.vg.wr) p.sp 8 ∧ InRegions (s.vg.rd ++ s.vg.wr) (p.sp+8#64) 8 :=
@@ -307,8 +248,7 @@ theorem rows_runs (I : Nat → P) (p : Public) (body : Prog isa)
   refine ⟨[], fun o s h => ?_⟩
   obtain ⟨k, num⟩ := inv j o s h
   have hh := k.entry.height
-  apply block
-  · rfl
+  step_block
   refine ⟨flags j o s h _ _ _ _, ?_, ?_⟩ <;>
     simp [VG.X86_64.eval, arithFlags, VG.X86_64.State.setFlags, k.h, num, bv,
       Nat.mod_eq_of_lt hh, Nat.mod_eq_of_lt (show j < 2^64 by omega)]
@@ -343,16 +283,9 @@ theorem scalar_step (hj : n < p.w) (hr : r < p.h) :
     have acc := held_step (p := p) (o := o) (r := r) (c := 8*n) (w := 64)
     simp [hit] at acc
     rw [← acc] at hm
-    apply block
-    case e =>
-      simp [scalar, execBlock, isa, Rind.X86_64.exec, Rind.X86_64.addrs, VG.X86_64.exec,
-        VG.X86_64.addrs, execAlu, readSrc, srcAddrs, execCmov, VG.X86_64.eval,
-        VG.X86_64.State.setReg, VG.X86_64.State.ea, VG.X86_64.State.setFlags, arithFlags,
-        VG.X86_64.State.load64, VG.X86_64.State.store64, indexed, advance,
-        h.sp, h.num, h.ptr, h.col, h.w, h.toCore.slots.1, h.toCore.slots.2,
-        h.sel, h.out, ok, read, write, dst_eq, h.acc, he, hit, succ_ptr,
-        show p.z + bv n * 8#64 = p.dst (8*n) from dst_eq p n]
-      <;> rfl
+    step_block [scalar, VG.X86_64.State.ea, indexed, advance, h.sp, h.num, h.ptr, h.col, h.w, h.toCore.slots.1,
+      h.toCore.slots.2, h.sel, h.out, ok, read, write, dst_eq, h.acc, he, hit, succ_ptr, show p.z
+      + bv n * 8#64 = p.dst (8*n) from dst_eq p n]
     refine ⟨⟨hm.same rfl rfl rfl rfl rfl rfl rfl rfl, h.doneBytes.before _ (by omega),
       ?_, ?_⟩, h.col, (Mem.readW_writeW_self64 _ _ _).trans acc⟩
     all_goals first | rfl | exact succ_ptr _ _ _ | (rw [bv, BitVec.ofNat_add]; rfl)
@@ -382,20 +315,14 @@ theorem scalar_column (hj : n < p.w) :
     have first : ∃ t, Exec isa (.block [savedOut, .storeImm (indexed .rax) 0]) s
         [.addr (p.sp+8#64), .addr (p.dst (8*n))] t ∧ Column p n o t ∧
         t.vg.mem.readW (p.dst (8*n)) 64 = 0 := by
-      apply block
-      · simp [savedOut, indexed, execBlock, isa, Rind.X86_64.exec, Rind.X86_64.addrs,
-          VG.X86_64.exec, VG.X86_64.addrs, VG.X86_64.State.setReg, VG.X86_64.State.ea,
-          readSrc, srcAddrs, VG.X86_64.State.load64, VG.X86_64.State.store64, h.sp, h.col,
-          h.toCore.slots.2, h.out, dst_eq, write,
-          show p.z + bv n * 8#64 = p.dst (8*n) from dst_eq p n]
-        <;> rfl
+      step_block [savedOut, VG.X86_64.State.ea, indexed, h.sp, h.col, h.toCore.slots.2, h.out, dst_eq, write, show
+        p.z + bv n * 8#64 = p.dst (8*n) from dst_eq p n]
       exact ⟨⟨hm.same rfl rfl rfl rfl rfl rfl rfl rfl, h.doneBytes.before _ (by omega), h.col⟩,
         Mem.readW_writeW_self64 _ _ _⟩
     obtain ⟨t, e, ht, zero⟩ := first
     have second : ∃ u, Exec isa startRow t [] u ∧ ScalarInv p n 0 o u := by
-      apply block
-      · rfl
-      refine ⟨⟨ht.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, ht.doneBytes, ?_, ?_⟩, ht.col, ?_⟩
+      step_block
+      refine ⟨⟨by frame_solve [ht], ht.doneBytes, ?_, ?_⟩, ht.col, ?_⟩
       · simp [arithFlags, VG.X86_64.State.setReg, VG.X86_64.State.setFlags, bv]
       · simpa [arithFlags, VG.X86_64.State.setReg, VG.X86_64.State.setFlags,
           VG.X86_64.State.ea, indexed, ht.table, ht.col] using start_eq p n
@@ -403,14 +330,12 @@ theorem scalar_column (hj : n < p.w) :
     obtain ⟨u, f, hu⟩ := second
     exact ⟨_, .seq e f, hu⟩
   have loop := rows_runs (ScalarInv p n) p scalar (fun _ _ _ h => ⟨h.toCore, h.num⟩)
-    (fun _ _ _ h _ _ _ _ => ⟨⟨h.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl,
-      h.doneBytes, h.num, h.ptr⟩, h.col, h.acc⟩) (fun _ hr => scalar_step hj hr)
+    (fun _ _ _ h _ _ _ _ => by frame_solve [h]) (fun _ hr => scalar_step hj hr)
   have last : Runs (.block [.inc .r9]) (ScalarInv p n p.h) (Column p (n+1)) := by
     refine ⟨[], fun o s h => ?_⟩
     have := h.entry.width
-    apply block
-    · rfl
-    refine ⟨h.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, ?_, ?_⟩
+    step_block
+    refine ⟨by frame_solve [h], ?_, ?_⟩
     · rw [Nat.mul_succ]
       exact prefix_last h.doneBytes (by omega) h.acc
     · change s.vg.gpr .r9 + 1 = _
@@ -429,9 +354,8 @@ theorem tail_runs (hj : n ≤ p.w) : Runs tail (Column p n) (Done p) := by
       refine ⟨[], fun o s h => ?_⟩
       have := h.entry.width
       have eq : n+j < p.w ↔ j < p.w-n := by omega
-      apply block
-      · rfl
-      refine ⟨⟨h.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, h.doneBytes, h.col⟩, ?_, ?_⟩ <;>
+      step_block
+      refine ⟨by frame_solve [h], ?_, ?_⟩ <;>
         simp [VG.X86_64.eval, arithFlags, VG.X86_64.State.setFlags, h.col, h.w, bv,
           Nat.mod_eq_of_lt (show p.w < 2^64 by omega), Nat.mod_eq_of_lt (show n+j < 2^64 by omega), eq]
     · intro j hj'
@@ -572,10 +496,8 @@ theorem compare_run (hr : r < p.h) :
   have m : Both t .xmm6 (mask o r) := by
     simp [Both, t, g, VG.X86_64.State.setV, h.consts.1.1, h.consts.1.2, h.count.1, h.count.2,
       cmp_dup, eq, mask]
-  exact ⟨t, .block rfl,
-    ⟨h.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, h.doneBytes, h.col,
-      ⟨⟨h.consts.1.1,h.consts.1.2⟩, ⟨h.consts.2.1,h.consts.2.2⟩⟩⟩,
-    h.num, h.ptr, ⟨h.count.1,h.count.2⟩, m, h.acc.a, h.acc.b, h.acc.c, h.acc.d, h.acc.e⟩
+  exact ⟨t, .block rfl, by frame_solve [h.toGroup], h.num, h.ptr, h.count, m,
+    h.acc.a, h.acc.b, h.acc.c, h.acc.d, h.acc.e⟩
 
 def chunkReg : Fin 4 → XReg
   | ⟨0,_⟩ => .xmm0
@@ -593,27 +515,19 @@ theorem chunk_run (hr : r < p.h) (hj : n + length wide ≤ p.w)
   match k with
   | ⟨0, _⟩ =>
     exact ⟨_, mix_run h.toCore hr h.ptr .xmm0 (by decide) 0 bound,
-      ⟨h.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, h.doneBytes, h.col,
-        ⟨⟨h.consts.1.1,h.consts.1.2⟩, ⟨h.consts.2.1,h.consts.2.2⟩⟩⟩,
-      h.num, h.ptr, ⟨h.count.1,h.count.2⟩, ⟨h.bits.1,h.bits.2⟩,
+      by frame_solve [h.toGroup], h.num, h.ptr, h.count, h.bits,
       mix_hit (x := .xmm0) (p := p) (c := 8*n+0) h.bits h.a, h.b, h.c, h.d, h.e⟩
   | ⟨1, _⟩ =>
     exact ⟨_, mix_run h.toCore hr h.ptr .xmm1 (by decide) 32 bound,
-      ⟨h.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, h.doneBytes, h.col,
-        ⟨⟨h.consts.1.1,h.consts.1.2⟩, ⟨h.consts.2.1,h.consts.2.2⟩⟩⟩,
-      h.num, h.ptr, ⟨h.count.1,h.count.2⟩, ⟨h.bits.1,h.bits.2⟩,
+      by frame_solve [h.toGroup], h.num, h.ptr, h.count, h.bits,
       h.a, mix_hit (x := .xmm1) (p := p) (c := 8*n+32) h.bits h.b, h.c, h.d, h.e⟩
   | ⟨2, _⟩ =>
     exact ⟨_, mix_run h.toCore hr h.ptr .xmm2 (by decide) 64 bound,
-      ⟨h.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, h.doneBytes, h.col,
-        ⟨⟨h.consts.1.1,h.consts.1.2⟩, ⟨h.consts.2.1,h.consts.2.2⟩⟩⟩,
-      h.num, h.ptr, ⟨h.count.1,h.count.2⟩, ⟨h.bits.1,h.bits.2⟩,
+      by frame_solve [h.toGroup], h.num, h.ptr, h.count, h.bits,
       h.a, h.b, mix_hit (x := .xmm2) (p := p) (c := 8*n+64) h.bits h.c, h.d, h.e⟩
   | ⟨3, _⟩ =>
     exact ⟨_, mix_run h.toCore hr h.ptr .xmm3 (by decide) 96 bound,
-      ⟨h.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, h.doneBytes, h.col,
-        ⟨⟨h.consts.1.1,h.consts.1.2⟩, ⟨h.consts.2.1,h.consts.2.2⟩⟩⟩,
-      h.num, h.ptr, ⟨h.count.1,h.count.2⟩, ⟨h.bits.1,h.bits.2⟩,
+      by frame_solve [h.toGroup], h.num, h.ptr, h.count, h.bits,
       h.a, h.b, h.c, mix_hit (x := .xmm3) (p := p) (c := 8*n+96) h.bits h.d, h.e⟩
 
 theorem finish_row (hr : r < p.h) (hj : n + length wide ≤ p.w) :
@@ -626,11 +540,8 @@ theorem finish_row (hr : r < p.h) (hj : n + length wide ≤ p.w) :
       ∃ v, Exec isa (.block [advance, .inc .r10, .vg (.vop (.vbin .vpaddq .l256 .xmm5 .xmm5 .xmm8))])
         u [] v ∧ VecInv p wide n (r+1) o v := by
     intro u hu hn hp hc hv
-    apply block
-    · rfl
-    refine ⟨⟨hu.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, hu.doneBytes, hu.col,
-      ⟨⟨hu.consts.1.1, hu.consts.1.2⟩, ⟨hu.consts.2.1, hu.consts.2.2⟩⟩⟩, ?_, ?_, ?_,
-      ⟨hv.a, hv.b, hv.c, hv.d, hv.e⟩⟩
+    step_block
+    refine ⟨by frame_solve [hu], ?_, ?_, ?_, by frame_solve [hv]⟩
     · change u.vg.gpr .r10 + 1 = _
       rw [hn, bv, BitVec.ofNat_add]; rfl
     · change u.vg.gpr .r11 + u.vg.gpr .rcx * 8 + 0#64 = _
@@ -643,9 +554,7 @@ theorem finish_row (hr : r < p.h) (hj : n + length wide ≤ p.w) :
     exact ⟨_, .seq (show Exec isa (.block []) s [] s from .block rfl) eu, hu⟩
   · have ee := mix2_run h.toCore hr h.ptr (by change n + 18 ≤ _ at hj; omega)
     obtain ⟨u, eu, hu⟩ := endStep (mix2 s (o.vg.mem.readW (p.ptr r (8*n+128)) 128))
-      ⟨h.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, h.doneBytes, h.col,
-        ⟨⟨h.consts.1.1, h.consts.1.2⟩, ⟨h.consts.2.1, h.consts.2.2⟩⟩⟩
-      h.num h.ptr ⟨h.count.1, h.count.2⟩
+      (by frame_solve [h.toGroup]) h.num h.ptr h.count
       ⟨h.a,h.b,h.c,h.d,fun _ => mix2_hit h.bits (p := p) (c := 8*n+128) (h.e rfl)⟩
     exact ⟨_, .seq ee eu, hu⟩
 
@@ -682,10 +591,7 @@ theorem write_vec (hj : wide = true → j = 0) (d : Nat) (hd : 8*j+d+32 ≤ 8*p.
   have v := get o s h.acc
   have hm := k.store (held p o p.h (8*j+d) 256) hd
   have := k.entry.width
-  apply block
-  · simp only [execBlock, isa, Rind.X86_64.exec, VG.X86_64.exec, VG.X86_64.State.store256,
-      e, v, k.write hd, ↓reduceIte, Option.map_some, Rind.X86_64.addrs, VG.X86_64.addrs]
-    <;> rfl
+  step_block [e, v, k.write hd]
   refine ⟨⟨hm, ?_, h.group.col, h.group.consts⟩, ⟨h.acc.a, h.acc.b, h.acc.c, h.acc.d, h.acc.e⟩,
     h.base, ?_⟩
   · intro i hi
@@ -696,14 +602,8 @@ theorem write_vec (hj : wide = true → j = 0) (d : Nat) (hd : 8*j+d+32 ≤ 8*p.
 theorem save_base (p : Public) (wide : Bool) (j : Nat) :
     Runs (.block [savedOut]) (VecInv p wide j p.h) (Writing p wide j 0) := by
   refine ⟨[.addr (p.sp+8#64)], fun o s h => ?_⟩
-  apply block
-  · simp [execBlock, isa, savedOut, Rind.X86_64.exec, Rind.X86_64.addrs, VG.X86_64.exec,
-      VG.X86_64.addrs, readSrc, srcAddrs, VG.X86_64.State.load64, VG.X86_64.State.ea,
-      h.sp, h.toCore.slots.2, h.out]
-    <;> rfl
-  exact ⟨⟨h.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, h.doneBytes, h.col,
-    ⟨⟨h.consts.1.1, h.consts.1.2⟩, ⟨h.consts.2.1, h.consts.2.2⟩⟩⟩,
-    ⟨h.acc.a, h.acc.b, h.acc.c, h.acc.d, h.acc.e⟩, rfl, h.doneBytes⟩
+  step_block [savedOut, VG.X86_64.State.ea, h.sp, h.toCore.slots.2, h.out]
+  frame_solve [h]
 
 theorem store_runs (hj : wide = true → j = 0) (hw : j + length wide ≤ p.w) :
     Runs (stores wide) (VecInv p wide j p.h) (Group p wide (j+length wide)) := by
@@ -715,10 +615,8 @@ theorem store_runs (hj : wide = true → j = 0) (hw : j + length wide ≤ p.w) :
   apply (write_vec hj 96 (by omega) .xmm3 (fun _ _ h => h.d)).seq
   cases wide
   · refine ⟨[], fun o s h => ?_⟩
-    apply block
-    · rfl
-    refine ⟨h.group.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, ?_, fun _ => ?_,
-      ⟨⟨h.group.consts.1.1, h.group.consts.1.2⟩, ⟨h.group.consts.2.1, h.group.consts.2.2⟩⟩⟩
+    step_block
+    refine ⟨by frame_solve [h.group.toCore], ?_, fun _ => ?_, by frame_solve [h.group.consts]⟩
     · rw [Nat.mul_add]; exact h.doneBytes
     · change s.vg.gpr .r9 + 16 = _
       rw [h.group.col rfl, bv, BitVec.ofNat_add]; rfl
@@ -730,12 +628,9 @@ theorem store_runs (hj : wide = true → j = 0) (hw : j + length wide ≤ p.w) :
     change j+18 ≤ p.w at hw
     have hd : 8*j+128+16 ≤ 8*p.w := by omega
     have := k.entry.width
-    apply block
-    · simp only [execBlock, isa, Rind.X86_64.exec, VG.X86_64.exec, VG.X86_64.State.store128,
-        e, v, k.write hd, ↓reduceIte, Option.map_some, Rind.X86_64.addrs, VG.X86_64.addrs]
-      <;> rfl
-    refine ⟨k.store (held p o p.h (8*j+128) 128) hd, ?_, by simp, ⟨⟨h.group.consts.1.1, h.group.consts.1.2⟩,
-      ⟨h.group.consts.2.1, h.group.consts.2.2⟩⟩⟩
+    step_block [e, v, k.write hd]
+    refine ⟨k.store (held p o p.h (8*j+128) 128) hd, ?_, by simp,
+      by frame_solve [h.group.consts]⟩
     rw [Nat.mul_add]
     exact h.doneBytes.extend 16 (by omega)
 
@@ -744,28 +639,13 @@ theorem vectors_run (hj : wide = true → j = 0) (hw : j + length wide ≤ p.w) 
   apply Runs.seq _ (store_runs hj hw)
   refine rows_runs (VecInv p wide j) p _ (fun _ _ _ h => ⟨h.toCore, h.num⟩) ?_ (fun _ => vector_step hw)
   intro _ o s h a b c d
-  exact ⟨⟨h.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, h.doneBytes, h.col,
-    ⟨⟨h.consts.1.1, h.consts.1.2⟩, ⟨h.consts.2.1, h.consts.2.2⟩⟩⟩,
-    h.num, h.ptr, ⟨h.count.1,h.count.2⟩, ⟨h.acc.a,h.acc.b,h.acc.c,h.acc.d,h.acc.e⟩⟩
-
-theorem reassoc {a b c : Prog isa} (h : Runs (.seq (.seq a b) c) A B) :
-    Runs (.seq a (.seq b c)) A B := by
-  obtain ⟨tr, go⟩ := h
-  refine ⟨tr, fun o s hs => ?_⟩
-  obtain ⟨u, e, hu⟩ := go o s hs
-  cases e with
-  | seq f g => cases f with
-    | seq f₁ f₂ => exact ⟨_, by rw [List.append_assoc]; exact .seq f₁ (.seq f₂ g), hu⟩
+  frame_solve [h]
 
 theorem setup_run (h : Core p o s) : ∃ u, Exec isa setup s [.addr p.sp] u ∧ Core p o u ∧
     Consts o u ∧ u.vg.mem = s.vg.mem ∧ u.vg.xmm .xmm9 = s.vg.xmm .xmm9 ∧
     ∀ x : XReg, x ≠ .xmm4 → x ≠ .xmm8 → u.vg.ymm x = s.vg.ymm x := by
-  apply block
-  · simp [setup, execBlock, isa, Rind.X86_64.exec, Rind.X86_64.addrs, VG.X86_64.exec,
-      VG.X86_64.addrs, readSrc, srcAddrs, VG.X86_64.State.ea, VG.X86_64.State.load64,
-      VG.X86_64.State.setReg, VOp.exec, VG.X86_64.State.setV, h.sp, h.slots.1, h.sel]
-    <;> rfl
-  refine ⟨h.same rfl rfl rfl rfl rfl rfl rfl rfl, ?_, rfl, rfl, ?_⟩
+  step_block [setup, VG.X86_64.State.ea, h.sp, h.slots.1, h.sel]
+  refine ⟨by frame_solve [h], ?_, rfl, rfl, ?_⟩
   · simp [Consts, Both, VG.X86_64.State.setV, qword, dup]
     exact congrArg (fun x : Addr => x ++ x) (BitVec.extractLsb'_append_eq_right (a := 0#64))
   · intro x x4 x8
@@ -774,8 +654,8 @@ theorem setup_run (h : Core p o s) : ∃ u, Exec isa setup s [.addr p.sp] u ∧ 
 theorem zero_run (s : S) (wide : Bool) : ∃ t, Exec isa (zeros wide) s [] t ∧
     t.vg.gpr = s.vg.gpr ∧ t.vg.mem = s.vg.mem ∧ t.vg.rd = s.vg.rd ∧ t.vg.wr = s.vg.wr ∧
     (∀ o, Consts o s → Consts o t) ∧ ∀ p j o, Vectors p wide j 0 o t := by
-  cases wide <;> apply block
-  all_goals first | rfl | refine ⟨rfl, rfl, rfl, rfl, fun _ h => ⟨⟨h.1.1,h.1.2⟩, ⟨h.2.1,h.2.2⟩⟩, ?_⟩
+  cases wide <;> step_block
+  all_goals refine ⟨rfl, rfl, rfl, rfl, fun _ h => ⟨⟨h.1.1,h.1.2⟩, ⟨h.2.1,h.2.2⟩⟩, ?_⟩
   all_goals
     intro p j o
     constructor <;> simp [VG.X86_64.State.ymm, VG.X86_64.State.setV, VOp.exec,
@@ -793,17 +673,13 @@ theorem begin_run (hj : wide = true → j = 0) :
   refine ⟨[], ?_⟩
   rintro o s ⟨h, v⟩
   have f : ∃ t, Exec isa counter s [] t ∧ Prepared p wide j o t ∧ Both t .xmm5 (dup 0) := by
-    apply block
-    · rfl
-    refine ⟨⟨⟨h.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, h.doneBytes, h.col,
-      ⟨⟨h.consts.1.1,h.consts.1.2⟩,⟨h.consts.2.1,h.consts.2.2⟩⟩⟩, ⟨v.a,v.b,v.c,v.d,v.e⟩⟩, ?_⟩
+    step_block
+    refine ⟨⟨by frame_solve [h], by frame_solve [v]⟩, ?_⟩
     simp [Both, VOp.exec, VG.X86_64.State.setV, VG.X86_64.State.setReg, dup, qword]
   obtain ⟨t, et, ⟨ht, vt⟩, ct⟩ := f
   have g : ∃ u, Exec isa (beginRows wide) t [] u ∧ VecInv p wide j 0 o u := by
-    cases wide <;> apply block
-    all_goals first | rfl | refine ⟨⟨ht.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, ht.doneBytes,
-      ht.col, ⟨⟨ht.consts.1.1,ht.consts.1.2⟩,⟨ht.consts.2.1,ht.consts.2.2⟩⟩⟩, ?_, ?_,
-      ⟨ct.1,ct.2⟩, ⟨vt.a,vt.b,vt.c,vt.d,vt.e⟩⟩
+    cases wide <;> step_block
+    all_goals refine ⟨by frame_solve [ht], ?_, ?_, ct, by frame_solve [vt]⟩
     all_goals simp [arithFlags, VG.X86_64.State.setReg, VG.X86_64.State.setFlags,
       VG.X86_64.State.ea, indexed, ht.table, bv]
     · rw [ht.col rfl]; exact start_eq p j
@@ -821,7 +697,7 @@ theorem clear_group (p : Public) (j : Nat) :
 
 theorem block_run (h : j+16 ≤ p.w) :
     Runs block16 (Group p false j) (Group p false (j+16)) :=
-  (clear_group p j).seq (reassoc ((begin_run (by simp : false = true → j = 0)).seq
+  (clear_group p j).seq (Runs.assoc ((begin_run (by simp : false = true → j = 0)).seq
     (vectors_run (by simp) h)))
 
 theorem wide_run (hw : p.w = 18) : Runs width18 (Core p) (Done p) := by
@@ -836,7 +712,7 @@ theorem wide_run (hw : p.w = 18) : Runs width18 (Core p) (Done p) := by
     exact ⟨(same _ (by decide) (by decide)).trans v.a, (same _ (by decide) (by decide)).trans v.b,
       (same _ (by decide) (by decide)).trans v.c, (same _ (by decide) (by decide)).trans v.d,
       fun _ => x9.trans (v.e rfl)⟩
-  have go := reassoc (init.seq (reassoc ((begin_run (wide := true) (j := 0) (by simp)).seq
+  have go := Runs.assoc (init.seq (Runs.assoc ((begin_run (wide := true) (j := 0) (by simp)).seq
     (vectors_run (by simp) (by rw [hw]; decide)))))
   exact go.post fun _ _ h => ⟨h.toCore, by rw [hw]; exact h.doneBytes⟩
 
@@ -851,10 +727,8 @@ theorem blocks_run (p : Public) : Runs blocks (Group p false 0) (Group p false (
         simp [BitVec.le_def, bv, Nat.mod_eq_of_lt (show p.w < 2^64 by omega),
           Nat.mod_eq_of_lt (show 16*j < 2^64 by omega), l]
     have lt : p.w - 16*j < 16 ↔ ¬j < p.w/16 := by omega
-    apply block
-    · rfl
-    refine ⟨⟨h.toCore.same rfl rfl rfl rfl rfl rfl rfl rfl, h.doneBytes, h.col,
-      ⟨⟨h.consts.1.1,h.consts.1.2⟩,⟨h.consts.2.1,h.consts.2.2⟩⟩⟩, ?_, ?_⟩ <;>
+    step_block
+    refine ⟨by frame_solve [h], ?_, ?_⟩ <;>
       simp [VG.X86_64.eval, arithFlags, VG.X86_64.State.setFlags, VG.X86_64.State.setReg,
         h.w, h.col rfl, e, lt] <;> apply Bool.eq_iff_iff.mpr <;> simp
   · intro j hj
@@ -865,44 +739,27 @@ theorem generic_run (p : Public) : Runs generic (Core p) (Done p) := by
     refine ⟨[.addr p.sp], fun o s h => ?_⟩
     obtain ⟨t, e, ht, k, -⟩ := setup_run h
     have first : ∃ u, Exec isa (.block [.vg (.alu .xor .r9 (.reg .r9))]) t [] u ∧ Group p false 0 o u := by
-      apply block
-      · rfl
-      refine ⟨ht.same rfl rfl rfl rfl rfl rfl rfl rfl, by intro i hi; omega, fun _ => ?_,
-        ⟨⟨k.1.1,k.1.2⟩,⟨k.2.1,k.2.2⟩⟩⟩
+      step_block
+      refine ⟨by frame_solve [ht], by intro i hi; omega, fun _ => ?_, by frame_solve [k]⟩
       change t.vg.gpr .r9 ^^^ t.vg.gpr .r9 = _
       simp [bv]
     obtain ⟨u, f, hu⟩ := first
     exact ⟨_, .seq e f, hu⟩
-  exact ((reassoc (init.seq (blocks_run p))).post (C := Column p (16*(p.w/16)))
+  exact ((Runs.assoc (init.seq (blocks_run p))).post (C := Column p (16*(p.w/16)))
     (fun _ _ h => ⟨h.toCore,h.doneBytes,h.col rfl⟩)).seq (tail_runs (by omega))
 
 theorem run (p : Public) : Runs prog (fun o s => Entry p o ∧ s = o) (Result p) := by
   apply (enter_runs p).seq
   apply Runs.seq _ (leave_runs p)
+  refine .ite (decide (p.w = 18)) (fun _ _ h => h.2) ?_
   by_cases hw : p.w = 18
-  · obtain ⟨tr, go⟩ := wide_run hw
-    refine ⟨.branch true :: tr, ?_⟩
-    rintro o s ⟨h, e⟩
-    obtain ⟨u, eu, hu⟩ := go o s h
-    simp [hw] at e
-    exact ⟨_, .iteT e eu, hu⟩
-  · obtain ⟨tr, go⟩ := generic_run p
-    refine ⟨.branch false :: tr, ?_⟩
-    rintro o s ⟨h, e⟩
-    obtain ⟨u, eu, hu⟩ := go o s h
-    simp [hw] at e
-    exact ⟨_, .iteF e eu, hu⟩
+  · simpa [hw] using (wide_run hw).conseq (fun _ _ h => h.1) (fun _ _ h => h)
+  · simpa [hw] using (generic_run p).conseq (fun _ _ h => h.1) (fun _ _ h => h)
 
-theorem correct (h : Entry p o) : ∃ tr u, Exec isa prog o tr u ∧ Result p o u := by
-  obtain ⟨tr, go⟩ := run p
-  exact ⟨tr, go o o ⟨h,rfl⟩⟩
+theorem correct (h : Entry p o) : ∃ tr u, Exec isa prog o tr u ∧ Result p o u := (run p).correct h
 
 theorem constantTime : ConstantTime isa (fun s => ∃ p, Entry p s)
-    (fun s t => ∃ p, Entry p s ∧ Entry p t) prog := by
-  rintro s t _ _ _ _ _ _ ⟨p, hs, ht⟩ es et
-  obtain ⟨tr, go⟩ := run p
-  obtain ⟨_, fs, _⟩ := go s s ⟨hs,rfl⟩
-  obtain ⟨_, ft, _⟩ := go t t ⟨ht,rfl⟩
-  exact (rind.asm.exec_det es fs).1.trans (rind.asm.exec_det et ft).1.symm
+    (fun s t => ∃ p, Entry p s ∧ Entry p t) prog :=
+  rind.asm.Runs.constantTime run
 
 end Rind.X86_64.CopyRow
