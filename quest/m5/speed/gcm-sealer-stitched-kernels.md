@@ -14,7 +14,7 @@ Implementation steps:
 
 1. **Add a single stitched whole-block method on `low::AesGcm`:**
    - Add `pub(crate) fn encrypt_and_ghash_blocks(&self, nonce: &[u8; 12], counter: u32, xi: &mut [u8; 16], blocks: &mut [[u8; 16]])` on `AesGcm` across all backends.
-   - **x86_64 (`rind/src/low/x86_64/aes_gcm.rs`, `aes_gcm_vaes.rs`):** when the key holds `GhashTable::Avx512` (respecting `zen5` width choice) or `GhashTable::VaesAvx2` and `blocks` meets the VAES crossover threshold, call the existing proven `update_enc_avx512` / `update_enc_avx2` directly on the whole `blocks` slice (passing `State([counter_block(nonce, counter), *xi])`, updating `*xi = state.0[1]`, and skipping `CHUNK_BLOCKS` 4 KiB L1 chunking because CTR and GHASH are fused in registers). Verify total message/slice length bounds match [vaes-update-length-bound](/quest/m1/foundations/vaes-update-length-bound.md) (`bulk.length < 2^63`, already guaranteed by `GcmSealer`'s `2^36 - 32` plaintext limit). Fall back to the existing `CHUNK_BLOCKS` chunked `ctr + ghash` loop for non-VAES tiers (`by8`, `composed`) and short updates below crossover.
+   - **x86_64 (`rind/src/low/x86_64/aes_gcm.rs`, `aes_gcm_vaes.rs`):** when the key holds `GhashTable::Avx512` (respecting `zen5` width choice) or `GhashTable::VaesAvx2` and `blocks` meets the VAES crossover threshold, call the existing proven `update_enc_avx512` / `update_enc_avx2` directly on the whole `blocks` slice (passing `State([counter_block(nonce, counter), *xi])`, updating `*xi = state.0[1]`, and skipping `CHUNK_BLOCKS` 4 KiB L1 chunking because CTR and GHASH are fused in registers). Verify total message/slice length bounds match `proofs/Rind/X86_64/VaesUpdate.lean`'s axioms (`bulk.length < 2^63`, already guaranteed by `GcmSealer`'s `2^36 - 32` plaintext limit). Fall back to the existing `CHUNK_BLOCKS` chunked `ctr + ghash` loop for non-VAES tiers (`by8`, `composed`) and short updates below crossover.
    - **AArch64 (`rind/src/low/aarch64/aes_gcm.rs`):** when the key holds `HwKey` + `PmullTable` (and `eight_way` for AES-192), call the existing proven `stitched::<true>(hw_key, table, xi, &mut ctr_block, blocks)` directly over the whole `blocks` slice (preserving the `in_low_half` check for `_alt` kernels); fall back to chunked `ctr + ghash` on NEON/no-crypto tiers.
    - **ARMv7 and portable (`low/arm/`, `low/portable/`):** keep the existing chunked `ctr + ghash` implementation behind `encrypt_and_ghash_blocks`.
 2. **Update `mid/gcm_sealer.rs` and Lean proofs:**
@@ -30,7 +30,6 @@ Implementation steps:
 
 ## Related
 
-- [Tighten VaesUpdate.lean axiom length bounds to match proved theorems](/quest/m1/foundations/vaes-update-length-bound.md) - aligns VAES update slice length bounds (`< 2^63`)
 - [Replace x86_64 Rust AES, AES-GCM, and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) - touches x86_64 AES-GCM wrappers and proofs
 - [Publish the incremental AES-GCM proofs on armv7 and portable](/quest/m3/verified/gcm-sealer.md) - publishes armv7/portable sealer proof marks
 - [rind-rustls supports rustls 0.24](/quest/m4/rind-rustls-0.24.md) - owns out-of-place TLS record sealing once `rustls` 0.24 ships
