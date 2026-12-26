@@ -215,15 +215,11 @@ pub(crate) mod vg_mlkem16_sample8_start_avx512;
 #[rustfmt::skip]
 pub(crate) mod vg_mlkem16_sample8_step_avx512;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem16_sample_g_avx2;
-#[rustfmt::skip]
 pub(crate) mod vg_mlkem16_sample_hash2_avx512;
 #[rustfmt::skip]
 pub(crate) mod vg_mlkem16_sample_hash_avx2;
 #[rustfmt::skip]
 pub(crate) mod vg_mlkem16_sample_hash_avx512;
-#[rustfmt::skip]
-pub(crate) mod vg_mlkem16_sample_prf_avx2;
 #[rustfmt::skip]
 pub(crate) mod vg_mlkem16_sample_prf_avx512;
 #[rustfmt::skip]
@@ -257,17 +253,7 @@ pub(crate) mod vg_mlkem768_encaps_body_avx2;
 #[rustfmt::skip]
 pub(crate) mod vg_mlkem768_encaps_body_avx512;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_h;
-#[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_h_avx;
-#[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_h_avx2;
-#[rustfmt::skip]
 pub(crate) mod vg_mlkem768_encaps_h_avx512;
-#[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_h_body;
-#[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_h_body_avx2;
 #[rustfmt::skip]
 pub(crate) mod vg_mlkem768_encaps_h_body_avx512;
 #[rustfmt::skip]

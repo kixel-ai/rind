@@ -21,8 +21,6 @@ def hex (s : String) : List Byte :=
     | _ => []
   go s.toList
 
-def hmacSha256 := hmac sha256.hash 64
-
 /-- A.1.1's `suite_id`: KEM 0x0020, KDF 0x0001, AEAD 0x0001. -/
 def suiteId : List Byte := hpkeSuiteId 0x20 1 1
 
@@ -40,8 +38,11 @@ def enc : List Byte := hex "37fda3567bdbd628e88668c3c8d7e97d1d1253b6d4ea6d44c150
 def pkRm : List Byte := hex "3948cfe0ad1ddb695d780e59077195da6c56506b027329794ab02bca80815c4d"
 
 #guard extractAndExpand hmacSha256 32 0x20 dh (enc ++ pkRm) == sharedSecret
+#guard Dhkem256.x25519.extractAndExpand dh (enc ++ pkRm) == sharedSecret
 #guard kemSuiteId 0x20 == hex "4b454d0020"
+#guard Dhkem256.x25519.suiteId == hex "4b454d0020"
 #guard suiteId == hex "48504b45002000010001"
+#guard Dhkem256.x25519.scheduleSuiteId .hkdfSha256 .aes128Gcm == suiteId
 #guard keyScheduleContext hmacSha256 suiteId info ==
   hex ("00725611c9d98c07c03f60095cd32d400d8347d45ed67097bbad50fc56da742d07" ++
     "cb6cffde367bb0565ba28bb02c90744a20f5ef37f30523526106f637abb05449")
@@ -56,5 +57,12 @@ def pkRm : List Byte := hex "3948cfe0ad1ddb695d780e59077195da6c56506b027329794ab
   hex "3853fe2b4035195a573ffc53856e77058e15d9ea064de3e59f4961d0095250ee"
 #guard secretExport hmacSha256 32 suiteId exporterSecret (hex "00") 32 ==
   hex "2e8f0b54673c7029649d4eb9d5e33bf1872cf76d623ff164ac185da9e88c21a5"
+
+/-! DeriveKeyPair, on A.1.1's and A.3.1's `ikmE` and `skEm`. -/
+
+#guard Dhkem256.x25519.deriveScalar (hex "7268600d403fce431561aef583ee1613527cff655c1343f29812e66706df3234") ==
+  some (hex "52c4a758a802cd8b936eceea314432798d5baf2d7e9235dc084ab1b9cfa2f736")
+#guard Dhkem256.p256.deriveScalar (hex "4270e54ffd08d79d5928020af4686d8f6b7d35dbe470265f1f5aa22816ce860e") ==
+  some (hex "4995788ef4b9d6132b249ce59a77281493eb39af373d236a1fe415cb0c2d7beb")
 
 end rind.spec.hpke.test

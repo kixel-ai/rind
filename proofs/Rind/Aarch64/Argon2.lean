@@ -57,12 +57,10 @@ local instance backend : Backend .aarch64 where
     let k ← argon2.Argon2Kernel.new
     ok (kernel k)
   compare16 := rind.aarch64.low.aarch64.cpu.ct_compare_16
-  compareBytes := rind.aarch64.low.aarch64.cpu.ct_compare_bytes
   width := .narrow
 
 local instance comparisons : Comparisons .aarch64 where
   fixed := rind.aarch64.ct_compare_16_spec
-  bytes := rind.aarch64.ct_compare_bytes_spec
 
 theorem dispatch_spec : Dispatch := by
   obtain ⟨k, hk⟩ : ∃ k, argon2.Argon2Kernel.new = ok k := by

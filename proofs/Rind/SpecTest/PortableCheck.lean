@@ -136,11 +136,10 @@ deriving instance Repr for high.asn1.Error
 deriving instance Repr for error.KeyFormatError
 deriving instance Repr for error.Error
 
-/-- The portable backend's kernel and compares. Its wipe writes bytes. -/
+/-- The portable backend's kernel and 16-byte compare. Its wipe writes bytes. -/
 instance : Backend .x86_64 where
   new := ok Rind.Argon2.portableKernel
   compare16 := rind.portable.low.portable.cpu.ct_compare_16
-  compareBytes := rind.portable.low.portable.cpu.ct_compare_bytes
   width := .narrow
 
 /-- Argon2id into `out`, then checked against `tag`. -/

@@ -492,7 +492,7 @@ UNSAFE = [
     ),
     (
         "rind/src/low/portable/",
-        "volatile writes and reads for the wipe and the constant-time compare",
+        "volatile writes for the wipe",
         "the same",
     ),
     (

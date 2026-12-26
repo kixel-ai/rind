@@ -189,8 +189,9 @@ These suites run wherever the [tier table](#tiers) runs the tests, including
 the forced portable backend. The nightly `build.yml` runs the million-case
 accumulation once per distinct ML-KEM-768 path in native release builds and
 through `just portable`. Every CPU mask checks dispatch and the 10,000-case
-digest. The tier loop reruns the TLS and DTLS adapters on the AES-denied mask
-to exercise their ChaCha20-Poly1305 preference. `just armv7` and
+digest. The tier loop reruns the TLS and DTLS adapters on the AES-denied mask,
+where the DTLS ones prefer ChaCha20-Poly1305 and rind-rustls keeps rustls's
+order. `just armv7` and
 `x86-cpu.yml`'s SDE models use the default 10,000 cases in release builds.
 
 ## Undefined behavior
@@ -639,7 +640,7 @@ secret names a zeroing test, or says why it has none.
   s2n-bignum's _SAFE theorems, for the routines
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one, and for the
   AVX-IFMA ladder VG's leakage contract, which rind's Lean proof carries to the re-encoded
-  exchange (proofs/docs/assembly-x86_64.md, "The AVX-IFMA re-encoding"); BINSEC:
+  exchange ([the AVX-IFMA re-encoding](proofs/docs/vg.md#the-avx-ifma-re-encoding)); BINSEC:
   `test::binsec::ct_binsec_x25519`; qemu on loongarch64: `test::qemu::ct_qemu_x25519`
 - **Zeroing** `zeroing::ecdh`
 
@@ -1477,8 +1478,8 @@ every target unless `-f targets='keys verify'` names the ones to. `alert.yml`
 reports failed runs to T3 (`alerts.kixel.quest`) when `ALERT_TOKEN` is set and
 falls back to Discord if the token is unset or delivery fails. Timeouts also
 trigger alerts, even when GitHub marks the run cancelled. A nightly or weekly
-run alerts once per failed suite, and not at all when a batch with nothing to do
-cancels itself.
+run alerts once however many suites fail, and not at all when a batch with
+nothing to do cancels itself.
 
 ### Hosted baseline for the second public-async rollout
 
