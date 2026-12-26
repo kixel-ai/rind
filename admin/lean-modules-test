@@ -436,6 +436,75 @@ eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)" """
     """], cwd=root, env={**env, "XDG_CACHE_HOME": str(root / "cache")}, capture_output=True, text=True)
     assert scoped.returncode == 73 and listing.read_text() == "pending", scoped
 
+    check = [sys.executable, "admin/lean-modules"]
+    budget = "admin/lean-heartbeats-allowlist"
+    old_proof = "proofs/Rind/HeartbeatOld.lean"
+    new_proof = "proofs/HeartbeatNew.lean"
+    write(root / old_proof, "module\nset_option maxHeartbeats 2_000_000\n")
+    write(root / budget, f"{old_proof} 2000000\n")
+    git("add", old_proof, budget)
+    git("commit", "-qm", "heartbeat fixtures")
+
+    def heartbeat(*args, error=None):
+        result = subprocess.run([*check, *args], cwd=root, capture_output=True, text=True)
+        if error is None:
+            assert result.returncode == 0 and not result.stderr, result
+        else:
+            assert result.returncode == 1 and error in result.stderr, result
+
+    write(root / new_proof, "set_option maxHeartbeats 2000000 in\n")
+    heartbeat()  # Untracked files are outside the budget check.
+    git("add", new_proof)
+    heartbeat(error=f"{new_proof}:1: maxHeartbeats 2000000")
+    write(root / new_proof, "set_option maxHeartbeats 0 in\n")
+    heartbeat(error=f"{new_proof}:1: maxHeartbeats 0")
+    write(root / new_proof, '''/- set_option maxHeartbeats 2000000
+/- set_option maxHeartbeats 0 -/
+-/
+-- set_option maxHeartbeats 0
+def text := "set_option maxHeartbeats 0"
+set_option /- comment -/ maxHeartbeats 1_000_000 in
+''')
+    heartbeat()
+
+    write(root / old_proof, "module\n/- comment\non two lines -/\nset_option maxHeartbeats 3000000\n")
+    heartbeat(error=f"{old_proof}:4: maxHeartbeats 3000000")
+    write(root / budget, f"{old_proof} 3000000\n")
+    heartbeat("--changed", "HEAD", *families, error="lower the ceiling to 2000000")
+    write(root / new_proof, "set_option maxHeartbeats 2000000\n")
+    write(root / old_proof, "module\nset_option maxHeartbeats 2000000\n")
+    write(root / budget, f"{new_proof} 2000000\n{old_proof} 2000000\n")
+    heartbeat("--changed", "HEAD", *families, error="remove the new entry")
+
+    # An entry the base holds for an older pull request may be added, at its value only.
+    write(root / budget, f"# pending: {new_proof} 2000000\n{old_proof} 2000000\n")
+    git("commit", "-qm", "pending entry", "--", budget)
+    write(root / budget, f"{new_proof} 2000000\n{old_proof} 2000000\n")
+    allowed = subprocess.run([*check, "--changed", "HEAD", *families], cwd=root, capture_output=True, text=True)
+    assert allowed.returncode == 0 and budget not in allowed.stderr, allowed
+    write(root / new_proof, "set_option maxHeartbeats 3000000\n")
+    write(root / budget, f"{new_proof} 3000000\n{old_proof} 2000000\n")
+    heartbeat("--changed", "HEAD", *families, error="remove the new entry")
+
+    # A base without the list has nothing to compare.
+    git("rm", "-q", "--cached", budget)
+    git("commit", "-qm", "no list")
+    git("add", budget)
+    allowed = subprocess.run([*check, "--changed", "HEAD", *families], cwd=root, capture_output=True, text=True)
+    assert allowed.returncode == 0 and budget not in allowed.stderr, allowed
+    write(root / budget, f"{old_proof} 2000000\n")
+    git("add", budget)
+    git("commit", "-qm", "list", "--", budget)
+
+    write(root / new_proof, "set_option maxHeartbeats 1000000\n")
+    write(root / budget, f"{old_proof} 3000000\n")
+    heartbeat(error=f"write `{old_proof} 2000000` instead")
+    write(root / old_proof, "module\nset_option maxHeartbeats 1000000\n")
+    heartbeat(error="delete this entry")
+    (root / old_proof).unlink()
+    heartbeat(error="delete this entry")
+    restore(old_proof, budget)
+
     bad_files = {
         "proofs/Rind/Subdir/Missing.lean": "import Lean\n",
         "proofs/Rind/CommentOnly.lean": "/- module\n",
@@ -460,7 +529,6 @@ eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)" """
     write(root / "proofs/Rind/X86_64/P256Ecdsa.lean",
           "module\npublic import Rind.ReuseCache\nimport all Rind.ReuseCache\nimport all Rind.ReuseCache.TypesExternal\n")
     write(root / "proofs/Rind/X86_64/KeyLoad.lean", "module\npublic import Rind.ReuseCache\n")
-    check = [sys.executable, "admin/lean-modules"]
     allowed = subprocess.run(check, cwd=root, capture_output=True, text=True)
     assert allowed.returncode == 0 and not allowed.stderr, allowed
     opened = {

@@ -71,6 +71,7 @@ on:
       - proofs/**
       - admin/ledger
       - admin/lean-modules
+      - admin/lean-heartbeats-allowlist
       - admin/lean-copies
       - admin/lean-translations
       - admin/kernel-replay.lean

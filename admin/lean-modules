@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check Lean module headers, or with --changed find what a local diff affects.
+"""Check Lean heartbeat budgets and module headers, or select affected modules.
 
 `--changed <base> <family>...` prints, one per line, for `admin/prove lean
 --changed`:
@@ -107,6 +107,81 @@ def opens_cache(name, source):
 def paths(*args):
     data = subprocess.check_output(["git", *args], cwd=ROOT)
     return {os.fsdecode(name) for name in data.split(b"\0") if name}
+
+
+HEARTBEAT_BUDGET = 1_000_000
+HEARTBEAT_ALLOWLIST = "admin/lean-heartbeats-allowlist"
+HEARTBEAT_PENDING = re.compile(r"^# pending: (\S+) ([0-9]+)$", re.M)
+HEARTBEATS = re.compile(rf"(?<![{ID_REST}.])set_option\s+maxHeartbeats\s+([0-9]+(?:_[0-9]+)*)(?![{ID_REST}])")
+
+
+def heartbeat_ceilings(text):
+    entries = {}
+    previous = ""
+    for line, source in enumerate(text.splitlines(), 1):
+        fields = source.partition("#")[0].split()
+        if not fields:
+            continue
+        if len(fields) != 2 or not re.fullmatch(r"[1-9][0-9]*", fields[1]):
+            sys.exit(f"{HEARTBEAT_ALLOWLIST}:{line}: expected a path and a positive decimal ceiling, got {source!r}")
+        path, value = fields
+        if path <= previous:
+            sys.exit(f"{HEARTBEAT_ALLOWLIST}:{line}: {path} {value}: sort entries by path and remove duplicates")
+        entries[path] = (int(value), line)
+        previous = path
+    return entries
+
+
+def heartbeat_settings():
+    for path in sorted(paths("ls-files", "-z", "--cached", "--", "proofs/*.lean")):
+        file = ROOT / path
+        if not file.is_file():
+            continue
+        source = file.read_text(encoding="utf-8")
+        if "maxHeartbeats" not in source:
+            continue
+        code = strip(source, keep_lines=True)
+        for match in HEARTBEATS.finditer(code):
+            yield path, code.count("\n", 0, match.start()) + 1, int(match[1].replace("_", ""))
+
+
+def check_heartbeats(current, base=None):
+    entries = heartbeat_ceilings(current)
+    largest = {}
+    errors = []
+    for path, line, value in heartbeat_settings():
+        if value == 0:
+            errors.append(f"{path}:{line}: maxHeartbeats 0 disables the limit. Set a positive budget of at most {HEARTBEAT_BUDGET}.")
+        elif value > HEARTBEAT_BUDGET and value > largest.get(path, (0, 0))[0]:
+            largest[path] = (value, line)
+    for path, (value, line) in largest.items():
+        limit = entries.get(path, (HEARTBEAT_BUDGET, 0))[0]
+        if value > limit:
+            errors.append(f"{path}:{line}: maxHeartbeats {value} exceeds the ceiling {limit}. Lower the setting to at most {limit}.")
+    for path, (limit, line) in entries.items():
+        location = f"{HEARTBEAT_ALLOWLIST}:{line}: {path} {limit}"
+        if path not in largest:
+            errors.append(f"{location}: no tracked proof setting exceeds {HEARTBEAT_BUDGET}, delete this entry.")
+        elif limit > largest[path][0]:
+            value, setting_line = largest[path]
+            errors.append(f"{location}: {path}:{setting_line} has maxHeartbeats {value}, write `{path} {value}` instead.")
+    # A base from before the budget has no list to compare with.
+    if base:
+        old = heartbeat_ceilings(base)
+        # Pull requests older than the budget may add the lines the base holds for them.
+        pending = {(path, int(limit)) for path, limit in HEARTBEAT_PENDING.findall(base)}
+        for path, (limit, line) in entries.items():
+            location = f"{HEARTBEAT_ALLOWLIST}:{line}: {path} {limit}"
+            if (path, limit) in pending:
+                continue
+            if path not in old:
+                errors.append(f"{location}: remove the new entry and lower maxHeartbeats to at most {HEARTBEAT_BUDGET}.")
+            elif limit > old[path][0]:
+                ceiling = old[path][0]
+                errors.append(f"{location}: lower the ceiling to {ceiling} or less and reduce maxHeartbeats to match.")
+    for error in errors:
+        print(error, file=sys.stderr)
+    return bool(errors)
 
 
 def module(path):
@@ -260,6 +335,10 @@ def affected(base, families):
     def changed_lines(path):
         old, new = ({line for line in text.splitlines() if line.partition("#")[0].strip()} for text in versions(path))
         return old ^ new, new
+
+    old, new = versions(HEARTBEAT_ALLOWLIST)
+    if check_heartbeats(new, old):
+        sys.exit(1)
 
     # The Lean guard cannot see the base, so it cannot tell a new exemption from an old one.
     old, new = versions("proofs/Rind/CallBoundary.lean")
@@ -508,7 +587,8 @@ if __name__ == "__main__":
                 print(kind, value)
         sys.exit(0)
 
-    failed = False
+    allowlist = ROOT / HEARTBEAT_ALLOWLIST
+    failed = check_heartbeats(allowlist.read_text(encoding="utf-8") if allowlist.is_file() else "")
     for tree in PROOF_TREES:
         for path in sorted((ROOT / tree).rglob("*.lean")):
             if not path.is_file():
