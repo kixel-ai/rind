@@ -160,7 +160,6 @@ pub(super) unsafe extern "sysv64" fn compress_ssse3_asm(
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::generic::argon2::Argon2Out;

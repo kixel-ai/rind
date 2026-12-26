@@ -72,8 +72,8 @@
 # check is named as not run and the run fails at its end. The weekly
 # `external-kernels` check runs nanoda on Rind roots outside the VG audits
 # and their importers, using `nix build .#nanoda` unless `RIND_NANODA_BIN`
-# names the binary. It also builds con-leche from the pinned source and
-# requires it on every export with only standard axioms. A run of
+# names the binary. It also runs `nix build .#con-leche`'s checker, required
+# on every export with only standard axioms. A run of
 # everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the weekly run does unsampled, as
@@ -1072,7 +1072,7 @@ result_inputs() {
         else
             helpers+=(hold_lean_host start_lean_budget release_lean_host start_translations aeneas_cached prepare_charon_target
                 dalek_translate dalek fork_unchanged lake_build kraken_bytes drop_code lean_deps lean_packages
-                olean_audit_fixtures replay_fixtures kernel_replay replay_graphs replay_modules bv_lrat_check)
+                olean_audit_fixtures replay_fixtures fixture_wave compile_fixture check_fixture kernel_replay replay_graphs replay_modules bv_lrat_check)
             declare -p montgomery_roots dalek_edwards dalek_scalars dalek_copied dalek_patches
             # Lean's translation helpers and replay driver live together after bytes.
             awk '/^arm_pilot\(\) \(/ { driver = 1 } driver; END { if (!driver) exit 1 }' admin/prove
@@ -2464,7 +2464,8 @@ replay_fixtures() {
     rm -rf "$dir"
     mkdir -p "$dir"
     : >"$dir/allowed"
-    lake env lean -o "$dir/KernelReplayFixture.olean" KernelReplayFixture.lean
+    echo '["unpinned"]' >"$dir/unpinned"
+    cp KernelReplayFixture.lean "$dir"
     # Compile outside proofs/ so the source ledger never sees these test axioms.
     cat >"$dir/AuditFixture.lean" <<'LEAN'
 import Lean
@@ -2487,48 +2488,97 @@ LEAN
     printf 'import MutualDep\ndef left (x : LeftType) := x\n' >"$dir/MutualFixture.lean"
     printf 'import Std.Tactic.BVDecide\ntheorem byBv (x y : BitVec 8) : (x ^^^ y) + 2 * (x &&& y) = x + y := by bv_decide\n' >"$dir/BvDep.lean"
     printf 'import BvDep\ntheorem usesBv (x y : BitVec 8) : (x ^^^ y) + 2 * (x &&& y) = x + y := byBv x y\n' >"$dir/BvFixture.lean"
-    local fixture message inputs
-    for fixture in AuditFixture SorryFixture CleanFixture BothFixture ImportFixture MutualDep MutualFixture BvDep BvFixture; do
-        LEAN_PATH=$dir lake env lean --root="$dir" -o "$dir/$fixture.olean" "$dir/$fixture.lean"
-    done
-    for fixture in KernelReplayFixture AuditFixture SorryFixture BothFixture ImportFixture MutualFixture BvFixture CleanFixture; do
-        inputs=("$fixture")
-        case $fixture in
-        KernelReplayFixture) message="the kernel rejects a declaration of one of #[KernelReplayFixture]" ;;
-        AuditFixture) message="unpermitted axiom unpinned" ;;
-        CleanFixture)
-            # The same exact list must pass when used and fail when stale.
-            echo '["unpinned"]' >"$dir/allowed"
-            LEAN_PATH=$dir lake env lean --run ../admin/kernel-replay.lean "--allowed-axioms=$dir/allowed" --check-unused AuditFixture
-            inputs=(--check-unused CleanFixture)
-            message="unused allowed axioms: [unpinned]"
-            ;;
-        SorryFixture | MutualFixture) message="unpermitted axiom sorryAx" ;;
-        BvFixture)
-            # Only a replayed module's certificate reaches admin/check-bv-lrat.
-            LEAN_PATH=$dir lake env lean --run ../admin/kernel-replay.lean "--allowed-axioms=$dir/allowed" BvDep BvFixture
-            message="unpermitted axiom byBv._native.bv_decide.ax_"
-            ;;
-        ImportFixture)
-            inputs=(ImportFixture CleanFixture)
-            message="unpermitted axiom sorryAx"
-            ;;
-        BothFixture)
-            inputs=(SorryFixture CleanFixture BothFixture)
-            message="unpermitted axiom sorryAx"
-            ;;
-        esac
-        if LEAN_PATH=$dir lake env lean --run ../admin/kernel-replay.lean "--allowed-axioms=$dir/allowed" "${inputs[@]}" 2>"$dir/fixture.log" ||
-            ! grep -qF "kernel-replay: $message" "$dir/fixture.log"; then
-            cat "$dir/fixture.log" >&2
-            echo "admin/prove: replay failed to reject $fixture for $message" >&2
-            return 1
+    # The second wave imports the first's. Each check loads Lean's own library
+    # and Std at most.
+    sample_memory_gib
+    fixture_wave "$dir" compile_fixture KernelReplayFixture AuditFixture SorryFixture CleanFixture MutualDep BvDep
+    fixture_wave "$dir" compile_fixture BothFixture ImportFixture MutualFixture BvFixture
+    # The long tests last, since each start past the first few waits on the
+    # oldest still running.
+    fixture_wave "$dir" check_fixture \
+        KernelReplayFixture AuditFixture SorryFixture BothFixture ImportFixture MutualFixture BvFixture CleanFixture \
+        accepts-pinned accepts-replayed-bv test-lean-cache test-lean-dependencies kernel-replay-cache-test
+}
+
+# Runs `$2 $1 <item>` on every further item at once, as many as fit in memory,
+# each into a log of its own. Waits for all of them, then fails if any did,
+# after its log.
+fixture_wave() {
+    local dir=$1 run=$2 slots failed='' first=0 next=0
+    shift 2
+    local -a items=("$@") pids=()
+    slots=$(jobs_fitting 2 2 8)
+    cancel_on_exit
+    while ((first < ${#items[@]})); do
+        if ((next < ${#items[@]} && next - first < slots)); then
+            "$run" "$dir" "${items[next]}" >"$dir/$run.${items[next]}.log" 2>&1 &
+            pids+=($!)
+            next=$((next + 1))
+        else
+            if ! wait "${pids[first]}"; then
+                cat "$dir/$run.${items[first]}.log" >&2
+                echo "admin/prove: $run failed on ${items[first]}" >&2
+                failed=1
+            fi
+            first=$((first + 1))
         fi
     done
-    python3 ../admin/kernel-replay-cache-test
-    python3 ../admin/test-lean-cache
-    python3 ../admin/test-lean-dependencies
+    trap - EXIT HUP INT QUIT TERM
+    [[ -z $failed ]]
 }
+
+compile_fixture() {
+    LEAN_PATH=$1 lake env lean --root="$1" -o "$1/$2.olean" "$1/$2.lean"
+}
+
+# Replays fixture `$2`, which must fail for its reason, or runs one of the
+# checks that must pass.
+check_fixture() {
+    local dir=$1 fixture=$2 allowed=allowed message
+    local -a inputs=("$2") replay=(lake env lean --run ../admin/kernel-replay.lean)
+    case $fixture in
+    test-lean-dependencies | test-lean-cache | kernel-replay-cache-test)
+        python3 "../admin/$fixture"
+        return
+        ;;
+    # The same exact list must pass when used and, for CleanFixture, fail when
+    # stale.
+    accepts-pinned)
+        LEAN_PATH=$dir "${replay[@]}" "--allowed-axioms=$dir/unpinned" --check-unused AuditFixture
+        return
+        ;;
+    # Only a replayed module's certificate reaches admin/check-bv-lrat, so
+    # BvFixture fails alone.
+    accepts-replayed-bv)
+        LEAN_PATH=$dir "${replay[@]}" "--allowed-axioms=$dir/allowed" BvDep BvFixture
+        return
+        ;;
+    KernelReplayFixture) message="the kernel rejects a declaration of one of #[KernelReplayFixture]" ;;
+    AuditFixture) message="unpermitted axiom unpinned" ;;
+    CleanFixture)
+        allowed=unpinned
+        inputs=(--check-unused CleanFixture)
+        message="unused allowed axioms: [unpinned]"
+        ;;
+    SorryFixture | MutualFixture) message="unpermitted axiom sorryAx" ;;
+    BvFixture) message="unpermitted axiom byBv._native.bv_decide.ax_" ;;
+    ImportFixture)
+        inputs=(ImportFixture CleanFixture)
+        message="unpermitted axiom sorryAx"
+        ;;
+    BothFixture)
+        inputs=(SorryFixture CleanFixture BothFixture)
+        message="unpermitted axiom sorryAx"
+        ;;
+    esac
+    if LEAN_PATH=$dir "${replay[@]}" "--allowed-axioms=$dir/$allowed" "${inputs[@]}" 2>"$dir/$fixture.rejected" ||
+        ! grep -qF "kernel-replay: $message" "$dir/$fixture.rejected"; then
+        cat "$dir/$fixture.rejected" >&2
+        echo "admin/prove: replay failed to reject $fixture for $message" >&2
+        return 1
+    fi
+}
+
 kernel_replay() {
     local dir=../$out/kernel-replay
     replay_fixtures
@@ -2608,14 +2658,10 @@ external_kernels() (
     fi
     sample_memory_gib
     export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 4 11 4)}}
-    package=$(nix build --no-link --print-out-paths .#con-leche-src)
-    cmp proofs/lean-toolchain "$package/lean-toolchain"
+    package=$(nix build --no-link --print-out-paths .#con-leche)
+    export RIND_CON_LECHE_BIN=$package/bin/con-leche
     rm -rf "$dir"
     mkdir -p "$dir/export"
-    cp -R "$package" "$dir/con-leche"
-    chmod -R u+w "$dir/con-leche"
-    (cd "$dir/con-leche" && lake build con-leche)
-    export RIND_CON_LECHE_BIN=$dir/con-leche/.lake/build/bin/con-leche
     cd proofs
     lean_deps
     lake query --text Rind:modules >"$dir/roots"
@@ -4890,6 +4936,7 @@ extract_argon2() {
             --opaque 'crate::low::generic::argon2::_::compress' \
             --opaque 'crate::low::generic::argon2::_::g' \
             --opaque "crate::low::$arch::cpu::_" \
+            --opaque crate::low::ct::opaque_u32 \
             --opaque crate::low::ct::opaque_u64 \
             --opaque crate::low::mcdt::_ \
             --opaque crate::low::entry::_ \
@@ -5029,15 +5076,13 @@ fi
 # build with, here on x86_64: the hashes, down to the SHA-1 and SHA-2 block
 # functions in `low::generic`, the Keccak-f, and RSA verification, down to
 # `low::generic`'s word routines and Montgomery products, with the signature
-# API's `Buffer`, and
-# `compares`, its constant-time compares. The error type and `into_public`,
-# which the other targets reach through their curves, are start points of their
-# own here, as is the SEC1 key check, for the slice equality its families'
-# copies drop.
-compares=(--include crate::low::portable::cpu::ct_compare_bytes --include crate::low::portable::cpu::ct_compare_16)
+# API's `Buffer`, and its 16-byte constant-time compare. The error type and
+# `into_public`, which the other targets reach through their curves, are start
+# points of their own here, as is the SEC1 key check, for the slice equality its
+# families' copies drop.
 portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 portable_target=$prove_target-portable
-CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" "${compares[@]}" --start-from crate::high::asn1::ObjectId --include crate::low::portable::sha \
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" --include crate::low::portable::cpu::ct_compare_16 --start-from crate::high::asn1::ObjectId --include crate::low::portable::sha \
     --include crate::low::generic::poly1305 \
     --include crate::low::generic::sha1 \
     --start-from crate::mid::xwing::combiner \
@@ -5085,7 +5130,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
 # fork of Rust, so force the ESP32-S3's 26-bit Poly1305 and translate the
 # 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers.
 mcu_cfg='--cfg rind_poly1305_split --cfg rind_poly1305_32 --cfg rind_portable --cfg getrandom_backend="custom"'
-CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" "${compares[@]}" --start-from crate::high::asn1::ObjectId \
+CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" --include crate::low::portable::cpu::ct_compare_16 --start-from crate::high::asn1::ObjectId \
     --include crate::low::generic::poly1305_32 \
     --opaque crate::low::generic::poly1305_32::words::address \
     --opaque crate::low::generic::poly1305_32::words::words \
@@ -5260,7 +5305,8 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::check_ek \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::encaps \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::keygen \
-    --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps
+    --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps \
+    --start-from crate::low::x86_64::mlkem768_vg::KeyPair::encaps_hashed
 translating extract_family aarch64 Aarch64 MlKem "${mlkem[@]}" \
     --include crate::low::generic::mlkem \
     --start-from crate::low::generic::mlkem::mlkem_frombytes \
@@ -5274,7 +5320,8 @@ translating extract_family aarch64 Aarch64 MlKem "${mlkem[@]}" \
     --include 'crate::low::aarch64::mlkem768_vg::_::check' \
     --start-from crate::low::aarch64::mlkem768_vg::Encaps::check \
     --start-from crate::low::aarch64::mlkem768_vg::Encaps::check_ek \
-    --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps
+    --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps \
+    --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps_hashed
 translating extract_family x86_64 X86_64 MlDsa "${mldsa[@]}" \
     --include crate::low::x86_64::mldsa
 translating extract_family aarch64 Aarch64 MlDsa "${mldsa[@]}" "${aarch64_checking[@]}" \
@@ -6085,18 +6132,11 @@ sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //
 sed '/hobj : /s/< 2 ^ 32/< 2 ^ 63/; s/Armv7.AesHw/Aarch64.AesKey/; s/Armv7.Aes.Funs/Aarch64.Aes.Funs/; s/armv7.aes/aarch64.aes/
     s/namespace rind.armv7/namespace rind.aarch64/; s/end rind.armv7/end rind.aarch64/' \
     proofs/Rind/Armv7/CtrBlocks.lean >proofs/Rind/Aarch64/CtrBlocks.lean
-# AArch64 derives the assembly contracts from its own theorems and shares
-# the proofs of `low::ct::is_zero` and of `ct_equal`, which applies them.
-{
-    printf '%s\n' 'module' 'public import Rind.Aarch64.CtEqualBindings' \
-        '@[expose] public section' 'open Aeneas Aeneas.Std Result' '' 'namespace rind.aarch64' ''
-    sed -n '/^\/-- The flag `low::ct::is_zero` folds/,$p' proofs/Rind/X86_64/CtEqual.lean | sed 's/x86_64/aarch64/g'
-} >proofs/Rind/Aarch64/CtEqual.lean
-if ! grep -q '^theorem is_zero_spec ' proofs/Rind/Aarch64/CtEqual.lean ||
-    ! grep -q '^theorem ct_equal_spec ' proofs/Rind/Aarch64/CtEqual.lean; then
-    echo "admin/prove: x86_64's shared ct_equal proof was not found" >&2
-    exit 1
-fi
+# AArch64 and the portable backend share the proof of `ct_equal`, each over its
+# own `CtEqualBindings.lean`'s contract for the 16-byte compare.
+for dir in Aarch64 Portable; do
+    sed "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" proofs/Rind/X86_64/CtEqual.lean >"proofs/Rind/$dir/CtEqual.lean"
+done
 # These witnesses share their fixtures and specialize each target's dispatch.
 for file in NistKeyWitnesses AgreementKeyWitnesses AgreementWitnesses ChaChaApiWitnesses Sha256Witnesses EcdsaPublicWitnesses Ed25519Witnesses HpkeWitnesses SlhDsaWitnesses XWingWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; /\/- BEGIN aarch64/d; /END aarch64 -\//d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
@@ -6110,7 +6150,7 @@ sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //; s/X86_64/Aarch64/g; 
 {
     printf '%s\n' 'module' 'public import Rind.Argon2.Compare' \
         '@[expose] public section' 'open Aeneas Aeneas.Std Result' '' 'namespace rind.argon2' ''
-    sed -n '/^\/-- The flag `low::ct::is_zero` folds/,$p' proofs/Rind/X86_64/CtEqual.lean |
+    sed '1,/^namespace rind.x86_64$/d' proofs/Rind/X86_64/CtEqual.lean |
         sed 's/x86_64/argon2/g; /^\/-- `ct_equal_word` returns/i variable {target : Target} [Backend target] [cmp : Comparisons target]\ninclude cmp'
 } >proofs/Rind/Argon2/CtEqual.lean
 vg_hmac_none Aarch64
@@ -6129,7 +6169,7 @@ for dir in Aarch64 Portable Armv7; do
     files=("${mlkem_copies[@]}")
     edits=()
     case $dir in
-        Aarch64) files+=(XWingApi MlKemKeygenRow HpkeConstructors HpkePanicFree) ;;
+        Aarch64) files+=(XWingApi MlKemKeygenRow HpkeConstructors HpkeHacl HpkePanicFree) ;;
         Portable)
             files+=(XWingApi)
             edits+=(-e 's/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g')
@@ -6237,8 +6277,7 @@ portable_symmetric() {
 }
 # The portable backend's hash, HMAC, KDF, and header-protection proofs are the
 # x86_64 ones with the target renamed, over its own block functions' contracts
-# in `Sha512Entry.lean` and `ShaBlocks.lean`, and its compares' proof in
-# `CtEqual.lean`.
+# in `Sha512Entry.lean` and `ShaBlocks.lean`.
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Blockwise Sha Md5 Hmac \
     Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3 \
     HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses; do
@@ -6370,7 +6409,7 @@ sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.le
 # renamed, over `Rind/Mcu/`'s own rolled SHA-512 proof: the Rust paths are
 # the same.
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Blockwise Sha1Compress Sha256Compress Sha Md5 Hmac HmacDispatch VgHmac \
-    HmacApi DigestApi CtEqual Entry Sha256Witnesses HashWitnesses ChaChaWitnesses; do
+    HmacApi DigestApi CtEqualBindings CtEqual Entry Sha256Witnesses HashWitnesses ChaChaWitnesses; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
 done
 # Ed25519's Rust above dalek is independent of its limb width. Instantiate
@@ -7293,7 +7332,7 @@ if [[ -n ${PROVE_REFRESH_SUMMARY:-} && $only == lean && -z $changed ]]; then
         echo "admin/prove: no matching local replay, run admin/prove lean" >&2
         exit 1
     fi
-    python3 admin/lean_dependencies.py --strict-inputs "$out/kernel-replay/dependencies" "$lean_inputs"
+    python3 admin/lean_dependencies.py "--workers=$(jobs_fitting 2 4 8)" --strict-inputs "$out/kernel-replay/dependencies" "$lean_inputs"
     exit 0
 fi
 
@@ -7344,7 +7383,7 @@ if due axioms; then
     if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/test.log" 2>&1 ||
         ! grep -qF 'error: untranslated machine condition:' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'no byte-checked program registered for' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'ct_compare_bytes_sail proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'ct_compare_16_sail proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'seal_correct proves a different machine execution' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'expected ArmPilot.Routine.SailCT, got' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'mutable output nonce has a different type' "../$out/assembly-axioms/test.log" ||
@@ -7427,21 +7466,25 @@ echo "admin/prove: auditing compiled .olean files for compiler overrides" >&2
 if due fixtures; then
     olean_audit_fixtures
 fi
-lean_check --run ../admin/olean-audit.lean ../admin/tcb-allowlist "@$replayed"
+sample_memory_gib
+lean_check -j "$(jobs_fitting 1 2 8)" --run ../admin/olean-audit.lean ../admin/tcb-allowlist "@$replayed"
 cd ..
+# The largest group's graph took 5.1 GiB, and eight at once 12 GiB in all.
+sample_memory_gib
+summary_workers=--workers=$(jobs_fitting 2 4 8)
 # A stale summary fails the run at its end, after the spec tests still run.
 summary_failed=
 if [[ -n $bv_lrat && ${#skipped[@]} -eq 0 && -z $changed ]]; then
     if [[ -z ${RIND_WINDOWS_SHELL:-} ]]; then
         files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" >"$out/kernel-replay/receipt"
     fi
-    python3 admin/lean_dependencies.py "$out/kernel-replay/dependencies" "$lean_inputs" || summary_failed=1
+    python3 admin/lean_dependencies.py "$summary_workers" "$out/kernel-replay/dependencies" "$lean_inputs" || summary_failed=1
 elif [[ -n $bv_lrat && -n $changed ]] && due verdicts; then
     # The change answers for a verdict it can reach, or for every one where it
     # changes what decides them. Kept graphs show why one changed (`--reach`).
     reached=()
     [[ ${#policy[@]} -gt 0 ]] || reached=("$out/changed-replay/affected")
-    if python3 admin/lean_dependencies.py --changed "$out/changed-replay/dependencies" "$lean_inputs" "${reached[@]}"; then
+    if python3 admin/lean_dependencies.py "$summary_workers" --changed "$out/changed-replay/dependencies" "$lean_inputs" "${reached[@]}"; then
         rm -rf "$out/changed-replay/dependencies"
     else
         summary_failed=1

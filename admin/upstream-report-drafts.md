@@ -1,6 +1,6 @@
 # Upstream report drafts
 
-Drafts only. Nothing may be posted until the maintainer has approved the text of each draft, since every project below is outside the orgs `AGENTS.md` lists. Bug drafts go out as the maintainer approves them ([CONTRIBUTING.md](/CONTRIBUTING.md#upstream)); the fork offers also wait for the maintainer to say rind is mature enough to offer its changes (the Waiting item of [upstream-reports](/quest/m5/upstream-reports.md)). Link each posted draft from its `UPSTREAM.md` entry, then delete the draft and mark its triage row posted; delete this file once every draft is posted or dropped. Feature requests to unblock rind are not posted at all (AGENTS.md).
+Drafts only. Nothing may be posted until the maintainer has approved the text of each draft, since every project below is outside the orgs `AGENTS.md` lists. Bug drafts go out as the maintainer approves them ([CONTRIBUTING.md](/CONTRIBUTING.md#upstream)); fork offers also wait for the maintainer to decide rind is mature enough to offer its changes. Link each posted draft from its `UPSTREAM.md` entry, then delete the draft and mark its triage row posted; delete this file once every draft is posted or dropped. Feature requests to unblock rind are not posted at all (AGENTS.md).
 
 Researched by steelhead99x on 2026-11-19 ([steelhead99x/rind#161](https://github.com/steelhead99x/rind/pull/161)) and rechecked on 2026-11-29 against each upstream's current release or main, with its tracker searched first. A bug is marked "not rerun" where reproducing it needs a board, a cross shell, an emulator, or a long build, so that this file never claims a result nobody saw. "Searched" means a handful of keyword searches in the upstream's tracker, which is weaker evidence than a clean search; whoever posts a draft should repeat them, and recheck the upstream's state, first.
 
@@ -61,7 +61,7 @@ Tiers are triage, not posting order: 1 has a clean reproduction or source readin
 | --- | --- |
 | Valgrind: `AT_HWCAP2` on 32-bit ARM | Valgrind's tracker is slow (the ADX bug 494162 has sat UNCONFIRMED since 2024) and 32-bit ARM on an AArch64 host is a niche setup; a maintainer may want each `HWCAP2` bit tested before it is passed. Not rerun on an ARM host: the claim rests on the source. |
 
-**Tier 2: post each once it has been rechecked and approved.** Drafts below for Valgrind `stc` and the EXIDX comment on KDE 489143. The rest need a recheck before drafting. The s2n-bignum and elliptic-curve fork offers wait for [upstream-reports](/quest/m5/upstream-reports.md).
+**Tier 2: post each once it has been rechecked and approved.** Drafts below for Valgrind `stc` and the EXIDX comment on KDE 489143. The rest need a recheck before drafting. The s2n-bignum and elliptic-curve fork offers wait for maintainer approval.
 
 **Tier 3: skip, or combine into one issue per upstream.**
 

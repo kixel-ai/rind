@@ -78,15 +78,6 @@ open VG.Proof.Variants.MlKemSample4.X86_64 (withKeccak)
     publicOutOk := Proof.MlKem.X86_64.KemScrub.encapsH_public v z
     spSafe := Proof.MlKem.X86_64.KemScrub.encapsH_spSafe v z }
 
-@[expose] public def vg_mlkem768_encaps_h.artifact :=
-  encapsH (withKeccak .scalar) .scalar
-
-@[expose] public def vg_mlkem768_encaps_h_avx.artifact :=
-  encapsH (withKeccak .scalar) .avx
-
-@[expose] public def vg_mlkem768_encaps_h_avx2.artifact :=
-  encapsH (withKeccak .avx2) .avx
-
 @[expose] public def vg_mlkem768_encaps_h_avx512.artifact :=
   encapsH (withKeccak .avx512) .avx
 

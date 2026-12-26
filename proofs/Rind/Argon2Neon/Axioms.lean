@@ -35,7 +35,6 @@ import all ArmPilot.VectorWords
 import all Rind.Aarch64.Argon2Rounds
 import all Rind.Aarch64.Argon2Memory
 import all Rind.Aarch64.Argon2Stores
-import all Rind.Aarch64.Generated.CompareBytes
 @[expose] public section
 set_option rind.requireWitness true
 
@@ -117,4 +116,4 @@ end Rind.Argon2.Aarch64.witness
 #guard_msgs in
 #check_witness Rind.Argon2.Aarch64.verify_spec using Rind.Argon2.apiWitness
 #bv_axioms Rind.Argon2.Aarch64.verify_spec rind.aarch64.aapcs64_call.argon2
-  rind.aarch64.aapcs64_call.compare rind.aarch64.ct_compare_bytes_spec_generated
+  rind.aarch64.aapcs64_call.compare

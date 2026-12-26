@@ -58,8 +58,7 @@ signature and OAEP statics are built wholly by quoted code.
 A quote only shows that the Rust a model was written from has not changed.
 These requests run the model and rind on the same input and compare every
 result, error and written buffer. `admin/spec-tests` runs each on fixed,
-boundary and random inputs, and `admin/spec-fuzz` on libFuzzer's
-([spec tests](spec-tests.md)).
+boundary and random inputs ([spec tests](spec-tests.md)).
 
 | Request | Hand models |
 | --- | --- |

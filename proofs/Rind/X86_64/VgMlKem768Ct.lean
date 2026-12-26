@@ -80,20 +80,6 @@ theorem vg_mlkem768_decaps_avx512_ct.witness : hypotheses_of% vg_mlkem768_decaps
   rind.vg.paired rind.vg.x86_64.vg_mlkem768_decaps_avx512.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
-@[expose] noncomputable def encapsHAvx2Program :=
-  specialize_program% Cosim.ProgsX86_64.encapsHAvx2
-
-theorem vg_mlkem768_encaps_h_avx2_ct :
-    ConstantTime X86_64.isa (encapsHContract X86_64.abi 56).pre (encapsHContract X86_64.abi 56).pub
-      encapsHAvx2Program := by
-  rw [encapsH_eq]
-  exact rind.vg.x86_64.vg_mlkem768_encaps_h_avx2.ct
-
-theorem vg_mlkem768_encaps_h_avx2_ct.witness : hypotheses_of% vg_mlkem768_encaps_h_avx2_ct := by
-  rw [encapsH_eq]
-  exact rind.vg.paired rind.vg.x86_64.vg_mlkem768_encaps_h_avx2.artifact
-    (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
-
 @[expose] noncomputable def encapsAvx2Program :=
   specialize_program% Cosim.ProgsX86_64.encapsAvx2
 
@@ -106,20 +92,6 @@ theorem vg_mlkem768_encaps_avx2_ct.witness : hypotheses_of% vg_mlkem768_encaps_a
   rind.vg.paired rind.vg.x86_64.vg_mlkem768_encaps_avx2.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
-@[expose] noncomputable def encapsHAvxProgram :=
-  specialize_program% Cosim.ProgsX86_64.encapsHAvx
-
-theorem vg_mlkem768_encaps_h_avx_ct :
-    ConstantTime X86_64.isa (encapsHContract X86_64.abi 56).pre (encapsHContract X86_64.abi 56).pub
-      encapsHAvxProgram := by
-  rw [encapsH_eq]
-  exact rind.vg.x86_64.vg_mlkem768_encaps_h_avx.ct
-
-theorem vg_mlkem768_encaps_h_avx_ct.witness : hypotheses_of% vg_mlkem768_encaps_h_avx_ct := by
-  rw [encapsH_eq]
-  exact rind.vg.paired rind.vg.x86_64.vg_mlkem768_encaps_h_avx.artifact
-    (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
-
 @[expose] noncomputable def encapsAvxProgram :=
   specialize_program% Cosim.ProgsX86_64.encapsAvx
 
@@ -130,20 +102,6 @@ theorem vg_mlkem768_encaps_avx_ct :
 
 theorem vg_mlkem768_encaps_avx_ct.witness : hypotheses_of% vg_mlkem768_encaps_avx_ct :=
   rind.vg.paired rind.vg.x86_64.vg_mlkem768_encaps_avx.artifact
-    (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
-
-@[expose] noncomputable def encapsHBaseProgram :=
-  specialize_program% Cosim.ProgsX86_64.encapsHBase
-
-theorem vg_mlkem768_encaps_h_ct :
-    ConstantTime X86_64.isa (encapsHContract X86_64.abi 56).pre (encapsHContract X86_64.abi 56).pub
-      encapsHBaseProgram := by
-  rw [encapsH_eq]
-  exact rind.vg.x86_64.vg_mlkem768_encaps_h.ct
-
-theorem vg_mlkem768_encaps_h_ct.witness : hypotheses_of% vg_mlkem768_encaps_h_ct := by
-  rw [encapsH_eq]
-  exact rind.vg.paired rind.vg.x86_64.vg_mlkem768_encaps_h.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
 @[expose] noncomputable def encapsBaseProgram :=

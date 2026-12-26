@@ -20,10 +20,10 @@ hot-tier proofs, and bi-weekly upstream security sweeps. m2 holds the remaining
 hot-tier proofs, mechanical axiom generation, deeper TCB hardening (spec
 grounding, Rust panic freedom), and the correctness announcement. m3 holds
 cold-tier proofs (portable, legacy/fallback tiers, and armv7 once an audited
-AArch32 ISA exists), porting rind's own HOL Light proofs to Lean, and the
-parked `proof` Cargo feature and cutover. m4 holds externally blocked CI/release
+AArch32 ISA exists) and porting rind's own HOL Light proofs to Lean. m4 holds
+externally blocked CI/release
 automation, adoption beyond MoQ, announcements, assurance tooling (fuzzing,
-coverage), pre-1.0 public API cleanup, repository layout work, and items
+coverage), pre-1.0 public API cleanup, and items
 deferred by priority or waiting on outside parties, upstream releases, or
-standards. m5 holds performance work, benchmark refreshes, and offering rind's
-changes upstream.
+standards. m5 holds performance work, weekly benchmark routing, and benchmark
+refreshes.

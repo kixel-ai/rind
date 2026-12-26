@@ -442,7 +442,6 @@ unsafe extern "sysv64" fn bn_postx4x_internal() {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use proptest::prelude::*;
 

@@ -174,7 +174,6 @@ theorem rind.aarch64.sha1_possible {α} {c : ArmPilot.Routine.MachineCall α} :
 #check_spec_boundary rind.aarch64.chacha20poly1305asm.open_sail
 #check_spec_boundary rind.aarch64.chacha20poly1305asm.seal_sail
 #check_spec_boundary rind.aarch64.compare.ct_compare_16_sail
-#check_spec_boundary rind.aarch64.compare.ct_compare_bytes_sail
 #check_spec_boundary rind.aarch64.ghashNeon.gcm_ghash_neon_correct
 #check_spec_boundary rind.aarch64.ghashNeon.init_constant_time
 #check_spec_boundary rind.aarch64.ghashNeon.constant_time

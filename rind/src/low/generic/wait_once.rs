@@ -144,7 +144,6 @@ impl<T: fmt::Debug> fmt::Debug for WaitOnce<T> {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

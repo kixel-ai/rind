@@ -60,7 +60,7 @@ impl P256 {
         // size, so none overlaps another, the stack, or the end of the
         // address space.
         let ok = unsafe {
-            vg::vg_ec_p256_public_key::vg_ec_p256_public_key(&mut out, d, scratch.as_mut_ptr())
+            asm_call!(unsafe extern "C" (vg::vg_ec_p256_public_key::vg_ec_p256_public_key)(&mut out, d, scratch.as_mut_ptr()))
         };
         (ct::into_public(ok) == 1).then_some(out)
     }
@@ -72,7 +72,9 @@ impl P256 {
         let mut out = [0u8; 32];
         let mut scratch = Scratch::new();
         // SAFETY: as for `public_key`.
-        let ok = unsafe { vg::vg_ecdh_p256::vg_ecdh_p256(&mut out, d, peer, scratch.as_mut_ptr()) };
+        let ok = unsafe {
+            asm_call!(unsafe extern "C" (vg::vg_ecdh_p256::vg_ecdh_p256)(&mut out, d, peer, scratch.as_mut_ptr()))
+        };
         (ct::into_public(ok) == 1).then_some(out)
     }
 
@@ -84,20 +86,19 @@ impl P256 {
         // SAFETY: as for `public_key`, and `e` is valid for reads of its 32
         // bytes.
         let ok = unsafe {
-            vg::vg_ecdsa_p256_verify::vg_ecdsa_p256_verify(
+            asm_call!(unsafe extern "C" (vg::vg_ecdsa_p256_verify::vg_ecdsa_p256_verify)(
                 public,
                 e.as_ptr(),
                 e.len(),
                 sig,
                 scratch.as_mut_ptr(),
-            )
+            ))
         };
         ok == 1
     }
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::test::vg_ec::{check_ecdh, check_verify};

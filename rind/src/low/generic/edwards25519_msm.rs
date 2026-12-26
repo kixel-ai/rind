@@ -826,7 +826,6 @@ static BASE128_ODD_MULTIPLES: [u64; 64 * 16] = [
 ];
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::{bignum_mul_p25519, edwards25519_scalarmulbase};
