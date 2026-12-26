@@ -52,6 +52,19 @@ pub static SECP256R1MLKEM768: &dyn SupportedKxGroup = &hybrid::Hybrid {
     name: rustls::NamedGroup::secp256r1MLKEM768,
 };
 
+/// Hybrid key exchange with ECDH on P-384 and ML-KEM-1024, for TLS 1.3 only.
+pub static SECP384R1MLKEM1024: &dyn SupportedKxGroup = &hybrid::Hybrid {
+    classical: SECP384R1,
+    post_quantum: MLKEM1024,
+    layout: hybrid::Layout {
+        classical_share_len: 97,
+        post_quantum_client_share_len: 1568,
+        post_quantum_server_share_len: 1568,
+        post_quantum_first: false,
+    },
+    name: rustls::NamedGroup::secp384r1MLKEM1024,
+};
+
 /// Key exchange with ML-KEM-768 alone, for TLS 1.3 only.
 pub static MLKEM768: &dyn SupportedKxGroup = &mlkem::MlKem768::new(rustls::NamedGroup::MLKEM768);
 
@@ -149,9 +162,23 @@ mod tests {
 
     #[test]
     fn hybrid_refuses_shares_of_the_wrong_length() {
-        for (group, classical_len) in [(X25519MLKEM768, 32), (SECP256R1MLKEM768, 65)] {
-            let client_len = mlkem::MlKem768::ENCAPS_LEN + classical_len;
-            let server_len = mlkem::MlKem768::CIPHERTEXT_LEN + classical_len;
+        for (group, classical_len, client_pq_len, server_pq_len) in [
+            (
+                X25519MLKEM768,
+                32,
+                mlkem::MlKem768::ENCAPS_LEN,
+                mlkem::MlKem768::CIPHERTEXT_LEN,
+            ),
+            (
+                SECP256R1MLKEM768,
+                65,
+                mlkem::MlKem768::ENCAPS_LEN,
+                mlkem::MlKem768::CIPHERTEXT_LEN,
+            ),
+            (SECP384R1MLKEM1024, 97, 1568, 1568),
+        ] {
+            let client_len = client_pq_len + classical_len;
+            let server_len = server_pq_len + classical_len;
             assert_eq!(group.ffdhe_group(), None);
             let active = group.start().unwrap();
             assert_eq!(active.pub_key().len(), client_len);
@@ -167,14 +194,14 @@ mod tests {
         }
     }
 
-    // X25519MLKEM768 puts ML-KEM first in its shares and secret, and
-    // SECP256R1MLKEM768 puts ECDH first, so each hybrid's classical part sits
-    // where its own layout says.
+    // X25519MLKEM768 puts ML-KEM first in its shares and secret. The other
+    // hybrids put ECDH first, so each classical part sits where its layout says.
     #[test]
     fn hybrid_layouts() {
         for (group, classical, classical_len, post_quantum_first) in [
             (X25519MLKEM768, X25519, 32, true),
             (SECP256R1MLKEM768, SECP256R1, 65, false),
+            (SECP384R1MLKEM1024, SECP384R1, 97, false),
         ] {
             let client = group.start().unwrap();
             let (classical_group, classical_share) = client.hybrid_component().unwrap();
