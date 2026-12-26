@@ -17,7 +17,7 @@ Implementation scope:
 1. **Single-source `AUDITED_FOUNDATIONS` and trim CODEOWNERS-owned prose counts:**
    - Add a structured `AUDITED_FOUNDATIONS` tuple in `admin/lean_foundations.py` listing each accepted external foundation (name, owner, pin source/key, scope/caveat note—preserving exact current policy or reconciling cleanly with PR [#2719](https://github.com/kixel-ai/rind/pull/2719) if merged).
    - Extend `admin/ledger fix` / `admin/ledger check` to render and verify a marker-delimited table in `proofs/docs/trust-base.md` (`<!-- admin/ledger foundations: begin/end -->`), pulling pinned SHAs from the authoritative pin files (`proofs/lean-toolchain`, `proofs/lake-manifest.json`, `proofs/lakefile.toml`, `flake.nix`, and `admin/audit`'s `PINS`) rather than hand-copied SHAs or point-in-time PR-review snapshots.
-   - Trim the duplicated foundation list and stale `Neon` hand-model example from `benchmarks/verified.toml`'s header comment, pointing to `admin/lean_foundations.py` and `proofs/docs/trust-base.md`.
+   - Trim the duplicated foundation list and stale `Neon` hand-model example from `benchmarks/verified.toml`'s header comment (or `benchmarks/verified/` if [shard-verified-foundations-and-inline-quotes](/quest/m0/proof-ergonomics/shard-verified-foundations-and-inline-quotes.md) has already sharded it), pointing to `admin/lean_foundations.py` and `proofs/docs/trust-base.md`.
    - Trim the stale hardcoded instruction/encoding counts in `proofs/Foundations/Isa/README.md` (the `"24 of the 101 x86_64 functions ... 6,015 instructions"` and `"893,359 of 986,130 instructions ... 175,096 rows"` corpus tallies) while keeping the architecture and contract prose.
 2. **Monotone-shrink ratchet on `AWAITING_HUMAN_REVIEW`:**
    - Add a base-diff check in `admin/ledger` (using `QUEST_BASE` / `sh/changed.sh --merge-base` when available, gracefully skipping only when no base ref exists or `admin/lean_foundations.py` is unchanged from base): load base's `AWAITING_HUMAN_REVIEW` via `git show <base>:admin/lean_foundations.py` (AST-parsed, never executed) and fail loudly if `HEAD - BASE` is non-empty (`AWAITING_HUMAN_REVIEW` may only shrink, never grow).
@@ -27,4 +27,5 @@ Implementation scope:
 ## Related
 
 - [Slim root agent prose and fix verified stale doc claims](/quest/m0/prose-diet/core-prose-and-stale-fixes.md) - removes `AGENTS.md`'s copy of the foundation list and `Neon`
+- [Shard verified.toml and foundation registries and inline hand-model quotes](/quest/m0/proof-ergonomics/shard-verified-foundations-and-inline-quotes.md) - also edits `admin/lean_foundations.py` and shards `benchmarks/verified.toml` under `CODEOWNERS` (can land in either order)
 - [Maintainer reviews and hash-pins the foundations of today's live checkmarks](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - eventually empties and removes `AWAITING_HUMAN_REVIEW` and enables CODEOWNERS branch protection

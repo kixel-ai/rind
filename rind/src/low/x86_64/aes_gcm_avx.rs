@@ -329,7 +329,6 @@ aead!(
 );
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::x86_64::adx_mux::tests::Rng;

@@ -1,7 +1,9 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use crate::low::{Entry, ct, ct_compare_16, ct_compare_bytes};
+#[cfg(rind_backend = "arm")]
+use crate::low::ct_compare_bytes;
+use crate::low::{Entry, ct, ct_compare_16};
 
 /// Whether `a` and `b` are equal, revealed: for a caller that accepts or
 /// rejects on the result. A caller that must keep it secret, as ML-KEM's
@@ -33,8 +35,23 @@ pub(crate) fn ct_equal_word(a: &[u8], b: &[u8]) -> u64 {
     ct::is_zero(diff as u64)
 }
 
+/// Compares the first `min(a.len(), b.len())` bytes of `a` and `b`, reading
+/// every one of them whatever their values.
+///
+/// Returns zero if they are equal, otherwise non-zero. The difference is
+/// hidden after each byte, so the compiler cannot stop early once it has every
+/// bit set.
+// armv7 runs its own assembly, which HOL Light proves.
+#[cfg(not(rind_backend = "arm"))]
+fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
+    let mut diff = 0;
+    for (&x, &y) in a.iter().zip(b) {
+        diff = ct::opaque(diff | (x ^ y));
+    }
+    diff
+}
+
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

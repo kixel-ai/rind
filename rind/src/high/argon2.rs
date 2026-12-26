@@ -205,5 +205,4 @@ impl Drop for Secret {
 zeroable!(unsafe impl Zeroable for Secret);
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod test;

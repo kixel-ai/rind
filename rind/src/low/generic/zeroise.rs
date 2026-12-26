@@ -149,7 +149,6 @@ unsafe impl Zeroable for core::arch::x86_64::__m256i {}
 unsafe impl Zeroable for core::arch::x86_64::__m512i {}
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 
