@@ -43,9 +43,10 @@ given by `--from`, recording as its `main` the newest commit on origin/main
 its timed commit contains. It fails on a gap over 10% without a
 decision, or a decision that covers no gap the data measures. `--check` instead
 fails if the README is out of date, or if the report and SVGs were not rendered
-from these results. It passes a report that only lacks newer proof marks, which
-a proof's pull request leaves for the next refresh; one that moves a mark in the
-README writes that alone with `--readme`. `--site` writes nothing and prints the report as JSON, which the
+from these results. It passes a report that only lacks newer proof marks or gap
+decisions, or a newer renderer's wording, which a pull request leaves for the
+next refresh; one that moves a mark in the README writes that alone with
+`--readme`. `--site` writes nothing and prints the report as JSON, which the
 site's build reads, so no copy is committed for branches to conflict in.
 
 `gate` fails on a gap over 10% in a weekly run's downloaded artifacts that
@@ -3874,6 +3875,7 @@ def seal(report, svgs):
     """A digest of the results and of the report and SVGs rendered from them.
     An ordinary proof changes the marks they show, so `render --check` holds
     them to this, not to a new render, which every two proofs would conflict on.
+    A changed gap decision or renderer also waits for the next refresh.
     It still refuses new results without a render, and an edit by hand."""
     data = [(os.path.basename(p), pathlib.Path(p).read_text(encoding="utf-8")) for p in glob.glob(os.path.join(DATA_DIR, "*.json"))]
     return checksum([sorted(data), report, sorted((os.path.basename(p), text) for p, text in svgs.items())])
@@ -3921,7 +3923,7 @@ def render(args):
     svgs = {p: text for p, text in files.items() if p not in (README, REPORT)}
     files[REPORT] += f"<!-- Sealed: {seal(files[REPORT], svgs)} -->\n"
     if args.check:
-        if stale := stale_files(files, [p for p in generated if p != SITE_DATA]):
+        if stale := stale_files(files, generated):
             again = "render --readme" if stale == [README] else "render"
             fail(f"out of date, rerun `admin/bench-report {again}`: " + ", ".join(map(shown_path, stale)))
         return

@@ -844,7 +844,7 @@ class Sealed(unittest.TestCase):
                 self.assertIn("predates", render(check=True))
                 # New results, an edit by hand, and an SVG gone or left over each need a render.
                 for path, text in [(data, "[]"), (docs, "x" + docs.read_text()), (docs, "speeds\n"), (docs, None), (svg, "<svg/>"), (svg, None),
-                                   (root / "old.svg", "<svg/>")]:
+                                   (root / "old.svg", "<svg/>"), (root / "report.json", "{}")]:
                     kept = path.read_text() if path.exists() else None
                     path.unlink() if text is None else path.write_text(text)
                     with self.subTest(path=path.name, text=text), self.assertRaisesRegex(SystemExit, r"bench-report render`: .*benchmarks\.md"):
