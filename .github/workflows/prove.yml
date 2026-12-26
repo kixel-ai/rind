@@ -570,7 +570,8 @@ jobs:
   lean:
     needs: select
     if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) }}
-    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    # desktop's public-async runner caps a job at 16 GiB, so name the host.
+    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async","azure-x64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 360
     env:
       # Only `push` mode and branch dispatches read public translations.
