@@ -1,0 +1,6 @@
+{
+  "rind.mcu.pkcs1_sha256_verify": {"assumes": [{"assumption": "rind.mcu.KeyLoaded", "by": ["rind.mcu.rsa_signature_from_pkcs1_load_spec", "rind.mcu.rsa_signature_from_spki_load_spec"]}], "blockers": ["Rind.Exec.Rsa:rind.spec.rsa.digestInfoSha256", "Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode", "Rind.Mcu.Rsa.Funs", "Rind.Mcu.Rsa.FunsExternal", "Rind.Mcu.Rsa.Types", "Rind.Mcu.RsaDispatch", "Rind.Mcu.RsaKey", "Rind.Rsa:rind.spec.rsa.rsassaPkcs1v15Verify"]},
+  "rind.mcu.pss_sha256_verify": {"assumes": [{"assumption": "rind.mcu.KeyLoaded", "by": ["rind.mcu.rsa_signature_from_pkcs1_load_spec", "rind.mcu.rsa_signature_from_spki_load_spec"]}], "blockers": ["Rind.Mcu.Rsa.Funs", "Rind.Mcu.Rsa.FunsExternal", "Rind.Mcu.Rsa.Types", "Rind.Mcu.RsaDispatch", "Rind.Mcu.RsaKey", "Rind.Mcu.RsaPss"]},
+  "rind.mcu.rsa_signature_from_pkcs1_load_spec": {"assumes": [], "blockers": ["Rind.Der.EcdsaSig", "Rind.Der.Keys", "Rind.Mcu.DerLink", "Rind.Mcu.Rsa.Funs", "Rind.Mcu.Rsa.FunsExternal", "Rind.Mcu.Rsa.Types", "Rind.Mcu.RsaDispatch", "Rind.Mcu.RsaKey"]},
+  "rind.mcu.rsa_signature_from_spki_load_spec": {"assumes": [], "blockers": ["Rind.Der.EcdsaSig", "Rind.Der.Keys", "Rind.Der.Oid", "Rind.Mcu.DerLink", "Rind.Mcu.Rsa.Funs", "Rind.Mcu.Rsa.FunsExternal", "Rind.Mcu.Rsa.Types", "Rind.Mcu.RsaDispatch", "Rind.Mcu.RsaKey"]}
+}

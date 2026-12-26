@@ -1963,3 +1963,6 @@ collection's measured hosts into `benchmarks/data/`, recording in each the newes
 fetched `origin/main` its timed commit contains, which `verified.toml`'s `since` dates by, and writes
 `docs/benchmarks.md`, the overview SVGs, and the README's comparison table. The site's build runs `render --site` for the same data.
 It reads `benchmarks/verified.toml` and `benchmarks/gaps.toml`, which must hold a quest or a reason for every gap over 10%.
+A change to a proof's marks or verdicts leaves this report for its next refresh, and [the coverage page](https://rind.kixel.me/verified)
+shows today's.
+<!-- Sealed: 9ed2d972493ac858ad58672496a1d7f41a449faea6dd915f342d8ca7d758f1a7 -->

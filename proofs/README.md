@@ -84,11 +84,13 @@ to panic.
 
 ### Axiom ledger
 
-`admin/ledger fix` writes these from the Lean files, and `admin/ledger check` fails when one is stale:
+The website publishes [the ledger](https://rind.kixel.me/rigor/ledger), read from the Lean files of its last deploy's commit.
+`admin/ledger render` prints it for this checkout. It lists:
 
-- axioms and hand models for [x86_64](ledger/x86_64.md), [AArch64](ledger/aarch64.md), [armv7](ledger/armv7.md), [the portable backend](ledger/portable.md), [microcontrollers](ledger/mcu.md), and [code they share](ledger/shared.md);
-- [specs awaiting external grounding](ledger/specs.md);
-- [API policies](ledger/policies.md), with the source of each limit;
-- [hand models that compute on data](ledger/computing-hand-models.md), which block a ✓;
-- [what the maintainer signed](ledger/reviews.md);
-- [overrides of compiled code](ledger/compiled-code.md).
+- axioms and hand models for each architecture, the portable backend, microcontrollers, and code they share;
+- specs awaiting external grounding;
+- API policies, with the source of each limit;
+- hand models that compute on data, which block a ✓;
+- overrides of compiled code.
+
+[Signed foundations](https://rind.kixel.me/rigor/reviews) shows what the maintainer signed.

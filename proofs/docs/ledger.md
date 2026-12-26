@@ -157,4 +157,4 @@ Sail model rests on the model's 263. For example,
 slice. Their modeled results carry that slice's length for every status,
 leaving the bytes and the system error arbitrary.
 
-The rows `admin/ledger` generates are in [`proofs/ledger/`](../README.md#axiom-ledger).
+`admin/ledger render` prints the rows it generates, which [the website publishes](https://rind.kixel.me/rigor/ledger).

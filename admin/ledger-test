@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Check the ledger's scanner, rejected proofs, and published documentation."""
 
-from contextlib import nullcontext
+from contextlib import nullcontext, redirect_stdout
+import io
 from itertools import product
+import json
 from pathlib import Path
 import random
 import re
@@ -13,7 +15,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import foundation_sources
 import lean_foundations
@@ -353,35 +355,35 @@ class RenderTests(unittest.TestCase):
         scratch = ROOT / ".tmp"
         scratch.mkdir(exist_ok=True)
         root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
-        docs, ledger, audit = root / "docs", root / "ledger", root / "AUDIT.md"
+        docs, audit = root / "docs", root / "AUDIT.md"
         docs.mkdir()
         main = LEDGER["main"]
-        pages = {"x86_64.md": "x86_64\n", "shared.md": "shared\n"}
-        self.enterContext(patch.dict(main.__globals__, DOCS=docs, LEDGER=ledger, AUDIT=audit, render=lambda: pages))
+        pages = {"x86_64.md": "# x86_64\n", "shared.md": "# shared\n"}
+        render = Mock(return_value=pages)
+        self.enterContext(patch.dict(main.__globals__, DOCS=docs, AUDIT=audit, render=render))
         self.enterContext(without("prove", "run", None))  # admin/prove quotes has its own suite.
 
-        def run(action):
-            with patch.object(sys, "argv", ["ledger", action]):
+        def run(*args):
+            with patch.object(sys, "argv", ["ledger", *args]), redirect_stdout(io.StringIO()) as said:
                 main()
+            return said.getvalue()
 
+        self.assertEqual(run("render"), "# x86_64\n\n# shared\n")
+        self.assertEqual(json.loads(run("render", "--site")), pages)
         for name, heading in LEDGER["HEADINGS"].items():
             (docs / name).write_text(heading + "\n")
         audit.write_text(f'[ledger]({LEDGER["LINK"]})')
-        run("fix")
         run("check")
         for name, heading in LEDGER["HEADINGS"].items():
             with self.subTest(heading=heading), self.assertRaisesRegex(SystemExit, "lacks the heading"):
                 (docs / name).write_text(heading + " renamed\n")
                 run("check")
             (docs / name).write_text(heading + "\n")
-        for name, edit in [("x86_64.md", lambda p: p.write_text("stale\n")), ("shared.md", Path.unlink),
-                           ("retired.md", lambda p: p.write_text("retired\n"))]:
-            with self.subTest(page=name):
-                edit(ledger / name)
-                with self.assertRaisesRegex(SystemExit, "ledger/ is stale"):
-                    run("check")
-                run("fix")
-                run("check")
+        # What the ledger cannot place fails the check, though no page is committed.
+        render.side_effect = SystemExit("error: axioms in a file no group")
+        with self.assertRaisesRegex(SystemExit, "no group"):
+            run("check")
+        render.side_effect = None
         audit.write_text("[ledger](proofs/docs/ledger.md)")
         with self.assertRaisesRegex(SystemExit, r"overview\.md does not link"):
             run("check")

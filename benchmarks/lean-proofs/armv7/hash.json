@@ -1,0 +1,14 @@
+{
+  "rind.armv7.hmac_sha1_sign": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight"]},
+  "rind.armv7.hmac_sha256_sign": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight"]},
+  "rind.armv7.md5_context_spec": {"assumes": [], "blockers": []},
+  "rind.armv7.md5_digest_api_spec": {"assumes": [], "blockers": []},
+  "rind.armv7.sha1_context": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight"]},
+  "rind.armv7.sha1_digest": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight"]},
+  "rind.armv7.sha256_context": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight"]},
+  "rind.armv7.sha256_digest": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight"]},
+  "rind.armv7.sha3Family_fips202": {"assumes": [], "blockers": ["Rind.Armv7.Sha3"]},
+  "rind.armv7.sha3_family_context": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight", "Rind.Armv7.Keccak", "Rind.Armv7.KeccakDispatch", "Rind.Armv7.Sha3"]},
+  "rind.armv7.sha3_family_digest": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight", "Rind.Armv7.Keccak", "Rind.Armv7.KeccakDispatch", "Rind.Armv7.Sha3"]},
+  "rind.armv7.sha3_family_finish_reset": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight", "Rind.Armv7.Keccak", "Rind.Armv7.KeccakDispatch", "Rind.Armv7.Sha3"]}
+}

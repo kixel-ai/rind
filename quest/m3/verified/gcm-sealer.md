@@ -20,6 +20,6 @@ left out of that change so it would not conflict with others editing
   an audited AArch32 ISA exists.
 - List each target's `GcmSealer` in `admin/lean-reviewed`, as x86_64's and
   aarch64's are.
-- `just prove lean --changed` writes `benchmarks/lean-proofs.json` for the new
+- `just prove lean --changed` writes `benchmarks/lean-proofs/` for the new
   theorem roots. [The portable AES quest](/quest/m3/verified/aes-portable.md)
   registers more there.

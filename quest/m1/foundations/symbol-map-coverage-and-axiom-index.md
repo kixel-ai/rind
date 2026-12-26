@@ -12,9 +12,9 @@ Non-goals: committing generated Markdown snapshots in git, duplicating per-`✓`
 
 ## Plan
 
-Decided 2026-12-25 (maintainer, `/quest-plan` positioning/DX audit): ✅ render the symbol map, full multi-property coverage matrix, and annotated axiom provenance index via CLI (`admin/ledger` / `admin/bench-report`) and live `rind.kixel.me` HTML + `.md` twins only, with zero new committed generated Markdown in git—aligning with [shard-lean-proofs-and-decouple-derived-docs](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md)'s decision to un-commit `proofs/ledger/*.md` (rejected: committing generated Markdown snapshots in git).
+Decided 2026-12-25 (maintainer, `/quest-plan` positioning/DX audit): ✅ render the symbol map, full multi-property coverage matrix, and annotated axiom provenance index via CLI (`admin/ledger` / `admin/bench-report`) and live `rind.kixel.me` HTML + `.md` twins only, with zero new committed generated Markdown in git—aligning with the decision to un-commit `proofs/ledger/*.md` (rejected: committing generated Markdown snapshots in git).
 
-Note: `admin/ledger` and `admin/bench-report` are protected by `.github/CODEOWNERS`, so this PR requires `@kixelated` approval before queueing (`CONTRIBUTING.md#signed-foundations`). Read the sharded layouts (`benchmarks/lean-proofs/`, `benchmarks/verified/*.toml`, `proofs/allowed-axioms.d/`, `admin/foundations.d/`) if [shard-lean-proofs-and-decouple-derived-docs](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md) or [shard-verified-foundations-and-inline-quotes](/quest/m0/proof-ergonomics/shard-verified-foundations-and-inline-quotes.md) has already landed in `m0`.
+Note: `admin/ledger` and `admin/bench-report` are protected by `.github/CODEOWNERS`, so this PR requires `@kixelated` approval before queueing (`CONTRIBUTING.md#signed-foundations`). Read the sharded layouts (`benchmarks/lean-proofs/`, `benchmarks/verified/*.toml`, `proofs/allowed-axioms.d/`, `admin/foundations.d/`) if [shard-verified-foundations-and-inline-quotes](/quest/m0/proof-ergonomics/shard-verified-foundations-and-inline-quotes.md) has already landed in `m0`.
 
 Implementation scope:
 
@@ -29,7 +29,7 @@ Implementation scope:
      - Object-byte check (`prove-bytes` Linux ELF / `apple-bytes` macOS Mach-O / unverified Windows PE),
      - Release-ELF drop-zeroing coverage (`admin/prove zeroing`).
 3. **Annotated axiom provenance index (`admin/ledger axioms` + site view + `.md` twin):**
-   - Project `proofs/allowed-axioms.jsonl`, `admin/lean_foundations.py`, and the compiled Lean dependency manifest (`benchmarks/lean-proofs.json` or sharded `benchmarks/lean-proofs/`) into one cross-linked table listing every non-standard axiom's Lean declaration, foundation category (`audited upstream`, `signed human-reviewed`, `awaiting review`, `unaudited`), pin/review status, and exact dependent benchmark operations.
+   - Project `proofs/allowed-axioms.jsonl`, `admin/lean_foundations.py`, and the compiled Lean dependency manifest (`benchmarks/lean-proofs/`) into one cross-linked table listing every non-standard axiom's Lean declaration, foundation category (`audited upstream`, `signed human-reviewed`, `awaiting review`, `unaudited`), pin/review status, and exact dependent benchmark operations.
    - Surface via `admin/ledger axioms [--json|--md]` and a filterable view on `rind.kixel.me` (under `/rigor` or a dedicated `/axioms` route with its `.md` twin).
 4. **Site marketing-rule compliance and zero committed generated Markdown:**
    - Keep zero generated Markdown reports committed in git; all site pages build dynamically from structured JSON exports at site-build time.
@@ -40,7 +40,6 @@ Implementation scope:
 
 ## Related
 
-- [Shard benchmarks/lean-proofs.json and decouple committed ledger and benchmark markdown](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md) - shards `benchmarks/lean-proofs.json` and adds `admin/ledger render --site` in `m0`
 - [Shard verified.toml and foundation registries and inline hand-model quotes](/quest/m0/proof-ergonomics/shard-verified-foundations-and-inline-quotes.md) - shards `benchmarks/verified.toml`, `proofs/allowed-axioms.jsonl`, and `admin/lean_foundations.py` tables in `m0`
 - [Fix non-x86_64 verified.toml proof links and diagram the TCB pipeline](/quest/m1/foundations/verified-toml-links-and-tcb-diagram.md) - fixes underlying target links and diagrams the TCB pipeline
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - owns verbatim-source audit pages for `✓` entries

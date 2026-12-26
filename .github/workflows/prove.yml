@@ -86,7 +86,7 @@ on:
       - admin/test-lean-cache
       - admin/check-bv-lrat
       - admin/check-bv-lrat.lean
-      - benchmarks/lean-proofs.json
+      - benchmarks/lean-proofs/**
       - admin/import-dalek
       - admin/dalek-closure
       - admin/spec-tests/check-core-models
@@ -155,7 +155,6 @@ on:
       # See PROOF_DOCS in admin/lean_dependencies.py.
       - '!proofs/README.md'
       - '!proofs/docs/*.md'
-      - '!proofs/ledger/*.md'
 
 permissions:
   contents: read
@@ -604,7 +603,7 @@ jobs:
 
       # A cached verdict skips replay. Never upload a previous run's file.
       - name: Clear the previous Lean summary
-        run: rm -f .tmp/prove/kernel-replay/lean-proofs.json
+        run: rm -rf .tmp/prove/kernel-replay/lean-proofs
 
       - uses: ./.github/actions/prove
         with:
@@ -614,10 +613,10 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         # A run that failed only since a verdict differs has the right ones.
-        if: ${{ !cancelled() && github.repository == 'kixel-ai/rind' && github.ref == 'refs/heads/main' && hashFiles('.tmp/prove/kernel-replay/lean-proofs.json') != '' }}
+        if: ${{ !cancelled() && github.repository == 'kixel-ai/rind' && github.ref == 'refs/heads/main' && hashFiles('.tmp/prove/kernel-replay/lean-proofs/meta.json') != '' }}
         with:
           name: lean-proofs
-          path: .tmp/prove/kernel-replay/lean-proofs.json
+          path: .tmp/prove/kernel-replay/lean-proofs
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true

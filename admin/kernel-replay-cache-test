@@ -223,7 +223,7 @@ def graphs():
     assert keys() == "Trial.D\n"
 
     # Hits leave out no declaration from the graph that the comparison with
-    # benchmarks/lean-proofs.json reads, nor from the search for unused axioms.
+    # benchmarks/lean-proofs reads, nor from the search for unused axioms.
     build_chain(c="theorem proved : Payload = Nat := rfl\n")
     Path("roots").write_text("proved\n")
 

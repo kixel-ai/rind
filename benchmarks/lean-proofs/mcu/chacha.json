@@ -1,0 +1,4 @@
+{
+  "rind.mcu.chacha20_mask": {"assumes": [], "blockers": ["Rind.Exec.ChaCha:rind.spec.chacha20.headerProtectionMask"]},
+  "rind.mcu.chacha20_new": {"assumes": [], "blockers": []}
+}

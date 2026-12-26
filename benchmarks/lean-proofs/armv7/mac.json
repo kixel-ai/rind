@@ -1,0 +1,8 @@
+{
+  "rind.armv7.context_sign_spec": {"assumes": [{"assumption": "rind.armv7.StreamOf", "by": ["rind.armv7.context_update_spec'"]}], "blockers": ["Rind.Armv7.Generated.HolLight"]},
+  "rind.armv7.context_update_spec'": {"assumes": [{"assumption": "rind.armv7.StreamOf", "by": ["rind.armv7.context_update_spec'", "rind.armv7.context_with_key_spec"]}], "blockers": ["Rind.Armv7.Generated.HolLight"]},
+  "rind.armv7.context_with_key_spec": {"assumes": [{"assumption": "rind.armv7.KeyOf", "by": ["rind.armv7.key_new_spec"]}], "blockers": ["Rind.Armv7.Generated.HolLight"]},
+  "rind.armv7.key_new_spec": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight"]},
+  "rind.armv7.sign_spec": {"assumes": [{"assumption": "rind.armv7.KeyOf", "by": ["rind.armv7.key_new_spec"]}], "blockers": ["Rind.Armv7.Generated.HolLight"]},
+  "rind.armv7.verify_spec": {"assumes": [{"assumption": "rind.armv7.KeyOf", "by": ["rind.armv7.key_new_spec"]}], "blockers": ["Rind.Armv7.Generated.HolLight"]}
+}

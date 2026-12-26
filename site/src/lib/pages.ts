@@ -2,6 +2,7 @@
 // line in llms.txt, and a sitemap entry; scripts/check.ts fails a built page
 // that is missing from here.
 import { rigor } from "./rigor";
+import { ledger, reviews } from "./ledger";
 import { fromPages } from "./from";
 import { benchmarks } from "./benchmarks";
 import * as how from "./how";
@@ -70,7 +71,7 @@ export const verifiedPage: Page = {
 	markdown: verified.markdown,
 };
 
-export const pages: Page[] = [home, benchmarks, verifiedPage, rigor, sideChannels, ...fromPages];
+export const pages: Page[] = [home, benchmarks, verifiedPage, rigor, ledger, reviews, sideChannels, ...fromPages];
 
 // A page's Markdown twin: its Markdown with each link to another of the site's
 // pages pointing at that page's twin, so a reader that follows links stays in Markdown.

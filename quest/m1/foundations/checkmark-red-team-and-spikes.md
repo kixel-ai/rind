@@ -19,7 +19,7 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ add an end-to-en
     2. Mutate an assembly byte or constant-table relocation (Linux and macOS) → `admin/prove-bytes` / `admin/apple-bytes` must reject.
     3. Mutate a transliterated spec or reached `Core.lean`/dispatch shim definition → transitive hash check must reject `✓`.
     4. Introduce an unreviewed or unsatisfiable `*Linked` constructor → statement-channel classifier and `#check_spec_boundary` must reject.
-    5. Age `benchmarks/lean-proofs.json` or inject consecutive scheduled failures → freshness check must flag stale / demote `✓`.
+    5. Age `benchmarks/lean-proofs/` or inject consecutive scheduled failures → freshness check must flag stale / demote `✓`.
   - Wire the fast offline mutations into `just ci` and any Lean/byte mutations into `prove.yml`.
 - **Spike 1 — Axiom-bundle consistency structure (`docs/axiom-consistency-spike.md`):**
   - On a throwaway branch/scratch module (this spike and Spike 2 have no prerequisites and may run independently ahead of the mutation suite if split), replace the six axioms under today's `✓` entries (`aarch64` `curve25519_x25519`, `curve25519_x25519base`, `bignum_eq`, `sha3_keccak_f1600`, `sha3_keccak_f1600_alt`, and `x86_64` `sha3_keccak_f1600`) with fields of one Lean `structure`, parameterize the top-level theorems over an instance, and construct one concrete Lean inhabitant (proving the bundle cannot derive `False`).

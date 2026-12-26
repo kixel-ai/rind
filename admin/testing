@@ -36,7 +36,9 @@
 # - `STEM_test`, a Wycheproof file, where `*` matches any run of characters;
 # - `cavp/DIR` or `cavp-sha1`, a CAVP directory.
 
-import fnmatch, json, pathlib, re, runpy, sys, tomllib
+import fnmatch, pathlib, re, runpy, sys, tomllib
+
+from lean_dependencies import load_summary
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "rind/src"
@@ -137,7 +139,7 @@ PUBLIC = {
     "aarch64": {"vg_mlkem768_check_ek", "vg_ecdsa_p256_verify", "vg_ecdsa_p384_verify", "vg_rsa_public_precompute"},
 }  # fmt: skip
 # Each routine whose trace was retired, by its leakage theorem, which
-# benchmarks/lean-proofs.json must record as resting on nothing unaudited.
+# benchmarks/lean-proofs/ must record as resting on nothing unaudited.
 GROUNDED = {"x86_64": {}, "aarch64": {}}
 
 
@@ -524,7 +526,7 @@ trace_paths = {
 untraced = trace_errors(
     runpy.run_path(str(ROOT / "admin/import-vg"))["ROOTS"],
     trace_paths,
-    json.loads((ROOT / "benchmarks/lean-proofs.json").read_text(encoding="utf-8"))["theorems"],
+    load_summary(ROOT / "benchmarks/lean-proofs")[1],
 )
 workflow = (ROOT / ".github/workflows/ctgrind.yml").read_text(encoding="utf-8")
 sde_rows = re.search(r"\n  x86_64-sde:\n.*?\n        shard: \[([^]]+)\]", workflow, re.S)

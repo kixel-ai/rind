@@ -1,0 +1,9 @@
+{
+  "rind.portable.MlKemApi.decapsulate_fips": {"assumes": [{"assumption": "rind.portable.MlKemApi.KeyHolds", "by": ["rind.portable.MlKemApi.from_seed_fips", "rind.portable.MlKemApi.generate_fips", "rind.portable.MlKemApi.new_fips"]}], "blockers": ["Rind.Portable.KemModel"]},
+  "rind.portable.MlKemApi.encapsulate_fips": {"assumes": [{"assumption": "rind.portable.MlKemKem.EkHas", "by": ["rind.portable.MlKemApi.encapsulation_key_new_fips", "rind.portable.MlKemApi.from_seed_fips", "rind.portable.MlKemApi.generate_fips", "rind.portable.MlKemApi.new_fips"]}], "blockers": ["Rind.Portable.KemModel"]},
+  "rind.portable.MlKemApi.encapsulation_key_new_fips": {"assumes": [], "blockers": ["Rind.Portable.KemModel"]},
+  "rind.portable.MlKemApi.from_seed_fips": {"assumes": [], "blockers": ["Rind.Portable.KemModel"]},
+  "rind.portable.MlKemApi.generate_fips": {"assumes": [], "blockers": ["Rind.Portable.KemModel"]},
+  "rind.portable.MlKemApi.message_encapsulate_fips": {"assumes": [{"assumption": "rind.portable.MlKemKem.EkHas", "by": ["rind.portable.MlKemApi.encapsulation_key_new_fips", "rind.portable.MlKemApi.from_seed_fips", "rind.portable.MlKemApi.generate_fips", "rind.portable.MlKemApi.new_fips"]}], "blockers": ["Rind.Portable.KemModel"]},
+  "rind.portable.MlKemApi.new_fips": {"assumes": [], "blockers": ["Rind.Portable.KemModel"]}
+}

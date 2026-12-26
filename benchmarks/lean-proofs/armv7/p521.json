@@ -1,0 +1,13 @@
+{
+  "rind.armv7.p521_agree": {"assumes": [], "blockers": ["Curve25519Dalek.Funs", "Curve25519Dalek.Types", "ForHumans.Specs.External.Subtle.Contract", "ForHumans.Specs.External.Subtle.Types", "ForHumans.Specs.External.Zeroize.Contract"]},
+  "rind.armv7.p521_ecdsa_generate": {"assumes": [], "blockers": ["Rind.ReuseCache.TypesExternal"]},
+  "rind.armv7.p521_ecdsa_key_pair_public_key": {"assumes": [{"assumption": "rind.armv7.EcdsaKeyPairOf521", "by": ["rind.armv7.p521_ecdsa_generate"]}], "blockers": ["Rind.ReuseCache.TypesExternal"]},
+  "rind.armv7.p521_ecdsa_key_pair_verify": {"assumes": [{"assumption": "rind.armv7.EcdsaKeyPairOf521", "by": ["rind.armv7.p521_ecdsa_generate"]}], "blockers": ["Rind.Armv7.Generated.HolLight", "Rind.ReuseCache.TypesExternal"]},
+  "rind.armv7.p521_ecdsa_public_key_new": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight", "Rind.ReuseCache.TypesExternal", "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid"]},
+  "rind.armv7.p521_ecdsa_public_key_new_asn1": {"assumes": [], "blockers": ["Rind.Armv7.Generated.HolLight", "Rind.Der.EcdsaSig", "Rind.ReuseCache.TypesExternal", "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid"]},
+  "rind.armv7.p521_ecdsa_sign": {"assumes": [{"assumption": "rind.armv7.DrawsAt", "by": []}, {"assumption": "rind.armv7.Drbg", "by": []}, {"assumption": "rind.armv7.EcdsaKeyPairOf521", "by": ["rind.armv7.p521_ecdsa_generate"]}], "blockers": ["Rind.Armv7.Generated.HolLight", "Rind.ReuseCache.TypesExternal"]},
+  "rind.armv7.p521_from_scalar": {"assumes": [], "blockers": ["Curve25519Dalek.Funs", "Curve25519Dalek.Types", "ForHumans.Specs.External.Subtle.Contract", "ForHumans.Specs.External.Subtle.Types", "ForHumans.Specs.External.Zeroize.Contract"]},
+  "rind.armv7.p521_generate": {"assumes": [], "blockers": ["Curve25519Dalek.Funs", "Curve25519Dalek.Types", "ForHumans.Specs.External.Subtle.Contract", "ForHumans.Specs.External.Subtle.Types", "ForHumans.Specs.External.Zeroize.Contract"]},
+  "rind.armv7.p521_public_key": {"assumes": [{"assumption": "rind.armv7.p521Key", "by": ["rind.armv7.p521_from_scalar", "rind.armv7.p521_generate"]}], "blockers": []},
+  "rind.armv7.p521_shared_secret": {"assumes": [], "blockers": []}
+}

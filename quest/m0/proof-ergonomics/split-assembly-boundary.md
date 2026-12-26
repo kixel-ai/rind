@@ -27,4 +27,3 @@ Implementation guidance:
 ## Related
 
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - adds migrated families to per-family boundary modules instead of one monolith
-- [Shard benchmarks/lean-proofs.json and decouple committed ledger and benchmark markdown](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md) - complementary merge-conflict elimination

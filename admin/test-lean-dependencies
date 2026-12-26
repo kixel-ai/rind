@@ -23,14 +23,16 @@ from lean_dependencies import (
     declare_templates,
     described,
     evidence_of,
+    held_files,
     hol_axioms,
     open_assumptions,
     reach_dependencies,
     replay_groups,
     read_summary,
     rust_binding,
+    save_summary,
     source_file,
-    summary_text,
+    summary_files,
     valid_evidence,
     valid_record,
     validate_reviewed_sources,
@@ -1151,10 +1153,10 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
 
     # What the replay writes, the offline checks read back.
     with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / "summary.json"
-        path.write_text(text := summary_text("0" * 64, signed))
+        path = Path(directory) / "summary"
+        save_summary(path, files := summary_files("0" * 64, signed))
         assert read_summary(signed_roots, check_inputs=False, path=path) == signed
-        path.write_text(text.replace("n + 1", "n + 3"))
+        (path / "foundations.json").write_text(files["foundations.json"].replace('"source"', '"text"'))
         refused(lambda: read_summary(signed_roots, check_inputs=False, path=path), "invalid Lean evidence")
 
     # A signature may precede its ✓. Until a run is committed that found the
@@ -1162,10 +1164,12 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
     def committed(root, reviews):
         """What a committed run over `root` records, through the file it writes."""
         found = signed_evidence(root, reviews)
-        path = root / "summary.json"
-        path.write_text(summary_text("0" * 64, found))
+        path = root / "summary"
+        save_summary(path, summary_files("0" * 64, found))
         assert read_summary(signed_roots, check_inputs=False, path=path) == found
-        return json.loads(path.read_text())
+        rows = {p.stem: json.loads(p.read_text()) for p in path.glob("*.json")}
+        return {"foundations": rows.get("foundations", {}),
+                "theorems": {t: e for p in path.glob("*/*.json") for t, e in json.loads(p.read_text()).items()}}
 
     unconfirmed = [early(name) for name in signed_early]
     first = committed(before, unconfirmed)
@@ -1494,8 +1498,8 @@ with tempfile.TemporaryDirectory() as directory:
     committed, _, _ = scoped_evidence(base, scoped_root / "base-out", everything, scoped_root / "base-build")
     assert [r["by"] for r in committed["rind.x86_64.useKey"]["assumes"]] == [["rind.x86_64.newKey"]], committed
     assert committed["rind.x86_64.rests"]["blockers"] == ["Rind.Old"], committed
-    summary, committed_text = scoped_root / "committed.json", summary_text("0" * 64, committed)
-    summary.write_text(committed_text)
+    summary = scoped_root / "committed"
+    save_summary(summary, summary_files("0" * 64, committed))
     with ThreadPoolExecutor(8) as pool:
         ran = dict(zip(scoped_changes, pool.map(scoped_change, scoped_changes)))
     for case, (full, evidence, owners, entries, affected) in ran.items():
@@ -1503,12 +1507,12 @@ with tempfile.TemporaryDirectory() as directory:
         assert affected is None or "Rind.X86_64.Use" not in affected, case
         differing = {t.rpartition(".")[2] for t in full.keys() | committed.keys() if full.get(t) != committed.get(t)}
         assert differing == scoped_changes[case][1], (case, differing)
-        written = scoped_root / case / ".scoped/committed.json"
+        written = scoped_root / case / ".scoped/committed"
         with patch.object(lean_dependencies, "SUMMARY", summary), redirect_stderr(StringIO()) as said:
             passed = lean_dependencies.compare_changed(scoped_root / case / ".scoped/graphs", full.keys(), entries, evidence, owners, affected)
         assert passed == (case == "proof"), (case, said.getvalue())
         if differing:
-            assert written.read_text() == summary_text("0" * 64, full), case
+            assert held_files(written) == summary_files("0" * 64, full), case
             assert f"{len(differing)} of {len(full)} theorem verdicts change here, and 0 were stale before" in said.getvalue(), (case, said.getvalue())
 
 # Every generated axiom's binding names the wrapper its manifest does.

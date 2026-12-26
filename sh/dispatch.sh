@@ -111,7 +111,7 @@ module patch tools='cargo' fix
 module deny tools='cargo-deny' check
 module vet tools='cargo-vet' check
 module ledger \
-    tools='python3 git' check fix
+    tools='python3 git' check
 module ledger-test \
     tools='python3 git' check
 module prove-test \
@@ -722,7 +722,6 @@ step() {
             run python3 admin/dalek-test
             run python3 admin/prove-fork-dependents-test
             ;;
-        fix:ledger) run python3 admin/ledger fix ;;
         check:ct-sde) run python3 admin/ct-sde-test ;;
         check:drops)
             run python3 admin/drop-manifest

@@ -26,7 +26,7 @@ Say there that no row has the badge and that `admin/bench-report` can't grant it
 
 **The inventory.** `admin/prove vg` writes and compares an x86_64 list, as `Cosim/aarch64-inventory.txt` is for aarch64: each program's instruction forms, and whether each ran on the CPU or under SDE. Every host checks the list of forms, and one that lacks a feature still passes under SDE. Only the command that updates the inventory records CPU or SDE, and it refuses to turn a CPU row into an SDE one.
 
-**The ledger record.** `SECOND_SOURCES` in `admin/lean_foundations.py` names each source's importer, its limits, and its matches, each with its theorem, its forms and whether the definition was copied or adapted. `admin/ledger` renders `proofs/ledger/second-sources.md` from it, with where each form was tested. `check` refuses a match whose theorem is gone or whose forms the inventory lacks, and tests cover both refusals. The page says a match is evidence, not a badge. It may name Rattle; the site may not (`AGENTS.md`).
+**The ledger record.** `SECOND_SOURCES` in `admin/lean_foundations.py` names each source's importer, its limits, and its matches, each with its theorem, its forms and whether the definition was copied or adapted. `admin/ledger render` prints a second-sources page from it, with where each form was tested. `check` refuses a match whose theorem is gone or whose forms the inventory lacks, and tests cover both refusals. The page says a match is evidence, not a badge. It may name Rattle; the site may not (`AGENTS.md`), so leave it out of `render --site`.
 
 ## Hosts
 

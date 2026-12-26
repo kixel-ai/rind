@@ -58,7 +58,7 @@
 # theorem uses an unaudited axiom, states its claim over an unaudited
 # definition, or assumes what no theorem pinned beside it proves (maintainer,
 # 2026-12-21, https://github.com/kixel-ai/rind/pull/2494). `admin/prove lean`
-# checks `benchmarks/lean-proofs.json` against kernel replay. See
+# checks `benchmarks/lean-proofs/` against kernel replay. See
 # CONTRIBUTING.md for the rules and the refresh procedure.
 #
 # Pieces smaller than that, such as field arithmetic under unverified point

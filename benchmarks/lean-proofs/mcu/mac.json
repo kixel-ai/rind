@@ -1,0 +1,8 @@
+{
+  "rind.mcu.context_sign_spec": {"assumes": [{"assumption": "rind.mcu.StreamOf", "by": ["rind.mcu.context_update_spec'"]}], "blockers": []},
+  "rind.mcu.context_update_spec'": {"assumes": [{"assumption": "rind.mcu.StreamOf", "by": ["rind.mcu.context_update_spec'", "rind.mcu.context_with_key_spec"]}], "blockers": []},
+  "rind.mcu.context_with_key_spec": {"assumes": [{"assumption": "rind.mcu.KeyOf", "by": ["rind.mcu.key_new_spec"]}], "blockers": []},
+  "rind.mcu.key_new_spec": {"assumes": [], "blockers": []},
+  "rind.mcu.sign_spec": {"assumes": [{"assumption": "rind.mcu.KeyOf", "by": ["rind.mcu.key_new_spec"]}], "blockers": []},
+  "rind.mcu.verify_spec": {"assumes": [{"assumption": "rind.mcu.KeyOf", "by": ["rind.mcu.key_new_spec"]}], "blockers": []}
+}

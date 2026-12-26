@@ -141,8 +141,13 @@ paths = [
   "admin/ct-binsec",
   "admin/ct-sde",
   "admin/import-vg",
+  "admin/lean_axioms.py",
+  "admin/lean_dependencies.py",
+  "admin/lean_foundations.py",
+  "admin/lean_source.py",
+  "admin/s2n_fork.py",
   "admin/testing",
-  "benchmarks/lean-proofs.json",
+  "benchmarks/lean-proofs/",
   "fuzz/",
   "rind-tests/",
   "rind/",
@@ -346,7 +351,7 @@ inputs = [
   "admin/s2n_fork.py",
   "admin/hol-axioms-armv7",
   "admin/check-quote.sh", "admin/check-hand-model-quotes",
-  "benchmarks/lean-proofs.json", "benchmarks/verified.toml",
+  "benchmarks/lean-proofs/", "benchmarks/verified.toml",
   "admin/lean-copies",
   "admin/lean-reviewed",
   "admin/lean_axioms.py",
@@ -379,7 +384,7 @@ tier = "pr"
 paths = [
   "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
   "admin/ledger", "admin/ledger-test", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
-  "benchmarks/lean-proofs.json", "benchmarks/verified.toml", "thirdparty/s2n-bignum/RIND.md",
+  "benchmarks/lean-proofs/", "benchmarks/verified.toml", "thirdparty/s2n-bignum/RIND.md",
   "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-hand-model-quotes", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove-bytes",
   "admin/lean-translations", "admin/lean-translations-test",
 ]
@@ -404,7 +409,7 @@ paths = [
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
 # admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml"]
+inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs/", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.license]
@@ -467,9 +472,9 @@ run = "sh/dispatch.sh task semver"
 # The landing page, on a change to its own code, the shell it builds in, or a
 # repository file it reads or links with an anchor, which site/inputs.txt
 # lists (sh/test_affected.py checks they agree). It also renders the benchmark
-# report, which reads files, such as benchmarks/lean-proofs.json, that can fail
-# the render but not change it; `bench` checks those. `just ci` also runs it on
-# a diff that deletes a file, since its link check catches a link to one gone.
+# report and the axiom ledger, which `bench` and `ledger` render on a pull
+# request. `just ci` also runs it on a diff that deletes a file, since its link
+# check catches a link to one gone.
 [tests.site]
 tier = "nightly"
 paths = [
@@ -483,8 +488,20 @@ paths = [
   "docs/migrating/guide.md",
   "admin/bench-report",
   "admin/lean_foundations.py",
+  "CONTRIBUTING.md",
+  "proofs/",
+  "admin/ledger",
+  "admin/check-hand-model-quotes",
+  "admin/foundation_sources.py",
+  "admin/lean_axioms.py",
+  "admin/lean_dependencies.py",
+  "admin/lean_source.py",
+  "admin/proof-quotes",
+  "admin/prove",
+  "admin/s2n_fork.py",
+  "admin/tcb-allowlist",
   "benchmarks/gaps.toml",
-  "benchmarks/lean-proofs.json",
+  "benchmarks/lean-proofs/",
   "benchmarks/verified.toml",
   "benchmarks/data/azure-arm.json",
   "benchmarks/data/azure-x64.json",

@@ -5,7 +5,7 @@ Usage:
   admin/bench-report collect [--commit REV] [--host NAME]... [--out DIR] [--match REGEX]
   admin/bench-report weekly
   admin/bench-report refresh-lean
-  admin/bench-report render [--from DIR] [--check | --site]
+  admin/bench-report render [--from DIR] [--check | --readme | --site]
   admin/bench-report previous RUN_ID DIR ARTIFACT
   admin/bench-report pair PREVIOUS NAMES [CARGO_ARGS...]
   admin/bench-report gate DIR [--previous DIR | --scheduled RUN_ID]
@@ -35,14 +35,18 @@ such a partial collection, since it would replace the host's other rows.
 `weekly` saves the latest weekly `bench` run's results on main, with gh, as
 the report's CPU tiers. `refresh-lean` downloads the newest passing main
 `prove` run's Lean summary and checks it against this checkout before replacing
-benchmarks/lean-proofs.json. `render` stays offline and writes docs/benchmarks.md, its overview SVGs,
+benchmarks/lean-proofs/. `render` stays offline and writes docs/benchmarks.md, its overview SVGs,
 and the README's benchmarks from benchmarks/data, the verified code in
 benchmarks/verified.toml, and the decision on each gap in
 benchmarks/gaps.toml, first importing each measured host of a collection
 given by `--from`, recording as its `main` the newest commit on origin/main
 its timed commit contains. It fails on a gap over 10% without a
-decision, or a decision that covers no gap the data measures. `--check` fails if they are out of
-date instead. `--site` writes nothing and prints the report as JSON, which the
+decision, or a decision that covers no gap the data measures. `--check` instead
+fails if the README is out of date, or if the report and SVGs were not rendered
+from these results. It passes a report that only lacks newer proof marks or gap
+decisions, or a newer renderer's wording, which a pull request leaves for the
+next refresh; one that moves a mark in the README writes that alone with
+`--readme`. `--site` writes nothing and prints the report as JSON, which the
 site's build reads, so no copy is committed for branches to conflict in.
 
 `gate` fails on a gap over 10% in a weekly run's downloaded artifacts that
@@ -107,7 +111,7 @@ import tomllib
 _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
-from lean_dependencies import edited, open_assumptions, read_summary, theorem_roots
+from lean_dependencies import META_FILE, adopt, checksum, edited, open_assumptions, read_summary, theorem_roots
 from lean_foundations import AWAITING_HUMAN_REVIEW, signature, unsigned
 
 import hol_replays
@@ -3128,6 +3132,27 @@ def family_comparison(data, hosts, *, highlights=False):
     return lines
 
 
+def tier_intro(tiers):
+    """What each weekly tier runs and denies, which the site also says."""
+    # A scheduled run times no DISPATCHED tier.
+    timed = tier_columns(tiers)
+    legacy = "".join(f"; {name}: also {denies}" for name, denies in [
+        ("no AVX", "AVX"), ("no AES-NI", "AES-NI, PCLMULQDQ, and SSE4.1"), ("SSE2", "SSSE3"),
+    ] if name in timed)
+    portable = (
+        " portable times rind's portable backend, forced with `--cfg rind_portable`, against aws-lc's C built "
+        "without assembly; ring has no such build."
+    ) if "portable" in timed else ""
+    return (
+        "GitHub's runners, timed by the weekly `bench` workflow with CPU features denied as `bench.yml` "
+        "describes: x86_64 runs every feature, its name suffixed with the AES-GCM tier the runner drew (AVX-512 or VAES AVX2); no IFMA denies AVX-512 IFMA, and no AVX-512 all of AVX-512 but "
+        "VAES and VPCLMULQDQ; from no ADX, each column denies more (no ADX: ADX and AVX-512 IFMA; "
+        f"no AVX2: also AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ{legacy}). aarch64 runs with the crypto extension, "
+        "no SHA-3 without the SHA-512 and SHA-3 instructions, no crypto without any of them, armv7 in 32-bit "
+        f"mode on the same core, and armv7 NEON there without the crypto extension.{portable}"
+    )
+
+
 def tier_table(tiers):
     columns = tier_columns(tiers)
     by_key = {}
@@ -3362,6 +3387,7 @@ def site_data(hosts, tiers, verified, gaps):
     if tiers is not None:
         order = tier_columns(tiers)
         data["tiers"] = {
+            "intro": tier_intro(tiers),
             # The libraries any tier's fastest is drawn from.
             "rivals": ["rind", *BASELINES],
             "run": tiers["run"],
@@ -3707,22 +3733,8 @@ def report(hosts, tiers, verified, gaps):
         md += ["No weekly results yet.", ""]
     else:
         cpus = sorted({t["cpu"] for t in tiers["tiers"]})
-        # A scheduled run times no DISPATCHED tier.
-        timed = tier_columns(tiers)
-        legacy = "".join(f"; {name}: also {denies}" for name, denies in [
-            ("no AVX", "AVX"), ("no AES-NI", "AES-NI, PCLMULQDQ, and SSE4.1"), ("SSE2", "SSSE3"),
-        ] if name in timed)
-        portable = (
-            " portable times rind's portable backend, forced with `--cfg rind_portable`, against aws-lc's C built "
-            "without assembly; ring has no such build."
-        ) if "portable" in timed else ""
         md += [
-            "GitHub's runners, timed by the weekly `bench` workflow with CPU features denied as `bench.yml` "
-            "describes: x86_64 runs every feature, its name suffixed with the AES-GCM tier the runner drew (AVX-512 or VAES AVX2); no IFMA denies AVX-512 IFMA, and no AVX-512 all of AVX-512 but "
-            "VAES and VPCLMULQDQ; from no ADX, each column denies more (no ADX: ADX and AVX-512 IFMA; "
-            f"no AVX2: also AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ{legacy}). aarch64 runs with the crypto extension, "
-            "no SHA-3 without the SHA-512 and SHA-3 instructions, no crypto without any of them, armv7 in 32-bit "
-            f"mode on the same core, and armv7 NEON there without the crypto extension.{portable}",
+            tier_intro(tiers),
             "",
             "Each cell divides rind’s time by the lowest time among aws-lc-rs, BoringSSL, ring and RustCrypto for that "
             "benchmark. Ring sits out tiers that deny a CPU feature. BoringSSL runs on native x86_64 and aarch64 only. RustCrypto runs on x86_64, aarch64 and "
@@ -3798,6 +3810,8 @@ def report(hosts, tiers, verified, gaps):
         "fetched `origin/main` its timed commit contains, which `verified.toml`'s `since` dates by, and writes",
         "`docs/benchmarks.md`, the overview SVGs, and the README's comparison table. The site's build runs `render --site` for the same data.",
         "It reads `benchmarks/verified.toml` and `benchmarks/gaps.toml`, which must hold a quest or a reason for every gap over 10%.",
+        "A change to a proof's marks or verdicts leaves this report for its next refresh, and [the coverage page](https://rind.kixel.me/verified)",
+        "shows today's.",
         "",
     ]
     files = {os.path.join(REPORT_DIR, k): v for k, v in files.items()}
@@ -3853,6 +3867,34 @@ def with_main(host):
     return out
 
 
+# The last line of docs/benchmarks.md.
+SEAL = re.compile(r"<!-- Sealed: ([0-9a-f]{64}) -->\n\Z")
+
+
+def seal(report, svgs):
+    """A digest of the results and of the report and SVGs rendered from them.
+    An ordinary proof changes the marks they show, so `render --check` holds
+    them to this, not to a new render, which every two proofs would conflict on.
+    A changed gap decision or renderer also waits for the next refresh.
+    It still refuses new results without a render, and an edit by hand."""
+    data = [(os.path.basename(p), pathlib.Path(p).read_text(encoding="utf-8")) for p in glob.glob(os.path.join(DATA_DIR, "*.json"))]
+    return checksum([sorted(data), report, sorted((os.path.basename(p), text) for p, text in svgs.items())])
+
+
+def stale_files(files, generated):
+    """The files to render again: the README where it differs at all, and the
+    report and its SVGs where they are not as some render of these results left them."""
+    held = {p: pathlib.Path(p).read_text(encoding="utf-8") for p in {*files, *generated} if os.path.exists(p)}
+    stale = [README] if held.pop(README, None) != files[README] else []
+    text = held.pop(REPORT, "")
+    sealed = SEAL.search(text)
+    if held.keys() | {README, REPORT} != files.keys() or not sealed or sealed[1] != seal(SEAL.sub("", text), held):
+        return [*stale, REPORT, *sorted(held.keys() ^ (files.keys() - {README, REPORT}))]
+    if text != files[REPORT] or any(held[p] != files[p] for p in held):
+        print("bench-report: docs/benchmarks.md predates some of today's proof marks or gaps, which its next refresh takes up", file=sys.stderr)
+    return stale
+
+
 def render(args):
     strict_lean = getattr(args, "strict_lean", False) is True or bool(args.collection)
     verified = load_verified(check_inputs=strict_lean)
@@ -3878,12 +3920,15 @@ def render(args):
     if args.site:
         sys.stdout.write(site)
         return
+    svgs = {p: text for p, text in files.items() if p not in (README, REPORT)}
+    files[REPORT] += f"<!-- Sealed: {seal(files[REPORT], svgs)} -->\n"
     if args.check:
-        stale = [p for p in files if not os.path.exists(p) or open(p, encoding="utf-8").read() != files[p]]
-        stale += [p for p in generated if p not in files]
-        if stale:
-            fail("out of date, rerun `admin/bench-report render`: " + ", ".join(map(shown_path, stale)))
+        if stale := stale_files(files, generated):
+            again = "render --readme" if stale == [README] else "render"
+            fail(f"out of date, rerun `admin/bench-report {again}`: " + ", ".join(map(shown_path, stale)))
         return
+    if args.readme:
+        files, generated = {README: files[README]}, []
     for path in generated:
         if path not in files:
             os.remove(path)
@@ -3891,7 +3936,7 @@ def render(args):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(content)
-    print(shown_path(REPORT))
+    print(shown_path(README if args.readme else REPORT))
 
 
 def significant(ns):
@@ -4167,14 +4212,13 @@ def refresh_lean(args):
             with tempfile.TemporaryDirectory(dir=REPORT_DIR) as directory:
                 output(["gh", "run", "download", str(number), "--repo", REPO,
                         "--name", "lean-proofs", "--dir", directory])
-                source = pathlib.Path(directory) / "lean-proofs.json"
-                if not source.is_file() or source.is_symlink():
-                    fail(f"prove run {number} has no regular lean-proofs.json")
+                if not (pathlib.Path(directory) / META_FILE).is_file():
+                    fail(f"prove run {number}'s lean-proofs artifact holds no Lean evidence")
                 # Apply the same checks as render --strict-lean before replacing
                 # anything. Never fall back to older evidence on a mismatch.
                 print(f"Checking lean-proofs from {REPO} main prove run {number}", file=sys.stderr)
-                load_verified(VERIFIED, check_inputs=True, summary=source)
-                source.replace(pathlib.Path(REPORT_DIR) / source.name)
+                load_verified(VERIFIED, check_inputs=True, summary=pathlib.Path(directory))
+                adopt(directory)
             return
     except subprocess.CalledProcessError as error:
         fail(f"cannot fetch Lean evidence: {error.stderr or error}")
@@ -4270,12 +4314,13 @@ def main():
     p = sub.add_parser("render", help="write docs/benchmarks.md and its SVGs from benchmarks/data")
     p.add_argument("--from", dest="collection", metavar="DIR", help="first import a collection's measured hosts")
     mode = p.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true", help="fail if docs/benchmarks.md or its SVGs are out of date")
+    mode.add_argument("--check", action="store_true", help="fail if the README is out of date, or docs/benchmarks.md and its SVGs show other results")
+    mode.add_argument("--readme", action="store_true", help="write the README's comparison alone, for a change to a proof mark")
     mode.add_argument("--site", action="store_true", help="print the report as JSON for the site, writing nothing")
     p.add_argument(
         "--strict-lean",
         action="store_true",
-        help="also require benchmarks/lean-proofs.json's input digest to match the current tree",
+        help="also require benchmarks/lean-proofs's input digest to match the current tree",
     )
     p.set_defaults(func=render)
 
