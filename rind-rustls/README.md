@@ -48,10 +48,6 @@ crate has no `fips` feature and every `fips()` is `false`.
 
 ## Behaves differently
 
-- `default_provider()` puts ChaCha20-Poly1305 first on a CPU where rind runs
-  AES without CPU instructions, for speed.
-- `DEFAULT_CIPHER_SUITES` and `ALL_CIPHER_SUITES` list AES-128-GCM before
-  AES-256-GCM, for speed.
 - `hpke`'s NIST suites refuse a compressed or X9.62 hybrid (`0x06`/`0x07`)
   public key, which RFC 9180 does not define, where upstream seals to one a
   message no recipient opens.

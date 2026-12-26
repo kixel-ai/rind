@@ -9,5 +9,6 @@ mod differential;
 mod ec_public_keys;
 mod io;
 mod keys;
+mod rsa_pss_keys;
 mod tls_prf;
 mod wycheproof;
