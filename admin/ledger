@@ -542,8 +542,10 @@ def render():
         if not families:
             sys.exit(f"error: no allowed ABI families for {rule}")
         # A rule's own check refuses a described call without a constant-time theorem.
+        # Put real pins before negative tests. Stop at the first guard in each
+        # file rather than guess where a guarded Lean command ends.
         checks = {rule for path, text in files if path.startswith(f"proofs/Rind/{arch}/Boundary/")
-                  for rule in re.findall(r"^#check_spec_boundary\s+(\S+)", text, re.M)}
+                  for rule in re.findall(r"^#check_spec_boundary\s+(\S+)", text.partition("#guard_msgs")[0], re.M)}
         listed = []
         for family in families:
             name = f"{rule}.{family}"

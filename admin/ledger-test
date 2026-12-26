@@ -331,6 +331,13 @@ class RenderTests(unittest.TestCase):
         pages = render()
         self.assertIn("Aarch64/Abi::aapcs64_call.mldsa", pages["aarch64.md"])
         self.assertNotIn("aapcs64_call", pages["x86_64.md"])
+        path, pin = files[1]
+        negative = "#guard_msgs in\n" + pin + " using mldsa_possible\n  timed [wrong_model]"
+        files[1] = (path, negative)
+        with self.assertRaisesRegex(SystemExit, "missing #check_spec_boundary.*aapcs64_call.mldsa"):
+            render()
+        files[1] = (path, pin + "\n" + negative)
+        render()
         files[0] = (files[0][0], files[0][1] + "\naxiom aapcs64_call.l5 : True")
         with self.assertRaisesRegex(SystemExit, "axioms in a file no group.*Abi.lean"):
             render()
