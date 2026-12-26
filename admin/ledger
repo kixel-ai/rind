@@ -53,6 +53,7 @@
 import ast, bisect, collections, functools, json, os, pathlib, re, runpy, shutil, subprocess, sys, tomllib
 
 import foundation_sources
+import hol_replays
 import lean_registry
 from lean_axioms import load_allowed
 from lean_dependencies import audited_axioms, edited
@@ -931,7 +932,11 @@ def _axioms():
         for entry in verified:
             for theorem in entry.get("theorems", []):
                 text = " ".join(map(str, evidence.get(theorem, {}).get("blockers", [])))
-                if rendered in text or any(str(part) in text for part in name):
+                try:
+                    reached = hol_replays.reached(theorem)
+                except (ValueError, hol_replays.Mismatch):
+                    reached = set()
+                if rendered in reached or any(rendered == reached_name or reached_name.endswith(f".{rendered}") for reached_name in reached) or rendered in text:
                     dependent.extend(entry.get("operations", []))
                     break
         if name in audited:
