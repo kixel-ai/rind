@@ -30,7 +30,7 @@ opaque low.aarch64.bignum_point_select.bignum_aff_point_select_p521
 
 /-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
 inline assembly block that hands the compiler back its operand unseen, so the
-value itself, as `core.hint.black_box` is. -/
+value itself. -/
 def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
   ok x
 

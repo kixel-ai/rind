@@ -91,7 +91,7 @@ def rindCovered : Rind.AArch64.Instr → Bool
   | .adcsZr .. | .sbcsZr .. | .sbcZr .. | .sbcsFlags .. | .cmpZr ..
   | .tstLow .. | .nop | .saveFp .. | .loadFp .. | .movSp .. | .subToSp .. | .cmpFp ..
   | .adcsZeroLeft .. | .extrZeroLeft .. | .ldrPost .. | .stpBack .. | .stpZeros ..
-  | .stpQ .. | .negW .. | .ldrbSp .. | .ldrSSp .. | .ubfxW .. | .andImmW ..
+  | .stpQ .. | .negW .. | .ldrbSp .. | .ldrSSp .. | .ubfxW .. | .andImmW .. | .strhW .. | .sturhW ..
   | .strQRegShl .. | .ld1S .. | .subhnS ..
   | .csetEq .. | .csetCc .. | .sbcsCmp .. | .sbcsCmpZeroLeft ..
   | .addsZr .. | .addsZeros .. | .subsZeros .. | .mvnReg ..

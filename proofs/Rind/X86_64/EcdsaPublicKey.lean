@@ -410,6 +410,23 @@ theorem p256_ecdsa_public_key_new (h : Runs) (hvg : RunsP256) (hheld : Held)
           ecdsaVerdict Q (sha256E msg.val) sig.val v ⦄) r ⦄ :=
   P256.public_key_new_of h hheld _ rfl (p256_ecdsa_from_uncompressed h hvg hheld hsha) bytes
 
+/-- `p256_ecdsa_public_key_new` of an uncompressed key, one whose first byte
+is 4: refused unless it is 65 bytes naming a point on the curve, and otherwise its
+verification is ECDSA's of a message's SHA-256 under that point. -/
+theorem p256_ecdsa_public_key_new_uncompressed (h : Runs) (hvg : RunsP256) (hheld : Held)
+    (hsha : Sha256Blocks) (bytes : Slice U8) :
+    high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P256_SHA256_FIXED bytes ⦃ r =>
+      bytes.val.head? = some 4#u8 →
+        P256.x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
+          high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
+            ecdsaVerdict (some (x962Coords bytes.val)) (sha256E msg.val) sig.val v ⦄) r ⦄ := by
+  refine WP.spec_mono (p256_ecdsa_public_key_new h hvg hheld hsha bytes) fun r hr h4 => ?_
+  rcases hb : bytes.val with _ | ⟨t, rest⟩
+  · simp [hb] at h4
+  · obtain rfl : t = 4#u8 := by simpa [hb] using h4
+    rw [hb] at hr
+    simpa only [P256.sec1Outcome, ↓reduceIte] using hr
+
 /-- A P-256 public key for DER signatures parsed from its X9.62 encoding,
 uncompressed, compressed, or hybrid, as `P256.sec1Outcome` states: otherwise
 refused, its verification is ECDSA's of a message's SHA-256 under the point
@@ -677,6 +694,23 @@ theorem p384_ecdsa_public_key_new (h : Runs) (hvg : RunsP384) (hheld : Held)
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict384 Q (sha384E msg.val) sig.val v ⦄) r ⦄ :=
   P384.public_key_new_of h _ rfl (p384_ecdsa_from_uncompressed h hvg hheld hsha) bytes
+
+/-- `p384_ecdsa_public_key_new` of an uncompressed key, one whose first byte
+is 4: refused unless it is 97 bytes naming a point on the curve, and otherwise its
+verification is ECDSA's of a message's SHA-384 under that point. -/
+theorem p384_ecdsa_public_key_new_uncompressed (h : Runs) (hvg : RunsP384) (hheld : Held)
+    (hsha : RunsSha512) (bytes : Slice U8) :
+    high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_FIXED bytes ⦃ r =>
+      bytes.val.head? = some 4#u8 →
+        P384.x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
+          high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
+            ecdsaVerdict384 (some (p384Coords bytes.val)) (sha384E msg.val) sig.val v ⦄) r ⦄ := by
+  refine WP.spec_mono (p384_ecdsa_public_key_new h hvg hheld hsha bytes) fun r hr h4 => ?_
+  rcases hb : bytes.val with _ | ⟨t, rest⟩
+  · simp [hb] at h4
+  · obtain rfl : t = 4#u8 := by simpa [hb] using h4
+    rw [hb] at hr
+    simpa only [P384.sec1Outcome, ↓reduceIte] using hr
 
 /-- A P-384 public key for DER signatures parsed from its X9.62 encoding,
 uncompressed, compressed, or hybrid, as `P384.sec1Outcome` states: otherwise
@@ -1148,6 +1182,23 @@ theorem p521_ecdsa_public_key_new (h : Runs) (hheld : Held)
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict521 Q (sha512E msg.val) sig.val v ⦄) r ⦄ :=
   P521.public_key_new_of h _ rfl (p521_ecdsa_from_uncompressed h hheld hsha) bytes
+
+/-- `p521_ecdsa_public_key_new` of an uncompressed key, one whose first byte
+is 4: refused unless it is 133 bytes naming a point on the curve, and otherwise its
+verification is ECDSA's of a message's SHA-512 under that point. -/
+theorem p521_ecdsa_public_key_new_uncompressed (h : Runs) (hheld : Held)
+    (hsha : RunsSha512) (bytes : Slice U8) :
+    high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P521_SHA512_FIXED bytes ⦃ r =>
+      bytes.val.head? = some 4#u8 →
+        P521.x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
+          high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
+            ecdsaVerdict521 (some (p521Coords bytes.val)) (sha512E msg.val) sig.val v ⦄) r ⦄ := by
+  refine WP.spec_mono (p521_ecdsa_public_key_new h hheld hsha bytes) fun r hr h4 => ?_
+  rcases hb : bytes.val with _ | ⟨t, rest⟩
+  · simp [hb] at h4
+  · obtain rfl : t = 4#u8 := by simpa [hb] using h4
+    rw [hb] at hr
+    simpa only [P521.sec1Outcome, ↓reduceIte] using hr
 
 /-- A P-521 public key for DER signatures parsed from its X9.62 encoding,
 uncompressed, compressed, or hybrid, as `P521.sec1Outcome` states: otherwise

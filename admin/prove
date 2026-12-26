@@ -154,7 +154,7 @@ if [[ ${1:-} == key ]]; then
 fi
 # Every family; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der ReuseCache Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Aes Portable.Symmetric Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Aes Mcu.Symmetric Mcu.Edwards Mcu.Rsa)
+families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.ChaChaApi Aarch64.ChaChaApi X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der ReuseCache Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Aes Portable.Symmetric Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Aes Mcu.Symmetric Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
 # proofs a scoped `hol-light` checks, empty for every one. For `--changed`,
 # `admin/lean-modules` also picks the full run's steps to run, the modules those
@@ -4269,6 +4269,9 @@ gcm_sealer=(
 aes=(
     --include crate::cipher
     --include crate::mid::aes
+    --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
     --include crate::mid::aes_cbc
     --include crate::mid::aes_gcm
     --include crate::mid::aes_kw
@@ -4333,6 +4336,16 @@ symmetric=(
     --opaque crate::aead::Algorithm
     --opaque crate::aead::Expanded
     --opaque crate::aead::Ops
+)
+# The same AEAD and header-protection APIs with AES left opaque, so that what
+# ChaCha20's theorems state unfolds to no AES code or model. The AES sealer's
+# steps are named for `AeadDispatch`, which calls them.
+chacha_api=(
+    "${symmetric[@]}"
+    --opaque crate::mid::aes
+    --opaque crate::mid::aes_gcm
+    --opaque crate::mid::gcm_sealer
+    "${gcm_sealer[@]}"
 )
 extract() {
     local arch=$1 dir=$2
@@ -4584,6 +4597,11 @@ for file in ('Types', 'Funs'):
         kept = [block for block in kept if not kernel(block)]
     open(f'{family}/{file}.lean', 'w').write('\n\n'.join(kept))
 EOF
+    # `Symmetric` derives the same global instances for the same enums, and
+    # nothing reads this family's, so drop them, as `extract_argon2` does.
+    if [[ $family == ChaChaApi ]]; then
+        sed -i '/^@\[discriminant [a-z0-9]*\]$/d' "$lean/Types.lean"
+    fi
     mkdir -p "proofs/Rind/$dir/$family"
     if [[ $family == SlhDsa ]]; then
         install_lean "$lean/Kernels.lean" "proofs/Rind/$dir/$family/Kernels.lean"
@@ -5314,6 +5332,9 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::encaps_hashed
 translating extract_family aarch64 Aarch64 MlKem "${mlkem[@]}" \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::low::generic::mlkem \
     --start-from crate::low::generic::mlkem::mlkem_frombytes \
     --include crate::low::aarch64::mlkem \
@@ -5496,6 +5517,7 @@ translating extract_family x86_64 X86_64 ChaCha20 "${chacha20[@]}" "${chacha20_s
     --opaque 'crate::low::x86_64::chacha20::_::apply_avx512vl' \
     --opaque crate::low::x86_64::chacha20::cipher_ssse3_4x
 translating extract_family x86_64 X86_64 Symmetric "${symmetric[@]}"
+translating extract_family x86_64 X86_64 ChaChaApi "${chacha_api[@]}"
 translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --include crate::low::aarch64::aes \
     --opaque crate::low::aarch64::aes::aes128_block_asm \
@@ -5560,6 +5582,7 @@ translating extract_family aarch64 Aarch64 ChaCha20 "${chacha20[@]}" "${chacha20
     --opaque 'crate::low::aarch64::chacha20::_::apply_neon' \
     --opaque 'crate::low::aarch64::chacha20::_::apply_sve2'
 translating extract_family aarch64 Aarch64 Symmetric "${symmetric[@]}"
+translating extract_family aarch64 Aarch64 ChaChaApi "${chacha_api[@]}"
 
 translating extract_family x86_64 X86_64 Curve25519 "${curve25519_64[@]}" "${x86_64_checking[@]}" \
     --include crate::low::x86_64::adx_mux::curve25519_x25519 \
@@ -5728,7 +5751,9 @@ portable_aes=(
 portable_cipher=(
     "${portable_aes[@]}"
     --include crate::cipher
-    --include crate::low::ct::secret_slice
+    --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
     --include crate::low::portable::aes_ctr
     --include crate::low::portable::aes_cbc
     --include crate::mid::aes
@@ -5759,6 +5784,9 @@ portable_cipher=(
 translating extract_armv7
 translating extract_family armv7 Armv7 Aes "${portable_aes[@]}" \
     --include crate::cipher \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::mid::aes_gcm \
     --start-from crate::mid::aes::Aes::new \
     --start-from crate::mid::aes::Aes::encrypt_block \
@@ -5824,6 +5852,9 @@ translating extract_family armv7 Armv7 ChaCha20 \
     --start-from crate::low::arm::poly1305_arm::Poly1305Neon::add_bytes \
     --start-from crate::low::arm::poly1305_arm::Poly1305Neon::finish \
     --include crate::low::arm::poly1305_arm \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::low::generic::chacha20poly1305 \
     --include crate::low::arm::poly1305 \
     --include crate::low::generic::poly1305_32 \
@@ -5971,9 +6002,11 @@ family_lean X86_64 AesOps
 family_lean X86_64 Aes AesOps
 family_lean X86_64 ChaCha20
 family_lean X86_64 Symmetric AesOps Aes ChaCha20
+family_lean X86_64 ChaChaApi ChaCha20
 family_lean Aarch64 Aes
 family_lean Aarch64 ChaCha20
 family_lean Aarch64 Symmetric Aes ChaCha20
+family_lean Aarch64 ChaChaApi ChaCha20
 family_lean X86_64 Curve25519
 family_lean Aarch64 Curve25519
 family_lean X86_64 Nist
@@ -5997,7 +6030,7 @@ family_lean Portable MlDsa
 family_lean Portable MlKem
 family_lean Portable SlhDsa
 
-mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Armv7/{MlKem,MlDsa,SlhDsa} proofs/Rind/Aarch64/{Aes,ChaCha20,Symmetric,MlDsa,Curve25519,Nist,Curves,Setup,Constructors}
+mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Armv7/{MlKem,MlDsa,SlhDsa} proofs/Rind/Aarch64/{Aes,ChaCha20,Symmetric,ChaChaApi,MlDsa,Curve25519,Nist,Curves,Setup,Constructors}
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
@@ -6063,7 +6096,7 @@ for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispat
     Blockwise Sha Md5 Hmac Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher AesQuic HkdfAes HkdfAead AesGcmApi AesModesApi AesKw Rng Rfc6979 EcdsaDispatch Naf P256Signature \
     P521Ecdsa P521Signature KeyLoad EcdsaPublicKey EcdsaPanicFree P256Hacl NistAfp MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
-    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmState GcmSealer Poly1305Scalar Poly1305Finish ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
+    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal ChaChaApi/TypesExternal ChaChaApi/FunsExternal AeadDispatch AeadVec GcmKey GcmState GcmSealer Poly1305Scalar Poly1305Finish ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
@@ -6122,10 +6155,12 @@ end Unbounded
 end rind.aarch64.poly_simd
 LEAN
 # Only x86_64's updates run VG's routines, whose executions it takes as `polys`.
-sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //
-    s/ (polys : poly_simd\.RunsPoly)//; s/ polys\b//g
-    s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
-    proofs/Rind/X86_64/ChaChaSealer.lean >proofs/Rind/Aarch64/ChaChaSealer.lean
+for file in ChaChaSealer ChaChaSealerApi; do
+    sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //
+        s/ (polys : poly_simd\.RunsPoly)//; s/ polys\b//g
+        s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+done
 # aarch64 takes the shared DER, component loader and public key fixtures, over
 # its verification, loading, signing and OAEP theorems.
 sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //
@@ -6146,6 +6181,27 @@ done
 for file in NistKeyWitnesses AgreementKeyWitnesses AgreementWitnesses ChaChaApiWitnesses Sha256Witnesses EcdsaPublicWitnesses Ed25519Witnesses HpkeWitnesses SlhDsaWitnesses XWingWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; /\/- BEGIN aarch64/d; /END aarch64 -\//d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+done
+# ChaCha20's APIs again over the family that leaves AES opaque, for the rows
+# that must rest on no AES model. XChaCha20 reaches none through
+# `RandomizedNonceKey`, so its theorems stay in the shared modules.
+chacha_api_copies=(QuicDispatch AeadDispatch ChaChaQuic ChaCha20Poly1305Api ChaChaSealerApi ChaChaWitnesses ChaChaApiWitnesses)
+chacha_api_modules=$(IFS='|'; echo "${chacha_api_copies[*]}")
+for dir in X86_64 Aarch64; do
+    lower=${dir,,}
+    for file in "${chacha_api_copies[@]}"; do
+        sed -E "/^-- BEGIN xchacha\$/,/^-- END xchacha\$/d
+            s/Rind\.$dir\.Symmetric\./Rind.$dir.ChaChaApi./g
+            s/Rind\.$dir\.($chacha_api_modules)\>/Rind.$dir.ChaChaApi.\1/g
+            /^open /s/ rind\.$lower\.(aes|symmetric)\>//g
+            s/^(namespace|end) rind\.$lower(\.symmetric)?\$/\1 rind.$lower.chachaapi/
+            s/^(namespace|end) rind\.$lower\.witness\$/\1 rind.$lower.chachaapi.witness/" \
+            "proofs/Rind/$dir/$file.lean" >"proofs/Rind/$dir/ChaChaApi/$file.lean"
+        if grep -nE "rind\.$lower\.(symmetric|aes)\>|Rind\.$dir\.(Symmetric|Aes)\>" "proofs/Rind/$dir/ChaChaApi/$file.lean"; then
+            echo "admin/prove: $dir's ChaChaApi/$file still names an AES family" >&2
+            exit 1
+        fi
+    done
 done
 # The polynomial encoding witnesses share the same translated coefficient types.
 sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \

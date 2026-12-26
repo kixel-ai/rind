@@ -605,7 +605,6 @@
 "Rind.*.TypesExternal:rind.*.mid.sha3.Sha3Context" = "rind/src/mid/sha3.rs::Sha3Context"
 "Rind.Core:Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/internal_macros.rs#L27-L29"
 "Rind.Core:core.array.Array.map" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/array/mod.rs#L601-L608"
-"Rind.Core:core.hint.black_box" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/hint.rs#L490-L492"
 "Rind.Core:core.num.U32.div_ceil" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/num/uint_macros.rs#L3881-L3889"
 "Rind.Core:core.num.U64.wrapping_neg" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/num/uint_macros.rs#L2955-L2957"
 "Rind.Core:core.num.Usize.div_ceil" = "https://github.com/rust-lang/rust/blob/739adecd444342128b4ef32cbbd8352856cb1651/library/core/src/num/uint_macros.rs#L3881-L3889"

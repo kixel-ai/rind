@@ -339,12 +339,20 @@ theorem recode_ok : ∀ x : BitVec 8, x.toNat < 64 →
     (recodeD x).toNat = boothD x.toNat ∧ (recodeS x).toNat = boothS x.toNat := by
   decide
 
+/-- The value barrier `low::ct::opaque` on a `u8` is the identity, which it widens to a
+word and narrows back. -/
+private theorem opaque_u8 (x : U8) : low.ct.opaque U8.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
+  congr 1
+  rw [UScalar.eq_equiv_bv_eq, UScalar.cast_bv_eq, UScalar.cast_bv_eq]
+  simp
+
 theorem booth_recode_w5_spec (v : U8) (hv : v.val < 64) :
     mid.p384.booth_recode_w5 v ⦃ d s => d.val = boothD v.val ∧ s.val = boothS v.val ⦄ := by
   unfold mid.p384.booth_recode_w5
   step*
-  -- `sign` passes through `black_box`, the value itself.
-  simp only [core.hint.black_box, bind_ok]
+  -- `sign` passes through the value barrier.
+  simp only [opaque_u8, bind_ok]
   step*
   have hd : d2.bv = recodeD v.bv := by
     simp [d2_post, i11_post1, i10_post1, d1_post1, i9_post1, i8_post, i7_post1, d_post, i6_post, i3_post1,

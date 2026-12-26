@@ -379,7 +379,8 @@ the regeneration shell and proof builds. Trust includes ASL-to-Sail, the
 Sail Lean backend, the Python importer and the EL0 interface. The importer
 checks source patterns and emits hand-written Lean replacements for
 operations including register extension, bit masks, byte reversal within
-scalar containers, SP alignment for unscaled scalar transfers, polynomial products,
+scalar containers, SP alignment for unscaled scalar transfers (LDUR, STUR and
+STURH), polynomial products,
 MixColumns, table lookup, doubling multiplies, SHA rounds, single-lane LD1 and ST1,
 SUBHN and its partial vector write (`Vpart_set`). The proofs
 compare VG and RindIsa with the emitted slice. The correspondence of these

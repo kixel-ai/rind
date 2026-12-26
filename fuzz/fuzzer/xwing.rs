@@ -1,5 +1,3 @@
-#![no_main]
-
 //! X-Wing against RustCrypto's `x-wing`, which holds the same key, since both
 //! import it from a seed. aws-lc-rs lacks X-Wing.
 //!
@@ -11,13 +9,12 @@
 //! must be accepted by both or by neither. `x-wing`'s plain key, like rind's,
 //! takes an all-zero X25519 output, as the draft specifies.
 
-use libfuzzer_sys::fuzz_target;
 use rind::kem::{Ciphertext, DecapsulationKey, EncapsulationKey, XWing};
 use x_wing::{Decapsulate, Decapsulator, KeyExport};
 
-mod edit;
+use crate::edit;
 
-fuzz_target!(|input: ([u8; 32], [u8; 64], edit::Edit, Vec<u8>)| {
+pub(super) fn check(input: ([u8; 32], [u8; 64], edit::Edit, Vec<u8>)) {
     let (seed, randomness, edit, key) = input;
 
     let ours = DecapsulationKey::<XWing>::from_seed(&seed).unwrap();
@@ -62,4 +59,4 @@ fuzz_target!(|input: ([u8; 32], [u8; 64], edit::Edit, Vec<u8>)| {
         (Err(_), Err(_)) => {}
         (ours, theirs) => panic!("ours {}, theirs {}", ours.is_ok(), theirs.is_ok()),
     }
-});
+}

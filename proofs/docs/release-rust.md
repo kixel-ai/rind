@@ -42,8 +42,9 @@ little-endian halfword and proves equality to SymCrypt's
 
 The proofs assume the shared ISA models, correct ELF extraction and
 linking, disjoint valid buffers and stack, ABI alignment and a public
-return path. Both x86 programs are leaves that can write their 128-byte
-System V red zone. The x86 message destination is 16-byte aligned. Rust
+return path. Only the x86 message uses the stack: it pushes `rbp` and `rbx`
+and pops them at the end, so its proof needs 16 bytes below the return
+address. Its destination is 16-byte aligned. Rust
 fills it with a vector that is not one repeated byte, so the compiler
 emits inline stores instead of a call to the C library's `memset`. The
 proof covers the standalone release symbols up to the ABI return. Copies inlined

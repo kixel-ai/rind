@@ -260,6 +260,14 @@ public import Rind.X86_64.RsaSign
     assert select("Rind.X86_64.Hkdf") == ["Der", "X86_64", "X86_64.Aes", "X86_64.AesOps", "X86_64.ChaCha20", "X86_64.Symmetric"]
     assert select("Rind.Aarch64.Pbkdf2Vg") == ["Aarch64", "Aarch64.Aes", "Aarch64.ChaCha20", "Aarch64.Symmetric", "Der"]
 
+    # ChaCha20's APIs over the translation that leaves AES opaque select it,
+    # and what the proofs they copy import.
+    for target in ("X86_64", "Aarch64"):
+        chacha = ["Der", target, f"{target}.ChaCha20", f"{target}.ChaChaApi"]
+        assert select(f"Rind.{target}.ChaChaApi.Funs") == sorted(chacha), target
+        ciphers = [f"{target}.Aes", f"{target}.Symmetric"] + (["X86_64.AesOps"] if target == "X86_64" else [])
+        assert select(f"Rind.{target}.ChaChaApi.AeadDispatch") == sorted([*chacha, *ciphers]), target
+
     # Setup opens the agreement and KDF families and imports the KEM proofs.
     for target in ("X86_64", "Aarch64"):
         base = [target, "Der"]

@@ -82,15 +82,8 @@ x-wing = { version = "0.1.1", default-features = false }
 path = "../rind"
 
 [[bin]]
-name = "legacy"
-path = "fuzzer/legacy.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "cipher"
-path = "fuzzer/cipher.rs"
+name = "symmetric_kdf"
+path = "fuzzer/symmetric_kdf.rs"
 test = false
 doc = false
 bench = false
@@ -98,34 +91,6 @@ bench = false
 [[bin]]
 name = "sign"
 path = "fuzzer/sign.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "sha2"
-path = "fuzzer/sha2.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "sha3"
-path = "fuzzer/sha3.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "aead"
-path = "fuzzer/aead.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "sealer"
-path = "fuzzer/sealer.rs"
 test = false
 doc = false
 bench = false
@@ -152,57 +117,8 @@ doc = false
 bench = false
 
 [[bin]]
-name = "hkdf"
-path = "fuzzer/hkdf.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "argon2"
-path = "fuzzer/argon2.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "pbkdf2"
-path = "fuzzer/pbkdf2.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "aes_cbc"
-path = "fuzzer/aes_cbc.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "key_wrap"
-path = "fuzzer/key_wrap.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "xchacha"
-path = "fuzzer/xchacha.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
 name = "kem"
 path = "fuzzer/kem.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "xwing"
-path = "fuzzer/xwing.rs"
 test = false
 doc = false
 bench = false

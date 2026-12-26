@@ -72,8 +72,7 @@ function has claimed, from `rsp` up. A push or a `lea` that lowers `rsp`
 grows it down to the new `rsp`, faulting below `lo`; a `lea` that raises
 `rsp` shrinks it, and the bytes it releases are below the stack pointer,
 where the system may change them, so they take values the model does not
-know, as VG's `lose` gives them for a frame VG's model pops. The leaf Rust copy
-instead has an explicit 128-byte System V red zone in its write regions.
+know, as VG's `lose` gives them for a frame VG's model pops.
 The caller supplies the available stack above `lo`. Guard pages are outside
 the model.
 
@@ -309,6 +308,8 @@ inductive Instr
   | movzx8Reg (d r : Reg)
   | punpcklbw (d r : XReg)
   | pshuflw (d r : XReg) (order : BitVec 8)
+  /-- `neg r32` (`F7 /3`), `d` not `rsp` -/
+  | neg32 (d : Reg)
   | movdMem (d : XReg) (m : MemOp)
   /-- ENDBR64 affects only the CET tracker, outside the model. -/
   | endbr64
@@ -496,6 +497,9 @@ inductive Instr
   /-- The assembler's padding to the next multiple of `n` bytes, `n` a power
   of two up to 64, which runs as no instructions: see `padding`. -/
   | align (n : Nat)
+  /-- One NOP of `n` bytes, 11 to 15, as LLVM pads compiled code with where
+  the CPU decodes it fast: the 10-byte one under `n - 10` more `66` prefixes. -/
+  | nopLong (n : Nat)
   /-- `jmp` over the padding to the next multiple of `n` bytes (`EB cb`),
   then that padding: what aws-lc writes as `jmp L` before `.align n` and
   `L:`, which runs as no instructions. -/
@@ -775,6 +779,11 @@ def exec : Instr → State → Option State
   | .punpcklbw d r, s =>
     some { s with vg := s.vg.setXmm d (ofBytes fun i =>
       byte (s.vg.xmm (if i % 2 = 0 then d else r)) (i / 2)) }
+  | .neg32 d, s =>
+    if d = .rsp then none else
+    let a := (s.vg.gpr d).setWidth 32
+    let r := 0 - a
+    some { s with vg := (arithFlags s.vg r (a ≠ 0) (subOverflow 0 a r)).setReg32 d r }
   | .pshuflw d r order, s =>
     some { s with vg := s.vg.setXmm d (ofWords fun i =>
       word (s.vg.xmm r) (if i < 4 then (order.extractLsb' (2*i) 2).toNat else i)) }
@@ -997,7 +1006,7 @@ def exec : Instr → State → Option State
     let a := (s.vg.gpr d).setWidth 32
     let r := a - 1
     some { s with vg := ({ arithFlags s.vg r false (subOverflow a 1 r) with cf := s.vg.cf }).setReg32 d r }
-  | .prefetcht0 _, s | .align _, s | .jmpAlign _, s => some s
+  | .prefetcht0 _, s | .align _, s | .nopLong _, s | .jmpAlign _, s => some s
   | .zv op, s => some { s with vg := op.exec s.vg }
   | .zbinLoad op d a m, s => (s.vg.load512 (s.vg.ea m)).map fun v => { s with vg := zbinWith s.vg op d a v }
   | .vmovdqu8Load d m, s => (s.vg.load512 (s.vg.ea m)).map fun v => { s with vg := setZv s.vg d v }
@@ -1041,7 +1050,7 @@ def addrs : Instr → State → List Addr
   | .storeImm m _, s | .orMem m _, s => [s.vg.ea m]
   | .vpcmpeqq .., _ => []
   | .sub8Mem _ m, s | .movdMem _ m, s => [s.vg.ea m]
-  | .movzx8Reg .., _ | .punpcklbw .., _ | .pshuflw .., _ => []
+  | .movzx8Reg .., _ | .punpcklbw .., _ | .pshuflw .., _ | .neg32 _, _ => []
   | .mulMem m, s | .notMem m, s | .vload _ _ m, s | .vstoreQ _ m _, s => [s.vg.ea m]
   | .movRsp _, _ | .notReg _, _ | .xchg .., _ | .rol .., _ | .rol32 .., _
   | .vmovdqu .., _ | .movhlps .., _ => []
@@ -1062,7 +1071,7 @@ def addrs : Instr → State → List Addr
   | .rip .., _ => [0]
   | .stc, _ | .cmc, _ | .shrd32Self .., _
   | .aluRsp .., _ | .lea .., _ | .lea32 .., _ | .shift0 .., _ | .leaSym .., _ | .leaRsp _, _ | .neg _, _ | .dec _, _ | .inc _, _
-  | .cmov .., _ | .sar .., _ | .shrd .., _ | .pextrq .., _ | .align _, _ | .jmpAlign _, _
+  | .cmov .., _ | .sar .., _ | .shrd .., _ | .pextrq .., _ | .align _, _ | .nopLong _, _ | .jmpAlign _, _
   | .vpxordY .., _ | .vshufi64x2 .., _ | .dec32 _, _ | .zv _, _ | .vmovdqu8MovZ .., _ | .kmovq .., _
   | .vzeroall, _ | .imul32 .., _ | .vmovqR .., _
   | .bzhi .., _ | .vpxordX .., _ | .vpbroadcastqR .., _ | .vpcmpqEq .., _ | .vpblendmq .., _ => []
@@ -1301,6 +1310,7 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
     if d = .rsp then none else
     Enc.legacy [] false [0x0f, 0xb6] (Enc.reg d) (.reg (Enc.reg r)) (rex := Enc.reg r ≥ 4)
   | .punpcklbw d r => Enc.sse 1 1 0x60 (Enc.xreg d) (.reg (Enc.xreg r))
+  | .neg32 d => Enc.legacy [] false [0xF7] 3 (Enc.RM.reg (Enc.reg d))
   | .pshuflw d r order => Enc.sse 3 1 0x70 (Enc.xreg d) (.reg (Enc.xreg r)) [order.toNat]
   | .movdMem d m => Enc.sse 1 1 0x6e (Enc.xreg d) (.mem m)
   | .rip (.movdqa d) .. => some (ripLegacy [0x66] false [0x0f, 0x6f] (Enc.xreg d))
@@ -1431,6 +1441,7 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .vmovqR d r => Enc.vex 1 1 true 0 0 0x7E (Enc.xreg r) (.reg (Enc.reg d))
   | .mulxD32 hi lo m => mulxD32Bytes hi lo m
   | .align n => if n ∈ [1, 2, 4, 8, 16, 32, 64] then some (padding (padLen n o)) else none
+  | .nopLong n => if 10 < n ∧ n ≤ 15 then some (List.replicate (n - 10) 0x66 ++ nop 10) else none
   | .jmpAlign n =>
     if n ∈ [1, 2, 4, 8, 16, 32, 64] then some ([0xEB, padLen n (o + 2)] ++ padding (padLen n (o + 2)))
     else none

@@ -1,13 +1,11 @@
-#![no_main]
-
 //! SHA-3 against aws-lc-rs's and RustCrypto's, in updates of any length with
 //! clones between.
 
 use aws_lc_rs::digest;
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 use sha3::digest::DynDigest;
 
-fuzz_target!(|op: Operation| {
+pub(super) fn check(op: Operation) {
     let (theirs, ours, mut independent): (_, _, Box<dyn DynDigest>) = match op.algorithm {
         Algorithm::Sha3_256 => (
             &digest::SHA3_256,
@@ -46,10 +44,10 @@ fuzz_target!(|op: Operation| {
     let right = right.finish();
     assert_eq!(left.as_ref(), right.as_ref());
     assert_eq!(left.as_ref(), &independent.finalize()[..]);
-});
+}
 
 #[derive(Arbitrary, Debug)]
-struct Operation {
+pub(super) struct Operation {
     algorithm: Algorithm,
     steps: Vec<Step>,
 }

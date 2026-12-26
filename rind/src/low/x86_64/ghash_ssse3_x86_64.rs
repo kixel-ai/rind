@@ -88,7 +88,7 @@ unsafe impl low::generic::zeroise::Zeroable for Ssse3Table {}
 
 /// aws-lc's `gcm_reduce_1bit`: `v` times x in GHASH's bit-reflected field.
 fn times_x([hi, lo]: [u64; 2]) -> [u64; 2] {
-    let carry = 0xe100_0000_0000_0000 & 0u64.wrapping_sub(hi & 1);
+    let carry = 0xe100_0000_0000_0000 & low::ct::opaque(0u64.wrapping_sub(hi & 1));
     [(lo << 63) | (hi >> 1), (lo >> 1) ^ carry]
 }
 
