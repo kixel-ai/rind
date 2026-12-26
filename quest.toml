@@ -42,9 +42,15 @@ run = "sh/dispatch.sh task format"
 # nightly `structure` runs them too, before the module graph.
 [tests.structure-source]
 tier = "pr"
-paths = ["rind/src/", "rind-tests/tests/", "admin/structure", "admin/test-scope", "admin/test-scope.toml"]
+paths = ["rind/src/", "rind-tests/tests/", "admin/structure", "admin/test-scope", "admin/test-scope.toml", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "UPSTREAM.md"]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/structure-source.sh"]
 run = "sh/dispatch.sh task structure-source"
+
+[tests.aeneas-lint]
+tier = "pr"
+paths = ["rind/src/", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "UPSTREAM.md"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/aeneas-lint.sh"]
+run = "sh/dispatch.sh task aeneas-lint"
 
 # The host's tests of the crates a change reaches and their dependents, linted
 # by clippy as they build. A change to the map itself runs scope, which checks
@@ -786,7 +792,7 @@ run = "sh/dispatch.sh task patch"
 # source text, as `structure-source`, and by cargo-modules' graph.
 [tests.structure]
 tier = "nightly"
-paths = ["rind/src/", "rind/README.md", "rind/build.rs", "rind/Cargo.toml", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure"]
+paths = ["rind/src/", "rind/README.md", "rind/build.rs", "rind/Cargo.toml", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure", "admin/aeneas-lint", "admin/prove", "UPSTREAM.md"]
 cache = true
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/structure.sh"]
 run = "sh/dispatch.sh task structure"

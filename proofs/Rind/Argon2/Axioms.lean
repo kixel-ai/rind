@@ -2,7 +2,7 @@ module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Argon2.Block
 public import Rind.Argon2.Derive
-import Rind.HypothesisWitness
+import Rind.Argon2.WitnessMarks
 import all Rind.Argon2.FunsExternal
 import Rind.Argon2.Witnesses
 @[expose] public section

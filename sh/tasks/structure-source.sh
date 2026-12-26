@@ -6,6 +6,7 @@ task() {
         check:structure-source)
             run admin/structure source
             run python3 admin/test-scope check-files
+            run python3 admin/aeneas-lint-test
             ;;
         *)
             echo "error: $1 has no step for $2" >&2

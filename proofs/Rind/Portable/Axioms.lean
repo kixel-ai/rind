@@ -1,4 +1,5 @@
 module
+import Rind.Portable.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.Portable.FunsExternal
 import Rind.BvAxioms

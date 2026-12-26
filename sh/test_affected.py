@@ -126,7 +126,13 @@ class Selection(unittest.TestCase):
         self.check("structure-source", [
             "rind/src/lib.rs", "rind/src/low/x86_64/cpu.rs", "rind/src/high/hash.rs", "admin/structure",
             "rind-tests/tests/crosschecks_rsa.rs", "admin/test-scope.toml",
+            "admin/aeneas-lint-test",
         ], ["rind-tests/Cargo.toml", "docs/architecture.md"])
+
+    def test_aeneas_lint(self):
+        self.check("aeneas-lint", [
+            "rind/src/high/hash.rs", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "UPSTREAM.md",
+        ], ["rind-tests/tests/api.rs", "docs/architecture.md"])
 
     def test_hygiene(self):
         # A citation or a path in the docs may name any file, or be in one.

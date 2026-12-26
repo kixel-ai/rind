@@ -489,6 +489,28 @@ eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)" """
         f"{path}: may not `import all {other}`, which only a key's cache invariant needs" for path, other in opened.items()
     ], refused
 
+    for path in opened:
+        (root / path).unlink()
+
+    # Only the reviewed external modules may mark what a witness may assume.
+    marked = "module\nopaque check : Bool\nrind_external check\n"
+    write(root / "proofs/Rind/X86_64/FunsExternal.lean", marked)
+    write(root / "proofs/Rind/X86_64/Mentions.lean", "module\n-- `@[rind_external]` marks a check.\n")
+    allowed = subprocess.run(check, cwd=root, capture_output=True, text=True)
+    assert allowed.returncode == 0 and not allowed.stderr, allowed
+    escaped = "module\nopaque check : Bool\n«rind_external» check\n"
+    write(root / "proofs/Rind/X86_64/Escaped.lean", escaped)
+    refused = subprocess.run(check, cwd=root, capture_output=True, text=True)
+    assert refused.returncode == 1 and refused.stderr.startswith("proofs/Rind/X86_64/Escaped.lean: may not mark"), refused
+    (root / "proofs/Rind/X86_64/Escaped.lean").unlink()
+    for path, source in (("Proof", marked), ("Kdf/FunsExternal", marked), ("Later", "module\nattribute [simp, rind_external] check\n"),
+                         ("Sha", "module\nopaque sha : Nat\nrind_dispatch_model sha := rind.model\n")):
+        file = root / f"proofs/Rind/X86_64/{path}.lean"
+        write(file, source)
+        refused = subprocess.run(check, cwd=root, capture_output=True, text=True)
+        assert refused.returncode == 1 and refused.stderr.startswith(f"proofs/Rind/X86_64/{path}.lean: may not mark"), refused
+        file.unlink()
+
     # Even at retired paths, tracked files, hand-written modules and symlinks survive.
     write(funs, generated)
     git("add", "-f", funs.relative_to(root))
