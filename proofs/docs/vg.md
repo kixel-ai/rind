@@ -233,6 +233,24 @@ only CF, the previous value of the selected bit. The defined-flag mask is 1.
 
 ### Proofs using VG's specs and models
 
+`verified-garbage/RindIsa/` extends VG's x86_64 and AArch64 models with the
+instructions aws-lc's, BoringSSL's and s2n-bignum's code needs, and is trusted
+as VG's models are. `RindIsa/Proven.lean` lists the routines and inline `asm!`
+blocks proven on it. `admin/prove lean` compares their bytes with rind's Linux
+build, and `admin/prove vg` runs each instruction on the CPU. Constant-time
+theorems, many in `Rind/<Arch>/*Ct.lean`, prove that a program's branches and
+addresses do not depend on its secrets. Limits of the proofs on these models:
+
+- They cover a block or routine, not the compiled Rust that calls it.
+- The traces of ML-KEM's compression and of x86_64's ChaCha20-Poly1305 end before
+  the return reads the stack.
+- ML-KEM's compression theorems exclude runs where a doubling multiply
+  saturates, since the model faults there. Rind's 5-bit table never causes one.
+  `admin/prove bytes` does not check which table a wrapper passes.
+- `Rind/X86_64/Poly1305Unbounded.lean`, for incremental ChaCha20-Poly1305, gives
+  the result only. It does not lift the binary or prove constant time.
+  BINSEC checks one call of a fixed size.
+
 `Rind/VgChaCha20.lean` proves the keystream of VG's RFC 8439 spec,
 `VerifiedGarbage.Spec.ChaCha20`, is `Rind/Spec.lean`'s, and that the spec's
 view of the streaming state reads only its 768 bytes.
@@ -241,8 +259,7 @@ about the x86_64 ChaCha20 routines rind runs, `Stream.init_verified` and
 `Stream.apply_verified` for AVX2 and AVX-512 VL, through the shared
 `sysv_x86_64_call.vgchacha20` rule at each wrapper in `low::x86_64::chacha20` given
 `VgStreamAudit`'s checked executions, and proves `cipher::ChaCha20` from them, with rind's
-proof of HACL*'s loop, as "What is proven"
-lists.
+proof of HACL*'s loop.
 `Rind/Aarch64/VgChaCha20.lean` does the same for aarch64's,
 `Stream.init_scrubbed` and `Stream.apply_verified` at its NEON and
 SVE2 variants, about the wrappers in `low::aarch64::chacha20`, with rind's
@@ -254,7 +271,7 @@ they share about the key's and counter and nonce's words from
 AVX-512 IFMA X25519 and Ed25519 routines, one axiom per wrapper in
 `low::x86_64::curve25519_ifma`, over its specs as `Rind/VgCurve25519.lean`
 reads them. `Rind/X86_64/X25519.lean` and `Rind/X86_64/Ed25519Ifma.lean`
-prove rind's X25519 and Ed25519 from them, as "What is proven" lists.
+prove rind's X25519 and Ed25519 from them.
 
 `verified-garbage/` also holds the `Spec` modules whose definitions the
 generated FFI bridges use, such as
@@ -321,8 +338,8 @@ strings `beNat`'s, and its ECDSA verification `nist.ecdsaVerifies`.
 `p256Pow`'s x-coordinate. `Rind/<Arch>/VgP384.lean` uses the generated bridges to VG's contracts
 for the P-384 public key and ECDSA verification routines, over
 `VerifiedGarbage.Spec.EcKey.P384` and `Spec.Ecdsa.Verify.P384`, and
-`Rind/VgP384.lean` proves VG's P-384 matches rind's. The P-256 and P-384
-theorems below rest on them.
+`Rind/VgP384.lean` proves VG's P-384 matches rind's. Rind's P-256 and P-384
+theorems rest on them.
 The theorems in `Rind/<Arch>/VgP256Ct.lean` and `Rind/<Arch>/VgP384Ct.lean`
 prove `VG.ConstantTime` of VG's P-256 and P-384 routines, over its `Prog` of
 each (the routine and the scrub VG appends, from the vendored `Impl/` closure,
@@ -427,3 +444,25 @@ theorems `ScrubFn.seal_scrubbed` and `ScrubFn.open_scrubbed` at the `ifma`
 variant, which add the clearing of the routines' stack and registers to
 `Shared.seal_verified` and `Shared.open_verified`, through generated theorems and
 `sysv_x86_64_call.vgchacha20poly1305` for `low::x86_64::chacha20poly1305`.
+
+### The AVX-IFMA re-encoding
+
+On CPUs with AVX-IFMA and no AVX-512, rind runs VG's AVX-512 IFMA X25519
+exchange and Ed25519 verification as `admin/avx-ifma` re-encodes them with VEX,
+in `low::x86_64::avx_ifma`. `verified-garbage/AvxIfma/` proves that the exchange
+meets VG's `exchangeContract`, both its result and its constant time, from VG's
+theorem about its own code.
+
+- VEX cannot name three of the ladder's registers. The re-encoded loop moves
+  them, and a 96-byte frame saves what they displace. Nothing wipes that frame.
+- A checker run by Lean's kernel compares the two programs, and `Sim.lean` proves
+  that code it accepts simulates VG's. The runs end alike but for the vector
+  registers and the frame's bytes, which the contract does not read.
+- The exchange needs 120 bytes of stack where VG's needs 24. Ed25519
+  verification needs no moved registers, so its program is VG's.
+- `admin/vg-bytes --vex-progs` checks that the assembly is what `vg-print` prints
+  of the proven programs. The model of `vpmadd52luq` and `vpmadd52huq` is
+  trusted, and the cosimulation checks their VEX forms on the CPU.
+
+`Rind/X86_64/AvxIfmaCurve25519.lean` restates both theorems for the wrappers. The
+result rests on VG's unaudited models, so it earns a ?.

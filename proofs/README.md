@@ -57,42 +57,31 @@ The x86_64 and aarch64 curve proofs use their own NIST or Curve25519
 translation. The `*Agreement` and `*AgreementKeyLoad` modules apply them
 through `Dispatch` and the shared Curves translation.
 
-Each file covers one topic or algorithm family, so that parallel changes to different proofs edit different files. Paths in backticks are relative to `proofs/`. The files were one page, in about the order below, so "above" and "below" in one may mean another.
+The Lean files say what each theorem proves and assumes, and
+[`benchmarks/verified.toml`](../benchmarks/verified.toml) lists the theorems behind
+each mark. [Panic freedom](docs/panic-freedom.md) lists the entry points proven never
+to panic.
 
-| Algorithm | File |
+| Directory | What it holds |
 |---|---|
-| X25519 and Ed25519 | [curve25519](docs/curve25519.md), and [BAIF's curve25519-dalek proofs](docs/curve25519-dalek.md) |
-| P-256, P-384 and P-521 ECDH and ECDSA, with their DER | [nist](docs/nist.md) |
-| RSA | [rsa](docs/rsa.md) |
-| ML-KEM | [mlkem](docs/mlkem.md) |
-| X-Wing | [xwing](docs/xwing.md) |
-| ML-DSA | [mldsa](docs/mldsa.md) |
-| SLH-DSA | [slhdsa](docs/slhdsa.md) |
-| HPKE | [hpke](docs/hpke.md) |
-| AES, header protection, CTR, CBC and key wrap | [aes](docs/aes.md) |
-| AES-GCM | [aes-gcm](docs/aes-gcm.md) |
-| ChaCha20 and ChaCha20-Poly1305 | [chacha20](docs/chacha20.md) |
-| SHA-1, SHA-2, MD5, HMAC, HKDF and PBKDF2 | [hashes](docs/hashes.md) |
-| SHA-3 and SHAKE | [sha3](docs/sha3.md) |
-| Argon2id | [argon2](docs/argon2.md) |
-| Panic freedom, of every API | [panic-freedom](docs/panic-freedom.md) |
-
-| Backend or method | File |
-|---|---|
-| The portable backend | [portable](docs/portable.md) |
-| 32-bit microcontrollers | [mcu](docs/mcu.md) |
-| Assembly proven in Lean | [assembly](docs/assembly.md), on [x86_64](docs/assembly-x86_64.md) and [AArch64](docs/assembly-aarch64.md) |
-| Assembly proven in HOL Light | [hol-light](docs/hol-light.md), on [x86_64](docs/hol-light-x86_64.md) and [armv7](docs/hol-light-armv7.md) |
-| The AArch64 Sail model | [aarch64-sail](docs/aarch64-sail.md) |
-| verified-garbage's models and specs | [vg](docs/vg.md) |
-| Release code and drop glue | [release-rust](docs/release-rust.md) |
+| `Rind/` | Specs, and proofs that every target shares |
+| `Rind/<Arch>/` | Proofs for `X86_64`, `Aarch64`, `Armv7`, `Portable` and `Mcu` (32-bit microcontrollers). `admin/prove` writes the translation, `{Types,Funs}.lean`, which git ignores, and copies some proofs from one target to another. `{Types,Funs}External.lean` model what Aeneas cannot translate |
+| `Rind/<Arch>/Generated/` | Axioms and bindings that tools write from [HOL Light](docs/hol-light.md#axioms-generated-from-hol-light) and [verified-garbage](docs/vg.md) theorems |
+| `Rind/Exec/`, `Rind/SpecTest/`, `spec/` | Specs that run, and [the tests](docs/spec-tests.md) that run them |
+| `Rind/Drop/`, `Rind/Rust/` | [Release code and drop glue](docs/release-rust.md) |
+| `verified-garbage/` | [verified-garbage's models and proofs](docs/vg.md), rind's extension of them in `RindIsa/`, their cosimulation in `Cosim/`, and [the Arm Sail refinement](docs/aarch64-sail.md) in `ArmPilot/` |
+| `hol-light/` | [Rind's HOL Light proofs](docs/hol-light.md) of assembly, by target |
+| `curve25519-dalek/` | [BAIF's curve25519-dalek proofs](docs/curve25519-dalek.md) |
+| `elliptic-curve/` | BAIF's elliptic-curve library, which the X25519, Ed25519 and NIST curve proofs use |
+| `Foundations/` | [Checks of the x86_64 instruction model](Foundations/Isa/README.md) against Kraken |
+| `ledger/` | The [axiom ledger](#axiom-ledger), which `admin/ledger` writes |
+| `upstream-statements/` | [Excerpts of the upstream theorems](upstream-statements/README.md) that axioms quote |
 
 ## What the proofs trust
 
 - [Trust base](docs/trust-base.md): everything a theorem here rests on.
 - [TCB & Axiom Ledger](docs/ledger.md): what checks each trusted item, `bv_decide`'s certificates included.
 - [Hand models](docs/hand-models.md) of the Rust Aeneas cannot translate, and why each stays.
-- [Generated axioms](docs/generated-axioms.md): how `admin/hol-axioms` restates HOL Light theorems.
 - [The spec tests](docs/spec-tests.md): how `admin/spec-tests` tests the specs.
 
 ### Axiom ledger
@@ -105,7 +94,3 @@ Each file covers one topic or algorithm family, so that parallel changes to diff
 - [hand models that compute on data](ledger/computing-hand-models.md), which block a ✓;
 - [what the maintainer signed](ledger/reviews.md);
 - [overrides of compiled code](ledger/compiled-code.md).
-
-## Files
-
-[Layout](docs/layout.md) says what each file and directory of `proofs/` holds.

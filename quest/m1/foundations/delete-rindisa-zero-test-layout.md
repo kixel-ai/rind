@@ -17,7 +17,6 @@ Delete:
 - `proofs/Rind/X86_64/Kraken/Emit.lean:55`: the matching `emit` arm and its comment.
 - `proofs/verified-garbage/ArmPilot/Layout.lean:162`: `shared_layout`, with its `#guard_msgs` and `#print axioms` block in `ArmPilot/Axioms.lean`.
 - `proofs/Rind/Aarch64/SailImage.lean:24,75`: `Layout.exitEq` and its case in `Layout.lifts`. Keep `exitZero` and `enterNe`.
-- `proofs/docs/assembly.md:22`: the sentences describing the shared zero test.
 - `proofs/Foundations/Isa/X86_64.lean`: the `example` that pins this layout's bytes, and the `Kraken.Sample` import #2830 adds for it.
 
 `proofs/Rind/X86_64/Kraken/Sample.lean` still uses the old loop to show what the text checker refuses. Rewrite it in a shape the encoder keeps, `test; if ne then (do (step; test) while ne)`, and adapt the `survives` mutations so each still breaks what its comment names (exit condition, back edge, a missing or extra step, a step before the return) and the unmodified text still passes.
