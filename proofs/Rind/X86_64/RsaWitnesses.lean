@@ -108,7 +108,7 @@ private def unencoded (key : high.rsa.VerifyingKey) : high.signature.rsa.PublicK
   -- BEGIN lazy DER
   ⟨key, ⟨⟨⟨Array.repeat 1088#usize 0#u8, 0#usize⟩⟩, Std.Array.empty U64⟩⟩
   -- END lazy DER
-  -- mcu: ⟨key, ⟨Array.repeat 1088#usize 0#u8, 0#usize⟩⟩
+  -- mcu: ⟨key, ⟨⟨Array.repeat 1088#usize 0#u8, 0#usize⟩, Std.Array.empty U64⟩⟩
 
 private def signatureKey : high.signature.rsa.PublicKey := unencoded publicKey
 
