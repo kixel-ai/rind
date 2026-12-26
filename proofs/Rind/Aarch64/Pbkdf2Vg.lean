@@ -12,7 +12,9 @@ when the CPU has the instructions it runs, and for rind's loop otherwise.
 This proves `Key::new` keeps the HMAC key, `Key::derive` writes RFC 8018's
 PBKDF2 and `Key::verify` accepts exactly it, from `Rind.Aarch64.VgPbkdf2`'s
 contracts of VG's routines, and `Secret` meets `Rind.Aarch64.Pbkdf2`'s
-theorems on either branch: `secret_derive_spec` and `secret_verify_spec`.
+theorems on either branch: `secret_derive_spec_of_runs` and
+`secret_verify_spec_of_runs`, given `RunsPbkdf2`. `Rind.Aarch64.Pbkdf2Audit`
+supplies the runs.
 The other targets translate no `mid::pbkdf2_vg`, so this file is aarch64's
 own, not one `admin/prove` writes from x86_64's.
 
@@ -479,7 +481,7 @@ private theorem saltBound (a : high.hmac.Algorithm) (salt : Slice U8)
 
 /-- `Secret::derive` writes PBKDF2's output, for an output of at least one
 and at most `u32::MAX` blocks, and refuses any other, on either branch. -/
-theorem secret_derive_spec (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List Byte)
+theorem secret_derive_spec_of_runs (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List Byte)
     (s : high.pbkdf2.Secret) (hs : SecretOf a P s)
     (iterations : core.num.nonzero.NonZero U32 core.num.niche_types.NonZeroU32Inner)
     (hi : 0 < iterations.val) (salt out : Slice U8)
@@ -497,7 +499,7 @@ theorem secret_derive_spec (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : Ru
 
 /-- `Secret::verify` accepts exactly PBKDF2's output, of at least the tag's
 length and at most `u32::MAX` blocks, on either branch. -/
-theorem secret_verify_spec (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : RunsHmac a)
+theorem secret_verify_spec_of_runs (run : RunsPbkdf2) (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (P : List Byte) (s : high.pbkdf2.Secret) (hs : SecretOf a P s)
     (iterations : core.num.nonzero.NonZero U32 core.num.niche_types.NonZeroU32Inner)
     (hi : 0 < iterations.val) (salt prev : Slice U8)

@@ -359,8 +359,8 @@ than `2^32 - 1` blocks as VG's does. `Rind/Aarch64/VgPbkdf2.lean` proves
 `low::aarch64::pbkdf2_vg::Pbkdf2::derive` through one generated bridge and
 the closed `aapcs64_call.vgpbkdf2` rule. `Rind/Aarch64/VgPbkdf2Audit.lean`
 matches each hash's printed program, stack and indirect calls against its
-registration, runs it on Arm's Sail model and proves `RunsPbkdf2`, which `Rind/Aarch64/Pbkdf2Vg.lean`
-uses for `pbkdf2::Secret`. `Rind/Aarch64/VgSha512.lean` proves the wrapper for VG's SHA-512 block function
+registration, runs it on Arm's Sail model and proves `RunsPbkdf2`, with which
+`Rind/Aarch64/Pbkdf2Audit.lean` closes `Rind/Aarch64/Pbkdf2Vg.lean`'s theorems on `pbkdf2::Secret`. `Rind/Aarch64/VgSha512.lean` proves the wrapper for VG's SHA-512 block function
 from `aapcs64_call.vgsha512`. `Rind/Aarch64/VgSha512Audit.lean` supplies the runs on Arm's Sail model
 of the SHA-512 instructions, an internal routine
 whose contract, `compressAArch64`, is in VG's proofs, via the generated binding for

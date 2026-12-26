@@ -6909,6 +6909,15 @@ for file in HmacDispatch HmacApi; do
 done
 # The ARMv7 HashSpec takes a 32-bit bound on each slice.
 sed -i 's|/- armv7: \([^/]*\) -/|\1|g' proofs/Rind/Armv7/{Sha512Context,Sha512,RsaVerify,RsaPss,RsaDispatch}.lean
+# ARMv7's Montgomery products are proven at every width a loaded key has, from
+# the NEON check each hash's premise already says returns (`Armv7/Mont.lean`),
+# so its verification theorems do not take `MontProducts`.
+sed -i -e '/^theorem verify_\(pkcs1\|pss\)_sha\(1\|256\)_spec /,/^$/s/ hP / (mont_products hb.neon hinv.2.1) /' \
+    -e '/^theorem verify_\(pkcs1\|pss\)_sha\(384\|512\)_spec /,/^$/s/ hP / (mont_products hs.2.2 hinv.2.1) /' \
+    -e '/^theorem verify_\(pkcs1\|pss\)_sha[0-9]*_spec /,/^$/s/ (hP : MontProducts key\.nInt\.used\.val)//' \
+    proofs/Rind/Armv7/{RsaVerify,RsaPss}.lean
+sed -i -e '/^ *(hP : MontProducts ((N\.size + 63) \/ 64))$/d; s/ (hP : MontProducts ((N\.size + 63) \/ 64))//' \
+    -e 's/ (by rw \[hused, ← hN\]; exact hN ▸ hP)//' proofs/Rind/Armv7/RsaDispatch.lean
 # ARMv7 passes the digest's length in a 32-bit register. HMAC and PSS
 # both discharge that extra premise from the same 64-byte bound.
 for file in HmacApi RsaPss; do
