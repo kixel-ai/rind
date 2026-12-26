@@ -1,7 +1,9 @@
 module
 public import Rind.Aarch64.VgStreamAudit
-public import Rind.Aarch64.ChaChaSealer
+public import Rind.Aarch64.ChaChaSealerApi
 public import Rind.Aarch64.ChaChaApiWitnesses
+public import Rind.Aarch64.ChaChaApi.ChaChaSealerApi
+public import Rind.Aarch64.ChaChaApi.ChaChaApiWitnesses
 public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -34,6 +36,21 @@ theorem chacha20_poly1305_sealer (runs : RunsCipher) (key : Slice U8)
       else r = .Err .WrongLength ⦄ :=
   chacha20_poly1305_sealer_of_runs streamRuns runs key nonce aad pieces
 
+namespace chachaapi
+
+/-- The public API, from key expansion through any partition and consuming
+finish, computes RFC 8439's ciphertext and tag on the accepted pieces, over the translation that leaves AES opaque. -/
+theorem chacha20_poly1305_sealer (runs : RunsCipher) (key : Slice U8)
+    (nonce : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
+    aead.Key.new aead.CHACHA20_POLY1305 key ⦃ r =>
+      if key.length = 32 then ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce aad ⦃ started =>
+        ∃ s, started = .Ok s ∧ ChaChaSeals (spec.bvs key.val) (spec.bvs nonce.bytes.val)
+          (spec.bvs aad.val) s [] [] pieces ⦄
+      else r = .Err .WrongLength ⦄ :=
+  chacha20_poly1305_sealer_of_runs streamRuns runs key nonce aad pieces
+
+end chachaapi
+
 namespace witness
 
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
@@ -44,6 +61,9 @@ theorem chachaCipher (h : RunsCipher) : hypotheses_of% chacha20_apply_keystream 
 
 theorem chachaSealer (h : RunsCipher) : hypotheses_of% chacha20_poly1305_sealer :=
   ⟨h, bytes 32#usize, nonce, bytes 13#usize, [bytes 1#usize, bytes 1152#usize], trivial⟩
+
+theorem chachaApiSealer (h : RunsCipher) : hypotheses_of% chachaapi.chacha20_poly1305_sealer :=
+  ⟨h, bytes 32#usize, ⟨nonce.bytes⟩, bytes 13#usize, [bytes 1#usize, bytes 1152#usize], trivial⟩
 
 end witness
 

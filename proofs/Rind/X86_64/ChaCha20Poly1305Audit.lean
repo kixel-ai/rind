@@ -2,6 +2,8 @@ module
 public import Rind.X86_64.VgAeadAudit
 public import Rind.X86_64.ChaCha20Poly1305
 public import Rind.X86_64.HpkeWitnesses
+public import Rind.X86_64.ChaChaApi.ChaChaApiWitnesses
+public import Rind.X86_64.ChaChaApi.ChaChaWitnesses
 public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -103,6 +105,21 @@ theorem chachaOpenTag (h : OpenFacts) : hypotheses_of% chacha20_poly1305_open_se
 
 theorem chachaOpen (h : OpenFacts) : hypotheses_of% chacha20_poly1305_open :=
   chachaOpenOfEmpty (opensZero h)
+
+theorem chachaApiSeal (h : SealFacts) : hypotheses_of% chachaapi.chacha20_poly1305_seal :=
+  chachaapi.witness.chachaSealOfEmpty (sealsZero h)
+
+theorem chachaApiSealAppendTag (h : SealFacts) : hypotheses_of% chachaapi.chacha20_poly1305_seal_append_tag :=
+  chachaapi.witness.chachaSealAppendTagOfEmpty (sealsZero h)
+
+theorem chachaApiSealVec (h : SealFacts) : hypotheses_of% chachaapi.chacha20_poly1305_seal_append_tag_vec :=
+  chachaapi.witness.chachaSealVecOfEmpty (sealsZero h)
+
+theorem chachaApiOpenTag (h : OpenFacts) : hypotheses_of% chachaapi.chacha20_poly1305_open_separate_tag :=
+  chachaapi.witness.chachaOpenTagOfEmpty (opensZero h)
+
+theorem chachaApiOpen (h : OpenFacts) : hypotheses_of% chachaapi.chacha20_poly1305_open :=
+  chachaapi.witness.chachaOpenOfEmpty (opensZero h)
 
 theorem randomNonceOpen (h : OpenFacts) : hypotheses_of% randomized_nonce_key_open :=
   randomNonceOpenOfEmpty (opensZero h)
