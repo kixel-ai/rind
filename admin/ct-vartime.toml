@@ -79,7 +79,7 @@ why = "The length check and step_by iterator divide only the public output lengt
 "riscv32imac-unknown-none-elf" = "divu, remu"
 
 [[public]]
-function = "<rind::high::pbkdf2::Secret>::verify"
+function = "<rind::high::pbkdf2::Rind>::verify"
 why = "The length check and step_by iterator divide only the public stored-key length by the selected hash's public tag length; neither operand comes from the password or stored-key bytes. Retains the formally verified implementation."
 [public.holds]
 "x86_64-unknown-linux-gnu" = "div x4"

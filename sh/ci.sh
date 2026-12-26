@@ -48,7 +48,7 @@ if [[ -n "${CHECK_MODULES:-}" && (-z "${CHECK_QUEUE:-}" || "$base" == --all) ]];
 elif [[ "$base" != --all ]]; then
     # Not piped, so a failed query fails the run instead of reading as no
     # affected task.
-    picked=$(quest test "${args[@]}" --query)
+    picked=$(quest test "${args[@]}" --json)
     owed='["rs-extended", "semver", "site"]'
     [[ -z "${CHECK_QUEUE:-}" ]] || owed='[]'
     names=$(jq -r --argjson owed "$owed" '.include[] | select(.tier == "pr" or (.task as $t | $owed | index($t))) | .task' <<<"$picked")
@@ -87,7 +87,7 @@ fi
 for name in "${only[@]}"; do args+=(--only "$name"); done
 
 if [[ -n "$query" ]]; then
-    quest test "${args[@]}" --query | jq -r '.include[] | select(.tier != null) | .task'
+    quest test "${args[@]}" --json | jq -r '.include[] | select(.tier != null) | .task'
     exit
 fi
 if [[ -n "$fresh" ]]; then

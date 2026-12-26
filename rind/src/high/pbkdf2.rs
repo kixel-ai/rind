@@ -71,7 +71,8 @@ enum Keyed {
     // rind's loop over its HMAC, keyed once.
     Rind(Rind),
     // pyca/verified-garbage's routine, where this CPU runs it and it
-    // measured faster: see `mid::pbkdf2_vg`. The algorithm is for `Debug`.
+    // measured faster: see `mid::pbkdf2_vg`. The algorithm is for `Debug`,
+    // and for `verify` to key rind's loop.
     Vg(ZeroableRef<hmac::Algorithm>, pbkdf2_vg::Key),
 }
 
@@ -141,7 +142,16 @@ impl Secret {
     ) -> Result<(), Error> {
         match &self.0 {
             Keyed::Rind(rind) => rind.verify(iterations, salt, previously_derived),
-            Keyed::Vg(_, vg) => vg.verify(iterations, salt, previously_derived),
+            Keyed::Vg(algorithm, vg) => match vg.verify(iterations, salt, previously_derived) {
+                Some(result) => result,
+                // Too long for VG's buffer, so rind's loop checks it block by
+                // block.
+                None => Rind(hmac::Key::new(algorithm.get(), vg.key_bytes())).verify(
+                    iterations,
+                    salt,
+                    previously_derived,
+                ),
+            },
         }
     }
 }
@@ -341,6 +351,36 @@ mod tests {
     }
 
     #[test]
+    fn verify_around_the_vg_buffer() {
+        // `mid::pbkdf2_vg` checks at most 256 bytes and hands a longer key to
+        // rind's loop, keyed again from what it holds, so this crosses that
+        // with passwords HMAC takes whole and hashed.
+        let iterations = NonZeroU32::new(2).unwrap();
+        for algorithm in ALGORITHMS {
+            let hash_len = algorithm.hmac.tag_len();
+            for password_len in [8, 200] {
+                let password = vec![0x5a; password_len];
+                let secrets = secrets(algorithm, &password);
+                for len in [hash_len, 255, 256, 257, 320] {
+                    let mut key = vec![0u8; len];
+                    secrets[0].derive(iterations, b"salt", &mut key).unwrap();
+                    for secret in &secrets {
+                        assert_eq!(secret.verify(iterations, b"salt", &key), Ok(()));
+                        for i in [0, hash_len - 1, len - 1] {
+                            let mut wrong = key.clone();
+                            wrong[i] ^= 0x80;
+                            assert_eq!(
+                                secret.verify(iterations, b"salt", &wrong),
+                                Err(Error::BadSignature)
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn vg_matches_rind() {
         // VG's routine keys HMAC itself, so this crosses every length of
         // secret around HMAC's block, where rind passes it whole or hashed,
@@ -383,23 +423,25 @@ mod tests {
         // Under `admin/ctgrind`, nothing may branch on or index by the
         // password or anything derived from it, until the derived key or
         // verify's answer is declassified. Passwords longer than a block are
-        // hashed first.
+        // hashed first, and 300 bytes is past what VG's routine verifies.
         let iterations = NonZeroU32::new(3).unwrap();
         for algorithm in ALGORITHMS {
             for password_len in [16, 200] {
                 let mut password = vec![0x5a; password_len];
-                let mut wanted = [0u8; 100];
+                let mut wanted = [0u8; 300];
                 Secret::new(algorithm, &password)
                     .derive(iterations, b"salt", &mut wanted)
                     .unwrap();
 
                 ct::secret_slice(&mut password);
                 for secret in secrets(algorithm, &password) {
-                    let mut got = [0u8; 100];
+                    let mut got = [0u8; 300];
                     secret.derive(iterations, b"salt", &mut got).unwrap();
                     ct::public_slice(&mut got);
                     assert_eq!(got, wanted);
-                    assert_eq!(secret.verify(iterations, b"salt", &wanted), Ok(()));
+                    for len in [100, 300] {
+                        assert_eq!(secret.verify(iterations, b"salt", &wanted[..len]), Ok(()));
+                    }
                 }
             }
         }
@@ -449,9 +491,12 @@ mod tests {
                 let password = bytes(password_len);
                 let secret = ct_qemu::traced(|| Secret::new(algorithm, &password));
                 assert!(matches!(secret.0, Keyed::Vg(..)));
-                let mut key = [0u8; 100];
+                let mut key = [0u8; 300];
                 ct_qemu::traced(|| secret.derive(iterations, b"salt", &mut key)).unwrap();
-                ct_qemu::traced(|| secret.verify(iterations, b"salt", &key)).unwrap();
+                // On VG's routine, and past what it verifies on rind's loop.
+                for len in [100, 300] {
+                    ct_qemu::traced(|| secret.verify(iterations, b"salt", &key[..len])).unwrap();
+                }
             }
         }
     }

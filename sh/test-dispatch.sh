@@ -68,7 +68,7 @@ commit 'Drop manifest fixture'
 mkdir -p rind-low/src/low/x86_64
 for source in rind/src/mid/new.rs rind-low/src/low/x86_64/cpuid.rs; do
     touch "$source"
-    quest test --tier pr --base HEAD --query | jq -e 'any(.include[]; .task == "drops")' >/dev/null
+    quest test --tier pr --base HEAD --json | jq -e 'any(.include[]; .task == "drops")' >/dev/null
     CHECK_MODULES=drops ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh check HEAD
     test -f manifest-ran
     rm "$source" manifest-ran
@@ -98,7 +98,7 @@ cat >bin/quest <<'EOF'
 #!/usr/bin/env bash
 [[ "${1:-}" != changed ]] || exec "$REAL_QUEST" "$@"
 printf '%s\n' "$*" >>quest.calls
-[[ " $* " != *" --query "* ]] || printf '%s\n' "$PICKED"
+[[ " $* " != *" --json "* ]] || printf '%s\n' "$PICKED"
 EOF
 chmod +x bin/*
 export PATH="$PWD/bin:$PATH"
@@ -118,24 +118,24 @@ expect() {
 # shellcheck disable=SC2089,SC2090 # JSON, which the stub prints verbatim
 export PICKED='{"include":[{"task":"rs","tier":"pr"},{"task":"cross","tier":"nightly"},{"task":"semver","tier":"nightly"},{"task":"setup","tier":null}]}'
 bash sh/ci.sh >/dev/null 2>&1
-expect "test --tier nightly --base $parent --query
+expect "test --tier nightly --base $parent --json
 test --tier nightly --base $parent --only rs --only semver"
 
 # A branch deleting a file owes the site's link check.
 git rm -q doomed
 commit 'Delete'
 bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test --tier nightly --base $parent --query
+expect "test --tier nightly --base $parent --json
 test --tier nightly --base $parent --only rs --only semver --only site"
 
 # The merge queue runs the pr tier's tasks alone, failing fast and reusing no
 # pass from the runner's disk, and owes no site check for a deletion.
 q="--tier pr --base $parent --fail-fast --no-local-cache"
 CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test $q --query
+expect "test $q --json
 test $q --only rs"
 PICKED='{"include":[{"task":"wasm-fixture","tier":"pr"},{"task":"rs-extended","tier":"nightly"}]}' CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test $q --query
+expect "test $q --json
 test $q --only wasm-fixture"
 # On the queue's runner it empties Quest's disk cache instead, so that Quest
 # uploads the passes, and only when it runs the tasks.
@@ -144,24 +144,24 @@ GITHUB_ACTIONS=true XDG_CACHE_HOME=$PWD/cache CHECK_QUEUE=1 bash sh/ci.sh "$pare
 [[ -d cache/quest/tasks ]]
 rm quest.calls
 GITHUB_ACTIONS=true XDG_CACHE_HOME=$PWD/cache CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test ${q% --no-local-cache} --query
+expect "test ${q% --no-local-cache} --json
 test ${q% --no-local-cache} --only rs"
 [[ "$(ls cache/quest)" == gate ]]
 rm -r cache
 # The queue's CHECK_MODULES keeps only the affected tasks it names, and runs
 # nothing when it names none of them.
 PICKED='{"include":[{"task":"wasm-fixture","tier":"pr"},{"task":"format","tier":"pr"},{"task":"rs","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES='rs wasm-fixture' bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test $q --query
+expect "test $q --json
 test $q --only wasm-fixture --only rs"
 PICKED='{"include":[{"task":"format","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES='rs wasm-fixture' bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test $q --query"
+expect "test $q --json"
 
 # Adding a file under rind/src/{low,mid,high}/ owes admin/test-scope's check,
 # in the queue too.
 mkdir -p rind/src/mid
 touch rind/src/mid/new.rs
 CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test $q --query
+expect "test $q --json
 test $q --only rs --only scope"
 rm -r rind
 
@@ -171,7 +171,7 @@ expect "test --tier nightly --all --no-cache"
 
 # Nothing affected runs nothing.
 PICKED='{"include":[{"task":"cross","tier":"nightly"}]}' bash sh/ci.sh "$(git rev-parse HEAD)" >/dev/null 2>&1
-expect "test --tier nightly --base $(git rev-parse HEAD) --query"
+expect "test --tier nightly --base $(git rev-parse HEAD) --json"
 
 # A task ignores the CHECK_MODULES that picked it, as the merge queue's
 # aarch64 job sets.

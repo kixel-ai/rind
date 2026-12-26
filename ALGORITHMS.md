@@ -1766,7 +1766,9 @@ instructions for HMAC-SHA384 and HMAC-SHA512, where it runs
 [verified-garbage]'s routine, with VG's ?, whose theorems
 [`proofs/`](proofs/README.md) restates as axioms (see [Sources](#sources)). That routine is the whole of PBKDF2, keying HMAC
 itself on every call, so a secret keeps HMAC's key, the secret or its hash,
-for it, and `verify` derives the whole key before comparing. At 1000
+for it. For keys up to 256 bytes, `verify` uses that routine to derive the
+whole key on the stack. It checks longer keys block by block with rind's
+loop. At 1000
 iterations it took 0.90-0.93 of rind's loop's time on Neoverse N2 in [run
 44171828157] and 0.82-0.85 on Apple M4. Without those instructions VG's
 routine took 1.00-1.06 of rind's time on N2, so rind keeps its loop.
