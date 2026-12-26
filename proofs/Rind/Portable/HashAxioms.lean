@@ -1,7 +1,7 @@
 module
 public import Rind.Portable.Hmac
 public import Rind.Portable.DigestApi
-import Rind.HypothesisWitness
+import Rind.WitnessAttributes
 import all Rind.FunsExternal
 import all Rind.Portable.FunsExternal
 import Rind.Portable.HashWitnesses

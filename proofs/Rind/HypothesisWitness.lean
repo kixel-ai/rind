@@ -9,6 +9,9 @@ open Lean Meta Elab
 
 namespace rind.witness
 
+private meta def allocatorBooleanExternal (decl : Name) : Bool :=
+  [`rind.argon2.reserveSucceeds, `rind.argon2.low.argon2Allocates].contains decl
+
 /-- Shared witness for a theorem with no arguments. -/
 public theorem noArguments : True := trivial
 
@@ -155,7 +158,7 @@ partial def outsideFact (p : Expr) (vars : Array Expr := #[]) : MetaM Expr := do
     if vars.isEmpty then
       if lhs.isConst && model.any rhs.getAppFn.isConstOf then return e
       -- Allocation success and refusal are both observable outside choices.
-      if external && (rhs.isConstOf ``true || rhs.isConstOf ``false) then return e
+      if external && allocatorBooleanExternal call && (rhs.isConstOf ``true || rhs.isConstOf ``false) then return e
     unless external do throwError "expected {call} to equal its model at {e}"
     let_expr Aeneas.Std.Result.ok _ result := rhs | throwError "expected a successful return at {rhs}"
     let fields ← resultFields result

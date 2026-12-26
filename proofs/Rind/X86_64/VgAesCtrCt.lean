@@ -1,5 +1,5 @@
 module
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Cosim.ProgsX86_64
 public import Rind.Leakage
 import all Rind.VgAudit.Artifacts.AesCtr.X86_64

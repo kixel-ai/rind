@@ -41,7 +41,7 @@ import all Rind.Aarch64.Sha1NohwRounds
 import all Rind.Aarch64.Sha1NohwSteps
 public import Rind.Aarch64.Hmac
 public import Rind.Aarch64.DigestApi
-import Rind.HypothesisWitness
+import Rind.WitnessAttributes
 import all Rind.FunsExternal
 import all Rind.Aarch64.FunsExternal
 import Rind.Aarch64.HashWitnesses

@@ -1,5 +1,5 @@
 module
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Rind.MlKemSampleWitnesses
 public import Rind.Aarch64.MlKemDecapKey
 public import Rind.Aarch64.MlKemKem

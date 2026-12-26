@@ -1,5 +1,5 @@
 module
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Rind.Armv7.Ed25519Keys
 @[expose] public section
 open rind.armv7.curve25519

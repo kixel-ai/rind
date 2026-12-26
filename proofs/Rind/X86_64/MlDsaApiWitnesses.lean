@@ -1,5 +1,5 @@
 module
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Rind.MlDsaSeed44
 public import Rind.MlDsaSeed65
 public import Rind.MlDsaSeed87

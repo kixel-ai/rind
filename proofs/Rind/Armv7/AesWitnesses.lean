@@ -1,5 +1,5 @@
 module
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Rind.Armv7.AesCtr128
 @[expose] public section
 open rind.armv7.aes rind.armv7.symmetric

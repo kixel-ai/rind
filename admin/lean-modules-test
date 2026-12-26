@@ -481,11 +481,13 @@ eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)" """
 
     # Only the reviewed external modules may mark what a witness may assume.
     marked = "module\n@[rind_external]\nopaque check : Bool\n"
-    write(root / "proofs/Rind/X86_64/FunsExternal.lean", marked)
+    write(root / "proofs/Rind/WitnessAttributes.lean", marked)
     write(root / "proofs/Rind/X86_64/Mentions.lean", "module\n-- `@[rind_external]` marks a check.\n")
     allowed = subprocess.run(check, cwd=root, capture_output=True, text=True)
     assert allowed.returncode == 0 and not allowed.stderr, allowed
-    for path, source in (("Proof", marked), ("Kdf/FunsExternal", marked), ("Later", "module\nattribute [simp, rind_external] check\n"),
+    for path, source in (("Proof", marked), ("Escaped", "module\n@[«rind_external»]\nopaque check : Bool\n"),
+                         ("X86_64/FunsExternal", marked),
+                         ("Kdf/FunsExternal", marked), ("Later", "module\nattribute [simp, rind_external] check\n"),
                          ("Sha", "module\n@[rind_dispatch_model rind.model]\nopaque sha : Nat\n")):
         file = root / f"proofs/Rind/X86_64/{path}.lean"
         write(file, source)

@@ -1,5 +1,5 @@
 module
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Rind.Der.EcdsaSig
 public import Rind.Der.Keys
 public import Rind.Der.PanicFree

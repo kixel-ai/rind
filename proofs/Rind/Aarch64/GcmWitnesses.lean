@@ -1,5 +1,5 @@
 module
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Rind.Aarch64.AesGcmApi
 public import Rind.Aarch64.GcmKey
 public import Rind.Aarch64.GcmSealer

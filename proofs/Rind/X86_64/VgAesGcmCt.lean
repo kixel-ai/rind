@@ -1,7 +1,7 @@
 module
 import Rind.Program
 public import Rind.VgGcmLeakage
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Spec.Gcm.Contiguous
 public import VerifiedGarbage.TCB.X86_64.Target

@@ -1,6 +1,6 @@
 module
 import Rind.Program
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Spec.MlKem.Contract
 public import VerifiedGarbage.Spec.MlKem.EncapsH

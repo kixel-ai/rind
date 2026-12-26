@@ -1,5 +1,5 @@
 module
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 -- BEGIN x86_64
 public import Rind.X86_64.XWingApi
 -- END x86_64

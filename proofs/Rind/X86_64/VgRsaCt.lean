@@ -1,7 +1,7 @@
 module
 import Rind.Program
 public import Rind.Leakage
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Spec.Rsa.Contract
 public import VerifiedGarbage.Proof.Bignum.X86_64.CrtContract

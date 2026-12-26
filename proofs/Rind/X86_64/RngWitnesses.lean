@@ -1,5 +1,5 @@
 module
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Rind.X86_64.Ed25519Keys
 public import Rind.X86_64.P256Agreement
 public import Rind.X86_64.P384Agreement

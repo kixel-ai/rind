@@ -1,7 +1,7 @@
 module
 import Rind.Program
 public import Rind.Leakage
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Cosim.ProgsAArch64
 public import VerifiedGarbage.Proof.Sha512.AArch64.Compress
 public import VerifiedGarbage.TCB.AArch64.Target

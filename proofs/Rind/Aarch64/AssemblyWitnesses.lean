@@ -1,6 +1,6 @@
 module
 public import Rind.ExecWitness
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Rind.Aarch64.BignumCmpLtCt
 public import Rind.Aarch64.BignumDemontCt
 public import Rind.Aarch64.BignumEqCt

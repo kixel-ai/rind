@@ -3,7 +3,6 @@ public import Aeneas
 public import Curve25519Dalek.Funs
 public import Rind.Hide
 public import Rind.Portable.DerLink
-public import Rind.HypothesisWitness
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -63,22 +62,17 @@ def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
 /-! The entry guard, which reads no input. The values here only let
 `Rind.SpecTest.PortableCheck` run the models; no proof can see an `opaque`'s. -/
 
-@[rind_external]
 opaque low.entry.Entry.new_secret : Result low.entry.Entry := ok {}
 
 /-- Whether an entry guard is held, which a debug build asserts. -/
-@[rind_external]
 opaque low.entry.Entry.assert_held : Result Unit := ok ()
 
 /-- Whether a secret entry guard is held, which a debug build asserts. -/
-@[rind_external]
 opaque low.entry.Entry.assert_secret_held : Result Unit := ok ()
 
-@[rind_external]
 opaque low.entry.Entry.new_public : Result low.entry.Entry := ok {}
 
 /-- The ML-DSA entry guard takes no input. -/
-@[rind_external]
 opaque low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt
 
 /-- `low::generic::hide::hide`, the barrier MD5's steps run, which

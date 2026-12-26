@@ -1,5 +1,5 @@
 module
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Rind.X86_64.ChaCha20Poly1305
 public import Rind.X86_64.ChaChaSealer
 public import Rind.X86_64.ChaChaDispatchWitnesses

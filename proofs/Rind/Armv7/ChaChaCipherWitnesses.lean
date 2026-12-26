@@ -1,5 +1,5 @@
 module
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Rind.Armv7.ChaCha20Api
 public import Rind.Armv7.XChaCha20Poly1305
 public import Rind.Armv7.ChaCha20Poly1305Api

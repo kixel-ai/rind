@@ -1,5 +1,5 @@
 module
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Rind.X86_64.HmacApi
 public import Rind.X86_64.DigestApi
 public import Rind.X86_64.Sha256Witnesses

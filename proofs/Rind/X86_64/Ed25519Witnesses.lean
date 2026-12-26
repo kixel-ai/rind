@@ -1,7 +1,7 @@
 module
 public import Aeneas
 public import Rind.Vale
-public import Rind.HypothesisWitness
+public import Rind.WitnessAttributes
 public import Rind.X86_64.Ed25519Keys
 public import Rind.X86_64.X25519Bytes
 public import Rind.VgCurve25519
