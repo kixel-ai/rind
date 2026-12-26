@@ -259,7 +259,6 @@ fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::test::file_test;

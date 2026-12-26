@@ -410,7 +410,6 @@ fn be_bytes(words: &[u64], out: &mut [u8]) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::super::adx_mux::tests::Rng;
     use super::super::ct_sde;

@@ -479,8 +479,9 @@
   writes one fewer limb, `Rind/Armv7/MontReduce.lean` proves that
   `reduce_limb` ignores the stale high half and divides by the missing
   factor of `2^32` modulo the modulus.
-  `Rind/Armv7/Rsa.lean` supplies the products to the public exponentiation
-  and verification proofs shared with the portable backend. These cover
+  `admin/prove` writes the products into armv7's copies of `RsaVerify` and
+  `RsaPss`, the public exponentiation and verification proofs shared with the
+  portable backend, as `mont_products` terms. These cover
   PKCS#1 v1.5 with SHA-1, SHA-256, SHA-384 and SHA-512 and PSS with the
   three SHA-2 hashes. As in the ARMv7 hash proofs, the input message
   slice must be shorter than `2^32` bytes. The signature API proof covers all six SHA-2 statics,

@@ -1,5 +1,6 @@
 module
 public import Rind.PanicFree
+public import Rind.Armv7.Mont -- So `admin/lean-modules` sees this edge.
 public import Rind.Armv7.RsaDispatch
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.armv7.rsa

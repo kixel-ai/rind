@@ -46,7 +46,6 @@ theorem routines_grounded : ∀ r ∈ routines, ∃ Pre Post Pub,
     exact ⟨_, _, _, returns.toGrounded, oblivious.run⟩
   simp only [blocks, List.forall_mem_cons]
   exact ⟨⟨_, _, _, ct_compare_16, ct_compare_16_oblivious⟩,
-    ⟨_, _, _, ct_compare_bytes, ct_compare_bytes_oblivious⟩,
     ⟨_, _, _, keccak4x_permute, keccak4x_permute_oblivious⟩,
     ⟨_, _, _, keccak_digests4, keccak_digests4_oblivious⟩,
     ⟨_, _, _, keccak_digests8, keccak_digests8_oblivious⟩,
@@ -74,7 +73,6 @@ info: 'Rind.X86_64.Ground.routines_grounded' depends on axioms: [propext,
 /-! No contract above states VG's own specification. -/
 
 #check_spec_boundary ct_compare_16
-#check_spec_boundary ct_compare_bytes
 #check_spec_boundary zero_bytes
 #check_spec_boundary bn_mul_mont_nohw
 #check_spec_boundary rsaz_1024_norm2red_avx2

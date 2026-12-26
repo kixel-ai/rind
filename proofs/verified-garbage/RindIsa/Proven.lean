@@ -97,12 +97,12 @@ def proven : List Proven :=
    { path := "rind::low::aarch64::aes::aes192_block_dec_asm", prog := AesBlock.prog true 12, statics := [] },
    { path := "rind::low::aarch64::aes::aes256_block_asm", prog := AesBlock.prog false 14, statics := [] },
    { path := "rind::low::aarch64::aes::aes256_block_dec_asm", prog := AesBlock.prog true 14, statics := [] },
-   { path := "rind::low::aarch64::aes::aes128_expand_asm", prog := AesBlock.schedule128, statics := [] },
-   { path := "rind::low::aarch64::aes::aes192_expand_asm", prog := AesBlock.schedule192, statics := [] },
-   { path := "rind::low::aarch64::aes::aes256_expand_asm", prog := AesBlock.schedule256, statics := [] },
-   { path := "rind::low::aarch64::aes::aes128_invert_asm", prog := AesBlock.invert 10, statics := [] },
-   { path := "rind::low::aarch64::aes::aes192_invert_asm", prog := AesBlock.invert 12, statics := [] },
-   { path := "rind::low::aarch64::aes::aes256_invert_asm", prog := AesBlock.invert 14, statics := [] },
+   { path := "rind::low::aarch64::aes::aes128_expand_asm", prog := AesBlock.schedule128 false, statics := [] },
+   { path := "rind::low::aarch64::aes::aes192_expand_asm", prog := AesBlock.schedule192 false, statics := [] },
+   { path := "rind::low::aarch64::aes::aes256_expand_asm", prog := AesBlock.schedule256 false, statics := [] },
+   { path := "rind::low::aarch64::aes::aes128_expand_inverse_asm", prog := AesBlock.schedule128 true, statics := [] },
+   { path := "rind::low::aarch64::aes::aes192_expand_inverse_asm", prog := AesBlock.schedule192 true, statics := [] },
+   { path := "rind::low::aarch64::aes::aes256_expand_inverse_asm", prog := AesBlock.schedule256 true, statics := [] },
    { path := "rind::low::aarch64::aes_ctr::aes128_ctr8_asm", prog := AesBlock.ctr8 10, statics := [] },
    { path := "rind::low::aarch64::aes_ctr::aes192_ctr8_asm", prog := AesBlock.ctr8 12, statics := [] },
    { path := "rind::low::aarch64::aes_ctr::aes256_ctr8_asm", prog := AesBlock.ctr8 14, statics := [] },
@@ -189,7 +189,6 @@ def proven : List Proven :=
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::aarch64::cpu::ct_compare_16", Compare.fixed),
-   ("rind::low::aarch64::cpu::ct_compare_bytes", Compare.bytes),
    ("rind::low::aarch64::bignum_eq::bignum_eq", BignumEq.prog),
    ("rind::low::aarch64::bignum_cmp_lt::bignum_cmp_lt", BignumCmpLt.prog),
    ("rind::low::aarch64::bignum_mux::bignum_mux_unchecked", BignumMux.prog),
@@ -423,7 +422,6 @@ def inlineStatics : List InlineStatic :=
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::x86_64::cpu::ct_compare_16", Compare.fixed),
-   ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
    ("rind::low::x86_64::ghash::hash_blocks", GhashClmul.prog),
    ("rind::low::x86_64::ghash::key_powers", GhashClmul.keyPowers),
    ("rind::low::x86_64::sha3_keccak4x_avx2::permute", KeccakPermute.prog),

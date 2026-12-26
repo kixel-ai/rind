@@ -49,6 +49,9 @@ theorem encaps_check_eq : low.aarch64.mlkem768_vg.Encaps.check = low.aarch64.cpu
 theorem encaps_check (h : EncapsProbe 3) : ∃ o, low.aarch64.mlkem768_vg.Encaps.check = ok o :=
   encaps_check_eq ▸ h rfl
 
+theorem encapsHashed_check (h : EncapsProbe 3) : ∃ o, low.aarch64.mlkem768_vg.Encaps.check = ok o :=
+  encaps_check h
+
 theorem noEncaps_iff : NoEncaps 3 ↔ low.aarch64.mlkem768_vg.Encaps.check = ok none :=
   encaps_check_eq ▸ ⟨fun h => h rfl, fun h _ => h⟩
 

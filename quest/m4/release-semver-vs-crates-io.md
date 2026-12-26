@@ -18,7 +18,3 @@ Found by the re-review of [kixel-ai/rind#1039](https://github.com/kixel-ai/rind/
 ## Required
 
 - [release-gate](/quest/m0/release-gate.md) - introduces the scheduled publish from `stable` and deletes `just release-check`
-
-## Closes
-
-- [#1381](https://github.com/kixel-ai/rind/issues/1381)

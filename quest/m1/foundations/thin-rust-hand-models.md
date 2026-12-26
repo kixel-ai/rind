@@ -82,7 +82,7 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 ### Progress in [the fifteenth slice](https://github.com/kixel-ai/rind/pull/2572)
 
 - Retired `Nonce::from_sequence`'s hand model. It XORs the IV's last eight bytes as one big-endian word, which Aeneas translates.
-- `admin/spec-tests` and `admin/spec-fuzz` run these hand models against compiled Rust: digests, HMAC, HKDF, PBKDF2, ChaCha20 header protection, the portable constant-time compares, Argon2's memory, ChaCha20-Poly1305, XChaCha20-Poly1305, RSA loading and verification, and the DER lifts. `poly-words` now runs rind's own cast, not a copy of it. No model disagreed with the Rust, and each case fails on a deliberately broken model. [Hand models](/proofs/docs/hand-models.md#run-against-the-compiled-rust) lists what each request covers, and what stays unrun and why.
+- `admin/spec-tests` runs these hand models against compiled Rust: digests, HMAC, HKDF, PBKDF2, ChaCha20 header protection, the portable constant-time compares, Argon2's memory, ChaCha20-Poly1305, XChaCha20-Poly1305, RSA loading and verification, and the DER lifts. `poly-words` now runs rind's own cast, not a copy of it. No model disagreed with the Rust, and each case fails on a deliberately broken model. [Hand models](/proofs/docs/hand-models.md#run-against-the-compiled-rust) lists what each request covers, and what stays unrun and why.
 
 ### Progress in [the sixteenth slice](https://github.com/kixel-ai/rind/pull/2585)
 
@@ -111,4 +111,6 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 - [Retire Rust SIMD intrinsic models and enforce asm-only low SIMD](/quest/m1/foundations/simd-to-asm/README.md) - replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, `Neon.lean`, and the SIMD kernel hand-models
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - tracks the upstream Aeneas issues that retire remaining unavoidable wrappers
 - [Revert MulP521 peephole and s2n-bignum ML-KEM fork edits, and translate PosInt::mod_inverse](/quest/m1/foundations/revert-unaudited-fork-and-peephole.md) - retires `PosInt.mod_inverse` from `COMPUTING_HAND_MODELS`
-- [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - retires ~6,500 LOC of non-computing dispatch/wrapper hand-models in `m1`
+- [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - retires asymmetric non-computing dispatch/wrapper hand-models in `m1`
+- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - retires `AeadDispatch` and `QuicDispatch` in `m1`
+- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - retires `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` in `m1`

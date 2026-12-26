@@ -849,6 +849,5 @@ fn abi() {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[path = "ghash_test.rs"]
 mod test;

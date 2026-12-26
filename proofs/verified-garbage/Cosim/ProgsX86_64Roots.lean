@@ -134,11 +134,8 @@ def x86_64Routines : List (String × Prog X86_64.isa) :=
    ("vg_mlkem768_encaps_avx512", encapsAvx512),
    ("vg_mlkem768_decaps_avx512", decapsAvx512),
    ("vg_mlkem768_encaps_avx2", encapsAvx2),
-   ("vg_mlkem768_encaps_h_avx2", encapsHAvx2),
    ("vg_mlkem768_encaps_avx", encapsAvx),
-   ("vg_mlkem768_encaps_h_avx", encapsHAvx),
    ("vg_mlkem768_encaps", encapsBase),
-   ("vg_mlkem768_encaps_h", encapsHBase),
    ("vg_rsa_public_precompute_adx", Rsa.X86_64.Fn.publicPrecomputeAdx),
    ("vg_rsa_public_precomputed_checked_ifma", Rsa.X86_64.PubIfma.checked
     Bignum.X86_64.AdxTiledSquare.dispatch Rsa.X86_64.PubIfma.ammCall Rsa.X86_64.PubIfma.to52Call
