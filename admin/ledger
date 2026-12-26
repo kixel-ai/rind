@@ -53,7 +53,6 @@
 import ast, bisect, collections, functools, json, os, pathlib, re, runpy, shutil, subprocess, sys, tomllib
 
 import foundation_sources
-import hol_replays
 import lean_registry
 from lean_axioms import load_allowed
 from lean_dependencies import audited_axioms, edited
@@ -915,6 +914,10 @@ def _symbols():
 
 def _axioms():
     """Annotate every non-standard allowed axiom and its benchmark users."""
+    try:
+        import hol_replays
+    except ImportError:
+        hol_replays = None
     allowed = load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
     standard = {("propext",), ("Classical", "choice"), ("Quot", "sound")}
     try:
@@ -933,7 +936,7 @@ def _axioms():
             for theorem in entry.get("theorems", []):
                 text = " ".join(map(str, evidence.get(theorem, {}).get("blockers", [])))
                 try:
-                    reached = hol_replays.reached(theorem)
+                    reached = hol_replays.reached(theorem) if hol_replays else set()
                 except (ValueError, hol_replays.Mismatch):
                     reached = set()
                 if rendered in reached or any(rendered == reached_name or reached_name.endswith(f".{rendered}") for reached_name in reached) or rendered in text:
