@@ -27,9 +27,11 @@
 # declaration behind it.
 #
 # Each step runs under a memory cap, `RIND_PROVE_EXTERNAL_KERNELS_MEMORY`
-# (default 8G), on the resident set of its whole process group, which a
-# helper samples with `ps` and kills at the cap, the same on Linux and macOS
-# whether or not systemd runs; a host without `fork` or `ps` fails before the
+# (default 20G), on the resident set of its whole process group. On azure-arm
+# nanoda used 19.06 GiB for the AArch64 Argon2 boundary proofs, and even
+# individual roots exceeded 15 GiB. A helper samples RSS with `ps` and kills
+# the group at the cap on Linux and macOS whether or not systemd runs.
+# A host without `fork` or `ps` fails before the
 # first step. A step that reaches the cap, or overflows a stack, fails its
 # group as a resource limit. Each `nanoda_bin` worker gets
 # `RIND_PROVE_EXTERNAL_KERNELS_STACK` bytes of stack (default 256M), not the
@@ -104,7 +106,7 @@ def parse_size(text, what):
 
 def memory_cap():
     """The cap on each step, as written, and in bytes."""
-    text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_MEMORY") or "8G"
+    text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_MEMORY") or "20G"
     return text, parse_size(text, "RIND_PROVE_EXTERNAL_KERNELS_MEMORY")
 
 
