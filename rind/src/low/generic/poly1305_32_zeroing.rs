@@ -5,8 +5,6 @@
 //! type's assertions must not hold any
 //! (`low::tests::no_debug_assert_beside_unsafe`).
 
-#![cfg_attr(coverage_nightly, coverage(off))]
-
 use super::Poly1305;
 
 // Dropping wipes the whole value, padding included, whether or not any

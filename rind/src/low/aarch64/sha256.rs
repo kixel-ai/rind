@@ -117,7 +117,6 @@ unsafe extern "C" fn sha256_block_data_order_hw(
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

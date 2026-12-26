@@ -203,12 +203,12 @@ structure KeyHolds (ps : ParameterSet) (sk : DecapsulationKey ps) (D : 𝔹 (768
 /-! ## The public key -/
 
 /-- `DecapKey::encapsulation_key` returns the key's encapsulation key, with
-its decoded form or, where VG encapsulates, without. -/
+its decoded form or, where VG encapsulates given the hash, without. -/
 theorem encapsulation_key_has (h : Runs) (ps : ParameterSet) (hv : VgEncapsChecks ps) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X) (E : 𝔹 (384 * k ps + 32))
     (he : EkHas ps key.ek_pke E) :
     mid.mlkem.DecapKey.encapsulation_key P key ⦃ ek => EkHas ps ek E ⦄ := by
-  obtain ⟨o, hvg⟩ := vg_encaps_checks ps hv P hP
+  obtain ⟨o, hvg⟩ := vg_encaps_hashed_checks ps hv P hP
   unfold mid.mlkem.DecapKey.encapsulation_key
   step with new_public_spec h
   simp only [hvg, bind_ok]
@@ -232,7 +232,7 @@ theorem encapsulation_key_has (h : Runs) (ps : ParameterSet) (hv : VgEncapsCheck
 
 /-- `DecapKey::split_encapsulation_key` of a key holding `D` returns the
 encapsulation key `D` holds and the key, still holding `D`: where VG
-encapsulates, the key unchanged and an encapsulation key without its decoded
+encapsulates given the hash, the key unchanged and an encapsulation key without its decoded
 form, and otherwise with the key's decoded form moved to the encapsulation
 key, so that one of the two holds it if the key did. -/
 theorem split_encapsulation_key_has (h : Runs) (ps : ParameterSet) (hv : VgEncapsChecks ps) {X : Type}
@@ -241,7 +241,7 @@ theorem split_encapsulation_key_has (h : Runs) (ps : ParameterSet) (hv : VgEncap
     mid.mlkem.DecapKey.split_encapsulation_key P key ⦃ r =>
       EkHas ps r.1 (slice D (384 * k ps) (384 * k ps + 32)) ∧ DkHolds ps r.2 D ∧
         (key.ek_pke.decoded.isSome → r.2.ek_pke.decoded.isSome ∨ r.1.decoded.isSome) ⦄ := by
-  obtain ⟨o, hvg⟩ := vg_encaps_checks ps hv P hP
+  obtain ⟨o, hvg⟩ := vg_encaps_hashed_checks ps hv P hP
   unfold mid.mlkem.DecapKey.split_encapsulation_key
   step with new_public_spec h
   simp only [hvg, bind_ok]

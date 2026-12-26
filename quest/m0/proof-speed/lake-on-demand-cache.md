@@ -21,10 +21,6 @@ Cross-repo design settled in `kixel-ai/dotfiles` ([kixel-ai/dotfiles#909](https:
 - leanprover/lean4: a release carrying [lean4#16461](https://github.com/leanprover/lean4/pull/16461) (in `v4.37.0-rc1`) and [lean4#16951](https://github.com/leanprover/lean4/pull/16951) (expected first in `v4.38.0-rc1`) that Aeneas and Mathlib support; check with `gh api repos/leanprover/lean4/compare/<tag>...6cb9bf8b09 --jq .status` reading `behind` or `identical`.
 - kixel-ai/dotfiles: `fedora/artifact-cache.py` accepts Lake SigV4 writer credentials and answers `If-None-Match: *` with `412` in `handle_expect_100` (required before enabling `lake cache put` writes; optional read-only `get` can pilot as soon as the Lean release lands).
 
-## Closes
-
-- [#1776](https://github.com/kixel-ai/rind/issues/1776)
-
 ## Related
 
 - [proof-speed](/quest/m0/proof-speed/README.md) - complementary proof-build speedup work

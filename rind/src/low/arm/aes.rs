@@ -99,7 +99,6 @@ impl Drop for AesDecKey {
 unsafe impl low::Zeroable for AesDecKey {}
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::{aes_cbc, aes_ctr, ct};

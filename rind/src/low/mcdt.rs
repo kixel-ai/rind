@@ -172,7 +172,6 @@ fn reports_mcdt_no() -> bool {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

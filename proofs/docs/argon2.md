@@ -133,8 +133,7 @@ each below the rounded lane length, so their sum fits before it wraps.
 Every 32-bit memory cost meets this bound on both 64-bit targets.
 Derivation uses only
 Lean's standard axioms. Verification reuses the `CtEqual.lean` proof over
-this translation and the two generated assembly comparison contracts on
-each target. `Wipe.lean` models the quoted vector, eight-byte and single-byte
+this translation and each target's 16-byte assembly comparison contract. `Wipe.lean` models the quoted vector, eight-byte and single-byte
 stores and proves that either vector width zeroes the full scratch slice.
 Both paths use unsigned comparisons against the remaining length.
 This functional model does not cover physical memory effects or Rust

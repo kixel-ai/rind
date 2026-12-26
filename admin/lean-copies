@@ -80,7 +80,7 @@ Rind.Aarch64.SlhDsaGlue Rind.Armv7.SlhDsaGlue
 Rind.Aarch64.SlhDsaGlueSpec Rind.Armv7.SlhDsaGlueSpec
 Rind.Portable.Sha1Compress Rind.Mcu.Sha1Compress
 Rind.Portable.Sha256Compress Rind.Mcu.Sha256Compress
-Rind.Portable.CtEqual Rind.Mcu.CtEqual
+Rind.Portable.CtEqualBindings Rind.Mcu.CtEqualBindings
 Rind.Portable.Entry Rind.Mcu.Entry
 Rind.Portable.AesSchedule Rind.Armv7.AesSchedule
 Rind.Portable.AesSchedule Rind.Mcu.AesSchedule

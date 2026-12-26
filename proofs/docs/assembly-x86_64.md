@@ -244,17 +244,11 @@
   follows the opmask registers, which only `kmovq` and `vpcmpq` write, as it
   does the general registers.
 
-- `Rind/X86_64/CompareAsm.lean` proves the two comparisons in
-  `low::x86_64::cpu`. The fixed block compares two pairs of 64-bit words
-  without branching or reading memory. The byte loop reads both shorter
-  prefixes and exits before the first load when the length is zero. Its
-  trace depends only on the addresses and length. Both blocks preserve
-  memory and return zero exactly on equality, and the byte loop keeps
-  its accumulator below 256 when initialized to zero. The fixed block
-  may change RAX, RCX and arithmetic flags. The loop may also change RDI,
-  RSI, RDX and R8. `CtEqual.lean` carries the fixed block's proof to Rust
-  through its generated description, and `CompareBridge.lean` maps the byte
-  loop's operands to registers. The layout shares the loop's `cmp`/`je` header to reproduce the emitted bytes.
+- `Rind/X86_64/CompareAsm.lean` proves the 16-byte comparison in
+  `low::x86_64::cpu`. It compares two pairs of 64-bit words without branching or
+  touching memory, returns zero exactly on equality, and may change RAX, RCX and
+  arithmetic flags. `CtEqualBindings.lean` carries its proof to Rust through its
+  generated description.
 
 - `Rind/X86_64/Taint.lean`: `constantTime_of_check`, the same check for
   rind's x86_64 model. It tracks CF apart from ZF, SF, and OF, since `dec`

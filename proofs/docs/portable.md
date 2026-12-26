@@ -46,11 +46,13 @@ portable backend's in their place:
   function's theorem in the form the SHA-512 proof takes it.
 - `Rind/Portable/ShaBlocks.lean`: `Sha256Blocks` and `Sha1Blocks`, the entry
   checks alone.
-- `Rind/Portable/CtEqual.lean`: the constant-time compares behind ML-KEM
-  implicit rejection, `hmac::verify`, and `pbkdf2::Secret::verify`, Rust here,
-  proven over their translation. `low::ct::opaque`, which hides the difference
-  from the compiler, is the identity. On x86_64 and AArch64 the contracts come from Lean
-  proofs of the emitted assembly.
+- `Rind/Portable/CtEqualBindings.lean`: the 16-byte constant-time compare, Rust
+  here, proven over its translation. `low::ct::opaque`, which hides the
+  difference from the compiler, is the identity. On x86_64 and AArch64 its
+  contract comes from a Lean proof of the emitted assembly. The compare of any
+  other length, behind ML-KEM implicit rejection, `hmac::verify`, and
+  `pbkdf2::Secret::verify`, is the same Rust on all three, proven in
+  `Rind/X86_64/CtEqual.lean`, which `admin/prove` copies.
 - `Rind/Portable/Mont.lean`: `low::generic::mont`'s routines on 64-bit
   limbs, each against `Nat` arithmetic: CIOS's interleaved loop, the
   schoolbook passes and Karatsuba's split of products and squares, with
@@ -102,5 +104,5 @@ some code with other targets.
   and P-384 also use different scalar arithmetic on 64-bit limbs.
 - RSA: signing over the products used by verification.
 
-[The re-audit](/quest/m2/verified/re-audit.md) plans whatever still lacks a
-proof after those.
+The marks in [ALGORITHMS.md](/ALGORITHMS.md) show what still lacks a proof after
+those.

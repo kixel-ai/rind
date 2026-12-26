@@ -95,9 +95,6 @@ theorem zero_bytes_oblivious (avx : Bool) :
 theorem ct_compare_16_oblivious : Oblivious {} Compare.fixed compare.FixedPre fun _ _ => True :=
   oblivious ct_compare_16 (by decide +kernel) compare.ct_compare_16_correct.2.1 fun _ _ h => h
 
-theorem ct_compare_bytes_oblivious : Oblivious {} Compare.bytes compare.Pre compare.Pub :=
-  oblivious ct_compare_bytes (by decide +kernel) compare.ct_compare_bytes_correct.2.1 fun _ _ h => h
-
 theorem bn_mul_mont_nohw_oblivious : ObliviousCall { stack := true } MontNohw.prog montNohw.Pre mul4x.Pub :=
   obliviousCall bn_mul_mont_nohw (by decide +kernel) montNohw.bn_mul_mont_nohw_correct.2.1 fun _ _ h => h
 

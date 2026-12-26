@@ -45,12 +45,12 @@ fn init384(_: HaveFp16ForVgHmac, inner: &mut State, outer: &mut State, key: &[u8
     // none overlaps another, the stack, or the end of the address space. The
     // token proves the CPU has the routine's features.
     unsafe {
-        vg_hmac_sha384_init_avx512(
+        asm_call!(unsafe extern "sysv64" vg_hmac_sha384_init_avx512(
             ptr::from_mut(inner).cast(),
             ptr::from_mut(outer).cast(),
             key.as_ptr(),
             key.len(),
-        );
+        ));
     }
 }
 
@@ -59,11 +59,11 @@ fn init512(_: HaveFp16ForVgHmac, inner: &mut State, outer: &mut State, key: &[u8
     // SAFETY: as in `init384`, whose routine takes the same arguments and
     // features.
     unsafe {
-        vg_hmac_sha512_init_avx512(
+        asm_call!(unsafe extern "sysv64" vg_hmac_sha512_init_avx512(
             ptr::from_mut(inner).cast(),
             ptr::from_mut(outer).cast(),
             key.as_ptr(),
             key.len(),
-        );
+        ));
     }
 }

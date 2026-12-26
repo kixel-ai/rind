@@ -252,7 +252,6 @@ aes_cbc_decrypt_kernel!(
 );
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::aarch64::vpaes_armv8::{VpaesDecKey, VpaesKey};

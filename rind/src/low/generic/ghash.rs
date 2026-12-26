@@ -108,7 +108,6 @@ pub(crate) fn gcm_model(
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 
