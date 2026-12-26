@@ -8,6 +8,7 @@
 use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::convert::Infallible;
 use core::fmt;
 use core::ops::RangeInclusive;
 
@@ -834,9 +835,9 @@ impl PrivateDecryptingKey {
         let public = PublicEncryptingKey::new(key.public_key().as_ref())?;
         let keys = [const { OnceBox::new() }; 4];
         let pkcs8 = Wiped::new(key.to_pkcs8().as_ref().to_vec());
-        OAEP_SHA256_MGF1SHA256
+        let Ok(_) = OAEP_SHA256_MGF1SHA256
             .slot(&keys)
-            .get_or_try_init(|| Ok::<_, KeyRejected>(key))?;
+            .get_or_try_init(|| Ok::<_, Infallible>(key));
         Ok(Self(Arc::new(DecryptingInner {
             pkcs8,
             keys,
