@@ -1,7 +1,7 @@
 module
 import Rind.Program
 public import Rind.Leakage
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 public import Cosim.ProgsAArch64
 public import VerifiedGarbage.Proof.Variants.MdHash.AArch64
 public import VerifiedGarbage.Spec.Pbkdf2.Generic

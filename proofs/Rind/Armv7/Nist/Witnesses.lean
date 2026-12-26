@@ -1,5 +1,5 @@
 module
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 public import Rind.Armv7.NistKeyWitnesses
 public import Rind.Armv7.EcdsaPanicFree
 public import Rind.Armv7.AgreementKeyWitnesses

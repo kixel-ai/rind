@@ -1,5 +1,5 @@
 module
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 public import Cosim.ProgsAArch64
 public import Rind.Leakage
 public import VerifiedGarbage.Spec.Rsa.Contract

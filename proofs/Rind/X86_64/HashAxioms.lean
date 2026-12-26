@@ -5,7 +5,7 @@ import Rind.X86_64.Generated.Sha256Ssse3
 import Rind.X86_64.Generated.S2nBignum
 public import Rind.X86_64.Hmac
 public import Rind.X86_64.DigestApi
-import Rind.WitnessAttributes
+import Rind.HypothesisWitness
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
 import Rind.X86_64.HashWitnesses

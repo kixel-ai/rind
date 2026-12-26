@@ -2,6 +2,7 @@ module
 public import Aeneas
 public import Rind.Hide
 public import Rind.Armv7.DerLink
+public import Rind.HypothesisWitness
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -31,17 +32,22 @@ abbrev low.generic.hide.hide := rind.hide
 
 /-! The entry guards, which read no input. -/
 
+@[rind_external]
 opaque low.entry.Entry.new_secret : Result low.entry.Entry
 
+@[rind_external]
 opaque low.entry.Entry.new_public : Result low.entry.Entry
 
 /-- The ML-DSA entry guard takes no input. -/
+@[rind_external]
 opaque low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt
 
 /-- Whether an entry guard is held, which a debug build asserts. -/
+@[rind_external]
 opaque low.entry.Entry.assert_held : Result Unit
 
 /-- Whether a secret entry guard is held, which a debug build asserts. -/
+@[rind_external]
 opaque low.entry.Entry.assert_secret_held : Result Unit
 
 /-- Wiping a value, which no proof observes: the translation ignores drops. -/
@@ -117,8 +123,10 @@ opaque core.num.error.TryFromIntError.Insts.CoreFmtDebug.fmt :
 /-! The CPU feature checks. `Rind.Armv7.AesGcm`'s theorems take as a
 hypothesis that each check `AesGcm::new` reaches returns. -/
 
+@[rind_external]
 opaque low.arm.cpu.HaveCryptoExt.check : Result (Option low.arm.cpu.HaveCryptoExt)
 
+@[rind_external]
 opaque low.arm.cpu.HaveNeon.check : Result (Option low.arm.cpu.HaveNeon)
 
 /-! The constant-time compares behind `low::generic::ct_equal`, which call

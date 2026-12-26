@@ -1,5 +1,5 @@
 module
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 public import Rind.Aarch64.MlDsaRoutines
 @[expose] public section
 

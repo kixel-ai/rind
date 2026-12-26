@@ -218,11 +218,6 @@ def lint(source):
     return sorted(errors)
 
 
-def module_directory(file):
-    """The directory Rust uses for child modules of a file module."""
-    return file.parent if file.name in ("mod.rs", "lib.rs") else file.with_suffix("")
-
-
 def child_module(parent, name):
     """Resolve a child module, including a Rust `#[path]` redirect."""
     source = parent.read_text()
@@ -236,69 +231,38 @@ def child_module(parent, name):
             path = parent.parent / paths[-1]
             if path.is_file():
                 return path
-    for path in (module_directory(parent) / f"{name}.rs", module_directory(parent) / name / "mod.rs"):
+    for path in (parent.parent / f"{name}.rs", parent.parent / name / "mod.rs"):
         if path.is_file():
             return path
     return None
 
 
-def inline_module(parent, name):
-    """Whether `name` is declared inline in `parent`."""
-    source = parent.read_text()
-    pattern = re.compile(
-        rf"(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+{re.escape(name)}\b[^;{{]*{{"
-    )
-    return pattern.search(source) is not None
+def module_file(root, parts):
+    """The file of the innermost module a Rust path names."""
+    current = root / "rind/src/lib.rs"
+    if not current.is_file():
+        return None
+    for part in parts:
+        child = child_module(current, part)
+        if child is None:
+            break
+        current = child
+    return current
 
 
-@cache
 def module_subtree(file):
     """The files below a module declaration, following its child paths."""
     files = {file}
-    source = file.read_text()
-    if file.name == "mod.rs" and not re.search(r"\bmod\s+\w+\b[^;{]*{", source):
+    if file.name == "mod.rs":
         files.update(file.parent.rglob("*.rs"))
         return files
-    names = re.findall(r"(?:^|;)\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\b", source, re.M)
+    source = file.read_text()
+    names = re.findall(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\b", source, re.M)
     for name in names:
         child = child_module(file, name)
         if child is not None:
             files.update(module_subtree(child))
     return files
-
-
-def module_file(root, parts):
-    """The file of the innermost module a Rust path names.
-
-    Inline modules have a directory of their own even though their source is
-    the parent file. Once one is encountered, resolve the remaining path
-    components from that directory.
-    """
-    current = root / "rind/src/lib.rs"
-    if not current.is_file():
-        return None, None
-    index = 0
-    while index < len(parts):
-        part = parts[index]
-        child = child_module(current, part)
-        if child is not None:
-            current = child
-            index += 1
-            continue
-        if not inline_module(current, part):
-            break
-        inside = module_directory(current) / part
-        index += 1
-        if index == len(parts):
-            return current, inside
-        child = inside / f"{parts[index]}.rs"
-        if not child.is_file():
-            child = inside / parts[index] / "mod.rs"
-        if not child.is_file():
-            return None, None
-        current = child
-        index += 1
-    return current, None
 
 
 def translated(root):
@@ -312,13 +276,10 @@ def translated(root):
         argument = variables.get(argument.removeprefix("$"), argument)
         for path in re.findall(r"\bcrate::([\w:]+)", argument):
             parts = [part for part in path.split("::") if part]
-            file, inline_dir = module_file(root, parts)
+            file = module_file(root, parts)
             if file is None:
                 continue
             files.add(file)
-            if inline_dir is not None:
-                files.update(inline_dir.rglob("*.rs"))
-                continue
             # A path to a module, not into one, takes its submodules too.
             prefix = ".".join(parts)
             if not any(arg.startswith(f"crate::{prefix}::") for arg in arguments):
@@ -352,7 +313,7 @@ def scanned(root):
     for layer in ("mid", "high"):
         files.update((root / "rind/src" / layer).rglob("*.rs"))
     tests = test_files(files)
-    return sorted((file for file in files if file.resolve() not in tests), key=str)
+    return sorted(file for file in files if file.resolve() not in tests)
 
 
 def main():

@@ -1,5 +1,5 @@
 module
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 public import Rind.RsaPrimes
 public import Rind.X86_64.PanicFree
 -- BEGIN x86_64

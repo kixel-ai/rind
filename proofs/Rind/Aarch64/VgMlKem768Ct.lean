@@ -1,5 +1,5 @@
 module
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 public import Cosim.ProgsAArch64
 public import Rind.VgLeakage
 public import VerifiedGarbage.Proof.MlKem.AArch64.Optimized.Consts

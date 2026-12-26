@@ -1,5 +1,5 @@
 module
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 public import Rind.X86_64.MlKemRoutines
 public import Rind.X86_64.MlKemPortableBytes
 @[expose] public section

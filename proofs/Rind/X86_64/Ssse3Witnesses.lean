@@ -2,7 +2,7 @@ module
 import Rind.Asm
 import VerifiedGarbage.Proof.Framework.Mem
 public import Rind.ExecWitness
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 public import Rind.X86_64.VpaesModesFfi
 public import Rind.X86_64.VpaesCt
 public import Rind.X86_64.VpaesWitness

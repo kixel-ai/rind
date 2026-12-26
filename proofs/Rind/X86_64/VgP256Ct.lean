@@ -1,7 +1,7 @@
 module
 public import Rind.Leakage
 import Rind.Program
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Spec.Ecdh.P256
 public import VerifiedGarbage.Spec.EcKey.P256

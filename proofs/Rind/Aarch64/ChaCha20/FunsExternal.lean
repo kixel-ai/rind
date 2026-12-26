@@ -1,6 +1,7 @@
 module
 public import Rind.Aarch64.Funs
 public import Rind.Aarch64.ChaCha20.Types
+public import Rind.HypothesisWitness
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -12,6 +13,7 @@ routines, behind one wrapper each, whose contracts
 `Rind.Aarch64.VgChaCha20Poly1305` restates, and rind's copy of aws-lc's NEON
 routines, whose Lean proofs `Rind.Aarch64.ChaCha20Poly1305` restates. -/
 
+@[rind_external]
 opaque low.aarch64.cpu.HaveSve2.check : Result (Option low.aarch64.cpu.HaveSve2)
 
 opaque low.aarch64.chacha20poly1305.seal_sve2

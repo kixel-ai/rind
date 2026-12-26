@@ -1,7 +1,7 @@
 module
 import Rind.Program
 public import Rind.Leakage
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Spec.Hmac.Generic
 public import VerifiedGarbage.TCB.X86_64.Target

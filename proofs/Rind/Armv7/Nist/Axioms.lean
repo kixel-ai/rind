@@ -6,7 +6,7 @@ public import Rind.Armv7.Nist.P384.Axioms
 public import Rind.Armv7.DerDecode
 public import Rind.Armv7.P256Table
 public import Rind.Der.EcdsaSig
-import Rind.WitnessAttributes
+import Rind.HypothesisWitness
 import all Rind.FunsExternal
 import all Rind.Armv7.FunsExternal
 import Rind.Armv7.Nist.Witnesses

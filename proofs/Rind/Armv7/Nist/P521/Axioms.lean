@@ -4,7 +4,7 @@ public import Rind.Armv7.Nist.P521.Multiply
 public import Rind.Armv7.Nist.P521.Naf
 public import Rind.Armv7.P521AgreementKeyLoad
 public import Rind.Armv7.EcdsaPanicFree
-import Rind.WitnessAttributes
+import Rind.HypothesisWitness
 import all Rind.FunsExternal
 import all Rind.Armv7.FunsExternal
 import Rind.Armv7.Nist.Witnesses

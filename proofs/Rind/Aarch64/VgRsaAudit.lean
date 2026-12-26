@@ -1,5 +1,5 @@
 module
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 public import Rind.Aarch64.RsaLoad
 import Rind.Aarch64.VgCallSail
 import Rind.Aarch64.VgReady

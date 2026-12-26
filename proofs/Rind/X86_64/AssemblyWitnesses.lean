@@ -1,6 +1,6 @@
 module
 public import Rind.ExecWitness
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 public import Rind.X86_64.MlDsaCt
 public import Rind.X86_64.MlKemCompressCt
 public import Rind.X86_64.S2nMlKemCt

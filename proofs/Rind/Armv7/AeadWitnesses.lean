@@ -1,5 +1,5 @@
 module
-public import Rind.WitnessAttributes
+public import Rind.HypothesisWitness
 public import Rind.Armv7.PanicFree
 public import Rind.Armv7.AesQuicDispatch
 public import Rind.Armv7.GcmSealer

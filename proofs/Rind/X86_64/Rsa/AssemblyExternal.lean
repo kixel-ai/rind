@@ -1,12 +1,14 @@
 module
 public import Rind.X86_64.Funs
 public import Rind.X86_64.Rsa.Types
+public import Rind.HypothesisWitness
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.x86_64.rsa
 set_option linter.dupNamespace false
 
 namespace rind.x86_64
 
+@[rind_external]
 opaque low.x86_64.cpu.HaveAvx512ForRsa.check
   : Result (Option low.x86_64.cpu.HaveAvx512ForRsa)
 
@@ -188,6 +190,7 @@ def low.x86_64.mont.sqr8x (z x m : Slice Std.U64) (n0 : Std.U64)
 /-! Aeneas translates the power5 dispatch and the indexed power5 table copy.
 The two assembly calls are bound separately to the byte-checked programs. -/
 
+@[rind_external]
 opaque low.x86_64.cpu.HaveBmi1Bmi2Adx.check
   : Result (Option low.x86_64.cpu.HaveBmi1Bmi2Adx)
 
