@@ -265,7 +265,7 @@ fn tls_key(algorithm: &'static Algorithm, key_bytes: &[u8]) -> Result<LessSafeKe
     Ok(LessSafeKey::new(UnboundKey::new(algorithm, key_bytes)?))
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_pointer_width = "64"))]
 mod tests {
     use super::super::{AES_128_GCM, AES_256_GCM};
     use super::*;
@@ -273,7 +273,6 @@ mod tests {
     /// A message one byte too long is refused, and its nonce is used up, as
     /// AWS-LC's `EVP_aead_aes_*_gcm_tls1*` do.
     #[test]
-    #[cfg(target_pointer_width = "64")]
     fn too_long_uses_the_nonce() {
         const MAX: usize = (1 << 36) - 32;
         // The first nonce's sequence number is 0 in TLS 1.3, whatever its bytes.

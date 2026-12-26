@@ -943,13 +943,12 @@ pub(crate) fn check_scatter(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_pointer_width = "64"))]
 mod tests {
     use super::*;
 
     /// The longest message, split anywhere, and one byte more.
     #[test]
-    #[cfg(target_pointer_width = "64")]
     fn takes_message() {
         for (algorithm, max) in [
             (&AES_128_GCM, (1 << 36) - 32),
