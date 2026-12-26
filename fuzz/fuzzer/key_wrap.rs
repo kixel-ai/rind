@@ -1,5 +1,3 @@
-#![no_main]
-
 //! RFC 3394 and RFC 5649 key wrap against aws-lc's, through aws-lc-sys since
 //! aws-lc-rs offers no AES-192 KEK, and RustCrypto's. RustCrypto wraps keys
 //! the RFCs refuse, such as an empty one, so it checks only the wraps aws-lc
@@ -7,15 +5,13 @@
 
 use ::aes::cipher::KeyInit;
 use aes_kw::{AesKw, AesKwp};
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 use rind::key_wrap::{AES_128, AES_192, AES_256, AesKek, Mode};
 
-mod aes_oracle;
-mod edit;
+use crate::aes_oracle::rustcrypto_aes;
+use crate::edit;
 
-use aes_oracle::rustcrypto_aes;
-
-fuzz_target!(|input: (Operation, edit::Edit)| {
+pub(super) fn check(input: (Operation, edit::Edit)) {
     let (op, edit) = input;
     let (ours, kek, key) = match &op {
         Operation::Aes128 { kek, key } => (&AES_128, &kek[..], key),
@@ -101,10 +97,10 @@ fuzz_target!(|input: (Operation, edit::Edit)| {
             .map(<[u8]>::to_vec));
         assert_eq!(independent.as_ref(), ours_result.as_ref().ok());
     }
-});
+}
 
 #[derive(Arbitrary, Debug)]
-enum Operation {
+pub(super) enum Operation {
     Aes128 { kek: [u8; 16], key: Vec<u8> },
     Aes192 { kek: [u8; 24], key: Vec<u8> },
     Aes256 { kek: [u8; 32], key: Vec<u8> },

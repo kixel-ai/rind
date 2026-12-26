@@ -196,8 +196,11 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   aws-lc-rs checks both.
   wasm runs none, since aws-lc does not build
   for it.
-- **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
-  replayed on every tier and against the portable backend.
+- **Fuzz targets**, weekly for twenty minutes per parser or protocol target
+  and twenty minutes shared by the primitives in `symmetric_kdf`, against
+  aws-lc and independent Rust implementations where available. Every CPU tier
+  replays the native corpus. The portable backend also replays its own corpus
+  and fuzzes `kx`, `sign`, `verify`, `kem` and `symmetric_kdf` for three minutes each.
   [OSS-Fuzz](https://github.com/google/oss-fuzz/pull/16607) is not running yet.
 - **ctgrind** (`admin/ctgrind`, weekly, in release builds) runs the unit tests under valgrind, failing on
   a branch or address that depends on a marked secret. It sees only the paths

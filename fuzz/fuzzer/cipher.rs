@@ -1,5 +1,3 @@
-#![no_main]
-
 //! The bare ciphers against aws-lc's and RustCrypto's: the AES block, AES-CTR
 //! with any counter width, ChaCha20 from any block, and QUIC header
 //! protection.
@@ -14,15 +12,13 @@
 use ::aes::cipher::{BlockCipherEncrypt, KeyInit, KeyIvInit, StreamCipher, StreamCipherCore};
 use aws_lc_rs::aead::quic;
 use aws_lc_rs::cipher::{EncryptingKey, EncryptionContext, UnboundCipherKey};
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 use rind::cipher::{Aes, AesCtr, ChaCha20};
 
-mod aes_oracle;
-
-use aes_oracle::rustcrypto_aes;
+use crate::aes_oracle::rustcrypto_aes;
 
 #[derive(Arbitrary, Debug)]
-enum Input {
+pub(super) enum Input {
     AesBlock {
         key: AesKey,
         block: [u8; 16],
@@ -47,7 +43,7 @@ enum Input {
 }
 
 #[derive(Arbitrary, Debug)]
-enum AesKey {
+pub(super) enum AesKey {
     Aes128([u8; 16]),
     Aes192([u8; 24]),
     Aes256([u8; 32]),
@@ -83,103 +79,105 @@ impl AesKey {
 }
 
 #[derive(Arbitrary, Debug)]
-enum Quic {
+pub(super) enum Quic {
     Aes128,
     Aes256,
     ChaCha20,
 }
 
-fuzz_target!(|input: Input| match input {
-    Input::AesBlock { key, block } => {
-        let (algorithm, bytes) = key.ours();
-        let mut ours = block;
-        Aes::new(algorithm, bytes).unwrap().encrypt_block(&mut ours);
-        let mut theirs = block;
-        key.theirs()
-            .less_safe_encrypt(&mut theirs, EncryptionContext::None)
-            .unwrap();
-        assert_eq!(ours, theirs);
-        assert_eq!(&ours[..], rustcrypto_blocks(&key, &block));
-    }
-    Input::AesCtr {
-        key,
-        counter_bits,
-        counter_block,
-        message,
-    } => aes_ctr(&key, counter_bits, &counter_block, message),
-    Input::ChaCha20 {
-        key,
-        nonce,
-        counter,
-        message,
-    } => {
-        let mut ours = message.clone();
-        let result = ChaCha20::new(&key).apply_keystream(&nonce, counter, &mut ours);
-        // aws-lc wraps the counter, which would repeat keystream.
-        let blocks = message.len().div_ceil(64) as u64;
-        if u64::from(counter) + blocks > 1 << 32 {
-            assert_eq!(result, Err(rind::Error::WrongLength));
-            assert_eq!(ours, message);
-            return;
+pub(super) fn check(input: Input) {
+    match input {
+        Input::AesBlock { key, block } => {
+            let (algorithm, bytes) = key.ours();
+            let mut ours = block;
+            Aes::new(algorithm, bytes).unwrap().encrypt_block(&mut ours);
+            let mut theirs = block;
+            key.theirs()
+                .less_safe_encrypt(&mut theirs, EncryptionContext::None)
+                .unwrap();
+            assert_eq!(ours, theirs);
+            assert_eq!(&ours[..], rustcrypto_blocks(&key, &block));
         }
-        result.unwrap();
-        let mut theirs = vec![0; message.len()];
-        // SAFETY: `theirs` and `message` are `message.len()` bytes, and the
-        // key and nonce are 32 and 12.
-        unsafe {
-            aws_lc_sys::CRYPTO_chacha_20(
-                theirs.as_mut_ptr(),
-                message.as_ptr(),
-                message.len(),
-                key.as_ptr(),
-                nonce.as_ptr(),
-                counter,
-            );
-        }
-        assert_eq!(ours, theirs);
-        let keystream = rustcrypto_chacha20(&key, &nonce, counter, message.len());
-        let independent: Vec<u8> = message.iter().zip(&keystream).map(|(m, k)| m ^ k).collect();
-        assert_eq!(ours, independent);
-    }
-    Input::QuicHeaderProtection {
-        algorithm,
-        key,
-        sample,
-    } => {
-        use rind::aead::quic as ours;
-        let (chacha, algorithm, theirs) = match algorithm {
-            Quic::Aes128 => (false, &ours::AES_128, &quic::AES_128),
-            Quic::Aes256 => (false, &ours::AES_256, &quic::AES_256),
-            Quic::ChaCha20 => (true, &ours::CHACHA20, &quic::CHACHA20),
-        };
-        let key = &key[..algorithm.key_len()];
-        let mask = ours::HeaderProtectionKey::new(algorithm, key)
-            .unwrap()
-            .mask(&sample);
-        let wanted = quic::HeaderProtectionKey::new(theirs, key)
-            .unwrap()
-            .new_mask(&sample)
-            .unwrap();
-        assert_eq!(mask, wanted);
-
-        // RFC 9001 section 5.4: AES encrypts the sample, and ChaCha20 takes
-        // its first four bytes as the block counter and the rest as the
-        // nonce.
-        let independent = match chacha {
-            true => {
-                let counter = u32::from_le_bytes(sample[..4].try_into().unwrap());
-                let nonce = sample[4..].try_into().unwrap();
-                rustcrypto_chacha20(key.try_into().unwrap(), nonce, counter, 5)
+        Input::AesCtr {
+            key,
+            counter_bits,
+            counter_block,
+            message,
+        } => aes_ctr(&key, counter_bits, &counter_block, message),
+        Input::ChaCha20 {
+            key,
+            nonce,
+            counter,
+            message,
+        } => {
+            let mut ours = message.clone();
+            let result = ChaCha20::new(&key).apply_keystream(&nonce, counter, &mut ours);
+            // aws-lc wraps the counter, which would repeat keystream.
+            let blocks = message.len().div_ceil(64) as u64;
+            if u64::from(counter) + blocks > 1 << 32 {
+                assert_eq!(result, Err(rind::Error::WrongLength));
+                assert_eq!(ours, message);
+                return;
             }
-            false => rustcrypto_aes!(key, Aes => {
-                let mut block = sample.into();
-                Aes::new_from_slice(key).unwrap().encrypt_block(&mut block);
-                block[..5].to_vec()
-            }),
-        };
-        assert_eq!(&mask[..], &independent[..]);
+            result.unwrap();
+            let mut theirs = vec![0; message.len()];
+            // SAFETY: `theirs` and `message` are `message.len()` bytes, and the
+            // key and nonce are 32 and 12.
+            unsafe {
+                aws_lc_sys::CRYPTO_chacha_20(
+                    theirs.as_mut_ptr(),
+                    message.as_ptr(),
+                    message.len(),
+                    key.as_ptr(),
+                    nonce.as_ptr(),
+                    counter,
+                );
+            }
+            assert_eq!(ours, theirs);
+            let keystream = rustcrypto_chacha20(&key, &nonce, counter, message.len());
+            let independent: Vec<u8> = message.iter().zip(&keystream).map(|(m, k)| m ^ k).collect();
+            assert_eq!(ours, independent);
+        }
+        Input::QuicHeaderProtection {
+            algorithm,
+            key,
+            sample,
+        } => {
+            use rind::aead::quic as ours;
+            let (chacha, algorithm, theirs) = match algorithm {
+                Quic::Aes128 => (false, &ours::AES_128, &quic::AES_128),
+                Quic::Aes256 => (false, &ours::AES_256, &quic::AES_256),
+                Quic::ChaCha20 => (true, &ours::CHACHA20, &quic::CHACHA20),
+            };
+            let key = &key[..algorithm.key_len()];
+            let mask = ours::HeaderProtectionKey::new(algorithm, key)
+                .unwrap()
+                .mask(&sample);
+            let wanted = quic::HeaderProtectionKey::new(theirs, key)
+                .unwrap()
+                .new_mask(&sample)
+                .unwrap();
+            assert_eq!(mask, wanted);
+
+            // RFC 9001 section 5.4: AES encrypts the sample, and ChaCha20 takes
+            // its first four bytes as the block counter and the rest as the
+            // nonce.
+            let independent = match chacha {
+                true => {
+                    let counter = u32::from_le_bytes(sample[..4].try_into().unwrap());
+                    let nonce = sample[4..].try_into().unwrap();
+                    rustcrypto_chacha20(key.try_into().unwrap(), nonce, counter, 5)
+                }
+                false => rustcrypto_aes!(key, Aes => {
+                    let mut block = sample.into();
+                    Aes::new_from_slice(key).unwrap().encrypt_block(&mut block);
+                    block[..5].to_vec()
+                }),
+            };
+            assert_eq!(&mask[..], &independent[..]);
+        }
     }
-});
+}
 
 /// RustCrypto's AES encryption of each block of `blocks`, whole blocks.
 fn rustcrypto_blocks(key: &AesKey, blocks: &[u8]) -> Vec<u8> {

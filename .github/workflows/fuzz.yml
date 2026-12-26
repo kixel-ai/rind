@@ -2,10 +2,10 @@ name: fuzz
 
 # Fuzzes each target weekly on x86_64, keeping its corpus between runs as an
 # artifact (see sh/fuzz-corpus.sh), then replays the corpus on every CPU tier
-# of x86_64, aarch64, and armv7 (see sh/fuzz-replay.sh), and fuzzes it again
-# against the portable backend, from the x86_64 corpus and a corpus of its
-# own. A crash, timeout, or out-of-memory fails the run, which alert.yml
-# reports, and the input that caused it is uploaded as an artifact.
+# of x86_64, aarch64, and armv7 (see sh/fuzz-replay.sh), and replays both the
+# native and portable corpora on the portable backend. Five targets also
+# get three minutes each of portable fuzzing. A crash, timeout or out-of-memory
+# fails the run. alert.yml reports it and we upload the input as an artifact.
 
 # weekly.yml calls it: see CONTRIBUTING.md, "Scheduled workflows".
 on:
@@ -175,7 +175,8 @@ jobs:
           path: bin/
 
       - name: Restore the corpus
-        run: sh/fuzz-corpus.sh "fuzz-corpus-$TARGET" "$CORPUS"
+        id: restore
+        run: sh/fuzz-corpus.sh fuzz-corpus fuzz/corpus "$TARGET"
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -204,7 +205,7 @@ jobs:
       # For the replays below, and for the next run, as long as GitHub keeps
       # an artifact.
       - name: Save the corpus
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-corpus-${{ matrix.target }}
@@ -218,142 +219,38 @@ jobs:
           name: fuzz-crash-${{ matrix.target }}
           path: ${{ env.ARTIFACTS }}/
 
-  # The x86_64 corpus, saved above, on each aarch64 tier.
-  replay-aarch64:
-    name: Replay ${{ matrix.target }} on aarch64
+  replay:
+    name: Replay on ${{ matrix.tier }}
     needs: [build, fuzz]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(needs.build.outputs.targets) }}
-    env:
-      TARGET: ${{ matrix.target }}
-      CORPUS: fuzz/corpus/${{ matrix.target }}
-      ARTIFACTS: fuzz/artifacts/${{ matrix.target }}
-    steps:
-      - name: Checkout sources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: fuzz-targets-aarch64
-          path: bin/
-
-      - name: Restore the corpus
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: fuzz-corpus-${{ matrix.target }}
-          path: ${{ env.CORPUS }}
-
-      - name: Replay the corpus
-        run: |
-          chmod +x "bin/$TARGET"
-          mkdir -p "$ARTIFACTS"
-          sh/fuzz-replay.sh aarch64 "bin/$TARGET" "$CORPUS" -timeout=30 -rss_limit_mb=2048 -artifact_prefix="$ARTIFACTS/"
-
-      - name: Upload the crashing input
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fuzz-crash-${{ matrix.target }}-aarch64
-          path: ${{ env.ARTIFACTS }}/
-
-  # The x86_64 corpus under Intel SDE, on the paths a runner has or lacks from
-  # run to run (AVX-512, VAES, and the SHA extensions) and the SHA512
-  # instructions, which none has. Each tier has its own job, as the other
-  # replays have their own architecture's.
-  replay-x86_64-sde:
-    name: Replay ${{ matrix.target }} under SDE (${{ matrix.tier }})
-    needs: [build, fuzz]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
-    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-latest' }}
+        include:
+          - tier: aarch64
+            arch: aarch64
+          - tier: armv7
+            arch: armv7
+          - tier: x86_64-sde
+            arch: x86_64
+          - tier: x86_64-sde-vaes
+            arch: x86_64
+    runs-on: ${{ matrix.arch != 'x86_64' && 'ubuntu-24.04-arm' || github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-latest' }}
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        target: ${{ fromJSON(needs.build.outputs.targets) }}
-        tier: [x86_64-sde, x86_64-sde-vaes]
-    env:
-      TARGET: ${{ matrix.target }}
-      TIER: ${{ matrix.tier }}
-      CORPUS: fuzz/corpus/${{ matrix.target }}
-      ARTIFACTS: fuzz/artifacts/${{ matrix.target }}
     steps:
-      - name: Checkout sources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - uses: ./.github/actions/nix
+        if: matrix.arch == 'x86_64'
 
       - uses: ./.github/actions/userns
+        if: matrix.arch == 'x86_64'
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: fuzz-targets-x86_64
-          path: bin/
-
-      - name: Restore the corpus
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: fuzz-corpus-${{ matrix.target }}
-          path: ${{ env.CORPUS }}
-
-      # SDE emulates every instruction, so an SLH-DSA-SHA2-128s signature that
-      # takes about 1 s natively takes 44 s here, or 81 s on a runner without
-      # AVX-512, and more with AVX-512 denied. The per-input timeout is
-      # several times that, and libFuzzer stops at the first hang, which costs
-      # at most 300 s more. A replay has `keys` sign once per SLH-DSA set and
-      # kind of input, so a tier costs at most eighteen SLH-DSA signatures
-      # however large the corpus grows; ML-DSA's cheap arms sign every input.
-      # The other replays keep -timeout=30: they run natively, or armv7's under
-      # qemu-arm, whose slowest `keys` input took 14 s.
-      - name: Replay the corpus
-        run: |
-          chmod +x "bin/$TARGET"
-          mkdir -p "$ARTIFACTS"
-          nix develop .#sde --command sh/fuzz-replay.sh "$TIER" "bin/$TARGET" "$CORPUS" -timeout=300 -rss_limit_mb=2048 -artifact_prefix="$ARTIFACTS/"
-
-      - name: Upload the crashing input
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fuzz-crash-${{ matrix.target }}-${{ matrix.tier }}
-          path: ${{ env.ARTIFACTS }}/
-
-  # The x86_64 corpus on each armv7 tier. The arm64 runner runs 32-bit ARM
-  # natively where its CPU has AArch32, and its core has the crypto extension;
-  # where it lacks AArch32, sh/fuzz-replay.sh runs the target under qemu-arm.
-  # See UPSTREAM.md, "Some GitHub arm64 runners lack AArch32".
-  replay-armv7:
-    name: Replay ${{ matrix.target }} on armv7
-    needs: [build, fuzz]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        target: ${{ fromJSON(needs.build.outputs.targets) }}
-    env:
-      TARGET: ${{ matrix.target }}
-      CORPUS: fuzz/corpus/${{ matrix.target }}
-      ARTIFACTS: fuzz/artifacts/${{ matrix.target }}
-    steps:
-      - name: Checkout sources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # qemu-user for the tiers sh/fuzz-replay.sh cannot run natively: every
-      # tier where the CPU lacks AArch32, the crypto extension's where its
-      # AArch32 lacks that.
+      # See UPSTREAM.md, "Some GitHub arm64 runners lack AArch32".
       - name: Install the armhf C and C++ runtimes and qemu-user
+        if: matrix.arch == 'armv7'
         run: |
           sudo dpkg --add-architecture armhf
           sudo apt-get update
@@ -361,33 +258,30 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: fuzz-targets-armv7
-          path: bin/
+          pattern: '{fuzz-targets-${{ matrix.arch }},fuzz-corpus-*}'
+          path: inputs/
 
-      - name: Restore the corpus
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: fuzz-corpus-${{ matrix.target }}
-          path: ${{ env.CORPUS }}
-
-      - name: Replay the corpus
+      - name: Replay the selected corpora
+        env:
+          TIER: ${{ matrix.tier }}
+          TARGETS: ${{ join(fromJSON(needs.build.outputs.targets), ' ') }}
         run: |
-          chmod +x "bin/$TARGET"
-          mkdir -p "$ARTIFACTS"
-          sh/fuzz-replay.sh armv7 "bin/$TARGET" "$CORPUS" -timeout=30 -rss_limit_mb=2048 -artifact_prefix="$ARTIFACTS/"
+          read -ra targets <<<"$TARGETS"
+          runner=()
+          if [[ $TIER == x86_64-sde* ]]; then
+            runner=(nix develop .#sde --command)
+          fi
+          "${runner[@]}" sh/fuzz-batch.sh "$TIER" "${targets[@]}"
 
-      - name: Upload the crashing input
+      - name: Upload crashing inputs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fuzz-crash-${{ matrix.target }}-armv7
-          path: ${{ env.ARTIFACTS }}/
+          name: fuzz-crash-${{ matrix.tier }}
+          path: fuzz/artifacts/
 
-  # The portable backend, fuzzed from the x86_64 corpus saved above, which it
-  # replays first, into a corpus of its own, which finds the inputs its own
-  # branches need.
   fuzz-portable:
-    name: Fuzz ${{ matrix.target }} on the portable backend
+    name: Replay and fuzz the portable backend
     needs: [build, fuzz]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
@@ -395,64 +289,42 @@ jobs:
     permissions:
       contents: read
       actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        target: ${{ fromJSON(needs.build.outputs.targets) }}
     env:
-      TARGET: ${{ matrix.target }}
-      NATIVE_CORPUS: fuzz/corpus/${{ matrix.target }}
-      CORPUS: fuzz/corpus-portable/${{ matrix.target }}
-      ARTIFACTS: fuzz/artifacts/${{ matrix.target }}
+      TARGETS: ${{ join(fromJSON(needs.build.outputs.targets), ' ') }}
     steps:
-      - name: Checkout sources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: fuzz-targets-portable
-          path: bin/
+          pattern: '{fuzz-targets-portable,fuzz-corpus-*}'
+          path: inputs/
 
-      - name: Restore the x86_64 corpus
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: fuzz-corpus-${{ matrix.target }}
-          path: ${{ env.NATIVE_CORPUS }}
-
-      - name: Restore the corpus
-        run: sh/fuzz-corpus.sh "fuzz-portable-corpus-$TARGET" "$CORPUS"
+      - name: Restore saved portable corpora
+        id: restore
         env:
           GH_TOKEN: ${{ github.token }}
-
-      # libFuzzer runs every input of both corpora before it mutates them,
-      # and writes what it finds only to the first.
-      - name: Fuzz
         run: |
-          chmod +x "bin/$TARGET"
-          mkdir -p "$CORPUS" "$ARTIFACTS"
-          "bin/$TARGET" "$CORPUS" "$NATIVE_CORPUS" -max_total_time=1200 -timeout=30 -rss_limit_mb=2048 \
-            -artifact_prefix="$ARTIFACTS/" -print_final_stats=1
+          read -ra targets <<<"$TARGETS"
+          sh/fuzz-corpus.sh fuzz-portable-corpus fuzz/corpus-portable "${targets[@]}"
 
-      - name: Minimize the corpus
+      - name: Replay both corpora and fuzz portable arithmetic
         run: |
-          mkdir minimized
-          "bin/$TARGET" -merge=1 minimized "$CORPUS"
-          rm -r "$CORPUS"
-          mv minimized "$CORPUS"
+          read -ra targets <<<"$TARGETS"
+          sh/fuzz-batch.sh portable "${targets[@]}"
 
-      - name: Save the corpus
-        if: ${{ !cancelled() }}
+      - name: Save the portable corpora
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fuzz-portable-corpus-${{ matrix.target }}
-          path: ${{ env.CORPUS }}/
+          name: fuzz-portable-corpus-batch
+          path: fuzz/corpus-portable/
           retention-days: 90
 
-      - name: Upload the crashing input
+      - name: Upload crashing inputs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fuzz-crash-${{ matrix.target }}-portable
-          path: ${{ env.ARTIFACTS }}/
+          name: fuzz-crash-portable
+          path: fuzz/artifacts/

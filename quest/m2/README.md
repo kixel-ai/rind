@@ -14,6 +14,6 @@ replays, and green scheduled replays are in place.
 Holds non-PQ/non-TLS hot-tier verification (`axiom-generation`),
 TCB hardening (`panic-freedom` supporting `✓`'s Rust panic-freedom guarantee,
 and `spec-grounding`), and the correctness announcement.
-Rescoped 2026-12-22 (maintainer, `/quest-plan` verification-first backlog audit): moved `coverage-gate-blame`, `aeneas-fn-pointers`, and `drop-glue-sail-kraken` (retargeted from `RindIsa`) to [m4](/quest/m4/README.md). OSS-Fuzz integration ([google/oss-fuzz#16607](https://github.com/google/oss-fuzz/pull/16607)) is tracked directly in [docs/audit/overview.md](/docs/audit/overview.md) and [overhaul-fuzz](/quest/m0/ci-diet/overhaul-fuzz.md).
+Rescoped 2026-12-22 (maintainer, `/quest-plan` verification-first backlog audit): moved `coverage-gate-blame`, `aeneas-fn-pointers`, and `drop-glue-sail-kraken` (retargeted from `RindIsa`) to [m4](/quest/m4/README.md). OSS-Fuzz integration ([google/oss-fuzz#16607](https://github.com/google/oss-fuzz/pull/16607)) is tracked directly in [docs/audit/overview.md](/docs/audit/overview.md).
 Adoption, CI/release automation, external waits, and
 performance work sit in later milestones so formal verification stays first.
