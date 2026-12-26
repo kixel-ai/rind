@@ -38,7 +38,7 @@ patch fixture tests TLS 1.2 and TLS 1.3 with the adapter from this checkout
 A library cannot patch for the binaries that use it, since Cargo applies a
 patch only in the workspace that declares it.
 
-It panics wherever aws-lc-rs panics, such as `pbkdf2::derive` asked for more than PBKDF2 allows, so its signatures stay aws-lc-rs's, as rind-ring's stay ring's.
+It panics wherever aws-lc-rs panics, such as `pbkdf2::derive` asked for more than PBKDF2 allows, but for `pbkdf2::verify` ([below](#behaves-differently)), so its signatures stay aws-lc-rs's, as rind-ring's stay ring's.
 
 Every aws-lc-rs feature but `fips` is accepted. `ring-io` and `ring-sig-verify` gate the items they gate in aws-lc-rs, and the rest change nothing.
 
@@ -68,6 +68,8 @@ These items are left out, so code using them fails to build:
 - ECDSA and ECDH key pairs whose curve is given by explicit parameters rather
   than its name are refused, which AWS-LC loads when they match a curve it knows.
 - An Ed25519, RSA, or ML-DSA `SubjectPublicKeyInfo` with bytes after it is refused, which aws-lc-rs ignores.
+- `rsa::PublicKey::from_der` and `rsa::PublicEncryptingKey::from_der` refuse an `id-RSASSA-PSS` `SubjectPublicKeyInfo` (RFC 4055), which aws-lc-rs loads there. The first would drop the key's restriction to PSS, so it could then verify PKCS#1 v1.5 signatures, and the second could encrypt nothing. `signature::UnparsedPublicKey` and `signature::ParsedPublicKey` take one, and hold signatures to its parameters, as aws-lc-rs 1.20 does.
+- `pbkdf2::verify` fails if the value to check is longer than PBKDF2 allows, where aws-lc-rs panics.
 - An RSA public key, from `rsa::PublicKey::from_der` or elsewhere, must have a modulus of 1024 to 8192 bits, the range rind verifies with.
 - `try_fips_cpu_jitter_entropy()` fails, where aws-lc-rs's default build answers `Ok`: rind seeds from the operating system, not from CPU jitter.
 - An RSA-OAEP private key is bound to one algorithm in rind, so a `rsa::PrivateDecryptingKey` loads the key again the first time it decrypts with each other algorithm, and keeps it.
