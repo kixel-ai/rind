@@ -38,11 +38,11 @@ namespace rind.asm
 abbrev Rel (M : ISA) := M.State → M.State → Prop
 
 /-- A state predicate that a transition preserves. -/
-def Keeps (P : M.State → Prop) (s u : M.State) : Prop := P s → P u
+def Keeps {M : ISA} (P : M.State → Prop) (s u : M.State) : Prop := P s → P u
 
-theorem Keeps.refl (P : M.State → Prop) (s : M.State) : Keeps P s s := fun h => h
+theorem Keeps.refl {M : ISA} (P : M.State → Prop) (s : M.State) : Keeps P s s := fun h => h
 
-theorem Keeps.trans {P : M.State → Prop} {s u v : M.State} (h : Keeps P s u) (h' : Keeps P u v) :
+theorem Keeps.trans {M : ISA} {P : M.State → Prop} {s u v : M.State} (h : Keeps P s u) (h' : Keeps P u v) :
     Keeps P s v := fun hs => h' (h hs)
 
 /-- From any state `A` allows, `c` runs to one `B` allows, always with the same trace. -/
