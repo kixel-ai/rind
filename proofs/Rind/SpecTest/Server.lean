@@ -12,7 +12,6 @@ public import Rind.Exec.AesKw
 public import Rind.Exec.RsaTest
 public import Rind.Exec.Gcm
 public import Rind.Exec.Ed25519Test
-public import Rind.Exec.Ed448Test
 public import Rind.Exec.Montgomery
 public import Rind.Exec.SlhDsa
 public import Rind.Exec.Rfc6979
@@ -141,16 +140,9 @@ def hpkeRequest : List Arg → Except String String
       let (H, B, len) ← hashOf (if id == 16 then "sha256" else if id == 17 then "sha384" else "sha512")
       return opt (hpke.deriveNist (hmac H B) len id C.len C.n ikm)
     if id == 32 then return hex (hpke.deriveX25519 (hmac sha256.hashC 64) ikm)
-    if id == 33 then
-      let (H, B, _) ← hashOf "sha512"
-      return hex (hpke.deriveX448 (hmac H B) ikm)
     unless [64, 65, 66, 0x647a].contains id do throw s!"unsupported HPKE derivation {id}"
     let n := if id == 0x647a then 32 else 64
     return hex (shake256 (hpke.deriveSeedInput id ikm n) n)
-  | [.text "dh", .text "33", dh, enc, pk] => do
-    let (H, B, len) ← hashOf "sha512"
-    return hex (hpke.extractAndExpand (hmac H B) len 33 (← bytesN 56 dh)
-      ((← bytesN 56 enc) ++ (← bytesN 56 pk)))
   | [.text "dh", dh, enc, pk] => do
     return hex (hpke.extractAndExpand (hmac sha256.hashC 64) 32 32 (← bytesN 32 dh)
       ((← bytesN 32 enc) ++ (← bytesN 32 pk)))
@@ -247,10 +239,12 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
     let (m, ok) := s2n.chacha20Poly1305Open (← bytesN 32 k) (← bytesN 12 n) (← bytes a) (← bytes c) (← bytes t)
     return s!"{hex m} {bool ok}"
   | [.text "xchacha20poly1305-seal", k, n, a, m] =>
-    let (c, t) := chacha20poly1305.xseal (← bytesN 32 k) (← bytesN 24 n) (← bytes a) (← bytes m)
+    let (c, t) := chacha20poly1305.xchacha chacha20poly1305.seal
+      (← bytesN 32 k) (← bytesN 24 n) (← bytes a) (← bytes m)
     return s!"{hex c} {hex t}"
   | [.text "xchacha20poly1305-open", k, n, a, c, t] =>
-    let (m, ok) := chacha20poly1305.xopen (← bytesN 32 k) (← bytesN 24 n) (← bytes a) (← bytes c) (← bytes t)
+    let (m, ok) := chacha20poly1305.xchacha chacha20poly1305.open
+      (← bytesN 32 k) (← bytesN 24 n) (← bytes a) (← bytes c) (← bytes t)
     return s!"{hex m} {bool ok}"
   | [.text "hp-chacha20", k, s] => return hex (chacha20.headerProtectionMask (← bytesN 32 k) (← bytesN 16 s))
   | [.text "hp-aes", k, s] =>
@@ -363,24 +357,6 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
     let count := (edSmallOrderY.eraseDups.filter (· < p25519)).foldl (fun c y =>
       c + ([0, 2 ^ 255].filter fun sign => (decodeC (sign + y)).isSome).length) 0
     return bool (ok && count == 8)
-  | [.text "ed448-public", seed] =>
-    return hex (ed448PublicKeyC (← bytes seed))
-  | [.text "ed448-sign", seed, m] =>
-    return hex (ed448SignC (← bytes seed) (← bytes m))
-  | [.text "ed448-verify", key, m, sig] =>
-    let (key, m, sig) := (← bytes key, ← bytes m, ← bytes sig)
-    if key.length ≠ 57 then return "badkey"
-    match ed448DecodeC (leNumC key) with
-    | some A => return bool (ed448VerifiesC A key m sig)
-    | none => return "badkey"
-  | [.text "ed448-small-key", key] =>
-    let key ← bytes key
-    if key.length ≠ 57 then return "badkey"
-    match ed448DecodeC (leNumC key) with
-    | some A => return bool (ed448IsSmallOrderC A)
-    | none => return "badkey"
-  | [.text "x448", k, u] =>
-    return hex (leBytesC 56 (rfcx448C (leNumC (← bytesN 56 k)) (leNumC (← bytesN 56 u))))
   | [.text "x25519", k, u] =>
     return hex (leBytesC 32 (rfcx25519C (leNumC (← bytes k)) (leNumC (← bytes u))))
   | [.text "rsa-pkcs1-verify", h, n, e, m, s] =>
@@ -428,7 +404,7 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
     let p ← mldsaOf set.asText
     let sk ← bytesN p.skLen sk
     match ← mldsaMu (rind.spec.mldsa.skTr sk) msg with
-    | some mu => return opt (rind.spec.mldsa.signMu p rind.spec.mldsa.minBounds sk mu (← bytesN 32 rnd))
+    | some mu => return opt (rind.spec.mldsa.signMu p rind.spec.mldsa.minBounds sk mu (← bytesN 32 rnd)).join
     | none => return "none"
   | (.text "mldsa-verify") :: set :: pk :: sig :: msg =>
     let p ← mldsaOf set.asText

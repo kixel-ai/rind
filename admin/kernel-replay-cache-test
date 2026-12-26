@@ -8,36 +8,65 @@ import runpy
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 admin = Path(__file__).resolve().parent
-with tempfile.TemporaryDirectory() as directory, chdir(directory):
-    shutil.copyfile(admin.parent / "proofs/lean-toolchain", "lean-toolchain")
-    Path("lakefile.toml").write_text('name = "trial"\n[[lean_lib]]\nname = "Trial"\n')
-    Path("Trial").mkdir()
-    Path("Trial/Dep.lean").write_text("module\npublic def value := 1\n")
-    Path("Trial.lean").write_text("module\npublic import Trial.Dep\n")
+
+
+def keys(mode="replay"):
+    if Path("new").exists():
+        shutil.rmtree("new")
+    subprocess.run(["lake", "env", "python3", admin / "kernel-replay-cache.py",
+                    "cache", "new", "modules", "hits", mode], check=True)
+    return Path("hits").read_text()
+
+def publish():
+    subprocess.run(["python3", admin / "kernel-replay-cache.py", "--publish", "cache", "new"], check=True)
+
+
+def replay(modules="modules", error=None, options=()):
+    result = subprocess.run(
+        ["lake", "env", "lean", "--run", admin / "kernel-replay.lean",
+         "--skip-replay=hits", "--allowed-axioms=allowed", *options, f"@{modules}"],
+        text=True, stderr=subprocess.PIPE,
+    )
+    if error is None:
+        assert result.returncode == 0, result.stderr
+    else:
+        assert result.returncode != 0 and error in result.stderr, result.stderr
+    return result.stderr
+
+
+def build_chain(a="", c="", d=""):
+    Path("modules").write_text("Trial.A\nTrial.B\nTrial.C\nTrial.D\n")
+    Path("Trial/B.lean").write_text("import Trial.A\ninductive Boxed where\n  | mk : Payload → Boxed\n")
+    Path("Trial/A.lean").write_text(a + "\ndef Payload := Nat\n")
+    Path("Trial/C.lean").write_text("import Trial.B\n" + c + "\ndef boxed := Boxed.mk\n")
+    Path("Trial/D.lean").write_text(d + "\ndef unrelated := 1\n")
+    subprocess.run(["lake", "build", "Trial.C", "Trial.D"], check=True)
+
+
+def graph(hits):
+    Path("hits").write_text(hits)
+    shutil.rmtree("graph", ignore_errors=True)
+    Path("graph").mkdir()
+    replay(options=("--check-unused", "--dependencies=graph", "--roots=roots", "--describe=roots"))
+    return {path.name: path.read_text() for path in Path("graph").iterdir()}
+
+
+def markers():
+    """What a module's marker covers, and when a run writes, reads or evicts one."""
     subprocess.run(["lake", "build", "Trial"], check=True)
     Path("modules").write_text("Trial.Dep\nTrial\n")
     closure = json.loads(subprocess.check_output(
         ["lake", "query", "--json", "+Trial:transImports"], text=True))
     assert "Trial.Dep" in closure, closure
 
-    def keys(mode="replay"):
-        if Path("new").exists():
-            shutil.rmtree("new")
-        subprocess.run(["lake", "env", "python3", admin / "kernel-replay-cache.py",
-                        "cache", "new", "modules", "hits", mode], check=True)
-        return Path("hits").read_text()
-
-    def publish():
-        subprocess.run(["python3", admin / "kernel-replay-cache.py", "--publish", "cache", "new"], check=True)
-
     assert not keys()
     publish()
     assert keys() == Path("modules").read_text()
     assert not keys("total")
-    Path("allowed").touch()
     for module in ("Trial", "Trial/Dep"):
         for suffix in (".olean", ".olean.server", ".olean.private"):
             part = Path(".lake/build/lib/lean") / (module + suffix)
@@ -45,18 +74,6 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
             part.write_bytes(original + b"changed")
             assert keys() == ("Trial.Dep\n" if module == "Trial" else ""), part
             part.write_bytes(original)
-
-    def replay(modules="modules", error=None):
-        result = subprocess.run(
-            ["lake", "env", "lean", "--run", admin / "kernel-replay.lean",
-             "--skip-replay=hits", "--allowed-axioms=allowed", f"@{modules}"],
-            text=True, stderr=subprocess.PIPE,
-        )
-        if error is None:
-            assert result.returncode == 0, result.stderr
-        else:
-            assert result.returncode != 0 and error in result.stderr, result.stderr
-        return result.stderr
 
     # A root without its local transitive import is rejected instead of
     # silently trusting the imported .olean.
@@ -82,36 +99,91 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
     assert keys() == Path("modules").read_text()
     replay(error="unpermitted axiom unpinned")
 
-    # A reader holding the old inode must see its complete old verdict, even
-    # while two checkouts replace the same name with different fingerprints.
+    # Two checkouts that share the directory keep both of their results.
+    Path("Trial.lean").write_text("def first := 1\n")
+    subprocess.run(["lake", "build", "Trial"], check=True)
+    keys()
+    publish()
+    first = {path.name for path in Path("new").iterdir()}
+    Path("Trial.lean").write_text("def second := 2\n")
+    subprocess.run(["lake", "build", "Trial"], check=True)
+    assert keys() == "Trial.Dep\n"
+    publish()
+    second = {path.name for path in Path("new").iterdir()}
+    assert len(first) == len(second) == 1 and first != second, (first, second)
+    assert keys() == Path("modules").read_text()
+    Path("Trial.lean").write_text("def first := 1\n")
+    subprocess.run(["lake", "build", "Trial"], check=True)
+    assert keys() == Path("modules").read_text()
+
+    # A hit renews its marker. Publishing evicts the ones unused for 14 days,
+    # those named without a hash included, and leaves other files alone.
+    cache = Path("cache")
+    for name in ("Trial.replay.key", "server.key"):
+        (cache / name).touch()
+    for path in cache.iterdir():
+        os.utime(path, (0, 0))
+    assert keys() == Path("modules").read_text()
+    publish()
+    kept = {path.name for path in cache.iterdir()}
+    assert first < kept and not second & kept, kept
+    assert len(kept) == 3 and "server.key" in kept, kept
+
+    # Checkouts can publish and evict in one directory at once.
     publish_keys = runpy.run_path(str(admin / "kernel-replay-cache.py"))["publish"]
-    marker = Path("cache/Trial.replay.key")
-    before = marker.read_bytes()
-    os.link(marker, "reader")
-    values = [c * 64 + b"\n" for c in (b"a", b"b")]
+    for i in range(200):
+        (cache / f"Old{i}.replay.key").touch()
+        os.utime(cache / f"Old{i}.replay.key", (0, 0))
+    others = [Path(f"other{i}") for i in range(4)]
+    for i, other in enumerate(others):
+        other.mkdir()
+        (other / f"Trial.replay.{i}.key").touch()
     with ThreadPoolExecutor() as pool:
-        jobs = []
-        for i, value in enumerate(values):
-            other = Path(f"other{i}")
-            other.mkdir()
-            (other / marker.name).write_bytes(value)
-            jobs.append(pool.submit(publish_keys, marker.parent, other))
-        for job in jobs:
-            job.result()
-    assert marker.read_bytes() in values
-    assert Path("reader").read_bytes() == before
-    assert sorted(p.name for p in marker.parent.iterdir()) == ["Trial.Dep.replay.key", marker.name]
+        list(pool.map(lambda other: publish_keys(cache, other), others))
+    assert {path.name for path in cache.iterdir()} == kept | {f"Trial.replay.{i}.key" for i in range(4)}
 
+
+def heavy():
+    """A module heavy enough to end a chunk does not split its importer from its import."""
+    Path("Low.lean").write_text("inductive Low where | mk\n")
+    Path("Heavy.lean").write_text("import Low\ninductive Heavy where | mk : Low → Heavy\n" + "".join(
+        f"theorem t{n} : {n} + 1 = {n + 1} := by decide\n" for n in range(41)))
+    Path("High.lean").write_text("import Heavy\ndef high : Heavy := .mk .mk\n")
+    for module in ("Low", "Heavy", "High"):
+        subprocess.run(["lake", "env", "lean", "-o", f"{module}.olean", f"{module}.lean"],
+                       env=os.environ | {"LEAN_PATH": os.getcwd()}, check=True)
+    subprocess.run(["lake", "env", "lean", "--run", admin / "kernel-replay.lean", "--allowed-axioms=allowed",
+                    "Low", "Heavy", "High"], env=os.environ | {"LEAN_PATH": os.getcwd()}, check=True)
+
+
+def slow():
+    """A chunk the kernel is slow on."""
+    # A chunk the kernel is slow on is named while it still runs. These gcds
+    # take it a minute or so in little memory, and the build doesn't check them.
+    Path("Slow.lean").write_text("""import Lean
+open Lean in
+run_meta withOptions (debug.skipKernelTC.set · true) do
+  let power (n : Nat) := mkApp2 (mkConst ``Nat.pow) (mkRawNatLit n) (mkRawNatLit (2 ^ 24))
+  let sum := [5, 7, 11, 13, 17, 19, 23, 29].foldl (init := mkRawNatLit 0) fun sum n =>
+    mkApp2 (mkConst ``Nat.add) sum (mkApp2 (mkConst ``Nat.gcd) (power 3) (power n))
+  addDecl <| .thmDecl { name := `slow, levelParams := [], type := ← Meta.mkEq sum (mkRawNatLit 8), value := ← Meta.mkEqRefl (mkRawNatLit 8) }
+""")
+    subprocess.run(["lake", "env", "lean", "-o", "Slow.olean", "Slow.lean"], check=True)
+    # Not through elan or Lake, whose child would outlive them when killed.
+    lean = Path(subprocess.check_output(["lake", "env", "lean", "--print-prefix"], text=True).strip()) / "bin/lean"
+    with subprocess.Popen([lean, "--run", admin / "kernel-replay.lean", "--allowed-axioms=allowed", "Slow"],
+                          env=os.environ | {"LEAN_PATH": os.getcwd()}, text=True, stderr=subprocess.PIPE) as slow:
+        try:
+            assert any("s, still replaying a declaration of one of #[Slow]" in line for line in slow.stderr)
+            assert slow.poll() is None, slow.returncode
+        finally:
+            slow.kill()
+
+
+def chain():
+    """Hits and misses among modules that import each other."""
     # B's inductive needs A even when B is a hit between two misses in one chunk.
-    Path("modules").write_text("Trial.A\nTrial.B\nTrial.C\nTrial.D\n")
-    Path("Trial/B.lean").write_text("import Trial.A\ninductive Boxed where\n  | mk : Payload → Boxed\n")
     unchecked = (admin.parent / "proofs/KernelReplayFixture.lean").read_text()
-
-    def build_chain(a="", c="", d=""):
-        Path("Trial/A.lean").write_text(a + "\ndef Payload := Nat\n")
-        Path("Trial/C.lean").write_text("import Trial.B\n" + c + "\ndef boxed := Boxed.mk\n")
-        Path("Trial/D.lean").write_text(d + "\ndef unrelated := 1\n")
-        subprocess.run(["lake", "build", "Trial.C", "Trial.D"], check=True)
 
     build_chain()
     Path("hits").write_text("")
@@ -134,3 +206,73 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
     replay()
     build_chain(d="axiom unpermitted : True\n")
     replay(error="unpermitted axiom unpermitted")
+
+
+def graphs():
+    """What the dependency graphs hold, whatever hits."""
+    # Two changes that each passed alone can break each other. One to A must
+    # miss C too, which reaches it only through B and whose own file is the same.
+    build_chain()
+    keys()
+    publish()
+    assert keys() == Path("modules").read_text()
+    compiled = [Path(f".lake/build/lib/lean/Trial/{name}.olean") for name in "BC"]
+    before = [path.read_bytes() for path in compiled]
+    build_chain(a="def added := 1\n")
+    assert [path.read_bytes() for path in compiled] == before
+    assert keys() == "Trial.D\n"
+
+    # Hits leave out no declaration from the graph that the comparison with
+    # benchmarks/lean-proofs.json reads, nor from the search for unused axioms.
+    build_chain(c="theorem proved : Payload = Nat := rfl\n")
+    Path("roots").write_text("proved\n")
+
+    cold = graph("")
+    assert {json.loads(row)[1][0] for row in cold["0.jsonl"].splitlines()} >= {"Payload", "Boxed", "proved", "unrelated"}
+    assert graph(Path("modules").read_text()) == cold
+    Path("allowed").write_text('["unpinned"]\n')
+    replay(error="unused allowed axioms: [unpinned]", options=("--check-unused",))
+
+    # Two leaves that declare one name replay in separate groups, which share
+    # what the audit found of Trial.A but not of the name, even on hits.
+    Path("modules").write_text("Trial.A\nTrial.One\nTrial.Two\n")
+    shutil.copyfile("modules", "hits")
+    Path("Trial/A.lean").write_text("def payload := 1\n")
+
+    def build_twins(proof):
+        for module, body in ("One", "theorem same : payload = 1 := rfl"), ("Two", proof):
+            Path(f"Trial/{module}.lean").write_text(f"import Trial.A\n{body}\n")
+        subprocess.run(["lake", "build", "Trial.One", "Trial.Two"], check=True)
+
+    build_twins("theorem same : payload = 1 := sorry")
+    replay(error="unpermitted axiom sorryAx")
+    build_twins("theorem other : payload = 1 := rfl\ntheorem same : payload = 1 := other")
+    Path("allowed").write_text("")
+    files = graph(Path("modules").read_text())
+    for n, leaf in enumerate(("One", "Two")):
+        rows = [json.loads(line) for line in files[f"{n}.jsonl"].splitlines()]
+        names = [name for _, name, *_ in rows]
+        assert ["payload"] in names, rows
+        # A lost row would leave a dependency without one.
+        assert all(d in names for row in rows for deps in row[3:] for d in deps), rows
+        (owner, _, _, statement, proof), = (row for row in rows if row[1] == ["same"])
+        assert owner == ["Trial", leaf] and ["payload"] in statement, rows
+        assert (["other"] in proof) == (leaf == "Two"), rows
+
+
+sections = {f.__name__: f for f in (markers, heavy, slow, chain, graphs)}
+if sys.argv[1:]:
+    with tempfile.TemporaryDirectory() as directory, chdir(directory):
+        shutil.copyfile(admin.parent / "proofs/lean-toolchain", "lean-toolchain")
+        Path("lakefile.toml").write_text('name = "trial"\n[[lean_lib]]\nname = "Trial"\n')
+        Path("Trial").mkdir()
+        Path("Trial/Dep.lean").write_text("module\npublic def value := 1\n")
+        Path("Trial.lean").write_text("module\npublic import Trial.Dep\n")
+        Path("allowed").touch()
+        sections[sys.argv[1]]()
+else:
+    # Each section in its own directory and process, all at once.
+    with ThreadPoolExecutor() as pool:
+        ran = dict(zip(sections, pool.map(lambda name: subprocess.run([sys.executable, __file__, name]).returncode, sections)))
+    if any(ran.values()):
+        sys.exit(f"kernel-replay-cache-test: failed {', '.join(name for name in ran if ran[name])}")

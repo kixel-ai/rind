@@ -24,7 +24,7 @@ impl AesGcm {
 
     /// Wipes and frees what the key keeps on the heap: a whole-value wipe
     /// that skips this key's drop must call this first.
-    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+    #[cfg(rind_backend = "x86_64")]
     pub(crate) fn release(&mut self) {
         self.gh.release();
     }
@@ -49,21 +49,9 @@ impl AesGcm {
     /// Folds `blocks` into the GHASH state `xi`, in GCM's byte order.
     pub(crate) fn ghash(&self, xi: &mut [u8; 16], blocks: &[[u8; 16]]) {
         let mut ghash = Ghash::new(&self.gh);
-        #[cfg(rind_backend = "x86_64")]
-        ghash.set_xi(xi);
-        #[cfg(rind_backend = "aarch64")]
-        {
-            ghash.current = *xi;
-        }
+        ghash.current = *xi;
         ghash.add(blocks.as_flattened());
-        #[cfg(rind_backend = "x86_64")]
-        {
-            *xi = ghash.xi();
-        }
-        #[cfg(rind_backend = "aarch64")]
-        {
-            *xi = ghash.current;
-        }
+        *xi = ghash.current;
     }
 
     /// Encrypts the given message.

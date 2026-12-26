@@ -120,7 +120,13 @@ pub(crate) fn mlkem_frombytes(r: &mut MlkemPoly, a: &[u8; 384]) {
 /// Pack ML-KEM polynomial coefficients as 12-bit numbers
 pub(crate) fn mlkem_tobytes(r: &mut [u8; 384], a: &MlkemPoly) {
     match HaveAvx2::check() {
-        Some(_) => super::mlkem_tobytes::mlkem_tobytes(r, a),
+        Some(_) => {
+            // s2n-bignum's proof needs 512 bytes clear of the return address,
+            // of which the routine writes the first 384.
+            let mut wide = [0; 512];
+            super::mlkem_tobytes::mlkem_tobytes(&mut wide, a);
+            r.copy_from_slice(&wide[..384]);
+        }
         None => portable::mlkem_tobytes(r, a),
     }
 }
@@ -477,7 +483,6 @@ pub(super) const MLKEM_REJ_UNIFORM_TABLE: [i8; 4096] = [
 ];
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 
@@ -538,7 +543,7 @@ mod tests {
         let bytes_avx2 = |mut y: MlkemPoly| {
             super::super::mlkem_reduce::mlkem_reduce(&mut y);
             let mut out = [0; 384];
-            super::super::mlkem_tobytes::mlkem_tobytes(&mut out, &y);
+            mlkem_tobytes(&mut out, &y);
             out
         };
         let bytes_portable = |mut x: MlkemPoly| {

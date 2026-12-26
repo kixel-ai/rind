@@ -193,7 +193,8 @@ impl<Id: AlgorithmIdentifier> DecapsulationKey<Id> {
             core::cmp::Ordering::Equal => {}
         }
         let key = for_set!(alg, Set => {
-            rind::kem::DecapsulationKey::<Set>::new(bytes).map_err(KeyRejected::rind)?
+            rind::kem::DecapsulationKey::<Set>::new(bytes)
+                .map_err(|error| KeyRejected::unexpected_error().because(error))?
         });
         Ok(Self {
             algorithm: alg,
@@ -257,7 +258,6 @@ unsafe impl<Id: AlgorithmIdentifier> Send for EncapsulationKey<Id> {}
 unsafe impl<Id: AlgorithmIdentifier> Sync for EncapsulationKey<Id> {}
 
 const _: () = {
-    #[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
     const fn send_sync<T: Send + Sync>() {}
     send_sync::<Algorithm<AlgorithmId>>();
     send_sync::<rind::kem::DecapsulationKey<MlKem512>>();
@@ -294,7 +294,8 @@ impl<Id: AlgorithmIdentifier> EncapsulationKey<Id> {
             core::cmp::Ordering::Equal => {}
         }
         let key = for_set!(alg, Set => {
-            rind::kem::EncapsulationKey::<Set>::new(bytes).map_err(KeyRejected::rind)?
+            rind::kem::EncapsulationKey::<Set>::new(bytes)
+                .map_err(|error| KeyRejected::unexpected_error().because(error))?
         });
         Ok(Self {
             algorithm: alg,

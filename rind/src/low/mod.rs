@@ -61,7 +61,6 @@ mod macros;
 
 pub(crate) mod ct;
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) mod ct_binsec;
 #[cfg(test)]
 #[cfg(any(
@@ -69,7 +68,6 @@ pub(crate) mod ct_binsec;
     rind_backend = "aarch64",
     rind_backend = "portable"
 ))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) mod ct_qemu;
 
 #[cfg(rind_vartime_planted)]
@@ -93,8 +91,6 @@ mod generic {
     pub(super) mod ct_copy;
     pub(super) mod ct_equal;
     pub(super) mod ctr;
-    pub(crate) mod curve448;
-    pub(crate) mod curve448_tables;
     // SLH-DSA's one-block SHAKE256 hashes, four or eight at once.
     #[cfg(feature = "slh-dsa")]
     pub(super) mod keccak4x;
@@ -205,7 +201,12 @@ mod generic {
         test
     ))]
     pub(crate) mod poly1305_32;
+    // `ReuseCache` keeps a value by compare-and-swap on a 32-bit word, and
+    // where the target has none, keeps nothing.
+    #[cfg(target_has_atomic = "32")]
     pub(super) mod reuse_cache;
+    #[cfg(any(not(target_has_atomic = "32"), test))]
+    pub(super) mod reuse_none;
     // One SplitMix64, for the tests that need a reproducible stream.
     #[cfg(test)]
     pub(crate) mod splitmix;
@@ -320,17 +321,16 @@ pub(crate) const fn cpu_enabled(enabled: u32, wanted: u32) -> bool {
 }
 
 // Intel's MXCSR mitigation, where the instructions it covers exist: on x86
-// and x86_64 targets with SSE2, outside Miri and Kani, which run no assembly.
+// and x86_64 targets with SSE2, outside Miri, which runs no assembly.
 #[cfg_attr(
     not(all(
         any(target_arch = "x86_64", target_arch = "x86"),
         target_feature = "sse2",
-        not(any(miri, kani))
+        not(miri)
     )),
     path = "mcdt_none.rs"
 )]
 mod mcdt;
-pub(crate) mod p448;
 mod posint;
 
 pub(crate) use entry::Entry;
@@ -350,7 +350,10 @@ pub(crate) use generic::keccak4x::{
 };
 pub(crate) use generic::md5::md5_compress_blocks;
 pub(crate) use generic::naf::public_naf;
+#[cfg(target_has_atomic = "32")]
 pub(crate) use generic::reuse_cache::ReuseCache;
+#[cfg(not(target_has_atomic = "32"))]
+pub(crate) use generic::reuse_none::ReuseCache;
 #[cfg(rind_lazy_der)]
 pub(crate) use generic::wait_once::WaitOnce;
 pub(crate) use generic::zeroise::{
@@ -363,12 +366,10 @@ pub(crate) use posint::{ModExp, PosInt, SecretPosInt, trim_leading_zeroes};
 
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests;
 
 #[cfg(test)]
 #[cfg(not(rind_backend = "portable"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod abi_inventory;
 
 #[cfg(all(rind_abi_check, rind_std, not(rind_backend = "portable")))]
@@ -380,7 +381,6 @@ pub(crate) mod abi;
 // See UPSTREAM.md, "Valgrind on ARM does not fault guard pages".
 #[cfg(test)]
 #[cfg(all(unix, not(feature = "__ctgrind"), not(miri)))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod guard_pages;
 
 #[cfg(feature = "ml-dsa")]
@@ -477,7 +477,7 @@ pub(crate) fn mlkem_sample_8x_keccak() -> bool {
 
 cfg_if::cfg_if! {
     if #[cfg(rind_backend = "x86_64")] {
-        pub(in crate::low) use x86_64::cpu::{enter_cpu_state, zero_bytes, ct_compare_bytes, ct_compare_16, leave_cpu_state};
+        pub(in crate::low) use x86_64::cpu::{enter_cpu_state, zero_bytes, ct_compare_16, leave_cpu_state};
         pub(crate) use x86_64::argon2::Argon2Kernel;
         pub(crate) use x86_64::chacha20;
         pub(crate) use x86_64::chacha20poly1305;
@@ -589,7 +589,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::mont_exp::mont_exp;
         pub(crate) use x86_64::rsaz::Rsaz;
         pub(crate) use x86_64::rsa_ifma::{IfmaCrt, RsaIfma};
-        pub(crate) use x86_64::mlkem_sample_poly_ntt_8x::mlkem_sample_poly_ntt_8x;
 
         pub(crate) use x86_64::adx_mux::p256_montjadd;
         pub(crate) use x86_64::adx_mux::p256_montjdouble;
@@ -613,13 +612,11 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::sha3_keccak4_f1600_shim::sha3_keccak4_f1600;
         pub(crate) use x86_64::sha3_keccak_nof4_f1600::sha3_keccak_nof4_f1600;
         pub(crate) use x86_64::sha3_keccak8_f1600::sha3_keccak_nof8_f1600;
-        pub(crate) use x86_64::curve448_ifma::{
-            ed448_base_mul_compress, ed448_base_mul_keypair, ed448_verify_vartime,
-        };
-        pub(crate) use generic::curve448;
+        #[cfg(feature = "ml-dsa")]
+        pub(crate) use x86_64::sha3_keccak8_f1600::keccak8_together;
 
     } else if #[cfg(rind_backend = "aarch64")] {
-        pub(in crate::low) use aarch64::cpu::{enter_cpu_state, zero_bytes, ct_compare_bytes, ct_compare_16, leave_cpu_state};
+        pub(in crate::low) use aarch64::cpu::{enter_cpu_state, zero_bytes, ct_compare_16, leave_cpu_state};
         pub(crate) use aarch64::argon2::Argon2Kernel;
         pub(crate) use aarch64::aes::{AesDecKey, AesKey};
         pub(crate) use aarch64::aes_cbc;
@@ -734,6 +731,8 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::sha3_keccak4_f1600_mux::sha3_keccak4_f1600;
         pub(crate) use aarch64::sha3_keccak_nof4_f1600::sha3_keccak_nof4_f1600;
         pub(crate) use generic::keccak8::sha3_keccak_nof8_f1600;
+        #[cfg(feature = "ml-dsa")]
+        pub(crate) use generic::keccak8::keccak8_together;
         pub(crate) use aarch64::sha512::sha512_compress_blocks;
 
         pub(crate) use aarch64::chacha20;
@@ -741,9 +740,6 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::poly1305;
         pub(crate) use aarch64::mlkem::{mlkem_compress_d4, mlkem_compress_d5, mlkem_compress_d10, mlkem_compress_d11};
         pub(crate) use generic::mlkem::{mlkem_frombytes, mlkem_unpack};
-        pub(crate) use generic::curve448::{
-            self, ed448_base_mul_compress, ed448_base_mul_keypair, ed448_verify_vartime,
-        };
     } else if #[cfg(rind_backend = "arm")] {
         pub(in crate::low) use arm::cpu::{enter_cpu_state, zero_bytes, ct_compare_bytes, ct_compare_16, leave_cpu_state};
         pub(crate) use arm::aes::{AesDecKey, AesKey};
@@ -764,6 +760,8 @@ cfg_if::cfg_if! {
             sha3_keccak4_f1600, sha3_keccak_f1600, sha3_keccak_nof4_f1600,
         };
         pub(crate) use generic::keccak8::sha3_keccak_nof8_f1600;
+        #[cfg(feature = "ml-dsa")]
+        pub(crate) use generic::keccak8::keccak8_together;
         pub(crate) use arm::sha_armv4::{
             sha1_compress_blocks, sha1_compress_padded, sha256_compress_blocks, sha256_finish,
             sha512_compress_blocks,
@@ -776,11 +774,8 @@ cfg_if::cfg_if! {
         pub(crate) use generic::rsa_vg;
         #[cfg(feature = "slh-dsa")]
         pub(crate) use generic::sha256x8::sha256_finish_x8;
-        pub(crate) use generic::curve448::{
-            self, ed448_base_mul_compress, ed448_base_mul_keypair, ed448_verify_vartime,
-        };
     } else if #[cfg(rind_backend = "portable")] {
-        pub(in crate::low) use portable::cpu::{enter_cpu_state, zero_bytes, ct_compare_bytes, ct_compare_16, leave_cpu_state};
+        pub(in crate::low) use portable::cpu::{enter_cpu_state, zero_bytes, ct_compare_16, leave_cpu_state};
         pub(crate) use portable::aes::{AesDecKey, AesKey};
         pub(crate) use portable::aes_cbc;
         pub(crate) use portable::aes_ctr;
@@ -791,6 +786,8 @@ cfg_if::cfg_if! {
             sha3_keccak4_f1600, sha3_keccak_f1600, sha3_keccak_nof4_f1600,
         };
         pub(crate) use generic::keccak8::sha3_keccak_nof8_f1600;
+        #[cfg(feature = "ml-dsa")]
+        pub(crate) use generic::keccak8::keccak8_together;
         pub(crate) use portable::sha::{
             sha1_compress_blocks, sha1_compress_padded, sha256_compress_blocks, sha256_finish,
             sha512_compress_blocks,
@@ -803,9 +800,6 @@ cfg_if::cfg_if! {
         pub(crate) use generic::rsa_vg;
         #[cfg(feature = "slh-dsa")]
         pub(crate) use generic::sha256x8::sha256_finish_x8;
-        pub(crate) use generic::curve448::{
-            self, ed448_base_mul_compress, ed448_base_mul_keypair, ed448_verify_vartime,
-        };
     } else {
         compile_error!("build.rs sets rind_backend");
     }

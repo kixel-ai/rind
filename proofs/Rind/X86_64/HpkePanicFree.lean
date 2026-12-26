@@ -90,7 +90,6 @@ theorem parse_dh_panic_free (h : Runs) (held : Held) (ht : table kem.id.val = dh
   have hp : high.agreement.PublicKey.new d.agreement b ⦃ _ => True ⦄ := by
     cases d.agreement
     · exact WP.spec_mono (x25519_parse h b) fun _ _ => trivial
-    · exact WP.spec_mono (x448_parse b) fun _ _ => trivial
     · exact WP.spec_mono (p256_parse h held b) fun _ _ => trivial
     · exact WP.spec_mono (p384_parse h b) fun _ _ => trivial
     · exact WP.spec_mono (p521_parse h b) fun _ _ => trivial
@@ -109,10 +108,6 @@ theorem load_x25519_panic_free {o : Option low.x86_64.curve25519_ifma.Curve25519
     (h : Runs) (hc : CurveIfma o) (hid : kem.id.val = 32) :
     PanicFree (high.hpke.PrivateKey.from_bytes kem b) :=
   .of_spec (load_x25519 h hc hid)
-
-theorem load_x448_panic_free (h : Runs) (hid : kem.id.val = 33) :
-    PanicFree (high.hpke.PrivateKey.from_bytes kem b) :=
-  .of_spec (load_x448 h hid)
 
 theorem load_nist_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (ht : table kem.id.val = dh d) (order : Nat) (holds : Nat → DhKey → Prop)
@@ -167,30 +162,30 @@ open scoped Spec.Notations
 variable {recipient : high.hpke.Decap}
 
 theorem mlkem_keys_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3)
-    (ps : ParameterSet) (h8x : Probes8x (k ps)) (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps)
+    (ps : ParameterSet) (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps)
     {sk : high.kem.Impl.DecapsulationKey (alg ps) → high.hpke.Decap}
     {pk : high.kem.Impl.EncapsulationKey (alg ps) → high.hpke.Encap}
     (ht : table kem.id.val = pq (alg ps) sk pk) :
     PanicFree (high.hpke.PublicKey.new kem b) ∧ PanicFree (high.hpke.PrivateKey.from_bytes kem b) := by
   constructor
-  · obtain ⟨ret, diverge⟩ := encapsulation_key_new_fips h hs h3 ps h8x hv b
+  · obtain ⟨ret, diverge⟩ := encapsulation_key_new_fips h hs h3 ps hv b
     refine Classical.byContradiction fun hp => hp (.of_spec (parse_pq ht (ret ?_)))
     intro vg hl key
     by_contra hn
     exact hp (.of_dspec (parse_pq_div ht (diverge vg hl key hn)))
-  · obtain ⟨ret, diverge⟩ := from_seed_fips h hs h3 ps h8x hkc hv b
+  · obtain ⟨ret, diverge⟩ := from_seed_fips h hs h3 ps hkc hv b
     refine Classical.byContradiction fun hp => hp (.of_spec (load_pq h.1 ht (ret ?_)))
     intro seed he
     by_contra hn
     exact hp (.of_dspec (load_pq_div h.1 ht (diverge seed he hn)))
 
 theorem mlkem_decap_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3)
-    (ps : ParameterSet) (h8x : Probes8x (k ps)) (hkc : VgKeyPairChecks ps)
+    (ps : ParameterSet) (hkc : VgKeyPairChecks ps)
     (sk : high.kem.Impl.DecapsulationKey (alg ps)) (handle : PrivateHandle (alg ps) sk recipient)
     (pub : high.hpke.PublicKey) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D) :
     RecipientSafe ⟨recipient, pub⟩ b := by
   by_cases hl : b.length = 32 * (dᵤ ps * k ps + dᵥ ps)
-  · obtain ⟨ret, diverge⟩ := mlkem_decap_result (b := b) h hs h3 ps h8x hkc sk handle pub D hk hl
+  · obtain ⟨ret, diverge⟩ := mlkem_decap_result (b := b) h hs h3 ps hkc sk handle pub D hk hl
     by_contra hp
     have halts := ret (by
       intro hd hu
@@ -240,7 +235,7 @@ namespace rind.x86_64.kdf
 theorem recipient_open_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (held : low.entry.Entry.assert_held = ok ())
     (s : high.hpke.Recipient) (key : List Byte) (aad buf : Slice U8) {enc dec limit}
-    (hc : Cipher key s.sealing.key (buf.length - 16) (Opens aad) enc dec limit)
+    (hc : Cipher key s.sealing.key (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) enc dec limit)
     [Decidable (limit aad.length)] :
     PanicFree (high.hpke.Recipient.open_in_place s aad buf) :=
   .of_spec (recipient_open_spec he held s key aad buf hc)

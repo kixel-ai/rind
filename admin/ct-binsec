@@ -183,18 +183,11 @@ APPLY = ([PTR, 2, LEN], [(0, 768), (1, LEN)], [(0, 128, 8)])
 SEAL = ([PTR, PTR, 3, LEN, 5, LEN, PTR], [(4, LEN), (6, 16)], [])
 OPEN = ([PTR, PTR, 3, LEN, 5, LEN, PTR], [(4, LEN)], [])
 # GCM's prepared context ends in a public count of powers after the
-# 256-byte key and H, then 8 (Arm) or 48 (x86) 16-byte powers.
-def gcm(count):
-    offset = 256 + count * 16
-    return (
-        ([PTR], [(0, offset)], []),
-        ([PTR, LEN, 3, LEN, 5, LEN, 8, 8, LEN, PTR], [(7, LEN), (9, 16)], [(0, offset, 8)]),
-        ([PTR, LEN, 3, LEN, 5, LEN, 7, LEN, 9, LEN], [(6, LEN)], [(0, offset, 8)]),
-    )
-
-
-PREPARE8, SEAL8, OPEN8 = gcm(8)
-PREPARE48, SEAL48, OPEN48 = gcm(48)
+# 256-byte key and H, then 48 16-byte powers.
+POWERS = 256 + 48 * 16
+PREPARE48 = ([PTR], [(0, POWERS)], [])
+SEAL48 = ([PTR, LEN, 3, LEN, 5, LEN, 8, 8, LEN, PTR], [(7, LEN), (9, 16)], [(0, POWERS, 8)])
+OPEN48 = ([PTR, LEN, 3, LEN, 5, LEN, 7, LEN, 9, LEN], [(6, LEN)], [(0, POWERS, 8)])
 P256 = ([PTR] * 3, [(0, 65)], [])
 P384 = ([PTR] * 3, [(0, 97)], [])
 ECDH = ([PTR] * 4, [(0, 32)], [(2, 0, 65)])
@@ -248,7 +241,6 @@ CONTRACTS = {
             "vg_mlkem768_check_ek": CHECK_EK,
             "vg_mlkem768_check_ek_avx2": CHECK_EK,
             **{"vg_mlkem768_encaps" + suffix: ENCAPS for suffix in ("", "_avx", "_avx2")},
-            **{"vg_mlkem768_encaps_h" + suffix: ENCAPS_H for suffix in ("", "_avx", "_avx2")},
         },
         "ct_binsec_mlkem768_vg": MLKEM_AVX512,
         "ct_binsec_mlkem768_vg_fallback": MLKEM_AVX512,
@@ -298,16 +290,9 @@ CONTRACTS = {
             "vg_chacha20_poly1305_seal_neon": SEAL,
             "vg_chacha20_poly1305_open_neon": OPEN,
         },
-        "ct_binsec_aes_gcm_prepared": {
-            "vg_aes_gcm_prepare_aes": PREPARE8,
-            "vg_aes_gcm_seal_contiguous_prepared_aes": SEAL8,
-            "vg_aes_gcm_open_prepared_aes": OPEN8,
-        },
         "ct_binsec_mlkem768_vg_aarch64": {
             "vg_mlkem768_check_ek": CHECK_EK,
-            "vg_mlkem768_encaps_x2_sha3": ENCAPS,
             "vg_mlkem768_encaps_x2_sha3_keccak_sha3": ENCAPS,
-            "vg_mlkem768_encaps_h_x2_sha3": ENCAPS_H,
             "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3": ENCAPS_H,
         },
         "ct_binsec_vg_ec": {
@@ -546,12 +531,6 @@ def aesni(ops, _, next_addr=None):
     return ("libc_i := ({}){{63..0}}\n".format(load) if load else "") + "{} := secret".format(dst.lstrip("%"))
 
 
-def aes_arm(ops, _, _next_addr=None):
-    """AESE and AESMC read only registers. Overapproximate their result as secret."""
-    if len(ops) == 2 and all(re.fullmatch(r"v[0-9]+\.16b", op) for op in ops):
-        return "q" + ops[0][1:-4] + " := secret"
-
-
 def stmxcsr(ops, _, next_addr=None):
     """MXCSR's default, which BINSEC does not model: Intel's mitigation then
     loads its own value, as on a CPU that needs it."""
@@ -572,7 +551,7 @@ STUBS = {
     | {"vbroadcastf128": vbroadcastf128, "vextractps": vextractps}
     | {"vextractf128": vextractf128}
     | {"aesenc": aesni, "aesenclast": aesni, "aeskeygenassist": aesni},
-    "aarch64": {"aese": aes_arm, "aesmc": aes_arm, "mrs": mrs, "tbl": tbl, "cnt": cnt, "umaxp": umaxp},
+    "aarch64": {"mrs": mrs, "tbl": tbl, "cnt": cnt, "umaxp": umaxp},
 }
 
 

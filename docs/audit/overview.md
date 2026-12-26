@@ -66,9 +66,11 @@ Outside the model:
 - Power, electromagnetic, and acoustic analysis, and physical access.
 - Speculative execution beyond what the constant-time rule gives: only
   secret-independent control flow and addresses stand against it. The one
-  speculation barrier rind adds follows setting DIT on Apple's platforms, as
-  Apple asks, so no instruction after it runs speculatively without DIT;
-  rind sets DIT on other aarch64 cores too, where Arm asks for no barrier.
+  speculation barrier rind adds follows setting DIT, so no instruction after
+  it runs speculatively without DIT. Only Apple asks for one, so only its
+  cores run it: `sb`, under Linux and Android too, where `MIDR_EL1` names
+  them, and `dsb nsh; isb sy` on Apple's platforms without `sb`. rind sets
+  DIT on other aarch64 cores too, where Arm asks for no barrier.
 - A compromised toolchain, build machine, or dependency. `cargo deny`
   checks crates against RustSec's advisories, licenses, and sources, and
   `cargo vet` holds the `rind` crate's dependencies, not its adapters', to an
@@ -135,7 +137,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
 | curve25519-dalek | 5.1.0 | `Cargo.lock` | X25519 and Ed25519 arithmetic on armv7 and the portable backend |
-| getrandom | 0.4.3 | `Cargo.lock` | the random source: the operating system's by default |
+| getrandom | 0.4.4 | `Cargo.lock` | the random source: the operating system's by default |
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
 | libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
 | libcrux-macros | 0.0.4 | `Cargo.lock` | the loop macro in that ChaCha20 setup |
@@ -167,26 +169,22 @@ How copied code is regenerated and checked:
   differs from upstream beyond what RIND.md lists.
 - `admin/prove bytes`, in the `prove` workflow, checks that rind's release
   build of each proven routine holds the instructions its proof is about,
-  with only the differences `admin/prove-bytes` lists. x86_64
-  `bignum_mul_p521` runs a rewrite that `admin/prove lean` checks instead.
+  with only the differences `admin/prove-bytes` lists.
 - [UPSTREAM.md](../../UPSTREAM.md) lists every workaround for a bug in a tool or
   dependency rind does not own.
 
 ## Checks and their limits
 
-[TESTING.md](../../TESTING.md) says which checks reach each primitive on each CPU
-tier, and `admin/testing`, in `just ci`, fails when an export, test, fuzz
-target, or vector file is missing from its tables. What each check
-establishes, and what it does not:
+See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local commands.
 
 - **Vectors**: Wycheproof, NIST's CAVP and ACVP samples, CCTV, the RFCs,
-  and aws-lc's and BoringSSL's files, run by `cargo test` on each tier
-  [TESTING.md's tier table](../../TESTING.md#tiers) names. They check only the
+  and aws-lc's and BoringSSL's files, run on the tiers in
+  [build.yml](../../.github/workflows/build.yml) and the SDE tiers in
+  [x86-cpu.yml](../../.github/workflows/x86-cpu.yml). They check only the
   cases published, and each tier only where CI runs it, natively, under
   Intel SDE, or under qemu.
 - **Differential tests** against aws-lc-rs, where it has the primitive, and
-  against the independent oracle [TESTING.md's primitives
-  table](../../TESTING.md#primitives) names, a Rust implementation that shares no
+  against an independent Rust implementation that shares no
   code with the path rind runs, on the same tiers. Where rind runs aws-lc's
   own routine, as for RSA's RSAZ exponentiation, aws-lc-rs compares that
   routine with itself, so it checks rind's glue around it, and the oracle
@@ -199,23 +197,17 @@ establishes, and what it does not:
   wasm runs none, since aws-lc does not build
   for it.
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
-  replayed on every tier and against the portable backend. Coverage does
-  not measure what fuzzing reaches.
-  [OSS-Fuzz](/quest/m2/confidence/oss-fuzz.md) is not running yet.
-- **Lean spec fuzzing** runs the compiled specs and rind on the same
-  generated cases, independently of assembly that rind shares with
-  aws-lc-rs. A disagreement can expose a bug in either implementation.
-  The weekly job runs the native x86_64 backend and checks results and
-  refusal verdicts. See [TESTING.md](../../TESTING.md#lean-spec-fuzzing).
-- **ctgrind** (`admin/ctgrind`, weekly, in release and debug builds, armv7's
-  included) runs the unit tests under valgrind, failing on a branch or address
-  that depends on a marked secret. It sees only the paths the tests take,
-  with the secrets they mark; it cannot run AVX-512, VAES, the SHA
-  extensions, or ARM's crypto extension and SHA3; and it sees no
+  replayed on every tier and against the portable backend.
+  [OSS-Fuzz](https://github.com/google/oss-fuzz/pull/16607) is not running yet.
+- **ctgrind** (`admin/ctgrind`, weekly, in release builds) runs the unit tests under valgrind, failing on
+  a branch or address that depends on a marked secret. It sees only the paths
+  the tests take, with the secrets they mark; it cannot run AVX-512, VAES, the
+  SHA extensions, or ARM's crypto extension and SHA3; and it sees no
   variable-time instruction.
 - **`admin/ct-sde` and `admin/ct-qemu`** compare execution traces of the
-  code valgrind cannot run under two secrets, so they see only a difference
-  between those two.
+  code valgrind cannot run, and of the portable backend on i686, under two
+  secrets, so they see only a difference between those two, in the calls their
+  tests mark.
 - **`admin/ct-binsec`** has BINSEC check each `ct_binsec_...` region for
   every value of its secrets at once, on x86_64, aarch64, and the portable
   backend. Its public inputs are fixed, it cannot decode AES-NI, VAES,
@@ -223,8 +215,11 @@ establishes, and what it does not:
   does not run on armv7, and its lifter misses a secret branch whose two
   sides are empty.
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
-  Linux target rind builds for divisions and floating point, against an
-  allowlist of public operands. On the x86_64 backend it also fails on a
+  Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
+  floating point, against an allowlist of public operands; on `thumbv6m`
+  it also reads the 64-bit multiply routine, and every conditional branch in
+  the ciphers, hashes, and arithmetic, against a list of those on public
+  values (see [the scan rules](../../admin/ct-vartime.toml)). On the x86_64 backend it also fails on a
   multiply whose timing depends on MXCSR that an export reaches on a path
   that has not entered `rind::low::Mcdt`, the mitigation, or has left it; on
   32-bit x86 and the portable backend,
@@ -242,12 +237,48 @@ establishes, and what it does not:
   inputs that rind allows to overlap, verified-garbage's or rind's Lean
   proofs cover the branch and memory-address traces. Inferring constant
   time from the traces requires data-independent instruction timing.
-  [TESTING.md](../../TESTING.md#primitives) lists the separate BINSEC checks
-  of the Rust wrappers by primitive.
-- **The Marvin timing test** (`admin/timing`, weekly on GitHub's runners) runs
-  the Marvin toolkit against RSA-OAEP decryption. It is statistical, on shared
-  hardware, and times nothing else: rind runs no dudect, whose noise on
+  `admin/ct-binsec --check` checks the wrapper contracts.
+  `admin/check-vg-traces` checks trace coverage and SDE shard assignments.
+- **The Marvin timing test** (`admin/timing`, by hand on a quiet host) runs
+  the Marvin toolkit against RSA-OAEP decryption. It is statistical and times
+  nothing else: rind schedules no dudect, whose noise on
   shared runners outweighed what the constant-time checks above leave.
+  `admin/timing dudect` runs it by hand, on dedicated cores.
+
+  It has run once: the contributor
+  [steelhead99x](https://github.com/steelhead99x) timed rind at
+  [`2fdf3054`](https://github.com/kixel-ai/rind/commit/2fdf30546bc4b43d18f0d424c6d8843e0b93ecdb),
+  with this test added, on 2026-12-24, on their own AMD Ryzen AI 9 HX 470 under
+  Linux 6.12. We have not repeated it. It used one Zen 5 core and one Zen 5c
+  core, each reserved with its SMT sibling idle. No case and no control crossed dudect's threshold of 4.5,
+  and the planted leak was found every time. A clean result on this one CPU
+  guarantees nothing for any other, or for code changed since. Each cell gives
+  |t| in the case's two runs, then the highest |t| of its four A/A controls,
+  where both classes are the same secret:
+
+  | Case | Zen 5, x86_64 | Zen 5c, x86_64 | Zen 5, portable | Zen 5c, portable |
+  |---|---|---|---|---|
+  | `aes-128-gcm/seal-1347` | 2.30, 0.98 (2.01) | 1.18, 2.12 (2.50) | 1.93, 1.72 (2.29) | 2.76, 1.08 (2.59) |
+  | `aes-128-gcm/open-1347` | 1.87, 2.79 (1.86) | 1.73, 1.60 (2.18) | 2.29, 3.83 (1.95) | 1.71, 1.60 (2.16) |
+  | `aes-128-gcm/seal-9216` | 2.11, 3.03 (2.16) | 1.45, 1.58 (1.87) | 2.74, 1.68 (2.18) | 1.43, 2.59 (2.61) |
+  | `aes-128-gcm/open-9216` | 2.04, 1.82 (2.09) | 1.97, 2.73 (2.27) | 2.28, 2.25 (3.40) | 1.51, 2.52 (2.09) |
+  | `aes-256-gcm/seal-1347` | 1.57, 1.77 (1.76) | 2.68, 1.07 (1.40) | 1.77, 1.45 (2.34) | 1.89, 2.80 (2.47) |
+  | `aes-256-gcm/open-1347` | 1.07, 1.05 (2.75) | 1.71, 2.21 (2.54) | 1.57, 1.78 (2.34) | 3.09, 1.56 (3.33) |
+  | `aes-256-gcm/seal-9216` | 1.74, 2.44 (2.48) | 1.85, 1.59 (3.13) | 1.73, 1.44 (2.52) | 2.23, 2.00 (2.24) |
+  | `aes-256-gcm/open-9216` | 1.23, 2.31 (2.26) | 1.32, 2.07 (2.61) | 1.43, 2.05 (3.13) | 4.18, 1.63 (2.13) |
+  | `chacha20-poly1305/open-1347` | 2.44, 1.67 (1.89) | 2.93, 1.22 (2.90) | 1.89, 2.17 (2.05) | 2.22, 2.78 (2.14) |
+  | `x25519/agree` | 1.50, 1.69 (2.75) | 3.26, 2.93 (2.83) | 2.02, 1.50 (2.48) | 1.50, 2.62 (2.70) |
+  | `ed25519/sign` | 2.25, 1.84 (3.33) | 1.81, 1.88 (2.35) | 2.75, 1.62 (2.54) | 1.53, 2.08 (2.78) |
+  | `rsa-2048/sign` | 2.19, 1.24 (2.66) | 2.82, 2.07 (2.92) | 2.79, 1.98 (2.77) | 1.99, 1.00 (2.28) |
+  | `ml-kem-768/decapsulate-ciphertext` | 2.41, 1.75 (2.82) | 2.52, 1.60 (3.14) | 3.06, 1.98 (2.12) | 3.39, 1.54 (3.00) |
+  | `ml-kem-768/decapsulate-z` | 1.77, 2.37 (2.16) | 3.46, 1.53 (2.95) | 1.51, 1.41 (2.30) | 2.19, 1.96 (2.36) |
+
+  The x86_64 columns take the VAES and IFMA paths that
+  `rind-timing/src/cases.rs` names. They also ran Marvin's RSA-OAEP test at
+  2048, 3072 and 4096 bits on the same two cores. It reported no side channel:
+  its lowest Friedman p-value was 0.024, and it reports one below 0.00001. That
+  test is coarse here, with 95% intervals on the mean difference as wide as
+  ±0.24 µs.
 - **Proofs**: s2n-bignum's, HACL\*'s, Vale's, fiat-crypto's, and
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
@@ -257,9 +288,12 @@ establishes, and what it does not:
   printer uses for the assembly check. Both the Lean and ArmPilot replays check every
   `bv_decide` LRAT certificate of `Rind` and
   `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean
-  regenerates, so Lean's compiled bit-blaster and CNF generator stay trusted
-  but its LRAT checker does not
-  ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)). A weekly
+  regenerates from a formula the kernel confirms is the axiom's, so Lean's
+  compiled bit-blaster and CNF generator stay trusted but its LRAT checker does
+  not
+  ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)).
+  A formula that passes is plain data, so it is no assumption of the theorems
+  whose proofs use it. A weekly
   workflow has nanoda independently check Rind roots outside the VG registration audits
   and their importers. It has con-leche also check each export that uses only
   standard Lean axioms.
@@ -272,9 +306,7 @@ establishes, and what it does not:
   Copies inlined elsewhere in the crate are outside the proof.
   The proofs use the shared ISA models and check stack and
   callee-saved register restoration. They assume ELF binding, linking,
-  and the ABI. The [calibration](../../proofs/docs/release-rust.md#calibration)
-  measured 9.94 s wall time and 2,133,672 KiB peak RSS with warm imports
-  for 89 lines of programs and 885 lines of Lean proofs. The source proofs use
+  and the ABI. The source proofs use
   Charon and Aeneas's translation of
   the Rust and rest on hand models of what the Rust quotes and on
   restatements of the imported proofs as axioms, many of them generated by
@@ -286,12 +318,18 @@ establishes, and what it does not:
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/docs/release-rust.md#release-drop-glue)
-  cover all 70 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
+  cover all 68 entries on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
+  They are [proven from the release machine code](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas)
+  on Arm's Sail model and on Kraken, along with `rind::KeyPair`'s 20 accessors and the
+  frees that HPKE's key tables point to. The proofs take `__rust_dealloc`'s and
+  `detect_once`'s contracts and tables of the blocks each type may own, read by
+  hand from the Rust. `admin/drop-glue`, which reads the machine code from the ELF
+  and decodes none of it, is trusted.
   The boxed entries cover the freed block. The others cover the whole value
   and any blocks it frees. `admin/drop-manifest` checks that they name every
   type `zeroing.rs` checks, and `admin/prove vg` runs every entry on the CPU
-  and under SDE or qemu-aarch64 and matches each drop to a lifted path.
+  and under SDE or qemu-aarch64 and matches each drop to a certified path.
 - **Bounds**: `low::guard_pages` runs each kernel that takes a caller's
   slice against `PROT_NONE` pages, at lengths up to 1100 bytes and, for the
   AEADs, 2000 to 2600, on Unix. It is the only bounds check on the assembly
@@ -302,87 +340,35 @@ establishes, and what it does not:
   pointer, or x86_64's direction flag comes back changed, and
   `admin/prove-bytes clobbers` checks each s2n-bignum block declares what
   its proof says it may change.
-- **Miri**, weekly, runs the portable backend's unit tests on x86_64,
-  big-endian s390x, and 32-bit i686, failing on undefined behavior. It runs
-  no assembly, and skips the slow tests `sh/miri.sh` lists.
-- **Kani**, daily in `kani` on x86_64 Linux, model-checks the `#[kani::proof]`
-  harnesses beside the ASN.1 reader, PKCS#1, PKCS#8, SEC 1, SPKI, the
-  RSA, X25519, X448, Ed25519, Ed448, HPKE, and ECDSA key loaders, ECDSA's
-  DER signatures, and the ML-KEM and X-Wing ciphertexts HPKE takes, on the
-  portable backend:
-  no panic, overflow, or out-of-bounds index on any input up to each
-  harness's stated bound, which stops short of the curve and RSA arithmetic.
-  Planted bugs check that it catches each kind. Bounded, it supplements the
-  Lean `PanicFree` theorems, which stay the requirement, and proves nothing
-  past its bounds.
+- **Miri** runs the portable backend's unit tests weekly on x86_64,
+  big-endian s390x, and 32-bit i686. On x86_64 it also runs the `OnceBox`
+  tests in `rind-aws-lc-rs`. Miri fails on undefined behavior, runs no
+  assembly, and skips the slow tests `sh/miri.sh` lists.
 - **Sanitizers**, nightly in `sanitizers`: AddressSanitizer and
   ThreadSanitizer run the native backends' tests,
   failing on an out-of-bounds or freed access or a data race in Rust code.
-- **Coverage** (`admin/coverage`, nightly on x86_64 and aarch64 Linux,
-  macOS, the portable backend, and armv7) fails on a published function no
-  test runs on any tier, under `cargo test`,
-  unless `admin/coverage.allow` says why, and on a file whose uncovered
-  regions, branches, or monomorphization gaps rise past
-  `admin/coverage.baseline`, which leaves out the regions and branches of
-  rind's backends (`rind/src/low/`), as they vary with the runner's CPU;
-  fuzzing doesn't count.
 - **Adapter fuzz targets**, for rind-rustls, rind-dimpl, and rind-str0m,
   feed a hostile peer's bytes and whole handshakes edited in flight, against
   upstream's aws-lc-rs provider. The other adapters have none.
 
 ## Where the checks are thinnest
 
-Built from TESTING.md's tables, ALGORITHMS.md's ✓ marks,
-`benchmarks/verified.toml`, and the nightly coverage gate's
-`admin/coverage.allow`. Every primitive has a differential test and vectors, but for
+Built from ALGORITHMS.md's [Sources](../../ALGORITHMS.md#sources) and
+`benchmarks/verified.toml`. Every primitive has a differential test and vectors, but for
 random bytes, which have neither, and the constant-time compare, which has
 no published vectors. These are the places where a check is weak, and what
 still reaches each.
 
-Hand-written arithmetic no proof covers, by where it came from:
+Hand-written arithmetic that no proof covers, or only in part, by where it came
+from:
 
-- **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
-  ✓, such as all of armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
-  `vpaes_set_decrypt_key`, `vpaes_encrypt_key_to_bsaes`,
-  `vpaes_decrypt_key_to_bsaes`, `vpaes_encrypt`, `vpaes_decrypt`,
-  `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
-  `bsaes_ctr32_encrypt_blocks` and `bsaes_cbc_encrypt` from eight blocks
-  on (CBC decryption with remainder 0, 6, or 7 modulo eight and a
-  writable IV), its
-  integer and NEON ChaCha20 (proven correct
-  and constant-time for rind's in-place calls), its NEON Poly1305 (proven
-  correct and constant-time), its SHA-256 (functional and constant-time
-  proofs on every tier), its SHA-384/512 (functional proofs on every tier,
-  and a constant-time proof of the integer routine), its AES and GHASH with the
-  crypto extension (proven correct and constant-time, its decryption
-  shown in Lean to be FIPS 197's equivalent inverse cipher), and BoringSSL's NEON
-  X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
-  that code too, checks only the glue, and the independent oracle checks the
-  routine. For the Linux aarch64 fallback, Aeneas translates the VPAES and
-  NEON GHASH wrappers, and [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
-  binds each raw-pointer call to its assembly entry state under the
-  `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms. CTR takes a
-  block count, while CBC and GHASH take byte counts, each below Rust's
-  object bound of 2^63 bytes. With the crypto extension, GHASH outside the
-  one-pass short path is rind's own PMULL assembly, proven correct and
-  constant-time in Lean.
-  [GhashPmullBinding](../../proofs/Rind/Aarch64/GhashPmullBinding.lean) binds
-  its two calls under `aapcs64_call.ghashpmull`; its update takes a block count.
-  rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
-  proven correct and constant-time for the Linux build's bytes, which
-  `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`
-  and the generated `AssemblyLinked` calls against the Rust entry layout
-  and returned bytes. The wrapper theorems apply `aapcs64_call.chacha20poly1305` to
-  `seal_correct` and `open_correct` within Rust's object bounds. Its
-  copies of aws-lc's x86_64 seal and open have functional and constant-time
-  proofs for SSE4.1 and AVX2. Compare the four generated `AssemblyLinked` calls and `OnePassBinding`
-  with the SysV calls, the in-place slice, the key block and the returned tag. The Linux byte
-  check and Apple comparison cover all four bodies. Its copies of BoringSSL's AVX2
-  and AVX-512 AES-GCM update kernels are proven correct and constant-time for
-  the Linux build's bytes, which `admin/apple-bytes` also checks in Apple's build.
-  The trusted restatements `avx2_update_spec` and `avx512_update_spec`
-  assume that `VaesKernel::cipher` passes the
-  pointers and length the proofs' `Call` names.
+- **aws-lc's, BoringSSL's, and OpenSSL's assembly**, imported or in rind's
+  structured copies. [ALGORITHMS.md](../../ALGORITHMS.md) marks each path that
+  runs it, and `benchmarks/verified.toml` says what each proof covers and
+  assumes. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
+  aws-lc's code too, checks only the glue, and the independent oracle checks
+  the routine. [The audit's scope](scope.md#where-phase-1-should-spend-its-time)
+  says how to check the calls into the proven routines.
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
@@ -391,12 +377,12 @@ Hand-written arithmetic no proof covers, by where it came from:
   Montgomery products on 64-bit limbs and, as the MCU translation runs them,
   on 32-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
   and each Montgomery routine's unit tests compare it with proven or
-  portable arithmetic on edge-case limbs, as
-  [TESTING.md](../../TESTING.md#vector-suites) describes.
+  portable arithmetic on edge-case limbs.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
-  proofs; and aws-lc's constant-time SSE2 AES and integer GHASH. The x86_64
-  and armv7 no-NEON ports have functional proofs in Lean. Neither has a
-  constant-time proof.
+  proofs; and aws-lc's integer GHASH. The bitsliced AES beside it is rind's
+  own around aws-lc's S-box circuit. Lean proves both functionally correct on
+  x86_64 and armv7, and the AES's keys and block modes on the portable backend,
+  but none of it constant-time.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
 - **curve25519-dalek's serial backend**, X25519 and Ed25519 on armv7 and the portable backend.
@@ -422,12 +408,6 @@ Constant time is checked by no tool on:
   which ctgrind, `admin/ct-sde`, and `admin/ct-qemu` cover for one or two
   secrets.
 
-Functions no test runs: the nightly `coverage` workflow fails on a
-published function that no tier runs, unless `admin/coverage.allow` gives
-a reason. It allows the decryption keys' wipes that drop glue never
-reaches; error arms for failures no test can cause; and rind-rustls's error
-builder for a rustls without `std`, which no test builds.
-
 ## `unsafe`
 
 Every `unsafe` block in `rind` carries a `SAFETY:` comment,
@@ -443,11 +423,11 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](../../rind/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
 | `rind/src/low/aarch64` | the same | the same |
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
-| `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe |
-| `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare | the same |
+| `rind/src/low/generic` | Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe, and `admin/loom` every order two threads can take through `ReuseCache` |
+| `rind/src/low/portable` | volatile writes for the wipe | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
-| `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
+| `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them, and `OnceBox`'s one-time initialization | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync`; Miri checks `OnceBox` |
 | `zeroable!` in `rind`'s other layers | claims that a type's all-zero bytes are a valid value, which a wipe leaves in it | each claim's `SAFETY:` comment, and `zeroise_value`'s compile-time check of the types it wipes |
 <!-- admin/audit unsafe: end -->
 

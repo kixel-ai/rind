@@ -135,6 +135,7 @@ PILOT = {
     "ldrb": "decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_unsigned",
     "strb": "decode_strb_imm_aarch64_instrs_memory_single_general_immediate_unsigned",
     "ldrbPre": "decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_signed_pre_idx",
+    "ldrbPost": "decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_signed_post_idx",
     "strbPost": "decode_strb_imm_aarch64_instrs_memory_single_general_immediate_signed_post_idx",
     "ldrV": "decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned",
     "strV": "decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned",
@@ -142,6 +143,7 @@ PILOT = {
     "strVPost": "decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx",
     "ret": "decode_ret_aarch64_instrs_branch_unconditional_register",
     "blr": "decode_blr_aarch64_instrs_branch_unconditional_register",
+    "br": "decode_br_aarch64_instrs_branch_unconditional_register",
     "bl": "decode_bl_aarch64_instrs_branch_unconditional_immediate",
     "nop": "decode_hint_aarch64_instrs_system_hints",
     "umov": "decode_umov_advsimd_aarch64_instrs_vector_transfer_integer_move_unsigned",
@@ -170,6 +172,8 @@ PILOT = {
     "bcond": "decode_b_cond_aarch64_instrs_branch_conditional_cond",
     "cbnz": "decode_cbnz_aarch64_instrs_branch_conditional_compare",
     "cbz": "decode_cbz_aarch64_instrs_branch_conditional_compare",
+    "tbz": "decode_tbz_aarch64_instrs_branch_conditional_test",
+    "tbnz": "decode_tbnz_aarch64_instrs_branch_conditional_test",
     "ldr": "decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned",
     "str": "decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned",
     "ldrPost": "decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx",
@@ -356,7 +360,8 @@ def prepare(arm):
                 raise ValueError("unexpected AddWithCarry executor count")
             # The same loss of assignments in nested scopes affects
             # CCMP's flags and UMOV's size. Bind the computed values at
-            # the enclosing scope (UPSTREAM.md, Sail Lean output).
+            # the enclosing scope (UPSTREAM.md,
+            # "Sail Lean output and tuple assignments").
             compare = """        let (_, __tup_1 : bits(4)) = AddWithCarry(operand1, operand2, carry_in)
         in
           {
@@ -1401,12 +1406,12 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
         if key in ("adr", "adrp"):
             decode = re.sub(r"  let imm ← .*undefined.*\n", "", decode)
             run = run.replace("(Sail.BitVec.updateSubrange base 11 0 (Zeros (n := 12)))", "(base &&& ~~~4095)")
-        if key in ("b", "bl", "blr", "ret"):
+        if key in ("b", "bl", "blr", "br", "ret"):
             # No GCS, pointer authentication or guarded pages. Keep the
             # read before X30 is overwritten, including BLR X30.
             run = re.sub(r"      if .*HaveGCS.*\n      then .*\n      else .*\n", "", run)
             run = run.replace("(BitVec.addInt (← (PC_read ())) 4)", "((← (PC_read ())) + 4)")
-            if key in ("blr", "ret"):
+            if key in ("blr", "br", "ret"):
                 decode = re.sub(r"  let branch_type ← .*undefined.*\n", "", decode)
                 decode = decode.replace("(← (HavePACExt ()))", "false")
                 decode = decode.split("  let (n, source_is_sp)")[0] + decode.splitlines()[-1]
@@ -1535,8 +1540,11 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
                 run = run.replace(f"({arg} : Bool)", f"(_{arg} : Bool)")
         if key in ("cbz", "cbnz"):
             run = run.replace("(IsZero operand1)", "(operand1 == 0)")
-        if key in ("ldrReg", "strReg", "ldrbReg", "ldr", "str", "ldrPost", "strPre", "ldrb", "strb", "ldrbPre", "strbPost",
-                   "ldrPre", "strPost"):
+        if key in ("tbz", "tbnz"):
+            run = re.sub(r"  assert .*\n", "  if bit_pos < datasize then pure () else reject\n", run)
+            run = run.replace("(BitVec.join1 [(BitVec.access operand bit_pos)])", "(operand.extractLsb' bit_pos 1)")
+        if key in ("ldrReg", "strReg", "ldrbReg", "ldr", "str", "ldrPost", "strPre", "ldrb", "strb", "ldrbPre", "ldrbPost",
+                   "strbPost", "ldrPre", "strPost"):
             # Reject both constrained-unpredictable writeback overlaps.
             # The masks fix opc to 00 or 01 (no sign extension or prefetch).
             for op in ("LOAD", "STORE"):

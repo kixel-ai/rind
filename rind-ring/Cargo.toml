@@ -5,7 +5,8 @@ edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.me"
 license = "Apache-2.0 OR ISC OR MIT-0"
-description = "ring 0.17's API backed by rind"
+description = "ring 0.17's API, name for name, backed by rind, fast cryptography with proofs in Lean"
+keywords = ["ring", "crypto", "drop-in", "tls", "verified"]
 categories = ["cryptography"]
 rust-version.workspace = true
 readme = "README.md"
@@ -15,6 +16,7 @@ exclude = ["tests/ring"]
 # Every feature, so docs.rs shows the items each gates, labeled with it.
 [package.metadata.docs.rs]
 all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 # The ring version whose API this crate offers, which its own version tracks
 # (sh/adapter-versions.sh), since it implements ring rather than depending on it.
@@ -67,12 +69,11 @@ hex = { version = "0.4", features = ["serde"] }
 ruzstd.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-untrusted = "0.9"
 
 # aws-lc-rs does not build for wasm, so wasm leaves out the differential tests.
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 aws-lc-rs = { version = "1.16", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
-proptest = "1.5.0"
+proptest = { version = "1.5.0", default-features = false, features = ["std", "bit-set"] }
 # ring's own values, for the accessors and `Debug` aws-lc-rs has since changed.
 ring = "0.17.14"
 

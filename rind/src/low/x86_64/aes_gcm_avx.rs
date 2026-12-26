@@ -109,10 +109,10 @@ impl AvxKernel {
         // copying them to a zeroed block instead calls `memcpy`, whose narrow
         // stores stall the routine's 16-byte load of the block.
         let aad_whole = aad.len() / 16 * 16;
-        let aad_partial = ghash::load_partial_bytes(&aad[aad_whole..]);
+        let aad_partial = ghash::load_partial(&aad[aad_whole..]);
         let len = inout.len();
         let (blocks, tail) = inout.split_at_mut(len / 16 * 16);
-        let mut partial = ghash::load_partial_bytes(tail);
+        let mut partial = ghash::load_partial(tail);
         let mut scratch = [0u8; 144];
 
         // The six-block loop's share, which must be 18 blocks or more to
@@ -138,7 +138,7 @@ impl AvxKernel {
             },
             self.token,
         );
-        ghash::store_partial_bytes(tail, partial);
+        ghash::store_partial(tail, partial);
         result
     }
 }
@@ -329,7 +329,6 @@ aead!(
 );
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::x86_64::adx_mux::tests::Rng;

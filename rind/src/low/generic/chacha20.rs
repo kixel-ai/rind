@@ -254,7 +254,6 @@ pub(crate) fn cipher(key: &[u32; 8], counter_nonce: &[u32; 4], buffer: &mut [u8]
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 
@@ -323,5 +322,16 @@ mod tests {
                 0x26, 0xd3, 0xec, 0xdc,
             ]
         );
+    }
+
+    // Which few targets ship, but every one's tests build.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_hchacha20_rolled() {
+        use crate::low::ct_qemu;
+
+        let key = ct_qemu::bytes();
+        ct_qemu::traced(|| hchacha20_rolled(&key, &[2; 16]));
     }
 }

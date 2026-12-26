@@ -4,34 +4,37 @@ This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter 
 
 # Required
 
+## Security & API
+
 - Exactly one backend compiles per target, the portable one where rind has no assembly, and it requires only the CPU features its target enables at compile time.
 - Keys, signatures, ciphertexts, and encodings are hostile input: a malformed one is an error, never a panic, and its cost is bounded by design.
-  Clippy's panic lints enforce this in `rind` and its adapters except `rind-ring` (tests may panic): rewrite the code so it cannot panic, or state the bound in a targeted `#[expect(lint, reason = "...")]`.
-- Secret-dependent code runs in constant time: no branch, memory index, or variable-time instruction depends on a secret, and new secret-handling paths get a ctgrind test (`admin/ctgrind`).
-  The one exception is Argon2id's data-dependent addressing (after its first pass's first half), which RFC 9106 specifies; it declassifies each such index so ctgrind checks the rest.
-- Pick the fastest permissively licensed source for each primitive on each backend across the rows `docs/benchmarks.md` publishes; prefer a formally verified source within 3% there, else run the fastest and plan its proof.
-  Do not add or keep unproven fast paths for unbenchmarked key sizes, narrow length brackets, or exotic steppings when a simpler path covers the published rows within 3%.
-  Preserve existing proofs when simplifying, and protect >10% gaps on published rows unless the maintainer approves an exception. New arithmetic states where its correctness argument comes from.
-- Minimize the proof foundation (TCB): treat every line of trusted specifications, Rust hand-models, ISA models, and axioms as a liability to shrink.
-  Prefer audited, human-written external foundations (Lean and `nanoda`, Charon and Aeneas, HOL Light, `Kraken`, Arm ASL via Sail, `s2n-bignum`, `mlkem-native`, `HACL*` and Vale, `fiat-crypto`, `aws-lc-verification`, `SymCrypt`) over custom ones—do not roll a custom Rust-to-Lean translator or custom ISA semantics when an audited foundation exists.
-  When Aeneas cannot translate a Rust function, restructure the Rust (within the 3% speed budget) or isolate the untranslatable lines into a tiny helper rather than hand-modeling the whole function.
-- Never treat `verified-garbage` (VG) as a foundation or source of truth. It is LLM-generated. Check its claims independently against the specification or hardware.
-  VG's proofs are checked by Lean's kernel, so they can rest on foundations only once their instruction models are refined against an audited ISA (such as Arm ASL via Sail, `AeneasVerif/kraken`, or `s2n-bignum`'s `x86.ml`) and their specs are proven equivalent to Rind's or audited upstream specs.
-  Rind vendors VG's code and owns it as its own. Treat every LLM-generated project Rind uses (such as VG and BAIF's `curve25519-dalek` proofs) as Rind's own source, equally untrusted, and never name one in marketing copy (the website, the README's prose, launch posts); technical references such as `ALGORITHMS.md` and `proofs/` may.
-- HOL Light over unmodified upstream audited models and specs (such as `s2n-bignum` and `mlkem-native`) is a foundation; Rind-authored HOL Light ISA extensions (such as AArch32) and specs are unaudited.
-- A proof earns a ✓ only when its transitive foundation rests solely on audited, human-written sources. Unaudited foundations—ungrounded VG or RindIsa models and specs, Rind-authored HOL Light ISA extensions or specs, non-trivial LLM-written Rust hand-models (such as `AesGcmModel`, `Simd`, or `Neon`), Rind-authored specs neither audited upstream nor proven equal to an audited spec (however many vectors they pass; `admin/lean_foundations.py` lists them), and externally unaudited projects such as BAIF's `curve25519-dalek` proofs—make it a ? at best. Quarantine unaudited foundations cleanly for human audit and stack layered validation (hardware, SDE, and QEMU cosimulation, edge-case vectors, and differential fuzzing). Trivial quote-checked Aeneas dispatch shims stay documented on `/rigor#foundations`. `benchmarks/verified.toml` states the rule, `admin/ledger` tracks axiom provenance, and `admin/bench-report` enforces the unaudited-foundation check.
-- The long-term goal is every path proven in Lean (functional correctness and the assembly's constant time, grounded in audited foundations). Within the simplicity-versus-speed budget above, speed still wins: until then a path keeps whatever proofs it has.
+  Clippy's panic lints enforce this in `rind` and its adapters except `rind-ring` (tests may panic): rewrite the code so it cannot panic, or state the bound in a targeted `#[expect(lint, reason = "...")]`. `rind-aws-lc-rs` panics wherever aws-lc-rs does.
+- Secret-dependent code runs in constant time: no branch, memory index, or variable-time instruction depends on a secret. A new secret-handling path needs coverage by `admin/ctgrind`, `admin/ct-sde`, `admin/ct-qemu`, `admin/ct-binsec`, or a constant-time proof on an audited ISA model.
+  The one exception is Argon2id's data-dependent addressing after its first pass's first half, which RFC 9106 specifies; it declassifies each such index so ctgrind checks the rest.
 - Test every primitive against Wycheproof where vectors exist, differentially against aws-lc-rs (dev-dependency only), and against a Rust implementation sharing no code with rind's path. Where aws-lc-rs lacks the algorithm, use the latter alone and follow the standard and its LAMPS or IETF profile.
 - Give the API one way to do each job. Borrow an aws-lc-rs or ring name only when it is as clear; the migration guide maps theirs to rind's.
 - When in doubt about behavior (what to accept, refuse, or wipe), follow aws-lc-rs.
-- A key type wipes its whole value on drop, public parts included (FIPS 140-3 zeroises public parameters too; `rind-tests/tests/zeroing.rs` checks every byte). An enum of only such key types, such as `rind::KeyPair`, has no `Drop` of its own, so callers can move keys out.
-  Wipe keyed state and private-key-derived heap scratch before freeing, through `low::zeroise` or `low::zeroise_value`. Wipe nothing else (digest contexts, plaintexts, stack temporaries, other scratch, copies inside a call): safe Rust cannot read them, so it costs speed for nothing. Keep a wipe an imported proven routine builds in, since editing it would void the proof.
-- Benchmark performance-sensitive changes against aws-lc-rs. A dispatched `bench`, `ctgrind`, or `prove` run names only the targets, jobs, and matrix rows the change reaches in its `benches` or `jobs` input (see `sh/select-jobs.sh`); without one it runs everything.
+- A key type wipes its whole value on drop, public parts included (`rind-tests/tests/zeroing.rs` checks every byte). An enum of only such key types, such as `rind::KeyPair`, has no `Drop` of its own, so callers can move keys out.
+  Wipe keyed state and private-key-derived heap scratch before freeing, through `low::zeroise` or `low::zeroise_value`. Wipe nothing else, such as digest contexts, plaintexts, or stack temporaries: safe Rust cannot read them. Keep a wipe an imported proven routine builds in, since editing it would void the proof.
+- Benchmark performance-sensitive changes against aws-lc-rs. A dispatched `bench`, `ctgrind`, `prove`, or `fuzz` run names only what the change reaches in its `benches`, `jobs`, or `targets` input.
 - When designing or reviewing a third-party adapter, follow the [adapter rules](.claude/rules/adapters.md).
+
+## Formal Verification & TCB
+
+- Prove every path in Lean, regardless of performance: functional correctness and the assembly's constant time, grounded in audited foundations. Only the maintainer approves an exception, for a gap of at least 20% on a row `docs/benchmarks.md` publishes.
+  - Where a verified, permissively licensed source exists, use the fastest one. Where none does, prove the path in the same PR or ask the maintainer before shipping it unproven.
+  - In shipped code, keep existing proofs when simplifying. Drop an unproven fast path once a proven one covers the published rows within 20%; past that, keep it until it is proven, replaced, or dropped by the maintainer. New arithmetic states where its correctness argument comes from.
+- Minimize what the proofs trust: every trusted spec, hand model, ABI binding, ISA model, axiom, and signed declaration is a liability to delete or collapse. Never write a custom Rust-to-Lean translator or ISA semantics where an audited one exists.
+  When Aeneas cannot translate a function, restructure the Rust, or isolate the untranslatable lines in a tiny helper, rather than hand-model the whole.
+- Treat LLM-generated projects, such as `verified-garbage` (VG) and BAIF's `curve25519-dalek` proofs, as Rind's own unaudited source, never as a foundation or source of truth. Check their claims against the specification or hardware. VG's proofs count only once its instruction models are refined against an audited ISA and its specs are proven equal to audited ones.
+  Never name one in marketing copy (the website, the README's prose, launch posts); technical references such as `ALGORITHMS.md` and `proofs/` may.
+- A ✓ rests only on [audited upstream foundations](proofs/docs/trust-base.md#upstream-foundations) and on Lean of Rind's own that the maintainer signed, but for the older ones in `AWAITING_HUMAN_REVIEW`. Anything else is a ? at best: quarantine it for human audit, and check it by cosimulation, edge-case vectors, and differential fuzzing meanwhile. `admin/lean_foundations.py` holds the rules and lists.
+  Do not reject a signed entry as Rind-authored. Never add, edit, or re-hash one, or extend `AWAITING_HUMAN_REVIEW`, on your own judgment: only a PR `@kixelated` approves may change the files `.github/CODEOWNERS` lists ([how](CONTRIBUTING.md#signed-foundations)).
 
 # Development
 
 PRs target `main`.
+Check a PR's Lean proofs with `just prove lean --changed`: main's nightly run checks the rest. Run the full `admin/prove lean` only when `--changed` asks for it. Fix a failed night before other proof work.
 
 - **Org tooling**: `kixel-ai/swole` (benchmarks) and `kixel-ai/quest` (third-party upstreams are tracked in [UPSTREAM.md](UPSTREAM.md)).
 - **Downstreams**: `moq-dev/moq`, `moq-dev/web-transport`, `moq-dev/kodecs`, and `kixel-ai/kixel.ai` (private) — and transitively `moq-dev/moq.pro` (private) and `moq-dev/studio`.

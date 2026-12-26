@@ -1,10 +1,14 @@
 //! AES-GCM keys for TLS records, which refuse a nonce whose sequence number
 //! does not increase, as AWS-LC's TLS AEADs do.
 
+#[cfg(feature = "alloc")]
+use alloc::vec::Vec;
 use core::fmt;
 use core::ops::RangeFrom;
 
-use super::{Aad, Algorithm, LessSafeKey, NONCE_LEN, Nonce, Tag, TlsProtocolId, UnboundKey};
+use super::{
+    Aad, Algorithm, LessSafeKey, NONCE_LEN, Nonce, TAG_LEN, Tag, TlsProtocolId, UnboundKey,
+};
 use crate::error::Unspecified;
 
 /// A TLS record sealing key, for AES-128-GCM or AES-256-GCM.
@@ -32,21 +36,24 @@ impl TlsRecordSealingKey {
         })
     }
 
-    // Takes `nonce`'s sequence number, refused unless it is above the last.
-    // A seal it refuses zeroes its output, as AWS-LC's does, so a caller that
-    // ignores the error sends no plaintext.
-    fn check(&mut self, nonce: &Nonce) -> Result<(), Unspecified> {
+    // Takes `nonce`'s sequence number, refused unless it is above the last, to
+    // seal `len` and `extra_len` bytes. A message too long to seal still uses
+    // it up, as in AWS-LC, which checks the length last. A seal this refuses
+    // zeroes its output, as AWS-LC's does, so a caller that ignores the error
+    // sends no plaintext.
+    fn check(&mut self, nonce: &Nonce, len: usize, extra_len: usize) -> Result<(), Unspecified> {
         let given = u64::from_be_bytes(nonce.0[NONCE_LEN - 8..].try_into()?);
         let given = match self.protocol {
             TlsProtocolId::TLS12 => given,
             TlsProtocolId::TLS13 => given ^ *self.mask.get_or_insert(given),
         };
         match given.checked_add(1) {
-            Some(next) if given >= self.min_next => {
-                self.min_next = next;
-                Ok(())
-            }
-            _ => Err(Unspecified),
+            Some(next) if given >= self.min_next => self.min_next = next,
+            _ => return Err(Unspecified),
+        }
+        match self.key.algorithm.takes_message(len, extra_len) {
+            true => Ok(()),
+            false => Err(Unspecified),
         }
     }
 
@@ -63,7 +70,7 @@ impl TlsRecordSealingKey {
     {
         // Bad buffers leave the nonce unused, as in aws-lc-rs.
         let (plaintext, tag_out) = super::append_tag_room(in_out)?;
-        if let Err(refused) = self.check(&nonce) {
+        if let Err(refused) = self.check(&nonce, plaintext.len(), 0) {
             plaintext.fill(0);
             return Err(refused);
         }
@@ -82,7 +89,7 @@ impl TlsRecordSealingKey {
     where
         A: AsRef<[u8]>,
     {
-        if let Err(refused) = self.check(&nonce) {
+        if let Err(refused) = self.check(&nonce, in_out.len(), 0) {
             in_out.fill(0);
             return Err(refused);
         }
@@ -104,19 +111,46 @@ impl TlsRecordSealingKey {
     {
         // Bad buffers leave the nonce unused, as in aws-lc-rs.
         super::check_scatter(in_plaintext, out_ciphertext, extra_in, extra_out_and_tag)?;
-        if let Err(refused) = self.check(&nonce) {
+        let sealed = self
+            .check(&nonce, in_plaintext.len(), extra_in.len())
+            .and_then(|()| {
+                self.key.seal_out_of_place_scatter(
+                    nonce,
+                    aad,
+                    in_plaintext,
+                    out_ciphertext,
+                    extra_in,
+                    extra_out_and_tag,
+                )
+            });
+        // The key's own seal can still fail to allocate, with the plaintext
+        // already copied out.
+        if sealed.is_err() {
             out_ciphertext.fill(0);
             extra_out_and_tag.fill(0);
-            return Err(refused);
         }
-        self.key.seal_out_of_place_scatter(
-            nonce,
-            aad,
-            in_plaintext,
-            out_ciphertext,
-            extra_in,
-            extra_out_and_tag,
-        )
+        sealed
+    }
+
+    /// As [`LessSafeKey::seal_out_of_place_append`].
+    #[cfg(feature = "alloc")]
+    pub fn seal_out_of_place_append<A>(
+        &mut self,
+        nonce: Nonce,
+        aad: Aad<A>,
+        in_plaintext: &[u8],
+        extra_in: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<(), Unspecified>
+    where
+        A: AsRef<[u8]>,
+    {
+        let aad = Aad::from(aad.as_ref());
+        // If `out` cannot grow, the nonce is left unused, as in aws-lc-rs.
+        super::append_sealed(in_plaintext, extra_in, out, |in_out| {
+            self.check(&nonce, in_out.len(), 0)?;
+            self.key.seal_in_place_separate_tag(nonce, aad, in_out)
+        })
     }
 
     /// The algorithm this key was made for.
@@ -168,7 +202,7 @@ impl TlsRecordOpeningKey {
     where
         A: AsRef<[u8]>,
     {
-        self.key.open_in_place(nonce, aad, in_out)
+        self.open_within(nonce, aad, in_out, 0..)
     }
 
     /// Opens `in_out[ciphertext_and_tag]`, and returns the plaintext, moved to the front of `in_out`.
@@ -182,6 +216,15 @@ impl TlsRecordOpeningKey {
     where
         A: AsRef<[u8]>,
     {
+        // AWS-LC clears a ciphertext too long to open, as it does one that
+        // fails to; rind leaves it.
+        if let Some(tag_offset) = in_out.len().checked_sub(TAG_LEN)
+            && let Some(ciphertext) = in_out.get_mut(ciphertext_and_tag.start..tag_offset)
+            && !self.key.algorithm.takes_message(ciphertext.len(), 0)
+        {
+            ciphertext.fill(0);
+            return Err(Unspecified);
+        }
         self.key.open_within(nonce, aad, in_out, ciphertext_and_tag)
     }
 
@@ -221,3 +264,6 @@ fn tls_key(algorithm: &'static Algorithm, key_bytes: &[u8]) -> Result<LessSafeKe
     }
     Ok(LessSafeKey::new(UnboundKey::new(algorithm, key_bytes)?))
 }
+
+#[cfg(all(test, target_pointer_width = "64"))]
+mod test;

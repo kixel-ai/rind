@@ -52,8 +52,6 @@ macro_rules! mulpadd {
     )}
 }
 
-// RindIsa peephole: bignum_mul_p521
-
 // Transliterated from s2n-bignum's x86/p521/bignum_mul_p521.S.
 /// Multiply modulo p_521, z := (x * y) mod p_521, assuming x and y reduced
 ///
@@ -337,38 +335,14 @@ pub(crate) fn bignum_mul_p521(z: &mut [u64; 9], x: &[u64; 9], y: &[u64; 9]) {
 
         Q!("    mov             " "rax, r8"),
         Q!("    and             " "rax, 0x1FF"),
-        Q!("    mov             " "rbx, r9"),
-        Q!("    shl             " "rbx, 55"),
-        Q!("    shr             " "r8, 9"),
-        Q!("    or              " "r8, rbx"),
-        Q!("    mov             " "rbx, r10"),
-        Q!("    shl             " "rbx, 55"),
-        Q!("    shr             " "r9, 9"),
-        Q!("    or              " "r9, rbx"),
-        Q!("    mov             " "rbx, r11"),
-        Q!("    shl             " "rbx, 55"),
-        Q!("    shr             " "r10, 9"),
-        Q!("    or              " "r10, rbx"),
-        Q!("    mov             " "rbx, r12"),
-        Q!("    shl             " "rbx, 55"),
-        Q!("    shr             " "r11, 9"),
-        Q!("    or              " "r11, rbx"),
-        Q!("    mov             " "rbx, r13"),
-        Q!("    shl             " "rbx, 55"),
-        Q!("    shr             " "r12, 9"),
-        Q!("    or              " "r12, rbx"),
-        Q!("    mov             " "rbx, r14"),
-        Q!("    shl             " "rbx, 55"),
-        Q!("    shr             " "r13, 9"),
-        Q!("    or              " "r13, rbx"),
-        Q!("    mov             " "rbx, r15"),
-        Q!("    shl             " "rbx, 55"),
-        Q!("    shr             " "r14, 9"),
-        Q!("    or              " "r14, rbx"),
-        Q!("    mov             " "rbx, rbp"),
-        Q!("    shl             " "rbx, 55"),
-        Q!("    shr             " "r15, 9"),
-        Q!("    or              " "r15, rbx"),
+        Q!("    shrd            " "r8, r9, 9"),
+        Q!("    shrd            " "r9, r10, 9"),
+        Q!("    shrd            " "r10, r11, 9"),
+        Q!("    shrd            " "r11, r12, 9"),
+        Q!("    shrd            " "r12, r13, 9"),
+        Q!("    shrd            " "r13, r14, 9"),
+        Q!("    shrd            " "r14, r15, 9"),
+        Q!("    shrd            " "r15, rbp, 9"),
         Q!("    shr             " "rbp, 9"),
         Q!("    add             " "rbp, rax"),
 
@@ -442,7 +416,6 @@ pub(crate) fn bignum_mul_p521(z: &mut [u64; 9], x: &[u64; 9], y: &[u64; 9]) {
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     if !(std::arch::is_x86_feature_detected!("adx") && std::arch::is_x86_feature_detected!("bmi2"))

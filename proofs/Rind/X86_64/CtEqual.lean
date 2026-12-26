@@ -1,50 +1,110 @@
 module
-public import Rind.X86_64.Funs
-import Rind.Ed25519
-import Rind.X86_64.Generated.CompareFixed
-import Rind.X86_64.Generated.CompareBytes
+public import Rind.X86_64.CtEqualBindings
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result
 
 /-!
-# The constant-time compares on x86_64
+# The constant-time compare on x86_64
 
-The generated contracts bind `ct_compare_16` and `ct_compare_bytes` to rind's
-Lean proofs of their inline assembly. The byte loop's trace depends only on
-the public addresses and length, and every load stays within its prefix. `admin/prove`
-copies the proofs from `bv_flag` onward for AArch64, which has its own bindings.
-Armv7 proves the same results over its own generated contracts.
+`low::generic::ct_equal` compares two slices through `ct_compare_16`, for
+16-byte ones, whose contract `CtEqualBindings.lean` holds, or
+`ct_compare_bytes`, proven here over its translation, whose only opaque step is
+`low::ct::opaque`'s barrier, the identity. `admin/prove` copies this file for
+AArch64 and the portable backend, each over its own `CtEqualBindings.lean`, and
+for Argon2's shared translation. Armv7 proves the same results over its own
+generated contracts.
 -/
 
 namespace rind.x86_64
 
-/-- The four words that the comparison reads encode the two blocks. -/
-@[step]
-theorem ct_compare_16_spec (a b : Std.Array U8 16#usize) :
-    low.x86_64.cpu.ct_compare_16 a b ⦃ r => (r.val = 0 ↔ a.val = b.val) ⦄ := by
-  apply WP.spec_mono (ct_compare_16_generated a b)
-  intro r hr
-  rw [hr]
-  constructor
-  · intro ⟨hlo, hhi⟩
-    have hlo' := leNat_inj _ _ (by simp) hlo
-    have hhi' := leNat_inj _ _ (by simp) hhi
-    calc a.val = a.val.take 8 ++ a.val.drop 8 := (List.take_append_drop _ _).symm
-      _ = b.val.take 8 ++ b.val.drop 8 := by rw [hlo', hhi']
-      _ = b.val := List.take_append_drop _ _
-  · intro h
-    simp [h]
+theorem val_eq_zero {ty : UScalarTy} (x : UScalar ty) : x.val = 0 ↔ x.bv = 0#_ := by
+  rw [UScalar.val, BitVec.toNat_eq, BitVec.toNat_zero]
 
-/-- Bit-vector equality of the two prefixes is equality of the Rust bytes. -/
+theorem or_eq_zero (x y : U8) : (x ||| y).val = 0 ↔ x.val = 0 ∧ y.val = 0 := by
+  rw [val_eq_zero, val_eq_zero, val_eq_zero, UScalar.bv_or]
+  exact BitVec.or_eq_zero_iff
+
+theorem xor_eq_zero (x y : U8) : (x ^^^ y).val = 0 ↔ x = y := by
+  rw [val_eq_zero, UScalar.bv_xor, U8.eq_equiv_bv_eq]
+  exact BitVec.xor_eq_zero_iff
+
+/-- `low::ct::opaque` returns the byte it hides. -/
+theorem opaque_u8 (x : U8) : low.ct.opaque U8.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
+  congr 1
+  apply UScalar.eq_of_val_eq
+  scalar_tac
+
+/-- Prefixes agree on one byte more exactly when they agree and so does that
+byte. -/
+theorem take_succ_eq_iff {x y : List U8} {i : Nat} (hx : i < x.length) (hy : i < y.length) :
+    x.take (i + 1) = y.take (i + 1) ↔ x.take i = y.take i ∧ x[i] = y[i] := by
+  rw [List.take_succ_eq_append_getElem hx, List.take_succ_eq_append_getElem hy]
+  constructor
+  · intro h
+    have := List.append_inj' h rfl
+    exact ⟨this.1, by simpa using this.2⟩
+  · rintro ⟨h1, h2⟩
+    rw [h1, h2]
+
+/-- Two slices' zipped iterators, both at `i`, give the bytes there while each
+slice has one. -/
+theorem zip_next_spec (a b : Slice U8) (i : Nat) (ha : i ≤ a.length) (hb : i ≤ b.length) :
+    core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next
+      (core.iter.traits.iterator.IteratorSliceIter U8) (core.iter.traits.iterator.IteratorSliceIter U8)
+      ⟨⟨a, i⟩, ⟨b, i⟩⟩ ⦃ o z =>
+        match o with
+        | none => i = min a.length b.length
+        | some p => z = ⟨⟨a, i + 1⟩, ⟨b, i + 1⟩⟩ ∧ i < a.length ∧ i < b.length ∧
+            a.val[i]? = some p.1 ∧ b.val[i]? = some p.2 ⦄ := by
+  unfold core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next
+  simp only [core.slice.iter.IteratorSliceIter.next, Slice.len_val]
+  by_cases ha' : i < a.length
+  · by_cases hb' : i < b.length
+    · simp [ha', hb']
+      exact ⟨rfl, rfl⟩
+    · simp only [Slice.length] at *
+      simp [ha', hb']
+      omega
+  · simp only [Slice.length] at *
+    simp [ha']
+    omega
+
+/-- `ct_compare_bytes` returns zero exactly when the bytes up to the shorter
+length are equal. -/
 @[step]
 theorem ct_compare_bytes_spec (a b : Slice U8) :
-    low.x86_64.cpu.ct_compare_bytes a b ⦃ r =>
+    low.generic.ct_equal.ct_compare_bytes a b ⦃ r =>
       (r.val = 0 ↔ a.val.take (min a.length b.length) = b.val.take (min a.length b.length)) ⦄ := by
-  apply WP.spec_mono (ct_compare_bytes_generated a b)
-  intro r hr
-  rw [hr]
-  exact (show Function.Injective (List.map (fun x : U8 => x.bv)) from
-    List.map_injective_iff.mpr fun x y h => (UScalar.eq_equiv_bv_eq x y).mpr h).eq_iff
+  unfold low.generic.ct_equal.ct_compare_bytes
+  simp only [core.slice.Slice.iter, core.iter.traits.iterator.Iterator.zip.trait_default,
+    core.iter.traits.iterator.Iterator.zip.default,
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
+  unfold low.generic.ct_equal.ct_compare_bytes_loop
+  apply loop.spec_decr_nat (fun x => a.length - x.1.fst.i)
+    (fun x => ∃ i, x.1 = ⟨⟨a, i⟩, ⟨b, i⟩⟩ ∧ i ≤ a.length ∧ i ≤ b.length ∧
+      (x.2.val = 0 ↔ a.val.take i = b.val.take i))
+  · rintro ⟨_, diff⟩ ⟨i, rfl, hia, hib, hd⟩
+    simp only at hd ⊢
+    unfold low.generic.ct_equal.ct_compare_bytes_loop.body
+    apply WP.spec_bind (zip_next_spec a b i hia hib)
+    rintro ⟨_ | ⟨x, y⟩, z⟩ h
+    · simp only [WP.uncurry'] at h
+      refine (WP.spec_ok _).mpr ?_
+      show diff.val = 0 ↔ _
+      rw [hd, ← h]
+    · simp only [WP.uncurry'] at h
+      obtain ⟨rfl, ha, hb, hx, hy⟩ := h
+      simp only [lift, bind_ok, opaque_u8]
+      refine (WP.spec_ok _).mpr ⟨⟨i + 1, rfl, ha, hb, ?_⟩, ?_⟩
+      · show (diff ||| (x ^^^ y)).val = 0 ↔ _
+        rw [or_eq_zero, xor_eq_zero, hd, take_succ_eq_iff ha hb]
+        rw [List.getElem?_eq_getElem ha, Option.some.injEq] at hx
+        rw [List.getElem?_eq_getElem hb, Option.some.injEq] at hy
+        rw [hx, hy]
+      · show a.length - (i + 1) < a.length - i
+        omega
+  · exact ⟨0, rfl, Nat.zero_le _, Nat.zero_le _, by simp⟩
 
 /-- The flag `low::ct::is_zero` folds a word to: its top bit, after an OR
 with its negation, is set exactly when the word is nonzero. -/
@@ -90,6 +150,7 @@ theorem is_zero_spec (x : U64) :
     rw [UScalar.val, BitVec.toNat_eq, BitVec.toNat_zero]
   rw [UScalar.val, h]
   by_cases h0 : x.bv = 0#64 <;> simp [h0, hx]
+
 /-- `ct_equal_word`'s fold of its difference word `d` returns 1 exactly when
 `d` is zero. -/
 theorem ct_equal_diff (d : Usize) (p : Prop) [Decidable p] (hd : d.val = 0 ↔ p) :
@@ -120,8 +181,8 @@ theorem ct_equal_word_spec (h : low.entry.Entry.assert_held = ok ()) (x y : Slic
       intro r hr
       rw [hr, ← hl, Nat.min_self, List.take_of_length_le (by simp [Slice.length]),
         List.take_of_length_le (by simp [Slice.length, hl])]
-    step with core.array.TryFromArrayCopySlice.try_from.step 16#usize core.marker.CopyU8 x as ⟨r⟩
-    step with core.array.TryFromArrayCopySlice.try_from.step 16#usize core.marker.CopyU8 y as ⟨r1⟩
+    step with rind.spec.try_from_shared_spec 16#usize x as ⟨r⟩
+    step with rind.spec.try_from_shared_spec 16#usize y as ⟨r1⟩
     split
     · rename_i a1 ha1
       split

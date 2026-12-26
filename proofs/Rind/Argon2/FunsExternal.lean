@@ -196,6 +196,15 @@ fn enter() -> Option<u32> {
         Self
     }
 
+        fn opaque_u32(mut v: u32) -> u32 {
+            // SAFETY: the assembly is empty, so it reads, writes, and
+            // clobbers nothing but returns `v` in the register it took it in.
+            unsafe {
+                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
+            }
+            v
+        }
+
         fn opaque_u64(mut v: u64) -> u64 {
             // SAFETY: as in `opaque_u32`.
             unsafe {
@@ -217,8 +226,9 @@ independent of every initial word. -/
 def low.generic.argon2.write_word (out : Argon2Block) (i : Usize) (word : U64) :
     Result Argon2Block := Array.update out i word
 
-/-- The allocator's decision is opaque even for lengths that fit. -/
-opaque reserveSucceeds : Nat → Nat → Bool
+/-- The allocator's decision is opaque even for lengths that fit. Its value,
+which no proof can see, lets `Rind.SpecTest.PortableCheck` run the model. -/
+opaque reserveSucceeds : Nat → Nat → Bool := fun _ _ => true
 
 /-- In release builds the debug-only entry checks are absent. CPU guards
 and the value barrier have no output effect in the functional model. -/
@@ -226,6 +236,7 @@ def low.entry.Entry.new_secret : Result low.entry.Entry := ok ()
 def low.entry.Entry.assert_held : Result Unit := ok ()
 def low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt := ok ()
 def low.ct.opaque_u64 (x : U64) : Result U64 := ok x
+def low.ct.opaque_u32 (x : U32) : Result U32 := ok x
 
 /-- The word-by-word xor `Argon2Out::Xor` writes. -/
 def low.argon2Xor (x y : Argon2Block) : Argon2Block :=
@@ -246,18 +257,16 @@ inductive Target where
   | aarch64
 
 /-- Each target instantiates the shared translation with its own dispatch,
-assembly comparisons, and store width. -/
+assembly comparison, and store width. -/
 class Backend (target : outParam Target) where
   new : Result low.Argon2Kernel
   compare16 : Std.Array U8 16#usize → Std.Array U8 16#usize → Result Usize
-  compareBytes : Slice U8 → Slice U8 → Result U8
   width : Width
 
 variable {target : Target} [b : Backend target]
 
 def low.Argon2Kernel.new := Backend.new
 def low.cpu.ct_compare_16 := Backend.compare16
-def low.cpu.ct_compare_bytes := Backend.compareBytes
 
 def low.generic.zeroise.zeroise (_ : low.generic.zeroise.Zeroable U8)
     (s : Slice U8) : Result (Slice U8) := do
@@ -265,8 +274,9 @@ def low.generic.zeroise.zeroise (_ : low.generic.zeroise.Zeroable U8)
   massert (s.length < 2 ^ 63)
   ok (Slice.from (wipe b.width s.length) (by rw [wipe_eq, List.length_replicate]; exact s.property))
 
-/-- Whether the allocator grants every reservation `Argon2Memory::new` asks for. -/
-opaque low.argon2Allocates : Usize → Usize → Bool
+/-- Whether the allocator grants every reservation `Argon2Memory::new` asks for.
+`PortableCheck` runs its value too. -/
+opaque low.argon2Allocates : Usize → Usize → Bool := fun _ _ => true
 
 /-- The contents of blocks never set, which nothing reads. -/
 opaque low.argon2Unset : Nat → Nat → Argon2Block

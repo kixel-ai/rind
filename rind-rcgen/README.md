@@ -1,10 +1,9 @@
 <h1 align="center">rind-rcgen</h1>
-<img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-rcgen)](https://crates.io/crates/rind-rcgen)
 [![Documentation](https://img.shields.io/docsrs/rind-rcgen)](https://docs.rs/rind-rcgen/)
 
-This crate provides rcgen's `KeyPair` for [rcgen](https://github.com/rustls/rcgen), backed by [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
+This crate provides rcgen's `KeyPair` for [rcgen](https://github.com/rustls/rcgen), backed by [rind](https://github.com/kixel-ai/rind/), fast cryptography with proofs in Lean.
 It generates and loads ECDSA P-256 and P-384, Ed25519, and RSA keys, as
 rcgen's `aws_lc_rs` backend does.
 
@@ -23,12 +22,12 @@ and leaves its key identifiers empty unless `key_identifier_method` is set.
 ```rust
 use rind_rcgen::KeyPair;
 
-let key = KeyPair::generate()?;
+let key = KeyPair::generate().unwrap();
 
-let mut params = rcgen::CertificateParams::new(["localhost".to_string()])?;
+let mut params = rcgen::CertificateParams::new(["localhost".to_string()]).unwrap();
 params.serial_number = Some(rcgen::SerialNumber::from(1));
 
-let cert = params.self_signed(&key)?;
+let cert = params.self_signed(&key).unwrap();
 let key = key.serialize_der();
 ```
 
@@ -46,8 +45,8 @@ it `PRIVATE KEY` all the same, as rcgen's does. Where it differs:
 - An ECDSA key whose curve is given by explicit parameters rather than its
   name fails to load, where AWS-LC loads it: rind reads only named curves.
 - No P-521 or ML-DSA keys: rcgen names their algorithms only with its
-  `aws_lc_rs` feature, which builds AWS-LC, so a P-521 key fails to load
-  with `CouldNotParseKeyPair`.
+  `aws_lc_rs` feature, which builds AWS-LC, so a P-521 or ML-DSA key fails
+  to load with `CouldNotParseKeyPair`.
 - `RsaKeySize` is this crate's, for the same reason, with rcgen's variants.
 - An unsupported algorithm returns `UnsupportedSignatureAlgorithm` where rcgen panics.
 - PEM whose base64 is malformed returns `PemError` with rind's description, not the `base64` crate's.

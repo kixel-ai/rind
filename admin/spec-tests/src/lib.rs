@@ -9,15 +9,17 @@
 //! Usage: `spec-tests <server> <vectors dir> <seed> <random cases per test> [full]`
 //!
 //! The `core` section, in the `models` group, compares the standard-library
-//! models of `proofs/Rind/Core.lean` and `Rind/CoreLittleEndian.lean` with a
-//! Rust oracle in `core_models`, which this crate builds with
+//! models of `proofs/Rind/Core.lean` with a Rust oracle in `core_models`,
+//! which this crate builds with
 //! `overflow-checks = true`, so a model's panic matches Rust's. It needs no
 //! Charon toolchain; `check-core-models` lists the models it skips, which
 //! have no behaviour to compare, as `NON_EXECUTABLE`.
 //!
 //! `admin/prove model-check` sets `SPEC_TESTS_GROUP=models` for the separate
-//! translated models, core models and SymCrypt specs. The HPKE-PQ section
-//! also uses `SPEC_TESTS_SERVER` for the schedule and AEAD.
+//! translated models, core models and SymCrypt specs, which `model-check`
+//! answers, and the hand models of Rust code, which the `portable-check` and
+//! `mcu-check` beside it do. The HPKE-PQ section also uses `SPEC_TESTS_SERVER` for the schedule
+//! and AEAD.
 //! With no group the driver runs all spec-server sections.
 //! The weekly spec matrix runs one group per runner. Each group
 //! checks that each of its specs ran on enough cases, and fails a section that
@@ -39,6 +41,7 @@
 
 mod cases;
 mod core_models;
+mod low;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -62,20 +65,62 @@ const MODELS: &[&str] = &[
     "xwing-encaps",
     "xwing-decaps",
     "gcm-kernels",
-    "aes-layout",
-    "nohw-cbc",
     "argon-block",
     "poly-words",
+    "der-model",
     "pshufb",
-    "vpshufb256",
     "vpshufb512",
-    "pclmulqdq",
-    "pmull",
+    "vpclmulqdq",
 ];
 
-/// Whether the binary driver needs the translated model executable.
-pub fn is_model(request: &str) -> bool {
-    MODELS.contains(&request) || core_models::names().any(|name| name == request)
+/// Requests served by the executable of the portable translation. Aeneas names
+/// some instances alike in every target's, so each links apart.
+const PORTABLE_MODELS: &[&str] = &[
+    "digest-model",
+    "hmac-model",
+    "hkdf-model",
+    "pbkdf2-model",
+    "hp-model",
+    "argon2-model",
+];
+
+/// Requests served by the executable of the microcontroller's translation.
+const MCU_MODELS: &[&str] = &["aead-model", "gcm-model", "xchacha-model", "rsa-model"];
+
+/// A compiled Lean executable that answers requests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Oracle {
+    /// `spec-server`.
+    Specs,
+    /// `model-check`.
+    Models,
+    /// `portable-check`.
+    Portable,
+    /// `mcu-check`.
+    Mcu,
+}
+
+/// The executable that answers `request`.
+pub fn oracle(request: &str) -> Oracle {
+    if MCU_MODELS.contains(&request) {
+        Oracle::Mcu
+    } else if PORTABLE_MODELS.contains(&request) {
+        Oracle::Portable
+    } else if MODELS.contains(&request) || core_models::names().any(|name| name == request) {
+        Oracle::Models
+    } else {
+        Oracle::Specs
+    }
+}
+
+/// The executables of the models, all built beside `models`, `model-check`'s path.
+pub fn model_paths(models: &Path) -> [(Oracle, PathBuf); 3] {
+    let beside = |name| models.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    [
+        (Oracle::Models, models.to_owned()),
+        (Oracle::Portable, beside("portable-check")),
+        (Oracle::Mcu, beside("mcu-check")),
+    ]
 }
 
 const SPECS: &[&str] = &[
@@ -132,12 +177,7 @@ const SPECS: &[&str] = &[
     "ed25519-verify",
     "ed25519-small-order",
     "ed25519-small-key",
-    "ed448-public",
-    "ed448-sign",
-    "ed448-verify",
-    "ed448-small-key",
     "x25519",
-    "x448",
     "rsa-pkcs1-verify",
     "rsa-pss-verify",
     "rsa-pkcs1-sign",
@@ -159,13 +199,15 @@ fn specs() -> impl Iterator<Item = &'static str> {
     SPECS
         .iter()
         .chain(MODELS)
+        .chain(PORTABLE_MODELS)
+        .chain(MCU_MODELS)
         .copied()
         .chain(core_models::names())
 }
 
 /// The job responsible for each request.
 fn group_of(spec: &str) -> &'static str {
-    if is_model(spec) {
+    if oracle(spec) != Oracle::Specs {
         "models"
     } else if spec.starts_with("slhdsa") {
         "slhdsa"
@@ -190,7 +232,6 @@ const NO_RANDOM: &[&str] = &[
     "poly1305-s2n",
     "ed25519-small-order",
     "ed25519-small-key",
-    "ed448-small-key",
     "mldsa-sign",
 ];
 
@@ -279,6 +320,28 @@ impl Server {
     }
 }
 
+/// The servers a section asks, each started by its first request.
+struct Servers {
+    paths: BTreeMap<Oracle, PathBuf>,
+    started: BTreeMap<Oracle, Server>,
+}
+
+impl Servers {
+    fn ask(&mut self, words: &[&str]) -> String {
+        let oracle = oracle(words[0]);
+        self.started
+            .entry(oracle)
+            .or_insert_with(|| {
+                let path = self
+                    .paths
+                    .get(&oracle)
+                    .unwrap_or_else(|| panic!("spec-tests: no {oracle:?} server for {}", words[0]));
+                Server::start(path).unwrap_or_else(|e| panic!("spec-tests: {e}"))
+            })
+            .ask(words)
+    }
+}
+
 /// Where a case comes from.
 #[derive(Clone, Copy)]
 enum From {
@@ -292,8 +355,8 @@ enum From {
 
 /// A section's state: its server, its random source, and what ran.
 struct Run<'a> {
-    server: Transport<'a>,
-    pub rng: Rng<'a>,
+    servers: &'a mut Servers,
+    pub rng: Rng,
     pub random: usize,
     pub full: bool,
     pub vectors: PathBuf,
@@ -307,22 +370,11 @@ struct Run<'a> {
     source: Option<String>,
 }
 
-enum Transport<'a> {
-    Lines(&'a mut Server, Option<&'a mut Server>),
-    Fuzz(&'a mut dyn FnMut(&[&str]) -> String),
-}
-
 impl Run<'_> {
     /// Names the source the vector cases asked from here on come from.
     pub fn source(&mut self, name: &str) {
         self.sources.entry(name.to_owned()).or_default();
         self.source = Some(name.to_owned());
-    }
-
-    /// Whether the fuzzer runs this section, which draws every input from
-    /// its bytes so that a crash reproduces from the saved input alone.
-    pub fn fuzzing(&self) -> bool {
-        matches!(self.server, Transport::Fuzz(_))
     }
 
     /// Asks the server `words` and checks its answer is `want`.
@@ -342,24 +394,18 @@ impl Run<'_> {
 
     /// The server's answer to `words`, counted, for a check of its own.
     pub fn ask(&mut self, from: From, words: &[&str]) -> String {
-        let server = match &mut self.server {
-            Transport::Fuzz(ask) => return ask(words),
-            Transport::Lines(_, Some(specs)) if !is_model(words[0]) => specs,
-            Transport::Lines(server, _) => server,
-        };
         self.counts.entry(words[0].to_owned()).or_default()[from as usize] += 1;
         if let (From::Vector, Some(source)) = (from, &self.source) {
             *self.sources.get_mut(source).unwrap() += 1;
         }
         let start = Instant::now();
-        let got = server.ask(words);
+        let got = self.servers.ask(words);
         *self.times.entry(words[0].to_owned()).or_default() += start.elapsed().as_secs_f64();
         got
     }
 
     /// Records a failed check of an answer `ask` returned.
     pub fn fail(&mut self, message: String) {
-        assert!(!matches!(self.server, Transport::Fuzz(_)), "{message}");
         self.failures.push(message);
     }
 
@@ -399,14 +445,10 @@ fn trim(words: &[&str]) -> String {
 }
 
 /// SplitMix64, for random inputs a seed reproduces.
-struct Rng<'a>(u64, &'a [u8]);
+struct Rng(u64);
 
-impl Rng<'_> {
+impl Rng {
     pub fn u64(&mut self) -> u64 {
-        if let Some((bytes, rest)) = self.1.split_first_chunk() {
-            self.1 = rest;
-            return u64::from_le_bytes(*bytes);
-        }
         self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
@@ -420,12 +462,7 @@ impl Rng<'_> {
     }
 
     pub fn bytes(&mut self, n: usize) -> Vec<u8> {
-        let (direct, rest) = self.1.split_at(n.min(self.1.len()));
-        self.1 = rest;
-        let mut bytes = Vec::with_capacity(n);
-        bytes.extend_from_slice(direct);
-        bytes.extend((direct.len()..n).map(|_| self.u64() as u8));
-        bytes
+        (0..n).map(|_| self.u64() as u8).collect()
     }
 
     /// An AES key of a random length.
@@ -566,9 +603,19 @@ pub fn run_cli() -> ExitCode {
     }
 
     let core_selected = sections.iter().any(|(name, ..)| *name == "core");
-    if core_selected {
-        core_models::install_panic_hook();
-    }
+    core_models::install_panic_hook();
+
+    // The models group takes `model-check`, and a spec-server beside it only
+    // for the section that composes both.
+    let paths = if sections.iter().all(|(_, g, _)| *g == "models") {
+        let specs = std::env::var_os("SPEC_TESTS_SERVER").map(PathBuf::from);
+        model_paths(&server)
+            .into_iter()
+            .chain(specs.map(|path| (Oracle::Specs, path)))
+            .collect()
+    } else {
+        BTreeMap::from([(Oracle::Specs, server)])
+    };
 
     // Each group's slowest sections first, so its longest starts at once.
     let queue = Mutex::new(sections.iter().enumerate());
@@ -591,29 +638,14 @@ pub fn run_cli() -> ExitCode {
                         for b in name.bytes() {
                             h = (h ^ b as u64).wrapping_mul(0x100000001b3);
                         }
-                        let mut process = match Server::start(&server) {
-                            Ok(process) => process,
-                            Err(e) => {
-                                let report = Report {
-                                    counts: BTreeMap::new(),
-                                    times: BTreeMap::new(),
-                                    failures: vec![format!("{name}: {e}")],
-                                    sources: BTreeMap::new(),
-                                    took: 0.0,
-                                };
-                                done.push((i, *name, report));
-                                continue;
-                            }
-                        };
                         let paired = *name == "hpke-pq";
-                        let mut specs = paired.then(|| {
-                            let path = std::env::var_os("SPEC_TESTS_SERVER")
-                                .expect("set SPEC_TESTS_SERVER for the HPKE-PQ section");
-                            Server::start(Path::new(&path)).unwrap()
-                        });
+                        let mut servers = Servers {
+                            paths: paths.clone(),
+                            started: BTreeMap::new(),
+                        };
                         let mut run = Run {
-                            server: Transport::Lines(&mut process, specs.as_mut()),
-                            rng: Rng(h, &[]),
+                            servers: &mut servers,
+                            rng: Rng(h),
                             random,
                             full,
                             vectors: vectors.clone(),
@@ -664,13 +696,10 @@ pub fn run_cli() -> ExitCode {
                             sources: run.sources,
                             took,
                         };
-                        report
-                            .failures
-                            .extend(process.finish().map(|e| format!("{name}: {e}")));
-                        if let Some(specs) = specs {
+                        for (_, server) in servers.started {
                             report
                                 .failures
-                                .extend(specs.finish().map(|e| format!("{name}: {e}")));
+                                .extend(server.finish().map(|e| format!("{name}: {e}")));
                         }
                         done.push((i, *name, report));
                     }
@@ -749,39 +778,6 @@ pub fn run_cli() -> ExitCode {
     } else {
         ExitCode::FAILURE
     }
-}
-
-pub use cases::FUZZ_OPERATIONS;
-
-/// Checks the operation selected by the first byte, drawing its inputs from
-/// the remaining bytes and padding short inputs with a reproducible stream.
-pub fn fuzz_case(input: &[u8], vectors: &Path, ask: &mut dyn FnMut(&[&str]) -> String) {
-    let Some((&selector, bytes)) = input.split_first() else {
-        return;
-    };
-    let mut run = Run {
-        server: Transport::Fuzz(ask),
-        rng: Rng(0, bytes),
-        random: 1,
-        full: false,
-        vectors: vectors.to_owned(),
-        counts: BTreeMap::new(),
-        times: BTreeMap::new(),
-        failures: Vec::new(),
-        sources: BTreeMap::new(),
-        source: None,
-    };
-    cases::fuzz_case(&mut run, selector);
-}
-
-/// Validates a reply before a shared comparison uses it.
-pub fn check_reply(spec: &str, answer: &str) {
-    assert!(valid_reply(spec, answer), "{spec} answered {answer:?}");
-}
-
-/// Keeps modeled core panics catchable under libFuzzer's panic hook.
-pub fn init_fuzz() {
-    core_models::install_panic_hook();
 }
 
 #[cfg(test)]

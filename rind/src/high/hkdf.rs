@@ -12,7 +12,7 @@ use crate::low::Entry;
 use crate::{Error, aead};
 
 /// An HKDF algorithm, chosen by one of this module's constants.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Algorithm(&'static hmac::Algorithm);
 
 impl Algorithm {
@@ -114,24 +114,68 @@ impl Prk {
     // `expand` names is shorter.
     fn expand_into(&self, info: &[&[u8]], out: &mut [u8]) {
         let _entry = Entry::new_secret();
-        let mut block: Option<Digest> = None;
-        for (counter, chunk) in (1..=255u8).zip(out.chunks_mut(self.0.algorithm().tag_len())) {
-            let mut ctx = self.0.start();
-            if let Some(block) = &block {
-                ctx.update(block.as_ref());
-            }
-            for part in info {
-                ctx.update(part);
-            }
-            ctx.update(&[counter]);
-            let tag = ctx.finish();
-            #[expect(
-                clippy::indexing_slicing,
-                reason = "chunks_mut(tag_len) yields chunks of at most tag_len = tag.as_ref().len() bytes"
-            )]
-            chunk.copy_from_slice(&tag.as_ref()[..chunk.len()]);
-            block = Some(tag);
+        let mut block = finish_block(&mut self.0.start(), info, 1);
+        self.write_blocks(info, out, 0, &mut block, 1);
+    }
+
+    /// Fills `out` from `offset` on with `block`, HKDF-Expand's block
+    /// `counter`, and those after it.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "offset <= out.len(), len fits both slices, and a block after this one is at most the 255th"
+    )]
+    fn write_blocks(
+        &self,
+        info: &[&[u8]],
+        out: &mut [u8],
+        offset: usize,
+        block: &mut Digest,
+        counter: u8,
+    ) {
+        let tag = (*block).as_ref();
+        let len = tag.len().min(out.len() - offset);
+        let next = offset + len;
+        out[offset..next].copy_from_slice(&tag[..len]);
+        if next < out.len() {
+            self.next_block(info, block, counter + 1);
+            self.write_blocks(info, out, next, block, counter + 1);
         }
+    }
+
+    /// Replaces `block`, the one before, with HKDF-Expand's block `counter`.
+    ///
+    /// Out of line, since `write_blocks` compiles to a loop only while no
+    /// buffer is in its frame.
+    #[inline(never)]
+    fn next_block(&self, info: &[&[u8]], block: &mut Digest, counter: u8) {
+        let mut ctx = self.0.start();
+        ctx.update((*block).as_ref());
+        *block = finish_block(&mut ctx, info, counter);
+    }
+}
+
+// `write_blocks` and `update_parts` recurse, since Aeneas translates no loop
+// with a slice of borrows in scope. Each calls itself last, so it compiles to
+// a loop.
+
+/// HKDF-Expand's block `counter`, from `ctx`, which holds the block before it.
+fn finish_block(ctx: &mut hmac::Streaming, info: &[&[u8]], counter: u8) -> Digest {
+    update_parts(ctx, info, 0);
+    ctx.update(&[counter]);
+    ctx.finish()
+}
+
+/// Gives `ctx` each of `parts` from `i` on.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < parts.len()"
+)]
+fn update_parts(ctx: &mut hmac::Streaming, parts: &[&[u8]], i: usize) {
+    if i < parts.len() {
+        ctx.update(parts[i]);
+        update_parts(ctx, parts, i + 1);
     }
 }
 
@@ -236,5 +280,4 @@ mod keys {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod test;

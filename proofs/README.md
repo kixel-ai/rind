@@ -8,24 +8,21 @@ the theorems are about that translation.
 
 `just prove`, which needs x86_64 Linux with
 AVX2 (aarch64 macOS and native x86_64 Windows run `admin/prove lean`, as
-[TESTING.md](../TESTING.md) describes), translates the Rust and checks
+[CONTRIBUTING.md](../CONTRIBUTING.md#windows) describes), translates the Rust and checks
 every proof against the translation, after the HOL Light proofs below and
 `admin/prove bytes`, which checks that each imported routine those proofs
 build on, from s2n-bignum, Vale, and aws-lc, is in rind's build the object
-code its own proof is about. For x86_64's `bignum_mul_p521`, `admin/prove lean`
-checks the HOL Light object and the built inline block against the two
-programs of [the equivalence proof](Rind/X86_64/MulP521.lean).
-The `prove` workflow checks the proofs on Sundays at 18:00 UTC. A push to main that changes
-their inputs checks the HOL Light proofs, and the Lean proofs only when it
-lands a release PR. Pushes reuse matching passes. On a miss, the
-self-hosted Lean job runs strict `admin/prove lean`, including fresh kernel
-replay and the compiled axiom audit. A failure alerts and blocks publication
-of the affected release. While editing a proof, `admin/prove lean
+code its own proof is about.
+The `prove` workflow checks every proof on Sundays at 18:00 UTC, and every night
+those that main has not passed on the same inputs. A push to main checks
+them only when it lands a release PR. Nights and pushes reuse matching passes. On a miss, the
+self-hosted Lean job replays each module that changed, or imports one that did,
+through a fresh kernel, and audits every module's axioms. A failure alerts and
+blocks publication of the affected release. A PR runs `just prove lean --changed`, which
+[CONTRIBUTING.md](../CONTRIBUTING.md#benchmark-proof-marks) describes. While editing a proof, `admin/prove lean
 Rind.X86_64.AesGcm` (any Lean modules) builds only those modules and what they
 import. It runs the translation and copy checks for the selected architectures.
 The special target `RindIsa.Rust` runs [all RindIsa ELF checks](docs/release-rust.md#release-rust).
-Use bare `admin/prove lean` for the full suite, including Rust quotation checks,
-fresh kernel replay, and a transitive audit of compiled axiom dependencies.
 The weekly `admin/prove external-kernels` checks Rind roots with nanoda,
 excluding the VG registration audits and their importers. Vendored modules
 and ArmPilot are never roots. Exports include dependencies of the selected roots.
@@ -49,7 +46,8 @@ a second cache in `~/.cache/lake` instead, unless `LAKE_CACHE_DIR` names the
 first. The cache outlives the worktrees: uninstalling the old toolchain
 after a bump with `elan toolchain uninstall` drops it, and `lake cache clean`
 in `proofs/` empties it at any time, since each checkout keeps its own links
-and its next build puts them back.
+and its next build puts them back. `admin/prove` likewise keeps the Git directories
+of the repositories Lake checks out in `~/.cache/rind/lake-packages`.
 
 ## What is proven
 
@@ -57,43 +55,31 @@ The x86_64 and aarch64 curve proofs use their own NIST or Curve25519
 translation. The `*Agreement` and `*AgreementKeyLoad` modules apply them
 through `Dispatch` and the shared Curves translation.
 
-Each file covers one topic or algorithm family, so that parallel changes to different proofs edit different files. Paths in backticks are relative to `proofs/`. The files were one page, in about the order below, so "above" and "below" in one may mean another.
+The Lean files say what each theorem proves and assumes, and
+[`benchmarks/verified.toml`](../benchmarks/verified.toml) lists the theorems behind
+each mark. [Panic freedom](docs/panic-freedom.md) lists the entry points proven never
+to panic.
 
-| Algorithm | File |
+| Directory | What it holds |
 |---|---|
-| X25519 and Ed25519 | [curve25519](docs/curve25519.md), and [BAIF's curve25519-dalek proofs](docs/curve25519-dalek.md) |
-| X448 and Ed448 | [curve448](docs/curve448.md) |
-| P-256, P-384 and P-521 ECDH and ECDSA, with their DER | [nist](docs/nist.md) |
-| RSA | [rsa](docs/rsa.md) |
-| ML-KEM | [mlkem](docs/mlkem.md) |
-| X-Wing | [xwing](docs/xwing.md) |
-| ML-DSA | [mldsa](docs/mldsa.md) |
-| SLH-DSA | [slhdsa](docs/slhdsa.md) |
-| HPKE | [hpke](docs/hpke.md) |
-| AES, header protection, CTR, CBC and key wrap | [aes](docs/aes.md) |
-| AES-GCM | [aes-gcm](docs/aes-gcm.md) |
-| ChaCha20 and ChaCha20-Poly1305 | [chacha20](docs/chacha20.md) |
-| SHA-1, SHA-2, MD5, HMAC, HKDF and PBKDF2 | [hashes](docs/hashes.md) |
-| SHA-3 and SHAKE | [sha3](docs/sha3.md) |
-| Argon2id | [argon2](docs/argon2.md) |
-| Panic freedom, of every API | [panic-freedom](docs/panic-freedom.md) |
-
-| Backend or method | File |
-|---|---|
-| The portable backend | [portable](docs/portable.md) |
-| 32-bit microcontrollers | [mcu](docs/mcu.md) |
-| Assembly proven in Lean | [assembly](docs/assembly.md), on [x86_64](docs/assembly-x86_64.md) and [AArch64](docs/assembly-aarch64.md) |
-| Assembly proven in HOL Light | [hol-light](docs/hol-light.md), on [x86_64](docs/hol-light-x86_64.md) and [armv7](docs/hol-light-armv7.md) |
-| The AArch64 Sail model | [aarch64-sail](docs/aarch64-sail.md) |
-| verified-garbage's models and specs | [vg](docs/vg.md) |
-| Release code and drop glue | [release-rust](docs/release-rust.md) |
+| `Rind/` | Specs, and proofs that every target shares |
+| `Rind/<Arch>/` | Proofs for `X86_64`, `Aarch64`, `Armv7`, `Portable` and `Mcu` (32-bit microcontrollers). `admin/prove` writes the translation, `{Types,Funs}.lean`, which git ignores, and copies some proofs from one target to another. `{Types,Funs}External.lean` model what Aeneas cannot translate |
+| `Rind/<Arch>/Generated/` | Axioms and bindings that tools write from [HOL Light](docs/hol-light.md#axioms-generated-from-hol-light) and [verified-garbage](docs/vg.md) theorems |
+| `Rind/Exec/`, `Rind/SpecTest/`, `spec/` | Specs that run, and [the tests](docs/spec-tests.md) that run them |
+| `Rind/Drop/`, `Rind/Rust/` | [Release code and drop glue](docs/release-rust.md) |
+| `verified-garbage/` | [verified-garbage's models and proofs](docs/vg.md), rind's extension of them in `RindIsa/`, their cosimulation in `Cosim/`, and [the Arm Sail refinement](docs/aarch64-sail.md) in `ArmPilot/` |
+| `hol-light/` | [Rind's HOL Light proofs](docs/hol-light.md) of assembly, by target |
+| `curve25519-dalek/` | [BAIF's curve25519-dalek proofs](docs/curve25519-dalek.md) |
+| `elliptic-curve/` | BAIF's elliptic-curve library, which the X25519, Ed25519 and NIST curve proofs use |
+| `Foundations/` | [Checks of the x86_64 instruction model](Foundations/Isa/README.md) against Kraken |
+| `ledger/` | The [axiom ledger](#axiom-ledger), which `admin/ledger` writes |
+| `upstream-statements/` | [Excerpts of the upstream theorems](upstream-statements/README.md) that axioms quote |
 
 ## What the proofs trust
 
 - [Trust base](docs/trust-base.md): everything a theorem here rests on.
 - [TCB & Axiom Ledger](docs/ledger.md): what checks each trusted item, `bv_decide`'s certificates included.
 - [Hand models](docs/hand-models.md) of the Rust Aeneas cannot translate, and why each stays.
-- [Generated axioms](docs/generated-axioms.md): how `admin/hol-axioms` restates HOL Light theorems.
 - [The spec tests](docs/spec-tests.md): how `admin/spec-tests` tests the specs.
 
 ### Axiom ledger
@@ -102,8 +88,7 @@ Each file covers one topic or algorithm family, so that parallel changes to diff
 
 - axioms and hand models for [x86_64](ledger/x86_64.md), [AArch64](ledger/aarch64.md), [armv7](ledger/armv7.md), [the portable backend](ledger/portable.md), [microcontrollers](ledger/mcu.md), and [code they share](ledger/shared.md);
 - [specs awaiting external grounding](ledger/specs.md);
+- [API policies](ledger/policies.md), with the source of each limit;
+- [hand models that compute on data](ledger/computing-hand-models.md), which block a ✓;
+- [what the maintainer signed](ledger/reviews.md);
 - [overrides of compiled code](ledger/compiled-code.md).
-
-## Files
-
-[Layout](docs/layout.md) says what each file and directory of `proofs/` holds.

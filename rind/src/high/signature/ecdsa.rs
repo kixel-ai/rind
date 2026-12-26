@@ -21,7 +21,7 @@ use crate::high::{sec1, spki};
 use crate::low::{self, zeroable};
 use crate::mid::{p256, p384, p521};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 enum CurveId {
     P256,
@@ -29,7 +29,7 @@ enum CurveId {
     P521,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 enum EcdsaEncoding {
     /// A DER `Ecdsa-Sig-Value`, as X.509 and TLS use.
@@ -39,7 +39,7 @@ enum EcdsaEncoding {
 }
 
 /// A curve, a hash, and a signature encoding.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Ecdsa {
     curve: CurveId,
     hash: HashId,
@@ -320,7 +320,14 @@ impl fmt::Debug for VerificationAlgorithm {
     }
 }
 
-#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
+impl PartialEq for VerificationAlgorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.ecdsa == other.ecdsa
+    }
+}
+
+impl Eq for VerificationAlgorithm {}
+
 const fn ecdsa_verification(
     curve: CurveId,
     hash: HashId,
@@ -404,9 +411,17 @@ impl PublicKey {
         let curve = Some(asn1::Any::ObjectId(curve_oid(
             self.algorithm.get().ecdsa.curve,
         )));
-        Spki::encode::<MAX_CURVE_SPKI_LEN>(|output| {
-            spki::encode(self.as_ref(), &asn1::oid::id_ecPublicKey, curve, output)
-        })
+        Spki::encoded(spki::encode(
+            self.as_ref(),
+            &asn1::oid::id_ecPublicKey,
+            curve,
+            &mut [0; MAX_CURVE_SPKI_LEN],
+        ))
+    }
+
+    /// The algorithm this key verifies with.
+    pub fn algorithm(&self) -> &'static VerificationAlgorithm {
+        self.algorithm.get()
     }
 
     /// Verifies `signature` over `message`, refusing a malformed signature.
@@ -495,7 +510,6 @@ impl Drop for Scalar {
 
 /// Signs as `verification` verifies: checked when a static is compiled,
 /// never at run time.
-#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 const fn ecdsa_signing(verification: &'static VerificationAlgorithm) -> SigningAlgorithm {
     let ecdsa = verification.ecdsa;
     SigningAlgorithm {
@@ -508,7 +522,7 @@ const fn ecdsa_signing(verification: &'static VerificationAlgorithm) -> SigningA
 pub struct SigningAlgorithm {
     verification: &'static VerificationAlgorithm,
     // The only path to the algorithm's code, as `VerificationAlgorithm`'s.
-    load: fn(&'static VerificationAlgorithm, EcdsaSource<'_>) -> Result<KeyPair, Error>,
+    load: fn(&'static Self, EcdsaSource<'_>) -> Result<KeyPair, Error>,
 }
 
 impl fmt::Debug for SigningAlgorithm {
@@ -518,6 +532,14 @@ impl fmt::Debug for SigningAlgorithm {
             .finish()
     }
 }
+
+impl PartialEq for SigningAlgorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.verification == other.verification
+    }
+}
+
+impl Eq for SigningAlgorithm {}
 
 /// Where a [`KeyPair`]'s private key comes from.
 enum EcdsaSource<'a> {
@@ -533,6 +555,7 @@ enum EcdsaSource<'a> {
 /// An ECDSA private key and its public key, bound to one signing algorithm.
 pub struct KeyPair {
     key: EcdsaKey,
+    algorithm: low::ZeroableRef<SigningAlgorithm>,
     public: PublicKey,
 }
 
@@ -578,12 +601,12 @@ macro_rules! on_ecdsa {
 impl KeyPair {
     /// Generates a key pair for `algorithm` from the system random source.
     pub fn generate(algorithm: &'static SigningAlgorithm) -> Result<Self, Error> {
-        (algorithm.load)(algorithm.verification, EcdsaSource::Generate)
+        (algorithm.load)(algorithm, EcdsaSource::Generate)
     }
 
     /// Loads a PKCS#8 v1 `ECPrivateKey` on `algorithm`'s curve.
     pub fn from_pkcs8(algorithm: &'static SigningAlgorithm, der: &[u8]) -> Result<Self, Error> {
-        (algorithm.load)(algorithm.verification, EcdsaSource::Pkcs8(der))
+        (algorithm.load)(algorithm, EcdsaSource::Pkcs8(der))
     }
 
     /// Loads a SEC1 (RFC 5915) `ECPrivateKey` on `algorithm`'s curve.
@@ -591,7 +614,7 @@ impl KeyPair {
     /// This refuses PKCS#8, which [`Self::from_pkcs8`] takes: a caller always
     /// knows which of the two it holds.
     pub fn from_sec1(algorithm: &'static SigningAlgorithm, der: &[u8]) -> Result<Self, Error> {
-        (algorithm.load)(algorithm.verification, EcdsaSource::Sec1(der))
+        (algorithm.load)(algorithm, EcdsaSource::Sec1(der))
     }
 
     /// Loads a fixed-length big-endian private scalar, refused unless
@@ -606,13 +629,13 @@ impl KeyPair {
         public_key: &[u8],
     ) -> Result<Self, Error> {
         let source = EcdsaSource::Scalar { scalar, public_key };
-        (algorithm.load)(algorithm.verification, source)
+        (algorithm.load)(algorithm, source)
     }
 
-    /// Loads a key pair for `verification`, whose curve, hash, and encoding are `C`,
+    /// Loads a key pair for `algorithm`, whose curve, hash, and encoding are `C`,
     /// `H`, and `E`, and derives its public key.
     fn load<C: EcdsaCurve, H: SignatureHash, E: Encoding>(
-        verification: &'static VerificationAlgorithm,
+        algorithm: &'static SigningAlgorithm,
         source: EcdsaSource<'_>,
     ) -> Result<Self, Error> {
         let signing = match source {
@@ -628,7 +651,7 @@ impl KeyPair {
         let point = signing.public_key_uncompressed();
         let public = PublicKey {
             key: C::key(EcdsaVerifier::parse::<H, E>(point.as_ref()).expect("its own point")),
-            algorithm: low::ZeroableRef::new(verification),
+            algorithm: low::ZeroableRef::new(algorithm.verification),
             point,
         };
         let ops = const {
@@ -644,8 +667,14 @@ impl KeyPair {
                 signing,
                 ops: low::ZeroableRef::new(ops),
             }),
+            algorithm: low::ZeroableRef::new(algorithm),
             public,
         })
+    }
+
+    /// The algorithm this key pair signs with.
+    pub fn algorithm(&self) -> &'static SigningAlgorithm {
+        self.algorithm.get()
     }
 
     /// Returns the public key, which verifies what this key pair signs.
@@ -654,15 +683,18 @@ impl KeyPair {
     }
 
     /// Signs `message` with a fresh nonce.
+    ///
+    /// The nonce is RFC 6979's, with 16 random bytes mixed in, so signing one
+    /// message twice gives two signatures, and signing fails if the random
+    /// source does.
     pub fn sign(&self, message: &[u8]) -> Result<Signature, Error> {
-        Buffer::write(|output| {
-            on_ecdsa!(self, |pair| (pair.ops.get().sign)(
-                &pair.signing,
-                output,
-                message
-            ))
-        })
-        .map(Signature)
+        let mut output = [0; SIGNATURE_MAX_LEN];
+        let signature = on_ecdsa!(self, |pair| (pair.ops.get().sign)(
+            &pair.signing,
+            &mut output,
+            message
+        ))?;
+        Ok(Signature(Buffer::from_slice(signature)))
     }
 
     /// Signs the message `digest` hashes, with a fresh nonce.
@@ -670,24 +702,22 @@ impl KeyPair {
     /// Returns [`Error::Unsupported`] if the digest's hash differs from the key's.
     pub fn sign_digest(&self, digest: &Digest) -> Result<Signature, Error> {
         let digest = self.public.check_digest(digest)?;
-        Buffer::write(|output| {
-            on_ecdsa!(self, |pair| (pair.ops.get().sign_digest)(
-                &pair.signing,
-                output,
-                digest
-            ))
-        })
-        .map(Signature)
+        let mut output = [0; SIGNATURE_MAX_LEN];
+        let signature = on_ecdsa!(self, |pair| (pair.ops.get().sign_digest)(
+            &pair.signing,
+            &mut output,
+            digest
+        ))?;
+        Ok(Signature(Buffer::from_slice(signature)))
     }
 
     /// Encodes the private key as PKCS#8.
     pub fn to_pkcs8(&self) -> Pkcs8 {
-        Pkcs8::encode::<MAX_CURVE_PKCS8_LEN>(|output| {
-            on_ecdsa!(self, |pair| (pair.ops.get().to_pkcs8)(
-                &pair.signing,
-                output
-            ))
-        })
+        let mut output = [0; MAX_CURVE_PKCS8_LEN];
+        Pkcs8::encoded(on_ecdsa!(self, |pair| (pair.ops.get().to_pkcs8)(
+            &pair.signing,
+            &mut output
+        )))
     }
 
     /// Encodes the private key as a big-endian scalar exactly the curve's
@@ -696,12 +726,15 @@ impl KeyPair {
     /// This is what [`Self::from_scalar_and_public_key`] loads; prefer
     /// [`Self::to_pkcs8`] for stored keys.
     pub fn to_scalar(&self) -> Scalar {
-        Scalar(Buffer::encode(|output| {
-            on_ecdsa!(self, |pair| (pair.ops.get().to_scalar)(
-                &pair.signing,
-                output
-            ))
-        }))
+        let _entry = low::Entry::new_secret();
+        let mut output = [0; MAX_SCALAR_LEN];
+        Scalar(Buffer::encoded(on_ecdsa!(self, |pair| (pair
+            .ops
+            .get()
+            .to_scalar)(
+            &pair.signing,
+            &mut output
+        ))))
     }
 
     /// Encodes the private key as a SEC1 (RFC 5915) `ECPrivateKey` naming
@@ -711,17 +744,19 @@ impl KeyPair {
     /// same `ECPrivateKey` without its curve, which PKCS#8 names instead.
     pub fn to_sec1(&self) -> Sec1 {
         let _entry = low::Entry::new_secret();
-        // A copy inside the call, so unwiped, unlike `to_scalar`'s.
-        let scalar = Buffer::<MAX_SCALAR_LEN>::encode(|output| {
-            on_ecdsa!(self, |pair| (pair.ops.get().to_scalar)(
-                &pair.signing,
-                output
-            ))
-        });
+        let mut output = [0; MAX_SCALAR_LEN];
+        let scalar = on_ecdsa!(self, |pair| (pair.ops.get().to_scalar)(
+            &pair.signing,
+            &mut output
+        ))
+        .expect("sized for the largest key");
         let curve = curve_oid(self.public.algorithm.get().ecdsa.curve);
-        Sec1(Buffer::encode(|output| {
-            sec1::encode(scalar.as_ref(), self.public.as_ref(), Some(curve), output)
-        }))
+        Sec1(Buffer::encoded(sec1::encode(
+            scalar,
+            self.public.as_ref(),
+            Some(curve),
+            &mut [0; sec1::MAX_LEN],
+        )))
     }
 }
 
@@ -734,7 +769,8 @@ impl fmt::Debug for KeyPair {
     }
 }
 
-// SAFETY: every field is plain words or a `repr(u8)` enum with a variant at zero.
+// SAFETY: every field is plain words, a `ZeroableRef`, or a `repr(u8)` enum
+// with a variant at zero.
 zeroable!(unsafe impl Zeroable for KeyPair);
 
 impl Drop for KeyPair {

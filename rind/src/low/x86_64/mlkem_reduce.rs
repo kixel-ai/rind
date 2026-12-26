@@ -45,12 +45,12 @@ pub(crate) fn mlkem_reduce(a: &mut crate::low::generic::mlkem::MlkemPoly) {
 
         // Load 3329 (0x0D01) into all elements of ymm0:
         Q!("    mov             " "eax, 0x0D010D01"),
-        Q!("    vmovd           " "xmm0, eax"),
+        Q!("    movd            " "xmm0, eax"),
         Q!("    vpbroadcastd    " "ymm0, xmm0"),
 
         // Load 20159 (0x4EBF) into all elements of ymm1:
         Q!("    mov             " "eax, 0x4EBF4EBF"),
-        Q!("    vmovd           " "xmm1, eax"),
+        Q!("    movd            " "xmm1, eax"),
         Q!("    vpbroadcastd    " "ymm1, xmm1"),
 
         // We process 128 coefficients (8 ymm regs) at once.
@@ -249,7 +249,6 @@ pub(crate) fn mlkem_reduce(a: &mut crate::low::generic::mlkem::MlkemPoly) {
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     if !std::arch::is_x86_feature_detected!("avx2") {

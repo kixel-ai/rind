@@ -13,6 +13,8 @@
 //! The first KiB on the stack holds permuted rows, the second the
 //! feed-forward words. Only the public output mode selects a memory path.
 
+use core::mem::MaybeUninit;
+
 use super::cpu::HaveSha3;
 use crate::low::generic::argon2::{Argon2Block, Argon2Out};
 
@@ -36,18 +38,13 @@ impl Argon2Kernel {
     /// Writes G(`x`, `y`) to `out`.
     #[inline(always)]
     pub(in crate::low) fn compress(self, x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
-        let (dst, xor_dst) = match out {
-            Argon2Out::Set(dst) => (dst.as_mut_ptr().cast(), 0usize),
-            Argon2Out::Xor(dst) => (core::ptr::from_mut(dst).cast(), 1usize),
-        };
-        let x = x.0.as_ptr().cast();
-        let y = y.0.as_ptr().cast();
         // SAFETY: the token proves SHA3 and this backend requires NEON.
-        // Both fills read dst only in Xor mode and write every pair.
         unsafe {
-            match self {
-                Self::Sha3(_) => asm_call!(unsafe extern "C" sha3(dst, x, y, xor_dst)),
-                Self::Neon => asm_call!(unsafe extern "C" neon(dst, x, y, xor_dst)),
+            match (self, out) {
+                (Self::Sha3(_), Argon2Out::Set(out)) => sha3_set(x, y, out),
+                (Self::Sha3(_), Argon2Out::Xor(out)) => sha3_xor(x, y, out),
+                (Self::Neon, Argon2Out::Set(out)) => neon_set(x, y, out),
+                (Self::Neon, Argon2Out::Xor(out)) => neon_xor(x, y, out),
             }
         }
     }
@@ -80,12 +77,32 @@ fn prefetch_block(block: *const Argon2Block) {
 // lanes and saves x19–x28 for the parallel scalar line, skipping x18
 // because the platform may reserve it.
 macro_rules! kernel {
-    ($name:ident, $sha3:literal) => {
+    ($name:ident, $set:ident, $xor:ident, $sha3:literal) => {
+        /// Writes G(`x`, `y`) to `out`.
+        ///
+        /// # Safety
+        /// The CPU must have SHA3 if the kernel uses it.
+        unsafe fn $set(x: &Argon2Block, y: &Argon2Block, out: &mut MaybeUninit<Argon2Block>) {
+            // SAFETY: the caller checked the CPU. Each pointer names a whole
+            // block, and with 0 the routine writes `out` without reading it.
+            unsafe { asm_call!(unsafe extern "C" $name(out.as_mut_ptr(), x, y, 0)) }
+        }
+
+        /// XORs G(`x`, `y`) into `out`.
+        ///
+        /// # Safety
+        /// The CPU must have SHA3 if the kernel uses it.
+        unsafe fn $xor(x: &Argon2Block, y: &Argon2Block, out: &mut Argon2Block) {
+            // SAFETY: the caller checked the CPU, and each pointer names a
+            // whole block.
+            unsafe { asm_call!(unsafe extern "C" $name(out, x, y, 1)) }
+        }
+
         #[unsafe(naked)]
         unsafe extern "C" fn $name(
-            dst: *mut [u64; 128],
-            x: *const [u64; 128],
-            y: *const [u64; 128],
+            dst: *mut Argon2Block,
+            x: *const Argon2Block,
+            y: *const Argon2Block,
             xor_dst: usize,
         ) {
             core::arch::naked_asm!(
@@ -447,11 +464,10 @@ macro_rules! kernel {
     };
 }
 
-kernel!(neon, 0);
-kernel!(sha3, 1);
+kernel!(neon, neon_set, neon_xor, 0);
+kernel!(sha3, sha3_set, sha3_xor, 1);
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     #[cfg(all(rind_abi_check, rind_std))]

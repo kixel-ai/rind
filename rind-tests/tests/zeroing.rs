@@ -149,6 +149,8 @@ fn ecdsa() {
         ),
     ] {
         let key = KeyPair::from_pkcs8(algorithm, pkcs8).unwrap();
+        // The pair holds its algorithm, which its drop wipes too.
+        assert_eq!(key.algorithm(), algorithm);
         check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
         check_zeroed_on_drop(Box::pin(key.to_scalar()));
         check_zeroed_on_drop(Box::pin(key.to_sec1()));
@@ -169,18 +171,6 @@ fn ed25519() {
     let seed = ed25519.to_seed();
     check_zeroed_on_drop(Box::pin(KeyPair::from_seed(seed.as_ref()).unwrap()));
     check_zeroed_on_drop(Box::pin(ed25519));
-}
-
-#[test]
-fn ed448() {
-    use rind::ed448::KeyPair;
-    let ed448 = KeyPair::generate().unwrap();
-    check_heap_wiped(|| check_zeroed_on_drop(Box::pin(ed448.to_pkcs8())));
-    check_heap_wiped(|| check_zeroed_on_drop(Box::pin(ed448.to_pkcs8v1())));
-    check_zeroed_on_drop(Box::pin(ed448.to_seed()));
-    let seed = ed448.to_seed();
-    check_zeroed_on_drop(Box::pin(KeyPair::from_seed(seed.as_ref()).unwrap()));
-    check_zeroed_on_drop(Box::pin(ed448));
 }
 
 #[test]
@@ -248,11 +238,6 @@ fn key_pair() {
         include_bytes!("../../rind/src/high/ecdsa/secp384r1.pkcs8.der").to_vec(),
         include_bytes!("../../rind/src/high/ecdsa/secp521r1.pkcs8.der").to_vec(),
         include_bytes!("../../rind/src/high/asn1/testdata/ed25519-p8v2.bin").to_vec(),
-        rind::ed448::KeyPair::generate()
-            .unwrap()
-            .to_pkcs8()
-            .as_ref()
-            .to_vec(),
         include_bytes!("../../rind/src/high/rsa/rsa8192.pkcs8.der").to_vec(),
         ml_dsa::KeyPair::<MlDsa44>::generate()
             .unwrap()
@@ -281,7 +266,6 @@ fn key_pair() {
             let (at, len) = match &*key {
                 KeyPair::EcdsaP256(k) | KeyPair::EcdsaP384(k) | KeyPair::EcdsaP521(k) => span(k),
                 KeyPair::Ed25519(k) => span(k),
-                KeyPair::Ed448(k) => span(k),
                 KeyPair::Rsa(k) => {
                     k.public_key().as_ref();
                     boxed(k)
@@ -325,7 +309,7 @@ fn span<T>(value: &T) -> (usize, usize) {
 #[test]
 fn ecdh() {
     use rind::agreement::*;
-    for algorithm in [&X25519, &X448, &ECDH_P256, &ECDH_P384, &ECDH_P521] {
+    for algorithm in [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521] {
         let key = PrivateKey::generate(algorithm).unwrap();
         let peer = PrivateKey::generate(algorithm)
             .unwrap()
@@ -385,7 +369,6 @@ fn hpke() {
     use rind::hpke::*;
     for kem in [
         &DHKEM_X25519_HKDF_SHA256,
-        &DHKEM_X448_HKDF_SHA512,
         &DHKEM_P256_HKDF_SHA256,
         &DHKEM_P384_HKDF_SHA384,
         &DHKEM_P521_HKDF_SHA512,
@@ -490,6 +473,7 @@ fn aead() {
 
     for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
         let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
+        assert_eq!(key.algorithm(), algorithm);
         check_zeroed_on_drop(Box::pin(key.clone()));
         check_zeroed_on_drop(Box::pin(key));
         // A long message makes the state some CPUs keep for long messages,

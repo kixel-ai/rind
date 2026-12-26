@@ -265,7 +265,6 @@ pub(crate) fn mldsa_pointwise_acc_l5(
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     crate::low::abi::call!(

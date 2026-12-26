@@ -16,7 +16,7 @@ git_release_latest = true
 
 # Corrections to a release's notes live here, on `main`, never as commits on
 # the release PR's branch: release-plz closes and reopens a PR that carries a
-# commit of its own, so each merge to `main` would drop them. Everything below
+# commit of its own, so each refresh would drop them. Everything below
 # is generated input it reads on every run. An entry is dead once its release
 # ships (rewrites match commits already released, intros name a version), so
 # delete it then (CONTRIBUTING.md's Releases section).
@@ -31,8 +31,13 @@ commit_preprocessors = [
 body = '''
 
 ## [{{ version }}]{%- if release_link -%}({{ release_link }}){% endif %} - {{ timestamp | date(format="%Y-%m-%d") }}
-{% if package == "rind" and version == "0.5.0" %}
-x86_64 macOS builds are no longer tested. CI tests macOS on Apple silicon.
+{% if package == "rind" and version == "0.7.0" %}
+`argon2::Params::new` takes one `argon2::Config` with named fields, and `argon2::Secret::verify` refuses a stored value shorter than 16 bytes with `Error::WrongLength`. Re-derive such a value from the password at 16 bytes or more, or reset the password.
+
+| rind 0.6 | rind 0.7 |
+|---|---|
+| `argon2::Params::new(memory_kib, passes, lanes)` | `argon2::Params::new(argon2::Config { memory_kib, passes, lanes })` |
+| `argon2::Secret::verify` with a 4- to 15-byte stored value | `Err(Error::WrongLength)` |
 {% endif -%}
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group | upper_first }}

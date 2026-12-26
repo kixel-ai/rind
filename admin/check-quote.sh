@@ -20,7 +20,7 @@ items() {
 
 # shellcheck disable=SC2154 # admin/prove and admin/check-quote-test set modules and out.
 check_quote() {
-    [[ ${#modules[@]} -eq 0 ]] || return 0
+    [[ ${#modules[@]} -eq 0 || -n ${quote_scoped:-} ]] || return 0
     local path=$1 model=${1#*/}
     mkdir -p "$(dirname "$out/$model.rs")"
     shift

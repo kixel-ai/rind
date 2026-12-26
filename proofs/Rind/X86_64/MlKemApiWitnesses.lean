@@ -9,7 +9,7 @@ open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem
 namespace rind.x86_64.witness.kem
 open rind.x86_64.mlkem MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi
 
-/-! ML-KEM-512 exercises the two-way parameter set without a VG or eight-way probe.
+/-! ML-KEM-512 exercises the two-way parameter set without a VG probe.
 The stored hash is the FIPS 203 hash of the encoded public key. The decoded cache
 can be empty, as it is when the API receives an undecoded key. -/
 
@@ -18,11 +18,8 @@ open rind.witness.mlKem
 private abbrev ps : ParameterSet := .ML_KEM_512
 private abbrev X := Marker ps
 private theorem hP : IsSet ps (base ps) := base_set ps
-private theorem hkc : VgKeyPairChecks ps := fun h => by cases h
-private theorem hvc : VgEncapsChecks ps := fun h => by cases h
--- BEGIN x86_64
-private theorem h8x : Probes8x (k ps) := fun h => by cases h
--- END x86_64
+theorem hkc : VgKeyPairChecks .ML_KEM_512 := keyPairProbe_of_ne (by decide)
+theorem hvc : VgEncapsChecks .ML_KEM_512 := encapsProbe_of_ne (by decide)
 
 private abbrev ekBytes : EkBytes ps := Array.repeat 800#usize 0#u8
 private abbrev ctBytes : CtBytes ps := Array.repeat 768#usize 0#u8
@@ -59,9 +56,9 @@ private theorem keyHoldsOf (key : DecapKey ps X) {e : 𝔹 (384 * k ps + 32)}
   have hf := enc_flat_length ps key.dk_pke
   have hekl := ek_length ps key.ek_pke.bytes
   have hhl : key.ek_pke.h_ek.val.length = 32 := key.ek_pke.h_ek.property
-  have hE : dkEk ps d = e := by
+  have hE : slice d (384 * k ps) (384 * k ps + 32) = e := by
     rw [← he.bytes]
-    unfold dkEk d dkBytes
+    unfold d dkBytes
     rw [slice_toVec]
     apply toVec_congr
     simp [sub, hf, hekl]
@@ -71,7 +68,7 @@ private theorem keyHoldsOf (key : DecapKey ps X) {e : 𝔹 (384 * k ps + 32)}
     rw [slice_toVec]
     apply toVec_congr
     simp [sub, List.drop_append, hf, hekl, hhl]
-  have hk : EkHas ps key.ek_pke (dkEk ps d) := hE.symm ▸ he
+  have hk : EkHas ps key.ek_pke (slice d (384 * k ps) (384 * k ps + 32)) := hE.symm ▸ he
   exact ⟨⟨rfl, hk⟩, (decapsKeyCheck_iff ps d).2 (by rw [hH, hE]), hk⟩
 
 private theorem keyHolds : KeyHolds ps sk D := keyHoldsOf dk has rfl
@@ -80,11 +77,11 @@ private theorem keyHolds : KeyHolds ps sk D := keyHoldsOf dk has rfl
 zero, so all four matrix entries finish rejection sampling. -/
 theorem key512 : ∃ key : high.kem.Impl.DecapsulationKey (alg .ML_KEM_512),
     ∃ d, KeyHolds .ML_KEM_512 key d ∧ ∀ i : ℕ, i < 2 → ∀ j : ℕ, j < 2 →
-      Halts (Vector.append (Vector.append (slice (dkEk .ML_KEM_512 d) 768 32)
+      Halts (Vector.append (Vector.append (slice (slice d 768 800) 768 32)
         #v[(i : Byte)]) #v[(j : Byte)]).toList := by
   refine ⟨sk, D, keyHolds, ?_⟩
-  have he : dkEk ps D = E := keyHolds.public.bytes.symm
-  rw [he, show E = Vector.replicate _ 0 from zeros _ _ _, sliceZeros]
+  have he : slice D 768 800 = Vector.replicate 800 0 := keyHolds.public.bytes.symm.trans (zeros _ _ _)
+  rw [he, sliceZeros]
   intro i hi j hj
   exact zeroHalts i (by omega) j (by omega)
 
@@ -94,29 +91,26 @@ theorem simd (h : RunsSha3) : Simd := by
   tauto
 
 theorem fromSeed (h : Runs) (h3 : RunsSha3) : hypotheses_of% from_seed_fips :=
-  ⟨h, simd h3, h3, ps, h8x, hkc, hvc, seed.to_slice, trivial⟩
+  ⟨h, simd h3, h3, ps, hkc, hvc, seed.to_slice, trivial⟩
 
 theorem generate (h : Runs) (h3 : RunsSha3) (hf : getrandom.Returns 64#usize) :
     hypotheses_of% generate_fips := by
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  exact ⟨h, simd h3, h3, ps, h8x, hkc, hvc, r, out, getrandom.fill_length hr, hr, trivial⟩
+  exact ⟨h, simd h3, h3, ps, hkc, hvc, r, out, getrandom.fill_length hr, hr, trivial⟩
 
 theorem newKey (h : Runs) (h3 : RunsSha3) : hypotheses_of% new_fips :=
-  ⟨h, simd h3, h3, ps, h8x, hvc, ekBytes.to_slice, trivial⟩
+  ⟨h, simd h3, h3, ps, hvc, ekBytes.to_slice, trivial⟩
 
 theorem encapsulate (h : Runs) (h3 : RunsSha3) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% encapsulate_fips := by
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  exact ⟨h, simd h3, h3, ps, h8x, hvc, ⟨ek⟩, E, has, r, out, getrandom.fill_length hr, hr, trivial⟩
+  exact ⟨h, simd h3, h3, ps, hvc, ⟨ek⟩, E, has, r, out, getrandom.fill_length hr, hr, trivial⟩
 
 theorem message (h : Runs) (h3 : RunsSha3) : hypotheses_of% message_encapsulate_fips :=
-  ⟨h, simd h3, h3, ps, h8x, hvc, bytes32, ⟨ek⟩, E, has, trivial⟩
+  ⟨h, simd h3, h3, ps, hvc, bytes32, ⟨ek⟩, E, has, trivial⟩
 
 theorem decapsulate (h : Runs) (h3 : RunsSha3) : hypotheses_of% decapsulate_fips :=
   ⟨h, simd h3, h3, ps, sk, fun _ _ => hkc,
-    -- BEGIN x86_64
-    fun _ _ => h8x,
-    -- END x86_64
     D, keyHolds, ctBytes, trivial⟩
 
 theorem ciphertextNew : hypotheses_of% ciphertext_new_spec := ⟨ps, ctBytes.to_slice, trivial⟩
@@ -124,42 +118,42 @@ theorem ciphertextNew : hypotheses_of% ciphertext_new_spec := ⟨ps, ctBytes.to_
 theorem encode : hypotheses_of% MlKemDecapKey.encode_spec := ⟨ps, X, base ps, hP, dk, trivial⟩
 
 theorem undecoded (h3 : RunsSha3) : hypotheses_of% decaps_undecoded_fips :=
-  ⟨simd h3, h3, ps, h8x, X, base ps, hP, vg_key_pair_checks ps hkc, dk, ek, rfl, rfl, ctBytes, trivial⟩
+  ⟨simd h3, h3, ps, X, base ps, hP, vg_key_pair_checks ps hkc, dk, ek, rfl, rfl, ctBytes, trivial⟩
 
 -- BEGIN x86_64
 theorem decrypt (hs : Simd) : hypotheses_of% kpke_decrypt_fips :=
   ⟨hs, ps, X, base ps, hP, dk, ctBytes, trivial⟩
 
 theorem decoded (h : RunsSha3) : hypotheses_of% decoded_new_spec :=
-  ⟨simd h, h, ps, h8x, X, base ps, hP, ekBytes, trivial⟩
+  ⟨simd h, h, ps, X, base ps, hP, ekBytes, trivial⟩
 
 theorem parse (h : RunsSha3) : hypotheses_of% MlKemKem.parse_mitigated_fips :=
-  ⟨simd h, h, ps, h8x, hvc, X, base ps, hP, ekBytes, trivial⟩
+  ⟨simd h, h, ps, hvc, X, base ps, hP, ekBytes, trivial⟩
 
 private abbrev dkBytesZero : DkBytes ps := Array.repeat 1632#usize 0#u8
 
 theorem load (h : RunsSha3) : hypotheses_of% from_bytes_mitigated_fips :=
-  ⟨simd h, h, ps, h8x, X, base ps, hP, dkBytesZero, trivial⟩
+  ⟨simd h, h, ps, X, base ps, hP, dkBytesZero, trivial⟩
 
 theorem parseDk (h : RunsSha3) : hypotheses_of% MlKemDecapKey.parse_mitigated_fips :=
-  ⟨simd h, h, ps, h8x, X, base ps, hP, dkBytesZero, trivial⟩
+  ⟨simd h, h, ps, X, base ps, hP, dkBytesZero, trivial⟩
 
 theorem kpke (h : RunsSha3) : hypotheses_of% kpke_keygen_fips :=
-  ⟨simd h, h, ps, h8x, X, base ps, hP, bytes32, trivial⟩
+  ⟨simd h, h, ps, X, base ps, hP, bytes32, trivial⟩
 
 theorem keygen (h : RunsSha3) : hypotheses_of% keygen_mitigated_fips :=
-  ⟨simd h, h, ps, h8x, X, base ps, hP, vg_key_pair_checks ps hkc, seed, trivial⟩
+  ⟨simd h, h, ps, X, base ps, hP, vg_key_pair_checks ps hkc, seed, trivial⟩
 
 theorem encap (h : RunsSha3) : hypotheses_of% encaps_mitigated_fips :=
-  ⟨simd h, h, ps, h8x, hvc, X, base ps, hP, ek, E, has, bytes32, trivial⟩
+  ⟨simd h, h, ps, hvc, X, base ps, hP, ek, E, has, bytes32, trivial⟩
 
 theorem parsed (h : RunsSha3) : hypotheses_of% decaps_parsed_fips :=
-  ⟨simd h, h, ps, X, base ps, hP, dk, fun _ => vg_key_pair_checks ps hkc, fun _ => h8x,
+  ⟨simd h, h, ps, X, base ps, hP, dk, fun _ => vg_key_pair_checks ps hkc,
     D, keyHolds.check, keyHolds.key, ctBytes, trivial⟩
 
 private theorem decodedZero (h : RunsSha3) : ∃ d : Decoded ps X, EkDecoded ps d E := by
   apply WP.spec_exists
-  apply (decoded_new_spec (simd h) h ps h8x (base ps) hP ekBytes).1
+  apply (decoded_new_spec (simd h) h ps (base ps) hP ekBytes).1
   intro i hi j hj
   have hE : E = Vector.replicate _ 0 := zeros _ _ _
   change i < 2 at hi
@@ -174,7 +168,7 @@ theorem encrypt (h : RunsSha3) : hypotheses_of% MlKemEncrypt.kpke_encrypt_fips :
 
 theorem encapsRind (h : RunsSha3) : hypotheses_of% encaps_rind_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
-  exact ⟨simd h, h, ps, X, base ps, hP, ek, E, hashEq _, d, hd, bytes32, trivial⟩
+  exact ⟨simd h, h, ps, X, base ps, hP, ek.h_ek, E, hashEq _, d, hd, bytes32, trivial⟩
 
 theorem decapsRind (h : RunsSha3) : hypotheses_of% decaps_rind_fips := by
   obtain ⟨d, hd⟩ := decodedZero h

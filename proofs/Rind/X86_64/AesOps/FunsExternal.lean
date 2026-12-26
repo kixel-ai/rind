@@ -3,7 +3,8 @@ public import Rind.X86_64.Funs
 public import Rind.X86_64.AesOps.KeyBits
 public import Rind.X86_64.AesOps.Types
 public import Rind.X86_64.AesModesCpu
-public import Rind.X86_64.AesNohwModel
+public import Rind.X86_64.GhashModel
+public import Rind.X86_64.Simd
 public import Rind.X86_64.VpaesModel
 @[expose] public section
 open Aeneas Aeneas.Std Result

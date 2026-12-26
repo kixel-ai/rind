@@ -16,6 +16,7 @@ public import RindIsa.AArch64.Compare
 public import RindIsa.Drop
 public import RindIsa.AArch64.GhashNeon
 public import RindIsa.AArch64.GhashPmull
+public import RindIsa.AArch64.AesGcmShort
 public import RindIsa.AArch64.MixAdd
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
@@ -27,6 +28,7 @@ public import RindIsa.AArch64.Vpaes
 public import RindIsa.AArch64.Zero
 public import RindIsa.X86_64.Affine
 public import RindIsa.X86_64.AesCbcVaes
+public import RindIsa.X86_64.AesHwCbc
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.Argon2Avx512
@@ -35,16 +37,17 @@ public import RindIsa.X86_64.ChaCha20Poly1305
 public import RindIsa.X86_64.ChaCha20Ssse3
 public import RindIsa.X86_64.Compare
 public import RindIsa.X86_64.CopyRow
-public import RindIsa.X86_64.MulP521
 public import RindIsa.X86_64.MixAdd
 public import RindIsa.X86_64.MlDsa
 public import RindIsa.X86_64.MontNohw
 public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
+public import RindIsa.X86_64.GhashClmul
 public import RindIsa.X86_64.GhashSsse3
 public import RindIsa.X86_64.KeccakPermute
-public import RindIsa.X86_64.KeccakTranspose
+public import RindIsa.X86_64.KeccakLanes
+public import RindIsa.X86_64.Sha1
 public import RindIsa.X86_64.Sha256x8
 public import RindIsa.X86_64.Vpaes
 public import RindIsa.X86_64.MlKemCompress
@@ -93,12 +96,12 @@ def proven : List Proven :=
    { path := "rind::low::aarch64::aes::aes192_block_dec_asm", prog := AesBlock.prog true 12, statics := [] },
    { path := "rind::low::aarch64::aes::aes256_block_asm", prog := AesBlock.prog false 14, statics := [] },
    { path := "rind::low::aarch64::aes::aes256_block_dec_asm", prog := AesBlock.prog true 14, statics := [] },
-   { path := "rind::low::aarch64::aes::aes128_expand_asm", prog := AesBlock.schedule128, statics := [] },
-   { path := "rind::low::aarch64::aes::aes192_expand_asm", prog := AesBlock.schedule192, statics := [] },
-   { path := "rind::low::aarch64::aes::aes256_expand_asm", prog := AesBlock.schedule256, statics := [] },
-   { path := "rind::low::aarch64::aes::aes128_invert_asm", prog := AesBlock.invert 10, statics := [] },
-   { path := "rind::low::aarch64::aes::aes192_invert_asm", prog := AesBlock.invert 12, statics := [] },
-   { path := "rind::low::aarch64::aes::aes256_invert_asm", prog := AesBlock.invert 14, statics := [] },
+   { path := "rind::low::aarch64::aes::aes128_expand_asm", prog := AesBlock.schedule128 false, statics := [] },
+   { path := "rind::low::aarch64::aes::aes192_expand_asm", prog := AesBlock.schedule192 false, statics := [] },
+   { path := "rind::low::aarch64::aes::aes256_expand_asm", prog := AesBlock.schedule256 false, statics := [] },
+   { path := "rind::low::aarch64::aes::aes128_expand_inverse_asm", prog := AesBlock.schedule128 true, statics := [] },
+   { path := "rind::low::aarch64::aes::aes192_expand_inverse_asm", prog := AesBlock.schedule192 true, statics := [] },
+   { path := "rind::low::aarch64::aes::aes256_expand_inverse_asm", prog := AesBlock.schedule256 true, statics := [] },
    { path := "rind::low::aarch64::aes_ctr::aes128_ctr8_asm", prog := AesBlock.ctr8 10, statics := [] },
    { path := "rind::low::aarch64::aes_ctr::aes192_ctr8_asm", prog := AesBlock.ctr8 12, statics := [] },
    { path := "rind::low::aarch64::aes_ctr::aes256_ctr8_asm", prog := AesBlock.ctr8 14, statics := [] },
@@ -174,12 +177,17 @@ def proven : List Proven :=
      statics := [(ChaCha20Poly1305.constsName, "rind::low::aarch64::chacha20poly1305::CHACHA20_CONSTS",
        ChaCha20Poly1305.consts)] },
    { path := "rind::low::aarch64::aes_gcm::aesv8_gcm_8x_enc_192", prog := AesGcm8x192.encProg, statics := [] },
-   { path := "rind::low::aarch64::aes_gcm::aesv8_gcm_8x_dec_192", prog := AesGcm8x192.decProg, statics := [] }]
+   { path := "rind::low::aarch64::aes_gcm::aesv8_gcm_8x_dec_192", prog := AesGcm8x192.decProg, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm_short::aes128_gcm_short_seal", prog := AesGcmShort.prog false 10, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm_short::aes128_gcm_short_open", prog := AesGcmShort.prog true 10, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm_short::aes192_gcm_short_seal", prog := AesGcmShort.prog false 12, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm_short::aes192_gcm_short_open", prog := AesGcmShort.prog true 12, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm_short::aes256_gcm_short_seal", prog := AesGcmShort.prog false 14, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm_short::aes256_gcm_short_open", prog := AesGcmShort.prog true 14, statics := [] }]
 
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::aarch64::cpu::ct_compare_16", Compare.fixed),
-   ("rind::low::aarch64::cpu::ct_compare_bytes", Compare.bytes),
    ("rind::low::aarch64::bignum_eq::bignum_eq", BignumEq.prog),
    ("rind::low::aarch64::bignum_cmp_lt::bignum_cmp_lt", BignumCmpLt.prog),
    ("rind::low::aarch64::bignum_mux::bignum_mux_unchecked", BignumMux.prog),
@@ -353,6 +361,8 @@ def proven : List Proven :=
      statics := [] },
    { path := "rind::low::x86_64::rsaz::rsaz_1024_red2norm_avx2", prog := RsazRed2Norm.prog, ret := repRet,
      statics := [] },
+   { path := "rind::low::x86_64::sha1::sha1_block_data_order_nohw", prog := Sha1.prog, ret := repRet,
+     statics := [] },
    { path := "rind::low::x86_64::sha256::sha256_block_data_order_nohw", prog := Sha2.prog .scalar256,
      ret := repRet, statics := [(Sha2.k256Name, "rind::low::x86_64::sha256::K256", Sha2.table256)] },
    { path := "rind::low::x86_64::sha256::sha256_block_data_order_ssse3", prog := Sha2.prog .ssse3,
@@ -386,17 +396,6 @@ def pieces : List (VG.Prog isa) :=
 
 end ChaCha20Ssse3
 
-/-- Inline assembly blocks with a proven rewrite. The HOL Light object
-ends in a return, which the Rust wrapper supplies separately. -/
-structure Rewrite where
-  blockPath : String
-  original : VG.Prog isa
-  rewritten : VG.Prog isa
-
-def rewrites : List Rewrite :=
-  [{ blockPath := "rind::low::x86_64::bignum_mul_p521::bignum_mul_p521",
-     original := MulP521.original, rewritten := MulP521.rewritten }]
-
 /-- Table prefixes passed by address to inline blocks, without a relocation. -/
 structure InlineStatic where
   staticPath : String
@@ -411,9 +410,16 @@ def inlineStatics : List InlineStatic :=
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::x86_64::cpu::ct_compare_16", Compare.fixed),
-   ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
+   ("rind::low::x86_64::ghash::hash_blocks", GhashClmul.prog),
+   ("rind::low::x86_64::ghash::key_powers", GhashClmul.keyPowers),
    ("rind::low::x86_64::sha3_keccak4x_avx2::permute", KeccakPermute.prog),
-   ("rind::low::x86_64::sha3_keccak4x_avx2::transpose_and_store", KeccakTranspose.store),
+   ("rind::low::x86_64::sha3_keccak_lanes::permute4", KeccakLanes.permute4),
+   ("rind::low::x86_64::sha3_keccak_lanes::permute8", KeccakLanes.permute8),
+   ("rind::low::x86_64::sha3_keccak_lanes::absorb8", KeccakLanes.absorb8),
+   ("rind::low::x86_64::sha3_keccak_lanes::digests4", KeccakLanes.digests4),
+   ("rind::low::x86_64::sha3_keccak_lanes::digests8", KeccakLanes.digests8),
+   ("rind::low::x86_64::sha3_keccak_lanes::interleave", KeccakLanes.interleave),
+   ("rind::low::x86_64::sha3_keccak_lanes::deinterleave", KeccakLanes.deinterleave),
    ("rind::low::x86_64::sha256x8::compress", Sha256x8.prog),
    ("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
    ("rind::low::x86_64::mldsa_intt::mldsa_intt", MlDsa.intt),
@@ -437,7 +443,13 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::x86_64::p384_montjmixadd::p384_montjmixadd", MixAdd.block384 MixAdd.p384),
    ("rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt", MixAdd.block384 MixAdd.p384Alt),
    ("rind::low::x86_64::sha3_keccak_f1600::sha3_keccak_f1600", S2nKeccak.prog),
-   ("rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600", S2nKeccak4.prog)] ++
-  rewrites.map fun p => (p.blockPath, p.rewritten)
+   ("rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600", S2nKeccak4.prog)]
+
+/-- Parts of functions whose whole body does not yet lay out in `layout`,
+proven on their own: each function's Rust path, byte offset and program.
+`vg-cosim --rind` cosimulates their instructions, and `admin/prove`
+checks the encoded bytes at that offset in the release function. -/
+def provenParts : List (String × Nat × VG.Prog isa) :=
+  [("rind::low::x86_64::aes_cbc::aes_hw_cbc_encrypt", 0x30, AesHwCbc.encLoop)]
 
 end Rind.X86_64

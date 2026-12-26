@@ -90,7 +90,7 @@ theorem aes_gcm_seal_avx2_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok e
     simpa only [seqNat32ToSeqNat8LE_seqNat8ToSeqNat32LE raw (by omega)] using
       aes_gcm_encrypt_avx2 he alg _ hk _ vaes vale rfl hw ht nonce.bytes aad inout tag
         (fun j0 y0 hy h => vaes_cipher_of_bulk true vaes hk alg _ hw _ j0 y0 hy inout
-          (hbulk j0 h) (hg.ghashOf (small_toPoly _) ht))
+          (hbulk j0 h) (hg.hashes (small_toPoly _) ht))
 
 /-- Separate-tag opening on AVX2 from the naked decrypt update contract and
 Vale's prepared key for short opens. -/
@@ -109,7 +109,7 @@ theorem aes_gcm_open_separate_tag_avx2_of_bulk (he : ∃ e, low.entry.Entry.new_
     simpa only [seqNat32ToSeqNat8LE_seqNat8ToSeqNat32LE raw (by omega)] using
       aes_gcm_decrypt_avx2 he hheld alg _ hk _ vaes vale rfl hw hv ht nonce.bytes aad inout tag.bytes
         (fun j0 y0 hy h => vaes_cipher_of_bulk false vaes hk alg _ hw _ j0 y0 hy inout
-          (hbulk j0 h) (hg.ghashOf (small_toPoly _) ht)))
+          (hbulk j0 h) (hg.hashes (small_toPoly _) ht)))
 
 /-- Separate-tag sealing on the AVX-512 tier from the naked encrypt update contract. -/
 theorem aes_gcm_seal_avx512_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok e)
@@ -125,7 +125,7 @@ theorem aes_gcm_seal_avx512_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok
   aes_gcm_seal_of_encrypt ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad inout fun tag =>
     aes_gcm_encrypt_avx512 he hk alg raw hw hlen t ht htc hvgc nonce.bytes aad inout tag
       (fun j0 y0 hy h => vaes_cipher_of_bulk true t.vaes hk alg _ hw _ j0 y0 hy inout
-        (hbulk j0 h) (avx512_ghashOf _ (small_toPoly _) t ht htc))
+        (hbulk j0 h) (avx512_hashes (small_toPoly _) ht htc))
 
 /-- Separate-tag opening on the AVX-512 tier from the naked decrypt update contract. -/
 theorem aes_gcm_open_separate_tag_avx512_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok e)
@@ -142,7 +142,7 @@ theorem aes_gcm_open_separate_tag_avx512_of_bulk (he : ∃ e, low.entry.Entry.ne
   aes_gcm_open_of_decrypt ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad tag inout
     (aes_gcm_decrypt_avx512 he hheld hk alg raw hw hlen t ht htc hvgc nonce.bytes aad inout tag.bytes
       (fun j0 y0 hy h => vaes_cipher_of_bulk false t.vaes hk alg _ hw _ j0 y0 hy inout
-        (hbulk j0 h) (avx512_ghashOf _ (small_toPoly _) t ht htc)))
+        (hbulk j0 h) (avx512_hashes (small_toPoly _) ht htc)))
 
 /-- Separate-tag sealing on the AVX2 tier, whose VAES kernel's table is made
 from the hash key `h`. -/
@@ -205,7 +205,13 @@ theorem aes_gcm_open_separate_tag_avx512 (he : ∃ e, low.entry.Entry.new_secret
   aes_gcm_open_separate_tag_avx512_of_bulk he hheld hk alg raw hw hlen t (hh ▸ avx512Powers_of t h token hv) htc
     hvgc nonce aad tag inout fun j0 _ => hv ▸ avx512_bulk false h token hk alg _ hw hh j0 inout
 
-/-- info: 'rind.x86_64.aes_gcm_seal_avx2' depends on axioms: [propext, Classical.choice, Quot.sound, avx2_update_spec] -/
+/--
+info: 'rind.x86_64.aes_gcm_seal_avx2' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx2_update_spec,
+ sysv_x86_64_call.ghashclmul]
+-/
 #guard_msgs in
 #print axioms aes_gcm_seal_avx2
 
@@ -215,7 +221,8 @@ info: 'rind.x86_64.aes_gcm_seal_avx512' depends on axioms: [propext,
  Quot.sound,
  avx512_update_spec,
  vg_aes_gcm_prepare_vpclmul_avx512_ffi,
- vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi]
+ vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi,
+ sysv_x86_64_call.ghashclmul]
 -/
 #guard_msgs in
 #print axioms aes_gcm_seal_avx512
@@ -225,10 +232,10 @@ info: 'rind.x86_64.aes_gcm_open_separate_tag_avx512' depends on axioms: [propext
  Classical.choice,
  Quot.sound,
  avx512_update_spec,
- rind.x86_64.ct_compare_bytes_generated,
  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi,
  vg_aes_gcm_prepare_vpclmul_avx512_ffi,
- sysv_x86_64_call.compare]
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.ghashclmul]
 -/
 #guard_msgs in
 #print axioms aes_gcm_open_separate_tag_avx512

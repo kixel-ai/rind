@@ -175,7 +175,7 @@ theorem mlkemEncapsRind (h : RunsSha3) : hypotheses_of% encaps_rind_fips := by
     apply h_eq
     rw [MlKemCbd.toVec_toList]
     exact hash
-  exact ⟨trivial, h, ps, X, base ps, hP, ek, ekVec, hh, d, hd, bytes32, trivial⟩
+  exact ⟨trivial, h, ps, X, base ps, hP, ek.h_ek, ekVec, hh, d, hd, bytes32, trivial⟩
 
 theorem mlkemDecapsParsed (h : RunsSha3) : hypotheses_of% decaps_parsed_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
@@ -185,8 +185,8 @@ theorem mlkemDecapsParsed (h : RunsSha3) : hypotheses_of% decaps_parsed_fips := 
   have hf : (key.dk_pke.val.flatMap (·.val)).length = 1152 := enc_flat_length ps key.dk_pke
   have hekl : ek.bytes.val.length = 1184 := ek_length ps ek.bytes
   have hhl : ek.h_ek.val.length = 32 := ek.h_ek.property
-  have hE : dkEk ps D = toVec _ ek.bytes.val (ek_length ps ek.bytes) := by
-    unfold dkEk D dkBytes
+  have hE : slice D (384 * k ps) (384 * k ps + 32) = toVec _ ek.bytes.val (ek_length ps ek.bytes) := by
+    unfold D dkBytes
     rw [slice_toVec]
     apply toVec_congr
     simp [sub, hf, hekl]
@@ -195,7 +195,7 @@ theorem mlkemDecapsParsed (h : RunsSha3) : hypotheses_of% decaps_parsed_fips := 
     rw [slice_toVec]
     apply toVec_congr
     simp [sub, List.drop_append, hf, hekl, hhl]
-  have hh : toVec 32 ek.h_ek.val ek.h_ek.property = H (dkEk ps D) := by
+  have hh : toVec 32 ek.h_ek.val ek.h_ek.property = H (slice D (384 * k ps) (384 * k ps + 32)) := by
     apply h_eq
     rw [hE, MlKemCbd.toVec_toList, he]
     exact hash

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Dispatch every scheduled workflow on a release PR's branch, wait for the
-# runs, and record whether all passed as the `release-check` commit status on
-# the head they ran, so a release-plz update to the PR needs a new run.
+# Dispatch every suite nightly.yml and weekly.yml call, and any other scheduled
+# workflow, on a release PR's branch, wait for the runs, and record whether all
+# passed as the `release-check` commit status on the head they ran, so a
+# release-plz update to the PR needs a new run.
 #
 # Usage: sh/release-check.sh --check
 #        sh/release-check.sh [PR]
@@ -18,14 +19,16 @@ cd "$(git rev-parse --show-toplevel)"
 
 # Scheduled workflows the check leaves out, and why.
 declare -A skipped=(
-    # Its gate compares one scheduled night on main with the one before, and
+    # Its gate compares one scheduled run on main with the one before, and
     # skips a dispatched run, which only measures.
     [bench]="measures speed; its gate runs only on main's schedule"
     [nanoda]="weekly independent check; releases use Lean replay and the compiled axiom audit"
     [nix-cache]="publishes shell closures only from main"
+    [release-pr]="opens the release PR, only from main"
     # Scorecard publishes only from the default branch, and scores the
     # repository rather than the release.
     [scorecard]="scores main and the repository's settings, not the release"
+    [site-deploy]="deploys the site from main, the only branch its environment admits"
 )
 
 # The workflow files, by file name, at REV, or in the working tree when REV is
@@ -46,13 +49,17 @@ workflow() {
     fi
 }
 
-# The scheduled workflows the check dispatches, by file name, one per line.
+# The scheduled workflows the check dispatches, by file name, one per line. One
+# that calls others here, as nightly.yml does, stands for those.
 scheduled() {
-    local file
+    local file text called
     for file in $(workflow_files); do
-        [[ $(workflow "$file" | yq '.on | has("schedule")') == true ]] || continue
-        [[ -z "${skipped[${file%.*}]:-}" ]] || continue
-        echo "$file"
+        text=$(workflow "$file")
+        [[ $(yq '.on | has("schedule")' <<<"$text") == true ]] || continue
+        called=$(yq '.jobs[].uses | select(. == "./.github/workflows/*") | sub("^.*/", "")' <<<"$text")
+        echo "${called:-$file}"
+    done | sort -u | while IFS= read -r file; do
+        [[ -n "${skipped[${file%.*}]:-}" ]] || echo "$file"
     done
 }
 
@@ -138,7 +145,12 @@ record pending "Dispatched the scheduled workflows"
 
 declare -A runs=() links=()
 for workflow in $workflows; do
-    created=$(gh workflow run "$workflow" --ref "$branch" 2>&1) || {
+    # One that takes `all` refuses a dispatch off main without it.
+    args=()
+    if [[ $(workflow "$workflow" | yq '.on.workflow_dispatch.inputs | has("all")') == true ]]; then
+        args=(-f all=true)
+    fi
+    created=$(gh workflow run "$workflow" --ref "$branch" "${args[@]}" 2>&1) || {
         echo "error: dispatching $workflow failed: $created" >&2
         exit 1
     }

@@ -13,6 +13,8 @@ use str0m::media::{MediaKind, Mid};
 use str0m::net::{Protocol, Receive};
 use str0m::rtp::{RawPacket, RtpWrite, Ssrc};
 use str0m::{Candidate, Event, Input, Output, Rtc};
+use x509_cert::Certificate;
+use x509_cert::der::Decode;
 
 struct Peer {
     rtc: Rtc,
@@ -421,17 +423,18 @@ fn established_connection_reports_graceful_close() {
 fn certificate_serial_stays_positive_and_the_span_is_a_year() {
     let dtls = rind_str0m::default_provider().dtls_provider;
     let cert = dtls.generate_certificate().unwrap();
-    let (rest, cert) = x509_parser::parse_x509_certificate(&cert.certificate).unwrap();
-    assert!(rest.is_empty());
+    // Rejects trailing bytes.
+    let cert = Certificate::from_der(&cert.certificate).unwrap();
+    let cert = cert.tbs_certificate();
     // The INTEGER's content octets: a set top bit is negative, and all zeros is
     // zero, neither of which RFC 5280 allows.
-    let serial = cert.tbs_certificate.raw_serial();
+    let serial = cert.serial_number().as_bytes();
     assert!(!serial.is_empty() && serial.len() <= 20, "{serial:?}");
     assert_eq!(serial[0] & 0x80, 0, "{serial:?}");
     assert!(serial.iter().any(|&byte| byte != 0), "{serial:?}");
     let validity = cert.validity();
     assert_eq!(
-        validity.not_after.to_datetime() - validity.not_before.to_datetime(),
-        time::Duration::days(365),
+        validity.not_after.to_unix_duration() - validity.not_before.to_unix_duration(),
+        Duration::from_secs(365 * 24 * 60 * 60),
     );
 }

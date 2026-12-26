@@ -36,12 +36,14 @@ python3 sh/test_affected.py
 
 # The merge queue runs this under its own CHECK_QUEUE and CHECK_MODULES, which
 # each case below sets for itself.
-unset CHECK_QUEUE CHECK_MODULES
+unset CHECK_QUEUE CHECK_MODULES GITHUB_ACTIONS
+# Quest reads these before it looks for the PR that names a base.
+unset QUEST_LAND_BASE GITHUB_BASE_REF
 
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
-cp sh/{ci,changed,dispatch,doctest-env}.sh sh/affected.py "$fixture/sh/"
+cp sh/{ci,dispatch,doctest-env}.sh sh/affected.py "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"
@@ -81,16 +83,20 @@ parent=$(git rev-parse HEAD)
 commit 'Child change'
 cat >bin/gh <<'EOF'
 #!/usr/bin/env bash
-printf 'parent\n'
+printf '[{"baseRefName":"parent","isCrossRepository":false}]\n'
 EOF
 cat >bin/timeout <<'EOF'
 #!/usr/bin/env bash
 shift
 exec "$@"
 EOF
-# A quest that records each call and answers a query with $PICKED.
+# A quest that records each call and answers a query with $PICKED, but leaves
+# `changed` to the real one, unrecorded.
+REAL_QUEST=$(command -v quest)
+export REAL_QUEST
 cat >bin/quest <<'EOF'
 #!/usr/bin/env bash
+[[ "${1:-}" != changed ]] || exec "$REAL_QUEST" "$@"
 printf '%s\n' "$*" >>quest.calls
 [[ " $* " != *" --query "* ]] || printf '%s\n' "$PICKED"
 EOF
@@ -131,6 +137,17 @@ test $q --only rs"
 PICKED='{"include":[{"task":"wasm-fixture","tier":"pr"},{"task":"rs-extended","tier":"nightly"}]}' CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test $q --query
 test $q --only wasm-fixture"
+# On the queue's runner it empties Quest's disk cache instead, so that Quest
+# uploads the passes, and only when it runs the tasks.
+mkdir -p cache/quest/{tasks,dev-shell-env,dev-shell-drv,gate}
+GITHUB_ACTIONS=true XDG_CACHE_HOME=$PWD/cache CHECK_QUEUE=1 bash sh/ci.sh "$parent" --query >/dev/null 2>&1
+[[ -d cache/quest/tasks ]]
+rm quest.calls
+GITHUB_ACTIONS=true XDG_CACHE_HOME=$PWD/cache CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
+expect "test ${q% --no-local-cache} --query
+test ${q% --no-local-cache} --only rs"
+[[ "$(ls cache/quest)" == gate ]]
+rm -r cache
 # The queue's CHECK_MODULES keeps only the affected tasks it names, and runs
 # nothing when it names none of them.
 PICKED='{"include":[{"task":"wasm-fixture","tier":"pr"},{"task":"format","tier":"pr"},{"task":"rs","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES='rs wasm-fixture' bash sh/ci.sh "$parent" >/dev/null 2>&1
@@ -163,6 +180,38 @@ out=$(CHECK_MODULES=rs ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task nostep 2>
     printf 'expected a missing step, got:\n%s\n' "$out" >&2
     exit 1
 }
+
+# The ledger's ratchet compares with the diff's base, or with the one
+# quest changed finds where a run over every task has none.
+echo 'import sys; print("ledger", *sys.argv[1:])' >admin/ledger
+for run in "task ledger-ratchet" "check --all"; do
+    for base in "" "$(git rev-parse HEAD)"; do
+        [[ "$run" == task* || -z "$base" ]] || continue
+        # shellcheck disable=SC2086 # An action and its argument.
+        out=$(QUEST_BASE=$base CHECK_MODULES=ledger-ratchet ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh $run 2>&1)
+        [[ "$out" == *"ledger ratchet ${base:-$parent}"* ]] || {
+            printf 'expected a ratchet against %s, got:\n%s\n' "${base:-$parent}" "$out" >&2
+            exit 1
+        }
+    done
+done
+
+# On a fresh checkout, let mbx link target before either proof build can
+# create a plain directory there.
+cat >bin/cargo <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == 'check -p rind --bins --locked' ]] && ln -s "$PWD/build" target
+EOF
+cat >sh/subshell.sh <<'EOF'
+#!/usr/bin/env bash
+[[ -L target && "$*" == 'ct-vartime -- admin/prove drop-listings --check' ]] && touch proof-ran
+EOF
+chmod +x bin/cargo sh/subshell.sh
+mkdir build
+for task in drop-listings drop-listings-full; do
+    (unset CARGO_TARGET_DIR && ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task "$task")
+    rm proof-ran target
+done
 
 # A misspelled internal role must fail even when a published crate matches.
 cat >bin/cargo <<'EOF'

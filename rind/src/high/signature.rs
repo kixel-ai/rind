@@ -15,7 +15,6 @@ use crate::low::{self, zeroable};
 pub(crate) mod any;
 pub(crate) mod ecdsa;
 pub(crate) mod ed25519;
-pub(crate) mod ed448;
 #[cfg(feature = "ml-dsa")]
 pub(crate) mod ml_dsa;
 pub(crate) mod rsa;
@@ -23,14 +22,13 @@ pub(crate) mod rsa;
 pub(crate) mod slh_dsa;
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests;
 
 /// The hash a signature algorithm applies to the message.
 ///
 /// No variant is SHA-1, so SHA-1 never reaches signing or ECDSA: only
 /// [`rsa::VerificationAlgorithm`]'s PKCS#1 v1.5 with SHA-1 takes it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 enum HashId {
     Sha256,
@@ -103,23 +101,11 @@ impl<const N: usize> Buffer<N> {
         buffer
     }
 
-    /// Runs `write`, which writes to the start of its argument and returns
-    /// the written span.
-    pub(super) fn write(
-        write: impl FnOnce(&mut [u8]) -> Result<&[u8], Error>,
-    ) -> Result<Self, Error> {
-        let mut buffer = Self::new();
-        buffer.len = write(&mut buffer.bytes)?.len();
-        Ok(buffer)
-    }
-
-    /// Runs `encode` as [`Self::write`] does, for an encoder `N` is sized
-    /// for.
-    ///
-    /// Every `N` holds the encoding of the largest key a loader accepts, so
-    /// an encoder that runs out of room is a bug in rind, not bad input.
-    pub(super) fn encode(encode: impl FnOnce(&mut [u8]) -> Result<&[u8], Error>) -> Self {
-        Self::write(encode).expect("sized for the largest key")
+    /// Copies what an encoder wrote to an output sized for the largest key a
+    /// loader accepts, so one that ran out of room is a bug in rind, not bad
+    /// input.
+    pub(super) fn encoded(encoding: Result<&[u8], Error>) -> Self {
+        Self::from_slice(encoding.expect("sized for the largest key"))
     }
 }
 
@@ -139,7 +125,7 @@ impl<const N: usize> Default for Buffer<N> {
 }
 
 /// The longest PKCS#8 private key on a curve: a P-521 key with its public
-/// key, longer than X448's, X25519's, Ed448's, and Ed25519's.
+/// key, longer than X25519's and Ed25519's.
 pub(super) const MAX_CURVE_PKCS8_LEN: usize = sec1::MAX_LEN + 32;
 
 /// The longest `SubjectPublicKeyInfo` of a curve's key: an uncompressed
@@ -153,12 +139,9 @@ pub struct Pkcs8(
 );
 
 impl Pkcs8 {
-    /// Runs `encode` as [`Buffer::encode`] does, into `N` bytes on the
-    /// stack, and keeps the written span.
-    pub(super) fn encode<const N: usize>(
-        encode: impl FnOnce(&mut [u8]) -> Result<&[u8], Error>,
-    ) -> Self {
-        Self(Some(Buffer::<N>::encode(encode).as_ref().into()))
+    /// Copies an encoding as [`Buffer::encoded`] does.
+    pub(super) fn encoded(encoding: Result<&[u8], Error>) -> Self {
+        Self(Some(encoding.expect("sized for the largest key").into()))
     }
 }
 
@@ -191,12 +174,9 @@ zeroable!(unsafe impl Zeroable for Pkcs8);
 pub struct Spki(Box<[u8]>);
 
 impl Spki {
-    /// Runs `encode` as [`Buffer::encode`] does, into `N` bytes on the
-    /// stack, and keeps the written span.
-    pub(super) fn encode<const N: usize>(
-        encode: impl FnOnce(&mut [u8]) -> Result<&[u8], Error>,
-    ) -> Self {
-        Self(Buffer::<N>::encode(encode).as_ref().into())
+    /// Copies an encoding as [`Buffer::encoded`] does.
+    pub(super) fn encoded(encoding: Result<&[u8], Error>) -> Self {
+        Self(encoding.expect("sized for the largest key").into())
     }
 }
 

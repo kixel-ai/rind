@@ -59,7 +59,7 @@ absence of failure and negation are not inputs to the program. -/
 partial def contractBinders (type : Expr) : MetaM Expr := do
   if type.isForall || type.isLet then return type
   if let some n := type.getAppFn.constName? then
-    if [`Aeneas.Std.WP.spec, `Aeneas.Std.WP.dspec, `rind.PanicFree, ``Not, ``Ne].contains n then
+    if [`Aeneas.Std.WP.spec, `Aeneas.Std.WP.dspec, `rind.PanicFree, `rind.Yields, ``Not, ``Ne].contains n then
       return type
   if let some body ← unfoldDefinition? type then
     return ← contractBinders body.headBeta
@@ -101,48 +101,37 @@ partial def resultFields (e : Expr) : MetaM (Array Expr) := do
 each to one concrete implementation, so an arbitrary predicate on the
 dispatch (or an equation to a different function) cannot serve as a fact. -/
 private def dispatchModels : List (Name × Name) := [
-  (`rind.x86_64.low.x86_64.sha1_mux.sha1_compress_blocks, `rind.x86_64.witness.sha1Model),
-  (`rind.x86_64.low.x86_64.sha1.sha1_compress_padded_shaext, `rind.x86_64.witness.sha1PaddedModel),
-  (`rind.aarch64.low.aarch64.sha1.sha1_compress_blocks, `rind.aarch64.witness.sha1Model),
-  (`rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_compress,
-    `rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_compress),
-  (`rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_keypair,
-    `rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_keypair),
-  (`rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_verify_vartime,
-    `rind.x86_64.curve448.low.generic.curve448.ed448_verify_vartime)]
+  (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_shaext, `rind.x86_64.witness.sha1Model),
+  (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_avx2, `rind.x86_64.witness.sha1Model),
+  (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_avx, `rind.x86_64.witness.sha1Model),
+  (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_ssse3, `rind.x86_64.witness.sha1Model),
+  (`rind.x86_64.low.x86_64.sha1.sha1_compress_padded_shaext, `rind.x86_64.witness.sha1PaddedModel)]
 
 /-- Unfold wrappers so the pin records the actual calls, successful return
 patterns, and connectives. Each existential belongs to a single return. -/
-partial def outsideFact (p : Expr) (vars indices : Array Expr := #[]) : MetaM Expr := do
+partial def outsideFact (p : Expr) (vars : Array Expr := #[]) : MetaM Expr := do
   let e ← whnf p
   let fn := e.getAppFn
   let args := e.getAppArgs
-  if e.isForall && vars.isEmpty && e.bindingDomain!.isConstOf ``Nat then
-    withLocalDeclD e.bindingName! e.bindingDomain! fun i => do
-      let body ← outsideFact (e.bindingBody!.instantiate1 i) #[] (indices.push i)
-      mkForallFVars #[i] body
-  else if e.isAppOfArity ``Exists 2 then
+  if e.isAppOfArity ``Exists 2 then
     let pred := args[1]!
     let name := if pred.isLambda then pred.bindingName! else `result
     withLocalDeclD name args[0]! fun x => do
-      let body ← outsideFact (pred.beta #[x]) (vars.push x) indices
+      let body ← outsideFact (pred.beta #[x]) (vars.push x)
       mkAppM ``Exists #[← mkLambdaFVars #[x] body]
-  else if vars.isEmpty && indices.isEmpty && (fn.isConstOf ``And || fn.isConstOf ``Or) then
+  else if vars.isEmpty && (fn.isConstOf ``And || fn.isConstOf ``Or) then
     return mkApp2 fn (← outsideFact args[0]!) (← outsideFact args[1]!)
   else
     let_expr Eq _ lhs rhs := e | throwError "expected an outside return fact at {e}"
     let some call := lhs.getAppFn.constName? | throwError "expected an opaque external check at {lhs}"
-    -- A draw may depend on its index, never on an existential return field.
-    let inputs := lhs.getAppArgs
-    unless inputs.all (fun arg => !arg.hasFVar || indices.contains arg) && indices.all inputs.contains do
-      throwError "expected closed inputs or a quantified draw index at {lhs}"
+    if lhs.hasFVar then throwError "expected closed inputs at {lhs}"
     let some mod ← findModuleOf? call | throwError "unknown module for {call}"
     -- Each pin file imports its `FunsExternal` modules with `import all`, so
     -- an opaque constant there keeps its kind rather than reading as an axiom.
     let .opaqueInfo _ ← getConstInfo call | throwError "{call} is not opaque"
-    if vars.isEmpty && indices.isEmpty then
+    if vars.isEmpty then
       if let some model := dispatchModels.lookup call then
-        if lhs.isConst && rhs.isConstOf model then return e
+        if lhs.isConst && rhs.getAppFn.isConstOf model then return e
       -- Allocation success and refusal are both observable outside choices.
       if mod == `Rind.Argon2.FunsExternal &&
           [`rind.argon2.reserveSucceeds, `rind.argon2.low.argon2Allocates].contains call &&

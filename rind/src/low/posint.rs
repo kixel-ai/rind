@@ -625,11 +625,31 @@ impl<const N: usize> PosInt<N> {
     #[cfg(not(rind_backend = "x86_64"))]
     #[expect(
         clippy::indexing_slicing,
+        reason = "k <= STACK_WORDS, so its 32 rows fit in stack"
+    )]
+    pub(crate) fn mont_exp(&self, one_mont: Self, e: &Self, n: &Self, n_0: u64) -> Self {
+        let k = n.used;
+        if k <= STACK_WORDS {
+            let mut stack = [0; STACK_WORDS << WINDOW];
+            self.mont_exp_in(one_mont, e, n, n_0, &mut stack[..k << WINDOW])
+        } else {
+            let mut heap = alloc::vec![0; k << WINDOW];
+            let r = self.mont_exp_in(one_mont, e, n, n_0, &mut heap);
+            // The powers of a secret base, on the heap.
+            low::zeroise(&mut heap);
+            r
+        }
+    }
+
+    /// [`Self::mont_exp`] with its table of powers in `table`, `1 << WINDOW`
+    /// rows of `n.used` words, whose contents it does not read before writing.
+    #[cfg(not(rind_backend = "x86_64"))]
+    #[expect(
+        clippy::indexing_slicing,
         clippy::arithmetic_side_effects,
         reason = "e.used <= N words fit in memory, so 64 * e.used does not overflow; table holds 32 rows of k words, and rows i < 32, i / 2, i - 1 for i >= 2, and 1 lie within it; lsb, a multiple of WINDOW at most top, stays at least WINDOW while positive"
     )]
-    pub(crate) fn mont_exp(&self, one_mont: Self, e: &Self, n: &Self, n_0: u64) -> Self {
-        const WINDOW: usize = 5;
+    fn mont_exp_in(&self, one_mont: Self, e: &Self, n: &Self, n_0: u64, table: &mut [u64]) -> Self {
         let k = n.used;
         let Some(top) = (e.used * 64).checked_sub(1) else {
             return one_mont;
@@ -637,7 +657,6 @@ impl<const N: usize> PosInt<N> {
 
         // `table` holds `self^i` at row `i`: each even power squares its
         // half, and each odd one multiplies the power below it by `self`.
-        let mut table = alloc::vec![0; k << WINDOW];
         table[..k].copy_from_slice(one_mont.as_words_with_len_of(n));
         table[k..2 * k].copy_from_slice(self.as_words_with_len_of(n));
         for i in 2..1 << WINDOW {
@@ -658,9 +677,10 @@ impl<const N: usize> PosInt<N> {
                 ),
             }
         }
+        let table = &*table;
         // Reads every row, so the trace is the same whichever it takes.
         let select = |z: &mut Self, i: u64| {
-            low::bignum_copy_row_from_table(z.as_mut_words(), &table, 1 << WINDOW, k as u64, i)
+            low::bignum_copy_row_from_table(z.as_mut_words(), table, 1 << WINDOW, k as u64, i)
         };
 
         let mut term = Self::zero();
@@ -684,9 +704,6 @@ impl<const N: usize> PosInt<N> {
             select(&mut term, window_bits(e.as_words(), lsb, WINDOW));
             spare.mont_mul_into(&term, &mut accum, n, n_0);
         }
-
-        // The powers of a secret base, on the heap.
-        low::zeroise(&mut table);
         accum
     }
 
@@ -887,6 +904,15 @@ impl<const N: usize> Drop for SecretPosInt<N> {
         low::zeroise_value(&mut self.0);
     }
 }
+
+/// The bits of an exponent [`PosInt::mont_exp`] takes at a time.
+#[cfg(not(rind_backend = "x86_64"))]
+const WINDOW: usize = 5;
+
+/// The widest modulus, in words, whose powers [`PosInt::mont_exp`] keeps on
+/// the stack: an RSA-4096 key's primes, which take 8 KiB.
+#[cfg(not(rind_backend = "x86_64"))]
+const STACK_WORDS: usize = 32;
 
 /// The `width` bits of `e` from bit `lsb` up, which must lie within it. Only
 /// the positions decide which words are read, so the bits may be secret.
@@ -1147,7 +1173,6 @@ fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use num_bigint::BigUint;
     use proptest::prelude::*;

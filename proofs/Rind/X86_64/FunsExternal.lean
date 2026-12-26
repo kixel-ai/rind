@@ -2,9 +2,9 @@ module
 public import Aeneas
 public import VerifiedGarbage.TCB.Mem
 public import Rind.Hide
-public import Rind.CoreLittleEndian
 public import Rind.Spec
 public import Rind.X86_64.DerLink
+public import Rind.X86_64.KeccakLanesExternal
 public import Rind.X86_64.MlKem.TypesExternal
 public import Rind.RowSelect
 @[expose] public section
@@ -12,13 +12,12 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-The rind functions the x86_64 translation leaves opaque, and the
-eight-way Keccak-f's `set_row`, which this file models by hand, quoting its Rust. No proof
+The rind functions the x86_64 translation leaves opaque. No proof
 assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
 and `Rind.X86_64.VgChaCha20` state for s2n-bignum's, aws-lc's, Vale's, and
 pyca/verified-garbage's routines, what
-`Rind.X86_64.CtEqual` states for the constant-time compares, and what each theorem
+`Rind.X86_64.CtEqualBindings` states for the 16-byte constant-time compare, and what each theorem
 takes as a hypothesis.
 -/
 
@@ -32,24 +31,6 @@ opaque low.x86_64.bignum_copy_row_from_table_avx2.copy_row
 /-- Whether rind's modeled build targets `x86_64-unknown-linux-gnu`, whose
 assembly objects `admin/prove` checks. This is a build fact. -/
 opaque build.isLinuxGnu : Result Bool
-
-/-- What the system source, `getrandom::fill`, writes to the buffer it is
-given on the `i`th draw of one key generation, and whether it failed. Opaque:
-the functional spec leaves the draws out. -/
-opaque mid.p521.PrivateKey.draw :
-    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
-
-/-- What the system source, `getrandom::fill`, writes to the buffer it is
-given on the `i`th draw of one key generation, and whether it failed. Opaque:
-the functional spec leaves the draws out. -/
-opaque mid.p384.PrivateKey.draw :
-    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
-
-/-- What the system source, `getrandom::fill`, writes to the buffer it is
-given on the `i`th draw of one key generation, and whether it failed. Opaque:
-the functional spec leaves the draws out. -/
-opaque mid.p256.PrivateKey.draw :
-    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
@@ -143,72 +124,50 @@ opaque low.x86_64.sha512.compress_avx
 opaque low.x86_64.sha512.compress_nohw
   : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
 
-/-- The two function pointers in the quoted HMAC dispatcher share the CPU check. -/
-opaque low.x86_64.hmac_vg.available : Bool
+/-! HMAC-SHA-384's and HMAC-SHA-512's key setup. The two raw calls are opaque,
+and `Rind.X86_64.VgHmac` quotes them. The CPU check returns one of two options,
+which no proof tells apart. `admin/prove` fails unless this quote is still that
+Rust:
 
-abbrev HmacPads := Array Std.U64 8#usize × Array Std.U64 8#usize
+```rust
+impl HaveFp16ForVgHmac {
+    pub(crate) fn check() -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_VG_CONTRACTS.get() {
+            return Some(Self(()));
+        }
+        has(AVX | AVX2 | BMI1 | BMI2 | AVX512F | AVX512VL | AVX512FP16).then_some(Self(()))
+    }
+}
 
-/-- Both output buffers in the memory after the assembly call. -/
-structure HmacStates where
-  inner : VG.Addr
-  outer : VG.Addr
-  mem : VG.Mem
+```
+-/
 
-opaque low.x86_64.hmac_vg.init384 : Slice Std.U8 → Result HmacStates
-opaque low.x86_64.hmac_vg.init512 : Slice Std.U8 → Result HmacStates
+/-- VG's streaming state in 64-byte rows: the hash value, then a buffer. -/
+abbrev HmacState := Array (Array Std.U64 8#usize) 3#usize
 
-/-- hash_value reads the first eight little-endian words of the 192-byte state. -/
-def low.x86_64.hmac_vg.hashValue (m : VG.Mem) (p : VG.Addr) : Array Std.U64 8#usize :=
-  Std.Array.from (List.ofFn fun j : Fin 8 => (⟨m.readW (p + BitVec.ofNat 64 (8 * j.val)) 64⟩ : Std.U64))
-    (by simp)
+opaque low.x86_64.hmac_vg.init384 : low.x86_64.cpu.HaveFp16ForVgHmac → HmacState → HmacState →
+  Slice Std.U8 → Result (HmacState × HmacState)
+opaque low.x86_64.hmac_vg.init512 : low.x86_64.cpu.HaveFp16ForVgHmac → HmacState → HmacState →
+  Slice Std.U8 → Result (HmacState × HmacState)
 
-def low.x86_64.hmac_vg.run (init : Slice Std.U8 → Result HmacStates) (key : Slice Std.U8) :
-    Result (Option HmacPads) :=
-  if low.x86_64.hmac_vg.available then do
-    let states ← init key
-    ok (some (low.x86_64.hmac_vg.hashValue states.mem states.inner,
-      low.x86_64.hmac_vg.hashValue states.mem states.outer))
-  else ok none
+opaque hmacVgCpu : Option low.x86_64.cpu.HaveFp16ForVgHmac
 
-def low.x86_64.hmac_vg.sha384 := low.x86_64.hmac_vg.run low.x86_64.hmac_vg.init384
-def low.x86_64.hmac_vg.sha512 := low.x86_64.hmac_vg.run low.x86_64.hmac_vg.init512
+/-- The check gives a token exactly when the features are available. -/
+def low.x86_64.cpu.HaveFp16ForVgHmac.check : Result (Option low.x86_64.cpu.HaveFp16ForVgHmac) :=
+  ok hmacVgCpu
 
-/-! The constant-time compares behind `low::generic::ct_equal`, whose inline
-assembly `Rind.X86_64.CompareAsm` proves in Lean. -/
+/-! The 16-byte constant-time compare behind `low::generic::ct_equal`, whose
+inline assembly `Rind.X86_64.CompareAsm` proves in Lean. -/
 
 opaque low.x86_64.cpu.ct_compare_16
   : Array Std.U8 16#usize → Array Std.U8 16#usize → Result Std.Usize
-
-opaque low.x86_64.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result Std.U8
 
 /-- Wiping a value, which no proof observes: the translation ignores drops. -/
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
 
 opaque low.x86_64.cpu.HaveAvx512Vl.check : Result (Option low.x86_64.cpu.HaveAvx512Vl)
-
-/-! The eight-way AVX-512 Keccak-f's store of one vector to a state's lanes,
-which goes through a raw pointer, modelled by hand. `admin/prove` fails unless
-this quote is still that Rust:
-
-```rust
-fn set_row(s: &mut [u64; 25], i: usize, v: __m512i) {
-    // SAFETY: the eight lanes are 64 bytes, exactly the width of one `__m512i`.
-    unsafe { _mm512_storeu_si512(s[i..i + 8].as_mut_ptr().cast(), v) }
-}
-
-```
-
-The slice `s[i..i + 8]` panics unless `i + 8 ≤ 25`, and an unaligned store
-writes `v`'s 64-bit elements to it in order, element 0 first. -/
-
-/-- `set_row`: lanes `i` to `i + 7` of `s` replaced by `v`'s elements. -/
-def low.x86_64.sha3_keccak8_f1600.set_row (s : Array Std.U64 25#usize) (i : Std.Usize)
-    (v : core.core_arch.x86.__m512i) : Result (Array Std.U64 25#usize) :=
-  if h : i.val + 8 ≤ 25 then
-    ok (Array.make 25#usize (s.val.take i.val ++ (List.range 8).map (fun k => ⟨rind.simd.lane64x8 v k⟩) ++
-      s.val.drop (i.val + 8)) (by simp; omega))
-  else fail .panic
 
 /-! s2n-bignum's Ed25519 routines, transliterated to inline assembly. -/
 
@@ -357,9 +316,6 @@ opaque low.x86_64.sha512.path : Result low.x86_64.sha512.Path
 opaque low.x86_64.cpu.HaveBmi2Adx.check
   : Result (Option low.x86_64.cpu.HaveBmi2Adx)
 
-/-- The check for what the eight-way ML-KEM sampler needs. -/
-opaque low.x86_64.cpu.HaveAvx512ForMlKem.check : Result (Option low.x86_64.cpu.HaveAvx512ForMlKem)
-
 opaque low.x86_64.mlkem768_vg.Encaps.check : Result (Option low.x86_64.mlkem768_vg.Encaps)
 
 opaque low.x86_64.mlkem768_vg.KeyPair.check : Result (Option low.x86_64.mlkem768_vg.KeyPair)
@@ -383,11 +339,27 @@ opaque low.x86_64.sha1_mux.path : Result low.x86_64.sha1_mux.Path
 opaque low.x86_64.sha256_mux.path : Result low.x86_64.sha256_mux.Path
 
 /-! SHA-1 and SHA-256's block and finishing functions. `Rind.X86_64.ShaBlocks` states SHA-1's
-contracts as hypotheses, and `Rind.X86_64.Sha256Shaext` SHA-256's as axioms restating their
-HOL Light proofs. SHA-1's block function is its whole dispatch, which `Sha1Blocks` states as
-one. `finish_padded` is `sha256_finish_shaext`'s `asm!` block, below its padding. -/
+contracts as hypotheses, except `compress_nohw`'s, which `Rind.X86_64.Sha1Bridge` proves of its
+assembly, and `Rind.X86_64.Sha256Shaext` SHA-256's as axioms restating their HOL Light proofs.
+`finish_padded` is `sha256_finish_shaext`'s `asm!` block, below its padding. -/
 
-opaque low.x86_64.sha1_mux.sha1_compress_blocks
+opaque low.x86_64.sha1.sha1_compress_blocks_shaext
+  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveSha1 →
+    Result (Array Std.U32 5#usize)
+
+opaque low.x86_64.sha1.sha1_compress_blocks_avx2
+  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx2 →
+    Result (Array Std.U32 5#usize)
+
+opaque low.x86_64.sha1.sha1_compress_blocks_avx
+  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx →
+    Result (Array Std.U32 5#usize)
+
+opaque low.x86_64.sha1.sha1_compress_blocks_ssse3
+  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveSsse3 →
+    Result (Array Std.U32 5#usize)
+
+opaque low.x86_64.sha1.compress_nohw
   : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
 
 opaque low.x86_64.sha1.sha1_compress_padded_shaext
@@ -663,28 +635,6 @@ def low.x86_64.ecp_nistz256.p256_point_add_affine
   match o with
   | some token => low.x86_64.ecp_nistz256.affinex_call p1 p2 token
   | none => low.x86_64.ecp_nistz256.affine_call p1 p2
-
-/-! `Rind.ReuseCache` models the four slices of an ECDSA verification
-key, the encoded public key of a signing key and the expansion of an
-ML-DSA verification key. The model quotes the Rust source. -/
-
-abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
-    (coredefaultDefaultInst : core.default.Default T) :=
-  rind.reuseCache.new coredefaultDefaultInst
-
-abbrev low.generic.reuse_cache.ReuseCache.get_or_build_now {T T1 : Type}
-    (_coremarkerCopyInst : core.marker.Copy T) (_coredefaultDefaultInst : core.default.Default T)
-    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
-  rind.reuseCache.get_or_build_now coreopsfunctionFnOnceT1TupleTInst
-
-abbrev low.generic.reuse_cache.ReuseCache.get_or_build {T T1 : Type}
-    (_coredefaultDefaultInst : core.default.Default T)
-    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
-  rind.reuseCache.get_or_build coreopsfunctionFnOnceT1TupleTInst
-
-abbrev low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone {T : Type}
-    (_coremarkerCopyInst : core.marker.Copy T) (coredefaultDefaultInst : core.default.Default T) :=
-  rind.reuseCache.clone coredefaultDefaultInst
 
 /-! Whether the CPU runs pyca/verified-garbage's P-256, which reads no input,
 and its routines behind their Rust wrappers, whose contracts

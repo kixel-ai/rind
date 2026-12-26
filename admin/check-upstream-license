@@ -1,18 +1,104 @@
 #!/usr/bin/env python3
-"""Check the license and copyright notices declared in upstream-licenses.toml."""
+"""Check the license and copyright notices declared in upstream-licenses.toml.
+
+Usage: admin/check-upstream-license [attribution BASE]
+
+Without arguments, also refuse a file under proofs/ or rind/src/ that shows
+signs of upstream code and is missing from the manifest. With `attribution`,
+refuse a file that lost its "Written for Graviola by" line since BASE.
+"""
 
 from itertools import islice
 from pathlib import Path
 import re
+import subprocess
 import sys
+from textwrap import shorten
 import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 SPDX = "SPDX-License-Identifier: "
-COMMENT = re.compile(r"^\s*(?://|--|#|@|\*)\s*")
+COMMENT = re.compile(r"^\s*(?://|--|#|@|\*|\(\*|/\*|/-)\s*")
+# rind's own license, and the notice of s2n-bignum, which is under the same.
+RIND_NOTICES = (SPDX + "Apache-2.0 OR ISC OR MIT-0", "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.")
+# A full commit, but not a longer digest, a quoted test vector, or a link to a
+# theorem under the upstream's proofs/.
+COMMIT = r'(?<![0-9a-zA-Z"])[0-9a-f]{40}(?![0-9a-zA-Z"]|/(?:[\w.-]+/)*proofs/)'
+COPIED = "(Structured copy|Ported|Transliterat(ed|ion)|Translat(ed|ion)|Adapted|Copied|Derived)"
+MODULE_COPY = r"\b(?:[Ss]tructured copy of|[Pp]ort of|[Tt]ransliterat\w*)"
+# Skip notices and module declarations, stopping at the first definition.
+MODULE_COMMENT = re.compile(
+    r"^(?:[ \t]*(?:(?:--|//(?![!])|#!|module|(?:public )?import|open |namespace |"
+    r"set_option |(?:@\[expose\] )?public section)[^\n]*)?\n)*"
+    r"(/-!.*?-/|(?://![^\n]*\n?)+)", re.DOTALL,
+)
+LINE_BREAK = re.compile(r"\s*\n[ \t]*(?://[/!]?|--|\*|#)?[ \t]*")
+GRAVIOLA = "Written for Graviola by"
 
 
-def main():
+def git(*args):
+    result = subprocess.run(["git", *args], cwd=ROOT, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    if result.returncode and not (args[0] == "grep" and result.returncode == 1):  # 1 is no match.
+        sys.exit(f"git {args[0]} failed with status {result.returncode}")
+    return result.stdout
+
+
+def unlisted_copies(names, listed):
+    """Yield each unlisted file under proofs/ and rind/src/, but for ignored ones, that shows upstream code, and the sign of it.
+
+    Code under narrower terms than rind's carries their SPDX expression or a
+    copyright line, or names its upstream just before the commit it was copied
+    from, or opens a sentence with "Ported from" or the like and the upstream. A
+    file that only discusses an upstream names the module that copies it.
+    """
+    names = "|".join(names)
+    copied = re.compile(f"(?:{names}).{{0,200}}?{COMMIT}|{COPIED} (?:from|of) (?:\\S+ ){{0,3}}?\\S*?(?:{names})")
+    module_copy = re.compile(rf"{MODULE_COPY} (?:\S+ ){{0,3}}?\S*?(?:{names})")
+    scope = ("--", "proofs", "rind/src", ":(exclude)*.md")
+    grep = ("grep", "--untracked", "-IlzP")
+    # A vendored tree carries its own LICENSE.
+    licenses = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "proofs/**/LICENSE", "rind/src/**/LICENSE")
+    vendored = tuple(name.removesuffix("LICENSE") for name in licenses.split("\0")[:-1])
+    noted = git(*grep, "-e", f"Copyright|{SPDX}", *scope).split("\0")
+    named = git(*grep, "--all-match", "-e", names, "-e", f"[0-9a-f]{{40}}|{COPIED}|[Ss]tructured|[Pp]ort|[Tt]ransliterat", *scope).split("\0")
+    for name in sorted({*noted, *named} - {""}):
+        if Path(name) in listed or name.startswith(vendored):
+            continue
+        text = (ROOT / name).read_text(encoding="utf-8")
+        lines = [COMMENT.sub("", line, count=1).removesuffix("*)").rstrip() for line in text.splitlines() if SPDX in line or "Copyright " in line]
+        signs = [line for line in lines if line.startswith((SPDX, "Copyright ")) and line not in RIND_NOTICES]
+        if name in named:
+            flat = LINE_BREAK.sub(" ", text)
+            signs += [match[0] for match in copied.finditer(flat)]
+            # A HACL* source may give its revision before naming the project.
+            if name.endswith(".lean") and re.search(r"HACL\*|hacl-star", text) and (commit := re.search(COMMIT, text)):
+                signs.append(commit[0])
+            # Lower-case wording also occurs in comments about other modules.
+            # Only scan the first module doc, after any notices and Lean imports.
+            if doc := MODULE_COMMENT.match(text):
+                signs += [match[0] for match in module_copy.finditer(LINE_BREAK.sub(" ", doc[1]))]
+        if signs:
+            yield Path(name), shorten(signs[0], 100)
+
+
+def lost_attributions(base):
+    """The files that still exist, under their old name or a new one, without the Graviola line they had at `base`."""
+    renames = git("diff", "-M", "--diff-filter=R", "--name-status", "-z", base, "--", "proofs", "rind*").split("\0")[:-1]
+    renamed = dict(zip(renames[1::3], renames[2::3]))
+    # `-z` separates the path from the matching line with NUL. Disable the
+    # user's `grep.lineNumber` setting, which would add another NUL field.
+    for match in git("grep", "-z", "--no-line-number", GRAVIOLA, base, "--", "proofs", "proofs", "rind*").splitlines():
+        name, line = match.removeprefix(f"{base}:").split("\0")
+        name = renamed.get(name, name)
+        if (ROOT / name).is_file() and line.strip() not in (ROOT / name).read_text(encoding="utf-8"):
+            yield f"{name}: restore its attribution, `{line.strip()}`"
+
+
+def main(argv=()):
+    if argv:
+        if len(argv) != 2 or argv[0] != "attribution":
+            sys.exit(__doc__)
+        return report(lost_attributions(argv[1]))
     with (ROOT / "admin/upstream-licenses.toml").open("rb") as file:
         manifest = tomllib.load(file)
 
@@ -40,16 +126,28 @@ def main():
                     if notice not in header:
                         errors.append(f"{name}: missing {notice}")
 
+    imported = set()
     for pattern in manifest["imported"]:
         for path in sorted(ROOT.glob(pattern)):
             name = path.relative_to(ROOT)
+            imported.add(name)
             if name not in checked:
                 errors.append(f"{name}: missing from upstream-licenses.toml")
 
+    cites = dict(manifest["cites"])
+    for name, sign in unlisted_copies(manifest["narrower"], checked | imported):
+        if not cites.pop(name.as_posix(), None):
+            errors.append(f"{name}: shows upstream code, `{sign}`, but is missing from upstream-licenses.toml")
+    errors += [f"{name}: needs no entry in upstream-licenses.toml's `cites`" for name in cites]
+    return report(errors)
+
+
+def report(errors):
+    errors = list(errors)
     for error in errors:
         print(error, file=sys.stderr)
     return bool(errors)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

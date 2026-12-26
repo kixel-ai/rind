@@ -148,22 +148,6 @@ theorem derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
   rintro _ ⟨_, ⟨k, rfl, hk⟩, rfl⟩
   exact ⟨k, rfl, hk⟩
 
-abbrev x448 : high.hpke.DhKem := ⟨.X448, .HMAC_SHA512, 56#usize, 56#usize, none⟩
-
-theorem derive_x448
-    (he : ∃ e, low.entry.Entry.new_secret = ok e) (h : Runs)
-    (hr : RunsHmac x448.kdf) (hid : kem.id.val = 33) (hlen : b.length ≤ 2 ^ 56) :
-    high.hpke.PrivateKey.derive kem b ⦃ r => ∃ key,
-      r = .Ok ⟨.Dh key x448, ⟨kem, .Dh key.public x448⟩⟩ ∧
-      x448Key (leNat (ofBv (deriveX448 (hmacOf x448.kdf) (bv b.val)))) key ⦄ := by
-  have hd := dh_derive_x448 x448 hr h rfl rfl rfl hid rfl b hlen
-  apply WP.spec_mono (derive (kem := kem) (b := b) he (P := fun x => ∃ key,
-    x = .Ok (.Dh key x448, .Dh key.public x448) ∧
-    x448Key (leNat (ofBv (deriveX448 (hmacOf x448.kdf) (bv b.val)))) key)
-    (by rw [hid]; exact hd))
-  rintro _ ⟨_, ⟨k, rfl, hk⟩, rfl⟩
-  exact ⟨k, rfl, hk⟩
-
 /-- Recover a concrete return and its postcondition from a terminating call. -/
 theorem returned {α : Type} {m : Result α} {P : α → Prop}
     (h : WP.spec m P) : ∃ x, m = ok x ∧ P x := by
@@ -211,7 +195,7 @@ variable {sender : high.hpke.Encap} {recipient : high.hpke.Decap}
 
 /-- The draw's status and the public key's sampler determine the outcome. -/
 theorem mlkem_encap_result (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsSha3)
-    (ps : ParameterSet) (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps)
+    (ps : ParameterSet) (hv : VgEncapsChecks ps)
     (ek : high.kem.Impl.EncapsulationKey (alg ps)) (handle : PublicHandle (alg ps) ek sender)
     (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek.key E)
     (rng : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
@@ -232,7 +216,7 @@ theorem mlkem_encap_result (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : Ru
   refine ⟨?_, ?_, ?_⟩
   · rintro rfl halts
     obtain ⟨_, hk, c, s, rfl, hss, hc⟩ := returned
-      ((encapsulate_fips h hs h3 ps h8x hv ek E he (.Ok ()) out hout hf).1 (fun _ => halts))
+      ((encapsulate_fips h hs h3 ps hv ek E he (.Ok ()) out hout hf).1 (fun _ => halts))
     obtain ⟨ct, hct, hv⟩ := returned (ciphertext_as_ref_spec ps c)
     apply WP.spec_mono (pq_encap (kem := kem) handle ct s.to_slice (by simp [Slice.length]) (by
       rw [hk, WP.spec_ok]
@@ -242,13 +226,13 @@ theorem mlkem_encap_result (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : Ru
       by rw [← hss, MlKemCbd.toVec_toList]; simpa using hsh⟩
   · rintro rfl hd hn
     exact (pq_encap_result (kem := kem) handle).2.1
-      ((encapsulate_fips h hs h3 ps h8x hv ek E he (.Ok ()) out hout hf).2 rfl hd hn)
+      ((encapsulate_fips h hs h3 ps hv ek E he (.Ok ()) out hout hf).2 rfl hd hn)
   · rintro e rfl
     apply (pq_encap_result (kem := kem) handle).2.2
-    exact (encapsulate_fips h hs h3 ps h8x hv ek E he (.Err e) out hout hf).1 (by simp)
+    exact (encapsulate_fips h hs h3 ps hv ek E he (.Err e) out hout hf).1 (by simp)
 
 theorem mlkem_encap (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsSha3)
-    (ps : ParameterSet) (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps)
+    (ps : ParameterSet) (hv : VgEncapsChecks ps)
     (ek : high.kem.Impl.EncapsulationKey (alg ps)) (handle : PublicHandle (alg ps) ek sender)
     (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek.key E)
     (out : Slice U8) (hout : out.length = 32)
@@ -259,10 +243,10 @@ theorem mlkem_encap (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsSha3)
       r = .Ok (.Kem ct, sh) ∧
       bv ct.val = (Encaps_internal ps E (toVec 32 out.val hout)).2.toList ∧
       SharedSecretOf kem (Encaps_internal ps E (toVec 32 out.val hout)).1.toList sh ⦄ :=
-  (mlkem_encap_result kem h hs h3 ps h8x hv ek handle E he (.Ok ()) out hout hf).1 rfl halts
+  (mlkem_encap_result kem h hs h3 ps hv ek handle E he (.Ok ()) out hout hf).1 rfl halts
 
 theorem mlkem_encap_div (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsSha3)
-    (ps : ParameterSet) (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps)
+    (ps : ParameterSet) (hv : VgEncapsChecks ps)
     (ek : high.kem.Impl.EncapsulationKey (alg ps)) (handle : PublicHandle (alg ps) ek sender)
     (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek.key E)
     (out : Slice U8) (hout : out.length = 32)
@@ -271,7 +255,7 @@ theorem mlkem_encap_div (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsS
     (hn : ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
       Halts (Vector.append (Vector.append (slice E (384 * k ps) 32) #v[(i : Byte)]) #v[(j : Byte)]).toList)) :
     high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ ⦃ _ => False ⦄div :=
-  (mlkem_encap_result kem h hs h3 ps h8x hv ek handle E he (.Ok ()) out hout hf).2.1 rfl hd hn
+  (mlkem_encap_result kem h hs h3 ps hv ek handle E he (.Ok ()) out hout hf).2.1 rfl hd hn
 
 private theorem pq_decap_div {A : high.kem.Impl} {dk : high.kem.Impl.DecapsulationKey A} {pub : high.hpke.PublicKey}
     (handle : PrivateHandle A dk recipient) (hd : setup.decap A dk pub.kem b ⦃ _ => False ⦄div) :
@@ -281,19 +265,21 @@ private theorem pq_decap_div {A : high.kem.Impl} {dk : high.kem.Impl.Decapsulati
   cases handle <;> exact hd
 
 theorem mlkem_decap_result (h : Runs) (hs : Simd) (h3 : RunsSha3)
-    (ps : ParameterSet) (h8x : Probes8x (k ps)) (hkc : VgKeyPairChecks ps)
+    (ps : ParameterSet) (hkc : VgKeyPairChecks ps)
     (sk : high.kem.Impl.DecapsulationKey (alg ps)) (handle : PrivateHandle (alg ps) sk recipient)
     (pub : high.hpke.PublicKey) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
     (hl : b.length = 32 * (dᵤ ps * k ps + dᵥ ps)) :
     ((sk.key.ek_pke.decoded = none → sk.public.key.decoded = none →
         ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-          Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)]) #v[(j : Byte)]).toList) →
+          Halts (Vector.append (Vector.append (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32)
+          #v[(i : Byte)]) #v[(j : Byte)]).toList) →
       high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ b ⦃ r => ∃ sh ss,
         r = .Ok sh ∧ Decaps ps D (toVec _ b.val hl) = some ss ∧ SharedSecretOf pub.kem ss.toList sh ⦄) ∧
     (sk.key.ek_pke.decoded = none →
       sk.public.key.decoded = none →
       ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)]) #v[(j : Byte)]).toList) →
+        Halts (Vector.append (Vector.append (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32)
+          #v[(i : Byte)]) #v[(j : Byte)]).toList) →
       high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ b ⦃ _ => False ⦄div) := by
   constructor
   · intro halts
@@ -302,9 +288,6 @@ theorem mlkem_decap_result (h : Runs) (hs : Simd) (h3 : RunsSha3)
     obtain ⟨c, rfl, hv⟩ := hp
     obtain ⟨s, hdec, hss⟩ := returned ((decapsulate_fips h hs h3 ps sk
       (fun _ _ => hkc)
-      -- BEGIN x86_64
-      (fun _ _ => h8x)
-      -- END x86_64
       D hk c).1 halts)
     apply WP.spec_mono (pq_decap (wire := b) handle pub s.to_slice (by simp [Slice.length]) (by
       rw [hc, WP.spec_ok]
@@ -318,35 +301,34 @@ theorem mlkem_decap_result (h : Runs) (hs : Simd) (h3 : RunsSha3)
     rw [ite_eq_left hl] at hx
     obtain ⟨c, rfl, _⟩ := hx
     have hdec := (decapsulate_fips h hs h3 ps sk (fun _ _ => hkc)
-      -- BEGIN x86_64
-      (fun _ _ => h8x)
-      -- END x86_64
       D hk c).2 hd hp hn
     apply pq_decap_div handle
     simp only [setup.decap, hc, bind_ok, divergent hdec, bind_div, WP.dspec_div]
 
 theorem mlkem_decap (h : Runs) (hs : Simd) (h3 : RunsSha3)
-    (ps : ParameterSet) (h8x : Probes8x (k ps)) (hkc : VgKeyPairChecks ps)
+    (ps : ParameterSet) (hkc : VgKeyPairChecks ps)
     (sk : high.kem.Impl.DecapsulationKey (alg ps)) (handle : PrivateHandle (alg ps) sk recipient)
     (pub : high.hpke.PublicKey) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
     (hl : b.length = 32 * (dᵤ ps * k ps + dᵥ ps))
     (halts : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none →
       ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)]) #v[(j : Byte)]).toList) :
+        Halts (Vector.append (Vector.append (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32)
+          #v[(i : Byte)]) #v[(j : Byte)]).toList) :
     high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ b ⦃ r => ∃ sh ss,
       r = .Ok sh ∧ Decaps ps D (toVec _ b.val hl) = some ss ∧ SharedSecretOf pub.kem ss.toList sh ⦄ :=
-  (mlkem_decap_result (b := b) h hs h3 ps h8x hkc sk handle pub D hk hl).1 halts
+  (mlkem_decap_result (b := b) h hs h3 ps hkc sk handle pub D hk hl).1 halts
 
 theorem mlkem_decap_div (h : Runs) (hs : Simd) (h3 : RunsSha3)
-    (ps : ParameterSet) (h8x : Probes8x (k ps)) (hkc : VgKeyPairChecks ps)
+    (ps : ParameterSet) (hkc : VgKeyPairChecks ps)
     (sk : high.kem.Impl.DecapsulationKey (alg ps)) (handle : PrivateHandle (alg ps) sk recipient)
     (pub : high.hpke.PublicKey) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
     (hl : b.length = 32 * (dᵤ ps * k ps + dᵥ ps))
     (hd : sk.key.ek_pke.decoded = none) (hp : sk.public.key.decoded = none)
     (hn : ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-      Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)]) #v[(j : Byte)]).toList)) :
+      Halts (Vector.append (Vector.append (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32)
+          #v[(i : Byte)]) #v[(j : Byte)]).toList)) :
     high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ b ⦃ _ => False ⦄div :=
-  (mlkem_decap_result (b := b) h hs h3 ps h8x hkc sk handle pub D hk hl).2 hd hp hn
+  (mlkem_decap_result (b := b) h hs h3 ps hkc sk handle pub D hk hl).2 hd hp hn
 
 open XWingApi rind.spec.xwing
 open XWing (arr arr_toList KeyAs EncapsAs)
@@ -472,8 +454,6 @@ inductive Key : high.hpke.DhKem → DhKey → Nat → (List U8 → Prop) →
     (List U8 → DhResult → Prop) → Prop where
   | x {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} {k d} (hc : CurveIfmaLadder o) (hk : x25519Key o d k) :
       Key x25519 k d (fun b => b.length = 32 ∧ leNat b = cpuX25519Base o d) (xAgreement o d)
-  | mont448 {k d} (held : Held) (hk : x448Key d k) :
-      Key x448 k d (fun b => b.length = 56 ∧ leNat b = rfcx448 d 5) (x448Agreement d)
   | p256 {k d} (hv : RunsP256) (hd : d < n256) (hk : p256Key d k) :
       Key p256 k d (p256PublicKey d) (p256Agreement d)
   | p384 {k d} (hk : p384Key d k) : Key p384 k d (p384PublicKey d) (p384Agreement d)
@@ -491,9 +471,6 @@ theorem Key.agree (h : Runs) (key : Key d k n pub ag) (peer : Slice U8) :
   | x hc hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
     exact ⟨x25519_agree h hc k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [h.1]; decide, h⟩⟩
-  | mont448 held hk =>
-    obtain ⟨x, hx, rfl, hp⟩ := hk
-    exact ⟨x448_agree h held k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [h.1]; decide, h⟩⟩
   | p256 hv hd hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
     exact ⟨p256_agree h hv k x hx hd peer, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1]; decide, h⟩⟩
@@ -514,24 +491,20 @@ def xGen (holds : Nat → DhKey → Prop)
   | .Err _ => result = .Err .RngFailed
   | .Ok _ => ∃ key, result = .Ok key ∧ holds (leNat out.val) key
 
-/-- Keep the exact key-generation outcome in the encapsulation contract,
-including which draw first produced a usable scalar. -/
+/-- Keep the exact key-generation outcome in the encapsulation contract. -/
 inductive Random : high.hpke.DhKem → (core.result.Result DhKey error.Error → Prop) → Prop where
   | x {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (hc : CurveIfmaLadder o) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
       (hf : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
       Random x25519 (xGen (x25519Key o) r out)
-  | mont448 (held : Held) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
-      (hf : getrandom.fill (Array.repeat 56#usize 0#u8).to_slice = ok (r, out)) :
-      Random x448 (xGen x448Key r out)
-  | p256 (hv : RunsP256) (draws : Nat → P256.Draw)
-      (hd : ∀ i, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok (draws i)) :
-      Random p256 (p256Keygen draws 0 64)
-  | p384 (hv : RunsP384) (draws : Nat → P384.Draw)
-      (hd : ∀ i, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok (draws i)) :
-      Random p384 (p384Keygen draws 0 64)
-  | p521 (draws : Nat → P521.Draw)
-      (hd : ∀ i, mid.p521.PrivateKey.draw i (Array.repeat 66#usize 0#u8).to_slice = ok (draws i)) :
-      Random p521 (p521Keygen draws 0 64)
+  | p256 (hv : RunsP256) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
+      (hf : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
+      Random p256 (p256Keygen r out)
+  | p384 (hv : RunsP384) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
+      (hf : getrandom.fill (Array.repeat 48#usize 0#u8).to_slice = ok (r, out)) :
+      Random p384 (p384Keygen r out)
+  | p521 (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
+      (hf : getrandom.fill (Array.repeat 66#usize 0#u8).to_slice = ok (r, out)) :
+      Random p521 (p521Keygen r out)
 
 variable {G : core.result.Result DhKey error.Error → Prop}
 
@@ -548,75 +521,49 @@ theorem generate_dh (h : Runs) (rng : Random d G) :
     | Ok _ =>
       obtain ⟨k, rfl, hk⟩ := hr
       exact .inr ⟨_, _, _, _, rfl, .x hc hk⟩
-  | mont448 held r out hf =>
-    apply WP.spec_mono (x448_generate h r out hf)
+  | p256 hv r out hf =>
+    apply WP.spec_mono (p256_generate h hv r out hf)
     intro r' hr
-    refine ⟨by cases r <;> exact hr, ?_⟩
-    cases r with
-    | Err _ => exact .inl hr
-    | Ok _ =>
+    refine ⟨hr, ?_⟩
+    unfold p256Keygen at hr
+    split at hr
+    · exact .inl hr
+    split at hr
+    · rename_i hlt
       obtain ⟨k, rfl, hk⟩ := hr
-      exact .inr ⟨_, _, _, _, rfl, .mont448 held hk⟩
-  | p256 hv draws hd =>
-    apply WP.spec_mono (p256_generate h hv draws hd)
-    intro r hr
-    refine ⟨hr, ?_⟩
-    suffices ∀ m i x, p256Keygen draws i m x → Generated p256 x from this 64 0 r hr
-    clear hr r
-    intro m
-    induction m with
-    | zero => exact fun _ _ hr => .inl hr
-    | succ m ih =>
-      intro i r hr
-      rw [p256Keygen] at hr
-      split at hr
+      exact .inr ⟨_, _, _, _, rfl, .p256 hv hlt.2 hk⟩
+    · obtain hr | ⟨d, k, hlt, rfl, hk⟩ := hr
       · exact .inl hr
-      split at hr
-      · rename_i hlt
-        obtain ⟨k, rfl, hk⟩ := hr
-        exact .inr ⟨_, _, _, _, rfl, .p256 hv hlt.2 hk⟩
-      · exact ih _ _ hr
-  | p384 hv draws hd =>
-    apply WP.spec_mono (p384_generate h hv draws hd)
-    intro r hr
+      · exact .inr ⟨_, _, _, _, rfl, .p256 hv hlt.2 hk⟩
+  | p384 hv r out hf =>
+    apply WP.spec_mono (p384_generate h hv r out hf)
+    intro r' hr
     refine ⟨hr, ?_⟩
-    suffices ∀ m i x, p384Keygen draws i m x → Generated p384 x from this 64 0 r hr
-    clear hr r
-    intro m
-    induction m with
-    | zero => exact fun _ _ hr => .inl hr
-    | succ m ih =>
-      intro i r hr
-      rw [p384Keygen] at hr
-      split at hr
+    unfold p384Keygen at hr
+    split at hr
+    · exact .inl hr
+    split at hr
+    · obtain ⟨k, rfl, hk⟩ := hr
+      exact .inr ⟨_, _, _, _, rfl, .p384 hk⟩
+    · obtain hr | ⟨d, k, hlt, rfl, hk⟩ := hr
       · exact .inl hr
-      split at hr
-      · obtain ⟨k, rfl, hk⟩ := hr
-        exact .inr ⟨_, _, _, _, rfl, .p384 hk⟩
-      · exact ih _ _ hr
-  | p521 draws hd =>
-    apply WP.spec_mono (p521_generate h draws hd)
-    intro r hr
+      · exact .inr ⟨_, _, _, _, rfl, .p384 hk⟩
+  | p521 r out hf =>
+    apply WP.spec_mono (p521_generate h r out hf)
+    intro r' hr
     refine ⟨hr, ?_⟩
-    suffices ∀ m i x, p521Keygen draws i m x → Generated p521 x from this 64 0 r hr
-    clear hr r
-    intro m
-    induction m with
-    | zero => exact fun _ _ hr => .inl hr
-    | succ m ih =>
-      intro i r hr
-      rw [p521Keygen] at hr
-      split at hr
+    unfold p521Keygen at hr
+    split at hr
+    · exact .inl hr
+    split at hr
+    · obtain ⟨k, rfl, hk⟩ := hr
+      exact .inr ⟨_, _, _, _, rfl, .p521 hk⟩
+    · obtain hr | ⟨d, k, hlt, rfl, hk⟩ := hr
       · exact .inl hr
-      split at hr
-      · rename_i hlt
-        obtain ⟨k, rfl, hk⟩ := hr
-        exact .inr ⟨_, _, _, _, rfl, .p521 hk⟩
-      · exact ih _ _ hr
+      · exact .inr ⟨_, _, _, _, rfl, .p521 hk⟩
 
 def raw : high.agreement.Secret → Slice U8
   | .X25519 x => x.to_slice
-  | .X448 x => x.to_slice
   | .P256 x => x.to_slice
   | .P384 x => x.to_slice
   | .P521 x => x.to_slice
@@ -626,9 +573,11 @@ theorem raw_spec (s : high.agreement.Secret) :
     (raw s).length ≤ 2 ^ 56 := by
   cases s <;> simp [high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref, raw, Slice.length]
 
-def transcript (kem : high.hpke.Kem) (d : high.hpke.DhKem)
-    (s : high.agreement.Secret) (enc pk : Slice U8) :=
-  extractAndExpand (hmacOf d.kdf) (tagLen d.kdf) kem.id.val (bv (raw s).val) (bv enc.val ++ bv pk.val)
+/-- RFC 9180 section 4.1's DHKEM shared secret: `ExtractAndExpand(dh,
+kem_context)`, where `kem_context` is `enc || pkRm`. -/
+def transcript (prf : List Byte → List Byte → List Byte) (hashLen kemId : Nat)
+    (dh enc pk : List Byte) : List Byte :=
+  extractAndExpand prf hashLen kemId dh (enc ++ pk)
 
 theorem encap_dh (kem : high.hpke.Kem) (h : Runs) (hr : RunsHmac d.kdf) (rng : Random d G)
     (peer : DhPublic) (hp : publicBytes peer ⦃ p => p = b ⦄) (hl : b.length ≤ 133) :
@@ -637,7 +586,8 @@ theorem encap_dh (kem : high.hpke.Kem) (h : Runs) (hr : RunsHmac d.kdf) (rng : R
       ∃ k n pub ag, ∃ own : Slice U8, G (.Ok k) ∧ Key d k n pub ag ∧ pub own.val ∧
         publicBytes k.public = ok own ∧ ∃ a, ag b.val a ∧ match a with
         | .Err e => r = .Err e
-        | .Ok s => ∃ sh, r = .Ok (.Dh k.public, sh) ∧ SharedSecretOf kem (transcript kem d s own b) sh ⦄ := by
+        | .Ok s => ∃ sh, r = .Ok (.Dh k.public, sh) ∧ SharedSecretOf kem (transcript (hmacOf d.kdf) (tagLen d.kdf) kem.id.val
+            (bv (raw s).val) (bv own.val) (bv b.val)) sh ⦄ := by
   obtain ⟨_, hg, hgen, he | ⟨k, n, pub, ag, rfl, key⟩⟩ := returned (generate_dh h rng)
   · rw [he] at hg hgen
     simp [hgen, high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
@@ -669,16 +619,13 @@ def Parsed (d : high.hpke.DhKem) (b : Slice U8) (r : core.result.Result DhPublic
   | .ECDH_P256 => P256.sec1Outcome b.val (Normalized .ECDH_P256 65 (fun u => some (x962Coords u))) r
   | .ECDH_P384 => P384.sec1Outcome b.val (Normalized .ECDH_P384 97 (fun u => some (p384Coords u))) r
   | .ECDH_P521 => P521.sec1Outcome b.val (Normalized .ECDH_P521 133 (fun u => some (p521Coords u))) r
-  | .X448 => if b.length = 56 then ∃ pk, r = .Ok pk ∧ pk.algorithm = .X448 ∧
-      publicBytes pk ⦃ out => out = b ⦄ else r = .Err (.KeyRejected .WrongLength)
 
 theorem Key.parse (h : Runs) (held : Held) (key : Key d k n pub ag) (b : Slice U8) :
     high.agreement.PublicKey.new d.agreement b ⦃ r => Parsed d b r ∧
       ∀ pk, r = .Ok pk → ∃ u, publicBytes pk ⦃ out => out = u ⦄ ⦄ := by
   cases key
   case' x => apply WP.spec_mono (x25519_parse h b)
-  case' mont448 => apply WP.spec_mono (x448_parse b)
-  case x | mont448 =>
+  case x =>
     intro r hr
     refine ⟨hr, ?_⟩
     split at hr
@@ -712,7 +659,8 @@ theorem decap_dh (h : Runs) (held : Held) (hr : RunsHmac d.kdf)
       | .Ok peer => ∃ u own, publicBytes peer = ok u ∧ publicBytes k.public = ok own ∧
         pub own.val ∧ ∃ a, ag u.val a ∧ match a with
         | .Err e => r = .Err e
-        | .Ok s => ∃ sh, r = .Ok sh ∧ SharedSecretOf pk.kem (transcript pk.kem d s b own) sh ⦄ := by
+        | .Ok s => ∃ sh, r = .Ok sh ∧ SharedSecretOf pk.kem (transcript (hmacOf d.kdf) (tagLen d.kdf) pk.kem.id.val
+            (bv (raw s).val) (bv b.val) (bv own.val)) sh ⦄ := by
   obtain ⟨p, hp, hv, hnorm⟩ := returned (Key.parse h held key b)
   cases p with
   | Err e =>
@@ -766,20 +714,6 @@ theorem load_x25519 (h : Runs) (hc : CurveIfma o) (hid : kem.id.val = 32) :
       else r = .Err (.KeyRejected .WrongLength) ⦄ := by
   apply WP.spec_mono (load_dh (kem := kem) (d := x25519) h.1 (by rw [hid]; rfl)
     (x25519_from_scalar h hc b))
-  rintro _ ⟨x, hx, rfl⟩
-  split at hx
-  · obtain ⟨k, rfl, hk⟩ := hx
-    rw [ite_eq_left (by assumption)]
-    exact ⟨_, rfl, hk⟩
-  · subst x; simp [*]
-
-theorem load_x448 (h : Runs) (hid : kem.id.val = 33) :
-    high.hpke.PrivateKey.from_bytes kem b ⦃ r =>
-      if b.length = 56 then ∃ k, r = .Ok ⟨.Dh k x448, ⟨kem, .Dh k.public x448⟩⟩ ∧
-        x448Key (leNat b.val) k
-      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
-  apply WP.spec_mono (load_dh (kem := kem) (d := x448) h.1 (by rw [hid]; rfl)
-    (x448_from_scalar h b))
   rintro _ ⟨x, hx, rfl⟩
   split at hx
   · obtain ⟨k, rfl, hk⟩ := hx
@@ -878,16 +812,10 @@ theorem parse_pq_div (ht : table kem.id.val = pq A sk pk)
     high.hpke.PublicKey.new kem b ⦃ _ => False ⦄div :=
   (parse_pq_result (b := b) ht).2 hd
 
-open MlKemKeygen (kgG)
-open MlKemKem (seedD seedZ)
-
-def seedBytes (kem : high.hpke.Kem) (b : Slice U8) (n : Nat) :=
-  shake256 (deriveSeedInput kem.id.val (bv b.val) n) n
-
 private theorem derive_pq_div (he : ∃ e, low.entry.Entry.new_secret = ok e) (h3 : RunsSha3)
     (ht : table kem.id.val = pq A sk pk) (hl : kem.private_len.val ≤ 66)
     (hd : ∀ seed : Slice U8, seed.length = kem.private_len.val →
-      bv seed.val = seedBytes kem b seed.length →
+      bv seed.val = shake256 (deriveSeedInput kem.id.val (bv b.val) seed.length) seed.length →
       high.kem.DecapsulationKey.from_seed A.inst seed ⦃ _ => False ⦄div) :
     high.hpke.PrivateKey.derive kem b ⦃ _ => False ⦄div := by
   obtain ⟨_, he⟩ := he
@@ -904,27 +832,32 @@ private theorem derive_pq_div (he : ∃ e, low.entry.Entry.new_secret = ok e) (h
   · exact WP.dspec_bind (hd seed (hlen.trans ho) hv) (fun _ hf => hf.elim)
   exact fun _ hf => hf.elim
 
-theorem derive_mlkem_result (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem derive_mlkem_result (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps)
     (sk : high.kem.Impl.DecapsulationKey (alg ps) → high.hpke.Decap)
     (pk : high.kem.Impl.EncapsulationKey (alg ps) → high.hpke.Encap)
     (ht : table kem.id.val = pq (alg ps) sk pk) (hl : kem.private_len.val = 64) :
-    ((∀ s : Std.Array U8 64#usize, bv s.val = seedBytes kem b 64 →
+    ((∀ s : Std.Array U8 64#usize, bv s.val = shake256 (deriveSeedInput kem.id.val (bv b.val) 64) 64 →
         ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (Vector.append (Vector.append (kgG ps (seedD s)).1 #v[(j : Byte)]) #v[(i : Byte)]).toList) →
+        Halts (Vector.append (Vector.append (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1
+          (384 * k ps) 32) #v[(j : Byte)]) #v[(i : Byte)]).toList) →
       high.hpke.PrivateKey.derive kem b ⦃ r => ∃ key : high.kem.Impl.DecapsulationKey (alg ps),
-        r = .Ok ⟨sk key, ⟨kem, pk key.public⟩⟩ ∧ bv key.seed.bytes.val = seedBytes kem b 64 ∧
-        key.seed.held = 1#u64 ∧ KeyHolds ps key (KeyGen_internal ps (seedD key.seed.bytes) (seedZ key.seed.bytes)).2 ⦄) ∧
+        r = .Ok ⟨sk key, ⟨kem, pk key.public⟩⟩ ∧ bv key.seed.bytes.val = shake256 (deriveSeedInput kem.id.val (bv b.val) 64) 64 ∧
+        key.seed.held = 1#u64 ∧
+        KeyHolds ps key (KeyGen_internal ps (slice (toVec 64 key.seed.bytes.val key.seed.bytes.property) 0 32)
+          (slice (toVec 64 key.seed.bytes.val key.seed.bytes.property) 32 32)).2 ⦄) ∧
     (∀ (s : Std.Array U8 64#usize),
-      bv s.val = seedBytes kem b 64 →
+      bv s.val = shake256 (deriveSeedInput kem.id.val (bv b.val) 64) 64 →
       ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (Vector.append (Vector.append (kgG ps (seedD s)).1 #v[(j : Byte)]) #v[(i : Byte)]).toList) →
+        Halts (Vector.append (Vector.append (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1
+          (384 * k ps) 32) #v[(j : Byte)]) #v[(i : Byte)]).toList) →
       high.hpke.PrivateKey.derive kem b ⦃ _ => False ⦄div) := by
   constructor
   · intro halts
     let P := fun (seed : Slice U8) (x : core.result.Result (high.kem.Impl.DecapsulationKey (alg ps)) error.Error) =>
       ∃ key, x = .Ok key ∧ key.seed.bytes.val = seed.val ∧ key.seed.held = 1#u64 ∧
-        KeyHolds ps key (KeyGen_internal ps (seedD key.seed.bytes) (seedZ key.seed.bytes)).2
+        KeyHolds ps key (KeyGen_internal ps (slice (toVec 64 key.seed.bytes.val key.seed.bytes.property) 0 32)
+          (slice (toVec 64 key.seed.bytes.val key.seed.bytes.property) 32 32)).2
     apply WP.spec_mono (derive_pq (b := b) h.1 h3 _ sk pk ht (by omega) P ?_)
     · rintro _ ⟨seed, hn, hv, _, ⟨key, rfl, he, hh, hk⟩, rfl⟩
       rw [hn, hl] at hv
@@ -932,7 +865,7 @@ theorem derive_mlkem_result (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : Paramet
     intro seed hn hv'
     rw [hl] at hn
     rw [hn] at hv'
-    apply WP.spec_mono ((from_seed_fips h hs h3 ps h8x hkc hv seed).1 (fun s he =>
+    apply WP.spec_mono ((from_seed_fips h hs h3 ps hkc hv seed).1 (fun s he =>
       halts s (by rw [he]; exact hv')))
     intro x hx
     rw [ite_eq_left hn] at hx
@@ -942,43 +875,47 @@ theorem derive_mlkem_result (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : Paramet
     apply derive_pq_div h.1 h3 ht (by omega)
     intro seed len hv'
     rw [len, hl, ← he] at hv'
-    apply (from_seed_fips h hs h3 ps h8x hkc hv seed).2 s _ hn
+    apply (from_seed_fips h hs h3 ps hkc hv seed).2 s _ hn
     rw [← ofBv_bv s.val, ← hv', ofBv_bv]
 
-theorem derive_mlkem (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem derive_mlkem (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps)
     (sk : high.kem.Impl.DecapsulationKey (alg ps) → high.hpke.Decap)
     (pk : high.kem.Impl.EncapsulationKey (alg ps) → high.hpke.Encap)
     (ht : table kem.id.val = pq (alg ps) sk pk) (hl : kem.private_len.val = 64)
-    (halts : ∀ s : Std.Array U8 64#usize, bv s.val = seedBytes kem b 64 →
+    (halts : ∀ s : Std.Array U8 64#usize, bv s.val = shake256 (deriveSeedInput kem.id.val (bv b.val) 64) 64 →
       ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-      Halts (Vector.append (Vector.append (kgG ps (seedD s)).1 #v[(j : Byte)]) #v[(i : Byte)]).toList) :
+      Halts (Vector.append (Vector.append (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1
+          (384 * k ps) 32) #v[(j : Byte)]) #v[(i : Byte)]).toList) :
     high.hpke.PrivateKey.derive kem b ⦃ r => ∃ key : high.kem.Impl.DecapsulationKey (alg ps),
-      r = .Ok ⟨sk key, ⟨kem, pk key.public⟩⟩ ∧ bv key.seed.bytes.val = seedBytes kem b 64 ∧
-      key.seed.held = 1#u64 ∧ KeyHolds ps key (KeyGen_internal ps (seedD key.seed.bytes) (seedZ key.seed.bytes)).2 ⦄ :=
-  (derive_mlkem_result (b := b) h hs h3 ps h8x hkc hv sk pk ht hl).1 halts
+      r = .Ok ⟨sk key, ⟨kem, pk key.public⟩⟩ ∧ bv key.seed.bytes.val = shake256 (deriveSeedInput kem.id.val (bv b.val) 64) 64 ∧
+      key.seed.held = 1#u64 ∧
+      KeyHolds ps key (KeyGen_internal ps (slice (toVec 64 key.seed.bytes.val key.seed.bytes.property) 0 32)
+          (slice (toVec 64 key.seed.bytes.val key.seed.bytes.property) 32 32)).2 ⦄ :=
+  (derive_mlkem_result (b := b) h hs h3 ps hkc hv sk pk ht hl).1 halts
 
-theorem derive_mlkem_div (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem derive_mlkem_div (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps)
     (sk : high.kem.Impl.DecapsulationKey (alg ps) → high.hpke.Decap)
     (pk : high.kem.Impl.EncapsulationKey (alg ps) → high.hpke.Encap)
     (ht : table kem.id.val = pq (alg ps) sk pk) (hl : kem.private_len.val = 64)
-    (s : Std.Array U8 64#usize) (he : bv s.val = seedBytes kem b 64)
+    (s : Std.Array U8 64#usize) (he : bv s.val = shake256 (deriveSeedInput kem.id.val (bv b.val) 64) 64)
     (hn : ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-      Halts (Vector.append (Vector.append (kgG ps (seedD s)).1 #v[(j : Byte)]) #v[(i : Byte)]).toList)) :
+      Halts (Vector.append (Vector.append (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1
+          (384 * k ps) 32) #v[(j : Byte)]) #v[(i : Byte)]).toList)) :
     high.hpke.PrivateKey.derive kem b ⦃ _ => False ⦄div :=
-  (derive_mlkem_result (b := b) h hs h3 ps h8x hkc hv sk pk ht hl).2 s he hn
+  (derive_mlkem_result (b := b) h hs h3 ps hkc hv sk pk ht hl).2 s he hn
 
 theorem derive_xwing_result (h : Runs) (h3 : RunsSha3) (hc : CurveIfma o)
     (hkc : VgKeyPairChecks .ML_KEM_768) (hv : VgEncapsChecks .ML_KEM_768)
     (hid : kem.id.val = 0x647a) (hl : kem.private_len.val = 32) :
-    ((∀ seed : 𝔹 32, seed.toList = seedBytes kem b 32 →
+    ((∀ seed : 𝔹 32, seed.toList = shake256 (deriveSeedInput kem.id.val (bv b.val) 32) 32 →
         KeygenHalts (slice (expanded seed) 0 32)) →
       high.hpke.PrivateKey.derive kem b ⦃ r => ∃ key : high.kem.Impl.DecapsulationKey xwing,
         r = .Ok ⟨.XWing key, ⟨kem, .XWing key.public⟩⟩ ∧ ∃ seed : Std.Array U8 32#usize,
-          bv seed.val = seedBytes kem b 32 ∧ KeyAs mlkem DecapAs EkAs (cpuX25519Base o) key seed ⦄) ∧
+          bv seed.val = shake256 (deriveSeedInput kem.id.val (bv b.val) 32) 32 ∧ KeyAs mlkem DecapAs EkAs (cpuX25519Base o) key seed ⦄) ∧
     (∀ (s : 𝔹 32),
-      s.toList = seedBytes kem b 32 →
+      s.toList = shake256 (deriveSeedInput kem.id.val (bv b.val) 32) 32 →
       ¬ KeygenHalts (slice (expanded s) 0 32) →
       high.hpke.PrivateKey.derive kem b ⦃ _ => False ⦄div) := by
   constructor
@@ -1010,17 +947,17 @@ theorem derive_xwing_result (h : Runs) (h3 : RunsSha3) (hc : CurveIfma o)
 theorem derive_xwing (h : Runs) (h3 : RunsSha3) (hc : CurveIfma o)
     (hkc : VgKeyPairChecks .ML_KEM_768) (hv : VgEncapsChecks .ML_KEM_768)
     (hid : kem.id.val = 0x647a) (hl : kem.private_len.val = 32)
-    (halts : ∀ seed : 𝔹 32, seed.toList = seedBytes kem b 32 →
+    (halts : ∀ seed : 𝔹 32, seed.toList = shake256 (deriveSeedInput kem.id.val (bv b.val) 32) 32 →
       KeygenHalts (slice (expanded seed) 0 32)) :
     high.hpke.PrivateKey.derive kem b ⦃ r => ∃ key : high.kem.Impl.DecapsulationKey xwing,
       r = .Ok ⟨.XWing key, ⟨kem, .XWing key.public⟩⟩ ∧ ∃ seed : Std.Array U8 32#usize,
-        bv seed.val = seedBytes kem b 32 ∧ KeyAs mlkem DecapAs EkAs (cpuX25519Base o) key seed ⦄ :=
+        bv seed.val = shake256 (deriveSeedInput kem.id.val (bv b.val) 32) 32 ∧ KeyAs mlkem DecapAs EkAs (cpuX25519Base o) key seed ⦄ :=
   (derive_xwing_result (kem := kem) (b := b) h h3 hc hkc hv hid hl).1 halts
 
 theorem derive_xwing_div (h : Runs) (h3 : RunsSha3) (hc : CurveIfma o)
     (hkc : VgKeyPairChecks .ML_KEM_768) (hv : VgEncapsChecks .ML_KEM_768)
     (hid : kem.id.val = 0x647a) (hl : kem.private_len.val = 32)
-    (s : 𝔹 32) (he : s.toList = seedBytes kem b 32)
+    (s : 𝔹 32) (he : s.toList = shake256 (deriveSeedInput kem.id.val (bv b.val) 32) 32)
     (hn : ¬ KeygenHalts (slice (expanded s) 0 32)) :
     high.hpke.PrivateKey.derive kem b ⦃ _ => False ⦄div :=
   (derive_xwing_result (kem := kem) (b := b) h h3 hc hkc hv hid hl).2 s he hn

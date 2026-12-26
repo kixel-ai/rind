@@ -4,6 +4,8 @@ use alloc::vec::Vec;
 
 use super::{Algorithm, AlgorithmId};
 use crate::error::{KeyRejected, Unspecified, unspecified};
+use crate::refused;
+use crate::spki::Spki;
 use crate::wipe::Wiped;
 
 /// A private key, wiped on drop.
@@ -21,13 +23,19 @@ impl PrivateEngine {
         rind::agreement::PrivateKey::from_pkcs8(alg.rind(), der)
             .or_else(|_| rind::agreement::PrivateKey::from_sec1(alg.rind(), der))
             .map(Self)
-            .map_err(KeyRejected::rind)
+            .map_err(|error| {
+                match alg.spki() {
+                    Spki::Curve(curve) => refused::ec_private(curve, der),
+                    Spki::X25519 => KeyRejected::invalid_encoding(),
+                }
+                .because(error)
+            })
     }
 
     pub(super) fn from_scalar(alg: &Algorithm, scalar: &[u8]) -> Result<Self, KeyRejected> {
         rind::agreement::PrivateKey::from_scalar(alg.rind(), scalar)
             .map(Self)
-            .map_err(KeyRejected::rind)
+            .map_err(|error| KeyRejected::invalid_encoding().because(error))
     }
 
     pub(super) fn public_key(&self) -> PublicEngine {

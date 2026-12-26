@@ -1,9 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use core::cell::UnsafeCell;
+//! A public value its owner builds once and keeps.
+//!
+//! Aeneas translates [`ReuseCache`]'s logic, and the proofs are about that
+//! translation. It cannot translate an atomic or an `UnsafeCell`, so only the
+//! six steps in the first `impl` block touch them. The proofs assume no more of
+//! those than `proofs/Rind/ReuseCache/TypesExternal.lean` states: a value a use
+//! finds is one a use published. `admin/loom` checks that of this file under
+//! the interleavings of a few threads.
+
 use core::fmt;
 use core::panic::{RefUnwindSafe, UnwindSafe};
-use core::sync::atomic::{AtomicU32, Ordering};
+#[cfg(not(rind_loom))]
+use core::{
+    cell::UnsafeCell,
+    sync::atomic::{AtomicU32, Ordering},
+};
+
+#[cfg(rind_loom)]
+use super::sync::{AtomicU32, Ordering, UnsafeCell};
 
 // Each use only raises the state. Zero is a fresh cache, so a wiped one is too.
 // A word rather than a byte: where the CPU has no byte atomics, such as
@@ -33,43 +48,92 @@ unsafe impl<T: Send + Sync> Sync for ReuseCache<T> {}
 // A panicking `build` leaves `state` at `BUILDING`, so `value` is never read.
 impl<T: RefUnwindSafe + UnwindSafe> RefUnwindSafe for ReuseCache<T> {}
 
-impl<T: Default> ReuseCache<T> {
-    pub(crate) fn new() -> Self {
+/// The steps that touch the atomic or the cell, opaque to the proofs.
+impl<T> ReuseCache<T> {
+    /// A cache keeping nothing yet. No use reads `placeholder`.
+    #[inline(always)]
+    fn empty(placeholder: T) -> Self {
         Self {
             state: AtomicU32::new(UNUSED),
-            value: UnsafeCell::new(T::default()),
+            value: UnsafeCell::new(placeholder),
         }
+    }
+
+    /// A cache keeping `value`.
+    #[inline(always)]
+    fn full(value: T) -> Self {
+        Self {
+            state: AtomicU32::new(READY),
+            value: UnsafeCell::new(value),
+        }
+    }
+
+    /// The kept value, if this use finds one.
+    #[inline(always)]
+    fn get(&self) -> Option<&T> {
+        match self.state.load(Ordering::Acquire) {
+            // SAFETY: nothing writes `value` once `state` is `READY`.
+            READY => unsafe { self.value.get().as_ref() },
+            _ => None,
+        }
+    }
+
+    /// Whether no use came before this one, which it counts.
+    #[inline(always)]
+    fn first_use(&self) -> bool {
+        self.state.load(Ordering::Relaxed) == UNUSED && self.raise(UNUSED, USED_ONCE)
+    }
+
+    /// Whether this use is the one to [`publish`](Self::publish), which at
+    /// most one use ever is. If it never does, no use keeps a value.
+    #[inline(always)]
+    fn claim(&self) -> bool {
+        let state = self.state.load(Ordering::Relaxed);
+        state < BUILDING && self.raise(state, BUILDING)
+    }
+
+    /// Whether this use moved the state from `from` up to `to`.
+    #[inline(always)]
+    fn raise(&self, from: u32, to: u32) -> bool {
+        self.state
+            .compare_exchange(from, to, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+    }
+
+    /// Keeps `value` for later uses.
+    ///
+    /// # Safety
+    ///
+    /// [`claim`](Self::claim) returned true to this use, which has not
+    /// published yet.
+    #[inline(always)]
+    unsafe fn publish(&self, value: T) -> Option<&T> {
+        // SAFETY: the one use `claim` chose is the only writer, and no reader
+        // reads before `READY`.
+        drop(unsafe { self.value.get().replace(value) });
+        self.state.store(READY, Ordering::Release);
+        // SAFETY: nothing writes `value` once `state` is `READY`.
+        unsafe { self.value.get().as_ref() }
+    }
+}
+
+impl<T: Default> ReuseCache<T> {
+    pub(crate) fn new() -> Self {
+        Self::empty(T::default())
     }
 
     /// The value, building it with `build` on the second call; `None` on the
     /// first, and while another thread builds it.
     pub(crate) fn get_or_build(&self, build: impl FnOnce() -> T) -> Option<&T> {
-        match self.state.load(Ordering::Acquire) {
-            UNUSED => {
-                self.state.fetch_max(USED_ONCE, Ordering::Relaxed);
-                None
-            }
-            USED_ONCE => {
-                self.state
-                    .compare_exchange(USED_ONCE, BUILDING, Ordering::Relaxed, Ordering::Relaxed)
-                    .ok()?;
-                let value = build();
-                // SAFETY: winning the exchange makes this the only writer,
-                // and no reader reads before `READY`.
-                unsafe { *self.value.get() = value };
-                self.state.store(READY, Ordering::Release);
-                self.get()
-            }
-            _ => self.get(),
+        if let Some(value) = self.get() {
+            return Some(value);
         }
-    }
-
-    fn get(&self) -> Option<&T> {
-        match self.state.load(Ordering::Acquire) {
-            // SAFETY: nothing writes `value` once `state` is `READY`.
-            READY => Some(unsafe { &*self.value.get() }),
-            _ => None,
+        if self.first_use() || !self.claim() {
+            return None;
         }
+        let value = build();
+        // SAFETY: `claim` chose this use, which publishes only here.
+        unsafe { self.publish(value) }
     }
 }
 
@@ -81,17 +145,9 @@ impl<T: Copy + Default> ReuseCache<T> {
             return *value;
         }
         let value = build();
-        let state = self.state.load(Ordering::Relaxed);
-        if state < BUILDING
-            && self
-                .state
-                .compare_exchange(state, BUILDING, Ordering::Relaxed, Ordering::Relaxed)
-                .is_ok()
-        {
-            // SAFETY: winning the exchange makes this the only writer, and no
-            // reader reads before `READY`.
-            unsafe { *self.value.get() = value };
-            self.state.store(READY, Ordering::Release);
+        if self.claim() {
+            // SAFETY: `claim` chose this use, which publishes only here.
+            unsafe { self.publish(value) };
         }
         value
     }
@@ -100,10 +156,7 @@ impl<T: Copy + Default> ReuseCache<T> {
 impl<T: Copy + Default> Clone for ReuseCache<T> {
     fn clone(&self) -> Self {
         match self.get() {
-            Some(value) => Self {
-                state: AtomicU32::new(READY),
-                value: UnsafeCell::new(*value),
-            },
+            Some(value) => Self::full(*value),
             None => Self::new(),
         }
     }
@@ -115,8 +168,7 @@ impl<T: Copy + Default + fmt::Debug> fmt::Debug for ReuseCache<T> {
     }
 }
 
-#[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(all(test, not(rind_loom)))]
 mod tests {
     use super::*;
 

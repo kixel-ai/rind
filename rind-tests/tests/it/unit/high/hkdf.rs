@@ -6,6 +6,7 @@ use rind::{
     hmac,
 };
 
+#[cfg(not(target_os = "none"))]
 use crate::vectors::{Acvp, acvp};
 
 /// SP 800-56C's two-step KDF over HKDF, with the fixed info its groups
@@ -133,8 +134,8 @@ fn keys_match_filled_bytes() {
     }
 }
 
-#[test]
-fn secret_ikm() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn secret_ikm() {
     // Under `admin/ctgrind`, nothing may branch on or index by the input
     // key material or anything derived from it, including expanded
     // keys, nor on a pseudorandom key loaded from bytes.
@@ -176,4 +177,9 @@ fn secret_ikm() {
         crate::unit::ct::public_slice(&mut mask);
         assert_eq!((bytes, loaded, aead_tag, hmac_tag, mask), wanted);
     }
+}
+
+#[test]
+fn algorithms_are_distinct() {
+    crate::unit::assert_distinct(&[&HKDF_SHA1, &HKDF_SHA256, &HKDF_SHA384, &HKDF_SHA512]);
 }

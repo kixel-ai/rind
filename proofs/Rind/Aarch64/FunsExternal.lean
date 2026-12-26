@@ -1,9 +1,7 @@
 module
 public import Aeneas
 public import Rind.Hide
-public import Rind.CoreLittleEndian
 public import Rind.Aarch64.DerLink
-public import Rind.Aarch64.Neon
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -25,28 +23,10 @@ opaque low.aarch64.bignum_copy_row_from_table.bignum_copy_row_from_table_uncheck
   : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 /-- P-521's comb row select, which calls a naked NEON routine.
-`Rind.Aarch64.PointSelectBinding` binds it to the routine's proof. -/
+`Rind.Aarch64.Aapcs64` describes the call. -/
 opaque low.aarch64.bignum_point_select.bignum_aff_point_select_p521
     (z : Std.Array Std.U64 18#usize) (table : Slice Std.U64) (index : Std.U8) :
     Result (Std.Array Std.U64 18#usize)
-
-/-- What the system source, `getrandom::fill`, writes to the buffer it is
-given on the `i`th draw of one key generation, and whether it failed. Opaque:
-the functional spec leaves the draws out. -/
-opaque mid.p521.PrivateKey.draw :
-    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
-
-/-- What the system source, `getrandom::fill`, writes to the buffer it is
-given on the `i`th draw of one key generation, and whether it failed. Opaque:
-the functional spec leaves the draws out. -/
-opaque mid.p384.PrivateKey.draw :
-    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
-
-/-- What the system source, `getrandom::fill`, writes to the buffer it is
-given on the `i`th draw of one key generation, and whether it failed. Opaque:
-the functional spec leaves the draws out. -/
-opaque mid.p256.PrivateKey.draw :
-    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
 
 /-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
 inline assembly block that hands the compiler back its operand unseen, so the
@@ -273,28 +253,6 @@ opaque low.aarch64.edwards25519_pdouble.edwards25519_pdouble
   Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64
     12#usize)
 
-/-! `Rind.ReuseCache` models the four slices of an ECDSA verification
-key, the encoded public key of a signing key and the expansion of an
-ML-DSA verification key. The model quotes the Rust source. -/
-
-abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
-    (coredefaultDefaultInst : core.default.Default T) :=
-  rind.reuseCache.new coredefaultDefaultInst
-
-abbrev low.generic.reuse_cache.ReuseCache.get_or_build_now {T T1 : Type}
-    (_coremarkerCopyInst : core.marker.Copy T) (_coredefaultDefaultInst : core.default.Default T)
-    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
-  rind.reuseCache.get_or_build_now coreopsfunctionFnOnceT1TupleTInst
-
-abbrev low.generic.reuse_cache.ReuseCache.get_or_build {T T1 : Type}
-    (_coredefaultDefaultInst : core.default.Default T)
-    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
-  rind.reuseCache.get_or_build coreopsfunctionFnOnceT1TupleTInst
-
-abbrev low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone {T : Type}
-    (_coremarkerCopyInst : core.marker.Copy T) (coredefaultDefaultInst : core.default.Default T) :=
-  rind.reuseCache.clone coredefaultDefaultInst
-
 /-! The wipe a drop runs, which no theorem calls. -/
 
 opaque low.generic.zeroise.zeroise
@@ -341,11 +299,15 @@ opaque low.aarch64.cpu.HaveSha3.Insts.CoreCloneClone.clone
 
 opaque low.aarch64.cpu.HaveCryptoExt.check : Result (Option low.aarch64.cpu.HaveCryptoExt)
 
-/-! SHA-1's block function, whose contract `Rind.Aarch64.ShaBlocks` states as a
-hypothesis. It picks between aws-lc's routines by the CPU through raw
-pointers, which Aeneas cannot translate. -/
+/-! aws-lc's SHA-1 routines, behind their Rust wrappers. `Rind.Aarch64.Sha1Sail`
+proves both contracts on Arm's Sail model through `aapcs64_call.sha1`. -/
 
-opaque low.aarch64.sha1.sha1_compress_blocks
+opaque low.aarch64.sha1.compress_hw
+  :
+  low.aarch64.cpu.HaveCryptoExt → Array Std.U32 5#usize → Slice Std.U8 → Result
+    (Array Std.U32 5#usize)
+
+opaque low.aarch64.sha1.compress_nohw
   : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
 
 /-! aws-lc's SHA-256 routines, behind their Rust wrappers. `Rind.Aarch64.Sha256Hw`
@@ -492,13 +454,28 @@ opaque low.aarch64.pbkdf2_vg.Pbkdf2.derive
 `Rind.Hide` models. -/
 abbrev low.generic.hide.hide := rind.hide
 
-/-! The constant-time compares behind `low::generic::ct_equal`, whose inline
-assembly `Rind.Aarch64.CompareAsm` proves and `CtEqualBindings` uses. -/
+/-! Argon2's compression on each kernel and in each output mode, which
+`Rind.Aarch64.Argon2Bridge` proves. -/
+
+opaque low.aarch64.argon2.sha3_set
+  : Array Std.U64 128#usize → Array Std.U64 128#usize → Result (Array Std.U64 128#usize)
+
+opaque low.aarch64.argon2.sha3_xor
+  : Array Std.U64 128#usize → Array Std.U64 128#usize → Array Std.U64 128#usize →
+    Result (Array Std.U64 128#usize)
+
+opaque low.aarch64.argon2.neon_set
+  : Array Std.U64 128#usize → Array Std.U64 128#usize → Result (Array Std.U64 128#usize)
+
+opaque low.aarch64.argon2.neon_xor
+  : Array Std.U64 128#usize → Array Std.U64 128#usize → Array Std.U64 128#usize →
+    Result (Array Std.U64 128#usize)
+
+/-! The 16-byte constant-time compare behind `low::generic::ct_equal`, whose
+inline assembly `Rind.Aarch64.CompareAsm` proves and `CtEqualBindings` uses. -/
 
 opaque low.aarch64.cpu.ct_compare_16
   : Array Std.U8 16#usize → Array Std.U8 16#usize → Result Std.Usize
-
-opaque low.aarch64.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result Std.U8
 
 /-- x86_64's AVX-512 IFMA X25519 and Ed25519, which no aarch64 CPU runs, and
 which the proofs here take as not running. -/

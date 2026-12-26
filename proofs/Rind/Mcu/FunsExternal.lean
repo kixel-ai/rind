@@ -1,7 +1,6 @@
 module
 public import Aeneas
 public import Rind.Mcu.DerLink
-public import Rind.Mcu.Compare
 public import Rind.Hide
 public import Rind.Mcu.WordCast
 @[expose] public section
@@ -10,9 +9,41 @@ set_option linter.dupNamespace false
 
 /-!
 The functions the translation for 32-bit microcontrollers leaves opaque,
-beside the compares `Rind.Mcu.Compare` models and Poly1305's word cast
-`Rind.Mcu.WordCast` models. No proof assumes anything about them beyond
-what each theorem takes as a hypothesis.
+beside Poly1305's word cast, which `Rind.Mcu.WordCast` models. No proof
+assumes anything about them beyond what each theorem takes as a hypothesis.
+
+The value barriers below, `low::ct::opaque`'s, are identities written by hand,
+not translated. `admin/prove` fails unless these quotes are still their Rust: the
+empty assembly on a 32-bit and a 64-bit word, the two halves a 32-bit target
+hides, and the `black_box` where rind has no assembly.
+
+```rust
+        fn opaque_u32(mut v: u32) -> u32 {
+            // SAFETY: the assembly is empty, so it reads, writes, and
+            // clobbers nothing but returns `v` in the register it took it in.
+            unsafe {
+                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
+            }
+            v
+        }
+
+        fn opaque_u64(mut v: u64) -> u64 {
+            // SAFETY: as in `opaque_u32`.
+            unsafe {
+                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
+            }
+            v
+        }
+
+        fn opaque_u64(v: u64) -> u64 {
+            (u64::from(opaque_u32((v >> 32) as u32)) << 32) | u64::from(opaque_u32(v as u32))
+        }
+
+        fn opaque_u32(v: u32) -> u32 {
+            core::hint::black_box(v)
+        }
+
+```
 -/
 
 namespace rind.mcu
@@ -27,28 +58,23 @@ here. -/
 def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
   ok x
 
-/-! The entry guard, which reads no input. -/
+/-- `low::ct::opaque_u32`, `opaque_u64`'s barrier on a 32-bit word, which the
+byte compare and the RSA limbs' borrows run: the identity. -/
+def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
+  ok x
 
-opaque low.entry.Entry.new_secret : Result low.entry.Entry
-opaque low.entry.Entry.new_public : Result low.entry.Entry
+/-! The entry guard, which reads no input. The values here only let
+`Rind.SpecTest.McuCheck` run the models; no proof can see an `opaque`'s. -/
+
+opaque low.entry.Entry.new_secret : Result low.entry.Entry := ok {}
+opaque low.entry.Entry.new_public : Result low.entry.Entry := ok {}
 
 /-- Whether an entry guard is held, which a debug build asserts. -/
-opaque low.entry.Entry.assert_held : Result Unit
+opaque low.entry.Entry.assert_held : Result Unit := ok ()
 
 /-- The wipe in Poly1305's drop. Aeneas ignores drops. -/
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
-
-/-! AES, which no proof covers on this backend. -/
-
-opaque mid.aes.Aes.new
-  : cipher.Algorithm → Slice Std.U8 → Result (core.result.Result mid.aes.Aes error.Error)
-
-opaque mid.aes.Aes.encrypt_block
-  : mid.aes.Aes → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
-
-opaque mid.aes.Aes.header_protection_mask
-  : mid.aes.Aes → Array Std.U8 16#usize → Result (Array Std.U8 5#usize)
 
 /-! SHA-3, whose sponge this translation leaves out. -/
 

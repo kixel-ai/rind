@@ -146,19 +146,15 @@ namespace xwingApi
 
 -- BEGIN x86_64
 abbrev KeyProbe := ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o
-abbrev EncapsProbe := ∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o
+abbrev EncapsProbe := (∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o) ∧ KeyProbe
 
-private theorem checks (hk : KeyProbe) : MlKemApi.VgKeyPairChecks .ML_KEM_768 := by
-  intro _
-  unfold mid.mlkem.vg_key_pair
-  simp only [(MlKemApi.base_set _).K, bind_ok]
-  exact hk
+private theorem checks (hk : KeyProbe) : MlKemApi.VgKeyPairChecks .ML_KEM_768 := fun _ => hk
 
 private theorem encapsChecks (he : EncapsProbe) : MlKemKem.VgEncapsChecks .ML_KEM_768 := fun _ => he
 -- END x86_64
 
 /- BEGIN aarch64
-theorem vgKeyChecks : hypotheses_of% XWingApi.vgKeyPairChecks := ⟨rfl, trivial⟩
+theorem vgKeyChecks : hypotheses_of% XWingApi.vgKeyPairChecks := trivial
 
 theorem vgChecks (h : RunsSha3) : hypotheses_of% XWingApi.vgEncapsChecks := ⟨h, rfl, trivial⟩
 END aarch64 -/
@@ -218,7 +214,7 @@ private theorem derived (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma)
       XWingApi.KeygenHalts (slice (xwing.expanded (MlKemCoding.toVec 32 input.val hl)) 0 32) := by
     have hz : MlKemCoding.toVec 32 input.val hl = Vector.replicate _ 0 := kem.zeros _ 32#usize _
     rw [hz]
-    exact rind.witness.mlKem.expandedHalts
+    exact (XWingApi.keygenHalts_iff _).2 rind.witness.mlKem.expandedHalts
   obtain ⟨_, hr⟩ := WP.spec_exists ((XWingApi.from_seed h h3 hkc hvg hc input).1 hh)
   rw [ite_eq_left (show input.length = 32 by decide)] at hr
   obtain ⟨key, seed, _, _, hk⟩ := hr
@@ -265,8 +261,8 @@ end xwingApi
 
 theorem mlkemDecapPanicFree (h : Runs) (h3 : RunsSha3) : hypotheses_of% mlkem_decapsulate_panic_free := by
   -- BEGIN x86_64
-  obtain ⟨_, hs, _, ps, sk, hkc, h8x, d, hk, c, _⟩ := kem.decapsulate h h3
-  exact ⟨h, hs, h3, ps, sk, d, hk, fun he hp => ⟨hkc he hp, h8x he hp⟩, c, trivial⟩
+  obtain ⟨_, hs, _, ps, sk, hkc, d, hk, c, _⟩ := kem.decapsulate h h3
+  exact ⟨h, hs, h3, ps, sk, d, hk, hkc, c, trivial⟩
   -- END x86_64
   /- BEGIN aarch64
   obtain ⟨_, hs, _, ps, sk, hkc, d, hk, c, _⟩ := kem.decapsulate h h3

@@ -1,13 +1,14 @@
 import type { Page } from "./pages";
+import { report } from "./benchmarks";
 import { builtBy, ref } from "./landing";
 import { repoUrl } from "./repo";
 
 const title = "Rigor";
-const testing = (anchor: string) => `${repoUrl}/blob/main/TESTING.md#${anchor}`;
+const checks = `${repoUrl}/blob/main/docs/audit/overview.md#checks-and-their-limits`;
 
 export const intro = [
 	"**LLMs wrote Rind, and you should not blindly trust it.**",
-	"An operation marked **✓** is proven on audited, human-written work alone, and is correct provided those sources are. Most operations aren’t there yet: the [coverage page](/verified) shows what each one still lacks.",
+	"An operation marked **✓** is proven on audited work, publicly maintained with named human reviewers, and is correct provided that work and what’s [also assumed](#foundations) are. Most operations aren’t there yet: the [coverage page](/verified) shows what each one still lacks.",
 	"Traditional testing backs the proofs up as defense in depth.",
 ];
 
@@ -23,16 +24,14 @@ export interface Group {
 	tools: Tool[];
 }
 
-// The audited, human-written foundations a ✓ may rest on, matching AGENTS.md
-// and benchmarks/verified.toml, grouped by what they supply.
+// The audited foundations a ✓ may rest on, matching AUDITED_FOUNDATIONS in
+// admin/lean_foundations.py, grouped by what they supply.
 const foundations: Group[] = [
 	{
 		name: "Proof checkers",
 		lead: "Check that every proof is valid.",
 		tools: [
 			{ name: "Lean", href: "https://lean-lang.org/", role: "the proof assistant whose kernel checks every Rind theorem, and whose compiler runs the certificate checks some proofs use" },
-			{ name: "nanoda", href: "https://github.com/ammkrn/nanoda_lib", role: "an independently written Lean kernel, scheduled weekly to recheck Rind’s proofs, except some about assembly" },
-			{ name: "con-leche", href: "https://github.com/leanprover/con-leche", role: "a third Lean checker, scheduled with nanoda for batches of proofs that use only Lean’s standard axioms" },
 			{ name: "HOL Light", href: "https://github.com/jrh13/hol-light", role: "the checker behind the imported s2n-bignum and mlkem-native proofs" },
 		],
 	},
@@ -57,6 +56,7 @@ const foundations: Group[] = [
 		lead: "State what the code must compute.",
 		tools: [
 			{ name: "SymCrypt", href: "https://github.com/microsoft/SymCrypt", role: "Microsoft’s Lean specifications of SHA-3, SHAKE, ML-KEM, and the carry-less multiplication behind GHASH" },
+			{ name: "Archive of Formal Proofs", href: "https://github.com/isabelle-prover/mirror-afp-devel/tree/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys", role: "only its Crypto_Standards and Elliptic_Curves_Group_Law entries, at one commit, for SEC 1 and the P-384 and P-521 curves" },
 			{ name: "Mathlib", href: "https://github.com/leanprover-community/mathlib4", role: "Lean’s library of mathematics, which the specifications build on" },
 		],
 	},
@@ -67,15 +67,31 @@ const foundations: Group[] = [
 			{ name: "s2n-bignum", href: "https://github.com/awslabs/s2n-bignum", role: "AWS’s big-number, elliptic-curve, AES, ML-KEM and ML-DSA assembly, proven in HOL Light against its own x86-64 and Arm models" },
 			{ name: "mlkem-native", href: "https://github.com/pq-code-package/mlkem-native", role: "ML-KEM assembly with HOL Light proofs" },
 			{ name: "HACL* and Vale", href: "https://github.com/hacl-star/hacl-star", role: "Vale’s proven x86-64 AES-GCM assembly" },
-			{ name: "fiat-crypto", href: "https://github.com/mit-plv/fiat-crypto", role: "field arithmetic for P-256, P-384, P-521 and Curve448, generated together with its Coq proofs" },
+			{ name: "fiat-crypto", href: "https://github.com/mit-plv/fiat-crypto", role: "field arithmetic for P-256, P-384 and P-521, generated together with its Coq proofs" },
 			{ name: "aws-lc-verification", href: "https://github.com/awslabs/aws-lc-verification", role: "SAW and NSym proofs of aws-lc’s SHA-512 assembly on x86-64 and AArch64" },
 		],
 	},
 ];
 
+// Checks that a ✓ does not rest on or wait for.
+const rechecks: Group[] = [
+	{
+		name: "Lean kernels",
+		lead: "Written separately, so a bug in Lean’s own kernel is less likely to hide a false proof.",
+		tools: [
+			{ name: "nanoda", href: "https://github.com/kixel-ai/nanoda", role: "an independently written Lean kernel, with Rind’s fixes, scheduled weekly to recheck Rind’s proofs, except some about assembly" },
+			{ name: "con-leche", href: "https://github.com/leanprover/con-leche", role: "a third Lean checker, scheduled with nanoda for batches of proofs that use only Lean’s standard axioms" },
+		],
+	},
+];
+
+// The ✓s from before the maintainer had to sign what each rests on.
+const awaiting = report.verified.filter((v) => v.awaiting_review).length;
+
 // What the proofs assume beyond the foundations above.
 export const assumedTitle = "Also assumed";
 export const assumed = [
+	`**Rind’s own Lean** that a ✓ rests on, as the next items describe, is right. A new ✓ needs the maintainer’s signature on every part of it that makes a claim, pinned to a hash that any change voids. ${awaiting > 0 ? `The ${awaiting} proofs marked ✓ before that rule still await theirs. ` : ""}[What is signed](${repoUrl}/blob/main/proofs/ledger/reviews.md)`,
 	"**Transliterated specifications** say what the audited originals they copy say, such as Vale’s AES or s2n-bignum’s ML-KEM arithmetic. A specification Rind wrote from a standard counts only once proven equal to an audited one; until then a proof stated in it is a **?**, however many published vectors it passes.",
 	"**The toolchain** (compiler, assembler and linker) preserves the program. For proven assembly, Rind checks that the bytes it ships match the bytes proven. For compiled Rust, it checks only two small constant-time functions and the code that wipes keys, and trusts the compiler for the rest.",
 	"**Imported theorems** are restated correctly. LLM-written, unaudited scripts turn many HOL Light theorems into the Lean axioms Rind’s proofs use.",
@@ -100,8 +116,8 @@ const defense: Group[] = [
 		tools: [
 			{ name: "Valgrind", href: "https://valgrind.org/", role: "fails any test whose branches or addresses depend on a marked secret (ctgrind)" },
 			{ name: "BINSEC", href: "https://github.com/binsec/binsec", role: "explores each harness symbolically, for every secret value at once" },
-			{ name: "Trace comparison", href: testing("testing"), role: "compares Intel SDE and QEMU traces for two secrets, for code Valgrind cannot run" },
-			{ name: "Instruction scan", href: testing("testing"), role: "scans release builds for variable-time instructions" },
+			{ name: "Trace comparison", href: checks, role: "compares Intel SDE and QEMU traces for two secrets, for code Valgrind cannot run" },
+			{ name: "Instruction scan", href: checks, role: "scans release builds for variable-time instructions" },
 		],
 	},
 	{
@@ -111,7 +127,7 @@ const defense: Group[] = [
 			{ name: "Wycheproof", href: "https://github.com/C2SP/wycheproof", role: "edge cases and known attacks for most primitives" },
 			{ name: "NIST ACVP and CAVP", href: "https://github.com/usnistgov/ACVP-Server", role: "the validation program’s sample sets" },
 			{ name: "CCTV", href: "https://github.com/C2SP/CCTV", role: "community vectors, including ML-KEM’s accumulated tests" },
-			{ name: "aws-lc and BoringSSL", href: testing("vector-suites"), role: "their test files for the algorithms Rind supports" },
+			{ name: "aws-lc and BoringSSL", href: `${repoUrl}/blob/main/thirdparty/vectors/README.md`, role: "their test files for the algorithms Rind supports" },
 		],
 	},
 	{
@@ -122,7 +138,6 @@ const defense: Group[] = [
 			{ name: "RustCrypto", href: "https://github.com/RustCrypto", role: "independent oracles for most primitives" },
 			{ name: "libcrux", href: "https://github.com/cryspen/libcrux", role: "independent oracles for X25519, Ed25519 and P-256" },
 			{ name: "cargo-fuzz", href: "https://github.com/rust-fuzz/cargo-fuzz", role: "fuzzes each comparison weekly, then replays the corpus on every CPU tier" },
-			{ name: "Lean spec fuzzing", href: testing("lean-spec-fuzzing"), role: "fuzzes Rind against the executable Lean specifications" },
 		],
 	},
 	{
@@ -130,9 +145,9 @@ const defense: Group[] = [
 		lead: "Hostile keys, signatures and ciphertexts must return an error, never crash or read out of bounds.",
 		tools: [
 			{ name: "Miri", href: "https://github.com/rust-lang/miri", role: "finds undefined behavior in the portable backend, including on big-endian and 32-bit targets" },
-			{ name: "AddressSanitizer", href: testing("sanitizers"), role: "catches out-of-bounds and freed accesses in the native backends’ Rust" },
-			{ name: "ThreadSanitizer", href: testing("sanitizers"), role: "catches data races" },
-			{ name: "Guard pages", href: testing("testing"), role: "fault any assembly access outside a caller’s buffer" },
+			{ name: "AddressSanitizer", href: checks, role: "catches out-of-bounds and freed accesses in the native backends’ Rust" },
+			{ name: "ThreadSanitizer", href: checks, role: "catches data races" },
+			{ name: "Guard pages", href: checks, role: "fault any assembly access outside a caller’s buffer" },
 			{ name: "Clippy", href: "https://github.com/rust-lang/rust-clippy", role: "panic lints reject unchecked indexing, unwraps and explicit panics" },
 		],
 	},
@@ -159,8 +174,14 @@ export const parts: { id: string; name: string; lead: string; groups: Group[] }[
 	{
 		id: "foundations",
 		name: "Foundations",
-		lead: "A **✓** proof on the [coverage page](/verified) rests only on the audited, human-written work below. A **?** proof also rests on something unaudited, such as an LLM-written model, axiom or specification.",
+		lead: "A **✓** proof on the [coverage page](/verified) rests only on the audited work below, publicly maintained with named human reviewers, and on what’s also assumed. A **?** proof also rests on something unaudited, such as an LLM-written model, axiom or specification.",
 		groups: foundations,
+	},
+	{
+		id: "independent-rechecks",
+		name: "Independent rechecks",
+		lead: "Other programs check the proofs again. No **✓** rests on them.",
+		groups: rechecks,
 	},
 	{
 		id: "defense-in-depth",
@@ -173,7 +194,7 @@ export const parts: { id: string; name: string; lead: string; groups: Group[] }[
 export const certificationTitle = "Not FIPS 140-3 certified";
 export const certification = `Rind has no FIPS 140-3 validation and has had no independent security audit. Validation is expensive. If your organization needs it, [please sponsor it](${builtBy.href}).`;
 
-export const sources = `[Full trust base](${repoUrl}/blob/main/proofs/docs/trust-base.md#trust-base) · [Reviewed axioms](${repoUrl}/blob/main/proofs/allowed-axioms.jsonl) · [Run the proofs](${repoUrl}/blob/main/proofs/README.md) · [How each primitive is tested](${testing("primitives")}) · [Security review](${ref("audit")}) · [Report a vulnerability](${ref("security")})`;
+export const sources = `[Full trust base](${repoUrl}/blob/main/proofs/docs/trust-base.md#trust-base) · [Reviewed axioms](${repoUrl}/blob/main/proofs/allowed-axioms.jsonl) · [Run the proofs](${repoUrl}/blob/main/proofs/README.md) · [Checks and their limits](${checks}) · [Security review](${ref("audit")}) · [Report a vulnerability](${ref("security")})`;
 
 const groupMarkdown = ({ name, lead, tools }: Group) =>
 	`### ${name}\n\n${lead}\n\n${tools.map((t) => `- [${t.name}](${t.href}): ${t.role}`).join("\n")}`;
@@ -181,7 +202,7 @@ const groupMarkdown = ({ name, lead, tools }: Group) =>
 export const rigor: Page = {
 	path: "/rigor",
 	title,
-	answers: "Which audited, human-written foundations Rind’s proofs rest on and what each supplies, what else they assume, every test and analysis that backs them up, and what a ✓ means.",
+	answers: "Which audited foundations Rind’s proofs rest on and what each supplies, what else they assume, what rechecks them, every test and analysis that backs them up, and what a ✓ means.",
 	markdown: () =>
 		[
 			`# ${title}`,

@@ -1,18 +1,19 @@
-# m2: remaining hot-tier proofs, TCB hardening, and assurance
+# m2: remaining hot-tier proofs and TCB hardening
 
 ## Goal
 
 Finish proving every remaining hot-tier operation on x86_64 and aarch64
-([verified](/quest/m2/verified/README.md)), harden the proof TCB past
-functional correctness ([tcb](/quest/m2/tcb/README.md)), run the remaining
-[assurance checks](/quest/m2/confidence/README.md), and publish
-[the correctness announcement](/quest/m2/correctness-announcement.md).
+([verified](/quest/m2/verified/README.md)), finish Rust panic-freedom and
+spec-grounding TCB hardening ([tcb](/quest/m2/tcb/README.md)), and publish
+[the correctness announcement](/quest/m2/correctness-announcement.md) once
+signed `✓` audit pages, Rust panic-freedom coverage, local upstream HOL Light
+replays, and green scheduled replays are in place.
 
 ## Plan
 
-Holds all non-PQ/non-TLS hot-tier verification
-(`axiom-generation`, `aeneas-fn-pointers`, `re-audit`), deeper TCB
-hardening (`panic-freedom`), and remaining confidence work
-(`oss-fuzz`).
-Adoption, repository layout, external waits, and
-performance work sit in later milestones so verification stays first.
+Holds non-PQ/non-TLS hot-tier verification (`axiom-generation`),
+TCB hardening (`panic-freedom` supporting `✓`'s Rust panic-freedom guarantee,
+and `spec-grounding`), and the correctness announcement.
+Rescoped 2026-12-22 (maintainer, `/quest-plan` verification-first backlog audit): moved `coverage-gate-blame`, `aeneas-fn-pointers`, and `drop-glue-sail-kraken` (retargeted from `RindIsa`) to [m4](/quest/m4/README.md). OSS-Fuzz integration ([google/oss-fuzz#16607](https://github.com/google/oss-fuzz/pull/16607)) is tracked directly in [docs/audit/overview.md](/docs/audit/overview.md) and [overhaul-fuzz](/quest/m0/ci-diet/overhaul-fuzz.md).
+Adoption, CI/release automation, external waits, and
+performance work sit in later milestones so formal verification stays first.

@@ -57,8 +57,8 @@ fn refuses_past_limit() {
     let mut sealer = ChaCha20Poly1305Sealer::new(&key, &[0; 12], b"");
     // As far as the message so far takes the counter: ceil(len / 64)
     // blocks from 1.
-    sealer.len = MAX_LEN - 65;
-    sealer.counter = u32::MAX;
+    sealer.state.len = MAX_LEN - 65;
+    sealer.state.counter = u32::MAX;
     let mut piece = [7u8; 66];
     assert_eq!(sealer.update(&mut piece), Err(Error::WrongLength));
     assert_eq!(piece, [7; 66]);

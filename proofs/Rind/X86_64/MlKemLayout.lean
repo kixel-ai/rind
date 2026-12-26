@@ -15,8 +15,7 @@ NTT domain sits in memory in `lay`'s order, and the routines run where `Simd`
 holds, here where `HaveAvx2::check` returns. Where it finds AVX2 the routines
 are s2n-bignum's and mlkem-native's and `lay` is the AVX2 layout; where it
 does not, they are `low::generic`'s Rust, which `MlKemPortable` proves, and
-`lay` is FIPS 203's order. A rank-4 matrix's sampling asks the CPU for
-AVX-512 too (`Probes8x`), a hypothesis aarch64's copies drop.
+`lay` is FIPS 203's order.
 -/
 
 namespace rind.x86_64
@@ -30,11 +29,34 @@ open low.generic.mlkem (MlkemPoly MlkemMulCache)
 returns, finding AVX2 or not. -/
 def Simd : Prop := ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o
 
-/-- The CPU probe for AVX-512 answers, as `sample_ntt` asks it for a rank-4
-matrix: the fused eight-way sampler runs where it finds AVX-512 with
-VBMI/VBMI2, eight-way SHAKE128 squeezing where it has AVX-512 F+VL without
-VBMI/VBMI2, and the four-way sampler on each half otherwise. -/
-def Probes8x (k : ℕ) : Prop := k = 4 → ∃ o, low.x86_64.cpu.HaveAvx512ForMlKem.check = ok o
+/-- The CPU probe for pyca/verified-garbage's key generation and
+decapsulation answers, which rind asks for a rank-3 matrix. -/
+def KeyPairProbe (k : ℕ) : Prop := k = 3 → ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o
+
+/-- The CPU probes for pyca/verified-garbage's encapsulation answer, which
+rind asks for a rank-3 matrix: the key pair's gives the routine that takes the
+key's hash. -/
+def EncapsProbe (k : ℕ) : Prop := k = 3 →
+  (∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o) ∧ ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o
+
+/-- pyca/verified-garbage's encapsulation does not run at rank `k`: it handles
+only rank 3, and there its probe finds nothing. -/
+def NoEncaps (k : ℕ) : Prop := k = 3 → low.x86_64.mlkem768_vg.Encaps.check = ok none
+
+theorem keyPair_check (h : KeyPairProbe 3) : ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o := h rfl
+
+theorem encaps_check (h : EncapsProbe 3) : ∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o := (h rfl).1
+
+theorem encapsHashed_check (h : EncapsProbe 3) : ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o := (h rfl).2
+
+theorem noEncaps_iff : NoEncaps 3 ↔ low.x86_64.mlkem768_vg.Encaps.check = ok none :=
+  ⟨fun h => h rfl, fun h _ => h⟩
+
+theorem keyPairProbe_of_ne {k : ℕ} (h : k ≠ 3) : KeyPairProbe k := fun h3 => absurd h3 h
+
+theorem encapsProbe_of_ne {k : ℕ} (h : k ≠ 3) : EncapsProbe k := fun h3 => absurd h3 h
+
+theorem noEncaps_of_ne {k : ℕ} (h : k ≠ 3) : NoEncaps k := fun h3 => absurd h3 h
 
 theorem simd_cases (hv : Simd) : HasAvx2 ∨ low.x86_64.cpu.HaveAvx2.check = ok none := by
   obtain ⟨o, ho⟩ := hv

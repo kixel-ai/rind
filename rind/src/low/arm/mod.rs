@@ -27,6 +27,8 @@ pub(crate) mod aes;
 pub(crate) mod aes_cbc;
 pub(crate) mod aes_ctr;
 pub(crate) mod aesv8_armx;
+#[cfg(test)]
+mod axiom_vectors;
 pub(crate) mod chacha20;
 mod chacha_armv4;
 pub(crate) mod cpu;

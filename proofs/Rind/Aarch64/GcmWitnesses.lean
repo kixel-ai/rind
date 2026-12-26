@@ -33,8 +33,7 @@ theorem GcmChecks.runs (h : GcmChecks) : RunsAesGcm := ⟨h.1, fun _ _ => h.2⟩
 private theorem prepared (h : RunsAesHw) :
     ∃ hk t, HwKeyIs .AES_128 kw hk ∧ pmull.TableFor (polyLE hashBlock) t := by
   obtain ⟨_, k, _, hk⟩ := WP.spec_exists (expand_key128_spec h data rfl)
-  obtain ⟨_, tok, _⟩ := h
-  obtain ⟨t, ht⟩ := pmull.table_exists (reverseBytesQuad32 hashBlock) tok
+  obtain ⟨t, ht⟩ := pmull.table_exists (reverseBytesQuad32 hashBlock)
   exact ⟨.Aes128 k, t, ⟨rfl, hk⟩, ht⟩
 
 theorem ghashTable (h : GcmHardware) : hypotheses_of% pmull.ghash_table_new_spec := by
@@ -133,8 +132,8 @@ private theorem extendTag (ct tag : Slice U8) (hlen : ct.length = data.length) (
 theorem aesGcmAppend (h : GcmChecks) : hypotheses_of% aes_gcm_seal_append_tag := by
   obtain ⟨k, hk⟩ := keyReady h
   refine ⟨h.1.1, .AES_128, key, k, hk, nonce, data, alloc.vec.Vec U8, VecAsMut, VecExtend,
-    buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, fun _ => True, fun _ => trivial, ?_, trivial⟩
-  intro ct tag _ hlen _
+    buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, fun _ _ _ => True, ?_, trivial⟩
+  intro ct tag hlen
   exact extendTag ct tag.to_slice hlen (by simp [Slice.length])
 
 theorem aesGcmOpenTag (h : GcmChecks) (held : low.entry.Entry.assert_held = ok ()) :

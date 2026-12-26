@@ -26,9 +26,10 @@
 //! call. `--cfg rind_limb="32"` forces 32-bit limbs on a 64-bit target, so
 //! CI checks both widths on x86_64; like `rind_portable`, it is for testing.
 //!
-//! It sets `rind_asm_powerpc` on PowerPC where the compiler takes inline
-//! assembly there, which stable Rust does from 1.95, so `low::ct::opaque`
-//! can hide a value in its register rather than through memory.
+//! It sets `rind_asm` where the compiler takes inline assembly, so
+//! `low::ct::opaque` and `low::generic::hide` hide a value in its register
+//! rather than through memory. PowerPC has it in stable Rust from 1.95, and
+//! Xtensa in the esp toolchain, the only one that targets it.
 //!
 //! It sets `rind_poly1305_32` where the portable backend's Poly1305 runs
 //! 26-bit limbs in `u32`s (`low::generic::poly1305_32`): on each 32-bit core
@@ -38,10 +39,8 @@
 //! portable target, so `admin/ct-vartime` can scan a core that has not been
 //! timed; it is for testing, and refused on another backend. A core joins
 //! the timed list only once a scan covers its own target, as
-//! `admin/esp32s3-poly1305` does the ESP32-S3's: `admin/ct-vartime` scans
-//! `thumbv6m`'s and `riscv32i`'s code as `armv7` and `riscv32imac` rows
-//! until rind builds without atomic compare-and-swap
-//! (https://github.com/kixel-ai/rind/issues/1578).
+//! `admin/esp32s3-poly1305` does the ESP32-S3's and `admin/ct-vartime`
+//! `thumbv6m`'s.
 //!
 //! `rind_poly1305_split` selects Xtensa's split sums and aligned loads.
 //! Charon cannot target Xtensa, so `admin/prove` forces the same selection
@@ -54,14 +53,9 @@
 //! ARMv4T and ARMv5TE end that `mul` early too, so `rind_mul16_top` also sets
 //! bit 31 of each half and the early-out takes its long path; so does a
 //! 32-bit ARM target whose triple names no version this script knows, such
-//! as a custom specification's, since the core behind it is unknown. On
-//! 32-bit RISC-V without the M extension or Zmmul, `rind_mul16_soft` builds
-//! each half with shifts and adds instead of a `__mulsi3` call. A RISC-V
-//! target with Zmmul but not `m` counts as having no multiplier, since
-//! stable `cfg(target_feature)` hides Zmmul (UPSTREAM.md, "Build scripts
-//! cannot see Zmmul or ARMv4T and ARMv5TE"): slower, never variable-time.
-//! `--cfg rind_mul16` forces the halves, so CI scans them on armv7; the top
-//! and soft cfgs follow the target even then.
+//! as a custom specification's, since the core behind it is unknown. rind
+//! refuses 32-bit RISC-V without the M extension (`lib.rs`), which has no
+//! multiply instruction at all.
 //!
 //! And it sets `rind_std` where the target has an operating system and
 //! `std`, the only places rind may use `std`: every target but those for
@@ -83,13 +77,12 @@ pub fn main() {
 
     println!(r#"cargo::rustc-check-cfg=cfg(rind_limb, values("32", "64"))"#);
     println!("cargo::rustc-check-cfg=cfg(rind_std)");
-    println!("cargo::rustc-check-cfg=cfg(rind_asm_powerpc)");
+    println!("cargo::rustc-check-cfg=cfg(rind_asm)");
     println!("cargo::rustc-check-cfg=cfg(rind_lazy_der)");
     println!("cargo::rustc-check-cfg=cfg(rind_poly1305_32)");
     println!("cargo::rustc-check-cfg=cfg(rind_poly1305_split)");
     println!("cargo::rustc-check-cfg=cfg(rind_mul16)");
     println!("cargo::rustc-check-cfg=cfg(rind_mul16_top)");
-    println!("cargo::rustc-check-cfg=cfg(rind_mul16_soft)");
 
     let os = env::var("CARGO_CFG_TARGET_OS").expect("cargo sets the target os");
     let libc = env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| !e.is_empty());
@@ -115,8 +108,14 @@ pub fn main() {
     }
 
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("cargo sets the target arch");
-    if matches!(arch.as_str(), "powerpc" | "powerpc64") && rustc_minor() >= 95 {
-        println!("cargo::rustc-cfg=rind_asm_powerpc");
+    let asm = match arch.as_str() {
+        "x86" | "x86_64" | "arm" | "aarch64" | "riscv32" | "riscv64" | "loongarch64" | "s390x"
+        | "xtensa" => true,
+        "powerpc" | "powerpc64" => rustc_minor() >= 95,
+        _ => false,
+    };
+    if asm {
+        println!("cargo::rustc-cfg=rind_asm");
     }
 
     let little = env::var("CARGO_CFG_TARGET_ENDIAN").is_ok_and(|e| e == "little");
@@ -158,15 +157,12 @@ pub fn main() {
         println!("cargo::rustc-cfg=rind_poly1305_split");
     }
 
-    let half = poly1305_half(&arch, &target, &os, &enabled);
-    if half.is_some() && env::var_os("CARGO_CFG_RIND_MUL16").is_none() {
+    let half = poly1305_half(&arch, &target, &os);
+    if half.is_some() {
         println!("cargo::rustc-cfg=rind_mul16");
     }
     if half == Some(Half::Top) {
         println!("cargo::rustc-cfg=rind_mul16_top");
-    }
-    if half == Some(Half::Soft) {
-        println!("cargo::rustc-cfg=rind_mul16_soft");
     }
 }
 
@@ -179,8 +175,6 @@ enum Half {
     /// That `mul` with bit 31 set on both operands, so ARMv4T's and XScale's
     /// early-out takes its long path.
     Top,
-    /// Sixteen shifts and adds: the target has no multiply instruction.
-    Soft,
 }
 
 /// Which half the target needs, or none where a 32x32->64-bit product is one
@@ -189,14 +183,8 @@ enum Half {
 /// ARMv7-M's Cortex-M3 ends `umull` early and ARMv8-M Baseline has none,
 /// but their triples take the `arm` backend (`armv7_or_later`), which this
 /// Poly1305 is not part of.
-fn poly1305_half(
-    arch: &str,
-    target: &str,
-    os: &str,
-    enabled: &dyn Fn(&str) -> bool,
-) -> Option<Half> {
+fn poly1305_half(arch: &str, target: &str, os: &str) -> Option<Half> {
     match arch {
-        "riscv32" if !enabled("m") => Some(Half::Soft),
         "arm" => {
             let name = target.split('-').next().unwrap_or_default();
             let version = name

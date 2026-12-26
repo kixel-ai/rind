@@ -40,8 +40,7 @@ impl AesKey {
         }
     }
 
-    /// The key's length in bytes, 16, 24, or 32, which no API reads but
-    /// `Debug`.
+    /// The key's length in bytes, 16, 24, or 32.
     pub(crate) fn key_len(&self) -> usize {
         match self {
             Self::Portable(key) => key.key_len(),
@@ -100,7 +99,6 @@ impl Drop for AesDecKey {
 unsafe impl low::Zeroable for AesDecKey {}
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::{aes_cbc, aes_ctr, ct};

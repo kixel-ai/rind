@@ -2,11 +2,11 @@
 
 //! ML-KEM-768 on pyca/verified-garbage's proven routines (`super::vg`).
 //!
-//! Each routine is a whole FIPS 203 operation, its hashing included. Its
-//! encapsulation measured faster than rind's with the SHA-3 instructions, so
-//! rind takes it there; without them, and for key generation and
-//! decapsulation, rind's own was faster. A routine returns 0 only if a
-//! `SampleNTT` reached VG's bound on its loop (FIPS 203 Appendix B), with
+//! Each routine is a whole FIPS 203 operation, its hashing included. Rind
+//! takes its encapsulation on Apple's cores, where rind's own takes 24%
+//! longer on an M5 Pro. Elsewhere, as for key generation and decapsulation,
+//! rind's own is faster: by 6% on a Neoverse V3. A routine returns 0 only if
+//! a `SampleNTT` reached VG's bound on its loop (FIPS 203 Appendix B), with
 //! probability below 2^-261; these return `None` then, and the caller runs
 //! rind's arithmetic instead.
 
@@ -22,19 +22,36 @@ pub(crate) use crate::low::generic::mlkem768_vg::KeyPair;
 /// proves no variant without that wipe, so rind keeps it, as AGENTS.md's
 /// exception for imported routines allows; the measured speed includes its
 /// cost.
+///
+/// It is made as a `MaybeUninit<Scratch>`: wrapping an uninitialised array in
+/// a value of this type would copy the 32 KiB in an unoptimised build.
 #[repr(C, align(64))]
-struct Scratch(MaybeUninit<[u64; 4096]>);
+struct Scratch([u64; 4096]);
 
-/// Proof that VG's encapsulation runs here: the CPU has the SHA-3
-/// instructions.
+// Only Apple's builds call these. Naming them keeps them in the other rlibs,
+// for `admin/prove` to check in the Linux build and `admin/apple-bytes` to
+// compare Apple's with. It emits nothing, and linkers still drop them.
+#[cfg(not(target_vendor = "apple"))]
+core::arch::global_asm!(
+    "// {} {} {}",
+    sym vg::vg_mlkem768_check_ek::vg_mlkem768_check_ek,
+    sym vg::vg_mlkem768_encaps_x2_sha3_keccak_sha3::vg_mlkem768_encaps_x2_sha3_keccak_sha3,
+    sym vg::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3,
+);
+
+/// Proof that VG's encapsulation runs here: on Apple's targets, whose cores
+/// have the SHA-3 instructions its routines need.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Encaps(HaveSha3);
+
+/// Proof that VG's encapsulation given the key's hash runs here.
+pub(crate) type EncapsHashed = Encaps;
 
 impl Encaps {
     pub(crate) fn check() -> Option<Self> {
         // Not `.map(Self)`: see UPSTREAM.md, "Aeneas names a function item's
         // impl after a type parameter".
-        Some(Self(HaveSha3::check()?))
+        Some(Self(HaveSha3::check_fast()?))
     }
 
     /// FIPS 203's encapsulation key check (section 7.2): whether every
@@ -42,68 +59,65 @@ impl Encaps {
     pub(crate) fn check_ek(self, ek: &[u8; 1184]) -> bool {
         // SAFETY: `ek` is valid for reads of its size, and a Rust object, so
         // it neither overlaps the stack nor wraps around the address space.
-        unsafe { vg::vg_mlkem768_check_ek::vg_mlkem768_check_ek(ek) == 1 }
+        unsafe {
+            asm_call!(unsafe extern "C" (vg::vg_mlkem768_check_ek::vg_mlkem768_check_ek)(ek)) == 1
+        }
     }
 
     /// `ML-KEM.Encaps_internal(ek, m)` (FIPS 203 Algorithm 17): the shared
-    /// secret and ciphertext, given `H(ek)` as `h` where the caller has it.
+    /// secret and ciphertext.
     ///
-    /// `ek` must have passed [`Self::check_ek`], and `h` be its hash.
-    pub(crate) fn encaps(
-        self,
-        ek: &[u8; 1184],
-        h: Option<&[u8; 32]>,
-        m: &[u8; 32],
-    ) -> Option<([u8; 32], [u8; 1088])> {
-        // Apple's cores take the variant that also runs Keccak on the SHA-3
-        // instructions, as VG's dispatcher picks; it measured slower on
-        // Neoverse N2.
-        self.encaps_with(cfg!(target_vendor = "apple"), ek, h, m)
+    /// `ek` must have passed [`Self::check_ek`].
+    pub(crate) fn encaps(self, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8; 1088])> {
+        use vg::*;
+        let mut key = [0u8; 32];
+        let mut ct = [0u8; 1088];
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
+        let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr().cast());
+        // SAFETY: every pointer is to a distinct Rust object valid for its
+        // size, so none overlaps another, the stack, or the end of the
+        // address space. The caller checked `ek`. `self` proves the CPU has
+        // the SHA-3 instructions.
+        let ok = unsafe {
+            asm_call!(unsafe extern "C" (vg_mlkem768_encaps_x2_sha3_keccak_sha3::vg_mlkem768_encaps_x2_sha3_keccak_sha3)(ek, m, k, c, s))
+        };
+        (ok == 1).then_some((key, ct))
     }
 
-    /// [`Self::encaps`], on the variant that runs Keccak on the SHA-3
-    /// instructions if `keccak_sha3`, or on NEON otherwise.
-    fn encaps_with(
+    /// [`Self::encaps`], given `H(ek)` as `h`.
+    ///
+    /// `ek` must have passed [`Self::check_ek`], and `h` be its hash.
+    pub(crate) fn encaps_hashed(
         self,
-        keccak_sha3: bool,
         ek: &[u8; 1184],
-        h: Option<&[u8; 32]>,
+        h: &[u8; 32],
         m: &[u8; 32],
     ) -> Option<([u8; 32], [u8; 1088])> {
         use vg::*;
         let mut key = [0u8; 32];
         let mut ct = [0u8; 1088];
-        let mut scratch = Scratch(MaybeUninit::uninit());
-        let (k, c, s) = (&mut key, &mut ct, scratch.0.as_mut_ptr());
-        // SAFETY: every pointer is to a distinct Rust object valid for its
-        // size, so none overlaps another, the stack, or the end of the
-        // address space. The caller checked `ek` and that `h` is its hash.
-        // `self` proves the CPU has the SHA-3 instructions both variants
-        // need.
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
+        let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr().cast());
+        // SAFETY: as for `encaps`, and the caller checked that `h` is `ek`'s
+        // hash.
         let ok = unsafe {
-            match (keccak_sha3, h) {
-                (false, None) => vg_mlkem768_encaps_x2_sha3::vg_mlkem768_encaps_x2_sha3(ek, m, k, c, s),
-                (true, None) => vg_mlkem768_encaps_x2_sha3_keccak_sha3::vg_mlkem768_encaps_x2_sha3_keccak_sha3(ek, m, k, c, s),
-                (false, Some(h)) => vg_mlkem768_encaps_h_x2_sha3::vg_mlkem768_encaps_h_x2_sha3(ek, h, m, k, c, s),
-                (true, Some(h)) => vg_mlkem768_encaps_h_x2_sha3_keccak_sha3::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3(ek, h, m, k, c, s),
-            }
+            asm_call!(unsafe extern "C" (vg_mlkem768_encaps_h_x2_sha3_keccak_sha3::vg_mlkem768_encaps_h_x2_sha3_keccak_sha3)(ek, h, m, k, c, s))
         };
         (ok == 1).then_some((key, ct))
     }
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::mid::sha3::Sha3_256Context;
     use crate::test::{Acvp, acvp};
 
-    // The CPU runs one variant, so each, with the key's hash and without,
-    // is checked against ACVP's ML-KEM-768 encapsulations here.
+    // Rind runs these on Apple's cores alone, but every CPU with the SHA-3
+    // instructions checks them, with the key's hash and without.
     #[test]
-    fn variants_match_acvp() {
-        let Some(vg) = Encaps::check() else {
+    fn matches_acvp() {
+        let Some(vg) = HaveSha3::check().map(Encaps) else {
             return;
         };
         let mut ran = 0;
@@ -118,34 +132,30 @@ mod tests {
                 let mut h = Sha3_256Context::new();
                 h.update(&ek);
                 let h = h.finish();
-                for keccak_sha3 in [false, true] {
-                    for h in [None, Some(&h)] {
-                        let (k, c) = vg.encaps_with(keccak_sha3, &ek, h, &m).unwrap();
-                        assert_eq!(k, &test.hex("k")[..]);
-                        assert_eq!(c, &test.hex("c")[..]);
-                        ran += 1;
-                    }
+                for got in [vg.encaps(&ek, &m), vg.encaps_hashed(&ek, &h, &m)] {
+                    let (k, c) = got.unwrap();
+                    assert_eq!(k, &test.hex("k")[..]);
+                    assert_eq!(c, &test.hex("c")[..]);
+                    ran += 1;
                 }
             }
         }
         assert!(ran > 0);
     }
 
-    // `mid::mlkem::ct_qemu_mlkem768_vg` traces the variant Linux picks, never
-    // Apple's, which `admin/ct-qemu` traces here: a secret message to a fixed
-    // key, with its hash and without.
+    // The routines Apple's cores run, on whatever CPU `admin/ct-qemu` emulates:
+    // a secret message to a fixed key, with its hash and without.
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_mlkem768_keccak_sha3() {
         use crate::low::ct_qemu;
 
-        let vg = Encaps::check().expect("SHA3");
+        let vg = Encaps(HaveSha3::check().expect("SHA3"));
         let seed = ct_qemu::seed().to_le_bytes();
         let m = core::array::from_fn(|i| seed[i % seed.len()]);
         let (ek, h) = fixed_key();
-        for h in [None, Some(&h)] {
-            assert!(ct_qemu::traced(|| vg.encaps_with(true, &ek, h, &m)).is_some());
-        }
+        assert!(ct_qemu::traced(|| vg.encaps(&ek, &m)).is_some());
+        assert!(ct_qemu::traced(|| vg.encaps_hashed(&ek, &h, &m)).is_some());
     }
 
     /// The encapsulation key from a fixed seed, and its hash.
@@ -160,8 +170,8 @@ mod tests {
         (ek, h.finish())
     }
 
-    // The host selects only one Keccak variant. BINSEC stubs both, with
-    // and without the cached hash, even when SHA-3 instructions are denied.
+    // BINSEC stubs the routines, with and without the cached hash, even
+    // where the SHA-3 instructions are denied.
     #[test]
     #[ignore = "admin/ct-binsec runs it under BINSEC"]
     fn ct_binsec_mlkem768_vg_aarch64() {
@@ -172,11 +182,8 @@ mod tests {
         ct_binsec::checked(|| {
             let m = ct::into_secret([0; 32]);
             core::hint::black_box(vg.check_ek(&ek));
-            for keccak_sha3 in [false, true] {
-                for h in [None, Some(&h)] {
-                    core::hint::black_box(vg.encaps_with(keccak_sha3, &ek, h, &m));
-                }
-            }
+            core::hint::black_box(vg.encaps(&ek, &m));
+            core::hint::black_box(vg.encaps_hashed(&ek, &h, &m));
         });
     }
 }

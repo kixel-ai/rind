@@ -3,6 +3,8 @@ public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P384KeyCheck
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.Sha512
+import all Rind.ReuseCache
+import all Rind.ReuseCache.TypesExternal
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
@@ -22,11 +24,33 @@ namespace rind.x86_64
 
 open P384
 
+/-- The one invariant of the cache in a P-384 signing key: X9.62's
+uncompressed encoding of the key's scalar times G, in the first 97 bytes. -/
+@[no_expose] def KeepsPublicKey384 (key : P384SigningKey) : Prop :=
+  rind.reuseCache.Owns key.public_key fun ep =>
+    ep.len.val = 97 ∧ p384PublicKey (scNat key.private_key.scalar) (ep.bytes.val.take 97)
+
+/-- `ReuseCache::new` gives a new key it. -/
+theorem KeepsPublicKey384.new : ∃ c, low.generic.reuse_cache.ReuseCache.new
+    high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = ok c ∧
+    ∀ key : P384SigningKey, key.public_key = c → KeepsPublicKey384 key :=
+  have ⟨c, hc, h⟩ := rind.reuseCache.new_exists high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault _
+    (by simp [high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault.default]; rfl)
+  ⟨c, hc, by rintro _ rfl; exact h _⟩
+
+/-- Every read of the kept public key gives it, if the read's build does. -/
+theorem KeepsPublicKey384.get_or_build_now {F : Type} {key : P384SigningKey} (h : KeepsPublicKey384 key)
+    {C : core.marker.Copy high.ecdsa.EncodedPoint} {D : core.default.Default high.ecdsa.EncodedPoint}
+    (B : core.ops.function.FnOnce F Unit high.ecdsa.EncodedPoint) (build : F)
+    (hbuild : B.call_once build () ⦃ ep =>
+      ep.len.val = 97 ∧ p384PublicKey (scNat key.private_key.scalar) (ep.bytes.val.take 97) ⦄) :
+    low.generic.reuse_cache.ReuseCache.get_or_build_now C D B key.public_key build ⦃ ep =>
+      ep.len.val = 97 ∧ p384PublicKey (scNat key.private_key.scalar) (ep.bytes.val.take 97) ⦄ :=
+  rind.reuseCache.get_or_build_now_spec B key.public_key build _ h hbuild
+
 /-- A P-384 signing key whose private scalar is `d`, in [1, n). -/
 def SigningKeyOf384 (key : P384SigningKey) (d : Nat) : Prop :=
-  scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n384 ∧
-    rind.reuseCache.Owns key.public_key
-      (fun ep => ep.len.val = 97 ∧ p384PublicKey d (ep.bytes.val.take 97))
+  scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n384 ∧ KeepsPublicKey384 key
 
 namespace P384
 
@@ -93,9 +117,9 @@ theorem signing_new_spec (k : mid.p384.StaticPrivateKey)
     (hk0 : 0 < scNat k.scalar) (hk : scNat k.scalar < n384) :
     high.ecdsa.SigningKey.new P384C k ⦃ key => SigningKeyOf384 key (scNat k.scalar) ⦄ := by
   unfold high.ecdsa.SigningKey.new
-  obtain ⟨c, hcn, hco⟩ := encoded_point_cache_new
+  obtain ⟨c, hcn, hco⟩ := KeepsPublicKey384.new
   simp only [hcn, bind_ok, WP.spec_ok]
-  exact ⟨rfl, hk0, hk, hco _⟩
+  exact ⟨rfl, hk0, hk, hco _ rfl⟩
 
 /-- A signing key's public key: X9.62's uncompressed encoding of its scalar
 times G, in the first 97 bytes, built on the first read and kept. -/
@@ -104,15 +128,17 @@ theorem public_key_bytes_spec (h : Runs) (hvg : RunsP384) (key : P384SigningKey)
     high.ecdsa.SigningKey.public_key_uncompressed P384C key ⦃ ep =>
       ep.len.val = 97 ∧ p384PublicKey d (ep.bytes.val.take 97) ⦄ := by
   unfold high.ecdsa.SigningKey.public_key_uncompressed
-  exact rind.reuseCache.get_or_build_now_spec
+  obtain rfl := hs.1
+  exact hs.2.2.2.get_or_build_now
     (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P384C)
-    key.public_key key _ hs.2.2.2 (point_build_spec h hvg key d hs)
+    key (point_build_spec h hvg key _ hs)
 
 theorem signing_generate_spec (h : Runs) (hfill : getrandom.Returns 48#usize) :
     high.ecdsa.SigningKey.generate P384C ⦃ r =>
       (∀ key, r = .Ok key → ∃ d, SigningKeyOf384 key d) ∧ ∀ e, r = .Err e → e = .RngFailed ⦄ := by
   unfold high.ecdsa.SigningKey.generate
   step with new_secret_spec h
+  simp only [high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key]
   step with static_generate_spec h _ (system_draws_at hfill) () trivial as ⟨rr, hrr⟩
   obtain ⟨hok, herr⟩ := hrr
   rcases rr with k | e
@@ -378,13 +404,13 @@ theorem ecdsa_sha384_spec (hsha : RunsSha512) (msg : Slice U8) (hm : msg.length 
     ∃ d dg, Sha384Sig.HashInst.hash msg = ok d ∧
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       beNat (dg.val.take 48) % n384 = sha384E msg.val := by
-  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha384Sig.HashInst.hash msg = ok d ∧ outLen d.algorithm = 48 ∧
+  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha384Sig.HashInst.hash msg = ok d ∧ outLen d.id = 48 ∧
       digestBytes d = sha384Bytes (bv msg.val) := by
     have h1 := (sha384_hashSpec hsha).hash_spec msg hm
     generalize Sha384Sig.HashInst.hash msg = r at h1 ⊢
     cases r <;> simp_all
   obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
-      dg.length = outLen d.algorithm ∧ bv dg.val = digestBytes d := by
+      dg.length = outLen d.id ∧ bv dg.val = digestBytes d := by
     have h1 := digest_as_ref_spec d
     generalize high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = r at h1 ⊢
     cases r <;> simp_all
@@ -504,8 +530,12 @@ nonce in [1, n), neither zero. Signing is refused only if the nonce's random
 input cannot be drawn, a nonce draw fails, or none of a nonce's 64 draws is
 in [1, n). The nonces, RFC 6979's hedged with that input, are
 outside the functional spec. -/
-theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hdrbg : Drbg Sha384Sig.HashInst 48#usize) (hfill : getrandom.Returns 16#usize)
-    (hsha : RunsSha512) (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf384 kp d)
+theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hfill : getrandom.Returns 16#usize)
+-- BEGIN vg
+    (hmac : RunsHmac512)
+-- END vg
+  -- armv7: (hmac : RunsSha512)
+    (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf384 kp d)
     (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     high.signature.ecdsa.KeyPair.sign kp msg ⦃ r =>
       (∀ sig, r = .Ok sig → high.signature.ecdsa.Signature.Insts.CoreConvertAsRefSliceU8.as_ref sig ⦃ b =>
@@ -515,12 +545,16 @@ theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hdrbg : Drbg Sha384Sig.Hash
       ∀ err, r = .Err err → err = .RngFailed ⦄div := by
   obtain ⟨⟨signing, hkey, hs⟩, -⟩ := hkp
   obtain ⟨hsd, -, hd, -⟩ := hs
+-- BEGIN vg
+  have hsha := hmac.sha512
+-- END vg
+  -- armv7: have hsha := hmac
   obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
   rw [← he]
-  unfold high.signature.ecdsa.KeyPair.sign high.signature.Buffer.write high.signature.Buffer.new
+  unfold high.signature.ecdsa.KeyPair.sign
   rw [hkey]
-  simp only [lift, bind_ok, Array.to_slice_mut]
-  apply WP.dspec_bind (ecdsa_sign_spec h hvg hfill Sha384Sig hdrbg signing (by rw [hsd]; exact hd) msg _ dg dd
+  simp only
+  apply WP.dspec_bind (ecdsa_sign_spec h hvg hfill Sha384Sig (drbg_sha384 hmac) signing (by rw [hsd]; exact hd) msg _ dg dd
     hhash hdg')
   rintro ⟨r, s1⟩ ⟨hok, herr⟩
   rw [hsd] at hok
@@ -529,22 +563,14 @@ theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hdrbg : Drbg Sha384Sig.Hash
   rw [hr] at hok herr
   rcases r with out | err
   · obtain ⟨hl96, hs1l, htake, k, hk0, hk, hsign, hr0, hs0⟩ := hok out rfl
+    apply WP.dspec_bind (WP.spec_dspec _ _ _ (buffer_from_slice_spec out (by rw [hl96]; decide)))
+    intro buffer hb
     simp only [WP.dspec_ok]
     refine ⟨fun sig hsig => ?_, fun e h => (nomatch h)⟩
     cases hsig
-    unfold high.signature.ecdsa.Signature.Insts.CoreConvertAsRefSliceU8.as_ref
-    have hlen : out.len.val = 96 := by simpa [Slice.len, Slice.length] using hl96
-    apply WP.spec_mono (buffer_as_ref_spec _ (by simp [hlen]))
-    intro b hb
-    have hbv : b.val = out.val := by
-      rw [hb]
-      simp only [hlen]
-      rw [Array.from_slice_val _ _ (by simp only [Slice.length] at hs1l; rw [hs1l]; rfl)]
-      exact htake
-    have hbl : b.length = 96 := by simp only [Slice.length, hbv]; exact hl96
-    rw [hbv] at ⊢
-    exact ⟨hbl, k, hk0, hk, hsign, hr0, hs0⟩
-  · simp only [WP.dspec_ok]
+    refine WP.spec_mono hb fun b hb => ?_
+    exact ⟨by simpa only [Slice.length, hb] using hl96, hb ▸ ⟨k, hk0, hk, hsign, hr0, hs0⟩⟩
+  · simp only [uncurry_apply_pair, WP.dspec_ok]
     refine ⟨fun sig h => (nomatch h), fun e h => ?_⟩
     cases h
     rcases herr err rfl with ⟨hlt, -⟩ | hrng

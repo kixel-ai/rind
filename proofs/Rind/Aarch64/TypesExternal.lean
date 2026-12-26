@@ -1,22 +1,19 @@
 module
 public import Aeneas
 public import Rind.Core
-public import Rind.ReuseCache
 -- `DerLink` defines `der_to_fixed` as `Rind.Der`'s. Imported here, before
 -- this translation's types, since `@[discriminant]` names its instances
 -- outside any namespace, by the type's last component, and Lean numbers a
 -- name an import already holds, but not one two imports both define.
 public import Rind.Der.Funs
 public import Rind.Aarch64.DigestAlgorithm
-public import Rind.Aarch64.Neon
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-! The rind types the aarch64 translation leaves opaque. `Rind.Aarch64.Dispatch`,
 `Rind.Aarch64.DigestDispatch`, and `Rind.Aarch64.AeadDispatch` model the last
-six, and `Rind.Aarch64.DigestAlgorithm` `Algorithm` and `Digest`, and
-`Rind.Aarch64.Neon` the vector types. -/
+six, and `Rind.Aarch64.DigestAlgorithm` `Algorithm`. -/
 
 namespace rind.aarch64
 
@@ -52,19 +49,14 @@ opaque low.aarch64.cpu.HaveSha3 : Type
 among them. -/
 opaque low.aarch64.cpu.HaveCryptoExt : Type
 
-/-- A value its owner builds once and keeps, whose atomics Aeneas cannot
-translate: `Rind.ReuseCache`'s quoted model. -/
-abbrev low.generic.reuse_cache.ReuseCache := rind.reuseCache.ReuseCache
-
 /-- A `&'static T` that a wiped value may hold, as `Rind.Aarch64.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
 
 /-- `&'static high::agreement::Algorithm`, as `Rind.Aarch64.Dispatch` models it:
-which of the five statics, since `high::agreement` builds no other. -/
+which of the four statics, since `high::agreement` builds no other. -/
 inductive high.agreement.Algorithm where
   | X25519
-  | X448
   | ECDH_P256
   | ECDH_P384
   | ECDH_P521

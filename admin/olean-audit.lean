@@ -63,8 +63,7 @@ def parsePins (text : String) : Except String (Std.HashMap String (Array Pin)) :
       | [_, file, decl] =>
         if kind == "implemented_by" && !file.startsWith vgProof then
           throw s!"olean-audit: {decl} in {file} needs an equality theorem"
-        if kind == "init" && !["proofs/Rind/HypothesisWitness.lean",
-            "proofs/verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean"].contains file then
+        if kind == "init" && file != "proofs/Rind/HypothesisWitness.lean" then
           throw s!"olean-audit: {file} permits no initializer"
         if kind == "unsafe" && file.startsWith "proofs/Rind/" then
           throw s!"olean-audit: {file} permits no unsafe declaration"
@@ -205,6 +204,45 @@ def moduleArgs (args : List String) : IO (Array Name) := do
     else mods := mods.push a.toName
   return mods
 
+/-- One module's unpinned or unproven constructs, and how many it pins. -/
+unsafe def auditModule (pins : Std.HashMap String (Array Pin)) (executable : Bool) (m : Name) :
+    IO (Array String × Nat) := do
+  let mut errors := #[]
+  let mut count := 0
+  let parts ← readModule m
+  let cs : Constants := parts.foldl (fun acc d =>
+    d.constants.foldl (fun s ci => s.insert ci.name ci) acc) {}
+  let file := fileOf m
+  let mine := pins.getD file #[]
+  let (found, banned) := findings parts cs
+  errors := errors ++ banned.map (s!"{m}: " ++ ·)
+  for pin in mine do
+    unless found.any (fun (kind, decl, _) => pin.kind == kind && pin.decl == (userName decl).toString) do
+      errors := errors.push s!"{m}: stale {pin.kind} pin {pin.decl} in admin/tcb-allowlist"
+  for (kind, decl, target) in found do
+    count := count + 1
+    match mine.find? (fun p => p.kind == kind && p.decl == (userName decl).toString) with
+    | none => errors := errors.push s!"{m}: {kind} {userName decl} is not pinned for {file} in admin/tcb-allowlist"
+    | some p =>
+      -- The proof job may load tactics that register elaboration state or
+      -- run compiled helpers. None of those exceptions apply to executables.
+      if executable && (kind == "init" || kind == "unsafe" ||
+          kind == "implemented_by" && p.theorem?.isNone ||
+          kind == "partial") then
+        errors := errors.push s!"{m}: proof-only {kind} {decl} in an executable"
+      let some thm := p.theorem? | continue
+      let ok := match cs[thm]? with
+        | some (.thmInfo v) => match v.type.eq? with
+          | some (_, lhs, rhs) =>
+            -- The equation must hold uniformly, including at non-Prop universes.
+            let levels := v.levelParams.map mkLevelParam
+            lhs == mkConst decl levels && rhs == mkConst target levels
+          | none => false
+        | _ => false
+      unless ok do
+        errors := errors.push s!"{m}: {thm} is not a theorem in {m} stating @{decl} = @{target} at all universes, which its @[implemented_by] needs"
+  return (errors, count)
+
 unsafe def main (args : List String) : IO UInt32 := do
   let allow :: rest := args | throw <| IO.userError "usage: olean-audit <allowlist> <module | @file>..."
   let pins ← IO.ofExcept (parsePins (← IO.FS.readFile allow))
@@ -214,39 +252,12 @@ unsafe def main (args : List String) : IO UInt32 := do
   let executable := rest.head? == some "--executable"
   let modules ← moduleArgs (if executable then rest.drop 1 else rest)
   if modules.isEmpty then throw <| IO.userError "olean-audit: no modules"
-  for m in modules do
-    let parts ← readModule m
-    let cs : Constants := parts.foldl (fun acc d =>
-      d.constants.foldl (fun s ci => s.insert ci.name ci) acc) {}
-    let file := fileOf m
-    let mine := pins.getD file #[]
-    let (found, banned) := findings parts cs
-    errors := errors ++ banned.map (s!"{m}: " ++ ·)
-    for pin in mine do
-      unless found.any (fun (kind, decl, _) => pin.kind == kind && pin.decl == (userName decl).toString) do
-        errors := errors.push s!"{m}: stale {pin.kind} pin {pin.decl} in admin/tcb-allowlist"
-    for (kind, decl, target) in found do
-      count := count + 1
-      match mine.find? (fun p => p.kind == kind && p.decl == (userName decl).toString) with
-      | none => errors := errors.push s!"{m}: {kind} {userName decl} is not pinned for {file} in admin/tcb-allowlist"
-      | some p =>
-        -- The proof job may load tactics that register elaboration state or
-        -- run compiled helpers. None of those exceptions apply to executables.
-        if executable && (kind == "init" || kind == "unsafe" ||
-            kind == "implemented_by" && p.theorem?.isNone ||
-            kind == "partial") then
-          errors := errors.push s!"{m}: proof-only {kind} {decl} in an executable"
-        let some thm := p.theorem? | continue
-        let ok := match cs[thm]? with
-          | some (.thmInfo v) => match v.type.eq? with
-            | some (_, lhs, rhs) =>
-              -- The equation must hold uniformly, including at non-Prop universes.
-              let levels := v.levelParams.map mkLevelParam
-              lhs == mkConst decl levels && rhs == mkConst target levels
-            | none => false
-          | _ => false
-        unless ok do
-          errors := errors.push s!"{m}: {thm} is not a theorem in {m} stating @{decl} = @{target} at all universes, which its @[implemented_by] needs"
+  -- `lean -j` bounds how many run at once. Waiting in order keeps the report's.
+  let tasks ← modules.mapM fun m => IO.asTask (auditModule pins executable m)
+  for t in tasks do
+    let (found, pinned) ← IO.ofExcept (← IO.wait t)
+    errors := errors ++ found
+    count := count + pinned
   if errors.isEmpty then
     IO.println s!"olean-audit: {modules.size} modules, {count} pinned constructs, none unpinned"
     return 0

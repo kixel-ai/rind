@@ -31,6 +31,14 @@ ci-select $BASE="":
 fix $BASE="":
     sh/dispatch.sh fix "$BASE"
 
+# Run the tests of FAMILIES, such as `aes rsa` (admin/test-scope.toml), whatever the branch changed.
+test +FAMILIES:
+    nix develop --command sh/test.sh {{FAMILIES}}
+
+# Run rind's unit tests through the ABI trampoline, for FAMILIES such as `aes rsa` (admin/test-scope.toml), or those the branch changed.
+abi-check *FAMILIES:
+    nix develop --command sh/abi-check.sh --families "{{FAMILIES}}"
+
 # Build, lint, and test armv7 on each CPU tier, under qemu or natively on an aarch64 host that runs AArch32 code (Linux only).
 armv7:
     sh/subshell.sh armv7 -- sh/armv7.sh
@@ -57,15 +65,37 @@ wasm:
 miri TARGET="x86_64-unknown-linux-gnu":
     sh/subshell.sh miri -- sh/miri.sh {{TARGET}}
 
+# Regenerate the imported code and compare it with the committed code, for one upstream with `--only s2n-bignum`; `--list` names them.
+regenerate *ARGS:
+    sh/subshell.sh regenerate -- admin/regenerate {{ARGS}}
+
+# Rewrite rind's copies of s2n-bignum's routines, or DRIVERS' alone, such as `p256 mlkem` (admin/parse-asm/driver.*.py).
+parse-asm *DRIVERS:
+    sh/subshell.sh regenerate -- admin/parse-asm/all.sh {{DRIVERS}}
+
+# Check for secret-dependent branches and addresses under Valgrind, in all or part of a suite, such as `unit aes` (Linux only).
+ctgrind *ARGS:
+    sh/subshell.sh ctgrind -- admin/ctgrind {{ARGS}}
+
+# Compare rind's imported routines with the code their proofs checked, or one with `--routine bignum_add` (outside `quest gate`, which it runs itself).
+[no-exit-message]
+prove-bytes *ARGS:
+    sh/prove.sh bytes {{ARGS}}
+
 # Check proofs, such as `just prove lean Rind.X86_64.AesGcm`, waiting for a Lean slot before the run's time budget starts (outside `quest gate`, which it runs itself).
 [no-exit-message]
 prove *ARGS:
     sh/prove.sh {{ARGS}}
 
+# List what the maintainer has left to sign under today's ✓s, in order, each beside its source (outside `quest gate`).
+[no-exit-message]
+foundations:
+    sh/foundations.sh
+
 # Dispatch every scheduled workflow on the release PR (default: the open one), wait, and record the result on its head.
 release-check *ARGS:
     nix develop --command sh/release-check.sh {{ARGS}}
 
-# Open or update the release PR, then publish a release PR landed since BEFORE.
+# Publish a release PR landed since BEFORE.
 release $BEFORE="":
     sh/release.sh "$BEFORE"

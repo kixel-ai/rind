@@ -151,9 +151,9 @@ The model departs from the Rust in two ways, and adds no axiom:
   `update` and `finish` directly: `Ops` is private to
   `high::digest`, whose only value of one is `Hashing::start`'s, of those two.
   `admin/prove` checks that the quote holds every mention of `Ops` there.
-- `Algorithm`'s `hash` and `start` are functions of which static it is,
-  as `Rind.X86_64.DigestAlgorithm` models `Algorithm`, each the function that
-  static holds there.
+- `Algorithm`'s `id`, `hash` and `start` are functions of which static it is,
+  as `Rind.X86_64.DigestAlgorithm` models `Algorithm`, each what that static
+  holds there.
 
 `admin/prove` generates the armv7 model with the SHA-1, SHA-2 and MD5
 branches. A context created with one of them reaches only its own branches.
@@ -188,6 +188,18 @@ def high.digest.one_shot {C : Type} (VariantInst : high.digest.Variant C) (data 
   VariantInst.hashHashContextInst.finish context
 -- END other digests
 
+/-- The hash each static holds as `id`. -/
+def high.digest.Algorithm.id : high.digest.Algorithm → high.digest.Id
+  | .MD5 => .Md5
+  | .SHA1 => .Sha1
+  | .SHA256 => .Sha256
+  | .SHA384 => .Sha384
+  | .SHA512 => .Sha512
+  | .SHA512_256 => .Sha512_256
+  | .SHA3_256 => .Sha3_256
+  | .SHA3_384 => .Sha3_384
+  | .SHA3_512 => .Sha3_512
+
 /-- The function each static holds as `hash`. -/
 def high.digest.Algorithm.hash (algorithm : high.digest.Algorithm) (data : Slice Std.U8) :
     Result high.digest.Digest :=
@@ -199,24 +211,37 @@ def high.digest.Algorithm.hash (algorithm : high.digest.Algorithm) (data : Slice
   | .MD5 => do
       let initial ← mid.md5.Md5State.new
       let output ← mid.md5.Md5State.finish_with initial data
-      let algorithm ← high.digest.MD5
-      high.digest.Digest.new algorithm (Array.to_slice output)
-  | .SHA384 => high.hash.Hash.hash.default
-      high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State data
-  | .SHA512 => high.hash.Hash.hash.default
-      high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State data
+      high.digest.Digest.new .Md5 (Array.to_slice output)
+  | .SHA384 => do
+      let initial ← high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.initial
+      high.hash.Sha384State.Insts.RindHighHashHashStateSha384Context.finish_with initial data
+  | .SHA512 => do
+      let initial ← high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.initial
+      high.hash.Sha512State.Insts.RindHighHashHashStateSha512Context.finish_with initial data
   | .SHA512_256 => do
       let initial ← mid.sha2.Sha512_256Context.INITIAL
       let output ← mid.sha2.Sha512State.finish_with initial data
-      let algorithm ← high.digest.SHA512_256
       let truncated ← mid.sha2.Sha512_256Context.truncate output
-      high.digest.Digest.new algorithm (Array.to_slice truncated)
+      high.digest.Digest.new .Sha512_256 (Array.to_slice truncated)
 -- BEGIN other digests
   | .SHA3_256 => high.digest.one_shot high.digest.Sha3_256Context.Insts.RindHighDigestVariant data
   | .SHA3_384 => high.digest.one_shot high.digest.Sha3_384Context.Insts.RindHighDigestVariant data
   | .SHA3_512 => high.digest.one_shot high.digest.Sha3_512Context.Insts.RindHighDigestVariant data
 -- END other digests
   -- armv7: | _ => fail .panic
+
+/-! `hash` writes the SHA-384 and SHA-512 arms as `Hash::hash`'s body, because
+`Hash.hash.default` takes the whole `Hash` instance. That instance also holds
+`hmac_states`, so every digest proof through `hash`, SHA-3's too, would rest on
+the HMAC setup's assembly model. These check that each arm is that call. -/
+
+theorem high.digest.Algorithm.hash_sha384 (data : Slice Std.U8) :
+    high.digest.Algorithm.hash .SHA384 data = high.hash.Hash.hash.default
+      high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State data := rfl
+
+theorem high.digest.Algorithm.hash_sha512 (data : Slice Std.U8) :
+    high.digest.Algorithm.hash .SHA512 data = high.hash.Hash.hash.default
+      high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State data := rfl
 
 /-- The function each static holds as `start`. -/
 def high.digest.Algorithm.start :

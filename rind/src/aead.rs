@@ -69,7 +69,15 @@ impl fmt::Debug for Algorithm {
     }
 }
 
-#[derive(Debug)]
+impl PartialEq for Algorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Algorithm {}
+
+#[derive(Debug, PartialEq, Eq)]
 enum AlgorithmId {
     Aes128Gcm,
     Aes192Gcm,
@@ -153,6 +161,14 @@ impl Key {
         Ok(Self((algorithm.expand)(key)))
     }
 
+    /// The algorithm this key was made for.
+    pub fn algorithm(&self) -> &'static Algorithm {
+        match &self.0 {
+            Inner::AesGcm(key) => key.algorithm(),
+            Inner::ChaCha20Poly1305(key) => key.algorithm(),
+        }
+    }
+
     /// Encrypts `in_out` in place and returns the tag.
     ///
     /// Fails with [`Error::WrongLength`], leaving `in_out` unchanged, if
@@ -196,6 +212,9 @@ impl Key {
     /// Fails with [`Error::DecryptFailed`] if `in_out` is shorter than a tag or
     /// does not verify, clearing the ciphertext in the latter case, and with
     /// [`Error::WrongLength`] past the sealing limits.
+    ///
+    /// A `Vec` given as `in_out` keeps its length, tag included. Use the slice
+    /// this returns, or truncate the `Vec` to that slice's length.
     pub fn open_in_place<'a>(
         &self,
         nonce: Nonce,
@@ -367,6 +386,7 @@ type Open<C> = fn(&C, &[u8; NONCE_LEN], &[u8], &mut [u8], &[u8; TAG_LEN]) -> Res
 struct Ops<C> {
     seal: Seal<C>,
     open: Open<C>,
+    algorithm: fn(&C) -> &'static Algorithm,
 }
 
 /// A cipher's key, as an [`Inner`] variant holds it.
@@ -400,7 +420,29 @@ trait Cipher: Clone + 'static {
     ) -> Result<(), Error>;
 }
 
-impl<C: Cipher> Expanded<C> {
+/// The algorithm of a cipher's key, apart from [`Cipher`] so that the impls
+/// the proofs translate name no `Algorithm` static.
+trait Named {
+    fn algorithm(&self) -> &'static Algorithm;
+}
+
+impl Named for AesGcm {
+    fn algorithm(&self) -> &'static Algorithm {
+        match self.key_len() {
+            16 => &AES_128_GCM,
+            24 => &AES_192_GCM,
+            _ => &AES_256_GCM,
+        }
+    }
+}
+
+impl Named for ChaCha20Poly1305 {
+    fn algorithm(&self) -> &'static Algorithm {
+        &CHACHA20_POLY1305
+    }
+}
+
+impl<C: Cipher + Named> Expanded<C> {
     /// Expands `key` into an [`Inner`].
     ///
     /// Not inlined, so each function wraps a value in one layer, and LLVM
@@ -415,6 +457,7 @@ impl<C: Cipher> Expanded<C> {
                     &Ops {
                         seal: C::seal,
                         open: C::open,
+                        algorithm: C::algorithm,
                     }
                 },
             ),
@@ -440,6 +483,12 @@ impl<C: Cipher> Expanded<C> {
     ) -> Result<(), Error> {
         (self.ops.get().open)(&self.key, nonce, aad, in_out, tag)
     }
+
+    /// The algorithm the key was expanded for, read through `ops` so that a
+    /// [`Key`] names no other cipher's static.
+    fn algorithm(&self) -> &'static Algorithm {
+        (self.ops.get().algorithm)(&self.key)
+    }
 }
 
 impl Cipher for AesGcm {
@@ -451,7 +500,7 @@ impl Cipher for AesGcm {
         Inner::AesGcm(expanded)
     }
 
-    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+    #[cfg(rind_backend = "x86_64")]
     fn release(&mut self) {
         Self::release(self);
     }
@@ -583,11 +632,10 @@ impl Nonce {
     /// The caller promises that `seq` is used once under `iv` and the key:
     /// the counter never repeats, wraps, or starts over while the key lives.
     pub fn from_sequence(iv: &[u8; NONCE_LEN], seq: u64) -> Self {
-        let mut nonce = *iv;
-        for (n, s) in nonce[NONCE_LEN - 8..].iter_mut().zip(seq.to_be_bytes()) {
-            *n ^= s;
-        }
-        Self(nonce)
+        let [a, b, c, d, e, f, g, h, i, j, k, l] = *iv;
+        let tail = u64::from_be_bytes([e, f, g, h, i, j, k, l]) ^ seq;
+        let [e, f, g, h, i, j, k, l] = tail.to_be_bytes();
+        Self([a, b, c, d, e, f, g, h, i, j, k, l])
     }
 }
 
@@ -653,7 +701,7 @@ impl RandomizedNonceKey {
     /// Decrypts and verifies `in_out`, the ciphertext followed by its tag,
     /// sealed under `nonce`, and returns the plaintext at its front.
     ///
-    /// Fails as [`Key::open_in_place`] does.
+    /// Fails as [`Key::open_in_place`] does, and leaves a `Vec`'s length as it does.
     pub fn open_in_place<'a>(
         &self,
         nonce: RandomNonce,
@@ -689,7 +737,6 @@ impl From<[u8; 24]> for RandomNonce {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 
@@ -738,7 +785,7 @@ mod tests {
                 count += 1;
             }
         }
-        // Four KEMs and two KDFs with each of three AEADs, 257 messages each.
-        assert_eq!(count, 4 * 2 * 3 * 257);
+        // Three KEMs and two KDFs with each of three AEADs, 257 messages each.
+        assert_eq!(count, 3 * 2 * 3 * 257);
     }
 }

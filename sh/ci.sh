@@ -5,7 +5,7 @@
 # tasks a PR owes before it opens: rs-extended, semver, and site. Quest reuses
 # this host's passes for the same inputs.
 # CHECK_QUEUE=1, for the merge queue, runs the pr tier's affected tasks alone,
-# stops at the first failure, and reuses no pass from the runner's disk.
+# stops at the first failure, and reuses no pass an earlier run left on disk.
 # CHECK_MODULES names the tasks to run instead, whatever their tier, or in the
 # queue the affected tasks to keep.
 # --all runs every task over the whole tree and
@@ -31,10 +31,16 @@ if [[ "$base" == --all ]]; then
 else
     # Resolved once, so a second PR lookup cannot pick another base for
     # semver's check than for the selection.
-    merge_base=$(sh/changed.sh --merge-base "$base")
+    merge_base=$(quest changed --merge-base "$base")
     args+=(--base "$merge_base")
 fi
-[[ -z "${CHECK_QUEUE:-}" ]] || args+=(--fail-fast --no-local-cache)
+fresh=
+if [[ -n "${CHECK_QUEUE:-}" ]]; then
+    args+=(--fail-fast)
+    # Quest uploads no pass under --no-local-cache, so the queue's own runner
+    # empties its disk cache below instead.
+    if [[ "${GITHUB_ACTIONS:-}" == true ]]; then fresh=1; else args+=(--no-local-cache); fi
+fi
 
 only=()
 if [[ -n "${CHECK_MODULES:-}" && (-z "${CHECK_QUEUE:-}" || "$base" == --all) ]]; then
@@ -83,5 +89,9 @@ for name in "${only[@]}"; do args+=(--only "$name"); done
 if [[ -n "$query" ]]; then
     quest test "${args[@]}" --query | jq -r '.include[] | select(.tier != null) | .task'
     exit
+fi
+if [[ -n "$fresh" ]]; then
+    cache=${XDG_CACHE_HOME:-$HOME/.cache}/quest
+    rm -rf "$cache/tasks" "$cache/dev-shell-env" "$cache/dev-shell-drv"
 fi
 exec quest test "${args[@]}"

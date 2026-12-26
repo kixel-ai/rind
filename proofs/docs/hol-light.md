@@ -22,7 +22,57 @@ those proofs and the proofs that load them, and `admin/prove --fast hol-light
 below, holds every object file, so check a new read with `admin/prove
 hol-light` too.
 
-To develop one, `sh/subshell.sh hol-light -- admin/prove session
+### Replayed upstream proofs
+
+`admin/prove hol-light` also runs the s2n-bignum proof of every upstream
+theorem a ✓ in `benchmarks/verified.toml` reaches, so none rests on
+upstream's CI alone. `admin/hol_replays.py` finds them through the axioms each
+theorem's `#print axioms` guard or `#bv_axioms` pin in
+`Rind/<Arch>/Axioms.lean` lists. Each
+proof file is one more proof of its target, `upstream_<file>`, over the fork's
+files and the objects assembled from its sources. The run translates the
+theorem it proved to Lean and fails unless that is the committed axiom.
+
+`benchmarks/hol-replays.json` records each pass, by a digest of the files the
+proof read and one of the axiom it proved. `admin/bench-report` refuses a ✓
+that reaches an axiom without a record, or whose record the checkout no longer
+matches. After adding such a ✓ or changing what its proof reads, run
+
+```sh
+sh/subshell.sh hol-light -- admin/prove hol-light aarch64 upstream_bignum_eq
+```
+
+which `admin/bench-report` names for each missing record, then copy
+`.tmp/prove/hol-light/hol-replays.json` to `benchmarks/`. The record is a
+claim until main's `prove` run repeats the proof, which it does whenever a
+file the proof reads or the dev shell changes. Only the fork's proofs can run
+this way, so a ✓ that reached one of mlkem-native's, as none does, would be
+refused.
+
+### Axioms generated from HOL Light
+
+`admin/hol-axioms` restates each HOL Light theorem about a routine as a Lean
+axiom about its Rust wrapper, in `Rind/<Arch>/Generated/`. Its docstring gives
+the rules, and `admin/hol-axioms-armv7`'s gives armv7's. `admin/prove bytes`
+fails if a committed axiom differs. What this trusts:
+
+- For upstream proofs, the run stubs `prove`, so it reads each statement and
+  proves nothing. A [replay](#replayed-upstream-proofs) proves those a ✓ reaches.
+- The generator reads the theorem and the Rust correctly. The TOML files give its
+  vocabulary and it fails on a constant they lack.
+- `DROPPED` lists the machine conditions it leaves out, each with its reason. The
+  linker and Rust's calling convention must meet them.
+- An axiom keeps as a hypothesis any premise the wrapper does not guarantee. Two
+  shared `&` arguments may alias, so their separation is one. On armv7 so is
+  a length below 2^32 bytes, which Lean's `usize` does not imply.
+
+`proofs/hol-light/<arch>/statements.json` holds the statements of rind's own
+proofs. To refresh it, run `admin/prove hol-light <arch>` for every cited proof,
+then copy `.tmp/prove/hol-light/<arch>-statements.json` over it.
+
+### Developing a proof
+
+To develop one of rind's, `sh/subshell.sh hol-light -- admin/prove session
 <arch> [<file>]` starts a HOL Light session, on Linux, in which a proof
 loads as `admin/prove hol-light` compiles it: s2n-bignum's `base.ml` for
 `x86_64`, `aarch64`, or `armv7` (the AArch32 model's) loaded, on the same

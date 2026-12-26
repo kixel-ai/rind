@@ -49,44 +49,48 @@ abbrev Pair (X : Type) (n m s : Usize) := KeyPair X (Std.Array U8 n) (Std.Array 
 abbrev Reply (X : Type) (n m s : Usize) := core.result.Result (Pair X n m s) error.Error
 
 /-- The optional v2 public key must agree with the derived one. -/
-def Checked (p : Params) (b : Bounds) (seed : Option (List Byte)) (pk sk : List Byte)
+def Checked (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
+    (p : Params) (b : Bounds) (seed : Option (List Byte)) (pk sk : List Byte)
     (pub : Option (List U8)) (r : Reply X n m s) : Prop :=
-  if (pub.map bv).getD pk = pk then ∃ kp, r = .Ok kp ∧ Valid kp p b seed pk sk
+  if (pub.map bv).getD pk = pk then ∃ kp, r = .Ok kp ∧ Valid P kp p b seed pk sk
   else r = .Err (.KeyRejected .MismatchedPkcs8PublicKey)
 
 /-- A seed, alone or with its expansion, always goes through KeyGen_internal.
 Agreement covers every expanded byte, including the length. -/
-def Seeded (p : Params) (ξ : List U8) (expanded pub : Option (List U8)) (r : Reply X n m s) : Prop :=
+def Seeded (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
+    (p : Params) (ξ : List U8) (expanded pub : Option (List U8)) (r : Reply X n m s) : Prop :=
   if ξ.length = 32 then
     ∃ b pk sk, keyGenInternal p b (bv ξ) = some (pk, sk) ∧
-      if (expanded.map bv).getD sk = sk then Checked p b (some (bv ξ)) pk sk pub r
+      if (expanded.map bv).getD sk = sk then Checked P p b (some (bv ξ)) pk sk pub r
       else r = .Err (.KeyRejected .MismatchedMlDsaSeed)
   else r = .Err (.KeyRejected .WrongLength)
 
 open Classical in
 /-- Without a seed, check the coefficient bounds, t₀ and tr against the
 recomputed public key. Malformed DER or an unexpected algorithm is refused. -/
-def Loads (p : Params) (oid : rind.der.high.asn1.ObjectId) (bytes : List U8) (r : Reply X n m s) : Prop :=
+def Loads (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
+    (p : Params) (oid : rind.der.high.asn1.ObjectId) (bytes : List U8) (r : Reply X n m s) : Prop :=
   match rind.der.decodeMlDsa oid bytes with
   | none => ∃ e, r = .Err e
-  | some (.seed ξ, pub) => Seeded p ξ none pub r
-  | some (.both ξ sk, pub) => Seeded p ξ (some sk) pub r
+  | some (.seed ξ, pub) => Seeded P p ξ none pub r
+  | some (.both ξ sk, pub) => Seeded P p ξ (some sk) pub r
   | some (.expanded sk, pub) =>
     if sk.length = m.val then
       ∃ b Ahat, expandA p b ((bv sk).take 32) = some Ahat ∧
-        if SkValid p Ahat (bv sk) then Checked p b none (pkOfSk p Ahat (bv sk)) (bv sk) pub r
+        if SkValid p Ahat (bv sk) then Checked P p b none (pkOfSk p Ahat (bv sk)) (bv sk) pub r
         else r = .Err (.KeyRejected .MlDsaSecretKey)
     else r = .Err (.KeyRejected .WrongLength)
 
 /-- A checked, expanded private key supplies the same invariant with no seed. -/
 theorem valid_of_loaded {p : Params} {b : Bounds} {Ahat : List (List Poly)} {sk : List Byte}
     (hA : expandA p b (sk.take 32) = some Ahat) (hv : SkValid p Ahat sk)
+    (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (kp : mid.mldsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (pub : mid.mldsa.PublicKey X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (h : kp.seed = none ∧ bv kp.secret_key.val = sk ∧ bv pub.bytes.val = pkOfSk p Ahat sk ∧
-      bv pub.key.tr.val = skTr sk ∧ (∀ f, rind.reuseCache.Owns pub.key.expanded f) ∧
+      bv pub.key.tr.val = skTr sk ∧ Owned P.midmldsaParamsInst pub.key.expanded pub.bytes.to_slice ∧
       ∃ a, kp.expanded = some a ∧ Holds p b sk a) :
-    Valid ⟨kp, pub⟩ p b none (pkOfSk p Ahat sk) sk := by
+    Valid P ⟨kp, pub⟩ p b none (pkOfSk p Ahat sk) sk := by
   obtain ⟨hs, hsk, hpk, ht, ho, he⟩ := h
   have htr : skTr sk = pkTr (pkOfSk p Ahat sk) := hv.2.2.2
   exact ⟨by simp [hs], hpk, ht.trans htr, htr, ho, ⟨hsk, he⟩, Ahat, hA⟩
@@ -114,10 +118,11 @@ private def checkPublic (kp : Pair X n m s) (pub : Option (Slice U8)) : Result (
       x (mid.mldsa.PublicKey.bytes kp.public).to_slice
     if b then ok (.Err (.KeyRejected .MismatchedPkcs8PublicKey)) else ok (.Ok kp)
 
-private theorem check_public {kp : Pair X n m s} {p : Params} {b : Bounds}
+private theorem check_public {P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)}
+    {kp : Pair X n m s} {p : Params} {b : Bounds}
     {seed : Option (List Byte)} {pk sk : List Byte}
-    (hk : Valid kp p b seed pk sk) (pub : Option (Slice U8)) :
-    checkPublic kp pub ⦃ r => Checked p b seed pk sk (pub.map (·.val)) r ⦄ := by
+    (hk : Valid P kp p b seed pk sk) (pub : Option (Slice U8)) :
+    checkPublic kp pub ⦃ r => Checked P p b seed pk sk (pub.map (·.val)) r ⦄ := by
   rcases pub with _ | x
   · simpa [checkPublic, Checked] using hk
   · unfold checkPublic
@@ -139,9 +144,10 @@ def Halts (p : Params) (m : Usize) (oid : rind.der.high.asn1.ObjectId) (bytes : 
 /-- Every result satisfies the specification, and the loader returns if the
 required sampling finishes. In particular, it returns on malformed encodings
 and invalid seed or standalone expanded-key lengths without sampling. -/
-def Spec (p : Params) (oid : rind.der.high.asn1.ObjectId) (bytes : List U8)
+def Spec (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
+    (p : Params) (oid : rind.der.high.asn1.ObjectId) (bytes : List U8)
     (x : Result (Reply X n m s)) : Prop :=
-  (x ⦃ r => Loads p oid bytes r ⦄div) ∧ (Halts p m oid bytes → x ⦃ r => Loads p oid bytes r ⦄)
+  (x ⦃ r => Loads P p oid bytes r ⦄div) ∧ (Halts p m oid bytes → x ⦃ r => Loads P p oid bytes r ⦄)
 
 /-- All code after the seed or expanded-key loader is total. -/
 private theorem compose {α β : Type} {x : Result α} {k : α → Result β}
@@ -215,15 +221,15 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
       ∃ r, mid.mldsa.KeyPair.from_secret_key P.midmldsaParamsInst sk = ok r)
     (hseed : ∀ ξ : Slice U8, KeyPair.from_seed P ξ ⦃ r =>
       (ξ.length = 32 → ∃ kp, r = .Ok kp ∧ ∃ b pk sk, keyGenInternal p b (bv ξ.val) = some (pk, sk) ∧
-        Expanded kp (bv ξ.val) pk sk (Holds p b sk)) ∧
+        Expanded P kp (bv ξ.val) pk sk (Holds p b sk)) ∧
       (ξ.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄div)
     (hload : ∀ sk : Slice U8, mid.mldsa.KeyPair.from_secret_key P.midmldsaParamsInst sk ⦃ r =>
       (sk.length = m.val → ∃ b Ahat, expandA p b ((bv sk.val).take 32) = some Ahat ∧
-        Loaded sk (pkOfSk p Ahat (bv sk.val)) (SkValid p Ahat (bv sk.val))
+        Loaded P.midmldsaParamsInst sk (pkOfSk p Ahat (bv sk.val)) (SkValid p Ahat (bv sk.val))
           (Holds p b (bv sk.val)) r) ∧
       (sk.length ≠ m.val → r = .Err (.KeyRejected .WrongLength)) ⦄div)
     (der : Slice U8) :
-    Spec p oid der.val (KeyPair.from_pkcs8 P der) := by
+    Spec P p oid der.val (KeyPair.from_pkcs8 P der) := by
   obtain ⟨e, he⟩ := hent
   obtain ⟨alg, halg, ho⟩ := ho
   obtain rfl : oid = oidToDer alg.oid := by simpa using ho
@@ -262,7 +268,7 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
       by_cases hv : SkValid p Ahat (bv sk.octets.val)
       · obtain ⟨kp, pk, rfl, hk⟩ := (hld.1 hl).1 hv
         simp only [bind_ok, KeyPair.from_parts, uncurry_apply_pair]
-        refine WP.spec_mono (check_public (valid_of_loaded hA hv kp pk hk) pub) fun r hc =>
+        refine WP.spec_mono (check_public (valid_of_loaded hA hv P kp pk hk) pub) fun r hc =>
           ⟨b, Ahat, hA, ?_⟩
         rwa [ite_eq_left hv]
       · simp only [(hld.1 hl).2 hv, bind_ok, bind_tc_ok,
@@ -303,7 +309,7 @@ theorem from_pkcs8_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (ho : HasOid P rind.der.high.asn1.oid.id_ml_dsa_44)
     (hP : Is44 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
     (hI : IsKeygen P.midmldsaParamsInst) (hL : IsLoad P.midmldsaParamsInst) (der : Slice U8) :
-    Spec mlDsa44 rind.der.mlDsa44Oid der.val (KeyPair.from_pkcs8 P der) := by
+    Spec P mlDsa44 rind.der.mlDsa44Oid der.val (KeyPair.from_pkcs8 P der) := by
   obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_44_spec
   rw [he] at ho
   refine from_pkcs8_spec h hent P hpk hI mlDsa44 _ ho /- armv7: (by decide) -/ ?_ ?_ ?_
@@ -324,7 +330,7 @@ theorem from_pkcs8_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (ho : HasOid P rind.der.high.asn1.oid.id_ml_dsa_65)
     (hP : Is65 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
     (hI : IsKeygen P.midmldsaParamsInst) (hL : IsLoad P.midmldsaParamsInst) (der : Slice U8) :
-    Spec mlDsa65 rind.der.mlDsa65Oid der.val (KeyPair.from_pkcs8 P der) := by
+    Spec P mlDsa65 rind.der.mlDsa65Oid der.val (KeyPair.from_pkcs8 P der) := by
   obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_65_spec
   rw [he] at ho
   refine from_pkcs8_spec h hent P hpk hI mlDsa65 _ ho /- armv7: (by decide) -/ ?_ ?_ ?_
@@ -345,7 +351,7 @@ theorem from_pkcs8_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (ho : HasOid P rind.der.high.asn1.oid.id_ml_dsa_87)
     (hP : Is87 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
     (hI : IsKeygen P.midmldsaParamsInst) (hL : IsLoad P.midmldsaParamsInst) (der : Slice U8) :
-    Spec mlDsa87 rind.der.mlDsa87Oid der.val (KeyPair.from_pkcs8 P der) := by
+    Spec P mlDsa87 rind.der.mlDsa87Oid der.val (KeyPair.from_pkcs8 P der) := by
   obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_87_spec
   rw [he] at ho
   refine from_pkcs8_spec h hent P hpk hI mlDsa87 _ ho /- armv7: (by decide) -/ ?_ ?_ ?_

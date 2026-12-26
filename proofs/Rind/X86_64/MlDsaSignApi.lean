@@ -170,8 +170,9 @@ def Signs {X : Type} {n m s : Usize}
   bv kp.pair.secret_key.val = skS ∧ ∃ ex, kp.pair.expanded = some ex ∧ Holds p b skS ex
 
 theorem Expanded.signs {X : Type} {n m s : Usize}
+    {P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)}
     {kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)} {p : Params}
-    {b : Bounds} {ξ pkS skS : List Byte} (h : Expanded kp ξ pkS skS (Holds p b skS)) : Signs kp p b skS :=
+    {b : Bounds} {ξ pkS skS : List Byte} (h : Expanded P kp ξ pkS skS (Holds p b skS)) : Signs kp p b skS :=
   ⟨h.2.1, h.2.2.2.2.2⟩
 
 /-- ML-DSA-87's `KeyPair::sign`, of a key pair that holds private key `sk`
@@ -274,7 +275,7 @@ and `from_secret_key_*_returns` supply, and state the signing loop at rind's
 attempt limit (`signAttempts`): whenever `KeyPair::sign` returns a signature,
 some `SampleInBall` bound makes `ML-DSA.Sign_internal` return it, and it fails
 only as `Signed` does or with `Fault` when each attempt rejects, where
-`ML-DSA.Sign_internal` returns `none` at that bound. -/
+`ML-DSA.Sign_internal` returns no signature at that bound (`some none`). -/
 
 /-- A signature `P.sign` returns satisfies `Q`, and its only failure is `Fault`,
 when `F` holds. -/
@@ -388,9 +389,8 @@ def SignReturns {s : Usize} (ctx msg : Slice U8) (r : core.result.Result Unit ge
   (ctx.length ≤ 255 →
     match (generalizing := false) r with
     | .Ok _ => ∃ M', formatPure (bv ctx.val) (bv msg.val) = some M' ∧ SignOutcome
-      (fun σ => ∃ ball, signInternal p { b with ball := ball, sign := signAttempts p } skS M' rnd = some σ)
-      (∃ ball, signMuRejects p { b with ball := ball, sign := signAttempts p } skS
-        (messageRep (skTr skS) M') rnd) res
+      (fun σ => ∃ ball, signInternal p { b with ball := ball, sign := signAttempts p } skS M' rnd = some (some σ))
+      (∃ ball, signInternal p { b with ball := ball, sign := signAttempts p } skS M' rnd = some none) res
     | .Err _ => res = .Err .RngFailed) ∧
   (¬ctx.length ≤ 255 → res = .Err .WrongLength)
 
@@ -400,7 +400,7 @@ and its expansion (`Signs`) within bounds `b` whose `ExpandA` finishes on `sk`'s
 then a failed draw of `rnd`, and otherwise returns a signature
 `ML-DSA.Sign_internal(sk, M′, rnd)` (Algorithm 7) of the formatted message `M′`
 returns at rind's attempt limit within some `SampleInBall` bound, or `Fault`
-when each attempt rejects, where `ML-DSA.Sign_internal` returns `none`. It
+when each attempt rejects, where `ML-DSA.Sign_internal` returns no signature. It
 never fails otherwise; when a `SampleInBall` never finishes, it runs forever. -/
 theorem sign_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
@@ -420,9 +420,9 @@ theorem sign_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
   refine api_sign_returns P kp ctx msg _ (mid_sign_returns h hent _ hI (by decide) kp.pair r out
     hout hfill ctx msg (fun M' res => SignOutcome
       (fun σ => ∃ ball, signInternal mlDsa87 { b with ball := ball, sign := signAttempts mlDsa87 } skS M'
-        (bv out.val) = some σ)
-      (∃ ball, signMuRejects mlDsa87 { b with ball := ball, sign := signAttempts mlDsa87 } skS
-        (messageRep (skTr skS) M') (bv out.val)) res) fun M' mu rnd hM' hmu hrnd => ?_)
+        (bv out.val) = some (some σ))
+      (∃ ball, signInternal mlDsa87 { b with ball := ball, sign := signAttempts mlDsa87 } skS M'
+        (bv out.val) = some none) res) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
   refine p_sign_returns _ _ hS _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
@@ -435,7 +435,7 @@ theorem sign_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
     exact hs
   · obtain ⟨hf, ball, hrej⟩ := hr'.2.2.2 hne
     refine ⟨hf, ball, ?_⟩
-    rw [← hsk, ← hmu, ← hrnd]
+    rw [signInternal, ← hsk, ← hmu, ← hrnd]
     rw [hskv, ← hsk] at hrej
     exact hrej
 
@@ -458,9 +458,9 @@ theorem sign_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
   refine api_sign_returns P kp ctx msg _ (mid_sign_returns h hent _ hI (by decide) kp.pair r out
     hout hfill ctx msg (fun M' res => SignOutcome
       (fun σ => ∃ ball, signInternal mlDsa65 { b with ball := ball, sign := signAttempts mlDsa65 } skS M'
-        (bv out.val) = some σ)
-      (∃ ball, signMuRejects mlDsa65 { b with ball := ball, sign := signAttempts mlDsa65 } skS
-        (messageRep (skTr skS) M') (bv out.val)) res) fun M' mu rnd hM' hmu hrnd => ?_)
+        (bv out.val) = some (some σ))
+      (∃ ball, signInternal mlDsa65 { b with ball := ball, sign := signAttempts mlDsa65 } skS M'
+        (bv out.val) = some none) res) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
   refine p_sign_returns _ _ hS _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
@@ -473,7 +473,7 @@ theorem sign_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
     exact hs
   · obtain ⟨hf, ball, hrej⟩ := hr'.2.2.2 hne
     refine ⟨hf, ball, ?_⟩
-    rw [← hsk, ← hmu, ← hrnd]
+    rw [signInternal, ← hsk, ← hmu, ← hrnd]
     rw [hskv, ← hsk] at hrej
     exact hrej
 
@@ -496,9 +496,9 @@ theorem sign_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
   refine api_sign_returns P kp ctx msg _ (mid_sign_returns h hent _ hI (by decide) kp.pair r out
     hout hfill ctx msg (fun M' res => SignOutcome
       (fun σ => ∃ ball, signInternal mlDsa44 { b with ball := ball, sign := signAttempts mlDsa44 } skS M'
-        (bv out.val) = some σ)
-      (∃ ball, signMuRejects mlDsa44 { b with ball := ball, sign := signAttempts mlDsa44 } skS
-        (messageRep (skTr skS) M') (bv out.val)) res) fun M' mu rnd hM' hmu hrnd => ?_)
+        (bv out.val) = some (some σ))
+      (∃ ball, signInternal mlDsa44 { b with ball := ball, sign := signAttempts mlDsa44 } skS M'
+        (bv out.val) = some none) res) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
   refine p_sign_returns _ _ hS _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
@@ -511,7 +511,7 @@ theorem sign_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
     exact hs
   · obtain ⟨hf, ball, hrej⟩ := hr'.2.2.2 hne
     refine ⟨hf, ball, ?_⟩
-    rw [← hsk, ← hmu, ← hrnd]
+    rw [signInternal, ← hsk, ← hmu, ← hrnd]
     rw [hskv, ← hsk] at hrej
     exact hrej
 

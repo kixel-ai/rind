@@ -4,11 +4,13 @@
 # waits for a run of the prove workflow on main whose inputs are the release
 # commit's, and fails unless one passed with its `lean` job. Such a run checked
 # the bytes, every Lean and HOL Light proof main had not passed on the same
-# inputs, and the cosimulation. A push runs `lean` only when it lands a release
-# PR, reusing Sunday's weekly verdict when the Lean inputs match, so another
-# push's run never counts. The weekly run's model and spec tests (`vg`, `neon`,
+# inputs, and the cosimulation. A push runs them only when it lands a
+# release PR, reusing a scheduled run's verdict when the Lean inputs match, so
+# another push's run never counts. Nor do nightly.yml's and weekly.yml's calls, which
+# are no runs of prove.yml. The weekly model and spec tests (`vg`,
 # `spec-tests`) are left to `just release-check`.
-# release.yml runs this before publishing.
+# release.yml runs this before publishing, and publishes only if it writes
+# `has_release=true` to GITHUB_OUTPUT: some commit it walked landed a release PR.
 #
 # Usage: GH_TOKEN=... GH_REPO=owner/repo sh/release-proved.sh [BEFORE]
 # Without BEFORE, only HEAD is considered, as in sh/release.sh. GH_TOKEN needs
@@ -31,15 +33,17 @@ pathspecs() {
 
 # Polls a minute apart: up to 10 minutes for a run to appear, as GitHub starts
 # the push's beside this one, then until one passes or all have ended. No run
-# on main is cancelled by another (prove.yml), so one that ended without
-# passing failed or was stopped, and is never retried.
+# cancels another (prove.yml), so one that ended without passing failed or was
+# stopped, and is never retried.
 appear=10
+has_release=false
 for commit in $(git rev-list --first-parent --reverse "${range[@]}"); do
     # release-plz's own test for a release (release_always = false): a pull
     # request the commit belongs to came from a `release-plz-` branch. For a
     # commit on main, GitHub lists only the merged one that landed it.
     branches=$(gh api "repos/$GH_REPO/commits/$commit/pulls" --jq '.[].head.ref')
     grep -q '^release-plz-' <<<"$branches" || continue
+    has_release=true
 
     # From the workflow as of the commit.
     mapfile -t paths < <(git show "$commit:.github/workflows/prove.yml" | yq -r '.on.push.paths[]' | pathspecs)
@@ -64,7 +68,7 @@ for commit in $(git rev-list --first-parent --reverse "${range[@]}"); do
 
     polls=0
     while :; do
-        # main's own runs: a push, the Sunday schedule, or a dispatch on main.
+        # main's own runs: a push or a dispatch on main.
         runs=$(for sha in "${same[@]}"; do
             gh api "repos/$GH_REPO/actions/workflows/prove.yml/runs?head_sha=$sha&branch=main&per_page=100" \
                 --jq '.workflow_runs[] | select(.event != "pull_request")'
@@ -98,3 +102,4 @@ for commit in $(git rev-list --first-parent --reverse "${range[@]}"); do
         sleep 60
     done
 done
+echo "has_release=$has_release" >>"${GITHUB_OUTPUT:-/dev/stderr}"

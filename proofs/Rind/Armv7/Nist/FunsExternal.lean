@@ -6,46 +6,6 @@ open Aeneas Aeneas.Std Result
 
 namespace rind.armv7.nist
 
-opaque mid.p256.PrivateKey.new_random : Result (core.result.Result mid.p256.PrivateKey error.Error)
-
-opaque mid.p384.PrivateKey.new_random : Result (core.result.Result mid.p384.PrivateKey error.Error)
-
-opaque mid.p521.PrivateKey.new_random : Result (core.result.Result mid.p521.PrivateKey error.Error)
-
--- Reuse the cache model for ECDSA's odd multiples and encoded public key.
-abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
-    (coredefaultDefaultInst : core.default.Default T) :=
-  rind.reuseCache.new coredefaultDefaultInst
-
-abbrev low.generic.reuse_cache.ReuseCache.get_or_build_now {T T1 : Type}
-    (_coremarkerCopyInst : core.marker.Copy T) (_coredefaultDefaultInst : core.default.Default T)
-    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
-  rind.reuseCache.get_or_build_now coreopsfunctionFnOnceT1TupleTInst
-
-abbrev low.generic.reuse_cache.ReuseCache.get_or_build {T T1 : Type}
-    (_coredefaultDefaultInst : core.default.Default T)
-    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
-  rind.reuseCache.get_or_build coreopsfunctionFnOnceT1TupleTInst
-
-abbrev low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone {T : Type}
-    (_coremarkerCopyInst : core.marker.Copy T) (coredefaultDefaultInst : core.default.Default T) :=
-  rind.reuseCache.clone coredefaultDefaultInst
-
-/-- P-256's ECDSA key generation takes a `dyn RandomSource` in Rust. -/
-opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
-  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
-  T0 → Result ((core.result.Result mid.p256.StaticPrivateKey error.Error) × T0)
-
-/-- P-384's ECDSA key generation takes a `dyn RandomSource` in Rust. -/
-opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
-  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
-  T0 → Result ((core.result.Result mid.p384.StaticPrivateKey error.Error) × T0)
-
-/-- P-521's ECDSA key generation takes a `dyn RandomSource` in Rust. -/
-opaque high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
-  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
-  T0 → Result ((core.result.Result mid.p521.StaticPrivateKey error.Error) × T0)
-
 opaque high.asn1.Error.Insts.CoreFmtDebug.fmt :
   high.asn1.Error → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
 

@@ -286,11 +286,11 @@ pub(super) fn nonzero(x: u64) -> u64 {
 /// `x + y + carry`, where `carry` is 0 or 1, and its carry out, 0 or 1.
 ///
 /// On a 64-bit target a word is one register, and the carry comes from
-/// `overflowing_add`'s flags, which LLVM keeps branch-free inside the chain
-/// (ctgrind checks riscv64 and s390x); each chain hides the carry
-/// it returns, since LLVM can turn a flag it sees reach a select into a
-/// branch where the CPU has no conditional move, as on powerpc64. Taking it
-/// from top bits there too would cost a word five more instructions.
+/// `overflowing_add`'s flags, which LLVM keeps branch-free inside the chain.
+/// Each chain hides the carry it returns, since LLVM can turn a flag that
+/// reaches a select into a branch where the CPU has no conditional move,
+/// as on powerpc64. Taking it from top bits there too would cost a word
+/// five more instructions.
 #[cfg(target_pointer_width = "64")]
 #[inline(always)]
 fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
@@ -347,7 +347,6 @@ fn mask(bit: u64) -> u64 {
 /// each routine is constant time in them.
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(super) mod tests {
     use proptest::prelude::*;
 
@@ -479,5 +478,111 @@ pub(super) mod tests {
     #[test]
     fn nonzero_at_the_top_bit() {
         assert_eq!((nonzero(0), nonzero(1), nonzero(1 << 63)), (0, 1, 1));
+    }
+}
+
+/// Checks the word bit scans against `leading_zeros` and `trailing_zeros`,
+/// and the bignum scans built on them against the same, on every backend.
+///
+/// The values are marked secret, so under `admin/ctgrind` these also check
+/// each scan is constant time in them.
+#[cfg(test)]
+mod scan_tests {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::low::ct::{into_public, into_secret};
+
+    fn check_word(x: u64) {
+        assert_eq!(
+            into_public(word_bits(into_secret(x))),
+            64 - u64::from(x.leading_zeros()),
+            "{x:#x}"
+        );
+        assert_eq!(
+            into_public(word_ctz(into_secret(x))),
+            u64::from(x.trailing_zeros()),
+            "{x:#x}"
+        );
+    }
+
+    /// Zero, one, all ones, each single bit, and each run of ones from the
+    /// bottom and from the top, with each bit's neighbours.
+    #[test]
+    fn word_scans_at_every_bit() {
+        check_word(0);
+        check_word(1);
+        check_word(u64::MAX);
+        for k in 0..64 {
+            let bit = 1u64 << k;
+            check_word(bit);
+            check_word(bit - 1);
+            check_word(!(bit - 1));
+            check_word(bit | 1);
+            check_word(bit | 1 << 63);
+            check_word(!bit);
+        }
+    }
+
+    /// The bit length and the trailing zero count of `x` in words, by
+    /// `leading_zeros` and `trailing_zeros`.
+    fn reference(x: &[u64]) -> (usize, usize) {
+        let top = x.iter().rposition(|&w| w != 0);
+        let bits = top.map_or(0, |i| 64 * i + 64 - x[i].leading_zeros() as usize);
+        let bottom = x.iter().position(|&w| w != 0);
+        let zeros = bottom.map_or(64 * x.len(), |i| 64 * i + x[i].trailing_zeros() as usize);
+        (bits, zeros)
+    }
+
+    fn check_words(x: &[u64]) {
+        let mut secret = x.to_vec();
+        crate::low::ct::secret_slice(&mut secret);
+        let got = (
+            into_public(bignum_bitsize(&secret)),
+            into_public(bignum_ctz(&secret)),
+        );
+        assert_eq!(got, reference(x), "{x:x?}");
+    }
+
+    /// Each single bit set in up to three words, and the empty and zero
+    /// values.
+    #[test]
+    fn bignum_scans_at_every_bit() {
+        check_words(&[]);
+        for k in 1..=3 {
+            check_words(&vec![0; k]);
+            check_words(&vec![u64::MAX; k]);
+            for bit in 0..64 * k {
+                let mut x = vec![0; k];
+                x[bit / 64] = 1 << (bit % 64);
+                check_words(&x);
+            }
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn word_scans(x in any::<u64>(), shift in 0..64u32) {
+            check_word(x);
+            check_word(x >> shift);
+            check_word(x << shift);
+        }
+
+        #[test]
+        fn bignum_scans(x in prop::collection::vec(any::<u64>(), 0..6), shift in 0..64u32, zero in any::<prop::sample::Index>()) {
+            check_words(&x);
+            // A value with zero words below and above, and a word with
+            // zero bits at either end.
+            let mut x = x;
+            if !x.is_empty() {
+                let i = zero.index(x.len());
+                x[i] = x[i] >> shift << shift;
+                x[0] = 0;
+                if let Some(top) = x.last_mut() {
+                    *top >>= shift;
+                }
+            }
+            check_words(&x);
+        }
     }
 }

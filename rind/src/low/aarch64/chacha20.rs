@@ -5,7 +5,7 @@
 //! Standalone ChaCha20 uses cifra's scalar rounds for short inputs and
 //! verified-garbage's SVE2 and NEON assembly for whole longer requests.
 //! `Rind.Aarch64.VgChaCha20` proves the dispatch and the wrappers through
-//! `aapcs64_call.vgchacha20` over VG's instruction models.
+//! `aapcs64_call.vgchacha20` on Arm's Sail model.
 //! `Rind.Aarch64.ChaCha20Scalar` proves the scalar loop against RFC 8439
 //! through Aeneas.
 
@@ -260,5 +260,4 @@ fn core(key0: &[u32; 4], key1: &[u32; 4], nonce: &[u32; 4], out: &mut [u8; 64]) 
 const SIGMA: [u32; 4] = [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574];
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod test;

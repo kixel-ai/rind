@@ -4,7 +4,7 @@
 [docs/platforms.md](docs/platforms.md) the CPU requirements,
 [ALGORITHMS.md](ALGORITHMS.md) whose code runs on each path,
 [Building and testing](#building-and-testing) the tests, and
-[TESTING.md](TESTING.md) what checks each primitive on each CPU tier.
+[the audit guide](docs/audit/overview.md#checks-and-their-limits) what each check covers.
 Agents should also read [AGENTS.md](AGENTS.md) and the instructions nested
 under the files they change.
 
@@ -24,7 +24,7 @@ benchmarks paired with main's, on any host:
 nix run .#swole -- bench main -- -p rind-bench --bench sha2
 ```
 
-On x86_64 Linux with ADX (Broadwell or later), count a change's instructions against main's under Valgrind, as the weekly bench does ([TESTING.md](TESTING.md#scheduled-workflows) says what it counts):
+On x86_64 Linux, count a change's instructions against main's under SwoleSim, as the weekly bench does:
 ```shell
 sh/subshell.sh bench -- swole sim main -- -p rind-bench --bench sha2
 ```
@@ -38,7 +38,7 @@ Compare instruction counts only when their series labels match.
 
 [docs/benchmarks.md](docs/benchmarks.md#updating-this-report) says how to refresh the benchmark report.
 
-The local gate and self-hosted merge queue use [Quest](https://github.com/kixel-ai/quest/blob/main/SETUP.md)
+`just check`, `just fix`, `just ci` and the self-hosted merge queue use [Quest](https://github.com/kixel-ai/quest/blob/main/SETUP.md)
 from the host PATH. To match the locked version used by GitHub-hosted checks,
 install `jq` on the host and run this before entering `nix develop` or direnv:
 
@@ -50,10 +50,8 @@ rev=$(jq -er '.nodes[.nodes.root.inputs.quest].locked.rev' flake.lock) &&
 
 [Nix](https://nixos.org) provides the rest of the toolchain.
 `sh/subshell.sh <shell> -- <command>` runs a command in one of
-`flake.nix`'s named shells: through `dev-shell-exec`, which caches the shell
-per checkout, where the maintainers' hosts have it, and as
-`nix develop .#<shell> --command <command>` otherwise. Neither collects
-garbage: freeing the Nix store is the host operator's job, which the
+`flake.nix`'s named shells as `nix develop .#<shell> --command <command>`.
+It never collects garbage: freeing the Nix store is the host operator's job, which the
 maintainers' hosts leave to one collector under disk pressure. `just check` is the
 local loop over what the branch changed: it
 checks formatting (`just fix` applies it), builds the tests of the changed
@@ -63,12 +61,29 @@ Private tests live in `rind`. Public-API tests and differential oracles live
 in the unpublished `rind-tests`, with public unit tests under `it::unit`.
 `just check` selects the affected primitive families across both packages
 for a change to `rind/src/{low,mid,high}/`, by the map in `admin/test-scope.toml`.
-An unmapped file runs both suites in full. Private changes skip downstream
-adapters. The dedicated `abi-check` task runs both suites through assembly
-trampolines on supported hosts (`sh/abi-check.sh`). A test added to
-`rind-tests/tests/`, or a primitive's new file, needs its entry there, which `just
-check` checks. `just check` runs three modules at a time (`sh/dispatch.sh`
+A change to one of `rind-tests`' test binaries runs that binary, and one to a file the
+map lists as `full` runs both suites. Private changes skip downstream
+adapters. The dedicated `abi-check` task runs `rind`'s tests through assembly
+trampolines on supported hosts (`sh/abi-check.sh --lib`) for a change to the
+assembly or its wrappers, and the nightly `abi-check-extended` both suites for
+any change to `rind`. `just abi-check` runs the changed families' part of it. An
+assembly call needs a test in `rind` that reaches it. A test added to
+`rind-tests/tests/`, or a primitive's new file, needs its entry in the map,
+which the `scope` and `structure-source` tasks check. `just check` runs three modules at a time (`sh/dispatch.sh`
 lists the `CHECK_*` variables that change that).
+
+For one part of the code while you edit it:
+
+| Command | Runs |
+|---|---|
+| `just test aes rsa` | both packages' tests of those families, whatever the branch changed |
+| `just abi-check aes` | their unit tests through the assembly trampolines |
+| `just parse-asm p256` | the driver that writes those s2n-bignum routines, or every driver |
+| `just regenerate --only aws-lc` | one upstream's importers, or with no option every upstream's |
+| `just prove-bytes --routine bignum_add` | the comparison of one imported routine with its proof's code |
+| `just ctgrind unit aes` | the constant-time checks whose names match |
+
+None replaces `just check` or `just ci`.
 `just ci` runs the pre-PR gate over the same diff: the tasks in
 [`quest.toml`](quest.toml) the diff reaches, through `quest test` (`sh/ci.sh`).
 Its `pr` tier is the merge queue's set, which tests every crate the diff
@@ -77,12 +92,12 @@ the docs (`rs-extended`), the site, and the semver marks. Quest keeps each
 passing task's result on this host, keyed on what it reads, so a rerun on
 unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
-the cross, MSRV, wasm, no-std, adapter-API, constant-time, structure,
+the cross, MSRV, wasm, no-std, adapter-API, constant-time, module-graph,
 patch, and `admin/build-cost` fixture tasks among them. The
 nightly run selects the same matrix and reuses public Quest passes, as does
 the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
 diff. The
-scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools),
+scheduled workflows' tools are in [Running the tools](#running-the-tools),
 including scoped Lean builds for proof development.
 
 Both build their tests under the `test-fast` profile in `Cargo.toml`, a lightly
@@ -120,47 +135,127 @@ Otherwise review its code with `cargo vet diff` or `cargo vet inspect` and
 record the review with `cargo vet certify`. A new exemption needs the
 maintainer's approval.
 
+## Running the tools
+
+Use `just --list` for cross-target, feature and test recipes. For the
+[constant-time checks](docs/audit/overview.md#checks-and-their-limits), run
+the relevant command on Linux from the repository root.
+
+```shell
+sh/subshell.sh ctgrind -- admin/ctgrind --release
+sh/subshell.sh sde -- admin/ct-sde
+sh/subshell.sh ct-qemu -- admin/ct-qemu
+sh/subshell.sh binsec -- admin/ct-binsec
+sh/subshell.sh ct-vartime -- admin/ct-vartime
+```
+
+`sh/dispatch.sh task vg-traces` checks VG trace coverage and BINSEC contracts
+without running the emulators. See [ctgrind.yml](.github/workflows/ctgrind.yml)
+for target-specific shells and [the proof guide](proofs/README.md) for
+host requirements and individual proof commands.
+
 ## Benchmark proof marks
 
-Pin the fully qualified Lean theorems for each Rind claim in
-`benchmarks/verified.toml`, including target-specific copies. Roots always refer to the current tree, even for historical links. Review the
-foundations of new modules before adding them to `admin/lean-reviewed`, and
-list a Rind-authored spec's definitions in `admin/lean_foundations.py`'s
-`SPECS_AWAITING_GROUNDING` until a proof shows it equal to an audited spec.
-Unknown sources block a ✓. Each line lists a module prefix followed by
-individual module names. Axioms require separate review.
+`benchmarks/verified.toml` pins the Lean theorems behind each claim, by fully
+qualified name and with every target's copies. Each name must exist in the
+current tree, even where `link` points to an older commit. Its header says what
+each mark means, and `admin/lean_foundations.py` what a ✓ may rest on: no
+unaudited axiom under the theorem, no unaudited definition under a statement,
+and no open assumption, besides the [maintainer's
+signatures](#signed-foundations).
 
-Stage any tracked file deletions before refreshing evidence so the Git index
-no longer lists the removed inputs. `just ci` checks the structure, checksum,
-exact pinned theorem root set, and `✓` vs. `assumed` mark consistency of
-`benchmarks/lean-proofs.json` without requiring a whole-tree `input_digest`
-match, so ordinary Rust, proof, and script PRs do not need a local full
-`admin/prove lean` run. `site-deploy.yml` repeats that check before it
-publishes the marks.
+The site build runs `admin/bench-report render --site` before deployment.
+It checks the Lean summary's checksum, pinned roots and proof marks without
+requiring the full replay's input digest to match every Rust or docs change.
 
-Before `admin/bench-report render --from` or `--strict-lean`, run
-`admin/bench-report refresh-lean` with an authenticated `gh`. It downloads
-the newest available Lean summary from a passing `prove.yml` run on upstream
-`main` and checks the checksum, theorem roots, marks and input digest against
-this checkout before replacing `benchmarks/lean-proofs.json`. Rendering
-itself stays offline.
+Check a change's proofs, and the verdicts it can change, with:
 
-If no artifact exists, the checkout has moved past the last replay, or you
-changed theorem roots, `admin/lean-reviewed` or proof provenance, run
-`just prove lean`. After kernel replay,
-certificate checks and compiler audit, the driver writes
-`.tmp/prove/kernel-replay/lean-proofs.json` and fails if any verdict differs
-from the committed summary. If it wrote a changed file, review it and copy it
-into `benchmarks/` before rendering. Each theorem has either a blocking module, `module:name`
-for the named definitions of a spec awaiting grounding, or `null` for an
-audited closure. Other assumptions and partial coverage still limit
-the mark. Run `admin/bench-report render` and commit the updated files.
-For Rust edits that leave translations unchanged, run
-`PROVE_REFRESH_SUMMARY=1 just prove lean`
-in the checkout of a previous complete replay to refresh `inputs` strictly.
-This compares normalized translations and every saved dependency graph before
-reusing that replay. A mismatch requires the full command above. Keep inputs
-unchanged during either run. A partial run cannot produce a summary.
+```shell
+just prove lean --changed
+```
+
+Stage any file deletions first. If a verdict that the change can affect differs,
+it fails once the proofs have run. It says what each theorem gains and loses and
+which changes need the maintainer, and writes the new verdicts. Review them,
+then commit what this updates:
+
+```shell
+cp .tmp/prove/changed-replay/lean-proofs.json benchmarks/ && admin/bench-report render
+```
+
+To print the path from a theorem to each thing that blocks its ✓:
+
+```shell
+python3 admin/lean_dependencies.py --reach .tmp/prove/changed-replay/dependencies <theorem>
+```
+
+To resolve a merge conflict in `benchmarks/lean-proofs.json`, run this, then
+`just prove lean --changed` again, since either side can change what the
+other's theorems rest on. It names any theorem both sides changed:
+
+```shell
+python3 admin/lean_dependencies.py --merge
+```
+
+- **A new module or spec:** review a module that defines what a statement rests
+  on before adding it to `admin/lean-reviewed`. List a Rind-authored spec in
+  `SPECS_AWAITING_GROUNDING`, and a hand model that computes on data in
+  `COMPUTING_HAND_MODELS`. The comments in `admin/lean_foundations.py` say what
+  each list takes.
+- **When to run it all:** main's nightly run checks what `--changed` leaves and
+  uploads its summary, which `admin/bench-report refresh-lean` downloads before
+  a `render --from` or `--strict-lean`. Run the full `just prove lean` only for
+  a change to `proofs/lean-toolchain` or to a package other than Kraken in
+  `proofs/lake-manifest.json`, or for a strict render past the last summary. It
+  alone updates `inputs`. For Rust edits that leave the translations unchanged,
+  `PROVE_REFRESH_SUMMARY=1 just prove lean` does so from an earlier full run in
+  the same checkout.
+- **HOL Light:** a ✓ that reaches an upstream HOL Light theorem also needs a
+  record of its proof running in `benchmarks/hol-replays.json`.
+  `admin/bench-report` names the command
+  ([how it works](proofs/docs/hol-light.md#replayed-upstream-proofs)).
+
+## Signed foundations
+
+A ✓ still trusts some Lean that rind wrote. The maintainer reads each such
+declaration and signs it in `HUMAN_REVIEWED_FOUNDATIONS` in
+`admin/lean_foundations.py`, which says what needs a signature, what one covers,
+and what none can. Editing a signed declaration, or anything under it, voids its
+signature, unless its recorded digest stays the same, as when only a comment or
+a variable's name changes. Agents prepare the list, but never sign, edit or
+re-hash an entry on their own judgment. The theorems in `AWAITING_HUMAN_REVIEW`
+had their ✓ before this rule, and keep it until signed: only remove from that
+list.
+
+List what is left to sign under today's ✓s, each beside its source:
+
+```shell
+just foundations
+```
+
+To add a ✓:
+
+1. Set its entry's status to full and run `just prove lean --changed`.
+2. Print each foundation's digest and size and whether it is signed. `--json`
+   adds its text:
+
+   ```shell
+   python3 admin/lean_dependencies.py --foundations .tmp/prove/changed-replay/dependencies
+   ```
+
+3. Read each against its source and name that source in
+   `admin/foundation-sources.toml`: a link to upstream at a full commit, the
+   Rust it restates, or a standard's section. Write `unknown: <why>` if you
+   can't confirm one.
+4. Leave the entry `assumed` until the maintainer signs them all. A signature
+   can land once `benchmarks/lean-proofs.json` holds the declaration with that
+   digest.
+
+`.github/CODEOWNERS` lists the files that can change a mark or these rules. A
+bot account opens each PR that edits one, since GitHub lets nobody approve their
+own. `main`'s ruleset does not require the maintainer's approval
+[yet](quest/m1/foundations/maintainer-review-current-checkmarks.md), so ask for
+it before queueing one.
 
 ## Windows
 
@@ -183,8 +278,7 @@ host with AVX2, without nix or WSL, given:
 
 In Git for Windows' bash, `admin/prove lean` runs itself through
 `admin/windows-shell`, which on first use installs the rest, the toolchains
-through rustup and Charon and Aeneas under `~/.cache/rind/`, as
-[TESTING.md](TESTING.md#running-the-tools) describes.
+through rustup and Charon and Aeneas under `~/.cache/rind/`.
 It names the `bv_decide` certificate check as not run, since `flake.nix`
 builds its checker, cake_lpr, only for Linux, and exits nonzero after
 everything else passes.
@@ -196,9 +290,12 @@ its `python3`.
 
 # Commits
 
+
+## Commit format
+
 PRs land on `main` as squash commits, so the PR title becomes the commit subject in `git log`; the body keeps the PR's commit messages and co-author trailers, not the PR description.
 
-- Use conventional-commit subjects (`feat(rustls): ...`, `fix: ...`, `chore: ...`, `docs: ...`)
+- Mark a breaking change with `!` (`feat!: ...`), which `sh/semver.sh` checks.
 - Never commit binaries or build artifacts.
 
 # PRs
@@ -219,12 +316,20 @@ Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to se
 
 Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test trusted code on another platform, such as macOS, run the checks on a host that has it over SSH.
 
-The scheduled workflows run as [TESTING.md](TESTING.md#scheduled-workflows) lists, or on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` runs the full suite every Sunday at 18:00 UTC. It also runs on each push to main that reaches it, checking the bytes, the HOL Light proofs and the cosimulation for inputs main has not passed. It checks the Lean proofs weekly on Sunday, on manual dispatches, and on a push that lands a release PR. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)).
+## Scheduled workflows
+
+[Nightly](.github/workflows/nightly.yml) runs the build, checks, lints,
+proofs, regeneration and sanitizers. [Weekly](.github/workflows/weekly.yml)
+runs fuzzing, ctgrind, benchmarks, Miri, x86 CPU tests, ESP32-S3 Poly1305
+and a full proof run.
+
+Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
+
+## Merge queue
+
 PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
-Pull requests run no CI stub: `queue.yml` runs only on pushes to the protected `quest-queue/main/candidate` branch (leaving `quest-queue/stable/candidate` untouched). The candidate build runs `just ci` against `main` on the self-hosted runner, reporting `Queue build / Build`.
-It runs `quest.toml`'s `pr` tier with no pass reused from the runner's disk (`CHECK_QUEUE` in `sh/ci.sh`): the host's Rust tests of every crate the candidate changes and their dependents, and the quick repository lints. Changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled (`wasm-fixture`). A change to the ESP32-S3's 26-bit Poly1305 (`rind/src/low/generic/poly1305_32.rs` and the helpers it inlines) or its scan (`admin/esp32s3-poly1305`) also runs the scan on both ESP32-S3 targets (`esp32s3-poly1305`), in `nix develop .#esp32s3`, whose esp toolchain `flake.nix` pins by hash. The rest of `rs` (`rs-extended`: the other targets' builds, rind's feature sets, the doc tests, and the docs) and the slower nightly tasks run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
-Beside it, `Queue build / Build aarch64 Linux` runs the candidate's tests natively on aarch64, on the `public-linux-arm64` runner (`azure-arm`'s `kx-arm64` slot, which kixel-ai's dotfiles sets up); `main`'s ruleset requires its context too, so it fails the candidate as `Build` does.
+Pull requests run no CI. The queue builds each candidate against `main` on x86_64 and aarch64 Linux, and `main`'s ruleset requires both. [`quest.toml`](quest.toml) lists the tasks, of which the queue runs the `pr` tier, and `CHECK_QUEUE=1 just ci-select <base>` prints the ones a diff reaches. `just ci` before the PR adds `rs-extended`, `semver` and `site`. The nightly and weekly suites run the rest, and alert on a break that two PRs make only together.
 These builds live in `.github/workflows/queue-build.yml`, which `queue.yml` calls from `main`, so a PR's edit to it runs only after the PR lands.
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
 The admin bypass of `main`'s ruleset is for emergencies.
@@ -270,9 +375,9 @@ A PR that adds such a workaround adds its entry there and names the entry in the
 `just ci` runs `sh/semver.sh` over each published crate a PR changes ([docs/stability.md](docs/stability.md#checked-before-every-release)): a breaking change to `rind` needs `!` in the PR title, and an adapter's needs `!` with the adapter's name as the scope, as in `fix(rind-ring)!:`, or a move to its upstream's next breaking release.
 A PR with any `!` also sets the next version of every adapter it changes by hand (its next patch, or its upstream's next breaking release), even when the adapter only follows a rind rename; a version already newer than the adapter's latest release tag stands.
 
-release-plz opens a release PR from `main`, and publishing happens only when that PR merges.
+`release-pr.yml` has release-plz open or refresh a release PR from `main` once a day, and publishing happens only when that PR merges. To refresh it sooner, run `gh workflow run release-pr.yml --ref main`.
 release-plz manages crate versions, with the manual bumps described below.
-Correct a release's notes on `main`, never with a commit on the release PR's branch: release-plz force-pushes a PR it alone wrote, but closes one carrying a commit of anyone else's and opens a new PR without it, which happens on each merge to `main` that touches a crate, so every correction would be pushed again and `just release-check` rerun.
+Correct a release's notes on `main`, never with a commit on the release PR's branch: release-plz force-pushes a PR it alone wrote, but closes one carrying a commit of anyone else's and opens a new PR without it, which happens on each refresh after `main` changes a crate, so every correction would be pushed again and `just release-check` rerun.
 Release-plz regenerates the notes from commit titles on every run, so a correction is input to that: a pattern in `.release-plz.toml`'s `[changelog]` that rewrites an entry's title (release-plz runs each twice, so a pattern must not match its own output), a `commit_parsers` entry that skips one, or a migration note in its `body` template, keyed on the crate and version. Setting any of those keys replaces release-plz's default for it, so restate the default's own entries beside the correction.
 Delete an entry once its release ships.
 It creates a GitHub Release for each tag it pushes, with its changelog entry as the body, and only rind's marked latest.
@@ -284,12 +389,12 @@ If a crate published but its attestation failed transiently (an index timeout, a
 If the error says the crates.io checksum differs from the publisher's archive, crates.io holds bytes the release did not package: investigate before attesting anything.
 
 A release PR merges only after `just release-check` passes at its head, so nothing publishes that the full suite has not passed.
-It dispatches every scheduled workflow except `bench`, `nanoda`, `nix-cache` and `Scorecard` on the PR's branch, so each runs its whole scheduled matrix on the head, and waits for them all, which takes as long as the slowest.
+It dispatches every suite `nightly.yml` and `weekly.yml` call except `bench` on the PR's branch, so each runs its whole scheduled matrix on the head, and waits for them all, which takes as long as the slowest.
 An agent merging a release PR, as `/quest-merge` does, runs it first.
 It records the result as the `release-check` status on the head the runs tested, so a release-plz update to the PR needs a new run.
 A release PR that raises rind's minor version also waits for a refresh of the benchmark report (maintainer, 2026-11-09), planned as a quest from the `bench-report-refresh` quest's last version in git history and run as [Updating this report](docs/benchmarks.md#updating-this-report) describes, so the report measures what ships.
-`just ci` fails a scheduled workflow that a dispatch would not run whole.
-Before a release PR's commit publishes, `release.yml`'s Proofs job waits for a `prove` run on `main` with the commit's inputs to pass (`sh/release-proved.sh`): that run checked the bytes, the cosimulation, and every Lean and HOL Light proof of the released code that main had not passed on the same inputs, and its `lean` job passed. The release push's `lean` job reuses Sunday's weekly verdict when no Lean input changed since then, and otherwise checks strictly for about two hours (four with a cold Lake build). If the matching run passed without `lean`, or the Proofs job timed out first, dispatch `prove` on `main` while its prove inputs are still the release's, then dispatch `Release` with `-f before=<the failed run's BEFORE>`. A rerun keeps the failed run's commit, so it never sees the new `prove` run. A failure there stops the release and alerts. After a flake, rerun that `prove` run's failed jobs, then the failed `Release` run; a real failure needs a fix on main and a new release PR.
+`just ci` fails a scheduled suite that a dispatch would not run whole.
+Before a release PR's commit publishes, `release.yml`'s Proofs job waits for a `prove` run on `main` with the commit's inputs to pass (`sh/release-proved.sh`): that run checked the bytes, the cosimulation, and every Lean and HOL Light proof of the released code that main had not passed on the same inputs, and its `lean` job passed. The release push's `lean` job reuses a scheduled run's verdict when no Lean input changed since then, and otherwise checks strictly for about two hours (four with a cold Lake build). If the matching run passed without `lean`, or the Proofs job timed out first, dispatch `prove` on `main` while its prove inputs are still the release's, then dispatch `Release` with `-f before=<the failed run's BEFORE>`. A rerun keeps the failed run's commit, so it never sees the new `prove` run. A failure there stops the release and alerts. After a flake, rerun that `prove` run's failed jobs, then the failed `Release` run; a real failure needs a fix on main and a new release PR.
 
 Each published `rind-<consumer>` adapter's version begins with the breaking part of the upstream version it adapts (major.minor below 1.0, major from 1.0 on), so rind-rustls 0.23.x adapts rustls 0.23; the rest of the version is the adapter's own.
 `sh/adapter-versions.sh`, in `just ci`, fails when the two drift.

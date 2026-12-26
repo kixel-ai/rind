@@ -249,6 +249,10 @@ static ROT16: Bytes = Bytes(include!("aws_lc/chacha-x86_64.rot16.rs"));
 // ELF and Mach-O flavors, which read their arguments from its registers.
 
 #[unsafe(naked)]
+#[cfg_attr(
+    target_vendor = "apple",
+    unsafe(link_section = "__TEXT,__text_chacha_s3")
+)]
 unsafe extern "sysv64" fn chacha20_ctr32_ssse3_4x(
     out: *mut u8,
     input: *const u8,
@@ -273,7 +277,6 @@ unsafe extern "sysv64" fn chacha20_ctr32_ssse3_4x(
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::ct;

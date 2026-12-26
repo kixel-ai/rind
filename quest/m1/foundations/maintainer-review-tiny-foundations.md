@@ -1,24 +1,40 @@
-# [XS] Maintainer reviews and hash-pins the eligible tiny specs and minimal ABI axioms
+# [XS] Maintainer reviews and hash-pins the remaining foundations wave
 
 ## Goal
 
-After statement-level classification and `proofs/Foundations/` quarantine isolate the minimal definitions, the maintainer reviews the eligible tiny standard specs (RFC 9001 5-byte AES/ChaCha header masks, SP 800-38A CBC/CTR, RFC 8017 PKCS#1 v1.5/OAEP, P-384/P-521 ECDSA) and quarantined minimal ABI call axioms (`sysv_x86_64_call` / `aapcs64_call` statement definitions), approves their transitive-closure hashes in `HUMAN_REVIEWED_FOUNDATIONS` via a bot-opened PR, confirms GitHub rulesets enforce `.github/CODEOWNERS` with no merge-queue App bypass on trust-boundary paths, and refreshes `benchmarks/lean-proofs.json` and `benchmarks/verified.toml`.
+Incrementally review and sign off in `HUMAN_REVIEWED_FOUNDATIONS` (via bot-opened PRs approved by `@kixelated` with no merge-queue App bypass, taking advantage of [PR #2702](https://github.com/kixel-ai/rind/pull/2702) allowing signatures before their `✓`s) the minimal retained non-upstream declarations reached by newly promotable hot-tier `✓` entries:
+- Eligible tiny standard specs prepared by [rind#2831](https://github.com/kixel-ai/rind/pull/2831) (RFC 9001 5-byte AES/ChaCha header masks, XChaCha over HACL*, RFC 8017 PKCS#1 v1.5 / OAEP, PBKDF2) and `Rind.ReuseCache.TypesExternal` (34 lines without comments, `loom`-checked).
+- The two collapsed audited ABI calling-convention rules (`SysV` on Kraken and `Aapcs64` on Sail, ~100 LOC each, plus their ~8-line generated `CallDesc` descriptors) once [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md) and [retire-ct-compare-and-collapse-abi](/quest/m1/foundations/retire-ct-compare-and-collapse-abi.md) collapse them.
+- Any remaining reached `api-policy` (`KeyOk`, `PrivKeyOk`), `routine-contract`, minimal retained `core-or-shim` (`Rind/Core.lean`), `transliterated-spec`, `quoted-upstream-axiom`, or `generated-hol-axiom` declarations, then refresh `benchmarks/lean-proofs.json` and `benchmarks/verified.toml`.
 
-Non-goals: reviewing `Rind.Der` or ISA models, which remain mechanically grounded.
+Non-goals: signing `CrtRelations` and `x962Hybrid` ([crt-and-x962-hybrid](/quest/m1/foundations/crt-and-x962-hybrid.md)) or the short HPKE definitions ([hpke-tiny-spec](/quest/m1/foundations/hpke-tiny-spec.md)), signing off today's five live `✓` entries ([maintainer-review-current-checkmarks](/quest/m1/foundations/maintainer-review-current-checkmarks.md)), signing bespoke `*Binding.lean` files or `*Dispatch.lean` hand-models scheduled for deletion in `m1` ([generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md), [enum-dispatch-retire-models](/quest/m1/foundations/enum-dispatch-retire-models.md), [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md), [monomorphic-digest-hmac-hkdf](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md)), or reviewing `Rind.Der`'s specs or ISA models, which remain mechanically grounded.
 
 ## Plan
 
 Decided 2026-12-21 (maintainer, `/quest-plan` pre-announcement audit): ✅ only the maintainer (never an agent) signs off entries in `HUMAN_REVIEWED_FOUNDATIONS`, and trust-boundary PRs are opened from a bot account so `@kixelated` can submit the required GitHub CODEOWNERS approval without hitting self-approval deadlock or granting the queue App a bypass.
 
-- Wait for all three required quests so file paths under `proofs/Foundations/` and statement-level dependency closures are stable before computing hashes (avoiding double review when `quarantine-layout` moves files).
-- Open a bot-authored PR adding the verified reviewer (`@kixelated`), date, and transitive-closure SHA-256 digests in `HUMAN_REVIEWED_FOUNDATIONS`, have `@kixelated` review each definition and approve the PR, verify GitHub rulesets require `.github/CODEOWNERS` review on trust-boundary paths with no queue-App bypass (following the `repo-settings` policy), and refresh `benchmarks/lean-proofs.json`, `benchmarks/verified.toml`, `docs/benchmarks.md`, and `benchmarks/report.json`.
+Decided 2026-12-23 (maintainer): ✅ add an eighth category, `quoted-upstream-axiom`, for the axioms that quote fiat-crypto's, Vale's, SAW's and NSym's theorems. `proofs/allowed-axioms.jsonl` pins each one's name and `admin/proof-quotes` checks its quote, so the signature covers how rind restated it. It must link the upstream theorem (rejected: widening `generated-hol-axiom`, whose statements `admin/hol-axioms` writes; exempting them as pinned quotes, which leaves nobody signing the hand-written restatement).
+
+Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit): ✅ drop `quarantine-layout.md` file-renaming churn (relying on kernel-derived `just foundations` + [checkmark-audit-pages](/quest/m1/foundations/checkmark-audit-pages.md) so module paths never churn) and drop hard `## Required` gates here so `@kixelated` can sign prepared tiny specs and `Rind.ReuseCache.TypesExternal` incrementally now via [PR #2702](https://github.com/kixel-ai/rind/pull/2702), signing the two collapsed generic ABI axioms once `CallDesc` + Sail/Kraken collapse lands (rejected: holding all tiny-spec and `ReuseCache` signatures behind `quarantine-layout` and `generic-abi-descriptor`).
+
+- Sign in small incremental batches as items stabilize so nothing stalls on unrelated work:
+  1. Prepared tiny specs (`headerProtectionMask`, `aesHeaderMask`, `hchacha20`/`xchacha`, PKCS#1 v1.5/OAEP, PBKDF2) and `Rind.ReuseCache.TypesExternal`, which [rind#2831](https://github.com/kixel-ai/rind/pull/2831) cited in `admin/foundation-sources.toml`, with their digests in its description.
+  2. Minimal retained `Rind/Core.lean` items after [trim-core-hand-models](/quest/m1/foundations/trim-core-hand-models.md) prunes avoidable combinators.
+  3. The two collapsed audited ABI axioms (`aapcs64_call` over Sail, `sysv_x86_64_call.kraken` over Kraken) once [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md) and [retire-ct-compare-and-collapse-abi](/quest/m1/foundations/retire-ct-compare-and-collapse-abi.md) finish (never sign bespoke `*Binding.lean` files or the 42 pre-collapse family axioms; an ABI axiom can be signed only once its type reaches audited ISA semantics alone).
+- Open bot-authored PRs adding `@kixelated`'s accepted entries and committed kernel-replay digests in `HUMAN_REVIEWED_FOUNDATIONS`, have `@kixelated` inspect each against its cited source and approve, and refresh `benchmarks/lean-proofs.json`, `benchmarks/verified.toml`, `docs/benchmarks.md`, and `benchmarks/report.json`.
 
 ## Waiting
 
-- Maintainer (action): inspect the eligible tiny standard specs and quarantined minimal ABI call axioms, approve their transitive-closure hashes in `HUMAN_REVIEWED_FOUNDATIONS` on a bot-opened PR, and configure GitHub rulesets to enforce `.github/CODEOWNERS` on trust-boundary paths with no queue-App bypass (agents cannot self-approve human foundation reviews or change repository rulesets without maintainer action). Check: `admin/ledger check` passes with the signed hashes and `gh api repos/kixel-ai/rind/rulesets` shows code-owner review required on `main` without bypass for trust-boundary paths.
+- Maintainer (action): inspect each incremental batch (prepared tiny specs, `Rind.ReuseCache.TypesExternal`, collapsed `SysV`/`Aapcs64` audited ABI rules, and remaining reached API policies, routine contracts, retained `Core.lean`, and generated HOL / quoted upstream axioms) and approve their transitive-closure hashes in `HUMAN_REVIEWED_FOUNDATIONS` on bot-opened PRs. Check: `admin/ledger check` passes with the signed hashes.
 
-## Required
+## Related
 
-- [Add trust-boundary CODEOWNERS, s2n-bignum fork guard, and hash-pinned human review for tiny specs and minimal ABI axioms](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) - provides the transitive hash-pinned review registry and `.github/CODEOWNERS`
-- [Classify proof marks from statement-level dependencies and publish full blocker burndown](/quest/m1/foundations/statement-level-trust-and-burndown.md) - strips proof scripts out of the reviewed statement closure
-- [Quarantine Rind's proof foundations under proofs/Foundations/](/quest/m1/foundations/quarantine-layout.md) - moves minimal specs and ABI axioms to their final paths so pinned hashes do not churn immediately after review
+- [Remaining AES mode specs are proven equal to audited ones](/quest/m2/tcb/spec-grounding/aes-modes.md) - owns SP 800-38A's CBC and CTR, which have no prepared citations
+- [Maintainer reviews and hash-pins the foundations of today's live ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - signs off today's five live `✓` entries
+- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with `CallDesc`
+- [Collapse per-family ABI axioms to one per audited ISA](/quest/m1/foundations/retire-ct-compare-and-collapse-abi.md) - collapses 42 per-family ABI axioms down to 2 audited architecture rules
+- [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - eliminates asymmetric `*Dispatch.lean` models before signing
+- [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - eliminates `AeadDispatch` and `QuicDispatch` before signing
+- [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - eliminates `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` before signing
+- [Trim unused and avoidable stdlib hand-models from Rind/Core.lean](/quest/m1/foundations/trim-core-hand-models.md) - shrinks `Rind/Core.lean` before signing
+- [Prove every *Linked ABI constructor satisfiable](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures no ABI axiom constructor is vacuous

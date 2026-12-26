@@ -14,6 +14,11 @@ const EXEMPT: &[(&str, &str, &str)] = &[
         "a test, whose assembly only reads DIT",
     ),
     (
+        "aarch64/cpu.rs",
+        "getauxval",
+        "the C library's, not rind's assembly",
+    ),
+    (
         "x86_64/sha256.rs",
         "finish_padded",
         "always inlined into `sha256_finish_shaext`, whose harness call covers it",
@@ -24,6 +29,26 @@ const EXEMPT: &[(&str, &str, &str)] = &[
         "an entry on registers that only `keccak_f1600_neon`, whose harness call covers it, reaches",
     ),
     (
+        "aarch64/vg/vg_pbkdf2_hmac_sha1_sha2.rs",
+        "vg_pbkdf2_hmac_sha1_sha2",
+        DISPATCHED,
+    ),
+    (
+        "aarch64/vg/vg_pbkdf2_hmac_sha256_sha2.rs",
+        "vg_pbkdf2_hmac_sha256_sha2",
+        DISPATCHED,
+    ),
+    (
+        "aarch64/vg/vg_pbkdf2_hmac_sha384_sha512.rs",
+        "vg_pbkdf2_hmac_sha384_sha512",
+        DISPATCHED,
+    ),
+    (
+        "aarch64/vg/vg_pbkdf2_hmac_sha512_sha512.rs",
+        "vg_pbkdf2_hmac_sha512_sha512",
+        DISPATCHED,
+    ),
+    (
         "x86_64/mlkem768_vg.rs",
         "vg_keccak_squeeze_scratch_avx512",
         "a test, which only VG's key generation calls, by its own convention",
@@ -31,6 +56,10 @@ const EXEMPT: &[(&str, &str, &str)] = &[
 ];
 
 const DISPATCHED: &str = "picked into a function pointer that `asm_call!` calls";
+
+/// The directories of imported routines, one per file, each called from
+/// another file.
+const IMPORTED: [&str; 2] = ["vg", "avx_ifma"];
 
 /// The name of each assembly routine in `text` that Rust calls: each
 /// function holding `asm!` or `naked_asm!`, directly or through a macro
@@ -143,6 +172,8 @@ fn callee(text: &str) -> String {
     if let Some(abi) = rest.strip_prefix('"') {
         rest = abi.split_once('"').unwrap().1.trim_start();
     }
+    // `asm_call!` takes a path in parentheses.
+    let rest = rest.strip_prefix('(').unwrap_or(rest);
     let path = rest.split([',', '(', ')']).next().unwrap();
     let path = path.split("::<").next().unwrap();
     let last = path.rsplit("::").next().unwrap().trim_start();
@@ -385,35 +416,178 @@ kernel!(first, second);
     assert_eq!(uncalled(&kernel("$name:ident, $asm:ident")), ["first"]);
 }
 
+/// The name of each routine that `text`'s assembly reaches through a `sym`
+/// operand. A `global_asm!`'s calls nothing.
+fn sym_operands(text: &str) -> Vec<String> {
+    text.match_indices("asm!(")
+        .filter(|&(at, _)| !text[..at].ends_with("global_"))
+        .flat_map(|(at, _)| {
+            let block = parenthesized(&text[at + 4..]);
+            block.match_indices("= sym ").map(|(at, _)| {
+                let path = block[at + 6..].split([',', ')', '\n']).next().unwrap();
+                ident(path.rsplit("::").next().unwrap())
+            })
+        })
+        .collect()
+}
+
+/// Each call in `text` of one of the `imported` routines that bypasses
+/// `asm_call!` and `call!`, as `line: name`.
+fn bare_calls(text: &str, imported: &[String]) -> Vec<String> {
+    let mut bare = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let code = line.split("//").next().unwrap();
+        for (at, _) in code.match_indices('(') {
+            let before = &code[..at];
+            let path = before
+                .rfind(|c: char| !c.is_alphanumeric() && c != '_' && c != ':')
+                .map_or(before, |end| &before[end + 1..]);
+            let name = path.rsplit("::").next().unwrap();
+            let before = before[..at - path.len()].trim_end();
+            // `asm_call!` takes its callee's name after its ABI.
+            if imported.iter().any(|i| i == name)
+                && !before.ends_with(['"', '!'])
+                && !before.ends_with("fn")
+            {
+                bare.push(format!("{}: {name}", n + 1));
+            }
+        }
+    }
+    bare
+}
+
+/// The failures in one architecture's `files`, each its path below `low` and
+/// its text, and how many routines they hold.
+///
+/// A routine's harness call is in its own file, except an imported one's: that
+/// is in any other that names its directory's module, and `sym` operands
+/// anywhere mark the internal ones.
+fn check(files: &[(String, String)]) -> (Vec<String>, usize) {
+    let imported = |file: &str| {
+        let dir = file.split('/').nth(1).unwrap();
+        IMPORTED.into_iter().find(|&d| d == dir)
+    };
+    let (mut internal, mut defined) = (Vec::new(), Vec::new());
+    let mut calls = Vec::new();
+    for (file, text) in files {
+        internal.extend(sym_operands(text));
+        if imported(file).is_some() {
+            defined.extend(routines(text));
+        } else {
+            let dirs = IMPORTED.map(|dir| {
+                let module = format!("{dir}::");
+                text.match_indices(&module)
+                    .any(|(at, _)| !text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+            });
+            calls.push((file, dirs, harness_calls(text)));
+        }
+    }
+
+    let (mut failures, mut found) = (Vec::new(), 0);
+    for (file, text) in files {
+        let dir = imported(file);
+        if dir.is_none() {
+            let bare = bare_calls(text, &defined);
+            failures.extend(
+                bare.iter()
+                    .map(|b| format!("{file}:{b} called without `asm_call!`")),
+            );
+        }
+        for name in routines(text) {
+            if dir.is_some() && internal.contains(&name) {
+                continue;
+            }
+            found += 1;
+            let called = calls.iter().any(|(caller, dirs, names)| {
+                let reaches = match dir {
+                    Some(dir) => IMPORTED
+                        .into_iter()
+                        .zip(dirs)
+                        .any(|(d, &named)| d == dir && named),
+                    None => *caller == file,
+                };
+                reaches && names.contains(&name)
+            });
+            if !called && !EXEMPT.iter().any(|(f, n, _)| f == file && *n == name) {
+                failures.push(format!("{file}: {name} has no harness call"));
+            }
+        }
+    }
+    (failures, found)
+}
+
+/// Every Rust file below `dir`, its path after `prefix` and its text.
+fn sources(dir: &std::path::Path, prefix: &str, files: &mut Vec<(String, String)>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let name = format!("{prefix}/{}", path.file_name().unwrap().to_str().unwrap());
+        if path.is_dir() {
+            sources(&path, &name, files);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            files.push((name, std::fs::read_to_string(&path).unwrap()));
+        }
+    }
+}
+
+// An imported routine is found in its subdirectory, and only a harness call
+// from a file naming that directory covers it. One another routine's assembly
+// reaches needs none.
+#[test]
+fn imported_routines_need_a_harness_call() {
+    let naked = |name: &str, body: &str| {
+        format!("unsafe extern \"C\" fn {name}() {{ core::arch::naked_asm!({body}) }}\n")
+    };
+    let failures = |caller: &str| {
+        check(&[
+            (
+                "arch/vg/vg_root.rs".into(),
+                naked("vg_root", "\"call {f}\", f = sym super::vg_inner::vg_inner"),
+            ),
+            ("arch/vg/vg_inner.rs".into(), naked("vg_inner", "\"ret\"")),
+            ("arch/caller.rs".into(), caller.into()),
+        ])
+        .0
+    };
+    let missing = "arch/vg/vg_root.rs: vg_root has no harness call";
+    assert_eq!(failures(""), [missing]);
+    let call = |dir: &str| format!("asm_call!(unsafe extern \"C\" ({dir}::vg_root::vg_root)())");
+    assert!(failures(&call("vg")).is_empty());
+    assert_eq!(failures(&call("avx_ifma")), [missing]);
+}
+
+#[test]
+fn bare_calls_of_imported_routines_are_reported() {
+    let text = r#"
+use super::vg::vg_imported::vg_imported;
+// A comment on vg_imported(x) is no call.
+rind_own(x);
+asm_call!(unsafe extern "C" vg_imported(x));
+asm_call!(unsafe extern "C" (vg::vg_root::vg_root)(x));
+let picked = (vg::vg_root::vg_root, 20);
+vg_imported(x);
+let ok = unsafe { vg::vg_root::vg_root(x) };
+"#;
+    let imported = ["vg_imported", "vg_root"].map(String::from);
+    assert_eq!(
+        bare_calls(text, &imported),
+        ["8: vg_imported", "9: vg_root"]
+    );
+}
+
 // Scans every backend's sources, wherever it runs, so a routine added
 // for another target fails here too.
 #[test]
 fn every_routine_has_a_harness_call() {
     let low = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/low");
-    let mut missing = Vec::new();
+    let mut failures = Vec::new();
     let mut found = 0;
     for arch in ["x86_64", "aarch64", "arm"] {
-        for entry in std::fs::read_dir(low.join(arch)).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().is_none_or(|e| e != "rs") {
-                continue;
-            }
-            let file = format!("{arch}/{}", path.file_name().unwrap().to_str().unwrap());
-            let text = std::fs::read_to_string(&path).unwrap();
-            let calls = harness_calls(&text);
-            for name in routines(&text) {
-                found += 1;
-                let exempt = EXEMPT.iter().any(|(f, n, _)| *f == file && *n == name);
-                if !exempt && !calls.contains(&name) {
-                    missing.push(format!("{file}: {name}"));
-                }
-            }
-        }
+        let mut files = Vec::new();
+        sources(&low.join(arch), arch, &mut files);
+        let (missing, routines) = check(&files);
+        failures.extend(missing);
+        found += routines;
     }
     assert!(found > 200, "found only {found} routines");
-    assert!(
-        missing.is_empty(),
-        "no harness call:\n{}",
-        missing.join("\n")
-    );
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

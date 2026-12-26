@@ -8,8 +8,6 @@
 //
 // cf. the x86_64 version, on which this one is based.
 
-use core::arch::aarch64::*;
-
 /// An AES round key in the representation shared with verified assembly.
 pub(super) type RoundKey = [u8; 16];
 
@@ -63,8 +61,7 @@ impl AesKey {
         }
     }
 
-    /// The key's length in bytes, 16, 24, or 32, which no API reads but
-    /// `Debug`.
+    /// The key's length in bytes, 16, 24, or 32.
     pub(crate) fn key_len(&self) -> usize {
         match self {
             Self::Hw(HwKey::Aes128(_)) => 16,
@@ -105,40 +102,25 @@ impl AesDecKey {
         clippy::unwrap_used,
         reason = "each arm's match fixes key.len() to its array's length"
     )]
-    // Avoid a 272-byte schedule copy that costs ~5% on Neoverse V3 for 16-byte AES-256 KW unwrap.
+    // Out of line, LLVM copies the 272-byte key before its first use.
     #[inline(always)]
     pub(crate) fn new(key: &[u8]) -> Self {
-        // Expand into the enum payload so the inverse schedule can overwrite
-        // it without first copying up to 240 bytes of round keys.
-        let mut dec = match (key.len(), HaveCryptoExt::check()) {
-            (16, Some(token)) => Self::Hw(HwDecKey::Aes128(AlignedRoundKeys(
-                AesKey128::new(key.try_into().unwrap(), token).round_keys,
-            ))),
-            (24, Some(token)) => Self::Hw(HwDecKey::Aes192(AlignedRoundKeys(
-                AesKey192::new(key.try_into().unwrap(), token).round_keys,
-            ))),
-            (32, Some(token)) => Self::Hw(HwDecKey::Aes256(AlignedRoundKeys(
-                AesKey256::new(key.try_into().unwrap(), token).round_keys,
-            ))),
-            (16 | 24 | 32, None) => Self::Vpaes(VpaesDecKey::new(key)),
-            _ => unreachable!("callers check the AES key length"),
-        };
-        // SAFETY: only a HaveCryptoExt token builds a hardware schedule.
+        // SAFETY: each hardware arm's token proves the CPU has the AES instructions.
         unsafe {
-            match &mut dec {
-                Self::Hw(HwDecKey::Aes128(keys)) => {
-                    asm_call!(unsafe extern "C" aes128_invert_asm(&mut keys.0))
-                }
-                Self::Hw(HwDecKey::Aes192(keys)) => {
-                    asm_call!(unsafe extern "C" aes192_invert_asm(&mut keys.0))
-                }
-                Self::Hw(HwDecKey::Aes256(keys)) => {
-                    asm_call!(unsafe extern "C" aes256_invert_asm(&mut keys.0))
-                }
-                Self::Vpaes(_) => {}
+            match (key.len(), HaveCryptoExt::check()) {
+                (16, Some(_)) => Self::Hw(HwDecKey::Aes128(AlignedRoundKeys(
+                    aes128_expand_inverse(key.try_into().unwrap()),
+                ))),
+                (24, Some(_)) => Self::Hw(HwDecKey::Aes192(AlignedRoundKeys(
+                    aes192_expand_inverse(key.try_into().unwrap()),
+                ))),
+                (32, Some(_)) => Self::Hw(HwDecKey::Aes256(AlignedRoundKeys(
+                    aes256_expand_inverse(key.try_into().unwrap()),
+                ))),
+                (16 | 24 | 32, None) => Self::Vpaes(VpaesDecKey::new(key)),
+                _ => unreachable!("callers check the AES key length"),
             }
         }
-        dec
     }
 
     pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
@@ -266,277 +248,374 @@ impl AesKey256 {
     }
 }
 
-// Load each key independently and keep the round and its MixColumns adjacent
-// so cores that fuse the pair can issue it as one operation. The equivalent
-// inverse schedule uses the same order, including the final XOR (FIPS 197).
-macro_rules! aes_block_kernel {
-    ($name:ident, $keys:literal, encrypt) => {
-        aes_block_kernel!($name, $keys, "aese", "aesmc", "x2", &[u8; 16], out);
+/// Assembly that loads the 11, 13 or 15 round keys at x1 into v16 up to
+/// `v{last}`. The NOP keeps its instruction count odd for every key length,
+/// so its callers can place [`aes_rounds`].
+macro_rules! aes_load_keys {
+    () => {
+        "ldp q16, q17, [x1]
+        ldp q18, q19, [x1, #32]
+        ldp q20, q21, [x1, #64]
+        ldp q22, q23, [x1, #96]
+        ldp q24, q25, [x1, #128]
+        .if {last} > 26
+        ldp q26, q27, [x1, #160]
+        .endif
+        .if {last} > 28
+        ldp q28, q29, [x1, #192]
+        .endif
+        ldr q{last}, [x1, #(16 * ({last} - 16))]
+        .if {last} != 28
+        nop
+        .endif"
     };
-    ($name:ident, $keys:literal, decrypt) => {
-        aes_block_kernel!($name, $keys, "aesd", "aesimc", "x0", &mut [u8; 16]);
+}
+pub(super) use aes_load_keys;
+
+/// Assembly that runs the block in `$block` through every round under
+/// [`aes_load_keys`]' keys, an even number of instructions. The equivalent
+/// inverse schedule uses the same order, including the final XOR (FIPS 197).
+///
+/// The M5 fuses each round with its MixColumns only at an even instruction of
+/// an aligned routine, so each caller is aligned and starts this at one.
+macro_rules! aes_rounds {
+    ($round:literal, $mix:literal, $block:literal) => {
+        concat!(
+            ".irp k,16,17,18,19,20,21,22,23,24,25,26,27,28,29\n",
+            ".if \\k < {last}\n",
+            $round,
+            " ",
+            $block,
+            ".16b, v\\k\\().16b\n",
+            ".if \\k + 1 < {last}\n",
+            $mix,
+            " ",
+            $block,
+            ".16b, ",
+            $block,
+            ".16b\n",
+            ".endif\n",
+            ".endif\n",
+            ".endr\n",
+            "eor ",
+            $block,
+            ".16b, ",
+            $block,
+            ".16b, v{last}.16b",
+        )
     };
-    ($name:ident, $keys:literal, $round:literal, $mix:literal, $dest:literal, $ty:ty $(, $out:ident)?) => {
+}
+pub(super) use aes_rounds;
+
+// Load every key first: the block's own load waits on the caller's store, and
+// a key load behind it would wait too.
+macro_rules! aes_block {
+    ($round:literal, $mix:literal, $dest:literal) => {
+        concat!(
+            ".p2align 6\n",
+            ".arch_extension aes\n",
+            aes_load_keys!(),
+            "\nldr q0, [x0]\n",
+            aes_rounds!($round, $mix, "v0"),
+            "\nstr q0, [",
+            $dest,
+            "]\n",
+            "ret",
+        )
+    };
+}
+
+macro_rules! aes_encrypt_kernel {
+    ($name:ident, $keys:literal, $section:literal) => {
         #[unsafe(naked)]
-        unsafe extern "C" fn $name(block: $ty, round_keys: &[RoundKey; $keys] $(, $out: &mut [u8; 16])?) {
-            core::arch::naked_asm!(
-                ".arch_extension aes",
-                "ldr q0, [x0]",
-                ".set .Laes_key_offset, 0",
-                ".rept {middle}",
-                "ldr q1, [x1, #.Laes_key_offset]",
-                concat!($round, " v0.16b, v1.16b"),
-                concat!($mix, " v0.16b, v0.16b"),
-                ".set .Laes_key_offset, .Laes_key_offset + 16",
-                ".endr",
-                "ldr q1, [x1, #.Laes_key_offset]",
-                concat!($round, " v0.16b, v1.16b"),
-                "ldr q1, [x1, #.Laes_key_offset + 16]",
-                "eor v0.16b, v0.16b, v1.16b",
-                concat!("str q0, [", $dest, "]"),
-                "ret",
-                middle = const $keys - 2,
-            );
+        #[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))]
+        unsafe extern "C" fn $name(
+            block: &[u8; 16],
+            round_keys: &[RoundKey; $keys],
+            out: &mut [u8; 16],
+        ) {
+            core::arch::naked_asm!(aes_block!("aese", "aesmc", "x2"), last = const $keys + 15)
         }
     };
 }
 
-aes_block_kernel!(aes128_block_asm, 11, encrypt);
-aes_block_kernel!(aes192_block_asm, 13, encrypt);
-aes_block_kernel!(aes256_block_asm, 15, encrypt);
-aes_block_kernel!(aes128_block_dec_asm, 11, decrypt);
-aes_block_kernel!(aes192_block_dec_asm, 13, decrypt);
-aes_block_kernel!(aes256_block_dec_asm, 15, decrypt);
+macro_rules! aes_decrypt_kernel {
+    ($name:ident, $keys:literal, $section:literal) => {
+        #[unsafe(naked)]
+        #[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))]
+        unsafe extern "C" fn $name(block: &mut [u8; 16], round_keys: &[RoundKey; $keys]) {
+            core::arch::naked_asm!(aes_block!("aesd", "aesimc", "x0"), last = const $keys + 15)
+        }
+    };
+}
 
-// Return directly into the caller's schedule. Inlining leaves a 176-byte
-// copy on the path to the equivalent inverse cipher.
-#[inline(never)]
-unsafe fn aes128_expand(key: &[u8; 16]) -> [RoundKey; 11] {
-    let mut out = core::mem::MaybeUninit::uninit();
-    // SAFETY: the caller checked AES and the kernel writes all eleven
-    // round keys before returning. Every byte pattern is valid.
-    unsafe {
-        asm_call!(unsafe extern "C" aes128_expand_asm(key, &mut out));
-        out.assume_init()
-    }
+aes_encrypt_kernel!(aes128_block_asm, 11, "__TEXT,__text_aes_e128");
+aes_encrypt_kernel!(aes192_block_asm, 13, "__TEXT,__text_aes_e192");
+aes_encrypt_kernel!(aes256_block_asm, 15, "__TEXT,__text_aes_e256");
+aes_decrypt_kernel!(aes128_block_dec_asm, 11, "__TEXT,__text_aes_d128");
+aes_decrypt_kernel!(aes192_block_dec_asm, 13, "__TEXT,__text_aes_d192");
+aes_decrypt_kernel!(aes256_block_dec_asm, 15, "__TEXT,__text_aes_d256");
+
+// Return directly into the caller's schedule. Inlining an output array makes
+// LLVM materialize the entire schedule and copy it, and on the M5 the first
+// block then stalls on loading that copy.
+macro_rules! aes_expand {
+    ($asm:ident, $name:ident, $len:literal, $keys:literal) => {
+        #[inline(never)]
+        unsafe fn $name(key: &[u8; $len]) -> [RoundKey; $keys] {
+            let mut out = core::mem::MaybeUninit::uninit();
+            // SAFETY: the caller checked AES and the kernel writes every round
+            // key before returning. Every byte pattern is valid.
+            unsafe {
+                asm_call!(unsafe extern "C" $asm(key, &mut out));
+                out.assume_init()
+            }
+        }
+    };
+}
+
+aes_expand!(aes128_expand_asm, aes128_expand, 16, 11);
+aes_expand!(aes192_expand_asm, aes192_expand, 24, 13);
+aes_expand!(aes256_expand_asm, aes256_expand, 32, 15);
+aes_expand!(aes128_expand_inverse_asm, aes128_expand_inverse, 16, 11);
+aes_expand!(aes192_expand_inverse_asm, aes192_expand_inverse, 24, 13);
+aes_expand!(aes256_expand_inverse_asm, aes256_expand_inverse, 32, 15);
+
+/// Assembly that stores v`$reg`, the round key at byte `$at` of FIPS 197's
+/// schedule. With `{inverse}` it instead writes KeyExpansionEIC's schedule
+/// back to front, as `aesd` reads it, all but the outer two keys through
+/// InvMixColumns. Inverting each key as it is made reads none of them back.
+macro_rules! aes_store_key {
+    ($reg:literal, $at:literal) => {
+        concat!(
+            ".if {inverse} == 0\n",
+            "str q",
+            $reg,
+            ", [x1, #(",
+            $at,
+            ")]\n",
+            ".elseif (",
+            $at,
+            " == 0) || (",
+            $at,
+            " == 16 * {last})\n",
+            "str q",
+            $reg,
+            ", [x1, #(16 * {last} - ",
+            $at,
+            ")]\n",
+            ".else\n",
+            "aesimc v7.16b, v",
+            $reg,
+            ".16b\n",
+            "str q7, [x1, #(16 * {last} - ",
+            $at,
+            ")]\n",
+            ".endif",
+        )
+    };
+}
+
+/// [`aes_store_key`] for the two round keys at bytes `$at` and `$next`.
+macro_rules! aes_store_pair {
+    ($lo:literal, $hi:literal, $at:literal, $next:literal) => {
+        concat!(
+            ".if {inverse} == 0\n",
+            "stp q",
+            $lo,
+            ", q",
+            $hi,
+            ", [x1, #(",
+            $at,
+            ")]\n",
+            ".else\n",
+            aes_store_key!($lo, $at),
+            "\n",
+            aes_store_key!($hi, $next),
+            "\n.endif",
+        )
+    };
 }
 
 // FIPS 197 KeyExpansion, one round key per iteration. TBL selects
 // RotWord of the last column four times, so AESE with zero applies
 // SubWord without moving any rows. In parallel EXT and EOR compute
 // the four prefix XORs, as in aws-lc's aes_hw_set_encrypt_key.
-// SAFETY: requires AES. Only x2 and v0-v5 are clobbered. The offsets
+// SAFETY: requires AES. Only x2 and v0-v7 are clobbered. The offsets
 // cover exactly the eleven output blocks, including the input key.
-#[unsafe(naked)]
-unsafe extern "C" fn aes128_expand_asm(
-    key: &[u8; 16],
-    out: &mut core::mem::MaybeUninit<[RoundKey; 11]>,
-) {
-    core::arch::naked_asm!(
-        ".arch_extension aes",
-        "ldr q0, [x0]",
-        "movz w2, #0x0e0d",
-        "movk w2, #0x0c0f, lsl #16",
-        "dup v1.4s, w2",
-        "movi v2.2d, #0",
-        "str q0, [x1]",
-        ".set .Lrk, 16",
-        ".irp rc,1,2,4,8,16,32,64,128,27,54",
-        "tbl v3.16b, {{v0.16b}}, v1.16b",
-        "movz w2, #\\rc",
-        "ext v4.16b, v2.16b, v0.16b, #12",
-        "dup v5.4s, w2",
-        "aese v3.16b, v2.16b",
-        "eor v0.16b, v0.16b, v4.16b",
-        "ext v4.16b, v2.16b, v0.16b, #8",
-        "eor v0.16b, v0.16b, v5.16b",
-        "eor v0.16b, v0.16b, v4.16b",
-        "eor v0.16b, v0.16b, v3.16b",
-        "str q0, [x1, #.Lrk]",
-        ".set .Lrk, .Lrk + 16",
-        ".endr",
-        "ret",
-    );
-}
-
-// The wrappers are deliberately out of line. Inlining an output array causes
-// LLVM to materialize and copy the entire schedule before the assembly call.
-#[inline(never)]
-unsafe fn aes192_expand(key: &[u8; 24]) -> [RoundKey; 13] {
-    let mut out = core::mem::MaybeUninit::uninit();
-    // SAFETY: the caller checked AES and the kernel writes all thirteen
-    // round keys before returning. Every byte pattern is valid.
-    unsafe {
-        asm_call!(unsafe extern "C" aes192_expand_asm(key, &mut out));
-        out.assume_init()
-    }
-}
-
-#[inline(never)]
-unsafe fn aes256_expand(key: &[u8; 32]) -> [RoundKey; 15] {
-    let mut out = core::mem::MaybeUninit::uninit();
-    // SAFETY: the caller checked AES and the kernel writes all fifteen
-    // round keys before returning. Every byte pattern is valid.
-    unsafe {
-        asm_call!(unsafe extern "C" aes256_expand_asm(key, &mut out));
-        out.assume_init()
-    }
-}
-
-/// Expand AES-256's key directly into its fifteen FIPS 197 round keys.
-/// SAFETY: requires the AES and NEON extensions. Only x2 and v0-v7 are clobbered.
-#[unsafe(naked)]
-unsafe extern "C" fn aes256_expand_asm(
-    key: &[u8; 32],
-    out: &mut core::mem::MaybeUninit<[RoundKey; 15]>,
-) {
-    core::arch::naked_asm!(
-        ".arch_extension aes",
-        "ldr q0, [x0]",
-        "ldr q6, [x0, #16]",
-        "movz w2, #0x0e0d",
-        "movk w2, #0x0c0f, lsl #16",
-        "dup v1.4s, w2",
-        "movi v2.2d, #0",
-        "stp q0, q6, [x1]",
-        ".set .Lrk, 32",
-        ".irp rc,1,2,4,8,16,32",
-        "tbl v3.16b, {{v6.16b}}, v1.16b",
-        "movz w2, #\\rc",
-        "ext v4.16b, v2.16b, v0.16b, #12",
-        "dup v5.4s, w2",
-        "aese v3.16b, v2.16b",
-        "eor v0.16b, v0.16b, v4.16b",
-        "ext v4.16b, v2.16b, v0.16b, #8",
-        "eor v0.16b, v0.16b, v5.16b",
-        "eor v0.16b, v0.16b, v4.16b",
-        "eor v0.16b, v0.16b, v3.16b",
-        "dup v5.4s, v0.s[3]",
-        "aese v5.16b, v2.16b",
-        "ext v4.16b, v2.16b, v6.16b, #12",
-        "eor v6.16b, v6.16b, v4.16b",
-        "ext v4.16b, v2.16b, v6.16b, #8",
-        "eor v6.16b, v6.16b, v4.16b",
-        "eor v6.16b, v6.16b, v5.16b",
-        "stp q0, q6, [x1, #.Lrk]",
-        ".set .Lrk, .Lrk + 32",
-        ".endr",
-        "tbl v3.16b, {{v6.16b}}, v1.16b",
-        "movz w2, #64",
-        "ext v4.16b, v2.16b, v0.16b, #12",
-        "dup v5.4s, w2",
-        "aese v3.16b, v2.16b",
-        "eor v0.16b, v0.16b, v4.16b",
-        "ext v4.16b, v2.16b, v0.16b, #8",
-        "eor v0.16b, v0.16b, v5.16b",
-        "eor v0.16b, v0.16b, v4.16b",
-        "eor v0.16b, v0.16b, v3.16b",
-        "str q0, [x1, #.Lrk]",
-        "ret",
-    );
-}
-
-/// Expand six words per step. v0 holds four words and the low half of v6
-/// holds two. ZIP1 and EXT pack each pair of steps into three round keys.
-/// SAFETY: requires the AES and NEON extensions. Only x2 and v0-v7 are clobbered.
-#[unsafe(naked)]
-unsafe extern "C" fn aes192_expand_asm(
-    key: &[u8; 24],
-    out: &mut core::mem::MaybeUninit<[RoundKey; 13]>,
-) {
-    core::arch::naked_asm!(
-        ".arch_extension aes",
-        "ldr q0, [x0]",
-        "movi v6.2d, #0",
-        "ldr x2, [x0, #16]",
-        "ins v6.d[0], x2",
-        "movz w2, #0x0605",
-        "movk w2, #0x0407, lsl #16",
-        "dup v1.4s, w2",
-        "movi v2.2d, #0",
-        "str q0, [x1]",
-        ".macro aes192_step rc, first, second=0",
-        "tbl v3.16b, {{v6.16b}}, v1.16b",
-        "movz w2, #\\rc",
-        "ext v4.16b, v2.16b, v0.16b, #12",
-        "dup v5.4s, w2",
-        "aese v3.16b, v2.16b",
-        "eor v0.16b, v0.16b, v4.16b",
-        "ext v4.16b, v2.16b, v0.16b, #8",
-        "eor v0.16b, v0.16b, v5.16b",
-        "eor v0.16b, v0.16b, v4.16b",
-        "eor v0.16b, v0.16b, v3.16b",
-        ".if \\second",
-        "zip1 v7.2d, v6.2d, v0.2d",
-        "str q7, [x1, #\\first]",
-        ".else",
-        "str q0, [x1, #\\first]",
-        ".endif",
-        ".if \\rc != 128",
-        "dup v5.4s, v0.s[3]",
-        "ext v4.16b, v2.16b, v6.16b, #12",
-        "eor v6.16b, v6.16b, v4.16b",
-        "eor v6.16b, v6.16b, v5.16b",
-        ".if \\second",
-        "ext v7.16b, v0.16b, v6.16b, #8",
-        "str q7, [x1, #\\second]",
-        ".endif",
-        ".endif",
-        ".endm",
-        "aes192_step 1, 16, 32",
-        "aes192_step 2, 48",
-        "aes192_step 4, 64, 80",
-        "aes192_step 8, 96",
-        "aes192_step 16, 112, 128",
-        "aes192_step 32, 144",
-        "aes192_step 64, 160, 176",
-        "aes192_step 128, 192",
-        "ret",
-    );
-}
-
-/// `block` as a vector, its first byte in lane 0, as `vld1q_u8` loads it.
-/// A value rather than a pointer, which Aeneas cannot translate.
-#[inline]
-#[target_feature(enable = "aes")]
-pub(super) fn load(block: &[u8; 16]) -> uint8x16_t {
-    vreinterpretq_u8_p128(u128::from_le_bytes(*block))
-}
-
-// FIPS 197 KeyExpansionEIC. Read the schedule backwards into caller-saved
-// registers before overwriting it. Only the interior keys need InvMixColumns.
-macro_rules! aes_invert_kernel {
-    ($name:ident, $keys:literal) => {
+macro_rules! aes128_expand_kernel {
+    ($name:ident, $inverse:literal) => {
         #[unsafe(naked)]
-        unsafe extern "C" fn $name(keys: &mut [RoundKey; $keys]) {
+        unsafe extern "C" fn $name(
+            key: &[u8; 16],
+            out: &mut core::mem::MaybeUninit<[RoundKey; 11]>,
+        ) {
             core::arch::naked_asm!(
                 ".arch_extension aes",
-                ".irp r,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30",
-                ".if (\\r - 16) <= {last}",
-                "ldr q\\r, [x0, #16 * ({last} - (\\r - 16))]",
-                ".if (\\r > 16) && (\\r - 16 < {last})",
-                "aesimc v\\r\\().16b, v\\r\\().16b",
-                ".endif",
-                ".endif",
-                ".endr",
-                ".irp r,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30",
-                ".if (\\r - 16) <= {last}",
-                "str q\\r, [x0, #16 * (\\r - 16)]",
-                ".endif",
+                "ldr q0, [x0]",
+                "movz w2, #0x0e0d",
+                "movk w2, #0x0c0f, lsl #16",
+                "dup v1.4s, w2",
+                "movi v2.2d, #0",
+                aes_store_key!("0", "0"),
+                ".set .Lrk, 16",
+                ".irp rc,1,2,4,8,16,32,64,128,27,54",
+                "tbl v3.16b, {{v0.16b}}, v1.16b",
+                "movz w2, #\\rc",
+                "ext v4.16b, v2.16b, v0.16b, #12",
+                "dup v5.4s, w2",
+                "aese v3.16b, v2.16b",
+                "eor v0.16b, v0.16b, v4.16b",
+                "ext v4.16b, v2.16b, v0.16b, #8",
+                "eor v0.16b, v0.16b, v5.16b",
+                "eor v0.16b, v0.16b, v4.16b",
+                "eor v0.16b, v0.16b, v3.16b",
+                aes_store_key!("0", ".Lrk"),
+                ".set .Lrk, .Lrk + 16",
                 ".endr",
                 "ret",
-                last = const $keys - 1,
+                last = const 10,
+                inverse = const $inverse,
             );
         }
     };
 }
 
-aes_invert_kernel!(aes128_invert_asm, 11);
-aes_invert_kernel!(aes192_invert_asm, 13);
-aes_invert_kernel!(aes256_invert_asm, 15);
+aes128_expand_kernel!(aes128_expand_asm, 0);
+aes128_expand_kernel!(aes128_expand_inverse_asm, 1);
+
+// Expand AES-256's key directly into its fifteen FIPS 197 round keys.
+// SAFETY: requires the AES and NEON extensions. Only x2 and v0-v7 are clobbered.
+macro_rules! aes256_expand_kernel {
+    ($name:ident, $inverse:literal) => {
+        #[unsafe(naked)]
+        unsafe extern "C" fn $name(
+            key: &[u8; 32],
+            out: &mut core::mem::MaybeUninit<[RoundKey; 15]>,
+        ) {
+            core::arch::naked_asm!(
+                ".arch_extension aes",
+                "ldr q0, [x0]",
+                "ldr q6, [x0, #16]",
+                "movz w2, #0x0e0d",
+                "movk w2, #0x0c0f, lsl #16",
+                "dup v1.4s, w2",
+                "movi v2.2d, #0",
+                aes_store_pair!("0", "6", "0", "16"),
+                ".set .Lrk, 32",
+                ".irp rc,1,2,4,8,16,32",
+                "tbl v3.16b, {{v6.16b}}, v1.16b",
+                "movz w2, #\\rc",
+                "ext v4.16b, v2.16b, v0.16b, #12",
+                "dup v5.4s, w2",
+                "aese v3.16b, v2.16b",
+                "eor v0.16b, v0.16b, v4.16b",
+                "ext v4.16b, v2.16b, v0.16b, #8",
+                "eor v0.16b, v0.16b, v5.16b",
+                "eor v0.16b, v0.16b, v4.16b",
+                "eor v0.16b, v0.16b, v3.16b",
+                "dup v5.4s, v0.s[3]",
+                "aese v5.16b, v2.16b",
+                "ext v4.16b, v2.16b, v6.16b, #12",
+                "eor v6.16b, v6.16b, v4.16b",
+                "ext v4.16b, v2.16b, v6.16b, #8",
+                "eor v6.16b, v6.16b, v4.16b",
+                "eor v6.16b, v6.16b, v5.16b",
+                aes_store_pair!("0", "6", ".Lrk", "(.Lrk + 16)"),
+                ".set .Lrk, .Lrk + 32",
+                ".endr",
+                "tbl v3.16b, {{v6.16b}}, v1.16b",
+                "movz w2, #64",
+                "ext v4.16b, v2.16b, v0.16b, #12",
+                "dup v5.4s, w2",
+                "aese v3.16b, v2.16b",
+                "eor v0.16b, v0.16b, v4.16b",
+                "ext v4.16b, v2.16b, v0.16b, #8",
+                "eor v0.16b, v0.16b, v5.16b",
+                "eor v0.16b, v0.16b, v4.16b",
+                "eor v0.16b, v0.16b, v3.16b",
+                aes_store_key!("0", ".Lrk"),
+                "ret",
+                last = const 14,
+                inverse = const $inverse,
+            );
+        }
+    };
+}
+
+aes256_expand_kernel!(aes256_expand_asm, 0);
+aes256_expand_kernel!(aes256_expand_inverse_asm, 1);
+
+// Expand six words per step. v0 holds four words and the low half of v6
+// holds two. ZIP1 and EXT pack each pair of steps into three round keys.
+// SAFETY: requires the AES and NEON extensions. Only x2 and v0-v7 are clobbered.
+macro_rules! aes192_expand_kernel {
+    ($name:ident, $inverse:literal) => {
+        #[unsafe(naked)]
+        unsafe extern "C" fn $name(
+            key: &[u8; 24],
+            out: &mut core::mem::MaybeUninit<[RoundKey; 13]>,
+        ) {
+            core::arch::naked_asm!(
+                ".arch_extension aes",
+                "ldr q0, [x0]",
+                "movi v6.2d, #0",
+                "ldr x2, [x0, #16]",
+                "ins v6.d[0], x2",
+                "movz w2, #0x0605",
+                "movk w2, #0x0407, lsl #16",
+                "dup v1.4s, w2",
+                "movi v2.2d, #0",
+                aes_store_key!("0", "0"),
+                ".macro aes192_step rc, first, second=0",
+                "tbl v3.16b, {{v6.16b}}, v1.16b",
+                "movz w2, #\\rc",
+                "ext v4.16b, v2.16b, v0.16b, #12",
+                "dup v5.4s, w2",
+                "aese v3.16b, v2.16b",
+                "eor v0.16b, v0.16b, v4.16b",
+                "ext v4.16b, v2.16b, v0.16b, #8",
+                "eor v0.16b, v0.16b, v5.16b",
+                "eor v0.16b, v0.16b, v4.16b",
+                "eor v0.16b, v0.16b, v3.16b",
+                ".if \\second",
+                "zip1 v7.2d, v6.2d, v0.2d",
+                aes_store_key!("7", "\\first"),
+                ".else",
+                aes_store_key!("0", "\\first"),
+                ".endif",
+                ".if \\rc != 128",
+                "dup v5.4s, v0.s[3]",
+                "ext v4.16b, v2.16b, v6.16b, #12",
+                "eor v6.16b, v6.16b, v4.16b",
+                "eor v6.16b, v6.16b, v5.16b",
+                ".if \\second",
+                "ext v7.16b, v0.16b, v6.16b, #8",
+                aes_store_key!("7", "\\second"),
+                ".endif",
+                ".endif",
+                ".endm",
+                "aes192_step 1, 16, 32",
+                "aes192_step 2, 48",
+                "aes192_step 4, 64, 80",
+                "aes192_step 8, 96",
+                "aes192_step 16, 112, 128",
+                "aes192_step 32, 144",
+                "aes192_step 64, 160, 176",
+                "aes192_step 128, 192",
+                ".purgem aes192_step",
+                "ret",
+                last = const 12,
+                inverse = const $inverse,
+            );
+        }
+    };
+}
+
+aes192_expand_kernel!(aes192_expand_asm, 0);
+aes192_expand_kernel!(aes192_expand_inverse_asm, 1);
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::aes_ctr;
@@ -547,15 +626,6 @@ mod tests {
             assert_eq!(AesKey::new(key).key_len(), key.len());
             assert_eq!(AesKey::Vpaes(VpaesKey::new(key)).key_len(), key.len());
         }
-    }
-
-    fn to_u128(v: uint8x16_t) -> u128 {
-        let mut buf = [0u8; 16];
-        // SAFETY: This crate requires the `neon` cpu feature.
-        unsafe {
-            vst1q_u8(buf.as_mut_ptr(), v);
-        }
-        u128::from_be_bytes(buf)
     }
 
     // these test vectors from FIPS-197 appendices A.1 - A.3.
@@ -588,8 +658,7 @@ mod tests {
         ];
 
         for (i, expect) in expected.into_iter().enumerate() {
-            // SAFETY: the test runs only after the AES feature check above.
-            assert_eq!(to_u128(unsafe { load(&context.round_keys[i]) }), expect);
+            assert_eq!(u128::from_be_bytes(context.round_keys[i]), expect);
         }
     }
 
@@ -626,8 +695,7 @@ mod tests {
         ];
 
         for (i, expect) in expected.into_iter().enumerate() {
-            // SAFETY: the test runs only after the AES feature check above.
-            assert_eq!(to_u128(unsafe { load(&context.round_keys[i]) }), expect);
+            assert_eq!(u128::from_be_bytes(context.round_keys[i]), expect);
         }
     }
 
@@ -662,8 +730,7 @@ mod tests {
         ];
 
         for (i, expect) in expected.into_iter().enumerate() {
-            // SAFETY: the test runs only after the AES feature check above.
-            assert_eq!(to_u128(unsafe { load(&context.round_keys[i]) }), expect);
+            assert_eq!(u128::from_be_bytes(context.round_keys[i]), expect);
         }
     }
 

@@ -22,7 +22,6 @@ meta import VerifiedGarbage.Spec.Poly1305.Contract
 meta import VerifiedGarbage.Spec.X25519.Contract
 import all Rind.VgAvxIfma
 import all Rind.VgAudit.Artifacts.AesCtr.X86_64
-import all Rind.VgAudit.Artifacts.AesGcm.AArch64
 import all Rind.VgAudit.Artifacts.AesGcm.X86_64
 import all Rind.VgAudit.Artifacts.ChaCha20.AArch64
 import all Rind.VgAudit.Artifacts.ChaCha20.X86_64
@@ -174,9 +173,6 @@ private unsafe def extract (src : Name) : Term.TermElabM Unit := do
     IO.println (Json.mkObj fields).compress
 
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_ctr_vaes
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_aes_gcm_prepare_aes
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_aes_gcm_seal_contiguous_prepared_aes
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_aes_gcm_open_prepared_aes
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_gcm_prepare_vpclmul_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512
@@ -213,9 +209,7 @@ run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ed25519_verify_avx2
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_hmac_sha384_init_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_hmac_sha512_init_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_mlkem768_check_ek
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3_keccak_sha3
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_check_ek
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_check_ek_avx2
@@ -223,9 +217,6 @@ run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_avx
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_avx2
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_avx512
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_h
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_h_avx
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_h_avx2
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_encaps_h_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_keygen_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_mlkem768_decaps_avx512

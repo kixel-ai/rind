@@ -109,6 +109,39 @@ const GROUP: usize = 64;
 /// so far is encrypted and fed to Poly1305, which holds a partial block.
 pub(crate) struct ChaCha20Poly1305Sealer<'a> {
     key: ZeroableBorrow<'a, ChaCha20Poly1305>,
+    state: State,
+}
+
+// SAFETY: all zeroes is a valid value: `ZeroableBorrow` is `None`, `Poly1305` is
+// `Zeroable`, and every other field is bytes or an integer.
+zeroable!(unsafe impl Zeroable for ChaCha20Poly1305Sealer<'_>);
+
+impl<'a> ChaCha20Poly1305Sealer<'a> {
+    /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.
+    pub(crate) fn new(key: &'a ChaCha20Poly1305, nonce: &[u8; 12], aad: &[u8]) -> Self {
+        Self {
+            key: ZeroableBorrow::new(key),
+            state: State::new(key, nonce, aad),
+        }
+    }
+
+    /// Encrypts the next piece of the message in place.
+    ///
+    /// Fails with [`Error::WrongLength`], leaving `inout` unchanged, if the
+    /// message would pass 2^38 - 64 bytes.
+    pub(crate) fn update(&mut self, inout: &mut [u8]) -> Result<(), Error> {
+        self.state.update(self.key.get(), inout)
+    }
+
+    /// Pads the message, hashes the lengths, and returns the tag.
+    pub(crate) fn finish(&mut self) -> [u8; 16] {
+        self.state.finish()
+    }
+}
+
+/// Everything a seal holds but its key, which each step takes by argument:
+/// Aeneas translates these steps, but not a borrow held across them.
+struct State {
     nonce: [u8; 12],
     /// The counter of the next keystream block, which wraps to 0 only once
     /// the message reaches its limit and takes no more blocks.
@@ -121,23 +154,17 @@ pub(crate) struct ChaCha20Poly1305Sealer<'a> {
     len: u64,
 }
 
-// SAFETY: all zeroes is a valid value: `ZeroableBorrow` is `None`, `Poly1305` is
-// `Zeroable`, and every other field is bytes or an integer.
-zeroable!(unsafe impl Zeroable for ChaCha20Poly1305Sealer<'_>);
-
-impl<'a> ChaCha20Poly1305Sealer<'a> {
-    /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.
-    pub(crate) fn new(key: &'a ChaCha20Poly1305, nonce: &[u8; 12], aad: &[u8]) -> Self {
+impl State {
+    fn new(key: &ChaCha20Poly1305, nonce: &[u8; 12], aad: &[u8]) -> Self {
         let _entry = Entry::new_secret();
         // Block 0's first half keys Poly1305.
         let mut poly_key = [0u8; 32];
         chacha20(key, nonce, 0).cipher(&mut poly_key);
         let mut poly = Poly1305::new(&poly_key);
         poly.add_bytes(aad);
-        poly.add_bytes(padding(aad.len() as u64));
+        add_padding(&mut poly, aad.len() as u64);
 
         Self {
-            key: ZeroableBorrow::new(key),
             nonce: *nonce,
             counter: 1,
             poly,
@@ -147,51 +174,30 @@ impl<'a> ChaCha20Poly1305Sealer<'a> {
         }
     }
 
-    /// Encrypts the next piece of the message in place.
-    ///
-    /// Fails with [`Error::WrongLength`], leaving `inout` unchanged, if the
-    /// message would pass 2^38 - 64 bytes.
     #[expect(
         clippy::arithmetic_side_effects,
-        reason = "len % 64 < 64, so 64 - pos does not wrap"
+        clippy::indexing_slicing,
+        reason = "len % 64 < 64, so 64 - pos does not wrap, and head <= inout.len()"
     )]
-    pub(crate) fn update(&mut self, inout: &mut [u8]) -> Result<(), Error> {
-        let len = self
-            .len
-            .checked_add(inout.len() as u64)
-            .filter(|&len| len <= MAX_LEN)
-            .ok_or(Error::WrongLength)?;
+    fn update(&mut self, key: &ChaCha20Poly1305, inout: &mut [u8]) -> Result<(), Error> {
+        let len = match self.len.checked_add(inout.len() as u64) {
+            Some(len) if len <= MAX_LEN => len,
+            _ => return Err(Error::WrongLength),
+        };
         let _entry = Entry::new_secret();
 
         // First, the rest of a block the last piece ended in.
         let pos = (self.len % 64) as usize;
-        let (head, rest) = inout.split_at_mut(((64 - pos) % 64).min(inout.len()));
-        for (byte, stream) in head.iter_mut().zip(self.block.iter().skip(pos)) {
-            *byte ^= *stream;
-        }
+        let head = ((64 - pos) % 64).min(inout.len());
+        xor_stream(&mut inout[..head], &self.block[pos..]);
 
-        if !rest.is_empty() {
-            let mut chacha = chacha20(self.key.get(), &self.nonce, self.counter);
-            let (blocks, tail) = rest.split_at_mut(rest.len() / 64 * 64);
-            let groups = blocks.len() / GROUP * GROUP;
-            if tail.is_empty() || groups == blocks.len() {
-                chacha.cipher(blocks);
-                // A partial block keeps the rest of its keystream for the next
-                // piece.
-                if !tail.is_empty() {
-                    self.block = [0; 64];
-                    chacha.cipher(&mut self.block);
-                    for (byte, stream) in tail.iter_mut().zip(&self.block) {
-                        *byte ^= *stream;
-                    }
-                }
-            } else {
-                let (groups, last) = rest.split_at_mut(groups);
-                chacha.cipher(groups);
-                self.block = cipher_last(&mut chacha, last);
-            }
-            self.counter = self.counter.wrapping_add(rest.len().div_ceil(64) as u32);
-        }
+        self.counter = cipher_rest(
+            key,
+            &self.nonce,
+            self.counter,
+            &mut self.block,
+            &mut inout[head..],
+        );
 
         self.poly.add_bytes(inout);
         self.len = len;
@@ -199,10 +205,9 @@ impl<'a> ChaCha20Poly1305Sealer<'a> {
         Ok(())
     }
 
-    /// Pads the message, hashes the lengths, and returns the tag.
-    pub(crate) fn finish(&mut self) -> [u8; 16] {
+    fn finish(&mut self) -> [u8; 16] {
         let _entry = Entry::new_secret();
-        self.poly.add_bytes(padding(self.len));
+        add_padding(&mut self.poly, self.len);
         self.poly.add_bytes(&self.aad_len.to_le_bytes());
         self.poly.add_bytes(&self.len.to_le_bytes());
         // A placeholder takes the state's place, so the sealer can still wipe
@@ -217,10 +222,58 @@ impl<'a> ChaCha20Poly1305Sealer<'a> {
 /// ChaCha20 under `key` and `nonce` from block `counter`.
 fn chacha20(key: &ChaCha20Poly1305, nonce: &[u8; 12], counter: u32) -> ChaCha20 {
     let mut counter_nonce = [0u8; 16];
-    let (c, n) = counter_nonce.split_at_mut(4);
-    c.copy_from_slice(&counter.to_le_bytes());
-    n.copy_from_slice(nonce);
+    counter_nonce[..4].copy_from_slice(&counter.to_le_bytes());
+    counter_nonce[4..].copy_from_slice(nonce);
     ChaCha20::new(&key.key, &counter_nonce)
+}
+
+/// Encrypts `rest`, which starts at block `counter`, and returns the next
+/// block's counter. If `rest` ends in a partial block, `block` keeps that
+/// block's keystream, after as many bytes as it holds, for the next piece.
+#[inline(always)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "groups <= whole <= rest.len()"
+)]
+fn cipher_rest(
+    key: &ChaCha20Poly1305,
+    nonce: &[u8; 12],
+    counter: u32,
+    block: &mut [u8; 64],
+    rest: &mut [u8],
+) -> u32 {
+    if rest.is_empty() {
+        return counter;
+    }
+    let mut chacha = chacha20(key, nonce, counter);
+    let whole = rest.len() / 64 * 64;
+    let groups = whole / GROUP * GROUP;
+    if whole == rest.len() {
+        chacha.cipher(rest);
+    } else if groups == whole {
+        chacha.cipher(&mut rest[..whole]);
+        *block = [0; 64];
+        chacha.cipher(block);
+        xor_stream(&mut rest[whole..], block);
+    } else {
+        chacha.cipher(&mut rest[..groups]);
+        *block = cipher_last(&mut chacha, &mut rest[groups..]);
+    }
+    counter.wrapping_add(rest.len().div_ceil(64) as u32)
+}
+
+/// XORs the start of `stream` into `bytes`, which is no longer.
+#[inline(always)]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "i < bytes.len() <= stream.len(), as the caller ensures"
+)]
+fn xor_stream(bytes: &mut [u8], stream: &[u8]) {
+    let stream = &stream[..bytes.len()];
+    for i in 0..stream.len() {
+        bytes[i] ^= stream[i];
+    }
 }
 
 /// Encrypts `last`, the blocks of a piece after its last whole group and the
@@ -244,16 +297,15 @@ fn cipher_last(chacha: &mut ChaCha20, last: &mut [u8]) -> [u8; 64] {
     block
 }
 
-/// The zeroes that pad `len` bytes to a whole Poly1305 block.
+/// Hashes the zeroes that pad `len` bytes to a whole Poly1305 block.
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
     reason = "len % 16 < 16, so (16 - len % 16) % 16 is in 0..16, within the 16 zeroes"
 )]
-fn padding(len: u64) -> &'static [u8] {
-    &[0u8; 16][..((16 - len % 16) % 16) as usize]
+fn add_padding(poly: &mut Poly1305, len: u64) {
+    poly.add_bytes(&[0u8; 16][..((16 - len % 16) % 16) as usize]);
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod test;

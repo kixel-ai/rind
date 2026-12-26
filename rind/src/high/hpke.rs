@@ -48,12 +48,12 @@ struct Ops {
 struct DhKem {
     agreement: &'static agreement::Algorithm,
     kdf: &'static hkdf::Algorithm,
-    /// Npk and Nenc: an uncompressed point, or X25519's 32 bytes or X448's 56.
+    /// Npk and Nenc: an uncompressed point, or X25519's 32 bytes.
     public_len: usize,
     /// Nsk: a serialized private key.
     scalar_len: usize,
     /// How `DeriveKeyPair` makes a key from its pseudorandom key: X25519
-    /// and X448 take any bytes, and a NIST curve rejection-samples candidates with
+    /// takes any bytes, and a NIST curve rejection-samples candidates with
     /// their first byte masked by this.
     candidate_mask: Option<u8>,
 }
@@ -82,6 +82,14 @@ impl fmt::Debug for Kem {
         f.write_str(self.name)
     }
 }
+
+impl PartialEq for Kem {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Kem {}
 
 macro_rules! dhkem {
     ($id:expr, $name:literal, $dh:expr) => {{
@@ -186,19 +194,6 @@ pub static DHKEM_X25519_HKDF_SHA256: Kem = dhkem!(
     }
 );
 
-/// DHKEM(X448, HKDF-SHA512).
-pub static DHKEM_X448_HKDF_SHA512: Kem = dhkem!(
-    0x0021,
-    "DHKEM(X448, HKDF-SHA512)",
-    DhKem {
-        agreement: &agreement::X448,
-        kdf: &hkdf::HKDF_SHA512,
-        public_len: 56,
-        scalar_len: 56,
-        candidate_mask: None,
-    }
-);
-
 /// DHKEM(P-256, HKDF-SHA256).
 pub static DHKEM_P256_HKDF_SHA256: Kem = dhkem!(
     0x0010,
@@ -290,6 +285,14 @@ impl fmt::Debug for Kdf {
     }
 }
 
+impl PartialEq for Kdf {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Kdf {}
+
 /// HKDF-SHA256.
 pub static HKDF_SHA256: Kdf = Kdf {
     id: 0x0001,
@@ -320,6 +323,14 @@ impl fmt::Debug for Aead {
     }
 }
 
+impl PartialEq for Aead {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Aead {}
+
 /// AES-128-GCM.
 pub static AES_128_GCM: Aead = Aead {
     id: 0x0001,
@@ -346,7 +357,7 @@ const EXPORT_ONLY: u16 = 0xffff;
 ///
 /// The KEM, the suite's third part, is the key's: every combination is
 /// valid. An [`Exporter`] takes a [`Kdf`] alone.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Suite {
     /// The key schedule's KDF.
     pub kdf: &'static Kdf,
@@ -454,8 +465,8 @@ struct Key<T: 'static, F: 'static> {
     ops: &'static KeyOps<T, F>,
 }
 
-// admin/drop-glue resolves the call through `free`, at offset 0, to a
-// `ZeroableBox::free`, so only `new` builds a table, and nothing else sets it.
+// The drop proof takes `free`, at offset 0, to be a `ZeroableBox::free`, so
+// admin/drop-glue checks that only `new` builds a table, and sets it.
 #[repr(C)]
 struct KeyOps<T, F> {
     free: fn(&mut low::ZeroableBox<T>),
@@ -476,7 +487,7 @@ impl<T, F> Key<T, F> {
         self.key.get()
     }
 
-    // A call of its own, in which admin/drop-glue resolves the table's `free`.
+    // A call of its own, which the drop proof names and every key type shares.
     #[inline(never)]
     fn free(&mut self) {
         (self.ops.free)(&mut self.key);
@@ -596,7 +607,7 @@ impl PrivateKey {
     }
 
     /// Loads a key for `kem` from its serialization (RFC 9180 section
-    /// 7.1.2, and draft-ietf-hpke-pq's): X25519's 32 bytes or X448's 56, any value; a
+    /// 7.1.2, and draft-ietf-hpke-pq's): X25519's 32 bytes, any value; a
     /// NIST curve's big-endian scalar, exactly the curve's length and refused
     /// unless it is from 1 to n - 1; ML-KEM's 64-byte seed, `d || z`; or
     /// MLKEM768-X25519's 32-byte seed.
@@ -607,7 +618,7 @@ impl PrivateKey {
 
     /// Serializes the key as [`Self::from_bytes`] loads it.
     ///
-    /// An X25519 or X448 key's bytes are those it was loaded or derived from,
+    /// An X25519 key's bytes are those it was loaded or derived from,
     /// unclamped, as RFC 9180's test vectors, its erratum 7121, and its
     /// revision serialize them.
     pub fn to_bytes(&self) -> PrivateKeyBytes {
@@ -769,7 +780,7 @@ impl Encap {
 
 impl PublicKey {
     /// Parses a public key for `kem` from its serialization (RFC 9180
-    /// section 7.1.1, and draft-ietf-hpke-pq's): X25519's 32 bytes or X448's 56, any
+    /// section 7.1.1, and draft-ietf-hpke-pq's): X25519's 32 bytes, any
     /// value; a NIST curve's uncompressed point, refused off the curve; or a
     /// post-quantum encapsulation key, refused unless its ML-KEM key passes
     /// FIPS 203's modulus check.
@@ -900,7 +911,7 @@ impl Sender {
     /// from it for `suite` and `info`, as RFC 9180's `SetupBaseS` does.
     ///
     /// Returns the encapsulated key the recipient needs. Fails with
-    /// [`Error::KeyRejected`] when X25519 or X448 agreement with `public_key` gives
+    /// [`Error::KeyRejected`] when X25519 agreement with `public_key` gives
     /// all zeroes, as it does for a small-order point.
     pub fn new(
         suite: Suite,
@@ -983,7 +994,7 @@ impl Recipient {
     /// from it for `suite` and `info`, as RFC 9180's `SetupBaseR` does.
     ///
     /// For a DHKEM, fails with [`Error::KeyRejected`] when `enc` is not a
-    /// public key of the key's KEM, or X25519 or X448 agreement with it gives all
+    /// public key of the key's KEM, or X25519 agreement with it gives all
     /// zeroes. Beside what [`PublicKey::new`] parses, `enc` may be a
     /// compressed or hybrid NIST point, as aws-lc-rs takes one, which the key
     /// schedule hashes as sent. For a post-quantum KEM, `enc` is a ciphertext,
@@ -1444,16 +1455,14 @@ fn labeled_derive_seed(kem: &Kem, ikm: &[u8], out: &mut [u8]) -> Result<(), Erro
 const VERSION: &[u8] = b"HPKE-v1";
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use serde::Deserialize;
 
     use super::*;
     use crate::test::Expected;
 
-    const KEMS: [&Kem; 9] = [
+    const KEMS: [&Kem; 8] = [
         &DHKEM_X25519_HKDF_SHA256,
-        &DHKEM_X448_HKDF_SHA512,
         &DHKEM_P256_HKDF_SHA256,
         &DHKEM_P384_HKDF_SHA384,
         &DHKEM_P521_HKDF_SHA512,
@@ -1464,6 +1473,20 @@ mod tests {
     ];
     const KDFS: [&Kdf; 3] = [&HKDF_SHA256, &HKDF_SHA384, &HKDF_SHA512];
     const AEADS: [&Aead; 3] = [&AES_128_GCM, &AES_256_GCM, &CHACHA20_POLY1305];
+
+    #[test]
+    fn descriptors_are_distinct() {
+        crate::test::assert_distinct(&KEMS);
+        crate::test::assert_distinct(&KDFS);
+        crate::test::assert_distinct(&AEADS);
+        let mut suites = Vec::new();
+        for kdf in KDFS {
+            for aead in AEADS {
+                suites.push(Suite { kdf, aead });
+            }
+        }
+        crate::test::assert_distinct(&suites.iter().collect::<Vec<_>>());
+    }
 
     fn kem(id: u16) -> Option<&'static Kem> {
         KEMS.into_iter().find(|kem| kem.id == id)
@@ -1673,9 +1696,9 @@ mod tests {
             exports(&|c, out| sender.export(c, out));
             exports(&|c, out| recipient.export(c, out));
         }
-        // X25519, X448, P-256, and P-521, each with SHA-256 and SHA-512 and four
+        // X25519, P-256, and P-521, each with SHA-256 and SHA-512 and four
         // AEADs.
-        assert_eq!(count, 4 * 2 * 4);
+        assert_eq!(count, 3 * 2 * 4);
     }
 
     #[derive(Deserialize)]
@@ -2469,6 +2492,24 @@ mod tests {
                 assert_eq!(key.public_key().as_ref(), again.public_key().as_ref());
             }
         }
+    }
+
+    // A post-quantum key's seed from secret input. Its key comes from the
+    // seed whole, public matrix and all, so `mid::mlkem` traces that.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_hpke_seed() {
+        use crate::low::ct_qemu;
+
+        let ikm = ct_qemu::bytes::<64>();
+        let mut out = [0; MAX_PRIVATE_LEN];
+        for kem in [&ML_KEM_768, &MLKEM768_X25519] {
+            ct_qemu::traced(|| {
+                labeled_derive_seed(kem, &ikm, &mut out[..kem.private_len]).unwrap();
+            });
+        }
+        core::hint::black_box(out);
     }
 }
 

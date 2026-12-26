@@ -10,11 +10,14 @@ description = "Fast, formally verified cryptography"
 keywords = ["crypto", "tls", "quic", "post-quantum", "verified"]
 categories = ["network-programming", "cryptography"]
 rust-version.workspace = true
+# The seeds of failures the property tests once found, for this repository's runs.
+exclude = ["proptest-regressions/**"]
 
 # One target per backend: x86_64, aarch64, and i686 for the portable one.
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "i686-unknown-linux-gnu"]
 features = ["zeroize"]
+rustdoc-args = ["--cfg", "docsrs"]
 
 [package.metadata.rind]
 role = "core"
@@ -62,8 +65,6 @@ argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 blake2 = { version = "0.11", default-features = false }
 # The group arithmetic of Ed25519's reference verification, with torsion.
 curve25519-dalek = { version = "5.1", default-features = false, features = ["precomputed-tables"] }
-# CCTV gzips its ML-KEM modulus vectors.
-flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 hex = { version = "0.4", features = ["serde"] }
 num-bigint = "0.5"
 # Without `fork` and `timeout`, which spawn processes wasm cannot.
@@ -92,7 +93,6 @@ aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
-  "cfg(coverage_nightly)",
   "cfg(rind_abi_check)",
   # Distinguishes the AEAD and HMAC KeyType impls in Aeneas.
   "cfg(rind_kdf)",
@@ -102,8 +102,8 @@ unexpected_cfgs = { level = "warn", check-cfg = [
   "cfg(rind_vartime_planted)",
   # Forces the portable backend, for testing it on x86_64 (see build.rs).
   "cfg(rind_portable)",
-  # Parser harnesses and inline assembly exclusions in sh/kani.sh.
-  "cfg(kani)",
+  # Builds `low::ReuseCache` over loom's atomics in admin/loom.
+  "cfg(rind_loom)",
   # curve25519-dalek's backend overrides, which armv7 refuses.
   'cfg(curve25519_dalek_bits, values("32", "64"))',
   'cfg(curve25519_dalek_backend, values("fiat", "serial", "simd", "avx512"))',

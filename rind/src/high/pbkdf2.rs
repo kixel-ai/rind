@@ -19,6 +19,15 @@ pub struct Algorithm {
     vg: pbkdf2_vg::Algorithm,
 }
 
+// `vg` names the same hash as `hmac`.
+impl PartialEq for Algorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.hmac == other.hmac
+    }
+}
+
+impl Eq for Algorithm {}
+
 impl fmt::Debug for Algorithm {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("Algorithm").field(self.hmac).finish()
@@ -107,7 +116,9 @@ impl Secret {
     /// PKCS#12 parameters.
     ///
     /// Fails with [`Error::WrongLength`], leaving `out` unchanged, if `out`
-    /// is empty or longer than PBKDF2 allows.
+    /// is empty or longer than PBKDF2 allows. Give `out` at least the HMAC
+    /// output's length for a stored password hash: [`Secret::verify`] refuses
+    /// a shorter one.
     pub fn derive(&self, iterations: NonZeroU32, salt: &[u8], out: &mut [u8]) -> Result<(), Error> {
         match &self.0 {
             Keyed::Rind(rind) => rind.derive(iterations, salt, out),
@@ -231,7 +242,6 @@ impl Rind {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 
@@ -243,6 +253,11 @@ mod tests {
         &PBKDF2_HMAC_SHA384,
         &PBKDF2_HMAC_SHA512,
     ];
+
+    #[test]
+    fn algorithms_are_distinct() {
+        crate::test::assert_distinct(&ALGORITHMS);
+    }
 
     // `secret` keyed on rind's loop, and on VG's routine where it runs.
     fn secrets(algorithm: &'static Algorithm, secret: &[u8]) -> Vec<Secret> {

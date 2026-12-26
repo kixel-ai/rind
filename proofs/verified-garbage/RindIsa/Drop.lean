@@ -2,11 +2,11 @@ module
 public import RindIsa.Zero
 @[expose] public section
 
-/-! The memory effects admin/drop-glue lifts from each release drop glue,
-one list per path, in execution order. A wipe has exactly the memory effect
-proved by the two Zero.correct theorems, or is a store of zero. Each
-architecture has its own certificate, which `rind-asm drops <arch>` prints
-for admin/prove to compare with the lifter's output. -/
+/-! The memory effects of each release drop glue, one list per path, in
+execution order. A wipe has exactly the memory effect proved by the two
+Zero.correct theorems, or is a store of zero. `Rind.Drop` proves each
+architecture's certificate of the release machine code on Sail and Kraken, and
+`rind-asm drops <arch>` prints it for admin/drop-cosim to check runs against. -/
 
 namespace Rind.Drop
 open VG Rind.Zero
@@ -30,13 +30,12 @@ inductive Effect where
   /-- `__rust_dealloc` of the block, `len` bytes. -/
   | free (base : Base) (len : Len)
   /-- `__rust_dealloc` of a block of public bytes, which needs no wipe: one
-  that admin/drop-glue's `PUBLIC_FREES` frees, such as ML-DSA's public
-  expansion. -/
+  that `Rind.Drop.blocks` marks public, such as ML-DSA's public expansion. -/
   | release (base : Base) (len : Len)
   /-- A key table's `free` of the 8-byte box at `off` in the value: one of
-  the certificate's `box` entries, which admin/drop-glue lifts from every
-  `ZeroableBox::free` whose address the release rlib takes, run on the box
-  and its block as they stood on entry. -/
+  the certificate's `box` entries, which are every `ZeroableBox::free` whose
+  address the release rlib takes, run on the box and its block as they stood
+  on entry. -/
   | box (off : Nat)
   deriving DecidableEq
 
@@ -76,7 +75,7 @@ def Len.str : Len → String
   | .const n => toString n
   | .field b o w s => s!"[{Base.str b}{o}/{w}<<{s}]"
 
-/-- The lifter's spelling. -/
+/-- What `rind-asm drops` prints and admin/drop-cosim reads. -/
 def Effect.str : Effect → String
   | .wipe b o l => s!"w{Base.str b}{o}+{l.str}"
   | .clobber b o l => s!"c{Base.str b}{o}+{l.str}"
@@ -119,12 +118,40 @@ def lastSelf (i : Nat) : List Effect → Option Bool
     | some (o, n, z) => if hits o n i then some z else lastSelf i es
     | none => lastSelf i es
 
-/-- No write leaves the value, every byte below `span`, padding included,
-ends wiped, and nothing writes the rest. -/
-def Covers (size span : Nat) (es : List Effect) : Bool :=
-  decide (size < 2^64) && es.all (selfBounded size) &&
-    (List.range span).all (fun i => lastSelf i es.reverse == some true) &&
-    (List.range size).all fun i => decide (i < span) || lastSelf i es.reverse == none
+/-- A write to the value stays within `[lo, hi)`. -/
+def selfWithin (lo hi : Nat) (e : Effect) : Bool :=
+  selfBounded hi e && match selfWrite e with
+    | some (o, _, _) => decide (lo ≤ o)
+    | none => true
+
+/-- The intervals `[lo, hi)` less `[o, e)`. -/
+def cut (o e : Nat) : List (Nat × Nat) → List (Nat × Nat)
+  | [] => []
+  | (lo, hi) :: rest =>
+    (if lo < o then [(lo, min hi o)] else []) ++ (if e < hi then [(max lo e, hi)] else []) ++ cut o e rest
+
+/-- Whether a nonempty `[o, e)` meets one of the intervals. -/
+def meets (o e : Nat) (open_ : List (Nat × Nat)) : Bool :=
+  open_.any fun (lo, hi) => decide (o < e ∧ o < hi ∧ lo < e)
+
+/-- Scanning the writes to the value from the latest, a wipe decides every byte
+of the `open_` intervals before any clobber does. -/
+def wipedSelf : List (Nat × Nat) → List Effect → Bool
+  | open_, [] => open_.isEmpty
+  | open_, e :: es => open_.isEmpty || match selfWrite e with
+    | some (o, n, true) => wipedSelf (cut o (o + n) open_) es
+    | some (o, n, false) => !meets o (o + n) open_ && wipedSelf open_ es
+    | none => wipedSelf open_ es
+
+/-- No write leaves the value or misses `[off, off + n)`: every byte of that
+span, padding included, ends wiped, and nothing writes the rest. It compares
+intervals, since the kernel took minutes over each byte of these certificates. -/
+def CoversAt (size off n : Nat) (es : List Effect) : Bool :=
+  decide (size < 2^64) && decide (off + n ≤ size) && es.all (selfWithin off (off + n)) &&
+    wipedSelf (if n = 0 then [] else [(off, off + n)]) es.reverse
+
+/-- The same of the value's first `span` bytes. -/
+def Covers (size span : Nat) : List Effect → Bool := CoversAt size 0 span
 
 /-! Heap blocks. -/
 
@@ -149,16 +176,6 @@ def lastFull (b : Base) (l : Len) : List Effect → Bool
 def within (b : Base) (n : Nat) : Effect → Bool
   | .wipe c o (.const k) | .clobber c o (.const k) => c != b || decide (o + k ≤ n)
   | _ => true
-
-/-- The intervals `[lo, hi)` less `[o, e)`. -/
-def cut (o e : Nat) : List (Nat × Nat) → List (Nat × Nat)
-  | [] => []
-  | (lo, hi) :: rest =>
-    (if lo < o then [(lo, min hi o)] else []) ++ (if e < hi then [(max lo e, hi)] else []) ++ cut o e rest
-
-/-- Whether a nonempty `[o, e)` meets one of the intervals. -/
-def meets (o e : Nat) (open_ : List (Nat × Nat)) : Bool :=
-  open_.any fun (lo, hi) => decide (o < e ∧ o < hi ∧ lo < e)
 
 /-- Scanning `b`'s constant-length writes from the latest, every byte in the
 `open_` intervals is decided by a wipe before any clobber decides it: each
@@ -293,25 +310,93 @@ theorem none_past (i : Nat) (hi : size ≤ i) :
       have : hits o n i = false := by simp only [hits, decide_eq_false_iff_not]; omega
       simp [this, ih]
 
-/-- Whatever the clobbers write, a covering path's writes to the value leave
-its span wiped and change nothing else. `run` applies only those writes: heap
-wipes, stores and frees are not modelled. -/
-theorem run_eq (es : List Effect) (h : Covers size span es = true) :
-    run v p m es = wipe m p span := by
-  simp only [Covers, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true,
-    List.mem_range, beq_iff_eq] at h
-  obtain ⟨⟨⟨hs, hb⟩, hw⟩, hu⟩ := h
-  have hb' : ∀ e ∈ es.reverse, selfBounded size e = true :=
-    fun e he => hb e (List.mem_reverse.mp he)
+/-- No write within `[lo, hi)` reaches a byte outside it. -/
+theorem none_outside {lo hi : Nat} (i : Nat) (out : i < lo ∨ hi ≤ i) :
+    ∀ rs : List Effect, (∀ e ∈ rs, selfWithin lo hi e = true) → lastSelf i rs = none
+  | [], _ => rfl
+  | e :: rs, hb => by
+    have ih := none_outside i out rs (fun e he => hb e (List.mem_cons_of_mem _ he))
+    have he := hb e (List.mem_cons_self ..)
+    simp only [lastSelf]
+    cases hw : selfWrite e with
+    | none => simp only; exact ih
+    | some t =>
+      obtain ⟨o, n, z⟩ := t
+      simp only [selfWithin, selfBounded, hw, Bool.and_eq_true, decide_eq_true_eq] at he
+      have : hits o n i = false := by simp only [hits, decide_eq_false_iff_not]; omega
+      simp [this, ih]
+
+/-- Whether a byte is in one of the intervals. -/
+def In (i : Nat) (open_ : List (Nat × Nat)) : Prop := ∃ r ∈ open_, r.1 ≤ i ∧ i < r.2
+
+theorem in_cut {i o e : Nat} (out : ¬(o ≤ i ∧ i < e)) : ∀ {open_ : List (Nat × Nat)}, In i open_ → In i (cut o e open_)
+  | (lo, hi) :: rest, ⟨r, hr, le, lt⟩ => by
+    simp only [In, cut, List.mem_append]
+    rcases List.mem_cons.mp hr with rfl | hr
+    · simp only at le lt
+      by_cases h : i < o
+      · exact ⟨(lo, min hi o), .inl (.inl (by simp [show lo < o by omega])), le, by simp only; omega⟩
+      · exact ⟨(max lo e, hi), .inl (.inr (by simp [show e < hi by omega])), by simp only; omega, lt⟩
+    · obtain ⟨r, hr, h⟩ := in_cut out ⟨r, hr, le, lt⟩
+      exact ⟨r, .inr hr, h⟩
+
+/-- The last write to each byte of the intervals is a wipe. -/
+theorem last_of_wiped (i : Nat) : ∀ (rs : List Effect) {open_ : List (Nat × Nat)},
+    wipedSelf open_ rs = true → In i open_ → lastSelf i rs = some true
+  | [], open_, h, ⟨r, hr, _⟩ => by
+    rw [wipedSelf, List.isEmpty_iff] at h
+    exact absurd (h ▸ hr) (List.not_mem_nil)
+  | e :: rs, open_, h, hi => by
+    have some_ : open_.isEmpty = false := by
+      obtain ⟨r, hr, _⟩ := hi
+      cases open_ with
+      | nil => exact absurd hr List.not_mem_nil
+      | cons => rfl
+    simp only [wipedSelf, some_, Bool.false_or] at h
+    simp only [lastSelf]
+    cases hw : selfWrite e with
+    | none => simp only [hw] at h ⊢; exact last_of_wiped i rs h hi
+    | some t =>
+      obtain ⟨o, n, z⟩ := t
+      simp only [hw, hits] at h ⊢
+      by_cases hit : o ≤ i ∧ i < o + n
+      · cases z with
+        | true => simp [hit]
+        | false =>
+          obtain ⟨r, hr, le, lt⟩ := hi
+          simp only [Bool.and_eq_true, Bool.not_eq_true', meets, List.any_eq_false, decide_eq_true_eq] at h
+          exact absurd (by omega) (h.1 r hr)
+      · simp only [hit, decide_false, Bool.false_eq_true, ↓reduceIte]
+        cases z with
+        | true => exact last_of_wiped i rs h (in_cut hit hi)
+        | false => exact last_of_wiped i rs (Bool.and_eq_true .. ▸ h).2 hi
+
+/-- Whatever the clobbers write, a path that covers `[off, off + n)` wipes
+exactly the `n` bytes at `p + off`. `run` applies only the writes to the
+value: heap wipes, stores and frees are not modelled. -/
+theorem run_at (es : List Effect) {off n : Nat} (h : CoversAt size off n es = true) :
+    run v p m es = wipe m (p + BitVec.ofNat 64 off) n := by
+  simp only [CoversAt, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+  obtain ⟨⟨⟨hs, hn⟩, hb⟩, hw⟩ := h
+  have within : ∀ e ∈ es.reverse, selfWithin off (off + n) e = true := fun e he => hb e (List.mem_reverse.mp he)
+  have bounded : ∀ e ∈ es.reverse, selfBounded (off + n) e = true :=
+    fun e he => (Bool.and_eq_true .. ▸ within e he).1
   funext a
   simp only [run, wipe]
-  by_cases hj : (a - p).toNat < span
+  have hit := hit_iff a p off n (by omega)
+  simp only [hits, decide_eq_true_eq] at hit
+  by_cases hj : (a - (p + BitVec.ofNat 64 off)).toNat < n
   · rw [ite_eq_left hj]
-    exact zero_of_last hs a _ hb' (hw _ hj)
+    refine zero_of_last (by omega) a _ bounded (last_of_wiped _ _ hw ?_)
+    rw [ite_eq_right (by omega)]
+    exact ⟨_, .head _, hit.mp hj⟩
   · rw [ite_eq_right hj]
-    by_cases hi : (a - p).toNat < size
-    · exact same_of_none hs a _ hb' ((hu _ hi).resolve_left hj)
-    · exact same_of_none hs a _ hb' (none_past _ (by omega) _ hb')
+    exact same_of_none (by omega) a _ bounded (none_outside _ (by omega) _ within)
+
+/-- Whatever the clobbers write, a covering path's writes to the value leave
+its span wiped and change nothing else. -/
+theorem run_eq (es : List Effect) (h : Covers size span es = true) : run v p m es = wipe m p span := by
+  rw [run_at es h, show p + BitVec.ofNat 64 0 = p from BitVec.add_zero _]
 
 theorem correct (g : Glue) (hg : g.ok = true) (hw : g.wipes ≠ .box) (es : List Effect)
     (he : es ∈ g.paths) (v : Nat → Mem) (p : Addr) (m : Mem) : run v p m es = wipe m p g.span := by
@@ -333,39 +418,8 @@ theorem block_same (g : Glue) (hb : g.wipes = .block) (hg : g.ok = true) (es : L
 move its key out, so the drop wipes only the payload of the variant its tag
 names, and leaves the tag. -/
 
-/-- No write leaves the value or misses `[off, off + n)`: every byte of that
-span ends wiped, and nothing writes the rest. -/
-def CoversAt (size off n : Nat) (es : List Effect) : Bool :=
-  decide (size < 2^64) && decide (off + n ≤ size) && es.all (selfBounded size) &&
-    (List.range n).all (fun i => lastSelf (off + i) es.reverse == some true) &&
-    (List.range size).all fun i => decide (off ≤ i ∧ i < off + n) || lastSelf i es.reverse == none
-
-/-- Whatever the clobbers write, a path that covers `[off, off + n)` wipes
-exactly the `n` bytes at `p + off`. -/
-theorem run_at (es : List Effect) {off n : Nat} (h : CoversAt size off n es = true) :
-    run v p m es = wipe m (p + BitVec.ofNat 64 off) n := by
-  simp only [CoversAt, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true,
-    List.mem_range, beq_iff_eq] at h
-  obtain ⟨⟨⟨⟨hs, hn⟩, hb⟩, hw⟩, hu⟩ := h
-  have hb' : ∀ e ∈ es.reverse, selfBounded size e = true :=
-    fun e he => hb e (List.mem_reverse.mp he)
-  funext a
-  simp only [run, wipe]
-  have hit := hit_iff a p off n (by omega)
-  simp only [hits, decide_eq_true_eq] at hit
-  by_cases hj : (a - (p + BitVec.ofNat 64 off)).toNat < n
-  · rw [ite_eq_left hj]
-    have := hw ((a - p).toNat - off) (by omega)
-    rw [show off + ((a - p).toNat - off) = (a - p).toNat by omega] at this
-    exact zero_of_last hs a _ hb' this
-  · rw [ite_eq_right hj]
-    have hj : ¬(off ≤ (a - p).toNat ∧ (a - p).toNat < off + n) := fun h => hj (hit.mpr h)
-    by_cases hi : (a - p).toNat < size
-    · exact same_of_none hs a _ hb' ((hu _ hi).resolve_left hj)
-    · exact same_of_none hs a _ hb' (none_past _ (by omega) _ hb')
-
 /-- One variant: the inclusive range of tag values on which rustc's own
-`match` (an accessor admin/drop-glue lifts from admin/drop-glue.rs) finds it,
+`match` (an accessor admin/drop-glue.rs exports) finds it,
 where its payload starts, its size, and what its drop must wipe: a key's
 whole payload, or a `Boxed` key's block, whose pointer is the payload. -/
 structure Variant where
@@ -378,7 +432,7 @@ structure Variant where
 
 /-- An enum's drop: its size, the offset and width of the tag its variants'
 ranges read, its variants, and each path with the inclusive range of tag
-values the lifter found it taken on. -/
+values on which it is taken. -/
 structure Enum where
   name : String
   size : Nat
@@ -439,12 +493,9 @@ theorem Enum.correct (e : Enum) (he : e.ok = true) (v : Variant) (hv : v ∈ e.v
     simp [wipe]
   | box => rw [hw] at hok; exact absurd hok (by simp)
 
--- The checks below scan every byte of 300-byte values, too deep for the
--- elaborator's `decide`; the kernel evaluates them without that limit.
-
 -- The public field ends one byte early. The same checker must refuse it.
 example : Covers 304 304 [.wipe [] 200 (.const 103), .wipe [] 0 (.const 200)] = false := by
-  decide +kernel
+  decide
 
 -- The x86_64 Sealer's whole-value certificate must cover all 200 bytes.
 example : Glue.ok ⟨"aead_sealer", 200, .whole, [[.wipe [] 0 (.const 192)]]⟩ = false := by
@@ -528,8 +579,8 @@ example : (pair [(0, 0, [.wipe [] 4 (.const 4)]),
 example : (pair [(0, 1, [.wipe [] 4 (.const 4), .wipe [8] 0 (.const 32), .free [8] (.const 32)])]).ok = false := by
   decide
 
-/-! Certificates: `admin/drop-glue <arch> ... lean` prints each entry from
-the release object, in the lifter's order. -/
+/-! Certificates of the release object, by name. After a Rust or LLVM change,
+`just prove drop-listings` writes them. -/
 
 def x86_64 : List Glue :=
   [⟨"aead_key", 896, .whole,
@@ -618,21 +669,17 @@ def x86_64 : List Glue :=
       [.wipe [0] 2656 (.const 8), .wipe [0] 2672 (.const 4), .wipe [0] 0 (.const 2680), .wipe [0] 7576 (.const 8), .wipe [0, 7576] 0 (.field [0] 7584 8 10), .free [0, 7576] (.field [0] 7584 8 10), .wipe [0] 2680 (.const 4952), .free [0] (.const 7632)],
       [.wipe [0] 2656 (.const 8), .wipe [0] 2672 (.const 4), .wipe [0] 0 (.const 2680), .wipe [0] 7576 (.const 8), .wipe [0, 7576] 0 (.field [0] 7584 8 10), .wipe [0] 2680 (.const 4952), .free [0] (.const 7632)]]⟩,
    ⟨"boxed_rsa_key_pair", 8, .block,
-     [[.wipe [0] 9352 (.const 3176), .wipe [0] 7264 (.const 8), .wipe [0] 7272 (.const 8), .wipe [0] 7280 (.const 8), .wipe [0] 7288 (.const 8), .wipe [0] 0 (.const 2072), .wipe [0] 2072 (.const 520), .wipe [0] 2592 (.const 520), .wipe [0] 3112 (.const 1032), .wipe [0] 4144 (.const 520), .wipe [0] 4664 (.const 520), .wipe [0] 5184 (.const 520), .wipe [0] 5704 (.const 520), .wipe [0] 6224 (.const 520), .wipe [0] 6744 (.const 520), .wipe [0] 7296 (.const 2056), .free [0] (.const 12528)]]⟩,
+     [[.wipe [0] 9864 (.const 3176), .wipe [0] 7264 (.const 8), .wipe [0] 7272 (.const 8), .wipe [0] 7280 (.const 8), .wipe [0] 7288 (.const 8), .wipe [0] 0 (.const 2072), .wipe [0] 2072 (.const 520), .wipe [0] 2592 (.const 520), .wipe [0] 3112 (.const 1032), .wipe [0] 4144 (.const 520), .wipe [0] 4664 (.const 520), .wipe [0] 5184 (.const 520), .wipe [0] 5704 (.const 520), .wipe [0] 6224 (.const 520), .wipe [0] 6744 (.const 520), .wipe [0] 7296 (.const 2568), .free [0] (.const 13040)]]⟩,
    ⟨"chacha20", 32, .whole,
      [[.wipe [] 0 (.const 32)]]⟩,
-   ⟨"ecdsa_key_pair", 2864, .whole,
-     [[.wipe [] 0 (.const 2864)]]⟩,
+   ⟨"ecdsa_key_pair", 2872, .whole,
+     [[.wipe [] 0 (.const 2872)]]⟩,
    ⟨"ecdsa_scalar", 80, .whole,
      [[.wipe [] 0 (.const 80)]]⟩,
    ⟨"ed25519", 304, .whole,
      [[.wipe [] 200 (.const 104), .wipe [] 0 (.const 200)]]⟩,
    ⟨"ed25519_seed", 32, .whole,
      [[.wipe [] 0 (.const 32)]]⟩,
-   ⟨"ed448_key_pair", 816, .whole,
-     [[.wipe [] 0 (.const 320), .wipe [] 320 (.const 496)]]⟩,
-   ⟨"ed448_seed", 57, .whole,
-     [[.wipe [] 0 (.const 57)]]⟩,
    ⟨"gcm_key", 960, .whole,
      [[.wipe [] 0 (.const 960)],
       [.wipe [] 392 (.const 8), .wipe [] 0 (.const 960)],
@@ -751,10 +798,10 @@ def x86_64 : List Glue :=
      [[.wipe [] 0 (.const 240)]]⟩,
    ⟨"quic_header_protection_key", 320, .whole,
      [[.wipe [] 0 (.const 320), .wipe [] 16 (.const 288)]]⟩,
-   ⟨"rsa_decrypting_key", 12528, .whole,
-     [[.wipe [] 9352 (.const 3176), .wipe [] 7264 (.const 8), .wipe [] 7272 (.const 8), .wipe [] 7280 (.const 8), .wipe [] 7288 (.const 8), .wipe [] 0 (.const 2072), .wipe [] 2072 (.const 520), .wipe [] 2592 (.const 520), .wipe [] 3112 (.const 1032), .wipe [] 4144 (.const 520), .wipe [] 4664 (.const 520), .wipe [] 5184 (.const 520), .wipe [] 5704 (.const 520), .wipe [] 6224 (.const 520), .wipe [] 6744 (.const 520), .wipe [] 7296 (.const 2056)]]⟩,
-   ⟨"rsa_key_pair", 12528, .whole,
-     [[.wipe [] 9352 (.const 3176), .wipe [] 7264 (.const 8), .wipe [] 7272 (.const 8), .wipe [] 7280 (.const 8), .wipe [] 7288 (.const 8), .wipe [] 0 (.const 2072), .wipe [] 2072 (.const 520), .wipe [] 2592 (.const 520), .wipe [] 3112 (.const 1032), .wipe [] 4144 (.const 520), .wipe [] 4664 (.const 520), .wipe [] 5184 (.const 520), .wipe [] 5704 (.const 520), .wipe [] 6224 (.const 520), .wipe [] 6744 (.const 520), .wipe [] 7296 (.const 2056)]]⟩,
+   ⟨"rsa_decrypting_key", 13040, .whole,
+     [[.wipe [] 9864 (.const 3176), .wipe [] 7264 (.const 8), .wipe [] 7272 (.const 8), .wipe [] 7280 (.const 8), .wipe [] 7288 (.const 8), .wipe [] 0 (.const 2072), .wipe [] 2072 (.const 520), .wipe [] 2592 (.const 520), .wipe [] 3112 (.const 1032), .wipe [] 4144 (.const 520), .wipe [] 4664 (.const 520), .wipe [] 5184 (.const 520), .wipe [] 5704 (.const 520), .wipe [] 6224 (.const 520), .wipe [] 6744 (.const 520), .wipe [] 7296 (.const 2568)]]⟩,
+   ⟨"rsa_key_pair", 13040, .whole,
+     [[.wipe [] 9864 (.const 3176), .wipe [] 7264 (.const 8), .wipe [] 7272 (.const 8), .wipe [] 7280 (.const 8), .wipe [] 7288 (.const 8), .wipe [] 0 (.const 2072), .wipe [] 2072 (.const 520), .wipe [] 2592 (.const 520), .wipe [] 3112 (.const 1032), .wipe [] 4144 (.const 520), .wipe [] 4664 (.const 520), .wipe [] 5184 (.const 520), .wipe [] 5704 (.const 520), .wipe [] 6224 (.const 520), .wipe [] 6744 (.const 520), .wipe [] 7296 (.const 2568)]]⟩,
    ⟨"sec1", 336, .whole,
      [[.wipe [] 0 (.const 336)]]⟩,
    ⟨"secret", 67, .whole,
@@ -774,9 +821,7 @@ def x86_64 : List Glue :=
 
 def aarch64 : List Glue :=
   [⟨"aead_key", 512, .whole,
-     [[.wipe [] 0 (.const 512)],
-      [.wipe [] 488 (.const 8), .wipe [] 0 (.const 512)],
-      [.wipe [] 488 (.const 8), .wipe [488] 0 (.const 448), .free [488] (.const 448), .wipe [] 0 (.const 512)]]⟩,
+     [[.wipe [] 0 (.const 512)]]⟩,
    ⟨"aead_randomized_nonce_key", 32, .whole,
      [[.wipe [] 0 (.const 32)]]⟩,
    ⟨"aead_sealer", 192, .whole,
@@ -862,22 +907,16 @@ def aarch64 : List Glue :=
      [[.wipe [0] 7296 (.const 3176), .wipe [0] 7264 (.const 8), .wipe [0] 7272 (.const 8), .wipe [0] 7280 (.const 8), .wipe [0] 7288 (.const 8), .wipe [0] 0 (.const 2072), .wipe [0] 2072 (.const 520), .wipe [0] 2592 (.const 520), .wipe [0] 3112 (.const 1032), .wipe [0] 4144 (.const 520), .wipe [0] 4664 (.const 520), .wipe [0] 5184 (.const 520), .wipe [0] 5704 (.const 520), .wipe [0] 6224 (.const 520), .wipe [0] 6744 (.const 520), .free [0] (.const 10472)]]⟩,
    ⟨"chacha20", 32, .whole,
      [[.wipe [] 0 (.const 32)]]⟩,
-   ⟨"ecdsa_key_pair", 2864, .whole,
-     [[.wipe [] 0 (.const 2864)]]⟩,
+   ⟨"ecdsa_key_pair", 2872, .whole,
+     [[.wipe [] 0 (.const 2872)]]⟩,
    ⟨"ecdsa_scalar", 80, .whole,
      [[.wipe [] 0 (.const 80)]]⟩,
    ⟨"ed25519", 304, .whole,
      [[.wipe [] 200 (.const 104), .wipe [] 0 (.const 200)]]⟩,
    ⟨"ed25519_seed", 32, .whole,
      [[.wipe [] 0 (.const 32)]]⟩,
-   ⟨"ed448_key_pair", 816, .whole,
-     [[.wipe [] 0 (.const 320), .wipe [] 320 (.const 496)]]⟩,
-   ⟨"ed448_seed", 57, .whole,
-     [[.wipe [] 0 (.const 57)]]⟩,
    ⟨"gcm_key", 528, .whole,
-     [[.wipe [] 0 (.const 528)],
-      [.wipe [] 488 (.const 8), .wipe [] 0 (.const 528)],
-      [.wipe [] 488 (.const 8), .wipe [488] 0 (.const 448), .free [488] (.const 448), .wipe [] 0 (.const 528)]]⟩,
+     [[.wipe [] 0 (.const 528)]]⟩,
    ⟨"hkdf_prk", 160, .whole,
      [[.wipe [] 0 (.const 160)]]⟩,
    ⟨"hkdf_salt", 160, .whole,
@@ -896,13 +935,9 @@ def aarch64 : List Glue :=
    ⟨"hpke_private_key_bytes", 80, .whole,
      [[.wipe [] 0 (.const 80)]]⟩,
    ⟨"hpke_recipient", 720, .whole,
-     [[.wipe [] 0 (.const 720), .wipe [] 488 (.const 8), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)],
-      [.wipe [] 488 (.const 8), .wipe [] 0 (.const 720), .wipe [] 488 (.const 8), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)],
-      [.wipe [] 488 (.const 8), .wipe [488] 0 (.const 448), .free [488] (.const 448), .wipe [] 0 (.const 720), .wipe [] 488 (.const 8), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)]]⟩,
+     [[.wipe [] 0 (.const 720), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)]]⟩,
    ⟨"hpke_sender", 720, .whole,
-     [[.wipe [] 0 (.const 720), .wipe [] 488 (.const 8), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)],
-      [.wipe [] 488 (.const 8), .wipe [] 0 (.const 720), .wipe [] 488 (.const 8), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)],
-      [.wipe [] 488 (.const 8), .wipe [488] 0 (.const 448), .free [488] (.const 448), .wipe [] 0 (.const 720), .wipe [] 488 (.const 8), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)]]⟩,
+     [[.wipe [] 0 (.const 720), .wipe [] 0 (.const 512), .wipe [] 544 (.const 176), .wipe [] 544 (.const 160)]]⟩,
    ⟨"kem_decapsulation_key_1024", 4872, .whole,
      [[.wipe [] 0 (.const 72), .wipe [] 3240 (.const 8), .wipe [3240] 8192 (.const 2048), .wipe [3240] 0 (.const 8192), .free [3240] (.const 10240), .wipe [] 72 (.const 3184), .wipe [] 4856 (.const 8), .wipe [] 3256 (.const 1616)],
       [.wipe [] 0 (.const 72), .wipe [] 3240 (.const 8), .wipe [3240] 8192 (.const 2048), .wipe [3240] 0 (.const 8192), .free [3240] (.const 10240), .wipe [] 72 (.const 3184), .wipe [] 4856 (.const 8), .wipe [4856] 8192 (.const 2048), .wipe [4856] 0 (.const 8192), .free [4856] (.const 10240), .wipe [] 3256 (.const 1616)],
@@ -1014,124 +1049,120 @@ def aarch64 : List Glue :=
      [[.wipe [] 128 (.const 64), .wipe [] 0 (.const 128)]]⟩]
 
 def x86_64Enums : List Enum :=
-  [⟨"key_pair", 2872, 0, 1,
-     [⟨"ecdsa_p256", 0, 0, 8, 2864, .whole⟩,
-      ⟨"ecdsa_p384", 1, 1, 8, 2864, .whole⟩,
-      ⟨"ecdsa_p521", 2, 2, 8, 2864, .whole⟩,
+  [⟨"key_pair", 2880, 0, 1,
+     [⟨"ecdsa_p256", 0, 0, 8, 2872, .whole⟩,
+      ⟨"ecdsa_p384", 1, 1, 8, 2872, .whole⟩,
+      ⟨"ecdsa_p521", 2, 2, 8, 2872, .whole⟩,
       ⟨"ed25519", 3, 3, 8, 304, .whole⟩,
-      ⟨"ed448", 4, 4, 8, 816, .whole⟩,
-      ⟨"rsa", 5, 5, 8, 8, .block⟩,
-      ⟨"ml_dsa_44", 6, 6, 8, 8, .block⟩,
-      ⟨"ml_dsa_65", 7, 7, 8, 8, .block⟩,
-      ⟨"ml_dsa_87", 8, 8, 8, 8, .block⟩,
-      ⟨"slh_dsa_sha2_128s", 9, 9, 1, 96, .whole⟩,
-      ⟨"slh_dsa_sha2_128f", 10, 10, 1, 96, .whole⟩,
-      ⟨"slh_dsa_sha2_192s", 11, 11, 1, 144, .whole⟩,
-      ⟨"slh_dsa_sha2_192f", 12, 12, 1, 144, .whole⟩,
-      ⟨"slh_dsa_sha2_256s", 13, 13, 1, 192, .whole⟩,
-      ⟨"slh_dsa_sha2_256f", 14, 14, 1, 192, .whole⟩,
-      ⟨"slh_dsa_shake128s", 15, 15, 1, 96, .whole⟩,
-      ⟨"slh_dsa_shake128f", 16, 16, 1, 96, .whole⟩,
-      ⟨"slh_dsa_shake192s", 17, 17, 1, 144, .whole⟩,
-      ⟨"slh_dsa_shake192f", 18, 18, 1, 144, .whole⟩,
-      ⟨"slh_dsa_shake256s", 19, 19, 1, 192, .whole⟩,
-      ⟨"slh_dsa_shake256f", 20, 20, 1, 192, .whole⟩],
-     [(0, 0, [.wipe [] 8 (.const 2864)]),
-      (1, 1, [.wipe [] 8 (.const 2864)]),
-      (2, 2, [.wipe [] 8 (.const 2864)]),
+      ⟨"rsa", 4, 4, 8, 8, .block⟩,
+      ⟨"ml_dsa_44", 5, 5, 8, 8, .block⟩,
+      ⟨"ml_dsa_65", 6, 6, 8, 8, .block⟩,
+      ⟨"ml_dsa_87", 7, 7, 8, 8, .block⟩,
+      ⟨"slh_dsa_sha2_128s", 8, 8, 1, 96, .whole⟩,
+      ⟨"slh_dsa_sha2_128f", 9, 9, 1, 96, .whole⟩,
+      ⟨"slh_dsa_sha2_192s", 10, 10, 1, 144, .whole⟩,
+      ⟨"slh_dsa_sha2_192f", 11, 11, 1, 144, .whole⟩,
+      ⟨"slh_dsa_sha2_256s", 12, 12, 1, 192, .whole⟩,
+      ⟨"slh_dsa_sha2_256f", 13, 13, 1, 192, .whole⟩,
+      ⟨"slh_dsa_shake128s", 14, 14, 1, 96, .whole⟩,
+      ⟨"slh_dsa_shake128f", 15, 15, 1, 96, .whole⟩,
+      ⟨"slh_dsa_shake192s", 16, 16, 1, 144, .whole⟩,
+      ⟨"slh_dsa_shake192f", 17, 17, 1, 144, .whole⟩,
+      ⟨"slh_dsa_shake256s", 18, 18, 1, 192, .whole⟩,
+      ⟨"slh_dsa_shake256f", 19, 19, 1, 192, .whole⟩],
+     [(0, 0, [.wipe [] 8 (.const 2872)]),
+      (1, 1, [.wipe [] 8 (.const 2872)]),
+      (2, 2, [.wipe [] 8 (.const 2872)]),
       (3, 3, [.wipe [] 208 (.const 104), .wipe [] 8 (.const 200)]),
-      (4, 4, [.wipe [] 8 (.const 320), .wipe [] 328 (.const 496)]),
-      (5, 5, [.wipe [8] 9352 (.const 3176), .wipe [8] 7264 (.const 8), .wipe [8] 7272 (.const 8), .wipe [8] 7280 (.const 8), .wipe [8] 7288 (.const 8), .wipe [8] 0 (.const 2072), .wipe [8] 2072 (.const 520), .wipe [8] 2592 (.const 520), .wipe [8] 3112 (.const 1032), .wipe [8] 4144 (.const 520), .wipe [8] 4664 (.const 520), .wipe [8] 5184 (.const 520), .wipe [8] 5704 (.const 520), .wipe [8] 6224 (.const 520), .wipe [8] 6744 (.const 520), .wipe [8] 7296 (.const 2056), .free [8] (.const 12528)]),
-      (6, 6, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
-      (6, 6, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .free [8, 3960] (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
-      (6, 6, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
-      (6, 6, [.wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
-      (6, 6, [.wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .free [8, 3960] (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
-      (6, 6, [.wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
-      (7, 7, [.release [8, 2016] (.field [8] 2024 8 10), .wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
-      (7, 7, [.release [8, 2016] (.field [8] 2024 8 10), .wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .free [8, 6072] (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
-      (7, 7, [.release [8, 2016] (.field [8] 2024 8 10), .wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
-      (7, 7, [.wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
-      (7, 7, [.wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .free [8, 6072] (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
-      (7, 7, [.wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
-      (8, 8, [.release [8, 2656] (.field [8] 2664 8 10), .wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
-      (8, 8, [.release [8, 2656] (.field [8] 2664 8 10), .wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .free [8, 7576] (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
-      (8, 8, [.release [8, 2656] (.field [8] 2664 8 10), .wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
-      (8, 8, [.wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
-      (8, 8, [.wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .free [8, 7576] (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
-      (8, 8, [.wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (4, 4, [.wipe [8] 9864 (.const 3176), .wipe [8] 7264 (.const 8), .wipe [8] 7272 (.const 8), .wipe [8] 7280 (.const 8), .wipe [8] 7288 (.const 8), .wipe [8] 0 (.const 2072), .wipe [8] 2072 (.const 520), .wipe [8] 2592 (.const 520), .wipe [8] 3112 (.const 1032), .wipe [8] 4144 (.const 520), .wipe [8] 4664 (.const 520), .wipe [8] 5184 (.const 520), .wipe [8] 5704 (.const 520), .wipe [8] 6224 (.const 520), .wipe [8] 6744 (.const 520), .wipe [8] 7296 (.const 2568), .free [8] (.const 13040)]),
+      (5, 5, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
+      (5, 5, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .free [8, 3960] (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
+      (5, 5, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
+      (5, 5, [.wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
+      (5, 5, [.wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .free [8, 3960] (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
+      (5, 5, [.wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
+      (6, 6, [.release [8, 2016] (.field [8] 2024 8 10), .wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
+      (6, 6, [.release [8, 2016] (.field [8] 2024 8 10), .wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .free [8, 6072] (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
+      (6, 6, [.release [8, 2016] (.field [8] 2024 8 10), .wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
+      (6, 6, [.wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
+      (6, 6, [.wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .free [8, 6072] (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
+      (6, 6, [.wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
+      (7, 7, [.release [8, 2656] (.field [8] 2664 8 10), .wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (7, 7, [.release [8, 2656] (.field [8] 2664 8 10), .wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .free [8, 7576] (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (7, 7, [.release [8, 2656] (.field [8] 2664 8 10), .wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (7, 7, [.wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (7, 7, [.wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .free [8, 7576] (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (7, 7, [.wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (8, 8, [.wipe [] 65 (.const 32), .wipe [] 1 (.const 64)]),
       (9, 9, [.wipe [] 65 (.const 32), .wipe [] 1 (.const 64)]),
-      (10, 10, [.wipe [] 65 (.const 32), .wipe [] 1 (.const 64)]),
+      (10, 10, [.wipe [] 97 (.const 48), .wipe [] 1 (.const 96)]),
       (11, 11, [.wipe [] 97 (.const 48), .wipe [] 1 (.const 96)]),
-      (12, 12, [.wipe [] 97 (.const 48), .wipe [] 1 (.const 96)]),
+      (12, 12, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)]),
       (13, 13, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)]),
-      (14, 14, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)]),
+      (14, 14, [.wipe [] 65 (.const 32), .wipe [] 1 (.const 64)]),
       (15, 15, [.wipe [] 65 (.const 32), .wipe [] 1 (.const 64)]),
-      (16, 16, [.wipe [] 65 (.const 32), .wipe [] 1 (.const 64)]),
+      (16, 16, [.wipe [] 97 (.const 48), .wipe [] 1 (.const 96)]),
       (17, 17, [.wipe [] 97 (.const 48), .wipe [] 1 (.const 96)]),
-      (18, 18, [.wipe [] 97 (.const 48), .wipe [] 1 (.const 96)]),
-      (19, 19, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)]),
-      (20, 255, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)])]⟩]
+      (18, 18, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)]),
+      (19, 255, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)])]⟩]
 
 def aarch64Enums : List Enum :=
-  [⟨"key_pair", 2872, 0, 1,
-     [⟨"ecdsa_p256", 0, 0, 8, 2864, .whole⟩,
-      ⟨"ecdsa_p384", 1, 1, 8, 2864, .whole⟩,
-      ⟨"ecdsa_p521", 2, 2, 8, 2864, .whole⟩,
+  [⟨"key_pair", 2880, 0, 1,
+     [⟨"ecdsa_p256", 0, 0, 8, 2872, .whole⟩,
+      ⟨"ecdsa_p384", 1, 1, 8, 2872, .whole⟩,
+      ⟨"ecdsa_p521", 2, 2, 8, 2872, .whole⟩,
       ⟨"ed25519", 3, 3, 8, 304, .whole⟩,
-      ⟨"ed448", 4, 4, 8, 816, .whole⟩,
-      ⟨"rsa", 5, 5, 8, 8, .block⟩,
-      ⟨"ml_dsa_44", 6, 6, 8, 8, .block⟩,
-      ⟨"ml_dsa_65", 7, 7, 8, 8, .block⟩,
-      ⟨"ml_dsa_87", 8, 8, 8, 8, .block⟩,
-      ⟨"slh_dsa_sha2_128s", 9, 9, 1, 96, .whole⟩,
-      ⟨"slh_dsa_sha2_128f", 10, 10, 1, 96, .whole⟩,
-      ⟨"slh_dsa_sha2_192s", 11, 11, 1, 144, .whole⟩,
-      ⟨"slh_dsa_sha2_192f", 12, 12, 1, 144, .whole⟩,
-      ⟨"slh_dsa_sha2_256s", 13, 13, 1, 192, .whole⟩,
-      ⟨"slh_dsa_sha2_256f", 14, 14, 1, 192, .whole⟩,
-      ⟨"slh_dsa_shake128s", 15, 15, 1, 96, .whole⟩,
-      ⟨"slh_dsa_shake128f", 16, 16, 1, 96, .whole⟩,
-      ⟨"slh_dsa_shake192s", 17, 17, 1, 144, .whole⟩,
-      ⟨"slh_dsa_shake192f", 18, 18, 1, 144, .whole⟩,
-      ⟨"slh_dsa_shake256s", 19, 19, 1, 192, .whole⟩,
-      ⟨"slh_dsa_shake256f", 20, 20, 1, 192, .whole⟩],
-     [(0, 0, [.wipe [] 8 (.const 2864)]),
-      (1, 1, [.wipe [] 8 (.const 2864)]),
-      (2, 2, [.wipe [] 8 (.const 2864)]),
+      ⟨"rsa", 4, 4, 8, 8, .block⟩,
+      ⟨"ml_dsa_44", 5, 5, 8, 8, .block⟩,
+      ⟨"ml_dsa_65", 6, 6, 8, 8, .block⟩,
+      ⟨"ml_dsa_87", 7, 7, 8, 8, .block⟩,
+      ⟨"slh_dsa_sha2_128s", 8, 8, 1, 96, .whole⟩,
+      ⟨"slh_dsa_sha2_128f", 9, 9, 1, 96, .whole⟩,
+      ⟨"slh_dsa_sha2_192s", 10, 10, 1, 144, .whole⟩,
+      ⟨"slh_dsa_sha2_192f", 11, 11, 1, 144, .whole⟩,
+      ⟨"slh_dsa_sha2_256s", 12, 12, 1, 192, .whole⟩,
+      ⟨"slh_dsa_sha2_256f", 13, 13, 1, 192, .whole⟩,
+      ⟨"slh_dsa_shake128s", 14, 14, 1, 96, .whole⟩,
+      ⟨"slh_dsa_shake128f", 15, 15, 1, 96, .whole⟩,
+      ⟨"slh_dsa_shake192s", 16, 16, 1, 144, .whole⟩,
+      ⟨"slh_dsa_shake192f", 17, 17, 1, 144, .whole⟩,
+      ⟨"slh_dsa_shake256s", 18, 18, 1, 192, .whole⟩,
+      ⟨"slh_dsa_shake256f", 19, 19, 1, 192, .whole⟩],
+     [(0, 0, [.wipe [] 8 (.const 2872)]),
+      (1, 1, [.wipe [] 8 (.const 2872)]),
+      (2, 2, [.wipe [] 8 (.const 2872)]),
       (3, 3, [.wipe [] 208 (.const 104), .wipe [] 8 (.const 200)]),
-      (4, 4, [.wipe [] 8 (.const 320), .wipe [] 328 (.const 496)]),
-      (5, 5, [.wipe [8] 7296 (.const 3176), .wipe [8] 7264 (.const 8), .wipe [8] 7272 (.const 8), .wipe [8] 7280 (.const 8), .wipe [8] 7288 (.const 8), .wipe [8] 0 (.const 2072), .wipe [8] 2072 (.const 520), .wipe [8] 2592 (.const 520), .wipe [8] 3112 (.const 1032), .wipe [8] 4144 (.const 520), .wipe [8] 4664 (.const 520), .wipe [8] 5184 (.const 520), .wipe [8] 5704 (.const 520), .wipe [8] 6224 (.const 520), .wipe [8] 6744 (.const 520), .free [8] (.const 10472)]),
-      (6, 6, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
-      (6, 6, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .free [8, 3960] (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
-      (6, 6, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
-      (6, 6, [.wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
-      (6, 6, [.wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .free [8, 3960] (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
-      (6, 6, [.wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
-      (7, 7, [.release [8, 2016] (.field [8] 2024 8 10), .wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
-      (7, 7, [.release [8, 2016] (.field [8] 2024 8 10), .wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .free [8, 6072] (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
-      (7, 7, [.release [8, 2016] (.field [8] 2024 8 10), .wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
-      (7, 7, [.wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
-      (7, 7, [.wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .free [8, 6072] (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
-      (7, 7, [.wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
-      (8, 8, [.release [8, 2656] (.field [8] 2664 8 10), .wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
-      (8, 8, [.release [8, 2656] (.field [8] 2664 8 10), .wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .free [8, 7576] (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
-      (8, 8, [.release [8, 2656] (.field [8] 2664 8 10), .wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
-      (8, 8, [.wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
-      (8, 8, [.wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .free [8, 7576] (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
-      (8, 8, [.wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (4, 4, [.wipe [8] 7296 (.const 3176), .wipe [8] 7264 (.const 8), .wipe [8] 7272 (.const 8), .wipe [8] 7280 (.const 8), .wipe [8] 7288 (.const 8), .wipe [8] 0 (.const 2072), .wipe [8] 2072 (.const 520), .wipe [8] 2592 (.const 520), .wipe [8] 3112 (.const 1032), .wipe [8] 4144 (.const 520), .wipe [8] 4664 (.const 520), .wipe [8] 5184 (.const 520), .wipe [8] 5704 (.const 520), .wipe [8] 6224 (.const 520), .wipe [8] 6744 (.const 520), .free [8] (.const 10472)]),
+      (5, 5, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
+      (5, 5, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .free [8, 3960] (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
+      (5, 5, [.release [8, 1376] (.field [8] 1384 8 10), .wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
+      (5, 5, [.wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
+      (5, 5, [.wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .free [8, 3960] (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
+      (5, 5, [.wipe [8] 1376 (.const 8), .wipe [8] 1392 (.const 4), .wipe [8] 0 (.const 1400), .wipe [8] 3960 (.const 8), .wipe [8, 3960] 0 (.field [8] 3968 8 10), .wipe [8] 1400 (.const 2616), .free [8] (.const 4016)]),
+      (6, 6, [.release [8, 2016] (.field [8] 2024 8 10), .wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
+      (6, 6, [.release [8, 2016] (.field [8] 2024 8 10), .wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .free [8, 6072] (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
+      (6, 6, [.release [8, 2016] (.field [8] 2024 8 10), .wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
+      (6, 6, [.wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
+      (6, 6, [.wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .free [8, 6072] (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
+      (6, 6, [.wipe [8] 2016 (.const 8), .wipe [8] 2032 (.const 4), .wipe [8] 0 (.const 2040), .wipe [8] 6072 (.const 8), .wipe [8, 6072] 0 (.field [8] 6080 8 10), .wipe [8] 2040 (.const 4088), .free [8] (.const 6128)]),
+      (7, 7, [.release [8, 2656] (.field [8] 2664 8 10), .wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (7, 7, [.release [8, 2656] (.field [8] 2664 8 10), .wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .free [8, 7576] (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (7, 7, [.release [8, 2656] (.field [8] 2664 8 10), .wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (7, 7, [.wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (7, 7, [.wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .free [8, 7576] (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (7, 7, [.wipe [8] 2656 (.const 8), .wipe [8] 2672 (.const 4), .wipe [8] 0 (.const 2680), .wipe [8] 7576 (.const 8), .wipe [8, 7576] 0 (.field [8] 7584 8 10), .wipe [8] 2680 (.const 4952), .free [8] (.const 7632)]),
+      (8, 8, [.wipe [] 65 (.const 32), .wipe [] 1 (.const 64)]),
       (9, 9, [.wipe [] 65 (.const 32), .wipe [] 1 (.const 64)]),
-      (10, 10, [.wipe [] 65 (.const 32), .wipe [] 1 (.const 64)]),
+      (10, 10, [.wipe [] 97 (.const 48), .wipe [] 1 (.const 96)]),
       (11, 11, [.wipe [] 97 (.const 48), .wipe [] 1 (.const 96)]),
-      (12, 12, [.wipe [] 97 (.const 48), .wipe [] 1 (.const 96)]),
+      (12, 12, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)]),
       (13, 13, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)]),
-      (14, 14, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)]),
+      (14, 14, [.wipe [] 65 (.const 32), .wipe [] 1 (.const 64)]),
       (15, 15, [.wipe [] 65 (.const 32), .wipe [] 1 (.const 64)]),
-      (16, 16, [.wipe [] 65 (.const 32), .wipe [] 1 (.const 64)]),
+      (16, 16, [.wipe [] 97 (.const 48), .wipe [] 1 (.const 96)]),
       (17, 17, [.wipe [] 97 (.const 48), .wipe [] 1 (.const 96)]),
-      (18, 18, [.wipe [] 97 (.const 48), .wipe [] 1 (.const 96)]),
-      (19, 19, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)]),
-      (20, 255, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)])]⟩]
+      (18, 18, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)]),
+      (19, 255, [.wipe [] 129 (.const 64), .wipe [] 1 (.const 128)])]⟩]
 
 theorem x86_64_ok : x86_64.all Glue.ok = true := by decide +kernel
 theorem aarch64_ok : aarch64.all Glue.ok = true := by decide +kernel

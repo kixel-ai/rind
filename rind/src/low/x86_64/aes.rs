@@ -64,8 +64,7 @@ impl AesKey {
         }
     }
 
-    /// The key's length in bytes, 16, 24, or 32, which no API reads but
-    /// `Debug`.
+    /// The key's length in bytes, 16, 24, or 32.
     pub(crate) fn key_len(&self) -> usize {
         match self {
             Self::Hw(key) => key.key_len(),
@@ -697,7 +696,6 @@ fn hw_decrypt_block<const N: usize>(round_keys: &[[u8; 16]; N], block_inout: &mu
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

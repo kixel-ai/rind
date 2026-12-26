@@ -4,27 +4,14 @@ use wasm_bindgen_test::wasm_bindgen_test as test;
 use super::*;
 
 #[test]
-fn prefers_chacha20_without_aes_hardware() {
-    // CI runs armv7 on a CPU model with the crypto extension and one
-    // without, and aarch64 and x86_64 with AES hardware and with it denied,
-    // and names which, so both orders are checked.
-    let expected = match cfg!(target_arch = "x86_64") {
-        true => std::env::var_os("RIND_TEST_X86_AES_HARDWARE"),
-        false => std::env::var_os("RIND_TEST_ARM_CRYPTO_EXT"),
-    };
-    if let Some(expected) = expected {
-        assert_eq!(rind::cpu::has_aes_hardware(), expected == "1");
-    }
-
-    let expected = if rind::cpu::has_aes_hardware() {
-        DEFAULT_CIPHER_SUITES
-    } else {
-        CHACHA20_FIRST
-    };
-    assert_eq!(default_provider().cipher_suites, expected);
+fn default_provider_offers_the_default_suites() {
+    // On every CPU, with AES instructions or without: `sh/cpu-tiers.sh` denies
+    // them, and wasm and the portable backend have none.
+    assert_eq!(default_provider().cipher_suites, DEFAULT_CIPHER_SUITES);
 }
 
-// Everything rustls's aws-lc-rs provider offers, this crate offers too.
+// Everything rustls's aws-lc-rs provider offers, this crate offers too, in the
+// same order.
 // Tests build rustls with `tls12`, so its TLS 1.2 suites are there to
 // compare.
 // aws-lc-rs does not build for wasm.
@@ -36,27 +23,18 @@ fn aws_lc_rs_parity() {
     use rustls::NamedGroup;
     use rustls::crypto::aws_lc_rs;
     use rustls::pki_types::SignatureVerificationAlgorithm;
-    use rustls::pki_types::alg_id;
 
-    // Only suites and signature algorithms have a different preference
-    // order here, so compare those as sets.
-    fn sorted<T: Ord>(items: impl IntoIterator<Item = T>) -> Vec<T> {
-        let mut items = items.into_iter().collect::<Vec<_>>();
-        items.sort();
-        items
-    }
     let suites = |suites: &[SupportedCipherSuite]| {
-        sorted(suites.iter().map(|suite| u16::from(suite.suite())))
+        suites.iter().map(|suite| suite.suite()).collect::<Vec<_>>()
     };
     let groups = |groups: &[&dyn SupportedKxGroup]| {
         groups.iter().map(|group| group.name()).collect::<Vec<_>>()
     };
     // Each algorithm's key and signature identifiers.
     let ids = |algs: &[&dyn SignatureVerificationAlgorithm]| {
-        sorted(algs.iter().map(|alg| {
-            let (key, sig) = (alg.public_key_alg_id(), alg.signature_alg_id());
-            (key.as_ref().to_vec(), sig.as_ref().to_vec())
-        }))
+        algs.iter()
+            .map(|alg| (alg.public_key_alg_id(), alg.signature_alg_id()))
+            .collect::<Vec<_>>()
     };
 
     assert_eq!(
@@ -66,6 +44,11 @@ fn aws_lc_rs_parity() {
     assert_eq!(
         suites(ALL_CIPHER_SUITES),
         suites(aws_lc_rs::ALL_CIPHER_SUITES)
+    );
+
+    assert_eq!(
+        suites(&default_provider().cipher_suites),
+        suites(&aws_lc_rs::default_provider().cipher_suites)
     );
 
     let default = groups(DEFAULT_KX_GROUPS);
@@ -89,37 +72,11 @@ fn aws_lc_rs_parity() {
         hpke_suites(aws_lc_rs::hpke::ALL_SUPPORTED_SUITES)
     );
 
-    // Each scheme verifies with the same algorithms, the first for the
-    // scheme's own curve, which is the only one TLS 1.3 uses.
-    assert_eq!(ours.mapping.len(), theirs.mapping.len());
-    for (scheme, theirs) in theirs.mapping {
-        let (_, ours) = ours
-            .mapping
-            .iter()
-            .find(|(ours, _)| ours == scheme)
-            .unwrap();
-        assert_eq!(ids(&ours[..1]), ids(&theirs[..1]), "{scheme:?}");
+    // The schemes a ClientHello offers, and the algorithms each verifies with,
+    // the first of which is the only one TLS 1.3 uses.
+    assert_eq!(ours.supported_schemes(), theirs.supported_schemes());
+    for ((scheme, ours), (_, theirs)) in ours.mapping.iter().zip(theirs.mapping) {
         assert_eq!(ids(ours), ids(theirs), "{scheme:?}");
-    }
-
-    // ML-DSA is last in `all` and in `mapping`, in this order, on both.
-    let ml_dsa_ids = [alg_id::ML_DSA_44, alg_id::ML_DSA_65, alg_id::ML_DSA_87];
-    let ml_dsa_schemes = [
-        SignatureScheme::ML_DSA_44,
-        SignatureScheme::ML_DSA_65,
-        SignatureScheme::ML_DSA_87,
-    ];
-    for algs in [ours, theirs] {
-        let id_tail = algs.all[algs.all.len() - ml_dsa_ids.len()..]
-            .iter()
-            .map(|alg| alg.public_key_alg_id())
-            .collect::<Vec<_>>();
-        assert_eq!(id_tail, ml_dsa_ids);
-        let scheme_tail = algs.mapping[algs.mapping.len() - ml_dsa_schemes.len()..]
-            .iter()
-            .map(|(scheme, _)| *scheme)
-            .collect::<Vec<_>>();
-        assert_eq!(scheme_tail, ml_dsa_schemes);
     }
 }
 
@@ -197,16 +154,6 @@ fn aws_lc_rs_items() {
     }
     rsa_signing_key(sign::RsaSigningKey::new);
     rsa_signing_key(theirs::sign::RsaSigningKey::new);
-}
-
-#[test]
-fn chacha20_first_reorders_every_suite() {
-    let mut all = DEFAULT_CIPHER_SUITES.to_vec();
-    let mut chacha20_first = CHACHA20_FIRST.to_vec();
-    for suites in [&mut all, &mut chacha20_first] {
-        suites.sort_by_key(|suite| u16::from(suite.suite()));
-    }
-    assert_eq!(all, chacha20_first);
 }
 
 /// rustls's HKDF over each HMAC, which takes the hash's output length

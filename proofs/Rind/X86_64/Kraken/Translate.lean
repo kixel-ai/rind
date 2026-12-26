@@ -92,9 +92,13 @@ def legacyRegisters : (i : Instr) → Option { j : _root_.Instr // RindRefines i
   | .dec d => some ⟨_, dec d⟩
   | .dec32 d => some ⟨_, dec32 d⟩
   | .rol d n => some ⟨_, rol d n⟩
+  | .rol32 d n => some ⟨_, rol32 d n⟩
   | .sar d n => some ⟨_, sar d n⟩
   | .shrd32Self d n => some ⟨_, shrd32Self d n⟩
   | .lea32 d m => (scale m.scale).map fun w => ⟨_, lea32 d m w.val w.property⟩
+  | .imul32 d r => some ⟨_, imul32 d r⟩
+  | .shift0 op d => some ⟨_, shift0 op d⟩
+  | .vg (.shiftCl op d) => some ⟨_, (shiftClRefines op d).lift⟩
   | _ => none
 
 /-- The VEX and EVEX register forms. -/
@@ -240,6 +244,12 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .vload .vmovq d m => isaMemory m fun _ => ⟨_, .vload (.vmovq d)⟩
     | .mulMem m => isaMemory m fun _ => ⟨_, .vload .mul⟩
     | .imulMem d m => isaMemory m fun _ => ⟨_, .vload (.imul d)⟩
+    | .cmpByteZero m => isaMemory m fun _ => ⟨_, .vload .cmpZero⟩
+    | .sub8Mem d m => isaMemory m fun _ => ⟨_, .vload (.sub8 d)⟩
+    | .mulxD32 hi lo m => isaMemory m fun _ => ⟨_, .vload (.mulxD32 hi lo)⟩
+    | .vmovdquLoadD32 d m => isaMemory m fun _ => ⟨_, .vload (.vmovdquD32 d)⟩
+    | .storeImm m v => isaMemory m fun _ => ⟨_, .move (.imm v)⟩
+    | .vstoreQ false m r => isaMemory m fun _ => ⟨_, .move (.vmovqStore r)⟩
     | .vg (.mov d (.mem m)) => memory m fun _ => ⟨_, .move (.load d)⟩
     | .vg (.mov32 d (.mem m)) => memory m fun _ => ⟨_, .move (.load32 d)⟩
     | .vg (.movzx8 d m) => memory m fun _ => ⟨_, .move (.load8 d)⟩
@@ -281,6 +291,8 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .movdqaStore m r => extension m fun _ => ⟨_, .store r⟩
     | .vmovdqaLoad l d (.op m) => extension m fun _ => ⟨_, .loadV l d⟩
     | .vmovdqaStore l m r => extension m fun _ => ⟨_, .storeV l r⟩
+    | .ps (.movdquLoad d m) => isaMemory m fun _ => ⟨_, .move (.movupsLoad d)⟩
+    | .ps (.movdquStore m r) => isaMemory m fun _ => ⟨_, .move (.movupsStore r)⟩
     | .vmovdStore m r => isaMemory m fun _ => ⟨_, .move (.vmovdStore r)⟩
     | _ => none
 

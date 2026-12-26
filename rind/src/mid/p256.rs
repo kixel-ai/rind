@@ -194,7 +194,7 @@ impl PrivateKey {
         }
     }
 
-    pub(crate) fn generate(rng: &mut dyn RandomSource) -> Result<Self, Error> {
+    pub(crate) fn generate(rng: &mut impl RandomSource) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
         for _ in 0..64 {
             let mut r = [0u8; Scalar::BYTES];
@@ -295,7 +295,7 @@ impl StaticPrivateKey {
         )
     }
 
-    pub(crate) fn generate(rng: &mut dyn RandomSource) -> Result<Self, Error> {
+    pub(crate) fn generate(rng: &mut impl RandomSource) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
         PrivateKey::generate(rng).map(Self)
     }
@@ -1381,5 +1381,4 @@ const CURVE_ORDER_MM: [u64; 4] = [
 ];
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod test;

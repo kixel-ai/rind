@@ -5,37 +5,47 @@ permissions:
 
 # The unscoped backstop for the local `just ci`'s and the queue's diff-scoped
 # gate, and the one run of the tasks that gate leaves out: every quest.toml
-# task on main's head once a day, rather than on each push, which the next push
-# cancelled a quarter of the time. It reuses passes through Kixel Quest's
-# remote task cache, compilations through read-only mbx on GitHub-hosted
-# runners, and the dev shell through nix.kixel.quest, and its job summary reports how
-# much each layer served.
+# task on main's head once a day, called by nightly.yml, rather than on each
+# push, which the next push cancelled a quarter of the time. It reuses passes
+# through Kixel Quest's remote task cache, compilations through mbx (read-only
+# on GitHub-hosted runners), and the dev shells through nix.kixel.quest, and its
+# job summary reports how much each layer served.
 on:
-  schedule:
-    - cron: "23 15 * * *"
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to test; empty tests the run's own.
+        type: string
+        default: ""
+      runner:
+        description: Runner class of the jobs that can take a self-hosted one, async or hosted; empty takes async on main.
+        type: string
+        default: ""
   workflow_dispatch:
 
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.workflow }}-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
   check:
     name: Check
-    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     # Backstop a hang instead of holding the runner for the 6-hour default.
     timeout-minutes: 60
     permissions:
       contents: read
       # Quest exchanges OIDC for a read-only mbx key on GitHub-hosted runners
-      # only. All runners use OIDC for the task cache. Only scheduled runs on
-      # protected main record passes. Other runs can only read public passes.
+      # only. All runners use OIDC for the task cache. Of this workflow's runs,
+      # only main's scheduled ones record passes, as queue-build.yml's candidates
+      # do. Other runs can only read public passes.
       id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
           # sh/semver.sh finds a merge-base with main, which a release PR's
           # dispatch needs history for.
@@ -43,17 +53,38 @@ jobs:
 
       - uses: ./.github/actions/nix
 
-      - name: Reject inherited mbx shim
+      # public-async supplies mbx and its store, as queue-build.yml's `Build`
+      # says of its own slot, so these steps match its.
+      - name: Set up public-async's mbx
+        if: runner.environment != 'github-hosted'
+        id: mbx
+        uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
+        with:
+          backend: local
+          empty-volume-fallback: false
+      - name: Drop another mbx version's private state
+        if: runner.environment != 'github-hosted'
+        env:
+          VERSION: ${{ steps.mbx.outputs.mbx-version }}
+        run: |
+          : "${VERSION:?the mbx action reported no version}"
+          stamp="$HOME/.cache/rind-mbx-versions$RUNNER_WORKSPACE"
+          if [ "$(cat "$stamp" 2>/dev/null)" != "$VERSION" ]; then
+            mbx clean --under "$RUNNER_WORKSPACE"
+            mkdir -p "${stamp%/*}"
+            printf '%s\n' "$VERSION" > "$stamp"
+          fi
+      - name: Cargo shim
         if: runner.environment != 'github-hosted'
         run: |
-          # flake.nix activates an executable shim even if another status check fails.
-          if command -v mbx >/dev/null 2>&1; then
-            shim=$(mbx setup --status 2>/dev/null | sed -n '1s/.*: //p' || true)
-            if [ -x "$shim" ]; then
-              echo "::error::Check requires public-async to run without mbx. Remove the host's Cargo shim."
-              exit 1
-            fi
+          mbx setup --yes
+          shim=$(mbx setup --status 2>/dev/null | sed -n '1s/.*: //p' || true)
+          if [ ! -x "$shim" ]; then
+            echo "::error::mbx setup installed no Cargo shim: $(mbx setup --status 2>&1)"
+            exit 1
           fi
+          # The store outlives the job, so the cache report subtracts this.
+          mbx stats --json > "$RUNNER_TEMP/mbx-before.json"
 
       # Realized alone, before the Rust cache's own `nix develop` would, so the
       # summary can tell substituted paths from built ones.
@@ -64,7 +95,10 @@ jobs:
           # shellcheck disable=SC2016 # Resolve jq inside the shell.
           nix develop --command bash -c 'dirname "$(command -v jq)" >> "$GITHUB_PATH"' 2>&1 | tee "$RUNNER_TEMP/nix.log"
 
+      # public-async keeps its own Cargo home, so an upload would only spend the
+      # repository's Actions cache quota.
       - name: Rust cache
+        if: runner.environment == 'github-hosted'
         uses: ./.github/actions/rust-cache
 
       - name: Set up mbx
@@ -74,8 +108,7 @@ jobs:
           # Keep the cache read-only. Publishing a full build would
           # exhaust its disk space.
           mbx-write: false
-        # Hosted-only setup-mbx fails in the NixOS public-async container.
-        # Check there relies on Quest's remote task cache and the preinstalled Nix store.
+        # public-async runs its own mbx, set up above.
         if: runner.environment == 'github-hosted'
 
       - name: Check
@@ -100,9 +133,17 @@ jobs:
             fetched=$(grep -c "^copying path '/nix/store" "$nix_log" || true)
             built=$(grep -c "^building '/nix/store" "$nix_log" || true)
             echo "| Nix dev shell | ${fetched} paths substituted | ${built} derivations built |"
-            if [[ "$RUNNER_ENVIRONMENT" == "github-hosted" ]]; then
-              stats=$(mbx stats --json 2>/dev/null || echo '{}')
-              jq -r '.savings.compilations // {} | "| mbx | \(.hits // 0) compilations hit | \(.misses // 0) missed, \(.unconsulted // 0) unconsulted, \(.bypasses // 0) bypassed |"' <<<"$stats"
+            # Counts of the whole store, so on public-async they include any
+            # job that shared it meanwhile.
+            before="$RUNNER_TEMP/mbx-before.json"
+            [[ -s "$before" ]] || echo '{}' > "$before"
+            # A failed setup may leave jq missing, which must not fail this step
+            # too: sh/nightly-verdicts.sh would call that a red Check.
+            if command -v jq >/dev/null && stats=$(mbx stats --json 2>/dev/null); then
+              jq -r --slurpfile before "$before" '
+                (.savings.compilations // {}) as $now | ($before[0].savings.compilations // {}) as $was
+                | def n(k): ($now[k] // 0) - ($was[k] // 0);
+                "| mbx | \(n("hits")) compilations hit | \(n("misses")) missed, \(n("unconsulted")) unconsulted, \(n("bypasses")) bypassed |"' <<<"$stats"
             fi
             quest_log="$RUNNER_TEMP/quest.log"
             hit=$(grep -c "^quest: cached (hit) " "$quest_log" || true)

@@ -33,12 +33,11 @@ pub(crate) fn mont_sqr(z: &mut [u64], x: &[u64], m: &[u64], n0: u64) {
 /// `mont_mul` for any width from two words. It squares by its own routine
 /// when `x` and `y` are the same slice and the width is a multiple of eight.
 fn mul_mont(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
-    let k = m.len();
-    assert!(k >= 2 && z.len() == k && x.len() == k && y.len() == k);
-    // SAFETY: `z`, `x`, `y`, and `m` are each `k` words, as `bn_mul_mont`
-    // reads and writes for such a `k`, and it reads `n0` as one word.
+    assert!(m.len() >= 2 && z.len() == m.len() && x.len() == m.len() && y.len() == m.len());
+    // SAFETY: `z`, `x`, `y`, and `m` are each `m.len()` words, as `bn_mul_mont`
+    // reads and writes for such a length, and it reads `n0` as one word.
     unsafe {
-        asm_call!(unsafe extern "C" bn_mul_mont(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, k))
+        asm_call!(unsafe extern "C" bn_mul_mont(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, m.len()))
     };
 }
 
@@ -63,7 +62,6 @@ unsafe extern "C" fn bn_mul_mont(
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use proptest::prelude::*;
 

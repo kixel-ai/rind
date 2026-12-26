@@ -331,9 +331,9 @@ impl<P: Params> PublicKey<P> {
     /// Frees the expansion its verifications kept, so that wiping its value
     /// forgets none.
     ///
-    /// The expansion is public, so it is freed unwiped. admin/drop-glue
-    /// certifies every block freed within this call as public, so it must
-    /// stay a call of its own and free nothing else.
+    /// The expansion is public, so it is freed unwiped, as the drop proof's
+    /// table of blocks (proofs/Rind/Drop/Blocks.lean) says. It is a call of
+    /// its own, which that proof names.
     #[inline(never)]
     pub(crate) fn free_expansion(&mut self) {
         self.key.expanded = low::ReuseCache::new();
@@ -577,7 +577,8 @@ pub(crate) fn mu_internal(tr: &[u8; TR_LEN], message: &[u8]) -> [u8; MU_LEN] {
 
 /// A public key's hash `tr`, and its expansion, `A`, then `t1 * 2^d`, in
 /// the NTT domain, which its second verification keeps for later ones, so a
-/// key used once never holds it. The key's encoding is its owner's, passed
+/// key used once never holds it; a target without compare-and-swap keeps
+/// none. The key's encoding is its owner's, passed
 /// to each verification.
 #[doc(hidden)]
 pub struct VerifyingKey {
@@ -842,7 +843,7 @@ fn public_key_from_secret<P: Params>(sk: &[u8], pk: &mut [u8], expanded: &mut [P
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "sk is secret_key_len bytes, and kappa <= MAX_KAPPA - L fits a u16"
+    reason = "sk is secret_key_len bytes, kappa <= MAX_KAPPA - L fits a u16, and lanes is 8 or L, neither 0"
 )]
 fn sign_internal<P: Params>(
     sk: &[u8],
@@ -863,10 +864,16 @@ fn sign_internal<P: Params>(
 
     // FIPS 204 expects about five attempts at most; this many fail with
     // negligible probability.
+    let lanes = mask_lanes::<P>();
+    let mut masks = [[0u8; MASK_BYTES]; 8];
     let mut accepted = false;
     let mut kappa = 0;
     while !accepted && kappa <= const { MAX_KAPPA - P::L } {
-        accepted = attempt::<P>(expanded, mu, &rho_prime, kappa as u16, scratch, signature);
+        let first = kappa % lanes;
+        if first == 0 {
+            squeeze_masks(&rho_prime, kappa as u16, lanes, &mut masks);
+        }
+        accepted = attempt::<P>(expanded, mu, &masks, first, scratch, signature);
         kappa += P::L;
     }
     match accepted {
@@ -875,9 +882,9 @@ fn sign_internal<P: Params>(
     }
 }
 
-/// The attempt of signing's rejection-sampling loop whose masks start at
-/// nonce `kappa`: writes the signature and returns true, unless the attempt
-/// is rejected. `scratch` holds `y`, then its NTT, `w0`, and `w1`.
+/// The attempt of signing's rejection-sampling loop whose masks are the `L` of
+/// `masks` from `first`: writes the signature and returns true, unless the
+/// attempt is rejected. `scratch` holds `y`, then its NTT, `w0`, and `w1`.
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
@@ -886,14 +893,14 @@ fn sign_internal<P: Params>(
 fn attempt<P: Params>(
     expanded: &[Poly],
     mu: &[u8; MU_LEN],
-    rho_prime: &[u8; 64],
-    kappa: u16,
+    masks: &[[u8; MASK_BYTES]; 8],
+    first: usize,
     scratch: &mut [Poly],
     signature: &mut [u8],
 ) -> bool {
     let (k, l) = (P::K, P::L);
     let kl = k * l;
-    expand_mask::<P>(rho_prime, kappa, &mut scratch[..l]);
+    unpack_masks::<P>(masks, first, &mut scratch[..l]);
     for i in 0..l {
         scratch[l + i] = scratch[i];
         low::mldsa_ntt(&mut scratch[l + i]);
@@ -1382,23 +1389,50 @@ fn rej_eta<P: Params>(poly: &mut Poly, offset: usize, buf: &[u8]) -> usize {
     }
 }
 
-/// ExpandMask: the mask `y` for attempt `kappa`, the first nonce.
+/// The bytes squeezed for one mask polynomial, whole blocks that hold the
+/// longest `Z_PACKED`.
+const MASK_BYTES: usize = 5 * SHAKE_256_R_BYTES;
+
+/// How many mask polynomials signing squeezes at a time, a multiple of `L`: one
+/// attempt's, or two attempts' for ML-DSA-44 where eight sponges run together.
+/// Signing makes over four attempts on average, so the second is seldom wasted.
+fn mask_lanes<P: Params>() -> usize {
+    const { assert!(P::L <= MAX_L) };
+    if P::L == 4 && Shake256x8::eight_together() {
+        8
+    } else {
+        P::L
+    }
+}
+
+/// ExpandMask's SHAKE256 output, for the `lanes` nonces from `kappa`.
 #[expect(
     clippy::indexing_slicing,
-    reason = "n < L <= 7 = MAX_L, within y and each array"
+    reason = "n < 8, each array's length, and lanes <= 8"
 )]
-fn expand_mask<P: Params>(rho_prime: &[u8; 64], kappa: u16, y: &mut [Poly]) {
-    const BYTES: usize = 5 * SHAKE_256_R_BYTES;
-    const { assert!(P::L <= MAX_L) };
+fn squeeze_masks(
+    rho_prime: &[u8; 64],
+    kappa: u16,
+    lanes: usize,
+    masks: &mut [[u8; MASK_BYTES]; 8],
+) {
     let mut seeds = [[0u8; 66]; 8];
     for n in 0..8 {
         seeds[n][..64].copy_from_slice(rho_prime);
         seeds[n][64..].copy_from_slice(&kappa.wrapping_add(n as u16).to_le_bytes());
     }
-    let mut buf = [[0u8; BYTES]; 8];
-    Shake256x8::new(&seeds[..P::L]).squeeze(&mut buf);
+    Shake256x8::new(&seeds[..lanes]).squeeze(masks);
+}
+
+/// The rest of ExpandMask: the mask `y` from the `L` of `masks` from `first`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "n < L, within y, and first + L <= 8, masks' length"
+)]
+fn unpack_masks<P: Params>(masks: &[[u8; MASK_BYTES]; 8], first: usize, y: &mut [Poly]) {
     for n in 0..P::L {
-        unpack_z::<P>(&mut y[n], &buf[n][..P::Z_PACKED]);
+        unpack_z::<P>(&mut y[n], &masks[first + n][..P::Z_PACKED]);
     }
 }
 
@@ -1702,7 +1736,6 @@ fn pack_w1_32(a: &Poly) -> [u8; 128] {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::test::{Acvp, Expected, acvp, wycheproof_groups};
@@ -1967,8 +2000,9 @@ mod tests {
     /// The heap a loaded key holds, as `MlDsaKeyPair` and `PublicKey`
     /// document it, in KiB.
     // ExpandMask from a secret seed, on the eight-way Keccak-f, for
-    // `admin/ct-sde`: valgrind decodes no AVX-512. ML-DSA-65's five
-    // polynomials leave three lanes unused, ML-DSA-87's seven one.
+    // `admin/ct-sde`: valgrind decodes no AVX-512. ML-DSA-44's two attempts
+    // fill the eight lanes, ML-DSA-65's five polynomials leave three unused,
+    // and ML-DSA-87's seven one.
     #[cfg(rind_backend = "x86_64")]
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
@@ -1980,8 +2014,20 @@ mod tests {
         let seed = ct_sde::seed().to_le_bytes();
         let rho_prime = core::array::from_fn(|i| seed[i % seed.len()] ^ i as u8);
         let mut y = [Poly::ZERO; 7];
-        ct_sde::traced(|| expand_mask::<MlDsa65>(&rho_prime, 0, &mut y[..5]));
-        ct_sde::traced(|| expand_mask::<MlDsa87>(&rho_prime, 7, &mut y));
+        let mut masks = [[0u8; MASK_BYTES]; 8];
+        ct_sde::traced(|| {
+            squeeze_masks(&rho_prime, 0, 8, &mut masks);
+            unpack_masks::<MlDsa44>(&masks, 0, &mut y[..4]);
+            unpack_masks::<MlDsa44>(&masks, 4, &mut y[..4]);
+        });
+        ct_sde::traced(|| {
+            squeeze_masks(&rho_prime, 0, 5, &mut masks);
+            unpack_masks::<MlDsa65>(&masks, 0, &mut y[..5]);
+        });
+        ct_sde::traced(|| {
+            squeeze_masks(&rho_prime, 7, 7, &mut masks);
+            unpack_masks::<MlDsa87>(&masks, 0, &mut y);
+        });
     }
 
     #[test]
@@ -2011,6 +2057,7 @@ mod tests {
             // keeps its own, both failing; the kept one then verifies.
             assert_eq!(verify(b"", b"message"), Err(Error::BadSignature));
             assert_eq!(verify(b"context", b"massage"), Err(Error::BadSignature));
+            #[cfg(target_has_atomic = "32")]
             assert!(verifying.expanded.get_or_build(|| unreachable!()).is_some());
             verify(b"context", b"message").unwrap();
             assert_eq!(verify(b"context", b"massage"), Err(Error::BadSignature));
@@ -2060,16 +2107,15 @@ mod tests {
         }
     }
 
-    // The portable backend's ML-DSA on loongarch64, which valgrind has no
-    // port for, for `admin/ct-qemu`. Signing rejects attempts by their
-    // secret-dependent norms, which FIPS 204 lets it reveal, so the runs'
-    // traces part at the first verdict they differ on: this traces the
-    // constant-time steps instead. Recomputing a public key from a private
-    // key fixed but for its secret vectors, which the other run takes from
-    // another key, so the key checks out in one run and not the other: its
-    // `rho`, and so the public matrix the key expands, stays fixed. Then an
-    // attempt's arithmetic on its secret mask, up to the norm check, which
-    // runs but whose verdict is left unread.
+    // The portable backend's ML-DSA, for `admin/ct-qemu`. Signing rejects
+    // attempts by their secret-dependent norms, which FIPS 204 lets it
+    // reveal, so the runs' traces part at the first verdict they differ on:
+    // this traces the constant-time steps instead. Recomputing a public key
+    // from a private key fixed but for its secret vectors, which the other
+    // run takes from another key, so the key checks out in one run and not
+    // the other: its `rho`, and so the public matrix the key expands, stays
+    // fixed. Then an attempt's arithmetic on its secret mask, up to the norm
+    // check, which runs but whose verdict is left unread.
     #[cfg(rind_backend = "portable")]
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
@@ -2098,11 +2144,13 @@ mod tests {
             let expanded = expanded.polys();
             let mut scratch = [Poly::ZERO; 2 * MAX_L + 1];
             let mut packed = [0u8; 640];
+            let mut masks = [[0u8; MASK_BYTES]; 8];
             let norm = ct_qemu::traced(|| {
                 let (y, rest) = scratch.split_at_mut(MAX_L);
                 let (y_hat, tmp) = rest.split_at_mut(MAX_L);
                 let tmp = &mut tmp[0];
-                expand_mask::<P>(&rho_prime, 0, y);
+                squeeze_masks(&rho_prime, 0, l, &mut masks);
+                unpack_masks::<P>(&masks, 0, y);
                 let mut norm = 0;
                 for i in 0..l {
                     y_hat[i] = y[i];
@@ -2120,6 +2168,81 @@ mod tests {
                 low::mldsa_caddq(&mut w0);
                 decompose::<P>(&mut w1, &mut w0);
                 pack_w1::<P>(&mut packed[..P::W1_PACKED], &w1);
+                norm
+            });
+            core::hint::black_box((norm, packed));
+        }
+
+        check::<MlDsa44>();
+        check::<MlDsa65>();
+        check::<MlDsa87>();
+    }
+
+    // The secret steps `ct_qemu_mldsa` leaves out. Key generation's: ExpandS's
+    // hash, and sampling and packing `s1` and `s2`, on buffers whose rejected
+    // nibbles, which FIPS 204 lets it reveal, stand at the same places in both
+    // runs. Signing's: the hash that makes `rho'`, and an accepted `z`'s
+    // checks of `c * s2` and `c * t0`, whose verdicts are left unread.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_mldsa_steps() {
+        use crate::low::ct_qemu;
+
+        fn check<P: Params>() {
+            let secret: [u8; 64] = ct_qemu::bytes();
+            // Accepted nibbles, each another coefficient in the other run, and
+            // the smallest or largest rejected one, where there are two.
+            let bound = if P::ETA == 2 { 15 } else { 9 };
+            let nibble = |i: usize| {
+                let shift = if ct_qemu::extreme() { 0 } else { 1 + i % 3 };
+                match i % 7 {
+                    0 if ct_qemu::extreme() => 15,
+                    0 => bound as u8,
+                    _ => ((i * i + shift) % bound) as u8,
+                }
+            };
+            let buf: [u8; 2 * SHAKE_256_R_BYTES] =
+                core::array::from_fn(|i| nibble(2 * i) | nibble(2 * i + 1) << 4);
+            let mut packed = [0u8; 128];
+            let s = ct_qemu::traced(|| {
+                let mut seed = [0u8; 66];
+                seed[..64].copy_from_slice(&secret);
+                let mut xof = Shake256x8::new(&[seed; 8]);
+                let mut squeezed = [[0u8; 2 * SHAKE_256_R_BYTES]; 8];
+                xof.squeeze(&mut squeezed);
+                core::hint::black_box(squeezed);
+
+                let mut s = Poly::ZERO;
+                assert_eq!(rej_eta::<P>(&mut s, 0, &buf), N);
+                pack_eta::<P>(&mut packed[..P::ETA_PACKED], &s);
+                s
+            });
+
+            let c = sample_in_ball::<P>(&[7; 64][..P::CTILDE_LEN]);
+            let norm = ct_qemu::traced(|| {
+                let mut h = Shake256Sponge::new();
+                h.absorb(&secret[..SEED_LEN]);
+                h.absorb(&secret[SEED_LEN..]);
+                h.absorb(&[3; MU_LEN]);
+                let mut rho_prime = [0u8; 64];
+                Shake256::new(&h).read(&mut rho_prime);
+                let mut y = [Poly::ZERO; MAX_L];
+                let mut masks = [[0u8; MASK_BYTES]; 8];
+                squeeze_masks(&rho_prime, 0, P::L, &mut masks);
+                unpack_masks::<P>(&masks, 0, &mut y[..P::L]);
+
+                let [w0, ..] = &mut y;
+                let (mut s_hat, mut tmp) = (s, Poly::ZERO);
+                low::mldsa_ntt(&mut s_hat);
+                low::mldsa_pointwise(&mut tmp, &c, &s_hat);
+                low::mldsa_intt(&mut tmp);
+                sub(w0, &tmp);
+                low::mldsa_reduce(w0);
+                let mut norm = low::mldsa_chknorm(w0, const { P::GAMMA2 - P::BETA } as u64);
+                low::mldsa_reduce(&mut tmp);
+                norm |= low::mldsa_chknorm(&tmp, P::GAMMA2 as u64);
+                add(w0, &tmp);
                 norm
             });
             core::hint::black_box((norm, packed));

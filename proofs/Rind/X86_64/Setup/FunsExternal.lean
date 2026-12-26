@@ -16,8 +16,8 @@ representation erases the allocation and drop, as in the agreement model.
 Only the calls through those tables and agreement's parser and scalar
 dispatch are modelled here. See UPSTREAM.md, "Aeneas cannot translate several
 kinds of Rust". The quotes check source drift, not the model's correctness.
-`Dispatch` already quotes the agreement tables, `SignatureBuffer` the encoding
-callback and `EcdsaDispatch` the SEC 1 decompression callback.
+`Dispatch` already quotes the agreement tables, and `EcdsaDispatch` the SEC 1
+decompression callback.
 
 ```rust
 macro_rules! handles {
@@ -81,7 +81,7 @@ impl<T, F> Key<T, F> {
         self.key.get()
     }
 
-    // A call of its own, in which admin/drop-glue resolves the table's `free`.
+    // A call of its own, which the drop proof names and every key type shares.
     #[inline(never)]
     fn free(&mut self) {
         (self.ops.free)(&mut self.key);
@@ -185,7 +185,6 @@ fn decapsulate<A: kem::Algorithm>(
         let curve = |oid: asn1::ObjectId| Some(asn1::Any::ObjectId(oid));
         let key = match algorithm.id {
             AlgorithmId::X25519 => spki::decode(der, &[&asn1::oid::id_X25519], None),
-            AlgorithmId::X448 => spki::decode(der, &[&asn1::oid::id_X448], None),
             AlgorithmId::EcdhP256 => spki::decode(der, &ec, curve(curve::P256::oid())),
             AlgorithmId::EcdhP384 => spki::decode(der, &ec, curve(curve::P384::oid())),
             AlgorithmId::EcdhP521 => spki::decode(der, &ec, curve(curve::P521::oid())),
@@ -256,21 +255,19 @@ def high.agreement.PublicKey.new (a : high.agreement.Algorithm) (b : Slice U8) :
   | .ECDH_P256 => parseNist a 65#usize mid.p256.PublicKey.decompress mid.p256.PublicKey.from_x962_uncompressed b
   | .ECDH_P384 => parseNist a 97#usize mid.p384.PublicKey.decompress mid.p384.PublicKey.from_x962_uncompressed b
   | .ECDH_P521 => parseNist a 133#usize mid.p521.PublicKey.decompress mid.p521.PublicKey.from_x962_uncompressed b
-  | .X448 => high.agreement.x448_public_key a b
 
-/-- The quoted scalar callback selects the translated encoder on the key's variant. -/
+/-- `PrivateKey::to_scalar` selects the translated encoder on the key's variant. -/
 def high.agreement.PrivateKey.to_scalar (k : high.agreement.PrivateKey) : Result high.agreement.Scalar := do
   let _ ← low.entry.Entry.new_secret
-  let r ← high.signature.Buffer.write 66#usize fun out => do
-    let _ ← low.entry.Entry.assert_secret_held
-    match k.private with
+  let _ ← low.entry.Entry.assert_secret_held
+  let out := (Array.repeat 66#usize 0#u8).to_slice
+  let (r, _) ← match k.private with
     | .X25519 x => high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key out
     | .P256 x => high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key out
     | .P384 x => high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key out
     | .P521 x => high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key out
-    | .X448 x => high.agreement.X448Curve.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key out
   match r with
-  | .Ok b => ok b
+  | .Ok bytes => high.signature.Buffer.from_slice 66#usize bytes
   | .Err _ => fail .panic
 
 /-- PrivateOps expects a retained seed, then copies it into the fixed-size buffer. -/

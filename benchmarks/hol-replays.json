@@ -1,0 +1,51 @@
+{
+  "rind.aarch64.bignum_eq_spec_generated": {
+    "inputs": "e4352364cf44478ae68ca030c3bfe292f3ce9f49b58fc6bb36a2615e499f1f4a",
+    "proof": "arm/proofs/bignum_eq.ml",
+    "statement": "2de313c76a82fa811680dc33e366f759438ba8de833b7c381c6a343667641fd0",
+    "theorems": [
+      "BIGNUM_EQ_CORRECT"
+    ]
+  },
+  "rind.aarch64.curve25519_x25519_spec_generated": {
+    "inputs": "f31b8aa1aab07e16a25fb2470ca93da142116d19d13d3dcd02e9cd3b048cbd04",
+    "proof": "arm/proofs/curve25519_x25519_byte_alt.ml",
+    "statement": "addc308a33b16fcd1837835c9004abf10b0ea5549ad7d8e0b13832741ec66cfb",
+    "theorems": [
+      "CURVE25519_X25519_BYTE_ALT_CORRECT"
+    ]
+  },
+  "rind.aarch64.curve25519_x25519base_spec_generated": {
+    "inputs": "230d487ce0f0c3eb1ba2887377c4787fb6e16da5a3961dc2fb4f5eba8ae6a999",
+    "proof": "arm/proofs/curve25519_x25519base_byte_alt.ml",
+    "statement": "bc0473179af235d8cce042c9ad82308695d833d6ebcdd4402ddedc0cdea74d13",
+    "theorems": [
+      "CURVE25519_X25519BASE_BYTE_ALT_SUBROUTINE_CORRECT",
+      "CURVE25519_X25519BASE_BYTE_ALT_CORRECT"
+    ]
+  },
+  "rind.aarch64.sha3_keccak_f1600_alt_spec_generated": {
+    "inputs": "e7ae9cb536231efbc6253cfb483ed3dcd3cf538c54c87a258c80eb65269d5be0",
+    "proof": "arm/proofs/sha3_keccak_f1600_alt.ml",
+    "statement": "f0df36030ae55dd1e01ae41fc95cb6f721dae011ab5b6a76c998e064661a73fb",
+    "theorems": [
+      "SHA3_KECCAK_F1600_ALT_SUBROUTINE_CORRECT"
+    ]
+  },
+  "rind.aarch64.sha3_keccak_f1600_spec_generated": {
+    "inputs": "af2bb758a07ee89e9d888f849eddf898d4723bb1ac564d43bbe93a577b86fe26",
+    "proof": "arm/proofs/sha3_keccak_f1600.ml",
+    "statement": "39a6517e0e57fdbf59fc6551ca8f4568cdbe3b3e78639732fb0eb8eb36cf2966",
+    "theorems": [
+      "SHA3_KECCAK_F1600_SUBROUTINE_CORRECT"
+    ]
+  },
+  "rind.x86_64.sha3_keccak_f1600_spec_generated": {
+    "inputs": "9492b802fb3e9b8e005f24e6e437c5eb0f4996b37a0aad40fd87ce257e4f080f",
+    "proof": "x86/proofs/sha3_keccak_f1600.ml",
+    "statement": "3737f627c052c1f50e5173b9b16a1aa9b8680024638291afaf085ce384903585",
+    "theorems": [
+      "SHA3_KECCAK_F1600_SUBROUTINE_CORRECT"
+    ]
+  }
+}

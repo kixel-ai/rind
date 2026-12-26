@@ -1,165 +1,11 @@
 #!/usr/bin/env bash
-# Workflow failure alerts to T3 with Discord fallback.
-# Usage:
-#   sh/alert.sh discord    Post the current workflow_run failure.
-#   sh/alert.sh timed-out  Print yes when a cancelled job of the run hit its
-#                          time limit, no when none did.
-#   sh/alert.sh check      Check job time limits and alert.yml coverage.
-#
-# Environment (discord):
-#   ALERT_TOKEN       Optional bearer token for T3 delivery.
-#   ALERT_T3_URL      Optional HTTPS receiver override.
-#   DISCORD_WEBHOOK   Required for fallback to the #alerts channel.
-#   RUN_REPO          Repository, since the channel is shared.
-#   RUN_NAME          Workflow name (github.event.workflow_run.name).
-#   RUN_URL           Run html_url.
-#   RUN_CONCLUSION    failure, timed_out, or cancelled.
-#   RUN_EVENT         What triggered the failed run (schedule, push, ...).
-#   RUN_REF           head_branch.
-#   RUN_TITLE         display_title, usually the commit subject.
-#   RUN_ACTOR         Triggering actor login.
-#   RUN_ID            Run id, to classify a cancellation.
-#   RUN_ATTEMPT       Run attempt, to classify a cancellation.
-#   GH_TOKEN          Token with actions: read and checks: read, for the same.
+# Check that every job has a time limit and that alert.yml watches every
+# workflow whose failure would otherwise go unseen.
+# Usage: sh/alert.sh check
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 workflows=.github/workflows
-
-# jq builds the body so a commit subject with quotes or newlines can't produce
-# malformed JSON.
-discord() {
-    # A job past its time limit ends cancelled, not timed_out, and so does a
-    # run that a hand cancel, a newer run in its concurrency group, or a
-    # pending Release behind another stops. Only the first is an alert. A
-    # cancellation that can't be classified still posts: nothing watches
-    # Alert, so dropping it would hide the hang it may be.
-    local title="${RUN_REPO:-rind} ${RUN_NAME:-workflow} ${RUN_CONCLUSION:-failed}" verdict
-    if [[ ${RUN_CONCLUSION:-} == cancelled ]]; then
-        # A deadline leaves the 5-minute job time to post.
-        if ! verdict=$(timeout 120 sh/alert.sh timed-out); then
-            title+=", could not tell whether it hit a time limit"
-        elif [[ $verdict == no ]]; then
-            echo "not posting: no cancelled job of the run hit its time limit"
-            return 0
-        else
-            title+=" at its time limit"
-        fi
-    fi
-
-    local t3_url="${ALERT_T3_URL:-https://kixel.quest/alerts}"
-    if [[ -n "${ALERT_TOKEN:-}" ]]; then
-        local t3_payload response body status reason
-        t3_payload=$(jq -cn \
-            --arg repo "${RUN_REPO:-kixel-ai/rind}" \
-            --arg workflow "${RUN_NAME:-workflow}" \
-            --arg conclusion "${RUN_CONCLUSION:-failed}" \
-            --arg title "$title" \
-            --arg url "${RUN_URL:-}" \
-            --arg body "${RUN_TITLE:-}" \
-            --arg ref "${RUN_REF:-unknown}" \
-            --arg event "${RUN_EVENT:-unknown}" \
-            --arg actor "${RUN_ACTOR:-unknown}" \
-            '{
-                source: "ci",
-                repo: $repo,
-                workflow: $workflow,
-                conclusion: $conclusion,
-                ref: $ref,
-                event: $event,
-                actor: $actor,
-                url: $url,
-                title: $title,
-                body: $body
-            }')
-        # The receiver returns 201 for a new thread and 200 for an existing one,
-        # with JSON containing string `action` and non-empty string `threadId`.
-        # Never follow redirects (--max-redirs 0); curl exits 0 on 3xx without -L.
-        if [[ $t3_url != https://* ]]; then
-            reason="non-HTTPS ALERT_T3_URL"
-        elif response=$(curl -s --proto '=https' --max-redirs 0 --globoff -w '\n%{http_code}' \
-                --connect-timeout 5 --max-time 30 \
-                -H "Content-Type: application/json" -H @- \
-                -d "$t3_payload" "$t3_url" <<<"Authorization: Bearer $ALERT_TOKEN" 2>/dev/null); then
-            if [[ $response == *$'\n'* ]]; then
-                status=${response##*$'\n'}
-                body=${response%$'\n'*}
-            else
-                status=''
-                body=''
-            fi
-            if [[ $status == 200 || $status == 201 ]]; then
-                if jq -se 'length == 1 and (.[0] | type == "object" and (.action | type == "string") and (.threadId | type == "string" and length > 0))' >/dev/null 2>&1 <<<"$body"; then
-                    return 0
-                fi
-                reason="HTTP $status invalid ack"
-            elif [[ $status =~ ^[0-9]{3}$ ]]; then
-                reason="HTTP $status"
-            else
-                reason="invalid HTTP status"
-            fi
-        else
-            reason="curl exit $?"
-        fi
-        if [[ ${GITHUB_ACTIONS:-} == true ]]; then
-            echo "::warning::t3-alerts delivery failed ($reason); falling back to Discord"
-        else
-            echo "warning: t3-alerts delivery failed ($reason); falling back to Discord" >&2
-        fi
-    fi
-
-    : "${DISCORD_WEBHOOK:?DISCORD_WEBHOOK is required}"
-
-    local payload
-    payload=$(jq -n \
-        --arg title "$title" \
-        --arg url "${RUN_URL:-}" \
-        --arg desc "${RUN_TITLE:-}" \
-        --arg ref "${RUN_REF:-unknown}" \
-        --arg event "${RUN_EVENT:-unknown}" \
-        --arg actor "${RUN_ACTOR:-unknown}" \
-        '{
-            embeds: [{
-                title: $title,
-                url: $url,
-                description: $desc,
-                color: 15548997,
-                fields: [
-                    { name: "Ref", value: $ref, inline: true },
-                    { name: "Trigger", value: $event, inline: true },
-                    { name: "Actor", value: $actor, inline: true }
-                ]
-            }]
-        }')
-
-    # A rejected webhook fails the run instead of dropping every future alert,
-    # and a stalled endpoint fails in seconds instead of at the job timeout.
-    curl -sS --fail-with-body -X POST \
-        --connect-timeout 5 --max-time 15 \
-        -H "Content-Type: application/json" \
-        -d "$payload" \
-        "$DISCORD_WEBHOOK"
-}
-
-# Both forms GitHub writes: "The job has exceeded the maximum execution time
-# of 1h0m0s" for timeout-minutes, and "The job running on runner ... has
-# exceeded the maximum execution time of 360 minutes." for the hosted limit.
-timed_out() {
-    : "${RUN_REPO:?}" "${RUN_ID:?}" "${RUN_ATTEMPT:?}" "${GH_TOKEN:?}"
-    local jobs id hits
-    # Assignments, not pipes or conditions, so errexit fails on a bad request.
-    jobs=$(gh api --paginate "repos/$RUN_REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" \
-        --jq '.jobs[] | select(.conclusion == "cancelled") | .id')
-    for id in $jobs; do
-        hits=$(gh api --paginate "repos/$RUN_REPO/check-runs/$id/annotations?per_page=100" \
-            --jq '.[].message | select(test("has exceeded the maximum execution time of "))')
-        if [[ -n $hits ]]; then
-            echo yes
-            return 0
-        fi
-    done
-    echo no
-}
 
 # A workflow's name when a failure there would otherwise go unseen: it runs
 # outside a pull request (whose failure shows on the PR), outside a queue
@@ -219,11 +65,9 @@ check() {
 }
 
 case "${1:-}" in
-    discord) discord ;;
-    timed-out) timed_out ;;
     check) check ;;
     *)
-        echo "usage: sh/alert.sh discord|timed-out|check" >&2
+        echo "usage: sh/alert.sh check" >&2
         exit 2
         ;;
 esac

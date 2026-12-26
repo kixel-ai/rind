@@ -172,15 +172,13 @@ theorem p521Agree (h : Runs) : hypotheses_of% p521_agree_panic_free := by
 theorem p256Secret : hypotheses_of% p256_shared_secret := ⟨Array.repeat 32#usize 0#u8, trivial⟩
 theorem p384Secret : hypotheses_of% p384_shared_secret := ⟨Array.repeat 48#usize 0#u8, trivial⟩
 
-theorem p256Generate (h : Runs)
-    (hd : ∀ i, ∃ p, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok p) :
-    hypotheses_of% p256_generate :=
-  ⟨h, fun i => (hd i).choose, fun i => (hd i).choose_spec, trivial⟩
+theorem p256Generate (h : Runs) (hf : getrandom.Returns 32#usize) : hypotheses_of% p256_generate := by
+  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
+  exact ⟨h, r, out, hr, trivial⟩
 
-theorem p384Generate (h : Runs)
-    (hd : ∀ i, ∃ p, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok p) :
-    hypotheses_of% p384_generate :=
-  ⟨h, fun i => (hd i).choose, fun i => (hd i).choose_spec, trivial⟩
+theorem p384Generate (h : Runs) (hf : getrandom.Returns 48#usize) : hypotheses_of% p384_generate := by
+  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
+  exact ⟨h, r, out, hr, trivial⟩
 
 theorem load (h : Runs) : hypotheses_of% p256_from_scalar := ⟨h, empty, trivial⟩
 
@@ -236,23 +234,11 @@ theorem p521Sha384Safe (h : Runs) (hs : RunsSha512) : hypotheses_of% p521_ecdsa_
 theorem p256Sign (h : Runs) (hs : HashChecks) (hf : getrandom.Returns 16#usize) :
     hypotheses_of% p256_ecdsa_sign := by
   obtain ⟨kp, hk⟩ := p256KeyPair
-  have hd := drbg_spec (sha256_hashSpec (blocks hs))
-    (fun k hk hk32 => hmac_key_fallback_spec (sha256_hashSpec (blocks hs)) k hk hk32 rfl) (by decide)
-    ⟨⟨.SHA256, Array.repeat 64#usize 0#u8⟩, by
-      simp [high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.ALGORITHM,
-        high.digest.SHA256, high.digest.Digest.zeroed]⟩ 32#usize (by decide)
-  exact ⟨h, hd, hf, blocks hs, kp, 1, hk, empty, bound, trivial⟩
+  exact ⟨h, hf, blocks hs, kp, 1, hk, empty, bound, trivial⟩
 
 theorem p384Sign (h : Runs) (hs : RunsSha512) (hf : getrandom.Returns 16#usize) :
     hypotheses_of% p384_ecdsa_sign := by
   obtain ⟨kp, hk⟩ := p384KeyPair
-  have hd := drbg_spec (sha384_hashSpec hs)
-    (fun k hk hk32 => hmac_key_fallback_spec (sha384_hashSpec hs) k hk hk32 (by
-      simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states,
-        mid.sha2.Sha512State.hmac_sha384, low.generic.hmac_vg.sha384, hs.2.1, core.option.Option.map]))
-    (by decide) ⟨⟨.SHA384, Array.repeat 64#usize 0#u8⟩, by
-      simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.ALGORITHM,
-        high.digest.SHA384, high.digest.Digest.zeroed]⟩ 48#usize (by decide)
-  exact ⟨h, hd, hf, hs, kp, 1, hk, empty, bound, trivial⟩
+  exact ⟨h, hf, hs, kp, 1, hk, empty, bound, trivial⟩
 
 end rind.armv7.witness

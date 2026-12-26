@@ -1,10 +1,22 @@
 # Outside site/, files the build reads or links with a fragment, except the
 # proof headings checked by admin/ledger. sh/test_affected.py checks that
-# these paths select both the site task and the deploy workflow.
+# these paths select the site task. The deploy workflow's schedule covers them,
+# and its push filter those to deploy at once.
 README.md
 docs/benchmarks.md
 docs/migrating/guide.md
-benchmarks/report.json
+admin/bench-report
+admin/lean_foundations.py
+benchmarks/gaps.toml
+benchmarks/lean-proofs.json
+benchmarks/verified.toml
+benchmarks/data/azure-arm.json
+benchmarks/data/azure-x64.json
+benchmarks/data/desktop.json
+benchmarks/data/fedora.json
+benchmarks/data/mini.json
+benchmarks/data/nixos.json
+benchmarks/data/tiers.json
 admin/wordmark.svg
 admin/wordmark-light.svg
 admin/logo.png
@@ -24,4 +36,4 @@ rind-str0m/README.md
 rind-str0m/Cargo.toml
 rind-object-store/README.md
 rind-object-store/Cargo.toml
-TESTING.md
+docs/audit/overview.md

@@ -214,17 +214,6 @@ opaque Routines.sqr_by : Routines → Red → Std.I32 → Result Red
 
 end rsa.low.x86_64.rsaz
 
-/-- The coefficient words are arbitrary. The quoted `mod_inverse` only
-writes the used prefix of a zeroed array. The translated constructor
-checks the resulting coefficient independently. -/
-opaque low.posint.PosInt.inverseWords {N : Std.Usize} (x n : low.posint.PosInt N) : Std.Array Std.U64 N
-
-def low.posint.PosInt.mod_inverse {N : Std.Usize} (x n : low.posint.PosInt N) :
-    Result (low.posint.PosInt N) :=
-  let w := low.posint.PosInt.inverseWords x n
-  ok ⟨Array.make N (w.val.take n.used.val ++ List.replicate (N.val - n.used.val) 0#u64)
-    (by rw [List.length_append, List.length_take, List.length_replicate, Array.property]; omega), n.used⟩
-
 /-- An RSA modulus and exponent `Rind.Der` decoded, as this translation's
 result: the same slices. -/
 def componentsOfDer :

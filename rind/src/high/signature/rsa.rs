@@ -16,7 +16,7 @@ use crate::low::{self, zeroable};
 use crate::mid::rsa_key_size::RsaKeySize;
 use crate::mid::rsa_pub::MAX_PUBLIC_MODULUS_BYTES;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RsaPadding {
     /// RSASSA-PKCS1-v1_5.
     Pkcs1,
@@ -24,7 +24,7 @@ enum RsaPadding {
     Pss(PssSalt),
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct RsaScheme {
     padding: RsaPadding,
     hash: HashId,
@@ -126,7 +126,7 @@ impl PssSaltLength {
 /// What an RSA verification algorithm verifies: a scheme rind also signs
 /// with, or PKCS#1 v1.5 with SHA-1 or PSS with any salt length, which it
 /// only verifies.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RsaVerification {
     Scheme(RsaScheme),
     Pkcs1Sha1,
@@ -169,6 +169,16 @@ impl fmt::Debug for VerificationAlgorithm {
     }
 }
 
+// What it verifies and its floor, since `floor_in_bytes` and the `pss_*`
+// constructors make algorithms that are no static.
+impl PartialEq for VerificationAlgorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.verification == other.verification && self.min_bits == other.min_bits
+    }
+}
+
+impl Eq for VerificationAlgorithm {}
+
 impl VerificationAlgorithm {
     /// This algorithm with its modulus floor counted in whole bytes, as ring
     /// does: a modulus a bit short of the floor, such as 2047 bits for a
@@ -209,7 +219,6 @@ const fn verification(scheme: RsaScheme, min_bits: usize) -> VerificationAlgorit
     algorithm(RsaVerification::Scheme(scheme), scheme.min_bits(min_bits))
 }
 
-#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 const fn sha1_verification(min_bits: usize) -> VerificationAlgorithm {
     algorithm(RsaVerification::Pkcs1Sha1, min_bits)
 }
@@ -253,6 +262,14 @@ impl fmt::Debug for SigningAlgorithm {
             .finish()
     }
 }
+
+impl PartialEq for SigningAlgorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.scheme == other.scheme
+    }
+}
+
+impl Eq for SigningAlgorithm {}
 
 const fn signing(scheme: RsaScheme) -> SigningAlgorithm {
     SigningAlgorithm {
@@ -383,7 +400,7 @@ impl PublicKey {
         #[cfg(rind_lazy_der)]
         let encoding = low::WaitOnce::new(Buffer::new());
         #[cfg(not(rind_lazy_der))]
-        let encoding = Buffer::write(|output| key.to_pkcs1_der(output))?;
+        let encoding = Buffer::from_slice(key.to_pkcs1_der(&mut [0; rsa::MAX_PUBLIC_KEY_LEN])?);
         Ok(Self {
             encoding: RsaPublicKeyDer(encoding, []),
             key,
@@ -393,10 +410,9 @@ impl PublicKey {
     /// The PKCS#1 DER, encoded now if no use has yet.
     fn pkcs1_der(&self) -> &Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }> {
         #[cfg(rind_lazy_der)]
-        let der = self
-            .encoding
-            .0
-            .get_or_build(|| Buffer::encode(|output| self.key.to_pkcs1_der(output)));
+        let der = self.encoding.0.get_or_build(|| {
+            Buffer::encoded(self.key.to_pkcs1_der(&mut [0; rsa::MAX_PUBLIC_KEY_LEN]))
+        });
         #[cfg(not(rind_lazy_der))]
         let der = &self.encoding.0;
         der
@@ -405,7 +421,7 @@ impl PublicKey {
     /// Encodes the public key as a `SubjectPublicKeyInfo` naming
     /// `rsaEncryption`.
     pub fn to_spki(&self) -> Spki {
-        Spki::encode::<{ rsa::MAX_SPKI_LEN }>(|output| self.key.to_spki_der(output))
+        Spki::encoded(self.key.to_spki_der(&mut [0; rsa::MAX_SPKI_LEN]))
     }
 
     /// The modulus's length in bytes, which is also its signatures' length,
@@ -532,18 +548,17 @@ impl KeyPair {
     ///
     /// A PSS salt too long for the modulus is refused as the key's size.
     pub fn sign(&self, algorithm: &SigningAlgorithm, message: &[u8]) -> Result<Signature, Error> {
-        Buffer::write(|output| {
-            let output = output
-                .get_mut(..self.key.modulus_len_bytes())
-                .ok_or(Error::WrongLength)?;
-            (algorithm.sign)(&self.key, algorithm.scheme.salt(), output, message)
-        })
-        .map(Signature)
+        let mut output = [0; MAX_PUBLIC_MODULUS_BYTES];
+        let output = output
+            .get_mut(..self.key.modulus_len_bytes())
+            .ok_or(Error::WrongLength)?;
+        let signature = (algorithm.sign)(&self.key, algorithm.scheme.salt(), output, message)?;
+        Ok(Signature(Buffer::from_slice(signature)))
     }
 
     /// Encodes the private key as PKCS#8.
     pub fn to_pkcs8(&self) -> Pkcs8 {
-        Pkcs8::encode::<{ rsa::MAX_PKCS8_LEN }>(|output| self.key.to_pkcs8_der(output))
+        Pkcs8::encoded(self.key.to_pkcs8_der(&mut [0; rsa::MAX_PKCS8_LEN]))
     }
 }
 
@@ -644,7 +659,6 @@ pub(crate) mod verify {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

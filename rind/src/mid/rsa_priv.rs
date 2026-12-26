@@ -165,8 +165,8 @@ impl RsaPrivateKey {
 
     pub(crate) fn generate(
         size: RsaKeySize,
-        candidate_source: &mut dyn RandomSource,
-        witness_source: &mut dyn RandomSource,
+        candidate_source: &mut impl RandomSource,
+        witness_source: &mut impl RandomSource,
     ) -> Result<Self, Error> {
         generate::generate_key(size, candidate_source, witness_source)
     }
@@ -441,7 +441,6 @@ type RsaPosIntD = low::PosInt<{ MAX_PRIVATE_MODULUS_WORDS * 2 }>;
 type RsaPosIntModN = low::PosInt<{ MAX_PRIVATE_MODULUS_WORDS * 2 }>;
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::test::{Acvp, acvp};

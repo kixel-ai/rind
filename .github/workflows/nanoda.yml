@@ -2,7 +2,7 @@ name: nanoda
 
 on:
   schedule:
-    # After Sunday's full prove suite, which needs the same runners.
+    # Start after Sunday's full prove suite, which also uses the Arm runners.
     - cron: "23 2 * * 1"
   workflow_dispatch:
 
@@ -15,16 +15,18 @@ concurrency:
 
 jobs:
   nanoda:
-    # A cold build took 4h25m of a hosted runner's six hours, leaving too little
-    # for the kernels, so a hosted branch dispatch cannot finish.
-    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    # Not public-async, whose allowlist lacks this workflow: it needs no x86.
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 720
     env:
-      # Two public-async runners share 64 GiB. This fits two groups at once.
-      RIND_PROVE_MAX_MEMORY_GIB: 27
+      # Three public-async-arm64 runners share 64 GiB.
+      RIND_PROVE_MAX_MEMORY_GIB: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/nix
       - run: nix develop .#prove --command admin/prove external-kernels
+        # Public translations, which `admin/prove` only reads.
+        env:
+          ARTIFACT_CACHE_URL: https://artifacts.kixel.quest

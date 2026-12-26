@@ -5,6 +5,9 @@ public import Rind.X86_64.Rng
 public import Rind.X86_64.EcdsaDispatch
 public import Rind.P256Multiples
 public import Rind.P256Booth
+public import Rind.ReuseCache
+import all Rind.ReuseCache
+import all Rind.ReuseCache.TypesExternal
 public import Rind.X86_64.Naf
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
@@ -1901,45 +1904,78 @@ end P256
 as every caller holds one; release builds compile it out. -/
 def Held : Prop := low.entry.Entry.assert_held = ok ()
 
+/-- The one invariant of the cache in a P-256 signing key: X9.62's
+uncompressed encoding of the key's scalar times G, in the first 65 bytes. -/
+@[no_expose] def KeepsPublicKey (key : P256SigningKey) : Prop :=
+  rind.reuseCache.Owns key.public_key fun ep =>
+    ep.len.val = 65 ∧ p256PublicKey (P256.scNat key.private_key.scalar) (ep.bytes.val.take 65)
+
+/-- `ReuseCache::new` gives a new key it. -/
+theorem KeepsPublicKey.new : ∃ c, low.generic.reuse_cache.ReuseCache.new
+    high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = ok c ∧
+    ∀ key : P256SigningKey, key.public_key = c → KeepsPublicKey key :=
+  have ⟨c, hc, h⟩ := rind.reuseCache.new_exists high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault _
+    (by simp [high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault.default]; rfl)
+  ⟨c, hc, by rintro _ rfl; exact h _⟩
+
+/-- Every read of the kept public key gives it, if the read's build does. -/
+theorem KeepsPublicKey.get_or_build_now {F : Type} {key : P256SigningKey} (h : KeepsPublicKey key)
+    {C : core.marker.Copy high.ecdsa.EncodedPoint} {D : core.default.Default high.ecdsa.EncodedPoint}
+    (B : core.ops.function.FnOnce F Unit high.ecdsa.EncodedPoint) (build : F)
+    (hbuild : B.call_once build () ⦃ ep =>
+      ep.len.val = 65 ∧ p256PublicKey (P256.scNat key.private_key.scalar) (ep.bytes.val.take 65) ⦄) :
+    low.generic.reuse_cache.ReuseCache.get_or_build_now C D B key.public_key build ⦃ ep =>
+      ep.len.val = 65 ∧ p256PublicKey (P256.scNat key.private_key.scalar) (ep.bytes.val.take 65) ⦄ :=
+  rind.reuseCache.get_or_build_now_spec B key.public_key build _ h hbuild
+
 /-- A signing key whose private scalar is `d`, in [1, n). -/
 def SigningKeyOf (key : P256SigningKey) (d : Nat) : Prop :=
-  P256.scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n256 ∧
-    rind.reuseCache.Owns key.public_key
-      (fun ep => ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65))
+  P256.scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n256 ∧ KeepsPublicKey key
 
-/-- A ready cache holds the four slices of `Q`. -/
-def Caches (key : mid.p256.VerifyingKey) (Q : P256Point) : Prop :=
-  rind.reuseCache.Owns key.slices (P256.Slices Q)
+/-- The one invariant of the cache in a verifying key: the four slices of the
+point the key holds. -/
+@[no_expose] def Caches (key : mid.p256.VerifyingKey) : Prop :=
+  rind.reuseCache.Owns key.slices fun t =>
+    ∃ Q : P256Point, p256Represents2 Q (pairNat key.point.xy.val) ∧ P256.Slices Q t
 
-/-- The default multiples a verifying key's cache starts from. -/
+/-- The default slices a verifying key's cache starts from. -/
 theorem multiples_default : ∃ v, (core.default.DefaultArray 16#usize
     mid.p256.AffineMontPoint.Insts.CoreDefaultDefault).default = ok v :=
   ⟨_, by
     simp [core.default.DefaultArray.default, mid.p256.AffineMontPoint.Insts.CoreDefaultDefault.default]
     rfl⟩
 
-/-- `ReuseCache::new` of a verifying key's multiples returns a cache that
-satisfies every invariant. -/
-theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
+/-- `ReuseCache::new` gives a new key it. -/
+theorem Caches.new : ∃ c, low.generic.reuse_cache.ReuseCache.new
     (core.default.DefaultArray 16#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault) = ok c ∧
-    ∀ b, rind.reuseCache.Owns c b :=
+    ∀ key : mid.p256.VerifyingKey, key.slices = c → Caches key :=
   have ⟨v, hv⟩ := multiples_default
-  rind.reuseCache.new_exists _ v hv
+  have ⟨c, hc, h⟩ := rind.reuseCache.new_exists _ v hv
+  ⟨c, hc, by rintro _ rfl; exact h _⟩
 
-/-- `ReuseCache::new` of a signing key's encoded public key returns a cache
-that satisfies every invariant. -/
-theorem encoded_point_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
-    high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = ok c ∧ ∀ b, rind.reuseCache.Owns c b :=
-  rind.reuseCache.new_exists _ _ (by simp [high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault.default]; rfl)
+/-- A verification finds no slices, or the four of the key's point. -/
+theorem Caches.get_or_build {key : mid.p256.VerifyingKey} (h : Caches key) (hr : Runs) {Q : P256Point}
+    (hQ : p256OnCurve Q) (hQo : P256OrderOf Q) (hpt : p256Represents2 Q (pairNat key.point.xy.val)) :
+    low.generic.reuse_cache.ReuseCache.get_or_build
+      (core.default.DefaultArray 16#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault)
+      mid.p256.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint16
+      key.slices key ⦃ r => r = none ∨ ∃ t, r = some t ∧ P256.Slices Q t ⦄ := by
+  refine WP.spec_mono (rind.reuseCache.get_or_build_spec
+    mid.p256.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint16
+    key.slices key _ h
+    (WP.spec_mono (P256.build_slices_spec hr key.point Q hQ hQo hpt) fun _ ht => ⟨Q, hpt, ht⟩)) ?_
+  rintro r (rfl | ⟨t, rfl, Q', hpt', ht⟩)
+  · exact .inl rfl
+  · exact .inr ⟨t, rfl, hpt'.2.2.symm.trans hpt.2.2 ▸ ht⟩
 
-/-- A clone of a verifying key owns its cache as the key does. -/
-theorem vk_clone_spec (key : mid.p256.VerifyingKey) (Q : P256Point) (hc : Caches key Q) :
+/-- A clone of a verifying key has the same point, and the invariant of it. -/
+theorem vk_clone_spec (key : mid.p256.VerifyingKey) (hc : Caches key) :
     mid.p256.VerifyingKey.Insts.CoreCloneClone.clone key ⦃ key' =>
-      key'.point = key.point ∧ Caches key' Q ⦄ := by
+      key'.point = key.point ∧ Caches key' ⦄ := by
   obtain ⟨v, hv⟩ := multiples_default
   unfold mid.p256.VerifyingKey.Insts.CoreCloneClone.clone
   simp only [mid.p256.AffineMontPoint.Insts.CoreCloneClone.clone, bind_ok]
-  step with rind.reuseCache.clone_spec _ v hv key.slices _ hc as ⟨rc, hrc⟩
+  step with rind.reuseCache.clone_spec _ _ v hv key.slices _ hc as ⟨rc, hrc⟩
   exact hrc
 
 namespace P256
@@ -2004,7 +2040,7 @@ END aarch64 -/
 /-- The ECDSA verification a key's raw check computes, for `r`, `s`, and
 `e` the signature's scalars and the hash's. -/
 theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingKey) (Q : P256Point)
-    (hc : Caches key Q) (hQ : p256OnCurve Q) (hQo : P256OrderOf Q) (hpt : p256Represents2 Q (pairNat key.point.xy.val))
+    (hc : Caches key) (hQ : p256OnCurve Q) (hQo : P256OrderOf Q) (hpt : p256Represents2 Q (pairNat key.point.xy.val))
     (r s e : mid.p256.Scalar) (hr0 : 0 < scNat r) (hr : scNat r < n256) (hs0 : 0 < scNat s)
     (hs : scNat s < n256) (he : scNat e < n256) :
     mid.p256.VerifyingKey.raw_ecdsa_verify key r s e ⦃ res =>
@@ -2012,10 +2048,7 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingK
         (¬ ecdsaP256Verifies Q (scNat e) (scNat r) (scNat s) ∧
           res = core.result.Result.Err error.Error.BadSignature) ⦄ := by
   unfold mid.p256.VerifyingKey.raw_ecdsa_verify
-  have hbuild := build_slices_spec _hr key.point Q hQ hQo hpt
-  step with rind.reuseCache.get_or_build_spec
-    mid.p256.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint16
-    key.slices key _ hc hbuild as ⟨slices, hslices⟩
+  step with hc.get_or_build _hr hQ hQo hpt as ⟨slices, hslices⟩
 -- BEGIN vg
   -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
@@ -2119,7 +2152,7 @@ def x962Outcome {α : Type} (bytes : List U8) (good : α → Prop) (r : core.res
 
 /-- A verifying key for the point `Q`. -/
 def VKey (Q : P256Point) (key : mid.p256.VerifyingKey) : Prop :=
-  p256OnCurve Q ∧ Q ≠ none ∧ p256Represents2 Q (pairNat key.point.xy.val) ∧ Caches key Q
+  p256OnCurve Q ∧ Q ≠ none ∧ p256Represents2 Q (pairNat key.point.xy.val) ∧ Caches key
 
 theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     mid.p256.VerifyingKey.from_x962_uncompressed bytes ⦃ r =>
@@ -2139,10 +2172,10 @@ theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
       · by_cases hon : p256OnCurve (some (x962Coords bytes.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
         · obtain ⟨pk, rfl, hpk⟩ := hr
           simp only
-          obtain ⟨c, hcv, hco⟩ := multiples_cache_new
+          obtain ⟨c, hcv, hco⟩ := Caches.new
           rw [hcv]
           simp only [bind_ok, WP.spec_ok]
-          exact ⟨_, rfl, hon, by simp, hpk, hco _⟩
+          exact ⟨_, rfl, hon, by simp, hpk, hco _ rfl⟩
         · subst hr; simp
       · subst hr; simp
     · subst hr; simp
@@ -2361,38 +2394,24 @@ def Keygen (res : core.result.Result mid.p256.PrivateKey error.Error) : Prop :=
   (∀ k, res = .Ok k → 0 < wordsNat k.scalar.val ∧ wordsNat k.scalar.val < n256) ∧
     ∀ e, res = .Err e → e = .RngFailed
 
-theorem generate_from_loop_spec {T : Type} (inst : mid.rng.RandomSource T) {Inv : T → Prop}
-    (hd : DrawsAt inst 32#usize Inv) (n : Nat)
-    (rng : T) (hrng : Inv rng) : mid.p256.PrivateKey.generate_from_loop inst n rng ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄ := by
-  induction n generalizing rng with
-  | zero => simp [mid.p256.PrivateKey.generate_from_loop, Keygen, hrng]
-  | succ n ih =>
-    simp only [mid.p256.PrivateKey.generate_from_loop, Array.to_slice_mut, lift, bind_ok]
-    apply WP.spec_bind (hd rng hrng)
-    rintro ⟨r1, rng1, s1⟩ ⟨hr1, hn⟩
-    rcases r1 with _ | e
-    · step with from_bytes_spec _ as ⟨p, hp⟩
-      split_ifs at hp with hin
-      · obtain ⟨k, rfl, hk⟩ := hp
-        show (ok (core.result.Result.Ok k, rng1) : Result _) ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄
-        simp only [WP.spec_ok, Keygen]
-        refine ⟨⟨fun k' hk' => ?_, fun e h => nomatch h⟩, hn⟩
-        cases hk'
-        rw [hk]; exact hin
-      · subst hp
-        exact ih rng1 hn
-    · show (ok (core.result.Result.Err e, rng1) : Result _) ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄
-      simp only [WP.spec_ok, Keygen]
-      exact ⟨⟨fun k h => (nomatch h), fun e' h => by cases h; exact hr1 e rfl⟩, hn⟩
-
 /-- `p256::StaticPrivateKey::generate`, P-256's `generate_random_key`. -/
 theorem static_generate_spec (h : Runs) {T : Type} (inst : mid.rng.RandomSource T) {Inv : T → Prop}
     (hd : DrawsAt inst 32#usize Inv)
     (rng : T) (hrng : Inv rng) : mid.p256.StaticPrivateKey.generate inst rng ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄ := by
-  unfold mid.p256.StaticPrivateKey.generate
-  step
-  step
-  exact generate_from_loop_spec inst hd 64 rng hrng
+  have hk := drawKey_spec inst (P := fun k : mid.p256.PrivateKey => 0 < wordsNat k.scalar.val ∧ wordsNat k.scalar.val < n256)
+    hd (fun a => WP.spec_mono (read_draw_spec a) (by
+      rintro _ (⟨hv, k, rfl, hk⟩ | ⟨-, e, rfl⟩) k' h
+      · cases h; rw [hk]; exact hv
+      · cases h)) 64 rng hrng
+  unfold mid.p256.StaticPrivateKey.generate mid.p256.PrivateKey.generate
+  step with new_secret_spec h
+  step with new_secret_spec h
+  rw [generate_loop_eq]
+  step with hk as ⟨r, rng', hk, he, hn⟩
+  rcases r with k | e <;>
+    simp only [core.result.Result.map, mid.p256.StaticPrivateKey.constructor,
+      P.Insts.CoreOpsFunctionFnOnceTuplePrivateKeyStaticPrivateKey.call_once, bind_ok, WP.spec_ok] <;>
+    exact ⟨⟨hk, he⟩, hn⟩
 
 /-- The nonce loop: if it returns a signature, it is (r, s) for some nonce in
 [1, n), with neither zero. -/
@@ -2412,11 +2431,10 @@ theorem sign_nonces_spec (h : Runs) (hvg : RunsP256) {T : Type}
   simp only
   unfold high.ecdsa.SigningKey.sign_with_nonces_loop.body
   simp only [
-    
+    high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key,
     mid.p256.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.public_key_x_scalar,
     mid.p256.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.raw_ecdsa_sign,
-    mid.p256.Scalar.Insts.RindHighCurveScalar.is_zero,
-    ]
+    mid.p256.Scalar.Insts.RindHighCurveScalar.is_zero]
   step with static_generate_spec h inst hdr x.val x.property as ⟨res, hres, hn⟩
   obtain ⟨hok, herr⟩ := hres
   obtain ⟨rr, nx⟩ := res

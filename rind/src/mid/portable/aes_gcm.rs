@@ -231,7 +231,7 @@ impl AesGcm {
     }
 }
 
-/// aws-lc's bitsliced AES and integer GHASH, for CPUs without the crypto
+/// Bitsliced AES and aws-lc's integer GHASH, for CPUs without the crypto
 /// extension. Both wipe themselves on drop.
 #[derive(Clone)]
 pub(crate) struct Portable {
@@ -505,7 +505,6 @@ fn add32(block: &[u8; 16], n: u32) -> [u8; 16] {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

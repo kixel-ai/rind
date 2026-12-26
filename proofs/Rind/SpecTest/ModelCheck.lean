@@ -10,20 +10,13 @@ public import Rind.Argon2Avx512.Block
 public import Rind.Argon2Ssse3.Block
 public import RindIsa.AArch64.Argon2
 public import Rind.X86_64.Aes.Funs
+public import Rind.X86_64.DerLink
 public import Rind.X86_64.Simd
-public import Rind.Aarch64.Neon
 @[expose] public section
 
 open Aeneas Aeneas.Std rind.spec
 
 namespace rind.spec.server
-
-/-- Only the core oracle compares panics. Every other model must return a value. -/
-def modelOutput {T : Type} (render : T → String) (r : Std.Result T) : Except String String :=
-  match r.match with
-  | .ok v => .ok (render v)
-  | .vis (.fail e) _ => .error s!"model failure {repr e}"
-  | .div => .error "model diverged"
 
 /-- Decode two full registers and return the intrinsic's result in memory order. -/
 def binaryVector (n : Nat)
@@ -32,10 +25,6 @@ def binaryVector (n : Nat)
   let x := (BitVec.fromLEBytes (← bytesN n a)).setWidth (8*n)
   let y := (BitVec.fromLEBytes (← bytesN n b)).setWidth (8*n)
   modelOutput (fun z => hex z.toLEBytes) (op x y)
-
-def wordsLE (n : Usize) (bytes : List Byte) : Std.Array U32 n :=
-  Std.Array.from (List.ofFn fun i : Fin n.val =>
-    (⟨(BitVec.fromLEBytes ((bytes.drop (4*i.val)).take 4)).setWidth 32⟩ : U32)) (by simp)
 
 /-- Check the word cast, which reads the whole words of any input. -/
 def polyWords (data : Slice U8) : Std.Result String := do
@@ -158,29 +147,6 @@ def argonInput (arg : Arg) : Except String rind.argon2.low.generic.argon2.Argon2
   if h : words.val.length = 128 then return Std.Array.from words.val h
   else throw "invalid Argon2 block"
 
-open rind.x86_64.aes.low.x86_64.aes_nohw in
-/-- Run both SSE2 chaining loops independently on whole blocks supplied by Rust. -/
-def nohwCbc (key : Slice U8) (iv : Std.Array U8 16#usize)
-    (plain cipher : Slice (Std.Array U8 16#usize)) : Std.Result String := do
-  let k ← NohwKey.new key
-  let c ← NohwKey.cbc_encrypt k iv plain
-  let m ← NohwKey.cbc_decrypt k iv cipher
-  Std.Result.ok (hex (ofU8 (c.val.flatMap (·.val))) ++ " " ++ hex (ofU8 (m.val.flatMap (·.val))))
-
-def cbcBlocks (arg : Arg) : Except String (Slice (Std.Array U8 16#usize)) := do
-  let data ← bytes arg
-  if data.length % 16 ≠ 0 then throw "partial CBC block"
-  coreModel.asSlice ((vale.chunksUpTo 16 data).map fun b => coreModel.array 16#usize (toU8 b))
-
-open rind.x86_64.low.x86_64.aes_nohw.word in
-/-- Return both registers before the store so reversed loads and stores cannot cancel. -/
-def aesLayout (block mask : List Byte) : Std.Result String := do
-  let input := coreModel.array 16#usize (toU8 block)
-  let key ← splat (wordsLE 4#usize mask)
-  let data ← compact_block input
-  let out ← uncompact_block input (Std.Array.from [key] (by simp))
-  Std.Result.ok (hex data.val[0]!.toLEBytes ++ " " ++ hex key.toLEBytes ++ " " ++ hex (ofU8 out.val))
-
 open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64.aes Aeneas.Std.Result in
 /-- Expand the keys with translated code without fabricating a CPU feature token. -/
 def hwKey (key : List U8) : Std.Result HwKey := do
@@ -196,20 +162,54 @@ def hwKey (key : List U8) : Std.Result HwKey := do
     ok (.Aes256 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), 13#u32⟩)
   | _ => fail .panic
 
-open rind.x86_64.aes.low.x86_64 rind.vale rind.simd Aeneas.Std.Result in
-/-- Both directions take independent inputs from Rust, including the short path. -/
+section GcmKernels
+open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64 rind.vale rind.simd Aeneas.Std.Result
+variable (enc : Bool) (hw : rind.x86_64.low.x86_64.aes.HwKey) (table : ghash.GhashTable)
+  (y0 : Std.Array U8 16#usize) (aad msg : Slice U8)
+
+/-- `by8`, with the length block and the tag its caller adds. -/
+def gcmBy8 : Std.Result (Std.Array U8 16#usize × Slice U8) := do
+  let g ← ghash.Ghash.new table
+  let (g, out) ← aes_gcm.by8 enc hw g y0 aad msg
+  let g ← ghash.Ghash.add_lengths g aad.len msg.len
+  let mask ← aes.HwKey.encrypt_block hw y0
+  let tag ← ghash.Ghash.tag g mask
+  ok (tag, out)
+
+/-- `short`, with `table` in place of its PCLMULQDQ powers. -/
+def gcmShort : Std.Result (Std.Array U8 16#usize × Slice U8) := do
+  let (mask, out, blocks) ← aes_gcm.shortBlocks enc hw y0 aad msg
+  if h : (blocks.map storeBytes).length ≤ Usize.max ∧ out.length ≤ Usize.max then do
+    let g ← ghash.Ghash.new table
+    let g ← ghash.Ghash.add_blocks g (Slice.from _ h.1)
+    let tag ← ghash.Ghash.tag g (storeBytes mask)
+    ok (tag, Slice.from out h.2)
+  else fail .panic
+
+/-- The hand-modelled AES-NI paths, `short` where it takes the message, and the
+composed one. Each seals `plain` and opens `cipher`, independent inputs from
+Rust. The integer table hashes for them all, since it is translated: the
+PCLMULQDQ one runs assembly, which `HashBlocks.lean` proves. -/
 def gcmKernels (key : Slice U8) (iv : Std.Array U8 12#usize) (aad plain cipher : Slice U8) :
     Std.Result String := do
   let hw ← hwKey key.val
   let sw ← aes_nohw.NohwKey.new key
   let h ← aes.HwKey.encrypt_block hw (Std.Array.repeat 16#usize 0#u8)
-  let powers ← ghash.ClmulTable.impl.powers ⟨reverseBytesQuad32 (loadBytes h.val)⟩
+  let nohw ← ghash_nohw.NohwTable.new h
+  let table := ghash.GhashTable.Nohw nohw
   let y0 ← aes_gcm.counter_block iv
-  let results ← [rind.x86_64.low.x86_64.aes.AesKey.Hw hw, .Nohw sw].mapM fun k => do
-    let (tag, c) ← aes_gcm.tagged_from true k (.Clmul ⟨powers⟩) y0 aad plain
-    let (check, m) ← aes_gcm.tagged_from false k (.Clmul ⟨powers⟩) y0 aad cipher
+  let by8 := fun enc => gcmBy8 enc hw table y0 aad
+  let fits := plain.length ≤ 64 ∧ (aad.length + 15) / 16 + (plain.length + 15) / 16 < 8
+  let first := if fits then fun enc => gcmShort enc hw table y0 aad else by8
+  let composed := fun enc => aes_gcm.tagged_from enc (.Nohw sw) table y0 aad
+  let results ← [first, by8, composed].mapM
+      fun (path : Bool → Slice U8 → Std.Result (Std.Array U8 16#usize × Slice U8)) => do
+    let (tag, c) ← path true plain
+    let (check, m) ← path false cipher
     ok (String.intercalate " " [hex (ofU8 c.val), hex (ofU8 tag.val), hex (ofU8 m.val), hex (ofU8 check.val)])
   ok (String.intercalate " " results)
+
+end GcmKernels
 
 /-! ## ML-KEM -/
 
@@ -225,6 +225,50 @@ def vec (n : Nat) (b : List Byte) : Except String (Spec.𝔹 n) :=
   else throw s!"{b.length} bytes, not {n}"
 
 
+/-! ## DER -/
+
+section
+open rind.x86_64 Aeneas.Std.Result
+
+deriving instance Repr for high.asn1.Error
+deriving instance Repr for error.KeyFormatError
+deriving instance Repr for error.Error
+
+/-- A private key, and whether the container held a public key and which. -/
+def pairHex (secret : Slice U8) : Option (Slice U8) → String
+  | none => s!"{hexOf secret} 0 -"
+  | some pub => s!"{hexOf secret} 1 {hexOf pub}"
+
+/-- The key a container holds, before its loader checks it. -/
+def derKey (container curve : String) (der : Slice U8) : Except String String := do
+  let ec := match curve with
+    | "p256" => high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
+    | "p384" => high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
+    | "p521" => high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
+    | "ed25519" => high.asn1.oid.id_ed25519
+    | "x25519" => high.asn1.oid.id_X25519
+    | _ => fail .panic
+  let sec1 : core.result.Result high.sec1.Decoded error.Error → String :=
+    outcome fun d => pairHex d.private_key d.public_key
+  modelOutput id do
+    let oid ← ec
+    match container, curve.startsWith "p" with
+    | "spki", _ =>
+      let r ← high.spki.decode der (.from [oid] (by simp; scalar_tac)) none
+      ok (outcome hexOf r)
+    | "sec1", _ =>
+      let r ← high.sec1.decode der oid
+      ok (sec1 r)
+    | "pkcs8", true =>
+      let r ← high.sec1.decode_pkcs8 der oid
+      ok (sec1 r)
+    | "pkcs8", false =>
+      let r ← high.pkcs8.decode_curve der oid
+      ok (outcome (fun (secret, pub) => pairHex secret pub) r)
+    | _, _ => fail .panic
+
+end
+
 def modelAnswer (args : List Arg) (binary : Bool) : Except String String := do
   match args with
   | [.text "poly-words", data] =>
@@ -232,23 +276,14 @@ def modelAnswer (args : List Arg) (binary : Bool) : Except String String := do
   | [.text "argon-block", x, y, old] =>
     let dest ← if (← bytes old).isEmpty then pure none else some <$> argonInput old
     modelOutput id (argonBlock (← argonInput x) (← argonInput y) dest)
-  | [.text "nohw-cbc", key, iv, m, c] =>
-    modelOutput id (nohwCbc (← coreModel.asSlice (toU8 (← bytes key)))
-      (coreModel.array 16#usize (toU8 (← bytesN 16 iv))) (← cbcBlocks m) (← cbcBlocks c))
-  | [.text "aes-layout", block, mask] =>
-    modelOutput id (aesLayout (← bytesN 16 block) (← bytesN 16 mask))
   | [.text "pshufb", a, b] => binaryVector 16 core.core_arch.x86.ssse3._mm_shuffle_epi8 a b
-  | [.text "vpshufb256", a, b] => binaryVector 32 core.core_arch.x86.avx2._mm256_shuffle_epi8 a b
   | [.text "vpshufb512", a, b] => binaryVector 64 core.core_arch.x86.avx512bw._mm512_shuffle_epi8 a b
-  | [.text "pclmulqdq", imm, a, b] =>
+  | [.text "vpclmulqdq", imm, a, b] =>
     let i ← nat imm
     unless i < 256 do throw "expected an 8-bit immediate"
-    binaryVector 16 (core.core_arch.x86.pclmulqdq._mm_clmulepi64_si128 ⟨BitVec.ofNat 32 i⟩) a b
-  | [.text "pmull", a, b] =>
-    let x := (BitVec.fromLEBytes (← bytesN 8 a)).setWidth 64
-    let y := (BitVec.fromLEBytes (← bytesN 8 b)).setWidth 64
-    modelOutput (fun z : Std.U128 => hex z.bv.toLEBytes)
-      (core.core_arch.aarch64.neon.generated.vmull_p64 ⟨x⟩ ⟨y⟩)
+    binaryVector 64 (core.core_arch.x86.vpclmulqdq._mm512_clmulepi64_epi128 ⟨BitVec.ofNat 32 i⟩) a b
+  | [.text "der-model", container, curve, der] =>
+    derKey container.asText curve.asText (← slice der)
   | [.text "gcm-kernels", key, iv, aad, m, c] =>
     let slice := fun arg => do coreModel.asSlice (toU8 (← bytes arg))
     modelOutput id (gcmKernels (← slice key) (coreModel.array 12#usize (toU8 (← bytesN 12 iv)))

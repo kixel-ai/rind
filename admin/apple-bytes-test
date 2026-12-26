@@ -5,11 +5,13 @@ synthetic input.
 Usage: admin/apple-bytes-test
 """
 
+import argparse
 import importlib.machinery
 import importlib.util
 import os
 import runpy
 import sys
+import tempfile
 import tomllib
 import unittest
 from unittest.mock import patch
@@ -31,8 +33,7 @@ def row(arch, op, proof, **extra):
 class Inventory(unittest.TestCase):
     def test_inline_blocks_proved_only_in_lean(self):
         blocks = {path for _, kind, path, _ in ab.routines() if kind == "block"}
-        for name in ["ct_compare_16", "ct_compare_bytes"]:
-            self.assertIn(f"rind::low::aarch64::cpu::{name}", blocks)
+        self.assertIn("rind::low::aarch64::cpu::ct_compare_16", blocks)
 
 
 class Policy(unittest.TestCase):
@@ -366,6 +367,21 @@ class Sections(unittest.TestCase):
         self.assertEqual(state, "differs")
         self.assertIn("alignment", detail)
 
+    def test_a_static_the_apple_build_aligns_less_differs(self):
+        # Equal bytes at the end of a section aligned to 64 keep only what
+        # their offset does, which an aligned load can fault on.
+        elf = "Name: .rodata.t (1)\nAddress: 0x0\nAddressAlignment: 64"
+        macho = READOBJ.replace("Name: __text_f", "Name: __const")
+        ab.tool = lambda tool, option, obj: elf if obj == "elf" else macho
+        for address, state in [(0x80, "same"), (0x48, "differs")]:
+            found = {ab.LINUX["x86_64"]: ("elf", "t", ".rodata.t", 0, 4), ab.APPLE["x86_64"]: ("apple", "_t", "__TEXT,__const", address, None)}
+            with (
+                self.subTest(address=address),
+                patch.object(ab, "defs", lambda triple: {"t": [found[triple]]}),
+                patch.object(ab, "static_bytes", return_value=b"\x01\x02\x03\x04"),
+            ):
+                self.assertEqual(ab.compare("x86_64", "static", "t", {}, {})[0], state)
+
 
 READOBJ = """Sections [
   Section {
@@ -384,6 +400,35 @@ READOBJ = """Sections [
   }
 ]
 """
+
+
+class Tools(unittest.TestCase):
+    def stop(self, building=True):
+        with self.assertRaises(SystemExit) as stopped:
+            ab.require_tools(building)
+        self.assertIn("sh/subshell.sh hol-light -- admin/apple-bytes check", stopped.exception.code)
+        return stopped.exception.code
+
+    def test_a_shell_without_the_tools_or_targets_is_told_which_to_use(self):
+        with tempfile.TemporaryDirectory() as sysroot:
+            tools = os.path.join(sysroot, "rustlib", "host", "bin")
+            os.makedirs(tools)
+            with patch.object(ab, "tools_dir", lambda: tools), patch.object(ab, "build", side_effect=AssertionError("built first")):
+                with self.assertRaises(SystemExit) as stopped:
+                    ab.check(argparse.Namespace(no_build=False))
+                self.assertIn("llvm-ar", stopped.exception.code)
+                for tool in ("llvm-ar", "llvm-nm", "llvm-objdump", "llvm-readobj"):
+                    path = os.path.join(tools, f"{tool}.exe" if os.name == "nt" else tool)
+                    open(path, "w").close()
+                    os.chmod(path, 0o755)
+                message = self.stop()
+                self.assertNotIn("llvm-ar", message)
+                self.assertIn("aarch64-apple-darwin", message)
+                ab.require_tools(building=False)
+
+    def test_no_rustc_is_told_which_shell_to_use(self):
+        with patch.object(ab, "tools_dir", side_effect=FileNotFoundError("rustc")):
+            self.assertIn("lacks rustc", self.stop())
 
 
 class Layout(unittest.TestCase):

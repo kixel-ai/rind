@@ -60,8 +60,8 @@ elif [[ "$base" == --all ]]; then
     all=1
 else
     # Resolved once, since the deletions below need it too.
-    merge_base=$(sh/changed.sh --merge-base "$base")
-    sh/changed.sh "$merge_base" >"$changed"
+    merge_base=$(quest changed --merge-base "$base")
+    quest changed "$merge_base" >"$changed"
 fi
 
 # The modules of `just check` and `just fix`: each registers once, in the order
@@ -111,19 +111,28 @@ module patch tools='cargo' fix
 module deny tools='cargo-deny' check
 module vet tools='cargo-vet' check
 module ledger \
-    tools='python3 git flock' check fix
+    tools='python3 git' check fix
+module ledger-ratchet \
+    tools='python3 git' check
+module ledger-test \
+    tools='python3 git' check
+module prove-test \
+    tools='python3 git flock curl' check
 module versions tools='cargo jq' check
 module license \
-    tools='cargo cmp find grep jq python3' check fix
-module testing tools='python3' check
+    tools='cargo cmp find git grep jq python3' check fix
+module vg-traces tools='python3' check
 module audit \
     tools='python3 git' check fix
+module hygiene tools='python3 git' check
 module ct-sde tools='python3' check
-# Check the drop-glue manifest against zeroing.rs and run the lifter's self-test.
+# Check the drop-glue manifest against zeroing.rs and run the ELF reader's self-test.
 module drops tools='python3' check
 module compat tools='python3' check fix
 module bench \
     tools='python3 git yq' check
+module bench-test \
+    tools='python3 git' check
 module quest tools='quest' check
 module gh \
     tools='actionlint yq jq' check
@@ -218,7 +227,7 @@ stop() {
 }
 
 # Writes the files matching a pathspec to $listed, NUL-separated: untracked
-# ones too, as sh/changed.sh counts them, so a new file is linted before it is
+# ones too, as `quest changed` counts them, so a new file is linted before it is
 # staged.
 files() {
     run git ls-files -z --cached --others --exclude-standard -- "$@" >"$listed"
@@ -241,7 +250,7 @@ rs_select() {
 }
 
 rs_scope() {
-    if [[ " $* " == *" -p rind "* ]]; then
+    if [[ " $* " == *" -p rind "* || " $* " == *" -p rind-tests "* ]]; then
         python3 admin/test-scope args "$changed" "$merge_base"
     fi
 }
@@ -299,6 +308,13 @@ clippy_wrapper() {
     export RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS
 }
 
+# Has mbx link `target` to the directory it manages, before a build in a
+# directory under it creates a plain `target` that mbx would then leave alone.
+# rind has no binary, so this compiles nothing.
+link_target() {
+    [[ -n "${CARGO_TARGET_DIR:-}" || -e target ]] || run cargo check -p rind --bins --locked
+}
+
 # One module's check, fix, or task, run through `run`.
 step() {
     local listed=$logs/$2.files packages libs target
@@ -329,7 +345,7 @@ step() {
             # Not for a change to a file other than Rust source, such as a
             # key under rind/src/high/ the fuzz targets include.
             if [[ -n "$filter" ]] && ! grep '^rind/' "$changed" | grep -v '\.rs$' >/dev/null; then
-                grep -v '^rind/' "$changed" >"$logs/rs.outside" || true
+                grep -vE '^(rind|rind-tests)/' "$changed" >"$logs/rs.outside" || true
                 mapfile -t rest < <(sh/select.sh "$logs/rs.outside")
             fi
             rustfmt_changed --check
@@ -340,10 +356,11 @@ step() {
             # share a build, and one Cargo run builds rind's library tests
             # beside its integration tests rather than before them. A scoped
             # run's arguments end with its `-E` filter, which the listing
-            # leaves out so it sees every unit test.
+            # leaves out so it sees every unit test. One that only edits
+            # integration tests has no unit tests to list.
             if [[ -n "$filter" ]]; then
                 mapfile -t scoped <<<"$filter"
-                run python3 admin/test-scope units -p rind -p rind-tests "${scoped[@]:0:${#scoped[@]}-2}"
+                [[ "${scoped[0]}" != --lib ]] || run python3 admin/test-scope units -p rind -p rind-tests "${scoped[@]:0:${#scoped[@]}-2}"
             elif names rind "${packages[@]}"; then
                 run python3 admin/test-scope units "${packages[@]}" --tests
             fi
@@ -362,7 +379,15 @@ step() {
             ;;
         task:abi-check)
             clippy_wrapper
-            run sh/abi-check.sh
+            link_target
+            # Its cfg shares no build of rind with `rs`, so a directory of its
+            # own lets the two compile at once rather than wait for one lock.
+            CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target}/abi-check run sh/abi-check.sh --lib
+            ;;
+        task:abi-check-extended)
+            clippy_wrapper
+            link_target
+            CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target}/abi-check run sh/abi-check.sh
             ;;
         task:format) rustfmt_changed --check ;;
         task:rs)
@@ -423,7 +448,7 @@ step() {
                 if [[ $(uname -s) == Linux ]]; then
                     RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind -p rind-tests --features __ctgrind --lib --tests --locked
                     # The adapters as `admin/ctgrind adapters` builds them.
-                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check --workspace --exclude rind --exclude rind-tests --features rind/__ctgrind --lib --test it --locked
+                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check --workspace --exclude rind --exclude rind-tests --exclude rind-loom --features rind/__ctgrind --lib --test it --locked
                 else
                     run cargo clippy -p rind -p rind-tests --features __ctgrind --lib --tests --locked --profile test-fast -- --deny warnings
                 fi
@@ -446,9 +471,9 @@ step() {
                 run cargo test "${packages[@]}" --locked --doc --profile test-fast
             )
             # A broken or private intra-doc link renders as plain text on
-            # docs.rs. Its dependencies build in check mode, which the tests'
+            # docs.rs, whose cfg this build sets. Its dependencies build in check mode, which the tests'
             # build never shares, so clippy there would only cost.
-            RUSTC_WORKSPACE_WRAPPER='' RUSTDOCFLAGS='--deny warnings' run cargo doc "${libs[@]}" --no-deps --locked --profile test-fast
+            RUSTC_WORKSPACE_WRAPPER='' RUSTDOC="$PWD/sh/rustdoc-docsrs.sh" RUSTDOCFLAGS='--deny warnings' run cargo doc "${libs[@]}" --no-deps --locked --profile test-fast
             ;;
         check:scope)
             # Under the wrapper and warnings `rs` builds rind's tests with,
@@ -476,10 +501,12 @@ step() {
         check:msrv)
             # An adapter whose upstream needs a newer Rust declares that
             # rust-version instead, which its users need anyway, so it is
-            # checked on its own version, in the flake's msrv-<version>
-            # shell, on every run. An unpublished crate with a rust-version
-            # of its own is left out, since no user builds it on that version;
-            # a published one with none promises no Rust version, an error.
+            # checked on its own version, in a msrv-<version> shell (`.` as
+            # `_`) that flake.nix must define, on every run; without one this
+            # fails. No crate needs one today. An unpublished crate with a
+            # rust-version of its own is left out, since no user builds it on
+            # that version; a published one with none promises no Rust
+            # version, an error.
             local own args=() versions=() name version
             # Plain assignments, so a failing cargo or jq stops the module.
             own=$(cargo metadata --format-version 1 --no-deps --locked)
@@ -552,7 +579,10 @@ step() {
             # which crashes LLVM there, unless the caller picks `serial`.
             # See UPSTREAM.md, "curve25519-dalek cannot compile without SSE".
             local rustflags
-            for target in aarch64-unknown-none armv7a-none-eabi x86_64-unknown-none; do
+            # The last two have no compare-and-swap, on 32-bit Arm and RISC-V
+            # (docs/platforms.md).
+            for target in aarch64-unknown-none armv7a-none-eabi x86_64-unknown-none \
+                thumbv6m-none-eabi riscv32imc-unknown-none-elf; do
                 rustflags='--cfg getrandom_backend="custom"'
                 [[ $target != x86_64* ]] || rustflags+=' --cfg curve25519_dalek_backend="serial"'
                 RUSTFLAGS="$rustflags" \
@@ -560,6 +590,18 @@ step() {
                 RUSTFLAGS="$rustflags --deny warnings" \
                     run cargo build -p rind --lib --locked --target "$target"
             done
+            # Exercise the refusal without installing a second RISC-V target.
+            # An unrelated build failure must not count as the expected error.
+            if RUSTFLAGS='--cfg getrandom_backend="custom" -Ctarget-feature=-m' \
+                run cargo check -p rind --lib --locked --target riscv32imc-unknown-none-elf \
+                --color never 2>"$logs/no-m.log"; then
+                echo "error: rind built for 32-bit RISC-V without M" >&2
+                return 1
+            fi
+            if ! grep -qF 'error: rind needs a hardware multiply on 32-bit RISC-V' "$logs/no-m.log"; then
+                cat "$logs/no-m.log" >&2
+                return 1
+            fi
             ;;
         task:wasm-fixture | check:wasm)
             # Each published adapter.
@@ -616,22 +658,21 @@ step() {
             elif [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
                 echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-poly1305 workflow scans main" >&2
             else
+                link_target
                 run sh/subshell.sh esp32s3 -- admin/esp32s3-poly1305
             fi
             ;;
-        check:kani)
-            # The Kani shell is x86_64-only. Pull requests compile every
-            # harness; the daily workflow runs the uncached model checking.
-            if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
-                echo "kani: skipped because the Nix shell requires x86_64 Linux" >&2
-            else
-                run sh/subshell.sh kani -- sh/kani.sh --compile-only
-            fi
-            ;;
         check:structure) run admin/structure ;;
+        check:structure-source)
+            run admin/structure source
+            run python3 admin/test-scope check-files
+            ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
-        check:versions) run sh/adapter-versions.sh ;;
+        check:versions)
+            run bash sh/test-adapter-versions.sh
+            run sh/adapter-versions.sh
+            ;;
         check:semver)
             run bash sh/test-semver.sh
             # Reuse sh/ci.sh's diff base, Quest's QUEST_BASE, so a second PR
@@ -648,10 +689,11 @@ step() {
         check:license)
             run bash admin/scan-license
             run python3 admin/check-upstream-license
+            run python3 admin/check-upstream-license-test
             ;;
         fix:license) run bash admin/scan-license fix ;;
-        check:testing)
-            run python3 admin/testing
+        check:vg-traces)
+            run python3 admin/check-vg-traces
             run python3 admin/ct-binsec --check
             ;;
         check:audit)
@@ -659,47 +701,50 @@ step() {
             run python3 admin/audit-test
             ;;
         fix:audit) run python3 admin/audit fix ;;
+        check:hygiene)
+            run python3 admin/audit hygiene
+            # A run over every task has no base.
+            if [[ -n "$merge_base" ]]; then run python3 admin/check-upstream-license attribution "$merge_base"; fi
+            ;;
         check:ledger)
             run python3 admin/lean-modules
             run python3 admin/vg-bridges --imports
             run python3 admin/ledger check
-            # It compares two scans of every Lean file, which takes seconds and
-            # which only a change to the scan can fail.
-            if [[ -n "$all" ]] || grep -qE '^admin/(ledger(-test)?|lean_source\.py)$' "$changed"; then
-                run python3 admin/ledger-test
-            else
-                run python3 admin/ledger-test RenderTests TcbTests
-            fi
-            run bash admin/check-quote-test
-            run python3 admin/lean-kem-params-test
             if [[ -n "$all" ]] || grep -qE '^(rind/src/|proofs/.*\.lean$|admin/check-hand-model-quotes$|admin/check-quote\.sh$|admin/proof-quotes$)' "$changed"; then
                 run bash admin/check-hand-model-quotes
             fi
-            run bash admin/translation-cache-test
+            # Also holds the committed bindings to the Rust calls they describe.
             run python3 admin/prove-bytes-test
-            run python3 admin/vg-bytes --self-test
             # Its routine walk asserts each kernel's source lines, which
             # otherwise only proof-quotes-test and prove.yml reach.
             run python3 admin/prove-bytes list >/dev/null
-            # Each script's self-test on a change to what it reads: the first
-            # five build their fixtures from scratch, dalek-test stubs what
-            # admin/prove dalek calls, proof-quotes-test copies
-            # an x86_64 wrapper and the Lean module quoting it, and
-            # prove-fork-dependents-test reads the s2n-bignum fork.
-            if [[ -n "$all" ]] || grep -q '^admin/' "$changed"; then
-                run python3 admin/lean-modules-test
-                run python3 admin/vg-bridges-test
-                run python3 admin/lean-translations-test
-                run python3 admin/memory-budget-test
-                run python3 admin/external-kernels-test
-                run python3 admin/dalek-test
+            ;;
+        # Reads the diff's base, which `ledger`'s cached pass may not. A run
+        # over every task resolves one from Quest's configured base.
+        check:ledger-ratchet)
+            ratchet_base=$merge_base
+            if [[ -z "$ratchet_base" ]]; then
+                ratchet_base=$(quest changed --merge-base "${QUEST_BASE:-}")
             fi
-            if [[ -n "$all" ]] || grep -qE '^(admin/|proofs/|rind/src/low/x86_64/)' "$changed"; then
-                run python3 admin/proof-quotes-test
-            fi
-            if [[ -n "$all" ]] || grep -qE '^(admin/|thirdparty/s2n-bignum/)' "$changed"; then
-                run python3 admin/prove-fork-dependents-test
-            fi
+            run python3 admin/ledger ratchet "$ratchet_base"
+            ;;
+        check:ledger-test)
+            run python3 admin/ledger-test
+            run python3 admin/proof-quotes-test
+            run python3 admin/lean-translations-test
+            ;;
+        check:prove-test)
+            run bash admin/check-quote-test
+            run python3 admin/lean-kem-params-test
+            run bash admin/translation-cache-test
+            run python3 admin/vg-bytes --self-test
+            run python3 admin/lean-modules-test
+            run python3 admin/lean-verdicts-test
+            run python3 admin/vg-bridges-test
+            run python3 admin/memory-budget-test
+            run python3 admin/external-kernels-test
+            run python3 admin/dalek-test
+            run python3 admin/prove-fork-dependents-test
             ;;
         fix:ledger) run python3 admin/ledger fix ;;
         check:ct-sde) run python3 admin/ct-sde-test ;;
@@ -707,16 +752,25 @@ step() {
             run python3 admin/drop-manifest
             run python3 admin/drop-glue-test
             ;;
+        # Its message names the command that fixes it, or the instruction the proofs' model lacks.
+        check:drop-listings | check:drop-listings-full)
+            link_target
+            run sh/subshell.sh ct-vartime -- admin/prove drop-listings --check
+            ;;
+        check:drop-listings-test) run sh/subshell.sh ct-vartime -- admin/prove drop-listings --self-test ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
             run diff -u docs/compatibility.md "$logs/compat.md"
             ;;
         fix:compat) run python3 admin/x86-cpu markdown-table >docs/compatibility.md ;;
         check:bench)
-            run python3 admin/bench-report-test
-            run python3 admin/apple-bytes-test
             run python3 admin/proof-docs-test
             run python3 admin/bench-report render --check
+            ;;
+        check:bench-test)
+            run python3 admin/bench-report-test
+            run python3 admin/hol-replays-test
+            run python3 admin/apple-bytes-test
             ;;
         # Each fixture is its own workspace and resolves its own lockfile.
         # The rustls one picks its provider by feature, with none by default.
@@ -746,7 +800,9 @@ step() {
             run bash sh/test-doctest.sh
             run bash sh/test-subshell.sh
             run bash sh/test-mbx-toolchain.sh
-            run bash sh/test-alert.sh
+            run python3 sh/test_nightly.py
+            run python3 sh/test_prove_nightly.py
+            run python3 sh/test_dispatch_guard.py
             ;;
         check:nix)
             files '*.nix'
@@ -769,7 +825,7 @@ if [[ "$action" == task ]]; then
     logs=$(mktemp -d)
     trap 'rm -rf "$logs" "$changed"' EXIT
     case "$base" in
-        format | rs | rs-extended | abi-check | wasm-fixture) step task "$base" ;;
+        format | rs | rs-extended | abi-check | abi-check-extended | wasm-fixture) step task "$base" ;;
         *) step check "$base" ;;
     esac
     exit

@@ -1,33 +1,12 @@
-//! <h1 align="center">rind-str0m</h1>
-//! <img width="40%" align="right" src="https://rind.kixel.me/logo.png">
-//!
-//! This crate provides a [`CryptoProvider`] for [str0m](https://github.com/algesten/str0m), backed by [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
-//!
-//! Build str0m with `default-features = false`, since its default features compile aws-lc-rs.
-//! Then hand the provider to each connection:
-//!
-//! ```rust
-//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! use std::sync::Arc;
-//! use std::time::Instant;
-//!
-//! let provider = rind_str0m::default_provider();
-//! let rtc = str0m::Rtc::builder()
-//!     .set_crypto_provider(Arc::new(provider))
-//!     .build(Instant::now());
-//! # Ok(())
-//! # }
-//! ```
-//!
-//! Or install it for the process with [`CryptoProvider::install_process_default`].
-
+#![doc = include_str!("../README.md")]
 // Library code never panics by accident: what can fail returns an error, and
 // what cannot states why it holds. Tests may panic (clippy.toml).
 #![warn(
     clippy::allow_attributes_without_reason,
     clippy::indexing_slicing,
     clippy::panic,
-    clippy::unwrap_used
+    clippy::unwrap_used,
+    missing_docs
 )]
 #![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 use str0m::crypto::CryptoProvider;

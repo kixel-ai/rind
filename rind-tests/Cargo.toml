@@ -15,9 +15,16 @@ zeroize = ["rind/zeroize"]
 __ctgrind = ["rind/__ctgrind"]
 
 [dev-dependencies]
-ruzstd.workspace = true
 rind = { path = "../rind", default-features = false }
 crabgrind = { version = "0.4", default-features = false }
+
+# `thumbv6m` alone builds for a target without `std`: it supplies the
+# random source rind takes there.
+[target.'cfg(target_os = "none")'.dev-dependencies]
+getrandom = "0.4"
+
+[target.'cfg(not(target_os = "none"))'.dev-dependencies]
+ruzstd.workspace = true
 zeroize = { version = "1.9", default-features = false }
 hex = { version = "0.4", features = ["serde"] }
 # The textbook curve arithmetic in `rind-tests/tests/oracle/reference.rs`, the independent
@@ -35,10 +42,10 @@ serde_json = "1"
 # The differential tests' reference. Miri cannot run C, and aws-lc does not
 # build for wasm, so those builds leave it out, along with every test that
 # calls it.
-[target.'cfg(not(any(miri, target_family = "wasm")))'.dev-dependencies]
+[target.'cfg(not(any(miri, target_family = "wasm", target_os = "none")))'.dev-dependencies]
 aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
 # aws-lc's XChaCha20-Poly1305, which aws-lc-rs does not expose.
-aws-lc-sys = { version = "0.47", default-features = false }
+aws-lc-sys = { version = "0.48", default-features = false }
 # The differential tests' second oracle beside aws-lc-rs, which shares no
 # code with rind: RustCrypto's symmetric primitives.
 aes = "0.9"
@@ -66,9 +73,9 @@ rsa = { version = "0.10", features = ["pkcs1v15"] }
 # HACL*'s curves, which rind runs nowhere: the X25519 oracle on every tier,
 # Ed25519's, and P-256's on armv7 and the portable backend, where rind and
 # aws-lc-rs both run fiat-crypto's field arithmetic.
-libcrux-curve25519 = "0.0.10"
-libcrux-ed25519 = "0.0.11"
-libcrux-p256 = { version = "0.0.10", features = ["expose-hacl"] }
+libcrux-curve25519 = "0.0.11"
+libcrux-ed25519 = "0.0.12"
+libcrux-p256 = { version = "0.0.11", features = ["expose-hacl"] }
 # HPKE, which aws-lc-rs does not expose either; `hazmat` reads its private keys.
 # Its libcrux backend runs draft-ietf-hpke-pq's KEMs; `hpke-rs-crypto` names
 # the backend trait.
@@ -78,7 +85,7 @@ hpke-rs-crypto = "0.8"
 # RustCrypto's. Neither draws the randomness a test fixes, so the tests call
 # their deterministic forms; `x-wing`'s is a public function that its
 # `hazmat` feature only documents.
-libcrux-kem = { version = "0.0.10", default-features = false }
+libcrux-kem = { version = "0.0.12", default-features = false }
 x-wing = { version = "0.1.1", default-features = false }
 # SLH-DSA, which aws-lc-rs lacks: RustCrypto's, whose stable 0.1 predates the
 # digest 0.11 stack the other dependencies share, and integritychain's.
@@ -115,3 +122,10 @@ required-features = ["ml-dsa", "slh-dsa"]
 [[test]]
 name = "zeroing"
 required-features = ["ml-dsa", "slh-dsa"]
+
+# `admin/ctgrind thumbv6m` runs it; elsewhere it is empty.
+[[test]]
+name = "thumbv6m"
+path = "thumbv6m/main.rs"
+harness = false
+required-features = ["__ctgrind", "ml-dsa", "slh-dsa"]

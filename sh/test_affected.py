@@ -22,6 +22,10 @@ PROVE_ONLY = matcher([
 TASKS_ONLY = matcher([
     # The offline checks' own tests and tools.
     "admin/*-test", "admin/audit-scope", "admin/bench-report",
+    # What the maintainer compares each foundation with, which no proof reads.
+    "admin/foundation-sources.toml", "admin/foundation_sources.py",
+    # Where the ledger reads the audited foundations' pins from.
+    "admin/audit",
     # nanoda.yml's kernel, which no push runs.
     "admin/external-kernels",
     # Importers of code whose output prove.yml checks instead.
@@ -79,6 +83,55 @@ class Selection(unittest.TestCase):
             "proofs/docs/ledger.md", "admin/check-hand-model-quotes", "admin/check-quote.sh",
         ], ["docs/architecture.md", "rind-tests/tests/api.rs"])
 
+    def test_self_tests(self):
+        # A diff reaching none of what a self-test reads skips it, and one
+        # reaching what it reads beside its script does not.
+        proof, rust = "proofs/Rind/X86_64/Digest.lean", "rind/src/low/x86_64/mont_exp.rs"
+        self.check("bench", ["quest/README.md", proof], [])
+        self.check("bench-test", [
+            "quest/m3/README.md", "benchmarks/verified.toml", "proofs/Rind/X86_64/Axioms.lean",
+            "proofs/Rind/Aarch64/Generated/S2nBignum.lean", rust, ".github/workflows/bench.yml",
+        ], ["quest/README.md", proof])
+        self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
+        self.check("ledger-ratchet", ["admin/lean_foundations.py", "admin/ledger"], [proof, rust])
+        self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
+
+    def test_drop_listings(self):
+        # What decides the release drop code, or the proofs' copy of it, but not the theorems on it. A pull
+        # request leaves the rest of rind's source to the nightly run.
+        code = ["rind/src/aead.rs", "rind/src/low/posint.rs", "Cargo.lock", "flake.lock", "admin/drop-glue.rs",
+                "admin/drop-listings", "proofs/Rind/Drop/Aarch64Listing.lean", "proofs/verified-garbage/RindIsa/Drop.lean"]
+        rest = ["rind/src/high/asn1.rs", "rind/src/low/x86_64/bignum_mux.rs"]
+        neither = ["rind-tests/tests/zeroing.rs", "proofs/Rind/Drop/Aarch64Code.lean", "docs/architecture.md"]
+        self.check("drop-listings", code, rest + neither)
+        self.check("drop-listings-full", code + rest, neither)
+        self.check("drop-listings-test", ["admin/drop-listings", "flake.lock"], ["rind/src/aead.rs", "admin/prove"])
+        self.assertFalse(TASKS["drop-listings-test"]["cache"])
+
+    def test_abi_check(self):
+        # The assembly and its wrappers on a pull request, and what calls them each night.
+        callers = ["rind/src/high/rsa.rs", "rind/src/mid/chacha20.rs"]
+        self.check("abi-check", ["rind/src/low/x86_64/bignum_mux.rs", "rind/src/low/abi.rs", "Cargo.lock"], callers)
+        self.check("abi-check-extended", callers, ["docs/architecture.md"])
+
+    def test_esp32s3_poly1305(self):
+        # A toolchain or dependency bump waits for the weekly workflow.
+        self.check("esp32s3-poly1305", [
+            "rind/src/low/generic/poly1305_32.rs", "rind/src/low/generic/mul16.rs", "rind/src/low/vartime_planted.rs",
+            "rind/build.rs", "rind/Cargo.toml", "admin/esp32s3-poly1305",
+        ], ["Cargo.lock", "flake.nix", "flake.lock"])
+
+    def test_structure_source(self):
+        # Every source file the passes read, in any layer or none, and their script.
+        self.check("structure-source", [
+            "rind/src/lib.rs", "rind/src/low/x86_64/cpu.rs", "rind/src/high/hash.rs", "admin/structure",
+            "rind-tests/tests/crosschecks_rsa.rs", "admin/test-scope.toml",
+        ], ["rind-tests/Cargo.toml", "docs/architecture.md"])
+
+    def test_hygiene(self):
+        # A citation or a path in the docs may name any file, or be in one.
+        self.check("hygiene", ["UPSTREAM.md", "flake.nix", ".github/workflows/ctgrind.yml", "rind/src/lib.rs", "quest/README.md"], [])
+
     def test_local(self):
         self.check("rs", [
             "rind/src/lib.rs", "thirdparty/vectors/README.md", "clippy.toml", ".rustfmt.toml", "flake.lock",
@@ -111,12 +164,14 @@ class Agreement(unittest.TestCase):
                          "compare a new push filter with quest.toml here")
 
     def test_site(self):
-        # Only the CI shell inputs and the deploy workflow differ between the two filters.
+        # The deploy's push filter names only the prose the site quotes, and its schedule picks up the other inputs.
         lines = Path("site/inputs.txt").read_text(encoding="utf-8").splitlines()
         listed = {line for line in lines if line and not line.startswith("#")}
         self.assertEqual(set(TASKS["site"]["paths"]), listed | {
             "site/", "sh/site.sh", "flake.nix", "flake.lock", ".github/actions/nix/"})
-        self.assertEqual(set(workflow_paths("site-deploy")), listed | {
+        prose = {"README.md", "docs/migrating/guide.md"}
+        self.assertLessEqual(prose, listed)
+        self.assertEqual(set(workflow_paths("site-deploy")), prose | {
             "site/**", ".github/workflows/site-deploy.yml"})
 
     def test_nix_cache(self):
@@ -134,7 +189,7 @@ class Agreement(unittest.TestCase):
 
     def test_prove(self):
         paths = workflow_paths("prove")
-        tasks = [selector(MANIFEST, name) for name in ("bench", "ledger", "drops")]
+        tasks = [selector(MANIFEST, name) for name in ("bench", "bench-test", "ledger", "ledger-test", "prove-test", "drops")]
         files = output("git", "ls-files", "--cached", "--others", "--exclude-standard", "admin").splitlines()
         self.assertTrue(files)
         for path in files:

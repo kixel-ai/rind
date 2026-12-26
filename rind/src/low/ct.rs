@@ -46,25 +46,21 @@ cfg_if::cfg_if! {
     } else if #[cfg(test)] {
         // `admin/ct-binsec` replaces these markers with fresh secret or
         // public values, so BINSEC checks the policy valgrind does.
-        // A copy of one tells only which types reach a marker, as below.
         use super::ct_binsec::{classify, declassify};
         use core::mem::size_of_val;
 
         #[inline]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn secret_slice<T>(v: &mut [T]) {
             classify(v.as_mut_ptr().cast(), size_of_val(v));
         }
 
         #[inline]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn public_slice<T>(v: &mut [T]) {
             declassify(v.as_mut_ptr().cast(), size_of_val(v));
         }
 
         #[inline]
         #[must_use]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn into_secret<T>(mut v: T) -> T {
             classify((&raw mut v).cast(), size_of_val(&v));
             v
@@ -72,32 +68,24 @@ cfg_if::cfg_if! {
 
         #[inline]
         #[must_use]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn into_public<T>(mut v: T) -> T {
             declassify((&raw mut v).cast(), size_of_val(&v));
             v
         }
     } else {
-        // Uninstrumented: these do nothing, so a copy of one tells only
-        // which types reach a marker from outside rind's unit tests (which
-        // build the `cfg(test)` markers above), and that changes with every
-        // caller.
+        // Uninstrumented: these do nothing.
         #[inline]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn secret_slice<T>(_v: &mut [T]) {}
 
         #[inline]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn public_slice<T>(_v: &mut [T]) {}
 
         #[inline]
         #[must_use]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn into_secret<T>(v: T) -> T { v }
 
         #[inline]
         #[must_use]
-        #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn into_public<T>(v: T) -> T { v }
     }
 }
@@ -140,25 +128,12 @@ pub(crate) trait Opaque: Copy {
 }
 
 cfg_if::cfg_if! {
-    // An empty `asm!` hides a register's value at no cost, where inline
-    // assembly is stable: the value stays in the register it is tied to, so
+    // An empty `asm!` hides a register's value at no cost, where the compiler
+    // takes inline assembly (`rind_asm`, build.rs): the value stays in the register it is tied to, so
     // the compiler can neither see it nor move it anywhere a branch could
     // rebuild it. `black_box` is only a best-effort hint, and works through
     // memory.
-    if #[cfg(all(
-        not(any(miri, kani)),
-        any(
-            target_arch = "x86",
-            target_arch = "x86_64",
-            target_arch = "arm",
-            target_arch = "aarch64",
-            target_arch = "riscv32",
-            target_arch = "riscv64",
-            target_arch = "loongarch64",
-            target_arch = "s390x",
-            rind_asm_powerpc,
-        )
-    ))] {
+    if #[cfg(all(rind_asm, not(miri)))] {
         #[inline(always)]
         #[allow(
             asm_sub_register,
@@ -191,7 +166,7 @@ cfg_if::cfg_if! {
         }
     } else {
         // WebAssembly's inline assembly is unstable, as PowerPC's is before
-        // Rust 1.95 (build.rs), and neither Miri nor Kani runs any.
+        // Rust 1.95, and Miri runs none.
         #[inline(always)]
         fn opaque_u32(v: u32) -> u32 {
             core::hint::black_box(v)
@@ -232,13 +207,11 @@ impl Opaque for usize {
     }
 }
 
-// All backends use fiat-crypto for p448.
+// fiat-crypto's arithmetic, which only armv7 and the portable backend run.
+#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
 pub(crate) use wrapping::{wrapping_add, wrapping_mul, wrapping_sub};
 
-// These aliases for integer methods count every arithmetic operation
-// twice in generated field code, including billions under armv7 emulation.
-// The callers measure the field operations that actually use them.
-#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
 mod wrapping {
     /// `x + y`, wrapping. This and [`wrapping_sub`] and [`wrapping_mul`] are for
     /// arithmetic proven never to overflow, such as fiat-crypto's: a debug

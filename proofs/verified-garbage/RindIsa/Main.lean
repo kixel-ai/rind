@@ -112,15 +112,11 @@ def x86_64 : IO UInt32 := do
       | IO.eprintln s!"rind-asm: the block in {path} does not encode without relocations"; return 1
     IO.println s!"block {path}"
     printText bs
-  return 0
-
-/-- Original functions for the marked inline blocks, including the RET
-that s2n-bignum's HOL Light theorem covers. -/
-def originals : IO UInt32 := do
-  for p in Rind.X86_64.rewrites do
-    let some (bs, []) := Rind.X86_64.function p.original Rind.X86_64.plainRet
-      | IO.eprintln s!"rind-asm: {p.blockPath} original does not encode without relocations"; return 1
-    IO.println s!"{p.blockPath} {String.join (bs.map (hex 2))}"
+  for (path, offset, prog) in Rind.X86_64.provenParts do
+    let some (bs, []) := Rind.X86_64.layout prog offset
+      | IO.eprintln s!"rind-asm: the part at {path}+{offset} does not encode without relocations"; return 1
+    IO.println s!"part {path} {offset} {bs.length}"
+    printText bs
   return 0
 
 open Rind.Rust in
@@ -160,5 +156,4 @@ def main : List String → IO UInt32
       for (lo, hi, es) in e.paths do
         IO.println (s!" {lo}-{hi} " ++ " ".intercalate (es.map Rind.Drop.Effect.str))
     return 0
-  | ["originals"] => originals
-  | _ => do IO.eprintln "usage: rind-asm aarch64 | x86_64 | rust | drops <arch> | originals"; return 2
+  | _ => do IO.eprintln "usage: rind-asm aarch64 | x86_64 | rust | drops <arch>"; return 2

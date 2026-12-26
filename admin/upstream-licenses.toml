@@ -9,17 +9,43 @@ imported = [
   "rind/src/low/generic/fiat/*.rs",
   "rind/src/low/*/boringssl/*",
   "rind/src/low/*/openssl/*",
-  "rind/src/low/*/hacl/*.s",
   "rind/src/low/*/mlkem_native/*",
   "rind/src/low/*/vg/*.rs",
   "rind/src/low/x86_64/avx_ifma/vg_*.rs",
-  "rind/src/low/*/chacha20poly1305/*.s",
-  "rind/src/low/aarch64/aes_gcm/*.s",
-  "rind/src/low/x86_64/aes_gcm_vaes/*.s",
+  "rind/src/low/**/*.s",
   "proofs/verified-garbage/ArmPilot/Generated/*",
   "proofs/verified-garbage/VgOwned/**/*.lean",
-  "proofs/verified-garbage/VerifiedGarbage/Artifacts/**/*.lean",
 ]
+
+# How files name the upstreams under narrower terms than rind's own, as patterns.
+# s2n-bignum is under rind's.
+narrower = [
+  "HACL\\*", "hacl-star", "SymCrypt", "cryptol-specs", "Crypto_Standards", "mirror-afp-devel",
+  "Archive of Formal Proofs", "fiat-crypto", "FStar", "karamel", "aws-lc", "AWS-LC", "[Bb]oring(SSL|ssl)",
+  "[Oo]pen(SSL|ssl)", "libsodium", "mlkem-native", "mldsa-native", "secp256k1", "libcrux", "[Rr]attle",
+  "verified-garbage", "dalek", "Vale",
+]
+
+# Unlisted files that name one as a listed copy would, with the reason.
+[cites]
+"proofs/Rind/Aarch64/ChaCha20Poly1305.lean" = "proves dispatch to the NEON routines copied from aws-lc"
+"proofs/Rind/Argon2/HaclBlakeSpec.lean" = "proves equivalence to Rind.Argon2.HaclBlake2"
+"proofs/Rind/CryptolAesEq.lean" = "proves equivalence to the AES in Rind.CryptolAesKw"
+"proofs/Rind/CryptolAesKwEq.lean" = "proves equivalence to key wrap in Rind.CryptolAesKw"
+"proofs/Rind/Exec/Fips256.lean" = "accepted by the maintainer: follows cryptol-specs' SHA.cry, which had no clear license at that commit"
+"proofs/Rind/Exec/Sha2.lean" = "accepted by the maintainer: links the same SHA.cry, but compresses in FIPS 180-4's order"
+"proofs/Rind/HaclAesEq.lean" = "proves equivalence to Rind.HaclAes"
+"proofs/Rind/Sha2.lean" = "accepted by the maintainer: links the same SHA.cry, but compresses in FIPS 180-4's order"
+"proofs/Rind/Sha3.lean" = "proves equivalence to Rind.SymCrypt.Sha3"
+"proofs/Rind/X86_64/MlDsaPortable.lean" = "proves the port in rind/src/low/generic/mldsa_poly.rs"
+"proofs/Rind/X86_64/MontNohwHead.lean" = "a proof about the instructions RindIsa/X86_64/MontNohw.lean holds, which is listed"
+"proofs/Rind/X86_64/NistAfp.lean" = "proves equivalence to Rind.AfpSec1"
+"proofs/Rind/X86_64/P256Base.lean" = "proves the Rust port of ecp_nistz256_point_mul_base"
+"proofs/Rind/X86_64/P256Hacl.lean" = "proves equivalence to Rind.HaclP256"
+"proofs/Rind/X86_64/HpkeHacl.lean" = "proves equivalence to Rind.HaclHpke"
+"proofs/Rind/X86_64/PolyHashAdProof.lean" = "proves the instructions in RindIsa/X86_64/PolyHashAd.lean"
+"proofs/Rind/X86_64/Sqr8xMontProof.lean" = "proves the instructions in RindIsa/X86_64/Sqr8xMont.lean"
+"rind/src/low/x86_64/ghash.rs" = "a Graviola file whose references include BoringSSL's AES-GCM"
 
 [[source]]
 license = "BSD-3-Clause-Clear"
@@ -38,6 +64,17 @@ files = [
 # Match proofs/hol-light/objects.txt to the source that provides its symbol.
 # The ML-DSA files also copy s2n-bignum's proof source. Both that source
 # and the assembly offer Apache-2.0 and ISC.
+
+[[source]]
+# proofs/Rind/AfpSec1.lean transliterates parts of the Archive of Formal Proofs'
+# Crypto_Standards and Elliptic_Curves_Group_Law.
+license = "BSD-3-Clause"
+copyright = [
+  "Copyright (c) 2004, Gerwin Klein, Tobias Nipkow, Lawrence C. Paulson",
+  "Copyright (c) 2004, contributing authors",
+  "(here A Whitley and Stefan Berghofer)",
+]
+files = ["proofs/Rind/AfpSec1.lean"]
 
 [[source]]
 # arm/aws_lc/vpaes-armv7.s.
@@ -129,6 +166,7 @@ copyright = ["Copyright 2009-2016 The OpenSSL Project Authors. All Rights Reserv
 files = [
   "proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml",
   "proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml",
+  "proofs/verified-garbage/RindIsa/X86_64/AesHwCbc.lean",
 ]
 
 [[source]]
@@ -195,8 +233,10 @@ copyright = [
 # proofs/Rind/X86_64/ValeAesGcm.lean quotes Vale's AES-GCM procedures,
 # proofs/Rind/HaclAes.lean translates HACL*'s AES and CTR specs,
 # proofs/Rind/Argon2/HaclBlake2.lean transliterates specs/Spec.Blake2.fst, and
-# proofs/Rind/HaclEd25519.lean transliterates specs/Spec.Ed25519.fst, and proofs/Rind/HaclHpke.lean transliterates specs/Spec.Agile.HPKE.fst and .fsti.
-files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean"]
+# proofs/Rind/HaclEd25519.lean transliterates specs/Spec.Ed25519.fst, and proofs/Rind/HaclHpke.lean transliterates specs/Spec.Agile.HPKE.fst and .fsti, and part of specs/Spec.Agile.DH.fst.
+# proofs/Rind/HaclCurve25519.lean transliterates specs/Spec.Curve25519.fst.
+# proofs/Rind/HaclP256.lean transliterates specs/Spec.P256.fst and part of specs/Spec.P256.PointOps.fst.
+files = ["proofs/Rind/Vale.lean", "proofs/Rind/Exec/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean", "proofs/Rind/HaclCurve25519.lean", "proofs/Rind/HaclP256.lean"]
 
 [[source]]
 # cryptol-specs' Block/AES.cry, AESKeyWrap.cry and AESKeyWrapPadded.cry, which
@@ -212,6 +252,40 @@ files = ["proofs/Rind/CryptolAesKw.lean"]
 license = "Apache-2.0"
 copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."]
 files = ["proofs/Rind/X86_64/AwsLc.lean", "proofs/Rind/Aarch64/AwsLc.lean"]
+
+[[source]]
+# HACL*'s specs/Spec.Hash.MD.fst, Spec.Hash.Definitions.fst, Spec.Agile.Hash.fst,
+# Spec.SHA1.fst, Spec.SHA2.fst, Spec.SHA2.Constants.fst and Spec.MD5.fst, and
+# its Spec.Chacha20.fst, Spec.Poly1305.fst and Spec.Chacha20Poly1305.fst.
+license = "Apache-2.0"
+copyright = [
+  "Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation",
+  "Copyright (c) 2022-2023 HACL* Contributors",
+]
+files = ["proofs/Rind/HaclHashSpec.lean", "proofs/Rind/HaclRfc8439.lean"]
+
+[[source]]
+# HACL*'s specs/Spec.Agile.HMAC.fst and .fsti, specs/Spec.Agile.HKDF.fst,
+# lib/Lib.Sequence.fst and lib/Lib.LoopCombinators.fst, and karamel's
+# krmllib/Spec.Loops.fst, whose LICENSE-APACHE gives the last line.
+license = "Apache-2.0"
+copyright = [
+  "Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation",
+  "Copyright (c) 2022-2023 HACL* Contributors",
+  "Copyright 2015-2016 Jonathan Protzenko and Microsoft Research",
+]
+files = ["proofs/Rind/HaclHmacHkdf.lean"]
+
+[[source]]
+# HACL*'s specs/Spec.RSAPSS.fst and specs/Spec.Hash.Definitions.fst with the
+# lib/ parts they use, and F*'s ulib/FStar.Seq.Base.fst, which gives the last line.
+license = "Apache-2.0"
+copyright = [
+  "Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation",
+  "Copyright (c) 2022-2023 HACL* Contributors",
+  "Copyright 2008-2014 Nikhil Swamy and Microsoft Research",
+]
+files = ["proofs/Rind/Hacl/RsaPss.lean"]
 
 [[source]]
 # Rattle's definitions, assembled by admin/import-proof-quotes, and the
@@ -448,8 +522,6 @@ files = ["rind/src/low/arm/poly1305_arm.rs"]
 license = "ISC"
 copyright = ["Copyright (c) 2019, Google Inc."]
 files = [
-  "proofs/Rind/X86_64/AesNohwCbcModel.lean",
-  "proofs/Rind/X86_64/AesNohwModel.lean",
   "rind/src/low/generic/aes_nohw.rs",
   "rind/src/low/generic/ghash_nohw.rs",
 ]
@@ -565,7 +637,6 @@ license = "Apache-2.0 OR BSD-3-Clause"
 copyright = ["Copyright (c) Individual contributors."]
 files = [
   "proofs/verified-garbage/VgOwned/**/*.lean",
-  "proofs/verified-garbage/VerifiedGarbage/Artifacts/**/*.lean",
   "rind/src/low/*/vg/*.rs",
   "rind/src/low/x86_64/avx_ifma/vg_*.rs",
 ]
@@ -793,6 +864,7 @@ files = [
 license = "Apache-2.0"
 copyright = ["Copyright 2006-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "proofs/verified-garbage/RindIsa/X86_64/Sha1.lean",
   "rind/src/low/x86_64/aws_lc/sha1-x86_64.K_XX_XX.rs",
   "rind/src/low/x86_64/aws_lc/sha1_block_data_order_avx.*.s",
   "rind/src/low/x86_64/aws_lc/sha1_block_data_order_avx2.*.s",
@@ -837,7 +909,6 @@ files = [
   "proofs/verified-garbage/RindIsa/X86_64/MixAdd.lean",
   "proofs/verified-garbage/RindIsa/X86_64/MixAddP256.lean",
   "proofs/verified-garbage/RindIsa/X86_64/MixAddP384.lean",
-  "proofs/verified-garbage/RindIsa/X86_64/MulP521.lean",
 ]
 
 [[source]]
@@ -845,11 +916,3 @@ files = [
 license = "MIT OR Apache-2.0 OR BSD-1-Clause"
 copyright = []
 files = ["rind/src/low/generic/fiat/*.rs"]
-
-[[source]]
-license = "Apache-2.0"
-copyright = [
-  "Copyright 2017-2024 The OpenSSL Project Authors. All Rights Reserved.",
-  "Copyright 2014 Cryptography Research, Inc.",
-]
-files = ["rind/src/low/p448/openssl.rs"]

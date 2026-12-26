@@ -48,7 +48,7 @@ reason = "Unwrapping a short key takes a fixed 30 to 55 ns more than aws-lc-rs o
 [[gap]]
 operations = ["mlkem768-keygen"]
 on = ["mini"]
-quest = "/quest/m5/speed/mlkem768-keygen-lazy-decode.md"
+reason = "Closed in [kixel-ai/rind#1968](https://github.com/kixel-ai/rind/pull/1968) (7.5% faster on Apple silicon, within 10% of verified-garbage). Delete this entry once the next mini refresh lands."
 
 [[gap]]
 operations = ["aes*-gcm*/16KB"]
@@ -108,11 +108,6 @@ reason = "The lead varied between two quiet collections of the same build. At 13
 operations = ["quic-header-protection/aes128"]
 on = ["desktop E-cores"]
 reason = "The AES-128 mask took 4.73 and 4.74 ns against aws-lc-rs's 4.28 ns in two runs, up from 4.72 against 4.32 ns. The difference on the E-cores is under half a nanosecond and the same code takes 2.05 against 3.82 ns on the P-cores. Keep one path for threads that can move between cores."
-
-[[gap]]
-operations = ["x448-ecdh"]
-on = ["desktop E-cores", "mini"]
-reason = "These measurements use the ladder for public keys. With the [portable Ed448 comb](https://github.com/kixel-ai/rind/blob/main/benchmarks/x448.md), the exchange took 228 µs against OpenSSL’s 332 µs on Arrow Lake E-cores and 79 µs against 86 µs on M5 Pro. Retire this entry at the next refresh."
 
 [[gap]]
 operations = ["sha256/64B"]
