@@ -116,7 +116,7 @@ impl Curve {
 /// The value of `integer`, an `INTEGER`'s contents that are not negative or
 /// padded with a zero byte, as BoringSSL's `CBS_is_unsigned_asn1_integer`
 /// checks, without its leading zeros.
-fn unsigned(integer: &[u8]) -> Option<&[u8]> {
+pub(crate) fn unsigned(integer: &[u8]) -> Option<&[u8]> {
     match integer {
         [] | [0x80..=0xff, ..] | [0, 0..=0x7f, ..] => None,
         _ => Some(significant(integer)),
@@ -134,7 +134,7 @@ fn significant(mut bytes: &[u8]) -> &[u8] {
 /// One DER element tagged `tag`, read as BoringSSL's `CBS_get_asn1` reads it:
 /// its contents and the bytes after it. A length takes at most four bytes,
 /// and is in the fewest.
-fn der(tag: u8, input: &[u8]) -> Option<(&[u8], &[u8])> {
+pub(crate) fn der(tag: u8, input: &[u8]) -> Option<(&[u8], &[u8])> {
     let (&first, rest) = input.split_first()?;
     let (&length, rest) = rest.split_first()?;
     if first != tag {

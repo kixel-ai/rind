@@ -385,8 +385,7 @@ fn ticket(plain: &[u8], edit: &Edit) {
     let opened = ticketer.decrypt(&ticket);
     match edited {
         true => assert_eq!(opened, None, "an edited ticket opened"),
-        // The ticketer refuses an empty ticket it sealed, as rustls never seals one.
-        false => assert_eq!(opened.as_deref(), (!plain.is_empty()).then_some(plain)),
+        false => assert_eq!(opened.as_deref(), Some(plain)),
     }
 }
 
