@@ -882,7 +882,6 @@ files = [
   "proofs/verified-garbage/RindIsa/X86_64/MixAdd.lean",
   "proofs/verified-garbage/RindIsa/X86_64/MixAddP256.lean",
   "proofs/verified-garbage/RindIsa/X86_64/MixAddP384.lean",
-  "proofs/verified-garbage/RindIsa/X86_64/MulP521.lean",
 ]
 
 [[source]]

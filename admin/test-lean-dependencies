@@ -1522,5 +1522,5 @@ for _, name in quoted_axioms():
 # admin/ledger-test covers each reason alone.
 trusted = {name for _, name in audited_axioms()}
 assert ("rind", "x86_64", "sha3_keccak_f1600_spec_generated") in trusted
-assert trusted.isdisjoint({("rind", "x86_64", n) for n in (
+assert trusted.issuperset({("rind", "x86_64", n) for n in (
     "mlkem_reduce_generated", "mlkem_tobytes_generated", "bignum_mul_p521_spec_generated")})

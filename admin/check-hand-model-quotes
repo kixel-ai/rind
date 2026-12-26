@@ -212,7 +212,6 @@ check_quote Armv7/Rsa/FunsExternal items rind/src/low/arm/mont.rs 'unsafe fn mul
 check_quote X86_64/Rsa/FunsExternal items rind/src/low/x86_64/rsaz.rs 'fn storage_crosses_page('
 rsa_assembly_external_items() {
     items rind/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x(' 'fn nohw('
-    items rind/src/low/posint.rs '    pub(crate) fn mod_inverse('
 }
 check_quote X86_64/Rsa/AssemblyExternal rsa_assembly_external_items
 check_quote X86_64/MlKem/AssemblyExternal items rind/src/low/mod.rs \

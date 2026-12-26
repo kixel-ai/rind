@@ -12,9 +12,7 @@ The translated search draws candidates, tests them, and retries until two
 primes are far enough apart and give a private exponent. Nothing bounds its
 retries, so each theorem is about a key it returns: `Yields` allows it to
 diverge. The primality test is opaque, and no theorem assumes anything of it:
-a returned key passes the checks whichever candidates it accepts. The
-coefficient words from `mod_inverse` are arbitrary too, as
-`Rsa/AssemblyExternal` models.
+a returned key passes the checks whichever candidates it accepts.
 
 The API wrappers are quoted in `RsaDispatch` and `RsaOaepLoad`.
 -/
