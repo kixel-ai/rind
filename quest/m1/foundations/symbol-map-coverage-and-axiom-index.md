@@ -29,7 +29,7 @@ Implementation scope:
      - Object-byte check (`prove-bytes` Linux ELF / `apple-bytes` macOS Mach-O / unverified Windows PE),
      - Release-ELF drop-zeroing coverage (`admin/prove zeroing`).
 3. **Annotated axiom provenance index (`admin/ledger axioms` + site view + `.md` twin):**
-   - Project `proofs/allowed-axioms.jsonl`, `admin/lean_foundations.py`, and the compiled Lean dependency manifest (`benchmarks/lean-proofs/` or sharded `benchmarks/lean-proofs/`) into one cross-linked table listing every non-standard axiom's Lean declaration, foundation category (`audited upstream`, `signed human-reviewed`, `awaiting review`, `unaudited`), pin/review status, and exact dependent benchmark operations.
+   - Project `proofs/allowed-axioms.jsonl`, `admin/lean_foundations.py`, and the compiled Lean dependency manifest (`benchmarks/lean-proofs/`) into one cross-linked table listing every non-standard axiom's Lean declaration, foundation category (`audited upstream`, `signed human-reviewed`, `awaiting review`, `unaudited`), pin/review status, and exact dependent benchmark operations.
    - Surface via `admin/ledger axioms [--json|--md]` and a filterable view on `rind.kixel.me` (under `/rigor` or a dedicated `/axioms` route with its `.md` twin).
 4. **Site marketing-rule compliance and zero committed generated Markdown:**
    - Keep zero generated Markdown reports committed in git; all site pages build dynamically from structured JSON exports at site-build time.

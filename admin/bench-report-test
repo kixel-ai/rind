@@ -1196,7 +1196,7 @@ class Verified(unittest.TestCase):
                     save_summary(summary, summary_files(inputs, reasons | {"rind.bad": bad}))
                     for check_inputs in [True, False]:
                         with self.subTest(bad=bad, check_inputs=check_inputs), self.assertRaisesRegex(ValueError, "invalid Lean evidence"):
-                            read_summary(set(reasons), check_inputs=check_inputs)
+                            read_summary(reasons.keys() | {"rind.bad"}, check_inputs=check_inputs)
 
     def test_accepts_a_valid_entry(self):
         self.assertEqual(len(self.load(self.entry(cpu='["adx", "!vaes"]'))), 1)
