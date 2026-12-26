@@ -786,9 +786,9 @@ class SignatureTests(unittest.TestCase):
             check()
         # An edit to what is signed, or to what that rests on, voids it before
         # the next replay, ✓ or not.
-        signed = self.SHIM._replace(declaration="core.option.Option.and_then")
+        signed = self.SHIM._replace(declaration="core.option.Option.unwrap_or_else")
         core = (ROOT / "proofs/Rind/Core.lean").read_text()
-        under = "Rind.Core:core.option.Option.ok_or_else"
+        under = "Rind.Core:core.result.Result.map"
         texts = {key: core[core.index(f"def {key.partition(':')[2]} "):].partition("\n\n")[0] for key in (signed.key, under)}
         for edited_key in (None, signed.key, under):
             records = {key: self.RECORD | {"source": text + " id" * (key == edited_key)} for key, text in texts.items()}
@@ -1024,10 +1024,10 @@ make! {
     def test_checks_each_source(self):
         check = LEDGER["check_foundation_sources"]
         check()
-        shim, rust = "Rind.Core:core.option.Option.and_then", "rind/src/low/ct.rs::is_zero"
+        shim, rust = "Rind.Core:core.option.Option.unwrap_or_else", "rind/src/low/ct.rs::is_zero"
         for key, category, sources, why in [
             ("Rind.Core:core.option.Option.and_also", "core-or-shim", [rust], "is declared nowhere"),
-            ("Rind.Gone:core.option.Option.and_then", "core-or-shim", [rust], "is declared nowhere"),
+            ("Rind.Gone:core.option.Option.unwrap_or_else", "core-or-shim", [rust], "is declared nowhere"),
             ("Rind.Aarch64.Generated.S2nBignum:rind.aarch64.gone_spec_generated", "generated-hol-axiom", [rust], "is declared nowhere"),
             ("Rind.Aarch64.Md5:rind.aarch64.RunsMd5", "routine-contract", [rust], "should leave its target open, as Rind.*.Md5:rind.*.RunsMd5"),
             (shim, "shim", [rust], "unknown category 'shim'"),

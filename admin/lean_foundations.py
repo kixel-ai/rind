@@ -895,6 +895,8 @@ COPY_RENAMES = (
     (r"Rind\.Armv7\.Nist\.P521\..+", r"^rind\.armv7\.nist\.", "rind.armv7.nist.P521."),
     (r"Rind\.Armv7\.(Nist\.P384\..+|P384Scalar)", "256", "384"),
     (r"Rind\.Armv7\.P521Scalar", "256", "521"),
+    # ChaCha20's APIs over the translation that leaves AES opaque.
+    (r"Rind\.(X86_64|Aarch64)\.ChaChaApi\..+", r"^rind\.(\w+)\.(?:symmetric\.)?(?!chachaapi\.)", r"rind.\1.chachaapi."),
 )
 
 # The listed definitions a copy leaves out with the section that holds them, by

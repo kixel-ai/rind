@@ -12,7 +12,7 @@ Rind Aes Bytes ChaChaCursor Core Ed25519 FunsExternal GcmSpec GcmStreamProof Gf1
 Rind HolSha1 HolX25519 Lanes MlKemPacking MlKemSample Nist NistGroup P256Group P256Multiples P384Group P384Multiples
 Rind P521Group Rsa RsaCrt S2nGcm S2nGcmAe S2nMlDsa S2nMlKem Sha2 Sha2Rounds Sha3 Spec Vale XWing
 Rind.Aarch64 AeadDispatch AeadVec AesGcmAead AesGcmApi AesGcmBytes AesGcmLong AesKey AesQuicDispatch Argon2 AwsLc
-Rind.Aarch64 Blockwise ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core ChaChaSealer CipherBytes CipherConstants
+Rind.Aarch64 Blockwise ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core CipherBytes CipherConstants
 Rind.Aarch64 DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Funs
 Rind.Aarch64 FunsExternal GcmSealer GhashPmull Hkdf Hmac HmacApi HmacDispatch Hpke HpkeConstructors HpkeSetup
 Rind.Aarch64 KeccakDispatch KeyLoad Md5 MlDsaApi MlDsaKeyPair MlDsaKeygen MlDsaRoutines MlDsaSignApi MlDsaSignFips
@@ -25,6 +25,8 @@ Rind.Aarch64 Sha512Context ShaBlocks SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types T
 Rind.Aarch64 X25519Agreement XWing XWingApi
 Rind.Aarch64.Aes Funs FunsExternal Types
 Rind.Aarch64.ChaCha20 Funs FunsExternal Types TypesExternal
+Rind.Aarch64.ChaChaApi AeadDispatch ChaCha20Poly1305Api ChaChaSealerApi Funs FunsExternal QuicDispatch Types
+Rind.Aarch64.ChaChaApi TypesExternal
 Rind.Aarch64.Curve25519 Funs Types
 Rind.Aarch64.Curves Funs FunsExternal Types
 Rind.Aarch64.Kdf Funs FunsExternal Types TypesExternal
@@ -82,7 +84,7 @@ Rind.SymCrypt Defs MlKem NatBit Round Sha3 Xof
 Rind.X86_64 AeadDispatch AeadVec AesGcm AesGcmAead AesGcmApi AesGcmClmul AesGcmComposed AesGcmGlue AesGcmVaes AesKey
 Rind.X86_64 AesModesCpu AesModesSpec AesNohwKey
 Rind.X86_64 AesQuicDispatch Argon2 AwsLc Blockwise ChaCha20 ChaCha20Cipher ChaCha20Poly1305Api
-Rind.X86_64 ChaCha20Poly1305Core ChaCha20Poly1305Separate ChaChaSealer CipherBytes CipherConstants DerLink
+Rind.X86_64 ChaCha20Poly1305Core ChaCha20Poly1305Separate CipherBytes CipherConstants DerLink
 Rind.X86_64 DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Ed25519Ifma Funs
 Rind.X86_64 FunsExternal GcmSealer GhashClmul Hkdf Hmac HmacApi
 Rind.X86_64 HmacDispatch Hpke HpkeConstructors HpkeSetup KeccakDispatch KeyLoad LinuxBuild Md5 MlDsaApi MlDsaKeyPair
@@ -98,6 +100,8 @@ Rind.X86_64 X25519Agreement XWing XWingApi
 Rind.X86_64.Aes Funs FunsExternal Types TypesExternal
 Rind.X86_64.AesOps Funs FunsExternal KeyBits Types TypesExternal
 Rind.X86_64.ChaCha20 Funs FunsExternal Types TypesExternal
+Rind.X86_64.ChaChaApi AeadDispatch ChaCha20Poly1305Api ChaChaSealerApi Funs FunsExternal QuicDispatch Types
+Rind.X86_64.ChaChaApi TypesExternal
 Rind.X86_64.Curve25519 Funs Types
 Rind.X86_64.Curves Funs FunsExternal Types
 Rind.X86_64.Kdf Funs FunsExternal Types TypesExternal

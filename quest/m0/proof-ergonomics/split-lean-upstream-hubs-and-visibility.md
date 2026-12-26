@@ -8,7 +8,7 @@ Break the four highest-blast-radius upstream Lean hub barrels before `m1` founda
 3. Split monolithic `proofs/Rind/<Arch>/FunsExternal.lean` into a minimal shared runtime core (`zeroise`, CPUID, `ct_equal`) plus per-family `<Family>/FunsExternal.lean`, and split `proofs/Rind/Core.lean` into stable `Core/Basic.lean` (primitives, slices, `Option`, `Result`) plus opt-in domain modules (`Core/{Iter,Num,Alloc,Fmt,Random}.lean`).
 4. Add an `admin/lean-modules` visibility lint prohibiting `@[expose] public section` and `public import` on newly added leaf proof modules (with a shrink-only allowlist for existing files, migrating the split hubs and non-definition leaves off `public import`).
 
-Non-goals: weakening theorem statements, changing Aeneas output semantics, duplicating [trim-core-hand-models](/quest/m1/foundations/trim-core-hand-models.md)'s deletion of unused `Core` models, or duplicating [decouple-clean-theorems](/quest/m1/foundations/decouple-clean-theorems.md)'s theorem-level taint decoupling.
+Non-goals: weakening theorem statements, changing Aeneas output semantics, duplicating [trim-core-hand-models](/quest/m1/foundations/trim-core-hand-models.md)'s deletion of unused `Core` models, or duplicating [PR #2823](https://github.com/kixel-ai/rind/pull/2823)'s theorem-level taint decoupling.
 
 ## Plan
 
@@ -45,6 +45,5 @@ Implementation guidance:
 
 ## Related
 
-- [Trim unused and avoidable stdlib hand-models from Rind/Core.lean](/quest/m1/foundations/trim-core-hand-models.md) - trims `Core.lean` models before/alongside splitting `Core/` (check open PR [kixel-ai/rind#2832](https://github.com/kixel-ai/rind/pull/2832) before touching `proofs/Rind/Core.lean`)
+- [Trim avoidable stdlib hand-models from Rind/Core.lean](/quest/m1/foundations/trim-core-hand-models.md) - trims `Core.lean` models before/alongside splitting `Core/`
 - [Maintainer reviews and hash-pins the foundations of today's live checkmarks](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - benefits from landing these module splits before signatures are pinned
-- [Decouple cross-tier and cross-algorithm theorem tainting](/quest/m1/foundations/decouple-clean-theorems.md) - complementary theorem-level decoupling
