@@ -201,15 +201,15 @@ establishes, and what it does not:
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
   replayed on every tier and against the portable backend.
   [OSS-Fuzz](https://github.com/google/oss-fuzz/pull/16607) is not running yet.
-- **ctgrind** (`admin/ctgrind`, weekly, in release builds, and in debug builds on
-  armv7 and the portable backend) runs the unit tests under valgrind, failing on
+- **ctgrind** (`admin/ctgrind`, weekly, in release builds) runs the unit tests under valgrind, failing on
   a branch or address that depends on a marked secret. It sees only the paths
   the tests take, with the secrets they mark; it cannot run AVX-512, VAES, the
   SHA extensions, or ARM's crypto extension and SHA3; and it sees no
   variable-time instruction.
 - **`admin/ct-sde` and `admin/ct-qemu`** compare execution traces of the
-  code valgrind cannot run under two secrets, so they see only a difference
-  between those two.
+  code valgrind cannot run, and of the portable backend on i686, under two
+  secrets, so they see only a difference between those two, in the calls their
+  tests mark.
 - **`admin/ct-binsec`** has BINSEC check each `ct_binsec_...` region for
   every value of its secrets at once, on x86_64, aarch64, and the portable
   backend. Its public inputs are fixed, it cannot decode AES-NI, VAES,

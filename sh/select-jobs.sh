@@ -7,13 +7,12 @@
 #
 # Each ENTRY is a job ID, which runs the job whole, or `job:value,...`, which
 # runs only the rows of its matrix that take each named value on that value's
-# axis, as `armv7:no-neon,debug` runs armv7's one debug no-NEON row. A job
-# whose `exclude` falls back to rows of its own, as ctgrind's `portable` does,
-# skips those when named whole, as the schedule does, and runs them only when
-# its entry names their values. Entries are separated by single spaces, which
-# the concurrency group reads them by, and come in any order, as do a job's
-# values. Naming one twice, or anything else, such as a typo, fails, so a
-# dispatch never quietly runs nothing.
+# axis, as `armv7:no-neon` runs armv7's one no-NEON row. A job whose `exclude`
+# falls back to rows of its own skips those when named whole, as the schedule
+# does, and runs them only when its entry names their values. Entries are
+# separated by single spaces, which the concurrency group reads them by, and
+# come in any order, as do a job's values. Naming one twice, or anything else,
+# such as a typo, fails, so a dispatch never quietly runs nothing.
 #
 # It prints, for $GITHUB_OUTPUT, `jobs=`, a JSON array of the named job IDs,
 # and `exclude=`, a JSON object of each filtered job's matrix exclusions. A

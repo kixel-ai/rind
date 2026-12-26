@@ -19,8 +19,9 @@ slow-timeout = { period = "60s", terminate-after = 15 }
 filter = 'test(/rsa8192_/) | test(=rsa::key_generation_8192)'
 slow-timeout = { period = "120s", terminate-after = 60 }
 
-# qemu-user and wasmtime: sh/armv7.sh, sh/qemu.sh, and sh/wasm.sh. The slowest measured besides RSA-8192: qemu's
-# riscv64 SLH-DSA ACVP signing, 358 s.
+# qemu-user and wasmtime: sh/armv7.sh, sh/qemu.sh, and sh/wasm.sh. The slowest
+# measured besides RSA-8192: SLH-DSA ACVP signing on riscv64, which rind no
+# longer emulates, 358 s.
 [profile.emulated]
 slow-timeout = { period = "120s", terminate-after = 10 }
 
@@ -33,8 +34,8 @@ slow-timeout = { period = "120s", terminate-after = 10 }
 default-filter = 'kind(lib) | (package(=rind-tests) & test(/^unit::/)) | test(/^ctgrind::/) | binary(=thumbv6m)'
 slow-timeout = { period = "300s", terminate-after = 10 }
 
-# valgrind under qemu-user: the `ctgrind-<shell>` dev shells and ctgrind.yml's
-# `portable-targets` job. Some vector suites (Wycheproof's P-384 and P-521
+# valgrind under qemu-user, which `flake.nix`'s `ctgrind-shell` picks for a
+# target the host cannot run. Some vector suites (Wycheproof's P-384 and P-521
 # agreement, CCTV's accumulated ML-KEM) can run past 40 minutes on a loaded
 # host. Each worker runs a separate emulated memcheck, so limit concurrency on
 # shared hosts. Override with --test-threads or NEXTEST_TEST_THREADS.

@@ -129,9 +129,9 @@
             };
           };
 
-          # A shell that builds `target`, a target with no rind assembly, and
-          # runs its tests under qemu-user, as `just qemu` does, or natively
-          # where the host can, as an aarch64 host runs the aarch64 shell's.
+          # A shell that builds `target` and runs its tests under qemu-user, as
+          # `just qemu` does, or natively where the host can, as an aarch64 host
+          # runs the aarch64 shell's.
           # `cross` is the nixpkgs cross set whose C toolchain the tests'
           # aws-lc-rs dev-dependency builds with; rind itself needs none.
           qemu-shell = args: mkDevShell (qemu-shell-attrs args);
@@ -171,32 +171,14 @@
               };
             };
 
-          # Toolchains shared by the portable tests and ctgrind.
-          portable = {
-            s390x = {
-              target = "s390x-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.s390x;
-            };
-            i686 = {
-              target = "i686-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.gnu32;
-            };
-            riscv64 = {
-              target = "riscv64gc-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.riscv64;
-            };
-          };
-
           # `qemu-shell`'s, with the valgrind `admin/ctgrind` runs the
           # target's tests under: the target's own, run through qemu-user
           # when the host cannot run it, which valgrind's JIT survives.
           # nixpkgs caches no valgrind for these targets, and its own pulls
           # in gdb and perl built for the target, so this one leaves them,
-          # and its self-tests, out. s390x's needs z196 instructions, which
-          # the cross compiler's default CPU lacks (see UPSTREAM.md, "nixpkgs'
-          # valgrind cannot be cross-built for s390x"). Valgrind's header is
-          # the same on every architecture, so crabgrind takes the host's
-          # rather than its own stub, whose requests do nothing.
+          # and its self-tests, out. Valgrind's header is the same on every
+          # architecture, so crabgrind takes the host's rather than its own
+          # stub, whose requests do nothing.
           ctgrind-shell =
             {
               target,
@@ -248,9 +230,6 @@
                        return call;'
                   '';
                 }
-                // pkgs.lib.optionalAttrs cross.stdenv.hostPlatform.isS390x {
-                  env.NIX_CFLAGS_COMPILE = "-march=z196";
-                }
               );
               # qemu-user cannot follow the launcher's exec of the tool, so
               # this runs memcheck's tool directly, telling it the launcher
@@ -287,8 +266,8 @@
               }
             );
 
-          # The tracer `admin/ct-qemu` loads into qemu-arm, qemu-aarch64, or
-          # qemu-loongarch64, built against the plugin API of the qemu-user its shells run.
+          # The tracer `admin/ct-qemu` loads into qemu-user, built against the
+          # plugin API of the qemu-user its shells run.
           ct-qemu-plugin = pkgs.stdenv.mkDerivation {
             name = "ct-qemu-plugin";
             src = ./admin/ct-qemu-plugin.c;
@@ -1199,11 +1178,6 @@
               cross = pkgs.pkgsCross.aarch64-multiplatform;
             };
 
-            # `just qemu s390x` tests the portable backend on big-endian
-            # s390x in it.
-            s390x = qemu-shell portable.s390x;
-            ctgrind-s390x = ctgrind-shell portable.s390x;
-
             ctgrind-armv6 = ctgrind-shell {
               target = "arm-unknown-linux-gnueabihf";
               cross = pkgs.pkgsCross.armv7l-hf-multiplatform;
@@ -1214,12 +1188,6 @@
               cross = pkgs.pkgsCross.armv7l-hf-multiplatform;
               static = true;
             };
-            ctgrind-i686 = ctgrind-shell portable.i686;
-
-            # `just qemu riscv64` tests the portable backend on riscv64gc
-            # Linux in it.
-            riscv64 = qemu-shell portable.riscv64;
-            ctgrind-riscv64 = ctgrind-shell portable.riscv64;
 
             # `admin/ct-binsec` runs in it: the release tests under gdb, which
             # dumps each at its region, and BINSEC on the dump.
@@ -1256,21 +1224,21 @@
               env.RIND_CT_QEMU_PLUGIN = "${ct-qemu-plugin}/lib/ct-qemu-plugin.so";
             };
 
-            # `admin/ct-qemu --target loongarch64-unknown-linux-gnu` traces
-            # the portable backend's tests in it, under qemu-loongarch64:
-            # valgrind has no LoongArch port (UPSTREAM.md, "Valgrind has no
-            # LoongArch port").
-            ct-qemu-loongarch64 =
+            # `admin/ct-qemu --target i686-unknown-linux-gnu` traces the portable
+            # backend's tests in it, under qemu-i386.
+            ct-qemu-i686 =
               let
                 base = qemu-shell-attrs {
-                  target = "loongarch64-unknown-linux-gnu";
-                  cross = pkgs.pkgsCross.loongarch64-linux;
+                  target = "i686-unknown-linux-gnu";
+                  cross = pkgs.pkgsCross.gnu32;
                 };
               in
               mkDevShell (
                 base
                 // {
                   packages = base.packages ++ [
+                    # x86_64 runs i686's tests itself, but the plugin needs
+                    # qemu to.
                     pkgs.qemu-user
                     pkgs.python3
                     # admin/ct-qemu runs qemu under setarch.
