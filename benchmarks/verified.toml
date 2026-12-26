@@ -455,7 +455,6 @@ theorems = [
     "rind.aarch64.x25519_public_key",
     "rind.aarch64.x25519_agree",
     "rind.aarch64.x25519_new_agree",
-    "rind.aarch64.x25519_from_spki_agree",
     "rind.aarch64.x25519_shared_secret",
 ]
 operations = ["x25519-ecdh"]

@@ -130,8 +130,8 @@ theorem p256_new_agree_panic_free (h : Runs) (hvg : RunsP256) (hheld : Held)
     (hk : key.«private» = .P256 k) (hd : wordsNat k.key.scalar.val < n256) (bytes : Slice U8) :
     high.agreement.PublicKey.new high.agreement.ECDH_P256 bytes ⦃ r =>
       ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ :=
-  WP.spec_mono (p256_new_agree h hvg hheld key k hk hd bytes) fun _ hr peer hp =>
-    let ⟨_, _, ha⟩ := hr peer hp; .of_spec ha
+  WP.spec_mono (p256_new_agree h hvg hheld key k hk hd bytes) fun _ hr _ hp =>
+    let ⟨_, _, ha⟩ := P256.sec1Outcome_ok (hp ▸ hr); .of_spec ha
 
 theorem p256_from_spki_agree_panic_free (h : Runs) (hvg : RunsP256) (hheld : Held)
     (key : high.agreement.PrivateKey) (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey)
@@ -146,8 +146,8 @@ theorem p384_new_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
     (bytes : Slice U8) :
     high.agreement.PublicKey.new high.agreement.ECDH_P384 bytes ⦃ r =>
       ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ :=
-  WP.spec_mono (p384_new_agree h key k hk bytes) fun _ hr peer hp =>
-    let ⟨_, _, ha⟩ := hr peer hp; .of_spec ha
+  WP.spec_mono (p384_new_agree h key k hk bytes) fun _ hr _ hp =>
+    let ⟨_, _, ha⟩ := P384.sec1Outcome_ok (hp ▸ hr); .of_spec ha
 
 theorem p384_from_spki_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
@@ -162,8 +162,8 @@ theorem p521_new_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
     (bytes : Slice U8) :
     high.agreement.PublicKey.new high.agreement.ECDH_P521 bytes ⦃ r =>
       ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ :=
-  WP.spec_mono (p521_new_agree h key k hk bytes) fun _ hr peer hp =>
-    let ⟨_, _, ha⟩ := hr peer hp; .of_spec ha
+  WP.spec_mono (p521_new_agree h key k hk bytes) fun _ hr _ hp =>
+    let ⟨_, _, ha⟩ := P521.sec1Outcome_ok (hp ▸ hr); .of_spec ha
 
 theorem p521_from_spki_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey) (hk : key.«private» = .P521 k)

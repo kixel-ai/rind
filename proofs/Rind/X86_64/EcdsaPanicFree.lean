@@ -51,6 +51,49 @@ theorem P521.sec1Outcome_ok {α : Type} {bytes : List U8} {good : nist.Point →
   all_goals simp_all
   all_goals exact ⟨_, h⟩
 
+/-- What holds of each point and value `good` does holds of an outcome's. -/
+theorem P256.sec1Outcome_mono {α : Type} {bytes : List U8} {good good' : nist.Point → α → Prop}
+    (hg : ∀ Q a, good Q a → good' Q a) {r} (h : P256.sec1Outcome bytes good r) : P256.sec1Outcome bytes good' r := by
+  have hx {b : List U8} {Q} (h : x962Outcome b (good Q) r) : x962Outcome b (good' Q) r := by
+    unfold x962Outcome at h ⊢
+    repeat' split at h
+    all_goals simp_all
+    all_goals exact h.imp fun _ h => ⟨h.1, hg _ _ h.2⟩
+  unfold P256.sec1Outcome at h ⊢
+  split at h
+  · exact h
+  · repeat' split at h
+    all_goals simp_all
+    all_goals exact h.imp fun _ h => ⟨h.1, hg _ _ h.2⟩
+
+theorem P384.sec1Outcome_mono {α : Type} {bytes : List U8} {good good' : nist.Point → α → Prop}
+    (hg : ∀ Q a, good Q a → good' Q a) {r} (h : P384.sec1Outcome bytes good r) : P384.sec1Outcome bytes good' r := by
+  have hx {b : List U8} {Q} (h : P384.x962Outcome b (good Q) r) : P384.x962Outcome b (good' Q) r := by
+    unfold P384.x962Outcome at h ⊢
+    repeat' split at h
+    all_goals simp_all
+    all_goals exact h.imp fun _ h => ⟨h.1, hg _ _ h.2⟩
+  unfold P384.sec1Outcome at h ⊢
+  split at h
+  · exact h
+  · repeat' split at h
+    all_goals simp_all
+    all_goals exact h.imp fun _ h => ⟨h.1, hg _ _ h.2⟩
+
+theorem P521.sec1Outcome_mono {α : Type} {bytes : List U8} {good good' : nist.Point → α → Prop}
+    (hg : ∀ Q a, good Q a → good' Q a) {r} (h : P521.sec1Outcome bytes good r) : P521.sec1Outcome bytes good' r := by
+  have hx {b : List U8} {Q} (h : P521.x962Outcome b (good Q) r) : P521.x962Outcome b (good' Q) r := by
+    unfold P521.x962Outcome at h ⊢
+    repeat' split at h
+    all_goals simp_all
+    all_goals exact h.imp fun _ h => ⟨h.1, hg _ _ h.2⟩
+  unfold P521.sec1Outcome at h ⊢
+  split at h
+  · exact h
+  · repeat' split at h
+    all_goals simp_all
+    all_goals exact h.imp fun _ h => ⟨h.1, hg _ _ h.2⟩
+
 /-- What `PublicKey::new` states of each key it returns gives
 `VerifyPanicFree`, whichever curve's `sec1Outcome` it states it in. -/
 theorem VerifyPanicFree.of_outcome {alg : high.signature.ecdsa.VerificationAlgorithm} {bytes : Slice U8}
