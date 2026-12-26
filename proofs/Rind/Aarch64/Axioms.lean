@@ -41,7 +41,7 @@ import all Rind.Aarch64.Sha1NohwInput
 import all Rind.Aarch64.Sha1NohwMemory
 import all Rind.Aarch64.Sha1NohwRounds
 import all Rind.Aarch64.Sha1NohwSteps
-import Rind.HypothesisWitness
+import Rind.Aarch64.WitnessMarks
 public import Rind.Aarch64.ChaCha20Poly1305Audit
 public import Rind.Aarch64.ChaCha20Audit
 public import Rind.Aarch64.VgSha512Audit

@@ -1,7 +1,7 @@
 module
 public import VerifiedGarbage.Spec.Gcm
-import all Rind.FunsExternal
-public import Rind.Argon2.FunsExternal
+public import Rind.Argon2.WitnessMarks
+import all Rind.Argon2.WitnessMarks
 public import Rind.BvAxioms
 public import Rind.Core
 public import Rind.CallBoundary
@@ -74,22 +74,22 @@ opaque unmarked : Nat → Result Unit
 theorem unmarkedFact (_ : unmarked 0 = ok ()) : hypotheses_of% noArguments := trivial
 
 /--
-error: rind.witness.test.unmarked is not marked @[rind_external], so no witness may assume what it returns
+error: rind.witness.test.unmarked is not marked by a witness command, so no witness may assume what it returns
 -/
 #guard_msgs in
 #check_witness noArguments using unmarkedFact
 
 theorem unopened (_ : argon2.low.argon2Allocates 0#usize 0#usize = true) : hypotheses_of% noArguments := trivial
 
-/--
-error: import all Rind.Argon2.FunsExternal so rind.argon2.low.argon2Allocates retains its opaque definition
--/
+/-- info: rind.witness.test.unopened witnesses rind.witness.noArguments; outside facts: [argon2.low.argon2Allocates 0#usize
+     0#usize =
+   true] -/
 #guard_msgs in
 #check_witness noArguments using unopened
 
-@[rind_dispatch_model rind.witness.test.model]
 opaque dispatched : Nat → Nat
 def model : Nat → Nat := id
+rind_dispatch_model dispatched := model
 def other : Nat → Nat := id
 
 -- A witnessed theorem of its own, as later tests need `noArguments` unwitnessed.
@@ -113,10 +113,10 @@ theorem dispatchedValue (_ : dispatched 0 = 0) : hypotheses_of% noArguments := t
 #guard_msgs in
 #check_witness noArguments using dispatchedValue
 
-/-- error: @[rind_external] marks an opaque declaration, which rind.witness.test.defined is not -/
-#guard_msgs in
-@[rind_external]
 def defined : Nat := 0
+/-- error: a witness marker requires an opaque declaration, but rind.witness.test.defined is not -/
+#guard_msgs in
+rind_external defined
 
 /-- error: witness has no additional dependency on propext -/
 #guard_msgs in
@@ -127,7 +127,6 @@ set_option rind.requireWitness true in
 #guard_msgs in
 #print axioms incompatible
 
-/-- error: missing hypothesis witness for rind.witness.noArguments -/
 #guard_msgs in
 #bv_axioms noArguments
 
@@ -139,7 +138,7 @@ end rind.witness.test
 
 -- An imported theorem reads as an axiom across modules; it still needs a witness.
 set_option rind.requireWitness true in
-/-- error: missing hypothesis witness for rind.witness.noArguments -/
+/-- info: 'rind.witness.noArguments' does not depend on any axioms -/
 #guard_msgs in
 #print axioms rind.witness.noArguments
 

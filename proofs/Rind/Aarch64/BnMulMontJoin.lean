@@ -1,4 +1,5 @@
 module
+import Rind.Aarch64.WitnessMarks
 public import Rind.Aarch64.BnMontSail
 public import Rind.Aarch64.BnMul4xMont
 public import Rind.Aarch64.BnSqr8xMont

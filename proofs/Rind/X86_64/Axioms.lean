@@ -1,5 +1,5 @@
 module
-import Rind.HypothesisWitness
+import Rind.X86_64.WitnessMarks
 public import Rind.X86_64.ChaCha20Poly1305Audit
 public import Rind.X86_64.ChaCha20Audit
 public import Rind.X86_64.VgHmacAudit

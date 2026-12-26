@@ -4,7 +4,7 @@ public import Rind.Armv7.Nist.P384.Coordinates
 public import Rind.Armv7.Nist.P384.Row
 public import Rind.Armv7.P384AgreementKeyLoad
 public import Rind.Armv7.EcdsaPanicFree
-import Rind.HypothesisWitness
+import Rind.Armv7.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.Armv7.FunsExternal
 import Rind.Armv7.Nist.Witnesses

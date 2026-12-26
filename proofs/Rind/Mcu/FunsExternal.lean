@@ -3,7 +3,6 @@ public import Aeneas
 public import Rind.Mcu.DerLink
 public import Rind.Hide
 public import Rind.Mcu.WordCast
-public import Rind.WitnessAttributeSyntax
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -67,13 +66,10 @@ def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
 /-! The entry guard, which reads no input. The values here only let
 `Rind.SpecTest.McuCheck` run the models; no proof can see an `opaque`'s. -/
 
-@[rind_external]
 opaque low.entry.Entry.new_secret : Result low.entry.Entry := ok {}
-@[rind_external]
 opaque low.entry.Entry.new_public : Result low.entry.Entry := ok {}
 
 /-- Whether an entry guard is held, which a debug build asserts. -/
-@[rind_external]
 opaque low.entry.Entry.assert_held : Result Unit := ok ()
 
 /-- The wipe in Poly1305's drop. Aeneas ignores drops. -/

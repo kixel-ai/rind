@@ -3,7 +3,6 @@ public import Rind.X86_64.Funs
 public import Rind.X86_64.Aes.AssemblyExternal
 public import Rind.X86_64.AesGcmModel
 public import Rind.X86_64.AesOps.Funs
-public import Rind.WitnessAttributeSyntax
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -77,21 +76,17 @@ opaque low.x86_64.aes_gcm_vg.VgKey.open
   : low.x86_64.aes_gcm_vg.VgKey → Std.Array U8 12#usize → Slice U8 → Slice U8 →
     Std.Array U8 16#usize → Result (Bool × (Slice U8))
 
-@[rind_external]
 opaque low.x86_64.cpu.HaveAesHardware.check : Result (Option low.x86_64.cpu.HaveAesHardware)
 
-@[rind_external]
 opaque low.x86_64.cpu.HaveAvxMovbeForAesGcm.check
   : Result (Option low.x86_64.cpu.HaveAvxMovbeForAesGcm)
 
 opaque low.x86_64.cpu.HaveAvxMovbeForAesGcm.Insts.CoreCloneClone.clone
   : low.x86_64.cpu.HaveAvxMovbeForAesGcm → Result low.x86_64.cpu.HaveAvxMovbeForAesGcm
 
-@[rind_external]
 opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check
   : Result (Option low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
 
-@[rind_external]
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.check
   : Result (Option low.x86_64.cpu.HaveAvx512ForAesGcm)
 

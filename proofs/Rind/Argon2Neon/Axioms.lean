@@ -1,4 +1,5 @@
 module
+import Rind.Argon2.WitnessMarks
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Aarch64.Argon2
 import Rind.BvAxioms

@@ -14,15 +14,45 @@ public theorem noArguments : True := trivial
 
 public meta section
 
-/-- Whole opaque dispatch functions used in universal block contracts. Pin
-each to one concrete implementation, so an arbitrary predicate on the
-dispatch (or an equation to a different function) cannot serve as a fact. -/
-private def dispatchModels : List (Name × Name) := [
-  (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_shaext, `rind.x86_64.witness.sha1Model),
-  (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_avx2, `rind.x86_64.witness.sha1Model),
-  (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_avx, `rind.x86_64.witness.sha1Model),
-  (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_ssse3, `rind.x86_64.witness.sha1Model),
-  (`rind.x86_64.low.x86_64.sha1.sha1_compress_padded_shaext, `rind.x86_64.witness.sha1PaddedModel)]
+structure WitnessMark where
+  model : Option Name
+
+deriving Inhabited
+
+structure WitnessMarks where
+  entries : List (Name × WitnessMark) := []
+
+deriving Inhabited
+
+private def addWitnessMarkEntry (state : WitnessMarks) (entry : Name × WitnessMark) : WitnessMarks :=
+  if state.entries.any (·.1 == entry.1) then state
+  else { entries := state.entries.concat entry }
+
+initialize witnessMarks : SimplePersistentEnvExtension (Name × WitnessMark) WitnessMarks ←
+  registerSimplePersistentEnvExtension {
+    addEntryFn := addWitnessMarkEntry
+    addImportedFn := fun imported =>
+      imported.foldl (fun state entries => entries.foldl addWitnessMarkEntry state) {}
+    replay? := some <| SimplePersistentEnvExtension.replayOfFilter
+      (fun state entry => !state.entries.any (·.1 == entry.1)) addWitnessMarkEntry
+  }
+
+private def addWitnessMark (decl : Name) (model : Option Name) : Command.CommandElabM Unit := do
+  let info ← getConstInfo decl
+  unless info matches .opaqueInfo _ do
+    throwError "a witness marker requires an opaque declaration, but {decl} is not"
+  let state := witnessMarks.getState (← getEnv)
+  unless state.entries.any (·.1 == decl) do
+    modifyEnv fun env => witnessMarks.addEntry env (decl, { model })
+
+elab "rind_external " decl:term : command => do
+  let decl ← Command.liftCoreM <| realizeGlobalConstNoOverloadWithInfo decl
+  addWitnessMark decl none
+
+elab "rind_dispatch_model " decl:term " := " model:term : command => do
+  let decl ← Command.liftCoreM <| realizeGlobalConstNoOverloadWithInfo decl
+  let model ← Command.liftCoreM <| realizeGlobalConstNoOverloadWithInfo model
+  addWitnessMark decl (some model)
 
 structure Checked where
   witnesses : NameSet := {}
@@ -125,12 +155,13 @@ partial def outsideFact (p : Expr) (vars : Array Expr := #[]) : MetaM Expr := do
     let_expr Eq _ lhs rhs := e | throwError "expected an outside return fact at {e}"
     let some call := lhs.getAppFn.constName? | throwError "expected an opaque external check at {lhs}"
     if lhs.hasFVar then throwError "expected closed inputs at {lhs}"
-    let env ← getEnv
-    let external := Lean.Compiler.inlineAttrs.ext.getState env |>.find? call == some .inline
-    let model := dispatchModels.lookup call
+    let marks := witnessMarks.getState (← getEnv)
+    let mark := marks.entries.find? (·.1 == call) |>.map (·.2)
+    let external := mark.any (·.model.isNone)
+    let model := mark.bind WitnessMark.model
     unless external || model.isSome do
-      throwError "{call} is not marked @[rind_external], so no witness may assume what it returns"
-    -- The attributes mark opaque declarations only. One reads as an axiom
+      throwError "{call} is not marked by a witness command, so no witness may assume what it returns"
+    -- Witness commands mark opaque declarations only. One reads as an axiom
     -- unless the pin file imports its module with `import all`.
     unless (← getConstInfo call) matches .opaqueInfo _ do
       let some mod ← findModuleOf? call | throwError "unknown module for {call}"

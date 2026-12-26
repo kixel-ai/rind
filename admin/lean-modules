@@ -118,7 +118,9 @@ WITNESS_EXTERNALS = {
     "Rind.Aarch64.FunsExternal", "Rind.Aarch64.ChaCha20.FunsExternal",
     "Rind.X86_64.FunsExternal", "Rind.X86_64.Aes.FunsExternal", "Rind.X86_64.ChaCha20.FunsExternal", "Rind.X86_64.Rsa.AssemblyExternal",
     # Their definition and their test.
-    "Rind.HypothesisWitness", "Rind.HypothesisWitnessTest", "Rind.WitnessAttributeSyntax",
+    "Rind.HypothesisWitness", "Rind.HypothesisWitnessTest", "Rind.WitnessMarks",
+    "Rind.Aarch64.WitnessMarks", "Rind.Argon2.WitnessMarks", "Rind.Armv7.WitnessMarks",
+    "Rind.Mcu.WitnessMarks", "Rind.Portable.WitnessMarks", "Rind.X86_64.WitnessMarks",
 }
 
 

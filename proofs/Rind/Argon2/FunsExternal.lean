@@ -2,7 +2,6 @@ module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Core
 public import Rind.Argon2.Wipe
-public import Rind.WitnessAttributeSyntax
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -229,7 +228,6 @@ def low.generic.argon2.write_word (out : Argon2Block) (i : Usize) (word : U64) :
 
 /-- The allocator's decision is opaque even for lengths that fit. Its value,
 which no proof can see, lets `Rind.SpecTest.PortableCheck` run the model. -/
-@[rind_external]
 opaque reserveSucceeds : Nat → Nat → Bool := fun _ _ => true
 
 /-- In release builds the debug-only entry checks are absent. CPU guards
@@ -278,7 +276,6 @@ def low.generic.zeroise.zeroise (_ : low.generic.zeroise.Zeroable U8)
 
 /-- Whether the allocator grants every reservation `Argon2Memory::new` asks for.
 `PortableCheck` runs its value too. -/
-@[rind_external]
 opaque low.argon2Allocates : Usize → Usize → Bool := fun _ _ => true
 
 /-- The contents of blocks never set, which nothing reads. -/

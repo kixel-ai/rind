@@ -18,6 +18,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 
+@cache
+def source(file):
+    return file.read_text()
+
 # Each rule's title in UPSTREAM.md, and what to write instead.
 RULES = {
     "get-mut-from": (
@@ -223,9 +227,10 @@ def module_directory(file):
     return file.parent if file.name in ("mod.rs", "lib.rs") else file.with_suffix("")
 
 
+@cache
 def child_module(parent, name):
     """Resolve a child module, including a Rust `#[path]` redirect."""
-    source = parent.read_text()
+    source = source_text(parent)
     pattern = re.compile(
         rf"(?P<attrs>(?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?mod\s+{re.escape(name)}\b"
     )
@@ -242,9 +247,10 @@ def child_module(parent, name):
     return None
 
 
+@cache
 def inline_module(parent, name):
     """Whether `name` is declared inline in `parent`."""
-    source = parent.read_text()
+    source = source_text(parent)
     pattern = re.compile(
         rf"(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+{re.escape(name)}\b[^;{{]*{{"
     )
@@ -252,10 +258,15 @@ def inline_module(parent, name):
 
 
 @cache
+def source_text(file):
+    return file.read_text()
+
+
+@cache
 def module_subtree(file):
     """The files below a module declaration, following its child paths."""
     files = {file}
-    source = file.read_text()
+    source = source_text(file)
     if file.name == "mod.rs" and not re.search(r"\bmod\s+\w+\b[^;{]*{", source):
         files.update(file.parent.rglob("*.rs"))
         return files
@@ -267,6 +278,7 @@ def module_subtree(file):
     return files
 
 
+@cache
 def module_file(root, parts):
     """The file of the innermost module a Rust path names.
 
@@ -303,26 +315,37 @@ def module_file(root, parts):
 
 def translated(root):
     """The files admin/prove's extractions start from or include."""
-    prove = (root / "admin/prove").read_text()
+    prove = source_text(root / "admin/prove")
     variables = dict(re.findall(r"\b([A-Za-z_]\w*)=((?:crate|[A-Za-z_]\w*)::[\w:]+)", prove))
     arguments = re.findall(r"--(?:start-from|include)\s+('[^']*'|\"[^\"]*\"|\S+)", prove)
-    files = set()
+    paths = set()
+    expanded_arguments = []
     for argument in arguments:
         argument = argument.strip("'\"")
         argument = variables.get(argument.removeprefix("$"), argument)
+        expanded_arguments.append(argument)
+        for path in re.findall(r"\bcrate::([\w:]+)", argument):
+            paths.add(path)
+    # Resolve each translated path once. A prefix with a more specific path
+    # below it is already covered by that path's module subtree.
+    descendants = set()
+    for argument in expanded_arguments:
         for path in re.findall(r"\bcrate::([\w:]+)", argument):
             parts = [part for part in path.split("::") if part]
-            file, inline_dir = module_file(root, parts)
-            if file is None:
-                continue
-            files.add(file)
-            if inline_dir is not None:
-                files.update(inline_dir.rglob("*.rs"))
-                continue
-            # A path to a module, not into one, takes its submodules too.
-            prefix = ".".join(parts)
-            if not any(arg.startswith(f"crate::{prefix}::") for arg in arguments):
-                files.update(module_subtree(file))
+            descendants.update("::".join(parts[:index]) for index in range(1, len(parts)))
+    files = set()
+    for path in paths:
+        parts = [part for part in path.split("::") if part]
+        file, inline_dir = module_file(root, tuple(parts))
+        if file is None:
+            continue
+        files.add(file)
+        if inline_dir is not None:
+            files.update(inline_dir.rglob("*.rs"))
+            continue
+        # A path to a module, not into one, takes its submodules too.
+        if path not in descendants:
+            files.update(module_subtree(file))
     return files
 
 
@@ -330,12 +353,13 @@ def test_files(files):
     """The files that `#[cfg(test)] mod name;` loads."""
     found = set()
     for file in files:
-        code, _ = strip(file.read_text())
+        text = source_text(file)
+        code, _ = strip(text)
         for match in TEST.finditer(code):
             module = re.match(r"(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", code[match.end():])
             if module is None:
                 continue
-            path = re.search(r'#\[path = "([^"]+)"\]', file.read_text()[match.start():match.end()])
+            path = re.search(r'#\[path = "([^"]+)"\]', text[match.start():match.end()])
             inside = file.parent if file.name in ("mod.rs", "lib.rs") else file.with_suffix("")
             if path:
                 found.add((file.parent / path[1]).resolve())
@@ -346,6 +370,7 @@ def test_files(files):
 
 
 def scanned(root):
+    source_text.cache_clear()
     files = translated(root)
     if not files:
         raise ValueError("found no extraction targets in admin/prove")
