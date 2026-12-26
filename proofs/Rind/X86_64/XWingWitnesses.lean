@@ -57,7 +57,7 @@ theorem xwingFromSeed (h : Runs) (h3 : RunsSha3) (hc : ∃ o, CurveIfma o) :
   obtain ⟨o, ho⟩ := hc
   exact ⟨o, mlkem, h, h3, ho, holds, Std.Array.repeat 32#usize 0#u8, fun s _ => keygen s, trivial⟩
 
-theorem xwingExpand (h : RunsSha3) : hypotheses_of% expand_spec :=
+theorem xwingExpand (h : RunsSha3) : hypotheses_of% XWing.expand_spec :=
   ⟨h, Std.Array.repeat 32#usize 0#u8, trivial⟩
 
 theorem xwingCombiner (h : RunsSha3) : hypotheses_of% combiner_spec := by

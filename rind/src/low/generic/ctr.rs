@@ -7,7 +7,7 @@
 //! `counter + 1`, and so on, wrapping within 32 bits.
 
 /// A key that XORs counter-mode keystream into chunks of eight blocks.
-#[cfg(rind_backend = "aarch64")]
+#[cfg(any(rind_backend = "aarch64", rind_backend = "x86_64"))]
 pub(crate) trait Ctr8 {
     /// XORs keystream into every block of `chunks` from the counter blocks
     /// `nonce` followed by the big-endian `counter`, `counter + 1`, and so
@@ -17,13 +17,12 @@ pub(crate) trait Ctr8 {
 
 /// XORs AES-CTR keystream into `inout` with `key`, eight blocks at a time.
 ///
-/// A short final chunk also takes the pipelined eight-block path: the unused
-/// blocks cost less than encrypting it one serial block at a time. Counters
-/// past the last used block may wrap; they are discarded.
+/// A short final chunk is zero-padded to eight blocks. Only the bytes
+/// corresponding to the input are copied back. Unused counters may wrap.
 ///
 /// A trait rather than a closure, since Aeneas cannot model a closure that
 /// writes through a reference it takes.
-#[cfg(rind_backend = "aarch64")]
+#[cfg(any(rind_backend = "aarch64", rind_backend = "x86_64"))]
 #[expect(
     clippy::indexing_slicing,
     reason = "the tail of 128-byte chunks is shorter than buf's 128 bytes"

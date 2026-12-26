@@ -6,7 +6,7 @@ use super::cpu::HaveVaesForVgAesCtr;
 use super::curve25519_ifma::Scratch;
 use super::vg::vg_aes_ctr_vaes::vg_aes_ctr_vaes;
 use super::vpaes_x86_64::VpaesKey;
-use crate::low::generic::ctr::{self, Ctr32};
+use crate::low::generic::ctr::{self, Ctr8, Ctr32};
 
 /// XORs AES-CTR keystream into `inout`.
 ///
@@ -46,6 +46,303 @@ impl Ctr32 for VpaesKey {
 impl Ctr32 for NohwKey {
     fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
         Self::ctr32(self, ivec, blocks)
+    }
+}
+
+/// XORs AES-CTR keystream into `inout` as [`apply`] does, but on 128-bit
+/// vectors alone, eight blocks at a time. It costs less to set up than
+/// aws-lc's routine, which made a 128-byte seal a tenth slower on Zen 3.
+pub(super) fn apply_by8(key: &HwKey, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
+    ctr::by8(key, nonce, counter, inout)
+}
+
+impl Ctr8 for HwKey {
+    #[expect(clippy::indexing_slicing, reason = "i < chunks.len()")]
+    #[expect(
+        clippy::needless_range_loop,
+        reason = "by index, as the proofs' other loops are, for Aeneas"
+    )]
+    fn ctr8(&self, nonce: &[u8; 12], counter: u32, chunks: &mut [[u8; 128]]) {
+        let mut counter = counter;
+        for i in 0..chunks.len() {
+            let block = counter_block(nonce, counter);
+            // SAFETY: only a `HaveAesHardware` token builds `self`, which
+            // proves AES-NI and SSSE3, and these are all its round keys.
+            unsafe { xor_ctr8(&mut chunks[i], &block, self.all_round_keys()) };
+            counter = counter.wrapping_add(8);
+        }
+    }
+}
+
+/// The counter block of `nonce` and the big-endian `counter`.
+///
+/// Two words, which the AES-NI blocks load as they were stored.
+#[expect(
+    clippy::unwrap_used,
+    reason = "the 12-byte nonce splits into 8 and 4 bytes"
+)]
+#[inline(always)]
+pub(super) fn counter_block(nonce: &[u8; 12], counter: u32) -> [u8; 16] {
+    let lo = u64::from_le_bytes(nonce[..8].try_into().unwrap());
+    let hi = u32::from_le_bytes(nonce[8..].try_into().unwrap());
+    let hi = u64::from(hi) | u64::from(counter.swap_bytes()) << 32;
+    (u128::from(lo) | u128::from(hi) << 64).to_le_bytes()
+}
+
+/// XORs keystream into the blocks of `data`, five from the counter block `y0`,
+/// which is any 16 bytes, on.
+pub(super) fn xor_first5(key: &HwKey, y0: &[u8; 16], data: &mut [[u8; 16]; 5]) {
+    // SAFETY: only a `HaveAesHardware` token builds `key`, which proves AES-NI
+    // and SSSE3, and these are all its round keys.
+    unsafe { xor_ctr5(data, y0, key.all_round_keys()) }
+}
+
+/// XORs AES-CTR keystream into five blocks: the encryption of `counter`, then
+/// of `counter` with its last four bytes, a big-endian counter, incremented with
+/// 32-bit wrapping.
+///
+/// # Safety
+///
+/// `round_keys` must be all of a key's, so 11, 13, or 15.
+#[target_feature(enable = "aes,ssse3")]
+#[inline(never)]
+unsafe fn xor_ctr5(data: &mut [[u8; 16]; 5], counter: &[u8; 16], round_keys: &[[u8; 16]]) {
+    let counter = u128::from_ne_bytes(*counter);
+    // SAFETY: the target features are enabled. The block reads and writes the
+    // 80 bytes of `data`, and reads the `16 * round_keys.len()` bytes of
+    // `round_keys`, at least 11 blocks. It leaves some of xmm0 to xmm15
+    // alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            // The rounds between the first and the last.
+            "sub rcx, 2",
+            // xmm9 reverses the bytes of each half, and xmm10 adds one to the
+            // counter while they are reversed.
+            "movabs r8, 0x0001020304050607",
+            "movq xmm9, r8",
+            "movabs r8, 0x08090a0b0c0d0e0f",
+            "movq xmm8, r8",
+            "punpcklqdq xmm9, xmm8",
+            "mov r8d, 1",
+            "movq xmm8, r8",
+            "pxor xmm10, xmm10",
+            "punpcklqdq xmm10, xmm8",
+            "movq xmm0, rax",
+            "movq xmm8, rdx",
+            "punpcklqdq xmm0, xmm8",
+            "movdqa xmm8, xmm0",
+            "pshufb xmm8, xmm9",
+            "paddd xmm8, xmm10",
+            "movdqa xmm1, xmm8",
+            "pshufb xmm1, xmm9",
+            "paddd xmm8, xmm10",
+            "movdqa xmm2, xmm8",
+            "pshufb xmm2, xmm9",
+            "paddd xmm8, xmm10",
+            "movdqa xmm3, xmm8",
+            "pshufb xmm3, xmm9",
+            "paddd xmm8, xmm10",
+            "movdqa xmm4, xmm8",
+            "pshufb xmm4, xmm9",
+            "movdqu xmm8, [rsi]",
+            "pxor xmm0, xmm8",
+            "pxor xmm1, xmm8",
+            "pxor xmm2, xmm8",
+            "pxor xmm3, xmm8",
+            "pxor xmm4, xmm8",
+            "2:",
+            "add rsi, 16",
+            "movdqu xmm8, [rsi]",
+            "aesenc xmm0, xmm8",
+            "aesenc xmm1, xmm8",
+            "aesenc xmm2, xmm8",
+            "aesenc xmm3, xmm8",
+            "aesenc xmm4, xmm8",
+            "sub rcx, 1",
+            "jnz 2b",
+            "movdqu xmm8, [rsi + 16]",
+            "aesenclast xmm0, xmm8",
+            "aesenclast xmm1, xmm8",
+            "aesenclast xmm2, xmm8",
+            "aesenclast xmm3, xmm8",
+            "aesenclast xmm4, xmm8",
+            "movdqu xmm8, [rdi]",
+            "pxor xmm0, xmm8",
+            "movdqu [rdi], xmm0",
+            "movdqu xmm8, [rdi + 16]",
+            "pxor xmm1, xmm8",
+            "movdqu [rdi + 16], xmm1",
+            "movdqu xmm8, [rdi + 32]",
+            "pxor xmm2, xmm8",
+            "movdqu [rdi + 32], xmm2",
+            "movdqu xmm8, [rdi + 48]",
+            "pxor xmm3, xmm8",
+            "movdqu [rdi + 48], xmm3",
+            "movdqu xmm8, [rdi + 64]",
+            "pxor xmm4, xmm8",
+            "movdqu [rdi + 64], xmm4",
+            in("rdi") data.as_mut_ptr(),
+            inout("rsi") round_keys.as_ptr() => _,
+            inout("rcx") round_keys.len() => _,
+            in("rax") counter as u64,
+            in("rdx") (counter >> 64) as u64,
+            out("r8") _,
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
+}
+
+/// XORs AES-CTR keystream into eight blocks: the encryption of `counter`, then
+/// of `counter` with its last four bytes, a big-endian counter, incremented with
+/// 32-bit wrapping.
+///
+/// # Safety
+///
+/// `round_keys` must be all of a key's, so 11, 13, or 15.
+#[target_feature(enable = "aes,ssse3")]
+#[inline(never)]
+unsafe fn xor_ctr8(data: &mut [u8; 128], counter: &[u8; 16], round_keys: &[[u8; 16]]) {
+    let counter = u128::from_ne_bytes(*counter);
+    // SAFETY: the target features are enabled. The block reads and writes the
+    // 128 bytes of `data`, and reads the `16 * round_keys.len()` bytes of
+    // `round_keys`, at least 11 blocks. It leaves some of xmm0 to xmm15
+    // alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            // The rounds between the first and the last.
+            "sub rcx, 2",
+            // xmm9 reverses the bytes of each half, and xmm10 adds one to the
+            // counter while they are reversed.
+            "movabs r8, 0x0001020304050607",
+            "movq xmm9, r8",
+            "movabs r8, 0x08090a0b0c0d0e0f",
+            "movq xmm8, r8",
+            "punpcklqdq xmm9, xmm8",
+            "mov r8d, 1",
+            "movq xmm8, r8",
+            "pxor xmm10, xmm10",
+            "punpcklqdq xmm10, xmm8",
+            "movq xmm0, rax",
+            "movq xmm8, rdx",
+            "punpcklqdq xmm0, xmm8",
+            "movdqa xmm8, xmm0",
+            "pshufb xmm8, xmm9",
+            "paddd xmm8, xmm10",
+            "movdqa xmm1, xmm8",
+            "pshufb xmm1, xmm9",
+            "paddd xmm8, xmm10",
+            "movdqa xmm2, xmm8",
+            "pshufb xmm2, xmm9",
+            "paddd xmm8, xmm10",
+            "movdqa xmm3, xmm8",
+            "pshufb xmm3, xmm9",
+            "paddd xmm8, xmm10",
+            "movdqa xmm4, xmm8",
+            "pshufb xmm4, xmm9",
+            "paddd xmm8, xmm10",
+            "movdqa xmm5, xmm8",
+            "pshufb xmm5, xmm9",
+            "paddd xmm8, xmm10",
+            "movdqa xmm6, xmm8",
+            "pshufb xmm6, xmm9",
+            "paddd xmm8, xmm10",
+            "movdqa xmm7, xmm8",
+            "pshufb xmm7, xmm9",
+            "movdqu xmm8, [rsi]",
+            "pxor xmm0, xmm8",
+            "pxor xmm1, xmm8",
+            "pxor xmm2, xmm8",
+            "pxor xmm3, xmm8",
+            "pxor xmm4, xmm8",
+            "pxor xmm5, xmm8",
+            "pxor xmm6, xmm8",
+            "pxor xmm7, xmm8",
+            "2:",
+            "add rsi, 16",
+            "movdqu xmm8, [rsi]",
+            "aesenc xmm0, xmm8",
+            "aesenc xmm1, xmm8",
+            "aesenc xmm2, xmm8",
+            "aesenc xmm3, xmm8",
+            "aesenc xmm4, xmm8",
+            "aesenc xmm5, xmm8",
+            "aesenc xmm6, xmm8",
+            "aesenc xmm7, xmm8",
+            "sub rcx, 1",
+            "jnz 2b",
+            "movdqu xmm8, [rsi + 16]",
+            "aesenclast xmm0, xmm8",
+            "aesenclast xmm1, xmm8",
+            "aesenclast xmm2, xmm8",
+            "aesenclast xmm3, xmm8",
+            "aesenclast xmm4, xmm8",
+            "aesenclast xmm5, xmm8",
+            "aesenclast xmm6, xmm8",
+            "aesenclast xmm7, xmm8",
+            "movdqu xmm8, [rdi]",
+            "pxor xmm0, xmm8",
+            "movdqu [rdi], xmm0",
+            "movdqu xmm8, [rdi + 16]",
+            "pxor xmm1, xmm8",
+            "movdqu [rdi + 16], xmm1",
+            "movdqu xmm8, [rdi + 32]",
+            "pxor xmm2, xmm8",
+            "movdqu [rdi + 32], xmm2",
+            "movdqu xmm8, [rdi + 48]",
+            "pxor xmm3, xmm8",
+            "movdqu [rdi + 48], xmm3",
+            "movdqu xmm8, [rdi + 64]",
+            "pxor xmm4, xmm8",
+            "movdqu [rdi + 64], xmm4",
+            "movdqu xmm8, [rdi + 80]",
+            "pxor xmm5, xmm8",
+            "movdqu [rdi + 80], xmm5",
+            "movdqu xmm8, [rdi + 96]",
+            "pxor xmm6, xmm8",
+            "movdqu [rdi + 96], xmm6",
+            "movdqu xmm8, [rdi + 112]",
+            "pxor xmm7, xmm8",
+            "movdqu [rdi + 112], xmm7",
+            in("rdi") data.as_mut_ptr(),
+            inout("rsi") round_keys.as_ptr() => _,
+            inout("rcx") round_keys.len() => _,
+            in("rax") counter as u64,
+            in("rdx") (counter >> 64) as u64,
+            out("r8") _,
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
     }
 }
 
@@ -177,10 +474,94 @@ mod tests {
         }
     }
 
-    // Every other test sees only the path the CPU picks, so the three are
-    // compared here: aws-lc's AES-NI routine, VG's VAES routine where the CPU
-    // has VAES, and vpaes, for each key size, across the 32-bit counter's
-    // wrap, including a run that ends at it, at lengths that take aws-lc's
+    // The ABI check of the five- and eight-block functions, which hold their
+    // assembly themselves.
+    #[cfg(all(rind_abi_check, rind_std))]
+    #[test]
+    fn xor_ctr_blocks_keep_the_abi() {
+        if HaveAesHardware::check().is_none() {
+            return;
+        }
+        // SAFETY: the CPU has AES-NI and SSSE3, and each key has 11 round keys.
+        unsafe {
+            crate::low::abi::call!(unsafe xor_ctr5, &mut [[0; 16]; 5], &[1; 16], [[1; 16]; 11].as_slice());
+            crate::low::abi::call!(unsafe xor_ctr8, &mut [0; 128], &[1; 16], [[1; 16]; 11].as_slice());
+        }
+    }
+
+    // The five- and eight-block functions XOR in the encryptions of
+    // successive counter blocks, for each key size, from a counter whose
+    // other twelve bytes are all ones, so a carry out of its 32 bits would
+    // show, across the wrap.
+    #[test]
+    fn xor_ctr_blocks() {
+        if HaveAesHardware::check().is_none() {
+            return;
+        }
+        for key_len in [16, 24, 32] {
+            let key: Vec<u8> = (0..key_len).map(|i| i as u8 * 7 + 1).collect();
+            let aes_key = AesKey::new(&key);
+            let AesKey::Hw(hw) = &aes_key else {
+                unreachable!("HaveAesHardware")
+            };
+            for start in [0, 1, 0xff, 0xffff_fffb, u32::MAX] {
+                let y0 = counter_block(&[0xff; 12], start);
+                let data: [u8; 128] = core::array::from_fn(|i| (i * 3) as u8);
+                let mut expected = data;
+                for (i, block) in expected.as_chunks_mut::<16>().0.iter_mut().enumerate() {
+                    let mut stream = [0xff; 16];
+                    stream[12..].copy_from_slice(&start.wrapping_add(i as u32).to_be_bytes());
+                    let stream = aes_key.encrypt_block(&stream);
+                    for (b, k) in block.iter_mut().zip(stream) {
+                        *b ^= k;
+                    }
+                }
+
+                let mut five: [[u8; 16]; 5] =
+                    core::array::from_fn(|i| data[16 * i..][..16].try_into().unwrap());
+                xor_first5(hw, &y0, &mut five);
+                assert_eq!(five.as_flattened(), &expected[..80], "{key_len} {start:#x}");
+
+                let mut eight = [data];
+                hw.ctr8(&[0xff; 12], start, &mut eight);
+                assert_eq!(eight, [expected], "{key_len} {start:#x}");
+            }
+        }
+    }
+
+    // Exercise every tail both alone and after a full eight-block chunk.
+    // The second starting counter wraps at the start of the second chunk.
+    // Check the unused suffix too, to catch writes past the tail.
+    #[test]
+    fn by8_tails() {
+        let (Some(_), Some(ssse3)) = (HaveAesHardware::check(), HaveSsse3::check()) else {
+            return;
+        };
+        let nonce = [0xff; 12];
+        let input: [u8; 256] = core::array::from_fn(|i| i as u8);
+        for key_len in [16, 24, 32] {
+            let key = &input[..key_len];
+            let aes_key = AesKey::new(key);
+            let AesKey::Hw(hw) = &aes_key else {
+                unreachable!("the CPU has AES-NI")
+            };
+            let vpaes = VpaesKey::new(key, ssse3);
+            for counter in [2, u32::MAX - 7] {
+                let mut expected = input;
+                ctr::blocks(&vpaes, &nonce, counter, &mut expected);
+                for len in 0..=input.len() {
+                    let mut got = input;
+                    apply_by8(hw, &nonce, counter, &mut got[..len]);
+                    assert_eq!(got[..len], expected[..len], "{key_len} {counter} {len}");
+                    assert_eq!(got[len..], input[len..], "{key_len} {counter} {len}");
+                }
+            }
+        }
+    }
+
+    // Compare aws-lc's AES-NI routine and VG's VAES routine where available
+    // with vpaes for each key size. Exercise the 32-bit counter's wrap,
+    // including a run that ends at it, at lengths that take aws-lc's
     // single-block shortcut, each of its tails, and VG's loop and tails.
     #[test]
     fn paths_match() {

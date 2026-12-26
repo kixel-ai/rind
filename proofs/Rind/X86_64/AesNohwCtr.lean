@@ -279,13 +279,34 @@ theorem ScheduleIs.ctr32 (h : ScheduleIs alg kw s) (J : Quad32) (ivec : Block)
       · rw [ht' _ (by omega), hn', Nat.add_sub_cancel' (by omega)]
 
 -- BEGIN x86_64
+private theorem getLsbD_bswap32 (w : BitVec 32) {k : Nat} (hk : k < 32) :
+    (bswap32 w).getLsbD k = w.getLsbD (8 * (3 - k / 8) + k % 8) := by
+  rw [bswap32]
+  interval_cases k <;> (simp only [BitVec.getLsbD_append, BitVec.getLsbD_extractLsb']; norm_num)
+
 /-- AES-NI and GCM count the same low word in opposite byte orders. -/
 theorem counter_rev (J : Quad32) (i : Nat) :
     aesCtr32Block (reverseBytesQuad32 J) i = reverseBytesQuad32 (inc32 J i) := by
-  rw [aesCtr32Block, inc32, rev_closed, rev_closed]
-  generalize BitVec.ofNat 32 i = c
-  simp only [bswap32]
-  bv_decide
+  have low : bswap32 ((reverseBytesQuad32 J).extractLsb' 96 32) = J.extractLsb' 0 32 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro k hk
+    rw [getLsbD_bswap32 _ hk, BitVec.getLsbD_extractLsb', BitVec.getLsbD_extractLsb',
+      getLsbD_reverseBytesQuad32 _ (by omega), decide_eq_true hk, decide_eq_true (by omega)]
+    congr 2
+    omega
+  rw [aesCtr32Block, low, inc32]
+  generalize J.extractLsb' 0 32 + BitVec.ofNat 32 i = w
+  apply BitVec.eq_of_getLsbD_eq
+  intro k hk
+  rw [getLsbD_reverseBytesQuad32 _ hk, BitVec.getLsbD_append, BitVec.getLsbD_append]
+  by_cases h : k < 96
+  · rw [if_pos h, if_neg (by omega), BitVec.getLsbD_extractLsb', BitVec.getLsbD_extractLsb', decide_eq_true h,
+      decide_eq_true (by omega), Nat.zero_add, getLsbD_reverseBytesQuad32 _ hk]
+    congr 2
+    omega
+  · rw [if_neg h, if_pos (by omega), getLsbD_bswap32 _ (by omega)]
+    congr 1
+    omega
 
 theorem KeyIs.ctr32 {k : NohwKey} (h : KeyIs alg kw k) (ivec : Block) (blocks : Slice Block) :
     NohwKey.Insts.RindLowGenericCtrCtr32.ctr32 k ivec blocks ⦃ r =>

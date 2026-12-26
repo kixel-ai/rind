@@ -798,7 +798,10 @@ including the proof and test inputs that differ from the shipped code.
   match the pin byte for byte. rind also adapts VG’s x86_64 AES-CBC decryption with AVX2 and VAES,
   `vg_aes_cbc_decrypt_unwiped_vaes`, which rind's Lean program `RindIsa/X86_64/AesCbcVaes.lean`
   restates reading the equivalent inverse cipher's key schedule rather than writing one from the
-  forward schedule, and `admin/aes-cbc-vaes` encodes, which rind runs from sixteen blocks
+  forward schedule, and `admin/aes-cbc-vaes` encodes, which rind runs from sixteen blocks. rind's
+  AES-NI key schedules in `low/x86_64/aes.rs` are the instructions of VG's
+  `vg_aes_expand_key_scratch_aesni`, as one block without branches for each key size, which its Lean
+  programs in `RindIsa/X86_64/AesNi.lean` restate
 - **Verification** LLM-generated, so none of its models, specs, proofs or axioms counts as audited:
   rind vendors and owns the code, and every rind proof resting on it is unaudited (?), never ✓, as
   [benchmarks/verified.toml](benchmarks/verified.toml) rules. [Lean
@@ -844,12 +847,13 @@ including the proof and test inputs that differ from the shipped code.
   PBKDF2, which earns a ?, and proves rind's key setup, derivation, and verification around them,
   whose hash of a secret past a block runs rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those
   of its x86_64 AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from four
-  blocks, with VG's AES spec proven the one rind's Vale-based proofs use. rind proves its adapted
-  AES-CBC decryption meets VG's CBC contract over the equivalent inverse cipher, binds its Rust call
-  to that contract by an axiom `admin/prove lean` checks the bytes of, and proves rind's AES-CBC API
-  around it from sixteen blocks on Linux and macOS. It uses those of its x86_64 AES-GCM, with rind's
-  proof that VG's AES-GCM spec is Vale's, and proves rind's AES-GCM API around them on Zen 5, which
-  earns a ? there.
+  blocks, with VG's AES spec proven the one rind's Vale-based proofs use. rind's AES-NI key
+  schedules, which earn a ?, rest on VG's proof of the same instructions, which rind's proof carries
+  to its own blocks. rind proves its adapted AES-CBC decryption meets VG's CBC contract over the
+  equivalent inverse cipher, binds its Rust call to that contract by an axiom `admin/prove lean`
+  checks the bytes of, and proves rind's AES-CBC API around it from sixteen blocks on Linux and
+  macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's AES-GCM spec is Vale's,
+  and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
 
 ### [sail-arm](https://github.com/rems-project/sail-arm)
 

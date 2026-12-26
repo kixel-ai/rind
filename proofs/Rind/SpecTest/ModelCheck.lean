@@ -9,6 +9,7 @@ public import Rind.Argon2Avx2.Block
 public import Rind.Argon2Avx512.Block
 public import Rind.Argon2Ssse3.Block
 public import RindIsa.AArch64.Argon2
+public import Rind.Aes
 public import Rind.X86_64.Aes.Funs
 public import Rind.X86_64.DerLink
 public import Rind.X86_64.Simd
@@ -147,67 +148,22 @@ def argonInput (arg : Arg) : Except String rind.argon2.low.generic.argon2.Argon2
   if h : words.val.length = 128 then return Std.Array.from words.val h
   else throw "invalid Argon2 block"
 
-open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64.aes Aeneas.Std.Result in
-/-- Expand the keys with translated code without fabricating a CPU feature token. -/
-def hwKey (key : List U8) : Std.Result HwKey := do
-  match key.length with
-  | 16 =>
-    let ks ← aes.aes128_expand (coreModel.array 16#usize key) (Std.Array.repeat 11#usize 0)
-    ok (.Aes128 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), Std.Array.repeat 64#usize 0#u8, 9#u32⟩)
-  | 24 =>
-    let ks ← aes.aes192_expand (coreModel.array 24#usize key)
-    ok (.Aes192 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), Std.Array.repeat 32#usize 0#u8, 11#u32⟩)
-  | 32 =>
-    let ks ← aes.aes256_expand (coreModel.array 32#usize key) (Std.Array.repeat 15#usize 0)
-    ok (.Aes256 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), 13#u32⟩)
-  | _ => fail .panic
-
 section GcmKernels
-open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64 rind.vale rind.simd Aeneas.Std.Result
-variable (enc : Bool) (hw : rind.x86_64.low.x86_64.aes.HwKey) (table : ghash.GhashTable)
-  (y0 : Std.Array U8 16#usize) (aad msg : Slice U8)
+open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64 Aeneas.Std.Result
 
-/-- `by8`, with the length block and the tag its caller adds. -/
-def gcmBy8 : Std.Result (Std.Array U8 16#usize × Slice U8) := do
-  let g ← ghash.Ghash.new table
-  let (g, out) ← aes_gcm.by8 enc hw g y0 aad msg
-  let g ← ghash.Ghash.add_lengths g aad.len msg.len
-  let mask ← aes.HwKey.encrypt_block hw y0
-  let tag ← ghash.Ghash.tag g mask
-  ok (tag, out)
-
-/-- `short`, with `table` in place of its PCLMULQDQ powers. -/
-def gcmShort : Std.Result (Std.Array U8 16#usize × Slice U8) := do
-  let (mask, out, blocks) ← aes_gcm.shortBlocks enc hw y0 aad msg
-  if h : (blocks.map storeBytes).length ≤ Usize.max ∧ out.length ≤ Usize.max then do
-    let g ← ghash.Ghash.new table
-    let g ← ghash.Ghash.add_blocks g (Slice.from _ h.1)
-    let tag ← ghash.Ghash.tag g (storeBytes mask)
-    ok (tag, Slice.from out h.2)
-  else fail .panic
-
-/-- The hand-modelled AES-NI paths, `short` where it takes the message, and the
-composed one. Each seals `plain` and opens `cipher`, independent inputs from
-Rust. The integer table hashes for them all, since it is translated: the
-PCLMULQDQ one runs assembly, which `HashBlocks.lean` proves. -/
+/-- The hand-modelled composed path, which seals `plain` and opens `cipher`,
+independent inputs from Rust. The bitsliced key and the integer table run,
+since they are translated: AES-NI's and PCLMULQDQ's are assembly. -/
 def gcmKernels (key : Slice U8) (iv : Std.Array U8 12#usize) (aad plain cipher : Slice U8) :
-    Std.Result String := do
-  let hw ← hwKey key.val
+    Std.Result String := if key.length ∉ [16, 24, 32] then fail .panic else do
   let sw ← aes_nohw.NohwKey.new key
-  let h ← aes.HwKey.encrypt_block hw (Std.Array.repeat 16#usize 0#u8)
+  let h ← aes_nohw.NohwKey.encrypt_block sw (Std.Array.repeat 16#usize 0#u8)
   let nohw ← ghash_nohw.NohwTable.new h
   let table := ghash.GhashTable.Nohw nohw
   let y0 ← aes_gcm.counter_block iv
-  let by8 := fun enc => gcmBy8 enc hw table y0 aad
-  let fits := plain.length ≤ 64 ∧ (aad.length + 15) / 16 + (plain.length + 15) / 16 < 8
-  let first := if fits then fun enc => gcmShort enc hw table y0 aad else by8
-  let composed := fun enc => aes_gcm.tagged_from enc (.Nohw sw) table y0 aad
-  let results ← [first, by8, composed].mapM
-      fun (path : Bool → Slice U8 → Std.Result (Std.Array U8 16#usize × Slice U8)) => do
-    let (tag, c) ← path true plain
-    let (check, m) ← path false cipher
-    ok (String.intercalate " " [hex (ofU8 c.val), hex (ofU8 tag.val), hex (ofU8 m.val), hex (ofU8 check.val)])
-  ok (String.intercalate " " results)
+  let (tag, c) ← aes_gcm.tagged_from true (.Nohw sw) table y0 aad plain
+  let (check, m) ← aes_gcm.tagged_from false (.Nohw sw) table y0 aad cipher
+  ok (String.intercalate " " [hex (ofU8 c.val), hex (ofU8 tag.val), hex (ofU8 m.val), hex (ofU8 check.val)])
 
 end GcmKernels
 

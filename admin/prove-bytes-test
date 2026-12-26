@@ -238,7 +238,8 @@ class CallDescTests(unittest.TestCase):
             with self.subTest(refused=new):
                 self.assertIn(old, source)
                 with self.assertRaisesRegex(ValueError, "unsupported (Rust wrapper binding|calling convention|signature|statics)|"
-                                            "does not return|must return|is `nostack`, but its routine uses the stack"):
+                                            "does not return|must return|is `nostack`, but its routine uses the stack|"
+                                            "'s body is more than its `asm!` block"):
                     describe(source.replace(old, new, 1))
         for old, new, line in changed:
             with self.subTest(changed=new):
@@ -627,6 +628,27 @@ class CallDescTests(unittest.TestCase):
             ("fn key_powers(powers: &mut [[u8; 16]; 8])", "fn key_powers(powers: &mut [[u8; 8]; 16])",
              "(powers : Std.Array (Std.Array U8 8#usize) 16#usize)"),
             ('in("rdi") powers.as_mut_ptr(),', 'in("rsi") powers.as_mut_ptr(),', "(.rsi, .refMut (bytes powers))"),
+        ])
+
+        check("aes_ctr.rs", "xorCtr5", refused=[
+            ("fn xor_ctr5(data: &mut [[u8; 16]; 5]", "fn xor_ctr5(data: &[[u8; 16]; 5]"),
+            ("let counter = u128::from_ne_bytes(*counter);", "let counter = u128::from_be_bytes(*counter);"),
+            # The number of round keys goes with their address.
+            ("inout(\"rcx\") round_keys.len() => _,", "inout(\"rcx\") round_keys.len().wrapping_sub(2) => _,"),
+            ("(counter >> 64) as u64", "(counter >> 32) as u64"),
+        ], changed=[
+            ('in("rax") counter as u64', 'in("r9") counter as u64',
+             "(.r9, .imm ((BitVec.fromLEBytes (bytes counter)).setWidth 64))"),
+        ])
+
+        check("aes.rs", "aes128Encrypt", refused=[
+            ("fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 16],", "fn aes128_encrypt(out: &mut [u8; 16], block: &[u8; 32],"),
+            ("let block = u128::from_ne_bytes(*block);", "let block = u128::from_be_bytes(*block);"),
+            ("let block = u128::from_ne_bytes(*block);", "let block = u128::from_ne_bytes(*out);"),
+            ("(block >> 64) as u64", "(block >> 32) as u64"),
+        ], changed=[
+            ('in("rax") block as u64', 'in("r8") block as u64',
+             "(.r8, .imm ((BitVec.fromLEBytes (bytes block)).setWidth 64))"),
         ])
 
         check("cpu.rs", "compare16", refused=[
