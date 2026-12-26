@@ -10,8 +10,7 @@
 # i686-unknown-linux-gnu` the portable backend on 32-bit x86. Each rind test
 # named `ct_qemu...` derives its secrets from a seed and marks the calls it
 # checks. This runs each one whose name contains `filter` twice under
-# qemu-user's `max` CPU, which has those features, with different seeds, and
-# fails unless
+# qemu-user with different seeds, and fails unless
 # `admin/ct-qemu-plugin.c` traces the same instruction and memory addresses
 # in the same order between the marks. The traces stream through pipes and
 # are compared as they arrive, so no run stores one. It cannot see
@@ -45,8 +44,11 @@ CHUNK = 1 << 16
 
 
 def qemu(target):
-    """qemu-user for `target`'s `max` CPU, without address randomization."""
-    cmd = ["setarch", platform.machine(), "-R", QEMU[target], "-cpu", "max"]
+    """qemu-user for `target`, without address randomization."""
+    # Keep SHA3 and SVE2, but avoid the MOPS memcpy whose accesses the
+    # plugin misses. See UPSTREAM.md, "QEMU misses MOPS memory accesses".
+    cpu = "neoverse-n2" if target == "aarch64-unknown-linux-gnu" else "max"
+    cmd = ["setarch", platform.machine(), "-R", QEMU[target], "-cpu", cpu]
     # A 64-bit guest maps among qemu's own host mappings, such as its
     # threads' malloc arenas, whose order varies from run to run and moves
     # the guest's. Reserving the guest's space first keeps them apart, as

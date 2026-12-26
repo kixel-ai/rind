@@ -106,4 +106,17 @@ mod tests {
             core::hint::black_box(&table)[secret[5] as usize % 64]
         });
     }
+
+    // The 48-byte mark in admin/ct-binsec must reach the last byte and
+    // produce a fresh secret each time, or these two bytes cancel.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_planted_p384_index() {
+        let table = core::hint::black_box([0u8; 256]);
+        checked(|| {
+            let a = ct::into_secret([0u8; 48]);
+            let b = ct::into_secret([0u8; 48]);
+            core::hint::black_box(&table)[usize::from(a[47] ^ b[47])]
+        });
+    }
 }

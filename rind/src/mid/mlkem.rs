@@ -2192,15 +2192,15 @@ mod tests {
         }
     }
 
-    // What valgrind cannot run, for `admin/ct-qemu`: the Keccak kernels
-    // aarch64 runs with SHA3, which valgrind hides, under qemu-aarch64's
-    // `max` CPU, and the portable backend, on the targets valgrind has no
-    // port for or takes hours on. Encapsulating a secret message takes the
-    // one-, two-, and four-way kernels, and decapsulation runs them on the
-    // secret key, for a ciphertext it accepts and one it rejects. Each key
-    // keeps one public key, so the public matrix is fixed between runs: the
-    // first is fixed whole, the second takes its implicit-rejection secret
-    // `z` from the seed, and the third, loaded from its encoding, also takes
+    // `admin/ct-qemu` traces the Keccak kernels with SHA3 under qemu-aarch64,
+    // since Valgrind hides SHA3. It also traces the portable backend on
+    // targets where Valgrind is unavailable or takes hours.
+    // Encapsulating a secret message runs the one-, two-, and four-way
+    // kernels. Decapsulation runs them on the secret key for a ciphertext
+    // it accepts and one it rejects. Each key keeps the same public key,
+    // so the public matrix is fixed between runs. The first key is fixed.
+    // The second takes its implicit-rejection secret `z` from the seed,
+    // and the third, loaded from its encoding, also takes
     // another key's secret vector but in the extreme run, so the ciphertext
     // it decapsulates is accepted in one run and implicitly rejected in the
     // other. Every parameter set runs, for ML-KEM-512's two-block noise. On
