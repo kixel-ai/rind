@@ -46,4 +46,5 @@ source sh/doctest-env.sh
 # The modules' Python reads and writes UTF-8, as rind's files are, rather than
 # the locale's encoding, which on Windows is a code page such as cp1252.
 export PYTHONUTF8=1
+# shellcheck disable=SC1091 # shared task helpers are sourced by the dispatcher
 source sh/tasks/lib.sh

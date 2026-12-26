@@ -493,6 +493,7 @@ inputs = [
   "admin/foundation_sources.py",
   "admin/hol-axioms*.toml",
   "admin/lean-modules",
+  "admin/lean-heartbeats-allowlist",
   "admin/lean_dependencies.py",
   "admin/ledger",
   "admin/olean-audit.lean",
@@ -513,9 +514,9 @@ run = "sh/dispatch.sh task ledger"
 # AWAITING_HUMAN_REVIEW against the diff's base, which it may only shrink from.
 [tests.ledger-ratchet]
 tier = "pr"
-paths = ["admin/lean_foundations.py", "admin/ledger"]
+paths = ["admin/lean_foundations.py", "admin/ledger", "admin/lean-modules", "admin/lean-heartbeats-allowlist", "proofs/"]
 cache = false
-inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-ratchet.sh"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-ratchet.sh", "admin/lean-modules", "admin/lean-heartbeats-allowlist"]
 run = "sh/dispatch.sh task ledger-ratchet"
 
 # The self-tests that read every Lean file, as `ledger` does, but run beside it.
@@ -543,6 +544,7 @@ paths = [
   "admin/translation-cache.sh", "admin/translation-cache-test",
   "admin/vg-bytes",
   "admin/lean-modules", "admin/lean-modules-test", "admin/lean-verdicts-test", "admin/lean-reviewed", "admin/lean-copies", "admin/import-fiat", "admin/import-proof-quotes", "admin/import-vg-models",
+  "admin/lean-heartbeats-allowlist",
   "admin/vg-bridges", "admin/vg-bridges-test",
   "admin/memory-budget", "admin/memory-budget-test",
   "admin/external-kernels", "admin/external-kernels-test",
