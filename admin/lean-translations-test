@@ -146,9 +146,13 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "X86_64/SlhDsaAddress.lean", "module\npublic import Rind.X86_64.SlhDsa.Funs\n")
     write(rind / "X86_64/SlhDsaGlue.lean", "module\npublic import Rind.X86_64.SlhDsaAddress\n")
     write(rind / "Aarch64/SlhDsaGlue.lean", "module\npublic import Rind.Aarch64.SlhDsa.Funs\n")
+    # A cold checkout has neither generated file. The glue spec must still
+    # walk the tracked FunsExternal and TypesExternal beside that family.
+    write(rind / "Aarch64/SlhDsaGlueSpec.lean", "module\npublic import Rind.Aarch64.SlhDsaGlue\n")
     assert select("Rind.X86_64.SlhDsaAddress") == ["Der", "X86_64", "X86_64.SlhDsa"]
     assert select("Rind.X86_64.SlhDsaGlue") == ["Der", "X86_64", "X86_64.SlhDsa"]
     assert select("Rind.Aarch64.SlhDsaGlue") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
+    assert select("Rind.Aarch64.SlhDsaGlueSpec") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
     assert select("Rind.Portable.SlhDsaGlue") == ["Der", "Portable", "Portable.SlhDsa"]
     assert select("Rind.Portable.SlhDsaAddress") == ["Der", "Portable", "Portable.SlhDsa"]
     assert select("Rind.Armv7.SlhDsaGlue") == ["Armv7", "Armv7.SlhDsa", "Der"]

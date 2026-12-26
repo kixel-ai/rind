@@ -56,7 +56,7 @@ class Changed(unittest.TestCase):
         {"library": "rind", "operations": ["fine"], "theorems": ["rind.other"]},
     ]
 
-    def compare(self, evidence, affected, owners=None):
+    def compare(self, evidence, affected, owners=None, delta=False):
         """Whether the run passes, what it says, and the file it writes."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -64,9 +64,16 @@ class Changed(unittest.TestCase):
             committed, written = root / "committed/lean-proofs.json", root / "lean-proofs.json"
             committed.write_text(text := d.summary_text(FULL_RUN, self.committed))
             with mock.patch.object(d, "SUMMARY", committed), redirect_stderr(said := io.StringIO()):
-                passed = d.compare_changed(root / "graphs", evidence.keys(), self.entries, evidence, owners or self.owners, affected)
+                passed = d.compare_changed(root / "graphs", evidence.keys(), self.entries, evidence, owners or self.owners, affected, delta=delta)
             self.assertEqual(committed.read_text(), text)
             return passed, said.getvalue(), d.load_summary(written.read_text(), written) if written.exists() else None
+
+    def test_delta_merges_only_reachable_theorems(self):
+        changed = self.committed | {"rind.user": proof("Rind.New")}
+        passed, _, written = self.compare({"rind.user": changed["rind.user"]}, {"Rind.User"}, delta=True)
+        self.assertFalse(passed)
+        self.assertEqual(set(written[1]), set(self.committed))
+        self.assertEqual(written[1]["rind.user"], changed["rind.user"])
 
     def test_unchanged(self):
         passed, said, written = self.compare(self.committed, {"Rind.User"})
@@ -255,7 +262,10 @@ class Inputs(unittest.TestCase):
         loader.exec_module(lean_modules)
         self.assertLessEqual({"admin/lean-reviewed", "admin/lean_foundations.py", "admin/proof-quotes", "admin/lean-copies", "benchmarks/verified.toml",
                               "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "thirdparty/s2n-bignum/RIND.md"}, read)
-        self.assertEqual([p for p in sorted(read) if not re.fullmatch(lean_modules.CHECKS["verdicts"].paths, p)], [])
+        self.assertEqual(
+            [p for p in sorted(read) if p != "benchmarks/lean-proofs.json" and not re.fullmatch(lean_modules.CHECKS["verdicts"].paths, p)],
+            [],
+        )
 
 
 if __name__ == "__main__":

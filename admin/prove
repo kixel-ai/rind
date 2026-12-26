@@ -165,6 +165,11 @@ modules=() hol_light_only=() changed='' replay='' reuse='' checks=() builds=() p
 due() {
     [[ ${#modules[@]} -eq 0 || " ${checks[*]} " == *" $1 "* ]]
 }
+# A delta run still computes theorem evidence, but only for the replay groups
+# reachable from its affected modules. Full runs retain the complete graph.
+due_verdicts() {
+    due verdicts-full || due verdicts-delta
+}
 report_left() {
     printf "admin/prove: left to main's nightly run: %s\n" "${left[@]}" >&2
 }
@@ -321,7 +326,7 @@ if [[ -n $changed ]]; then
     fi
     echo "admin/prove: affected Lean modules since $changed: ${modules[*]}" >&2
     echo "admin/prove: the full run's steps they reach: ${checks[*]:-none}" >&2
-    if due verdicts; then
+    if due_verdicts; then
         python3 admin/lean_dependencies.py --committed
     fi
 fi
@@ -335,7 +340,7 @@ if [[ ${#modules[@]} -gt 0 && -n ${PROVE_TRANSLATE_ONLY:-} ]]; then
     echo "admin/prove: PROVE_TRANSLATE_ONLY requires a whole lean run" >&2
     exit 2
 fi
-if [[ -z $only || $only == lean ]] && due verdicts; then
+if [[ -z $only || $only == lean ]] && due_verdicts; then
     lean_inputs=$(python3 admin/lean_dependencies.py --inputs)
 fi
 # The Lean and key checks verify the quotes without fetching upstream.
@@ -4947,11 +4952,13 @@ argon2_canonical() {
         }' "$1"
 }
 extract_argon2() {
-    local arch dest file
+    local arch dest file target_dir
     translates Argon2 || return 0
     for arch in x86_64 aarch64; do
         dest="$out/argon2-$arch"
-        (cd rind && charon cargo --preset=aeneas \
+        target_dir=$x86_64_target
+        [[ $arch == aarch64 ]] && target_dir=$aarch64_target
+        (cd rind && CARGO_TARGET_DIR=$target_dir charon cargo --preset=aeneas \
             --start-from crate::high::argon2::Params::new \
             --start-from crate::high::argon2::Params::cost \
             --start-from crate::high::argon2::Secret::derive \
@@ -5029,6 +5036,13 @@ rustc_version=$(rustc -vV)
 toolchain=$(printf '%s\n' "$charon_path" "$rustc_version" | sha256sum)
 prove_target=$PWD/target/prove-${toolchain:0:16}
 prepare_charon_target "${toolchain:0:16}"
+# Cargo's lock is per target directory. Keep each target triple independent so
+# Charon extractions for x86_64, aarch64 and armv7 can proceed concurrently.
+x86_64_target=$prove_target/x86_64-unknown-linux-gnu
+aarch64_target=$prove_target/aarch64-unknown-linux-gnu
+armv7_target=$prove_target/armv7a-none-eabi
+portable_target=$x86_64_target
+prove_target=$x86_64_target
 export CARGO_TARGET_DIR=$prove_target
 
 if [[ ${#modules[@]} -gt 0 ]]; then
@@ -5050,7 +5064,7 @@ if [[ ${#modules[@]} -gt 0 ]]; then
         esac
     done
     # The verdicts read every pinned theorem, so they need every translation.
-    if due verdicts; then
+    if due verdicts-full; then
         wanted=$(printf '%s\n' "${families[@]}")
     else
         wanted=$(admin/lean-translations "${modules[@]}" "${builds[@]}")
@@ -5117,7 +5131,6 @@ fi
 # points of their own here, as is the SEC1 key check, for the slice equality its
 # families' copies drop.
 portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
-portable_target=$prove_target-portable
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" --include crate::low::portable::cpu::ct_compare_16 --start-from crate::high::asn1::ObjectId --include crate::low::portable::sha \
     --include crate::low::generic::poly1305 \
     --include crate::low::generic::sha1 \
@@ -5166,7 +5179,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
 # fork of Rust, so force the ESP32-S3's 26-bit Poly1305 and translate the
 # 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers.
 mcu_cfg='--cfg rind_poly1305_split --cfg rind_poly1305_32 --cfg rind_portable --cfg getrandom_backend="custom"'
-CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" --include crate::low::portable::cpu::ct_compare_16 --start-from crate::high::asn1::ObjectId \
+CARGO_TARGET_DIR=$armv7_target RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" --include crate::low::portable::cpu::ct_compare_16 --start-from crate::high::asn1::ObjectId \
     --include crate::low::generic::poly1305_32 \
     --opaque crate::low::generic::poly1305_32::words::address \
     --opaque crate::low::generic::poly1305_32::words::words \
@@ -5247,7 +5260,7 @@ translating extract_family x86_64 X86_64 AesOps \
     --start-from crate::low::x86_64::ghash_nohw::NohwTable::new \
     --start-from crate::low::x86_64::ghash_nohw::NohwTable::ghash \
     --start-from '{impl core::clone::Clone for crate::low::x86_64::ghash_nohw::NohwTable}'
-translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_checking[@]}" \
+CARGO_TARGET_DIR=$x86_64_target translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_checking[@]}" \
     --start-from crate::low::x86_64::bignum_modadd::bignum_modadd \
     --start-from crate::low::x86_64::bignum_demont::bignum_demont \
     --start-from crate::low::x86_64::bignum_modinv::bignum_modinv \
@@ -5280,7 +5293,7 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --include crate::low::x86_64::sha3_keccak8_f1600 \
     "${keccak_lanes[@]}" \
     --include crate::low::generic::keccak8
-translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${aarch64_checking[@]}" \
+CARGO_TARGET_DIR=$aarch64_target translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${aarch64_checking[@]}" \
     --start-from crate::low::aarch64::bignum_modadd::bignum_modadd \
     --start-from crate::low::aarch64::bignum_demont::bignum_demont \
     --start-from crate::low::aarch64::bignum_modinv::bignum_modinv \
@@ -5962,14 +5975,14 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_fa
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_kdf x86_64 Portable
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable MlKem "${generic_mlkem[@]}"
 
-CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Edwards "${portable_ed25519[@]}"
-CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Aes "${portable_cipher[@]}"
-CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Symmetric "${symmetric[@]}"
+CARGO_TARGET_DIR=$armv7_target RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Edwards "${portable_ed25519[@]}"
+CARGO_TARGET_DIR=$armv7_target RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Aes "${portable_cipher[@]}"
+CARGO_TARGET_DIR=$armv7_target RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Symmetric "${symmetric[@]}"
 # RSA verification on the 32-bit limbs wasm32 and the MCUs run, with the
 # word routines' 32-bit-pointer bodies, and no `rind_lazy_der`, so loading a
 # key encodes its PKCS#1 DER at once, with the encoder translated as
 # x86_64's is.
-CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Rsa "${rsa[@]}" \
+CARGO_TARGET_DIR=$armv7_target RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Rsa "${rsa[@]}" \
     --include crate::high::asn1 \
     --opaque 'crate::high::asn1::_::fmt' \
     --opaque 'crate::high::asn1::pkix::_::fmt' \
@@ -7425,7 +7438,7 @@ if [[ -n $changed ]]; then
     mkdir -p "$dir"
     affected=$dir/affected core_models=("$dir/modules")
     printf '%s\n' "${modules[@]}" | LC_ALL=C sort >"$affected"
-    if due verdicts; then
+    if due verdicts-full; then
         default_libraries >"$dir/targets"
         read -r -a libraries <"$dir/targets"
     fi
@@ -7523,7 +7536,7 @@ else
     sample_memory_gib
     workers=${LEAN_NUM_THREADS:-$(jobs_fitting 6 8 4)}
     # Only the full graph can reject unused allowlist entries or give a verdict.
-    if due verdicts; then
+    if due verdicts-full; then
         replay_graphs "$dir"
     else
         replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl
@@ -7548,12 +7561,14 @@ if [[ -n $bv_lrat && ${#skipped[@]} -eq 0 && -z $changed ]]; then
         files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" >"$out/kernel-replay/receipt"
     fi
     python3 admin/lean_dependencies.py "$summary_workers" "$out/kernel-replay/dependencies" "$lean_inputs" || summary_failed=1
-elif [[ -n $bv_lrat && -n $changed ]] && due verdicts; then
+elif [[ -n $bv_lrat && -n $changed ]] && { due verdicts-full || due verdicts-delta; }; then
     # The change answers for a verdict it can reach, or for every one where it
     # changes what decides them. Kept graphs show why one changed (`--reach`).
     reached=()
     [[ ${#policy[@]} -gt 0 ]] || reached=("$out/changed-replay/affected")
-    if python3 admin/lean_dependencies.py "$summary_workers" --changed "$out/changed-replay/dependencies" "$lean_inputs" "${reached[@]}"; then
+    delta_mode=()
+    due verdicts-full || delta_mode=(--delta)
+    if python3 admin/lean_dependencies.py "$summary_workers" "${delta_mode[@]}" --changed "$out/changed-replay/dependencies" "$lean_inputs" "${reached[@]}"; then
         rm -rf "$out/changed-replay/dependencies"
     else
         summary_failed=1

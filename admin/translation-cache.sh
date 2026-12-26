@@ -171,7 +171,7 @@ prepare_charon_target() {
     fi
     mkdir -p target
     for dir in target/prove-*; do
-        [[ -d $dir && ! -L $dir && $dir =~ ^target/prove-([0-9a-f]{16})(-portable|-mcu)?$ ]] || continue
+        [[ -d $dir && ! -L $dir && $dir =~ ^target/prove-([0-9a-f]{16})(/.*)?$ ]] || continue
         [[ ${BASH_REMATCH[1]} == "$key" ]] || rm -rf "$dir"
     done
 }

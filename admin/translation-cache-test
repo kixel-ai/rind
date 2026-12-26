@@ -391,14 +391,14 @@ prepare_charon_target "$key"
 rmdir target
 ln -s managed target
 prepare_charon_target "$key"
-for suffix in '' -portable -mcu; do
-    mkdir "target/prove-$key$suffix" "target/prove-fedcba9876543210$suffix"
-    touch "target/prove-$key$suffix/reuse"
+for triple in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu armv7a-none-eabi; do
+    mkdir -p "target/prove-$key/$triple" "target/prove-fedcba9876543210/$triple"
+    touch "target/prove-$key/$triple/reuse"
 done
 mkdir target/provenance target/prove-other
 touch target/prove-1111111111111111
 prepare_charon_target "$key"
-for suffix in '' -portable -mcu; do
-    [[ -f target/prove-$key$suffix/reuse && ! -e target/prove-fedcba9876543210$suffix ]]
+for triple in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu armv7a-none-eabi; do
+    [[ -f target/prove-$key/$triple/reuse && ! -e target/prove-fedcba9876543210 ]]
 done
 [[ -L target && -d target/provenance && -d target/prove-other && -f target/prove-1111111111111111 ]]
