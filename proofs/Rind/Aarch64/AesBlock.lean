@@ -54,7 +54,7 @@ def result (dec : Bool) (n : Nat) (x : BitVec 128) (rk : List (BitVec 128)) :=
   last dec ((rk.take (n - 1)).foldl (step dec) x) rk[n - 1]! ^^^ rk[n]!
 
 private theorem single {s t : S} {i : Ins} (h : Rind.AArch64.exec i s = some t) : Runs [i] s t := by
-  unfold Runs
+  unfold Runs rind.asm.Steps
   rw [execBlock_acc, execAcc_cons, h, execAcc_nil]
   exact ⟨_, rfl⟩
 
@@ -91,12 +91,8 @@ theorem keyPair (u : S) (a b : VReg) (ne : a ≠ b) (i : Nat) (hi : i ≤ 14) (h
   have a1 : BitVec.ofInt 64 (((16 * i : Nat) : Int) + 16) = BitVec.ofNat 64 (16 * (i + 1)) := by
     rw [show ((16 * i : Nat) : Int) + 16 = ((16 * (i + 1) : Nat) : Int) by push_cast; ring]
     exact BitVec.ofInt_natCast _ _
-  apply runOf
-  · rw [execBlock_acc]
-    a64_run [Rind.AArch64.ldQ, c, a0, a1, hx, hy, ne, Ne.symm ne]
-    rfl
-  · refine ⟨by simp [ne], by simp, ⟨⟨fun r _ => rfl, fun r hr => ?_, rfl, rfl, rfl⟩, rfl⟩⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr; simp [hr]
+  step_block [Rind.AArch64.ldQ, c, a0, a1, hx, hy, ne, Ne.symm ne]
+  exact ⟨by simp [ne], by simp, by frame_solve⟩
 
 /-- Keys `off` to `n` into the registers `key` names, in pairs, then key `n` alone. -/
 theorem keysIn (key : Nat → VReg) (off n : Nat) (h14 : n ≤ 14)
@@ -129,12 +125,8 @@ theorem keysIn (key : Nat → VReg) (off n : Nat) (h14 : n ≤ 14)
   have last := hk.keep k (by simp) n (by omega)
   obtain ⟨u', r', v', k'⟩ : ∃ u', Runs [.vg (.ldrq (key n) .x1 (16 * n))] u u' ∧
       u'.vg.v (key n) = rk[n]! ∧ Keeps u u' [key n] [] := by
-    apply runOf
-    · rw [execBlock_acc]
-      a64_run [VG.AArch64.addr, Nat.mul_mod_right, show 16 * n < 4096 * 16 by omega, last]
-      rfl
-    · refine ⟨by simp, ⟨⟨fun r _ => rfl, fun r hr => ?_, rfl, rfl, rfl⟩, rfl⟩⟩
-      simp only [List.mem_singleton] at hr; simp [hr]
+    step_block [VG.AArch64.addr, Nat.mul_mod_right, show 16 * n < 4096 * 16 by omega, last]
+    exact ⟨by simp, by frame_solve⟩
   refine ⟨u', r.append r', k.trans (k'.mono (fun r hr => ?_) (fun _ h => h)), fun i hi hi' => ?_⟩
   · simp only [List.mem_singleton] at hr; exact hr ▸ mem n (by omega) le_rfl
   · by_cases e : i = n
@@ -173,9 +165,8 @@ private theorem full (dec : Bool) (r k : VReg) (s : S) :
   cases dec <;> simp [mix, step, put, Rind.AArch64.exec, VG.AArch64.exec, VOp.eval,
     gcm8x192.aesMixColumns_eq, aesimc_eq]
 
-private theorem put_keeps (s : S) (r : VReg) (v : BitVec 128) : Keeps s (put s r v) [r] [] :=
-  ⟨⟨fun _ _ => rfl, fun x hx => by simp only [List.mem_singleton] at hx; simp [put, hx],
-    rfl, rfl, rfl⟩, rfl⟩
+private theorem put_keeps (s : S) (r : VReg) (v : BitVec 128) : Keeps s (put s r v) [r] [] := by
+  unfold put; frame_solve
 
 /-- One block through every round, with the keys already in registers. -/
 theorem block_rounds (dec : Bool) (r : VReg) {n : Nat} (hn : 0 < n) (hr : ∀ i ≤ n, slot i ≠ r)
@@ -404,18 +395,14 @@ private def Ready (s : S) (x : BitVec 128) (p : Addr) (m : Mem) (base : S) : Pro
 set_option maxHeartbeats 1000000 in
 private theorem advance (s : S) (x : BitVec 128) (p : Addr) (m : Mem) (base : S)
     (h : Ready s x p m base) (i : Nat) (hi : i < 10) :
-    ∃ t, execBlock I (firstFour .v0 i) s = some (t, []) ∧
+    ∃ t, Runs (firstFour .v0 i) s t ∧
       Ready t (nextKey x (subWord (rotWord (lane32 x 3)) ^^^ aesRcon i)) p m base := by
   obtain ⟨h0, h1, h2, hp, hm, hw⟩ := h
-  apply ex_of_eq
-  · rw [execBlock_acc, firstFour]
-    a64_run [h0, h1, h2, rotate,
-      show ∀ x : BitVec 128, x ^^^ (0 : BitVec 128) = x from fun x => BitVec.xor_zero,
-      gcm8x192.aese_eq, (prefix_shift _).1,
-      (prefix_shift _).2, BitVec.shiftLeft_zero, BitVec.setWidth_setWidth_of_le]
-    rfl
-  · rfl
-  · exact ⟨update x (lane32 x 3) i hi, h1, h2, hp, hm, hw⟩
+  step_block [firstFour, h0, h1, h2, rotate,
+    show ∀ x : BitVec 128, x ^^^ (0 : BitVec 128) = x from fun x => BitVec.xor_zero,
+    gcm8x192.aese_eq, (prefix_shift _).1, (prefix_shift _).2, BitVec.shiftLeft_zero,
+    BitVec.setWidth_setWidth_of_le]
+  exact ⟨update x (lane32 x 3) i hi, h1, h2, hp, hm, hw⟩
 
 private theorem emit {s t : S} {dec : Bool} {kw : List (BitVec 32)} {i : Nat} (hi : i ≤ 10)
     (hw : Space s .AES_128)
@@ -434,18 +421,14 @@ private theorem expanded (s : S) (dec : Bool) (kw : List (BitVec 32))
       (image s dec .AES_128 kw (i + 1)) s := by
   induction i with
   | zero =>
-    have init : ∃ t, execBlock I init128 s = some (t, [.addr (s.vg.gpr .x0)]) ∧
+    have init : ∃ t, Runs init128 s t ∧
         Ready t (roundKey .AES_128 kw 0) (s.vg.gpr .x1) s.vg.mem s := by
-      apply ex_of_eq
-      · rw [execBlock_acc, init128]
-        a64_run [addr, hx, BitVec.add_zero, VG.AArch64.State.read]
-        rfl
-      · rfl
-      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      step_block [init128, addr, hx, BitVec.add_zero, VG.AArch64.State.read]
+      frame_solve
     obtain ⟨t, run, h⟩ := init
     obtain ⟨u, st, hu⟩ := emit (dec := dec) (by decide) hw h
     rw [expand128]
-    exact ⟨u, Runs.append ⟨_, run⟩ st, hu⟩
+    exact ⟨u, run.append st, hu⟩
   | succ j ih =>
     obtain ⟨t, run, h⟩ := ih (by omega)
     obtain ⟨u, step, hu⟩ := advance t _ _ _ _ h j (by omega)
@@ -457,7 +440,7 @@ private theorem expanded (s : S) (dec : Bool) (kw : List (BitVec 32))
     rw [eq] at hu
     obtain ⟨v, st, hv⟩ := emit hi hw hu
     rw [expand128]
-    exact ⟨v, (run.append ⟨[], step⟩).append st, hv⟩
+    exact ⟨v, (run.append step).append st, hv⟩
 
 /-- The kernel writes all eleven round keys, leaving all other memory intact. -/
 theorem expand_correct (dec : Bool) (s : S) (key : List (BitVec 8)) (hl : key.length = 16)
@@ -509,40 +492,32 @@ private theorem four {s t : S} {mask a b : BitVec 128} {m : Mem}
     ∃ u, Runs (firstFour .v6 i) t u ∧
       Wide s u mask (nextKey a (subWord (rotWord w) ^^^ aesRcon i)) b m := by
   obtain ⟨ha, hb, hm, hz, hp, hmem, hw⟩ := h
-  apply runOf
-  · rw [execBlock_acc, firstFour]
-    a64_run [ha, hb, hm, hz, rot, show ∀ x : BitVec 128, x ^^^ (0 : BitVec 128) = x from fun x => BitVec.xor_zero,
-      gcm8x192.aese_eq,
-      (prefix_shift _).1, (prefix_shift _).2, BitVec.shiftLeft_zero, BitVec.setWidth_setWidth_of_le]
-    rfl
-  · exact ⟨update a w i hi, hb, hm, hz, hp, hmem, hw⟩
+  step_block [firstFour, ha, hb, hm, hz, rot,
+    show ∀ x : BitVec 128, x ^^^ (0 : BitVec 128) = x from fun x => BitVec.xor_zero,
+    gcm8x192.aese_eq, (prefix_shift _).1, (prefix_shift _).2, BitVec.shiftLeft_zero,
+    BitVec.setWidth_setWidth_of_le]
+  exact ⟨update a w i hi, hb, hm, hz, hp, hmem, hw⟩
 
 set_option maxHeartbeats 1000000 in
 private theorem four256 {s t : S} {a b : BitVec 128} {m : Mem}
     (h : Wide s t shuffle a b m) :
     ∃ u, Runs lastFour t u ∧ Wide s u shuffle a (nextKey b (subWord (lane32 a 3))) m := by
   obtain ⟨ha, hb, hm, hz, hp, hmem, hw⟩ := h
-  apply runOf
-  · rw [execBlock_acc, lastFour]
-    a64_run [ha, hb, hz, VArr.esize, show ∀ x : BitVec 128, x ^^^ (0 : BitVec 128) = x from fun x => BitVec.xor_zero,
-      gcm8x192.aese_eq,
-      (prefix_shift _).1, (prefix_shift _).2]
-    rfl
-  · simp only [Wide, v_setV, gpr_setV, mem_setV, wr_setV, reduceCtorEq, ↓reduceIte,
-      ha, hm, hz, hp, hmem, hw, true_and, and_true]
-    change xorPrefix b ^^^ shiftRows (subBytes (ofLanes32 fun _ => lane32 a 3)) = _
-    rw [← subBytes_shiftRows, subBytes_shiftRows_dup, nextKey_eq]
+  step_block [lastFour, ha, hb, hz, VArr.esize,
+    show ∀ x : BitVec 128, x ^^^ (0 : BitVec 128) = x from fun x => BitVec.xor_zero,
+    gcm8x192.aese_eq, (prefix_shift _).1, (prefix_shift _).2]
+  simp only [Wide, v_setV, gpr_setV, mem_setV, wr_setV, reduceCtorEq, ↓reduceIte,
+    ha, hm, hz, hp, hmem, hw, true_and, and_true]
+  change xorPrefix b ^^^ shiftRows (subBytes (ofLanes32 fun _ => lane32 a 3)) = _
+  rw [← subBytes_shiftRows, subBytes_shiftRows_dup, nextKey_eq]
 
 private theorem two192 {s t : S} {a b : BitVec 128} {m : Mem}
     (h : Wide s t shuffle192 a b m) :
     ∃ u, Runs lastTwo t u ∧ Wide s u shuffle192 a
       (b ^^^ b <<< 32 ^^^ ofLanes32 fun _ => lane32 a 3) m := by
   obtain ⟨ha, hb, hm, hz, hp, hmem, hw⟩ := h
-  apply runOf
-  · rw [execBlock_acc, lastTwo]
-    a64_run [ha, hb, hz, VArr.esize, (prefix_shift _).1]
-    rfl
-  · exact ⟨ha, rfl, hm, hz, hp, hmem, hw⟩
+  step_block [lastTwo, ha, hb, hz, VArr.esize, (prefix_shift _).1]
+  exact ⟨ha, rfl, hm, hz, hp, hmem, hw⟩
 
 private theorem saveOne {s t : S} {dec : Bool} {mask a b : BitVec 128} {alg : Algorithm}
     {kw : List (BitVec 32)} {i : Nat}
@@ -572,13 +547,10 @@ private theorem savePair {s t : S} {dec : Bool} {kw : List (BitVec 32)} {i : Nat
   have add : s.vg.gpr .x1 + BitVec.ofNat 64 (16 * i) + BitVec.ofNat 64 16 =
       s.vg.gpr .x1 + BitVec.ofNat 64 (16 * (i + 1)) := by
     rw [BitVec.add_assoc, ← BitVec.ofNat_add, Nat.mul_add, Nat.mul_one]
-  apply runOf
-  · rw [execBlock_acc, pairKeys]
-    a64_run [off, hp, Rind.AArch64.stQ, add, store_of t.vg w,
-      store_of (setMem t.vg _) (show InRegions (setMem t.vg _).wr _ 16 from w'), Bool.false_eq_true, ↓reduceIte]
-    rfl
-  · refine ⟨ha, hb, hm, hz, hp, ?_, hwr⟩
-    simp [image, place, value, hmem, ha, hb]
+  step_block [pairKeys, off, hp, Rind.AArch64.stQ, add, store_of t.vg w,
+    store_of (setMem t.vg _) (show InRegions (setMem t.vg _).wr _ 16 from w'), Bool.false_eq_true, ↓reduceIte]
+  refine ⟨ha, hb, hm, hz, hp, ?_, hwr⟩
+  simp [image, place, value, hmem, ha, hb]
 
 private theorem loadAfterV (g : VG.AArch64.State) (r : VReg) (v : BitVec 128) (p : Addr) (n : Nat) :
     (g.setV r v).load p n = g.load p n := rfl
@@ -593,11 +565,8 @@ private theorem expanded256 (s : S) (dec : Bool) (kw : List (BitVec 32))
   | zero =>
     have init : ∃ t, Runs init256 s t ∧ Wide s t shuffle (roundKey .AES_256 kw 0)
         (roundKey .AES_256 kw 1) (image s dec .AES_256 kw 0) := by
-      apply runOf
-      · rw [execBlock_acc, init256]
-        a64_run [addr, loadAfterV, ha, hb, BitVec.add_zero, VG.AArch64.State.read]
-        rfl
-      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      step_block [init256, addr, loadAfterV, ha, hb, BitVec.add_zero, VG.AArch64.State.read]
+      frame_solve
     obtain ⟨t, run, h⟩ := init
     obtain ⟨u, st, hu⟩ := savePair (dec := dec) h hw (by decide)
     exact ⟨u, run.append st, hu⟩
@@ -713,11 +682,8 @@ private theorem expanded192 (s : S) (dec : Bool) (kw : List (BitVec 32))
   | zero =>
     have init : ∃ t, Runs init192 s t ∧ Wide s t shuffle192 (key192 kw 0)
         (setLane 0 64 0 (kw[5]! ++ kw[4]!)) (image s dec .AES_192 kw 0) := by
-      apply runOf
-      · rw [execBlock_acc, init192]
-        a64_run [addr, Size.bytes, loadAfterV, ha, hb, BitVec.add_zero, VG.AArch64.State.read]
-        rfl
-      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      step_block [init192, addr, Size.bytes, loadAfterV, ha, hb, BitVec.add_zero, VG.AArch64.State.read]
+      frame_solve
     obtain ⟨t, run, h⟩ := init
     obtain ⟨u, st, hu⟩ := saveOne (dec := dec) h hw (by decide) .v0 h.1
     exact ⟨u, _, run.append st, hu, initTail kw⟩
