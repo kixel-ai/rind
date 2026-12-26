@@ -29,10 +29,6 @@ Verify with `just prove lean --changed`, `just prove bytes` (a shipped program t
 
 - linux - Lean builds and kernel replay run on Linux
 
-## Waiting
-
-- kixel-ai/rind: [Compare byte slices in Rust and retire the ct_compare_bytes axioms](https://github.com/kixel-ai/rind/pull/2830) merges into `main`, removing the last shipped user of the shared zero-test loop layout. Check with `gh pr view 2830 --repo kixel-ai/rind --json state`.
-
 ## Closes
 
 - [#2833](https://github.com/kixel-ai/rind/issues/2833)
