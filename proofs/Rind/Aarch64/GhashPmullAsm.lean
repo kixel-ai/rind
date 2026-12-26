@@ -1,7 +1,6 @@
 module
 public import Rind.Aarch64.GhashPmullLayout
 public import Rind.Aarch64.GhashPmullSteps
-public import Rind.Aarch64.GhashNeon
 public import Rind.Aarch64.Taint
 public import VerifiedGarbage.Proof.Framework.Mem
 @[expose] public section

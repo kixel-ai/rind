@@ -1,6 +1,6 @@
 module
 public import Rind.AssemblyAxiom
-public import Rind.Aarch64.VpaesBinding
+public import Rind.Aarch64.GhashNeonBinding
 public import RindIsa.Proven.AArch64.GhashNeon
 @[expose] public section
 

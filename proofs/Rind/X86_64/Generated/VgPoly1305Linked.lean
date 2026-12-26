@@ -4,6 +4,7 @@ public import Rind.Abi
 public import VerifiedGarbage.TCB.X86_64.Target
 public import Rind.Leakage
 public import Rind.X86_64.ChaCha20.FunsExternal
+public import VerifiedGarbage.Impl.Poly1305.X86_64.Callee
 public import VerifiedGarbage.Impl.Poly1305.X86_64.Fn
 public import Rind.CallDesc
 @[expose] public section

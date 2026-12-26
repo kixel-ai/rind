@@ -236,7 +236,7 @@ info: 'rind.x86_64.aes_gcm_open_separate_tag_avx512' depends on axioms: [propext
  avx512_update_spec,
  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi,
  vg_aes_gcm_prepare_vpclmul_avx512_ffi,
- sysv_x86_64_call.compare,
+ rind.x86_64.sysv_x86_64_call.compare,
  sysv_x86_64_call.ghashclmul]
 -/
 #guard_msgs in

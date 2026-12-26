@@ -267,14 +267,13 @@ public import Rind.X86_64.RsaSign
         setup = f"Rind.{target}.Setup.Funs"
         expected = sorted(base + ops + ["ReuseCache"] +
                           [f"{target}.{family}" for family in
-                           ("Aes", "ChaCha20", "Curve25519", "Curves", "MlKem", "Nist", "Setup", "Symmetric") +
-                           (("MlDsa", "Rsa") if target == "Aarch64" else ())])
+                           ("Aes", "ChaCha20", "Curve25519", "Curves", "MlKem", "Nist", "Setup", "Symmetric")])
         assert select(setup) == expected
         write(rind / target / "Setup/Funs.lean", "module\n")
         assert select(setup) == expected
         constructors = f"Rind.{target}.Constructors.Funs"
         expected = sorted([*expected, f"{target}.Constructors",
-                           *(["X86_64.MlDsa", "X86_64.Rsa", "X86_64.SlhDsa"] if target == "X86_64" else [])])
+                           *(["X86_64.SlhDsa"] if target == "X86_64" else [])])
         assert select(constructors) == expected
         write(rind / target / "Constructors/Funs.lean", "module\n")
         assert select(constructors) == expected

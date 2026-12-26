@@ -185,9 +185,9 @@ aarch64_vpaes_items() {
     items <(sed -n '/^unsafe impl low::generic::zeroise::Zeroable for VpaesKey/,$p' "$file") '#[repr(C, align(16))]'
     items "$file" 'unsafe fn set_encrypt_key_asm(' 'unsafe fn set_decrypt_key_asm(' 'unsafe fn encrypt_asm(' \
         'unsafe fn decrypt_asm(' 'unsafe fn ctr32_asm(' 'unsafe fn cbc_asm<'
-    items rind/src/low/aarch64/ghash_neon_armv8.rs '#[repr(C, align(16))]' 'unsafe fn init_asm(' 'unsafe fn ghash_asm('
 }
 check_quote Aarch64/VpaesBinding aarch64_vpaes_items
+check_quote Aarch64/GhashNeonBinding items rind/src/low/aarch64/ghash_neon_armv8.rs '#[repr(C, align(16))]' 'unsafe fn init_asm(' 'unsafe fn ghash_asm('
 check_quote Aarch64/GhashPmullBinding items rind/src/low/aarch64/ghash_pmull.rs \
     'pub(super) unsafe fn init_asm(' 'pub(super) unsafe fn ghash_asm('
 check_quote Aarch64/AesGcmShortBinding items rind/src/low/aarch64/aes_gcm_short.rs \

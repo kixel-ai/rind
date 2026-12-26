@@ -3,6 +3,7 @@ module
 public import Rind.Abi
 public import VerifiedGarbage.TCB.X86_64.Target
 public import Rind.Leakage
+public import Rind.CallDesc
 public import Rind.Exec.Sha2
 public import Rind.Program
 public import Rind.X86_64.FunsExternal

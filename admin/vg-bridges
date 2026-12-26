@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render checked VG contracts at their Rust call boundaries."""
 
+from collections import defaultdict
 import difflib
 from functools import cache
 import json
@@ -734,6 +735,27 @@ inductive {family}Linked : {{α : Type}} → {call} α → Prop where
 
 end rind.{arch}
 """
+
+
+def check_program_imports(users):
+    """An Arm program may reach only its own family ABI and no x86 proof."""
+    for program in users:
+        if not program.startswith("RindIsa.AArch64."):
+            continue
+        seen, pending = set(), [program]
+        while pending:
+            name = pending.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            pending.extend(users.get(name, ()))
+        families = {name.removeprefix("RindIsa.Proven.AArch64.") for name in seen
+                    if name.startswith("RindIsa.Proven.AArch64.")}
+        require(len(families) <= 1, f"{program} reaches multiple registries: {sorted(families)}")
+        for name in seen:
+            if name.startswith("Rind.Aarch64.Abi."):
+                require(name.removeprefix("Rind.Aarch64.Abi.") in families, f"{program} reaches {name}")
+            require(not name.startswith("Rind.X86_64."), f"{program} reaches {name}")
 
 
 def check_interface_imports(root, imports):
@@ -2319,6 +2341,12 @@ def check_output(committed, generated):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--imports"]:
+        modules = runpy.run_path(str(ROOT / "admin/lean-modules"))
+        users = defaultdict(set)
+        for path in modules["paths"]("ls-files", "-z", "proofs/*.lean"):
+            for dep in modules["imports"]((ROOT / path).read_text()):
+                users[dep].add(modules["module"](path))
+        check_program_imports(users)
         for root in interface_roots():
             check_interface_imports(root, source_imports(root))
         for root in boundary_roots():

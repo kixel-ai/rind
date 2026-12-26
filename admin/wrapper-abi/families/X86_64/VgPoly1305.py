@@ -1,5 +1,6 @@
 imports = [
     "Rind.X86_64.ChaCha20.FunsExternal",
+    "VerifiedGarbage.Impl.Poly1305.X86_64.Callee",
     "VerifiedGarbage.Impl.Poly1305.X86_64.Fn",
     "Rind.CallDesc",
 ]

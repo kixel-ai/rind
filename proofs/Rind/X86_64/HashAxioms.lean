@@ -1,4 +1,5 @@
 module
+import Rind.X86_64.Abi.Sha1
 import Rind.X86_64.Generated.Sha256Avx
 import Rind.X86_64.Generated.Sha256Nohw
 import Rind.X86_64.Generated.Sha256Ssse3

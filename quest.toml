@@ -207,6 +207,7 @@ inputs = [
   "admin/lean_axioms.py",
   "admin/lean_dependencies.py",
   "admin/lean_foundations.py",
+  "admin/lean_registry.py",
   "admin/lean_source.py",
   "admin/s2n_fork.py",
   "benchmarks/verified.toml",

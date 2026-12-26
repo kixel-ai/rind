@@ -1,4 +1,5 @@
 imports = [
+    "Rind.CallDesc",
     "Rind.Exec.Sha2",
     "Rind.Program",
     "Rind.X86_64.FunsExternal",

@@ -33,11 +33,3 @@ end rind.aarch64
 #guard_msgs in
 #check_spec_boundary rind.aarch64.aapcs64_call.mldsa using rind.aarch64.mldsa_possible
   timed [rind.aarch64.acc.l4_constant_time, rind.aarch64.acc.l5_constant_time, rind.aarch64.MlDsaCt.pointwise_acc_l7_ct]
-
--- An axiom pin alone cannot detect extra constructors hidden in its type.
--- Check a binding from each of the three former tables.
-open rind.aarch64 in
-run_cmd do
-  let deps ← Lean.Elab.Command.liftCoreM <| rind.checkSpecBoundary ``aapcs64_call.mldsa {}
-  for other in [``compare16Call, ``chacha20_init_call, ``gcm8x192.invocation] do
-    if deps.contains other then throwError "ML-DSA depends on unrelated binding {other}"
