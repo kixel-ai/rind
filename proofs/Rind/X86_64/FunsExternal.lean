@@ -7,7 +7,7 @@ public import Rind.X86_64.DerLink
 public import Rind.X86_64.KeccakLanesExternal
 public import Rind.X86_64.MlKem.TypesExternal
 public import Rind.RowSelect
-meta import Rind.HypothesisWitness
+public import Rind.WitnessAttributeSyntax
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

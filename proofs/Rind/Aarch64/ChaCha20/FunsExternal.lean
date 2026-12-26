@@ -1,7 +1,7 @@
 module
 public import Rind.Aarch64.Funs
 public import Rind.Aarch64.ChaCha20.Types
-meta import Rind.HypothesisWitness
+public import Rind.WitnessAttributeSyntax
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

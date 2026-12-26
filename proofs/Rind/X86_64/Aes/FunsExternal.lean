@@ -3,7 +3,7 @@ public import Rind.X86_64.Funs
 public import Rind.X86_64.Aes.AssemblyExternal
 public import Rind.X86_64.AesGcmModel
 public import Rind.X86_64.AesOps.Funs
-meta import Rind.HypothesisWitness
+public import Rind.WitnessAttributeSyntax
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

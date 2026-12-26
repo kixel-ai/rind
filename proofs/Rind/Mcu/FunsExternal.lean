@@ -3,7 +3,7 @@ public import Aeneas
 public import Rind.Mcu.DerLink
 public import Rind.Hide
 public import Rind.Mcu.WordCast
-meta import Rind.HypothesisWitness
+public import Rind.WitnessAttributeSyntax
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
