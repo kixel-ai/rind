@@ -4,6 +4,7 @@ import io
 import re
 import string
 import subprocess
+import tempfile
 from collections import namedtuple
 from os import path
 
@@ -351,24 +352,27 @@ def assemble_and_disassemble(file, tool_prefix, defines=[]):
             break
         comment_lines.append(line)
 
-    subprocess.check_call(
-        [
-            tool_prefix + "cpp",
-            "-I" + path.dirname(file.name) + "/../../include",
-            *["-D" + d for d in defines],
-            "-o",
-            "preprocessed.S",
-            file.name,
-        ]
-    )
-
     m_option = ["-Mintel"] if "x86" in tool_prefix else []
 
-    subprocess.check_call([tool_prefix + "as", "-o", "assembled.o", "preprocessed.S"])
-    out = subprocess.check_output(
-        [tool_prefix + "objdump", "--no-addresses"] + m_option + ["-d", "assembled.o"],
-        encoding="utf-8",
-    )
+    # A directory of its own, since all.sh runs the drivers at once.
+    with tempfile.TemporaryDirectory() as work:
+        preprocessed = path.join(work, "preprocessed.S")
+        assembled = path.join(work, "assembled.o")
+        subprocess.check_call(
+            [
+                tool_prefix + "cpp",
+                "-I" + path.dirname(file.name) + "/../../include",
+                *["-D" + d for d in defines],
+                "-o",
+                preprocessed,
+                file.name,
+            ]
+        )
+        subprocess.check_call([tool_prefix + "as", "-o", assembled, preprocessed])
+        out = subprocess.check_output(
+            [tool_prefix + "objdump", "--no-addresses"] + m_option + ["-d", assembled],
+            encoding="utf-8",
+        )
     # open("disasm.txt", "w").write(out)
 
     ret = io.StringIO()

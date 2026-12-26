@@ -713,12 +713,11 @@ mod tests {
     #[test]
     fn cctv_modulus() {
         fn check<A: Params>(want: usize) {
-            use std::io::{BufRead, BufReader};
+            use std::io::BufRead;
 
-            let path = cctv(&format!("ML-KEM/modulus/{}.txt.gz", A::NAME));
-            let file = std::fs::File::open(&path).unwrap_or_else(|_| panic!("cannot open {path}"));
+            let path = cctv(&format!("ML-KEM/modulus/{}.txt.zst", A::NAME));
             let mut count = 0;
-            for line in BufReader::new(flate2::read::GzDecoder::new(file)).lines() {
+            for line in crate::test::open_zst(&path).lines() {
                 let ek = hex::decode(line.unwrap()).unwrap();
                 assert_eq!(
                     EncapsulationKey::<A>::new(&ek).err(),

@@ -30,10 +30,17 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   its HMAC and HKDF rest instead on
   [HACL*'s agile specs](ledger.md#hacl-agile-hmac-and-hkdf).
 - That `Rind/HaclHpke.lean` transliterates HACL*'s `Spec.Agile.HPKE.fst` and `.fsti` at commit
-  `f557259007db9933442dde10aa995c1b00bd3446` and proves Rind's RFC 9180 key schedule, nonces and export equal to it. Its
-  ExtractAndExpand correspondence is limited to DHKEM(P-256, HKDF-SHA256) and DHKEM(X25519, HKDF-SHA256),
-  while suite-ID encodings, DHKEM scalar derivations and draft-ietf-hpke-pq labeled SHAKE256 seed derivation
-  remain awaiting grounding.
+  `f557259007db9933442dde10aa995c1b00bd3446`, with `dh` and `secret_to_public` from `Spec.Agile.DH.fst`, and proves
+  Rind's RFC 9180 key schedule, nonces and export equal to it. HACL*'s only KEMs are DHKEM(P-256, HKDF-SHA256) and
+  DHKEM(X25519, HKDF-SHA256). `Dhkem256` in `Rind/Exec/HpkeSpec.lean` names their suite IDs, ExtractAndExpand and scalar
+  derivation, which it proves equal to HACL*'s, and `Rind/X86_64/HpkeHacl.lean` proves that Rind's encapsulation,
+  decapsulation, key derivation and export-only setup under them are HACL*'s. The same definitions for P-384, P-521 and
+  draft-ietf-hpke-pq remain awaiting grounding.
+  HACL* and Rind also differ where no theorem reaches: HACL*'s `derive_key_pair` takes at least 32 bytes of input and
+  Rind takes fewer, and HACL*'s sequence number has 96 bits where Rind's has 64.
+- That `Rind/HaclCurve25519.lean` transliterates HACL*'s
+  [`specs/Spec.Curve25519.fst`](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Curve25519.fst).
+  It proves its `scalarmult` equal to HOL Light's `rfcx25519`, below, on every scalar and u-coordinate.
 - **HOL Light X25519 definition equivalence.** The s2n-bignum X25519 and
   X25519-base routine contracts on x86_64 and aarch64 and
   `X25519_NEON_SUBROUTINE_CORRECT` on armv7 state HOL Light's
@@ -179,7 +186,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   none under an emulator; `admin/prove` fails on a `core.core_arch` model it
   does not test.
 - For `Rind/X86_64/Generated/S2n*.lean` and their AArch64 counterparts,
-  the [generator's rules](generated-axioms.md#generated-axioms). These trust that loading an
+  the [generator's rules](hol-light.md#axioms-generated-from-hol-light). These trust that loading an
   upstream proof file with `prove` admitting each goal prints the statement
   upstream proves, and that upstream's CI proves it. For rind's own proofs, and
   the [upstream ones a ✓ rests on](hol-light.md#replayed-upstream-proofs), the
@@ -257,31 +264,42 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 - The translation ignores drops, which here wipe keys and keyed state and
   restore CPU state, and computes nothing an output
   depends on.
+- For microcontrollers, that Rust built for `armv7a-none-eabi` computes what it
+  does on the ESP32-S3. Charon cannot build an Xtensa target without
+  Espressif's toolchain, so `admin/prove` translates `Rind/Mcu/` from that
+  target with the ESP32-S3's Poly1305 forced on. These proofs do not reach
+  wasm32's SHA-256, or the 64-bit Poly1305 sums that tests force on other targets.
+
+A theorem about translated Rust states the result, not the timing. So the
+RSA-OAEP decoding theorem does not say that the padding scan reads every byte,
+though the Rust does.
 
 ## Upstream foundations
 
 A ✓ may rest on these, each publicly maintained with named human reviewers.
-The last column samples 20 pull requests merged by rind's pin, the latest
-updated ones on GitHub as of 2026-12-23: how many someone other than the author
-approved, and who did most often. It is thinnest for Lean, fiat-crypto,
-sail-arm and SymCrypt.
+`AUDITED_FOUNDATIONS` in [`admin/lean_foundations.py`](../../admin/lean_foundations.py)
+lists them, and `admin/ledger fix` renders the table with the revisions rind pins.
 
-| Foundation | Owner | Revision, and what pins it | Review evidence |
-|---|---|---|---|
-| Lean | Lean FRO | [v4.36.0](https://github.com/leanprover/lean4/tree/v4.36.0), `proofs/lean-toolchain` | 3 of 20 approved; 4 of 20 merged by another maintainer (`TwoFX`, `hargoniX`, `Kha`) |
-| Mathlib | Lean community | [fc4f59e577fe](https://github.com/leanprover-community/mathlib4/tree/fc4f59e577feb1a4956671bc04ac18aaaf8cd842), `proofs/lake-manifest.json` | bors merges only what a [listed maintainer](https://leanprover-community.github.io/teams/maintainers.html) approves, so GitHub shows its pull requests as closed |
-| Aeneas | AeneasVerif | [b434e6e83413](https://github.com/AeneasVerif/aeneas/tree/b434e6e83413c88a359dd15a2068885ccc4744c2), `proofs/lakefile.toml` and `flake.nix` | 11 of 20 approved (`sonmarcho`, `oliver-butterley`, `Nadrieril`); 18 of 20 merged by another maintainer |
-| Charon | AeneasVerif | [d8d7ce8db0d3](https://github.com/AeneasVerif/charon/tree/d8d7ce8db0d39b017f79d139ecf838134e22c14e), Aeneas's `charon-pin` | 7 of 20 approved (`Nadrieril`, `N1ark`) |
-| Kraken | AeneasVerif | [2d43729d743c](https://github.com/AeneasVerif/kraken/tree/2d43729d743c5c28a1f66ccb71de275c95ddcc2e), `proofs/lakefile.toml` | 19 of 20 approved (`zrlk`, `protz`, `miriampolzer`) |
-| Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8), `admin/import-sail` | 1 of all 8 approved; 6 of 8 merged by another maintainer (`bacam`, `bauereiss`, `Alasdair`) |
-| HOL Light | John Harrison | [a4e3638841f8](https://github.com/jrh13/hol-light/tree/a4e3638841f84c246c7fd58f092f1f2734a0514d), `flake.nix` | 9 of 20 approved, and `jrh13` merged all 20 |
-| s2n-bignum | AWS | [aa59eba476b9](https://github.com/awslabs/s2n-bignum/tree/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0), `thirdparty/s2n-bignum/RIND.md`, which lists the files rind's fork changes | 9 of 20 approved (`hanno-becker`, `jargh`, `aqjune-aws`) |
-| mlkem-native | Post-Quantum Cryptography Alliance | [e03f864b922a](https://github.com/pq-code-package/mlkem-native/tree/e03f864b922a3162f31f32d62b49080a4ad9919c), `admin/import-mlkem-native` | 20 of 20 approved (`hanno-becker`, `mkannwischer`) |
-| HACL* and Vale | Project Everest | [f557259007db](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446), `admin/import-hacl` | 19 of 20 approved (`R1kM`, `msprotz`, `protz`) |
-| fiat-crypto | MIT | [67316f05d771](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd), `admin/import-fiat` | 1 of 20 approved; 9 of 20 merged by another maintainer (`JasonGross`, `andres-erbsen`) |
-| aws-lc-verification | AWS | [797302470c17](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80), `admin/import-proof-quotes` | 20 of 20 approved (`andrewhop`, `justsmth`, `torben-hansen`) |
-| SymCrypt | Microsoft | [c2e575ace0ea](https://github.com/microsoft/SymCrypt/tree/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be), each file's header, and its digest in `admin/lean_foundations.py` | Microsoft reviews it internally: its commits name a merged pull request GitHub does not have |
-| Archive of Formal Proofs, only `Crypto_Standards` and `Elliptic_Curves_Group_Law` | Its editors | [0e7ecfb4006a](https://github.com/isabelle-prover/mirror-afp-devel/tree/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys), `proofs/Rind/AfpSec1.lean`'s header | Its [named editors](https://www.isa-afp.org/about/) referee submissions but publish no review record; accepted by the maintainer at this commit only, 2026-12-24 |
+<!-- admin/ledger foundations: begin -->
+
+| Foundation | Owner | Revision | Pinned in | Scope |
+|---|---|---|---|---|
+| Lean | Lean FRO | [v4.36.0](https://github.com/leanprover/lean4/tree/v4.36.0) | `proofs/lean-toolchain` |  |
+| Mathlib | Lean community | [fc4f59e577fe](https://github.com/leanprover-community/mathlib4/tree/fc4f59e577feb1a4956671bc04ac18aaaf8cd842) | `proofs/lake-manifest.json` | The revision Aeneas requires |
+| Aeneas | AeneasVerif | [b434e6e83413](https://github.com/AeneasVerif/aeneas/tree/b434e6e83413c88a359dd15a2068885ccc4744c2) | `proofs/lakefile.toml` | `flake.nix` takes the same revision's release |
+| Charon | AeneasVerif | [d8d7ce8db0d3](https://github.com/AeneasVerif/charon/tree/d8d7ce8db0d39b017f79d139ecf838134e22c14e) | `admin/lean_foundations.py` | The release bundles Charon at the revision in Aeneas's `charon-pin` |
+| Kraken | AeneasVerif | [2d43729d743c](https://github.com/AeneasVerif/kraken/tree/2d43729d743c5c28a1f66ccb71de275c95ddcc2e) | `proofs/lakefile.toml` |  |
+| Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8) | `admin/import-sail` |  |
+| HOL Light | John Harrison | [a4e3638841f8](https://github.com/jrh13/hol-light/tree/a4e3638841f84c246c7fd58f092f1f2734a0514d) | `flake.nix` | Over unmodified upstream audited models, such as s2n-bignum's and mlkem-native's |
+| s2n-bignum | AWS | [aa59eba476b9](https://github.com/awslabs/s2n-bignum/tree/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0) | `thirdparty/s2n-bignum/RIND.md` | Not a theorem whose proof or routine rind's fork changes, which the pin's file lists |
+| mlkem-native | Post-Quantum Cryptography Alliance | [e03f864b922a](https://github.com/pq-code-package/mlkem-native/tree/e03f864b922a3162f31f32d62b49080a4ad9919c) | `admin/import-mlkem-native` |  |
+| HACL\* and Vale | Project Everest | [f557259007db](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446) | `admin/import-hacl` |  |
+| fiat-crypto | MIT | [67316f05d771](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd) | `admin/import-fiat` |  |
+| aws-lc-verification | AWS | [797302470c17](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80) | `admin/import-proof-quotes` |  |
+| SymCrypt | Microsoft | [c2e575ace0ea](https://github.com/microsoft/SymCrypt/tree/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be) | `proofs/Rind/SymCrypt/*.lean` | Its Lean specs, each file held to its digest in `admin/lean_foundations.py` |
+| Archive of Formal Proofs | Its editors | [0e7ecfb4006a](https://github.com/isabelle-prover/mirror-afp-devel/tree/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys) | `proofs/Rind/AfpSec1.lean` | Only `Crypto_Standards` and `Elliptic_Curves_Group_Law`, and only at this commit |
+
+<!-- admin/ledger foundations: end -->
 
 [nanoda](https://github.com/kixel-ai/nanoda) and
 [con-leche](https://github.com/leanprover/con-leche) recheck the Lean proofs on

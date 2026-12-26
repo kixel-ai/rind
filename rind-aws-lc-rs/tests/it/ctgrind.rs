@@ -11,7 +11,9 @@ use std::num::NonZeroU32;
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};
 use rind_aws_lc_rs::aead::{self, quic};
+use rind_aws_lc_rs::encoding::{AsBigEndian, EcPrivateKeyBin};
 use rind_aws_lc_rs::kem;
+use rind_aws_lc_rs::signature::{self, KeyPair};
 use rind_aws_lc_rs::{cipher, hkdf, hmac, iv, key_wrap, pbkdf2, tls_prf};
 
 /// Marks `value` secret: memcheck flags any branch or index that depends on it.
@@ -27,6 +29,31 @@ fn public<T: ?Sized>(value: &T) {
 fn mark<T: ?Sized>(value: &T, state: MemState) {
     if let RunningMode::Valgrind = valgrind::running_mode() {
         memcheck::mark_memory((value as *const T).cast(), size_of_val(value), state).unwrap();
+    }
+}
+
+/// Loading the key primes SHA-256. The first SHA-384 decryption fills a
+/// different slot and the second reuses it. rind marks the parsed key secret.
+#[test]
+fn rsa_oaep_cache() {
+    use rind_aws_lc_rs::rsa;
+
+    let pkcs8 = include_bytes!("../../../rind/src/high/rsa/rsa2048.pkcs8.der");
+    let key = rsa::PrivateDecryptingKey::from_pkcs8(pkcs8).unwrap();
+    let encrypting = rsa::OaepPublicEncryptingKey::new(key.public_key()).unwrap();
+    let decrypting = rsa::OaepPrivateDecryptingKey::new(key).unwrap();
+    let algorithm = &rsa::OAEP_SHA384_MGF1SHA384;
+    let mut ciphertext = [0; 256];
+    let ciphertext = encrypting
+        .encrypt(algorithm, b"message", &mut ciphertext, None)
+        .unwrap();
+    for _ in 0..2 {
+        let mut out = [0; 256];
+        let plaintext = decrypting
+            .decrypt(algorithm, ciphertext, &mut out, None)
+            .unwrap();
+        public(plaintext);
+        assert_eq!(plaintext, b"message");
     }
 }
 
@@ -152,6 +179,81 @@ fn open_within() {
         .unwrap();
     public(plaintext);
     assert_eq!(plaintext, b"prefix--message");
+}
+
+/// Scattered sealing, which joins the message and `extra_in` and copies both back.
+#[test]
+fn seal_scatter() {
+    for algorithm in [
+        &aead::AES_128_GCM,
+        &aead::AES_192_GCM,
+        &aead::AES_256_GCM,
+        &aead::CHACHA20_POLY1305,
+    ] {
+        let key_bytes = &[0x24u8; 32][..algorithm.key_len()];
+        let (message, extra) = ([0x42u8; 150], [0x17u8; 40]);
+        let seal = |extra: &[u8]| {
+            let mut sealed = message.to_vec();
+            let mut tail = vec![0; extra.len() + algorithm.tag_len()];
+            aead::LessSafeKey::new(aead::UnboundKey::new(algorithm, key_bytes).unwrap())
+                .seal_in_place_scatter(
+                    aead::Nonce::assume_unique_for_key([1; 12]),
+                    aead::Aad::from(b"header"),
+                    &mut sealed,
+                    extra,
+                    &mut tail,
+                )
+                .unwrap();
+            sealed.extend(tail);
+            public(&sealed[..]);
+            sealed
+        };
+        for extra in [&extra[..1], &extra] {
+            let expected = seal(extra);
+            secret(key_bytes);
+            secret(&message);
+            secret(extra);
+            let sealed = seal(extra);
+            public(key_bytes);
+            public(&message);
+            public(extra);
+            assert_eq!(sealed, expected, "{algorithm:?}");
+        }
+    }
+}
+
+/// A private scalar whose public key is another's: naming the refusal looks at
+/// the scalar again.
+#[test]
+fn mismatched_ecdsa_pair() {
+    for algorithm in [
+        &signature::ECDSA_P256_SHA256_ASN1_SIGNING,
+        &signature::ECDSA_P384_SHA384_ASN1_SIGNING,
+        &signature::ECDSA_P521_SHA512_ASN1_SIGNING,
+    ] {
+        let generate = || signature::EcdsaKeyPair::generate(algorithm).unwrap();
+        let (key, other) = (generate(), generate());
+        let scalar: EcPrivateKeyBin<'_> = key.private_key().as_be_bytes().unwrap();
+        let scalar = scalar.as_ref();
+        let short = vec![1; scalar.len() - 1];
+        let padded = [&[0, 0][..], scalar].concat();
+        let oversized = [&[1, 0][..], scalar].concat();
+        for (scalar, reason) in [
+            (scalar, "InconsistentComponents"),
+            (&short, "InconsistentComponents"),
+            (&padded, "InconsistentComponents"),
+            (&oversized, "InvalidEncoding"),
+        ] {
+            secret(scalar);
+            let refused = signature::EcdsaKeyPair::from_private_key_and_public_key(
+                algorithm,
+                scalar,
+                other.public_key().as_ref(),
+            )
+            .unwrap_err();
+            assert_eq!(refused.description_(), reason);
+        }
+    }
 }
 
 /// A stored PBKDF2 value shorter than the hash, which rind-aws-lc-rs
@@ -302,6 +404,13 @@ fn ml_dsa() {
     secret(&seed);
     // The expanded key's first 32 bytes are the public seed `rho`.
     secret(&raw[32..]);
+    let mut corrupted = raw.clone();
+    *corrupted.last_mut().unwrap() ^= 1;
+    for (bytes, reason) in [(&raw, "Unspecified"), (&corrupted, "InvalidEncoding")] {
+        let refused =
+            PqdsaKeyPair::from_raw_private_key(&signature::ML_DSA_44_SIGNING, bytes).unwrap_err();
+        assert_eq!(refused.description_(), reason);
+    }
     let msg = b"message";
     for key in [
         PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &seed).unwrap(),
@@ -312,8 +421,89 @@ fn ml_dsa() {
         let mut sig = [0u8; 3309];
         key.sign(msg, &mut sig).unwrap();
         public(&sig);
-        signature::UnparsedPublicKey::new(&signature::ML_DSA_65, &public_key)
-            .verify(msg, &sig)
+        let verifying =
+            signature::ParsedPublicKey::new(&signature::ML_DSA_65, &public_key).unwrap();
+        verifying.verify_sig(msg, &sig).unwrap();
+        key.sign_with_context(msg, b"context", &mut sig).unwrap();
+        public(&sig);
+        signature::PqdsaVerifier::new(&verifying)
+            .unwrap()
+            .verify_with_context(msg, b"context", &sig)
             .unwrap();
     }
+
+    let key = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &seed).unwrap();
+    let exported = key.seed().unwrap();
+    public(exported.as_ref());
+    assert_eq!(exported.as_ref(), [0x33; 32]);
+}
+
+/// An ECDSA key pair loaded again from its own scalar, for another algorithm
+/// on its curve.
+#[test]
+fn ecdsa_with_algorithm() {
+    use rind_aws_lc_rs::signature::{
+        ECDSA_P256_SHA256_ASN1_SIGNING, ECDSA_P256_SHA256_FIXED, ECDSA_P256_SHA256_FIXED_SIGNING,
+        ECDSA_P521_SHA256_ASN1_SIGNING, ECDSA_P521_SHA512_FIXED, ECDSA_P521_SHA512_FIXED_SIGNING,
+        EcdsaKeyPair, KeyPair, UnparsedPublicKey,
+    };
+
+    let rng = rind_aws_lc_rs::rand::SystemRandom::new();
+    for (first, second, verifying) in [
+        (
+            &ECDSA_P256_SHA256_ASN1_SIGNING,
+            &ECDSA_P256_SHA256_FIXED_SIGNING,
+            &ECDSA_P256_SHA256_FIXED,
+        ),
+        (
+            &ECDSA_P521_SHA256_ASN1_SIGNING,
+            &ECDSA_P521_SHA512_FIXED_SIGNING,
+            &ECDSA_P521_SHA512_FIXED,
+        ),
+    ] {
+        let key = EcdsaKeyPair::generate(first).unwrap();
+        let key = key.with_algorithm(second).unwrap();
+        let signature = key.sign(&rng, b"message").unwrap();
+        public(signature.as_ref());
+        UnparsedPublicKey::new(verifying, key.public_key().as_ref())
+            .verify(b"message", signature.as_ref())
+            .unwrap();
+    }
+}
+
+/// Naming a rejected PKCS#1 key must not branch on the private coefficient.
+#[test]
+fn refused_rsa_private_key() {
+    let mut key = *include_bytes!("../aws-lc-rs/data/rsa_test_private_key_2048.der");
+    let (_, qi) = key.split_last_chunk_mut::<128>().unwrap();
+    *qi.last_mut().unwrap() ^= 1;
+    secret(qi);
+    let refused = signature::RsaKeyPair::from_der(&key).unwrap_err();
+    assert_eq!(refused.description_(), "UnexpectedError");
+}
+
+/// `seal_out_of_place_append` seals the plaintext in the output.
+#[cfg(feature = "alloc")]
+#[test]
+fn seal_append() {
+    let plaintext = [0x42; 40];
+    let key_bytes = [0x24; 16];
+    let nonce = || aead::Nonce::assume_unique_for_key([1; 12]);
+    let seal = || {
+        let mut out = b"header".to_vec();
+        aead::TlsRecordSealingKey::new(&aead::AES_128_GCM, aead::TlsProtocolId::TLS13, &key_bytes)
+            .unwrap()
+            .seal_out_of_place_append(nonce(), aead::Aad::empty(), &plaintext, &[23], &mut out)
+            .unwrap();
+        aead::LessSafeKey::new(aead::UnboundKey::new(&aead::AES_128_GCM, &key_bytes).unwrap())
+            .seal_out_of_place_append(nonce(), aead::Aad::empty(), &plaintext, &[23], &mut out)
+            .unwrap();
+        out
+    };
+    let expected = seal();
+    secret(&plaintext);
+    secret(&key_bytes);
+    let sealed = seal();
+    public(&sealed[..]);
+    assert_eq!(sealed, expected);
 }

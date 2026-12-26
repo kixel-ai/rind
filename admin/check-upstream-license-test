@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests that admin/check-upstream-license refuses an unlisted HACL* transliteration.
+"""Tests that admin/check-upstream-license refuses unlisted upstream code and lost attributions.
 
 Usage: admin/check-upstream-license-test
 """
@@ -26,15 +26,17 @@ SOURCE = f"https://github.com/hacl-star/hacl-star/blob/{COMMIT}/specs/Spec.MD5.f
 NOTICE = "-- Copyright (c) 2022-2023 HACL* Contributors\n"
 LISTED = NOTICE + "-- SPDX-License-Identifier: Apache-2.0\n"
 MANIFEST = """imported = []
+narrower = ["HACL\\\\*", "hacl-star", "aws-lc", "mldsa-native", "Vale", "[Oo]pen(SSL|ssl)"]
+[cites]
 [[source]]
 license = "Apache-2.0"
 copyright = ["Copyright (c) 2022-2023 HACL* Contributors"]
 files = ["proofs/Rind/Listed.lean"]
 """
-MISSING = "proofs/Rind/New.lean: transliterates HACL* but is missing from upstream-licenses.toml"
+NEW = "proofs/Rind/New.lean"
 
 
-class HaclTests(unittest.TestCase):
+class LicenseTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -50,16 +52,30 @@ class HaclTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
-    def errors(self):
+    def errors(self, *argv):
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
-            failed = check.main()
+            failed = check.main(argv)
         errors = stderr.getvalue().splitlines()
         self.assertEqual(failed, bool(errors))
         return errors
 
+    def refuses(self, name=NEW):
+        [error] = self.errors()
+        self.assertRegex(error, f"^{name}: shows upstream code, `.+`, but is missing from upstream-licenses.toml$")
+
+    def git(self, *args):
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "core.hooksPath=", "-c", "commit.gpgsign=false", *args], cwd=self.root, check=True)
+
     def test_accepts_a_listed_file(self):
         self.assertEqual(self.errors(), [])
+
+    def test_ignores_an_imported_file(self):
+        imported = "rind/src/low/imported.s"
+        manifest = MANIFEST.replace("imported = []", f'imported = ["{imported}"]')
+        self.write("admin/upstream-licenses.toml", manifest)
+        self.write(imported, LISTED)
+        self.assertEqual(self.errors(), [f"{imported}: missing from upstream-licenses.toml"])
 
     def test_refuses_an_unlisted_file_even_with_the_notice(self):
         for header in ("", LISTED):
@@ -70,27 +86,103 @@ class HaclTests(unittest.TestCase):
                 f"HACL*'s `specs/Spec.MD5.fst` at commit\n{COMMIT}.",
             ):
                 with self.subTest(header=header, source=source):
-                    self.write("proofs/Rind/New.lean", f"{header}/-! A transliteration of\n{source} -/\n")
-                    self.assertEqual(self.errors(), [MISSING])
-        subprocess.run(["git", "add", "."], cwd=self.root, check=True)
-        self.assertEqual(self.errors(), [MISSING])
+                    self.write(NEW, f"{header}/-! A transliteration of\n{source} -/\n")
+                    self.refuses()
+        self.git("add", ".")
+        self.refuses()
 
     def test_refuses_an_unlisted_file_with_the_notice_alone(self):
-        self.write("proofs/Rind/New.lean", f"{LISTED}\nmodule\n")
-        self.assertEqual(self.errors(), [MISSING])
+        for notice in (LISTED, "-- SPDX-License-Identifier: ISC\n", "/- Copyright 2016 The OpenSSL Project Authors. -/\n"):
+            with self.subTest(notice=notice):
+                self.write(NEW, f"{notice}\nmodule\n")
+                self.refuses()
+
+    def test_refuses_an_unlisted_file_that_says_what_it_copies(self):
+        for text in (
+            "// Ported from OpenSSL's\n// `sha512-x86_64.pl`.\n",
+            "//! Structured copy\n//! of aws-lc's `bn_mul_mont`.\n",
+            f"// The rounds of https://github.com/aws/aws-lc/blob/{COMMIT}/crypto/sha.c\n",
+        ):
+            with self.subTest(text=text):
+                self.write("rind/src/low/new.rs", text)
+                self.refuses("rind/src/low/new.rs")
+
+    def test_refuses_a_commit_before_the_project(self):
+        self.write(NEW, f"/-! At commit {COMMIT} of HACL*. -/\n")
+        self.refuses()
+
+    def test_refuses_lowercase_markers_in_module_comments(self):
+        for name, text in (
+            (NEW, "module\npublic import Some.Module\n/-!\n# rind's structured copy of aws-lc's `bn_foo`\n-/\n"),
+            ("rind/src/low/new.rs", "//! This is a Rust port\n//! of mldsa-native's routines.\n"),
+            (NEW, "/-! A transliteration of Vale's spec. -/\n"),
+            (NEW, "/-! This module transliterates HACL*'s core. -/\n"),
+        ):
+            with self.subTest(text=text):
+                self.write(name, text)
+                self.refuses(name)
+                (self.root / name).unlink()
+
+    def test_ignores_markers_outside_module_comments(self):
+        self.write(NEW, "/-! Local proofs. -/\n/- A structured copy of aws-lc's routine is elsewhere. -/\n")
+        self.write("rind/src/lib.rs", "//! Local code.\nfn test() {}\n// a port of mldsa-native is elsewhere\n")
+        self.write("proofs/Rind/Later.lean", "def x := 42\n/-! See a port of Vale elsewhere. -/\n")
+        self.write("rind/src/nested.rs", "mod x {\n//! a port of mldsa-native is elsewhere\n}\n")
+        self.assertEqual(self.errors(), [])
+
+    def test_a_cite_excuses_a_file_that_needs_it(self):
+        self.write("admin/upstream-licenses.toml", MANIFEST.replace("[cites]", f'[cites]\n"{NEW}" = "a reason"'))
+        self.assertEqual(self.errors(), [f"{NEW}: needs no entry in upstream-licenses.toml's `cites`"])
+        self.write(NEW, SOURCE)
+        self.assertEqual(self.errors(), [])
 
     def test_refuses_a_listed_file_without_the_notice(self):
         self.write("proofs/Rind/Listed.lean", LISTED.replace(NOTICE, "") + f"/-! {SOURCE} -/\n")
         self.assertEqual(self.errors(), ["proofs/Rind/Listed.lean: missing Copyright (c) 2022-2023 HACL* Contributors"])
 
     def test_leaves_other_mentions_alone(self):
-        self.write("proofs/Rind/New.lean", "/-! `Rind.Listed` transliterates HACL*'s `specs/Spec.MD5.fst`,\nfrom https://github.com/hacl-star/hacl-star. -/\n")
+        self.write("proofs/Rind/New.lean", "/-! See `Rind.Listed` for HACL*'s `specs/Spec.MD5.fst`,\nfrom https://github.com/hacl-star/hacl-star. -/\n")
         self.write("proofs/Rind/Other.lean", f"/-! s2n-bignum at commit {COMMIT}. -/\n")
         self.write("proofs/Rind/Digest.lean", f"/-! HACL*'s SHA-256 gives {COMMIT}{COMMIT[:24]}. -/\n")
+        # rind's own terms, and links to a theorem rather than its code.
+        self.write("proofs/Rind/S2n.lean", f"""-- Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+-- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+/-! aws-lc links https://github.com/awslabs/s2n-bignum/blob/{COMMIT}/arm/proofs/bignum_mul.ml#L12 -/
+/-! aws-lc's https://github.com/aws/aws-lc/blob/{COMMIT}/proofs/mul.ml -/
+""")
+        self.write("rind/src/lib.rs", f'// rind\'s structured copy of aws-lc\'s code is in `low`.\nconst HACL: &str = "HACL* {COMMIT}";\nconst V: &str = "{COMMIT}";\n')
+        self.write("proofs/vendored/LICENSE", "MIT")
+        self.write("proofs/vendored/A.lean", LISTED)
         self.write("proofs/docs/trust-base.md", SOURCE)
         self.write(".gitignore", "proofs/Rind/Generated.lean\n")
         self.write("proofs/Rind/Generated.lean", SOURCE)
         self.assertEqual(self.errors(), [])
+
+    def test_refuses_a_lost_attribution(self):
+        header = "// Written for Graviola by Joe Birr-Pixton, 2024.\n"
+        body = "".join(f"fn f{n}() {{}}\n" for n in range(20))
+        for name in ("kept", "moved", "dropped", "lost"):
+            self.write(f"rind/src/{name}.rs", header + body + name)
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        self.git("mv", "rind/src/moved.rs", "rind/src/new.rs")
+        self.git("rm", "-q", "rind/src/dropped.rs")
+        self.write("rind/src/kept.rs", header + "fn g() {}\n")
+        self.assertEqual(self.errors("attribution", "HEAD"), [])
+        self.write("rind/src/lost.rs", body)
+        self.write("rind/src/new.rs", body + "moved")
+        self.assertEqual(self.errors("attribution", "HEAD"), [
+            f"rind/src/{name}.rs: restore its attribution, `{header.strip()}`" for name in ("lost", "new")
+        ])
+
+    def test_attribution_ignores_git_line_number_config(self):
+        header = "// Written for Graviola by Joe Birr-Pixton, 2024.\n"
+        self.write("rind/src/kept.rs", header + "fn f() {}\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        self.git("config", "grep.lineNumber", "true")
+        self.write("rind/src/kept.rs", header + "fn g() {}\n")
+        self.assertEqual(self.errors("attribution", "HEAD"), [])
 
 
 if __name__ == "__main__":

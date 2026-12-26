@@ -26,16 +26,14 @@ Implementation steps:
    - Create `examples/` with its own `[workspace]` and `Cargo.lock` (matching `patch/fixture/Cargo.toml`), depending on local `../rind`, `../rind-rustls`, `../rind-rcgen`, `../rind-jsonwebtoken`, and `../rind-dimpl` with zero `ring` or `aws-lc-rs` dependencies.
    - Include runnable examples: `reqwest-client` (`reqwest` `rustls-no-provider`), `hyper-client` (`hyper-rustls` `default-features = false` + providerless builder), `tokio-server` (`tokio-rustls` + `rind-rcgen` with `rcgen` `default-features = false`, explicit `serial_number`, and `KeyIdMethod::PreSpecified`), `jwt-sign-verify` (`rind-jsonwebtoken` provider install + JWT sign/verify), and `dtls-endpoint` (`rind-dimpl` DTLS endpoint setup), plus integration tests exercising a real local TLS handshake in parallel tests and verifying the JWT and DTLS examples execute cleanly.
    - Include compile-checked target fixtures in `examples/`: `nostd-custom-rng` (`#![no_std]` + `alloc` + `__getrandom_v03_custom` on `x86_64-unknown-none` with `.cargo/config.toml` setting `curve25519_dalek_backend="serial"` and `getrandom_backend="custom"`) and `wasm-browser` (`wasm32-unknown-unknown` with `getrandom 0.4` `wasm_js` + `rustls-pki-types/web` + `rind-rustls`).
-   - Retire `rind-rustls/examples/{client,server}.rs` (and trim any dev-deps in `rind-rustls/Cargo.toml` used solely by those two examples, coordinating with [trim-workspace-dev-and-bench-deps](/quest/m4/trim-workspace-dev-and-bench-deps.md)).
+   - Retire `rind-rustls/examples/{client,server}.rs` (and trim any dev-deps in `rind-rustls/Cargo.toml` used solely by those two examples).
    - Add a check script (`sh/examples.sh`, wired into `sh/dispatch.sh` and `quest.toml`) that inspects `cargo metadata --manifest-path examples/Cargo.toml --format-version 1` to fail if `ring`, `aws-lc-rs`, `aws-lc-sys`, or `aws-lc-fips-sys` ever appears in the resolved packages, runs `cargo clippy` + `cargo test` on `examples/`, and checks the `wasm32-unknown-unknown` / `x86_64-unknown-none` targets where installed.
 3. **Verify:** run `just ci` (`rs`, `rs-extended`, `site`, `shell`, `deny`, `vet`, and the new `examples` check).
 
 ## Related
 
 - [Generate /api.md from rustdoc JSON, expose API map and compat matrix, and upgrade /llms.txt](/quest/m4/consumer-docs/generated-api-and-llms-txt.md) - indexes `/cookbook.md` in `/llms.txt`
-- [Single-source adapter docs, polish docs.rs metadata, and fix unsafe doctests](/quest/m4/consumer-docs/single-source-adapter-docs-and-fixes.md) - links runnable examples from adapter READMEs
 - [Add runnable examples for the core rind crate](/quest/m4/rind-examples.md) - adds direct `rind/examples/` binaries once `api-cleanup` settles
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - updates `docs/cookbook.md` automatically via CI doctests when landed
 - [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - updates `docs/cookbook.md` automatically via CI doctests when landed
 - [Explicit additive std, alloc, and wasm_js Cargo features](/quest/m4/api-cleanup/cargo-features-std-alloc-wasm.md) - simplifies the `no_std` and `wasm-browser` examples once landed
-- [Trim workspace dev-dependencies and benchmark crate dependencies](/quest/m4/trim-workspace-dev-and-bench-deps.md) - aligns with retiring `rind-rustls/examples/` dev-deps

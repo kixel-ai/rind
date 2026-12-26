@@ -57,6 +57,8 @@ implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/Ta
 # Elaboration metadata for witness checks.
 init proofs/Rind/HypothesisWitness.lean rind.witness.checked
 init proofs/Rind/HypothesisWitness.lean rind.witness.rind.requireWitness
+init proofs/Rind/HypothesisWitness.lean rind.witness.externalAttr
+init proofs/Rind/HypothesisWitness.lean rind.witness.dispatchModelAttr
 
 # Proof helpers.
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ScrubSelAll.lean VG.X86_64.Scrub.splitGoals

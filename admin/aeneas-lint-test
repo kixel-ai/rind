@@ -142,20 +142,29 @@ class Files(unittest.TestCase):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()
             files = {
-                "admin/prove": "  --start-from 'crate::low::one::Key::_'\n  --include crate::low::two\n"
+                "admin/prove": "  cache=crate::low::generic::limb64\n"
+                               "  --start-from 'crate::low::one::Key::_'\n  --include crate::low::two\n"
                                "  --start-from '{impl core::clone::Clone for crate::low::three::Key}'\n"
-                               "  --opaque crate::low::four\n",
-                "rind/src/low/mod.rs": "", "rind/src/low/one.rs": "#[cfg(test)]\nmod tests;\n",
+                               "  --opaque crate::low::four\n  --include \"$cache\"\n",
+                "rind/src/lib.rs": "mod low; mod mid; mod high;\n",
+                "rind/src/low/mod.rs": "mod one; mod two; mod three; mod four; mod generic;\n",
+                "rind/src/low/one.rs": "#[cfg(test)]\nmod tests;\n",
                 "rind/src/low/two/mod.rs": '#[cfg(test)]\n#[path = "checks.rs"]\nmod x;\n',
                 "rind/src/low/two/part.rs": "", "rind/src/low/two/checks.rs": "",
                 "rind/src/low/three.rs": "", "rind/src/low/four.rs": "",
+                "rind/src/low/generic/mod.rs": "mod limb64;\n",
+                "rind/src/low/generic/limb64.rs": '#[path = "mont.rs"]\nmod mont;\n',
+                "rind/src/low/generic/mont.rs": "fn f() { out.get_mut(start..); }\n",
                 "rind/src/mid/a.rs": "#[cfg(test)]\nmod test;\n", "rind/src/mid/a/test.rs": "", "rind/src/high/b.rs": "",
             }
             for name, text in files.items():
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text(text)
-            self.assertEqual([str(file.relative_to(root / "rind/src")) for file in lint.scanned(root)],
-                             ["high/b.rs", "low/one.rs", "low/three.rs", "low/two/mod.rs", "low/two/part.rs", "mid/a.rs"])
+            scanned = lint.scanned(root)
+            self.assertEqual([str(file.relative_to(root / "rind/src")) for file in scanned],
+                             ["high/b.rs", "low/generic/limb64.rs", "low/generic/mont.rs",
+                              "low/one.rs", "low/three.rs", "low/two/mod.rs", "low/two/part.rs", "mid/a.rs"])
+            self.assertEqual(rules((root / "rind/src/low/generic/mont.rs").read_text()), [(1, "get-mut-from")])
             (root / "admin/prove").write_text("")
             with self.assertRaises(ValueError):
                 lint.scanned(root)

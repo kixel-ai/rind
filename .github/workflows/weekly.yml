@@ -41,10 +41,14 @@ jobs:
       # Finds the last run's corpus.
       actions: read
     uses: ./.github/workflows/fuzz.yml
+    with:
+      called: true
 
   ctgrind:
     if: github.event.schedule == '23 7 * * 6' || inputs.suite == 'ctgrind'
     uses: ./.github/workflows/ctgrind.yml
+    with:
+      called: true
 
   bench:
     if: github.event.schedule == '23 12 * * 6' || inputs.suite == 'bench'
@@ -53,6 +57,8 @@ jobs:
       # Finds the last run's results.
       actions: read
     uses: ./.github/workflows/bench.yml
+    with:
+      called: true
 
   miri:
     if: github.event.schedule == '23 0 * * 0' || inputs.suite == 'miri'

@@ -48,14 +48,15 @@ counter and accumulator are `State`'s two blocks, `repr(C)` and in order;
 and the kernels' one push of `r12` lands in the caller's frame below the
 stack pointer, as Aeneas's model takes every call's frame to. As no Rust
 object wraps the address space, each of the others lies past the buffer's
-end, modulo `2^64`, as the theorem's offset hypotheses require, which bound
-`bulk`'s length more tightly than `hbig`, the range of a `usize`.
+end, modulo `2^64`, as the theorem's offset hypotheses require. Those put the
+twelve blocks the kernels read past the buffer's end, so they hold only when
+`len + 192 ≤ 2 ^ 64`, which `hbig` implies and the range of a `usize` does not.
 `admin/prove lean` checks that the theorem's programs are the Linux build's
 objects. The restatement, and that the wrapper passes the pointers and length
 the theorem names, are trusted. -/
 axiom avx2_update_spec (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
-    (counter xi : BitVec 128) (bulk : List U8) (h16 : bulk.length % 16 = 0) (hbig : bulk.length < 2 ^ 64) :
+    (counter xi : BitVec 128) (bulk : List U8) (h16 : bulk.length % 16 = 0) (hbig : bulk.length < 2 ^ 63) :
     ∃ xi' out, VaesKernel.update ENC (initialized h (.Avx2 t)) hk counter xi bulk = ok (counter, xi', out) ∧
       out.length = bulk.length ∧
       (∀ k < bulk.length / 16, blockAt out k =
@@ -104,15 +105,12 @@ theorem padBlocks_blockAt (l : List U8) :
     rw [show (l.length + 15) / 16 = l.length / 16 + 1 by omega, List.range_succ, List.map_append,
       List.map_singleton, List.map_singleton, ht]
 
-theorem length_lt_two_pow (n : Nat) (h : n ≤ Usize.max) : n < 2 ^ 64 := by
-  have hs := Usize.max_succ_eq_pow
-  rcases System.Platform.numBits_eq with e | e <;> rw [e] at hs <;> omega
-
 /-- The AVX2 kernels meet the naked call's contract for a table made from
 the hash key. -/
 theorem avx2_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
-    (hh : toPoly h.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (j0 : Quad32) (inout : Slice U8) :
+    (hh : toPoly h.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (j0 : Quad32) (inout : Slice U8)
+    (hbig : inout.length < 2 ^ 63) :
     VaesBulkSpec ENC (initialized h (.Avx2 t)) hk alg kw j0 inout := by
   intro c _
   have hn : (inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length)).length =
@@ -121,8 +119,8 @@ theorem avx2_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveVaesAvx2ForAes
       change 16 * (inout.length / 16) ≤ inout.length; omega
     simp only [VaesKernel.bulkLen, initialized, List.length_take]
     exact Nat.min_eq_left hle
-  have hbig : (inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length)).length < 2 ^ 64 :=
-    length_lt_two_pow _ (le_trans (List.length_take_le' _ _) inout.property)
+  have hbig : (inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length)).length < 2 ^ 63 :=
+    lt_of_le_of_lt (List.length_take_le' _ _) hbig
   generalize inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length) = bulk at hn hbig ⊢
   have h16 : bulk.length % 16 = 0 := by rw [hn]; omega
   obtain ⟨xi', out, hu, hl, hblocks, hacc⟩ := avx2_update_spec ENC h t hk alg kw hkey
@@ -157,13 +155,13 @@ stays in place. Both blocks are as memory holds them, as for
 Its hypotheses hold for every call `VaesKernel::cipher` makes on the AVX-512
 tier, as `avx2_update_spec`'s do on the AVX2 tier, but that `bulk` is the
 whole buffer, of any length, and the kernels read all sixteen of the table's
-blocks, the key's powers from the sixteenth down. `admin/prove lean` checks
-that the theorem's programs are the Linux build's objects. The restatement,
-and that the wrapper passes the pointers and length the theorem names, are
-trusted. -/
+blocks, the key's powers from the sixteenth down, so the theorem needs
+`len + 256 ≤ 2 ^ 64`, which `hbig` implies. `admin/prove lean` checks that the
+theorem's programs are the Linux build's objects. The restatement, and that
+the wrapper passes the pointers and length the theorem names, are trusted. -/
 axiom avx512_update_spec (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAesGcm)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
-    (counter xi : BitVec 128) (bulk : List U8) (hbig : bulk.length < 2 ^ 64) :
+    (counter xi : BitVec 128) (bulk : List U8) (hbig : bulk.length < 2 ^ 63) :
     ∃ xi' out, VaesKernel.update ENC (initialized h (.Avx512 t)) hk counter xi bulk = ok (counter, xi', out) ∧
       out.length = bulk.length ∧
       (∀ k < bulk.length, (bvs out)[k]! = (bvs bulk)[k]! ^^^
@@ -176,11 +174,12 @@ axiom avx512_update_spec (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveAvx512F
 the hash key. -/
 theorem avx512_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAesGcm)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
-    (hh : toPoly h.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (j0 : Quad32) (inout : Slice U8) :
+    (hh : toPoly h.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (j0 : Quad32) (inout : Slice U8)
+    (hbig : inout.length < 2 ^ 63) :
     VaesBulkSpec ENC (initialized h (.Avx512 t)) hk alg kw j0 inout := by
   intro c _
-  have hbig : (inout.val.take ((initialized h (.Avx512 t)).bulkLen inout.length)).length < 2 ^ 64 :=
-    length_lt_two_pow _ (le_trans (List.length_take_le' _ _) inout.property)
+  have hbig : (inout.val.take ((initialized h (.Avx512 t)).bulkLen inout.length)).length < 2 ^ 63 :=
+    lt_of_le_of_lt (List.length_take_le' _ _) hbig
   generalize inout.val.take ((initialized h (.Avx512 t)).bulkLen inout.length) = bulk at hbig ⊢
   obtain ⟨xi', out, hu, hl, hbytes, hacc⟩ := avx512_update_spec ENC h t hk alg kw hkey
     (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 c) bulk hbig

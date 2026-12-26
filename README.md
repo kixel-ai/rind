@@ -129,6 +129,9 @@ rind-rustls = "0.23"
 rind_rustls::default_provider().install_default().unwrap();
 ```
 
+A second install in one process fails, so tests should ignore its error, and a
+library should pass the provider to `builder_with_provider` instead.
+
 ### rcgen
 
 Use `rind_rcgen::KeyPair` to generate keys. Set certificate serial numbers explicitly.
@@ -201,6 +204,9 @@ thread.
 let _dit = rind::cpu::Dit::hold();
 ```
 
+The guard is not `Send`, so in a multi-threaded async runtime hold it between
+`.await`s, never across one.
+
 ### Debug builds
 
 Some dependencies branch on secrets in debug builds. Before using real keys
@@ -250,7 +256,7 @@ code retains its original licenses, listed in [LICENSE].
 [security]: https://github.com/kixel-ai/rind/blob/main/SECURITY.md
 [gaps]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#known-gaps
 [build-cost]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost
-[testing]: https://github.com/kixel-ai/rind/blob/main/TESTING.md#primitives
+[testing]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md#checks-and-their-limits
 [proofs]: https://github.com/kixel-ai/rind/blob/main/proofs/README.md
 [algorithms]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md
 [sources]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md#sources

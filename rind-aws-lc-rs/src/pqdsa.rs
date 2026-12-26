@@ -4,13 +4,18 @@
 
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+#[cfg(feature = "unstable")]
+use core::any::Any;
 use core::fmt;
 
 use rind::ml_dsa::{self, MlDsa44, MlDsa65, MlDsa87};
 
 use crate::digest::Digest;
-use crate::encoding::{AsDer, Pkcs8V1Der, PublicKeyX509Der};
+use crate::encoding::{AsDer, Pkcs8V1Der, PqdsaSeedRaw, PublicKeyX509Der};
 use crate::error::{KeyRejected, Unspecified, unspecified};
+use crate::refused::{self, Wanted};
+#[cfg(feature = "unstable")]
+use crate::signature::ParsedPublicKey;
 use crate::signature::{KeyPair, ParsedKey, private, verification_algorithm};
 use crate::wipe::Wiped;
 use crate::{Hex, pkcs8};
@@ -26,6 +31,13 @@ pub(crate) enum AlgorithmID {
     ML_DSA_65,
     ML_DSA_87,
 }
+
+/// Every parameter set.
+const ALL_IDS: [AlgorithmID; 3] = [
+    AlgorithmID::ML_DSA_44,
+    AlgorithmID::ML_DSA_65,
+    AlgorithmID::ML_DSA_87,
+];
 
 impl AlgorithmID {
     const fn public_key_len(&self) -> usize {
@@ -90,13 +102,41 @@ pub struct PqdsaVerificationAlgorithm {
     pub(crate) id: &'static AlgorithmID,
 }
 
+impl PqdsaVerificationAlgorithm {
+    /// Verifies `signature` over `msg` and `context`, which rind refuses over
+    /// 255 bytes.
+    fn verify_context(
+        &self,
+        key: &ParsedKey,
+        msg: &[u8],
+        context: &[u8],
+        signature: &[u8],
+    ) -> Result<(), Unspecified> {
+        // A key of another parameter set, or another algorithm, verifies
+        // nothing here.
+        match (self.id, key) {
+            (AlgorithmID::ML_DSA_44, ParsedKey::MlDsa44(key)) => {
+                key.verify(context, msg, signature)
+            }
+            (AlgorithmID::ML_DSA_65, ParsedKey::MlDsa65(key)) => {
+                key.verify(context, msg, signature)
+            }
+            (AlgorithmID::ML_DSA_87, ParsedKey::MlDsa87(key)) => {
+                key.verify(context, msg, signature)
+            }
+            _ => return Err(Unspecified),
+        }
+        .map_err(unspecified)
+    }
+}
+
 impl private::Verify for PqdsaVerificationAlgorithm {
     fn parse(&self, public_key: &[u8]) -> Result<ParsedKey, KeyRejected> {
         match public_key.len() == self.id.public_key_len() {
             true => self.id.parse_raw(public_key),
             false => self.id.parse_spki(public_key),
         }
-        .map_err(KeyRejected::rind)
+        .map_err(|error| KeyRejected::unspecified().because(error))
     }
 
     fn verify_parsed(
@@ -105,15 +145,7 @@ impl private::Verify for PqdsaVerificationAlgorithm {
         msg: &[u8],
         signature: &[u8],
     ) -> Result<(), Unspecified> {
-        // A key of another parameter set, or another algorithm, verifies
-        // nothing here.
-        match (self.id, key) {
-            (AlgorithmID::ML_DSA_44, ParsedKey::MlDsa44(key)) => key.verify(&[], msg, signature),
-            (AlgorithmID::ML_DSA_65, ParsedKey::MlDsa65(key)) => key.verify(&[], msg, signature),
-            (AlgorithmID::ML_DSA_87, ParsedKey::MlDsa87(key)) => key.verify(&[], msg, signature),
-            _ => return Err(Unspecified),
-        }
-        .map_err(unspecified)
+        self.verify_context(key, msg, &[], signature)
     }
 
     fn verify_parsed_digest(&self, _: &ParsedKey, _: &Digest, _: &[u8]) -> Result<(), Unspecified> {
@@ -144,6 +176,13 @@ impl PqdsaSigningAlgorithm {
     #[must_use]
     pub fn seed_len(&self) -> usize {
         32
+    }
+
+    /// The algorithm that verifies what this one signs.
+    #[must_use]
+    #[inline]
+    pub const fn verification_algorithm(&self) -> &'static PqdsaVerificationAlgorithm {
+        self.0
     }
 }
 
@@ -181,6 +220,15 @@ macro_rules! new_key {
     };
 }
 
+/// AWS-LC checks the key, including agreement of a seed and expanded
+/// key, before reporting that its parameter set differs from the request.
+pub(crate) fn valid_pkcs8(set: u8, pkcs8: &[u8]) -> bool {
+    ALL_IDS
+        .iter()
+        .find(|id| id.oid_last() == set)
+        .is_some_and(|id| new_key!(id, from_pkcs8(pkcs8)).is_ok())
+}
+
 /// An ML-DSA private key and its public key.
 #[derive(Clone)]
 pub struct PqdsaKeyPair {
@@ -214,7 +262,9 @@ impl PqdsaKeyPair {
         algorithm: &'static PqdsaSigningAlgorithm,
         pkcs8: &[u8],
     ) -> Result<Self, KeyRejected> {
-        let key = new_key!(algorithm.0.id, from_pkcs8(pkcs8)).map_err(KeyRejected::rind)?;
+        let id = algorithm.0.id;
+        let key = new_key!(id, from_pkcs8(pkcs8))
+            .map_err(|error| refused::pkcs8(Wanted::MlDsa(id.oid_last()), pkcs8).because(error))?;
         Ok(Self::new(algorithm, key))
     }
 
@@ -224,12 +274,12 @@ impl PqdsaKeyPair {
         algorithm: &'static PqdsaSigningAlgorithm,
         raw_private_key: &[u8],
     ) -> Result<Self, KeyRejected> {
-        let id = algorithm.0.id;
-        if raw_private_key.len() != id.private_key_len() {
-            return Err(KeyRejected::invalid_encoding());
-        }
-        // rind loads an expanded key only as PKCS#8 (RFC 9881's
-        // `expandedKey`), so wrap it in one.
+        // Wrap the key for its actual parameter set. The same PKCS#8
+        // loader then distinguishes a malformed key from a set mismatch.
+        let id = ALL_IDS
+            .iter()
+            .find(|id| id.private_key_len() == raw_private_key.len())
+            .ok_or_else(KeyRejected::invalid_encoding)?;
         let pkcs8 = expanded_pkcs8(id, raw_private_key);
         Self::from_pkcs8(algorithm, &pkcs8)
     }
@@ -245,7 +295,8 @@ impl PqdsaKeyPair {
             core::cmp::Ordering::Greater => return Err(KeyRejected::too_large()),
             core::cmp::Ordering::Equal => {}
         }
-        let key = new_key!(algorithm.0.id, from_seed(seed)).map_err(KeyRejected::rind)?;
+        let key = new_key!(algorithm.0.id, from_seed(seed))
+            .map_err(|error| KeyRejected::unspecified().because(error))?;
         Ok(Self::new(algorithm, key))
     }
 
@@ -265,14 +316,48 @@ impl PqdsaKeyPair {
         self.to_pkcs8v1()
     }
 
+    /// The private key's seed, failing for a key loaded from its expanded
+    /// form, which has none.
+    pub fn seed(&self) -> Result<PqdsaSeedRaw<'static>, Unspecified> {
+        with_key!(&self.key, k => {
+            let seed = k.to_seed().ok_or(Unspecified)?;
+            Ok(PqdsaSeedRaw::new(seed.as_ref().to_vec()))
+        })
+    }
+
     /// Signs `msg` into `signature`, which must hold at least
     /// [`PqdsaSigningAlgorithm::signature_len`] bytes, and returns the
     /// signature's length.
     pub fn sign(&self, msg: &[u8], signature: &mut [u8]) -> Result<usize, Unspecified> {
+        self.sign_context(msg, &[], signature)
+    }
+
+    /// Signs as [`Self::sign`] does, over `msg` and `context`, FIPS 204's
+    /// context string of at most
+    /// [`MAX_SIGNATURE_CONTEXT_LEN`](crate::signature::MAX_SIGNATURE_CONTEXT_LEN)
+    /// bytes. Only [`PqdsaVerifier::verify_with_context`] with the same
+    /// `context` verifies the signature.
+    #[cfg(feature = "unstable")]
+    pub fn sign_with_context(
+        &self,
+        msg: &[u8],
+        context: &[u8],
+        signature: &mut [u8],
+    ) -> Result<usize, Unspecified> {
+        self.sign_context(msg, context, signature)
+    }
+
+    /// Signs `msg` and `context`, which rind refuses over 255 bytes.
+    fn sign_context(
+        &self,
+        msg: &[u8],
+        context: &[u8],
+        signature: &mut [u8],
+    ) -> Result<usize, Unspecified> {
         let len = self.algorithm.signature_len();
         let out = signature.get_mut(..len).ok_or(Unspecified)?;
         with_key!(&self.key, k => {
-            out.copy_from_slice(k.sign(&[], msg).map_err(unspecified)?.as_ref());
+            out.copy_from_slice(k.sign(context, msg).map_err(unspecified)?.as_ref());
         });
         Ok(len)
     }
@@ -311,7 +396,7 @@ impl fmt::Debug for PqdsaKeyPair {
     clippy::arithmetic_side_effects,
     reason = "ML-DSA's expanded keys are under 5 KiB, so the DER lengths stay far below usize::MAX"
 )]
-fn expanded_pkcs8(id: &AlgorithmID, key: &[u8]) -> Vec<u8> {
+fn expanded_pkcs8(id: &AlgorithmID, key: &[u8]) -> Wiped<Vec<u8>> {
     /// A DER header with a two-byte length, which every ML-DSA key needs.
     fn header(out: &mut Vec<u8>, tag: u8, len: usize) {
         let len = u16::try_from(len).expect("ML-DSA keys are under 64 KiB");
@@ -338,8 +423,8 @@ fn expanded_pkcs8(id: &AlgorithmID, key: &[u8]) -> Vec<u8> {
         0x03,
         id.oid_last(),
     ];
-    // A copy of the key inside one call, which the repository leaves unwiped.
-    let mut der = Vec::with_capacity(prefix.len() + key.len() + 12);
+    // Reserved whole, since growing would free an unwiped copy.
+    let mut der = Wiped::new(Vec::with_capacity(prefix.len() + key.len() + 12));
     header(&mut der, 0x30, prefix.len() + key.len() + 8);
     der.extend_from_slice(&prefix);
     header(&mut der, 0x04, key.len() + 4);
@@ -381,7 +466,7 @@ impl AsRef<[u8]> for PqdsaPublicKey {
 impl AsDer<PublicKeyX509Der<'static>> for PqdsaPublicKey {
     fn as_der(&self) -> Result<PublicKeyX509Der<'static>, Unspecified> {
         let key = self.id.parse_raw(&self.bytes).map_err(unspecified)?;
-        Ok(PublicKeyX509Der::new(key.to_spki()))
+        Ok(PublicKeyX509Der::new(key.to_spki()?))
     }
 }
 
@@ -390,5 +475,86 @@ impl fmt::Debug for PqdsaPublicKey {
         f.write_str("PqdsaPublicKey(")?;
         fmt::Debug::fmt(&Hex(self.as_ref()), f)?;
         f.write_str(")")
+    }
+}
+
+/// An ML-DSA public key that verifies signatures over a context string.
+#[cfg(feature = "unstable")]
+#[derive(Clone)]
+pub struct PqdsaVerifier {
+    algorithm: &'static PqdsaVerificationAlgorithm,
+    key: Arc<ParsedKey>,
+}
+
+#[cfg(feature = "unstable")]
+impl PqdsaVerifier {
+    /// Shares `public_key`'s parsed key, refusing one of another algorithm.
+    pub fn new(public_key: &ParsedPublicKey) -> Result<Self, KeyRejected> {
+        let algorithm: &'static dyn Any = public_key.algorithm();
+        Ok(Self {
+            algorithm: algorithm
+                .downcast_ref()
+                .ok_or_else(KeyRejected::wrong_algorithm)?,
+            key: Arc::clone(public_key.key()),
+        })
+    }
+
+    /// Verifies `signature` over `msg`, with an empty context string.
+    pub fn verify(&self, msg: &[u8], signature: &[u8]) -> Result<(), Unspecified> {
+        self.verify_with_context(msg, &[], signature)
+    }
+
+    /// Verifies `signature` over `msg` and `context`, FIPS 204's context
+    /// string of at most
+    /// [`MAX_SIGNATURE_CONTEXT_LEN`](crate::signature::MAX_SIGNATURE_CONTEXT_LEN)
+    /// bytes.
+    pub fn verify_with_context(
+        &self,
+        msg: &[u8],
+        context: &[u8],
+        signature: &[u8],
+    ) -> Result<(), Unspecified> {
+        self.algorithm
+            .verify_context(&self.key, msg, context, signature)
+    }
+
+    /// The key's algorithm.
+    #[must_use]
+    pub fn algorithm(&self) -> &'static PqdsaVerificationAlgorithm {
+        self.algorithm
+    }
+}
+
+#[cfg(feature = "unstable")]
+impl TryFrom<&ParsedPublicKey> for PqdsaVerifier {
+    type Error = KeyRejected;
+
+    /// As [`PqdsaVerifier::new`].
+    fn try_from(public_key: &ParsedPublicKey) -> Result<Self, KeyRejected> {
+        Self::new(public_key)
+    }
+}
+
+#[cfg(feature = "unstable")]
+impl From<&PqdsaKeyPair> for PqdsaVerifier {
+    /// Copies the key pair's public key, already parsed.
+    fn from(key_pair: &PqdsaKeyPair) -> Self {
+        Self {
+            algorithm: key_pair.algorithm.0,
+            key: Arc::new(match &key_pair.key {
+                Key::MlDsa44(key) => ParsedKey::MlDsa44(key.public_key().clone()),
+                Key::MlDsa65(key) => ParsedKey::MlDsa65(key.public_key().clone()),
+                Key::MlDsa87(key) => ParsedKey::MlDsa87(key.public_key().clone()),
+            }),
+        }
+    }
+}
+
+#[cfg(feature = "unstable")]
+impl fmt::Debug for PqdsaVerifier {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PqdsaVerifier")
+            .field("algorithm", &self.algorithm)
+            .finish_non_exhaustive()
     }
 }

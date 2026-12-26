@@ -268,10 +268,8 @@ theorem mlkem_basemul_k4_axiom (r : MlkemPoly)
       exact_mod_cast this
 
 /-- `MLKEM_REDUCE_SUBROUTINE_CORRECT`, whose `rem` is the remainder in
-`[0, 3329)`, as Lean's `%` on integers is, in rind's fork of s2n-bignum,
-whose VEX constant loads `thirdparty/s2n-bignum/RIND.md` lists as changed,
-from `mlkem_reduce_generated`, which `admin/hol-axioms` generates from its
-statement. -/
+`[0, 3329)`, as Lean's `%` on integers is, from `mlkem_reduce_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 theorem mlkem_reduce_axiom (a : MlkemPoly) :
     low.x86_64.mlkem_reduce.mlkem_reduce a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 3329 ⦄ :=
   WP.spec_mono (mlkem_reduce_generated a) fun _ h i hi => h i hi
@@ -320,11 +318,11 @@ theorem i16_nonneg (x : I16) (h : 0 ≤ x.val) : x.val = (x.bv.toNat : ℤ) := b
   split_ifs at hc <;> omega
 
 /-- `MLKEM_TOBYTES_SUBROUTINE_CORRECT`, which assumes coefficients in `[0, q)`:
-their 12-bit words, packed in `permute_list`'s order,
-thirdparty/s2n-bignum/x86/proofs/mlkem_tobytes.ml#L401 -/
-theorem mlkem_tobytes_axiom (r : Std.Array U8 384#usize) (a : MlkemPoly)
+their 12-bit words, packed in `permute_list`'s order into the first 384 bytes,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_tobytes.ml#L401 -/
+theorem mlkem_tobytes_axiom (r : Std.Array U8 512#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
-    low.x86_64.mlkem_tobytes.mlkem_tobytes r a ⦃ r' => leNat r'.val = numOfWords 12 (words (permuteList a.val)) ⦄ :=
+    low.x86_64.mlkem_tobytes.mlkem_tobytes r a ⦃ r' => leNat (r'.val.take 384) = numOfWords 12 (words (permuteList a.val)) ⦄ :=
   WP.spec_mono (mlkem_tobytes_generated r a) fun _ h => by
     have hl : ∀ i < 256, (a.val[i]!).bv.toNat < 3329 := by
       intro i hi
@@ -840,10 +838,13 @@ theorem mlkem_tobytes_spec (hv : HasAvx2) (r : Std.Array U8 384#usize) (a : Mlke
   obtain ⟨t, ht⟩ := hv
   unfold low.x86_64.mlkem.mlkem_tobytes
   simp only [ht, bind_ok]
-  apply WP.spec_mono (mlkem_tobytes_axiom r a (fun i hi => ⟨(h i hi).1, (h i hi).2.1⟩))
-  intro r' hr'
+  step with mlkem_tobytes_axiom _ a (fun i hi => ⟨(h i hi).1, (h i hi).2.1⟩) as ⟨w, hw⟩
+  step*
+  have hs : s2.val = w.val.take 384 := by simp [s2_post, s1_post, List.slice]
+  have hr : (to_slice_mut_back s2).val = w.val.take 384 := by
+    rw [to_slice_mut_back_post, Array.from_slice_val _ _ (by rw [hs]; simp), hs]
   exact byteEncode12_of_words F _ (words_permute a F h) _
-    (fun k _ => bits_of_leNat _ r'.val r'.property _ hr' k)
+    (fun k _ => bits_of_leNat _ _ (Array.property _) _ (by rw [hr]; exact hw) k)
 
 /-- The words of coefficients in `[0, q)` are their values in `Zq`. -/
 theorem words_getElem (a : MlkemPoly) (F : Polynomial) (h : Holds 0 3328 256 a.val F)

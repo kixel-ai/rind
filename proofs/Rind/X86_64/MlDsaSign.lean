@@ -1233,28 +1233,29 @@ theorem attempt_rust_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Par
     (hs2 : ∀ i < K.val, s2Hat[i]! = ntt (toRq (s2[i]!)) ∧ ∀ j < 256, |(s2[i]!)[j]!| ≤ (η : ℤ))
     (hT0 : ∀ i < K.val, nttPoly (expanded.val[K.val * L.val + L.val + K.val + i]!) = t0Hat[i]! ∧
       ∀ j < 256, |((expanded.val[K.val * L.val + L.val + K.val + i]!).val[j]!).val| ≤ 75423752)
-    (mu rho : Std.Array U8 64#usize) (kappa : U16) (hk : kappa.val + L.val ≤ 2 ^ 16)
+    (mu rho : Std.Array U8 64#usize) (κ : ℕ) (masks : Std.Array (Std.Array U8 680#usize) 8#usize)
+    (first : Usize) (hf : first.val + L.val ≤ 8) (hm : MasksAt (bv rho.val) κ masks first.val L.val)
     (scratch : Slice Coeffs) (hsc : scratch.length = 2 * L.val + 2 * K.val)
     (sig : Slice U8) (hsig : sig.length = CT.val + L.val * ZP.val + OM.val + K.val)
     (bound : ℕ) (c : IPoly)
     (hc : sampleInBall TAU.val bound (shake256 (bv mu.val ++
-      w1Bytes γ Bw K.val Ahat (yHatOf (expandMask p (bv rho.val) kappa.val))) CT.val) = some c) :
-    mid.mldsa.attempt P expanded mu rho kappa scratch sig ⦃ r =>
+      w1Bytes γ Bw K.val Ahat (yHatOf (expandMask p (bv rho.val) κ))) CT.val) = some c) :
+    mid.mldsa.attempt P expanded mu masks first scratch sig ⦃ r =>
       r.2.1.length = scratch.length ∧ r.2.2.length = sig.length ∧
       (r.1 = true ↔
         (∀ m < L.val, ∀ j < 256, (normZq ((zRow (ntt (toRq c)) (s1Hat[m]!)
-          ((expandMask p (bv rho.val) kappa.val)[m]!))[j]!) : ℤ) < G.val - B.val) ∧
-        (∀ i < K.val, ∀ j < 256, |lowBits γ ((wRow (Ahat[i]!) (yHatOf (expandMask p (bv rho.val) kappa.val)))[j]! -
+          ((expandMask p (bv rho.val) κ)[m]!))[j]!) : ℤ) < G.val - B.val) ∧
+        (∀ i < K.val, ∀ j < 256, |lowBits γ ((wRow (Ahat[i]!) (yHatOf (expandMask p (bv rho.val) κ)))[j]! -
           (csRow (ntt (toRq c)) (s2Hat[i]!))[j]!)| < (γ : ℤ) - B.val) ∧
         (∀ i < K.val, ∀ j < 256, (normZq ((csRow (ntt (toRq c)) (t0Hat[i]!))[j]!) : ℤ) < γ) ∧
-        ((hintVecs (hintOf γ Ahat (yHatOf (expandMask p (bv rho.val) kappa.val)) (ntt (toRq c)) s2Hat t0Hat)
+        ((hintVecs (hintOf γ Ahat (yHatOf (expandMask p (bv rho.val) κ)) (ntt (toRq c)) s2Hat t0Hat)
           K.val).map fun hi => (hi.toList.filter id).length).sum ≤ OM.val) ∧
       (r.1 = true → bv r.2.2.val = shake256 (bv mu.val ++
-          w1Bytes γ Bw K.val Ahat (yHatOf (expandMask p (bv rho.val) kappa.val))) CT.val ++
-        (List.range L.val).flatMap (zBytes (ntt (toRq c)) s1Hat (expandMask p (bv rho.val) kappa.val) bits.val) ++
-        hintBitPack OM.val K.val (hintVecs (hintOf γ Ahat (yHatOf (expandMask p (bv rho.val) kappa.val))
+          w1Bytes γ Bw K.val Ahat (yHatOf (expandMask p (bv rho.val) κ))) CT.val ++
+        (List.range L.val).flatMap (zBytes (ntt (toRq c)) s1Hat (expandMask p (bv rho.val) κ) bits.val) ++
+        hintBitPack OM.val K.val (hintVecs (hintOf γ Ahat (yHatOf (expandMask p (bv rho.val) κ))
           (ntt (toRq c)) s2Hat t0Hat) K.val)) ⦄ := by
-  set yv := expandMask p (bv rho.val) kappa.val with hyv
+  set yv := expandMask p (bv rho.val) κ with hyv
   set yHat := yHatOf yv with hyHat
   have hγ' : γ = 95232 ∨ γ = 261888 := hγv.elim (fun h => Or.inl h.1) (fun h => Or.inr h.1)
   have hL7 : L.val ≤ 7 := by omega
@@ -1264,7 +1265,7 @@ theorem attempt_rust_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Par
   step as ⟨kl, hkl⟩
   step as ⟨s, back, hs, hsl, hback⟩
   have hyl : yv.length = L.val := by rw [hyv]; simp [expandMask, hpl]
-  step with expand_mask_spec h P L bits ZP hL ⟨by omega, hL7⟩ hbits hbv hZ hZP rho kappa hk s hsl p hpl hpγ1
+  step with unpack_masks_spec h P L bits ZP hL hbits hbv hZ hZP (bv rho.val) κ masks first hf hm s hsl p hpl hpγ1
     as ⟨y', hy'l, hy'⟩
   have hb1 : (back y').val = y'.val ++ scratch.val.drop L.val := by
     rw [hback, setSlice!_split _ _ _ (by rw [show y'.val.length = y'.length from rfl, hy'l, hscl, hsc]; omega),
@@ -1278,7 +1279,7 @@ theorem attempt_rust_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Par
   have hyb : ∀ m < L.val, ∀ j < 256, |(yv[m]!)[j]!| ≤ 2 ^ bits.val := fun m hm j hj => by
     rw [hyv, expandMask, list_map_get _ _ _ (by simp [hpl]; exact hm)]
     rw [getElem!_pos (List.range p.ℓ) m (by simp [hpl]; exact hm), List.getElem_range]
-    have hb := bitUnpack_bound (H (bv rho.val ++ integerToBytes (kappa.val + m) 2)
+    have hb := bitUnpack_bound (H (bv rho.val ++ integerToBytes (κ + m) 2)
       (32 * (1 + bitlen (p.γ₁ - 1)))) (p.γ₁ - 1) p.γ₁ j hj
     rw [hpγ1] at hb ⊢
     have hbl : bitlen (2 ^ bits.val - 1 + 2 ^ bits.val) = bits.val + 1 := by
@@ -1444,13 +1445,14 @@ theorem attempt_diverges (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Para
     (Ahat : List (List Poly)) (hAl : ∀ i < K.val, (Ahat[i]!).length = L.val)
     (hA : ∀ i < K.val, ∀ m < L.val, ∀ j < 256,
       ((expanded.val[i * L.val + m]!).val[layout j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
-    (mu rho : Std.Array U8 64#usize) (kappa : U16) (hk : kappa.val + L.val ≤ 2 ^ 16)
+    (mu rho : Std.Array U8 64#usize) (κ : ℕ) (masks : Std.Array (Std.Array U8 680#usize) 8#usize)
+    (first : Usize) (hf : first.val + L.val ≤ 8) (hm : MasksAt (bv rho.val) κ masks first.val L.val)
     (scratch : Slice Coeffs) (hsc : scratch.length = 2 * L.val + 2 * K.val)
     (sig : Slice U8) (hsig : sig.length = CT.val + L.val * ZP.val + OM.val + K.val)
     (hno : ∀ bound c, sampleInBall TAU.val bound (shake256 (bv mu.val ++
-      w1Bytes γ Bw K.val Ahat (yHatOf (expandMask p (bv rho.val) kappa.val))) CT.val) ≠ some c) :
-    mid.mldsa.attempt P expanded mu rho kappa scratch sig ⦃ _ => False ⦄div := by
-  set yv := expandMask p (bv rho.val) kappa.val with hyv
+      w1Bytes γ Bw K.val Ahat (yHatOf (expandMask p (bv rho.val) κ))) CT.val) ≠ some c) :
+    mid.mldsa.attempt P expanded mu masks first scratch sig ⦃ _ => False ⦄div := by
+  set yv := expandMask p (bv rho.val) κ with hyv
   set yHat := yHatOf yv with hyHat
   have hγ' : γ = 95232 ∨ γ = 261888 := hγv.elim (fun h => Or.inl h.1) (fun h => Or.inr h.1)
   have hL7 : L.val ≤ 7 := by omega
@@ -1460,7 +1462,7 @@ theorem attempt_diverges (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Para
   step as ⟨kl, hkl⟩
   step as ⟨s, back, hs, hsl, hback⟩
   have hyl : yv.length = L.val := by rw [hyv]; simp [expandMask, hpl]
-  step with expand_mask_spec h P L bits ZP hL ⟨by omega, hL7⟩ hbits hbv hZ hZP rho kappa hk s hsl p hpl hpγ1
+  step with unpack_masks_spec h P L bits ZP hL hbits hbv hZ hZP (bv rho.val) κ masks first hf hm s hsl p hpl hpγ1
     as ⟨y', hy'l, hy'⟩
   have hb1 : (back y').val = y'.val ++ scratch.val.drop L.val := by
     rw [hback, setSlice!_split _ _ _ (by rw [show y'.val.length = y'.length from rfl, hy'l, hscl, hsc]; omega),
@@ -1474,7 +1476,7 @@ theorem attempt_diverges (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Para
   have hyb : ∀ m < L.val, ∀ j < 256, |(yv[m]!)[j]!| ≤ 2 ^ bits.val := fun m hm j hj => by
     rw [hyv, expandMask, list_map_get _ _ _ (by simp [hpl]; exact hm)]
     rw [getElem!_pos (List.range p.ℓ) m (by simp [hpl]; exact hm), List.getElem_range]
-    have hb := bitUnpack_bound (H (bv rho.val ++ integerToBytes (kappa.val + m) 2)
+    have hb := bitUnpack_bound (H (bv rho.val ++ integerToBytes (κ + m) 2)
       (32 * (1 + bitlen (p.γ₁ - 1)))) (p.γ₁ - 1) p.γ₁ j hj
     rw [hpγ1] at hb ⊢
     have hbl : bitlen (2 ^ bits.val - 1 + 2 ^ bits.val) = bits.val + 1 := by

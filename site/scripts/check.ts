@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { Lexer, type Tokens, walkTokens } from "marked";
 import { hrefs, lex, slugger } from "../src/lib/markdown";
-import { origin, pages, twinPath } from "../src/lib/pages";
+import { llmProject, origin, pages, twinPath } from "../src/lib/pages";
 import { read, repoUrl, root, sources } from "../src/lib/repo";
 import { routes } from "../src/lib/routes";
 
@@ -46,10 +46,9 @@ const built = files
 	.filter((f) => f.endsWith(".html"))
 	.map((f) => (f === "/index.html" ? "/" : f.slice(0, -".html".length)));
 const listed = new Set(pages.map((p) => p.path));
-// Rind vendors verified-garbage's code and owns it, so Rigor, which lists what
-// checks Rind, never presents it as an outside check. Other pages may credit it.
-for (const file of ["/rigor.html", "/rigor.md"]) {
-	if (/verified-garbage/i.test(text(file))) fail(`${file} names verified-garbage, whose vendored code is Rind's own`);
+for (const file of files.filter((f) => /\.(?:html|md|txt)$/.test(f))) {
+	const name = llmProject(text(file));
+	if (name) fail(`${file} names ${name}, an LLM-generated project whose code is Rind's own`);
 }
 for (const page of built) if (!listed.has(page)) fail(`${page} is built but missing from src/lib/pages.ts`);
 const llms = text("/llms.txt");

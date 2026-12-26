@@ -88,9 +88,8 @@ rest of it, and `Rind/ReuseCache/TypesExternal.lean` states what the proofs
 assume of the type and of its six methods over those two. A use calls each of
 the six at most once, so no proof can rest on two calls agreeing, which other
 threads could make untrue. `cargo test -p rind-loom` checks the assumptions
-against the Rust, over every interleaving of two threads. No human has signed
-them yet, so `admin/lean-reviewed` leaves that file out and every theorem
-resting on it stays blocked.
+against the Rust, over every interleaving of two threads. No theorem resting
+on them earns a ✓ until the maintainer signs them.
 
 The contract holds for any invariant of a cache, but only if all its uses take
 the same one, which it cannot say. So it is private, and each key type has one

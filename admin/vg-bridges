@@ -766,6 +766,11 @@ def check_recheck_imports(root, imports):
         require(name.split(".")[:2] != ["Rind", "VgAudit"], f"{root} reaches {name}, so no independent kernel checks it")
 
 
+def boundary_roots():
+    return [f"Rind.{target}.Boundary.{path.stem}" for target in ARCH.values()
+            for path in sorted((ROOT / "proofs/Rind" / target / "Boundary").glob("*.lean"))]
+
+
 def interface_roots():
     roots = [f"Rind.{target}.{module}" for target in ARCH.values()
              for module in ("Abi", "Generated.VgChaCha20Poly1305", "Generated.VgChaCha20")]
@@ -1788,16 +1793,19 @@ axiom {name}_ffi (self : {ty}.Encaps) (ek : Std.Array U8 1184#usize) :
 """
     for cached in (False, True):
         name = "vg_mlkem768_encaps" + ("_h" if cached else "")
-        variants = ["", "_avx", "_avx2", "_avx512"] if x86 else ["_x2_sha3_keccak_sha3"]
+        # x86_64 takes the hash only with AVX-512; its other variants hash the key again.
+        variants = (["_avx512"] if cached else ["", "_avx", "_avx2", "_avx512"]) if x86 else ["_x2_sha3_keccak_sha3"]
         text += common(rows, arch, [name + suffix for suffix in variants], name, cached)
+        method = f"{'KeyPair' if x86 else 'Encaps'}.encaps_hashed" if cached else "Encaps.encaps"
+        token = method.split(".")[0]
         h = " (h : Std.Array U8 32#usize)" if cached else ""
         pre = f"""
     (pre : ∀ e a b k c s mem, bytesAt mem e 1184 = ek.val.map (·.bv) →
       bytesAt mem a 32 = h.val.map (·.bv) → {name}_pre e a b k c s mem)""" if cached else ""
         text += f"""
-axiom {name}_ffi (self : {ty}.Encaps) (ek : Std.Array U8 1184#usize){h}
+axiom {name}_ffi (self : {ty}.{token}) (ek : Std.Array U8 1184#usize){h}
     (msg : Std.Array U8 32#usize){pre} :
-    {ty}.Encaps.encaps self ek {'(some h)' if cached else 'none'} msg ⦃ r =>
+    {ty}.{method} self ek {'h ' if cached else ''}msg ⦃ r =>
       ∃ (e {'a ' if cached else ''}b k c s : VG.Addr) (m m' : VG.Mem) (v : BitVec 32)
         (key : Std.Array U8 32#usize) (ct : Std.Array U8 1088#usize),
         bytesAt m e 1184 = ek.val.map (·.bv) ∧ bytesAt m b 32 = msg.val.map (·.bv) ∧
@@ -2010,17 +2018,15 @@ def rsaCrtPre (olen k xlen pl ql dl rl il sl wl : Nat) (np pp qp pr : VG.Addr) (
 
 def vgWordValue (words : List U64) : Nat := Nat.ofDigits (2 ^ 64) (words.map (·.val))
 
-def crtBytes (words : List U64) (n : Nat) := i2osp (vgWordValue words) n
-
 axiom ifma_crt_ffi (self : low.x86_64.rsa_ifma.IfmaCrt) (out x d e qinv : Slice U8)
     (t : low.x86_64.cpu.HaveAvx512ForRsa) (hcpu : low.x86_64.cpu.HaveAvx512ForRsa.check = ok (some t))
     (hw : 1 ≤ self.w.val ∧ self.w.val ≤ 32)
     (hk : out.length = ((vgWordValue (self.pre.val.take (2 * self.w.val))).size + 7) / 8)
     (guard : ∀ np pp qp pr m,
       let w := self.w.val
-      bytesAt m np out.length = crtBytes (self.pre.val.take (2 * w)) out.length →
-      bytesAt m pp (8 * w) = crtBytes (self.p.val.take w) (8 * w) →
-      bytesAt m qp (8 * w) = crtBytes (self.q.val.take w) (8 * w) →
+      bytesAt m np out.length = (self.n.val.take out.length).map (·.bv) →
+      bytesAt m pp (8 * w) = (self.p.val.take (8 * w)).map (·.bv) →
+      bytesAt m qp (8 * w) = (self.q.val.take (8 * w)).map (·.bv) →
       wordsAt m pr (6 * w) = (self.pre.val.take (6 * w)).map (·.bv) →
       rsaCrtPre out.length out.length x.length (8 * w) (8 * w) d.length e.length qinv.length
         (16 * out.length + 32) (6 * w) np pp qp pr m) :
@@ -2030,10 +2036,10 @@ axiom ifma_crt_ffi (self : low.x86_64.rsa_ifma.IfmaCrt) (out x d e qinv : Slice 
         let k := out.length
         let pl := 8 * w
         let ql := 8 * w
-        bytesAt m np k = crtBytes (self.pre.val.take (2 * w)) k ∧
+        bytesAt m np k = (self.n.val.take k).map (·.bv) ∧
         bytesAt m inp k = x.val.map (·.bv) ∧
-        bytesAt m pp pl = crtBytes (self.p.val.take w) pl ∧
-        bytesAt m qp ql = crtBytes (self.q.val.take w) ql ∧
+        bytesAt m pp pl = (self.p.val.take pl).map (·.bv) ∧
+        bytesAt m qp ql = (self.q.val.take ql).map (·.bv) ∧
         bytesAt m dp pl = d.val.map (·.bv) ∧ bytesAt m dq ql = e.val.map (·.bv) ∧
         bytesAt m qi pl = qinv.val.map (·.bv) ∧ bytesAt m' dst k = r.2.val.map (·.bv) ∧
         r.1 = decide (v = 1) ∧
@@ -2162,32 +2168,34 @@ def check_arguments(model, arch, rust, calls):
 
     x86 = arch == "x86_64"
     if model == "VgMlKem":
-        scratch = "scratch" if x86 else "scratch.0"
-        once(f"let(k,c,s)=(&mut key,&mut ct,{scratch}.as_mut_ptr());")
+        pointers = text.count(signature("let(k,c,s)=(&mut key,&mut ct,scratch.as_mut_ptr().cast());"))
+        require(pointers == (1 if x86 else 2), f"{model}: changed binding of the encapsulation outputs")
         if x86:
             once("check_ek(HaveAvx2::check(),ek)")
-            once("encaps(Width::best(),ek,h,m)")
-            once("match(width,h){")
-        else:
-            once("match h{")
-        once("(ok==1).then_some((key,ct))")
+            once("encaps(Width::best(),ek,m)")
+            once("match width{")
+        require(text.count(signature("(ok==1).then_some((key,ct))")) == 2, "wrong encapsulation result")
         for sym in calls:
             if "encaps" in sym:
                 cached = "encaps_h" in sym
-                args = "ek,h,m,k,c,s" if cached else "ek,m,k,c,s"
-                if x86:
+                args = "ek,h,m," if cached else "ek,m,"
+                args += "&mut key,&mut ct,scratch.as_mut_ptr().cast()" if x86 and cached else "k,c,s"
+                if x86 and not cached:
                     width = sym.split("_")[-1]
                     arm = f"Width::{width.capitalize()}(_)" if width.startswith("avx") else "Width::Base"
-                hash = "Some(h)" if cached else "None"
-                pattern = f"({arm},{hash})=>" if x86 else f"{hash}=>"
-                require(re.search(re.escape(pattern) + r"\{?" + re.escape(sym + "::"), text),
-                        f"wrong dispatch for {sym}")
+                    require(re.search(re.escape(arm + "=>") + r"\{?" + re.escape(sym + "::"), text),
+                            f"wrong dispatch for {sym}")
+                else:
+                    # Each method's body holds the one call it makes.
+                    method = "encaps_hashed" if cached else "encaps"
+                    require(re.search(rf"fn{method}\(self,(?:(?!}}(?:pub\(crate\))?fn).)*" + re.escape(sym + "::"), text),
+                            f"wrong method for {sym}")
             elif "check_ek" in sym:
                 args = "ek"
             elif "keygen" in sym:
-                args = "seed,&mut ek,&mut dk,scratch.as_mut_ptr()"
+                args = "seed,&mut ek,&mut dk,scratch.as_mut_ptr().cast()"
             else:
-                args = "dk,ct,&mut key,scratch.as_mut_ptr()"
+                args = "dk,ct,&mut key,scratch.as_mut_ptr().cast()"
             once(f"{sym}::{sym}({args})")
         if x86:
             once("(ok==1).then_some(dk)")
@@ -2323,8 +2331,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--imports"]:
         for root in interface_roots():
             check_interface_imports(root, source_imports(root))
-        for target in ARCH.values():
-            root = f"Rind.{target}.AssemblyBoundary"
+        for root in boundary_roots():
             check_recheck_imports(root, source_imports(root))
         sys.exit()
     if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--check"]):

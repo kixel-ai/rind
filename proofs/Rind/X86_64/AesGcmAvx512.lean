@@ -1068,7 +1068,7 @@ theorem vg_avx512_none (hk : low.x86_64.aes.HwKey) (t : low.x86_64.ghash.GhashTa
 abbrev Avx512UpdateSpec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
     (kw : List (BitVec 32)) (t : low.x86_64.ghash.GhashTableAvx512) (inout : Slice U8) : Prop :=
   ∀ (j0 : Quad32) (y0 : Std.Array U8 16#usize),
-    loadBytes y0.val = reverseBytesQuad32 j0 →
+    loadBytes y0.val = reverseBytesQuad32 j0 → inout.length < 2 ^ 61 →
     low.x86_64.aes_gcm.use_avx512_kernel ENC hk t.zen5 inout.len = ok true →
     VaesCipherSpec ENC t.vaes hk alg kw (.Avx512 t) j0 y0 inout
 
@@ -1092,7 +1092,7 @@ theorem aes_gcm_encrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
     (vg_avx512_none hk t inout.len hvg)
   intro haad hmsg y0 hy
   apply tagged_from_of_cipher true hk alg kw hkey (avx512_hw (small_toPoly _) ht htc) _ y0 hy aad inout hmsg
-  exact cipher_avx512_dispatch true hk alg kw hkey t ht htc _ y0 hy aad inout haad hmsg (hvaes _ y0 hy)
+  exact cipher_avx512_dispatch true hk alg kw hkey t ht htc _ y0 hy aad inout haad hmsg (hvaes _ y0 hy hmsg)
 
 /-- When VG declines, AVX-512 opening uses the selected cipher and clears
 the buffer when authentication fails. -/
@@ -1117,6 +1117,6 @@ theorem aes_gcm_decrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
     (vg_avx512_none hk t inout.len hvg)
   intro haad hmsg y0 hy
   apply tagged_from_of_cipher false hk alg kw hkey (avx512_hw (small_toPoly _) ht htc) _ y0 hy aad inout hmsg
-  exact cipher_avx512_dispatch false hk alg kw hkey t ht htc _ y0 hy aad inout haad hmsg (hvaes _ y0 hy)
+  exact cipher_avx512_dispatch false hk alg kw hkey t ht htc _ y0 hy aad inout haad hmsg (hvaes _ y0 hy hmsg)
 
 end rind.x86_64

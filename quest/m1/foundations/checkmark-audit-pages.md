@@ -15,7 +15,7 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ generate a dedic
     - Plain-English claim (what standard/property is proved and what is out of scope, explicitly noting functional correctness + Rust panic-freedom).
     - Exact target theorem signature(s) as checked by Lean on that architecture (avoiding misleading links to `proofs/Rind/X86_64/` template files when the proof is a `sed`-generated `Aarch64` or `Portable` module; add clean wrapper theorem statements where needed so e.g. aarch64 X25519 states RFC 7748 directly without `CurveIfma` / `cpuX25519Base` noise).
     - Full verbatim Lean source text of every `HUMAN_REVIEWED_FOUNDATIONS` item in the entry's transitive statement/axiom closure, with category, LOC count, reviewer (`@kixelated`), review date, content hash, and pinned upstream URL.
-    - Exact list of upstream foundations used (with owner, pin, and review evidence) and the last passing full-replay commit SHA + HOL Light replay status.
+    - Exact list of upstream foundations used (with owner and pin from `AUDITED_FOUNDATIONS` and review evidence sourced separately) and the last passing full-replay commit SHA + HOL Light replay status.
 - **Render per-`✓` pages in `site/`:**
   - Add an Astro route (e.g., `/verified/<slug>` and its `.md` twin via `site/src/pages/[...twin].md.ts`) rendering one clean, scannable audit page per `✓` entry, and link every `✓` cell on `/verified` directly to its audit page.
   - Summarize the total human-reviewed LOC per `✓` at the top of the page so readers can immediately see how tiny the human-reviewed TCB is.

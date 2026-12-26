@@ -683,6 +683,10 @@ impl KeyPair {
     }
 
     /// Signs `message` with a fresh nonce.
+    ///
+    /// The nonce is RFC 6979's, with 16 random bytes mixed in, so signing one
+    /// message twice gives two signatures, and signing fails if the random
+    /// source does.
     pub fn sign(&self, message: &[u8]) -> Result<Signature, Error> {
         let mut output = [0; SIGNATURE_MAX_LEN];
         let signature = on_ecdsa!(self, |pair| (pair.ops.get().sign)(

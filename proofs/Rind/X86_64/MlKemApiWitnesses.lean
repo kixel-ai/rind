@@ -168,7 +168,7 @@ theorem encrypt (h : RunsSha3) : hypotheses_of% MlKemEncrypt.kpke_encrypt_fips :
 
 theorem encapsRind (h : RunsSha3) : hypotheses_of% encaps_rind_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
-  exact ⟨simd h, h, ps, X, base ps, hP, ek, E, hashEq _, d, hd, bytes32, trivial⟩
+  exact ⟨simd h, h, ps, X, base ps, hP, ek.h_ek, E, hashEq _, d, hd, bytes32, trivial⟩
 
 theorem decapsRind (h : RunsSha3) : hypotheses_of% decaps_rind_fips := by
   obtain ⟨d, hd⟩ := decodedZero h

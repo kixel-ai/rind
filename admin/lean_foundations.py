@@ -47,6 +47,76 @@ from lean_axioms import load_allowed
 
 ROOT = Path(__file__).resolve().parents[1]
 
+SHA = r"([0-9a-f]{40})"
+
+
+class Foundation(NamedTuple):
+    """An external project a ✓ may rest on, publicly maintained with named human reviewers."""
+
+    name: str
+    owner: str
+    repo: str
+    # The file rind pins it in, or a glob of files that must all name one revision.
+    pin: str
+    # Matches the revision there. None takes admin/audit's pattern for that file.
+    pattern: str | None = None
+    # What of it counts, or how the pin is held, as Markdown.
+    note: str = ""
+    # The path below its repository to link at the revision, for one accepted in part.
+    path: str = ""
+    # Another file and pattern whose match must be a prefix of the revision.
+    agrees: tuple[str, str] | None = None
+    # The only revision the maintainer accepted, where a bump needs a new decision.
+    only: str | None = None
+    # For a bundled tool, the release's source commit and the tool commit it pins.
+    bundled: tuple[str, str] | None = None
+
+
+# The external foundations a ✓ may rest on (maintainer, 2026-12-16, 2026-12-22 and
+# 2026-12-24). `admin/ledger fix` renders them, at the revisions their pin files
+# hold, as the table in proofs/docs/trust-base.md. An entry here says who audits
+# the project, not that rind's use of it is right: the lists below hold rind's own.
+AUDITED_FOUNDATIONS = (
+    Foundation("Lean", "Lean FRO", "https://github.com/leanprover/lean4",
+               "proofs/lean-toolchain", r"^leanprover/lean4:(v\S+)$"),
+    Foundation("Mathlib", "Lean community", "https://github.com/leanprover-community/mathlib4",
+               "proofs/lake-manifest.json", rf'/mathlib4\.git",[^}}]*?"rev": "{SHA}"',
+               "The revision Aeneas requires"),
+    Foundation("Aeneas", "AeneasVerif", "https://github.com/AeneasVerif/aeneas",
+               "proofs/lakefile.toml", rf'^git = "https://github\.com/AeneasVerif/aeneas"\n(?:#.*\n)*rev = "{SHA}"$',
+               "`flake.nix` takes the same revision's release",
+               agrees=("flake.nix", r'aeneas-release = "nightly-[0-9.]+-([0-9a-f]{7,})";')),
+    # The release ships both. Keep Charon's pin beside the Aeneas release pin so
+    # ledger checks remain offline and still render Charon's own revision.
+    Foundation("Charon", "AeneasVerif", "https://github.com/AeneasVerif/charon",
+               "proofs/lakefile.toml", rf'^git = "https://github\.com/AeneasVerif/aeneas"\n(?:#.*\n)*rev = "{SHA}"$',
+               "The release bundles Charon at the revision in Aeneas's `charon-pin`",
+               bundled=("b434e6e83413c88a359dd15a2068885ccc4744c2", "d8d7ce8db0d39b017f79d139ecf838134e22c14e")),
+    Foundation("Kraken", "AeneasVerif", "https://github.com/AeneasVerif/kraken",
+               "proofs/lakefile.toml", rf'^git = "https://github\.com/AeneasVerif/kraken"\nrev = "{SHA}"$',
+               agrees=("proofs/lake-manifest.json", rf'"rev": "{SHA}"(?=[^{{}}]*"name": "Kraken")')),
+    Foundation("Arm ASL via Sail", "REMS, from Arm's published ASL", "https://github.com/rems-project/sail-arm",
+               "admin/import-sail"),
+    Foundation("HOL Light", "John Harrison", "https://github.com/jrh13/hol-light",
+               "flake.nix", rf'rev = "{SHA}";\s*in\s*pkgs\.fetchFromGitHub \{{\s*owner = "jrh13";\s*repo = "hol-light";',
+               note="Over unmodified upstream audited models, such as s2n-bignum's and mlkem-native's"),
+    Foundation("s2n-bignum", "AWS", "https://github.com/awslabs/s2n-bignum",
+               "thirdparty/s2n-bignum/RIND.md",
+               note="Not a theorem whose proof or routine rind's fork changes, which the pin's file lists"),
+    Foundation("mlkem-native", "Post-Quantum Cryptography Alliance", "https://github.com/pq-code-package/mlkem-native",
+               "admin/import-mlkem-native"),
+    Foundation("HACL* and Vale", "Project Everest", "https://github.com/hacl-star/hacl-star", "admin/import-hacl"),
+    Foundation("fiat-crypto", "MIT", "https://github.com/mit-plv/fiat-crypto", "admin/import-fiat"),
+    Foundation("aws-lc-verification", "AWS", "https://github.com/awslabs/aws-lc-verification", "admin/import-proof-quotes"),
+    Foundation("SymCrypt", "Microsoft", "https://github.com/microsoft/SymCrypt",
+               "proofs/Rind/SymCrypt/*.lean", rf"microsoft/SymCrypt\), `[^`]+` at\n-- {SHA}\.",
+               "Its Lean specs, each file held to its digest in `admin/lean_foundations.py`"),
+    Foundation("Archive of Formal Proofs", "Its editors", "https://github.com/isabelle-prover/mirror-afp-devel",
+               "proofs/Rind/AfpSec1.lean", rf"isabelle-prover/mirror-afp-devel/blob/{SHA}/",
+               "Only `Crypto_Standards` and `Elliptic_Curves_Group_Law`, and only at this commit", "thys",
+               only="0e7ecfb4006aeae4b694816c1d291a710c4367ab"),
+)
+
 # Proof trees that do not count as audited foundations on their own:
 # - verified-garbage: LLM-generated ISA models, specs, and proofs; only rests on
 #   foundations once refined against an audited ISA (such as Arm ASL via Sail or
@@ -111,18 +181,25 @@ SPECS_AWAITING_GROUNDING = {
         ),
     ),
     "Rind.Exec.HashSpec": ("RFC 8018's PBKDF2", ("rind.spec.pbkdf2",)),
+    # Rind.HaclHpke proves these, at the identifiers of DHKEM(P-256, HKDF-SHA256)
+    # and DHKEM(X25519, HKDF-SHA256), equal to its transliteration of HACL*'s
+    # specs/Spec.Agile.HPKE.fst at f557259007db9933442dde10aa995c1b00bd3446. That
+    # slice is `rind.spec.hpke.Dhkem256`, whose type admits no other KEM, and it
+    # awaits nothing. The definitions below take any identifier, so also P-384's,
+    # P-521's and draft-ietf-hpke-pq's, which HACL* does not specify.
     "Rind.Exec.HpkeSpec": (
-        "RFC 9180's HPKE suite-ID encodings and ExtractAndExpand, its DHKEM scalar derivation, "
+        "RFC 9180's HPKE suite-ID encodings, ExtractAndExpand and export-only key schedule, its DHKEM scalar derivation, "
         "and draft-ietf-hpke-pq's labeled SHAKE256 seed derivation",
         (
             "rind.spec.hpke.deriveSeedInput",
             "rind.spec.hpke.extractAndExpand",
             "rind.spec.hpke.deriveX25519",
-            "rind.spec.hpke.scalarValue",
             "rind.spec.hpke.candidate",
             "rind.spec.hpke.deriveNist",
             "rind.spec.hpke.kemSuiteId",
             "rind.spec.hpke.hpkeSuiteId",
+            "rind.spec.hpke.exportOnlySuiteId",
+            "rind.spec.hpke.exportOnlySecret",
         ),
     ),
     # Rind.RsaPssHacl proves RSASSA-PSS, with EMSA-PSS, MGF1, OS2IP, I2OSP and
@@ -202,13 +279,11 @@ SPECS_AWAITING_GROUNDING = {
     # 0e7ecfb4006aeae4b694816c1d291a710c4367ab and proves both curves' ECDSA in
     # Rind.Nist equal to it. Neither has X9.62's hybrid form.
     "Rind.X86_64.P256Signature": ("X9.62's hybrid point encoding", ("rind.x86_64.x962Hybrid",)),
+    # Rind.X86_64.HpkeHacl proves DHKEM on P-256 and X25519, and export-only setup
+    # under those KEMs, equal to HACL*'s. These two take every KEM.
     "Rind.X86_64.HpkeConstructors": (
-        "RFC 9180 section 4.1's DHKEM shared secret over its KEM context, and draft-ietf-hpke-pq's seed derivation",
-        ("rind.x86_64.constructors.transcript", "rind.x86_64.constructors.seedBytes"),
-    ),
-    "Rind.X86_64.HpkeSetup": (
-        "RFC 9180's key schedule with the export-only AEAD identifier",
-        ("rind.x86_64.setup.ExportOnly",),
+        "RFC 9180 section 4.1's DHKEM shared secret over its KEM context",
+        ("rind.x86_64.constructors.transcript",),
     ),
 }
 
@@ -353,7 +428,6 @@ COMPUTING_HAND_MODELS = {
     },
     "Rind.Argon2.Wipe:rind.argon2.wipe": "the assembly's wipe loop",
     "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make": "a GCM key's round keys and hash key, laid out for the routine",
-    "Rind.X86_64.Rsa.AssemblyExternal:rind.x86_64.low.posint.PosInt.mod_inverse": "an inverse, zero past its own words",
 }
 
 

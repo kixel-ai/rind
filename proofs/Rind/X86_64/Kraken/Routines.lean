@@ -54,7 +54,6 @@ def functions : List Routine :=
 compiler's code goes on after them. -/
 def blocks : List Routine :=
   [{ path := "cpu::ct_compare_16", code := Compare.fixed },
-    { path := "cpu::ct_compare_bytes", code := Compare.bytes },
     { path := "sha3_keccak4x_avx2::permute", needs := { stack := true }, code := KeccakPermute.prog },
     { path := "sha3_keccak_lanes::digests4", code := KeccakLanes.digests4 },
     { path := "sha3_keccak_lanes::digests8", code := KeccakLanes.digests8 },

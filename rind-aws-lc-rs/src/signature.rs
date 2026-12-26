@@ -11,16 +11,19 @@ use core::fmt;
 use core::marker::PhantomData;
 use core::ops::Deref;
 
-use crate::digest::Digest;
+use crate::digest::{self, AlgorithmId, Digest};
 use crate::encoding::{
     AsBigEndian, AsDer, Curve25519SeedBin, EcPrivateKeyBin, EcPrivateKeyRfc5915Der,
     EcPublicKeyCompressedBin, EcPublicKeyUncompressedBin, Pkcs8V1Der, Pkcs8V2Der, PublicKeyX509Der,
 };
 use crate::error::{KeyRejected, Unspecified, unspecified};
+#[cfg(feature = "unstable")]
+pub use crate::pqdsa::PqdsaVerifier;
 pub use crate::pqdsa::{
     PqdsaKeyPair, PqdsaPrivateKey, PqdsaPublicKey, PqdsaSigningAlgorithm,
     PqdsaVerificationAlgorithm,
 };
+use crate::refused::{self, Wanted};
 pub use crate::rsa::signing::{
     RSA_PKCS1_SHA256, RSA_PKCS1_SHA384, RSA_PKCS1_SHA512, RSA_PSS_SHA256, RSA_PSS_SHA384,
     RSA_PSS_SHA512, RsaEncoding, RsaSignatureEncoding,
@@ -35,8 +38,9 @@ pub use crate::rsa::verification::{
 pub use crate::rsa::{
     KeyPair as RsaKeyPair, PublicKey as RsaSubjectPublicKey,
     PublicKeyComponents as RsaPublicKeyComponents, RsaParameters, RsaPssSaltLength,
+    RsaSignaturePadding,
 };
-use crate::spki::{self, Spki};
+use crate::spki::{self, Curve, Spki};
 use crate::wipe::Wiped;
 use crate::{pkcs8, rand, sealed};
 
@@ -69,6 +73,10 @@ pub trait KeyPair: fmt::Debug + Send + Sized + Sync {
     fn public_key(&self) -> &Self::PublicKey;
 }
 
+/// The longest context string an ML-DSA signature takes, in bytes.
+#[cfg(feature = "unstable")]
+pub const MAX_SIGNATURE_CONTEXT_LEN: usize = 255;
+
 pub(crate) use private::ParsedKey;
 
 pub(crate) mod private {
@@ -89,19 +97,22 @@ pub(crate) mod private {
         MlDsa65(rind::ml_dsa::PublicKey<MlDsa65>),
         MlDsa87(rind::ml_dsa::PublicKey<MlDsa87>),
         Rsa(crate::rsa::PublicEngine),
+        RsaPss(crate::rsa::pss::PssOnly),
     }
 
     impl ParsedKey {
-        /// The key as a `SubjectPublicKeyInfo`.
-        pub(crate) fn to_spki(&self) -> alloc::vec::Vec<u8> {
-            match self {
+        /// The key as a `SubjectPublicKeyInfo`, which fails for an
+        /// `id-RSASSA-PSS` key, as AWS-LC does not encode one either.
+        pub(crate) fn to_spki(&self) -> Result<alloc::vec::Vec<u8>, Unspecified> {
+            Ok(match self {
                 Self::Ecdsa(key) => key.to_spki().as_ref().to_vec(),
                 Self::Ed25519(key) => key.to_spki().as_ref().to_vec(),
                 Self::MlDsa44(key) => key.to_spki().as_ref().to_vec(),
                 Self::MlDsa65(key) => key.to_spki().as_ref().to_vec(),
                 Self::MlDsa87(key) => key.to_spki().as_ref().to_vec(),
                 Self::Rsa(key) => key.to_spki(),
-            }
+                Self::RsaPss(_) => return Err(Unspecified),
+            })
         }
     }
 
@@ -309,6 +320,12 @@ impl ParsedPublicKey {
         self.algorithm
     }
 
+    /// The parsed key, to share.
+    #[cfg(feature = "unstable")]
+    pub(crate) fn key(&self) -> &Arc<ParsedKey> {
+        &self.key
+    }
+
     /// Verifies `signature` over `message`.
     pub fn verify_sig(&self, message: &[u8], signature: &[u8]) -> Result<(), Unspecified> {
         self.algorithm.verify_parsed(&self.key, message, signature)
@@ -323,7 +340,7 @@ impl ParsedPublicKey {
 
 impl AsDer<PublicKeyX509Der<'static>> for ParsedPublicKey {
     fn as_der(&self) -> Result<PublicKeyX509Der<'static>, Unspecified> {
-        Ok(PublicKeyX509Der::new(self.key.to_spki()))
+        Ok(PublicKeyX509Der::new(self.key.to_spki()?))
     }
 }
 
@@ -346,12 +363,37 @@ impl fmt::Debug for ParsedPublicKey {
     }
 }
 
+/// How an ECDSA signature is encoded.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[non_exhaustive]
+pub enum EcdsaSignatureFormat {
+    /// An ASN.1 DER `ECDSA-Sig-Value`.
+    ASN1,
+    /// `r || s`, each the curve's length.
+    Fixed,
+}
+
+/// A curve ECDSA signs on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[non_exhaustive]
+pub enum EcdsaCurve {
+    /// NIST P-256.
+    P256,
+    /// NIST P-384.
+    P384,
+    /// NIST P-521.
+    P521,
+    /// secp256k1, for which rind has no algorithm.
+    P256K1,
+}
+
+/// A curve under the name aws-lc-rs's `Debug` output gives it.
 #[allow(
     non_camel_case_types,
     reason = "named as aws-lc-rs names its algorithms"
 )]
-#[derive(Debug, Eq, PartialEq)]
-enum EcdsaCurve {
+#[derive(Debug)]
+enum CurveId {
     ECDSA_P256,
     ECDSA_P384,
     ECDSA_P521,
@@ -362,10 +404,24 @@ enum EcdsaCurve {
 ///
 /// It takes a public key as an X9.62 point, uncompressed, compressed, or
 /// hybrid, or as a `SubjectPublicKeyInfo`, as aws-lc-rs does.
-#[derive(Debug)]
 pub struct EcdsaVerificationAlgorithm {
-    id: EcdsaCurve,
+    id: CurveId,
+    digest: &'static digest::Algorithm,
+    sig_format: EcdsaSignatureFormat,
+    /// rind's algorithm, one for each combination of the fields above.
     rind: &'static rind::ecdsa::VerificationAlgorithm,
+}
+
+/// An [`EcdsaVerificationAlgorithm`], by its fields.
+macro_rules! verification {
+    ($id:ident, $digest:ident, $format:ident, $rind:ident) => {
+        EcdsaVerificationAlgorithm {
+            id: CurveId::$id,
+            digest: &digest::$digest,
+            sig_format: EcdsaSignatureFormat::$format,
+            rind: &rind::ecdsa::verify::$rind,
+        }
+    };
 }
 
 impl PartialEq for EcdsaVerificationAlgorithm {
@@ -376,14 +432,103 @@ impl PartialEq for EcdsaVerificationAlgorithm {
 
 impl Eq for EcdsaVerificationAlgorithm {}
 
+impl fmt::Debug for EcdsaVerificationAlgorithm {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EcdsaVerificationAlgorithm")
+            .field("id", &self.id)
+            .field("digest", &self.digest)
+            .field("sig_format", &self.sig_format)
+            .finish()
+    }
+}
+
 impl EcdsaVerificationAlgorithm {
-    /// How a `SubjectPublicKeyInfo` names this curve's keys.
-    fn spki(&self) -> Spki {
-        Spki::Curve(match self.id {
-            EcdsaCurve::ECDSA_P256 => &spki::P256,
-            EcdsaCurve::ECDSA_P384 => &spki::P384,
-            EcdsaCurve::ECDSA_P521 => &spki::P521,
-        })
+    /// The algorithm for `curve`, `digest`, and `sig_format`.
+    ///
+    /// `None` for what rind does not verify ECDSA with: secp256k1, and any
+    /// digest but SHA-256, SHA-384, and SHA-512.
+    #[must_use]
+    #[inline]
+    pub const fn get(
+        curve: EcdsaCurve,
+        digest: &digest::Algorithm,
+        sig_format: EcdsaSignatureFormat,
+    ) -> Option<&'static Self> {
+        match EcdsaSigningAlgorithm::get(curve, digest, sig_format) {
+            Some(algorithm) => Some(algorithm.0),
+            None => None,
+        }
+    }
+
+    /// The curve.
+    #[must_use]
+    #[inline]
+    pub const fn curve(&self) -> EcdsaCurve {
+        match self.id {
+            CurveId::ECDSA_P256 => EcdsaCurve::P256,
+            CurveId::ECDSA_P384 => EcdsaCurve::P384,
+            CurveId::ECDSA_P521 => EcdsaCurve::P521,
+        }
+    }
+
+    /// The hash of the message.
+    #[must_use]
+    #[inline]
+    pub const fn digest_algorithm(&self) -> &'static digest::Algorithm {
+        self.digest
+    }
+
+    /// How signatures are encoded.
+    #[must_use]
+    #[inline]
+    pub const fn signature_format(&self) -> EcdsaSignatureFormat {
+        self.sig_format
+    }
+
+    /// The curve, as a `SubjectPublicKeyInfo` names it.
+    fn spki_curve(&self) -> &'static Curve {
+        match self.id {
+            CurveId::ECDSA_P256 => &spki::P256,
+            CurveId::ECDSA_P384 => &spki::P384,
+            CurveId::ECDSA_P521 => &spki::P521,
+        }
+    }
+
+    /// AWS-LC reads the scalar as a big-endian integer. Normalize its
+    /// width only to classify a refused pair. Rind checks its range.
+    fn takes_scalar(&self, scalar: &[u8]) -> bool {
+        use rind::agreement::{self, PrivateKey};
+
+        fn valid<const N: usize>(algorithm: &'static agreement::Algorithm, scalar: &[u8]) -> bool {
+            // Split by public length. The low N bytes, left-padded with
+            // zeros, represent the input iff every excess byte is zero.
+            let (excess, low) = scalar.split_at(scalar.len().saturating_sub(N));
+            let mut padded = [0; N];
+            for (out, byte) in padded.iter_mut().rev().zip(low.iter().rev()) {
+                *out = *byte;
+            }
+            let invalid = PrivateKey::from_scalar(algorithm, &padded).is_err();
+            // OR consumes the entire prefix, without locating its first
+            // nonzero byte. Reveal only the combined refusal decision.
+            let high = excess.iter().fold(0u8, |acc, byte| acc | byte);
+            rind::constant_time::verify(&[high, u8::from(invalid)], &[0, 0]).is_ok()
+        }
+
+        match self.id {
+            CurveId::ECDSA_P256 => valid::<32>(&agreement::ECDH_P256, scalar),
+            CurveId::ECDSA_P384 => valid::<48>(&agreement::ECDH_P384, scalar),
+            CurveId::ECDSA_P521 => valid::<66>(&agreement::ECDH_P521, scalar),
+        }
+    }
+
+    /// Why aws-lc-rs refuses `public_key`, a point or a
+    /// `SubjectPublicKeyInfo`.
+    fn refused(&self, public_key: &[u8]) -> KeyRejected {
+        match public_key {
+            // The point at infinity, which it decodes and then refuses.
+            [0] => KeyRejected::inconsistent_components(),
+            _ => refused::ec_public(self.spki_curve(), public_key),
+        }
     }
 }
 
@@ -391,10 +536,12 @@ impl private::Verify for EcdsaVerificationAlgorithm {
     fn parse(&self, public_key: &[u8]) -> Result<ParsedKey, KeyRejected> {
         // A `SubjectPublicKeyInfo` that names the curve, as aws-lc reads
         // one, or else the raw point.
-        let point = self.spki().key(public_key).unwrap_or(public_key);
+        let point = Spki::Curve(self.spki_curve())
+            .key(public_key)
+            .unwrap_or(public_key);
         rind::ecdsa::PublicKey::new(self.rind, point)
             .map(ParsedKey::Ecdsa)
-            .map_err(KeyRejected::rind)
+            .map_err(|error| self.refused(public_key).because(error))
     }
 
     fn verify_parsed(
@@ -426,7 +573,6 @@ impl private::Verify for EcdsaVerificationAlgorithm {
 verification_algorithm!(EcdsaVerificationAlgorithm);
 
 /// An ECDSA signing algorithm, which an [`EcdsaKeyPair`] is bound to.
-#[derive(Debug)]
 pub struct EcdsaSigningAlgorithm(
     &'static EcdsaVerificationAlgorithm,
     &'static rind::ecdsa::SigningAlgorithm,
@@ -440,6 +586,94 @@ impl PartialEq for EcdsaSigningAlgorithm {
 
 impl Eq for EcdsaSigningAlgorithm {}
 
+impl fmt::Debug for EcdsaSigningAlgorithm {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("EcdsaSigningAlgorithm")
+            .field(self.0)
+            .finish()
+    }
+}
+
+impl EcdsaSigningAlgorithm {
+    /// The algorithm for `curve`, `digest`, and `sig_format`.
+    ///
+    /// `None` for what rind does not sign ECDSA with: secp256k1, and any
+    /// digest but SHA-256, SHA-384, and SHA-512.
+    #[must_use]
+    #[inline]
+    pub const fn get(
+        curve: EcdsaCurve,
+        digest: &digest::Algorithm,
+        sig_format: EcdsaSignatureFormat,
+    ) -> Option<&'static Self> {
+        macro_rules! lookup {
+            ($($curve:ident $id:ident $digest:ident $format:ident $rind:ident;)+) => {
+                match (curve, digest.id, sig_format) {
+                    $((EcdsaCurve::$curve, AlgorithmId::$digest, EcdsaSignatureFormat::$format) => {
+                        Some(const {
+                            &Self(
+                                &verification!($id, $digest, $format, $rind),
+                                &rind::ecdsa::sign::$rind,
+                            )
+                        })
+                    })+
+                    _ => None,
+                }
+            };
+        }
+        lookup!(
+            P256 ECDSA_P256 SHA256 ASN1 P256_SHA256_ASN1;
+            P256 ECDSA_P256 SHA256 Fixed P256_SHA256_FIXED;
+            P256 ECDSA_P256 SHA384 ASN1 P256_SHA384_ASN1;
+            P256 ECDSA_P256 SHA384 Fixed P256_SHA384_FIXED;
+            P256 ECDSA_P256 SHA512 ASN1 P256_SHA512_ASN1;
+            P256 ECDSA_P256 SHA512 Fixed P256_SHA512_FIXED;
+            P384 ECDSA_P384 SHA256 ASN1 P384_SHA256_ASN1;
+            P384 ECDSA_P384 SHA256 Fixed P384_SHA256_FIXED;
+            P384 ECDSA_P384 SHA384 ASN1 P384_SHA384_ASN1;
+            P384 ECDSA_P384 SHA384 Fixed P384_SHA384_FIXED;
+            P384 ECDSA_P384 SHA512 ASN1 P384_SHA512_ASN1;
+            P384 ECDSA_P384 SHA512 Fixed P384_SHA512_FIXED;
+            P521 ECDSA_P521 SHA256 ASN1 P521_SHA256_ASN1;
+            P521 ECDSA_P521 SHA256 Fixed P521_SHA256_FIXED;
+            P521 ECDSA_P521 SHA384 ASN1 P521_SHA384_ASN1;
+            P521 ECDSA_P521 SHA384 Fixed P521_SHA384_FIXED;
+            P521 ECDSA_P521 SHA512 ASN1 P521_SHA512_ASN1;
+            P521 ECDSA_P521 SHA512 Fixed P521_SHA512_FIXED;
+        )
+    }
+
+    // `Deref` is not `const`, so the target's accessors are here too.
+
+    /// The curve.
+    #[must_use]
+    #[inline]
+    pub const fn curve(&self) -> EcdsaCurve {
+        self.0.curve()
+    }
+
+    /// The hash of the message.
+    #[must_use]
+    #[inline]
+    pub const fn digest_algorithm(&self) -> &'static digest::Algorithm {
+        self.0.digest_algorithm()
+    }
+
+    /// How signatures are encoded.
+    #[must_use]
+    #[inline]
+    pub const fn signature_format(&self) -> EcdsaSignatureFormat {
+        self.0.signature_format()
+    }
+
+    /// The algorithm that verifies what this one signs.
+    #[must_use]
+    #[inline]
+    pub const fn verification_algorithm(&self) -> &EcdsaVerificationAlgorithm {
+        self.0
+    }
+}
+
 impl Deref for EcdsaSigningAlgorithm {
     type Target = EcdsaVerificationAlgorithm;
 
@@ -451,15 +685,13 @@ impl Deref for EcdsaSigningAlgorithm {
 impl sealed::Sealed for EcdsaSigningAlgorithm {}
 
 macro_rules! ecdsa {
-    ($verify:ident, $curve:ident, $rind:ident, $doc:expr) => {
+    ($verify:ident, $curve:ident, $digest:ident, $format:ident, $rind:ident, $doc:expr) => {
         #[doc = $doc]
-        pub const $verify: EcdsaVerificationAlgorithm = EcdsaVerificationAlgorithm {
-            id: EcdsaCurve::$curve,
-            rind: &rind::ecdsa::verify::$rind,
-        };
+        pub const $verify: EcdsaVerificationAlgorithm =
+            verification!($curve, $digest, $format, $rind);
     };
-    ($verify:ident, $sign:ident, $curve:ident, $rind:ident, $doc:expr) => {
-        ecdsa!($verify, $curve, $rind, $doc);
+    ($verify:ident, $sign:ident, $curve:ident, $digest:ident, $format:ident, $rind:ident, $doc:expr) => {
+        ecdsa!($verify, $curve, $digest, $format, $rind, $doc);
 
         #[doc = $doc]
         pub const $sign: EcdsaSigningAlgorithm =
@@ -471,6 +703,8 @@ ecdsa!(
     ECDSA_P256_SHA256_ASN1,
     ECDSA_P256_SHA256_ASN1_SIGNING,
     ECDSA_P256,
+    SHA256,
+    ASN1,
     P256_SHA256_ASN1,
     "ECDSA on P-256 with SHA-256, ASN.1 DER signatures."
 );
@@ -478,24 +712,32 @@ ecdsa!(
     ECDSA_P256_SHA256_FIXED,
     ECDSA_P256_SHA256_FIXED_SIGNING,
     ECDSA_P256,
+    SHA256,
+    Fixed,
     P256_SHA256_FIXED,
     "ECDSA on P-256 with SHA-256, `r || s` signatures."
 );
 ecdsa!(
     ECDSA_P256_SHA384_ASN1,
     ECDSA_P256,
+    SHA384,
+    ASN1,
     P256_SHA384_ASN1,
     "ECDSA on P-256 with SHA-384, ASN.1 DER signatures."
 );
 ecdsa!(
     ECDSA_P256_SHA512_ASN1,
     ECDSA_P256,
+    SHA512,
+    ASN1,
     P256_SHA512_ASN1,
     "ECDSA on P-256 with SHA-512, ASN.1 DER signatures."
 );
 ecdsa!(
     ECDSA_P384_SHA256_ASN1,
     ECDSA_P384,
+    SHA256,
+    ASN1,
     P384_SHA256_ASN1,
     "ECDSA on P-384 with SHA-256, ASN.1 DER signatures."
 );
@@ -503,6 +745,8 @@ ecdsa!(
     ECDSA_P384_SHA384_ASN1,
     ECDSA_P384_SHA384_ASN1_SIGNING,
     ECDSA_P384,
+    SHA384,
+    ASN1,
     P384_SHA384_ASN1,
     "ECDSA on P-384 with SHA-384, ASN.1 DER signatures."
 );
@@ -510,12 +754,16 @@ ecdsa!(
     ECDSA_P384_SHA384_FIXED,
     ECDSA_P384_SHA384_FIXED_SIGNING,
     ECDSA_P384,
+    SHA384,
+    Fixed,
     P384_SHA384_FIXED,
     "ECDSA on P-384 with SHA-384, `r || s` signatures."
 );
 ecdsa!(
     ECDSA_P384_SHA512_ASN1,
     ECDSA_P384,
+    SHA512,
+    ASN1,
     P384_SHA512_ASN1,
     "ECDSA on P-384 with SHA-512, ASN.1 DER signatures."
 );
@@ -523,6 +771,8 @@ ecdsa!(
     ECDSA_P521_SHA256_ASN1,
     ECDSA_P521_SHA256_ASN1_SIGNING,
     ECDSA_P521,
+    SHA256,
+    ASN1,
     P521_SHA256_ASN1,
     "ECDSA on P-521 with SHA-256, ASN.1 DER signatures."
 );
@@ -530,6 +780,8 @@ ecdsa!(
     ECDSA_P521_SHA256_FIXED,
     ECDSA_P521_SHA256_FIXED_SIGNING,
     ECDSA_P521,
+    SHA256,
+    Fixed,
     P521_SHA256_FIXED,
     "ECDSA on P-521 with SHA-256, `r || s` signatures."
 );
@@ -537,6 +789,8 @@ ecdsa!(
     ECDSA_P521_SHA384_ASN1,
     ECDSA_P521_SHA384_ASN1_SIGNING,
     ECDSA_P521,
+    SHA384,
+    ASN1,
     P521_SHA384_ASN1,
     "ECDSA on P-521 with SHA-384, ASN.1 DER signatures."
 );
@@ -544,6 +798,8 @@ ecdsa!(
     ECDSA_P521_SHA384_FIXED,
     ECDSA_P521_SHA384_FIXED_SIGNING,
     ECDSA_P521,
+    SHA384,
+    Fixed,
     P521_SHA384_FIXED,
     "ECDSA on P-521 with SHA-384, `r || s` signatures."
 );
@@ -551,6 +807,8 @@ ecdsa!(
     ECDSA_P521_SHA512_ASN1,
     ECDSA_P521_SHA512_ASN1_SIGNING,
     ECDSA_P521,
+    SHA512,
+    ASN1,
     P521_SHA512_ASN1,
     "ECDSA on P-521 with SHA-512, ASN.1 DER signatures."
 );
@@ -558,6 +816,8 @@ ecdsa!(
     ECDSA_P521_SHA512_FIXED,
     ECDSA_P521_SHA512_FIXED_SIGNING,
     ECDSA_P521,
+    SHA512,
+    Fixed,
     P521_SHA512_FIXED,
     "ECDSA on P-521 with SHA-512, `r || s` signatures."
 );
@@ -594,7 +854,9 @@ impl EcdsaKeyPair {
         alg: &'static EcdsaSigningAlgorithm,
         pkcs8: &[u8],
     ) -> Result<Self, KeyRejected> {
-        let key = rind::ecdsa::KeyPair::from_pkcs8(alg.1, pkcs8).map_err(KeyRejected::rind)?;
+        let key = rind::ecdsa::KeyPair::from_pkcs8(alg.1, pkcs8).map_err(|error| {
+            refused::pkcs8(Wanted::Curve(alg.0.spki_curve()), pkcs8).because(error)
+        })?;
         Ok(Self::new(alg, key))
     }
 
@@ -620,7 +882,15 @@ impl EcdsaKeyPair {
         public_key: &[u8],
     ) -> Result<Self, KeyRejected> {
         let key = rind::ecdsa::KeyPair::from_scalar_and_public_key(alg.1, private_key, public_key)
-            .map_err(KeyRejected::rind)?;
+            .map_err(|error| {
+                match rind::ecdsa::PublicKey::new(alg.0.rind, public_key) {
+                    _ if !alg.0.takes_scalar(private_key) => KeyRejected::invalid_encoding(),
+                    Err(_) if public_key != [0] => KeyRejected::invalid_encoding(),
+                    // Sound keys that disagree, or the point at infinity.
+                    _ => KeyRejected::inconsistent_components(),
+                }
+                .because(error)
+            })?;
         Ok(Self::new(alg, key))
     }
 
@@ -631,7 +901,7 @@ impl EcdsaKeyPair {
     ) -> Result<Self, KeyRejected> {
         let key = rind::ecdsa::KeyPair::from_pkcs8(alg.1, private_key)
             .or_else(|_| rind::ecdsa::KeyPair::from_sec1(alg.1, private_key))
-            .map_err(KeyRejected::rind)?;
+            .map_err(|error| refused::ec_private(alg.0.spki_curve(), private_key).because(error))?;
         Ok(Self::new(alg, key))
     }
 
@@ -645,6 +915,33 @@ impl EcdsaKeyPair {
     #[must_use]
     pub fn algorithm(&self) -> &'static EcdsaSigningAlgorithm {
         self.algorithm
+    }
+
+    /// The same key pair, to sign with `alg`, which must be on its curve.
+    ///
+    /// rind binds a key to its algorithm, so another algorithm loads the key
+    /// again.
+    pub fn with_algorithm(&self, alg: &'static EcdsaSigningAlgorithm) -> Result<Self, KeyRejected> {
+        if alg.curve() != self.algorithm.curve() {
+            return Err(KeyRejected::wrong_algorithm());
+        }
+        let key = match alg == self.algorithm {
+            true => Arc::clone(&self.key),
+            false => Arc::new(
+                rind::ecdsa::KeyPair::from_scalar_and_public_key(
+                    alg.1,
+                    self.key.to_scalar().as_ref(),
+                    &self.public_key.point,
+                )
+                // The scalar and its public key were already loaded once.
+                .or(Err(KeyRejected::unexpected_error()))?,
+            ),
+        };
+        Ok(Self {
+            algorithm: alg,
+            key,
+            public_key: self.public_key.clone(),
+        })
     }
 
     /// Signs `message` with a fresh random nonce.
@@ -766,7 +1063,7 @@ impl private::Verify for EdDSAParameters {
             _ => rind::ed25519::PublicKey::from_spki(public_key),
         }
         .map(ParsedKey::Ed25519)
-        .map_err(KeyRejected::rind)
+        .map_err(|error| refused::spki(Wanted::Ed25519, public_key).because(error))
     }
 
     fn verify_parsed(
@@ -845,14 +1142,22 @@ impl Ed25519KeyPair {
     pub fn from_seed_and_public_key(seed: &[u8], public_key: &[u8]) -> Result<Self, KeyRejected> {
         rind::ed25519::KeyPair::from_seed_and_public_key(seed, public_key)
             .map(Self::new)
-            .map_err(KeyRejected::rind)
+            .map_err(|error| Self::refused_seed(seed).because(error))
     }
 
     /// Loads a 32-byte seed, deriving its public key.
     pub fn from_seed_unchecked(seed: &[u8]) -> Result<Self, KeyRejected> {
         rind::ed25519::KeyPair::from_seed(seed)
             .map(Self::new)
-            .map_err(KeyRejected::rind)
+            .map_err(|error| Self::refused_seed(seed).because(error))
+    }
+
+    /// Why aws-lc-rs refuses `seed`, or a public key that is not its own.
+    fn refused_seed(seed: &[u8]) -> KeyRejected {
+        match seed.len() {
+            0..=32 => KeyRejected::inconsistent_components(),
+            _ => KeyRejected::unspecified(),
+        }
     }
 
     /// Loads a PKCS#8 v1 or v2 key, refused if a v2 public key does not
@@ -860,7 +1165,7 @@ impl Ed25519KeyPair {
     pub fn from_pkcs8(pkcs8: &[u8]) -> Result<Self, KeyRejected> {
         rind::ed25519::KeyPair::from_pkcs8(pkcs8)
             .map(Self::new)
-            .map_err(KeyRejected::rind)
+            .map_err(|error| refused::pkcs8(Wanted::Ed25519, pkcs8).because(error))
     }
 
     /// Loads a PKCS#8 v1 or v2 key, as [`Self::from_pkcs8`] does.

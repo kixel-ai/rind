@@ -37,11 +37,11 @@ def Ready (suite : high.hpke.Suite) (kem : high.hpke.Kem) (ss info : List Byte)
   s.seq = 0#u64 ∧
   ExporterOf a sid (scheduleExporterSecret (hmacOf a) (tagLen a) sid ss info) ex
 
-/-- Export-only setup uses the reserved AEAD identifier. -/
+/-- Export-only setup holds the export-only suite's ID and exporter secret. -/
 def ExportOnly (k : high.hpke.Kdf) (kem : high.hpke.Kem) (ss info : List Byte)
     (ex : high.hpke.Exporter) : Prop :=
-  let sid := hpkeSuiteId kem.id.val k.id.val 0xffff
-  ExporterOf k.hkdf sid (scheduleExporterSecret (hmacOf k.hkdf) (tagLen k.hkdf) sid ss info) ex
+  ExporterOf k.hkdf (exportOnlySuiteId kem.id.val k.id.val)
+    (exportOnlySecret (hmacOf k.hkdf) (tagLen k.hkdf) kem.id.val k.id.val ss info) ex
 
 variable {suite : high.hpke.Suite} {kem : high.hpke.Kem} {ss : List Byte}
   {info : Slice U8} {holds : List Byte → aead.Key → Prop}
@@ -898,7 +898,7 @@ theorem export_only (k : high.hpke.Kdf) (hr : RunsHmac k.hkdf)
     (ex : high.hpke.Exporter) (h : ExportOnly k kem ss (bv info.val) ex)
     (ctx out : Slice U8) (hc : ctx.length ≤ 2 ^ 56) :
     high.hpke.Exporter.export ex ctx out ⦃ r =>
-      Exported k (hpkeSuiteId kem.id.val k.id.val 0xffff) ss (bv info.val) ctx out r ⦄ :=
+      Exported k (exportOnlySuiteId kem.id.val k.id.val) ss (bv info.val) ctx out r ⦄ :=
   exporter_export_spec _ hr _ _ _ h ctx out hc
 
 private theorem scalarValue_bv (l : List U8) : scalarValue (bv l) = beNat l := by

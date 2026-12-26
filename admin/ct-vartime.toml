@@ -79,7 +79,7 @@ why = "The length check and step_by iterator divide only the public output lengt
 "riscv32imac-unknown-none-elf" = "divu, remu"
 
 [[public]]
-function = "<rind::high::pbkdf2::Secret>::verify"
+function = "<rind::high::pbkdf2::Rind>::verify"
 why = "The length check and step_by iterator divide only the public stored-key length by the selected hash's public tag length; neither operand comes from the password or stored-key bytes. Retains the formally verified implementation."
 [public.holds]
 "x86_64-unknown-linux-gnu" = "div x4"
@@ -114,7 +114,7 @@ why = "Formats a number for Debug or Display output, which never holds a secret:
 [[public]]
 why = "Reduces the exponent's top bit index by the window width. The index is 64 times the count of words the exponent takes up, which is public, as its trace is."
 [public.functions]
-"<rind::low::posint::PosInt<64>>::mont_exp" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
+"<rind::low::posint::PosInt<64>>::mont_exp_in" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 
 [[public]]
 why = "Divides by a limb's bits, and the divstep bound's numerator by its denominator, to count limbs and batches from the modulus's length in words, which is public."
@@ -198,6 +198,7 @@ why = "Loops over the slices it takes, whose lengths, as arguments, are public, 
 "rind::low::generic::bignum::bignum_negmodinv" = "r1, r3"
 "rind::low::generic::bignum::bignum_optsub" = "r1, r3, [sp, #4]"
 "rind::low::generic::chacha20::cipher" = "r3"
+"rind::low::generic::ct_equal::ct_compare_bytes" = "r1, r3"
 "rind::low::generic::keccak8::sha3_keccak_nof8_f1600" = "r1"
 "rind::low::generic::limb32::limbs::<256>" = "r1"
 "rind::low::generic::limb32::mont::add_middle" = "r1, r3, [sp, #0]"
@@ -219,7 +220,6 @@ why = "Loops over the slices it takes, whose lengths, as arguments, are public, 
 "rind::low::generic::sha1::sha1_compress_blocks" = "r2"
 "rind::low::generic::sha256::sha256_compress_blocks" = "r2"
 "rind::low::generic::sha512_rolled::sha512_compress_blocks" = "r2"
-"rind::low::portable::cpu::ct_compare_bytes" = "r1, r3"
 "rind::low::portable::mac_poly1305::poly1305_update" = "r1, r3"
 "rind::low::portable::mac_poly1305::reset" = "r1, r3"
 "rind::low::portable::sha::sha512_compress_blocks" = "r2"

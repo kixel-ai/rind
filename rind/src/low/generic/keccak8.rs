@@ -19,6 +19,14 @@ pub(crate) fn sha3_keccak_nof8_f1600(a: &mut [[u64; 25]; 8], n: usize, rc: &[u64
     }
 }
 
+/// Whether `sha3_keccak_nof8_f1600` takes no longer for eight states than for
+/// two. This one, four at a time, does.
+#[cfg(all(feature = "ml-dsa", not(rind_backend = "x86_64")))]
+#[inline]
+pub(crate) fn keccak8_together() -> bool {
+    false
+}
+
 /// The first `n` of four states, from one to four.
 fn nof4(a: &mut [[u64; 25]; 4], n: usize, rc: &[u64; 24]) {
     match n {

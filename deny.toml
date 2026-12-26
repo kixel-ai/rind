@@ -14,10 +14,6 @@ ignore = [
     # hax's verification toolchain compiles; no build of rind does.
     "RUSTSEC-2026-0173",
 
-    # crypto-bigint 0.5 timing: rind-fuzz uses elliptic-curve 0.13 through
-    # p256, p384, and p521. No published crate ships it.
-    "RUSTSEC-2026-0387",
-
     # chrono and humantime are unmaintained, with no safe upgrade. They ship in
     # rind-object-store through object_store's gcp-base backend; an unmaintained
     # crate is no vulnerability, so the waiver stands until object_store drops them.

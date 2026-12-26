@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.Abi
-public import Rind.Aarch64.CallBoundary
+public import Rind.Aarch64.Boundary
 public import Rind.Aarch64.AesGcm8x192Witness
 @[expose] public section
 

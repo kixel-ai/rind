@@ -14,9 +14,8 @@ open Aeneas Aeneas.Std
 namespace rind.x86_64
 
 /-- `MLKEM_REDUCE_SUBROUTINE_CORRECT`,
-thirdparty/s2n-bignum/x86/proofs/mlkem_reduce.ml#L419, whose registers `MLKEM_REDUCE_CORRECT` bounds,
-thirdparty/s2n-bignum/x86/proofs/mlkem_reduce.ml#L328.
-rind's fork changes the proof or its routine, as its `RIND.md` lists, and `admin/prove hol-light` checks it.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_reduce.ml#L419, whose registers `MLKEM_REDUCE_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_reduce.ml#L328.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_reduce_generated (a : Std.Array I16 256#usize) :
     low.x86_64.mlkem_reduce.mlkem_reduce a ⦃ r =>
@@ -87,13 +86,12 @@ axiom mlkem_rej_uniform_vartime_unchecked_generated (r : Std.Array I16 256#usize
       (∀ i < (MlKemRoutines.rejOut input.val).length, (r'.2.val[i]!).val = ((MlKemRoutines.rejOut input.val)[i]! : ℤ)) ⦄
 
 /-- `MLKEM_TOBYTES_SUBROUTINE_CORRECT`,
-thirdparty/s2n-bignum/x86/proofs/mlkem_tobytes.ml#L401, whose registers `MLKEM_TOBYTES_CORRECT` bounds,
-thirdparty/s2n-bignum/x86/proofs/mlkem_tobytes.ml#L284.
-rind's fork changes the proof or its routine, as its `RIND.md` lists, and `admin/prove hol-light` checks it.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_tobytes.ml#L401, whose registers `MLKEM_TOBYTES_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_tobytes.ml#L284.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom mlkem_tobytes_generated (r : Std.Array U8 384#usize) (a : Std.Array I16 256#usize) :
+axiom mlkem_tobytes_generated (r : Std.Array U8 512#usize) (a : Std.Array I16 256#usize) :
     low.x86_64.mlkem_tobytes.mlkem_tobytes r a ⦃ r' =>
-      ∀ (l : (List (BitVec 16))), (rind.spec.s2n.numOfWords 16 (a.val.map (·.bv.toNat))) = (rind.spec.s2n.numOfWords 16 (l.map (·.toNat))) → ((l.length = 256) → ((∀ i, ((i < l.length) → ((l[i]!).toNat < 3329))) → ((rind.spec.leNat r'.val) = (rind.spec.s2n.numOfWords 12 (((rind.spec.s2n.permuteList l).map (BitVec.setWidth 12)).map (·.toNat)))))) ⦄
+      ∀ (l : (List (BitVec 16))), (rind.spec.s2n.numOfWords 16 (a.val.map (·.bv.toNat))) = (rind.spec.s2n.numOfWords 16 (l.map (·.toNat))) → ((l.length = 256) → ((∀ i, ((i < l.length) → ((l[i]!).toNat < 3329))) → ((rind.spec.leNat (r'.val.take 384)) = (rind.spec.s2n.numOfWords 12 (((rind.spec.s2n.permuteList l).map (BitVec.setWidth 12)).map (·.toNat)))))) ⦄
 
 /-- `MLKEM_NTT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_ntt.ml#L1256.

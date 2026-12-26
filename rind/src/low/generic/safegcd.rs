@@ -70,11 +70,15 @@ const fn batches(k: usize) -> usize {
 /// Inputs a[k], b[k]; output z[k]; temporary buffer t[>=3*k]
 ///
 /// `_t` is s2n-bignum's scratch space, which this does not need.
+///
+/// Never inlined: `admin/ct-vartime` lists the divisions of the width by name,
+/// and a caller that took them in would hold them under its own.
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
     reason = "b is at most MAX_WORDS words, so n = signed_len(k) <= MAX_SIGNED, and n >= 1 for every k"
 )]
+#[inline(never)]
 pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64]) {
     let k = b.len();
     assert!(a.len() <= k && z.len() == k);
@@ -114,11 +118,14 @@ pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64])
 /// t[>=2*max(m,n)]
 ///
 /// `_t` is s2n-bignum's scratch space, which this does not need.
+///
+/// Never inlined, as [`bignum_modinv`] is not.
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
     reason = "x and y are at most MAX_WORDS words, so k <= MAX_WORDS and n = signed_len(k) <= MAX_SIGNED, and n >= 1 for every k"
 )]
+#[inline(never)]
 pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], _t: &mut [u64]) -> u64 {
     let k = x.len().max(y.len());
     let n = signed_len(k);

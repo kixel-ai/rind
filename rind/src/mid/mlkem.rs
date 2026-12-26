@@ -259,11 +259,21 @@ type Encoded<P> = <<P as Params>::Vector as Vector>::Encoded;
 
 /// pyca/verified-garbage's encapsulation, for ML-KEM-768 where it runs.
 ///
-/// It measured faster than rind's at every tier it runs on, parsing the key
-/// included: see `low::mlkem768_vg`.
+/// It measured faster than rind's at every tier it runs on, for a key that
+/// rind's would have to decode: see `low::mlkem768_vg`.
 fn vg_encaps<P: Params>() -> Option<low::mlkem768_vg::Encaps> {
     match P::K {
         3 => low::mlkem768_vg::Encaps::check(),
+        _ => None,
+    }
+}
+
+/// pyca/verified-garbage's encapsulation to a key whose hash is known, for
+/// ML-KEM-768 where it runs. Elsewhere, a key pair's public key keeps its
+/// decoded form, from which rind's is faster: see `low::mlkem768_vg`.
+fn vg_encaps_hashed<P: Params>() -> Option<low::mlkem768_vg::EncapsHashed> {
+    match P::K {
+        3 => low::mlkem768_vg::EncapsHashed::check(),
         _ => None,
     }
 }
@@ -278,7 +288,8 @@ fn vg_key_pair<P: Params>() -> Option<low::mlkem768_vg::KeyPair> {
 }
 
 /// `bytes` as the array of ML-KEM-768's size that VG's routines take, which
-/// it is whenever [`vg_encaps`] or [`vg_key_pair`] gave a routine.
+/// it is whenever [`vg_encaps`], [`vg_encaps_hashed`], or [`vg_key_pair`]
+/// gave a routine.
 fn vg_array<const L: usize>(bytes: &[u8]) -> &[u8; L] {
     bytes
         .try_into()
@@ -348,10 +359,10 @@ impl<P: Params> DecapKey<P> {
     }
 
     /// Return the corresponding [`EncapKey`]: without its decoded form where
-    /// VG encapsulates, which needs none.
+    /// VG encapsulates given the hash, which needs none.
     pub(crate) fn encapsulation_key(&self) -> EncapKey<P> {
         let _entry = low::Entry::new_public();
-        match vg_encaps::<P>() {
+        match vg_encaps_hashed::<P>() {
             Some(_) => EncapKey {
                 bytes: self.ek_pke.bytes.clone(),
                 h_ek: self.ek_pke.h_ek,
@@ -368,7 +379,7 @@ impl<P: Params> DecapKey<P> {
     /// [`Self::decaps_with`] and the returned key.
     pub(crate) fn split_encapsulation_key(&mut self) -> EncapKey<P> {
         let _entry = low::Entry::new_public();
-        let decoded = match vg_encaps::<P>() {
+        let decoded = match vg_encaps_hashed::<P>() {
             Some(_) => None,
             None => self.ek_pke.decoded.take(),
         };
@@ -877,10 +888,11 @@ pub struct EncapKey<P: Params> {
     /// encapsulation hashes it. A flag, not an `Option`, so that the
     /// all-zero value a wipe leaves is a valid one.
     hashed: bool,
-    /// What rind's encryption multiplies by: `None` where VG encapsulates,
-    /// in a decapsulation key that moved it to its split-off encapsulation
-    /// key, and once a key pair holding it is wiped. Boxed, as
-    /// ML-KEM-1024's is 10 KiB, so moving a key copies little.
+    /// What rind's encryption multiplies by: `None` in a key VG parsed or
+    /// whose hash VG's encapsulation takes, in a decapsulation key that moved
+    /// it to its split-off encapsulation key, and once a key pair holding it
+    /// is wiped. Boxed, as ML-KEM-1024's is 10 KiB, so moving a key copies
+    /// little.
     decoded: Option<Box<Decoded<P>>>,
 }
 
@@ -1043,14 +1055,19 @@ impl<P: Params> EncapKey<P> {
     /// A key decoded for rind's arithmetic, from its encoding `bytes`, which
     /// it hashes.
     fn new(bytes: P::EncapKeyBytes, decoded: Box<Decoded<P>>) -> Self {
-        let mut h = sha3::Sha3_256Context::new();
-        h.update(bytes.as_ref());
         Self {
-            h_ek: h.finish(),
+            h_ek: Self::hash(&bytes),
             hashed: true,
             bytes,
             decoded: Some(decoded),
         }
+    }
+
+    /// `H(ek)` of the encoding `bytes`.
+    fn hash(bytes: &P::EncapKeyBytes) -> [u8; 32] {
+        let mut h = sha3::Sha3_256Context::new();
+        h.update(bytes.as_ref());
+        h.finish()
     }
 
     /// Create a new [`EncapKey`] from bytes.
@@ -1129,33 +1146,47 @@ impl<P: Params> EncapKey<P> {
         low::ct::secret_slice(&mut m.0);
 
         if let Some(decoded) = &self.decoded {
-            return self.encaps_rind(decoded, m);
+            return Self::encaps_rind(&self.h_ek, decoded, m);
         }
-        // A key VG parsed, or a key pair's where VG encapsulates.
-        if let Some(vg) = vg_encaps::<P>() {
-            let h_ek = self.hashed.then_some(&self.h_ek);
-            // `None` with probability below 2^-261: rind's arithmetic then
-            // computes the same secret.
-            if let Some((k, c)) = vg_ran(vg.encaps(vg_array(self.bytes.as_ref()), h_ek, &m.0)) {
-                let c = P::CiphertextBytes::from_slice(&c).unwrap();
-                return (SharedSecret(k), Ciphertext(low::ct::into_public(c)));
-            }
+        // `None` where VG does not run and, with probability below 2^-261,
+        // where it does: rind's arithmetic then computes the same secret.
+        if let Some((k, c)) = vg_ran(self.encaps_vg(&m.0)) {
+            let c = P::CiphertextBytes::from_slice(&c).unwrap();
+            return (SharedSecret(k), Ciphertext(low::ct::into_public(c)));
         }
         let decoded = Decoded::new(&self.bytes);
-        Self::new(self.bytes.clone(), decoded.clone()).encaps_rind(&decoded, m)
+        Self::encaps_rind(&Self::hash(&self.bytes), &decoded, m)
+    }
+
+    /// FIPS 203's `ML-KEM.Encaps_internal`, on VG's routine where one runs:
+    /// the one that takes the key's hash, if this key holds it.
+    fn encaps_vg(&self, m: &[u8; 32]) -> Option<([u8; 32], [u8; 1088])> {
+        if self.hashed
+            && let Some(vg) = vg_encaps_hashed::<P>()
+        {
+            return vg.encaps_hashed(vg_array(self.bytes.as_ref()), &self.h_ek, m);
+        }
+        match vg_encaps::<P>() {
+            Some(vg) => vg.encaps(vg_array(self.bytes.as_ref()), m),
+            None => None,
+        }
     }
 
     /// FIPS 203's `ML-KEM.Encaps_internal`, on rind's arithmetic over
-    /// `decoded`, this key's decoded form, with its hash known.
+    /// `decoded`, a key's decoded form, given its hash `h_ek`.
     #[expect(
         clippy::unwrap_used,
         reason = "G's 64-byte output splits at 32 into two 32-byte halves"
     )]
-    fn encaps_rind(&self, decoded: &Decoded<P>, m: Message) -> (SharedSecret, Ciphertext<P>) {
+    fn encaps_rind(
+        h_ek: &[u8; 32],
+        decoded: &Decoded<P>,
+        m: Message,
+    ) -> (SharedSecret, Ciphertext<P>) {
         // 1. (K, r) <- G(m || H(ek))
         let mut g = sha3::Sha3_512Context::new();
         g.update(&m.0);
-        g.update(&self.h_ek);
+        g.update(h_ek);
         let kr = g.finish();
         let (k, r) = kr.split_at(32);
         let k = SharedSecret(k.try_into().unwrap());
@@ -1878,7 +1909,7 @@ mod tests {
     }
 
     // Splitting a key pair moves its decoded form to the encapsulation key,
-    // where VG does not encapsulate, so the pair holds it once; both halves
+    // where VG does not encapsulate to it, so the pair holds it once; both halves
     // still encapsulate and decapsulate as the whole key does.
     #[test]
     fn split_moves_decoded() {
@@ -1890,7 +1921,7 @@ mod tests {
             let rind_keygen = dk.ek_pke.decoded.is_some();
             let ek = dk.split_encapsulation_key();
             assert_eq!(ek.as_bytes().as_ref(), whole.ek_pke.as_bytes().as_ref());
-            if vg_encaps::<P>().is_none() {
+            if vg_encaps_hashed::<P>().is_none() {
                 assert!(dk.ek_pke.decoded.is_none());
                 assert_eq!(ek.decoded.is_some(), rind_keygen);
             } else {
@@ -2165,15 +2196,15 @@ mod tests {
 
     // What valgrind cannot run, for `admin/ct-qemu`: the Keccak kernels
     // aarch64 runs with SHA3, which valgrind hides, under qemu-aarch64's
-    // `max` CPU, and the portable backend on loongarch64, which valgrind has
-    // no port for. Encapsulating a secret message takes the one-, two-, and
-    // four-way kernels, and decapsulation runs them on the secret key, for a
-    // ciphertext it accepts and one it rejects. Each key keeps one public
-    // key, so the public matrix is fixed between runs: the first is fixed
-    // whole, the second takes its implicit-rejection secret `z` from the
-    // seed, and the third, loaded from its encoding, also takes another
-    // key's secret vector but in the extreme run, so the ciphertext it
-    // decapsulates is accepted in one run and implicitly rejected in the
+    // `max` CPU, and the portable backend, on the targets valgrind has no
+    // port for or takes hours on. Encapsulating a secret message takes the
+    // one-, two-, and four-way kernels, and decapsulation runs them on the
+    // secret key, for a ciphertext it accepts and one it rejects. Each key
+    // keeps one public key, so the public matrix is fixed between runs: the
+    // first is fixed whole, the second takes its implicit-rejection secret
+    // `z` from the seed, and the third, loaded from its encoding, also takes
+    // another key's secret vector but in the extreme run, so the ciphertext
+    // it decapsulates is accepted in one run and implicitly rejected in the
     // other. Every parameter set runs, for ML-KEM-512's two-block noise. On
     // aarch64, interleaved ML-KEM-768 key generation also runs traced with a
     // fixed public `rho` and seed-dependent `sigma` so matrix rejection
@@ -2233,6 +2264,60 @@ mod tests {
             let sigma = core::array::from_fn(|i| seed[i % seed.len()]);
             ct_qemu::traced(|| DecapKey::<MlKem768>::kpke_keygen_interleaved(&rho, &sigma));
         }
+    }
+
+    // Key generation's steps on a secret `sigma`, at a fixed `rho`: the two
+    // come from one seed, and sampling the public matrix from `rho` takes a
+    // different path for each, so whole runs trace apart. Then `G`, which
+    // makes both from the seed.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_mlkem_keygen() {
+        use crate::low::ct_qemu;
+
+        fn check<P: Params>() {
+            let sigma: [u8; 32] = ct_qemu::bytes();
+            let mut decoded = Decoded::<P>::boxed();
+            decoded.transpose_a_hat.sample(&[0x5a; 32], false);
+            ct_qemu::traced(|| {
+                let mut g = sha3::Sha3_512Context::new();
+                g.update(&sigma);
+                g.update(&[P::K as u8]);
+                core::hint::black_box(g.finish());
+
+                let mut s = Coeffs::<P::Vector, Normal>::zero();
+                let mut e = Coeffs::<P::Vector, Normal>::zero();
+                let mut none: [Poly; 0] = [];
+                sample_poly_cbd(P::ETA1, &sigma, 0, s.0.as_mut(), e.0.as_mut(), &mut none);
+                let mut s_hat = s.ntt();
+                let e_hat = e.ntt();
+                let t_hat = decoded.transpose_a_hat.mul_add(&s_hat, &e_hat);
+                core::hint::black_box(t_hat.to_bytes());
+                s_hat.reduce_in_place();
+                core::hint::black_box(s_hat.to_bytes());
+            });
+        }
+
+        // Many of the coefficients two `sigma` give are equal, so the samplers
+        // also run where each is the largest in one run and the smallest in
+        // the other.
+        let (two, three) = match ct_qemu::extreme() {
+            true => (0x33, [0xc7, 0x71, 0x1c]),
+            false => (0xcc, [0x38, 0x8e, 0xe3]),
+        };
+        let (two, three) = ([two; 128], core::array::from_fn(|i| three[i % 3]));
+        let mut polys = [Poly::ZERO; 2];
+        ct_qemu::traced(|| {
+            sample_cbd2(&two, &mut polys[0]);
+            sample_cbd3(&three, &mut polys[1]);
+        });
+        let largest = if ct_qemu::extreme() { [2, 3] } else { [-2, -3] };
+        assert_eq!([polys[0].0, polys[1].0], largest.map(|x| [x; N]));
+
+        check::<MlKem512>();
+        check::<MlKem768>();
+        check::<MlKem1024>();
     }
 
     // Valgrind and BINSEC run no AVX-512, so neither reaches

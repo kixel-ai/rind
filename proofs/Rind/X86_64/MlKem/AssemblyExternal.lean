@@ -48,7 +48,7 @@ opaque low.x86_64.mlkem_frombytes.mlkem_frombytes
   : low.generic.mlkem.MlkemPoly → Array Std.U8 384#usize → Result low.generic.mlkem.MlkemPoly
 
 opaque low.x86_64.mlkem_tobytes.mlkem_tobytes
-  : Array Std.U8 384#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 384#usize)
+  : Array Std.U8 512#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 512#usize)
 
 opaque low.x86_64.mlkem_unpack.mlkem_unpack
   : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
@@ -81,9 +81,9 @@ opaque low.x86_64.mlkem768_vg.Encaps.check_ek
 
 opaque low.x86_64.mlkem768_vg.Encaps.encaps
   :
-  low.x86_64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Option (Array
-    Std.U8 32#usize) → Array Std.U8 32#usize → Result (Option ((Array
-    Std.U8 32#usize) × (Array Std.U8 1088#usize)))
+  low.x86_64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Array Std.U8
+    32#usize → Result (Option ((Array Std.U8 32#usize) × (Array Std.U8
+    1088#usize)))
 
 opaque low.x86_64.mlkem768_vg.KeyPair.keygen
   :
@@ -94,6 +94,12 @@ opaque low.x86_64.mlkem768_vg.KeyPair.decaps
   :
   low.x86_64.mlkem768_vg.KeyPair → Array Std.U8 2400#usize → Array Std.U8
     1088#usize → Result (Option (Array Std.U8 32#usize))
+
+opaque low.x86_64.mlkem768_vg.KeyPair.encaps_hashed
+  :
+  low.x86_64.mlkem768_vg.KeyPair → Array Std.U8 1184#usize → Array Std.U8
+    32#usize → Array Std.U8 32#usize → Result (Option ((Array Std.U8
+    32#usize) × (Array Std.U8 1088#usize)))
 
 /-- Whether ML-KEM-768's key generation interleaves its matrix sampling with
 its noise and public-key hash, a check of the CPU that reads no input,

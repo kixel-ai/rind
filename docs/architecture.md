@@ -83,7 +83,7 @@ The modules:
 - `digest`: MD5 and SHA-1 (legacy only), SHA-256, SHA-384, SHA-512,
   SHA-512/256, SHA3-256, SHA3-384, and SHA3-512.
 - `hmac`: HMAC over SHA-1 and SHA-2, keyed once and reused.
-- `hkdf`: HKDF over those HMACs, whose output becomes an `aead`, QUIC header-protection, or `hmac` key.
+- `hkdf`: HKDF over those HMACs. `Prk::expand` gives an `aead`, QUIC header-protection, `hmac`, or `hkdf` key, and `Prk::fill` bytes.
 - `pbkdf2`: PBKDF2 over those HMACs, deriving or verifying a key from a password.
 - `argon2`: Argon2id, deriving or verifying a key from a password at a memory and time cost.
 - `encoding`: the PKCS#8, SEC1, and `SubjectPublicKeyInfo` encodings key
@@ -95,9 +95,16 @@ The modules:
 
 The public modules wrap three private layers:
 
-- `low`: low level primitives. platform-specific. unsafe allowed. minimal alloc.
-- `mid`: constructions, protocols and encodings. platform agnostic. no unsafe but `zeroable!`'s claims. minimal alloc.
-- `high`: high level encodings and operations. platform agnostic. no unsafe but `zeroable!`'s claims.
+- `low`: primitives and the platform-specific code, with the same interface on
+  every platform. `low::generic` holds pure Rust for what one has no assembly
+  for. Only this layer may use `unsafe`, besides `zeroable!`'s claims.
+- `mid`: constructions, protocols and encodings.
+- `high`: high level encodings and operations.
+
+`low` and `mid` allocate as little as they can.
+
+`admin/structure` checks the layering, and its comments give the rules and
+their exceptions.
 
 rind is `no_std` with `alloc`. It uses `std` only where build.rs's `rind_std`
 says the target has an OS, and only for what needs one: aarch64's run-time CPU
@@ -105,23 +112,11 @@ detection, the `RIND_CPU_DISABLE_*` switches (read by debug builds and by
 release ones with `--cfg rind_cpu_disable`), the debug builds' `Entry` check,
 and the `Dit` guard's per-thread count on aarch64.
 
-`low` code should not refer to `mid`, nor `mid` to `high`. The one exception,
-which `admin/structure` allows by name: on x86_64, pyca/verified-garbage's
-P-256 `d·G` reads `mid`'s generator table, which Lean proves where it is,
-in place of a second copy of the same 148 KB.
-
-`low` must present the same interface irrespective of platform.  To this end,
-`low::generic` contains pure-rust polyfills for items we don't have assembler-
-or intrinsic-based implementations for a certain platform.
-
 `rind/build.rs` picks one backend per target and sets `rind_backend` to it:
 `x86_64`, `aarch64`, or `arm` on little-endian targets of those
 architectures (`aarch64` only with NEON, `arm` only from ARMv7 on), and
-`portable` everywhere else, or wherever `--cfg rind_portable` forces it. Code
-outside `low` gates on `rind_backend`, never `target_arch`, which
-`admin/structure` checks; the one exception is `lib.rs`'s crate attribute
-enabling Xtensa's inline assembly. `low::portable` is pure Rust and needs no
-CPU features; the `arm` backend wraps its types with the crypto extension's,
+`portable` everywhere else, or wherever `--cfg rind_portable` forces it.
+`low::portable` is pure Rust and needs no CPU features; the `arm` backend wraps its types with the crypto extension's,
 NEON's, and aws-lc's assembly.
 
 [migrating]: migrating/guide.md

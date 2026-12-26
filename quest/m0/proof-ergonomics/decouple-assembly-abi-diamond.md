@@ -35,7 +35,6 @@ Implementation guidance:
 
 ## Related
 
-- [Split monolithic AssemblyBoundary.lean into per-family boundary checks](/quest/m0/proof-ergonomics/split-assembly-boundary.md) - complementary sink-side split on the same assembly families
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - migrates bespoke `*Binding.lean` files onto `CallDesc` inside the sharded per-family ABI layout
 - [Share closed ABI axioms by calling convention and assembly family](/quest/m1/foundations/unify-ffi-axioms.md) - shares closed family call rules over the sharded ABI modules
 - [Split upstream Lean DAG hubs and enforce leaf-proof visibility hygiene](/quest/m0/proof-ergonomics/split-lean-upstream-hubs-and-visibility.md) - complementary upstream `FunsExternal`/`TypesExternal`/`Spec`/`Core` splits

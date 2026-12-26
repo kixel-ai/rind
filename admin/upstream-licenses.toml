@@ -9,16 +9,43 @@ imported = [
   "rind/src/low/generic/fiat/*.rs",
   "rind/src/low/*/boringssl/*",
   "rind/src/low/*/openssl/*",
-  "rind/src/low/*/hacl/*.s",
   "rind/src/low/*/mlkem_native/*",
   "rind/src/low/*/vg/*.rs",
   "rind/src/low/x86_64/avx_ifma/vg_*.rs",
-  "rind/src/low/*/chacha20poly1305/*.s",
-  "rind/src/low/aarch64/aes_gcm/*.s",
-  "rind/src/low/x86_64/aes_gcm_vaes/*.s",
+  "rind/src/low/**/*.s",
   "proofs/verified-garbage/ArmPilot/Generated/*",
   "proofs/verified-garbage/VgOwned/**/*.lean",
 ]
+
+# How files name the upstreams under narrower terms than rind's own, as patterns.
+# s2n-bignum is under rind's.
+narrower = [
+  "HACL\\*", "hacl-star", "SymCrypt", "cryptol-specs", "Crypto_Standards", "mirror-afp-devel",
+  "Archive of Formal Proofs", "fiat-crypto", "FStar", "karamel", "aws-lc", "AWS-LC", "[Bb]oring(SSL|ssl)",
+  "[Oo]pen(SSL|ssl)", "libsodium", "mlkem-native", "mldsa-native", "secp256k1", "libcrux", "[Rr]attle",
+  "verified-garbage", "dalek", "Vale",
+]
+
+# Unlisted files that name one as a listed copy would, with the reason.
+[cites]
+"proofs/Rind/Aarch64/ChaCha20Poly1305.lean" = "proves dispatch to the NEON routines copied from aws-lc"
+"proofs/Rind/Argon2/HaclBlakeSpec.lean" = "proves equivalence to Rind.Argon2.HaclBlake2"
+"proofs/Rind/CryptolAesEq.lean" = "proves equivalence to the AES in Rind.CryptolAesKw"
+"proofs/Rind/CryptolAesKwEq.lean" = "proves equivalence to key wrap in Rind.CryptolAesKw"
+"proofs/Rind/Exec/Fips256.lean" = "accepted by the maintainer: follows cryptol-specs' SHA.cry, which had no clear license at that commit"
+"proofs/Rind/Exec/Sha2.lean" = "accepted by the maintainer: links the same SHA.cry, but compresses in FIPS 180-4's order"
+"proofs/Rind/HaclAesEq.lean" = "proves equivalence to Rind.HaclAes"
+"proofs/Rind/Sha2.lean" = "accepted by the maintainer: links the same SHA.cry, but compresses in FIPS 180-4's order"
+"proofs/Rind/Sha3.lean" = "proves equivalence to Rind.SymCrypt.Sha3"
+"proofs/Rind/X86_64/MlDsaPortable.lean" = "proves the port in rind/src/low/generic/mldsa_poly.rs"
+"proofs/Rind/X86_64/MontNohwHead.lean" = "a proof about the instructions RindIsa/X86_64/MontNohw.lean holds, which is listed"
+"proofs/Rind/X86_64/NistAfp.lean" = "proves equivalence to Rind.AfpSec1"
+"proofs/Rind/X86_64/P256Base.lean" = "proves the Rust port of ecp_nistz256_point_mul_base"
+"proofs/Rind/X86_64/P256Hacl.lean" = "proves equivalence to Rind.HaclP256"
+"proofs/Rind/X86_64/HpkeHacl.lean" = "proves equivalence to Rind.HaclHpke"
+"proofs/Rind/X86_64/PolyHashAdProof.lean" = "proves the instructions in RindIsa/X86_64/PolyHashAd.lean"
+"proofs/Rind/X86_64/Sqr8xMontProof.lean" = "proves the instructions in RindIsa/X86_64/Sqr8xMont.lean"
+"rind/src/low/x86_64/ghash.rs" = "a Graviola file whose references include BoringSSL's AES-GCM"
 
 [[source]]
 license = "BSD-3-Clause-Clear"
@@ -206,9 +233,10 @@ copyright = [
 # proofs/Rind/X86_64/ValeAesGcm.lean quotes Vale's AES-GCM procedures,
 # proofs/Rind/HaclAes.lean translates HACL*'s AES and CTR specs,
 # proofs/Rind/Argon2/HaclBlake2.lean transliterates specs/Spec.Blake2.fst, and
-# proofs/Rind/HaclEd25519.lean transliterates specs/Spec.Ed25519.fst, and proofs/Rind/HaclHpke.lean transliterates specs/Spec.Agile.HPKE.fst and .fsti.
+# proofs/Rind/HaclEd25519.lean transliterates specs/Spec.Ed25519.fst, and proofs/Rind/HaclHpke.lean transliterates specs/Spec.Agile.HPKE.fst and .fsti, and part of specs/Spec.Agile.DH.fst.
+# proofs/Rind/HaclCurve25519.lean transliterates specs/Spec.Curve25519.fst.
 # proofs/Rind/HaclP256.lean transliterates specs/Spec.P256.fst and part of specs/Spec.P256.PointOps.fst.
-files = ["proofs/Rind/Vale.lean", "proofs/Rind/Exec/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean", "proofs/Rind/HaclP256.lean"]
+files = ["proofs/Rind/Vale.lean", "proofs/Rind/Exec/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean", "proofs/Rind/HaclCurve25519.lean", "proofs/Rind/HaclP256.lean"]
 
 [[source]]
 # cryptol-specs' Block/AES.cry, AESKeyWrap.cry and AESKeyWrapPadded.cry, which
@@ -881,7 +909,6 @@ files = [
   "proofs/verified-garbage/RindIsa/X86_64/MixAdd.lean",
   "proofs/verified-garbage/RindIsa/X86_64/MixAddP256.lean",
   "proofs/verified-garbage/RindIsa/X86_64/MixAddP384.lean",
-  "proofs/verified-garbage/RindIsa/X86_64/MulP521.lean",
 ]
 
 [[source]]

@@ -545,12 +545,12 @@ def arm_short_read(stmts):
 
 
 def overrun_tobytes(stmts):
-    """Restore the upstream proof's 512-byte stack exclusion for 384 bytes."""
+    """Keep the return address out of more bytes than the wrapper's 512."""
     key = ("theorem", "MLKEM_TOBYTES_SUBROUTINE_CORRECT")
     th = stmts[key]
     c = find(th, lambda t: (a := ha.app(t, "nonoverlapping", 2)) and range_of(a[0], "stackpointer"))
     r = range_of(c, "r")
-    stmts[key] = replace(th, c, replace(c, r, replace(r, ("N", 384), ("N", 512))))
+    stmts[key] = replace(th, c, replace(c, r, replace(r, ("N", 512), ("N", 513))))
 
 
 def repeat_events(stmts):
@@ -758,7 +758,7 @@ CASES = [
         "do not protect the return address",
     ),
     (
-        "the upstream mlkem_tobytes range beyond the output",
+        "an mlkem_tobytes return-slot range beyond the output",
         lambda s, m: overrun_tobytes(s),
         "outside",
     ),

@@ -15,7 +15,6 @@ Hand models that compute on data, in modules whose other definitions do not. Eac
 - [`Rind.Argon2.FunsExternal:rind.argon2.low.generic.zeroise.zeroise`](../Rind/Argon2/FunsExternal.lean): the wipe of a buffer
 - [`Rind.Argon2.Wipe:rind.argon2.wipe`](../Rind/Argon2/Wipe.lean): the assembly's wipe loop
 - [`Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make`](../Rind/X86_64/Aes/FunsExternal.lean): a GCM key's round keys and hash key, laid out for the routine
-- [`Rind.X86_64.Rsa.AssemblyExternal:rind.x86_64.low.posint.PosInt.mod_inverse`](../Rind/X86_64/Rsa/AssemblyExternal.lean): an inverse, zero past its own words
 
 Whole files:
 

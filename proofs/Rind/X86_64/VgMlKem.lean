@@ -7,27 +7,14 @@ open Aeneas Aeneas.Std Result VG.Spec.MlKem
 /- The Rust dispatch, argument layout and return conversion at the FFI boundary.
 
 ```rust
-struct Scratch(MaybeUninit<[u64; 4096]>);
+struct Scratch([u64; 4096]);
 
     pub(crate) fn check_ek(self, ek: &[u8; 1184]) -> bool {
         check_ek(HaveAvx2::check(), ek)
     }
 
-    pub(crate) fn encaps(
-        self,
-        ek: &[u8; 1184],
-        h: Option<&[u8; 32]>,
-        m: &[u8; 32],
-    ) -> Option<([u8; 32], [u8; 1088])> {
-        encaps(Width::best(), ek, h, m)
-    }
-
-    fn new() -> Self {
-        Self(MaybeUninit::uninit())
-    }
-
-    fn as_mut_ptr(&mut self) -> *mut [u64; 4096] {
-        self.0.as_mut_ptr()
+    pub(crate) fn encaps(self, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8; 1088])> {
+        encaps(Width::best(), ek, m)
     }
 
     fn best() -> Self {
@@ -61,47 +48,30 @@ fn check_ek(avx2: Option<HaveAvx2>, ek: &[u8; 1184]) -> bool {
     ok == 1
 }
 
-fn encaps(
-    width: Width,
-    ek: &[u8; 1184],
-    h: Option<&[u8; 32]>,
-    m: &[u8; 32],
-) -> Option<([u8; 32], [u8; 1088])> {
+fn encaps(width: Width, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8; 1088])> {
     use vg::*;
     let mut key = [0u8; 32];
     let mut ct = [0u8; 1088];
-    let mut scratch = Scratch::new();
-    let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr());
+    let mut scratch = MaybeUninit::<Scratch>::uninit();
+    let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr().cast());
     // SAFETY: every pointer is to a distinct Rust object valid for its size,
     // so none overlaps another, the stack, or the end of the address space.
-    // The caller checked `ek` and that `h` is its hash. `width` proves the
-    // CPU has its variant's features: AVX-512 F, BW, and VL with AVX2 for
-    // the AVX-512 one, AVX and AVX2 for the AVX2 one, and AVX for the AVX one.
+    // The caller checked `ek`. `width` proves the CPU has its variant's
+    // features: AVX-512 F, BW, and VL with AVX2 for the AVX-512 one, AVX and
+    // AVX2 for the AVX2 one, and AVX for the AVX one.
     let ok = unsafe {
-        match (width, h) {
-            (Width::Base, None) => {
+        match width {
+            Width::Base => {
                 asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps::vg_mlkem768_encaps)(ek, m, k, c, s))
             }
-            (Width::Avx(_), None) => {
+            Width::Avx(_) => {
                 asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_avx::vg_mlkem768_encaps_avx)(ek, m, k, c, s))
             }
-            (Width::Avx2(_), None) => {
+            Width::Avx2(_) => {
                 asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_avx2::vg_mlkem768_encaps_avx2)(ek, m, k, c, s))
             }
-            (Width::Avx512(_), None) => {
+            Width::Avx512(_) => {
                 asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_avx512::vg_mlkem768_encaps_avx512)(ek, m, k, c, s))
-            }
-            (Width::Base, Some(h)) => {
-                asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_h::vg_mlkem768_encaps_h)(ek, h, m, k, c, s))
-            }
-            (Width::Avx(_), Some(h)) => {
-                asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_h_avx::vg_mlkem768_encaps_h_avx)(ek, h, m, k, c, s))
-            }
-            (Width::Avx2(_), Some(h)) => {
-                asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_h_avx2::vg_mlkem768_encaps_h_avx2)(ek, h, m, k, c, s))
-            }
-            (Width::Avx512(_), Some(h)) => {
-                asm_call!(unsafe extern "sysv64" (vg_mlkem768_encaps_h_avx512::vg_mlkem768_encaps_h_avx512)(ek, h, m, k, c, s))
             }
         }
     };
@@ -111,7 +81,7 @@ fn encaps(
     pub(crate) fn keygen(self, seed: &[u8; 64]) -> Option<[u8; 2400]> {
         let mut ek = [0u8; 1184];
         let mut dk = [0u8; 2400];
-        let mut scratch = Scratch::new();
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
         // SAFETY: every pointer is to a distinct Rust object valid for its
         // size, so none overlaps another, the stack, or the end of the
         // address space; `self` proves the CPU has the routine's features.
@@ -120,7 +90,7 @@ fn encaps(
                 seed,
                 &mut ek,
                 &mut dk,
-                scratch.as_mut_ptr(),
+                scratch.as_mut_ptr().cast(),
             ))
         };
         (ok == 1).then_some(dk)
@@ -128,17 +98,41 @@ fn encaps(
 
     pub(crate) fn decaps(self, dk: &[u8; 2400], ct: &[u8; 1088]) -> Option<[u8; 32]> {
         let mut key = [0u8; 32];
-        let mut scratch = Scratch::new();
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
         // SAFETY: as for `keygen`, and `keygen` wrote `dk`.
         let ok = unsafe {
             asm_call!(unsafe extern "sysv64" (vg::vg_mlkem768_decaps_avx512::vg_mlkem768_decaps_avx512)(
                 dk,
                 ct,
                 &mut key,
-                scratch.as_mut_ptr(),
+                scratch.as_mut_ptr().cast(),
             ))
         };
         (ok == 1).then_some(key)
+    }
+
+    pub(crate) fn encaps_hashed(
+        self,
+        ek: &[u8; 1184],
+        h: &[u8; 32],
+        m: &[u8; 32],
+    ) -> Option<([u8; 32], [u8; 1088])> {
+        let mut key = [0u8; 32];
+        let mut ct = [0u8; 1088];
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
+        // SAFETY: as for `keygen`, and the caller checked `ek` and that `h`
+        // is its hash.
+        let ok = unsafe {
+            asm_call!(unsafe extern "sysv64" (vg::vg_mlkem768_encaps_h_avx512::vg_mlkem768_encaps_h_avx512)(
+                ek,
+                h,
+                m,
+                &mut key,
+                &mut ct,
+                scratch.as_mut_ptr().cast(),
+            ))
+        };
+        (ok == 1).then_some((key, ct))
     }
 
 ```
@@ -161,33 +155,36 @@ theorem vg_mlkem768_check_ek_spec (self : low.x86_64.mlkem768_vg.Encaps)
 
 @[step]
 theorem vg_mlkem768_encaps_spec (self : low.x86_64.mlkem768_vg.Encaps)
-    (ek : Std.Array U8 1184#usize) (h : Option (Std.Array U8 32#usize))
-    (m : Std.Array U8 32#usize)
-    (hh : ∀ h', h = some h' → vgBytes h' = H (vgBytes ek)) :
-    low.x86_64.mlkem768_vg.Encaps.encaps self ek h m ⦃ r =>
+    (ek : Std.Array U8 1184#usize) (m : Std.Array U8 32#usize) :
+    low.x86_64.mlkem768_vg.Encaps.encaps self ek m ⦃ r =>
       vgOutcome (fun iters => encapsInternal mlKem768 iters (vgBytes ek) (vgBytes m))
         (fun kc => (vgBytes kc.1, vgBytes kc.2)) r ⦄ := by
-  cases h with
-  | none =>
-    apply WP.spec_mono (vg_mlkem768_encaps_ffi self ek m)
-    rintro r ⟨e, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
-    unfold vg_mlkem768_encaps_post at post
-    rw [he, hb, hk, hc] at post
-    rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
-    · exact ok
-    · exact fail
-  | some hash =>
-    apply WP.spec_mono (vg_mlkem768_encaps_h_ffi self ek hash m (by
-      intro e a b k ct s mem he ha
-      unfold vg_mlkem768_encaps_h_pre
-      rw [he, ha]
-      exact hh hash rfl))
-    rintro r ⟨e, a, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
-    unfold vg_mlkem768_encaps_h_post at post
-    rw [he, hb, hk, hc] at post
-    rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
-    · exact ok
-    · exact fail
+  apply WP.spec_mono (vg_mlkem768_encaps_ffi self ek m)
+  rintro r ⟨e, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
+  unfold vg_mlkem768_encaps_post at post
+  rw [he, hb, hk, hc] at post
+  rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
+  · exact ok
+  · exact fail
+
+@[step]
+theorem vg_mlkem768_encaps_hashed_spec (self : low.x86_64.mlkem768_vg.KeyPair)
+    (ek : Std.Array U8 1184#usize) (h m : Std.Array U8 32#usize)
+    (hh : vgBytes h = H (vgBytes ek)) :
+    low.x86_64.mlkem768_vg.KeyPair.encaps_hashed self ek h m ⦃ r =>
+      vgOutcome (fun iters => encapsInternal mlKem768 iters (vgBytes ek) (vgBytes m))
+        (fun kc => (vgBytes kc.1, vgBytes kc.2)) r ⦄ := by
+  apply WP.spec_mono (vg_mlkem768_encaps_h_ffi self ek h m (by
+    intro e a b k ct s mem he ha
+    unfold vg_mlkem768_encaps_h_pre
+    rw [he, ha]
+    exact hh))
+  rintro r ⟨e, a, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
+  unfold vg_mlkem768_encaps_h_post at post
+  rw [he, hb, hk, hc] at post
+  rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
+  · exact ok
+  · exact fail
 
 @[step]
 theorem vg_mlkem768_keygen_spec (self : low.x86_64.mlkem768_vg.KeyPair)

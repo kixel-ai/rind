@@ -5,12 +5,21 @@ set -euo pipefail
 
 root=$PWD
 
-# Every quest.toml task runs a step sh/dispatch.sh has.
+# Every quest.toml task has its own implementation script and the dispatcher
+# can load it. The shared library and entrypoint are cache inputs for each task.
 while IFS= read -r task; do
-    grep -qE "^        ([a-z]+:[a-z-]+ \| )?(check|task):${task}[ )|]" sh/dispatch.sh || {
-        echo "quest.toml's $task task has no step in sh/dispatch.sh" >&2
+    test -x "sh/tasks/$task.sh" || {
+        echo "quest.toml's $task task has no sh/tasks/$task.sh" >&2
         exit 1
     }
+    python3 - "$task" <<'PYTHON'
+import sys, tomllib
+task = sys.argv[1]
+inputs = tomllib.load(open("quest.toml", "rb"))["tests"][task]["inputs"]
+for path in ("sh/dispatch.sh", "sh/tasks/lib.sh", f"sh/tasks/{task}.sh"):
+    if path not in inputs:
+        raise SystemExit(f"quest.toml's {task} task does not input {path}")
+PYTHON
 done < <(python3 -c 'import tomllib; print("\n".join(tomllib.load(open("quest.toml", "rb"))["tests"]))')
 
 # A Cargo task's paths select it, so they must cover every member crate.
@@ -37,11 +46,14 @@ python3 sh/test_affected.py
 # The merge queue runs this under its own CHECK_QUEUE and CHECK_MODULES, which
 # each case below sets for itself.
 unset CHECK_QUEUE CHECK_MODULES GITHUB_ACTIONS
+# Quest reads these before it looks for the PR that names a base.
+unset QUEST_LAND_BASE GITHUB_BASE_REF
 
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
-cp sh/{ci,changed,dispatch,doctest-env}.sh sh/affected.py "$fixture/sh/"
+cp sh/{ci,dispatch,doctest-env}.sh sh/affected.py "$fixture/sh/"
+cp -r sh/tasks "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"
@@ -66,7 +78,7 @@ commit 'Drop manifest fixture'
 mkdir -p rind-low/src/low/x86_64
 for source in rind/src/mid/new.rs rind-low/src/low/x86_64/cpuid.rs; do
     touch "$source"
-    quest test --tier pr --base HEAD --query | jq -e 'any(.include[]; .task == "drops")' >/dev/null
+    quest test --tier pr --base HEAD --json | jq -e 'any(.include[]; .task == "drops")' >/dev/null
     CHECK_MODULES=drops ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh check HEAD
     test -f manifest-ran
     rm "$source" manifest-ran
@@ -81,18 +93,22 @@ parent=$(git rev-parse HEAD)
 commit 'Child change'
 cat >bin/gh <<'EOF'
 #!/usr/bin/env bash
-printf 'parent\n'
+printf '[{"baseRefName":"parent","isCrossRepository":false}]\n'
 EOF
 cat >bin/timeout <<'EOF'
 #!/usr/bin/env bash
 shift
 exec "$@"
 EOF
-# A quest that records each call and answers a query with $PICKED.
+# A quest that records each call and answers a query with $PICKED, but leaves
+# `changed` to the real one, unrecorded.
+REAL_QUEST=$(command -v quest)
+export REAL_QUEST
 cat >bin/quest <<'EOF'
 #!/usr/bin/env bash
+[[ "${1:-}" != changed ]] || exec "$REAL_QUEST" "$@"
 printf '%s\n' "$*" >>quest.calls
-[[ " $* " != *" --query "* ]] || printf '%s\n' "$PICKED"
+[[ " $* " != *" --json "* ]] || printf '%s\n' "$PICKED"
 EOF
 chmod +x bin/*
 export PATH="$PWD/bin:$PATH"
@@ -112,24 +128,24 @@ expect() {
 # shellcheck disable=SC2089,SC2090 # JSON, which the stub prints verbatim
 export PICKED='{"include":[{"task":"rs","tier":"pr"},{"task":"cross","tier":"nightly"},{"task":"semver","tier":"nightly"},{"task":"setup","tier":null}]}'
 bash sh/ci.sh >/dev/null 2>&1
-expect "test --tier nightly --base $parent --query
+expect "test --tier nightly --base $parent --json
 test --tier nightly --base $parent --only rs --only semver"
 
 # A branch deleting a file owes the site's link check.
 git rm -q doomed
 commit 'Delete'
 bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test --tier nightly --base $parent --query
+expect "test --tier nightly --base $parent --json
 test --tier nightly --base $parent --only rs --only semver --only site"
 
 # The merge queue runs the pr tier's tasks alone, failing fast and reusing no
 # pass from the runner's disk, and owes no site check for a deletion.
 q="--tier pr --base $parent --fail-fast --no-local-cache"
 CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test $q --query
+expect "test $q --json
 test $q --only rs"
 PICKED='{"include":[{"task":"wasm-fixture","tier":"pr"},{"task":"rs-extended","tier":"nightly"}]}' CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test $q --query
+expect "test $q --json
 test $q --only wasm-fixture"
 # On the queue's runner it empties Quest's disk cache instead, so that Quest
 # uploads the passes, and only when it runs the tasks.
@@ -138,24 +154,24 @@ GITHUB_ACTIONS=true XDG_CACHE_HOME=$PWD/cache CHECK_QUEUE=1 bash sh/ci.sh "$pare
 [[ -d cache/quest/tasks ]]
 rm quest.calls
 GITHUB_ACTIONS=true XDG_CACHE_HOME=$PWD/cache CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test ${q% --no-local-cache} --query
+expect "test ${q% --no-local-cache} --json
 test ${q% --no-local-cache} --only rs"
 [[ "$(ls cache/quest)" == gate ]]
 rm -r cache
 # The queue's CHECK_MODULES keeps only the affected tasks it names, and runs
 # nothing when it names none of them.
 PICKED='{"include":[{"task":"wasm-fixture","tier":"pr"},{"task":"format","tier":"pr"},{"task":"rs","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES='rs wasm-fixture' bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test $q --query
+expect "test $q --json
 test $q --only wasm-fixture --only rs"
 PICKED='{"include":[{"task":"format","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES='rs wasm-fixture' bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test $q --query"
+expect "test $q --json"
 
 # Adding a file under rind/src/{low,mid,high}/ owes admin/test-scope's check,
 # in the queue too.
 mkdir -p rind/src/mid
 touch rind/src/mid/new.rs
 CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test $q --query
+expect "test $q --json
 test $q --only rs --only scope"
 rm -r rind
 
@@ -165,7 +181,7 @@ expect "test --tier nightly --all --no-cache"
 
 # Nothing affected runs nothing.
 PICKED='{"include":[{"task":"cross","tier":"nightly"}]}' bash sh/ci.sh "$(git rev-parse HEAD)" >/dev/null 2>&1
-expect "test --tier nightly --base $(git rev-parse HEAD) --query"
+expect "test --tier nightly --base $(git rev-parse HEAD) --json"
 
 # A task ignores the CHECK_MODULES that picked it, as the merge queue's
 # aarch64 job sets.
@@ -174,6 +190,47 @@ out=$(CHECK_MODULES=rs ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task nostep 2>
     printf 'expected a missing step, got:\n%s\n' "$out" >&2
     exit 1
 }
+
+# The ledger's ratchet compares with the diff's base, or with the one
+# quest changed finds where a run over every task has none.
+echo 'import sys; print("ledger", *sys.argv[1:])' >admin/ledger
+for run in "task ledger-ratchet" "check --all"; do
+    for base in "" "$(git rev-parse HEAD)"; do
+        [[ "$run" == task* || -z "$base" ]] || continue
+        # shellcheck disable=SC2086 # An action and its argument.
+        out=$(QUEST_BASE=$base CHECK_MODULES=ledger-ratchet ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh $run 2>&1)
+        [[ "$out" == *"ledger ratchet ${base:-$parent}"* ]] || {
+            printf 'expected a ratchet against %s, got:\n%s\n' "${base:-$parent}" "$out" >&2
+            exit 1
+        }
+    done
+done
+
+# On a fresh checkout, let mbx link target before either proof build can
+# create a plain directory there.
+cat >bin/cargo <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == 'check -p rind --bins --locked' ]] && ln -s "$PWD/build" target
+EOF
+cat >sh/subshell.sh <<'EOF'
+#!/usr/bin/env bash
+[[ -L target && "$*" == 'ct-vartime -- admin/prove drop-listings --check' ]] && touch proof-ran
+EOF
+chmod +x bin/cargo sh/subshell.sh
+mkdir build
+for task in drop-listings drop-listings-full; do
+    (unset CARGO_TARGET_DIR && ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task "$task")
+    rm proof-ran target
+done
+
+# A task script is isolated in the affected map. Editing bench must not rerun
+# the Rust or ABI tasks, which only read their own script plus shared helpers.
+printf '%s\n' sh/tasks/bench.sh >changed
+if python3 sh/affected.py changed rs abi-check | grep -q .; then
+    echo "editing sh/tasks/bench.sh unexpectedly reaches rs or abi-check" >&2
+    exit 1
+fi
+rm changed
 
 # A misspelled internal role must fail even when a published crate matches.
 cat >bin/cargo <<'EOF'

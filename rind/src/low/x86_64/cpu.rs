@@ -5,9 +5,10 @@ use core::arch::x86_64::*;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::cpuid::{
-    self, ADX, AES, AVX, AVX_IFMA, AVX2, AVX512BW, AVX512DQ, AVX512F, AVX512FP16, AVX512IFMA,
-    AVX512VBMI, AVX512VBMI2, AVX512VL, BMI1, BMI2, FAMILY_1AH, FAMILY_19H, INTEL, MOVBE, NAMED,
-    PCLMULQDQ, POPCNT, Registers, SHA, SSE41, SSSE3, VAES, VPCLMULQDQ, registers,
+    self, ADX, AES, AES_GCM_BASE, AES_HARDWARE, AVX, AVX_IFMA, AVX2, AVX512_AES_GCM, AVX512BW,
+    AVX512DQ, AVX512F, AVX512FP16, AVX512IFMA, AVX512VBMI, AVX512VBMI2, AVX512VL, BMI1, BMI2,
+    FAMILY_1AH, FAMILY_19H, INTEL, MOVBE, NAMED, PCLMULQDQ, POPCNT, Registers, SHA, SSE41, SSSE3,
+    VAES, VPCLMULQDQ, registers,
 };
 
 pub(crate) fn enter_cpu_state() -> u32 {
@@ -125,43 +126,6 @@ unsafe fn zero_bytes_sse2(ptr: *mut u8, len: usize) {
     }
 }
 
-/// Compares the first `min(a.len(), b.len())` bytes of `a` and `b`, reading
-/// every one of them whatever their values.
-///
-/// Returns zero if they are equal, otherwise non-zero.
-#[inline(never)]
-pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
-    let (len, a, b) = (a.len().min(b.len()), a.as_ptr(), b.as_ptr());
-    // The Lean precondition fixes all 64 bits, including on the empty path.
-    let acc: u64;
-    // SAFETY: reads `len` bytes from `a` and `b`, which both hold.
-    // Its registers are fixed, and it is never inlined, so its proof in
-    // `proofs/Rind/X86_64/CompareAsm.lean` is of one copy.
-    unsafe {
-        core::arch::asm!(
-            "   2: cmp   rdx, 0",
-            "      je    3f",
-            "      movzx ecx, byte ptr [rdi]",
-            "      movzx r8d, byte ptr [rsi]",
-            "      xor   ecx, r8d",
-            "      or    eax, ecx",
-            "      add   rdi, 1",
-            "      add   rsi, 1",
-            "      sub   rdx, 1",
-            "      jmp   2b",
-            "   3:  ",
-            inout("rdi") a => _,
-            inout("rsi") b => _,
-            inout("rdx") len => _,
-            inout("rax") 0u64 => acc,
-            out("ecx") _,
-            out("r8d") _,
-            options(nostack, readonly),
-        );
-    }
-    acc as u8
-}
-
 /// Compares two 16-byte blocks, such as AEAD tags, in constant time.
 ///
 /// Returns zero if `a == b`, otherwise non-zero. The words are combined in
@@ -192,10 +156,6 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
 /// A value of this type is proof that the CPU dynamic feature check has happened.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAvx512ForAesGcm(());
-
-/// What the AVX-512 AES-GCM kernels run: the base, AVX-512 F, BW, and VL,
-/// VPCLMULQDQ, VAES, and BMI2 for the structured update kernels' `bzhiq`.
-const AVX512_AES_GCM: u32 = AES_GCM_BASE | AVX512F | AVX512BW | AVX512VL | VPCLMULQDQ | VAES | BMI2;
 
 impl HaveAvx512ForAesGcm {
     pub(crate) fn check() -> Option<Self> {
@@ -587,9 +547,6 @@ impl HaveAesHardware {
     }
 }
 
-/// What [`HaveAesHardware`] proves.
-const AES_HARDWARE: u32 = AES | PCLMULQDQ | SSSE3 | SSE41;
-
 /// Proof that the CPU has AVX, which aws-lc's AVX SHA routines use, and the
 /// SSSE3 they also use.
 #[derive(Clone, Copy, Debug)]
@@ -723,11 +680,6 @@ pub(crate) fn is_intel() -> bool {
 const DESKTOP_ZEN5: u32 = 1 << 26;
 /// What rind's AVX2 kernels use, for [`HaveAvx2`].
 const AVX2_KERNELS: u32 = AVX | AVX2 | BMI1 | BMI2 | POPCNT | SSSE3;
-/// What the AES-GCM kernels for wider vectors build on: the AVX2 ISA, AES-NI
-/// and PCLMULQDQ for their key schedule and tail, and SSE4.1 and MOVBE for
-/// Vale's AES-GCM, which short messages run without AVX-512. Every VAES CPU
-/// has them all.
-const AES_GCM_BASE: u32 = AES_HARDWARE | AVX | AVX2 | MOVBE;
 const DETECTED: u32 = 1 << 31;
 
 /// Whether the CPU has every feature in `wanted`.
@@ -808,11 +760,10 @@ fn detect() -> u32 {
 }
 
 /// Decodes the architectural features from `cpuid::decode` and adds rind's
-/// model/stepping gates, kept outside `cpuid` so they can be pruned cleanly.
+/// gate on the CPU's model.
 fn decode(r: Registers) -> u32 {
     let mut features = cpuid::decode(r);
-    // Family 1Ah, model 44h, at any stepping.
-    if r.amd && r.eax1 & 0x0fff_0ff0 == 0x00b4_0f40 {
+    if cpuid::desktop_zen5(r) {
         features |= DESKTOP_ZEN5;
     }
     features
@@ -876,8 +827,6 @@ mod tests {
             }
         }
         assert_eq!(bytes, [0; 100]);
-        let (a, b) = ([1u8; 37], [2u8; 37]);
-        assert_ne!(call!(ct_compare_bytes, &a, &b), 0);
         assert_ne!(call!(ct_compare_16, &[1; 16], &[2; 16]), 0);
     }
 
@@ -890,12 +839,17 @@ mod tests {
         assert_eq!(VG_AES_GCM & BMI2, 0);
     }
 
-    /// The registers decode as `std` reads them on this host.
+    /// The registers decode as `std` reads them on this host, except that
+    /// `std` reports VAES and VPCLMULQDQ even where the OS saves no AVX state.
     #[test]
     fn detects_what_std_does() {
+        let mut expected = std_detected();
+        if expected & AVX == 0 {
+            expected &= !(VAES | VPCLMULQDQ);
+        }
         assert_eq!(
             (decode(registers()) | ENABLED) & !(INTEL | FAMILY_19H | FAMILY_1AH | DESKTOP_ZEN5),
-            std_detected()
+            expected
         );
     }
 
@@ -995,7 +949,7 @@ mod tests {
             | AVX512VBMI
             | AVX512VBMI2
             | AVX512FP16;
-        let avx = AVX | AVX2 | AVX_IFMA | avx512;
+        let avx = AVX | AVX2 | AVX_IFMA | VAES | VPCLMULQDQ | avx512;
         for xcr0 in [None, Some(0), Some(0b010), Some(0b100), Some(!0b110)] {
             assert_eq!(decode(Registers { xcr0, ..all }), named & !avx, "{xcr0:?}");
         }

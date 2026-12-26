@@ -132,7 +132,8 @@ the routines' blocks and copies the partial ones, as EverCrypt's proven Low\* wr
 from its AEAD API down to Vale's routines. [`proofs/Rind/HaclHmacHkdf.lean`](proofs/Rind/HaclHmacHkdf.lean)
 transliterates its agile HMAC and HKDF specs and proves rind's HMAC, HKDF-Extract and
 HKDF-Expand specs equal to them over any hash. [`proofs/Rind/HaclHpke.lean`](proofs/Rind/HaclHpke.lean)
-transliterates its agile HPKE key schedule (`Spec.Agile.HPKE.fst` and `.fsti`) and proves its base-mode key schedule, nonces and exporter against Rind's HPKE specification.
+transliterates its agile HPKE (`Spec.Agile.HPKE.fst` and `.fsti`) and proves its base-mode key schedule, nonces and exporter, and its DHKEM on P-256 and X25519, against Rind's HPKE specification.
+[`proofs/Rind/HaclCurve25519.lean`](proofs/Rind/HaclCurve25519.lean) transliterates its X25519 (`Spec.Curve25519.fst`) and proves it equal to HOL Light's, which rind's X25519 theorems state.
 '''
 
 [[upstream]]
@@ -572,7 +573,7 @@ x86_64 with BMI2 and ADX, ECDH and verification also for AVX-512 IFMA, and on aa
 P-384 `d·G` on x86_64 and aarch64 and ECDSA verification on x86_64 with AVX2, BMI2 and ADX and on
 aarch64, and its x86_64 AES-GCM seal and open with AVX-512, VAES, and VPCLMULQDQ, which rind
 runs on Zen 5 for long messages, and its x86_64 AES-CTR with AVX2 and VAES, which rind runs
-from four blocks, with the Keccak, hash, arithmetic, and point routines and
+from 16 blocks, with the Keccak, hash, arithmetic, and point routines and
 tables they call, as Rust naked functions, byte for byte but for `.base64` directives written
 out as `.byte`, which rind's minimum Rust cannot assemble. At the same commit,
 `admin/import-vg-models` copies the Lean ISA models, printers, encoders, specs,
@@ -616,9 +617,10 @@ It uses those of its x86_64 X25519 and Ed25519, which earn
 a ?, and proves rind's X25519 and Ed25519 API around them on CPUs with AVX-512 IFMA: the key
 types, which pass signing the digest and public key key-pair derivation wrote, and key loading.
 It imports those of its x86_64 RSA routines and proves verification, key loading, SHA-2 signing
-and OAEP around them. The [proofs guide](proofs/docs/rsa.md) details the RSA-2048
-and RSA-4096 signing paths on CPUs with BMI2 and ADX, the extra Linux requirement for RSA-4096
-and the key generation model. It uses ML-KEM-768's and proves rind's encapsulation key check,
+and OAEP around them. On CPUs with BMI2 and ADX, [signing](proofs/Rind/X86_64/RsaDispatch.lean) with
+RSA-4096 is proven of the Linux build only. The [key generation proof](proofs/Rind/X86_64/RsaGenerate.lean)
+covers the keys it returns, and claims nothing about their randomness, their factors' primality
+or whether it returns. It uses ML-KEM-768's and proves rind's encapsulation key check,
 encapsulation, key generation, and decapsulation around them, fallback included, which earns
 `?` on the tiers where VG's routines run (encapsulation on x86_64 with and without AVX2 and on
 Apple's aarch64 cores with the SHA-3 instructions, and key generation and decapsulation on x86_64 with
@@ -635,7 +637,7 @@ setup, which earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over 
 the one `HmacKey::new` computes. It uses those of its aarch64 PBKDF2, which earns a ?, and
 proves rind's key setup, derivation, and verification around them, whose hash of a secret past
 a block runs rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of
-its x86_64 AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from four
+its x86_64 AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from 16
 blocks, with VG's AES spec proven the one rind's Vale-based proofs use. rind proves its adapted
 AES-CBC decryption meets VG's CBC contract over the equivalent inverse cipher, binds its Rust
 call to that contract by an axiom `admin/prove lean` checks the bytes of, and proves rind's

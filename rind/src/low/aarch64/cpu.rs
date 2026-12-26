@@ -66,42 +66,6 @@ pub(in crate::low) unsafe extern "C" fn zero_bytes(ptr: *mut u8, len: usize) {
     }
 }
 
-/// Compares the first `min(a.len(), b.len())` bytes of `a` and `b`, reading
-/// every one of them whatever their values.
-///
-/// Returns zero if they are equal, otherwise non-zero.
-#[inline(never)]
-pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
-    let (len, a, b) = (a.len().min(b.len()), a.as_ptr(), b.as_ptr());
-    let acc: u64;
-    // SAFETY: reads `len` bytes from `a` and `b`, which both hold.
-    // Its registers are fixed, and it is never inlined, so its proof in
-    // `proofs/Rind/Aarch64/CompareAsm.lean` is of one copy.
-    unsafe {
-        core::arch::asm!(
-            "   2: cmp  x2, 0",
-            "      beq  3f",
-            "      ldrb w4, [x0]",
-            "      ldrb w5, [x1]",
-            "      eor  w4, w4, w5",
-            "      orr  w3, w3, w4",
-            "      add  x0, x0, 1",
-            "      add  x1, x1, 1",
-            "      sub  x2, x2, 1",
-            "      b    2b",
-            "   3:  ",
-            inout("x0") a => _,
-            inout("x1") b => _,
-            inout("x2") len => _,
-            inout("x3") 0u64 => acc,
-            out("x4") _,
-            out("x5") _,
-            options(nostack, readonly),
-        );
-    }
-    acc as u8
-}
-
 /// Compares two 16-byte blocks, such as AEAD tags, in constant time.
 ///
 /// Returns zero if `a == b`, otherwise non-zero. The words are combined in
@@ -218,9 +182,10 @@ pub(crate) fn force_vg_contracts() {
 const CRYPTO_EXT: u8 = 1 << 1;
 const SHA3: u8 = 1 << 2;
 const DIT: u8 = 1 << 3;
-#[cfg(target_vendor = "apple")]
+/// `sb`, on Apple's cores alone, the only ones asked to run it (`dit::write`).
 const SB: u8 = 1 << 4;
 const SVE2: u8 = 1 << 5;
+const APPLE_CORE: u8 = 1;
 const DETECTED: u8 = 1 << 7;
 
 /// Those the target enables at compile time, which every CPU that runs the
@@ -294,18 +259,43 @@ fn detect() -> u8 {
     let sha3 = test_toggle("sha3", detected!("sha3"));
     let sve2 = test_toggle("sve2", detected!("sve2"));
     let dit = test_toggle("dit", detected!("dit"));
-    let features = (if crypto_ext { CRYPTO_EXT } else { 0 })
+    let apple = apple_core();
+    let sb = dit && test_toggle("sb", detected!("sb")) && apple;
+    (if apple { APPLE_CORE } else { 0 })
+        | (if crypto_ext { CRYPTO_EXT } else { 0 })
         | (if sha3 { SHA3 } else { 0 })
         | (if sve2 { SVE2 } else { 0 })
-        | (if dit { DIT } else { 0 });
-    #[cfg(target_vendor = "apple")]
-    let features = features
-        | if test_toggle("sb", detected!("sb")) {
-            SB
-        } else {
-            0
-        };
-    features
+        | (if dit { DIT } else { 0 })
+        | (if sb { SB } else { 0 })
+}
+
+#[cfg(all(rind_std, any(target_os = "linux", target_os = "android")))]
+unsafe extern "C" {
+    safe fn getauxval(kind: core::ffi::c_ulong) -> core::ffi::c_ulong;
+}
+
+/// Whether Apple made the CPU, which Linux also runs on.
+#[cfg(all(rind_std, any(target_os = "linux", target_os = "android")))]
+fn apple_core() -> bool {
+    const AT_HWCAP: core::ffi::c_ulong = 16;
+    // The kernel answers a read of an ID register from user space.
+    const HWCAP_CPUID: core::ffi::c_ulong = 1 << 11;
+    const APPLE: u64 = 0x61;
+    if getauxval(AT_HWCAP) & HWCAP_CPUID == 0 {
+        return false;
+    }
+    let midr: u64;
+    // SAFETY: HWCAP_CPUID says user space may read MIDR_EL1.
+    unsafe {
+        core::arch::asm!("mrs {}, MIDR_EL1", out(reg) midr, options(nomem, nostack, preserves_flags));
+    }
+    midr >> 24 & 0xff == APPLE
+}
+
+/// Whether Apple made the CPU, as far as the target tells.
+#[cfg(not(all(rind_std, any(target_os = "linux", target_os = "android"))))]
+fn apple_core() -> bool {
+    cfg!(target_vendor = "apple")
 }
 
 // Set on every core whose OS reports it, which a hypervisor, Windows, or a
@@ -365,13 +355,15 @@ mod dit {
             unsafe { core::arch::asm!("msr DIT, #1") }
             // Arm requires no barrier after a PSTATE write, but Apple asks
             // for a speculation barrier after setting DIT, so that nothing
-            // after it runs speculatively without DIT.
-            #[cfg(target_vendor = "apple")]
+            // after it runs speculatively without DIT. `SB` is set only on
+            // Apple's cores, since `sb` doubles the time of a short AES-GCM
+            // seal on a Neoverse V3.
             if super::features() & super::SB != 0 {
                 // SAFETY: in this branch, we verified `sb` cpu feature is supported
                 unsafe { speculation_barrier() }
-            } else {
-                // SAFETY: Armv8.0 barriers, Apple's choice for cores without `sb`.
+            } else if super::features() & super::APPLE_CORE != 0 {
+                // SAFETY: Armv8.0 barriers, Apple's choice for Apple cores without `sb`,
+                // including Apple CPUs running Linux or Android.
                 unsafe { core::arch::asm!("dsb nsh", "isb sy", options(nostack, preserves_flags)) }
             }
         } else {
@@ -381,7 +373,6 @@ mod dit {
     }
 
     /// Runs nothing after it speculatively until everything before it completes.
-    #[cfg(target_vendor = "apple")]
     #[target_feature(enable = "sb")]
     pub(super) fn speculation_barrier() {
         // SAFETY: `sb` is defined only if `sb` cpu feature is supported
@@ -415,13 +406,11 @@ mod tests {
                 call!(unsafe dit::write, on);
             }
         }
-        #[cfg(target_vendor = "apple")]
         if std::arch::is_aarch64_feature_detected!("sb") {
             // SAFETY: the CPU has SB.
             unsafe { call!(unsafe dit::speculation_barrier) };
         }
-        let (a, b) = ([1u8; 37], [2u8; 37]);
-        assert_ne!(call!(ct_compare_bytes, &a, &b), 0);
+        call!(apple_core);
         assert_ne!(call!(ct_compare_16, &[1; 16], &[2; 16]), 0);
     }
 
@@ -447,8 +436,21 @@ mod tests {
             cfg!(target_vendor = "apple") && available!("sha3")
         );
         assert_eq!(HaveSve2::check().is_some(), available!("sve2"));
-        #[cfg(target_vendor = "apple")]
-        assert_eq!(features() & SB != 0, available!("sb"));
+        assert_eq!(
+            features() & SB != 0,
+            available!("dit", "sb") && apple_core()
+        );
+    }
+
+    /// `apple_core` agrees with the implementer the kernel lists for each
+    /// core. An emulator may show the host's list instead, which has none.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[test]
+    fn names_apple_cores() {
+        let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+        for line in cpuinfo.lines().filter(|l| l.starts_with("CPU implementer")) {
+            assert_eq!(apple_core(), line.ends_with("0x61"), "{line}");
+        }
     }
 
     // CI runs the aarch64 suite on a CPU with the crypto extension, then

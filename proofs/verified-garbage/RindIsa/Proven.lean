@@ -37,7 +37,6 @@ public import RindIsa.X86_64.ChaCha20Poly1305
 public import RindIsa.X86_64.ChaCha20Ssse3
 public import RindIsa.X86_64.Compare
 public import RindIsa.X86_64.CopyRow
-public import RindIsa.X86_64.MulP521
 public import RindIsa.X86_64.MixAdd
 public import RindIsa.X86_64.MlDsa
 public import RindIsa.X86_64.MontNohw
@@ -189,7 +188,6 @@ def proven : List Proven :=
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::aarch64::cpu::ct_compare_16", Compare.fixed),
-   ("rind::low::aarch64::cpu::ct_compare_bytes", Compare.bytes),
    ("rind::low::aarch64::bignum_eq::bignum_eq", BignumEq.prog),
    ("rind::low::aarch64::bignum_cmp_lt::bignum_cmp_lt", BignumCmpLt.prog),
    ("rind::low::aarch64::bignum_mux::bignum_mux_unchecked", BignumMux.prog),
@@ -398,17 +396,6 @@ def pieces : List (VG.Prog isa) :=
 
 end ChaCha20Ssse3
 
-/-- Inline assembly blocks with a proven rewrite. The HOL Light object
-ends in a return, which the Rust wrapper supplies separately. -/
-structure Rewrite where
-  blockPath : String
-  original : VG.Prog isa
-  rewritten : VG.Prog isa
-
-def rewrites : List Rewrite :=
-  [{ blockPath := "rind::low::x86_64::bignum_mul_p521::bignum_mul_p521",
-     original := MulP521.original, rewritten := MulP521.rewritten }]
-
 /-- Table prefixes passed by address to inline blocks, without a relocation. -/
 structure InlineStatic where
   staticPath : String
@@ -423,7 +410,6 @@ def inlineStatics : List InlineStatic :=
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::x86_64::cpu::ct_compare_16", Compare.fixed),
-   ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
    ("rind::low::x86_64::ghash::hash_blocks", GhashClmul.prog),
    ("rind::low::x86_64::ghash::key_powers", GhashClmul.keyPowers),
    ("rind::low::x86_64::sha3_keccak4x_avx2::permute", KeccakPermute.prog),
@@ -457,8 +443,7 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::x86_64::p384_montjmixadd::p384_montjmixadd", MixAdd.block384 MixAdd.p384),
    ("rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt", MixAdd.block384 MixAdd.p384Alt),
    ("rind::low::x86_64::sha3_keccak_f1600::sha3_keccak_f1600", S2nKeccak.prog),
-   ("rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600", S2nKeccak4.prog)] ++
-  rewrites.map fun p => (p.blockPath, p.rewritten)
+   ("rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600", S2nKeccak4.prog)]
 
 /-- Parts of functions whose whole body does not yet lay out in `layout`,
 proven on their own: each function's Rust path, byte offset and program.
