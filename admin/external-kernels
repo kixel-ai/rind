@@ -27,7 +27,9 @@
 # declaration behind it.
 #
 # Each step runs under a memory cap, `RIND_PROVE_EXTERNAL_KERNELS_MEMORY`
-# (default 8G), on the resident set of its whole process group, which a
+# (default 12G, under a hosted runner's 16 GB: exporting
+# `ArmPilot.Routine.Mont.Run.sail` alone peaks at 8.4 GiB), on the resident set
+# of its whole process group, which a
 # helper samples with `ps` and kills at the cap, the same on Linux and macOS
 # whether or not systemd runs; a host without `fork` or `ps` fails before the
 # first step. A step that reaches the cap, or overflows a stack, fails its
@@ -37,10 +39,11 @@
 # x86_64's ML-DSA `MlDsaApi.verify_*` and `MlDsaSignApi.sign_*` roots
 # overflow 128 MiB and check in 30 s and 1.9 GB with 256 MiB. Untouched
 # stack pages are not resident, so the
-# reservation itself does not fill the cap. Each step prints its wall
+# reservation itself does not fill the cap. As many groups run at once as fit
+# this run's live memory at the cap each. Each step prints its wall
 # time and peak resident set on stderr. Exits 0 when every check passes and
 # 1 when one fails.
-import json, os, pathlib, re, subprocess, sys, tempfile, time
+import concurrent.futures, json, os, pathlib, re, subprocess, sys, tempfile, time
 
 from lean_axioms import STANDARD, bv_markers, load_allowed
 
@@ -104,7 +107,7 @@ def parse_size(text, what):
 
 def memory_cap():
     """The cap on each step, as written, and in bytes."""
-    text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_MEMORY") or "8G"
+    text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_MEMORY") or "12G"
     return text, parse_size(text, "RIND_PROVE_EXTERNAL_KERNELS_MEMORY")
 
 
@@ -360,6 +363,16 @@ def batch_size():
     return int(text)
 
 
+def workers(live=None):
+    """How many groups fit at once at the cap each, within the memory
+    `admin/prove` allows one local run (`RIND_PROVE_MAX_MEMORY_GIB`)."""
+    if live is None:
+        budget = pathlib.Path(__file__).resolve().parent / "memory-budget"
+        live = int(subprocess.run([sys.executable, budget, "--live"], check=True, capture_output=True, text=True).stdout)
+    limit = int(os.environ.get("RIND_PROVE_MAX_MEMORY_GIB") or "32") << 30
+    return max(1, min(live, limit) // memory_cap()[1])
+
+
 class Group:
     """One group's check: what its exports declare and rest on, and its
     failures."""
@@ -559,15 +572,20 @@ def main():
     # The exports and nanoda's inputs go in a directory of their own, so
     # a rerun's group glob finds only the replay's files.
     with tempfile.TemporaryDirectory(dir=args[0], prefix="scratch.") as scratch:
-        for g in groups:
+        def check(g):
             try:
-                verdict = check_group(g, allowed, pathlib.Path(scratch))
+                return check_group(g, allowed, pathlib.Path(scratch))
             except ResourceLimit as e:
-                verdict = [f"group {g.stem}: resource limit: {e}"]
+                return [f"group {g.stem}: resource limit: {e}"]
             except SystemExit as e:
-                verdict = [str(e)]
-            if verdict != "accepted":
-                failures += verdict
+                return [str(e)]
+
+        # Longest first, so no large group is left to finish alone.
+        order = sorted(groups, key=lambda g: g.stat().st_size, reverse=True)
+        with concurrent.futures.ThreadPoolExecutor(workers()) as pool:
+            for verdict in pool.map(check, order):
+                if verdict != "accepted":
+                    failures += verdict
     if failures:
         log(f"{len(failures)} failures:")
         for f in failures:

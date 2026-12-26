@@ -29,4 +29,4 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit):
 ## Related
 
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - displays the replay SHA and freshness state on each `✓` page
-- [Fix weekly nanoda build and refresh stale ECDSA lean-proofs.json verdicts](/quest/m0/fix-nanoda-and-stale-verdicts.md) - restores green `nanoda` runs ([PR #2488](https://github.com/kixel-ai/rind/pull/2488))
+- [kixel-ai/rind#2488](https://github.com/kixel-ai/rind/pull/2488) - restores the weekly independent kernel check

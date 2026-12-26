@@ -2,7 +2,8 @@ name: nanoda
 
 on:
   schedule:
-    - cron: "23 14 * * 0"
+    # Start after Sunday's full prove suite, which also uses the Arm runners.
+    - cron: "23 2 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -16,7 +17,10 @@ jobs:
   nanoda:
     # Not public-async, whose allowlist lacks this workflow: it needs no x86.
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 360
+    timeout-minutes: 720
+    env:
+      # Three public-async-arm64 runners share 64 GiB.
+      RIND_PROVE_MAX_MEMORY_GIB: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

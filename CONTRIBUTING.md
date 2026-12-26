@@ -164,6 +164,10 @@ unaudited axiom under the theorem, no unaudited definition under a statement,
 and no open assumption, besides the [maintainer's
 signatures](#signed-foundations).
 
+The site build runs `admin/bench-report render --site` before deployment.
+It checks the Lean summary's checksum, pinned roots and proof marks without
+requiring the full replay's input digest to match every Rust or docs change.
+
 Check a change's proofs, and the verdicts it can change, with:
 
 ```shell
