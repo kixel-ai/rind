@@ -103,9 +103,13 @@ fn ecdsa_from_pkcs8_test() {
                     e,
                     test::to_hex(&input)
                 ),
-                // rind-aws-lc-rs: only that the key is refused, since a
-                // `KeyRejected` from rind's own checks gives rind's reason.
-                (Err(_), Some(_)) => (),
+                // rind-aws-lc-rs: `description_()`, since `Display` gives rind's reason.
+                (Err(actual), Some(expected)) => assert_eq!(
+                    actual.description_(),
+                    expected,
+                    "Input: {}",
+                    test::to_hex(&input)
+                ),
             }
 
             match (EcdsaKeyPair::from_pkcs8(this_asn1, &input), error) {
@@ -114,8 +118,8 @@ fn ecdsa_from_pkcs8_test() {
                     panic!("Failed with error \"{e}\", but expected to succeed");
                 }
                 (Ok(_), Some(e)) => panic!("Succeeded, but expected error \"{e}\""),
-                // rind-aws-lc-rs: only that the key is refused, as above.
-                (Err(_), Some(_)) => (),
+                // rind-aws-lc-rs: `description_()`, as above.
+                (Err(actual), Some(expected)) => assert_eq!(actual.description_(), expected),
             }
 
             assert!(

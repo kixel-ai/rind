@@ -5,6 +5,7 @@ use alloc::vec::Vec;
 use super::{PssHash, RsaPssSaltLength, Verification};
 use crate::der;
 use crate::error::{KeyRejected, Unspecified, unspecified};
+use crate::refused::{self, Wanted};
 
 /// The PKCS#1 v1.5 verification algorithms, each a hash and a modulus floor.
 #[derive(Clone, Copy)]
@@ -52,13 +53,13 @@ impl PublicEngine {
             rind::rsa::PublicKey::from_pkcs1(der)
         }
         .map(|rind| Self { rind })
-        .map_err(KeyRejected::rind)
+        .map_err(|error| refused::spki(Wanted::Rsa(1024), der).because(error))
     }
 
-    pub(crate) fn from_components(n: &[u8], e: &[u8]) -> Result<Self, KeyRejected> {
+    pub(crate) fn from_components(n: &[u8], e: &[u8]) -> Result<Self, Unspecified> {
         rind::rsa::PublicKey::from_components(&rind::rsa::PublicKeyComponents { n, e })
             .map(|rind| Self { rind })
-            .map_err(KeyRejected::rind)
+            .map_err(unspecified)
     }
 
     /// The key as a PKCS#1 `RSAPublicKey`.

@@ -134,9 +134,13 @@ fn rsa_from_pkcs8_test() {
                 (Ok(_), None) => (),
                 (Err(e), None) => panic!("Failed with error \"{e}\", but expected to succeed"),
                 (Ok(_), Some(e)) => panic!("Succeeded, but expected error \"{e}\""),
-                // rind-aws-lc-rs: only that the key is refused, since a
-                // `KeyRejected` from rind's own checks gives rind's reason.
-                (Err(_), Some(_)) => (),
+                // rind-aws-lc-rs: `description_()`, since `Display` gives rind's reason.
+                (Err(actual), Some(expected)) => assert_eq!(
+                    actual.description_(),
+                    expected,
+                    "Input: {}",
+                    test::to_hex(input.as_slice())
+                ),
             }
 
             Ok(())
@@ -1176,18 +1180,19 @@ fn too_small_encrypt_key() {
         PrivateDecryptingKey::from_pkcs8(PRIVATE_KEY).expect_err("private key too small");
     let public_err = PublicEncryptingKey::from_der(PUBLIC_KEY).expect_err("public key too small");
 
-    // rind-aws-lc-rs: only that the keys are refused, since a `KeyRejected`
-    // from rind's own checks gives rind's reason.
-    let _ = (private_err, public_err);
+    // rind-aws-lc-rs: `description_()`, since `Display` gives rind's reason.
+    assert_eq!("TooSmall", private_err.description_());
+    assert_eq!("TooSmall", public_err.description_());
 }
 
 #[test]
 fn too_small_signing_key_reports_too_small() {
     const PRIVATE_KEY: &[u8] = include_bytes!("data/rsa_test_private_key_1024.p8");
 
-    // rind-aws-lc-rs: only that the key is refused, since a `KeyRejected`
-    // from rind's own checks gives rind's reason.
-    RsaKeyPair::from_pkcs8(PRIVATE_KEY).expect_err("signing key too small");
+    let err = RsaKeyPair::from_pkcs8(PRIVATE_KEY).expect_err("signing key too small");
+
+    // rind-aws-lc-rs: `description_()`, since `Display` gives rind's reason.
+    assert_eq!("TooSmall", err.description_());
 }
 
 #[test]
@@ -1307,18 +1312,20 @@ fn errors_on_larger_than_max_plaintext() {
 #[test]
 fn too_big_encrypt_key() {
     const PRIVATE_KEY: &[u8] = include_bytes!("data/rsa_test_private_key_16384.p8");
-    // rind-aws-lc-rs: only that the key is refused, since a `KeyRejected`
-    // from rind's own checks gives rind's reason.
-    PrivateDecryptingKey::from_pkcs8(PRIVATE_KEY).expect_err("key too big");
+    let err = PrivateDecryptingKey::from_pkcs8(PRIVATE_KEY).expect_err("key too big");
+
+    // rind-aws-lc-rs: `description_()`, since `Display` gives rind's reason.
+    assert_eq!("TooLarge", err.description_());
 }
 
 #[test]
 fn too_large_signing_key_reports_too_large() {
     const PRIVATE_KEY: &[u8] = include_bytes!("data/rsa_test_private_key_16384.p8");
 
-    // rind-aws-lc-rs: only that the key is refused, since a `KeyRejected`
-    // from rind's own checks gives rind's reason.
-    RsaKeyPair::from_pkcs8(PRIVATE_KEY).expect_err("signing key too large");
+    let err = RsaKeyPair::from_pkcs8(PRIVATE_KEY).expect_err("signing key too large");
+
+    // rind-aws-lc-rs: `description_()`, since `Display` gives rind's reason.
+    assert_eq!("TooLarge", err.description_());
 }
 
 // Components of the RSA private key in "data/rsa_test_private_key_2048.der",
@@ -1434,9 +1441,9 @@ fn rsa_keypair_from_components_rejects_inconsistent() {
     }
 
     fn expect_inconsistent(components: &RsaKeyPairComponents<Vec<u8>>, what: &str) {
-        // rind-aws-lc-rs: only that the key is refused, since a `KeyRejected`
-        // from rind's own checks gives rind's reason.
-        RsaKeyPair::from_components(components).expect_err(what);
+        let err = RsaKeyPair::from_components(components).expect_err(what);
+        // rind-aws-lc-rs: `description_()`, since `Display` gives rind's reason.
+        assert_eq!("InconsistentComponents", err.description_(), "{what}");
     }
 
     // n != p * q
@@ -1488,9 +1495,9 @@ fn rsa_keypair_from_components_rejects_leading_zero_public_components() {
         let mut components = rsa_test_key_pair_components();
         mutate(&mut components);
 
-        // rind-aws-lc-rs: only that the key is refused, since a `KeyRejected`
-        // from rind's own checks gives rind's reason.
-        RsaKeyPair::from_components(&components).expect_err(label);
+        let err = RsaKeyPair::from_components(&components).expect_err(label);
+        // rind-aws-lc-rs: `description_()`, since `Display` gives rind's reason.
+        assert_eq!("InvalidEncoding", err.description_(), "{label}");
 
         // The pre-existing public-key APIs must agree.
         let public_key = RsaPublicKeyComponents {
@@ -1562,9 +1569,8 @@ fn rsa_from_components_test() {
                 (Ok(_), None) => (),
                 (Err(e), None) => panic!("Failed with error \"{e}\", but expected to succeed"),
                 (Ok(_), Some(e)) => panic!("Succeeded, but expected error \"{e}\""),
-                // rind-aws-lc-rs: only that the key is refused, since a
-                // `KeyRejected` from rind's own checks gives rind's reason.
-                (Err(_), Some(_)) => (),
+                // rind-aws-lc-rs: `description_()`, since `Display` gives rind's reason.
+                (Err(actual), Some(expected)) => assert_eq!(actual.description_(), expected),
             }
 
             Ok(())

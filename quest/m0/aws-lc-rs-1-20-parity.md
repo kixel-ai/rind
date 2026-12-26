@@ -33,11 +33,11 @@ Line numbers below are from `main` at `7151e3904` and from the published 1.20.0 
    - `check_per_nonce_max_bytes` (`src/aead/unbound_key.rs:352`) compares with `max_input_len`, which is `u64::MAX` for AES-GCM (`src/aead/aes_gcm.rs:15`), so it never refuses a real length.
    - AWS-LC then advances the counter (`e_aes.c:1448,1555`) before GCM checks the length, and clears the output on any failure (`aead.c:229-235`).
 
-   The adapter already uses up the nonce, but leaves the plaintext in the buffer. Match upstream: keep using the nonce, and clear the output, in every seal method including the new one. [#2875](https://github.com/kixel-ai/rind/pull/2875) adds `Algorithm::takes_message`, the length check this needs.
+   Use `Algorithm::takes_message` and preserve the nonce and output handling from [#2911](https://github.com/kixel-ai/rind/pull/2911) when adding the new seal method.
 9. **PSS-only keys.** `UnparsedPublicKey` and `ParsedPublicKey` accept an `id-RSASSA-PSS` `SubjectPublicKeyInfo` and never verify PKCS#1 v1.5 with it. Absent parameters allow any PSS algorithm. Otherwise the message and MGF1 hashes must both equal the algorithm's, and the salt length is a minimum. Malformed parameters are an error, and hostile input, so parse them strictly and without panics. `rsa::PublicKey::from_der` and `rsa::PublicEncryptingKey::from_der` do what 1.20.0 does with one: the first loads it and documents that the restriction is lost.
 10. **README.** List the `get()` combinations that return `None`. Replace "It panics wherever aws-lc-rs panics" with a claim that excepts `pbkdf2::verify`, which returns `Err(Unspecified)` for an over-long value (`rind-aws-lc-rs/src/pbkdf2.rs:60`).
 
-[#2892](https://github.com/kixel-ai/rind/pull/2892), an open contributor PR, implements steps 8 and 9 except that both `from_der` loaders still refuse PSS-only keys, and the `pbkdf2::verify` half of step 10. If it has landed, keep its code and do only what is left.
+[#2911](https://github.com/kixel-ai/rind/pull/2911) implemented the existing methods in step 8, step 9 except that both `from_der` loaders still refuse PSS-only keys, and the `pbkdf2::verify` half of step 10.
 
 **Tests.** Compare each step with `aws-lc-rs` 1.20.0: every `get()` combination, `with_algorithm` across curves, contexts of 0, 255 and 256 bytes, and PSS-only keys with absent, matching, mismatched and malformed parameters. Test the over-long TLS limit by length, since a real message is 64 GiB. Add ctgrind cases for `with_algorithm`, `seed`, `sign_with_context` and the appending seals, and zeroing tests for `PqdsaSeedRaw`.
 
@@ -52,7 +52,6 @@ Line numbers below are from `main` at `7151e3904` and from the published 1.20.0 
 
 ## Related
 
-- [Fix adapter heap-zeroing leak, scatter copy, KeyRejected descriptions, and ring Arc](/quest/m0/adapter-zeroing-scatter-and-parity.md) - [#2875](https://github.com/kixel-ai/rind/pull/2875) adds `takes_message` and changes the same `aead.rs`, `rsa.rs`, `signature.rs` and `pqdsa.rs`
 - [Harden rind::rsa key floors, OID separation, component accessors, and OAEP plaintext zeroing](/quest/m4/api-cleanup/rsa-hardening-and-components.md) - makes `untrusted` optional behind `ring-io`, and gives this adapter its own RSA key loader
 - [Type ml_dsa and slh_dsa context strings with Context<'a>](/quest/m4/api-cleanup/ml-dsa-typed-context.md) - changes the rind calls behind `sign_with_context` and `PqdsaVerifier`, whose own signatures stay upstream's
 - [Trim published adapter dependencies across rind adapters](/quest/m4/trim-published-adapter-deps.md) - [#2883](https://github.com/kixel-ai/rind/pull/2883) edits the same manifest and `rsa.rs`

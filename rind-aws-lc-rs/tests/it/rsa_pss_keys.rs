@@ -15,6 +15,8 @@ use theirs::encoding::AsDer as _;
 use theirs::rsa::RsaPssSaltLength as TheirSalt;
 use theirs::signature::KeyPair as _;
 
+use super::der;
+
 const MESSAGE: &[u8] = b"message";
 
 const RSA_ENCRYPTION: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
@@ -156,18 +158,6 @@ impl Signer {
             }
         }
     }
-}
-
-/// A DER element tagged `tag` holding `parts` in turn.
-fn der(tag: u8, parts: &[&[u8]]) -> Vec<u8> {
-    let contents = parts.concat();
-    let len = contents.len();
-    let header = match len {
-        0..=0x7f => vec![tag, len as u8],
-        0x80..=0xff => vec![tag, 0x81, len as u8],
-        _ => vec![tag, 0x82, (len >> 8) as u8, len as u8],
-    };
-    [header, contents].concat()
 }
 
 fn spki(oid: &[u8], params: &[u8], bits: &[u8]) -> Vec<u8> {
