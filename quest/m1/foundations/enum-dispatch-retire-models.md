@@ -25,7 +25,7 @@ Amended 2026-12-25 (maintainer, `/quest-plan` backlog reconciliation of [kixel-a
 2. **Key agreement & HPKE dispatch (`agreement`, `hpke`)**:
    - Switch `agreement::{X25519, ECDH_P256, ECDH_P384, ECDH_P521}` to `pub const` and replace `Algorithm` / `Keyed::Ops` function pointers with `#[inline]` `match`; delete `Dispatch.lean`.
    - Replace HPKE's boxed `PrivateOps` / `PublicOps` and KEM `Ops` function-pointer tables with enum dispatch; delete `Setup/FunsExternal.lean` and `Constructors/FunsExternal.lean` dispatch shims.
-3. **Signature & OAEP dispatch (`ecdsa`, `rsa`, `oaep`, `any`)**:
+3. **Signature & OAEP dispatch (`ecdsa`, `rsa`, `oaep`, `any`)** (in progress):
    - Switch ECDSA, RSA, and OAEP `VerificationAlgorithm` / `SigningAlgorithm` / `OaepAlgorithm` descriptors to `pub const` and replace `VerifyOps` / `EcdsaOps` / `Rsa` / `Oaep` / `AnyKey` function pointers with `#[inline]` `match`; delete `EcdsaDispatch.lean`, `RsaDispatch.lean`, `RsaOaepApi.lean`, `RsaOaepLoad.lean`, and `AnyKey.lean`.
 4. **Validation per slice**:
    - Mark the first `static` → `const` PR with `!` (breaking semver for 0.7; verify all workspace adapters compile cleanly with `&ALGORITHM` syntax unchanged, updating any `std::ptr::eq` or `static` signature checks if present).
