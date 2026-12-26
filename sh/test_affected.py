@@ -139,7 +139,12 @@ class Selection(unittest.TestCase):
         ], ["admin/prove", "docs/platforms.md", "proofs/README.md"])
         # Outside every member, but not every crate's.
         self.check("workspace", ["Cargo.lock", "flake.nix"], ["admin/wrapper-abi/src/main.rs", "README.md"])
-        self.check("all", ["sh/affected.py", "sh/dispatch.sh", "justfile"], ["quest.toml", "sh/pins.sh"])
+        self.check("all", ["sh/affected.py", "sh/dispatch.sh", "sh/tasks/lib.sh", "justfile"], ["quest.toml", "sh/pins.sh"])
+        # Each task script is a narrow cache input. A bench-only edit does not
+        # invalidate the Rust or ABI tasks, while the bench task itself runs.
+        self.check("bench", ["sh/tasks/bench.sh"], ["sh/tasks/rs.sh", "sh/tasks/abi-check.sh"])
+        self.check("rs", ["sh/tasks/rs.sh"], ["sh/tasks/bench.sh"])
+        self.check("abi-check", ["sh/tasks/abi-check.sh"], ["sh/tasks/bench.sh"])
         for name in ("quest", "shell"):
             self.check(name, ["quest.toml"], [])
 

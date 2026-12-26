@@ -27,7 +27,7 @@ cache = [
   "packages.nanoda",
 ]
 # Every task runs the dispatcher.
-invalidate_all = ["sh/dispatch.sh", "sh/doctest-env.sh"]
+invalidate_all = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/doctest-env.sh"]
 # flake.nix reads the workspace's rust-version from it, for the msrv shell. No
 # shell reads a member's manifest, so editing one leaves them all cached.
 shell = ["Cargo.toml"]
@@ -35,6 +35,7 @@ shell = ["Cargo.toml"]
 [tests.format]
 tier = "pr"
 paths = ["**/*.rs", "**/Cargo.toml", ".rustfmt.toml", ".rustfmt.unstable.toml"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/format.sh"]
 run = "sh/dispatch.sh task format"
 
 # admin/structure's passes over rind's source text, which build nothing. The
@@ -42,6 +43,7 @@ run = "sh/dispatch.sh task format"
 [tests.structure-source]
 tier = "pr"
 paths = ["rind/src/", "rind-tests/tests/", "admin/structure", "admin/test-scope", "admin/test-scope.toml"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/structure-source.sh"]
 run = "sh/dispatch.sh task structure-source"
 
 # The host's tests of the crates a change reaches and their dependents, linted
@@ -68,6 +70,7 @@ paths = [
   ".config/nextest.toml",
 ]
 junit = "target/quest/rs-junit.xml"
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/rs.sh"]
 run = "sh/dispatch.sh task rs"
 
 # Cross-package #[path] imports are invisible to Cargo metadata.
@@ -96,7 +99,7 @@ paths = [
   "rind/Cargo.toml", "Cargo.toml", "Cargo.lock",
   "flake.nix", "flake.lock",
 ]
-inputs = ["thirdparty/", "clippy.toml", ".config/nextest.toml"]
+inputs = ["thirdparty/", "clippy.toml", ".config/nextest.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/abi-check.sh"]
 cache = false
 run = "sh/dispatch.sh task abi-check"
 
@@ -112,7 +115,7 @@ paths = [
   "rind/Cargo.toml", "rind-tests/Cargo.toml", "Cargo.toml", "Cargo.lock",
   "flake.nix", "flake.lock",
 ]
-inputs = ["rind/src/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml"]
+inputs = ["rind/src/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/abi-check-extended.sh"]
 run = "sh/dispatch.sh task abi-check-extended"
 
 # admin/test-scope.toml's map against the tests nextest lists: on a change to
@@ -124,6 +127,7 @@ run = "sh/dispatch.sh task abi-check-extended"
 tier = "pr"
 paths = ["admin/test-scope", "admin/test-scope.toml", "rind-tests/"]
 cache = false
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/scope.sh"]
 run = "sh/dispatch.sh task scope"
 
 # The fixture's browser build beside every published adapter, whose
@@ -133,6 +137,7 @@ run = "sh/dispatch.sh task scope"
 tier = "pr"
 paths = ["admin/wasm-fixture/", "sh/crates.sh"]
 cache = false
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/wasm-fixture.sh"]
 run = "sh/dispatch.sh task wasm-fixture"
 
 # Every unaudited VG routine has a CT trace and a BINSEC contract, and every
@@ -148,6 +153,7 @@ paths = [
   "benchmarks/lean-proofs.json",
   "rind/src/",
 ]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vg-traces.sh"]
 run = "sh/dispatch.sh task vg-traces"
 
 # alert.yml watches every workflow that runs outside a pull request, every
@@ -172,12 +178,14 @@ paths = [
   "sh/select-jobs.sh",
   "sh/test-release-attestation.sh",
 ]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/gh.sh"]
 run = "sh/dispatch.sh task gh"
 
 # A manifest holds a crate's version, and an adapter's its upstream requirement.
 [tests.versions]
 tier = "pr"
 paths = ["**/Cargo.toml", ".release-plz.toml", "sh/adapter-versions.sh", "sh/test-adapter-versions.sh"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/versions.sh"]
 run = "sh/dispatch.sh task versions"
 
 # ALGORITHMS.md's sources share the overview's pins and the license manifest,
@@ -211,6 +219,9 @@ inputs = [
   "Cargo.toml",
   "admin/sync-vectors",
   "thirdparty/s2n-bignum/RIND.md",
+  "sh/dispatch.sh",
+  "sh/tasks/lib.sh",
+  "sh/tasks/audit.sh",
 ]
 run = "sh/dispatch.sh task audit"
 
@@ -221,18 +232,21 @@ run = "sh/dispatch.sh task audit"
 tier = "pr"
 cache = false
 paths = ["**"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/hygiene.sh"]
 run = "sh/dispatch.sh task hygiene"
 
 # Synthetic traces need neither Intel SDE nor an x86 host.
 [tests.ct-sde]
 tier = "pr"
 paths = ["admin/ct-sde", "admin/ct-sde-test"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ct-sde.sh"]
 run = "sh/dispatch.sh task ct-sde"
 
 # Check the drop-glue manifest and ELF reader without building release objects.
 [tests.drops]
 tier = "pr"
 paths = ["admin/drop-cosim", "admin/drop-glue", "admin/drop-glue-test", "admin/drop-glue.rs", "admin/drop-manifest", "quest.toml", "sh/affected.py", "rind/src/**/*.rs", "rind-low/src/low/x86_64/cpuid.rs", "rind-tests/tests/zeroing.rs"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/drops.sh"]
 run = "sh/dispatch.sh task drops"
 
 # The release builds' drop code against what its proofs list. A change to
@@ -325,6 +339,7 @@ paths = [
   "sh/subshell.sh",
 ]
 cache = false
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/drop-listings.sh"]
 run = "sh/dispatch.sh task drop-listings"
 
 [tests.drop-listings-full]
@@ -350,7 +365,7 @@ paths = [
   "sh/subshell.sh",
 ]
 # What every run of admin/prove reads.
-inputs = ["admin/memory-budget", "admin/translation-cache.sh", "proofs/hol-light/objects.txt"]
+inputs = ["admin/memory-budget", "admin/translation-cache.sh", "proofs/hol-light/objects.txt", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/drop-listings-full.sh"]
 cache = true
 run = "sh/dispatch.sh task drop-listings-full"
 
@@ -360,12 +375,14 @@ run = "sh/dispatch.sh task drop-listings-full"
 tier = "pr"
 cache = false
 paths = ["admin/drop-listings", "admin/drop-listings-test", "flake.nix", "flake.lock"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/drop-listings-test.sh"]
 run = "sh/dispatch.sh task drop-listings-test"
 
 # docs/compatibility.md is generated from the CPU scans.
 [tests.compat]
 tier = "pr"
 paths = ["docs/compatibility.md", "admin/x86-cpu", "admin/x86-cpus/"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/compat.sh"]
 run = "sh/dispatch.sh task compat"
 
 # docs/benchmarks.md and the README's comparison are generated from the results,
@@ -388,6 +405,9 @@ inputs = [
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*", "admin/dalek-closure",
   "admin/linked-words", "admin/vg-*", "admin/translation-cache.sh", "admin/upstream", "admin/spec-tests/check-core-models",
   "admin/test-lean-dependencies",
+  "sh/dispatch.sh",
+  "sh/tasks/lib.sh",
+  "sh/tasks/bench.sh",
 ]
 run = "sh/dispatch.sh task bench"
 
@@ -403,6 +423,7 @@ paths = [
   "admin/hol-axioms", "admin/hol-axioms*.toml", "admin/import-vg", "admin/lean-copies", "admin/lean_*.py", "admin/prove-bytes", "admin/wrapper-abi/manifest.py",
   ".github/workflows/bench.yml",
 ]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/bench-test.sh"]
 run = "sh/dispatch.sh task bench-test"
 
 [tests.quest]
@@ -410,6 +431,7 @@ tier = "pr"
 paths = ["quest/", "flake.nix", "flake.lock", "quest.toml", "RISK.md", ".github/workflows/"]
 # Quest verifies workflow tag pins against the remote.
 cache = false
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/quest.sh"]
 run = "sh/dispatch.sh task quest"
 
 [tests.shell]
@@ -417,13 +439,13 @@ tier = "pr"
 # Cargo.toml's members, which sh/test-dispatch.sh checks the Cargo tasks'
 # paths against, and the workflows and scripts sh/test_affected.py compares.
 paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".github/workflows/", ".github/actions/prove/", ".shellcheckrc", "Cargo.toml", "flake.nix"]
-inputs = [".gitignore", "**/.gitignore", "admin/", "flake.lock"]
+inputs = [".gitignore", "**/.gitignore", "admin/", "flake.lock", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/shell.sh"]
 run = "sh/dispatch.sh task shell"
 
 [tests.nix]
 tier = "pr"
 paths = ["**/*.nix"]
-inputs = [".gitignore", "**/.gitignore"]
+inputs = [".gitignore", "**/.gitignore", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/nix.sh"]
 run = "sh/dispatch.sh task nix"
 
 # The advisory database can change and a cargo-vet trust grant can expire.
@@ -431,12 +453,14 @@ run = "sh/dispatch.sh task nix"
 tier = "pr"
 paths = ["**/Cargo.toml", "**/Cargo.lock", "deny.toml"]
 cache = false
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/deny.sh"]
 run = "sh/dispatch.sh task deny"
 
 [tests.vet]
 tier = "pr"
 paths = ["**/Cargo.toml", "**/Cargo.lock", "supply-chain/"]
 cache = false
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vet.sh"]
 run = "sh/dispatch.sh task vet"
 
 # The axiom ledger, and each quoted upstream statement and wrapper binding.
@@ -480,6 +504,9 @@ inputs = [
   "admin/tcb-allowlist",
   "admin/translation-cache.sh",
   "admin/vg-bridges",
+  "sh/dispatch.sh",
+  "sh/tasks/lib.sh",
+  "sh/tasks/ledger.sh",
 ]
 run = "sh/dispatch.sh task ledger"
 
@@ -488,6 +515,7 @@ run = "sh/dispatch.sh task ledger"
 tier = "pr"
 paths = ["admin/lean_foundations.py", "admin/ledger"]
 cache = false
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-ratchet.sh"]
 run = "sh/dispatch.sh task ledger-ratchet"
 
 # The self-tests that read every Lean file, as `ledger` does, but run beside it.
@@ -500,6 +528,7 @@ paths = [
   "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-hand-model-quotes", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove-bytes",
   "admin/lean-translations", "admin/lean-translations-test",
 ]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-test.sh"]
 run = "sh/dispatch.sh task ledger-test"
 
 # The self-tests of the scripts admin/prove runs, on fixtures of their own, so
@@ -521,7 +550,7 @@ paths = [
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
 # admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml"]
+inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.license]
@@ -537,7 +566,7 @@ paths = [
   "admin/aes-gcm-x86/",
   "admin/chacha20poly1305-x86/",
 ]
-inputs = ["admin/check-upstream-license", "admin/check-upstream-license-test", "admin/scan-license", "admin/upstream-licenses.toml"]
+inputs = ["admin/check-upstream-license", "admin/check-upstream-license-test", "admin/scan-license", "admin/upstream-licenses.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/license.sh"]
 run = "sh/dispatch.sh task license"
 
 # The rest of `rs` for the same crates, which `just ci` runs before a PR: the
@@ -560,7 +589,7 @@ paths = [
   "Cargo.lock",
   ".config/nextest.toml",
 ]
-inputs = ["flake.nix", "flake.lock", "sh/doctest.sh", "sh/doctest-env.sh", "sh/rustdoc-docsrs.sh"]
+inputs = ["flake.nix", "flake.lock", "sh/doctest.sh", "sh/doctest-env.sh", "sh/rustdoc-docsrs.sh", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/rs-extended.sh"]
 cache = true
 run = "sh/dispatch.sh task rs-extended"
 
@@ -579,6 +608,7 @@ rind-loom = ["rind/src/low/generic/"]
 [tests.semver]
 tier = "nightly"
 paths = ["rind*/**", "sh/adapter-versions.sh", "sh/semver.sh", "sh/test-semver.sh"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/semver.sh"]
 run = "sh/dispatch.sh task semver"
 
 # The landing page, on a change to its own code, the shell it builds in, or a
@@ -631,6 +661,7 @@ paths = [
   "rind-object-store/Cargo.toml",
   "docs/audit/overview.md",
 ]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/site.sh"]
 run = "sh/dispatch.sh task site"
 
 # rind's aarch64, armv7, portable, and wasm32 builds, which the host's own
@@ -639,6 +670,7 @@ run = "sh/dispatch.sh task site"
 tier = "nightly"
 paths = ["rind/src/", "rind/README.md", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/portable.rustflags", "sh/subshell.sh"]
 cache = true
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/cross.sh"]
 run = "sh/dispatch.sh task cross"
 
 # The published adapters' wasm32 builds, and the tests the nightly runs there.
@@ -656,7 +688,7 @@ paths = [
   "flake.nix",
   "flake.lock",
 ]
-inputs = ["rind/src/", "rind/README.md", "rind-*/README.md", "rind/build.rs", "thirdparty/", "clippy.toml"]
+inputs = ["rind/src/", "rind/README.md", "rind-*/README.md", "rind/build.rs", "thirdparty/", "clippy.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/wasm.sh"]
 cache = true
 run = "sh/dispatch.sh task wasm"
 
@@ -674,7 +706,7 @@ paths = [
   "flake.nix",
   "flake.lock",
 ]
-inputs = ["rind/src/", "rind/README.md", "rind-*/README.md", "rind/build.rs", "thirdparty/", "clippy.toml"]
+inputs = ["rind/src/", "rind/README.md", "rind-*/README.md", "rind/build.rs", "thirdparty/", "clippy.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/nostd.sh"]
 cache = true
 run = "sh/dispatch.sh task nostd"
 
@@ -684,6 +716,7 @@ run = "sh/dispatch.sh task nostd"
 tier = "nightly"
 paths = ["rind*/**/src/", "rind*/**/build.rs", "rind*/Cargo.toml", "rind*/**/Cargo.toml", "rind/README.md", "rind-*/README.md", "admin/loom/", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
 cache = true
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/msrv.sh"]
 run = "sh/dispatch.sh task msrv"
 
 # Variable-time instructions in rind's release builds.
@@ -708,6 +741,7 @@ paths = [
   "sh/subshell.sh",
 ]
 cache = true
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/vartime.sh"]
 run = "sh/dispatch.sh task vartime"
 
 # The ESP32-S3's 26-bit Poly1305 for variable-time instructions, routines, and
@@ -738,12 +772,14 @@ paths = [
   "admin/esp32s3-poly1305",
 ]
 cache = false
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/esp32s3-poly1305.sh"]
 run = "sh/dispatch.sh task esp32s3-poly1305"
 
 # The fixture builds this checkout's adapters under the rind-patch shims.
 [tests.patch]
 tier = "nightly"
 paths = ["patch/", "rind-ring/", "rind-aws-lc-rs/", "Cargo.toml", "rind/Cargo.toml", "sh/patch.sh"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/patch.sh"]
 run = "sh/dispatch.sh task patch"
 
 # rind's low, mid, and high layers reference only the layers below them, by the
@@ -752,6 +788,7 @@ run = "sh/dispatch.sh task patch"
 tier = "nightly"
 paths = ["rind/src/", "rind/README.md", "rind/build.rs", "rind/Cargo.toml", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure"]
 cache = true
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/structure.sh"]
 run = "sh/dispatch.sh task structure"
 
 # admin/build-cost builds these against rind's public API, so a rename there
@@ -770,6 +807,7 @@ paths = [
   "flake.lock",
   "admin/build-cost-fixtures/",
 ]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/fixtures.sh"]
 run = "sh/dispatch.sh task fixtures"
 
 # Each adapter's API against its upstream's, as read by the flake's rustdoc.
@@ -789,4 +827,5 @@ paths = [
   "flake.lock",
   "admin/adapter-api",
 ]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/adapters.sh"]
 run = "sh/dispatch.sh task adapters"

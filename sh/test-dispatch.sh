@@ -5,12 +5,21 @@ set -euo pipefail
 
 root=$PWD
 
-# Every quest.toml task runs a step sh/dispatch.sh has.
+# Every quest.toml task has its own implementation script and the dispatcher
+# can load it. The shared library and entrypoint are cache inputs for each task.
 while IFS= read -r task; do
-    grep -qE "^        ([a-z]+:[a-z-]+ \| )?(check|task):${task}[ )|]" sh/dispatch.sh || {
-        echo "quest.toml's $task task has no step in sh/dispatch.sh" >&2
+    test -x "sh/tasks/$task.sh" || {
+        echo "quest.toml's $task task has no sh/tasks/$task.sh" >&2
         exit 1
     }
+    python3 - "$task" <<'PYTHON'
+import sys, tomllib
+task = sys.argv[1]
+inputs = tomllib.load(open("quest.toml", "rb"))["tests"][task]["inputs"]
+for path in ("sh/dispatch.sh", "sh/tasks/lib.sh", f"sh/tasks/{task}.sh"):
+    if path not in inputs:
+        raise SystemExit(f"quest.toml's {task} task does not input {path}")
+PYTHON
 done < <(python3 -c 'import tomllib; print("\n".join(tomllib.load(open("quest.toml", "rb"))["tests"]))')
 
 # A Cargo task's paths select it, so they must cover every member crate.
@@ -44,6 +53,7 @@ fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
 cp sh/{ci,dispatch,doctest-env}.sh sh/affected.py "$fixture/sh/"
+cp -r sh/tasks "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"
@@ -212,6 +222,15 @@ for task in drop-listings drop-listings-full; do
     (unset CARGO_TARGET_DIR && ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task "$task")
     rm proof-ran target
 done
+
+# A task script is isolated in the affected map. Editing bench must not rerun
+# the Rust or ABI tasks, which only read their own script plus shared helpers.
+printf '%s\n' sh/tasks/bench.sh >changed
+if python3 sh/affected.py changed rs abi-check | grep -q .; then
+    echo "editing sh/tasks/bench.sh unexpectedly reaches rs or abi-check" >&2
+    exit 1
+fi
+rm changed
 
 # A misspelled internal role must fail even when a published crate matches.
 cat >bin/cargo <<'EOF'

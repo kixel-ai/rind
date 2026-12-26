@@ -97,46 +97,46 @@ hash = [
 ]
 sha3 = ['sha3[\w-]*', 'keccak[\w-]*', 'vg_keccak\w*', 'digest', 'xwing']
 p256 = [
-    '[\w-]*[pnz]256[\w-]*', 'ecdsa', 'curve', 'sec1', 'agreement',
+    'curves', 'bignum', '[\w-]*[pnz]256[\w-]*', 'ecdsa', 'curve', 'sec1', 'agreement',
     'bignum_(demont|eq|modadd|modinv|montifier|montmul|mux|copy_row_from_table\w*)',
     'bignum', 'limb(32|64)', 'order', 'safegcd', 'util', 'bignum_point_select', 'adx_mux', 'naf',
     'vg_(divsteps59|inv4|inv_lin)',
 ]
 p384 = [
-    '[\w-]*[pn]384[\w-]*', 'ecdsa', 'curve', 'sec1', 'agreement',
+    'curves', 'bignum', '[\w-]*[pn]384[\w-]*', 'ecdsa', 'curve', 'sec1', 'agreement',
     'bignum_(demont|eq|modadd|modinv|montifier|montmul|mux|copy_row_from_table\w*)',
     'bignum', 'limb(32|64)', 'order', 'safegcd', 'util', 'bignum_modsub', 'bignum_point_select', 'adx_mux', 'naf',
     'vg_(divsteps59|inv6|inv_lin)',
 ]
 p521 = [
-    '[\w-]*[pn]521[\w-]*', 'ecdsa', 'curve', 'sec1', 'agreement',
+    'curves', 'bignum', '[\w-]*[pn]521[\w-]*', 'ecdsa', 'curve', 'sec1', 'agreement',
     'bignum_(demont|eq|modadd|modinv|montifier|montmul|mux|copy_row_from_table\w*)',
     'bignum', 'limb(32|64)', 'order', 'safegcd', 'util', 'bignum_point_select', 'adx_mux', 'naf',
 ]
 curve25519 = [
-    '[\w-]*25519[\w-]*', 'half_size', 'agreement',
+    'curves', 'bignum', '[\w-]*25519[\w-]*', 'half_size', 'agreement',
     'bignum_(cmp_lt|eq|modsub)', 'bignum', 'limb(32|64)', 'order', 'safegcd', 'adx_mux', 'naf', 'util',
     'avx_ifma', 'xwing',
 ]
 rsa = [
-    'rsa[\w-]*', 'vg_rsa\w*', 'oaep', 'pkcs1', 'posint', 'mont', 'mont_exp', 'x86_64-mont5', 'armv4-mont',
+    'bignum', 'rsa[\w-]*', 'vg_rsa\w*', 'oaep', 'pkcs1', 'posint', 'mont', 'mont_exp', 'x86_64-mont5', 'armv4-mont',
     'bn_\w+', 'sqrx?8x_\w+', 'bignum_(kmul|ksqr|emontredc)\w*', 'extract_multiplier\w*', 'word_recip',
     'bignum_(add|bitsize|cmp_lt|coprime|copy_row_from_table\w*|ctz|demont|digitsize|eq|modadd|modinv|modsub)',
     'bignum_(montifier|montmul|montredc|montsqr|mul|mux|negmodinv|optsub)', 'bignum', 'limb(32|64)', 'order', 'safegcd',
     '(mul|mulx|post|postx)4x_internal', 'powerx?5', 'vg_(ifma_mont_mul|ifma_to52|mont)_\w+',
 ]
 mlkem = [
-    'mlkem[\w-]*', 'vg_mlkem\w*', 'vg_keccak\w*', 'kem', 'sha3', 'keccak8', 'sha3_keccak_lanes',
+    'pq', 'mlkem[\w-]*', 'vg_mlkem\w*', 'vg_keccak\w*', 'kem', 'sha3', 'keccak8', 'sha3_keccak_lanes',
     'sha3_keccak(8|4|_nof4|2)_f1600\w*',
     'vg_clear_regs_hi', 'vg_zeroize\w*', 'ct_copy', 'xwing',
 ]
 mldsa = [
-    'mldsa[\w-]*', 'ml_dsa', 'sha3', 'keccak8', 'sha3_keccak_lanes',
+    'pq', 'mldsa[\w-]*', 'ml_dsa', 'sha3', 'keccak8', 'sha3_keccak_lanes',
     'sha3_keccak(8|4|_nof4|2)_f1600\w*',
     'util',
 ]
 slhdsa = [
-    'slhdsa', 'slh_dsa', 'sha256x8', 'sha3', 'keccak4x', 'keccak8',
+    'hash', 'slhdsa', 'slh_dsa', 'sha256x8', 'sha3', 'keccak4x', 'keccak8',
     'sha3_keccak4x_avx2', 'sha3_keccak_lanes', 'sha3_keccak(8|4|_nof4|2)_f1600\w*',
     'util', 'blockwise', 'hide',
 ]
