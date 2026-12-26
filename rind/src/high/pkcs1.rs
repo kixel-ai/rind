@@ -725,6 +725,56 @@ mod tests {
         verify_pss_sig::<hash::Sha256>(&mut buf.clone(), 2047, hash, Some(32)).unwrap();
         verify_pss_sig::<hash::Sha256>(&mut buf, 2047, hash, None).unwrap();
     }
+
+    // OAEP's encoding of a secret message under a secret seed, its decoding,
+    // and its refusals, which must hide their reason and where the padding
+    // ends. Manger's oracle is a leading byte that is not zero, as in the
+    // extreme run, told apart from a wrong label, as in the other. Then a
+    // value no one encoded, against one with a wrong label.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_oaep() {
+        use crate::low::ct_qemu;
+
+        fn check<H: Hash>() {
+            let message: [u8; 100] = ct_qemu::bytes();
+            let seed: [u8; 64] = ct_qemu::bytes();
+            let seed = &seed[..H::zeroed_output().as_ref().len()];
+            let encode = |message: &[u8]| {
+                let mut em = [0u8; 256];
+                let mut seed = SliceRandomSource(seed);
+                encode_oaep::<H>(&mut em, &mut seed, message, b"label").unwrap();
+                em
+            };
+            let mut out = [0u8; 256];
+            let mut em = ct_qemu::traced(|| encode(&message[..40]));
+            ct_qemu::traced(|| decode_oaep::<H>(&mut em, b"label", &mut out).unwrap().len());
+
+            // Encoded in both runs, so each lays out the stack alike.
+            let (mut short, long) = (encode(b""), encode(&message));
+            short[0] = 1;
+            let (mut em, label) = match ct_qemu::extreme() {
+                true => (short, *b"label"),
+                false => (long, *b"Label"),
+            };
+            let refused = ct_qemu::traced(|| decode_oaep::<H>(&mut em, &label, &mut out).is_err());
+            assert!(refused);
+
+            let mut em = match ct_qemu::extreme() {
+                true => [0xff; 256],
+                false => long,
+            };
+            let refused =
+                ct_qemu::traced(|| decode_oaep::<H>(&mut em, b"other", &mut out).is_err());
+            assert!(refused);
+        }
+
+        check::<hash::LegacySha1>();
+        check::<hash::Sha256>();
+        check::<hash::Sha384>();
+        check::<hash::Sha512>();
+    }
 }
 
 #[cfg(test)]

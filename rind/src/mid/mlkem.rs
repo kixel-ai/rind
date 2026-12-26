@@ -2185,15 +2185,15 @@ mod tests {
 
     // What valgrind cannot run, for `admin/ct-qemu`: the Keccak kernels
     // aarch64 runs with SHA3, which valgrind hides, under qemu-aarch64's
-    // `max` CPU, and the portable backend on loongarch64, which valgrind has
-    // no port for. Encapsulating a secret message takes the one-, two-, and
-    // four-way kernels, and decapsulation runs them on the secret key, for a
-    // ciphertext it accepts and one it rejects. Each key keeps one public
-    // key, so the public matrix is fixed between runs: the first is fixed
-    // whole, the second takes its implicit-rejection secret `z` from the
-    // seed, and the third, loaded from its encoding, also takes another
-    // key's secret vector but in the extreme run, so the ciphertext it
-    // decapsulates is accepted in one run and implicitly rejected in the
+    // `max` CPU, and the portable backend, on the targets valgrind has no
+    // port for or takes hours on. Encapsulating a secret message takes the
+    // one-, two-, and four-way kernels, and decapsulation runs them on the
+    // secret key, for a ciphertext it accepts and one it rejects. Each key
+    // keeps one public key, so the public matrix is fixed between runs: the
+    // first is fixed whole, the second takes its implicit-rejection secret
+    // `z` from the seed, and the third, loaded from its encoding, also takes
+    // another key's secret vector but in the extreme run, so the ciphertext
+    // it decapsulates is accepted in one run and implicitly rejected in the
     // other. Every parameter set runs, for ML-KEM-512's two-block noise. On
     // aarch64, interleaved ML-KEM-768 key generation also runs traced with a
     // fixed public `rho` and seed-dependent `sigma` so matrix rejection
@@ -2253,6 +2253,60 @@ mod tests {
             let sigma = core::array::from_fn(|i| seed[i % seed.len()]);
             ct_qemu::traced(|| DecapKey::<MlKem768>::kpke_keygen_interleaved(&rho, &sigma));
         }
+    }
+
+    // Key generation's steps on a secret `sigma`, at a fixed `rho`: the two
+    // come from one seed, and sampling the public matrix from `rho` takes a
+    // different path for each, so whole runs trace apart. Then `G`, which
+    // makes both from the seed.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_mlkem_keygen() {
+        use crate::low::ct_qemu;
+
+        fn check<P: Params>() {
+            let sigma: [u8; 32] = ct_qemu::bytes();
+            let mut decoded = Decoded::<P>::boxed();
+            decoded.transpose_a_hat.sample(&[0x5a; 32], false);
+            ct_qemu::traced(|| {
+                let mut g = sha3::Sha3_512Context::new();
+                g.update(&sigma);
+                g.update(&[P::K as u8]);
+                core::hint::black_box(g.finish());
+
+                let mut s = Coeffs::<P::Vector, Normal>::zero();
+                let mut e = Coeffs::<P::Vector, Normal>::zero();
+                let mut none: [Poly; 0] = [];
+                sample_poly_cbd(P::ETA1, &sigma, 0, s.0.as_mut(), e.0.as_mut(), &mut none);
+                let mut s_hat = s.ntt();
+                let e_hat = e.ntt();
+                let t_hat = decoded.transpose_a_hat.mul_add(&s_hat, &e_hat);
+                core::hint::black_box(t_hat.to_bytes());
+                s_hat.reduce_in_place();
+                core::hint::black_box(s_hat.to_bytes());
+            });
+        }
+
+        // Many of the coefficients two `sigma` give are equal, so the samplers
+        // also run where each is the largest in one run and the smallest in
+        // the other.
+        let (two, three) = match ct_qemu::extreme() {
+            true => (0x33, [0xc7, 0x71, 0x1c]),
+            false => (0xcc, [0x38, 0x8e, 0xe3]),
+        };
+        let (two, three) = ([two; 128], core::array::from_fn(|i| three[i % 3]));
+        let mut polys = [Poly::ZERO; 2];
+        ct_qemu::traced(|| {
+            sample_cbd2(&two, &mut polys[0]);
+            sample_cbd3(&three, &mut polys[1]);
+        });
+        let largest = if ct_qemu::extreme() { [2, 3] } else { [-2, -3] };
+        assert_eq!([polys[0].0, polys[1].0], largest.map(|x| [x; N]));
+
+        check::<MlKem512>();
+        check::<MlKem768>();
+        check::<MlKem1024>();
     }
 
     // Valgrind and BINSEC run no AVX-512, so neither reaches
