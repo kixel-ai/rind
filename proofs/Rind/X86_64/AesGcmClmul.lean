@@ -1082,7 +1082,7 @@ theorem aes_gcm_encrypt_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
     (hl : vaes.lowPowers = t) (hkey : HwKeyIs alg kw hk) (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (hvaes : ∀ (j0 : Quad32) (y0 : Std.Array U8 16#usize),
-      loadBytes y0.val = reverseBytesQuad32 j0 → 256#usize ≤ inout.len →
+      loadBytes y0.val = reverseBytesQuad32 j0 → inout.length < 2 ^ 61 → 256#usize ≤ inout.len →
       VaesCipherSpec true vaes hk alg kw (.VaesAvx2 vaes kernel) j0 y0 inout) :
     mid.aes_gcm.AesGcm.encrypt ⟨.Hw hk, .VaesAvx2 vaes kernel⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
@@ -1098,7 +1098,7 @@ theorem aes_gcm_encrypt_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
     have hc : ClmulOf (.VaesAvx2 vaes kernel) t := .inr (.inr ⟨vaes, kernel, rfl, hl⟩)
     have hw := hc.hw (small_toPoly _) ht
     exact tagged_from_of_cipher true hk alg kw hkey hw _ y0 hy aad inout hmsg
-      (cipher_avx2_dispatch true hk alg kw hkey vaes kernel hw.hashes _ y0 hy aad inout haad hmsg (hvaes _ y0 hy))
+      (cipher_avx2_dispatch true hk alg kw hkey vaes kernel hw.hashes _ y0 hy aad inout haad hmsg (hvaes _ y0 hy hmsg))
 
 /-- AVX2 opening through Vale, by-8, and the long-message wrapper contract. -/
 theorem aes_gcm_decrypt_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
@@ -1109,7 +1109,7 @@ theorem aes_gcm_decrypt_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (hvaes : ∀ (j0 : Quad32) (y0 : Std.Array U8 16#usize),
-      loadBytes y0.val = reverseBytesQuad32 j0 → 256#usize ≤ inout.len →
+      loadBytes y0.val = reverseBytesQuad32 j0 → inout.length < 2 ^ 61 → 256#usize ≤ inout.len →
       VaesCipherSpec false vaes hk alg kw (.VaesAvx2 vaes kernel) j0 y0 inout) :
     mid.aes_gcm.AesGcm.decrypt ⟨.Hw hk, .VaesAvx2 vaes kernel⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
@@ -1137,7 +1137,7 @@ theorem aes_gcm_decrypt_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
       have hc : ClmulOf (.VaesAvx2 vaes kernel) t := .inr (.inr ⟨vaes, kernel, rfl, hl⟩)
       have hw := hc.hw (small_toPoly _) ht
       exact tagged_from_of_cipher false hk alg kw hkey hw _ y0 hy aad inout hmsg
-        (cipher_avx2_dispatch false hk alg kw hkey vaes kernel hw.hashes _ y0 hy aad inout haad hmsg (hvaes _ y0 hy))
+        (cipher_avx2_dispatch false hk alg kw hkey vaes kernel hw.hashes _ y0 hy aad inout haad hmsg (hvaes _ y0 hy hmsg))
 
 /-- On Vale's tier, `seal` and `open` decline its routines for AAD or
 messages of 2^32 bytes or more, and `seal` for messages under 129 bytes. -/

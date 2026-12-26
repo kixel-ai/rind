@@ -4,7 +4,7 @@ import { builtBy, ref } from "./landing";
 import { repoUrl } from "./repo";
 
 const title = "Rigor";
-const testing = (anchor: string) => `${repoUrl}/blob/main/TESTING.md#${anchor}`;
+const checks = `${repoUrl}/blob/main/docs/audit/overview.md#checks-and-their-limits`;
 
 export const intro = [
 	"**LLMs wrote Rind, and you should not blindly trust it.**",
@@ -24,8 +24,8 @@ export interface Group {
 	tools: Tool[];
 }
 
-// The audited foundations a ✓ may rest on, matching
-// proofs/docs/trust-base.md and benchmarks/verified.toml, grouped by what they supply.
+// The audited foundations a ✓ may rest on, matching AUDITED_FOUNDATIONS in
+// admin/lean_foundations.py, grouped by what they supply.
 const foundations: Group[] = [
 	{
 		name: "Proof checkers",
@@ -116,8 +116,8 @@ const defense: Group[] = [
 		tools: [
 			{ name: "Valgrind", href: "https://valgrind.org/", role: "fails any test whose branches or addresses depend on a marked secret (ctgrind)" },
 			{ name: "BINSEC", href: "https://github.com/binsec/binsec", role: "explores each harness symbolically, for every secret value at once" },
-			{ name: "Trace comparison", href: testing("testing"), role: "compares Intel SDE and QEMU traces for two secrets, for code Valgrind cannot run" },
-			{ name: "Instruction scan", href: testing("testing"), role: "scans release builds for variable-time instructions" },
+			{ name: "Trace comparison", href: checks, role: "compares Intel SDE and QEMU traces for two secrets, for code Valgrind cannot run" },
+			{ name: "Instruction scan", href: checks, role: "scans release builds for variable-time instructions" },
 		],
 	},
 	{
@@ -127,7 +127,7 @@ const defense: Group[] = [
 			{ name: "Wycheproof", href: "https://github.com/C2SP/wycheproof", role: "edge cases and known attacks for most primitives" },
 			{ name: "NIST ACVP and CAVP", href: "https://github.com/usnistgov/ACVP-Server", role: "the validation program’s sample sets" },
 			{ name: "CCTV", href: "https://github.com/C2SP/CCTV", role: "community vectors, including ML-KEM’s accumulated tests" },
-			{ name: "aws-lc and BoringSSL", href: testing("vector-suites"), role: "their test files for the algorithms Rind supports" },
+			{ name: "aws-lc and BoringSSL", href: `${repoUrl}/blob/main/thirdparty/vectors/README.md`, role: "their test files for the algorithms Rind supports" },
 		],
 	},
 	{
@@ -145,9 +145,9 @@ const defense: Group[] = [
 		lead: "Hostile keys, signatures and ciphertexts must return an error, never crash or read out of bounds.",
 		tools: [
 			{ name: "Miri", href: "https://github.com/rust-lang/miri", role: "finds undefined behavior in the portable backend, including on big-endian and 32-bit targets" },
-			{ name: "AddressSanitizer", href: testing("sanitizers"), role: "catches out-of-bounds and freed accesses in the native backends’ Rust" },
-			{ name: "ThreadSanitizer", href: testing("sanitizers"), role: "catches data races" },
-			{ name: "Guard pages", href: testing("testing"), role: "fault any assembly access outside a caller’s buffer" },
+			{ name: "AddressSanitizer", href: checks, role: "catches out-of-bounds and freed accesses in the native backends’ Rust" },
+			{ name: "ThreadSanitizer", href: checks, role: "catches data races" },
+			{ name: "Guard pages", href: checks, role: "fault any assembly access outside a caller’s buffer" },
 			{ name: "Clippy", href: "https://github.com/rust-lang/rust-clippy", role: "panic lints reject unchecked indexing, unwraps and explicit panics" },
 		],
 	},
@@ -194,7 +194,7 @@ export const parts: { id: string; name: string; lead: string; groups: Group[] }[
 export const certificationTitle = "Not FIPS 140-3 certified";
 export const certification = `Rind has no FIPS 140-3 validation and has had no independent security audit. Validation is expensive. If your organization needs it, [please sponsor it](${builtBy.href}).`;
 
-export const sources = `[Full trust base](${repoUrl}/blob/main/proofs/docs/trust-base.md#trust-base) · [Reviewed axioms](${repoUrl}/blob/main/proofs/allowed-axioms.jsonl) · [Run the proofs](${repoUrl}/blob/main/proofs/README.md) · [How each primitive is tested](${testing("primitives")}) · [Security review](${ref("audit")}) · [Report a vulnerability](${ref("security")})`;
+export const sources = `[Full trust base](${repoUrl}/blob/main/proofs/docs/trust-base.md#trust-base) · [Reviewed axioms](${repoUrl}/blob/main/proofs/allowed-axioms.jsonl) · [Run the proofs](${repoUrl}/blob/main/proofs/README.md) · [Checks and their limits](${checks}) · [Security review](${ref("audit")}) · [Report a vulnerability](${ref("security")})`;
 
 const groupMarkdown = ({ name, lead, tools }: Group) =>
 	`### ${name}\n\n${lead}\n\n${tools.map((t) => `- [${t.name}](${t.href}): ${t.role}`).join("\n")}`;

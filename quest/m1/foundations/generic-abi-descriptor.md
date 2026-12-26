@@ -25,7 +25,7 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ replace the besp
 - **A result in a register is a second constructor, `CallDesc.usize`, or `CallDesc.sailBlockUsize` on AArch64**, because it changes the call's type: `CallDesc.call` stays strict, and a `CallDesc Unit` can hold no mutable buffer. It says only whether the result is zero, since Lean allows a 32-bit `usize`. A register result that Rust reads whole, such as a `u8`, needs its own constructor.
 - **`ct_compare_bytes` needs no description.** It is plain Rust on every target but armv7 ([PR #2830](https://github.com/kixel-ai/rind/pull/2830)).
 - **`Frame` asks for all of MXCSR**, though System V keeps only its control bits. `mxcsr.kept` in `Mxcsr.lean` proves it for a program that never writes MXCSR. A routine that sets status flags (check `Sha2`, whose proof gives only the control bits) needs a flag in the description.
-- **Constant time is stated by hand.** `#assembly_axiom` checks it for the calls it generates. `AssemblyBoundary.lean` refuses a described call without a constant-time theorem, but a person still reads which registers that theorem calls public. Generating it needs a secrecy flag per argument.
+- **Constant time is stated by hand.** `#assembly_axiom` checks it for the calls it generates. `#check_spec_boundary` refuses a rule over a described call without a constant-time theorem, but a person still reads which registers that theorem calls public. Generating it needs a secrecy flag per argument.
 
 **Slices, each its own PR.** Extend the rule only by what the slice's calls need, and keep each feature a field that defaults to the strictest reading.
 
@@ -39,7 +39,7 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ replace the besp
 - Do the x86_64 slices in table order: each adds features the next one uses. The AArch64 slices can start at any time.
 - Compose over `SailRun`/`SailBlock`/`CallsRun` ([armpilot-discharge-vg](/quest/m1/foundations/armpilot-discharge-vg.md)) and `Kraken` ([x86-kraken-isa-refinement](/quest/m1/foundations/x86-kraken-isa-refinement.md)) so that no migrated call loses its ISA grounding.
 - Refuse in `admin/assembly-wrapper-bindings` whatever a description cannot say, and add a refusal case to `CallDescTests`.
-- Delete each retired `*Binding.lean` and any calling-convention-only `*Layout.lean` helper it leaves unused. Give each migrated family its one-line `*_possible` theorem in `AssemblyBoundary.lean`, name it after `using` in the family's pin, and delete the family from `exemptions` in `CallBoundary.lean`.
+- Delete each retired `*Binding.lean` and any calling-convention-only `*Layout.lean` helper it leaves unused. Give each migrated family its one-line `*_possible` theorem in its `Boundary/<Family>.lean`, name it after `using` in the family's pin, and delete the family from `exemptions` in `CallBoundary.lean`.
 - Report trusted code lines before and after in each PR.
 - Validate with `just prove lean --changed`, `admin/ledger check`, and `just ci`.
 

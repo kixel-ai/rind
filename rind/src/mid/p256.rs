@@ -1312,7 +1312,9 @@ impl Scalar {
 /// BoringSSL's `ec_GFp_nistp_recode_scalar_bits` describes.
 #[cfg(rind_backend = "x86_64")]
 fn booth_recode_w7(v: u8) -> (u8, u8) {
-    let sign = !((v >> 7).wrapping_sub(1));
+    // Hidden, so the compiler cannot turn the select below into a branch on
+    // the window.
+    let sign = low::ct::opaque(!((v >> 7).wrapping_sub(1)));
 
     let d = (1u16 << 8).wrapping_sub(v as u16).wrapping_sub(1) as u8;
     let d = (d & sign) | (v & !sign);

@@ -1,17 +1,25 @@
 <h1 align="center">rind-aws-lc-rs</h1>
-<img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-aws-lc-rs)](https://crates.io/crates/rind-aws-lc-rs)
 [![Documentation](https://img.shields.io/docsrs/rind-aws-lc-rs)](https://docs.rs/rind-aws-lc-rs/)
 
 This crate offers [aws-lc-rs](https://github.com/aws/aws-lc-rs) 1.x's API, name for name, for every item [rind](https://github.com/kixel-ai/rind/) backs.
-rind is a fork of [Graviola](https://github.com/ctz/graviola/) whose assembly lives in Rust source, so this needs no C compiler, CMake, or NASM.
-A crate on aws-lc-rs swaps it in by renaming its dependency, with no code changes:
+rind's assembly lives in Rust source, so this needs no C compiler, CMake, or NASM.
+
+Pick the change that fits:
+
+- **One crate that calls aws-lc-rs**: rename its dependency, as below.
+- **A binary whose dependencies use aws-lc-rs too**: [patch the whole tree](#patch-a-whole-tree).
+- **A library that must keep aws-lc-rs**: [offer rind as a feature](#offer-it-as-a-feature).
+
+The rename needs no code changes:
 
 ```toml
 [dependencies]
 aws-lc-rs = { package = "rind-aws-lc-rs", version = "1" }
 ```
+
+## Patch a whole tree
 
 The rename reaches only the crate that makes it. A binary moves every crate
 in its tree on aws-lc-rs 1.x to rind, including dependencies that name
@@ -30,12 +38,38 @@ crates.io has the name, so that crate is never published. Its version,
 1.999.0, meets every aws-lc-rs 1.x requirement. Where the patch is not used,
 such as for an exact requirement, a tree that enables `fips`, or before the
 lockfile is updated, Cargo builds crates.io's aws-lc-rs and only warns that
-the patch was not used, so check that `cargo tree -i aws-lc-rs` prints
-`aws-lc-rs v1.999.0` from rind-patch alone. The
+the patch was not used, so check that
+`cargo tree --target all -e normal,build -i aws-lc-rs` prints
+`aws-lc-rs v1.999.0` from rind-patch alone, and `-i aws-lc-sys` nothing. The
 patch fixture tests TLS 1.2 and TLS 1.3 with the adapter from this checkout
-([`sh/patch.sh`](../sh/patch.sh)).
+([`sh/patch.sh`](https://github.com/kixel-ai/rind/blob/main/sh/patch.sh)).
+
+## Offer it as a feature
+
 A library cannot patch for the binaries that use it, since Cargo applies a
-patch only in the workspace that declares it.
+patch only in the workspace that declares it. One that must keep aws-lc-rs can
+offer rind as a feature that is off by default, and make aws-lc-rs one that is on:
+
+```toml
+[dependencies]
+aws-lc-rs = { version = "1", optional = true }
+rind-aws-lc-rs = { version = "1", optional = true }
+
+[features]
+default = ["aws-lc-rs"]
+aws-lc-rs = ["dep:aws-lc-rs"]
+rind = ["dep:rind-aws-lc-rs"]
+```
+
+Then one line at the crate's root points every `aws_lc_rs::` path at rind,
+for a build with `default-features = false` and `rind`:
+
+```rust,ignore
+#[cfg(feature = "rind")]
+extern crate rind_aws_lc_rs as aws_lc_rs;
+```
+
+## Panics and features
 
 It panics wherever aws-lc-rs panics, such as `pbkdf2::derive` asked for more than PBKDF2 allows, but for the exceptions [below](#behaves-differently), so its signatures stay aws-lc-rs's, as rind-ring's stay ring's.
 

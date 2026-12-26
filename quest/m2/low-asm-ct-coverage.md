@@ -15,7 +15,7 @@ Implementation scope:
 1. **Inventory every `low/` assembly symbol:**
    - Reuse the recursive `low::abi` symbol inventory from recursive-abi-inventory-vg (covering `asm_call!`, `naked_asm!`, and `global_asm!` roots across `x86_64`, `aarch64`, and `arm`).
 2. **Generalize `admin/check-vg-traces` → `admin/check-ct-coverage`:**
-   - Preserve every VG check from [drop-testing-mirror](/quest/m0/ci-diet/drop-testing-mirror.md) (`TRACED`, `CTGRIND`, `GROUNDED` verified against `benchmarks/lean-proofs.json`, and `ctgrind.yml` `x86_64-sde` coverage; if `drop-testing-mirror` has not yet merged, extract cleanly alongside or after it without regressing `admin/testing`).
+   - Preserve every VG check from `admin/check-vg-traces` (`TRACED`, `CTGRIND`, `GROUNDED` verified against `benchmarks/lean-proofs.json`, and `ctgrind.yml` `x86_64-sde` coverage).
    - Require every remaining `low/` assembly symbol to appear in exactly one of:
      - `PROVEN_CT`: backed by an audited-ISA CT proof (`s2n-bignum` `_SAFE` theorem verified by `admin/prove-bytes`, Sail CT theorem, or Kraken CT theorem—never ungrounded VG/RindIsa alone);
      - `TRACED` / `CTGRIND` / `BINSEC`: backed by an existing Rust test function (`ct_sde_*`, `ct_qemu_*`, `ct_binsec_*`, or marked `ctgrind` test) that `ctgrind.yml` executes;
@@ -27,4 +27,4 @@ Implementation scope:
 
 ## Related
 
-- [Replace TESTING.md mirror and admin/testing with a focused VG trace check](/quest/m0/ci-diet/drop-testing-mirror.md) - extracts `admin/check-vg-traces` that this generalizes
+- The focused `admin/check-vg-traces` check that this generalizes

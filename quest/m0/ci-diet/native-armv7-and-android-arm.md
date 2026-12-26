@@ -49,7 +49,7 @@ The design adapts the pruned `release-aarch32-pi` quest (`git show 5417fcab7^:qu
 - Try each target on its own. If one cannot run natively, make that leg build-only (`cross build --tests`), and record why in `build.yml` and `docs/platforms.md`. Never keep QEMU for it.
 - Drop `qemu-user-binfmt` from the job.
 
-**Docs**: update the comments in `build.yml`, `sh/armv7.sh` and `sh/armv7-tiers.sh`, the QEMU claims in `docs/platforms.md`, `TESTING.md`'s armv7 tier rows if they still exist, and "Some GitHub arm64 runners lack AArch32" in `UPSTREAM.md`, where a re-run draws another machine.
+**Docs**: update the comments in `build.yml`, `sh/armv7.sh` and `sh/armv7-tiers.sh`, the QEMU claims in `docs/platforms.md`, and "Some GitHub arm64 runners lack AArch32" in `UPSTREAM.md`, where a re-run draws another machine.
 
 **Verify**
 

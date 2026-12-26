@@ -65,7 +65,7 @@ verified-garbage's routines re-encoded for it.
 | Algorithm | x86_64 | no AVX2 | no AVX | no AES-NI | SSE2 |
 |---|---|---|---|---|---|
 | AES-GCM | ? (AES-128, AES-256) · BoringSSL (GNU/Linux and macOS) + HACL* + verified-garbage (Zen 5) + Graviola | aws-lc + rind | ? (AES-128, AES-256) · Graviola | ? · aws-lc + rind |  |
-| AES block, AES-CTR | ? (AES-128 and AES-256 header protection) · Graviola + aws-lc (GNU/Linux and macOS) + verified-garbage (AES-CTR from four blocks) | ? (AES-128 and AES-256 header protection) · Graviola + aws-lc (GNU/Linux and macOS) |  | ? (AES-128 and AES-256 header protection) · aws-lc | ? (AES-128 and AES-256 header protection) · aws-lc + rind |
+| AES block, AES-CTR | ? (AES-128 and AES-256 header protection) · Graviola + aws-lc (GNU/Linux and macOS) + verified-garbage (AES-CTR from 16 blocks) | ? (AES-128 and AES-256 header protection) · Graviola + aws-lc (GNU/Linux and macOS) |  | ? (AES-128 and AES-256 header protection) · aws-lc | ? (AES-128 and AES-256 header protection) · aws-lc + rind |
 | AES-KW, AES-KWP | Graviola + rind |  |  | aws-lc + rind |  |
 | AES-CBC | Graviola + aws-lc (GNU/Linux and macOS) + rind (GNU/Linux and macOS) | Graviola + aws-lc (GNU/Linux and macOS) + rind |  | aws-lc + rind |  |
 | ChaCha20 | verified-garbage + Graviola + HACL* | aws-lc (GNU/Linux and macOS) + HACL* |  |  | HACL* |
@@ -784,7 +784,7 @@ including the proof and test inputs that differ from the shipped code.
   also for AVX-512 IFMA, and on aarch64, and its P-384 `d·G` on x86_64 and aarch64 and ECDSA
   verification on x86_64 with AVX2, BMI2 and ADX and on aarch64, and its x86_64 AES-GCM seal and
   open with AVX-512, VAES, and VPCLMULQDQ, which rind runs on Zen 5 for long messages, and its
-  x86_64 AES-CTR with AVX2 and VAES, which rind runs from four blocks, with the Keccak, hash,
+  x86_64 AES-CTR with AVX2 and VAES, which rind runs from 16 blocks, with the Keccak, hash,
   arithmetic, and point routines and tables they call, as Rust naked functions, byte for byte but
   for `.base64` directives written out as `.byte`, which rind's minimum Rust cannot assemble. At the
   same commit, `admin/import-vg-models` copies the Lean ISA models, printers, encoders, specs,
@@ -798,10 +798,7 @@ including the proof and test inputs that differ from the shipped code.
   match the pin byte for byte. rind also adapts VG’s x86_64 AES-CBC decryption with AVX2 and VAES,
   `vg_aes_cbc_decrypt_unwiped_vaes`, which rind's Lean program `RindIsa/X86_64/AesCbcVaes.lean`
   restates reading the equivalent inverse cipher's key schedule rather than writing one from the
-  forward schedule, and `admin/aes-cbc-vaes` encodes, which rind runs from sixteen blocks. rind's
-  AES-NI key schedules in `low/x86_64/aes.rs` are the instructions of VG's
-  `vg_aes_expand_key_scratch_aesni`, as one block without branches for each key size, which its Lean
-  programs in `RindIsa/X86_64/AesNi.lean` restate
+  forward schedule, and `admin/aes-cbc-vaes` encodes, which rind runs from sixteen blocks
 - **Verification** LLM-generated, so none of its models, specs, proofs or axioms counts as audited:
   rind vendors and owns the code, and every rind proof resting on it is unaudited (?), never ✓, as
   [benchmarks/verified.toml](benchmarks/verified.toml) rules. [Lean
@@ -846,14 +843,13 @@ including the proof and test inputs that differ from the shipped code.
   and PBKDF2 key setup over them to be the one `HmacKey::new` computes. It uses those of its aarch64
   PBKDF2, which earns a ?, and proves rind's key setup, derivation, and verification around them,
   whose hash of a secret past a block runs rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those
-  of its x86_64 AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from four
-  blocks, with VG's AES spec proven the one rind's Vale-based proofs use. rind's AES-NI key
-  schedules, which earn a ?, rest on VG's proof of the same instructions, which rind's proof carries
-  to its own blocks. rind proves its adapted AES-CBC decryption meets VG's CBC contract over the
-  equivalent inverse cipher, binds its Rust call to that contract by an axiom `admin/prove lean`
-  checks the bytes of, and proves rind's AES-CBC API around it from sixteen blocks on Linux and
-  macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's AES-GCM spec is Vale's,
-  and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
+  of its x86_64 AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from 16 blocks,
+  with VG's AES spec proven the one rind's Vale-based proofs use. rind proves its adapted AES-CBC
+  decryption meets VG's CBC contract over the equivalent inverse cipher, binds its Rust call to that
+  contract by an axiom `admin/prove lean` checks the bytes of, and proves rind's AES-CBC API around
+  it from sixteen blocks on Linux and macOS. It uses those of its x86_64 AES-GCM, with rind's proof
+  that VG's AES-GCM spec is Vale's, and proves rind's AES-GCM API around them on Zen 5, which earns
+  a ? there.
 
 ### [sail-arm](https://github.com/rems-project/sail-arm)
 
@@ -1770,7 +1766,9 @@ instructions for HMAC-SHA384 and HMAC-SHA512, where it runs
 [verified-garbage]'s routine, with VG's ?, whose theorems
 [`proofs/`](proofs/README.md) restates as axioms (see [Sources](#sources)). That routine is the whole of PBKDF2, keying HMAC
 itself on every call, so a secret keeps HMAC's key, the secret or its hash,
-for it, and `verify` derives the whole key before comparing. At 1000
+for it. For keys up to 256 bytes, `verify` uses that routine to derive the
+whole key on the stack. It checks longer keys block by block with rind's
+loop. At 1000
 iterations it took 0.90-0.93 of rind's loop's time on Neoverse N2 in [run
 44171828157] and 0.82-0.85 on Apple M4. Without those instructions VG's
 routine took 1.00-1.06 of rind's time on N2, so rind keeps its loop.
@@ -1806,10 +1804,10 @@ AES-GCM and AES-CTR measured 0.60-0.90x aws-lc's time from 32 bytes to 16 KB on
 Granite Rapids; libcrux's portable AES-GCM measured 3-7x slower than the port of
 `aes_nohw.c` that ran there before. With AES-NI and PCLMULQDQ, AES-CTR runs aws-lc's
 `aes_hw_ctr32_encrypt_blocks`, 1.1-2x faster than rind's by-8 intrinsics at
-every length, with or without AVX. With AVX2 and VAES, from four blocks it
+every length, with or without AVX. With AVX2 and VAES, from 16 blocks it
 runs [verified-garbage]'s `vg_aes_ctr_vaes` ? on rind's round keys instead,
 which took 0.51-0.59x aws-lc's routine's time from 1200 bytes to 16 KB on
-Arrow Lake; under four blocks aws-lc's, with less to set up, is faster.
+Arrow Lake; under 16 blocks aws-lc's, with less to set up, is faster.
 verified-garbage proves that routine meets its CTR contract in constant time,
 and rind proves its Rust around it, which splits each call where the 32-bit
 counter wraps.

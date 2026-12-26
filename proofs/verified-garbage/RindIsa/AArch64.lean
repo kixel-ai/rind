@@ -99,6 +99,9 @@ inductive Instr
   | andImmW (d n : Reg) (imms : Fin 31)
   | ubfxW (d n : Reg) (bit : Fin 32)
   | ld1S (t : VReg) (n : Reg) (lane : Fin 4)
+  /-- STRH at an unsigned offset in halfwords, and STURH `back` bytes below. -/
+  | strhW (t n : Reg) (off : Fin 4096)
+  | sturhW (t n : Reg) (back : Fin 257)
   | subhnS (high : Bool) (d n m : VReg)
   /-- TST of the low imms + 1 bits, and the explicit HINT #0. -/
   | tstLow (n : Reg) (imms : Fin 63)
@@ -511,6 +514,12 @@ def exec : Instr → State → Option State
     some { s with vg := s.vg.write .w d (((s.vg.read .w n).extractLsb' b.val 1).setWidth 32) }
   | .ld1S t n i, s =>
     (s.vg.load (s.vg.gpr n) 4).map fun w => { s with vg := s.vg.setV t (setLane (s.vg.v t) 32 i.val w) }
+  | .strhW t n k, s =>
+    (s.vg.store (s.vg.gpr n + BitVec.ofNat 64 (2 * k.val)) 2 ((s.vg.read .w t).setWidth 16)).map
+      fun g => { s with vg := g }
+  | .sturhW t n k, s =>
+    (s.vg.store (s.vg.gpr n - BitVec.ofNat 64 k.val) 2 ((s.vg.read .w t).setWidth 16)).map
+      fun g => { s with vg := g }
   | .subhnS high d n m, s =>
     let lane := fun i => (vword (s.vg.v n) i - vword (s.vg.v m) i).extractLsb' 16 16
     let v := lane 3 ++ lane 2 ++ lane 1 ++ lane 0
@@ -874,6 +883,8 @@ def addrs : Instr → State → List Addr
     [a, a + 16]
   | .strQRegShl _ n m, s => [s.vg.gpr n + (s.vg.gpr m <<< 4)]
   | .ld1S _ n _, s => [s.vg.gpr n]
+  | .strhW _ n k, s => [s.vg.gpr n + BitVec.ofNat 64 (2 * k.val)]
+  | .sturhW _ n k, s => [s.vg.gpr n - BitVec.ofNat 64 k.val]
   | .negW .., _ | .andImmW .., _ | .ubfxW .., _ | .subhnS .., _ => []
   | .tstLow .., _ | .nop, _ | .movSp .., _ | .subToSp .., _ | .addFromSp .., _ | .subFromSp .., _
   | .cmpFp .., _ | .adcsZeroLeft .., _ | .extrZeroLeft .., _ | .movZero .., _ => []
@@ -1001,6 +1012,8 @@ def Instr.encode : Instr → Option (List Nat)
   | .stpQ t u n k => qpair 0xAD000000 t u n (16 * k.val : Nat)
   | .strQRegShl t n m => some [0x3CA07800 ||| Enc.rdnm t.index n.index m.index]
   | .negW d m => some [0x4B0003E0 ||| m.index <<< 16 ||| d.index]
+  | .strhW t n k => some [0x79000000 ||| k.val <<< 10 ||| n.index <<< 5 ||| t.index]
+  | .sturhW t n k => some [0x78000000 ||| ((512 - k.val) % 512) <<< 12 ||| n.index <<< 5 ||| t.index]
   | .andImmW d n l => some [0x12000000 ||| l.val <<< 10 ||| n.index <<< 5 ||| d.index]
   | .ubfxW d n b => some [0x53000000 ||| b.val <<< 16 ||| b.val <<< 10 ||| n.index <<< 5 ||| d.index]
   | .ld1S t n i =>

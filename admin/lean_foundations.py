@@ -47,6 +47,76 @@ from lean_axioms import load_allowed
 
 ROOT = Path(__file__).resolve().parents[1]
 
+SHA = r"([0-9a-f]{40})"
+
+
+class Foundation(NamedTuple):
+    """An external project a ✓ may rest on, publicly maintained with named human reviewers."""
+
+    name: str
+    owner: str
+    repo: str
+    # The file rind pins it in, or a glob of files that must all name one revision.
+    pin: str
+    # Matches the revision there. None takes admin/audit's pattern for that file.
+    pattern: str | None = None
+    # What of it counts, or how the pin is held, as Markdown.
+    note: str = ""
+    # The path below its repository to link at the revision, for one accepted in part.
+    path: str = ""
+    # Another file and pattern whose match must be a prefix of the revision.
+    agrees: tuple[str, str] | None = None
+    # The only revision the maintainer accepted, where a bump needs a new decision.
+    only: str | None = None
+    # For a bundled tool, the release's source commit and the tool commit it pins.
+    bundled: tuple[str, str] | None = None
+
+
+# The external foundations a ✓ may rest on (maintainer, 2026-12-16, 2026-12-22 and
+# 2026-12-24). `admin/ledger fix` renders them, at the revisions their pin files
+# hold, as the table in proofs/docs/trust-base.md. An entry here says who audits
+# the project, not that rind's use of it is right: the lists below hold rind's own.
+AUDITED_FOUNDATIONS = (
+    Foundation("Lean", "Lean FRO", "https://github.com/leanprover/lean4",
+               "proofs/lean-toolchain", r"^leanprover/lean4:(v\S+)$"),
+    Foundation("Mathlib", "Lean community", "https://github.com/leanprover-community/mathlib4",
+               "proofs/lake-manifest.json", rf'/mathlib4\.git",[^}}]*?"rev": "{SHA}"',
+               "The revision Aeneas requires"),
+    Foundation("Aeneas", "AeneasVerif", "https://github.com/AeneasVerif/aeneas",
+               "proofs/lakefile.toml", rf'^git = "https://github\.com/AeneasVerif/aeneas"\n(?:#.*\n)*rev = "{SHA}"$',
+               "`flake.nix` takes the same revision's release",
+               agrees=("flake.nix", r'aeneas-release = "nightly-[0-9.]+-([0-9a-f]{7,})";')),
+    # The release ships both. Keep Charon's pin beside the Aeneas release pin so
+    # ledger checks remain offline and still render Charon's own revision.
+    Foundation("Charon", "AeneasVerif", "https://github.com/AeneasVerif/charon",
+               "proofs/lakefile.toml", rf'^git = "https://github\.com/AeneasVerif/aeneas"\n(?:#.*\n)*rev = "{SHA}"$',
+               "The release bundles Charon at the revision in Aeneas's `charon-pin`",
+               bundled=("b434e6e83413c88a359dd15a2068885ccc4744c2", "d8d7ce8db0d39b017f79d139ecf838134e22c14e")),
+    Foundation("Kraken", "AeneasVerif", "https://github.com/AeneasVerif/kraken",
+               "proofs/lakefile.toml", rf'^git = "https://github\.com/AeneasVerif/kraken"\nrev = "{SHA}"$',
+               agrees=("proofs/lake-manifest.json", rf'"rev": "{SHA}"(?=[^{{}}]*"name": "Kraken")')),
+    Foundation("Arm ASL via Sail", "REMS, from Arm's published ASL", "https://github.com/rems-project/sail-arm",
+               "admin/import-sail"),
+    Foundation("HOL Light", "John Harrison", "https://github.com/jrh13/hol-light",
+               "flake.nix", rf'rev = "{SHA}";\s*in\s*pkgs\.fetchFromGitHub \{{\s*owner = "jrh13";\s*repo = "hol-light";',
+               note="Over unmodified upstream audited models, such as s2n-bignum's and mlkem-native's"),
+    Foundation("s2n-bignum", "AWS", "https://github.com/awslabs/s2n-bignum",
+               "thirdparty/s2n-bignum/RIND.md",
+               note="Not a theorem whose proof or routine rind's fork changes, which the pin's file lists"),
+    Foundation("mlkem-native", "Post-Quantum Cryptography Alliance", "https://github.com/pq-code-package/mlkem-native",
+               "admin/import-mlkem-native"),
+    Foundation("HACL* and Vale", "Project Everest", "https://github.com/hacl-star/hacl-star", "admin/import-hacl"),
+    Foundation("fiat-crypto", "MIT", "https://github.com/mit-plv/fiat-crypto", "admin/import-fiat"),
+    Foundation("aws-lc-verification", "AWS", "https://github.com/awslabs/aws-lc-verification", "admin/import-proof-quotes"),
+    Foundation("SymCrypt", "Microsoft", "https://github.com/microsoft/SymCrypt",
+               "proofs/Rind/SymCrypt/*.lean", rf"microsoft/SymCrypt\), `[^`]+` at\n-- {SHA}\.",
+               "Its Lean specs, each file held to its digest in `admin/lean_foundations.py`"),
+    Foundation("Archive of Formal Proofs", "Its editors", "https://github.com/isabelle-prover/mirror-afp-devel",
+               "proofs/Rind/AfpSec1.lean", rf"isabelle-prover/mirror-afp-devel/blob/{SHA}/",
+               "Only `Crypto_Standards` and `Elliptic_Curves_Group_Law`, and only at this commit", "thys",
+               only="0e7ecfb4006aeae4b694816c1d291a710c4367ab"),
+)
+
 # Proof trees that do not count as audited foundations on their own:
 # - verified-garbage: LLM-generated ISA models, specs, and proofs; only rests on
 #   foundations once refined against an audited ISA (such as Arm ASL via Sail or
@@ -825,6 +895,8 @@ COPY_RENAMES = (
     (r"Rind\.Armv7\.Nist\.P521\..+", r"^rind\.armv7\.nist\.", "rind.armv7.nist.P521."),
     (r"Rind\.Armv7\.(Nist\.P384\..+|P384Scalar)", "256", "384"),
     (r"Rind\.Armv7\.P521Scalar", "256", "521"),
+    # ChaCha20's APIs over the translation that leaves AES opaque.
+    (r"Rind\.(X86_64|Aarch64)\.ChaChaApi\..+", r"^rind\.(\w+)\.(?:symmetric\.)?(?!chachaapi\.)", r"rind.\1.chachaapi."),
 )
 
 # The listed definitions a copy leaves out with the section that holds them, by

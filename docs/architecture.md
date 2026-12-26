@@ -83,7 +83,7 @@ The modules:
 - `digest`: MD5 and SHA-1 (legacy only), SHA-256, SHA-384, SHA-512,
   SHA-512/256, SHA3-256, SHA3-384, and SHA3-512.
 - `hmac`: HMAC over SHA-1 and SHA-2, keyed once and reused.
-- `hkdf`: HKDF over those HMACs, whose output becomes an `aead`, QUIC header-protection, or `hmac` key.
+- `hkdf`: HKDF over those HMACs. `Prk::expand` gives an `aead`, QUIC header-protection, `hmac`, or `hkdf` key, and `Prk::fill` bytes.
 - `pbkdf2`: PBKDF2 over those HMACs, deriving or verifying a key from a password.
 - `argon2`: Argon2id, deriving or verifying a key from a password at a memory and time cost.
 - `encoding`: the PKCS#8, SEC1, and `SubjectPublicKeyInfo` encodings key

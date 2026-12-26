@@ -1,16 +1,14 @@
-#![no_main]
-
 //! Argon2id against RustCrypto's `argon2`, as aws-lc-rs has none, for any
 //! password and salt, small costs, and any output length, and checking
 //! that output tampered with fails to verify.
 
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 use rind::argon2 as ours;
 
-mod edit;
+use crate::edit;
 
 #[derive(Arbitrary, Debug)]
-struct Input {
+pub(super) struct Input {
     /// The memory, in KiB, which stays small so each input runs quickly,
     /// down to below the minimum.
     memory_kib: u8,
@@ -22,7 +20,7 @@ struct Input {
     edit: edit::Edit,
 }
 
-fuzz_target!(|input: Input| {
+pub(super) fn check(input: Input) {
     let (memory_kib, passes, lanes) = (
         u32::from(input.memory_kib),
         u32::from(input.passes % 4),
@@ -91,4 +89,4 @@ fuzz_target!(|input: Input| {
         }
     };
     assert_eq!(actual.is_ok(), expected);
-});
+}

@@ -25,13 +25,19 @@ theorem shift_key_eq (h : Std.U128) : low.x86_64.ghash.shift_key h = ok ⟨skBV 
   have p1 : (1#i32).val ≥ 0 := by decide
   have t127 : (127#i32).toNat = 127 := by decide
   have t1 : (1#i32).toNat = 1 := by decide
+  have p64 : (64#i32).val ≥ 0 := by decide
+  have t64 : (64#i32).toNat = 64 := by decide
   simp only [low.x86_64.ghash.shift_key, HShiftRight.hShiftRight, UScalar.shiftRight_IScalar, p127, t127,
     UScalar.shiftRight, HShiftLeft.hShiftLeft, UScalar.shiftLeft_IScalar, p1, t1, UScalar.shiftLeft, ite_true,
-    UScalarTy.numBits, show 127 < 128 by decide, show 1 < 128 by decide, lift, bind_ok]
+    UScalarTy.numBits, show 127 < 128 by decide, show 1 < 128 by decide, lift, bind_ok,
+    p64, t64, show 64 < 128 by decide, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
   refine congrArg ok (UScalar.eq_of_val_eq (congrArg BitVec.toNat ?_))
   have hx : low.x86_64.ghash.GF128_X_INVERSE.bv = 0xc2000000_00000000_00000000_00000001#128 := by
     unfold low.x86_64.ghash.GF128_X_INVERSE; rfl
-  have mask (v : BitVec 128) : v <<< 1 ^^^ ((0#128 - v >>> 127) &&& 0xc2000000_00000000_00000000_00000001#128) =
+  -- The carry's mask, hidden as a word and then doubled to a block.
+  let wide (c : BitVec 128) : BitVec 128 :=
+    (0#64 - c.setWidth 64).setWidth 128 <<< 64 ||| (0#64 - c.setWidth 64).setWidth 128
+  have mask (v : BitVec 128) : v <<< 1 ^^^ (wide (v >>> 127) &&& 0xc2000000_00000000_00000000_00000001#128) =
       skBV v := by
     have carry : v >>> 127 = if v.getLsbD 127 then 1#128 else 0#128 := by
       apply BitVec.eq_of_getLsbD_eq; intro i hi
@@ -40,14 +46,14 @@ theorem shift_key_eq (h : Std.U128) : low.x86_64.ghash.shift_key h = ok ⟨skBV 
       · subst h0; cases v.getLsbD 127 <;> rfl
       · rw [BitVec.getLsbD_of_ge v _ (by omega)]
         cases v.getLsbD 127 <;> simp [h0]
-    have on : (0#128 - 1#128) &&& 0xc2000000_00000000_00000000_00000001#128 =
+    have on : wide 1#128 &&& 0xc2000000_00000000_00000000_00000001#128 =
         0xc2000000_00000000_00000000_00000001#128 := by decide
-    have off : (0#128 - 0#128) &&& 0xc2000000_00000000_00000000_00000001#128 = 0 := by decide
+    have off : wide 0#128 &&& 0xc2000000_00000000_00000000_00000001#128 = 0 := by decide
     rw [skBV, carry]
     cases v.getLsbD 127
     · simp only [Bool.false_eq_true, ite_false, off]
     · simp only [ite_true, on]
-  simp only [UScalar.bv_xor, UScalar.bv_and, core.num.U128.wrapping_sub_bv_eq, hx]
+  simp only [UScalar.bv_xor, UScalar.bv_and, UScalar.bv_or, core.num.U64.wrapping_sub_bv_eq, UScalar.cast_bv_eq, hx]
   exact mask h.bv
 
 theorem lane64_0 (x : BitVec 128) : lane64 x 0 = lo x := rfl

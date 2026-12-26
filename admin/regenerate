@@ -5,97 +5,196 @@
 # differs from upstream's at the fork's base, or one of them lacks it, without
 # the fork's `RIND.md` listing it.
 #
-# Usage: admin/regenerate
+# Usage: admin/regenerate [--only <upstream>]...
+#        admin/regenerate --list
+#
+# `--only` fetches the named upstream alone, and deletes, regenerates and
+# compares only the outputs written from it, for the edit of one importer or
+# pin; `--list` prints the names it takes. The nightly run names none, so it
+# also checks what no upstream owns: the P-256, P-384 and P-521 base point
+# tables, and that nothing else under rind/src changed.
 #
 # Fetches each upstream shallowly into .tmp/upstream. Run it in the flake's
 # `regenerate` dev shell, which pins the cross tools admin/parse-asm calls and
-# the perl OpenSSL's perlasm runs on: `sh/subshell.sh regenerate --
-# admin/regenerate`.
+# the perl OpenSSL's perlasm runs on: `just regenerate`, or
+# `sh/subshell.sh regenerate -- admin/regenerate`.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 upstream=.tmp/upstream
 
-for name in aws-lc aws-lc-verification boringssl openssl hacl-star rattle verified-garbage fiat-crypto mlkem-native s2n-bignum sail-arm curve25519-dalek; do
-    admin/upstream "$name"
+# In the order they run: openssl's importer reads a table aws-lc's writes.
+upstreams=(aws-lc aws-lc-verification boringssl openssl hacl-star rattle verified-garbage fiat-crypto mlkem-native s2n-bignum sail-arm curve25519-dalek)
+usage="usage: admin/regenerate [--only <upstream>]... | --list"
+only=()
+while (($#)); do
+    case $1 in
+    --list)
+        [[ $# == 1 && ${#only[@]} == 0 ]] || { echo "$usage" >&2; exit 2; }
+        printf '%s\n' "${upstreams[@]}"
+        exit 0
+        ;;
+    --only)
+        [[ $# -ge 2 ]] || { echo "$usage" >&2; exit 2; }
+        only+=("$2")
+        shift 2
+        ;;
+    --only=*)
+        only+=("${1#*=}")
+        shift
+        ;;
+    *)
+        echo "$usage" >&2
+        exit 2
+        ;;
+    esac
+done
+for name in "${only[@]}"; do
+    if [[ $'\n'$(printf '%s\n' "${upstreams[@]}")$'\n' != *$'\n'"$name"$'\n'* ]]; then
+        echo "admin/regenerate: no upstream '$name'; pick from: ${upstreams[*]}" >&2
+        exit 2
+    fi
+done
+# Whether this run covers any of the upstreams `$@`.
+covers() {
+    local name
+    [[ ${#only[@]} -gt 0 ]] || return 0
+    for name in "$@"; do
+        [[ " ${only[*]} " != *" $name "* ]] || return 0
+    done
+    return 1
+}
+
+for name in "${upstreams[@]}"; do
+    if covers "$name"; then admin/upstream "$name"; fi
 done
 
-admin/import-sail
-admin/import-dalek --check "$upstream/curve25519-dalek"
+if covers sail-arm; then admin/import-sail; fi
+if covers curve25519-dalek; then admin/import-dalek --check "$upstream/curve25519-dalek"; fi
 
-# The files of the fork or upstream that differ between them, or that one
-# lacks, and those the fork's `RIND.md` lists under "Changed files", one path
-# a bullet.
-fork=thirdparty/s2n-bignum
-changed=$({
-    find "$fork" -type f ! -path "$fork/RIND.md" -printf '%P\n'
-    git -C "$upstream/s2n-bignum" ls-files
-} | LC_ALL=C sort -u | while read -r file; do
-    cmp -s "$fork/$file" "$upstream/s2n-bignum/$file" 2>/dev/null || echo "$file"
-done)
-listed=$(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$fork/RIND.md" | LC_ALL=C sort)
-if ! diff -u --label "$fork/RIND.md" --label "changed from upstream" <(echo "$listed") <(echo "$changed") >&2; then
-    echo "admin/regenerate: $fork/RIND.md lists other files than those that differ from upstream's" >&2
-    exit 1
+if covers s2n-bignum; then
+    # The files of the fork or upstream that differ between them, or that one
+    # lacks, and those the fork's `RIND.md` lists under "Changed files", one
+    # path a bullet.
+    fork=thirdparty/s2n-bignum
+    changed=$({
+        find "$fork" -type f ! -path "$fork/RIND.md" -printf '%P\n'
+        git -C "$upstream/s2n-bignum" ls-files
+    } | LC_ALL=C sort -u | while read -r file; do
+        cmp -s "$fork/$file" "$upstream/s2n-bignum/$file" 2>/dev/null || echo "$file"
+    done)
+    listed=$(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$fork/RIND.md" | LC_ALL=C sort)
+    if ! diff -u --label "$fork/RIND.md" --label "changed from upstream" <(echo "$listed") <(echo "$changed") >&2; then
+        echo "admin/regenerate: $fork/RIND.md lists other files than those that differ from upstream's" >&2
+        exit 1
+    fi
 fi
 
-# Validate both sets of quote inputs before replacing either output.
-quotes=$(mktemp -d .tmp/proof-quotes.XXXXXX)
-trap 'rm -rf "$quotes"' EXIT
-admin/import-proof-quotes --output-dir "$quotes" hacl-star "$upstream/hacl-star"
-admin/import-proof-quotes --output-dir "$quotes" aws-lc-verification "$upstream/aws-lc-verification"
-admin/import-proof-quotes --output-dir "$quotes" rattle "$upstream/rattle"
+# What the run writes, which the end compares with the committed code.
+generated=()
+
+# Validate every set of quote inputs before replacing any output.
+quoted=()
 for name in hacl-star aws-lc-verification rattle; do
-    rm -rf "proofs/upstream-statements/$name"
-    mv "$quotes/$name" proofs/upstream-statements/
+    if covers "$name"; then quoted+=("$name"); fi
 done
+if ((${#quoted[@]})); then
+    quotes=$(mktemp -d .tmp/proof-quotes.XXXXXX)
+    trap 'rm -rf "$quotes"' EXIT
+    for name in "${quoted[@]}"; do
+        admin/import-proof-quotes --output-dir "$quotes" "$name" "$upstream/$name"
+    done
+    for name in "${quoted[@]}"; do
+        rm -rf "proofs/upstream-statements/$name"
+        mv "$quotes/$name" proofs/upstream-statements/
+        generated+=("proofs/upstream-statements/$name")
+    done
+fi
+if covers rattle; then generated+=(proofs/Rind/X86_64/Rattle.lean); fi
+
+# The files admin/parse-asm writes from s2n-bignum, by the line it starts each
+# with.
+parsed() {
+    grep -rlxZ '// generated source. do not edit.' rind/src
+}
 
 # Deleted first, so a file nothing regenerates shows as deleted.
-find rind/src/low/*/aws_lc rind/src/low/*/boringssl rind/src/low/*/openssl rind/src/low/*/hacl rind/src/low/*/vg rind/src/low/generic/fiat rind/src/low/aarch64/mlkem_native rind/src/low/x86_64/chacha20poly1305 rind/src/low/x86_64/aes_gcm_vaes -type f -delete
-grep -rlxZ '// generated source. do not edit.' rind/src | xargs -0 rm --
+imported=()
+if covers aws-lc; then imported+=(rind/src/low/*/aws_lc rind/src/low/x86_64/chacha20poly1305); fi
+if covers boringssl; then imported+=(rind/src/low/*/boringssl rind/src/low/x86_64/aes_gcm_vaes); fi
+if covers openssl; then imported+=(rind/src/low/*/openssl); fi
+if covers hacl-star; then imported+=(rind/src/low/*/hacl); fi
+if covers verified-garbage; then imported+=(rind/src/low/*/vg); fi
+if covers fiat-crypto; then imported+=(rind/src/low/generic/fiat); fi
+if covers mlkem-native; then imported+=(rind/src/low/aarch64/mlkem_native); fi
+if ((${#imported[@]})); then
+    find "${imported[@]}" -type f -delete
+    generated+=("${imported[@]}")
+fi
+if covers s2n-bignum; then
+    # Read the pre-existing generated set from the committed tree so a prior
+    # interrupted run cannot hide a deleted output from this comparison.
+    mapfile -d '' -t before < <(git grep --cached -zl --null '^// generated source\. do not edit\.$' -- rind/src)
+    rm -f -- "${before[@]}"
+    generated+=("${before[@]}")
+fi
 
-admin/import-aws-lc "$upstream/aws-lc"
-# rind's structured copies of aws-lc's x86_64 ChaCha20-Poly1305 seal and open,
-# AVX2 and SSE4.1, and their Lean programs, from the text the importer just
-# wrote.
-admin/chacha20poly1305-x86/generate
-# Keep the per-limb proofs in sync with the registered ISA program.
-rsaz=(proofs/Rind/X86_64/RsazMul{Lanes,Limb0,Limb1,Limb2,Limb3,Round,Tail}.lean)
-rm -f "${rsaz[@]}"
-admin/gen-rsaz-mul/generate
-sqr=(proofs/Rind/X86_64/RsazSqr{Grande,Body,Entry,Pass0,Pass1,Pass2,Pass3,Steps,RedHead,RedBody,RedTail,RedVal,RedBounds}.lean)
-rm -f "${sqr[@]}"
-admin/gen-rsaz-sqr/generate
-admin/import-boringssl "$upstream/boringssl"
-# rind's structured copies of BoringSSL's x86_64 AVX2 and AVX-512 AES-GCM update
-# kernels and their Lean programs, from the text the importer just wrote.
-admin/aes-gcm-x86/generate
-admin/import-openssl "$upstream/openssl"
-admin/import-hacl "$upstream/hacl-star"
-admin/import-vg "$upstream/verified-garbage"
-admin/import-vg-models --check "$upstream/verified-garbage"
-admin/import-fiat "$upstream/fiat-crypto"
-admin/import-mlkem-native "$upstream/mlkem-native"
-# Re-encodes the VG routines just imported for AVX-IFMA; the check below then
-# catches a converter or toolchain change that alters them, and a routine it
-# no longer writes shows as deleted.
-rm -f rind/src/low/x86_64/avx_ifma/vg_*.rs proofs/verified-garbage/AvxIfma/Plan.lean
-admin/avx-ifma/generate
-(cd admin/parse-asm && ./all.sh >/dev/null)
-admin/p256-precomp
-admin/p384-precomp
-admin/p521-precomp
+if covers aws-lc; then
+    admin/import-aws-lc "$upstream/aws-lc"
+    # rind's structured copies of aws-lc's x86_64 ChaCha20-Poly1305 seal and
+    # open, AVX2 and SSE4.1, and their Lean programs, from the text the
+    # importer just wrote.
+    admin/chacha20poly1305-x86/generate
+    # Keep the per-limb proofs in sync with the registered ISA program.
+    rsaz=(proofs/Rind/X86_64/RsazMul{Lanes,Limb0,Limb1,Limb2,Limb3,Round,Tail}.lean)
+    rm -f "${rsaz[@]}"
+    admin/gen-rsaz-mul/generate
+    sqr=(proofs/Rind/X86_64/RsazSqr{Grande,Body,Entry,Pass0,Pass1,Pass2,Pass3,Steps,RedHead,RedBody,RedTail,RedVal,RedBounds}.lean)
+    rm -f "${sqr[@]}"
+    admin/gen-rsaz-sqr/generate
+    generated+=("${rsaz[@]}" "${sqr[@]}" proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean)
+fi
+if covers boringssl; then
+    admin/import-boringssl "$upstream/boringssl"
+    # rind's structured copies of BoringSSL's x86_64 AVX2 and AVX-512 AES-GCM
+    # update kernels and their Lean programs, from the text the importer just
+    # wrote.
+    admin/aes-gcm-x86/generate
+    generated+=(proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx2.lean proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx512.lean)
+fi
+if covers openssl; then admin/import-openssl "$upstream/openssl"; fi
+if covers hacl-star; then admin/import-hacl "$upstream/hacl-star"; fi
+if covers verified-garbage; then
+    admin/import-vg "$upstream/verified-garbage"
+    admin/import-vg-models --check "$upstream/verified-garbage"
+fi
+if covers fiat-crypto; then admin/import-fiat "$upstream/fiat-crypto"; fi
+if covers mlkem-native; then admin/import-mlkem-native "$upstream/mlkem-native"; fi
+if covers verified-garbage; then
+    # Re-encodes the VG routines just imported for AVX-IFMA; the check below
+    # then catches a converter or toolchain change that alters them, and a
+    # routine it no longer writes shows as deleted.
+    rm -f rind/src/low/x86_64/avx_ifma/vg_*.rs proofs/verified-garbage/AvxIfma/Plan.lean
+    admin/avx-ifma/generate
+    generated+=(rind/src/low/x86_64/avx_ifma proofs/verified-garbage/AvxIfma/Plan.lean)
+fi
+if covers s2n-bignum; then
+    admin/parse-asm/all.sh >/dev/null
+    mapfile -d '' -t after < <(parsed)
+    generated+=("${after[@]}")
+fi
+if [[ ${#only[@]} == 0 ]]; then
+    admin/p256-precomp
+    admin/p384-precomp
+    admin/p521-precomp
+    generated+=(rind/src)
+fi
 
-generated=(rind/src "${rsaz[@]}" "${sqr[@]}"
-    proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean
-    proofs/upstream-statements/hacl-star proofs/upstream-statements/aws-lc-verification
-    proofs/upstream-statements/rattle proofs/Rind/X86_64/Rattle.lean
-    proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx2.lean proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx512.lean
-    proofs/verified-garbage/AvxIfma/Plan.lean)
-if [[ -n "$(git status --porcelain -- "${generated[@]}")" ]]; then
+# An upstream whose importer only checks writes nothing to compare.
+if ((${#generated[@]})) && [[ -n "$(git status --porcelain -- "${generated[@]}")" ]]; then
     git status --short -- "${generated[@]}" >&2
     git --no-pager diff -- "${generated[@]}" >&2
     echo "admin/regenerate: the generated code differs from the committed code" >&2
     exit 1
 fi
-echo "admin/regenerate: the generated code matches the committed code"
+echo "admin/regenerate: the generated code${only[*]:+ from ${only[*]}} matches the committed code"

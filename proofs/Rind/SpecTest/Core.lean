@@ -226,7 +226,6 @@ def answer (hex : List (BitVec 8) → String)
     encode (fun ((c, s), put) => pair (chunks (c, s))
       (bytes (put (changedRows c, changedSlice s)).val))
       (core.slice.Slice.as_chunks_mut width a)
-  | "core.hint.black_box" => encode (fun u => number u.val) (core.hint.black_box x64)
   | "Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from" =>
     encode (fun
       | .Ok u => number u.val

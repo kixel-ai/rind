@@ -29,20 +29,20 @@ private abbrev empty := (Array.repeat 0#usize 0#u8).to_slice
 theorem pkcs1 (h : Runs) (hc : HashChecks) : hypotheses_of% verify_pkcs1_sha256_spec := by
   obtain ⟨pk, _, _, hk⟩ := loaded h hc.2.1
   exact ⟨h, sha256Blocks hc.1 hc.2.1 hc.2.2.1 hc.2.2.2, pk.key, hk.1,
-    hk.1.products hc.2.2.2, empty, empty, by decide, by decide, trivial⟩
+    empty, empty, by decide, by decide, trivial⟩
 
 theorem pss (h : Runs) (hc : HashChecks) : hypotheses_of% verify_pss_sha256_spec := by
   obtain ⟨pk, _, _, hk⟩ := loaded h hc.2.1
   exact ⟨h, sha256Blocks hc.1 hc.2.1 hc.2.2.1 hc.2.2.2, pk.key, hk.1,
-    hk.1.products hc.2.2.2, none, empty, empty, by decide, by decide, trivial⟩
+    none, empty, empty, by decide, by decide, trivial⟩
 
 theorem pkcs1Long (h : Runs) (hs : RunsSha512) : hypotheses_of% verify_pkcs1_sha512_spec := by
   obtain ⟨pk, _, _, hk⟩ := loaded h hs.2.1
-  exact ⟨h, hs, pk.key, hk.1, hk.1.products hs.2.2, empty, empty, by decide, by decide, trivial⟩
+  exact ⟨h, hs, pk.key, hk.1, empty, empty, by decide, by decide, trivial⟩
 
 theorem pssLong (h : Runs) (hs : RunsSha512) : hypotheses_of% verify_pss_sha512_spec := by
   obtain ⟨pk, _, _, hk⟩ := loaded h hs.2.1
-  exact ⟨h, hs, pk.key, hk.1, hk.1.products hs.2.2, none, empty, empty, by decide, by decide, trivial⟩
+  exact ⟨h, hs, pk.key, hk.1, none, empty, empty, by decide, by decide, trivial⟩
 
 theorem rsaVerify (h : Runs) (hc : HashChecks) : hypotheses_of% pkcs1_sha256_verify := by
   obtain ⟨pk, n, e, hk⟩ := loaded h hc.2.1
@@ -51,9 +51,7 @@ theorem rsaVerify (h : Runs) (hc : HashChecks) : hypotheses_of% pkcs1_sha256_ver
 
 theorem rsaVerifyLong (h : Runs) (hs : RunsSha512) : hypotheses_of% rsa_pkcs1_sha384_verify_spec := by
   obtain ⟨pk, n, e, hk⟩ := loaded h hs.2.1
-  have hm := hk.1.products hs.2.2
-  rw [hk.2.2.2] at hm
-  exact ⟨h, hs, pk, n, e, hk, hm, empty, empty, by decide, by decide, trivial⟩
+  exact ⟨h, hs, pk, n, e, hk, empty, empty, by decide, by decide, trivial⟩
 
 theorem rsaVerifyLongSafe (h : Runs) (hs : RunsSha512) : hypotheses_of% rsa_sha512_verify_panic_free := by
   obtain ⟨pk, n, e, hk⟩ := loaded h hs.2.1
@@ -156,13 +154,15 @@ end rind.armv7.witness
      (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
        ∃ t,
          low.arm.cpu.HaveNeon.check =
-           Aeneas.Std.Result.ok t]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
+           Aeneas.Std.Result.ok t] -/
 #guard_msgs (whitespace := lax) in
-#check_witness verify_pkcs1_sha1_spec using witness.pkcs1 with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
+#check_witness verify_pkcs1_sha1_spec using witness.pkcs1
 
 /-- info: 'rind.armv7.verify_pkcs1_sha1_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
  sha1_block_data_order_hw_spec_generated,
  sha1_block_data_order_neon_spec_generated,
  sha1_block_data_order_nohw_spec_generated] -/
@@ -177,13 +177,15 @@ end rind.armv7.witness
      (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
        ∃ t,
          low.arm.cpu.HaveNeon.check =
-           Aeneas.Std.Result.ok t]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
+           Aeneas.Std.Result.ok t] -/
 #guard_msgs (whitespace := lax) in
-#check_witness verify_pkcs1_sha256_spec using witness.pkcs1 with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
+#check_witness verify_pkcs1_sha256_spec using witness.pkcs1
 
 /-- info: 'rind.armv7.verify_pkcs1_sha256_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_neon_spec_generated,
  sha256_block_data_order_nohw_spec_generated] -/
@@ -197,13 +199,15 @@ end rind.armv7.witness
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ o,
        low.arm.cpu.HaveNeon.check =
-         Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
+         Aeneas.Std.Result.ok o] -/
 #guard_msgs (whitespace := lax) in
-#check_witness verify_pkcs1_sha384_spec using witness.pkcs1Long with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
+#check_witness verify_pkcs1_sha384_spec using witness.pkcs1Long
 
 /-- info: 'rind.armv7.verify_pkcs1_sha384_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
  sha512_block_data_order_neon_spec_generated,
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -216,13 +220,15 @@ end rind.armv7.witness
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ o,
        low.arm.cpu.HaveNeon.check =
-         Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
+         Aeneas.Std.Result.ok o] -/
 #guard_msgs (whitespace := lax) in
-#check_witness verify_pkcs1_sha512_spec using witness.pkcs1Long with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
+#check_witness verify_pkcs1_sha512_spec using witness.pkcs1Long
 
 /-- info: 'rind.armv7.verify_pkcs1_sha512_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
  sha512_block_data_order_neon_spec_generated,
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -236,15 +242,17 @@ end rind.armv7.witness
      (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
        ∃ t,
          low.arm.cpu.HaveNeon.check =
-           Aeneas.Std.Result.ok t]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
+           Aeneas.Std.Result.ok t] -/
 #guard_msgs (whitespace := lax) in
-#check_witness verify_pss_sha256_spec using witness.pss with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
+#check_witness verify_pss_sha256_spec using witness.pss
 
 /-- info: 'rind.armv7.verify_pss_sha256_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_neon_spec_generated,
  sha256_block_data_order_nohw_spec_generated] -/
@@ -258,15 +266,17 @@ end rind.armv7.witness
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ o,
        low.arm.cpu.HaveNeon.check =
-         Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
+         Aeneas.Std.Result.ok o] -/
 #guard_msgs (whitespace := lax) in
-#check_witness verify_pss_sha384_spec using witness.pssLong with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
+#check_witness verify_pss_sha384_spec using witness.pssLong
 
 /-- info: 'rind.armv7.verify_pss_sha384_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
  sha512_block_data_order_neon_spec_generated,
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -279,15 +289,17 @@ end rind.armv7.witness
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ o,
        low.arm.cpu.HaveNeon.check =
-         Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
+         Aeneas.Std.Result.ok o] -/
 #guard_msgs (whitespace := lax) in
-#check_witness verify_pss_sha512_spec using witness.pssLong with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
+#check_witness verify_pss_sha512_spec using witness.pssLong
 
 /-- info: 'rind.armv7.verify_pss_sha512_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
  sha512_block_data_order_neon_spec_generated,
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -367,13 +379,15 @@ end rind.armv7.witness
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ o,
        low.arm.cpu.HaveNeon.check =
-         Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
+         Aeneas.Std.Result.ok o] -/
 #guard_msgs (whitespace := lax) in
-#check_witness rsa_pkcs1_sha384_verify_spec using witness.rsaVerifyLong with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
+#check_witness rsa_pkcs1_sha384_verify_spec using witness.rsaVerifyLong
 
 /-- info: 'rind.armv7.rsa_pkcs1_sha384_verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
  sha512_block_data_order_neon_spec_generated,
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -386,13 +400,15 @@ end rind.armv7.witness
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ o,
        low.arm.cpu.HaveNeon.check =
-         Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
+         Aeneas.Std.Result.ok o] -/
 #guard_msgs (whitespace := lax) in
-#check_witness rsa_pkcs1_sha512_verify_spec using witness.rsaVerifyLong with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
+#check_witness rsa_pkcs1_sha512_verify_spec using witness.rsaVerifyLong
 
 /-- info: 'rind.armv7.rsa_pkcs1_sha512_verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
  sha512_block_data_order_neon_spec_generated,
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -405,15 +421,17 @@ end rind.armv7.witness
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ o,
        low.arm.cpu.HaveNeon.check =
-         Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
+         Aeneas.Std.Result.ok o] -/
 #guard_msgs (whitespace := lax) in
-#check_witness rsa_pss_sha384_verify_spec using witness.rsaVerifyLong with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
+#check_witness rsa_pss_sha384_verify_spec using witness.rsaVerifyLong
 
 /-- info: 'rind.armv7.rsa_pss_sha384_verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
  sha512_block_data_order_neon_spec_generated,
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -426,15 +444,17 @@ end rind.armv7.witness
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ o,
        low.arm.cpu.HaveNeon.check =
-         Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
+         Aeneas.Std.Result.ok o] -/
 #guard_msgs (whitespace := lax) in
-#check_witness rsa_pss_sha512_verify_spec using witness.rsaVerifyLong with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
+#check_witness rsa_pss_sha512_verify_spec using witness.rsaVerifyLong
 
 /-- info: 'rind.armv7.rsa_pss_sha512_verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
  sha512_block_data_order_neon_spec_generated,
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in

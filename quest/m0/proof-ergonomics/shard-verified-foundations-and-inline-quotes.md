@@ -7,7 +7,7 @@ Eliminate the remaining central proof-registry merge-conflict magnets left monol
 2. Shard `proofs/allowed-axioms.jsonl` into `proofs/allowed-axioms.d/<scope>.jsonl`, `admin/lean-reviewed` into `admin/foundations.d/reviewed/<family>.txt`, and `admin/lean_foundations.py`'s per-family data tables (`SPECS_AWAITING_GROUNDING`, `TRUSTED_API_POLICIES`, `COMPUTING_HAND_MODELS`, `ENVIRONMENT`, `INPUT_PRECONDITIONS`) into `admin/foundations.d/<family>.toml` (protecting `/proofs/allowed-axioms.d/` and `/admin/foundations.d/` in `.github/CODEOWNERS`, while keeping verification logic and `HUMAN_REVIEWED_FOUNDATIONS` cleanly separated in `admin/lean_foundations.py`).
 3. Delete the monolithic `admin/check-hand-model-quotes` bash registry by moving Rust item-quote directives inline into each hand-model `.lean` file's header (scanned by a generic Python checker), updating `admin/ledger`'s `hand_models()` discovery to scan inline `-- quote:` headers (alongside any remaining upstream-repo quotes in `admin/prove`) and verifying every `COMPUTING_HAND_MODELS` entry with Rust source and every bespoke `*Binding.lean` declares quotes so coverage can never silently drop.
 
-Non-goals: altering any proof mark (`✓` vs `assumed`), modifying `HUMAN_REVIEWED_FOUNDATIONS` or `AWAITING_HUMAN_REVIEW` policy, weakening `.github/CODEOWNERS` protection, or duplicating [shard-lean-proofs-and-decouple-derived-docs](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md) or [foundation-single-source-and-ratchet](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md).
+Non-goals: altering any proof mark (`✓` vs `assumed`), modifying `HUMAN_REVIEWED_FOUNDATIONS` or `AWAITING_HUMAN_REVIEW` policy, weakening `.github/CODEOWNERS` protection, or duplicating [shard-lean-proofs-and-decouple-derived-docs](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md).
 
 ## Plan
 
@@ -42,5 +42,4 @@ Implementation guidance:
 ## Related
 
 - [Shard benchmarks/lean-proofs.json and decouple committed ledger and benchmark markdown](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md) - shards `lean-proofs.json` and decouples derived markdown (independent; can land in either order)
-- [Single-source AUDITED_FOUNDATIONS and ratchet AWAITING_HUMAN_REVIEW](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md) - also edits `admin/lean_foundations.py` under `CODEOWNERS`
 - [Split upstream Lean DAG hubs and enforce leaf-proof visibility hygiene](/quest/m0/proof-ergonomics/split-lean-upstream-hubs-and-visibility.md) - updates reviewed module names cleanly once sharded

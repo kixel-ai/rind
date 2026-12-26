@@ -1,16 +1,14 @@
-#![no_main]
-
 //! HKDF against aws-lc-rs and RustCrypto for any salt, secret, info, and
 //! output length, up to twice the most HKDF-Expand allows, from an extracted
 //! pseudorandom key or one loaded from up to 64 bytes. RustCrypto refuses to
 //! load one shorter than the hash, so aws-lc-rs alone checks those.
 
 use aws_lc_rs::hkdf as theirs;
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 use rind::hkdf as ours;
 
 #[derive(Arbitrary, Debug)]
-struct Input {
+pub(super) struct Input {
     algorithm: u8,
     salt: Vec<u8>,
     secret: Vec<u8>,
@@ -52,7 +50,7 @@ where
     Some(hkdf.expand_multi_info(info, &mut okm).ok().map(|()| okm))
 }
 
-fuzz_target!(|input: Input| {
+pub(super) fn check(input: Input) {
     let (ours_algorithm, theirs_algorithm, independent, hash_len): (_, _, Independent, _) =
         match input.algorithm % 4 {
             0 => (
@@ -122,4 +120,4 @@ fuzz_target!(|input: Input| {
         // A refused fill leaves the buffer as it was.
         Err(_) => assert!(ours_out.iter().all(|&b| b == 0)),
     }
-});
+}

@@ -417,7 +417,9 @@
           # Charon and Aeneas, which `admin/prove` runs to translate rind's
           # Rust to Lean, from Aeneas's nightly release, which ships the two
           # built together. Bump the tag, all three hashes, `rust-charon`, and
-          # `aeneas-windows-hash` with `proofs/lakefile.toml`'s Aeneas revision.
+          # `aeneas-windows-hash` with `proofs/lakefile.toml`'s Aeneas revision,
+          # and update the bundled Charon pair in `admin/lean_foundations.py`
+          # from the release's `charon-pin`.
           aeneas-release = "nightly-2026.11.29-b434e6e";
           # On Windows, where nix does not run, `admin/windows-shell` takes the
           # pair from kixel-ai/aeneas's release `rind-<tag>` instead: upstream's

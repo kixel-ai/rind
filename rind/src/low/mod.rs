@@ -334,22 +334,9 @@ mod mcdt;
 mod posint;
 
 pub(crate) use entry::Entry;
-#[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
-pub(crate) use generic::argon2::Argon2Kernel;
-pub(crate) use generic::argon2::{Argon2Block, Argon2Memory};
 pub(crate) use generic::blockwise::{Blockwise, UpdateBlocks, pad, sha256_digest, split_tail};
-pub(crate) use generic::chacha20::{chacha20_block, hchacha20};
 pub(crate) use generic::ct_copy::{ct_copy, ct_select_i16};
 pub(crate) use generic::ct_equal::{ct_equal, ct_equal_word};
-#[cfg(test)]
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
-pub(crate) use generic::ghash::gcm_model;
-#[cfg(feature = "slh-dsa")]
-pub(crate) use generic::keccak4x::{
-    sha3_keccak4x_shake256, sha3_keccak8x_available, sha3_keccak8x_shake256,
-};
-pub(crate) use generic::md5::md5_compress_blocks;
-pub(crate) use generic::naf::public_naf;
 #[cfg(target_has_atomic = "32")]
 pub(crate) use generic::reuse_cache::ReuseCache;
 #[cfg(not(target_has_atomic = "32"))]
@@ -360,9 +347,6 @@ pub(crate) use generic::zeroise::{
     Zeroable, ZeroableBorrow, ZeroableBox, ZeroableRef, zeroable, zeroise, zeroise_value,
 };
 pub(crate) use mcdt::Mcdt;
-#[cfg(rind_backend = "portable")]
-pub(crate) use portable::poly1305;
-pub(crate) use posint::{ModExp, PosInt, SecretPosInt, trim_leading_zeroes};
 
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
@@ -383,416 +367,61 @@ pub(crate) mod abi;
 #[cfg(all(unix, not(feature = "__ctgrind"), not(miri)))]
 mod guard_pages;
 
-#[cfg(feature = "ml-dsa")]
-pub(crate) use generic::mldsa_poly::MldsaPoly;
-pub(crate) use generic::mlkem::{MlkemMulCache, MlkemPoly};
-
 // The portable backend, which armv7 builds on, and what both run alike.
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
-mod portable;
-#[cfg(all(
-    feature = "ml-dsa",
-    any(rind_backend = "arm", rind_backend = "portable")
-))]
-pub(crate) use generic::mldsa_poly::{
-    mldsa_caddq, mldsa_chknorm, mldsa_decompose_32, mldsa_decompose_88, mldsa_intt, mldsa_ntt,
-    mldsa_nttunpack, mldsa_pointwise, mldsa_pointwise_acc, mldsa_poly_use_hint_32,
-    mldsa_poly_use_hint_88, mldsa_polyz_unpack_17, mldsa_polyz_unpack_19, mldsa_reduce,
-    mldsa_rej_uniform_eta2_vartime, mldsa_rej_uniform_eta4_vartime, mldsa_rej_uniform_vartime,
-};
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
-pub(crate) use generic::{
-    bignum::{
-        bignum_add, bignum_bitsize, bignum_cmp_lt, bignum_copy_row_from_table, bignum_ctz,
-        bignum_digitsize, bignum_modsub, bignum_negmodinv, bignum_optsub, word_recip,
-    },
-    chacha20poly1305,
-    limbs::mont::{bignum_montifier, bignum_montredc, bignum_mul},
-    limbs::p256::{
-        bignum_add_p256, bignum_demont_p256, bignum_inv_p256, bignum_mod_n256, bignum_montmul_p256,
-        bignum_montsqr_p256, bignum_neg_p256, bignum_tomont_p256, p256_montjadd, p256_montjdouble,
-        p256_montjmixadd, p256_montjscalarmul, p256_scalarmulbase,
-    },
-    limbs::p384::{
-        bignum_add_p384, bignum_aff_point_select_p384, bignum_demont_p384, bignum_inv_p384,
-        bignum_jac_point_select_p384, bignum_mod_n384, bignum_montmul_p384, bignum_montsqr_p384,
-        bignum_mux, bignum_neg_p384, bignum_tomont_p384, p384_montjadd, p384_montjdouble,
-        p384_montjmixadd,
-    },
-    limbs::p521::{
-        PublicSum as P521PublicSum, bignum_add_p521, bignum_aff_point_select_p521, bignum_inv_p521,
-        bignum_mod_n521, bignum_mul_p521, bignum_neg_p521, bignum_sqr_p521, p521_jadd,
-        p521_jdouble, p521_jmixadd, p521_jscalarmul,
-    },
-    limbs::safegcd::bignum_coprime,
-    mlkem::{
-        mlkem_compress_d4, mlkem_compress_d5, mlkem_compress_d10, mlkem_compress_d11,
-        mlkem_frombytes, mlkem_unpack,
-    },
-    mlkem_poly::{
-        mlkem_basemul_k2, mlkem_basemul_k3, mlkem_basemul_k4, mlkem_intt, mlkem_mulcache_compute,
-        mlkem_ntt, mlkem_reduce, mlkem_rej_uniform_vartime, mlkem_tobytes, mlkem_tomont,
-    },
-    // libcrux's P-256 runs 64-bit limbs and recomputes the nonce's point to
-    // sign, it exports P-384 only as ECDH, and it has no P-521, so rind
-    // composes their arithmetic itself.
-    order::{bignum_demont, bignum_modadd, bignum_modinv, bignum_montmul},
-};
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
-pub(crate) use portable::{
-    aes::AesKey as PortableAesKey, bignum_eq::bignum_eq, curve25519::curve25519_x25519base,
-    ghash_nohw::NohwTable,
-};
-
 #[cfg(rind_backend = "aarch64")]
 mod aarch64;
 #[cfg(rind_backend = "arm")]
 mod arm;
+#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+mod portable;
 #[cfg(rind_backend = "x86_64")]
 mod x86_64;
-
-/// The four-way Keccak sampler can share a lane with keygen's noise or public-key hash.
-#[cfg(rind_backend = "x86_64")]
-pub(crate) fn mlkem_keygen_interleaves() -> bool {
-    use x86_64::cpu::{HaveAvx2, HaveAvx512Vl};
-
-    HaveAvx2::check().is_some() && HaveAvx512Vl::check().is_none()
-}
-
-/// Both Apple's two SHA3 pairs and the scalar/SHA3-NEON hybrid can fill the fourth lane.
-#[cfg(rind_backend = "aarch64")]
-pub(crate) fn mlkem_keygen_interleaves() -> bool {
-    use aarch64::cpu::HaveSha3;
-
-    HaveSha3::check().is_some()
-}
-
-/// Whether x86_64 runs the eight-way AVX-512 Keccak-f permutation.
-#[cfg(rind_backend = "x86_64")]
-pub(crate) fn mlkem_sample_8x_keccak() -> bool {
-    use x86_64::cpu::HaveAvx512Vl;
-
-    HaveAvx512Vl::check().is_some()
-}
 
 cfg_if::cfg_if! {
     if #[cfg(rind_backend = "x86_64")] {
         pub(in crate::low) use x86_64::cpu::{enter_cpu_state, zero_bytes, ct_compare_16, leave_cpu_state};
-        pub(crate) use x86_64::argon2::Argon2Kernel;
-        pub(crate) use x86_64::chacha20;
-        pub(crate) use x86_64::chacha20poly1305;
-        pub(crate) use x86_64::poly1305;
-        pub(crate) use x86_64::aes::{AesDecKey, AesKey};
-        pub(crate) use x86_64::aes_cbc;
-        pub(crate) use x86_64::aes_ctr;
-        pub(crate) use x86_64::aes_gcm;
         #[cfg(test)]
         pub(crate) use x86_64::ct_sde;
         #[cfg(test)]
         pub(crate) use x86_64::cpu::force_vg_contracts;
         #[cfg(all(test, feature = "ml-dsa"))]
         pub(crate) use x86_64::cpu::HaveAvx512Vl;
-        pub(crate) use x86_64::bignum_add::bignum_add;
-        pub(crate) use x86_64::bignum_add_p256::bignum_add_p256;
-        pub(crate) use x86_64::bignum_add_p384::bignum_add_p384;
-        pub(crate) use x86_64::bignum_add_p521::bignum_add_p521;
-        pub(crate) use x86_64::bignum_bitsize::bignum_bitsize;
-        pub(crate) use x86_64::bignum_cmp_lt::bignum_cmp_lt;
-        pub(crate) use x86_64::bignum_coprime::bignum_coprime;
-        #[cfg(test)]
-        pub(crate) use x86_64::bignum_copy_row_from_table::bignum_copy_row_from_table;
-        pub(crate) use x86_64::bignum_ctz::bignum_ctz;
-        pub(crate) use x86_64::bignum_demont::bignum_demont;
-        pub(crate) use x86_64::bignum_point_select::{
-            bignum_aff_point_select_p256, bignum_aff_point_select_p384, bignum_aff_point_select_p521,
-        };
-        pub(crate) use x86_64::adx_mux::bignum_demont_p256;
-        pub(crate) use x86_64::adx_mux::bignum_demont_p384;
-        pub(crate) use x86_64::bignum_digitsize::bignum_digitsize;
-        pub(crate) use x86_64::bignum_eq::bignum_eq;
-        pub(crate) use x86_64::bignum_inv_p256::bignum_inv_p256;
-        pub(crate) use x86_64::bignum_inv_p384::bignum_inv_p384;
-        pub(crate) use x86_64::bignum_inv_p521::bignum_inv_p521;
-        pub(crate) use x86_64::adx_mux::bignum_madd_n25519;
-        pub(crate) use x86_64::bignum_mod_n25519::bignum_mod_n25519;
-        pub(crate) use x86_64::bignum_mod_n256::bignum_mod_n256;
-        pub(crate) use x86_64::bignum_mod_n384::bignum_mod_n384;
-        pub(crate) use x86_64::adx_mux::bignum_mod_n521;
-        pub(crate) use x86_64::bignum_modadd::bignum_modadd;
-        pub(crate) use x86_64::bignum_modinv::bignum_modinv;
-        pub(crate) use x86_64::bignum_modsub::bignum_modsub;
-        pub(crate) use x86_64::bignum_montifier::bignum_montifier;
-        pub(crate) use x86_64::bignum_montmul::bignum_montmul;
-        pub(crate) use x86_64::adx_mux::bignum_montmul_p256;
-        pub(crate) use x86_64::adx_mux::bignum_montmul_p384;
-        pub(crate) use x86_64::bignum_montredc::bignum_montredc;
-        pub(crate) use x86_64::adx_mux::bignum_montsqr_p256;
-        pub(crate) use x86_64::adx_mux::bignum_montsqr_p384;
-        pub(crate) use x86_64::bignum_mul::bignum_mul;
-        pub(crate) use x86_64::adx_mux::bignum_mul_p25519;
-        pub(crate) use x86_64::adx_mux::bignum_mul_p521;
-        pub(crate) use x86_64::bignum_mux::bignum_mux;
-        pub(crate) use x86_64::bignum_neg_p25519::bignum_neg_p25519;
-        pub(crate) use x86_64::bignum_neg_p256::bignum_neg_p256;
-        pub(crate) use x86_64::bignum_neg_p384::bignum_neg_p384;
-        pub(crate) use x86_64::bignum_neg_p521::bignum_neg_p521;
-        pub(crate) use x86_64::bignum_negmodinv::bignum_negmodinv;
-        pub(crate) use x86_64::bignum_optsub::bignum_optsub;
-        pub(crate) use x86_64::word_recip::word_recip;
-        pub(crate) use x86_64::adx_mux::bignum_sqr_p521;
-        pub(crate) use x86_64::adx_mux::bignum_tomont_p256;
-        pub(crate) use x86_64::adx_mux::bignum_tomont_p384;
-        pub(crate) use x86_64::adx_mux::curve25519_x25519;
-        pub(crate) use x86_64::adx_mux::curve25519_x25519base;
-        pub(crate) use x86_64::curve25519_avx_ifma::Curve25519AvxIfma;
-        pub(crate) use x86_64::curve25519_ifma::Curve25519Ifma;
-        pub(crate) use x86_64::adx_mux::edwards25519_decode;
-        pub(crate) use x86_64::adx_mux::edwards25519_epadd;
-        pub(crate) use x86_64::adx_mux::edwards25519_epdouble;
-        pub(crate) use x86_64::adx_mux::edwards25519_pdouble;
-        pub(crate) use x86_64::adx_mux::edwards25519_scalarmulbase;
-        pub(crate) use x86_64::adx_mux::edwards25519_msm;
-        pub(crate) use x86_64::ghash;
-        #[cfg(feature = "ml-dsa")]
-        pub(crate) use x86_64::mldsa::{
-            mldsa_ntt, mldsa_intt, mldsa_nttunpack, mldsa_pointwise, mldsa_pointwise_acc,
-            mldsa_reduce, mldsa_caddq, mldsa_chknorm, mldsa_decompose_32, mldsa_decompose_88,
-            mldsa_poly_use_hint_32, mldsa_poly_use_hint_88, mldsa_polyz_unpack_17,
-            mldsa_polyz_unpack_19, mldsa_rej_uniform_vartime, mldsa_rej_uniform_eta2_vartime,
-            mldsa_rej_uniform_eta4_vartime,
-        };
-        pub(crate) use x86_64::mlkem768_vg;
-        pub(crate) use x86_64::p256_vg;
-        pub(crate) use generic::pbkdf2_vg;
-        pub(crate) use x86_64::hmac_vg;
-        pub(crate) use x86_64::p384_vg;
-        pub(crate) use x86_64::rsa_vg;
-        pub(crate) use x86_64::mlkem::{
-            mlkem_ntt,
-            mlkem_intt,
-            mlkem_mulcache_compute,
-            mlkem_rej_uniform_vartime,
-            mlkem_basemul_k2,
-            mlkem_basemul_k3,
-            mlkem_basemul_k4,
-            mlkem_reduce,
-            mlkem_compress_d4,
-            mlkem_compress_d5,
-            mlkem_compress_d10,
-            mlkem_compress_d11,
-            mlkem_frombytes,
-            mlkem_tobytes,
-            mlkem_tomont,
-            mlkem_unpack,
-        };
-        pub(crate) use x86_64::mont::{mont_mul, mont_sqr};
-        pub(crate) use x86_64::mont_exp::mont_exp;
-        pub(crate) use x86_64::rsaz::Rsaz;
-        pub(crate) use x86_64::rsa_ifma::{IfmaCrt, RsaIfma};
-
-        pub(crate) use x86_64::adx_mux::p256_montjadd;
-        pub(crate) use x86_64::adx_mux::p256_montjdouble;
-        pub(crate) use x86_64::adx_mux::p256_montjmixadd;
-        pub(crate) use x86_64::adx_mux::p256_scalarmul;
-        pub(crate) use x86_64::ecp_nistz256::p256_point_add_affine;
-        pub(crate) use x86_64::adx_mux::p384_montjadd;
-        pub(crate) use x86_64::adx_mux::p384_montjmixadd;
-        pub(crate) use x86_64::adx_mux::p384_montjdouble;
-        pub(crate) use x86_64::adx_mux::p384_montjscalarmul;
-        pub(crate) use x86_64::adx_mux::p521_jadd;
-        pub(crate) use x86_64::adx_mux::p521_jdouble;
-        pub(crate) use x86_64::adx_mux::p521_jmixadd;
-        pub(crate) use x86_64::adx_mux::p521_jscalarmul;
-        pub(crate) use x86_64::sha1_mux::{sha1_compress_blocks, sha1_compress_padded};
-        pub(crate) use x86_64::sha256_mux::{sha256_compress_blocks, sha256_finish};
-        #[cfg(feature = "slh-dsa")]
-        pub(crate) use x86_64::sha256x8::sha256_finish_x8;
-        pub(crate) use x86_64::sha512::sha512_compress_blocks;
-        pub(crate) use x86_64::sha3_keccak_f1600::sha3_keccak_f1600;
-        pub(crate) use x86_64::sha3_keccak4_f1600_shim::sha3_keccak4_f1600;
-        pub(crate) use x86_64::sha3_keccak_nof4_f1600::sha3_keccak_nof4_f1600;
-        pub(crate) use x86_64::sha3_keccak8_f1600::sha3_keccak_nof8_f1600;
-
     } else if #[cfg(rind_backend = "aarch64")] {
         pub(in crate::low) use aarch64::cpu::{enter_cpu_state, zero_bytes, ct_compare_16, leave_cpu_state};
-        pub(crate) use aarch64::argon2::Argon2Kernel;
-        pub(crate) use aarch64::aes::{AesDecKey, AesKey};
-        pub(crate) use aarch64::aes_cbc;
-        pub(crate) use aarch64::aes_ctr;
         pub(crate) use aarch64::cpu::HaveCryptoExt;
         #[cfg(test)]
         pub(crate) use aarch64::cpu::force_vg_contracts;
-        pub(crate) use aarch64::aes_gcm;
-        pub(crate) use aarch64::bignum_add::bignum_add;
-        pub(crate) use aarch64::bignum_add_p256::bignum_add_p256;
-        pub(crate) use aarch64::bignum_add_p384::bignum_add_p384;
-        pub(crate) use aarch64::bignum_add_p521::bignum_add_p521;
-        pub(crate) use aarch64::bignum_bitsize::bignum_bitsize;
-        pub(crate) use aarch64::bignum_cmp_lt::bignum_cmp_lt;
-        pub(crate) use aarch64::bignum_coprime::bignum_coprime;
-        pub(crate) use aarch64::bignum_copy_row_from_table_mux::bignum_copy_row_from_table;
-        pub(crate) use aarch64::bignum_ctz::bignum_ctz;
-        pub(crate) use aarch64::bignum_point_select::{bignum_aff_point_select_p384, bignum_aff_point_select_p521};
-        pub(crate) use aarch64::bignum_demont::bignum_demont;
-        pub(crate) use aarch64::bignum_demont_p256::bignum_demont_p256;
-        pub(crate) use aarch64::bignum_demont_p384::bignum_demont_p384;
-        pub(crate) use aarch64::bignum_digitsize::bignum_digitsize;
-        pub(crate) use aarch64::bignum_eq::bignum_eq;
-        pub(crate) use aarch64::bignum_inv_p256::bignum_inv_p256;
-        pub(crate) use aarch64::bignum_inv_p384::bignum_inv_p384;
-        pub(crate) use aarch64::bignum_inv_p521::bignum_inv_p521;
-        pub(crate) use aarch64::bignum_madd_n25519::bignum_madd_n25519;
-        pub(crate) use aarch64::bignum_mod_n25519::bignum_mod_n25519;
-        pub(crate) use aarch64::bignum_mod_n256::bignum_mod_n256;
-        pub(crate) use aarch64::bignum_mod_n384::bignum_mod_n384;
-        pub(crate) use aarch64::bignum_mod_n521::bignum_mod_n521;
-        pub(crate) use aarch64::bignum_modadd::bignum_modadd;
-        pub(crate) use aarch64::bignum_modinv::bignum_modinv;
-        pub(crate) use aarch64::bignum_modsub::bignum_modsub;
-        pub(crate) use aarch64::bignum_montifier::bignum_montifier;
-        pub(crate) use aarch64::bignum_montmul::bignum_montmul;
-        pub(crate) use aarch64::bignum_montmul_p256::bignum_montmul_p256;
-        pub(crate) use aarch64::bignum_montmul_p384::bignum_montmul_p384;
-        pub(crate) use aarch64::bignum_montredc::bignum_montredc;
-        pub(crate) use aarch64::bignum_montsqr_p256::bignum_montsqr_p256;
-        pub(crate) use aarch64::bignum_montsqr_p384::bignum_montsqr_p384;
-        pub(crate) use aarch64::bignum_mul::bignum_mul;
-        pub(crate) use aarch64::bignum_mul_p25519::bignum_mul_p25519;
-        pub(crate) use aarch64::bignum_mul_p521::bignum_mul_p521;
-        pub(crate) use aarch64::bignum_mux::bignum_mux;
-        pub(crate) use aarch64::bignum_neg_p25519::bignum_neg_p25519;
-        pub(crate) use aarch64::bignum_neg_p256::bignum_neg_p256;
-        pub(crate) use aarch64::bignum_neg_p384::bignum_neg_p384;
-        pub(crate) use aarch64::bignum_neg_p521::bignum_neg_p521;
-        pub(crate) use aarch64::bignum_negmodinv::bignum_negmodinv;
-        pub(crate) use aarch64::bignum_optsub::bignum_optsub;
-        pub(crate) use aarch64::word_recip::word_recip;
-        pub(crate) use aarch64::bignum_sqr_p521::bignum_sqr_p521;
-        pub(crate) use aarch64::bignum_tomont_p256::bignum_tomont_p256;
-        pub(crate) use aarch64::bignum_tomont_p384::bignum_tomont_p384;
-        pub(crate) use aarch64::curve25519_x25519::curve25519_x25519;
-        pub(crate) use aarch64::curve25519_x25519base::curve25519_x25519base;
-        pub(crate) use aarch64::curve25519_avx_ifma::Curve25519AvxIfma;
-        pub(crate) use aarch64::curve25519_ifma::Curve25519Ifma;
-        pub(crate) use aarch64::edwards25519_decode::edwards25519_decode;
-        pub(crate) use aarch64::edwards25519_epadd::edwards25519_epadd;
-        pub(crate) use aarch64::edwards25519_epdouble::edwards25519_epdouble;
-        pub(crate) use aarch64::edwards25519_pdouble::edwards25519_pdouble;
-        pub(crate) use aarch64::edwards25519_scalarmulbase::edwards25519_scalarmulbase;
-        pub(crate) use generic::edwards25519_msm::edwards25519_msm;
-        #[cfg(feature = "ml-dsa")]
-        pub(crate) use aarch64::mldsa::{
-            mldsa_ntt, mldsa_intt, mldsa_nttunpack, mldsa_pointwise, mldsa_pointwise_acc,
-            mldsa_reduce, mldsa_caddq, mldsa_chknorm, mldsa_decompose_32, mldsa_decompose_88,
-            mldsa_poly_use_hint_32, mldsa_poly_use_hint_88, mldsa_polyz_unpack_17,
-            mldsa_polyz_unpack_19, mldsa_rej_uniform_vartime, mldsa_rej_uniform_eta2_vartime,
-            mldsa_rej_uniform_eta4_vartime,
-        };
-        pub(crate) use aarch64::mlkem768_vg;
-        pub(crate) use aarch64::p256_vg;
-        pub(crate) use aarch64::pbkdf2_vg;
-        pub(crate) use generic::hmac_vg;
-        pub(crate) use aarch64::p384_vg;
-        pub(crate) use aarch64::rsa_vg;
-        pub(crate) use aarch64::mlkem::{
-            mlkem_ntt,
-            mlkem_intt,
-            mlkem_mulcache_compute,
-            mlkem_rej_uniform_vartime,
-        };
-        pub(crate) use aarch64::mlkem_basemul_k2::mlkem_basemul_k2;
-        pub(crate) use aarch64::mlkem_basemul_k3::mlkem_basemul_k3;
-        pub(crate) use aarch64::mlkem_basemul_k4::mlkem_basemul_k4;
-        pub(crate) use aarch64::mlkem_reduce::mlkem_reduce;
-        pub(crate) use aarch64::mlkem_tobytes::mlkem_tobytes;
-        pub(crate) use aarch64::mlkem_tomont::mlkem_tomont;
-        pub(crate) use aarch64::mont::{mont_mul, mont_sqr};
-        pub(crate) use aarch64::ghash;
-        pub(crate) use aarch64::p256_montjadd::p256_montjadd;
-        pub(crate) use aarch64::p256_montjdouble::p256_montjdouble;
-        pub(crate) use aarch64::p256_montjmixadd::p256_montjmixadd;
-        pub(crate) use aarch64::p256_scalarmul::p256_scalarmul;
-        pub(crate) use aarch64::p256_scalarmulbase::p256_scalarmulbase;
-        pub(crate) use aarch64::p384_montjadd::p384_montjadd;
-        pub(crate) use aarch64::p384_montjmixadd::p384_montjmixadd;
-        pub(crate) use aarch64::p384_montjdouble::p384_montjdouble;
-        pub(crate) use aarch64::p384_montjscalarmul::p384_montjscalarmul;
-        pub(crate) use aarch64::p521_jadd::p521_jadd;
-        pub(crate) use aarch64::p521_jdouble::p521_jdouble;
-        pub(crate) use aarch64::p521_jmixadd::p521_jmixadd;
-        pub(crate) use aarch64::p521_jscalarmul::p521_jscalarmul;
-        pub(crate) use aarch64::sha1::{sha1_compress_blocks, sha1_compress_padded};
-        pub(crate) use aarch64::sha256::{sha256_compress_blocks, sha256_finish};
-        #[cfg(feature = "slh-dsa")]
-        pub(crate) use aarch64::sha256x8::sha256_finish_x8;
-        pub(crate) use aarch64::sha3_keccak_f1600_mux::sha3_keccak_f1600;
-        pub(crate) use aarch64::sha3_keccak4_f1600_mux::sha3_keccak4_f1600;
-        pub(crate) use aarch64::sha3_keccak_nof4_f1600::sha3_keccak_nof4_f1600;
-        pub(crate) use generic::keccak8::sha3_keccak_nof8_f1600;
-        pub(crate) use aarch64::sha512::sha512_compress_blocks;
-
-        pub(crate) use aarch64::chacha20;
-        pub(crate) use aarch64::chacha20poly1305;
-        pub(crate) use aarch64::poly1305;
-        pub(crate) use aarch64::mlkem::{mlkem_compress_d4, mlkem_compress_d5, mlkem_compress_d10, mlkem_compress_d11};
-        pub(crate) use generic::mlkem::{mlkem_frombytes, mlkem_unpack};
     } else if #[cfg(rind_backend = "arm")] {
         pub(in crate::low) use arm::cpu::{enter_cpu_state, zero_bytes, ct_compare_bytes, ct_compare_16, leave_cpu_state};
-        pub(crate) use arm::aes::{AesDecKey, AesKey};
-        pub(crate) use arm::aes_cbc;
-        pub(crate) use arm::aes_ctr;
-        pub(crate) use arm::aesv8_armx::AesHwKey;
         pub(crate) use arm::cpu::{HaveCryptoExt, HaveNeon};
-        pub(crate) use arm::ghash_armv4::NeonTable;
-        pub(crate) use arm::ghashv8_armx::GhashTable;
-        pub(crate) use arm::vpaes_armv7::NeonKey;
-        pub(crate) use arm::chacha20;
-        pub(crate) use arm::poly1305;
-        pub(crate) use arm::curve25519::curve25519_x25519;
-        pub(crate) use arm::mont::{mont_mul, mont_sqr};
-        // SHA-1, SHA-256, and SHA-512 are aws-lc's assembly: SHA-1 and SHA-256
-        // on the crypto extension where present, else NEON or scalar.
-        pub(crate) use arm::keccak1600_armv4::{
-            sha3_keccak4_f1600, sha3_keccak_f1600, sha3_keccak_nof4_f1600,
-        };
-        pub(crate) use generic::keccak8::sha3_keccak_nof8_f1600;
-        pub(crate) use arm::sha_armv4::{
-            sha1_compress_blocks, sha1_compress_padded, sha256_compress_blocks, sha256_finish,
-            sha512_compress_blocks,
-        };
-        pub(crate) use generic::mlkem768_vg;
-        pub(crate) use generic::p256_vg;
-        pub(crate) use generic::p384_vg;
-        pub(crate) use generic::pbkdf2_vg;
-        pub(crate) use generic::hmac_vg;
-        pub(crate) use generic::rsa_vg;
-        #[cfg(feature = "slh-dsa")]
-        pub(crate) use generic::sha256x8::sha256_finish_x8;
     } else if #[cfg(rind_backend = "portable")] {
         pub(in crate::low) use portable::cpu::{enter_cpu_state, zero_bytes, ct_compare_16, leave_cpu_state};
-        pub(crate) use portable::aes::{AesDecKey, AesKey};
-        pub(crate) use portable::aes_cbc;
-        pub(crate) use portable::aes_ctr;
-        pub(crate) use portable::chacha20;
-        pub(crate) use portable::curve25519::curve25519_x25519;
-        pub(crate) use generic::limbs::mont::{mont_mul, mont_sqr};
-        pub(crate) use portable::keccak::{
-            sha3_keccak4_f1600, sha3_keccak_f1600, sha3_keccak_nof4_f1600,
-        };
-        pub(crate) use generic::keccak8::sha3_keccak_nof8_f1600;
-        pub(crate) use portable::sha::{
-            sha1_compress_blocks, sha1_compress_padded, sha256_compress_blocks, sha256_finish,
-            sha512_compress_blocks,
-        };
-        pub(crate) use generic::mlkem768_vg;
-        pub(crate) use generic::p256_vg;
-        pub(crate) use generic::p384_vg;
-        pub(crate) use generic::pbkdf2_vg;
-        pub(crate) use generic::hmac_vg;
-        pub(crate) use generic::rsa_vg;
-        #[cfg(feature = "slh-dsa")]
-        pub(crate) use generic::sha256x8::sha256_finish_x8;
     } else {
         compile_error!("build.rs sets rind_backend");
     }
 }
+
+// Each family selects its exports here without moving the definitions that
+// Charon names under generic and the architecture modules.
+mod aes;
+mod argon2;
+mod bignum;
+mod chacha;
+mod curves;
+mod hash;
+mod pq;
+mod rsa;
+mod sha3;
+
+pub(crate) use aes::*;
+pub(crate) use argon2::*;
+pub(crate) use bignum::*;
+pub(crate) use chacha::*;
+pub(crate) use curves::*;
+pub(crate) use hash::*;
+pub(crate) use pq::*;
+pub(crate) use rsa::*;
+pub(crate) use sha3::*;
+
+// Keep the helpers at low:: for the translated calls and their Lean models.
+include!("mlkem.rs");

@@ -1,30 +1,4 @@
-//! <h1 align="center">rind-rcgen</h1>
-//! <img width="40%" align="right" src="https://rind.kixel.me/logo.png">
-//!
-//! This crate provides rcgen's [`KeyPair`](https://docs.rs/rcgen/0.14/rcgen/struct.KeyPair.html)
-//! for [rcgen](https://github.com/rustls/rcgen), backed by [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
-//! It generates and loads ECDSA P-256 and P-384, Ed25519, and RSA keys, as
-//! rcgen's `aws_lc_rs` backend does.
-//!
-//! Build rcgen with `default-features = false` so it compiles no other crypto backend,
-//! and use `rind_rcgen::KeyPair` where rcgen's `crypto` feature would give `rcgen::KeyPair`.
-//! Without that feature, rcgen needs each certificate's serial number set explicitly,
-//! and leaves its key identifiers empty unless `key_identifier_method` is set.
-//!
-//! ```rust
-//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! use rind_rcgen::KeyPair;
-//!
-//! let key = KeyPair::generate()?;
-//!
-//! let mut params = rcgen::CertificateParams::new(["localhost".to_string()])?;
-//! params.serial_number = Some(rcgen::SerialNumber::from(1));
-//!
-//! let cert = params.self_signed(&key)?;
-//! let key = key.serialize_der();
-//! # Ok(())
-//! # }
-//! ```
+#![doc = include_str!("../README.md")]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 // Library code never panics by accident: what can fail returns an error, and
 // what cannot states why it holds. Tests may panic (clippy.toml).
@@ -32,7 +6,8 @@
     clippy::allow_attributes_without_reason,
     clippy::indexing_slicing,
     clippy::panic,
-    clippy::unwrap_used
+    clippy::unwrap_used,
+    missing_docs
 )]
 #![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 

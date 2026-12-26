@@ -168,7 +168,7 @@ fn freeze(r: &mut Fe1305x2) {
     y2 &= 0x3ffffff;
     let mut y4 = x4.wrapping_add(y3 >> 26);
     y3 &= 0x3ffffff;
-    let swap = 0u32.wrapping_sub(y4 >> 26);
+    let swap = crate::low::ct::opaque(0u32.wrapping_sub(y4 >> 26));
     y4 &= 0x3ffffff;
 
     y0 ^= x0;

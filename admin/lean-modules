@@ -396,7 +396,14 @@ def affected(base, families):
     candidates = []
     candidate_sources = {}
     for pattern, target in mappings:
-        if pattern.endswith(".*"):
+        if ".ChaChaApi." in target:
+            # These proofs use the same target's templates (themselves copies
+            # on aarch64) over ChaChaApi.Funs in place of Symmetric.Funs.
+            # Follow both inputs even before either copy exists.
+            generated.add(target)
+            reverse[pattern].add(target)
+            reverse[target.rsplit(".", 1)[0] + ".Funs"].add(target)
+        elif pattern.endswith(".*"):
             prefix = pattern[:-2]
             matched = (name for name in sources if name.startswith(prefix + "."))
             for source in matched:

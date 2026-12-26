@@ -33,7 +33,6 @@ Implementation steps:
 ## Related
 
 - [Generate /api.md from rustdoc JSON, expose API map and compat matrix, and upgrade /llms.txt](/quest/m4/consumer-docs/generated-api-and-llms-txt.md) - indexes `/cookbook.md` in `/llms.txt`
-- [Single-source adapter docs, polish docs.rs metadata, and fix unsafe doctests](/quest/m4/consumer-docs/single-source-adapter-docs-and-fixes.md) - links runnable examples from adapter READMEs
 - [Add runnable examples for the core rind crate](/quest/m4/rind-examples.md) - adds direct `rind/examples/` binaries once `api-cleanup` settles
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - updates `docs/cookbook.md` automatically via CI doctests when landed
 - [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - updates `docs/cookbook.md` automatically via CI doctests when landed
