@@ -17,7 +17,10 @@ stated within that constructor's post, for every key it returns.
   PKCS#8, SPKI, PKCS#1's public and private keys, and DER ECDSA signatures;
 - x86_64, aarch64 and armv7 share `EcdsaPanicFree.lean` for P-256,
   P-384 and P-521. It covers agreement keys from scalars, PKCS#8 and
-  SEC 1 and agreement with any peer encoding. Direct ECDSA key-pair
+  SEC 1 and agreement with validated points or keys of another curve.
+  On x86_64, aarch64 and armv7, `AgreePublicKey.lean` also covers agreement
+  after parsing raw or SPKI peer keys, including compressed and hybrid points.
+  Direct ECDSA key-pair
   loading from a scalar and public key, PKCS#8 or SEC 1 covers
   `P256_SHA256_FIXED`, `P384_SHA384_FIXED` and `P521_SHA512_FIXED`.
   ECDSA verification under a key returned by `PublicKey::new` covers
@@ -62,7 +65,7 @@ stated within that constructor's post, for every key it returns.
   encapsulation key parsing and decapsulation over portable ML-KEM-768.
   `Rind/Portable/GcmPanicFree.lean`, which `admin/prove` copies to
   `Rind/Mcu/`, covers AES-GCM and GCM opening on 64-bit and 32-bit targets;
-- armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
+- armv7, in `Rind/Armv7/PanicFree.lean`: X25519 parsing and agreement, Ed25519 public
   keys and verification, SLH-DSA verification of a message under 2^32 bytes,
   and AES-GCM, GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305 opening. Its RSA corollaries are in `Rind/Armv7/Rsa.lean`
   and the shared `RsaDispatch.lean`;
@@ -75,7 +78,7 @@ The following proofs also cover the outer key encodings and dispatch.
   aarch64, armv7, both portable limb widths and ESP32-S3. On the last
   three, `Ed25519.lean` also covers public key parsing and verification.
   `X25519Agreement.lean` covers scalar and PKCS#8 loading on all but ESP32-S3.
-  Portable also covers X25519 agreement and X-Wing ciphertext parsing.
+  Portable also covers X25519 parsing and agreement and X-Wing ciphertext parsing.
 - On x86_64 and aarch64, `RsaOaepLoad.lean` covers all five RSA-OAEP
   loaders, encryption and decryption. The operations inherit the hypotheses
   of `RsaOaepApi.lean`. The message and ciphertext are arbitrary.
@@ -86,7 +89,7 @@ The following proofs also cover the outer key encodings and dispatch.
   `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
   Both wrappers model the descriptor projection and call the translated
   SPKI reader. The ledger lists the files with their Rust quotes,
-  `EcdsaDispatch.lean` and `Setup/FunsExternal.lean`, respectively.
+  `EcdsaDispatch.lean` and `AgreementParser.lean`, respectively.
 - On x86_64, `AnyKey.lean` models `rind::KeyPair::from_pkcs8` through
   the selected loader. It discards
   returned values after each loader and preserves failure and divergence.

@@ -215,6 +215,11 @@
   "rind/src/high/agreement.rs::PrivateKey",
   "RFC 7748, section 6.1, K_A = X25519(a, 9)",
 ]
+"Rind.*.X25519Agreement:rind.*.x25519Peer" = [
+  "own: the u-coordinate an X25519 public key caches, if it is an X25519 key",
+  "rind/src/high/agreement.rs::PublicKey",
+  "rind/src/high/agreement.rs::Point",
+]
 
 [core-or-shim]
 "Rind.*.Curves.FunsExternal:rind.*.high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8" = "rind/src/high/agreement.rs::montgomery_curve!::<$curve_type as Agree>::encode_pkcs8"

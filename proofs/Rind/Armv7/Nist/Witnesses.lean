@@ -3,6 +3,7 @@ public import Rind.HypothesisWitness
 public import Rind.Armv7.NistKeyWitnesses
 public import Rind.Armv7.EcdsaPanicFree
 public import Rind.Armv7.AgreementKeyWitnesses
+public import Rind.Armv7.AgreePublicKey
 public import Rind.Armv7.DigestWitnesses
 public import Rind.Armv7.Rfc6979
 public import Rind.Armv7.Nist.OrderOps
@@ -156,18 +157,39 @@ theorem sha384 (h : RunsSha512) : hypotheses_of% sha384_hashSpec := ⟨h, trivia
 
 open agreementKeys in
 theorem p256Agree (h : Runs) : hypotheses_of% p256_agree :=
-  ⟨h, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, empty, trivial⟩
+  ⟨h, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, pk256, p256G, peer256, trivial⟩
+
+open agreementKeys in
+theorem p256AgreeSafe (h : Runs) : hypotheses_of% p256_agree_panic_free :=
+  ⟨h, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, pk256, fun _ _ => ⟨p256G, peer256⟩, trivial⟩
 
 open agreementKeys in
 theorem p384Agree (h : Runs) : hypotheses_of% p384_agree :=
-  ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, empty, by decide, trivial⟩
+  ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, pk384, p384G, peer384, by decide, trivial⟩
+
+open agreementKeys in
+theorem p384AgreeSafe (h : Runs) : hypotheses_of% p384_agree_panic_free :=
+  ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, pk384, fun _ _ => ⟨p384G, peer384⟩, by decide, trivial⟩
 
 open rind.armv7.curves in
 theorem p521Agree (h : Runs) : hypotheses_of% p521_agree_panic_free := by
   let k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey := ⟨⟨scalarOne 9#usize⟩, ()⟩
   let pk : high.agreement.PublicKey :=
-    ⟨high.agreement.ECDH_P521, Array.from (encode 66 p521G) (by decide), 133#usize⟩
-  exact ⟨h, ⟨.P521 k, pk⟩, k, rfl, empty, trivial⟩
+    ⟨high.agreement.ECDH_P521, Array.from (encode 66 p521G) (by decide), 133#usize,
+      .P521 ⟨⟨Array.from (keys.coords 9 id p521G) (by decide)⟩⟩⟩
+  exact ⟨h, ⟨.P521 k, pk⟩, k, rfl, pk, fun _ _ => ⟨p521G, _, rfl, p521OnCurve_G, by unfold p521Affine; decide⟩, trivial⟩
+
+open agreementKeys in
+theorem p256ParseAgree (h : Runs) (held : Held) : hypotheses_of% p256_new_agree :=
+  ⟨h, held, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, (Array.repeat 0#usize 0#u8).to_slice, trivial⟩
+
+open agreementKeys in
+theorem p384ParseAgree (h : Runs) : hypotheses_of% p384_new_agree :=
+  ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, by decide, (Array.repeat 0#usize 0#u8).to_slice, trivial⟩
+
+theorem p521ParseAgree (h : Runs) : hypotheses_of% p521_new_agree := by
+  obtain ⟨h, key, k, hk, _⟩ := p521Agree h
+  exact ⟨h, key, k, hk, (Array.repeat 0#usize 0#u8).to_slice, trivial⟩
 
 theorem p256Secret : hypotheses_of% p256_shared_secret := ⟨Array.repeat 32#usize 0#u8, trivial⟩
 theorem p384Secret : hypotheses_of% p384_shared_secret := ⟨Array.repeat 48#usize 0#u8, trivial⟩

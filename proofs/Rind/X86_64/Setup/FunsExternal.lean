@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.Setup.Types
 public import Rind.X86_64.Dispatch
-public import Rind.X86_64.EcdsaDispatch
+public import Rind.X86_64.AgreementParser
 public import Rind.X86_64.Kdf.Funs
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -13,11 +13,11 @@ open rind.x86_64.curves rind.x86_64.nist rind.x86_64.mlkem
 The setup translation matches on the actual Rust key enums. Each concrete
 handle denotes its live boxed KEM key, with its own operation table. The
 representation erases the allocation and drop, as in the agreement model.
-Only the calls through those tables and agreement's parser and scalar
-dispatch are modelled here. See UPSTREAM.md, "Aeneas cannot translate several
+Only the calls through those tables and agreement's scalar dispatch are
+modelled here. See UPSTREAM.md, "Aeneas cannot translate several
 kinds of Rust". The quotes check source drift, not the model's correctness.
-`Dispatch` already quotes the agreement tables, and `EcdsaDispatch` the SEC 1
-decompression callback.
+`Dispatch` already quotes the agreement tables, `EcdsaDispatch` the SEC 1
+decompression callback, and `AgreementParser` the agreement parsers.
 
 ```rust
 macro_rules! handles {
@@ -176,36 +176,6 @@ fn decapsulate<A: kem::Algorithm>(
     ))
 }
 
-    pub fn new(algorithm: &'static Algorithm, bytes: &[u8]) -> Result<Self, Error> {
-        (algorithm.parse_public)(algorithm, bytes)
-    }
-
-    pub fn from_spki(algorithm: &'static Algorithm, der: &[u8]) -> Result<Self, Error> {
-        let ec = [&asn1::oid::id_ecPublicKey, &asn1::oid::id_ecDH];
-        let curve = |oid: asn1::ObjectId| Some(asn1::Any::ObjectId(oid));
-        let key = match algorithm.id {
-            AlgorithmId::X25519 => spki::decode(der, &[&asn1::oid::id_X25519], None),
-            AlgorithmId::EcdhP256 => spki::decode(der, &ec, curve(curve::P256::oid())),
-            AlgorithmId::EcdhP384 => spki::decode(der, &ec, curve(curve::P384::oid())),
-            AlgorithmId::EcdhP521 => spki::decode(der, &ec, curve(curve::P521::oid())),
-        }?;
-        Self::new(algorithm, key)
-    }
-
-        fn $public_key(algorithm: &'static Algorithm, bytes: &[u8]) -> Result<PublicKey, Error> {
-            let mut decompressed = [0; $curve::PublicKey::BYTES];
-            let point =
-                sec1::uncompressed(bytes, $curve::PublicKey::decompress, &mut decompressed)?;
-            $curve::PublicKey::from_x962_uncompressed(point)?;
-            Ok(PublicKey::from_encoding(algorithm, point))
-        }
-
-nist_curve!(p256, P256, curve::P256, p256_public_key);
-
-nist_curve!(p384, P384, curve::P384, p384_public_key);
-
-nist_curve!(p521, P521, curve::P521, p521_public_key);
-
 ```
 -/
 
@@ -226,35 +196,6 @@ def high.agreement.PublicKey.Insts.CoreCloneClone.clone (pk : high.agreement.Pub
 end rind.x86_64.curves
 
 namespace rind.x86_64.setup
-
-def parsePoint {P : Type} (a : high.agreement.Algorithm)
-    (parse : Slice U8 → Result (core.result.Result P error.Error)) (point : Slice U8) :
-    Result (core.result.Result high.agreement.PublicKey error.Error) := do
-  let result ← parse point
-  match result with
-  | .Err e => ok (.Err e)
-  | .Ok _ =>
-    let pk ← high.agreement.PublicKey.from_encoding a point
-    ok (.Ok pk)
-
-/-- The NIST parser normalizes SEC 1 before validating both coordinates. -/
-def parseNist {P : Type} (a : high.agreement.Algorithm) (n : Usize)
-    (decompress : Slice U8 → Slice U8 →
-      Result (core.result.Result (Slice U8) error.Error × Slice U8))
-    (parse : Slice U8 → Result (core.result.Result P error.Error)) (bytes : Slice U8) :
-    Result (core.result.Result high.agreement.PublicKey error.Error) := do
-  let (u, _) ← high.sec1.uncompressed bytes decompress (Array.repeat n 0#u8).to_slice
-  match u with
-  | .Err e => ok (.Err e)
-  | .Ok point => parsePoint a parse point
-
-def high.agreement.PublicKey.new (a : high.agreement.Algorithm) (b : Slice U8) :
-    Result (core.result.Result high.agreement.PublicKey error.Error) :=
-  match a with
-  | .X25519 => high.agreement.x25519_public_key a b
-  | .ECDH_P256 => parseNist a 65#usize mid.p256.PublicKey.decompress mid.p256.PublicKey.from_x962_uncompressed b
-  | .ECDH_P384 => parseNist a 97#usize mid.p384.PublicKey.decompress mid.p384.PublicKey.from_x962_uncompressed b
-  | .ECDH_P521 => parseNist a 133#usize mid.p521.PublicKey.decompress mid.p521.PublicKey.from_x962_uncompressed b
 
 /-- `PrivateKey::to_scalar` selects the translated encoder on the key's variant. -/
 def high.agreement.PrivateKey.to_scalar (k : high.agreement.PrivateKey) : Result high.agreement.Scalar := do

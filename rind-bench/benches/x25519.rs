@@ -32,7 +32,10 @@ fn vg_agrees_with_rind() {
     );
     assert_eq!(
         key.exchange(&PublicKey::from_bytes(PUBLIC_KEY)).unwrap()[..],
-        *rind_key.agree(PUBLIC_KEY).unwrap().as_ref()
+        *rind_key
+            .agree(&rind::agreement::PublicKey::new(&rind::agreement::X25519, PUBLIC_KEY).unwrap())
+            .unwrap()
+            .as_ref()
     );
 }
 
@@ -41,7 +44,8 @@ fn rind_ecdh() {
     use rind::agreement::*;
     let our_private_key = PrivateKey::generate(&X25519).unwrap();
     black_box(our_private_key.public_key());
-    black_box(our_private_key.agree(PUBLIC_KEY).unwrap());
+    let peer = PublicKey::new(&X25519, PUBLIC_KEY).unwrap();
+    black_box(our_private_key.agree(&peer).unwrap());
 }
 
 mod x25519_ecdh {
@@ -62,7 +66,15 @@ mod x25519_ecdh {
             *rind_key.public_key().as_ref()
         );
         let secret = ossl_evp::agree::<32>(&priv_key, &peer);
-        assert_eq!(secret, *rind_key.agree(PUBLIC_KEY).unwrap().as_ref());
+        assert_eq!(
+            secret,
+            *rind_key
+                .agree(
+                    &rind::agreement::PublicKey::new(&rind::agreement::X25519, PUBLIC_KEY).unwrap()
+                )
+                .unwrap()
+                .as_ref()
+        );
         (ossl_evp::Keygen::new(c"X25519"), parser)
     }
 
@@ -247,7 +259,15 @@ mod x25519_keygen {
             rind::agreement::PrivateKey::from_scalar(&rind::agreement::X25519, &SCALAR).unwrap();
         let peer = ossl_evp::PublicParser::new(c"X25519").parse(rind_key.public_key().as_ref());
         let secret = ossl_evp::agree::<32>(&key, &peer);
-        assert_eq!(secret, *rind_key.agree(&pub_bytes).unwrap().as_ref());
+        assert_eq!(
+            secret,
+            *rind_key
+                .agree(
+                    &rind::agreement::PublicKey::new(&rind::agreement::X25519, &pub_bytes).unwrap()
+                )
+                .unwrap()
+                .as_ref()
+        );
         keygen
     }
 
@@ -291,7 +311,8 @@ mod x25519_ecdh_stored {
     #[bench(setup = rind_key)]
     fn rind(key: &Dit<rind::agreement::PrivateKey>) {
         let public_key: &[u8] = PUBLIC_KEY;
-        black_box(key.agree(public_key).unwrap());
+        let peer = rind::agreement::PublicKey::new(&rind::agreement::X25519, public_key);
+        black_box(key.agree(&peer.unwrap()).unwrap());
     }
 
     fn vg_key() -> Dit<verified_garbage::x25519::PrivateKey> {
@@ -303,6 +324,55 @@ mod x25519_ecdh_stored {
     fn verified_garbage(key: &verified_garbage::x25519::PrivateKey) {
         let peer = verified_garbage::x25519::PublicKey::from_bytes(PUBLIC_KEY);
         black_box(key.exchange(&peer).unwrap());
+    }
+}
+
+// Agree with a stored key and a peer key parsed once, as a server reusing a
+// peer's key does: the multiplication alone.
+mod x25519_ecdh_parsed {
+    use swole::bench;
+
+    use super::*;
+
+    fn aws_key() -> (
+        aws_lc_rs::agreement::PrivateKey,
+        aws_lc_rs::agreement::ParsedPublicKey,
+    ) {
+        use aws_lc_rs::agreement;
+        let key = agreement::PrivateKey::from_private_key(&agreement::X25519, &SCALAR).unwrap();
+        let public_key: &[u8] = PUBLIC_KEY;
+        let peer = agreement::UnparsedPublicKey::new(&agreement::X25519, public_key);
+        (key, peer.try_into().unwrap())
+    }
+
+    #[bench(setup = aws_key)]
+    fn aws_lc_rs(
+        (key, peer): &(
+            aws_lc_rs::agreement::PrivateKey,
+            aws_lc_rs::agreement::ParsedPublicKey,
+        ),
+    ) {
+        use aws_lc_rs::{agreement, error};
+
+        // `agree` consumes the key it takes, so aws-lc-rs reuses one by
+        // cloning it: an EVP_PKEY reference and a copy of its encoding.
+        agreement::agree(key, peer.clone(), error::Unspecified, |key_material| {
+            black_box(key_material);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn rind_key() -> Dit<(rind::agreement::PrivateKey, rind::agreement::PublicKey)> {
+        use rind::agreement::*;
+        let key = PrivateKey::from_scalar(&X25519, &SCALAR).unwrap();
+        Dit::hold((key, PublicKey::new(&X25519, PUBLIC_KEY).unwrap()))
+    }
+
+    #[bench(setup = rind_key)]
+    fn rind(input: &Dit<(rind::agreement::PrivateKey, rind::agreement::PublicKey)>) {
+        let (key, peer) = &**input;
+        black_box(key.agree(peer).unwrap());
     }
 }
 

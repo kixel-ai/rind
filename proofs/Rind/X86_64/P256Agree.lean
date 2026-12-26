@@ -51,6 +51,12 @@ structure RunsP256Vg : Prop where
       (hq : p256Pow p256G (wordsNat k.scalar.val) = some (x, y)) (hc : p256OnCurve (some (x, y))) :
     mid.p256.PrivateKey.vg_public_key k vg ⦃ b =>
       b.val.head? = some 4#u8 ∧ x962Coords b.val = (x, y) ⦄
+  public_pair (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
+      (hk : wordsNat k.scalar.val < n256) (x y : Nat)
+      (hq : p256Pow p256G (wordsNat k.scalar.val) = some (x, y)) (hc : p256OnCurve (some (x, y))) :
+    mid.p256.PrivateKey.vg_public k vg ⦃ r =>
+      r.1.val.head? = some 4#u8 ∧ x962Coords r.1.val = (x, y) ∧
+        p256Represents2 (some (x, y)) (pairNat r.2.xy.val) ⦄
   verify (h : Runs) (vg : low.x86_64.p256_vg.P256) (point : mid.p256.AffineMontPoint)
       (Q : P256Point) (hQ : p256OnCurve Q) (hpt : p256Represents2 Q (pairNat point.xy.val))
       (r s e : mid.p256.Scalar) :

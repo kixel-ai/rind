@@ -211,7 +211,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | HPKE, over the rows it builds on | ? (X25519 with AES-128-GCM) · rind | ? (X25519 with AES-128-GCM; Linux only) · rind | rind |  |
 | PBKDF2 | verified-garbage + rind | rind |  |  |
 | Argon2id | ? · libsodium + rind |  | rind |  |
-| X25519 | ✓ · s2n-bignum |  | ? · BoringSSL + curve25519-dalek | ? · curve25519-dalek |
+| X25519 | ? · s2n-bignum |  | ? · BoringSSL + curve25519-dalek | ? · curve25519-dalek |
 | Ed25519 | ? · s2n-bignum + Graviola + rind |  | ? · curve25519-dalek + rind |  |
 | P-256 ECDH, ECDSA | ? (ECDH, ECDSA with SHA-256) · verified-garbage + s2n-bignum + Graviola |  | ? (ECDH, ECDSA with SHA-256) · fiat-crypto + rind ⚡ + Graviola ⚡ | fiat-crypto + rind + Graviola ⚡ |
 | P-384 ECDH, ECDSA | ? (ECDH, ECDSA with SHA-384) · s2n-bignum + rind + Graviola + verified-garbage |  | ? (ECDH, ECDSA with SHA-384) · fiat-crypto + rind + Graviola | fiat-crypto + rind |

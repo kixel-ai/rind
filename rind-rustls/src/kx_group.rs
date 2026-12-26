@@ -91,10 +91,19 @@ struct Active {
 
 impl crypto::ActiveKeyExchange for Active {
     fn complete(self: Box<Self>, peer: &[u8]) -> Result<crypto::SharedSecret, rustls::Error> {
-        let shared_secret = self
-            .priv_key
-            .agree(peer)
-            .map_err(|_| rustls::Error::from(rustls::PeerMisbehaved::InvalidKeyShare))?;
+        // TLS 1.3 sends a NIST point uncompressed (RFC 8446 section
+        // 4.2.8.2), so the compressed and hybrid ones `PublicKey::new` also
+        // takes are refused, as rustls's own providers refuse them, by their
+        // tag before a compressed one costs a square root.
+        let invalid = rustls::Error::from(rustls::PeerMisbehaved::InvalidKeyShare);
+        let algorithm = self.priv_key.algorithm();
+        if *algorithm != agreement::X25519 && peer.first() != Some(&0x04) {
+            return Err(invalid);
+        }
+        let shared_secret = agreement::PublicKey::new(algorithm, peer)
+            .ok()
+            .and_then(|parsed| self.priv_key.agree(&parsed).ok())
+            .ok_or(invalid)?;
         Ok(crypto::SharedSecret::from(shared_secret.as_ref()))
     }
 
@@ -144,6 +153,27 @@ mod tests {
             assert_eq!(active.ffdhe_group(), None);
             let peer = agreement::PrivateKey::generate(algorithm).unwrap();
             assert!(active.complete(peer.public_key().as_ref()).is_ok());
+        }
+    }
+
+    /// A NIST share is taken uncompressed only, as rustls's own providers
+    /// take it, though `agreement::PublicKey::new` also parses the others.
+    #[test]
+    fn refuses_compressed_and_hybrid_shares() {
+        for (group, algorithm) in [
+            (SECP256R1, &agreement::ECDH_P256),
+            (SECP384R1, &agreement::ECDH_P384),
+        ] {
+            let peer = agreement::PrivateKey::generate(algorithm).unwrap();
+            let point = peer.public_key().as_ref();
+            let parity = point[point.len() - 1] & 1;
+            let compressed = [&[2 | parity][..], &point[1..1 + point.len() / 2]].concat();
+            let hybrid = [&[6 | parity][..], &point[1..]].concat();
+            for share in [&compressed, &hybrid] {
+                assert!(agreement::PublicKey::new(algorithm, share).is_ok());
+                assert!(group.start().unwrap().complete(share).is_err());
+            }
+            assert!(group.start().unwrap().complete(point).is_ok());
         }
     }
 

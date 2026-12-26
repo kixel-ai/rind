@@ -19,12 +19,12 @@ abbrev call (off : Nat) (sym : String) : Rind.AArch64.Reloc := ⟨off, "R_AARCH6
 def hpkeKeyDrop : Fun :=
   { name := "drop_hpke_private_key",
      words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xaa0003f3, 0x94000000, 0xaa1303e0, 0x38408408, 0x7100051f, 0x5400012c,
-       0x340002c8, 0x7100051f, 0x540001e1, 0x94000000, 0x39440268, 0x7100051f, 0x5400028c, 0x1400001f, 0x7100091f,
-       0x54000320, 0x71000d1f, 0x540000c1, 0x94000000, 0x39440268, 0x7100051f, 0x5400016c, 0x14000016, 0x94000000,
-       0x39440268, 0x7100051f, 0x540000cc, 0x14000011, 0x94000000, 0x39440268, 0x7100051f, 0x540001ad, 0x7100091f,
-       0x540002c0, 0x71000d1f, 0x54000201, 0x91042260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000, 0x39440268,
-       0x7100051f, 0x54fffeac, 0x340001e8, 0x7100051f, 0x540000a1, 0x91042260, 0xf9400bf3, 0xa8c27bfd, 0x14000000,
-       0x91042260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x91042260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0xf9400bf3,
+       0x340002c8, 0x7100051f, 0x540001e1, 0x94000000, 0x39466268, 0x7100051f, 0x5400028c, 0x1400001f, 0x7100091f,
+       0x54000320, 0x71000d1f, 0x540000c1, 0x94000000, 0x39466268, 0x7100051f, 0x5400016c, 0x14000016, 0x94000000,
+       0x39466268, 0x7100051f, 0x540000cc, 0x14000011, 0x94000000, 0x39466268, 0x7100051f, 0x540001ad, 0x7100091f,
+       0x540002c0, 0x71000d1f, 0x54000201, 0x91068260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x94000000, 0x39466268,
+       0x7100051f, 0x54fffeac, 0x340001e8, 0x7100051f, 0x540000a1, 0x91068260, 0xf9400bf3, 0xa8c27bfd, 0x14000000,
+       0x91068260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0x91068260, 0xf9400bf3, 0xa8c27bfd, 0x14000000, 0xf9400bf3,
        0xa8c27bfd, 0xd65f03c0],
      relocs := [call 16 "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop",
        call 48 "<rind::high::hpke::Key<rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem512>, rind::high::hpke::PrivateOps<rind::mid::mlkem::MlKem512>>>::free",
@@ -40,8 +40,8 @@ def hpkeKeyDrop : Fun :=
 /-- What else only it reaches. -/
 def hpkeOnly : List Fun :=
   [{ name := "<rind::high::hpke::PrivateKey as core::ops::drop::Drop>::drop",
-     words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0x39400008, 0xaa0003f3, 0x34000068, 0x91002260, 0x94000000, 0x39440268,
-       0x34000068, 0x91042260, 0x94000000, 0xaa1303e0, 0x52803601, 0xf9400bf3, 0xa8c27bfd, 0x14000000],
+     words := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0x39400008, 0xaa0003f3, 0x34000068, 0x91002260, 0x94000000, 0x39466268,
+       0x34000068, 0x91068260, 0x94000000, 0xaa1303e0, 0x52805c01, 0xf9400bf3, 0xa8c27bfd, 0x14000000],
      relocs := [call 28 "<rind::high::hpke::Key<rind::high::kem::DecapsulationKey<rind::high::kem::XWing>, rind::high::hpke::PrivateOps<rind::high::kem::XWing>>>::free",
        call 44 "<rind::high::hpke::Key<rind::high::kem::DecapsulationKey<rind::high::kem::XWing>, rind::high::hpke::PrivateOps<rind::high::kem::XWing>>>::free",
        tail 64 zeroName] },
@@ -73,7 +73,7 @@ def hpkeOnly : List Fun :=
 /-- What it and the entries of `code` reach. -/
 def hpkeShared : List Fun :=
   [{ name := "<rind::high::agreement::PrivateKey as core::ops::drop::Drop>::drop",
-     words := [0x52801e01, 0x14000000],
+     words := [0x52803101, 0x14000000],
      relocs := [tail 4 zeroName] }]
 
 /-- What the boxes' `free`s reach. -/

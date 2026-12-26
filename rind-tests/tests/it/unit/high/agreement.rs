@@ -32,7 +32,8 @@ fn acvp_x25519() {
         for test in group.tests() {
             let key = PrivateKey::from_scalar(&X25519, &test.hex("privateIut")).unwrap();
             assert_eq!(key.public_key().as_ref(), test.hex("publicIut"));
-            let shared = key.agree(&test.hex("publicServer"));
+            let shared = PublicKey::new(&X25519, &test.hex("publicServer"))
+                .and_then(|peer| key.agree(&peer));
             match test.flag("testPassed") {
                 true => assert_eq!(public(&shared.unwrap()), test.hex("z")),
                 false => assert!(shared.is_err()),
@@ -57,14 +58,11 @@ fn agrees() {
         let alice_public = alice.public_key();
         let bob_public = bob.public_key();
 
-        let alice_secret = public(&alice.agree(bob_public.as_ref()).unwrap());
-        let bob_secret = public(&bob.agree(alice_public.as_ref()).unwrap());
+        let alice_secret = public(&alice.agree(bob_public).unwrap());
+        let bob_secret = public(&bob.agree(alice_public).unwrap());
         assert_eq!(alice_secret, bob_secret);
         // A key agrees again, with the same result.
-        assert_eq!(
-            public(&alice.agree(bob_public.as_ref()).unwrap()),
-            alice_secret
-        );
+        assert_eq!(public(&alice.agree(bob_public).unwrap()), alice_secret);
     }
 }
 
@@ -76,7 +74,7 @@ fn round_trips() {
             .unwrap()
             .public_key()
             .clone();
-        let secret = public(&key.agree(peer.as_ref()).unwrap());
+        let secret = public(&key.agree(&peer).unwrap());
 
         let scalar = key.to_scalar();
         let pkcs8 = key.to_pkcs8();
@@ -85,7 +83,7 @@ fn round_trips() {
             PrivateKey::from_pkcs8(algorithm, pkcs8.as_ref()).unwrap(),
         ] {
             assert_eq!(loaded.public_key().as_ref(), key.public_key().as_ref());
-            assert_eq!(public(&loaded.agree(peer.as_ref()).unwrap()), secret);
+            assert_eq!(public(&loaded.agree(&peer).unwrap()), secret);
             let (loaded_scalar, loaded_pkcs8) = (loaded.to_scalar(), loaded.to_pkcs8());
             let loaded_scalar = ct::public_bytes(loaded_scalar.as_ref());
             let scalar = ct::public_bytes(scalar.as_ref());

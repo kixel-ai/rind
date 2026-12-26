@@ -48,7 +48,10 @@ marker `K`'s own `Agree` functions, which the model calls directly. -/
 @[reducible] def high.agreement.Ops (_Key : Type) : Type := Unit
 
 opaque mid.p256.PrivateKey : Type
+opaque mid.p256.PublicKey : Type
 opaque mid.p384.PrivateKey : Type
+opaque mid.p384.PublicKey : Type
 opaque mid.p521.PrivateKey : Type
+opaque mid.p521.PublicKey : Type
 
 end rind.portable

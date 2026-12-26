@@ -53,6 +53,11 @@ class TestInterfaceImports(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, f"{root} reaches {audit}"):
                 BRIDGES["check_recheck_imports"](root, ["Rind.Core", audit])
 
+    def test_committed_audits_are_generated(self):
+        for name, audit in (("VgSha512Audit", "sha512_audit"), ("VgCurveAudit", "curve_audit"), ("VgPbkdf2Audit", "pbkdf2_audit")):
+            with self.subTest(audit=name):
+                self.assertEqual((ROOT / f"proofs/Rind/Aarch64/{name}.lean").read_text(), BRIDGES[audit]())
+
     def test_missing_root(self):
         for root in ("Rind.Aarch64.NoSuchRoot", "NoSuchTree.Abi"):
             with self.assertRaisesRegex(SystemExit, f"missing imports via {root}|no interface root {root}"):

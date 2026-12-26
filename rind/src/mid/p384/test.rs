@@ -41,7 +41,7 @@ fn vg_public_key_matches_comb() {
         let comb = key.0.public_point();
         assert_eq!(key.public_key_uncompressed(), comb.as_bytes_uncompressed());
         assert_eq!(
-            key.0.public_key_uncompressed(),
+            key.0.public_key().as_bytes_uncompressed(),
             comb.as_bytes_uncompressed()
         );
         assert_eq!(key.public_key_x_scalar().as_bytes(), {
@@ -233,7 +233,7 @@ fn public_add_affine_edges() {
 fn generate_key_known_answer() {
     let bytes = b"\x76\x6e\x61\x42\x5b\x2d\xa9\xf8\x46\xc0\x9f\xc3\x56\x4b\x93\xa6\xf8\x60\x3b\x73\x92\xc7\x85\x16\x5b\xf2\x0d\xa9\x48\xc4\x9f\xd1\xfb\x1d\xee\x4e\xdd\x64\x35\x6b\x9f\x21\xc5\x88\xb7\x5d\xfd\x81";
     let private = PrivateKey::from_bytes(bytes).unwrap();
-    let public = private.public_key_uncompressed();
+    let public = private.public_key().as_bytes_uncompressed();
     const EXPECTED: &[u8; 97] = &[
         0x04, 0x7a, 0x6e, 0xc8, 0xd3, 0x11, 0xd5, 0xca, 0x58, 0x8b, 0xae, 0xd4, 0x1b, 0xe3, 0xe9,
         0x8f, 0x30, 0xc9, 0x29, 0x48, 0x44, 0xec, 0xbb, 0x62, 0x99, 0x95, 0x65, 0x36, 0x35, 0xdb,
@@ -327,7 +327,7 @@ fn decompress_needs_room_for_the_point() {
     let mut private = [0u8; Scalar::BYTES];
     private[Scalar::BYTES - 1] = 7;
     let public = PrivateKey::from_bytes(&private).unwrap();
-    let public = public.public_key_uncompressed();
+    let public = public.public_key().as_bytes_uncompressed();
     let mut compressed = public[..49].to_vec();
     compressed[0] = 2 | public[97 - 1] & 1;
     let mut output = [0u8; PublicKey::BYTES];

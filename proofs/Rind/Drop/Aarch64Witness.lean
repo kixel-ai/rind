@@ -234,7 +234,7 @@ theorem dropped_hpke {d e : Nat} (hd : d < 5) (he : e < 5) :
     let sh := hpkeKeyShape d e
     let a := machine sh (symbol "drop_hpke_private_key")
     (∀ b ∈ sh.blocks, sh.Has (memory sh) valueAt b) ∧
-      ∃ pcs z, image.Runs a pcs z ∧ Dropped a sh env (fun _ => False) 128 valueAt 432 z := by
+      ∃ pcs z, image.Runs a pcs z ∧ Dropped a sh env (fun _ => False) 128 valueAt 736 z := by
   have ok := List.all_eq_true.mp (List.all_eq_true.mp hpke_fits d (List.mem_range.mpr hd)) e (List.mem_range.mpr he)
   have := ready (pc := symbol "drop_hpke_private_key") (room := 128) ok (by decide)
   exact ⟨this.2.2, drops_hpke (loaded hpke_all) frees (by decide) hd he this.1 (statics hpke_all this.2.1) rfl⟩

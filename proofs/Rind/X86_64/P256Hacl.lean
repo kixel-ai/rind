@@ -13,7 +13,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 of the specs rind's P-256 theorems state is that one, on the lengths HACL*'s
 types fix: `x962Coords_eq`, `x962Outcome_ok`, `p256PublicKey_iff`,
 `x962Compress_eq`, `decompress_eq`, `sec1Outcome_ok`, `p256Agreement_ok`,
-and `sha256E_eq`. An outcome is HACL*'s in which inputs it accepts and what it
+`shared_iff` and `sha256E_eq`. An outcome is HACL*'s in which inputs it accepts and what it
 gives for them. Which error refuses the rest is rind's own choice.
 
 HACL* has no hybrid encoding, so `sec1Outcome_ok` leaves `x962Hybrid` as it
@@ -410,59 +410,69 @@ def Shared (sk peer : List U8) (z : List (BitVec 8)) : Prop :=
   peer.length = 65 ∧ ∃ raw shared, pkUncompressedToRaw (bytes peer) = some raw ∧
     ecdh raw (bytes sk) = some shared ∧ z = rind.hacl.sub shared 0 32
 
-theorem shared_iff (sk peer : List U8) (hn : beNat sk < n256) (z : List (BitVec 8)) :
-    Shared sk peer z ↔ peer.length = 65 ∧ peer.head? = some 4#u8 ∧ p256OnCurve (some (x962Coords peer)) ∧
-      ∃ x y, p256Pow (some (x962Coords peer)) (beNat sk) = some (x, y) ∧
-        z = rind.hacl.natToIntseqBe 32 x := by
-  refine and_congr_right fun _ => ?_
-  have h := uncompressed_load peer
-  simp only [hacl.ecdh_eq]
-  by_cases hc : peer.head? = some 4#u8 ∧ p256OnCurve (some (x962Coords peer))
-  swap
-  · rw [ite_eq_right hc] at h
-    refine iff_of_false ?_ fun h => hc ⟨h.1, h.2.1⟩
-    rintro ⟨raw, shared, hr, he, -⟩
-    rw [hr, Option.bind_some] at h
-    rw [h] at he
-    simp at he
-  rw [ite_eq_left hc] at h
-  obtain ⟨raw, hr, hP⟩ := Option.bind_eq_some_iff.mp h
-  rw [hr]
-  have he (shared) : (if 0 < beNat sk ∧ beNat sk < n256 then
-      (affPointLoad raw).map fun P => affPointStore ((p256Pow (some P) (beNat sk)).getD (0, 0))
-      else none) = some shared ↔ ∃ x y, p256Pow (some (x962Coords peer)) (beNat sk) = some (x, y) ∧
-        affPointStore (x, y) = shared := by
-    rw [hP, Option.map_some]
-    by_cases h0 : 0 < beNat sk
-    · rw [ite_eq_left ⟨h0, hn⟩]
-      cases hq : p256Pow (some (x962Coords peer)) (beNat sk) with
-      | none => exact (p256_order _ hc.2 (by simp) _ h0 hn hq).elim
-      | some Q =>
-        obtain ⟨x, y⟩ := Q
-        rw [Option.getD_some, Option.some.injEq]
-        constructor
-        · intro h; exact ⟨x, y, rfl, h⟩
-        · rintro ⟨x', y', h, h'⟩
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-          exact h'
-    · rw [ite_eq_right fun h => h0 h.1, Nat.eq_zero_of_not_pos h0]
-      have h0 : p256Pow (some (x962Coords peer)) 0 = none := rfl
-      rw [h0]
-      constructor
-      · intro h; exact (Option.some_ne_none _ h.symm).elim
-      · rintro ⟨x, y, h, -⟩; exact (Option.some_ne_none _ h.symm).elim
+/-- `aff_point_load` reads back a point of the curve that `aff_point_store` wrote. -/
+theorem load_store {P : AffPoint} (hP : p256OnCurve (some P)) : affPointLoad (affPointStore P) = some P := by
+  obtain ⟨x, y⟩ := P
+  have hl (n : Nat) := rsa.hacl_natToIntseqBe_length 32 n
+  have hp : p256 < 256 ^ 32 := by simp [p256]
+  have e1 : rind.hacl.sub (affPointStore (x, y)) 0 32 = rind.hacl.natToIntseqBe 32 x := by
+    rw [affPointStore, rind.hacl.sub, rind.hacl.slice, List.drop_zero, List.take_append_of_le_length (by simp [hl]),
+      List.take_of_length_le (by simp [hl])]
+  have e2 : rind.hacl.sub (affPointStore (x, y)) 32 32 = rind.hacl.natToIntseqBe 32 y := by
+    rw [affPointStore, rind.hacl.sub, rind.hacl.slice, List.drop_append_of_le_length (by simp [hl]),
+      List.drop_of_length_le (by simp [hl]), List.nil_append, List.take_of_length_le (by simp [hl])]
+  rw [hacl.affPointLoad_eq, e1, e2, hacl.natFrom_natTo 32 _ (hP.1.trans hp), hacl.natFrom_natTo 32 _ (hP.2.1.trans hp)]
+  exact ite_eq_left hP
+
+/-- `ecdh` with the peer's point `P`, as `aff_point_store` writes it, gives a
+point whose first 32 bytes, its x, are `z`. -/
+def SharedPoint (sk : List U8) (P : AffPoint) (z : List (BitVec 8)) : Prop :=
+  ∃ shared, ecdh (affPointStore P) (bytes sk) = some shared ∧ z = rind.hacl.sub shared 0 32
+
+theorem sharedPoint_iff (sk : List U8) (hn : beNat sk < n256) {P : AffPoint} (hP : p256OnCurve (some P))
+    (z : List (BitVec 8)) :
+    SharedPoint sk P z ↔ ∃ x y, p256Pow (some P) (beNat sk) = some (x, y) ∧ z = rind.hacl.natToIntseqBe 32 x := by
   have hs (x y : Nat) : rind.hacl.sub (affPointStore (x, y)) 0 32 = rind.hacl.natToIntseqBe 32 x := by
     have hl := rsa.hacl_natToIntseqBe_length 32 x
     rw [affPointStore, rind.hacl.sub, rind.hacl.slice, List.drop_zero, List.take_append_of_le_length (by simp [hl]),
       List.take_of_length_le (by simp [hl])]
-  constructor
-  · rintro ⟨_, shared, hr', h, rfl⟩
-    cases hr'
-    obtain ⟨x, y, hq, rfl⟩ := (he shared).mp h
-    exact ⟨hc.1, hc.2, x, y, hq, hs x y⟩
-  · rintro ⟨-, -, x, y, hq, hz⟩
-    have h := (he (affPointStore (x, y))).mpr ⟨x, y, hq, rfl⟩
-    exact ⟨raw, affPointStore (x, y), rfl, h, hz.trans (hs x y).symm⟩
+  simp only [SharedPoint, hacl.ecdh_eq, load_store hP, Option.map_some]
+  by_cases h0 : 0 < beNat sk
+  · rw [ite_eq_left ⟨h0, hn⟩]
+    cases hq : p256Pow (some P) (beNat sk) with
+    | none => exact (p256_order _ hP (by simp) _ h0 hn hq).elim
+    | some Q =>
+      obtain ⟨x, y⟩ := Q
+      simp only [Option.getD_some, Option.some.injEq, exists_eq_left', hs, Prod.mk.injEq]
+      constructor
+      · intro h; exact ⟨x, y, ⟨rfl, rfl⟩, h⟩
+      · rintro ⟨_, _, ⟨rfl, rfl⟩, h⟩; exact h
+  · rw [ite_eq_right fun h => h0 h.1, Nat.eq_zero_of_not_pos h0]
+    have h0 : p256Pow (some P) 0 = none := rfl
+    simp [h0]
+
+/-- `ecdh` of a peer's 65 bytes is that of the point they hold, if
+`validate_public_key` accepts them. -/
+theorem shared_iff (sk peer : List U8) (z : List (BitVec 8)) :
+    Shared sk peer z ↔ Accepts peer ∧ SharedPoint sk (x962Coords peer) z := by
+  rw [accepts_iff, Shared, and_assoc]
+  refine and_congr_right fun _ => ?_
+  have h := uncompressed_load peer
+  by_cases hc : peer.head? = some 4#u8 ∧ p256OnCurve (some (x962Coords peer))
+  · rw [ite_eq_left hc] at h
+    obtain ⟨raw, hr, hP⟩ := Option.bind_eq_some_iff.mp h
+    have he : ecdh raw (bytes sk) = ecdh (affPointStore (x962Coords peer)) (bytes sk) := by
+      rw [hacl.ecdh_eq, hacl.ecdh_eq, hP, load_store hc.2]
+    simp only [hr, Option.some.injEq, SharedPoint, ← he, hc.1, hc.2, and_self, true_and]
+    constructor
+    · rintro ⟨_, shared, rfl, h⟩; exact ⟨shared, h⟩
+    · rintro ⟨shared, h⟩; exact ⟨raw, shared, rfl, h⟩
+  · rw [ite_eq_right hc] at h
+    refine iff_of_false ?_ fun h => hc h.1
+    rintro ⟨raw, shared, hr, he, -⟩
+    rw [hr, Option.bind_some] at h
+    rw [hacl.ecdh_eq, h] at he
+    simp at he
 
 /-- 32 bytes are the number `x` as `nat_to_intseq_be` writes it. -/
 theorem beNat_eq_iff (s : Std.Array U8 32#usize) {x : Nat} (hx : x < 256 ^ 32) :
@@ -471,42 +481,31 @@ theorem beNat_eq_iff (s : Std.Array U8 32#usize) {x : Nat} (hx : x < 256 ^ 32) :
   · rintro rfl; exact (hacl.natToIntseqBe_beNat _ 32 (by simp)).symm
   · intro h; rw [← hacl.natFromIntseqBe_bytes, h, hacl.natFrom_natTo 32 x hx]
 
-/-- `p256Agreement` gives the secret `ecdh` does. -/
-theorem p256Agreement_ok (sk peer : List U8) (hn : beNat sk < n256) (r : high.agreement.Secret) :
-    p256Agreement (beNat sk) peer (.Ok r) ↔ ∃ s, r = .P256 s ∧ Shared sk peer (bytes s.val) := by
-  simp only [shared_iff sk peer hn, p256Agreement]
-  cases peer.head? with
+/-- `p256Agreement` gives the secret `ecdh` does, for every peer's point on
+the curve. `shared_iff` says the same of the peer's bytes. -/
+theorem p256Agreement_ok (sk : List U8) (hn : beNat sk < n256) {P : AffPoint} (hP : p256OnCurve (some P))
+    (r : high.agreement.Secret) :
+    p256Agreement (beNat sk) (some P) (.Ok r) ↔ ∃ s, r = .P256 s ∧ SharedPoint sk P (bytes s.val) := by
+  simp only [sharedPoint_iff sk hn hP, p256Agreement]
+  cases hq : p256Pow (some P) (beNat sk) with
   | none => simp
-  | some t =>
-    by_cases h4 : t = 4#u8 <;> by_cases hl : peer.length = 65 <;>
-      by_cases hc : p256OnCurve (some (x962Coords peer)) <;> simp only [h4, hl, hc, ↓reduceIte, reduceCtorEq,
-        Option.some.injEq, false_and, and_false, exists_false, true_and]
-    cases hq : p256Pow (some (x962Coords peer)) (beNat sk) with
-    | none => simp
-    | some Q =>
-      obtain ⟨x, y⟩ := Q
-      obtain ⟨hon, hx, -⟩ := pow_lt hc hq
-      simp only [hon, ↓reduceIte, core.result.Result.Ok.injEq, Option.some.injEq, Prod.mk.injEq]
-      refine exists_congr fun s => and_congr_right fun _ => ?_
-      rw [beNat_eq_iff s hx]
-      exact ⟨fun h => ⟨x, y, ⟨rfl, rfl⟩, h⟩, by rintro ⟨_, _, ⟨rfl, rfl⟩, h⟩; exact h⟩
+  | some Q =>
+    obtain ⟨x, y⟩ := Q
+    obtain ⟨hon, hx, -⟩ := pow_lt hP hq
+    simp only [hon, ↓reduceIte, core.result.Result.Ok.injEq, Option.some.injEq, Prod.mk.injEq]
+    refine exists_congr fun s => and_congr_right fun _ => ?_
+    rw [beNat_eq_iff s hx]
+    exact ⟨fun h => ⟨x, y, ⟨rfl, rfl⟩, h⟩, by rintro ⟨_, _, ⟨rfl, rfl⟩, h⟩; exact h⟩
 
-theorem p256Agreement_err (sk peer : List U8) (hn : beNat sk < n256) :
-    (∃ e, p256Agreement (beNat sk) peer (.Err e)) ↔ ¬ ∃ z, Shared sk peer z := by
-  simp only [shared_iff sk peer hn, p256Agreement]
-  cases peer.head? with
+theorem p256Agreement_err (sk : List U8) (hn : beNat sk < n256) {P : AffPoint} (hP : p256OnCurve (some P)) :
+    (∃ e, p256Agreement (beNat sk) (some P) (.Err e)) ↔ ¬ ∃ z, SharedPoint sk P z := by
+  simp only [sharedPoint_iff sk hn hP, p256Agreement]
+  cases hq : p256Pow (some P) (beNat sk) with
   | none => simp
-  | some t =>
-    by_cases h4 : t = 4#u8 <;> by_cases hl : peer.length = 65 <;>
-      by_cases hc : p256OnCurve (some (x962Coords peer)) <;> simp only [h4, hl, hc, ↓reduceIte, reduceCtorEq,
-        Option.some.injEq, false_and, and_false, exists_false, true_and, core.result.Result.Err.injEq, exists_eq,
-        not_false_eq_true]
-    cases hq : p256Pow (some (x962Coords peer)) (beNat sk) with
-    | none => simp
-    | some Q =>
-      obtain ⟨x, y⟩ := Q
-      obtain ⟨hon, -, -⟩ := pow_lt hc hq
-      simp [hon]
+  | some Q =>
+    obtain ⟨x, y⟩ := Q
+    obtain ⟨hon, -, -⟩ := pow_lt hP hq
+    simp [hon]
 
 /-! ## Digests -/
 

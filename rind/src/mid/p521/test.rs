@@ -272,7 +272,7 @@ fn twin_multiply_exceptional() {
 fn generate_key_known_answer() {
     // From RFC6979 A.2.7.
     let private = PrivateKey::from_bytes(&hex::decode("00fad06daa62ba3b25d2fb40133da757205de67f5bb0018fee8c86e1b68c7e75caa896eb32f1f47c70855836a6d16fcc1466f6d8fbec67db89ec0c08b0e996b83538").unwrap()).unwrap();
-    let public = private.public_key_uncompressed();
+    let public = private.public_key().as_bytes_uncompressed();
     assert_eq!(
         hex::encode(public),
         "04\
@@ -373,7 +373,7 @@ fn decompress_needs_room_for_the_point() {
     let mut private = [0u8; Scalar::BYTES];
     private[Scalar::BYTES - 1] = 7;
     let public = PrivateKey::from_bytes(&private).unwrap();
-    let public = public.public_key_uncompressed();
+    let public = public.public_key().as_bytes_uncompressed();
     let mut compressed = public[..67].to_vec();
     compressed[0] = 2 | public[133 - 1] & 1;
     let mut output = [0u8; PublicKey::BYTES];

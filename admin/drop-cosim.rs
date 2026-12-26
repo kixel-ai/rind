@@ -362,7 +362,7 @@ fn agreement(r: &mut Runner) {
             .unwrap()
             .public_key()
             .clone();
-        entry::drop_secret(r, "agree", key.agree(peer.as_ref()).unwrap());
+        entry::drop_secret(r, "agree", key.agree(&peer).unwrap());
         entry::drop_agreement_scalar(r, "scalar", key.to_scalar());
         entry::drop_pkcs8(r, "agreement", key.to_pkcs8());
         entry::drop_private(

@@ -51,6 +51,49 @@ theorem P521.sec1Outcome_ok {α : Type} {bytes : List U8} {good : nist.Point →
   all_goals simp_all
   all_goals exact ⟨_, h⟩
 
+/-- What holds of each point and value `good` does holds of an outcome's. -/
+theorem P256.sec1Outcome_mono {α : Type} {bytes : List U8} {good good' : nist.Point → α → Prop}
+    (hg : ∀ Q a, good Q a → good' Q a) {r} (h : P256.sec1Outcome bytes good r) : P256.sec1Outcome bytes good' r := by
+  have hx {b : List U8} {Q} (h : x962Outcome b (good Q) r) : x962Outcome b (good' Q) r := by
+    unfold x962Outcome at h ⊢
+    repeat' split at h
+    all_goals simp_all
+    all_goals exact h.imp fun _ h => ⟨h.1, hg _ _ h.2⟩
+  unfold P256.sec1Outcome at h ⊢
+  split at h
+  · exact h
+  · repeat' split at h
+    all_goals simp_all
+    all_goals exact h.imp fun _ h => ⟨h.1, hg _ _ h.2⟩
+
+theorem P384.sec1Outcome_mono {α : Type} {bytes : List U8} {good good' : nist.Point → α → Prop}
+    (hg : ∀ Q a, good Q a → good' Q a) {r} (h : P384.sec1Outcome bytes good r) : P384.sec1Outcome bytes good' r := by
+  have hx {b : List U8} {Q} (h : P384.x962Outcome b (good Q) r) : P384.x962Outcome b (good' Q) r := by
+    unfold P384.x962Outcome at h ⊢
+    repeat' split at h
+    all_goals simp_all
+    all_goals exact h.imp fun _ h => ⟨h.1, hg _ _ h.2⟩
+  unfold P384.sec1Outcome at h ⊢
+  split at h
+  · exact h
+  · repeat' split at h
+    all_goals simp_all
+    all_goals exact h.imp fun _ h => ⟨h.1, hg _ _ h.2⟩
+
+theorem P521.sec1Outcome_mono {α : Type} {bytes : List U8} {good good' : nist.Point → α → Prop}
+    (hg : ∀ Q a, good Q a → good' Q a) {r} (h : P521.sec1Outcome bytes good r) : P521.sec1Outcome bytes good' r := by
+  have hx {b : List U8} {Q} (h : P521.x962Outcome b (good Q) r) : P521.x962Outcome b (good' Q) r := by
+    unfold P521.x962Outcome at h ⊢
+    repeat' split at h
+    all_goals simp_all
+    all_goals exact h.imp fun _ h => ⟨h.1, hg _ _ h.2⟩
+  unfold P521.sec1Outcome at h ⊢
+  split at h
+  · exact h
+  · repeat' split at h
+    all_goals simp_all
+    all_goals exact h.imp fun _ h => ⟨h.1, hg _ _ h.2⟩
+
 /-- What `PublicKey::new` states of each key it returns gives
 `VerifyPanicFree`, whichever curve's `sec1Outcome` it states it in. -/
 theorem VerifyPanicFree.of_outcome {alg : high.signature.ecdsa.VerificationAlgorithm} {bytes : Slice U8}
@@ -328,23 +371,40 @@ theorem p521_ecdsa_verify_asn1_panic_free (h : Runs) (hheld : Held)
 
 /-! ## Key agreement -/
 
+/-! A NIST key agrees without panicking with any peer key whose point is on
+its curve, as every key `PublicKey::new` and `PrivateKey::public_key` build
+holds, and refuses every other curve's key. -/
+
 theorem p256_agree_panic_free (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
-    (hd : wordsNat k.key.scalar.val < n256) (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p256_agree h hvg key k hk hd peer)
+    (hd : wordsNat k.key.scalar.val < n256) (peer : high.agreement.PublicKey)
+    (hpeer : ∀ pk, peer.point = .P256 pk → ∃ P, P256.p256Peer peer P) :
+    PanicFree (high.agreement.PrivateKey.agree key peer) := by
+  by_cases hx : ∃ pk, peer.point = .P256 pk
+  · obtain ⟨pk, hpk⟩ := hx
+    obtain ⟨P, hP⟩ := hpeer pk hpk
+    exact .of_spec (p256_agree h hvg key k hk hd peer P hP)
+  · exact .of_spec (p256_agree_other key k hk peer fun pk hpk => hx ⟨pk, hpk⟩)
 
 theorem p384_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
-    (peer : Slice U8) /- armv7: (hs : wordsNat k.key.scalar.val < n384) -/ :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p384_agree h key k hk peer /- armv7: hs -/)
+    (peer : high.agreement.PublicKey) (hpeer : ∀ pk, peer.point = .P384 pk → ∃ P, p384Peer peer P) /- armv7: (hs : wordsNat k.key.scalar.val < n384) -/ :
+    PanicFree (high.agreement.PrivateKey.agree key peer) := by
+  by_cases hx : ∃ pk, peer.point = .P384 pk
+  · obtain ⟨pk, hpk⟩ := hx
+    obtain ⟨P, hP⟩ := hpeer pk hpk
+    exact .of_spec (p384_agree h key k hk peer P hP /- armv7: hs -/)
+  · exact .of_spec (p384_agree_other key k hk peer fun pk hpk => hx ⟨pk, hpk⟩)
 
 theorem p521_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey) (hk : key.«private» = .P521 k)
-    (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p521_agree h key k hk peer)
+    (peer : high.agreement.PublicKey) (hpeer : ∀ pk, peer.point = .P521 pk → ∃ P, p521Peer peer P) :
+    PanicFree (high.agreement.PrivateKey.agree key peer) := by
+  by_cases hx : ∃ pk, peer.point = .P521 pk
+  · obtain ⟨pk, hpk⟩ := hx
+    obtain ⟨P, hP⟩ := hpeer pk hpk
+    exact .of_spec (p521_agree h key k hk peer P hP)
+  · exact .of_spec (p521_agree_other key k hk peer fun pk hpk => hx ⟨pk, hpk⟩)
 
 /-- Any modeled P-256 signing descriptor's PKCS#8 loader is panic-free. -/
 theorem p256_signing_pkcs8_panic_free

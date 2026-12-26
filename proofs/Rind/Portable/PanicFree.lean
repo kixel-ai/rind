@@ -20,9 +20,18 @@ namespace rind.portable
 
 theorem x25519_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
-    (peer : Slice U8) :
+    (peer : high.agreement.PublicKey) :
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
   .of_spec (x25519_agree h key k hk peer)
+
+/-- X25519's parser, which `PublicKey::new` calls, never panics on any bytes,
+and an X25519 key agrees without panicking with every key it returns. -/
+theorem x25519_parse_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
+    (algorithm : high.agreement.Algorithm) (bytes : Slice U8) :
+    high.agreement.x25519_public_key algorithm bytes ⦃ r =>
+      ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ :=
+  WP.spec_mono (x25519_parse_spec h algorithm bytes) fun _ _ peer _ => x25519_agree_panic_free h key k hk peer
 
 theorem xwing_ciphertext_new_panic_free (M : mid.xwing.MlKem768) (s : Slice U8) :
     PanicFree (high.kem.Ciphertext.new (high.kem.xwing M).inst s) :=

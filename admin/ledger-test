@@ -707,7 +707,7 @@ class SignatureTests(unittest.TestCase):
     def test_page_shows_each_reviewed_text(self):
         page = LEDGER["reviews_page"]
         self.assertIn("None yet.", page([], {}, AWAITING_HUMAN_REVIEW))
-        self.assertIn("- `rind.aarch64.x25519_agree`", page([], {}, AWAITING_HUMAN_REVIEW))
+        self.assertIn("- `rind.aarch64.md5_digest_api_spec`", page([], {}, AWAITING_HUMAN_REVIEW))
         text = "\n".join(page([self.SHIM._replace(upstream="Rust 1.90")], {self.SHIM.key: self.RECORD, "Rind.Other:rind.other": self.RECORD}, ()))
         for shown in ("Reviewed by kixelated on 2026-12-23", "0" * 64, "It is Rust's.", "Upstream: Rust 1.90",
                       "Covers `Rind.Core:rind.core.min`, 1 lines", self.RECORD["source"]):

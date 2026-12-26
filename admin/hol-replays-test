@@ -17,7 +17,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hol_replays as hr
 
-AXIOM = "rind.aarch64.bignum_eq_spec_generated"
+AXIOM = "rind.aarch64.sha3_keccak_f1600_spec_generated"
 ENTRIES = tomllib.loads((hr.ROOT / "benchmarks/verified.toml").read_text())["verified"]
 RECORDS = json.loads(hr.RECORDS.read_text())
 
@@ -69,8 +69,8 @@ class Refusals(unittest.TestCase):
 
     def test_stale_inputs(self):
         for file, old in [
-            ("arm/proofs/bignum_eq.ml", "BIGNUM_EQ_CORRECT"),
-            ("arm/generic/bignum_eq.S", "S2N_BN_SYMBOL(bignum_eq)"),
+            ("arm/proofs/sha3_keccak_f1600.ml", "SHA3_KECCAK_F1600_SUBROUTINE_CORRECT"),
+            ("arm/sha3/sha3_keccak_f1600.S", "S2N_BN_SYMBOL(sha3_keccak_f1600)"),
             # Only through the base file, and only through the assembly.
             ("arm/proofs/instruction.ml", "let "),
             ("include/_internal_s2n_bignum_arm.h", "S2N_BN_SYMBOL"),
@@ -82,7 +82,7 @@ class Refusals(unittest.TestCase):
 
     def test_mismatched_statement(self):
         lean = hr.ROOT / "proofs/Rind" / hr.generated_file(hr.generated_axioms()[AXIOM])
-        with self.with_file(lean, "axiom bignum_eq_spec_generated ", "axiom bignum_eq_spec_generated (_ : False) "):
+        with self.with_file(lean, "axiom sha3_keccak_f1600_spec_generated ", "axiom sha3_keccak_f1600_spec_generated (_ : False) "):
             self.refused(f"{AXIOM}, which has a stale replay record \\(its statement changed\\)")
 
     def test_a_comment_is_no_statement(self):
@@ -96,9 +96,9 @@ class Refusals(unittest.TestCase):
         self.refused("rind.made_up has no `#print axioms` guard or `#bv_axioms` pin", RECORDS, [*ENTRIES, entry | {"theorems": ["rind.made_up"]}])
 
     def test_a_commented_out_guard_checks_nothing(self):
-        guard = "/-- info: 'rind.aarch64.x25519_agree' depends on axioms: "
+        guard = "/-- info: 'rind.aarch64.sha3_family_context' depends on axioms: "
         with self.with_file(hr.ROOT / "proofs/Rind/Aarch64/Axioms.lean", guard, f"/- old:\n{guard}"):
-            self.refused("rind.aarch64.x25519_agree has no `#print axioms` guard|has no record|no ✓ reaches")
+            self.refused("rind.aarch64.sha3_family_context has no `#print axioms` guard|has no record|no ✓ reaches")
 
     def test_bv_axioms_pins_count(self):
         # Its pin spans three lines and names it without its namespace. It also
@@ -122,10 +122,10 @@ class Refusals(unittest.TestCase):
 
 
 class Check(unittest.TestCase):
-    """`check` on a made-up run of `bignum_eq`, whose proven statement comes
+    """`check` on a made-up run of `sha3_keccak_f1600`, whose proven statement comes
     from the Lean the committed one would translate to."""
 
-    UNIT = "upstream_bignum_eq"
+    UNIT = "upstream_sha3_keccak_f1600"
 
     def run_check(self, loaded=None, proven=None, fork=hr.FORK):
         entry = hr.generated_axioms()[AXIOM]
@@ -152,15 +152,15 @@ class Check(unittest.TestCase):
 
     def test_refuses_another_statement(self):
         with self.assertRaisesRegex(hr.Mismatch, "proves another statement"):
-            self.run_check(proven=lambda text: text.replace("axiom bignum_eq_spec_generated ", "axiom bignum_eq_spec_generated (_ : False) "))
-        with self.assertRaisesRegex(hr.Mismatch, "declares axiom bignum_eq_spec_generated 0 times"):
-            self.run_check(proven=lambda text: text.replace("axiom bignum_eq_spec_generated ", "axiom other "))
+            self.run_check(proven=lambda text: text.replace("axiom sha3_keccak_f1600_spec_generated ", "axiom sha3_keccak_f1600_spec_generated (_ : False) "))
+        with self.assertRaisesRegex(hr.Mismatch, "declares axiom sha3_keccak_f1600_spec_generated 0 times"):
+            self.run_check(proven=lambda text: text.replace("axiom sha3_keccak_f1600_spec_generated ", "axiom other "))
 
     def test_refuses_a_load_the_digest_misses(self):
         with self.assertRaisesRegex(hr.Mismatch, "did not load"):
             self.run_check(loaded=["arm/proofs/base.ml"])
         with self.assertRaisesRegex(hr.Mismatch, "loaded arm/proofs/bignum_add.ml, which its input digest misses"):
-            self.run_check(loaded=["arm/proofs/bignum_eq.ml", "arm/proofs/bignum_add.ml"])
+            self.run_check(loaded=["arm/proofs/sha3_keccak_f1600.ml", "arm/proofs/bignum_add.ml"])
 
 
 class Record(unittest.TestCase):

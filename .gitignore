@@ -410,6 +410,7 @@ proofs/Rind/Aarch64/P521Ecdsa.lean
 proofs/Rind/Aarch64/P521Signature.lean
 proofs/Rind/Aarch64/KeyLoad.lean
 proofs/Rind/Aarch64/EcdsaPublicKey.lean
+proofs/Rind/Aarch64/AgreePublicKey.lean
 proofs/Rind/Aarch64/EcdsaPanicFree.lean
 proofs/Rind/Aarch64/P384Decompress.lean
 proofs/Rind/Aarch64/P521Msm.lean
@@ -455,6 +456,8 @@ proofs/Rind/*/Setup/Funs.lean
 proofs/Rind/Aarch64/Setup/TypesExternal.lean
 proofs/Rind/Aarch64/Setup/FunsExternal.lean
 proofs/Rind/Aarch64/HpkeSetup.lean
+proofs/Rind/Aarch64/AgreementParser.lean
+proofs/Rind/Aarch64/AgreementPublicKey.lean
 proofs/Rind/*/Constructors/Types.lean
 proofs/Rind/*/Constructors/Funs.lean
 proofs/Rind/Aarch64/Constructors/TypesExternal.lean
@@ -515,6 +518,9 @@ proofs/Rind/Armv7/P521Keygen.lean
 proofs/Rind/Armv7/P521KeyLoad.lean
 proofs/Rind/Armv7/P521Agreement.lean
 proofs/Rind/Armv7/P521AgreementKeyLoad.lean
+proofs/Rind/Armv7/AgreementParser.lean
+proofs/Rind/Armv7/AgreementPublicKey.lean
+proofs/Rind/Armv7/AgreePublicKey.lean
 proofs/Rind/Armv7/P521Scalar.lean
 proofs/Rind/Armv7/P521Signature.lean
 proofs/Rind/Armv7/P521Ecdsa.lean

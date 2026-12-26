@@ -4,6 +4,7 @@ public import Rind.Armv7.Nist.P521.Multiply
 public import Rind.Armv7.Nist.P521.Naf
 public import Rind.Armv7.P521AgreementKeyLoad
 public import Rind.Armv7.EcdsaPanicFree
+public import Rind.Armv7.AgreePublicKey
 import Rind.HypothesisWitness
 import all Rind.FunsExternal
 import all Rind.Armv7.FunsExternal
@@ -276,6 +277,46 @@ and each key, signature and agreement API at its public boundary. -/
  fiat_p521_sub_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms rind.armv7.p521_agree_panic_free
+
+/-- info: rind.armv7.witness.p521ParseAgree witnesses rind.armv7.p521_new_agree; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p521_new_agree using rind.armv7.witness.p521ParseAgree
+
+/-- info: 'rind.armv7.p521_new_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p521_add_spec,
+ fiat_p521_carry_mul_spec,
+ fiat_p521_carry_spec,
+ fiat_p521_carry_square_spec,
+ fiat_p521_opp_spec,
+ fiat_p521_relax_spec,
+ fiat_p521_selectznz_spec,
+ fiat_p521_sub_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p521_new_agree
+
+/-- info: rind.armv7.witness.p521ParseAgree witnesses rind.armv7.p521_from_spki_agree; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p521_from_spki_agree using rind.armv7.witness.p521ParseAgree
+
+/-- info: 'rind.armv7.p521_from_spki_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p521_add_spec,
+ fiat_p521_carry_mul_spec,
+ fiat_p521_carry_spec,
+ fiat_p521_carry_square_spec,
+ fiat_p521_opp_spec,
+ fiat_p521_relax_spec,
+ fiat_p521_selectznz_spec,
+ fiat_p521_sub_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p521_from_spki_agree
 
 /-- info: 'rind.armv7.p521_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

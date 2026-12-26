@@ -4,6 +4,7 @@
 //! test executable per crate rather than one per file.
 
 mod accessors;
+mod agreement;
 mod ctgrind;
 mod differential;
 mod ecdsa;
