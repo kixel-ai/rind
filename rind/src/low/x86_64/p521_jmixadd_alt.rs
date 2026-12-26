@@ -1201,7 +1201,6 @@ pub(crate) fn p521_jmixadd_alt(p3: &mut [u64; 27], p1: &[u64; 27], p2: &[u64; 18
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     crate::low::abi::call!(

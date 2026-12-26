@@ -96,7 +96,6 @@ pub(crate) fn bignum_digitsize(z: &[u64]) -> usize {
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     crate::low::abi::call!(bignum_digitsize, &[1, 2, 0, 0]);

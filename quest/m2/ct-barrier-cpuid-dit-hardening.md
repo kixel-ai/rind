@@ -17,7 +17,7 @@ Decided 2026-12-24 (maintainer, `/quest-plan`): ✅ emit `sb` after `msr DIT, #1
 
 Implementation steps:
 1. **Unify `low::ct::opaque` and `low::generic::hide`**:
-   - Share one `cfg` condition covering all targets with inline assembly (`x86`, `x86_64`, `arm`, `aarch64`, `riscv32`, `riscv64`, `loongarch64`, `s390x`, `xtensa`, `rind_asm_powerpc`, excluding `miri` and `kani`) so `ct::opaque_u32` and `generic::hide::hide` cannot drift apart and Xtensa never silently falls back to `core::hint::black_box`.
+   - Share one `cfg` condition covering all targets with inline assembly (`x86`, `x86_64`, `arm`, `aarch64`, `riscv32`, `riscv64`, `loongarch64`, `s390x`, `xtensa`, `rind_asm_powerpc`, excluding `miri`) so `ct::opaque_u32` and `generic::hide::hide` cannot drift apart and Xtensa never silently falls back to `core::hint::black_box`.
    - Verify `admin/esp32s3-poly1305` (and `quest.toml`'s `[tests.esp32s3-poly1305]` path list if the shared file moves) stays green.
 2. **Fix `x86_64/cpuid.rs` XCR0 gating and deduplicate `rind-cpuid`**:
    - Move `set(bit(r.ecx7, 9), VAES)` and `set(bit(r.ecx7, 10), VPCLMULQDQ)` inside `if xcr0 & 0b110 == 0b110` in `rind/src/low/x86_64/cpuid.rs` (since all VEX/EVEX `vaes*`/`vpclmulqdq` instructions `#UD` when OS AVX state is disabled) and add a unit test in `cpuid.rs` verifying `VAES`/`VPCLMULQDQ` stay cleared when `xcr0 = 0b010`.

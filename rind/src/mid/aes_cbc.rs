@@ -241,7 +241,6 @@ fn ct_mask_lt(a: u8, b: u8) -> u8 {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::cipher::{AES_128, AES_192, AES_256};

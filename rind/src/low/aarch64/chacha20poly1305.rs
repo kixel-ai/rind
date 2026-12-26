@@ -260,7 +260,6 @@ routine!(chacha20_poly1305_seal, "seal", "__TEXT,__text_cc20_seal");
 routine!(chacha20_poly1305_open, "open", "__TEXT,__text_cc20_open");
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::ct;

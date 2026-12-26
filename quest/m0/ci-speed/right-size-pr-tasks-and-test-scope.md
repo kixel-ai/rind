@@ -8,7 +8,7 @@ Eliminate unnecessary full-suite test fallbacks and over-triggered PR tasks on r
 3. Make `[tests.ledger-test]` and `[tests.bench-test]` strictly fixture-only (moving any live-repo assertions into `[tests.ledger]` / `[tests.bench]`, matching `[tests.prove-test]` at `quest.toml:388`) so removing `rind/src/low/` and `proofs/` from their `paths` is cache-sound and stops routine Rust/proof PRs from rerunning Python self-tests.
 4. Map all 168 currently unmapped files under `rind/src/{low,mid,high}/` (VG kernels, `mid/xwing.rs`, `bignum_*.rs`, `.s` files) plus `rind-tests/tests/` test binaries in `admin/test-scope.toml`, and enforce a fast (<1s) static completeness check (in `[tests.structure-source]` + `[tests.scope]`, without making `cache = false` `[tests.scope]` run Cargo on every `rind/src/` edit) that rejects any newly added unmapped file under `rind/src/{low,mid,high}/` or `rind-tests/tests/`.
 
-Non-goals: weakening nightly `abi-check-extended`, `drop-listings`, `ledger-test`, or `bench-test`, removing `[tests.kani]` (owned by [delete-low-signal-workflows](/quest/m0/ci-diet/delete-low-signal-workflows.md)), or extracting `rind-low` ([extract-rind-low](/quest/m4/extract-rind-low.md)).
+Non-goals: weakening nightly `abi-check-extended`, `drop-listings`, `ledger-test`, or `bench-test`, removing `[tests.kani]` (owned by delete-low-signal-workflows), or extracting `rind-low` ([extract-rind-low](/quest/m4/extract-rind-low.md)).
 
 ## Plan
 

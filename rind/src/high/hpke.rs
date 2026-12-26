@@ -1463,7 +1463,6 @@ fn labeled_derive_seed(kem: &Kem, ikm: &[u8], out: &mut [u8]) -> Result<(), Erro
 const VERSION: &[u8] = b"HPKE-v1";
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use serde::Deserialize;
 

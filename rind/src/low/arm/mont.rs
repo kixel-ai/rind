@@ -182,7 +182,6 @@ fn reduce_rest(z: &mut [u64], m: &[u64], u: u64, mut hi: u64) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use proptest::prelude::*;
 

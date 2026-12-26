@@ -287,7 +287,6 @@ const MIN_PUBLIC_MODULUS_BITS: usize = 1017;
 type RsaPosInt = low::PosInt<MAX_PUBLIC_MODULUS_WORDS>;
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

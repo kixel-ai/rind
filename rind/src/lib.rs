@@ -23,7 +23,6 @@
     unused_extern_crates,
     unused_qualifications
 )]
-#![cfg_attr(coverage_nightly, feature(coverage_attribute))]
 #![cfg_attr(target_arch = "xtensa", feature(asm_experimental_arch))]
 // Unit tests run on hosted targets and keep `std`'s prelude.
 #![cfg_attr(not(test), no_std)]
@@ -80,7 +79,6 @@ mod zeroize_on_drop;
 
 /// Test infrastructure.
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod test;
 
 // vvv Public API

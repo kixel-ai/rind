@@ -36,7 +36,6 @@ static RHO56: [u64; 4] = [
 ];
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

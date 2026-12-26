@@ -189,7 +189,6 @@ def proven : List Proven :=
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::aarch64::cpu::ct_compare_16", Compare.fixed),
-   ("rind::low::aarch64::cpu::ct_compare_bytes", Compare.bytes),
    ("rind::low::aarch64::bignum_eq::bignum_eq", BignumEq.prog),
    ("rind::low::aarch64::bignum_cmp_lt::bignum_cmp_lt", BignumCmpLt.prog),
    ("rind::low::aarch64::bignum_mux::bignum_mux_unchecked", BignumMux.prog),
@@ -423,7 +422,6 @@ def inlineStatics : List InlineStatic :=
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::x86_64::cpu::ct_compare_16", Compare.fixed),
-   ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
    ("rind::low::x86_64::ghash::hash_blocks", GhashClmul.prog),
    ("rind::low::x86_64::ghash::key_powers", GhashClmul.keyPowers),
    ("rind::low::x86_64::sha3_keccak4x_avx2::permute", KeccakPermute.prog),

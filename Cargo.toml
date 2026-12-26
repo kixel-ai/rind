@@ -2,7 +2,6 @@
 resolver = "2"
 members = [
   "admin/loom",
-  "admin/spec-fuzz",
   "admin/spec-tests",
   "admin/wasm-fixture",
   "fuzz",

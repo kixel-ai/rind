@@ -104,13 +104,3 @@ The following proofs also cover the outer key encodings and dispatch.
   success, rejection or divergence from the concrete decapsulator.
   The key schedule takes its existing hash bound of 2^56 bytes on
   `info`. Recipient opening takes the selected cipher's contract.
-
-
-Kani's harnesses (`#[kani::proof]` in `kani_harness.rs` beside the ASN.1
-reader, PKCS#1, RSA, ECDSA's DER signatures, and `high`'s selected key
-documents and loaders, run by `sh/kani.sh`) are a supplemental bounded check,
-not part of these proofs. They cover selected entry points and shared parsing
-helpers, with inputs only up to each comment's bound, on the portable backend's
-MIR. They reach some loaders before curve or RSA arithmetic, while a harness
-never stands in for a `PanicFree` theorem, which every entry point still needs,
-unbounded.

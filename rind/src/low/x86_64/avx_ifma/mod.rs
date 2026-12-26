@@ -33,7 +33,6 @@ pub(crate) mod vg_x25519_exchange_ifma;
 pub(crate) mod vg_x25519_ifma;
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     const SOURCES: [&str; 4] = [
         include_str!("vg_ed25519_verify_avx2_ifma.rs"),

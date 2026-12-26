@@ -4940,6 +4940,7 @@ extract_argon2() {
             --opaque 'crate::low::generic::argon2::_::compress' \
             --opaque 'crate::low::generic::argon2::_::g' \
             --opaque "crate::low::$arch::cpu::_" \
+            --opaque crate::low::ct::opaque_u32 \
             --opaque crate::low::ct::opaque_u64 \
             --opaque crate::low::mcdt::_ \
             --opaque crate::low::entry::_ \
@@ -5079,15 +5080,13 @@ fi
 # build with, here on x86_64: the hashes, down to the SHA-1 and SHA-2 block
 # functions in `low::generic`, the Keccak-f, and RSA verification, down to
 # `low::generic`'s word routines and Montgomery products, with the signature
-# API's `Buffer`, and
-# `compares`, its constant-time compares. The error type and `into_public`,
-# which the other targets reach through their curves, are start points of their
-# own here, as is the SEC1 key check, for the slice equality its families'
-# copies drop.
-compares=(--include crate::low::portable::cpu::ct_compare_bytes --include crate::low::portable::cpu::ct_compare_16)
+# API's `Buffer`, and its 16-byte constant-time compare. The error type and
+# `into_public`, which the other targets reach through their curves, are start
+# points of their own here, as is the SEC1 key check, for the slice equality its
+# families' copies drop.
 portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 portable_target=$prove_target-portable
-CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" "${compares[@]}" --start-from crate::high::asn1::ObjectId --include crate::low::portable::sha \
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" --include crate::low::portable::cpu::ct_compare_16 --start-from crate::high::asn1::ObjectId --include crate::low::portable::sha \
     --include crate::low::generic::poly1305 \
     --include crate::low::generic::sha1 \
     --start-from crate::mid::xwing::combiner \
@@ -5136,7 +5135,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
 # fork of Rust, so force the ESP32-S3's 26-bit Poly1305 and translate the
 # 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers.
 mcu_cfg='--cfg rind_poly1305_split --cfg rind_poly1305_32 --cfg rind_portable --cfg getrandom_backend="custom"'
-CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" "${compares[@]}" --start-from crate::high::asn1::ObjectId \
+CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" --include crate::low::portable::cpu::ct_compare_16 --start-from crate::high::asn1::ObjectId \
     --include crate::low::generic::poly1305_32 \
     --opaque crate::low::generic::poly1305_32::words::address \
     --opaque crate::low::generic::poly1305_32::words::words \
@@ -5299,7 +5298,8 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::check_ek \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::encaps \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::keygen \
-    --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps
+    --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps \
+    --start-from crate::low::x86_64::mlkem768_vg::KeyPair::encaps_hashed
 translating extract_family aarch64 Aarch64 MlKem "${mlkem[@]}" \
     --include crate::low::generic::mlkem \
     --start-from crate::low::generic::mlkem::mlkem_frombytes \
@@ -5313,7 +5313,8 @@ translating extract_family aarch64 Aarch64 MlKem "${mlkem[@]}" \
     --include 'crate::low::aarch64::mlkem768_vg::_::check' \
     --start-from crate::low::aarch64::mlkem768_vg::Encaps::check \
     --start-from crate::low::aarch64::mlkem768_vg::Encaps::check_ek \
-    --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps
+    --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps \
+    --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps_hashed
 translating extract_family x86_64 X86_64 MlDsa "${mldsa[@]}" \
     --include crate::low::x86_64::mldsa
 translating extract_family aarch64 Aarch64 MlDsa "${mldsa[@]}" "${aarch64_checking[@]}" \
@@ -6125,18 +6126,11 @@ sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //
 sed '/hobj : /s/< 2 ^ 32/< 2 ^ 63/; s/Armv7.AesHw/Aarch64.AesKey/; s/Armv7.Aes.Funs/Aarch64.Aes.Funs/; s/armv7.aes/aarch64.aes/
     s/namespace rind.armv7/namespace rind.aarch64/; s/end rind.armv7/end rind.aarch64/' \
     proofs/Rind/Armv7/CtrBlocks.lean >proofs/Rind/Aarch64/CtrBlocks.lean
-# AArch64 derives the assembly contracts from its own theorems and shares
-# the proofs of `low::ct::is_zero` and of `ct_equal`, which applies them.
-{
-    printf '%s\n' 'module' 'public import Rind.Aarch64.CtEqualBindings' \
-        '@[expose] public section' 'open Aeneas Aeneas.Std Result' '' 'namespace rind.aarch64' ''
-    sed -n '/^\/-- The flag `low::ct::is_zero` folds/,$p' proofs/Rind/X86_64/CtEqual.lean | sed 's/x86_64/aarch64/g'
-} >proofs/Rind/Aarch64/CtEqual.lean
-if ! grep -q '^theorem is_zero_spec ' proofs/Rind/Aarch64/CtEqual.lean ||
-    ! grep -q '^theorem ct_equal_spec ' proofs/Rind/Aarch64/CtEqual.lean; then
-    echo "admin/prove: x86_64's shared ct_equal proof was not found" >&2
-    exit 1
-fi
+# AArch64 and the portable backend share the proof of `ct_equal`, each over its
+# own `CtEqualBindings.lean`'s contract for the 16-byte compare.
+for dir in Aarch64 Portable; do
+    sed "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" proofs/Rind/X86_64/CtEqual.lean >"proofs/Rind/$dir/CtEqual.lean"
+done
 # These witnesses share their fixtures and specialize each target's dispatch.
 for file in NistKeyWitnesses AgreementKeyWitnesses AgreementWitnesses ChaChaApiWitnesses Sha256Witnesses EcdsaPublicWitnesses Ed25519Witnesses HpkeWitnesses SlhDsaWitnesses XWingWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; /\/- BEGIN aarch64/d; /END aarch64 -\//d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
@@ -6150,7 +6144,7 @@ sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //; s/X86_64/Aarch64/g; 
 {
     printf '%s\n' 'module' 'public import Rind.Argon2.Compare' \
         '@[expose] public section' 'open Aeneas Aeneas.Std Result' '' 'namespace rind.argon2' ''
-    sed -n '/^\/-- The flag `low::ct::is_zero` folds/,$p' proofs/Rind/X86_64/CtEqual.lean |
+    sed '1,/^namespace rind.x86_64$/d' proofs/Rind/X86_64/CtEqual.lean |
         sed 's/x86_64/argon2/g; /^\/-- `ct_equal_word` returns/i variable {target : Target} [Backend target] [cmp : Comparisons target]\ninclude cmp'
 } >proofs/Rind/Argon2/CtEqual.lean
 vg_hmac_none Aarch64
@@ -6169,7 +6163,7 @@ for dir in Aarch64 Portable Armv7; do
     files=("${mlkem_copies[@]}")
     edits=()
     case $dir in
-        Aarch64) files+=(XWingApi MlKemKeygenRow HpkeConstructors HpkePanicFree) ;;
+        Aarch64) files+=(XWingApi MlKemKeygenRow HpkeConstructors HpkeHacl HpkePanicFree) ;;
         Portable)
             files+=(XWingApi)
             edits+=(-e 's/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g')
@@ -6277,8 +6271,7 @@ portable_symmetric() {
 }
 # The portable backend's hash, HMAC, KDF, and header-protection proofs are the
 # x86_64 ones with the target renamed, over its own block functions' contracts
-# in `Sha512Entry.lean` and `ShaBlocks.lean`, and its compares' proof in
-# `CtEqual.lean`.
+# in `Sha512Entry.lean` and `ShaBlocks.lean`.
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Blockwise Sha Md5 Hmac \
     Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3 \
     HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses; do
@@ -6410,7 +6403,7 @@ sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.le
 # renamed, over `Rind/Mcu/`'s own rolled SHA-512 proof: the Rust paths are
 # the same.
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Blockwise Sha1Compress Sha256Compress Sha Md5 Hmac HmacDispatch VgHmac \
-    HmacApi DigestApi CtEqual Entry Sha256Witnesses HashWitnesses ChaChaWitnesses; do
+    HmacApi DigestApi CtEqualBindings CtEqual Entry Sha256Witnesses HashWitnesses ChaChaWitnesses; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
 done
 # Ed25519's Rust above dalek is independent of its limb width. Instantiate
@@ -7385,7 +7378,7 @@ if due axioms; then
     if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/test.log" 2>&1 ||
         ! grep -qF 'error: untranslated machine condition:' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'no byte-checked program registered for' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'ct_compare_bytes_sail proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'ct_compare_16_sail proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'seal_correct proves a different machine execution' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'expected ArmPilot.Routine.SailCT, got' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'mutable output nonce has a different type' "../$out/assembly-axioms/test.log" ||

@@ -1,5 +1,6 @@
 module
 public import Rind.Exec.HashSpec
+public import Rind.Exec.Nist
 @[expose] public section
 
 open rind.exec
@@ -134,5 +135,78 @@ def deriveNist (prf : List Byte → List Byte → List Byte) (nh kemId nsk order
   let suite := kemSuiteId kemId
   let prk := labeledExtract prf suite [] (ascii ['d','k','p','_','p','r','k']) ikm
   (List.range 256).findSome? (candidate prf nh kemId nsk order prk)
+
+/-! ## The ciphersuites HACL* specifies
+
+DHKEM(P-256, HKDF-SHA256) and DHKEM(X25519, HKDF-SHA256) under any KDF and AEAD
+that RFC 9180 registers: all that HACL*'s `Spec.Agile.HPKE` covers. The
+definitions above take any KEM identifier, so also P-384's, P-521's and
+draft-ietf-hpke-pq's, which no audited spec grounds. These take no others.
+`Rind.HaclHpke` proves them equal to HACL*'s, and to the definitions above at
+the same identifiers. -/
+
+/-- The DHKEMs over a 256-bit curve and HKDF-SHA256. -/
+inductive Dhkem256
+  | p256
+  | x25519
+deriving DecidableEq
+
+/-- RFC 9180 section 7.2's KDFs. -/
+inductive KdfId
+  | hkdfSha256
+  | hkdfSha384
+  | hkdfSha512
+deriving DecidableEq
+
+/-- RFC 9180 section 7.3's AEADs. -/
+inductive AeadId
+  | aes128Gcm
+  | aes256Gcm
+  | chacha20Poly1305
+  | exportOnly
+deriving DecidableEq
+
+def KdfId.id : KdfId → Nat
+  | .hkdfSha256 => 1
+  | .hkdfSha384 => 2
+  | .hkdfSha512 => 3
+
+def AeadId.id : AeadId → Nat
+  | .aes128Gcm => 1
+  | .aes256Gcm => 2
+  | .chacha20Poly1305 => 3
+  | .exportOnly => 0xffff
+
+def hmacSha256 : List Byte → List Byte → List Byte := hmac sha256.hash 64
+
+namespace Dhkem256
+
+def id : Dhkem256 → Nat
+  | .p256 => 0x10
+  | .x25519 => 0x20
+
+/-- `kemSuiteId` of these KEMs. -/
+def suiteId (kem : Dhkem256) : List Byte := labelKem ++ i2osp2 kem.id
+
+/-- `hpkeSuiteId` of these KEMs. -/
+def scheduleSuiteId (kem : Dhkem256) (kdf : KdfId) (aead : AeadId) : List Byte :=
+  labelHpke ++ i2osp2 kem.id ++ i2osp2 kdf.id ++ i2osp2 aead.id
+
+/-- `extractAndExpand` of these KEMs. -/
+def extractAndExpand (kem : Dhkem256) (dh kemContext : List Byte) : List Byte :=
+  let eaePrk := labeledExtract hmacSha256 kem.suiteId [] labelEaePrk dh
+  labeledExpand hmacSha256 32 kem.suiteId eaePrk labelSharedSecret kemContext 32
+
+/-- `deriveNist` for P-256, and `deriveX25519`, which always gives a scalar. -/
+def deriveScalar (kem : Dhkem256) (ikm : List Byte) : Option (List Byte) :=
+  let prk := labeledExtract hmacSha256 kem.suiteId [] (ascii ['d','k','p','_','p','r','k']) ikm
+  match kem with
+  | .x25519 => some (labeledExpand hmacSha256 32 kem.suiteId prk (ascii ['s','k']) [] 32)
+  | .p256 => (List.range 256).findSome? fun i =>
+    let sk := labeledExpand hmacSha256 32 kem.suiteId prk (ascii ['c','a','n','d','i','d','a','t','e'])
+      [BitVec.ofNat 8 i] 32
+    if 0 < scalarValue sk ∧ scalarValue sk < n256 then some sk else none
+
+end Dhkem256
 
 end rind.spec.hpke
