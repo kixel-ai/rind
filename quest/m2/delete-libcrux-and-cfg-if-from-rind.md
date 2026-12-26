@@ -29,5 +29,5 @@ Implementation:
 ## Related
 
 - [Delete crabgrind and use internal Valgrind client requests](/quest/m2/delete-crabgrind.md) - complementary `rind` TCB and `cargo-vet` exemption cut
-- [Spike fiat-crypto Curve25519/Ed25519 speed and Aeneas translatability](/quest/m3/verified/fiat-curve25519-spike.md) - removes `rind`'s remaining portable dependency (`curve25519-dalek`)
+- [Replace curve25519-dalek on portable/armv7 with Lean-proven fiat-crypto](/quest/m3/verified/fiat-curve25519-replace-dalek.md) - removes `rind`'s remaining portable dependency
 - [Trim and deduplicate workspace dev, bench, and test dependencies](/quest/m4/trim-workspace-dev-and-bench-deps.md) - aligns `libcrux-*` in `rind-bench`/`rind-tests`/`fuzz`

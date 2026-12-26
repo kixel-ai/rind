@@ -39,5 +39,4 @@ Implementation scope:
 ## Related
 
 - [Slim root agent prose and fix verified stale doc claims](/quest/m0/prose-diet/core-prose-and-stale-fixes.md) - removes the prose rules these checks replace
-- [Prune write-only proof catalogs and stale proof docs](/quest/m0/prose-diet/prune-proof-docs.md) - removes stale `proofs/docs/` paths
 - [Single-source AUDITED_FOUNDATIONS and ratchet AWAITING_HUMAN_REVIEW](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md) - sibling CODEOWNERS-owned mechanical checks
