@@ -90,19 +90,22 @@ pub(crate) mod private {
         MlDsa65(rind::ml_dsa::PublicKey<MlDsa65>),
         MlDsa87(rind::ml_dsa::PublicKey<MlDsa87>),
         Rsa(crate::rsa::PublicEngine),
+        RsaPss(crate::rsa::pss::PssOnly),
     }
 
     impl ParsedKey {
-        /// The key as a `SubjectPublicKeyInfo`.
-        pub(crate) fn to_spki(&self) -> alloc::vec::Vec<u8> {
-            match self {
+        /// The key as a `SubjectPublicKeyInfo`, which fails for an
+        /// `id-RSASSA-PSS` key, as AWS-LC does not encode one either.
+        pub(crate) fn to_spki(&self) -> Result<alloc::vec::Vec<u8>, Unspecified> {
+            Ok(match self {
                 Self::Ecdsa(key) => key.to_spki().as_ref().to_vec(),
                 Self::Ed25519(key) => key.to_spki().as_ref().to_vec(),
                 Self::MlDsa44(key) => key.to_spki().as_ref().to_vec(),
                 Self::MlDsa65(key) => key.to_spki().as_ref().to_vec(),
                 Self::MlDsa87(key) => key.to_spki().as_ref().to_vec(),
                 Self::Rsa(key) => key.to_spki(),
-            }
+                Self::RsaPss(_) => return Err(Unspecified),
+            })
         }
     }
 
@@ -324,7 +327,7 @@ impl ParsedPublicKey {
 
 impl AsDer<PublicKeyX509Der<'static>> for ParsedPublicKey {
     fn as_der(&self) -> Result<PublicKeyX509Der<'static>, Unspecified> {
-        Ok(PublicKeyX509Der::new(self.key.to_spki()))
+        Ok(PublicKeyX509Der::new(self.key.to_spki()?))
     }
 }
 

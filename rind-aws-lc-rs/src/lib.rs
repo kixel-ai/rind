@@ -8,7 +8,6 @@
 )]
 #![warn(missing_docs, unreachable_pub)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
-#![cfg_attr(coverage_nightly, feature(coverage_attribute))]
 // Library code never panics by accident: what can fail returns an error, and
 // what cannot states why it holds. Tests may panic (clippy.toml).
 #![warn(

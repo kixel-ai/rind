@@ -7,15 +7,12 @@ open Aeneas Aeneas.Std Result
 
 namespace rind.argon2
 
-/-- The two assembly contracts used by the shared ct_equal proof. Both
-targets supply them from their own assembly bindings. -/
+/-- The 16-byte compare's assembly contract, used by the shared ct_equal
+proof. Both targets supply it from their own assembly bindings. -/
 class Comparisons (target : outParam Target) [Backend target] : Prop where
   fixed (a b : Std.Array U8 16#usize) :
     low.cpu.ct_compare_16 a b ⦃ r => (r.val = 0 ↔ a.val = b.val) ⦄
-  bytes (a b : Slice U8) :
-    low.cpu.ct_compare_bytes a b ⦃ r =>
-      (r.val = 0 ↔ a.val.take (min a.length b.length) = b.val.take (min a.length b.length)) ⦄
 
-attribute [step] Comparisons.fixed Comparisons.bytes
+attribute [step] Comparisons.fixed
 
 end rind.argon2

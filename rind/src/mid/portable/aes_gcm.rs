@@ -505,7 +505,6 @@ fn add32(block: &[u8; 16], n: u32) -> [u8; 16] {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

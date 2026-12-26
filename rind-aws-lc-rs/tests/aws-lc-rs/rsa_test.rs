@@ -737,7 +737,7 @@ fn keysize_len() {
     assert_eq!(KeySize::Rsa8192.len(), 1024);
 }
 
-/// rind-aws-lc-rs: held while generating a key. Under `admin/coverage`, threads
+/// rind-aws-lc-rs: held while generating a key. Under coverage instrumentation, threads
 /// generating keys at once write the same counters, which made each several
 /// times slower and RSA-8192 take over half an hour.
 static GENERATING: Mutex<Vec<(KeySize, PrivateDecryptingKey)>> = Mutex::new(Vec::new());

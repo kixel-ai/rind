@@ -227,7 +227,6 @@ const N_INV_NEG: u32 = 0xee00_bc4f;
 /// fiat-crypto's, on every target with 32-bit limbs, since armv7 compiles
 /// them to different instructions.
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod fiat_tests {
     use proptest::prelude::*;
 

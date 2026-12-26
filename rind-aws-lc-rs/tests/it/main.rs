@@ -10,5 +10,6 @@ mod ec_public_keys;
 mod io;
 mod key_rejected;
 mod keys;
+mod rsa_pss_keys;
 mod tls_prf;
 mod wycheproof;

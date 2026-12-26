@@ -17,6 +17,7 @@ use once_cell::race::OnceBox;
 use signing::RsaEncoding;
 
 mod engine;
+pub(crate) mod pss;
 
 use crate::digest::{self, Digest};
 use crate::encoding::{AsDer, Pkcs8V1Der, PublicKeyX509Der};
@@ -439,6 +440,17 @@ enum PssHash {
     Sha512,
 }
 
+impl PssHash {
+    /// The length of the hash's output, in bytes.
+    fn len(self) -> usize {
+        match self {
+            Self::Sha256 => 32,
+            Self::Sha384 => 48,
+            Self::Sha512 => 64,
+        }
+    }
+}
+
 /// What an [`RsaParameters`] verifies.
 #[derive(Clone, Copy)]
 enum Verification {
@@ -516,7 +528,10 @@ impl fmt::Debug for RsaParameters {
 
 impl private::Verify for RsaParameters {
     fn parse(&self, public_key: &[u8]) -> Result<ParsedKey, KeyRejected> {
-        PublicEngine::from_der(public_key).map(ParsedKey::Rsa)
+        match pss::PssOnly::from_spki(public_key) {
+            Some(key) => key.map(ParsedKey::RsaPss),
+            None => PublicEngine::from_der(public_key).map(ParsedKey::Rsa),
+        }
     }
 
     fn verify_parsed(
@@ -525,8 +540,10 @@ impl private::Verify for RsaParameters {
         msg: &[u8],
         signature: &[u8],
     ) -> Result<(), Unspecified> {
-        let ParsedKey::Rsa(key) = key else {
-            return Err(Unspecified);
+        let key = match key {
+            ParsedKey::Rsa(key) => key,
+            ParsedKey::RsaPss(key) => key.for_verifying(self)?,
+            _ => return Err(Unspecified),
         };
         self.verify_with(key, msg, signature)
     }

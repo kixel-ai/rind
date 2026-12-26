@@ -254,8 +254,8 @@ with portable Rust in place of the assembly armv7 runs regardless.
   `u64`s, which a 32-bit core multiplies and adds in pieces: on an ESP32-S3,
   steelhead99x measured ChaCha20-Poly1305 seal at 0.63 to 0.71 of HACL*'s
   time, open at 0.65 to 0.73, and XChaCha20-Poly1305 seal at 0.64 to 0.78,
-  from 32 B to 16 KB. [Lean](proofs/docs/mcu.md#32-bit-microcontrollers)
-  proves both ESP32-S3 AEADs through the portable ChaCha20, rolled
+  from 32 B to 16 KB. [Lean](proofs/Rind/Mcu/)
+  proves both ESP32-S3 AEADs, [translated from an armv7 build](proofs/docs/trust-base.md#trust-base), through the portable ChaCha20, rolled
   HChaCha20, and streaming Poly1305, including both aligned word loads
   and byte loads. Tests compare the MAC with HACL*'s and Graviola's.
   Other 32-bit cores switch only once a board times it faster there.
@@ -404,9 +404,11 @@ including the proof and test inputs that differ from the shipped code.
   ones, as EverCrypt's proven Low\* wrapper does, from its AEAD API down to Vale's routines.
   [`proofs/Rind/HaclHmacHkdf.lean`](proofs/Rind/HaclHmacHkdf.lean) transliterates its agile HMAC and
   HKDF specs and proves rind's HMAC, HKDF-Extract and HKDF-Expand specs equal to them over any hash.
-  [`proofs/Rind/HaclHpke.lean`](proofs/Rind/HaclHpke.lean) transliterates its agile HPKE key
-  schedule (`Spec.Agile.HPKE.fst` and `.fsti`) and proves its base-mode key schedule, nonces and
-  exporter against Rind's HPKE specification.
+  [`proofs/Rind/HaclHpke.lean`](proofs/Rind/HaclHpke.lean) transliterates its agile HPKE
+  (`Spec.Agile.HPKE.fst` and `.fsti`) and proves its base-mode key schedule, nonces and exporter,
+  and its DHKEM on P-256 and X25519, against Rind's HPKE specification.
+  [`proofs/Rind/HaclCurve25519.lean`](proofs/Rind/HaclCurve25519.lean) transliterates its X25519
+  (`Spec.Curve25519.fst`) and proves it equal to HOL Light's, which rind's X25519 theorems state.
 
 ### [mlkem-native]
 
@@ -821,31 +823,33 @@ including the proof and test inputs that differ from the shipped code.
   ?. It uses those of its x86_64 X25519 and Ed25519, which earn a ?, and proves rind's X25519 and
   Ed25519 API around them on CPUs with AVX-512 IFMA: the key types, which pass signing the digest
   and public key key-pair derivation wrote, and key loading. It imports those of its x86_64 RSA
-  routines and proves verification, key loading, SHA-2 signing and OAEP around them. The [proofs
-  guide](proofs/docs/rsa.md) details the RSA-2048 and RSA-4096 signing paths on CPUs with BMI2 and
-  ADX, the extra Linux requirement for RSA-4096 and the key generation model. It uses ML-KEM-768's
-  and proves rind's encapsulation key check, encapsulation, key generation, and decapsulation around
-  them, fallback included, which earns `?` on the tiers where VG's routines run (encapsulation on
-  x86_64 with and without AVX2 and on Apple's aarch64 cores with the SHA-3 instructions, and key
-  generation and decapsulation on x86_64 with AVX-512), and uses its aarch64 SVE2 and NEON and its
-  x86_64 AVX-512 IFMA ChaCha20-Poly1305's and proves rind's AEAD API around them, HChaCha20 over
-  HACL*'s rounds included, which earns a ?, on aarch64 at every length with SVE2 and without it at
-  the lengths the NEON routines run, and on x86_64 at the lengths that run the IFMA routines. It
-  uses those of its P-256 routines and proves rind's P-256 ECDH and ECDSA around them, which earns a
-  ?, and those of its P-384 routines and proves rind's P-384 key generation and ECDSA around them,
-  which earns a ?. It uses that of its aarch64 SHA-384/512 block function, which is internal to VG,
-  so its contract is in its proofs, and proves rind's SHA-384/512, and the HMAC, HKDF, and Ed25519
-  over it, around it, which earns a ?. It uses those of its x86_64 HMAC-SHA384 and HMAC-SHA512 key
-  setup, which earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over them to be the one
-  `HmacKey::new` computes. It uses those of its aarch64 PBKDF2, which earns a ?, and proves rind's
-  key setup, derivation, and verification around them, whose hash of a secret past a block runs
-  rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of its x86_64 AES-CTR, which earns a ?,
-  and proves rind's AES-CTR API around them from four blocks, with VG's AES spec proven the one
-  rind's Vale-based proofs use. rind proves its adapted AES-CBC decryption meets VG's CBC contract
-  over the equivalent inverse cipher, binds its Rust call to that contract by an axiom `admin/prove
-  lean` checks the bytes of, and proves rind's AES-CBC API around it from sixteen blocks on Linux
-  and macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's AES-GCM spec is
-  Vale's, and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
+  routines and proves verification, key loading, SHA-2 signing and OAEP around them. On CPUs with
+  BMI2 and ADX, [signing](proofs/Rind/X86_64/RsaDispatch.lean) with RSA-4096 is proven of the Linux
+  build only. The [key generation proof](proofs/Rind/X86_64/RsaGenerate.lean) covers the keys it
+  returns, and claims nothing about their randomness, their factors' primality or whether it
+  returns. It uses ML-KEM-768's and proves rind's encapsulation key check, encapsulation, key
+  generation, and decapsulation around them, fallback included, which earns `?` on the tiers where
+  VG's routines run (encapsulation on x86_64 with and without AVX2 and on Apple's aarch64 cores with
+  the SHA-3 instructions, and key generation and decapsulation on x86_64 with AVX-512), and uses its
+  aarch64 SVE2 and NEON and its x86_64 AVX-512 IFMA ChaCha20-Poly1305's and proves rind's AEAD API
+  around them, HChaCha20 over HACL*'s rounds included, which earns a ?, on aarch64 at every length
+  with SVE2 and without it at the lengths the NEON routines run, and on x86_64 at the lengths that
+  run the IFMA routines. It uses those of its P-256 routines and proves rind's P-256 ECDH and ECDSA
+  around them, which earns a ?, and those of its P-384 routines and proves rind's P-384 key
+  generation and ECDSA around them, which earns a ?. It uses that of its aarch64 SHA-384/512 block
+  function, which is internal to VG, so its contract is in its proofs, and proves rind's
+  SHA-384/512, and the HMAC, HKDF, and Ed25519 over it, around it, which earns a ?. It uses those of
+  its x86_64 HMAC-SHA384 and HMAC-SHA512 key setup, which earns a ?, and proves rind's HMAC, HKDF,
+  and PBKDF2 key setup over them to be the one `HmacKey::new` computes. It uses those of its aarch64
+  PBKDF2, which earns a ?, and proves rind's key setup, derivation, and verification around them,
+  whose hash of a secret past a block runs rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those
+  of its x86_64 AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from four
+  blocks, with VG's AES spec proven the one rind's Vale-based proofs use. rind proves its adapted
+  AES-CBC decryption meets VG's CBC contract over the equivalent inverse cipher, binds its Rust call
+  to that contract by an axiom `admin/prove lean` checks the bytes of, and proves rind's AES-CBC API
+  around it from sixteen blocks on Linux and macOS. It uses those of its x86_64 AES-GCM, with rind's
+  proof that VG's AES-GCM spec is Vale's, and proves rind's AES-GCM API around them on Zen 5, which
+  earns a ? there.
 
 ### [sail-arm](https://github.com/rems-project/sail-arm)
 
@@ -914,11 +918,11 @@ records the correspondence assumed between the two x86 models.
 On x86_64 rind also proves the branch and address traces of the AVX2
 ML-KEM transforms, base products, multiplication cache, Montgomery conversion,
 byte conversions and unpack, and scalar and four-way Keccak-f1600 in
-[Lean](proofs/docs/assembly.md#rinds-own-proofs-on-vgs-models). These proofs cover the inline assembly
+[Lean](proofs/docs/vg.md#proofs-using-vgs-specs-and-models). These proofs cover the inline assembly
 blocks, allowing overlapping shared inputs. The table records upstream
 coverage separately.
 
-On AArch64, [Lean](proofs/docs/assembly.md#rinds-own-proofs-on-vgs-models)
+On AArch64, [Lean](proofs/docs/vg.md#proofs-using-vgs-specs-and-models)
 also proves branch and address trace equality for the inline blocks of
 `bignum_eq`, `bignum_cmp_lt`, `bignum_mux`, `bignum_modadd` and
 `bignum_modsub` for any lengths and addresses shared by both runs. The limbs and mux selector
@@ -1244,8 +1248,7 @@ the ladder's loop saves what it displaces. Like any stack temporary
 (AGENTS.md), that frame is not wiped when it is freed. The re-encoded routines
 are not VG's bytes, but rind's Lean proof shows the re-encoded X25519 meets
 VG's contract from VG's proof, and Ed25519 verification is VG's code with VEX
-encodings, so both carry VG's ? (`proofs/docs/assembly-x86_64.md`, "The AVX-IFMA
-re-encoding"). VG's key generation and signing, and X25519's public key, use
+encodings, so both carry VG's ? ([the AVX-IFMA re-encoding](proofs/docs/vg.md#the-avx-ifma-re-encoding)). VG's key generation and signing, and X25519's public key, use
 512-bit registers, so those stay on s2n-bignum, as does verification through a
 key pair's own public key, which shares the key pair's arithmetic; a public
 key loaded from its bytes takes the re-encoded routine. Ed25519 verification
@@ -1433,8 +1436,8 @@ process. It measured 1.3x faster than libcrux's portable ML-KEM for key
 generation and encapsulation there, and 2x for decapsulation. [`proofs/`](proofs/README.md)
 proves the port against FIPS 203, and with it every operation of ML-KEM-512,
 ML-KEM-768, and ML-KEM-1024 there, as with AVX2: ML-KEM-768's encapsulation
-runs verified-garbage's routines there too, and the port where its
-`SampleNTT` reaches its bound.
+to a parsed key runs verified-garbage's routines there too, and the port where
+its `SampleNTT` reaches its bound.
 
 armv7 runs the same construction and arithmetic, with [OpenSSL]'s Keccak-f:
 NEON where the CPU has it, and integer code on bit-interleaved lanes
@@ -1451,10 +1454,13 @@ loop, including divergence.
 ML-KEM-768 runs [verified-garbage]'s routines instead where they measured
 faster than rind's at every step they cover: each is a whole FIPS 203
 operation, hashing included, under rind's key types and glue. Its
-encapsulation, and the encapsulation key check that parsing a key runs, take
-VG's on every x86_64 CPU and on Apple's aarch64 cores, at 0.66-0.87x rind's
-time. Key generation and decapsulation take VG's only on x86_64 with AVX-512
-(F, BW, and VL), at 0.81x and 0.96x; elsewhere VG's decapsulation measured
+encapsulation to a parsed key, and the encapsulation key check that parsing a
+key runs, take VG's on every x86_64 CPU and on Apple's aarch64 cores, at
+0.66-0.87x rind's time. Encapsulation to a generated pair's own public key
+takes VG's only on x86_64 with AVX-512 and on Apple's aarch64 cores; on other
+x86_64 CPUs that key keeps its decoded form, from which rind's measured about
+twice as fast. Key generation and decapsulation take VG's only on x86_64 with
+AVX-512 (F, BW, and VL), at 0.81x and 0.96x; elsewhere VG's decapsulation measured
 1.17-1.25x slower, and a key pair decapsulates with the code that generated
 it, so both stay rind's. Other aarch64 cores run rind's at every step: VG's
 encapsulation measured 1.06x slower on a Neoverse V3, and every step 1.35x

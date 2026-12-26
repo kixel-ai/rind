@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.Abi
-public import Rind.X86_64.CompareBridge
+public import Rind.X86_64.CompareAsm
 public import Rind.X86_64.MontNohwProof
 public import Rind.X86_64.Mulx4xProof
 public import Rind.X86_64.Sqr8xInternal
