@@ -45,6 +45,7 @@ pub enum MlKem1024 {}
 ///
 /// Its bounds, like [`FixedArray`]'s, let a generic caller rely on the auto
 /// traits every key and ciphertext has.
+// aeneas-lint: allow(unwind-safe-supertrait, reason = "translated only as a parameter, never at a concrete type")
 pub trait Params:
     fmt::Debug + Sized + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static
 {
@@ -193,6 +194,7 @@ impl Params for MlKem1024 {
 }
 
 /// A fixed-size array, of a length a [`Params`] picks.
+// aeneas-lint: allow(unwind-safe-supertrait, reason = "translated only as a parameter, never at a concrete type")
 pub trait FixedArray<T>:
     Clone
     + fmt::Debug
