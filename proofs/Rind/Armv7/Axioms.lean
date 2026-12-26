@@ -3718,7 +3718,7 @@ add-multiply and its separate-output squaring call. -/
    low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)] -/
 #guard_msgs in
 #check_witness poly1305.mac_spec using witness.polyMac
-#bv_axioms poly1305.mac_spec poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
+#bv_axioms poly1305.mac_spec poly1305_square_spec_generated poly1305_addmulmod_spec_generated poly1305_blocks_spec_generated
 
 /-! HACL*'s streaming Poly1305, which runs without NEON, rests on no other
 axiom. ChaCha20-Poly1305's API theorems also rest on the HOL Light contracts
@@ -3751,32 +3751,32 @@ the constant-time compares'. -/
    ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness chacha20poly1305.chacha20_poly1305_seal using witness.chachaSeal
-#bv_axioms chacha20poly1305.chacha20_poly1305_seal chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec poly1305.addmulmod_spec
-  poly1305.neon2_blocks_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal chacha_nohw_spec_generated chacha_neon_spec_generated poly1305_square_spec_generated poly1305_addmulmod_spec_generated
+  poly1305_blocks_spec_generated
 
 /-- info: rind.armv7.witness.chachaAppend witnesses rind.armv7.chacha20poly1305.chacha20_poly1305_seal_append_tag; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness chacha20poly1305.chacha20_poly1305_seal_append_tag using witness.chachaAppend
-#bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec
-  poly1305.addmulmod_spec poly1305.neon2_blocks_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag chacha_nohw_spec_generated chacha_neon_spec_generated poly1305_square_spec_generated
+  poly1305_addmulmod_spec_generated poly1305_blocks_spec_generated
 
 /-- info: rind.armv7.witness.chachaOpenTag witnesses rind.armv7.chacha20poly1305.chacha20_poly1305_open_separate_tag; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness chacha20poly1305.chacha20_poly1305_open_separate_tag using witness.chachaOpenTag
-#bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec
-  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
+#bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag chacha_nohw_spec_generated chacha_neon_spec_generated poly1305_square_spec_generated
+  poly1305_addmulmod_spec_generated poly1305_blocks_spec_generated ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-- info: rind.armv7.witness.chachaOpen witnesses rind.armv7.chacha20poly1305.chacha20_poly1305_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness chacha20poly1305.chacha20_poly1305_open using witness.chachaOpen
-#bv_axioms chacha20poly1305.chacha20_poly1305_open chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec poly1305.addmulmod_spec
-  poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
+#bv_axioms chacha20poly1305.chacha20_poly1305_open chacha_nohw_spec_generated chacha_neon_spec_generated poly1305_square_spec_generated poly1305_addmulmod_spec_generated
+  poly1305_blocks_spec_generated ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-! `cipher::ChaCha20` rests on the two ChaCha20 contracts alone, and
 XChaCha20-Poly1305's theorems on what ChaCha20-Poly1305's do: HChaCha20 is
@@ -3806,7 +3806,7 @@ HACL*'s Rust, proven with no axiom. -/
 #guard_msgs in
 #check_witness chacha20poly1305.randomized_nonce_key_seal_append_tag using witness.randomAppend
 #bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag chacha_nohw_spec_generated chacha_neon_spec_generated
-  poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
+  poly1305_square_spec_generated poly1305_addmulmod_spec_generated poly1305_blocks_spec_generated
 
 /-- info: rind.armv7.witness.randomAppendVec witnesses rind.armv7.chacha20poly1305.randomized_nonce_key_seal_append_tag_vec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3815,15 +3815,15 @@ HACL*'s Rust, proven with no axiom. -/
 #guard_msgs in
 #check_witness chacha20poly1305.randomized_nonce_key_seal_append_tag_vec using witness.randomAppendVec
 #bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec chacha_nohw_spec_generated chacha_neon_spec_generated
-  poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
+  poly1305_square_spec_generated poly1305_addmulmod_spec_generated poly1305_blocks_spec_generated
 
 /-- info: rind.armv7.witness.randomNonceOpen witnesses rind.armv7.chacha20poly1305.randomized_nonce_key_open; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness chacha20poly1305.randomized_nonce_key_open using witness.randomNonceOpen
-#bv_axioms chacha20poly1305.randomized_nonce_key_open chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec
-  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
+#bv_axioms chacha20poly1305.randomized_nonce_key_open chacha_nohw_spec_generated chacha_neon_spec_generated poly1305_square_spec_generated
+  poly1305_addmulmod_spec_generated poly1305_blocks_spec_generated ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-- info: rind.armv7.witness.x25519Agree witnesses rind.armv7.x25519_agree_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3999,9 +3999,9 @@ HACL*'s Rust, proven with no axiom. -/
  chacha_nohw_spec_generated,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- poly1305.addmulmod_spec,
- poly1305.neon2_blocks_spec,
- poly1305.square_spec,
+ poly1305_addmulmod_spec_generated,
+ poly1305_blocks_spec_generated,
+ poly1305_square_spec_generated,
  _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.carry_bv._native.bv_decide.ax_1_5,
  _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_10,
  _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_5,
@@ -4032,9 +4032,9 @@ HACL*'s Rust, proven with no axiom. -/
  chacha_nohw_spec_generated,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- poly1305.addmulmod_spec,
- poly1305.neon2_blocks_spec,
- poly1305.square_spec,
+ poly1305_addmulmod_spec_generated,
+ poly1305_blocks_spec_generated,
+ poly1305_square_spec_generated,
  _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.carry_bv._native.bv_decide.ax_1_5,
  _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_10,
  _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_5,
@@ -4065,9 +4065,9 @@ HACL*'s Rust, proven with no axiom. -/
  chacha_nohw_spec_generated,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- poly1305.addmulmod_spec,
- poly1305.neon2_blocks_spec,
- poly1305.square_spec,
+ poly1305_addmulmod_spec_generated,
+ poly1305_blocks_spec_generated,
+ poly1305_square_spec_generated,
  _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.carry_bv._native.bv_decide.ax_1_5,
  _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_10,
  _private.Rind.Armv7.HaclPoly1305Block.0.rind.armv7.hacl.eq_mask_bv._native.bv_decide.ax_1_5,

@@ -369,8 +369,10 @@ let poly1305_arm_mc = define_assert_word_list "poly1305_arm_mc"
 ];;
 
 let () =
-  let entry = load_file "armv7/poly1305_arm.offset" in
-  if int_of_string (String.trim (Bytes.to_string entry)) <> 0x438 then
+  let offset =
+    int_of_string (String.trim (Bytes.to_string
+                                 (load_file "armv7/poly1305_arm.offset"))) in
+  if offset <> 0x438 then
     failwith "poly1305_arm: unexpected openssl_poly1305_neon2_addmulmod entry";;
 
 let POLY1305_ARM_EXEC = AARCH32_MK_EXEC_RULE poly1305_arm_mc;;
