@@ -63,7 +63,9 @@ def simulate(workflow, ctx, release=False):
         for step in job["steps"]:
             if runs and step.get("name", "").startswith("Refuse") and evaluate(step["if"], known):
                 env = {key: evaluate(value, known) for key, value in step.get("env", {}).items()}
-                refused = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True).returncode != 0
+                if subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True).returncode:
+                    refused = True
+                    break
         results[id] = "skipped" if not runs else "failure" if refused else "success"
 
     for id in jobs:
@@ -92,6 +94,11 @@ class Guard(unittest.TestCase):
                 results = simulate(workflow, context(name, ref=ref, all=False))
                 entry = "select" if "select" in results else "guard"
                 self.assertEqual({k: v for k, v in results.items() if v != "skipped"}, {entry: "failure"}, (name, ref))
+
+    def test_later_step_cannot_undo_a_refusal(self):
+        step = {"name": "Refuse", "if": "!inputs.all", "run": "exit 1"}
+        workflow = {"jobs": {"guard": {"steps": [step, {**step, "run": "exit 0"}]}}}
+        self.assertEqual(simulate(workflow, context("bench", all=False)), {"guard": "failure"})
 
     def test_blank_filters(self):
         for name in ("bench", "fuzz"):
