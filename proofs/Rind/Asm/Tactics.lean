@@ -70,15 +70,21 @@ private meta def fields (h : Expr) : MetaM (Option (Name × Array Expr)) := do
   let h ← mkExpectedTypeHint h t
   return some (n, (Array.range count).map fun k => .proj n k h)
 
+/-- How deep structures may nest, which bounds the two recursions below. -/
+private meta def depth : Nat := 64
+
 /-- Every structure inside `h`, itself first. -/
-private meta partial def parts (h : Expr) : MetaM (Array Expr) := do
-  let some (_, fs) ← fields h | return #[h]
-  return #[h] ++ (← fs.flatMapM parts)
+private meta def parts : Nat → Expr → MetaM (Array Expr)
+  | 0, h => return #[h]
+  | n + 1, h => do
+    let some (_, fs) ← fields h | return #[h]
+    return #[h] ++ (← fs.flatMapM (parts n))
 
 /-- Closes `g` from `hint`, the hypothesis' field in the same place, or else from
 any of `all`. Returns the goals that are left. -/
-private meta partial def solve (all : Array Expr) (hint : Option Expr) (g : MVarId) : MetaM (List MVarId) :=
-  g.withContext do
+private meta def solve (all : Array Expr) : Nat → Option Expr → MVarId → MetaM (List MVarId)
+  | 0, _, g => return [g]
+  | fuel + 1, hint, g => g.withContext do
     let close (h : Expr) : MetaM Bool := commitWhen do
       unless ← isDefEq (← inferType h) (← g.getType) do return false
       g.assign h
@@ -101,7 +107,7 @@ private meta partial def solve (all : Array Expr) (hint : Option Expr) (g : MVar
       let mut left := []
       for k in [0:gs.size] do
         unless ← gs[k]!.isAssigned do
-          left := left ++ (← solve all (hints.bind (·[k]?)) gs[k]!)
+          left := left ++ (← solve all fuel (hints.bind (·[k]?)) gs[k]!)
       return left
     | none =>
       if let some h := hint then
@@ -159,9 +165,9 @@ syntax (name := frameSolve) "frame_solve" (" [" term,* "]")? : tactic
     | _ => (← getLCtx).foldlM (init := #[]) fun hs d => do
         if d.isImplementationDetail then return hs
         if ← isProp d.type then return hs.push d.toExpr else return hs
-  let all ← given.flatMapM fun h => parts h
+  let all ← given.flatMapM fun h => parts depth h
   let g ← getMainGoal
-  let rest ← solve all (if given.size == 1 then given[0]? else none) g
+  let rest ← solve all depth (if given.size == 1 then given[0]? else none) g
   let left ← rest.filterM fun l => return !(← tryClose all l)
   if left == [g] then throwError "frame_solve: no hypothesis given says this{indentExpr (← g.getType)}"
   replaceMainGoal left
