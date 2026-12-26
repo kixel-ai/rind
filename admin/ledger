@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 
-# Usage: admin/ledger check | fix
+# Usage: admin/ledger check | fix | ratchet [BASE]
 #
 # `check` fails unless proofs/ledger/ holds exactly the files this renders from
-# the Lean files, and `fix` rewrites them. The ledger groups Lean axioms by the
+# the Lean files, and proofs/docs/trust-base.md the table it renders from
+# AUDITED_FOUNDATIONS and the files that pin each. `fix` rewrites both.
+# `ratchet` fails if AWAITING_HUMAN_REVIEW names a theorem it did not at BASE,
+# a commit, since that list may only shrink. It skips without a BASE. The ledger groups Lean axioms by the
 # source they restate, by file, but names by declaration each axiom whose
 # upstream quotes `admin/prove quotes` checks. Each architecture has its own
 # file, so changes to different ones do not conflict. It also lists
@@ -22,6 +25,8 @@
 # - a quoted axiom `admin/proof-quotes list` names that its file lacks or
 #   declares more than once, or a failing `admin/prove quotes`;
 # - docs/audit/overview.md without a link to the ledger;
+# - an audited foundation whose pin file does not name exactly one revision, or
+#   names another than the only one the maintainer accepted or a second pin;
 # - an entry of admin/lean_foundations.py's lists of specs awaiting grounding,
 #   API policies and computing hand models that is malformed, overlaps another,
 #   or names a definition its committed source lacks;
@@ -45,17 +50,19 @@
 # theorem rests on, through every definition it uses, are
 # `Rind/<Arch>/Axioms.lean`'s, which Lean checks when `admin/prove` builds.
 
-import bisect, collections, functools, json, os, pathlib, re, shutil, subprocess, sys, tomllib
+import ast, bisect, collections, functools, json, os, pathlib, re, runpy, shutil, subprocess, sys, tomllib
 
 import foundation_sources
 from lean_axioms import load_allowed
 from lean_dependencies import audited_axioms, edited
 from lean_foundations import (
+    AUDITED_FOUNDATIONS,
     AWAITING_HUMAN_REVIEW,
     CATEGORIES,
     COMPUTING_HAND_MODELS,
     HUMAN_REVIEWED_FOUNDATIONS,
     NON_TRIVIAL_HAND_MODELS,
+    SHA,
     SPECS_AWAITING_GROUNDING,
     TARGETS,
     TRUSTED_API_POLICIES,
@@ -91,6 +98,8 @@ HEADINGS = {
     "trust-base.md": "## Trust base",
     "curve25519-dalek.md": "## curve25519-dalek's proofs",
 }
+FOUNDATIONS = ("<!-- admin/ledger foundations: begin -->", "<!-- admin/ledger foundations: end -->")
+RATCHETED = "admin/lean_foundations.py"
 # As the audit page links the ledger, relative to where it sits.
 LINK = f"{pathlib.Path(os.path.relpath(DOCS / 'ledger.md', AUDIT.parent)).as_posix()}#tcb--axiom-ledger"
 
@@ -636,6 +645,87 @@ def foundations():
     return json.loads(EVIDENCE.read_text()).get("foundations", {})
 
 
+def revision(foundation, patterns, root=ROOT):
+    """The one revision the foundation's pin file, or each file of its glob, names."""
+    pattern = foundation.pattern or patterns.get(foundation.pin)
+    if pattern is None:
+        sys.exit(f"error: {foundation.name} has no pattern, and admin/audit pins nothing in {foundation.pin}")
+    files = sorted(root.glob(foundation.pin))
+    named = [set(re.findall(pattern, f.read_text(encoding="utf-8"), re.M)) for f in files]
+    found = set().union(*named)
+    if len(found) != 1 or not all(named):
+        sys.exit(f"error: {foundation.pin} must name one revision of {foundation.name}, not {sorted(found) or 'none'}")
+    (rev,) = found
+    if foundation.agrees:
+        path, other = foundation.agrees
+        same = re.findall(other, (root / path).read_text(encoding="utf-8"), re.M)
+        if len(same) != 1 or not rev.startswith(same[0]):
+            sys.exit(f"error: {path} pins {foundation.name} at {same or 'nothing'}, but {foundation.pin} at {rev}")
+    if foundation.bundled is not None:
+        release, tool = foundation.bundled
+        if rev != release:
+            sys.exit(f"error: {foundation.pin} moved from {release} to {rev}. "
+                     f"Update {foundation.name}'s bundled pin in {RATCHETED} from the new release")
+        if not re.fullmatch(SHA, tool):
+            sys.exit(f"error: invalid bundled revision for {foundation.name}")
+        rev = tool
+    if foundation.only not in (None, rev):
+        sys.exit(f"error: {foundation.pin} pins {foundation.name} at {rev}, "
+                 f"but the maintainer accepted {foundation.only} only")
+    return rev
+
+
+def foundations_table(audited=AUDITED_FOUNDATIONS, root=ROOT):
+    patterns = {path: pattern for _, _, path, pattern in runpy.run_path(str(ROOT / "admin/audit"))["PINS"]}
+    lines = ["| Foundation | Owner | Revision | Pinned in | Scope |", "|---|---|---|---|---|"]
+    for f in audited:
+        rev = revision(f, patterns, root)
+        url = "/".join(filter(None, (f.repo, "tree", rev, f.path)))
+        short = rev[:12] if re.fullmatch("[0-9a-f]{40}", rev) else rev
+        pin = RATCHETED if f.bundled else f.pin
+        lines.append(f"| {f.name.replace('*', chr(92) + '*')} | {f.owner} | [{short}]({url}) | `{pin}` | {f.note} |")
+    return "\n".join(lines)
+
+
+def with_foundations(text, table):
+    """proofs/docs/trust-base.md with the table between its markers replaced."""
+    begin, end = FOUNDATIONS
+    if text.count(begin) != 1 or text.count(end) != 1 or text.index(begin) > text.index(end):
+        sys.exit(f"error: proofs/docs/trust-base.md needs one {begin} before one {end}")
+    head, rest = text.split(begin)
+    return f"{head}{begin}\n\n{table}\n\n{end}{rest.split(end)[1]}"
+
+
+def awaiting_in(source):
+    """What AWAITING_HUMAN_REVIEW lists in a lean_foundations.py, parsed and never run."""
+    values = [node.value for node in ast.parse(source).body if isinstance(node, (ast.Assign, ast.AnnAssign))
+              for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+              if isinstance(target, ast.Name) and target.id == "AWAITING_HUMAN_REVIEW"]
+    # Gone once every theorem is signed, so none may come back.
+    if not values:
+        return frozenset()
+    (value,) = values
+    if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "frozenset":
+        if not value.args:
+            return frozenset()
+        (value,) = value.args
+    return frozenset(ast.literal_eval(value))
+
+
+def check_ratchet(base, root=ROOT, awaiting=AWAITING_HUMAN_REVIEW):
+    """Fail if AWAITING_HUMAN_REVIEW names a theorem it did not at the commit `base`."""
+    shown = subprocess.run(["git", "show", f"{base}:{RATCHETED}"], cwd=root, capture_output=True, encoding="utf-8")
+    if shown.returncode:
+        sys.exit(f"error: cannot read {RATCHETED} at {base}: {shown.stderr.strip()}")
+    try:
+        before = awaiting_in(shown.stdout)
+    except (SyntaxError, ValueError) as e:
+        sys.exit(f"error: cannot read AWAITING_HUMAN_REVIEW at {base}: {e}")
+    if added := sorted(awaiting - before):
+        sys.exit("error: AWAITING_HUMAN_REVIEW may only shrink, so a new ✓ needs its signatures first. "
+                 f"Remove what this adds since {base[:12]}: {', '.join(added)}")
+
+
 def policies_page():
     lines = [
         "# API policies",
@@ -804,6 +894,9 @@ def main():
                     sys.exit(f"error: proofs/docs/{name} lacks the heading {heading!r}")
             if {p.name: p.read_text() for p in LEDGER.iterdir()} != render():
                 sys.exit("error: proofs/ledger/ is stale; run `admin/ledger fix`")
+            trust = (DOCS / "trust-base.md").read_text()
+            if with_foundations(trust, foundations_table()) != trust:
+                sys.exit("error: proofs/docs/trust-base.md's foundations are stale; run `admin/ledger fix`")
             if f"]({LINK})" not in AUDIT.read_text():
                 sys.exit(f"error: docs/audit/overview.md does not link {LINK}")
             # Through bash, which Windows' Python cannot find from the shebang, and
@@ -817,8 +910,14 @@ def main():
                     path.unlink()
             for name, text in pages.items():
                 (LEDGER / name).write_text(text)
+            trust = DOCS / "trust-base.md"
+            trust.write_text(with_foundations(trust.read_text(), foundations_table()))
+        case ["ratchet"] | ["ratchet", ""]:
+            print("ledger ratchet: skipped, with no base to compare with", file=sys.stderr)
+        case ["ratchet", base]:
+            check_ratchet(base)
         case _:
-            sys.exit("usage: admin/ledger check | fix")
+            sys.exit("usage: admin/ledger check | fix | ratchet [BASE]")
 
 
 if __name__ == "__main__":

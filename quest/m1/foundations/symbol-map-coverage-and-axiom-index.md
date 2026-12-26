@@ -45,4 +45,3 @@ Implementation scope:
 - [Fix non-x86_64 verified.toml proof links and diagram the TCB pipeline](/quest/m1/foundations/verified-toml-links-and-tcb-diagram.md) - fixes underlying target links and diagrams the TCB pipeline
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - owns verbatim-source audit pages for `✓` entries
 - [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - owns the structured CT badge and scheduled-replay freshness state
-- [Single-source AUDITED_FOUNDATIONS and ratchet AWAITING_HUMAN_REVIEW](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md) - single-sources upstream foundation metadata read by the axiom index

@@ -24,6 +24,8 @@ TASKS_ONLY = matcher([
     "admin/*-test", "admin/audit-scope", "admin/bench-report",
     # What the maintainer compares each foundation with, which no proof reads.
     "admin/foundation-sources.toml", "admin/foundation_sources.py",
+    # Where the ledger reads the audited foundations' pins from.
+    "admin/audit",
     # nanoda.yml's kernel, which no push runs.
     "admin/external-kernels",
     # Importers of code whose output prove.yml checks instead.
@@ -91,6 +93,7 @@ class Selection(unittest.TestCase):
             "proofs/Rind/Aarch64/Generated/S2nBignum.lean", rust, ".github/workflows/bench.yml",
         ], ["quest/README.md", proof])
         self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
+        self.check("ledger-ratchet", ["admin/lean_foundations.py", "admin/ledger"], [proof, rust])
         self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
 
     def test_drop_listings(self):

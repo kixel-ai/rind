@@ -17,13 +17,10 @@
 #               over an unverified routine
 # A ✓ also needs every foundation it trusts to be audited and publicly
 # maintained with named human reviewers (maintainer, 2026-12-16 and
-# 2026-12-22): Lean, Charon and Aeneas, HOL Light over unmodified upstream
-# audited models (such as s2n-bignum and mlkem-native), Kraken, Arm ASL via
-# Sail, SymCrypt, HACL* and Vale, fiat-crypto, and aws-lc-verification
-# (proofs/docs/trust-base.md#upstream-foundations), and the Archive of Formal
-# Proofs' Crypto_Standards and Elliptic_Curves_Group_Law at 0e7ecfb4006a only
-# (maintainer, 2026-12-24). A HOL Light theorem whose
-# proof or routine rind's s2n-bignum fork changes is not upstream's.
+# 2026-12-22): AUDITED_FOUNDATIONS in admin/lean_foundations.py lists them, and
+# proofs/docs/trust-base.md#upstream-foundations the revisions rind pins. A HOL
+# Light theorem whose proof or routine rind's s2n-bignum fork changes is not
+# upstream's.
 # Everything else a ✓ theorem's statement or axioms rest on is Lean of rind's
 # own, and needs the maintainer's signature in admin/lean_foundations.py's
 # HUMAN_REVIEWED_FOUNDATIONS, pinned to a SHA-256 of all it rests on
@@ -35,7 +32,7 @@
 # are refined against an audited ISA and its specs are proven equivalent to
 # Rind/audited specs. Unaudited foundations—ungrounded VG or RindIsa models and
 # specs, Rind-authored HOL Light ISA extensions (such as AArch32) or specs,
-# non-trivial LLM-written Rust hand-models (such as AesGcmModel, Simd, or Neon),
+# non-trivial LLM-written Rust hand-models (NON_TRIVIAL_HAND_MODELS there),
 # and externally unaudited projects such as BAIF's curve25519-dalek proofs—make
 # an entry assumed (?) at best, with a note saying so. So does a Rind-authored
 # spec that is neither audited upstream nor proven equal to an audited spec,
