@@ -69,11 +69,15 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
   fedora (Zen 5) and 8–11% on azure-x64 (Granite Rapids), within `AGENTS.md`'s
   20%; decapsulation reuses its matrix and did not move.
 
-### Remains
-
-- Replace the x86_64 SHA-NI compressor and register-padded finish intrinsics
-  with assembly (passing a stack-padded block to aws-lc slowed 32-byte SHA-1 by
-  36% and 64-byte SHA-1 by 14% in paired measurements; the 36% is above the
-  20% budget).
-  Leave the FIPS 180-4 SHA-1 assembly correctness proofs to cold-tier
-  [sha1](/quest/m3/verified/sha1.md) rather than pulling `m3` proofs into `m1`.
+- x86_64 SHA-1 SHA-NI compression (`sha1_compress_blocks_shaext`) and
+  register-padded finish (`sha1_compress_padded_shaext` / `finish_padded`)
+  now run fixed-register `asm!` blocks following `sha256.rs` (AT&T syntax,
+  `nostack`, no RIP-relative relocations inside `asm!`, passing the 16-byte
+  aligned `BYTE_REVERSE` mask through `rcx`), removing all
+  `core::arch::x86_64` SIMD intrinsics and `#[target_feature]` helpers from
+  `rind/src/low/x86_64/sha1.rs`. Paired `swole bench` against `upstream/main`
+  on Zen 5 measured −1.44% on 32B (23.62 ns → 23.27 ns), −0.04% on 64B
+  (50.11 ns → 50.03 ns), and −0.08% to +0.00% across 1200B, 1350B, 8KB, and
+  16KB. FIPS 180-4 SHA-1 assembly correctness proofs stay with cold-tier
+  [sha1](/quest/m3/verified/sha1.md) rather than pulling `m3` proofs into
+  `m1`.
