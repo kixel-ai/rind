@@ -104,10 +104,23 @@ theorem ct_copy_loop_spec {N : Usize} (output if_false : Std.Array U8 N) (mask :
       rw [this] at hinv
       exact hinv
 
+/-- The value barrier `low::ct::opaque` on a `u8` is the identity, which it widens to a
+word and narrows back. -/
+private theorem opaque_u8 (x : U8) : low.ct.opaque U8.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
+  congr 1
+  rw [UScalar.eq_equiv_bv_eq, UScalar.cast_bv_eq, UScalar.cast_bv_eq]
+  simp
+
+/-- The value barrier `low::ct::opaque` on a `u64` is the identity. -/
+private theorem opaque_u64 (x : U64) : low.ct.opaque U64.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
+
 /-- `ct_copy` keeps `output` if `cond` is 1, and takes `if_false` if it is 0. -/
 theorem ct_copy_spec {N : Usize} (cond : U64) (hc : cond.val ≤ 1) (output if_false : Std.Array U8 N) :
     low.generic.ct_copy.ct_copy cond output if_false ⦃ r => r = if cond.val = 1 then output else if_false ⦄ := by
-  unfold low.generic.ct_copy.ct_copy core.hint.black_box core.num.U64.wrapping_neg
+  unfold low.generic.ct_copy.ct_copy core.num.U64.wrapping_neg
+  simp only [opaque_u8, opaque_u64]
   have hcases : cond = 0#u64 ∨ cond = 1#u64 := by
     rcases (show cond.val = 0 ∨ cond.val = 1 by omega) with h | h
     · exact Or.inl (UScalar.eq_of_val_eq (by simp [h]))

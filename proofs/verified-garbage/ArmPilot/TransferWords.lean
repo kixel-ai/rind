@@ -26,6 +26,20 @@ theorem byte_words (t n : Reg) (off : Nat) (h : off < 4096) :
       simp [dispatch, ite_eq_iff, reg]
       bv_decide
 
+theorem half_words (t n : Reg) (off : Fin 4096) (back : Fin 257) :
+    RindDecodes (.strhW t n off) (.strh (reg t) (reg n) (.ofNat 12 off.val) 0 1) ∧
+    RindDecodes (.sturhW t n back)
+      (.sturh (reg t) (reg n) (.ofNat 9 ((512 - back.val) % 512)) 0 1) := by
+  have := reg_lt t
+  have := reg_lt n
+  have hn : (512 - back.val) % 512 < 2^9 := by omega
+  constructor <;> simp [RindDecodes, Rind.AArch64.Instr.encode, Nat.shiftLeft_eq] <;> apply pack
+  all_goals first
+    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
+    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr, widen (k := 12) off.isLt, widen hn]
+      simp [dispatch, ite_eq_iff, reg]
+      bv_decide
+
 theorem vector_words (t : VReg) (n : Reg) (off : Nat) (h : off % 16 = 0 ∧ off / 16 < 4096) :
     Decodes (.ldrq t n off) (.ldrV (vec t) (reg n) (.ofNat 12 (off / 16)) 3 0) ∧
     Decodes (.strq t n off) (.strV (vec t) (reg n) (.ofNat 12 (off / 16)) 2 0) ∧

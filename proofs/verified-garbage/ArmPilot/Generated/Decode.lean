@@ -115,12 +115,14 @@ inductive Fields where
   | str (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
   | strbPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | strb (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
+  | strh (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
   | ldrReg (Rt : BitVec 5) (Rn : BitVec 5) (S : BitVec 1) (option_name : BitVec 3) (Rm : BitVec 5) (opc : BitVec 2) (size : BitVec 2)
   | ldrbReg (Rt : BitVec 5) (Rn : BitVec 5) (S : BitVec 1) (option_name : BitVec 3) (Rm : BitVec 5) (opc : BitVec 2) (size : BitVec 2)
   | strReg (Rt : BitVec 5) (Rn : BitVec 5) (S : BitVec 1) (option_name : BitVec 3) (Rm : BitVec 5) (opc : BitVec 2) (size : BitVec 2)
   | strQReg (Rt : BitVec 5) (Rn : BitVec 5) (S : BitVec 1) (option_name : BitVec 3) (Rm : BitVec 5) (opc : BitVec 2) (size : BitVec 2)
   | ldur (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | stur (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
+  | sturh (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | madd (Rd : BitVec 5) (Rn : BitVec 5) (Ra : BitVec 5) (o0 : BitVec 1) (Rm : BitVec 5) (sf : BitVec 1)
   | vmla (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | vmls (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
@@ -516,6 +518,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
       some (.strb (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
         (w.extractLsb' 22 2) (w.extractLsb' 30 2))
     else
+    -- SEE < 654
+    if w &&& 0xffc00000 = 0x79000000 then
+      some (.strh (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
     -- SEE < 655
     if w &&& 0xbfe00c00 = 0xb8600800 then
       some (.ldrReg (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1)
@@ -548,6 +555,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
     -- SEE < 687
     if w &&& 0xbfe00c00 = 0xb8000000 then
       some (.stur (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 689
+    if w &&& 0xffe00c00 = 0x78000000 then
+      some (.sturh (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
         (w.extractLsb' 22 2) (w.extractLsb' 30 2))
     else
     none

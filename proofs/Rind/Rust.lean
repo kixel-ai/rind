@@ -76,7 +76,7 @@ private theorem apart {a b : Addr} {m n : Nat}
   simp only [Region.Contains] at hx hy
   bv_omega
 
-/-- `ct_copy::<32>`'s entry: source `x2`, destination `x1`, stack at 4096. -/
+/-- `ct_copy::<32>`'s entry: source `x2`, destination `x1`. -/
 def armCopyEntry : Arm.S where
   x29 := 0
   vg := {
@@ -84,11 +84,10 @@ def armCopyEntry : Arm.S where
     sp := 4096
     mem := fun _ => 0
     rd := [⟨1024,32⟩]
-    wr := [⟨4080,16⟩, ⟨2048,32⟩] }
+    wr := [⟨2048,32⟩] }
 
 theorem armCopyPre : Arm.CopyPre armCopyEntry :=
-  { sd := apart (by decide), ss := apart (by decide), ds := apart (by decide),
-    align := by decide, rd := rfl, wr := by decide }
+  { sd := apart (by decide), rd := rfl, wr := rfl }
 
 /-- `from_message_bits`'s entry: source `x1`, destination `x0`. -/
 def armMessageEntry : Arm.S where
@@ -98,11 +97,10 @@ def armMessageEntry : Arm.S where
     sp := 4096
     mem := fun _ => 0
     rd := [⟨1024,32⟩]
-    wr := [⟨4080,16⟩, ⟨2048,512⟩] }
+    wr := [⟨2048,512⟩] }
 
 theorem armMessagePre : Arm.MessagePre armMessageEntry :=
-  { sd := apart (by decide), ss := apart (by decide), ds := apart (by decide),
-    align := by decide, rd := rfl, wr := by decide }
+  { sd := apart (by decide), rd := rfl, wr := rfl }
 
 /-- `ct_copy::<32>`'s entry: source `rdx`, destination `rsi`, return at 4096. -/
 def x86CopyEntry : X86.S where
@@ -112,13 +110,12 @@ def x86CopyEntry : X86.S where
     cf := none, zf := none, sf := none, of := none
     mem := fun _ => 0
     rd := [⟨1024,32⟩]
-    wr := [⟨3968,128⟩, ⟨2048,32⟩] }
+    wr := [⟨2048,32⟩] }
 
 theorem x86CopyPre : X86.CopyPre x86CopyEntry :=
-  { sd := apart (by decide), ss := apart (by decide), ds := apart (by decide),
-    ret := apart (by decide), rd := rfl, wr := by decide }
+  { sd := apart (by decide), ret := apart (by decide), rd := rfl, wr := rfl }
 
-/-- `from_message_bits`'s entry: source `rsi`, destination `rdi`. -/
+/-- `from_message_bits`'s entry: source `rsi`, destination `rdi`, return at 4096. -/
 def x86MessageEntry : X86.S where
   lo := 0
   vg := {
@@ -126,11 +123,11 @@ def x86MessageEntry : X86.S where
     cf := none, zf := none, sf := none, of := none
     mem := fun _ => 0
     rd := [⟨1024,32⟩]
-    wr := [⟨3968,128⟩, ⟨2048,512⟩] }
+    wr := [⟨4096,8⟩, ⟨2048,512⟩] }
 
 theorem x86MessagePre : X86.MessagePre x86MessageEntry :=
   { sd := apart (by decide), ss := apart (by decide), ds := apart (by decide),
-    ret := apart (by decide), poly := by decide, rd := rfl, wr := by decide }
+    poly := by decide, lo := by decide, rd := rfl, wr := rfl }
 
 theorem armCopy : hypotheses_of% Arm.copy_refines :=
   have ⟨_, e, _⟩ := Arm.copy_run _ armCopyPre
@@ -151,15 +148,15 @@ theorem x86Message : hypotheses_of% X86.message_refines :=
 -- Each run paired with itself, which agrees with itself on public data.
 theorem armCopyCt : hypotheses_of% Arm.copy_ct :=
   have ⟨_, e, _⟩ := Arm.copy_run _ armCopyPre
-  ⟨_, _, _, _, _, _, armCopyPre, armCopyPre, ⟨rfl, rfl, rfl⟩, e, e, trivial⟩
+  ⟨_, _, _, _, _, _, armCopyPre, armCopyPre, ⟨rfl, rfl⟩, e, e, trivial⟩
 
 theorem armMessageCt : hypotheses_of% Arm.message_ct :=
   have ⟨_, e, _⟩ := Arm.message_run _ armMessagePre
-  ⟨_, _, _, _, _, _, armMessagePre, armMessagePre, ⟨rfl, rfl, rfl⟩, e, e, trivial⟩
+  ⟨_, _, _, _, _, _, armMessagePre, armMessagePre, ⟨rfl, rfl⟩, e, e, trivial⟩
 
 theorem x86CopyCt : hypotheses_of% X86.copy_ct :=
   have ⟨_, e, _⟩ := X86.copy_run _ x86CopyPre
-  ⟨_, _, _, _, _, _, x86CopyPre, x86CopyPre, ⟨rfl, rfl, rfl⟩, e, e, trivial⟩
+  ⟨_, _, _, _, _, _, x86CopyPre, x86CopyPre, ⟨rfl, rfl⟩, e, e, trivial⟩
 
 theorem x86MessageCt : hypotheses_of% X86.message_ct :=
   have ⟨_, e, _⟩ := X86.message_run _ x86MessagePre

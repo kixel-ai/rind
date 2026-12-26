@@ -163,7 +163,7 @@ theorem freeze_words (r : Fe1305x2) : freeze r ⦃ out =>
   generalize hg : carryWords (carryWords (carryWords (w₀,b,c,d,e))) = ys
   obtain ⟨a',b',c',d',e'⟩ := ys
   have shift (v : U32) : (v >>> 26#i32) = ok (⟨v.bv >>> (26 : Nat)⟩ : U32) := by rfl
-  simp only [shift, lift, bind_ok]
+  simp only [shift, lift, bind_ok, low.ct.opaque, U32.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32]
   step*
   rw [hstart, hg]
   rw [a4_post, a3_post, a2_post, a1_post, a_post, even_set]

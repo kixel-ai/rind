@@ -316,9 +316,6 @@ def core.slice.Slice.as_chunks_mut {T : Type _} (N : Std.Usize) (s : Slice T) :
     let l := chunks.val.flatMap (·.val) ++ rest.val
     if h : l.length ≤ Usize.max then Slice.from l h else s)
 
-/-- `core::hint::black_box`: the value itself. -/
-def core.hint.black_box {T : Type _} (x : T) : Result T := Std.Result.ok x
-
 /-- `usize::try_from(u64)`, which fails for a value past `usize::MAX`. -/
 def Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from (x : Std.U64) :
     Result (core.result.Result Std.Usize core.num.error.TryFromIntError) :=

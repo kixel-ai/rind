@@ -78,6 +78,56 @@ fn no_debug_assert_beside_unsafe() {
     );
 }
 
+// `ct::opaque` hides a value in its register. The standard library's hint is
+// best-effort and works through memory, so no shipped code may rely on it.
+#[test]
+fn no_black_box_outside_the_barrier() {
+    fn visit(dir: &std::path::Path, files: &mut usize, found: &mut Vec<String>) {
+        // The barriers' own fallbacks, and the harnesses of the constant-time
+        // checks, which only test builds compile.
+        const ALLOWED: [&str; 6] = [
+            "low/ct.rs",
+            "low/ct_binsec.rs",
+            "low/ct_qemu.rs",
+            "low/generic/hide.rs",
+            "low/vartime_planted.rs",
+            "low/x86_64/ct_sde.rs",
+        ];
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_str().unwrap();
+            if path.is_dir() {
+                if name != "test" {
+                    visit(&path, files, found);
+                }
+            } else if name.ends_with(".rs")
+                && !(name.ends_with("test.rs") || name.ends_with("tests.rs"))
+                && !ALLOWED.iter().any(|allowed| path.ends_with(allowed))
+            {
+                let text = std::fs::read_to_string(&path).unwrap();
+                // A file's unit tests come last.
+                let shipped = text.split("mod tests {").next().unwrap();
+                *files += 1;
+                if shipped.contains("black_box") {
+                    found.push(path.display().to_string());
+                }
+            }
+        }
+    }
+
+    let (mut files, mut found) = (0, Vec::new());
+    visit(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/src").as_ref(),
+        &mut files,
+        &mut found,
+    );
+    assert_ne!(files, 0);
+    assert!(
+        found.is_empty(),
+        "`black_box` in shipped code, for `low::ct::opaque`: {found:?}"
+    );
+}
+
 /// Each wrapper that takes slices refuses mismatched ones, by panicking
 /// before its assembly runs. CI runs this in release builds too, where a
 /// debug assertion would not fire.

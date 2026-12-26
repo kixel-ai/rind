@@ -362,7 +362,7 @@ def step (names : List String) (i : Rind.AArch64.Instr) (a : Taint) : Option Tai
   | .cmpReg n m | .addsFlags n m => some { a with flags := a.pub n && a.pub m }
   | .ccmpReg .. => some { a with flags := false }
   | .ldrbSp .. | .ldrSSp .. | .strQRegShl .. | .negW .. | .andImmW ..
-  | .ubfxW .. | .ld1S .. | .subhnS .. | .tstLow ..
+  | .ubfxW .. | .strhW .. | .sturhW .. | .ld1S .. | .subhnS .. | .tstLow ..
   | .subToSp .. | .cmpFp .. | .adcsZeroLeft .. | .extrZeroLeft .. | .ldrPost ..
   | .ldrPre .. | .strPost .. | .ldur .. | .stur .. | .stpBack ..
   | .stpPost .. | .bicW .. | .eorLsrW .. | .ldrWPost .. | .ldpW ..

@@ -69,6 +69,8 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
     | .ldrPost _ n _ | .strPost _ n _ => img := img.setReg n (windowBase + (← below (windowLen - 7)))
     | .ldrPre _ n k => img := img.setReg n (windowBase + (← below (windowLen - 7)) - k.val)
     | .ldur _ n k | .stur _ n k => img := img.setReg n (windowBase + (← below (windowLen - 7)) + k.val)
+    | .strhW _ n k => img := img.setReg n (windowBase + (← below (windowLen - 1)) - 2 * k.val)
+    | .sturhW _ n k => img := img.setReg n (windowBase + (← below (windowLen - 1)) + k.val)
     | .ldrReg _ b m =>
       let a := windowBase + (← below (windowLen - 7))
       let base := match b with

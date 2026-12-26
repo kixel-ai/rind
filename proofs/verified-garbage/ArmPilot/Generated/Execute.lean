@@ -2333,6 +2333,17 @@ def decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset
   execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal 64 memop n false offset false 64 false false t true false false
 
 
+def decode_sturh_aarch64_instrs_memory_single_general_immediate_signed_offset_normal (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9)
+    (opc : BitVec 2) (size : BitVec 2) : SailM Unit := do
+  if size != 0b01#2 then reject else pure ()
+  let offset : BitVec 64 := sign_extend imm9 64
+  let n := BitVec.toNat Rn
+  let t := BitVec.toNat Rt
+  if opc.extractLsb' 1 1 != 0#1 then reject else pure ()
+  let memop := if opc.extractLsb' 0 1 == 1#1 then .MemOp_LOAD else .MemOp_STORE
+  execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal 16 memop n false offset false 32 false false t true false false
+
+
 def execute_aarch64_instrs_integer_arithmetic_mul_uniform_add_sub (a : Nat) (d : Nat) (datasize : Nat) (destsize : Nat) (m : Nat) (n : Nat) (sub_op : Bool) : SailM Unit := do
   let operand1 ← (( do (X_read n datasize) ) : SailM (BitVec datasize) )
   let operand2 ← (( do (X_read m datasize) ) : SailM (BitVec datasize) )
@@ -3533,12 +3544,14 @@ def run : Fields → SailM Unit
   | .str Rt Rn imm12 opc size => decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size
   | .strbPost Rt Rn imm9 opc size => decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx Rt Rn imm9 opc size
   | .strb Rt Rn imm12 opc size => decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size
+  | .strh Rt Rn imm12 opc size => decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size
   | .ldrReg Rt Rn S option_name Rm opc size => decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size
   | .ldrbReg Rt Rn S option_name Rm opc size => decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size
   | .strReg Rt Rn S option_name Rm opc size => decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size
   | .strQReg Rt Rn S option_name Rm opc size => decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register Rt Rn S option_name Rm opc size
   | .ldur Rt Rn imm9 opc size => decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal Rt Rn imm9 opc size
   | .stur Rt Rn imm9 opc size => decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal Rt Rn imm9 opc size
+  | .sturh Rt Rn imm9 opc size => decode_sturh_aarch64_instrs_memory_single_general_immediate_signed_offset_normal Rt Rn imm9 opc size
   | .madd Rd Rn Ra o0 Rm sf => decode_madd_aarch64_instrs_integer_arithmetic_mul_uniform_add_sub Rd Rn Ra o0 Rm sf
   | .vmla Rd Rn Rm size U Q => decode_mla_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_accum Rd Rn Rm size U Q
   | .vmls Rd Rn Rm size U Q => decode_mla_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_accum Rd Rn Rm size U Q

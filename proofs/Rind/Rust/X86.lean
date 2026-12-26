@@ -8,7 +8,6 @@ open VG VG.X86_64
 abbrev S := Rind.X86_64.State
 abbrev I := Rind.X86_64.isa
 abbrev sp (s : S) := s.vg.gpr .rsp
-abbrev red (s : S) : Region := ⟨sp s - 128,128⟩
 abbrev retSlot (s : S) : Region := ⟨sp s,8⟩
 abbrev src (s : S) := s.vg.gpr .rsi
 abbrev dst (s : S) := s.vg.gpr .rdi
@@ -18,13 +17,13 @@ def Preserved (s u : S) :=
   (∀ r ∈ [Reg.rbx,.rbp,.r12,.r13,.r14,.r15], u.vg.gpr r = s.vg.gpr r) ∧
   Same (retSlot s) s.vg.mem u.vg.mem
 
-structure CopyPre (s : S) extends Buffers (s.vg.gpr .rdx) (src s) 32 (red s) where
+structure CopyPre (s : S) : Prop where
+  sd : Region.Disjoint ⟨s.vg.gpr .rdx,32⟩ ⟨src s,32⟩
   ret : (retSlot s).Disjoint ⟨src s,32⟩
   rd : s.vg.rd = [⟨s.vg.gpr .rdx,32⟩]
-  wr : s.vg.wr = [red s, ⟨src s,32⟩]
+  wr : s.vg.wr = [⟨src s,32⟩]
 
-def copyTrace (sp r d : Addr) : List Leak :=
-  [sp-8, sp-8, r, d, d+16, d, r+16, d+16].map Leak.addr
+def copyTrace (r d : Addr) : List Leak := [r, d, d+16, d, r+16, d+16].map Leak.addr
 
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8000
@@ -33,9 +32,6 @@ set_option pp.maxSteps 800
 theorem readW16 (m : VG.Mem) (a : Addr) : m.readW a 128 = m.read a 16 := rfl
 theorem writeW16 (m : VG.Mem) (a : Addr) (v : vec) : m.writeW a v = m.write a 16 v := rfl
 theorem writeW8 (m : VG.Mem) (a : Addr) (v : Addr) : m.writeW a v = m.write a 8 v := rfl
-theorem low (m : VG.Mem) (a : Addr) (v : Addr) : m.write a 8 v a = v.setWidth 8 := by
-  simp [VG.Mem.write]
-  bv_decide
 
 open rind.x86_64.asm hiding S I
 
@@ -48,9 +44,6 @@ theorem wr_setXmm : (g.setXmm r v).wr = g.wr := rfl
 theorem mem_setXmm : (g.setXmm r v).mem = g.mem := rfl
 end
 
-theorem store4 (g : State) (a : Addr) (x : BitVec 32) :
-    g.store32 a x = if InRegions g.wr a 4 then some (setMem g (g.mem.write a 4 x)) else none := rfl
-
 syntax "x_run " "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic
 macro_rules
   | `(tactic| x_run [$xs,*]) => `(tactic|
@@ -60,7 +53,7 @@ macro_rules
        gpr_setXmm, xmm_setXmm, rd_setXmm, wr_setXmm, mem_setXmm,
        gpr_setReg, xmm_setReg, rd_setReg, wr_setReg, mem_setReg,
        gpr_arithFlags, xmm_arithFlags, rd_arithFlags, wr_arithFlags, mem_arithFlags,
-       gpr_setFlags, xmm_setFlags, rd_setFlags, wr_setFlags, mem_setFlags, State.load8, State.load32, store4, gpr_setMem, xmm_setMem, rd_setMem, wr_setMem, mem_setMem,
+       gpr_setFlags, xmm_setFlags, rd_setFlags, wr_setFlags, mem_setFlags, State.load8, gpr_setMem, xmm_setMem, rd_setMem, wr_setMem, mem_setMem,
        State.store64, State.load64, State.load128, State.store128, XOp.exec,
        execAlu, execAlu32, execShift32, readSrc, readSrc32, readW16, writeW16, writeW8,
        Option.map_some, Option.bind_some, BitVec.setWidth_eq,
@@ -69,12 +62,8 @@ macro_rules
        ↓reduceIte, List.map_nil, List.map_cons, List.cons_append, List.nil_append, List.append_nil])
 
 theorem copy_run (s : S) (h : CopyPre s) :
-    ∃ u, Exec I x86Copy s (copyTrace (sp s) (s.vg.gpr .rdx) (src s)) u ∧
+    ∃ u, Exec I x86Copy s (copyTrace (s.vg.gpr .rdx) (src s)) u ∧
       Preserved s u ∧ Copy (dst s) (s.vg.gpr .rdx) (src s) s.vg.mem u.vg.mem := by
-  have spill : (red s).Contains (sp s-8) 8 := by unfold red Region.Contains; dsimp; bv_omega
-  have w : InRegions s.vg.wr (sp s-8) 8 := ⟨_, by rw [h.wr]; simp, spill⟩
-  have r : InRegions (s.vg.rd ++ s.vg.wr) (sp s-8) 1 :=
-    ⟨red s, by rw [h.wr]; simp, spill.byte (by simp)⟩
   have w0 : InRegions s.vg.wr (src s) 16 := by rw [h.wr]; exact atBase (n:=32) (by simp) (by decide)
   have w1 : InRegions s.vg.wr (src s+16) 16 := by rw [h.wr]; exact access (n:=32) (i:=16) (by simp) (by decide)
   have d0 : InRegions (s.vg.rd ++ s.vg.wr) (src s) 16 := by
@@ -85,68 +74,65 @@ theorem copy_run (s : S) (h : CopyPre s) :
     rw [h.rd]; exact atBase (n:=32) (by simp) (by decide)
   have s1 : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rdx+16) 16 := by
     rw [h.rd]; exact access (n:=32) (i:=16) (by simp) (by decide)
-  have disp (p : Addr) : p + BitVec.ofInt 64 (-8) = p - 8 := by bv_decide
-  simp only [src, sp, BitVec.ofNat_eq_ofNat] at w r w0 w1 d0 d1 s1
+  simp only [src, BitVec.ofNat_eq_ofNat] at w0 w1 d0 d1 s1
   unfold x86Copy
   apply runBlock
   · rw [execBlock_acc]
-    x_run [copyTrace, sp, src, ne_eq, not_false_eq_true, low, disp, w, r, w0, w1, d0, d1, s0, s1]
+    x_run [copyTrace, src, w0, w1, d0, d1, s0, s1]
     rfl
   · refine ⟨⟨rfl, rfl, ?_, ?_⟩, ?_⟩
     · intro r hr; simp at hr; rcases hr with (_|_|_|_|_|_) <;> subst r <;> rfl
-    · have dr : (retSlot s).Disjoint (red s) := by
-        intro x; unfold retSlot red Region.Contains; dsimp; bv_omega
-      have init : Same (retSlot s) s.vg.mem s.vg.mem := fun _ _ => rfl
-      exact ((init.write dr spill _).write h.ret (a:=src s) (n:=16) (by simp [Region.Contains]) _).write h.ret
+    · have init : Same (retSlot s) s.vg.mem s.vg.mem := fun _ _ => rfl
+      exact (init.write h.ret (a:=src s) (n:=16) (by simp [Region.Contains]) _).write h.ret
         (contains (by decide : 16+16 ≤ 32)) _
-    · have sep (p : Addr) (hd : Region.Disjoint ⟨p,32⟩ (red s)) (k : Nat) (hk : k+16 ≤ 32) :
-          (s.vg.mem.write (sp s-8) 8 (dst s)).read (p + off k) 16 = s.vg.mem.read (p + off k) 16 :=
-        Mem.read_write_sep (hd.sep (contains hk) spill) (by decide)
-      have dl := sep _ h.ds 0 (by decide)
-      have sl := sep _ h.ss 0 (by decide)
-      have dh := sep _ h.ds 16 (by decide)
-      have sh := sep _ h.ss 16 (by decide)
-      have last (m : VG.Mem) (v : vec) :
+    · have last (m : VG.Mem) (v : vec) :
           (m.write (src s) 16 v).read (s.vg.gpr .rdx+16) 16 = m.read (s.vg.gpr .rdx+16) 16 :=
         Mem.read_write_sep (h.sd.sep (contains (by decide : 16+16 ≤ 32)) (by simp [Region.Contains])) (by decide)
-      simp only [off, sp, src, dst, BitVec.ofNat_eq_ofNat, BitVec.add_zero] at dl sl dh sh last
+      simp only [src, BitVec.ofNat_eq_ofNat] at last
       apply copy_out
       all_goals
         intro p hp hc
         subst p
-        simp only [src, dst, last, dl, sl, dh, sh, XBinOp.eval]
+        simp only [src, dst, last, XBinOp.eval]
         unfold dst at hc
         rcases hc with hc|hc <;> simp [hc, ofWords, ofBytes, byte, word, shufDwords, ofDwords, dword]
-
       all_goals bv_decide
 
 theorem copy_ct : ConstantTime I CopyPre
-    (fun s u => sp s = sp u ∧ s.vg.gpr .rdx = u.vg.gpr .rdx ∧ src s = src u)
-    x86Copy := by
+    (fun s u => s.vg.gpr .rdx = u.vg.gpr .rdx ∧ src s = src u) x86Copy := by
   intro s u _ _ _ _ hs hu hp e f
   rw [(e.det (copy_run s hs).choose_spec.1).1, (f.det (copy_run u hu).choose_spec.1).1,
-    hp.1, hp.2.1, hp.2.2]
+    hp.1, hp.2]
 
-abbrev tmp (s : S) := sp s - 4
 abbrev maskVec : vec := 0x06810681068106810681068106810681
+/-- The two registers the function pushes. -/
+abbrev saves (s : S) : Region := ⟨sp s - 16,16⟩
+/-- Its stack with the return address above them. -/
+abbrev frame (s : S) : Region := ⟨sp s - 16,24⟩
 
-/-- A leaf that spills each bit to the red zone. The destination is
-16-byte aligned and the return slot lies outside it. -/
-structure MessagePre (s : S) extends Buffers (src s) (dst s) 512 (red s) where
-  ret : (retSlot s).Disjoint ⟨dst s,512⟩
+/-- A leaf that pushes `rbp` and `rbx`. The destination is 16-byte aligned. -/
+structure MessagePre (s : S) : Prop where
+  sd : Region.Disjoint ⟨src s,32⟩ ⟨dst s,512⟩
+  ss : Region.Disjoint ⟨src s,32⟩ (saves s)
+  ds : (frame s).Disjoint ⟨dst s,512⟩
   poly : (dst s).toNat % 16 = 0
+  lo : s.lo.toNat + 16 ≤ (sp s).toNat
   rd : s.vg.rd = [⟨src s,32⟩]
-  wr : s.vg.wr = [red s, ⟨dst s,512⟩]
+  wr : s.vg.wr = [retSlot s, ⟨dst s,512⟩]
+
+/-- Memory after the pushes. -/
+def stacked (s : S) : VG.Mem :=
+  (s.vg.mem.write (sp s-8) 8 (s.vg.gpr .rbp)).write (sp s-16) 8 (s.vg.gpr .rbx)
 
 /-- Everything the program keeps, once the mask is loaded. -/
 structure Kept (s u : S) : Prop where
-  rsp : u.vg.gpr .rsp = sp s
-  saved : ∀ r ∈ [Reg.rbx,.rbp,.r12,.r13,.r14,.r15], u.vg.gpr r = s.vg.gpr r
+  rsp : u.vg.gpr .rsp = sp s - 16
+  saved : ∀ r ∈ [Reg.r12,.r13,.r14,.r15], u.vg.gpr r = s.vg.gpr r
   rd : u.vg.rd = s.vg.rd
-  wr : u.vg.wr = s.vg.wr
+  wr : u.vg.wr = [frame s, ⟨dst s,512⟩]
   r : u.vg.gpr .rsi = src s
   mask : u.vg.xmm .xmm0 = maskVec
-  ret : Same (retSlot s) s.vg.mem u.vg.mem
+  stack : Same (frame s) (stacked s) u.vg.mem
   input : Same ⟨src s,32⟩ s.vg.mem u.vg.mem
 
 structure Inv (s : S) (i : Nat) (u : S) : Prop extends Kept s u where
@@ -154,116 +140,88 @@ structure Inv (s : S) (i : Nat) (u : S) : Prop extends Kept s u where
   index : u.vg.gpr .rax = off i
   out : Correct (src s) (dst s) s.vg.mem u.vg.mem i
 
-theorem readW4 (m : VG.Mem) (a : Addr) : m.readW a 32 = m.read a 4 := rfl
+/-- A bit's mask, as the scalar registers hold it. -/
+def bitMask (b : VG.Byte) (k : Nat) : Addr := if b.getLsbD k then 0xffff else 0
 
-theorem sat (x : BitVec 32) : satSignedWord (x.sshiftRight 16) = (x.sshiftRight 16).setWidth 16 := by
-  unfold satSignedWord
-  have l := x.le_toInt
-  have u := x.toInt_lt
-  simp only [BitVec.toInt_sshiftRight, Int.shiftRight_eq_div_pow]
-  split_ifs <;> first | rfl | omega
+structure Masks (b : VG.Byte) (u : S) : Prop where
+  m0 : u.vg.gpr .rcx = bitMask b 0
+  m1 : u.vg.gpr .rdx = bitMask b 1
+  m2 : u.vg.gpr .r9 = bitMask b 2
+  m3 : u.vg.gpr .r10 = bitMask b 3
+  m4 : u.vg.gpr .r11 = bitMask b 4
+  m5 : u.vg.gpr .rbx = bitMask b 5
+  m6 : u.vg.gpr .rbp = bitMask b 6
+  m7 : u.vg.gpr .r8 = bitMask b 7
 
-theorem pack (x y : vec) :
-    XBinOp.packssdw.eval (XShiftOp.psrad.eval x 16#8) (XShiftOp.psrad.eval y 16#8) =
-      ofWords (fun i => ((dword (if i < 4 then x else y) (i%4)).sshiftRight 16).setWidth 16) := by
-  simp only [XBinOp.eval, XShiftOp.eval, ofWords, Nat.reduceLT, ↓reduceIte, Nat.reduceSub, Nat.reduceMod,
-    show min (16#8).toNat 32 = 16 by decide,
-    show ∀ a b c d, dword (ofDwords a b c d) 0 = a by intros; simp [ofDwords,dword]; bv_decide,
-    show ∀ a b c d, dword (ofDwords a b c d) 1 = b by intros; simp [ofDwords,dword]; bv_decide,
-    show ∀ a b c d, dword (ofDwords a b c d) 2 = c by intros; simp [ofDwords,dword]; bv_decide,
-    show ∀ a b c d, dword (ofDwords a b c d) 3 = d by intros; simp [ofDwords,dword]; bv_decide,
-    sat]
-
-theorem redTmp (s : S) : (red s).Contains (tmp s) 4 := by
-  unfold red tmp Region.Contains; dsimp; bv_omega
-
-theorem tmpDisp (p : Addr) : p + BitVec.ofInt 64 (-4) = p - 4 := by bv_decide
-
-theorem retTmp (s : S) : (retSlot s).Disjoint ⟨tmp s,4⟩ := by
-  intro x; unfold retSlot tmp Region.Contains; dsimp; bv_omega
-
-/-- Split immediately before MOVDQA so the store proof can use the
-already verified vector without reducing the full SIMD expression. -/
-theorem compute_run (s : S) (h : MessagePre s) (i : Nat) (hi : i < 32) (u : S) (v : Inv s i u) :
-    ∃ z, Exec I (.block (x86Row.take 52)) u
-      (.addr (src s + off i) :: List.replicate 16 (.addr (tmp s))) z ∧
-      Inv s i z ∧ z.vg.xmm .xmm3 = packed (s.vg.mem (src s + off i)) := by
+theorem masks_run (s : S) (h : MessagePre s) (i : Nat) (hi : i < 32) (u : S) (v : Inv s i u) :
+    ∃ z, Exec I (.block x86Masks) u [.addr (src s + off i)] z ∧
+      Inv s i z ∧ Masks (s.vg.mem (src s + off i)) z := by
   have load : InRegions (u.vg.rd ++ u.vg.wr) (src s + off i) 1 := by
     rw [v.rd,h.rd]; exact access (n:=32) (by simp) hi
-  have st : InRegions u.vg.wr (tmp s) 4 := ⟨_, by rw [v.wr, h.wr]; simp, redTmp s⟩
-  have ld : InRegions (u.vg.rd ++ u.vg.wr) (tmp s) 4 :=
-    ⟨_, by rw [v.wr, h.wr]; simp, redTmp s⟩
   have b := v.input (src s + off i) (contains hi)
-  simp only [tmp, BitVec.ofNat_eq_ofNat] at st ld
-  have narrow (x : BitVec 32) : (x.setWidth 64).setWidth 32 = x := by bv_decide
-  have lowByte (x : VG.Byte) : (x.setWidth 64).setWidth 32 = x.setWidth 32 := by bv_decide
   apply runBlock
-  · simp only [x86Row, extract, List.cons_append, List.nil_append, Nat.reduceEqDiff, ↓reduceIte,
-      List.take_succ_cons, List.take_zero]
+  · simp only [x86Masks, spread, List.cons_append, List.nil_append, Nat.reduceEqDiff, ↓reduceIte]
     rw [execBlock_acc]
-    x_run [tmp, slot, v.r, v.index, v.rsp, v.mask, tmpDisp, load, st, ld,
-      b, readW4, readBack, overwrite, narrow, lowByte, Nat.reduceLeDiff, Nat.reduceEqDiff, or_true, true_or]
+    x_run [v.r, v.index, load, b, Nat.reduceLeDiff, Nat.reduceEqDiff, or_true, true_or]
     rfl
-  · have ds := h.ds.sub_right (r₂' := ⟨tmp s,4⟩) (fun _ hx => (redTmp s).byte (show _ < 4 from hx))
-    refine ⟨⟨⟨v.rsp, ?_, v.rd, v.wr, v.r, v.mask, v.ret.write (retTmp s) (Region.contains_self _ _) _,
-      v.input.write h.ss (redTmp s) _⟩, v.d, v.index, ?_⟩, ?_⟩
+  · refine ⟨⟨⟨v.rsp, ?_, v.rd, v.wr, v.r, v.mask, v.stack, v.input⟩, v.d, v.index, v.out⟩, ?_⟩
     · intro r hr; refine Eq.trans ?_ (v.saved r hr)
-      simp at hr; rcases hr with (_|_|_|_|_|_) <;> subst r <;> rfl
-    · intro j hj
-      change (u.vg.mem.write (tmp s) 4 _).read (dst s + off (16*j)) 16 = _
-      rw [VG.Mem.read_write_sep (ds.sep (contains (by omega : 16*j+16 ≤ 512))
-        (Region.contains_self _ _)) (by decide)]
-      exact v.out j hj
-    · simp only [xmm_setXmm, ↓reduceIte]
-      rw [show ∀ x y, XBinOp.pand.eval x y = x &&& y by intros; rfl, pack]
-      simp only [XBinOp.eval, dword, qword, ofDwords, ofWords, packed, VG.AArch64.ofVHalves,
-        Nat.reduceMul, Nat.reduceMod, Nat.reduceLT, ↓reduceIte]
-      bv_decide
+      simp at hr; rcases hr with (_|_|_|_) <;> subst r <;> rfl
+    · constructor <;>
+        simp only [gpr_setReg, gpr_arithFlags, gpr_setFlags, ↓reduceIte, reduceCtorEq, bitMask] <;>
+        bv_decide
 
-theorem row_run (s : S) (h : MessagePre s) (i : Nat) (hi : i < 32) (u : S) (v : Inv s i u) :
-    ∃ z, Exec I (.block x86Row) u (rowTrace (src s) (dst s) (tmp s) i) z ∧
+def interleave (a b : vec) : vec := ofWords fun i => word (if i % 2 = 0 then a else b) (i / 2)
+
+theorem punpcklwd_step (s : S) (d r : XReg) : Rind.X86_64.exec (.punpcklwd d r) s =
+    some { s with vg := s.vg.setXmm d (interleave (s.vg.xmm d) (s.vg.xmm r)) } := by
+  simp only [Rind.X86_64.exec, interleave, apply_ite s.vg.xmm]
+
+theorem pack_run (s : S) (h : MessagePre s) (i : Nat) (hi : i < 32) (u : S) (v : Inv s i u)
+    (m : Masks (s.vg.mem (src s + off i)) u) :
+    ∃ z, Exec I (.block x86Pack) u [.addr (row (dst s) i)] z ∧
       Inv s (i+1) z ∧ I.eval (.vg .ne) z = some (decide (i+1 ≠ 32)) := by
-  obtain ⟨t,e,w,x⟩ := compute_run s h i hi u v
-  suffices ∃ z, Exec I (.block (x86Row.drop 52)) t [.addr (row (dst s) i)] z ∧
-      Inv s (i+1) z ∧ I.eval (.vg .ne) z = some (decide (i+1 ≠ 32)) by
-    obtain ⟨z,f,post⟩ := this
-    cases e with
-    | block e => cases f with
-      | block f =>
-        refine ⟨z,.block ?_,post⟩
-        rw [← List.take_append_drop 52 x86Row, VG.execBlock_append, e]
-        simp only [Option.bind_some, f, Option.map_some]
-        rfl
-  have out : InRegions t.vg.wr (row (dst s) i) 16 := by
-    rw [w.wr, h.wr]; exact access (n:=512) (by simp) (by omega)
+  have rows := contains (a := dst s) (by omega : 16*i+16 ≤ 512)
+  have out : InRegions u.vg.wr (row (dst s) i) 16 := ⟨_, by rw [v.wr]; simp, rows⟩
   have al : (row (dst s) i).toNat % 16 = 0 := by
     have := h.poly
     simp only [row, off, BitVec.toNat_add, BitVec.toNat_ofNat]; omega
-  have rows := contains (a := dst s) (by omega : 16*i+16 ≤ 512)
   apply runBlock
-  · simp only [x86Row, extract, List.cons_append, List.nil_append, Nat.reduceEqDiff, ↓reduceIte,
-      List.drop_succ_cons, List.drop_zero]
+  · unfold x86Pack
     rw [execBlock_acc]
-    x_run [w.d, w.index, x, out, al]
+    x_run [↓punpcklwd_step, v.d, v.index, v.mask, m.m0, m.m1, m.m2, m.m3, m.m4, m.m5, m.m6, m.m7, out, al]
     rfl
-  · refine ⟨⟨⟨w.rsp, ?_, w.rd, w.wr, w.r, w.mask, w.ret.write h.ret rows _,
-      w.input.write h.sd rows _⟩, ?_, ?_, ?_⟩, ?_⟩
-    · intro r hr; refine Eq.trans ?_ (w.saved r hr)
-      simp at hr; rcases hr with (_|_|_|_|_|_) <;> subst r <;> rfl
+  · refine ⟨⟨⟨v.rsp, ?_, v.rd, v.wr, v.r, v.mask, v.stack.write h.ds rows _,
+      v.input.write h.sd rows _⟩, ?_, ?_, ?_⟩, ?_⟩
+    · intro r hr; refine Eq.trans ?_ (v.saved r hr)
+      simp at hr; rcases hr with (_|_|_|_) <;> subst r <;> rfl
     · change row (dst s) i + 16 = row (dst s) (i+1)
       rw [row, row, Nat.mul_add, Nat.mul_one, BitVec.add_assoc, off, off, BitVec.ofNat_add]; rfl
     · exact (BitVec.ofNat_add (n:=64) i 1).symm
-    · intro j hj
-      change (t.vg.mem.write (row (dst s) i) 16 (packed _)).read (row (dst s) j) 16 = _
-      by_cases eq : j = i
-      · subst j; exact readBack _ _ _ _ (by decide)
-      · rw [VG.Mem.read_write_sep (earlier _ (by omega : j < i) hi) (by decide)]
-        exact w.out j (by omega)
+    · refine v.out.next hi _ ?_
+      simp only [XBinOp.eval, interleave, dword, qword, word, ofDwords, ofWords, packed, VG.AArch64.ofVHalves,
+        bitMask, Nat.reduceMul, Nat.reduceMod, Nat.reduceDiv, Nat.reduceEqDiff, ↓reduceIte]
+      bv_decide
     · change some (!(off i + 1 - 32 == 0)) = _
       have e : off i + 1 = off (i+1) := (BitVec.ofNat_add (n:=64) i 1).symm
       have z : off (i+1) = 32 ↔ i+1 = 32 := by rw [BitVec.toNat_eq]; simp [off]; omega
       simp only [e, show ∀ a : Addr, (a == 0) = decide (a = 0) by intro a; exact Bool.eq_iff_iff.mpr (by simp), show off (i+1) - 32 = 0 ↔ off (i+1) = 32 by bv_omega,
         z, ne_eq, decide_not]
+
+def rowTrace (src dst : Addr) (i : Nat) : List Leak := [.addr (src + off i), .addr (row dst i)]
+
+theorem row_run (s : S) (h : MessagePre s) (i : Nat) (hi : i < 32) (u : S) (v : Inv s i u) :
+    ∃ z, Exec I (.block x86Row) u (rowTrace (src s) (dst s) i) z ∧
+      Inv s (i+1) z ∧ I.eval (.vg .ne) z = some (decide (i+1 ≠ 32)) := by
+  obtain ⟨t,e,w,x⟩ := masks_run s h i hi u v
+  obtain ⟨z,f,post⟩ := pack_run s h i hi t w x
+  cases e with
+  | block e => cases f with
+    | block f =>
+      refine ⟨z,.block ?_,post⟩
+      rw [x86Row, VG.execBlock_append, e]
+      simp only [Option.bind_some, f, Option.map_some]
+      rfl
 
 def fills (d : Addr) (xs : List (Fin 32)) : List Leak :=
   xs.map fun k => .addr (row d k.val)
@@ -279,7 +237,7 @@ theorem fill_run (s : S) (h : MessagePre s) (xs : List (Fin 32)) (u : S) (v : Ke
   | cons k xs ih =>
     let a := row (dst s) k.val
     have p : Region.Contains ⟨dst s,512⟩ a 16 := contains (by omega)
-    have w : InRegions u.vg.wr a 16 := ⟨_, by rw [v.wr,h.wr]; simp, p⟩
+    have w : InRegions u.vg.wr a 16 := ⟨_, by rw [v.wr]; simp, p⟩
     have al : a.toNat % 16 = 0 := by
       have := h.poly
       simp only [a, row, off, BitVec.toNat_add, BitVec.toNat_ofNat]; omega
@@ -287,7 +245,7 @@ theorem fill_run (s : S) (h : MessagePre s) (xs : List (Fin 32)) (u : S) (v : Ke
       simp only [State.ea, d, a, row, off, BitVec.ofInt_natCast]
     let t : S := { u with vg := { u.vg with mem := u.vg.mem.writeW a (u.vg.xmm .xmm0) } }
     have vt : Kept s t :=
-      { v with ret := v.ret.write h.ret p _, input := v.input.write h.sd p _ }
+      { v with stack := v.stack.write h.ds p _, input := v.input.write h.sd p _ }
     obtain ⟨z, ez, vz, gz⟩ := ih t vt d
     refine ⟨z, ?_, vz, gz⟩
     have step : Rind.X86_64.exec (.movdqaStore { base := .rdi, disp := ((16 * k.val : Nat) : Int) } .xmm0) u =
@@ -299,46 +257,172 @@ theorem fill_run (s : S) (h : MessagePre s) (xs : List (Fin 32)) (u : S) (v : Ke
     simp only [ez, Option.map_some, fills, List.map_cons, Rind.X86_64.addrs, ea]
     rfl
 
-theorem init_run (s : S) (h : MessagePre s) :
-    ∃ z, Exec I (.block x86Init) s (.addr 0 :: fills (dst s) (List.finRange 32)) z ∧
-      Inv s 0 z := by
-  let u : S := { s with vg := s.vg.setXmm .xmm0 maskVec }
-  have v : Kept s u := ⟨rfl, fun _ _ => rfl, rfl, rfl, rfl, by simp [u, xmm_setXmm],
-    fun _ _ => rfl, fun _ _ => rfl⟩
-  have first : execBlock I [.rip (.movdqa .xmm0) ".rodata.cst16" mask] s = some (u, [.addr 0]) := by
-    rw [execBlock_acc]
-    x_run [show Rind.X86_64.static128 mask = some maskVec by decide]
+theorem sub8 (p : Addr) : p - 8 - 8 = p - 16 := by bv_decide
+
+theorem below (s : S) (h : MessagePre s) :
+    (sp s - 8).toNat + 8 = (sp s).toNat ∧ (sp s - 16).toNat + 16 = (sp s).toNat := by
+  have := h.lo
+  constructor <;> bv_omega
+
+theorem slots (s : S) : (saves s).Contains (sp s-8) 8 ∧ (saves s).Contains (sp s-16) 8 := by
+  constructor <;> (unfold saves Region.Contains; dsimp; bv_omega)
+
+/-- The pushes and the mask. -/
+theorem enter_run (s : S) (h : MessagePre s) :
+    ∃ z, execBlock I [.push .rbp, .push .rbx, .rip (.movdqa .xmm0) ".rodata.cst16" mask] s =
+      some (z, [.addr (sp s-8), .addr (sp s-16), .addr 0]) ∧ Kept s z ∧ z.vg.gpr .rdi = dst s := by
+  have lo := h.lo
+  have b := below s h
+  simp only [sp] at lo b
+  have p := stack.push_of s .rbp (by decide) h.wr (by omega)
+  let g := stack.grow s.vg (sp s - 8) (8+8) [⟨dst s,512⟩]
+  let t : S := { s with vg := setMem g (s.vg.mem.writeW (sp s - 8) (s.vg.gpr .rbp)) }
+  have q := stack.push_of t .rbx (n := 16) (rest := [⟨dst s,512⟩]) (by decide) rfl
+    (by change s.lo.toNat + 8 ≤ (s.vg.gpr .rsp - 8).toNat; omega)
+  have m : Rind.X86_64.static128 mask = some maskVec := by decide
+  apply ex_of_eq
+  · simp only [VG.execBlock]
+    rw [show Rind.X86_64.exec (.push .rbp) s = some t from p]
+    simp only
+    rw [show Rind.X86_64.exec (.push .rbx) t = _ from q]
+    simp only [show ∀ x, Rind.X86_64.exec (.rip (.movdqa .xmm0) ".rodata.cst16" mask) x =
+      some { x with vg := x.vg.setXmm .xmm0 maskVec } by intro x; simp only [Rind.X86_64.exec, m, Option.map_some]]
     rfl
-  obtain ⟨t, ef, vt, gt⟩ := fill_run s h (List.finRange 32) u v rfl
-  have last : ∃ z, execBlock I [.vg (.alu32 .xor .rax (.reg .rax)), .lea .rcx slot, .align 16] t =
+  · change [Leak.addr (sp s - 8), .addr (sp s - 8 - 8), .addr 0] = _
+    rw [sub8]
+  · refine ⟨⟨sub8 _, ?_, rfl, ?_, rfl, rfl, ?_, ?_⟩, rfl⟩
+    · intro r hr; simp at hr; rcases hr with (_|_|_|_) <;> subst r <;> rfl
+    · change [(⟨sp s - 8 - 8, 24⟩ : Region), ⟨dst s,512⟩] = _
+      rw [sub8]
+    · intro x _
+      change ((s.vg.mem.write (sp s - 8) 8 (s.vg.gpr .rbp)).write (sp s - 8 - 8) 8 (s.vg.gpr .rbx)) x = _
+      rw [sub8]; rfl
+    · have init : Same ⟨src s,32⟩ s.vg.mem s.vg.mem := fun _ _ => rfl
+      have both := (init.write h.ss (slots s).1 (s.vg.gpr .rbp)).write h.ss (slots s).2 (s.vg.gpr .rbx)
+      rw [← sub8] at both
+      exact both
+
+theorem init_run (s : S) (h : MessagePre s) :
+    ∃ z, Exec I (.block x86Init) s
+      ([.addr (sp s-8), .addr (sp s-16), .addr 0] ++ fills (dst s) (List.finRange 32)) z ∧
+      Inv s 0 z := by
+  obtain ⟨u, first, v, d⟩ := enter_run s h
+  obtain ⟨t, ef, vt, gt⟩ := fill_run s h (List.finRange 32) u v d
+  have last : ∃ z, execBlock I [.vg (.alu32 .xor .rax (.reg .rax)), .nopLong 13] t =
       some (z, []) ∧ Inv s 0 z := by
     apply ex_of_eq (t := [])
     · rw [execBlock_acc]
       x_run [BitVec.setWidth_zero]
       rfl
     · rfl
-    · refine ⟨⟨vt.rsp, ?_, vt.rd, vt.wr, vt.r, vt.mask, vt.ret, vt.input⟩, ?_, ?_, fun _ hj => by omega⟩
+    · refine ⟨⟨vt.rsp, ?_, vt.rd, vt.wr, vt.r, vt.mask, vt.stack, vt.input⟩, ?_, ?_, fun _ hj => by omega⟩
       · intro r hr; refine Eq.trans ?_ (vt.saved r hr)
-        simp at hr; rcases hr with (_|_|_|_|_|_) <;> subst r <;> rfl
+        simp at hr; rcases hr with (_|_|_|_) <;> subst r <;> rfl
       · change t.vg.gpr .rdi = dst s + off 0
-        rw [gt]; exact (BitVec.add_zero _).symm
+        rw [gt, d]; exact (BitVec.add_zero _).symm
       · rfl
   obtain ⟨z, el, vz⟩ := last
   refine ⟨z, .block ?_, vz⟩
   unfold x86Init x86Fill
   rw [VG.execBlock_append, VG.execBlock_append, first]
   simp only [Option.bind_some, ef, el, Option.map_some, List.append_nil]
+
+theorem pop_of (u : S) (r : Reg) {k : Nat} {rest : List Region} (hr : r ≠ .rsp)
+    (hw : u.vg.wr = ⟨sp u, k+8⟩ :: rest) (hl : (sp u).toNat + 8 < 2^64) :
+    Rind.X86_64.exec (.pop r) u =
+      some { stack.release u (sp u+8) (sp u) k rest with
+        vg := (stack.release u (sp u+8) (sp u) k rest).vg.setReg r (u.vg.mem.read (sp u) 8) } := by
+  have e : (sp u + 8).toNat - (sp u).toNat = 8 := by bv_omega
+  have l : InRegions (u.vg.rd ++ u.vg.wr) (sp u) 8 :=
+    ⟨⟨sp u, k+8⟩, by rw [hw]; simp, by simp [Region.Contains]⟩
+  rw [Rind.X86_64.exec, ite_eq_right hr,
+    show u.vg.load64 (u.vg.gpr .rsp) = some (u.vg.mem.read (sp u) 8) from ite_eq_left l,
+    Option.bind_some, stack.moveSp_up u (sp u + 8) (sp u) (k:=k) (by rw [hw, e]) rfl (by bv_omega)]
   rfl
 
+theorem lose_off (m : VG.Mem) (a y : Addr) (n : Nat) (u : Nat → BitVec 64) (h : ¬ (y-a).toNat < n) :
+    lose m a n u y = m y := by
+  simp only [lose, h, ↓reduceIte]
+
+/-- What the two pops leave: every byte outside the two slots. -/
+theorem leave_run (s : S) (h : MessagePre s) (u : S) (v : Inv s 32 u) :
+    ∃ z, Exec I (.block [.pop .rbx, .pop .rbp]) u [.addr (sp s-16), .addr (sp s-8)] z ∧
+      Preserved s z ∧ Correct (src s) (dst s) s.vg.mem z.vg.mem 32 := by
+  have b := below s h
+  have ptr : sp u = sp s - 16 := v.rsp
+  have up : sp s - 16 + 8 = sp s - 8 := by bv_decide
+  have up' : sp s - 8 + 8 = sp s := by bv_decide
+  have inner : (frame s).Contains (sp s-16) 8 ∧ (frame s).Contains (sp s-8) 8 := by
+    constructor <;> (unfold frame Region.Contains; dsimp; bv_omega)
+  have apart : Mem.Sep (sp s-8) 8 (sp s-16) 8 := by intro x h g; bv_omega
+  have rbx : u.vg.mem.read (sp s-16) 8 = s.vg.gpr .rbx := by
+    rw [v.stack.read inner.1 (by decide), stacked, readBack _ _ _ _ (by decide)]
+  have rbp : u.vg.mem.read (sp s-8) 8 = s.vg.gpr .rbp := by
+    rw [v.stack.read inner.2 (by decide), stacked, Mem.read_write_sep apart (by decide),
+      readBack _ _ _ _ (by decide)]
+  have p := pop_of u .rbx (k := 16) (rest := [⟨dst s,512⟩]) (by decide) (by rw [v.wr, ptr])
+    (by rw [ptr]; omega)
+  rw [ptr, up, rbx] at p
+  let t : S := { stack.release u (sp s-8) (sp s-16) 16 [⟨dst s,512⟩] with
+    vg := (stack.release u (sp s-8) (sp s-16) 16 [⟨dst s,512⟩]).vg.setReg .rbx (s.vg.gpr .rbx) }
+  have n8 : (sp s-8).toNat - (sp s-16).toNat = 8 := by omega
+  have n8' : (sp s).toNat - (sp s-8).toNat = 8 := by omega
+  have tm (x : Addr) (hx : ¬ (x - (sp s-16)).toNat < 8) : t.vg.mem x = u.vg.mem x := by
+    change lose u.vg.mem (sp s-16) ((sp s-8).toNat - (sp s-16).toNat) u.vg.unknowns x = _
+    rw [n8]; exact lose_off _ _ _ _ _ hx
+  have tr : t.vg.mem.read (sp s-8) 8 = s.vg.gpr .rbp := by
+    rw [← rbp]
+    exact Mem.read_congr fun i hi => tm _ (apart _ (by rw [Mem.sub_ofNat_toNat _ (by omega)]; exact hi))
+  have q := pop_of t .rbp (k := 8) (rest := [⟨dst s,512⟩]) (by decide) rfl
+    (by change (sp s-8).toNat + 8 < _; have := (sp s).isLt; omega)
+  rw [show sp t = sp s - 8 from rfl, up', tr] at q
+  let z : S := { stack.release t (sp s) (sp s-8) 8 [⟨dst s,512⟩] with
+    vg := (stack.release t (sp s) (sp s-8) 8 [⟨dst s,512⟩]).vg.setReg .rbp (s.vg.gpr .rbp) }
+  have zm (x : Addr) (hx : ¬ (saves s).Contains x 1) : z.vg.mem x = u.vg.mem x := by
+    have far : ¬ (x - (sp s-16)).toNat < 8 ∧ ¬ (x - (sp s-8)).toNat < 8 := by
+      unfold saves Region.Contains at hx; dsimp at hx
+      constructor <;> bv_omega
+    change lose t.vg.mem (sp s-8) ((sp s).toNat - (sp s-8).toNat) t.vg.unknowns x = _
+    rw [n8', lose_off _ _ _ _ _ far.2, tm x far.1]
+  have run : execBlock I [.pop .rbx, .pop .rbp] u = some (z, [.addr (sp s-16), .addr (sp s-8)]) := by
+    simp only [VG.execBlock]
+    rw [show Rind.X86_64.exec (.pop .rbx) u = some t from p]
+    simp only
+    rw [show Rind.X86_64.exec (.pop .rbp) t = some z from q]
+    change some (z, [Leak.addr (sp u), Leak.addr (sp t)]) = _
+    rw [ptr]; rfl
+  have grown : ∀ x, (saves s).Contains x 1 → (frame s).Contains x 1 := by
+    intro x hx; unfold saves frame Region.Contains at *; dsimp at *; omega
+  refine ⟨z, .block run, ⟨rfl, h.wr.symm, ?_, ?_⟩, ?_⟩
+  · intro r hr; simp at hr; rcases hr with (_|_|_|_|_|_) <;> subst r
+    · rfl
+    · rfl
+    all_goals exact v.saved _ (by simp)
+  · intro x hx
+    have out : ¬ (saves s).Contains x 1 := by
+      unfold retSlot saves Region.Contains at *; dsimp at *; bv_omega
+    have inside : (frame s).Contains x 1 := by
+      unfold retSlot frame Region.Contains at *; dsimp at *; bv_omega
+    unfold saves Region.Contains at out; dsimp at out
+    rw [zm x (by unfold saves Region.Contains; exact out), v.stack x inside, stacked, Mem.write_apply (by bv_omega),
+      Mem.write_apply (by bv_omega)]
+  · intro j hj
+    rw [← v.out j hj]
+    refine Mem.read_congr fun k hk => zm _ fun hx => h.ds _ (grown _ hx) ?_
+    have c : Region.Contains ⟨dst s,512⟩ (row (dst s) j) 16 := contains (by omega)
+    exact c.byte (by rw [Mem.sub_ofNat_toNat _ (by omega)]; exact hk)
+
 def messageTrace (p r d : Addr) :=
-  .addr 0 :: fills d (List.finRange 32) ++ iterations (rowTrace r d (p-4)) 0 31
+  ([.addr (p-8), .addr (p-16), .addr 0] ++ fills d (List.finRange 32)) ++
+    (iterations (rowTrace r d) 0 31 ++ [.addr (p-16), .addr (p-8)])
 
 theorem message_run (s : S) (h : MessagePre s) :
     ∃ z, Exec I x86Message s (messageTrace (sp s) (src s) (dst s)) z ∧
       Preserved s z ∧ Correct (src s) (dst s) s.vg.mem z.vg.mem 32 := by
   obtain ⟨u,e,v⟩ := init_run s h
-  obtain ⟨z,f,w⟩ := loop_run (M:=I) _ (Inv s) (row_run s h) v
-  exact ⟨z, .seq e f, ⟨w.rsp, w.wr, w.saved, w.ret⟩, w.out⟩
+  obtain ⟨w,f,x⟩ := loop_run (M:=I) _ (Inv s) (row_run s h) v
+  obtain ⟨z,g,post⟩ := leave_run s h w x
+  exact ⟨z, .seq e (.seq f g), post⟩
 
 theorem message_ct : ConstantTime I MessagePre
     (fun s u => sp s = sp u ∧ src s = src u ∧ dst s = dst u) x86Message := by

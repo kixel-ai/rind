@@ -364,6 +364,14 @@ theorem mask_or_eq_zero (bad m x p : U8) (c : Bool) (hm : m.val = if c then 255 
   have e255 : UScalar.bv (255#u8 : U8) = BitVec.allOnes 8 := by decide
   cases c <;> simp [UScalar.eq_equiv_bv_eq, e0, e255, BitVec.or_eq_zero_iff, BitVec.xor_eq_zero_iff]
 
+/-- The value barrier `low::ct::opaque` on a `u8` is the identity, which it widens to a
+word and narrows back. -/
+private theorem opaque_u8 (x : U8) : low.ct.opaque U8.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
+  congr 1
+  rw [UScalar.eq_equiv_bv_eq, UScalar.cast_bv_eq, UScalar.cast_bv_eq]
+  simp
+
 /-- `ct_mask_lt` is all ones when `a < b` and zero otherwise. -/
 theorem ct_mask_lt_spec (a b : U8) :
     mid.aes_cbc.ct_mask_lt a b ⦃ m => m.val = if a.val < b.val then 255 else 0 ⦄ := by
@@ -371,6 +379,7 @@ theorem ct_mask_lt_spec (a b : U8) :
   simp only [lift, bind_ok]
   apply WP.spec_bind (U32.ShiftRight_IScalar_spec _ 8#i32 (by decide) (by decide))
   rintro z ⟨hz, -⟩
+  simp only [opaque_u8]
   refine (WP.spec_ok _).2 ?_
   have ha : a.val < 256 := by scalar_tac
   have hb : b.val < 256 := by scalar_tac
@@ -506,7 +515,7 @@ theorem aes_cbc_decrypting_key_decrypt_spec (h : RunsAes) (alg : Algorithm) (key
   have hpad' : pad = last.val[15]! := by
     rw [hpad, getElem!_pos last.val 15 (by rw [hlast16]; omega)]; all_goals rfl
   subst hpad'
-  simp only [core.hint.black_box, bind_ok]
+  simp only [opaque_u8, bind_ok]
   apply WP.spec_bind (ct_mask_lt_spec _ _)
   intro m1 hm1
   apply WP.spec_bind (ct_mask_lt_spec _ _)
@@ -514,7 +523,7 @@ theorem aes_cbc_decrypting_key_decrypt_spec (h : RunsAes) (alg : Algorithm) (key
   simp only [lift, bind_ok]
   apply WP.spec_bind (decrypt_loop_spec last _ _)
   intro bad1 hbad1
-  simp only [core.hint.black_box, low.ct.into_public, bind_ok]
+  simp only [opaque_u8, low.ct.into_public, bind_ok]
   rw [show (16#u8 : U8).val = 16 from rfl] at hm1
   rw [show (1#u8 : U8).val = 1 from rfl] at hm2
   have hbad0 : (m1 ||| m2) = 0#u8 ↔ ¬ 16 < last.val[15]!.val ∧ ¬ last.val[15]!.val < 1 := by
