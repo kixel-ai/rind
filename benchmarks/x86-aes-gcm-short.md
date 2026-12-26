@@ -59,6 +59,22 @@ opens with empty AAD at 192, 224 and 240 bytes already took 1.10, 1.15
 and 1.16 times aws-lc-rs in the baseline. Those sizes warrant a separate
 test of the existing AVX-512 masked tail.
 
+### AES-NI assembly and the by-8 tail
+
+The serial-tail recommendation above comes from the earlier prototype.
+The [AES-NI assembly change](https://github.com/kixel-ai/rind/pull/2850)
+at `85fb69e8eb` uses `aes_ctr::apply_by8`. It zero-pads a final 1–127
+bytes to 128, encrypts all eight counters and copies back only the used
+bytes. A 129-byte seal therefore needs two calls to the eight-block routine,
+the second for one byte. An exact multiple of 128 needs no extra call.
+
+The earlier 1.24 ratio does not measure this implementation. On the
+VAES-AVX2 tier the seal kernel starts at 256 bytes, so the comparison
+still needed is 65–255 byte seals on an Arrow Lake P-core. Run the sweep
+below against the serial-tail baseline on the same core and report each
+key size and AAD length, especially just above 128 bytes. The AES-CTR
+tail tests check output and counter wraparound only.
+
 ## VAES from 65 through 255 bytes
 
 The table gives the median and range of elapsed time relative to the

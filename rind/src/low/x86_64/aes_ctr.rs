@@ -529,10 +529,39 @@ mod tests {
         }
     }
 
-    // Every other test sees only the path the CPU picks, so the three are
-    // compared here: aws-lc's AES-NI routine, VG's VAES routine where the CPU
-    // has VAES, and vpaes, for each key size, across the 32-bit counter's
-    // wrap, including a run that ends at it, at lengths that take aws-lc's
+    // Exercise every tail both alone and after a full eight-block chunk.
+    // The second starting counter wraps at the start of the second chunk.
+    // Check the unused suffix too, to catch writes past the tail.
+    #[test]
+    fn by8_tails() {
+        let (Some(_), Some(ssse3)) = (HaveAesHardware::check(), HaveSsse3::check()) else {
+            return;
+        };
+        let nonce = [0xff; 12];
+        let input: [u8; 256] = core::array::from_fn(|i| i as u8);
+        for key_len in [16, 24, 32] {
+            let key = &input[..key_len];
+            let aes_key = AesKey::new(key);
+            let AesKey::Hw(hw) = &aes_key else {
+                unreachable!("the CPU has AES-NI")
+            };
+            let vpaes = VpaesKey::new(key, ssse3);
+            for counter in [2, u32::MAX - 7] {
+                let mut expected = input;
+                ctr::blocks(&vpaes, &nonce, counter, &mut expected);
+                for len in 0..=input.len() {
+                    let mut got = input;
+                    apply_by8(hw, &nonce, counter, &mut got[..len]);
+                    assert_eq!(got[..len], expected[..len], "{key_len} {counter} {len}");
+                    assert_eq!(got[len..], input[len..], "{key_len} {counter} {len}");
+                }
+            }
+        }
+    }
+
+    // Compare aws-lc's AES-NI routine and VG's VAES routine where available
+    // with vpaes for each key size. Exercise the 32-bit counter's wrap,
+    // including a run that ends at it, at lengths that take aws-lc's
     // single-block shortcut, each of its tails, and VG's loop and tails.
     #[test]
     fn paths_match() {

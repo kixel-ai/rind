@@ -17,9 +17,8 @@ pub(crate) trait Ctr8 {
 
 /// XORs AES-CTR keystream into `inout` with `key`, eight blocks at a time.
 ///
-/// A short final chunk also takes the pipelined eight-block path: the unused
-/// blocks cost less than encrypting it one serial block at a time. Counters
-/// past the last used block may wrap; they are discarded.
+/// A short final chunk is zero-padded to eight blocks. Only the bytes
+/// corresponding to the input are copied back. Unused counters may wrap.
 ///
 /// A trait rather than a closure, since Aeneas cannot model a closure that
 /// writes through a reference it takes.
