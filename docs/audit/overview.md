@@ -173,6 +173,44 @@ How copied code is regenerated and checked:
 - [UPSTREAM.md](../../UPSTREAM.md) lists every workaround for a bug in a tool or
   dependency rind does not own.
 
+## From source to a ✓
+
+A [benchmark ✓](../benchmarks.md#verified-code) covers the operation on the
+indicated platform. Rectangles show machine checks and rounded boxes show
+trusted inputs. The assembly checks apply only to routines the operation uses.
+
+```mermaid
+flowchart TD
+    rust[Rust source] --> translation["Regenerate the Lean translation with admin/prove lean"]
+    tools(["Charon and Aeneas"]) --> translation
+    rust --> build[Linux release build]
+    asm[Assembly source] --> build
+    compiler(["Compiler, assembler and linker outside the checked bytes"]) --> build
+    build --> bytes["Compare ELF bytes with the proof program via admin/prove-bytes"]
+    bytes --> apple["Compare Mach-O with ELF via admin/apple-bytes"]
+    bytes --> audit
+    translation --> kernel["Replay theorems in the Lean kernel"]
+    hol["Replay upstream HOL Light proofs where used"] --> restate(["HOL theorems restated as Lean axioms and call bindings"])
+    restate --> kernel
+    kernel --> audit["Check theorem dependencies and replay records in admin/bench-report"]
+    upstream(["Audited upstream foundations"]) --> audit
+    signed(["Maintainer signatures in HUMAN_REVIEWED_FOUNDATIONS"]) --> audit
+    audit --> mark["✓"]
+    apple -->|macOS coverage| mark
+    kernel -. weekly independent rechecks .-> weekly[nanoda and con-leche]
+    build -. separate zeroing proof .-> drop["Check release ELF drop glue in admin/prove lean"]
+```
+
+- [Upstream foundations](../../proofs/docs/trust-base.md#upstream-foundations)
+  lists each foundation's pin and the file that records it. `admin/lean_foundations.py`
+  records the signatures and the older ✓s in `AWAITING_HUMAN_REVIEW` that predate the signature rule.
+- Source proofs trust rustc to compile the translated Rust correctly.
+  [Release Rust proofs](../../proofs/docs/release-rust.md#release-rust) check
+  selected compiled routines directly. The weekly rechecks and drop-glue
+  proofs are separate from the functional verdict.
+- Windows PE/COFF objects have no byte check. A Linux-only mark does not
+  extend to macOS.
+
 ## Checks and their limits
 
 See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local commands.

@@ -25,6 +25,16 @@ test("a proof linked in the repository is named by its file", () => {
 	for (const p of proofs) expect(p.proof).not.toContain("#");
 });
 
+test("a shared proof names the generated target alongside the template", () => {
+	const index = report.verified.findIndex((p) => p.copy === "Rind.Portable.Sha3");
+	expect(proofs.find((p) => p.index === index)?.proof).toBe("Sha3.lean, copied to Rind.Portable.Sha3");
+});
+
+test("a shared entry lists each generated target", () => {
+	const md5 = proofs.find((p) => p.link.endsWith("/X86_64/Md5.lean"));
+	expect(md5?.proof).toBe("Md5.lean, copied to Rind.Aarch64.Md5, Rind.Armv7.Md5, Rind.Mcu.Md5, Rind.Portable.Md5");
+});
+
 test("finds an LLM-generated project's name", () => {
 	for (const name of ["verified-garbage", "Verified-Garbage", "BAIF", "Beneficial AI"]) expect(llmProject(`Proven by ${name}'s Lean.`)).toBe(name);
 	for (const text of ["curve25519-dalek.md", "s2n-bignum", "baifs"]) expect(llmProject(text)).toBeUndefined();

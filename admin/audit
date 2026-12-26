@@ -341,7 +341,11 @@ class Marks:
         self.report = report or load_bench_report()
         # The tables describe this checkout's code. `since` is only for results
         # timed before it, as bench-report's covers_every_cpu has it.
-        self.entries = [{k: v for k, v in e.items() if k != "since"} for e in entries if e["library"] == "rind"]
+        self.entries = [
+            {k: v for k, v in e.items() if k != "since"}
+            for e in entries
+            if e["library"] == "rind" and not self.report.historical_link(e.get("link", ""))
+        ]
         self.operations = self.report.verified_rows()
 
     def part(self, patterns, column, os_name):

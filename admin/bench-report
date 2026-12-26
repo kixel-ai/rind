@@ -108,7 +108,7 @@ _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 from lean_dependencies import edited, open_assumptions, read_summary, theorem_roots
-from lean_foundations import AWAITING_HUMAN_REVIEW, signature, unsigned
+from lean_foundations import AWAITING_HUMAN_REVIEW, lean_path, lineages, signature, unsigned
 
 import hol_replays
 
@@ -1867,7 +1867,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         entries = tomllib.load(f).get("verified", [])
     rows = verified_rows()
     required = {"library", "operations", "proof", "link"}
-    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs", "theorems"}
+    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs", "theorems", "copy"}
     dependencies = graphlib.TopologicalSorter()
     for i, e in enumerate(entries, 1):
         where = f"{shown_path(path)}: entry {i}"
@@ -1942,6 +1942,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
             source = e["link"].removeprefix(proof_url).partition("?")[0].partition("#")[0]
             if source not in tracked or not os.path.isfile(os.path.join(ROOT, source)):
                 fail(f"{shown_path(path)}: entry {i}: untracked proof or missing source {source}")
+        check_link(e, entries, i, tracked, f"{shown_path(path)}: entry {i}")
         if "theorems" not in e:
             continue
         # Everything between this entry and a ✓, each named with its first theorem.
@@ -1965,6 +1966,86 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         if "note" not in e and status_of(e) != "full":
             fail(f"{shown_path(path)}: entry {i}: nothing blocks it, so it needs a note saying why it falls short of a ✓")
     return entries
+
+
+PROOF_DIRS = {"x86_64": "X86_64", "aarch64": "Aarch64", "armv7": "Armv7", "mcu": "Mcu", "portable": "Portable"}
+
+
+def historical_link(link):
+    return re.match(rf"https://github\.com/{REPO}/blob/(?!main/)([^/]+)/", link)
+
+
+@functools.cache
+def generated(module):
+    # Like admin/lean-modules, restrict wildcard copies to ignored outputs.
+    result = subprocess.run(["git", "-C", ROOT, "check-ignore", "-q", lean_path(module)])
+    if result.returncode not in (0, 1):
+        result.check_returncode()
+    return result.returncode == 0
+
+
+def check_link(e, entries, index, tracked, where):
+    """Validate target-copy provenance and historical repository revisions."""
+    pin = historical_link(e["link"])
+    if pin:
+        if not re.fullmatch(r"[0-9a-fA-F]{40}", pin[1]):
+            fail(f"{where}: non-main repository links must use a full 40-hex commit SHA")
+        # index is one-based. Only later entries can replace this one.
+        e["until"] = successor_dates(e, entries[index:], pin[1].lower(), where)
+
+    proof = re.fullmatch(rf"https://github\.com/{REPO}/blob/[^/]+/proofs/Rind/([^/]+)/([^?#]+)\.lean(?:[?#].*)?", e["link"])
+    targets = []
+    if e["library"] == "rind" and proof and proof[1] in PROOF_DIRS.values():
+        source = f"Rind.{proof[1]}.{proof[2].replace('/', '.')}"
+        roots = e.get("theorems", [])
+        # A shared entry like MD5 names the targets in its theorem roots.
+        arches = {e["arch"]} if "arch" in e else {root.split(".")[1] for root in roots if root.startswith("rind.")}
+        for arch in sorted(arches & PROOF_DIRS.keys()):
+            namespace = PROOF_DIRS[arch]
+            if namespace == proof[1]:
+                continue
+            if any(root.startswith(f"rind.{arch}.chachaapi.") for root in roots):
+                namespace += ".ChaChaApi"
+            target = f"Rind.{namespace}.{proof[2].replace('/', '.')}"
+            # A historical copy may have since acquired its own source.
+            if not pin:
+                if lean_path(target) in tracked:
+                    fail(f"{where}: links {source}, not {lean_path(target)}, which this checkout has")
+                if not any(chain[0] == source and all(map(generated, chain[1:])) for chain in lineages(target, tracked)):
+                    fail(f"{where}: admin/lean-copies does not generate {target} from {source}")
+            targets.append(target)
+    if targets:
+        expected = targets[0] if len(targets) == 1 else targets
+        if e.get("copy") != expected:
+            fail(f"{where}: links {source}, so it needs copy = {json.dumps(expected)}")
+    elif "copy" in e:
+        fail(f"{where}: copy is only for a proof generated for another target")
+
+
+def successor_dates(old, later, pinned, where):
+    """Find the cutoffs after which a historical link no longer applies."""
+    def rows(entry):
+        return {row for row in verified_rows() if any(fnmatch.fnmatchcase(row, p) for p in entry["operations"])}
+
+    covered = rows(old)
+    cutoffs = {}
+    for e in later:
+        if e["library"] != old["library"] or "since" not in e:
+            continue
+        # As in candidates(), omission matches every host. A replacement
+        # may drop a restriction but must cover every host the old proof did.
+        if any(k in e and e[k] != old.get(k) for k in ("arch", "os", "revision")):
+            continue
+        if not set(e.get("cpu", [])) <= set(old.get("cpu", [])):
+            continue
+        common = covered & rows(e)
+        if common and _is_ancestor(pinned, e["since"]) and not _is_ancestor(e["since"], pinned):
+            for row in common:
+                cutoffs.setdefault(row, []).append(e["since"])
+    if not cutoffs or covered - cutoffs.keys():
+        fail(f"{where}: pins its link to a commit without a later entry covering each operation "
+             "on the same hosts with a newer since commit")
+    return cutoffs
 
 
 def signed_foundations(theorems, evidence, where):
@@ -2055,6 +2136,9 @@ def candidates(verified, library, row, host):
             continue
         # A result measured before the code the proof covers ran other code.
         if "since" in e and not measured_since(e["since"], host):
+            continue
+        # The first entry wins ties. A historical source stops applying at its successor.
+        if "until" in e and any(measured_since(date, host) for date in e["until"].get(row.removeprefix(DIT_PER_CALL), [])):
             continue
         # A proof audited at one revision says nothing of another a host times.
         versions = host.get("libraries", {}).get(library, {}).values()
@@ -2938,6 +3022,7 @@ def comparison_table(hosts, verified):
     """The report's table of rind against the libraries an adopter weighs it
     against, every cell drawn from the results, build costs, and verified
     code."""
+    verified = [e for e in verified if "until" not in e]
     rows = [row_name(op) for op in OPERATIONS]
     algorithm = {}
     for row in rows:
@@ -3351,6 +3436,7 @@ def site_data(hosts, tiers, verified, gaps):
                 **({"note": e["note"]} if "note" in e else {}),
                 "proof": e["proof"],
                 "link": e["link"],
+                **({"copy": e["copy"]} if "copy" in e else {}),
                 **({"foundations": list(e["reviews"])} if "reviews" in e else {}),
                 **({"awaiting_review": True} if e.get("awaiting") else {}),
             }
@@ -3773,7 +3859,11 @@ def report(hosts, tiers, verified, gaps):
     for e in verified:
         ops = ", ".join(f"`{p}`" for p in e["operations"])
         coverage = f" · [Coverage](https://rind.kixel.me/verified#proof-{next(rind)})" if e["library"] == "rind" else ""
-        md.append(f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [Source]({e['link']}){coverage} |")
+        modules = e.get("copy", [])
+        if isinstance(modules, str):
+            modules = [modules]
+        copy = ", copied to " + ", ".join(f"`{m}`" for m in modules) if modules else ""
+        md.append(f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [Source]({e['link']}){copy}{coverage} |")
     md += [
         "",
         "## What blocks a ✓",

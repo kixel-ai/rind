@@ -48,13 +48,13 @@ export const sections: { title: string; rows: { label: string; primitive: boolea
 	rows: s.operations.map((op) => ({ label: op.label, primitive: op.primitive, cells: measured.map((h) => h.grid[op.id].rind) })),
 }));
 
-// Link directly to Rind’s proof files, named by file. The inventory records
-// how each theorem was composed, including the provenance of imported code.
-export const proofs: Proof[] = report.verified.flatMap((p, index) =>
-	p.library === "rind"
-		? [{ ...p, index, proof: p.link.match(/([^/]+\.(?:lean|md))(?:#.*)?$/)?.[1] ?? p.proof }]
-		: [],
-);
+// Name the checked-in file and, for a shared template, its generated target.
+export const proofs: Proof[] = report.verified.flatMap((p, index) => {
+	if (p.library !== "rind") return [];
+	const file = p.link.match(/([^/?#]+\.(?:lean|md))(?:[?#].*)?$/)?.[1] ?? p.proof;
+	const copies = Array.isArray(p.copy) ? p.copy.join(", ") : p.copy;
+	return [{ ...p, index, proof: copies ? `${file}, copied to ${copies}` : file }];
+});
 const byIndex = new Map(proofs.map((p) => [p.index, p]));
 // Rind's proof at an index in the report's `verified`.
 function proofAt(index: number): Proof {
