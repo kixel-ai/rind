@@ -1793,16 +1793,19 @@ axiom {name}_ffi (self : {ty}.Encaps) (ek : Std.Array U8 1184#usize) :
 """
     for cached in (False, True):
         name = "vg_mlkem768_encaps" + ("_h" if cached else "")
-        variants = ["", "_avx", "_avx2", "_avx512"] if x86 else ["_x2_sha3_keccak_sha3"]
+        # x86_64 takes the hash only with AVX-512; its other variants hash the key again.
+        variants = (["_avx512"] if cached else ["", "_avx", "_avx2", "_avx512"]) if x86 else ["_x2_sha3_keccak_sha3"]
         text += common(rows, arch, [name + suffix for suffix in variants], name, cached)
+        method = f"{'KeyPair' if x86 else 'Encaps'}.encaps_hashed" if cached else "Encaps.encaps"
+        token = method.split(".")[0]
         h = " (h : Std.Array U8 32#usize)" if cached else ""
         pre = f"""
     (pre : ∀ e a b k c s mem, bytesAt mem e 1184 = ek.val.map (·.bv) →
       bytesAt mem a 32 = h.val.map (·.bv) → {name}_pre e a b k c s mem)""" if cached else ""
         text += f"""
-axiom {name}_ffi (self : {ty}.Encaps) (ek : Std.Array U8 1184#usize){h}
+axiom {name}_ffi (self : {ty}.{token}) (ek : Std.Array U8 1184#usize){h}
     (msg : Std.Array U8 32#usize){pre} :
-    {ty}.Encaps.encaps self ek {'(some h)' if cached else 'none'} msg ⦃ r =>
+    {ty}.{method} self ek {'h ' if cached else ''}msg ⦃ r =>
       ∃ (e {'a ' if cached else ''}b k c s : VG.Addr) (m m' : VG.Mem) (v : BitVec 32)
         (key : Std.Array U8 32#usize) (ct : Std.Array U8 1088#usize),
         bytesAt m e 1184 = ek.val.map (·.bv) ∧ bytesAt m b 32 = msg.val.map (·.bv) ∧
@@ -2168,25 +2171,28 @@ def check_arguments(model, arch, rust, calls):
     x86 = arch == "x86_64"
     if model == "VgMlKem":
         scratch = "scratch" if x86 else "scratch.0"
-        once(f"let(k,c,s)=(&mut key,&mut ct,{scratch}.as_mut_ptr());")
+        pointers = text.count(signature(f"let(k,c,s)=(&mut key,&mut ct,{scratch}.as_mut_ptr());"))
+        require(pointers == (1 if x86 else 2), f"{model}: changed binding of the encapsulation outputs")
         if x86:
             once("check_ek(HaveAvx2::check(),ek)")
-            once("encaps(Width::best(),ek,h,m)")
-            once("match(width,h){")
-        else:
-            once("match h{")
-        once("(ok==1).then_some((key,ct))")
+            once("encaps(Width::best(),ek,m)")
+            once("match width{")
+        require(text.count(signature("(ok==1).then_some((key,ct))")) == 2, "wrong encapsulation result")
         for sym in calls:
             if "encaps" in sym:
                 cached = "encaps_h" in sym
-                args = "ek,h,m,k,c,s" if cached else "ek,m,k,c,s"
-                if x86:
+                args = "ek,h,m," if cached else "ek,m,"
+                args += "&mut key,&mut ct,scratch.as_mut_ptr()" if x86 and cached else "k,c,s"
+                if x86 and not cached:
                     width = sym.split("_")[-1]
                     arm = f"Width::{width.capitalize()}(_)" if width.startswith("avx") else "Width::Base"
-                hash = "Some(h)" if cached else "None"
-                pattern = f"({arm},{hash})=>" if x86 else f"{hash}=>"
-                require(re.search(re.escape(pattern) + r"\{?" + re.escape(sym + "::"), text),
-                        f"wrong dispatch for {sym}")
+                    require(re.search(re.escape(arm + "=>") + r"\{?" + re.escape(sym + "::"), text),
+                            f"wrong dispatch for {sym}")
+                else:
+                    # Each method's body holds the one call it makes.
+                    method = "encaps_hashed" if cached else "encaps"
+                    require(re.search(rf"fn{method}\(self,(?:(?!}}(?:pub\(crate\))?fn).)*" + re.escape(sym + "::"), text),
+                            f"wrong method for {sym}")
             elif "check_ek" in sym:
                 args = "ek"
             elif "keygen" in sym:

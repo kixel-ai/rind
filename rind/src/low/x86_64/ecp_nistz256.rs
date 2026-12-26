@@ -81,7 +81,6 @@ p256_routine!(ecp_nistz256_point_add_affine, "__TEXT,__text_p256_add");
 p256_routine!(ecp_nistz256_point_add_affinex, "__TEXT,__text_p256_addx");
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use proptest::prelude::*;
 

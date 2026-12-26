@@ -235,7 +235,6 @@ pub(crate) fn sha256_digest(h: &[u32; 8]) -> [u8; 32] {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

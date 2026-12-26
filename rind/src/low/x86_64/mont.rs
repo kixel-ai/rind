@@ -334,7 +334,6 @@ unsafe extern "sysv64" fn bn_mul_mont_nohw(
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use proptest::prelude::*;
 

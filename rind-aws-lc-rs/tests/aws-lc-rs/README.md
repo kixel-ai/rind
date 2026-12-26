@@ -83,7 +83,7 @@ private item through the public one that calls it or holds the same value:
   constant with its value.
 - `rsa_test.rs`'s tests at every key size generate one key at a time, and those
   of `PrivateDecryptingKey` share one key per size within a process, since
-  concurrent generation is several times slower under `admin/coverage`.
+  concurrent generation is several times slower under coverage instrumentation.
 
 Otherwise, imports name this harness, the modules are gathered under
 `main.rs`, `std::sync::LazyLock` stands in for the `lazy_static` crate, string

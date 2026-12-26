@@ -107,7 +107,6 @@ std::thread_local! {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     #[cfg(not(rind_backend = "portable"))]
     use crate::low::AesKey;

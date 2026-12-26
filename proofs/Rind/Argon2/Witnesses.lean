@@ -51,20 +51,12 @@ private abbrev backend : Backend .x86_64 where
   new := ok kernel
   width := .narrow
   compare16 a b := ok (if a.val = b.val then 0#usize else 1#usize)
-  compareBytes a b := ok (if a.val.take (min a.length b.length) = b.val.take (min a.length b.length)
-    then 0#u8 else 1#u8)
 
 attribute [local instance] backend
 
 private theorem comparisons : Comparisons .x86_64 where
   fixed a b := by
     change ok (if a.val = b.val then 0#usize else 1#usize) ⦃ r => r.val = 0 ↔ a.val = b.val ⦄
-    rw [WP.spec_ok]
-    split <;> simp_all
-  bytes a b := by
-    let n := min a.length b.length
-    change ok (if a.val.take n = b.val.take n then 0#u8 else 1#u8)
-      ⦃ r => r.val = 0 ↔ a.val.take n = b.val.take n ⦄
     rw [WP.spec_ok]
     split <;> simp_all
 

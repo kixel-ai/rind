@@ -19,4 +19,3 @@ end rind.aarch64
 #check_spec_boundary rind.aarch64.aapcs64_call.compare using rind.aarch64.compare_possible
   timed [rind.aarch64.compare.ct_compare_16_constant_time]
 #check_spec_boundary rind.aarch64.compare.ct_compare_16_sail
-#check_spec_boundary rind.aarch64.compare.ct_compare_bytes_sail

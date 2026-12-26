@@ -17,7 +17,7 @@ assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
 and `Rind.X86_64.VgChaCha20` state for s2n-bignum's, aws-lc's, Vale's, and
 pyca/verified-garbage's routines, what
-`Rind.X86_64.CtEqual` states for the constant-time compares, and what each theorem
+`Rind.X86_64.CtEqualBindings` states for the 16-byte constant-time compare, and what each theorem
 takes as a hypothesis.
 -/
 
@@ -157,13 +157,11 @@ opaque hmacVgCpu : Option low.x86_64.cpu.HaveFp16ForVgHmac
 def low.x86_64.cpu.HaveFp16ForVgHmac.check : Result (Option low.x86_64.cpu.HaveFp16ForVgHmac) :=
   ok hmacVgCpu
 
-/-! The constant-time compares behind `low::generic::ct_equal`, whose inline
-assembly `Rind.X86_64.CompareAsm` proves in Lean. -/
+/-! The 16-byte constant-time compare behind `low::generic::ct_equal`, whose
+inline assembly `Rind.X86_64.CompareAsm` proves in Lean. -/
 
 opaque low.x86_64.cpu.ct_compare_16
   : Array Std.U8 16#usize → Array Std.U8 16#usize → Result Std.Usize
-
-opaque low.x86_64.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result Std.U8
 
 /-- Wiping a value, which no proof observes: the translation ignores drops. -/
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :

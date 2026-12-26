@@ -196,6 +196,15 @@ fn enter() -> Option<u32> {
         Self
     }
 
+        fn opaque_u32(mut v: u32) -> u32 {
+            // SAFETY: the assembly is empty, so it reads, writes, and
+            // clobbers nothing but returns `v` in the register it took it in.
+            unsafe {
+                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
+            }
+            v
+        }
+
         fn opaque_u64(mut v: u64) -> u64 {
             // SAFETY: as in `opaque_u32`.
             unsafe {
@@ -227,6 +236,7 @@ def low.entry.Entry.new_secret : Result low.entry.Entry := ok ()
 def low.entry.Entry.assert_held : Result Unit := ok ()
 def low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt := ok ()
 def low.ct.opaque_u64 (x : U64) : Result U64 := ok x
+def low.ct.opaque_u32 (x : U32) : Result U32 := ok x
 
 /-- The word-by-word xor `Argon2Out::Xor` writes. -/
 def low.argon2Xor (x y : Argon2Block) : Argon2Block :=
@@ -247,18 +257,16 @@ inductive Target where
   | aarch64
 
 /-- Each target instantiates the shared translation with its own dispatch,
-assembly comparisons, and store width. -/
+assembly comparison, and store width. -/
 class Backend (target : outParam Target) where
   new : Result low.Argon2Kernel
   compare16 : Std.Array U8 16#usize → Std.Array U8 16#usize → Result Usize
-  compareBytes : Slice U8 → Slice U8 → Result U8
   width : Width
 
 variable {target : Target} [b : Backend target]
 
 def low.Argon2Kernel.new := Backend.new
 def low.cpu.ct_compare_16 := Backend.compare16
-def low.cpu.ct_compare_bytes := Backend.compareBytes
 
 def low.generic.zeroise.zeroise (_ : low.generic.zeroise.Zeroable U8)
     (s : Slice U8) : Result (Slice U8) := do
