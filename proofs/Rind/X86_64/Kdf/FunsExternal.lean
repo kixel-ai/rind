@@ -45,6 +45,10 @@ opaque mid.pbkdf2_vg.Key.verify (self : mid.pbkdf2_vg.Key)
 
 /-- `pbkdf2_vg::Key::key_bytes`. -/
 opaque mid.pbkdf2_vg.Key.key_bytes (self : mid.pbkdf2_vg.Key) : Result (Slice Std.U8)
+
+/-- `ZeroableRef::get`, which panics only on a wiped value, and only a drop
+wipes one: its value. -/
+def low.generic.zeroise.ZeroableRef.get {T : Type} (x : T) : Result T := ok x
 -- END vg
 
 /-! The header and AEAD models, lifted into what this translation calls them
