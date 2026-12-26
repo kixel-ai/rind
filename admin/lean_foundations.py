@@ -115,15 +115,15 @@ SPECS_AWAITING_GROUNDING = {
     # and DHKEM(X25519, HKDF-SHA256), equal to its transliteration of HACL*'s
     # specs/Spec.Agile.HPKE.fst at f557259007db9933442dde10aa995c1b00bd3446. That
     # slice is `rind.spec.hpke.Dhkem256`, whose type admits no other KEM, and it
-    # awaits nothing. The definitions below take any identifier, so also P-384's,
-    # P-521's and draft-ietf-hpke-pq's, which HACL* does not specify.
+    # awaits nothing, nor does `deriveX25519`, which is its scalar for X25519. The
+    # definitions below take any identifier, so also P-384's, P-521's and
+    # draft-ietf-hpke-pq's, which HACL* does not specify.
     "Rind.Exec.HpkeSpec": (
-        "RFC 9180's HPKE suite-ID encodings and ExtractAndExpand, its DHKEM scalar derivation, "
+        "RFC 9180's HPKE suite-ID encodings and ExtractAndExpand, its DHKEM scalar derivation on the NIST curves, "
         "and draft-ietf-hpke-pq's labeled SHAKE256 seed derivation",
         (
             "rind.spec.hpke.deriveSeedInput",
             "rind.spec.hpke.extractAndExpand",
-            "rind.spec.hpke.deriveX25519",
             "rind.spec.hpke.candidate",
             "rind.spec.hpke.deriveNist",
             "rind.spec.hpke.kemSuiteId",
@@ -207,15 +207,12 @@ SPECS_AWAITING_GROUNDING = {
     # 0e7ecfb4006aeae4b694816c1d291a710c4367ab and proves both curves' ECDSA in
     # Rind.Nist equal to it. Neither has X9.62's hybrid form.
     "Rind.X86_64.P256Signature": ("X9.62's hybrid point encoding", ("rind.x86_64.x962Hybrid",)),
-    # Rind.X86_64.HpkeHacl proves DHKEM on P-256 and X25519, and export-only setup
-    # under those KEMs, equal to HACL*'s. These two take every KEM.
+    # Rind.X86_64.HpkeHacl proves DHKEM on P-256 and X25519, and base-mode and
+    # export-only setup under those KEMs, equal to HACL*'s, and the published
+    # setup rows pin it. These take every KEM.
     "Rind.X86_64.HpkeConstructors": (
         "RFC 9180 section 4.1's DHKEM shared secret over its KEM context, and draft-ietf-hpke-pq's seed derivation",
         ("rind.x86_64.constructors.transcript", "rind.x86_64.constructors.seedBytes"),
-    ),
-    "Rind.X86_64.HpkeSetup": (
-        "RFC 9180's key schedule with the export-only AEAD identifier",
-        ("rind.x86_64.setup.ExportOnly",),
     ),
 }
 

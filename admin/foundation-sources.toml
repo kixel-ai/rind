@@ -60,6 +60,48 @@
   "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/common/bignum.ml#L391-L395",
   "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/common/bignum.ml#L228-L231",
 ]
+"Rind.HaclHpke:rind.haclHpke.Aead" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L27-L36"
+"Rind.HaclHpke:rind.haclHpke.CipherSuite" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L46-L66"
+"Rind.HaclHpke:rind.haclHpke.Dh" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.DH.fst#L11-L13"
+"Rind.HaclHpke:rind.haclHpke.EncryptionContext" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L334-L335"
+"Rind.HaclHpke:rind.haclHpke.Hash" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L38-L42"
+"Rind.HaclHpke:rind.haclHpke.buildContext" = [
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L55-L61",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L320-L324",
+]
+"Rind.HaclHpke:rind.haclHpke.decap" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L212-L229"
+"Rind.HaclHpke:rind.haclHpke.deserializePublicKey" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L132-L135"
+"Rind.HaclHpke:rind.haclHpke.dh" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.DH.fst#L48-L56"
+"Rind.HaclHpke:rind.haclHpke.encap" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L187-L202"
+"Rind.HaclHpke:rind.haclHpke.extractAndExpand" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L128-L130"
+"Rind.HaclHpke:rind.haclHpke.idAead" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L39-L45"
+"Rind.HaclHpke:rind.haclHpke.idKdf" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L32-L37"
+"Rind.HaclHpke:rind.haclHpke.idKem" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L26-L30"
+"Rind.HaclHpke:rind.haclHpke.keyLength" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L267-L270"
+"Rind.HaclHpke:rind.haclHpke.keyScheduleBase" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L388-L390"
+"Rind.HaclHpke:rind.haclHpke.keyScheduleCore" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L348-L366"
+"Rind.HaclHpke:rind.haclHpke.keyScheduleEnd" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L369-L386"
+"Rind.HaclHpke:rind.haclHpke.labelBaseNonce" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L192-L198"
+"Rind.HaclHpke:rind.haclHpke.labelEaePrk" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L104-L110"
+"Rind.HaclHpke:rind.haclHpke.labelExp" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L203-L209"
+"Rind.HaclHpke:rind.haclHpke.labelHpke" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L126-L132"
+"Rind.HaclHpke:rind.haclHpke.labelInfoHash" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L159-L165"
+"Rind.HaclHpke:rind.haclHpke.labelKem" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L115-L121"
+"Rind.HaclHpke:rind.haclHpke.labelKey" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L181-L187"
+"Rind.HaclHpke:rind.haclHpke.labelPskIdHash" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L148-L154"
+"Rind.HaclHpke:rind.haclHpke.labelSecret" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L170-L176"
+"Rind.HaclHpke:rind.haclHpke.labelSharedSecret" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L137-L143"
+"Rind.HaclHpke:rind.haclHpke.labeledExpand" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L100-L106"
+"Rind.HaclHpke:rind.haclHpke.labeledExtract" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L78-L82"
+"Rind.HaclHpke:rind.haclHpke.nonceLength" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L260-L264"
+"Rind.HaclHpke:rind.haclHpke.prepareDh" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L174-L177"
+"Rind.HaclHpke:rind.haclHpke.secretToPublic" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.DH.fst#L58-L62"
+"Rind.HaclHpke:rind.haclHpke.serializePublicKey" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L138-L141"
+"Rind.HaclHpke:rind.haclHpke.setupBaseR" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L478-L484"
+"Rind.HaclHpke:rind.haclHpke.setupBaseS" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L471-L476"
+"Rind.HaclHpke:rind.haclHpke.suiteIdHpke" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L51-L53"
+"Rind.HaclHpke:rind.haclHpke.suiteIdKem" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fst#L47-L49"
+"Rind.HaclHpke:rind.haclHpke.version" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Agile.HPKE.fsti#L93-L99"
 
 [tiny-spec]
 "Rind.*.S2nCurve25519:rind.*.cpuX25519" = [

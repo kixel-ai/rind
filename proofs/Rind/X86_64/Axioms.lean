@@ -2783,6 +2783,92 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   sysv_x86_64_call.ghash sysv_x86_64_call.sha1 sysv_x86_64_call.vpaes
   sysv_x86_64_call.ghashclmul
 
+/-- info: rind.x86_64.witness.hpke.sender_x25519 witnesses rind.x86_64.HpkeHacl.sender_x25519; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
+ low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness HpkeHacl.sender_x25519 using witness.hpke.sender_x25519
+#bv_axioms HpkeHacl.sender_x25519 avx_ifma_x25519_ffi bignum_add_p256_spec_generated
+  bignum_add_p384_spec_generated bignum_add_p521_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_p256_alt_spec_generated
+  bignum_demont_p256_spec_generated bignum_demont_p384_alt_spec_generated
+  bignum_demont_p384_spec_generated bignum_eq_spec_generated bignum_inv_p256_spec_generated
+  bignum_inv_p384_spec_generated bignum_inv_p521_spec_generated bignum_mod_n256_spec_generated
+  bignum_mod_n384_spec_generated bignum_mod_n521_alt_spec_generated bignum_mod_n521_spec_generated
+  bignum_montmul_p256_alt_spec_generated bignum_montmul_p256_spec_generated
+  bignum_montmul_p384_alt_spec_generated bignum_montmul_p384_spec_generated
+  bignum_montsqr_p256_alt_spec_generated bignum_montsqr_p256_spec_generated
+  bignum_montsqr_p384_alt_spec_generated bignum_montsqr_p384_spec_generated
+  bignum_mul_p521_alt_spec_generated bignum_mul_p521_hol bignum_mul_p521_models
+  bignum_mul_p521_spec_generated bignum_mux_unchecked_spec_generated bignum_neg_p256_spec_generated
+  bignum_neg_p384_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_alt_spec_generated
+  bignum_sqr_p521_spec_generated bignum_tomont_p256_alt_spec_generated
+  bignum_tomont_p256_spec_generated bignum_tomont_p384_alt_spec_generated
+  bignum_tomont_p384_spec_generated compress_avx_spec curve25519_x25519_alt_spec_generated
+  curve25519_x25519_spec_generated curve25519_x25519base_alt_spec_generated
+  curve25519_x25519base_spec_generated p256_scalarmul_alt_spec_generated p256_scalarmul_spec_generated
+  p384_montjdouble_alt_spec_generated p384_montjdouble_spec_generated
+  p384_montjmixadd_alt_spec_generated p384_montjmixadd_spec_generated
+  p384_montjscalarmul_alt_spec_generated p384_montjscalarmul_spec_generated
+  p521_jdouble_alt_spec_generated p521_jdouble_spec_generated p521_jmixadd_alt_spec_generated
+  p521_jmixadd_spec_generated p521_jscalarmul_alt_spec_generated p521_jscalarmul_spec_generated
+  sha256_block_data_order_avx2_generated sha256_block_data_order_avx_spec_generated
+  sha256_block_data_order_nohw_spec_generated sha256_block_data_order_ssse3_spec_generated
+  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
+  sha512_block_data_order_avx2_generated sha512_block_data_order_nohw_spec_generated vg_p256_ecdh_ffi
+  vg_p256_public_key_ffi vg_p384_public_key_ffi vg_x25519_base_ffi vg_x25519_exchange_ffi
+  sysv_x86_64_call.affine sysv_x86_64_call.copyrow sysv_x86_64_call.ghash sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.mixadd sysv_x86_64_call.sha1 sysv_x86_64_call.vpaes
+
+/-- info: rind.x86_64.witness.hpke.recipient_x25519 witnesses rind.x86_64.HpkeHacl.recipient_x25519; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
+ low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check =
+   Aeneas.Std.Result.ok
+     none]; additional axioms: [rind.x86_64.curve25519_x25519base_alt_spec_generated,
+ rind.x86_64.curve25519_x25519base_spec_generated,
+ rind.x86_64.vg_x25519_base_ffi] -/
+#guard_msgs in
+#check_witness HpkeHacl.recipient_x25519 using witness.hpke.recipient_x25519 with [curve25519_x25519base_alt_spec_generated,
+  curve25519_x25519base_spec_generated, vg_x25519_base_ffi]
+#bv_axioms HpkeHacl.recipient_x25519 avx_ifma_x25519_ffi bignum_add_p256_spec_generated
+  bignum_add_p384_spec_generated bignum_add_p521_spec_generated bignum_demont_p256_alt_spec_generated
+  bignum_demont_p256_spec_generated bignum_demont_p384_alt_spec_generated
+  bignum_demont_p384_spec_generated bignum_eq_spec_generated bignum_inv_p384_spec_generated
+  bignum_inv_p521_spec_generated bignum_montmul_p256_alt_spec_generated
+  bignum_montmul_p256_spec_generated bignum_montmul_p384_alt_spec_generated
+  bignum_montmul_p384_spec_generated bignum_montsqr_p256_alt_spec_generated
+  bignum_montsqr_p256_spec_generated bignum_montsqr_p384_alt_spec_generated
+  bignum_montsqr_p384_spec_generated bignum_mul_p521_alt_spec_generated bignum_mul_p521_hol
+  bignum_mul_p521_models bignum_mul_p521_spec_generated bignum_mux_unchecked_spec_generated
+  bignum_neg_p256_spec_generated bignum_neg_p384_spec_generated bignum_neg_p521_spec_generated
+  bignum_sqr_p521_alt_spec_generated bignum_sqr_p521_spec_generated
+  bignum_tomont_p256_alt_spec_generated bignum_tomont_p256_spec_generated
+  bignum_tomont_p384_alt_spec_generated bignum_tomont_p384_spec_generated compress_avx_spec
+  curve25519_x25519_alt_spec_generated curve25519_x25519_spec_generated
+  p256_scalarmul_alt_spec_generated p256_scalarmul_spec_generated
+  p384_montjscalarmul_alt_spec_generated p384_montjscalarmul_spec_generated
+  p521_jscalarmul_alt_spec_generated p521_jscalarmul_spec_generated
+  sha256_block_data_order_avx2_generated sha256_block_data_order_avx_spec_generated
+  sha256_block_data_order_nohw_spec_generated sha256_block_data_order_ssse3_spec_generated
+  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
+  sha512_block_data_order_avx2_generated sha512_block_data_order_nohw_spec_generated vg_p256_ecdh_ffi
+  vg_x25519_exchange_ffi sysv_x86_64_call.ghash sysv_x86_64_call.ghashclmul sysv_x86_64_call.sha1
+  sysv_x86_64_call.vpaes
+
 /-- info: _private.Rind.X86_64.Axioms.0.discharge_witness_hpke_recipient_result witnesses rind.x86_64.setup.recipient_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧

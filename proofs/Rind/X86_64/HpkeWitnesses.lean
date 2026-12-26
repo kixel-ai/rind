@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.HashWitnesses
+public import Rind.X86_64.HpkeHacl
 public import Rind.X86_64.HpkePanicFree
 public import Rind.X86_64.AgreementWitnesses
 public import Rind.X86_64.ChaChaApiWitnesses
@@ -273,6 +274,42 @@ theorem decap_dh (h : Runs) (hh : Held) (h5 : RunsHmac512) : hypotheses_of% cons
   obtain ⟨wire, hw, _⟩ := WP.spec_exists (p384_public_key k n hk)
   exact ⟨wire, constructors.p384, k, n, _, _, h, hh, ⟨h.1, h5⟩, .p384 hk, dhPub k,
     by rw [Slice.length, hw]; decide, trivial⟩
+
+/-! ## Setup in HACL*'s terms -/
+
+theorem sender_x25519 (h : Runs) (h2 : Sha256Checks) (hc : NoCurveIfma)
+    -- BEGIN x86_64
+    (ha : NoAvxIfma)
+    -- END x86_64
+    (hf : getrandom.Returns 32#usize) : hypotheses_of% HpkeHacl.sender_x25519 := by
+  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
+  -- BEGIN x86_64
+  have hl : CurveIfmaLadder none := ⟨hc, fun _ => ⟨none, ha⟩⟩
+  -- END x86_64
+  /- BEGIN aarch64
+  have hl : CurveIfmaLadder none := hc
+  END aarch64 -/
+  obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding .X25519 basePoint (by decide))
+  exact ⟨.hkdfSha256, .chacha20Poly1305, _, ChaChaKeyHolds, none, rfl, x, rfl, h, ⟨h.1, sha256Blocks h2⟩,
+    ⟨h.1, sha256Blocks h2⟩, .chacha, hl, r, out, hr, peer, basePoint, hp, by decide, emptyBytes, by decide, trivial⟩
+
+theorem recipient_x25519 (h : Runs) (hh : Held) (h2 : Sha256Checks) (hc : NoCurveIfma)
+    -- BEGIN x86_64
+    (ha : NoAvxIfma)
+    -- END x86_64
+    : hypotheses_of% HpkeHacl.recipient_x25519 := by
+  -- BEGIN x86_64
+  have hl : CurveIfmaLadder none := ⟨hc, fun _ => ⟨none, ha⟩⟩
+  -- END x86_64
+  /- BEGIN aarch64
+  have hl : CurveIfmaLadder none := hc
+  END aarch64 -/
+  obtain ⟨_, _, hk⟩ := constructors.returned (x25519_from_scalar h hc secret)
+  rw [ite_eq_left (by decide)] at hk
+  obtain ⟨k, _, hk⟩ := hk
+  exact ⟨.hkdfSha256, .chacha20Poly1305, _, ChaChaKeyHolds, none, rfl, h, hh, ⟨h.1, sha256Blocks h2⟩,
+    ⟨h.1, sha256Blocks h2⟩, .chacha, hl, k, secret.val, hk, ⟨x, .Dh k.public constructors.x25519⟩, rfl,
+    basePoint, by decide, emptyBytes, by decide, trivial⟩
 
 /-! ## Post-quantum KEMs
 

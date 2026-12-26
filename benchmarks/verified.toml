@@ -2789,10 +2789,8 @@ link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b
 [[verified]]
 library = "rind"
 theorems = [
-    "rind.x86_64.setup.sender_result",
-    "rind.x86_64.setup.recipient_result",
-    "rind.x86_64.constructors.encap_dh",
-    "rind.x86_64.constructors.decap_dh",
+    "rind.x86_64.HpkeHacl.sender_x25519",
+    "rind.x86_64.HpkeHacl.recipient_x25519",
     "rind.x86_64.hmacVg",
 ]
 operations = ["hpke-x25519-setup-sender", "hpke-x25519-setup-recipient"]
@@ -2800,8 +2798,8 @@ arch = "x86_64"
 since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
 needs = ["x25519-ecdh", "hkdf-sha256/extract-expand", "hkdf-sha256/expand", "aes128-gcm/1350B"]
 status = "assumed"
-proof = "rind's Lean proof through Aeneas of RFC 9180 base mode sender and recipient setup, including the X25519 DHKEM transcript, HKDF-SHA256 key schedule and AES-128-GCM context construction. The proof models dispatch by KEM ID and trusts the mapping from boxed keys to their KEM."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeConstructors.lean"
+proof = "rind's Lean proof through Aeneas that base mode sender and recipient setup are HACL*'s `setupBaseS` and `setupBaseR` for DHKEM(X25519, HKDF-SHA256), under any of its KDFs and sealing AEADs: the encapsulated key and the key, base nonce, sequence number and exporter secret. The proof models dispatch by KEM ID and trusts the mapping from boxed keys to their KEM."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeHacl.lean"
 
 [[verified]]
 library = "rind"
@@ -2832,10 +2830,8 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
 [[verified]]
 library = "rind"
 theorems = [
-    "rind.aarch64.setup.sender_result",
-    "rind.aarch64.setup.recipient_result",
-    "rind.aarch64.constructors.encap_dh",
-    "rind.aarch64.constructors.decap_dh",
+    "rind.aarch64.HpkeHacl.sender_x25519",
+    "rind.aarch64.HpkeHacl.recipient_x25519",
     "rind.aarch64.runsSha512",
     "rind.aarch64.sha512Hw",
 ]
@@ -2844,8 +2840,8 @@ arch = "aarch64"
 since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
 needs = ["x25519-ecdh", "hkdf-sha256/extract-expand", "hkdf-sha256/expand", "aes128-gcm/1350B"]
 status = "assumed"
-proof = "rind's Lean proof through Aeneas of RFC 9180 base mode sender and recipient setup, including the X25519 DHKEM transcript, HKDF-SHA256 key schedule and AES-128-GCM context construction. The proof models dispatch by KEM ID and trusts the mapping from boxed keys to their KEM."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeConstructors.lean"
+proof = "rind's Lean proof through Aeneas that base mode sender and recipient setup are HACL*'s `setupBaseS` and `setupBaseR` for DHKEM(X25519, HKDF-SHA256), under any of its KDFs and sealing AEADs: the encapsulated key and the key, base nonce, sequence number and exporter secret. The proof models dispatch by KEM ID and trusts the mapping from boxed keys to their KEM."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeHacl.lean"
 
 [[verified]]
 library = "rind"
