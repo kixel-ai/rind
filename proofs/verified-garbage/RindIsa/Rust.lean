@@ -4,44 +4,42 @@ public import RindIsa.X86_64
 @[expose] public section
 
 /-! Whole release sections, up to the ABI return appended by each ISA's
-`function`. Keep alignment and even the dead black_box pointers in the
-programs compared with the ELF. -/
+`function`. Keep alignment in the programs compared with the ELF. -/
 
 namespace Rind.Rust
 open VG
 
 def armCopy : Prog AArch64.isa := .block [
-  .subSp16, .strFrame .x .x0 .sp 1, .vg (.addSp .x8 8), .ldrbSp .x8 8,
-  .ldpQ .v1 .v4 .x1 0, .ldpQ .v2 .v3 .x2 0, .negW .x8 .x8,
-  .vg (.vop (.dup .b16 .v0 .x8)), .vg (.vop (.bsel .bif .v1 .v2 .v0)),
-  .vg (.vop (.bsel .bsl .v0 .v4 .v3)), .stpQ .v1 .v0 .x1 0, .addSp16]
+  .negW .x8 .x0, .andImmW .x8 .x8 7, .ldpQ .v1 .v4 .x1 0, .vg (.vop (.dup .b16 .v0 .x8)),
+  .ldpQ .v2 .v3 .x2 0, .vg (.vop (.bsel .bif .v1 .v2 .v0)),
+  .vg (.vop (.bsel .bsl .v0 .v4 .v3)), .stpQ .v1 .v0 .x1 0]
 
 def armInit : List AArch64.Instr :=
-  [.subSp16, .vg (.movz .w .x9 1665 0), .vg (.vop (.movi0 .v1)), .movZero .x8,
-   .vg (.vop (.dup .h8 .v0 .x9)), .vg (.addSp .x9 12)] ++
+  [.vg (.movz .w .x9 1665 0), .movZero .x8, .vg (.addImm .x .x10 .x0 8),
+   .vg (.vop (.dup .h8 .v0 .x9))] ++
   (List.finRange 16).map fun i => .stpQ .v0 .v0 .x0 ⟨2 * i.val, by omega⟩
 
 def armRow : List AArch64.Instr :=
-  let spill := AArch64.Instr.strFrame .w .x11 .sp 3
-  [.ldrbReg .x10 .x1 .x8, .andImmW .x11 .x10 0, spill,
-   .ubfxW .x11 .x10 1, .ldrSSp .v2 3, spill,
-   .ubfxW .x11 .x10 2, .ld1S .v2 .x9 1, spill,
-   .ubfxW .x11 .x10 3, .ld1S .v2 .x9 2, spill,
-   .ubfxW .x11 .x10 4, .ld1S .v2 .x9 3, spill,
-   .ubfxW .x11 .x10 5, .ldrSSp .v3 3, spill,
-   .ubfxW .x11 .x10 6, .vg (.lsr .w .x10 .x10 7), .subhnS false .v2 .v1 .v2,
-   .ld1S .v3 .x9 1, spill, .ld1S .v3 .x9 2, .strFrame .w .x10 .sp 3, .ld1S .v3 .x9 3,
-   .subhnS true .v2 .v1 .v3, .vg (.vop (.logic .and .v2 .v2 .v0)),
-   .strQRegShl .v2 .x0 .x8, .vg (.addImm .x .x8 .x8 1), .cmpImm .x8 32]
+  let high (r : AArch64.Reg) := AArch64.Instr.vg (.lsr .w r r 16)
+  let select (r s : AArch64.Reg) := AArch64.Instr.vg (.logic .and .w r s .x9)
+  [.ldrbReg .x11 .x1 .x8, .vg (.addImm .x .x8 .x8 1), .cmpImm .x8 32,
+   .andImmW .x12 .x11 0, .ubfxW .x13 .x11 1, .ubfxW .x14 .x11 2, .ubfxW .x15 .x11 3,
+   .negW .x12 .x12, .negW .x13 .x13, high .x12, high .x13, .negW .x14 .x14, .negW .x15 .x15,
+   select .x12 .x12, high .x14, .sturhW .x12 .x10 8, .vg (.lsr .w .x12 .x15 16),
+   select .x13 .x13, .sturhW .x13 .x10 6, .ubfxW .x13 .x11 4,
+   select .x14 .x14, select .x12 .x12, .sturhW .x14 .x10 4, .ubfxW .x14 .x11 5,
+   .sturhW .x12 .x10 2, .ubfxW .x12 .x11 6, .vg (.lsr .w .x11 .x11 7),
+   .negW .x13 .x13, high .x13, .negW .x12 .x12, .negW .x11 .x11, .negW .x14 .x14,
+   high .x12, high .x11, high .x14, select .x13 .x13, .strhW .x13 .x10 0,
+   select .x13 .x14, select .x12 .x12, select .x11 .x11,
+   .strhW .x13 .x10 1, .strhW .x12 .x10 2, .strhW .x11 .x10 3, .vg (.addImm .x .x10 .x10 16)]
 
 def armMessage : Prog AArch64.isa :=
-  .seq (.block armInit) (.seq (.loop (.block armRow) (.flags .ne)) (.block [.addSp16]))
+  .seq (.block armInit) (.loop (.block armRow) (.flags .ne))
 
 def x86Copy : Prog X86_64.isa :=
-  let slot : VG.X86_64.MemOp := { base := .rsp, disp := -8 }
   .block [
-    .vg (.store slot .rdi), .lea .rax slot, .vg (.alu32 .xor .rax (.reg .rax)), .sub8Mem .rax slot,
-    .vg (.movdquLoad .xmm0 { base := .rdx }), .movzx8Reg .rax .rax, .movd .xmm1 .rax,
+    .neg32 .rdi, .movzx8Reg .rax .rdi, .vg (.movdquLoad .xmm0 { base := .rdx }), .movd .xmm1 .rax,
     .punpcklbw .xmm1 .xmm1, .pshuflw .xmm1 .xmm1 0, .vg (.xop (.pshufd .xmm1 .xmm1 0x44)),
     .vg (.xop (.bin .movdqa .xmm2 .xmm1)), .vg (.xop (.bin .pandn .xmm2 .xmm0)),
     .vg (.movdquLoad .xmm0 { base := .rsi }), .vg (.movdquLoad .xmm3 { base := .rsi, disp := 16 }),
@@ -56,34 +54,35 @@ def mask : List (BitVec 64) := [0x0681068106810681, 0x0681068106810681]
 def x86Fill : List X86_64.Instr :=
   (List.finRange 32).map fun i => .movdqaStore { base := .rdi, disp := ((16 * i.val : Nat) : Int) } .xmm0
 
-def slot : VG.X86_64.MemOp := { base := .rsp, disp := -4 }
-
 def x86Init : List X86_64.Instr :=
-  [.rip (.movdqa .xmm0) ".rodata.cst16" mask] ++ x86Fill ++
-  [.vg (.alu32 .xor .rax (.reg .rax)), .lea .rcx slot, .align 16]
+  [.push .rbp, .push .rbx, .rip (.movdqa .xmm0) ".rodata.cst16" mask] ++ x86Fill ++
+  [.vg (.alu32 .xor .rax (.reg .rax)), .nopLong 13]
 
-def extract (bit : Nat) (d : VG.X86_64.XReg) : List X86_64.Instr :=
-  [.vg (.mov32 .r8 (.reg .rdx))] ++
-  (if bit = 0 then [] else [.vg (.shift32 .shr .r8 bit)]) ++
-  [.vg (.alu32 .and .r8 (.imm 1)), .vg (.store32 slot .r8), .movdMem d slot]
+/-- A bit's mask, in the low half of `d`. -/
+def spread (bit : Nat) (d : VG.X86_64.Reg) : List X86_64.Instr :=
+  [.vg (.mov32 d (.reg .r8))] ++
+  (if bit = 0 then [] else [.vg (.shift32 .shr d bit)]) ++
+  [.vg (.alu32 .and d (.imm 1)), .neg32 d, .vg (.shift32 .shr d 16)]
 
-def x86Row : List X86_64.Instr :=
-  [.vg (.movzx8 .rdx { base := .rsi, index := some .rax })] ++
-  extract 0 .xmm1 ++ extract 1 .xmm2 ++ extract 2 .xmm3 ++ extract 3 .xmm5 ++
-  extract 4 .xmm4 ++ extract 5 .xmm6 ++ extract 6 .xmm7 ++
-  [.vg (.shift32 .shr .rdx 7), .vg (.store32 slot .rdx), .movdMem .xmm8 slot,
-   .vg (.xop (.bin .punpckldq .xmm7 .xmm8)), .vg (.xop (.bin .punpckldq .xmm1 .xmm2)),
-   .vg (.xop (.bin .punpckldq .xmm3 .xmm5)), .vg (.xop (.bin .punpcklqdq .xmm1 .xmm3)),
-   .vg (.xop (.bin .punpckldq .xmm4 .xmm6)), .vg (.xop (.bin .punpcklqdq .xmm4 .xmm7)),
-   .vg (.xop (.bin .pxor .xmm2 .xmm2)), .vg (.xop (.bin .psubd .xmm2 .xmm4)),
-   .vg (.xop (.bin .pxor .xmm3 .xmm3)), .vg (.xop (.bin .psubd .xmm3 .xmm1)),
-   .vg (.xop (.shift .psrad .xmm3 16)), .vg (.xop (.shift .psrad .xmm2 16)),
-   .vg (.xop (.bin .packssdw .xmm3 .xmm2)), .vg (.xop (.bin .pand .xmm3 .xmm0)),
-   .movdqaStore { base := .rdi } .xmm3, .inc .rax, .vg (.alu .add .rdi (.imm 16)),
-   .vg (.alu .cmp .rax (.imm 32))]
+/-- The masks of the row's eight bits. -/
+def x86Masks : List X86_64.Instr :=
+  [.vg (.movzx8 .r8 { base := .rsi, index := some .rax })] ++
+  spread 0 .rcx ++ spread 1 .rdx ++ spread 2 .r9 ++ spread 3 .r10 ++
+  spread 4 .r11 ++ spread 5 .rbx ++ spread 6 .rbp ++
+  [.vg (.shift32 .shr .r8 7), .neg32 .r8, .vg (.shift32 .shr .r8 16)]
 
-/-- A leaf: the row's spill slot is in the System V red zone. -/
+def x86Pack : List X86_64.Instr :=
+  [.movd .xmm1 .r8, .movd .xmm2 .rbp, .vg (.xop (.bin .punpcklwd .xmm2 .xmm1)), .movd .xmm1 .rbx, .movd .xmm3 .r11,
+   .vg (.xop (.bin .punpcklwd .xmm3 .xmm1)), .vg (.xop (.bin .punpckldq .xmm3 .xmm2)),
+   .movd .xmm1 .r10, .movd .xmm2 .r9, .vg (.xop (.bin .punpcklwd .xmm2 .xmm1)),
+   .movd .xmm1 .rcx, .movd .xmm4 .rdx, .vg (.xop (.bin .punpcklwd .xmm1 .xmm4)),
+   .vg (.xop (.bin .punpckldq .xmm1 .xmm2)), .vg (.xop (.bin .punpcklqdq .xmm1 .xmm3)),
+   .vg (.xop (.bin .pand .xmm1 .xmm0)), .movdqaStore { base := .rdi } .xmm1,
+   .inc .rax, .vg (.alu .add .rdi (.imm 16)), .vg (.alu .cmp .rax (.imm 32))]
+
+def x86Row : List X86_64.Instr := x86Masks ++ x86Pack
+
 def x86Message : Prog X86_64.isa :=
-  .seq (.block x86Init) (.loop (.block x86Row) (.vg .ne))
+  .seq (.block x86Init) (.seq (.loop (.block x86Row) (.vg .ne)) (.block [.pop .rbx, .pop .rbp]))
 
 end Rind.Rust

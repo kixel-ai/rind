@@ -69,12 +69,6 @@ globs = ["Rind.+"]
 # 256-word rows of P-256's generator table in the translation.
 leanOptions = { maxRecDepth = 1024 }
 
-# The specs, compiled, which `admin/spec-tests` runs against the vectors and
-# rind: `Rind.SpecTest.Server`.
-[[lean_exe]]
-name = "spec-server"
-root = "Rind.SpecTest.Server"
-
 # Only the model checks need the generated Rust translations.
 [[lean_exe]]
 name = "model-check"

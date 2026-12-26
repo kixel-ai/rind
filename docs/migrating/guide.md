@@ -9,6 +9,8 @@ patches it in for every crate in its tree on ring 0.17. A crate on aws-lc-rs
 renames [rind-aws-lc-rs](#rind-aws-lc-rs) to `aws-lc-rs` the same way, or a
 binary patches it throughout its tree on aws-lc-rs 1.x.
 
+It describes `main`, which may name items the newest release lacks; [docs.rs](https://docs.rs/rind/) and the [adapters' pages](https://rind.kixel.me/from) describe the releases.
+
 ## Across the API
 
 | aws-lc-rs | rind |
@@ -453,7 +455,7 @@ AES-KWP, which each call names.
 | aws-lc-rs | rind |
 |---|---|
 | `cmac`, `kdf` (KBKDF and SSKDF) | none; open an issue if needed |
-| `tls_prf` | the same API in the [rind-aws-lc-rs](#rind-aws-lc-rs) checkout, pending release |
+| `tls_prf` | the same API in [rind-aws-lc-rs](#rind-aws-lc-rs) 1.0.4 or later |
 | `pkcs8::Document` | `encoding::Pkcs8`, `encoding::Spki` |
 | `encoding`'s `AsDer`, `AsBigEndian`, and `AsRawBytes` | a key pair's `to_pkcs8()` and a public key's `to_spki()`; an ECDSA key pair's `to_sec1()` and `to_scalar()`, and an Ed25519 key pair's `to_pkcs8v1()` and `to_seed()`; other raw keys none |
 | `io::Positive`, `io::der`, `iv::FixedLength`, `test`, `test_file!`, `unstable`, and ring's `deprecated_test` | none |
@@ -501,8 +503,8 @@ that `cargo tree -i aws-lc-rs` prints only `aws-lc-rs v1.999.0` from
 rind-patch and `cargo tree -i aws-lc-sys` finds no package: an exact or
 bounded requirement can keep the original. rustls's `aws_lc_rs` provider,
 rustls-webpki's `aws-lc-rs` feature, and rcgen's `aws_lc_rs` feature build
-on the patch. Rustls's default `tls12` feature requires `tls_prf`, which the
-published rind-aws-lc-rs 1.0.3 lacks. The patch fixture exercises TLS 1.2
+on the patch. Rustls's default `tls12` feature needs `tls_prf`, which
+rind-aws-lc-rs has from 1.0.4 on. The patch fixture exercises TLS 1.2
 with the adapter from this checkout ([`sh/patch.sh`](../../sh/patch.sh)). The
 adapter accepts every aws-lc-rs feature but `fips`, since rind has no
 validated FIPS 140-3 module, and wipes keys as aws-lc-rs does. In a tree that
@@ -608,7 +610,7 @@ install ring's if nothing is installed first.
 | jsonrpsee 0.26 | `tls` enables and installs ring | **Patch** |
 | pingora 0.9 | pingora-rustls depends on ring | **Patch**: `rustls` |
 | tiny_http 0.12 | `ssl-rustls` is rustls 0.20 | Unsupported over TLS |
-| webpki 0.22 | calls ring's `io` DER reader, which rind-ring leaves out | Unsupported: legacy; move to rustls 0.23 and rustls-webpki |
+| webpki 0.22.3, 0.22.4 | ring 0.17, whose `io` DER reader it also calls | **Patch**, on which 0.22.4 verified ECDSA P-256 and RSA signatures on 2026-12-25. Unmaintained: prefer rustls 0.23 and rustls-webpki. 0.22.2 and older need ring 0.16 and are unsupported |
 | sct 0.7 | ring, unconditionally | **Patch** |
 
 ### QUIC, WebRTC, and peer-to-peer
@@ -619,14 +621,14 @@ install ring's if nothing is installed first.
 | noq 1.4 | default `ring` | **rind-rustls**: `rustls` without `ring`, plus the caller's `HmacKey` and `HandshakeTokenKey` on rind's HMAC, HKDF, and AES-256-GCM |
 | iroh 1.4 | default `tls-ring` picks the provider | **rind-rustls**: `default-features = false`, `Endpoint::builder(iroh::endpoint::presets::Empty).crypto_provider(Arc::new(rind_rustls::default_provider()))`. This needs the first rind-rustls release after 0.23.6, which puts AES-256-GCM first for iroh's 32-byte Retry key. Until then, sort it first before passing the provider: `let mut p = rind_rustls::default_provider(); p.cipher_suites.sort_by_key(\|s\| s.suite() != CipherSuite::TLS13_AES_256_GCM_SHA384);`. Without that, issuing a Retry panics. Keep AES-128-GCM for QUIC Initial packets. iroh-relay's `server` enables ring |
 | wtransport 0.7 | needs `ring` or `aws-lc-rs`, and quinn's defaults | **Patch**: the default `ring` |
-| s2n-quic 1 | s2n-quic-crypto always links aws-lc-rs | **Patch**: `default-features = false` with `provider-tls-rustls` and `provider-address-token-default`, which built on 2026-12-01 with no aws-lc-sys. With rustls's `tls12` enabled, see the [release limit](#rind-aws-lc-rs). The default s2n-tls is C. |
+| s2n-quic 1 | s2n-quic-crypto always links aws-lc-rs | **Patch**: `default-features = false` with `provider-tls-rustls` and `provider-address-token-default`, which built on 2026-12-01 with no aws-lc-sys. The default s2n-tls is C. |
 | quiche 0.30 | BoringSSL | Unsupported: C |
 | dimpl 0.9 | default aws-lc-rs | **rind-dimpl** |
 | str0m 0.26 | default aws-lc-rs | **rind-str0m** |
 | webrtc 0.21 (rtc 0.21) | default `crypto-ring`, or `crypto-aws-lc-rs` | **Patch**: the default `crypto-ring` |
 | webrtc-dtls 0.12, stun 0.17, turn 0.17 | ring, unconditionally | **Patch** |
-| libp2p-tls 0.7, libp2p-quic 0.14, libp2p-noise 0.47 | aws-lc-rs and ring, unconditionally | **Patch**: both the ring and aws-lc-rs patches. With rustls's `tls12` enabled, see the [release limit](#rind-aws-lc-rs). |
-| snow 0.10 | opt-in `ring-resolver` | **Pure Rust** by default. Adapter through `CryptoResolver`, once rind loads static X25519 keys |
+| libp2p-tls 0.7, libp2p-quic 0.14, libp2p-noise 0.47 | aws-lc-rs and ring, unconditionally | **Patch**: both the ring and aws-lc-rs patches. |
+| snow 0.10 | opt-in `ring-resolver` | **Pure Rust** by default. Adapter through `CryptoResolver`, for suites without BLAKE2, which rind's API lacks |
 | boringtun 0.7 | ring's ChaCha20-Poly1305 and constant-time comparison | **Patch** |
 
 ### DNS
@@ -641,12 +643,12 @@ install ring's if nothing is installed first.
 | Crate | What ties it | On rind |
 |---|---|---|
 | rcgen 0.14 | default `ring`, or `aws_lc_rs`, gates `KeyPair` | **rind-rcgen**: ECDSA P-256 and P-384, Ed25519, and RSA. Without rcgen's `crypto` feature, set each certificate's serial number, and its `key_identifier_method` or the key identifiers are empty |
-| instant-acme | 0.8 calls aws-lc-rs or ring; the unreleased 0.9 takes a `CryptoProvider` | **Patch** with 0.8's default features and the aws-lc-rs adapter from this checkout. See the [release limit](#rind-aws-lc-rs). |
+| instant-acme | 0.8 calls aws-lc-rs or ring; the unreleased 0.9 takes a `CryptoProvider` | **Patch** with 0.8's default features and the aws-lc-rs adapter from this checkout. |
 | rustls-acme 0.15, tokio-rustls-acme 0.9 | account keys and CSRs call ring or aws-lc-rs | **Patch**: rustls-acme's `ring` without its default `aws-lc-rs` |
 | x509-parser 0.18 | `verify` is ring, `verify-aws` aws-lc-rs | **Patch**: `verify`, or verify `tbs_certificate` with the key's module, such as `rind::ecdsa::PublicKey::verify` |
 | x509-certificate 0.25, cryptographic-message-syntax 0.28 | ring types in their public API | **Patch** |
 | sigstore 0.14, 0.15 | 0.14 uses aws-lc-rs unconditionally. 0.15 uses it for signature verification when `rustls-tls` is enabled and `native-tls` is disabled | Unsupported on the aws-lc-rs backend. Verifying prehashed signatures requires `Digest::import_less_safe` and RSA prehash verification ([kixel-ai/rind#1412](https://github.com/kixel-ai/rind/issues/1412)). |
-| tough 0.24 | aws-lc-rs, unconditionally | **Patch** with `http` and the aws-lc-rs adapter from this checkout. See the [release limit](#rind-aws-lc-rs). |
+| tough 0.24 | aws-lc-rs, unconditionally | **Patch** with `http` and the aws-lc-rs adapter from this checkout. |
 | jsonwebtoken 12 | optional `aws_lc_rs` | **rind-jsonwebtoken**, every algorithm; its `aws_lc_rs` also builds on the patch. `rust_crypto` is the pure-Rust alternative |
 | jwtk 0.5 | default `aws-lc` for RSA verification and JWK conversion | Adapter, for caller-held keys only |
 | biscuit 0.8, rusty_paseto 0.10 | ring, unconditionally | **Patch** |
@@ -683,7 +685,7 @@ Nor are these worth a crate:
 
 - **AWS SDK**: the adapter would be a whole HTTP client; stabilizing
   `CryptoMode::Custom` upstream needs none.
-- **snow**: its default backend is already pure Rust, and rind cannot yet
-  load a static X25519 key or hash with BLAKE2.
+- **snow**: its default backend is already pure Rust, and rind's API has no
+  BLAKE2, which Noise's suites may hash with.
 - **poem** and **jwtk**: each is a few lines of the caller's code over
   tokio-rustls or rind's signatures.

@@ -1,8 +1,12 @@
 name: ctgrind
 
-# weekly.yml calls it: see TESTING.md, "Scheduled workflows".
+# weekly.yml calls it: see CONTRIBUTING.md, "Scheduled workflows".
 on:
   workflow_call:
+    inputs:
+      called:
+        type: boolean
+        default: true
   # A dispatch runs every job the weekly run does, unless `jobs` names some,
   # such as `-f jobs='x86_64-sde:rest armv7:no-neon'`: see
   # sh/select-jobs.sh.
@@ -12,6 +16,10 @@ on:
         description: Job IDs to run, space-separated, each optionally narrowed to rows as `job:value,...`; empty runs all
         type: string
         default: ""
+      all:
+        description: Run everything on a ref other than main, where a dispatch otherwise has to name jobs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,7 +49,7 @@ concurrency:
     contains(format(' {0} ', inputs.jobs), ' aarch64-qemu ') && 'aarch64-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' portable-qemu ') && 'portable-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' binsec ') && 'binsec ' || '',
-    contains(format(' {0} ', inputs.jobs), ' profile ') && 'profile ' || '') || inputs.jobs }}
+    contains(format(' {0} ', inputs.jobs), ' profile ') && 'profile ' || '') || inputs.jobs }}${{ !inputs.called && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
@@ -53,13 +61,19 @@ jobs:
   # and its matrix's `exclude` read; every other job needs it, so a run
   # without `jobs` skips it and runs them all.
   select:
-    if: inputs.jobs
+    if: ${{ inputs.jobs || (!inputs.called && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       jobs: ${{ steps.select.outputs.jobs }}
       exclude: ${{ steps.select.outputs.exclude }}
     steps:
+      - name: Refuse a bare dispatch off main
+        if: ${{ !inputs.called && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all }}
+        run: |
+          echo "::error::ctgrind runs everything only on main: pass -f jobs='armv7:no-neon binsec' to name what the change reaches, or -f all=true to run everything on this ref"
+          exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -82,7 +96,7 @@ jobs:
   # are what ships.
   build:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'build')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'build')) }}
     strategy:
       # One row's failure would cancel the others and hide theirs.
       fail-fast: false
@@ -130,7 +144,7 @@ jobs:
   x86_64-portable:
     name: x86_64-portable (${{ matrix.cpu }})
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-portable')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-portable')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -173,7 +187,7 @@ jobs:
   portable:
     name: portable (${{ matrix.limb }}-bit limbs)
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -200,7 +214,7 @@ jobs:
   # instead. This builds the tests once for every shard.
   x86_64-sde-build:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -221,13 +235,13 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  # Each row is one of `admin/ct-sde`'s SHARDS. `admin/testing` checks that
+  # Each row is one of `admin/ct-sde`'s SHARDS. `admin/check-vg-traces` checks that
   # every test is in exactly one, and that these are all of them, and the
   # script checks it again of the binary it runs.
   x86_64-sde:
     name: x86_64-sde (${{ matrix.shard }})
     needs: [select, x86_64-sde-build]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) && needs.x86_64-sde-build.result == 'success' }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) && needs.x86_64-sde-build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -257,7 +271,7 @@ jobs:
   # without it run. The denial takes `--cfg rind_cpu_disable`, as above.
   aarch64-portable:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-portable')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-portable')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
@@ -297,7 +311,7 @@ jobs:
   armv7:
     name: armv7 (${{ matrix.suite }})
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7')) }}
     strategy:
       # One suite's failure says nothing about the others.
       fail-fast: false
@@ -353,12 +367,13 @@ jobs:
   # ARM before ARMv7 runs the portable backend. Valgrind's ARM port runs the
   # ARMv7 superset of what this build uses, natively on the arm64 runner as
   # `armv7` does: under qemu-arm on an x86_64 host it crashes in the dynamic
-  # loader. The ARMv6 soft-float target compiles the same integer code, since
-  # rind uses no floating point (`admin/ct-vartime`), and only the calling
-  # convention differs, which valgrind's armhf build cannot load.
+  # loader (UPSTREAM.md, "Valgrind faults in nixpkgs' armhf dynamic loader").
+  # The ARMv6 soft-float target compiles the same integer code, since rind uses
+  # no floating point (`admin/ct-vartime`), and only the calling convention
+  # differs, which valgrind's armhf build cannot load.
   armv6:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv6')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv6')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 240
     steps:
@@ -397,7 +412,7 @@ jobs:
   # runner that executes AArch32.
   thumbv6m:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'thumbv6m')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'thumbv6m')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -415,7 +430,7 @@ jobs:
   # instead, as `x86_64-sde` does with SDE.
   armv7-qemu:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7-qemu')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7-qemu')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -437,7 +452,7 @@ jobs:
   # whether the tag matched.
   aarch64-qemu:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
@@ -458,7 +473,7 @@ jobs:
   portable-qemu:
     name: portable-qemu (i686)
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable-qemu')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable-qemu')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -480,7 +495,7 @@ jobs:
   binsec:
     name: binsec (${{ matrix.backend }})
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'binsec')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'binsec')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -516,7 +531,7 @@ jobs:
   profile:
     name: profile (${{ matrix.profile }})
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'profile')) }}
+    if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'profile')) }}
     strategy:
       fail-fast: false
       matrix:

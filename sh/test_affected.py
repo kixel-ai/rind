@@ -24,6 +24,8 @@ TASKS_ONLY = matcher([
     "admin/*-test", "admin/audit-scope", "admin/bench-report",
     # What the maintainer compares each foundation with, which no proof reads.
     "admin/foundation-sources.toml", "admin/foundation_sources.py",
+    # Where the ledger reads the audited foundations' pins from.
+    "admin/audit",
     # nanoda.yml's kernel, which no push runs.
     "admin/external-kernels",
     # Importers of code whose output prove.yml checks instead.
@@ -91,14 +93,26 @@ class Selection(unittest.TestCase):
             "proofs/Rind/Aarch64/Generated/S2nBignum.lean", rust, ".github/workflows/bench.yml",
         ], ["quest/README.md", proof])
         self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
+        self.check("ledger-ratchet", ["admin/lean_foundations.py", "admin/ledger"], [proof, rust])
         self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
 
     def test_drop_listings(self):
-        # What decides the release drop code, or the proofs' copy of it, but not the theorems on it.
-        self.check("drop-listings", [
-            "rind/src/high/aead.rs", "Cargo.lock", "flake.lock", "admin/drop-glue.rs", "admin/drop-listings",
-            "proofs/Rind/Drop/Aarch64Listing.lean", "proofs/verified-garbage/RindIsa/Drop.lean",
-        ], ["rind-tests/tests/zeroing.rs", "proofs/Rind/Drop/Aarch64Code.lean", "docs/architecture.md"])
+        # What decides the release drop code, or the proofs' copy of it, but not the theorems on it. A pull
+        # request leaves the rest of rind's source to the nightly run.
+        code = ["rind/src/aead.rs", "rind/src/low/posint.rs", "Cargo.lock", "flake.lock", "admin/drop-glue.rs",
+                "admin/drop-listings", "proofs/Rind/Drop/Aarch64Listing.lean", "proofs/verified-garbage/RindIsa/Drop.lean"]
+        rest = ["rind/src/high/asn1.rs", "rind/src/low/x86_64/bignum_mux.rs"]
+        neither = ["rind-tests/tests/zeroing.rs", "proofs/Rind/Drop/Aarch64Code.lean", "docs/architecture.md"]
+        self.check("drop-listings", code, rest + neither)
+        self.check("drop-listings-full", code + rest, neither)
+        self.check("drop-listings-test", ["admin/drop-listings", "flake.lock"], ["rind/src/aead.rs", "admin/prove"])
+        self.assertFalse(TASKS["drop-listings-test"]["cache"])
+
+    def test_abi_check(self):
+        # The assembly and its wrappers on a pull request, and what calls them each night.
+        callers = ["rind/src/high/rsa.rs", "rind/src/mid/chacha20.rs"]
+        self.check("abi-check", ["rind/src/low/x86_64/bignum_mux.rs", "rind/src/low/abi.rs", "Cargo.lock"], callers)
+        self.check("abi-check-extended", callers, ["docs/architecture.md"])
 
     def test_esp32s3_poly1305(self):
         # A toolchain or dependency bump waits for the weekly workflow.
@@ -111,7 +125,12 @@ class Selection(unittest.TestCase):
         # Every source file the passes read, in any layer or none, and their script.
         self.check("structure-source", [
             "rind/src/lib.rs", "rind/src/low/x86_64/cpu.rs", "rind/src/high/hash.rs", "admin/structure",
-        ], ["rind-tests/tests/api.rs", "docs/architecture.md"])
+            "rind-tests/tests/crosschecks_rsa.rs", "admin/test-scope.toml",
+        ], ["rind-tests/Cargo.toml", "docs/architecture.md"])
+
+    def test_hygiene(self):
+        # A citation or a path in the docs may name any file, or be in one.
+        self.check("hygiene", ["UPSTREAM.md", "flake.nix", ".github/workflows/ctgrind.yml", "rind/src/lib.rs", "quest/README.md"], [])
 
     def test_local(self):
         self.check("rs", [
@@ -120,7 +139,12 @@ class Selection(unittest.TestCase):
         ], ["admin/prove", "docs/platforms.md", "proofs/README.md"])
         # Outside every member, but not every crate's.
         self.check("workspace", ["Cargo.lock", "flake.nix"], ["admin/wrapper-abi/src/main.rs", "README.md"])
-        self.check("all", ["sh/affected.py", "sh/dispatch.sh", "justfile"], ["quest.toml", "sh/pins.sh"])
+        self.check("all", ["sh/affected.py", "sh/dispatch.sh", "sh/tasks/lib.sh", "justfile"], ["quest.toml", "sh/pins.sh"])
+        # Each task script is a narrow cache input. A bench-only edit does not
+        # invalidate the Rust or ABI tasks, while the bench task itself runs.
+        self.check("bench", ["sh/tasks/bench.sh"], ["sh/tasks/rs.sh", "sh/tasks/abi-check.sh"])
+        self.check("rs", ["sh/tasks/rs.sh"], ["sh/tasks/bench.sh"])
+        self.check("abi-check", ["sh/tasks/abi-check.sh"], ["sh/tasks/bench.sh"])
         for name in ("quest", "shell"):
             self.check(name, ["quest.toml"], [])
 

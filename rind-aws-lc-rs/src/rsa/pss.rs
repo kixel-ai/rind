@@ -2,7 +2,8 @@
 //! it `id-RSASSA-PSS` (RFC 4055), read as AWS-LC reads one. Every byte read
 //! here is public.
 
-use super::{PssHash, PublicEngine, RsaParameters, RsaPssSaltLength, Verification};
+use super::{PublicEngine, RsaParameters, RsaPssSaltLength, RsaSignaturePadding};
+use crate::digest::AlgorithmId;
 use crate::error::{KeyRejected, Unspecified};
 use crate::spki::{der, unsigned};
 
@@ -53,28 +54,34 @@ impl PssOnly {
         Ok(Self { key, params })
     }
 
+    /// The key without its restriction.
+    pub(super) fn into_key(self) -> PublicEngine {
+        self.key
+    }
+
     /// The key, if it may verify with `algorithm`: PSS, with the hash and
     /// MGF1 hash the key names, and a salt of at least the length it names.
     pub(super) fn for_verifying(
         &self,
         algorithm: &RsaParameters,
     ) -> Result<&PublicEngine, Unspecified> {
-        let Verification::Pss(hash) = algorithm.verification else {
+        if algorithm.padding != RsaSignaturePadding::PSS {
             return Err(Unspecified);
-        };
+        }
+        let hash = algorithm.digest;
         if let Some(params) = self.params {
             let salt_len = match algorithm.pss_salt_length {
-                RsaPssSaltLength::Digest => hash.len(),
+                RsaPssSaltLength::Digest => hash.output_len,
                 RsaPssSaltLength::Custom(len) => usize::from(len),
                 RsaPssSaltLength::Max => {
                     let (n, _) = crate::der::rsa_public_key(self.key.pkcs1())?;
                     // One bit less than the modulus, in whole bytes, less the
                     // hash and two bytes of padding.
                     let encoded = crate::der::bits(n).saturating_sub(1).div_ceil(8);
-                    encoded.saturating_sub(hash.len()).saturating_sub(2)
+                    encoded.saturating_sub(hash.output_len).saturating_sub(2)
                 }
             };
-            let matches = params.hash == Some(hash) && params.mgf1_hash == Some(hash);
+            let matches = params.hash == Some(hash.id) && params.mgf1_hash == Some(hash.id);
             if !matches || u64::try_from(salt_len)? < params.min_salt_len {
                 return Err(Unspecified);
             }
@@ -87,8 +94,8 @@ impl PssOnly {
 /// verifies PSS with it: SHA-1, the default, or SHA-224.
 #[derive(Clone, Copy)]
 struct Params {
-    hash: Option<PssHash>,
-    mgf1_hash: Option<PssHash>,
+    hash: Option<AlgorithmId>,
+    mgf1_hash: Option<AlgorithmId>,
     min_salt_len: u64,
 }
 
@@ -159,7 +166,7 @@ fn field(tag: u8, input: &[u8]) -> Option<(Option<&[u8]>, &[u8])> {
     clippy::option_option,
     reason = "a hash unknown to AWS-LC is malformed, and one no algorithm uses is not"
 )]
-fn pss_hash(input: &[u8]) -> Option<Option<PssHash>> {
+fn pss_hash(input: &[u8]) -> Option<Option<AlgorithmId>> {
     let (algorithm, []) = der(0x30, input)? else {
         return None;
     };
@@ -170,9 +177,9 @@ fn pss_hash(input: &[u8]) -> Option<Option<PssHash>> {
         return Some(None);
     }
     match oid.strip_prefix(HASH_ALGS)? {
-        [1] => Some(Some(PssHash::Sha256)),
-        [2] => Some(Some(PssHash::Sha384)),
-        [3] => Some(Some(PssHash::Sha512)),
+        [1] => Some(Some(AlgorithmId::SHA256)),
+        [2] => Some(Some(AlgorithmId::SHA384)),
+        [3] => Some(Some(AlgorithmId::SHA512)),
         [4] => Some(None),
         _ => None,
     }

@@ -78,8 +78,8 @@ and on AArch64 SHA-512 and the P-256 and P-384 programs and tables in
 the ABI modules and their tables may not. `admin/prove lean` checks the latter
 interfaces' and ABI modules' transitive imports so the registrations stay out of weekly
 nanoda replay. It compares the generated files in both directions,
-including obsolete bridges. `just ci` also keeps the registrations out of both
-`AssemblyBoundary` modules, for the same reason. `admin/ledger` rejects hand-written VG axioms.
+including obsolete bridges. `just ci` also keeps the registrations out of the
+`Boundary` modules, for the same reason. `admin/ledger` rejects hand-written VG axioms.
 
 Rust quotes pin dispatch, cache behavior and conversions. Dispatch
 variants share a bridge only when their contracts agree. Wrapper proofs
@@ -309,8 +309,9 @@ calls in VG's text. The checker also scans VG's Lean source for `sorry` and
 `axiom`.
 
 For every imported root, the architecture's `Axioms.lean` checks the witness
-and axioms of its `_ct` theorem. [TESTING.md](../../TESTING.md) lists the
-corresponding BINSEC regions. On a re-pin, compare each public observation in
+and axioms of its `_ct` theorem. `admin/ct-binsec` lists the
+corresponding BINSEC regions, and `admin/check-vg-traces` enforces the
+constant-time traces. On a re-pin, compare each public observation in
 the registered contract with the Rust call and the stub in `admin/ct-binsec`.
 The harness checks the set of imports and that each region calls its routines,
 but cannot detect a changed observation in an unchanged signature.
@@ -359,8 +360,8 @@ than `2^32 - 1` blocks as VG's does. `Rind/Aarch64/VgPbkdf2.lean` proves
 `low::aarch64::pbkdf2_vg::Pbkdf2::derive` through one generated bridge and
 the closed `aapcs64_call.vgpbkdf2` rule. `Rind/Aarch64/VgPbkdf2Audit.lean`
 matches each hash's printed program, stack and indirect calls against its
-registration, runs it on Arm's Sail model and proves `RunsPbkdf2`, which `Rind/Aarch64/Pbkdf2Vg.lean`
-uses for `pbkdf2::Secret`. `Rind/Aarch64/VgSha512.lean` proves the wrapper for VG's SHA-512 block function
+registration, runs it on Arm's Sail model and proves `RunsPbkdf2`, with which
+`Rind/Aarch64/Pbkdf2Audit.lean` closes `Rind/Aarch64/Pbkdf2Vg.lean`'s theorems on `pbkdf2::Secret`. `Rind/Aarch64/VgSha512.lean` proves the wrapper for VG's SHA-512 block function
 from `aapcs64_call.vgsha512`. `Rind/Aarch64/VgSha512Audit.lean` supplies the runs on Arm's Sail model
 of the SHA-512 instructions, an internal routine
 whose contract, `compressAArch64`, is in VG's proofs, via the generated binding for

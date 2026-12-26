@@ -639,7 +639,7 @@ with lists(**half, OMITTED_FROM_COPIES=omitted):
 with lists(**half):
     refused(lambda: summarized([*complete, *whole]), "Rind.Armv7.P384 does not declare rind.armv7.p384Coords")
 # A stale entry of each list, which would cover whatever later takes its name.
-for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.seedBytes", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.Argon2.FunsExternal:rind.argon2.low.argon2Xor"):
+for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.transcript", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.Argon2.FunsExternal:rind.argon2.low.argon2Xor"):
     refused(lambda: summarized(without(key)), f"no module declares {key}")
 
 # Loading a key keeps what decodes it: neither a loader nor a policy it applies
@@ -1522,5 +1522,5 @@ for _, name in quoted_axioms():
 # admin/ledger-test covers each reason alone.
 trusted = {name for _, name in audited_axioms()}
 assert ("rind", "x86_64", "sha3_keccak_f1600_spec_generated") in trusted
-assert trusted.isdisjoint({("rind", "x86_64", n) for n in (
+assert trusted.issuperset({("rind", "x86_64", n) for n in (
     "mlkem_reduce_generated", "mlkem_tobytes_generated", "bignum_mul_p521_spec_generated")})

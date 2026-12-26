@@ -120,8 +120,8 @@ def audited_axioms(entries=None, changed=None):
             raise ValueError(f"unlisted HOL Light axiom {name}")
         # Rind-authored HOL Light statements and bindings are unaudited, and so
         # is what upstream never proved: a routine or proof rind's fork
-        # changes, or code rind rewrites after the proof.
-        if not (entry.get("rind") or entry.get("peephole") or forked(entry, changed)):
+        # changes.
+        if not (entry.get("rind") or forked(entry, changed)):
             audited.add((("Rind", name[1].capitalize(), "Generated", entry.get("module", "S2nBignum")), name))
     return audited | quoted_axioms().keys()
 

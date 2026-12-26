@@ -9,7 +9,7 @@ public import Rind.Aarch64.VgReady
 
 Each `aapcs64_call.vg*` rule transfers a postcondition shown of every Sail run
 that enters the call and of every result, so a call without either would
-transfer any. `#check_spec_boundary` in `AssemblyBoundary.lean` asks for one
+transfer any. `#check_spec_boundary` in `Boundary/` asks for one
 theorem here per rule. They cover every call the generated relations admit, so
 loosening a bound there breaks the proof here.
 -/

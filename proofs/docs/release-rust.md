@@ -42,8 +42,9 @@ little-endian halfword and proves equality to SymCrypt's
 
 The proofs assume the shared ISA models, correct ELF extraction and
 linking, disjoint valid buffers and stack, ABI alignment and a public
-return path. Both x86 programs are leaves that can write their 128-byte
-System V red zone. The x86 message destination is 16-byte aligned. Rust
+return path. Only the x86 message uses the stack: it pushes `rbp` and `rbx`
+and pops them at the end, so its proof needs 16 bytes below the return
+address. Its destination is 16-byte aligned. Rust
 fills it with a vector that is not one repeated byte, so the compiler
 emits inline stores instead of a call to the C library's `memset`. The
 proof covers the standalone release symbols up to the ABI return. Copies inlined
@@ -205,8 +206,10 @@ and its table that of the key it holds.
 ### After a change to the drop code
 
 Any change to rind's Rust, its dependencies or rustc can change this code. `just ci`
-and the merge queue then fail in seconds, in the `drop-listings` task. Its message says
-which of two things it is:
+and the merge queue then fail in seconds, in the `drop-listings` task, if the change is to
+a file that implements `Drop`, defines a type that wipes itself or wipes one. After any
+other change the nightly `drop-listings-full` fails instead. The message says which of two
+things it is:
 
 - **The listing is stale.** It names the entries. `just prove drop-listings` updates the proofs.
 - **The model lacks an instruction.** It names the instruction, and the files to add it

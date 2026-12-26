@@ -224,7 +224,8 @@
                   hardeningDisable = prev.hardeningDisable ++ [ "stackclashprotection" ];
 
                   # Rust's ARMv6 compare_exchange emits a predicated DMB.
-                  # Keep its predicate visible to memcheck, as for a load.
+                  # Keep its predicate visible to memcheck, as for a load. See
+                  # UPSTREAM.md, "Valgrind rejects conditional ARMv6 memory barriers".
                   postPatch = ''
                     substituteInPlace VEX/priv/guest_arm_toIR.c --replace-fail \
                       'if (0xEE070FBA == (insn & 0xFFFF0FFF)) {' \
@@ -416,7 +417,9 @@
           # Charon and Aeneas, which `admin/prove` runs to translate rind's
           # Rust to Lean, from Aeneas's nightly release, which ships the two
           # built together. Bump the tag, all three hashes, `rust-charon`, and
-          # `aeneas-windows-hash` with `proofs/lakefile.toml`'s Aeneas revision.
+          # `aeneas-windows-hash` with `proofs/lakefile.toml`'s Aeneas revision,
+          # and update the bundled Charon pair in `admin/lean_foundations.py`
+          # from the release's `charon-pin`.
           aeneas-release = "nightly-2026.11.29-b434e6e";
           # On Windows, where nix does not run, `admin/windows-shell` takes the
           # pair from kixel-ai/aeneas's release `rind-<tag>` instead: upstream's

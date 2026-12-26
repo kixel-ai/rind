@@ -31,7 +31,6 @@ Implementation guidance:
 ## Related
 
 - [Retire Axioms.lean monoliths and 3,987 guard_msgs pins](/quest/m0/proof-ergonomics/retire-axioms-guard-msgs-monoliths.md) - also reads/extends `benchmarks/lean-proofs*` (can land in either order)
-- [Split monolithic AssemblyBoundary.lean into per-family boundary checks](/quest/m0/proof-ergonomics/split-assembly-boundary.md) - eliminates the other main proof merge-conflict file
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - complementary website rigor/audit rendering
 - [Populate clean-runner build-cost benchmarks and add local benchmark runner](/quest/m5/reproducible-build-cost-and-local-bench.md) - updates `docs/benchmarks.md` host headers and build-cost sections on benchmark/build-cost refreshes
 - [Refresh the benchmark report before rind 0.7.0](/quest/m5/bench-report-refresh.md) - regenerates `docs/benchmarks.md` before minor releases

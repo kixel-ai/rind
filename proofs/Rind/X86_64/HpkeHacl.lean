@@ -84,7 +84,7 @@ def descriptor : Dhkem256 → high.hpke.DhKem
 /-- `transcript`, for these KEMs, is the slice of ExtractAndExpand HACL* covers. -/
 theorem transcript_dhkem (c : Dhkem256) (kem : high.hpke.Kem) (hid : kem.id.val = c.id)
     (s : high.agreement.Secret) (enc pk : Slice U8) :
-    transcript kem (descriptor c) s enc pk =
+    transcript hmacSha256 32 kem.id.val (bv (raw s).val) (bv enc.val) (bv pk.val) =
       c.extractAndExpand (bv (raw s).val) (bv enc.val ++ bv pk.val) := by
   rw [transcript, hid]
   cases c <;> rfl
@@ -144,7 +144,7 @@ theorem x25519_dh (sk peer : List U8) :
 
 theorem transcript_x25519 (kem : high.hpke.Kem) (hid : kem.id.val = 32) (s : high.agreement.Secret)
     (enc pk : Slice U8) :
-    transcript kem constructors.x25519 s enc pk =
+    transcript hmacSha256 32 kem.id.val (bv (raw s).val) (bv enc.val) (bv pk.val) =
       Dhkem256.x25519.extractAndExpand (rind.haclHpke.prepareDh (suite .x25519 kdf aead) (bv (raw s).val))
         (serializePublicKey (suite .x25519 kdf aead) (bv enc.val) ++
           serializePublicKey (suite .x25519 kdf aead) (bv pk.val)) :=

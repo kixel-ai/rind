@@ -392,6 +392,13 @@ pub(crate) type Shake128x8 = Shake8x<SHAKE_128_R_BYTES>;
 pub(crate) type Shake256x8 = Shake8x<SHAKE_256_R_BYTES>;
 
 impl<const R: usize> Shake8x<R> {
+    /// Whether squeezing eight instances takes no longer than squeezing two, so
+    /// that a caller may well fill lanes it might not need.
+    #[cfg(feature = "ml-dsa")]
+    pub(crate) fn eight_together() -> bool {
+        crate::low::keccak8_together()
+    }
+
     /// Absorbs each of `inputs`, one to eight of them, into its own instance.
     #[allow(
         clippy::needless_range_loop,

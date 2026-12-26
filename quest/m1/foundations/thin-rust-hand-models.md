@@ -99,7 +99,7 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 
 ### Remains
 
-- **Update (2026-12-24):** In-flight [PR #2699](https://github.com/kixel-ai/rind/pull/2699) retires `KemModel` and `XWingModel` directly by refactoring the Rust impls without waiting on [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642). Once `#2699` merges (and `SlhDsaGlue` retires with [PR #2739](https://github.com/kixel-ai/rind/pull/2739), or refreshes in a full replay if kept), close this quest. `PosInt.mod_inverse` is owned by [revert-unaudited-fork-and-peephole](/quest/m1/foundations/revert-unaudited-fork-and-peephole.md), and Argon2id is removed in [PR #2737](https://github.com/kixel-ai/rind/pull/2737).
+- **Update (2026-12-24):** In-flight [PR #2699](https://github.com/kixel-ai/rind/pull/2699) retires `KemModel` and `XWingModel` directly by refactoring the Rust impls without waiting on [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642). Once `#2699` merges (and `SlhDsaGlue` retires with [PR #2739](https://github.com/kixel-ai/rind/pull/2739), or refreshes in a full replay if kept), close this quest. `PosInt.mod_inverse` was retired in [kixel-ai/rind#2820](https://github.com/kixel-ai/rind/pull/2820), and Argon2id is removed in [PR #2737](https://github.com/kixel-ai/rind/pull/2737).
 
 - Decided 2026-12-20 (afk, /quest-afk): Keep the three `SlhDsaGlue` modules out of `admin/lean-reviewed` until a full replay can refresh the nine theorem verdicts in `benchmarks/lean-proofs.json` and the six assumed notes in `benchmarks/verified.toml` together. Review `SlhDsaShake` in that pass too. A scoped build cannot publish this evidence.
 - `KemModel` is executable but unrun, since upstream's fix deletes it. If the wait is dropped, add a `kem-model` request to `portable-check`: nothing under Portable's copy reaches assembly.
@@ -110,7 +110,6 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 
 - [Retire Rust SIMD intrinsic models and enforce asm-only low SIMD](/quest/m1/foundations/simd-to-asm/README.md) - replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, `Neon.lean`, and the SIMD kernel hand-models
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - tracks the upstream Aeneas issues that retire remaining unavoidable wrappers
-- [Revert MulP521 peephole and s2n-bignum ML-KEM fork edits, and translate PosInt::mod_inverse](/quest/m1/foundations/revert-unaudited-fork-and-peephole.md) - retires `PosInt.mod_inverse` from `COMPUTING_HAND_MODELS`
 - [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - retires asymmetric non-computing dispatch/wrapper hand-models in `m1`
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - retires `AeadDispatch` and `QuicDispatch` in `m1`
 - [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - retires `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` in `m1`

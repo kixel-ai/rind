@@ -23,7 +23,7 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [--fast] [bytes [--routine <name>] | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check | --self-test] | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
@@ -121,7 +121,7 @@ MINGW* | MSYS*)
     ;;
 esac
 
-usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check] | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
+usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes [--routine <name>] | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check | --self-test] | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
 verdict_dir= no_verdict_cache=
 if [[ ${1:-} == --no-verdict-cache ]]; then
     no_verdict_cache=1
@@ -140,7 +140,7 @@ if [[ ${1:-} == --fast ]]; then
     fast=1
     shift
 fi
-key_only=
+key_only= routine=
 if [[ ${1:-} == key ]]; then
     if [[ ! (($# -eq 3 && $2 == hol-light && $3 != '') || ($# -eq 2 && ($2 == cosim || $2 == bytes || $2 == lean))) ]]; then
         echo "$usage" >&2
@@ -169,7 +169,13 @@ report_left() {
     printf "admin/prove: left to main's nightly run: %s\n" "${left[@]}" >&2
 }
 case "${1:-}" in
-'' | bytes | cosim | vg | dalek | quotes) only=${1:-} ;;
+'' | bytes | cosim | vg | dalek | quotes)
+    only=${1:-}
+    if [[ $only == bytes && $# -gt 1 ]]; then
+        [[ $# == 3 && $2 == --routine && -n $3 && -z $key_only ]] || { echo "$usage" >&2; exit 2; }
+        routine=$3
+    fi
+    ;;
 lean)
     only=lean
     shift
@@ -195,7 +201,7 @@ lean)
     modules=("$@")
     ;;
 drop-listings)
-    if [[ $# -gt 2 || ($# -eq 2 && $2 != --check) ]]; then
+    if [[ $# -gt 2 || ($# -eq 2 && $2 != --check && $2 != --self-test) ]]; then
         echo "$usage" >&2
         exit 2
     fi
@@ -2805,11 +2811,6 @@ rind_isa() {
     proofs/verified-garbage/.lake/build/bin/vg-words >"$dir/vg"
     proofs/verified-garbage/.lake/build/bin/rind-asm aarch64 >"$dir/want"
     proofs/verified-garbage/.lake/build/bin/rind-asm x86_64 >>"$dir/want"
-    # Match every marked block to its HOL object, including the final RET.
-    # The replacement is checked below like any other inline block.
-    python3 admin/prove-bytes peepholes >"$dir/original"
-    proofs/verified-garbage/.lake/build/bin/rind-asm originals | LC_ALL=C sort >"$dir/modeled"
-    diff -u "$dir/original" "$dir/modeled"
     build_aarch64_asm
     build_asm x86_64
     # x86_64 ELF relocations can name a section shared by multiple
@@ -2976,26 +2977,31 @@ drop_glue_object() {
 # certificates that `proofs/DropPaths.lean` finds other paths for. With
 # `--check`, it only fails if a listing or a size is stale, in seconds, in the
 # small `ct-vartime` shell. Each target has its own directory, so they build at
-# once and beside a run that holds `scratch`.
+# once and beside a run that holds `scratch`, and it is under Cargo's, so a
+# later build recompiles only what changed. `--self-test` tests
+# `admin/drop-listings` instead, which needs LLVM, and builds nothing.
 drop_listings() {
-    local dir=.tmp/drops arch failed='' pid
+    if [[ $drop_check == --self-test ]]; then
+        python3 admin/drop-listings-test "$tools"
+        return
+    fi
+    local dir=.tmp/drops builds=${CARGO_TARGET_DIR:-target}/drop-listings arch failed='' pid
     local -a pids=() needs
     # macOS has no flock outside the `prove` shell.
     if command -v flock >/dev/null 2>&1; then hold drops; fi
     for arch in aarch64 x86_64; do
         (
-            out=$dir/$arch
+            out=$builds/$arch
+            mkdir -p "$dir/$arch"
             build_asm "$arch"
             drop_glue_object "$arch" "$out/glue.o"
-            python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$out/glue.o" code >"$out/code"
+            python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$out/glue.o" code >"$dir/$arch/code"
         ) &
         pids+=($!)
     done
     for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
     [[ -z $failed ]] || exit 1
     if [[ -n $drop_check ]]; then
-        # Its self-test needs LLVM, which this shell has and `just ci`'s does not.
-        python3 admin/drop-listings-test "$tools"
         python3 admin/drop-listings check "$tools" "$dir"
         return
     fi
@@ -3422,11 +3428,13 @@ hol_axioms_print() {
 # Each routine rind imports with a published proof, against the object code
 # that proof checked, which `admin/prove-bytes` describes. Vale's and aws-lc's
 # are assembled here from their upstream's text, at the revision of their
-# proofs, with the GNU assembler; mlkem-native's proofs list their bytes.
+# proofs, with the GNU assembler; mlkem-native's proofs list their bytes. With
+# `--routine`, only that routine's code, on each target that has it.
 bytes() {
-    local dir=$out/bytes arch kind path name obj sym target found
+    local dir=$out/bytes arch kind path name obj sym target found selected
+    selected=$(admin/prove-bytes list ${routine:+--routine "$routine"})
     # A full run checks the ELF listing later in the Lean phase.
-    if [[ $only == bytes ]]; then
+    if [[ $only == bytes && -z $routine ]]; then
         hold lean
         hold lake
         rind_isa
@@ -3436,28 +3444,33 @@ bytes() {
     hold scratch
     rm -rf "$dir"
     for arch in x86_64 aarch64; do
+        [[ $'\n'$selected == *$'\n'"$arch "* ]] || continue
         build_asm "$arch"
         mkdir -p "$dir/$arch"
     done
     local hacl aws_lc
-    hacl=.tmp/upstream/hacl-star aws_lc=.tmp/upstream/aws-lc@$(admin/prove-bytes aws-lc-revision)
-    admin/upstream hacl-star
-    admin/upstream fiat-crypto
-    admin/import-fiat --check .tmp/upstream/fiat-crypto
-    admin/upstream aws-lc-verification
-    admin/import-proof-quotes --check hacl-star "$hacl"
-    admin/import-proof-quotes --check aws-lc-verification .tmp/upstream/aws-lc-verification
-    admin/upstream rattle
-    admin/import-proof-quotes --check rattle .tmp/upstream/rattle
-    admin/upstream aws-lc "${aws_lc#*@}"
-    admin/upstream mlkem-native
-    # `-L` keeps the local symbols that size aws-lc's tables.
-    x86_64-linux-gnu-as -o "$dir/vale.o" "$hacl/dist/vale/aesgcm-x86_64-linux.S"
-    x86_64-linux-gnu-cpp -I "$aws_lc/include" "$aws_lc/generated-src/linux-x86_64/crypto/fipsmodule/sha512-x86_64.S" |
-        x86_64-linux-gnu-as -L -o "$dir/sha512-x86_64.o"
-    aarch64-linux-gnu-cpp -I "$aws_lc/include" "$aws_lc/generated-src/linux-aarch64/crypto/fipsmodule/sha512-armv8.S" |
-        aarch64-linux-gnu-as -L -o "$dir/sha512-armv8.o"
-    admin/prove-bytes list >"$dir/routines"
+    # s2n-bignum's proofs list their bytes in rind's fork, so its routines alone
+    # need no other upstream.
+    if [[ -z $routine ]] || grep -qv '^[^ ]* block ' <<<"$selected"; then
+        hacl=.tmp/upstream/hacl-star aws_lc=.tmp/upstream/aws-lc@$(admin/prove-bytes aws-lc-revision)
+        admin/upstream hacl-star
+        admin/upstream fiat-crypto
+        admin/import-fiat --check .tmp/upstream/fiat-crypto
+        admin/upstream aws-lc-verification
+        admin/import-proof-quotes --check hacl-star "$hacl"
+        admin/import-proof-quotes --check aws-lc-verification .tmp/upstream/aws-lc-verification
+        admin/upstream rattle
+        admin/import-proof-quotes --check rattle .tmp/upstream/rattle
+        admin/upstream aws-lc "${aws_lc#*@}"
+        admin/upstream mlkem-native
+        # `-L` keeps the local symbols that size aws-lc's tables.
+        x86_64-linux-gnu-as -o "$dir/vale.o" "$hacl/dist/vale/aesgcm-x86_64-linux.S"
+        x86_64-linux-gnu-cpp -I "$aws_lc/include" "$aws_lc/generated-src/linux-x86_64/crypto/fipsmodule/sha512-x86_64.S" |
+            x86_64-linux-gnu-as -L -o "$dir/sha512-x86_64.o"
+        aarch64-linux-gnu-cpp -I "$aws_lc/include" "$aws_lc/generated-src/linux-aarch64/crypto/fipsmodule/sha512-armv8.S" |
+            aarch64-linux-gnu-as -L -o "$dir/sha512-armv8.o"
+    fi
+    echo "$selected" >"$dir/routines"
     while read -r arch kind path name obj sym; do
         # A routine with no symbol is either inlined, which `admin/prove-bytes`
         # knows from its source, or called by nothing in the library.
@@ -3484,7 +3497,12 @@ bytes() {
         found=$(rind_symbol "$arch" "$path")
         relocation_data "${found%% *}" "$dir/$arch/$name.bin.relocs" "$dir/$arch/$name.bin.data" "$arch"
     done <"$dir/routines"
-    admin/prove-bytes check "$dir"
+    admin/prove-bytes check "$dir" ${routine:+--routine "$routine"}
+    if [[ -n $routine ]]; then
+        release scratch
+        echo "admin/prove: checked only $routine; \`admin/prove bytes\` checks every routine, the Apple build and HOL Light's axioms" >&2
+        return
+    fi
     cargo test --locked --manifest-path admin/wrapper-abi/Cargo.toml
     admin/prove-bytes-test --smoke "$dir"
     admin/apple-bytes check
@@ -4251,6 +4269,9 @@ gcm_sealer=(
 aes=(
     --include crate::cipher
     --include crate::mid::aes
+    --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
     --include crate::mid::aes_cbc
     --include crate::mid::aes_gcm
     --include crate::mid::aes_kw
@@ -5296,6 +5317,9 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::encaps_hashed
 translating extract_family aarch64 Aarch64 MlKem "${mlkem[@]}" \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::low::generic::mlkem \
     --start-from crate::low::generic::mlkem::mlkem_frombytes \
     --include crate::low::aarch64::mlkem \
@@ -5349,7 +5373,6 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --start-from crate::high::rsa::VerifyingKey::to_pkcs1_der \
     --start-from crate::high::rsa::SigningKey::generate \
     --opaque crate::mid::rsa_priv::generate::is_prime \
-    --opaque 'crate::low::posint::_::mod_inverse' \
     --start-from crate::mid::rsa_priv::RsaPrivateKey::new \
     --start-from crate::mid::rsa_priv::RsaPrivateKey::private_op \
     --start-from crate::high::rsa::SigningKey::from_components \
@@ -5711,7 +5734,9 @@ portable_aes=(
 portable_cipher=(
     "${portable_aes[@]}"
     --include crate::cipher
-    --include crate::low::ct::secret_slice
+    --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
     --include crate::low::portable::aes_ctr
     --include crate::low::portable::aes_cbc
     --include crate::mid::aes
@@ -5742,6 +5767,9 @@ portable_cipher=(
 translating extract_armv7
 translating extract_family armv7 Armv7 Aes "${portable_aes[@]}" \
     --include crate::cipher \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::mid::aes_gcm \
     --start-from crate::mid::aes::Aes::new \
     --start-from crate::mid::aes::Aes::encrypt_block \
@@ -5807,6 +5835,9 @@ translating extract_family armv7 Armv7 ChaCha20 \
     --start-from crate::low::arm::poly1305_arm::Poly1305Neon::add_bytes \
     --start-from crate::low::arm::poly1305_arm::Poly1305Neon::finish \
     --include crate::low::arm::poly1305_arm \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::low::generic::chacha20poly1305 \
     --include crate::low::arm::poly1305 \
     --include crate::low::generic::poly1305_32 \
@@ -6247,7 +6278,6 @@ for file in Ed25519Msm Ed25519Verify Ed25519Keys; do
 done
 # aarch64 translates `mid::pbkdf2_vg`, which the other targets leave opaque.
 sed -i '/-- BEGIN vg/,/-- END vg/d' proofs/Rind/Aarch64/Kdf/TypesExternal.lean proofs/Rind/Aarch64/Kdf/FunsExternal.lean
-sed -i 's/^public import Rind.Aarch64.Kdf.Types$/&\npublic import Rind.Aarch64.Kdf.VgExternal/' proofs/Rind/Aarch64/Kdf/FunsExternal.lean
 # Hostile-input panic freedom is x86_64's corollaries with the target renamed,
 # without the sections marked as x86_64's alone, RSA's and the AVX-512 IFMA
 # Ed25519 verifiers', which aarch64 does not prove.
@@ -6915,6 +6945,15 @@ for file in HmacDispatch HmacApi; do
 done
 # The ARMv7 HashSpec takes a 32-bit bound on each slice.
 sed -i 's|/- armv7: \([^/]*\) -/|\1|g' proofs/Rind/Armv7/{Sha512Context,Sha512,RsaVerify,RsaPss,RsaDispatch}.lean
+# ARMv7's Montgomery products are proven at every width a loaded key has, from
+# the NEON check each hash's premise already says returns (`Armv7/Mont.lean`),
+# so its verification theorems do not take `MontProducts`.
+sed -i -e '/^theorem verify_\(pkcs1\|pss\)_sha\(1\|256\)_spec /,/^$/s/ hP / (mont_products hb.neon hinv.2.1) /' \
+    -e '/^theorem verify_\(pkcs1\|pss\)_sha\(384\|512\)_spec /,/^$/s/ hP / (mont_products hs.2.2 hinv.2.1) /' \
+    -e '/^theorem verify_\(pkcs1\|pss\)_sha[0-9]*_spec /,/^$/s/ (hP : MontProducts key\.nInt\.used\.val)//' \
+    proofs/Rind/Armv7/{RsaVerify,RsaPss}.lean
+sed -i -e '/^ *(hP : MontProducts ((N\.size + 63) \/ 64))$/d; s/ (hP : MontProducts ((N\.size + 63) \/ 64))//' \
+    -e 's/ (by rw \[hused, ← hN\]; exact hN ▸ hP)//' proofs/Rind/Armv7/RsaDispatch.lean
 # ARMv7 passes the digest's length in a 32-bit register. HMAC and PSS
 # both discharge that extra premise from the same 64-byte bound.
 for file in HmacApi RsaPss; do

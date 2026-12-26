@@ -1,21 +1,19 @@
-#![no_main]
-
 //! PBKDF2 against aws-lc-rs and RustCrypto for any secret, salt, and output
 //! length, and checking that output tampered with.
 
 use std::num::NonZeroU32;
 
 use aws_lc_rs::pbkdf2 as theirs;
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 use rind::pbkdf2 as ours;
 
-mod edit;
+use crate::edit;
 
 /// RustCrypto's PBKDF2: password, salt, iterations, and output.
 type Independent = fn(&[u8], &[u8], u32, &mut [u8]);
 
 #[derive(Arbitrary, Debug)]
-struct Input {
+pub(super) struct Input {
     algorithm: u8,
     /// One less than the iteration count, which stays small so each input
     /// runs quickly.
@@ -27,7 +25,7 @@ struct Input {
     edit: edit::Edit,
 }
 
-fuzz_target!(|input: Input| {
+pub(super) fn check(input: Input) {
     use ::pbkdf2::pbkdf2_hmac;
     let (ours_algorithm, theirs_algorithm, independent, hash_len): (_, _, Independent, _) =
         match input.algorithm % 4 {
@@ -95,4 +93,4 @@ fuzz_target!(|input: Input| {
         "{ours_result:?}"
     );
     assert_eq!(ours_result.is_ok(), valid);
-});
+}

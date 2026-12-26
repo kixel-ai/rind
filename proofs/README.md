@@ -8,20 +8,18 @@ the theorems are about that translation.
 
 `just prove`, which needs x86_64 Linux with
 AVX2 (aarch64 macOS and native x86_64 Windows run `admin/prove lean`, as
-[TESTING.md](../TESTING.md) describes), translates the Rust and checks
+[CONTRIBUTING.md](../CONTRIBUTING.md#windows) describes), translates the Rust and checks
 every proof against the translation, after the HOL Light proofs below and
 `admin/prove bytes`, which checks that each imported routine those proofs
 build on, from s2n-bignum, Vale, and aws-lc, is in rind's build the object
-code its own proof is about. For x86_64's `bignum_mul_p521`, `admin/prove lean`
-checks the HOL Light object and the built inline block against the two
-programs of [the equivalence proof](Rind/X86_64/MulP521.lean).
+code its own proof is about.
 The `prove` workflow checks every proof on Sundays at 18:00 UTC, and every night
 those that main has not passed on the same inputs. A push to main checks
 them only when it lands a release PR. Nights and pushes reuse matching passes. On a miss, the
 self-hosted Lean job replays each module that changed, or imports one that did,
 through a fresh kernel, and audits every module's axioms. A failure alerts and
 blocks publication of the affected release. A PR runs `just prove lean --changed`, which
-[TESTING.md](../TESTING.md) describes. While editing a proof, `admin/prove lean
+[CONTRIBUTING.md](../CONTRIBUTING.md#benchmark-proof-marks) describes. While editing a proof, `admin/prove lean
 Rind.X86_64.AesGcm` (any Lean modules) builds only those modules and what they
 import. It runs the translation and copy checks for the selected architectures.
 The special target `RindIsa.Rust` runs [all RindIsa ELF checks](docs/release-rust.md#release-rust).

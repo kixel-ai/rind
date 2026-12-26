@@ -30,4 +30,4 @@ What rind lacks today, which README.md also says:
 - An outside audit, which [docs/audit/scope.md](audit/scope.md) scopes.
 - FIPS 140-3 validation, which 1.0 does not wait for.
 
-The checks a release already passes are in [TESTING.md](../TESTING.md): constant time (ctgrind and the `ct-vartime` scan), fuzzing, and the proofs a release waits for.
+The checks a release already passes are in [the audit guide](audit/overview.md#checks-and-their-limits): constant time (ctgrind and the `ct-vartime` scan), fuzzing, and the proofs a release waits for.

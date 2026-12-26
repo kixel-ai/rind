@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 
-# Usage: admin/test-scope args CHANGED_FILE MERGE_BASE
+# Usage: admin/test-scope args CHANGED_FILE MERGE_BASE | --family FAMILY...
 #        admin/test-scope units CARGO_ARGS...
+#        admin/test-scope lib CHANGED_FILE MERGE_BASE | --family FAMILY...
+#        admin/test-scope check-files
 #        admin/test-scope check [--workspace | -p PACKAGE ...]
 #
 # Scopes `just check`'s rind tests to the primitive families a diff touches,
@@ -10,10 +12,23 @@
 # `args` prints the arguments, one per line, for a `cargo nextest run -p rind -p rind-tests`
 # that runs only the touched families' tests and the shared ones: Cargo target
 # selectors that skip building the differential test binaries no touched
-# family needs, and a filter over the rest. It prints nothing, for a run of
+# family needs, and a filter over the rest. A changed integration test binary
+# runs whole, and alone if nothing else changed. It prints nothing, for a run of
 # every test, when a changed path under rind/ lies outside rind/src/{low,mid,
 # high}/, belongs to no family, or changes a public item's signature in mid/
-# or high/, whose change can break a test binary the scoped run never builds.
+# or high/, whose change can break a test binary the scoped run never builds,
+# or when one under rind-tests/ is not a single test binary's. `--family` names
+# the families instead of the diff (`just test`).
+#
+# `lib` prints the filter of `args` for rind's unit tests alone, or the named
+# families' (sh/abi-check.sh). It too prints nothing for every test.
+#
+# `check-files` fails when a file under rind/src/{low,mid,high}/ belongs to no
+# family and the map's `full` list does not name it, or one under
+# rind-tests/tests/ belongs to no test binary and it does not, or when a name
+# in `full` matches no such file. Every test binary needs its own table.
+# It reads file names alone, so it runs on
+# every change to rind (admin/structure).
 #
 # `units` fails when a [units] name, module path and all, is no unit test
 # `cargo nextest list` finds in rind's library, which a rename in rind/src/
@@ -50,6 +65,7 @@ def load():
     data = tomllib.loads(MAP.read_text())
     families = {name: re.compile("|".join(f"(?:{p})" for p in patterns)) for name, patterns in data["families"].items()}
     known = set(families) | {SHARED}
+    full = [path_regex(name) for name in data["full"]]
     errors = []
     for where, entries in [("units", data["units"])] + [(f"tests.{b}", e) for b, e in data["tests"].items()]:
         for name, owners in entries.items():
@@ -62,7 +78,13 @@ def load():
                     errors.append(f"{where}: '{name}' names unknown family '{owner}'")
     if errors:
         sys.exit("\n".join(f"error: {MAP.name}: {e}" for e in errors))
-    return families, data["units"], data["tests"]
+    return families, data["units"], data["tests"], dict(zip(data["full"], full, strict=True))
+
+
+def path_regex(name):
+    """A `full` name's regular expression: `*` is within one segment, and a trailing `/` covers a directory."""
+    source = re.escape(name).replace(r"\*", "[^/]*")
+    return re.compile(source + ".*" if name.endswith("/") else source)
 
 
 def file_families(families, path):
@@ -90,12 +112,21 @@ def binaries():
     return sorted([p.stem for p in tests.glob("*.rs")] + [p.parent.name for p in tests.glob("*/main.rs")])
 
 
+def binary_of(path, targets):
+    """The integration test target whose own source or data a path under rind-tests/ is, or None."""
+    parts = path.split("/")
+    if parts[:2] != ["rind-tests", "tests"] or len(parts) < 3:
+        return None
+    name = parts[2].removesuffix(".rs") if len(parts) == 3 else parts[2]
+    return name if name in targets else None
+
+
 def module_regex(families, names):
     return "(^|::)(" + "|".join(families[n].pattern for n in sorted(names)) + ")::"
 
 
-def selection(families, units, tests, touched):
-    """Integration test targets and filter for the touched families."""
+def lib_filter(families, units, touched):
+    """The filter terms for rind's unit tests that the touched families need."""
     owners = touched | {SHARED}
     others = set(families) - touched
     # A unit test runs unless only untouched families own it.
@@ -103,8 +134,16 @@ def selection(families, units, tests, touched):
     if others:
         lib += f" & (test(/{module_regex(families, touched)}/) | !test(/{module_regex(families, others)}/))"
     terms = [f"({lib})"]
-    terms += [f"(kind(lib) & test(={name}))" for name, fams in units.items() if owners & set(fams)]
-    needed = set()
+    return terms + [f"(kind(lib) & test(={name}))" for name, fams in units.items() if owners & set(fams)]
+
+
+def selection(families, units, tests, touched, edited=frozenset()):
+    """Integration test targets and filter for the touched families and the edited test binaries."""
+    if not touched:
+        return sorted(edited), " | ".join(f"binary(={binary})" for binary in sorted(edited))
+    owners = touched | {SHARED}
+    terms = lib_filter(families, units, touched) + [f"binary(={binary})" for binary in sorted(edited)]
+    needed = set(edited)
     for binary, entries in tests.items():
         for entry, fams in entries.items():
             if not owners & set(fams):
@@ -187,11 +226,15 @@ def changes_signature(merge_base, path):
 
 
 def scope(families, changed, merge_base):
-    """The families a diff touches, or None when it needs every test."""
-    touched = set()
+    """The families a diff touches and the test binaries it edits, or None and the reason when it needs every test."""
+    touched, edited = set(), set()
     for path in changed:
         if path.startswith("rind-tests/"):
-            return None, f"{path} changes the tests"
+            binary = binary_of(path, binaries())
+            if not binary:
+                return None, f"{path} is no one test binary's"
+            edited.add(binary)
+            continue
         if not path.startswith("rind/"):
             continue
         fams = file_families(families, path)
@@ -200,29 +243,83 @@ def scope(families, changed, merge_base):
         if path.endswith(".rs") and path.split("/")[2] != "low" and changes_signature(merge_base, path):
             return None, f"{path} changes a public signature"
         touched |= fams
-    if not touched:
-        return None, "the diff changes nothing under rind/"
-    return touched, None
+    if not touched and not edited:
+        return None, "the diff changes nothing under rind/ or rind-tests/"
+    return (touched, edited), None
 
 
 def units_command(cargo_args):
-    _, units, _ = load()
+    _, units, _, _ = load()
     lib = {name for binary, name in listed_tests(suites([*BUILD, *cargo_args])) if binary == "rind"}
     if stale := [name for name in units if name not in lib]:
         sys.exit("\n".join(f"error: {MAP.name}: [units] names {name}, which is no unit test of rind" for name in stale))
 
 
-def args_command(changed_file, merge_base):
-    families, units, tests = load()
+def diff_scope(families, changed_file, merge_base):
     changed = [line for line in pathlib.Path(changed_file).read_text().splitlines() if line]
-    touched, why = scope(families, changed, merge_base)
-    if touched is None:
+    found, why = scope(families, changed, merge_base)
+    if found is None:
         print(f"test-scope: every rind test, since {why}", file=sys.stderr)
+    return found
+
+
+def named_families(families, names):
+    if unknown := set(names) - set(families):
+        sys.exit(f"error: no family {', '.join(sorted(unknown))}; pick from: {' '.join(families)}")
+    return set(names)
+
+
+def args_command(args):
+    families, units, tests, _ = load()
+    found = (named_families(families, args[1:]), set()) if args[0] == "--family" else diff_scope(families, *args)
+    if found is None:
         return
-    print(f"test-scope: rind's tests for {' '.join(sorted(touched))}", file=sys.stderr)
-    selected, expression = selection(families, units, tests, touched)
+    touched, edited = found
+    print(f"test-scope: rind's tests for {' '.join(sorted(touched) + sorted(edited))}", file=sys.stderr)
+    selected, expression = selection(families, units, tests, touched, edited)
     selectors = [arg for binary in selected for arg in ("--test", binary)]
-    print("\n".join(["--lib", *selectors, "-E", expression]))
+    print("\n".join([*(["--lib"] if touched else []), *selectors, "-E", expression]))
+
+
+def lib_command(args):
+    families, units, _, _ = load()
+    if args[0] == "--family":
+        touched = named_families(families, args[1:])
+    else:
+        found = diff_scope(families, *args)
+        # An edited test binary holds none of rind's unit tests.
+        touched = found[0] if found else set()
+    if touched:
+        print(f"test-scope: rind's unit tests for {' '.join(sorted(touched))}", file=sys.stderr)
+        print(" | ".join(lib_filter(families, units, touched)))
+
+
+def tracked(*directories):
+    return git("ls-files", "--cached", "--others", "--exclude-standard", "--", *directories).splitlines()
+
+
+def file_errors(families, full, paths, targets, tests):
+    """Check discovered Cargo targets against the map before assigning their files."""
+    errors = [f"rind-tests/tests/ target {b} has no [tests.{b}] table" for b in sorted(targets - tests.keys())]
+    errors += [f"[tests.{b}] names no rind-tests/tests/ target" for b in sorted(tests.keys() - targets)]
+    used = set()
+    for path in paths:
+        names = [name for name, regex in full.items() if regex.fullmatch(path)]
+        used.update(names)
+        mapped = binary_of(path, targets) if path.startswith("rind-tests/") else file_families(families, path)
+        if mapped and names:
+            errors.append(f"{path} is mapped, so `full` need not name it as {names[0]}")
+        elif not mapped and not names:
+            errors.append(f"{path} is in no family; name it in one, or in `full` if any test may depend on it")
+    return errors + [f"`full` name {name} matches no file" for name in full if name not in used]
+
+
+def check_files_command():
+    families, _, tests, full = load()
+    # A file the branch deleted, but not from the index, is no file to map.
+    paths = [p for p in tracked(*(f"rind/src/{l}/" for l in LAYERS), "rind-tests/tests/") if (ROOT / p).exists()]
+    if errors := check_cases(families) + file_errors(families, full, paths, set(binaries()), tests):
+        sys.exit("\n".join(f"error: {MAP.name}: {e}" for e in errors))
 
 
 def stdout(command):
@@ -269,8 +366,40 @@ SIGNATURES = [
 ]
 
 
+def check_cases(mapped):
+    """Planted files that `check-files` must refuse, and ones it must not."""
+    families = {"aes": re.compile("aes.*")}
+    full = {name: path_regex(name) for name in ("rind/src/low/*/mod.rs", "rind-tests/tests/common/")}
+    fine = ["rind/src/low/x86_64/mod.rs", "rind-tests/tests/common/a/b.rs"]
+    errors = []
+    # Each shared helper must select its callers, even across families.
+    for module, callers in [("blockwise", {"chacha", "hash", "slhdsa"}), ("order", {"p256", "p384", "p521", "curve25519", "rsa"})]:
+        if missing := callers - file_families(mapped, f"rind/src/low/generic/{module}.rs"):
+            errors.append(f"{module}.rs skips {sorted(missing)}")
+    tests = {"it": {"*": ["aes"]}}
+    for path in ["rind-tests/tests/new.rs", "rind-tests/tests/new/main.rs"]:
+        if not file_errors(families, full, fine + [path], {"it", "new"}, tests):
+            errors.append(f"file_errors accepts {path} without [tests.new]")
+    for added, want in [
+        ([], 0),
+        (["rind/src/low/aes_ctr.rs", "rind-tests/tests/it/cpu.rs"], 0),
+        (["rind/src/mid/new.rs"], 1),
+        (["rind/src/low/x86_64/deep/new.s"], 1),
+        (["rind/src/low/x86_64/deep/mod.rs"], 1),
+        (["rind-tests/tests/new/data.bin"], 1),
+        (["rind/src/low/aes/mod.rs"], 1),
+    ]:
+        found = file_errors(families, full, fine + added, {"it"}, tests)
+        if len(found) != want:
+            errors.append(f"file_errors finds {found} for {added}, not {want}")
+    if len(file_errors(families, full, fine[:1], {"it"}, tests)) != 1:
+        errors.append("file_errors misses a `full` name that matches no file")
+    return errors
+
+
 def check_command(packages):
-    families, units, tests = load()
+    check_files_command()
+    families, units, tests, _ = load()
     errors = []
     for text, want in SIGNATURES:
         if signature_lines(text) != want:
@@ -297,10 +426,6 @@ def check_map(families, units, tests, packages, prebuilt, errors):
     lib = {name for binary, name in every if binary == "rind"}
 
     listed = {binary for binary, _ in every if binary != "rind"}
-    for binary in sorted(set(binaries()) - set(tests)):
-        errors.append(f"rind-tests/tests/ target {binary} has no [tests.{binary}] table")
-    for binary in sorted(set(tests) - set(binaries())):
-        errors.append(f"[tests.{binary}] names no rind-tests/tests/ target")
     if listed - set(binaries()):
         errors.append(f"nextest lists test binaries rind-tests/tests/ has no file for: {sorted(listed - set(binaries()))}")
     for binary, name in sorted(every):
@@ -319,7 +444,7 @@ def check_map(families, units, tests, packages, prebuilt, errors):
             errors.append(f"[units] '{name}' is no unit test of rind")
 
     sets = {}
-    for path in git("ls-files", "--cached", "--others", "--exclude-standard", "--", *(f"rind/src/{l}/" for l in LAYERS)).splitlines():
+    for path in tracked(*(f"rind/src/{l}/" for l in LAYERS)):
         fams = frozenset(file_families(families, path))
         sets.setdefault(fams, path)
     for family in sorted(set(families) - set().union(*sets)):
@@ -368,10 +493,14 @@ def check_map(families, units, tests, packages, prebuilt, errors):
 
 def main():
     match sys.argv[1:]:
-        case ["args", changed_file, merge_base]:
-            args_command(changed_file, merge_base)
+        case ["args", "--family", _, *_] | ["args", _, _]:
+            args_command(sys.argv[2:])
         case ["units", *cargo_args] if cargo_args:
             units_command(cargo_args)
+        case ["lib", "--family", _, *_] | ["lib", _, _]:
+            lib_command(sys.argv[2:])
+        case ["check-files"]:
+            check_files_command()
         case ["check", *cargo_args]:
             parser = argparse.ArgumentParser(prog="admin/test-scope check")
             selection = parser.add_mutually_exclusive_group()
@@ -383,7 +512,7 @@ def main():
             ]
             check_command(packages)
         case _:
-            sys.exit("usage: admin/test-scope args CHANGED_FILE MERGE_BASE | units CARGO_ARGS... | check [--workspace | -p PACKAGE ...]")
+            sys.exit("usage: admin/test-scope args CHANGED_FILE MERGE_BASE | args --family FAMILY... | units CARGO_ARGS... | lib CHANGED_FILE MERGE_BASE | lib --family FAMILY... | check-files | check [--workspace | -p PACKAGE ...]")
 
 
 if __name__ == "__main__":

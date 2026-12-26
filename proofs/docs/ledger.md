@@ -121,7 +121,8 @@ execution with matching public inputs.
 Every `#check_witness` checks the statement boundary. The witness module's
 `#print axioms` handler also checks theorem pins without witnesses, including
 ARMv7 P-521. Standalone assembly pins use `#check_spec_boundary` in
-each architecture's `AssemblyBoundary.lean`. The check follows
+each architecture's `Boundary/<Family>.lean`, which also names a constant-time
+theorem for every described call a rule covers. The check follows
 structure fields, types and definitions visible in Lean's environment and
 rejects dependencies on `VerifiedGarbage.Spec` modules. Theorem bodies can
 use VG for checked equivalences. The separate axiom pins still include

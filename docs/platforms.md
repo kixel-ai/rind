@@ -25,7 +25,9 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   Apple's do, secret-dependent code runs with data-independent timing, set
   and cleared in each call unless `rind::cpu::Dit::hold()` holds it across a
   batch of calls, as Arm
-  [recommends](https://developer.arm.com/documentation/ka005181/1-0/). It
+  [recommends](https://developer.arm.com/documentation/ka005181/1-0/). On
+  Apple's cores, under Linux too, an `sb` speculation barrier follows setting
+  it, as Apple asks, or `dsb nsh; isb sy` on Apple's platforms without `sb`. It
   runs without DIT wherever the OS doesn't report it: Rust's detection finds
   it only on Linux, Android, and Apple's platforms, not on Windows or the
   BSDs, and a hypervisor may hide it, as that of GitHub's Neoverse N2
@@ -131,7 +133,7 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   checks the release builds for `x86_64` and hard-float ARMv6, and
   `admin/ct-qemu` compares two secrets' traces of the release build for
   `i686`; nothing checks `s390x`, `riscv64gc`, or `loongarch64` builds for
-  secret-dependent branches ([TESTING.md](../TESTING.md#tiers)).
+  secret-dependent branches ([ctgrind.yml](../.github/workflows/ctgrind.yml)).
   32-bit and 64-bit PowerPC are built and scanned for variable-time
   instructions (`admin/ct-vartime`), but no job runs rind's tests or ctgrind
   there.

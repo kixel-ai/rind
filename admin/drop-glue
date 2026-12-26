@@ -238,7 +238,7 @@ def mask_offset(elf, section):
         r = item["Relocation"]
         require(r["Addend"] == 2**64 - 4, "message addend")
         targets.append((r["Offset"], r["Type"]["Name"], elf["Symbols"][r["Symbol"]["Value"]]["Symbol"]))
-    require([(off, kind) for off, kind, _ in targets] == [(4, "R_X86_64_PC32")],
+    require([(off, kind) for off, kind, _ in targets] == [(6, "R_X86_64_PC32")],
             "message relocations")
     (_, _, load), = targets
     pool = sections[load["Section"]["Value"]]

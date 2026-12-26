@@ -5,7 +5,8 @@ edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.me"
 license = "Apache-2.0 OR ISC OR MIT-0"
-description = "str0m CryptoProvider backed by rind"
+description = "str0m (WebRTC) CryptoProvider backed by rind, fast cryptography with proofs in Lean"
+keywords = ["str0m", "webrtc", "srtp", "crypto", "verified"]
 categories = ["network-programming", "cryptography"]
 rust-version.workspace = true
 readme = "README.md"
@@ -34,4 +35,4 @@ time = { version = "0.3", default-features = false, features = ["std"] }
 crabgrind = { version = "0.4", default-features = false }
 str0m-aws-lc-rs = "0.7"
 # Reads the generated certificate's serial and validity.
-x509-parser = { version = "0.18", default-features = false }
+x509-cert = { version = "0.3", default-features = false }

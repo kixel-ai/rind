@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# Usage: admin/audit check | fix | unsafe
+# Usage: admin/audit check | fix | unsafe | hygiene
 #
 # `check` fails unless docs/audit/overview.md's two generated tables, each between its
 # markers, are the ones this renders, and `fix` rewrites them. The pins table
@@ -16,9 +16,16 @@
 # rejects bindgen 0.73.2 paired with syn 3.* in Cargo.lock (rust-bindgen#3448).
 # The same check and fix cover ALGORITHMS.md's source notes, using the
 # overview's pins and the file licenses checked by admin/check-upstream-license.
+# `check` also fails on a published crate whose docs.rs page would hide which
+# items need a feature, or whose README links outside its own folder, which
+# breaks on crates.io and docs.rs.
 # They also cover the proof mark that starts each cell of ALGORITHMS.md's two
 # algorithm tables, which benchmarks/verified.toml's entries for rind decide,
 # matched as admin/bench-report matches them to a host.
+# `hygiene` checks what prose names, over the whole tree: a comment or page
+# that cites an UPSTREAM.md entry names its heading, code cites each entry with
+# a workaround, the docs' backticked paths exist, and README.md names no
+# LLM-generated proof project, as site/scripts/check.ts checks of the site.
 
 import fnmatch, importlib.machinery, importlib.util, itertools, os, pathlib, re, subprocess, sys, textwrap, tomllib
 
@@ -155,6 +162,45 @@ def crates():
             version = versions[0]
         rows.append((name, version))
     return rows
+
+
+def docs_rs_errors(manifest, lib, readme):
+    """What would break a published crate's docs.rs or crates.io page."""
+    if manifest["package"].get("publish", True) in (False, []):
+        return []
+    name = manifest["package"]["name"]
+    errors = []
+    # An implicit feature of an optional dependency counts as one.
+    if any(f != "default" for f in manifest.get("features", {})) or any(
+        isinstance(spec, dict) and spec.get("optional") for spec in manifest.get("dependencies", {}).values()
+    ):
+        docs = manifest["package"].get("metadata", {}).get("docs", {}).get("rs", {})
+        args = docs.get("rustdoc-args", [])
+        if ("--cfg", "docsrs") not in itertools.pairwise(args):
+            errors.append(
+                f'{name}/Cargo.toml has features, so [package.metadata.docs.rs] needs rustdoc-args = ["--cfg", "docsrs"]'
+            )
+        if not re.search(r"^#!\[cfg_attr\(docsrs, feature\(doc_cfg\)\)\]$", lib, re.M):
+            errors.append(f"{name}/src/lib.rs has features to show, so it needs #![cfg_attr(docsrs, feature(doc_cfg))]")
+    errors += [
+        f"{name}/README.md links {link}, which breaks on crates.io and docs.rs; use a full URL"
+        for link in re.findall(r"\]\(<?(\.\./[^)\s>]*)|^\[[^\]]+\]:\s*<?(\.\./[^\s>]*)", readme, re.M)
+        for link in link
+        if link
+    ]
+    return errors
+
+
+def crate_pages():
+    """Each workspace member's manifest, crate root and README."""
+    members = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["members"]
+    for path in sorted(p for m in members for p in ROOT.glob(m)):
+        lib, readme = path / "src/lib.rs", path / "README.md"
+        yield (
+            tomllib.loads((path / "Cargo.toml").read_text(encoding="utf-8")),
+            lib.read_text(encoding="utf-8") if lib.is_file() else "",
+            readme.read_text(encoding="utf-8") if readme.is_file() else "",
+        )
 
 
 def render_pins():
@@ -466,8 +512,8 @@ UNSAFE = [
     ),
     (
         "rind-aws-lc-rs/src/",
-        "`Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them",
-        "`SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync`",
+        "`Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them, and `OnceBox`'s one-time initialization",
+        "`SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync`; Miri checks `OnceBox`",
     ),
 ]
 
@@ -535,6 +581,71 @@ def render_unsafe():
     return "\n".join(lines)
 
 
+# `UPSTREAM.md, "{heading}"`, `"{heading}" in UPSTREAM.md`, or a link to its slug.
+CITATION = re.compile(r"""UPSTREAM\.md(?:,|'s)? \\?"([^"]+?)\\?"|"([^"]+)" in UPSTREAM\.md|UPSTREAM\.md#([\w-]+)""")
+# A comment's line break, with the next line's marker.
+LINE_BREAK = re.compile(r"\s*\n[ \t]*(?://[/!]?|#|--|\*)?[ \t]*")
+# A backticked path of two or more parts, maybe with an anchor or line numbers.
+DOC_PATH = re.compile(r"`([\w.+-]+(?:/[\w.+-]+)+)/?(?:#[\w-]+|:\d+(?:-\d+)?)?`")
+DOCS = ["*.md", "docs/**/*.md", "proofs/README.md", "proofs/docs/**/*.md", "rind*/README.md", ".claude/rules/*.md"]
+# Where the docs' paths start, since many leave out proofs/ or rind/src/.
+DOC_ROOTS = ["", "proofs/", "rind/src/"]
+LLM_PROJECT = re.compile(r"verified-garbage|\bBAIF\b|Beneficial[- ]AI", re.I)
+
+
+def git(root, *args, **kwargs):
+    result = subprocess.run(["git", *args], cwd=root, stdout=subprocess.PIPE, text=True, encoding="utf-8", **kwargs)
+    if result.returncode > 1:  # 1 is no match.
+        sys.exit(f"git {args[0]} failed with status {result.returncode}")
+    return set(result.stdout.split("\0")) - {""}
+
+
+def upstream_errors(root):
+    entries = re.split(r"^##+ (.+)\n", (root / "UPSTREAM.md").read_text(encoding="utf-8"), flags=re.M)[1:]
+    entries = dict(zip(entries[::2], entries[1::2]))
+    slugs = {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-"): heading for heading in entries}
+    cited = set()
+    skipped = [":(exclude)UPSTREAM.md", ":(exclude)quest", ":(exclude)*CHANGELOG.md"]
+    for name in sorted(git(root, "grep", "--untracked", "-IlzF", "UPSTREAM.md", "--", ".", *skipped)):
+        for match in CITATION.finditer(LINE_BREAK.sub(" ", (root / name).read_text(encoding="utf-8"))):
+            citation = match[1] or match[2] or match[3]
+            heading = slugs.get(citation) if match[3] else citation
+            if heading not in entries and "{" not in citation:
+                yield f"{name}: cites UPSTREAM.md's `{citation}`, which is no heading there"
+            elif not name.endswith(".md"):
+                cited.add(heading)
+    for heading, entry in entries.items():
+        if "- **Workaround:**" in entry and heading not in cited:
+            yield f'UPSTREAM.md: no code cites "{heading}"; name it where the workaround lives, or delete it if that is gone'
+
+
+def doc_path_errors(root):
+    files = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    known = files | {parent.as_posix() for name in files for parent in pathlib.PurePath(name).parents}
+    missing = {}
+    for doc in sorted(git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *(f":(glob){doc}" for doc in DOCS))):
+        if doc.endswith("CHANGELOG.md") or not (root / doc).is_file():
+            continue
+        text = re.sub(r"^ *```.*?^ *```", lambda block: "\n" * block[0].count("\n"), (root / doc).read_text(encoding="utf-8"), flags=re.M | re.S)
+        for match in DOC_PATH.finditer(text):
+            # A first part that is nowhere in the repository names something else.
+            paths = [start + match[1] for start in DOC_ROOTS if start + match[1].split("/")[0] in known]
+            paths = [path + suffix for path in paths for suffix in ("", ".lean")]
+            if paths and known.isdisjoint(paths):
+                missing[f"{doc}:{text.count(chr(10), 0, match.start()) + 1}: `{match[1]}` does not exist"] = paths
+    # Generated files are ignored, some by a pattern for what their directory holds.
+    names = {path: [path, path + "/x"] for paths in missing.values() for path in paths}
+    ignored = git(root, "check-ignore", "--no-index", "-z", "--stdin", input="\0".join(itertools.chain(*names.values()))) if names else set()
+    return [error for error, paths in missing.items() if ignored.isdisjoint(itertools.chain(*(names[path] for path in paths)))]
+
+
+def hygiene_errors(root=ROOT):
+    errors = [*upstream_errors(root), *doc_path_errors(root)]
+    if name := LLM_PROJECT.search((root / "README.md").read_text(encoding="utf-8")):
+        errors.append(f"README.md: names {name[0]}, an LLM-generated project whose code is rind's own (AGENTS.md)")
+    return errors
+
+
 def main():
     match sys.argv[1:]:
         case ["check"] | ["fix"]:
@@ -555,11 +666,16 @@ def main():
                     sys.exit(f"error: docs/audit/overview.md links {link}, which is finished; say what changed")
             if errors := bindgen_syn_errors(load_lock()):
                 sys.exit("\n".join(errors))
+            if errors := [e for page in crate_pages() for e in docs_rs_errors(*page)]:
+                sys.exit("\n".join(f"error: {e}" for e in errors))
         case ["unsafe"]:
             for area, n in unsafe_counts().items():
                 print(f"{n:6}  {area}")
+        case ["hygiene"]:
+            if errors := hygiene_errors():
+                sys.exit("\n".join(errors))
         case _:
-            sys.exit("usage: admin/audit check | fix | unsafe")
+            sys.exit("usage: admin/audit check | fix | unsafe | hygiene")
 
 
 if __name__ == "__main__":

@@ -247,6 +247,19 @@ class CallDescTests(unittest.TestCase):
                 self.assertNotIn(line, expected)
                 self.assertIn(line, description)
 
+    def test_described_family_needs_its_own_rule(self):
+        for arch in ("Aarch64", "X86_64"):
+            # The second family has the same lower-case rule name as Sha1,
+            # but that rule covers Sha1Linked, not SHA1Linked.
+            for family in ("Unpinned", "SHA1"):
+                with self.subTest(arch=arch, family=family), tempfile.TemporaryDirectory() as tmp:
+                    linkage = self.bindings["Linkage"](arch)
+                    linkage.runs[family] = "call"
+                    linkage.families[family] = []
+                    (Path(tmp) / arch).mkdir()
+                    with self.assertRaisesRegex(ValueError, f"{family}Linked needs"):
+                        linkage.write(Path(tmp))
+
     def test_sysv_function(self):
         source = (ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text()
         assertion = "    assert!(height.checked_mul(z.len() as u64) == Some(table.len() as u64));\n"
@@ -829,6 +842,24 @@ S2N_BN_SYMBOL(load_constant):
     def test_unexpected_absence(self):
         self.code.rename(self.code.with_suffix(".absent"))
         self.reject("inventory is stale")
+
+    def test_routine(self):
+        # Another routine's failure is not the named one's, and an
+        # inventory the full check would reject is left alone.
+        other = self.rust.with_name("other.rs")
+        other.write_text(self.rust.read_text().replace("load", "other").replace(', out("x0") _', ""))
+        for file in ("proofs/load.ml", "load.S"):
+            path = pb.ROOT / "arm" / file
+            path.with_name(path.name.replace("load", "other")).write_text(path.read_text().replace("load", "other"))
+        with patch.object(sys, "argv", [*sys.argv, "--routine", "load"]):
+            pb.main()
+            self.code.write_bytes(bytes.fromhex("01000090"))
+            self.reject("instruction 0:")
+            self.code.rename(self.code.with_suffix(".absent"))
+            self.reject("compared nothing")
+        with patch.object(sys, "argv", [str(CHECK), "list", "--routine", "missing"]):
+            self.reject("no routine missing")
+        self.reject("other: ")
 
     def test_undeclared_clobber(self):
         self.rust.write_text(self.rust.read_text().replace(', out("x0") _', ""))

@@ -263,6 +263,23 @@ theorem decompress_spec (D : Usize) {L : Usize} (hD : 1 ≤ D.val ∧ D.val ≤ 
   have h8 : i1.val = 32 := by rw [hi1]; simp [mid.mlkem.N]
   exact decompress_loop_spec D hD bytes _ _ out h8 rfl
 
+/-- The value barrier `low::ct::opaque` on a `u16` is the identity, which it widens to a
+word and narrows back. -/
+private theorem opaque_u16 (x : U16) : low.ct.opaque U16.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U16.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
+  congr 1
+  rw [UScalar.eq_equiv_bv_eq, UScalar.cast_bv_eq, UScalar.cast_bv_eq]
+  simp
+
+/-- The value barrier on an `i32` is the identity. -/
+private theorem opaque_i32 (x : I32) : low.ct.opaque I32.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, I32.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
+  congr 1
+  rw [IScalar.eq_equiv_bv_eq, UScalar.hcast_bv_eq, IScalar.hcast_bv_eq]
+  ext i hi
+  simp only [BitVec.getElem_setWidth, BitVec.getLsbD_signExtend]
+  simp [show i < 32 by simpa using hi, BitVec.getLsbD_eq_getElem]
+
 /-- `ct_select_i16` on a bit: the half modulus if it is set, and zero if not,
 as `Decompress_1` takes it. -/
 theorem ct_select_half_spec (b : U8) (hb : b.val ≤ 1) :
@@ -271,7 +288,8 @@ theorem ct_select_half_spec (b : U8) (hb : b.val ≤ 1) :
     rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hb with h | h
     · left; exact UScalar.eq_of_val_eq h
     · right; exact UScalar.eq_of_val_eq h
-  unfold low.generic.ct_copy.ct_select_i16 core.hint.black_box core.num.I32.wrapping_neg
+  unfold low.generic.ct_copy.ct_select_i16 core.num.I32.wrapping_neg
+  simp only [opaque_u16, opaque_i32]
   rcases hb' with rfl | rfl
   · simp [decompVal, lift]
     step as ⟨i3, hv, hbv⟩

@@ -30,5 +30,4 @@ Implementation scope:
 
 ## Related
 
-- [Single-source adapter docs, polish docs.rs metadata, and fix unsafe doctests](/quest/m4/consumer-docs/single-source-adapter-docs-and-fixes.md) - delivers dedicated `rind/src/lib.rs` crate-root rustdoc where these examples are linked
 - [Ship doctested docs/cookbook.md and an isolated zero-legacy-crypto examples/ workspace](/quest/m4/consumer-docs/doctested-cookbook-and-isolated-examples.md) - delivers `docs/cookbook.md` and all runnable adapter examples in a zero-legacy-crypto workspace

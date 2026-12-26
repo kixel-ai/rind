@@ -468,6 +468,20 @@ theorem g_eq {n : ℕ} (x : List U8) (hl : x.length = 64) (M : 𝔹 n) (hx : bv 
 
 /-! ## `EncapKey::new` -/
 
+/-- `EncapKey::hash` is SHA3-256 of the key's bytes. -/
+theorem encap_key_hash_spec (h : RunsSha3) (ps : ParameterSet) {X : Type} (P : Params ps X) (hP : IsSet ps P)
+    (bytes : EkBytes ps) :
+    mid.mlkem.EncapKey.hash P bytes ⦃ a => bv a.val = sha3_256 (bv bytes.val) ⦄ := by
+  unfold mid.mlkem.EncapKey.hash
+  simp only [hP.ek.as_ref]
+  step with sha3ctx_new_spec 136#usize 32#usize (by decide) (by decide) as ⟨c, hc⟩
+  step as ⟨s, hs⟩
+  step with sha3ctx_update_spec h (by decide) c [] hc s as ⟨c1, hc1⟩
+  apply WP.spec_mono (sha3ctx_finish_spec h (by decide) c1 _ hc1)
+  intro a ha
+  rw [ha, List.nil_append, hs]
+  rfl
+
 /-- `EncapKey::new` keeps the key's bytes and decoded form, and hashes the
 bytes with SHA3-256. -/
 theorem encap_key_new_spec (h : RunsSha3) (ps : ParameterSet) {X : Type} (P : Params ps X) (hP : IsSet ps P)
@@ -475,13 +489,8 @@ theorem encap_key_new_spec (h : RunsSha3) (ps : ParameterSet) {X : Type} (P : Pa
     mid.mlkem.EncapKey.new P bytes d ⦃ ek =>
       ek.bytes = bytes ∧ bv ek.h_ek.val = sha3_256 (bv bytes.val) ∧ ek.hashed = true ∧ ek.decoded = some d ⦄ := by
   unfold mid.mlkem.EncapKey.new
-  simp only [hP.ek.as_ref]
-  step with sha3ctx_new_spec 136#usize 32#usize (by decide) (by decide) as ⟨c, hc⟩
-  step as ⟨s, hs⟩
-  step with sha3ctx_update_spec h (by decide) c [] hc s as ⟨c1, hc1⟩
-  step with sha3ctx_finish_spec h (by decide) c1 _ hc1 as ⟨a, ha⟩
-  rw [ha, List.nil_append, hs]
-  rfl
+  step with encap_key_hash_spec h ps P hP bytes as ⟨a, ha⟩
+  exact ha
 
 /-! ## `Coeffs::sample`, untransposed -/
 

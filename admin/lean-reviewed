@@ -77,7 +77,7 @@ Rind.Portable.MlDsa Funs FunsExternal Types
 Rind.Portable.MlKem Funs FunsExternal Types
 Rind.Portable.SlhDsa Funs FunsExternal Kernels Types
 Rind.Portable.Symmetric Funs Types TypesExternal
-Rind.ReuseCache Funs FunsExternal
+Rind.ReuseCache Funs FunsExternal TypesExternal
 Rind.SymCrypt Defs MlKem NatBit Round Sha3 Xof
 Rind.X86_64 AeadDispatch AeadVec AesGcm AesGcmAead AesGcmApi AesGcmClmul AesGcmComposed AesGcmGlue AesGcmVaes AesKey
 Rind.X86_64 AesModesCpu AesModesSpec AesNohwKey

@@ -1,0 +1,50 @@
+module
+import all Rind.X86_64.Abi
+import all Rind.X86_64.AesGcmAvx2Asm
+import all Rind.X86_64.AesGcmAvx2Update
+import all Rind.X86_64.AesGcmAvx512Asm
+import all Rind.X86_64.AesGcmAvx512Update
+import Rind.X86_64.Boundary
+import all Rind.X86_64.GcmInitAvx2
+import all Rind.X86_64.GcmInitAvx512
+import all Rind.X86_64.HashBlocks
+import all Rind.X86_64.KeyPowers
+import Rind.X86_64.SysVProof
+import all Rind.X86_64.VaesApi
+
+theorem rind.x86_64.ghashclmul_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.GhashClmulLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+
+-- GHASH's timing depends on its three pointers and how many blocks it hashes.
+open rind.x86_64.hashBlocks in
+theorem rind.x86_64.hashBlocks.hash_blocks_constant_time : VG.ConstantTime asm.I (fun s => ∃ n, Pre n s) Public
+    (registered_program% "rind::low::x86_64::ghash::hash_blocks") :=
+  fun _ _ _ _ _ _ ⟨n, h₁⟩ ⟨m, h₂⟩ hp => by
+    have same := congrArg BitVec.toNat (h₁.len.symm.trans (hp.2.2.2.trans h₂.len))
+    have small₁ := h₁.small
+    have small₂ := h₂.small
+    simp only [BitVec.toNat_ofNat] at same
+    obtain rfl : n = m := by omega
+    exact (hash_blocks_correct h₁.pos small₁).2.1 _ _ _ _ _ _ h₁ h₂ hp
+
+-- The key's powers' timing depends on the table's pointer alone.
+theorem rind.x86_64.keyPowers.key_powers_constant_time : VG.ConstantTime asm.I Pre Public
+    (registered_program% "rind::low::x86_64::ghash::key_powers") := key_powers_correct.2.1
+
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.ghashclmul using rind.x86_64.ghashclmul_possible
+  timed [rind.x86_64.hashBlocks.hash_blocks_constant_time, rind.x86_64.keyPowers.key_powers_constant_time]
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.ghash
+#check_spec_boundary rind.x86_64.aesgcmavx2asm.enc_update_constant_time
+#check_spec_boundary rind.x86_64.aesgcmavx2asm.dec_update_constant_time
+#check_spec_boundary rind.x86_64.aesgcmavx2asm.update
+#check_spec_boundary rind.x86_64.aesgcmavx512asm.enc_update_constant_time
+#check_spec_boundary rind.x86_64.aesgcmavx512asm.dec_update_constant_time
+#check_spec_boundary rind.x86_64.aesgcmavx512asm.update
+#check_spec_boundary rind.x86_64.gcm_init_avx2.gcm_init_vpclmulqdq_avx2_correct
+#check_spec_boundary rind.x86_64.gcm_init_avx512.gcm_init_vpclmulqdq_avx512_correct
+#check_spec_boundary rind.x86_64.hashBlocks.hash_blocks_correct
+#check_spec_boundary rind.x86_64.keyPowers.key_powers_correct
+#check_spec_boundary rind.x86_64.aes_gcm_seal_avx2
+#check_spec_boundary rind.x86_64.aes_gcm_seal_avx512
+#check_spec_boundary rind.x86_64.aes_gcm_open_separate_tag_avx512

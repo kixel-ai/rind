@@ -141,7 +141,8 @@ set -- --no-fail-fast "$@"
 # Both profiles in .config/nextest.toml select only library tests, the
 # public unit tests in rind-tests, and the adapters' ctgrind modules.
 # rind's unit tests mark its secrets through the `__ctgrind` hooks.
-# `tests/it/wycheproof.rs` stays out; TESTING.md says why, above "Tiers".
+# `tests/it/wycheproof.rs` stays out: memcheck follows paths rather than values,
+# and the marked unit tests already take each secret-handling path.
 if [ "$suite" = all ] || [ "$suite" = unit ]; then
     cargo nextest run -p rind -p rind-tests --lib --test it --features __ctgrind "$@"
 fi

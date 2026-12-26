@@ -2,9 +2,10 @@
 # Run the portable backend's tests under Miri for TARGET, as `just miri`
 # runs it in the dev shell's `miri` shell: x86_64-unknown-linux-gnu, with the
 # backend forced, s390x-unknown-linux-gnu, which is big-endian, or
-# i686-unknown-linux-gnu, which runs 32-bit limbs and pointers. Miri fails a
-# test on undefined behavior, such as an invalid value left for a drop, a
-# misaligned or out-of-bounds pointer, or a data race.
+# i686-unknown-linux-gnu, which runs 32-bit limbs and pointers. On x86_64 it
+# also runs rind-aws-lc-rs's `OnceBox` tests. Miri fails a test on undefined
+# behavior, such as an invalid value left for a drop, a misaligned or
+# out-of-bounds pointer, or a data race.
 set -euo pipefail
 
 target=${1:-}
@@ -151,6 +152,10 @@ args=(-p rind -p rind-tests --locked --target "$target" --lib --test it)
 # tests) compiles cleanly before forcing the portable backend for the test run.
 if [[ "$target" == x86_64-* ]]; then
     env -u RUSTFLAGS cargo miri test --no-run "${args[@]}"
+
+    # OnceBox is the same on every target. cargo-miri reports cfg(miri) to
+    # Cargo, so the adapter's native aws-lc-rs reference stays out of this build.
+    env -u RUSTFLAGS cargo miri nextest run -p rind-aws-lc-rs --lib --locked --target "$target" -E 'test(/^once::/)'
 fi
 
 # `--cfg rind_portable` forces the portable backend on x86_64, and dalek's
