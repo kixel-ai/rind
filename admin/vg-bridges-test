@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 BRIDGES = runpy.run_path(str(ROOT / "admin/vg-bridges"))
-ABI = "Rind.Aarch64.Abi"
+ABI = "Rind.Aarch64.Abi.Foo"
 SOURCES = {
     ABI: "import Lean\npublic import Rind.Aarch64.FooBinding\n",
     "Rind.Aarch64.FooBinding": "public import Rind.Aarch64.Funs\npublic import Rind.Aarch64.FooLayout\n",
@@ -30,11 +30,20 @@ class TestInterfaceImports(unittest.TestCase):
                 path.write_text(f"module\n{imports}\n/-! import Rind.VgAudit -/\n")
             BRIDGES["check_interface_imports"](ABI, BRIDGES["source_imports"](ABI, Path(tmp)))
 
+    def test_program_imports(self):
+        program = "RindIsa.AArch64.Foo"
+        users = {program: {"RindIsa.Proven.AArch64.Foo"}, "RindIsa.Proven.AArch64.Foo": {ABI}}
+        check = BRIDGES["check_program_imports"]
+        check(users)
+        for other in ("Rind.Aarch64.Abi.Bar", "Rind.X86_64.Bar"):
+            with self.subTest(other=other), self.assertRaisesRegex(SystemExit, "reaches"):
+                check({**users, ABI: {other}})
+
     def test_layouts_pass(self):
         self.check()
 
     def test_forbidden_imports(self):
-        for module in ("Abi", "FooBinding", "FooLayout", "FunsExternal", "Mem"):
+        for module in ("Foo", "FooBinding", "FooLayout", "FunsExternal", "Mem"):
             for proof in ("Rind.Aarch64.Asm", "Rind.VgAudit", "VerifiedGarbage.Proof.Framework.Mem"):
                 with self.subTest(module=module, proof=proof), self.assertRaisesRegex(SystemExit, f"proof import via {ABI}: {proof}"):
                     self.check(**{module: f"import {proof}\n"})

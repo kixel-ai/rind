@@ -2,16 +2,20 @@
 """Read the Rust calls and emit the register bindings for Lean's wrapper generator."""
 
 import argparse
+from functools import cache
 import json
 from pathlib import Path
 import re
 import runpy
 import sys
 import textwrap
+import tempfile
+from types import SimpleNamespace
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lean_axioms import load_allowed
+import lean_registry
 from lean_source import strip
 
 
@@ -508,48 +512,37 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
 class Linkage:
     """One closed constructor per Rust call, shared with the theorem driver."""
 
-    def __init__(self, arch):
-        self.arch = arch
+    def __init__(self, arch, family):
+        self.arch, self.family = arch, family
         self.layouts = []
-        self.families = {}
-        # Families whose calls may run on another machine or as a graph.
-        self.general = set()
-        # Which of `Call.RUNS` each described family uses.
-        self.runs = {}
+        self.entries = []
+        self.run = None
         self.modules = set()
+        isa = "AArch64" if arch == "Aarch64" else arch
+        if (ROOT / f"proofs/verified-garbage/RindIsa/Proven/{isa}/{family}.lean").is_file():
+            self.modules.add(f"RindIsa.Proven.{isa}.{family}")
 
-    def describe(self, name, family, module, call, premises=()):
+    def describe(self, name, module, call, premises=()):
         """Link one Rust call through its target's `CallDesc`."""
+        family = self.family
         rule = "SysV" if self.arch == "X86_64" else "Aapcs64"
         self.modules.update([f"Rind.{self.arch}.{rule}", "Rind.CallLayout", "Rind.AssemblyAxiom", module])
         if call.plain:
             self.modules.add("Rind.Aarch64.PlainWords")
-        expect(family, self.runs.setdefault(family, call.run), call.run)
+        expect(family, self.run or call.run, call.run)
+        self.run = call.run
         self.layouts.append(call.definition(name + "Call"))
         names = " ".join(call.params)
         used = " ".join([names, *call.facts])
-        self.families.setdefault(family, []).append(call.fill(
+        self.entries.append(call.fill(
             [f"  | {name} ({names})", *call.facts.values(), *premises, ":", f"{family}Linked ({name}Call {used})"], "      "))
 
     def add(self, name, args, path, call, output, binding, *, bounds=""):
-        # The binding namespace fixes the import and the closed relation used by the
-        # constructor and by its wrapper proof.
-        module, family = {
-            "chacha20poly1305binding": ("ChaCha20Poly1305", "ChaCha20Poly1305"),
-            "onePass": ("OnePass", "ChaCha20Poly1305"),
-            "chacha20ssse3": ("ChaCha20Ssse3", "ChaCha20"),
-            "affine": ("Affine", "Affine"),
-            "montBinding": ("RsaMont", "RsaMont"),
-            "rsazBinding": ("Rsaz", "RsaMont"),
-            "powerBinding": ("Power5", "RsaMont"),
-        }[binding.split()[0].rsplit(".", 2)[-2]]
-        self.modules.add(f"Rind.{self.arch}.{module}Binding")
+        family = self.family
         self.layouts.append(f'''def {name}Call := assembly_call% "{path}"
   {call} {output}
   ({binding})''')
-        self.general.add(family)
-        entries = self.families.setdefault(family, [])
-        entries.append(f"  | {name} ({args}){bounds} :\n      {family}Linked ({name}Call {args})")
+        self.entries.append(f"  | {name} ({args}){bounds} :\n      {family}Linked ({name}Call {args})")
         return family.lower()
 
     def check_rules(self):
@@ -558,15 +551,16 @@ class Linkage:
         # other direction: no described family can precede its own rule.
         proofs = ROOT / "proofs"
         allowed = load_allowed(proofs / "allowed-axioms.jsonl")
-        abi = strip((proofs / "Rind" / self.arch / "Abi.lean").read_text())
+        path = proofs / "Rind" / self.arch / "Abi" / f"{self.family}.lean"
+        abi = strip(path.read_text()) if path.exists() else ""
         rule = "sysv_x86_64_call" if self.arch == "X86_64" else "aapcs64_call"
-        for family in self.runs:
-            name = ("rind", self.arch.lower(), rule, family.lower())
-            relation = family + "Linked"
-            pattern = (rf"^axiom\s+{rule}\.{re.escape(family.lower())}\s+" r"(?:\{[^{}]*\}\s*)+:\s+"
-                       rf"{re.escape(relation)}\s+c\s+→\s+abi\.Sound\s+c\s*$")
-            if name not in allowed or not re.search(pattern, abi, re.M):
-                raise ValueError(f"{relation} needs an allowed ABI rule {'.'.join(name)} over that relation")
+        family = self.family
+        name = ("rind", self.arch.lower(), rule, family.lower())
+        relation = family + "Linked"
+        pattern = (rf"^axiom\s+{rule}\.{re.escape(family.lower())}\s+" r"(?:\{[^{}]*\}\s*)+:\s+"
+                   rf"{re.escape(relation)}\s+c\s+→\s+abi\.Sound\s+c\s*$")
+        if name not in allowed or not re.search(pattern, abi, re.M):
+            raise ValueError(f"{relation} needs an allowed ABI rule {'.'.join(name)} over that relation")
 
     def write(self, folder):
         self.check_rules()
@@ -574,16 +568,16 @@ class Linkage:
         lines = ["module", "-- Generated by admin/assembly-wrapper-bindings from Rust operands."]
         lines.extend(f"public import {m}" for m in sorted(self.modules))
         lines.extend(["@[expose] public section", "", "open Aeneas Aeneas.Std VG", f"namespace rind.{ns}",
-                      "open abi sysv" if self.arch == "X86_64" else "open abi aapcs64", "",
+                      "open abi" if self.run is None else "open abi sysv" if self.arch == "X86_64" else "open abi aapcs64", "",
                       "\n\n".join(self.layouts)])
-        for family, entries in self.families.items():
-            call = Call.RUNS[self.runs.get(family, "call")][1]
-            index = ["{isa : ISA} → {α Code : Type} →", "    {run : Code → isa.State → List Leak → isa.State → Prop} →",
-                     "    abi.Invocation isa α Code run → Prop where"] if family in self.general else [
-                         f"{{α : Type}} → {call} α → Prop where"]
-            lines.extend(["", f"inductive {family}Linked : {index[0]}", *index[1:], *entries])
+        family, entries = self.family, self.entries
+        call = Call.RUNS[self.run or "call"][1]
+        index = ["{isa : ISA} → {α Code : Type} →", "    {run : Code → isa.State → List Leak → isa.State → Prop} →",
+                 "    abi.Invocation isa α Code run → Prop where"] if self.run is None else [
+                     f"{{α : Type}} → {call} α → Prop where"]
+        lines.extend(["", f"inductive {family}Linked : {index[0]}", *index[1:], *entries])
         lines.extend(["", f"end rind.{ns}", ""])
-        (folder / self.arch / "AssemblyLinked.lean").write_text("\n".join(lines))
+        (folder / self.arch / f"{family}Linked.lean").write_text("\n".join(lines))
 
 
 def check_data(module):
@@ -699,7 +693,7 @@ def declaration(folder, arch, stem, module, label, rust_path, source, call, outp
   := fun {params} => by
     refine {rule}.{family} ({constructor}) _ ?_
     {body.replace('RUN', source + '.1')}"""
-    return f'''#assembly_axiom {output}
+    return module, f'''#assembly_axiom {output}
   "{module}" "{label}" "{rust_path}"
   {source} {call} {output_arg}
   ({binding}){proof}
@@ -900,172 +894,53 @@ def aes():
     return calls
 
 
+@cache
+def descriptors(arch):
+    return {path.stem: runpy.run_path(str(path))
+            for path in sorted((ROOT / "admin/wrapper-abi/families" / arch).glob("*.py"))
+            if not path.stem.startswith("Vg")}
+
+
 def inline_blocks(hol, arch):
     """Describe a target's inline blocks by family, but for ML-DSA's, which `pointwise` reads."""
     calls = {}
-    for family, module, name, path, stack in [
-        *(("MixAdd", "FunsExternal", f"p{bits}", f"p{bits}_montjmixadd::p{bits}_montjmixadd", stack)
-          # The block's temporaries, below P-384's four saved pairs of registers.
-          for bits, stack in ((256, 192), (384, 64 + 288))),
-        ("Compare", "FunsExternal", "compare16", "cpu::ct_compare_16", 0),
-    ] if arch == "aarch64" else [
-        *(("MixAdd", "FunsExternal", f"p{bits}{alt}", f"p{bits}_montjmixadd{alt}::p{bits}_montjmixadd{alt}", stack)
-          # Six saved registers, then the block's temporaries.
-          for bits, stack in ((256, 48 + 192), (384, 48 + 304)) for alt in ("", "_alt")),
-        # The AVX2 rounds align RSP to 32 bytes, then reserve 800.
-        ("Keccak", "SlhDsa.AssemblyExternal", "keccakPermute", "sha3_keccak4x_avx2::permute", 32 + 800),
-        *(("Keccak", "KeccakLanesExternal", name, f"sha3_keccak_lanes::{name}", 0)
-          for name in ("permute4", "permute8", "absorb8", "digests4", "digests8", "interleave", "deinterleave")),
-        # The rounds align RSP to 32 bytes, then reserve 2304.
-        ("Sha256x8", "SlhDsa.AssemblyExternal", "sha256x8", "sha256x8::compress", 32 + 2304),
-        ("Compare", "FunsExternal", "compare16", "cpu::ct_compare_16", 0),
-        ("GhashClmul", "AesOps.AssemblyExternal", "hashBlocks", "ghash::hash_blocks", 0),
-        ("GhashClmul", "AesOps.AssemblyExternal", "keyPowers", "ghash::key_powers", 0),
-    ]:
-        try:
-            block = hol["Wrapper"](arch, f"rind::low::{arch}::{path}", inline=arch == "x86_64" and not stack)
-        except hol["Untranslatable"] as e:
-            raise ValueError(str(e)) from e
-        call = inline_call(block, stack)
-        call.plain = arch == "aarch64"
-        calls[name] = family, f"Rind.{arch.capitalize()}.{module}", call
+    for family, spec in descriptors(arch.capitalize()).items():
+        for module, name, path, stack in spec.get("inline", []):
+            try:
+                block = hol["Wrapper"](arch, f"rind::low::{arch}::{path}", inline=arch == "x86_64" and not stack)
+            except hol["Untranslatable"] as e:
+                raise ValueError(str(e)) from e
+            call = inline_call(block, stack)
+            call.plain = arch == "aarch64"
+            if name in calls:
+                raise ValueError(f"{arch}: duplicate inline binding {name}")
+            calls[name] = family, f"Rind.{arch.capitalize()}.{module}", call
     return calls
 
 
-def emit(folder, arm_calls, sha2_calls, rsa_calls, powers, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls):
-    arm, sysv = Linkage("Aarch64"), Linkage("X86_64")
-    imports, drivers = [], []
-    arm_module = "Rind.Aarch64.AssemblyProof"
-    chacha_ns = "rind.aarch64.chacha20poly1305binding"
-    for direction, symbol, regs, counter_at, nonce_at in chacha_arm_calls:
-        result = ("rw [← hout, ← htag, post.ct, hk, hn, had, hm]" if direction == "seal" else
-                  "constructor\n    · rw [← hout, post.out, hk, hn, hm]\n    · rw [← htag, post.tag, hk, hn, had, hm]")
-        proof = f"""rintro s ⟨x1, ctr, sp, rd, wr, frame, buf, consts, an, n, hk, hn, had, hm⟩
-    obtain ⟨t, u, run, post⟩ := RUN s
-      ⟨⟨x1, ctr, sp, rd, wr, frame, buf, consts⟩, n.symm ▸ hl, an.symm ▸ ha⟩
-    refine ⟨t, u, run, ⟨post.mem, post.abi, post.x29⟩, ?_⟩
-    rintro r ⟨hlen, hout, htag⟩
-    refine ⟨hlen, ?_⟩
-    {result}"""
-        stem = "ChaCha20Poly1305" + direction.capitalize()
-        drivers.append(declaration(
-            folder, "Aarch64", stem, arm_module, f"rind.aarch64.{symbol}_spec_generated",
-            f"rind::low::aarch64::chacha20poly1305::{symbol}",
-            f"rind.aarch64.chacha20poly1305asm.{direction}_sail", f"{chacha_ns}.{direction}Call", "inout",
-            f"{chacha_ns}.binding " + " ".join("." + reg for reg in regs) + f" {counter_at} {nonce_at}",
-            link=(arm, "chacha" + direction.capitalize(), "key nonce aad inout", "hl ha", "hl ha", proof),
-            bounds=" (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63)",
-        ))
-    imports.append(f"import {arm_module}")
-    for rows, call in point_calls["aarch64"].items():
-        arm.describe(f"l{rows}", "MlDsa", "Rind.Aarch64.MlDsa.AssemblyExternal", call)
-    arm.describe("pointSelect", "PointSelect", "Rind.Aarch64.FunsExternal", point_select_call, ["(size : table.length = 288)"])
-    for name, call in aes_calls.items():
-        arm.describe(name, "Aes", "Rind.Aarch64.Aes.AssemblyExternal", call)
-    for name, (family, module, call) in inline_calls["aarch64"].items():
-        arm.describe(name, family, module, call)
-    for family, (calls, premises) in arm_calls.items():
-        for name, call in calls.items():
-            arm.describe(name, family, "Rind.Aarch64.FunsExternal", call, premises.get(name, ()))
-    # The objects whose words checks of their own compare.
-    arm.modules.update(["Rind.Aarch64.Sha1Layout", "Rind.Aarch64.BnMontSailLayout"])
-    (folder / "generate-aarch64-axioms.lean").write_text(
-        "\n".join(imports) + "\n\n" + "\n".join(drivers))
-    rsa_ns = "rind.x86_64.montBinding"
-    sha2_module = "Rind.X86_64.Sha2Binding"
-    sha2_ns = "rind.x86_64.sha2Binding"
-    x86_drivers = []
-    sysv_module = "Rind.X86_64.AssemblyProof"
-    for rows, call in point_calls["x86_64"].items():
-        sysv.describe(f"l{rows}", "MlDsa", "Rind.X86_64.MlDsa.AssemblyExternal", call)
-    # Its callers pass at least one block.
-    premises = {"hashBlocks": ["(pos : 0 < blocks.length)"]}
-    for name, (family, module, call) in inline_calls["x86_64"].items():
-        sysv.describe(name, family, module, call, premises.get(name, ()))
-    sysv.describe("copyRow", "CopyRow", "Rind.X86_64.FunsExternal", copy_row_call, [
-        "(avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token))", "(size : table.length = height.val * z.length)"])
-    sysv.describe("sha1Nohw", "Sha1", "Rind.X86_64.FunsExternal", sha1_call, ["(hsome : 64 ≤ blocks.length)"])
-    for bits, path, (_, symbol, args) in sha2_calls:
-        origins = dict(zip(args, SYSV64))
-        block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
-        roles = " ".join("." + origins[arg] for arg in ("state", "blocks.as_ptr()", block_count))
-        stride = int(block_count.split("/")[1])
-        stem = f"Sha{bits}" + symbol.rsplit("_", 1)[1].capitalize()
-        x86_drivers.append(declaration(
-            folder, "X86_64", stem, sha2_module, f"rind.x86_64.{symbol}_spec_generated",
-            f"rind::low::x86_64::sha{bits}::{symbol}", f"rind.x86_64.sha2asm.{symbol}_correct",
-            f"{sha2_ns}.{path}Call", "state", f"{sha2_ns}.{path}Binding {roles} {stride}",
-        ))
-    for symbol, args, parameters in rsa_calls:
-        name = "nohw" if symbol == "bn_mul_mont_nohw" else symbol.removeprefix("bn_").removesuffix("_mont")
-        origins = {arg: reg for reg, arg in zip(SYSV64, args, strict=True)}
-        shared = [(reg, arg.removesuffix(".as_ptr()")) for arg, reg in origins.items() if arg.endswith(".as_ptr()")]
-        params = " ".join(parameters)
-        slices = ", ".join(f"(.{reg}, {var})" for reg, var in shared)
-        [output] = [arg for arg in args if arg.endswith(".as_mut_ptr()")]
-        roles = ", ".join("." + origins[arg] for arg in (output, "m.as_ptr()", "&n0", "m.len()"))
-        operand_map = f"fun {params} => ⟨{roles}, [{slices}]⟩"
-        source_ns = name + "mont" if name.startswith("sqr") else name
-        if name == "nohw":
-            source_ns = "montNohw"
-        operands = "z x m n0" if name.startswith("sqr") else "z x y m n0"
-        if name in ("mulx4x", "sqrx8x"):
-            operands += " t"
-        linux = "linux " if name == "mulx4x" else ""
-        bits = 32 if name in ("mul4x", "nohw") else 29
-        bounds = " (_ : LinuxBuild)" if linux else ""
-        bounds += "\n      (hz : z.length = m.length) (hx : x.length = m.length)"
-        if not name.startswith("sqr"):
-            bounds += " (hy : y.length = m.length)"
-        bounds += f"\n      (hk : {2 if name == 'nohw' else 8} ≤ m.length) (hw : m.length < 2 ^ {bits})"
-        lengths = "hz hx" if name.startswith("sqr") else "hz hx hy"
-        width = "hk hw" if name == "nohw" else "hk hd hw"
-        x86_drivers.append(declaration(
-            folder, "X86_64", name[0].upper() + name[1:], sysv_module,
-            f"rind.x86_64.{name}_spec_generated", f"rind::low::x86_64::mont::{symbol}",
-            f"rind.x86_64.{source_ns}.{symbol}_correct",
-            f"{rsa_ns}.{name}Call", output.removesuffix(".as_mut_ptr()"), f"{rsa_ns}.{name}Binding ({operand_map})",
-            link=(sysv, name, operands, f"{linux}{lengths} {width} hn lt", f"{linux}{lengths} hk hw", mont_proof(name)),
-            bounds=bounds,
-        ))
-    for name, symbol, roles in powers:
-        ns = "rind.x86_64.powerBinding"
-        baseline = name == "power5"
-        args = "z table m n0 i" if baseline else "z table m n0 i token"
-        bits = 27 if baseline else 29
-        bounds = ("\n      (hz : z.length = m.length) (ht : table.length = m.length)"
-                  f"\n      (hk : 8 ≤ m.length) (hd : m.length % 8 = 0) (hw : m.length < 2 ^ {bits})")
-        x86_drivers.append(declaration(
-            folder, "X86_64", name.capitalize(), sysv_module, f"rind.x86_64.{name}_spec_generated",
-            f"rind::low::x86_64::mont_exp::{symbol}", f"rind.x86_64.{name}.{symbol}_correct",
-            f"{ns}.{name}Call", "z", f"{ns}.{name}Binding {roles}",
-            link=(sysv, name, args, "hz ht hk hd hw hn hp", "hz ht hk hd hw", power_proof(baseline)),
-            bounds=bounds,
-        ))
-    rsaz_calls(sysv)
-    ns = "rind.x86_64.affine"
-    for variant, symbol, regs in affine_calls:
-        binding = "bindingX" if variant == "affinex" else "binding"
-        args = "a b t" if variant == "affinex" else "a b"
-        x86_drivers.append(declaration(
-            folder, "X86_64", variant.capitalize(), sysv_module,
-            f"rind.x86_64.{variant}_spec_generated", f"rind::low::x86_64::ecp_nistz256::{symbol}",
-            f"{ns}.{variant}_correct", f"{ns}.{variant}Call", "p1", f"{ns}.{binding} {regs}",
-            link=(sysv, variant, args, "", "", AFFINE_PROOF),
-        ))
-    symbol, path, roles = chacha_call
-    ns = "rind.x86_64.chacha20ssse3"
-    cipher = declaration(
-        folder, "X86_64", "ChaCha20Ssse3", sysv_module, f"rind.x86_64.{symbol}_generated",
-        path, f"{ns}.{symbol}_correct", f"{ns}.wrapperCall", "buffer", f"{ns}.binding {roles}",
-        link=(sysv, "ssse3", "t k c b", "obj pos bound", "obj pos", SSSE3_PROOF),
-        bounds=" (obj : b.length < 2 ^ 63) (pos : 0 < b.length)",
-    )
-    emit_one_pass(folder, sysv, one_pass_calls)
-    arm.write(folder)
-    sysv.write(folder)
-    (folder / "generate-x86_64-axioms.lean").write_text(
-        f"import {sysv_module}\nimport {sha2_module}\n\n" + "\n".join([*x86_drivers, cipher]))
+def emit(folder, hol):
+    api = SimpleNamespace(**globals())
+    api.hol = hol
+    for arch in ("Aarch64", "X86_64"):
+        (folder / arch).mkdir(parents=True, exist_ok=True)
+        drivers = []
+        inline = inline_blocks(hol, arch.lower())
+        for family, spec in descriptors(arch).items():
+            if not ("bind" in spec or spec.get("inline")):
+                raise ValueError(f"{arch}.{family}: expected bind or inline")
+            table = Linkage(arch, family)
+            if "bind" in spec:
+                spec["bind"](api, table, folder, drivers)
+            for name, (owner, module, call) in inline.items():
+                if owner == family:
+                    table.describe(name, module, call, spec.get("premises", {}).get(name, ()))
+            if table.entries:
+                table.write(folder)
+        imports = sorted({module for module, _ in drivers})
+        (folder / f"generate-{arch.lower()}-axioms.lean").write_text(
+            "".join(f"import {module}\n" for module in imports) + "\n" + "\n".join(driver for _, driver in drivers))
+
+    lean_registry.check(bindings=folder.glob("generate-*-axioms.lean"))
 
 
 def main():
@@ -1073,21 +948,11 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
-        powers = power_calls((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())
-        affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
-        arm_calls = {"Sha256": sha256(), "Sha1": sha1_arm(), "RsaMont": rsa_arm(), "Argon2": argon2_arm()}
-        sha2_calls, rsa_calls = sha2(), rsa()
-        point_calls = {arch: pointwise(hol, arch) for arch in ("aarch64", "x86_64")}
-        copy_row_call = copy_row((ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
-        sha1_call = sha1((ROOT / "rind/src/low/x86_64/sha1.rs").read_text())
-        point_select_call = point_select((ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text())
-        aes_calls = aes()
-        chacha_call = chacha(hol)
-        chacha_arm_calls = chacha_arm()
-        one_pass_calls = one_pass((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text())
-        inline_calls = {arch: inline_blocks(hol, arch) for arch in ("aarch64", "x86_64")}
         if options.emit is not None:
-            emit(options.emit, arm_calls, sha2_calls, rsa_calls, powers, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls)
+            emit(options.emit, hol)
+        else:
+            with tempfile.TemporaryDirectory() as tmp:
+                emit(Path(tmp), hol)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

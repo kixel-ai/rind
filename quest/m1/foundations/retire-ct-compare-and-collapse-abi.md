@@ -2,7 +2,7 @@
 
 ## Goal
 
-Collapse the 42 per-family ABI axioms (`22 aapcs64_call.*` in `proofs/Rind/Aarch64/Abi.lean` + `20 sysv_x86_64_call.*` in `proofs/Rind/X86_64/Abi.lean`) into **one** audited Sail axiom on AArch64 (`aapcs64_call`) and **one** audited Kraken axiom on x86_64 (`sysv_x86_64_call`, plus one quarantined ungrounded x86_64 axiom for AVX-512/VAES/IFMA families until grounded), shrinking the maintainer's ABI axiom signing surface from 42 axioms to 2–3.
+Collapse the 42 per-family ABI axioms (`22 aapcs64_call.*` in `proofs/Rind/Aarch64/Abi/<Family>.lean` + `20 sysv_x86_64_call.*` in `proofs/Rind/X86_64/Abi/<Family>.lean`) into **one** audited Sail axiom on AArch64 (`aapcs64_call`) and **one** audited Kraken axiom on x86_64 (`sysv_x86_64_call`, plus one quarantined ungrounded x86_64 axiom for AVX-512/VAES/IFMA families until grounded), shrinking the maintainer's ABI axiom signing surface from 42 axioms to 2–3.
 
 Non-goals: changing 16-byte `ct_compare_16` assembly, weakening `#check_spec_boundary` satisfiability checks, or merging ungrounded `RindIsa`/VG x86_64 routines into the audited Kraken axiom.
 
@@ -14,7 +14,7 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit):
 `ct_compare_bytes` is already plain Rust on every target but armv7, with no axiom of its own ([PR #2830](https://github.com/kixel-ai/rind/pull/2830)). What remains:
 
 **Slice 1 — Collapse AArch64 `aapcs64_call.*` (22 axioms → 1 audited Sail axiom):**
-- Once [PR #2779](https://github.com/kixel-ai/rind/pull/2779) (Sail's own Lean output) and [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md)'s AArch64 slice move every AArch64 family onto `Aapcs64` `CallDesc` over audited Sail + release words, merge the 22 per-family `aapcs64_call.*` axioms in `proofs/Rind/Aarch64/Abi.lean` into one single `aapcs64_call` axiom (keeping `#check_spec_boundary` satisfiability witnesses from `Aapcs64Proof.lean` and keeping `admin/lean_dependencies.py` checking each call's concrete release words / Sail foundation).
+- Once [PR #2779](https://github.com/kixel-ai/rind/pull/2779) (Sail's own Lean output) and [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md)'s AArch64 slice move every AArch64 family onto `Aapcs64` `CallDesc` over audited Sail + release words, merge the 22 per-family `aapcs64_call.*` axioms in `proofs/Rind/Aarch64/Abi/<Family>.lean` into one single `aapcs64_call` axiom (keeping `#check_spec_boundary` satisfiability witnesses from `Aapcs64Proof.lean` and keeping `admin/lean_dependencies.py` checking each call's concrete release words / Sail foundation).
 - Delete the retired per-family names from `proofs/allowed-axioms.jsonl` and refresh `admin/ledger` and `admin/foundation-sources.toml`.
 
 **Slice 2 — Collapse x86_64 `sysv_x86_64_call.*` (20 axioms → 1 audited Kraken + 1 quarantined ungrounded):**

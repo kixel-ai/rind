@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.VgHmac
 public import Rind.X86_64.Generated.VgHmac
 public import Rind.X86_64.Hmac
 public import Rind.X86_64.Sha512

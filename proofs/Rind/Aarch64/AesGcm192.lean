@@ -1,7 +1,7 @@
 module
 public import Rind.Aarch64.AesGcm8x192Sail
 public import Rind.Aarch64.S2nAesGcm
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.AesGcm
 @[expose] public section
 open Aeneas Aeneas.Std Result
 

@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.VpaesBinding
+public import Rind.Aarch64.AesBlockLayout
 public import Rind.Aarch64.GhashPmullLayout
 @[expose] public section
 

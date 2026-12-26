@@ -211,8 +211,8 @@ restated as a work list:
    the fork's theorem, with the preconditions rind's call sites meet; for each hand model, that it is what the Rust it quotes does; for
    each transliterated spec, that it is the standard; and for
    each family under `aapcs64_call` and `sysv_x86_64_call`, that each entry in
-   `Generated/AssemblyLinked.lean`, `Generated/VgLinked.lean` and
-   each architecture’s `Abi.lean` names the right
+   `Generated/<Family>Linked.lean`, `Generated/Vg<Family>Linked.lean` and
+   each architecture’s `Abi/<Family>.lean` names the right
    wrapper, code, input layout, permitted changes and output locations.
    `CallDesc` entries take their meaning from `Rind/CallDesc.lean`,
    `Rind/Aarch64/Aapcs64.lean` and `Rind/X86_64/SysV.lean`: check that these
@@ -225,7 +225,7 @@ restated as a work list:
    the quoted adapters' arguments with the assembly entry states in
    `VpaesBinding`, including the units of each length, and do the same for
    PMULL GHASH in `GhashPmullBinding` and short AES-GCM in `AesGcmShortBinding`.
-   Compare the four generated `AssemblyLinked` calls and
+   Compare the four generated `ChaCha20Poly1305Linked` calls and
    `Rind/X86_64/OnePassBinding.lean` with the SysV wrapper. Check its entry,
    frame and output, including the aliasing pointers, zero counter,
    static, available stack and tag in rdx:rax. Check `avx2_update_spec` and

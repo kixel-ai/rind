@@ -1,0 +1,8 @@
+imports = [
+    "Rind.Aarch64.FunsExternal",
+    "Rind.Aarch64.Generated.VgCurvePrograms",
+]
+
+
+def build(v, rows, arch):
+    return v.curves(rows, arch, 256), None, v.curve_linkage(rows, 256), v.curve_constructors(256)

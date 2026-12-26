@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.GhashPmull
-public import Rind.Aarch64.VpaesFfi
+public import Rind.Aarch64.GhashNeonFfi
 public import Rind.AesModesBytes
 public import Rind.Iter
 @[expose] public section

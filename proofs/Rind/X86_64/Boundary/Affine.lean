@@ -1,5 +1,5 @@
 module
-import all Rind.X86_64.Abi
+import all Rind.X86_64.Abi.Affine
 import all Rind.X86_64.AffineProof
 import all Rind.X86_64.AffineTrace
 import Rind.X86_64.Boundary

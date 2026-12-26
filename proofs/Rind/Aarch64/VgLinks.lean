@@ -1,5 +1,11 @@
 module
-public import Rind.Aarch64.Generated.VgLinked
+public import Rind.Aarch64.Generated.VgChaCha20Linked
+public import Rind.Aarch64.Generated.VgChaCha20Poly1305Linked
+public import Rind.Aarch64.Generated.VgP256Linked
+public import Rind.Aarch64.Generated.VgP384Linked
+public import Rind.Aarch64.Generated.VgPbkdf2Linked
+public import Rind.Aarch64.Generated.VgRsaLinked
+public import Rind.Aarch64.Generated.VgSha512Linked
 public import Rind.Aarch64.VgCallWitness
 import VerifiedGarbage.Proof.Framework.KernelRfl
 -- The kernel evaluates these definitions, whose bodies are private.

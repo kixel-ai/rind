@@ -2,7 +2,7 @@ module
 public import Rind.X86_64.Kraken.Oblivious
 public import Rind.X86_64.Kraken.Routines
 public import Rind.X86_64.Kraken.Sample
-public import RindIsa.Proven
+public import RindIsa.Proven.X86_64
 public meta import Rind.CallBoundary
 
 @[expose] public section

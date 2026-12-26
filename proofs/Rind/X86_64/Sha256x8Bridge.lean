@@ -1,6 +1,6 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.Sha256x8
 public import Rind.X86_64.Sha256x8Proof
 public import Rind.X86_64.SysVProof
 @[expose] public section

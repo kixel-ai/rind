@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.RsaMont
 public import Rind.X86_64.RsazSqrProof
 public import Rind.X86_64.RsazMulProof
 public import Rind.X86_64.RsazNorm2RedProof

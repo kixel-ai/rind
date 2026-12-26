@@ -1,4 +1,9 @@
 module
+import Rind.X86_64.Abi.Keccak
+import Rind.X86_64.Abi.MixAdd
+import Rind.X86_64.Abi.Sha1
+import Rind.X86_64.Abi.Compare
+import Rind.CallBoundary
 import Rind.HypothesisWitness
 public import Rind.X86_64.ChaCha20Poly1305Audit
 public import Rind.X86_64.ChaCha20Audit
@@ -170,6 +175,17 @@ public import Rind.X86_64.MlDsaLoad
 public import Rind.X86_64.MlDsaPkcs8
 public import Rind.X86_64.MlDsaSpki
 public import Rind.X86_64.SlhDsaSign
+
+run_meta rind.boundary.checkExemptions rind.boundary.exemptions `rind.x86_64.sysv_x86_64_call
+
+-- An axiom pin alone cannot detect extra constructors hidden in its type.
+-- Check a binding from each of the three former tables.
+open rind.x86_64 in
+run_cmd do
+  let deps ← Lean.Elab.Command.liftCoreM <| rind.checkSpecBoundary ``sysv_x86_64_call.mldsa {}
+  for other in [``compare16Call, ``chacha20_init_call, ``ssse3.invocation] do
+    if deps.contains other then throwError "ML-DSA depends on unrelated binding {other}"
+
 @[expose] public section
 set_option rind.requireWitness true
 open rind.x86_64

@@ -1,7 +1,7 @@
 module
 public import Rind.Aarch64.Asm
 public import Rind.Aarch64.Sha256HwAsm
-public import Rind.Aarch64.VpaesStack
+public import Rind.Aarch64.StackPair
 public import RindIsa.AArch64.Sha256x4
 @[expose] public section
 

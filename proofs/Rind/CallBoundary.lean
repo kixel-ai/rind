@@ -115,6 +115,13 @@ def checkTimed (family : InductiveVal) (theorems : List Name) : MetaM Unit := wi
   for thm in theorems do
     unless used.contains thm do throwError "{.ofConstName thm} times no call of {.ofConstName family.name}"
 
+/-- Run once in each architecture's axiom audit, where all its rules are visible.
+A single family's boundary imports only the rules it checks. -/
+def checkExemptions (exempt : List Exemption) (rulePrefix : Name) : MetaM Unit := do
+  for e in exempt do
+    if e.rule.getPrefix == rulePrefix && !(← getEnv).contains e.rule then
+      throwError "{e.rule} is gone, so remove its exemption"
+
 /-- Refuse a calling rule unless `witness` shows every call it covers possible,
 or `exempt` lists it. What the witness must prove is the rule itself with
 `Possible` in place of `Sound`. -/
@@ -137,9 +144,6 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
     unless call.isFVar && linked.getAppArgs.back? == some call do
       throwError "{root} takes {linked}, which does not bind the call {call}"
     checkTimed family timed
-    for e in exempt do
-      if e.rule.getPrefix == root.getPrefix && !(← getEnv).contains e.rule then
-        throwError "{e.rule} is gone, so remove its exemption"
     let exemption := exempt.find? (·.rule == root)
     let some witness := witness
       | let some e := exemption

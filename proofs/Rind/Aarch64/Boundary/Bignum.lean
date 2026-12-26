@@ -1,6 +1,5 @@
 module
 import Rind.Aarch64.Aapcs64Proof
-import all Rind.Aarch64.Abi
 import all Rind.Aarch64.BignumCmpLtCt
 import all Rind.Aarch64.BignumEqCt
 import all Rind.Aarch64.BignumModAddCt

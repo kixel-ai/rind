@@ -53,6 +53,7 @@
 import ast, bisect, collections, functools, json, os, pathlib, re, runpy, shutil, subprocess, sys, tomllib
 
 import foundation_sources
+import lean_registry
 from lean_axioms import load_allowed
 from lean_dependencies import audited_axioms, edited
 from lean_foundations import (
@@ -457,7 +458,7 @@ def tcb_inventory(allow):
     return lines
 
 
-ABI = {"Aarch64/Abi.lean": "aapcs64_call", "X86_64/Abi.lean": "sysv_x86_64_call"}
+ABI = {"Aarch64": "aapcs64_call", "X86_64": "sysv_x86_64_call"}
 
 
 # The iterator contract RustAx.alloc is proved. Only these two contracts
@@ -538,8 +539,7 @@ def render():
     # The replay allowlist pins each family separately. Require the same rule
     # in its architecture's source and in the Lean spec-boundary checks.
     allowed = load_allowed(ROOT / "proofs/allowed-axioms.jsonl") if ABI else set()
-    for file, rule in ABI.items():
-        arch = file.split("/")[0]
+    for arch, rule in ABI.items():
         prefix = ("rind", arch.lower(), rule)
         families = sorted(n[3] for n in allowed if len(n) == 4 and n[:3] == prefix)
         if not families:
@@ -552,11 +552,14 @@ def render():
         listed = []
         for family in families:
             name = f"{rule}.{family}"
-            if not named(file, name):
-                sys.exit(f"error: the ledger expects `{file}:{name}`")
+            matches = [f for f, n in axioms if n == name and f.startswith(f"{arch}/Abi/")
+                       and pathlib.Path(f).stem.lower() == family]
+            if len(matches) != 1 or not named(matches[0], name):
+                sys.exit(f"error: the ledger expects one {arch}/Abi/<family>.lean declaring {name}")
+            file = matches[0]
             if f"rind.{arch.lower()}.{name}" not in checks:
                 sys.exit(f"error: missing #check_spec_boundary for {arch}.{name}")
-            listed.append((file, f"`{arch}/Abi::{name}`"))
+            listed.append((file, f"`{file.removesuffix('.lean')}::{name}`"))
         row("unaudited", "Rust calls to Lean-verified assembly", listed,
                     "Audit each closed family separately on this architecture, including entry layouts, "
                     "permitted changes and readback"
@@ -564,8 +567,8 @@ def render():
                     "for every described call"
                     + (", and `Aarch64/VgCallLayout` for the `vg*` families" if arch == "Aarch64" else "") +
                     ". Review the manual extern mappings in `Abi` against Rust. "
-                    "`admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands "
-                    "and program registrations and checks those in `VgLinked` against Rust calls, VG signatures "
+                    "`admin/prove lean` regenerates the `Generated/<Family>Linked` tables from checked Rust operands "
+                    "and program registrations and checks those in `Generated/Vg<Family>Linked` against Rust calls, VG signatures "
                     "and argument placement. Rust quotes pin the quoted source only. The Lean job checks release "
                     "bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame "
                     "and result under the stated bounds.")
@@ -890,6 +893,11 @@ def main():
             check_listed_definitions()
             check_foundation_sources()
             check_signatures()
+            try:
+                lean_registry.check()
+            except ValueError as error:
+                sys.exit(f"error: {error}")
+            subprocess.run([sys.executable, ROOT / "admin/assembly-wrapper-bindings"], check=True)
             if not (ROOT / X86_OBSERVER).is_file():
                 sys.exit(f"error: missing x86_64 leakage observer {X86_OBSERVER}")
             for name, heading in HEADINGS.items():

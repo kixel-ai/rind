@@ -24,6 +24,58 @@ pb = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name
 loader.exec_module(pb)
 
 
+import lean_registry
+
+
+class RegistryTests(unittest.TestCase):
+    def setUp(self):
+        self.isa = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copytree(lean_registry.ISA / "Proven", self.isa / "Proven")
+        shutil.copy(lean_registry.ISA / "Proven.lean", self.isa)
+        self.arm = self.isa / "Proven/AArch64"
+        self.binding = self.isa / "Binding.lean"
+        self.binding.write_text('example := registered_sail_block% "rind::low::aarch64::cpu::ct_compare_16"')
+        self.check()
+
+    def check(self):
+        lean_registry.check(self.isa, [self.binding])
+
+    def test_committed_bindings(self):
+        lean_registry.check()
+
+    def test_omitted_shard(self):
+        aggregate = self.arm.with_suffix(".lean")
+        aggregate.write_text(aggregate.read_text().replace("blocks.Compare,", ""))
+        with self.assertRaisesRegex(ValueError, "must concatenate every blocks shard"):
+            self.check()
+
+    def test_duplicate_path(self):
+        shard = self.arm / "MixAdd.lean"
+        shard.write_text(shard.read_text().replace("p256_montjmixadd::p256_montjmixadd", "cpu::ct_compare_16"))
+        with self.assertRaisesRegex(ValueError, "duplicate program .*ct_compare_16"):
+            self.check()
+
+    def test_invalid_path(self):
+        self.binding.write_text('example := registered_program% "unsupported"')
+        with self.assertRaisesRegex(ValueError, "expected a literal Rust path"):
+            self.check()
+
+    def test_printed_inventory(self):
+        listing = self.isa / "want"
+        lines = [f"{kind} {path}\n" for path, (kind, _) in lean_registry.inventory(self.isa).items()]
+        listing.write_text("".join(lines))
+        lean_registry.check(self.isa, [self.binding], listing)
+        for wrong in (lines[1:], lines + lines[:1]):
+            listing.write_text("".join(wrong))
+            with self.assertRaisesRegex(ValueError, "rind-asm inventory mismatch"):
+                lean_registry.check(self.isa, [self.binding], listing)
+
+    def test_unregistered_axiom(self):
+        self.binding.write_text('#assembly_axiom "out" "import" "name" "rind::low::aarch64::cpu::absent"')
+        with self.assertRaisesRegex(ValueError, "no byte-checked program registered"):
+            self.check()
+
+
 class AffineBindingTests(unittest.TestCase):
     def test_sysv_operands(self):
         affine = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["affine"]
@@ -233,7 +285,8 @@ class CallDescTests(unittest.TestCase):
 
     def check(self, source, describe, *, arch="X86_64", refused=(), changed=()):
         expected = describe(source)
-        self.assertIn(expected, (ROOT / f"proofs/Rind/{arch}/Generated/AssemblyLinked.lean").read_text())
+        tables = (ROOT / f"proofs/Rind/{arch}/Generated").glob("*Linked.lean")
+        self.assertEqual(sum(expected in table.read_text() for table in tables), 1)
         for old, new in refused:
             with self.subTest(refused=new):
                 self.assertIn(old, source)
@@ -253,9 +306,7 @@ class CallDescTests(unittest.TestCase):
             # but that rule covers Sha1Linked, not SHA1Linked.
             for family in ("Unpinned", "SHA1"):
                 with self.subTest(arch=arch, family=family), tempfile.TemporaryDirectory() as tmp:
-                    linkage = self.bindings["Linkage"](arch)
-                    linkage.runs[family] = "call"
-                    linkage.families[family] = []
+                    linkage = self.bindings["Linkage"](arch, family)
                     (Path(tmp) / arch).mkdir()
                     with self.assertRaisesRegex(ValueError, f"{family}Linked needs"):
                         linkage.write(Path(tmp))
@@ -700,39 +751,16 @@ class LeanKeyWrapperTests(unittest.TestCase):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", ResourceWarning)
             hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
-            affine_calls = bindings["affine"]((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
-            arm_calls = {"Sha256": bindings["sha256"](), "Sha1": bindings["sha1_arm"](),
-                         "RsaMont": bindings["rsa_arm"](), "Argon2": bindings["argon2_arm"]()}
-            sha2_calls = bindings["sha2"]()
-            rsa_calls = bindings["rsa"]()
-            powers = bindings["power_calls"]((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())
-            arm_points = bindings["pointwise"](hol, "aarch64")
-            point_select_call = bindings["point_select"](
-                (ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text())
-            chacha_call = bindings["chacha"](hol)
-            inline_calls = {arch: bindings["inline_blocks"](hol, arch) for arch in ("aarch64", "x86_64")}
-            copy_row_call = bindings["copy_row"](
-                (ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
-            sha1_call = bindings["sha1"]((ROOT / "rind/src/low/x86_64/sha1.rs").read_text())
 
             def emit_and_hash(hol_mod, work):
                 out = work / "assembly-axioms"
-                (out / "Aarch64").mkdir(parents=True)
-                (out / "X86_64").mkdir(parents=True)
-                bindings["emit"](
-                    out, arm_calls, sha2_calls, rsa_calls, powers,
-                    {"aarch64": arm_points, "x86_64": bindings["pointwise"](hol_mod, "x86_64")},
-                    copy_row_call, sha1_call, point_select_call, bindings["aes"](), affine_calls, chacha_call,
-                    bindings["chacha_arm"](),
-                    bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
-                    inline_calls,
-                )
+                bindings["emit"](out, hol_mod)
                 rooted_fn = prove[prove.index("rooted_hash() {"):prove.index("\n}\n", prove.index("rooted_hash() {")) + 3]
                 digest = subprocess.check_output(
                     ["bash", "-euo", "pipefail", "-c", f'{rooted_fn}\nrooted_hash "$1"', "_", "assembly-axioms"],
                     cwd=work, text=True,
                 )
-                return (out / "X86_64/AssemblyLinked.lean").read_text(), digest
+                return (out / "X86_64/MlDsaLinked.lean").read_text(), digest
 
             scratch = ROOT / ".tmp"
             scratch.mkdir(exist_ok=True)
@@ -760,6 +788,12 @@ class LeanKeyWrapperTests(unittest.TestCase):
                             text = text.replace(old_c, 'inout("rcx") c.0.as_mut_ptr() => _,', 1)
                             text = text.replace(old_q, 'inout("rdi") qdata.0.as_ptr() => _,', 1)
                         (low / f"{other}.rs").write_text(text)
+                    for arch in ("aarch64", "x86_64"):
+                        (root / f"rind/src/low/{arch}").mkdir(exist_ok=True)
+                        for path in (ROOT / f"rind/src/low/{arch}").iterdir():
+                            dest = root / f"rind/src/low/{arch}" / path.name
+                            if not dest.exists():
+                                dest.symlink_to(path)
                     mutated = dict(hol, ROOT=str(root))
                     with patch.dict(hol["Wrapper"].__init__.__globals__, {"ROOT": str(root)}):
                         x86_mut, hash_mut = emit_and_hash(mutated, Path(work))

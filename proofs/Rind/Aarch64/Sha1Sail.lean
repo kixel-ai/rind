@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.Sha1
 public import Rind.Aarch64.Blockwise
 public import Rind.Aarch64.RindPlacement
 public import Rind.Aarch64.SailRun

@@ -2,10 +2,10 @@ module
 public import Rind.Aarch64.RindPlacement
 public import Rind.Aarch64.RindSail
 public import Rind.Aarch64.SailRun
-public import RindIsa.Proven
+public import RindIsa.Proven.AArch64
 public import Rind.Aarch64.PointSelectAsm
 import all ArmPilot.Scope
-meta import RindIsa.Proven
+meta import RindIsa.Proven.AArch64
 meta import Rind.Aarch64.RindPlacement
 meta import Rind.Aarch64.RindSail
 

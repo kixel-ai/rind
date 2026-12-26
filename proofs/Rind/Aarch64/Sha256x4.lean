@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.Sha256
 public import Rind.Aarch64.ShaCall
 public import Rind.Aarch64.Sha256Sail
 @[expose] public section

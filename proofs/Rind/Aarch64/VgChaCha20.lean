@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.Generated.VgChaCha20
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.VgChaCha20
 public import Rind.Aarch64.ChaCha20Scalar
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
