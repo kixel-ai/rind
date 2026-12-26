@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.Funs
 public import Rind.X86_64.ChaCha20.Types
-public meta import Rind.HypothesisWitness
+meta import Rind.HypothesisWitness
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

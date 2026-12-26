@@ -2,7 +2,7 @@ module
 public import Rind.Abi
 public meta import Lean
 public meta import Rind.BvAxioms
-public meta import Rind.HypothesisWitness
+meta import Rind.HypothesisWitness
 public meta import Rind.SpecBoundary
 
 /-!

@@ -1,6 +1,6 @@
 module
 public import Aeneas
-public meta import Rind.HypothesisWitness
+meta import Rind.HypothesisWitness
 @[expose] public section
 open Aeneas Aeneas.Std
 
