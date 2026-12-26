@@ -215,6 +215,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** no.
 - **Goes when:** the pinned Valgrind decodes predicated `mcr p15, 0, Rt, c7, c10, 5`.
 
+### QEMU misses MOPS memory accesses
+
+- **Breaks:** With `qemu-aarch64` 11.1.2's `max` CPU, glibc 2.44 copies 40 bytes with `cpyfp`, `cpyfm` and `cpyfe`. The plugin sees the instructions but receives no memory callbacks for the copy. Both seeds of `ct_qemu_planted_copy_len` give the same 45 records.
+- **Reproduce:** Set the aarch64 CPU in `admin/ct-qemu` back to `max` and run `nix develop .#ct-qemu-aarch64 --command admin/ct-qemu --target aarch64-unknown-linux-gnu pbkdf2` on aarch64 Linux.
+- **Workaround:** `admin/ct-qemu` selects `neoverse-n2`, which has SHA3 and SVE2 but lacks MOPS. The first differing read is 15 rows of 64 bytes apart, as the two seeds require.
+- **Reported:** No upstream report yet. [rind#2941](https://github.com/kixel-ai/rind/issues/2941) tracks the failed control.
+- **Goes when:** QEMU reports the source and destination accesses of MOPS copies to plugins.
+
 ### BINSEC cannot decode much of what rind runs
 
 - **Breaks:** BINSEC 0.11.3 stops at instructions it cannot decode: on x86_64, AES-NI, VAES, and every EVEX encoding; on aarch64, the crypto extension's AES, PMULL, and SHA instructions, SHA3's, every SVE encoding, such as SVE2's `xar`, and the `msr` that sets DIT; on armv7, the NEON table lookups and the crypto extension. It also cannot decode x86_64's `VSHA512` instructions, which rind does not run.
@@ -244,6 +252,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** `admin/ct-binsec` calls `madvise(MADV_GUARD_REMOVE)` on the stack's mapping before dumping.
 - **Reported:** [sourceware bug 33855](https://sourceware.org/bugzilla/show_bug.cgi?id=33855), fixed in gdb 18.1.
 - **Goes when:** the flake's gdb is 18.1 or later.
+
+### BINSEC stalls on AVX2 P-384 public-key derivation
+
+- **Breaks:** BINSEC 0.11.3 stalls in `vg_p384_mul4_avx2` while deriving the public key from the first private scalar in `ct_binsec_ecdsa_p384`. Both [weekly x86_64 builds](https://github.com/kixel-ai/rind/actions/runs/51959825540) reached 4,388 distinct instructions in 480 seconds without a solver query or a completed path.
+- **Reproduce:** Restore the byte loop for every secret mark in `admin/ct-binsec` and run `admin/ct-binsec --timeout 60 ct_binsec_ecdsa_p384` on x86_64 with AVX2, BMI2 and ADX.
+- **Workaround:** `admin/ct-binsec` gives each 48-byte mark one fresh 384-bit secret instead of concatenating 48 independent bytes. Both allow every bit pattern. The same core then finishes in 12 seconds, including the assembly. `ct_binsec_planted_p384_index` checks that successive marks give independent last bytes.
+- **Reported:** [rind#2962](https://github.com/kixel-ai/rind/issues/2962). [binsec/binsec#73](https://github.com/binsec/binsec/issues/73) describes a similar stall in different code.
+- **Goes when:** Both x86_64 builds complete the signing check with the byte loop.
 
 ### BINSEC stalls on some ML-KEM ciphertexts
 

@@ -761,6 +761,9 @@ SYMBOLS += ["getrandom", "free", "mprotect", "__rustc::rust_begin_unwind"]
 # it: a fresh public value would have BINSEC search every public value as
 # well, such as each ML-KEM matrix seed, which it cannot do in time. A path
 # that declassifies more than the real run did gets fresh public values.
+# Give a P-384 scalar all 384 secret bits in one write. Building it from
+# 48 separate symbols stalls AVX2 public-key derivation under BINSEC.
+# See UPSTREAM.md, "BINSEC stalls on AVX2 P-384 public-key derivation".
 # glibc's free does nothing, as under valgrind, which replaces it: its
 # double-free check compares the freed bytes with a key, and they may be
 # secret. So `malloc` takes fresh memory where the real run reused freed
@@ -776,8 +779,12 @@ end
 
 {stubs}
 replace {secret:#x} (value, len) by
-  for i<{word}> in 0 to len - 1 do
-    @[value + i] := secret
+  if len = 48 then
+    @[value, 48] := secret
+  else
+    for i<{word}> in 0 to len - 1 do
+      @[value + i] := secret
+    end
   end
   return
 end
