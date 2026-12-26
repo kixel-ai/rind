@@ -6,6 +6,35 @@ from pathlib import Path
 import subprocess
 
 
+def public_ranges(*, args, ranges):
+    """Validate and normalize per-argument public byte ranges.
+
+    A missing entry is deliberately not accepted.  Callers must spell out
+    that an argument is wholly secret with ``[]``.  This keeps new wrappers
+    from silently widening their observation boundary.
+    """
+    if not isinstance(args, int) or args < 0:
+        raise ValueError("argument count must be a non-negative integer")
+    if not isinstance(ranges, (list, tuple)) or len(ranges) != args:
+        raise ValueError(f"expected public ranges for exactly {args} arguments")
+    result = []
+    for arg, entries in enumerate(ranges):
+        if not isinstance(entries, (list, tuple)):
+            raise ValueError(f"arg {arg}: public ranges must be a list")
+        normalized = []
+        for entry in entries:
+            if not isinstance(entry, (list, tuple)) or len(entry) != 2:
+                raise ValueError(f"arg {arg}: public range must be (offset, length)")
+            offset, length = entry
+            if not all(isinstance(x, int) and x >= 0 for x in (offset, length)):
+                raise ValueError(f"arg {arg}: public range values must be non-negative integers")
+            if length == 0:
+                raise ValueError(f"arg {arg}: public ranges must be non-empty")
+            normalized.append((offset, length))
+        result.append(tuple(normalized))
+    return tuple(result)
+
+
 @functools.cache
 def executable():
     cargo = Path(__file__).with_name("Cargo.toml")

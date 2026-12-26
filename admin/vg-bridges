@@ -2388,6 +2388,15 @@ if __name__ == "__main__":
         if sys.argv[2:] == ["--check"]:
             check_output(ROOT / "proofs/Rind" / target / "Generated", out)
     if sys.argv[2:] == ["--check"]:
+        # Keep the ABI, public byte ranges, canary calls, and BINSEC contract
+        # as one checked pilot descriptor.  This is deliberately independent
+        # of Lean generation so drift fails before proof or BINSEC work.
+        import importlib.util
+        checker_path = ROOT / "admin/wrapper-abi/check.py"
+        checker_spec = importlib.util.spec_from_file_location("wrapper_abi_check", checker_path)
+        checker = importlib.util.module_from_spec(checker_spec)
+        checker_spec.loader.exec_module(checker)
+        checker.check_pilot()
         roots = interface_roots()
         imports = subprocess.check_output(
             ["lake", "query", "--json", *(f"+{root}:transImports" for root in roots)], cwd=ROOT / "proofs")

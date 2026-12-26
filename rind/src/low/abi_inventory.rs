@@ -596,3 +596,36 @@ fn every_routine_has_a_harness_call() {
     assert!(found > 200, "found only {found} routines");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+// The AArch64 VG ChaCha20 pilot has explicit ABI canaries in this inventory.
+// They are compiled only by the ABI-check profile because `low::abi` is not
+// part of ordinary library builds.
+#[cfg(all(rind_abi_check, target_arch = "aarch64"))]
+#[test]
+#[ignore = "ABI canaries are run by the assembly inventory job"]
+fn vg_chacha20_abi_canaries() {
+    use crate::low::aarch64::cpu::HaveSve2;
+    use crate::low::aarch64::vg::vg_chacha20_apply_neon::vg_chacha20_apply_neon;
+    use crate::low::aarch64::vg::vg_chacha20_apply_sve2::vg_chacha20_apply_sve2;
+    use crate::low::aarch64::vg::vg_chacha20_init::vg_chacha20_init;
+    let mut state = crate::low::abi::Aligned([0u64; 96]);
+    let key = crate::low::abi::Aligned([0u8; 32]);
+    let nonce = crate::low::abi::Aligned([0u8; 16]);
+    unsafe {
+        crate::low::abi::call!(unsafe extern "C" vg_chacha20_init,
+            state.0.as_mut_ptr().cast::<[u64; 96]>(), key.0.as_ptr().cast::<[u8; 32]>(),
+            nonce.0.as_ptr().cast::<[u8; 16]>());
+    }
+    let mut data = crate::low::abi::Aligned([0u8; 136]);
+    unsafe {
+        crate::low::abi::call!(unsafe extern "C" vg_chacha20_apply_neon,
+            state.0.as_mut_ptr().cast::<[u64; 96]>(), data.0.as_mut_ptr(), data.0.len());
+    }
+    if let Some(token) = HaveSve2::check() {
+        unsafe {
+            crate::low::abi::call!(unsafe extern "C" vg_chacha20_apply_sve2,
+                state.0.as_mut_ptr().cast::<[u64; 96]>(), data.0.as_mut_ptr(), data.0.len());
+        }
+        core::hint::black_box(token);
+    }
+}
