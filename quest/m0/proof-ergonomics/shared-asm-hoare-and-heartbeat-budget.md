@@ -16,7 +16,7 @@ Implementation guidance:
 1. **Shared `proofs/Rind/Asm/Hoare.lean` & tactics (`proofs/Rind/Asm/Tactics.lean`)**:
    - Define parameterized Hoare + constant-time trace combinators (`Runs`, `Runs.seq`, `Runs.post`, `Runs.conseq`, `Runs.frame`, `PubAgree`, register/memory preservation predicates `Keeps`/`MemDisjoint`) instantiated cleanly for both x86_64 (`VG`/`Kraken`) and AArch64 (`ArmPilot`/`Sail`).
    - Provide a dedicated `@[asm_simp]` simp set and two focused tactics: `step_block` (sequences straight-line basic blocks without unfolding whole instruction tables into `whnf`) and `frame_solve` (discharges untouched callee-saved registers, stack frame bounds, and non-overlapping buffer preservation).
-   - Document the shared conventions in `proofs/Rind/Asm/Hoare.lean`'s module docstring ([prune-proof-docs](/quest/m0/prose-diet/prune-proof-docs.md) deletes `proofs/docs/assembly.md`) so agents stop reinventing local `Runs`/`Pub`/`Pre` in every new assembly proof.
+   - Document the shared conventions in `proofs/Rind/Asm/Hoare.lean`'s module docstring so agents stop reinventing local `Runs`/`Pub`/`Pre` in every new assembly proof.
 2. **Validate on 2 high-churn pilot migrations**:
    - Migrate 1 x86_64 proof (`proofs/Rind/X86_64/CopyRow.lean` or a `Kraken/*` refinement module) and 1 AArch64 Sail/ArmPilot proof (e.g., `proofs/Rind/Aarch64/GhashPmullAsm.lean` or `AesBlock.lean`) onto `Rind.Asm.Hoare` + tactics, measuring before/after line count and elaboration heartbeats/wall time.
 3. **Hard `maxHeartbeats` budget lint (`admin/lean-modules`)**:
