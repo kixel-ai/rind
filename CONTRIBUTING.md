@@ -61,14 +61,29 @@ Private tests live in `rind`. Public-API tests and differential oracles live
 in the unpublished `rind-tests`, with public unit tests under `it::unit`.
 `just check` selects the affected primitive families across both packages
 for a change to `rind/src/{low,mid,high}/`, by the map in `admin/test-scope.toml`.
-An unmapped file runs both suites in full. Private changes skip downstream
+A change to one of `rind-tests`' test binaries runs that binary, and one to a file the
+map lists as `full` runs both suites. Private changes skip downstream
 adapters. The dedicated `abi-check` task runs `rind`'s tests through assembly
-trampolines on supported hosts (`sh/abi-check.sh --lib`), and the nightly
-`abi-check-extended` both suites. An assembly call needs a test in `rind` that
-reaches it. A test added to
-`rind-tests/tests/`, or a primitive's new file, needs its entry there, which `just
-check` checks. `just check` runs three modules at a time (`sh/dispatch.sh`
+trampolines on supported hosts (`sh/abi-check.sh --lib`) for a change to the
+assembly or its wrappers, and the nightly `abi-check-extended` both suites for
+any change to `rind`. `just abi-check` runs the changed families' part of it. An
+assembly call needs a test in `rind` that reaches it. A test added to
+`rind-tests/tests/`, or a primitive's new file, needs its entry in the map,
+which the `scope` and `structure-source` tasks check. `just check` runs three modules at a time (`sh/dispatch.sh`
 lists the `CHECK_*` variables that change that).
+
+For one part of the code while you edit it:
+
+| Command | Runs |
+|---|---|
+| `just test aes rsa` | both packages' tests of those families, whatever the branch changed |
+| `just abi-check aes` | their unit tests through the assembly trampolines |
+| `just parse-asm p256` | the driver that writes those s2n-bignum routines, or every driver |
+| `just regenerate --only aws-lc` | one upstream's importers, or with no option every upstream's |
+| `just prove-bytes --routine bignum_add` | the comparison of one imported routine with its proof's code |
+| `just ctgrind unit aes` | the constant-time checks whose names match |
+
+None replaces `just check` or `just ci`.
 `just ci` runs the pre-PR gate over the same diff: the tasks in
 [`quest.toml`](quest.toml) the diff reaches, through `quest test` (`sh/ci.sh`).
 Its `pr` tier is the merge queue's set, which tests every crate the diff

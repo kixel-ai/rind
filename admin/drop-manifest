@@ -13,10 +13,18 @@ names whose certificate may wipe just the block they free. And
 `rind::KeyPair`, an enum with no drop of its own, needs one `variant!` line
 per variant any.rs declares, with its key type, whose accessor gives its drop
 certificate the variant's tag values and payload.
+
+It also fails unless quest.toml's `drop-listings`, which compares the release
+build's drop code with the proofs' listing on a pull request, runs on a change
+to each source file that implements `Drop` or defines a type named in
+rind/src/zeroize_on_drop.rs. The nightly `drop-listings-full` runs on them all.
 """
 from pathlib import Path
 import re
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sh"))
+from affected import load, selector
 
 def fail(message):
     sys.exit(f"admin/drop-manifest: {message}")
@@ -121,14 +129,27 @@ def tests(source):
     return out
 
 
+def drop_files(sources, types):
+    """The paths of SOURCES that implement `Drop`, or publicly define one of TYPES."""
+    defines = re.compile(r"\bpub\s+(?:struct|enum)\s+(?:" + "|".join(sorted({t.rsplit("::", 1)[-1] for t in types})) + r")\b")
+    implements = re.compile(r"\bimpl\b[^{;]*\bDrop\s+for\b|\bZeroizeOnDrop\b")
+    return [path for path, text in sources.items() if implements.search(text) or defines.search(text)]
+
+
 def main():
     root = Path(__file__).resolve().parent.parent
     listing = root / "rind/src/zeroize_on_drop.rs"
+    sources = {path.relative_to(root).as_posix(): uncommented(path.read_text(encoding="utf-8"))
+               for path in sorted((root / "rind/src").rglob("*.rs"))}
     # Only rind can implement the trait for its types, and only there.
-    for path in sorted((root / "rind/src").rglob("*.rs")):
-        if path != listing and "ZeroizeOnDrop" in uncommented(path.read_text()):
-            fail(f"{path.relative_to(root).as_posix()} names ZeroizeOnDrop outside {listing.relative_to(root).as_posix()}")
+    for path, text in sources.items():
+        if root / path != listing and "ZeroizeOnDrop" in text:
+            fail(f"{path} names ZeroizeOnDrop outside {listing.relative_to(root).as_posix()}")
     wanted = claimed(listing.read_text())
+    reached = selector(load(root / "quest.toml"), "drop-listings")
+    unwatched = [path for path in drop_files(sources, wanted) if not reached(path)]
+    if unwatched:
+        fail("quest.toml's drop-listings does not run on a change to " + ", ".join(unwatched) + "; add it to its paths")
     runs = tests((root / "rind-tests/tests/zeroing.rs").read_text())
     have = {}
     glue = (root / "admin/drop-glue.rs").read_text()

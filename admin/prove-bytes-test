@@ -830,6 +830,24 @@ S2N_BN_SYMBOL(load_constant):
         self.code.rename(self.code.with_suffix(".absent"))
         self.reject("inventory is stale")
 
+    def test_routine(self):
+        # Another routine's failure is not the named one's, and an
+        # inventory the full check would reject is left alone.
+        other = self.rust.with_name("other.rs")
+        other.write_text(self.rust.read_text().replace("load", "other").replace(', out("x0") _', ""))
+        for file in ("proofs/load.ml", "load.S"):
+            path = pb.ROOT / "arm" / file
+            path.with_name(path.name.replace("load", "other")).write_text(path.read_text().replace("load", "other"))
+        with patch.object(sys, "argv", [*sys.argv, "--routine", "load"]):
+            pb.main()
+            self.code.write_bytes(bytes.fromhex("01000090"))
+            self.reject("instruction 0:")
+            self.code.rename(self.code.with_suffix(".absent"))
+            self.reject("compared nothing")
+        with patch.object(sys, "argv", [str(CHECK), "list", "--routine", "missing"]):
+            self.reject("no routine missing")
+        self.reject("other: ")
+
     def test_undeclared_clobber(self):
         self.rust.write_text(self.rust.read_text().replace(', out("x0") _', ""))
         self.reject("change X0, which its block does not declare")

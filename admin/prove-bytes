@@ -2,8 +2,8 @@
 """Checks that each routine rind imports with a published proof assembles, in
 rind's build, to the instructions that proof checked.
 
-Usage: admin/prove-bytes list
-       admin/prove-bytes check <dir>
+Usage: admin/prove-bytes list [--routine <name>]
+       admin/prove-bytes check <dir> [--routine <name>]
        admin/prove-bytes clobbers
        admin/prove-bytes inventory <dir>
        admin/prove-bytes aws-lc-revision
@@ -19,6 +19,11 @@ compares them, except a routine LLVM may inline, whose copies inside its
 callers no symbol marks: it fails if one has a `_SAFE` theorem, and otherwise
 the inventory marks it unchecked. Then it checks ALGORITHMS.md's inventory of
 the `_SAFE` theorems covering each, which `inventory` prints, and runs `clobbers`.
+
+`--routine` limits `list` and `check` to the routines of that name, on either
+target: the name `list` prints, the Rust function's, or its whole path. Such a
+`check` leaves ALGORITHMS.md's inventory alone, and fails if it can compare no
+routine, since LLVM may inline it or rind's build lacks it.
 
 `clobbers` checks each block declares every register its proof lets the
 code change, which rustc otherwise assumes it keeps. A callee-saved
@@ -741,6 +746,13 @@ def clobbers(arch, path, source):
 INVENTORY = ("<!-- admin/prove-bytes inventory -->\n", "<!-- end admin/prove-bytes inventory -->\n")
 
 
+def named(routine, path, name):
+    """Whether `--routine` selects the routine `name` at `path`, as every one is
+    without it."""
+    fn = path.split("::")[-1]
+    return routine is None or routine in (name, path, fn, fn.removesuffix("_unchecked"))
+
+
 def built_routines(out):
     """Each s2n-bignum routine whose code in rind's release build the check
     compares: not one LLVM may inline, whose inlined copies no symbol marks,
@@ -802,9 +814,11 @@ def fmt(insn):
     return " ".join("??" if b is None else "%02x" % b for b in insn.data)
 
 
-def check_clobbers():
+def check_clobbers(routine=None):
     failed = 0
     for arch, path, source, _ in routines():
+        if not named(routine, path, os.path.basename(source)):
+            continue
         try:
             if not clobbers(arch, path, source):
                 print(f"{arch} {os.path.basename(source)}: clobbers bounded only by the ABI")
@@ -816,37 +830,49 @@ def check_clobbers():
 
 
 def main():
-    if sys.argv[1:] == ["list"]:
-        for arch, path, source, _ in routines():
-            print(arch, "block", path, os.path.basename(source))
-        for arch, path, obj, sym in NAKED:
-            print(arch, "naked", path, sym, obj, sym)
-        for arch, path, _, obj, table in MLKEM_COMPRESS:
-            print(arch, "listed", path, os.path.basename(obj)[:-2], table[0] if table else "-")
+    args, routine = sys.argv[1:], None
+    if len(args) > 2 and args[0] in ("list", "check") and args[-2] == "--routine":
+        args, routine = args[:-2], args[-1]
+    if args == ["list"]:
+        rows = [(arch, "block", path, os.path.basename(source)) for arch, path, source, _ in routines()]
+        rows += [(arch, "naked", path, sym, obj, sym) for arch, path, obj, sym in NAKED]
+        rows += [
+            (arch, "listed", path, os.path.basename(obj)[:-2], table[0] if table else "-")
+            for arch, path, _, obj, table in MLKEM_COMPRESS
+        ]
+        rows = [row for row in rows if named(routine, *row[2:4])]
+        if not rows:
+            sys.exit(f"admin/prove-bytes: no routine {routine}; `admin/prove-bytes list` prints them all")
+        for row in rows:
+            print(*row)
         return
-    if sys.argv[1:] == ["aws-lc-revision"]:
+    if args == ["aws-lc-revision"]:
         print(AWS_LC_REVISION)
         return
-    if sys.argv[1:] == ["committed-inventory"]:
+    if args == ["committed-inventory"]:
         print(committed_inventory(), end="")
         return
-    if len(sys.argv) == 3 and sys.argv[1] == "inventory":
-        print(inventory(sys.argv[2]), end="")
+    if len(args) == 2 and args[0] == "inventory":
+        print(inventory(args[1]), end="")
         return
-    if sys.argv[1:] == ["clobbers"]:
+    if args == ["clobbers"]:
         check_clobbers()
         return
-    if len(sys.argv) != 3 or sys.argv[1] != "check":
+    if len(args) != 2 or args[0] != "check":
         sys.exit(__doc__.split("\n\n")[1])
-    out = sys.argv[2]
-    check_clobbers()
-    failed = 0
+    out = args[1]
+    check_clobbers(routine)
+    failed = compared = 0
     for arch, path, source, inline in routines():
+        if not named(routine, path, os.path.basename(source)):
+            continue
         theorem = inline and safe_theorem(arch, source, proven(arch, source))
         if theorem:
             print(f"admin/prove-bytes: {arch} {path}: inlined copies escape the check of {theorem}; mark it #[inline(never)]", file=sys.stderr)
             failed += 1
     for arch, path, source in built_routines(out):
+        if not named(routine, path, os.path.basename(source)):
+            continue
         name = os.path.basename(source)
         base = os.path.join(out, arch, name)
         try:
@@ -856,10 +882,14 @@ def main():
                 if Path(base + ".bin.data", sym).read_bytes() != constant_data(source):
                     raise Check(f"{sym} differs from {source}.S's constant data")
             print(f"{arch} {name}: {', '.join(sorted(diffs)) or 'identical'}")
+            compared += 1
         except Check as e:
             print(f"admin/prove-bytes: {arch} {path}: {e}", file=sys.stderr)
             failed += 1
     for arch, path, obj, sym in NAKED:
+        if not named(routine, path, sym):
+            continue
+        compared += 1
         base = os.path.join(out, arch, sym)
         if os.path.exists(base + ".absent"):
             print(f"admin/prove-bytes: rind's build defines no {path}", file=sys.stderr)
@@ -885,6 +915,9 @@ def main():
             failed += 1
     for arch, path, proof, obj, table in MLKEM_COMPRESS:
         name = os.path.basename(obj)[:-2]
+        if not named(routine, path, name):
+            continue
+        compared += 1
         base = os.path.join(out, arch, name)
         try:
             if os.path.exists(base + ".absent"):
@@ -904,6 +937,10 @@ def main():
             failed += 1
     if failed:
         sys.exit(f"admin/prove-bytes: {failed} routines differ from their proofs' code")
+    if routine is not None:
+        if not compared:
+            sys.exit(f"admin/prove-bytes: compared nothing: LLVM may inline {routine}, or rind's build has no such routine")
+        return
     if committed_inventory().strip() != inventory(out).strip():
         sys.exit(f"admin/prove-bytes: ALGORITHMS.md's inventory is stale; `admin/prove-bytes inventory {out}` prints it")
 
