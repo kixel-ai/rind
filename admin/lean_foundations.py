@@ -209,14 +209,10 @@ SPECS_AWAITING_GROUNDING = {
     "Rind.X86_64.P256Signature": ("X9.62's hybrid point encoding", ("rind.x86_64.x962Hybrid",)),
     # Rind.X86_64.HpkeHacl proves DHKEM on P-256 and X25519, and base-mode and
     # export-only setup under those KEMs, equal to HACL*'s, and the published
-    # setup rows pin it. These two take every KEM.
+    # setup rows pin it. These take every KEM.
     "Rind.X86_64.HpkeConstructors": (
         "RFC 9180 section 4.1's DHKEM shared secret over its KEM context, and draft-ietf-hpke-pq's seed derivation",
         ("rind.x86_64.constructors.transcript", "rind.x86_64.constructors.seedBytes"),
-    ),
-    "Rind.X86_64.HpkeSetup": (
-        "RFC 9180's key schedule with the export-only AEAD identifier",
-        ("rind.x86_64.setup.ExportOnly",),
     ),
 }
 

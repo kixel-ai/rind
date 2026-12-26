@@ -25,6 +25,5 @@ Rind-authored specs awaiting external grounding, unaudited until a proof shows e
 - [`Rind.Rsa`](../Rind/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP: `rind.spec.rsa.rsassaPkcs1v15Verify`, `rind.spec.rsa.rsassaPkcs1v15Sign`, `rind.spec.rsa.rsaesOaepDecrypt`, `rind.spec.rsa.rsaesOaepEncrypt`
 - [`Rind.RsaCrt`](../Rind/RsaCrt.lean), RFC 8017 section 3.2's relations between an RSA private key's numbers: `rind.spec.rsa.CrtRelations`
 - [`Rind.X86_64.HpkeConstructors`](../Rind/X86_64/HpkeConstructors.lean), RFC 9180 section 4.1's DHKEM shared secret over its KEM context, and draft-ietf-hpke-pq's seed derivation: `rind.x86_64.constructors.transcript`, `rind.x86_64.constructors.seedBytes`
-- [`Rind.X86_64.HpkeSetup`](../Rind/X86_64/HpkeSetup.lean), RFC 9180's key schedule with the export-only AEAD identifier: `rind.x86_64.setup.ExportOnly`
 - [`Rind.X86_64.P256Signature`](../Rind/X86_64/P256Signature.lean), X9.62's hybrid point encoding: `rind.x86_64.x962Hybrid`
 - [`Rind.XWing`](../Rind/XWing.lean), draft-connolly-cfrg-xwing-kem: `rind.spec.xwing`
