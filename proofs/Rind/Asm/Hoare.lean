@@ -20,6 +20,7 @@ than writing a local `Runs`, `Pub` or `Pre`:
 * `Runs.seq`, `Runs.assoc`, `Runs.conseq`, `Runs.post`, `Runs.ite` and
   `Runs.loop` follow the program's shape. `Runs.frame` carries a fact the
   program preserves.
+* `Keeps P s t` is the parameterized preservation predicate used by frames.
 * `Steps M is s t` says that a straight-line block runs from `s` to `t`, with
   any trace. It is for a proof whose constant time comes from a taint check.
   `Steps.range` runs a block made of numbered pieces.
@@ -38,6 +39,14 @@ namespace rind.asm
 
 /-- A relation between the state on entry to a routine and the state now. -/
 abbrev Rel (M : ISA) := M.State → M.State → Prop
+
+/-- A state predicate that a transition preserves. -/
+def Keeps (P : M.State → Prop) (s u : M.State) : Prop := P s → P u
+
+theorem Keeps.refl (P : M.State → Prop) (s : M.State) : Keeps P s s := fun h => h
+
+theorem Keeps.trans {P : M.State → Prop} {s u v : M.State} (h : Keeps P s u) (h' : Keeps P u v) :
+    Keeps P s v := fun hs => h' (h hs)
 
 /-- From any state `A` allows, `c` runs to one `B` allows, always with the same trace. -/
 def Runs (M : ISA) (c : Prog M) (A B : Rel M) : Prop :=
@@ -74,7 +83,7 @@ theorem Runs.assoc (h : Runs M (.seq (.seq a b) c) A B) : Runs M (.seq a (.seq b
 
 /-- A fact the program preserves, from any state `A` allows, stays true around it. -/
 theorem Runs.frame {F : Rel M} (h : Runs M a A B)
-    (keep : ∀ o s tr u, A o s → Exec M a s tr u → F o s → F o u) :
+    (keep : ∀ o s tr u, A o s → Exec M a s tr u → Keeps (F o) s u) :
     Runs M a (fun o s => A o s ∧ F o s) (fun o s => B o s ∧ F o s) := by
   obtain ⟨tr, h⟩ := h
   refine ⟨tr, fun o s ⟨hs, hf⟩ => ?_⟩

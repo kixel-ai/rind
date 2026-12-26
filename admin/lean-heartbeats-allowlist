@@ -354,4 +354,3 @@ proofs/verified-garbage/ArmPilot/Sha.lean 1800000
 proofs/verified-garbage/ArmPilot/Shift.lean 2000000
 proofs/verified-garbage/ArmPilot/Vector.lean 2000000
 proofs/verified-garbage/ArmPilot/VectorWords.lean 1800000
-proofs/verified-garbage/RindIsa/X86_64/Frame.lean 4000000

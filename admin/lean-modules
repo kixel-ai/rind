@@ -111,7 +111,6 @@ def paths(*args):
 
 HEARTBEAT_BUDGET = 1_000_000
 HEARTBEAT_ALLOWLIST = "admin/lean-heartbeats-allowlist"
-HEARTBEAT_PENDING = re.compile(r"^# pending: (\S+) ([0-9]+)$", re.M)
 HEARTBEATS = re.compile(rf"(?<![{ID_REST}.])set_option\s+maxHeartbeats\s+([0-9]+(?:_[0-9]+)*)(?![{ID_REST}])")
 
 
@@ -132,6 +131,21 @@ def heartbeat_ceilings(text):
     return entries
 
 
+def heartbeat_pending(text):
+    entries = {}
+    for line, source in enumerate(text.splitlines(), 1):
+        if not source.lstrip().startswith("# pending:"):
+            continue
+        match = re.fullmatch(r"\s*# pending: (\S+) ([1-9][0-9]*)\s*", source)
+        if not match:
+            sys.exit(f"{HEARTBEAT_ALLOWLIST}:{line}: expected a pending path and a positive decimal ceiling, got {source!r}")
+        path, value = match.groups()
+        if path in entries:
+            sys.exit(f"{HEARTBEAT_ALLOWLIST}:{line}: duplicate pending entry for {path}")
+        entries[path] = (int(value), line)
+    return entries
+
+
 def heartbeat_settings():
     for path in sorted(paths("ls-files", "-z", "--cached", "--", "proofs/*.lean")):
         file = ROOT / path
@@ -147,6 +161,7 @@ def heartbeat_settings():
 
 def check_heartbeats(current, base=None):
     entries = heartbeat_ceilings(current)
+    heartbeat_pending(current)
     largest = {}
     errors = []
     for path, line, value in heartbeat_settings():
@@ -169,10 +184,12 @@ def check_heartbeats(current, base=None):
     if base:
         old = heartbeat_ceilings(base)
         # Pull requests older than the budget may add the lines the base holds for them.
-        pending = {(path, int(limit)) for path, limit in HEARTBEAT_PENDING.findall(base)}
+        pending = heartbeat_pending(base)
         for path, (limit, line) in entries.items():
             location = f"{HEARTBEAT_ALLOWLIST}:{line}: {path} {limit}"
-            if (path, limit) in pending:
+            if path in pending and pending[path][0] == limit:
+                if largest.get(path, (0, 0))[0] != limit:
+                    errors.append(f"{location}: pending ceiling is not the file's largest maxHeartbeats setting.")
                 continue
             if path not in old:
                 errors.append(f"{location}: remove the new entry and lower maxHeartbeats to at most {HEARTBEAT_BUDGET}.")
