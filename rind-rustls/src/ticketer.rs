@@ -36,7 +36,7 @@ fn make_ticket_generator() -> Result<Box<dyn ProducesTickets>, GetRandomFailed> 
 
 struct XChaCha20Ticketer {
     key: RandomizedNonceKey,
-    key_name: [u8; 16],
+    key_name: [u8; KEY_NAME_LEN],
     lifetime: u32,
     maximum_ciphertext_len: AtomicUsize,
 }
@@ -44,7 +44,7 @@ struct XChaCha20Ticketer {
 impl XChaCha20Ticketer {
     fn new() -> Result<Self, GetRandomFailed> {
         let mut key = [0u8; 32];
-        let mut key_name = [0u8; 16];
+        let mut key_name = [0u8; KEY_NAME_LEN];
 
         rand::fill(&mut key).map_err(|_| GetRandomFailed)?;
         rand::fill(&mut key_name).map_err(|_| GetRandomFailed)?;
@@ -97,23 +97,15 @@ impl ProducesTickets for XChaCha20Ticketer {
             return None;
         }
 
-        let plain_len = ciphertext
-            .len()
-            .saturating_sub(self.key_name.len())
-            .saturating_sub(NONCE_LEN + TAG_LEN);
-
-        if plain_len == 0 {
-            return None;
-        }
-
-        let (alleged_key_name, rest) = ciphertext.split_at(self.key_name.len());
+        let (alleged_key_name, rest) = ciphertext.split_first_chunk::<KEY_NAME_LEN>()?;
 
         // nb. key_name is public data
-        if alleged_key_name != self.key_name {
+        if *alleged_key_name != self.key_name {
             return None;
         }
 
         let (nonce, sealed) = rest.split_first_chunk::<NONCE_LEN>()?;
+        let plain_len = sealed.len().checked_sub(TAG_LEN)?;
         let nonce = RandomNonce::from(*nonce);
         let mut plain = sealed.to_vec();
 
@@ -134,6 +126,7 @@ impl fmt::Debug for XChaCha20Ticketer {
 }
 
 const ONE_TICKET_LIFETIME_SECS: u32 = 6 * 60 * 60;
+const KEY_NAME_LEN: usize = 16;
 const NONCE_LEN: usize = 24;
 const TAG_LEN: usize = 16;
 
@@ -203,20 +196,45 @@ mod tests {
         assert_eq!(t.decrypt(b""), None);
         assert_eq!(t.decrypt(b"a"), None);
 
-        let e = t.encrypt(b"a").unwrap();
-        assert_eq!(t.decrypt(&e).unwrap(), b"a");
-        assert_eq!(t.decrypt(&e[..e.len() - 1]), None);
+        for message in [&b""[..], b"a", b"hello"] {
+            let e = t.encrypt(message).unwrap();
+            assert_eq!(e.len(), KEY_NAME_LEN + NONCE_LEN + message.len() + TAG_LEN);
+            assert_eq!(t.decrypt(&e).as_deref(), Some(message));
+            for len in 0..e.len() {
+                assert_eq!(t.decrypt(&e[..len]), None, "{message:?} cut to {len}");
+            }
+        }
+    }
+
+    // aws-lc-rs does not build for wasm.
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn opens_and_refuses_what_aws_lc_rs_does() {
+        for message in [&b""[..], b"a", b"hello"] {
+            let [ours, theirs] = [
+                Ticketer::new().unwrap(),
+                rustls::crypto::aws_lc_rs::Ticketer::new().unwrap(),
+            ]
+            .map(|t| {
+                let ticket = t.encrypt(message).unwrap();
+                // An empty input, a ticket one byte short, and the whole ticket.
+                [0, ticket.len() - 1, ticket.len()].map(|len| t.decrypt(&ticket[..len]))
+            });
+            assert_eq!(ours, theirs, "{message:?}");
+        }
     }
 
     #[test]
     fn non_malleable() {
         let t = Ticketer::new().unwrap();
-        let ehello = t.encrypt(b"hello").unwrap();
+        for message in [&b""[..], b"hello"] {
+            let ticket = t.encrypt(message).unwrap();
 
-        for i in 0..ehello.len() {
-            let mut ehello_tmp = ehello.clone();
-            ehello_tmp[i] ^= 1;
-            assert_eq!(None, t.decrypt(&ehello_tmp));
+            for i in 0..ticket.len() {
+                let mut tampered = ticket.clone();
+                tampered[i] ^= 1;
+                assert_eq!(None, t.decrypt(&tampered));
+            }
         }
     }
 }
