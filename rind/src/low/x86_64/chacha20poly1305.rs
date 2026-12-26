@@ -77,9 +77,8 @@ pub(crate) fn open(
 }
 
 // VG's routines hash with `vpmadd52luq` and `vpmuludq`, which Intel's MXCSR
-// mitigation covers. They enter it themselves where they run those, and
-// leave MXCSR as they set it, so each wrapper holds a restoring `Mcdt`:
-// never inlined, holding it throughout, as `low::mcdt` requires.
+// mitigation covers, so each wrapper holds `Mcdt`: never inlined, holding it
+// throughout, as `low::mcdt` requires.
 
 #[inline(never)]
 fn seal_ifma(
@@ -89,7 +88,7 @@ fn seal_ifma(
     aad: &[u8],
     inout: &mut [u8],
 ) -> [u8; 16] {
-    let _mcdt = Mcdt::enter_restoring();
+    let _mcdt = Mcdt::enter();
     let mut tag = [0u8; 16];
     let (data, len) = (inout.as_mut_ptr(), inout.len());
     // SAFETY: each pointer is to a distinct Rust object of the length the
@@ -112,7 +111,7 @@ fn open_ifma(
     inout: &mut [u8],
     tag: &[u8; 16],
 ) -> bool {
-    let _mcdt = Mcdt::enter_restoring();
+    let _mcdt = Mcdt::enter();
     let (data, len) = (inout.as_mut_ptr(), inout.len());
     // SAFETY: as in `seal_ifma`.
     let valid = unsafe {
@@ -375,8 +374,7 @@ mod tests {
                 assert!(!valid, "{path} forged, {len} bytes, {aad_len} of AAD");
             }
         }
-        // VG's routines set MXCSR's status flags where they hash with
-        // vectors, which their wrappers undo.
+        // `Mcdt`, where the CPU needs it, restores MXCSR.
         assert_eq!(crate::low::mcdt::mxcsr(), before);
     }
 

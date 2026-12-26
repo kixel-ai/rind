@@ -77,8 +77,7 @@ impl Unbounded {
 }
 
 // VG's updates hash with `vpmuludq` or `vpmadd52luq`, which Intel's MXCSR
-// mitigation covers. They enter it themselves and leave MXCSR as they set
-// it, so each wrapper holds a restoring `Mcdt`: never inlined, holding it
+// mitigation covers, so each wrapper holds `Mcdt`: never inlined, holding it
 // throughout, as `low::mcdt` requires.
 //
 // Each wrapper passes VG's 128-byte streaming state: the accumulator as a
@@ -97,7 +96,7 @@ fn update_ifma(
     count: u64,
     blocks: &[[u8; 16]],
 ) -> [u64; 3] {
-    let _mcdt = Mcdt::enter_restoring();
+    let _mcdt = Mcdt::enter();
     let mut state = [
         h[0], h[1], h[2], r[0], r[1], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     ];
@@ -116,7 +115,7 @@ fn update_ifma(
 /// As [`update_ifma`], by VG's `vg_poly1305_update_avx2`.
 #[inline(never)]
 fn update_avx2(_: HaveAvx2, h: [u64; 3], r: [u64; 2], count: u64, blocks: &[[u8; 16]]) -> [u64; 3] {
-    let _mcdt = Mcdt::enter_restoring();
+    let _mcdt = Mcdt::enter();
     let mut state = [
         h[0], h[1], h[2], r[0], r[1], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     ];

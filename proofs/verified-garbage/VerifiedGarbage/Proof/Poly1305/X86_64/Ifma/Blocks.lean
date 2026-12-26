@@ -8,8 +8,8 @@ import VerifiedGarbage.Proof.Framework.X86_64.Exec
 import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Poly1305.X86_64.Ifma.Lit
 import VerifiedGarbage.Proof.Framework.RegionsSub
-import VerifiedGarbage.Proof.Mcdt.X86_64.Op
-meta import VerifiedGarbage.Proof.Mcdt.X86_64.Op
+import VerifiedGarbage.Proof.Framework.X86_64.TaintMx
+meta import VerifiedGarbage.Proof.Framework.X86_64.TaintMx
 import VerifiedGarbage.Proof.Poly1305.X86_64.Avx2.Lit
 meta import VerifiedGarbage.Proof.Poly1305.X86_64.Ifma.Final
 meta import VerifiedGarbage.Proof.Poly1305.X86_64.Avx512.Gpr
@@ -68,8 +68,7 @@ section
 /-!
 # Poly1305 on x86-64 with AVX2: `vg_poly1305_blocks_avx2`
 
-The whole function: with fewer than 32 blocks, for the last `n mod 4`, or if
-its call of `vg_mcdt_enter` returns 0 (`guard_ok`), it calls
+The whole function: with fewer than 32 blocks, and for the last `n mod 4`, it calls
 `vg_poly1305_blocks`; otherwise it absorbs the blocks four at a time (see
 `Impl/Poly1305/X86_64/Avx2.lean`).
 
@@ -92,9 +91,8 @@ open VG.Impl.Poly1305.X86_64 (at_)
 open VG.Spec.Poly1305 (P leNum bytesAt accumulate Repr clamp)
 
 /-- The contract the proof is written against: `blocksX86_64`'s, with 16
-bytes of stack below the return address that its calls use (the return
-address of its call of `vg_poly1305_blocks`, or of `vg_mcdt_enter` and its
-frame), and MXCSR public. -/
+bytes of stack below the return address, of which its call of
+`vg_poly1305_blocks` uses 8, and MXCSR public. -/
 def blocksAvx2X86_64 : Contract X86_64.isa := Proof.Poly1305.blocksStack 16
 
 
@@ -110,7 +108,7 @@ structure APre (s₀ : State) : Prop where
 theorem below8_16 (sp : Addr) : Region.Sub (below sp 8) (below sp 16) :=
   below_sub (by omega_arith) (by omega_arith)
 
-/-- What the 16 bytes of stack the call of `vg_mcdt_enter` uses need. -/
+/-- What the 16 bytes of stack below the return address need. -/
 def G16 (s₀ : State) : Prop :=
   (below (s₀.gpr .rsp) 16).Disjoint (sR (st s₀)) ∧ (below (s₀.gpr .rsp) 16).Disjoint (blR s₀) ∧
     16 ≤ (s₀.gpr .rsp).toNat
@@ -607,21 +605,7 @@ theorem big_ok {s₀ : State} (hp : APre s₀) (hge : 32 ≤ nb s₀) : WP isa b
     omega_arith
   exact WP.block_nil (M := isa) (done_ok hp (e ▸ h₃))
 
-/-! ## The call of `vg_mcdt_enter` -/
-
-theorem mov_ok (s : State) (d r : Reg) :
-    WP isa (.block [.mov d (.reg r)]) s fun t => t = s.setReg d (s.gpr r) := by
-  apply WP.of_runBlock
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, Option.map_some, Option.some.injEq,
-    exists_eq_left']
-
-theorem testEax_ok (s : State) :
-    WP isa (.block [.alu32 .test .rax (.reg .rax)]) s fun t =>
-      (∃ z, t.zf = some z) ∧ t.gpr = s.gpr ∧ t.mem = s.mem ∧ t.mxcsr = s.mxcsr ∧ t.rd = s.rd ∧ t.wr = s.wr := by
-  apply WP.of_runBlock
-  simp only [runBlock_cons, exec, readSrc32, execAlu32, arithFlags, State.setFlags, Option.bind_some,
-    runStep_some, runBlock_nil, Option.some.injEq, exists_eq_left']
-  exact ⟨⟨_, rfl⟩, trivial, trivial, trivial, trivial, trivial⟩
+/-! ## From a state like the one on entry -/
 
 /-- A state that differs from `s₀` but for `rax`, `rcx`, `r9`, the flags and
 the 16 bytes of stack below `rsp` satisfies `APre` as `s₀` does. -/
@@ -660,57 +644,14 @@ structure Like (s₀ u : State) : Prop where
   rdx : u.gpr .rdx = s₀.gpr .rdx
   rsp : u.gpr .rsp = s₀.gpr .rsp
 
-/-- `inner` run only once `vg_mcdt_enter` has returned 1, else
-`vg_poly1305_blocks` for every block (`guard`): from a state with the
-registers and memory of `s₀`, as `inner` from any state as `s₀` but for the
-registers `guard` writes and the stack below `rsp` (`Like`). -/
-theorem guard_ok {s₀ : State} (hp : APre s₀) (h16 : G16 s₀) {inner : Prog isa} {s : State}
+/-- `inner` from a state with the registers and memory of `s₀`, as from any
+state with its arguments, `rsp` and regions (`Like`). -/
+theorem like_ok {s₀ : State} (hp : APre s₀) (h16 : G16 s₀) {inner : Prog isa} {s : State}
     (hg : s.gpr = s₀.gpr) (hm : s.mem = s₀.mem) (hk : VKeep s₀ s)
-    (hin : ∀ u, Like s₀ u → WP isa inner u (Post u)) :
-    WP isa (Impl.Poly1305.X86_64.Avx2.guard inner) s (Post s₀) := by
-  refine WP.seq (WP.mono (mov_ok s .r9 .rdx) fun s₁ e₁ => ?_)
-  subst e₁
-  have sp₁ : (s.setReg .r9 (s.gpr .rdx)).gpr .rsp = s₀.gpr .rsp := by
-    rw [RegUpd.gpr_setReg_of_ne _ _ (by decide), hg]
-  refine WP.seq (WP.mono (Mcdt.X86_64.call_enter_wp _ (by rw [sp₁]; exact h16.2.2)) fun s₂ ⟨sp₂, g₂, mx₂, rd₂, wr₂, m₂⟩ => ?_)
-  refine WP.seq (WP.mono (testEax_ok s₂) fun s₃ ⟨⟨z, hz⟩, g₃, m₃, mx₃, rd₃, wr₃⟩ => ?_)
-  -- Both branches restore `rdx` and go on from `v`, which `APre.congr` relates to `s₀`.
-  have go : ∀ {c : Prog isa}, (∀ v, Like s₀ v → WP isa c v (Post v)) →
-      WP isa (.seq (.block [.mov .rdx (.reg .r9)]) c) s₃ (Post s₀) := by
-    intro c hc
-    refine WP.seq (WP.mono (mov_ok s₃ .rdx .r9) fun v e => ?_)
-    subst e
-    have gv : ∀ r, r ≠ .rax → r ≠ .rcx → r ≠ .rdx → r ≠ .r11 → r ≠ .r9 →
-        (s₃.setReg .rdx (s₃.gpr .r9)).gpr r = s₀.gpr r := fun r h1 h2 h3 h4 h5 => by
-      rw [RegUpd.gpr_setReg_of_ne _ _ h3, g₃, g₂ r h1 h2 h3 h4, RegUpd.gpr_setReg_of_ne _ _ h5, hg]
-    have dx : (s₃.setReg .rdx (s₃.gpr .r9)).gpr .rdx = s₀.gpr .rdx := by
-      rw [RegUpd.gpr_setReg_self, g₃, g₂ .r9 (by decide) (by decide) (by decide) (by decide),
-        RegUpd.gpr_setReg_self, hg]
-    have rdv : (s₃.setReg .rdx (s₃.gpr .r9)).rd = s₀.rd := by
-      rw [RegUpd.rd_setReg, rd₃, rd₂, RegUpd.rd_setReg, hk.rd]
-    have wrv : (s₃.setReg .rdx (s₃.gpr .r9)).wr = s₀.wr := by
-      rw [RegUpd.wr_setReg, wr₃, wr₂, RegUpd.wr_setReg, hk.wr]
-    refine WP.mono (hc _ ⟨rdv, wrv, gv _ (by decide) (by decide) (by decide) (by decide) (by decide),
-      gv _ (by decide) (by decide) (by decide) (by decide) (by decide), dx,
-      gv _ (by decide) (by decide) (by decide) (by decide) (by decide)⟩) fun s' h => ?_
-    refine post_congr h16 hp (fun r hr => gv r ?_ ?_ ?_ ?_ ?_) (gv _ (by decide) (by decide) (by decide) (by decide) (by decide))
-      (gv _ (by decide) (by decide) (by decide) (by decide) (by decide)) dx ?_ ?_ h
-    · intro e; subst e; simp [calleeSaved] at hr
-    · intro e; subst e; simp [calleeSaved] at hr
-    · intro e; subst e; simp [calleeSaved] at hr
-    · intro e; subst e; simp [calleeSaved] at hr
-    · intro e; subst e; simp [calleeSaved] at hr
-    · intro y hy
-      rw [RegUpd.mem_setReg, m₃, m₂ y ?_, RegUpd.mem_setReg, hm]
-      rw [sp₁]
-      have := hy _ (List.mem_singleton_self _)
-      exact fun h => this (show (y - (s₀.gpr .rsp - 16)).toNat + 1 ≤ 16 by omega)
-    · rw [RegUpd.mxcsr_setReg, mx₃, mx₂, Mcdt.X86_64.flagged_ctl, RegUpd.mxcsr_setReg, hk.mxcsr]
-  refine WP.ite z (by simp only [eval, hz]) (fun _ => go fun v hv => ?_) (fun _ => go hin)
-  have hv := hp.congr hv.rd hv.wr hv.rdi hv.rsi hv.rdx hv.rsp
-  exact tail_ok hv (i := 0) ⟨by omega_arith, rfl, by simp [blkAddr], by rw [Nat.sub_zero, BitVec.ofNat_toNat,
-    BitVec.setWidth_eq], fun _ _ => rfl, rfl, rfl, Frame.refl _ _, rfl,
-    fun key msg hr => by rw [blks_zero, List.append_nil]; exact hr⟩
+    (hin : ∀ u, Like s₀ u → WP isa inner u (Post u)) : WP isa inner s (Post s₀) :=
+  WP.mono (hin s ⟨hk.rd, hk.wr, by rw [hg], by rw [hg], by rw [hg], by rw [hg]⟩) fun _ h =>
+    post_congr h16 hp (fun r _ => by rw [hg]) (by rw [hg]) (by rw [hg]) (by rw [hg])
+      (by rw [hm]; exact Frame.refl _ _) (by rw [hk.mxcsr]) h
 
 theorem correct {s₀ : State} (hp : APre s₀) (h16 : G16 s₀) : WP isa blocksAvx2 s₀ (Post s₀) := by
   have hb := hp.bpre.nb_lt
@@ -721,7 +662,7 @@ theorem correct {s₀ : State} (hp : APre s₀) (h16 : G16 s₀) : WP isa blocks
       fun key msg hr => by rw [m₁, blks_zero, List.append_nil]; exact hr⟩
     rw [g₁, Nat.sub_zero, BitVec.ofNat_toNat, BitVec.setWidth_eq]
   · simp only [decide_eq_false_iff_not, Nat.not_lt] at hge
-    exact guard_ok hp h16 g₁ m₁ k₁ fun u hu =>
+    exact like_ok hp h16 g₁ m₁ k₁ fun u hu =>
       big_ok (hp.congr hu.rd hu.wr hu.rdi hu.rsi hu.rdx hu.rsp) (by simp only [nb, hu.rdx]; omega_arith)
 
 theorem blocksAvx2_ok (s : State) (hs : blocksAvx2X86_64.pre s) :
@@ -731,8 +672,8 @@ theorem blocksAvx2_ok (s : State) (hs : blocksAvx2X86_64.pre s) :
 /-! ## Constant time -/
 
 theorem blocksAvx2_ct : ConstantTime isa blocksAvx2X86_64.pre blocksAvx2X86_64.pub blocksAvx2 := by
-  refine VG.Taint.constantTime_of_sem (A := taintMx) (Taint.ofRegs [.rdi, .rsi, .rdx, .rsp]) ?_
-    (by taint_decide_ops [Mcdt.X86_64.enterOpMx_ok])
+  refine VG.Taint.constantTime (A := taintMx) (Taint.ofRegs [.rdi, .rsi, .rdx, .rsp]) ?_
+    (by taint_decide)
   intro s₁ s₂ _ _ ⟨⟨h1, h2, h3⟩, h4, h5⟩
   refine ⟨Taint.agree_ofRegs fun r hr => ?_, h5⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
@@ -1155,8 +1096,7 @@ end
 # Poly1305 on x86-64 with AVX-512: `vg_poly1305_blocks_avx512`
 
 The whole function: with fewer than 40 blocks it runs the code of
-`vg_poly1305_blocks_avx2`; otherwise, once its call of `vg_mcdt_enter` has
-returned 1 (`Avx2.guard_ok`), it absorbs the blocks eight at a time
+`vg_poly1305_blocks_avx2`; otherwise, it absorbs the blocks eight at a time
 (see `Impl/Poly1305/X86_64/Avx512.lean`), and calls `vg_poly1305_blocks` for
 the last `n mod 8`.
 
@@ -1598,7 +1538,7 @@ theorem correct {s₀ : State} (hp : APre s₀) (hS : 16 ≤ (s₀.gpr .rsp).toN
     exact Avx2.post_congr (hp.g16 hS) hp.avx2 (fun r _ => by rw [g₁]) l₁.rdi l₁.rsi l₁.rdx
       (by rw [m₁]; exact Frame.refl _ _) (by rw [k₁.mxcsr]) h
   · simp only [decide_eq_false_iff_not, Nat.not_lt] at hge
-    exact Avx2.guard_ok hp.avx2 (hp.g16 hS) g₁ m₁ k₁' fun u hu =>
+    exact Avx2.like_ok hp.avx2 (hp.g16 hS) g₁ m₁ k₁' fun u hu =>
       big_ok (hp.congr hu) (by simp only [nb, hu.rdx]; omega_arith)
 
 theorem blocksAvx512_ok (s : State) (hs : blocksAvx512X86_64.pre s) :
@@ -1609,8 +1549,8 @@ theorem blocksAvx512_ok (s : State) (hs : blocksAvx512X86_64.pre s) :
 /-! ## Constant time -/
 
 theorem blocksAvx512_ct : ConstantTime isa blocksAvx512X86_64.pre blocksAvx512X86_64.pub blocksAvx512 := by
-  refine VG.Taint.constantTime_of_sem (A := taintMx) (Taint.ofRegs [.rdi, .rsi, .rdx, .rsp]) ?_
-    (by taint_decide_ops [Mcdt.X86_64.enterOpMx_ok])
+  refine VG.Taint.constantTime (A := taintMx) (Taint.ofRegs [.rdi, .rsi, .rdx, .rsp]) ?_
+    (by taint_decide)
   intro s₁ s₂ _ _ ⟨⟨h1, h2, h3⟩, h4, h5⟩
   refine ⟨Taint.agree_ofRegs fun r hr => ?_, h5⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
@@ -1626,8 +1566,7 @@ end
 # Poly1305 on x86-64 with AVX-512 IFMA: `vg_poly1305_blocks_ifma`
 
 The whole function: with fewer than 32 blocks it calls
-`vg_poly1305_blocks`; otherwise, once its call of `vg_mcdt_enter` has
-returned 1 (`Avx2.guard`), it absorbs the blocks eight at a time
+`vg_poly1305_blocks`; otherwise, it absorbs the blocks eight at a time
 (see `Impl/Poly1305/X86_64/Ifma.lean`), reduces the accumulator with
 `vg_poly1305_blocks`'s code, and calls `vg_poly1305_blocks` for the last
 `n mod 8`.
@@ -2161,7 +2100,7 @@ theorem correct {s₀ : State} (hp : APre s₀) (hS : 16 ≤ (s₀.gpr .rsp).toN
       fun key msg hr => by rw [m₁, blks_zero, List.append_nil]; exact hr⟩
     rw [g₁, Nat.sub_zero, BitVec.ofNat_toNat, BitVec.setWidth_eq]
   · simp only [decide_eq_false_iff_not, Nat.not_lt] at hge
-    exact Avx2.guard_ok hp.avx2 (hp.g16 hS) g₁ m₁ k₁' fun u hu =>
+    exact Avx2.like_ok hp.avx2 (hp.g16 hS) g₁ m₁ k₁' fun u hu =>
       big_ok (hp.congr hu) (by simp only [nb, hu.rdx]; omega_arith)
 
 theorem blocksIfma_ok (s : State) (hs : Avx512.blocksAvx512X86_64.pre s) :
@@ -2171,8 +2110,8 @@ theorem blocksIfma_ok (s : State) (hs : Avx512.blocksAvx512X86_64.pre s) :
 
 theorem blocksIfma_ct :
     ConstantTime isa Avx512.blocksAvx512X86_64.pre Avx512.blocksAvx512X86_64.pub blocksIfma := by
-  refine VG.Taint.constantTime_of_sem (A := taintMx) (Taint.ofRegs [.rdi, .rsi, .rdx, .rsp]) ?_
-    (by taint_decide_ops [Mcdt.X86_64.enterOpMx_ok])
+  refine VG.Taint.constantTime (A := taintMx) (Taint.ofRegs [.rdi, .rsi, .rdx, .rsp]) ?_
+    (by taint_decide)
   intro s₁ s₂ _ _ ⟨⟨h1, h2, h3⟩, h4, h5⟩
   refine ⟨Taint.agree_ofRegs fun r hr => ?_, h5⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hr

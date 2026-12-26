@@ -1,43 +1,22 @@
-# [M] Single-boundary MCDT for vendored VG Poly1305 and ChaCha20-Poly1305
+# [S] Retune VG's ChaCha20-Poly1305 cutoffs on Granite Rapids and Zen 4
 
 ## Goal
 
-Eliminate the ~75.8 ns/call redundant `stmxcsr`/`ldmxcsr`/`lfence` round-trip paid on `MCDT_NO` CPUs (Intel Granite Rapids, AMD Zen 4/5) by vendored VG Poly1305 and ChaCha20-Poly1305 routines:
+The lengths from which rind seals and opens ChaCha20-Poly1305 with VG's AVX-512 IFMA routines on Intel and Zen 4 are set from measurements of the current code, so that no length runs the slower of the two one-pass routines by more than 3%.
 
-- Strip `call {vg_mcdt_enter}` (and its test/branch) from the only two vendored VG files in `rind` that emit it (`rind/src/low/x86_64/vg/vg_poly1305_blocks_ifma.rs` and `vg_poly1305_blocks_avx2.rs`), maintained cleanly in `admin/import-vg`, and prove both over VG's existing unguarded `inner` proofs.
-- Switch the four Rust wrappers (`rind/src/low/x86_64/poly1305.rs` `update_ifma`/`update_avx2` and `chacha20poly1305.rs` `seal_ifma`/`open_ifma`) from `Mcdt::enter_restoring()` to `Mcdt::enter()` (matching every other x86_64 VG routine in `rind`, where `Mcdt::enter()` is 0 ns on `MCDT_NO` CPUs and sets/restores MXCSR once on vulnerable Intel CPUs).
-- Delete `rind/src/low/x86_64/vg/vg_mcdt_enter.rs` and `Mcdt::enter_restoring()` (`rind/src/low/mcdt.rs`, `mcdt_none.rs`, `admin/vg-bridges`).
-- Re-measure and retune `HaveIfmaForVgChaCha20Poly1305` and `VG_FROM` cutoffs on `MCDT_NO` CPUs (Granite Rapids, Zen 4/5) and MCDT-affected Intel CPUs so IFMA activates at shorter lengths where it now wins.
-
-Non-goals: weakening MCDT mitigation on Intel CPUs without `MCDT_NO` (`admin/ct-vartime` continues to enforce `Mcdt::enter()` coverage over every MCDT instruction), or writing a new 4-way AVX2 stitched ChaCha20-Poly1305 assembly kernel for Zen 3/Arrow Lake.
+Non-goals: weakening the MCDT mitigation on Intel CPUs without `MCDT_NO`, a shared cutoff for all families, or a new assembly kernel.
 
 ## Plan
 
-Decided 2026-12-24 (maintainer, `/quest-plan`):
+Decided 2026-12-24 (maintainer, `/quest-plan`): ✅ re-measure and retune on Granite Rapids, Zen 4 and Zen 5, and on an Intel CPU that needs the mitigation where one is available.
 
-- ✅ Limit scope to single-boundary MCDT cleanup for VG Poly1305 / ChaCha20-Poly1305 (rejected: also writing a new 4-way AVX2 stitched ChaCha20-Poly1305 kernel, which would add substantial ungrounded x86_64 assembly sitting at `?` until Kraken covers it; dropping).
-- ✅ Strip `call {vg_mcdt_enter}` from the 2 vendored VG Poly1305 routines (`vg_poly1305_blocks_{ifma,avx2}`), prove over VG's existing unguarded `inner` proofs, switch the 4 Rust wrappers to `Mcdt::enter()`, and delete `vg_mcdt_enter.rs` + `Mcdt::enter_restoring()` (rejected: keeping `call {vg_mcdt_enter}` and making `vg_mcdt_enter` check `low::mcdt::NEEDED`, which still breaks `VG.Spec.Mcdt.enterContract` and pays a call/ret + register-scrub epilogue per call).
+The code change landed first: `rind/src/low/x86_64/{poly1305,chacha20poly1305}.rs` enter the mitigation once, with `Mcdt::enter()`, and VG's two vector Poly1305 routines no longer enter it themselves. Zen 5 was measured again with it, and its cutoffs (321 B for both) and `VG_FROM` (512 B) stay. Still set from before it, when each IFMA call also paid to restore MXCSR, are `runs_vg`'s Intel (705 B seal, 449 B open) and Zen 4 (865 B, 577 B) cutoffs in `rind/src/low/x86_64/cpu.rs`.
 
-Implementation steps:
-
-1. **Strip `vg_mcdt_enter` from vendored VG Poly1305 routines (`admin/import-vg`):**
-   - Update `admin/import-vg` and `admin/import-vg-models` so `vg_poly1305_blocks_ifma` and `vg_poly1305_blocks_avx2` emit their unguarded `inner` entry (no `call {vg_mcdt_enter}`, no `test eax, eax; je` fallback branch) and stop importing `vg_mcdt_enter.rs`.
-   - Delete `rind/src/low/x86_64/vg/vg_mcdt_enter.rs` and remove its `mod` declaration and `admin/sources.toml` / `admin/vg-unused.toml` references.
-2. **Switch Rust wrappers to `Mcdt::enter()` and delete `Mcdt::enter_restoring()`:**
-   - Replace `Mcdt::enter_restoring()` with `Mcdt::enter()` in `rind/src/low/x86_64/poly1305.rs` (`update_ifma`, `update_avx2`) and `rind/src/low/x86_64/chacha20poly1305.rs` (`seal_ifma`, `open_ifma`).
-   - Delete `Mcdt::enter_restoring()` from `rind/src/low/mcdt.rs` and `rind/src/low/mcdt_none.rs` (and its unit tests in `mcdt.rs`), and update `admin/vg-bridges` to expect `let _mcdt = Mcdt::enter();`.
-   - Verify `admin/ct-vartime` still confirms every MCDT-sensitive instruction in `vg_poly1305_*` and `vg_chacha20_poly1305_*` runs under `Mcdt::enter()` on every path.
-3. **Update VG Lean proofs:**
-   - Point the x86_64 Poly1305 and ChaCha20-Poly1305 Lean proofs (`VerifiedGarbage/Impl/Poly1305/X86_64/{Ifma,Avx2}.lean`, `Proof/Poly1305/X86_64/{Ifma,Avx2,Update,UpdateCall}.lean`, `Proof/ChaCha20Poly1305/X86_64/CT.lean`, and `proofs/Rind/X86_64/{Poly1305Blocks,Poly1305Unbounded,ChaCha20Poly1305Audit,VgPoly1305Audit,VgPoly1305Ct}.lean`) at VG's unguarded `inner` definitions/theorems (requiring the caller's `Mcdt::enter()` guard rather than calling `vg_mcdt_enter`), preserving every existing functional and leakage theorem with zero new axioms or ISA instructions.
-4. **Retune IFMA cutoffs & verify:**
-   - Run paired `swole` sweeps of `chacha20_poly1305` (seal/open, 64 B to 16 KiB) and `aead_sealer` on `azure-x64` (Granite Rapids, `MCDT_NO`), Zen 4/5 (`MCDT_NO`), and an MCDT-affected Intel core (if available / via SDE check) to lower `HaveIfmaForVgChaCha20Poly1305` / `VG_FROM` cutoffs where IFMA now beats AVX2 cleanly (update `rind/src/low/x86_64/cpu.rs` and `poly1305.rs`, noting any `HUMAN_REVIEWED_FOUNDATIONS` / `ENVIRONMENT` re-hash goes through `@kixelated` CODEOWNERS review).
-   - Run `admin/prove bytes`, `admin/prove lean --changed`, `admin/vg-bridges`, `admin/ct-vartime`, `admin/ct-sde`, `admin/ct-binsec`, `admin/ctgrind`, and `just ci`.
+1. Run paired sweeps of `chacha20_poly1305`'s seal and open, with 13 bytes of AAD, from 64 B to 1 KiB in 16-byte steps, forcing each one-pass routine in turn, on Granite Rapids (`azure-x64`) and Zen 4. Add an Intel CPU that needs the mitigation if one is available: it still pays the entry, so its crossover may differ from Granite Rapids'.
+2. Set each family's cutoffs to the first length from which IFMA stays ahead, or confirm the ones there. Split Intel's if the two kinds need different ones.
+3. Update ALGORITHMS.md's table and the paragraph below it.
+4. Run `admin/prove lean --changed`, since the proofs read `runs_vg`, and `just ci`. A changed `HUMAN_REVIEWED_FOUNDATIONS` or `ENVIRONMENT` hash is the maintainer's to review.
 
 ## Hosts
 
-- linux - Lean proof checking, `admin/ct-vartime`, and `admin/ct-sde` run on Linux
-- x86_64 - x86_64 AVX-512 IFMA benchmarking (`azure-x64`) and SDE checks require x86_64
-
-## Related
-
-- [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs.md) - removing `vg_mcdt_enter` lets VG pruning sever the unused `Mcdt` proof module too
+- x86_64 - the sweeps need AVX-512 IFMA: Granite Rapids (`azure-x64`) and Zen 4

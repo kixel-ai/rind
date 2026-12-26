@@ -137,7 +137,7 @@ MontContract MulBaseContract MulContract OddComb2 PointContract PointOpsContract
 X86_64.LazyP521 X86_64.WinEntry X86_64.WinJLoop X86_64.WinJac X86_64.WinJacIter X86_64.WinJacStep
 X86_64.WinLoop"""
 "Proof.X25519" = "X86_64.Adx.Verified X86_64.Base.Adx X86_64.Base.Lit"
-Spec = "Ccm Mcdt Ocb Siv TripleDes"
+Spec = "Ccm Ocb Siv TripleDes"
 "Spec.ChaCha20Poly1305" = "OutOfPlace"
 "Spec.Cmac" = "Contract"
 "Spec.EcKey" = "Compressed Compressed.Contract Validate"
@@ -449,7 +449,6 @@ gathered_cons gatheredLen_cons gathered_succ gatheredLen_succ length_gathered"""
 "Proof.Gcm.X86_64.PrepareCT" = "prepare16_ct prepare16Avx_ct flagged16_ct flaggedAvx_ct"
 "Proof.Gcm.X86_64.PrepareScrub" = "p16_scrubbed p16_spSafeFn avx_scrubbed avx_spSafeFn"
 "Proof.Hmac.Scratch" = "sha224_local"
-"Proof.Mcdt.X86_64" = "pre_of verified enterOut enter_scrubbed enter_mode"
 "Proof.MlKem.AArch64.CallWipe" = """
 encapsP1024_correct encapsP1024_verified encapsHP1024_verified keyGen1024_wipe encaps1024_wipe
 decaps1024_wipe decapsP768_sat160 decapsP768_sat192 keyGenP1024_sat160 keyGenP1024_sat192

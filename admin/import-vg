@@ -20,12 +20,14 @@ item, with these mechanical edits:
 - on Apple targets, any routine with an internal alignment above the default
   entry alignment gets its own Mach-O section so that alignment also aligns
   its entry, as on ELF;
+- the routines of `UNGUARDED` lose their own entry to Intel's MXCSR mitigation
+  (MCDT), which rind's callers enter once for the whole call;
 - `vg/mod.rs` declares the items, with VG's `Table` type and the
   `vg_sym_page!` and `vg_sym_pageoff!` macros its aarch64 items use.
 
 Everything else of an item, its documentation and safety contract included,
-is VG's text, so undoing those edits gives VG's item byte for byte, and the
-machine code is VG's. VG's `*_FEATURES` constants and dispatchers are not
+is VG's text, so undoing those edits gives VG's item byte for byte, and but
+for the guards the machine code is VG's. VG's `*_FEATURES` constants and dispatchers are not
 copied: rind picks the routine for the CPU itself.
 
 A switch to a VG routine adds it to `ROOTS` and reruns this.
@@ -174,6 +176,17 @@ SHARED = {
     "aarch64": {},
 }
 
+# Routines whose vector code VG runs only once their own call of
+# `vg_mcdt_enter` has returned 1, and otherwise runs `vg_poly1305_blocks`. Each
+# caller in rind holds `low::mcdt::Mcdt`, which `admin/ct-vartime` checks, so
+# `unguard` leaves only the vector code. `admin/import-vg-models` cuts the same
+# guard from their Lean programs, and `admin/vg-bytes` checks rind's code
+# against those.
+UNGUARDED = {
+    "x86_64": ["vg_poly1305_blocks_avx2", "vg_poly1305_blocks_ifma"],
+    "aarch64": [],
+}
+
 SYM = re.compile(r"\bsym ((?:crate|super)::[A-Za-z0-9_:]+)")
 BASE64 = re.compile(r'^\.base64 "([A-Za-z0-9+/=]*)"$')
 # Default entry alignment rustc emits before a naked function label on Apple
@@ -238,6 +251,45 @@ def items_of(crate):
                     sys.exit(f"{name} differs between {items[name][0]} and {rel}")
                 items.setdefault(name, (rel, text))
     return items
+
+
+def unguard(name, lines):
+    """The lines of the routine `name` of `UNGUARDED`, as its Rust item or its
+    assembly text, without its guard: `n` saved, `vg_mcdt_enter` called, a
+    branch on its result, `n` restored, and the path where it returned 0. The
+    labels after the guard's two are numbered as VG's printer numbers them
+    without it."""
+    encoded = any(line.startswith(".base64 ") for line in lines)
+
+    def insn(text, code):
+        return f'.base64 "{base64.b64encode(bytes.fromhex(code)).decode()}"' if encoded else text
+
+    save, restore = insn("mov r9, rdx", "4989d1"), insn("mov rdx, r9", "4c89ca")
+    head = [save, "call {vg_mcdt_enter}", insn("test eax, eax", "85c0"), "je 22f"]
+    tail = ["jmp 23f", "22:", restore, "call {vg_poly1305_blocks}", "23:"]
+
+    def cut(lines, part):
+        at = [i for i in range(len(lines)) if lines[i : i + len(part)] == part]
+        if len(at) != 1:
+            sys.exit(f"admin/import-vg: review the guard of {name} at {REV}")
+        return lines[: at[0]], lines[at[0] + len(part) :]
+
+    before, after = cut(lines, head)
+    # The vector path restores `n` first.
+    if encoded:
+        m = BASE64.match(after[0])
+        code = base64.b64decode(m.group(1), validate=True) if m else b""
+        if not code.startswith(bytes.fromhex("4c89ca")):
+            sys.exit(f"admin/import-vg: review the guard of {name} at {REV}")
+        after[0] = f'.base64 "{base64.b64encode(code[3:]).decode()}"'
+    elif after.pop(0) != restore:
+        sys.exit(f"admin/import-vg: review the guard of {name} at {REV}")
+    vector, end = cut(after, tail)
+    vector = [re.sub(r"^(j\w+ )?(\d+)([bf:])$", lambda m: f"{m[1] or ''}{int(m[2]) - 2}{m[3]}", line) for line in vector]
+    lines = before + vector + [line for line in end if "vg_mcdt_enter = sym " not in line]
+    if any("vg_mcdt_enter" in line for line in lines):
+        sys.exit(f"admin/import-vg: review the guard of {name} at {REV}")
+    return lines
 
 
 def module_of(name):
@@ -444,6 +496,9 @@ def main():
     for arch, roots in ROOTS.items():
         crate = os.path.join(vg, "crates", f"verified-garbage-asm-{arch}")
         arch_items[arch] = items_of(crate)
+        for name in UNGUARDED[arch]:
+            source, text = arch_items[arch][name]
+            arch_items[arch][name] = (source, "\n".join(unguard(name, text.split("\n"))))
         arch_names[arch] = closure(arch_items[arch], roots)
         table_defs.add(table(crate))
     if len(table_defs) != 1:

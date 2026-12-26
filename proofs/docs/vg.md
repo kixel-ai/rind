@@ -102,7 +102,9 @@ core. For this CPU's target, `sh/subshell.sh vg -- admin/prove vg` checks
 - that `vg-print` prints every assembly root, and that each program and its
   callees print as VG's assembly. `admin/vg-bytes --progs` compares the text
   from `Cosim/ProgsAArch64.lean` and `Cosim/ProgsX86_64Roots.lean` with that
-  assembly. The vendored printer remains trusted to translate code faithfully;
+  assembly. The two Poly1305 programs that `admin/import-vg-models` cuts the
+  MXCSR entry from, `vg_poly1305_blocks_{avx2,ifma}`, are compared with VG's
+  assembly after the same cut. The vendored printer remains trusted to translate code faithfully;
 - that each distinct instruction of VG's code ends, from random states, in
   the state VG's model gives. `Cosim/` parses each instruction's text back to
   every instruction of the model that prints as exactly that text, runs the

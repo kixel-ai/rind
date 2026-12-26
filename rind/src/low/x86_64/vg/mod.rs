@@ -197,8 +197,6 @@ pub(crate) mod vg_keccak_squeeze_scratch_avx512;
 #[rustfmt::skip]
 pub(crate) mod vg_keccak_zmm_tbl_table;
 #[rustfmt::skip]
-pub(crate) mod vg_mcdt_enter;
-#[rustfmt::skip]
 pub(crate) mod vg_mlkem16_cbd2_avx2;
 #[rustfmt::skip]
 pub(crate) mod vg_mlkem16_cbd2_avx512;
