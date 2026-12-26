@@ -514,9 +514,9 @@ run = "sh/dispatch.sh task ledger"
 # AWAITING_HUMAN_REVIEW against the diff's base, which it may only shrink from.
 [tests.ledger-ratchet]
 tier = "pr"
-paths = ["admin/lean_foundations.py", "admin/ledger"]
+paths = ["admin/lean_foundations.py", "admin/ledger", "admin/lean-modules", "admin/lean-heartbeats-allowlist", "proofs/"]
 cache = false
-inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-ratchet.sh"]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-ratchet.sh", "admin/lean-modules", "admin/lean-heartbeats-allowlist"]
 run = "sh/dispatch.sh task ledger-ratchet"
 
 # The self-tests that read every Lean file, as `ledger` does, but run beside it.

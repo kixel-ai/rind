@@ -458,6 +458,10 @@ eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)" """
     heartbeat(error=f"{new_proof}:1: maxHeartbeats 2000000")
     write(root / new_proof, "set_option maxHeartbeats 0 in\n")
     heartbeat(error=f"{new_proof}:1: maxHeartbeats 0")
+    write(root / new_proof, "set_option maxHeartbeats 0x200000 in\n")
+    heartbeat(error=f"{new_proof}:1: maxHeartbeats 2097152")
+    write(root / new_proof, "set_option maxHeartbeats 0b0 in\n")
+    heartbeat(error=f"{new_proof}:1: maxHeartbeats 0")
     write(root / new_proof, '''/- set_option maxHeartbeats 2000000
 /- set_option maxHeartbeats 0 -/
 -/
@@ -476,14 +480,9 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     write(root / budget, f"{new_proof} 2000000\n{old_proof} 2000000\n")
     heartbeat("--changed", "HEAD", *families, error="remove the new entry")
 
-    # An entry the base holds for an older pull request may be added, at its value only.
-    write(root / budget, f"# pending: {new_proof} 2000000\n{old_proof} 2000000\n")
-    git("commit", "-qm", "pending entry", "--", budget)
+    # A new entry is never pre-authorized by a comment in the base allowlist.
     write(root / budget, f"{new_proof} 2000000\n{old_proof} 2000000\n")
-    allowed = subprocess.run([*check, "--changed", "HEAD", *families], cwd=root, capture_output=True, text=True)
-    assert allowed.returncode == 0 and budget not in allowed.stderr, allowed
-    write(root / budget, f"# pending: {new_proof}\n{old_proof} 2000000\n")
-    heartbeat(error="expected a pending path and a positive decimal ceiling")
+    heartbeat("--heartbeat-base", "HEAD", error="remove the new entry")
     write(root / budget, f"{new_proof} 2000000\n{old_proof} 2000000\n")
     write(root / new_proof, "set_option maxHeartbeats 3000000\n")
     write(root / budget, f"{new_proof} 3000000\n{old_proof} 2000000\n")

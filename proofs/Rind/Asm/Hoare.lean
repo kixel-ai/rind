@@ -31,9 +31,6 @@ than writing a local `Runs`, `Pub` or `Pre`:
 `Rind.Asm.Tactics` has `step_block`, which runs one block, and `frame_solve`,
 which closes what a block leaves alone. -/
 
-/-- What an instruction set's `exec` and `addrs` unfold to, for `step_block`. -/
-register_simp_attr asm_simp
-
 open VG
 namespace rind.asm
 

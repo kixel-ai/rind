@@ -2,11 +2,6 @@
 # Only lower or remove a line: `admin/lean-modules --changed` refuses a new or raised one
 # against the merge base. Without a base, review has to catch those.
 #
-# Pull requests opened before the budget may add these lines when they land. Delete the
-# comment with them.
-# pending: proofs/Rind/X86_64/KeccakRound.lean 4000000
-# pending: proofs/Rind/X86_64/Kraken/Guard.lean 2000000
-# pending: proofs/Rind/X86_64/Sha256ShaextAsm.lean 8000000
 proofs/Rind/Aarch64/AesCbc.lean 2000000
 proofs/Rind/Aarch64/AesGcm8x192Entry.lean 4000000
 proofs/Rind/Aarch64/AesGcm8x192First.lean 3000000

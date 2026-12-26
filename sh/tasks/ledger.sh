@@ -4,12 +4,6 @@
 task() {
     case "$1:$2" in
         check:ledger)
-            # The full walk below validates every tracked proof. The changed
-            # invocation also compares heartbeat ceilings with the merge base,
-            # including the shrink-only allowlist rule used by pull requests.
-            if [[ -n "$merge_base" ]]; then
-                run python3 admin/lean-modules --changed "$merge_base"
-            fi
             run python3 admin/lean-modules
             run python3 admin/vg-bridges --imports
             run python3 admin/ledger check
