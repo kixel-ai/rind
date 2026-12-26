@@ -1348,14 +1348,13 @@ fn gcm_stream_case(
     let tag = hex(sealer.finish().as_ref());
     let c = hex(&ciphertext);
     let m = hex(&[a, b].concat());
-    // The two AES-NI paths and the composed one each seal and open what
-    // Rust's sealer made of the two pieces.
-    let pair = format!("{c} {tag} {m} {tag}");
+    // The composed path seals and opens what Rust's sealer made of the two
+    // pieces.
     run.check(
         from,
         "gcm-kernels",
         &["gcm-kernels", &hex(key), &hex(&iv), &hex(aad), &m, &c],
-        &[&*pair; 3].join(" "),
+        &format!("{c} {tag} {m} {tag}"),
     );
 }
 

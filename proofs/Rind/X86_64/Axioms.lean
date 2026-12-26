@@ -2127,7 +2127,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated sysv_x86_64_call.ghash sysv_x86_64_call.sha1 sysv_x86_64_call.vpaes
-  sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.ghashclmul sysv_x86_64_call.aesni
 
 /-- info: _private.Rind.X86_64.Axioms.0.discharge_witness_hkdfChaCha witnesses rind.x86_64.kdf.expand_chacha20_poly1305_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2426,6 +2426,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
 #bv_axioms kdf.sender_seal_spec avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
   vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call.vpaes sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: _private.Rind.X86_64.Axioms.0.discharge_witness_hpke_recipient_open_spec witnesses rind.x86_64.kdf.recipient_open_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2554,6 +2555,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
 #bv_axioms kdf.recipient_open_spec avx2_update_spec avx512_update_spec counter_block_spec sysv_x86_64_call.compare sysv_x86_64_call.vpaes
   gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: _private.Rind.X86_64.Axioms.0.discharge_witness_hpke_recipient_open_spec witnesses rind.x86_64.kdf.recipient_open_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2682,6 +2684,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
 #bv_axioms kdf.recipient_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec
   sysv_x86_64_call.compare sysv_x86_64_call.vpaes gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: _private.Rind.X86_64.Axioms.0.discharge_witness_hpkeExporterSchedule witnesses rind.x86_64.kdf.exporter_schedule_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2718,7 +2721,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated
   sysv_x86_64_call.ghash sysv_x86_64_call.sha1 sysv_x86_64_call.vpaes
-  sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.ghashclmul sysv_x86_64_call.aesni
 
 /-- info: _private.Rind.X86_64.Axioms.0.discharge_witness_hpke_sender_result witnesses rind.x86_64.setup.sender_result; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2781,7 +2784,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated
   sysv_x86_64_call.ghash sysv_x86_64_call.sha1 sysv_x86_64_call.vpaes
-  sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.ghashclmul sysv_x86_64_call.aesni
 
 /-- info: _private.Rind.X86_64.Axioms.0.discharge_witness_hpke_recipient_result witnesses rind.x86_64.setup.recipient_result; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2843,7 +2846,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated
   sysv_x86_64_call.ghash sysv_x86_64_call.sha1 sysv_x86_64_call.vpaes
-  sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.ghashclmul sysv_x86_64_call.aesni
 
 /-- info: _private.Rind.X86_64.Axioms.0.discharge_witness_hpke_recipient_result witnesses rind.x86_64.setup.recipient_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2905,7 +2908,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated
   sysv_x86_64_call.ghash sysv_x86_64_call.sha1 sysv_x86_64_call.vpaes
-  sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.ghashclmul sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.hpke.x25519_parse witnesses rind.x86_64.setup.x25519_parse; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3548,6 +3551,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
 #bv_axioms setup.first_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
   gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
   vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call.vpaes sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: _private.Rind.X86_64.Axioms.0.discharge_witness_hpke_first_open witnesses rind.x86_64.setup.first_open; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3676,6 +3680,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
 #bv_axioms setup.first_open avx2_update_spec avx512_update_spec counter_block_spec sysv_x86_64_call.compare sysv_x86_64_call.vpaes
   gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: _private.Rind.X86_64.Axioms.0.discharge_witness_hpke_export_context witnesses rind.x86_64.setup.export_context; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3878,7 +3883,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated
-  vg_p256_ecdh_ffi vg_x25519_exchange_ffi sysv_x86_64_call.ghashclmul
+  vg_p256_ecdh_ffi vg_x25519_exchange_ffi sysv_x86_64_call.ghashclmul sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.hpke.mlkem_decap_panic_free witnesses rind.x86_64.constructors.mlkem_decap_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3902,7 +3907,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated sha3_keccak4_f1600_spec_generated
   sha3_keccak_f1600_spec_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated
-  vg_mlkem768_decaps_ffi sysv_x86_64_call.ghashclmul
+  vg_mlkem768_decaps_ffi sysv_x86_64_call.ghashclmul sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.hpke.xwing_decap_panic_free witnesses rind.x86_64.constructors.xwing_decap_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3946,7 +3951,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated sha3_keccak4_f1600_spec_generated
   sha3_keccak_f1600_spec_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated
-  vg_mlkem768_decaps_ffi vg_x25519_exchange_ffi sysv_x86_64_call.ghashclmul
+  vg_mlkem768_decaps_ffi vg_x25519_exchange_ffi sysv_x86_64_call.ghashclmul sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.hpke.parse witnesses rind.x86_64.constructors.parse; outside facts: [] -/
 #guard_msgs in
@@ -5196,13 +5201,13 @@ theorem rind.x86_64.witness.randomNonceSeal
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_new using witness.aesNew
-#bv_axioms aes_new sysv_x86_64_call.vpaes
+#bv_axioms aes_new sysv_x86_64_call.vpaes sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesEncrypt witnesses rind.x86_64.aes_encrypt_block; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
 #check_witness aes_encrypt_block using witness.aesEncrypt
-#bv_axioms aes_encrypt_block sysv_x86_64_call.vpaes
+#bv_axioms aes_encrypt_block sysv_x86_64_call.vpaes sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesHeaderNew witnesses rind.x86_64.aes_header_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5214,13 +5219,13 @@ theorem rind.x86_64.witness.randomNonceSeal
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_header_new using witness.aesHeaderNew
-#bv_axioms aes_header_new sysv_x86_64_call.vpaes
+#bv_axioms aes_header_new sysv_x86_64_call.vpaes sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesHeaderMask witnesses rind.x86_64.aes_header_mask; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
 #check_witness aes_header_mask using witness.aesHeaderMask
-#bv_axioms aes_header_mask sysv_x86_64_call.vpaes
+#bv_axioms aes_header_mask sysv_x86_64_call.vpaes sysv_x86_64_call.aesni
 
 /-- info: _private.Rind.X86_64.Axioms.0.discharge_witness_hkdfAesHeader witnesses rind.x86_64.kdf.expand_aes_header_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5240,7 +5245,7 @@ theorem rind.x86_64.witness.randomNonceSeal
   sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
-  sha512_block_data_order_nohw_spec_generated sysv_x86_64_call.sha1 sysv_x86_64_call.vpaes
+  sha512_block_data_order_nohw_spec_generated sysv_x86_64_call.sha1 sysv_x86_64_call.vpaes sysv_x86_64_call.aesni
 
 -- Pin the translated VAES constructor and both table views independently of dispatch.
 /-- info: rind.x86_64.witness.vaesNew witnesses rind.x86_64.vaes_new_eq; outside facts: [∃ t,
@@ -5278,6 +5283,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness aes_gcm_new using witness.aesGcmNew
 #bv_axioms aes_gcm_new sysv_x86_64_call.ghash sysv_x86_64_call.vpaes sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesGcmSealer witnesses rind.x86_64.aes_gcm_sealer; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5290,7 +5296,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness aes_gcm_sealer using witness.aesGcmSealer
 #bv_axioms aes_gcm_sealer aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_ffi sysv_x86_64_call.ghash sysv_x86_64_call.vpaes
-  sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.ghashclmul sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesGcmSeal witnesses rind.x86_64.aes_gcm_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5305,6 +5311,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #bv_axioms aes_gcm_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
   gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
   vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call.vpaes sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesGcmAppend witnesses rind.x86_64.aes_gcm_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5319,6 +5326,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #bv_axioms aes_gcm_seal_append_tag avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
   vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call.vpaes sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesGcmSealVec witnesses rind.x86_64.aes_gcm_seal_append_tag_vec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5333,6 +5341,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #bv_axioms aes_gcm_seal_append_tag_vec avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
   vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call.vpaes sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesGcmOpenTag witnesses rind.x86_64.aes_gcm_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5347,6 +5356,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #bv_axioms aes_gcm_open_separate_tag avx2_update_spec avx512_update_spec counter_block_spec
   sysv_x86_64_call.compare sysv_x86_64_call.vpaes gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesGcmOpen witnesses rind.x86_64.aes_gcm_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5361,6 +5371,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #bv_axioms aes_gcm_open avx2_update_spec avx512_update_spec counter_block_spec sysv_x86_64_call.compare sysv_x86_64_call.vpaes
   gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.gcmNew witnesses rind.x86_64.gcm_key_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5373,6 +5384,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness gcm_key_new using witness.gcmNew
 #bv_axioms gcm_key_new sysv_x86_64_call.ghash sysv_x86_64_call.vpaes sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.gcmSeal witnesses rind.x86_64.gcm_key_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5387,6 +5399,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #bv_axioms gcm_key_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
   gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
   vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call.vpaes sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.gcmAppend witnesses rind.x86_64.gcm_key_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5401,6 +5414,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #bv_axioms gcm_key_seal_append_tag avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
   vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call.vpaes sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.gcmOpenTag witnesses rind.x86_64.gcm_key_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5415,6 +5429,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #bv_axioms gcm_key_open_separate_tag avx2_update_spec avx512_update_spec counter_block_spec
   sysv_x86_64_call.compare sysv_x86_64_call.vpaes gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.gcmOpen witnesses rind.x86_64.gcm_key_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5429,6 +5444,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #bv_axioms gcm_key_open avx2_update_spec avx512_update_spec counter_block_spec sysv_x86_64_call.compare sysv_x86_64_call.vpaes
   gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.ed25519Generate witnesses rind.x86_64.ed25519_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9828,7 +9844,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_wrap_spec using witness.kekWrap
-#bv_axioms kek_wrap_spec sysv_x86_64_call.vpaes
+#bv_axioms kek_wrap_spec sysv_x86_64_call.vpaes sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.kekUnwrap witnesses rind.x86_64.kek_unwrap_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9842,6 +9858,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #check_witness kek_unwrap_spec using witness.kekUnwrap
 #bv_axioms kek_unwrap_spec sysv_x86_64_call.compare sysv_x86_64_call.vpaes
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.kekWrapPadded witnesses rind.x86_64.kek_wrap_padded_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9853,7 +9870,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_wrap_padded_spec using witness.kekWrapPadded
-#bv_axioms kek_wrap_padded_spec sysv_x86_64_call.vpaes
+#bv_axioms kek_wrap_padded_spec sysv_x86_64_call.vpaes sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.kekUnwrapPadded witnesses rind.x86_64.kek_unwrap_padded_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9867,6 +9884,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #check_witness kek_unwrap_padded_spec using witness.kekUnwrapPadded
 #bv_axioms kek_unwrap_padded_spec sysv_x86_64_call.compare sysv_x86_64_call.vpaes
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.kekWrapKey witnesses rind.x86_64.kek_wrap_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9878,7 +9896,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_wrap_key_spec using witness.kekWrapKey
-#bv_axioms kek_wrap_key_spec sysv_x86_64_call.vpaes
+#bv_axioms kek_wrap_key_spec sysv_x86_64_call.vpaes sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.kekUnwrapKey witnesses rind.x86_64.kek_unwrap_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9892,6 +9910,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #check_witness kek_unwrap_key_spec using witness.kekUnwrapKey
 #bv_axioms kek_unwrap_key_spec sysv_x86_64_call.compare sysv_x86_64_call.vpaes
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesModeNew witnesses rind.x86_64.expand_key_mode_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9903,7 +9922,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness expand_key_mode_spec using witness.aesModeNew
-#bv_axioms expand_key_mode_spec sysv_x86_64_call.vpaes
+#bv_axioms expand_key_mode_spec sysv_x86_64_call.vpaes sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesModeDecNew witnesses rind.x86_64.dec_key_new_mode_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9915,7 +9934,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness dec_key_new_mode_spec using witness.aesModeDecNew
-#bv_axioms dec_key_new_mode_spec sysv_x86_64_call.vpaes
+#bv_axioms dec_key_new_mode_spec sysv_x86_64_call.vpaes sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesCtr witnesses rind.x86_64.aes_ctr_apply_spec; outside facts: [] -/
 #guard_msgs in
@@ -9942,7 +9961,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_ctr_new_spec using witness.aesCtrNew
-#bv_axioms aes_ctr_new_spec sysv_x86_64_call.vpaes
+#bv_axioms aes_ctr_new_spec sysv_x86_64_call.vpaes sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesCtrApi witnesses rind.x86_64.aes_ctr_apply_keystream_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9974,7 +9993,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypting_key_new_spec using witness.aesCbcNew
-#bv_axioms aes_cbc_encrypting_key_new_spec sysv_x86_64_call.vpaes
+#bv_axioms aes_cbc_encrypting_key_new_spec sysv_x86_64_call.vpaes sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesCbcDecNew witnesses rind.x86_64.aes_cbc_decrypting_key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9986,7 +10005,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_new_spec using witness.aesCbcDecNew
-#bv_axioms aes_cbc_decrypting_key_new_spec sysv_x86_64_call.vpaes
+#bv_axioms aes_cbc_decrypting_key_new_spec sysv_x86_64_call.vpaes sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesCbcEncryptBlocks witnesses rind.x86_64.aes_cbc_encrypt_blocks_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -16350,6 +16369,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #bv_axioms aes_gcm_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec sysv_x86_64_call.compare sysv_x86_64_call.vpaes
   gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.aesGcmOpenTag witnesses rind.x86_64.aes_gcm_open_separate_tag_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -16364,6 +16384,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #bv_axioms aes_gcm_open_separate_tag_panic_free avx2_update_spec avx512_update_spec counter_block_spec
   sysv_x86_64_call.compare sysv_x86_64_call.vpaes gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.gcmOpen witnesses rind.x86_64.gcm_key_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -16378,6 +16399,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #bv_axioms gcm_key_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec sysv_x86_64_call.compare sysv_x86_64_call.vpaes
   gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.gcmOpenTag witnesses rind.x86_64.gcm_key_open_separate_tag_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -16392,6 +16414,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #bv_axioms gcm_key_open_separate_tag_panic_free avx2_update_spec avx512_update_spec counter_block_spec
   sysv_x86_64_call.compare sysv_x86_64_call.vpaes gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi sysv_x86_64_call.ghashclmul
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.chachaOpen witnesses rind.x86_64.chacha20_poly1305_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -16447,6 +16470,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #check_witness kek_unwrap_panic_free using witness.kekUnwrapKey
 #bv_axioms kek_unwrap_panic_free sysv_x86_64_call.compare sysv_x86_64_call.vpaes
+  sysv_x86_64_call.aesni
 
 /-- info: rind.x86_64.witness.kem.ciphertextNew witnesses rind.x86_64.mlkem_ciphertext_new_panic_free; outside facts: [] -/
 #guard_msgs in

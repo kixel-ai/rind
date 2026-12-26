@@ -59,6 +59,30 @@ opens with empty AAD at 192, 224 and 240 bytes already took 1.10, 1.15
 and 1.16 times aws-lc-rs in the baseline. Those sizes warrant a separate
 test of the existing AVX-512 masked tail.
 
+### AES-NI assembly and the five-block tail
+
+The serial-tail recommendation above comes from the earlier prototype.
+The [AES-NI assembly change](https://github.com/kixel-ai/rind/pull/2850)
+now sends complete 128-byte chunks through `aes_ctr::apply_by8`. A final
+1–127 bytes uses `aes_ctr::xor_tail`, which makes one five-block AES-NI call
+for up to 80 bytes and a second call from counter +5 for the remainder. It
+copies back only the used bytes, so a 129-byte seal does not run an eight-block
+call for one byte. The AES-CTR tail tests cover every length through 256 bytes
+and counter wraparound. The published Arrow Lake measurements above are from
+the earlier prototype and do not claim to measure this five-block tail.
+
+On the available Xeon 6973P-C, a pinned Swole sweep of 65, 80, 127, 129,
+160, 192 and 255 bytes under a 13-byte AAD measured the merge base, this
+head and aws-lc-rs for all three key sizes. The head-to-aws-lc-rs ratios over
+those rows were 0.67–0.87 for AES-128, 0.82–1.05 for AES-192 and 0.83–1.04
+for AES-256. The head-to-base ratios were 1.26–1.61, 1.29–1.88 and 1.29–1.86
+respectively. This host has no Arrow Lake P-core, so those ratios do not
+replace the Arrow Lake measurements above. The published TLS row with 64 B of
+application data seals a 65-byte AEAD record. On this host it measured 290.7 ns
+on the head versus 256.8 ns on the merge base, a 1.13 ratio, below the 1.20
+limit. The base's intrinsic tail is an unproven fast path, while this tail is
+the proven assembly path required by the verification-first rule.
+
 ## VAES from 65 through 255 bytes
 
 The table gives the median and range of elapsed time relative to the

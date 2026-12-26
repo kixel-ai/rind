@@ -101,10 +101,10 @@ ghash_items() {
 }
 check_quote X86_64/GhashModel ghash_items
 aes_gcm_items() {
-    items rind/src/low/x86_64/aes_gcm.rs 'fn counter_block(' 'fn short<' 'fn composed<' 'fn by8<' 'impl Counter {' 'const COUNTER_1:' \
-        'const BYTESWAP:' 'const BYTESWAP_EPI64:'
+    items rind/src/low/x86_64/aes_gcm.rs 'fn composed<' 'const BYTESWAP:' 'const BYTESWAP_EPI64:'
     items rind/src/low/x86_64/aes.rs 'pub(super) fn load_stored(' 'fn broadcast_block(' '    pub(crate) fn round_keys_512(&self)' 'impl RoundKeys512 {'
-    items rind/src/low/x86_64/aes_gcm.rs 'fn _cipher_avx512<' 'impl Counter512 {' 'const COUNTER_512_4:' \
+    items rind/src/low/x86_64/aes_gcm.rs 'fn _cipher_avx512<' 'impl Counter512 {' 'const COUNTER_512_1234:' \
+        'const COUNTER_512_4:' \
         'const BYTESWAP_512:' 'const BYTESWAP_512_EPI64:'
     items rind/src/low/x86_64/aes_gcm_vaes.rs '    pub(crate) fn cipher<const ENC' \
         'unsafe fn update_enc_avx2(' 'unsafe fn update_dec_avx2(' \

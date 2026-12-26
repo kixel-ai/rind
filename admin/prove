@@ -5188,6 +5188,18 @@ x86_aes=(
     --opaque crate::low::x86_64::aes::HwDecKey::as_aes_key
     --opaque crate::low::x86_64::aes::HwDecKey::schedule
     --opaque crate::low::x86_64::aes::load_stored
+    --opaque crate::low::x86_64::aes::aes128_expand
+    --opaque crate::low::x86_64::aes::aes128_encrypt
+    --opaque crate::low::x86_64::aes::aes128_decrypt
+    --opaque crate::low::x86_64::aes::aes128_invert
+    --opaque crate::low::x86_64::aes::aes192_expand
+    --opaque crate::low::x86_64::aes::aes192_encrypt
+    --opaque crate::low::x86_64::aes::aes192_decrypt
+    --opaque crate::low::x86_64::aes::aes192_invert
+    --opaque crate::low::x86_64::aes::aes256_expand
+    --opaque crate::low::x86_64::aes::aes256_encrypt
+    --opaque crate::low::x86_64::aes::aes256_decrypt
+    --opaque crate::low::x86_64::aes::aes256_invert
     --include crate::low::x86_64::vpaes_x86_64
     --start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::new
     --start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::key_len
@@ -5209,6 +5221,8 @@ x86_aes=(
     --opaque crate::low::x86_64::aes_ctr::vg_ctr128
     --opaque crate::low::x86_64::aes::HwKey::vg_schedule
     --opaque crate::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks
+    --opaque crate::low::x86_64::aes_ctr::xor_ctr5
+    --opaque crate::low::x86_64::aes_ctr::xor_ctr8
 )
 # GHASH over every x86_64 table, which that model also calls. Its assembly
 # and its 512-bit loops stay opaque.
@@ -5488,12 +5502,8 @@ translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
     --opaque crate::low::x86_64::aes::RoundKeys512 \
     "${x86_ghash[@]}" \
     --include crate::low::x86_64::aes_gcm \
-    --opaque crate::low::x86_64::aes_gcm::counter_block \
-    --opaque crate::low::x86_64::aes_gcm::short \
     --opaque crate::low::x86_64::aes_gcm::composed \
-    --opaque crate::low::x86_64::aes_gcm::by8 \
     --opaque crate::low::x86_64::aes_gcm::_cipher_avx512 \
-    --opaque crate::low::x86_64::aes_gcm::Counter \
     --opaque crate::low::x86_64::aes_gcm::Counter512 \
     --opaque crate::low::x86_64::aes_gcm_vg \
     --start-from 'crate::low::x86_64::aes_gcm_vg::_::seal' \

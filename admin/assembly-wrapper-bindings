@@ -921,6 +921,9 @@ def inline_blocks(hol, arch):
         ("Compare", "FunsExternal", "compare16", "cpu::ct_compare_16", 0),
         ("GhashClmul", "AesOps.AssemblyExternal", "hashBlocks", "ghash::hash_blocks", 0),
         ("GhashClmul", "AesOps.AssemblyExternal", "keyPowers", "ghash::key_powers", 0),
+        *(("AesNi", "AesOps.AssemblyExternal", f"aes{bits}{name.capitalize()}", f"aes::aes{bits}_{name}", 0)
+          for bits in (128, 192, 256) for name in ("expand", "encrypt", "decrypt", "invert")),
+        *(("AesNi", "AesOps.AssemblyExternal", f"xorCtr{n}", f"aes_ctr::xor_ctr{n}", 0) for n in (5, 8)),
     ]:
         try:
             block = hol["Wrapper"](arch, f"rind::low::{arch}::{path}", inline=arch == "x86_64" and not stack)

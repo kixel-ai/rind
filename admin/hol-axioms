@@ -483,7 +483,7 @@ class Wrapper:
         self.ret = None
         compare = inline and ret in ("u8", "u64", "usize", "bool")
         self.return_type = ret if arch == "aarch64" or compare else None
-        if arch == "aarch64" or compare:
+        if arch == "aarch64" or inline:
             body = self.prepare(body)
         self.output = None
         if compression and arch == "aarch64":
@@ -743,10 +743,11 @@ class Wrapper:
                 self.prepared = {length: ("length", (a, b)),
                                  a: ("address", a), b: ("address", b)}
                 return body[m.end():]
-        if m := re.match(r"\s*let\((\w+),(\w+)\)=\(u128::from_ne_bytes\(\*\1\),u128::from_ne_bytes\(\*\2\)\);", body):
-            a, b = m.groups()
-            if a != b and all(self.args.get(p) == ("ref", "u8", 16) for p in (a, b)):
-                for p in (a, b):
+        if m := (re.match(r"\s*let\((\w+),(\w+)\)=\(u128::from_ne_bytes\(\*\1\),u128::from_ne_bytes\(\*\2\)\);", body)
+                 or re.match(r"\s*let (\w+)=u128::from_ne_bytes\(\*\1\);", body)):
+            blocks = m.groups()
+            if len(set(blocks)) == len(blocks) and all(self.args.get(p) == ("ref", "u8", 16) for p in blocks):
+                for p in blocks:
                     self.prepared[f"{p} as u64"] = ("word", f"(rind.spec.leNat ({p}.val.take 8))")
                     self.prepared[f"({p}>>64)as u64"] = ("word", f"(rind.spec.leNat ({p}.val.drop 8))")
                 return body[m.end():]

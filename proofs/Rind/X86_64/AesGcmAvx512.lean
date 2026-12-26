@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.AesGcmClmul
 public import Rind.X86_64.GhashAvx512
+public import Rind.RowSelect
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
@@ -23,8 +24,8 @@ open rind.x86_64.aes
 
 /-! ## The counters -/
 
-/-- `Counter512`'s counters for the blocks `i` to `i + 3` from `icb`, each as
-`Counter` keeps it. -/
+/-- `Counter512`'s counters for the blocks `i` to `i + 3` from `icb`, each with
+its 64-bit halves swapped. -/
 def counter512 (icb : Quad32) (i : Nat) : BitVec 512 := ofLanes128 fun b => swap (inc32 icb (i + b))
 
 /-- `PSHUFB` reads each selector byte's top bit and low four bits alone. -/
@@ -55,22 +56,23 @@ theorem counter_512_4 : (0x00000000000000040000000000000000000000000000000400000
     ofLanes128 fun _ => 0x4_00000000_00000000#128 := by
   decide
 
-/-- `PADDD` of four in the counter word steps the swapped counter as `inc32`. -/
-theorem add_counter4 (q : Quad32) : paddd (swap q) 0x4_00000000_00000000#128 = swap (inc32 q 4) := by
+/-- `PADDD` of `n` in the counter word steps the swapped counter as `inc32`. -/
+theorem add_counter_word (q : Quad32) (n : Nat) :
+    paddd (swap q) (ofLanes32 fun i => if i = 2 then BitVec.ofNat 32 n else 0) = swap (inc32 q n) := by
   unfold paddd
-  conv_rhs => rw [← ofLanes32_lane32 (swap (inc32 q 4))]
+  conv_rhs => rw [← ofLanes32_lane32 (swap (inc32 q n))]
   apply ofLanes32_ext
   intro i hi
-  have c0 : lane32 0x4_00000000_00000000#128 0 = 0#32 := by decide
-  have c1 : lane32 0x4_00000000_00000000#128 1 = 0#32 := by decide
-  have c2 : lane32 0x4_00000000_00000000#128 2 = 4#32 := by decide
-  have c3 : lane32 0x4_00000000_00000000#128 3 = 0#32 := by decide
-  rw [lane32_swap _ hi, lane32_swap _ hi]
-  interval_cases i
-  · rw [c0, BitVec.add_zero]; exact (lane32_inc32 q 4 (by omega) (by omega)).symm
-  · rw [c1, BitVec.add_zero]; exact (lane32_inc32 q 4 (by omega) (by omega)).symm
-  · rw [c2, show (2 + 2) % 4 = 0 by rfl, lane32_inc32_zero]
-  · rw [c3, BitVec.add_zero]; exact (lane32_inc32 q 4 (by omega) (by omega)).symm
+  rw [rind.select.lane32_ofLanes32 _ hi, lane32_swap _ hi, lane32_swap _ hi]
+  by_cases h : i = 2
+  · subst h
+    rw [ite_eq_left rfl, show (2 + 2) % 4 = 0 by rfl, lane32_inc32_zero]
+  · rw [ite_eq_right h]
+    exact (BitVec.add_zero _).trans (lane32_inc32 q n (by omega) (by omega)).symm
+
+theorem add_counter4 (q : Quad32) : paddd (swap q) 0x4_00000000_00000000#128 = swap (inc32 q 4) := by
+  rw [show (0x4_00000000_00000000#128 : BitVec 128) = ofLanes32 fun i => if i = 2 then BitVec.ofNat 32 4 else 0 by
+    decide, add_counter_word]
 
 theorem pshufb_byteswap_epi64 (v : BitVec 128) :
     pshufb v 0x08090a0b_0c0d0e0f_00010203_04050607#128 = reverseBytesQuad32 (swap v) := by
@@ -92,18 +94,26 @@ theorem next4_eq (icb : Quad32) (i : Nat) :
   · apply ofLanes128_ext; intro b hb
     rw [add_counter4, inc32_inc32, show i + b + 4 = i + 4 + b by omega]
 
+theorem counter_512_1234 : (0x00000000000000040000000000000000000000000000000300000000000000000000000000000002000000000000000000000000000000010000000000000000#512 : BitVec 512) =
+    ofLanes128 fun b => ofLanes32 fun i => if i = 2 then BitVec.ofNat 32 (b + 1) else 0 := by
+  decide
+
 theorem counter512_new (j0 : Quad32) (y0 : Std.Array U8 16#usize)
     (hy : loadBytes y0.val = reverseBytesQuad32 j0) :
     low.x86_64.aes_gcm.Counter512.new y0 = ok (counter512 (inc32 j0 1) 0) := by
-  have hq : ∀ q : Quad32, pshufb (reverseBytesQuad32 q) 0x08090a0b_0c0d0e0f_00010203_04050607#128 = swap q :=
-    fun q => by rw [pshufb_byteswap_epi64, rev_swap_rev]
-  obtain ⟨i0, i1, i2, i3, -⟩ := imm_facts
-  rw [low.x86_64.aes_gcm.Counter512.new, counter_new j0 y0 hy, bind_ok]
-  simp only [counter_next, bind_ok, uncurry_apply_pair, low.x86_64.aes_gcm.BYTESWAP_EPI64, setzero512_eq,
-    shuffle_epi8_eq, hq, insert512_eq, i0, i1, i2, i3]
-  refine congrArg ok (ofLanes128_ext _ _ fun b hb => ?_)
-  rcases (by omega : b = 0 ∨ b = 1 ∨ b = 2 ∨ b = 3) with rfl | rfl | rfl | rfl <;>
-    simp [inc32_inc32, inc32_zero]
+  have halves (x : BitVec 128) : x.extractLsb' 64 64 ++ x.extractLsb' 0 64 = x := by
+    apply BitVec.eq_of_getLsbD_eq; intro k hk
+    rw [BitVec.getLsbD_append, BitVec.getLsbD_extractLsb', BitVec.getLsbD_extractLsb']
+    by_cases h : k < 64
+    · simp [h]
+    · simp [h, show k - 64 < 64 by omega, show 64 + (k - 64) = k by omega]
+  simp only [low.x86_64.aes_gcm.Counter512.new, core.core_arch.x86.sse2._mm_set_epi64x, bind_ok, halves, hy,
+    low.x86_64.aes_gcm.BYTESWAP_EPI64, shuffle_byteswap_epi64, rev_swap_rev, broadcast512_eq,
+    low.x86_64.aes_gcm.COUNTER_512_1234]
+  rw [counter_512_1234, add512_eq]
+  refine congrArg ok (ofLanes128_ext _ _ fun b _ => ?_)
+  show paddd (swap j0) _ = swap (inc32 (inc32 j0 1) (0 + b))
+  rw [add_counter_word, inc32_inc32, Nat.zero_add, Nat.add_comm]
 
 /-! ## The rounds -/
 
@@ -324,14 +334,6 @@ end loop
 
 /-! ## Bytes of 512-bit vectors -/
 
-/-- Byte `k` of `Y`, zero past its end. -/
-def yb (Y : List U8) (k : Nat) : BitVec 8 := (Y[k]?.map (·.bv)).getD 0
-
-theorem byte_loadBytes (Y : List U8) {i : Nat} (hi : i < 16) : byte (loadBytes Y) i = yb Y i := by
-  rw [loadBytes, byte_leBytesToQuad32 _ hi]
-  simp only [yb, List.getElem!_eq_getElem?_getD, List.getElem?_map]
-  rfl
-
 theorem byte_lane_load512 (Y : List U8) {j i : Nat} (hj : j < 4) (hi : i < 16) :
     byte (lane128 (loadBytes512 Y) j) i = yb Y (16 * j + i) := by
   rw [loadBytes512, lane128_ofLanes128 _ _ hj, byte_loadBytes _ hi]
@@ -339,13 +341,6 @@ theorem byte_lane_load512 (Y : List U8) {j i : Nat} (hj : j < 4) (hi : i < 16) :
 
 theorem yb_bytes (q : BitVec 128) {i : Nat} (hi : i < 16) : yb (low.x86_64.aes_gcm.bytes q) i = byte q i := by
   simp [yb, low.x86_64.aes_gcm.bytes, storeBytes, leQuad32ToBytes, hi, byte]
-
-theorem yb_append (A B : List U8) (k : Nat) :
-    yb (A ++ B) k = if k < A.length then yb A k else yb B (k - A.length) := by
-  unfold yb
-  split
-  · rw [List.getElem?_append_left (by omega)]
-  · rw [List.getElem?_append_right (by omega)]
 
 theorem yb_bytes512 (v : BitVec 512) {k : Nat} (hk : k < 64) :
     yb (bytes512 v) k = byte (lane128 v (k / 16)) (k % 16) := by
@@ -375,20 +370,6 @@ theorem mask_bit (l k : Nat) (hl : l ≤ 64) (hk : k < 64) :
     (BitVec.allOnes 64 >>> (64 - l)).getLsbD k = decide (k < l) := by
   simp only [BitVec.getLsbD_ushiftRight, BitVec.getLsbD_allOnes, decide_eq_decide]
   omega
-
-theorem u8_ext {a b : U8} (h : a.bv = b.bv) : a = b := by
-  cases a; cases b; cases h; rfl
-
-theorem yb_take (A : List U8) (n k : Nat) : yb (A.take n) k = if k < n then yb A k else 0 := by
-  unfold yb
-  rw [List.getElem?_take]
-  split <;> rfl
-
-theorem yb_replicate (n k : Nat) : yb (List.replicate n 0#u8) k = 0 := by
-  unfold yb
-  by_cases h : k < n
-  · rw [List.getElem?_replicate_of_lt h]; rfl
-  · rw [List.getElem?_eq_none (by simp; omega)]; rfl
 
 theorem bytes512_load512 (Y : List U8) (hY : Y.length = 64) : bytes512 (loadBytes512 Y) = Y := by
   apply List.ext_getElem (by rw [length_bytes512, hY])
@@ -512,40 +493,6 @@ theorem chunksUpTo_range (Y : List U8) :
       intro he; have := congrArg List.length he; simp at this; omega
     rw [ite_eq_right hne, show (Y.length + 63) / 64 = Y.length / 64 + 1 by omega, List.range_succ, List.map_append,
       List.map_singleton, List.take_of_length_le (by simp; omega)]
-
-/-- GHASH's padded blocks of `X`, as 16-byte slices of `X` zero-extended. -/
-theorem padBlocks_range (X : List U8) (N : Nat) (hN : 16 ≤ N) :
-    padBlocks X = (List.range ((X.length + 15) / 16)).map fun b =>
-      blockBE (((X ++ List.replicate N 0#u8).drop (16 * b)).take 16) := by
-  have hw : ∀ b ∈ List.range (X.length / 16), blockBE ((X.drop (16 * b)).take 16) =
-      blockBE (((X ++ List.replicate N 0#u8).drop (16 * b)).take 16) := fun b hb => by
-    have := List.mem_range.1 hb
-    rw [List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by simp; omega)]
-  rw [padBlocks, chunksOf, List.map_map]
-  by_cases h : X.length % 16 = 0
-  · have : chunksRest 16 X = [] := List.eq_nil_of_length_eq_zero (by rw [chunksRest_length]; exact h)
-    rw [this, ite_eq_left rfl, List.append_nil, show (X.length + 15) / 16 = X.length / 16 by omega]
-    exact List.map_congr_left hw
-  · have hne : chunksRest 16 X ≠ [] := fun he => by
-      have := congrArg List.length he; rw [chunksRest_length] at this; simp at this; omega
-    rw [ite_eq_right hne, show (X.length + 15) / 16 = X.length / 16 + 1 by omega, List.range_succ, List.map_append,
-      List.map_singleton]
-    refine congrArg₂ (· ++ ·) (List.map_congr_left hw) ?_
-    rw [tailBlock, chunksRest]
-    congr 2
-    congr 1
-    apply List.ext_getElem?; intro k
-    by_cases hk : k < X.length - 16 * (X.length / 16)
-    · have h1 : 16 * (X.length / 16) + k < X.length := by omega
-      simp [List.getElem?_take, List.getElem?_drop, List.getElem?_append, hk, h1, show k < 16 by omega]
-    · by_cases hk' : k < 16
-      · have h1 : ¬ 16 * (X.length / 16) + k < X.length := by omega
-        have h2 : 16 * (X.length / 16) + k - X.length < N := by omega
-        have h3 : k - (X.length - 16 * (X.length / 16)) < 16 - (X.length - 16 * (X.length / 16)) := by omega
-        simp [List.getElem?_take, List.getElem?_drop, List.getElem?_append, List.getElem?_replicate, hk, hk', h1,
-          h2, h3]
-      · have h3 : ¬ k - (X.length - 16 * (X.length / 16)) < 16 - (X.length - 16 * (X.length / 16)) := by omega
-        simp [List.getElem?_take, List.getElem?_drop, List.getElem?_append, List.getElem?_replicate, hk, hk', h3]
 
 theorem slice_partial (X : List U8) (N : Nat) (hN : 16 ≤ N) :
     ((X ++ List.replicate N 0#u8).drop (16 * (X.length / 16))).take 16 =

@@ -809,14 +809,6 @@ pub(crate) fn store_partial(out: &mut [u8], block: [u8; 16]) {
     }
 }
 
-/// `v` as a vector, its bits unchanged: computed from its halves, rather than
-/// transmuted, so that Aeneas translates it.
-#[inline]
-pub(super) fn u128_to_m128i(v: u128) -> __m128i {
-    // SAFETY: every x86_64 CPU has SSE2
-    unsafe { _mm_set_epi64x((v >> 64) as i64, v as i64) }
-}
-
 /// Constant for vpternlogd which is three-operand XOR.
 ///
 /// Find `xorABC` in Table 5.2, Intel Volume 2C: Instruction Set Reference, V

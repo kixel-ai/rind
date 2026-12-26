@@ -61,7 +61,8 @@ theorem padBlocks_flat (bs : List (Std.Array U8 16#usize)) :
       ite_eq_left (List.eq_nil_of_length_eq_zero (by rw [chunksRest_length, hb]))]
     rfl
 
-private theorem chunks_spec (s : Slice U8) :
+/-- `as_chunks` splits off the whole blocks. -/
+theorem as_chunks16_spec (s : Slice U8) :
     core.slice.Slice.as_chunks 16#usize s ⦃ p =>
       p.1.val.map (·.val) = chunksOf 16 s.val ∧ p.2.val = chunksRest 16 s.val ⦄ := by
   simp only [core.slice.Slice.as_chunks, show (16#usize).val = 16 from rfl,
@@ -73,18 +74,19 @@ private theorem chunks_spec (s : Slice U8) :
 
 /-! ## `add`, `add_lengths`, and `tag` -/
 
-private theorem usize_lt (a : Usize) : a.val < 2 ^ 64 := by
+theorem usize_lt_64 (a : Usize) : a.val < 2 ^ 64 := by
   have := a.hBounds
   rcases System.Platform.numBits_eq with h | h <;> simp only [UScalarTy.numBits, h] at this <;> omega
 
-private theorem cast_val (a : Usize) : (UScalar.cast .U128 a).val = a.val := by
+theorem cast_u128_val (a : Usize) : (UScalar.cast .U128 a).val = a.val := by
   rw [UScalar.cast_val_eq, show UScalarTy.U128.numBits = 128 from rfl]
-  exact Nat.mod_eq_of_lt ((usize_lt a).trans (by decide))
+  exact Nat.mod_eq_of_lt ((usize_lt_64 a).trans (by decide))
 
-private theorem bits_eq (a : Usize) (i : U128) (hi : i.val = (UScalar.cast .U128 a).val * 8) :
+/-- A length in bits, as a `u128` holds it. -/
+theorem u128_bits_eq (a : Usize) (i : U128) (hi : i.val = (UScalar.cast .U128 a).val * 8) :
     i.bv = BitVec.ofNat 128 (8 * a.val) := by
-  have := usize_lt a
-  rw [cast_val] at hi
+  have := usize_lt_64 a
+  rw [cast_u128_val] at hi
   apply BitVec.eq_of_toNat_eq
   rw [BitVec.toNat_ofNat]
   change i.val = _
@@ -100,7 +102,7 @@ theorem Hashes.add (bytes : Slice U8) (small : bytes.length < 2 ^ 63) :
     low.x86_64.ghash.Ghash.add g bytes ⦃ g' => g'.table = table ∧
       g'.poly = ghashPoly H g.poly ((padBlocks bytes.val).map toPoly) ⦄ := by
   rw [low.x86_64.ghash.Ghash.add]
-  apply WP.spec_bind (chunks_spec bytes)
+  apply WP.spec_bind (as_chunks16_spec bytes)
   rintro ⟨blocks, tail⟩ ⟨hb, ht⟩
   simp only at hb ht ⊢
   have size : 16 * blocks.length ≤ bytes.length := by
@@ -152,13 +154,13 @@ theorem Hashes.add_lengths (aad msg : Usize) (hm : msg.val < 2 ^ 61) :
   step*
   case hmax =>
     subst i_post
-    have := cast_val aad
-    have := usize_lt aad
+    have := cast_u128_val aad
+    have := usize_lt_64 aad
     have e8 : (8#u128).val = 8 := rfl
     have em : U128.max = 2 ^ 128 - 1 := by rw [U128.max_eq]; norm_num
     rw [e8, em]; omega
-  have h1 : i1.bv = BitVec.ofNat 128 (8 * aad.val) := by subst i_post; exact bits_eq aad i1 i1_post
-  have h4 : i4.bv = BitVec.ofNat 128 (8 * msg.val) := by subst i3_post; exact bits_eq msg i4 i4_post
+  have h1 : i1.bv = BitVec.ofNat 128 (8 * aad.val) := by subst i_post; exact u128_bits_eq aad i1 i1_post
+  have h4 : i4.bv = BitVec.ofNat 128 (8 * msg.val) := by subst i3_post; exact u128_bits_eq msg i4 i4_post
   have hb : block.bv = insertNat64 (insertNat64 (mkfour 0 0 0 0) (8 * aad.val) 1) (8 * msg.val) 0 := by
     simp only [block_post1, i2_post1, h1, h4]
     exact lengths_eq _ _ (by omega)
