@@ -247,6 +247,19 @@ class CallDescTests(unittest.TestCase):
                 self.assertNotIn(line, expected)
                 self.assertIn(line, description)
 
+    def test_described_family_needs_its_own_rule(self):
+        for arch in ("Aarch64", "X86_64"):
+            # The second family has the same lower-case rule name as Sha1,
+            # but that rule covers Sha1Linked, not SHA1Linked.
+            for family in ("Unpinned", "SHA1"):
+                with self.subTest(arch=arch, family=family), tempfile.TemporaryDirectory() as tmp:
+                    linkage = self.bindings["Linkage"](arch)
+                    linkage.runs[family] = "call"
+                    linkage.families[family] = []
+                    (Path(tmp) / arch).mkdir()
+                    with self.assertRaisesRegex(ValueError, f"{family}Linked needs"):
+                        linkage.write(Path(tmp))
+
     def test_sysv_function(self):
         source = (ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text()
         assertion = "    assert!(height.checked_mul(z.len() as u64) == Some(table.len() as u64));\n"
