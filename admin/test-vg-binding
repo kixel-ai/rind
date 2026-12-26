@@ -2,6 +2,7 @@
 """Negative regressions for admin/vg-binding on the pinned VG checkout."""
 
 import pathlib
+import re
 import runpy
 import sys
 import tempfile
@@ -316,10 +317,22 @@ end A
         rust = "".join(code for lang, code in fences(source) if lang == "rust")
         calls = {name for name in IMPORTER["ROOTS"]["x86_64"] if name.startswith("vg_mlkem768_")}
         check("VgMlKem", "x86_64", rust, calls)
-        for old, new in [("Width::best(), ek, h, m", "Width::best(), ek, h, h.unwrap_or(m)"),
-                         ("Width::Base, None", "Width::Base, Some(_)")]:
+        for old, new in [("Width::best(), ek, m", "Width::best(), ek, ek"),
+                         ("                ek,\n                h,\n                m,", "                ek,\n                m,\n                h,"),
+                         ("Width::Base =>", "Width::Avx(_) =>")]:
             with self.assertRaisesRegex(SystemExit, "changed binding|wrong dispatch"):
                 check("VgMlKem", "x86_64", rust.replace(old, new), calls)
+
+    def test_mlkem_methods(self):
+        check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
+        rust = (ROOT / "rind/src/low/aarch64/mlkem768_vg.rs").read_text().split("#[cfg(test)]")[0]
+        plain, hashed = ("vg_mlkem768_encaps_x2_sha3_keccak_sha3", "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3")
+        check("VgMlKem", "aarch64", rust, {plain, hashed})
+        call = {sym: re.search(rf"asm_call!\([^(]*\({sym}::{sym}\)\([^)]*\)\)", rust).group() for sym in (plain, hashed)}
+        swapped = rust.replace(call[plain], "@").replace(call[hashed], call[plain]).replace("@", call[hashed])
+        for sym in (plain, hashed):
+            with self.subTest(sym), self.assertRaisesRegex(SystemExit, "wrong method"):
+                check("VgMlKem", "aarch64", swapped, {sym})
 
     def test_extra_raw_premise(self):
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))

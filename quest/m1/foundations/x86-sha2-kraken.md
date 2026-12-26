@@ -24,5 +24,5 @@ Promoted from `m3/verified/hol-light-to-lean/x86-sha2.md` to `m1/foundations/` o
 
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - shares Kraken instruction refinements in parallel
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - supplies `SysV` `CallDesc`
-- [Retire ct_compare_bytes axioms and collapse per-family ABI axioms to one per audited ISA](/quest/m1/foundations/retire-ct-compare-and-collapse-abi.md) - collapses audited Kraken calls into one ABI axiom
+- [Collapse per-family ABI axioms to one per audited ISA](/quest/m1/foundations/retire-ct-compare-and-collapse-abi.md) - collapses audited Kraken calls into one ABI axiom
 - [rind's x86_64 and aarch64 HOL Light proofs are ported to Lean](/quest/m3/verified/hol-light-to-lean/README.md) - retains remaining non-TLS x86_64 AES HOL Light ports

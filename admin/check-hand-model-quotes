@@ -80,10 +80,10 @@ vg_rsa_items() {
 }
 check_quote X86_64/VgRsa vg_rsa_items
 check_quote Aarch64/VgRsa items rind/src/low/aarch64/rsa_vg.rs 'const MAX_WORDS:' '    pub(crate) fn precompute('
-check_quote Aarch64/VgMlKem items rind/src/low/aarch64/mlkem768_vg.rs 'struct Scratch(' '    pub(crate) fn check_ek(' '    pub(crate) fn encaps('
+check_quote Aarch64/VgMlKem items rind/src/low/aarch64/mlkem768_vg.rs 'struct Scratch(' '    pub(crate) fn check_ek(' '    pub(crate) fn encaps(' '    pub(crate) fn encaps_hashed('
 check_quote Aarch64/VgP256 items rind/src/low/aarch64/p256_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdh(' '    pub(crate) fn verify('
 check_quote Aarch64/VgP384 items rind/src/low/aarch64/p384_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdsa_verify('
-check_quote X86_64/VgMlKem items rind/src/low/x86_64/mlkem768_vg.rs 'struct Scratch(' '    pub(crate) fn check_ek(' '    pub(crate) fn encaps(' '    fn new(' '    fn as_mut_ptr(' '    fn best(' '    fn all(' 'fn check_ek(' 'fn encaps(' '    pub(crate) fn keygen(' '    pub(crate) fn decaps('
+check_quote X86_64/VgMlKem items rind/src/low/x86_64/mlkem768_vg.rs 'struct Scratch(' '    pub(crate) fn check_ek(' '    pub(crate) fn encaps(' '    fn new(' '    fn as_mut_ptr(' '    fn best(' '    fn all(' 'fn check_ek(' 'fn encaps(' '    pub(crate) fn keygen(' '    pub(crate) fn decaps(' '    pub(crate) fn encaps_hashed('
 check_quote X86_64/VgP256 items rind/src/low/x86_64/p256_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdh(' '    pub(crate) fn verify(' '    fn width(' 'fn ecdh(' 'fn verify('
 check_quote X86_64/VgP384 items rind/src/low/x86_64/p384_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdsa_verify('
 check_quote X86_64/VgCurve25519 items rind/src/low/x86_64/curve25519_ifma.rs '    pub(super) fn new(' '    pub(super) fn as_mut_ptr(' '    pub(crate) fn x25519(' '    pub(crate) fn x25519_base(' '    pub(crate) fn ed25519_key_pair(' '    pub(crate) fn ed25519_sign(' '    pub(crate) fn ed25519_verify(' 'pub(super) fn as_bytes(' 'pub(super) fn as_bytes_mut('
@@ -260,7 +260,7 @@ argon2_items() {
     items rind/src/low/aarch64/cpu.rs 'pub(crate) fn enter_cpu_state('
     items rind/src/low/mcdt.rs '    pub(crate) fn enter(' 'fn enter('
     items rind/src/low/mcdt_none.rs '    pub(crate) fn enter('
-    items rind/src/low/ct.rs '        fn opaque_u64(mut v:'
+    items rind/src/low/ct.rs '        fn opaque_u32(mut v:' '        fn opaque_u64(mut v:'
 }
 check_quote Argon2/FunsExternal argon2_items
 argon2_wipe_items() {
