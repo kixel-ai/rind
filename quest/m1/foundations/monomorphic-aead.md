@@ -71,4 +71,3 @@ Implementation steps:
 - [Decouple cross-tier and cross-algorithm theorem tainting](/quest/m1/foundations/decouple-clean-theorems.md) - coordinates splitting ChaCha20-Poly1305 and QUIC header-protection translations from AES-GCM and XChaCha
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - this quest directly retires `AeadDispatch`'s fn-pointer dispatch and `QuicDispatch`
 - [Deduplicate ML-KEM ek storage and shrink rind-rustls hybrid KX allocations](/quest/m5/speed/rustls-kx-and-mlkem-ek-dedup.md) - complementary non-breaking `rind-rustls` handshake allocation win
-- [Route GcmSealer through the existing stitched VAES and AArch64 PMULL kernels](/quest/m5/speed/gcm-sealer-stitched-kernels.md) - speeds up `Sealer<'a, Aes*Gcm>`'s internal streaming loop

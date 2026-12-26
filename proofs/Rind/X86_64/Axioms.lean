@@ -5141,8 +5141,8 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_sealer using witness.aesGcmSealer
-#bv_axioms aes_gcm_sealer aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_ffi sysv_x86_64_call.ghash sysv_x86_64_call.vpaes
-  sysv_x86_64_call.ghashclmul
+#bv_axioms aes_gcm_sealer avx2_update_spec avx512_update_spec aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_ffi
+  sysv_x86_64_call.ghash sysv_x86_64_call.vpaes sysv_x86_64_call.ghashclmul
 
 /-- info: rind.x86_64.witness.aesGcmSeal witnesses rind.x86_64.aes_gcm_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

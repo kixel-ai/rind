@@ -83,6 +83,20 @@ impl AesGcm {
         }
     }
 
+    /// Where a stitched kernel is faster than [`Self::ctr`] and
+    /// [`Self::ghash`], encrypts and hashes whole blocks and returns true.
+    /// These targets have none, so it changes nothing and returns false.
+    #[inline(always)]
+    pub(crate) fn seal_blocks(
+        &self,
+        _nonce: &[u8; 12],
+        _counter: u32,
+        _xi: &mut [u8; 16],
+        _blocks: &mut [u8],
+    ) -> bool {
+        false
+    }
+
     /// Encrypts the given message.
     ///
     /// On entry, `cipher_inout` contains the plaintext of the message.

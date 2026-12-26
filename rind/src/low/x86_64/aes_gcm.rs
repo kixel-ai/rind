@@ -6,9 +6,10 @@
 use core::arch::x86_64::*;
 use core::mem;
 
-use super::aes::{AesKey, HwKey, load_stored, store};
+use super::aes::{AesKey, HwKey, load, load_stored, store};
 use super::aes_ctr;
 use super::aes_gcm_avx::AvxKernel;
+use super::aes_gcm_vaes::VaesKernel;
 use super::aes_gcm_vg::VgKey;
 use super::cpu::HaveAvx512ForAesGcm;
 use super::ghash::{self, Clmul, Ghash, GhashTable, GhashTableAvx512};
@@ -48,6 +49,61 @@ pub(crate) fn open(
         return vg.open(nonce, aad, cipher_inout, tag);
     }
     ct_equal(&tagged::<false>(key, table, nonce, aad, cipher_inout), tag)
+}
+
+/// Encrypts `blocks`, whole blocks of a longer message, in place from the
+/// counter block `nonce || counter`, folds the ciphertext into the GHASH state
+/// `xi`, in GCM's byte order, and returns true, if the CPU has a stitched
+/// kernel that beats separate CTR and GHASH passes at this length. Otherwise
+/// it changes nothing and returns false.
+#[inline(always)]
+pub(crate) fn seal_blocks(
+    key: &AesKey,
+    table: &GhashTable,
+    nonce: &[u8; 12],
+    counter: u32,
+    xi: &mut [u8; 16],
+    blocks: &mut [u8],
+) -> bool {
+    let Some((hw_key, vaes)) = vaes(key, table, blocks.len()) else {
+        return false;
+    };
+    let mut ghash = Ghash::new(table);
+    ghash.current = *xi;
+    // The kernel starts from the block after the one it is given.
+    // A vector XOR, so `cipher`'s 16-byte load of the block is forwarded.
+    let change = 1 ^ u128::from(counter.wrapping_sub(1));
+    let (first, change) = (load(&counter_block(nonce)), load(&change.to_be_bytes()));
+    // SAFETY: every x86_64 CPU has SSE2
+    let y0 = unsafe { _mm_xor_si128(first, change) };
+    vaes.cipher::<true>(hw_key, &store(y0), &mut ghash, blocks);
+    *xi = ghash.current;
+    true
+}
+
+/// The VAES kernel, where it is the fastest path to encrypt `len` bytes.
+#[inline(always)]
+fn vaes<'a>(
+    key: &'a AesKey,
+    table: &'a GhashTable,
+    len: usize,
+) -> Option<(&'a HwKey, &'a VaesKernel)> {
+    // First, so a short piece pays one comparison.
+    if len < VAES_AVX2_MINIMUM_CIPHER_LEN {
+        return None;
+    }
+    let AesKey::Hw(hw_key) = key else {
+        return None;
+    };
+    match table {
+        GhashTable::Avx512(GhashTableAvx512 { vaes, zen5, .. })
+            if use_avx512_kernel(true, hw_key, *zen5, len) =>
+        {
+            Some((hw_key, vaes))
+        }
+        GhashTable::VaesAvx2(vaes, _) => Some((hw_key, vaes)),
+        _ => None,
+    }
 }
 
 /// Vale's AES-GCM, where the CPU runs it, it has a routine for the key size,

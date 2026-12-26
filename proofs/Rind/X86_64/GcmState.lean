@@ -127,16 +127,18 @@ theorem chunk_blocks_eq : mid.gcm_sealer.CHUNK_BLOCKS = 192#usize := by
 
 variable {cap : Nat}
 
-/-- Whole blocks at a boundary encrypt and hash a chunk at a time. -/
-theorem crypt_blocks_spec {d : Spec} (g : mid.aes_gcm.AesGcm)
-    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g))
+/-- Whole blocks at a boundary encrypt and hash a chunk at a time, where
+the key has no kernel for both. -/
+theorem crypt_blocks_loop_spec {d : Spec} (g : mid.aes_gcm.AesGcm)
+    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g)
+      (mid.aes_gcm.AesGcm.seal_blocks g d.nonce))
     (counter : U32) (xi : Block) (blocks : Slice U8) (b : Bytes) {c : Bytes}
     (hs : Boundary d ⟨counter.val, xi, b⟩ c) (hb : blocks.length % 16 = 0) :
-    mid.gcm_sealer.crypt_blocks g d.nonce counter xi blocks ⦃ r =>
+    mid.gcm_sealer.crypt_blocks_loop g d.nonce counter xi blocks 0#usize ⦃ r =>
       Output d (16 + c.length) blocks.val r.2.2.val ∧
       Boundary d ⟨r.1.val, r.2.1, b⟩ (c ++ r.2.2.val) ⦄ := by
   have hbl : blocks.val.length = blocks.length := rfl
-  unfold mid.gcm_sealer.crypt_blocks mid.gcm_sealer.crypt_blocks_loop
+  unfold mid.gcm_sealer.crypt_blocks_loop
   apply loop.spec_decr_nat (fun p => blocks.length - p.2.2.2.val)
     (fun p => p.2.2.2.val ≤ blocks.length ∧ p.2.2.2.val % 16 = 0 ∧ p.2.2.1.length = blocks.length ∧
       ∃ out : Bytes, out.length = p.2.2.2.val ∧ p.2.2.1.val = out ++ blocks.val.drop p.2.2.2.val ∧
@@ -212,30 +214,88 @@ theorem crypt_blocks_spec {d : Spec} (g : mid.aes_gcm.AesGcm)
       exact ⟨ho, hbd⟩
   · exact ⟨by simp, by simp, rfl, [], rfl, by simp, Output.nil, by simpa using hs⟩
 
-theorem crypt_blocks_nil (g : mid.aes_gcm.AesGcm) (nonce : Std.Array U8 12#usize) (counter : U32)
-    (xi : Block) (blocks : Slice U8) (h : blocks.length = 0) :
-    mid.gcm_sealer.crypt_blocks g nonce counter xi blocks = ok (counter, xi, blocks) := by
-  unfold mid.gcm_sealer.crypt_blocks mid.gcm_sealer.crypt_blocks_loop
-  unfold loop
-  simp [mid.gcm_sealer.crypt_blocks_loop.body, h]
+/-- Whole blocks at a boundary encrypt and hash, in one pass or by chunks. -/
+theorem crypt_blocks_spec {d : Spec} (g : mid.aes_gcm.AesGcm)
+    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g)
+      (mid.aes_gcm.AesGcm.seal_blocks g d.nonce))
+    (counter : U32) (xi : Block) (blocks : Slice U8) (b : Bytes) {c : Bytes}
+    (hs : Boundary d ⟨counter.val, xi, b⟩ c) (hb : blocks.length % 16 = 0) (hl : blocks.length ≤ limit) :
+    mid.gcm_sealer.crypt_blocks g d.nonce counter xi blocks ⦃ r =>
+      Output d (16 + c.length) blocks.val r.2.2.val ∧
+      Boundary d ⟨r.1.val, r.2.1, b⟩ (c ++ r.2.2.val) ⦄ := by
+  unfold mid.gcm_sealer.crypt_blocks
+  apply WP.spec_bind (hs.fused h counter rfl blocks hb hl b)
+  rintro ⟨done, x, out⟩ hr
+  cases done
+  · simp only [Bool.false_eq_true, ite_false, Prod.mk.injEq] at hr ⊢
+    obtain ⟨rfl, rfl⟩ := hr
+    exact crypt_blocks_loop_spec g h counter _ _ b hs hb
+  · simp only [ite_true] at hr
+    simp only [uncurry_apply_pair, ite_true]
+    obtain ⟨ho, hbd⟩ := hr
+    have hol : out.length = blocks.length := ho.1
+    step as ⟨i1, hi1⟩
+    step as ⟨i2, hi2⟩
+    step as ⟨cu, hcu⟩
+    refine ⟨ho, ?_⟩
+    have hi : i2.val = blocks.length / 16 := by
+      rw [hi2, UScalar.cast_val_eq, UScalarTy.U32_numBits_eq, hi1, Slice.len_val, hol]
+      exact Nat.mod_eq_of_lt (by unfold limit at hl; omega)
+    rw [hcu, core.num.U32.wrapping_add_val_eq, hi]
+    simpa only [UScalar.size, UScalarTy.numBits] using hbd
+
+/-- No blocks leave the counter and the hash as they are. -/
+theorem crypt_blocks_nil {d : Spec} (g : mid.aes_gcm.AesGcm)
+    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g)
+      (mid.aes_gcm.AesGcm.seal_blocks g d.nonce))
+    (counter : U32) (xi : Block) (blocks : Slice U8) (hz : blocks.length = 0) :
+    mid.gcm_sealer.crypt_blocks g d.nonce counter xi blocks ⦃ r =>
+      r.1 = counter ∧ poly r.2.1 = poly xi ∧ r.2.2.val = [] ⦄ := by
+  have hv : blocks.val = [] := List.eq_nil_of_length_eq_zero hz
+  have hcl : counter.val < 2 ^ 32 := by scalar_tac
+  unfold mid.gcm_sealer.crypt_blocks
+  apply WP.spec_bind (h.fused (counter.val + (2 ^ 32 - 1)) counter xi blocks (by omega) (by omega) (by omega))
+  rintro ⟨done, x, out⟩ hr
+  cases done
+  · simp only [Bool.false_eq_true, ite_false, Prod.mk.injEq] at hr ⊢
+    obtain ⟨rfl, rfl⟩ := hr
+    unfold mid.gcm_sealer.crypt_blocks_loop loop
+    simp [mid.gcm_sealer.crypt_blocks_loop.body, hv]
+  · simp only [ite_true] at hr
+    simp only [uncurry_apply_pair, ite_true]
+    obtain ⟨ho, hx⟩ := hr
+    have hon : out.val = [] := List.eq_nil_of_length_eq_zero (by rw [ho.1, hv]; rfl)
+    have hol : out.length = 0 := by simp [Slice.length, hon]
+    step as ⟨i1, hi1⟩
+    step as ⟨i2, hi2⟩
+    step as ⟨cu, hcu⟩
+    refine ⟨?_, by rw [hx, hon, hash_nil], hon⟩
+    have hi : i2.val = 0 := by
+      rw [hi2, UScalar.cast_val_eq, hi1, Slice.len_val, hol]; simp
+    apply UScalar.eq_of_val_eq
+    rw [hcu, core.num.U32.wrapping_add_val_eq, hi, Nat.add_zero]
+    simpa only [UScalar.size, UScalarTy.numBits] using Nat.mod_eq_of_lt hcl
 
 /-- Whole blocks continue a boundary, and none leave a part block as it is. -/
 theorem crypt_blocks_open {d : Spec} (g : mid.aes_gcm.AesGcm)
-    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g))
+    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g)
+      (mid.aes_gcm.AesGcm.seal_blocks g d.nonce))
     (counter : U32) (xi : Block) (blocks : Slice U8) (b : Bytes) {c : Bytes} {Q : Prop}
     (hs : Boundary d ⟨counter.val, xi, b⟩ c ∨ (Q ∧ gcm.Ready d ⟨counter.val, xi, b⟩ c))
-    (hq : Q → blocks.length = 0) (hb : blocks.length % 16 = 0) :
+    (hq : Q → blocks.length = 0) (hb : blocks.length % 16 = 0) (hl : blocks.length ≤ limit) :
     mid.gcm_sealer.crypt_blocks g d.nonce counter xi blocks ⦃ r =>
       Output d (16 + c.length) blocks.val r.2.2.val ∧
       (Boundary d ⟨r.1.val, r.2.1, b⟩ (c ++ r.2.2.val) ∨
         (Q ∧ gcm.Ready d ⟨r.1.val, r.2.1, b⟩ (c ++ r.2.2.val))) ⦄ := by
   rcases hs with hs | ⟨hq', hs⟩
-  · exact WP.spec_mono (crypt_blocks_spec g h counter xi blocks b hs hb) fun r hr => ⟨hr.1, .inl hr.2⟩
-  · have hl := hq hq'
-    have hv : blocks.val = [] := List.eq_nil_of_length_eq_zero hl
-    rw [crypt_blocks_nil g d.nonce counter xi blocks hl, WP.spec_ok]
-    simp only [hv, List.append_nil]
-    exact ⟨Output.nil, .inr ⟨hq', hs⟩⟩
+  · exact WP.spec_mono (crypt_blocks_spec g h counter xi blocks b hs hb hl) fun r hr => ⟨hr.1, .inl hr.2⟩
+  · have hz := hq hq'
+    have hv : blocks.val = [] := List.eq_nil_of_length_eq_zero hz
+    apply WP.spec_mono (crypt_blocks_nil g h counter xi blocks hz)
+    rintro ⟨cu, x, out⟩ ⟨rfl, hx, ho⟩
+    simp only at hx ho ⊢
+    simp only [hv, ho, List.append_nil]
+    exact ⟨Output.nil, .inr ⟨hq', hs.congr hx⟩⟩
 
 theorem max_len_spec : mid.gcm_sealer.MAX_LEN ⦃ m => m.val = limit ⦄ := by
   unfold mid.gcm_sealer.MAX_LEN
@@ -267,7 +327,8 @@ private theorem one_block (a : Block) :
 /-- Starting hashes the AAD: its whole blocks, then its padded tail. `hcap` is
 the backend's limit on one GHASH call, where it is below AES-GCM's own. -/
 theorem new_spec {d : Spec} (he : ∃ e, low.entry.Entry.new_secret = ok e) (g : mid.aes_gcm.AesGcm)
-    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g))
+    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g)
+      (mid.aes_gcm.AesGcm.seal_blocks g d.nonce))
     (aad : Slice U8) (ha : aad.val = d.aad) (hcap : aad.length < 2^61 → aad.length < cap) :
     mid.gcm_sealer.State.new g d.nonce aad ⦃ r =>
       if 2^61 ≤ aad.length then r = .Err .WrongLength else ∃ st, r = .Ok st ∧ Sealing d st [] ⦄ := by
@@ -322,7 +383,8 @@ set_option maxHeartbeats 1000000 in
 /-- A piece encrypts under the stream after the bytes already returned, and
 keeps the invariant, unless the message would pass `limit`. -/
 theorem update_spec {d : Spec} (he : ∃ e, low.entry.Entry.new_secret = ok e) (g : mid.aes_gcm.AesGcm)
-    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g))
+    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g)
+      (mid.aes_gcm.AesGcm.seal_blocks g d.nonce))
     {st : mid.gcm_sealer.State} {c : Bytes} (hs : Sealing d st c) (input : Slice U8) :
     mid.gcm_sealer.State.update st g input ⦃ r =>
       if limit < c.length + input.length then r = (.Err .WrongLength, st, input)
@@ -440,6 +502,7 @@ theorem update_spec {d : Spec} (he : ∃ e, low.entry.Entry.new_secret = ok e) (
     rw [hs3v', ← hdd, List.take_append_drop]
   apply WP.spec_bind (crypt_blocks_open g h st.counter a1 s3 a.val hP
     (fun hq => by rw [show s3.length = whole.val from hs3l, hwv, hrv, hq]; simp)
+    (by rw [show s3.length = whole.val from hs3l, hwv]; omega)
     (by rw [show s3.length = whole.val from hs3l, hwv]; omega))
   rintro ⟨i11, a2, s4⟩ ⟨hO2, hP2⟩
   dsimp only at hO2 hP2 ⊢
@@ -551,7 +614,8 @@ theorem lengths_eq (x y : U64) (i2 i4 : U128)
 /-- Finishing hashes the pending block and the lengths, then masks with
 counter one: the one-shot tag. -/
 theorem finish_spec {d : Spec} (he : ∃ e, low.entry.Entry.new_secret = ok e) (g : mid.aes_gcm.AesGcm)
-    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g))
+    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g)
+      (mid.aes_gcm.AesGcm.seal_blocks g d.nonce))
     {st : mid.gcm_sealer.State} {c : Bytes} (hs : Sealing d st c) :
     mid.gcm_sealer.State.finish st g ⦃ r =>
       r.1.val.map (·.bv) =

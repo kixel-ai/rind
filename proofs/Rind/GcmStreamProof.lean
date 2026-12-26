@@ -71,17 +71,23 @@ def limit : Nat := 2^36 - 32
 def lengths (a m : Nat) : Block :=
   core.num.U128.to_be_bytes ⟨(BitVec.ofNat 128 a <<< 67) ||| (BitVec.ofNat 128 m <<< 3)⟩
 
-/-- What the steps need of the key's two translated methods under the
+/-- What the steps need of the key's three translated methods under the
 message's nonce. Every CTR call is at most one chunk. Every GHASH call is under
-`cap` bytes, which leaves room for a chunk: only the AAD can be longer. -/
+`cap` bytes, which leaves room for a chunk: only the AAD can be longer. `fused`
+encrypts and hashes whole blocks in one pass, or says it changed nothing. -/
 structure Correct (d : Spec) (cap : Nat) (ctr : U32 → Slice U8 → Result (Slice U8))
-    (ghash : Block → Slice Block → Result Block) : Prop where
+    (ghash : Block → Slice Block → Result Block)
+    (fused : U32 → Block → Slice U8 → Result (Bool × Block × Slice U8)) : Prop where
   chunk : 192 * 16 < cap
   ctr : ∀ m (c : U32) (input : Slice U8), c.val = (1 + m) % 2^32 → input.length ≤ 192 * 16 →
     ctr c input ⦃ out => Output d (16 * m) input.val out.val ⦄
   ghash : ∀ xi (blocks : Slice Block), (blocks.val.flatMap (·.val)).length ≤ Usize.max →
     (blocks.val.flatMap (·.val)).length < cap →
     ghash xi blocks ⦃ out => poly out = hash d (poly xi) (blocks.val.flatMap (·.val)) ⦄
+  fused : ∀ m (c : U32) xi (blocks : Slice U8), c.val = (1 + m) % 2^32 → blocks.length % 16 = 0 →
+    blocks.length ≤ limit → fused c xi blocks ⦃ r =>
+      if r.1 then Output d (16 * m) blocks.val r.2.2.val ∧ poly r.2.1 = hash d (poly xi) r.2.2.val
+      else r.2 = (xi, blocks) ⦄
 
 variable {d : Spec} {cap : Nat} {s : Cursor} {c a b x y : Bytes} {off : Nat}
 
@@ -103,6 +109,14 @@ theorem Output.gctr (hx : Output d (16 * off) a x) :
   intro i hi
   rw [List.length_map] at hi
   rw [modes.getElem!_bvs _ (by rwa [hx.1]), modes.getElem!_bvs _ hi, hx.2 i hi, ksByte_inc]
+
+/-- `Output.gctr`'s converse. -/
+theorem Output.of_gctr (h : x.map (·.bv) = gctrEncrypt (inc32 d.j off) (a.map (·.bv)) d.alg d.kw) :
+    Output d (16 * off) a x := by
+  have hl : x.length = a.length := by simpa [length_gctrEncrypt] using congrArg List.length h
+  refine ⟨hl, fun i hi => ?_⟩
+  rw [← modes.getElem!_bvs _ (by omega : i < x.length), h,
+    gctr_getElem! _ _ _ _ (by simpa using hi), modes.getElem!_bvs _ hi, ksByte_inc]
 
 theorem Stream.consume (h : Stream d off b) (ha : a.length ≤ b.length) :
     Output d off a (xorBytes a b) ∧ Stream d (off + a.length) (b.drop a.length) := by
@@ -211,7 +225,7 @@ theorem Ready.boundary (hs : Ready d s c) (h : c.length % 16 = 0) : Boundary d s
   | part ha hp hshort => rw [List.length_append] at h; omega
 
 theorem Boundary.ctr {ctr : U32 → Slice U8 → Result (Slice U8)} {ghash}
-    (hs : Boundary d s c) (h : Correct d cap ctr ghash) (cu : U32) (hc : cu.val = s.counter)
+    {fused} (hs : Boundary d s c) (h : Correct d cap ctr ghash fused) (cu : U32) (hc : cu.val = s.counter)
     (input : Slice U8) (hl : input.length ≤ 192 * 16) :
     ctr cu input ⦃ out => Output d (16 + c.length) input.val out.val ⦄ := by
   have ha := hs.aligned
@@ -227,6 +241,33 @@ theorem Boundary.extend (hs : Boundary d s c) (out : Bytes) (n : Nat)
   · rw [List.length_append]; omega
   · simp only [hs.count, List.length_append, Nat.mod_add_mod]; congr 1; omega
   · simp only [digest, hash_append _ _ _ _ ha, hx, hs.hashed]
+
+/-- Whole blocks sealed in one pass, unless the key has none. -/
+theorem Boundary.fused {ctr ghash} {fused : U32 → Block → Slice U8 → Result (Bool × Block × Slice U8)}
+    (hs : Boundary d s c) (h : Correct d cap ctr ghash fused) (cu : U32) (hc : cu.val = s.counter)
+    (blocks : Slice U8) (hb : blocks.length % 16 = 0) (hl : blocks.length ≤ limit) (b : Bytes) :
+    fused cu s.xi blocks ⦃ r =>
+      if r.1 then Output d (16 + c.length) blocks.val r.2.2.val ∧
+        Boundary d ⟨(s.counter + blocks.length / 16) % 2^32, r.2.1, b⟩ (c ++ r.2.2.val)
+      else r.2 = (s.xi, blocks) ⦄ := by
+  have ha := hs.aligned
+  apply WP.spec_mono (h.fused (1 + c.length / 16) cu s.xi blocks (by rw [hc, hs.count]; congr 1; omega) hb hl)
+  intro r hr
+  split at hr
+  · rename_i h1
+    rw [ite_eq_left h1]
+    rw [show 16 * (1 + c.length / 16) = 16 + c.length by omega] at hr
+    have hol : r.2.2.val.length = blocks.length := hr.1.1
+    exact ⟨hr.1, hs.extend _ _ (by omega) _ hr.2 b⟩
+  · rename_i h1
+    rwa [ite_eq_right h1]
+
+/-- The invariant reads GHASH's state only as a polynomial. -/
+theorem Ready.congr {n : Nat} {xi xi' : Block} (hs : Ready d ⟨n, xi, b⟩ c) (hx : poly xi' = poly xi) :
+    Ready d ⟨n, xi', b⟩ c := by
+  cases hs with
+  | whole hs => exact .whole ⟨hs.aligned, hs.count, hx.trans hs.hashed⟩
+  | part ha hp hq hc hh hb hz hu => exact .part ha hp hq hc (hx.trans hh) hb hz hu
 
 /-- The first bytes of a piece use the saved stream. They either complete
 the block, which then enters GHASH, or end the piece short of it. -/

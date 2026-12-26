@@ -55,7 +55,8 @@ def GcmSeals (d : Spec) (s : aead.Sealer) (plain cipher : Bytes) : List (Slice U
         GcmSeals d r.2.1 (plain ++ input.val) (cipher ++ r.2.2.val) rest ⦄
 
 private theorem updates {d : Spec} {cap : Nat} {g : mid.aes_gcm.AesGcm}
-    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g))
+    (h : Correct d cap (mid.aes_gcm.AesGcm.ctr g d.nonce) (mid.aes_gcm.AesGcm.ghash g)
+      (mid.aes_gcm.AesGcm.seal_blocks g d.nonce))
     (he : ∃ e, low.entry.Entry.new_secret = ok e) (pieces : List (Slice U8))
     (st : mid.gcm_sealer.State) (p c : Bytes) (ho : Output d 16 p c) (hs : mid.gcm_sealer.Sealing d st c) :
     GcmSeals d (.AesGcm g st) p c pieces := by
