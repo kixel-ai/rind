@@ -2593,11 +2593,10 @@ kernel_replay() {
     # The replay checks `LEAN_NUM_THREADS` chunks at once, through `lean -j`,
     # since `lean --run` ignores the variable and would otherwise run one per
     # CPU. A chunk peaks as the kernel checks its heaviest module, as
-    # elaborating it does: one worker peaked at 14 GiB in 54 minutes, 2.2 of
-    # them the imported environment and 11.3 Rind.X86_64.MlDsaRoutines' check
-    # 14 GiB anonymous memory for one worker, 19 GiB for two, and 24 GiB cgroup
-    # memory.peak for four, with no swap. The curve fits four workers in the
-    # 28 GiB live budget, while a single worker fits a hosted runner's 16 GiB.
+    # elaborating it does. The calibration's replay curve is 14 GiB anonymous
+    # memory for one worker, 19 GiB for two, and 24 GiB cgroup memory.peak for
+    # four, with no swap. The curve fits four workers in the 28 GiB live budget,
+    # while a single worker fits a hosted runner's 16 GiB.
     sample_memory_gib
     local workers=${LEAN_NUM_THREADS:-$(jobs_fitting 3 13 4)}
     if ((memory_gib < 15)); then
