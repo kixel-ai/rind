@@ -80,6 +80,13 @@ boundary and random inputs ([spec tests](spec-tests.md)).
 to `rsa-model` MCU's. `admin/prove` generates every target's copy of those
 models from x86_64's file, over that target's own kernels.
 
+On x86_64 and aarch64, `admin/prove` also copies `AeadDispatch` and
+`QuicDispatch` into `ChaChaApi`. Its `TypesExternal` and `FunsExternal`
+leave AES opaque so the ChaCha20-Poly1305 and QUIC header protection proofs
+can use these dispatch models without depending on the AES models.
+[Monomorphic AEAD](/quest/m1/foundations/monomorphic-aead.md) can retire
+the second translation once the proofs stay independent without it.
+
 A model that proofs must not see through, such as the entry guard, is an
 `opaque` with a value: compiled code runs the value and no proof can use it.
 

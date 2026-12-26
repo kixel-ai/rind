@@ -189,6 +189,19 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     assert "Rind.Armv7.Aes.Funs" in affected("--changed")
     (root / "rind/src/low/portable/aes.rs").unlink()
 
+    # ChaChaApi copies an already generated aarch64 proof. Both the template
+    # and the separate translation must reach that copy before it exists.
+    write(root / "proofs/Rind/X86_64/AeadDispatch.lean", "module\nimport Rind.X86_64.Symmetric.Funs\n")
+    write(root / "proofs/Rind/Aarch64/User.lean", "module\nimport Rind.Aarch64.ChaChaApi.AeadDispatch\n")
+    git("add", "proofs")
+    git("commit", "-qm", "ChaChaApi fixtures")
+    write(root / "proofs/Rind/X86_64/AeadDispatch.lean", "module\nimport Rind.X86_64.Symmetric.Funs\n-- edit\n")
+    users = {"Rind.Aarch64.ChaChaApi.AeadDispatch", "Rind.Aarch64.User", "Rind.X86_64.ChaChaApi.AeadDispatch"}
+    assert users <= set(affected("--changed=HEAD"))
+    restore("proofs/Rind/X86_64/AeadDispatch.lean")
+    write(root / "proofs/Rind/X86_64/ChaChaApi/FunsExternal.lean", "module\n")
+    assert users <= set(affected("--changed=HEAD"))
+
     # Files outside the import graph. Each case changes one of these, and the
     # last ones what no scoped run can check.
     write(root / "proofs/Rind/Keccak.lean", "module\n")

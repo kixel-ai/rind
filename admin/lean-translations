@@ -70,6 +70,11 @@ while ((${#stack[@]} > 0)); do
     elif [[ $module == Rind.*.Types ]]; then
         stack+=("${module}External")
     fi
+    # ChaChaApi's proofs are the target's own over another translation, and
+    # share the rest of what those import, such as `AeadVec`.
+    if [[ ! $module =~ \.(Types|Funs)(External)?$ && $module =~ ^Rind\.(X86_64|Aarch64)\.ChaChaApi\.([A-Za-z0-9]+)$ ]]; then
+        stack+=("Rind.${BASH_REMATCH[1]}.${BASH_REMATCH[2]}")
+    fi
     # Portable's and armv7's SLH-DSA glue is aarch64's serial part. Following
     # the x86_64 source would also select its SIMD kernels.
     if [[ $module =~ ^Rind\.(Portable|Armv7)\.SlhDsaGlue ]]; then
@@ -167,6 +172,8 @@ while ((${#stack[@]} > 0)); do
         X86_64.AesOps.*) echo X86_64.AesOps X86_64 Der ;;
         X86_64.Aes.*) echo X86_64.Aes X86_64.AesOps X86_64 Der ;;
         X86_64.ChaCha20.*) echo X86_64.ChaCha20 X86_64 Der ;;
+        X86_64.ChaChaApi.*) echo X86_64.ChaChaApi X86_64.ChaCha20 X86_64 Der ;;
+        Aarch64.ChaChaApi.*) echo Aarch64.ChaChaApi Aarch64.ChaCha20 Aarch64 Der ;;
         X86_64.Symmetric.*) echo X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 X86_64 Der ;;
         Aarch64.Aes.*|Aarch64.CtrBlocks) echo Aarch64.Aes Aarch64 Der ;;
         Aarch64.ChaCha20.*) echo Aarch64.ChaCha20 Aarch64 Der ;;

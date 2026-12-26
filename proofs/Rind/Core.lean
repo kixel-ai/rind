@@ -13,20 +13,6 @@ the functional spec.
 `Rind.X86_64.Simd` models intrinsics.
 -/
 
-/-- `Option::and_then`. -/
-def core.option.Option.and_then {T U F : Type _}
-    (inst : core.ops.function.FnOnce F T (Option U)) : Option T → F → Result (Option U)
-  | none, _ => ok none
-  | some x, f => inst.call_once f x
-
-/-- `Option::ok_or_else`. -/
-def core.option.Option.ok_or_else {T E F : Type _}
-    (inst : core.ops.function.FnOnce F Unit E) : Option T → F → Result (core.result.Result T E)
-  | some x, _ => ok (.Ok x)
-  | none, f => do
-    let e ← inst.call_once f ()
-    ok (.Err e)
-
 /-- `Option::unwrap_or_else`. -/
 def core.option.Option.unwrap_or_else {T F : Type _}
     (inst : core.ops.function.FnOnce F Unit T) : Option T → F → Result T
@@ -63,10 +49,6 @@ def core.result.Result.map {T E U F : Type _} (inst : core.ops.function.FnOnce F
 def core.slice.Slice.first {T : Type _} (s : Slice T) : Result (Option T) :=
   Std.Result.ok s.val.head?
 
-/-- `Option::as_ref`, whose reference Aeneas erases. -/
-def core.option.Option.as_ref {T : Type _} (o : Option T) : Result (Option T) :=
-  Std.Result.ok o
-
 /-- `Option<&T>::copied`, of a value Aeneas passes by copy already. -/
 def core.option.OptionShared0T.copied {T : Type _} (_ : core.marker.Copy T) (o : Option T) :
     Result (Option T) :=
@@ -77,13 +59,6 @@ def core.slice.Slice.split_first {T : Type _} (s : Slice T) : Result (Option (T 
   match h : s.val with
   | [] => Std.Result.ok none
   | x :: rest => Std.Result.ok (some (x, .from rest (by have := s.property; simp [h] at this; omega)))
-
-/-- `<[T]>::split_last`: the last element, then the ones before it. -/
-def core.slice.Slice.split_last {T : Type _} (s : Slice T) : Result (Option (T × Slice T)) :=
-  match s.val.getLast? with
-  | none => Std.Result.ok none
-  | some x => Std.Result.ok (some (x, .from s.val.dropLast (by
-      have := s.property; simp only [List.length_dropLast]; omega)))
 
 /-- `Option::as_deref` borrows the contents through `Deref`. -/
 def core.option.Option.as_deref {T U : Type _} (inst : core.ops.deref.Deref T U) :
@@ -204,29 +179,6 @@ def core.num.Usize.div_ceil (a b : Std.Usize) : Result Std.Usize :=
     rw [hc, show a.val + (c + 1) - 1 = a.val + c by omega]
     nlinarith [Nat.mul_le_mul_left c (show 1 ≤ N by omega)]))
 
-/-- `u32::div_ceil`, which panics on a zero divisor. -/
-def core.num.U32.div_ceil (a b : Std.U32) : Result Std.U32 :=
-  if h : b.val = 0 then fail .panic
-  else ok (UScalar.ofNatCore ((a.val + b.val - 1) / b.val) (by
-    have ha := a.hBounds
-    apply Nat.div_lt_of_lt_mul
-    obtain ⟨c, hc⟩ : ∃ c, b.val = c + 1 := ⟨b.val - 1, by omega⟩
-    generalize (2 : Nat) ^ UScalarTy.U32.numBits = N at ha ⊢
-    rw [hc, show a.val + (c + 1) - 1 = a.val + c by omega]
-    nlinarith [Nat.mul_le_mul_left c (show 1 ≤ N by omega)]))
-
-/-- `usize::ilog2`, the floor of the base-2 logarithm, which panics on zero. -/
-def core.num.Usize.ilog2 (a : Std.Usize) : Result Std.U32 :=
-  if h : a.val = 0 then fail .panic
-  else ok (UScalar.ofNatCore (Nat.log2 a.val) (by
-    have ha := a.hBounds
-    have h64 : a.val < 2 ^ 64 := by
-      rcases System.Platform.numBits_eq with h' | h' <;>
-        simp only [UScalarTy.numBits, h'] at ha <;> omega
-    have : Nat.log2 a.val < 64 := (Nat.log2_lt h).mpr h64
-    simp only [UScalarTy.numBits]
-    omega))
-
 /-- `bool::then_some`. -/
 def core.bool.Bool.then_some {T : Type _} (b : Bool) (t : T) : Result (Option T) :=
   Std.Result.ok (if b then some t else none)
@@ -284,29 +236,6 @@ def core.slice.Slice.as_chunks {T : Type _} (N : Std.Usize) (s : Slice T) :
             exact le_trans (Nat.div_le_self _ _) this),
        Slice.from (s.val.drop (k * N.val)) (by have := s.property; simp; omega))
 
-/-- `core::slice::Chunks`: what is left of the slice, and the chunk size. -/
-structure core.slice.iter.Chunks (T : Type _) where
-  rest : Slice T
-  size : Std.Usize
-
-/-- `<[T]>::chunks`: the slice in pieces of `size` elements, the last shorter.
-It panics for a size of zero. -/
-def core.slice.Slice.chunks {T : Type _} (s : Slice T) (size : Std.Usize) :
-    Result (core.slice.iter.Chunks T) :=
-  if size.val = 0 then Std.Result.fail .panic else Std.Result.ok ⟨s, size⟩
-
-/-- `Chunks::next`: the next `size` elements, or all that is left if fewer,
-and none once nothing is. -/
-def core.slice.iter.Chunks.Insts.CoreIterTraitsIteratorIteratorSharedASlice.next {T : Type _}
-    (c : core.slice.iter.Chunks T) : Result (Option (Slice T) × core.slice.iter.Chunks T) :=
-  if c.rest.length = 0 then Std.Result.ok (none, c)
-  else
-    let head := Slice.from (c.rest.val.take c.size.val) (by
-      have := c.rest.property; simp only [List.length_take]; omega)
-    let tail := Slice.from (c.rest.val.drop c.size.val) (by
-      have := c.rest.property; simp only [List.length_drop]; omega)
-    Std.Result.ok (some head, { rest := tail, size := c.size })
-
 /-- `<[T]>::as_chunks_mut::<N>`: `as_chunks`'s views, which write back to the
 slice the chunks in order, then what is left. -/
 def core.slice.Slice.as_chunks_mut {T : Type _} (N : Std.Usize) (s : Slice T) :
@@ -328,17 +257,6 @@ def core.slice.Slice.split_first_chunk {T : Type _} (N : Std.Usize) (s : Slice T
   if h : N.val ≤ s.length then
     Std.Result.ok (some (Array.from (s.val.take N.val) (by simp [Slice.length] at h; simp [h]),
       Slice.from (s.val.drop N.val) (by have := s.property; simp; omega)))
-  else Std.Result.ok none
-
-/-- `<[T]>::split_at_checked`: the first `mid` elements and the rest, if
-there are that many. -/
-def core.slice.Slice.split_at_checked {T : Type _} (s : Slice T) (mid : Std.Usize) :
-    Result (Option ((Slice T) × (Slice T))) :=
-  if mid.val ≤ s.length then
-    Std.Result.ok (some (Slice.from (s.val.take mid.val)
-        (by have := s.property; simp only [List.length_take]; omega),
-      Slice.from (s.val.drop mid.val)
-        (by have := s.property; simp only [List.length_drop]; omega)))
   else Std.Result.ok none
 
 /-- `core::slice::from_mut`: the one-element slice, which writes back to it. -/
@@ -394,16 +312,8 @@ as `u64`'s own does. -/
 def Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr (x : Std.U64) (y : Std.Usize) : Result Std.U64 :=
   x >>> y
 
-/-- The borrowed-byte shift used to extract the high signed-radix nibble. -/
-def Shared0U8.Insts.CoreOpsBitShrI32U8.shr (x : Std.U8) (y : Std.I32) : Result Std.U8 :=
-  x >>> y
-
 /-- `<&u8 as BitAnd<u8>>::bitand`. -/
 def Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand (x y : Std.U8) : Result Std.U8 :=
-  Std.Result.ok (x &&& y)
-
-/-- `<&u64 as BitAnd<u64>>::bitand`. -/
-def Shared0U64.Insts.CoreOpsBitBitAndU64U64.bitand (x y : Std.U64) : Result Std.U64 :=
   Std.Result.ok (x &&& y)
 
 /-- The boxed byte slice owns the same bytes. Only instantiated at u8. -/
@@ -508,14 +418,6 @@ def core.array.from_fn {T F : Type _} (N : Std.Usize)
     ok (acc ++ [y], f)) ([], f)
   if h : l.length = N.val then ok (Array.from l h) else fail .panic
 
-/-- `u32::swap_bytes`: the four bytes in the other order. -/
-def core.num.U32.swap_bytes (x : Std.U32) : Result Std.U32 :=
-  Std.Result.ok ⟨x.bv.extractLsb' 0 8 ++ x.bv.extractLsb' 8 8 ++ x.bv.extractLsb' 16 8 ++ x.bv.extractLsb' 24 8⟩
-
-/-- `u32::count_ones`: how many of its bits are set. -/
-def core.num.U32.count_ones (x : Std.U32) : Result Std.U32 :=
-  Std.Result.ok ⟨BitVec.ofNat 32 ((List.range 32).filter fun i => x.bv.getLsbD i).length⟩
-
 /-- `[T]::fmt` is only needed to construct the Debug instance for
 `assert_eq!`. Leave it opaque. The order proofs establish equality before
 any failure formatting could run. -/
@@ -551,9 +453,6 @@ def core.num.nonzero.NonZero.get {T Dictionary : Type}
 -- Aeneas supplies the conversion functions but omits these two trait records.
 def core.convert.FromU64Bool : Aeneas.Std.core.convert.From U64 Bool :=
   ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU64Bool.from b)⟩
-
-def core.convert.FromU8Bool : Aeneas.Std.core.convert.From U8 Bool :=
-  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU8Bool.from b)⟩
 
 /-- `core::array::IntoIter<T, N>`: the elements not yet yielded, in order. -/
 structure core.array.iter.IntoIter (T : Type _) (N : Std.Usize) where
@@ -599,17 +498,6 @@ def core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next {A 
     let (t, b') ← right.next it.second
     ok (t, ⟨none, b'⟩)
 
-/-- `<&Vec<T> as IntoIterator>::into_iter`: the iterator over its slice. -/
-def SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter {T : Type _}
-    (_A : Type _) (v : alloc.vec.Vec T) : Result (core.slice.iter.Iter T) :=
-  core.slice.Slice.iter (alloc.vec.Vec.deref v)
-
-/-- `<[T] as PartialEq<[U; N]>>::eq`: the slice compared with the whole
-array, as slices. -/
-def Slice.Insts.CoreCmpPartialEqArray.eq {T U : Type _} {N : Std.Usize}
-    (inst : core.cmp.PartialEq T U) (s : Slice T) (a : Array U N) : Result Bool :=
-  core.slice.cmp.PartialEqSlice.eq inst s a.to_slice
-
 /-- `Iterator::find_map`: `f` on each item in order until it gives `Some`,
 which it returns, or `None` once the items run out. -/
 def core.iter.traits.iterator.Iterator.find_map.default {Self B F Item : Type _}
@@ -624,34 +512,6 @@ def core.iter.traits.iterator.Iterator.find_map.default {Self B F Item : Type _}
     match r with
     | some b => Std.Result.ok (some b, self)
     | none => core.iter.traits.iterator.Iterator.find_map.default inst fnInst self f
-partial_fixpoint
-
-/-- `slice::Iter::all`: whether `f` holds of every item not yet yielded,
-stopping after the first that fails it. -/
-def core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all {T F : Type _}
-    (inst : core.ops.function.FnMut F T Bool) (it : core.slice.iter.Iter T) (f : F) :
-    Result (Bool × core.slice.iter.Iter T) := do
-  let (o, it) ← core.slice.iter.IteratorSliceIter.next it
-  match o with
-  | none => Std.Result.ok (true, it)
-  | some x =>
-    let (b, f) ← inst.call_mut f x
-    if b then core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all inst it f
-    else Std.Result.ok (false, it)
-partial_fixpoint
-
-/-- `slice::Iter::any`: whether `f` holds of some item not yet yielded,
-stopping after the first that does. -/
-def core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any {T F : Type _}
-    (inst : core.ops.function.FnMut F T Bool) (it : core.slice.iter.Iter T) (f : F) :
-    Result (Bool × core.slice.iter.Iter T) := do
-  let (o, it) ← core.slice.iter.IteratorSliceIter.next it
-  match o with
-  | none => Std.Result.ok (false, it)
-  | some x =>
-    let (b, f) ← inst.call_mut f x
-    if b then Std.Result.ok (true, it)
-    else core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any inst it f
 partial_fixpoint
 
 /-- `<i32 as From<u8>>::from`: the byte, zero-extended. -/

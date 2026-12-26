@@ -63,14 +63,6 @@ def cloneByte : core.clone.Clone U8 where
   clone := fun x => .ok (byte (x.val + 1))
   clone_from := fun _ x => .ok (byte (x.val + 1))
 
-def renderChunks (bytes : List U8 → String) (n : Nat) (c : core.slice.iter.Chunks U8) :
-    Std.Result String := do
-  let (items, _) ← (List.range n).foldlM (fun (items, c) _ => do
-    let (head, next) ←
-      core.slice.iter.Chunks.Insts.CoreIterTraitsIteratorIteratorSharedASlice.next c
-    pure (optional (fun s => bytes s.val) head :: items, next)) ([], c)
-  pure (String.intercalate " " items.reverse)
-
 def renderResult {T E : Type} (showOk : T → String) (showErr : E → String) :
     core.result.Result T E → String
   | .Ok x => pair "1" (showOk x)
@@ -119,18 +111,12 @@ def answer (hex : List (BitVec 8) → String)
   let result : core.result.Result U8 U8 := match aBytes.head? with
     | some v => .Ok v
     | none => .Err y8
-  let i32 : I32 := ⟨BitVec.ofNat 32 y⟩
   let v := asVec a
   let copy := core.marker.CopyU8
   let iter := core.iter.traits.collect.IntoIteratorVec U8
   let chunks : Slice (Std.Array U8 width) × Slice U8 → String := fun (c, s) =>
     pair (bytes (c.val.flatMap Std.Array.val)) (bytes s.val)
   match op with
-  | "core.option.Option.and_then" =>
-    let f : core.ops.function.FnOnce U8 U8 (Option U8) :=
-      ⟨fun y x => if y.val == 255 then .fail .panic else
-        .ok (if x.val + y.val < 256 then some (byte (x.val + y.val)) else none)⟩
-    encode (optional u8n) (core.option.Option.and_then f aBytes.head? y8)
   | "core.result.Result.ok" => encode (optional u8n) (core.result.Result.ok result)
   | "core.result.Result.is_err" => encode flag (core.result.Result.is_err result)
   | "alloc.vec.Vec.try_reserve_exact" =>
@@ -145,7 +131,6 @@ def answer (hex : List (BitVec 8) → String)
   | "core.option.OptionShared0T.copied" =>
     encode (optional u8n) (core.option.OptionShared0T.copied copy aBytes.head?)
   | "core.slice.Slice.split_first" => encode (optional split) (core.slice.Slice.split_first a)
-  | "core.slice.Slice.split_last" => encode (optional split) (core.slice.Slice.split_last a)
   | "core.option.Option.as_deref" =>
     let value := if bit then some v else none
     encode optionalBytes (core.option.Option.as_deref core.ops.deref.DerefVec value)
@@ -199,9 +184,6 @@ def answer (hex : List (BitVec 8) → String)
       (core.array.Array.map (mapState (fun (u : U8) => u.val) 1) (array 4#usize bBytes) y8)
   | "core.num.Usize.div_ceil" =>
     encode (fun u => number u.val) (core.num.Usize.div_ceil sx sy)
-  | "core.num.U32.div_ceil" =>
-    encode (fun u => number u.val) (core.num.U32.div_ceil x32 y32)
-  | "core.num.Usize.ilog2" => encode (fun u => number u.val) (core.num.Usize.ilog2 sx)
   | "core.bool.Bool.then_some" =>
     encode (optional u8n) (core.bool.Bool.then_some bit y8)
   | "Shared0Slice.Insts.CoreCmpPartialEqArray.eq" =>
@@ -217,11 +199,6 @@ def answer (hex : List (BitVec 8) → String)
   | "core.num.Usize.wrapping_neg" => encode (fun u => number u.val) (core.num.Usize.wrapping_neg sx)
   | "core.num.I8.unsigned_abs" => encode u8n (core.num.I8.unsigned_abs ⟨BitVec.ofNat 8 x⟩)
   | "core.slice.Slice.as_chunks" => encode chunks (core.slice.Slice.as_chunks width a)
-  | "core.slice.Slice.chunks" =>
-    encode id (core.slice.Slice.chunks a sy >>= renderChunks bytes (a.val.length + 2))
-  | "core.slice.iter.Chunks.Insts.CoreIterTraitsIteratorIteratorSharedASlice.next" =>
-    let size := if sy == 0#usize then 1#usize else sy
-    encode id (renderChunks bytes (a.val.length + 2) ⟨a, size⟩)
   | "core.slice.Slice.as_chunks_mut" =>
     encode (fun ((c, s), put) => pair (chunks (c, s))
       (bytes (put (changedRows c, changedSlice s)).val))
@@ -252,12 +229,8 @@ def answer (hex : List (BitVec 8) → String)
   | "core.slice.Slice.last" => encode (optional u8n) (core.slice.Slice.last a)
   | "Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr" =>
     encode (fun u => number u.val) (Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr x64 sy)
-  | "Shared0U8.Insts.CoreOpsBitShrI32U8.shr" =>
-    encode u8n (Shared0U8.Insts.CoreOpsBitShrI32U8.shr (byte x) i32)
   | "Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand" =>
     encode u8n (Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand (byte x) y8)
-  | "Shared0U64.Insts.CoreOpsBitBitAndU64U64.bitand" =>
-    encode (fun u => number u.val) (Shared0U64.Insts.CoreOpsBitBitAndU64U64.bitand x64 y64)
   | "alloc.vec.Vec.Insts.CoreConvertAsMutSlice.as_mut" =>
     encode (renderAsMut bytes) (alloc.vec.Vec.Insts.CoreConvertAsMutSlice.as_mut Unit v)
   | "alloc.vec.Vec.Insts.CoreConvertAsMutSlice" =>
@@ -282,15 +255,11 @@ def answer (hex : List (BitVec 8) → String)
     encode flag (Mut1A.Insts.CoreCmpPartialEqMut0B.eq core.cmp.PartialEqU64 x64 y64)
   | "core.array.from_fn" =>
     encode (fun arr => bytes arr.val) (core.array.from_fn width (mapState (fun (u : Usize) => u.val) 2) y8)
-  | "core.num.U32.swap_bytes" => encode (fun u => number u.val) (core.num.U32.swap_bytes x32)
-  | "core.num.U32.count_ones" => encode (fun u => number u.val) (core.num.U32.count_ones x32)
   | "core.num.nonzero.NonZero.get" =>
     encode (fun u => number u.val) (core.num.nonzero.NonZero.get
       () (if x32 == 0#u32 then 1#u32 else x32))
   | "core.convert.FromU64Bool" =>
     encode (fun u => number u.val) (core.convert.FromU64Bool.«from» bit)
-  | "core.convert.FromU8Bool" =>
-    encode u8n (core.convert.FromU8Bool.«from» bit)
   | "I32.Insts.CoreConvertFromU8.from" =>
     encode (fun u => toString u.val) (I32.Insts.CoreConvertFromU8.from y8)
   | "I64.Insts.CoreConvertFromU32.from" =>
@@ -313,19 +282,10 @@ def answer (hex : List (BitVec 8) → String)
     encode (fun u => number u.val) (core.num.U32.wrapping_rem x32 y32)
   | "core.num.U64.wrapping_rem" =>
     encode (fun u => number u.val) (core.num.U64.wrapping_rem x64 y64)
-  | "core.option.Option.ok_or_else" =>
-    let f : core.ops.function.FnOnce U8 Unit U8 :=
-      ⟨fun y _ => if y.val == 255 then .fail .panic else .ok y⟩
-    encode (renderResult u8n u8n) (core.option.Option.ok_or_else f aBytes.head? y8)
   | "core.option.Option.unwrap_or_else" =>
     let f : core.ops.function.FnOnce U8 Unit U8 :=
       ⟨fun y _ => if y.val == 255 then .fail .panic else .ok y⟩
     encode u8n (core.option.Option.unwrap_or_else f aBytes.head? y8)
-  | "core.option.Option.as_ref" =>
-    encode (optional u8n) (core.option.Option.as_ref aBytes.head?)
-  | "core.slice.Slice.split_at_checked" =>
-    encode (optional (fun (l, r) => pair (bytes l.val) (bytes r.val)))
-      (core.slice.Slice.split_at_checked a sy)
   | "Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter" =>
     encode id (do
       let it ← Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
@@ -343,13 +303,6 @@ def answer (hex : List (BitVec 8) → String)
       let it ← core.iter.traits.iterator.Iterator.chain.default iter.iteratorInst iter first (asVec b)
       drain (core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next
         iter.iteratorInst iter.iteratorInst) u8n (aBytes.length + bBytes.length + 2) it)
-  | "SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter" =>
-    encode id (do
-      let it ← SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter Unit v
-      drain core.slice.iter.IteratorSliceIter.next u8n (aBytes.length + 2) it)
-  | "Slice.Insts.CoreCmpPartialEqArray.eq" =>
-    encode flag (Slice.Insts.CoreCmpPartialEqArray.eq core.cmp.PartialEqU8 a
-      (array 2#usize bBytes))
   | "core.iter.traits.iterator.Iterator.find_map.default" =>
     let f := stepFn fun (o : U8) => if o.val % 3 == 0 then some o else none
     encode (fun (r, it) => pair (optional u8n r) (remaining bytes it))
@@ -357,18 +310,6 @@ def answer (hex : List (BitVec 8) → String)
         let it ← core.slice.Slice.iter a
         core.iter.traits.iterator.Iterator.find_map.default
           (core.iter.traits.iterator.IteratorSliceIter U8) f it y8)
-  | "core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all" =>
-    encode (fun (r, it) => pair (flag r) (remaining bytes it))
-      (do
-        let it ← core.slice.Slice.iter a
-        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all
-          (stepFn fun (o : U8) => decide (o.val < 200)) it y8)
-  | "core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any" =>
-    encode (fun (r, it) => pair (flag r) (remaining bytes it))
-      (do
-        let it ← core.slice.Slice.iter a
-        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
-          (stepFn fun (o : U8) => decide (200 ≤ o.val)) it y8)
   | "Shared0T.Insts.CoreConvertAsRef.as_ref" =>
     let inner : core.convert.AsRef (Slice U8) (Slice U8) :=
       ⟨Slice.Insts.CoreConvertAsRefSlice.as_ref⟩

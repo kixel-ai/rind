@@ -4,6 +4,9 @@ public import Rind.X86_64.AgreementKeyWitnesses
 public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.X25519Agreement
+-- BEGIN x86_64
+public import Rind.X86_64.X25519S2n
+-- END x86_64
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.vale
@@ -51,16 +54,26 @@ theorem x25519Agree (h : Runs) (hc : NoCurveIfma) (ha : NoAvxIfma) : hypotheses_
   exact ⟨none, h, ⟨hc, fun _ => ⟨none, ha⟩⟩, ⟨.X25519 privateKey, pk⟩, privateKey, rfl,
     (Array.repeat 32#usize 0#u8).to_slice, trivial⟩
 
-theorem x25519Public (hc : ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok (some t)) :
-    hypotheses_of% x25519_public_key := by
-  obtain ⟨t, -⟩ := hc
+theorem x25519GenerateS2n (h : Runs) (hc : NoCurveIfma) (hf : getrandom.Returns 32#usize) :
+    hypotheses_of% x25519_generate_s2n := by
+  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
+  exact ⟨h, hc, r, out, hr, trivial⟩
+
+theorem x25519FromScalarS2n (h : Runs) (hc : NoCurveIfma) : hypotheses_of% x25519_from_scalar_s2n :=
+  ⟨h, hc, (Array.repeat 32#usize 0#u8).to_slice, trivial⟩
+
+theorem x25519AgreeS2n (h : Runs) (hc : NoCurveIfma) (ha : NoAvxIfma) : hypotheses_of% x25519_agree_s2n := by
+  let pk : high.agreement.PublicKey := ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize⟩
+  exact ⟨h, hc, ha, ⟨.X25519 privateKey, pk⟩, privateKey, rfl, (Array.repeat 32#usize 0#u8).to_slice, trivial⟩
+
+theorem x25519PublicS2n : hypotheses_of% x25519_public_key_s2n := by
   let d := wordsNat scalar.val
   let enc := VG.Spec.X25519.x25519 (VG.Spec.Ed25519.encodeLE 32 d) (VG.Spec.Ed25519.encodeLE 32 9)
   let b := enc.map (fun x => (⟨x⟩ : U8))
   have hb : b.length = 32 := by simp [b, enc, VG.Spec.X25519.x25519, VG.Spec.X25519.encodeUCoordinate]
   let pk : high.agreement.PublicKey :=
     ⟨high.agreement.X25519, Array.from (b ++ List.replicate 101 0#u8) (by simp [hb]), 32#usize⟩
-  refine ⟨some t, ⟨.X25519 privateKey, pk⟩, d, ⟨privateKey, rfl, rfl, ?_⟩, trivial⟩
+  refine ⟨⟨.X25519 privateKey, pk⟩, d, ⟨privateKey, rfl, rfl, ?_⟩, trivial⟩
   unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
   step as ⟨out, hout⟩
   have hv : out.val = b := by
@@ -68,6 +81,12 @@ theorem x25519Public (hc : ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.chec
   refine ⟨by simpa [Slice.length, hv] using hb, ?_⟩
   rw [hv, ← decodeLE_bvs]
   simp [b, spec.bvs, cpuX25519Base, ← vgX25519_eq_rfcx25519, vgX25519, enc, List.map_map, Function.comp_def]
+
+theorem x25519Public (hc : ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok (some t)) :
+    hypotheses_of% x25519_public_key := by
+  obtain ⟨t, -⟩ := hc
+  obtain ⟨key, d, hkey, -⟩ := x25519PublicS2n
+  exact ⟨some t, key, d, hkey, trivial⟩
 -- END x86_64
 
 /- BEGIN aarch64

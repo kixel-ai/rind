@@ -40,6 +40,10 @@ proofs/Rind/*/ChaCha20/Types.lean
 proofs/Rind/*/ChaCha20/Funs.lean
 proofs/Rind/*/Symmetric/Types.lean
 proofs/Rind/*/Symmetric/Funs.lean
+proofs/Rind/X86_64/ChaChaApi/*.lean
+proofs/Rind/Aarch64/ChaChaApi/*.lean
+!proofs/Rind/X86_64/ChaChaApi/TypesExternal.lean
+!proofs/Rind/X86_64/ChaChaApi/FunsExternal.lean
 proofs/Rind/*/Curve25519/Types.lean
 proofs/Rind/*/Curve25519/Funs.lean
 proofs/Rind/Aarch64/Curve25519/TypesExternal.lean
@@ -448,6 +452,7 @@ proofs/Rind/Aarch64/Poly1305Scalar.lean
 proofs/Rind/Aarch64/Poly1305Finish.lean
 proofs/Rind/Aarch64/Poly1305Unbounded.lean
 proofs/Rind/Aarch64/ChaChaSealer.lean
+proofs/Rind/Aarch64/ChaChaSealerApi.lean
 proofs/Rind/Aarch64/HkdfAead.lean
 proofs/Rind/Aarch64/Hpke.lean
 proofs/Rind/*/Setup/Types.lean

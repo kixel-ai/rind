@@ -425,7 +425,8 @@ impl ObjectId {
                         r.buf[r.used] = item as u8;
                         r.used += 1;
                     } else {
-                        let mut chunks = (item.ilog2() + 1).div_ceil(7);
+                        // One per 7 bits, from the index of the top one.
+                        let mut chunks = (usize::BITS - 1 - item.leading_zeros()) / 7 + 1;
 
                         while chunks > 1 {
                             chunks -= 1;

@@ -585,6 +585,30 @@ and each key, signature and agreement API at its public boundary. -/
 #guard_msgs in
 #print axioms rind.armv7.p521_ecdsa_public_key_new
 
+/-- info: rind.armv7.witness.p521Sha384Safe witnesses rind.armv7.p521_ecdsa_public_key_new_uncompressed; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ o, rind.armv7.low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness rind.armv7.p521_ecdsa_public_key_new_uncompressed using rind.armv7.witness.p521Sha384Safe
+
+/-- info: 'rind.armv7.p521_ecdsa_public_key_new_uncompressed' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha512_block_data_order_neon_spec_generated,
+ rind.armv7.sha512_block_data_order_nohw_spec_generated,
+ fiat_p521_add_spec,
+ fiat_p521_carry_mul_spec,
+ fiat_p521_carry_spec,
+ fiat_p521_carry_square_spec,
+ fiat_p521_opp_spec,
+ fiat_p521_relax_spec,
+ fiat_p521_sub_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p521_ecdsa_public_key_new_uncompressed
+
 /-- info: rind.armv7.witness.p521Sha384Safe witnesses rind.armv7.p521_ecdsa_verify_panic_free; outside facts: [(∃ e,
      rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
