@@ -418,7 +418,7 @@ run = "sh/dispatch.sh task bench"
 tier = "pr"
 paths = [
   "README.md", "benchmarks/", "flake.nix", "quest/m3/README.md", "rind-rustls/tests/allocations.rs", "rind/src/low/", "thirdparty/s2n-bignum/",
-  "proofs/Rind/*/Axioms.lean", "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean",
+  "proofs/Rind/*/Axioms.lean", "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean", "proofs/verified-garbage/RindIsa/Proven/",
   "admin/bench-report", "admin/bench-report-test", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/hol-replays-test", "admin/apple-bytes", "admin/apple-bytes-test",
   "admin/hol-axioms", "admin/hol-axioms*.toml", "admin/import-vg", "admin/lean-copies", "admin/lean_*.py", "admin/prove-bytes", "admin/wrapper-abi/manifest.py",
   ".github/workflows/bench.yml",

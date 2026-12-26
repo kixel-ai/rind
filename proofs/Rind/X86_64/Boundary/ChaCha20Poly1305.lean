@@ -1,5 +1,7 @@
 module
-import all Rind.X86_64.Abi
+import all Rind.X86_64.Abi.ChaCha20Poly1305
+import all Rind.X86_64.Abi.VgChaCha20Poly1305
+import all Rind.X86_64.Abi.VgPoly1305
 import Rind.X86_64.Boundary
 import all Rind.X86_64.ChaCha20Poly1305Asm
 import all Rind.X86_64.ChaCha20Poly1305Correct

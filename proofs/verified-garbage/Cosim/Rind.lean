@@ -1,6 +1,6 @@
 import Cosim.AArch64
 import ArmPilot.Symbol
-import RindIsa.Proven
+import RindIsa.Proven.AArch64
 import RindIsa.Rust
 
 /-!

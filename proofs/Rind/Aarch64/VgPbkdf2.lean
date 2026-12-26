@@ -1,7 +1,7 @@
 module
 public import Rind.Aarch64.HmacApi
 public import Rind.Aarch64.Generated.VgPbkdf2
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.VgPbkdf2
 public import Rind.VgPbkdf2
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec

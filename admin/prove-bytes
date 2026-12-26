@@ -833,6 +833,13 @@ def main():
     args, routine = sys.argv[1:], None
     if len(args) > 2 and args[0] in ("list", "check") and args[-2] == "--routine":
         args, routine = args[:-2], args[-1]
+    if len(args) == 2 and args[0] == "registry":
+        import lean_registry
+        try:
+            lean_registry.check(listing=Path(args[1]))
+        except ValueError as error:
+            sys.exit(f"admin/prove-bytes: {error}")
+        return
     if args == ["list"]:
         rows = [(arch, "block", path, os.path.basename(source)) for arch, path, source, _ in routines()]
         rows += [(arch, "naked", path, sym, obj, sym) for arch, path, obj, sym in NAKED]

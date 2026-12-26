@@ -1,7 +1,7 @@
 module
 public import Rind.Aarch64.AwsLc
 public import Rind.Aarch64.Generated.VgSha512
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.VgSha512
 public import Rind.VgPbkdf2
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec

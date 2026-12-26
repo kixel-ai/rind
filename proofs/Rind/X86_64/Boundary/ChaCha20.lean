@@ -1,5 +1,6 @@
 module
-import all Rind.X86_64.Abi
+import all Rind.X86_64.Abi.ChaCha20
+import all Rind.X86_64.Abi.VgChaCha20
 import Rind.X86_64.Boundary
 import all Rind.X86_64.ChaCha20Ssse3
 import all Rind.X86_64.ChaCha20Ssse3Proof

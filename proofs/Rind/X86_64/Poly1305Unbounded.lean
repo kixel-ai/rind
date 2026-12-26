@@ -2,7 +2,7 @@ module
 public import Rind.X86_64.Poly1305Blocks
 public import Rind.X86_64.Poly1305Finish
 public import Rind.X86_64.Generated.VgPoly1305
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.VgPoly1305
 @[expose] public section
 
 /-!

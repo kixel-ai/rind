@@ -1,5 +1,5 @@
 module
-import all Rind.X86_64.Abi
+import all Rind.X86_64.Abi.MlDsa
 import Rind.X86_64.Boundary
 import all Rind.X86_64.MlDsaPointAsm
 import Rind.X86_64.SysVProof

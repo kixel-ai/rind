@@ -1,7 +1,7 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Loop
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.GhashClmul
 public import Rind.X86_64.GhashClmul
 public import Rind.X86_64.HashBlocks
 public import Rind.X86_64.KeyPowers

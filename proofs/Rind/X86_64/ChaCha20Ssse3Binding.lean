@@ -1,4 +1,5 @@
 module
+public import RindIsa.Proven.X86_64.ChaCha20
 public import Rind.AssemblyAxiom
 public import Rind.Abi
 public import VerifiedGarbage.TCB.X86_64.Target

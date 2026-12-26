@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.Aes.Funs
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.GhashPmull
 public import Rind.Aarch64.GhashPmullSail
 public import Rind.Aarch64.VpaesFfi
 public import Rind.GhashSpec

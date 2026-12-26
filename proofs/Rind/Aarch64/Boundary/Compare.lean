@@ -1,6 +1,6 @@
 module
 import Rind.Aarch64.Aapcs64Proof
-import all Rind.Aarch64.Abi
+import all Rind.Aarch64.Abi.Compare
 import Rind.Aarch64.Boundary
 import all Rind.Aarch64.CompareSail
 

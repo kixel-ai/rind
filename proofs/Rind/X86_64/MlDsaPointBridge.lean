@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.MlDsa
 public import Rind.X86_64.MlDsaPointAsm
 public import Rind.X86_64.MlDsaTables
 public import Rind.X86_64.SysVProof

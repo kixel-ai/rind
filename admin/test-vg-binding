@@ -199,13 +199,13 @@ end A
     def test_aead_interfaces(self):
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
         with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
-            for filename in ("VgChaCha20.lean", "VgChaCha20Poly1305.lean", "VgLinked.lean"):
+            for filename in ("VgChaCha20.lean", "VgChaCha20Poly1305.lean", "VgChaCha20Linked.lean", "VgChaCha20Poly1305Linked.lean"):
                 path = pathlib.Path(tmp) / filename
                 for arch, target in bridges["ARCH"].items():
                     original = (ROOT / "proofs/Rind" / target / "Generated" / path.name).read_text()
                     path.write_text(original)
                     bridges["check_sources"](path, arch, {})
-                    modules = bridges["linked_modules"](arch)
+                    modules = bridges["linked_modules"](arch, path.stem.removesuffix("Linked"))
                     root = f"Rind.{target}.Generated.{path.stem}"
                     bridges["check_interface_imports"](root, [*modules, "VgOwned.Impl.ByteCopy.AArch64.Stream"])
                     for proof in (f"Rind.{target}.AssemblyProof", f"Rind.{target}.ChaCha20Poly1305Asm",
@@ -218,7 +218,7 @@ end A
                         with self.assertRaisesRegex(SystemExit, "proof import via"):
                             bridges["check_interface_imports"](root, [*modules, proof])
                     other = "x86_64" if arch == "aarch64" else "aarch64"
-                    path.write_text(original + f"import {bridges['linked_modules'](other)[-1]}\n")
+                    path.write_text(original + f"import {bridges['linked_modules'](other, path.stem.removesuffix('Linked'))[-1]}\n")
                     with self.assertRaisesRegex(SystemExit, "proof import"):
                         bridges["check_sources"](path, arch, {})
 

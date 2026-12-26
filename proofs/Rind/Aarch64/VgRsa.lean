@@ -1,7 +1,7 @@
 module
 public import Rind.Aarch64.Generated.VgRsa
 public import Rind.Spec
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.VgRsa
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.aarch64.rsa
 

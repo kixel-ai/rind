@@ -21,7 +21,7 @@ bytes are the ones the proofs assert, so equal bytes mean the proof covers the
 Apple build too.
 
 The routines are `admin/prove-bytes list`'s, the `proof` lines of
-`proofs/hol-light/objects.txt`, those `proofs/verified-garbage/RindIsa/Proven.lean`
+`proofs/hol-light/objects.txt`, those `proofs/verified-garbage/RindIsa/Proven/`
 proves in `proven` and `provenBlocks`, every pyca/verified-garbage `vg_*`
 function rind defines, and the statics their proofs read through a register.
 A row covers one whose upstream or Rust name its proof names. A routine is covered on macOS only if its bytes match and they would
@@ -45,6 +45,7 @@ in any layout is listed, since it could drop the mark.
 """
 
 import argparse
+from pathlib import Path
 import functools
 import json
 import os
@@ -120,7 +121,7 @@ def routines():
         found[(arch, path)] = (arch, "block" if kind == "block" else "naked", path, name)
     # The statics proofs read through a register, which no relocation in the
     # routine names: `objects.txt`'s `data` lines, a `listed` routine's table,
-    # and the ones `Proven.lean` lists.
+    # and the ones `Proven/` lists.
     statics = []
     with open(os.path.join(ROOT, "proofs", "hol-light", "objects.txt"), newline="") as f:
         lines = f.read().split("\n")
@@ -141,11 +142,11 @@ def routines():
     statics += [(line.split()[0], line.split()[4]) for line in listing.splitlines() if line.split()[1] == "listed" and line.split()[4] != "-"]
     # The whole functions `admin/prove`'s `rind_isa` checks, which rind proves
     # in its own extension of VG's models.
-    with open(os.path.join(ROOT, "proofs", "verified-garbage", "RindIsa", "Proven.lean")) as f:
-        proven = f.read()
+    shards = Path(ROOT, "proofs/verified-garbage/RindIsa/Proven")
+    proven = "\n".join(p.read_text() for p in sorted(shards.glob("*/*.lean")))
     paths = re.findall(r'\bpath := "(rind::low::(\w+)::[\w:]+)"', proven)
     if not paths:
-        sys.exit("admin/apple-bytes: proofs/verified-garbage/RindIsa/Proven.lean names no function")
+        sys.exit("admin/apple-bytes: proofs/verified-garbage/RindIsa/Proven/ names no function")
     for path, arch in paths:
         # The wipes are ordinary Rust functions. Darwin can add a frame
         # outside their asm! blocks. Linux still checks through RET.
@@ -157,7 +158,7 @@ def routines():
     statics += [(path.split("::")[2], path) for path in re.findall(r'\(\w+\.\w+, "(rind::low::\w+::[\w:]+)"', proven)]
     inline = re.findall(r'\bstaticPath := "(rind::low::(\w+)::[\w:]+)"', proven)
     if len(inline) != proven.count("staticPath :="):
-        sys.exit("admin/apple-bytes: cannot parse an inline static in Proven.lean")
+        sys.exit("admin/apple-bytes: cannot parse an inline static in Proven/")
     statics += [(arch, path) for path, arch in inline]
     for arch, path in statics:
         if arch in ARCHES:

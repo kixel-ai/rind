@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.GhashSsse3
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.Ghash
 public import Rind.X86_64.GhashDispatch
 import VerifiedGarbage.Proof.Framework.Mem
 @[expose] public section

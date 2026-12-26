@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.Vpaes
 public import Rind.Aarch64.AesGcmBytes
 public import Rind.Aarch64.SailLink
 public import Rind.Aarch64.VpaesModeWitness

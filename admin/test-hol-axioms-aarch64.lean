@@ -1,4 +1,5 @@
-import Rind.Aarch64.Generated.AssemblyLinked
+import Rind.Aarch64.Generated.MlDsaLinked
+import Rind.Aarch64.Generated.PointSelectLinked
 import Rind.Aarch64.Generated.S2nSha3
 open Aeneas Aeneas.Std rind.spec
 

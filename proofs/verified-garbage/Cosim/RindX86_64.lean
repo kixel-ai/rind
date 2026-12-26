@@ -1,5 +1,5 @@
 import Cosim.X86_64
-import RindIsa.Proven
+import RindIsa.Proven.X86_64
 import RindIsa.Rust
 
 /-!

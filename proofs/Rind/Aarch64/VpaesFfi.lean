@@ -1,5 +1,6 @@
 module
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.GhashNeon
+public import Rind.Aarch64.Abi.Vpaes
 public import Rind.Aarch64.Aes.Funs
 public import Rind.Aarch64.GhashNeonSail
 public import Rind.Aarch64.VpaesCallsSail

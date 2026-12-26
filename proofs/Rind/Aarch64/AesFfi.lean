@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.Aapcs64Proof
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.Aes
 public import Rind.Aarch64.AesGcmBytes
 public import Rind.Aarch64.AesSail
 public import Rind.Aarch64.CipherBytes

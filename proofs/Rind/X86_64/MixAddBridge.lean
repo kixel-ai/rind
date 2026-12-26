@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.MixAdd
 public import Rind.X86_64.MixAddProof
 public import Rind.X86_64.SysVProof
 @[expose] public section

@@ -1,6 +1,7 @@
 module
 import Rind.Aarch64.Aapcs64Proof
-import all Rind.Aarch64.Abi
+import all Rind.Aarch64.Abi.GhashNeon
+import all Rind.Aarch64.Abi.GhashPmull
 import Rind.Aarch64.Boundary
 import all Rind.Aarch64.GhashNeon
 import all Rind.Aarch64.GhashNeonCt

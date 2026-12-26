@@ -1,4 +1,5 @@
 module
+public import RindIsa.Proven.X86_64.Sha2
 public import Rind.AssemblyAxiom
 public import Rind.X86_64.FunsExternal
 public import Rind.X86_64.Sha2Proof
@@ -95,7 +96,7 @@ def scalar512Binding (a b n : Reg) (stride : Nat) (state : Std.Array U64 8#usize
 /-- Bind the table read by `TableAt` to the one checked against the object. -/
 private def registered (p : Path) (moduleName symbol : String) : Prop :=
   let root := "rind::low::x86_64::" ++ moduleName ++ "::"
-  (Rind.X86_64.proven.filter (·.path == root ++ symbol)).map (·.statics) =
+  (Rind.X86_64.functions.Sha2.filter (·.path == root ++ symbol)).map (·.statics) =
     [[(p.name, root ++ p.name, constants p)]]
 
 example : registered .scalar256 "sha256" "sha256_block_data_order_nohw" := by rfl

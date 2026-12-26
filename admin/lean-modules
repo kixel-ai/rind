@@ -149,7 +149,7 @@ CHECKS = {
     # Any type's layout can reach the drop glue.
     "isa": Check(
         RELEASE + r"|rind-tests/tests/zeroing\.rs"
-        r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|linked-words|test-rust-mask|prove-bytes)|proofs/hol-light/objects\.txt"
+        r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|linked-words|test-rust-mask|prove-bytes|lean_registry\.py)|proofs/hol-light/objects\.txt"
         r"|proofs/Drop(Check|Paths)\.lean",
         ("RindIsa.Main", "Cosim.WordsMain"),
         ("proofs/DropCheck.lean", "proofs/DropPaths.lean"),
@@ -158,7 +158,7 @@ CHECKS = {
     # run leaves it to the workflow's `bytes` job, which runs only on main.
     "apple": Check(
         RELEASE + r"|admin/(apple-bytes|prove-bytes)|benchmarks/verified\.toml"
-        r"|proofs/(hol-light/objects\.txt|verified-garbage/RindIsa/Proven\.lean)"
+        r"|proofs/(hol-light/objects\.txt|verified-garbage/RindIsa/Proven(\.lean|/.*\.lean))"
     ),
     "pilot": Check(r"proofs/verified-garbage/(lakefile\.toml|lake-manifest\.json)", ("ArmPilot.Axioms",)),
     # Its quoted Rust comes from the dalek and subtle crates too.
@@ -173,11 +173,11 @@ CHECKS = {
     ),
     "kraken": Check(r"proofs/Foundations/Isa/X86_64\.lean", drivers=("proofs/Foundations/Isa/X86_64.lean",)),
     "axioms": Check(
-        r"admin/(assembly-wrapper-bindings|test-assembly-axioms.*\.lean)|proofs/Rind/\w+/Generated/.*",
+        r"admin/(assembly-wrapper-bindings|wrapper-abi/families/\w+/(?!Vg)\w+\.py|test-assembly-axioms.*\.lean)|proofs/Rind/\w+/Generated/.*",
         drivers=("admin/test-assembly-axioms.lean", "admin/test-assembly-axioms-x86_64.lean"),
     ),
     "vg": Check(
-        r"admin/(vg-bridges|vg-contracts\.lean|test-vg-programs\.lean)",
+        r"admin/(vg-bridges|wrapper-abi/families/\w+/Vg\w+\.py|vg-contracts\.lean|test-vg-programs\.lean)",
         drivers=("admin/vg-contracts.lean", "admin/test-vg-programs.lean"),
     ),
     "hol": Check(

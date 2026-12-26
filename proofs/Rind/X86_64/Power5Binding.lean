@@ -1,4 +1,5 @@
 module
+public import VerifiedGarbage.TCB.X86_64.Target
 public import Rind.Abi
 public import Rind.AssemblyAxiom
 public import Rind.Spec

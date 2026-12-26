@@ -1,6 +1,6 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.Argon2
 public import Rind.Aarch64.Aapcs64Proof
 public import Rind.Aarch64.Argon2Sail
 @[expose] public section

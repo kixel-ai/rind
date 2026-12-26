@@ -2,12 +2,14 @@
 """Render checked VG contracts at their Rust call boundaries."""
 
 import difflib
+from functools import cache
 import json
 import pathlib
 import re
 import runpy
 import subprocess
 import sys
+from types import SimpleNamespace
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOW = ROOT / "rind/src/low"
@@ -143,7 +145,7 @@ def pbkdf2():
     sources = "\n".join(f"-- rind.vg.aarch64.vg_pbkdf2_hmac_{v.lower()}{suffix}" for v, _, suffix, *_ in PBKDF2)
     return f"""module
 {HEADER}
-public import Rind.Aarch64.Generated.VgLinked
+public import Rind.Aarch64.Generated.VgPbkdf2Linked
 public import Rind.Aarch64.VgCall
 public import VerifiedGarbage.Spec.Pbkdf2.Generic
 @[expose] public section
@@ -265,26 +267,18 @@ end rind.aarch64
 """
 
 
-def linked_modules(arch):
-    """The closed table imports program definitions, never their proofs."""
+@cache
+def descriptors(arch):
+    return {path.stem: runpy.run_path(str(path))
+            for path in sorted((ROOT / "admin/wrapper-abi/families" / ARCH[arch]).glob("Vg*.py"))}
+
+
+def linked_modules(arch, family):
+    """Only this closed table's program definitions, never their proofs."""
     isa = "X86_64" if arch == "x86_64" else "AArch64"
-    aead = "Fn" if arch == "x86_64" else "SealGather"
-    stream = "Fn" if arch == "x86_64" else "Stream"
-    # An x86_64 call's entry states are still those its VG contract admits.
-    leakage = ("Rind.Leakage",) if arch == "x86_64" else ()
-    modules = ("Rind.Abi", *leakage, f"VerifiedGarbage.TCB.{isa}.Target",
-               f"VerifiedGarbage.Impl.ChaCha20Poly1305.{isa}.{aead}",
-               f"VerifiedGarbage.Impl.ChaCha20.{isa}.{stream}")
-    if arch == "aarch64":
-        modules += ("Rind.Aarch64.VgCallLayout", "Rind.Aarch64.Aapcs64", "Rind.CallLayout",
-                    "VerifiedGarbage.Impl.Sha512.AArch64", "VerifiedGarbage.Impl.Sha512.AArch64.Sha3",
-                    "Rind.Aarch64.FunsExternal", "Rind.Aarch64.Generated.VgCurvePrograms",
-                    "Rind.Aarch64.Rsa.AssemblyExternal", "VerifiedGarbage.Impl.Rsa.AArch64.Fn",
-                    "Rind.Program", "VerifiedGarbage.TCB.Registration", "Cosim.ProgsAArch64")
-    else:
-        modules += ("VerifiedGarbage.Impl.Poly1305.X86_64.Fn", "Rind.CallDesc", "Rind.Exec.Sha2", "Rind.Program", "Rind.X86_64.FunsExternal",
-                    "Cosim.ProgsX86_64Roots")
-    return modules
+    layout = ("Rind.Leakage",) if arch == "x86_64" else (
+        "Rind.Aarch64.VgCallLayout", "Rind.Aarch64.Aapcs64", "Rind.CallLayout")
+    return ("Rind.Abi", f"VerifiedGarbage.TCB.{isa}.Target", *layout, *descriptors(arch)[family]["imports"])
 
 
 # The AArch64 P-256 and P-384 calls: Rust receiver, VG program, the constant
@@ -622,7 +616,7 @@ def sha512(rows):
     require("VG.AArch64" not in post and "VG.Proof" not in post, "unknown SHA-512 register")
     return f"""module
 {HEADER}
-public import Rind.Aarch64.Generated.VgLinked
+public import Rind.Aarch64.Generated.VgSha512Linked
 public import Rind.Aarch64.VgCall
 public import VerifiedGarbage.Spec.Sha512
 @[expose] public section
@@ -722,26 +716,24 @@ theorem {runs[0].lower() + runs[1:]} : {runs} where
     return text + f"\nend rind.{arch}\n"
 
 
-def linked(arch, families):
-    imports = "\n".join(f"public import {module}" for module in linked_modules(arch))
-    definitions = "".join(layout for _, layout, _ in families)
-    tables = []
-    for family, _, constructors in families:
-        call = "VgCall" if arch == "aarch64" else "abi.Call VG.X86_64.isa"
-        tables.append(f"inductive {family}Linked : {{α : Type}} → {call} α → Prop where")
-        tables.extend(constructors)
-        tables.append("")
+def linked(arch, family, layout, constructors):
+    modules = linked_modules(arch, family)
+    imports = "\n".join(f"public import {module}" for module in modules)
+    call = "VgCall" if arch == "aarch64" else "abi.Call VG.X86_64.isa"
+    chacha = f"open rind.{arch}.chacha20\n" if f"Rind.{ARCH[arch]}.ChaCha20.FunsExternal" in modules else ""
     return f"""module
 {HEADER}
-public import Rind.{ARCH[arch]}.ChaCha20.FunsExternal
 {imports}
 @[expose] public section
 
 open Aeneas Aeneas.Std Result{chr(10) + "open ArmPilot.Routine (VgCall vgCall)" if arch == "aarch64" else ""}
 namespace rind.{arch}
-open rind.{arch}.chacha20
-{definitions}
-""" + "\n".join(tables) + f"\nend rind.{arch}\n"
+{chacha}{layout}
+inductive {family}Linked : {{α : Type}} → {call} α → Prop where
+{chr(10).join(constructors)}
+
+end rind.{arch}
+"""
 
 
 def check_interface_imports(root, imports):
@@ -754,7 +746,7 @@ def check_interface_imports(root, imports):
         if name.startswith("VgOwned.Impl."):
             continue
         # A bridge reads the call's buffers with VG's memory lemmas. An ABI table reads none.
-        if not root.endswith(".Abi") and name.startswith("VerifiedGarbage.Proof.Framework."):
+        if ".Abi." not in root and name.startswith("VerifiedGarbage.Proof.Framework."):
             continue
         for prefix in ("Rind.VgAudit", "VgOwned", "VerifiedGarbage.Proof"):
             require(name != prefix and not name.startswith(prefix + "."), f"proof import via {root}: {name}")
@@ -772,10 +764,10 @@ def boundary_roots():
 
 
 def interface_roots():
-    roots = [f"Rind.{target}.{module}" for target in ARCH.values()
-             for module in ("Abi", "Generated.VgChaCha20Poly1305", "Generated.VgChaCha20")]
-    return [*roots, "Rind.Aarch64.Generated.VgRsa", "Rind.Aarch64.Generated.VgPbkdf2",
-            "Rind.X86_64.Generated.VgPoly1305", "Rind.X86_64.Generated.VgHmac"]
+    roots = [f"Rind.{target}.Abi.{path.stem}" for target in ARCH.values()
+             for path in sorted((ROOT / "proofs/Rind" / target / "Abi").glob("*.lean"))]
+    return roots + [f"Rind.{target}.Generated.{family}" for arch, target in ARCH.items()
+                    for family in descriptors(arch)]
 
 
 def source_imports(root, proofs=ROOT / "proofs"):
@@ -921,7 +913,7 @@ def poly1305(rows, arch):
     constructors = []
     text = f"""module
 {HEADER}
-public import Rind.{target}.Generated.VgLinked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgCall"}
+public import Rind.{target}.Generated.VgChaCha20Poly1305Linked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgCall"}
 public import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
 @[expose] public section
 
@@ -1109,7 +1101,7 @@ def stream(rows, arch):
     state, ptr, size = [f"(s.gpr .{r})" for r in (("rdi", "rsi", "rdx") if x86 else ("x0", "x1", "x2"))]
     text = f"""module
 {HEADER}
-public import Rind.{target}.Generated.VgLinked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgCall"}
+public import Rind.{target}.Generated.VgChaCha20Linked{"" if x86 else chr(10) + "public import Rind.Aarch64.VgCall"}
 public import VerifiedGarbage.Spec.ChaCha20.Contract
 @[expose] public section
 
@@ -1251,7 +1243,7 @@ def poly1305_update(rows):
     contract = "leakage.poly1305UpdateContract VG.X86_64.abi 160"
     text = f"""module
 {HEADER}
-public import Rind.X86_64.Generated.VgLinked
+public import Rind.X86_64.Generated.VgPoly1305Linked
 public import VerifiedGarbage.Spec.Poly1305.Contract
 @[expose] public section
 
@@ -1385,7 +1377,7 @@ def curves(rows, arch, bits):
     ec = f"VG.Spec.EcKey.P{bits}.inst.curve.len"
     ds = f"VG.Spec.Ecdsa.P{bits}.inst.curve.len"
     extra = "public import VerifiedGarbage.Spec.Ecdh.Generic\n" if small else ""
-    base = "Rind.X86_64.Funs" if x86 else "Rind.Aarch64.Generated.VgLinked"
+    base = "Rind.X86_64.Funs" if x86 else f"Rind.Aarch64.Generated.VgP{bits}Linked"
     if not x86:
         base += "\npublic import Rind.Aarch64.VgCall"
     text = f"""module
@@ -1670,7 +1662,7 @@ noncomputable def {name}_call (t : low.x86_64.cpu.HaveFp16ForVgHmac)
 def hmac(rows):
     text = f"""module
 {HEADER}
-public import Rind.X86_64.Generated.VgLinked
+public import Rind.X86_64.Generated.VgHmacLinked
 public import VerifiedGarbage.Spec.Hmac.Generic
 @[expose] public section
 
@@ -2097,7 +2089,7 @@ def rsa_aarch64(rows):
     require(row["sig"] == "VG.Spec.Rsa.publicPrecomputeSig", "unexpected RSA precompute signature")
     return f"""module
 {HEADER}
-public import Rind.Aarch64.Generated.VgLinked
+public import Rind.Aarch64.Generated.VgRsaLinked
 public import Rind.Aarch64.Rsa.Funs
 public import Rind.Aarch64.RsaPrecompute
 public import VerifiedGarbage.Spec.Rsa.Contract
@@ -2272,7 +2264,7 @@ def check_sources(path, arch, rows):
     admin/prove checks the quotes themselves byte for byte against Rust."""
     text = path.read_text()
     for module in re.findall(r"\bimport\s+(\S+)", text):
-        if path.stem in ("VgSha512", "VgP256", "VgP384", "VgRsa", "VgPbkdf2") and module == "Rind.Aarch64.Generated.VgLinked":
+        if path.stem in descriptors(arch) and module == f"Rind.{ARCH[arch]}.Generated.{path.stem}Linked":
             continue
         if arch == "aarch64" and module == "Rind.Aarch64.VgCall":
             continue
@@ -2280,15 +2272,13 @@ def check_sources(path, arch, rows):
             continue
         if path.stem == "VgCurvePrograms" and module in ("Rind.Program", *CURVE_PROGRAM_MODULES):
             continue
-        if path.stem == "VgLinked" and module in linked_modules(arch):
-            continue
-        if path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgPoly1305", "VgHmac") and module == f"Rind.{ARCH[arch]}.Generated.VgLinked":
+        if path.stem.endswith("Linked") and module in linked_modules(arch, path.stem.removesuffix("Linked")):
             continue
         require(re.fullmatch(rf"Rind\.{ARCH[arch]}\.(?:(?:Aes|AesOps|ChaCha20|MlKem|Rsa)\.)?(?:Funs(?:External)?|AssemblyExternal)"
                              r"|VerifiedGarbage\.Spec\.\w[\w.]*|VerifiedGarbage\.Proof\.Sha512\.Spec", module),
                 f"proof import in {path}: {module}")
     # These callers are compared to their complete Rust bodies during rendering.
-    if path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgCurvePrograms", "VgLinked", "VgPbkdf2", "VgSha512", "VgPoly1305"):
+    if path.stem.endswith("Linked") or path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgCurvePrograms", "VgPbkdf2", "VgSha512", "VgPoly1305"):
         return
     models = [path.stem]
     if path.stem == "VgCurve25519":
@@ -2341,52 +2331,30 @@ if __name__ == "__main__":
     for arch, target in ARCH.items():
         out = dest / target / "Generated"
         out.mkdir(parents=True, exist_ok=True)
-        for bits in (256, 384):
-            (out / f"VgP{bits}.lean").write_text(curves(rows, arch, bits))
         (out / "VgMlKem.lean").write_text(mlkem(rows, arch))
-        aead, aead_audit, aead_linkage, aead_constructors = poly1305(rows, arch)
-        cipher, cipher_audit, cipher_linkage, cipher_constructors = stream(rows, arch)
-        families = [("VgChaCha20Poly1305", aead_linkage, aead_constructors),
-                    ("VgChaCha20", cipher_linkage, cipher_constructors)]
-        audits = [("VgAeadAudit", aead_audit), ("VgStreamAudit", cipher_audit)]
-        if arch == "x86_64":
-            (out / "VgAesGcm.lean").write_text(gcm(rows))
-            mac, mac_audit, extra_linkage, extra_constructors = poly1305_update(rows)
-            (out / "VgPoly1305.lean").write_text(mac)
-            audits.append(("VgPoly1305Audit", mac_audit))
-            audits.append(("VgHmacAudit", hmac_audit()))
-            families.append(("VgPoly1305", extra_linkage, extra_constructors))
-            families.append(("VgHmac", *hmac_linkage(rows)))
+        audits = []
         if arch == "aarch64":
-            families.append(("VgRsa", *rsa_linkage()))
-            families.append(("VgPbkdf2", *pbkdf2_linkage(rows)))
-            families.append(("VgSha512", sha512_linkage(rows), sha512_constructor()))
-            families += [(f"VgP{bits}", curve_linkage(rows, bits), curve_constructors(bits)) for bits in (256, 384)]
-        (out / "VgLinked.lean").write_text(linked(arch, families))
-        (out / "VgChaCha20Poly1305.lean").write_text(aead)
-        (out / "VgChaCha20.lean").write_text(cipher)
+            (out / "VgCurvePrograms.lean").write_text(curve_programs())
+            audits.append(("VgCurveAudit", curve_audit()))
+        else:
+            for bits in (256, 384):
+                (out / f"VgP{bits}.lean").write_text(curves(rows, arch, bits))
+            (out / "VgAesGcm.lean").write_text(gcm(rows))
+            (out / "VgCurve25519.lean").write_text(curve25519(rows))
+            (out / "VgAesCtr.lean").write_text(ctr(rows))
+            (out / "VgRsa.lean").write_text(rsa(rows))
+        for family, spec in descriptors(arch).items():
+            bridge, audit, layout, constructors = spec["build"](SimpleNamespace(**globals()), rows, arch)
+            (out / f"{family}.lean").write_text(bridge)
+            (out / f"{family}Linked.lean").write_text(linked(arch, family, layout, constructors))
+            if audit is not None:
+                audits.append((spec["audit"], audit))
         for name, audit in audits:
             (dest / target / f"{name}.lean").write_text(audit)
             if sys.argv[2:] == ["--check"]:
                 committed = ROOT / "proofs/Rind" / target / f"{name}.lean"
                 require(committed.exists() and committed.read_text() == audit,
                         f"stale generated VG audit: {committed}")
-        if arch == "aarch64":
-            (out / "VgPbkdf2.lean").write_text(pbkdf2())
-            (out / "VgSha512.lean").write_text(sha512(rows))
-            (out / "VgCurvePrograms.lean").write_text(curve_programs())
-            for name, audit in (("VgSha512Audit", sha512_audit()), ("VgCurveAudit", curve_audit()), ("VgPbkdf2Audit", pbkdf2_audit())):
-                (dest / target / f"{name}.lean").write_text(audit)
-                if sys.argv[2:] == ["--check"]:
-                    committed = ROOT / "proofs/Rind" / target / f"{name}.lean"
-                    require(committed.exists() and committed.read_text() == audit,
-                            f"stale generated VG audit: {committed}")
-            (out / "VgRsa.lean").write_text(rsa_aarch64(rows))
-        else:
-            (out / "VgCurve25519.lean").write_text(curve25519(rows))
-            (out / "VgHmac.lean").write_text(hmac(rows))
-            (out / "VgAesCtr.lean").write_text(ctr(rows))
-            (out / "VgRsa.lean").write_text(rsa(rows))
         for path in out.glob("Vg*.lean"):
             check_sources(path, arch, rows)
         if sys.argv[2:] == ["--check"]:
