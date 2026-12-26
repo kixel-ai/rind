@@ -20,11 +20,11 @@ structure Space (s : S) : Prop where
   pad : (aligned s).toNat ≤ (fp s).toNat
   size : (base s).toNat + 2048 = (aligned s).toNat
   room : s.lo.toNat ≤ (base s).toNat
+  near : (s.vg.gpr .rsp).toNat ≤ (base s).toNat + 2119
 
 variable {s t : S} {x y : Argon2Block} {out : Option Argon2Block}
 
-theorem space_of (h : Layout s x y out) : Space s := by
-  have room := h.space
+theorem space (room : s.lo.toNat + 2119 ≤ (s.vg.gpr .rsp).toNat) : Space s := by
   have top : (fp s).toNat + 8 = (s.vg.gpr .rsp).toNat := by unfold fp; bv_omega
   have pad : (aligned s).toNat ≤ (fp s).toNat := by
     change aligned s ≤ fp s
@@ -35,7 +35,9 @@ theorem space_of (h : Layout s x y out) : Space s := by
     exact aux (fp s)
   have low : (2048 : Nat) ≤ (aligned s).toNat := by bv_omega
   have size : (base s).toNat + 2048 = (aligned s).toNat := by unfold base; bv_omega
-  exact ⟨top, pad, size, by bv_omega⟩
+  exact ⟨top, pad, size, by bv_omega, by bv_omega⟩
+
+theorem space_of (h : Layout s x y out) : Space s := space h.space
 
 def pushed (s : S) : S :=
   {s with vg := setMem (setWr (s.vg.setReg .rsp (fp s)) (stackList s (fp s))) (s.vg.mem.writeW (fp s) (s.vg.gpr .rbp))}

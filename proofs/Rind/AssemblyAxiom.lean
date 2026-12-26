@@ -136,7 +136,7 @@ private meta def publicRelation (s : Expr) (observations : List Expr) : MetaM Ex
     mkLambdaFVars #[s, s₂] body
 
 private inductive Program where
-  | vg (isa program : Expr)
+  | vg (isa program : Expr) (statics : Option Expr)
   | sail (program : Expr) (run ct : Name) (statics : Option Expr)
   | graph (isa start run ct : Name)
 
@@ -167,7 +167,8 @@ private meta def registeredProgram (path : String) : MetaM Program := do
         let first := if block then 2 else 0
         unless ← same fields[first]! (mkStrLit path) do continue
         let code := fields[first + 1]!
-        let program := if arch == "X86_64" then Program.vg (mkConst `Rind.X86_64.isa) code
+        let program := if arch == "X86_64" then
+            Program.vg (mkConst `Rind.X86_64.isa) code (if block then none else some fields[3]!)
           else if block then .sail code `ArmPilot.Routine.SailBlock `ArmPilot.Routine.SailBlockCT none
           else .sail code `ArmPilot.Routine.SailRun `ArmPilot.Routine.SailCT (some fields[2]!)
         matching := program :: matching
@@ -178,7 +179,7 @@ private meta def registeredProgram (path : String) : MetaM Program := do
 
 /-- The byte-checked program registered for the x86_64 routine at a Rust path. -/
 elab "registered_program% " path:str : term => do
-  let .vg _ program ← registeredProgram path.getString
+  let .vg _ program _ ← registeredProgram path.getString
     | throwError "{path.getString} is not a structured program"
   return program
 
@@ -197,9 +198,9 @@ elab "registered_sail_block% " path:str : term => do
 /-- The statics registered beside that program, which `admin/prove lean` compares with those the built
 function names. Only this entry's reach a calling rule, not the whole registry. -/
 elab "registered_statics% " path:str : term => do
-  let .sail _ _ _ (some statics) ← registeredProgram path.getString
-    | throwError "{path.getString} is not a function on Arm's Sail model"
-  return statics
+  match ← registeredProgram path.getString with
+  | .sail _ _ _ (some statics) | .vg _ _ (some statics) => return statics
+  | _ => throwError "{path.getString} is not a registered function with statics"
 
 private meta def conjunction (conditions : List Expr) : MetaM Expr := do
   let last :: rest := conditions.reverse | throwError "empty ABI observation"
@@ -213,7 +214,7 @@ elab "assembly_call% " path:str call:ident output:binderIdent layout:term:max : 
   Term.synthesizeSyntheticMVarsNoPostponing
   let binding ← instantiateMVars binding
   let (isa, code, run) ← match ← registeredProgram path.getString with
-    | .vg isa program => pure (isa, program, mkApp (mkConst ``VG.Exec) isa)
+    | .vg isa program _ => pure (isa, program, mkApp (mkConst ``VG.Exec) isa)
     | .sail program run _ _ => pure (mkConst `Rind.AArch64.isa, program, mkConst run)
     | .graph isa label run _ => do
       let start ← mkAppM ``some #[mkConst label]
@@ -284,7 +285,7 @@ private meta def proposition (source call : Name) (outputName : Option Name) (pa
         let #[s'] := exitArgs | throwError "expected the exit state"
         let #[execution, post] ← app happens ``And 2 | throwError "expected execution and postcondition"
         let expected ← match registered with
-          | .vg isa program => pure (mkAppN (mkConst ``VG.Exec) #[isa, program, s, trace, s'])
+          | .vg isa program _ => pure (mkAppN (mkConst ``VG.Exec) #[isa, program, s, trace, s'])
           | .sail program run _ _ => pure (mkAppN (mkConst run) #[program, s, trace, s'])
           | .graph _ label run _ => do
             let start ← mkAppM ``some #[mkConst label]
@@ -292,7 +293,7 @@ private meta def proposition (source call : Name) (outputName : Option Name) (pa
         unless ← same execution expected do
           throwError "{source} proves a different machine execution than the byte-checked program for {path}"
         let (ctPre, ctPub) ← match registered with
-          | .vg isa program => do
+          | .vg isa program _ => do
             let #[ctIsa, ctPre, ctPub, ctProgram] ← app constantTime ``VG.ConstantTime 4
               | throwError "expected a constant-time proof for {source}"
             unless (← same ctIsa isa) && (← same ctProgram program) do

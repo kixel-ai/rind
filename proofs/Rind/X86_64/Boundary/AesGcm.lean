@@ -10,8 +10,21 @@ import all Rind.X86_64.GcmInitAvx2
 import all Rind.X86_64.GcmInitAvx512
 import all Rind.X86_64.HashBlocks
 import all Rind.X86_64.KeyPowers
+import all Rind.X86_64.Ssse3Ct
 import Rind.X86_64.SysVProof
 import all Rind.X86_64.VaesApi
+
+theorem rind.x86_64.ghash_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.GhashLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+
+theorem rind.x86_64.ssse3.ghash_constant_time : VG.ConstantTime asm.I (fun _ => True)
+    (taint.Agree [Rind.X86_64.GhashSsse3.reverseName, Rind.X86_64.GhashSsse3.maskName]
+      (taint.entry [.rdi, .rsi, .rdx, .rcx]))
+    (registered_program% "rind::low::x86_64::ghash_ssse3_x86_64::gcm_ghash_ssse3") := ghash_ct
+
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.ghash using rind.x86_64.ghash_possible
+  timed [rind.x86_64.ssse3.ghash_constant_time]
 
 theorem rind.x86_64.ghashclmul_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.GhashClmulLinked c → rind.abi.Possible c := by
@@ -35,7 +48,6 @@ theorem rind.x86_64.keyPowers.key_powers_constant_time : VG.ConstantTime asm.I P
 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.ghashclmul using rind.x86_64.ghashclmul_possible
   timed [rind.x86_64.hashBlocks.hash_blocks_constant_time, rind.x86_64.keyPowers.key_powers_constant_time]
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.ghash
 #check_spec_boundary rind.x86_64.aesgcmavx2asm.enc_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx2asm.dec_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx2asm.update

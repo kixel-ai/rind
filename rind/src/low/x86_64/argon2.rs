@@ -11,7 +11,7 @@
 //! code and the ABI boundary is small enough to audit directly.
 
 use super::super::generic::argon2::{Argon2Block, Argon2Out, argon2_compress as portable};
-use super::argon2_avx512::compress_avx512_asm;
+use super::argon2_avx512;
 use super::argon2_ssse3::compress_ssse3_asm;
 use super::cpu::{HaveAvx2, HaveAvx512ForArgon2, HaveSsse3};
 
@@ -242,16 +242,13 @@ impl Argon2Kernel {
     #[inline(always)]
     pub(in crate::low) fn compress(self, x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
         match self {
-            Self::Avx512(_) => {
-                let (dst, xor_dst) = match out {
-                    Argon2Out::Set(dst) => (dst.as_mut_ptr().cast(), 0usize),
-                    Argon2Out::Xor(dst) => (core::ptr::from_mut(dst).cast(), 1usize),
-                };
-                // SAFETY: the dispatch token proves AVX-512F and all pointers name full blocks.
-                unsafe {
-                    compress_avx512_asm(dst, x.0.as_ptr().cast(), y.0.as_ptr().cast(), xor_dst)
-                };
-            }
+            // SAFETY: the dispatch token proves AVX-512F.
+            Self::Avx512(_) => unsafe {
+                match out {
+                    Argon2Out::Set(out) => argon2_avx512::set(x, y, out),
+                    Argon2Out::Xor(out) => argon2_avx512::xor(x, y, out),
+                }
+            },
             Self::Avx2(_) => {
                 let (dst, xor_dst) = match out {
                     Argon2Out::Set(dst) => (dst.as_mut_ptr().cast(), 0usize),

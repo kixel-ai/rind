@@ -16,7 +16,9 @@ theorem compress_nohw_spec (h : Std.Array U32 5#usize) (b : Slice U8) (whole : b
     (some : 64 ≤ b.length) (size : b.length < 2 ^ 63) :
     low.x86_64.sha1.compress_nohw h b ⦃ h' => h'.val.map (·.bv) =
       (rind.spec.blocks 64 (b.val.map (·.bv))).foldl rind.spec.sha1.compress (h.val.map (·.bv)) ⦄ := by
-  refine sysv_x86_64_call.sha1 (.sha1Nohw h b (by omega) some) _ fun s ⟨⟨regs, apart, shared⟩, room, rd, wr⟩ => ?_
+  refine sysv_x86_64_call.sha1 (.sha1Nohw h b (by omega) some) _ fun s e => ?_
+  obtain ⟨rd, wr⟩ := Entry.plain e ⟨rfl, rfl, rfl⟩
+  obtain ⟨⟨regs, apart, shared⟩, room, -⟩ := e
   simp only [List.forall_mem_cons, Arg.At] at regs
   obtain ⟨⟨st, -⟩, ⟨blk, -⟩, blocks, -⟩ := regs
   simp only [Operands.owned, refs, refMuts, List.filterMap_cons, List.filterMap_nil, bytes_length, size_array,
