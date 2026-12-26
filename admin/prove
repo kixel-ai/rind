@@ -2599,7 +2599,7 @@ kernel_replay() {
     # memory.peak for four, with no swap. The curve fits four workers in the
     # 28 GiB live budget, while a single worker fits a hosted runner's 16 GiB.
     sample_memory_gib
-    local workers=${LEAN_NUM_THREADS:-$(jobs_fitting 3 11 4)}
+    local workers=${LEAN_NUM_THREADS:-$(jobs_fitting 3 13 4)}
     if ((memory_gib < 15)); then
         echo "admin/prove: the kernel replay peaks at 14 GiB anonymous memory with one worker, more than this run's ${memory_gib} GiB live budget (admin/memory-budget --live, capped at ${RIND_PROVE_MAX_MEMORY_GIB:-32} GiB); it runs anyway and may be killed" >&2
     fi
@@ -2662,7 +2662,7 @@ external_kernels() (
         export RIND_NANODA_BIN=$package/bin/nanoda_bin
     fi
     sample_memory_gib
-    export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 3 11 4)}}
+    export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 3 13 4)}}
     package=$(nix build --no-link --print-out-paths .#con-leche)
     export RIND_CON_LECHE_BIN=$package/bin/con-leche
     rm -rf "$dir"
@@ -7252,7 +7252,7 @@ if [[ ${#modules[@]} -gt 0 && -z $changed ]]; then
         sed 's/^/  /' "$dir/modules" >&2
         : >"$dir/allowed"
         sample_memory_gib
-        workers=${LEAN_NUM_THREADS:-$(jobs_fitting 3 11 4)}
+        workers=${LEAN_NUM_THREADS:-$(jobs_fitting 3 13 4)}
         echo "admin/prove: scoped replay status: running" >&2
         replay_modules "$dir" "$dir/modules" replay --allowed-axioms="$dir/allowed" --check-unused
         echo "admin/prove: scoped replay status: passed" >&2
@@ -7478,7 +7478,7 @@ else
     fi
     replayed=$affected
     sample_memory_gib
-    workers=${LEAN_NUM_THREADS:-$(jobs_fitting 3 11 4)}
+    workers=${LEAN_NUM_THREADS:-$(jobs_fitting 3 13 4)}
     # Only the full graph can reject unused allowlist entries or give a verdict.
     if due verdicts; then
         replay_graphs "$dir"
