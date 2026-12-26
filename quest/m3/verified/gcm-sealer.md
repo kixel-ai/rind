@@ -9,7 +9,7 @@ that already cover them.
 ## Plan
 
 `aes_gcm_sealer` proves `aead::Sealer` for every partition on armv7 and both
-portable widths, as [AES-GCM](/proofs/docs/aes-gcm.md) describes. Its rows were
+portable widths. Its rows were
 left out of that change so it would not conflict with others editing
 `benchmarks/`.
 

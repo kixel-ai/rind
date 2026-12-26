@@ -15,7 +15,7 @@ Implementation guidance:
    - Split `proofs/Rind/<Arch>/AssemblyBoundary.lean` into focused per-family modules (e.g., `proofs/Rind/<Arch>/<Family>Boundary.lean` or a `proofs/Rind/<Arch>/Boundary/<Family>.lean` directory) where each family imports only its own assembly proofs + `Rind.CallBoundary` + `Rind.<Arch>.{SysVProof,Aapcs64Proof}` and runs `checkTimed` / `checkSpecBoundary` for its own routines.
    - Keep a small completeness check in `admin/lean-modules` (or a thin generated check module) verifying that **every** generated call descriptor in `Rind.<Arch>.Generated.AssemblyLinked` (and every family not in `CallBoundary.exemptions`) is covered by at least one per-family boundary module, preserving the exact "no described call without a constant-time theorem" guarantee that monolithic `AssemblyBoundary.lean` enforced.
 2. **Update tooling & docs**:
-   - Update `admin/lean-modules`, `admin/prove`, `quest/m1/foundations/generic-abi-descriptor.md`, and `proofs/docs/layout.md` (unless [prune-proof-docs](/quest/m0/prose-diet/prune-proof-docs.md) already deleted it) references from monolithic `AssemblyBoundary.lean` to the per-family boundary modules.
+   - Update `admin/lean-modules`, `admin/prove`, and `quest/m1/foundations/generic-abi-descriptor.md` references from monolithic `AssemblyBoundary.lean` to the per-family boundary modules.
 3. **Verify**:
    - Add a negative test confirming that dropping one described routine's constant-time theorem from its family boundary module fails the completeness check.
    - Run `just prove lean --changed` and `just ci`.

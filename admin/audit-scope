@@ -53,7 +53,7 @@ OUT = (
 # Lean files that state what a reviewer must read rather than check: a file
 # with an `axiom`, a hand model of Rust Aeneas cannot translate, a model of an
 # instruction, and a transliteration of a standard or an upstream spec. Chosen
-# by name, from proofs/docs/layout.md; `admin/ledger render` is authoritative.
+# by name, from proofs/README.md; `admin/ledger render` is authoritative.
 LEAN_MODEL = re.compile(
     # ArmPilot and Kraken both have Compare and Simd proofs.
     r"^proofs/(?!verified-garbage/ArmPilot/|Rind/X86_64/Kraken/).*(Model|External|Dispatch|Compare|DigestAlgorithm|Simd|Avx512Vectors|Lanes512)\.lean$"
