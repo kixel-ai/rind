@@ -5,8 +5,7 @@
 Publish the portable backend's AES proofs in `benchmarks/verified.toml`, on both
 32-bit and 64-bit targets. The `Portable` and `Mcu` translations already prove
 `cipher`'s AES keys, block, CTR and CBC APIs, one-shot and incremental AES-GCM,
-AES QUIC header protection, and AES key wrap through the exported API, as
-[AES](/proofs/docs/aes.md) describes.
+AES QUIC header protection, and AES key wrap through the exported API.
 
 ## Plan
 
