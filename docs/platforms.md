@@ -133,7 +133,7 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   checks the release builds for `x86_64` and hard-float ARMv6, and
   `admin/ct-qemu` compares two secrets' traces of the release build for
   `i686`; nothing checks `s390x`, `riscv64gc`, or `loongarch64` builds for
-  secret-dependent branches ([TESTING.md](../TESTING.md#tiers)).
+  secret-dependent branches ([ctgrind.yml](../.github/workflows/ctgrind.yml)).
   32-bit and 64-bit PowerPC are built and scanned for variable-time
   instructions (`admin/ct-vartime`), but no job runs rind's tests or ctgrind
   there.

@@ -1,6 +1,6 @@
 name: miri
 
-# Weekly only, called by weekly.yml (see TESTING.md, "Scheduled workflows"). A
+# Weekly only, called by weekly.yml (see CONTRIBUTING.md, "Scheduled workflows"). A
 # Miri run takes hours, longer than a pull request should wait, and a
 # cancelled check blocks the merge queue. Run `just miri TARGET` locally, or
 # dispatch this workflow, to check a change before it lands.

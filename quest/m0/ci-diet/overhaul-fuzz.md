@@ -24,10 +24,6 @@ Implementation scope:
    - Replace per-target matrices in `replay-aarch64`, `replay-armv7`, and `replay-x86_64-sde` with 1 job per arch/SDE tier (3–4 jobs total) looping over all targets in a single checkout and artifact download.
 4. Verify with `sh/fuzz-replay.sh` locally (or a narrow `workflow_dispatch` of `fuzz.yml`) and `just ci`.
 
-## Required
-
-- [Replace TESTING.md mirror and admin/testing with a focused VG trace check](/quest/m0/ci-diet/drop-testing-mirror.md) - avoids churning `TESTING.md` when removing 13 fuzz targets
-
 ## Related
 
 - [kixel-ai/rind#2737](https://github.com/kixel-ai/rind/pull/2737) - removes Argon2id (including `fuzz/fuzzer/argon2.rs`)

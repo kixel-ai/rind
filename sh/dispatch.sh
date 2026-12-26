@@ -121,7 +121,7 @@ module prove-test \
 module versions tools='cargo jq' check
 module license \
     tools='cargo cmp find git grep jq python3' check fix
-module testing tools='python3' check
+module vg-traces tools='python3' check
 module audit \
     tools='python3 git' check fix
 module hygiene tools='python3 git' check
@@ -692,8 +692,8 @@ step() {
             run python3 admin/check-upstream-license-test
             ;;
         fix:license) run bash admin/scan-license fix ;;
-        check:testing)
-            run python3 admin/testing
+        check:vg-traces)
+            run python3 admin/check-vg-traces
             run python3 admin/ct-binsec --check
             ;;
         check:audit)

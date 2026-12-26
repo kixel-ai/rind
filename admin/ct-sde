@@ -25,7 +25,7 @@
 # `ctgrind.yml` splits the tests over jobs that share one build: `build` saves
 # the test binary as BINARY, and `shard` runs one of SHARDS from it. Either
 # fails first unless each test in the binary is in exactly one shard, and
-# `admin/testing` checks the same of each test in the source.
+# `admin/check-vg-traces` checks the same of each test in the source.
 
 import collections, itertools, json, os, re, shutil, subprocess, sys, tempfile
 

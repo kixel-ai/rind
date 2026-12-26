@@ -28,7 +28,7 @@ name: prove
 # A dispatch runs in `full` mode. A push to main that lands a release PR runs
 # in `push` mode. Any other push runs only `select`: checking each one queued
 # the async runners for hours, so the nightly batch checks main instead, after
-# PRs checked only what they affect (TESTING.md, "Strict Lean"). No run waits
+# PRs checked only what they affect (CONTRIBUTING.md, "Scheduled workflows"). No run waits
 # for or replaces another. A release publishes only once a push or a
 # dispatched run on its inputs, Lean included, passed (sh/release-proved.sh).
 on:
@@ -246,7 +246,7 @@ jobs:
   # needs this one, so it delays none of the proofs.
   # Twice the uncached ubuntu-24.04 dispatch (50m25s), rounded up to 5 min.
   # Even before the printer speedup, the Dec 17 public-async nightly took
-  # 34m38s excluding queue time. See TESTING.md for both runs.
+  # 34m38s excluding queue time.
   bytes:
     needs: select
     if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || needs.select.outputs.release == 'true' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
@@ -410,7 +410,7 @@ jobs:
   # goes. Each cached job runs unless `keys` found its key, even when `keys`
   # failed, but not when it was cancelled, as at its time limit.
   #
-  # The Dec 15 public-async runs (TESTING.md) took up to 13m55s, 47m01s
+  # The Dec 15 public-async runs took up to 13m55s, 47m01s
   # and 35m50s for aarch64, x86_64 and armv7. Keep the hosted limits
   # below, which also cover twice those times under concurrent proof load.
   #
@@ -562,8 +562,8 @@ jobs:
   # reuses main's verdict or checks the miss, on those translations. `full`
   # always checks the proofs and replays the kernel.
   # On public-async a miss took 3h49m–4h18m with a
-  # cold Lake build and 1h56m–2h15m warm, peaking at 26.3 GiB process RSS
-  # (TESTING.md, "Strict Lean"). A hosted branch dispatch ran over 4h30m,
+  # cold Lake build and 1h56m–2h15m warm, peaking at 26.3 GiB process RSS.
+  # A hosted branch dispatch ran over 4h30m,
   # so allow the full six hours on both runner classes.
   lean:
     needs: select
@@ -660,7 +660,7 @@ jobs:
   # 40 of its 60 minutes: worked out from those runs, not measured. One row for
   # both would take 37 to 51 minutes of tests, too close to the limit. The
   # driver prints each section's time.
-  # The two Dec 16 public-async samples in TESTING.md took up to
+  # The two Dec 16 public-async samples took up to
   # 15m52s for slhdsa and 7m35s for rest.
   spec-tests:
     needs: [select, spec-server-build]

@@ -309,8 +309,9 @@ calls in VG's text. The checker also scans VG's Lean source for `sorry` and
 `axiom`.
 
 For every imported root, the architecture's `Axioms.lean` checks the witness
-and axioms of its `_ct` theorem. [TESTING.md](../../TESTING.md) lists the
-corresponding BINSEC regions. On a re-pin, compare each public observation in
+and axioms of its `_ct` theorem. `admin/ct-binsec` lists the
+corresponding BINSEC regions, and `admin/check-vg-traces` enforces the
+constant-time traces. On a re-pin, compare each public observation in
 the registered contract with the Rust call and the stub in `admin/ct-binsec`.
 The harness checks the set of imports and that each region calls its routines,
 but cannot detect a changed observation in an unchanged signature.

@@ -1,6 +1,6 @@
 name: ctgrind
 
-# weekly.yml calls it: see TESTING.md, "Scheduled workflows".
+# weekly.yml calls it: see CONTRIBUTING.md, "Scheduled workflows".
 on:
   workflow_call:
     inputs:
@@ -235,7 +235,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  # Each row is one of `admin/ct-sde`'s SHARDS. `admin/testing` checks that
+  # Each row is one of `admin/ct-sde`'s SHARDS. `admin/check-vg-traces` checks that
   # every test is in exactly one, and that these are all of them, and the
   # script checks it again of the binary it runs.
   x86_64-sde:

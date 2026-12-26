@@ -4,7 +4,7 @@
 [docs/platforms.md](docs/platforms.md) the CPU requirements,
 [ALGORITHMS.md](ALGORITHMS.md) whose code runs on each path,
 [Building and testing](#building-and-testing) the tests, and
-[TESTING.md](TESTING.md) what checks each primitive on each CPU tier.
+[the audit guide](docs/audit/overview.md#checks-and-their-limits) what each check covers.
 Agents should also read [AGENTS.md](AGENTS.md) and the instructions nested
 under the files they change.
 
@@ -24,7 +24,7 @@ benchmarks paired with main's, on any host:
 nix run .#swole -- bench main -- -p rind-bench --bench sha2
 ```
 
-On x86_64 Linux, count a change's instructions against main's under SwoleSim, as the weekly bench does ([TESTING.md](TESTING.md#scheduled-workflows) says what it counts):
+On x86_64 Linux, count a change's instructions against main's under SwoleSim, as the weekly bench does:
 ```shell
 sh/subshell.sh bench -- swole sim main -- -p rind-bench --bench sha2
 ```
@@ -97,7 +97,7 @@ patch, and `admin/build-cost` fixture tasks among them. The
 nightly run selects the same matrix and reuses public Quest passes, as does
 the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
 diff. The
-scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools),
+scheduled workflows' tools are in [Running the tools](#running-the-tools),
 including scoped Lean builds for proof development.
 
 Both build their tests under the `test-fast` profile in `Cargo.toml`, a lightly
@@ -134,6 +134,25 @@ recorded, and `cargo vet trust` renews a trust whose `end` date has passed.
 Otherwise review its code with `cargo vet diff` or `cargo vet inspect` and
 record the review with `cargo vet certify`. A new exemption needs the
 maintainer's approval.
+
+## Running the tools
+
+Use `just --list` for cross-target, feature and test recipes. For the
+[constant-time checks](docs/audit/overview.md#checks-and-their-limits), run
+the relevant command on Linux from the repository root.
+
+```shell
+sh/subshell.sh ctgrind -- admin/ctgrind --release
+sh/subshell.sh sde -- admin/ct-sde
+sh/subshell.sh ct-qemu -- admin/ct-qemu
+sh/subshell.sh binsec -- admin/ct-binsec
+sh/subshell.sh ct-vartime -- admin/ct-vartime
+```
+
+`sh/dispatch.sh task vg-traces` checks VG trace coverage and BINSEC contracts
+without running the emulators. See [ctgrind.yml](.github/workflows/ctgrind.yml)
+for target-specific shells and [the proof guide](proofs/README.md) for
+host requirements and individual proof commands.
 
 ## Benchmark proof marks
 
@@ -255,8 +274,7 @@ host with AVX2, without nix or WSL, given:
 
 In Git for Windows' bash, `admin/prove lean` runs itself through
 `admin/windows-shell`, which on first use installs the rest, the toolchains
-through rustup and Charon and Aeneas under `~/.cache/rind/`, as
-[TESTING.md](TESTING.md#running-the-tools) describes.
+through rustup and Charon and Aeneas under `~/.cache/rind/`.
 It names the `bv_decide` certificate check as not run, since `flake.nix`
 builds its checker, cake_lpr, only for Linux, and exits nonzero after
 everything else passes.
@@ -267,6 +285,9 @@ such as `cd proofs && ../admin/windows-shell lake build`, or, with
 its `python3`.
 
 # Commits
+
+
+## Commit format
 
 PRs land on `main` as squash commits, so the PR title becomes the commit subject in `git log`; the body keeps the PR's commit messages and co-author trailers, not the PR description.
 
@@ -291,7 +312,17 @@ Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to se
 
 Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test trusted code on another platform, such as macOS, run the checks on a host that has it over SSH.
 
-`nightly.yml` and `weekly.yml` run the suites that [TESTING.md](TESTING.md#scheduled-workflows) lists. Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
+## Scheduled workflows
+
+[Nightly](.github/workflows/nightly.yml) runs the build, checks, lints,
+proofs, regeneration and sanitizers. [Weekly](.github/workflows/weekly.yml)
+runs fuzzing, ctgrind, benchmarks, Miri, x86 CPU tests, ESP32-S3 Poly1305
+and a full proof run.
+
+Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
+
+## Merge queue
+
 PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
 Pull requests run no CI. The queue builds each candidate against `main` on x86_64 and aarch64 Linux, and `main`'s ruleset requires both. [`quest.toml`](quest.toml) lists the tasks, of which the queue runs the `pr` tier, and `CHECK_QUEUE=1 just ci-select <base>` prints the ones a diff reaches. `just ci` before the PR adds `rs-extended`, `semver` and `site`. The nightly and weekly suites run the rest, and alert on a break that two PRs make only together.

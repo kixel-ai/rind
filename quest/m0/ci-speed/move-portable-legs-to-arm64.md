@@ -2,7 +2,7 @@
 
 ## Goal
 
-On `main`, `build.yml`'s `wasm` job and `prove.yml`'s `spec-server-build` and `spec-tests` jobs run on `public-async-arm64`, as does `model-check` if it passes on azure-arm, leaving `public-async`'s two x86_64 slots to jobs that need them. `TESTING.md` records each moved job's azure-arm wall time.
+On `main`, `build.yml`'s `wasm` job and `prove.yml`'s `spec-server-build` and `spec-tests` jobs run on `public-async-arm64`, as does `model-check` if it passes on azure-arm, leaving `public-async`'s two x86_64 slots to jobs that need them. The closing PR records each moved job's azure-arm wall time.
 
 Non-goals: moving `portable`, `lean`, `qemu`, `cosim`, or `vg`'s x86_64 row, or changing the hosted runners that branches and forks use.
 
@@ -17,15 +17,15 @@ Decided 2026-12-25 (`/quest-import` triage): ✅ move the jobs after running eac
    - `spec-server-build`: `nix develop .#prove --command admin/prove spec-server`
    - `spec-tests`, for each `SPEC_TESTS_GROUP` in the matrix, with `SPEC_TESTS_SERVER` naming a copy of that binary: `nix develop .#prove --command admin/prove spec-tests`
    - `model-check`: `nix develop .#prove --command admin/prove model-check`
-2. **Move** each job that passes within its `timeout-minutes` by changing the label in its `runs-on`. `spec-tests` executes the binary `spec-server-build` links, so those two move together or not at all. If `model-check` fails or overruns, leave it on `public-async`, record why in `TESTING.md`, and file an issue for any real defect.
+2. **Move** each job that passes within its `timeout-minutes` by changing the label in its `runs-on`. `spec-tests` executes the binary `spec-server-build` links, so those two move together or not at all. If `model-check` fails or overruns, leave it on `public-async`, record why in `CONTRIBUTING.md`, and file an issue for any real defect.
 3. **Guard** the pair in `sh/test_prove_nightly.py`: `spec-server-build` and `spec-tests` evaluate to the same runner in every context `test_keys_match_their_jobs_runners` covers.
-4. **Document** in `TESTING.md`: the runner list under "Scheduled workflows", and "Proofs on public-async-arm64", which says the spec tests and `model-check` stay, with a table of wall times and limits.
+4. **Document** the moved jobs in `CONTRIBUTING.md` and record their wall times in the closing PR.
 
 After landing, confirm the moved jobs in the next scheduled runs.
 
-The spec tests and `model-check` compare Lean with the rind built for the host, so moving them swaps the x86_64 backend for the aarch64 one as the Rust side. Say so in `TESTING.md`.
+The spec tests and `model-check` compare Lean with the rind built for the host, so moving them swaps the x86_64 backend for the aarch64 one as the Rust side. Say so in `CONTRIBUTING.md`.
 
-Open PRs that overlap: [#2789](https://github.com/kixel-ai/rind/pull/2789) edits `build.yml`, [#2796](https://github.com/kixel-ai/rind/pull/2796) edits `prove.yml` and `TESTING.md`, and [#2739](https://github.com/kixel-ai/rind/pull/2739) removes the SLH-DSA spec group.
+Open PRs that overlap: [#2789](https://github.com/kixel-ai/rind/pull/2789) edits `build.yml`, [#2796](https://github.com/kixel-ai/rind/pull/2796) edits `prove.yml` and `CONTRIBUTING.md`, and [#2739](https://github.com/kixel-ai/rind/pull/2739) removes the SLH-DSA spec group.
 
 ## Closes
 
