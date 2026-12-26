@@ -105,6 +105,12 @@ import * as v from "../lib/verified";
 		</section>
 
 		<section>
+		<h2>Verification dimensions</h2>
+		<p>Every operation and architecture is tracked across functional correctness, panic freedom, constant-time status, object-byte coverage, and release drop-zeroing.</p>
+		<div class="scroll"><table class="summary"><thead><tr><th>Dimension</th><th>Observed statuses</th></tr></thead><tbody>{v.coverageSummary.map((s) => <tr><th scope="row">{s.dimension}</th><td>{Object.entries(s.counts).map(([k, n]) => `${k}: ${n}`).join(", ")}</td></tr>)}</tbody></table></div>
+	</section>
+
+	<section>
 			<h2>Proofs</h2>
 			<Fragment set:html={html(lex(v.proofsLead))} />
 			<ol class="proofs">

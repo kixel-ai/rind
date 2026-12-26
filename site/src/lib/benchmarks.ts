@@ -191,6 +191,18 @@ export interface Report {
 		// Whether a ✓ predates the maintainer's signatures and still awaits them.
 		awaiting_review?: boolean;
 	}[];
+	coverage: {
+		dimensions: string[];
+		rows: {
+			operation: string;
+			architecture: string;
+			functional: { status: string; glyph: string; blockers: string[] };
+			panic_freedom: { status: string };
+			constant_time: { status: string };
+			object_bytes: { status: string };
+			drop_zeroing: { status: string };
+		}[];
+	};
 }
 
 // Rendered here rather than committed, where any two branches that change it would conflict.

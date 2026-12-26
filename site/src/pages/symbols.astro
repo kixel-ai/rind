@@ -1,0 +1,11 @@
+---
+import Base from "../layouts/Base.astro";
+import { html, lex } from "../lib/markdown";
+import { symbolsPage } from "../lib/foundations";
+import { symbols } from "../lib/foundations";
+---
+<Base page={symbolsPage} title={`rind · ${symbolsPage.title}`}>
+	<header><h1>{symbolsPage.title}</h1><Fragment set:html={html(lex("Each row joins Rust, Lean, assembly, and the release checks."))} /></header>
+	<main class="scroll"><table><thead><tr><th>Architecture</th><th>Rust entry point</th><th>Assembly routine</th><th>Lean proof</th><th>Object bytes</th><th>CT</th><th>Drop zeroing</th></tr></thead><tbody>{symbols.map((s) => <tr><td>{s.architecture}</td><td><code>{s.rust}</code></td><td><code>{s.routine}</code></td><td>{s.lean.length ? s.lean.map((l) => <a href={l}>proof</a>) : "unlinked"}</td><td>{s.object_bytes.linux_elf} / {s.object_bytes.macos_macho}</td><td>{s.constant_time}</td><td>{s.drop_zeroing}</td></tr>)}</tbody></table></main>
+</Base>
+<style>header,main{width:var(--page);margin:0 auto}header{padding-top:2rem}h1{font-size:clamp(2.25rem,4vw,3.5rem)}main{padding-bottom:3rem}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{border-bottom:1px solid var(--border);padding:.55rem .6rem;text-align:left;vertical-align:top}</style>

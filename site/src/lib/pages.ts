@@ -10,6 +10,7 @@ import { blocks, definitions, link, rebase } from "./markdown";
 import { origin } from "./repo";
 import { constantTimeMarkdown, sideChannels } from "./side-channels";
 import * as verified from "./verified";
+import { symbolsPage, axiomsPage } from "./foundations";
 
 export { origin } from "./repo";
 
@@ -75,7 +76,7 @@ export const verifiedPage: Page = {
 	markdown: verified.markdown,
 };
 
-export const pages: Page[] = [home, benchmarks, verifiedPage, rigor, sideChannels, ...fromPages];
+export const pages: Page[] = [home, benchmarks, verifiedPage, symbolsPage, axiomsPage, rigor, sideChannels, ...fromPages];
 
 // A page's Markdown twin: its Markdown with each link to another of the site's
 // pages pointing at that page's twin, so a reader that follows links stays in Markdown.

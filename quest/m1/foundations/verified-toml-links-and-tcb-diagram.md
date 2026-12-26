@@ -4,7 +4,7 @@
 
 Eliminate misleading target proof links across every status (`✓`, `?`, `◐`) in `benchmarks/verified.toml`, enforce link and historical-pin accuracy in CI, and give external auditors one compact static TCB pipeline diagram in `docs/audit/overview.md` distinguishing machine-checked steps from trusted inputs.
 
-Non-goals: committing new generated Markdown ledger/coverage snapshots in git (rendered via CLI and `rind.kixel.me` in [symbol-map-coverage-and-axiom-index](/quest/m1/foundations/symbol-map-coverage-and-axiom-index.md)), adding single-commit replay metadata to `benchmarks/lean-proofs.json` (which scoped `--changed` PRs and theorem-by-theorem merges update incrementally; live full-replay freshness lives in site build metadata via [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)), signing `HUMAN_REVIEWED_FOUNDATIONS` entries, or altering which entries earn `✓`.
+Non-goals: committing new generated Markdown ledger/coverage snapshots in git (rendered via CLI and `rind.kixel.me` in symbol-map-coverage-and-axiom-index), adding single-commit replay metadata to `benchmarks/lean-proofs.json` (which scoped `--changed` PRs and theorem-by-theorem merges update incrementally; live full-replay freshness lives in site build metadata via [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)), signing `HUMAN_REVIEWED_FOUNDATIONS` entries, or altering which entries earn `✓`.
 
 ## Plan
 
@@ -32,6 +32,5 @@ Implementation scope:
 
 - [Shard verified.toml and foundation registries and inline hand-model quotes](/quest/m0/proof-ergonomics/shard-verified-foundations-and-inline-quotes.md) - shards `benchmarks/verified.toml` into `benchmarks/verified/*.toml` in `m0`
 - [Isolate generated Lean files in proofs/.generated/ and replace sed copy hacks with copies.toml](/quest/m0/proof-ergonomics/isolate-generated-lean-and-copies-manifest.md) - moves cross-target template rules into `proofs/copies.toml` in `m0`
-- [Render clickable Rust-to-Lean symbol map, full coverage matrix, and axiom index via CLI and site](/quest/m1/foundations/symbol-map-coverage-and-axiom-index.md) - consumes accurate target links in CLI and site audit views
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - renders per-`✓` verbatim-source audit pages using target-accurate theorem links
 - [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - displays live full-replay commit SHA and scheduled-run freshness on `rind.kixel.me`

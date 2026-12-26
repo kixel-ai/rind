@@ -880,8 +880,96 @@ def check_non_trivial_hand_models(root=ROOT, models=NON_TRIVIAL_HAND_MODELS):
         )
 
 
+# These reports are assembled from committed inventories at request time. No
+# generated Markdown snapshot is part of the source tree.
+def _symbols():
+    """Return the Rust/Lean/assembly symbol map used by the CLI and site."""
+    rows = []
+    listing = subprocess.run(
+        [sys.executable, ROOT / "admin/prove-bytes", "list"],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    ).stdout
+    verified = tomllib.loads((ROOT / "benchmarks/verified.toml").read_text()).get("verified", [])
+    for line in listing.splitlines():
+        parts = line.split()
+        if len(parts) < 4:
+            continue
+        arch, kind, rust = parts[0], parts[1], parts[2]
+        routine = parts[3]
+        matches = [
+            e for e in verified
+            if e.get("library") == "rind" and e.get("arch", arch) == arch
+            and any(routine.lower() in str(e.get(k, "")).lower()
+                    for k in ("proof", "theorems", "operations"))
+        ]
+        rows.append({
+            "architecture": arch, "kind": kind, "rust": rust, "routine": routine,
+            "source": "rind/src/" + rust.removeprefix("rind::").replace("::", "/").rsplit("/", 1)[0] + ".rs",
+            "lean": [e.get("link", "") for e in matches],
+            "object_bytes": {"linux_elf": "prove-bytes", "macos_macho": "apple-bytes", "windows_pe": "unverified"},
+            "constant_time": "proof-or-ct-check", "drop_zeroing": "release-elf drop-listings",
+        })
+    return {"schema": 1, "symbols": rows}
+
+
+def _axioms():
+    """Annotate every non-standard allowed axiom and its benchmark users."""
+    allowed = load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
+    standard = {("propext",), ("Classical", "choice"), ("Quot", "sound")}
+    try:
+        audited = set(__import__("lean_dependencies").audited_axioms())
+    except (ValueError, OSError):
+        audited = set()
+    evidence = foundations()
+    verified = tomllib.loads((ROOT / "benchmarks/verified.toml").read_text()).get("verified", [])
+    out = []
+    for name in sorted(allowed):
+        if name in standard:
+            continue
+        rendered = ".".join(map(str, name))
+        dependent = []
+        for entry in verified:
+            for theorem in entry.get("theorems", []):
+                text = " ".join(map(str, evidence.get(theorem, {}).get("blockers", [])))
+                if rendered in text or any(str(part) in text for part in name):
+                    dependent.extend(entry.get("operations", []))
+                    break
+        if name in audited:
+            category, review = "audited upstream", "pinned upstream"
+        elif any(key.endswith(rendered) for key in evidence):
+            category, review = "signed human-reviewed", "review record present"
+        elif any(rendered in key for key in AWAITING_HUMAN_REVIEW):
+            category, review = "awaiting review", "awaiting maintainer review"
+        else:
+            category, review = "unaudited", "no signed review"
+        out.append({"axiom": list(name), "name": rendered, "classification": category,
+                    "pin_status": review, "dependent_operations": sorted(set(dependent))})
+    return {"schema": 1, "axioms": out}
+
+
+def _report_cli(data, markdown):
+    if not markdown:
+        json.dump(data, sys.stdout, ensure_ascii=False, indent=2)
+        print()
+        return
+    if "symbols" in data:
+        print("# Rust–Lean symbol map\n")
+        print("| Architecture | Rust entry point | Assembly routine | Lean proof | Byte check | CT | Drop zeroing |\n|---|---|---|---|---|---|---|")
+        for row in data["symbols"]:
+            print(f"| {row['architecture']} | `{row['rust']}` | `{row['routine']}` | {', '.join(row['lean']) or 'unlinked'} | {row['object_bytes']['linux_elf']} / {row['object_bytes']['macos_macho']} | {row['constant_time']} | {row['drop_zeroing']} |")
+    else:
+        print("# Axiom provenance index\n")
+        print("| Axiom | Classification | Pin/review | Dependent operations |\n|---|---|---|---|")
+        for row in data["axioms"]:
+            print(f"| `{row['name']}` | {row['classification']} | {row['pin_status']} | {', '.join(row['dependent_operations']) or 'none'} |")
+
+
 def main():
     match sys.argv[1:]:
+        case ["symbols", *flags] if all(f in ("--json", "--md") for f in flags) and len(flags) <= 1:
+            _report_cli(_symbols(), "--md" in flags)
+        case ["axioms", *flags] if all(f in ("--json", "--md") for f in flags) and len(flags) <= 1:
+            _report_cli(_axioms(), "--md" in flags)
         case ["check"]:
             check_non_trivial_hand_models()
             check_listed_definitions()
@@ -922,7 +1010,7 @@ def main():
         case ["ratchet", base]:
             check_ratchet(base)
         case _:
-            sys.exit("usage: admin/ledger check | fix | ratchet [BASE]")
+            sys.exit("usage: admin/ledger check | fix | ratchet [BASE] | symbols [--json|--md] | axioms [--json|--md]")
 
 
 if __name__ == "__main__":

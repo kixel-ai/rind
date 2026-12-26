@@ -195,6 +195,15 @@ def squares(svg):
 
 
 class Render(unittest.TestCase):
+    def test_coverage_matrix_has_all_dimensions_and_blockers(self):
+        entries = [{"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "status": "assumed", "note": "an unaudited model"}]
+        matrix = br.coverage_matrix(entries)
+        self.assertEqual(matrix["dimensions"], ["functional", "panic_freedom", "constant_time", "object_bytes", "drop_zeroing"])
+        row = next(r for r in matrix["rows"] if r["operation"] == "x25519-ecdh" and r["architecture"] == "x86_64")
+        self.assertEqual(row["functional"]["glyph"], "?")
+        self.assertEqual(row["functional"]["status"], "assumed")
+        self.assertEqual(set(row) - {"operation", "architecture"}, set(matrix["dimensions"]))
+
     def test_overview_marks_each_measured_square(self):
         svg = br.overview_svg(hosts(), VERIFIED, "light")
         titles = squares(svg)

@@ -23,6 +23,10 @@ export const sources = [
 	"docs/migrating/guide.md",
 	// What benchmarks.ts's report is rendered from.
 	"admin/bench-report",
+	"admin/ledger",
+	"admin/prove-bytes",
+	"proofs/allowed-axioms.jsonl",
+	"benchmarks/lean-proofs.json",
 	"benchmarks/gaps.toml",
 	"benchmarks/verified.toml",
 	...readdirSync(path.join(root, "benchmarks/data")).map((f) => `benchmarks/data/${f}`),

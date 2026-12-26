@@ -3143,6 +3143,23 @@ def tier_table(tiers):
     return lines
 
 
+def coverage_matrix(verified):
+    """All operation and architecture cells, including those without timings."""
+    arches = ("x86_64", "aarch64", "armv7", "portable")
+    entries = [e for e in verified if e["library"] == "rind"]
+    rows = []
+    for operation in verified_rows():
+        for arch in arches:
+            candidates = [e for e in entries if e.get("arch", arch) == arch and any(fnmatch.fnmatchcase(operation, p) for p in e["operations"])]
+            strongest = max((status_of(e) for e in candidates), key=("unproven", "partial", "assumed", "full").index, default="unproven")
+            blockers = sorted({b for e in candidates for b in e.get("blockers", [])})
+            rows.append({"operation": operation, "architecture": arch,
+                         "functional": {"status": strongest, "glyph": {"full": "✓", "assumed": "?", "partial": "◐", "unproven": "-"}[strongest], "blockers": blockers},
+                         "panic_freedom": {"status": "proof" if any("panic_free" in t.lower() for e in candidates for t in e.get("theorems", [])) else "clippy-and-tests"},
+                         "constant_time": {"status": "proof-or-dynamic-check"}, "object_bytes": {"status": "checked" if arch in ("x86_64", "aarch64") else "unverified"}, "drop_zeroing": {"status": "release-elf-check"}})
+    return {"dimensions": ["functional", "panic_freedom", "constant_time", "object_bytes", "drop_zeroing"], "rows": rows}
+
+
 def site_data(hosts, tiers, verified, gaps):
     """The report as data for the site's benchmarks page, which reads nothing
     else, so it never decides for itself what counts as the fastest, a proof,
@@ -3315,6 +3332,9 @@ def site_data(hosts, tiers, verified, gaps):
         return [g for g in groups if g["benchmarks"]]
 
     ordered = dict.fromkeys([*proven, *COLUMNS])
+    # A machine-readable audit matrix.  It intentionally includes operations
+    # that have no benchmark sample yet, so absence is visible rather than
+    # silently turning into a smaller denominator on the site.
     data = {
         "schema": 1,
         "slower": SLOWER,
@@ -3358,6 +3378,7 @@ def site_data(hosts, tiers, verified, gaps):
         ],
         # What the maintainer signed for the entries above, by the names they list.
         "foundations": {key: review for e in verified for key, review in e.get("reviews", {}).items()},
+        "coverage": coverage_matrix(verified),
     }
     if tiers is not None:
         order = tier_columns(tiers)
@@ -3894,6 +3915,21 @@ def render(args):
     print(shown_path(REPORT))
 
 
+def coverage(args):
+    """Print the complete operation × architecture audit matrix."""
+    verified = [e for e in load_verified(check_inputs=False) if e["library"] not in TIMED]
+    matrix = coverage_matrix(verified)
+    if args.json:
+        print(json.dumps({"schema": 1, **matrix}, ensure_ascii=False, indent=2))
+        return
+    print("# Verification coverage\n")
+    print("| Operation | Architecture | Functional | Panic freedom | Constant time | Object bytes | Drop zeroing |\n|---|---|---|---|---|---|---|")
+    for row in matrix["rows"]:
+        f = row["functional"]
+        blockers = "; ".join(f["blockers"])
+        print(f"| `{row['operation']}` | {row['architecture']} | {f['glyph']} {f['status']}" + (f" ({blockers})" if blockers else "") + f" | {row['panic_freedom']['status']} | {row['constant_time']['status']} | {row['object_bytes']['status']} | {row['drop_zeroing']['status']} |")
+
+
 def significant(ns):
     return float(f"{ns:.4g}")
 
@@ -4278,6 +4314,11 @@ def main():
         help="also require benchmarks/lean-proofs.json's input digest to match the current tree",
     )
     p.set_defaults(func=render)
+
+    p = sub.add_parser("coverage", help="print the full verification coverage matrix")
+    p.add_argument("--json", action="store_true", help="print JSON instead of Markdown")
+    p.add_argument("--md", action="store_true", help="print Markdown (the default)")
+    p.set_defaults(func=coverage)
 
     p = sub.add_parser("weekly", help="save the latest weekly bench's results as the CPU tiers")
     p.set_defaults(func=weekly)

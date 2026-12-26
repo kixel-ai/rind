@@ -29,6 +29,7 @@ export interface Proof {
 }
 
 export const { rule, marks } = report;
+export const coverage = report.coverage;
 export const statusLabels = { full: "Proven", assumed: "Unaudited", partial: "Partial", unproven: "No proof" } as const;
 // What each status means, in a few words.
 export const statusNotes = {
@@ -176,6 +177,7 @@ export const intro = [
 	`Rind’s proofs for each [benchmarked operation](${benchmarksMd}) on each benchmark CPU. Follow a numbered mark to the theorem and its scope. See [what Rind’s proofs rest on](/rigor#foundations).`,
 	rule,
 	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. See the [proof inventory](${verifiedToml}).`,
+	"Inspect the [Rust–Lean symbol map](/symbols) and the [axiom provenance index](/axioms) for the underlying machine-generated inventories.",
 ];
 
 // Each mark the grid can show, with the kind of cell it marks, or "os" for a proof limited to one OS.
@@ -197,6 +199,15 @@ export const legend: [string, string][] = allLegend
 export const summaryLead = `Operations Rind proves on each CPU, out of ${operationCount}.`;
 export const proofsLead =
 	`The [proof inventory](${verifiedToml}) records each proof’s scope and sources. Rind’s portable backend has no host column because every benchmark host runs assembly.`;
+
+export const coverageSummary = coverage.dimensions.map((dimension) => ({
+	dimension,
+	counts: coverage.rows.reduce<Record<string, number>>((out, row) => {
+		const value = (row as Record<string, { status: string }>)[dimension]?.status ?? "unknown";
+		out[value] = (out[value] ?? 0) + 1;
+		return out;
+	}, {}),
+}));
 
 // The page as Markdown, saying what its HTML says.
 export function markdown(): string {
@@ -226,6 +237,9 @@ export function markdown(): string {
 		);
 	}
 	out.push(
+		"## Verification dimensions",
+		"Every operation × architecture cell reports functional correctness, panic freedom, constant-time status, object-byte coverage, and release drop-zeroing coverage.",
+		table(["Dimension", "Observed statuses"], coverageSummary.map((s) => [s.dimension, Object.entries(s.counts).map(([k, n]) => `${k}: ${n}`).join(", ")])),
 		"## Proofs",
 		proofsLead,
 		proofs

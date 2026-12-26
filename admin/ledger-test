@@ -228,6 +228,16 @@ def no_quotes():
 
 
 class RenderTests(unittest.TestCase):
+    def test_symbol_and_axiom_reports_are_structured(self):
+        symbols = LEDGER["_symbols"]()
+        self.assertEqual(symbols["schema"], 1)
+        self.assertTrue(symbols["symbols"])
+        self.assertTrue({"architecture", "rust", "routine", "object_bytes"} <= symbols["symbols"][0].keys())
+        axioms = LEDGER["_axioms"]()
+        self.assertEqual(axioms["schema"], 1)
+        self.assertTrue(axioms["axioms"])
+        self.assertTrue({"name", "classification", "dependent_operations"} <= axioms["axioms"][0].keys())
+
     def test_audit_scope(self):
         # The scope report counts Lean declarations with the ledger's scanner.
         scratch = ROOT / ".tmp"

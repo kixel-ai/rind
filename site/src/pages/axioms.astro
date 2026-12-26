@@ -1,0 +1,14 @@
+---
+import Base from "../layouts/Base.astro";
+import { axiomsPage, axioms } from "../lib/foundations";
+---
+<Base page={axiomsPage} title={`rind · ${axiomsPage.title}`}>
+	<header><h1>{axiomsPage.title}</h1><p>This index lists every non-standard axiom and its benchmark dependents.</p><input type="search" placeholder="Filter axioms" aria-label="Filter axioms" id="filter" /></header>
+	<main class="scroll"><table><thead><tr><th>Axiom</th><th>Classification</th><th>Pin or review</th><th>Dependent benchmark operations</th></tr></thead><tbody id="rows">{axioms.map((a) => <tr data-search={`${a.name} ${a.classification} ${a.pin_status} ${a.dependent_operations.join(" ")}`}><td><code>{a.name}</code></td><td>{a.classification}</td><td>{a.pin_status}</td><td>{a.dependent_operations.join(", ") || "none"}</td></tr>)}</tbody></table></main>
+</Base>
+<script>
+	const input = document.querySelector<HTMLInputElement>("#filter");
+	const rows = [...document.querySelectorAll<HTMLTableRowElement>("#rows tr")];
+	input?.addEventListener("input", () => { const q = input.value.toLowerCase(); for (const row of rows) row.hidden = !row.dataset.search?.toLowerCase().includes(q); });
+</script>
+<style>header,main{width:var(--page);margin:0 auto}header{padding-top:2rem}h1{font-size:clamp(2.25rem,4vw,3.5rem)}input{padding:.6rem;width:min(28rem,100%);margin:1rem 0}main{padding-bottom:3rem}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{border-bottom:1px solid var(--border);padding:.55rem .6rem;text-align:left;vertical-align:top}</style>
