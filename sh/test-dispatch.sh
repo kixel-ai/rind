@@ -196,6 +196,23 @@ for run in "task ledger-ratchet" "check --all"; do
     done
 done
 
+# On a fresh checkout, let mbx link target before either proof build can
+# create a plain directory there.
+cat >bin/cargo <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == 'check -p rind --bins --locked' ]] && ln -s "$PWD/build" target
+EOF
+cat >sh/subshell.sh <<'EOF'
+#!/usr/bin/env bash
+[[ -L target && "$*" == 'ct-vartime -- admin/prove drop-listings --check' ]] && touch proof-ran
+EOF
+chmod +x bin/cargo sh/subshell.sh
+mkdir build
+for task in drop-listings drop-listings-full; do
+    (unset CARGO_TARGET_DIR && ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task "$task")
+    rm proof-ran target
+done
+
 # A misspelled internal role must fail even when a published crate matches.
 cat >bin/cargo <<'EOF'
 #!/usr/bin/env bash

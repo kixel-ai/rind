@@ -122,7 +122,7 @@ rsa = [
     'rsa[\w-]*', 'vg_rsa\w*', 'oaep', 'pkcs1', 'posint', 'mont', 'mont_exp', 'x86_64-mont5', 'armv4-mont',
     'bn_\w+', 'sqrx?8x_\w+', 'bignum_(kmul|ksqr|emontredc)\w*', 'extract_multiplier\w*', 'word_recip',
     'bignum_(add|bitsize|cmp_lt|coprime|copy_row_from_table\w*|ctz|demont|digitsize|eq|modadd|modinv|modsub)',
-    'bignum_(montifier|montmul|montredc|montsqr|mul|mux|negmodinv|optsub)', 'bignum', 'limb(32|64)', 'safegcd',
+    'bignum_(montifier|montmul|montredc|montsqr|mul|mux|negmodinv|optsub)', 'bignum', 'limb(32|64)', 'order', 'safegcd',
     '(mul|mulx|post|postx)4x_internal', 'powerx?5', 'vg_(ifma_mont_mul|ifma_to52|mont)_\w+',
 ]
 mlkem = [

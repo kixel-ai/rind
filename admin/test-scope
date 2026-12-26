@@ -26,7 +26,8 @@
 # `check-files` fails when a file under rind/src/{low,mid,high}/ belongs to no
 # family and the map's `full` list does not name it, or one under
 # rind-tests/tests/ belongs to no test binary and it does not, or when a name
-# in `full` matches no such file. It reads file names alone, so it runs on
+# in `full` matches no such file. Every test binary needs its own table.
+# It reads file names alone, so it runs on
 # every change to rind (admin/structure).
 #
 # `units` fails when a [units] name, module path and all, is no unit test
@@ -111,13 +112,13 @@ def binaries():
     return sorted([p.stem for p in tests.glob("*.rs")] + [p.parent.name for p in tests.glob("*/main.rs")])
 
 
-def binary_of(path):
+def binary_of(path, targets):
     """The integration test target whose own source or data a path under rind-tests/ is, or None."""
     parts = path.split("/")
     if parts[:2] != ["rind-tests", "tests"] or len(parts) < 3:
         return None
     name = parts[2].removesuffix(".rs") if len(parts) == 3 else parts[2]
-    return name if name in binaries() else None
+    return name if name in targets else None
 
 
 def module_regex(families, names):
@@ -229,7 +230,7 @@ def scope(families, changed, merge_base):
     touched, edited = set(), set()
     for path in changed:
         if path.startswith("rind-tests/"):
-            binary = binary_of(path)
+            binary = binary_of(path, binaries())
             if not binary:
                 return None, f"{path} is no one test binary's"
             edited.add(binary)
@@ -297,14 +298,15 @@ def tracked(*directories):
     return git("ls-files", "--cached", "--others", "--exclude-standard", "--", *directories).splitlines()
 
 
-def file_errors(families, full, paths, owned):
-    """What `check-files` finds in the paths, where OWNED says whether a test path is one binary's."""
-    errors = []
+def file_errors(families, full, paths, targets, tests):
+    """Check discovered Cargo targets against the map before assigning their files."""
+    errors = [f"rind-tests/tests/ target {b} has no [tests.{b}] table" for b in sorted(targets - tests.keys())]
+    errors += [f"[tests.{b}] names no rind-tests/tests/ target" for b in sorted(tests.keys() - targets)]
     used = set()
     for path in paths:
         names = [name for name, regex in full.items() if regex.fullmatch(path)]
         used.update(names)
-        mapped = owned(path) if path.startswith("rind-tests/") else file_families(families, path)
+        mapped = binary_of(path, targets) if path.startswith("rind-tests/") else file_families(families, path)
         if mapped and names:
             errors.append(f"{path} is mapped, so `full` need not name it as {names[0]}")
         elif not mapped and not names:
@@ -313,10 +315,10 @@ def file_errors(families, full, paths, owned):
 
 
 def check_files_command():
-    families, _, _, full = load()
+    families, _, tests, full = load()
     # A file the branch deleted, but not from the index, is no file to map.
     paths = [p for p in tracked(*(f"rind/src/{l}/" for l in LAYERS), "rind-tests/tests/") if (ROOT / p).exists()]
-    if errors := check_cases() + file_errors(families, full, paths, binary_of):
+    if errors := check_cases(families) + file_errors(families, full, paths, set(binaries()), tests):
         sys.exit("\n".join(f"error: {MAP.name}: {e}" for e in errors))
 
 
@@ -364,12 +366,20 @@ SIGNATURES = [
 ]
 
 
-def check_cases():
+def check_cases(mapped):
     """Planted files that `check-files` must refuse, and ones it must not."""
     families = {"aes": re.compile("aes.*")}
     full = {name: path_regex(name) for name in ("rind/src/low/*/mod.rs", "rind-tests/tests/common/")}
     fine = ["rind/src/low/x86_64/mod.rs", "rind-tests/tests/common/a/b.rs"]
     errors = []
+    # Each shared helper must select its callers, even across families.
+    for module, callers in [("blockwise", {"chacha", "hash", "slhdsa"}), ("order", {"p256", "p384", "p521", "curve25519", "rsa"})]:
+        if missing := callers - file_families(mapped, f"rind/src/low/generic/{module}.rs"):
+            errors.append(f"{module}.rs skips {sorted(missing)}")
+    tests = {"it": {"*": ["aes"]}}
+    for path in ["rind-tests/tests/new.rs", "rind-tests/tests/new/main.rs"]:
+        if not file_errors(families, full, fine + [path], {"it", "new"}, tests):
+            errors.append(f"file_errors accepts {path} without [tests.new]")
     for added, want in [
         ([], 0),
         (["rind/src/low/aes_ctr.rs", "rind-tests/tests/it/cpu.rs"], 0),
@@ -379,10 +389,10 @@ def check_cases():
         (["rind-tests/tests/new/data.bin"], 1),
         (["rind/src/low/aes/mod.rs"], 1),
     ]:
-        found = file_errors(families, full, fine + added, lambda path: path.startswith("rind-tests/tests/it/"))
+        found = file_errors(families, full, fine + added, {"it"}, tests)
         if len(found) != want:
             errors.append(f"file_errors finds {found} for {added}, not {want}")
-    if len(file_errors(families, full, fine[:1], lambda path: False)) != 1:
+    if len(file_errors(families, full, fine[:1], {"it"}, tests)) != 1:
         errors.append("file_errors misses a `full` name that matches no file")
     return errors
 
@@ -416,10 +426,6 @@ def check_map(families, units, tests, packages, prebuilt, errors):
     lib = {name for binary, name in every if binary == "rind"}
 
     listed = {binary for binary, _ in every if binary != "rind"}
-    for binary in sorted(set(binaries()) - set(tests)):
-        errors.append(f"rind-tests/tests/ target {binary} has no [tests.{binary}] table")
-    for binary in sorted(set(tests) - set(binaries())):
-        errors.append(f"[tests.{binary}] names no rind-tests/tests/ target")
     if listed - set(binaries()):
         errors.append(f"nextest lists test binaries rind-tests/tests/ has no file for: {sorted(listed - set(binaries()))}")
     for binary, name in sorted(every):

@@ -358,8 +358,10 @@ cache = true
 run = "sh/dispatch.sh task drop-listings-full"
 
 # admin/drop-listings on small builds of its own, which needs LLVM.
+# The runner reads other proof inputs that should not select this self-test.
 [tests.drop-listings-test]
 tier = "pr"
+cache = false
 paths = ["admin/drop-listings", "admin/drop-listings-test", "flake.nix", "flake.lock"]
 run = "sh/dispatch.sh task drop-listings-test"
 

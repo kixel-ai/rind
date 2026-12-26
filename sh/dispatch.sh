@@ -754,6 +754,7 @@ step() {
             ;;
         # Its message names the command that fixes it, or the instruction the proofs' model lacks.
         check:drop-listings | check:drop-listings-full)
+            link_target
             run sh/subshell.sh ct-vartime -- admin/prove drop-listings --check
             ;;
         check:drop-listings-test) run sh/subshell.sh ct-vartime -- admin/prove drop-listings --self-test ;;

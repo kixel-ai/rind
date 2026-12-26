@@ -106,6 +106,7 @@ class Selection(unittest.TestCase):
         self.check("drop-listings", code, rest + neither)
         self.check("drop-listings-full", code + rest, neither)
         self.check("drop-listings-test", ["admin/drop-listings", "flake.lock"], ["rind/src/aead.rs", "admin/prove"])
+        self.assertFalse(TASKS["drop-listings-test"]["cache"])
 
     def test_abi_check(self):
         # The assembly and its wrappers on a pull request, and what calls them each night.
