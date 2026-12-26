@@ -30,4 +30,3 @@ Implementation scope:
 ## Related
 
 - [Automated attribute-parsing guard checks translated clippy panic-expects against Lean PanicFree statements](/quest/m2/tcb/panic-freedom/expect-guard.md) - maps translated `#[expect]` sites to Lean `PanicFree` theorems
-- [Slim root agent prose and fix verified stale doc claims](/quest/m0/prose-diet/core-prose-and-stale-fixes.md) - keeps the concise `#[expect]` clause in `AGENTS.md` until this quest lands

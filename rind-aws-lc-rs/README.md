@@ -31,8 +31,7 @@ crates.io has the name, so that crate is never published. Its version,
 such as for an exact requirement, a tree that enables `fips`, or before the
 lockfile is updated, Cargo builds crates.io's aws-lc-rs and only warns that
 the patch was not used, so check that `cargo tree -i aws-lc-rs` prints
-`aws-lc-rs v1.999.0` from rind-patch alone. Rustls's default `tls12` feature
-requires `tls_prf`, which the published rind-aws-lc-rs 1.0.3 lacks. The
+`aws-lc-rs v1.999.0` from rind-patch alone. The
 patch fixture tests TLS 1.2 and TLS 1.3 with the adapter from this checkout
 ([`sh/patch.sh`](../sh/patch.sh)).
 A library cannot patch for the binaries that use it, since Cargo applies a
