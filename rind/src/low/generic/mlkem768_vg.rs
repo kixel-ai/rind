@@ -18,15 +18,24 @@ impl Encaps {
         match self {}
     }
 
-    pub(crate) fn encaps(
+    pub(crate) fn encaps(self, _: &[u8; 1184], _: &[u8; 32]) -> Option<([u8; 32], [u8; 1088])> {
+        match self {}
+    }
+
+    pub(crate) fn encaps_hashed(
         self,
         _: &[u8; 1184],
-        _: Option<&[u8; 32]>,
+        _: &[u8; 32],
         _: &[u8; 32],
     ) -> Option<([u8; 32], [u8; 1088])> {
         match self {}
     }
 }
+
+/// Proof that VG's encapsulation given the key's hash runs here, which it
+/// never does.
+#[cfg(not(rind_backend = "aarch64"))]
+pub(crate) type EncapsHashed = Encaps;
 
 /// Proof that VG's key generation and decapsulation run here, which they
 /// never do.

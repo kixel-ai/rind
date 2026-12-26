@@ -6,7 +6,7 @@ before fetching proof dependencies. Both workspaces compile the same source
 files. Keep equivalence proofs requiring Mathlib or Aeneas outside this
 directory. The rest of the server still needs the proof workspace.
 
-`admin/spec-tests` tests the transliterations above against what they
+`admin/spec-tests` tests the transliterated specs against what they
 transliterate. `admin/prove spec-tests` builds the specs into an executable,
 `Rind/SpecTest/Server.lean`'s `spec-server`, and the driver runs each on its
 algorithm's published vectors in `thirdparty/vectors/` (CAVP's, Wycheproof's,
@@ -52,8 +52,7 @@ covers, and what none does.
 
 The `clmul` section compares the executable 512-bit VPCLMULQDQ model
 with a Rust polynomial product. It covers every immediate byte on distinct
-lanes, zero and random inputs. `admin/spec-fuzz` drives the same comparison
-through the binary server.
+lanes, zero and random inputs.
 
 The `shuffle` section tests the byte selectors. The `gcm-kernels` section
 seals with rind's `Sealer` in two updates, including a split inside a block and
@@ -133,7 +132,7 @@ coordinate in the masked range, small-order inputs, and scalar clamping.
 X-Wing's spec tests call the same ladder.
 
 The Ed25519 tests use the executable group operations in
-`Rind/SpecTest/Upstream.lean` to exercise hashing, clamping, and encodings.
+`Rind/Exec/Upstream.lean` to exercise hashing, clamping, and encodings.
 Those group operations compute `edwards_add` and double-and-add scalar
 multiplication, since `edPow`'s transliteration of HOL Light's `group_pow`
 adds the point once per unit of the scalar.

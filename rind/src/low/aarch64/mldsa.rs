@@ -1105,5 +1105,4 @@ const POLYZ_UNPACK_19_INDICES: [u8; 64] = [
 ];
 
 #[cfg(all(test, feature = "__ctgrind"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod test;

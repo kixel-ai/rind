@@ -186,7 +186,6 @@ fn deinterleave([even, odd]: [u32; 2]) -> u64 {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

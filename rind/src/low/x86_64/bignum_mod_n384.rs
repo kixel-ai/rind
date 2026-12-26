@@ -162,7 +162,6 @@ pub(crate) fn bignum_mod_n384(z: &mut [u64; 6], x: &[u64; 6]) {
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     crate::low::abi::call!(

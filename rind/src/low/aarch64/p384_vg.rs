@@ -34,7 +34,7 @@ impl MulBase {
         // size, so none overlaps another, the stack, or the end of the
         // address space.
         let ok = unsafe {
-            vg::vg_ec_p384_public_key::vg_ec_p384_public_key(&mut out, d, scratch.0.as_mut_ptr())
+            asm_call!(unsafe extern "C" (vg::vg_ec_p384_public_key::vg_ec_p384_public_key)(&mut out, d, scratch.0.as_mut_ptr()))
         };
         // Whether `d` is in range is public: rind's keys and nonces always
         // are.
@@ -63,20 +63,19 @@ impl Verify {
         // size, `e` for its length, so none overlaps another, the stack, or
         // the end of the address space.
         let ok = unsafe {
-            vg::vg_ecdsa_p384_verify::vg_ecdsa_p384_verify(
+            asm_call!(unsafe extern "C" (vg::vg_ecdsa_p384_verify::vg_ecdsa_p384_verify)(
                 public,
                 e.as_ptr(),
                 e.len(),
                 sig,
                 scratch.0.as_mut_ptr(),
-            )
+            ))
         };
         ok == 1
     }
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

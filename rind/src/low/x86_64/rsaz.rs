@@ -99,7 +99,6 @@ fn storage_crosses_page(storage: &Storage) -> bool {
 static ONE: Red = limb(0, 1);
 static TWO80: Red = limb(2, 1 << 22);
 
-#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 #[expect(
     clippy::indexing_slicing,
     reason = "only constants call it, whose evaluation fails to compile for i >= 40"
@@ -349,7 +348,6 @@ rsaz_routine!(@apple("__TEXT,__text_scatter5", ".p2align 5") rsaz_1024_scatter5_
 rsaz_routine!(rsaz_1024_gather5_avx2(val: *mut u64, table: *const u64, i: u32), scatter_permd = SCATTER_PERMD);
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use proptest::prelude::*;
 

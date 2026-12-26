@@ -6,7 +6,7 @@ failure, `∀ e, m ≠ .fail e`: Aeneas translates every Rust panic, an
 so `PanicFree` allows only a return (`Ok` or `Err`) or a divergence.
 `PanicFree.of_spec` and `PanicFree.of_dspec` derive it from a total or
 partial correctness theorem, so each entry point below takes it from the
-theorem this section states for it, under that theorem's hypotheses: the
+entry point's own theorem, under that theorem's hypotheses: the
 outside facts (`Runs`, `Held`, a CPU check's return), the hand models of
 untranslated dispatch, the invariant its key type's constructors establish,
 and for a message hashed in one call `maxInput`, past which `mid::sha2`
@@ -78,7 +78,7 @@ The following proofs also cover the outer key encodings and dispatch.
   Portable also covers X25519 agreement and X-Wing ciphertext parsing.
 - On x86_64 and aarch64, `RsaOaepLoad.lean` covers all five RSA-OAEP
   loaders, encryption and decryption. The operations inherit the hypotheses
-  of `RsaOaepApi.lean` above. The message and ciphertext are arbitrary.
+  of `RsaOaepApi.lean`. The message and ciphertext are arbitrary.
 - `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
   aarch64, armv7 and 64-bit portable.
   `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
@@ -101,13 +101,3 @@ The following proofs also cover the outer key encodings and dispatch.
   success, rejection or divergence from the concrete decapsulator.
   The key schedule takes its existing hash bound of 2^56 bytes on
   `info`. Recipient opening takes the selected cipher's contract.
-
-
-Kani's harnesses (`#[kani::proof]` in `kani_harness.rs` beside the ASN.1
-reader, PKCS#1, RSA, ECDSA's DER signatures, and `high`'s selected key
-documents and loaders, run by `sh/kani.sh`) are a supplemental bounded check,
-not part of these proofs. They cover selected entry points and shared parsing
-helpers, with inputs only up to each comment's bound, on the portable backend's
-MIR. They reach some loaders before curve or RSA arithmetic, while a harness
-never stands in for a `PanicFree` theorem, which every entry point still needs,
-unbounded.

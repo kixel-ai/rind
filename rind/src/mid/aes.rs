@@ -226,8 +226,8 @@ fn expand_copy<const N: usize>(key: &[u8]) -> AesKey {
 /// 32 bytes.
 #[cfg_attr(rind_backend = "aarch64", inline(always))]
 pub(super) fn expand_dec_key(key: &[u8]) -> AesDecKey {
-    // Share the expansion across lengths so AArch64 can invert in place
-    // without moving an expanded schedule out of each match arm.
+    // Share the expansion across lengths so AArch64 expands into the returned
+    // key without moving a schedule out of each match arm.
     let mut copy = [0u8; 32];
     let copy_key = match key.len() {
         16 => copy_dec_key::<16>(key, &mut copy),
@@ -251,7 +251,6 @@ fn copy_dec_key<'a, const N: usize>(key: &[u8], copy: &'a mut [u8; 32]) -> &'a m
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::cipher::{AES_128, AES_192, AES_256};

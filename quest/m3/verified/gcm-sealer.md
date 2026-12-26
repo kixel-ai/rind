@@ -9,7 +9,7 @@ that already cover them.
 ## Plan
 
 `aes_gcm_sealer` proves `aead::Sealer` for every partition on armv7 and both
-portable widths, as [AES-GCM](/proofs/docs/aes-gcm.md) describes. Its rows were
+portable widths. Its rows were
 left out of that change so it would not conflict with others editing
 `benchmarks/`.
 
@@ -17,7 +17,7 @@ left out of that change so it would not conflict with others editing
   `rind.mcu.aes_gcm_sealer` under the
   [composition rule](/quest/m2/verified/README.md#composition-rule), for the
   sealer rows measured there. armv7's stay `?` until
-  [an audited AArch32 ISA](/quest/m3/verified/hol-light-to-lean-armv7.md) exists.
+  an audited AArch32 ISA exists.
 - List each target's `GcmSealer` in `admin/lean-reviewed`, as x86_64's and
   aarch64's are.
 - `just prove lean --changed` writes `benchmarks/lean-proofs.json` for the new
