@@ -1,4 +1,5 @@
 module
+public import Rind.Aes
 public import Rind.AesSbox
 public import Rind.GhashSpec
 public import VerifiedGarbage.TCB.X86_64.Avx512
@@ -70,6 +71,47 @@ theorem aesenc_eq (x k : BitVec 128) :
 theorem aesenclast_eq (x k : BitVec 128) :
     VG.X86_64.XBinOp.eval .aesenclast x k = subBytes (shiftRows x) ^^^ k := by
   rw [VG.X86_64.XBinOp.eval, sub_agrees, shift_agrees]
+
+private def inverseByte (n : Nat) : Bool :=
+  let b := BitVec.ofNat 8 n
+  VG.X86_64.aesInvSbox b == invAffine (sboxTree (invAffine b)) &&
+    VG.X86_64.aesMul 0x0e b == gfMul b 0x0e && VG.X86_64.aesMul 0x0b b == gfMul b 0x0b &&
+    VG.X86_64.aesMul 0x0d b == gfMul b 0x0d && VG.X86_64.aesMul 0x09 b == gfMul b 0x09
+
+set_option maxRecDepth 16000 in
+private theorem inverse_checked : (List.range 256).all inverseByte = true := by decide +kernel
+
+private theorem inverse_byte (b : BitVec 8) :
+    VG.X86_64.aesInvSbox b = invSbox b ∧ VG.X86_64.aesMul 0x0e b = gfMul b 0x0e ∧
+    VG.X86_64.aesMul 0x0b b = gfMul b 0x0b ∧ VG.X86_64.aesMul 0x0d b = gfMul b 0x0d ∧
+    VG.X86_64.aesMul 0x09 b = gfMul b 0x09 := by
+  have h := List.all_eq_true.1 inverse_checked b.toNat (List.mem_range.2 b.isLt)
+  simpa only [inverseByte, BitVec.ofNat_toNat, BitVec.setWidth_eq, Bool.and_eq_true, beq_iff_eq,
+    invSbox_eq_invAffine, sbox_eq_tree, and_assoc] using h
+
+private theorem unsub_agrees (x : BitVec 128) :
+    VG.X86_64.aesMapBytes VG.X86_64.aesInvSbox (VG.X86_64.aesInvShiftRows x) = invSubBytes (invShiftRows x) := by
+  simp only [VG.X86_64.aesMapBytes, VG.X86_64.aesInvShiftRows, invShiftRows, invSubBytes, bytes_eq,
+    VG.X86_64.byte, byte, (inverse_byte _).1]
+
+private theorem unmix_agrees (x : BitVec 128) : VG.X86_64.aesInvMixColumns x = invMixColumns x := by
+  rw [invMixColumns_eq]
+  simp only [VG.X86_64.aesInvMixColumns, VG.X86_64.aesMixWith, fips197InvMixColumns, bytes_eq,
+    VG.X86_64.byte, byte, (inverse_byte _).2.1, (inverse_byte _).2.2.1, (inverse_byte _).2.2.2.1,
+    (inverse_byte _).2.2.2.2, Nat.mul_comm 4, Nat.add_comm _ (_ * 4)]
+
+/-- `AESDEC` is a round of FIPS 197's equivalent inverse cipher. -/
+theorem aesdec_eq (x k : BitVec 128) : VG.X86_64.XBinOp.eval .aesdec x k = eqInvRound x k := by
+  rw [VG.X86_64.XBinOp.eval, unmix_agrees, unsub_agrees, invSubBytes_invShiftRows, eqInvRound]
+
+/-- `AESDECLAST` is that cipher's last round. -/
+theorem aesdeclast_eq (x k : BitVec 128) :
+    VG.X86_64.XBinOp.eval .aesdeclast x k = invSubBytes (invShiftRows x) ^^^ k := by
+  rw [VG.X86_64.XBinOp.eval, unsub_agrees]
+
+/-- `AESIMC` is InvMixColumns. -/
+theorem aesimc_eq (x k : BitVec 128) : VG.X86_64.XBinOp.eval .aesimc x k = invMixColumns k := by
+  rw [VG.X86_64.XBinOp.eval, unmix_agrees]
 
 /-- The shuffle with the kernels' byte-swap mask reverses each lane's bytes. -/
 theorem pshufb_bswap (x : BitVec 128) :

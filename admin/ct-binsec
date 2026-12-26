@@ -133,9 +133,9 @@ print("EXIT {}".format(int(gdb.parse_and_eval("$_exitcode"))))
 # AVX-IFMA's VEX one; on aarch64, the crypto extension's AES, PMULL, and
 # SHA instructions, SHA3's, SVE2's `xar`, and the `msr` that sets DIT.
 # Denying AES leaves vpaes, whose `tbl` the script stubs, but a region that
-# calls verified-garbage's AES routines expands its key with AES-NI, whose
-# instructions `STUBS` gives fresh secret results. rind does not run
-# the SHA512 instructions, which BINSEC also cannot decode.
+# calls verified-garbage's AES routines expands its key and encrypts single
+# blocks with AES-NI, whose instructions `STUBS` gives fresh secret results.
+# rind does not run the SHA512 instructions, which BINSEC also cannot decode.
 # See UPSTREAM.md, "BINSEC cannot decode much of what rind runs".
 UNDECODED = {
     "x86_64": ["aes", "vaes", "avx512f", "avx512dq", "avx512ifma", "avx512bw"]

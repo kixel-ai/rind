@@ -9,6 +9,7 @@ public import Rind.Argon2Avx2.Block
 public import Rind.Argon2Avx512.Block
 public import Rind.Argon2Ssse3.Block
 public import RindIsa.AArch64.Argon2
+public import Rind.Aes
 public import Rind.X86_64.Aes.Funs
 public import Rind.X86_64.DerLink
 public import Rind.X86_64.Simd
@@ -147,20 +148,28 @@ def argonInput (arg : Arg) : Except String rind.argon2.low.generic.argon2.Argon2
   if h : words.val.length = 128 then return Std.Array.from words.val h
   else throw "invalid Argon2 block"
 
-open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64.aes Aeneas.Std.Result in
-/-- Expand the keys with translated code without fabricating a CPU feature token. -/
-def hwKey (key : List U8) : Std.Result HwKey := do
+open rind.x86_64.low.x86_64.aes rind.vale rind.simd Aeneas.Std.Result in
+/-- The AES-NI key `aes::expand` makes, by Vale's schedule. Rust's is assembly,
+which `expand_spec` proves expands the same round keys. -/
+def hwKey (key : List U8) : Std.Result HwKey :=
+  let words := seqNat8ToSeqNat32LE (key.map (·.bv))
   match key.length with
-  | 16 =>
-    let ks ← aes.aes128_expand (coreModel.array 16#usize key) (Std.Array.repeat 11#usize 0)
-    ok (.Aes128 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), Std.Array.repeat 64#usize 0#u8, 9#u32⟩)
-  | 24 =>
-    let ks ← aes.aes192_expand (coreModel.array 24#usize key)
-    ok (.Aes192 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), Std.Array.repeat 32#usize 0#u8, 11#u32⟩)
-  | 32 =>
-    let ks ← aes.aes256_expand (coreModel.array 32#usize key) (Std.Array.repeat 15#usize 0)
-    ok (.Aes256 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), 13#u32⟩)
+  | 16 => ok (.Aes128 ⟨Std.Array.from ((keyToRoundKeys .AES_128 words).map storeBytes) (by simp [keyToRoundKeys_eq, nr]),
+      Std.Array.repeat 64#usize 0#u8, 9#u32⟩)
+  | 24 => ok (.Aes192 ⟨Std.Array.from ((keyToRoundKeys .AES_192 words).map storeBytes) (by simp [keyToRoundKeys_eq, nr]),
+      Std.Array.repeat 32#usize 0#u8, 11#u32⟩)
+  | 32 => ok (.Aes256 ⟨Std.Array.from ((keyToRoundKeys .AES_256 words).map storeBytes) (by simp [keyToRoundKeys_eq, nr]),
+      13#u32⟩)
   | _ => fail .panic
+
+open rind.x86_64 rind.x86_64.low.x86_64.aes rind.vale rind.simd in
+/-- `HwKey::encrypt_block`, which is assembly too, as `aes*_encrypt_eq` state it. -/
+def hwBlock (key : HwKey) (block : Std.Array U8 16#usize) : Std.Array U8 16#usize :=
+  let alg := match key with
+    | .Aes128 _ => .AES_128
+    | .Aes192 _ => .AES_192
+    | .Aes256 _ => .AES_256
+  storeBytes (evalCipher alg (loadBytes block.val) (vgSchedule key))
 
 section GcmKernels
 open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64 rind.vale rind.simd Aeneas.Std.Result
@@ -172,7 +181,7 @@ def gcmBy8 : Std.Result (Std.Array U8 16#usize × Slice U8) := do
   let g ← ghash.Ghash.new table
   let (g, out) ← aes_gcm.by8 enc hw g y0 aad msg
   let g ← ghash.Ghash.add_lengths g aad.len msg.len
-  let mask ← aes.HwKey.encrypt_block hw y0
+  let mask := hwBlock hw y0
   let tag ← ghash.Ghash.tag g mask
   ok (tag, out)
 
@@ -194,7 +203,7 @@ def gcmKernels (key : Slice U8) (iv : Std.Array U8 12#usize) (aad plain cipher :
     Std.Result String := do
   let hw ← hwKey key.val
   let sw ← aes_nohw.NohwKey.new key
-  let h ← aes.HwKey.encrypt_block hw (Std.Array.repeat 16#usize 0#u8)
+  let h := hwBlock hw (Std.Array.repeat 16#usize 0#u8)
   let nohw ← ghash_nohw.NohwTable.new h
   let table := ghash.GhashTable.Nohw nohw
   let y0 ← aes_gcm.counter_block iv

@@ -7,6 +7,7 @@ import all Rind.X86_64.AesGcmAvx2Asm
 import all Rind.X86_64.AesGcmAvx2Update
 import all Rind.X86_64.AesGcmAvx512Asm
 import all Rind.X86_64.AesGcmAvx512Update
+import all Rind.X86_64.AesNi
 import all Rind.X86_64.AffineProof
 import all Rind.X86_64.AffineTrace
 import all Rind.X86_64.Argon2Avx2Asm
@@ -46,6 +47,9 @@ import all Rind.X86_64.VaesApi
 -- Each calling rule names the theorem that its calls are possible, or has a
 -- line in `Rind.CallBoundary`'s `exemptions`.
 instance : rind.abi.Represents _ (VG.Exec rind.x86_64.asm.I) := ⟨fun _ _ => True⟩
+theorem rind.x86_64.aesni_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.AesNiLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.compare_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.CompareLinked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.x86_64.sysv.usize_possible).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
@@ -72,6 +76,7 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
   rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.aesni using rind.x86_64.aesni_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.affine
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.chacha20
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.chacha20poly1305
@@ -99,6 +104,10 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.enc_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.dec_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx512asm.update
+#check_spec_boundary rind.x86_64.aesNi.encrypt_correct
+#check_spec_boundary rind.x86_64.aesNi.decrypt_correct
+#check_spec_boundary rind.x86_64.aesNi.invert_correct
+#check_spec_boundary rind.x86_64.aesNi.expand_correct
 #check_spec_boundary rind.x86_64.affine.affine_correct
 #check_spec_boundary rind.x86_64.affine.affinex_correct
 #check_spec_boundary rind.x86_64.affine.constant_time
@@ -230,6 +239,35 @@ theorem rind.x86_64.hashBlocks.hash_blocks_constant_time : VG.ConstantTime asm.I
 theorem rind.x86_64.keyPowers.key_powers_constant_time : VG.ConstantTime asm.I Pre Public
     (registered_program% "rind::low::x86_64::ghash::key_powers") := key_powers_correct.2.1
 
+-- AES-NI's blocks' timing depends on their two pointers alone.
+namespace rind.x86_64.aesNi
+open VG
+theorem expand128_constant_time : ConstantTime asm.I (ExpandPre .AES_128) Public
+    (registered_program% "rind::low::x86_64::aes::aes128_expand") := (expand_correct .AES_128).2.1
+theorem encrypt128_constant_time : ConstantTime asm.I (Pre 10) Public
+    (registered_program% "rind::low::x86_64::aes::aes128_encrypt") := (encrypt_correct (.inl rfl)).2.1
+theorem decrypt128_constant_time : ConstantTime asm.I (Pre 10) Public
+    (registered_program% "rind::low::x86_64::aes::aes128_decrypt") := (decrypt_correct (.inl rfl)).2.1
+theorem invert128_constant_time : ConstantTime asm.I (InvertPre 10) InvertPublic
+    (registered_program% "rind::low::x86_64::aes::aes128_invert") := (invert_correct (.inl rfl)).2.1
+theorem expand192_constant_time : ConstantTime asm.I (ExpandPre .AES_192) Public
+    (registered_program% "rind::low::x86_64::aes::aes192_expand") := (expand_correct .AES_192).2.1
+theorem encrypt192_constant_time : ConstantTime asm.I (Pre 12) Public
+    (registered_program% "rind::low::x86_64::aes::aes192_encrypt") := (encrypt_correct (.inr (.inl rfl))).2.1
+theorem decrypt192_constant_time : ConstantTime asm.I (Pre 12) Public
+    (registered_program% "rind::low::x86_64::aes::aes192_decrypt") := (decrypt_correct (.inr (.inl rfl))).2.1
+theorem invert192_constant_time : ConstantTime asm.I (InvertPre 12) InvertPublic
+    (registered_program% "rind::low::x86_64::aes::aes192_invert") := (invert_correct (.inr (.inl rfl))).2.1
+theorem expand256_constant_time : ConstantTime asm.I (ExpandPre .AES_256) Public
+    (registered_program% "rind::low::x86_64::aes::aes256_expand") := (expand_correct .AES_256).2.1
+theorem encrypt256_constant_time : ConstantTime asm.I (Pre 14) Public
+    (registered_program% "rind::low::x86_64::aes::aes256_encrypt") := (encrypt_correct (.inr (.inr rfl))).2.1
+theorem decrypt256_constant_time : ConstantTime asm.I (Pre 14) Public
+    (registered_program% "rind::low::x86_64::aes::aes256_decrypt") := (decrypt_correct (.inr (.inr rfl))).2.1
+theorem invert256_constant_time : ConstantTime asm.I (InvertPre 14) InvertPublic
+    (registered_program% "rind::low::x86_64::aes::aes256_invert") := (invert_correct (.inr (.inr rfl))).2.1
+end rind.x86_64.aesNi
+
 open rind.x86_64 point keccakLanes in
 run_cmd
   Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.X86_64.Generated.AssemblyLinked
@@ -240,7 +278,13 @@ run_cmd
       ``mixAdd.p256_constant_time, ``mixAdd.p256_alt_constant_time, ``mixAdd.p384_constant_time,
       ``mixAdd.p384_alt_constant_time, ``sha1.nohw_constant_time, ``sha256x8.compress_constant_time,
       ``hashBlocks.hash_blocks_constant_time, ``keyPowers.key_powers_constant_time,
-      ``compare.ct_compare_16_constant_time]
+      ``compare.ct_compare_16_constant_time,
+      ``aesNi.expand128_constant_time, ``aesNi.encrypt128_constant_time, ``aesNi.decrypt128_constant_time,
+      ``aesNi.invert128_constant_time,
+      ``aesNi.expand192_constant_time, ``aesNi.encrypt192_constant_time, ``aesNi.decrypt192_constant_time,
+      ``aesNi.invert192_constant_time,
+      ``aesNi.expand256_constant_time, ``aesNi.encrypt256_constant_time, ``aesNi.decrypt256_constant_time,
+      ``aesNi.invert256_constant_time]
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.
 -- Check a binding from each of the three former tables.

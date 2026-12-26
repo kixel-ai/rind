@@ -5152,6 +5152,18 @@ x86_aes=(
     --opaque crate::low::x86_64::aes::HwDecKey::as_aes_key
     --opaque crate::low::x86_64::aes::HwDecKey::schedule
     --opaque crate::low::x86_64::aes::load_stored
+    --opaque crate::low::x86_64::aes::aes128_expand
+    --opaque crate::low::x86_64::aes::aes128_encrypt
+    --opaque crate::low::x86_64::aes::aes128_decrypt
+    --opaque crate::low::x86_64::aes::aes128_invert
+    --opaque crate::low::x86_64::aes::aes192_expand
+    --opaque crate::low::x86_64::aes::aes192_encrypt
+    --opaque crate::low::x86_64::aes::aes192_decrypt
+    --opaque crate::low::x86_64::aes::aes192_invert
+    --opaque crate::low::x86_64::aes::aes256_expand
+    --opaque crate::low::x86_64::aes::aes256_encrypt
+    --opaque crate::low::x86_64::aes::aes256_decrypt
+    --opaque crate::low::x86_64::aes::aes256_invert
     --include crate::low::x86_64::vpaes_x86_64
     --start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::new
     --start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::key_len
