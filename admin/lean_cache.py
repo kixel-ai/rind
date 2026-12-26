@@ -65,8 +65,9 @@ def lake(args, env, stdout=None):
         budget = Path(__file__).with_name("memory-budget")
         live = int(subprocess.check_output([sys.executable, budget, "--live"])) >> 30
         gib = min(live, int(env.get("RIND_PROVE_MAX_MEMORY_GIB") or 32))
-        # See admin/prove's Lake measurements: 15 GiB for one, then 4 GiB each.
-        threads = str(max(1, min(4, int(subprocess.check_output(["nproc"])), (gib - 11) // 4)))
+        # See admin/prove's azure-x64 calibration: 15 GiB for one and
+        # 24 GiB cgroup memory.peak for four, within the 28 GiB live budget.
+        threads = str(max(1, min(4, int(subprocess.check_output(["nproc"])), (gib - 11) // 3)))
     return subprocess.run(["lake", *args], env=dict(env, LEAN_NUM_THREADS=threads), stdout=stdout)
 
 

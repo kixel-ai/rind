@@ -2217,9 +2217,8 @@ PYTHON
 # `RIND_PROVE_BUILD_THREADS` overrides for it (and for nanoda's
 # threads, as `admin/external-kernels` says), by default as many as fit
 # in the memory budget. Elaborating Rind.X86_64.MlDsaRoutines alone peaked at
-# 15 GiB, Rind.Aarch64.MlKemDecapKey at 8.5, and most modules under 3; four
-# at once peaked at 24 GiB. So one fits in 15 GiB, and each further one takes
-# 4 more.
+# 15 GiB for the largest single module and 24 GiB with four workers, so
+# one fits in 15 GiB and the 28 GiB live budget supports four workers.
 lake_build() {
     python3 ../admin/lean_cache.py build "$@"
 }
@@ -2596,13 +2595,13 @@ kernel_replay() {
     # CPU. A chunk peaks as the kernel checks its heaviest module, as
     # elaborating it does: one worker peaked at 14 GiB in 54 minutes, 2.2 of
     # them the imported environment and 11.3 Rind.X86_64.MlDsaRoutines' check
-    # (each architecture's MlKemDecapKey took 7 and MlKemKeygen 5), two passed
-    # 19 GiB, four peaked at 22.6 GiB in 32 minutes, and one per CPU of 32 at
-    # 25 GiB in 20. So one fits in 14 GiB, and each further one takes 6 more.
+    # 14 GiB anonymous memory for one worker, 19 GiB for two, and 24 GiB cgroup
+    # memory.peak for four, with no swap. The curve fits four workers in the
+    # 28 GiB live budget, while a single worker fits a hosted runner's 16 GiB.
     sample_memory_gib
-    local workers=${LEAN_NUM_THREADS:-$(jobs_fitting 6 8 4)}
-    if ((memory_gib < 14)); then
-        echo "admin/prove: the kernel replay peaks at 14 GiB with one worker, more than this run's ${memory_gib} GiB live budget (admin/memory-budget --live, capped at ${RIND_PROVE_MAX_MEMORY_GIB:-32} GiB); it runs anyway and may be killed" >&2
+    local workers=${LEAN_NUM_THREADS:-$(jobs_fitting 3 11 4)}
+    if ((memory_gib < 15)); then
+        echo "admin/prove: the kernel replay peaks at 14 GiB anonymous memory with one worker, more than this run's ${memory_gib} GiB live budget (admin/memory-budget --live, capped at ${RIND_PROVE_MAX_MEMORY_GIB:-32} GiB); it runs anyway and may be killed" >&2
     fi
     replay_graphs "$dir"
 }
@@ -2663,7 +2662,7 @@ external_kernels() (
         export RIND_NANODA_BIN=$package/bin/nanoda_bin
     fi
     sample_memory_gib
-    export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 4 11 4)}}
+    export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 3 11 4)}}
     package=$(nix build --no-link --print-out-paths .#con-leche)
     export RIND_CON_LECHE_BIN=$package/bin/con-leche
     rm -rf "$dir"
@@ -7253,7 +7252,7 @@ if [[ ${#modules[@]} -gt 0 && -z $changed ]]; then
         sed 's/^/  /' "$dir/modules" >&2
         : >"$dir/allowed"
         sample_memory_gib
-        workers=${LEAN_NUM_THREADS:-$(jobs_fitting 6 8 4)}
+        workers=${LEAN_NUM_THREADS:-$(jobs_fitting 3 11 4)}
         echo "admin/prove: scoped replay status: running" >&2
         replay_modules "$dir" "$dir/modules" replay --allowed-axioms="$dir/allowed" --check-unused
         echo "admin/prove: scoped replay status: passed" >&2
@@ -7479,7 +7478,7 @@ else
     fi
     replayed=$affected
     sample_memory_gib
-    workers=${LEAN_NUM_THREADS:-$(jobs_fitting 6 8 4)}
+    workers=${LEAN_NUM_THREADS:-$(jobs_fitting 3 11 4)}
     # Only the full graph can reject unused allowlist entries or give a verdict.
     if due verdicts; then
         replay_graphs "$dir"
