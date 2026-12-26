@@ -46,6 +46,9 @@ pub(crate) fn bytes<const N: usize>() -> [u8; N] {
 /// `just portable` lints them, but trace only on those `admin/ct-qemu` runs
 /// them on: ARM before ARMv6K has no `hint`.
 pub(crate) fn traced<T>(f: impl FnOnce() -> T) -> T {
+    // Defined only for the targets with a mark below, since the others would
+    // leave it unused, which their lints refuse.
+    #[cfg(any(rind_backend = "arm", rind_backend = "aarch64", target_arch = "x86"))]
     macro_rules! between {
         ($start:literal, $stop:literal) => {{
             // SAFETY: a no-op, as each target's comment says.
