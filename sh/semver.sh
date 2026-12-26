@@ -27,8 +27,8 @@ if [[ $# -gt 1 ]]; then
 fi
 
 cd "$(git rev-parse --show-toplevel)"
-base=$(sh/changed.sh --merge-base "${1:-}")
-changed=$(sh/changed.sh "$base")
+base=$(quest changed --merge-base "${1:-}")
+changed=$(quest changed "$base")
 
 # The crates that reach crates.io, which each sit in a directory of their name:
 # `publish = false` gives the others an empty `publish` list.

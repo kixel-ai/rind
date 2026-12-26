@@ -22,7 +22,7 @@ ADMIN_CRATES = ["admin/*/src/", "admin/*/Cargo.toml"]
 # With quest.toml's `invalidate_all`, what runs the modules. Not quest.toml:
 # running everything would skip the selection an edit there changes, which
 # test_affected.py checks on every diff, and `just ci` runs every task.
-ORCHESTRATION = ["justfile", "sh/affected.py", "sh/changed.sh", "sh/select.sh"]
+ORCHESTRATION = ["justfile", "sh/affected.py", "sh/select.sh"]
 
 
 def glob(pattern):
