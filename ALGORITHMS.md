@@ -1987,8 +1987,7 @@ separate tail for each block count and join at one return. This lets
 `admin/ctgrind`, so `admin/ct-qemu` checks them, and the eight-way kernels,
 under qemu-aarch64.
 AES-NI and ARMv8 expand an AES-192 key six words per vector step, with the
-SubWord the other sizes take. The AES-NI blocks are [verified-garbage]'s
-instructions. rind's earlier AES-NI code and its ARMv8 code measured 0.88-0.94x aws-lc-rs's AES-GCM key
+SubWord the other sizes take, measured 0.88-0.94x aws-lc-rs's AES-GCM key
 setup on Zen 3 and Neoverse N2; the generic bitsliced path runs aws-lc's schedule,
 which keeps a window of a block and a half. Against aws-lc-rs, AES-192-GCM measured 0.43-0.57x on
 Zen 3 with VAES and 0.44-1.03x without AVX2, as AES-128 did, 0.43-0.47x on
