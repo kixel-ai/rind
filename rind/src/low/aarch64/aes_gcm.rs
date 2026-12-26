@@ -556,12 +556,12 @@ mod tests {
     }
 
     // Valgrind hides SHA3, so `admin/ctgrind` never reaches the eight-way
-    // kernels; `admin/ct-qemu` traces them here instead, under qemu-aarch64's
-    // `max` CPU: key and GHASH table setup, then each key size both ways with
-    // a secret key, nonce or IV, AAD, and message, at lengths that take the
-    // one-pass short path, and the kernels' eight-block loop with a tail of
-    // seven blocks and a partial one, and with each whole tail of one to
-    // eight blocks, long enough that `open` runs the kernels too.
+    // kernels. Under qemu-aarch64, `admin/ct-qemu` traces key and GHASH
+    // table setup, then both directions for each key size with a secret
+    // key, nonce or IV, AAD, and message. The lengths exercise the one-pass
+    // short path and the eight-block loop with a tail of seven blocks and
+    // a partial one, and with each whole tail of one to eight blocks, long
+    // enough that `open` runs the kernels too.
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_aes_gcm() {

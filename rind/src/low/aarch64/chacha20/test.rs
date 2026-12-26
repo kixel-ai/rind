@@ -96,8 +96,8 @@ fn vg_counter_limit() {
 }
 
 // Valgrind hides SVE2, so `admin/ctgrind` never reaches VG's SVE2
-// routine; `admin/ct-qemu` traces both of VG's routines here instead,
-// under qemu-aarch64's `max` CPU, with a secret key, nonce, and message.
+// routine. `admin/ct-qemu` traces both of VG's routines under
+// qemu-aarch64 with a secret key, nonce, and message.
 // The block counter is public, and VG's contract lets the time depend on
 // it. These lengths reach each routine's wide loop, its narrower blocks,
 // and a partial block.
