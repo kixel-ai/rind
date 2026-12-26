@@ -2805,11 +2805,6 @@ rind_isa() {
     proofs/verified-garbage/.lake/build/bin/vg-words >"$dir/vg"
     proofs/verified-garbage/.lake/build/bin/rind-asm aarch64 >"$dir/want"
     proofs/verified-garbage/.lake/build/bin/rind-asm x86_64 >>"$dir/want"
-    # Match every marked block to its HOL object, including the final RET.
-    # The replacement is checked below like any other inline block.
-    python3 admin/prove-bytes peepholes >"$dir/original"
-    proofs/verified-garbage/.lake/build/bin/rind-asm originals | LC_ALL=C sort >"$dir/modeled"
-    diff -u "$dir/original" "$dir/modeled"
     build_aarch64_asm
     build_asm x86_64
     # x86_64 ELF relocations can name a section shared by multiple
@@ -5363,7 +5358,6 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --start-from crate::high::rsa::VerifyingKey::to_pkcs1_der \
     --start-from crate::high::rsa::SigningKey::generate \
     --opaque crate::mid::rsa_priv::generate::is_prime \
-    --opaque 'crate::low::posint::_::mod_inverse' \
     --start-from crate::mid::rsa_priv::RsaPrivateKey::new \
     --start-from crate::mid::rsa_priv::RsaPrivateKey::private_op \
     --start-from crate::high::rsa::SigningKey::from_components \

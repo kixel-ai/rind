@@ -55,13 +55,42 @@ theorem ordered_spec (s : Size) (p q : PrimeInt) (hp : Candidate s p) (hq : Cand
     · rw [show wordsNat p'.val = number p from hpv]; exact hp.2.2
     · rw [show wordsNat q'.val = number q from hqv]; exact hq.2.2
 
-private theorem inverse_spec (q p : PrimeInt) (hp : p.used.val ≤ 64) :
-    low.posint.PosInt.mod_inverse q p ⦃ i => i.used.val ≤ 64 ∧ Clean i ⦄ := by
-  simp only [low.posint.PosInt.mod_inverse, WP.spec_ok, Clean, lowWords, Array.make_val]
-  have hlen : ((low.posint.PosInt.inverseWords q p).val.take p.used.val).length = p.used.val := by
-    rw [List.length_take, Array.property, min_eq_left (show p.used.val ≤ (64#usize).val from hp)]
-  rw [List.take_left' hlen, wordsNat_append, wordsNat_replicate_zero, mul_zero, add_zero]
-  exact ⟨hp,rfl⟩
+/-- `mod_inverse` writes only the modulus's words, whatever its inputs, and
+inverts a coprime value modulo an odd modulus above 1. -/
+theorem inverse_spec (q p : PrimeInt) (hp : p.used.val ≤ 64) :
+    low.posint.PosInt.mod_inverse q p ⦃ i => i.used = p.used ∧ Clean i ∧
+      (Nat.Coprime (wordsNat (lowWords q p.used)) (number p) → number p % 2 = 1 → number p ≠ 1 →
+        number i < number p ∧ wordsNat (lowWords q p.used) * number i % number p = 1) ⦄ := by
+  unfold low.posint.PosInt.mod_inverse low.posint.PosInt.zero low.posint.PosInt.as_mut_words
+    low.posint.PosInt.as_words low.posint.PosInt.as_words_with_len_of
+  step as ⟨_⟩
+  · decide +kernel
+  step as ⟨x, hx, hxl, hback⟩
+  obtain ⟨s, back⟩ := x
+  dsimp only at *
+  step as ⟨s1, hs1, hs1l⟩
+  step as ⟨s2, hs2, hs2l⟩
+  have hs1v : s1.val = lowWords q p.used := by simp [lowWords, hs1]
+  have hs2v : s2.val = lowWords p p.used := by simp [lowWords, hs2]
+  step as ⟨i, hi⟩
+  step as ⟨t, _, _, ht⟩
+  step with bignum_modinv_spec s s1 s2 t (by omega) (by omega) (by omega) (by omega)
+    as ⟨s4, t4, hl, hv⟩
+  have hl' : s4.length = p.used.val := by omega
+  obtain ⟨hlow, hhigh⟩ :=
+    mont_into_post { p with words := Array.repeat 64#usize 0#u64 } p back hback hp s4 hl'
+  have hzero : (back s4).val.drop p.used.val = List.replicate (64 - p.used.val) 0#u64 := by
+    rw [hhigh]
+    change List.drop _ (Array.repeat 64#usize 0#u64).val = _
+    rw [Array.repeat_val, List.drop_replicate]
+    rfl
+  have hnum : number { words := back s4, used := p.used } = wordsNat s4.val := congrArg _ hlow
+  rw [hs1v, hs2v] at hv
+  refine ⟨?_, by rw [hnum]; exact hv⟩
+  unfold Clean
+  conv_lhs => rw [← List.take_append_drop p.used.val (back s4).val, hzero]
+  rw [wordsNat_append, wordsNat_replicate_zero, mul_zero, add_zero]
+  rfl
 
 /-- The generated key meets the bounds used in the size-specific signing proofs. -/
 def GeneratedPair (s : Size) (kp : high.signature.rsa.KeyPair) : Prop :=
@@ -95,7 +124,8 @@ theorem finish_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi 
   | none => simp [WP.spec_ok]
   | some k =>
     simp only [hu,huv,hvv] at hd
-    step with inverse_spec q p hpu as ⟨iq,hiu,hic⟩
+    step with inverse_spec q p hpu as ⟨iq,hiu,hic,_⟩
+    replace hiu : iq.used.val ≤ 64 := by rw [hiu]; exact hpu
     step with posint_mul_spec 128#usize p q (by decide) hpu hqu as ⟨n,hnu,hnv⟩
     simp only [mid.rsa_priv.generate.public, low.ct.into_public, bind_ok]
     step as ⟨wide,hwide⟩

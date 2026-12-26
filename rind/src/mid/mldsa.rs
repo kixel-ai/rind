@@ -2061,16 +2061,15 @@ mod tests {
         }
     }
 
-    // The portable backend's ML-DSA on loongarch64, which valgrind has no
-    // port for, for `admin/ct-qemu`. Signing rejects attempts by their
-    // secret-dependent norms, which FIPS 204 lets it reveal, so the runs'
-    // traces part at the first verdict they differ on: this traces the
-    // constant-time steps instead. Recomputing a public key from a private
-    // key fixed but for its secret vectors, which the other run takes from
-    // another key, so the key checks out in one run and not the other: its
-    // `rho`, and so the public matrix the key expands, stays fixed. Then an
-    // attempt's arithmetic on its secret mask, up to the norm check, which
-    // runs but whose verdict is left unread.
+    // The portable backend's ML-DSA, for `admin/ct-qemu`. Signing rejects
+    // attempts by their secret-dependent norms, which FIPS 204 lets it
+    // reveal, so the runs' traces part at the first verdict they differ on:
+    // this traces the constant-time steps instead. Recomputing a public key
+    // from a private key fixed but for its secret vectors, which the other
+    // run takes from another key, so the key checks out in one run and not
+    // the other: its `rho`, and so the public matrix the key expands, stays
+    // fixed. Then an attempt's arithmetic on its secret mask, up to the norm
+    // check, which runs but whose verdict is left unread.
     #[cfg(rind_backend = "portable")]
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
@@ -2121,6 +2120,79 @@ mod tests {
                 low::mldsa_caddq(&mut w0);
                 decompose::<P>(&mut w1, &mut w0);
                 pack_w1::<P>(&mut packed[..P::W1_PACKED], &w1);
+                norm
+            });
+            core::hint::black_box((norm, packed));
+        }
+
+        check::<MlDsa44>();
+        check::<MlDsa65>();
+        check::<MlDsa87>();
+    }
+
+    // The secret steps `ct_qemu_mldsa` leaves out. Key generation's: ExpandS's
+    // hash, and sampling and packing `s1` and `s2`, on buffers whose rejected
+    // nibbles, which FIPS 204 lets it reveal, stand at the same places in both
+    // runs. Signing's: the hash that makes `rho'`, and an accepted `z`'s
+    // checks of `c * s2` and `c * t0`, whose verdicts are left unread.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_mldsa_steps() {
+        use crate::low::ct_qemu;
+
+        fn check<P: Params>() {
+            let secret: [u8; 64] = ct_qemu::bytes();
+            // Accepted nibbles, each another coefficient in the other run, and
+            // the smallest or largest rejected one, where there are two.
+            let bound = if P::ETA == 2 { 15 } else { 9 };
+            let nibble = |i: usize| {
+                let shift = if ct_qemu::extreme() { 0 } else { 1 + i % 3 };
+                match i % 7 {
+                    0 if ct_qemu::extreme() => 15,
+                    0 => bound as u8,
+                    _ => ((i * i + shift) % bound) as u8,
+                }
+            };
+            let buf: [u8; 2 * SHAKE_256_R_BYTES] =
+                core::array::from_fn(|i| nibble(2 * i) | nibble(2 * i + 1) << 4);
+            let mut packed = [0u8; 128];
+            let s = ct_qemu::traced(|| {
+                let mut seed = [0u8; 66];
+                seed[..64].copy_from_slice(&secret);
+                let mut xof = Shake256x8::new(&[seed; 8]);
+                let mut squeezed = [[0u8; 2 * SHAKE_256_R_BYTES]; 8];
+                xof.squeeze(&mut squeezed);
+                core::hint::black_box(squeezed);
+
+                let mut s = Poly::ZERO;
+                assert_eq!(rej_eta::<P>(&mut s, 0, &buf), N);
+                pack_eta::<P>(&mut packed[..P::ETA_PACKED], &s);
+                s
+            });
+
+            let c = sample_in_ball::<P>(&[7; 64][..P::CTILDE_LEN]);
+            let norm = ct_qemu::traced(|| {
+                let mut h = Shake256Sponge::new();
+                h.absorb(&secret[..SEED_LEN]);
+                h.absorb(&secret[SEED_LEN..]);
+                h.absorb(&[3; MU_LEN]);
+                let mut rho_prime = [0u8; 64];
+                Shake256::new(&h).read(&mut rho_prime);
+                let mut y = [Poly::ZERO; MAX_L];
+                expand_mask::<P>(&rho_prime, 0, &mut y[..P::L]);
+
+                let [w0, ..] = &mut y;
+                let (mut s_hat, mut tmp) = (s, Poly::ZERO);
+                low::mldsa_ntt(&mut s_hat);
+                low::mldsa_pointwise(&mut tmp, &c, &s_hat);
+                low::mldsa_intt(&mut tmp);
+                sub(w0, &tmp);
+                low::mldsa_reduce(w0);
+                let mut norm = low::mldsa_chknorm(w0, const { P::GAMMA2 - P::BETA } as u64);
+                low::mldsa_reduce(&mut tmp);
+                norm |= low::mldsa_chknorm(&tmp, P::GAMMA2 as u64);
+                add(w0, &tmp);
                 norm
             });
             core::hint::black_box((norm, packed));

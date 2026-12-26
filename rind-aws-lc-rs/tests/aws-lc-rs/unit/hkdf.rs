@@ -3,7 +3,12 @@
 // Modifications copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0 OR ISC
 
-use aws_lc_rs::hkdf::{HKDF_SHA256, HKDF_SHA384, Salt};
+use aws_lc_rs::hkdf::{
+    HKDF_SHA1_FOR_LEGACY_USE_ONLY, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, KeyType, Prk, Salt,
+};
+
+// rind-aws-lc-rs: the value of aws-lc-rs's private constant.
+const MAX_HKDF_PRK_LEN: usize = 64;
 
 #[test]
 fn hkdf_coverage() {
@@ -112,3 +117,42 @@ fn test_long_salt() {
     // Verify outputs are different (they should be due to different salts)
     assert_ne!(output, output2);
 }
+
+// `Prk::from(Okm)` must hold exactly the derived bytes.
+#[test]
+fn test_prk_from_okm_matches_new_less_safe() {
+    for &alg in &[
+        HKDF_SHA1_FOR_LEGACY_USE_ONLY,
+        HKDF_SHA256,
+        HKDF_SHA384,
+        HKDF_SHA512,
+    ] {
+        let prk = Salt::new(alg, b"salt").extract(b"input keying material");
+        let info: &[&[u8]] = &[b"prk"];
+
+        let derived = Prk::from(prk.expand(info, alg).unwrap());
+
+        let mut prk_bytes = [0u8; MAX_HKDF_PRK_LEN];
+        let prk_bytes = &mut prk_bytes[..alg.len()];
+        prk.expand(info, alg).unwrap().fill(prk_bytes).unwrap();
+        let explicit = Prk::new_less_safe(alg, prk_bytes);
+
+        let out_info: &[&[u8]] = &[b"output"];
+        let mut out_derived = [0u8; MAX_HKDF_PRK_LEN];
+        let mut out_explicit = [0u8; MAX_HKDF_PRK_LEN];
+        derived
+            .expand(out_info, alg)
+            .unwrap()
+            .fill(&mut out_derived[..alg.len()])
+            .unwrap();
+        explicit
+            .expand(out_info, alg)
+            .unwrap()
+            .fill(&mut out_explicit[..alg.len()])
+            .unwrap();
+        assert_eq!(out_derived, out_explicit);
+    }
+}
+
+// rind-aws-lc-rs: `test_prk_new_less_safe_length_limit` is left out, as it calls
+// the private `try_new_less_safe`, and rind takes a longer key.

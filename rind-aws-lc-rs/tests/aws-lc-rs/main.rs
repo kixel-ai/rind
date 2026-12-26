@@ -1,4 +1,4 @@
-//! aws-lc-rs 1.19.0's own tests, run against rind-aws-lc-rs renamed to
+//! aws-lc-rs 1.20.0's own tests, run against rind-aws-lc-rs renamed to
 //! `aws_lc_rs`; see `README.md` for what changed.
 
 // A lint on aws-lc-rs's code that clippy cannot fix, kept as aws-lc-rs wrote it.

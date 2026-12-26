@@ -118,7 +118,7 @@ SPECS_AWAITING_GROUNDING = {
     # awaits nothing. The definitions below take any identifier, so also P-384's,
     # P-521's and draft-ietf-hpke-pq's, which HACL* does not specify.
     "Rind.Exec.HpkeSpec": (
-        "RFC 9180's HPKE suite-ID encodings and ExtractAndExpand, its DHKEM scalar derivation, "
+        "RFC 9180's HPKE suite-ID encodings, ExtractAndExpand and export-only key schedule, its DHKEM scalar derivation, "
         "and draft-ietf-hpke-pq's labeled SHAKE256 seed derivation",
         (
             "rind.spec.hpke.deriveSeedInput",
@@ -128,6 +128,8 @@ SPECS_AWAITING_GROUNDING = {
             "rind.spec.hpke.deriveNist",
             "rind.spec.hpke.kemSuiteId",
             "rind.spec.hpke.hpkeSuiteId",
+            "rind.spec.hpke.exportOnlySuiteId",
+            "rind.spec.hpke.exportOnlySecret",
         ),
     ),
     # Rind.RsaPssHacl proves RSASSA-PSS, with EMSA-PSS, MGF1, OS2IP, I2OSP and
@@ -210,12 +212,8 @@ SPECS_AWAITING_GROUNDING = {
     # Rind.X86_64.HpkeHacl proves DHKEM on P-256 and X25519, and export-only setup
     # under those KEMs, equal to HACL*'s. These two take every KEM.
     "Rind.X86_64.HpkeConstructors": (
-        "RFC 9180 section 4.1's DHKEM shared secret over its KEM context, and draft-ietf-hpke-pq's seed derivation",
-        ("rind.x86_64.constructors.transcript", "rind.x86_64.constructors.seedBytes"),
-    ),
-    "Rind.X86_64.HpkeSetup": (
-        "RFC 9180's key schedule with the export-only AEAD identifier",
-        ("rind.x86_64.setup.ExportOnly",),
+        "RFC 9180 section 4.1's DHKEM shared secret over its KEM context",
+        ("rind.x86_64.constructors.transcript",),
     ),
 }
 
@@ -360,7 +358,6 @@ COMPUTING_HAND_MODELS = {
     },
     "Rind.Argon2.Wipe:rind.argon2.wipe": "the assembly's wipe loop",
     "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make": "a GCM key's round keys and hash key, laid out for the routine",
-    "Rind.X86_64.Rsa.AssemblyExternal:rind.x86_64.low.posint.PosInt.mod_inverse": "an inverse, zero past its own words",
 }
 
 

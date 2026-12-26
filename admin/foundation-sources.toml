@@ -39,6 +39,24 @@
 "Rind.Exec.Sha3:rind.spec.sha3_512" = "FIPS 202, section 6.1"
 "Rind.Exec.Sha3:rind.spec.sponge" = "FIPS 202, section 4, Algorithm 8"
 "Rind.Exec.Sha3:rind.spec.squeeze" = "FIPS 202, section 4, Algorithm 8 steps 7 to 10"
+"Rind.Exec.Vale:rind.vale.Algorithm" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_common_s.fst#L21"
+"Rind.Exec.Vale:rind.vale.Quad32" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/defs/Vale.Def.Types_s.fst#L37"
+"Rind.Exec.Vale:rind.vale.aesEncrypt" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_s.fst#L98-L102"
+"Rind.Exec.Vale:rind.vale.aesRcon" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_common_s.fst#L23-L33"
+"Rind.Exec.Vale:rind.vale.byte" = "FIPS 197, section 3.4, the state's bytes in column order"
+"Rind.Exec.Vale:rind.vale.evalCipher" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_s.fst#L49-L58"
+"Rind.Exec.Vale:rind.vale.evalRound" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_s.fst#L34-L39"
+"Rind.Exec.Vale:rind.vale.evalRounds" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_s.fst#L41-L45"
+"Rind.Exec.Vale:rind.vale.expandKey" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_s.fst#L62-L79"
+"Rind.Exec.Vale:rind.vale.keyScheduleToRoundKeys" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_s.fst#L83-L89"
+"Rind.Exec.Vale:rind.vale.keyToRoundKeys" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_s.fst#L92-L96"
+"Rind.Exec.Vale:rind.vale.leBytesToQuad32" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/defs/Vale.Def.Types_s.fst#L84-L85"
+"Rind.Exec.Vale:rind.vale.leQuad32ToBytes" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/defs/Vale.Def.Types_s.fst#L95-L96"
+"Rind.Exec.Vale:rind.vale.mkfour" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_s.fst#L88"
+"Rind.Exec.Vale:rind.vale.nb" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_common_s.fst#L36"
+"Rind.Exec.Vale:rind.vale.nk" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_common_s.fst#L39-L43"
+"Rind.Exec.Vale:rind.vale.nr" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_common_s.fst#L46-L50"
+"Rind.Exec.Vale:rind.vale.seqNat8ToSeqNat32LE" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/defs/Vale.Def.Words.Seq_s.fsti#L106-L107"
 "Rind.HolX25519:rind.spec.hol.A_25519" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/curve25519.ml#L22"
 "Rind.HolX25519:rind.spec.hol.montgomery_xzdiffadd" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/xzprojective.ml#L37-L44"
 "Rind.HolX25519:rind.spec.hol.montgomery_xzdouble" = "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/xzprojective.ml#L29-L35"
@@ -62,6 +80,13 @@
 ]
 
 [tiny-spec]
+"Rind.*.HpkeConstructors:rind.*.constructors.transcript" = "RFC 9180, section 4.1, kem_context and shared_secret in Encap and Decap"
+"Rind.*.P256Signature:rind.*.x962Hybrid" = [
+  "unknown: ANSI X9.62, which defines the form, is not free to read, so compare with aws-lc's encoder and decoder of it",
+  "https://github.com/aws/aws-lc/blob/90c8f07e5788ecda47f8e84ee503650b4924cabe/include/openssl/ec.h#L36-L38",
+  "https://github.com/aws/aws-lc/blob/90c8f07e5788ecda47f8e84ee503650b4924cabe/crypto/fipsmodule/ec/oct.c#L63-L71",
+  "https://github.com/aws/aws-lc/blob/90c8f07e5788ecda47f8e84ee503650b4924cabe/crypto/fipsmodule/ec/oct.c#L22-L26",
+]
 "Rind.*.S2nCurve25519:rind.*.cpuX25519" = [
   "RFC 7748, section 5, the X25519 function",
   "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608-L611",
@@ -70,10 +95,67 @@
   "RFC 7748, section 6.1, X25519(a, 9)",
   "https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608-L611",
 ]
+"Rind.Exec.Aes:rind.vale.aesBlock" = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_s.fst#L113-L116"
+"Rind.Exec.Aes:rind.vale.aesHeaderMask" = [
+  "RFC 9001, section 5.4.3",
+  "RFC 9001, section 5.4.1, the five bytes of mask it uses",
+]
+"Rind.Exec.ChaCha:rind.spec.chacha20.Word" = [
+  "RFC 8439, section 2.1",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Chacha20.fst#L30",
+]
+"Rind.Exec.ChaCha:rind.spec.chacha20.block" = [
+  "RFC 8439, section 2.3.1, chacha20_block",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Chacha20.fst#L94-L98",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Chacha20.fst#L132-L134",
+]
+"Rind.Exec.ChaCha:rind.spec.chacha20.encrypt" = [
+  "RFC 8439, section 2.4.1, chacha20_encrypt",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Chacha20.fst#L136-L179",
+]
+"Rind.Exec.ChaCha:rind.spec.chacha20.hchacha20" = [
+  "https://github.com/bikeshedders/xchacha-rfc/blob/9c1dfb870155223360ef7c4818fdbbd41daaaf1c/draft-irtf-cfrg-xchacha-rfc-03.txt#L198-L232",
+  "https://github.com/bikeshedders/xchacha-rfc/blob/9c1dfb870155223360ef7c4818fdbbd41daaaf1c/draft-irtf-cfrg-xchacha-rfc-03.txt#L270-L276",
+]
+"Rind.Exec.ChaCha:rind.spec.chacha20.headerProtectionMask" = [
+  "RFC 9001, section 5.4.4",
+  "RFC 8439, section 2.4",
+]
+"Rind.Exec.ChaCha:rind.spec.chacha20.init" = [
+  "RFC 8439, section 2.3",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Chacha20.fst#L100-L125",
+]
+"Rind.Exec.ChaCha:rind.spec.chacha20.innerBlock" = [
+  "RFC 8439, section 2.3.1, inner_block",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Chacha20.fst#L50-L63",
+]
+"Rind.Exec.ChaCha:rind.spec.chacha20.le32" = "RFC 8439, section 2.3, reading the bytes in little-endian order"
+"Rind.Exec.ChaCha:rind.spec.chacha20.qr" = [
+  "RFC 8439, section 2.1",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Chacha20.fst#L40-L48",
+]
+"Rind.Exec.ChaCha:rind.spec.chacha20.quarterRound" = [
+  "RFC 8439, section 2.2",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Chacha20.fst#L40-L48",
+]
+"Rind.Exec.ChaCha:rind.spec.chacha20.rounds" = [
+  "RFC 8439, section 2.3.1, the ten calls of inner_block",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Chacha20.fst#L65-L66",
+]
+"Rind.Exec.ChaCha:rind.spec.chacha20.words" = [
+  "RFC 8439, section 2.3, reading the bytes in little-endian order, in 4-byte chunks",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Chacha20.fst#L117",
+]
+"Rind.Exec.ChaCha:rind.spec.chacha20poly1305.xchacha" = [
+  "https://github.com/bikeshedders/xchacha-rfc/blob/9c1dfb870155223360ef7c4818fdbbd41daaaf1c/draft-irtf-cfrg-xchacha-rfc-03.txt#L139-L152",
+  "https://github.com/bikeshedders/xchacha-rfc/blob/9c1dfb870155223360ef7c4818fdbbd41daaaf1c/draft-irtf-cfrg-xchacha-rfc-03.txt#L285-L304",
+]
 "Rind.Exec.HashSpec:rind.spec.blocks" = [
   "FIPS 180-4, section 5.2",
   "RFC 1321, section 3.4, `for i = 0 to N/16-1`",
 ]
+"Rind.Exec.HashSpec:rind.spec.hkdfExpand" = "RFC 5869, section 2.3"
+"Rind.Exec.HashSpec:rind.spec.hkdfExtract" = "RFC 5869, section 2.2"
 "Rind.Exec.HashSpec:rind.spec.md5.F" = "RFC 1321, section 3.4, F(X,Y,Z)"
 "Rind.Exec.HashSpec:rind.spec.md5.G" = "RFC 1321, section 3.4, G(X,Y,Z)"
 "Rind.Exec.HashSpec:rind.spec.md5.H" = "RFC 1321, section 3.4, H(X,Y,Z)"
@@ -96,10 +178,74 @@
   "RFC 1321, section 3.2",
 ]
 "Rind.Exec.HashSpec:rind.spec.md5.words" = "RFC 1321, section 2, a word's low-order byte first"
+"Rind.Exec.HashSpec:rind.spec.pbkdf2" = "RFC 8018, section 5.2"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.ascii" = "RFC 9180, section 4, its labels, which are ASCII strings"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.candidate" = "RFC 9180, section 7.1.3, one turn of the loop for P-256, P-384 and P-521"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.deriveNist" = "RFC 9180, section 7.1.3, DeriveKeyPair for P-256, P-384 and P-521"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.deriveSeedInput" = [
+  "https://github.com/hpkewg/hpke-pq/blob/6433c8fce0b8b749dfc86c1095081a88698ccfab/draft-ietf-hpke-pq.md#L167-L178",
+  "https://github.com/hpkewg/hpke-pq/blob/6433c8fce0b8b749dfc86c1095081a88698ccfab/draft-ietf-hpke-pq.md#L247-L275",
+  "https://github.com/hpkewg/hpke/blob/8668538c220ca19f5513e4cc2b615c589708f3b9/draft-ietf-hpke-hpke.md#L508-L520",
+]
+"Rind.Exec.HpkeSpec:rind.spec.hpke.exportOnlySecret" = [
+  "RFC 9180, section 5.3, the export-only AEAD ID",
+  "RFC 9180, section 5.1, KeySchedule in mode_base",
+]
+"Rind.Exec.HpkeSpec:rind.spec.hpke.exportOnlySuiteId" = [
+  "RFC 9180, section 7.3, Table 5, Export-only",
+  "RFC 9180, section 5.1, its suite_id",
+]
+"Rind.Exec.HpkeSpec:rind.spec.hpke.extractAndExpand" = "RFC 9180, section 4.1, ExtractAndExpand"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.hpkeSuiteId" = "RFC 9180, section 5.1, its suite_id"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.i2osp2" = "RFC 9180, section 3, I2OSP(n, w) for w = 2"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.kemSuiteId" = "RFC 9180, section 4.1, its suite_id"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.keyScheduleContext" = "RFC 9180, section 5.1, KeySchedule in mode_base"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.keyScheduleSecret" = "RFC 9180, section 5.1, KeySchedule in mode_base"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.labelEaePrk" = "RFC 9180, section 4.1, ExtractAndExpand"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.labelExp" = "RFC 9180, section 5.1, KeySchedule"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.labelHpke" = "RFC 9180, section 5.1, its suite_id"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.labelInfoHash" = "RFC 9180, section 5.1, KeySchedule"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.labelKem" = "RFC 9180, section 4.1, its suite_id"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.labelPskIdHash" = "RFC 9180, section 5.1, KeySchedule"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.labelSecret" = "RFC 9180, section 5.1, KeySchedule"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.labelSharedSecret" = "RFC 9180, section 4.1, ExtractAndExpand"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.labeledExpand" = "RFC 9180, section 4, LabeledExpand"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.labeledExtract" = "RFC 9180, section 4, LabeledExtract"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.scalarValue" = "RFC 9180, section 7.1.3, OS2IP"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.scheduleExporterSecret" = "RFC 9180, section 5.1, KeySchedule in mode_base"
+"Rind.Exec.HpkeSpec:rind.spec.hpke.version" = "RFC 9180, section 4, `HPKE-v1`"
+"Rind.Exec.Prelude:BitVec.bytesBE" = "RFC 8017, section 4.1, a number's high-order byte first"
 "Rind.Exec.Prelude:BitVec.bytesLE" = "RFC 1321, section 2, a word's low-order byte first"
 "Rind.Exec.Prelude:BitVec.packLE" = "RFC 1321, section 2, a word's low-order byte first"
 "Rind.Exec.Prelude:rind.exec.Byte" = "RFC 1321, section 2, a byte is an eight-bit quantity"
 "Rind.Exec.Prelude:rind.exec.iterate" = "FIPS 202, section 4, Algorithm 8 steps 8 to 10, which squeeze after each further f"
+"Rind.Exec.Rsa:rind.spec.rsa.digestInfoSha1" = "RFC 8017, section 9.2, Note 1, SHA-1"
+"Rind.Exec.Rsa:rind.spec.rsa.digestInfoSha256" = "RFC 8017, section 9.2, Note 1, SHA-256"
+"Rind.Exec.Rsa:rind.spec.rsa.digestInfoSha384" = "RFC 8017, section 9.2, Note 1, SHA-384"
+"Rind.Exec.Rsa:rind.spec.rsa.digestInfoSha512" = "RFC 8017, section 9.2, Note 1, SHA-512"
+"Rind.Exec.Rsa:rind.spec.rsa.emeOaepDecode" = "RFC 8017, section 7.1.2, steps 1.c and 3"
+"Rind.Exec.Rsa:rind.spec.rsa.emeOaepEncode" = "RFC 8017, section 7.1.1, steps 1.b and 2"
+"Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode" = "RFC 8017, section 9.2"
+"Rind.Exec.Rsa:rind.spec.rsa.i2osp" = [
+  "RFC 8017, section 4.1",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.RSAPSS.fst#L75-L76",
+]
+"Rind.Exec.Rsa:rind.spec.rsa.mgf1" = [
+  "RFC 8017, appendix B.2.1",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.RSAPSS.fst#L38-L68",
+]
+"Rind.Exec.Rsa:rind.spec.rsa.os2ip" = [
+  "RFC 8017, section 4.2",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.RSAPSS.fst#L72-L73",
+]
+"Rind.Exec.Rsa:rind.spec.rsa.rsasp1Crt" = [
+  "RFC 8017, section 5.2.1, step 2.b",
+  "RFC 8017, section 5.1.2, RSADP, step 2.b",
+]
+"Rind.Exec.Rsa:rind.spec.rsa.rsavp1" = [
+  "RFC 8017, section 5.2.2",
+  "RFC 8017, section 5.1.1, RSAEP, which is the same function",
+]
 "Rind.Exec.Sha3:rind.spec.keccakPad" = [
   "FIPS 202, appendix B.2",
   "FIPS 202, section 5.1",
@@ -114,6 +260,44 @@
   "FIPS 202, appendix B.1",
 ]
 "Rind.Exec.Sha3:rind.spec.xorAt" = "FIPS 202, section 4, Algorithm 8 step 6"
+"Rind.Exec.Vale:rind.vale.fips197MixColumns" = "FIPS 197, section 5.1.3"
+"Rind.Exec.Vale:rind.vale.fips197Sbox" = "FIPS 197, section 5.1.1"
+"Rind.Exec.Vale:rind.vale.gfMul" = "FIPS 197, section 4.2"
+"Rind.Exec.Vale:rind.vale.mixColumns" = [
+  "FIPS 197, section 5.1.3",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_s.fst#L19",
+]
+"Rind.Exec.Vale:rind.vale.ofBytes" = "FIPS 197, section 3.4, the state's bytes in column order"
+"Rind.Exec.Vale:rind.vale.rotWord" = [
+  "FIPS 197, section 5.2, RotWord",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_s.fst#L23",
+]
+"Rind.Exec.Vale:rind.vale.sbox" = [
+  "FIPS 197, section 5.1.1",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_common_s.fst#L17",
+]
+"Rind.Exec.Vale:rind.vale.shiftRows" = [
+  "FIPS 197, section 5.1.2",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_s.fst#L21",
+]
+"Rind.Exec.Vale:rind.vale.subBytes" = [
+  "FIPS 197, section 5.1.1",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_common_s.fst#L17",
+]
+"Rind.Exec.Vale:rind.vale.subWord" = [
+  "FIPS 197, section 5.2, SubWord",
+  "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/vale/specs/crypto/Vale.AES.AES_common_s.fst#L19",
+]
+"Rind.Exec.Vale:rind.vale.xtime" = "FIPS 197, section 4.2.1"
+"Rind.Rsa:rind.spec.rsa.octetLen" = "RFC 8017, section 2, k, the length in octets of the RSA modulus n"
+"Rind.Rsa:rind.spec.rsa.rsaesOaepDecrypt" = "RFC 8017, section 7.1.2"
+"Rind.Rsa:rind.spec.rsa.rsaesOaepEncrypt" = "RFC 8017, section 7.1.1"
+"Rind.Rsa:rind.spec.rsa.rsassaPkcs1v15Sign" = "RFC 8017, section 8.2.1"
+"Rind.Rsa:rind.spec.rsa.rsassaPkcs1v15Verify" = "RFC 8017, section 8.2.2"
+"Rind.RsaCrt:rind.spec.rsa.CrtRelations" = [
+  "RFC 8017, section 3.2, the second representation without additional primes",
+  "RFC 8017, appendix A.1.2, exponent1, exponent2 and coefficient",
+]
 "Rind.Spec:rind.spec.leNat" = "RFC 7748, section 5, decodeLittleEndian"
 "Rind.XWing:rind.spec.xwing.Expanded" = "https://github.com/dconnolly/draft-connolly-cfrg-xwing-kem/blob/984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/draft-connolly-cfrg-xwing-kem.md#L309-L314"
 "Rind.XWing:rind.spec.xwing.bytesLE" = "RFC 7748, section 5, encodeUCoordinate"
@@ -490,3 +674,25 @@
 "Rind.FunsExternal:getrandom.error.Error" = "https://github.com/rust-random/getrandom/blob/c825e843b9fc1dd4b9b678241faeb4114efc0bf3/src/error.rs#L43"
 "Rind.FunsExternal:getrandom.fillBorrowed" = "https://github.com/rust-random/getrandom/blob/c825e843b9fc1dd4b9b678241faeb4114efc0bf3/src/lib.rs#L88"
 "Rind.Hide:rind.hide" = "rind/src/low/generic/hide.rs::hide"
+"Rind.ReuseCache.TypesExternal:_private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.Contract" = [
+  "own: that a value a use finds is one a use published, which `admin/loom` checks of the Rust file under C11 for two threads in every order, and for three within a bound on preemptions",
+  "rind/src/low/generic/reuse_cache.rs::ReuseCache::empty",
+  "rind/src/low/generic/reuse_cache.rs::ReuseCache::full",
+  "rind/src/low/generic/reuse_cache.rs::ReuseCache::get",
+  "rind/src/low/generic/reuse_cache.rs::ReuseCache::first_use",
+  "rind/src/low/generic/reuse_cache.rs::ReuseCache::claim",
+  "rind/src/low/generic/reuse_cache.rs::ReuseCache::publish",
+]
+"Rind.ReuseCache.TypesExternal:_private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.Owns" = "own: `Contract.Owns` of `contract`"
+"Rind.ReuseCache.TypesExternal:_private.Rind.ReuseCache.TypesExternal.0.rind.reuseCache.contract" = "own: opaque, so a proof sees only that something meets `Contract`; its value is no model of the Rust"
+"Rind.ReuseCache.TypesExternal:rind.low.generic.reuse_cache.ReuseCache" = "rind/src/low/generic/reuse_cache.rs::ReuseCache"
+"Rind.ReuseCache.TypesExternal:rind.reuseCache.Steps" = [
+  "rind/src/low/generic/reuse_cache.rs::ReuseCache",
+  "rind/src/low/generic/reuse_cache.rs::ReuseCache::empty",
+  "rind/src/low/generic/reuse_cache.rs::ReuseCache::full",
+  "rind/src/low/generic/reuse_cache.rs::ReuseCache::get",
+  "rind/src/low/generic/reuse_cache.rs::ReuseCache::first_use",
+  "rind/src/low/generic/reuse_cache.rs::ReuseCache::claim",
+  "rind/src/low/generic/reuse_cache.rs::ReuseCache::publish",
+]
+"Rind.ReuseCache.TypesExternal:rind.reuseCache.steps" = "own: `contract`'s seven names without what it promises"

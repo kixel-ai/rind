@@ -52,7 +52,7 @@ export const sections: { title: string; rows: { label: string; primitive: boolea
 // how each theorem was composed, including the provenance of imported code.
 export const proofs: Proof[] = report.verified.flatMap((p, index) =>
 	p.library === "rind"
-		? [{ ...p, index, proof: p.link.endsWith(".lean") ? p.link.slice(p.link.lastIndexOf("/") + 1) : p.proof }]
+		? [{ ...p, index, proof: p.link.match(/([^/]+\.(?:lean|md))(?:#.*)?$/)?.[1] ?? p.proof }]
 		: [],
 );
 const byIndex = new Map(proofs.map((p) => [p.index, p]));

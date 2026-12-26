@@ -175,7 +175,7 @@ theorem mlkemEncapsRind (h : RunsSha3) : hypotheses_of% encaps_rind_fips := by
     apply h_eq
     rw [MlKemCbd.toVec_toList]
     exact hash
-  exact ⟨trivial, h, ps, X, base ps, hP, ek, ekVec, hh, d, hd, bytes32, trivial⟩
+  exact ⟨trivial, h, ps, X, base ps, hP, ek.h_ek, ekVec, hh, d, hd, bytes32, trivial⟩
 
 theorem mlkemDecapsParsed (h : RunsSha3) : hypotheses_of% decaps_parsed_fips := by
   obtain ⟨d, hd⟩ := decodedZero h

@@ -113,6 +113,10 @@ class Selection(unittest.TestCase):
             "rind/src/lib.rs", "rind/src/low/x86_64/cpu.rs", "rind/src/high/hash.rs", "admin/structure",
         ], ["rind-tests/tests/api.rs", "docs/architecture.md"])
 
+    def test_hygiene(self):
+        # A citation or a path in the docs may name any file, or be in one.
+        self.check("hygiene", ["UPSTREAM.md", "flake.nix", ".github/workflows/ctgrind.yml", "rind/src/lib.rs", "quest/README.md"], [])
+
     def test_local(self):
         self.check("rs", [
             "rind/src/lib.rs", "thirdparty/vectors/README.md", "clippy.toml", ".rustfmt.toml", "flake.lock",

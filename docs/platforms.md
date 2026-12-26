@@ -25,7 +25,9 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   Apple's do, secret-dependent code runs with data-independent timing, set
   and cleared in each call unless `rind::cpu::Dit::hold()` holds it across a
   batch of calls, as Arm
-  [recommends](https://developer.arm.com/documentation/ka005181/1-0/). It
+  [recommends](https://developer.arm.com/documentation/ka005181/1-0/). On
+  Apple's cores, under Linux too, an `sb` speculation barrier follows setting
+  it, as Apple asks, or `dsb nsh; isb sy` on Apple's platforms without `sb`. It
   runs without DIT wherever the OS doesn't report it: Rust's detection finds
   it only on Linux, Android, and Apple's platforms, not on Windows or the
   BSDs, and a hypervisor may hide it, as that of GitHub's Neoverse N2
@@ -128,9 +130,10 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   `s390x`, on `riscv64gc` (scalar only: rind uses neither the vector nor the
   scalar crypto extensions), on `arm-linux-androideabi`, which Rust builds for
   ARMv5TE, and on `x86_64`, where `--cfg rind_portable` forces it. ctgrind
-  checks the release builds for `i686`, `s390x`, `riscv64gc`, and hard-float
-  ARMv6, and `admin/ct-qemu` traces the release build for `loongarch64`, which
-  valgrind has no port for, under qemu ([TESTING.md](../TESTING.md#tiers)).
+  checks the release builds for `x86_64` and hard-float ARMv6, and
+  `admin/ct-qemu` compares two secrets' traces of the release build for
+  `i686`; nothing checks `s390x`, `riscv64gc`, or `loongarch64` builds for
+  secret-dependent branches ([TESTING.md](../TESTING.md#tiers)).
   32-bit and 64-bit PowerPC are built and scanned for variable-time
   instructions (`admin/ct-vartime`), but no job runs rind's tests or ctgrind
   there.
@@ -351,10 +354,9 @@ runs it, also branch in X25519's ladder, on each scalar bit's test against
 `Option`'s niche, which `opt-level = 3` folds away. Your workspace must set
 that itself: see [Debug builds](#debug-builds).
 rind's own portable code compiles without a secret branch on `riscv64gc` and
-`s390x`, as ctgrind checked under qemu in release and debug builds, and
-`ctgrind.yml`'s `portable-targets` job checks it weekly on both in release
-builds. ctgrind found none in rind's own code on 32-bit `powerpc` either, but
-rind no longer runs it there, so a newer rind or compiler may add one. That
+`s390x`, as ctgrind checked under qemu in release and debug builds. ctgrind found
+none in rind's own code on 32-bit `powerpc` either, but rind no longer runs it
+on any of the three, so a newer rind or compiler may add one. That
 check held only from Rust 1.95 on PowerPC, whose inline assembly
 rind's value barrier needs: before it, the barrier is `core::hint::black_box`,
 which LLVM honors only as a hint.

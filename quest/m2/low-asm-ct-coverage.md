@@ -28,4 +28,3 @@ Implementation scope:
 ## Related
 
 - [Replace TESTING.md mirror and admin/testing with a focused VG trace check](/quest/m0/ci-diet/drop-testing-mirror.md) - extracts `admin/check-vg-traces` that this generalizes
-- [Slim root agent prose and fix verified stale doc claims](/quest/m0/prose-diet/core-prose-and-stale-fixes.md) - clarifies `AGENTS.md`'s CT-coverage prose

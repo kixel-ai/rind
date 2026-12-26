@@ -60,8 +60,8 @@ elif [[ "$base" == --all ]]; then
     all=1
 else
     # Resolved once, since the deletions below need it too.
-    merge_base=$(sh/changed.sh --merge-base "$base")
-    sh/changed.sh "$merge_base" >"$changed"
+    merge_base=$(quest changed --merge-base "$base")
+    quest changed "$merge_base" >"$changed"
 fi
 
 # The modules of `just check` and `just fix`: each registers once, in the order
@@ -122,6 +122,7 @@ module license \
 module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
+module hygiene tools='python3 git' check
 module ct-sde tools='python3' check
 # Check the drop-glue manifest against zeroing.rs and run the ELF reader's self-test.
 module drops tools='python3' check
@@ -224,7 +225,7 @@ stop() {
 }
 
 # Writes the files matching a pathspec to $listed, NUL-separated: untracked
-# ones too, as sh/changed.sh counts them, so a new file is linted before it is
+# ones too, as `quest changed` counts them, so a new file is linted before it is
 # staged.
 files() {
     run git ls-files -z --cached --others --exclude-standard -- "$@" >"$listed"
@@ -662,7 +663,10 @@ step() {
         check:structure-source) run admin/structure source ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
-        check:versions) run sh/adapter-versions.sh ;;
+        check:versions)
+            run bash sh/test-adapter-versions.sh
+            run sh/adapter-versions.sh
+            ;;
         check:semver)
             run bash sh/test-semver.sh
             # Reuse sh/ci.sh's diff base, Quest's QUEST_BASE, so a second PR
@@ -691,6 +695,11 @@ step() {
             run python3 admin/audit-test
             ;;
         fix:audit) run python3 admin/audit fix ;;
+        check:hygiene)
+            run python3 admin/audit hygiene
+            # A run over every task has no base.
+            if [[ -n "$merge_base" ]]; then run python3 admin/check-upstream-license attribution "$merge_base"; fi
+            ;;
         check:ledger)
             run python3 admin/lean-modules
             run python3 admin/vg-bridges --imports
@@ -774,6 +783,7 @@ step() {
             run bash sh/test-mbx-toolchain.sh
             run python3 sh/test_nightly.py
             run python3 sh/test_prove_nightly.py
+            run python3 sh/test_dispatch_guard.py
             ;;
         check:nix)
             files '*.nix'

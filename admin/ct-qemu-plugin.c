@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 //
-// The qemu plugin `admin/ct-qemu` traces with, in qemu-arm, qemu-aarch64,
-// or qemu-loongarch64. Between the marks `rind/src/low/ct_qemu.rs`
-// executes, it writes to `out` the address of every instruction and memory access each thread
-// makes, as 12-byte records of a kind (`I`, `R`, or `W`), a size in bytes,
-// two zero bytes, and a little-endian 64-bit address. Values are left out,
-// so two runs with different secrets trace the same unless an address
-// depends on one.
+// The qemu plugin `admin/ct-qemu` traces with, in qemu-arm, qemu-aarch64, or
+// qemu-i386. Between the marks `rind/src/low/ct_qemu.rs` executes, it writes
+// to `out` the address of every instruction and memory access each thread
+// makes, as 12-byte records of a kind (`I`, `R`, or `W`), a size in bytes, two
+// zero bytes, and a little-endian 64-bit address. Values are left out, so two
+// runs with different secrets trace the same unless an address depends on one.
 
 #include <qemu-plugin.h>
 #include <stdio.h>
@@ -14,17 +13,22 @@
 
 QEMU_PLUGIN_EXPORT int qemu_plugin_version = QEMU_PLUGIN_VERSION;
 
-// `hint #82` and `hint #83`, which execute as no-ops, in ARM mode and in A64.
-#define ARM_MARK_START 0xe320f052u
-#define ARM_MARK_STOP 0xe320f053u
-#define A64_MARK_START 0xd5032a5fu
-#define A64_MARK_STOP 0xd5032a7fu
-// `andi $zero, $zero, 82` and `andi $zero, $zero, 83`, which discard their
-// result, so execute as no-ops, on LoongArch.
-#define LA64_MARK_START 0x03414800u
-#define LA64_MARK_STOP 0x03414c00u
+// Each target's marks, as the bytes one whole 4-byte instruction has in guest
+// memory. Each executes as a no-op, and no compiler or assembler emits it.
+struct marks {
+    const char *target;
+    unsigned char start[4], stop[4];
+};
 
-static uint32_t mark_start, mark_stop;
+static const struct marks MARKS[] = {
+    // `hint #82` and `hint #83`, in ARM mode and in A64.
+    {"arm", {0x52, 0xf0, 0x20, 0xe3}, {0x53, 0xf0, 0x20, 0xe3}},
+    {"aarch64", {0x5f, 0x2a, 0x03, 0xd5}, {0x7f, 0x2a, 0x03, 0xd5}},
+    // `nop dword ptr [eax + 82]` and `83`, which access no memory.
+    {"i386", {0x0f, 0x1f, 0x40, 0x52}, {0x0f, 0x1f, 0x40, 0x53}},
+};
+
+static const struct marks *marks;
 static FILE *out;
 // Whether each thread is between the marks.
 static qemu_plugin_u64 tracing;
@@ -60,17 +64,18 @@ static void mem_access(unsigned int vcpu, qemu_plugin_meminfo_t info, uint64_t v
 static void tb_trans(struct qemu_plugin_tb *tb, void *udata) {
     for (size_t i = 0; i < qemu_plugin_tb_n_insns(tb); i++) {
         struct qemu_plugin_insn *insn = qemu_plugin_tb_get_insn(tb, i);
-        uint32_t word = 0;
-        if (qemu_plugin_insn_size(insn) == 4) {
-            qemu_plugin_insn_data(insn, &word, sizeof word);
-        }
-        if (word == mark_start || word == mark_stop) {
+        size_t size = qemu_plugin_insn_size(insn);
+        // The longest instruction of any target, x86's, has 15 bytes.
+        unsigned char bytes[16] = {0};
+        qemu_plugin_insn_data(insn, bytes, sizeof bytes);
+        bool start = size == sizeof marks->start && memcmp(bytes, marks->start, size) == 0;
+        bool stop = size == sizeof marks->stop && memcmp(bytes, marks->stop, size) == 0;
+        if (start || stop) {
             qemu_plugin_register_vcpu_insn_exec_inline_per_vcpu(
-                insn, QEMU_PLUGIN_INLINE_STORE_U64, tracing, word == mark_start);
+                insn, QEMU_PLUGIN_INLINE_STORE_U64, tracing, start);
             continue;
         }
-        uint64_t packed = (uint64_t)qemu_plugin_insn_size(insn) << ADDR_BITS |
-                          qemu_plugin_insn_vaddr(insn);
+        uint64_t packed = (uint64_t)size << ADDR_BITS | qemu_plugin_insn_vaddr(insn);
         qemu_plugin_register_vcpu_insn_exec_cond_cb(insn, insn_exec, QEMU_PLUGIN_CB_NO_REGS,
                                                     QEMU_PLUGIN_COND_NE, tracing, 0,
                                                     (void *)(uintptr_t)packed);
@@ -91,16 +96,12 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
             path = argv[i] + 4;
         }
     }
-    if (strcmp(info->target_name, "arm") == 0) {
-        mark_start = ARM_MARK_START;
-        mark_stop = ARM_MARK_STOP;
-    } else if (strcmp(info->target_name, "aarch64") == 0) {
-        mark_start = A64_MARK_START;
-        mark_stop = A64_MARK_STOP;
-    } else if (strcmp(info->target_name, "loongarch64") == 0) {
-        mark_start = LA64_MARK_START;
-        mark_stop = LA64_MARK_STOP;
-    } else {
+    for (size_t i = 0; i < sizeof MARKS / sizeof *MARKS; i++) {
+        if (strcmp(info->target_name, MARKS[i].target) == 0) {
+            marks = &MARKS[i];
+        }
+    }
+    if (marks == NULL) {
         fprintf(stderr, "ct-qemu-plugin: no marks for %s\n", info->target_name);
         return -1;
     }

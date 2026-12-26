@@ -139,6 +139,7 @@ paths = [
   ".github/workflows/ctgrind.yml",
   "TESTING.md",
   "admin/ct-binsec",
+  "admin/ct-sde",
   "admin/import-vg",
   "admin/testing",
   "benchmarks/lean-proofs.json",
@@ -172,10 +173,10 @@ paths = [
 ]
 run = "sh/dispatch.sh task gh"
 
-# An adapter's manifest holds both its version and its upstream requirement.
+# A manifest holds a crate's version, and an adapter's its upstream requirement.
 [tests.versions]
 tier = "pr"
-paths = ["**/Cargo.toml", "sh/adapter-versions.sh"]
+paths = ["**/Cargo.toml", ".release-plz.toml", "sh/adapter-versions.sh", "sh/test-adapter-versions.sh"]
 run = "sh/dispatch.sh task versions"
 
 # ALGORITHMS.md's sources share the overview's pins and the license manifest,
@@ -211,6 +212,15 @@ inputs = [
   "thirdparty/s2n-bignum/RIND.md",
 ]
 run = "sh/dispatch.sh task audit"
+
+# The names prose gives: UPSTREAM.md's citations, the docs' paths, and the
+# README's projects, which read every file, and the attributions a diff
+# removes, which reads the Git base. All of it takes two seconds.
+[tests.hygiene]
+tier = "pr"
+cache = false
+paths = ["**"]
+run = "sh/dispatch.sh task hygiene"
 
 # Synthetic traces need neither Intel SDE nor an x86 host.
 [tests.ct-sde]
@@ -611,6 +621,7 @@ paths = [
   "rind/src/low/generic/poly1305_32*.rs",
   "rind/src/low/generic/blockwise.rs",
   "rind/src/low/generic/hide.rs",
+  "rind/src/low/ct.rs",
   "rind/src/low/generic/mul16.rs",
   "rind/src/low/portable/poly1305.rs",
   "rind/src/low/vartime_planted.rs",

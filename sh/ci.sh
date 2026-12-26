@@ -31,7 +31,7 @@ if [[ "$base" == --all ]]; then
 else
     # Resolved once, so a second PR lookup cannot pick another base for
     # semver's check than for the selection.
-    merge_base=$(sh/changed.sh --merge-base "$base")
+    merge_base=$(quest changed --merge-base "$base")
     args+=(--base "$merge_base")
 fi
 fresh=

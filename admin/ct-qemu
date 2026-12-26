@@ -7,11 +7,11 @@
 # crypto extension, by default, which valgrind hides; with `--target
 # aarch64-unknown-linux-gnu` the code aarch64 runs only with SHA3, such as
 # the eight-way AES-GCM kernels; and with `--target
-# loongarch64-unknown-linux-gnu` the portable backend, on an architecture
-# valgrind has no port for. Each rind test named `ct_qemu...` derives its
-# secrets from a seed and marks the calls it checks. This runs each one
-# whose name contains `filter` twice under qemu-user's `max` CPU, which has
-# those features, with different seeds, and fails unless
+# i686-unknown-linux-gnu` the portable backend on 32-bit x86. Each rind test
+# named `ct_qemu...` derives its secrets from a seed and marks the calls it
+# checks. This runs each one whose name contains `filter` twice under
+# qemu-user's `max` CPU, which has those features, with different seeds, and
+# fails unless
 # `admin/ct-qemu-plugin.c` traces the same instruction and memory addresses
 # in the same order between the marks. The traces stream through pipes and
 # are compared as they arrive, so no run stores one. It cannot see
@@ -23,9 +23,8 @@
 #
 # Run it as `sh/subshell.sh ct-qemu -- admin/ct-qemu`, whose shell builds the
 # plugin; the aarch64 check runs on an aarch64 host, in the `ct-qemu-aarch64`
-# shell, and the loongarch64 one in the `ct-qemu-loongarch64` shell. qemu
-# runs with address randomization off, so ASLR moves nothing the trace
-# records.
+# shell, and the i686 one in the `ct-qemu-i686` shell. qemu runs with address
+# randomization off, so ASLR moves nothing the trace records.
 
 import collections, json, os, platform, struct, subprocess, sys, tempfile
 
@@ -35,8 +34,10 @@ SEEDS = ["0123456789abcdef", "fedcba9876543210"]
 QEMU = {
     "armv7-unknown-linux-gnueabihf": "qemu-arm",
     "aarch64-unknown-linux-gnu": "qemu-aarch64",
-    "loongarch64-unknown-linux-gnu": "qemu-loongarch64",
+    "i686-unknown-linux-gnu": "qemu-i386",
 }
+# The guests with a 32-bit address space.
+GUEST32 = ("armv7-unknown-linux-gnueabihf", "i686-unknown-linux-gnu")
 # The plugin's records: a kind, a size, padding, and a 64-bit address.
 RECORD = struct.Struct("<cBxxQ")
 # Records compared at a time.
@@ -50,7 +51,7 @@ def qemu(target):
     # threads' malloc arenas, whose order varies from run to run and moves
     # the guest's. Reserving the guest's space first keeps them apart, as
     # qemu does unasked for a 32-bit guest.
-    if not target.startswith("armv7"):
+    if target not in GUEST32:
         cmd += ["-R", "0x10000000000"]
     return cmd
 
