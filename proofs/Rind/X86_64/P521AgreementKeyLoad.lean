@@ -134,8 +134,9 @@ end P521
 as `decodeSec1Pkcs8` states, to a key on P-521 whose private key, read
 big-endian, is in [1, n), with no public key or its own, and otherwise that
 key. -/
-theorem p521_from_pkcs8 (h : Runs) (der : Slice U8) :
-    high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P521 der ⦃ key =>
+theorem p521_from_pkcs8 /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (der : Slice U8) :
+    high.agreement.PrivateKey.from_pkcs8 /- armv7: x25519 -/ high.agreement.ECDH_P521 der ⦃ key =>
       ecLoadDer n521 p521PublicKey x962Compress521 (fun key d => p521Key d key)
         (rind.der.decodeSec1Pkcs8 rind.der.secp521r1Oid) der.val key ⦄ := by
   unfold high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P521 high.agreement.Algorithm.load
@@ -154,8 +155,9 @@ theorem p521_from_pkcs8 (h : Runs) (der : Slice U8) :
 
 /-- A P-521 agreement key loaded from SEC 1: as `p521_from_pkcs8`, decoded as
 `decodeSec1` states. -/
-theorem p521_from_sec1 (h : Runs) (der : Slice U8) :
-    high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P521 der ⦃ key =>
+theorem p521_from_sec1 /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (der : Slice U8) :
+    high.agreement.PrivateKey.from_sec1 /- armv7: x25519 -/ high.agreement.ECDH_P521 der ⦃ key =>
       ecLoadDer n521 p521PublicKey x962Compress521 (fun key d => p521Key d key)
         (rind.der.decodeSec1 rind.der.secp521r1Oid) der.val key ⦄ := by
   unfold high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P521 high.agreement.Algorithm.load

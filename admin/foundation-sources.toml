@@ -303,6 +303,10 @@
 "Rind.*.Dispatch:rind.*.high.agreement.PrivateKey.generate" = "rind/src/high/agreement.rs::PrivateKey::generate"
 "Rind.*.Dispatch:rind.*.high.agreement.PrivateKey.public_key" = "rind/src/high/agreement.rs::PrivateKey::public_key"
 "Rind.*.Dispatch:rind.*.high.agreement.X25519" = "rind/src/high/agreement.rs::X25519"
+"Rind.*.Dispatch:rind.*.high.agreement.X25519Agree" = [
+  "own: any impl of `Agree` for X25519, which the Rust fixes to its one",
+  "rind/src/high/agreement.rs::Agree",
+]
 "Rind.*.FunsExternal:rind.*.low.aarch64.bignum_add_p256.bignum_add_p256" = "rind/src/low/aarch64/bignum_add_p256.rs::bignum_add_p256"
 "Rind.*.FunsExternal:rind.*.low.aarch64.bignum_add_p384.bignum_add_p384" = "rind/src/low/aarch64/bignum_add_p384.rs::bignum_add_p384"
 "Rind.*.FunsExternal:rind.*.low.aarch64.bignum_add_p521.bignum_add_p521" = "rind/src/low/aarch64/bignum_add_p521.rs::bignum_add_p521"

@@ -6600,11 +6600,14 @@ done
 # NEON's. SHA-512's context is over `Rind/Armv7/Sha512Entry.lean`'s
 # block-function contract, as the portable backend's is. armv7's compares are
 # its own `CtEqual.lean`, over its generated axioms. The agreement model
-# uses Curves for agreement over Curve25519 and Nist.
+# uses Curves for agreement over Curve25519 and Nist, and takes X25519's impl
+# as a parameter, which keeps curve25519-dalek out of what the NIST curves'
+# theorems state.
 for file in Rng DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch Dispatch ChaCha20 ChaChaQuic X25519Bytes X25519 X25519Agreement Blockwise DigestAlgorithm Sha3 Sha3Witnesses \
     Sha512Context Sha512 AeadDispatch AeadVec AesGcmApi GcmKey GcmState GcmSealer ChaChaWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^\( *\)-- armv7: /\1/; s/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s|/- armv7: \([^/]*\) -/|\1|g
+        s/\(high\.agreement\.Keyed\.[a-z]*\) high\.agreement\.X25519Curve\.Insts\.RindHighAgreementAgreePrivateKey /\1 x25519 /
         /^-- BEGIN assembly$/,/^-- END assembly$/d' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
@@ -6735,6 +6738,7 @@ printf 'end rind.armv7.P521\n' >>proofs/Rind/Armv7/P521Msm.lean
 # affine input when the Jacobian accumulator is infinity.
 for file in NistBytes P521 P521Keygen P521KeyLoad P521Table P521Agreement P521AgreementKeyLoad; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
+        s|/- armv7: \([^/]*\) -/|\1|g
         s/Rind\.Armv7\.P521Select$/Rind.Armv7.Nist.Mux/
         /^theorem lookup_comb_spec /s/(h : Runs)/(_h : Runs)/
         s/p521_aff_select h /nist.P521.select_row /

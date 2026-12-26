@@ -151,9 +151,10 @@ open P384
 /-- P-384 key generation: `p384Keygen`. `drawKey_first` is what the loop does
 for any source: a key of the first of up to 64 draws in [1, n), unless a draw
 fails before one is. -/
-theorem p384_generate (h : Runs) (hvg : RunsP384) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
+theorem p384_generate /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP384) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 48#usize 0#u8).to_slice = ok (r, out)) :
-    high.agreement.PrivateKey.generate high.agreement.ECDH_P384 ⦃ key => p384Keygen r out key ⦄ := by
+    high.agreement.PrivateKey.generate /- armv7: x25519 -/ high.agreement.ECDH_P384 ⦃ key => p384Keygen r out key ⦄ := by
   have hl : out.length = 48 := by simpa [Slice.length] using getrandom.fill_length hfill
   have hout : ((Array.repeat 48#usize 0#u8).from_slice out).val = out.val := by
     simp only [Slice.length] at hl
@@ -189,8 +190,9 @@ theorem p384_generate (h : Runs) (hvg : RunsP384) (r : core.result.Result Unit g
 /-- A P-384 key loaded from its scalar is refused unless it is 48 bytes and,
 read big-endian, in [1, n), and otherwise is that scalar, as
 `p384_generate`'s is a draw's. -/
-theorem p384_from_scalar (h : Runs) (hvg : RunsP384) (b : Slice U8) :
-    high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P384 b ⦃ key =>
+theorem p384_from_scalar /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP384) (b : Slice U8) :
+    high.agreement.PrivateKey.from_scalar /- armv7: x25519 -/ high.agreement.ECDH_P384 b ⦃ key =>
       if b.length = 48 then
         if 0 < beNat b.val ∧ beNat b.val < n384 then
           ∃ key', key = .Ok key' ∧ p384Key (beNat b.val) key'
@@ -255,10 +257,11 @@ end P384
 
 open P384 in
 /-- P-384 ECDH with a key whose scalar is `k`'s: `p384Agreement`. -/
-theorem p384_agree (h : Runs) (key : high.agreement.PrivateKey)
+theorem p384_agree /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
     (peer : Slice U8) :
-    high.agreement.PrivateKey.agree key peer ⦃ r =>
+    high.agreement.PrivateKey.agree /- armv7: x25519 -/ key peer ⦃ r =>
       p384Agreement (wordsNat k.key.scalar.val) peer.val r ⦄ := by
   unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
   rw [hk]
