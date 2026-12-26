@@ -5,7 +5,8 @@ edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.me"
 license = "Apache-2.0 OR ISC OR MIT-0"
-description = "aws-lc-rs 1.x's API backed by rind"
+description = "aws-lc-rs 1.x's API, name for name, backed by rind, fast cryptography with proofs in Lean"
+keywords = ["aws-lc-rs", "crypto", "drop-in", "tls", "verified"]
 categories = ["cryptography"]
 rust-version.workspace = true
 readme = "README.md"
@@ -15,6 +16,7 @@ exclude = ["tests/aws-lc-rs"]
 # Every feature, so docs.rs shows the items each gates, labeled with it.
 [package.metadata.docs.rs]
 all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 # The aws-lc-rs version whose API this crate offers, which its own version
 # tracks (sh/adapter-versions.sh), since it implements aws-lc-rs rather than

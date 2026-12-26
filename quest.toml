@@ -191,7 +191,7 @@ run = "sh/dispatch.sh task versions"
 # quests it links name gaps that finishing them closes.
 [tests.audit]
 tier = "pr"
-paths = ["ALGORITHMS.md", "docs/audit/overview.md", "Cargo.lock", "rind/Cargo.toml", "**/*.rs", "quest/"]
+paths = ["ALGORITHMS.md", "docs/audit/overview.md", "Cargo.lock", "rind*/Cargo.toml", "rind*/README.md", "README.md", "**/*.rs", "quest/"]
 inputs = [
   ".gitignore",
   "**/.gitignore",
@@ -561,7 +561,7 @@ paths = [
   "Cargo.lock",
   ".config/nextest.toml",
 ]
-inputs = ["flake.nix", "flake.lock", "sh/doctest.sh", "sh/doctest-env.sh"]
+inputs = ["flake.nix", "flake.lock", "sh/doctest.sh", "sh/doctest-env.sh", "sh/rustdoc-docsrs.sh"]
 cache = true
 run = "sh/dispatch.sh task rs-extended"
 
@@ -657,7 +657,7 @@ paths = [
   "flake.nix",
   "flake.lock",
 ]
-inputs = ["rind/src/", "rind/README.md", "rind-aws-lc-rs/README.md", "rind/build.rs", "thirdparty/", "clippy.toml"]
+inputs = ["rind/src/", "rind/README.md", "rind-*/README.md", "rind/build.rs", "thirdparty/", "clippy.toml"]
 cache = true
 run = "sh/dispatch.sh task wasm"
 
@@ -675,7 +675,7 @@ paths = [
   "flake.nix",
   "flake.lock",
 ]
-inputs = ["rind/src/", "rind/README.md", "rind-aws-lc-rs/README.md", "rind/build.rs", "thirdparty/", "clippy.toml"]
+inputs = ["rind/src/", "rind/README.md", "rind-*/README.md", "rind/build.rs", "thirdparty/", "clippy.toml"]
 cache = true
 run = "sh/dispatch.sh task nostd"
 
@@ -683,7 +683,7 @@ run = "sh/dispatch.sh task nostd"
 # adapter's own where its upstream needs a newer Rust.
 [tests.msrv]
 tier = "nightly"
-paths = ["rind*/**/src/", "rind*/**/build.rs", "rind*/Cargo.toml", "rind*/**/Cargo.toml", "rind/README.md", "rind-aws-lc-rs/README.md", "admin/loom/", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
+paths = ["rind*/**/src/", "rind*/**/build.rs", "rind*/Cargo.toml", "rind*/**/Cargo.toml", "rind/README.md", "rind-*/README.md", "admin/loom/", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
 cache = true
 run = "sh/dispatch.sh task msrv"
 

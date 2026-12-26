@@ -129,6 +129,9 @@ rind-rustls = "0.23"
 rind_rustls::default_provider().install_default().unwrap();
 ```
 
+A second install in one process fails, so tests should ignore its error, and a
+library should pass the provider to `builder_with_provider` instead.
+
 ### rcgen
 
 Use `rind_rcgen::KeyPair` to generate keys. Set certificate serial numbers explicitly.
@@ -200,6 +203,9 @@ thread.
 ```rust
 let _dit = rind::cpu::Dit::hold();
 ```
+
+The guard is not `Send`, so in a multi-threaded async runtime hold it between
+`.await`s, never across one.
 
 ### Debug builds
 
