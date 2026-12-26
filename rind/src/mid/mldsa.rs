@@ -1397,6 +1397,7 @@ const MASK_BYTES: usize = 5 * SHAKE_256_R_BYTES;
 /// attempt's, or two attempts' for ML-DSA-44 where eight sponges run together.
 /// Signing makes over four attempts on average, so the second is seldom wasted.
 fn mask_lanes<P: Params>() -> usize {
+    const { assert!(P::L <= MAX_L) };
     if P::L == 4 && Shake256x8::eight_together() {
         8
     } else {

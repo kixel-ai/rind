@@ -353,10 +353,12 @@ theorem body_true {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (expan
 def LanesOf (L lanes : ℕ) : Prop := lanes = L ∨ lanes = 8 ∧ L = 4
 
 theorem mask_lanes_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (L : Usize)
-    (hL : P.L = ok L) : mid.mldsa.mask_lanes P ⦃ l => LanesOf L.val l.val ⦄ := by
+    (hL : P.L = ok L) (hLv : L.val ≤ 7) : mid.mldsa.mask_lanes P ⦃ l => LanesOf L.val l.val ⦄ := by
   obtain ⟨b, hb⟩ := shake8x_eight_together_spec h 136#usize
   unfold mid.mldsa.mask_lanes
-  simp only [hL, bind_ok, hb]
+  simp only [hL, bind_ok]
+  step with massert_spec (L ≤ mid.mldsa.MAX_L) (by simp [mid.mldsa.MAX_L]; omega)
+  simp only [hb, bind_ok]
   split
   · rename_i h4
     cases b with
@@ -705,7 +707,7 @@ theorem sign_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = 
     rw [hb5, hs5, List.drop_zero, Nat.zero_add, hl64, List.nil_append, hsv, Std.Array.val_to_slice,
       Std.Array.val_to_slice, H]
     rfl
-  step with mask_lanes_spec h P L hL as ⟨lanes, hlanes⟩
+  step with mask_lanes_spec h P L hL (by omega) as ⟨lanes, hlanes⟩
   cases o with
   | some σ =>
     obtain ⟨ct, zs, hh, hloop, hσ⟩ := hlo
@@ -1231,7 +1233,7 @@ theorem sign_internal_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter
     rw [hb5, hs5, List.drop_zero, Nat.zero_add, hl64, List.nil_append, hsv, Std.Array.val_to_slice,
       Std.Array.val_to_slice, H]
     rfl
-  step with mask_lanes_spec h P L hL as ⟨lanes, hlanes⟩
+  step with mask_lanes_spec h P L hL (by omega) as ⟨lanes, hlanes⟩
   refine WP.dspec_bind (sign_loop_returns h P L hL hLv lanes hlanes expanded mu _ (2 * L.val + 2 * K.val)
     (CT.val + L.val * ZP.val + OM.val + K.val) p b hpl Ahat _ _ _ (hatt _) scratch sig 0 (Nat.zero_le _) 0#usize
     (by simp) _ (masksReady_zero _ _ _ _) hsc hsig) fun r hr => ?_
