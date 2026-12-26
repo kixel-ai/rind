@@ -1,6 +1,7 @@
 import Rind.X86_64.Kraken.Emit
 import Rind.X86_64.Kraken.Leakage
 import Rind.X86_64.Kraken.Routines
+import Rind.X86_64.Kraken.Sample
 import RindIsa.Proven
 import Cosim.ProgsX86_64Roots
 import Cosim.RindX86_64
@@ -21,10 +22,9 @@ open Cosim.X86_64 (regs xregs vregs)
 open Rind.X86_64.Ground
 
 open Rind.X86_64 in
-/-- Lock the physical layouts to the inline assembly bytes that admin/prove
-checks in the object. The shared header's JE skips 26 bytes and the final
+/-- Lock the layout of a loop that shares its zero test. The shared header's JE skips 26 bytes and the final
 short JMP returns 32 bytes to the start. -/
-example : (layout Compare.bytes 0).map Prod.fst = some [
+example : (layout Ground.Sample.bytes 0).map Prod.fst = some [
     0x48, 0x83, 0xfa, 0x00, 0x74, 0x1a, 0x0f, 0xb6, 0x0f, 0x44, 0x0f, 0xb6, 0x06, 0x44, 0x31, 0xc1,
     0x09, 0xc8, 0x48, 0x83, 0xc7, 0x01, 0x48, 0x83, 0xc6, 0x01, 0x48, 0x83, 0xea, 0x01, 0xeb, 0xe0] := by
   decide +kernel

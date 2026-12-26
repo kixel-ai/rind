@@ -69,36 +69,6 @@ public def rind.vg.x86_64.vg_mlkem768_encaps_avx512 :
 #guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_mlkem768_encaps_avx512
 
-example : rind.vg.x86_64.vg_mlkem768_encaps_h.artifact.name = "vg_mlkem768_encaps_h" := rfl
-
-public def rind.vg.x86_64.vg_mlkem768_encaps_h :
-    rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_mlkem768_encaps_h" :=
-  rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_encaps_h.artifact.verified.verified rfl
-
-/-- info: 'rind.vg.x86_64.vg_mlkem768_encaps_h' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms rind.vg.x86_64.vg_mlkem768_encaps_h
-
-example : rind.vg.x86_64.vg_mlkem768_encaps_h_avx.artifact.name = "vg_mlkem768_encaps_h_avx" := rfl
-
-public def rind.vg.x86_64.vg_mlkem768_encaps_h_avx :
-    rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_mlkem768_encaps_h_avx" :=
-  rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_encaps_h_avx.artifact.verified.verified rfl
-
-/-- info: 'rind.vg.x86_64.vg_mlkem768_encaps_h_avx' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms rind.vg.x86_64.vg_mlkem768_encaps_h_avx
-
-example : rind.vg.x86_64.vg_mlkem768_encaps_h_avx2.artifact.name = "vg_mlkem768_encaps_h_avx2" := rfl
-
-public def rind.vg.x86_64.vg_mlkem768_encaps_h_avx2 :
-    rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_mlkem768_encaps_h_avx2" :=
-  rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_encaps_h_avx2.artifact.verified.verified rfl
-
-/-- info: 'rind.vg.x86_64.vg_mlkem768_encaps_h_avx2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms rind.vg.x86_64.vg_mlkem768_encaps_h_avx2
-
 example : rind.vg.x86_64.vg_mlkem768_encaps_h_avx512.artifact.name = "vg_mlkem768_encaps_h_avx512" := rfl
 
 public def rind.vg.x86_64.vg_mlkem768_encaps_h_avx512 :

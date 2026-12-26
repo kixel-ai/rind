@@ -132,7 +132,8 @@ the routines' blocks and copies the partial ones, as EverCrypt's proven Low\* wr
 from its AEAD API down to Vale's routines. [`proofs/Rind/HaclHmacHkdf.lean`](proofs/Rind/HaclHmacHkdf.lean)
 transliterates its agile HMAC and HKDF specs and proves rind's HMAC, HKDF-Extract and
 HKDF-Expand specs equal to them over any hash. [`proofs/Rind/HaclHpke.lean`](proofs/Rind/HaclHpke.lean)
-transliterates its agile HPKE key schedule (`Spec.Agile.HPKE.fst` and `.fsti`) and proves its base-mode key schedule, nonces and exporter against Rind's HPKE specification.
+transliterates its agile HPKE (`Spec.Agile.HPKE.fst` and `.fsti`) and proves its base-mode key schedule, nonces and exporter, and its DHKEM on P-256 and X25519, against Rind's HPKE specification.
+[`proofs/Rind/HaclCurve25519.lean`](proofs/Rind/HaclCurve25519.lean) transliterates its X25519 (`Spec.Curve25519.fst`) and proves it equal to HOL Light's, which rind's X25519 theorems state.
 '''
 
 [[upstream]]

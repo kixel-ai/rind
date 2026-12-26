@@ -98,9 +98,9 @@ the eight-way AES-192-GCM kernels, for calls that agree on the pointers and the
 bit count.
 [PointSelectSail.lean](../Rind/Aarch64/PointSelectSail.lean) lifts P-521's comb
 row select, for calls that agree on the pointers, whatever the secret index.
-[CompareSail.lean](../Rind/Aarch64/CompareSail.lean) lifts the two inline
-comparisons behind `ct_equal` to the word after each block, whatever bytes they
-compare, and [ChaCha20Poly1305Sail.lean](../Rind/Aarch64/ChaCha20Poly1305Sail.lean)
+[CompareSail.lean](../Rind/Aarch64/CompareSail.lean) lifts the inline
+16-byte comparison behind `ct_equal` to the word after its block, whatever bytes
+it compares, and [ChaCha20Poly1305Sail.lean](../Rind/Aarch64/ChaCha20Poly1305Sail.lean)
 the NEON ChaCha20-Poly1305 seal and open, whatever the key, nonce and data.
 [MixSail.lean](../Rind/Aarch64/MixSail.lean) lifts the inline P-256 and P-384
 mixed additions, for calls that agree on the pointers and SP, whatever the
@@ -344,8 +344,7 @@ only an inline block. The `aapcs64_call` rules for Argon2's compressors, the
 AES instructions' blocks, key schedules, CTR and CBC, both GHASHes, the one-pass
 short AES-GCM routines, the eight-way AES-192-GCM kernels, P-521's comb row
 select, the 16-byte comparison, the P-256 and P-384 mixed additions, ML-DSA's
-inner products, SHA-256 and ChaCha20-Poly1305 read these runs, and the generated
-`ct_compare_bytes` axiom comes from them.
+inner products, SHA-256 and ChaCha20-Poly1305 read these runs.
 
 [SailLink.lean](../Rind/Aarch64/SailLink.lean) builds the machines that show those
 contracts are not vacuous: `linked` is an image of the given objects, and

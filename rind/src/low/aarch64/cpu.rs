@@ -66,42 +66,6 @@ pub(in crate::low) unsafe extern "C" fn zero_bytes(ptr: *mut u8, len: usize) {
     }
 }
 
-/// Compares the first `min(a.len(), b.len())` bytes of `a` and `b`, reading
-/// every one of them whatever their values.
-///
-/// Returns zero if they are equal, otherwise non-zero.
-#[inline(never)]
-pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
-    let (len, a, b) = (a.len().min(b.len()), a.as_ptr(), b.as_ptr());
-    let acc: u64;
-    // SAFETY: reads `len` bytes from `a` and `b`, which both hold.
-    // Its registers are fixed, and it is never inlined, so its proof in
-    // `proofs/Rind/Aarch64/CompareAsm.lean` is of one copy.
-    unsafe {
-        core::arch::asm!(
-            "   2: cmp  x2, 0",
-            "      beq  3f",
-            "      ldrb w4, [x0]",
-            "      ldrb w5, [x1]",
-            "      eor  w4, w4, w5",
-            "      orr  w3, w3, w4",
-            "      add  x0, x0, 1",
-            "      add  x1, x1, 1",
-            "      sub  x2, x2, 1",
-            "      b    2b",
-            "   3:  ",
-            inout("x0") a => _,
-            inout("x1") b => _,
-            inout("x2") len => _,
-            inout("x3") 0u64 => acc,
-            out("x4") _,
-            out("x5") _,
-            options(nostack, readonly),
-        );
-    }
-    acc as u8
-}
-
 /// Compares two 16-byte blocks, such as AEAD tags, in constant time.
 ///
 /// Returns zero if `a == b`, otherwise non-zero. The words are combined in
@@ -420,8 +384,6 @@ mod tests {
             // SAFETY: the CPU has SB.
             unsafe { call!(unsafe dit::speculation_barrier) };
         }
-        let (a, b) = ([1u8; 37], [2u8; 37]);
-        assert_ne!(call!(ct_compare_bytes, &a, &b), 0);
         assert_ne!(call!(ct_compare_16, &[1; 16], &[2; 16]), 0);
     }
 
