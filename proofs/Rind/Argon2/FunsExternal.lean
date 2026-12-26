@@ -2,7 +2,7 @@ module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Core
 public import Rind.Argon2.Wipe
-public import Rind.HypothesisWitness
+public meta import Rind.HypothesisWitness
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
