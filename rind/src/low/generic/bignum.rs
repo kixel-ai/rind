@@ -286,11 +286,11 @@ pub(super) fn nonzero(x: u64) -> u64 {
 /// `x + y + carry`, where `carry` is 0 or 1, and its carry out, 0 or 1.
 ///
 /// On a 64-bit target a word is one register, and the carry comes from
-/// `overflowing_add`'s flags, which LLVM keeps branch-free inside the chain
-/// (ctgrind checked riscv64 and s390x in 2026); each chain hides the carry
-/// it returns, since LLVM can turn a flag it sees reach a select into a
-/// branch where the CPU has no conditional move, as on powerpc64. Taking it
-/// from top bits there too would cost a word five more instructions.
+/// `overflowing_add`'s flags, which LLVM keeps branch-free inside the chain.
+/// Each chain hides the carry it returns, since LLVM can turn a flag that
+/// reaches a select into a branch where the CPU has no conditional move,
+/// as on powerpc64. Taking it from top bits there too would cost a word
+/// five more instructions.
 #[cfg(target_pointer_width = "64")]
 #[inline(always)]
 fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {

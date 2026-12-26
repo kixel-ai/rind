@@ -9,8 +9,8 @@ set -e
 #
 # Set `RUSTFLAGS=$(<sh/portable.rustflags)` on x86_64 to check the portable
 # backend, as `just portable` tests it.
-# `admin/ct-qemu` checks it as each target that runs only it builds it, but
-# hard-float ARMv6, which `unit --target arm-unknown-linux-gnueabihf` checks
+# `admin/ct-qemu --target i686-unknown-linux-gnu` checks the portable backend
+# on i686. For hard-float ARMv6, run `unit --target arm-unknown-linux-gnueabihf`
 # in `nix develop .#ctgrind-armv6`.
 #
 # `thumbv6m` runs the cases `rind-tests/thumbv6m` shares with the unit
