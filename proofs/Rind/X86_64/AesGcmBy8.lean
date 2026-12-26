@@ -6,6 +6,7 @@ public import Rind.X86_64.Blockwise
 public import Rind.X86_64.GhashDispatch
 public import Rind.X86_64.AesGcm
 public import Rind.GcmSpec
+import all Aeneas.Std.Scalar.SaturatingOps
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
@@ -201,6 +202,14 @@ theorem length_flatMap_arrays_local {T : Type} {N : Usize} (l : List (Std.Array 
   | cons a l ih =>
     rw [List.flatMap_cons, List.length_append, ih, a.property, List.length_cons, Nat.mul_succ]
     omega
+
+theorem usize_saturating_sub_val_local (x y : Usize) :
+    (core.num.Usize.saturating_sub x y).val = x.val - y.val := by
+  have hx := x.hBounds
+  simp only [core.num.Usize.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
+  apply Nat.mod_eq_of_lt
+  simp only [UScalar.val] at hx
+  omega
 
 theorem flatMap_chunk_local {T : Type} {N : Usize} (l : List (Std.Array T N)) :
     ∀ i (hi : i < l.length), ((l.flatMap (·.val)).drop (i * N.val)).take N.val = (l[i]).val := by
@@ -495,7 +504,19 @@ theorem xor_tail_spec (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (
       change 80 < (back7 s11).val.length
       simpa only [hbacklen] using hnot
     rw [if_pos hcond2]
-    step
+    let rest : Usize := core.num.Usize.saturating_sub (back7 s11).len
+      (core.cmp.impls.OrdUsize.min tail.len 80#usize)
+    have rest_post : rest.val = (back7 s11).val.length -
+        (core.cmp.impls.OrdUsize.min tail.len 80#usize).val := by
+      rw [show rest = core.num.Usize.saturating_sub (back7 s11).len
+        (core.cmp.impls.OrdUsize.min tail.len 80#usize) by rfl]
+      rw [usize_saturating_sub_val_local]
+      change (back7 s11).val.length -
+        (core.cmp.impls.OrdUsize.min tail.len 80#usize).val = _
+      rfl
+    have rest_post1 : rest.val ≤ (back7 s11).val.length := by
+      rw [rest_post]
+      omega
     have hrest : rest.val = tail.val.length - 80 := by
       rw [rest_post]
       change (back7 s11).val.length - (core.cmp.impls.OrdUsize.min tail.len 80#usize).val =
@@ -516,7 +537,7 @@ theorem xor_tail_spec (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (
       as ⟨s13, back13, hs13, hs13l, hback13⟩
     step with core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
       { start := core.cmp.impls.OrdUsize.min tail.len 80#usize } (back7 s11)
-      (by simpa using rest_post1)
+      (by exact Nat.le_of_lt hcond)
       as ⟨s14, hs14, hs14l⟩
     step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s13 s14
       (by rw [hs13l, hs14l]; change rest.val = (back7 s11).val.length -
@@ -525,7 +546,7 @@ theorem xor_tail_spec (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (
     step with aesCtr.xor_first5_spec hkey _ _ ha3 _ as ⟨data5, hdata5⟩
     step with core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
       { start := core.cmp.impls.OrdUsize.min tail.len 80#usize } (back7 s11)
-      (by simpa using rest_post1)
+      (by exact Nat.le_of_lt hcond)
       as ⟨s19, back19, hs19, hs19l, hback19⟩
     step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
       { «end» := rest }
