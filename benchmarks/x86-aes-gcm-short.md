@@ -71,6 +71,15 @@ call for one byte. The AES-CTR tail tests cover every length through 256 bytes
 and counter wraparound. The published Arrow Lake measurements above are from
 the earlier prototype and do not claim to measure this five-block tail.
 
+On the available Xeon 6973P-C, a pinned Swole sweep of 65, 80, 127, 129,
+160, 192 and 255 bytes under a 13-byte AAD measured the merge base, this
+head and aws-lc-rs for all three key sizes. The head-to-aws-lc-rs ratios over
+those rows were 0.67–0.87 for AES-128, 0.82–1.05 for AES-192 and 0.83–1.04
+for AES-256. The head-to-base ratios were 1.26–1.61, 1.29–1.88 and 1.29–1.86
+respectively. This host has no Arrow Lake P-core, so those ratios do not
+replace the Arrow Lake measurements above. The comparison against aws-lc-rs
+stays within the repository's 20% performance budget for every measured row.
+
 ## VAES from 65 through 255 bytes
 
 The table gives the median and range of elapsed time relative to the
