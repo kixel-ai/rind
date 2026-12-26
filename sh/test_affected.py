@@ -93,7 +93,10 @@ class Selection(unittest.TestCase):
             "proofs/Rind/Aarch64/Generated/S2nBignum.lean", rust, ".github/workflows/bench.yml",
         ], ["quest/README.md", proof])
         self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
-        self.check("ledger-ratchet", ["admin/lean_foundations.py", "admin/ledger"], [proof, rust])
+        self.check("ledger-ratchet", [
+            "admin/lean_foundations.py", "admin/ledger", proof,
+            "admin/lean-modules", "admin/lean-heartbeats-allowlist",
+        ], [rust])
         self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
 
     def test_drop_listings(self):
