@@ -50,10 +50,8 @@ rev=$(jq -er '.nodes[.nodes.root.inputs.quest].locked.rev' flake.lock) &&
 
 [Nix](https://nixos.org) provides the rest of the toolchain.
 `sh/subshell.sh <shell> -- <command>` runs a command in one of
-`flake.nix`'s named shells: through `dev-shell-exec`, which caches the shell
-per checkout, where the maintainers' hosts have it, and as
-`nix develop .#<shell> --command <command>` otherwise. Neither collects
-garbage: freeing the Nix store is the host operator's job, which the
+`flake.nix`'s named shells as `nix develop .#<shell> --command <command>`.
+It never collects garbage: freeing the Nix store is the host operator's job, which the
 maintainers' hosts leave to one collector under disk pressure. `just check` is the
 local loop over what the branch changed: it
 checks formatting (`just fix` applies it), builds the tests of the changed

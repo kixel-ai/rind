@@ -34,7 +34,7 @@ def vg_mlkem768_encaps_post : (VG.Spec.MlKem.encapsSig).Post 64 :=
 
 axiom vg_mlkem768_encaps_ffi (self : low.x86_64.mlkem768_vg.Encaps) (ek : Std.Array U8 1184#usize)
     (msg : Std.Array U8 32#usize) :
-    low.x86_64.mlkem768_vg.Encaps.encaps self ek none msg ⦃ r =>
+    low.x86_64.mlkem768_vg.Encaps.encaps self ek msg ⦃ r =>
       ∃ (e b k c s : VG.Addr) (m m' : VG.Mem) (v : BitVec 32)
         (key : Std.Array U8 32#usize) (ct : Std.Array U8 1088#usize),
         bytesAt m e 1184 = ek.val.map (·.bv) ∧ bytesAt m b 32 = msg.val.map (·.bv) ∧
@@ -42,9 +42,6 @@ axiom vg_mlkem768_encaps_ffi (self : low.x86_64.mlkem768_vg.Encaps) (ek : Std.Ar
         r = (if v = 1 then some (key, ct) else none) ∧
         vg_mlkem768_encaps_post e b k c s m m' v ⦄
 
--- rind.vg.x86_64.vg_mlkem768_encaps_h
--- rind.vg.x86_64.vg_mlkem768_encaps_h_avx
--- rind.vg.x86_64.vg_mlkem768_encaps_h_avx2
 -- rind.vg.x86_64.vg_mlkem768_encaps_h_avx512
 def vg_mlkem768_encaps_h_pre : VG.Curry (VG.Spec.MlKem.encapsHSig.words 64) (VG.Mem → Prop) :=
   fun ek h _msg _key _ct _scratch m => VG.Spec.Sha3.bytesAt m h 32 = VG.Spec.MlKem.H (VG.Spec.Sha3.bytesAt m ek 1184)
@@ -58,11 +55,11 @@ def vg_mlkem768_encaps_h_post : (VG.Spec.MlKem.encapsHSig).Post 64 :=
         r (VG.Spec.Sha3.bytesAt m' key 32, VG.Spec.Sha3.bytesAt m' ct 1088) ∧
       VG.Spec.Zeroize.scrubbed m m' scratch 32768
 
-axiom vg_mlkem768_encaps_h_ffi (self : low.x86_64.mlkem768_vg.Encaps) (ek : Std.Array U8 1184#usize) (h : Std.Array U8 32#usize)
+axiom vg_mlkem768_encaps_h_ffi (self : low.x86_64.mlkem768_vg.KeyPair) (ek : Std.Array U8 1184#usize) (h : Std.Array U8 32#usize)
     (msg : Std.Array U8 32#usize)
     (pre : ∀ e a b k c s mem, bytesAt mem e 1184 = ek.val.map (·.bv) →
       bytesAt mem a 32 = h.val.map (·.bv) → vg_mlkem768_encaps_h_pre e a b k c s mem) :
-    low.x86_64.mlkem768_vg.Encaps.encaps self ek (some h) msg ⦃ r =>
+    low.x86_64.mlkem768_vg.KeyPair.encaps_hashed self ek h msg ⦃ r =>
       ∃ (e a b k c s : VG.Addr) (m m' : VG.Mem) (v : BitVec 32)
         (key : Std.Array U8 32#usize) (ct : Std.Array U8 1088#usize),
         bytesAt m e 1184 = ek.val.map (·.bv) ∧ bytesAt m b 32 = msg.val.map (·.bv) ∧
