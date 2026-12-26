@@ -32,7 +32,6 @@ Implementation scope:
 
 ## Related
 
-- [Single-source AUDITED_FOUNDATIONS and ratchet AWAITING_HUMAN_REVIEW](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md) - owns the CODEOWNERS-protected `admin/lean_foundations.py` and `benchmarks/verified.toml` edits
 - [Encode repository hygiene, license, and marketing rules mechanically](/quest/m0/prose-diet/repo-hygiene-lints.md) - prevents stale `.release-plz.toml`, `UPSTREAM.md`, and doc paths from recurring
 - [Replace TESTING.md mirror and admin/testing with a focused VG trace check](/quest/m0/ci-diet/drop-testing-mirror.md) - deletes `TESTING.md`
 - [Enforce adapter KeyPair drop zeroing and sync CT/platform docs](/quest/m2/adapter-zeroing-and-ct-doc-sync.md) - updates `docs/architecture.md:50` (`AES-CBC`)

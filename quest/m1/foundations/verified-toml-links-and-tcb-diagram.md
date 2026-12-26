@@ -35,4 +35,3 @@ Implementation scope:
 - [Render clickable Rust-to-Lean symbol map, full coverage matrix, and axiom index via CLI and site](/quest/m1/foundations/symbol-map-coverage-and-axiom-index.md) - consumes accurate target links in CLI and site audit views
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - renders per-`✓` verbatim-source audit pages using target-accurate theorem links
 - [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - displays live full-replay commit SHA and scheduled-run freshness on `rind.kixel.me`
-- [Single-source AUDITED_FOUNDATIONS and ratchet AWAITING_HUMAN_REVIEW](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md) - single-sources upstream foundation pins referenced by the TCB overview

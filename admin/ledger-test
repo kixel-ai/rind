@@ -357,7 +357,8 @@ class RenderTests(unittest.TestCase):
         docs.mkdir()
         main = LEDGER["main"]
         pages = {"x86_64.md": "x86_64\n", "shared.md": "shared\n"}
-        self.enterContext(patch.dict(main.__globals__, DOCS=docs, LEDGER=ledger, AUDIT=audit, render=lambda: pages))
+        self.enterContext(patch.dict(main.__globals__, DOCS=docs, LEDGER=ledger, AUDIT=audit, render=lambda: pages,
+                                    foundations_table=lambda: "| a table |"))
         self.enterContext(without("prove", "run", None))  # admin/prove quotes has its own suite.
 
         def run(action):
@@ -366,6 +367,9 @@ class RenderTests(unittest.TestCase):
 
         for name, heading in LEDGER["HEADINGS"].items():
             (docs / name).write_text(heading + "\n")
+        trust = docs / "trust-base.md"
+        headed = LEDGER["HEADINGS"]["trust-base.md"] + "\n" + "\n".join(LEDGER["FOUNDATIONS"]) + "\n"
+        trust.write_text(headed)
         audit.write_text(f'[ledger]({LEDGER["LINK"]})')
         run("fix")
         run("check")
@@ -374,6 +378,10 @@ class RenderTests(unittest.TestCase):
                 (docs / name).write_text(heading + " renamed\n")
                 run("check")
             (docs / name).write_text(heading + "\n")
+        trust.write_text(headed)
+        with self.assertRaisesRegex(SystemExit, "foundations are stale"):
+            run("check")
+        run("fix")
         for name, edit in [("x86_64.md", lambda p: p.write_text("stale\n")), ("shared.md", Path.unlink),
                            ("retired.md", lambda p: p.write_text("retired\n"))]:
             with self.subTest(page=name):
@@ -385,6 +393,73 @@ class RenderTests(unittest.TestCase):
         audit.write_text("[ledger](proofs/docs/ledger.md)")
         with self.assertRaisesRegex(SystemExit, r"overview\.md does not link"):
             run("check")
+
+    def test_foundations_table(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        old, new = "a" * 40, "b" * 40
+        table, page = LEDGER["foundations_table"], LEDGER["with_foundations"]
+        entry = lean_foundations.Foundation("A*", "An owner", "https://example.com/a", "pin-*", f"^rev {lean_foundations.SHA}$", "Part of it")
+        (root / "pin-1").write_text(f"rev {old}\n")
+        row = f"| A\\* | An owner | [{old[:12]}](https://example.com/a/tree/{old}) | `pin-*` | Part of it |"
+        self.assertEqual(table([entry], root).splitlines()[2:], [row])
+
+        begin, end = LEDGER["FOUNDATIONS"]
+        text = page(f"before\n{begin}\n{end}\nafter\n", table([entry], root))
+        self.assertTrue(text.startswith("before\n") and text.endswith("\nafter\n"))
+        self.assertEqual(page(text, table([entry], root)), text)
+        (root / "pin-1").write_text(f"rev {new}\n")
+        self.assertNotEqual(page(text, table([entry], root)), text)
+        for broken in (begin, end, f"{end}{begin}", f"{begin}{begin}{end}"):
+            with self.subTest(markers=broken), self.assertRaisesRegex(SystemExit, "trust-base.md needs one"):
+                page(broken, "")
+
+        for name, text in [("another revision", f"rev {old}\n"), ("no revision", "rev main\n")]:
+            (root / "pin-2").write_text(text)
+            with self.subTest(second=name), self.assertRaisesRegex(SystemExit, "must name one revision"):
+                table([entry], root)
+        (root / "pin-2").unlink()
+        self.assertIn(new, table([entry._replace(only=new)], root))
+        with self.assertRaisesRegex(SystemExit, f"accepted {old} only"):
+            table([entry._replace(only=old)], root)
+        paired = entry._replace(agrees=("release", 'at "([0-9a-f]+)"'))
+        for release, agrees in [('at "bbbbbbb"', True), ('at "aaaaaaa"', False), ("at main", False)]:
+            (root / "release").write_text(release)
+            with self.subTest(release=release), nullcontext() if agrees else self.assertRaisesRegex(SystemExit, "release pins A"):
+                table([paired], root)
+        with self.assertRaisesRegex(SystemExit, "not none"):
+            table([entry._replace(pin="gone")], root)
+        with self.assertRaisesRegex(SystemExit, "admin/audit pins nothing in pin-1"):
+            table([entry._replace(pin="pin-1", pattern=None)], root)
+
+    def test_awaiting_human_review_only_shrinks(self):
+        parse, check = LEDGER["awaiting_in"], LEDGER["check_ratchet"]
+        # The working file's list, read as the base's is.
+        source = (ROOT / LEDGER["RATCHETED"]).read_text()
+        self.assertEqual(parse(source), AWAITING_HUMAN_REVIEW)
+        self.assertEqual(parse("AWAITING_HUMAN_REVIEW = frozenset()"), frozenset())
+        self.assertEqual(parse("OTHER = 1"), frozenset())
+        with self.assertRaises(ValueError):
+            parse("AWAITING_HUMAN_REVIEW = frozenset(print('run'))")
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        def git(*args):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+                           cwd=root, check=True, capture_output=True)
+        git("init", "-q")
+        path = root / LEDGER["RATCHETED"]
+        path.parent.mkdir()
+        # A base that would fail if it ran.
+        path.write_text('AWAITING_HUMAN_REVIEW = frozenset({"rind.a", "rind.b"})\nraise SystemExit("run")\n')
+        git("add", ".")
+        git("commit", "-qm", "base")
+        for awaiting in ({"rind.a", "rind.b"}, {"rind.b"}, set()):
+            check("HEAD", root, frozenset(awaiting))
+        # A swap keeps the count, and still adds one.
+        for awaiting in ({"rind.a", "rind.b", "rind.c"}, {"rind.a", "rind.c"}):
+            with self.subTest(awaiting=awaiting), self.assertRaisesRegex(SystemExit, r"may only shrink.*: rind\.c$"):
+                check("HEAD", root, frozenset(awaiting))
+        with self.assertRaisesRegex(SystemExit, "cannot read admin/lean_foundations.py at gone"):
+            check("gone", root, frozenset())
 
     def test_stale_non_trivial_hand_model_fails(self):
         check = LEDGER["check_non_trivial_hand_models"]

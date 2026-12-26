@@ -112,6 +112,8 @@ module deny tools='cargo-deny' check
 module vet tools='cargo-vet' check
 module ledger \
     tools='python3 git' check fix
+module ledger-ratchet \
+    tools='python3 git' check
 module ledger-test \
     tools='python3 git' check
 module prove-test \
@@ -703,6 +705,11 @@ step() {
             # Its routine walk asserts each kernel's source lines, which
             # otherwise only proof-quotes-test and prove.yml reach.
             run python3 admin/prove-bytes list >/dev/null
+            ;;
+        # Reads the diff's base, which `ledger`'s cached pass may not. A run
+        # over every task has none, so it finds one, and skips only without any.
+        check:ledger-ratchet)
+            run python3 admin/ledger ratchet "${merge_base:-$(sh/changed.sh --merge-base 2>/dev/null || true)}"
             ;;
         check:ledger-test)
             run python3 admin/ledger-test

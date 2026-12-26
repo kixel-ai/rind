@@ -355,6 +355,10 @@ inputs = [
   "admin/import-fiat",
   "admin/import-hacl",
   "admin/import-proof-quotes",
+  "admin/import-mlkem-native",
+  "admin/import-sail",
+  "admin/audit",
+  "flake.nix",
   "admin/foundation-sources.toml",
   "admin/foundation_sources.py",
   "admin/hol-axioms*.toml",
@@ -372,6 +376,13 @@ inputs = [
   "admin/vg-bridges",
 ]
 run = "sh/dispatch.sh task ledger"
+
+# AWAITING_HUMAN_REVIEW against the diff's base, which it may only shrink from.
+[tests.ledger-ratchet]
+tier = "pr"
+paths = ["admin/lean_foundations.py", "admin/ledger"]
+cache = false
+run = "sh/dispatch.sh task ledger-ratchet"
 
 # The self-tests that read every Lean file, as `ledger` does, but run beside it.
 [tests.ledger-test]

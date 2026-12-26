@@ -21,7 +21,6 @@ Decided 2026-12-25 (`/quest-import` triage): ✅ bump the pin and migrate the ca
    - `sh/affected.py`: drop `sh/changed.sh` from `ORCHESTRATION`.
    - `sh/test-semver.sh`: stop copying `changed.sh` into the fixture, which has no `quest/` or `quest.toml`; `quest changed main` needs neither.
    - `sh/test-dispatch.sh`: stop copying `changed.sh` there too. Its `quest` stub records every call and its `gh` stub names a stacked PR's parent, so have the `quest` stub pass `changed` to the real Quest unrecorded, keeping the test that the parent is the base.
-   - [foundation-single-source-and-ratchet](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md): name `quest changed --merge-base` in its Plan.
 3. **Delete** `sh/changed.sh`.
 
 An empty base argument still means none. `quest changed` puts `$QUEST_LAND_BASE` and then `$GITHUB_BASE_REF` ahead of the PR lookup, which `sh/changed.sh` ignored; accept that order. `just check` and `just fix` now need `quest` on the host PATH, as `just ci` does: let a missing one fail them, and have CONTRIBUTING.md's Quest paragraph name them.
