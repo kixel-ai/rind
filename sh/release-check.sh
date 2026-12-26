@@ -145,7 +145,12 @@ record pending "Dispatched the scheduled workflows"
 
 declare -A runs=() links=()
 for workflow in $workflows; do
-    created=$(gh workflow run "$workflow" --ref "$branch" 2>&1) || {
+    # One that takes `all` refuses a dispatch off main without it.
+    args=()
+    if [[ $(workflow "$workflow" | yq '.on.workflow_dispatch.inputs | has("all")') == true ]]; then
+        args=(-f all=true)
+    fi
+    created=$(gh workflow run "$workflow" --ref "$branch" "${args[@]}" 2>&1) || {
         echo "error: dispatching $workflow failed: $created" >&2
         exit 1
     }
