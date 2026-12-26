@@ -127,7 +127,8 @@ impl ClmulTable {
 /// powers: they give the product of their operands times x.
 fn shift_key(h: u128) -> u128 {
     // All ones if `h` holds x^0, else zero.
-    let carry = 0u128.wrapping_sub(h >> 127);
+    let carry = low::ct::opaque(0u64.wrapping_sub((h >> 127) as u64));
+    let carry = (u128::from(carry) << 64) | u128::from(carry);
     (h << 1) ^ (carry & GF128_X_INVERSE)
 }
 

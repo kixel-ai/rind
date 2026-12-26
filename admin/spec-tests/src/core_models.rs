@@ -397,7 +397,6 @@ const MODELS: &[Model] = &[
             [as_chunks_mut::<0>, as_chunks_mut::<1>, as_chunks_mut::<2>],
         )
     }),
-    ("core.hint.black_box", |i| number(black_box(i.x))),
     (
         "Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from",
         |i| opt(usize::try_from(i.x).ok(), number),

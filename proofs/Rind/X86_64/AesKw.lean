@@ -778,6 +778,10 @@ theorem padZero_succ (key : Slice U8) (c : U64) (s : Nat) (hs : s < key.length) 
     · intro _; exact h0
     · exact h1 j hj
 
+/-- The value barrier `low::ct::opaque` on a `u64` is the identity. -/
+private theorem opaque_u64 (x : U64) : low.ct.opaque U64.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
+
 theorem unwrap_padded_loop_spec (key : Slice U8) (c : U64) (iter : core.ops.range.Range Usize) (bad : U64)
     (he : iter.end.val = key.length) (hs : iter.start.val ≤ key.length) :
     mid.aes_kw.AesKek.unwrap_padded_loop iter key c bad ⦃ r =>
@@ -792,7 +796,7 @@ theorem unwrap_padded_loop_spec (key : Slice U8) (c : U64) (iter : core.ops.rang
     by_cases hlt : it.start.val < it.end.val
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
       subst ho
-      simp only [core.hint.black_box]
+      simp only [opaque_u64, bind_ok]
       step*
       simp only [lift, bind_ok, WP.spec_ok]
       refine ⟨by omega, by rw [hen]; exact he, ?_, by omega⟩
@@ -803,8 +807,8 @@ theorem unwrap_padded_loop_spec (key : Slice U8) (c : U64) (iter : core.ops.rang
       have hjl : it.start.val < key.val.length := by
         have : it.start.val < key.length := by omega
         simpa [Slice.length] using this
-      have hk : (bvs key.val)[it.start.val]! = i4.bv := by
-        rw [i4_post]; simp [bvs, getElem!_pos, hjl]
+      have hk : (bvs key.val)[it.start.val]! = i5.bv := by
+        rw [i5_post]; simp [bvs, getElem!_pos, hjl]
       simp only [UScalar.bv_or, UScalar.bv_and, past_post, core.num.U64.wrapping_sub_bv_eq, i3_post1, i2_post,
         hi1, core.convert.num.FromU64U8.from_bv_eq]
       rw [show U64.bv 1#u64 = 1#64 from rfl, pad_step, hk, and_assoc]
@@ -980,7 +984,7 @@ theorem kek_unwrap_padded_spec (h : RunsAes) (hheld : low.entry.Entry.assert_hel
     simp only [Std.uncurry]
     have h4 : (4#usize : Usize).val ≤ aiv.to_slice.length := by simp
     simp only [lift, bind_ok, core.slice.Slice.last_chunk, core.option.Option.unwrap,
-      Result.ofOption, core.hint.black_box]
+      Result.ofOption, opaque_u64]
     rw [dite_eq_left_of_eq_true (eq_true h4)]
     simp only [bind_ok]
     set a := Std.Array.from (List.drop (aiv.to_slice.length - (4#usize : Usize).val) aiv.to_slice.val) _ with ha

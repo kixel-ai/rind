@@ -27,12 +27,6 @@ theorem readBack (m : Mem) (a : Addr) (n : Nat) (v : BitVec (8*n)) (hn : n < 2^6
   intro i hi
   simp only [Mem.write, Mem.sub_ofNat_toNat a (by omega : i < 2^64), hi, ↓reduceIte]
 
-theorem overwrite (m : Mem) (a : Addr) (n : Nat) (v w : BitVec (8*n)) :
-    (m.write a n v).write a n w = m.write a n w := by
-  funext x
-  simp only [Mem.write]
-  split <;> rfl
-
 theorem contains {a : Addr} {i n k : Nat} (h : i+k ≤ n) :
     Region.Contains ⟨a,n⟩ (a + off i) k := by
   simp only [Region.Contains, off, VG.Offset.add_sub_cancel_left, BitVec.toNat_ofNat]
@@ -58,11 +52,6 @@ theorem earlier (d : Addr) {i j : Nat} (hj : j < i) (hi : i < 32) :
   simp only [BitVec.toNat_add, off, BitVec.toNat_ofNat] at a
   omega
 
-structure Buffers (src dst : Addr) (n : Nat) (stack : Region) : Prop where
-  sd : Region.Disjoint ⟨src,32⟩ ⟨dst,n⟩
-  ss : Region.Disjoint ⟨src,32⟩ stack
-  ds : Region.Disjoint ⟨dst,n⟩ stack
-
 def Correct (src dst : Addr) (m u : Mem) (i : Nat) :=
   ∀ j < i, u.read (row dst j) 16 = packed (m (src + off j))
 
@@ -78,20 +67,14 @@ theorem Same.write {r s : Region} {m u : Mem} (h : Same r m u) (hd : r.Disjoint 
   intro x hx
   rw [Mem.write_apply (fun hw => hd x hx (ha.byte hw)), h x hx]
 
-theorem Correct.next {src dst slot : Addr} {m u : Mem} {i : Nat} (h : Correct src dst m u i)
-    (hi : i < 32) (hd : Region.Disjoint ⟨dst,512⟩ ⟨slot,4⟩) (v : BitVec 32)
-    (x : vec) (hx : x = packed (m (src + off i))) :
-    Correct src dst m ((u.write slot 4 v).write (row dst i) 16 x) (i+1) := by
+theorem Correct.next {src dst : Addr} {m u : Mem} {i : Nat} (h : Correct src dst m u i)
+    (hi : i < 32) (x : vec) (hx : x = packed (m (src + off i))) :
+    Correct src dst m (u.write (row dst i) 16 x) (i+1) := by
   rw [hx]
   intro j hj
   by_cases e : j = i
   · subst j; exact readBack _ _ _ _ (by decide)
-  · rw [Mem.read_write_sep (earlier dst (by omega : j < i) hi) (by decide),
-        Mem.read_write_sep (hd.sep (contains (by omega : 16*j+16 ≤ 512))
-          (Region.contains_self slot 4)) (by decide), h j (by omega)]
-
-def rowTrace (src dst slot : Addr) (i : Nat) : List Leak :=
-  [.addr (src + off i)] ++ List.replicate 16 (.addr slot) ++ [.addr (row dst i)]
+  · rw [Mem.read_write_sep (earlier dst (by omega : j < i) hi) (by decide), h j (by omega)]
 
 def iterations (trace : Nat → List Leak) (i : Nat) : Nat → List Leak
   | 0 => trace i ++ [.branch false]

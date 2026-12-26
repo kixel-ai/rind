@@ -4269,6 +4269,9 @@ gcm_sealer=(
 aes=(
     --include crate::cipher
     --include crate::mid::aes
+    --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
     --include crate::mid::aes_cbc
     --include crate::mid::aes_gcm
     --include crate::mid::aes_kw
@@ -5314,6 +5317,9 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::encaps_hashed
 translating extract_family aarch64 Aarch64 MlKem "${mlkem[@]}" \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::low::generic::mlkem \
     --start-from crate::low::generic::mlkem::mlkem_frombytes \
     --include crate::low::aarch64::mlkem \
@@ -5728,7 +5734,9 @@ portable_aes=(
 portable_cipher=(
     "${portable_aes[@]}"
     --include crate::cipher
-    --include crate::low::ct::secret_slice
+    --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
     --include crate::low::portable::aes_ctr
     --include crate::low::portable::aes_cbc
     --include crate::mid::aes
@@ -5759,6 +5767,9 @@ portable_cipher=(
 translating extract_armv7
 translating extract_family armv7 Armv7 Aes "${portable_aes[@]}" \
     --include crate::cipher \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::mid::aes_gcm \
     --start-from crate::mid::aes::Aes::new \
     --start-from crate::mid::aes::Aes::encrypt_block \
@@ -5824,6 +5835,9 @@ translating extract_family armv7 Armv7 ChaCha20 \
     --start-from crate::low::arm::poly1305_arm::Poly1305Neon::add_bytes \
     --start-from crate::low::arm::poly1305_arm::Poly1305Neon::finish \
     --include crate::low::arm::poly1305_arm \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::low::generic::chacha20poly1305 \
     --include crate::low::arm::poly1305 \
     --include crate::low::generic::poly1305_32 \

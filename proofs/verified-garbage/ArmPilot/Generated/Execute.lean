@@ -2315,23 +2315,87 @@ def decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register (Rt : (Bi
   let tagchecked : Bool := true
   (execute_aarch64_instrs_memory_single_simdfp_register datasize extend_type m memop n nontemporal postindex shift t tagchecked wback)
 
-def execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal (datasize : Nat) (memop : MemOp) (n : Nat) (nontemporal : Bool)
-    (offset : BitVec 64) (_postindex : Bool) (regsize : Nat) (_rt_unknown : Bool)
-    (_is_signed : Bool) (t : Nat) (_tagchecked : Bool) (_wb_unknown : Bool) (_wback : Bool) : SailM Unit := do
-  execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx
-    datasize memop n nontemporal offset false regsize false false t true false false
+def execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal (datasize : Nat) (memop : MemOp) (n : Nat) (_nontemporal : Bool) (offset : (BitVec 64)) (postindex : Bool) (regsize : Nat) (_rt_unknown : Bool) (is_signed : Bool) (t : Nat) (_tagchecked : Bool) (_wb_unknown : Bool) (wback : Bool) : SailM Unit := do
+  let address ← (( do
+    if ((n == 31) : Bool)
+    then
+      (do
+        if (true : Bool)
+        then (CheckSPAlignment ())
+        else (pure ())
+        (SP_read ()))
+    else
+      (do
+        (X_read n 64)) ) : SailM (BitVec 64) )
+  let address : (BitVec 64) :=
+    if ((! postindex) : Bool)
+    then (address + offset)
+    else address
+  match memop with
+  | .MemOp_STORE =>
+    (do
+      let data ← X_read t datasize
+      Mem_set address (datasize / 8) (data.setWidth (8 * (datasize / 8))))
+  | .MemOp_LOAD =>
+    (do
+      let data ← Mem_read address (datasize / 8)
+      if is_signed || regsize < datasize then reject else pure ()
+      (X_set t regsize (extend data regsize)))
+  if (wback : Bool)
+  then
+    (do
+      let address := if postindex then address + offset else address
+      if ((n == 31) : Bool)
+      then (SP_set address)
+      else (X_set n 64 address))
+  else (pure ())
 
-
-def decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9)
-    (opc : BitVec 2) (size : BitVec 2) : SailM Unit := do
-  if size != 0b11#2 then reject else pure ()
-  let offset : BitVec 64 := sign_extend imm9 64
-  let n := BitVec.toNat Rn
-  let t := BitVec.toNat Rt
-  if opc.extractLsb' 1 1 != 0#1 then reject else pure ()
-  let memop := if opc.extractLsb' 0 1 == 1#1 then .MemOp_LOAD else .MemOp_STORE
-  execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal 64 memop n false offset false 64 false false t true false false
-
+def decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm9 : (BitVec 9)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := false
+  let postindex : Bool := false
+  let scale := (BitVec.toNat size)
+  let offset : (BitVec 64) := (sign_extend imm9 64)
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let nontemporal : Bool := false
+  let (is_signed, memop, regsize) ← (( do
+    if (((opc.extractLsb' 1 1) == 0#1) : Bool)
+    then
+      (let memop : MemOp :=
+        if (((opc.extractLsb' 0 1) == 1#1) : Bool)
+        then MemOp_LOAD
+        else MemOp_STORE
+      let regsize : Nat :=
+        if ((size == 0b11#2) : Bool)
+        then 64
+        else 32
+      let is_signed : Bool := false
+      (pure (is_signed, memop, regsize)))
+    else
+      (do
+        let (is_signed, memop, regsize) ← (( do
+          if ((size == 0b11#2) : Bool)
+          then reject
+          else
+            (do
+              let memop : MemOp := MemOp_LOAD
+              if (((size == 0b10#2) && ((opc.extractLsb' 0 1) == 1#1)) : Bool)
+              then reject
+              else (pure ())
+              let regsize : Nat :=
+                if (((opc.extractLsb' 0 1) == 1#1) : Bool)
+                then 32
+                else 64
+              let is_signed : Bool := true
+              (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Nat) )
+        (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Nat) )
+  let regsize := regsize
+  let datasize := (8 <<< scale)
+  if (wback && n == t && n != 31) || is_signed then reject else pure ()
+  let rt_unknown := false
+  let tagchecked := wback || n != 31
+  let wb_unknown := false
+  (execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal datasize memop n nontemporal offset postindex regsize rt_unknown is_signed t tagchecked wb_unknown wback)
 
 def execute_aarch64_instrs_integer_arithmetic_mul_uniform_add_sub (a : Nat) (d : Nat) (datasize : Nat) (destsize : Nat) (m : Nat) (n : Nat) (sub_op : Bool) : SailM Unit := do
   let operand1 ← (( do (X_read n datasize) ) : SailM (BitVec datasize) )
@@ -3533,12 +3597,14 @@ def run : Fields → SailM Unit
   | .str Rt Rn imm12 opc size => decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size
   | .strbPost Rt Rn imm9 opc size => decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx Rt Rn imm9 opc size
   | .strb Rt Rn imm12 opc size => decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size
+  | .strh Rt Rn imm12 opc size => decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size
   | .ldrReg Rt Rn S option_name Rm opc size => decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size
   | .ldrbReg Rt Rn S option_name Rm opc size => decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size
   | .strReg Rt Rn S option_name Rm opc size => decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size
   | .strQReg Rt Rn S option_name Rm opc size => decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register Rt Rn S option_name Rm opc size
   | .ldur Rt Rn imm9 opc size => decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal Rt Rn imm9 opc size
   | .stur Rt Rn imm9 opc size => decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal Rt Rn imm9 opc size
+  | .sturh Rt Rn imm9 opc size => decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal Rt Rn imm9 opc size
   | .madd Rd Rn Ra o0 Rm sf => decode_madd_aarch64_instrs_integer_arithmetic_mul_uniform_add_sub Rd Rn Ra o0 Rm sf
   | .vmla Rd Rn Rm size U Q => decode_mla_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_accum Rd Rn Rm size U Q
   | .vmls Rd Rn Rm size U Q => decode_mla_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_accum Rd Rn Rm size U Q

@@ -37,7 +37,7 @@ impl NohwTable {
         let mut hi = (h >> 64) as u64;
         let mut lo = h as u64;
 
-        let carry = 0u64.wrapping_sub(hi >> 63);
+        let carry = low::ct::opaque(0u64.wrapping_sub(hi >> 63));
         hi = (hi << 1) | (lo >> 63);
         lo <<= 1;
 
