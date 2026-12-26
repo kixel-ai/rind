@@ -23,8 +23,15 @@ COMMENT = re.compile(r"^\s*(?://|--|#|@|\*|\(\*|/\*|/-)\s*")
 RIND_NOTICES = (SPDX + "Apache-2.0 OR ISC OR MIT-0", "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.")
 # A full commit, but not a longer digest, a quoted test vector, or a link to a
 # theorem under the upstream's proofs/.
-COMMIT = r'(?<![0-9a-zA-Z"])[0-9a-f]{40}(?![0-9a-zA-Z"]|/proofs/)'
+COMMIT = r'(?<![0-9a-zA-Z"])[0-9a-f]{40}(?![0-9a-zA-Z"]|/(?:[\w.-]+/)*proofs/)'
 COPIED = "(Structured copy|Ported|Transliterat(ed|ion)|Translat(ed|ion)|Adapted|Copied|Derived)"
+MODULE_COPY = r"\b(?:[Ss]tructured copy of|[Pp]ort of|[Tt]ransliterat\w*)"
+# Skip notices and module declarations, stopping at the first definition.
+MODULE_COMMENT = re.compile(
+    r"^(?:[ \t]*(?:(?:--|//(?![!])|#!|module|(?:public )?import|open |namespace |"
+    r"set_option |(?:@\[expose\] )?public section)[^\n]*)?\n)*"
+    r"(/-!.*?-/|(?://![^\n]*\n?)+)", re.DOTALL,
+)
 LINE_BREAK = re.compile(r"\s*\n[ \t]*(?://[/!]?|--|\*|#)?[ \t]*")
 GRAVIOLA = "Written for Graviola by"
 
@@ -46,13 +53,14 @@ def unlisted_copies(names, listed):
     """
     names = "|".join(names)
     copied = re.compile(f"(?:{names}).{{0,200}}?{COMMIT}|{COPIED} (?:from|of) (?:\\S+ ){{0,3}}?\\S*?(?:{names})")
+    module_copy = re.compile(rf"{MODULE_COPY} (?:\S+ ){{0,3}}?\S*?(?:{names})")
     scope = ("--", "proofs", "rind/src", ":(exclude)*.md")
     grep = ("grep", "--untracked", "-IlzP")
     # A vendored tree carries its own LICENSE.
     licenses = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "proofs/**/LICENSE", "rind/src/**/LICENSE")
     vendored = tuple(name.removesuffix("LICENSE") for name in licenses.split("\0")[:-1])
     noted = git(*grep, "-e", f"Copyright|{SPDX}", *scope).split("\0")
-    named = git(*grep, "--all-match", "-e", names, "-e", f"[0-9a-f]{{40}}|{COPIED}", *scope).split("\0")
+    named = git(*grep, "--all-match", "-e", names, "-e", f"[0-9a-f]{{40}}|{COPIED}|[Ss]tructured|[Pp]ort|[Tt]ransliterat", *scope).split("\0")
     for name in sorted({*noted, *named} - {""}):
         if Path(name) in listed or name.startswith(vendored):
             continue
@@ -60,7 +68,15 @@ def unlisted_copies(names, listed):
         lines = [COMMENT.sub("", line, count=1).removesuffix("*)").rstrip() for line in text.splitlines() if SPDX in line or "Copyright " in line]
         signs = [line for line in lines if line.startswith((SPDX, "Copyright ")) and line not in RIND_NOTICES]
         if name in named:
-            signs += [match[0] for match in copied.finditer(LINE_BREAK.sub(" ", text))]
+            flat = LINE_BREAK.sub(" ", text)
+            signs += [match[0] for match in copied.finditer(flat)]
+            # A HACL* source may give its revision before naming the project.
+            if name.endswith(".lean") and re.search(r"HACL\*|hacl-star", text) and (commit := re.search(COMMIT, text)):
+                signs.append(commit[0])
+            # Lower-case wording also occurs in comments about other modules.
+            # Only scan the first module doc, after any notices and Lean imports.
+            if doc := MODULE_COMMENT.match(text):
+                signs += [match[0] for match in module_copy.finditer(LINE_BREAK.sub(" ", doc[1]))]
         if signs:
             yield Path(name), shorten(signs[0], 100)
 

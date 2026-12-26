@@ -75,8 +75,8 @@ replaced='
 
 metadata=$(cargo metadata --no-deps --format-version 1)
 errors=$(
-    jq -r "$program" <<<"$metadata"
-    jq -r --rawfile notes .release-plz.toml "$releases" <<<"$metadata"
+    jq -r "$program" <<<"$metadata" || exit 1
+    jq -r --rawfile notes .release-plz.toml "$releases" <<<"$metadata" || exit 1
     jq -r "$replaced" <<<"$metadata"
 )
 if [[ -n "$errors" ]]; then

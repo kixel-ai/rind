@@ -26,7 +26,7 @@ SOURCE = f"https://github.com/hacl-star/hacl-star/blob/{COMMIT}/specs/Spec.MD5.f
 NOTICE = "-- Copyright (c) 2022-2023 HACL* Contributors\n"
 LISTED = NOTICE + "-- SPDX-License-Identifier: Apache-2.0\n"
 MANIFEST = """imported = []
-narrower = ["HACL\\\\*", "hacl-star", "aws-lc", "[Oo]pen(SSL|ssl)"]
+narrower = ["HACL\\\\*", "hacl-star", "aws-lc", "mldsa-native", "Vale", "[Oo]pen(SSL|ssl)"]
 [cites]
 [[source]]
 license = "Apache-2.0"
@@ -65,7 +65,7 @@ class LicenseTests(unittest.TestCase):
         self.assertRegex(error, f"^{name}: shows upstream code, `.+`, but is missing from upstream-licenses.toml$")
 
     def git(self, *args):
-        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "core.hooksPath=", *args], cwd=self.root, check=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "core.hooksPath=", "-c", "commit.gpgsign=false", *args], cwd=self.root, check=True)
 
     def test_accepts_a_listed_file(self):
         self.assertEqual(self.errors(), [])
@@ -100,6 +100,29 @@ class LicenseTests(unittest.TestCase):
                 self.write("rind/src/low/new.rs", text)
                 self.refuses("rind/src/low/new.rs")
 
+    def test_refuses_a_commit_before_the_project(self):
+        self.write(NEW, f"/-! At commit {COMMIT} of HACL*. -/\n")
+        self.refuses()
+
+    def test_refuses_lowercase_markers_in_module_comments(self):
+        for name, text in (
+            (NEW, "module\npublic import Some.Module\n/-!\n# rind's structured copy of aws-lc's `bn_foo`\n-/\n"),
+            ("rind/src/low/new.rs", "//! This is a Rust port\n//! of mldsa-native's routines.\n"),
+            (NEW, "/-! A transliteration of Vale's spec. -/\n"),
+            (NEW, "/-! This module transliterates HACL*'s core. -/\n"),
+        ):
+            with self.subTest(text=text):
+                self.write(name, text)
+                self.refuses(name)
+                (self.root / name).unlink()
+
+    def test_ignores_markers_outside_module_comments(self):
+        self.write(NEW, "/-! Local proofs. -/\n/- A structured copy of aws-lc's routine is elsewhere. -/\n")
+        self.write("rind/src/lib.rs", "//! Local code.\nfn test() {}\n// a port of mldsa-native is elsewhere\n")
+        self.write("proofs/Rind/Later.lean", "def x := 42\n/-! See a port of Vale elsewhere. -/\n")
+        self.write("rind/src/nested.rs", "mod x {\n//! a port of mldsa-native is elsewhere\n}\n")
+        self.assertEqual(self.errors(), [])
+
     def test_a_cite_excuses_a_file_that_needs_it(self):
         self.write("admin/upstream-licenses.toml", MANIFEST.replace("[cites]", f'[cites]\n"{NEW}" = "a reason"'))
         self.assertEqual(self.errors(), [f"{NEW}: needs no entry in upstream-licenses.toml's `cites`"])
@@ -111,13 +134,13 @@ class LicenseTests(unittest.TestCase):
         self.assertEqual(self.errors(), ["proofs/Rind/Listed.lean: missing Copyright (c) 2022-2023 HACL* Contributors"])
 
     def test_leaves_other_mentions_alone(self):
-        self.write("proofs/Rind/New.lean", "/-! `Rind.Listed` transliterates HACL*'s `specs/Spec.MD5.fst`,\nfrom https://github.com/hacl-star/hacl-star. -/\n")
+        self.write("proofs/Rind/New.lean", "/-! See `Rind.Listed` for HACL*'s `specs/Spec.MD5.fst`,\nfrom https://github.com/hacl-star/hacl-star. -/\n")
         self.write("proofs/Rind/Other.lean", f"/-! s2n-bignum at commit {COMMIT}. -/\n")
         self.write("proofs/Rind/Digest.lean", f"/-! HACL*'s SHA-256 gives {COMMIT}{COMMIT[:24]}. -/\n")
         # rind's own terms, and links to a theorem rather than its code.
         self.write("proofs/Rind/S2n.lean", f"""-- Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-/-! https://github.com/awslabs/s2n-bignum/blob/{COMMIT}/arm/proofs/bignum_mul.ml#L12 -/
+/-! aws-lc links https://github.com/awslabs/s2n-bignum/blob/{COMMIT}/arm/proofs/bignum_mul.ml#L12 -/
 /-! aws-lc's https://github.com/aws/aws-lc/blob/{COMMIT}/proofs/mul.ml -/
 """)
         self.write("rind/src/lib.rs", f'// rind\'s structured copy of aws-lc\'s code is in `low`.\nconst HACL: &str = "HACL* {COMMIT}";\nconst V: &str = "{COMMIT}";\n')

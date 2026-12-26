@@ -23,15 +23,27 @@ narrower = [
   "HACL\\*", "hacl-star", "SymCrypt", "cryptol-specs", "Crypto_Standards", "mirror-afp-devel",
   "Archive of Formal Proofs", "fiat-crypto", "FStar", "karamel", "aws-lc", "AWS-LC", "[Bb]oring(SSL|ssl)",
   "[Oo]pen(SSL|ssl)", "libsodium", "mlkem-native", "mldsa-native", "secp256k1", "libcrux", "[Rr]attle",
-  "verified-garbage", "dalek",
+  "verified-garbage", "dalek", "Vale",
 ]
 
 # Unlisted files that name one as a listed copy would, with the reason.
 [cites]
+"proofs/Rind/Aarch64/ChaCha20Poly1305.lean" = "proves dispatch to the NEON routines copied from aws-lc"
+"proofs/Rind/Argon2/HaclBlakeSpec.lean" = "proves equivalence to Rind.Argon2.HaclBlake2"
+"proofs/Rind/CryptolAesEq.lean" = "proves equivalence to the AES in Rind.CryptolAesKw"
+"proofs/Rind/CryptolAesKwEq.lean" = "proves equivalence to key wrap in Rind.CryptolAesKw"
 "proofs/Rind/Exec/Fips256.lean" = "undecided: follows cryptol-specs' SHA.cry, which had no clear license at that commit"
 "proofs/Rind/Exec/Sha2.lean" = "undecided: links the same SHA.cry, but compresses in FIPS 180-4's order"
+"proofs/Rind/HaclAesEq.lean" = "proves equivalence to Rind.HaclAes"
 "proofs/Rind/Sha2.lean" = "undecided: links the same SHA.cry, but compresses in FIPS 180-4's order"
+"proofs/Rind/Sha3.lean" = "proves equivalence to Rind.SymCrypt.Sha3"
+"proofs/Rind/X86_64/MlDsaPortable.lean" = "proves the port in rind/src/low/generic/mldsa_poly.rs"
 "proofs/Rind/X86_64/MontNohwHead.lean" = "a proof about the instructions RindIsa/X86_64/MontNohw.lean holds, which is listed"
+"proofs/Rind/X86_64/NistAfp.lean" = "proves equivalence to Rind.AfpSec1"
+"proofs/Rind/X86_64/P256Base.lean" = "proves the Rust port of ecp_nistz256_point_mul_base"
+"proofs/Rind/X86_64/P256Hacl.lean" = "proves equivalence to Rind.HaclP256"
+"proofs/Rind/X86_64/PolyHashAdProof.lean" = "proves the instructions in RindIsa/X86_64/PolyHashAd.lean"
+"proofs/Rind/X86_64/Sqr8xMontProof.lean" = "proves the instructions in RindIsa/X86_64/Sqr8xMont.lean"
 "rind/src/low/x86_64/ghash.rs" = "a Graviola file whose references include BoringSSL's AES-GCM"
 
 [[source]]

@@ -34,6 +34,13 @@ crate rind-tests 0.0.0 $'publish = false\n[dependencies]\nring = "0.17"'
 crate rind-dimpl 0.9.1 $'[dependencies]\ndimpl = "0.9"'
 note rind 0.10.0
 expect ""
+# A failed release-note scan must fail the script even if the last jq succeeds.
+mv .release-plz.toml notes
+if sh/adapter-versions.sh 2>/dev/null; then
+    echo "accepted a missing .release-plz.toml" >&2
+    exit 1
+fi
+mv notes .release-plz.toml
 note rind 0.11.0
 expect ""
 
