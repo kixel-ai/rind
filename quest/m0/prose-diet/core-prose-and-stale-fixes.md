@@ -2,7 +2,7 @@
 
 ## Goal
 
-Cut duplicated foundation, review, queue, and layering prose out of `AGENTS.md`, `CONTRIBUTING.md`, `REVIEW.md`, and `docs/architecture.md`; drop the unenforced conventional-commit prefix rule while keeping `!` breaking markers; fix every verified factual contradiction in migration, upstream, and audit docs; and delete stale maintainer stubs (`docs/audit/funding.md`, `admin/upstream-report-drafts.md`) and the dead `0.5.0` block in `.release-plz.toml`.
+Cut duplicated foundation, review, queue, and layering prose out of `AGENTS.md`, `CONTRIBUTING.md`, `REVIEW.md`, and `docs/architecture.md`; drop the unenforced conventional-commit prefix rule while keeping `!` breaking markers; fix every verified factual contradiction in migration, upstream, and audit docs; and delete stale maintainer stubs (`docs/audit/funding.md`, `admin/upstream-report-drafts.md`).
 
 Non-goals: changing `.github/CODEOWNERS`-owned files (`admin/lean_foundations.py`, `admin/ledger`, `benchmarks/verified.toml`), deleting `TESTING.md` ([drop-testing-mirror](/quest/m0/ci-diet/drop-testing-mirror.md)), updating `docs/architecture.md`'s `cipher` bullet ([adapter-zeroing-and-ct-doc-sync](/quest/m2/adapter-zeroing-and-ct-doc-sync.md)), or changing `proofs/docs/`.
 
@@ -27,12 +27,11 @@ Implementation scope:
    - Fix `UPSTREAM.md:62` (`rind/src/lib.rs` → `rind/src/low/portable/mod.rs`, moved in PR [#2746](https://github.com/kixel-ai/rind/pull/2746)).
    - Deduplicate the per-routine assembly status prose across `docs/audit/overview.md` and `docs/audit/scope.md` by pointing to `ALGORITHMS.md` and `benchmarks/verified.toml`.
    - In `docs/audit/scope.md`'s `### Inventory` section, delete the static `**Phase 1: the audit's first engagement**` and `**Phase 2: follow-on**` line-count tables and the stale `b240e961` snapshot sentence (directing auditors to run `admin/audit-scope table`), while **keeping** the prose explaining `admin/audit-scope table`/`files`, which imported and structured-copy assembly is hand-written vs generated, and the `proofs/allowed-axioms.jsonl` / `ledger.md` paragraph; also delete the false `"curve25519-dalek's AVX2 backend"` hand-port claim in `docs/audit/scope.md`.
-   - Delete `docs/audit/funding.md` (drop its mention in [bench-report-refresh](/quest/m5/bench-report-refresh.md)), delete `admin/upstream-report-drafts.md` (update [quest/m5/README.md](/quest/m5/README.md) to note the Nov 2026 drafts live in git history), and delete the dead `version == "0.5.0"` changelog block in `.release-plz.toml`.
+   - Delete `docs/audit/funding.md` (drop its mention in [bench-report-refresh](/quest/m5/bench-report-refresh.md)), and delete `admin/upstream-report-drafts.md` (update [quest/m5/README.md](/quest/m5/README.md) to note the Nov 2026 drafts live in git history).
 4. **Verify:** run `just ci` (`audit`, `site`, `quest`, `bench`, `ledger`) and confirm zero broken links or anchors.
 
 ## Related
 
 - [Single-source AUDITED_FOUNDATIONS and ratchet AWAITING_HUMAN_REVIEW](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md) - owns the CODEOWNERS-protected `admin/lean_foundations.py` and `benchmarks/verified.toml` edits
-- [Encode repository hygiene, license, and marketing rules mechanically](/quest/m0/prose-diet/repo-hygiene-lints.md) - prevents stale `.release-plz.toml`, `UPSTREAM.md`, and doc paths from recurring
 - [Replace TESTING.md mirror and admin/testing with a focused VG trace check](/quest/m0/ci-diet/drop-testing-mirror.md) - deletes `TESTING.md`
 - [Enforce adapter KeyPair drop zeroing and sync CT/platform docs](/quest/m2/adapter-zeroing-and-ct-doc-sync.md) - updates `docs/architecture.md:50` (`AES-CBC`)

@@ -46,4 +46,3 @@ Implementation scope:
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - owns verbatim-source audit pages for `✓` entries
 - [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - owns the structured CT badge and scheduled-replay freshness state
 - [Single-source AUDITED_FOUNDATIONS and ratchet AWAITING_HUMAN_REVIEW](/quest/m0/prose-diet/foundation-single-source-and-ratchet.md) - single-sources upstream foundation metadata read by the axiom index
-- [Encode repository hygiene, license, and marketing rules mechanically](/quest/m0/prose-diet/repo-hygiene-lints.md) - enforces the full-site marketing ban in `site/scripts/check.ts`

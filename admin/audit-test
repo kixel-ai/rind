@@ -7,6 +7,7 @@ Usage: admin/audit-test
 import importlib.machinery
 import importlib.util
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -32,6 +33,84 @@ class UnsafeUsesTests(unittest.TestCase):
         ]:
             with self.subTest(src=src):
                 self.assertEqual(audit.unsafe_uses(src), uses)
+
+
+class HygieneTests(unittest.TestCase):
+    """`admin/audit hygiene`, on a small repository."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        self.write("README.md", "Rind's proofs are its own.\n")
+        self.write("UPSTREAM.md", "## Tools\n\n### `cc` breaks HACL\\*'s code\n\n- **Workaround:** a flag.\n\n### A fork\n\n- **Fork:** here.\n")
+        self.write("rind/src/mid/kem.rs", self.cite("`cc` breaks\n// HACL\\*'s code"))
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def cite(self, heading):
+        # Written apart, so that `hygiene` does not read these as citations.
+        return f'// See {"UPSTREAM.md"}, "{heading}".\n'
+
+    def errors(self):
+        return audit.hygiene_errors(self.root)
+
+    def test_reads_each_form_of_citation(self):
+        page = "UPSTREAM.md"
+        for text in [
+            f"# see\n#   {page}, \"`cc` breaks HACL\\*'s\n#   code\"",
+            f"-- {page}'s \"`cc` breaks HACL\\*'s code\"",
+            f"see \"`cc` breaks HACL\\*'s code\" in\n// {page}",
+            f'echo "{page}, \\"`cc` breaks HACL\\*\'s code\\""',
+            f"https://github.com/kixel-ai/rind/blob/main/{page}#cc-breaks-hacls-code",
+        ]:
+            with self.subTest(text=text):
+                self.write("rind/src/mid/kem.rs", text)
+                self.assertEqual(self.errors(), [])
+
+    def test_leaves_a_template_alone(self):
+        self.write("admin/lint", self.cite("{title}"))
+        self.assertEqual(self.errors(), [])
+
+    def test_refuses_a_citation_of_no_heading(self):
+        self.write("build.sh", self.cite("An entry since deleted"))
+        self.write("docs/a.md", f"[gone](/{'UPSTREAM.md'}#gone)")
+        self.assertEqual(self.errors(), [
+            "build.sh: cites UPSTREAM.md's `An entry since deleted`, which is no heading there",
+            "docs/a.md: cites UPSTREAM.md's `gone`, which is no heading there",
+        ])
+
+    def test_refuses_a_workaround_no_code_cites(self):
+        self.write("docs/a.md", (self.root / "rind/src/mid/kem.rs").read_text().replace("\n//", ""))
+        (self.root / "rind/src/mid/kem.rs").unlink()
+        [error] = self.errors()
+        self.assertIn("no code cites \"`cc` breaks HACL\\*'s code\"", error)
+
+    def test_checks_the_docs_paths(self):
+        self.write(".gitignore", "/proofs/Rind/*/Funs.lean\n")
+        self.write("proofs/Rind/Kem.lean", "")
+        for path in [
+            "rind/src/mid/kem.rs", "rind/src/mid/", "mid/kem.rs", "Rind/Kem.lean", "Rind/Kem", "rind/src/mid/kem.rs:12-14",
+            "Rind/X86_64/Funs.lean", "rind/src/*/kem.rs", "application/json", "RustCrypto/KEMs",
+        ]:
+            with self.subTest(path=path):
+                self.write("docs/a.md", f"Text.\n\n`{path}`\n")
+                self.assertEqual(self.errors(), [])
+        for path in ["rind/src/mid/gone.rs", "mid/gone.rs", "Rind/Gone.lean", "docs/gone.md#part"]:
+            with self.subTest(path=path):
+                self.write("docs/a.md", f"```\n`rind/example`\n```\n`{path}`\n")
+                self.assertEqual(self.errors(), [f"docs/a.md:4: `{path.split('#')[0]}` does not exist"])
+
+    def test_refuses_an_llm_generated_project_in_the_readme(self):
+        for name in ["Verified-Garbage", "BAIF", "Beneficial AI"]:
+            with self.subTest(name=name):
+                self.write("README.md", f"Proven by {name}.\n")
+                [error] = self.errors()
+                self.assertIn(f"names {name}", error)
 
 
 class BindgenSynGuardTests(unittest.TestCase):

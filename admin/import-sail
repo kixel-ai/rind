@@ -360,7 +360,8 @@ def prepare(arm):
                 raise ValueError("unexpected AddWithCarry executor count")
             # The same loss of assignments in nested scopes affects
             # CCMP's flags and UMOV's size. Bind the computed values at
-            # the enclosing scope (UPSTREAM.md, Sail Lean output).
+            # the enclosing scope (UPSTREAM.md,
+            # "Sail Lean output and tuple assignments").
             compare = """        let (_, __tup_1 : bits(4)) = AddWithCarry(operand1, operand2, carry_in)
         in
           {

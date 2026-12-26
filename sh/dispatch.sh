@@ -122,6 +122,7 @@ module license \
 module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
+module hygiene tools='python3 git' check
 module ct-sde tools='python3' check
 # Check the drop-glue manifest against zeroing.rs and run the ELF reader's self-test.
 module drops tools='python3' check
@@ -662,7 +663,10 @@ step() {
         check:structure-source) run admin/structure source ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
-        check:versions) run sh/adapter-versions.sh ;;
+        check:versions)
+            run bash sh/test-adapter-versions.sh
+            run sh/adapter-versions.sh
+            ;;
         check:semver)
             run bash sh/test-semver.sh
             # Reuse sh/ci.sh's diff base, Quest's QUEST_BASE, so a second PR
@@ -691,6 +695,11 @@ step() {
             run python3 admin/audit-test
             ;;
         fix:audit) run python3 admin/audit fix ;;
+        check:hygiene)
+            run python3 admin/audit hygiene
+            # A run over every task has no base.
+            if [[ -n "$merge_base" ]]; then run python3 admin/check-upstream-license attribution "$merge_base"; fi
+            ;;
         check:ledger)
             run python3 admin/lean-modules
             run python3 admin/vg-bridges --imports

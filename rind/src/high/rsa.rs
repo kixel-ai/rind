@@ -213,7 +213,7 @@ impl VerifyingKey {
         let mut buffer = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES + 1];
         #[expect(
             clippy::question_mark,
-            reason = "Aeneas cannot translate ? on a mutable slice (UPSTREAM.md, Aeneas cannot translate several kinds of Rust)"
+            reason = "Aeneas cannot translate ? on a mutable slice (UPSTREAM.md, \"Aeneas cannot translate several kinds of Rust\")"
         )]
         let public_modulus = match self.0.modulus().to_bytes_asn1(&mut buffer) {
             Ok(bytes) => bytes,
