@@ -169,7 +169,6 @@ impl<T: Copy + Default + fmt::Debug> fmt::Debug for ReuseCache<T> {
 }
 
 #[cfg(all(test, not(rind_loom)))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

@@ -382,10 +382,10 @@ x86_64 leakage proofs below need, so a re-pin that changes them fails
 `parse_mitigated_fips`, `MlKemDecapKey.keygen_mitigated_fips`,
 `decaps_undecoded_fips`, and `decaps_parsed_fips`, and the `MlKemApi`
 theorems over them, rest on them, with rind's glue in `mid/mlkem.rs` and its
-fallback to rind's arithmetic proven around them. The twelve theorems in
+fallback to rind's arithmetic proven around them. The nine theorems in
 `Rind/X86_64/VgMlKem768Ct.lean` state `VG.ConstantTime` of x86_64's key
-generation and decapsulation with AVX-512 and of encapsulation, with `H(ek)`
-given or not, at each of its four widths, and of both checks of an
+generation, decapsulation and encapsulation given `H(ek)` with AVX-512, of
+encapsulation without it at each of its four widths, and of both checks of an
 encapsulation key, whose every input is public, over VG's own
 `Prog` terms (each function as VG emits it with its cleanup, `Fn.keyGen` and
 the others), which `vg-print` and
@@ -393,7 +393,7 @@ the others), which `vg-print` and
 wrappers uses them. BINSEC checks the wrappers in
 `ct_binsec_mlkem768_vg`, `ct_binsec_mlkem768_vg_fallback` and
 `ct_binsec_mlkem768_widths`, including both key checks.
-The ten in `Rind/X86_64/VgMlKem768Scrub.lean` state `VG.VerifiedScrubbed` of
+The seven in `Rind/X86_64/VgMlKem768Scrub.lean` state `VG.VerifiedScrubbed` of
 the same programs with the same entry conditions and public observations.
 They project the scratch clause of each registered postcondition. On return
 each byte of the 32 KiB scratch buffer is zero or unchanged. The register,

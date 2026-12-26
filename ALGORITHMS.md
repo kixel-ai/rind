@@ -408,9 +408,11 @@ including the proof and test inputs that differ from the shipped code.
   ones, as EverCrypt's proven Low\* wrapper does, from its AEAD API down to Vale's routines.
   [`proofs/Rind/HaclHmacHkdf.lean`](proofs/Rind/HaclHmacHkdf.lean) transliterates its agile HMAC and
   HKDF specs and proves rind's HMAC, HKDF-Extract and HKDF-Expand specs equal to them over any hash.
-  [`proofs/Rind/HaclHpke.lean`](proofs/Rind/HaclHpke.lean) transliterates its agile HPKE key
-  schedule (`Spec.Agile.HPKE.fst` and `.fsti`) and proves its base-mode key schedule, nonces and
-  exporter against Rind's HPKE specification.
+  [`proofs/Rind/HaclHpke.lean`](proofs/Rind/HaclHpke.lean) transliterates its agile HPKE
+  (`Spec.Agile.HPKE.fst` and `.fsti`) and proves its base-mode key schedule, nonces and exporter,
+  and its DHKEM on P-256 and X25519, against Rind's HPKE specification.
+  [`proofs/Rind/HaclCurve25519.lean`](proofs/Rind/HaclCurve25519.lean) transliterates its X25519
+  (`Spec.Curve25519.fst`) and proves it equal to HOL Light's, which rind's X25519 theorems state.
 
 ### [mlkem-native]
 
@@ -1437,8 +1439,8 @@ process. It measured 1.3x faster than libcrux's portable ML-KEM for key
 generation and encapsulation there, and 2x for decapsulation. [`proofs/`](proofs/README.md)
 proves the port against FIPS 203, and with it every operation of ML-KEM-512,
 ML-KEM-768, and ML-KEM-1024 there, as with AVX2: ML-KEM-768's encapsulation
-runs verified-garbage's routines there too, and the port where its
-`SampleNTT` reaches its bound.
+to a parsed key runs verified-garbage's routines there too, and the port where
+its `SampleNTT` reaches its bound.
 
 armv7 runs the same construction and arithmetic, with [OpenSSL]'s Keccak-f:
 NEON where the CPU has it, and integer code on bit-interleaved lanes
@@ -1455,10 +1457,13 @@ loop, including divergence.
 ML-KEM-768 runs [verified-garbage]'s routines instead where they measured
 faster than rind's at every step they cover: each is a whole FIPS 203
 operation, hashing included, under rind's key types and glue. Its
-encapsulation, and the encapsulation key check that parsing a key runs, take
-VG's on every x86_64 CPU and on Apple's aarch64 cores, at 0.66-0.87x rind's
-time. Key generation and decapsulation take VG's only on x86_64 with AVX-512
-(F, BW, and VL), at 0.81x and 0.96x; elsewhere VG's decapsulation measured
+encapsulation to a parsed key, and the encapsulation key check that parsing a
+key runs, take VG's on every x86_64 CPU and on Apple's aarch64 cores, at
+0.66-0.87x rind's time. Encapsulation to a generated pair's own public key
+takes VG's only on x86_64 with AVX-512 and on Apple's aarch64 cores; on other
+x86_64 CPUs that key keeps its decoded form, from which rind's measured about
+twice as fast. Key generation and decapsulation take VG's only on x86_64 with
+AVX-512 (F, BW, and VL), at 0.81x and 0.96x; elsewhere VG's decapsulation measured
 1.17-1.25x slower, and a key pair decapsulates with the code that generated
 it, so both stay rind's. Other aarch64 cores run rind's at every step: VG's
 encapsulation measured 1.06x slower on a Neoverse V3, and every step 1.35x

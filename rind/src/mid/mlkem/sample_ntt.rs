@@ -277,7 +277,6 @@ fn tail_case(sponge: &mut sha3::Shake128SqueezingSponge, output: &mut [i16]) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

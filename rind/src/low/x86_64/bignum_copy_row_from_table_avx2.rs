@@ -159,7 +159,6 @@ pub(crate) fn copy_row(
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::{super::cpu::HaveAvx2, copy_row};
 

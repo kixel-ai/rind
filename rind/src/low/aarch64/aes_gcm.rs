@@ -468,7 +468,6 @@ fn inc32(block: &mut [u8; 16]) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::aarch64::cpu::HaveCryptoExt;

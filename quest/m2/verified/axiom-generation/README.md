@@ -1,4 +1,4 @@
-# Imported theorems' axioms are generated, not hand-restated
+# [M] Imported theorems' axioms are generated, not hand-restated
 
 ## Goal
 

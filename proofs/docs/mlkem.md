@@ -232,9 +232,8 @@ for each parameter set on all four targets, where rind's arithmetic runs:
 `encaps_rind_fips` and `decaps_rind_fips` state `EncapKey::encaps_rind` as
 `ML-KEM.Encaps_internal` (Algorithm 17) and `DecapKey::decaps_rind` as
 `ML-KEM.Decaps_internal` (Algorithm 18), the latter over the constant-time
-compare's contracts (derived from generated axioms in `Rind/X86_64/CtEqual.lean`,
-`Rind/Aarch64/CtEqualBindings.lean`, and `Rind/Armv7/CtEqual.lean`, and
-`Rind/Portable/CtEqual.lean`'s proof over translated Rust) and
+compare's contracts (`Rind/X86_64/CtEqual.lean`'s proof over translated Rust, which AArch64 and
+the portable backend copy, and `Rind/Armv7/CtEqual.lean`'s over generated axioms) and
 `ct_copy_spec`; and the
 entry points each `Params` method calls reach them: `decaps_mitigated_fips`,
 for a key that holds its decoded form, as every key rind's arithmetic makes
@@ -315,8 +314,8 @@ be sampled, including for decapsulation with no decoded form, it returns
 FIPS 203's result exactly when every `SampleNTT` finishes and diverges without
 failing or panicking otherwise. The public key a generated key holds
 keeps its bytes and hash, and its decoded form only where VG's encapsulation
-does not run: `DecapKey::encapsulation_key` drops it where VG encapsulates,
-and decapsulation reads only the key's own. `EncapsulationKey::new`,
+given the hash does not run: `DecapKey::encapsulation_key` drops it where VG
+does that, and decapsulation reads only the key's own. `EncapsulationKey::new`,
 `encapsulate`, and `Message::encapsulate` are the encapsulation key check and
 `ML-KEM.Encaps` on every CPU whose VG check returns (`VgEncapsChecks`), for
 each parameter set; a key VG's check parsed holds neither its hash nor its

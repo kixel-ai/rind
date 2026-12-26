@@ -93,6 +93,28 @@ boxed key to its KEM, allocation and drop remain trusted.
   constructors, sender and recipient setup and export-only setup. A parsed
   X-Wing key with a decoded matrix needs no new sampler witness.
 
+`Rind/X86_64/HpkeHacl.lean` and its aarch64 copy restate DHKEM(P-256,
+HKDF-SHA256), DHKEM(X25519, HKDF-SHA256) and export-only setup against HACL*'s
+`Spec.Agile.HPKE.fst`, which `Rind/HaclHpke.lean` transliterates. HACL*
+specifies no other KEM, so P-384, P-521 and the post-quantum KEMs rest on rind's
+reading of RFC 9180 and draft-ietf-hpke-pq.
+
+- `encap_p256` and `encap_x25519` take the scalar that rind drew. When HACL*'s
+  `encap` of that scalar gives a shared secret and encapsulated key, rind returns
+  those bytes. When it gives none, rind returns an error. `decap_p256` and
+  `decap_x25519` say the same of `decap`, and `derive_p256` and `derive_x25519`
+  of `derive_key_pair`, its public key included.
+- `exportOnly_iff` says that `setup.ExportOnly` holds the exporter secret of
+  `key_schedule` at HACL*'s `ExportOnly`, and `export_only` that exporting is
+  `context_export`.
+
+HACL* and rind differ outside those statements. HACL* reports every failure as
+`None`, where rind names an error. HACL* reads a P-256 encapsulation as 65 bytes
+and drops the first unread, where rind refuses a first byte other than 4 and also
+takes compressed and parity-correct hybrid points. Both hash the bytes they
+received. HACL*'s `derive_key_pair` takes at least 32 bytes of input, and rind
+takes fewer. HACL*'s sequence number has 96 bits and rind's has 64.
+
 The `_result` pins bind the inputs shared by the outcomes of each operation.
 The original theorems follow by selecting the relevant implication. For
 example, `mlkem_encap_result` and `xwing_encap_result` take one random draw
