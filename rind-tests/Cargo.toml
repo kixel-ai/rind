@@ -73,9 +73,9 @@ rsa = { version = "0.10", features = ["pkcs1v15"] }
 # HACL*'s curves, which rind runs nowhere: the X25519 oracle on every tier,
 # Ed25519's, and P-256's on armv7 and the portable backend, where rind and
 # aws-lc-rs both run fiat-crypto's field arithmetic.
-libcrux-curve25519 = "0.0.10"
-libcrux-ed25519 = "0.0.11"
-libcrux-p256 = { version = "0.0.10", features = ["expose-hacl"] }
+libcrux-curve25519 = "0.0.11"
+libcrux-ed25519 = "0.0.12"
+libcrux-p256 = { version = "0.0.11", features = ["expose-hacl"] }
 # HPKE, which aws-lc-rs does not expose either; `hazmat` reads its private keys.
 # Its libcrux backend runs draft-ietf-hpke-pq's KEMs; `hpke-rs-crypto` names
 # the backend trait.
@@ -85,7 +85,7 @@ hpke-rs-crypto = "0.8"
 # RustCrypto's. Neither draws the randomness a test fixes, so the tests call
 # their deterministic forms; `x-wing`'s is a public function that its
 # `hazmat` feature only documents.
-libcrux-kem = { version = "0.0.10", default-features = false }
+libcrux-kem = { version = "0.0.12", default-features = false }
 x-wing = { version = "0.1.1", default-features = false }
 # SLH-DSA, which aws-lc-rs lacks: RustCrypto's, whose stable 0.1 predates the
 # digest 0.11 stack the other dependencies share, and integritychain's.
