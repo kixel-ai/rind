@@ -281,8 +281,8 @@ def high.agreement.Keyed.agree {K Key : Type} (AgreeInst : high.agreement.Agree 
     Result (core.result.Result high.agreement.Secret error.Error) :=
   AgreeInst.agree self.key peer
 
--- armv7: /-- An impl of `Agree` for X25519. -/
--- armv7: abbrev high.agreement.X25519Agree := high.agreement.Agree high.agreement.X25519Curve mid.x25519.PrivateKey
+/-- An impl of `Agree` for X25519. -/
+abbrev high.agreement.X25519Agree := high.agreement.Agree high.agreement.X25519Curve mid.x25519.PrivateKey
 
 /-- An `Algorithm`'s `generate`, given the static itself, as `PrivateKey::generate`
 passes it. -/
