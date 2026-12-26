@@ -110,7 +110,6 @@ impl<'a> Ghash<'a> {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::low::generic::ghash as model;

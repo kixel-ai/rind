@@ -17,11 +17,6 @@ Decided 2026-12-25 (maintainer, `/quest-import`): ✅ add `CrtRelations` (`Rind.
 
 - Maintainer (action): read `CrtRelations` (`proofs/Rind/RsaCrt.lean:24-26`) against RFC 8017 section 3.2 and `x962Hybrid` (`proofs/Rind/X86_64/P256Signature.lean:144`) against ANSI X9.62's hybrid point encoding, and approve their hashes in `HUMAN_REVIEWED_FOUNDATIONS` on the bot PR [ground-or-prep-hot-tier-specs](/quest/m1/foundations/ground-or-prep-hot-tier-specs.md) opens. Check: `admin/ledger check` passes with `Rind.RsaCrt` and `Rind.X86_64.P256Signature` gone from `SPECS_AWAITING_GROUNDING`.
 
-## Closes
-
-- [#2608](https://github.com/kixel-ai/rind/issues/2608)
-- [#2610](https://github.com/kixel-ai/rind/issues/2610)
-
 ## Related
 
 - [Maintainer signs X-Wing's spec](/quest/m2/tcb/spec-grounding/xwing.md) - same `tiny-spec` signing pattern

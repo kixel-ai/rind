@@ -264,7 +264,6 @@ unsafe fn bignum_demont_unchecked(z: &mut [u64], x: &[u64], m: &[u64]) {
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     // SAFETY: the arguments pass `bignum_demont`'s assertions.

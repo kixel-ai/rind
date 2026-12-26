@@ -558,7 +558,6 @@ impl fmt::Debug for PaddedBlockDecryptingKey {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

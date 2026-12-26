@@ -85,7 +85,6 @@ pub(crate) mod chacha20poly1305;
 pub(crate) mod cpu;
 mod cpuid;
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) mod ct_sde;
 pub(crate) mod curve25519_avx_ifma;
 pub(crate) mod curve25519_ifma;

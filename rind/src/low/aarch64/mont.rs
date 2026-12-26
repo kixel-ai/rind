@@ -62,7 +62,6 @@ unsafe extern "C" fn bn_mul_mont(
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use proptest::prelude::*;
 

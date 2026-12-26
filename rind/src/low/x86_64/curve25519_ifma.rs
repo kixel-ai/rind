@@ -195,7 +195,6 @@ pub(super) fn as_bytes_mut(words: &mut [u64; 4]) -> *mut [u8; 32] {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 pub(super) mod tests {
     use super::super::adx_mux::tests::Rng;
     use super::super::ct_sde;

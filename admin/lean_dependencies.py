@@ -1,7 +1,8 @@
 """Classify what each pinned theorem rests on, from the kernel replay's dependency graph."""
 
 from collections import defaultdict, deque
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from contextlib import nullcontext
 import functools
 import hashlib
 import json
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from typing import NamedTuple
 
 from lean_axioms import STANDARD, load_allowed
 from lean_foundations import (
@@ -707,13 +709,18 @@ def described(entries, reviews=HUMAN_REVIEWED_FOUNDATIONS):
 
 def replay_groups(directory, reviewed_modules, reviewed_axioms, reviews=HUMAN_REVIEWED_FOUNDATIONS, sources=ROOT / "proofs"):
     """Yield each replay group's graph. Groups reuse names, so never mix them."""
+    for path in sorted(Path(directory).glob("*.jsonl")):
+        yield replay_group(path, reviewed_modules, reviewed_axioms, reviews, sources)
+
+
+def replay_group(path, reviewed_modules, reviewed_axioms, reviews, sources):
+    """The graph of the replay group in `path`."""
     def rows(path):
         return map(json.loads, path.read_text().splitlines() if path.exists() else [])
 
-    for path in sorted(Path(directory).glob("*.jsonl")):
-        with path.open() as stream:
-            yield Graph(map(json.loads, stream), reviewed_modules, reviewed_axioms, rows(path.with_suffix(".declarations")),
-                        reviews, sources, rows(Path(directory) / TEMPLATES))
+    with path.open() as stream:
+        return Graph(map(json.loads, stream), reviewed_modules, reviewed_axioms, rows(path.with_suffix(".declarations")),
+                     reviews, sources, rows(path.with_name(TEMPLATES)))
 
 
 def declare_templates(directory, translations, sources=ROOT / "proofs", env=os.environ):
@@ -799,33 +806,70 @@ def foundations_of(graphs, theorems):
     return found
 
 
+class GroupEvidence(NamedTuple):
+    """What one replay group says of the pinned theorems it replays."""
+
+    foundations: dict
+    signed: dict
+    named: dict
+    # Each theorem's blockers, and the modules that prove it.
+    blockers: dict
+    owners: dict
+    stated_modules: set
+    statements: dict
+    # Every (module, name) the group defines.
+    declared: set
+
+
+def group_evidence(path, wanted, reviewed_modules, reviewed_axioms, signing, reviews, sources):
+    """Read one replay group for `evidence_of`, which can run each in a process
+    of its own, so it returns only what the others' must be merged with."""
+    graph = replay_group(path, reviewed_modules, reviewed_axioms, reviews, sources)
+    foundations = {}
+    add_foundations(foundations, graph, signing)
+    here = sorted(wanted.keys() & graph.declarations.keys())
+    found, stated = graph.classify(here)
+    return GroupEvidence(
+        foundations, graph.signed(), dict(graph.named().values()),
+        {wanted[name]: found[name] for name in here},
+        {wanted[name]: {format_name(row[0]) for row in graph.declarations[name]} for name in here},
+        stated, graph.statements,
+        {(owner, name) for name, alternatives in graph.declarations.items()
+         for owner, kind, _, _ in alternatives if kind == "definition"},
+    )
+
+
 def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=None, signing=frozenset(),
-                reviews=HUMAN_REVIEWED_FOUNDATIONS, sources=ROOT / "proofs", owners=None):
+                reviews=HUMAN_REVIEWED_FOUNDATIONS, sources=ROOT / "proofs", owners=None, workers=1):
     """What each pinned theorem rests on: its unaudited `blockers`, and the
     requirements its statement `assumes`, plus the modules whose definitions
     those statements name. Those in `signing` also list the `foundations` the
     maintainer must sign, and what is signed before any of them needs it, with
     all under that, is there by its own key (`signed_ahead`). `declared` collects every (module, name) replayed,
-    and `owners` the modules that prove each theorem."""
+    and `owners` the modules that prove each theorem. `workers` processes read the
+    groups, the largest first, since the last one to start sets when they end."""
     wanted = {tuple(n.split(".")): n for n in roots}
     blockers, statements, stated_modules, foundations, signed, named = {}, {}, set(), {}, {}, {}
-    for graph in replay_groups(directory, reviewed_modules, reviewed_axioms, reviews, sources):
-        add_foundations(foundations, graph, signing)
-        add_records(signed, graph.signed())
-        add_records(named, dict(graph.named().values()))
-        here = sorted(wanted.keys() & graph.declarations.keys())
-        found, stated = graph.classify(here)
-        stated_modules |= stated
-        for name in here:
-            blockers.setdefault(wanted[name], set()).update(found[name])
+    paths = sorted(Path(directory).glob("*.jsonl"), key=lambda p: p.stat().st_size, reverse=True)
+    read = functools.partial(group_evidence, wanted=wanted, reviewed_modules=reviewed_modules, reviewed_axioms=reviewed_axioms,
+                             signing=signing, reviews=reviews, sources=sources)
+    with ProcessPoolExecutor(workers) if workers > 1 else nullcontext() as pool:
+        for group in pool.map(read, paths) if pool else map(read, paths):
+            for theorem, records in group.foundations.items():
+                add_records(foundations.setdefault(theorem, {}), records)
+            add_records(signed, group.signed)
+            add_records(named, group.named)
+            stated_modules |= group.stated_modules
+            for theorem, found in group.blockers.items():
+                blockers.setdefault(theorem, set()).update(found)
             if owners is not None:
-                owners.setdefault(wanted[name], set()).update(format_name(row[0]) for row in graph.declarations[name])
-        for name, statement in graph.statements.items():
-            if name not in wanted or statements.setdefault(wanted[name], statement) is not statement:
-                raise ValueError(f"the kernel replay read an unpinned or second statement of {format_name(name)}")
-        if declared is not None:
-            declared.update((owner, name) for name, alternatives in graph.declarations.items()
-                            for owner, kind, _, _ in alternatives if kind == "definition")
+                for theorem, modules in group.owners.items():
+                    owners.setdefault(theorem, set()).update(modules)
+            for name, statement in group.statements.items():
+                if name not in wanted or statements.setdefault(wanted[name], statement) is not statement:
+                    raise ValueError(f"the kernel replay read an unpinned or second statement of {format_name(name)}")
+            if declared is not None:
+                declared |= group.declared
     if missing := roots - blockers.keys():
         raise ValueError(f"theorems absent from kernel replay: {sorted(missing)}")
     if missing := roots - statements.keys():
@@ -1295,11 +1339,11 @@ def valid_record(r):
     )
 
 
-def summarize(directory, roots, signing, owners=None):
+def summarize(directory, roots, signing, owners=None, workers=1):
     """The evidence for every root, refusing a review nothing needs."""
     modules = reviewed_modules()
     declared = set()
-    evidence, stated = evidence_of(directory, roots, modules, audited_axioms(), declared, signing, owners=owners)
+    evidence, stated = evidence_of(directory, roots, modules, audited_axioms(), declared, signing, owners=owners, workers=workers)
     # A stale entry would pre-approve whatever module later takes its name.
     if stale := sorted(".".join(m) for m in modules - stated):
         raise ValueError(f"admin/lean-reviewed names modules no pinned theorem's statement rests on: {stale}")
@@ -1548,13 +1592,14 @@ if __name__ == "__main__":
         # Before a scoped run proves anything, that it can compare at its end.
         load_summary(SUMMARY.read_text(), SUMMARY)
         sys.exit()
+    workers = int(argv.pop(0).removeprefix("--workers=")) if argv and argv[0].startswith("--workers=") else 1
     mode = argv.pop(0) if argv and argv[0] in ("--strict-inputs", "--changed") else None
     strict_inputs = mode == "--strict-inputs"
     # A scoped run also names the file that lists the modules it affects, unless
     # what classifies them changed too.
     directory, expected, *affected = argv
     owners = {}
-    evidence = summarize(Path(directory), roots, signing, owners)
+    evidence = summarize(Path(directory), roots, signing, owners, workers)
     if input_digest(roots) != expected:
         sys.exit("Lean proof inputs changed during replay, rerun admin/prove lean")
     if mode == "--changed":

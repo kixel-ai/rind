@@ -20,9 +20,9 @@ open Aeneas Aeneas.Std Result VG.Spec.Weierstrass
             match self.0 {
                 Some(_) => {
                     let _mcdt = crate::low::Mcdt::enter();
-                    vg_ec_p384_public_key_avx2(o, d, s)
+                    asm_call!(unsafe extern "sysv64" vg_ec_p384_public_key_avx2(o, d, s))
                 }
-                None => vg_ec_p384_public_key(o, d, s),
+                None => asm_call!(unsafe extern "sysv64" vg_ec_p384_public_key(o, d, s)),
             }
         };
         // Whether `d` is in range is public: rind's keys and nonces always
@@ -39,7 +39,7 @@ open Aeneas Aeneas.Std Result VG.Spec.Weierstrass
         // the end of the address space. `self` proves the CPU has AVX2,
         // BMI2 and ADX.
         let ok = unsafe {
-            vg::vg_ecdsa_p384_verify_avx2::vg_ecdsa_p384_verify_avx2(public, e, len, sig, s)
+            asm_call!(unsafe extern "sysv64" (vg::vg_ecdsa_p384_verify_avx2::vg_ecdsa_p384_verify_avx2)(public, e, len, sig, s))
         };
         ok == 1
     }

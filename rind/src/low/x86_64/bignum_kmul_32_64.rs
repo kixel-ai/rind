@@ -1669,7 +1669,6 @@ unsafe fn bignum_kmul_32_64_unchecked(z: &mut [u64], x: &[u64], y: &[u64], t: &m
 }
 
 #[cfg(all(test, rind_abi_check, rind_std))]
-#[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {
     if !(std::arch::is_x86_feature_detected!("adx") && std::arch::is_x86_feature_detected!("bmi2"))

@@ -33,9 +33,11 @@ def Simd : Prop := ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o
 decapsulation answers, which rind asks for a rank-3 matrix. -/
 def KeyPairProbe (k : ℕ) : Prop := k = 3 → ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o
 
-/-- The CPU probe for pyca/verified-garbage's encapsulation answers, which
-rind asks for a rank-3 matrix. -/
-def EncapsProbe (k : ℕ) : Prop := k = 3 → ∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o
+/-- The CPU probes for pyca/verified-garbage's encapsulation answer, which
+rind asks for a rank-3 matrix: the key pair's gives the routine that takes the
+key's hash. -/
+def EncapsProbe (k : ℕ) : Prop := k = 3 →
+  (∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o) ∧ ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o
 
 /-- pyca/verified-garbage's encapsulation does not run at rank `k`: it handles
 only rank 3, and there its probe finds nothing. -/
@@ -43,7 +45,9 @@ def NoEncaps (k : ℕ) : Prop := k = 3 → low.x86_64.mlkem768_vg.Encaps.check =
 
 theorem keyPair_check (h : KeyPairProbe 3) : ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o := h rfl
 
-theorem encaps_check (h : EncapsProbe 3) : ∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o := h rfl
+theorem encaps_check (h : EncapsProbe 3) : ∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o := (h rfl).1
+
+theorem encapsHashed_check (h : EncapsProbe 3) : ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o := (h rfl).2
 
 theorem noEncaps_iff : NoEncaps 3 ↔ low.x86_64.mlkem768_vg.Encaps.check = ok none :=
   ⟨fun h => h rfl, fun h _ => h⟩

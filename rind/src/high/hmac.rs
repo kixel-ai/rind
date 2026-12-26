@@ -674,7 +674,6 @@ impl<H: HmacHash> Tagging<H> {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

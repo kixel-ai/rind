@@ -537,7 +537,7 @@ theorem parse_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
 probe its dispatch reads (`NoEncaps`). -/
 def NoVgEncaps (ps : ParameterSet) : Prop := NoEncaps (k ps)
 
-/-- VG's encapsulation check, which reads only the CPU, returns, where it runs
+/-- VG's encapsulation checks, which read only the CPU, return, where they run
 at all: for ML-KEM-768. -/
 def VgEncapsChecks (ps : ParameterSet) : Prop := EncapsProbe (k ps)
 
@@ -559,6 +559,15 @@ theorem vg_encaps_checks (ps : ParameterSet) (hv : VgEncapsChecks ps) {X : Type}
   · exact encaps_check hv
   · exact ⟨none, rfl⟩
 
+theorem vg_encaps_hashed_checks (ps : ParameterSet) (hv : VgEncapsChecks ps) {X : Type} (P : Params ps X)
+    (hP : IsSet ps P) : ∃ o, mid.mlkem.vg_encaps_hashed P = ok o := by
+  unfold mid.mlkem.vg_encaps_hashed
+  simp only [hP.K, bind_ok]
+  rcases ps
+  · exact ⟨none, rfl⟩
+  · exact encapsHashed_check hv
+  · exact ⟨none, rfl⟩
+
 -- BEGIN vg_encaps
 /-- VG's encapsulation runs only for ML-KEM-768. -/
 theorem vg_encaps_some {ps : ParameterSet} {X : Type} (P : Params ps X) (hP : IsSet ps P)
@@ -570,6 +579,18 @@ theorem vg_encaps_some {ps : ParameterSet} {X : Type} (P : Params ps X) (hP : Is
     exact absurd h' (by simp)
   · rfl
   · have h' : (ok none : Result (Option low.x86_64.mlkem768_vg.Encaps)) = ok (some vg) := h
+    exact absurd h' (by simp)
+
+/-- VG's encapsulation given the key's hash runs only for ML-KEM-768. -/
+theorem vg_encaps_hashed_some {ps : ParameterSet} {X : Type} (P : Params ps X) (hP : IsSet ps P)
+    {vg : _} (h : mid.mlkem.vg_encaps_hashed P = ok (some vg)) : ps = .ML_KEM_768 := by
+  unfold mid.mlkem.vg_encaps_hashed at h
+  simp only [hP.K, bind_ok] at h
+  rcases ps
+  · have h' : ok none = ok (some vg) := h
+    exact absurd h' (by simp)
+  · rfl
+  · have h' : ok none = ok (some vg) := h
     exact absurd h' (by simp)
 
 /-- `vg_array` of a slice of `L` bytes is the array of them. -/
@@ -597,7 +618,7 @@ theorem vgBytes_toVec {n : Usize} (a : Std.Array U8 n) (m : ℕ) (h : a.val.leng
 /-- The encapsulation key `ek` holds `E`: its bytes, their hash where it
 holds it, and, if it has one, the decoded form rind's encryption reads, with
 the hash. A key VG's check parsed holds neither; one `public_key` returns on
-a CPU where VG encapsulates holds no decoded form. -/
+a CPU where VG encapsulates given the hash holds no decoded form. -/
 structure EkHas (ps : ParameterSet) {X : Type} (ek : EncapKey ps X) (E : 𝔹 (384 * k ps + 32)) : Prop where
   bytes : toVec _ ek.bytes.val (ek_length ps ek.bytes) = E
   h_ek : ek.hashed = true → toVec 32 ek.h_ek.val ek.h_ek.property = H E
@@ -609,18 +630,77 @@ theorem EkHolds.has {ps : ParameterSet} {X : Type} {ek : EncapKey ps X} {E : �
   exact ⟨hb, fun _ => hh, fun D' hD' => by rw [hD] at hD'; cases hD'; exact ⟨hDE, hs⟩⟩
 
 -- BEGIN vg_encaps
-/-- The optional hash supplied to VG belongs to the bytes it receives. -/
+/-- The hash supplied to VG belongs to the bytes it receives. -/
 theorem EkHas.vg_hash {ps : ParameterSet} {X : Type} {ek : EncapKey ps X} {E : 𝔹 (384 * k ps + 32)}
-    (he : EkHas ps ek E) (h' : Std.Array U8 32#usize)
-    (hh' : (if ek.hashed then some ek.h_ek else none) = some h') :
-    vgBytes h' = VG.Spec.MlKem.H (vgBytes ek.bytes) := by
-  split at hh'
-  · rename_i hs
-    cases hh'
-    rw [vgBytes_toVec ek.bytes _ (ek_length ps ek.bytes), he.bytes,
-      vgBytes_toVec ek.h_ek 32 ek.h_ek.property, he.h_ek hs, rind.spec.vgMlKem.H_eq]
-  · cases hh'
+    (he : EkHas ps ek E) (hs : ek.hashed = true) :
+    vgBytes ek.h_ek = VG.Spec.MlKem.H (vgBytes ek.bytes) := by
+  rw [vgBytes_toVec ek.bytes _ (ek_length ps ek.bytes), he.bytes,
+    vgBytes_toVec ek.h_ek 32 ek.h_ek.property, he.h_ek hs, rind.spec.vgMlKem.H_eq]
+
+/-- `kc` is what VG's specification of ML-KEM-768 encapsulates `m` to under
+`ek`, within some bound on its `SampleNTT`. -/
+def VgEncapsulated {ps : ParameterSet} {X : Type} (ek : EncapKey ps X) (m : Std.Array U8 32#usize)
+    (kc : Std.Array U8 32#usize × Std.Array U8 1088#usize) : Prop :=
+  ps = .ML_KEM_768 ∧ ∃ iters, VG.Spec.MlKem.encapsInternal VG.Spec.MlKem.mlKem768 iters
+    (vgBytes ek.bytes) (vgBytes m) = some (vgBytes kc.1, vgBytes kc.2)
 -- END vg_encaps
+-- portable: /-- No VG routine runs here. -/
+-- portable: def VgEncapsulated {ps : ParameterSet} {X : Type} (_ : EncapKey ps X) (_ : Std.Array U8 32#usize)
+-- portable:     (_ : Std.Array U8 32#usize × Std.Array U8 1088#usize) : Prop := False
+
+/-- `encaps_vg` returns what VG's specification gives, from whichever routine
+runs, or `None`. -/
+theorem encaps_vg_spec (ps : ParameterSet) (hvc : VgEncapsChecks ps) {X : Type} (P : Params ps X)
+    (hP : IsSet ps P) (ek : EncapKey ps X) (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek E)
+    (m : Std.Array U8 32#usize) :
+    mid.mlkem.EncapKey.encaps_vg P ek m ⦃ r => ∀ kc, r = some kc → VgEncapsulated ek m kc ⦄ := by
+  obtain ⟨o, hvg⟩ := vg_encaps_checks ps hvc P hP
+  obtain ⟨oh, hvh⟩ := vg_encaps_hashed_checks ps hvc P hP
+  unfold mid.mlkem.EncapKey.encaps_vg
+  simp only [hvg, hvh, bind_ok]
+  split
+  on_goal 1 =>
+    rename_i hs
+    cases oh with
+    | none => ?_
+    | some vg =>
+      -- portable: cases vg
+      -- BEGIN vg_encaps
+      obtain rfl := vg_encaps_hashed_some P hP hvh
+      simp only [hP.ek.as_ref, bind_ok]
+      step as ⟨sl, hsv⟩
+      have hl : sl.length = (1184#usize).val := by
+        show sl.val.length = _
+        rw [hsv, ek_length]; rfl
+      simp only [vg_array_spec 1184#usize sl hl, bind_ok]
+      have hek := vg_array_bytes 1184#usize sl hl ek.bytes hsv
+      apply WP.spec_mono (vg_mlkem768_encaps_hashed_spec vg _ ek.h_ek m (by rw [hek]; exact he.vg_hash hs))
+      rintro _ hr kc rfl
+      rw [hek] at hr
+      exact ⟨rfl, hr⟩
+      -- END vg_encaps
+  all_goals
+    cases o with
+    | none =>
+      simp only [WP.spec_ok]
+      intro kc hkc
+      cases hkc
+    | some vg =>
+      -- portable: cases vg
+      -- BEGIN vg_encaps
+      obtain rfl := vg_encaps_some P hP hvg
+      simp only [hP.ek.as_ref, bind_ok]
+      step as ⟨sl, hsv⟩
+      have hl : sl.length = (1184#usize).val := by
+        show sl.val.length = _
+        rw [hsv, ek_length]; rfl
+      simp only [vg_array_spec 1184#usize sl hl, bind_ok]
+      have hek := vg_array_bytes 1184#usize sl hl ek.bytes hsv
+      apply WP.spec_mono (vg_mlkem768_encaps_spec vg _ m)
+      rintro _ hr kc rfl
+      rw [hek] at hr
+      exact ⟨rfl, hr⟩
+      -- END vg_encaps
 
 /-- `encaps_mitigated`, which `Params::encaps` runs, is FIPS 203's
 `ML-KEM.Encaps_internal` for an encapsulation key holding `E`: through its
@@ -653,8 +733,8 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
       exact encaps_rind_fips hv h ps P hP ek E (he.h_ek hs) D hD m
     | none =>
       have hE := he.bytes
-      obtain ⟨o, hvg⟩ := vg_encaps_checks ps hvc P hP
-      simp only [hvg, bind_ok]
+      step with encaps_vg_spec ps hvc P hP ek E he m as ⟨o, ho⟩
+      simp only [mid.mlkem.vg_ran, bind_ok]
       cases o with
       | none =>
         simp only [hP.ek.clone, bind_ok]
@@ -663,84 +743,40 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
         simp only [decoded_clone ps P hP, bind_ok]
         step with encap_key_new_spec h ps P hP ek.bytes _ as ⟨ek', hb', hh', hs', hd'⟩
         exact encaps_rind_fips hv h ps P hP ek' _ (h_eq _ _ _ (by rw [toVec_toList]; exact hh')) _ hD m
-      | some vg =>
-        -- portable: cases vg
+      | some kc =>
+        -- portable: exact (ho kc rfl).elim
         -- BEGIN vg_encaps
-        obtain rfl := vg_encaps_some P hP hvg
-        simp only [core.bool.Bool.then_some, hP.ek.as_ref, bind_ok]
-        step as ⟨sl, hsv⟩
-        have hl : sl.length = (1184#usize).val := by
-          show sl.val.length = _
-          rw [hsv, ek_length]; rfl
-        simp only [vg_array_spec 1184#usize sl hl, bind_ok]
-        have hek := vg_array_bytes 1184#usize sl hl ek.bytes hsv
-        step with vg_mlkem768_encaps_spec vg _ (if ek.hashed then some ek.h_ek else none) m (by
-          intro h' hh'
-          rw [hek]
-          exact he.vg_hash h' hh') as ⟨o1, ho1⟩
-        simp only [mid.mlkem.vg_ran, bind_ok]
-        cases o1 with
-        | none =>
-          simp only [hP.ek.clone, bind_ok]
-          subst hE
-          step with (decoded_new_spec hv h _ P hP ek.bytes).1 (hH hd) as ⟨D, hD⟩
-          simp only [decoded_clone _ P hP, bind_ok]
-          step with encap_key_new_spec h _ P hP ek.bytes _ as ⟨ek', hb', hh', hs', hd'⟩
-          exact encaps_rind_fips hv h _ P hP ek' _ (h_eq _ _ _ (by rw [toVec_toList]; exact hh')) _ hD m
-        | some kc =>
-          obtain ⟨K, c⟩ := kc
-          obtain ⟨iters, hi⟩ := ho1
-          beta_reduce at hi
-          rw [hek, vgBytes_toVec ek.bytes _ (ek_length .ML_KEM_768 ek.bytes), hE, vgBytes_toVec m 32 m.property] at hi
-          obtain ⟨hK, hc⟩ := rind.spec.vgMlKem.encapsInternal_eq iters E _ _ _ hi
-          have hcl : (Std.Array.to_slice c).length = (ctU .ML_KEM_768).val := by
-            show (Std.Array.to_slice c).val.length = _
-            rw [Std.Array.val_to_slice, c.property]; rfl
-          split
-          · rename_i hkc
-            cases hkc
-          rename_i p hkc
-          cases hkc
-          simp only [uncurry_apply_pair, hP.ct.from_slice _ hcl, ofOption, core.option.Option.unwrap, low.ct.into_public, bind_ok, WP.spec_ok]
-          constructor
-          · apply Vector.toList_inj.mp
-            rw [hK, toVec_toList]; rfl
-          · apply Vector.toList_inj.mp
-            rw [hc, toVec_toList, Std.Array.from_val, Std.Array.val_to_slice]; rfl
+        obtain ⟨rfl, iters, hi⟩ := ho kc rfl
+        obtain ⟨K, c⟩ := kc
+        rw [vgBytes_toVec ek.bytes _ (ek_length .ML_KEM_768 ek.bytes), hE, vgBytes_toVec m 32 m.property] at hi
+        obtain ⟨hK, hc⟩ := rind.spec.vgMlKem.encapsInternal_eq iters E _ _ _ hi
+        have hcl : (Std.Array.to_slice c).length = (ctU .ML_KEM_768).val := by
+          show (Std.Array.to_slice c).val.length = _
+          rw [Std.Array.val_to_slice, c.property]; rfl
+        simp only [uncurry_apply_pair, hP.ct.from_slice _ hcl, ofOption, core.option.Option.unwrap, low.ct.into_public, bind_ok, WP.spec_ok]
+        constructor
+        · apply Vector.toList_inj.mp
+          rw [hK, toVec_toList]; rfl
+        · apply Vector.toList_inj.mp
+          rw [hc, toVec_toList, Std.Array.from_val, Std.Array.val_to_slice]; rfl
         -- END vg_encaps
   · intro hd hn
     unfold mid.mlkem.EncapKey.encaps_mitigated
-    obtain ⟨o, hvg⟩ := vg_encaps_checks ps hvc P hP
     simp only [low.ct.secret_slice, Array.to_slice_mut,
-      uncurry_apply_pair, Array.from_slice_self, lift, hd, hvg, bind_ok]
+      uncurry_apply_pair, Array.from_slice_self, lift, hd, bind_ok]
     have hE := he.bytes
     subst hE
     have hdiv := (decoded_new_spec hv h ps P hP ek.bytes).2 hn
+    step with encaps_vg_spec ps hvc P hP ek _ he m as ⟨o, ho⟩
+    simp only [mid.mlkem.vg_ran, bind_ok]
     cases o with
     | none => exact WP.dspec_bind hdiv (fun _ h => h.elim)
-    | some vg =>
-      -- portable: cases vg
+    | some kc =>
+      -- portable: exact (ho kc rfl).elim
       -- BEGIN vg_encaps
-      obtain rfl := vg_encaps_some P hP hvg
-      simp only [core.bool.Bool.then_some, hP.ek.as_ref, bind_ok]
-      step as ⟨sl, hsv⟩
-      have hl : sl.length = (1184#usize).val := by
-        show sl.val.length = _
-        rw [hsv, ek_length]; rfl
-      simp only [vg_array_spec 1184#usize sl hl, bind_ok]
-      have hek := vg_array_bytes 1184#usize sl hl ek.bytes hsv
-      step with vg_mlkem768_encaps_spec vg _ (if ek.hashed then some ek.h_ek else none) m (by
-        intro h' hh'
-        rw [hek]
-        exact he.vg_hash h' hh') as ⟨o1, ho1⟩
-      simp only [mid.mlkem.vg_ran, bind_ok]
-      cases o1 with
-      | none => exact WP.dspec_bind hdiv (fun _ h => h.elim)
-      | some kc =>
-        obtain ⟨iters, hi⟩ := ho1
-        beta_reduce at hi
-        rw [hek, vgBytes_toVec ek.bytes _ (ek_length .ML_KEM_768 ek.bytes)] at hi
-        exact absurd (rind.spec.vgMlKem.encapsInternal_halts _ hi) hn
+      obtain ⟨rfl, iters, hi⟩ := ho kc rfl
+      rw [vgBytes_toVec ek.bytes _ (ek_length .ML_KEM_768 ek.bytes)] at hi
+      exact absurd (rind.spec.vgMlKem.encapsInternal_halts _ hi) hn
       -- END vg_encaps
 
 /-- `parse_mitigated`, which `Params::parse` runs, is FIPS 203's encapsulation
