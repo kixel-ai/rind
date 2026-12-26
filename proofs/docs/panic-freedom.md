@@ -6,7 +6,7 @@ failure, `∀ e, m ≠ .fail e`: Aeneas translates every Rust panic, an
 so `PanicFree` allows only a return (`Ok` or `Err`) or a divergence.
 `PanicFree.of_spec` and `PanicFree.of_dspec` derive it from a total or
 partial correctness theorem, so each entry point below takes it from the
-theorem this section states for it, under that theorem's hypotheses: the
+entry point's own theorem, under that theorem's hypotheses: the
 outside facts (`Runs`, `Held`, a CPU check's return), the hand models of
 untranslated dispatch, the invariant its key type's constructors establish,
 and for a message hashed in one call `maxInput`, past which `mid::sha2`
@@ -81,7 +81,7 @@ The following proofs also cover the outer key encodings and dispatch.
   Portable also covers X25519 parsing and agreement and X-Wing ciphertext parsing.
 - On x86_64 and aarch64, `RsaOaepLoad.lean` covers all five RSA-OAEP
   loaders, encryption and decryption. The operations inherit the hypotheses
-  of `RsaOaepApi.lean` above. The message and ciphertext are arbitrary.
+  of `RsaOaepApi.lean`. The message and ciphertext are arbitrary.
 - `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
   aarch64, armv7 and 64-bit portable.
   `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for

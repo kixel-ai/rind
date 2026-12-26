@@ -78,7 +78,7 @@ kernels (`rind/src/low/x86_64/aes_gcm_vaes/`), by
 `admin/aes-gcm-x86/generate`. Hand-written lines include each file's inline unit tests. Tests under `rind-tests/tests` and
 `rind/src/test`, vectors, fuzz targets, and tooling are not counted, since
 they are not what ships. The Lean split is by file name, from
-[the proofs' layout](../../proofs/docs/layout.md#layout), and is a reading aid:
+[the proofs' directory map](../../proofs/README.md#what-is-proven), and is a reading aid:
 the trust base's own list, [`proofs/docs/trust-base.md#trust-base`](../../proofs/docs/trust-base.md#trust-base),
 is authoritative.
 
