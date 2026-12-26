@@ -627,7 +627,7 @@ jobs:
   spec-server-build:
     needs: select
     if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && (inputs.mode || github.event_name) != 'push' }}
-    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -670,7 +670,7 @@ jobs:
       matrix:
         group: [slhdsa, rest]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['spec-tests'] || fromJSON('[]') }}
-    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -700,7 +700,7 @@ jobs:
   model-check:
     needs: select
     if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'model-check')) && (inputs.mode || github.event_name) != 'push' }}
-    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

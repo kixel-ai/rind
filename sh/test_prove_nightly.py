@@ -126,7 +126,7 @@ class Jobs(unittest.TestCase):
             ({**self.strict, "inputs.runner": "async"}, ["self-hosted", "public-async-arm64"]),
             ({**self.week, "inputs.runner": "hosted"}, "ubuntu-24.04"),
         ]:
-            for job in {"keys", "bytes"} | hol:
+            for job in {"keys", "bytes", "spec-server-build", "spec-tests"} | hol:
                 self.assertEqual(evaluate(JOBS[job]["runs-on"], ctx), runner, job)
 
     def test_release_output(self):

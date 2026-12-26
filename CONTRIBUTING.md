@@ -321,6 +321,22 @@ and a full proof run.
 
 Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
 
+On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`, `check`, `miri`, `x86-cpu`, `sanitizers`, `build` (stable glibc, qemu and portable) and `fuzz` use the `public-async` runners. `build`'s `wasm` job and `prove`'s `spec-server-build`, `spec-tests` and `model-check` jobs use `azure-arm`'s `public-async-arm64` runners. So do `nanoda`, `prove`'s aarch64 `vg` row, `build`'s aarch64 glibc and `armv7` jobs and `lints`' aarch64 clippy. Branch and fork dispatches use GitHub-hosted runners.
+
+### Proofs on public-async-arm64
+
+The wasm, spec-server-build, spec-tests and model-check jobs moved to `public-async-arm64` after passing on `azure-arm` on 2026-12-26. Their wall times exclude queue wait and were measured by running each job command under `quest gate` with the job's environment. Each remains within its workflow limit.
+
+| Job | Wall time | Limit (min) |
+| --- | ---: | ---: |
+| build / wasm | 2m20s | 20 |
+| prove / spec-server-build | 4s | 60 |
+| prove / spec-tests, `slhdsa` | 2m19s | 60 |
+| prove / spec-tests, `rest` | 2m55s | 60 |
+| prove / model-check | 5m14s | 60 |
+
+The spec tests and `model-check` compare Lean with rind built for the host, so these jobs use the aarch64 backend for their Rust side on `public-async-arm64` instead of the x86_64 backend they used on `public-async`.
+
 ## Merge queue
 
 PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), as squash commits.
