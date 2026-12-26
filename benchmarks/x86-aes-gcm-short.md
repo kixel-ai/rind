@@ -77,10 +77,11 @@ head and aws-lc-rs for all three key sizes. The head-to-aws-lc-rs ratios over
 those rows were 0.67–0.87 for AES-128, 0.82–1.05 for AES-192 and 0.83–1.04
 for AES-256. The head-to-base ratios were 1.26–1.61, 1.29–1.88 and 1.29–1.86
 respectively. This host has no Arrow Lake P-core, so those ratios do not
-replace the Arrow Lake measurements above. These lengths are exploratory and
-are not published benchmark rows. The base's intrinsic tail is an unproven
-fast path, while this tail is the proven assembly path required by the
-verification-first rule.
+replace the Arrow Lake measurements above. The published TLS row with 64 B of
+application data seals a 65-byte AEAD record. On this host it measured 290.7 ns
+on the head versus 256.8 ns on the merge base, a 1.13 ratio, below the 1.20
+limit. The base's intrinsic tail is an unproven fast path, while this tail is
+the proven assembly path required by the verification-first rule.
 
 ## VAES from 65 through 255 bytes
 
