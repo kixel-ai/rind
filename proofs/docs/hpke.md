@@ -94,7 +94,7 @@ boxed key to its KEM, allocation and drop remain trusted.
   X-Wing key with a decoded matrix needs no new sampler witness.
 
 `Rind/X86_64/HpkeHacl.lean` and its aarch64 copy restate DHKEM(P-256,
-HKDF-SHA256), DHKEM(X25519, HKDF-SHA256) and export-only setup against HACL*'s
+HKDF-SHA256), DHKEM(X25519, HKDF-SHA256) and setup over them against HACL*'s
 `Spec.Agile.HPKE.fst`, which `Rind/HaclHpke.lean` transliterates. HACL*
 specifies no other KEM, so P-384, P-521 and the post-quantum KEMs rest on rind's
 reading of RFC 9180 and draft-ietf-hpke-pq.
@@ -104,6 +104,13 @@ reading of RFC 9180 and draft-ietf-hpke-pq.
   those bytes. When it gives none, rind returns an error. `decap_p256` and
   `decap_x25519` say the same of `decap`, and `derive_p256` and `derive_x25519`
   of `derive_key_pair`, its public key included.
+- `sender_p256` and `sender_x25519` say that `Sender::new` returns the
+  encapsulated key and encryption context of `setupBaseS` at the scalar that rind
+  drew, and `recipient_p256` and `recipient_x25519` that `Recipient::new` returns
+  the context of `setupBaseR`: its key, base nonce, sequence number and exporter
+  secret, for every KDF and sealing AEAD. Where HACL* gives none, rind returns an
+  error. They need no claim about `encapsulate` or `decapsulate`, and the X25519
+  ones are what `benchmarks/verified.toml` pins for setup.
 - `exportOnly_iff` says that `setup.ExportOnly` holds the exporter secret of
   `key_schedule` at HACL*'s `ExportOnly`, and `export_only` that exporting is
   `context_export`.

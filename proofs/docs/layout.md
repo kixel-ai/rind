@@ -115,7 +115,7 @@
   `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/HpkeSpec.lean`: RFC
   9180's labeled key schedule, and `Rind/HpkeSpecTest.lean`, its known-answer
   tests; `Rind/HaclHpke.lean`: HACL*'s `Spec.Agile.HPKE.fst`, proven equal to `Rind/HpkeSpec.lean`, and
-  `Rind/X86_64/HpkeHacl.lean`: DHKEM on P-256 and X25519, and export-only setup, proven to be HACL*'s; `Rind/Vale.lean`,
+  `Rind/X86_64/HpkeHacl.lean`: DHKEM on P-256 and X25519, and base-mode and export-only setup, proven to be HACL*'s; `Rind/Vale.lean`,
   `Rind/ValeBytes.lean`, and `Rind/Gf128.lean`: Vale's AES and GF(2^128) specs
   and their lemmas, and `Rind/AesInverse.lean`, FIPS 197's equivalent inverse
   cipher.
