@@ -501,8 +501,7 @@ that `cargo tree -i aws-lc-rs` prints only `aws-lc-rs v1.999.0` from
 rind-patch and `cargo tree -i aws-lc-sys` finds no package: an exact or
 bounded requirement can keep the original. rustls's `aws_lc_rs` provider,
 rustls-webpki's `aws-lc-rs` feature, and rcgen's `aws_lc_rs` feature build
-on the patch. Rustls's default `tls12` feature requires `tls_prf`, which the
-published rind-aws-lc-rs 1.0.3 lacks. The patch fixture exercises TLS 1.2
+on the patch. The patch fixture exercises TLS 1.2
 with the adapter from this checkout ([`sh/patch.sh`](../../sh/patch.sh)). The
 adapter accepts every aws-lc-rs feature but `fips`, since rind has no
 validated FIPS 140-3 module, and wipes keys as aws-lc-rs does. In a tree that

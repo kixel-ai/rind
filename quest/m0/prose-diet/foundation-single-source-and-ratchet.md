@@ -26,6 +26,5 @@ Implementation scope:
 
 ## Related
 
-- [Slim root agent prose and fix verified stale doc claims](/quest/m0/prose-diet/core-prose-and-stale-fixes.md) - removes `AGENTS.md`'s copy of the foundation list and `Neon`
 - [Shard verified.toml and foundation registries and inline hand-model quotes](/quest/m0/proof-ergonomics/shard-verified-foundations-and-inline-quotes.md) - also edits `admin/lean_foundations.py` and shards `benchmarks/verified.toml` under `CODEOWNERS` (can land in either order)
 - [Maintainer reviews and hash-pins the foundations of today's live checkmarks](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - eventually empties and removes `AWAITING_HUMAN_REVIEW` and enables CODEOWNERS branch protection

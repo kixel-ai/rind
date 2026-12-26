@@ -22,7 +22,3 @@ Implementation scope:
    - Extend `sh/select-jobs.sh --check` (run by `quest.toml`'s `gh` task) to verify that every workflow accepting a `jobs`, `benches`, or `targets` dispatch filter enforces the non-`main` empty-filter guard (skipping `workflow_call`), declares `all`, and does not trigger `partial()`.
    - Update/add shell tests in `sh/test-dispatch.sh` or `sh/test_affected.py`.
 3. **Verify:** run `just ci` (`gh`, `shell`, `quest`), including `actionlint`, `sh/select-jobs.sh --check`, and `sh/release-check.sh --check`.
-
-## Related
-
-- [Slim root agent prose and fix verified stale doc claims](/quest/m0/prose-diet/core-prose-and-stale-fixes.md) - trims the dispatch-scoping reminder in `AGENTS.md` and `CONTRIBUTING.md`
