@@ -2,9 +2,9 @@
 
 ## Goal
 
-`.github/workflows/bench.yml`'s `main` runs on `kixel-ai/rind` run on `azure-ci` (`[self-hosted, public-async]`) for `instructions` (once cross-vendor SwoleSim parity with hosted runners is verified) and all nine `x86_64-unknown-linux-gnu` `native` matrix rows, and on `azure-arm` (`[self-hosted, public-async-arm64]`) for the three `aarch64-unknown-linux-gnu` `native` matrix rows, while keeping `armv7-unknown-linux-gnueabihf` (two rows), `gate`, and all branch, fork, and non-`main` dispatches on GitHub's hosted runners. Before-and-after runs confirm clean NixOS execution (without `apt-get`, `dtolnay/rust-toolchain`, or compiling `cargo-swole`), repeatable ratios under `async.slice` load verified via `admin/bench-report gate`, no merge-queue latency regression on `public` or `public-linux-arm64`, and updated `benchmarks/gaps.toml`, `admin/bench-report` generated prose, `TESTING.md`, and workflow comments for the fixed Xeon 6973P-C and Cobalt 200 CPUs.
+`.github/workflows/bench.yml`'s `main` runs on `kixel-ai/rind` run on `azure-ci` (`[self-hosted, public-async]`) for `instructions` (once cross-vendor SwoleSim parity with hosted runners is verified) and all nine `x86_64-unknown-linux-gnu` `native` matrix rows, and on `azure-arm` (`[self-hosted, public-async-arm64]`) for the three `aarch64-unknown-linux-gnu` `native` matrix rows, while leaving `armv7-unknown-linux-gnueabihf` (two rows) to [armv7-bench-pi](/quest/m5/armv7-bench-pi.md) and keeping `gate` and all branch, fork, and non-`main` dispatches on GitHub's hosted runners. Before-and-after runs confirm clean NixOS execution (without `apt-get`, `dtolnay/rust-toolchain`, or compiling `cargo-swole`), repeatable ratios under `async.slice` load verified via `admin/bench-report gate`, no merge-queue latency regression on `public` or `public-linux-arm64`, and updated `benchmarks/gaps.toml`, `admin/bench-report` generated prose, `TESTING.md`, and workflow comments for the fixed Xeon 6973P-C and Cobalt 200 CPUs.
 
-Non-goals: moving `armv7-unknown-linux-gnueabihf` rows off hosted `ubuntu-24.04-arm` (Cobalt 200 lacks AArch32, so `setarch linux32` fails); moving `ctgrind.yml`.
+Non-goals: moving `armv7-unknown-linux-gnueabihf` rows (Cobalt 200 lacks AArch32, so `setarch linux32` fails); moving `ctgrind.yml`.
 
 ## Plan
 
@@ -15,7 +15,7 @@ Decided 2026-12-12 (maintainer): ✅ revisit the earlier 2026-12-12 `public-asyn
 - Apply the upstream-`main` allowlist guard so branch, fork, and non-`main` dispatches stay on hosted runners instead of sitting queued for 24 hours:
   - `instructions` (if parity holds) and `x86_64-unknown-linux-gnu` `native` rows: `github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04'`
   - `aarch64-unknown-linux-gnu` `native` rows: `github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04-arm'`
-  - `armv7-unknown-linux-gnueabihf` `native` rows stay on `'ubuntu-24.04-arm'`, and `gate` stays on `'ubuntu-24.04'`.
+  - `armv7-unknown-linux-gnueabihf` `native` rows keep the runner they have, and `gate` stays on `'ubuntu-24.04'`.
 - In `native`, guard `dtolnay/rust-toolchain`, `Install swole`, and `Install OpenSSL` (`apt-get`) with `runner.environment != 'self-hosted'`, and run all non-skipped `native` shell steps (`Select benchmarks`, `Record the CPU`, `Run benchmarks`, `Save results`, and `Summarize`) inside `nix develop .#bench-native` on self-hosted NixOS runners (reusing Nix-cached `packages.swole`, `jq`, and `util-linux`, which the `ci-slot` runner PATH omits).
 - Before merging, verify the branch fallback by dispatching a scoped `bench.yml` (`-f benches='sha2'`) on the PR branch and confirming every job runs on hosted Ubuntu runners.
 - After merging to `main`, dispatch `bench.yml` twice on `main`, download both runs' `bench-*` artifacts, and run `admin/bench-report gate <second> --previous <first>` directly (since `bench.yml`'s `gate` job runs only on `github.event_name == 'schedule'` and compares only against the previous scheduled run), then observe the next scheduled run to confirm:
@@ -26,4 +26,5 @@ Decided 2026-12-12 (maintainer): ✅ revisit the earlier 2026-12-12 `public-asyn
 
 ## Related
 
+- [Run bench.yml's armv7 rows on the Raspberry Pi](/quest/m5/armv7-bench-pi.md) - moves the armv7 rows and can share the `bench-native` shell
 - [Second public-async rollout](/TESTING.md#second-public-async-rollout) - results for the other Nix-backed x86_64 workflows

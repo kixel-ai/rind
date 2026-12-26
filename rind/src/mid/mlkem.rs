@@ -257,11 +257,21 @@ type Encoded<P> = <<P as Params>::Vector as Vector>::Encoded;
 
 /// pyca/verified-garbage's encapsulation, for ML-KEM-768 where it runs.
 ///
-/// It measured faster than rind's at every tier it runs on, parsing the key
-/// included: see `low::mlkem768_vg`.
+/// It measured faster than rind's at every tier it runs on, for a key that
+/// rind's would have to decode: see `low::mlkem768_vg`.
 fn vg_encaps<P: Params>() -> Option<low::mlkem768_vg::Encaps> {
     match P::K {
         3 => low::mlkem768_vg::Encaps::check(),
+        _ => None,
+    }
+}
+
+/// pyca/verified-garbage's encapsulation to a key whose hash is known, for
+/// ML-KEM-768 where it runs. Elsewhere, a key pair's public key keeps its
+/// decoded form, from which rind's is faster: see `low::mlkem768_vg`.
+fn vg_encaps_hashed<P: Params>() -> Option<low::mlkem768_vg::EncapsHashed> {
+    match P::K {
+        3 => low::mlkem768_vg::EncapsHashed::check(),
         _ => None,
     }
 }
@@ -276,7 +286,8 @@ fn vg_key_pair<P: Params>() -> Option<low::mlkem768_vg::KeyPair> {
 }
 
 /// `bytes` as the array of ML-KEM-768's size that VG's routines take, which
-/// it is whenever [`vg_encaps`] or [`vg_key_pair`] gave a routine.
+/// it is whenever [`vg_encaps`], [`vg_encaps_hashed`], or [`vg_key_pair`]
+/// gave a routine.
 fn vg_array<const L: usize>(bytes: &[u8]) -> &[u8; L] {
     bytes
         .try_into()
@@ -346,10 +357,10 @@ impl<P: Params> DecapKey<P> {
     }
 
     /// Return the corresponding [`EncapKey`]: without its decoded form where
-    /// VG encapsulates, which needs none.
+    /// VG encapsulates given the hash, which needs none.
     pub(crate) fn encapsulation_key(&self) -> EncapKey<P> {
         let _entry = low::Entry::new_public();
-        match vg_encaps::<P>() {
+        match vg_encaps_hashed::<P>() {
             Some(_) => EncapKey {
                 bytes: self.ek_pke.bytes.clone(),
                 h_ek: self.ek_pke.h_ek,
@@ -366,7 +377,7 @@ impl<P: Params> DecapKey<P> {
     /// [`Self::decaps_with`] and the returned key.
     pub(crate) fn split_encapsulation_key(&mut self) -> EncapKey<P> {
         let _entry = low::Entry::new_public();
-        let decoded = match vg_encaps::<P>() {
+        let decoded = match vg_encaps_hashed::<P>() {
             Some(_) => None,
             None => self.ek_pke.decoded.take(),
         };
@@ -875,10 +886,11 @@ pub struct EncapKey<P: Params> {
     /// encapsulation hashes it. A flag, not an `Option`, so that the
     /// all-zero value a wipe leaves is a valid one.
     hashed: bool,
-    /// What rind's encryption multiplies by: `None` where VG encapsulates,
-    /// in a decapsulation key that moved it to its split-off encapsulation
-    /// key, and once a key pair holding it is wiped. Boxed, as
-    /// ML-KEM-1024's is 10 KiB, so moving a key copies little.
+    /// What rind's encryption multiplies by: `None` in a key VG parsed or
+    /// whose hash VG's encapsulation takes, in a decapsulation key that moved
+    /// it to its split-off encapsulation key, and once a key pair holding it
+    /// is wiped. Boxed, as ML-KEM-1024's is 10 KiB, so moving a key copies
+    /// little.
     decoded: Option<Box<Decoded<P>>>,
 }
 
@@ -1129,18 +1141,28 @@ impl<P: Params> EncapKey<P> {
         if let Some(decoded) = &self.decoded {
             return self.encaps_rind(decoded, m);
         }
-        // A key VG parsed, or a key pair's where VG encapsulates.
-        if let Some(vg) = vg_encaps::<P>() {
-            let h_ek = self.hashed.then_some(&self.h_ek);
-            // `None` with probability below 2^-261: rind's arithmetic then
-            // computes the same secret.
-            if let Some((k, c)) = vg_ran(vg.encaps(vg_array(self.bytes.as_ref()), h_ek, &m.0)) {
-                let c = P::CiphertextBytes::from_slice(&c).unwrap();
-                return (SharedSecret(k), Ciphertext(low::ct::into_public(c)));
-            }
+        // `None` where VG does not run and, with probability below 2^-261,
+        // where it does: rind's arithmetic then computes the same secret.
+        if let Some((k, c)) = vg_ran(self.encaps_vg(&m.0)) {
+            let c = P::CiphertextBytes::from_slice(&c).unwrap();
+            return (SharedSecret(k), Ciphertext(low::ct::into_public(c)));
         }
         let decoded = Decoded::new(&self.bytes);
         Self::new(self.bytes.clone(), decoded.clone()).encaps_rind(&decoded, m)
+    }
+
+    /// FIPS 203's `ML-KEM.Encaps_internal`, on VG's routine where one runs:
+    /// the one that takes the key's hash, if this key holds it.
+    fn encaps_vg(&self, m: &[u8; 32]) -> Option<([u8; 32], [u8; 1088])> {
+        if self.hashed
+            && let Some(vg) = vg_encaps_hashed::<P>()
+        {
+            return vg.encaps_hashed(vg_array(self.bytes.as_ref()), &self.h_ek, m);
+        }
+        match vg_encaps::<P>() {
+            Some(vg) => vg.encaps(vg_array(self.bytes.as_ref()), m),
+            None => None,
+        }
     }
 
     /// FIPS 203's `ML-KEM.Encaps_internal`, on rind's arithmetic over
@@ -1876,7 +1898,7 @@ mod tests {
     }
 
     // Splitting a key pair moves its decoded form to the encapsulation key,
-    // where VG does not encapsulate, so the pair holds it once; both halves
+    // where VG does not encapsulate to it, so the pair holds it once; both halves
     // still encapsulate and decapsulate as the whole key does.
     #[test]
     fn split_moves_decoded() {
@@ -1888,7 +1910,7 @@ mod tests {
             let rind_keygen = dk.ek_pke.decoded.is_some();
             let ek = dk.split_encapsulation_key();
             assert_eq!(ek.as_bytes().as_ref(), whole.ek_pke.as_bytes().as_ref());
-            if vg_encaps::<P>().is_none() {
+            if vg_encaps_hashed::<P>().is_none() {
                 assert!(dk.ek_pke.decoded.is_none());
                 assert_eq!(ek.decoded.is_some(), rind_keygen);
             } else {

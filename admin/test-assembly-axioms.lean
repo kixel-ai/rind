@@ -1,6 +1,6 @@
-import Rind.Aarch64.CompareBridge
 import Rind.Aarch64.ChaCha20Poly1305Binding
 import Rind.Aarch64.ChaCha20Poly1305Sail
+import Rind.Aarch64.CompareSail
 
 open VG VG.AArch64 Rind.AArch64.ChaCha20Poly1305 rind.spec
 open rind.aarch64.chacha20poly1305asm ArmPilot.Routine
@@ -63,10 +63,10 @@ theorem vacuousPublic :
   (rind.aarch64.chacha20poly1305binding.binding .x0 .x1 .x2 .x3 .x4 .x5 32 36)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/wrong-byte-program.lean"
-  "Rind.Aarch64.CompareBridge" "rejected"
-  "rind::low::aarch64::cpu::ct_compare_16"
-  rind.aarch64.compare.ct_compare_bytes_sail rind.aarch64.low.aarch64.cpu.ct_compare_bytes _
-  (rind.aarch64.compare.bytesBinding .x0 .x1 .x2 .x3 .x3)
+  "Rind.Aarch64.CompareSail" "rejected"
+  "rind::low::aarch64::bignum_eq::bignum_eq"
+  rind.aarch64.compare.ct_compare_16_sail rind.aarch64.chacha20poly1305binding.sealCall inout
+  (rind.aarch64.chacha20poly1305binding.binding .x0 .x1 .x2 .x3 .x4 .x5 32 36)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/wrong-output.lean"
   "Rind.Aarch64.ChaCha20Poly1305Binding" "rejected"

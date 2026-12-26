@@ -34,7 +34,6 @@ Implementation:
 
 ## Related
 
-- [Deduplicate flake.lock inputs and trim devShells.default](/quest/m0/ci-speed/dedup-flake-and-trim-default-shell.md) - removes `valgrind` from `devShells.default`
 - [Delete libcrux-hacl-rs, libcrux-macros, and cfg-if from rind](/quest/m2/delete-libcrux-and-cfg-if-from-rind.md) - complementary `rind` TCB and `cargo-vet` exemption cut
 - [Explicit additive std, alloc, and wasm_js Cargo features](/quest/m4/api-cleanup/cargo-features-std-alloc-wasm.md) - builds on this quest's removal of the `__ctgrind` Cargo feature
 - [Trim and deduplicate workspace dev, bench, and test dependencies](/quest/m4/trim-workspace-dev-and-bench-deps.md) - drops `libcrux-*`'s stale duplicate `crabgrind 0.3.1` in `rind-bench`

@@ -17,7 +17,7 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   instructions. Without it, as on the Raspberry Pi 4, CM4, and Zero 2 W, they
   run [aws-lc]'s NEON and scalar assembly instead (see
   [ALGORITHMS.md](../ALGORITHMS.md)), `rind::cpu::has_aes_hardware()` is false, and
-  rind-rustls and rind-dimpl prefer ChaCha20-Poly1305. Where the CPU has
+  rind-dimpl prefers ChaCha20-Poly1305. Where the CPU has
   SVE2, as Armv9 cores from Neoverse N2 and Cortex-A710 on do,
   ChaCha20-Poly1305 runs [verified-garbage]'s SVE2 assembly; otherwise it
   selects between verified-garbage's NEON assembly and aws-lc's by
@@ -35,7 +35,7 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   `x86_64-unknown-uefi` disable it and run the portable backend. Without `aes` and `pclmulqdq`, as on
   Core 2 and Nehalem, AES and GHASH run [aws-lc]'s SSSE3 assembly instead
   (see [ALGORITHMS.md](../ALGORITHMS.md)), `rind::cpu::has_aes_hardware()` is false,
-  and rind-rustls and rind-dimpl prefer ChaCha20-Poly1305. Without `avx2`, as
+  and rind-dimpl prefers ChaCha20-Poly1305. Without `avx2`, as
   on Sandy Bridge, Ivy Bridge, and AMD's Bulldozer and Jaguar cores,
   ChaCha20-Poly1305 runs rind's copies of [aws-lc]'s SSE4.1 assembly,
   ChaCha20, SHA1, and SHA256 aws-lc's SSSE3 assembly, or for SHA its AVX
@@ -91,8 +91,8 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   the CPU has the ARMv8 crypto extension, as most 32-bit Android devices do,
   AES, GHASH, SHA1, and SHA256 run [aws-lc]'s assembly for it instead, and
   without it AES and GHASH run aws-lc's NEON assembly where the CPU has NEON.
-  Without it, `rind::cpu::has_aes_hardware()` is false, and rind-rustls and
-  rind-dimpl prefer ChaCha20-Poly1305, which is faster there: ChaCha20 runs
+  Without it, `rind::cpu::has_aes_hardware()` is false, and
+  rind-dimpl prefers ChaCha20-Poly1305, which is faster there: ChaCha20 runs
   aws-lc's assembly, and so does Poly1305 where the CPU has NEON. SHA-384,
   SHA-512, and SHA-512/256 always run aws-lc's assembly, with NEON where the
   CPU has it, as do SHA-1 and SHA-256 without the crypto extension, and with
@@ -120,8 +120,8 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   does not run on, run the portable backend: what 32-bit `arm` runs without
   NEON and the crypto extension, with portable Rust in place of the assembly
   `arm` always runs (see [ALGORITHMS.md](../ALGORITHMS.md)). It needs no CPU
-  features, `rind::cpu::has_aes_hardware()` is false, and rind-rustls and
-  rind-dimpl prefer ChaCha20-Poly1305. Stable Rust shows a build script an
+  features, `rind::cpu::has_aes_hardware()` is false, and
+  rind-dimpl prefers ChaCha20-Poly1305. Stable Rust shows a build script an
   ARM target's version only in its triple, so `arm-unknown-linux-gnueabihf`
   runs the portable backend even when built for a newer core. CI tests it on
   32-bit `x86` (`i686`, on Windows and Android), on `arm-linux-androideabi`,

@@ -14,7 +14,6 @@ it, and runs this on `<dir>/{aarch64,x86_64}/code`, which `admin/drop-glue`'s
   `proofs/verified-garbage/RindIsa/Drop.lean` that `<dir>/paths` has, which
   `proofs/DropPaths.lean` printed after it explored the new code, or none if
   any entry needs an edit by hand. `admin/prove` then puts the old listings back.
-  It also sets the sizes in `proofs/docs/release-rust.md`'s table.
 - `check` only fails if the listings, or the sizes in the certificates, are
   not the release build's. It needs no Lean, so `just ci` runs it.
 
@@ -39,7 +38,6 @@ import tempfile
 
 DROP = Path("proofs/Rind/Drop")
 CERTIFICATES = Path("proofs/verified-garbage/RindIsa/Drop.lean")
-DOC = Path("proofs/docs/release-rust.md")
 # Each architecture's Lean namespace, module prefix and what its listing imports.
 ARCHES = {"aarch64": ("AArch64", "Aarch64", "Aarch64"), "x86_64": ("X86_64", "X86_64", "X86_64Zero")}
 COMMAND = "just prove drop-listings"
@@ -516,13 +514,6 @@ def certify(text, updates):
     return text, done, refused
 
 
-def tabled(text, headers):
-    """The document with each drop's sizes in its table, x86_64's first."""
-    x86, arm = ({line.split()[1]: line.split()[2] for line in headers[arch] if line.startswith("drop ")} for arch in ("x86_64", "aarch64"))
-    return re.sub(r"^(\| .* \| `(\w+)` \|) (\d+) \| (\d+) \|$",
-                  lambda row: f"{row[1]} {x86.get(row[2], row[3])} | {arm.get(row[2], row[4])} |", text, flags=re.M)
-
-
 def main():
     if len(sys.argv) != 4 or sys.argv[1] not in ("check", "write", "certify"):
         sys.exit("usage: admin/drop-listings (check | write | certify) <llvm tools> <dir>")
@@ -538,10 +529,6 @@ def main():
             sys.exit(f"admin/drop-listings: changed nothing, since these need an edit by hand, then `{COMMAND}` again:\n" + "\n".join(why))
         if text != certificates:
             CERTIFICATES.write_text(text)
-        doc = DOC.read_text()
-        if (sized := tabled(doc, {arch: parse(code[arch])[0] for arch in ARCHES})) != doc:
-            DOC.write_text(sized)
-            print(f"{DOC}: set the sizes in its table")
         print(f"{CERTIFICATES}: " + (f"rewrote {len(done)} certificates: {', '.join(done)}" if done else "every certificate still holds"))
         return
     stale, new = False, []
