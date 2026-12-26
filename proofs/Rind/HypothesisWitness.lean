@@ -105,7 +105,19 @@ private def dispatchModels : List (Name × Name) := [
   (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_avx2, `rind.x86_64.witness.sha1Model),
   (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_avx, `rind.x86_64.witness.sha1Model),
   (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_ssse3, `rind.x86_64.witness.sha1Model),
-  (`rind.x86_64.low.x86_64.sha1.sha1_compress_padded_shaext, `rind.x86_64.witness.sha1PaddedModel)]
+  (`rind.x86_64.low.x86_64.sha1.sha1_compress_padded_shaext, `rind.x86_64.witness.sha1PaddedModel),
+  (`rind.x86_64.anykey.mid.mldsa.MlDsa44.Insts.RindMidMldsaParamsArrayU81312ArrayU82560ArrayU82420.keygen,
+    `rind.x86_64.witness.mldsa44Keygen),
+  (`rind.x86_64.anykey.mid.mldsa.MlDsa44.Insts.RindMidMldsaParamsArrayU81312ArrayU82560ArrayU82420.public_key_from_secret,
+    `rind.x86_64.witness.mldsa44Load),
+  (`rind.x86_64.anykey.mid.mldsa.MlDsa65.Insts.RindMidMldsaParamsArrayU81952ArrayU84032ArrayU83309.keygen,
+    `rind.x86_64.witness.mldsa65Keygen),
+  (`rind.x86_64.anykey.mid.mldsa.MlDsa65.Insts.RindMidMldsaParamsArrayU81952ArrayU84032ArrayU83309.public_key_from_secret,
+    `rind.x86_64.witness.mldsa65Load),
+  (`rind.x86_64.anykey.mid.mldsa.MlDsa87.Insts.RindMidMldsaParamsArrayU82592ArrayU84896ArrayU84627.keygen,
+    `rind.x86_64.witness.mldsa87Keygen),
+  (`rind.x86_64.anykey.mid.mldsa.MlDsa87.Insts.RindMidMldsaParamsArrayU82592ArrayU84896ArrayU84627.public_key_from_secret,
+    `rind.x86_64.witness.mldsa87Load)]
 
 /-- Unfold wrappers so the pin records the actual calls, successful return
 patterns, and connectives. Each existential belongs to a single return. -/

@@ -6,6 +6,15 @@ open Aeneas Aeneas.Std Result
 
 namespace rind.armv7.nist
 
+/- The encoder's Type instances carry Debug, which encoding never calls. -/
+opaque high.asn1.Integer.Insts.CoreFmtDebug.fmt :
+  high.asn1.Integer → core.fmt.Formatter →
+    Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
+opaque high.asn1.pkix.EcdsaSigValue.Insts.CoreFmtDebug.fmt :
+  high.asn1.pkix.EcdsaSigValue → core.fmt.Formatter →
+    Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
 opaque high.asn1.Error.Insts.CoreFmtDebug.fmt :
   high.asn1.Error → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
 

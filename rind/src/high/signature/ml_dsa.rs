@@ -4,6 +4,7 @@
 //! type.
 
 use core::fmt;
+use core::panic::{RefUnwindSafe, UnwindSafe};
 
 use super::{Pkcs8, Spki};
 use crate::error::{Error, KeyFormatError};
@@ -290,12 +291,43 @@ impl<P: ParameterSet> KeyPair<P> {
     }
 }
 
+#[cfg(test)]
 impl<P: ParameterSet> KeyPair<P> {
     /// The parameter set's OID.
     pub(crate) const fn oid() -> &'static asn1::ObjectId {
         P::ALGORITHM.oid
     }
 }
+
+// Every parameter set's keys and signatures hold only owned data, so a panic
+// leaves none half-changed behind a shared borrow. `Params` cannot say so for
+// a generic caller, since Aeneas translates no supertrait that is one of these
+// two.
+impl<P: ParameterSet> UnwindSafe for PublicKey<P> {}
+impl<P: ParameterSet> RefUnwindSafe for PublicKey<P> {}
+impl<P: ParameterSet> UnwindSafe for KeyPair<P> {}
+impl<P: ParameterSet> RefUnwindSafe for KeyPair<P> {}
+impl<P: ParameterSet> UnwindSafe for Signer<'_, P> {}
+impl<P: ParameterSet> RefUnwindSafe for Signer<'_, P> {}
+impl<P: ParameterSet> UnwindSafe for Verifier<'_, P> {}
+impl<P: ParameterSet> RefUnwindSafe for Verifier<'_, P> {}
+impl<P: ParameterSet> UnwindSafe for Signature<P> {}
+impl<P: ParameterSet> RefUnwindSafe for Signature<P> {}
+
+// What the impls above claim holds of each parameter set's own arrays, which
+// carry no such impl.
+const _: () = {
+    const fn unwind_safe<T: UnwindSafe + RefUnwindSafe>() {}
+    macro_rules! held {
+        ($($set:ty),* $(,)?) => {$(
+            unwind_safe::<$set>();
+            unwind_safe::<<$set as Params>::PublicKey>();
+            unwind_safe::<<$set as Params>::SecretKey>();
+            unwind_safe::<<$set as Params>::Signature>();
+        )*};
+    }
+    held!(MlDsa44, MlDsa65, MlDsa87);
+};
 
 #[cfg(test)]
 impl<P: ParameterSet> KeyPair<P> {

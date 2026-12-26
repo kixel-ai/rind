@@ -1905,6 +1905,20 @@ theorem decodeMlDsa_der {oid : high.asn1.ObjectId} {l : List U8} {v : MlDsaV} {p
   exact ⟨k, (readOak_der ho).1, by simpa using hc.2.1, hc.2.2, hc.1,
     whole_sound (fun _ _ _ h => readMlDsa_sound h) hv, rfl⟩
 
+/-- `spki::decode_ec_point`: `spki::decode` for an `id-ecPublicKey` key on
+`curve`. -/
+theorem decode_ec_point_spec (der : Slice U8) (curve : high.asn1.ObjectId) :
+    high.spki.decode_ec_point der curve ⦃ r => match r with
+      | .Ok s => decodeSpki [ecPublicKeyOid] (some (.oid curve)) der.val = some s.val
+      | .Err _ => decodeSpki [ecPublicKeyOid] (some (.oid curve)) der.val = none ⦄ := by
+  unfold high.spki.decode_ec_point
+  step with id_ecPublicKey_spec as ⟨oi, hoi⟩
+  step as ⟨s, hs⟩
+  step with spki_decode_spec der s (some (.ObjectId curve)) as ⟨r, hr⟩
+  have h : s.val = [ecPublicKeyOid] := by rw [hs, hoi]; rfl
+  rw [h] at hr
+  rcases r <;> simpa [anyV] using hr
+
 /-! ## RFC 9881 public keys -/
 
 theorem ml_dsa_decode_spki_spec (der : Slice U8) (oid : high.asn1.ObjectId) :

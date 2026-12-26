@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use super::hash::{LegacySha1, Sha256, Sha384, Sha512};
+use super::hash::{Hash, LegacySha1, Sha256, Sha384, Sha512};
 use super::pkcs1;
 use super::rsa;
 use super::signature::rsa::{MIN_BITS as RSA_MIN_BITS, PublicKeyComponents};
@@ -132,12 +132,13 @@ impl DecryptingKey {
     #[inline]
     pub fn decrypt(&self, ciphertext: &[u8], label: &[u8]) -> Result<Plaintext, Error> {
         let _entry = low::Entry::new_secret();
+        with_oaep_hash!(self.algorithm().hash, |H| self
+            .decrypt_with::<H>(ciphertext, label))
+    }
+
+    fn decrypt_with<H: Hash>(&self, ciphertext: &[u8], label: &[u8]) -> Result<Plaintext, Error> {
         let mut output = [0; MAX_PUBLIC_MODULUS_BYTES];
-        let plaintext = with_oaep_hash!(self.algorithm().hash, |H| self.key.decrypt_oaep::<H>(
-            &mut output,
-            ciphertext,
-            label
-        ))?;
+        let plaintext = self.key.decrypt_oaep::<H>(&mut output, ciphertext, label)?;
         Ok(Plaintext(Buffer::from_slice(plaintext)))
     }
 
@@ -235,12 +236,13 @@ impl EncryptingKey {
     /// [`Error::WrongLength`].
     #[inline]
     pub fn encrypt(&self, message: &[u8], label: &[u8]) -> Result<Ciphertext, Error> {
+        with_oaep_hash!(self.algorithm().hash, |H| self
+            .encrypt_with::<H>(message, label))
+    }
+
+    fn encrypt_with<H: Hash>(&self, message: &[u8], label: &[u8]) -> Result<Ciphertext, Error> {
         let mut output = [0; MAX_PUBLIC_MODULUS_BYTES];
-        let ciphertext = with_oaep_hash!(self.algorithm().hash, |H| self.key.encrypt_oaep::<H>(
-            &mut output,
-            message,
-            label
-        ))?;
+        let ciphertext = self.key.encrypt_oaep::<H>(&mut output, message, label)?;
         Ok(Ciphertext(Buffer::from_slice(ciphertext)))
     }
 

@@ -136,17 +136,9 @@ impl VerificationAlgorithm {
 }
 
 const fn verification(scheme: RsaScheme, min_bits: usize) -> VerificationAlgorithm {
-    algorithm(RsaVerification::Scheme(scheme), scheme.min_bits(min_bits))
-}
-
-const fn sha1_verification(min_bits: usize) -> VerificationAlgorithm {
-    algorithm(RsaVerification::Pkcs1Sha1, min_bits)
-}
-
-const fn algorithm(verification: RsaVerification, min_bits: usize) -> VerificationAlgorithm {
     VerificationAlgorithm {
-        verification,
-        min_bits,
+        verification: RsaVerification::Scheme(scheme),
+        min_bits: scheme.min_bits(min_bits),
     }
 }
 
@@ -185,6 +177,8 @@ const fn signing(scheme: RsaScheme) -> SigningAlgorithm {
     SigningAlgorithm { scheme }
 }
 
+// The algorithms below are literals: Aeneas types a constant a `const fn`
+// builds as one that may fail. Every floor they name already fits its salt.
 const PKCS1_SHA256_SCHEME: RsaScheme = RsaScheme {
     padding: RsaPadding::Pkcs1,
     hash: HashId::Sha256,
@@ -197,9 +191,18 @@ const PKCS1_SHA512_SCHEME: RsaScheme = RsaScheme {
     padding: RsaPadding::Pkcs1,
     hash: HashId::Sha512,
 };
-const PSS_SHA256_SCHEME: RsaScheme = RsaScheme::pss(HashId::Sha256, PssSalt::Hash);
-const PSS_SHA384_SCHEME: RsaScheme = RsaScheme::pss(HashId::Sha384, PssSalt::Hash);
-const PSS_SHA512_SCHEME: RsaScheme = RsaScheme::pss(HashId::Sha512, PssSalt::Hash);
+const PSS_SHA256_SCHEME: RsaScheme = RsaScheme {
+    padding: RsaPadding::Pss(PssSalt::Hash),
+    hash: HashId::Sha256,
+};
+const PSS_SHA384_SCHEME: RsaScheme = RsaScheme {
+    padding: RsaPadding::Pss(PssSalt::Hash),
+    hash: HashId::Sha384,
+};
+const PSS_SHA512_SCHEME: RsaScheme = RsaScheme {
+    padding: RsaPadding::Pss(PssSalt::Hash),
+    hash: HashId::Sha512,
+};
 
 /// The smallest modulus a verification algorithm accepts, unless it is
 /// under [`verify::legacy`], and the smallest a key pair loads.
@@ -480,24 +483,30 @@ impl KeyPair {
     #[inline]
     pub fn sign(&self, algorithm: &SigningAlgorithm, message: &[u8]) -> Result<Signature, Error> {
         let mut output = [0; MAX_PUBLIC_MODULUS_BYTES];
-        let output = output
-            .get_mut(..self.key.modulus_len_bytes())
-            .ok_or(Error::WrongLength)?;
+        let Some(output) = output.get_mut(..self.key.modulus_len_bytes()) else {
+            return Err(Error::WrongLength);
+        };
         let signature = match (algorithm.scheme.padding, algorithm.scheme.hash) {
-            (RsaPadding::Pkcs1, HashId::Sha256) => self.key.sign_pkcs1_sha256(output, message),
-            (RsaPadding::Pkcs1, HashId::Sha384) => self.key.sign_pkcs1_sha384(output, message),
-            (RsaPadding::Pkcs1, HashId::Sha512) => self.key.sign_pkcs1_sha512(output, message),
+            (RsaPadding::Pkcs1, HashId::Sha256) => {
+                Buffer::from_slice(self.key.sign_pkcs1_sha256(output, message)?)
+            }
+            (RsaPadding::Pkcs1, HashId::Sha384) => {
+                Buffer::from_slice(self.key.sign_pkcs1_sha384(output, message)?)
+            }
+            (RsaPadding::Pkcs1, HashId::Sha512) => {
+                Buffer::from_slice(self.key.sign_pkcs1_sha512(output, message)?)
+            }
             (RsaPadding::Pss(salt), HashId::Sha256) => {
-                self.key.sign_pss_sha256(salt, output, message)
+                Buffer::from_slice(self.key.sign_pss_sha256(salt, output, message)?)
             }
             (RsaPadding::Pss(salt), HashId::Sha384) => {
-                self.key.sign_pss_sha384(salt, output, message)
+                Buffer::from_slice(self.key.sign_pss_sha384(salt, output, message)?)
             }
             (RsaPadding::Pss(salt), HashId::Sha512) => {
-                self.key.sign_pss_sha512(salt, output, message)
+                Buffer::from_slice(self.key.sign_pss_sha512(salt, output, message)?)
             }
-        }?;
-        Ok(Signature(Buffer::from_slice(signature)))
+        };
+        Ok(Signature(signature))
     }
 
     /// Encodes the private key as PKCS#8.
@@ -526,22 +535,34 @@ pub(crate) mod sign {
     use super::*;
 
     /// RSASSA-PKCS1-v1_5 with SHA-256.
-    pub const PKCS1_SHA256: SigningAlgorithm = signing(PKCS1_SHA256_SCHEME);
+    pub const PKCS1_SHA256: SigningAlgorithm = SigningAlgorithm {
+        scheme: PKCS1_SHA256_SCHEME,
+    };
 
     /// RSASSA-PKCS1-v1_5 with SHA-384.
-    pub const PKCS1_SHA384: SigningAlgorithm = signing(PKCS1_SHA384_SCHEME);
+    pub const PKCS1_SHA384: SigningAlgorithm = SigningAlgorithm {
+        scheme: PKCS1_SHA384_SCHEME,
+    };
 
     /// RSASSA-PKCS1-v1_5 with SHA-512.
-    pub const PKCS1_SHA512: SigningAlgorithm = signing(PKCS1_SHA512_SCHEME);
+    pub const PKCS1_SHA512: SigningAlgorithm = SigningAlgorithm {
+        scheme: PKCS1_SHA512_SCHEME,
+    };
 
     /// RSASSA-PSS with SHA-256, MGF1-SHA-256, and a 32-byte salt.
-    pub const PSS_SHA256: SigningAlgorithm = signing(PSS_SHA256_SCHEME);
+    pub const PSS_SHA256: SigningAlgorithm = SigningAlgorithm {
+        scheme: PSS_SHA256_SCHEME,
+    };
 
     /// RSASSA-PSS with SHA-384, MGF1-SHA-384, and a 48-byte salt.
-    pub const PSS_SHA384: SigningAlgorithm = signing(PSS_SHA384_SCHEME);
+    pub const PSS_SHA384: SigningAlgorithm = SigningAlgorithm {
+        scheme: PSS_SHA384_SCHEME,
+    };
 
     /// RSASSA-PSS with SHA-512, MGF1-SHA-512, and a 64-byte salt.
-    pub const PSS_SHA512: SigningAlgorithm = signing(PSS_SHA512_SCHEME);
+    pub const PSS_SHA512: SigningAlgorithm = SigningAlgorithm {
+        scheme: PSS_SHA512_SCHEME,
+    };
 }
 
 /// Algorithms a public key verifies with.
@@ -549,56 +570,92 @@ pub(crate) mod verify {
     use super::*;
 
     /// RSASSA-PKCS1-v1_5 with SHA-256, for moduli of 2048 to 8192 bits.
-    pub const PKCS1_SHA256: VerificationAlgorithm = verification(PKCS1_SHA256_SCHEME, MIN_BITS);
+    pub const PKCS1_SHA256: VerificationAlgorithm = VerificationAlgorithm {
+        verification: RsaVerification::Scheme(PKCS1_SHA256_SCHEME),
+        min_bits: MIN_BITS,
+    };
 
     /// RSASSA-PKCS1-v1_5 with SHA-384, for moduli of 2048 to 8192 bits.
-    pub const PKCS1_SHA384: VerificationAlgorithm = verification(PKCS1_SHA384_SCHEME, MIN_BITS);
+    pub const PKCS1_SHA384: VerificationAlgorithm = VerificationAlgorithm {
+        verification: RsaVerification::Scheme(PKCS1_SHA384_SCHEME),
+        min_bits: MIN_BITS,
+    };
 
     /// RSASSA-PKCS1-v1_5 with SHA-512, for moduli of 2048 to 8192 bits.
-    pub const PKCS1_SHA512: VerificationAlgorithm = verification(PKCS1_SHA512_SCHEME, MIN_BITS);
+    pub const PKCS1_SHA512: VerificationAlgorithm = VerificationAlgorithm {
+        verification: RsaVerification::Scheme(PKCS1_SHA512_SCHEME),
+        min_bits: MIN_BITS,
+    };
 
     /// RSASSA-PSS with SHA-256, MGF1-SHA-256, and a 32-byte salt, for moduli of 2048 to 8192 bits.
-    pub const PSS_SHA256: VerificationAlgorithm = verification(PSS_SHA256_SCHEME, MIN_BITS);
+    pub const PSS_SHA256: VerificationAlgorithm = VerificationAlgorithm {
+        verification: RsaVerification::Scheme(PSS_SHA256_SCHEME),
+        min_bits: MIN_BITS,
+    };
 
     /// RSASSA-PSS with SHA-384, MGF1-SHA-384, and a 48-byte salt, for moduli of 2048 to 8192 bits.
-    pub const PSS_SHA384: VerificationAlgorithm = verification(PSS_SHA384_SCHEME, MIN_BITS);
+    pub const PSS_SHA384: VerificationAlgorithm = VerificationAlgorithm {
+        verification: RsaVerification::Scheme(PSS_SHA384_SCHEME),
+        min_bits: MIN_BITS,
+    };
 
     /// RSASSA-PSS with SHA-512, MGF1-SHA-512, and a 64-byte salt, for moduli of 2048 to 8192 bits.
-    pub const PSS_SHA512: VerificationAlgorithm = verification(PSS_SHA512_SCHEME, MIN_BITS);
+    pub const PSS_SHA512: VerificationAlgorithm = VerificationAlgorithm {
+        verification: RsaVerification::Scheme(PSS_SHA512_SCHEME),
+        min_bits: MIN_BITS,
+    };
 
     /// RSASSA-PSS with SHA-256, MGF1-SHA-256, and a salt of any length, for moduli of 2048 to 8192 bits.
-    pub const PSS_SHA256_ANY_SALT: VerificationAlgorithm =
-        algorithm(RsaVerification::PssAnySalt(HashId::Sha256), MIN_BITS);
+    pub const PSS_SHA256_ANY_SALT: VerificationAlgorithm = VerificationAlgorithm {
+        verification: RsaVerification::PssAnySalt(HashId::Sha256),
+        min_bits: MIN_BITS,
+    };
 
     /// RSASSA-PSS with SHA-384, MGF1-SHA-384, and a salt of any length, for moduli of 2048 to 8192 bits.
-    pub const PSS_SHA384_ANY_SALT: VerificationAlgorithm =
-        algorithm(RsaVerification::PssAnySalt(HashId::Sha384), MIN_BITS);
+    pub const PSS_SHA384_ANY_SALT: VerificationAlgorithm = VerificationAlgorithm {
+        verification: RsaVerification::PssAnySalt(HashId::Sha384),
+        min_bits: MIN_BITS,
+    };
 
     /// RSASSA-PSS with SHA-512, MGF1-SHA-512, and a salt of any length, for moduli of 2048 to 8192 bits.
-    pub const PSS_SHA512_ANY_SALT: VerificationAlgorithm =
-        algorithm(RsaVerification::PssAnySalt(HashId::Sha512), MIN_BITS);
+    pub const PSS_SHA512_ANY_SALT: VerificationAlgorithm = VerificationAlgorithm {
+        verification: RsaVerification::PssAnySalt(HashId::Sha512),
+        min_bits: MIN_BITS,
+    };
 
     /// Verification algorithms with a modulus floor other than 2048 bits, or SHA-1.
     pub(crate) mod legacy {
         use super::super::*;
 
         /// RSASSA-PKCS1-v1_5 with SHA-1, for old signatures only: SHA-1 collisions are practical.
-        pub const PKCS1_SHA1: VerificationAlgorithm = sha1_verification(MIN_BITS);
+        pub const PKCS1_SHA1: VerificationAlgorithm = VerificationAlgorithm {
+            verification: RsaVerification::Pkcs1Sha1,
+            min_bits: MIN_BITS,
+        };
 
         /// RSASSA-PKCS1-v1_5 with SHA-1, for old signatures by keys with moduli down to 1024 bits.
-        pub const PKCS1_1024_SHA1: VerificationAlgorithm = sha1_verification(1024);
+        pub const PKCS1_1024_SHA1: VerificationAlgorithm = VerificationAlgorithm {
+            verification: RsaVerification::Pkcs1Sha1,
+            min_bits: 1024,
+        };
 
         /// RSASSA-PKCS1-v1_5 with SHA-256, for old keys with moduli down to 1024 bits.
-        pub const PKCS1_1024_SHA256: VerificationAlgorithm =
-            verification(PKCS1_SHA256_SCHEME, 1024);
+        pub const PKCS1_1024_SHA256: VerificationAlgorithm = VerificationAlgorithm {
+            verification: RsaVerification::Scheme(PKCS1_SHA256_SCHEME),
+            min_bits: 1024,
+        };
 
         /// RSASSA-PKCS1-v1_5 with SHA-512, for old keys with moduli down to 1024 bits.
-        pub const PKCS1_1024_SHA512: VerificationAlgorithm =
-            verification(PKCS1_SHA512_SCHEME, 1024);
+        pub const PKCS1_1024_SHA512: VerificationAlgorithm = VerificationAlgorithm {
+            verification: RsaVerification::Scheme(PKCS1_SHA512_SCHEME),
+            min_bits: 1024,
+        };
 
         /// RSASSA-PKCS1-v1_5 with SHA-384, for moduli of 3072 to 8192 bits.
-        pub const PKCS1_3072_SHA384: VerificationAlgorithm =
-            verification(PKCS1_SHA384_SCHEME, 3072);
+        pub const PKCS1_3072_SHA384: VerificationAlgorithm = VerificationAlgorithm {
+            verification: RsaVerification::Scheme(PKCS1_SHA384_SCHEME),
+            min_bits: 3072,
+        };
     }
 }
 
@@ -606,13 +663,34 @@ pub(crate) mod verify {
 mod tests {
     use super::*;
 
-    /// RsaDispatch.lean's hand model of `from_key` encodes nothing, which
-    /// holds only where build.rs sets `rind_lazy_der`, as it must for the
-    /// x86_64 Linux build `admin/prove` translates.
+    /// The x86_64 Linux build `admin/prove` translates encodes a public key's
+    /// DER on first use, as build.rs sets `rind_lazy_der` for it.
     #[test]
     #[cfg(all(rind_backend = "x86_64", target_os = "linux", target_env = "gnu"))]
     fn proven_build_encodes_lazily() {
         const { assert!(cfg!(rind_lazy_der)) };
+    }
+
+    /// The literals' floors are what `verification` computes for their
+    /// schemes, so each modulus they take fits its salt.
+    #[test]
+    fn literal_floors_fit_their_salts() {
+        for algorithm in [
+            &verify::PKCS1_SHA256,
+            &verify::PKCS1_SHA384,
+            &verify::PKCS1_SHA512,
+            &verify::PSS_SHA256,
+            &verify::PSS_SHA384,
+            &verify::PSS_SHA512,
+            &verify::legacy::PKCS1_1024_SHA256,
+            &verify::legacy::PKCS1_1024_SHA512,
+            &verify::legacy::PKCS1_3072_SHA384,
+        ] {
+            let RsaVerification::Scheme(scheme) = algorithm.verification else {
+                panic!("{algorithm:?}");
+            };
+            assert_eq!(*algorithm, verification(scheme, algorithm.min_bits));
+        }
     }
 
     /// The PKCS#1 DER `rsa::VerifyingKey::to_pkcs1_der` writes.

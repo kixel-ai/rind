@@ -346,7 +346,22 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** `admin/prove` starts the ML-KEM family extraction from `mid::mlkem`'s key methods and `high::kem`'s API, which take the `Params` or `Algorithm` instance as an argument. `KemModel.lean` and `XWingModel.lean` model the concrete instances by hand. Charon's `--exclude` and `--remove-unused-clauses` do not remove the clause Aeneas fails on.
 - **Reported:** [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642).
 - **Decided:** 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/aeneas/pull/1#issuecomment-7960895184)): wait for the upstream fix, since a translator patched by our own agents would weaken trust in every proof. With that unused patch, which filters both markers alongside `Send` and `Sync`, the x86_64 extraction emits every concrete `Params` and `Algorithm` instance, X-Wing's keys included, once `mid::mlkem` and `mid::xwing`'s `Debug` impls, which take `&dyn Debug`, are opaque.
+- **Avoided for ML-DSA and SLH-DSA:** their `Params` and `ByteArray` do not require the two markers. The public key and signature types implement them instead, and a `const` assertion beside those impls checks that each parameter set's fields have both.
 - **Goes when:** an upstream Aeneas release handles both markers, rind pins it, and the proofs start from the concrete impls.
+
+### Aeneas cannot translate an impl whose methods use the impl
+
+- **Breaks:** `params!` writes each ML-DSA set's `Params::keygen` as `keygen::<Self>(…)`, which takes the `Params` impl that `keygen` belongs to. Aeneas cannot translate an impl and a method that need each other.
+- **Workaround:** the x86_64 `AnyKey` extraction leaves the four operations opaque for each set, and `Rind/X86_64/AnyKeyLoad.lean` takes what they run as premises. [mldsa-real-params-proofs](/quest/m1/foundations/mldsa-real-params-proofs.md) moves them to a trait of their own, which translates.
+- **Reported:** [AeneasVerif/aeneas#1264](https://github.com/AeneasVerif/aeneas/issues/1264).
+- **Goes when:** that quest lands, or Aeneas translates such an impl.
+
+### Aeneas mistranslates `ok_or` on a mutable borrow
+
+- **Breaks:** `option.ok_or(error)?` on an `Option<&mut [T]>` translates to a definition whose write-back does not type-check, as in `rsa::KeyPair::sign`.
+- **Workaround:** `let Some(output) = … else { return Err(…) }`.
+- **Reported:** no.
+- **Goes when:** Aeneas translates it.
 
 ### Aeneas emits slice inequality only when reached
 

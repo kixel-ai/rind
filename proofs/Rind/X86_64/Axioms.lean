@@ -44,6 +44,7 @@ public import Rind.X86_64.ShakeWitnesses
 import all Rind.X86_64.AesOps.FunsExternal
 import all Rind.X86_64.Aes.FunsExternal
 import all Rind.X86_64.ChaCha20.FunsExternal
+import all Rind.X86_64.AnyKey.FunsExternal
 import Rind.X86_64.Generated.Sha256Avx
 import Rind.X86_64.Generated.Sha256Nohw
 import Rind.X86_64.Generated.Sha256Ssse3
@@ -121,7 +122,7 @@ public import Rind.X86_64.Ed25519
 public import Rind.X86_64.Ed25519Ifma
 public import Rind.X86_64.Ed25519AvxIfma
 public import Rind.X86_64.Ed25519Verify
-public import Rind.X86_64.RsaDispatch
+public import Rind.X86_64.RsaApi
 public import Rind.X86_64.RsaPrivate
 public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.RsaLoad
@@ -14837,11 +14838,16 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
      low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p) ∧
    ∃ t, low.x86_64.cpu.HaveSha256.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ p,
-       low.x86_64.sha512.path =
-         Aeneas.Std.Result.ok
-           p] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ anykey.mid.mldsa.MlDsa44.Insts.RindMidMldsaParamsArrayU81312ArrayU82560ArrayU82420.keygen = witness.mldsa44Keygen,
+ anykey.mid.mldsa.MlDsa44.Insts.RindMidMldsaParamsArrayU81312ArrayU82560ArrayU82420.public_key_from_secret =
+   witness.mldsa44Load,
+ anykey.mid.mldsa.MlDsa65.Insts.RindMidMldsaParamsArrayU81952ArrayU84032ArrayU83309.keygen = witness.mldsa65Keygen,
+ anykey.mid.mldsa.MlDsa65.Insts.RindMidMldsaParamsArrayU81952ArrayU84032ArrayU83309.public_key_from_secret =
+   witness.mldsa65Load,
+ anykey.mid.mldsa.MlDsa87.Insts.RindMidMldsaParamsArrayU82592ArrayU84896ArrayU84627.keygen = witness.mldsa87Keygen,
+ anykey.mid.mldsa.MlDsa87.Insts.RindMidMldsaParamsArrayU82592ArrayU84896ArrayU84627.public_key_from_secret =
+   witness.mldsa87Load] -/
 #guard_msgs (whitespace := lax) in
 #check_witness anyKey.from_pkcs8_panic_free using witness.anyKeyLoad
 

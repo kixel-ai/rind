@@ -20,8 +20,9 @@ private theorem p521KeyPair : ∃ kp, EcdsaKeyPairOf521 kp 1 := by
   let vk : P521VerifyingKey := ⟨⟨point, pc⟩⟩
   let ep : high.ecdsa.EncodedPoint := ⟨Array.from (encode 66 p521G) (by decide), 133#usize⟩
   have hs : P521.scNat (scalarOne 9#usize) = 1 := by decide
-  refine ⟨⟨.P521Sha512Fixed signing, ⟨.P521Sha512Fixed vk, ep⟩⟩,
-    ⟨⟨signing, rfl, hs, by decide, by decide, hc _ rfl⟩, ⟨vk, ?_, rfl⟩, rfl, ?_⟩⟩
+  refine ⟨⟨.P521 signing, some high.signature.ecdsa.sign.P521_SHA512_FIXED,
+      ⟨.P521 vk, some high.signature.ecdsa.verify.P521_SHA512_FIXED, ep⟩⟩,
+    ⟨⟨signing, rfl, rfl, hs, by decide, by decide, hc _ rfl⟩, ⟨vk, ?_, rfl, rfl⟩, rfl, ?_⟩⟩
   · unfold P521.VKey
     rw [show p521Pow p521G 1 = p521G from rfl]
     refine ⟨?_, by decide, ?_, hp _ rfl⟩
@@ -167,39 +168,48 @@ theorem p521EcdsaSign (h : Runs) (hs : RunsHmac512) (hf : getrandom.Returns 16#u
 
 theorem p256SigningPkcs8 (h : Runs) (hv : RunsP256) (held : rind.x86_64.Held) :
     hypotheses_of% p256_signing_pkcs8_panic_free :=
-  ⟨(fun signing => .P256Sha256Fixed signing), (fun key => .P256Sha256Fixed key), h, hv, held, emptyBytes, trivial⟩
+  ⟨high.signature.ecdsa.sign.P256_SHA256_FIXED,
+    by simp [global_simps], h, hv, held, emptyBytes, trivial⟩
 
 theorem p256SigningSec1 (h : Runs) (hv : RunsP256) (held : rind.x86_64.Held) :
     hypotheses_of% p256_signing_sec1_panic_free :=
-  ⟨(fun signing => .P256Sha256Fixed signing), (fun key => .P256Sha256Fixed key), h, hv, held, emptyBytes, trivial⟩
+  ⟨high.signature.ecdsa.sign.P256_SHA256_FIXED,
+    by simp [global_simps], h, hv, held, emptyBytes, trivial⟩
 
 theorem p256SigningScalar (h : Runs) (hv : RunsP256) (held : rind.x86_64.Held) :
     hypotheses_of% p256_signing_scalar_panic_free :=
-  ⟨(fun signing => .P256Sha256Fixed signing), (fun key => .P256Sha256Fixed key), h, hv, held, emptyBytes, emptyBytes, trivial⟩
+  ⟨high.signature.ecdsa.sign.P256_SHA256_FIXED,
+    by simp [global_simps], h, hv, held, emptyBytes, emptyBytes, trivial⟩
 
 theorem p384SigningPkcs8 (h : Runs) (hv : RunsP384) (held : rind.x86_64.Held) :
     hypotheses_of% p384_signing_pkcs8_panic_free :=
-  ⟨(fun signing => .P384Sha384Fixed signing), (fun key => .P384Sha384Fixed key), h, hv, held, emptyBytes, trivial⟩
+  ⟨high.signature.ecdsa.sign.P384_SHA384_FIXED,
+    by simp [global_simps], h, hv, held, emptyBytes, trivial⟩
 
 theorem p384SigningSec1 (h : Runs) (hv : RunsP384) (held : rind.x86_64.Held) :
     hypotheses_of% p384_signing_sec1_panic_free :=
-  ⟨(fun signing => .P384Sha384Fixed signing), (fun key => .P384Sha384Fixed key), h, hv, held, emptyBytes, trivial⟩
+  ⟨high.signature.ecdsa.sign.P384_SHA384_FIXED,
+    by simp [global_simps], h, hv, held, emptyBytes, trivial⟩
 
 theorem p384SigningScalar (h : Runs) (hv : RunsP384) (held : rind.x86_64.Held) :
     hypotheses_of% p384_signing_scalar_panic_free :=
-  ⟨(fun signing => .P384Sha384Fixed signing), (fun key => .P384Sha384Fixed key), h, hv, held, emptyBytes, emptyBytes, trivial⟩
+  ⟨high.signature.ecdsa.sign.P384_SHA384_FIXED,
+    by simp [global_simps], h, hv, held, emptyBytes, emptyBytes, trivial⟩
 
 theorem p521SigningPkcs8 (h : Runs) (held : rind.x86_64.Held) :
     hypotheses_of% p521_signing_pkcs8_panic_free :=
-  ⟨(fun signing => .P521Sha512Fixed signing), (fun key => .P521Sha512Fixed key), h, held, emptyBytes, trivial⟩
+  ⟨high.signature.ecdsa.sign.P521_SHA512_FIXED,
+    by simp [global_simps], h, held, emptyBytes, trivial⟩
 
 theorem p521SigningSec1 (h : Runs) (held : rind.x86_64.Held) :
     hypotheses_of% p521_signing_sec1_panic_free :=
-  ⟨(fun signing => .P521Sha512Fixed signing), (fun key => .P521Sha512Fixed key), h, held, emptyBytes, trivial⟩
+  ⟨high.signature.ecdsa.sign.P521_SHA512_FIXED,
+    by simp [global_simps], h, held, emptyBytes, trivial⟩
 
 theorem p521SigningScalar (h : Runs) (held : rind.x86_64.Held) :
     hypotheses_of% p521_signing_scalar_panic_free :=
-  ⟨(fun signing => .P521Sha512Fixed signing), (fun key => .P521Sha512Fixed key), h, held, emptyBytes, emptyBytes, trivial⟩
+  ⟨high.signature.ecdsa.sign.P521_SHA512_FIXED,
+    by simp [global_simps], h, held, emptyBytes, emptyBytes, trivial⟩
 
 theorem ecdsaSigningPkcs8 (h : Runs) (hv256 : RunsP256) (hv384 : RunsP384)
     (held : rind.x86_64.Held) : hypotheses_of% ecdsa_signing_pkcs8_panic_free :=

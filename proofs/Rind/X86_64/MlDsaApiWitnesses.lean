@@ -16,8 +16,6 @@ private def byteArray (n : Usize) : mid.util.ByteArray (Bytes n) where
   corefmtDebugInst := ⟨fun _ f => ok (core.result.Result.Ok (), f)⟩
   coreconvertAsRefSelfSliceU8Inst := Array.Insts.CoreConvertAsRefSlice U8 n
   coreconvertAsMutSelfSliceU8Inst := Array.Insts.CoreConvertAsMutSlice U8 n
-  corepanicunwind_safeUnwindSafeInst := ⟨⟩
-  corepanicunwind_safeRefUnwindSafeInst := ⟨⟩
   zeroed := ok (Array.repeat n 0#u8)
 
 private abbrev Dict (n m s : Usize) := mid.mldsa.Params Unit (Bytes n) (Bytes m) (Bytes s)
@@ -30,7 +28,6 @@ private def constants (n m s k l tau omega ct : Usize) (eta g2 : I32) (bits : U3
     GAMMA2 := ok g2, OMEGA := ok omega, CTILDE_LEN := ok ct,
     BETA := ok 0#i32, GAMMA1 := ok 0#i32, ETA_PACKED := ok 0#usize, Z_PACKED := ok 0#usize, W1_PACKED := ok 0#usize,
     corefmtDebugInst := ⟨fun _ f => ok (core.result.Result.Ok (), f)⟩,
-    corepanicunwind_safeUnwindSafeInst := ⟨⟩, corepanicunwind_safeRefUnwindSafeInst := ⟨⟩,
     utilByteArrayPublicKeyInst := byteArray n, utilByteArraySecretKeyInst := byteArray m,
     utilByteArraySignatureInst := byteArray s,
     keygen := fun _ _ pk sk e => ok (pk, sk, e),

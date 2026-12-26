@@ -13,6 +13,11 @@ set_option linter.dupNamespace false
 
 namespace rind.x86_64.rsa
 
+/-- `WaitOnce::new`, an empty cell holding `placeholder`. -/
+def low.generic.wait_once.WaitOnce.new {T : Type} (placeholder : T) :
+    Result (low.generic.wait_once.WaitOnce T) :=
+  ok ⟨placeholder⟩
+
 /- The encoder's Type instances carry Debug, which encoding never calls. -/
 opaque high.asn1.Integer.Insts.CoreFmtDebug.fmt :
   high.asn1.Integer → core.fmt.Formatter →

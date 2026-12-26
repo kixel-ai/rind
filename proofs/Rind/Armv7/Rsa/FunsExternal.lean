@@ -68,3 +68,12 @@ opaque low.arm.mont.mul_neon :
   low.arm.cpu.HaveNeon → Slice U64 → Slice U64 → Slice U64 → Slice U64 → U64 → Usize → Result (Slice U64)
 
 end rind.armv7
+
+namespace rind.armv7.rsa
+
+/-- `WaitOnce::new`, an empty cell holding `placeholder`. -/
+def low.generic.wait_once.WaitOnce.new {T : Type} (placeholder : T) :
+    Result (low.generic.wait_once.WaitOnce T) :=
+  ok ⟨placeholder⟩
+
+end rind.armv7.rsa

@@ -21,8 +21,9 @@ theorem mont (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) : hypotheses_of% mo
 
 private theorem loaded (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     ∃ pk : high.signature.rsa.PublicKey, ∃ N E, KeyLoaded pk.key N E := by
-  obtain ⟨_, _, n, e, pk, hpk, _⟩ := rsaComponents h held
-  exact ⟨pk, _, _, (rsa_signature_from_components_spec h held n e pk hpk).1⟩
+  obtain ⟨_, _, der, pk, hpk, _⟩ := rsaFromPkcs1 h held
+  obtain ⟨_, _, _, hk, _⟩ := rsa_signature_from_pkcs1_spec h held der pk hpk
+  exact ⟨pk, _, _, hk⟩
 
 private abbrev empty := (Array.repeat 0#usize 0#u8).to_slice
 

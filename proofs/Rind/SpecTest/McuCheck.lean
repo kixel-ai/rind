@@ -2,7 +2,7 @@ module
 public import Rind.SpecTest.Framing
 public import Rind.Mcu.CipherConstants
 public import Rind.Mcu.GcmKey
-public import Rind.Mcu.RsaDispatch
+public import Rind.Mcu.RsaApi
 @[expose] public section
 
 /-!
@@ -125,7 +125,7 @@ def answer (args : List Arg) (_ : Bool) : Except String String := do
       | [.text "pkcs1", der] => pure (high.signature.rsa.PublicKey.from_pkcs1 (← slice der))
       | [.text "spki", der] => pure (high.signature.rsa.PublicKey.from_spki (← slice der))
       | [.text "components", n, e] =>
-        pure (high.signature.rsa.PublicKey.from_components (← slice n) (← slice e))
+        pure (high.signature.rsa.PublicKey.from_components (T := Slice U8) ⟨ok⟩ ⟨← slice n, ← slice e⟩)
       | _ => throw "no such key"
     modelOutput id (rsa load algorithm (← slice message) (← slice signature))
   | _ => throw s!"no request {args.map Arg.asText}"

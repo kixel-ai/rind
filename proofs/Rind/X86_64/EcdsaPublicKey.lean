@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.Nist.Funs
+public import Rind.X86_64.Dispatch
 public import Rind.Der.Keys
 public import Rind.PanicFree
 public import Rind.X86_64.P384Signature
@@ -12,8 +13,8 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 /-!
 # ECDSA public keys from every SEC 1 point form
 
-`ecdsa::PublicKey::new` reads its point through `sec1::uncompressed`, as
-`Rind.X86_64.EcdsaDispatch` models it: an uncompressed point as it is, a
+`ecdsa::PublicKey::new` reads its point by its first byte, as agreement's
+`sec1::uncompressed` does: an uncompressed point as it is, a
 hybrid one as `sec1::hybrid` rewrites it, and a compressed one as the curve's
 `PublicKey::decompress` writes it, which is SEC 1's decompression,
 `P256Decompress.decompress`, `P384Decompress.decompress`, and
@@ -22,8 +23,8 @@ hybrid one as `sec1::hybrid` rewrites it, and a compressed one as the curve's
 from `Rind.X86_64.P256Signature`'s, `Rind.X86_64.P384Signature`'s, and
 `Rind.X86_64.P521Signature`'s theorems of what it parses once the point is
 uncompressed. Each curve's `public_key_new_fixed` and `public_key_new_asn1`
-state it for `parse_ecdsa` with any hash, so for the statics that pair a curve
-with another curve's hash. `admin/prove` writes the aarch64 proof from this
+state it with any hash, so for the algorithms that pair a curve with another
+curve's hash. `admin/prove` writes the aarch64 proof from this
 file by renaming the target.
 -/
 
@@ -147,6 +148,61 @@ theorem hybrid_spec (b out : Slice U8) :
   · rename_i hcf
     have hag : ¬(1 < b.val.length ∧ x962Hybrid b.val = b.val) := fun h => hcf (hc.mpr h)
     simp [hag, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+
+/-- `PublicKey::new_on` picks how to read the point by its first byte as
+`sec1::uncompressed` does, whose `decompress` is the curve's. -/
+theorem new_on_eq {C Priv Pub S : Type} (E : high.signature.ecdsa.EcdsaCurve C Priv Pub S)
+    (alg : high.signature.ecdsa.VerificationAlgorithm) (bytes : Slice U8) :
+    high.signature.ecdsa.PublicKey.new_on E alg bytes = (do
+      let (u, _) ← high.sec1.uncompressed bytes E.decompress (Array.repeat 133#usize 0#u8).to_slice
+      match u with
+      | .Err e => ok (.Err e)
+      | .Ok point => high.signature.ecdsa.PublicKey.from_uncompressed E alg point) := by
+  have hc : ∀ (m : Result (core.result.Result (Slice U8) error.Error × Slice U8)),
+      (do
+        let (r, _) ← m
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | .Continue val => high.signature.ecdsa.PublicKey.from_uncompressed E alg val
+        | .Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            high.signature.ecdsa.PublicKey (core.convert.FromSame error.Error) residual) =
+      (do
+        let (u, _) ← m
+        match u with
+        | .Err e => ok (.Err e)
+        | .Ok point => high.signature.ecdsa.PublicKey.from_uncompressed E alg point) := by
+    intro m
+    congr 1
+    funext ⟨r, _⟩
+    rcases r with p | e <;>
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame.from]
+  unfold high.signature.ecdsa.PublicKey.new_on high.sec1.uncompressed
+  rcases hb : bytes.val with _ | ⟨t, rest⟩
+  · simp [core.slice.Slice.first, hb, core.convert.IntoFrom.into,
+      error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · simp only [core.slice.Slice.first, hb, bind_ok, lift, Array.to_slice_mut]
+    show (match t with
+      | 4#uscalar => _ | 2#uscalar => _ | 3#uscalar => _ | 6#uscalar => _ | 7#uscalar => _ | _ => _) = _
+    split
+    · rw [ite_eq_left (by decide), bind_ok]
+      rfl
+    · refine (hc _).trans ?_
+      rw [ite_eq_right (by decide), ite_eq_left (by decide)]
+    · refine (hc _).trans ?_
+      rw [ite_eq_right (by decide), ite_eq_left (by decide)]
+    · refine (hc _).trans ?_
+      rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left (by decide)]
+    · refine (hc _).trans ?_
+      rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left (by decide)]
+    · rename_i h4 h2 h3 h6 h7
+      have ne : ∀ {u v : U8}, t ≠ u → u = v → t ≠ v := fun h e => e ▸ h
+      simp [ne h4 (UScalar.eq_of_val_eq rfl : _ = 4#u8), ne h2 (UScalar.eq_of_val_eq rfl : _ = 2#u8),
+        ne h3 (UScalar.eq_of_val_eq rfl : _ = 3#u8), ne h6 (UScalar.eq_of_val_eq rfl : _ = 6#u8),
+        ne h7 (UScalar.eq_of_val_eq rfl : _ = 7#u8), core.convert.IntoFrom.into,
+        error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
 /-! ## P-256 -/
 
@@ -319,79 +375,76 @@ theorem parse_sec1 {α : Type} (h : Runs) (hheld : Held) (n : Usize) (hn : 65 �
 /-- `PublicKey::new` for a P-256 algorithm, from what its parser makes of an
 uncompressed point. -/
 theorem public_key_new_of (h : Runs) (hheld : Held) (alg : high.signature.ecdsa.VerificationAlgorithm)
-    (hd : alg.decompress = mid.p256.PublicKey.decompress)
+    (hc : alg.ecdsa.curve = .P256)
     {good : nist.Point → high.signature.ecdsa.PublicKey → Prop}
-    (hu : ∀ u : Slice U8, high.signature.ecdsa.PublicKey.from_uncompressed alg u ⦃ r =>
+    (hu : ∀ u : Slice U8, high.signature.ecdsa.PublicKey.from_uncompressed P256E alg u ⦃ r =>
       x962Outcome u.val (good (some (x962Coords u.val))) r ⦄)
     (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new alg bytes ⦃ r => sec1Outcome bytes.val good r ⦄ := by
   unfold high.signature.ecdsa.PublicKey.new
-  rw [hd]
+  rw [hc]
+  change high.signature.ecdsa.PublicKey.new_on P256E alg bytes ⦃ _ ⦄
+  rw [new_on_eq]
   exact parse_sec1 h hheld 133#usize (by decide) _ hu bytes
 
-/-- `PublicKey::new` for an algorithm whose parser is `parse_ecdsa`: a key it
-returns verifies as `good` states, if `verify` does under every key the
+/-- `PublicKey::new` for a P-256 algorithm whose keys verify with `verify`: a
+key it returns verifies as `good` states, if `verify` does under every key the
 curve's parser returns. -/
-theorem public_key_new_parse (h : Runs) (hheld : Held)
+theorem public_key_new_parse (h : Runs) (hheld : Held) (alg : high.signature.ecdsa.VerificationAlgorithm)
+    (hc : alg.ecdsa.curve = .P256)
     (verify : P256VerifyingKey → Slice U8 → Slice U8 → Result (core.result.Result Unit error.Error))
+    (hverify : ∀ vk ep msg sig, high.signature.ecdsa.PublicKey.verify
+      { key := .P256 vk, algorithm := some alg, point := ep } msg sig = verify vk msg sig)
     {good : nist.Point → Slice U8 → Slice U8 → core.result.Result Unit error.Error → Prop}
     (hv : ∀ vk Q, VKey Q vk.public_key → ∀ msg sig : Slice U8, msg.length ≤ maxInput →
       verify vk msg sig ⦃ v => good Q msg sig v ⦄)
     (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new
-      ⟨high.signature.ecdsa.parse_ecdsa P256C verify, mid.p256.PublicKey.decompress⟩ bytes ⦃ r =>
+    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r =>
       sec1Outcome bytes.val (fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v => good Q msg sig v ⦄) r ⦄ := by
-  refine public_key_new_of h hheld _ rfl (fun u => ?_) bytes
-  unfold high.signature.ecdsa.PublicKey.from_uncompressed high.signature.ecdsa.parse_ecdsa
-  simp only
-  step with ecdsa_vk_from_x962_spec h hheld u as ⟨r, hr⟩
-  unfold x962Outcome at hr ⊢
-  rcases hb : u.val.head? with _ | b0
-  · simp only [hb] at hr ⊢; subst hr; simp
-  · simp only [hb] at hr ⊢
-    split_ifs at hr ⊢ with h4 hl hon
-    · obtain ⟨vk, rfl, hvk⟩ := hr
-      simp only [bind_ok]
-      step with P256.encoded_point_copy_from_spec u (by simp [hl]) as ⟨p, ep, hp, _hpl, _hpt⟩
-      subst hp
-      simp only [WP.spec_ok]
-      exact ⟨_, rfl, fun msg sig hm => hv vk _ hvk msg sig hm⟩
-    · subst hr; simp
-    · subst hr; simp
-    · subst hr; simp
+  refine public_key_new_of h hheld _ hc (fun u => ?_) bytes
+  refine from_uncompressed_of h hheld _
+    (good := fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
+      high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v => good Q msg sig v ⦄)
+    (fun vk Q ep hvk msg sig hm => ?_) u
+  rw [hverify]
+  exact hv vk Q hvk msg sig hm
 
-/-- `PublicKey::new` for `parse_ecdsa::<P256, H, Fixed>`, with any hash of at
+/-- `PublicKey::new` for P-256 with fixed-length signatures and any hash of at
 least 32 bytes that meets `HashSpec`: a key it returns verifies as ECDSA does
 over `digestE`. -/
 theorem public_key_new_fixed (h : Runs) (hvg : RunsP256) (hheld : Held) {T C S : Type}
     {hinst : high.hash.SignatureHash T C S} {H : List Byte → List Byte} {B L : Nat}
     {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
+    (alg : high.signature.ecdsa.VerificationAlgorithm) (hc : alg.ecdsa.curve = .P256)
+    (hverify : ∀ vk ep msg sig, high.signature.ecdsa.PublicKey.verify
+      { key := .P256 vk, algorithm := some alg, point := ep } msg sig =
+        high.ecdsa.VerifyingKey.verify P256C hinst vk msg sig)
     (hs : HashSpec hinst.HashInst H B L maxInput Abs CAbs) (hL : 32 ≤ L) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new
-      ⟨high.signature.ecdsa.parse_ecdsa P256C (high.ecdsa.VerifyingKey.verify P256C hinst),
-        mid.p256.PublicKey.decompress⟩ bytes ⦃ r =>
+    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r =>
       sec1Outcome bytes.val (fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict Q (digestE H 32 n256 msg.val) sig.val v ⦄) r ⦄ := by
-  refine public_key_new_parse h hheld _ (fun vk Q hk msg sig hm => ?_) bytes
+  refine public_key_new_parse h hheld alg hc _ hverify (fun vk Q hk msg sig hm => ?_) bytes
   obtain ⟨d, dg, hd, hdg, hdl, hdv⟩ := ecdsa_digest_spec hs msg hm
   rw [digestE, ← hdv]
   exact WP.spec_mono (ecdsa_verify_spec h hvg hinst vk Q hk (p256_order _ hk.1 hk.2.1) msg sig dg d
     hd hdg (by rw [hdl]; exact hL)) fun r hr => verdict_of_outcome hr
 
-/-- As `public_key_new_fixed`, for `parse_ecdsa::<P256, H, Asn1>`. -/
+/-- As `public_key_new_fixed`, for DER signatures. -/
 theorem public_key_new_asn1 (h : Runs) (hvg : RunsP256) (hheld : Held) {T C S : Type}
     {hinst : high.hash.SignatureHash T C S} {H : List Byte → List Byte} {B L : Nat}
     {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
+    (alg : high.signature.ecdsa.VerificationAlgorithm) (hc : alg.ecdsa.curve = .P256)
+    (hverify : ∀ vk ep msg sig, high.signature.ecdsa.PublicKey.verify
+      { key := .P256 vk, algorithm := some alg, point := ep } msg sig =
+        high.ecdsa.VerifyingKey.verify_asn1 P256C hinst vk msg sig)
     (hs : HashSpec hinst.HashInst H B L maxInput Abs CAbs) (hL : 32 ≤ L) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new
-      ⟨high.signature.ecdsa.parse_ecdsa P256C (high.ecdsa.VerifyingKey.verify_asn1 P256C hinst),
-        mid.p256.PublicKey.decompress⟩ bytes ⦃ r =>
+    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r =>
       sec1Outcome bytes.val (fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaDerVerdict Q (digestE H 32 n256 msg.val) sig.val v ⦄) r ⦄ := by
-  refine public_key_new_parse h hheld _ (fun vk Q hk msg sig hm => ?_) bytes
+  refine public_key_new_parse h hheld alg hc _ hverify (fun vk Q hk msg sig hm => ?_) bytes
   obtain ⟨d, dg, hd, hdg, hdl, hdv⟩ := ecdsa_digest_spec hs msg hm
   rw [digestE, ← hdv]
   exact ecdsa_verify_asn1_spec h hvg hinst vk Q hk (p256_order _ hk.1 hk.2.1) msg sig dg d
@@ -408,7 +461,7 @@ theorem p256_ecdsa_public_key_new (h : Runs) (hvg : RunsP256) (hheld : Held)
       P256.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict Q (sha256E msg.val) sig.val v ⦄) r ⦄ :=
-  P256.public_key_new_of h hheld _ rfl (p256_ecdsa_from_uncompressed h hvg hheld hsha) bytes
+  P256.public_key_new_of h hheld _ (by simp [high.signature.ecdsa.verify.P256_SHA256_FIXED]) (p256_ecdsa_from_uncompressed h hvg hheld hsha) bytes
 
 /-- `p256_ecdsa_public_key_new` of an uncompressed key, one whose first byte
 is 4: refused unless it is 65 bytes naming a point on the curve, and otherwise its
@@ -437,7 +490,7 @@ theorem p256_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP256) (hheld : Held
       P256.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaDerVerdict Q (sha256E msg.val) sig.val v ⦄) r ⦄ :=
-  P256.public_key_new_of h hheld _ rfl (p256_ecdsa_from_uncompressed_asn1 h hvg hheld hsha) bytes
+  P256.public_key_new_of h hheld _ (by simp [high.signature.ecdsa.verify.P256_SHA256_ASN1]) (p256_ecdsa_from_uncompressed_asn1 h hvg hheld hsha) bytes
 
 namespace P384
 
@@ -606,78 +659,75 @@ theorem parse_sec1 {α : Type} (h : Runs) (n : Usize) (hn : 97 ≤ n.val)
 /-- `PublicKey::new` for a P-384 algorithm, from what its parser makes of an
 uncompressed point. -/
 theorem public_key_new_of (h : Runs) (alg : high.signature.ecdsa.VerificationAlgorithm)
-    (hd : alg.decompress = mid.p384.PublicKey.decompress)
+    (hc : alg.ecdsa.curve = .P384)
     {good : nist.Point → high.signature.ecdsa.PublicKey → Prop}
-    (hu : ∀ u : Slice U8, high.signature.ecdsa.PublicKey.from_uncompressed alg u ⦃ r =>
+    (hu : ∀ u : Slice U8, high.signature.ecdsa.PublicKey.from_uncompressed P384E alg u ⦃ r =>
       x962Outcome u.val (good (some (p384Coords u.val))) r ⦄)
     (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new alg bytes ⦃ r => sec1Outcome bytes.val good r ⦄ := by
   unfold high.signature.ecdsa.PublicKey.new
-  rw [hd]
+  rw [hc]
+  change high.signature.ecdsa.PublicKey.new_on P384E alg bytes ⦃ _ ⦄
+  rw [new_on_eq]
   exact parse_sec1 h 133#usize (by decide) _ hu bytes
 
-/-- `PublicKey::new` for an algorithm whose parser is `parse_ecdsa`: a key it
-returns verifies as `good` states, if `verify` does under every key the
+/-- `PublicKey::new` for a P-384 algorithm whose keys verify with `verify`: a
+key it returns verifies as `good` states, if `verify` does under every key the
 curve's parser returns. -/
-theorem public_key_new_parse (h : Runs) (hheld : Held)
+theorem public_key_new_parse (h : Runs) (hheld : Held) (alg : high.signature.ecdsa.VerificationAlgorithm)
+    (hc : alg.ecdsa.curve = .P384)
     (verify : P384VerifyingKey → Slice U8 → Slice U8 → Result (core.result.Result Unit error.Error))
+    (hverify : ∀ vk ep msg sig, high.signature.ecdsa.PublicKey.verify
+      { key := .P384 vk, algorithm := some alg, point := ep } msg sig = verify vk msg sig)
     {good : nist.Point → Slice U8 → Slice U8 → core.result.Result Unit error.Error → Prop}
     (hv : ∀ vk Q, VKey Q vk.public_key → ∀ msg sig : Slice U8, msg.length ≤ maxInput →
       verify vk msg sig ⦃ v => good Q msg sig v ⦄)
     (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new
-      ⟨high.signature.ecdsa.parse_ecdsa P384C verify, mid.p384.PublicKey.decompress⟩ bytes ⦃ r =>
+    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r =>
       sec1Outcome bytes.val (fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v => good Q msg sig v ⦄) r ⦄ := by
-  refine public_key_new_of h _ rfl (fun u => ?_) bytes
-  unfold high.signature.ecdsa.PublicKey.from_uncompressed high.signature.ecdsa.parse_ecdsa
-  simp only
-  step with ecdsa_vk_from_x962_spec h hheld u as ⟨r, hr⟩
-  unfold x962Outcome at hr ⊢
-  rcases hb : u.val.head? with _ | b0
-  · simp only [hb] at hr ⊢; subst hr; simp
-  · simp only [hb] at hr ⊢
-    split_ifs at hr ⊢ with h4 hl hon
-    · obtain ⟨vk, rfl, hvk⟩ := hr
-      simp only [bind_ok]
-      step with P256.encoded_point_copy_from_spec u (by simp [hl]) as ⟨p, ep, hp, _hpl, _hpt⟩
-      subst hp
-      simp only [WP.spec_ok]
-      exact ⟨_, rfl, fun msg sig hm => hv vk _ hvk msg sig hm⟩
-    · subst hr; simp
-    · subst hr; simp
-    · subst hr; simp
+  refine public_key_new_of h _ hc (fun u => ?_) bytes
+  refine from_uncompressed_of h hheld _
+    (good := fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
+      high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v => good Q msg sig v ⦄)
+    (fun vk Q ep hvk msg sig hm => ?_) u
+  rw [hverify]
+  exact hv vk Q hvk msg sig hm
 
-/-- `PublicKey::new` for `parse_ecdsa::<P384, H, Fixed>`, with any hash that
+/-- `PublicKey::new` for P-384 with fixed-length signatures and any hash that
 meets `HashSpec`: a key it returns verifies as ECDSA does over `digestE`. -/
 theorem public_key_new_fixed (h : Runs) (hvg : RunsP384) (hheld : Held) {T C S : Type}
     {hinst : high.hash.SignatureHash T C S} {H : List Byte → List Byte} {B L : Nat}
     {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
+    (alg : high.signature.ecdsa.VerificationAlgorithm) (hc : alg.ecdsa.curve = .P384)
+    (hverify : ∀ vk ep msg sig, high.signature.ecdsa.PublicKey.verify
+      { key := .P384 vk, algorithm := some alg, point := ep } msg sig =
+        high.ecdsa.VerifyingKey.verify P384C hinst vk msg sig)
     (hs : HashSpec hinst.HashInst H B L maxInput Abs CAbs) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new
-      ⟨high.signature.ecdsa.parse_ecdsa P384C (high.ecdsa.VerifyingKey.verify P384C hinst),
-        mid.p384.PublicKey.decompress⟩ bytes ⦃ r =>
+    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r =>
       sec1Outcome bytes.val (fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict384 Q (digestE H 48 n384 msg.val) sig.val v ⦄) r ⦄ := by
-  refine public_key_new_parse h hheld _ (fun vk Q hk msg sig hm => ?_) bytes
+  refine public_key_new_parse h hheld alg hc _ hverify (fun vk Q hk msg sig hm => ?_) bytes
   obtain ⟨d, dg, hd, hdg, -, hdv⟩ := ecdsa_digest_spec hs msg hm
   rw [digestE, ← hdv]
   exact WP.spec_mono (ecdsa_verify_spec h hvg hinst vk Q hk (p384_order _ hk.1 hk.2.1) msg sig dg d
     hd hdg) fun r hr => verdict_of_outcome hr
 
-/-- As `public_key_new_fixed`, for `parse_ecdsa::<P384, H, Asn1>`. -/
+/-- As `public_key_new_fixed`, for DER signatures. -/
 theorem public_key_new_asn1 (h : Runs) (hvg : RunsP384) (hheld : Held) {T C S : Type}
     {hinst : high.hash.SignatureHash T C S} {H : List Byte → List Byte} {B L : Nat}
     {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
+    (alg : high.signature.ecdsa.VerificationAlgorithm) (hc : alg.ecdsa.curve = .P384)
+    (hverify : ∀ vk ep msg sig, high.signature.ecdsa.PublicKey.verify
+      { key := .P384 vk, algorithm := some alg, point := ep } msg sig =
+        high.ecdsa.VerifyingKey.verify_asn1 P384C hinst vk msg sig)
     (hs : HashSpec hinst.HashInst H B L maxInput Abs CAbs) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new
-      ⟨high.signature.ecdsa.parse_ecdsa P384C (high.ecdsa.VerifyingKey.verify_asn1 P384C hinst),
-        mid.p384.PublicKey.decompress⟩ bytes ⦃ r =>
+    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r =>
       sec1Outcome bytes.val (fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaDerVerdict384 Q (digestE H 48 n384 msg.val) sig.val v ⦄) r ⦄ := by
-  refine public_key_new_parse h hheld _ (fun vk Q hk msg sig hm => ?_) bytes
+  refine public_key_new_parse h hheld alg hc _ hverify (fun vk Q hk msg sig hm => ?_) bytes
   obtain ⟨d, dg, hd, hdg, -, hdv⟩ := ecdsa_digest_spec hs msg hm
   rw [digestE, ← hdv]
   exact ecdsa_verify_asn1_spec h hvg hinst vk Q hk (p384_order _ hk.1 hk.2.1) msg sig dg d hd hdg
@@ -693,7 +743,7 @@ theorem p384_ecdsa_public_key_new (h : Runs) (hvg : RunsP384) (hheld : Held)
       P384.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict384 Q (sha384E msg.val) sig.val v ⦄) r ⦄ :=
-  P384.public_key_new_of h _ rfl (p384_ecdsa_from_uncompressed h hvg hheld hsha) bytes
+  P384.public_key_new_of h _ (by simp [high.signature.ecdsa.verify.P384_SHA384_FIXED]) (p384_ecdsa_from_uncompressed h hvg hheld hsha) bytes
 
 /-- `p384_ecdsa_public_key_new` of an uncompressed key, one whose first byte
 is 4: refused unless it is 97 bytes naming a point on the curve, and otherwise its
@@ -722,7 +772,7 @@ theorem p384_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP384) (hheld : Held
       P384.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaDerVerdict384 Q (sha384E msg.val) sig.val v ⦄) r ⦄ :=
-  P384.public_key_new_of h _ rfl (p384_ecdsa_from_uncompressed_asn1 h hvg hheld hsha) bytes
+  P384.public_key_new_of h _ (by simp [high.signature.ecdsa.verify.P384_SHA384_ASN1]) (p384_ecdsa_from_uncompressed_asn1 h hvg hheld hsha) bytes
 
 namespace P521
 
@@ -1094,78 +1144,75 @@ theorem parse_sec1 {α : Type} (h : Runs) (n : Usize) (hn : 133 ≤ n.val)
 /-- `PublicKey::new` for a P-521 algorithm, from what its parser makes of an
 uncompressed point. -/
 theorem public_key_new_of (h : Runs) (alg : high.signature.ecdsa.VerificationAlgorithm)
-    (hd : alg.decompress = mid.p521.PublicKey.decompress)
+    (hc : alg.ecdsa.curve = .P521)
     {good : nist.Point → high.signature.ecdsa.PublicKey → Prop}
-    (hu : ∀ u : Slice U8, high.signature.ecdsa.PublicKey.from_uncompressed alg u ⦃ r =>
+    (hu : ∀ u : Slice U8, high.signature.ecdsa.PublicKey.from_uncompressed P521E alg u ⦃ r =>
       x962Outcome u.val (good (some (p521Coords u.val))) r ⦄)
     (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new alg bytes ⦃ r => sec1Outcome bytes.val good r ⦄ := by
   unfold high.signature.ecdsa.PublicKey.new
-  rw [hd]
+  rw [hc]
+  change high.signature.ecdsa.PublicKey.new_on P521E alg bytes ⦃ _ ⦄
+  rw [new_on_eq]
   exact parse_sec1 h 133#usize (by decide) _ hu bytes
 
-/-- `PublicKey::new` for an algorithm whose parser is `parse_ecdsa`: a key it
-returns verifies as `good` states, if `verify` does under every key the
+/-- `PublicKey::new` for a P-521 algorithm whose keys verify with `verify`: a
+key it returns verifies as `good` states, if `verify` does under every key the
 curve's parser returns. -/
-theorem public_key_new_parse (h : Runs) (hheld : Held)
+theorem public_key_new_parse (h : Runs) (hheld : Held) (alg : high.signature.ecdsa.VerificationAlgorithm)
+    (hc : alg.ecdsa.curve = .P521)
     (verify : P521VerifyingKey → Slice U8 → Slice U8 → Result (core.result.Result Unit error.Error))
+    (hverify : ∀ vk ep msg sig, high.signature.ecdsa.PublicKey.verify
+      { key := .P521 vk, algorithm := some alg, point := ep } msg sig = verify vk msg sig)
     {good : nist.Point → Slice U8 → Slice U8 → core.result.Result Unit error.Error → Prop}
     (hv : ∀ vk Q, VKey Q vk.public_key → ∀ msg sig : Slice U8, msg.length ≤ maxInput →
       verify vk msg sig ⦃ v => good Q msg sig v ⦄)
     (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new
-      ⟨high.signature.ecdsa.parse_ecdsa P521C verify, mid.p521.PublicKey.decompress⟩ bytes ⦃ r =>
+    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r =>
       sec1Outcome bytes.val (fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v => good Q msg sig v ⦄) r ⦄ := by
-  refine public_key_new_of h _ rfl (fun u => ?_) bytes
-  unfold high.signature.ecdsa.PublicKey.from_uncompressed high.signature.ecdsa.parse_ecdsa
-  simp only
-  step with ecdsa_vk_from_x962_spec h hheld u as ⟨r, hr⟩
-  unfold x962Outcome at hr ⊢
-  rcases hb : u.val.head? with _ | b0
-  · simp only [hb] at hr ⊢; subst hr; simp
-  · simp only [hb] at hr ⊢
-    split_ifs at hr ⊢ with h4 hl hon
-    · obtain ⟨vk, rfl, hvk⟩ := hr
-      simp only [bind_ok]
-      step with P256.encoded_point_copy_from_spec u (by simp [hl]) as ⟨p, ep, hp, _hpl, _hpt⟩
-      subst hp
-      simp only [WP.spec_ok]
-      exact ⟨_, rfl, fun msg sig hm => hv vk _ hvk msg sig hm⟩
-    · subst hr; simp
-    · subst hr; simp
-    · subst hr; simp
+  refine public_key_new_of h _ hc (fun u => ?_) bytes
+  refine from_uncompressed_of h hheld _
+    (good := fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
+      high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v => good Q msg sig v ⦄)
+    (fun vk Q ep hvk msg sig hm => ?_) u
+  rw [hverify]
+  exact hv vk Q hvk msg sig hm
 
-/-- `PublicKey::new` for `parse_ecdsa::<P521, H, Fixed>`, with any hash that
+/-- `PublicKey::new` for P-521 with fixed-length signatures and any hash that
 meets `HashSpec`: a key it returns verifies as ECDSA does over `digestE`. -/
 theorem public_key_new_fixed (h : Runs) (hheld : Held) {T C S : Type}
     {hinst : high.hash.SignatureHash T C S} {H : List Byte → List Byte} {B L : Nat}
     {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
+    (alg : high.signature.ecdsa.VerificationAlgorithm) (hc : alg.ecdsa.curve = .P521)
+    (hverify : ∀ vk ep msg sig, high.signature.ecdsa.PublicKey.verify
+      { key := .P521 vk, algorithm := some alg, point := ep } msg sig =
+        high.ecdsa.VerifyingKey.verify P521C hinst vk msg sig)
     (hs : HashSpec hinst.HashInst H B L maxInput Abs CAbs) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new
-      ⟨high.signature.ecdsa.parse_ecdsa P521C (high.ecdsa.VerifyingKey.verify P521C hinst),
-        mid.p521.PublicKey.decompress⟩ bytes ⦃ r =>
+    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r =>
       sec1Outcome bytes.val (fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict521 Q (digestE H 66 n521 msg.val) sig.val v ⦄) r ⦄ := by
-  refine public_key_new_parse h hheld _ (fun vk Q hk msg sig hm => ?_) bytes
+  refine public_key_new_parse h hheld alg hc _ hverify (fun vk Q hk msg sig hm => ?_) bytes
   obtain ⟨d, dg, hd, hdg, -, hdv⟩ := ecdsa_digest_spec hs msg hm
   rw [digestE, ← hdv]
   exact WP.spec_mono (ecdsa_verify_spec h hinst vk Q hk msg sig dg d hd hdg)
     fun r hr => verdict_of_outcome hr
 
-/-- As `public_key_new_fixed`, for `parse_ecdsa::<P521, H, Asn1>`. -/
+/-- As `public_key_new_fixed`, for DER signatures. -/
 theorem public_key_new_asn1 (h : Runs) (hheld : Held) {T C S : Type}
     {hinst : high.hash.SignatureHash T C S} {H : List Byte → List Byte} {B L : Nat}
     {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
+    (alg : high.signature.ecdsa.VerificationAlgorithm) (hc : alg.ecdsa.curve = .P521)
+    (hverify : ∀ vk ep msg sig, high.signature.ecdsa.PublicKey.verify
+      { key := .P521 vk, algorithm := some alg, point := ep } msg sig =
+        high.ecdsa.VerifyingKey.verify_asn1 P521C hinst vk msg sig)
     (hs : HashSpec hinst.HashInst H B L maxInput Abs CAbs) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new
-      ⟨high.signature.ecdsa.parse_ecdsa P521C (high.ecdsa.VerifyingKey.verify_asn1 P521C hinst),
-        mid.p521.PublicKey.decompress⟩ bytes ⦃ r =>
+    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r =>
       sec1Outcome bytes.val (fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaDerVerdict521 Q (digestE H 66 n521 msg.val) sig.val v ⦄) r ⦄ := by
-  refine public_key_new_parse h hheld _ (fun vk Q hk msg sig hm => ?_) bytes
+  refine public_key_new_parse h hheld alg hc _ hverify (fun vk Q hk msg sig hm => ?_) bytes
   obtain ⟨d, dg, hd, hdg, -, hdv⟩ := ecdsa_digest_spec hs msg hm
   rw [digestE, ← hdv]
   exact ecdsa_verify_asn1_spec h hinst vk Q hk msg sig dg d hd hdg
@@ -1181,7 +1228,7 @@ theorem p521_ecdsa_public_key_new (h : Runs) (hheld : Held)
       P521.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict521 Q (sha512E msg.val) sig.val v ⦄) r ⦄ :=
-  P521.public_key_new_of h _ rfl (p521_ecdsa_from_uncompressed h hheld hsha) bytes
+  P521.public_key_new_of h _ (by simp [high.signature.ecdsa.verify.P521_SHA512_FIXED]) (p521_ecdsa_from_uncompressed h hheld hsha) bytes
 
 /-- `p521_ecdsa_public_key_new` of an uncompressed key, one whose first byte
 is 4: refused unless it is 133 bytes naming a point on the curve, and otherwise its
@@ -1210,10 +1257,10 @@ theorem p521_ecdsa_public_key_new_asn1 (h : Runs) (hheld : Held)
       P521.sec1Outcome bytes.val (fun Q pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaDerVerdict521 Q (sha512E msg.val) sig.val v ⦄) r ⦄ :=
-  P521.public_key_new_of h _ rfl (p521_ecdsa_from_uncompressed_asn1 h hheld hsha) bytes
+  P521.public_key_new_of h _ (by simp [high.signature.ecdsa.verify.P521_SHA512_ASN1]) (p521_ecdsa_from_uncompressed_asn1 h hheld hsha) bytes
 
-/-- The two quoted `from_spki` methods call the same translated reader,
-passing its error through and parsing only the returned BIT STRING. -/
+/-- What agreement's quoted `from_spki` runs: the translated reader, whose
+error it passes on, then `parse` of the returned BIT STRING. -/
 def spkiThen {α : Type} (ids : Slice rind.der.high.asn1.ObjectId)
     (params : Option rind.der.high.asn1.Any)
     (parse : Slice U8 → Result (core.result.Result α error.Error)) (der : Slice U8) :
@@ -1236,38 +1283,46 @@ theorem spkiThen_safe {α : Type} (ids : Slice rind.der.high.asn1.ObjectId)
     | Err _ => intro e; simp
   | _ => rw [he] at hd; simp at hd
 
-/-- The descriptor's curve and parser, projected separately as in the
-`PublicKey` quote in `EcdsaDispatch`. -/
-def high.signature.ecdsa.PublicKey.from_spki (curve : rind.der.high.asn1.ObjectId)
-    (algorithm : high.signature.ecdsa.VerificationAlgorithm) (der : Slice U8) :=
-  spkiThen (Array.make 1#usize [rind.der.ecPublicKeyOid]).to_slice
-    (some (.ObjectId curve)) (high.signature.ecdsa.PublicKey.new algorithm) der
+/-- `PublicKey::from_spki` never panics if `PublicKey::new` does not. -/
+theorem from_spki_panic_free (alg : high.signature.ecdsa.VerificationAlgorithm) (der : Slice U8)
+    (h : ∀ b, PanicFree (high.signature.ecdsa.PublicKey.new alg b)) :
+    PanicFree (high.signature.ecdsa.PublicKey.from_spki alg der) := by
+  obtain ⟨oid, ho⟩ : ∃ o, high.signature.ecdsa.curve_oid alg.ecdsa.curve = ok o := by
+    unfold high.signature.ecdsa.curve_oid
+    cases alg.ecdsa.curve
+    · exact (spec_eq_ok p256_oid_spec).imp fun _ h => h.1
+    · exact (spec_eq_ok p384_oid_spec).imp fun _ h => h.1
+    · exact (spec_eq_ok p521_oid_spec).imp fun _ h => h.1
+  have hd := rind.der.decode_ec_point_spec der (oidToDer oid)
+  unfold high.signature.ecdsa.PublicKey.from_spki high.spki.decode_ec_point
+  simp only [ho, bind_ok]
+  obtain ⟨r, he, -⟩ := spec_eq_ok hd
+  rw [he]
+  rcases r with b | e
+  · simpa only [resultOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch] using h b
+  · intro e
+    simp [resultOfDer, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 theorem p256_ecdsa_spki_panic_free (h : Runs) (hvg : RunsP256) (hheld : Held)
     (hsha : Sha256Blocks) (der : Slice U8) :
-    PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.prime256v1Oid
-      high.signature.ecdsa.verify.P256_SHA256_FIXED der) ∧
-    PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.prime256v1Oid
-      high.signature.ecdsa.verify.P256_SHA256_ASN1 der) :=
-  ⟨spkiThen_safe _ _ _ _ fun b => .of_spec (p256_ecdsa_public_key_new h hvg hheld hsha b),
-   spkiThen_safe _ _ _ _ fun b => .of_spec (p256_ecdsa_public_key_new_asn1 h hvg hheld hsha b)⟩
+    PanicFree (high.signature.ecdsa.PublicKey.from_spki high.signature.ecdsa.verify.P256_SHA256_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.PublicKey.from_spki high.signature.ecdsa.verify.P256_SHA256_ASN1 der) :=
+  ⟨from_spki_panic_free _ _ fun b => .of_spec (p256_ecdsa_public_key_new h hvg hheld hsha b),
+   from_spki_panic_free _ _ fun b => .of_spec (p256_ecdsa_public_key_new_asn1 h hvg hheld hsha b)⟩
 
 theorem p384_ecdsa_spki_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held)
     (hsha : RunsSha512) (der : Slice U8) :
-    PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp384r1Oid
-      high.signature.ecdsa.verify.P384_SHA384_FIXED der) ∧
-    PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp384r1Oid
-      high.signature.ecdsa.verify.P384_SHA384_ASN1 der) :=
-  ⟨spkiThen_safe _ _ _ _ fun b => .of_spec (p384_ecdsa_public_key_new h hvg hheld hsha b),
-   spkiThen_safe _ _ _ _ fun b => .of_spec (p384_ecdsa_public_key_new_asn1 h hvg hheld hsha b)⟩
+    PanicFree (high.signature.ecdsa.PublicKey.from_spki high.signature.ecdsa.verify.P384_SHA384_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.PublicKey.from_spki high.signature.ecdsa.verify.P384_SHA384_ASN1 der) :=
+  ⟨from_spki_panic_free _ _ fun b => .of_spec (p384_ecdsa_public_key_new h hvg hheld hsha b),
+   from_spki_panic_free _ _ fun b => .of_spec (p384_ecdsa_public_key_new_asn1 h hvg hheld hsha b)⟩
 
 theorem p521_ecdsa_spki_panic_free (h : Runs) (hheld : Held)
     (hsha : RunsSha512) (der : Slice U8) :
-    PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp521r1Oid
-      high.signature.ecdsa.verify.P521_SHA512_FIXED der) ∧
-    PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp521r1Oid
-      high.signature.ecdsa.verify.P521_SHA512_ASN1 der) :=
-  ⟨spkiThen_safe _ _ _ _ fun b => .of_spec (p521_ecdsa_public_key_new h hheld hsha b),
-   spkiThen_safe _ _ _ _ fun b => .of_spec (p521_ecdsa_public_key_new_asn1 h hheld hsha b)⟩
+    PanicFree (high.signature.ecdsa.PublicKey.from_spki high.signature.ecdsa.verify.P521_SHA512_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.PublicKey.from_spki high.signature.ecdsa.verify.P521_SHA512_ASN1 der) :=
+  ⟨from_spki_panic_free _ _ fun b => .of_spec (p521_ecdsa_public_key_new h hheld hsha b),
+   from_spki_panic_free _ _ fun b => .of_spec (p521_ecdsa_public_key_new_asn1 h hheld hsha b)⟩
 
 end rind.x86_64

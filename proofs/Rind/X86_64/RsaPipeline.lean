@@ -93,12 +93,16 @@ theorem inverse_spec (q p : PrimeInt) (hp : p.used.val ≤ 64) :
   rfl
 
 /-- The generated key meets the bounds used in the size-specific signing proofs. -/
-def GeneratedPair (s : Size) (kp : high.signature.rsa.KeyPair) : Prop :=
-  ∃ n d p q dp dq iq, RsaKeyPairOf kp n 65537 d p q dp dq iq ∧ n.size = 2 * s.bits ∧
+def GeneratedKeys (s : Size) (key : high.rsa.SigningKey) (pk : high.rsa.VerifyingKey) : Prop :=
+  ∃ n d p q dp dq iq, RsaKeysOf key pk n 65537 d p q dp dq iq ∧ n.size = 2 * s.bits ∧
     p.size ≤ s.bits ∧ q.size ≤ s.bits ∧ d < Nat.lcm (p - 1) (q - 1)
 
+/-- `GeneratedKeys` for a signing key pair. -/
+abbrev GeneratedPair (s : Size) (kp : high.signature.rsa.KeyPair) : Prop :=
+  GeneratedKeys s kp.key kp.public.key
+
 def Returned (s : Size) (key : high.rsa.SigningKey) : Prop :=
-  GeneratedPair s ⟨key, ⟨key.public⟩⟩
+  GeneratedKeys s key key.public
 
 set_option maxHeartbeats 800000 in
 theorem finish_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi : IfmaCheckReturns)

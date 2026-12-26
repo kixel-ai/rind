@@ -214,7 +214,7 @@ rind has no `signature` module: each algorithm is a module of its own,
 and [slh_dsa](#slh_dsa), each with a `KeyPair`, a `PublicKey`, and a
 `Signature`.
 A key's type names its algorithm, so a key of one cannot reach a call of
-another, and a program links only the algorithms it names. A protocol that
+another, and a program links only the modules it names. A protocol that
 picks the algorithm at run time, as TLS and JWS do, holds an enum of the
 modules' public keys, as [rind-rustls](../../rind-rustls/src/verify.rs) does.
 A PKCS#8 private key of unknown type loads in one call, `rind::KeyPair::from_pkcs8`,

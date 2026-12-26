@@ -3,8 +3,7 @@
 The hand models [the hand-model quest](/quest/m4/aeneas-fn-pointers.md)
 retires stay until Aeneas translates the Rust they quote: the dispatch models,
 `Dispatch`, `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`,
-`HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `RsaOaepApi`, `RsaOaepLoad`,
-and `EcdsaDispatch`, on function pointers
+`HmacDispatch`, and `AeadDispatch`, on function pointers
 ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
 `X86_64`'s `AesGcmModel` and `GhashModel`, and `X86_64`'s
 `FunsExternal`'s `zeroise`
@@ -38,20 +37,13 @@ cannot translate. `Rind/X86_64/Dispatch.lean` models the agreement dispatch
 and the AES header-protection statics, and `Rind/X86_64/QuicDispatch.lean` the
 rest of the header-protection dispatch, by hand, in Lean definitions beside
 the Rust they model, with an agreement `Algorithm` as which static it is.
-The signature API's `ecdsa::KeyPair` reaches each curve's code, and
-`ecdsa::PublicKey` each ECDSA key's parser and verifier, through function
-pointers; `Rind/X86_64/EcdsaDispatch.lean`, which `admin/prove` also
-writes for aarch64, models them for P-256 with SHA-256, P-384 with SHA-384, and
-P-521 with SHA-512, each with fixed-length signatures, and verification on each
-curve with any of the three hashes and either encoding.
+The ECDSA, RSA and OAEP keys, and `rind::KeyPair`, match on enums instead, so
+Aeneas translates them and they need no model.
 
 `admin/prove` fails if a hand model's quote no longer matches the source, if
 the source names `Ops`, builds a `Masker`, or writes its `mask` outside the
-dispatch models' quotes, if it builds a digest `Algorithm` outside
-`DigestAlgorithm.lean`'s, or if `signature/ecdsa.rs` mentions `Key::` or
-`EcdsaKey::`, clones a `Key`, builds a `VerifyOps`, `EcdsaOps`, or
-`EcdsaPair`, or reads an `ops` outside `EcdsaDispatch.lean`'s. The modeled RSA
-signature and OAEP statics are built wholly by quoted code.
+dispatch models' quotes, or if it builds a digest `Algorithm` outside
+`DigestAlgorithm.lean`'s.
 
 ## Run against the compiled Rust
 
@@ -71,7 +63,7 @@ boundary and random inputs ([spec tests](spec-tests.md)).
 | `argon2-model` | `Argon2/FunsExternal`'s memory |
 | `aead-model`, `xchacha-model` | `AeadDispatch`, but its `Sealer` |
 | `gcm-model` | `GcmKey`'s `aead::gcm::Key` |
-| `rsa-model` | `RsaDispatch`'s loading and verification, its DER lifts |
+| `rsa-model` | the translated RSA API's loading and verification, over `DerLink`'s DER lifts |
 | `der-model` | x86_64's `DerLink`, which the other targets' are generated from |
 | `poly-words` | `Mcu/WordCast` |
 | `argon-block` | the Argon2 kernels |
@@ -108,10 +100,8 @@ invariant.
 Nothing runs these, for the reason given:
 
 - **They call assembly, which Lean only declares**: the agreement `Dispatch`,
-  `EcdsaDispatch`, RSA signing and `RsaOaepApi`/`RsaOaepLoad`, `AeadDispatch`'s
-  `Sealer`, `AnyKey`, the VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgRsa`,
-  PBKDF2's), and
-  `Rsa/AssemblyExternal`'s length guards.
+  `AeadDispatch`'s `Sealer`, the VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgRsa`,
+  PBKDF2's), and `Rsa/AssemblyExternal`'s length guards.
 - **They draw from the system's random source**, a parameter their proofs
   assume: `RandomizedNonceKey`'s seal.
 - **They have no value to compare**: `VgState::uninit`.

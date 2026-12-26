@@ -30,7 +30,7 @@ order, and the arrays' `ByteArray` impl are still these; `table2` and
 set's `len` and signature length:
 
 ```rust
-pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static {
+pub trait Params: fmt::Debug + Send + Sync + Unpin + 'static {
     /// SHAKE256 rather than SHA-2.
     #[doc(hidden)]
     const SHAKE: bool;

@@ -1,7 +1,6 @@
 module
 public import Rind.X86_64.Setup.Types
 public import Rind.X86_64.Dispatch
-public import Rind.X86_64.EcdsaDispatch
 public import Rind.X86_64.Kdf.Funs
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -16,8 +15,8 @@ representation erases the allocation and drop, as in the agreement model.
 Only the calls through those tables and agreement's parser and scalar
 dispatch are modelled here. See UPSTREAM.md, "Aeneas cannot translate several
 kinds of Rust". The quotes check source drift, not the model's correctness.
-`Dispatch` already quotes the agreement tables, and `EcdsaDispatch` the SEC 1
-decompression callback.
+`Dispatch` already quotes the agreement tables and the SEC 1 decompression
+callback.
 
 ```rust
 macro_rules! handles {

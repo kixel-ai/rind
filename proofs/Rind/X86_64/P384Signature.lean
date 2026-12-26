@@ -13,8 +13,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 The `p384_ecdsa_*` theorems state what the signature API's `ecdsa` module
 returns for `P384_SHA384_FIXED`, and verifies for `P384_SHA384_ASN1`, whose
-DER signatures `Rind.Der.EcdsaSig` decodes, in terms of `Rind.Spec`'s ECDSA, through the
-dispatch `Rind.X86_64.EcdsaDispatch` models, with SHA-384 as
+DER signatures `Rind.Der.EcdsaSig` decodes, in terms of `Rind.Spec`'s ECDSA, through the API's translation, with SHA-384 as
 `Rind.X86_64.Sha512` states it. A signing key checks its public key as
 `Rind.X86_64.P384KeyCheck` states. `admin/prove` writes the aarch64 proof
 from this file by renaming the target.
@@ -367,13 +366,14 @@ end P384
 /-- A public key for ECDSA on P-384 with SHA-384 and fixed-length signatures,
 whose point is `Q`. -/
 def EcdsaPublicKeyOf384 (pk : high.signature.ecdsa.PublicKey) (Q : nist.Point) : Prop :=
-  ∃ vk : P384VerifyingKey, P384.VKey Q vk.public_key ∧ pk.key = .P384Sha384Fixed vk
+  ∃ vk : P384VerifyingKey, P384.VKey Q vk.public_key ∧ pk.key = .P384 vk ∧
+    pk.algorithm = some high.signature.ecdsa.verify.P384_SHA384_FIXED
 
 /-- A key pair whose private scalar is `d`, for ECDSA on P-384 with SHA-384
 and fixed-length signatures, holding its public key: the scalar times G, and
 that point's X9.62 uncompressed encoding. -/
 def EcdsaKeyPairOf384 (kp : high.signature.ecdsa.KeyPair) (d : Nat) : Prop :=
-  (∃ signing, kp.key = .P384Sha384Fixed signing ∧ SigningKeyOf384 signing d) ∧
+  (∃ signing, kp.key = .P384 signing ∧ kp.algorithm = some high.signature.ecdsa.sign.P384_SHA384_FIXED ∧ SigningKeyOf384 signing d) ∧
     EcdsaPublicKeyOf384 kp.«public» (p384Pow p384G d) ∧
     kp.«public».point.len.val = 97 ∧ p384PublicKey d (kp.«public».point.bytes.val.take 97)
 
@@ -431,24 +431,17 @@ theorem verdict_of_outcome {Q : nist.Point} {dg sig : List U8} {r : core.result.
   · rw [ite_eq_left ⟨h1, h2⟩]
   · rw [ite_eq_right hv]
 
-/-- What `load::<P384, Sha384, Fixed>` makes of a signing key whose scalar
-is `d`: a key pair holding it, and its public key, which parses as its own
-point. -/
-theorem load_tail_spec (h : Runs) (hvg : RunsP384) (hheld : Held) (signing : P384SigningKey) (d : Nat)
-    (hs : SigningKeyOf384 signing d)
-    (wrapSigning : P384SigningKey → high.signature.ecdsa.EcdsaKey)
-    (wrapVerifying : P384VerifyingKey → high.signature.ecdsa.Key) :
-    (do
-      let point ← high.ecdsa.SigningKey.public_key_uncompressed P384C signing
-      let s ← high.ecdsa.EncodedPoint.Insts.CoreConvertAsRefSliceU8.as_ref point
-      let r ← high.ecdsa.VerifyingKey.from_x962_uncompressed P384C s
-      let key ← core.result.Result.expect error.Error.Insts.CoreFmtDebug r (toStr "its own point")
-      ok (core.result.Result.Ok (E := error.Error)
-        { key := wrapSigning signing, «public» := { key := wrapVerifying key, point } }
-        : core.result.Result high.signature.ecdsa.KeyPair error.Error)) ⦃ r =>
-      ∃ vk ep, r = .Ok { key := wrapSigning signing, «public» := { key := wrapVerifying vk, point := ep } } ∧
+/-- What a load makes of a signing key whose scalar is `d`: a key pair for
+`alg` holding it, and its public key, which parses as its own point. -/
+theorem load_tail_spec (h : Runs) (hvg : RunsP384) (hheld : Held) (alg : high.signature.ecdsa.SigningAlgorithm)
+    (signing : P384SigningKey) (d : Nat) (hs : SigningKeyOf384 signing d) :
+    high.signature.ecdsa.attach P384E alg signing ⦃ r =>
+      ∃ vk ep, r = .Ok ⟨.P384 signing, some alg, ⟨.P384 vk, some alg.verification, ep⟩⟩ ∧
         VKey (p384Pow p384G d) vk.public_key ∧ ep.len.val = 97 ∧ p384PublicKey d (ep.bytes.val.take 97) ⦄ := by
   obtain ⟨-, hd0, hd, -⟩ := id hs
+  simp only [high.signature.ecdsa.attach, P384E, high.curve.P384.Insts.RindHighSignatureEcdsaEcdsaCurveStaticPrivateKeyVerifyingKeyScalar,
+    high.curve.P384.Insts.RindHighSignatureEcdsaEcdsaCurveStaticPrivateKeyVerifyingKeyScalar.key,
+    high.curve.P384.Insts.RindHighSignatureEcdsaEcdsaCurveStaticPrivateKeyVerifyingKeyScalar.pair, bind_ok]
   step with public_key_bytes_spec h hvg signing d hs as ⟨ep, hl, hpk⟩
   step with P256.encoded_point_as_ref_spec ep (by rw [hl]; decide) as ⟨sl, hsl⟩
   rw [hl] at hsl
@@ -461,12 +454,43 @@ theorem load_tail_spec (h : Runs) (hvg : RunsP384) (hheld : Held) (signing : P38
   rw [hsl, h4] at hvr
   simp only [↓reduceIte, hl97, hon] at hvr
   obtain ⟨vk, rfl, hvk⟩ := hvr
-  simp only [core.result.Result.expect, bind_ok, WP.spec_ok]
+  simp only [WP.spec_ok]
   exact ⟨vk, _, rfl, by rw [hq]; exact hvk, hl, hpk⟩
+
+/-- `PublicKey::from_uncompressed` for a P-384 algorithm: refused unless
+`bytes` is an X9.62 uncompressed point on the curve, and otherwise a key for
+that point, of which `good` holds if it does of every such key. -/
+theorem from_uncompressed_of (h : Runs) (hheld : Held) (alg : high.signature.ecdsa.VerificationAlgorithm)
+    {good : nist.Point → high.signature.ecdsa.PublicKey → Prop}
+    (hg : ∀ vk Q ep, VKey Q vk.public_key → good Q { key := .P384 vk, algorithm := some alg, point := ep })
+    (bytes : Slice U8) :
+    high.signature.ecdsa.PublicKey.from_uncompressed P384E alg bytes ⦃ r =>
+      x962Outcome bytes.val (good (some (p384Coords bytes.val))) r ⦄ := by
+  simp only [high.signature.ecdsa.PublicKey.from_uncompressed, P384E, high.curve.P384.Insts.RindHighSignatureEcdsaEcdsaCurveStaticPrivateKeyVerifyingKeyScalar,
+    high.curve.P384.Insts.RindHighSignatureEcdsaEcdsaCurveStaticPrivateKeyVerifyingKeyScalar.key,
+    nist.low.generic.zeroise.ZeroableRef.new, bind_ok]
+  step with ecdsa_vk_from_x962_spec h hheld bytes as ⟨r, hr⟩
+  unfold x962Outcome at hr ⊢
+  rcases hb : bytes.val.head? with _ | b0
+  · simp only [hb] at hr ⊢; subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · simp only [hb] at hr ⊢
+    split_ifs at hr ⊢ with h4 hl hon
+    · obtain ⟨vk, rfl, hvk⟩ := hr
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      step with P256.encoded_point_copy_from_spec bytes (by simp [hl]) as ⟨p, ep, hp, _hpl, _hpt⟩
+      subst hp
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
+      exact ⟨_, rfl, hg vk _ _ hvk⟩
+    all_goals
+      subst hr
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 end P384
 
-/-! ## The signature API, `high::signature::ecdsa`, through the modelled dispatch -/
+/-! ## The signature API, `high::signature::ecdsa`, as translated -/
 
 /-- A generated P-384 key pair's private scalar is in [1, n), drawn from the
 system random source, and it holds its public key; generation is refused only
@@ -475,16 +499,16 @@ are outside the functional spec. -/
 theorem p384_ecdsa_generate (h : Runs) (hvg : RunsP384) (hheld : Held) (hfill : getrandom.Returns 48#usize) :
     high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P384_SHA384_FIXED ⦃ r =>
       (∀ kp, r = .Ok kp → ∃ d, EcdsaKeyPairOf384 kp d) ∧ ∀ e, r = .Err e → e = .RngFailed ⦄ := by
-  unfold high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P384_SHA384_FIXED
-    high.signature.ecdsa.KeyPair.load
-  simp only
+  unfold high.signature.ecdsa.KeyPair.generate
+  rw [high.signature.ecdsa.load_p384 _ (by simp [high.signature.ecdsa.sign.P384_SHA384_FIXED, high.signature.ecdsa.verify.P384_SHA384_FIXED])]
+  simp only [high.signature.ecdsa.signing]
   step with signing_generate_spec h hfill as ⟨r, hok, herr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := hok signing rfl
     simp only
-    apply WP.spec_mono (load_tail_spec h hvg hheld signing d hd (fun signing => .P384Sha384Fixed signing) (fun key => .P384Sha384Fixed key))
+    apply WP.spec_mono (load_tail_spec h hvg hheld _ signing d hd)
     rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
-    exact ⟨fun kp' h' => by cases h'; exact ⟨d, ⟨⟨signing, rfl, hd⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩⟩, fun e h => nomatch h⟩
+    exact ⟨fun kp' h' => by cases h'; exact ⟨d, ⟨⟨signing, rfl, rfl, hd⟩, ⟨vk, hvk, rfl, by simp [high.signature.ecdsa.sign.P384_SHA384_FIXED]⟩, hep, hpk⟩⟩, fun e h => nomatch h⟩
   · simp only [WP.spec_ok]
     exact ⟨fun kp h => (nomatch h), fun e' h' => by cases h'; exact herr e rfl⟩
 
@@ -504,9 +528,9 @@ theorem p384_ecdsa_from_scalar_and_public_key (h : Runs) (hvg : RunsP384) (hheld
             ∃ kp, r = .Ok kp ∧ EcdsaKeyPairOf384 kp (beNat sk.val)
           else r = .Err (.KeyRejected .MismatchedPublicKey)
       else r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
-  unfold high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P384_SHA384_FIXED
-    high.signature.ecdsa.KeyPair.load
-  simp only
+  unfold high.signature.ecdsa.KeyPair.from_scalar_and_public_key
+  rw [high.signature.ecdsa.load_p384 _ (by simp [high.signature.ecdsa.sign.P384_SHA384_FIXED, high.signature.ecdsa.verify.P384_SHA384_FIXED])]
+  simp only [high.signature.ecdsa.signing]
   step with from_scalar_spec h hvg sk pk as ⟨r, hr⟩
   split_ifs at hr ⊢ with hl hin
   · subst hr; simp
@@ -515,9 +539,9 @@ theorem p384_ecdsa_from_scalar_and_public_key (h : Runs) (hvg : RunsP384) (hheld
     · rw [ite_eq_left hm] at hr
       obtain ⟨key, rfl, hkey⟩ := hr
       simp only
-      apply WP.spec_mono (load_tail_spec h hvg hheld key _ hkey (fun signing => .P384Sha384Fixed signing) (fun key => .P384Sha384Fixed key))
+      apply WP.spec_mono (load_tail_spec h hvg hheld _ key _ hkey)
       rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
-      exact ⟨b, hb, by rw [ite_eq_left hm]; exact ⟨{ key := .P384Sha384Fixed key, «public» := { key := .P384Sha384Fixed vk, point := ep } }, rfl, ⟨⟨key, rfl, hkey⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩⟩⟩
+      exact ⟨b, hb, by rw [ite_eq_left hm]; exact ⟨_, rfl, ⟨⟨key, rfl, rfl, hkey⟩, ⟨vk, hvk, rfl, by simp [high.signature.ecdsa.sign.P384_SHA384_FIXED]⟩, hep, hpk⟩⟩⟩
     · rw [ite_eq_right hm] at hr
       subst hr
       simp only [WP.spec_ok]
@@ -543,7 +567,7 @@ theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hfill : getrandom.Returns 1
           ecdsaP384Sign d k (sha384E msg.val) = some (beNat (b.val.take 48), beNat (b.val.drop 48)) ∧
           beNat (b.val.take 48) ≠ 0 ∧ beNat (b.val.drop 48) ≠ 0 ⦄) ∧
       ∀ err, r = .Err err → err = .RngFailed ⦄div := by
-  obtain ⟨⟨signing, hkey, hs⟩, -⟩ := hkp
+  obtain ⟨⟨signing, hkey, halg, hs⟩, -⟩ := hkp
   obtain ⟨hsd, -, hd, -⟩ := hs
 -- BEGIN vg
   have hsha := hmac.sha512
@@ -551,9 +575,8 @@ theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hfill : getrandom.Returns 1
   -- armv7: have hsha := hmac
   obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
   rw [← he]
-  unfold high.signature.ecdsa.KeyPair.sign
-  rw [hkey]
-  simp only
+  simp only [high.signature.ecdsa.KeyPair.sign, high.signature.ecdsa.KeyPair.impl.algorithm, hkey, halg, high.signature.ecdsa.zeroable_get,
+    high.signature.ecdsa.sign.P384_SHA384_FIXED, high.signature.ecdsa.verify.P384_SHA384_FIXED, high.signature.ecdsa.sign_with_fixed, bind_ok]
   apply WP.dspec_bind (ecdsa_sign_spec h hvg hfill Sha384Sig (drbg_sha384 hmac) signing (by rw [hsd]; exact hd) msg _ dg dd
     hhash hdg')
   rintro ⟨r, s1⟩ ⟨hok, herr⟩
@@ -601,12 +624,11 @@ theorem p384_ecdsa_key_pair_verify (h : Runs) (hvg : RunsP384)
       let pk ← high.signature.ecdsa.KeyPair.public_key kp
       high.signature.ecdsa.PublicKey.verify pk msg sig) ⦃ r =>
       ecdsaVerdict384 (p384Pow p384G d) (sha384E msg.val) sig.val r ⦄ := by
-  obtain ⟨⟨-, -, -, hd0, hd, -⟩, ⟨vk, hvk, hpkk⟩, -, -⟩ := hkp
+  obtain ⟨⟨-, -, -, -, hd0, hd, -⟩, ⟨vk, hvk, hpkk, hpka⟩, -, -⟩ := hkp
   obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
   rw [← he]
-  unfold high.signature.ecdsa.KeyPair.public_key high.signature.ecdsa.PublicKey.verify
-  simp only [bind_ok]
-  rw [hpkk]
+  simp only [high.signature.ecdsa.KeyPair.public_key, high.signature.ecdsa.PublicKey.verify, high.signature.ecdsa.PublicKey.impl.algorithm, hpkk, hpka,
+    high.signature.ecdsa.zeroable_get, high.signature.ecdsa.verify.P384_SHA384_FIXED, bind_ok]
   exact WP.spec_mono (ecdsa_verify_spec h hvg Sha384Sig vk _ hvk (p384_g_mult_order d hd0 hd) msg sig dg dd
     hhash hdg')
     fun r hr => P384.verdict_of_outcome hr
@@ -617,33 +639,21 @@ otherwise its verification is ECDSA's of a message's SHA-384 under that
 point. -/
 theorem p384_ecdsa_from_uncompressed (h : Runs) (hvg : RunsP384) (hheld : Held)
     (hsha : RunsSha512) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.from_uncompressed high.signature.ecdsa.verify.P384_SHA384_FIXED bytes ⦃ r =>
+    high.signature.ecdsa.PublicKey.from_uncompressed P384E high.signature.ecdsa.verify.P384_SHA384_FIXED bytes ⦃ r =>
       P384.x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaVerdict384 (some (p384Coords bytes.val)) (sha384E msg.val) sig.val v ⦄) r ⦄ := by
-  unfold high.signature.ecdsa.PublicKey.from_uncompressed high.signature.ecdsa.verify.P384_SHA384_FIXED
-    high.signature.ecdsa.parse_ecdsa_p384_sha384_fixed high.signature.ecdsa.EcdsaVerifier.parse_p384_sha384_fixed
-  simp only
-  step with ecdsa_vk_from_x962_spec h hheld bytes as ⟨r, hr⟩
-  unfold P384.x962Outcome at hr ⊢
-  rcases hb : bytes.val.head? with _ | b0
-  · simp only [hb] at hr ⊢; subst hr; simp
-  · simp only [hb] at hr ⊢
-    split_ifs at hr ⊢ with h4 hl hon
-    · obtain ⟨vk, rfl, hvk⟩ := hr
-      simp only [bind_ok]
-      step with P256.encoded_point_copy_from_spec bytes (by simp [hl]) as ⟨p, ep, hp, _hpl, _hpt⟩
-      subst hp
-      simp only [WP.spec_ok]
-      refine ⟨_, rfl, fun msg sig hm => ?_⟩
-      obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
-      rw [← he]
-      exact WP.spec_mono (ecdsa_verify_spec h hvg Sha384Sig vk _ hvk (p384_order _ hvk.1 hvk.2.1) msg sig dg dd
-        hhash hdg')
-        fun r hr => P384.verdict_of_outcome hr
-    · subst hr; simp
-    · subst hr; simp
-    · subst hr; simp
+  refine P384.from_uncompressed_of h hheld _
+    (good := fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
+      high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v => ecdsaVerdict384 Q (sha384E msg.val) sig.val v ⦄)
+    (fun vk Q ep hvk msg sig hm => ?_) bytes
+  simp only [high.signature.ecdsa.PublicKey.verify, high.signature.ecdsa.PublicKey.impl.algorithm, high.signature.ecdsa.zeroable_get,
+    high.signature.ecdsa.verify.P384_SHA384_FIXED, bind_ok]
+  obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
+  rw [← he]
+  exact WP.spec_mono (ecdsa_verify_spec h hvg Sha384Sig vk _ hvk (p384_order _ hvk.1 hvk.2.1) msg sig dg dd
+    hhash hdg')
+    fun r hr => P384.verdict_of_outcome hr
 
 namespace P384
 
@@ -702,31 +712,19 @@ on the curve, and otherwise its verification is ECDSA's of a message's
 SHA-384 under that point, of the r and s a DER signature encodes. -/
 theorem p384_ecdsa_from_uncompressed_asn1 (h : Runs) (hvg : RunsP384) (hheld : Held)
     (hsha : RunsSha512) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.from_uncompressed high.signature.ecdsa.verify.P384_SHA384_ASN1 bytes ⦃ r =>
+    high.signature.ecdsa.PublicKey.from_uncompressed P384E high.signature.ecdsa.verify.P384_SHA384_ASN1 bytes ⦃ r =>
       P384.x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaDerVerdict384 (some (p384Coords bytes.val)) (sha384E msg.val) sig.val v ⦄) r ⦄ := by
-  unfold high.signature.ecdsa.PublicKey.from_uncompressed high.signature.ecdsa.verify.P384_SHA384_ASN1
-    high.signature.ecdsa.parse_ecdsa_p384_sha384_asn1 high.signature.ecdsa.EcdsaVerifier.parse_p384_sha384_asn1
-  simp only
-  step with P384.ecdsa_vk_from_x962_spec h hheld bytes as ⟨r, hr⟩
-  unfold P384.x962Outcome at hr ⊢
-  rcases hb : bytes.val.head? with _ | b0
-  · simp only [hb] at hr ⊢; subst hr; simp
-  · simp only [hb] at hr ⊢
-    split_ifs at hr ⊢ with h4 hl hon
-    · obtain ⟨vk, rfl, hvk⟩ := hr
-      simp only [bind_ok]
-      step with P256.encoded_point_copy_from_spec bytes (by simp [hl]) as ⟨p, ep, hp, _hpl, _hpt⟩
-      subst hp
-      simp only [WP.spec_ok]
-      refine ⟨_, rfl, fun msg sig hm => ?_⟩
-      obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
-      rw [← he]
-      exact P384.ecdsa_verify_asn1_spec h hvg Sha384Sig vk _ hvk (p384_order _ hvk.1 hvk.2.1) msg sig dg dd
-        hhash hdg'
-    · subst hr; simp
-    · subst hr; simp
-    · subst hr; simp
+  refine P384.from_uncompressed_of h hheld _
+    (good := fun Q pk => ∀ msg sig : Slice U8, msg.length ≤ maxInput →
+      high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v => ecdsaDerVerdict384 Q (sha384E msg.val) sig.val v ⦄)
+    (fun vk Q ep hvk msg sig hm => ?_) bytes
+  simp only [high.signature.ecdsa.PublicKey.verify, high.signature.ecdsa.PublicKey.impl.algorithm, high.signature.ecdsa.zeroable_get,
+    high.signature.ecdsa.verify.P384_SHA384_ASN1, bind_ok]
+  obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
+  rw [← he]
+  exact P384.ecdsa_verify_asn1_spec h hvg Sha384Sig vk _ hvk (p384_order _ hvk.1 hvk.2.1) msg sig dg dd
+    hhash hdg'
 
 end rind.x86_64

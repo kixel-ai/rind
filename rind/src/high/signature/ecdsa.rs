@@ -8,13 +8,14 @@ use core::fmt;
 use super::{
     Buffer, HashId, MAX_CURVE_PKCS8_LEN, MAX_CURVE_SPKI_LEN, Pkcs8, Sec1, Spki, with_hash,
 };
-use crate::error::Error;
+use crate::error::{Error, KeyFormatError};
 use crate::high::asn1;
 use crate::high::curve::{
     Curve, MAX_SCALAR_LEN, MAX_UNCOMPRESSED_PUBLIC_KEY_LEN, P256, P384, P521,
 };
 use crate::high::digest::{Digest, Id};
 use crate::high::ecdsa::{self, EncodedPoint};
+use crate::high::hash::SignatureHash;
 use crate::high::{sec1, spki};
 use crate::low::{self, zeroable};
 use crate::mid::{p256, p384, p521};
@@ -64,18 +65,25 @@ macro_rules! with_curve {
     };
 }
 
-/// A curve's place in [`Key`] and [`EcdsaKey`].
+/// A curve's place in [`EcdsaPublicKey`] and [`EcdsaKey`], and its decompression.
 trait EcdsaCurve: Curve<PublicKey: Clone> + Sized + 'static {
-    fn key(key: ecdsa::VerifyingKey<Self>) -> Key;
+    /// Writes the compressed `point` to `output` as an uncompressed one.
+    fn decompress<'a>(point: &[u8], output: &'a mut [u8]) -> Result<&'a [u8], Error>;
+
+    fn key(key: ecdsa::VerifyingKey<Self>) -> EcdsaPublicKey;
 
     fn pair(pair: ecdsa::SigningKey<Self>) -> EcdsaKey;
 }
 
 macro_rules! ecdsa_curve {
-    ($curve:ident) => {
+    ($curve:ident, $module:ident) => {
         impl EcdsaCurve for $curve {
-            fn key(key: ecdsa::VerifyingKey<Self>) -> Key {
-                Key::$curve(key)
+            fn decompress<'a>(point: &[u8], output: &'a mut [u8]) -> Result<&'a [u8], Error> {
+                $module::PublicKey::decompress(point, output)
+            }
+
+            fn key(key: ecdsa::VerifyingKey<Self>) -> EcdsaPublicKey {
+                EcdsaPublicKey::$curve(key)
             }
 
             fn pair(pair: ecdsa::SigningKey<Self>) -> EcdsaKey {
@@ -85,9 +93,9 @@ macro_rules! ecdsa_curve {
     };
 }
 
-ecdsa_curve!(P256);
-ecdsa_curve!(P384);
-ecdsa_curve!(P521);
+ecdsa_curve!(P256, p256);
+ecdsa_curve!(P384, p384);
+ecdsa_curve!(P521, p521);
 
 /// A parsed public key on whichever curve its algorithm names.
 // `repr(u8)` puts `P256` at tag zero, and every key is plain words beside a
@@ -98,13 +106,13 @@ ecdsa_curve!(P521);
     reason = "a boxed key would allocate, and the wipe needs the key inline"
 )]
 #[repr(u8)]
-enum Key {
+enum EcdsaPublicKey {
     P256(ecdsa::VerifyingKey<P256>),
     P384(ecdsa::VerifyingKey<P384>),
     P521(ecdsa::VerifyingKey<P521>),
 }
 
-impl Clone for Key {
+impl Clone for EcdsaPublicKey {
     fn clone(&self) -> Self {
         match self {
             Self::P256(key) => Self::P256(key.clone()),
@@ -119,9 +127,9 @@ impl Clone for Key {
 macro_rules! on_key {
     ($key_enum:expr, |$key:ident| $body:expr) => {
         match $key_enum {
-            Key::P256($key) => $body,
-            Key::P384($key) => $body,
-            Key::P521($key) => $body,
+            EcdsaPublicKey::P256($key) => $body,
+            EcdsaPublicKey::P384($key) => $body,
+            EcdsaPublicKey::P521($key) => $body,
         }
     };
 }
@@ -148,17 +156,18 @@ impl PartialEq for VerificationAlgorithm {
 
 impl Eq for VerificationAlgorithm {}
 
-const fn ecdsa_verification(
-    curve: CurveId,
-    hash: HashId,
-    encoding: EcdsaEncoding,
-) -> VerificationAlgorithm {
-    let ecdsa = Ecdsa {
-        curve,
-        hash,
-        encoding,
+/// A [`VerificationAlgorithm`] as a literal: Aeneas types a constant a `const
+/// fn` builds as one that may fail.
+macro_rules! ecdsa_verification {
+    ($curve:ident, $hash:ident, $encoding:ident) => {
+        VerificationAlgorithm {
+            ecdsa: Ecdsa {
+                curve: CurveId::$curve,
+                hash: HashId::$hash,
+                encoding: EcdsaEncoding::$encoding,
+            },
+        }
     };
-    VerificationAlgorithm { ecdsa }
 }
 
 /// The OID naming `curve`.
@@ -176,12 +185,12 @@ fn curve_oid(curve: CurveId) -> asn1::ObjectId {
 /// Its bytes are its X9.62 uncompressed point.
 #[derive(Clone)]
 pub struct PublicKey {
-    key: Key,
+    key: EcdsaPublicKey,
     algorithm: low::ZeroableRef<VerificationAlgorithm>,
     point: EncodedPoint,
 }
 
-// SAFETY: a `Key`, a `ZeroableRef`, and bytes and a length.
+// SAFETY: an `EcdsaPublicKey`, a `ZeroableRef`, and bytes and a length.
 zeroable!(unsafe impl Zeroable for PublicKey);
 
 impl PublicKey {
@@ -193,23 +202,32 @@ impl PublicKey {
     /// with the parity of its y is refused.
     #[inline]
     pub fn new(algorithm: &'static VerificationAlgorithm, point: &[u8]) -> Result<Self, Error> {
+        with_curve!(algorithm.ecdsa.curve, |C| Self::new_on::<C>(
+            algorithm, point
+        ))
+    }
+
+    fn new_on<C: EcdsaCurve>(
+        algorithm: &'static VerificationAlgorithm,
+        point: &[u8],
+    ) -> Result<Self, Error> {
         let mut decompressed = [0; MAX_UNCOMPRESSED_PUBLIC_KEY_LEN];
         let point = match point.first() {
             Some(0x04) => point,
-            Some(0x02 | 0x03) => match algorithm.ecdsa.curve {
-                CurveId::P256 => p256::PublicKey::decompress(point, &mut decompressed)?,
-                CurveId::P384 => p384::PublicKey::decompress(point, &mut decompressed)?,
-                CurveId::P521 => p521::PublicKey::decompress(point, &mut decompressed)?,
-            },
+            Some(0x02 | 0x03) => C::decompress(point, &mut decompressed)?,
             Some(0x06 | 0x07) => sec1::hybrid(point, &mut decompressed)?,
-            Some(_) => return Err(crate::error::KeyFormatError::PointEncoding.into()),
-            None => return Err(crate::error::KeyFormatError::WrongLength.into()),
+            Some(_) => return Err(KeyFormatError::PointEncoding.into()),
+            None => return Err(KeyFormatError::WrongLength.into()),
         };
-        let key = with_curve!(algorithm.ecdsa.curve, |C| C::key(
-            ecdsa::VerifyingKey::from_x962_uncompressed(point)?
-        ));
+        Self::from_uncompressed::<C>(algorithm, point)
+    }
+
+    fn from_uncompressed<C: EcdsaCurve>(
+        algorithm: &'static VerificationAlgorithm,
+        point: &[u8],
+    ) -> Result<Self, Error> {
         Ok(Self {
-            key,
+            key: C::key(ecdsa::VerifyingKey::from_x962_uncompressed(point)?),
             algorithm: low::ZeroableRef::new(algorithm),
             point: EncodedPoint::copy_from(point)?,
         })
@@ -222,11 +240,8 @@ impl PublicKey {
     /// is read as [`Self::new`] reads one: it may be compressed (RFC 5480)
     /// or hybrid.
     pub fn from_spki(algorithm: &'static VerificationAlgorithm, der: &[u8]) -> Result<Self, Error> {
-        let curve = Some(asn1::Any::ObjectId(curve_oid(algorithm.ecdsa.curve)));
-        Self::new(
-            algorithm,
-            spki::decode(der, &[&asn1::oid::id_ecPublicKey], curve)?,
-        )
+        let curve = curve_oid(algorithm.ecdsa.curve);
+        Self::new(algorithm, spki::decode_ec_point(der, curve)?)
     }
 
     /// Encodes the public key as a `SubjectPublicKeyInfo`: `id-ecPublicKey`
@@ -342,10 +357,6 @@ impl Drop for Scalar {
     fn drop(&mut self) {
         low::zeroise_value(&mut self.0);
     }
-}
-
-const fn ecdsa_signing(verification: &'static VerificationAlgorithm) -> SigningAlgorithm {
-    SigningAlgorithm { verification }
 }
 
 /// An ECDSA signing algorithm, which a [`KeyPair`] is bound to.
@@ -501,16 +512,11 @@ impl KeyPair {
     #[inline]
     pub fn sign(&self, message: &[u8]) -> Result<Signature, Error> {
         let ecdsa = self.algorithm().verification.ecdsa;
-        with_hash!(ecdsa.hash, |H| on_ecdsa!(self, |key| {
-            match ecdsa.encoding {
-                EcdsaEncoding::Asn1 => Ok(Signature(Buffer::from_slice(
-                    key.sign_asn1::<H>(message, &mut [0; SIGNATURE_MAX_LEN])?,
-                ))),
-                EcdsaEncoding::Fixed => Ok(Signature(Buffer::from_slice(
-                    key.sign::<H>(message, &mut [0; SIGNATURE_MAX_LEN])?,
-                ))),
-            }
-        }))
+        with_hash!(ecdsa.hash, |H| on_ecdsa!(self, |key| sign_with::<_, H>(
+            key,
+            ecdsa.encoding,
+            message
+        )))
     }
 
     /// Signs the message `digest` hashes, with a fresh nonce.
@@ -571,6 +577,22 @@ impl KeyPair {
     }
 }
 
+fn sign_with<C: Curve, H: SignatureHash>(
+    key: &ecdsa::SigningKey<C>,
+    encoding: EcdsaEncoding,
+    message: &[u8],
+) -> Result<Signature, Error> {
+    let mut output = [0; SIGNATURE_MAX_LEN];
+    match encoding {
+        EcdsaEncoding::Asn1 => Ok(Signature(Buffer::from_slice(
+            key.sign_asn1::<H>(message, &mut output)?,
+        ))),
+        EcdsaEncoding::Fixed => Ok(Signature(Buffer::from_slice(
+            key.sign::<H>(message, &mut output)?,
+        ))),
+    }
+}
+
 impl fmt::Debug for KeyPair {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("KeyPair")
@@ -597,58 +619,94 @@ pub(crate) mod sign {
     use super::*;
 
     /// ECDSA on P-256 with SHA-256, ASN.1 signatures.
-    pub const P256_SHA256_ASN1: SigningAlgorithm = ecdsa_signing(&verify::P256_SHA256_ASN1);
+    pub const P256_SHA256_ASN1: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P256_SHA256_ASN1,
+    };
 
     /// ECDSA on P-256 with SHA-384, ASN.1 signatures.
-    pub const P256_SHA384_ASN1: SigningAlgorithm = ecdsa_signing(&verify::P256_SHA384_ASN1);
+    pub const P256_SHA384_ASN1: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P256_SHA384_ASN1,
+    };
 
     /// ECDSA on P-256 with SHA-512, ASN.1 signatures.
-    pub const P256_SHA512_ASN1: SigningAlgorithm = ecdsa_signing(&verify::P256_SHA512_ASN1);
+    pub const P256_SHA512_ASN1: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P256_SHA512_ASN1,
+    };
 
     /// ECDSA on P-384 with SHA-256, ASN.1 signatures.
-    pub const P384_SHA256_ASN1: SigningAlgorithm = ecdsa_signing(&verify::P384_SHA256_ASN1);
+    pub const P384_SHA256_ASN1: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P384_SHA256_ASN1,
+    };
 
     /// ECDSA on P-384 with SHA-384, ASN.1 signatures.
-    pub const P384_SHA384_ASN1: SigningAlgorithm = ecdsa_signing(&verify::P384_SHA384_ASN1);
+    pub const P384_SHA384_ASN1: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P384_SHA384_ASN1,
+    };
 
     /// ECDSA on P-384 with SHA-512, ASN.1 signatures.
-    pub const P384_SHA512_ASN1: SigningAlgorithm = ecdsa_signing(&verify::P384_SHA512_ASN1);
+    pub const P384_SHA512_ASN1: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P384_SHA512_ASN1,
+    };
 
     /// ECDSA on P-521 with SHA-256, ASN.1 signatures.
-    pub const P521_SHA256_ASN1: SigningAlgorithm = ecdsa_signing(&verify::P521_SHA256_ASN1);
+    pub const P521_SHA256_ASN1: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P521_SHA256_ASN1,
+    };
 
     /// ECDSA on P-521 with SHA-384, ASN.1 signatures.
-    pub const P521_SHA384_ASN1: SigningAlgorithm = ecdsa_signing(&verify::P521_SHA384_ASN1);
+    pub const P521_SHA384_ASN1: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P521_SHA384_ASN1,
+    };
 
     /// ECDSA on P-521 with SHA-512, ASN.1 signatures.
-    pub const P521_SHA512_ASN1: SigningAlgorithm = ecdsa_signing(&verify::P521_SHA512_ASN1);
+    pub const P521_SHA512_ASN1: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P521_SHA512_ASN1,
+    };
 
     /// ECDSA on P-256 with SHA-256, fixed-length `r || s` signatures (JWS's ES256).
-    pub const P256_SHA256_FIXED: SigningAlgorithm = ecdsa_signing(&verify::P256_SHA256_FIXED);
+    pub const P256_SHA256_FIXED: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P256_SHA256_FIXED,
+    };
 
     /// ECDSA on P-256 with SHA-384, fixed-length `r || s` signatures.
-    pub const P256_SHA384_FIXED: SigningAlgorithm = ecdsa_signing(&verify::P256_SHA384_FIXED);
+    pub const P256_SHA384_FIXED: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P256_SHA384_FIXED,
+    };
 
     /// ECDSA on P-256 with SHA-512, fixed-length `r || s` signatures.
-    pub const P256_SHA512_FIXED: SigningAlgorithm = ecdsa_signing(&verify::P256_SHA512_FIXED);
+    pub const P256_SHA512_FIXED: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P256_SHA512_FIXED,
+    };
 
     /// ECDSA on P-384 with SHA-256, fixed-length `r || s` signatures.
-    pub const P384_SHA256_FIXED: SigningAlgorithm = ecdsa_signing(&verify::P384_SHA256_FIXED);
+    pub const P384_SHA256_FIXED: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P384_SHA256_FIXED,
+    };
 
     /// ECDSA on P-384 with SHA-384, fixed-length `r || s` signatures (JWS's ES384).
-    pub const P384_SHA384_FIXED: SigningAlgorithm = ecdsa_signing(&verify::P384_SHA384_FIXED);
+    pub const P384_SHA384_FIXED: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P384_SHA384_FIXED,
+    };
 
     /// ECDSA on P-384 with SHA-512, fixed-length `r || s` signatures.
-    pub const P384_SHA512_FIXED: SigningAlgorithm = ecdsa_signing(&verify::P384_SHA512_FIXED);
+    pub const P384_SHA512_FIXED: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P384_SHA512_FIXED,
+    };
 
     /// ECDSA on P-521 with SHA-256, fixed-length `r || s` signatures.
-    pub const P521_SHA256_FIXED: SigningAlgorithm = ecdsa_signing(&verify::P521_SHA256_FIXED);
+    pub const P521_SHA256_FIXED: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P521_SHA256_FIXED,
+    };
 
     /// ECDSA on P-521 with SHA-384, fixed-length `r || s` signatures.
-    pub const P521_SHA384_FIXED: SigningAlgorithm = ecdsa_signing(&verify::P521_SHA384_FIXED);
+    pub const P521_SHA384_FIXED: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P521_SHA384_FIXED,
+    };
 
     /// ECDSA on P-521 with SHA-512, fixed-length `r || s` signatures (JWS's ES512).
-    pub const P521_SHA512_FIXED: SigningAlgorithm = ecdsa_signing(&verify::P521_SHA512_FIXED);
+    pub const P521_SHA512_FIXED: SigningAlgorithm = SigningAlgorithm {
+        verification: &verify::P521_SHA512_FIXED,
+    };
 }
 
 /// Algorithms a public key verifies with.
@@ -656,76 +714,58 @@ pub(crate) mod verify {
     use super::*;
 
     /// ECDSA on P-256 with SHA-256, ASN.1 signatures.
-    pub const P256_SHA256_ASN1: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P256, HashId::Sha256, EcdsaEncoding::Asn1);
+    pub const P256_SHA256_ASN1: VerificationAlgorithm = ecdsa_verification!(P256, Sha256, Asn1);
 
     /// ECDSA on P-256 with SHA-384, ASN.1 signatures.
-    pub const P256_SHA384_ASN1: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P256, HashId::Sha384, EcdsaEncoding::Asn1);
+    pub const P256_SHA384_ASN1: VerificationAlgorithm = ecdsa_verification!(P256, Sha384, Asn1);
 
     /// ECDSA on P-256 with SHA-512, ASN.1 signatures.
-    pub const P256_SHA512_ASN1: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P256, HashId::Sha512, EcdsaEncoding::Asn1);
+    pub const P256_SHA512_ASN1: VerificationAlgorithm = ecdsa_verification!(P256, Sha512, Asn1);
 
     /// ECDSA on P-384 with SHA-256, ASN.1 signatures.
-    pub const P384_SHA256_ASN1: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P384, HashId::Sha256, EcdsaEncoding::Asn1);
+    pub const P384_SHA256_ASN1: VerificationAlgorithm = ecdsa_verification!(P384, Sha256, Asn1);
 
     /// ECDSA on P-384 with SHA-384, ASN.1 signatures.
-    pub const P384_SHA384_ASN1: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P384, HashId::Sha384, EcdsaEncoding::Asn1);
+    pub const P384_SHA384_ASN1: VerificationAlgorithm = ecdsa_verification!(P384, Sha384, Asn1);
 
     /// ECDSA on P-384 with SHA-512, ASN.1 signatures.
-    pub const P384_SHA512_ASN1: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P384, HashId::Sha512, EcdsaEncoding::Asn1);
+    pub const P384_SHA512_ASN1: VerificationAlgorithm = ecdsa_verification!(P384, Sha512, Asn1);
 
     /// ECDSA on P-521 with SHA-256, ASN.1 signatures.
-    pub const P521_SHA256_ASN1: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P521, HashId::Sha256, EcdsaEncoding::Asn1);
+    pub const P521_SHA256_ASN1: VerificationAlgorithm = ecdsa_verification!(P521, Sha256, Asn1);
 
     /// ECDSA on P-521 with SHA-384, ASN.1 signatures.
-    pub const P521_SHA384_ASN1: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P521, HashId::Sha384, EcdsaEncoding::Asn1);
+    pub const P521_SHA384_ASN1: VerificationAlgorithm = ecdsa_verification!(P521, Sha384, Asn1);
 
     /// ECDSA on P-521 with SHA-512, ASN.1 signatures.
-    pub const P521_SHA512_ASN1: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P521, HashId::Sha512, EcdsaEncoding::Asn1);
+    pub const P521_SHA512_ASN1: VerificationAlgorithm = ecdsa_verification!(P521, Sha512, Asn1);
 
     /// ECDSA on P-256 with SHA-256, fixed-length `r || s` signatures (JWS's ES256).
-    pub const P256_SHA256_FIXED: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P256, HashId::Sha256, EcdsaEncoding::Fixed);
+    pub const P256_SHA256_FIXED: VerificationAlgorithm = ecdsa_verification!(P256, Sha256, Fixed);
 
     /// ECDSA on P-256 with SHA-384, fixed-length `r || s` signatures.
-    pub const P256_SHA384_FIXED: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P256, HashId::Sha384, EcdsaEncoding::Fixed);
+    pub const P256_SHA384_FIXED: VerificationAlgorithm = ecdsa_verification!(P256, Sha384, Fixed);
 
     /// ECDSA on P-256 with SHA-512, fixed-length `r || s` signatures.
-    pub const P256_SHA512_FIXED: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P256, HashId::Sha512, EcdsaEncoding::Fixed);
+    pub const P256_SHA512_FIXED: VerificationAlgorithm = ecdsa_verification!(P256, Sha512, Fixed);
 
     /// ECDSA on P-384 with SHA-256, fixed-length `r || s` signatures.
-    pub const P384_SHA256_FIXED: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P384, HashId::Sha256, EcdsaEncoding::Fixed);
+    pub const P384_SHA256_FIXED: VerificationAlgorithm = ecdsa_verification!(P384, Sha256, Fixed);
 
     /// ECDSA on P-384 with SHA-384, fixed-length `r || s` signatures (JWS's ES384).
-    pub const P384_SHA384_FIXED: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P384, HashId::Sha384, EcdsaEncoding::Fixed);
+    pub const P384_SHA384_FIXED: VerificationAlgorithm = ecdsa_verification!(P384, Sha384, Fixed);
 
     /// ECDSA on P-384 with SHA-512, fixed-length `r || s` signatures.
-    pub const P384_SHA512_FIXED: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P384, HashId::Sha512, EcdsaEncoding::Fixed);
+    pub const P384_SHA512_FIXED: VerificationAlgorithm = ecdsa_verification!(P384, Sha512, Fixed);
 
     /// ECDSA on P-521 with SHA-256, fixed-length `r || s` signatures.
-    pub const P521_SHA256_FIXED: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P521, HashId::Sha256, EcdsaEncoding::Fixed);
+    pub const P521_SHA256_FIXED: VerificationAlgorithm = ecdsa_verification!(P521, Sha256, Fixed);
 
     /// ECDSA on P-521 with SHA-384, fixed-length `r || s` signatures.
-    pub const P521_SHA384_FIXED: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P521, HashId::Sha384, EcdsaEncoding::Fixed);
+    pub const P521_SHA384_FIXED: VerificationAlgorithm = ecdsa_verification!(P521, Sha384, Fixed);
 
     /// ECDSA on P-521 with SHA-512, fixed-length `r || s` signatures (JWS's ES512).
-    pub const P521_SHA512_FIXED: VerificationAlgorithm =
-        ecdsa_verification(CurveId::P521, HashId::Sha512, EcdsaEncoding::Fixed);
+    pub const P521_SHA512_FIXED: VerificationAlgorithm = ecdsa_verification!(P521, Sha512, Fixed);
 }
 
 #[cfg(test)]

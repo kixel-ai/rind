@@ -689,3 +689,37 @@ fn rsa_built_algorithms_compare_by_value() {
     assert_ne!(custom(20), SigningAlgorithm::pss_sha256(PssSaltLength::Max));
     assert_ne!(custom(32), sign::PSS_SHA256);
 }
+
+// A caller generic over the parameter set may rely on the auto traits of every
+// key and signature. Compiling it is the test.
+#[cfg(any(feature = "ml-dsa", feature = "slh-dsa"))]
+#[test]
+fn generic_auto_traits() {
+    use std::panic::{RefUnwindSafe, UnwindSafe};
+
+    fn all<T: Send + Sync + Unpin + UnwindSafe + RefUnwindSafe>() {}
+
+    #[cfg(feature = "ml-dsa")]
+    {
+        fn every<P: ml_dsa::ParameterSet>() {
+            all::<ml_dsa::PublicKey<P>>();
+            all::<ml_dsa::KeyPair<P>>();
+            all::<ml_dsa::Signer<'_, P>>();
+            all::<ml_dsa::Verifier<'_, P>>();
+            all::<ml_dsa::Signature<P>>();
+        }
+        every::<MlDsa44>();
+        every::<MlDsa65>();
+        every::<MlDsa87>();
+    }
+    #[cfg(feature = "slh-dsa")]
+    {
+        fn every<P: slh_dsa::ParameterSet>() {
+            all::<slh_dsa::PublicKey<P>>();
+            all::<slh_dsa::KeyPair<P>>();
+            all::<slh_dsa::Signature<P>>();
+        }
+        every::<SlhDsaSha2_128s>();
+        every::<SlhDsaSha2_128f>();
+    }
+}

@@ -31,7 +31,6 @@
 
 use alloc::boxed::Box;
 use core::fmt;
-use core::panic::{RefUnwindSafe, UnwindSafe};
 
 use crate::Error;
 use crate::error::KeyFormatError;
@@ -98,8 +97,10 @@ sets! {
 /// its keys fill, which stable Rust cannot size from the constants.
 ///
 /// Its bounds, like [`ByteArray`]'s, let a generic caller rely on the auto
-/// traits every key and signature has.
-pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static {
+/// traits every key and signature has. The public types add `UnwindSafe` and
+/// `RefUnwindSafe` themselves: see UPSTREAM.md, "Aeneas cannot translate an
+/// auto trait's built-in impl".
+pub trait Params: fmt::Debug + Send + Sync + Unpin + 'static {
     /// SHAKE256 rather than SHA-2.
     #[doc(hidden)]
     const SHAKE: bool;

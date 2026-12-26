@@ -99,6 +99,11 @@ def high.spki.decode (der : Slice Std.U8) (ids : Slice high.asn1.ObjectId) (para
   let r ← rind.der.high.spki.decode der (oidsToDer ids) params
   ok (resultOfDer r)
 
+def high.spki.decode_ec_point (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
+    Result (core.result.Result (Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.spki.decode_ec_point der (oidToDer curve)
+  ok (resultOfDer r)
+
 def high.pkcs8.Key.decode (der : Slice Std.U8) (ids : Slice high.asn1.ObjectId) (params : Option high.asn1.Any) :
     Result (core.result.Result high.pkcs8.Key error.Error) := do
   let r ← rind.der.high.pkcs8.Key.decode der (oidsToDer ids) params

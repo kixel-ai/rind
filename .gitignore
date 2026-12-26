@@ -54,6 +54,8 @@ proofs/Rind/Aarch64/Nist/TypesExternal.lean
 proofs/Rind/Aarch64/Nist/FunsExternal.lean
 proofs/Rind/*/Curves/Types.lean
 proofs/Rind/*/Curves/Funs.lean
+proofs/Rind/X86_64/AnyKey/Types.lean
+proofs/Rind/X86_64/AnyKey/Funs.lean
 proofs/Rind/Aarch64/Curves/TypesExternal.lean
 proofs/Rind/Aarch64/Curves/FunsExternal.lean
 proofs/Rind/Aarch64/RsaPublic.lean
@@ -63,12 +65,12 @@ proofs/Rind/Aarch64/RsaIfma.lean
 proofs/Rind/Aarch64/RsaVerify.lean
 proofs/Rind/Aarch64/RsaPss.lean
 proofs/Rind/Aarch64/RsaKey.lean
-proofs/Rind/Aarch64/RsaDispatch.lean
+proofs/Rind/Aarch64/RsaApi.lean
 proofs/Rind/Aarch64/RsaPadding.lean
 proofs/Rind/Aarch64/RsaOaep.lean
-proofs/Rind/Aarch64/RsaOaepApi.lean
+proofs/Rind/Aarch64/OaepApi.lean
 proofs/Rind/Aarch64/RsaDer.lean
-proofs/Rind/Aarch64/RsaOaepLoad.lean
+proofs/Rind/Aarch64/OaepLoad.lean
 proofs/Rind/Aarch64/RsaPrivate.lean
 proofs/Rind/Aarch64/RsaSign.lean
 proofs/Rind/Aarch64/RsaPrivKey.lean
@@ -325,7 +327,7 @@ proofs/Rind/Portable/RsaVerify.lean
 proofs/Rind/Portable/RsaPss.lean
 proofs/Rind/Portable/RsaKey.lean
 proofs/Rind/Portable/Buffer.lean
-proofs/Rind/Portable/RsaDispatch.lean
+proofs/Rind/Portable/RsaApi.lean
 proofs/Rind/Portable/RsaWitnesses.lean
 proofs/Rind/Mcu/AesNohw.lean
 proofs/Rind/Mcu/AesNohwRound.lean
@@ -370,7 +372,7 @@ proofs/Rind/Mcu/RsaVerify.lean
 proofs/Rind/Mcu/RsaPss.lean
 proofs/Rind/Mcu/RsaKey.lean
 proofs/Rind/Mcu/RsaDer.lean
-proofs/Rind/Mcu/RsaDispatch.lean
+proofs/Rind/Mcu/RsaApi.lean
 proofs/Rind/Mcu/RsaWitnesses.lean
 proofs/Rind/Mcu/QuicDispatch.lean
 proofs/Rind/Mcu/DigestAlgorithm.lean
@@ -404,7 +406,7 @@ proofs/Rind/Aarch64/P256Agreement.lean
 proofs/Rind/Aarch64/P256AgreementKeyLoad.lean
 proofs/Rind/Aarch64/NistAfp.lean
 proofs/Rind/Aarch64/P256Hacl.lean
-proofs/Rind/Aarch64/EcdsaDispatch.lean
+proofs/Rind/Aarch64/EcdsaCurves.lean
 proofs/Rind/Aarch64/Naf.lean
 proofs/Rind/Aarch64/P256Ecdsa.lean
 proofs/Rind/Aarch64/P256Signature.lean
@@ -539,7 +541,7 @@ proofs/Rind/Armv7/P256Agreement.lean
 proofs/Rind/Armv7/P256AgreementKeyLoad.lean
 proofs/Rind/Armv7/NistAfp.lean
 proofs/Rind/Armv7/P256Hacl.lean
-proofs/Rind/Armv7/EcdsaDispatch.lean
+proofs/Rind/Armv7/EcdsaCurves.lean
 proofs/Rind/Armv7/P256Ecdsa.lean
 proofs/Rind/Armv7/P256Signature.lean
 proofs/Rind/Armv7/P256KeyCheck.lean
@@ -647,7 +649,7 @@ proofs/Rind/Armv7/RsaIfma.lean
 proofs/Rind/Armv7/RsaVerify.lean
 proofs/Rind/Armv7/RsaPss.lean
 proofs/Rind/Armv7/RsaKey.lean
-proofs/Rind/Armv7/RsaDispatch.lean
+proofs/Rind/Armv7/RsaApi.lean
 proofs/Rind/Armv7/RsaWitnesses.lean
 proofs/Rind/Armv7/AeadDispatch.lean
 proofs/Rind/Armv7/AeadVec.lean

@@ -152,16 +152,7 @@ big_endian!(
 /// UPSTREAM.md, "Aeneas's Lean resolves a Rust item named `Array` to itself".
 #[cfg(any(feature = "ml-dsa", feature = "slh-dsa"))]
 pub trait ByteArray:
-    Clone
-    + core::fmt::Debug
-    + AsRef<[u8]>
-    + AsMut<[u8]>
-    + Send
-    + Sync
-    + Unpin
-    + core::panic::UnwindSafe
-    + core::panic::RefUnwindSafe
-    + 'static
+    Clone + core::fmt::Debug + AsRef<[u8]> + AsMut<[u8]> + Send + Sync + Unpin + 'static
 {
     /// Every byte zero.
     #[doc(hidden)]

@@ -65,7 +65,7 @@ stated within that constructor's post, for every key it returns.
 - armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
   keys and verification, SLH-DSA verification of a message under 2^32 bytes,
   and AES-GCM, GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305 opening. Its RSA corollaries are in `Rind/Armv7/Rsa.lean`
-  and the shared `RsaDispatch.lean`;
+  and the shared `RsaApi.lean`;
 - ESP32-S3, in `Rind/Mcu/PanicFree.lean`, covers ChaCha20-Poly1305 and
   XChaCha20-Poly1305 opening with the split 26-bit Poly1305 implementation.
 
@@ -76,24 +76,21 @@ The following proofs also cover the outer key encodings and dispatch.
   three, `Ed25519.lean` also covers public key parsing and verification.
   `X25519Agreement.lean` covers scalar and PKCS#8 loading on all but ESP32-S3.
   Portable also covers X25519 agreement and X-Wing ciphertext parsing.
-- On x86_64 and aarch64, `RsaOaepLoad.lean` covers all five RSA-OAEP
+- On x86_64 and aarch64, `OaepLoad.lean` covers all five RSA-OAEP
   loaders, encryption and decryption. The operations inherit the hypotheses
-  of `RsaOaepApi.lean`. The message and ciphertext are arbitrary.
+  of `OaepApi.lean`. The message and ciphertext are arbitrary.
 - `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
   aarch64, armv7 and 64-bit portable.
   `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
   every curve and digest pairing on x86_64, aarch64 and armv7.
-  `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
-  Both wrappers model the descriptor projection and call the translated
-  SPKI reader. The ledger lists the files with their Rust quotes,
-  `EcdsaDispatch.lean` and `Setup/FunsExternal.lean`, respectively.
-- On x86_64, `AnyKey.lean` models `rind::KeyPair::from_pkcs8` through
-  the selected loader. It discards
-  returned values after each loader and preserves failure and divergence.
-  The ECDSA signing statics use the same point parsers for ASN.1 and fixed
-  signatures. The typed post-quantum table allows any selection of the
-  ML-DSA and SLH-DSA parameter sets. The dispatcher and static projections
-  are quote-checked until Aeneas translates function pointers.
+  `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64. That
+  wrapper models the descriptor projection, quoted in
+  `Setup/FunsExternal.lean`, and calls the translated SPKI reader.
+- On x86_64, `AnyKeyLoad.lean` covers `rind::KeyPair::from_pkcs8`, translated
+  with every Cargo feature on: reading the key's type, and each type's own
+  loader. It takes ML-DSA's operations on each parameter set as premises,
+  which Aeneas cannot translate
+  ([UPSTREAM.md](/UPSTREAM.md#aeneas-cannot-translate-an-impl-whose-methods-use-the-impl)).
 - `HpkePanicFree.lean` on x86_64 and aarch64 covers HPKE public and
   private key parsing for the DH, ML-KEM and X-Wing table entries.
   `RecipientSafe` covers decapsulation of arbitrary wire bytes and

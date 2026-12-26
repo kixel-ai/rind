@@ -1,8 +1,8 @@
 module
 public import Rind.PanicFree
-public import Rind.Mcu.RsaDispatch
+public import Rind.Mcu.RsaApi
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.mcu.rsa
 
 /-!
 # RSA's hostile-input entry points never panic on the MCU
@@ -58,8 +58,8 @@ theorem rsa_sha1_verify_panic_free (h : Runs) (hb : Sha1Blocks)
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA1 message
       signature) :=
   have hP : MontProducts ((N.size + 63) / 64) := mont_products (by omega)
-  ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb 2048#usize pk N E hk hP message signature hm),
-    .of_spec (rsa_pkcs1_sha1_verify_spec h hb 1024#usize pk N E hk hP message signature hm)⟩
+  ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb _ (by simp [global_simps]) pk N E hk hP message signature hm),
+    .of_spec (rsa_pkcs1_sha1_verify_spec h hb _ (by simp [global_simps]) pk N E hk hP message signature hm)⟩
 
 /-- SHA-384 and SHA-512 verification, including any-salt PSS and the legacy
 minimum modulus sizes for PKCS#1 v1.5, never

@@ -22,6 +22,8 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
   module and `KeyPair` variants out, as the adapters that sign with neither
   do. No other algorithm has a
   feature, since leaving it unnamed already leaves it out of the binary.
+  A module links whole, though: a program that names one ECDSA curve may link
+  all three, since a key's curve is a value it reads at run time.
 - Algorithms only old protocols should use sit in `legacy` submodules, such
   as `digest::legacy::SHA1`.
 - Key pairs name the DER format they load or encode (`from_pkcs8`,

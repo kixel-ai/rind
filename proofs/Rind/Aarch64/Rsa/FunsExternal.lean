@@ -11,6 +11,11 @@ Montgomery products and pyca/verified-garbage's `R² mod n` through
 
 namespace rind.aarch64.rsa
 
+/-- `WaitOnce::new`, an empty cell holding `placeholder`. -/
+def low.generic.wait_once.WaitOnce.new {T : Type} (placeholder : T) :
+    Result (low.generic.wait_once.WaitOnce T) :=
+  ok ⟨placeholder⟩
+
 /-- `low::zeroise` replaces each table word with zero.
 
 ```rust

@@ -17,4 +17,9 @@ opaque low.x86_64.cpu.HaveBmi1Bmi2Adx : Type
 pyca/verified-garbage's RSA routines need. -/
 opaque low.x86_64.cpu.HaveAvx512ForRsa : Type
 
+/-- An empty `WaitOnce` cell, as the translated constructors build one: the
+placeholder it holds until its first use. No translated function reads one. -/
+structure low.generic.wait_once.WaitOnce (T : Type) where
+  placeholder : T
+
 end rind.x86_64

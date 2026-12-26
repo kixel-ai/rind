@@ -25,7 +25,7 @@ public import Rind.X86_64.XWing
 public import Rind.X86_64.MlDsaPanicFree
 public import Rind.X86_64.SlhDsaApi
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.x86_64.aes rind.x86_64.chacha20 rind.x86_64.symmetric rind.x86_64.slhdsa rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.aes rind.x86_64.chacha20 rind.x86_64.symmetric rind.x86_64.slhdsa rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves rind.x86_64.rsa
 
 /-!
 # Hostile-input entry points never panic, on x86_64
@@ -161,8 +161,8 @@ theorem rsa_sha1_verify_panic_free (h : Runs) (hb : Sha1Blocks)
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA1 message
       signature) :=
   have hP := mont_products o hcheck hlinux
-  ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb 2048#usize pk N E hk hP hifma message signature hm),
-    .of_spec (rsa_pkcs1_sha1_verify_spec h hb 1024#usize pk N E hk hP hifma message signature hm)⟩
+  ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb _ (by simp [global_simps]) pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pkcs1_sha1_verify_spec h hb _ (by simp [global_simps]) pk N E hk hP hifma message signature hm)⟩
 
 /-- SHA-384 and SHA-512 verification, including any-salt PSS and the legacy
 minimum modulus sizes for PKCS#1 v1.5, never

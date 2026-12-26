@@ -65,33 +65,33 @@ namespace rind.armv7.witness
 
 theorem p256SigningPkcs8 (h : Runs) (held : Held) :
     hypotheses_of% p256_signing_pkcs8_panic_free :=
-  ⟨(fun signing => .P256Sha256Fixed signing), (fun key => .P256Sha256Fixed key), h, held, ecdsaSigningEmptyBytes, trivial⟩
+  ⟨nist.high.signature.ecdsa.sign.P256_SHA256_FIXED, by simp [global_simps], h, held, ecdsaSigningEmptyBytes, trivial⟩
 theorem p256SigningSec1 (h : Runs) (held : Held) :
     hypotheses_of% p256_signing_sec1_panic_free :=
-  ⟨(fun signing => .P256Sha256Fixed signing), (fun key => .P256Sha256Fixed key), h, held, ecdsaSigningEmptyBytes, trivial⟩
+  ⟨nist.high.signature.ecdsa.sign.P256_SHA256_FIXED, by simp [global_simps], h, held, ecdsaSigningEmptyBytes, trivial⟩
 theorem p256SigningScalar (h : Runs) (held : Held) :
     hypotheses_of% p256_signing_scalar_panic_free :=
-  ⟨(fun signing => .P256Sha256Fixed signing), (fun key => .P256Sha256Fixed key), h, held,
+  ⟨nist.high.signature.ecdsa.sign.P256_SHA256_FIXED, by simp [global_simps], h, held,
     ecdsaSigningEmptyBytes, ecdsaSigningEmptyBytes, trivial⟩
 theorem p384SigningPkcs8 (h : Runs) (held : Held) :
     hypotheses_of% p384_signing_pkcs8_panic_free :=
-  ⟨(fun signing => .P384Sha384Fixed signing), (fun key => .P384Sha384Fixed key), h, held, ecdsaSigningEmptyBytes, trivial⟩
+  ⟨nist.high.signature.ecdsa.sign.P384_SHA384_FIXED, by simp [global_simps], h, held, ecdsaSigningEmptyBytes, trivial⟩
 theorem p384SigningSec1 (h : Runs) (held : Held) :
     hypotheses_of% p384_signing_sec1_panic_free :=
-  ⟨(fun signing => .P384Sha384Fixed signing), (fun key => .P384Sha384Fixed key), h, held, ecdsaSigningEmptyBytes, trivial⟩
+  ⟨nist.high.signature.ecdsa.sign.P384_SHA384_FIXED, by simp [global_simps], h, held, ecdsaSigningEmptyBytes, trivial⟩
 theorem p384SigningScalar (h : Runs) (held : Held) :
     hypotheses_of% p384_signing_scalar_panic_free :=
-  ⟨(fun signing => .P384Sha384Fixed signing), (fun key => .P384Sha384Fixed key), h, held,
+  ⟨nist.high.signature.ecdsa.sign.P384_SHA384_FIXED, by simp [global_simps], h, held,
     ecdsaSigningEmptyBytes, ecdsaSigningEmptyBytes, trivial⟩
 theorem p521SigningPkcs8 (h : Runs) (held : Held) :
     hypotheses_of% p521_signing_pkcs8_panic_free :=
-  ⟨(fun signing => .P521Sha512Fixed signing), (fun key => .P521Sha512Fixed key), h, held, ecdsaSigningEmptyBytes, trivial⟩
+  ⟨nist.high.signature.ecdsa.sign.P521_SHA512_FIXED, by simp [global_simps], h, held, ecdsaSigningEmptyBytes, trivial⟩
 theorem p521SigningSec1 (h : Runs) (held : Held) :
     hypotheses_of% p521_signing_sec1_panic_free :=
-  ⟨(fun signing => .P521Sha512Fixed signing), (fun key => .P521Sha512Fixed key), h, held, ecdsaSigningEmptyBytes, trivial⟩
+  ⟨nist.high.signature.ecdsa.sign.P521_SHA512_FIXED, by simp [global_simps], h, held, ecdsaSigningEmptyBytes, trivial⟩
 theorem p521SigningScalar (h : Runs) (held : Held) :
     hypotheses_of% p521_signing_scalar_panic_free :=
-  ⟨(fun signing => .P521Sha512Fixed signing), (fun key => .P521Sha512Fixed key), h, held,
+  ⟨nist.high.signature.ecdsa.sign.P521_SHA512_FIXED, by simp [global_simps], h, held,
     ecdsaSigningEmptyBytes, ecdsaSigningEmptyBytes, trivial⟩
 theorem ecdsaSigningPkcs8 (h : Runs) (held : Held) :
     hypotheses_of% ecdsa_signing_pkcs8_panic_free :=

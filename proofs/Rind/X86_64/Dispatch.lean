@@ -209,6 +209,22 @@ impl<T> ZeroableRef<T> {
     }
 }
 
+pub(crate) type Decompress = for<'a> fn(&[u8], &'a mut [u8]) -> Result<&'a [u8], Error>;
+
+pub(crate) fn uncompressed<'a>(
+    encoded: &'a [u8],
+    decompress: Decompress,
+    output: &'a mut [u8],
+) -> Result<&'a [u8], Error> {
+    match encoded.first() {
+        Some(0x04) => Ok(encoded),
+        Some(0x02 | 0x03) => decompress(encoded, output),
+        Some(0x06 | 0x07) => hybrid(encoded, output),
+        Some(_) => Err(KeyFormatError::PointEncoding.into()),
+        None => Err(KeyFormatError::WrongLength.into()),
+    }
+}
+
 ```
 
 The model departs from the Rust as follows, and adds no axiom:
@@ -351,6 +367,22 @@ def high.agreement.PrivateKey.agree (self : high.agreement.PrivateKey) (peer : S
   match r with
   | .Ok secret => ok (.Ok secret)
   | .Err e => ok (.Err e)
+
+-- BEGIN sec1
+/-- `sec1::uncompressed`, calling `decompress` directly. -/
+def high.sec1.uncompressed (encoded : Slice Std.U8)
+    (decompress : Slice Std.U8 → Slice Std.U8 →
+      Result ((core.result.Result (Slice Std.U8) error.Error) × Slice Std.U8))
+    (output : Slice Std.U8) :
+    Result ((core.result.Result (Slice Std.U8) error.Error) × Slice Std.U8) :=
+  match encoded.val with
+  | [] => ok (.Err (.KeyRejected .WrongLength), output)
+  | tag :: _ =>
+    if tag = 4#u8 then ok (.Ok encoded, output)
+    else if tag = 2#u8 ∨ tag = 3#u8 then decompress encoded output
+    else if tag = 6#u8 ∨ tag = 7#u8 then high.sec1.hybrid encoded output
+    else ok (.Err (.KeyRejected .PointEncoding), output)
+-- END sec1
 
 end rind.x86_64
 

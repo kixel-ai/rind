@@ -14,8 +14,6 @@ private def byteArray (n : Usize) : mid.util.ByteArray (Bytes n) where
   corefmtDebugInst := ⟨fun _ f => ok (core.result.Result.Ok (), f)⟩
   coreconvertAsRefSelfSliceU8Inst := Array.Insts.CoreConvertAsRefSlice U8 n
   coreconvertAsMutSelfSliceU8Inst := Array.Insts.CoreConvertAsMutSlice U8 n
-  corepanicunwind_safeUnwindSafeInst := ⟨⟩
-  corepanicunwind_safeRefUnwindSafeInst := ⟨⟩
   zeroed := ok (Array.repeat n 0#u8)
 
 -- FIPS 205's SHA2-128s parameters and RFC 9909's algorithm identifier.
@@ -32,8 +30,6 @@ private def params : mid.slhdsa.Params Unit (Bytes 32#usize) (Bytes 64#usize) wh
   XMSS_LEN := ok 704#usize
   SIG_LEN := ok 7856#usize
   corefmtDebugInst := ⟨fun _ f => ok (core.result.Result.Ok (), f)⟩
-  corepanicunwind_safeUnwindSafeInst := ⟨⟩
-  corepanicunwind_safeRefUnwindSafeInst := ⟨⟩
   utilByteArrayPublicKeyInst := byteArray 32#usize
   utilByteArraySecretKeyInst := byteArray 64#usize
 

@@ -30,8 +30,9 @@ theorem p256KeyPair : ∃ kp, EcdsaKeyPairOf kp 1 := by
   let vk : P256VerifyingKey := ⟨⟨point, pc⟩⟩
   let ep : high.ecdsa.EncodedPoint := ⟨Array.from (encode 32 p256G ++ List.replicate 68 0#u8) (by decide), 65#usize⟩
   have hs : P256.scNat (scalarOne 4#usize) = 1 := by decide
-  refine ⟨⟨.P256Sha256Fixed signing, ⟨.P256Sha256Fixed vk, ep⟩⟩,
-    ⟨⟨signing, rfl, hs, by decide, by decide, hc _ rfl⟩, ⟨vk, ?_, rfl⟩, rfl, ?_⟩⟩
+  refine ⟨⟨.P256 signing, some high.signature.ecdsa.sign.P256_SHA256_FIXED,
+      ⟨.P256 vk, some high.signature.ecdsa.verify.P256_SHA256_FIXED, ep⟩⟩,
+    ⟨⟨signing, rfl, rfl, hs, by decide, by decide, hc _ rfl⟩, ⟨vk, ?_, rfl, rfl⟩, rfl, ?_⟩⟩
   · unfold P256.VKey
     rw [show p256Pow p256G 1 = p256G from rfl]
     refine ⟨?_, by decide, ?_, hp _ rfl⟩
@@ -54,8 +55,9 @@ theorem p384KeyPair : ∃ kp, EcdsaKeyPairOf384 kp 1 := by
   let vk : P384VerifyingKey := ⟨⟨point, pc⟩⟩
   let ep : high.ecdsa.EncodedPoint := ⟨Array.from (encode 48 p384G ++ List.replicate 36 0#u8) (by decide), 97#usize⟩
   have hs : P384.scNat (scalarOne 6#usize) = 1 := by decide
-  refine ⟨⟨.P384Sha384Fixed signing, ⟨.P384Sha384Fixed vk, ep⟩⟩,
-    ⟨⟨signing, rfl, hs, by decide, by decide, hc _ rfl⟩, ⟨vk, ?_, rfl⟩, rfl, ?_⟩⟩
+  refine ⟨⟨.P384 signing, some high.signature.ecdsa.sign.P384_SHA384_FIXED,
+      ⟨.P384 vk, some high.signature.ecdsa.verify.P384_SHA384_FIXED, ep⟩⟩,
+    ⟨⟨signing, rfl, rfl, hs, by decide, by decide, hc _ rfl⟩, ⟨vk, ?_, rfl, rfl⟩, rfl, ?_⟩⟩
   · unfold P384.VKey
     rw [show p384Pow p384G 1 = p384G from rfl]
     refine ⟨?_, by decide, ?_, hp _ rfl⟩

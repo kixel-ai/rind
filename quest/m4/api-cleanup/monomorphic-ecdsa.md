@@ -25,7 +25,7 @@ Decided 2026-12-25 (maintainer, `/quest-plan`): ✅ monomorphize `rind::ecdsa` s
    - Update `rind/src/high/signature/any.rs`, `rind-rustls/src/{sign.rs, verify.rs}`, `rind-ring/src/signature.rs`, `rind-aws-lc-rs/src/signature.rs`, `rind-rcgen`, `rind-dimpl`, `rind-str0m`, `rind-jsonwebtoken`, `rind-bench`, `fuzz`, `rind-tests`, and `docs/migrating/guide.md`.
    - Confirm dead-code stripping: a binary using only `P256Sha256Asn1` links neither P-384 nor P-521 code.
 3. **Proofs & validation:**
-   - Re-extract with Aeneas and update ECDSA Lean proofs (`P256Ecdsa`, `P384Ecdsa`, `P521Ecdsa`, `EcdsaPublicKey`, `AnyKey`, retiring any remaining `EcdsaDispatch` shims) across x86_64, aarch64, armv7, and portable.
+   - Re-extract with Aeneas and update ECDSA Lean proofs (`P256Ecdsa`, `P384Ecdsa`, `P521Ecdsa`, `EcdsaCurves`, `EcdsaPublicKey`, `AnyKeyLoad`) across x86_64, aarch64, armv7, and portable.
    - Verify with `just prove lean --changed`, `admin/ctgrind`, `rind-tests/tests/zeroing.rs`, paired `swole` benchmarks, and `just ci`.
    - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
 

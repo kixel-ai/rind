@@ -2,7 +2,7 @@ module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P256
 public import Rind.X86_64.Rng
-public import Rind.X86_64.EcdsaDispatch
+public import Rind.X86_64.EcdsaCurves
 public import Rind.P256Multiples
 public import Rind.P256Booth
 public import Rind.ReuseCache

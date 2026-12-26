@@ -1,7 +1,7 @@
 module
 public import Rind.PanicFree
 public import Rind.Armv7.Mont -- So `admin/lean-modules` sees this edge.
-public import Rind.Armv7.RsaDispatch
+public import Rind.Armv7.RsaApi
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.armv7.rsa
 
@@ -61,8 +61,8 @@ theorem rsa_sha1_verify_panic_free (h : Runs) (hb : Sha1Blocks)
       signature) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA1 message
       signature) :=
-  ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb 2048#usize pk N E hk message signature hm hm32),
-    .of_spec (rsa_pkcs1_sha1_verify_spec h hb 1024#usize pk N E hk message signature hm hm32)⟩
+  ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb _ (by simp [global_simps]) pk N E hk message signature hm hm32),
+    .of_spec (rsa_pkcs1_sha1_verify_spec h hb _ (by simp [global_simps]) pk N E hk message signature hm hm32)⟩
 
 theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
     (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E)

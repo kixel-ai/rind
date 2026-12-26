@@ -7,167 +7,70 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 /-!
 # RSAES-OAEP from the x86_64 API
 
-Aeneas translates both operations from `high::rsa` down, and the returned
-buffers' `AsRef`. As for signatures, we model the function pointers
-above them. `admin/prove` checks this quote against the Rust:
-
-```rust
-pub(crate) struct ZeroableRef<T: 'static>(Option<&'static T>);
-
-impl<T> ZeroableRef<T> {
-    pub(crate) const fn new(value: &'static T) -> Self {
-        Self(Some(value))
-    }
-
-    pub(crate) fn get(&self) -> &'static T {
-        self.0.expect("wiped only on drop")
-    }
-}
-
-type Encrypt =
-    for<'a> fn(&rsa::VerifyingKey, &'a mut [u8], &[u8], &[u8]) -> Result<&'a [u8], Error>;
-
-type Decrypt = for<'a> fn(&rsa::SigningKey, &'a mut [u8], &[u8], &[u8]) -> Result<&'a [u8], Error>;
-
-pub struct OaepAlgorithm {
-    hash: OaepHash,
-    // The only paths to the hash's code, as the signature algorithms hold.
-    encrypt: Encrypt,
-    decrypt: Decrypt,
-    max_message_len: fn(usize) -> usize,
-}
-
-enum OaepHash {
-    Sha1,
-    Sha256,
-    Sha384,
-    Sha512,
-}
-
-const fn oaep<H: Hash>(hash: OaepHash) -> OaepAlgorithm {
-    OaepAlgorithm {
-        hash,
-        encrypt: rsa::VerifyingKey::encrypt_oaep::<H>,
-        decrypt: rsa::SigningKey::decrypt_oaep::<H>,
-        max_message_len: pkcs1::oaep_max_message_len::<H>,
-    }
-}
-
-pub static OAEP_SHA256: OaepAlgorithm = oaep::<Sha256>(OaepHash::Sha256);
-
-pub static OAEP_SHA384: OaepAlgorithm = oaep::<Sha384>(OaepHash::Sha384);
-
-pub static OAEP_SHA512: OaepAlgorithm = oaep::<Sha512>(OaepHash::Sha512);
-
-pub static OAEP_SHA1: OaepAlgorithm = oaep::<LegacySha1>(OaepHash::Sha1);
-
-pub struct DecryptingKey {
-    key: rsa::SigningKey,
-    public: EncryptingKey,
-}
-
-    fn algorithm(&self) -> &'static OaepAlgorithm {
-        self.public.algorithm()
-    }
-
-    pub fn decrypt(&self, ciphertext: &[u8], label: &[u8]) -> Result<Plaintext, Error> {
-        let _entry = low::Entry::new_secret();
-        let mut output = [0; MAX_PUBLIC_MODULUS_BYTES];
-        let plaintext = (self.algorithm().decrypt)(&self.key, &mut output, ciphertext, label)?;
-        Ok(Plaintext(Buffer::from_slice(plaintext)))
-    }
-
-pub struct EncryptingKey {
-    key: rsa::VerifyingKey,
-    algorithm: low::ZeroableRef<OaepAlgorithm>,
-    // Aligned like the key's `u64` words, which is 4 bytes on i686 and 8 on
-    // armv7, so any padding a `DecryptingKey` needs falls inside this value,
-    // which its drop wipes whole.
-    encoding: Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>,
-    _align: [u64; 0],
-}
-
-    fn new_unchecked(algorithm: &'static OaepAlgorithm, key: rsa::VerifyingKey) -> Self {
-        Self {
-            encoding: Buffer::encoded(key.to_pkcs1_der(&mut [0; rsa::MAX_PUBLIC_KEY_LEN])),
-            algorithm: low::ZeroableRef::new(algorithm),
-            key,
-            _align: [],
-        }
-    }
-
-    fn algorithm(&self) -> &'static OaepAlgorithm {
-        self.algorithm.get()
-    }
-
-    pub fn encrypt(&self, message: &[u8], label: &[u8]) -> Result<Ciphertext, Error> {
-        let mut output = [0; MAX_PUBLIC_MODULUS_BYTES];
-        let ciphertext = (self.algorithm().encrypt)(&self.key, &mut output, message, label)?;
-        Ok(Ciphertext(Buffer::from_slice(ciphertext)))
-    }
-
-```
-
-A live key's `ZeroableRef` holds the algorithm it was given. Its DER, alignment,
-and the algorithm's debug name and length query are not read by either method.
-Construction is proved in `RsaOaepLoad`. Drop is outside this model. The two
-`map`s are identities because Aeneas represents each newtype by its buffer.
+What `EncryptingKey::encrypt` and `DecryptingKey::decrypt` do, over their
+translation, `Rind.X86_64.Rsa.Funs`: RFC 8017 section 7.1 with the hash the
+key's algorithm names, for the label, MGF1, and the seed alike.
 -/
 
 namespace rind.x86_64
 open rind.x86_64.rsa
 
-namespace high.oaep
+/-- The Rust hash each `OaepHash` names. -/
+inductive OaepUses : high.oaep.OaepHash → {Self C S : Type} → high.hash.Hash Self C S → Prop
+  | sha1 : OaepUses .Sha1 high.hash.LegacySha1.Insts.RindHighHashHashSha1ContextSha1State
+  | sha256 : OaepUses .Sha256 high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State
+  | sha384 : OaepUses .Sha384 high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State
+  | sha512 : OaepUses .Sha512 high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State
 
-/-- The two operations bound by `oaep::<H>`. -/
-structure OaepAlgorithm where
-  encrypt : high.rsa.VerifyingKey → Slice U8 → Slice U8 → Slice U8 →
-    Result (core.result.Result (Slice U8) error.Error × Slice U8)
-  decrypt : high.rsa.SigningKey → Slice U8 → Slice U8 → Slice U8 →
-    Result (core.result.Result (Slice U8) error.Error × Slice U8)
+/-- `key`'s algorithm, still held, names the hash `inst`. -/
+def OaepBound (key : high.oaep.EncryptingKey) {Self C S : Type} (inst : high.hash.Hash Self C S) : Prop :=
+  ∃ a, key.algorithm = some ⟨a⟩ ∧ OaepUses a inst
 
-/-- Both operations use the same hash, including for MGF1. -/
-def algorithmFor {Self C S : Type} (inst : high.hash.Hash Self C S) : OaepAlgorithm :=
-  ⟨high.rsa.VerifyingKey.encrypt_oaep inst, high.rsa.SigningKey.decrypt_oaep inst⟩
-
-def OAEP_SHA1 := algorithmFor high.hash.LegacySha1.Insts.RindHighHashHashSha1ContextSha1State
-def OAEP_SHA256 := algorithmFor high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State
-def OAEP_SHA384 := algorithmFor high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State
-def OAEP_SHA512 := algorithmFor high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State
-
-/-- A public key bound to one algorithm. -/
-structure EncryptingKey where
-  key : high.rsa.VerifyingKey
-  algorithm : OaepAlgorithm
-  encoding : high.signature.Buffer 1088#usize
-
-/-- A private key and its algorithm-bound public key. -/
-structure DecryptingKey where
-  key : high.rsa.SigningKey
-  «public» : EncryptingKey
-
-/-- `EncryptingKey::encrypt`. -/
-def EncryptingKey.encrypt (self : EncryptingKey) (message label : Slice U8) :
-    Result (core.result.Result rsa.high.oaep.Ciphertext error.Error) := do
-  let (r, _) ← self.algorithm.encrypt self.key (Array.repeat 1024#usize 0#u8).to_slice message label
+/-- An operation's output, written at the front of a buffer the API returns. -/
+def oaepBuffer (write : Slice U8 → Result (core.result.Result (Slice U8) error.Error × Slice U8)) :
+    Result (core.result.Result (high.signature.Buffer 1024#usize) error.Error) := do
+  let (r, _) ← write (Array.repeat 1024#usize 0#u8).to_slice
   match r with
   | .Err e => ok (.Err e)
   | .Ok output =>
     let buffer ← high.signature.Buffer.from_slice 1024#usize output
     ok (.Ok buffer)
 
-/-- `DecryptingKey::decrypt` takes its algorithm from the public key. -/
-def DecryptingKey.decrypt (self : DecryptingKey) (ciphertext label : Slice U8) :
-    Result (core.result.Result rsa.high.oaep.Plaintext error.Error) := do
-  let _ ← low.entry.Entry.new_secret
-  let (r, _) ← self.public.algorithm.decrypt self.key (Array.repeat 1024#usize 0#u8).to_slice ciphertext label
-  match r with
-  | .Err e => ok (.Err e)
-  | .Ok output =>
-    let buffer ← high.signature.Buffer.from_slice 1024#usize output
-    ok (.Ok buffer)
+/-- `encrypt`'s match on the algorithm runs its hash's encryption. -/
+theorem oaep_encrypt_eq {Self C S : Type} {inst : high.hash.Hash Self C S} {pk : high.oaep.EncryptingKey}
+    (ha : OaepBound pk inst) (message label : Slice U8) :
+    pk.encrypt message label =
+      oaepBuffer fun out => high.rsa.VerifyingKey.encrypt_oaep inst pk.key out message label := by
+  obtain ⟨a, ha, hu⟩ := ha
+  have hw : pk.encrypt message label = high.oaep.EncryptingKey.encrypt_with inst pk message label := by
+    unfold high.oaep.EncryptingKey.encrypt high.oaep.EncryptingKey.impl.algorithm
+    cases hu <;> simp [ha, rsa.low.generic.zeroise.ZeroableRef.get, core.option.Option.expect]
+  rw [hw]
+  unfold high.oaep.EncryptingKey.encrypt_with oaepBuffer
+  simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair]
+  congr 1; funext ⟨r, _⟩
+  rcases r with v | e <;>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
 
-end high.oaep
+/-- `decrypt`'s match on the algorithm runs its hash's decryption. -/
+theorem oaep_decrypt_eq {Self C S : Type} {inst : high.hash.Hash Self C S} {dk : high.oaep.DecryptingKey}
+    (ha : OaepBound dk.public inst) (ciphertext label : Slice U8) :
+    dk.decrypt ciphertext label = (do
+      let _ ← low.entry.Entry.new_secret
+      oaepBuffer fun out => high.rsa.SigningKey.decrypt_oaep inst dk.key out ciphertext label) := by
+  obtain ⟨a, ha, hu⟩ := ha
+  have hw : high.oaep.DecryptingKey.decrypt_with inst dk ciphertext label =
+      oaepBuffer fun out => high.rsa.SigningKey.decrypt_oaep inst dk.key out ciphertext label := by
+    unfold high.oaep.DecryptingKey.decrypt_with oaepBuffer
+    simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair]
+    congr 1; funext ⟨r, _⟩
+    rcases r with v | e <;>
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+  rw [← hw]
+  unfold high.oaep.DecryptingKey.decrypt high.oaep.DecryptingKey.algorithm high.oaep.EncryptingKey.impl.algorithm
+  cases hu <;> simp [ha, rsa.low.generic.zeroise.ZeroableRef.get, core.option.Option.expect]
 
 /-- The caller sees exactly the returned span if the underlying operation
 wrote it at the front of the buffer, or the same error. -/
@@ -178,18 +81,13 @@ private theorem oaep_write_spec
       match r with
       | .Ok s => P (.Ok (bv s.val)) ∧ out'.length = out.length ∧ out'.val.take s.length = s.val
       | .Err e => P (.Err e) ⦄) :
-    (do
-      let (r, _) ← write (Array.repeat 1024#usize 0#u8).to_slice
-      match r with
-      | .Err e => ok (core.result.Result.Err e)
-      | .Ok output =>
-        let buffer ← high.signature.Buffer.from_slice 1024#usize output
-        ok (core.result.Result.Ok buffer)) ⦃ (r : core.result.Result (high.signature.Buffer 1024#usize) error.Error) =>
+    oaepBuffer write ⦃ (r : core.result.Result (high.signature.Buffer 1024#usize) error.Error) =>
       match r with
       | .Ok b => high.signature.Buffer.Insts.CoreConvertAsRefSliceU8.as_ref b ⦃ s => P (.Ok (bv s.val)) ⦄
       | .Err e => P (.Err e) ⦄ := by
   have hz : (Array.repeat 1024#usize 0#u8).to_slice.length = 1024 := by
     simp only [Slice.length, Array.val_to_slice]; exact (Array.repeat 1024#usize 0#u8).property
+  unfold oaepBuffer
   apply WP.spec_bind (hw _ hz)
   rintro ⟨r, out⟩ h
   cases r with
@@ -255,7 +153,7 @@ for the seed drawn, or the length or randomness error. -/
 theorem rsa_oaep_encrypt_spec (h : Runs) {L : Usize} (hs : HashSpec inst H B L.val max Abs CAbs)
     (hnew : inst.new ⦃ c => CAbs [] c ⦄) (hz : inst.zeroed_output ⦃ d => outLen d.id = L.val ⦄)
     (hL : 0 < L.val) (hmax : 2048 ≤ max) (hf : getrandom.Returns L)
-    (pk : high.oaep.EncryptingKey) (ha : pk.algorithm = high.oaep.algorithmFor inst)
+    (pk : high.oaep.EncryptingKey) (ha : OaepBound pk inst)
     (N E : Nat) (hk : KeyLoaded pk.key N E)
 -- BEGIN x86_64
     (hp : MontProducts ((N.size + 63) / 64)) (hi : IfmaCheckReturns)
@@ -263,15 +161,14 @@ theorem rsa_oaep_encrypt_spec (h : Runs) {L : Usize} (hs : HashSpec inst H B L.v
     (message label : Slice U8) (hl : label.length ≤ max) :
     pk.encrypt message label ⦃ r =>
       match r with
-      | .Ok c => rsa.high.oaep.Ciphertext.Insts.CoreConvertAsRefSliceU8.as_ref c ⦃ s =>
+      | .Ok c => high.oaep.Ciphertext.Insts.CoreConvertAsRefSliceU8.as_ref c ⦃ s =>
           OaepEncrypted N E H L (bv label.val) (bv message.val) (.Ok (bv s.val)) ⦄
       | .Err e => OaepEncrypted N E H L (bv label.val) (bv message.val) (.Err e) ⦄ := by
   obtain ⟨hinv, hN, hE, hused⟩ := hk
   obtain ⟨-, hu, hodd, -, -, -, -, -, hsize, -⟩ := show PubKeyInv pk.key from hinv
   rw [hN] at hodd hsize
   have hn : 0 < N := by omega
-  unfold high.oaep.EncryptingKey.encrypt
-  rw [ha]
+  rw [oaep_encrypt_eq ha]
   apply oaep_write_spec
     (fun out => high.rsa.VerifyingKey.encrypt_oaep inst pk.key out message label) (OaepEncrypted N E H L (bv label.val) (bv message.val))
   intro out hout
@@ -382,8 +279,8 @@ theorem rsa_oaep_decrypt_spec (h : Runs) {L : Nat} (hs : HashSpec inst H B L max
     (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hi : IfmaCheckReturns)
 -- END x86_64
-    (dk : high.oaep.DecryptingKey) (ha : dk.public.algorithm = high.oaep.algorithmFor inst)
-    (N E D P Q DP DQ QI : Nat) (hk : RsaKeyPairOf ⟨dk.key, ⟨dk.public.key⟩⟩ N E D P Q DP DQ QI)
+    (dk : high.oaep.DecryptingKey) (ha : OaepBound dk.public inst)
+    (N E D P Q DP DQ QI : Nat) (hk : RsaKeysOf dk.key dk.public.key N E D P Q DP DQ QI)
 -- BEGIN x86_64
     (hp : MontProducts ((N.size + 63) / 64))
     (hcrt : dk.key.ifma.w = 0#usize → CrtProducts adx (keyWords P Q))
@@ -392,19 +289,17 @@ theorem rsa_oaep_decrypt_spec (h : Runs) {L : Nat} (hs : HashSpec inst H B L max
     (ciphertext label : Slice U8) (hl : label.length ≤ max) :
     dk.decrypt ciphertext label ⦃ r =>
       match r with
-      | .Ok m => rsa.high.oaep.Plaintext.Insts.CoreConvertAsRefSliceU8.as_ref m ⦃ s =>
+      | .Ok m => high.oaep.Plaintext.Insts.CoreConvertAsRefSliceU8.as_ref m ⦃ s =>
           OaepDecrypted N E P Q DP DQ QI H L (bv label.val) (bv ciphertext.val) (.Ok (bv s.val)) ⦄
       | .Err e => OaepDecrypted N E P Q DP DQ QI H L (bv label.val) (bv ciphertext.val) (.Err e) ⦄ := by
   obtain ⟨hinv, hpub, hkl, -, hP, hQ, hDP, hDQ, hQI, hw, -⟩ := hk
-  simp only at hinv hpub hkl hP hQ hDP hDQ hQI hw
   rw [hpub] at hkl
   obtain ⟨-, hN, hE, hused⟩ := hkl
   obtain ⟨-, hu, -, -, -, -, -, -, hsize, -⟩ := hinv.1
   have hkey : ∀ c, keyRsasp1 dk.key c = rsasp1Crt P Q DP DQ QI c := by
     intro c; unfold keyRsasp1; rw [hP, hQ, hDP, hDQ, hQI]
-  unfold high.oaep.DecryptingKey.decrypt
+  rw [oaep_decrypt_eq ha]
   step with new_secret_spec h
-  rw [ha]
   apply oaep_write_spec
     (fun out => high.rsa.SigningKey.decrypt_oaep inst dk.key out ciphertext label) (OaepDecrypted N E P Q DP DQ QI H L (bv label.val) (bv ciphertext.val))
   intro out hout
@@ -499,8 +394,8 @@ theorem rsa_oaep_decrypt_valid_spec (h : Runs) {L : Nat} (hs : HashSpec inst H B
     (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hi : IfmaCheckReturns)
 -- END x86_64
-    (dk : high.oaep.DecryptingKey) (ha : dk.public.algorithm = high.oaep.algorithmFor inst)
-    (N E D P Q DP DQ QI : Nat) (hk : RsaKeyPairOf ⟨dk.key, ⟨dk.public.key⟩⟩ N E D P Q DP DQ QI)
+    (dk : high.oaep.DecryptingKey) (ha : OaepBound dk.public inst)
+    (N E D P Q DP DQ QI : Nat) (hk : RsaKeysOf dk.key dk.public.key N E D P Q DP DQ QI)
     (hPp : P.Prime) (hQp : Q.Prime)
 -- BEGIN x86_64
     (hp : MontProducts ((N.size + 63) / 64))
@@ -510,7 +405,7 @@ theorem rsa_oaep_decrypt_valid_spec (h : Runs) {L : Nat} (hs : HashSpec inst H B
     (ciphertext label : Slice U8) (hl : label.length ≤ max) :
     dk.decrypt ciphertext label ⦃ r =>
       match r with
-      | .Ok m => rsa.high.oaep.Plaintext.Insts.CoreConvertAsRefSliceU8.as_ref m ⦃ s =>
+      | .Ok m => high.oaep.Plaintext.Insts.CoreConvertAsRefSliceU8.as_ref m ⦃ s =>
           OaepDecryptedValid N D H L (bv label.val) (bv ciphertext.val) (.Ok (bv s.val)) ⦄
       | .Err e => OaepDecryptedValid N D H L (bv label.val) (bv ciphertext.val) (.Err e) ⦄ := by
 -- BEGIN x86_64

@@ -34,7 +34,7 @@ public import Rind.Portable.ChaCha20
 public import Rind.Portable.Sha3
 public import Rind.Portable.MlKem
 public import Rind.Portable.XWingWitnesses
-public import Rind.Portable.RsaDispatch
+public import Rind.Portable.RsaApi
 public import Rind.Portable.PanicFree
 public import Rind.Portable.Edwards.Ed25519Witnesses
 public import Rind.Portable.Edwards32.Ed25519Witnesses

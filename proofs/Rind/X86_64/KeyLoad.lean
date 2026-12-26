@@ -225,44 +225,41 @@ theorem from_sec1_der_spec (h : Runs) (hvg : RunsP256) (der : Slice U8) :
 
 /-- Every P-256 signing descriptor's PKCS#8 loader is failure-free. -/
 theorem load_from_pkcs8_spec (h : Runs) (hvg : RunsP256) (hheld : Held)
-    (wrapSigning : P256SigningKey → high.signature.ecdsa.EcdsaKey)
-    (wrapVerifying : P256VerifyingKey → high.signature.ecdsa.Key)
+    (alg : high.signature.ecdsa.SigningAlgorithm) (hc : alg.verification.ecdsa.curve = .P256)
     (der : Slice U8) :
-    high.signature.ecdsa.KeyPair.load P256C wrapSigning wrapVerifying (.Pkcs8 der) ⦃ r => True ⦄ := by
-  unfold high.signature.ecdsa.KeyPair.load
-  simp only
+    high.signature.ecdsa.KeyPair.load alg (.Pkcs8 der) ⦃ r => True ⦄ := by
+  rw [high.signature.ecdsa.load_p256 alg hc]
+  simp only [high.signature.ecdsa.signing]
   step with from_pkcs8_der_spec h hvg der as ⟨r, hr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
-    apply WP.spec_mono (P256.load_tail_spec h hvg hheld signing d hd wrapSigning wrapVerifying)
+    apply WP.spec_mono (P256.load_tail_spec h hvg hheld alg signing d hd)
     rintro r ⟨vk, ep, rfl, -, -, -⟩
     simp
   · simp only [WP.spec_ok]
 
 /-- Every P-256 signing descriptor's SEC 1 loader is failure-free. -/
 theorem load_from_sec1_spec (h : Runs) (hvg : RunsP256) (hheld : Held)
-    (wrapSigning : P256SigningKey → high.signature.ecdsa.EcdsaKey)
-    (wrapVerifying : P256VerifyingKey → high.signature.ecdsa.Key)
+    (alg : high.signature.ecdsa.SigningAlgorithm) (hc : alg.verification.ecdsa.curve = .P256)
     (der : Slice U8) :
-    high.signature.ecdsa.KeyPair.load P256C wrapSigning wrapVerifying (.Sec1 der) ⦃ r => True ⦄ := by
-  unfold high.signature.ecdsa.KeyPair.load
-  simp only
+    high.signature.ecdsa.KeyPair.load alg (.Sec1 der) ⦃ r => True ⦄ := by
+  rw [high.signature.ecdsa.load_p256 alg hc]
+  simp only [high.signature.ecdsa.signing]
   step with from_sec1_der_spec h hvg der as ⟨r, hr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
-    apply WP.spec_mono (P256.load_tail_spec h hvg hheld signing d hd wrapSigning wrapVerifying)
+    apply WP.spec_mono (P256.load_tail_spec h hvg hheld alg signing d hd)
     rintro r ⟨vk, ep, rfl, -, -, -⟩
     simp
   · simp only [WP.spec_ok]
 
 /-- Every P256 signing descriptor's scalar-and-public-key loader is failure-free. -/
 theorem load_from_scalar_spec (h : Runs) (hvg : RunsP256) (hheld : Held)
-    (wrapSigning : P256SigningKey → high.signature.ecdsa.EcdsaKey)
-    (wrapVerifying : P256VerifyingKey → high.signature.ecdsa.Key)
+    (alg : high.signature.ecdsa.SigningAlgorithm) (hc : alg.verification.ecdsa.curve = .P256)
     (sk pk : Slice U8) :
-    high.signature.ecdsa.KeyPair.load P256C wrapSigning wrapVerifying (.Scalar sk pk) ⦃ r => True ⦄ := by
-  unfold high.signature.ecdsa.KeyPair.load
-  simp only
+    high.signature.ecdsa.KeyPair.load alg (.Scalar sk pk) ⦃ r => True ⦄ := by
+  rw [high.signature.ecdsa.load_p256 alg hc]
+  simp only [high.signature.ecdsa.signing]
   step with from_scalar_spec h hvg sk pk as ⟨r, hr⟩
   split_ifs at hr ⊢ with hl hin
   · subst hr
@@ -271,7 +268,7 @@ theorem load_from_scalar_spec (h : Runs) (hvg : RunsP256) (hheld : Held)
     by_cases hm : pk.val = b ∨ pk.val = x962Compress b ∨ pk.val = x962Hybrid b
     · rw [ite_eq_left hm] at hr
       obtain ⟨key, rfl, hkey⟩ := hr
-      apply WP.spec_mono (P256.load_tail_spec h hvg hheld key _ hkey wrapSigning wrapVerifying)
+      apply WP.spec_mono (P256.load_tail_spec h hvg hheld alg key _ hkey)
       rintro r ⟨vk, ep, rfl, -, -, -⟩
       simp [hm]
     · rw [ite_eq_right hm] at hr
@@ -378,44 +375,41 @@ theorem from_sec1_der_spec (h : Runs) (hvg : RunsP384) (der : Slice U8) :
 
 /-- Every P-384 signing descriptor's PKCS#8 loader is failure-free. -/
 theorem load_from_pkcs8_spec (h : Runs) (hvg : RunsP384) (hheld : Held)
-    (wrapSigning : P384SigningKey → high.signature.ecdsa.EcdsaKey)
-    (wrapVerifying : P384VerifyingKey → high.signature.ecdsa.Key)
+    (alg : high.signature.ecdsa.SigningAlgorithm) (hc : alg.verification.ecdsa.curve = .P384)
     (der : Slice U8) :
-    high.signature.ecdsa.KeyPair.load P384C wrapSigning wrapVerifying (.Pkcs8 der) ⦃ r => True ⦄ := by
-  unfold high.signature.ecdsa.KeyPair.load
-  simp only
+    high.signature.ecdsa.KeyPair.load alg (.Pkcs8 der) ⦃ r => True ⦄ := by
+  rw [high.signature.ecdsa.load_p384 alg hc]
+  simp only [high.signature.ecdsa.signing]
   step with from_pkcs8_der_spec h hvg der as ⟨r, hr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
-    apply WP.spec_mono (P384.load_tail_spec h hvg hheld signing d hd wrapSigning wrapVerifying)
+    apply WP.spec_mono (P384.load_tail_spec h hvg hheld alg signing d hd)
     rintro r ⟨vk, ep, rfl, -, -, -⟩
     simp
   · simp only [WP.spec_ok]
 
 /-- Every P-384 signing descriptor's SEC 1 loader is failure-free. -/
 theorem load_from_sec1_spec (h : Runs) (hvg : RunsP384) (hheld : Held)
-    (wrapSigning : P384SigningKey → high.signature.ecdsa.EcdsaKey)
-    (wrapVerifying : P384VerifyingKey → high.signature.ecdsa.Key)
+    (alg : high.signature.ecdsa.SigningAlgorithm) (hc : alg.verification.ecdsa.curve = .P384)
     (der : Slice U8) :
-    high.signature.ecdsa.KeyPair.load P384C wrapSigning wrapVerifying (.Sec1 der) ⦃ r => True ⦄ := by
-  unfold high.signature.ecdsa.KeyPair.load
-  simp only
+    high.signature.ecdsa.KeyPair.load alg (.Sec1 der) ⦃ r => True ⦄ := by
+  rw [high.signature.ecdsa.load_p384 alg hc]
+  simp only [high.signature.ecdsa.signing]
   step with from_sec1_der_spec h hvg der as ⟨r, hr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
-    apply WP.spec_mono (P384.load_tail_spec h hvg hheld signing d hd wrapSigning wrapVerifying)
+    apply WP.spec_mono (P384.load_tail_spec h hvg hheld alg signing d hd)
     rintro r ⟨vk, ep, rfl, -, -, -⟩
     simp
   · simp only [WP.spec_ok]
 
 /-- Every P384 signing descriptor's scalar-and-public-key loader is failure-free. -/
 theorem load_from_scalar_spec (h : Runs) (hvg : RunsP384) (hheld : Held)
-    (wrapSigning : P384SigningKey → high.signature.ecdsa.EcdsaKey)
-    (wrapVerifying : P384VerifyingKey → high.signature.ecdsa.Key)
+    (alg : high.signature.ecdsa.SigningAlgorithm) (hc : alg.verification.ecdsa.curve = .P384)
     (sk pk : Slice U8) :
-    high.signature.ecdsa.KeyPair.load P384C wrapSigning wrapVerifying (.Scalar sk pk) ⦃ r => True ⦄ := by
-  unfold high.signature.ecdsa.KeyPair.load
-  simp only
+    high.signature.ecdsa.KeyPair.load alg (.Scalar sk pk) ⦃ r => True ⦄ := by
+  rw [high.signature.ecdsa.load_p384 alg hc]
+  simp only [high.signature.ecdsa.signing]
   step with from_scalar_spec h hvg sk pk as ⟨r, hr⟩
   split_ifs at hr ⊢ with hl hin
   · subst hr
@@ -424,7 +418,7 @@ theorem load_from_scalar_spec (h : Runs) (hvg : RunsP384) (hheld : Held)
     by_cases hm : pk.val = b ∨ pk.val = x962Compress384 b ∨ pk.val = x962Hybrid b
     · rw [ite_eq_left hm] at hr
       obtain ⟨key, rfl, hkey⟩ := hr
-      apply WP.spec_mono (P384.load_tail_spec h hvg hheld key _ hkey wrapSigning wrapVerifying)
+      apply WP.spec_mono (P384.load_tail_spec h hvg hheld alg key _ hkey)
       rintro r ⟨vk, ep, rfl, -, -, -⟩
       simp [hm]
     · rw [ite_eq_right hm] at hr
@@ -445,19 +439,19 @@ theorem p256_ecdsa_from_pkcs8 (h : Runs) (hvg : RunsP256) (hheld : Held) (der : 
     high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P256_SHA256_FIXED der ⦃ r =>
       ecLoadDer n256 p256PublicKey x962Compress EcdsaKeyPairOf
         (rind.der.decodeSec1Pkcs8 rind.der.prime256v1Oid) der.val r ⦄ := by
-  unfold high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P256_SHA256_FIXED
-    high.signature.ecdsa.KeyPair.load
-  simp only
+  unfold high.signature.ecdsa.KeyPair.from_pkcs8
+  rw [high.signature.ecdsa.load_p256 _ (by simp [high.signature.ecdsa.sign.P256_SHA256_FIXED, high.signature.ecdsa.verify.P256_SHA256_FIXED])]
+  simp only [high.signature.ecdsa.signing]
   step with P256.from_pkcs8_der_spec h hvg der as ⟨r, hr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
-    apply WP.spec_mono (P256.load_tail_spec h hvg hheld signing d hd (fun signing => .P256Sha256Fixed signing) (fun key => .P256Sha256Fixed key))
+    apply WP.spec_mono (P256.load_tail_spec h hvg hheld _ signing d hd)
     rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
     refine ecLoadDer_ok_map ?_ hr
     intro d' hd'
     have : d' = d := hd'.1.symm.trans hd.1
     subst this
-    exact ⟨⟨signing, rfl, hd⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩
+    exact ⟨⟨signing, rfl, rfl, hd⟩, ⟨vk, hvk, rfl, by simp [high.signature.ecdsa.sign.P256_SHA256_FIXED]⟩, hep, hpk⟩
   · simp only [WP.spec_ok]
     exact ecLoadDer_err_map hr
 
@@ -467,19 +461,19 @@ theorem p256_ecdsa_from_sec1 (h : Runs) (hvg : RunsP256) (hheld : Held) (der : S
     high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P256_SHA256_FIXED der ⦃ r =>
       ecLoadDer n256 p256PublicKey x962Compress EcdsaKeyPairOf
         (rind.der.decodeSec1 rind.der.prime256v1Oid) der.val r ⦄ := by
-  unfold high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P256_SHA256_FIXED
-    high.signature.ecdsa.KeyPair.load
-  simp only
+  unfold high.signature.ecdsa.KeyPair.from_sec1
+  rw [high.signature.ecdsa.load_p256 _ (by simp [high.signature.ecdsa.sign.P256_SHA256_FIXED, high.signature.ecdsa.verify.P256_SHA256_FIXED])]
+  simp only [high.signature.ecdsa.signing]
   step with P256.from_sec1_der_spec h hvg der as ⟨r, hr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
-    apply WP.spec_mono (P256.load_tail_spec h hvg hheld signing d hd (fun signing => .P256Sha256Fixed signing) (fun key => .P256Sha256Fixed key))
+    apply WP.spec_mono (P256.load_tail_spec h hvg hheld _ signing d hd)
     rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
     refine ecLoadDer_ok_map ?_ hr
     intro d' hd'
     have : d' = d := hd'.1.symm.trans hd.1
     subst this
-    exact ⟨⟨signing, rfl, hd⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩
+    exact ⟨⟨signing, rfl, rfl, hd⟩, ⟨vk, hvk, rfl, by simp [high.signature.ecdsa.sign.P256_SHA256_FIXED]⟩, hep, hpk⟩
   · simp only [WP.spec_ok]
     exact ecLoadDer_err_map hr
 
@@ -493,19 +487,19 @@ theorem p384_ecdsa_from_pkcs8 (h : Runs) (hvg : RunsP384) (hheld : Held) (der : 
     high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P384_SHA384_FIXED der ⦃ r =>
       ecLoadDer n384 p384PublicKey x962Compress384 EcdsaKeyPairOf384
         (rind.der.decodeSec1Pkcs8 rind.der.secp384r1Oid) der.val r ⦄ := by
-  unfold high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P384_SHA384_FIXED
-    high.signature.ecdsa.KeyPair.load
-  simp only
+  unfold high.signature.ecdsa.KeyPair.from_pkcs8
+  rw [high.signature.ecdsa.load_p384 _ (by simp [high.signature.ecdsa.sign.P384_SHA384_FIXED, high.signature.ecdsa.verify.P384_SHA384_FIXED])]
+  simp only [high.signature.ecdsa.signing]
   step with P384.from_pkcs8_der_spec h hvg der as ⟨r, hr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
-    apply WP.spec_mono (P384.load_tail_spec h hvg hheld signing d hd (fun signing => .P384Sha384Fixed signing) (fun key => .P384Sha384Fixed key))
+    apply WP.spec_mono (P384.load_tail_spec h hvg hheld _ signing d hd)
     rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
     refine ecLoadDer_ok_map ?_ hr
     intro d' hd'
     have : d' = d := hd'.1.symm.trans hd.1
     subst this
-    exact ⟨⟨signing, rfl, hd⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩
+    exact ⟨⟨signing, rfl, rfl, hd⟩, ⟨vk, hvk, rfl, by simp [high.signature.ecdsa.sign.P384_SHA384_FIXED]⟩, hep, hpk⟩
   · simp only [WP.spec_ok]
     exact ecLoadDer_err_map hr
 
@@ -515,19 +509,19 @@ theorem p384_ecdsa_from_sec1 (h : Runs) (hvg : RunsP384) (hheld : Held) (der : S
     high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P384_SHA384_FIXED der ⦃ r =>
       ecLoadDer n384 p384PublicKey x962Compress384 EcdsaKeyPairOf384
         (rind.der.decodeSec1 rind.der.secp384r1Oid) der.val r ⦄ := by
-  unfold high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P384_SHA384_FIXED
-    high.signature.ecdsa.KeyPair.load
-  simp only
+  unfold high.signature.ecdsa.KeyPair.from_sec1
+  rw [high.signature.ecdsa.load_p384 _ (by simp [high.signature.ecdsa.sign.P384_SHA384_FIXED, high.signature.ecdsa.verify.P384_SHA384_FIXED])]
+  simp only [high.signature.ecdsa.signing]
   step with P384.from_sec1_der_spec h hvg der as ⟨r, hr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
-    apply WP.spec_mono (P384.load_tail_spec h hvg hheld signing d hd (fun signing => .P384Sha384Fixed signing) (fun key => .P384Sha384Fixed key))
+    apply WP.spec_mono (P384.load_tail_spec h hvg hheld _ signing d hd)
     rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
     refine ecLoadDer_ok_map ?_ hr
     intro d' hd'
     have : d' = d := hd'.1.symm.trans hd.1
     subst this
-    exact ⟨⟨signing, rfl, hd⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩
+    exact ⟨⟨signing, rfl, rfl, hd⟩, ⟨vk, hvk, rfl, by simp [high.signature.ecdsa.sign.P384_SHA384_FIXED]⟩, hep, hpk⟩
   · simp only [WP.spec_ok]
     exact ecLoadDer_err_map hr
 

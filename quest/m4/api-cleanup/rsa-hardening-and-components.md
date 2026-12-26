@@ -33,7 +33,7 @@ Implementation steps:
    - Implement `Drop` calling `low::zeroise_value(&mut self.0)` on `rind::rsa::Plaintext`, add `crate::rsa::Plaintext` to `rind/src/zeroize_on_drop.rs`, `admin/drop-glue.rs`, and `rind-tests/tests/zeroing.rs`.
    - Update `AGENTS.md`'s wiping bullet to note that OAEP key-transport plaintexts (`rsa::Plaintext`) and PRF outputs (`hmac::Tag`) are wiped on drop while bulk AEAD plaintexts remain unwiped.
 4. **Proofs & validation:**
-   - Re-extract with Aeneas and update RSA / OAEP Lean proofs (`Rsa`, `RsaOaepApi`, `RsaOaepLoad`, `Der/Keys`) across x86_64, aarch64, armv7, and portable; verify with `just prove lean --changed`, `admin/ctgrind`, `rind-tests/tests/zeroing.rs`, `admin/adapter-api`, and `just ci`.
+   - Re-extract with Aeneas and update RSA / OAEP Lean proofs (`Rsa`, `RsaApi`, `RsaLoad`, `OaepApi`, `OaepLoad`, `Der/Keys`) across x86_64, aarch64, armv7, and portable; verify with `just prove lean --changed`, `admin/ctgrind`, `rind-tests/tests/zeroing.rs`, `admin/adapter-api`, and `just ci`.
    - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
 
 ## Hosts

@@ -154,7 +154,7 @@ if [[ ${1:-} == key ]]; then
 fi
 # Every family; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.ChaChaApi Aarch64.ChaChaApi X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der ReuseCache Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Aes Portable.Symmetric Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Aes Mcu.Symmetric Mcu.Edwards Mcu.Rsa)
+families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.ChaChaApi Aarch64.ChaChaApi X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.AnyKey X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der ReuseCache Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Aes Portable.Symmetric Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Aes Mcu.Symmetric Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
 # proofs a scoped `hol-light` checks, empty for every one. For `--changed`,
 # `admin/lean-modules` also picks the full run's steps to run, the modules those
@@ -3709,11 +3709,11 @@ RIND_PROVE_QUOTE=1 source admin/check-hand-model-quotes
 #
 # Aeneas cannot translate function pointers, through which `PrivateKey`
 # reaches each curve's `Agree` impl, `HeaderProtectionKey` each cipher's
-# `Mask` impl, `digest::Context` each hash's, and the ECDSA and RSA signature
-# modules' keys each algorithm's, so the translation starts below that
-# dispatch, and `proofs/Rind/X86_64/Dispatch.lean`, `QuicDispatch.lean`,
-# `DigestDispatch.lean`, `EcdsaDispatch.lean`, and `RsaDispatch.lean` model it
-# by hand. `agreement::Algorithm` holds the
+# `Mask` impl, and `digest::Context` each hash's, so the translation starts
+# below that dispatch, and `proofs/Rind/X86_64/Dispatch.lean`,
+# `QuicDispatch.lean`, and `DigestDispatch.lean` model it by hand. The ECDSA,
+# RSA, and OAEP keys match on their algorithm's enums instead, so theirs is
+# translated. `agreement::Algorithm` holds the
 # agreement API's, and its `PublicKey` holds an `Algorithm`, so it is opaque,
 # and `Dispatch.lean` models it. `digest::Algorithm` holds the
 # digest API's, so it is opaque too, and `DigestAlgorithm.lean` models it.
@@ -3724,9 +3724,9 @@ RIND_PROVE_QUOTE=1 source admin/check-hand-model-quotes
 # MD5's padding and block function, `low::generic::md5`, are translated: its
 # steps' optimiser barrier, `low::generic::hide`, an empty `asm!`, is opaque,
 # and each target's hand model is the identity.
-# The NIST curves' key generation is translated over any `RandomSource`, and
-# `EcdsaDispatch.lean` models the signature API's ECDSA key pairs and statics,
-# which hold function pointers. Each target's generator table is translated, so
+# The NIST curves' key generation is translated over any `RandomSource`, as
+# are the signature API's ECDSA key pairs and statics above it. Each target's
+# generator table is translated, so
 # `proofs/Rind/Aarch64/P256Table.lean` can prove it holds what s2n-bignum's
 # proof assumes, and `proofs/Rind/X86_64/P256Table.lean` what x86_64's
 # Booth driver, which is translated, reads, and each target's `P256Base.lean`
@@ -3756,9 +3756,9 @@ RIND_PROVE_QUOTE=1 source admin/check-hand-model-quotes
 # operation and CRT, and its `R² mod n`, are opaque behind
 # `RsaIfma::public`, `IfmaCrt::crt`, and `Precompute::precompute`, which
 # `VgRsa.lean` proves. It translates public DER encoding on x86_64 and aarch64. Its DER
-# decoding is `Rind.Der`'s, and `RsaDispatch.lean` models
-# `signature::rsa::PublicKey` and `KeyPair` above it. `RsaOaepApi.lean` models
-# OAEP's function pointers and buffer writes over the translated operations.
+# decoding is `Rind.Der`'s. `signature::rsa::PublicKey` and `KeyPair` and
+# OAEP's keys above it are translated too, which `RsaApi.lean` and
+# `OaepApi.lean` prove.
 # x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
 # for the HMAC model all share.
 # ML-KEM is translated, in a family of its own on each target (`mlkem`
@@ -3825,6 +3825,8 @@ hashes=(
     --start-from crate::low::generic::ct_equal::ct_equal
     --start-from '{impl core::clone::Clone for crate::high::hmac::Hmac<_>}'
     --start-from crate::high::digest::Digest::ct_equal
+    # Two families match on it, and its instances' names are global.
+    --start-from crate::high::signature::HashId
     --opaque crate::high::digest::Ops
     --opaque crate::high::digest::Algorithm
     --opaque crate::low
@@ -3996,6 +3998,34 @@ ecdsa_p256=(
     --start-from '{impl crate::high::curve::Scalar for crate::mid::p256::Scalar}'
     --start-from crate::mid::p256::StaticPrivateKey::from_bytes
     --start-from '{impl core::convert::AsRef for crate::high::signature::ecdsa::Signature}'
+    # The signature API above them: a match on the algorithm's curve, hash and
+    # encoding picks each key's code.
+    --include crate::low::generic::zeroise::ZeroableRef
+    --include 'crate::low::generic::zeroise::_::get'
+    --include 'crate::low::generic::zeroise::_::new'
+    --include crate::high::signature::HashId
+    --include crate::high::digest::Id
+    --include crate::high::digest::Digest
+    --include 'crate::high::digest::_::id'
+    --include crate::high::asn1
+    --opaque 'crate::high::asn1::_::fmt'
+    --opaque 'crate::high::asn1::pkix::_::fmt'
+    --start-from crate::high::signature::ecdsa::sign
+    --start-from crate::high::signature::ecdsa::verify
+    --start-from crate::high::signature::ecdsa::PublicKey::new
+    --start-from crate::high::signature::ecdsa::PublicKey::from_spki
+    --start-from crate::high::signature::ecdsa::PublicKey::verify
+    --start-from crate::high::signature::ecdsa::PublicKey::verify_digest
+    --start-from '{impl core::convert::AsRef for crate::high::signature::ecdsa::PublicKey}'
+    --start-from crate::high::signature::ecdsa::KeyPair::generate
+    --start-from crate::high::signature::ecdsa::KeyPair::from_pkcs8
+    --start-from crate::high::signature::ecdsa::KeyPair::from_sec1
+    --start-from crate::high::signature::ecdsa::KeyPair::from_scalar_and_public_key
+    --start-from crate::high::signature::ecdsa::KeyPair::public_key
+    --start-from crate::high::signature::ecdsa::KeyPair::sign
+    --start-from crate::high::signature::ecdsa::KeyPair::sign_digest
+    --include crate::low::posint::trim_leading_zeroes
+    --opaque crate::high::spki::decode_ec_point
     --opaque crate::high::sec1::decode
     --opaque crate::high::sec1::decode_pkcs8
     --opaque crate::high::sec1::encode
@@ -4036,6 +4066,58 @@ nist=(
     --opaque crate::low::ct::opaque_u64
     --start-from crate::mid::p521::PrivateKey::diffie_hellman
     --start-from crate::mid::p521::PrivateKey::public_key_uncompressed
+)
+# `rind::KeyPair`'s loader, a match on the type of key its document names, a
+# family above each signing algorithm's. It reaches their loaders through their
+# translations, as `curves` does.
+any_key=(
+    --include crate::high::signature::any
+    --start-from crate::high::signature::any::KeyPair::from_pkcs8
+    --opaque crate::high::signature::any::key_type
+    --include crate::high::signature::ecdsa::sign
+    --include crate::high::signature::ecdsa::verify
+    --include crate::high::signature::HashId
+    --include crate::high::signature::ecdsa::SigningAlgorithm
+    --include crate::high::signature::ecdsa::VerificationAlgorithm
+    --include crate::high::signature::ecdsa::Ecdsa
+    --include crate::high::signature::ecdsa::CurveId
+    --include crate::high::signature::ecdsa::EcdsaEncoding
+    --opaque 'crate::high::signature::any::_::fmt'
+    # Each parameter set's constants, arrays and name. ML-DSA's operations stay
+    # opaque: see UPSTREAM.md, "Aeneas cannot translate an impl whose methods
+    # use the impl".
+    --include crate::high::signature::ml_dsa::Algorithm
+    --include crate::high::signature::slh_dsa::Algorithm
+    --include 'crate::high::signature::ml_dsa::_::ALGORITHM'
+    --include 'crate::high::signature::slh_dsa::_::ALGORITHM'
+    --include 'crate::mid::mldsa::_::K' --include 'crate::mid::mldsa::_::L'
+    --include 'crate::mid::mldsa::_::ETA' --include 'crate::mid::mldsa::_::TAU'
+    --include 'crate::mid::mldsa::_::GAMMA1_BITS' --include 'crate::mid::mldsa::_::GAMMA2'
+    --include 'crate::mid::mldsa::_::OMEGA' --include 'crate::mid::mldsa::_::CTILDE_LEN'
+    --include crate::mid::mldsa::Q
+    --include crate::mid::mldsa::Params
+    --include 'crate::mid::slhdsa::_::SHAKE' --include 'crate::mid::slhdsa::_::N'
+    --include 'crate::mid::slhdsa::_::H' --include 'crate::mid::slhdsa::_::D'
+    --include 'crate::mid::slhdsa::_::A' --include 'crate::mid::slhdsa::_::K'
+    --include crate::mid::slhdsa::Params
+    --include 'crate::mid::util::_::zeroed'
+    --include crate::mid::mldsa::MlDsa44
+    --include crate::mid::mldsa::MlDsa65
+    --include crate::mid::mldsa::MlDsa87
+    --include crate::mid::slhdsa::SlhDsaSha2_128s
+    --include crate::mid::slhdsa::SlhDsaSha2_128f
+    --include crate::mid::slhdsa::SlhDsaSha2_192s
+    --include crate::mid::slhdsa::SlhDsaSha2_192f
+    --include crate::mid::slhdsa::SlhDsaSha2_256s
+    --include crate::mid::slhdsa::SlhDsaSha2_256f
+    --include crate::mid::slhdsa::SlhDsaShake128s
+    --include crate::mid::slhdsa::SlhDsaShake128f
+    --include crate::mid::slhdsa::SlhDsaShake192s
+    --include crate::mid::slhdsa::SlhDsaShake192f
+    --include crate::mid::slhdsa::SlhDsaShake256s
+    --include crate::mid::slhdsa::SlhDsaShake256f
+    --include 'crate::mid::mldsa::_::fmt'
+    --include 'crate::mid::slhdsa::_::fmt'
 )
 # Key agreement, generic over several curves, a family above both
 # `curve25519` and `nist` on each assembly target. It reaches the curves
@@ -4223,8 +4305,44 @@ rsa=(
     --start-from crate::high::rsa::VerifyingKey::verify_pss_sha512
     --opaque crate::high::rsa::pkcs1_components
     --opaque crate::high::rsa::spki_components
+    # The signature API above them: a match on the algorithm's padding, hash
+    # and salt picks the key's code.
+    --include crate::high::signature::HashId
+    --start-from crate::high::signature::rsa::verify
+    --start-from crate::high::signature::rsa::PublicKey::from_pkcs1
+    --start-from crate::high::signature::rsa::PublicKey::from_spki
+    --start-from crate::high::signature::rsa::PublicKey::from_components
+    --start-from crate::high::signature::rsa::PublicKey::modulus_len
+    --start-from crate::high::signature::rsa::PublicKey::verify
     --include crate::low::posint
     --include crate::low::ct::public_slice
+)
+# RSA's private key API and OAEP's, on the targets that translate the private
+# operation.
+rsa_private=(
+    --include crate::low::generic::zeroise::ZeroableRef
+    --include 'crate::low::generic::zeroise::_::get'
+    --include 'crate::low::generic::zeroise::_::new'
+    --include 'crate::high::signature::_::encoded'
+    --start-from crate::high::signature::rsa::sign
+    --start-from crate::high::signature::rsa::KeyPair::from_pkcs8
+    --start-from crate::high::signature::rsa::KeyPair::from_pkcs1
+    --start-from crate::high::signature::rsa::KeyPair::from_components
+    --start-from crate::high::signature::rsa::KeyPair::public_key
+    --start-from crate::high::signature::rsa::KeyPair::sign
+    --start-from crate::high::oaep::OAEP_SHA1
+    --start-from crate::high::oaep::OAEP_SHA256
+    --start-from crate::high::oaep::OAEP_SHA384
+    --start-from crate::high::oaep::OAEP_SHA512
+    --start-from crate::high::oaep::EncryptingKey::from_pkcs1
+    --start-from crate::high::oaep::EncryptingKey::from_spki
+    --start-from crate::high::oaep::EncryptingKey::from_components
+    --start-from crate::high::oaep::EncryptingKey::encrypt
+    --start-from crate::high::oaep::EncryptingKey::max_message_len
+    --start-from crate::high::oaep::DecryptingKey::from_pkcs8
+    --start-from crate::high::oaep::DecryptingKey::from_pkcs1
+    --start-from crate::high::oaep::DecryptingKey::public_key
+    --start-from crate::high::oaep::DecryptingKey::decrypt
 )
 # SLH-DSA's key generation, signing, and verification, from the signature
 # API and generic over the parameter set as ML-DSA's are, down to the
@@ -4471,6 +4589,19 @@ family_lean() {
     # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
     sed -i 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
         "$lean/Types.lean"
+    # Its impls repeat the field in the trait's order: public key, secret key,
+    # then ML-DSA's signature.
+    if [[ $family == AnyKey ]]; then
+        python3 - "$lean/Funs.lean" <<'EOF'
+import re, sys
+path, = sys.argv[1:]
+def rename(block):
+    names = iter(('PublicKey', 'SecretKey', 'Signature'))
+    return re.sub(r'(?m)^  utilByteArrayInst :=', lambda _: f'  utilByteArray{next(names)}Inst :=', block)
+text = '\n\n'.join(map(rename, open(path).read().split('\n\n')))
+open(path, 'w').write(text)
+EOF
+    fi
     # The KEM API's `Algorithm` bounds several associated types by one trait,
     # and Aeneas names every such bound alike. The translated methods read none
     # of these.
@@ -4865,12 +4996,14 @@ extract_der() {
         --start-from crate::high::asn1::oid::id_X25519 \
         --start-from crate::high::asn1::oid::id_ecDH \
         --start-from crate::high::spki::decode \
+        --start-from crate::high::spki::decode_ec_point \
         --start-from crate::high::rsa::spki_components \
         --start-from crate::high::rsa::pkcs1_components \
         --start-from crate::high::rsa::private_components \
         --start-from crate::high::rsa::pkcs8_private_components \
         --start-from crate::high::signature::ml_dsa::decode_pkcs8 \
         --start-from crate::high::signature::ml_dsa::decode_spki \
+        --start-from crate::high::signature::any::key_type \
         --start-from crate::high::asn1::oid::id_ml_dsa_44 \
         --start-from crate::high::asn1::oid::id_ml_dsa_65 \
         --start-from crate::high::asn1::oid::id_ml_dsa_87 \
@@ -5252,7 +5385,9 @@ translating extract_family x86_64 X86_64 AesOps \
     --start-from crate::low::x86_64::ghash_nohw::NohwTable::new \
     --start-from crate::low::x86_64::ghash_nohw::NohwTable::ghash \
     --start-from '{impl core::clone::Clone for crate::low::x86_64::ghash_nohw::NohwTable}'
+# ML-DSA's and SLH-DSA's families share `ByteArray`, and `AnyKey` imports both.
 translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_checking[@]}" \
+    --start-from crate::mid::util::ByteArray \
     --start-from crate::low::x86_64::bignum_modadd::bignum_modadd \
     --start-from crate::low::x86_64::bignum_demont::bignum_demont \
     --start-from crate::low::x86_64::bignum_modinv::bignum_modinv \
@@ -5375,7 +5510,7 @@ translating extract_family x86_64 X86_64 SlhDsa "${slhdsa[@]}" \
 translating extract_family aarch64 Aarch64 SlhDsa "${slhdsa[@]}" \
     --include crate::low::aarch64::sha256x8 \
     --opaque crate::low::aarch64::sha256x8::compress_x4
-translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}" \
+translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${rsa_private[@]}" "${x86_64_checking[@]}" \
     --include crate::low::x86_64::rsa_ifma::RsaIfma \
     --include 'crate::low::x86_64::rsa_ifma::_::check' \
     --include crate::low::x86_64::rsa_ifma::IfmaCrt \
@@ -5392,6 +5527,8 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --opaque 'crate::high::asn1::pkix::_::fmt' \
     --start-from crate::high::rsa::VerifyingKey::to_pkcs1_der \
     --start-from crate::high::rsa::SigningKey::generate \
+    --start-from crate::high::signature::rsa::KeyPair::generate \
+    --start-from crate::high::oaep::DecryptingKey::generate \
     --opaque crate::mid::rsa_priv::generate::is_prime \
     --start-from crate::mid::rsa_priv::RsaPrivateKey::new \
     --start-from crate::mid::rsa_priv::RsaPrivateKey::private_op \
@@ -5439,7 +5576,7 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
 # PSS signing padding and OAEP: `posint` over the target's `bn_mul_mont` products,
 # with `R² mod n` from pyca/verified-garbage's routine on every CPU, whose
 # call `Rind/Aarch64/Rsa/AssemblyExternal.lean` models.
-translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@]}" \
+translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${rsa_private[@]}" "${aarch64_checking[@]}" \
     --include crate::high::asn1 \
     --opaque 'crate::high::asn1::_::fmt' \
     --opaque 'crate::high::asn1::pkix::_::fmt' \
@@ -5638,6 +5775,7 @@ translating extract_family aarch64 Aarch64 Nist "${nist[@]}" "${aarch64_checking
     --include crate::low::aarch64::bignum_point_select \
     --opaque crate::low::aarch64::bignum_point_select::bignum_aff_point_select_p521
 translating extract_family x86_64 X86_64 Curves "${curves[@]}"
+translating extract_family x86_64 X86_64 AnyKey "${any_key[@]}"
 translating extract_family aarch64 Aarch64 Curves "${curves[@]}"
 
 translating extract_der
@@ -5910,7 +6048,11 @@ translating extract_family armv7 Armv7 Curves \
     --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
     --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P384}' \
     --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P521}'
+# No other family here that a proof imports with RSA translates `Buffer`,
+# which holds a public key's PKCS#1 DER.
 translating extract_family armv7 Armv7 Rsa "${rsa[@]}" \
+    --include crate::high::signature::Buffer \
+    --include 'crate::high::signature::_::new' \
     --include crate::low::generic::rsa_vg \
     --include crate::low::generic::bignum \
     --include crate::low::portable::bignum_eq \
@@ -6026,6 +6168,7 @@ family_lean Armv7 MlKem
 family_lean Armv7 MlDsa
 family_lean Armv7 SlhDsa
 family_lean X86_64 Curves Curve25519 Nist
+family_lean X86_64 AnyKey Curve25519 Nist Rsa MlDsa SlhDsa
 family_lean Aarch64 Curves Curve25519 Nist
 family_lean X86_64 Setup Curves Kdf
 family_lean Aarch64 Setup Curves Kdf
@@ -6099,7 +6242,7 @@ for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispat
     P521 P521Table P521Keygen P521KeyLoad P256Agreement P384Agreement P521Agreement P256AgreementKeyLoad P384AgreementKeyLoad P521AgreementKeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Buffer Ed25519 HalfSize \
     Blockwise Sha Md5 Hmac Kdf/TypesExternal Kdf/FunsExternal \
-    HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher AesQuic HkdfAes HkdfAead AesGcmApi AesModesApi AesKw Rng Rfc6979 EcdsaDispatch Naf P256Signature \
+    HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher AesQuic HkdfAes HkdfAead AesGcmApi AesModesApi AesKw Rng Rfc6979 EcdsaCurves Naf P256Signature \
     P521Ecdsa P521Signature KeyLoad EcdsaPublicKey EcdsaPanicFree P256Hacl NistAfp MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
     Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal ChaChaApi/TypesExternal ChaChaApi/FunsExternal AeadDispatch AeadVec GcmKey GcmState GcmSealer Poly1305Scalar Poly1305Finish ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
@@ -6637,7 +6780,7 @@ for dir in Portable Armv7 Mcu; do
         der=(-e '/^ *-- BEGIN lazy DER$/,/^ *-- END lazy DER$/d' -e 's/^\( *\)-- mcu:\( \|$\)/\1/'
             -e 's|/- mcu: \([^/]*\) -/|\1|g' -e 's/Rind\.X86_64\.PanicFree$/Rind.X86_64.RsaPanicFree/')
     fi
-    for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch "${extra[@]}"; do
+    for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaApi "${extra[@]}"; do
         sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e '/-- BEGIN rsa_vg/,/-- END rsa_vg/d' -e '/-- BEGIN padding/,/-- END padding/d' "${der[@]}" -e 's/^\( *\)-- portable: /\1/' \
             -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
@@ -6648,7 +6791,7 @@ done
 # sections marked `rsa_vg` and takes the lines marked as its own.
 # AArch64 key loading carries the execution proof alongside the entry
 # guard. Only the public key constructor separates the two.
-for file in RsaPublic RsaWindow RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch RsaPadding RsaOaep RsaPrivate RsaPrivKey RsaSign RsaLoad RsaDer RsaOaepApi RsaOaepLoad; do
+for file in RsaPublic RsaWindow RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaApi RsaPadding RsaOaep RsaPrivate RsaPrivKey RsaSign RsaLoad RsaDer OaepApi OaepLoad; do
     sed -e "s/low\.x86_64\.mont_exp\.bits/low.posint.window_bits/g" -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- aarch64: /\1/' \
         -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         -e '/^theorem .*: Runs) (/s/low\.entry\.Entry\.assert_held = ok ()/RsaLoadChecks/' \
@@ -6709,7 +6852,7 @@ sed 's/X86_64/Armv7/g; s/rind\.x86_64\.integer/rind.armv7/g; s/low\.x86_64/low.p
 # The generic backend never enters verified-garbage. Its field arithmetic
 # takes reduced operands and its variable-base multiplication uses the
 # same Rust affine conversion as x86_64's generator multiplication.
-for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement EcdsaDispatch P256Ecdsa P256Signature P384Ecdsa P384Signature P521Signature KeyLoad P256AgreementKeyLoad P384AgreementKeyLoad P256Mont P256Decompress NistField P384Decompress EcdsaPublicKey EcdsaPanicFree P256Hacl NistAfp; do
+for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement EcdsaCurves P256Ecdsa P256Signature P384Ecdsa P384Signature P521Signature KeyLoad P256AgreementKeyLoad P384AgreementKeyLoad P256Mont P256Decompress NistField P384Decompress EcdsaPublicKey EcdsaPanicFree P256Hacl NistAfp; do
     sed '/^-- BEGIN vg$/,/^-- END vg$/d
         /^-- BEGIN assembly$/,/^-- END assembly$/d
         /^-- BEGIN product bound$/,/^-- END product bound$/d
@@ -6721,7 +6864,7 @@ for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement Ecds
         s/X86_64/Armv7/g; s/x86_64/armv7/g
         s/Rind\.Armv7\.S2nNist$/Rind.Armv7.Nist.Multiply\npublic import Rind.Armv7.Nist.Invert\npublic import Rind.Armv7.Curve25519/
         s/Rind\.Armv7\.VgP256$/Rind.Armv7.P256Multiply/
-        /^public import Rind\.Armv7\.EcdsaDispatch$/a public import Rind.Armv7.P256Scalar
+        /^public import Rind\.Armv7\.EcdsaCurves$/a public import Rind.Armv7.P256Scalar
         s/Rind\.Armv7\.P384Keygen$/Rind.Armv7.P384/
         /^public import Rind\.Armv7\.P384$/a public import Rind.Armv7.P384Scalar
         /^theorem agree_spec .*mid\.p384\.PrivateKey/,/^end rind\.armv7$/ {
@@ -6991,7 +7134,7 @@ for file in HmacDispatch HmacApi; do
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # The ARMv7 HashSpec takes a 32-bit bound on each slice.
-sed -i 's|/- armv7: \([^/]*\) -/|\1|g' proofs/Rind/Armv7/{Sha512Context,Sha512,RsaVerify,RsaPss,RsaDispatch}.lean
+sed -i 's|/- armv7: \([^/]*\) -/|\1|g' proofs/Rind/Armv7/{Sha512Context,Sha512,RsaVerify,RsaPss,RsaApi}.lean
 # ARMv7's Montgomery products are proven at every width a loaded key has, from
 # the NEON check each hash's premise already says returns (`Armv7/Mont.lean`),
 # so its verification theorems do not take `MontProducts`.
@@ -7000,7 +7143,7 @@ sed -i -e '/^theorem verify_\(pkcs1\|pss\)_sha\(1\|256\)_spec /,/^$/s/ hP / (mon
     -e '/^theorem verify_\(pkcs1\|pss\)_sha[0-9]*_spec /,/^$/s/ (hP : MontProducts key\.nInt\.used\.val)//' \
     proofs/Rind/Armv7/{RsaVerify,RsaPss}.lean
 sed -i -e '/^ *(hP : MontProducts ((N\.size + 63) \/ 64))$/d; s/ (hP : MontProducts ((N\.size + 63) \/ 64))//' \
-    -e 's/ (by rw \[hused, ← hN\]; exact hN ▸ hP)//' proofs/Rind/Armv7/RsaDispatch.lean
+    -e 's/ (by rw \[hused, ← hN\]; exact hN ▸ hP)//' proofs/Rind/Armv7/RsaApi.lean
 # ARMv7 passes the digest's length in a 32-bit register. HMAC and PSS
 # both discharge that extra premise from the same 64-byte bound.
 for file in HmacApi RsaPss; do
@@ -7011,8 +7154,10 @@ for file in HmacApi RsaPss; do
         exit 1
     fi
 done
-# Portable uses the same agreement model, but only translates X25519.
+# Portable uses the same agreement model, but only translates X25519, whose
+# keys are no SEC1 points.
 sed '/^open /s/ rind\.armv7\.nist//
+    /^-- BEGIN sec1$/,/^-- END sec1$/d
     /The translation.s P-521 comb/,/Nothing here is run/d
     s/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/Dispatch.lean >proofs/Rind/Portable/Dispatch.lean
 sed 's/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/X25519Bytes.lean >proofs/Rind/Portable/X25519Bytes.lean

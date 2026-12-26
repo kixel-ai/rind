@@ -72,29 +72,62 @@ macro_rules! key_pair {
             )*
         }
 
+        /// The type of key pair a PKCS#8 document names, whether or not this
+        /// build has its feature.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        enum KeyType {
+            EcdsaP256,
+            EcdsaP384,
+            EcdsaP521,
+            Ed25519,
+            Rsa,
+            $($variant,)*
+        }
+
+        /// The ML-DSA or SLH-DSA parameter set `id` names.
+        fn post_quantum(id: &asn1::ObjectId) -> Result<KeyType, Error> {
+            $(
+                if *id == oid::$oid {
+                    return Ok(KeyType::$variant);
+                }
+            )*
+            Err(KeyFormatError::UnknownPkcs8Algorithm.into())
+        }
+
         impl KeyPair {
-            #[inline]
-            fn load_post_quantum(id: &asn1::ObjectId, der: &[u8]) -> Result<Self, Error> {
-                $(
-                    #[cfg(feature = $feature)]
-                    let expected = $module::KeyPair::<$set>::oid();
-                    #[cfg(not(feature = $feature))]
-                    let expected = &oid::$oid;
-                    if id == expected {
+            fn load(key_type: KeyType, der: &[u8]) -> Result<Self, Error> {
+                match key_type {
+                    KeyType::EcdsaP256 => Ok(Self::EcdsaP256(ecdsa::KeyPair::from_pkcs8(
+                        &ecdsa::sign::P256_SHA256_ASN1,
+                        der,
+                    )?)),
+                    KeyType::EcdsaP384 => Ok(Self::EcdsaP384(ecdsa::KeyPair::from_pkcs8(
+                        &ecdsa::sign::P384_SHA384_ASN1,
+                        der,
+                    )?)),
+                    KeyType::EcdsaP521 => Ok(Self::EcdsaP521(ecdsa::KeyPair::from_pkcs8(
+                        &ecdsa::sign::P521_SHA512_ASN1,
+                        der,
+                    )?)),
+                    KeyType::Ed25519 => Ok(Self::Ed25519(ed25519::KeyPair::from_pkcs8(der)?)),
+                    KeyType::Rsa => Ok(Self::Rsa(Boxed::new(rsa::KeyPair::from_pkcs8(der)?))),
+                    $(
                         #[cfg(feature = $feature)]
-                        {
+                        KeyType::$variant => {
                             let key = $module::KeyPair::<$set>::from_pkcs8(der)?;
-                            return Ok(Self::$variant(key_pair!(@new $($boxed)? key)));
+                            Ok(Self::$variant(key_pair!(@new $($boxed)? key)))
                         }
                         #[cfg(not(feature = $feature))]
-                        return Err(KeyFormatError::FeatureDisabled($feature).into());
-                    }
-                )*
-                #[cfg(not(any(feature = "ml-dsa", feature = "slh-dsa")))]
-                let _ = der;
-                Err(KeyFormatError::UnknownPkcs8Algorithm.into())
+                        KeyType::$variant => Err(KeyFormatError::FeatureDisabled($feature).into()),
+                    )*
+                }
             }
         }
+
+        /// Every parameter set's OID, with the Cargo feature that builds it in.
+        #[cfg(test)]
+        #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
+        const POST_QUANTUM: &[(&asn1::ObjectId, &str)] = &[$((&oid::$oid, $feature)),*];
 
         impl fmt::Debug for KeyPair {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -194,45 +227,48 @@ impl KeyPair {
     /// `ml-dsa` and `slh-dsa` features.
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        let key: pkix::OneAsymmetricKey<'_> = asn1::decode_key(der)?;
-        let algorithm = &key.privateKeyAlgorithm;
-        let id = &algorithm.algorithm;
-
-        if *id == oid::id_ecPublicKey {
-            let Some(asn1::Any::ObjectId(curve)) = &algorithm.parameters else {
-                return Err(KeyFormatError::MismatchedPkcs8Parameters.into());
-            };
-            if *curve == oid::id_prime256v1 {
-                return Ok(Self::EcdsaP256(ecdsa::KeyPair::from_pkcs8(
-                    &ecdsa::sign::P256_SHA256_ASN1,
-                    der,
-                )?));
-            }
-            if *curve == oid::secp384r1 {
-                return Ok(Self::EcdsaP384(ecdsa::KeyPair::from_pkcs8(
-                    &ecdsa::sign::P384_SHA384_ASN1,
-                    der,
-                )?));
-            }
-            if *curve == oid::secp521r1 {
-                return Ok(Self::EcdsaP521(ecdsa::KeyPair::from_pkcs8(
-                    &ecdsa::sign::P521_SHA512_ASN1,
-                    der,
-                )?));
-            }
-            return Err(KeyFormatError::UnsupportedCurve.into());
-        }
-        if *id == oid::id_ed25519 {
-            return ed25519::KeyPair::from_pkcs8(der).map(Self::Ed25519);
-        }
-        if id.is_one_of(&crate::high::rsa::key_algorithms!()) {
-            return Ok(Self::Rsa(Boxed::new(rsa::KeyPair::from_pkcs8(der)?)));
-        }
-        if *id == oid::id_X25519 {
-            return Err(KeyFormatError::X25519CannotSign.into());
-        }
-        Self::load_post_quantum(id, der)
+        Self::load(key_type(der)?, der)
     }
+}
+
+/// The type of key pair `der` names. It reads the document's framing and
+/// algorithm identifier, and leaves the key to that type's own loader.
+///
+/// Apart from [`KeyPair::from_pkcs8`] so `proofs/` translates it once, with
+/// the other decoders.
+fn key_type(der: &[u8]) -> Result<KeyType, Error> {
+    let key: pkix::OneAsymmetricKey<'_> = asn1::decode_key(der)?;
+    let id = key.privateKeyAlgorithm.algorithm;
+
+    if id == oid::id_ecPublicKey {
+        return match key.privateKeyAlgorithm.parameters {
+            Some(asn1::Any::ObjectId(curve)) => ecdsa_type(&curve),
+            _ => Err(KeyFormatError::MismatchedPkcs8Parameters.into()),
+        };
+    }
+    if id == oid::id_ed25519 {
+        return Ok(KeyType::Ed25519);
+    }
+    if id.is_one_of(&crate::high::rsa::key_algorithms!()) {
+        return Ok(KeyType::Rsa);
+    }
+    if id == oid::id_X25519 {
+        return Err(KeyFormatError::X25519CannotSign.into());
+    }
+    post_quantum(&id)
+}
+
+fn ecdsa_type(curve: &asn1::ObjectId) -> Result<KeyType, Error> {
+    if *curve == oid::id_prime256v1 {
+        return Ok(KeyType::EcdsaP256);
+    }
+    if *curve == oid::secp384r1 {
+        return Ok(KeyType::EcdsaP384);
+    }
+    if *curve == oid::secp521r1 {
+        return Ok(KeyType::EcdsaP521);
+    }
+    Err(KeyFormatError::UnsupportedCurve.into())
 }
 
 // The tests load every key type.
@@ -487,24 +523,20 @@ mod left_out_tests {
     // of its feature, and the other types still load.
     #[test]
     fn names_the_feature_of_a_key_left_out() {
-        for &(algorithm, feature) in LEFT_OUT {
+        for &(algorithm, feature) in POST_QUANTUM {
             let mut out = [0; 128];
             let der = pkcs8::Key::construct(&[0x04, 0x00], None, algorithm.clone(), None)
                 .encode(&mut out)
                 .unwrap();
+            let refused = KeyPair::from_pkcs8(der).unwrap_err();
+            let left_out = KeyFormatError::FeatureDisabled(feature).into();
             assert_eq!(
-                KeyPair::from_pkcs8(der).unwrap_err(),
-                KeyFormatError::FeatureDisabled(feature).into()
+                refused == left_out,
+                !POST_QUANTUM_FEATURES.contains(&feature),
+                "{refused}"
             );
         }
-        let sets = [("ml-dsa", 3), ("slh-dsa", 12)];
-        let left_out: usize = sets
-            .iter()
-            .filter(|(feature, _)| !POST_QUANTUM_FEATURES.contains(feature))
-            .map(|(_, sets)| sets)
-            .sum();
-        assert_eq!(LEFT_OUT.len(), left_out);
-        assert_eq!(POST_QUANTUM.len(), 15 - left_out);
+        assert_eq!(POST_QUANTUM.len(), 15);
 
         let ed25519 = include_bytes!("../asn1/testdata/ed25519-p8v2.bin");
         assert!(matches!(

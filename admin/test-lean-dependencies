@@ -650,7 +650,7 @@ for target in ("X86_64", "Aarch64", "Armv7"):
     for loader, uses, expected in [
         (f"Rind.{target}.KeyLoad:rind.{ours}.ecLoad", [f"rind.{ours}.x962Hybrid"], [hybrid]),
         (f"Rind.{target}.KeyLoad:rind.{ours}.ecLoadDer", [f"rind.{ours}.x962Hybrid", "rind.der.keys.decode"], ["Rind.Der.Keys", hybrid]),
-        (f"Rind.{target}.RsaDispatch:rind.{ours}.rsaLoadDer", [f"rind.{ours}.KeyOk", "rind.der.keys.decode"], ["Rind.Der.Keys"]),
+        (f"Rind.{target}.RsaApi:rind.{ours}.rsaLoadDer", [f"rind.{ours}.KeyOk", "rind.der.keys.decode"], ["Rind.Der.Keys"]),
     ]:
         tree = [[loader, *uses], [f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid"], [f"Rind.{target}.RsaKey:rind.{ours}.KeyOk"], decoded]
         assert stated(*tree) == expected, loader
@@ -727,7 +727,7 @@ for of, category in ((key, "routine-contract"), ("Rind.X86_64.RsaKey:rind.x86_64
 record = {"axiom": False, "lines": 1, "sha256": "0" * 64, "source": "def x := 0"}
 for name, category in [
     ("Rind.X86_64.RsaKey:rind.x86_64.KeyLoaded", "routine-contract"),
-    ("Rind.X86_64.EcdsaDispatch:rind.x86_64.high.signature.ecdsa.generate", "core-or-shim"),
+    ("Rind.X86_64.Dispatch:rind.x86_64.high.agreement.PrivateKey.generate", "core-or-shim"),
     ("Rind.X86_64.DerLink:rind.x86_64.high.spki.decode", "core-or-shim"),
 ]:
     module, _, declaration = name.partition(":")

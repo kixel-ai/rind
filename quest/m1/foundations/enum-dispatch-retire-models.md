@@ -2,7 +2,7 @@
 
 ## Goal
 
-Retire Rind's hand-rolled asymmetric Rust dispatch and wrapper models (`Dispatch`, `EcdsaDispatch`, `RsaDispatch`, `RsaOaepApi`, `RsaOaepLoad`, `AnyKey`, and HPKE's `Setup`/`Constructors` dispatch shims) by restructuring the Rust so Aeneas translates the high-level API directly: replace function-pointer dispatch in asymmetric `high/` modules (`agreement`, `signature/{ecdsa,rsa,any}`, `oaep`, `hpke`) with `pub const` algorithm descriptors + `#[inline]` `AlgorithmId` `match` (keeping `&X25519`, `&ECDSA_P256_SHA256_ASN1`, etc. call-site syntax; 0.7 semver break for `static` → `const`).
+Retire Rind's hand-rolled asymmetric Rust dispatch and wrapper models (`Dispatch` and HPKE's `Setup`/`Constructors` dispatch shims; slice 3 retired the ECDSA, RSA, OAEP, and any-key ones) by restructuring the Rust so Aeneas translates the high-level API directly: replace function-pointer dispatch in the remaining asymmetric `high/` modules (`agreement`, `hpke`) with `pub const` algorithm descriptors + `#[inline]` `AlgorithmId` `match` (keeping `&X25519` call-site syntax; 0.7 semver break for `static` → `const`).
 
 Delete every retired hand-model file, its quote check in `admin/check-hand-model-quotes`, and its entries in `admin/foundation-sources.toml`, `proofs/docs/hand-models.md`, and `HUMAN_REVIEWED_FOUNDATIONS`.
 
@@ -25,10 +25,9 @@ Amended 2026-12-25 (maintainer, `/quest-plan` backlog reconciliation of [kixel-a
 2. **Key agreement & HPKE dispatch (`agreement`, `hpke`)**:
    - Switch `agreement::{X25519, ECDH_P256, ECDH_P384, ECDH_P521}` to `pub const` and replace `Algorithm` / `Keyed::Ops` function pointers with `#[inline]` `match`; delete `Dispatch.lean`.
    - Replace HPKE's boxed `PrivateOps` / `PublicOps` and KEM `Ops` function-pointer tables with enum dispatch; delete `Setup/FunsExternal.lean` and `Constructors/FunsExternal.lean` dispatch shims.
-3. **Signature & OAEP dispatch (`ecdsa`, `rsa`, `oaep`, `any`)** (in progress):
-   - Switch ECDSA, RSA, and OAEP `VerificationAlgorithm` / `SigningAlgorithm` / `OaepAlgorithm` descriptors to `pub const` and replace `VerifyOps` / `EcdsaOps` / `Rsa` / `Oaep` / `AnyKey` function pointers with `#[inline]` `match`; delete `EcdsaDispatch.lean`, `RsaDispatch.lean`, `RsaOaepApi.lean`, `RsaOaepLoad.lean`, and `AnyKey.lean`.
+3. **Signature & OAEP dispatch (`ecdsa`, `rsa`, `oaep`, `any`)**: done in [PR #2973](https://github.com/kixel-ai/rind/pull/2973).
 4. **Validation per slice**:
-   - Mark the first `static` → `const` PR with `!` (breaking semver for 0.7; verify all workspace adapters compile cleanly with `&ALGORITHM` syntax unchanged, updating any `std::ptr::eq` or `static` signature checks if present).
+   - Mark each `static` → `const` PR with `!` (breaking semver for 0.7; verify all workspace adapters compile cleanly with `&ALGORITHM` syntax unchanged, updating any `std::ptr::eq` or `static` signature checks if present).
    - Run `just prove lean --changed`, `admin/ledger check`, `admin/check-hand-model-quotes`, and `just ci`; verify no published benchmark row regresses beyond `AGENTS.md`'s budget.
 
 ## Hosts

@@ -426,7 +426,7 @@ macro_rules! verification {
 
 impl PartialEq for EcdsaVerificationAlgorithm {
     fn eq(&self, other: &Self) -> bool {
-        core::ptr::eq(self.rind, other.rind)
+        self.rind == other.rind
     }
 }
 

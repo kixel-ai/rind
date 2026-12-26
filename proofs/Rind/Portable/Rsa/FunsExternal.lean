@@ -38,3 +38,12 @@ opaque high.asn1.Error.Insts.CoreFmtDebug.fmt
     Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 end rind.portable
+
+namespace rind.portable.rsa
+
+/-- `WaitOnce::new`, an empty cell holding `placeholder`. -/
+def low.generic.wait_once.WaitOnce.new {T : Type} (placeholder : T) :
+    Result (low.generic.wait_once.WaitOnce T) :=
+  ok ⟨placeholder⟩
+
+end rind.portable.rsa

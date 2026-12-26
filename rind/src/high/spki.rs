@@ -22,6 +22,16 @@ pub(crate) fn decode<'a>(
     Ok(spki.subjectPublicKey.as_octets())
 }
 
+/// Decodes the `SubjectPublicKeyInfo` of a key on the elliptic curve `curve`
+/// (RFC 5480), and returns the point it holds.
+///
+/// It takes the curve's OID rather than an [`asn1::Any`], a type `proofs/`
+/// translates only beside the decoders.
+pub(crate) fn decode_ec_point(der: &[u8], curve: asn1::ObjectId) -> Result<&[u8], Error> {
+    let parameters = Some(asn1::Any::ObjectId(curve));
+    decode(der, &[&asn1::oid::id_ecPublicKey], parameters)
+}
+
 /// Encodes `key` as a `SubjectPublicKeyInfo` naming `algorithm` with
 /// `parameters`.
 ///
