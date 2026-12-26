@@ -258,7 +258,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Breaks:** BINSEC 0.11.3 stalls in `vg_p384_mul4_avx2` while deriving the public key from the first private scalar in `ct_binsec_ecdsa_p384`. Both [weekly x86_64 builds](https://github.com/kixel-ai/rind/actions/runs/51959825540) reached 4,388 distinct instructions in 480 seconds without a solver query or a completed path.
 - **Reproduce:** Restore the byte loop for every secret mark in `admin/ct-binsec` and run `admin/ct-binsec --timeout 60 ct_binsec_ecdsa_p384` on x86_64 with AVX2, BMI2 and ADX.
 - **Workaround:** `admin/ct-binsec` gives each 48-byte mark one fresh 384-bit secret instead of concatenating 48 independent bytes. Both allow every bit pattern. The same core then finishes in 12 seconds, including the assembly. `ct_binsec_planted_p384_index` checks that successive marks give independent last bytes.
-- **Reported:** [rind#2962](https://github.com/kixel-ai/rind/issues/2962). [binsec/binsec#73](https://github.com/binsec/binsec/issues/73) describes a similar stall in different code.
+- **Reported:** No upstream report for [this stall](https://github.com/kixel-ai/rind/issues/2962) yet. [binsec/binsec#73](https://github.com/binsec/binsec/issues/73) describes a similar stall in different code.
 - **Goes when:** Both x86_64 builds complete the signing check with the byte loop.
 
 ### BINSEC stalls on some ML-KEM ciphertexts
