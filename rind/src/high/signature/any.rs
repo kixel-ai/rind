@@ -25,7 +25,7 @@ use crate::mid::slhdsa::{
 
 /// Declares [`KeyPair`] with one variant per ML-DSA and SLH-DSA parameter
 /// set built in, each named after its Cargo feature and boxed if marked so,
-/// and the table that loads each by its OID.
+/// and the code that loads each by its OID.
 macro_rules! key_pair {
     (@field boxed $key:ty) => { Boxed<$key> };
     (@field $key:ty) => { $key };
@@ -72,25 +72,29 @@ macro_rules! key_pair {
             )*
         }
 
-        /// The ML-DSA and SLH-DSA OIDs, each with its loader.
-        static POST_QUANTUM: &[(&asn1::ObjectId, fn(&[u8]) -> Result<KeyPair, Error>)] = &[$(
-            #[cfg(feature = $feature)]
-            (
-                $module::KeyPair::<$set>::oid(),
-                |der| {
-                    let key = $module::KeyPair::<$set>::from_pkcs8(der)?;
-                    Ok(KeyPair::$variant(key_pair!(@new $($boxed)? key)))
-                },
-            ),
-        )*];
-
-        /// The OIDs of the parameter sets this build leaves out, each with
-        /// the Cargo feature that builds it in.
-        #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
-        static LEFT_OUT: &[(&asn1::ObjectId, &str)] = &[$(
-            #[cfg(not(feature = $feature))]
-            (&oid::$oid, $feature),
-        )*];
+        impl KeyPair {
+            #[inline]
+            fn load_post_quantum(id: &asn1::ObjectId, der: &[u8]) -> Result<Self, Error> {
+                $(
+                    #[cfg(feature = $feature)]
+                    let expected = $module::KeyPair::<$set>::oid();
+                    #[cfg(not(feature = $feature))]
+                    let expected = &oid::$oid;
+                    if id == expected {
+                        #[cfg(feature = $feature)]
+                        {
+                            let key = $module::KeyPair::<$set>::from_pkcs8(der)?;
+                            return Ok(Self::$variant(key_pair!(@new $($boxed)? key)));
+                        }
+                        #[cfg(not(feature = $feature))]
+                        return Err(KeyFormatError::FeatureDisabled($feature).into());
+                    }
+                )*
+                #[cfg(not(any(feature = "ml-dsa", feature = "slh-dsa")))]
+                let _ = der;
+                Err(KeyFormatError::UnknownPkcs8Algorithm.into())
+            }
+        }
 
         impl fmt::Debug for KeyPair {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -198,16 +202,25 @@ impl KeyPair {
             let Some(asn1::Any::ObjectId(curve)) = &algorithm.parameters else {
                 return Err(KeyFormatError::MismatchedPkcs8Parameters.into());
             };
-            let (signing, variant): (_, fn(_) -> _) = if *curve == oid::id_prime256v1 {
-                (&ecdsa::sign::P256_SHA256_ASN1, Self::EcdsaP256)
-            } else if *curve == oid::secp384r1 {
-                (&ecdsa::sign::P384_SHA384_ASN1, Self::EcdsaP384)
-            } else if *curve == oid::secp521r1 {
-                (&ecdsa::sign::P521_SHA512_ASN1, Self::EcdsaP521)
-            } else {
-                return Err(KeyFormatError::UnsupportedCurve.into());
-            };
-            return ecdsa::KeyPair::from_pkcs8(signing, der).map(variant);
+            if *curve == oid::id_prime256v1 {
+                return Ok(Self::EcdsaP256(ecdsa::KeyPair::from_pkcs8(
+                    &ecdsa::sign::P256_SHA256_ASN1,
+                    der,
+                )?));
+            }
+            if *curve == oid::secp384r1 {
+                return Ok(Self::EcdsaP384(ecdsa::KeyPair::from_pkcs8(
+                    &ecdsa::sign::P384_SHA384_ASN1,
+                    der,
+                )?));
+            }
+            if *curve == oid::secp521r1 {
+                return Ok(Self::EcdsaP521(ecdsa::KeyPair::from_pkcs8(
+                    &ecdsa::sign::P521_SHA512_ASN1,
+                    der,
+                )?));
+            }
+            return Err(KeyFormatError::UnsupportedCurve.into());
         }
         if *id == oid::id_ed25519 {
             return ed25519::KeyPair::from_pkcs8(der).map(Self::Ed25519);
@@ -215,17 +228,10 @@ impl KeyPair {
         if id.is_one_of(&crate::high::rsa::key_algorithms!()) {
             return Ok(Self::Rsa(Boxed::new(rsa::KeyPair::from_pkcs8(der)?)));
         }
-        if let Some((_, load)) = POST_QUANTUM.iter().find(|(oid, _)| *oid == id) {
-            return load(der);
-        }
-        #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
-        if let Some(&(_, feature)) = LEFT_OUT.iter().find(|(oid, _)| *oid == id) {
-            return Err(KeyFormatError::FeatureDisabled(feature).into());
-        }
         if *id == oid::id_X25519 {
             return Err(KeyFormatError::X25519CannotSign.into());
         }
-        Err(KeyFormatError::UnknownPkcs8Algorithm.into())
+        Self::load_post_quantum(id, der)
     }
 }
 

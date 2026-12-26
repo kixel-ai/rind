@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use super::hash::{Hash, LegacySha1, Sha256, Sha384, Sha512};
+use super::hash::{LegacySha1, Sha256, Sha384, Sha512};
 use super::pkcs1;
 use super::rsa;
 use super::signature::rsa::{MIN_BITS as RSA_MIN_BITS, PublicKeyComponents};
@@ -12,29 +12,11 @@ use crate::low;
 use crate::mid::rsa_key_size::RsaKeySize;
 use crate::mid::rsa_pub::MAX_PUBLIC_MODULUS_BYTES;
 
-/// Encrypts with a key: `(key, output, message, label)`.
-type Encrypt =
-    for<'a> fn(&rsa::VerifyingKey, &'a mut [u8], &[u8], &[u8]) -> Result<&'a [u8], Error>;
-
-/// Decrypts with a key: `(key, output, ciphertext, label)`.
-type Decrypt = for<'a> fn(&rsa::SigningKey, &'a mut [u8], &[u8], &[u8]) -> Result<&'a [u8], Error>;
-
 /// An RSA-OAEP algorithm: a hash, which MGF1 also uses.
+#[derive(PartialEq, Eq)]
 pub struct OaepAlgorithm {
     hash: OaepHash,
-    // The only paths to the hash's code, as the signature algorithms hold.
-    encrypt: Encrypt,
-    decrypt: Decrypt,
-    max_message_len: fn(usize) -> usize,
 }
-
-impl PartialEq for OaepAlgorithm {
-    fn eq(&self, other: &Self) -> bool {
-        self.hash == other.hash
-    }
-}
-
-impl Eq for OaepAlgorithm {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OaepHash {
@@ -50,29 +32,51 @@ impl fmt::Debug for OaepAlgorithm {
     }
 }
 
-const fn oaep<H: Hash>(hash: OaepHash) -> OaepAlgorithm {
-    OaepAlgorithm {
-        hash,
-        encrypt: rsa::VerifyingKey::encrypt_oaep::<H>,
-        decrypt: rsa::SigningKey::decrypt_oaep::<H>,
-        max_message_len: pkcs1::oaep_max_message_len::<H>,
-    }
+macro_rules! with_oaep_hash {
+    ($hash:expr, |$H:ident| $body:expr) => {
+        match $hash {
+            OaepHash::Sha1 => {
+                type $H = LegacySha1;
+                $body
+            }
+            OaepHash::Sha256 => {
+                type $H = Sha256;
+                $body
+            }
+            OaepHash::Sha384 => {
+                type $H = Sha384;
+                $body
+            }
+            OaepHash::Sha512 => {
+                type $H = Sha512;
+                $body
+            }
+        }
+    };
 }
 
 /// RSA-OAEP with SHA-256 and MGF1 with SHA-256.
-pub static OAEP_SHA256: OaepAlgorithm = oaep::<Sha256>(OaepHash::Sha256);
+pub const OAEP_SHA256: OaepAlgorithm = OaepAlgorithm {
+    hash: OaepHash::Sha256,
+};
 
 /// RSA-OAEP with SHA-384 and MGF1 with SHA-384.
-pub static OAEP_SHA384: OaepAlgorithm = oaep::<Sha384>(OaepHash::Sha384);
+pub const OAEP_SHA384: OaepAlgorithm = OaepAlgorithm {
+    hash: OaepHash::Sha384,
+};
 
 /// RSA-OAEP with SHA-512 and MGF1 with SHA-512.
-pub static OAEP_SHA512: OaepAlgorithm = oaep::<Sha512>(OaepHash::Sha512);
+pub const OAEP_SHA512: OaepAlgorithm = OaepAlgorithm {
+    hash: OaepHash::Sha512,
+};
 
 /// RSA-OAEP with SHA-1 and MGF1 with SHA-1, JWE's `RSA-OAEP`.
 ///
 /// OAEP relies on no collision resistance, which SHA-1 lacks, but new
 /// protocols should use SHA-256.
-pub static OAEP_SHA1: OaepAlgorithm = oaep::<LegacySha1>(OaepHash::Sha1);
+pub const OAEP_SHA1: OaepAlgorithm = OaepAlgorithm {
+    hash: OaepHash::Sha1,
+};
 
 /// A two-prime RSA private key, with a modulus of 2048 to 8192 bits, bound
 /// to the one RSA-OAEP algorithm it decrypts, and its public key.
@@ -125,10 +129,15 @@ impl DecryptingKey {
     /// modulus, or with bad padding, fails with the same
     /// [`Error::DecryptFailed`], and bad padding takes as long to find as
     /// good, so a caller that reveals the failure is no padding oracle.
+    #[inline]
     pub fn decrypt(&self, ciphertext: &[u8], label: &[u8]) -> Result<Plaintext, Error> {
         let _entry = low::Entry::new_secret();
         let mut output = [0; MAX_PUBLIC_MODULUS_BYTES];
-        let plaintext = (self.algorithm().decrypt)(&self.key, &mut output, ciphertext, label)?;
+        let plaintext = with_oaep_hash!(self.algorithm().hash, |H| self.key.decrypt_oaep::<H>(
+            &mut output,
+            ciphertext,
+            label
+        ))?;
         Ok(Plaintext(Buffer::from_slice(plaintext)))
     }
 
@@ -224,16 +233,24 @@ impl EncryptingKey {
     ///
     /// A message longer than [`Self::max_message_len`] fails with
     /// [`Error::WrongLength`].
+    #[inline]
     pub fn encrypt(&self, message: &[u8], label: &[u8]) -> Result<Ciphertext, Error> {
         let mut output = [0; MAX_PUBLIC_MODULUS_BYTES];
-        let ciphertext = (self.algorithm().encrypt)(&self.key, &mut output, message, label)?;
+        let ciphertext = with_oaep_hash!(self.algorithm().hash, |H| self.key.encrypt_oaep::<H>(
+            &mut output,
+            message,
+            label
+        ))?;
         Ok(Ciphertext(Buffer::from_slice(ciphertext)))
     }
 
     /// Returns the longest message this key encrypts: the modulus length,
     /// less twice the hash length and two.
+    #[inline]
     pub fn max_message_len(&self) -> usize {
-        (self.algorithm().max_message_len)(self.key.modulus_len_bits().div_ceil(8))
+        with_oaep_hash!(self.algorithm().hash, |H| pkcs1::oaep_max_message_len::<H>(
+            self.key.modulus_len_bits().div_ceil(8)
+        ))
     }
 
     /// Encodes the key as a `SubjectPublicKeyInfo` naming `rsaEncryption`

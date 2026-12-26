@@ -556,11 +556,8 @@ impl<'a> Integer<'a> {
         clippy::indexing_slicing,
         reason = "callers pass a buffer at least one byte longer than value, which value.len() + 1 fits"
     )]
-    pub(crate) fn new_positive(buffer: &'a mut [u8], mut value: &'_ [u8]) -> Self {
-        // strip leading zero bytes
-        while let [0x00, rest @ ..] = value {
-            value = rest;
-        }
+    pub(crate) fn new_positive(buffer: &'a mut [u8], value: &'_ [u8]) -> Self {
+        let value = crate::low::trim_leading_zeroes(value);
 
         let buf_len = if !value.is_empty() && value[0] & 0x80 == 0x80 {
             buffer[0] = 0x00;

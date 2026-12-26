@@ -68,16 +68,6 @@ macro_rules! with_hash {
 }
 use with_hash;
 
-/// Verifies with a key: `(key, signature, message)`.
-type Verify<K> = fn(&K, &[u8], &[u8]) -> Result<(), Error>;
-
-/// Signs a message into the start of an output and returns the signature:
-/// `(key, output, message)`.
-type Sign<K> = for<'a> fn(&K, &'a mut [u8], &[u8]) -> Result<&'a [u8], Error>;
-
-/// Writes to the start of an output and returns the written span.
-type Write<K> = for<'a> fn(&K, &'a mut [u8]) -> Result<&'a [u8], Error>;
-
 /// Up to `N` bytes, as the owned encodings and signatures hold them.
 #[derive(Clone, Copy)]
 pub(super) struct Buffer<const N: usize> {

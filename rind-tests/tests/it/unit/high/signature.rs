@@ -605,13 +605,13 @@ fn ecdsa_algorithms_are_distinct() {
 fn ecdsa_keys_report_their_algorithm() {
     for (signing, verification, _) in ecdsa_algorithms() {
         let pair = ecdsa::KeyPair::generate(signing).unwrap();
-        assert!(core::ptr::eq(pair.algorithm(), signing), "{signing:?}");
-        assert!(core::ptr::eq(pair.public_key().algorithm(), verification));
+        assert_eq!(pair.algorithm(), signing, "{signing:?}");
+        assert_eq!(pair.public_key().algorithm(), verification);
         let reloaded = ecdsa::KeyPair::from_pkcs8(signing, pair.to_pkcs8().as_ref()).unwrap();
-        assert!(core::ptr::eq(reloaded.algorithm(), signing));
+        assert_eq!(reloaded.algorithm(), signing);
         let public = ecdsa::PublicKey::new(verification, pair.public_key().as_ref()).unwrap();
-        assert!(core::ptr::eq(public.algorithm(), verification));
-        assert!(core::ptr::eq(public.clone().algorithm(), verification));
+        assert_eq!(public.algorithm(), verification);
+        assert_eq!(public.clone().algorithm(), verification);
     }
 }
 
