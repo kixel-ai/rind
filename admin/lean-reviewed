@@ -45,7 +45,7 @@ Rind.Armv7 DigestAlgorithm DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey 
 Rind.Armv7 Hmac HmacApi HmacDispatch KeyLoad Md5 P256 P256Agreement
 Rind.Armv7 P256Decompress P256Ecdsa P256Field P256Scalar P256Signature P384Agreement P384Decompress
 Rind.Armv7 P384Ecdsa P384Field P384Keygen P384Scalar P384Signature P521 P521Agreement
-Rind.Armv7 P521Ecdsa P521Keygen P521Msm P521Scalar P521Signature Poly1305 Poly1305Encoding
+Rind.Armv7 P521Ecdsa P521Keygen P521Msm P521Scalar P521Signature Poly1305Encoding
 Rind.Armv7 QuicDispatch Rng RsaDispatch RsaKey RsaPss RsaPublic Sha Sha512Entry ShaBlocks Types
 Rind.Armv7 TypesExternal X25519Agreement
 Rind.Armv7.Aes Funs FunsExternal Types

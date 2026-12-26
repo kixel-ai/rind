@@ -7422,7 +7422,7 @@ if due hol; then
     # Aeneas emits same-named instances in both targets' Types modules.
     lean_check ../admin/test-hol-axioms.lean
     lean_check ../admin/test-hol-axioms-aarch64.lean
-    echo "admin/prove: evaluating armv7's generated ChaCha20 and GHASH axioms on their wrappers' test vectors" >&2
+    echo "admin/prove: evaluating armv7's generated ChaCha20, GHASH, and Poly1305 axioms on their wrappers' test vectors" >&2
     lean_check ../admin/test-hol-axioms-armv7.lean
 fi
 if [[ -n $vectors ]]; then

@@ -384,7 +384,56 @@ impl Poly1305Neon {
 
 #[cfg(test)]
 mod tests {
+    use super::super::axiom_vectors::calls;
     use super::*;
+
+    /// The element whose twelve little-endian words `bytes` holds.
+    fn element(bytes: &[u8]) -> Fe1305x2 {
+        assert_eq!(bytes.len(), 48);
+        Fe1305x2 {
+            v: core::array::from_fn(|i| load32(&bytes[4 * i..])),
+        }
+    }
+
+    /// Checks the ten live words of a result, and that the routine left the
+    /// last two as they were in `before`.
+    fn assert_element(got: &Fe1305x2, want: &[u8], before: &Fe1305x2) {
+        assert_eq!(got.v[..10], element(want).v[..10]);
+        assert_eq!(got.v[10..], before.v[10..]);
+    }
+
+    // `square` passes its input twice, `addmulmod` writes over its first
+    // input, and `neon2_blocks` reads only the length it is given.
+    #[test]
+    fn matches_axiom_vectors() {
+        if HaveNeon::check().is_none() {
+            return;
+        }
+        for [x, want] in calls("poly1305_square_spec_generated") {
+            let before = Fe1305x2 { v: [!0; 12] };
+            let mut out = before;
+            square(&mut out, &element(&x));
+            assert_element(&out, &want, &before);
+        }
+        for [h, y, c, want] in calls("poly1305_addmulmod_spec_generated") {
+            let before = element(&h);
+            let mut h = before;
+            addmulmod(&mut h, &element(&y), &element(&c));
+            assert_element(&h, &want, &before);
+        }
+        for [h, precomp, input, len, want] in calls("poly1305_blocks_spec_generated") {
+            let before = element(&h);
+            let mut h = before;
+            let precomp = [element(&precomp[..48]), element(&precomp[48..])];
+            let len = load32(&len) as usize;
+            assert!(len <= input.len());
+            let (want, want_left) = want.split_at(48);
+            // SAFETY: `len` is at most `input.len()`, and the CPU has NEON.
+            let left = unsafe { neon2_blocks(&mut h, &precomp, &input, len) };
+            assert_eq!(left, load32(want_left) as usize, "{len} bytes");
+            assert_element(&h, want, &before);
+        }
+    }
 
     /// Lane 0 of `freeze`'s result, from lane 0's 26-bit limbs.
     fn frozen(limbs: [u32; 5]) -> [u32; 5] {
