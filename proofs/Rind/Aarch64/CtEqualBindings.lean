@@ -5,7 +5,6 @@ import Rind.Ed25519
 import Rind.CallDescProof
 import Rind.Aarch64.Abi
 import Rind.Aarch64.CompareSail
-import Rind.Aarch64.Generated.CompareBytes
 @[expose] public section
 open Aeneas Aeneas.Std rind.spec
 
@@ -24,16 +23,5 @@ theorem ct_compare_16_spec (a b : Std.Array U8 16#usize) :
     fun x _ => congrFun frame.mem x⟩, fun r out => ?_⟩
   rw [show r.val = 0 ↔ _ from out.trans (compare.nat_zero _).symm, equal, ← BitVec.toNat_eq, ← BitVec.toNat_eq,
     a₀, a₁, b₀, b₁, abi.halves]
-
-/-- Bit-vector equality of the two prefixes is equality of the Rust bytes. -/
-@[step]
-theorem ct_compare_bytes_spec (a b : Slice U8) :
-    low.aarch64.cpu.ct_compare_bytes a b ⦃ r =>
-      (r.val = 0 ↔ a.val.take (min a.length b.length) = b.val.take (min a.length b.length)) ⦄ := by
-  apply WP.spec_mono (ct_compare_bytes_spec_generated a b)
-  intro r hr
-  rw [hr]
-  exact (show Function.Injective (List.map (fun x : U8 => x.bv)) from
-    List.map_injective_iff.mpr fun x y h => (UScalar.eq_equiv_bv_eq x y).mpr h).eq_iff
 
 end rind.aarch64

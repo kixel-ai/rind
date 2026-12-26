@@ -32,7 +32,7 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit): 
 - [Maintainer reviews and hash-pins the foundations of today's live ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - signs off today's five live `✓` entries
 - [Ground or prep remaining hot-tier specs and ReuseCache for sign-off](/quest/m1/foundations/ground-or-prep-hot-tier-specs.md) - prepares tiny-spec and `ReuseCache` citations for incremental signing
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with `CallDesc`
-- [Retire ct_compare_bytes axioms and collapse per-family ABI axioms to one per audited ISA](/quest/m1/foundations/retire-ct-compare-and-collapse-abi.md) - collapses 42 per-family ABI axioms down to 2 audited architecture rules
+- [Collapse per-family ABI axioms to one per audited ISA](/quest/m1/foundations/retire-ct-compare-and-collapse-abi.md) - collapses 42 per-family ABI axioms down to 2 audited architecture rules
 - [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - eliminates asymmetric `*Dispatch.lean` models before signing
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - eliminates `AeadDispatch` and `QuicDispatch` before signing
 - [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - eliminates `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` before signing

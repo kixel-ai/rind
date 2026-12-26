@@ -1477,8 +1477,8 @@ every target unless `-f targets='keys verify'` names the ones to. `alert.yml`
 reports failed runs to T3 (`alerts.kixel.quest`) when `ALERT_TOKEN` is set and
 falls back to Discord if the token is unset or delivery fails. Timeouts also
 trigger alerts, even when GitHub marks the run cancelled. A nightly or weekly
-run alerts once per failed suite, and not at all when a batch with nothing to do
-cancels itself.
+run alerts once however many suites fail, and not at all when a batch with
+nothing to do cancels itself.
 
 ### Hosted baseline for the second public-async rollout
 

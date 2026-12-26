@@ -30,10 +30,15 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   its HMAC and HKDF rest instead on
   [HACL*'s agile specs](ledger.md#hacl-agile-hmac-and-hkdf).
 - That `Rind/HaclHpke.lean` transliterates HACL*'s `Spec.Agile.HPKE.fst` and `.fsti` at commit
-  `f557259007db9933442dde10aa995c1b00bd3446` and proves Rind's RFC 9180 key schedule, nonces and export equal to it. Its
-  ExtractAndExpand correspondence is limited to DHKEM(P-256, HKDF-SHA256) and DHKEM(X25519, HKDF-SHA256),
-  while suite-ID encodings, DHKEM scalar derivations and draft-ietf-hpke-pq labeled SHAKE256 seed derivation
-  remain awaiting grounding.
+  `f557259007db9933442dde10aa995c1b00bd3446`, with `dh` and `secret_to_public` from `Spec.Agile.DH.fst`, and proves
+  Rind's RFC 9180 key schedule, nonces and export equal to it. HACL*'s only KEMs are DHKEM(P-256, HKDF-SHA256) and
+  DHKEM(X25519, HKDF-SHA256). `Dhkem256` in `Rind/Exec/HpkeSpec.lean` names their suite IDs, ExtractAndExpand and scalar
+  derivation, which it proves equal to HACL*'s, and `Rind/X86_64/HpkeHacl.lean` proves that Rind's encapsulation,
+  decapsulation, key derivation and export-only setup under them are HACL*'s. The same definitions for P-384, P-521 and
+  draft-ietf-hpke-pq remain awaiting grounding.
+- That `Rind/HaclCurve25519.lean` transliterates HACL*'s
+  [`specs/Spec.Curve25519.fst`](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Curve25519.fst).
+  It proves its `scalarmult` equal to HOL Light's `rfcx25519`, below, on every scalar and u-coordinate.
 - **HOL Light X25519 definition equivalence.** The s2n-bignum X25519 and
   X25519-base routine contracts on x86_64 and aarch64 and
   `X25519_NEON_SUBROUTINE_CORRECT` on armv7 state HOL Light's

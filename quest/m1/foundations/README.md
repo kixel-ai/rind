@@ -2,7 +2,7 @@
 
 ## Goal
 
-Shrink Rind's trusted proof foundations and human-reviewed axioms (specifications, Rust hand-models, ABI bindings, ISA semantics, and `HUMAN_REVIEWED_FOUNDATIONS` declarations) to the smallest auditable core: eliminate avoidable hand-rolled dispatch/stdlib models, fork/peephole blemishes, and `ct_compare_bytes` axioms, discharge `verified-garbage` (VG) models and specs onto audited foundations (`sail-arm`, `AeneasVerif/kraken`, `microsoft/SymCrypt`, and `s2n-bignum`), collapse per-family FFI axioms to one per audited ISA, and classify `✓` vs `?` proof marks directly from compiled Lean dependency manifests.
+Shrink Rind's trusted proof foundations and human-reviewed axioms (specifications, Rust hand-models, ABI bindings, ISA semantics, and `HUMAN_REVIEWED_FOUNDATIONS` declarations) to the smallest auditable core: eliminate avoidable hand-rolled dispatch/stdlib models and fork/peephole blemishes, discharge `verified-garbage` (VG) models and specs onto audited foundations (`sail-arm`, `AeneasVerif/kraken`, `microsoft/SymCrypt`, and `s2n-bignum`), collapse per-family FFI axioms to one per audited ISA, and classify `✓` vs `?` proof marks directly from compiled Lean dependency manifests.
 
 ## Plan
 

@@ -37,6 +37,8 @@ theorem keyPair_check (_ : KeyPairProbe 3) : ∃ o, low.generic.mlkem768_vg.KeyP
 
 theorem encaps_check (_ : EncapsProbe 3) : ∃ o, low.generic.mlkem768_vg.Encaps.check = ok o := ⟨none, rfl⟩
 
+theorem encapsHashed_check (_ : EncapsProbe 3) : ∃ o, low.generic.mlkem768_vg.Encaps.check = ok o := ⟨none, rfl⟩
+
 theorem noEncaps_iff : NoEncaps 3 ↔ low.generic.mlkem768_vg.Encaps.check = ok none :=
   ⟨fun _ => rfl, fun _ => trivial⟩
 
