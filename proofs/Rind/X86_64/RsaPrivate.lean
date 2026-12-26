@@ -471,8 +471,8 @@ def CrtTable (N P Q w : Nat) (table : List U64) : Prop :=
 /-- pyca/verified-garbage's CRT values for `key`, which `IfmaCrt::new` sets:
 none, `w = 0` (which for 32-word primes and a 64-word modulus means the
 CPU lacks IFMA), or, on a CPU whose AVX-512 check passes, the primes' width `w`,
-16, 24, or 32 words and half the modulus's; the modulus's and the primes'
-words; and
+16, 24, or 32 words and half the modulus's; the modulus's words; its and the
+primes' big-endian bytes; and
 the Montgomery table for the modulus and the primes. -/
 def IfmaCrtInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
   (key.ifma.w = 0#usize ∧
@@ -483,8 +483,10 @@ def IfmaCrtInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
       key.public.nInt.used.val = 2 * key.ifma.w.val ∧
       wordsNat (key.ifma.pre.val.take (2 * key.ifma.w.val)) =
         wordsNat (lowWords key.public.nInt key.public.nInt.used) ∧
-      wordsNat (key.ifma.p.val.take key.ifma.w.val) = wordsNat (lowWords key.p key.p.used) ∧
-      wordsNat (key.ifma.q.val.take key.ifma.w.val) = wordsNat (lowWords key.q key.p.used) ∧
+      beNat (key.ifma.n.val.take (octetLen (wordsNat (lowWords key.public.nInt key.public.nInt.used)))) =
+        wordsNat (lowWords key.public.nInt key.public.nInt.used) ∧
+      beNat (key.ifma.p.val.take (8 * key.ifma.w.val)) = wordsNat (lowWords key.p key.p.used) ∧
+      beNat (key.ifma.q.val.take (8 * key.ifma.w.val)) = wordsNat (lowWords key.q key.p.used) ∧
       CrtTable (wordsNat (lowWords key.public.nInt key.public.nInt.used))
         (wordsNat (lowWords key.p key.p.used)) (wordsNat (lowWords key.q key.p.used))
         key.ifma.w.val (key.ifma.pre.val.take (6 * key.ifma.w.val)))
@@ -781,7 +783,7 @@ theorem crt_ifma_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
       | .Err _ => False ⦄ := by
   have hpub := hinv.1
   obtain ⟨-, hqk, hk64, hk2, hpo, hqo, hp1, hq1, hn, hp0, hq0, hpm, hqm, hdp, hdq, hqi, hqim, ⟨-, hdpw⟩, ⟨-, hdqw⟩, hifma⟩ := hinv
-  rcases hifma with hw0 | ⟨hwp, ⟨t, ht⟩, hw3, hnw, hpre, hpw, hqw, hvg⟩
+  rcases hifma with hw0 | ⟨hwp, ⟨t, ht⟩, hw3, hnw, hpre, hnb, hpw, hqw, hvg⟩
   · exact absurd hw0.1 hw
   have hpub' := hpub
   obtain ⟨hnk2, hnk, hodd, -, -, -, -, hs1, hs2, htop, -⟩ := hpub'
@@ -856,14 +858,22 @@ theorem crt_ifma_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
     rw [hpre]; unfold VG.Spec.Rsa.lenValid; omega
   have hout : s9.length = ((wordsNat (key.ifma.pre.val.take (2 * key.ifma.w.val))).size + 7) / 8 := by
     rw [hpre, hs9l, hkv]; rfl
-  step with ifma_crt_spec key.ifma s9 s10 s11 s12 s13 t ht hw' hk' hout (by rw [hs10l, hs9l])
+  -- The stored bytes, as VG's binding takes them.
+  have bytes : ∀ (l : List U8) (k N : Nat), k ≤ l.length → beNat (l.take k) = N →
+      (l.take k).map (·.bv) = VG.Spec.Rsa.i2osp N k := fun l k N hl h => by
+    rw [← h, ← vg_i2osp_beNat, List.length_take, Nat.min_eq_left hl]
+  rw [← hkv] at hnb
+  replace hnb := bytes _ _ _ (hk512.trans_eq key.ifma.n.property.symm) hnb
+  replace hpw := bytes _ _ _ (by rw [show key.ifma.p.val.length = 256 from key.ifma.p.property]; omega) hpw
+  replace hqw := bytes _ _ _ (by rw [show key.ifma.q.val.length = 256 from key.ifma.q.property]; omega) hqw
+  step with ifma_crt_spec key.ifma s9 s10 s11 s12 s13 t ht hw' hk' hout (by rw [hs9l]; exact hk512) (by rw [hs10l, hs9l])
     (by rw [hs9l, hwv]; omega) (by rw [hs11l, hpl, hwv]) (by rw [hs12l, hpl, hwv]) (by rw [hs13l, hpl, hwv])
-    (by rw [hpre, hpw, hqw, hs9l, hkv]; exact hvg.toVg (by omega) (by omega)) as ⟨b, s14, hW⟩
+    (by rw [hs9l, hnb, hpw, hqw, hkv]; exact hvg.toVg (by omega) (by omega)) as ⟨b, s14, hW⟩
   have hPw : wordsNat (lowWords key.p key.p.used) < 256 ^ (8 * key.ifma.w.val) := by
     rw [h256, hwv]; have := wordsNat_lt' (lowWords key.p key.p.used); rwa [lowWords_length _ (by omega)] at this
   have hQw : wordsNat (lowWords key.q key.p.used) < 256 ^ (8 * key.ifma.w.val) := by
     rw [h256, hwv]; have := wordsNat_lt' (lowWords key.q key.p.used); rwa [lowWords_length _ (by omega)] at this
-  rw [hpre, hpw, hqw, hs9l,
+  rw [hs9l, hnb, hpw, hqw,
     vg_private_crt N k.val _ _ _ _ _ _ _ (by rw [hkv]; exact vg_modulus_valid N hodd hs1 hs2) hNk hPw hQw hn hqi
       hc s10.val s11.val s12.val s13.val hx hdpv hdqv hqiv] at hW
   obtain ⟨rfl, hs14⟩ := hW

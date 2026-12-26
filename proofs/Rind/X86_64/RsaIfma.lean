@@ -58,6 +58,22 @@ theorem vg_os2ip_i2osp (x k : Nat) (h : x < 256 ^ k) : VG.Spec.Rsa.os2ip (VG.Spe
     simp only [BitVec.toNat_ofNat]
     omega
 
+/-- I2OSP of bytes' value, at their length, gives them back. -/
+theorem vg_i2osp_beNat (l : List U8) : VG.Spec.Rsa.i2osp (beNat l) l.length = l.map (·.bv) := by
+  induction l using List.reverseRecOn with
+  | nil => simp [VG.Spec.Rsa.i2osp]
+  | append_singleton l a ih =>
+    have h : beNat (l ++ [a]) = 256 * beNat l + a.val := by
+      rw [← vg_os2ip_map_bv, List.map_append, List.map_singleton, vg_os2ip_append_one, vg_os2ip_map_bv]
+      rfl
+    have ha : a.val < 256 := by simpa using a.hBounds
+    rw [List.length_append, List.length_singleton, vg_i2osp_succ, h,
+      show (256 * beNat l + a.val) / 256 = beNat l by omega, ih, List.map_append, List.map_singleton]
+    congr 2
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_ofNat, UScalar.bv_toNat]
+    omega
+
 theorem vg_powMod (a e m : Nat) : VG.Spec.Rsa.powMod a e m = a ^ e % m := by
   induction e using Nat.strong_induction_on with
   | _ e ih =>

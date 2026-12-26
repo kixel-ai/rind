@@ -75,7 +75,7 @@ vg_aes_ctr_items() {
 }
 check_quote X86_64/VgAesCtr vg_aes_ctr_items
 vg_rsa_items() {
-    items rind/src/low/x86_64/rsa_ifma.rs 'unsafe extern "sysv64" fn public_vg(' 'unsafe extern "sysv64" fn crt_vg(' 'unsafe extern "sysv64" fn crt_vg512(' 'const MAX_WORDS:' 'const MAX_PRIME_WORDS:' '    pub(crate) fn public(' '    fn takes_512(' '    pub(crate) fn crt(' '    fn words(' 'fn be_bytes('
+    items rind/src/low/x86_64/rsa_ifma.rs 'unsafe extern "sysv64" fn public_vg(' 'unsafe extern "sysv64" fn crt_vg(' 'unsafe extern "sysv64" fn crt_vg512(' 'const MAX_WORDS:' 'const MAX_PRIME_WORDS:' 'const STACK_BYTES:' '    pub(crate) fn public(' '    fn takes_512(' '    pub(crate) fn crt(' '    fn words('
     items rind/src/low/x86_64/rsa_vg.rs 'const MAX_WORDS:' '    pub(crate) fn precompute('
 }
 check_quote X86_64/VgRsa vg_rsa_items

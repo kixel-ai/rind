@@ -62,7 +62,7 @@ def shape (e : String) (size : Nat) : Shape :=
   { size
     blocks := blocks [{ base := [392], size := .const 1088, align := 64
                         tags := [{ off := 0, k := 0, is := true }, { off := 448, k := 5, is := true },
-                          { off := 384, k := 0, is := false }] }] 12528 e }
+                          { off := 384, k := 0, is := false }] }] 13040 e }
 
 /-- An entry's function and its certificate in `RindIsa/Drop.lean`. -/
 def certified (e : Entry) : Option (Fun × Glue) := do
