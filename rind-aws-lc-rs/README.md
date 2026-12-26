@@ -62,12 +62,12 @@ These items are left out, so code using them fails to build:
 
 - `kem::DecapsulationKey::new` refuses bytes that are not a well-formed key (FIPS 203's input check), where aws-lc-rs checks only their length, and a key it loads gives its `encapsulation_key()`, where aws-lc-rs's fails.
 - Where aws-lc-rs takes a [`rand::SecureRandom`] to generate a key or sign, rind draws from the system random source itself, as [`rand::SystemRandom`], the only `SecureRandom`, does.
-- A [`error::KeyRejected`] from rind's own checks gives rind's reason in its `Display`, and `"InvalidEncoding"` from `description_()`.
+- A [`error::KeyRejected`] from rind's own checks gives rind's reason in its `Display`. Its `description_()` is aws-lc-rs's name for the same key, but that a key of another algorithm, curve, or size whose key material is also malformed may be named for the first, such as `"WrongAlgorithm"`, where aws-lc-rs answers `"InvalidEncoding"` or `"UnexpectedError"`.
 - `VerificationAlgorithm::verify_digest_sig` and `verify_digest` fail for RSA, as they do for Ed25519: rind verifies RSA only over a message it hashes itself.
 - An Ed25519 public key of small order verifies no signature, and a PKCS#8 v2 Ed25519 key whose public key does not match is refused.
 - ECDSA and ECDH key pairs whose curve is given by explicit parameters rather
   than its name are refused, which AWS-LC loads when they match a curve it knows.
-- An Ed25519, RSA, or ML-DSA `SubjectPublicKeyInfo` with bytes after it is refused, which aws-lc-rs ignores.
+- A private key, or an Ed25519, RSA, or ML-DSA `SubjectPublicKeyInfo`, with bytes after it is refused, as is an RSA `SubjectPublicKeyInfo` with malformed algorithm parameters. aws-lc-rs loads them.
 - `rsa::PublicKey::from_der` and `rsa::PublicEncryptingKey::from_der` refuse an `id-RSASSA-PSS` `SubjectPublicKeyInfo` (RFC 4055), which aws-lc-rs loads there. The first would drop the key's restriction to PSS, so it could then verify PKCS#1 v1.5 signatures, and the second could encrypt nothing. `signature::UnparsedPublicKey` and `signature::ParsedPublicKey` take one, and hold signatures to its parameters, as aws-lc-rs 1.20 does.
 - `pbkdf2::verify` fails if the value to check is longer than PBKDF2 allows, where aws-lc-rs panics.
 - An RSA public key, from `rsa::PublicKey::from_der` or elsewhere, must have a modulus of 1024 to 8192 bits, the range rind verifies with.

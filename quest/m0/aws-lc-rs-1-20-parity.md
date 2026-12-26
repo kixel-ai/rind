@@ -52,7 +52,7 @@ Line numbers below are from `main` at `7151e3904` and from the published 1.20.0 
 
 ## Related
 
-- [Fix adapter heap-zeroing leak, scatter copy, KeyRejected descriptions, and ring Arc](/quest/m0/adapter-zeroing-scatter-and-parity.md) - [#2875](https://github.com/kixel-ai/rind/pull/2875) adds `takes_message` and changes the same `aead.rs`, `rsa.rs`, `signature.rs` and `pqdsa.rs`
+- [Seal scattered AES-GCM messages in rind-aws-lc-rs without a heap copy](/quest/m5/speed/adapter-zeroing-scatter-and-parity.md) - [#2875](https://github.com/kixel-ai/rind/pull/2875) checks the combined length with `takes_message` before copying the plaintext
 - [Harden rind::rsa key floors, OID separation, component accessors, and OAEP plaintext zeroing](/quest/m4/api-cleanup/rsa-hardening-and-components.md) - makes `untrusted` optional behind `ring-io`, and gives this adapter its own RSA key loader
 - [Type ml_dsa and slh_dsa context strings with Context<'a>](/quest/m4/api-cleanup/ml-dsa-typed-context.md) - changes the rind calls behind `sign_with_context` and `PqdsaVerifier`, whose own signatures stay upstream's
 - [Trim published adapter dependencies across rind adapters](/quest/m4/trim-published-adapter-deps.md) - [#2883](https://github.com/kixel-ai/rind/pull/2883) edits the same manifest and `rsa.rs`

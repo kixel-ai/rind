@@ -66,61 +66,61 @@ impl From<Unspecified> for () {
 
 /// A key was refused; its `Display` says why, in words that may change between releases.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct KeyRejected(Reason);
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Reason {
-    /// rind's own reason.
-    Rind(rind::KeyRejected),
-    /// A rule aws-lc-rs has and rind does not, named as aws-lc-rs names it.
-    Named(&'static str),
+pub struct KeyRejected {
+    /// The reason aws-lc-rs gives, by its name.
+    name: &'static str,
+    /// rind's own reason, unless only aws-lc-rs has the rule.
+    rind: Option<rind::KeyRejected>,
 }
 
 impl KeyRejected {
     /// The reason's name, as aws-lc-rs gives it.
     ///
-    /// A key rind itself refused is named `"InvalidEncoding"`, as aws-lc-rs
-    /// names most refusals; its `Display` gives rind's reason.
+    /// For a key rind itself refused, `Display` gives rind's reason.
     pub fn description_(&self) -> &'static str {
-        match self.0 {
-            Reason::Rind(_) => "InvalidEncoding",
-            Reason::Named(name) => name,
-        }
+        self.name
+    }
+
+    const fn named(name: &'static str) -> Self {
+        Self { name, rind: None }
     }
 
     pub(crate) fn invalid_encoding() -> Self {
-        Self(Reason::Named("InvalidEncoding"))
+        Self::named("InvalidEncoding")
     }
 
     pub(crate) fn inconsistent_components() -> Self {
-        Self(Reason::Named("InconsistentComponents"))
+        Self::named("InconsistentComponents")
     }
 
     pub(crate) fn too_small() -> Self {
-        Self(Reason::Named("TooSmall"))
+        Self::named("TooSmall")
     }
 
     pub(crate) fn too_large() -> Self {
-        Self(Reason::Named("TooLarge"))
+        Self::named("TooLarge")
     }
 
     pub(crate) fn wrong_algorithm() -> Self {
-        Self(Reason::Named("WrongAlgorithm"))
+        Self::named("WrongAlgorithm")
     }
 
     pub(crate) fn unspecified() -> Self {
-        Self(Reason::Named("Unspecified"))
+        Self::named("Unspecified")
     }
 
     pub(crate) fn unexpected_error() -> Self {
-        Self(Reason::Named("UnexpectedError"))
+        Self::named("UnexpectedError")
     }
 
-    /// Keeps rind's reason for a refused key.
-    pub(crate) fn rind(error: rind::Error) -> Self {
+    /// Keeps rind's reason for a key aws-lc-rs refuses for this one.
+    pub(crate) fn because(self, error: rind::Error) -> Self {
         match error {
-            rind::Error::KeyRejected(reason) => Self(Reason::Rind(reason)),
-            rind::Error::WrongLength => Self::invalid_encoding(),
+            rind::Error::KeyRejected(reason) => Self {
+                rind: Some(reason),
+                ..self
+            },
+            rind::Error::WrongLength => self,
             _ => Self::unexpected_error(),
         }
     }
@@ -128,9 +128,9 @@ impl KeyRejected {
 
 impl fmt::Display for KeyRejected {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0 {
-            Reason::Rind(reason) => reason.fmt(f),
-            Reason::Named(name) => f.write_str(name),
+        match self.rind {
+            Some(reason) => reason.fmt(f),
+            None => f.write_str(self.name),
         }
     }
 }

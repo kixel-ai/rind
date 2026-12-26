@@ -3,7 +3,6 @@
 //! ring's OpenSSH ChaCha20-Poly1305 (`chacha20_poly1305_openssh`) is not
 //! offered: rind refuses it, having no SSH consumer.
 
-use alloc::sync::Arc;
 use core::fmt;
 use core::ops::RangeFrom;
 
@@ -182,10 +181,7 @@ impl UnboundKey {
     ) -> Result<Self, error::Unspecified> {
         let key =
             rind::aead::Key::new(algorithm.rind, key_bytes).map_err(|_| error::Unspecified)?;
-        Ok(Self(LessSafeKey {
-            key: Arc::new(key),
-            algorithm,
-        }))
+        Ok(Self(LessSafeKey { key, algorithm }))
     }
 
     /// The algorithm this key was made for.
@@ -212,10 +208,10 @@ impl From<hkdf::Okm<'_, &'static Algorithm>> for UnboundKey {
 
 /// A key that seals or opens with any nonce the caller gives it.
 ///
-/// A clone shares the expanded key, which is wiped when the last clone drops.
+/// A clone copies the expanded key. Each copy is wiped when it drops.
 #[derive(Clone)]
 pub struct LessSafeKey {
-    key: Arc<rind::aead::Key>,
+    key: rind::aead::Key,
     algorithm: &'static Algorithm,
 }
 

@@ -11,6 +11,7 @@ use rind::ml_dsa::{self, MlDsa44, MlDsa65, MlDsa87};
 use crate::digest::Digest;
 use crate::encoding::{AsDer, Pkcs8V1Der, PublicKeyX509Der};
 use crate::error::{KeyRejected, Unspecified, unspecified};
+use crate::refused::{self, Wanted};
 use crate::signature::{KeyPair, ParsedKey, private, verification_algorithm};
 use crate::wipe::Wiped;
 use crate::{Hex, pkcs8};
@@ -26,6 +27,13 @@ pub(crate) enum AlgorithmID {
     ML_DSA_65,
     ML_DSA_87,
 }
+
+/// Every parameter set.
+const ALL_IDS: [AlgorithmID; 3] = [
+    AlgorithmID::ML_DSA_44,
+    AlgorithmID::ML_DSA_65,
+    AlgorithmID::ML_DSA_87,
+];
 
 impl AlgorithmID {
     const fn public_key_len(&self) -> usize {
@@ -96,7 +104,7 @@ impl private::Verify for PqdsaVerificationAlgorithm {
             true => self.id.parse_raw(public_key),
             false => self.id.parse_spki(public_key),
         }
-        .map_err(KeyRejected::rind)
+        .map_err(|error| KeyRejected::unspecified().because(error))
     }
 
     fn verify_parsed(
@@ -214,7 +222,9 @@ impl PqdsaKeyPair {
         algorithm: &'static PqdsaSigningAlgorithm,
         pkcs8: &[u8],
     ) -> Result<Self, KeyRejected> {
-        let key = new_key!(algorithm.0.id, from_pkcs8(pkcs8)).map_err(KeyRejected::rind)?;
+        let id = algorithm.0.id;
+        let key = new_key!(id, from_pkcs8(pkcs8))
+            .map_err(|error| refused::pkcs8(Wanted::MlDsa(id.oid_last()), pkcs8).because(error))?;
         Ok(Self::new(algorithm, key))
     }
 
@@ -226,7 +236,18 @@ impl PqdsaKeyPair {
     ) -> Result<Self, KeyRejected> {
         let id = algorithm.0.id;
         if raw_private_key.len() != id.private_key_len() {
-            return Err(KeyRejected::invalid_encoding());
+            // A sound key of another parameter set is not a malformed one.
+            let sound = ALL_IDS
+                .iter()
+                .filter(|other| other.private_key_len() == raw_private_key.len())
+                .any(|other| {
+                    let pkcs8 = expanded_pkcs8(other, raw_private_key);
+                    new_key!(other, from_pkcs8(&pkcs8)).is_ok()
+                });
+            return Err(match sound {
+                true => KeyRejected::unspecified(),
+                false => KeyRejected::invalid_encoding(),
+            });
         }
         // rind loads an expanded key only as PKCS#8 (RFC 9881's
         // `expandedKey`), so wrap it in one.
@@ -245,7 +266,8 @@ impl PqdsaKeyPair {
             core::cmp::Ordering::Greater => return Err(KeyRejected::too_large()),
             core::cmp::Ordering::Equal => {}
         }
-        let key = new_key!(algorithm.0.id, from_seed(seed)).map_err(KeyRejected::rind)?;
+        let key = new_key!(algorithm.0.id, from_seed(seed))
+            .map_err(|error| KeyRejected::unspecified().because(error))?;
         Ok(Self::new(algorithm, key))
     }
 
@@ -311,7 +333,7 @@ impl fmt::Debug for PqdsaKeyPair {
     clippy::arithmetic_side_effects,
     reason = "ML-DSA's expanded keys are under 5 KiB, so the DER lengths stay far below usize::MAX"
 )]
-fn expanded_pkcs8(id: &AlgorithmID, key: &[u8]) -> Vec<u8> {
+fn expanded_pkcs8(id: &AlgorithmID, key: &[u8]) -> Wiped<Vec<u8>> {
     /// A DER header with a two-byte length, which every ML-DSA key needs.
     fn header(out: &mut Vec<u8>, tag: u8, len: usize) {
         let len = u16::try_from(len).expect("ML-DSA keys are under 64 KiB");
@@ -338,8 +360,8 @@ fn expanded_pkcs8(id: &AlgorithmID, key: &[u8]) -> Vec<u8> {
         0x03,
         id.oid_last(),
     ];
-    // A copy of the key inside one call, which the repository leaves unwiped.
-    let mut der = Vec::with_capacity(prefix.len() + key.len() + 12);
+    // Reserved whole, since growing would free an unwiped copy.
+    let mut der = Wiped::new(Vec::with_capacity(prefix.len() + key.len() + 12));
     header(&mut der, 0x30, prefix.len() + key.len() + 8);
     der.extend_from_slice(&prefix);
     header(&mut der, 0x04, key.len() + 4);

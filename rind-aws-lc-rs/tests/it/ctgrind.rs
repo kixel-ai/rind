@@ -11,7 +11,9 @@ use std::num::NonZeroU32;
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};
 use rind_aws_lc_rs::aead::{self, quic};
+use rind_aws_lc_rs::encoding::{AsBigEndian, EcPrivateKeyBin};
 use rind_aws_lc_rs::kem;
+use rind_aws_lc_rs::signature::{self, KeyPair};
 use rind_aws_lc_rs::{cipher, hkdf, hmac, iv, key_wrap, pbkdf2, tls_prf};
 
 /// Marks `value` secret: memcheck flags any branch or index that depends on it.
@@ -152,6 +154,71 @@ fn open_within() {
         .unwrap();
     public(plaintext);
     assert_eq!(plaintext, b"prefix--message");
+}
+
+/// Scattered sealing, which joins the message and `extra_in` and copies both back.
+#[test]
+fn seal_scatter() {
+    for algorithm in [
+        &aead::AES_128_GCM,
+        &aead::AES_192_GCM,
+        &aead::AES_256_GCM,
+        &aead::CHACHA20_POLY1305,
+    ] {
+        let key_bytes = &[0x24u8; 32][..algorithm.key_len()];
+        let (message, extra) = ([0x42u8; 150], [0x17u8; 40]);
+        let seal = |extra: &[u8]| {
+            let mut sealed = message.to_vec();
+            let mut tail = vec![0; extra.len() + algorithm.tag_len()];
+            aead::LessSafeKey::new(aead::UnboundKey::new(algorithm, key_bytes).unwrap())
+                .seal_in_place_scatter(
+                    aead::Nonce::assume_unique_for_key([1; 12]),
+                    aead::Aad::from(b"header"),
+                    &mut sealed,
+                    extra,
+                    &mut tail,
+                )
+                .unwrap();
+            sealed.extend(tail);
+            public(&sealed[..]);
+            sealed
+        };
+        for extra in [&extra[..1], &extra] {
+            let expected = seal(extra);
+            secret(key_bytes);
+            secret(&message);
+            secret(extra);
+            let sealed = seal(extra);
+            public(key_bytes);
+            public(&message);
+            public(extra);
+            assert_eq!(sealed, expected, "{algorithm:?}");
+        }
+    }
+}
+
+/// A private scalar whose public key is another's: naming the refusal looks at
+/// the scalar again.
+#[test]
+fn mismatched_ecdsa_pair() {
+    for algorithm in [
+        &signature::ECDSA_P256_SHA256_ASN1_SIGNING,
+        &signature::ECDSA_P384_SHA384_ASN1_SIGNING,
+        &signature::ECDSA_P521_SHA512_ASN1_SIGNING,
+    ] {
+        let generate = || signature::EcdsaKeyPair::generate(algorithm).unwrap();
+        let (key, other) = (generate(), generate());
+        let scalar: EcPrivateKeyBin<'_> = key.private_key().as_be_bytes().unwrap();
+        let scalar = scalar.as_ref();
+        secret(scalar);
+        let refused = signature::EcdsaKeyPair::from_private_key_and_public_key(
+            algorithm,
+            scalar,
+            other.public_key().as_ref(),
+        )
+        .unwrap_err();
+        assert_eq!(refused.description_(), "InconsistentComponents");
+    }
 }
 
 /// A stored PBKDF2 value shorter than the hash, which rind-aws-lc-rs
