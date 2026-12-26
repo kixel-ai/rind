@@ -15,7 +15,7 @@ Rind P521Group Rsa RsaCrt S2nGcm S2nGcmAe S2nMlDsa S2nMlKem Sha2 Sha2Rounds Sha3
 Rind.Aarch64 AeadDispatch AeadVec AesGcmAead AesGcmApi AesGcmBytes AesGcmLong AesKey AesQuicDispatch Argon2 AwsLc
 Rind.Aarch64 Blockwise ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core ChaChaSealer CipherBytes CipherConstants
 Rind.Aarch64 DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Funs
-Rind.Aarch64 FunsExternal GcmSealer GhashPmull Hkdf Hmac HmacApi HmacDispatch Hpke HpkeConstructors HpkeHacl HpkeSetup
+Rind.Aarch64 FunsExternal GcmSealer GhashPmull Hkdf Hmac HmacApi HmacDispatch Hpke HpkeConstructors HpkeHacl
 Rind.Aarch64 KeccakDispatch KeyLoad Md5 MlDsaApi MlDsaKeyPair MlDsaKeygen MlDsaRoutines MlDsaSignApi MlDsaSignFips
 Rind.Aarch64 MlDsaTables MlDsaVerify MlDsaVerifyFips MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem
 Rind.Aarch64 MlKemKeygen MlKemLayout MlKemPke MlKemPoly MlKemTables P256 P256Agree P256Agreement P256Decompress
@@ -86,7 +86,7 @@ Rind.X86_64 AesQuicDispatch Argon2 AwsLc Blockwise ChaCha20 ChaCha20Cipher ChaCh
 Rind.X86_64 ChaCha20Poly1305Core ChaCha20Poly1305Separate ChaChaSealer CipherBytes CipherConstants DerLink
 Rind.X86_64 DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Ed25519Ifma Funs
 Rind.X86_64 FunsExternal GcmSealer GhashClmul Hkdf Hmac HmacApi
-Rind.X86_64 HmacDispatch Hpke HpkeConstructors HpkeHacl HpkeSetup KeccakDispatch KeyLoad LinuxBuild Md5 MlDsaApi MlDsaKeyPair
+Rind.X86_64 HmacDispatch Hpke HpkeConstructors HpkeHacl KeccakDispatch KeyLoad LinuxBuild Md5 MlDsaApi MlDsaKeyPair
 Rind.X86_64 MlDsaKeygen MlDsaNatural MlDsaRoutines MlDsaSignApi MlDsaSignFips MlDsaTables MlDsaVerify MlDsaVerifyFips
 Rind.X86_64 MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem MlKemKeygen MlKemLayout MlKemPke MlKemPoly
 Rind.X86_64 MlKemRoutines MlKemTables P256 P256Agree P256Agreement P256Decompress P256Ecdsa P256Field
