@@ -618,7 +618,7 @@ install ring's if nothing is installed first.
 |---|---|---|
 | quinn 0.11, quinn-proto 0.11, h3-quinn | `rustls` is an alias for `rustls-ring`; the Retry tag, reset key, and token key call ring or aws-lc-rs | **Patch**: the default `rustls-ring`, or noq on rind-rustls |
 | noq 1.4 | default `ring` | **rind-rustls**: `rustls` without `ring`, plus the caller's `HmacKey` and `HandshakeTokenKey` on rind's HMAC, HKDF, and AES-256-GCM |
-| iroh 1.4 | default `tls-ring` picks the provider | **rind-rustls**: `default-features = false`, `Endpoint::builder().crypto_provider(Arc::new(rind_rustls::default_provider()))`. iroh-relay's `server` enables ring |
+| iroh 1.4 | default `tls-ring` picks the provider | **rind-rustls**: `default-features = false`, `Endpoint::builder(iroh::endpoint::presets::Empty).crypto_provider(Arc::new(rind_rustls::default_provider()))`. With rind-rustls 0.23.5, put AES-256-GCM first before passing the provider. iroh uses the first TLS 1.3 suite with a 32-byte Retry key. Keep AES-128-GCM for QUIC Initial packets. iroh-relay's `server` enables ring |
 | wtransport 0.7 | needs `ring` or `aws-lc-rs`, and quinn's defaults | **Patch**: the default `ring` |
 | s2n-quic 1 | s2n-quic-crypto always links aws-lc-rs | **Patch**: `default-features = false` with `provider-tls-rustls` and `provider-address-token-default`, which built on 2026-12-01 with no aws-lc-sys. With rustls's `tls12` enabled, see the [release limit](#rind-aws-lc-rs). The default s2n-tls is C. |
 | quiche 0.30 | BoringSSL | Unsupported: C |
