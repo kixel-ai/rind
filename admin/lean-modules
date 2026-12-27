@@ -130,6 +130,8 @@ CACHE_INVARIANTS = {
     for name in ("MlDsaVerify", "P256Ecdsa", "P384Ecdsa", "P384Signature", "P521Ecdsa", "P521Signature")
 }
 TARGET = re.compile(r"^Rind\.(?:Aarch64|Armv7|Portable|Mcu)\.")
+# The markers whose lines `admin/prove` uncomments in each target's copies.
+MARKERS = {"Aarch64": "aarch64", "Armv7": "armv7|portable", "Portable": "portable", "Mcu": "portable|mcu"}
 
 
 def opened(source):
@@ -831,8 +833,14 @@ def affected(base, families):
         if source in seeds:
             seeds.add(copy)
         copy_path = ROOT / path
-        # A cold checkout has no copy to read.
-        deps = imports(copy_path.read_text(encoding="utf-8")) if copy_path.is_file() else copy_imports(source, copy, sources[source])
+        # A cold checkout has no copy to read. `admin/prove` uncomments the
+        # target's marked imports before generating a copy, so follow those
+        # imports here as well.
+        if copy_path.is_file():
+            deps = imports(copy_path.read_text(encoding="utf-8"))
+        else:
+            marked = MARKERS.get(copy.split(".")[1], "(?!)")
+            deps = copy_imports(source, copy, imports(re.sub(rf"^-- (?:{marked}): (?=.*\bimport )", "", texts(source), flags=re.M)))
         for dep in deps:
             reverse[dep].add(copy)
 
