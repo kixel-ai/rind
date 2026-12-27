@@ -168,6 +168,8 @@ E_CORES = "E-cores"
 # The top-level cgroup slice a reserved run's benchmarks run in, outside every
 # slice the reservation keeps off their cores. A dash would nest it under another.
 RESERVE_SLICE = "benchreport.slice"
+CGROUP_ROOT = pathlib.Path("/sys/fs/cgroup")
+SYSTEMD_RUNTIME_CONTROL = pathlib.Path("/run/systemd/system.control")
 
 # The transient timer that releases a reservation if its run dies without
 # doing so, and how long after the reservation starts: longer than the
@@ -601,13 +603,14 @@ def parse_cpu_list(text):
 def reserved_cpus(candidates, siblings):
     """The logical CPUs of the last RESERVED_CORES whole cores among
     `candidates`, as `siblings(cpu)` lists each one's core."""
+    available = set(candidates)
     reserved, cores = [], 0
     for cpu in reversed(candidates):
         if cpu in reserved:
             continue
         core = siblings(cpu)
-        if not set(core) <= set(candidates):
-            fail(f"CPU {cpu}'s core holds CPUs {core}, not all of them candidates")
+        if not set(core) <= available:
+            continue
         reserved.extend(core)
         cores += 1
         if cores == RESERVED_CORES:
@@ -626,17 +629,27 @@ def core_type_cpus(kind):
         return None
 
 
+def root_effective_cpus():
+    path = CGROUP_ROOT / "cpuset.cpus.effective"
+    try:
+        return set(parse_cpu_list(path.read_text()))
+    except (OSError, ValueError) as error:
+        fail(f"cannot read the root cpuset from {path}: {error}")
+
+
 def reserve_passes():
     """What a reserved run times, as (core type, logical CPUs) pairs: on a
     hybrid Intel CPU its last two performance cores, then its last two
     efficiency cores, since a thread runs on either and a gap can reverse
     between them; otherwise two whole cores of any, with no core type."""
+    effective = root_effective_cpus()
     performance, efficiency = core_type_cpus("cpu_core"), core_type_cpus("cpu_atom")
     if performance is None or efficiency is None:
-        return [(None, reserved_cpus(performance or list(range(cpu_count())), core_siblings))]
+        candidates = effective if performance is None else effective.intersection(performance)
+        return [(None, reserved_cpus(sorted(candidates), core_siblings))]
     return [
-        (P_CORES, reserved_cpus(performance, core_siblings)),
-        (E_CORES, reserved_cpus(efficiency, core_siblings)),
+        (P_CORES, reserved_cpus(sorted(effective.intersection(performance)), core_siblings)),
+        (E_CORES, reserved_cpus(sorted(effective.intersection(efficiency)), core_siblings)),
     ]
 
 
@@ -676,23 +689,35 @@ def reserve_lock():
     return lock
 
 
+def read_optional(path):
+    try:
+        return path.read_text()
+    except FileNotFoundError:
+        return None
+
+
+def member_slice(path):
+    partition = read_optional(path / "cpuset.cpus.partition")
+    # A slice can have no partition file before systemd enables its cpuset.
+    return path.is_dir() if partition is None else partition.strip() == "member"
+
+
 @contextlib.contextmanager
 def reservation(cpus):
-    """Keeps every other top-level cgroup slice, which holds every CI runner,
-    agent session, and Nix build, off the logical CPUs `cpus` while it is
-    held, for the commands run_reserved() runs on them. Other work keeps every
-    other core, so it slows little and mbx sizes its pool from them. The
+    """Keeps the other member slices off the logical CPUs `cpus` while
+    run_reserved() runs on them. Other work keeps the rest of the root
+    partition, and existing cpuset partitions keep their own CPUs. The
     reservation ends with the block, or after RESERVE_RELEASE_AFTER if this
     process dies without ending it. The caller holds reserve_lock(). Needs
     systemd and passwordless sudo."""
     if sys.platform != "linux":
         fail("reserving cores needs Linux's cgroups")
-    others = cpu_list(c for c in range(cpu_count()) if c not in cpus)
-    slices = sorted(n for n in os.listdir("/sys/fs/cgroup") if n.endswith(".slice") and n != RESERVE_SLICE)
-    # The whole range, since systemd 262 leaves the cpuset as it was for an
-    # empty AllowedCPUs=.
-    everything = f"0-{cpu_count() - 1}"
-    release = "; ".join(f"systemctl set-property --runtime {s} AllowedCPUs={everything}" for s in slices)
+    effective = root_effective_cpus()
+    if not set(cpus) <= effective:
+        fail("the root cpuset no longer contains every selected CPU")
+    others = effective.difference(cpus)
+    if not others:
+        fail("the reservation would leave the root cpuset without CPUs")
 
     def stop(signum, frame):
         # This process cannot signal the root-owned sudo it waits on, so the
@@ -703,20 +728,66 @@ def reservation(cpus):
     for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, stop)
     try:
-        # A timer an earlier run left would end this reservation early.
-        sudo("systemctl", "stop", "--quiet", f"{RESERVE_RELEASE_UNIT}.timer", check=False, stderr=subprocess.DEVNULL)
         # A benchmark a collector killed outright left runs in this slice, on
         # these cores; the lock means no live run's does.
         sudo("systemctl", "stop", "--quiet", RESERVE_SLICE, check=False, stderr=subprocess.DEVNULL)
+        release_timer = f"{RESERVE_RELEASE_UNIT}.timer"
+        if sudo("systemctl", "is-active", "--quiet", release_timer, check=False).returncode == 0:
+            # Restore an interrupted run before saving the slices' settings.
+            sudo("systemctl", "start", f"{RESERVE_RELEASE_UNIT}.service")
+            sudo("systemctl", "stop", "--quiet", release_timer)
+
+        restrictions, drop_ins, masks = [], [], []
+        quote = shlex.quote
+        for group in sorted(CGROUP_ROOT.glob("*.slice")):
+            if group.name == RESERVE_SLICE or not member_slice(group):
+                continue
+            cpuset = group / "cpuset.cpus"
+            previous = (read_optional(cpuset) or "").strip()
+            allowed = others.intersection(parse_cpu_list(previous)) if previous else others
+            if not allowed:
+                fail(f"the reservation would leave {group.name} without CPUs")
+            restrictions.append((group, cpu_list(sorted(allowed))))
+
+            drop_in = SYSTEMD_RUNTIME_CONTROL / f"{group.name}.d/50-AllowedCPUs.conf"
+            original = read_optional(drop_in)
+            drop_file, mask_file = quote(str(drop_in)), quote(str(cpuset))
+            partition_file = quote(str(group / "cpuset.cpus.partition"))
+            if original is None:
+                restore_drop_in = f"rm -f -- {drop_file}"
+            else:
+                restore_drop_in = f"printf '%s' {quote(original)} > {drop_file}"
+            drop_ins.append(f"if member {partition_file}; then {restore_drop_in} || status=1; fi")
+            # An empty systemd AllowedCPUs= can leave the kernel's old mask in
+            # place. A newline writes the empty (inherited) mask to cgroupfs.
+            masks.append(
+                f"if [ -f {mask_file} ] && member {partition_file}; then "
+                f"printf '%s\\n' {quote(previous)} > {mask_file} || status=1; fi"
+            )
+
+        if not restrictions:
+            fail("no member slices to keep off the reserved CPUs")
+        release = ("sh", "-c", "\n".join([
+            "status=0",
+            'member() { [ ! -e "$1" ] || [ "$(cat -- "$1")" = member ]; }',
+            *drop_ins,
+            "systemctl daemon-reload || status=1",
+            *masks,
+            'exit "$status"',
+        ]))
         timer = ["systemd-run", "--quiet", "--collect", f"--unit={RESERVE_RELEASE_UNIT}"]
-        sudo(*timer, f"--on-active={RESERVE_RELEASE_AFTER}", "sh", "-c", release)
-        for s in slices:
-            sudo("systemctl", "set-property", "--runtime", s, f"AllowedCPUs={others}")
-        print(f"bench-report: reserved CPUs {cpu_list(cpus)}", file=sys.stderr)
-        yield
+        sudo(*timer, f"--on-active={RESERVE_RELEASE_AFTER}", *release)
+        try:
+            for group, allowed in restrictions:
+                if not member_slice(group):
+                    fail(f"{group.name} left the root cpuset during reservation")
+                sudo("systemctl", "set-property", "--runtime", group.name, f"AllowedCPUs={allowed}")
+            print(f"bench-report: reserved CPUs {cpu_list(cpus)}", file=sys.stderr)
+            yield
+        finally:
+            sudo(*release)
+            sudo("systemctl", "stop", "--quiet", release_timer, check=False, stderr=subprocess.DEVNULL)
     finally:
-        sudo("sh", "-c", release, check=False)
-        sudo("systemctl", "stop", "--quiet", f"{RESERVE_RELEASE_UNIT}.timer", check=False, stderr=subprocess.DEVNULL)
         for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
             signal.signal(signum, signal.SIG_DFL)
 
@@ -1062,11 +1133,7 @@ def run(args):
     # A reserved run's host is never idle, and its benchmarks share no core
     # with other work, so only their own cores' load counts. A hybrid CPU's
     # run times each core type in a pass of its own.
-    reserved, passes = None, []
-    if args.reserve:
-        passes = [(None, fastest_cpus())] if sys.platform == "darwin" else reserve_passes()
-        reserved = sorted(c for _, cpus in passes for c in cpus)
-    if reserved is None:
+    if not args.reserve:
         try:
             idle_before_build = check_idle("before the build")
         except Busy as e:
@@ -1103,7 +1170,7 @@ def run(args):
         env["RIND_BENCH_NO_GRAVIOLA"] = "1"
     # The report times and ranks only its own libraries.
     def selected(i):
-        return operation_of(i) and not (reserved and EVERY_CPU.match(i)) and (not args.match or re.search(args.match, i))
+        return operation_of(i) and not (args.reserve and EVERY_CPU.match(i)) and (not args.match or re.search(args.match, i))
 
     directory = os.path.dirname(os.path.abspath(args.out))
     runs = {}
@@ -1117,14 +1184,12 @@ def run(args):
     if not runs:
         fail(f"{args.host}: no report row matches {args.match!r}")
 
-    if reserved is None:
+    if not args.reserve:
         try:
             idle_before_run = check_idle("before the benchmarks")
         except Busy as e:
             finish("busy", reason=str(e))
             fail(f"{args.host}: {e}")
-
-    lock = reserve_lock() if reserved else None
 
     def timed(cpus, out, launch):
         """Times the rows once with `launch(cmd)`, which returns the exit
@@ -1185,19 +1250,21 @@ def run(args):
     def times_file(i):
         return os.path.join(directory, f"bench-report.times{i}")
 
-    if reserved is None:
+    if not args.reserve:
         timings = [timed(None, times_file(0), lambda cmd: (subprocess.run(cmd, env=env, check=True).returncode, None))]
-    elif sys.platform == "darwin":
-        timings = [timed(passes[0][1], times_file(0), lambda cmd: background_others(cmd, env))]
     else:
-        # One reservation holds every pass's cores, so the other work stays off
-        # all of them from the first pass to the last.
-        timings = []
-        with reservation(reserved):
-            for i, (_, cpus) in enumerate(passes):
-                timings.append(timed(cpus, times_file(i), lambda cmd, cpus=cpus: (run_reserved(cmd, env, cpus), None)))
-    if lock:
-        lock.close()
+        with reserve_lock():
+            if sys.platform == "darwin":
+                timings = [timed(fastest_cpus(), times_file(0), lambda cmd: background_others(cmd, env))]
+            else:
+                passes = reserve_passes()
+                reserved = sorted(cpu for _, cpus in passes for cpu in cpus)
+                # Keep other work off every pass's cores until the last finishes.
+                with reservation(reserved):
+                    timings = [
+                        timed(cpus, times_file(i), lambda cmd, cpus=cpus: (run_reserved(cmd, env, cpus), None))
+                        for i, (_, cpus) in enumerate(passes)
+                    ]
     load, results = timings[0]["load"], timings[0]["results"]
     finished = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     finish(
@@ -1213,7 +1280,7 @@ def run(args):
         **({"e_cores": timings[1]} if len(timings) > 1 else {}),
         # A partial run measures no build cost, since it is no report refresh.
         **({"match": args.match} if args.match else {}),
-        **({} if args.match else {"build_cost": build_cost(env, args, result["refused"], shared=bool(reserved))}),
+        **({} if args.match else {"build_cost": build_cost(env, args, result["refused"], shared=args.reserve)}),
     )
 
 
