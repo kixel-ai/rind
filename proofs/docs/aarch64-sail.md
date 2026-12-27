@@ -1,7 +1,20 @@
 ### The AArch64 Sail pilot
 
-[ArmPilot](../verified-garbage/ArmPilot/) checks single instructions in the
-EL0 projection of the pinned Arm model. The [scope](../verified-garbage/ArmPilot/Scope.lean)
+[ArmPilot](../verified-garbage/ArmPilot/) is Rind's own unaudited AArch64 model.
+`admin/import-sail` edits the pinned Sail translation of Arm's specification
+before Sail runs and rewrites the Lean output afterwards. A theorem that relies
+on `ArmPilot` earns at most a ? until
+[the maintainer's three conditions](https://github.com/kixel-ai/rind/issues/2689#issuecomment-8044268934) hold.
+
+1. The maintainer signs Rind's own runtime library for Sail's Lean output.
+   Rind must never use lean-sail.
+2. Rind proves that `ArmPilot` is equivalent to Sail's output on that library for
+   every instruction form in the inventory.
+3. Rind accounts for the edits to Sail's inputs before generating that output.
+
+In the execution proofs below, “Sail” refers to `ArmPilot`. It checks single
+instructions in the EL0 projection of the model.
+The [scope](../verified-garbage/ArmPilot/Scope.lean)
 defines the same forms and operand restrictions the inventory checks.
 For each ordinary legal instance, the encoder emits a natural number equal to the
 unsigned value of one 32-bit word. Given related states and a successful
@@ -144,7 +157,7 @@ relocates table offsets when constructing the data trace.
 
 [VgListing.lean](../Rind/Aarch64/VgListing.lean) proves that an image holding
 the words and relocations `Emission.listing` gives a function holds the
-structured program VG's proofs are about, for every program Arm's Sail model
+structured program VG's proofs are about, for every program the `ArmPilot` model
 covers. The kernel checks that each program is covered
 ([VgReady.lean](../Rind/Aarch64/VgReady.lean)).
 [VgCallSail.lean](../Rind/Aarch64/VgCallSail.lean) composes this with VG's own
@@ -353,7 +366,7 @@ AES-192-GCM kernels and `R² mod n`. Its trusted statement is:
   or `admin/vg-bridges` writes from the Rust;
 - the release build's words, as data, in `Rind/Aarch64/Release/`;
 - [Machine.lean](../Rind/Aarch64/Machine.lean), what a linker makes of those words
-  and what running them on Arm's machine is;
+  and how `ArmPilot` executes them;
 - [Aapcs64.lean](../Rind/Aarch64/Aapcs64.lean), what holds at entry, what the code
   must keep and how Rust reads the result;
 - for `callWith`, [Aapcs64Result.lean](../Rind/Aarch64/Aapcs64Result.lean), which

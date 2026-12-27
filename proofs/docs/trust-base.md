@@ -202,7 +202,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   vg` checks the same way and `admin/prove lean` against the bytes rind's
   Linux build emits. On aarch64 only the contracts of VG's ML-KEM
   routines, and constant-time theorems over VG's programs and rind's, read these
-  models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
+  models. The other functional proofs run on [the ArmPilot model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak and
   SHA-256, and aarch64's P-521 select, AES instructions, eight-way AES-192-GCM
   kernels, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and Argon2
@@ -284,7 +284,11 @@ though the Rust does.
 
 ## Upstream foundations
 
-A ✓ may rest on these, each publicly maintained with named human reviewers.
+These upstream projects are publicly maintained with named human reviewers.
+A ✓ may rest on them within the scope below, with one exception.
+**Arm ASL via Sail** is a source for Rind's unaudited AArch64 model, `ArmPilot`.
+No ✓ may rely on it until [all three conditions](aarch64-sail.md#the-aarch64-sail-pilot) hold.
+
 `AUDITED_FOUNDATIONS` in [`admin/lean_foundations.py`](../../admin/lean_foundations.py)
 lists them, and `admin/ledger fix` renders the table with the revisions rind pins.
 

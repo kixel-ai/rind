@@ -70,4 +70,28 @@ theorem p384KeyPair : ∃ kp, EcdsaKeyPairOf384 kp 1 := by
     rw [show p384Pow p384G 1 = p384G from rfl]
     decide
 
+theorem p521KeyPair : ∃ kp, EcdsaKeyPairOf521 kp 1 := by
+  obtain ⟨c, -, hc⟩ := KeepsPublicKey521.new
+  obtain ⟨pc, -, hp⟩ := P521.Caches.new
+  let signing : P521SigningKey := ⟨⟨scalarOne 9#usize⟩, c⟩
+  let point : mid.p521.AffinePoint := ⟨Array.from (coords 9 id p521G) (by decide)⟩
+  let vk : P521VerifyingKey := ⟨⟨point, pc⟩⟩
+  let ep : high.ecdsa.EncodedPoint := ⟨Array.from (encode 66 p521G) (by decide), 133#usize⟩
+  have hs : P521.scNat (scalarOne 9#usize) = 1 := by decide
+  refine ⟨⟨.P521Sha512Fixed signing, ⟨.P521Sha512Fixed vk, ep⟩⟩,
+    ⟨⟨signing, rfl, hs, by decide, by decide, hc _ rfl⟩, ⟨vk, ?_, rfl⟩, rfl, ?_⟩⟩
+  · unfold P521.VKey
+    rw [show p521Pow p521G 1 = p521G from rfl]
+    refine ⟨?_, by decide, ?_, hp _ rfl⟩
+    · unfold p521OnCurve nist.OnCurve p521G
+      dsimp only
+      decide
+    · change p521Affine p521G (coords 9 id p521G)
+      unfold p521Affine
+      decide
+  · change p521PublicKey 1 (ep.bytes.val.take 133)
+    refine ⟨by decide, by decide, ?_⟩
+    rw [show p521Pow p521G 1 = p521G from rfl]
+    decide
+
 end rind.x86_64.witness.keys

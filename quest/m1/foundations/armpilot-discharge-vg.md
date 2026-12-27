@@ -2,13 +2,17 @@
 
 ## Goal
 
-Every AArch64 instruction form executed by Rind's VG and `RindIsa` assembly routines is proven in `ArmPilot` to refine Arm's official ASL specification (`sail-arm`), and each routine's top-level correctness and leakage theorems compose with the Sail refinement theorem so VG's AArch64 ISA model drops out of Rind's proof foundation completely.
+Prove that every AArch64 instruction form Rind's VG and `RindIsa` routines use
+refines Arm's ASL specification through Sail. Meet the
+[three conditions](/proofs/docs/aarch64-sail.md#the-aarch64-sail-pilot) before
+relying on that refinement. Compose it with each routine's correctness and
+leakage theorems so they no longer depend on VG's AArch64 ISA model.
 
 ## Plan
 
 **Done**
 
-Every form in the AArch64 inventory refines Arm's Sail model, and every
+Every form in the AArch64 inventory refines `ArmPilot`, and every
 registered routine lifts from its loaded words to the machine's own
 word-by-word runs through RET, or for an inline block to its end. Git history holds the slices.
 [`proofs/README.md`](/proofs/README.md) describes the lifts:
@@ -40,8 +44,7 @@ more.
 The AES, `aesgcm`, `argon2`, `compare`, `ghashneon`, `ghashpmull`, `mixadd`, `mldsa`,
 `pointselect`, `rsamont`, `sha1`, `sha256` and `vgrsa` rules read no RindIsa program,
 encoder or VG state either: a call names the Rust computation, its `CallDesc`, the
-release build's words and `ArmPilot`, our Lean model generated from Sail's Arm
-specification, running them (the design below).
+release build's words and `ArmPilot` running them (the design below).
 
 `CallDesc.possible` in `Aapcs64Possible.lean`, and `CallDesc.possible_with` in
 `Aapcs64ResultProof.lean`, prove that every call over release words has an entry
@@ -85,11 +88,21 @@ such a schedule and that the constructor supplies it.
 
 **Remains**
 
-No aarch64 ABI rule reads `Exec` any more. Update the compiled foundation classifier in
-`admin/lean_dependencies.py` (earning `✓` also requires spec grounding from
+No aarch64 ABI rule reads `Exec` any more. Before the compiled foundation
+classifier in `admin/lean_dependencies.py` can count Arm ASL via Sail, meet
+[all three conditions](/proofs/docs/aarch64-sail.md#the-aarch64-sail-pilot).
+
+1. Write Rind's own library for Sail's Lean output in place of lean-sail and
+   have the maintainer read and sign it.
+2. Prove `ArmPilot`, including `ArmPilot.EL0` and `Generated.{Decode,Execute}`,
+   equivalent to Sail's output on that library for every form in the inventory
+   ([trial](https://github.com/kixel-ai/rind/issues/2689#issuecomment-8042110151)).
+3. Account for the changes `prepare` in `admin/import-sail` makes to Sail's inputs.
+
+Earning `✓` also requires spec grounding from
 [vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and
 hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
-[signed foundations](/CONTRIBUTING.md#signed-foundations)). Keep the existing
+[signed foundations](/CONTRIBUTING.md#signed-foundations). Keep the existing
 marks until then. Sail leakage claims feed the separate constant-time
 badge/column.
 
@@ -98,12 +111,14 @@ badge/column.
 
 1. The statements of the calling rules not yet over release words reach them. A
    theorem drops them only when every rule it rests on has moved. Left to move:
-   `aesgcmshort`, `vpaes`, `chacha20poly1305` and the six `vg*` rules other than `vgrsa`.
+   `aesgcm`, `aesgcmshort`, `ghashneon`, `ghashpmull`, `vpaes` and `chacha20poly1305`, which
+   need register results or callees; and the `vg*` rules, whose words, callees and
+   tables `admin/aarch64-words` does not list yet.
 
 ### Design: a rule over release words
 
 A call's trusted statement names the Rust computation, its `CallDesc`, the
-release build's words as data, and Arm's Sail machine. RindIsa programs, the
+release build's words as data, and `ArmPilot`. RindIsa programs, the
 encoder, `RindRelated`, `SailRun` and VG's contracts stay in the proofs.
 
 - `ArmPilot/Step.lean` holds `step`. It is part of the ISA model, so it stays
@@ -139,10 +154,6 @@ Kernel-checked:
 - `CallDesc.possible` and `CallDesc.possible_usize` in `Aapcs64Possible.lean`
   prove every described call `Possible`. The `constant_time` theorem carries
   leakage to the words, which `#check_spec_boundary` requires of each call.
-
-A `✓` also requires `ArmPilot.EL0` and `Generated.{Decode,Execute}` proven equal
-to Sail's own Lean output (https://github.com/kixel-ai/rind/issues/2689), in
-addition to the spec grounding and signed-foundation requirements above.
 
 ## Related
 
