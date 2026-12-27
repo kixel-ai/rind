@@ -566,7 +566,7 @@ paths = [
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
 # admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
+inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.license]

@@ -165,7 +165,7 @@ run_meta rind.boundary.checkExemptions rind.boundary.exemptions `rind.aarch64.aa
 open rind.aarch64 in
 run_cmd do
   let deps ← Lean.Elab.Command.liftCoreM <| rind.checkSpecBoundary ``aapcs64_call.mldsa {}
-  for other in [``compare16Call, ``chacha20_init_call, ``gcm8x192.invocation] do
+  for other in [``compare16Call, ``chacha20_init_call, ``gcm192EncCall, ``gcm192DecCall] do
     if deps.contains other then throwError "ML-DSA depends on unrelated binding {other}"
 
 @[expose] public section
@@ -212,7 +212,7 @@ P-384's comb table select rests on s2n-bignum's contract for
 runs on Arm's Sail model, for the Lean proof of its naked NEON routine in
 `Rind.Aarch64.PointSelectAsm`.
 Both GHASHes' tables and `Ghash::add` rest on `aapcs64_call.ghashpmull` and
-`aapcs64_call.ghashneon`, which read runs on Arm's Sail model. AES-GCM's counter
+`aapcs64_call.ghashneon`, which name the release build's words. AES-GCM's counter
 blocks rest on no axiom, and its `tagged_from` and `tagged` on short messages
 with the crypto extension's key on `aapcs64_call.aesgcmshort`, which reads
 runs of `Rind.Aarch64.AesGcmShortAsm`'s routine on Arm's Sail model. The
@@ -221,8 +221,8 @@ and the AEAD API and `gcm::Key` above them, rest also on s2n-bignum's
 stitched kernels' contracts for AES-128 and AES-256 keys, the `_alt` ones'
 taking their address bound from the compare `stitched` makes before running
 one, which the opaque `KernelBuffersLow` stands for, and on `aapcs64_call.aesgcm` in
-`Rind.Aarch64.AesGcm192`, which reads runs of rind's copies of aws-lc's
-eight-way AES-192 kernels on Arm's Sail model. `stitched` runs those on cores
+`Rind.Aarch64.AesGcm192`, which names the release build's words of rind's copies
+of aws-lc's eight-way AES-192 kernels. `stitched` runs those on cores
 with SHA3.
 On cores without SHA3 an AES-192 key past the short path runs `composed`, the
 AES-CTR and GHASH, which rests on both GHASH rules, `aapcs64_call.vpaes`, and,
