@@ -107,7 +107,7 @@ theorem hkdf_fill (salt ikm : Slice U8) (info : Slice (Slice U8)) (out : Slice U
       let s ← kdf.high.hkdf.Salt.new a salt
       let prk ← kdf.high.hkdf.Salt.extract s ikm
       kdf.high.hkdf.Prk.fill prk info out) :
-      Result ((core.result.Result Unit kdf.error.Error) × Slice U8)) ⦃ r =>
+      Result ((core.result.Result Unit error.Error) × Slice U8)) ⦃ r =>
       r.1 = .Ok () ∧ bv r.2.val = hkdfExpand (hmacOf a) (tagLen a)
         (hkdfExtract (hmacOf a) (bv salt.val) (bv ikm.val)) (bv (kdf.infoBytes info)) out.length ⦄ :=
   kdf.hkdf_fill a (runsHmac ha h256 h512) salt ikm info out hs hm hinfo hL

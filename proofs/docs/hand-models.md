@@ -2,7 +2,7 @@
 
 The hand models [the hand-model quest](/quest/m4/aeneas-fn-pointers.md)
 retires stay until Aeneas translates the Rust they quote: the dispatch models,
-`Dispatch`, `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`,
+`QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`,
 `HmacDispatch`, and `AeadDispatch`, on function pointers
 ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
 `X86_64`'s `AesGcmModel` and `GhashModel`, and `X86_64`'s
@@ -30,15 +30,14 @@ models `VgState::uninit` as returning bytes no proof can read, since Rust does n
 say what they are. `X86_64/FunsExternal`
 takes each `Curve::oid` from DER's own translation.
 
-`PrivateKey` reaches each curve's `Agree` impl through function pointers
-(`Algorithm`'s `generate` and `load`, and `Keyed`'s `Ops`), and `HeaderProtectionKey` each
-cipher's `Mask` impl (`Algorithm`'s `new` and `Masker`'s `mask`), which Aeneas
-cannot translate. `Rind/X86_64/Dispatch.lean` models the agreement dispatch
-and the AES header-protection statics, and `Rind/X86_64/QuicDispatch.lean` the
-rest of the header-protection dispatch, by hand, in Lean definitions beside
-the Rust they model, with an agreement `Algorithm` as which static it is.
-The ECDSA, RSA and OAEP keys, and `rind::KeyPair`, match on enums instead, so
-Aeneas translates them and they need no model.
+`HeaderProtectionKey` reaches each cipher's `Mask` impl through function
+pointers (`Algorithm`'s `new` and `Masker`'s `mask`), which Aeneas cannot
+translate. `Rind/X86_64/AesQuicDispatch.lean` models the AES header-protection
+statics, and `Rind/X86_64/QuicDispatch.lean` the rest of that dispatch, by
+hand, in Lean definitions beside the Rust they model. The asymmetric keys
+`match` on enums instead, so Aeneas translates their dispatch.
+`Rind/X86_64/HpkeSetup.lean` models only `agreement::PublicKey::from_spki`,
+over DER's own translation.
 
 `admin/prove` fails if a hand model's quote no longer matches the source, if
 the source names `Ops`, builds a `Masker`, or writes its `mask` outside the
@@ -99,8 +98,7 @@ invariant.
 
 Nothing runs these, for the reason given:
 
-- **They call assembly, which Lean only declares**: the agreement `Dispatch`,
-  `AeadDispatch`'s `Sealer`, the VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgRsa`,
+- **They call assembly, which Lean only declares**: `AeadDispatch`'s `Sealer`, the VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgRsa`,
   PBKDF2's), and `Rsa/AssemblyExternal`'s length guards.
 - **They draw from the system's random source**, a parameter their proofs
   assume: `RandomizedNonceKey`'s seal.

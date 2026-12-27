@@ -126,46 +126,25 @@ def check_resolve():
 
 
 def check_boxes():
-    """The boxes are the ZeroableBox::free functions that static tables start with, each named for its type."""
-    free = "<rind::low::generic::zeroise::ZeroableBox<{}>>::free"
+    """The boxes are the ZeroableBox::free functions the rlib defines, each named for its type."""
+    free = "<rind::low::generic::zeroable_box::ZeroableBox<{}>>::free"
     a = free.format("rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem512>")
     b = free.format("rind::high::kem::EncapsulationKey<rind::high::kem::XWing>")
-    symbols = {"u1": {"ZBA": [(".text.ZBA", 0, 8, "g")]}, "u2": {"ZBB": [(".text.ZBB", 0, 8, "l")]}}
-    want = {"box_decapsulation_key_ml_kem512": ("u1", "ZBA"), "box_encapsulation_key_xwing": ("u2", "ZBB")}
-    # Another word of the table, a call and a section that holds no static are none.
-    first = {"u1": {".data.rel.ro..Ltab": ((0, "R_X86_64_64", "ZBA"), (8, "R_X86_64_64", "OTHER")),
-                    ".text.f": ((0, "R_X86_64_PLT32", "ZBB-0x4"),)}}
+    symbols = {"u1": {"ZBA": [(".text.ZBA", 0, 8, "g")]}, "u2": {"ZBB": [(".text.ZBB", 0, 8, "l")]},
+               "u3": {"ZBA": [(".text.ZBA", 0, 8, "g")]}}
+    # Another method of the box and another type's `free` are none.
+    others = {"GET": [("u1", a.replace("::free", "::get"))], "OTHER": [("u1", "<rind::Other<u8>>::free")]}
 
-    def boxes(table, arch="x86_64", index=None):
-        with fake(section_relocs={**first, "u2": {".rodata..Lt2": table}}.get, symbols=symbols.get, arch=arch,
-                  by_symbol=index or {"ZBA": [("u1", a)], "ZBB": [("u2", b)], "OTHER": [("u1", "other")]},
-                  demangled={("u1", "ZBA"): a, ("u2", "ZBB"): b}):
+    def boxes(index):
+        with fake(symbols=symbols.get, by_symbol={**others, **index}, arch="aarch64"):
             return glue.boxes()
 
-    assert boxes(((0, "R_X86_64_64", "ZBB"),)) == want
-    # By its section, as a local.
-    assert boxes(((0, "R_X86_64_64", ".text.ZBB"),)) == want
-    # Past the function's start, past the table's, of 32 bits, relative, and another architecture's.
-    for off, kind, target, arch in ((0, "R_X86_64_64", "ZBB+0x8", "x86_64"), (8, "R_X86_64_64", "ZBB", "x86_64"),
-                                    (0, "R_X86_64_32", "ZBB", "x86_64"), (0, "R_X86_64_PC32", "ZBB", "x86_64"),
-                                    (0, "R_X86_64_64", "ZBB", "aarch64")):
-        refused("ZeroableBox::free reference", boxes, ((off, kind, target),), arch)
-    refused("no ZeroableBox::free in a static table", boxes, (), "x86_64", {"ZBA": [("u1", "other")]})
-    with fake(demangled={}):
-        b = b.replace("EncapsulationKey<rind::high::kem::XWing>", "DecapsulationKey<rind::high::kem::MlKem512>")
-        refused("two boxes named box_decapsulation_key_ml_kem512", boxes, ((0, "R_X86_64_64", "ZBB"),))
-
-    # A table's `free` is set only by KeyOps::new, to ZeroableBox::free.
-    hpke = (path.parent.parent / "rind/src/high/hpke.rs").read_text()
-    glue.key_ops(hpke)
-    for broken in (hpke.replace("free: low::ZeroableBox::free,", "free: other_free,"),
-                   hpke.replace("#[repr(C)]\nstruct KeyOps", "struct KeyOps"),
-                   hpke.replace("    free: fn(&mut low::ZeroableBox<T>),\n    functions: F,\n",
-                                "    functions: F,\n    free: fn(&mut low::ZeroableBox<T>),\n"),
-                   hpke + "\nconst X: KeyOps<(), ()> = KeyOps { free: f, functions: () };\n",
-                   hpke + "\nfn f(x: S) { let _ = S { free: g }; }\n"):
-        assert broken != hpke
-        refused("rind/src/high/hpke.rs builds a KeyOps other than through KeyOps::new", glue.key_ops, broken)
+    assert boxes({"ZBA": [("u1", a)], "ZBB": [("u2", b)]}) == \
+        {"box_decapsulation_key_ml_kem512": ("u1", "ZBA"), "box_encapsulation_key_xwing": ("u2", "ZBB")}
+    refused("no ZeroableBox::free", boxes, {})
+    refused("ZBA from u1: defined in 2 units", boxes, {"ZBA": [("u1", a), ("u3", a)]})
+    refused("two boxes named box_decapsulation_key_ml_kem512", boxes, {
+        "ZBA": [("u1", a)], "ZBB": [("u2", b.replace("EncapsulationKey<rind::high::kem::XWing>", "DecapsulationKey<rind::high::kem::MlKem512>"))]})
 
 
 def check_manifest():
@@ -308,14 +287,14 @@ def check_code():
         **{sym: [(f".text.{sym}", 0, len(body), bind)] for sym, (bind, body, _) in text[obj].items()},
         **({"FEATURES": [(".bss.FEATURES", 0, 4, "g")]} if obj == "a.o" else {})}
 
-    def printed():
+    def printed(boxes={"box_key": ("b.o", "LOCAL")}):
         out = io.StringIO()
         with fake(glue="glue.o", demangled=paths, symbols=symbols, read=lambda obj, sym: text[obj][sym][1:], arch="aarch64",
                   by_symbol={sym: [(o, p) for (o, s), p in paths.items() if s == sym] for _, sym in paths},
                   section_bytes=lambda obj, section: table[obj, section][0],
                   section_relocs=lambda obj: {s: relocs for (o, s), (_, relocs) in table.items() if o == obj}), \
                 contextlib.redirect_stdout(out):
-            glue.code({"drop_key": "drop_key", "drop_alias": "drop_alias"}, {"box_key": ("b.o", "LOCAL")})
+            glue.code({"drop_key": "drop_key", "drop_alias": "drop_alias"}, boxes)
         return out.getvalue().splitlines()
 
     drop = "<rind::Key as core::ops::drop::Drop>::drop"
@@ -341,6 +320,14 @@ def check_code():
         table[key] = changed
         assert printed() != want, changed
     table[key] = body, relocs
+    # A call of a box names it as its entry.
+    local = text["a.o"]["LOCAL"]
+    text["a.o"]["LOCAL"] = *local[:2], [(0, "CALL", "BOX")]
+    text["b.o"]["BOX"] = "g", b"\x08" * 4, []
+    paths["b.o", "BOX"] = "<rind::low::generic::zeroable_box::ZeroableBox<Key>>::free"
+    assert "reloc 0 CALL 0 box_key" in printed({"box_key": ("b.o", "BOX")})
+    del text["b.o"]["BOX"], paths["b.o", "BOX"]
+    text["a.o"]["LOCAL"] = local
     # Neither a crate's hash nor LLVM's suffix does.
     bind, body, relocs = text["a.o"]["KEY"]
     text["a.o"]["KEY"] = bind, body, [*relocs[:2], (0, "JUMP", "_RNvCsgxBkk5gSRhY_7___rustc14___rust_dealloc.llvm.9"), *relocs[3:5],

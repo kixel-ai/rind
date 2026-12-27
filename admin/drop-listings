@@ -265,8 +265,6 @@ def ops(name, functions):
                 at += 4
             elif code == 0xFF and direct and reg in (2, 4):
                 op = f".{'callReg' if reg == 2 else 'jmpReg'} .{base}"
-            elif code == 0xFF and reg == 4 and off == 0:
-                op = f".jmpMem .{base}"
             else:
                 op = None
             if op is None:

@@ -1,11 +1,10 @@
 module
 public import Rind.X86_64.KeyLoad
 public import Rind.X86_64.P384Agreement
-public import Rind.X86_64.Dispatch
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
-/-! The agreement API for P-384 PKCS#8 and SEC 1 keys, over the curve proof and the shared dispatch model. -/
+/-! The agreement API for P-384 PKCS#8 and SEC 1 keys, over the curve proof. -/
 
 namespace rind.x86_64
 
@@ -116,10 +115,9 @@ theorem load_sec1_spec (h : Runs) (hvg : RunsP384) (algorithm : high.agreement.A
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
-/-- A key `Keyed::private_key` keeps, from what `load` returned for `d`. -/
-theorem keyed_private_key_spec (k : mid.p384.PrivateKey) (pk : high.agreement.PublicKey) (d : Nat)
-    (hk : AgreeLoaded (k, pk) d) :
-    high.agreement.Keyed.private_key high.curve.P384.Insts.RindHighAgreementAgreePrivateKey k pk ⦃ key => p384Key d key ⦄ := by
+/-- A key `load_on` keeps, from what `load` returned for `d`. -/
+theorem loaded_key (k : mid.p384.PrivateKey) (pk : high.agreement.PublicKey) (d : Nat)
+    (hk : AgreeLoaded (k, pk) d) : p384Key d { «private» := .P384 k, «public» := pk } := by
   obtain ⟨hk, hpk⟩ := hk
   subst hk
   exact private_key_spec k pk hpk
@@ -130,44 +128,52 @@ end P384
 as `decodeSec1Pkcs8` states, to a key on P-384 whose private key, read
 big-endian, is in [1, n), with no public key or its own, and otherwise that
 key. -/
-theorem p384_from_pkcs8 /- armv7: {x25519 : high.agreement.X25519Agree} -/
+theorem p384_from_pkcs8
     (h : Runs) (hvg : RunsP384) (der : Slice U8) :
-    high.agreement.PrivateKey.from_pkcs8 /- armv7: x25519 -/ high.agreement.ECDH_P384 der ⦃ key =>
+    high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P384 der ⦃ key =>
       ecLoadDer n384 p384PublicKey x962Compress384 (fun key d => p384Key d key)
         (rind.der.decodeSec1Pkcs8 rind.der.secp384r1Oid) der.val key ⦄ := by
-  unfold high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P384 high.agreement.Algorithm.load
-    high.agreement.Keyed.load
+  rw [high.agreement.PrivateKey.from_pkcs8, P384.load_dispatch]
+  unfold high.agreement.PrivateKey.load_on
   step with P384.load_pkcs8_spec h hvg _ der as ⟨r, hr⟩
   rcases r with ⟨k, pk⟩ | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
-    step with P384.keyed_private_key_spec k pk d hd as ⟨key, hkey⟩
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.wrap, uncurry_apply_pair,
+      WP.spec_ok]
     refine ecLoadDer_ok_map ?_ hr
     intro d' hd'
     have : d' = d := hd'.1.symm.trans hd.1
     subst this
-    exact hkey
-  · simp only [WP.spec_ok]
+    exact P384.loaded_key k pk _ hd
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      WP.spec_ok]
     exact ecLoadDer_err_map hr
 
 /-- A P-384 agreement key loaded from SEC 1: as `p384_from_pkcs8`, decoded as
 `decodeSec1` states. -/
-theorem p384_from_sec1 /- armv7: {x25519 : high.agreement.X25519Agree} -/
+theorem p384_from_sec1
     (h : Runs) (hvg : RunsP384) (der : Slice U8) :
-    high.agreement.PrivateKey.from_sec1 /- armv7: x25519 -/ high.agreement.ECDH_P384 der ⦃ key =>
+    high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P384 der ⦃ key =>
       ecLoadDer n384 p384PublicKey x962Compress384 (fun key d => p384Key d key)
         (rind.der.decodeSec1 rind.der.secp384r1Oid) der.val key ⦄ := by
-  unfold high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P384 high.agreement.Algorithm.load
-    high.agreement.Keyed.load
+  rw [high.agreement.PrivateKey.from_sec1, P384.load_dispatch]
+  unfold high.agreement.PrivateKey.load_on
   step with P384.load_sec1_spec h hvg _ der as ⟨r, hr⟩
   rcases r with ⟨k, pk⟩ | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
-    step with P384.keyed_private_key_spec k pk d hd as ⟨key, hkey⟩
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.wrap, uncurry_apply_pair,
+      WP.spec_ok]
     refine ecLoadDer_ok_map ?_ hr
     intro d' hd'
     have : d' = d := hd'.1.symm.trans hd.1
     subst this
-    exact hkey
-  · simp only [WP.spec_ok]
+    exact P384.loaded_key k pk _ hd
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      WP.spec_ok]
     exact ecLoadDer_err_map hr
 
 end rind.x86_64

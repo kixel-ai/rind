@@ -1,6 +1,5 @@
 module
 public import Rind.X86_64.Nist.Funs
-public import Rind.X86_64.Dispatch
 public import Rind.Der.Keys
 public import Rind.PanicFree
 public import Rind.X86_64.P384Signature
@@ -14,8 +13,8 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 # ECDSA public keys from every SEC 1 point form
 
 `ecdsa::PublicKey::new` reads its point by its first byte, as agreement's
-`sec1::uncompressed` does: an uncompressed point as it is, a
-hybrid one as `sec1::hybrid` rewrites it, and a compressed one as the curve's
+`parse_public` does: an uncompressed point as it is, a hybrid one as
+`sec1::hybrid` rewrites it, and a compressed one as the curve's
 `PublicKey::decompress` writes it, which is SEC 1's decompression,
 `P256Decompress.decompress`, `P384Decompress.decompress`, and
 `P521.decompress`. The `p256_ecdsa_public_key_new`, `p384_ecdsa_public_key_new`, and
@@ -149,12 +148,26 @@ theorem hybrid_spec (b out : Slice U8) :
     have hag : ¬(1 < b.val.length ∧ x962Hybrid b.val = b.val) := fun h => hcf (hc.mpr h)
     simp [hag, error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
+/-- An X9.62 point as its uncompressed encoding, picked by its first byte: the
+`match` that the translations of ECDSA's `new_on` and agreement's `parse_public`
+both inline, proven equal to each. -/
+def uncompressedPoint (encoded : Slice U8)
+    (decompress : Slice U8 → Slice U8 → Result (core.result.Result (Slice U8) error.Error × Slice U8))
+    (output : Slice U8) : Result (core.result.Result (Slice U8) error.Error × Slice U8) :=
+  match encoded.val with
+  | [] => ok (.Err (.KeyRejected .WrongLength), output)
+  | tag :: _ =>
+    if tag = 4#u8 then ok (.Ok encoded, output)
+    else if tag = 2#u8 ∨ tag = 3#u8 then decompress encoded output
+    else if tag = 6#u8 ∨ tag = 7#u8 then high.sec1.hybrid encoded output
+    else ok (.Err (.KeyRejected .PointEncoding), output)
+
 /-- `PublicKey::new_on` picks how to read the point by its first byte as
-`sec1::uncompressed` does, whose `decompress` is the curve's. -/
+`uncompressedPoint` does, whose `decompress` is the curve's. -/
 theorem new_on_eq {C Priv Pub S : Type} (E : high.signature.ecdsa.EcdsaCurve C Priv Pub S)
     (alg : high.signature.ecdsa.VerificationAlgorithm) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new_on E alg bytes = (do
-      let (u, _) ← high.sec1.uncompressed bytes E.decompress (Array.repeat 133#usize 0#u8).to_slice
+      let (u, _) ← uncompressedPoint bytes E.decompress (Array.repeat 133#usize 0#u8).to_slice
       match u with
       | .Err e => ok (.Err e)
       | .Ok point => high.signature.ecdsa.PublicKey.from_uncompressed E alg point) := by
@@ -179,7 +192,7 @@ theorem new_on_eq {C Priv Pub S : Type} (E : high.signature.ecdsa.EcdsaCurve C P
       simp [core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
         core.convert.FromSame.from]
-  unfold high.signature.ecdsa.PublicKey.new_on high.sec1.uncompressed
+  unfold high.signature.ecdsa.PublicKey.new_on uncompressedPoint
   rcases hb : bytes.val with _ | ⟨t, rest⟩
   · simp [core.slice.Slice.first, hb, core.convert.IntoFrom.into,
       error.Error.Insts.CoreConvertFromKeyFormatError.from]
@@ -309,12 +322,12 @@ theorem parse_sec1 {α : Type} (h : Runs) (hheld : Held) (n : Usize) (hn : 65 �
       x962Outcome u.val (good (some (x962Coords u.val))) r ⦄)
     (bytes : Slice U8) :
     (do
-      let (u, _) ← high.sec1.uncompressed bytes mid.p256.PublicKey.decompress
+      let (u, _) ← uncompressedPoint bytes mid.p256.PublicKey.decompress
         (Array.repeat n 0#u8).to_slice
       match u with
       | .Err e => ok (core.result.Result.Err e)
       | .Ok point => parse point) ⦃ r => sec1Outcome bytes.val good r ⦄ := by
-  unfold high.sec1.uncompressed
+  unfold uncompressedPoint
   unfold sec1Outcome
   rcases hb : bytes.val with _ | ⟨t, rest⟩
   · simp
@@ -593,12 +606,12 @@ theorem parse_sec1 {α : Type} (h : Runs) (n : Usize) (hn : 97 ≤ n.val)
       x962Outcome u.val (good (some (p384Coords u.val))) r ⦄)
     (bytes : Slice U8) :
     (do
-      let (u, _) ← high.sec1.uncompressed bytes mid.p384.PublicKey.decompress
+      let (u, _) ← uncompressedPoint bytes mid.p384.PublicKey.decompress
         (Array.repeat n 0#u8).to_slice
       match u with
       | .Err e => ok (core.result.Result.Err e)
       | .Ok point => parse point) ⦃ r => sec1Outcome bytes.val good r ⦄ := by
-  unfold high.sec1.uncompressed
+  unfold uncompressedPoint
   unfold sec1Outcome
   rcases hb : bytes.val with _ | ⟨t, rest⟩
   · simp
@@ -1078,12 +1091,12 @@ theorem parse_sec1 {α : Type} (h : Runs) (n : Usize) (hn : 133 ≤ n.val)
       x962Outcome u.val (good (some (p521Coords u.val))) r ⦄)
     (bytes : Slice U8) :
     (do
-      let (u, _) ← high.sec1.uncompressed bytes mid.p521.PublicKey.decompress
+      let (u, _) ← uncompressedPoint bytes mid.p521.PublicKey.decompress
         (Array.repeat n 0#u8).to_slice
       match u with
       | .Err e => ok (core.result.Result.Err e)
       | .Ok point => parse point) ⦃ r => sec1Outcome bytes.val good r ⦄ := by
-  unfold high.sec1.uncompressed
+  unfold uncompressedPoint
   unfold sec1Outcome
   rcases hb : bytes.val with _ | ⟨t, rest⟩
   · simp

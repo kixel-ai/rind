@@ -24,6 +24,5 @@ Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit): 
 
 ## Related
 
-- [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - shrinks the other major `core-or-shim` hand-model bucket
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - retires any remaining unavoidable `Core.lean` models once `Aeneas.Std` adds them
 - [Maintainer reviews and hash-pins the remaining foundations wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - signs only the minimal retained `Core.lean` slice

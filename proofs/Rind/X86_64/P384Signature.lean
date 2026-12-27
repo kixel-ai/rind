@@ -633,7 +633,7 @@ theorem p384_ecdsa_key_pair_verify (h : Runs) (hvg : RunsP384)
     hhash hdg')
     fun r hr => P384.verdict_of_outcome hr
 
-/-- A P-384 public key parsed from what `sec1::uncompressed` gave:
+/-- A P-384 public key parsed from what `uncompressedPoint` gave:
 refused unless it is an X9.62 uncompressed point on the curve, and
 otherwise its verification is ECDSA's of a message's SHA-384 under that
 point. -/
@@ -707,7 +707,7 @@ theorem ecdsa_verify_asn1_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
 end P384
 
 /-- A P-384 public key for DER signatures parsed from what
-`sec1::uncompressed` gave: refused unless it is an X9.62 uncompressed point
+`uncompressedPoint` gave: refused unless it is an X9.62 uncompressed point
 on the curve, and otherwise its verification is ECDSA's of a message's
 SHA-384 under that point, of the r and s a DER signature encodes. -/
 theorem p384_ecdsa_from_uncompressed_asn1 (h : Runs) (hvg : RunsP384) (hheld : Held)

@@ -700,7 +700,7 @@ theorem p256_ecdsa_key_pair_verify (h : Runs) (hvg : RunsP256)
     hdg' hdg)
     fun r hr => P256.verdict_of_outcome hr
 
-/-- A P-256 public key parsed from what `sec1::uncompressed` gave:
+/-- A P-256 public key parsed from what `uncompressedPoint` gave:
 refused unless it is an X9.62 uncompressed point on the curve, and
 otherwise its verification is ECDSA's of a message's SHA-256 under that
 point. -/
@@ -723,7 +723,7 @@ theorem p256_ecdsa_from_uncompressed (h : Runs) (hvg : RunsP256) (hheld : Held)
     fun r hr => P256.verdict_of_outcome hr
 
 /-- A P-256 public key for DER signatures parsed from what
-`sec1::uncompressed` gave: refused unless it is an X9.62 uncompressed point
+`uncompressedPoint` gave: refused unless it is an X9.62 uncompressed point
 on the curve, and otherwise its verification is ECDSA's of a message's
 SHA-256 under that point, of the r and s a DER signature encodes. -/
 theorem p256_ecdsa_from_uncompressed_asn1 (h : Runs) (hvg : RunsP256) (hheld : Held)

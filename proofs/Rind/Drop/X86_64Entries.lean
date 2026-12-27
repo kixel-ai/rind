@@ -18,7 +18,7 @@ open VG
 `__rust_dealloc`. -/
 def code : List Fun := plainCode ++ hpkeShared ++ boxCode
 
-/-- What an HPKE private key's glue reaches, and what its static tables point to. -/
+/-- What an HPKE private key's glue reaches. -/
 def hpkeCode : List Fun := hpkeKeyDrop :: hpkeOnly ++ hpkeShared ++ boxCode
 
 /-- The enum's glue, and `code` for what it calls. -/
@@ -71,13 +71,13 @@ def certified (e : Entry) : Option (Fun × Glue) := do
 /-- The blocks of a certificate's value. -/
 def table (e : String) : List Block := (shape e 0).blocks
 
-/-- An HPKE private key, whose `tables` point to the certified `free`s. -/
-def hpkeKeyShape : Nat → Nat → Shape := hpkeShape table id
+/-- An HPKE private key. -/
+def hpkeKeyShape : Nat → Nat → Shape := hpkeShape table
 
 /-- With the tag `d` on the first half and any on the other, the paths found are
 the ones certified for them, each of which wipes the whole key. -/
 def hpkeAgrees (d : Nat) : Bool := (List.range 5).all fun e =>
-  (hpkePaths Rind.Drop.x86_64 d e).all (wipesLast 432 ·.reverse) &&
+  (hpkePaths Rind.Drop.x86_64 d e).all (wipesLast 424 ·.reverse) &&
     (explore (step hpkeCode (hpkeKeyShape d e)) 20000 { loc := .fn hpkeKeyDrop 0 }).any (found (hpkePaths Rind.Drop.x86_64 d e))
 
 end Rind.Drop.X86_64

@@ -899,12 +899,12 @@ theorem sender_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   split at hr
   · rename_i long
     obtain ⟨rfl, rfl⟩ := hr
-    simp only [aead.result, bind_ok, Std.uncurry_apply_pair, ite_eq_left long,
+    simp only [bind_ok, Std.uncurry_apply_pair, ite_eq_left long,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
   · rename_i short
     obtain ⟨tag, rfl, hl, henc⟩ := hr
-    simp only [aead.result, bind_ok, Std.uncurry_apply_pair, ite_eq_right short,
+    simp only [bind_ok, Std.uncurry_apply_pair, ite_eq_right short,
       aead.Tag.Insts.CoreConvertAsRefSliceU8.as_ref]
     apply WP.spec_bind (vec_extend_tag ct tag.bytes buf.length hl room)
     rintro out ⟨hlen, ht, hd⟩
@@ -972,23 +972,23 @@ theorem recipient_open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   dsimp only at hr
   split at hr
   · subst r
-    simp [aead.result, core.result.Result.is_ok, WP.spec_ok, *]
+    simp [core.result.Result.is_ok, WP.spec_ok, *]
   rename_i notShort
   simp only [ite_eq_right notShort]
   split at hr
   · obtain ⟨rfl, _⟩ := hr
-    simp [aead.result, core.result.Result.is_ok, WP.spec_ok, *]
+    simp [core.result.Result.is_ok, WP.spec_ok, *]
   rename_i fits
   simp only [ite_eq_right fits]
   split at hr
   · rename_i good
     obtain ⟨rfl, hp⟩ := hr
-    simp only [ite_eq_left good, aead.result, bind_ok, Std.uncurry_apply_pair, core.result.Result.is_ok,
+    simp only [ite_eq_left good, bind_ok, Std.uncurry_apply_pair, core.result.Result.is_ok,
       ite_true, WP.spec_ok]
     exact ⟨pt, next, rfl, hp, rfl, hn⟩
   · obtain ⟨rfl, _⟩ := hr
     rename_i bad _
-    simp only [ite_eq_right bad, aead.result, bind_ok, Std.uncurry_apply_pair, core.result.Result.is_ok,
+    simp only [ite_eq_right bad, bind_ok, Std.uncurry_apply_pair, core.result.Result.is_ok,
       Bool.false_eq_true, ite_false, WP.spec_ok, and_self]
 
 end rind.x86_64.kdf

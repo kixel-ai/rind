@@ -92,6 +92,7 @@ proofs/Rind/Aarch64/HpkeWitnesses.lean
 proofs/Rind/Aarch64/X25519Bytes.lean
 proofs/Rind/Aarch64/X25519.lean
 proofs/Rind/Aarch64/X25519Agreement.lean
+proofs/Rind/Aarch64/AgreementApi.lean
 proofs/Rind/Aarch64/P384.lean
 proofs/Rind/Aarch64/P384Agreement.lean
 proofs/Rind/Aarch64/P384AgreementKeyLoad.lean
@@ -105,7 +106,6 @@ proofs/Rind/Aarch64/P521Keygen.lean
 proofs/Rind/Aarch64/P521KeyLoad.lean
 proofs/Rind/Aarch64/DerLink.lean
 proofs/Rind/Aarch64/DerDecode.lean
-proofs/Rind/Aarch64/Dispatch.lean
 proofs/Rind/Aarch64/AesQuicDispatch.lean
 proofs/Rind/Aarch64/CipherConstants.lean
 proofs/Rind/Aarch64/QuicDispatch.lean
@@ -287,7 +287,6 @@ proofs/Rind/Portable/MlKemApi.lean
 proofs/Rind/Portable/MlKemApiWitnesses.lean
 proofs/Rind/Portable/XWing.lean
 proofs/Rind/Portable/XWingApi.lean
-proofs/Rind/Portable/Dispatch.lean
 proofs/Rind/Portable/X25519.lean
 proofs/Rind/Portable/X25519Agreement.lean
 proofs/Rind/Portable/X25519Witnesses.lean
@@ -483,13 +482,7 @@ proofs/Rind/Aarch64/HkdfAead.lean
 proofs/Rind/Aarch64/Hpke.lean
 proofs/Rind/*/Setup/Types.lean
 proofs/Rind/*/Setup/Funs.lean
-proofs/Rind/Aarch64/Setup/TypesExternal.lean
-proofs/Rind/Aarch64/Setup/FunsExternal.lean
 proofs/Rind/Aarch64/HpkeSetup.lean
-proofs/Rind/*/Constructors/Types.lean
-proofs/Rind/*/Constructors/Funs.lean
-proofs/Rind/Aarch64/Constructors/TypesExternal.lean
-proofs/Rind/Aarch64/Constructors/FunsExternal.lean
 proofs/Rind/Aarch64/HpkeConstructors.lean
 proofs/Rind/Aarch64/HpkeHacl.lean
 proofs/Rind/Aarch64/HpkePanicFree.lean
@@ -528,7 +521,6 @@ proofs/Rind/Armv7/DerLink.lean
 proofs/Rind/Portable/DerLink.lean
 proofs/Rind/Mcu/DerLink.lean
 proofs/Rind/Armv7/DerDecode.lean
-proofs/Rind/Armv7/Dispatch.lean
 proofs/Rind/Armv7/P256Field.lean
 proofs/Rind/Armv7/P384.lean
 proofs/Rind/Armv7/P384Agreement.lean
@@ -575,6 +567,7 @@ proofs/Rind/Armv7/EcdsaPanicFree.lean
 proofs/Rind/Armv7/X25519Bytes.lean
 proofs/Rind/Armv7/X25519.lean
 proofs/Rind/Armv7/X25519Agreement.lean
+proofs/Rind/Armv7/AgreementApi.lean
 proofs/Rind/Armv7/ChaCha20.lean
 proofs/Rind/Armv7/ChaChaQuic.lean
 proofs/Rind/Armv7/ChaChaWitnesses.lean

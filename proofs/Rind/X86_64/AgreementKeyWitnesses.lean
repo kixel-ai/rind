@@ -17,12 +17,12 @@ def encode (n : Nat) (p : nist.Point) : List U8 :=
   let (x, y) := p.getD (0, 0)
   4#u8 :: (leBytesOf n x).reverse ++ (leBytesOf n y).reverse
 
-abbrev p256k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey :=
-  ⟨⟨scalarOne 4#usize⟩, ()⟩
-abbrev p384k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey :=
-  ⟨⟨scalarOne 6#usize⟩, ()⟩
-abbrev p521k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey :=
-  ⟨⟨scalarOne 9#usize⟩, ()⟩
+abbrev p256k : mid.p256.PrivateKey :=
+  ⟨scalarOne 4#usize⟩
+abbrev p384k : mid.p384.PrivateKey :=
+  ⟨scalarOne 6#usize⟩
+abbrev p521k : mid.p521.PrivateKey :=
+  ⟨scalarOne 9#usize⟩
 
 abbrev pk256 : high.agreement.PublicKey :=
   ⟨high.agreement.ECDH_P256, Array.from (encode 32 p256G ++ List.replicate 68 0#u8) (by decide), 65#usize⟩

@@ -7,7 +7,7 @@ public import Rind.Drop.Blocks
 # Values whose tags say what they own
 
 An HPKE private key has two halves, each a Diffie-Hellman key or a boxed KEM
-key, which the `free` in a static table frees. A `rind::KeyPair` is one of 20
+key. A `rind::KeyPair` is one of 20
 keys. So each has a `Shape` per value of its tags, with the blocks the values
 under them own, and a drop theorem for all of those shapes.
 
@@ -43,26 +43,25 @@ def Block.at (o : Nat) (b : Block) : Block :=
 /-! ## HPKE private keys -/
 
 /-- A boxed KEM key: the certificate of its box's `free`, and where in the
-value its `Key` is, a pointer to the static table and then the box. -/
+value its box is. -/
 structure Boxed where
   name : String
   off : Nat
 
 /-- The boxes an HPKE private key holds under its tags: `d` of the half that
-decapsulates, at the start, and `e` of the one that encapsulates, 256 bytes in.
+decapsulates, at the start, and `e` of the one that encapsulates, 248 bytes in.
 Zero is a Diffie-Hellman key, which is in no box. -/
 def hpkeBoxes (d e : Nat) : List Boxed :=
-  [("box_decapsulation_key_", 0, d), ("box_encapsulation_key_", 256, e)].filterMap fun (role, half, tag) =>
+  [("box_decapsulation_key_", 0, d), ("box_encapsulation_key_", 248, e)].filterMap fun (role, half, tag) =>
     (["", "ml_kem512", "ml_kem768", "ml_kem1024", "xwing"][tag]?).bind fun kem =>
       if kem = "" then none else some ⟨role ++ kem, half + 8⟩
 
 /-- An HPKE private key under those tags, where `table` are the blocks of each
-certificate's value and `symbol` is the function it certifies. -/
-def hpkeShape (table : String → List Block) (symbol : String → String) (d e : Nat) : Shape where
-  size := 432
-  blocks := (hpkeBoxes d e).flatMap fun k => (table k.name).map (Block.at (k.off + 8))
-  tags := [(0, .ofNat 8 d), (256, .ofNat 8 e)]
-  tables := (hpkeBoxes d e).map fun k => ([k.off], symbol k.name)
+certificate's value. -/
+def hpkeShape (table : String → List Block) (d e : Nat) : Shape where
+  size := 424
+  blocks := (hpkeBoxes d e).flatMap fun k => (table k.name).map (Block.at k.off)
+  tags := [(0, .ofNat 8 d), (248, .ofNat 8 e)]
 
 /-- A path with each box's own paths in its place. -/
 def expand (box : Nat → List (List Effect)) : List Effect → List (List Effect)
@@ -74,7 +73,7 @@ def expand (box : Nat → List (List Effect)) : List Effect → List (List Effec
 with each box's own certificate for its `free`. -/
 def hpkePaths (certs : List Glue) (d e : Nat) : List (List Effect) :=
   let paths name := (certs.find? (·.name == name)).elim [] Glue.paths
-  let held := (hpkeBoxes d e).map fun k => (k.off + 8, (paths k.name).map (·.map (Effect.at (k.off + 8))))
+  let held := (hpkeBoxes d e).map fun k => (k.off, (paths k.name).map (·.map (Effect.at k.off)))
   let boxes := List.filterMap fun | .box off => some off | _ => none
   ((paths "hpke_private_key").filter (boxes · == held.map (·.1))).flatMap (expand fun off => (held.lookup off).getD [])
 

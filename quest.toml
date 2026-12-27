@@ -307,6 +307,7 @@ paths = [
   "rind/src/low/generic/ghash_nohw.rs",
   "rind/src/low/generic/poly1305_32.rs",
   "rind/src/low/generic/wait_once.rs",
+  "rind/src/low/generic/zeroable_box.rs",
   "rind/src/low/generic/zeroise.rs",
   "rind/src/low/guard_pages.rs",
   "rind/src/low/mcdt.rs",

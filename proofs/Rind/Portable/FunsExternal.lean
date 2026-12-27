@@ -82,6 +82,10 @@ opaque low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt
 `Rind.Hide` models. -/
 abbrev low.generic.hide.hide := rind.hide
 
+/-- Wiping a value, which no proof observes: the translation ignores drops. -/
+opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
+  T → Result T
+
 /-- `ZeroableRef::new`: its value, as `low.generic.zeroise.ZeroableRef` models
 it. -/
 def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
@@ -90,17 +94,50 @@ def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
 
 /-! The NIST curves share the agreement enum but lie outside the X25519 proof. -/
 
-opaque high.curve.P256.Insts.RindHighAgreementAgreePrivateKey :
-    high.agreement.Agree high.curve.P256 mid.p256.PrivateKey := by
-  constructor <;> exact default
+namespace high.curve.P256.Insts.RindHighAgreementAgreePrivateKey
+opaque random : Result (core.result.Result mid.p256.PrivateKey error.Error)
+opaque load : high.agreement.Algorithm → high.agreement.Source →
+  Result (core.result.Result (mid.p256.PrivateKey × high.agreement.PublicKey) error.Error)
+opaque wrap : mid.p256.PrivateKey → Result high.agreement.Private
+opaque encode_public : mid.p256.PrivateKey → high.agreement.Algorithm → Result high.agreement.PublicKey
+opaque agree : mid.p256.PrivateKey → Slice Std.U8 → Result (core.result.Result high.agreement.Secret error.Error)
+opaque encode_pkcs8 : mid.p256.PrivateKey → Slice Std.U8 → Slice Std.U8 →
+  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+opaque encode_scalar : mid.p256.PrivateKey → Slice Std.U8 →
+  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+opaque parse_public : high.agreement.Algorithm → Slice Std.U8 →
+  Result (core.result.Result high.agreement.PublicKey error.Error)
+end high.curve.P256.Insts.RindHighAgreementAgreePrivateKey
 
-opaque high.curve.P384.Insts.RindHighAgreementAgreePrivateKey :
-    high.agreement.Agree high.curve.P384 mid.p384.PrivateKey := by
-  constructor <;> exact default
+namespace high.curve.P384.Insts.RindHighAgreementAgreePrivateKey
+opaque random : Result (core.result.Result mid.p384.PrivateKey error.Error)
+opaque load : high.agreement.Algorithm → high.agreement.Source →
+  Result (core.result.Result (mid.p384.PrivateKey × high.agreement.PublicKey) error.Error)
+opaque wrap : mid.p384.PrivateKey → Result high.agreement.Private
+opaque encode_public : mid.p384.PrivateKey → high.agreement.Algorithm → Result high.agreement.PublicKey
+opaque agree : mid.p384.PrivateKey → Slice Std.U8 → Result (core.result.Result high.agreement.Secret error.Error)
+opaque encode_pkcs8 : mid.p384.PrivateKey → Slice Std.U8 → Slice Std.U8 →
+  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+opaque encode_scalar : mid.p384.PrivateKey → Slice Std.U8 →
+  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+opaque parse_public : high.agreement.Algorithm → Slice Std.U8 →
+  Result (core.result.Result high.agreement.PublicKey error.Error)
+end high.curve.P384.Insts.RindHighAgreementAgreePrivateKey
 
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey :
-    high.agreement.Agree high.curve.P521 mid.p521.PrivateKey := by
-  constructor <;> exact default
+namespace high.curve.P521.Insts.RindHighAgreementAgreePrivateKey
+opaque random : Result (core.result.Result mid.p521.PrivateKey error.Error)
+opaque load : high.agreement.Algorithm → high.agreement.Source →
+  Result (core.result.Result (mid.p521.PrivateKey × high.agreement.PublicKey) error.Error)
+opaque wrap : mid.p521.PrivateKey → Result high.agreement.Private
+opaque encode_public : mid.p521.PrivateKey → high.agreement.Algorithm → Result high.agreement.PublicKey
+opaque agree : mid.p521.PrivateKey → Slice Std.U8 → Result (core.result.Result high.agreement.Secret error.Error)
+opaque encode_pkcs8 : mid.p521.PrivateKey → Slice Std.U8 → Slice Std.U8 →
+  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+opaque encode_scalar : mid.p521.PrivateKey → Slice Std.U8 →
+  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+opaque parse_public : high.agreement.Algorithm → Slice Std.U8 →
+  Result (core.result.Result high.agreement.PublicKey error.Error)
+end high.curve.P521.Insts.RindHighAgreementAgreePrivateKey
 
 opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
   : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →

@@ -23,8 +23,8 @@ theorem x25519FromScalar (h : Runs) (hc : ∃ o, NeonCheck o) :
 
 theorem x25519Agree (h : Runs) (hc : ∃ o, NeonCheck o) : hypotheses_of% x25519_agree := by
   obtain ⟨o, ho⟩ := hc
-  let k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey :=
-    ⟨Array.repeat 4#usize 0#u64, ()⟩
+  let k : mid.x25519.PrivateKey :=
+    Array.repeat 4#usize 0#u64
   let pk : high.agreement.PublicKey :=
     ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize⟩
   exact ⟨o, h, ho, ⟨.X25519 k, pk⟩, k, rfl, bytes 32#usize, trivial⟩
@@ -39,7 +39,7 @@ theorem x25519Public : hypotheses_of% x25519_public_key := by
   have hbl : b.val.length = 32 := b.property
   let pk : high.agreement.PublicKey :=
     ⟨high.agreement.X25519, Array.from (b.val ++ List.replicate 101 0#u8) (by simp [hbl]), 32#usize⟩
-  let k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey := ⟨s, ()⟩
+  let k : mid.x25519.PrivateKey := s
   refine ⟨none, ⟨.X25519 k, pk⟩, d, ⟨k, rfl, rfl, ?_⟩, trivial⟩
   unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
   step as ⟨out, hout⟩

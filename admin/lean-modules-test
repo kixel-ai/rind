@@ -372,7 +372,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
 
     # Include the real siblings absent from the small fixture above.
     families.extend(["X86_64.AesOps", "X86_64.ChaChaApi", "X86_64.SlhDsa",
-                     "X86_64.Setup", "X86_64.Constructors"])
+                     "X86_64.Setup"])
     for path, expected in (
         ("low/x86_64/aes_gcm.rs", {"X86_64.Aes"}),
         ("low/x86_64/ghash.rs", {"X86_64.Aes", "X86_64.AesOps"}),
@@ -470,15 +470,14 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     # translation reached through an external file must still be audited.
     write(root / "proofs/Rind/X86_64/SlhDsaGlue.lean", "module\nimport Rind.X86_64.SlhDsa.Kernels\n")
     write(root / "proofs/Rind/X86_64/Kdf/FunsExternal.lean", "module\nimport Rind.X86_64.SlhDsaGlue\n")
-    write(root / "proofs/Rind/X86_64/Setup/FunsExternal.lean", "module\nimport Rind.X86_64.Kdf.Funs\n")
-    write(root / "proofs/Rind/X86_64/Constructors/FunsExternal.lean", "module\nimport Rind.X86_64.Setup.Funs\n")
+    write(root / "proofs/Rind/X86_64/Setup/TypesExternal.lean", "module\nimport Rind.X86_64.Kdf.Funs\n")
     git("add", "proofs")
     git("commit", "-qm", "translation consumers")
     for path, expected in (
-        ("proofs/Rind/X86_64/SlhDsa/AssemblyExternal.lean", {"SlhDsa.Kernels", "SlhDsaGlue", "Kdf.Funs", "Setup.Funs", "Constructors.Funs"}),
+        ("proofs/Rind/X86_64/SlhDsa/AssemblyExternal.lean", {"SlhDsa.Kernels", "SlhDsaGlue", "Kdf.Funs", "Setup.Funs"}),
         ("rind/src/low/x86_64/slhdsa.rs", {"SlhDsa.Kernels", "SlhDsaGlue"}),
         ("rind/src/low/x86_64/ghash.rs", {"AesOps.KeyBits"}),
-        ("rind/src/high/hpke.rs", {"Setup.Funs", "Constructors.Funs"}),
+        ("rind/src/high/hpke.rs", {"Setup.Funs"}),
     ):
         write(root / path, "module\n")
         found = select()

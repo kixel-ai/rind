@@ -81,9 +81,9 @@ The following proofs also cover the outer key encodings and dispatch.
   aarch64, armv7 and 64-bit portable.
   `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
   every curve and digest pairing on x86_64, aarch64 and armv7.
-  `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64. That
-  wrapper models the descriptor projection, quoted in
-  `Setup/FunsExternal.lean`, and calls the translated SPKI reader.
+  `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64. It
+  models only `agreement::PublicKey::from_spki`, by hand, over the translated
+  SPKI reader.
 - On x86_64, `AnyKeyLoad.lean` covers `rind::KeyPair::from_pkcs8`, translated
   with every Cargo feature on: reading the key's type, and each type's own
   loader. `ClassicalKeyLoad.lean` covers it translated without `ml-dsa` and

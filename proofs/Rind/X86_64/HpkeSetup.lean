@@ -8,6 +8,7 @@ public import Rind.X86_64.P384Agreement
 public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.Setup.Funs
 public import Rind.X86_64.EcdsaPublicKey
+public import Rind.X86_64.XWingApi
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.hpke
 open rind.x86_64.curves rind.x86_64.kdf rind.x86_64.nist rind.x86_64.mlkem
@@ -18,10 +19,9 @@ open rind.x86_64.curves rind.x86_64.kdf rind.x86_64.nist rind.x86_64.mlkem
 `Ready` connects sender and recipient setup to their first operation.
 `ExportOnly` is the corresponding invariant for the export-only suite.
 The KEM lemmas take the underlying primitive's result as a hypothesis.
-`PublicHandle` and `PrivateHandle` identify the boxed keys whose dispatch
-`Setup/FunsExternal` models. The descriptors and matching keys are inputs.
-`HpkeConstructors` translates the public constructors above this family
-and supplies the agreement and KEM results.
+`PublicHandle` and `PrivateHandle` identify the KEM of a boxed key. The
+descriptors and matching keys are inputs. `HpkeConstructors` proves the public
+constructors and supplies the agreement and KEM results.
 -/
 
 namespace rind.x86_64.setup
@@ -238,18 +238,26 @@ theorem from_encoding (a : high.agreement.Algorithm) (b : Slice U8) (hb : b.leng
   rw [setSlice!_eq _ _ _ (by simpa [Slice.length] using hb)]
   simp
 
+theorem public_key_clone (pk : high.agreement.PublicKey) :
+    high.agreement.PublicKey.Insts.CoreCloneClone.clone pk = ok pk := by
+  have h : core.array.CloneArray.clone core.clone.CloneU8 pk.bytes = ok pk.bytes :=
+    mid.mlkem.array_clone _ core.marker.CopyU8 core.fmt.DebugU8 (fun _ => rfl) _
+  simp [high.agreement.PublicKey.Insts.CoreCloneClone.clone,
+    low.generic.zeroise.ZeroableRef.Insts.CoreCloneClone.clone, h, lift]
+
 theorem x25519_parse (h : Runs) (b : Slice U8) :
-    high.agreement.PublicKey.new .X25519 b ⦃ r =>
-      if b.length = 32 then ∃ pk, r = .Ok pk ∧ pk.algorithm = .X25519 ∧
+    high.agreement.PublicKey.new high.agreement.X25519 b ⦃ r =>
+      if b.length = 32 then ∃ pk, r = .Ok pk ∧ pk.algorithm = high.agreement.X25519 ∧
         high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ out => out = b ⦄
       else r = .Err (.KeyRejected .WrongLength) ⦄ := by
-  unfold high.agreement.PublicKey.new high.agreement.x25519_public_key
+  unfold high.agreement.PublicKey.new high.agreement.X25519
+  simp only [high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.parse_public]
   apply WP.spec_bind (try_from_slice_spec h b)
   intro r hr
   split at hr
   · obtain ⟨_, rfl, _⟩ := hr
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, ite_eq_left (show b.length = 32 by assumption)]
-    apply WP.spec_bind (from_encoding .X25519 b (by omega))
+    apply WP.spec_bind (from_encoding _ b (by omega))
     exact fun pk hp => (WP.spec_ok _).mpr ⟨pk, rfl, hp⟩
   · subst r
     simp [*, core.result.Result.Insts.CoreOpsTry.branch,
@@ -261,13 +269,109 @@ def Normalized (a : high.agreement.Algorithm) (n : Nat)
   pk.algorithm = a ∧ ∃ u, high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ out => out = u ⦄ ∧
     u.length = n ∧ u.val.head? = some 4#u8 ∧ coords u.val = q
 
+/-- A curve's `parse_public` once the point is uncompressed. -/
+def parsePoint {P : Type} (a : high.agreement.Algorithm)
+    (parse : Slice U8 → Result (core.result.Result P error.Error)) (point : Slice U8) :
+    Result (core.result.Result high.agreement.PublicKey error.Error) := do
+  let result ← parse point
+  match result with
+  | .Err e => ok (.Err e)
+  | .Ok _ =>
+    let pk ← high.agreement.PublicKey.from_encoding a point
+    ok (.Ok pk)
+
+/-- `?` on each side of a bind over the same result, by cases of the result. -/
+macro "try_by_cases" : tactic => `(tactic| (
+  congr 1; funext r
+  cases r <;> simp [core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]))
+
+/-- An arm that writes the uncompressed point first. -/
+macro "rewritten_arm" : tactic => `(tactic| (
+  simp only [uncurry_apply_pair]
+  congr 1; funext ⟨r, _⟩
+  cases r
+  · simp [core.result.Result.Insts.CoreOpsTry.branch, parsePoint]
+    try_by_cases
+  · simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]))
+
+/-- `parse_public`, whose arms repeat the curve's check, reads the point by its
+first byte as `uncompressedPoint` does. -/
+macro "parse_public_by_prefix" : tactic => `(tactic| (
+  split
+  · rw [ite_eq_left (by decide)]
+    simp only [bind_ok, uncurry_apply_pair, parsePoint]
+    try_by_cases
+  · rw [ite_eq_right (by decide), ite_eq_left (by decide)]
+    rewritten_arm
+  · rw [ite_eq_right (by decide), ite_eq_left (by decide)]
+    rewritten_arm
+  · rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left (by decide)]
+    rewritten_arm
+  · rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left (by decide)]
+    rewritten_arm
+  · rename_i h4 h2 h3 h6 h7
+    have ne : ∀ {t u v : U8}, t ≠ u → u = v → t ≠ v := fun h e => e ▸ h
+    simp [ne h4 (UScalar.eq_of_val_eq rfl : _ = 4#u8), ne h2 (UScalar.eq_of_val_eq rfl : _ = 2#u8),
+      ne h3 (UScalar.eq_of_val_eq rfl : _ = 3#u8), ne h6 (UScalar.eq_of_val_eq rfl : _ = 6#u8),
+      ne h7 (UScalar.eq_of_val_eq rfl : _ = 7#u8), core.convert.IntoFrom.into,
+      error.Error.Insts.CoreConvertFromKeyFormatError.from]))
+
+theorem P256.parse_public_eq (a : high.agreement.Algorithm) (bytes : Slice U8) :
+    high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.parse_public a bytes = (do
+      let (u, _) ← uncompressedPoint bytes mid.p256.PublicKey.decompress (Array.repeat 65#usize 0#u8).to_slice
+      match u with
+      | .Err e => ok (.Err e)
+      | .Ok point => parsePoint a mid.p256.PublicKey.from_x962_uncompressed point) := by
+  unfold high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.parse_public uncompressedPoint
+  rcases hb : bytes.val with _ | ⟨t, rest⟩
+  · simp [core.slice.Slice.first, hb, core.convert.IntoFrom.into,
+      error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · simp only [core.slice.Slice.first, hb, bind_ok, lift, Array.to_slice_mut]
+    show (match t with
+      | 4#uscalar => _ | 2#uscalar => _ | 3#uscalar => _ | 6#uscalar => _ | 7#uscalar => _ | _ => _) = _
+    parse_public_by_prefix
+
+theorem P384.parse_public_eq (a : high.agreement.Algorithm) (bytes : Slice U8) :
+    high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.parse_public a bytes = (do
+      let (u, _) ← uncompressedPoint bytes mid.p384.PublicKey.decompress (Array.repeat 97#usize 0#u8).to_slice
+      match u with
+      | .Err e => ok (.Err e)
+      | .Ok point => parsePoint a mid.p384.PublicKey.from_x962_uncompressed point) := by
+  unfold high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.parse_public uncompressedPoint
+  rcases hb : bytes.val with _ | ⟨t, rest⟩
+  · simp [core.slice.Slice.first, hb, core.convert.IntoFrom.into,
+      error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · simp only [core.slice.Slice.first, hb, bind_ok, lift, Array.to_slice_mut]
+    show (match t with
+      | 4#uscalar => _ | 2#uscalar => _ | 3#uscalar => _ | 6#uscalar => _ | 7#uscalar => _ | _ => _) = _
+    parse_public_by_prefix
+
+theorem P521.parse_public_eq (a : high.agreement.Algorithm) (bytes : Slice U8) :
+    high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.parse_public a bytes = (do
+      let (u, _) ← uncompressedPoint bytes mid.p521.PublicKey.decompress (Array.repeat 133#usize 0#u8).to_slice
+      match u with
+      | .Err e => ok (.Err e)
+      | .Ok point => parsePoint a mid.p521.PublicKey.from_x962_uncompressed point) := by
+  unfold high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.parse_public uncompressedPoint
+  rcases hb : bytes.val with _ | ⟨t, rest⟩
+  · simp [core.slice.Slice.first, hb, core.convert.IntoFrom.into,
+      error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · simp only [core.slice.Slice.first, hb, bind_ok, lift, Array.to_slice_mut]
+    show (match t with
+      | 4#uscalar => _ | 2#uscalar => _ | 3#uscalar => _ | 6#uscalar => _ | 7#uscalar => _ | _ => _) = _
+    parse_public_by_prefix
+
 theorem p256_parse (h : Runs) (held : Held) (b : Slice U8) :
-    high.agreement.PublicKey.new .ECDH_P256 b ⦃ r =>
-      P256.sec1Outcome b.val (Normalized .ECDH_P256 65 (fun u => some (x962Coords u))) r ⦄ := by
-  simp only [high.agreement.PublicKey.new, parseNist]
+    high.agreement.PublicKey.new high.agreement.ECDH_P256 b ⦃ r =>
+      P256.sec1Outcome b.val (Normalized high.agreement.ECDH_P256 65 (fun u => some (x962Coords u))) r ⦄ := by
+  rw [show high.agreement.PublicKey.new high.agreement.ECDH_P256 b =
+      high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.parse_public high.agreement.ECDH_P256 b by
+    unfold high.agreement.PublicKey.new high.agreement.ECDH_P256; rfl, P256.parse_public_eq]
   refine P256.parse_sec1 h held 65#usize (by decide)
-    (good := Normalized .ECDH_P256 65 (fun u => some (x962Coords u)))
-    (parsePoint .ECDH_P256 mid.p256.PublicKey.from_x962_uncompressed) ?_ b
+    (good := Normalized high.agreement.ECDH_P256 65 (fun u => some (x962Coords u)))
+    (parsePoint high.agreement.ECDH_P256 mid.p256.PublicKey.from_x962_uncompressed) ?_ b
   intro u
   unfold parsePoint
   apply WP.spec_bind (P256.public_from_x962_spec h u)
@@ -288,12 +392,14 @@ theorem p256_parse (h : Runs) (held : Held) (b : Slice U8) :
   · subst r; simp
 
 theorem p384_parse (h : Runs) (b : Slice U8) :
-    high.agreement.PublicKey.new .ECDH_P384 b ⦃ r =>
-      P384.sec1Outcome b.val (Normalized .ECDH_P384 97 (fun u => some (p384Coords u))) r ⦄ := by
-  simp only [high.agreement.PublicKey.new, parseNist]
+    high.agreement.PublicKey.new high.agreement.ECDH_P384 b ⦃ r =>
+      P384.sec1Outcome b.val (Normalized high.agreement.ECDH_P384 97 (fun u => some (p384Coords u))) r ⦄ := by
+  rw [show high.agreement.PublicKey.new high.agreement.ECDH_P384 b =
+      high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.parse_public high.agreement.ECDH_P384 b by
+    unfold high.agreement.PublicKey.new high.agreement.ECDH_P384; rfl, P384.parse_public_eq]
   refine P384.parse_sec1 h 97#usize (by decide)
-    (good := Normalized .ECDH_P384 97 (fun u => some (p384Coords u)))
-    (parsePoint .ECDH_P384 mid.p384.PublicKey.from_x962_uncompressed) ?_ b
+    (good := Normalized high.agreement.ECDH_P384 97 (fun u => some (p384Coords u)))
+    (parsePoint high.agreement.ECDH_P384 mid.p384.PublicKey.from_x962_uncompressed) ?_ b
   intro u
   unfold parsePoint
   apply WP.spec_bind (P384.public_from_x962_spec h u)
@@ -314,12 +420,14 @@ theorem p384_parse (h : Runs) (b : Slice U8) :
   · subst r; simp
 
 theorem p521_parse (h : Runs) (b : Slice U8) :
-    high.agreement.PublicKey.new .ECDH_P521 b ⦃ r =>
-      P521.sec1Outcome b.val (Normalized .ECDH_P521 133 (fun u => some (p521Coords u))) r ⦄ := by
-  simp only [high.agreement.PublicKey.new, parseNist]
+    high.agreement.PublicKey.new high.agreement.ECDH_P521 b ⦃ r =>
+      P521.sec1Outcome b.val (Normalized high.agreement.ECDH_P521 133 (fun u => some (p521Coords u))) r ⦄ := by
+  rw [show high.agreement.PublicKey.new high.agreement.ECDH_P521 b =
+      high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.parse_public high.agreement.ECDH_P521 b by
+    unfold high.agreement.PublicKey.new high.agreement.ECDH_P521; rfl, P521.parse_public_eq]
   refine P521.parse_sec1 h 133#usize (by decide)
-    (good := Normalized .ECDH_P521 133 (fun u => some (p521Coords u)))
-    (parsePoint .ECDH_P521 mid.p521.PublicKey.from_x962_uncompressed) ?_ b
+    (good := Normalized high.agreement.ECDH_P521 133 (fun u => some (p521Coords u)))
+    (parsePoint high.agreement.ECDH_P521 mid.p521.PublicKey.from_x962_uncompressed) ?_ b
   intro u
   unfold parsePoint
   apply WP.spec_bind (P521.public_from_x962_spec h u)
@@ -365,7 +473,7 @@ theorem dh_pair (d : high.hpke.DhKem) (k : high.agreement.PrivateKey) (kem : hig
         high.hpke.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref sk.public =
           high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref k.public ⦄ := by
   simp [high.hpke.DhKem.pair, high.agreement.PrivateKey.public_key,
-    high.agreement.PublicKey.Insts.CoreCloneClone.clone, low.generic.zeroise.ZeroableRef.new,
+    public_key_clone, low.generic.zeroise.ZeroableRef.new,
     high.hpke.PrivateKey.new, high.hpke.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref]
 
 /-- A canonical recipient key is accepted exactly when agreement accepts it. -/
@@ -496,7 +604,7 @@ theorem dh_encap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     rintro _ rfl
     apply WP.spec_bind (shared_secret_dh_spec _ hr _ _ _ _ hraw hown hrm)
     intro sh h
-    simp only [high.agreement.PublicKey.Insts.CoreCloneClone.clone, bind_ok, WP.spec_ok]
+    simp only [public_key_clone, bind_ok, WP.spec_ok]
     exact ⟨sh, rfl, h⟩
   · intro e hg
     simp [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
@@ -518,31 +626,61 @@ theorem dh_encap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
           (bv own.val ++ bv remote.val)) sh ⦄ :=
   (dh_encap_result (kem := kem) d hr peer remote hp hrm).1 k own raw secret hg ha hs ho hraw hown
 
-/-! ## Concrete post-quantum dispatch -/
+/-! ## Post-quantum KEMs -/
 
-/-- The model keeps a live key of the precise KEM inside each handle.
-The Rust wrapper match supplies the link to the translated HPKE code. -/
+/-- A key as `Encap` boxes it, with its KEM. -/
 inductive PublicHandle : {S Dk Ek Ct Ss Seed : Type} → (A : high.kem.Algorithm S Dk Ek Ct Ss Seed) →
     high.kem.EncapsulationKey S Dk Ek Ct Ss Seed → high.hpke.Encap → Prop where
-  | ml512 k : PublicHandle (MlKemApi.inst .ML_KEM_512) k (.MlKem512 k)
-  | ml768 k : PublicHandle (MlKemApi.inst .ML_KEM_768) k (.MlKem768 k)
-  | ml1024 k : PublicHandle (MlKemApi.inst .ML_KEM_1024) k (.MlKem1024 k)
-  | xwing k : PublicHandle XWing.inst k (.XWing k)
+  | ml512 k : PublicHandle (MlKemApi.inst .ML_KEM_512) k (.MlKem512 (some k))
+  | ml768 k : PublicHandle (MlKemApi.inst .ML_KEM_768) k (.MlKem768 (some k))
+  | ml1024 k : PublicHandle (MlKemApi.inst .ML_KEM_1024) k (.MlKem1024 (some k))
+  | xwing k : PublicHandle XWing.inst k (.XWing (some k))
 
+/-- A key as `Decap` boxes it, with its KEM. -/
 inductive PrivateHandle : {S Dk Ek Ct Ss Seed : Type} → (A : high.kem.Algorithm S Dk Ek Ct Ss Seed) →
     high.kem.DecapsulationKey S Dk Ek Ct Ss Seed → high.hpke.Decap → Prop where
-  | ml512 k : PrivateHandle (MlKemApi.inst .ML_KEM_512) k (.MlKem512 k)
-  | ml768 k : PrivateHandle (MlKemApi.inst .ML_KEM_768) k (.MlKem768 k)
-  | ml1024 k : PrivateHandle (MlKemApi.inst .ML_KEM_1024) k (.MlKem1024 k)
-  | xwing k : PrivateHandle XWing.inst k (.XWing k)
+  | ml512 k : PrivateHandle (MlKemApi.inst .ML_KEM_512) k (.MlKem512 (some k))
+  | ml768 k : PrivateHandle (MlKemApi.inst .ML_KEM_768) k (.MlKem768 (some k))
+  | ml1024 k : PrivateHandle (MlKemApi.inst .ML_KEM_1024) k (.MlKem1024 (some k))
+  | xwing k : PrivateHandle XWing.inst k (.XWing (some k))
 
 variable {S Dk Ek Ct Ss Seed : Type} {A : high.kem.Algorithm S Dk Ek Ct Ss Seed}
   {ek : high.kem.EncapsulationKey S Dk Ek Ct Ss Seed} {dk : high.kem.DecapsulationKey S Dk Ek Ct Ss Seed}
   {sender : high.hpke.Encap} {recipient : high.hpke.Decap}
 
+/-- Opening the box a handle wraps gives its key. The generated and named types
+of a key agree only by unfolding, which `simp` does not do. -/
+private theorem unboxed {T U : Type} (k : T) (f : T → Result U) :
+    (do let x ← low.generic.zeroable_box.ZeroableBox.get (some k); f x) = f k := by
+  simp [low.generic.zeroable_box.ZeroableBox.get,
+    core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref]
+
+/-- `?` on a result whose error is already an `Error`, then `Ok`, is the result. -/
+private theorem rewrapped {T : Type} (m : Result T) (f : T → Result T)
+    (hf : ∀ r, f r = ok r) : (do let r ← m; f r) = m := by
+  simp [hf]
+
 theorem pq_public (h : PublicHandle A ek sender) :
     high.hpke.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref ⟨kem, sender⟩ =
-      high.kem.EncapsulationKey.Insts.CoreConvertAsRefSliceU8.as_ref A ek := by cases h <;> rfl
+      high.kem.EncapsulationKey.Insts.CoreConvertAsRefSliceU8.as_ref A ek := by
+  unfold high.hpke.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
+  cases h <;> exact unboxed _ _
+
+/-- A post-quantum key's encapsulation is its KEM's. -/
+theorem pq_encap_dispatch (h : PublicHandle A ek sender) :
+    high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ = high.hpke.encapsulate A kem ek := by
+  simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
+    low.generic.zeroise.ZeroableRef.get, bind_ok]
+  cases h <;> refine (unboxed _ _).trans (rewrapped _ _ fun r => ?_) <;>
+    rcases r with ⟨_, _⟩ | _ <;> simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+/-- A post-quantum key's decapsulation is its KEM's. -/
+theorem pq_decap_dispatch (h : PrivateHandle A dk recipient) (pub : high.hpke.PublicKey) :
+    high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ wire = high.hpke.decapsulate A pub.kem dk wire := by
+  simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
+    low.generic.zeroise.ZeroableRef.get, bind_ok]
+  cases h <;> exact unboxed _ _
 
 theorem pq_ciphertext (b : Slice U8) :
     high.hpke.Enc.kem b = ok (.Kem b) ∧
@@ -565,41 +703,31 @@ theorem pq_encap_result (h : PublicHandle A ek sender) :
       high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ ⦃ r => r = .Err e ⦄) := by
   refine ⟨?_, ?_, ?_⟩
   · intro ct raw hr hk
-    have hp : encap A ek kem ⦃ r =>
+    have hp : high.hpke.encapsulate A kem ek ⦃ r =>
         ∃ sh, r = .Ok (.Kem ct, sh) ∧ SharedSecretOf kem (bv raw.val) sh ⦄ := by
-      unfold encap
+      unfold high.hpke.encapsulate
       apply WP.spec_bind hk
       rintro _ ⟨c, s, rfl, hc, hs⟩
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
       apply WP.spec_bind hc
       rintro _ rfl
+      simp only [(pq_ciphertext _).1, bind_ok]
       apply WP.spec_bind hs
       rintro _ rfl
       apply WP.spec_bind (shared_secret_kem_spec kem _ hr)
       exact fun sh hsh => (WP.spec_ok _).mpr ⟨sh, rfl, hsh⟩
-    cases h <;>
-      simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
-        low.generic.zeroise.ZeroableRef.get, bind_ok] <;>
-      apply WP.spec_bind hp <;>
-      rintro _ ⟨sh, rfl, hsh⟩ <;>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] <;>
-      exact (WP.spec_ok _).mpr ⟨sh, rfl, hsh⟩
+    rwa [pq_encap_dispatch h]
   · intro hd
-    have hp : setup.encap A ek kem ⦃ _ => False ⦄div := WP.dspec_bind hd (fun _ hf => hf.elim)
-    cases h <;> simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
-      low.generic.zeroise.ZeroableRef.get, bind_ok, divergent hp, bind_div, WP.dspec_div]
+    have hp : high.hpke.encapsulate A kem ek ⦃ _ => False ⦄div := WP.dspec_bind hd (fun _ hf => hf.elim)
+    rwa [pq_encap_dispatch h]
   · intro e he
-    have hp : encap A ek kem ⦃ r => r = .Err e ⦄ := by
-      unfold encap
+    have hp : high.hpke.encapsulate A kem ek ⦃ r => r = .Err e ⦄ := by
+      unfold high.hpke.encapsulate
       apply WP.spec_bind he
       rintro _ rfl
-      exact (WP.spec_ok _).mpr rfl
-    cases h <;>
-      simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
-        low.generic.zeroise.ZeroableRef.get, bind_ok] <;>
-      apply WP.spec_bind hp <;>
-      rintro _ rfl <;>
       simp [core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    rwa [pq_encap_dispatch h]
 
 theorem pq_encap (h : PublicHandle A ek sender) (ct raw : Slice U8) (hr : raw.length ≤ 64)
     (hk : high.kem.EncapsulationKey.encapsulate A ek ⦃ r =>
@@ -622,13 +750,11 @@ theorem pq_decap_result (h : PrivateHandle A dk recipient) (pub : high.hpke.Publ
         r = .Err (.KeyRejected .WrongLength) ⦄) := by
   constructor
   · intro raw hr hk
-    simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-      low.generic.zeroise.ZeroableRef.get, bind_ok]
-    suffices decap A dk pub.kem wire ⦃ r =>
-        ∃ sh, r = .Ok sh ∧ SharedSecretOf pub.kem (bv raw.val) sh ⦄ by cases h <;> exact this
-    unfold decap
+    rw [pq_decap_dispatch h]
+    unfold high.hpke.decapsulate
     apply WP.spec_bind hk
     rintro _ ⟨c, rfl, hc⟩
+    simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     apply WP.spec_bind hc
     intro s hs
     apply WP.spec_bind hs
@@ -636,14 +762,14 @@ theorem pq_decap_result (h : PrivateHandle A dk recipient) (pub : high.hpke.Publ
     apply WP.spec_bind (shared_secret_kem_spec pub.kem _ hr)
     exact fun sh hsh => (WP.spec_ok _).mpr ⟨sh, rfl, hsh⟩
   · intro hk
-    simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-      low.generic.zeroise.ZeroableRef.get, bind_ok]
-    suffices decap A dk pub.kem wire ⦃ r => r = .Err (.KeyRejected .WrongLength) ⦄ by
-      cases h <;> exact this
-    unfold decap
+    rw [pq_decap_dispatch h]
+    unfold high.hpke.decapsulate
     apply WP.spec_bind hk
     rintro _ rfl
-    exact (WP.spec_ok _).mpr rfl
+    simp [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
+      high.hpke.decapsulate.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once,
+      error.Error.Insts.CoreConvertFromKeyFormatError.from,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 theorem pq_decap (h : PrivateHandle A dk recipient) (pub : high.hpke.PublicKey)
     (raw : Slice U8) (hr : raw.length ≤ 64)
@@ -676,14 +802,15 @@ theorem pq_seed (he : ∃ e, low.entry.Entry.new_secret = ok e) (h : PrivateHand
     high.hpke.PrivateKey.to_bytes ⟨recipient, pub⟩ ⦃ out => Encodes (· = b.val) out ⦄ := by
   obtain ⟨_, he⟩ := he
   simp only [high.hpke.PrivateKey.to_bytes, he, bind_ok]
-  suffices serialize A dk ⦃ out => Encodes (· = b.val) out ⦄ by cases h <;> exact this
-  unfold serialize
+  suffices high.hpke.serialize A dk ⦃ out => Encodes (· = b.val) out ⦄ by
+    cases h <;> (refine (congrArg (WP.spec · _) (unboxed _ _)).mpr ?_; exact this)
+  unfold high.hpke.serialize
   apply WP.spec_bind hk
   rintro _ ⟨seed, rfl, hs⟩
-  simp only [bind_ok]
+  simp only [core.option.Option.expect, Result.ofOption, bind_ok]
   apply WP.spec_bind hs
   rintro _ rfl
-  exact private_bytes _ hb
+  simpa [high.hpke.PrivateKeyBytes.new] using private_bytes _ hb
 
 /-- ML-KEM HPKE serializes the 64-byte seed retained by `from_seed` and
 `generate`, never the expanded decapsulation key. -/
@@ -703,7 +830,7 @@ theorem mlkem_seed (h : Runs) (held : low.entry.Entry.assert_secret_held = ok ()
 theorem xwing_seed (h : Runs) (held : low.entry.Entry.assert_secret_held = ok ())
     (key : XWing.DecapsulationKey)
     (pub : high.hpke.PublicKey) (kept : key.seed.held ≠ 0#u64) :
-    high.hpke.PrivateKey.to_bytes ⟨.XWing key, pub⟩ ⦃ out => Encodes (· = key.seed.bytes.val) out ⦄ := by
+    high.hpke.PrivateKey.to_bytes ⟨.XWing (some key), pub⟩ ⦃ out => Encodes (· = key.seed.bytes.val) out ⦄ := by
   rw [← Array.val_to_slice key.seed.bytes]
   apply pq_seed h.1 (.xwing key) pub key.seed.bytes.to_slice (by simp)
   unfold high.kem.DecapsulationKey.to_seed
@@ -727,7 +854,7 @@ theorem mlkem_bad_length (ps : Spec.MLKEM.ParameterSet)
 
 theorem xwing_bad_length (key : XWing.DecapsulationKey)
     (pub : high.hpke.PublicKey) (hn : wire.length ≠ 1120) :
-    high.hpke.PrivateKey.decapsulate ⟨.XWing key, pub⟩ wire ⦃ r =>
+    high.hpke.PrivateKey.decapsulate ⟨.XWing (some key), pub⟩ wire ⦃ r =>
       r = .Err (.KeyRejected .WrongLength) ⦄ := by
   apply pq_bad_length (.xwing key)
   simpa only [ite_eq_right hn] using XWing.ciphertext_new wire
@@ -735,14 +862,14 @@ theorem xwing_bad_length (key : XWing.DecapsulationKey)
 /-- The serialized scalar is little-endian on X25519 and big-endian on NIST curves. -/
 def ScalarOf (k : high.agreement.Private) (b : List U8) : Prop :=
   match k with
-  | .X25519 x => b.length = 32 ∧ leNat b = wordsNat x.key.val
-  | .P256 x => b.length = 32 ∧ beNat b = wordsNat x.key.scalar.val
-  | .P384 x => b.length = 48 ∧ beNat b = wordsNat x.key.scalar.val
-  | .P521 x => b.length = 66 ∧ beNat b = P521.scNat x.key.scalar
+  | .X25519 x => b.length = 32 ∧ leNat b = wordsNat x.val
+  | .P256 x => b.length = 32 ∧ beNat b = wordsNat x.scalar.val
+  | .P384 x => b.length = 48 ∧ beNat b = wordsNat x.scalar.val
+  | .P521 x => b.length = 66 ∧ beNat b = P521.scNat x.scalar
 
 def HpkeScalar (k : high.agreement.Private) : Prop :=
   match k with
-  | .P521 x => P521.scNat x.key.scalar < n521
+  | .P521 x => P521.scNat x.scalar < n521
   | _ => True
 
 private theorem copy_scalar {n : Usize} (hn : n.val ≤ 66)
@@ -780,32 +907,35 @@ theorem scalar_bytes (he : ∃ e, low.entry.Entry.new_secret = ok e)
   obtain ⟨_, he⟩ := he
   simp only [high.agreement.PrivateKey.to_scalar, he, held, bind_ok]
   have hw : (match k.private with
-    | .X25519 x => high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key
-    | .P256 x => high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key
-    | .P384 x => high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key
-    | .P521 x => high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key) (Array.repeat 66#usize 0#u8).to_slice ⦃ r =>
+    | .X25519 x => high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x
+    | .P256 x => high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x
+    | .P384 x => high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x
+    | .P521 x => high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x) (Array.repeat 66#usize 0#u8).to_slice ⦃ r =>
       ∃ b, r.1 = .Ok b ∧ b.length ≤ 66 ∧ r.2.length = 66 ∧
         r.2.val.take b.length = b.val ∧ ScalarOf k.private b.val ⦄ := by
     cases hkey : k.private <;> rw [hkey] at hk
     · rename_i x
-      exact copy_scalar (n := 32#usize) (by decide) _ _ (WP.spec_mono (u64x4_to_le_spec x.key)
+      exact copy_scalar (n := 32#usize) (by decide) _ _ (WP.spec_mono (u64x4_to_le_spec x)
         fun a ha => ⟨a.property, ha⟩)
     · rename_i x
       simp only [high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_scalar, mid.p256.Scalar.BYTES]
-      exact copy_scalar (n := 32#usize) (by decide) _ (ScalarOf (.P256 x)) (WP.spec_mono (P256.u64x4_to_be_spec x.key.scalar)
+      exact copy_scalar (n := 32#usize) (by decide) _ (ScalarOf (.P256 x)) (WP.spec_mono (P256.u64x4_to_be_spec x.scalar)
         fun a ha => ⟨a.property, ha⟩)
     · rename_i x
       simp only [high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_scalar, mid.p384.Scalar.BYTES]
-      exact copy_scalar (n := 48#usize) (by decide) _ (ScalarOf (.P384 x)) (WP.spec_mono (P384.u64x6_to_be_spec x.key.scalar)
+      exact copy_scalar (n := 48#usize) (by decide) _ (ScalarOf (.P384 x)) (WP.spec_mono (P384.u64x6_to_be_spec x.scalar)
         fun a ha => ⟨a.property, ha⟩)
     · rename_i x
       simp only [high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar, mid.p521.Scalar.BYTES]
-      exact copy_scalar (n := 66#usize) (by decide) _ (ScalarOf (.P521 x)) (WP.spec_mono (P521.scalar_as_bytes_spec x.key.scalar hk)
+      exact copy_scalar (n := 66#usize) (by decide) _ (ScalarOf (.P521 x)) (WP.spec_mono (P521.scalar_as_bytes_spec x.scalar hk)
         fun a ha => ⟨a.property, ha⟩)
   cases hkey : k.private <;> rw [hkey] at hw <;>
-    apply WP.spec_bind hw <;> rintro ⟨r, out⟩ ⟨b, hb, hlen, -, -, hp⟩ <;>
-    simp only at hb <;> subst r <;>
-    refine WP.spec_mono (buffer_from_slice_spec b hlen) fun _ hs => WP.spec_mono hs fun s hs => ?_ <;>
+    simp only [Array.to_slice_mut, lift, bind_ok, uncurry_apply_pair] <;>
+    refine WP.spec_bind (WP.spec_bind hw (Pₖ := fun r => ∃ b, r = .Ok b ∧ b.length ≤ 66 ∧ ScalarOf _ b.val)
+      fun ⟨r, out⟩ ⟨b, hb, hlen, _, _, hp⟩ => (WP.spec_ok _).mpr ⟨b, hb, hlen, hp⟩) ?_ <;>
+    rintro _ ⟨b, rfl, hlen, hp⟩ <;>
+    simp only [high.signature.Buffer.encoded, core.result.Result.expect, bind_ok] <;>
+    refine WP.spec_bind (buffer_from_slice_spec (N := 66#usize) b hlen) fun _ hs => (WP.spec_ok _).mpr (WP.spec_mono hs fun s hs => ?_) <;>
     exact ⟨by simpa [Slice.length, hs] using hlen, hs ▸ hp⟩
 
 theorem dh_private (he : ∃ e, low.entry.Entry.new_secret = ok e)
@@ -880,7 +1010,7 @@ theorem first_open (he : ∃ e, low.entry.Entry.new_secret = ok e) (held : Held)
   exact hop
 
 def Exported (k : high.hpke.Kdf) (sid ss info : List Byte) (ctx out : Slice U8)
-    (r : core.result.Result Unit kdf.error.Error × Slice U8) : Prop :=
+    (r : core.result.Result Unit error.Error × Slice U8) : Prop :=
   let a := k.hkdf
   if out.length ≤ 255 * tagLen a then
     r.1 = .Ok () ∧ r.2.length = out.length ∧
@@ -1044,7 +1174,7 @@ theorem dh_derive_nist (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     rw [he]
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.hpke.DhKem.pair,
       low.generic.zeroise.ZeroableRef.new, high.agreement.PrivateKey.public_key,
-      high.agreement.PublicKey.Insts.CoreCloneClone.clone, Std.uncurry_apply_pair, WP.spec_ok]
+      public_key_clone, Std.uncurry_apply_pair, WP.spec_ok]
     exact ⟨key, rfl, hkey⟩
   · rename_i he
     subst r
@@ -1131,7 +1261,7 @@ private theorem derive_montgomery (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
   rw [← heq, ofBv_bv]
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.hpke.DhKem.pair,
     low.generic.zeroise.ZeroableRef.new, high.agreement.PrivateKey.public_key,
-    high.agreement.PublicKey.Insts.CoreCloneClone.clone, Std.uncurry_apply_pair, WP.spec_ok]
+    public_key_clone, Std.uncurry_apply_pair, WP.spec_ok]
   exact ⟨key, rfl, hkey⟩
 
 /-- RFC 9180 §7.1.3 for X25519 loads all 32 expanded bytes without rejection. -/
@@ -1148,23 +1278,55 @@ theorem dh_derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     derive_montgomery (kem := kem) d hr (by omega) hm (x25519Key o)
       (by rw [ha, hn]; exact x25519_from_scalar h hi) ikm hlen
 
-/-- `agreement::PublicKey::from_spki`, from the algorithm dispatch quoted
-in `Setup/FunsExternal`. NIST accepts both RFC 5480 algorithm identifiers. -/
+/-!
+# Agreement SPKI
+
+`agreement::PublicKey::from_spki`, by hand over DER's own translation of the
+reader. NIST accepts both RFC 5480 algorithm identifiers.
+
+```rust
+    fn decode_spki<'a>(&self, der: &'a [u8]) -> Result<&'a [u8], Error> {
+        let ec = [&asn1::oid::id_ecPublicKey, &asn1::oid::id_ecDH];
+        let curve = |oid: asn1::ObjectId| Some(asn1::Any::ObjectId(oid));
+        match self.id {
+            AlgorithmId::X25519 => spki::decode(der, &[&asn1::oid::id_X25519], None),
+            AlgorithmId::EcdhP256 => spki::decode(der, &ec, curve(curve::P256::oid())),
+            AlgorithmId::EcdhP384 => spki::decode(der, &ec, curve(curve::P384::oid())),
+            AlgorithmId::EcdhP521 => spki::decode(der, &ec, curve(curve::P521::oid())),
+        }
+    }
+
+    pub fn from_spki(algorithm: &'static Algorithm, der: &[u8]) -> Result<Self, Error> {
+        Self::new(algorithm, algorithm.decode_spki(der)?)
+    }
+
+```
+-/
+
+/-- `agreement::PublicKey::from_spki`. -/
 def high.agreement.PublicKey.from_spki (a : high.agreement.Algorithm) (der : Slice U8) :=
   let ec := (Array.make 2#usize [rind.der.ecPublicKeyOid, rind.der.ecDHOid]).to_slice
   let parse := high.agreement.PublicKey.new a
-  match a with
+  match a.id with
   | .X25519 => spkiThen (Array.make 1#usize [rind.der.x25519Oid]).to_slice none parse der
-  | .ECDH_P256 => spkiThen ec (some (.ObjectId rind.der.prime256v1Oid)) parse der
-  | .ECDH_P384 => spkiThen ec (some (.ObjectId rind.der.secp384r1Oid)) parse der
-  | .ECDH_P521 => spkiThen ec (some (.ObjectId rind.der.secp521r1Oid)) parse der
+  | .EcdhP256 => spkiThen ec (some (.ObjectId rind.der.prime256v1Oid)) parse der
+  | .EcdhP384 => spkiThen ec (some (.ObjectId rind.der.secp384r1Oid)) parse der
+  | .EcdhP521 => spkiThen ec (some (.ObjectId rind.der.secp521r1Oid)) parse der
 
 theorem agreement_spki_panic_free (h : Runs) (held : Held) (a : high.agreement.Algorithm) (der : Slice U8) :
     PanicFree (high.agreement.PublicKey.from_spki a der) := by
-  cases a <;> unfold high.agreement.PublicKey.from_spki <;> apply spkiThen_safe <;> intro b
-  · exact .of_spec (x25519_parse h b)
-  · exact .of_spec (p256_parse h held b)
-  · exact .of_spec (p384_parse h b)
-  · exact .of_spec (p521_parse h b)
+  rcases a with ⟨_ | _ | _ | _⟩ <;> unfold high.agreement.PublicKey.from_spki <;> apply spkiThen_safe <;> intro b
+  · have hp := x25519_parse h b
+    unfold high.agreement.X25519 at hp
+    exact .of_spec hp
+  · have hp := p256_parse h held b
+    unfold high.agreement.ECDH_P256 at hp
+    exact .of_spec hp
+  · have hp := p384_parse h b
+    unfold high.agreement.ECDH_P384 at hp
+    exact .of_spec hp
+  · have hp := p521_parse h b
+    unfold high.agreement.ECDH_P521 at hp
+    exact .of_spec hp
 
 end rind.x86_64.setup

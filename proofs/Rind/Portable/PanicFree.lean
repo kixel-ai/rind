@@ -19,10 +19,9 @@ is what `mont_products` needs of the modulus.
 namespace rind.portable
 
 theorem x25519_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
-    (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
+    (k : mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
     (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree
-      high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey key peer) :=
+    PanicFree (high.agreement.PrivateKey.agree key peer) :=
   .of_spec (x25519_agree h key k hk peer)
 
 theorem xwing_ciphertext_new_panic_free (s : Slice U8) : PanicFree (high.kem.Ciphertext.new XWing.inst s) :=

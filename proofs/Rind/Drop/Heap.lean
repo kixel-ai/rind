@@ -123,13 +123,11 @@ structure Block where
   deriving DecidableEq
 
 /-- A type's size and the blocks its value may own. A shape of fewer values
-also has the bytes they all hold at some offsets, its `tags`, and the bases at
-which a static table starts, whose first quadword is a function's address. -/
+also has the bytes they all hold at some offsets, its `tags`. -/
 structure Shape where
   size : Nat
   blocks : List Block := []
   tags : List (Nat × BitVec 8) := []
-  tables : List (Base × String) := []
 
 def Block.Set (m : Mem) (p : Addr) (b : Block) : Prop :=
   (∀ f ∈ b.tags, f.on (m (p + BitVec.ofNat 64 f.off)) = true) ∧ (b.null = true → start m p b.base ≠ 0)
@@ -803,7 +801,7 @@ theorem Trace.Holds.other (ok : t.Holds sh h rest scratch m p m') {x : Addr} (hx
     (out : ∀ b, ¬ sh.In m p b x) : m' x = m x :=
   (ok.mem x hx (spared.mono fun _ => .inl)).trans (after_other out fun e he => ok.fits e (List.mem_reverse.mp he))
 
-/-- Neither the drop nor the allocator may write `x`, as in a static table. -/
+/-- Neither the drop nor the allocator may write `x`, as in a jump table. -/
 structure Shape.Fixed (sh : Shape) (h : Heap) (rest : Cell → Prop) (scratch : Addr → Prop) (m : Mem) (p x : Addr) : Prop where
   scratch : ¬ scratch x
   spared : h.Spares rest x
