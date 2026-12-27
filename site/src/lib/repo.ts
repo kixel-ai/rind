@@ -21,6 +21,10 @@ export const sources = [
 	"README.md",
 	"docs/benchmarks.md",
 	"docs/migrating/guide.md",
+	"docs/platforms.md",
+	"docs/randomness.md",
+	"Cargo.toml",
+	"rind/Cargo.toml",
 	// What benchmarks.ts's report is rendered from.
 	"admin/bench-report",
 	"admin/lean_foundations.py",

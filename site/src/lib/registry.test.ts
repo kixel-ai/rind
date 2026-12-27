@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { untar } from "./registry";
+import { expect, spyOn, test } from "bun:test";
+import { publishedVersion, untar } from "./registry";
 
 // One ustar entry: a 512-byte header, then the body padded to 512.
 function entry(name: string, body: string, size = body.length.toString(8).padStart(11, "0")): Uint8Array {
@@ -27,4 +27,21 @@ test("untar calls a size that is not octal a corrupt archive", () => {
 	expect(() => untar(archive(entry("x/Cargo.toml", "a", "zzzz"), entry("x/README.md", "b")), "x/README.md")).toThrow(
 		"the crate archive is corrupt",
 	);
+});
+
+test("publishedVersion uses the newest non-yanked stable release without fetching an archive", async () => {
+	const fetch = spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response([
+		{ vers: "1.4.0", yanked: false },
+		{ vers: "1.5.0", yanked: true },
+		{ vers: "1.6.0-rc.1", yanked: false },
+		{ vers: "1.2.0", yanked: false },
+	].map((entry) => JSON.stringify(entry)).join("\n")));
+	try {
+		expect(await publishedVersion("fixture-rind")).toBe("1.4.0");
+		expect(await publishedVersion("fixture-rind")).toBe("1.4.0");
+		expect(fetch).toHaveBeenCalledTimes(1);
+		expect(fetch.mock.calls[0]?.[0]).toBe("https://index.crates.io/fi/xt/fixture-rind");
+	} finally {
+		fetch.mockRestore();
+	}
 });

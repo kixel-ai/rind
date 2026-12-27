@@ -178,12 +178,15 @@ class Agreement(unittest.TestCase):
                          "compare a new push filter with quest.toml here")
 
     def test_site(self):
-        # The deploy's push filter names only the prose the site quotes, and its schedule picks up the other inputs.
+        # Deploy immediately when quoted prose or core Cargo metadata changes.
         lines = Path("site/inputs.txt").read_text(encoding="utf-8").splitlines()
         listed = {line for line in lines if line and not line.startswith("#")}
         self.assertEqual(set(TASKS["site"]["paths"]), listed | {
             "site/", "sh/site.sh", "flake.nix", "flake.lock", ".github/actions/nix/"})
-        prose = {"README.md", "docs/migrating/guide.md"}
+        prose = {
+            "README.md", "docs/migrating/guide.md", "docs/platforms.md",
+            "docs/randomness.md", "Cargo.toml", "rind/Cargo.toml",
+        }
         self.assertLessEqual(prose, listed)
         self.assertEqual(set(workflow_paths("site-deploy")), prose | {
             "site/**", ".github/workflows/site-deploy.yml"})

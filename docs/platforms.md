@@ -139,27 +139,6 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   instructions with `admin/ct-vartime`; the `cross` task does not build them.
   It scans `s390x` and 32-bit and 64-bit PowerPC too. None of these scans
   checks for secret-dependent branches.
-  The nightly check also compiles the
-  library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
-  task), and every published adapter for both, with rind-rustls's and
-  rind-ring's tests for each (`wasm`); `CHECK_MODULES='cross wasm' just ci`
-  does so over a branch's diff. `wasm32-unknown-unknown` enables `getrandom/wasm_js`
-  for JavaScript randomness, as rind-ring's `wasm32_unknown_unknown_js` does
-  for a ring caller; the WASI target uses its system random source. There the
-  adapters' upstreams need what they need with any backend, which
-  [admin/wasm-fixture](../admin/wasm-fixture/Cargo.toml) adds: rustls's clock
-  (`rustls-pki-types/web`) and the random sources of jsonwebtoken and str0m.
-  The nightly `build.yml` runs rind's vector tests and rind-rustls's and
-  rind-ring's tests on `wasm32-wasip2` under wasmtime (`just wasm`), without
-  the differential tests, since aws-lc does not build for wasm; Ed25519's CCTV
-  vectors and the expanded ML-DSA wipe check run against data recorded from
-  aws-lc instead, and the adapters' handshakes run rind against itself. It
-  runs rind-rustls's and rind-ring's tests again on `wasm32-unknown-unknown`
-  in Node, under wasm-bindgen's test runner, where rind takes its random
-  source and rustls its clock from JavaScript; rind's own tests read their
-  vectors from files, which that target cannot open. Constant time is unchecked on
-  wasm: ctgrind and the trace checks inspect native code, and a wasm engine
-  compiles rind again, so its JIT may turn a select into a branch.
   RSA and the NIST curves run on 64-bit limbs on 64-bit targets and on
   `wasm32` built with `-C target-feature=+wide-arithmetic` (stable from Rust
   1.101), whose 128-bit products take one or two multiply instructions, and
@@ -172,6 +151,32 @@ with `-C target-cpu=icelake-server`, links no code for the CPUs without it,
 so it is smaller: a rustls client over rind-rustls drops from 5.4 MB to
 4.5 MB there.
 
+## WebAssembly
+
+The nightly check compiles rind and every published adapter for
+`wasm32-wasip2` and `wasm32-unknown-unknown` in its `cross` task and runs
+rind-rustls's and rind-ring's tests for each in its `wasm` task.
+`CHECK_MODULES='cross wasm' just ci` does so over a branch's diff.
+
+For `wasm32-unknown-unknown`, enable `getrandom/wasm_js` to draw randomness
+from JavaScript, as rind-ring's `wasm32_unknown_unknown_js` does for a ring
+caller. The WASI target uses its system random source. The adapters'
+upstreams need the same setup they do with any backend.
+[admin/wasm-fixture](../admin/wasm-fixture/Cargo.toml) enables rustls's clock
+(`rustls-pki-types/web`) and the random sources of jsonwebtoken and str0m.
+
+The nightly `build.yml` runs rind's vector tests and rind-rustls's and
+rind-ring's tests on `wasm32-wasip2` under wasmtime (`just wasm`). Since
+aws-lc does not build for wasm, Ed25519's CCTV vectors and the expanded
+ML-DSA wipe check run against data recorded from aws-lc, and the adapters'
+handshakes run rind against itself. It runs rind-rustls's and rind-ring's
+tests again on `wasm32-unknown-unknown` in Node under wasm-bindgen's test
+runner, where rind takes its random source and rustls its clock from
+JavaScript. Rind's own tests read their vectors from files that this target
+cannot open. Native constant-time checks cannot cover a wasm engine's JIT.
+
+## Builds without `std`
+
 rind is `no_std` with `alloc`, so a target without `std` builds it, given a
 global allocator. CI builds it for `x86_64-unknown-none`,
 `aarch64-unknown-none`, `armv7a-none-eabi`, `thumbv6m-none-eabi` (the
@@ -182,8 +187,8 @@ rind-aws-lc-rs as it is, though aws-lc-rs needs `std`; CI builds all three
 for `x86_64-unknown-none`. Without an OS:
 
 - rind draws random bytes from [getrandom], which has no source there until
-  the caller supplies one through its custom backend, as the README's
-  [Supplying randomness](../README.md#supplying-randomness) shows. Pass the cfg
+  the caller supplies one through its custom backend, as
+  [Supplying randomness](randomness.md) shows. Pass the cfg
   through `RUSTFLAGS` or the target's `rustflags` in `.cargo/config.toml`
   rather than `cargo rustc`, so it reaches every crate.
 - A target with no 32-bit compare-and-swap, such as `thumbv6m` and 32-bit
@@ -224,6 +229,8 @@ for `x86_64-unknown-none`. Without an OS:
 - `RIND_CPU_DISABLE_*` does nothing, and `rind::cpu::Dit::hold()` holds
   nothing, since there are no threads to count guards per: on aarch64 each
   call sets DIT itself where the target enables `+dit`.
+
+## Integer multiplication
 
 rind's secret-dependent code divides no secret and does no floating-point
 arithmetic on any architecture, as `admin/ct-vartime` checks, but it multiplies

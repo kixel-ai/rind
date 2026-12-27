@@ -12,6 +12,10 @@ on:
       - .github/workflows/site-deploy.yml
       - README.md
       - docs/migrating/guide.md
+      - docs/platforms.md
+      - docs/randomness.md
+      - Cargo.toml
+      - rind/Cargo.toml
   # The build's other inputs (site/inputs.txt), such as proof marks, benchmark
   # results, and the adapters' manifests, change many times a day, so they wait
   # for the next of these.
