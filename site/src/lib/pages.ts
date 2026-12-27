@@ -7,7 +7,8 @@ import { benchmarks } from "./benchmarks";
 import * as how from "./how";
 import * as landing from "./landing";
 import { blocks, definitions, link, rebase } from "./markdown";
-import { origin } from "./repo";
+import { warning } from "./replay";
+import { origin, repoUrl } from "./repo";
 import { constantTimeMarkdown, sideChannels } from "./side-channels";
 import * as verified from "./verified";
 
@@ -45,6 +46,7 @@ export const home: Page = {
 			`## ${landing.proofTitle}`,
 			blocks(landing.proofText),
 			`Progress across ${verified.progress.hosts} benchmark CPUs ([coverage](/verified)):\n\n${verified.progress.rows.map((row) => `- **${row.count}/${verified.progress.total} (${row.percentage})** ${row.glyph ? `${row.glyph} ` : ""}${row.label}: ${row.note}`).join("\n")}`,
+			...(warning(verified.replay) ? [warning(verified.replay) as string] : []),
 			"[Coverage](/verified) · [Rigor](/rigor)",
 			...how.markdown(),
 			"## Benchmarks",
@@ -71,11 +73,61 @@ export const home: Page = {
 export const verifiedPage: Page = {
 	path: "/verified",
 	title: verified.title,
-	answers: "Which of Rind’s operations run code a published formal proof covers, on which CPU, with a link to each proof.",
+	answers: "Which of Rind’s operations run code a published formal proof covers, on which CPU, with a link to each proof, what checks each one’s constant time, and when the proofs last passed their scheduled recheck.",
 	markdown: verified.markdown,
 };
 
-export const pages: Page[] = [home, benchmarks, verifiedPage, rigor, sideChannels, ...fromPages];
+// Render the same audit in Astro and in the standalone Markdown twin.
+export function auditMarkdown(a: verified.Audit, checked = verified.replay): string {
+	const stale = warning(checked);
+	const lines = `${a.reviewed_loc} lines of human-reviewed Lean`;
+	const lean = (text: string) => {
+		const fence = "`".repeat(Math.max(3, ...Array.from(text.matchAll(/`+/g), (m) => m[0].length + 1)));
+		return `${fence}lean\n${text}\n${fence}`;
+	};
+	return [
+		`# ${a.title}`,
+		a.awaiting ? `**Awaiting the maintainer’s signature.** ${lines} recorded so far. Unsigned foundations remain in this proof.` : `**${lines}** in the signed foundations.`,
+		...(stale ? [stale] : []),
+		a.claim,
+		`The [proof inventory](${repoUrl}/blob/main/benchmarks/verified.toml) describes ${a.scope}.`,
+		"## Replay",
+		a.replay ? `The last full replay [passed on ${a.replay.date}](${a.replay.url}) at \`${a.replay.commit}\`.` : "This build has no record of a passing full replay.",
+		a.hol_light === "not used" ? "This proof uses no HOL Light axioms." :
+			`[HOL Light replay records](${repoUrl}/blob/main/benchmarks/hol-replays.json) match the checked-out proofs and axioms. The full replay includes HOL Light.`,
+		"## Target theorem statements",
+		...(a.slug === "x25519-aarch64" ? [
+			"On aarch64, the option \`o\` records a CPU check. Whatever its value, [the target definitions](" + repoUrl + "/blob/main/proofs/Rind/Aarch64/S2nCurve25519.lean) use RFC 7748 X25519 and the base point 9.",
+		] : []),
+		...a.theorems.flatMap((t) => [
+			`### \`${t.name}\``,
+			`[Target axiom check](${t.link}) · [${t.template ? "Shared template" : "Source"}](${t.source}) ${t.template ? "copied to" : "in"} \`${t.module}\``,
+			lean(t.statement),
+		]),
+		"## Human-reviewed foundations",
+		...(a.foundations.length ? a.foundations.flatMap((f) => [
+			`### \`${f.module}:${f.declaration}\``,
+			`${f.category} · ${f.lines} LOC including dependencies · reviewed by **${f.reviewer}** on ${f.date}`,
+			`SHA-256 \`${f.sha256}\``,
+			f.justification,
+			...(f.upstream ? [`Upstream pin · ${f.upstream}`] : []),
+			lean(f.source),
+		]) : ["No signed declarations are recorded for this proof."]),
+		"## Upstream foundations",
+		a.upstream.map((f) => `- [${f.name}](${f.link}) · ${f.owner} · \`${f.revision}\` pinned in \`${f.pin}\``).join("\n"),
+		"[All verified operations](/verified) · [What Rind assumes](/rigor#foundations)",
+		"",
+	].join("\n\n");
+}
+
+export const auditPages: Page[] = verified.audits.map((audit) => ({
+	path: `/verified/${audit.slug}`,
+	title: `Proof audit · ${audit.title}`,
+	answers: audit.claim,
+	markdown: () => auditMarkdown(audit),
+}));
+
+export const pages: Page[] = [home, benchmarks, verifiedPage, ...auditPages, rigor, sideChannels, ...fromPages];
 
 // A page's Markdown twin: its Markdown with each link to another of the site's
 // pages pointing at that page's twin, so a reader that follows links stays in Markdown.

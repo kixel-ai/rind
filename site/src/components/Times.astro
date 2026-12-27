@@ -1,7 +1,7 @@
 ---
 // One host's or tier's times: a row per operation, a column per library, each
 // cell its time, its time over the fastest's, its proof, and rind's gap.
-import { type Host, libraryName, marks, proofHref, proofMark, ratio, type Tier } from "../lib/benchmarks";
+import { commitUrl, fullReplay, type Host, libraryName, marks, proofHref, proofMark, ratio, staleProof, type Tier } from "../lib/benchmarks";
 
 interface Props {
 	times: Host | Tier;
@@ -37,6 +37,8 @@ const proofs = "proofs" in t ? t.proofs : undefined;
 									const lib = t.libraries[i];
 									if (c === null) return <td data-lib={lib}>-</td>;
 									const m = marks({ ...t, proofs }, r.id, lib);
+									const stale = staleProof(m.proof);
+									const replay = fullReplay(m.proof);
 									return (
 										<td data-lib={lib}>
 											<i class={`b${c[1]}`} />
@@ -53,6 +55,8 @@ const proofs = "proofs" in t ? t.proofs : undefined;
 													{proofMark(m.proof).glyph}
 												</a>
 											)}
+											{stale && <a class="recheck" href={stale.url}>stale</a>}
+											{replay && <a class="replay-sha" title="Last passing full replay" href={commitUrl(replay.commit)}>{replay.commit.slice(0, 9)}</a>}
 											{m.gap !== undefined && (
 												<a href={`#gap-${m.gap + 1}`} class="gap" title="rind's known gap: what is decided">
 													gap {m.gap + 1}
@@ -71,6 +75,7 @@ const proofs = "proofs" in t ? t.proofs : undefined;
 
 <style is:global>
 	/* Global, under .times, since a scoped style marks each of the thousands of cells. */
+	.times .replay-sha { margin-left: 0.4rem; font: 0.78rem var(--mono); }
 	.times-scroll {
 		overflow-x: auto;
 	}

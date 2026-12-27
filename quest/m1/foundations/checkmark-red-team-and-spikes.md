@@ -40,4 +40,3 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ add an end-to-en
 ## Required
 
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - supplies the `#check_spec_boundary` entry/output satisfiability checks exercised by mutation 4
-- [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - supplies the stale/demotion freshness logic exercised by mutation 5

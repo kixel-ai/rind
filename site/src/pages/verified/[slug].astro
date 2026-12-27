@@ -1,0 +1,31 @@
+---
+import Base from "../../layouts/Base.astro";
+import { html, lex } from "../../lib/markdown";
+import { auditPages } from "../../lib/pages";
+
+export function getStaticPaths() {
+	return auditPages.map((page) => ({ params: { slug: page.path.split("/").at(-1) }, props: { page } }));
+}
+
+const { page } = Astro.props;
+---
+
+<Base page={page} title={`rind · ${page.title}`}>
+	<main>
+		<a href="/verified">← Verified coverage</a>
+		<article set:html={html(lex(page.markdown()))} />
+	</main>
+</Base>
+
+<style>
+	main { width: min(var(--page), 64rem); margin: auto; padding-block: 2rem 4rem; }
+	article { overflow-wrap: anywhere; line-height: 1.6; }
+	article :global(h1) { margin: .4rem 0 .8rem; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.15; }
+	article :global(h1 + p) { border-left: .25rem solid var(--accent); padding: .8rem 1rem; background: var(--surface); }
+	article :global(p) { max-width: 76ch; }
+	article :global(h2) { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: 1.5rem; font-size: 1.4rem; }
+	article :global(h3) { font-size: 1rem; margin: 2rem 0 0; }
+	article :global(pre) { overflow-x: auto; padding: 1rem; background: var(--surface); border-radius: .5rem; }
+	article :global(pre code) { white-space: pre; }
+	article :global(li) { margin: .6rem 0; }
+</style>

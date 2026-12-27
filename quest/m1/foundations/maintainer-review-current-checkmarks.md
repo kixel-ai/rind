@@ -40,5 +40,4 @@ Decided 2026-12-24 ([maintainer](https://github.com/kixel-ai/rind/issues/2684#is
 
 ## Related
 
-- [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - renders these signed declarations verbatim on `rind.kixel.me`
 - [Maintainer reviews and hash-pins the remaining foundations wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - covers tiny specs, `ReuseCache`, and collapsed ABI rules
