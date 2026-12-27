@@ -145,6 +145,16 @@ mod zeroize_on_drop;
 #[cfg(test)]
 mod test;
 
+/// Unit tests for `build.rs`'s target-capability table.
+#[cfg(test)]
+#[expect(
+    dead_code,
+    unreachable_pub,
+    reason = "compiles build.rs to run its target-capability unit tests"
+)]
+#[path = "../build.rs"]
+mod build_rs;
+
 // vvv Public API
 pub use error::{Error, KeyRejected};
 pub use high::signature::any::{Boxed, KeyPair};
