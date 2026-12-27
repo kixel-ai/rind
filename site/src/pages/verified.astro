@@ -93,7 +93,7 @@ import * as v from "../lib/verified";
 												{shown.proof === undefined ? (
 													shown.text
 												) : (
-													<a href={`#${v.proofId(shown.proof)}`} aria-label={shown.label}>
+													<a href={v.proofHref(shown.proof)} aria-label={shown.label}>
 														{shown.text}
 													</a>
 												)}
@@ -132,7 +132,7 @@ import * as v from "../lib/verified";
 									{j > 0 && ", "}
 									<code>{o}</code>
 								</>
-							))}, on {p.platform}: <a href={p.link}>{p.proof}</a>{p.note && `. Not a ✓: ${p.note}.`}
+							))}, on {p.platform}: <a href={v.auditFor(p.index) ? v.proofHref(p.index) : p.link}>{p.proof}</a>{p.note && `. Not a ✓: ${p.note}.`}
 							{p.stale && <a class="recheck" href={p.stale.url}>stale</a>}
 							{p.replay && <a class="replay-sha" title="Last passing full replay" href={commitUrl(p.replay.commit)}>{p.replay.commit.slice(0, 9)}</a>}
 						</li>

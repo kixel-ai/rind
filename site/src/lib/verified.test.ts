@@ -4,11 +4,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fullReplay, type Report, report, staleProof } from "./benchmarks";
-import { llmProject } from "./pages";
+import { html, lex } from "./markdown";
+import { auditMarkdown, llmProject } from "./pages";
 import { badge, badgeFor } from "./constant-time";
 import { freshness, kernels, type Replay, type Run, warning } from "./replay";
-import { root } from "./repo";
-import { hosts, marks, progress, proofs, sections, show } from "./verified";
+import { read, root } from "./repo";
+import { audits, auditFor, markdown, hosts, marks, progress, proofs, sections, show } from "./verified";
 
 // A cell a proof covers shows that proof's mark, styled and labelled by its status.
 test("a proof's cell shows its status's mark", () => {
@@ -40,6 +41,63 @@ test("a shared proof names the generated target alongside the template", () => {
 test("a shared entry lists each generated target", () => {
 	const md5 = proofs.find((p) => p.link.endsWith("/X86_64/Md5.lean"));
 	expect(md5?.proof).toBe("Md5.lean, copied to Rind.Aarch64.Md5, Rind.Armv7.Md5, Rind.Mcu.Md5, Rind.Portable.Md5");
+});
+
+test("every full Rind proof has an audit with its target guards and signed source", () => {
+	const full = proofs.filter((p) => p.status === "full");
+	expect(audits.map((a) => a.index)).toEqual(full.map((p) => p.index));
+	expect(new Set(audits.map((a) => a.slug)).size).toBe(full.length);
+	const coverage = markdown();
+	for (const proof of full) {
+		const audit = auditFor(proof.index)!;
+		const page = auditMarkdown(audit);
+		expect(coverage).toContain(`/verified/${audit.slug}`);
+		expect(audit.claim).toContain("Functional correctness and Rust panic-freedom");
+		expect(audit.claim).toContain("entry checks must pass");
+		expect(page.includes("Awaiting the maintainer")).toBe(audit.awaiting);
+		expect(audit.theorems.length).toBeGreaterThan(0);
+		for (const t of audit.theorems) {
+			const arch = t.name.split(".")[1];
+			expect(t.module.split(".")[1].toLowerCase()).toBe(arch);
+			expect(t.link.toLowerCase()).toContain(`/proofs/rind/${arch}/axioms.lean#l`);
+			if (arch !== "x86_64") expect(t.link).not.toContain("X86_64/");
+			for (const [url, expected] of [[t.link, `'${t.name}'`], [t.source, `theorem ${t.name.split(".").at(-1)} `]]) {
+				const [file, line] = url.split("/blob/main/")[1].split("#L");
+				expect(read(file).split("\n")[Number(line) - 1]).toContain(expected);
+				expect(page).toContain(url);
+			}
+			expect(page).toContain(t.statement);
+			expect(t.statement).not.toContain(":= by");
+		}
+		for (const f of audit.foundations) {
+			expect(f.reviewer).toBeTruthy();
+			expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
+			expect(f.source).toBeTruthy();
+			expect(page).toContain(f.source);
+		}
+	}
+});
+
+test("the target statement keeps hypotheses and nested assignments, and portable SHA-3 uses no HOL Light", () => {
+	const generate = audits.flatMap((a) => a.theorems).find((t) => t.name === "rind.aarch64.x25519_generate")!;
+	expect(generate.statement).toContain("low.aarch64.");
+	expect(generate.statement).toContain("(hi : CurveIfma o)");
+	expect(generate.statement).toContain("generalizing := false");
+	expect(generate.statement).toEndWith("error.Error.RngFailed ⦄");
+	const portable = audits.find((a) => a.slug === "sha-3-portable")!;
+	expect(portable.hol_light).toBe("not used");
+	expect(portable.upstream.map((f) => f.name)).toEqual(["Aeneas", "Charon", "Lean", "Mathlib", "SymCrypt"]);
+});
+
+test("the signed declaration is verbatim even with a Markdown fence in its comment", () => {
+	const f = {
+		module: "Example", declaration: "value", category: "tiny-spec", lines: 5,
+		reviewer: "@reviewer", sha256: "1".repeat(64), date: "2026-12-20", justification: "Test",
+		source: "/-\n```\n-/\ndef value := 3", upstream: "https://example.com/pin",
+	};
+	const page = auditMarkdown({ ...audits[0], foundations: [f], reviewed_loc: 1, awaiting: true });
+	for (const field of [f.reviewer, f.sha256, f.date, f.category, f.upstream, f.source]) expect(page).toContain(field);
+	expect(html(lex(page))).toContain(f.source);
 });
 
 test("finds an LLM-generated project's name", () => {
@@ -121,8 +179,15 @@ test("a Rind proof shows the last full replay commit", () => {
 test("two rechecks that didn't pass demote Rind's ✓s and no other library's", { timeout: 30000 }, () => {
 	const others = (r: Report) => r.verified.filter((v) => v.library !== "rind");
 	const rind = (r: Report) => r.verified.filter((v) => v.library === "rind").map((v) => v.status);
-	expect(rind(rendered(stale))).toEqual(rind(report));
+	const before = rendered(stale);
+	expect(rind(before)).toEqual(rind(report));
+	for (const audit of before.audits) {
+		const page = auditMarkdown(audit, before.replay);
+		expect(page).toContain(warning(stale)!);
+		expect(page).toContain(stale.full!.commit);
+	}
 	const after = rendered(demoted);
+	expect(after.audits).toEqual([]);
 	expect(others(report).some((v) => v.status === "full")).toBe(true);
 	expect(others(after)).toEqual(others(report));
 	expect(rind(after)).toEqual(rind(report).map((status) => (status === "full" ? "assumed" : status)));

@@ -13,6 +13,15 @@ benchmarks/constant-time.toml
 admin/lean_foundations.py
 benchmarks/gaps.toml
 benchmarks/lean-proofs.json
+proofs/docs/trust-base.md
+proofs/Rind/X86_64/X25519Agreement.lean
+proofs/Rind/X86_64/Md5.lean
+proofs/Rind/X86_64/Sha3.lean
+proofs/Rind/X86_64/Axioms.lean
+proofs/Rind/Aarch64/Axioms.lean
+proofs/Rind/Armv7/Axioms.lean
+proofs/Rind/Mcu/Axioms.lean
+proofs/Rind/Portable/Axioms.lean
 benchmarks/verified.toml
 benchmarks/data/azure-arm.json
 benchmarks/data/azure-x64.json

@@ -3,6 +3,7 @@ import { kernels } from "./replay";
 import { report } from "./benchmarks";
 import { builtBy, ref } from "./landing";
 import { repoUrl } from "./repo";
+import { audits } from "./verified";
 
 const title = "Rigor";
 const checks = `${repoUrl}/blob/main/docs/audit/overview.md#checks-and-their-limits`;
@@ -198,6 +199,8 @@ export const certification = `Rind has no FIPS 140-3 validation and has had no i
 
 export const sources = `[Full trust base](${repoUrl}/blob/main/proofs/docs/trust-base.md#trust-base) · [Reviewed axioms](${repoUrl}/blob/main/proofs/allowed-axioms.jsonl) · [Run the proofs](${repoUrl}/blob/main/proofs/README.md) · [Checks and their limits](${checks}) · [Security review](${ref("audit")}) · [Report a vulnerability](${ref("security")})`;
 
+export const auditLinks = audits.map((audit) => ({ label: audit.title, href: `/verified/${audit.slug}` }));
+
 const groupMarkdown = ({ name, lead, tools }: Group) =>
 	`### ${name}\n\n${lead}\n\n${tools.map((t) => `- [${t.name}](${t.href}): ${t.role}`).join("\n")}`;
 
@@ -214,6 +217,7 @@ export const rigor: Page = {
 				part.lead,
 				...part.groups.map(groupMarkdown),
 				...(part.id === "foundations" ? [`### ${assumedTitle}`, assumed.map((a) => `- ${a}`).join("\n")] : []),
+				...(part.id === "foundations" && auditLinks.length ? ["### Per-proof audits", auditLinks.map((audit) => `- [${audit.label}](${audit.href})`).join("\n")] : []),
 			]),
 			`## ${certificationTitle}`,
 			certification,

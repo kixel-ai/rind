@@ -154,6 +154,30 @@ export interface Foundation {
 	source: string;
 }
 
+export interface AuditTheorem {
+	name: string;
+	module: string;
+	statement: string;
+	source: string;
+	template: boolean;
+	link: string;
+}
+
+export interface Audit {
+	index: number;
+	slug: string;
+	title: string;
+	scope: string;
+	claim: string;
+	theorems: AuditTheorem[];
+	foundations: Foundation[];
+	reviewed_loc: number;
+	awaiting: boolean;
+	upstream: { name: string; owner: string; pin: string; revision: string; link: string }[];
+	replay: { commit: string; date: string; url: string } | null;
+	hol_light: "used" | "not used";
+}
+
 export interface Report {
 	schema: 1;
 	slower: number;
@@ -182,6 +206,7 @@ export interface Report {
 	gaps: Gap[];
 	// The maintainer's review of each declaration of rind's own that a ✓ rests on, by the key `verified` lists.
 	foundations: Record<string, Foundation>;
+	audits: Audit[];
 	verified: {
 		library: string;
 		operations: string[];

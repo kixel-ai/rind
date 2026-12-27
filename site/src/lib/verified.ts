@@ -2,7 +2,7 @@
 // of the benchmark hosts. `admin/bench-report render --site` matches
 // benchmarks/verified.toml's proofs to the hosts, beside the benchmarks page's
 // data, so the rule is written once, in Python, and the page only draws it.
-import type { Host as ReportHost, VerifiedCell as Cell, Status } from "./benchmarks";
+import type { Audit, Host as ReportHost, VerifiedCell as Cell, Status } from "./benchmarks";
 import { commitUrl, fullReplay, proofId, proofNumber, report, staleProof } from "./benchmarks";
 import * as ct from "./constant-time";
 import { link } from "./markdown";
@@ -10,6 +10,7 @@ import { freshness, type Run, staleRun } from "./replay";
 import { repoUrl } from "./repo";
 
 export type { Cell };
+export type { Audit };
 
 export interface Host {
 	name: string;
@@ -60,6 +61,13 @@ export const proofs: Proof[] = report.verified.flatMap((p, index) => {
 	const copies = Array.isArray(p.copy) ? p.copy.join(", ") : p.copy;
 	return [{ ...p, index, stale: staleProof(index), replay: fullReplay(index), proof: copies ? `${file}, copied to ${copies}` : file }];
 });
+export const audits = report.audits;
+const auditByIndex = new Map(audits.map((audit) => [audit.index, audit]));
+export const auditFor = (index: number) => auditByIndex.get(index);
+export const proofHref = (index: number) => {
+	const audit = auditFor(index);
+	return audit ? `/verified/${audit.slug}` : `#${proofId(index)}`;
+};
 const byIndex = new Map(proofs.map((p) => [p.index, p]));
 // Rind's proof at an index in the report's `verified`.
 function proofAt(index: number): Proof {
@@ -241,7 +249,7 @@ export function markdown(): string {
 						const shown = show(c, hosts[i]);
 						const badge = ct.badgeFor(r.id, i);
 						return [
-							shown.proof === undefined ? shown.text : link(shown.text, `#${proofId(shown.proof)}`),
+							shown.proof === undefined ? shown.text : link(shown.text, proofHref(shown.proof)),
 							...(shown.replay ? [link(shown.replay.commit.slice(0, 9), commitUrl(shown.replay.commit))] : []),
 							...(shown.stale ? [link("stale", shown.stale.url)] : []),
 							...(badge ? [badge.href ? link(badge.text, badge.href) : badge.text] : []),
@@ -257,7 +265,7 @@ export function markdown(): string {
 		proofs
 			.map(
 				(p, i) =>
-					`${i + 1}. <a id="${proofId(p.index)}"></a>${marks[p.status].glyph}${p.replay ? ` ${link(p.replay.commit.slice(0, 9), commitUrl(p.replay.commit))}` : ""}${p.stale ? ` ${link("stale", p.stale.url)}` : ""} ${p.operations.map((o) => `\`${o}\``).join(", ")}, on ${p.platform}: ${link(p.proof, p.link)}${p.note ? `. Not a ✓: ${p.note}` : ""}`,
+					`${i + 1}. <a id="${proofId(p.index)}"></a>${marks[p.status].glyph}${p.replay ? ` ${link(p.replay.commit.slice(0, 9), commitUrl(p.replay.commit))}` : ""}${p.stale ? ` ${link("stale", p.stale.url)}` : ""} ${p.operations.map((o) => `\`${o}\``).join(", ")}, on ${p.platform}: ${link(p.proof, auditFor(p.index) ? proofHref(p.index) : p.link)}${p.note ? `. Not a ✓: ${p.note}` : ""}`,
 			)
 			.join("\n"),
 	);

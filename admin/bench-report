@@ -108,7 +108,8 @@ _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 from lean_dependencies import edited, open_assumptions, read_summary, theorem_roots
-from lean_foundations import AWAITING_HUMAN_REVIEW, lean_path, lineages, signature, unsigned
+from lean_foundations import AUDITED_FOUNDATIONS, AWAITING_HUMAN_REVIEW, lean_path, lineages, signature, unsigned
+from lean_source import strip
 import constant_time
 import hol_replays
 
@@ -3254,6 +3255,148 @@ def tier_table(tiers):
     return lines
 
 
+# The summary records blockers and signed declarations, but not which upstream
+# specs a theorem states. Declare those by root group here. Never infer them
+# from the inventory's English prose or silently give a new ✓ a partial list.
+# Only the modules below have target copies with unchanged declaration headers
+# (apart from architecture names). admin/lean-copies supplies their provenance.
+AUDIT_SPECS = {
+    "X25519Agreement": (
+        {"aarch64"}, {"x25519_generate", "x25519_from_scalar", "x25519_public_key", "x25519_agree", "x25519_shared_secret"},
+        "X25519", "RFC 7748", set(),
+    ),
+    "Md5": (
+        set(PROOF_DIRS), {"md5_digest_api_spec", "md5_context_spec"},
+        "MD5", "RFC 1321", set(),
+    ),
+    "Sha3": (
+        {"aarch64", "x86_64", "portable"},
+        {"sha3_family_digest", "sha3_family_context", "sha3_family_finish_reset", "sha3Family_fips202"},
+        "SHA-3", "FIPS 202", {"SymCrypt"},
+    ),
+}
+
+
+def audit_spec(theorems):
+    for module, (arches, names, title, standard, upstream) in AUDIT_SPECS.items():
+        targets = {name.split(".")[1] for name in theorems}
+        if targets and targets <= arches and set(theorems) == {f"rind.{a}.{n}" for a in targets for n in names}:
+            return module, title, standard, upstream
+    fail(f"declare the target modules and upstream foundations for this ✓ in AUDIT_SPECS: {theorems}")
+
+
+@functools.cache
+def audit_source(path):
+    text = pathlib.Path(ROOT, path).read_text(encoding="utf-8")
+    return text, strip(text, keep_lines=True).splitlines()
+
+
+def declaration(text, masked, name):
+    """Locate a qualified declaration, retaining comments and named arguments.
+    Accept a proof beginning with 'by' or a term on the next line. Refuse an
+    unfamiliar boundary rather than continuing into the following command."""
+    scope, matches = [], []
+    for i, line in enumerate(masked):
+        if m := re.match(r"^(namespace|section)\b\s*([\w.']*)", line):
+            scope.append(m[2] if m[1] == "namespace" else "")
+        elif re.match(r"^end\b", line) and scope:
+            scope.pop()
+        elif m := re.match(r"^theorem\s+([\w.']+)\s", line):
+            if ".".join([*filter(None, scope), m[1]]) == name:
+                matches.append(i)
+    if len(matches) != 1:
+        fail(f"expected one declaration of {name}, found {len(matches)}")
+    first, = matches
+    lines = text.splitlines()
+    for i in range(first, len(masked)):
+        line = masked[i]
+        if i != first and line and not line[0].isspace() and not line.startswith(":="):
+            break
+        if re.search(r":=\s*(?:by\b.*)?$", line):
+            # Use the same occurrence even when masking changed columns.
+            if lines[i].count(":=") != line.count(":="):
+                break
+            return first + 1, "\n".join([*lines[first:i], lines[i].rsplit(":=", 1)[0]]).rstrip()
+    fail(f"cannot delimit the statement of {name}")
+
+
+def audit_theorem(name, module, tracked):
+    _, arch, short = name.split(".", 2)
+    target = f"Rind.{PROOF_DIRS[arch]}.{module}"
+    chains = lineages(target, tracked)
+    if len(chains) != 1:
+        fail(f"expected one tracked source for {target}")
+    source = chains[0][0]
+    origin = source.split(".")[1]
+    path = lean_path(source)
+    text, masked = audit_source(path)
+    line, statement = declaration(text, masked, f"rind.{origin.lower()}.{short}")
+    if module == "X25519Agreement":
+        # The implicit parameter is bound outside the theorem.
+        variable, = re.findall(r"^variable \{o : .*\}$", text, re.M)
+        statement = variable + "\n\n" + statement
+    statement = statement.replace(origin, PROOF_DIRS[arch]).replace(origin.lower(), arch)
+    guard = lean_path(f"Rind.{PROOF_DIRS[arch]}.Axioms")
+    guards, _ = audit_source(guard)
+    match, = [m for m in hol_replays.GUARD.finditer(guards) if m[1] == name]
+    guard_line = guards.count("\n", 0, match.start()) + 1
+    base = f"https://github.com/{REPO}/blob/main/"
+    return {
+        "name": name, "module": target, "statement": statement,
+        "link": f"{base}{guard}#L{guard_line}",
+        "source": f"{base}{path}#L{line}",
+        "template": source != target,
+    }
+
+
+@functools.cache
+def audit_pins():
+    # admin/ledger generates and checks this table, including bundled pins.
+    trust = pathlib.Path(ROOT, "proofs/docs/trust-base.md").read_text(encoding="utf-8")
+    pins = {}
+    for f in AUDITED_FOUNDATIONS:
+        row, = [line for line in trust.splitlines() if line.replace("\\*", "*").startswith(f"| {f.name} |")]
+        link, pin = re.findall(r"\]\((https://[^)]+)\) \| `([^`]+)`", row)[0]
+        if not link.startswith(f.repo + "/tree/"):
+            fail(f"unexpected upstream pin for {f.name}: {link}")
+        pins[f.name] = {"name": f.name, "owner": f.owner, "link": link, "pin": pin,
+                        "revision": link.removeprefix(f.repo + "/tree/").split("/")[0]}
+    return pins
+
+
+def proof_audit(entry, tracked, replay):
+    roots = entry["theorems"]
+    module, title, standard, specs = audit_spec(roots)
+    upstream = {"Lean", "Mathlib", "Aeneas", "Charon"} | specs
+    # check_replays has verified the committed evidence for every such axiom.
+    hol = set().union(*(hol_replays.reached(name) for name in roots))
+    if hol:
+        upstream.update({"HOL Light", "s2n-bignum"})
+    reviews = list(entry["reviews"].values())
+    for review in reviews:
+        for f in AUDITED_FOUNDATIONS:
+            if f.repo + "/" in review.get("upstream", ""):
+                upstream.add(f.name)
+    platform = platform_of(entry)
+    return {
+        "title": f"{title} on {platform}",
+        "slug": re.sub("[^a-z0-9]+", "-", f"{title}-{platform}".lower()).strip("-"),
+        "claim": (f"Functional correctness and Rust panic-freedom for {title} under {standard}. "
+                  "Rind’s entry checks must pass on this CPU. They do not inspect the input. "
+                  "This claim excludes randomness, constant-time behavior and key wiping."),
+        "scope": entry["proof"],
+        "theorems": [audit_theorem(name, module, tracked) for name in roots],
+        "foundations": reviews,
+        # Each review's lines already includes its dependencies. Count only
+        # the code in each distinct declaration in the union of roots here.
+        "reviewed_loc": sum(bool(line.strip()) for r in reviews for line in strip(r["source"]).splitlines()),
+        "awaiting": entry["awaiting"],
+        "upstream": [audit_pins()[name] for name in sorted(upstream)],
+        "replay": replay["full"] if replay else None,
+        "hol_light": "used" if hol else "not used",
+    }
+
+
 def site_data(hosts, tiers, verified, gaps, checks=(), replay=None):
     """The report as data for the site's benchmarks page, which reads nothing
     else, so it never decides for itself what counts as the fastest, a proof,
@@ -3476,6 +3619,7 @@ def site_data(hosts, tiers, verified, gaps, checks=(), replay=None):
             }
             for e in verified
         ],
+        "audits": [e["audit"] | {"index": i} for i, e in enumerate(verified) if "audit" in e],
         # What the maintainer signed for the entries above, by the names they list.
         "foundations": {key: review for e in verified for key, review in e.get("reviews", {}).items()},
         "constant_time": constant_time.site(checks),
@@ -4030,6 +4174,11 @@ def render(args):
         fail("--replay needs --site: the committed report shows no recheck")
     replay = json.loads(pathlib.Path(args.replay).read_text(encoding="utf-8")) if getattr(args, "replay", None) else None
     verified = apply_replay(verified, replay)
+    if args.site:
+        tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
+        for entry in verified:
+            if entry["library"] == "rind" and status_of(entry) == "full":
+                entry["audit"] = proof_audit(entry, tracked, replay)
     files = report(hosts, tiers, verified, load_gaps(hosts, tiers), load_constant_time(), replay)
     site = files.pop(SITE_DATA)
     if args.site:
