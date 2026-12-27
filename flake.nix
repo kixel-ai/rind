@@ -1014,6 +1014,16 @@
               ];
             };
 
+            # rind-object-store follows object_store's Rust 1.95 MSRV.
+            msrv-1_95 = mkDevShell {
+              packages = [
+                (pkgs.rust-bin.fromRustupToolchain {
+                  channel = "1.95";
+                  profile = "minimal";
+                })
+              ];
+            };
+
             # `just ci` builds and checks the landing page with Bun.
             site =
               assert pkgs.lib.assertMsg

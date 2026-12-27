@@ -22,6 +22,7 @@ cache = [
   "devShells.ct-vartime",
   "devShells.ctgrind",
   "devShells.msrv",
+  "devShells.msrv-1_95",
   "devShells.site",
   "packages.con-leche",
   "packages.nanoda",
