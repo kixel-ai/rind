@@ -13,7 +13,18 @@ set_option linter.dupNamespace false
 
 namespace rind.x86_64.rsa
 
-/-- `WaitOnce::new`, an empty cell holding `placeholder`. -/
+/-- `WaitOnce::new`, an empty cell holding `placeholder`:
+
+```rust
+    pub(crate) const fn new(placeholder: T) -> Self {
+        Self {
+            state: AtomicU32::new(EMPTY),
+            value: UnsafeCell::new(placeholder),
+        }
+    }
+
+```
+-/
 def low.generic.wait_once.WaitOnce.new {T : Type} (placeholder : T) :
     Result (low.generic.wait_once.WaitOnce T) :=
   ok ⟨placeholder⟩

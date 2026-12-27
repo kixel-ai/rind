@@ -20,10 +20,9 @@ open mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhD
 
 /-! ## The parameter sets
 
-Aeneas cannot translate a parameter set's `Params` impl (UPSTREAM.md, "Aeneas
-cannot translate an auto trait's built-in impl"), so each theorem takes it as
-an argument whose constants `Consts` describes, and the API's also its keys'
-`ByteArray` impls (`IsBytes`). `admin/prove` checks the trait, the macro that
+Each theorem holds of any parameter set: it takes the set's `Params` impl as an
+argument whose constants `Consts` describes, and the API's also its keys'
+`ByteArray` impls (`IsBytes`). `AnyKeyLoad` shows each translated set meets both. `admin/prove` checks the trait, the macro that
 writes the impls, its rows, whose fields are `Rind/SlhDsa.lean`'s sets' in
 order, and the arrays' `ByteArray` impl are still these; `table2` and
 `sigLen_eq` check the trait's defaults for `LEN` and `SIG_LEN` give each

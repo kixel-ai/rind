@@ -80,7 +80,7 @@ def xchacha (key : Std.Array U8 32#usize) (nonce : Std.Array U8 24#usize) (aad s
 section
 open high.signature.rsa
 
-/-- The verification statics, in `rind::rsa::verify`'s order. -/
+/-- The verification algorithms, in `rind::rsa::verify`'s order. -/
 def algorithms : List VerificationAlgorithm := [
   verify.PKCS1_SHA256, verify.PKCS1_SHA384, verify.PKCS1_SHA512,
   verify.PSS_SHA256, verify.PSS_SHA384, verify.PSS_SHA512,
@@ -95,11 +95,8 @@ def rsa (load : Result (core.result.Result PublicKey error.Error))
   match key with
   | .Err e => ok s!"0 {errorWord e}"
   | .Ok key =>
-    -- `from_key` encodes the same DER but keeps none of it.
-    let (der, _) ← high.rsa.VerifyingKey.to_pkcs1_der key.key (Array.repeat 1088#usize 0#u8).to_slice
-    let der ← match der with
-      | .Ok der => ok der
-      | .Err _ => fail .panic
+    -- Off the operating systems `from_key` encodes the key at once and keeps it.
+    let der ← high.signature.Buffer.Insts.CoreConvertAsRefSliceU8.as_ref key.encoding.1
     let checked ← PublicKey.verify key algorithm message signature
     ok s!"1 {hexOf der} {verdict checked}"
 

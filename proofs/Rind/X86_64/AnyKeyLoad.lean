@@ -14,12 +14,13 @@ the document names, then runs that type's own loader on the same document. No
 document makes it panic.
 
 The translation has every Cargo feature on, so it reaches all fifteen ML-DSA
-and SLH-DSA parameter sets. Theirs are the sets' own translated impls, whose
-constants this checks against FIPS 204's and 205's. ML-DSA's operations on
-each set are opaque in the translation (UPSTREAM.md, "Aeneas cannot translate
-an impl whose methods use the impl"), so the theorem takes what they do as
-premises: `IsKeygen` and `IsLoad`, that each runs `mid::mldsa`'s generic
-routine at its own set, as `params!` writes them.
+and SLH-DSA parameter sets; `ClassicalKeyLoad` covers a build with neither.
+Theirs are the sets' own translated impls, whose constants this checks against
+FIPS 204's and 205's. ML-DSA's operations on each set are opaque in the
+translation (UPSTREAM.md, "Aeneas cannot translate an impl whose methods use
+the impl"), so the theorem takes what they do as premises: `IsKeygen` and
+`IsLoad`, that each runs `mid::mldsa`'s generic routine at its own set, as
+`params!` writes them.
 -/
 
 open Aeneas Aeneas.Std Result rind.spec

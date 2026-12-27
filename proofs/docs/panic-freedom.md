@@ -88,7 +88,10 @@ The following proofs also cover the outer key encodings and dispatch.
   `Setup/FunsExternal.lean`, and calls the translated SPKI reader.
 - On x86_64, `AnyKeyLoad.lean` covers `rind::KeyPair::from_pkcs8`, translated
   with every Cargo feature on: reading the key's type, and each type's own
-  loader. It takes ML-DSA's operations on each parameter set as premises,
+  loader. `ClassicalKeyLoad.lean` covers it translated without `ml-dsa` and
+  `slh-dsa`, whose keys it refuses. Each feature changes only its own types'
+  arms, so the two reach every arm of a build with one. `AnyKeyLoad.lean`
+  takes ML-DSA's operations on each parameter set as premises,
   which Aeneas cannot translate
   ([UPSTREAM.md](/UPSTREAM.md#aeneas-cannot-translate-an-impl-whose-methods-use-the-impl)).
 - `HpkePanicFree.lean` on x86_64 and aarch64 covers HPKE public and

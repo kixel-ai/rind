@@ -56,6 +56,8 @@ proofs/Rind/*/Curves/Types.lean
 proofs/Rind/*/Curves/Funs.lean
 proofs/Rind/X86_64/AnyKey/Types.lean
 proofs/Rind/X86_64/AnyKey/Funs.lean
+proofs/Rind/X86_64/ClassicalKey/Types.lean
+proofs/Rind/X86_64/ClassicalKey/Funs.lean
 proofs/Rind/Aarch64/Curves/TypesExternal.lean
 proofs/Rind/Aarch64/Curves/FunsExternal.lean
 proofs/Rind/Aarch64/RsaPublic.lean

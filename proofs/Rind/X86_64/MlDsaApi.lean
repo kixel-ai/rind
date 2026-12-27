@@ -11,9 +11,9 @@ public import Rind.X86_64.MlDsaVerifyFips
 (`formatPure`), refusing a context over 255 bytes, hashes `μ` from `tr`,
 and runs `verify_internal`, which `MlDsaVerifyFips` proves.
 
-Aeneas cannot translate a parameter set's `Params` impl (UPSTREAM.md, "Aeneas
-cannot translate an auto trait's built-in impl"), so each theorem takes it
-as an argument that `IsSet` and `IsImpl` describe: the constants, its public
+Aeneas cannot translate a parameter set's `Params` methods (UPSTREAM.md,
+"Aeneas cannot translate an impl whose methods use the impl"), so each theorem
+takes the impl as an argument that `IsSet` and `IsImpl` describe: the constants, its public
 key's `ByteArray` impl, an array's, and its `verify`, `verify_internal`'s.
 `admin/prove` checks the modulus their `GAMMA2`s divide, the macro that
 writes the impls, and the arrays' `ByteArray` impl are still these:

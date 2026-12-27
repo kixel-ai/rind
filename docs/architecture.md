@@ -11,16 +11,16 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
 - Each signature algorithm is a module of its own, `ecdsa`, `ed25519`,
   `ml_dsa`, `rsa`, and `slh_dsa`, with a `KeyPair`, a `PublicKey`, and a
   `Signature`, so a key of one algorithm cannot reach another's call, and a
-  program links only the algorithms it names. A caller that picks the
+  program links only the modules it names. A caller that picks the
   algorithm at run time, such as a TLS stack, holds an enum of the modules'
   public keys. One private key of unknown type, read from a key file, loads
   as `rind::KeyPair`, an enum of the modules' key pairs, whose
   `from_pkcs8` reads the algorithm identifier and links every module. Since
-  that call is the one way to link an algorithm unnamed, the two a caller
+  that call is the one way to link a module unnamed, the two a caller
   most often does without, ML-DSA and SLH-DSA, are the Cargo features
   `ml-dsa` and `slh-dsa`, on by default: a build without one leaves its
   module and `KeyPair` variants out, as the adapters that sign with neither
-  do. No other algorithm has a
+  do. No other module has a
   feature, since leaving it unnamed already leaves it out of the binary.
   A module links whole, though: a program that names one ECDSA curve may link
   all three, since a key's curve is a value it reads at run time.

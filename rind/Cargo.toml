@@ -25,7 +25,7 @@ role = "core"
 [features]
 # Every algorithm. `rind::KeyPair::from_pkcs8` links each signing algorithm
 # built in, so a dependent that never loads these keys leaves them out with
-# `default-features = false`. Every other algorithm is linked only when the
+# `default-features = false`. Every other module is linked only when the
 # program names it, and so has no feature.
 default = ["ml-dsa", "slh-dsa"]
 # ML-DSA (FIPS 204): `rind::ml_dsa` and the `rind::KeyPair` variants.

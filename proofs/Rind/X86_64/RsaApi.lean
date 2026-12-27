@@ -202,13 +202,15 @@ theorem rsa_signature_from_spki_spec (h : Runs) (hheld : low.entry.Entry.assert_
 /-- `PublicKey::from_components(&PublicKeyComponents { n, e })`, of
 components whose bytes are `n` and `e`: a key it returns has the modulus and
 exponent they encode, of 1017 to 8192 bits, which meet `KeyOk` with `e` at most
-eight bytes. -/
+eight bytes. It refuses only a component with a leading zero byte, or a pair
+that fails `KeyOk`. -/
 theorem rsa_signature_from_components_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     {T : Type} (inst : core.convert.AsRef T (Slice U8)) (c : high.signature.rsa.PublicKeyComponents T)
     (n e : Slice U8) (hn : inst.as_ref c.n = ok n) (he : inst.as_ref c.e = ok e) :
-    high.signature.rsa.PublicKey.from_components inst c ⦃ r => ∀ pk, r = .Ok pk →
-      KeyLoaded pk.key (beNat n.val) (beNat e.val) ∧ 1017 ≤ (beNat n.val).size ∧ (beNat n.val).size ≤ 8192 ∧
-        e.length ≤ 8 ∧ KeyOk (beNat n.val) (beNat e.val) ⦄ := by
+    high.signature.rsa.PublicKey.from_components inst c ⦃ r => match r with
+      | .Ok pk => KeyLoaded pk.key (beNat n.val) (beNat e.val) ∧ 1017 ≤ (beNat n.val).size ∧
+          (beNat n.val).size ≤ 8192 ∧ e.length ≤ 8 ∧ KeyOk (beNat n.val) (beNat e.val)
+      | .Err _ => ¬ (n.val.head? ≠ some 0#u8 ∧ e.val.head? ≠ some 0#u8 ∧ KeyOk (beNat n.val) (beNat e.val)) ⦄ := by
   unfold high.signature.rsa.PublicKey.from_components
   simp only [hn, he, bind_ok]
   step with from_components_spec h hheld n e as ⟨r, hr⟩
@@ -230,10 +232,9 @@ theorem rsa_signature_from_components_spec (h : Runs) (hheld : low.entry.Entry.a
     -- mcu: apply WP.spec_bind (buffer_from_slice_spec (N := 1088#usize) s hs)
     -- mcu: intro _ _
     -- mcu: refine (WP.spec_ok _).mpr ?_
-    rintro pk ⟨⟩
     exact ⟨hk, hmin, hmax, hok⟩
-  · simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+  · simpa [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from] using hr
 
 theorem rsa_signature_from_components_panic_free (h : Runs) (held : low.entry.Entry.assert_held = ok ())
     {T : Type} (inst : core.convert.AsRef T (Slice U8)) (c : high.signature.rsa.PublicKeyComponents T)

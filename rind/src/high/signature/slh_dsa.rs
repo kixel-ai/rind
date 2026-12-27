@@ -268,8 +268,8 @@ impl<P: ParameterSet> RefUnwindSafe for KeyPair<P> {}
 impl<P: ParameterSet> UnwindSafe for Signature<P> {}
 impl<P: ParameterSet> RefUnwindSafe for Signature<P> {}
 
-// What the impls above claim holds of each parameter set's own arrays, which
-// carry no such impl.
+// What the impls above claim holds of all they hold, for each parameter set,
+// none of which carries such an impl of its own.
 const _: () = {
     const fn unwind_safe<T: UnwindSafe + RefUnwindSafe>() {}
     macro_rules! held {
@@ -277,6 +277,7 @@ const _: () = {
             unwind_safe::<$set>();
             unwind_safe::<<$set as Params>::PublicKey>();
             unwind_safe::<<$set as Params>::SecretKey>();
+            unwind_safe::<slhdsa::KeyPair<$set>>();
         )*};
     }
     held!(

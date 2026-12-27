@@ -31,6 +31,8 @@ macro_rules! key_pair {
     (@field $key:ty) => { $key };
     (@new boxed $key:expr) => { Boxed::new($key) };
     (@new $key:expr) => { $key };
+    (@disabled ml_dsa) => { KeyFormatError::MlDsaDisabled };
+    (@disabled slh_dsa) => { KeyFormatError::SlhDsaDisabled };
     ($($feature:literal $variant:ident($module:ident::<$set:ident>) $($boxed:ident)? = $oid:ident,)*) => {
         /// A signing key pair of whichever type a PKCS#8 document holds, as
         /// [`KeyPair::from_pkcs8`] loads it.
@@ -118,16 +120,18 @@ macro_rules! key_pair {
                             Ok(Self::$variant(key_pair!(@new $($boxed)? key)))
                         }
                         #[cfg(not(feature = $feature))]
-                        KeyType::$variant => Err(KeyFormatError::FeatureDisabled($feature).into()),
+                        KeyType::$variant => Err(key_pair!(@disabled $module).into()),
                     )*
                 }
             }
         }
 
-        /// Every parameter set's OID, with the Cargo feature that builds it in.
+        /// Every parameter set's OID, with the Cargo feature that builds it in and
+        /// the error for a key of it in a build without.
         #[cfg(test)]
         #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
-        const POST_QUANTUM: &[(&asn1::ObjectId, &str)] = &[$((&oid::$oid, $feature)),*];
+        const POST_QUANTUM: &[(&asn1::ObjectId, &str, KeyFormatError)] =
+            &[$((&oid::$oid, $feature, key_pair!(@disabled $module))),*];
 
         impl fmt::Debug for KeyPair {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -523,13 +527,14 @@ mod left_out_tests {
     // of its feature, and the other types still load.
     #[test]
     fn names_the_feature_of_a_key_left_out() {
-        for &(algorithm, feature) in POST_QUANTUM {
+        for &(algorithm, feature, left_out) in POST_QUANTUM {
             let mut out = [0; 128];
             let der = pkcs8::Key::construct(&[0x04, 0x00], None, algorithm.clone(), None)
                 .encode(&mut out)
                 .unwrap();
             let refused = KeyPair::from_pkcs8(der).unwrap_err();
-            let left_out = KeyFormatError::FeatureDisabled(feature).into();
+            let left_out = Error::from(left_out);
+            assert!(left_out.to_string().contains(feature), "{left_out}");
             assert_eq!(
                 refused == left_out,
                 !POST_QUANTUM_FEATURES.contains(&feature),

@@ -46,7 +46,8 @@
 //!   would link algorithms the program never uses.
 //! - `zeroize`: zeroize's `ZeroizeOnDrop` on each type that wipes itself.
 //!
-//! Every other algorithm is linked only if the program names it.
+//! Every other module is linked only if the program names it. A module may link
+//! whole: naming one ECDSA curve can link all three.
 //!
 //! # What to expect
 //!
