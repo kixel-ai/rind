@@ -2,7 +2,11 @@
 
 ## Goal
 
-Every AArch64 instruction form executed by Rind's VG and `RindIsa` assembly routines is proven in `ArmPilot` to refine Arm's official ASL specification (`sail-arm`), and each routine's top-level correctness and leakage theorems compose with the Sail refinement theorem so VG's AArch64 ISA model drops out of Rind's proof foundation completely.
+Prove that every AArch64 instruction form Rind's VG and `RindIsa` routines use
+refines Arm's ASL specification through Sail. Meet the
+[three conditions](/proofs/docs/aarch64-sail.md#the-aarch64-sail-pilot) before
+relying on that refinement. Compose it with each routine's correctness and
+leakage theorems so they no longer depend on VG's AArch64 ISA model.
 
 ## Plan
 
