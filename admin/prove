@@ -315,6 +315,11 @@ if [[ $only == external-kernels && -n ${RIND_NANODA_BIN:-} ]]; then
     RIND_NANODA_BIN=$(realpath -e "$RIND_NANODA_BIN")
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# A Git hook's repository-local variables would redirect the fixture and cache
+# repositories below to the caller's worktree.
+git_env=$(git rev-parse --local-env-vars)
+# shellcheck disable=SC2086
+unset $git_env
 case $only in
     '' | lean | external-kernels | model-check) admin/lean-copies --clean ;;
 esac
@@ -7484,7 +7489,7 @@ if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
     # The replay also reads these, which are installed nowhere under proofs/.
     mapfile -t wrote <"$out/aeneas-wrote"
     mapfile -d '' -t templates < <(find "${wrote[@]}" -name '*External_Template.lean' -print0)
-    result_shell=prove result_hash "$out/lean-normalized" lean admin/lean-copies admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" "$out/lean-described" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_hash "$out/lean-normalized" lean admin/lean-copies admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/git_env.py admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" "$out/lean-described" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/check-hand-model-quotes admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
         "$out/sha1-nohw.bin" "$out/sha1-hw.bin"{,.relocs,.data} \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models admin/vg-unused.toml \

@@ -15,8 +15,11 @@ import tomllib
 import unittest
 from unittest import mock
 
+import git_env
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
+git_env.clear()
 loader = importlib.machinery.SourceFileLoader("audit", str(ROOT / "admin/audit"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 audit = importlib.util.module_from_spec(spec)
