@@ -3,8 +3,10 @@
 // benchmarks/verified.toml's proofs to the hosts, beside the benchmarks page's
 // data, so the rule is written once, in Python, and the page only draws it.
 import type { Host as ReportHost, VerifiedCell as Cell, Status } from "./benchmarks";
-import { proofId, proofNumber, report } from "./benchmarks";
+import { commitUrl, fullReplay, proofId, proofNumber, report, staleProof } from "./benchmarks";
+import * as ct from "./constant-time";
 import { link } from "./markdown";
+import { freshness, type Run, staleRun } from "./replay";
 import { repoUrl } from "./repo";
 
 export type { Cell };
@@ -19,6 +21,8 @@ export interface Host {
 export interface Proof {
 	// The proof's index in the report's `verified`, which cells name.
 	index: number;
+	stale?: Run;
+	replay?: Run;
 	operations: string[];
 	platform: string;
 	os?: "linux" | "macos";
@@ -28,12 +32,13 @@ export interface Proof {
 	link: string;
 }
 
-export const { rule, marks } = report;
-export const statusLabels = { full: "Proven", assumed: "Unaudited", partial: "Partial", unproven: "No proof" } as const;
+export const { rule, marks, replay } = report;
+const demoted = replay?.state === "demoted";
+export const statusLabels = { full: "Proven", assumed: demoted ? "Unaudited or unchecked" : "Unaudited", partial: "Partial", unproven: "No proof" } as const;
 // What each status means, in a few words.
 export const statusNotes = {
 	full: "audited foundations only",
-	assumed: "some unaudited models or axioms",
+	assumed: demoted ? "some unaudited models or axioms, or no recent passing recheck" : "some unaudited models or axioms",
 	partial: "part of the operation",
 	unproven: "tested, not yet proven",
 } as const;
@@ -43,9 +48,9 @@ export const hosts: Host[] = measured.map((h) => ({ name: h.name, cpu: h.cpu, ar
 
 // `primitive` rows are the ones the published share counts, which
 // `admin/bench-report` decides.
-export const sections: { title: string; rows: { label: string; primitive: boolean; cells: Cell[] }[] }[] = report.sections.map((s) => ({
+export const sections: { title: string; rows: { id: string; label: string; primitive: boolean; cells: Cell[] }[] }[] = report.sections.map((s) => ({
 	title: s.name,
-	rows: s.operations.map((op) => ({ label: op.label, primitive: op.primitive, cells: measured.map((h) => h.grid[op.id].rind) })),
+	rows: s.operations.map((op) => ({ id: op.id, label: op.label, primitive: op.primitive, cells: measured.map((h) => h.grid[op.id].rind) })),
 }));
 
 // Name the checked-in file and, for a shared template, its generated target.
@@ -53,7 +58,7 @@ export const proofs: Proof[] = report.verified.flatMap((p, index) => {
 	if (p.library !== "rind") return [];
 	const file = p.link.match(/([^/?#]+\.(?:lean|md))(?:[?#].*)?$/)?.[1] ?? p.proof;
 	const copies = Array.isArray(p.copy) ? p.copy.join(", ") : p.copy;
-	return [{ ...p, index, proof: copies ? `${file}, copied to ${copies}` : file }];
+	return [{ ...p, index, stale: staleProof(index), replay: fullReplay(index), proof: copies ? `${file}, copied to ${copies}` : file }];
 });
 const byIndex = new Map(proofs.map((p) => [p.index, p]));
 // Rind's proof at an index in the report's `verified`.
@@ -78,10 +83,13 @@ export interface Shown {
 	label?: string;
 	// What the cell means, in words.
 	title: string;
+	// The scheduled recheck that makes the cell's ✓ stale, if one does.
+	stale?: Run;
+	replay?: Run;
 }
 
-// What Rind's cell for an operation on a host shows.
-export function show(cell: Cell, host: Host): Shown {
+// What Rind's cell for an operation on a host shows, after its proofs' last rechecks.
+export function show(cell: Cell, host: Host, checked = replay): Shown {
 	if (typeof cell === "number") {
 		const p = proofAt(cell);
 		const n = proofNumber(cell);
@@ -93,6 +101,8 @@ export function show(cell: Cell, host: Host): Shown {
 			proof: cell,
 			label: `${mark.meaning}, proof ${n}${only}`,
 			title: `${mark.meaning} on ${host.name}${p.os ? `, on ${osName[p.os]} only` : ""}: ${p.proof}${p.note ? `. Not a ✓: ${p.note}` : ""}`,
+			stale: staleProof(cell, checked),
+			replay: fullReplay(cell, checked),
 		};
 	}
 	if (typeof cell === "object") {
@@ -102,6 +112,8 @@ export function show(cell: Cell, host: Host): Shown {
 		return {
 			text: `${osName[os]} only (${marks[p.status].glyph} ${n})`,
 			kind: "other-os",
+			stale: staleProof(cell.other_os, checked),
+			replay: fullReplay(cell.other_os, checked),
 			proof: cell.other_os,
 			label: `${osName[os]} only: ${marks[p.status].meaning}, proof ${n}`,
 			title: `${marks[p.status].meaning} on this CPU under ${osName[os]}, but not under ${osName[host.os]}, which ${host.name} runs`,
@@ -174,14 +186,16 @@ export const hostHeading = (h: Host) => `${h.name}: ${h.cpu}, ${osName[h.os]}`;
 export const title = "Coverage";
 export const intro = [
 	`Rind’s proofs for each [benchmarked operation](${benchmarksMd}) on each benchmark CPU. Follow a numbered mark to the theorem and its scope. See [what Rind’s proofs rest on](/rigor#foundations).`,
+	"**Rind’s ✓ means correct results and no panics.** It doesn’t cover constant time, which each cell shows on its own line as CT, or [wiping keys](/side-channels).",
 	rule,
+	ct.rule,
 	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. See the [proof inventory](${verifiedToml}).`,
 ];
 
 // Each mark the grid can show, with the kind of cell it marks, or "os" for a proof limited to one OS.
 const allLegend: [Shown["kind"] | "os", string, string][] = [
 	["full", "✓ 7", "a proof covers all the operation's code on this host: the seventh under Proofs, below"],
-	["assumed", "? 7", "the seventh proof covers it here, but rests on unaudited foundations (LLM-generated models, specifications, axioms, externally unaudited proofs, or an undischarged hypothesis)"],
+	["assumed", "? 7", "the seventh proof covers it here, but rests on unaudited foundations (LLM-generated models, specifications, axioms, externally unaudited proofs, or an undischarged hypothesis)" + (demoted ? " or hasn’t passed a recent scheduled recheck" : "")],
 	["partial", "◐ 7", "the seventh proof covers a whole part of its code here, and nothing proves the rest"],
 	["os", "? 7, Linux only", "the seventh proof covers it here, with its mark, under the OS it names and no other"],
 	["other-os", "Linux only (✓ 7)", "the seventh proof covers this CPU under the OS it names, which this host doesn't run"],
@@ -190,9 +204,15 @@ const allLegend: [Shown["kind"] | "os", string, string][] = [
 	["refused", "won't run", "Rind refuses to start on this CPU, lacking a feature it requires"],
 ];
 // Only the marks the grid uses.
-export const legend: [string, string][] = allLegend
+const markLegend: [string, string][] = allLegend
 	.filter(([kind]) => shown.some((c) => (kind === "os" ? c.proof !== undefined && c.kind !== "other-os" && proofAt(c.proof).os : c.kind === kind)))
 	.map(([, mark, meaning]) => [mark, meaning]);
+
+export const legend: [string, string][] = [
+	...markLegend,
+	...(staleRun(replay) ? [["stale", "a scheduled recheck of Rind’s proofs didn’t pass, and none since has cleared it. The link shows the run"] as [string, string]] : []),
+	...ct.legend,
+];
 
 export const summaryLead = `Operations Rind proves on each CPU, out of ${operationCount}.`;
 export const proofsLead =
@@ -200,7 +220,7 @@ export const proofsLead =
 
 // The page as Markdown, saying what its HTML says.
 export function markdown(): string {
-	const out = [`# ${title}`, ...intro, "## Legend", legend.map(([m, d]) => `- **${m}**: ${d}`).join("\n")];
+	const out = [`# ${title}`, ...intro.slice(0, 2), freshness(replay), ...intro.slice(2), "## Legend", legend.map(([m, d]) => `- **${m}**: ${d}`).join("\n")];
 	out.push(
 		"## Summary",
 		summaryLead,
@@ -219,7 +239,13 @@ export function markdown(): string {
 					r.label,
 					...r.cells.map((c, i) => {
 						const shown = show(c, hosts[i]);
-						return shown.proof === undefined ? shown.text : link(shown.text, `#${proofId(shown.proof)}`);
+						const badge = ct.badgeFor(r.id, i);
+						return [
+							shown.proof === undefined ? shown.text : link(shown.text, `#${proofId(shown.proof)}`),
+							...(shown.replay ? [link(shown.replay.commit.slice(0, 9), commitUrl(shown.replay.commit))] : []),
+							...(shown.stale ? [link("stale", shown.stale.url)] : []),
+							...(badge ? [badge.href ? link(badge.text, badge.href) : badge.text] : []),
+						].join(" · ");
 					}),
 				]),
 			),
@@ -231,7 +257,7 @@ export function markdown(): string {
 		proofs
 			.map(
 				(p, i) =>
-					`${i + 1}. <a id="${proofId(p.index)}"></a>${marks[p.status].glyph} ${p.operations.map((o) => `\`${o}\``).join(", ")}, on ${p.platform}: ${link(p.proof, p.link)}${p.note ? `. Not a ✓: ${p.note}` : ""}`,
+					`${i + 1}. <a id="${proofId(p.index)}"></a>${marks[p.status].glyph}${p.replay ? ` ${link(p.replay.commit.slice(0, 9), commitUrl(p.replay.commit))}` : ""}${p.stale ? ` ${link("stale", p.stale.url)}` : ""} ${p.operations.map((o) => `\`${o}\``).join(", ")}, on ${p.platform}: ${link(p.proof, p.link)}${p.note ? `. Not a ✓: ${p.note}` : ""}`,
 			)
 			.join("\n"),
 	);

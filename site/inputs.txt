@@ -6,6 +6,10 @@ README.md
 docs/benchmarks.md
 docs/migrating/guide.md
 admin/bench-report
+admin/constant_time.py
+admin/replay_status.py
+ALGORITHMS.md
+benchmarks/constant-time.toml
 admin/lean_foundations.py
 benchmarks/gaps.toml
 benchmarks/lean-proofs.json

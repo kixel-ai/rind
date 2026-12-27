@@ -21,10 +21,6 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ generate a dedic
   - Summarize the total human-reviewed LOC per `✓` at the top of the page so readers can immediately see how tiny the human-reviewed TCB is.
   - Add site tests in `site/src/lib/verified.test.ts` verifying every `✓` entry renders its verbatim reviewed declarations, non-empty reviewer/hash metadata, and target-accurate theorem link (rejecting `X86_64/` links on non-x86_64 `✓` entries).
 
-## Required
-
-- [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - supplies the replay commit SHA and stale/demotion metadata shown on each page
-
 ## Related
 
 - [Maintainer reviews and hash-pins the foundations of today's live ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - populates the first signed entries displayed on these pages

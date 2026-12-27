@@ -27,6 +27,7 @@ import {
 } from "../lib/benchmarks";
 import { builtBy } from "../lib/landing";
 import { cell as md, html, lex } from "../lib/markdown";
+import { warning } from "../lib/replay";
 
 const hostRows = report.sections.map((s) => ({ name: s.name, rows: s.operations }));
 const tierRows = tiers.groups.map((g) => ({
@@ -201,15 +202,16 @@ const list = new Intl.ListFormat("en");
 		<section>
 			<h2 id="verified-code">Verified code</h2>
 			<p>
-				Follow a proof mark in any CPU table to see exactly what it covers.
+				Follow a proof mark in any CPU table to see exactly what it covers.{" "}
 				<a href="/verified">Browse proofs by CPU</a> or <a href="/rigor#foundations">see what Rind’s proofs rest on</a>.
 			</p>
+			{warning(report.replay) && <p set:html={md(warning(report.replay)!)} />}
 		</section>
 
 		<section>
 			<h2>How these are measured</h2>
 			<p>
-				Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host times the benchmarks only when idle; a host that CI runners and agent sessions share times them on two whole cores kept free of that work for the run. The weekly <code>bench</code> workflow times the CPU tiers on GitHub's runners.
+				Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host times the benchmarks only when idle; a host that CI runners and agent sessions share times them on two whole cores kept free of that work for the run. The weekly <code>bench</code> workflow times the CPU tiers on GitHub's runners.{" "}
 				<a href={reportUrl}>docs/benchmarks.md</a> is the full report, with the method, and this page is drawn from the same
 				data in the same commit.
 			</p>

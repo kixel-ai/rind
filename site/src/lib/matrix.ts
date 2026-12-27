@@ -1,5 +1,6 @@
 // Every measured operation must have exactly one row.
-import { cpuName, proofHref, report } from "./benchmarks";
+import { commitUrl, cpuName, proofHref, report } from "./benchmarks";
+import { staleRun } from "./replay";
 import { statusLabels } from "./verified";
 
 // Only ship the data the visitor can explore, leaving the proof texts,
@@ -18,6 +19,8 @@ export const matrix = {
 	})),
 	proofs: report.verified.map((v, i) => ({ status: v.status, href: proofHref(i) })),
 	marks: report.marks,
+	stale: staleRun(report.replay)?.url,
+	full: report.replay?.full ? { sha: report.replay.full.commit.slice(0, 9), href: commitUrl(report.replay.full.commit) } : undefined,
 	statusLabels,
 	bins: report.bins,
 };

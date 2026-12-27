@@ -204,6 +204,7 @@ run = "sh/dispatch.sh task versions"
 tier = "pr"
 paths = ["ALGORITHMS.md", "docs/audit/overview.md", "Cargo.lock", "rind*/Cargo.toml", "rind*/README.md", "README.md", "**/*.rs", "quest/"]
 inputs = [
+  "admin/constant_time.py",
   ".gitignore",
   "**/.gitignore",
   "admin/audit",
@@ -405,6 +406,7 @@ paths = [
   "Cargo.toml", "Cargo.lock", "flake.nix", ".github/workflows/prove.yml", "sh/release-proved.sh",
 ]
 inputs = [
+  "admin/constant_time.py", "admin/replay_status.py", "ALGORITHMS.md",
   "admin/bench-report", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/proof-docs-test",
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
   "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/lean_kem_params.py",
@@ -423,6 +425,9 @@ run = "sh/dispatch.sh task bench"
 [tests.bench-test]
 tier = "pr"
 paths = [
+  "admin/constant_time.py", "admin/replay_status.py", "ALGORITHMS.md",
+  "rind/src/test/binsec.rs", "rind/src/mid/xwing.rs", "rind/src/mid/slhdsa.rs", "rind/src/high/signature/any.rs",
+  "proofs/Rind/*/*Ct.lean", "proofs/Rind/*/*Asm.lean", "proofs/Rind/Aarch64/AesBlock.lean",
   "README.md", "benchmarks/", "flake.nix", "quest/m3/README.md", "rind-rustls/tests/allocations.rs", "rind/src/low/", "thirdparty/s2n-bignum/",
   "proofs/Rind/*/Axioms.lean", "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean", "proofs/verified-garbage/RindIsa/Proven/",
   "admin/bench-report", "admin/bench-report-test", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/hol-replays-test", "admin/apple-bytes", "admin/apple-bytes-test",
@@ -640,6 +645,10 @@ paths = [
   "docs/benchmarks.md",
   "docs/migrating/guide.md",
   "admin/bench-report",
+  "admin/constant_time.py",
+  "admin/replay_status.py",
+  "ALGORITHMS.md",
+  "benchmarks/constant-time.toml",
   "admin/lean_foundations.py",
   "benchmarks/gaps.toml",
   "benchmarks/lean-proofs.json",

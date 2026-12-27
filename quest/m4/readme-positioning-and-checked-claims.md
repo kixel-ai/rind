@@ -28,4 +28,3 @@ Implementation steps:
 ## Related
 
 - [Refresh the benchmark report before rind 0.7.0](/quest/m5/bench-report-refresh.md) - refreshes `benchmarks/data/*.json` and the existing generated README table
-- [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - coordinates `✓` functional-vs-CT legend wording across `README.md` and `site/`

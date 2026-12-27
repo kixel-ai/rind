@@ -257,6 +257,21 @@ own. `main`'s ruleset does not require the maintainer's approval
 [yet](quest/m1/foundations/maintainer-review-current-checkmarks.md), so ask for
 it before queueing one.
 
+Rind's ✓ covers functional correctness and panic freedom only. What checks an
+operation's constant time goes in `benchmarks/constant-time.toml`, whose
+entries name test harnesses through `admin/constant_time.py`, Lean files and
+imported routines in [the theorem table](ALGORITHMS.md#s2n-bignums-constant-time-theorems).
+Review which routines each operation calls. Omitted rows show as unchecked.
+
+After each scheduled run of `weekly.yml` or `nightly.yml` on main,
+`site-deploy.yml` reads its proof jobs and rebuilds the site. One run that didn't pass marks Rind's ✓s
+stale, and two show them as ?, until a later scheduled check passes what failed.
+A cached night clears only a nightly failure. A Sunday failure clears after a
+Sunday replay, or after a nightly `keys`, Lean upload, or Bytes check actually
+runs. Pushes and dispatches don't count.
+`admin/replay_status.py` states the whole rule, and prints the current state.
+To clear a failure that wasn't the proofs' fault, rerun the run's failed jobs.
+
 ## Windows
 
 The Lean proofs' chain, `admin/prove lean`, runs on a native Windows x86_64

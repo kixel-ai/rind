@@ -1,4 +1,5 @@
 import type { Page } from "./pages";
+import { kernels } from "./replay";
 import { report } from "./benchmarks";
 import { builtBy, ref } from "./landing";
 import { repoUrl } from "./repo";
@@ -8,7 +9,8 @@ const checks = `${repoUrl}/blob/main/docs/audit/overview.md#checks-and-their-lim
 
 export const intro = [
 	"**LLMs wrote Rind, and you should not blindly trust it.**",
-	"An operation marked **✓** is proven on audited work, publicly maintained with named human reviewers, and is correct provided that work and what’s [also assumed](#foundations) are. Most operations aren’t there yet: the [coverage page](/verified) shows what each one still lacks.",
+	"An operation marked **✓** is proven on audited work, publicly maintained with named human reviewers, and gives correct results without a Rust panic provided that work and what’s [also assumed](#foundations) are. Most operations aren’t there yet. The [coverage page](/verified) shows what each one still lacks.",
+	"A ✓ leaves [constant time](/side-channels) and key wiping outside its scope. The coverage page shows constant time separately.",
 	"Traditional testing backs the proofs up as defense in depth.",
 ];
 
@@ -77,7 +79,7 @@ const foundations: Group[] = [
 const rechecks: Group[] = [
 	{
 		name: "Lean kernels",
-		lead: "Written separately, so a bug in Lean’s own kernel is less likely to hide a false proof.",
+		lead: `Independent kernels help catch bugs in Lean’s own kernel. Nanoda and con-leche share a weekly run. ${kernels(report.replay)}.`,
 		tools: [
 			{ name: "nanoda", href: "https://github.com/kixel-ai/nanoda", role: "an independently written Lean kernel, with Rind’s fixes, scheduled weekly to recheck Rind’s proofs, except some about assembly" },
 			{ name: "con-leche", href: "https://github.com/leanprover/con-leche", role: "a third Lean checker, scheduled with nanoda for batches of proofs that use only Lean’s standard axioms" },
