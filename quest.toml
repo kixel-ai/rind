@@ -288,7 +288,6 @@ paths = [
   "rind/src/high/signature/ed25519.rs",
   "rind/src/high/signature/ml_dsa.rs",
   "rind/src/high/signature/rsa.rs",
-  "rind/src/high/signature/slh_dsa.rs",
   "rind/src/lib.rs",
   "rind/src/low/aarch64/aes.rs",
   "rind/src/low/aarch64/cpu.rs",
@@ -330,7 +329,6 @@ paths = [
   "rind/src/mid/mldsa.rs",
   "rind/src/mid/mlkem.rs",
   "rind/src/mid/rsa_priv.rs",
-  "rind/src/mid/slhdsa.rs",
   "rind/src/mid/xchacha20poly1305.rs",
   "rind/src/mid/xwing.rs",
   "rind/src/zeroize_on_drop.rs",
@@ -430,7 +428,7 @@ run = "sh/dispatch.sh task bench"
 tier = "pr"
 paths = [
   "admin/constant_time.py", "admin/replay_status.py", "ALGORITHMS.md",
-  "rind/src/test/binsec.rs", "rind/src/mid/xwing.rs", "rind/src/mid/slhdsa.rs", "rind/src/high/signature/any.rs",
+  "rind/src/test/binsec.rs", "rind/src/mid/xwing.rs", "rind/src/high/signature/any.rs",
   "proofs/Rind/*/*Ct.lean", "proofs/Rind/*/*Asm.lean", "proofs/Rind/Aarch64/AesBlock.lean",
   "README.md", "benchmarks/", "flake.nix", "quest/m3/README.md", "rind-rustls/tests/allocations.rs", "rind/src/low/", "thirdparty/s2n-bignum/",
   "proofs/Rind/*/Axioms.lean", "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean", "proofs/verified-garbage/RindIsa/Proven/",

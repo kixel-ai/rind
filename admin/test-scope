@@ -373,7 +373,7 @@ def check_cases(mapped):
     fine = ["rind/src/low/x86_64/mod.rs", "rind-tests/tests/common/a/b.rs"]
     errors = []
     # Each shared helper must select its callers, even across families.
-    for module, callers in [("blockwise", {"chacha", "hash", "slhdsa"}), ("order", {"p256", "p384", "p521", "curve25519", "rsa"})]:
+    for module, callers in [("blockwise", {"chacha", "hash"}), ("order", {"p256", "p384", "p521", "curve25519", "rsa"})]:
         if missing := callers - file_families(mapped, f"rind/src/low/generic/{module}.rs"):
             errors.append(f"{module}.rs skips {sorted(missing)}")
     tests = {"it": {"*": ["aes"]}}

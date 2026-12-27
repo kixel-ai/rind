@@ -161,6 +161,20 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     assert (root / "proofs/Rind/Aarch64/Poly1305Init.lean").exists()
     assert (root / "proofs/Rind/Aarch64/User.lean").exists()
 
+    # So are SLH-DSA's copies, whose names an author's own module may resemble.
+    copies = [root / f"proofs/Rind/{path}.lean" for path in ("Aarch64/SlhDsaHash", "Armv7/SlhDsaGlue", "Portable/SlhDsa/TypesExternal")]
+    for copy in copies:
+        target = copy.relative_to(root / "proofs/Rind").parts[0]
+        write(copy, f"module\npublic import Rind.{target}.SlhDsa.Types\n")
+    kept = [root / f"proofs/Rind/{path}.lean" for path in ("Aarch64/SlhDsaNotes", "Aarch64/SlhDsaGlue", "Portable/SlhDsaHash")]
+    for file in kept[:2]:
+        write(file, "module\npublic import Rind.Aarch64.SlhDsa.Types\n")
+    write(kept[2], "module\npublic import Rind.Portable.Entry\n")
+    subprocess.run([BASH, "admin/lean-copies", "--clean"], cwd=root, check=True)
+    assert not any(copy.exists() for copy in copies)
+    for file in kept:
+        file.unlink()
+
     write(root / "proofs/Rind/X86_64/X25519.lean", "module\n")
     selected = set(affected("--changed"))
     assert {"Rind.Aarch64.X25519", "Rind.Aarch64.X25519Agreement"} <= selected
@@ -371,8 +385,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         (root / "rind/src" / path).unlink()
 
     # Include the real siblings absent from the small fixture above.
-    families.extend(["X86_64.AesOps", "X86_64.ChaChaApi", "X86_64.SlhDsa",
-                     "X86_64.Setup"])
+    families.extend(["X86_64.AesOps", "X86_64.ChaChaApi", "X86_64.Setup"])
     for path, expected in (
         ("low/x86_64/aes_gcm.rs", {"X86_64.Aes"}),
         ("low/x86_64/ghash.rs", {"X86_64.Aes", "X86_64.AesOps"}),
@@ -386,6 +399,20 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "rind/src/low/arm/power5.s", "")
     assert not select()["check"], select()
     (root / "rind/src/low/arm/power5.s").unlink()
+
+    # A named Kraken run must build the driver's own imports before lean --run.
+    write(root / "proofs/Foundations/Isa/X86_64.lean", "import RindIsa.Proven\npublic import all Rind.X86_64.Program\n")
+    block = r"""
+        source <(sed -n '/^kraken_bytes() {/,/^}/p' admin/prove)
+        uname() { echo 'Linux x86_64'; }
+        lake_build() { printf '%s\n' "$@"; }
+        lean_check() { echo "lean $*"; }
+        cd proofs
+        kraken_bytes
+    """
+    ran = subprocess.check_output([BASH, "-ec", block], cwd=root, text=True)
+    assert ran.splitlines() == ["+RindIsa.Proven", "+Rind.X86_64.Program", "lean --run Foundations/Isa/X86_64.lean"], ran
+    restore("proofs/Foundations/Isa/X86_64.lean")
 
     # The Apple bytes run for the diffs that reach them, and stop the run.
     write(root / "admin/apple-bytes", "#!/bin/sh\necho \"apple-bytes $*\" >&2\nexit 42\n")
@@ -468,15 +495,14 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
 
     # No generated modules exist. Both split-out modules and the full
     # translation reached through an external file must still be audited.
-    write(root / "proofs/Rind/X86_64/SlhDsaGlue.lean", "module\nimport Rind.X86_64.SlhDsa.Kernels\n")
-    write(root / "proofs/Rind/X86_64/Kdf/FunsExternal.lean", "module\nimport Rind.X86_64.SlhDsaGlue\n")
+    write(root / "proofs/Rind/X86_64/GhashGlue.lean", "module\nimport Rind.X86_64.AesOps.KeyBits\n")
+    write(root / "proofs/Rind/X86_64/Kdf/FunsExternal.lean", "module\nimport Rind.X86_64.GhashGlue\n")
     write(root / "proofs/Rind/X86_64/Setup/TypesExternal.lean", "module\nimport Rind.X86_64.Kdf.Funs\n")
     git("add", "proofs")
     git("commit", "-qm", "translation consumers")
     for path, expected in (
-        ("proofs/Rind/X86_64/SlhDsa/AssemblyExternal.lean", {"SlhDsa.Kernels", "SlhDsaGlue", "Kdf.Funs", "Setup.Funs"}),
-        ("rind/src/low/x86_64/slhdsa.rs", {"SlhDsa.Kernels", "SlhDsaGlue"}),
-        ("rind/src/low/x86_64/ghash.rs", {"AesOps.KeyBits"}),
+        ("proofs/Rind/X86_64/AesOps/TypesExternal.lean", {"AesOps.KeyBits", "GhashGlue", "Kdf.Funs", "Setup.Funs"}),
+        ("rind/src/low/x86_64/ghash.rs", {"AesOps.KeyBits", "GhashGlue"}),
         ("rind/src/high/hpke.rs", {"Setup.Funs"}),
     ):
         write(root / path, "module\n")

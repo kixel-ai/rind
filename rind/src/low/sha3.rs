@@ -1,11 +1,6 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-#[cfg(feature = "slh-dsa")]
-pub(crate) use super::generic::keccak4x::{
-    sha3_keccak4x_shake256, sha3_keccak8x_available, sha3_keccak8x_shake256,
-};
-
 cfg_if::cfg_if! {
     if #[cfg(rind_backend = "x86_64")] {
         pub(crate) use super::x86_64::sha3_keccak_f1600::sha3_keccak_f1600;

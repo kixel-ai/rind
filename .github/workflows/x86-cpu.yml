@@ -68,9 +68,7 @@ jobs:
           if-no-files-found: error
 
   # Each shard runs the build job's tests on several models in turn, asserting
-  # each one's dispatch paths. One shard runs only the AVX-512 VL models' SHAKE
-  # signing, which takes 29 minutes a model on a hosted runner without AVX-512,
-  # so the limit covers all five.
+  # each one's dispatch paths.
   check:
     name: check (${{ matrix.title }})
     needs: [scope, build]

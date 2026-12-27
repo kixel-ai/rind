@@ -381,8 +381,7 @@ The wasm, spec-server-build, spec-tests and model-check jobs moved to `public-as
 | --- | ---: | ---: |
 | build / wasm | 2m20s | 20 |
 | prove / spec-server-build | 4s | 60 |
-| prove / spec-tests, `slhdsa` | 2m19s | 60 |
-| prove / spec-tests, `rest` | 2m55s | 60 |
+| prove / spec-tests | 2m55s | 60 |
 | prove / model-check | 5m14s | 60 |
 
 The spec tests and `model-check` compare Lean with rind built for the host, so these jobs use the aarch64 backend for their Rust side on `public-async-arm64` instead of the x86_64 backend they used on `public-async`.

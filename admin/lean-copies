@@ -20,6 +20,11 @@ retired=(
     proofs/Rind/Aarch64/Poly1305Setup.lean
     proofs/Rind/Aarch64/Poly1305Update.lean
 )
+# So are these copies of the SLH-DSA proofs, which rind dropped.
+retired_slhdsa=(
+    proofs/Rind/{Aarch64,Armv7,Portable}/SlhDsa{Address,Api,Chains,Digits,Fors,Hash,Ht,Keys,Lanes,Message,Shake,Sign,Treehash,Verify,Witnesses,Xmss,/FunsExternal,/TypesExternal}.lean
+    proofs/Rind/{Armv7,Portable}/SlhDsa{Glue,GlueSpec}.lean
+)
 
 if [[ $mode == --clean ]]; then
     git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
@@ -35,7 +40,17 @@ if [[ $mode == --clean ]]; then
         rm -f -- "$path"
     done
 
-    for path in proofs/Rind/{Argon2Ssse3,Argon2Avx512,Sha256x8Ops}/{Funs,Types}.lean; do
+    for path in "${retired_slhdsa[@]}"; do
+        [[ -f $path && ! -L $path ]] || continue
+        git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 && continue
+        # Each names its own target's SLH-DSA module, as admin/prove renamed it.
+        target=${path#proofs/Rind/}
+        grep -qiF -- "rind.${target%%/*}.slhdsa" "$path" || continue
+        printf 'admin/lean-copies: removing stale generated copy %s\n' "$path" >&2
+        rm -f -- "$path"
+    done
+
+    for path in proofs/Rind/{Argon2Ssse3,Argon2Avx512,Sha256x8Ops,{X86_64,Aarch64,Armv7,Portable}/SlhDsa}/{Funs,Types,Kernels}.lean; do
         [[ -f $path && ! -L $path ]] || continue
         git check-ignore --quiet -- "$path" || continue
         git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 && continue
@@ -104,10 +119,6 @@ Rind.Portable.MlDsa.TypesExternal Rind.Armv7.MlDsa.TypesExternal
 Rind.Portable.MlDsa.AssemblyExternal Rind.Armv7.MlDsa.AssemblyExternal
 Rind.Portable.MlDsaRoutines Rind.Armv7.MlDsaRoutines
 Rind.Armv7.CtrBlocks Rind.Aarch64.CtrBlocks
-Rind.Aarch64.SlhDsaGlue Rind.Portable.SlhDsaGlue
-Rind.Aarch64.SlhDsaGlueSpec Rind.Portable.SlhDsaGlueSpec
-Rind.Aarch64.SlhDsaGlue Rind.Armv7.SlhDsaGlue
-Rind.Aarch64.SlhDsaGlueSpec Rind.Armv7.SlhDsaGlueSpec
 Rind.Portable.Sha1Compress Rind.Mcu.Sha1Compress
 Rind.Portable.Sha256Compress Rind.Mcu.Sha256Compress
 Rind.Portable.CtEqualBindings Rind.Mcu.CtEqualBindings

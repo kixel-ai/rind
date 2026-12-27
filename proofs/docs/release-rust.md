@@ -161,8 +161,8 @@ payload's offset are the certificate's.
   byte. On aarch64 no AEAD key owns a block, so its drop reads no tag.
   HPKE's and `rind::KeyPair`'s glue is explored once per value of the tags, which
   picks the entry of a jump table.
-  `variants_agree` explores every variant's accessor on all 256
-  values of its one-byte tag.
+  `variants_agree` explores every variant's accessor on each of the
+  256 tags that fit a byte, as every valid one does.
 - **Blocks**. [Blocks.lean](../Rind/Drop/Blocks.lean) lists the blocks each value may
   own: where its pointer is, its size, which ML-DSA's and the byte boxes read from
   the value, its alignment, and the tags of an enum that has it.

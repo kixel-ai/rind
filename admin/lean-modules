@@ -40,10 +40,9 @@ OWNERS = {
     "aes": {"Aes"},
     "chacha": {"ChaCha20", "Portable", "Mcu"},
     "hash": BASES | {"Kdf"},
-    "sha3": BASES | {"SlhDsa"},
+    "sha3": BASES,
     "mlkem": {"MlKem"},
     "mldsa": {"MlDsa"},
-    "slhdsa": {"SlhDsa"},
     "rsa": BASES | {"Rsa", "Der"},
     "p256": CURVES, "p384": CURVES, "p521": CURVES, "curve25519": CURVES,
     "argon2": {"Argon2", "Argon2Avx2", "Argon2Neon"},
@@ -748,12 +747,6 @@ def affected(base, families):
         reverse[prefix + "TypesExternal"].add(prefix + "Types")
         reverse[prefix + "Types"].add(prefix + "Funs")
         reverse[prefix + "FunsExternal"].add(prefix + "Funs")
-        if family.endswith(".SlhDsa"):
-            generated.add(prefix + "Kernels")
-            reverse[prefix + "AssemblyExternal"].add(prefix + "Kernels")
-            reverse[prefix + "Types"].add(prefix + "Kernels")
-            if family in {"Aarch64.SlhDsa", "Armv7.SlhDsa"}:
-                reverse[prefix.removesuffix("SlhDsa.") + "Funs"].add(prefix + "Kernels")
         if family == "X86_64.AesOps":
             generated.add(prefix + "KeyBits")
             reverse[prefix + "Types"].add(prefix + "KeyBits")

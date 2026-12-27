@@ -37,7 +37,7 @@ operations = ["sha3-*"]
 status = "proven"
 primitives = ["SHA-3"]
 arch = "aarch64"
-routines = ["sha3_keccak_f1600", "sha3_keccak_f1600_alt::sha3_keccak_f1600"]
+routines = ["sha3_keccak_f1600"]
 
 [[constant_time]]
 operations = ["sha3-*"]
@@ -312,11 +312,6 @@ status = "tested"
 primitives = ["Key encodings"]
 
 [[constant_time]]
-operations = ["slhdsa-*-keygen", "slhdsa-*-sign"]
-status = "tested"
-primitives = ["SLH-DSA signing"]
-
-[[constant_time]]
 operations = ["hpke-x25519-*"]
 status = "tested"
 primitives = ["HPKE", "X25519", "AES-GCM"]
@@ -347,7 +342,3 @@ operations = ["mldsa*-verify"]
 status = "public"
 primitives = ["ML-DSA verification"]
 
-[[constant_time]]
-operations = ["slhdsa-*-verify"]
-status = "public"
-primitives = ["SLH-DSA verification"]

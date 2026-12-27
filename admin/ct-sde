@@ -67,8 +67,6 @@ SHARDS = {
         "expand_mask",
         "ghash",
         "hmac",
-        "keccak4x_vl",
-        "keccak8x",
         "public_ifma",
         "x25519",
         "_vg",

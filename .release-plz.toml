@@ -38,6 +38,8 @@ body = '''
 |---|---|
 | `argon2::Params::new(memory_kib, passes, lanes)` | `argon2::Params::new(argon2::Config { memory_kib, passes, lanes })` |
 | `argon2::Secret::verify` with a 4- to 15-byte stored value | `Err(Error::WrongLength)` |
+
+The `slh_dsa` module, its `rind::KeyPair` variants and the `slh-dsa` Cargo feature are gone. Move SLH-DSA to another library, such as RustCrypto's `slh-dsa` crate, before upgrading. It reads the raw FIPS 205 keys rind made and verifies their signatures, given the same context.
 {% endif -%}
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group | upper_first }}

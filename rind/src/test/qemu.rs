@@ -9,8 +9,8 @@
 //! or a key check, comes out the same in both, but for the verdicts a
 //! harness contrasts on purpose, such as [`ct_qemu_compare_and_select`]'s,
 //! which the region holds as a value and never branches on. ML-KEM, X-Wing,
-//! ML-DSA, SLH-DSA, RSA, and Argon2, whose public paths depend on more than
-//! their inputs, keep their harnesses beside their internals.
+//! ML-DSA, RSA, and Argon2, whose public paths depend on more than their
+//! inputs, keep their harnesses beside their internals.
 
 #[cfg(target_os = "none")]
 use alloc::vec::Vec;

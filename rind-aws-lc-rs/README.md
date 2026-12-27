@@ -33,12 +33,15 @@ aws-lc-rs = { git = "https://github.com/kixel-ai/rind-patch" }
 
 Cargo builds the crate named `aws-lc-rs` in
 [rind-patch](https://github.com/kixel-ai/rind-patch), which re-exports
-rind-aws-lc-rs and accepts every aws-lc-rs feature except `fips`.
-crates.io has the name, so that crate is never published. Its version,
-1.999.0, meets every aws-lc-rs 1.x requirement. Where the patch is not used,
-such as for an exact requirement, a tree that enables `fips`, or before the
-lockfile is updated, Cargo builds crates.io's aws-lc-rs and only warns that
-the patch was not used, so check that
+rind-aws-lc-rs. The patch shim declares `fips = []` so Cargo can still
+select it when a dependency merely forwards `aws-lc-rs/fips`. Enabling
+`fips` on the shim stops compilation with
+`compile_error!("rind-aws-lc-rs does not support FIPS")`.
+
+The shim is unpublished. An exact or bounded version requirement can
+exclude its version, 1.999.0. In that case or before the lockfile is
+updated, Cargo can keep crates.io's aws-lc-rs and only warn that the
+patch was not used. Check that
 `cargo tree --target all -e normal,build -i aws-lc-rs` prints
 `aws-lc-rs v1.999.0` from rind-patch alone, and `-i aws-lc-sys` nothing. The
 patch fixture tests TLS 1.2 and TLS 1.3 with the adapter from this checkout

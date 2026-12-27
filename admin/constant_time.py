@@ -61,7 +61,6 @@ CHECKS = {
     "Ed25519 signing": "ed25519",
     "RSA signing and key generation": "rsa2048_sign rsa2048_pss",
     "Key encodings": ("rind/src/high/signature/any.rs", "low::ct::secret_slice("),
-    "SLH-DSA signing": ("rind/src/mid/slhdsa.rs", "fn ct_binsec_slhdsa("),
     "HPKE": "hpke",
     "Argon2id": "argon2",
 }
@@ -73,7 +72,6 @@ PUBLIC = {
     "ECDSA verification": ("p*-ecdsa-verify", "p*-ecdsa-verify-der"),
     "RSA verification": ("rsa2048-*-verify", "rsa2048-load-spki"),
     "ML-DSA verification": ("mldsa*-verify",),
-    "SLH-DSA verification": ("slhdsa-*-verify",),
 }
 
 

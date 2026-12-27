@@ -9,9 +9,8 @@ shift
 timeout=30
 case $tier in
     x86_64-sde*)
-        # An SLH-DSA-SHA2-128s signature took 44 s under SDE, 81 s on a
-        # runner without AVX-512 and more with AVX-512 denied. See
-        # sh/fuzz-replay.sh for the bound on signatures per tier.
+        # SDE emulates every instruction, so an input takes tens of times what
+        # it does natively.
         timeout=300
         ;;
 esac
@@ -36,7 +35,7 @@ for target; do
 
     portable=fuzz/corpus-portable/$target
     echo "==> replaying $target on portable" >&2
-    if ! RIND_FUZZ_SIGN_ONCE=1 "$bin" -runs=0 "${flags[@]}" "$portable" "$native"; then
+    if ! "$bin" -runs=0 "${flags[@]}" "$portable" "$native"; then
         failed=1
         continue
     fi

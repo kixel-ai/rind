@@ -173,7 +173,6 @@ LEGACY_SYMBOL_NAMES = {
     "encoding::Pkcs8": "drop_pkcs8",
     "encoding::Sec1": "drop_sec1",
     "key_wrap::AesKek": "drop_aes_kek",
-    "slh_dsa::KeyPair": "drop_slh_dsa",
     "Boxed<ml_dsa::KeyPair>": "drop_boxed_ml_dsa",
 }
 
@@ -258,8 +257,7 @@ def instances(wanted, runs, keys):
         elif not bound:
             yield path + (f"<{lifetime}>" if lifetime else "")
         else:
-            if bound not in ("crate::kem::Algorithm", "crate::kem::MlKem",
-                             "crate::ml_dsa::ParameterSet", "crate::slh_dsa::ParameterSet"):
+            if bound not in ("crate::kem::Algorithm", "crate::kem::MlKem", "crate::ml_dsa::ParameterSet"):
                 fail(f"unsupported ZeroizeOnDrop bound {bound} for {path}")
             module = bound.split("::")[1]
             sets = set()

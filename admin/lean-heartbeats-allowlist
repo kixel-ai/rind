@@ -189,8 +189,6 @@ proofs/Rind/X86_64/ChaCha20Ssse3Rounds.lean 3200000
 proofs/Rind/X86_64/GcmInitAvx2.lean 4000000
 proofs/Rind/X86_64/GcmInitAvx512.lean 4000000
 proofs/Rind/X86_64/GhashWide.lean 2000000
-proofs/Rind/X86_64/KeccakPermuteCt.lean 2000000
-proofs/Rind/X86_64/KeccakPermuteRound.lean 4000000
 proofs/Rind/X86_64/Kraken/Leakage.lean 2000000
 proofs/Rind/X86_64/Kraken/Read.lean 4000000
 proofs/Rind/X86_64/MixAddCore.lean 6000000
@@ -292,7 +290,6 @@ proofs/Rind/X86_64/RsazSqrTrack.lean 4000000
 proofs/Rind/X86_64/RsazTable.lean 1200000
 proofs/Rind/X86_64/RsazWindow.lean 1500000
 proofs/Rind/X86_64/Sha1Round.lean 4000000
-proofs/Rind/X86_64/Sha256x8Ct.lean 2000000
 proofs/Rind/X86_64/Sha2Core.lean 4000000
 proofs/Rind/X86_64/Sha2Interleave.lean 2000000
 proofs/Rind/X86_64/Sha2NoAvx2.lean 2000000

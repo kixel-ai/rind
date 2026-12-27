@@ -19,7 +19,6 @@ argon2 = { version = "0.6", default-features = false, features = ["alloc", "zero
 aws-lc-rs = { version = "1.19", features = ["non-fips"], default-features = false }
 chacha20poly1305 = "0.11"
 ed25519-dalek = { version = "3", features = ["alloc", "pkcs8", "rand_core"] }
-fips205 = "0.5"
 getrandom = { version = "0.4", features = ["sys_rng"] }
 hkdf = "0.13"
 hex = "0.4"
@@ -54,7 +53,6 @@ rustls = { version = "0.23.48", default-features = false, features = ["aws-lc-rs
 sha1 = "0.11"
 sha2 = "0.11"
 sha3 = "0.12"
-slh-dsa = "=0.2.0"
 swole = { workspace = true }
 # Pin pyca/verified-garbage to the revision in admin/import-vg so benchmarks
 # compare against the same source revision as rind's imported assembly.
@@ -156,10 +154,6 @@ harness = false
 
 [[bench]]
 name = "mldsa"
-harness = false
-
-[[bench]]
-name = "slhdsa"
 harness = false
 
 [[bench]]

@@ -99,15 +99,12 @@ its `Site` asks for, up to and including the return.
 
 Every x86_64 function and block rind proves over RindIsa whose forms Kraken all
 has is bound: the 16-byte constant-time comparison, both zeroing loops, the
-scalar Montgomery product, RSAZ's two radix conversions, the four-way Keccak
-permutation, the transposes that read four and eight SHA3 digests, the integer
-SHA-1 blocks, the scalar SHA-256 and SHA-512 blocks, the eight-way SHA-256
-block and ten vpaes routines. The ten are
+scalar Montgomery product, RSAZ's two radix conversions, the integer SHA-1
+blocks, the scalar SHA-256 and SHA-512 blocks and ten vpaes routines. The ten are
 the table preheat, the schedule's transform and mangle, the three round cores,
 and the one-block, CTR and CBC entries, which call the others. Every proof goes
-through the routine's return but those of the five `asm!` blocks, which have
-none: the comparison, the Keccak permutation, the transposes and the
-eight-way SHA-256 block. `Enters` at each
+through the routine's return but that of the comparison, an `asm!` block, which
+has none. `Enters` at each
 caller, the wrapper and the specification each contract states are separate
 obligations. The vpaes specifications also rest on the `bv_decide` certificates
 `admin/check-bv-lrat` rechecks
