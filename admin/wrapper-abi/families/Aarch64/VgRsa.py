@@ -1,6 +1,7 @@
 imports = [
     "Rind.Aarch64.Rsa.AssemblyExternal",
-    "VerifiedGarbage.Impl.Rsa.AArch64.Fn",
+    "Rind.Aarch64.Aapcs64Result",
+    "Rind.Aarch64.Release.VgRsa",
 ]
 
 

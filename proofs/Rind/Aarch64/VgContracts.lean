@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.VgLinked
-public import Rind.VgAudit
+public import Rind.VgSource
 public import Rind.Aarch64.SailRun
 public import Cosim.ProgsAArch64
 
