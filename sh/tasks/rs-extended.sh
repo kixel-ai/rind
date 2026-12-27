@@ -30,7 +30,12 @@ task() {
                 run cargo clippy -p rind --no-default-features --lib --locked --profile test-fast -- --deny warnings
                 # Compile the instrumentation on the host without starting Valgrind.
                 (
-                    export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--cfg rind_ctgrind"
+                    source sh/rustflags.sh
+                    target=${CARGO_BUILD_TARGET:-host-tuple}
+                    if [[ $target == host-tuple ]]; then
+                        target=$(rustc --print host-tuple)
+                    fi
+                    append_rustflags "$target" --cfg=rind_ctgrind
                     if [[ $(uname -s) == Linux ]]; then
                         RUSTC_WORKSPACE_WRAPPER='' run cargo check -p rind -p rind-tests --lib --tests --locked
                         RUSTC_WORKSPACE_WRAPPER='' run sh/crates.sh adapter -- cargo check --lib --test it --locked

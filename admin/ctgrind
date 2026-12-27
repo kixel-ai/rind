@@ -99,7 +99,6 @@ esac
 # See UPSTREAM.md, "Valgrind hides ADX from `cpuid`".
 export VALGRIND_BUG_494162=1
 export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
-export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--cfg rind_ctgrind"
 
 # Valgrind asks each debuginfod server in `DEBUGINFOD_URLS`, which Fedora
 # sets, for every object without its own debug info, at each test process's
@@ -135,6 +134,15 @@ for target in $targets; do
     export "${var}_RUNNER=$self --run"
 done
 
+# shellcheck source=sh/rustflags.sh
+. "$(dirname "$self")/../sh/rustflags.sh"
+if [ "$suite" = thumbv6m ]; then
+    # Use the test's getrandom source and keep its symbols visible to Valgrind.
+    append_rustflags "$targets" --cfg=rind_ctgrind '--cfg=getrandom_backend="custom"' -Clink-arg=--no-rosegment
+else
+    append_rustflags "$targets" --cfg=rind_ctgrind
+fi
+
 # `--no-fail-fast` reports every test memcheck fails, not just the first.
 set -- --no-fail-fast "$@"
 
@@ -159,10 +167,6 @@ if [ "$suite" = all ] || [ "$suite" = adapters ]; then
     cargo nextest run $adapters --lib --test it "$@"
 fi
 
-# getrandom takes the random source `rind-tests/thumbv6m` supplies.
-# Valgrind reads symbols only from a program whose code segment also holds its
-# read-only sections.
 if [ "$suite" = thumbv6m ]; then
-    RUSTFLAGS="$RUSTFLAGS --cfg getrandom_backend=\"custom\" -Clink-arg=--no-rosegment" \
-        cargo nextest run -p rind-tests --test thumbv6m "$@"
+    cargo nextest run -p rind-tests --test thumbv6m "$@"
 fi

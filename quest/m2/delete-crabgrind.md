@@ -32,6 +32,10 @@ Implementation:
    - Run `cargo check -p rind --all-features`, `just ci` (including ordinary non-`rind_ctgrind` adapter and `rind-tests` builds), and `just powerset`.
    - Mark the PR as breaking (`feat!:`) for removing the `__ctgrind` Cargo feature from `rind`.
 
+### Remaining verification
+
+The host Cargo checks and existing Rind ctgrind tests pass. Memcheck exercised all four requests on native x86_64 and emulated AArch64, ARMv7, ARMv6, and Thumbv6-M. Both runners preserve Cargo's encoded and plain Rust flags. Run the full workspace ctgrind suite, `cargo vet`, `just powerset`, and `just ci` in the Nix environment with the locked dependencies, and complete the planned native host checks.
+
 ## Related
 
 - [Delete libcrux-hacl-rs, libcrux-macros, and cfg-if from rind](/quest/m2/delete-libcrux-and-cfg-if-from-rind.md) - complementary `rind` TCB and `cargo-vet` exemption cut

@@ -612,7 +612,7 @@ paths = [
   "Cargo.lock",
   ".config/nextest.toml",
 ]
-inputs = ["flake.nix", "flake.lock", "sh/crates.sh", "sh/doctest.sh", "sh/doctest-env.sh", "sh/rustdoc-docsrs.sh", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/rs-extended.sh"]
+inputs = ["flake.nix", "flake.lock", "sh/crates.sh", "sh/doctest.sh", "sh/doctest-env.sh", "sh/rustdoc-docsrs.sh", "sh/rustflags.sh", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/rs-extended.sh"]
 cache = true
 run = "sh/dispatch.sh task rs-extended"
 
