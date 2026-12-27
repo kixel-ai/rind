@@ -5,9 +5,8 @@
 //! projective coordinates, and affine points between. It
 //! shares no code with rind or with any crate covering these curves, so the
 //! differential tests take it as the independent oracle where every such
-//! crate runs what rind runs: fiat-crypto's NIST field arithmetic and
-//! curve25519-dalek on armv7 and the portable backend. It hashes with
-//! RustCrypto's `sha2`. It is slow, not constant time, and refuses nothing but what the
+//! crate runs what rind runs: fiat-crypto's NIST field arithmetic on armv7
+//! and the portable backend. It hashes with RustCrypto's `sha2`. It is slow, not constant time, and refuses nothing but what the
 //! standards refuse.
 //!
 //! `tests/crosschecks_curves.rs` and the fuzz targets include this file, so
@@ -57,7 +56,7 @@ impl Field {
         (x * y) % &self.p
     }
 
-    fn neg(&self, x: &BigUint) -> BigUint {
+    pub(crate) fn neg(&self, x: &BigUint) -> BigUint {
         self.sub(&BigUint::ZERO, x)
     }
 
@@ -99,7 +98,7 @@ pub(crate) struct Weierstrass {
     pub(crate) len: usize,
 }
 
-fn sha512(data: &[u8]) -> Vec<u8> {
+pub(crate) fn sha512(data: &[u8]) -> Vec<u8> {
     sha2::Sha512::digest(data).to_vec()
 }
 

@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.HashWitnesses
+public import Rind.X86_64.HpkeHacl
 public import Rind.X86_64.HpkePanicFree
 public import Rind.X86_64.AgreementWitnesses
 public import Rind.X86_64.ChaChaApiWitnesses
@@ -11,11 +12,9 @@ open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64.witness
 open rind.x86_64.kdf rind.x86_64.aes rind.x86_64.chacha20 rind.x86_64.symmetric
 
-private abbrev kem (id : U16) (label : Str) (privateLen : Usize) : high.hpke.Kem :=
-  ⟨id, label, high.hpke.tables.2 id, privateLen⟩
-
-private abbrev dhKem := kem 0x12#u16 (toStr "DHKEM(P-521, HKDF-SHA512)") 66#usize
-private abbrev mlKem := kem 0x41#u16 (toStr "ML-KEM-768") 64#usize
+private abbrev dhKem : high.hpke.Kem :=
+  ⟨0x12#u16, toStr "DHKEM(P-521, HKDF-SHA512)", .Dh constructors.p521, 66#usize⟩
+private abbrev mlKem : high.hpke.Kem := ⟨0x41#u16, toStr "ML-KEM-768", .MlKem768, 64#usize⟩
 private abbrev sha512Kdf : high.hpke.Kdf := ⟨3#u16, .HMAC_SHA512⟩
 private abbrev suite : high.hpke.Suite := ⟨sha512Kdf, ⟨3#u16, aead.CHACHA20_POLY1305⟩⟩
 private abbrev secret := (Array.repeat 32#usize 0#u8).to_slice
@@ -100,15 +99,27 @@ theorem export_only (h : RunsHmac512) : hypotheses_of% setup.export_only := by
 
 /-! ## DHKEM -/
 
-private abbrev x := kem 32#u16 (toStr "DHKEM(X25519, HKDF-SHA256)") 32#usize
-private abbrev p256 := kem 16#u16 (toStr "DHKEM(P-256, HKDF-SHA256)") 32#usize
-private abbrev p384 := kem 17#u16 (toStr "DHKEM(P-384, HKDF-SHA384)") 48#usize
+private abbrev x : high.hpke.Kem :=
+  ⟨32#u16, toStr "DHKEM(X25519, HKDF-SHA256)", .Dh constructors.x25519, 32#usize⟩
+private abbrev p256 : high.hpke.Kem :=
+  ⟨16#u16, toStr "DHKEM(P-256, HKDF-SHA256)", .Dh constructors.p256, 32#usize⟩
+private abbrev p384 : high.hpke.Kem :=
+  ⟨17#u16, toStr "DHKEM(P-384, HKDF-SHA384)", .Dh constructors.p384, 48#usize⟩
+
+private theorem x_kem : high.hpke.DHKEM_X25519_HKDF_SHA256 = ok x := by
+  simp [high.hpke.DHKEM_X25519_HKDF_SHA256, high.hkdf.HKDF_SHA256, high.hmac.HMAC_SHA256]
+private theorem p256_kem : high.hpke.DHKEM_P256_HKDF_SHA256 = ok p256 := by
+  simp [high.hpke.DHKEM_P256_HKDF_SHA256, high.hkdf.HKDF_SHA256, high.hmac.HMAC_SHA256]
+private theorem p384_kem : high.hpke.DHKEM_P384_HKDF_SHA384 = ok p384 := by
+  simp [high.hpke.DHKEM_P384_HKDF_SHA384, high.hkdf.HKDF_SHA384, high.hmac.HMAC_SHA384]
+private theorem p521_kem : high.hpke.DHKEM_P521_HKDF_SHA512 = ok dhKem := by
+  simp [high.hpke.DHKEM_P521_HKDF_SHA512, high.hkdf.HKDF_SHA512, high.hmac.HMAC_SHA512]
 private abbrev dhPub (key : high.agreement.PrivateKey) : high.hpke.PublicKey :=
   ⟨p384, .Dh key.public constructors.p384⟩
 
 theorem x25519_parse (h : Runs) : hypotheses_of% setup.x25519_parse := ⟨h, secret, trivial⟩
 theorem agreementSpki (h : Runs) (hh : Held) : hypotheses_of% setup.agreement_spki_panic_free :=
-  ⟨h, hh, .ECDH_P256, emptyBytes, trivial⟩
+  ⟨h, hh, high.agreement.ECDH_P256, emptyBytes, trivial⟩
 
 theorem p256_parse (h : Runs) (hh : Held) : hypotheses_of% setup.p256_parse := ⟨h, hh, emptyBytes, trivial⟩
 theorem recipient_length : hypotheses_of% setup.recipient_length :=
@@ -159,7 +170,7 @@ private theorem p384Decap (h : Runs) (h5 : RunsHmac512) : hypotheses_of% setup.d
   obtain ⟨s, rfl, _⟩ := ag
   have bound : wire.length ≤ 2 ^ 56 := by rw [Slice.length, hw]; decide
   exact ⟨wire, constructors.p384, ⟨h.1, h5⟩, k, dhPub k, peer, u, _, wire, .P384 s,
-    by change high.agreement.PublicKey.new .ECDH_P384 wire ⦃ _ => _ ⦄; rw [hparse, WP.spec_ok],
+    by change high.agreement.PublicKey.new high.agreement.ECDH_P384 wire ⦃ _ => _ ⦄; rw [hparse, WP.spec_ok],
     hn, by rw [ha, WP.spec_ok], (constructors.raw_spec _).1, by rw [ho, WP.spec_ok],
     (constructors.raw_spec _).2, bound, bound, trivial⟩
 
@@ -170,7 +181,7 @@ theorem dh_decap_result (h : Runs) (h5 : RunsHmac512) : hypotheses_of% setup.dh_
 private abbrev basePoint := ((Array.repeat 32#usize 0#u8).set 0#usize 9#u8).to_slice
 
 theorem dh_encap_result (h : Sha256Checks) : hypotheses_of% setup.dh_encap_result := by
-  obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding .X25519 basePoint (by decide))
+  obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding high.agreement.X25519 basePoint (by decide))
   exact ⟨x, constructors.x25519, ⟨h.1, sha256Blocks h⟩, peer, basePoint, hp, by decide, trivial⟩
 
 private theorem scalar : ∃ k : high.agreement.PrivateKey, HpkeScalar k.private := by
@@ -199,7 +210,7 @@ theorem parse : hypotheses_of% constructors.parse := by
 theorem from_bytes (h : Runs) : hypotheses_of% constructors.from_bytes := by
   refine ⟨dhKem, emptyBytes, h.1, fun r => r = .Err (.KeyRejected .WrongLength), ?_, trivial⟩
   change constructors.liftKey (high.hpke.DhKem.pair constructors.p521)
-    (high.agreement.PrivateKey.from_scalar .ECDH_P521 emptyBytes) ⦃ r => r = .Err (.KeyRejected .WrongLength) ⦄
+    (high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P521 emptyBytes) ⦃ r => r = .Err (.KeyRejected .WrongLength) ⦄
   unfold constructors.liftKey
   apply WP.spec_bind (p521_from_scalar h emptyBytes)
   intro r hr
@@ -210,7 +221,7 @@ theorem from_bytes (h : Runs) : hypotheses_of% constructors.from_bytes := by
 theorem from_bytes (h : Runs) (hc : NoCurveIfma) : hypotheses_of% constructors.from_bytes := by
   refine ⟨x, emptyBytes, h.1, fun r => r = .Err (.KeyRejected .WrongLength), ?_, trivial⟩
   change constructors.liftKey (high.hpke.DhKem.pair constructors.x25519)
-    (high.agreement.PrivateKey.from_scalar .X25519 emptyBytes) ⦃ r => r = .Err (.KeyRejected .WrongLength) ⦄
+    (high.agreement.PrivateKey.from_scalar high.agreement.X25519 emptyBytes) ⦃ r => r = .Err (.KeyRejected .WrongLength) ⦄
   unfold constructors.liftKey
   apply WP.spec_bind (x25519_from_scalar h hc emptyBytes)
   intro r hr
@@ -219,7 +230,7 @@ theorem from_bytes (h : Runs) (hc : NoCurveIfma) : hypotheses_of% constructors.f
 END aarch64 -/
 
 theorem load_x25519 (h : Runs) (hc : NoCurveIfma) : hypotheses_of% constructors.load_x25519 :=
-  ⟨x, secret, none, h, hc, rfl, trivial⟩
+  ⟨x, secret, none, h, hc, x_kem, trivial⟩
 
 -- BEGIN x86_64
 theorem load_nist (h : Runs) : hypotheses_of% constructors.load_nist :=
@@ -232,18 +243,18 @@ END aarch64 -/
 
 theorem derive_x25519 (h : Runs) (hc : NoCurveIfma) (h2 : Sha256Checks) :
     hypotheses_of% constructors.derive_x25519 :=
-  ⟨x, emptyBytes, none, h.1, h, hc, ⟨h.1, sha256Blocks h2⟩, rfl, by decide, trivial⟩
+  ⟨x, emptyBytes, none, h.1, h, hc, ⟨h.1, sha256Blocks h2⟩, x_kem, by decide, trivial⟩
 
 theorem derive_p256 (h : Runs) (hv : RunsP256) (h2 : Sha256Checks) :
     hypotheses_of% constructors.derive_p256 :=
-  ⟨p256, emptyBytes, h.1, h, hv, ⟨h.1, sha256Blocks h2⟩, rfl, by decide, trivial⟩
+  ⟨p256, emptyBytes, h.1, h, hv, ⟨h.1, sha256Blocks h2⟩, p256_kem, by decide, trivial⟩
 
 theorem derive_p384 (h : Runs) (hv : RunsP384) (h5 : RunsHmac512) :
     hypotheses_of% constructors.derive_p384 :=
-  ⟨p384, emptyBytes, h.1, h, hv, ⟨h.1, h5⟩, rfl, by decide, trivial⟩
+  ⟨p384, emptyBytes, h.1, h, hv, ⟨h.1, h5⟩, p384_kem, by decide, trivial⟩
 
 theorem derive_p521 (h : Runs) (h5 : RunsHmac512) : hypotheses_of% constructors.derive_p521 :=
-  ⟨dhKem, emptyBytes, h.1, h, ⟨h.1, h5⟩, rfl, by decide, trivial⟩
+  ⟨dhKem, emptyBytes, h.1, h, ⟨h.1, h5⟩, p521_kem, by decide, trivial⟩
 
 theorem encap_dh (h : Runs) (h2 : Sha256Checks) (hc : NoCurveIfma)
     -- BEGIN x86_64
@@ -257,7 +268,7 @@ theorem encap_dh (h : Runs) (h2 : Sha256Checks) (hc : NoCurveIfma)
   /- BEGIN aarch64
   have hl : CurveIfmaLadder none := hc
   END aarch64 -/
-  obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding .X25519 basePoint (by decide))
+  obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding high.agreement.X25519 basePoint (by decide))
   exact ⟨basePoint, constructors.x25519, _, x, h, ⟨h.1, sha256Blocks h2⟩,
     .x hl r out hr, peer, hp, by decide, trivial⟩
 
@@ -274,6 +285,42 @@ theorem decap_dh (h : Runs) (hh : Held) (h5 : RunsHmac512) : hypotheses_of% cons
   exact ⟨wire, constructors.p384, k, n, _, _, h, hh, ⟨h.1, h5⟩, .p384 hk, dhPub k,
     by rw [Slice.length, hw]; decide, trivial⟩
 
+/-! ## Setup in HACL*'s terms -/
+
+theorem sender_x25519 (h : Runs) (h2 : Sha256Checks) (hc : NoCurveIfma)
+    -- BEGIN x86_64
+    (ha : NoAvxIfma)
+    -- END x86_64
+    (hf : getrandom.Returns 32#usize) : hypotheses_of% HpkeHacl.sender_x25519 := by
+  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
+  -- BEGIN x86_64
+  have hl : CurveIfmaLadder none := ⟨hc, fun _ => ⟨none, ha⟩⟩
+  -- END x86_64
+  /- BEGIN aarch64
+  have hl : CurveIfmaLadder none := hc
+  END aarch64 -/
+  obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding high.agreement.X25519 basePoint (by decide))
+  exact ⟨.hkdfSha256, .chacha20Poly1305, _, ChaChaKeyHolds, none, rfl, x, rfl, h, ⟨h.1, sha256Blocks h2⟩,
+    ⟨h.1, sha256Blocks h2⟩, .chacha, hl, r, out, hr, peer, basePoint, hp, by decide, emptyBytes, by decide, trivial⟩
+
+theorem recipient_x25519 (h : Runs) (hh : Held) (h2 : Sha256Checks) (hc : NoCurveIfma)
+    -- BEGIN x86_64
+    (ha : NoAvxIfma)
+    -- END x86_64
+    : hypotheses_of% HpkeHacl.recipient_x25519 := by
+  -- BEGIN x86_64
+  have hl : CurveIfmaLadder none := ⟨hc, fun _ => ⟨none, ha⟩⟩
+  -- END x86_64
+  /- BEGIN aarch64
+  have hl : CurveIfmaLadder none := hc
+  END aarch64 -/
+  obtain ⟨_, _, hk⟩ := constructors.returned (x25519_from_scalar h hc secret)
+  rw [ite_eq_left (by decide)] at hk
+  obtain ⟨k, _, hk⟩ := hk
+  exact ⟨.hkdfSha256, .chacha20Poly1305, _, ChaChaKeyHolds, none, rfl, h, hh, ⟨h.1, sha256Blocks h2⟩,
+    ⟨h.1, sha256Blocks h2⟩, .chacha, hl, k, secret.val, hk, ⟨x, .Dh k.public constructors.x25519⟩, rfl,
+    basePoint, by decide, emptyBytes, by decide, trivial⟩
+
 /-! ## Post-quantum KEMs
 
 Use the checked ML-KEM-512 encoding and X-Wing's seed expansion for key
@@ -282,26 +329,26 @@ returns as in the primitive witnesses. -/
 
 open rind.x86_64.mlkem
 
-private abbrev ml512 := kem 64#u16 (toStr "ML-KEM-512") 64#usize
-private abbrev wing := kem 0x647a#u16 (toStr "MLKEM768-X25519") 32#usize
-private abbrev mlPub (key : high.hpke.MlKem512Private) : high.hpke.PublicKey :=
-  ⟨ml512, .MlKem512 key.public⟩
+private abbrev ml512 : high.hpke.Kem := ⟨64#u16, toStr "ML-KEM-512", .MlKem512, 64#usize⟩
+private abbrev wing : high.hpke.Kem := ⟨0x647a#u16, toStr "MLKEM768-X25519", .XWing, 32#usize⟩
+private abbrev mlPub (key : MlKemApi.DecapsulationKey .ML_KEM_512) : high.hpke.PublicKey :=
+  ⟨ml512, .MlKem512 (some key.public)⟩
 private abbrev ciphertext := (Array.repeat 768#usize 0#u8).to_slice
 
 theorem pq_public : hypotheses_of% setup.pq_public := by
   obtain ⟨key, _⟩ := kem.key512
-  exact ⟨ml512, _, key.public, _, .ml512 _, trivial⟩
+  exact ⟨ml512, _, _, _, _, _, _, _, key.public, _, .ml512 _, trivial⟩
 
 theorem pq_ciphertext : hypotheses_of% setup.pq_ciphertext := ⟨secret, trivial⟩
 
 theorem pq_decap_result : hypotheses_of% setup.pq_decap_result := by
   obtain ⟨key, _⟩ := kem.key512
-  exact ⟨ciphertext, _, key, _, .ml512 _, mlPub key, trivial⟩
+  exact ⟨ciphertext, _, _, _, _, _, _, _, key, _, .ml512 _, mlPub key, trivial⟩
 
 theorem mlkem_seed (h : Runs) (held : low.entry.Entry.assert_secret_held = ok ()) :
     hypotheses_of% setup.mlkem_seed := by
   obtain ⟨key, _⟩ := kem.key512
-  let kept : high.hpke.MlKem512Private := {key with seed := ⟨Array.repeat 64#usize 0#u8, 1#u64⟩}
+  let kept : MlKemApi.DecapsulationKey .ML_KEM_512 := {key with seed := ⟨Array.repeat 64#usize 0#u8, 1#u64⟩}
   exact ⟨_, h, held, .ML_KEM_512, kept, .ml512 _, mlPub kept, by change 1#u64 ≠ 0#u64; decide, trivial⟩
 
 theorem mlkem_bad_length : hypotheses_of% setup.mlkem_bad_length := by
@@ -309,39 +356,40 @@ theorem mlkem_bad_length : hypotheses_of% setup.mlkem_bad_length := by
   exact ⟨emptyBytes, _, .ML_KEM_512, key, .ml512 _, mlPub key, by decide, trivial⟩
 
 theorem load_pq_result (he : Entry) : hypotheses_of% constructors.load_pq_result :=
-  ⟨ml512, (Array.repeat 64#usize 0#u8).to_slice, MlKemApi.alg .ML_KEM_512,
-    .MlKem512, .MlKem512, he, rfl, trivial⟩
+  ⟨ml512, (Array.repeat 64#usize 0#u8).to_slice, _, _, _, _, _, _, MlKemApi.inst .ML_KEM_512,
+    (.MlKem512 <| some ·), (.MlKem512 <| some ·), he, rfl, trivial⟩
 
 theorem parse_pq_result : hypotheses_of% constructors.parse_pq_result :=
-  ⟨ml512, (Array.repeat 800#usize 0#u8).to_slice, MlKemApi.alg .ML_KEM_512,
-    .MlKem512, .MlKem512, rfl, trivial⟩
+  ⟨ml512, (Array.repeat 800#usize 0#u8).to_slice, _, _, _, _, _, _, MlKemApi.inst .ML_KEM_512,
+    (.MlKem512 <| some ·), (.MlKem512 <| some ·), rfl, trivial⟩
 
-theorem derive_mlkem_result (h : Runs) (h3 : RunsSha3) : hypotheses_of% constructors.derive_mlkem_result :=
-  ⟨ml512, emptyBytes, h, kem.simd h3, h3, .ML_KEM_512,
-    kem.hkc, kem.hvc, .MlKem512, .MlKem512, rfl, rfl, trivial⟩
+theorem derive_mlkem_result (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) : hypotheses_of% constructors.derive_mlkem_result :=
+  ⟨ml512, emptyBytes, h, kem.simd h3, h3, hm, .ML_KEM_512,
+    kem.hkc, kem.hvc, (.MlKem512 <| some ·), (.MlKem512 <| some ·), rfl, rfl, trivial⟩
 
-theorem mlkem_encap_result (h : Runs) (h3 : RunsSha3) (hf : getrandom.Returns 32#usize) :
+theorem mlkem_encap_result (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% constructors.mlkem_encap_result := by
   obtain ⟨key, _, hd, _⟩ := kem.key512
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  exact ⟨_, ml512, h, kem.simd h3, h3, .ML_KEM_512,
+  exact ⟨_, ml512, h, kem.simd h3, h3, hm, .ML_KEM_512,
     kem.hvc, key.public, .ml512 _, _, hd.public, r, out, getrandom.fill_length hr, hr, trivial⟩
 
 private theorem zeros_length (n : Usize) : (Array.repeat n 0#u8).to_slice.length = n.val := by
   simp [Slice.length]
 
-theorem mlkemKeys (h : Runs) (h3 : RunsSha3) : hypotheses_of% constructors.mlkem_keys_panic_free :=
-  ⟨ml512, emptyBytes, h, kem.simd h3, h3, .ML_KEM_512,
-    kem.hkc, kem.hvc, .MlKem512, .MlKem512, rfl, trivial⟩
+theorem mlkemKeys (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) : hypotheses_of% constructors.mlkem_keys_panic_free :=
+  ⟨ml512, emptyBytes, h, kem.simd h3, h3, hm, .ML_KEM_512,
+    kem.hkc, kem.hvc, (.MlKem512 <| some ·), (.MlKem512 <| some ·), rfl, trivial⟩
 
-theorem mlkem_decap_result (h : Runs) (h3 : RunsSha3) : hypotheses_of% constructors.mlkem_decap_result := by
+theorem mlkem_decap_result (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) : hypotheses_of% constructors.mlkem_decap_result := by
   obtain ⟨key, d, hd, _⟩ := kem.key512
-  exact ⟨ciphertext, _, h, kem.simd h3, h3, .ML_KEM_512,
+  exact ⟨ciphertext, _, h, kem.simd h3, h3, hm, .ML_KEM_512,
     kem.hkc, key, .ml512 _, mlPub key, d, hd, zeros_length 768#usize, trivial⟩
 
-theorem mlkem_decap_panic_free (h : Runs) (h3 : RunsSha3) : hypotheses_of% constructors.mlkem_decap_panic_free := by
-  obtain ⟨b, r, _, hs, _, ps, hv, sk, handle, pub, d, hk, _⟩ := mlkem_decap_result h h3
-  exact ⟨b, r, h, hs, h3, ps, hv, sk, handle, pub, d, hk, trivial⟩
+theorem mlkem_decap_panic_free (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) : hypotheses_of% constructors.mlkem_decap_panic_free := by
+  obtain ⟨b, r, _, hs, _, _, ps, hv, sk, handle, pub, d, hk, _⟩ := mlkem_decap_result h h3 hm
+  exact ⟨b, r, h, hs, h3, hm, ps,
+    hv, sk, handle, pub, d, hk, trivial⟩
 
 /-! Recover the shared setup inputs from the original operation's premises.
 Decapsulation succeeds for this key and wire. For encapsulation we can prove
@@ -349,7 +397,7 @@ the sampler terminates, but the outside draw can still report an error. -/
 
 theorem recipient_result (h : Runs)
     -- BEGIN x86_64
-    (h3 : RunsSha3)
+    (h3 : RunsSha3) (hm : kem.Mcdt)
     -- END x86_64
     (h5 : RunsHmac512) :
     hypotheses_of% setup.recipient_result := by
@@ -362,9 +410,9 @@ theorem recipient_result (h : Runs)
   -- BEGIN x86_64
   obtain ⟨key, d, hd, halts⟩ := kem.key512
   obtain ⟨_, hk, sh, ss, rfl, _, hs⟩ := constructors.returned
-    (constructors.mlkem_decap (b := ciphertext) h (kem.simd h3) h3 .ML_KEM_512
+    (constructors.mlkem_decap (b := ciphertext) h (kem.simd h3) h3 hm .ML_KEM_512
       kem.hkc key (.ml512 _) (mlPub key) d hd (zeros_length 768#usize) (fun _ _ => halts))
-  refine ⟨suite, ml512, ss.toList, emptyBytes, ChaChaKeyHolds, ⟨.MlKem512 key, mlPub key⟩, ciphertext,
+  refine ⟨suite, ml512, ss.toList, emptyBytes, ChaChaKeyHolds, ⟨.MlKem512 (some key), mlPub key⟩, ciphertext,
     ⟨h.1, h5⟩, .chacha, by decide, ?_, trivial⟩
   rw [hk, WP.spec_ok]
   exact ⟨sh, rfl, hs⟩
@@ -375,7 +423,7 @@ theorem recipient_result (h : Runs)
     by decide, setup.dh_decap d hr k pub _ _ _ _ _ hp hn ha hs ho hraw hw hown, trivial⟩
   END aarch64 -/
 
-theorem sender_result (h : Runs) (h3 : RunsSha3) (h5 : RunsHmac512) (hf : getrandom.Returns 32#usize) :
+theorem sender_result (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (h5 : RunsHmac512) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% setup.sender_result := by
   suffices (hypotheses_of% setup.export_sender) ∨ (hypotheses_of% setup.sender_error) by
     rcases this with ⟨_, _, info, pk, _, k, hr, _⟩ | ⟨s, info, pk, he, _⟩
@@ -387,7 +435,7 @@ theorem sender_result (h : Runs) (h3 : RunsSha3) (h5 : RunsHmac512) (hf : getran
     · exact .inr err
   obtain ⟨key, _, hd, halts⟩ := kem.key512
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
-  have hp := constructors.mlkem_encap_result ml512 h (kem.simd h3) h3 .ML_KEM_512
+  have hp := constructors.mlkem_encap_result ml512 h (kem.simd h3) h3 hm .ML_KEM_512
     kem.hvc key.public (.ml512 _) _ hd.public r out (getrandom.fill_length hr) hr
   cases r with
   | Ok =>
@@ -402,76 +450,76 @@ theorem sender_result (h : Runs) (h3 : RunsSha3) (h5 : RunsHmac512) (hf : getran
     obtain ⟨_, hk, rfl⟩ := constructors.returned (hp.2.2 e rfl)
     exact .inr ⟨suite, emptyBytes, mlPub key, h.1, .RngFailed, hk, trivial⟩
 
-theorem xwingKeys (h : Runs) (h3 : RunsSha3) (hc : ∃ o, CurveIfma o)
+theorem xwingKeys (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, CurveIfma o)
     -- BEGIN x86_64
     (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
     -- END x86_64
     : hypotheses_of% constructors.xwing_keys_panic_free := by
-  obtain ⟨o, _, _, hkc, hv, hi, _, _⟩ := xwingApi.fromSeed h h3 hc
+  obtain ⟨o, _, _, _, hkc, hv, hi, _, _⟩ := xwingApi.fromSeed h h3 hm hc
     -- BEGIN x86_64
     hk he
     -- END x86_64
-  exact ⟨wing, emptyBytes, o, h, h3, hi, hkc, hv, rfl, trivial⟩
+  exact ⟨wing, emptyBytes, o, h, h3, hm, hi, hkc, hv, rfl, trivial⟩
 
-theorem derive_xwing_result (h : Runs) (h3 : RunsSha3) (hc : ∃ o, CurveIfma o)
+theorem derive_xwing_result (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, CurveIfma o)
     -- BEGIN x86_64
     (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
     -- END x86_64
     : hypotheses_of% constructors.derive_xwing_result := by
-  obtain ⟨o, _, _, hkc, hv, hi, _, _⟩ := xwingApi.fromSeed h h3 hc
+  obtain ⟨o, _, _, _, hkc, hv, hi, _, _⟩ := xwingApi.fromSeed h h3 hm hc
     -- BEGIN x86_64
     hk he
     -- END x86_64
-  exact ⟨wing, emptyBytes, o, h, h3, hi, hkc, hv, rfl, rfl, trivial⟩
+  exact ⟨wing, emptyBytes, o, h, h3, hm, hi, hkc, hv, rfl, rfl, trivial⟩
 
-theorem xwing_encap_result (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma)
+theorem xwing_encap_result (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurveIfma)
     -- BEGIN x86_64
     (ha : NoAvxIfma) (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
     -- END x86_64
     (hf : getrandom.Returns 64#usize) : hypotheses_of% constructors.xwing_encap_result := by
-  obtain ⟨o, _, _, hl, hv, ek, pk, hpk, r, out, hout, hr, _⟩ := xwingApi.encapsulate h h3 hc
+  obtain ⟨o, _, _, _, hl, hv, ek, pk, hpk, r, out, hout, hr, _⟩ := xwingApi.encapsulate h h3 hm hc
     -- BEGIN x86_64
     ha hk he
     -- END x86_64
     hf
-  exact ⟨o, wing, h, h3, hl, hv, ek, pk, ⟨hpk.1, hpk.2.1, hpk.2.2.1⟩, r, out, hout, hr, trivial⟩
+  exact ⟨o, wing, h, h3, hm, hl, hv, ek, pk, ⟨hpk.1, hpk.2.1, hpk.2.2.1⟩, r, out, hout, hr, trivial⟩
 
-theorem xwing_decap (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma)
+theorem xwing_decap (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurveIfma)
     -- BEGIN x86_64
     (ha : NoAvxIfma) (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
     -- END x86_64
     : hypotheses_of% constructors.xwing_decap := by
-  obtain ⟨o, _, _, hkc, hl, key, seed, hd, _, _⟩ := xwingApi.decapsulate h h3 hc
+  obtain ⟨o, _, _, _, hkc, hl, key, seed, hd, _, _⟩ := xwingApi.decapsulate h h3 hm hc
     -- BEGIN x86_64
     ha hk he
     -- END x86_64
-  exact ⟨(Array.repeat 1120#usize 0#u8).to_slice, o, h, h3, hl, hkc, key,
-    ⟨wing, .XWing key.public⟩, seed, hd, zeros_length 1120#usize, trivial⟩
+  exact ⟨(Array.repeat 1120#usize 0#u8).to_slice, o, h, h3, hm, hl, hkc, key,
+    ⟨wing, .XWing (some key.public)⟩, seed, hd, zeros_length 1120#usize, trivial⟩
 
-theorem xwing_decap_panic_free (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma)
+theorem xwing_decap_panic_free (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : NoCurveIfma)
     -- BEGIN x86_64
     (ha : NoAvxIfma) (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
     -- END x86_64
     : hypotheses_of% constructors.xwing_decap_panic_free := by
-  obtain ⟨b, o, _, _, hl, hv, sk, pub, seed, hk, _⟩ := xwing_decap h h3 hc
+  obtain ⟨b, o, _, _, _, hl, hv, sk, pub, seed, hk, _⟩ := xwing_decap h h3 hm hc
     -- BEGIN x86_64
     ha hk he
     -- END x86_64
-  exact ⟨b, o, h, h3, hl, hv, sk, pub, seed, hk, trivial⟩
+  exact ⟨b, o, h, h3, hm, hl, hv, sk, pub, seed, hk, trivial⟩
 
 -- These two wrappers inspect only the retained seed or the ciphertext length.
-private abbrev wingKey : high.hpke.XWingPrivate :=
+private abbrev wingKey : XWing.DecapsulationKey :=
   let zero := Array.repeat 32#usize 0#u8
-  let ek : XWingApi.mlkem.EncapKey := ⟨Array.repeat 1184#usize 0#u8, zero, false, none⟩
-  let dk : XWingApi.mlkem.DecapKey := ⟨ek, Array.repeat 3#usize (Array.repeat 384#usize 0#u8), zero⟩
+  let ek : XWing.MlEncapKey := ⟨Array.repeat 1184#usize 0#u8, zero, false, none⟩
+  let dk : XWing.MlDecapKey := ⟨ek, Array.repeat 3#usize (Array.repeat 384#usize 0#u8), zero⟩
   ⟨⟨Array.repeat 4#usize 0#u64, zero, dk⟩, ⟨⟨Array.repeat 1216#usize 0#u8, zero, ek⟩⟩, ⟨zero, 1#u64⟩⟩
 
 theorem xwing_seed (h : Runs) (held : low.entry.Entry.assert_secret_held = ok ()) :
     hypotheses_of% setup.xwing_seed :=
-  ⟨h, held, wingKey, ⟨wing, .XWing wingKey.public⟩, by decide, trivial⟩
+  ⟨h, held, wingKey, ⟨wing, .XWing (some wingKey.public)⟩, by decide, trivial⟩
 
 theorem xwing_bad_length : hypotheses_of% setup.xwing_bad_length :=
-  ⟨emptyBytes, wingKey, ⟨wing, .XWing wingKey.public⟩, by decide, trivial⟩
+  ⟨emptyBytes, wingKey, ⟨wing, .XWing (some wingKey.public)⟩, by decide, trivial⟩
 
 end hpke
 end rind.x86_64.witness

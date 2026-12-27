@@ -97,9 +97,7 @@ opaque low.x86_64.bignum_add.bignum_add
 opaque low.x86_64.bignum_digitsize.bignum_digitsize
   : Slice Std.U64 → Result Std.Usize
 
-/-! aws-lc's Montgomery products, behind their Rust wrappers, which
-`Rind.X86_64.RsaMont` proves under `LinuxBuild` only for `bn_mulx4x_mont`.
-The five calls use wrapper axioms generated from rind's Lean proofs. -/
+/-! aws-lc's Montgomery products. Aeneas translates the wrappers that check each call's lengths and width. -/
 
 opaque low.x86_64.mont.nohw_call (z x y m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
 opaque low.x86_64.mont.mul4x_call (z x y m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
@@ -108,100 +106,6 @@ opaque low.x86_64.mont.mulx4x_call (z x y m : Slice Std.U64) (n0 : Std.U64)
 opaque low.x86_64.mont.sqr8x_call (z x m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
 opaque low.x86_64.mont.sqrx8x_call (z x m : Slice Std.U64) (n0 : Std.U64)
     (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
-
-/-!
-The Rust wrappers check slice lengths and select the assembly by CPU token.
-The definitions below model those checks and that dispatch. The five
-assembly calls are opaque, with arguments checked by
-`admin/assembly-wrapper-bindings`. `mod_inverse` is modelled below them.
-
-```rust
-fn mul4x(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
-    let k = m.len();
-    assert!(k >= 8 && k.is_multiple_of(4) && z.len() == k && x.len() == k && y.len() == k);
-    let (z, x, y, m) = (z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr());
-    // SAFETY: `z`, `x`, `y`, and `m` are each `k` words, as each routine
-    // reads and writes for such a `k`, and each reads `n0` as one word. The
-    // token proves the CPU has the BMI2 and ADX `bn_mulx4x_mont` runs.
-    unsafe {
-        match adx {
-            Some(_) => asm_call!(unsafe extern "sysv64" bn_mulx4x_mont(z, x, y, m, &n0, k)),
-            None => asm_call!(unsafe extern "sysv64" bn_mul4x_mont(z, x, y, m, &n0, k)),
-        }
-    };
-}
-
-fn sqr8x(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
-    let k = m.len();
-    assert!(k >= 8 && k.is_multiple_of(8) && z.len() == k && x.len() == k);
-    match adx {
-        // SAFETY: `z`, `x`, and `m` are each `k` words, as
-        // `bn_sqrx8x_mont` reads and writes for such a `k`, and it reads
-        // `n0` as one word. It runs `mulx`, `adcx`, and `adox`, which the
-        // token proves the CPU has.
-        Some(_) => unsafe {
-            asm_call!(unsafe extern "sysv64" bn_sqrx8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
-        },
-        // SAFETY: as above, for `bn_sqr8x_mont`, which runs no `mulx`,
-        // `adcx`, or `adox`.
-        None => unsafe {
-            asm_call!(unsafe extern "sysv64" bn_sqr8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
-        },
-    };
-}
-
-fn nohw(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
-    let k = m.len();
-    assert!(k >= 2 && z.len() == k && x.len() == k && y.len() == k);
-    // SAFETY: `z`, `x`, `y`, and `m` are each `m.len()` words, as
-    // `bn_mul_mont_nohw` reads and writes for such a `k`, and it reads `n0`
-    // as one word.
-    unsafe {
-        asm_call!(unsafe extern "sysv64" bn_mul_mont_nohw(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, k))
-    };
-}
-
-    pub(crate) fn mod_inverse(&self, n: &Self) -> Self {
-        let mut r = Self::zero();
-        r.used = n.used;
-        const { assert!(N <= MAX_SCRATCH_WORDS) };
-        // On the stack, as `is_coprime`'s.
-        let mut temp = [0u64; 3 * MAX_SCRATCH_WORDS];
-        low::bignum_modinv(
-            r.as_mut_words(),
-            self.as_words_with_len_of(n),
-            n.as_words(),
-            &mut temp[..N * 3],
-        );
-        r
-    }
-
-```
--/
-
-def low.x86_64.mont.nohw (z x y m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64) :=
-  if 2 ≤ m.length ∧ z.length = m.length ∧ x.length = m.length ∧ y.length = m.length then
-    low.x86_64.mont.nohw_call z x y m n0
-  else fail .panic
-
-def low.x86_64.mont.mul4x (z x y m : Slice Std.U64) (n0 : Std.U64)
-    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
-  if 8 ≤ m.length ∧ m.length % 4 = 0 ∧ z.length = m.length ∧ x.length = m.length ∧ y.length = m.length then
-    match adx with
-    | none => low.x86_64.mont.mul4x_call z x y m n0
-    | some t => low.x86_64.mont.mulx4x_call z x y m n0 t
-  else fail .panic
-
-def low.x86_64.mont.sqr8x (z x m : Slice Std.U64) (n0 : Std.U64)
-    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
-  if 8 ≤ m.length ∧ m.length % 8 = 0 ∧ z.length = m.length ∧ x.length = m.length then
-    match adx with
-    | none => low.x86_64.mont.sqr8x_call z x m n0
-    | some t => low.x86_64.mont.sqrx8x_call z x m n0 t
-  else fail .panic
-
-/-! Aeneas translates the power5 dispatch and the indexed power5 table copy.
-The two assembly calls are bound separately to the byte-checked programs. -/
 
 opaque low.x86_64.cpu.HaveBmi1Bmi2Adx.check
   : Result (Option low.x86_64.cpu.HaveBmi1Bmi2Adx)
@@ -228,17 +132,6 @@ opaque Routines.sqr : Routines → Red → Red → Std.I32 → Result Red
 opaque Routines.sqr_by : Routines → Red → Std.I32 → Result Red
 
 end rsa.low.x86_64.rsaz
-
-/-- The coefficient words are arbitrary. `mod_inverse`, quoted above, only
-writes the used prefix of a zeroed array. The translated constructor
-checks the resulting coefficient independently. -/
-opaque low.posint.PosInt.inverseWords {N : Std.Usize} (x n : low.posint.PosInt N) : Std.Array Std.U64 N
-
-def low.posint.PosInt.mod_inverse {N : Std.Usize} (x n : low.posint.PosInt N) :
-    Result (low.posint.PosInt N) :=
-  let w := low.posint.PosInt.inverseWords x n
-  ok ⟨Array.make N (w.val.take n.used.val ++ List.replicate (N.val - n.used.val) 0#u64)
-    (by rw [List.length_append, List.length_take, List.length_replicate, Array.property]; omega), n.used⟩
 
 /-- An RSA modulus and exponent `Rind.Der` decoded, as this translation's
 result: the same slices. -/

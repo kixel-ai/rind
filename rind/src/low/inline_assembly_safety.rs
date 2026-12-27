@@ -6,14 +6,24 @@
 //!
 //! ## General assembly bugs
 //!
-//! `s2n-bignum` formally verifies that the assembly correctly computes
-//! the desired mathematical operation.  Theoretically this could be
-//! achieved even while being memory-unsafe (for example, reading past
-//! the end of an input buffer, but not using that data in a further
-//! calculation).
+//! A proof that assembly computes the right result need not say that it
+//! stays in bounds: a routine could read past the end of a buffer and not
+//! use what it read. So the two are checked separately.
 //!
-//! Proving memory safety of arbitrary assembly is an active research
-//! topic.
+//! For results, most routines have a machine-checked proof about the
+//! instructions themselves: upstream's or rind's own in HOL Light, or one in
+//! Lean over a model of the instruction set. `ALGORITHMS.md` lists which
+//! routine each covers, and which have none. A proof is about particular bytes,
+//! so `admin/prove-bytes` checks that rind's Linux release build holds the ones
+//! a HOL Light proof is about, `admin/prove lean` does so for the Lean proofs,
+//! and `admin/apple-bytes` compares the Apple build with the Linux one.
+//!
+//! For bounds, the s2n-bignum `_SAFE` theorems that `ALGORITHMS.md` lists
+//! prove, under their hypotheses, that a routine's memory accesses stay within
+//! its operands and its stack. Each kernel that takes a caller's slice also
+//! runs with that slice between inaccessible pages in
+//! `crate::low::guard_pages`. That finds an access past either end only at the
+//! lengths it tries.
 //!
 //! ## Invariants required by the assembly
 //!
@@ -83,10 +93,14 @@
 //!
 //! A backend requires only the CPU features its target enables at compile
 //! time (`rind/build.rs` picks it), so no processor that runs the binary
-//! lacks one; code using any other feature detects it at runtime first.
+//! lacks one. That choice is the `rind_backend` cfg: an aarch64 target without
+//! NEON or an x86_64 one without SSE2, for example, gets the portable backend.
 //!
-//! The determination of which CPU features are requirements for this
-//! crate is currently done manually, based on `s2n-bignum`'s documentation.
+//! Code using any other feature detects it at runtime first, and takes a token
+//! that only a successful check returns, such as x86_64's `HaveAvx2`.
+//! Which features a routine needs comes from reading its instructions. No
+//! proof covers that, but CI runs the tests on emulated CPUs that lack each
+//! optional feature, where a wrong answer is a `SIGILL`.
 //!
 //! ## `ret`
 //! We always leave the function entry and exit to rustc, so it can

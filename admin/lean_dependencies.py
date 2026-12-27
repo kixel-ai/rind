@@ -21,6 +21,7 @@ from lean_foundations import (
     ENVIRONMENT,
     HUMAN_REVIEWED_FOUNDATIONS,
     INPUT_PRECONDITIONS,
+    OMITTED_FROM_COPIES,
     TARGETS,
     VENDORED_UPSTREAM,
     any_target,
@@ -31,9 +32,11 @@ from lean_foundations import (
     full_theorems,
     lean_path,
     lineages,
+    listed_in,
     of_environment,
     quoted_axioms,
     reviewed_modules,
+    shown,
     signature,
     translated,
     unaudited_reason,
@@ -41,6 +44,7 @@ from lean_foundations import (
     unsignable,
     unsigned,
     untargeted,
+    within,
 )
 from lean_source import strip
 from s2n_fork import changed_files, forked
@@ -120,8 +124,8 @@ def audited_axioms(entries=None, changed=None):
             raise ValueError(f"unlisted HOL Light axiom {name}")
         # Rind-authored HOL Light statements and bindings are unaudited, and so
         # is what upstream never proved: a routine or proof rind's fork
-        # changes, or code rind rewrites after the proof.
-        if not (entry.get("rind") or entry.get("peephole") or forked(entry, changed)):
+        # changes.
+        if not (entry.get("rind") or forked(entry, changed)):
             audited.add((("Rind", name[1].capitalize(), "Generated", entry.get("module", "S2nBignum")), name))
     return audited | quoted_axioms().keys()
 
@@ -135,10 +139,6 @@ def source_file(module):
         "VerifiedGarbage": "verified-garbage/",
         "VgOwned": "verified-garbage/",
         "RindIsa": "verified-garbage/",
-        "Curve25519Dalek": "curve25519-dalek/",
-        "EllipticCurve": "elliptic-curve/",
-        "ForHumans": "curve25519-dalek/",
-        "Proofs": "curve25519-dalek/",
     }.get(module[0], "")
     return f"{root}{'/'.join(map(str, module))}.lean"
 
@@ -723,7 +723,7 @@ def replay_group(path, reviewed_modules, reviewed_axioms, reviews, sources):
                      reviews, sources, rows(path.with_name(TEMPLATES)))
 
 
-def declare_templates(directory, translations, sources=ROOT / "proofs", env=os.environ):
+def declare_templates(directory, translations, sources=ROOT / "proofs", env=os.environ, allowed=None):
     """Write what Aeneas itself declares in place of each type and function
     that `translations`, the directories it wrote in this run, leave to rind's
     `*External.lean`, for `Graph.stand_in`: its `*External_Template.lean`, which
@@ -733,6 +733,9 @@ def declare_templates(directory, translations, sources=ROOT / "proofs", env=os.e
     namespace or one above."""
     templates = [(t, sources / t.parent.relative_to(d) / "Types.lean")
                  for d in sorted({Path(d) for d in translations}) for t in sorted(d.rglob("*External_Template.lean"))]
+    if allowed is not None:
+        templates = [(t, types) for t, types in templates
+                     if ".".join(types.relative_to(sources).with_suffix("").parts) in allowed]
     with tempfile.TemporaryDirectory() as built:
         env = {**env, "LEAN_PATH": os.pathsep.join(filter(None, (built, env.get("LEAN_PATH"))))}
 
@@ -1185,8 +1188,7 @@ def cargo_inputs(manifest=None, lock=None):
     """Pin the library's manifest and the locked crates its translations read.
 
     These are rind's direct dependencies, whose items it names, and the
-    dependencies of theirs whose items admin/prove translates, such as subtle's
-    behind curve25519-dalek. The rest of the closure holds crates no translated
+    dependencies of theirs whose items admin/prove translates. The rest of the closure holds crates no translated
     target builds, such as wasm-bindgen behind getrandom; the kernel replay
     key, over the generated translations, covers whatever of it reaches them.
     Release versions and dev-only crates stay out. The texts default to this
@@ -1226,7 +1228,7 @@ def checksum(data):
 # Prose that nothing the Lean job runs reads. `lean_proof_files` in admin/prove
 # and prove.yml's push paths leave out the same files, which
 # admin/proof-docs-test checks. Name each path: admin/prove reads other Markdown,
-# such as proofs/elliptic-curve/RIND.md.
+# such as thirdparty/s2n-bignum/RIND.md.
 PROOF_DOCS = ("proofs/README.md", "proofs/docs/*.md", "proofs/ledger/*.md")
 
 
@@ -1237,7 +1239,7 @@ INPUT_PATHSPECS = (
     "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
     "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/s2n_fork.py", "admin/proof-quotes",
     "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/assembly-wrapper-bindings",
-    "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/dalek-closure", "admin/vg-*",
+    "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/aarch64-words", "admin/vg-*",
     "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
     *(f":(exclude){doc}" for doc in PROOF_DOCS),
 )
@@ -1339,20 +1341,95 @@ def valid_record(r):
     )
 
 
-def summarize(directory, roots, signing, owners=None, workers=1):
+def check_partial_declarations(declared):
+    """A partial graph can check each replayed copy, but cannot reject a
+    registry entry on the grounds that no module anywhere declares it."""
+    replayed = defaultdict(set)
+    for module, name in declared:
+        replayed[format_name(module)].add(shown(name))
+    for module, names in replayed.items():
+        for _, key, listed in listed_in(module):
+            here = any(within(name, listed) for name in names)
+            if here == (key in OMITTED_FROM_COPIES.get(module, {})):
+                raise ValueError(f"{module} {'declares' if here else 'does not declare'} {listed}, for {key}")
+
+
+def summarize(directory, roots, signing, owners=None, workers=1, delta=False):
     """The evidence for every root, refusing a review nothing needs."""
     modules = reviewed_modules()
     declared = set()
     evidence, stated = evidence_of(directory, roots, modules, audited_axioms(), declared, signing, owners=owners, workers=workers)
-    # A stale entry would pre-approve whatever module later takes its name.
-    if stale := sorted(".".join(m) for m in modules - stated):
-        raise ValueError(f"admin/lean-reviewed names modules no pinned theorem's statement rests on: {stale}")
-    if stale := sorted(untargeted_unused(declared)):
-        raise ValueError(f"admin/lean_foundations.py names definitions the kernel replay never declares: {stale}")
-    check_inventory(modules)
-    check_declared(declared)
+    # Delta replay intentionally contains only affected groups. Inventory and
+    # unused-entry checks require the complete graph and remain full-run gates.
+    if not delta:
+        # A stale entry would pre-approve whatever module later takes its name.
+        if stale := sorted(".".join(m) for m in modules - stated):
+            raise ValueError(f"admin/lean-reviewed names modules no pinned theorem's statement rests on: {stale}")
+        if stale := sorted(untargeted_unused(declared)):
+            raise ValueError(f"admin/lean_foundations.py names definitions the kernel replay never declares: {stale}")
+        check_inventory(modules)
+        check_declared(declared)
+    else:
+        check_partial_declarations(declared)
     pin_originals(evidence)
     return evidence
+
+
+def delta_roots(directory, roots, affected):
+    """Index owners and available statements once, before classifying groups.
+
+    A statement edit already selects full verdicts in lean-modules. Changes to
+    proof bodies alone do not affect which assumptions a statement covers.
+    """
+    paths = list(Path(directory).glob("*.jsonl"))
+    if not paths:
+        raise ValueError(f"{directory}: delta replay produced no dependency graphs")
+    wanted = {tuple(root.split(".")): root for root in roots}
+    found, replayed = set(), set()
+    for path in paths:
+        with path.open() as stream:
+            for owner, parts, _, _, _, *statement in map(json.loads, stream):
+                if (theorem := wanted.get(tuple(parts))) is not None:
+                    if format_name(owner) in affected:
+                        found.add(theorem)
+                    if statement:
+                        replayed.add(theorem)
+    return found, replayed
+
+
+def restore_delta_assumptions(evidence, committed, replayed):
+    """Compare whole trees in the partial graph before retaining outside credits.
+
+    Project the committed tree through the same flattening as requirements().
+    A compound requirement loses its wrapper when none of its provers replay.
+    No assumption name alone identifies an application of a predicate.
+    """
+    def project(requirements):
+        projected = []
+        for requirement in requirements:
+            by = [name for name in requirement["by"] if name in replayed]
+            if "parts" not in requirement:
+                projected.append(requirement | {"by": by})
+                continue
+            parts = project(requirement["parts"])
+            if by:
+                projected.append(requirement | {"by": by, "parts": parts})
+            else:
+                # assumptions() attaches the outer context after flattening.
+                context = {"within": requirement["within"]} if "within" in requirement else {}
+                projected.extend(part | context for part in parts)
+        # Keep collisions: if two distinct claims project to the same
+        # leaf, the replay deduplicates them and we must ask for a full run.
+        return sorted(projected, key=lambda r: json.dumps(r, sort_keys=True))
+
+    missing = set()
+    for theorem in replayed:
+        old = committed[theorem]["assumes"]
+        if project(old) != evidence[theorem]["assumes"]:
+            missing.add(theorem)
+        else:
+            evidence[theorem]["assumes"] = old
+    return missing
 
 
 def untargeted_unused(declared):
@@ -1433,7 +1510,7 @@ def reaches(name, old, new, owners, affected):
     """Whether a change to the modules `affected` can be why a theorem's
     evidence differs from the committed. What it rests on, and what it assumes,
     are up to what its own module imports, and who proves that to the provers'."""
-    if old is None or new is None or old.get("foundations") != new.get("foundations") or owners[name] & affected:
+    if old is None or new is None or old.get("foundations") != new.get("foundations") or owners.get(name, set()) & affected:
         return True
     proofs = [{(r["assumption"], p) for r in named(e["assumes"]) for p in r["by"]} for e in (old, new)]
     return any(p not in owners or owners[p] & affected for _, p in proofs[0] ^ proofs[1])
@@ -1454,25 +1531,33 @@ def moved_marks(entries, old, new):
                 yield f"entry {i} ({', '.join(e['operations'])}): nothing holds it at ? now"
 
 
-def compare_changed(directory, roots, entries, evidence, owners, affected=None):
+def compare_changed(directory, roots, entries, evidence, owners, affected=None, delta=False):
     """Hold a pull request to the committed verdicts, and write the right ones
     beside the graphs where any differ. Fails only where the change can be why:
     a change to the modules `affected`, or, given none, to what classifies them,
     which also answers for a ✓ that the verdicts, right or not, do not bear out."""
     inputs, committed = load_summary(SUMMARY.read_text(), SUMMARY)
+    if delta:
+        # A signed-ahead record is keyed by its declaring module and name, so
+        # include affected records even when no pinned theorem reaches them.
+        keys = roots | {
+            key for key in committed.keys() | evidence.keys()
+            if ":" in key and key.partition(":")[0] in (affected or set())
+        }
+    else:
+        keys = committed.keys() | evidence.keys()
     differing = {t: tuple(e.get(t, UNSIGNED if ":" in t else None) for e in (committed, evidence))
-                 for t in sorted(committed.keys() | evidence.keys()) if committed.get(t) != evidence.get(t)}
-    marks = list(moved_marks(entries, committed, evidence))
+                 for t in sorted(keys) if committed.get(t) != evidence.get(t)}
+    marks = list(moved_marks(entries, committed, committed | evidence if delta else evidence))
     for mark in marks:
         print(f"\nneeds the maintainer: benchmarks/verified.toml {mark}", file=sys.stderr)
     if not differing:
-        print(f"lean_dependencies: all {len(evidence)} theorem verdicts match {SUMMARY}", file=sys.stderr)
+        print(f"lean_dependencies: all {len(keys)} theorem verdicts match {SUMMARY}", file=sys.stderr)
         return not marks or affected is not None
     ours = {t for t, (old, new) in differing.items() if affected is None or reaches(t, old, new, owners, affected)}
     # The digest stays that of the last full run, which alone replays every
     # proof, so nothing takes this file for one.
     output = Path(directory).parent / SUMMARY.name
-    output.write_text(summary_text(inputs, evidence))
 
     alike = defaultdict(list)
     for theorem, (old, new) in differing.items():
@@ -1481,6 +1566,16 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None):
     for (others, plain, lines), theorems in sorted(alike.items()):
         note = "stale before this change" if others else "blockers only" if plain else "needs the maintainer"
         print(f"\n{len(theorems)} theorem(s), {note}:", *(f"  {t}" for t in theorems), *(f"    {x}" for x in lines), sep="\n", file=sys.stderr)
+    if delta:
+        merged = dict(committed)
+        for theorem in ours:
+            if theorem in evidence:
+                merged[theorem] = evidence[theorem]
+            else:
+                merged.pop(theorem, None)
+        output.write_text(summary_text(inputs, merged))
+    else:
+        output.write_text(summary_text(inputs, evidence))
     print(f"\nlean_dependencies: {len(ours)} of {len(evidence)} theorem verdicts change here, and {len(differing) - len(ours)} were stale "
           f"before. Review and copy {output} into benchmarks/, then run admin/bench-report render", file=sys.stderr)
     return not ours
@@ -1538,9 +1633,12 @@ if __name__ == "__main__":
         sys.exit()
     argv = sys.argv[1:]
     if argv and argv[0] == "--templates":
-        if len(argv) != 2:
-            sys.exit("--templates requires a dependencies directory")
-        declare_templates(argv[1], [ROOT / line for line in (ROOT / ".tmp/prove/aeneas-wrote").read_text().splitlines()])
+        if len(argv) not in (2, 3) or (len(argv) == 3 and not argv[2].startswith("--modules=")):
+            sys.exit("--templates requires a dependencies directory and optional --modules=file")
+        allowed = None
+        if len(argv) == 3:
+            allowed = set(Path(argv[2].partition("=")[2]).read_text().split())
+        declare_templates(argv[1], [ROOT / line for line in (ROOT / ".tmp/prove/aeneas-wrote").read_text().splitlines()], allowed=allowed)
         sys.exit()
     if argv and argv[0] == "--foundations":
         # What to sign for some theorems, by default each a ✓ rests on.
@@ -1593,18 +1691,49 @@ if __name__ == "__main__":
         load_summary(SUMMARY.read_text(), SUMMARY)
         sys.exit()
     workers = int(argv.pop(0).removeprefix("--workers=")) if argv and argv[0].startswith("--workers=") else 1
+    delta = "--delta" in argv
+    if delta:
+        argv.remove("--delta")
     mode = argv.pop(0) if argv and argv[0] in ("--strict-inputs", "--changed") else None
     strict_inputs = mode == "--strict-inputs"
     # A scoped run also names the file that lists the modules it affects, unless
     # what classifies them changed too.
     directory, expected, *affected = argv
     owners = {}
-    evidence = summarize(Path(directory), roots, signing, owners, workers)
+    replay_roots = roots
+    compare_roots = roots
+    if delta:
+        if mode != "--changed" or not affected:
+            sys.exit("--delta requires --changed and an affected module list")
+        _, committed = load_summary(SUMMARY.read_text(), SUMMARY)
+        committed_roots = {name for name in committed if ":" not in name}
+        if committed_roots != roots:
+            sys.exit("--delta requires the committed theorem set to match benchmarks/verified.toml; restore the merged snapshot and run a full `admin/prove lean`")
+        modules = set(Path(affected[0]).read_text().split())
+        compare_roots, replay_roots = delta_roots(directory, roots, modules)
+        if missing := compare_roots - replay_roots:
+            print(f"lean_dependencies: need verdicts-full for dependent statements: {sorted(missing)}", file=sys.stderr)
+            sys.exit(3)
+        signing &= replay_roots
+    evidence = summarize(Path(directory), replay_roots, signing, owners, workers, delta=delta)
+    if delta:
+        missing = restore_delta_assumptions(evidence, committed, replay_roots)
+        if missing:
+            print(f"lean_dependencies: changed assumptions need verdicts-full: {sorted(missing)}", file=sys.stderr)
+            sys.exit(3)
+        changed = {theorem for theorem in evidence if committed.get(theorem) != evidence[theorem]}
+        dependents = {
+            theorem for theorem, record in committed.items()
+            if theorem not in replay_roots and any(prover in changed for requirement in named(record.get("assumes", [])) for prover in requirement.get("by", []))
+        }
+        if dependents:
+            print(f"lean_dependencies: changed prover statements have unreplayed dependents: {sorted(dependents)}", file=sys.stderr)
+            sys.exit(3)
     if input_digest(roots) != expected:
         sys.exit("Lean proof inputs changed during replay, rerun admin/prove lean")
     if mode == "--changed":
         modules = set(Path(affected[0]).read_text().split()) if affected else None
-        sys.exit(not compare_changed(directory, roots, entries, evidence, owners, modules))
+        sys.exit(not compare_changed(directory, compare_roots, entries, evidence, owners, modules, delta=delta))
     # Only a complete run writes this receipt, and only stable inputs can seal it.
     receipt = Path(directory).parent / "receipt"
     if receipt.exists():

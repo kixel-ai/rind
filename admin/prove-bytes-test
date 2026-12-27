@@ -5,6 +5,7 @@ from contextlib import redirect_stderr, redirect_stdout
 import importlib.machinery
 import importlib.util
 import io
+import json
 import re
 from pathlib import Path
 import runpy
@@ -12,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import warnings
@@ -22,6 +24,82 @@ sys.dont_write_bytecode = True
 loader = importlib.machinery.SourceFileLoader("prove_bytes", str(CHECK))
 pb = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 loader.exec_module(pb)
+
+
+import lean_registry
+
+
+class RegistryTests(unittest.TestCase):
+    def setUp(self):
+        self.isa = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copytree(lean_registry.ISA / "Proven", self.isa / "Proven")
+        shutil.copy(lean_registry.ISA / "Proven.lean", self.isa)
+        self.arm = self.isa / "Proven/AArch64"
+        self.binding = self.isa / "Binding.lean"
+        self.binding.write_text('example := registered_sail_block% "rind::low::aarch64::cpu::ct_compare_16"')
+        self.check()
+
+    def check(self):
+        lean_registry.check(self.isa, [self.binding])
+
+    def test_committed_bindings(self):
+        lean_registry.check()
+
+    def test_omitted_shard(self):
+        aggregate = self.arm.with_suffix(".lean")
+        aggregate.write_text(aggregate.read_text().replace("blocks.Compare,", ""))
+        with self.assertRaisesRegex(ValueError, "must concatenate every blocks shard"):
+            self.check()
+
+    def test_duplicate_path(self):
+        shard = self.arm / "MixAdd.lean"
+        shard.write_text(shard.read_text().replace("p256_montjmixadd::p256_montjmixadd", "cpu::ct_compare_16"))
+        with self.assertRaisesRegex(ValueError, "duplicate program .*ct_compare_16"):
+            self.check()
+
+    def test_invalid_path(self):
+        self.binding.write_text('example := registered_program% "unsupported"')
+        with self.assertRaisesRegex(ValueError, "expected a literal Rust path"):
+            self.check()
+
+    def test_printed_inventory(self):
+        listing = self.isa / "want"
+        lines = [f"{kind} {path}\n" for path, (kind, _) in lean_registry.inventory(self.isa).items()]
+        listing.write_text("".join(lines))
+        lean_registry.check(self.isa, [self.binding], listing)
+        for wrong in (lines[1:], lines + lines[:1]):
+            listing.write_text("".join(wrong))
+            with self.assertRaisesRegex(ValueError, "rind-asm inventory mismatch"):
+                lean_registry.check(self.isa, [self.binding], listing)
+
+    def test_unregistered_axiom(self):
+        self.binding.write_text('#assembly_axiom "out" "import" "name" "rind::low::aarch64::cpu::absent"')
+        with self.assertRaisesRegex(ValueError, "no byte-checked program registered"):
+            self.check()
+
+
+class WrapperAbiTests(unittest.TestCase):
+    def test_parser_survives_relink(self):
+        # Simulate Cargo replacing its output without touching a live build.
+        manifest = runpy.run_path(str(ROOT / "admin/hol-axioms"))["rust"]
+        binary = manifest.executable()
+        with tempfile.TemporaryDirectory() as directory:
+            shared = Path(shutil.copy(binary, directory))
+            manifest.executable.cache_clear()
+            check_output = subprocess.check_output
+
+            def build(command, *args, **options):
+                if command[0] == "cargo":
+                    return json.dumps({"executable": str(shared)})
+                return check_output(command, *args, **options)
+
+            with patch.object(subprocess, "check_output", side_effect=build):
+                private = manifest.executable()
+            shared.unlink()
+            self.assertIn("first", manifest.parse("fn first() {}", "x86_64")["functions"])
+            shared.write_bytes(b"replacement")
+            self.assertEqual(manifest.executable(), private)
+            self.assertIn("second", manifest.parse("fn second() {}", "x86_64")["functions"])
 
 
 class AffineBindingTests(unittest.TestCase):
@@ -43,24 +121,6 @@ class AffineBindingTests(unittest.TestCase):
                 self.assertNotEqual(changed, source)
                 with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
                     affine(changed)
-
-
-class PowerBindingTests(unittest.TestCase):
-    def test_table_and_stack_argument(self):
-        parse = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["power_calls"]
-        source = (ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text()
-        self.assertEqual([roles for _, _, roles in parse(source)], ["⟨.rdi, .rsi, .rdx, .rcx, .r8, .r9, 8⟩"] * 2)
-        for old, new in [
-            ("(i % 32) as i32", "i as i32"),
-            ("z, z, table.as_ptr()", "z, m.as_ptr(), table.as_ptr()"),
-            ("_: HaveBmi1Bmi2Adx", "_: HaveBmi2Adx"),
-            ("align(64)", "align(8)"),
-            ("static INC: Inc", "static INC: [u32; 8]"),
-        ]:
-            with self.subTest(change=old):
-                self.assertIn(old, source)
-                with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
-                    parse(source.replace(old, new, 1))
 
 
 class OnePassTests(unittest.TestCase):
@@ -164,7 +224,6 @@ done 3>&1
             ("benchmarks/verified.toml", 'library = "rind"\n', 'library = "changed"\n', {"bytes"}),
             ("Cargo.lock", 'name = "aws-lc-rs"\nversion = "', 'name = "aws-lc-rs"\nversion = "9', set()),
             ("Cargo.lock", 'name = "cfg-if"\nversion = "', 'name = "cfg-if"\nversion = "9', {"bytes"}),
-            ("Cargo.lock", 'name = "subtle"\nversion = "', 'name = "subtle"\nversion = "9', {"bytes"}),
             ("admin/wrapper-abi/manifest.py", "", "edit", {"bytes", "lean"}),
             ("rind/src/low/x86_64/wrapper.rs", "", "edit", {"bytes"}),
             ("proofs/verified-garbage/RindIsa/Proven.lean", "", "edit", {"bytes"}),
@@ -233,7 +292,8 @@ class CallDescTests(unittest.TestCase):
 
     def check(self, source, describe, *, arch="X86_64", refused=(), changed=()):
         expected = describe(source)
-        self.assertIn(expected, (ROOT / f"proofs/Rind/{arch}/Generated/AssemblyLinked.lean").read_text())
+        tables = (ROOT / f"proofs/Rind/{arch}/Generated").glob("*Linked.lean")
+        self.assertEqual(sum(expected in table.read_text() for table in tables), 1)
         for old, new in refused:
             with self.subTest(refused=new):
                 self.assertIn(old, source)
@@ -246,6 +306,17 @@ class CallDescTests(unittest.TestCase):
                 description = describe(source.replace(old, new, 1))
                 self.assertNotIn(line, expected)
                 self.assertIn(line, description)
+
+    def test_described_family_needs_its_own_rule(self):
+        for arch in ("Aarch64", "X86_64"):
+            # The second family has the same lower-case rule name as Sha1,
+            # but that rule covers Sha1Linked, not SHA1Linked.
+            for family in ("Unpinned", "SHA1"):
+                with self.subTest(arch=arch, family=family), tempfile.TemporaryDirectory() as tmp:
+                    linkage = self.bindings["Linkage"](arch, family)
+                    (Path(tmp) / arch).mkdir()
+                    with self.assertRaisesRegex(ValueError, f"{family}Linked needs"):
+                        linkage.write(Path(tmp))
 
     def test_sysv_function(self):
         source = (ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text()
@@ -261,10 +332,92 @@ class CallDescTests(unittest.TestCase):
             ("_token: super::cpu::HaveAvx2", "_token: ()"),
             ('extern "sysv64"', 'extern "C"'),
             ("#[unsafe(naked)]", ""),
-            # `Entry` does not say where a static is, so its routine cannot load one.
+            # An unregistered symbol cannot supply a static.
             ("core::arch::naked_asm!(", "core::arch::naked_asm!(TABLE = sym TABLE, "),
         ], changed=[
             ("height, z.len() as u64, idx) }", "z.len() as u64, height, idx) }", "(.rcx, .imm height.bv)"),
+        ])
+
+    def test_sysv_functions(self):
+        """Calls that pass slices, statics, the address of a local, or an argument on the stack."""
+        root = ROOT / "rind/src/low"
+        sources = {name: (root / f"{name}.rs").read_text() for name in (
+            "generic/argon2", "x86_64/argon2_avx512", "x86_64/ghash_ssse3_x86_64", "x86_64/mont", "x86_64/mont_exp")}
+
+        families = self.bindings["descriptors"]("X86_64")
+
+        def check(module, call, **cases):
+            family = "Ghash" if call == "ghash" else "Argon2Avx512" if call.startswith("argon2") else "Mont"
+            with tempfile.TemporaryDirectory() as tmp:
+                low = Path(tmp) / "rind/src/low"
+                for name, source in sources.items():
+                    (low / name).parent.mkdir(parents=True, exist_ok=True)
+                    (low / f"{name}.rs").write_text(source)
+
+                def describe(text):
+                    (low / f"{module}.rs").write_text(text)
+                    table = self.bindings["Linkage"]("X86_64", family)
+                    with patch.dict(self.bindings["function_call"].__globals__, ROOT=Path(tmp)) as api:
+                        families[family]["bind"](SimpleNamespace(**api), table, None, [])
+                    return next(layout for layout in table.layouts if f"def {call}Call " in layout)
+
+                self.check(sources[module], describe, **cases)
+
+        check("x86_64/ghash_ssse3_x86_64", "ghash", refused=[
+            ("unsafe fn ghash_call(xi: &mut [u8; 16]", "unsafe fn ghash_call(xi: &[u8; 16]"),
+            ("unsafe fn ghash_call(", "fn ghash_call("),
+            ("(xi, table, input", "(xi, xi, input"),
+            ("(xi, table, input.as_ptr()", "(xi, table, xi"),
+            # A static's alignment is its type's, which only a newtype states.
+            ("static REVERSE_BYTES: Bytes = Bytes(", "static REVERSE_BYTES: [u8; 16] = ("),
+            ("#[repr(C, align(16))]\nstruct Bytes(", "#[repr(C)]\nstruct Bytes("),
+        ], changed=[
+            ("size_of_val(input)))", "input.len()))", "(.rcx, .imm (BitVec.ofNat 64 input.length))"),
+            ("#[repr(C, align(16))]\nstruct Words(", "#[repr(C, align(8))]\nstruct Words(", 'LOW4_MASK", 8)]'),
+        ])
+        check("x86_64/argon2_avx512", "argon2Set", refused=[
+            ("use super::super::generic::argon2::Argon2Block;", "use super::super::generic::other::Argon2Block;"),
+            ("out: &mut MaybeUninit<Argon2Block>", "out: &mut Argon2Block"),
+            ("out: &mut MaybeUninit<Argon2Block>", "out: &MaybeUninit<Argon2Block>"),
+            ("(out.as_mut_ptr(), x, y, 0)", "(x, x, y, 0)"),
+            ("(out.as_mut_ptr(), x, y, 0)", "(out.as_mut_ptr(), x, y)"),
+        ], changed=[
+            ("(out.as_mut_ptr(), x, y, 0)", "(out.as_mut_ptr(), y, x, 0)", "(.rsi, .ref (bytes y) 64)"),
+            ("(out.as_mut_ptr(), x, y, 0)", "(out.as_mut_ptr(), x, y, 1)", "(.rcx, .imm 1)"),
+        ])
+        check("x86_64/argon2_avx512", "argon2Xor", refused=[
+            ("y: &Argon2Block, out: &mut Argon2Block)", "y: &Argon2Block, out: &Argon2Block)"),
+        ])
+        check("generic/argon2", "argon2Xor", changed=[("align(64)", "align(16)", "(.rdi, .refMut (bytes out) 16)")])
+        check("x86_64/mont", "nohw", refused=[
+            ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), n0, m.len(),"),
+            ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), m.as_ptr(), m.len(),"),
+            ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), &n0, m.len() - 1,"),
+            ("z.as_mut_ptr(), x.as_ptr(), y.as_ptr()", "z.as_mut_ptr(), z.as_ptr(), y.as_ptr()"),
+            # Rust must drop the status, which the description does not give.
+            ("m: &[u64], n0: u64) {\n    // SAFETY: the caller checked", "m: &[u64], n0: u64) -> i32 {\n    // SAFETY: the caller checked"),
+        ], changed=[
+            ("x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0", "y.as_ptr(), x.as_ptr(), m.as_ptr(), &n0", "(.rsi, .ref (bytes y))"),
+            ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), &n0, x.len(),", "(.r9, .imm (BitVec.ofNat 64 x.length))"),
+        ])
+        check("x86_64/mont", "mulx4x", refused=[("    _token: HaveBmi2Adx,\n", "    _token: (),\n")])
+        check("x86_64/mont", "sqr8x", changed=[("x.as_ptr(), 0, m.as_ptr()", "x.as_ptr(), 1, m.as_ptr()", "(.rdx, .imm 1)")])
+        check("x86_64/mont_exp", "power5", refused=[
+            ("    let z = z.as_mut_ptr();\n", ""),
+            ("z, z, table.as_ptr()", "z, m.as_ptr(), table.as_ptr()"),
+            ("m.len(), i % 32,", "m.len(),"),
+            ("    power: u64,\n", "    power: u32,\n"),
+            ("#[repr(C, align(64))]\nstruct Row(", "#[repr(C)]\nstruct Row("),
+            ("static INC: Inc = Inc(", "static INC: [u32; 8] = ("),
+            # The registry lists each routine's own statics, so only one may read any.
+            ("bn_post4x_internal = sym bn_post4x_internal,", "bn_post4x_internal = sym INC,"),
+        ], changed=[
+            ("m.len(), i % 32,", "m.len(), i,", "pushed := [i.bv]"),
+            ("#[repr(C, align(64))]\nstruct Row(", "#[repr(C, align(8))]\nstruct Row(", "(.rdx, .ref (bytes table) 8)"),
+            ("#[repr(C, align(64))]\nstruct Inc(", "#[repr(C, align(16))]\nstruct Inc(", 'mont_exp::INC", 16)]'),
+        ])
+        check("x86_64/mont_exp", "powerx5", changed=[
+            ("    _token: HaveBmi1Bmi2Adx,\n", "    _token: HaveBmi2Adx,\n", "(token : low.x86_64.cpu.HaveBmi2Adx)"),
         ])
 
     def test_sysv_blocks(self):
@@ -312,7 +465,10 @@ class CallDescTests(unittest.TestCase):
         root = ROOT / "rind/src/low/aarch64"
         sources = {name: (root / f"{name}.rs").read_text() for name in names}
 
+        families = self.bindings["descriptors"]("X86_64")
+
         def check(module, call, **cases):
+            family = "Ghash" if call == "ghash" else "Argon2Avx512" if call.startswith("argon2") else "Mont"
             with tempfile.TemporaryDirectory() as tmp:
                 low = Path(tmp) / "rind/src/low/aarch64"
                 low.mkdir(parents=True)
@@ -354,7 +510,7 @@ class CallDescTests(unittest.TestCase):
             ("states: &mut [[u32; 8]; 4],", "states: &mut [[u32; 8]; 5],"),
         ], changed=[
             ("            b0.as_ptr(),\n            b1.as_ptr(),", "            b1.as_ptr(),\n            b0.as_ptr(),",
-             "(.x1, .ref (bytes b1))"),
+             "(1, .ref (bytes b1))"),
         ])
 
     def test_sha1_words(self):
@@ -381,7 +537,7 @@ class CallDescTests(unittest.TestCase):
         ], changed=[
             ("(aes128_block_asm, 11,", "(aes128_block_asm, 12,", "(round_keys : Std.Array (Std.Array U8 16#usize) 12#usize)"),
             ("block: &[u8; 16],\n            round_keys: &[RoundKey; $keys],",
-             "round_keys: &[RoundKey; $keys],\n            block: &[u8; 16],", "(.x0, .ref (bytes round_keys))"),
+             "round_keys: &[RoundKey; $keys],\n            block: &[u8; 16],", "(0, .ref (bytes round_keys))"),
         ])
         # The caller promises nothing about a buffer it never wrote, and the
         # function must return just that buffer.
@@ -406,6 +562,50 @@ class CallDescTests(unittest.TestCase):
              "fn $name(iv: &[u8; 16], round_keys: &[RoundKey; $keys], blocks: &mut [[u8; 16]]) {\n            if blocks.is_empty() { return; }"),
         ])
 
+    def test_ghash_functions(self):
+        """Both GHASHes, whose lengths are in bytes for NEON and in blocks for PMULL."""
+        check = self.family("ghash_arm", ("ghash_neon_armv8", "ghash_pmull"),
+                            lambda described: described["GhashNeon"][0] | described["GhashPmull"][0])
+        call = "gcm_ghash_neon(xi, table, input.as_ptr().cast(), size_of_val(input))"
+        check("ghash_neon_armv8", "ghashNeon", refused=[
+            ("/// `input` must be non-empty:", "/// `input` may be empty:"),
+            (call, call.replace("size_of_val(input)", "size_of_val(table)")),
+            (call, call.replace("xi, table", "table, xi")),
+            ("masks = sym MASKS,", ""),
+        ], changed=[
+            (call, call.replace("size_of_val(input)", "input.len()"), "(3, .imm (BitVec.ofNat 64 input.length))"),
+        ])
+        call = "gcm_ghash_pmull(xi, htable, input.as_ptr(), input.len())"
+        check("ghash_pmull", "ghashPmull", refused=[
+            (call, call.replace("input.len()", "xi.len()")),
+            (call, call.replace("xi, htable", "htable, xi")),
+            ("ghash_asm(xi: &mut [u8; 16], htable: &[[u64; 2]; 12]", "ghash_asm(xi: &mut [u8; 16], htable: &[[u64; 2]; 6]"),
+        ])
+        check("ghash_pmull", "ghashPmullInit", refused=[("gcm_init_pmull(htable, h)", "gcm_init_pmull(h, htable)")])
+
+    def test_pointer_passed_twice(self):
+        """A copy is written exactly where the call passes one buffer's pointer again."""
+        check = self.family("aes_gcm", ("aes_gcm",), lambda described: described["AesGcm"][0])
+        call = "$asm(inout, len * 128, inout, tag, ivec, keys, htable)"
+        check("aes_gcm", "gcm192Enc", refused=[
+            # A buffer to write needs a pointer that may write, and every buffer a register.
+            (call, "$asm(inout, len * 128, tag, tag, ivec, keys, htable)"),
+            (call, "$asm(inout, len * 128, inout, tag, tag, keys, htable)"),
+            (call, "$asm(inout, len * 128, inout.add(1), tag, ivec, keys, htable)"),
+            (call, "$asm(inout, len, inout, tag, ivec, keys, htable, inout)"),
+            ("(blocks.as_mut_ptr(), blocks.len())", "(tag.as_mut_ptr(), blocks.len())"),
+            ("output: *mut [u8; 16],", "output: *mut [u8; 32],"),
+            # Rust drops what the kernel returns.
+            (call + ");", call + ")"),
+            (") -> usize {", ") -> bool {"),
+            ("            blocks: &mut [[u8; 16]],", "            blocks: &[[u8; 16]],"),
+            # The bits in fewer than 2^57 blocks fit a register, but not in twice as many bits.
+            (call, "$asm(inout, len * 256, inout, tag, ivec, keys, htable)"),
+            (call, "$asm(inout, len * 128, inout, ivec, tag, keys, htable)"),
+        ], changed=[
+            (call, "$asm(inout, len * 64, inout, tag, ivec, keys, htable)", "(1, .imm (BitVec.ofNat 64 (blocks.length * 64)))"),
+        ])
+
     def test_inline_block(self):
         self.inline("x86_64", "mldsa_pointwise", "l1Call", refused=[
             # A description lets the code change zmm0-15 all together, and so zmm16-31.
@@ -426,9 +626,9 @@ class CallDescTests(unittest.TestCase):
             ('        out("x3") _,\n', '        out("x3") _,\n        out("x18") _,\n'),
             ('inout("x1") a.as_ptr() => _,', 'inout("x1") b.as_ptr() => _,'),
         ], changed=[
-            ('        out("x3") _,\n', "", "clobbers := [.x0, .x1, .x2]"),
-            ('inout("x2") b.as_ptr() => _,', 'in("x2") b.as_ptr(),', "clobbers := [.x0, .x1, .x3]"),
-            ('        out("v16") _,\n', '        out("v8") _,\n', "vectors := [.v0, .v1, .v8, .v17,"),
+            ('        out("x3") _,\n', "", "clobbers := [0, 1, 2]\n"),
+            ('inout("x2") b.as_ptr() => _,', 'in("x2") b.as_ptr(),', "clobbers := [0, 1, 3]\n"),
+            ('        out("v16") _,\n', '        out("v8") _,\n', "vectors := [0, 1, 8, 17,"),
         ], table=("../generic/mldsa_poly.rs", "align(32)", "align(64)", "(bytes a) 64)"))
 
     def inline(self, arch, name, call, *, refused, changed, table):
@@ -494,10 +694,10 @@ class CallDescTests(unittest.TestCase):
             ('out("x3") _,', 'out("x3") _,\n        options(preserves_flags),'),
         ], changed=[
             (f"{jacobian}\n        {affine}", 'inout("x1") p2.as_ptr() => _,\n        inout("x2") p1.as_ptr() => _,',
-             "(.x2, .ref (bytes p1) 8), (.x1, .ref (bytes p2) 8)"),
+             "(2, .ref (bytes p1) 8), (1, .ref (bytes p2) 8)"),
             ("p1: &[u64; 12]", "p1: &[u32; 12]", "(p1 : Std.Array U32 12#usize)"),
-            (jacobian, 'in("x1") p1.as_ptr(),', "clobbers := [.x0, .x2,"),
-            ('out("x3") _,', 'out("x3") _,\n        out("v8") _,', "vectors := [.v8]"),
+            (jacobian, 'in("x1") p1.as_ptr(),', "clobbers := [0, 2,"),
+            ('out("x3") _,', 'out("x3") _,\n        out("v8") _,', "vectors := [8]"),
         ])
         check("cpu.rs", "compare16", refused=[
             ("b: &[u8; 16]) -> usize", "b: &[u8; 16]) -> u64"),
@@ -511,12 +711,12 @@ class CallDescTests(unittest.TestCase):
             ("options(pure, nomem, nostack)", "options(pure, nomem, nostack, preserves_flags)"),
         ], changed=[
             ('in("x2") b as u64,\n            in("x3") (b >> 64) as u64,',
-             'in("x3") b as u64,\n            in("x2") (b >> 64) as u64,', "(.x3, .imm ((BitVec.fromLEBytes (bytes b)).setWidth 64))"),
-            ('in("x3") (b >> 64) as u64,', 'inout("x3") (b >> 64) as u64 => _,', "clobbers := [.x0, .x1, .x3]"),
+             'in("x3") b as u64,\n            in("x2") (b >> 64) as u64,', "(3, .imm ((BitVec.fromLEBytes (bytes b)).setWidth 64))"),
+            ('in("x3") (b >> 64) as u64,', 'inout("x3") (b >> 64) as u64 => _,', "clobbers := [0, 1, 3]"),
         ])
 
     def test_montgomery_product(self):
-        """Words with a caller's address limit, a pointer to a local and a stack that grows with the modulus."""
+        """A pointer to a local and a stack that grows with the modulus."""
         check = self.family("rsa_arm", ("mont",), lambda described: described[0])
         call = "z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, m.len()"
         check("mont", "mulMont", refused=[
@@ -533,7 +733,7 @@ class CallDescTests(unittest.TestCase):
             # Rust may drop the status, but not return it.
             ("m: &[u64], n0: u64) {\n    assert!(m.len()", "m: &[u64], n0: u64) -> i32 {\n    assert!(m.len()"),
         ], changed=[
-            (call, call.replace("x.as_ptr(), y.as_ptr()", "y.as_ptr(), x.as_ptr()"), "(.x1, .ref (bytes y)), (.x2, .ref (bytes x))"),
+            (call, call.replace("x.as_ptr(), y.as_ptr()", "y.as_ptr(), x.as_ptr()"), "(1, .ref (bytes y)), (2, .ref (bytes x))"),
         ])
 
     def test_argon2_functions(self):
@@ -550,8 +750,8 @@ class CallDescTests(unittest.TestCase):
             ("unsafe fn $set(", "fn $set("),
             ("use crate::low::generic::argon2::", "use crate::low::generic::other::"),
         ], changed=[
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(out.as_mut_ptr(), x, y, 1)", "(.x3, .imm 1)"),
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(out.as_mut_ptr(), y, x, 0)", "(.x1, .ref (bytes y) 64)"),
+            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(out.as_mut_ptr(), x, y, 1)", "(3, .imm 1)"),
+            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(out.as_mut_ptr(), y, x, 0)", "(1, .ref (bytes y) 64)"),
         ])
 
     def test_inline_table(self):
@@ -687,39 +887,16 @@ class LeanKeyWrapperTests(unittest.TestCase):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", ResourceWarning)
             hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
-            affine_calls = bindings["affine"]((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
-            arm_calls = {"Sha256": bindings["sha256"](), "Sha1": bindings["sha1_arm"](),
-                         "RsaMont": bindings["rsa_arm"](), "Argon2": bindings["argon2_arm"]()}
-            sha2_calls = bindings["sha2"]()
-            rsa_calls = bindings["rsa"]()
-            powers = bindings["power_calls"]((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())
-            arm_points = bindings["pointwise"](hol, "aarch64")
-            point_select_call = bindings["point_select"](
-                (ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text())
-            chacha_call = bindings["chacha"](hol)
-            inline_calls = {arch: bindings["inline_blocks"](hol, arch) for arch in ("aarch64", "x86_64")}
-            copy_row_call = bindings["copy_row"](
-                (ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
-            sha1_call = bindings["sha1"]((ROOT / "rind/src/low/x86_64/sha1.rs").read_text())
 
             def emit_and_hash(hol_mod, work):
                 out = work / "assembly-axioms"
-                (out / "Aarch64").mkdir(parents=True)
-                (out / "X86_64").mkdir(parents=True)
-                bindings["emit"](
-                    out, arm_calls, sha2_calls, rsa_calls, powers,
-                    {"aarch64": arm_points, "x86_64": bindings["pointwise"](hol_mod, "x86_64")},
-                    copy_row_call, sha1_call, point_select_call, bindings["aes"](), affine_calls, chacha_call,
-                    bindings["chacha_arm"](),
-                    bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
-                    inline_calls,
-                )
+                bindings["emit"](out, hol_mod)
                 rooted_fn = prove[prove.index("rooted_hash() {"):prove.index("\n}\n", prove.index("rooted_hash() {")) + 3]
                 digest = subprocess.check_output(
                     ["bash", "-euo", "pipefail", "-c", f'{rooted_fn}\nrooted_hash "$1"', "_", "assembly-axioms"],
                     cwd=work, text=True,
                 )
-                return (out / "X86_64/AssemblyLinked.lean").read_text(), digest
+                return (out / "X86_64/MlDsaLinked.lean").read_text(), digest
 
             scratch = ROOT / ".tmp"
             scratch.mkdir(exist_ok=True)
@@ -747,6 +924,12 @@ class LeanKeyWrapperTests(unittest.TestCase):
                             text = text.replace(old_c, 'inout("rcx") c.0.as_mut_ptr() => _,', 1)
                             text = text.replace(old_q, 'inout("rdi") qdata.0.as_ptr() => _,', 1)
                         (low / f"{other}.rs").write_text(text)
+                    for arch in ("aarch64", "x86_64"):
+                        (root / f"rind/src/low/{arch}").mkdir(exist_ok=True)
+                        for path in (ROOT / f"rind/src/low/{arch}").iterdir():
+                            dest = root / f"rind/src/low/{arch}" / path.name
+                            if not dest.exists():
+                                dest.symlink_to(path)
                     mutated = dict(hol, ROOT=str(root))
                     with patch.dict(hol["Wrapper"].__init__.__globals__, {"ROOT": str(root)}):
                         x86_mut, hash_mut = emit_and_hash(mutated, Path(work))
@@ -830,6 +1013,24 @@ S2N_BN_SYMBOL(load_constant):
         self.code.rename(self.code.with_suffix(".absent"))
         self.reject("inventory is stale")
 
+    def test_routine(self):
+        # Another routine's failure is not the named one's, and an
+        # inventory the full check would reject is left alone.
+        other = self.rust.with_name("other.rs")
+        other.write_text(self.rust.read_text().replace("load", "other").replace(', out("x0") _', ""))
+        for file in ("proofs/load.ml", "load.S"):
+            path = pb.ROOT / "arm" / file
+            path.with_name(path.name.replace("load", "other")).write_text(path.read_text().replace("load", "other"))
+        with patch.object(sys, "argv", [*sys.argv, "--routine", "load"]):
+            pb.main()
+            self.code.write_bytes(bytes.fromhex("01000090"))
+            self.reject("instruction 0:")
+            self.code.rename(self.code.with_suffix(".absent"))
+            self.reject("compared nothing")
+        with patch.object(sys, "argv", [str(CHECK), "list", "--routine", "missing"]):
+            self.reject("no routine missing")
+        self.reject("other: ")
+
     def test_undeclared_clobber(self):
         self.rust.write_text(self.rust.read_text().replace(', out("x0") _', ""))
         self.reject("change X0, which its block does not declare")
@@ -846,6 +1047,182 @@ def smoke(out):
         result = subprocess.run([sys.executable, CHECK, "check", copy], capture_output=True, text=True)
         if result.returncode != 1 or "compute_iv_stdcall: instruction 0:" not in result.stderr:
             sys.exit(f"admin/prove-bytes-test: expected a rejection of the flipped byte, got {result.returncode}: {result.stderr}")
+
+
+class VpaesKeyTests(unittest.TestCase):
+    """Only `new` makes a VPAES key, which the published AES theorems say of each."""
+
+    HOME = "rind/src/low/aarch64/vpaes_armv8.rs"
+    AES = "rind/src/low/aarch64/aes.rs"
+
+    def setUp(self):
+        self.bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
+        self.sources = self.bindings["vpaes_sources"]()
+
+    def refused(self, path, old, new):
+        source = self.sources[path]
+        self.assertIn(old, source)
+        with self.subTest(old=old, new=new), self.assertRaisesRegex(ValueError, "only `new` may make|unsupported Rust"):
+            self.bindings["vpaes_keys"]({self.HOME: self.sources[self.HOME], path: source.replace(old, new, 1)})
+
+    def test_committed_rust(self):
+        self.bindings["vpaes_keys"](self.sources)
+        # Neither a comment nor a string is code.
+        self.bindings["vpaes_keys"]({
+            self.HOME: self.sources[self.HOME], "rind/src/x.rs": """// VpaesKey {}\n/* VpaesKey */ static X: &str = "VpaesKey { }";"""})
+        with self.assertRaises(ValueError):
+            self.bindings["vpaes_keys"]({self.AES: self.sources[self.AES]})
+
+    def test_its_module(self):
+        method = "    pub(crate) fn key_len(&self)"
+        for made in (
+                "fn zero() -> Self { Self { rd_key: [0; 60], rounds: 9 } }",
+                "fn zero() -> VpaesDecKey { unsafe { core::mem::zeroed() } }",
+                "fn zero(out: &mut VpaesDecKey) { out.rounds = 9; }",
+                "fn zero(out: *mut VpaesKey) {}",
+                "fn zero(&mut self) { self.rounds = 9; }",
+                "fn zero(mut self) {}",
+                "fn zero() { let bad = &VpaesKey { rd_key: [0; 60], rounds: 0 }; }",
+                "fn zero() { let _ = Wrapper { key: &Self { rd_key: [0; 60], rounds: 0 } }; }",
+                "fn zero() { let k = Self { rd_key: [0; 60], rounds: 9 }; drop(k); }",
+                "fn zero() { let k = core::mem::MaybeUninit::<Self>::zeroed(); }"):
+            self.refused(self.HOME, method, f"    {made}\n{method}")
+        for old, new in (
+                ("#[derive(Clone)]", "#[derive(Clone, Default)]"),
+                ("    rounds: u32,", "    pub(crate) rounds: u32,"),
+                ("impl Drop for VpaesKey {", "mod test;\nimpl Drop for VpaesKey {"),
+                ("impl Drop for VpaesKey {", "impl Default for VpaesKey { fn default() -> Self { loop {} } }\n"
+                 "impl Drop for VpaesKey {"),
+                ("impl Drop for VpaesKey {", "type Key = VpaesKey;\nimpl Drop for VpaesKey {"),
+                ("pub(crate) fn new(key: &[u8]) -> Self", "pub(crate) fn make(key: &[u8]) -> Self"),
+                ("unsafe fn encrypt_asm(key: &VpaesKey", "unsafe fn encrypt_asm(key: &mut VpaesKey")):
+            self.refused(self.HOME, old, new)
+
+    def test_other_modules(self):
+        for made in ("fn f() -> VpaesKey { unsafe { core::mem::zeroed() } }",
+                     "fn f(x: [u8; 256]) { let k = unsafe { core::mem::transmute::<_, VpaesKey>(x) }; }",
+                     "use super::vpaes_armv8::VpaesKey as Key;", "type Key = VpaesKey;",
+                     "impl Default for VpaesKey { fn default() -> Self { unsafe { core::mem::zeroed() } } }",
+                     "fn f() -> AesKey { AesKey::Vpaes(unsafe { core::mem::zeroed() }) }",
+                     "macro_rules! key { () => { VpaesKey { rounds: 9 } } }"):
+            self.refused(self.AES, "impl AesKey {", f"{made}\nimpl AesKey {{")
+
+
+class ReleaseWordTests(unittest.TestCase):
+    """The aarch64 calling rule's words are the listing's, split only where the linker fills some in."""
+
+    WORDS = [0xa9bf7bfd, 0x90000001, 0x91000021, 0x94000000, 0xd65f03c0]
+    PAGE, LOW, CALL = "R_AARCH64_ADR_PREL_PG_HI21", "R_AARCH64_ADD_ABS_LO12_NC", "R_AARCH64_CALL26"
+    RELOCS = {4: (PAGE, "K+0x10"), 8: (LOW, "K+0x10"), 12: (CALL, "f")}
+
+    def setUp(self):
+        self.script = runpy.run_path(str(ROOT / "admin/aarch64-words"))
+
+    def test_pieces(self):
+        pieces = self.script["pieces"]
+        self.assertEqual(pieces("f", self.WORDS, self.RELOCS),
+                         [[0xa9bf7bfd], '.address 1 "K" 16', '.call "f"', [0xd65f03c0]])
+        for words, relocs in [
+            ({}, {8: None}),
+            ({}, {8: (self.LOW, "K")}),
+            ({}, {4: None}),
+            ({1: 0xb0000001}, {}),
+            ({2: 0x91000422}, {}),
+            ({}, {12: (self.CALL, "f+0x4")}),
+            ({}, {12: ("R_AARCH64_JUMP26", "f")}),
+            ({}, {20: (self.CALL, "f")}),
+        ]:
+            with self.subTest(words=words, relocs=relocs):
+                changed = {at: reloc for at, reloc in {**self.RELOCS, **relocs}.items() if reloc}
+                with self.assertRaises(SystemExit):
+                    pieces("f", [words.get(i, word) for i, word in enumerate(self.WORDS)], changed)
+
+    def test_listing(self):
+        name = "rind::low::aarch64::sha1::f"
+        text = f"function {name}\ninsn a9bf7bfd\nreloc 4 {self.CALL} f\ntext 4 00000094\nstatic K {name} 0102\n"
+        with tempfile.NamedTemporaryFile("w") as file:
+            def read(text):
+                file.seek(0)
+                file.truncate()
+                file.write(text)
+                file.flush()
+                return self.script["listing"](Path(file.name))
+
+            self.assertEqual(read(text), {"sha1::f": ([0xa9bf7bfd, 0x94000000], {4: (self.CALL, "f")},
+                                                      [("K", name, b"\1\2")], False)})
+            for bad in (text + text, text.replace("text 4", "text 8"), text.replace("static", "table"),
+                        text.replace("reloc 4", f"reloc 4 {self.CALL} g\nreloc 4")):
+                with self.assertRaises(SystemExit):
+                    read(bad)
+
+    def test_callees(self):
+        """A routine's code holds every function it reaches, each once, with their statics."""
+        ret, arm = 0xd65f03c0, "rind::low::aarch64::"
+        call = lambda name: (self.CALL, f"{arm}vg::{name}::{name}")
+        routines = {
+            "vg::f::f": ([0x94000000, 0x94000000, ret], {0: call("g"), 4: call("h")}, [], False),
+            "vg::g::g": ([0x94000000, ret], {0: call("h")}, [], False),
+            "vg::h::h": ([0x90000001, 0x91000021, ret],
+                         {0: (self.PAGE, "K"), 4: (self.LOW, "K")}, [("K", "p", b"\1\2")], False),
+        }
+        self.assertEqual(self.script["callees"]("vg::f::f", routines), ["vg::g::g", "vg::h::h"])
+        text = self.script["definition"]("vg::f::f", routines)
+        for part in ('.call "g",\n    .call "h"', 'callees := [\n    ("g", vg.g),\n    ("h", vg.h)]',
+                     'vg.f.statics : List Static', 'symbol := "K"'):
+            self.assertIn(part, text)
+
+    def test_alignment(self):
+        """A `vg` table's alignment is what its Rust type states, and never a guess."""
+        path, home = "rind::low::aarch64::vg::k_table::K", "rind::low::generic::vg"
+        sources = {
+            "rind::low::aarch64::vg::k_table": 'use super::Table;\n\npub static K: Table<2> = Table(*b"\\1\\2");\n',
+            "rind::low::aarch64::vg": "pub(crate) use crate::low::generic::vg::Table;\n",
+            home: "#[repr(C, align(32))]\npub struct Table<const N: usize>(pub [u8; N]);\n",
+        }
+        alignment, real = self.script["alignment"], self.script["rust"]
+        definition = lambda: self.script["definition"](
+            "f::f", {"f::f": ([0x90000001, 0x91000021], {0: (self.PAGE, "K"), 4: (self.LOW, "K")},
+                              [("K", path, b"\1\2")], False)})
+        self.addCleanup(alignment.__globals__.update, rust=real)
+        alignment.__globals__["rust"] = sources.__getitem__
+        self.assertIn("], align := 32 }", definition())
+        for module, old, new in [
+            (home, "#[repr(C, align(32))]\n", ""),
+            (home, "C, align(32)", "C"),
+            (home, "align(32)", "packed(32)"),
+            (home, "Table", "Other"),
+            ("rind::low::aarch64::vg", "Table", "Table as Other"),
+            ("rind::low::aarch64::vg::k_table", "use super::Table;", ""),
+            ("rind::low::aarch64::vg::k_table", "K: Table<2>", "K: [u8; 2]"),
+        ]:
+            with self.subTest(module=module, new=new), self.assertRaises(SystemExit):
+                alignment.__globals__["rust"] = {**sources, module: sources[module].replace(old, new)}.__getitem__
+                definition()
+        alignment.__globals__["rust"] = real
+        closure = self.script["vg_closure"](["vg::vg_ec_p256_public_key::vg_ec_p256_public_key"])
+        [table] = {static for statics in closure.values() for _, static, _ in statics}
+        self.assertEqual(alignment(table), 64)
+
+    def test_strays(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary, "Release")
+            folder.mkdir()
+            for family in self.script["FAMILIES"]:
+                (folder / f"{family}.lean").touch()
+            strays = self.script["strays"]
+            self.assertEqual(strays(folder), [])
+            (folder / "Empty").mkdir()
+            self.assertEqual(strays(folder), [])
+            (folder / "Deep/Er").mkdir(parents=True)
+            (folder / "Linked").symlink_to(folder / "Deep")
+            (folder / "Aes.olean").touch()
+            (folder / ".Hidden.lean").touch()
+            (folder / "Deep/Sha256.lean").touch()
+            (folder / "Deep/Er/New.lean").touch()
+            self.assertEqual(strays(folder), [".Hidden.lean", "Aes.olean", "Deep/Er/New.lean", "Deep/Sha256.lean", "Linked"])
+            (folder / "Sha256.lean").unlink()
+            (folder / "Sha256.lean").symlink_to(folder / "Deep/Sha256.lean")
+            self.assertIn("Sha256.lean", strays(folder))
 
 
 if __name__ == "__main__":

@@ -258,6 +258,8 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   case ldrSSp => exact ldrSSp_refines _ _
   case ubfxW => exact ubfxW_refines _ _ _
   case andImmW => exact andImmW_refines _ _ _
+  case strhW => exact strhW_refines _ _ _
+  case sturhW => exact sturhW_refines _ _ _
   case strQRegShl => exact strQReg_refines _ _ _
   case ld1S => exact ld1S_refines _ _ _
   case subhnS => exact subhn_refines _ _ _ _

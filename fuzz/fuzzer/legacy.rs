@@ -1,14 +1,12 @@
-#![no_main]
-
 //! The legacy hashes, MD5 and SHA-1, and HMAC-SHA1, against aws-lc's and
 //! RustCrypto's. aws-lc-rs has no MD5, so that calls aws-lc directly.
 
 use ::hmac::{KeyInit, Mac};
 use aws_lc_rs::{digest, hmac};
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 use sha1::Digest;
 
-fuzz_target!(|op: Operation| {
+pub(super) fn check(op: Operation) {
     match op {
         Operation::Md5(steps) => {
             let mut ours = rind::digest::Context::new(&rind::digest::legacy::MD5);
@@ -93,17 +91,17 @@ fuzz_target!(|op: Operation| {
             assert_eq!(left.as_ref(), &independent.finalize().into_bytes()[..]);
         }
     }
-});
+}
 
 #[derive(Arbitrary, Debug)]
-enum Operation {
+pub(super) enum Operation {
     Md5(Vec<Step>),
     Sha1(Vec<Step>),
     HmacSha1 { key: Vec<u8>, steps: Vec<Step> },
 }
 
 #[derive(Arbitrary, Debug)]
-enum Step {
+pub(super) enum Step {
     Clone,
     Input(Vec<u8>),
 }

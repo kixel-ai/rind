@@ -346,13 +346,12 @@ mod tests {
         }
     }
 
-    // Valgrind hides SVE2, and cannot tell VG's open's branch on whether the
-    // tag matched from a leak, so `admin/ct-qemu` traces VG's routines here
-    // instead, under qemu-aarch64's `max` CPU, with a secret key, nonce, AAD,
-    // message, and tag, opening under the right tag and a wrong one, which
-    // only the result may tell apart. The routines branch on the lengths into
-    // size-specialized kernels and tails, and these reach every instruction
-    // of them and their callees that any of 8,800 other pairs did, sealed,
+    // Valgrind hides SVE2 and cannot distinguish VG's branch on tag validity
+    // from a leak. Under qemu-aarch64, `admin/ct-qemu` traces VG's routines
+    // with a secret key, nonce, AAD, message, and tag. Only the result of
+    // opening may distinguish a valid tag from a wrong one.
+    // Lengths select specialized kernels and tails. These cases reach every
+    // instruction in them and their callees that 8,800 other pairs did, sealed,
     // opened, and forged: each message length to 1,600 bytes with 0, 13, 64,
     // 200, and 600 bytes of AAD, and 800 random pairs to 5,000 bytes. What
     // none ran is general code for lengths these routines never pass it, such

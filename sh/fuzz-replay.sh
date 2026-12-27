@@ -2,7 +2,7 @@
 # Replay a fuzz target's corpus once on each CPU tier of an architecture, so
 # the inputs the fuzzer found on the runner's own paths also check the others.
 # Each tier denies what the one before it denied and more, walking down the
-# tiers TESTING.md lists, since a faster path that needs only some of a tier's
+# tiers each architecture ships, since a faster path that needs only some of a tier's
 # denied features would otherwise still run. The target must take
 # `RIND_CPU_DISABLE_*`, as a build with `--cfg rind_cpu_disable` does. Extra
 # arguments go to libFuzzer.

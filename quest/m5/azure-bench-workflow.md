@@ -2,7 +2,7 @@
 
 ## Goal
 
-`.github/workflows/bench.yml`'s `main` runs on `kixel-ai/rind` run on `azure-ci` (`[self-hosted, public-async]`) for `instructions` (once cross-vendor SwoleSim parity with hosted runners is verified) and all nine `x86_64-unknown-linux-gnu` `native` matrix rows, and on `azure-arm` (`[self-hosted, public-async-arm64]`) for the three `aarch64-unknown-linux-gnu` `native` matrix rows, while leaving `armv7-unknown-linux-gnueabihf` (two rows) to [armv7-bench-pi](/quest/m5/armv7-bench-pi.md) and keeping `gate` and all branch, fork, and non-`main` dispatches on GitHub's hosted runners. Before-and-after runs confirm clean NixOS execution (without `apt-get`, `dtolnay/rust-toolchain`, or compiling `cargo-swole`), repeatable ratios under `async.slice` load verified via `admin/bench-report gate`, no merge-queue latency regression on `public` or `public-linux-arm64`, and updated `benchmarks/gaps.toml`, `admin/bench-report` generated prose, `TESTING.md`, and workflow comments for the fixed Xeon 6973P-C and Cobalt 200 CPUs.
+`.github/workflows/bench.yml`'s `main` runs on `kixel-ai/rind` run on `azure-ci` (`[self-hosted, public-async]`) for `instructions` (once cross-vendor SwoleSim parity with hosted runners is verified) and all nine `x86_64-unknown-linux-gnu` `native` matrix rows, and on `azure-arm` (`[self-hosted, public-async-arm64]`) for the three `aarch64-unknown-linux-gnu` `native` matrix rows, while leaving `armv7-unknown-linux-gnueabihf` (two rows) to [armv7-bench-pi](/quest/m5/armv7-bench-pi.md) and keeping `gate` and all branch, fork, and non-`main` dispatches on GitHub's hosted runners. Before-and-after runs confirm clean NixOS execution (without `apt-get`, `dtolnay/rust-toolchain`, or compiling `cargo-swole`), repeatable ratios under `async.slice` load verified via `admin/bench-report gate`, no merge-queue latency regression on `public` or `public-linux-arm64`, and updated `benchmarks/gaps.toml`, `admin/bench-report` generated prose, `CONTRIBUTING.md`, and workflow comments for the fixed Xeon 6973P-C and Cobalt 200 CPUs.
 
 Non-goals: moving `armv7-unknown-linux-gnueabihf` rows (Cobalt 200 lacks AArch32, so `setarch linux32` fails); moving `ctgrind.yml`.
 
@@ -22,9 +22,9 @@ Decided 2026-12-12 (maintainer): ✅ revisit the earlier 2026-12-12 `public-asyn
   - Ratio repeatability under concurrent matrix and `azure-ci`/`azure-arm` CI/agent load (`async.slice` `CPUWeight=20`) without spurious >10% gate failures.
   - `public` and `public-linux-arm64` merge-queue latency during concurrent `bench.yml` runs.
   - Any `benchmarks/gaps.toml` tier entries that close or open once x86_64 runs consistently on Intel Xeon 6973P-C (such as the AMD EPYC-only `aes*-kw-unwrap` gap) and aarch64 runs consistently on Cobalt 200.
-- Size `timeout-minutes` on switched jobs from measured durations, and update `bench.yml` comments, `admin/bench-report`'s generated CPU-tiers prose and `gate` docstring (which currently say GitHub's runners draw random CPUs and run `armv7` on the same core as `aarch64`), and `TESTING.md`.
+- Size `timeout-minutes` on switched jobs from measured durations, and update `bench.yml` comments, `admin/bench-report`'s generated CPU-tiers prose and `gate` docstring (which currently say GitHub's runners draw random CPUs and run `armv7` on the same core as `aarch64`), and `CONTRIBUTING.md`.
 
 ## Related
 
 - [Run bench.yml's armv7 rows on the Raspberry Pi](/quest/m5/armv7-bench-pi.md) - moves the armv7 rows and can share the `bench-native` shell
-- [Second public-async rollout](/TESTING.md#second-public-async-rollout) - results for the other Nix-backed x86_64 workflows
+- [Second public-async rollout](https://github.com/kixel-ai/rind/blob/6b95129a824d40625fd767356ea3741b01730260/TESTING.md#second-public-async-rollout) - results for the other Nix-backed x86_64 workflows

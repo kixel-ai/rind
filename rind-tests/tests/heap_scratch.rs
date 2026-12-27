@@ -325,6 +325,14 @@ fn ml_dsa_set<P: rind::ml_dsa::ParameterSet>() {
     // block it frees must be wiped.
     for key in &keys {
         assert_zeroed("ML-DSA signing", || key.sign(b"", b"message").unwrap());
+
+        // A fresh verifier streams the matrix. A second use can cache it,
+        // so measure only the first verification on this key.
+        let signature = key.sign(b"", b"message").unwrap();
+        let public = rind::ml_dsa::PublicKey::<P>::new(key.public_key().as_ref()).unwrap();
+        let (result, blocks) = freed(|| public.verify(b"", b"message", signature.as_ref()));
+        result.unwrap();
+        assert!(blocks.is_empty(), "uncached ML-DSA freed heap scratch");
     }
 }
 
@@ -410,8 +418,10 @@ fn argon2() {
     assert!(blocks.is_empty());
 }
 
-/// PBKDF2's verification derives its key on the heap where it runs
-/// pyca/verified-garbage's routine, which derives no block alone.
+/// PBKDF2's verification takes no heap, whatever the length of the key it is
+/// given, so a long one cannot exhaust it: at most 256 bytes
+/// pyca/verified-garbage's routine derives at once, where it runs, and a
+/// longer key is checked block by block.
 #[test]
 fn pbkdf2() {
     use rind::pbkdf2::{
@@ -425,19 +435,14 @@ fn pbkdf2() {
         &PBKDF2_HMAC_SHA384,
         &PBKDF2_HMAC_SHA512,
     ] {
-        // Longer than one hash, so verification derives more than a block.
-        let mut stored = [0u8; 133];
-        Secret::new(algorithm, b"password one")
-            .derive(iterations, b"saltsalt", &mut stored)
-            .unwrap();
-        assert_independent(
-            &format!("{algorithm:?}"),
-            [*b"password one", *b"password two"],
-            |password| {
-                let secret = Secret::new(algorithm, password);
-                black_box(secret.verify(iterations, b"saltsalt", &stored).is_ok())
-            },
-        );
+        let secret = Secret::new(algorithm, b"password");
+        for len in [133, 256, 257, 1000] {
+            let mut stored = vec![0u8; len];
+            secret.derive(iterations, b"saltsalt", &mut stored).unwrap();
+            let (result, blocks) = freed(|| secret.verify(iterations, b"saltsalt", &stored));
+            assert_eq!(result, Ok(()));
+            assert!(blocks.is_empty(), "{algorithm:?}: {len} bytes");
+        }
     }
 }
 

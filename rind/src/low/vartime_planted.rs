@@ -242,14 +242,8 @@ use core::arch::x86_64::{
 #[inline(never)]
 fn planted_mcdt(secret: __m128i, by: __m128i) -> __m128i {
     // Safe from Rust 1.87 where SSE2 is enabled, `unsafe` before.
-    #[allow(
-        unused_unsafe,
-        reason = "SSE2 intrinsics are safe from Rust 1.87 where SSE2 is enabled, `unsafe` before"
-    )]
     // SAFETY: every x86_64 target enables SSE2.
-    unsafe {
-        _mm_mul_epu32(secret, by)
-    }
+    unsafe { _mm_mul_epu32(secret, by) }
 }
 
 /// The same multiply under the mitigation, which the scan must not report.
@@ -265,10 +259,6 @@ fn planted_mcdt_mitigated(secret: __m128i, by: __m128i) -> __m128i {
 #[cfg(rind_backend = "x86_64")]
 #[inline(never)]
 fn planted_mcdt_before(secret: __m128i, by: __m128i) -> __m128i {
-    #[allow(
-        unused_unsafe,
-        reason = "SSE2 intrinsics are safe from Rust 1.87 where SSE2 is enabled, `unsafe` before"
-    )]
     // SAFETY: every x86_64 target enables SSE2.
     let early = core::hint::black_box(unsafe { _mm_mul_epu32(secret, by) });
     let _mcdt = super::Mcdt::enter();
@@ -283,14 +273,8 @@ fn planted_mcdt_after(secret: __m128i, by: __m128i) -> __m128i {
         let _mcdt = super::Mcdt::enter();
         mitigated_mcdt(secret, by)
     };
-    #[allow(
-        unused_unsafe,
-        reason = "SSE2 intrinsics are safe from Rust 1.87 where SSE2 is enabled, `unsafe` before"
-    )]
     // SAFETY: every x86_64 target enables SSE2.
-    unsafe {
-        _mm_mul_epu32(core::hint::black_box(mitigated), by)
-    }
+    unsafe { _mm_mul_epu32(core::hint::black_box(mitigated), by) }
 }
 
 /// A different multiply in each arm of a `match` under the mitigation, which
@@ -300,10 +284,6 @@ fn planted_mcdt_after(secret: __m128i, by: __m128i) -> __m128i {
 #[inline(never)]
 fn planted_mcdt_switch(secret: __m128i, by: __m128i, which: usize) -> __m128i {
     let _mcdt = super::Mcdt::enter();
-    #[allow(
-        unused_unsafe,
-        reason = "SSE2 intrinsics are safe from Rust 1.87 where SSE2 is enabled, `unsafe` before"
-    )]
     // SAFETY: every x86_64 target enables SSE2.
     unsafe {
         match which {
@@ -319,14 +299,8 @@ fn planted_mcdt_switch(secret: __m128i, by: __m128i, which: usize) -> __m128i {
 #[cfg(rind_backend = "x86_64")]
 #[inline(never)]
 fn mitigated_mcdt(secret: __m128i, by: __m128i) -> __m128i {
-    #[allow(
-        unused_unsafe,
-        reason = "SSE2 intrinsics are safe from Rust 1.87 where SSE2 is enabled, `unsafe` before"
-    )]
     // SAFETY: every x86_64 target enables SSE2.
-    unsafe {
-        _mm_mul_epu32(secret, by)
-    }
+    unsafe { _mm_mul_epu32(secret, by) }
 }
 
 // The MXCSR scan starts from the symbols rind exports, so these are.

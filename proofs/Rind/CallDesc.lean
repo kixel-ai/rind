@@ -46,7 +46,7 @@ inductive Arg where
   | imm32 (value : BitVec 32)
 
 /-- Register value `p` and memory `m` hold the argument. -/
-def Arg.At (m : Mem) (p : BitVec 64) : Arg → Prop
+def Arg.At (m : BitVec 64 → BitVec 8) (p : BitVec 64) : Arg → Prop
   | imm value => p = value
   | ref bytes align | refMut bytes align => memoryBytes m p bytes.length = bytes ∧ p.toNat % align = 0
   | out _ align => p.toNat % align = 0

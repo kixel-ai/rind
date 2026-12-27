@@ -12,7 +12,7 @@ open Lean VG Aeneas Aeneas.Std
 
 namespace rind.boundary.test
 
-instance : rind.abi.Represents _ (Exec X86_64.isa) := ⟨fun _ _ => True⟩
+instance : rind.abi.Represents (Exec X86_64.isa) := ⟨fun _ _ => True⟩
 
 abbrev Call (α : Type) := rind.abi.Call X86_64.isa α
 
@@ -175,17 +175,17 @@ run_meta requirePossible [⟨``GoodRule, 2, ""⟩] ``GoodRule ``good
 
 /-- error: rind.boundary.test.Gone is gone, so remove its exemption -/
 #guard_msgs in
-run_meta requirePossible [⟨`rind.boundary.test.Gone, 1, ""⟩] ``GoodRule ``good
+run_meta checkExemptions [⟨`rind.boundary.test.Gone, 1, ""⟩] `rind.boundary.test
 
 -- A rule in another shape would escape the check, so it is refused.
 def UnfoldedRule : Prop := ∀ {α} {c : Call α}, Good c → ∀ Q : α → Prop,
   (∀ s, c.entry s → ∃ t u, Exec X86_64.isa c.code s t u ∧ c.frame s u ∧ ∀ r, c.output s u r → Q r) →
     WP.spec c.rust Q
 def OpenRule : Prop := ∀ {α} {c : Call α}, c.rust = c.rust → rind.abi.Sound c
-inductive AnyRun : {isa : ISA} → {α Code : Type} → {run : Code → isa.State → List Leak → isa.State → Prop} →
-    rind.abi.Invocation isa α Code run → Prop
+inductive AnyRun : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    rind.abi.Invocation σ ω α Code run → Prop
   | only (rust) : AnyRun (call rust (fun _ => True) (· = true))
-def AnyRunRule : Prop := ∀ {isa α Code run} {c : rind.abi.Invocation isa α Code run}, AnyRun c → rind.abi.Sound c
+def AnyRunRule : Prop := ∀ {σ ω α Code run} {c : rind.abi.Invocation σ ω α Code run}, AnyRun c → rind.abi.Sound c
 
 /-- error: rind.boundary.test.UnfoldedRule assumes something of a call other than `Linked c → Sound c` -/
 #guard_msgs in

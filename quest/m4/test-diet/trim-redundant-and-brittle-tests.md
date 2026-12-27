@@ -29,7 +29,3 @@ Implementation scope:
 4. **Clean up dependent maps/lists**:
    - Remove deleted test names from `admin/test-scope.toml` and `sh/miri.sh`'s 126-line manual slow-test skip list (lines 21–150); delete any now-unreferenced SHA-2/SHA-3 CAVP fixture files if no other test reads them (keeping `thirdparty/cavp-sha1/`).
 5. Verify with `just ci`, `just portable`, and `admin/ctgrind unit --release` (confirming the number of secret-marked unit tests executed under Valgrind does not drop unexpectedly).
-
-## Required
-
-- [Replace TESTING.md mirror and admin/testing with a focused VG trace check](/quest/m0/ci-diet/drop-testing-mirror.md) - avoids `TESTING.md` churn when deleting redundant tests

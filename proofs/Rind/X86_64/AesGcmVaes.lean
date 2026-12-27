@@ -107,16 +107,16 @@ theorem aes_gcm_encrypt_vaes (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
   rcases hgt with ⟨token, vale, rfl, ht, -⟩ | ⟨t, token, rfl, hv, htc, hvgc⟩
   · have hc : ClmulOf (.VaesAvx2 (initialized h (.Avx2 token)) vale) _ := .inr (.inr ⟨_, vale, rfl, rfl⟩)
     exact aes_gcm_encrypt_avx2 he alg kw hk _ _ vale rfl hhk ht nonce aad inout tag
-      fun j0 y0 hy _ => vaes_cipher_of_bulk true _ hk alg kw hhk _ j0 y0 hy inout
-        (avx2_bulk true h token hk alg kw hhk hh j0 inout) (hc.hashes (small_toPoly _) ht)
+      fun j0 y0 hy hin _ => vaes_cipher_of_bulk true _ hk alg kw hhk _ j0 y0 hy inout
+        (avx2_bulk true h token hk alg kw hhk hh j0 inout (by omega)) (hc.hashes (small_toPoly _) ht)
   · obtain ⟨raw, rfl, hlen⟩ : ∃ raw, kw = seqNat8ToSeqNat32LE raw ∧ raw.length = 4 * nk alg :=
       ⟨seqNat32ToSeqNat8LE kw, (seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE kw).symm, by
         simp [seqNat32ToSeqNat8LE, hkl, Nat.mul_comm]⟩
     have hp := hh ▸ avx512Powers_of t h token hv
     rw [seqNat32ToSeqNat8LE_seqNat8ToSeqNat32LE raw (by omega)]
     exact aes_gcm_encrypt_avx512 he hk alg raw hhk hlen t hp htc hvgc nonce aad inout tag
-      fun j0 y0 hy hb => vaes_cipher_of_bulk true t.vaes hk alg _ hhk _ j0 y0 hy inout
-        (hv ▸ avx512_bulk true h token hk alg _ hhk hh j0 inout) (avx512_hashes (small_toPoly _) hp htc)
+      fun j0 y0 hy hin _ => vaes_cipher_of_bulk true t.vaes hk alg _ hhk _ j0 y0 hy inout
+        (hv ▸ avx512_bulk true h token hk alg _ hhk hh j0 inout (by omega)) (avx512_hashes (small_toPoly _) hp htc)
 
 /-- `AesGcm::decrypt` on a VAES tier: refused as `encrypt` is, the buffer left
 as it was; otherwise it succeeds exactly when the tag is AES-GCM's, leaving
@@ -140,16 +140,16 @@ theorem aes_gcm_decrypt_vaes (he : ∃ e, low.entry.Entry.new_secret = ok e)
   rcases hgt with ⟨token, vale, rfl, ht, hvale⟩ | ⟨t, token, rfl, hv, htc, hvgc⟩
   · have hc : ClmulOf (.VaesAvx2 (initialized h (.Avx2 token)) vale) _ := .inr (.inr ⟨_, vale, rfl, rfl⟩)
     exact aes_gcm_decrypt_avx2 he hheld alg kw hk _ _ vale rfl hhk hvale ht nonce aad inout tag
-      fun j0 y0 hy _ => vaes_cipher_of_bulk false _ hk alg kw hhk _ j0 y0 hy inout
-        (avx2_bulk false h token hk alg kw hhk hh j0 inout) (hc.hashes (small_toPoly _) ht)
+      fun j0 y0 hy hin _ => vaes_cipher_of_bulk false _ hk alg kw hhk _ j0 y0 hy inout
+        (avx2_bulk false h token hk alg kw hhk hh j0 inout (by omega)) (hc.hashes (small_toPoly _) ht)
   · obtain ⟨raw, rfl, hlen⟩ : ∃ raw, kw = seqNat8ToSeqNat32LE raw ∧ raw.length = 4 * nk alg :=
       ⟨seqNat32ToSeqNat8LE kw, (seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE kw).symm, by
         simp [seqNat32ToSeqNat8LE, hkl, Nat.mul_comm]⟩
     have hp := hh ▸ avx512Powers_of t h token hv
     rw [seqNat32ToSeqNat8LE_seqNat8ToSeqNat32LE raw (by omega)]
     exact aes_gcm_decrypt_avx512 he hheld hk alg raw hhk hlen t hp htc hvgc nonce aad inout tag
-      fun j0 y0 hy hb => vaes_cipher_of_bulk false t.vaes hk alg _ hhk _ j0 y0 hy inout
-        (hv ▸ avx512_bulk false h token hk alg _ hhk hh j0 inout) (avx512_hashes (small_toPoly _) hp htc)
+      fun j0 y0 hy hin _ => vaes_cipher_of_bulk false t.vaes hk alg _ hhk _ j0 y0 hy inout
+        (hv ▸ avx512_bulk false h token hk alg _ hhk hh j0 inout (by omega)) (avx512_hashes (small_toPoly _) hp htc)
 
 /-- On a VAES tier, `tagged_from` ciphers the message from the counter after
 `j0` and computes the tag from `j0`, for either direction, and the table
@@ -174,7 +174,7 @@ theorem VaesReady.tagged {alg : Algorithm} {kw : List (BitVec 32)} {g : mid.aes_
     exact tagged_from_of_cipher ENC hk alg kw hhk hw j0 y0 hy aad inout hin
       (cipher_avx2_dispatch ENC hk alg kw hhk _ vale hw.hashes j0 y0 hy aad inout haad hin fun _ =>
         vaes_cipher_of_bulk ENC _ hk alg kw hhk _ j0 y0 hy inout
-          (avx2_bulk ENC h token hk alg kw hhk hh j0 inout) hw.hashes)
+          (avx2_bulk ENC h token hk alg kw hhk hh j0 inout (by omega)) hw.hashes)
   · have hp := hh ▸ avx512Powers_of t h token hv
     have hw := avx512_hw (small_toPoly _) hp htc
     rw [hgh]
@@ -182,6 +182,6 @@ theorem VaesReady.tagged {alg : Algorithm} {kw : List (BitVec 32)} {g : mid.aes_
     exact tagged_from_of_cipher ENC hk alg kw hhk hw j0 y0 hy aad inout hin
       (cipher_avx512_dispatch ENC hk alg kw hhk t hp htc j0 y0 hy aad inout haad hin fun _ =>
         vaes_cipher_of_bulk ENC t.vaes hk alg kw hhk _ j0 y0 hy inout
-          (hv ▸ avx512_bulk ENC h token hk alg kw hhk hh j0 inout) hw.hashes)
+          (hv ▸ avx512_bulk ENC h token hk alg kw hhk hh j0 inout (by omega)) hw.hashes)
 
 end rind.x86_64

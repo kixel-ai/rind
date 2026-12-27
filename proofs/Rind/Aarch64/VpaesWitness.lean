@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.Vpaes
 public import Rind.Aarch64.AesGcmBytes
 public import Rind.Aarch64.SailLink
 public import Rind.Aarch64.VpaesModeWitness
@@ -43,7 +43,7 @@ def routines : List (String × Prog I) := [
 def objects : List (String × Object) := routines.map fun x => (x.1, x.2)
 
 /-- Every routine in one image. -/
-def image : Image := linked objects
+def image : ArmPilot.Routine.Image := linked objects
 
 theorem objects_fit : fits objects := by decide +kernel
 

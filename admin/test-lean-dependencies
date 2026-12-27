@@ -14,6 +14,7 @@ import sys
 import tempfile
 from unittest.mock import patch
 
+import git_env
 import lean_dependencies
 import lean_foundations
 from lean_dependencies import (
@@ -54,6 +55,8 @@ from lean_foundations import (
     unsigned,
 )
 
+git_env.clear()
+
 
 # Keep this check before the replay fixtures and before admin/prove starts the
 # expensive full kernel replay.
@@ -61,8 +64,8 @@ validate_reviewed_sources()
 
 
 # A hand model blocks in every target it is copied to, and nowhere else.
-assert unaudited_reason("proofs/Rind/X86_64/KemModel.lean") and unaudited_reason("proofs/Rind/Portable/KemModel.lean")
-assert unaudited_reason("proofs/Rind/Aarch64/KemModel.lean") and not unaudited_reason("proofs/Rind/Argon2/KemModel.lean")
+assert unaudited_reason("proofs/Rind/X86_64/GhashModel.lean") and unaudited_reason("proofs/Rind/Portable/GhashModel.lean")
+assert unaudited_reason("proofs/Rind/Aarch64/GhashModel.lean") and not unaudited_reason("proofs/Rind/Argon2/GhashModel.lean")
 
 
 with tempfile.TemporaryDirectory() as directory:
@@ -104,8 +107,6 @@ def Aeneas.Std.bind {α β : Type} (x : Result α) (f : α → Result β) : Resu
     "VgOwned.Artifacts.Rsa.AArch64": "def registration : Nat := 0",
     "Rind.X86_64.Simd": "def simd : Nat := 1",
     "Rind.Armv7.Generated.HolLight": "axiom hol : True\naxiom opaqueRoutine : Nat → Nat",
-    "ForHumans.Curve": "theorem baif : True := trivial\ndef baifPoint : Nat := 0",
-    "EllipticCurve.Point": "def curvePoint : Nat := 0",
     "Foundations.Isa.Observer": "def observer : Nat := 3",
     "Unknown": """
 import Std.Tactic.BVDecide
@@ -143,8 +144,6 @@ private def wrapper := spec
 theorem vg : wrapper = wrapper := rfl
 theorem owned : registration = registration := rfl
 theorem model : simd = simd := rfl
-theorem dalek : baifPoint = baifPoint := rfl
-theorem curve : curvePoint = curvePoint := rfl
 theorem unknown : mystery = mystery := rfl
 theorem leakage : observer = observer := rfl
 theorem ungrounded : rind.spec.rsa.emsaPkcs1v15Encode = 5 := rfl
@@ -157,7 +156,6 @@ theorem several : spec = spec ∧ mystery = mystery ∧ (True → simd = simd) :
 -- What only a checked proof uses need not be.
 theorem clean : True := trivial
 theorem unknownLemma : True := deep
-theorem baifLemma : True := baif
 theorem vgHelpers : (0 : Nat) = 0 := lemma.symm.trans lemma
 theorem ungroundedLemma : True := (fun _ : rind.spec.rsa.emsaPkcs1v15Encode = 5 => trivial) rfl
 theorem unlisted : rind.spec.rsa.other = 5 := rfl
@@ -317,8 +315,6 @@ expected = {
     "vg": ["VerifiedGarbage.Spec"],
     "owned": ["VgOwned.Artifacts.Rsa.AArch64"],
     "model": ["Rind.X86_64.Simd"],
-    "dalek": ["ForHumans.Curve"],
-    "curve": ["EllipticCurve.Point"],
     "unknown": ["Unknown"],
     "leakage": ["Foundations.Isa.Observer"],
     "ungrounded": ["Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode"],
@@ -328,7 +324,6 @@ expected = {
     "several": ["Rind.X86_64.Simd", "Unknown", "VerifiedGarbage.Spec"],
     "clean": [],
     "unknownLemma": [],
-    "baifLemma": [],
     "vgHelpers": [],
     "ungroundedLemma": [],
     "unlisted": [],
@@ -639,7 +634,7 @@ with lists(**half, OMITTED_FROM_COPIES=omitted):
 with lists(**half):
     refused(lambda: summarized([*complete, *whole]), "Rind.Armv7.P384 does not declare rind.armv7.p384Coords")
 # A stale entry of each list, which would cover whatever later takes its name.
-for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.seedBytes", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.Argon2.FunsExternal:rind.argon2.low.argon2Xor"):
+for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.transcript", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.Argon2.FunsExternal:rind.argon2.low.argon2Xor"):
     refused(lambda: summarized(without(key)), f"no module declares {key}")
 
 # Loading a key keeps what decodes it: neither a loader nor a policy it applies
@@ -845,7 +840,7 @@ def rind.core.restated : Fin 9 := ⟨2, (by decide : 1 + 1 < 9)⟩""",
         "/-- ```saw\nlet blocks = 1;\n``` -/\naxiom rind.x86_64.compress_avx_spec (s : rind.x86_64.State) :\n"
         "    (rind.x86_64.permute s).words = s.words",
     "Rind.CallDesc": "structure rind.abi.CallDesc where\n  reads : Nat\n  writes : Nat",
-    "Rind.X86_64.Abi": "import Rind.CallDesc\nnamespace rind.x86_64\nopen rind.abi\n"
+    "Rind.X86_64.Abi.Select": "import Rind.CallDesc\nnamespace rind.x86_64\nopen rind.abi\n"
         "inductive SelectLinked : CallDesc → Prop where\n  | select (n : Nat) : SelectLinked ⟨n, n⟩\n"
         "axiom sysv_x86_64_call.select {c : CallDesc} : SelectLinked c → c.reads = c.writes\nend rind.x86_64",
     "RindIsa.X86_64.Step": "def RindIsa.step (n : Nat) : Nat := n",
@@ -878,7 +873,7 @@ end rind.x86_64""",
     "Rind.X86_64.Api": """import Rind.X86_64.RsaKey
 import Rind.X86_64.Contract
 import Rind.X86_64.Generated.S2nSha3
-import Rind.X86_64.Abi
+import Rind.X86_64.Abi.Select
 import Rind.X86_64.Machine
 import Rind.Core
 import Rind.Exec.Rsa
@@ -916,7 +911,7 @@ signed_changes = {
     # A helper's body, a constructor's type, one structure's fields in another
     # order, and an inductive type's constructors in another.
     "Rind.Exec.Keccak": [("n + 1", "n + 2")],
-    "Rind.X86_64.Abi": [("⟨n, n⟩", "⟨n + 0, n⟩")],
+    "Rind.X86_64.Abi.Select": [("⟨n, n⟩", "⟨n + 0, n⟩")],
     "Rind.CallDesc": [("  reads : Nat\n  writes : Nat", "  writes : Nat\n  reads : Nat")],
     "Rind.X86_64.RsaKey": [("| sha256\n  | sha384\n", "| sha384\n  | sha256\n")],
     # The theorem a quoted axiom's docstring states.
@@ -962,8 +957,8 @@ signed_expected = {
     "Rind.Core:rind.core.restated": ("core-or-shim", True),
     "Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode": ("tiny-spec", False),
     "Rind.CallDesc:rind.abi.CallDesc": ("core-or-shim", True),
-    "Rind.X86_64.Abi:rind.x86_64.SelectLinked": ("core-or-shim", True),
-    "Rind.X86_64.Abi:rind.x86_64.sysv_x86_64_call.select": ("minimal-abi-axiom", True),
+    "Rind.X86_64.Abi.Select:rind.x86_64.SelectLinked": ("core-or-shim", True),
+    "Rind.X86_64.Abi.Select:rind.x86_64.sysv_x86_64_call.select": ("minimal-abi-axiom", True),
     "Rind.X86_64.AwsLc:rind.x86_64.compress_avx_spec": ("quoted-upstream-axiom", True),
     "Rind.Der.FunsExternal:rind.der.low.ct.into_public": ("core-or-shim", False),
     "Rind.Der.FunsExternal:rind.der.low.ct.is_zero": ("core-or-shim", False),
@@ -1119,7 +1114,7 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
 
     # A signature stands in for an audited source only where the category says.
     blockers = {t.rpartition(".")[2]: e["blockers"] for t, e in evidence.items() if "x86_64" in t}
-    assert blockers["called"] == ["Rind.X86_64.Abi"]
+    assert blockers["called"] == ["Rind.X86_64.Abi.Select"]
     assert blockers["encoded"] == ["Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode"]
     signed = signed_evidence(before, tuple(reviews.values()))
     assert foundations_in(signed) == records
@@ -1134,10 +1129,10 @@ with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as a
     assert {k for k in signed_expected if changed[k]["sha256"] != records[k]["sha256"]} == {
         k for k, (_, voided) in signed_expected.items() if voided}
     void = unsigned(changed, reviews.values())
-    assert void["Rind.X86_64.Abi:rind.x86_64.sysv_x86_64_call.select"] == "changed since its review of 2026-12-23"
+    assert void["Rind.X86_64.Abi.Select:rind.x86_64.sysv_x86_64_call.select"] == "changed since its review of 2026-12-23"
     assert void["Rind.Der.Oid:rind.der.oid"].startswith("rests on Rind.Der.Oid: DER specs")
     # So the blockers a review cleared are back.
-    assert signed_evidence(after, tuple(reviews.values()))["rind.x86_64.called"]["blockers"] == ["Rind.X86_64.Abi"]
+    assert signed_evidence(after, tuple(reviews.values()))["rind.x86_64.called"]["blockers"] == ["Rind.X86_64.Abi.Select"]
 
     # The digest of an upstream theorem's axiom also covers the Rust it speaks for.
     axioms = {k for k, (category, _) in signed_expected.items() if category in ("generated-hol-axiom", "quoted-upstream-axiom")}
@@ -1335,7 +1330,9 @@ with tempfile.TemporaryDirectory() as tree:
               for t in graph.templates["rind", "x86_64", "low", "same"]]
     assert len(named) == 3 and all(len(n) == 1 for n in named) and len(set.union(*named)) == 3, named
     # The family's template alone had held these two back.
-    declare_templates(tree, aeneas[:1], sources=tree, env=env)
+    # The other translation is present but its Types module was never built.
+    (tree / "Rind/X86_64/Family/Types.olean").unlink()
+    declare_templates(tree, aeneas, sources=tree, env=env, allowed={"Rind.X86_64.Types"})
     assert standing()[1] == stand_ins | {"low.disputed", "low.unread"}
     # No declaration of rind's can pass for one of Aeneas's.
     rows = [(["Rind", "Api"], ["rind", "aeneas 0", "f"], "axiom", [], [])]
@@ -1473,7 +1470,7 @@ sys.dont_write_bytecode = True
 modules = SourceFileLoader("lean_modules", "lean-modules").load_module()
 modules.ROOT, modules.CHECKS = pathlib.Path(sys.argv[1]), {"verdicts": modules.CHECKS["verdicts"]}
 affected, checks, _, policy, _ = modules.affected("HEAD", [])
-assert checks == ["verdicts"], checks
+assert checks in (["verdicts-delta"], ["verdicts-full"]), checks
 print(json.dumps([affected, policy]))
 """
 
@@ -1511,6 +1508,39 @@ with tempfile.TemporaryDirectory() as directory:
             assert written.read_text() == summary_text("0" * 64, full), case
             assert f"{len(differing)} of {len(full)} theorem verdicts change here, and 0 were stale before" in said.getvalue(), (case, said.getvalue())
 
+    # A restatement must select the full graph in either direction, including
+    # gaining a dependent when the previous by list held no such edge.
+    case = "restated prover"
+    full, evidence, owners, entries, affected = ran[case]
+    prover, user = qualified("newKey"), qualified("useKey")
+    tree = scoped_root / case
+    partial = tree / ".partial"
+    partial.mkdir()
+    (partial / "allowed").write_text("")
+    (partial / "roots").write_text("\n".join(full))
+    (partial / "graphs").mkdir()
+    env = scoped_build(tree, tree / ".build", [])
+    subprocess.run(["lean", "--run", replay, "--allowed-axioms=allowed", "--dependencies=graphs",
+                    "--roots=roots", "Rind.X86_64.Key", "Rind.X86_64.NewKey"], cwd=partial, env=env, check=True)
+    compare, replayed = lean_dependencies.delta_roots(partial / "graphs", full, affected)
+    assert compare == replayed == {prover}, (compare, replayed)
+    assert lean_dependencies.delta_roots(partial / "graphs", {user}, affected) == (set(), set())
+    lean_dependencies.restore_delta_assumptions(evidence, committed, replayed)
+    with patch.object(lean_dependencies, "SUMMARY", summary), redirect_stderr(StringIO()):
+        assert not lean_dependencies.compare_changed(partial / "graphs", {prover, user}, entries, evidence,
+                                                     {prover: affected}, affected, delta=True)
+    assert (partial / "committed.json").read_text() == summary_text("0" * 64, full)
+    path = "proofs/Rind/X86_64/NewKey.lean"
+    for before, after in [(committed, full), (full, committed)]:
+        (tree / "benchmarks/lean-proofs.json").write_text(summary_text("0" * 64, before))
+        selected = subprocess.run([sys.executable, "-c", scoped_selection.replace("assert checks in", 'assert checks == ["verdicts-full"] and checks in'), tree],
+                                  cwd=replay.parent, capture_output=True, text=True)
+        assert selected.returncode == 0, selected.stderr
+        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false",
+                        "commit", "-qm", "restated", path], cwd=tree, check=True)
+        (tree / path).write_text(scoped_tree[path] + "\n")
+        assert before[user] != after[user] and before[prover] == after[prover]
+
 # Every generated axiom's binding names the wrapper its manifest does.
 for name, entry in hol_axioms().items():
     assert entry["wrapper"].rpartition("::")[2] in next(iter(rust_binding(name)[1].values())), name
@@ -1522,5 +1552,5 @@ for _, name in quoted_axioms():
 # admin/ledger-test covers each reason alone.
 trusted = {name for _, name in audited_axioms()}
 assert ("rind", "x86_64", "sha3_keccak_f1600_spec_generated") in trusted
-assert trusted.isdisjoint({("rind", "x86_64", n) for n in (
+assert trusted.issuperset({("rind", "x86_64", n) for n in (
     "mlkem_reduce_generated", "mlkem_tobytes_generated", "bignum_mul_p521_spec_generated")})

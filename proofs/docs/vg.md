@@ -48,7 +48,7 @@ checks the expected raw contract, including the CRT stack gap.
 renders `Rind/<Arch>/Generated/Vg*.lean`. Most VG calls still use
 routine-specific FFI axioms. ChaCha20-Poly1305, the ChaCha20 stream and, on
 AArch64, SHA-512 and the five P-256 and P-384 curve calls each use a family ABI
-rule on their respective targets. `Generated/VgLinked.lean` fixes the register and stack
+rule on their respective targets. `Generated/Vg<Family>Linked.lean` fixes the register and stack
 locations, checked against `VG.Abi.args` and each `VG.Sig` in the generated bridge.
 The generated interface binds the opaque Rust call
 to the program, register and stack arguments, Rind memory layout, frame
@@ -74,12 +74,13 @@ plus the shared ABI and layout definitions and the target and program
 definitions of their families: ChaCha20-Poly1305 and ChaCha20 on both targets,
 and on AArch64 SHA-512 and the P-256 and P-384 programs and tables in
 `Generated/VgCurvePrograms.lean`. AArch64's bridges also import the call lemmas in
-`Rind/Aarch64/VgCall.lean` and VG's memory lemmas (`VerifiedGarbage.Proof.Framework`), which
+`Rind/Aarch64/VgCall.lean`, or for RSA's setup `Rind/Aarch64/VgRelease.lean` with the
+proofs about the calling rule that it reads (`RULE_PROOFS` in `admin/vg-bridges`), and VG's
+memory lemmas (`VerifiedGarbage.Proof.Framework`), which
 the ABI modules and their tables may not. `admin/prove lean` checks the latter
 interfaces' and ABI modules' transitive imports so the registrations stay out of weekly
 nanoda replay. It compares the generated files in both directions,
-including obsolete bridges. `just ci` also keeps the registrations out of both
-`AssemblyBoundary` modules, for the same reason. `admin/ledger` rejects hand-written VG axioms.
+including obsolete bridges. `just ci` also keeps the registrations out of ordinary `Boundary` modules. The RSA timing registration is isolated in `Boundary/VgRsa.lean`, while `Boundary/Rsa.lean` remains in the independent replay. `admin/ledger` rejects hand-written VG axioms.
 
 Rust quotes pin dispatch, cache behavior and conversions. Dispatch
 variants share a bridge only when their contracts agree. Wrapper proofs
@@ -117,11 +118,22 @@ core. For this CPU's target, `sh/subshell.sh vg -- admin/prove vg` checks
   indirect call with the `ret` that returns from it. A table load is checked
   with random table words at the address it reads.
 
+On x86_64, `admin/prove vg` compares the
+[instruction inventory](../verified-garbage/Cosim/x86_64-inventory.txt)
+with the forms used by the routines `admin/import-vg` selects, their
+callees, the AVX-IFMA re-encodings and rind's own programs. Cosimulation
+also tests the rest of VG. Each row records where the form passed when
+the inventory was updated. To refresh it, run
+`sh/subshell.sh vg -- admin/prove vg --update-inventory` on an x86_64 CPU
+with AVX512-IFMA and VAES. The update refuses to replace a CPU result
+with an Intel SDE result. Review the diff and run `admin/ledger fix` to
+refresh the [second-source matches](../ledger/second-sources.md).
+
 On AArch64, `admin/prove vg` also compares the
 [instruction inventory](../verified-garbage/Cosim/aarch64-inventory.txt)
 with the constructor families actually in use. The first column names the
 source. The `rind` rows come from the functions and inline blocks in
-`RindIsa/Proven.lean` and the programs in `RindIsa/Rust.lean`. The `vg` rows come
+`RindIsa/Proven/AArch64/` and the programs in `RindIsa/Rust.lean`. The `vg` rows come
 from the AArch64 roots of `admin/import-vg` and the routines they reach.
 The cosimulation also exercises VG routines outside that set.
 
@@ -235,6 +247,32 @@ only CF, the previous value of the selected bit. The defined-flag mask is 1.
 
 ### Proofs using VG's specs and models
 
+`verified-garbage/RindIsa/` extends VG's x86_64 and AArch64 models with the
+instructions aws-lc's, BoringSSL's and s2n-bignum's code needs, and is trusted
+as VG's models are. `RindIsa/Proven/<Arch>/<Family>.lean` registers each
+routine and inline block. A binding imports its family's list, and
+`Rind.AssemblyAxiom` selects the unique program at the requested Rust path.
+The per-architecture inventories concatenate those lists for `rind-asm`.
+`admin/ledger check` checks the lists and binding paths, including the
+generated `#assembly_axiom` commands. `admin/prove lean` and `admin/prove bytes`
+also check the inventory printed by `rind-asm` before comparing its bytes
+with the Linux builds. The two binding generators discover the family
+descriptors under `admin/wrapper-abi/families/<Arch>/`.
+
+For cosimulation, `admin/prove vg` runs each instruction on the CPU. Constant-time
+theorems, many in `Rind/<Arch>/*Ct.lean`, prove that a program's branches and
+addresses do not depend on its secrets. Limits of the proofs on these models:
+
+- They cover a block or routine, not the compiled Rust that calls it.
+- The traces of ML-KEM's compression and of x86_64's ChaCha20-Poly1305 end before
+  the return reads the stack.
+- ML-KEM's compression theorems exclude runs where a doubling multiply
+  saturates, since the model faults there. Rind's 5-bit table never causes one.
+  `admin/prove bytes` does not check which table a wrapper passes.
+- `Rind/X86_64/Poly1305Unbounded.lean`, for incremental ChaCha20-Poly1305, gives
+  the result only. It does not lift the binary or prove constant time.
+  BINSEC checks one call of a fixed size.
+
 `Rind/VgChaCha20.lean` proves the keystream of VG's RFC 8439 spec,
 `VerifiedGarbage.Spec.ChaCha20`, is `Rind/Spec.lean`'s, and that the spec's
 view of the streaming state reads only its 768 bytes.
@@ -243,8 +281,7 @@ about the x86_64 ChaCha20 routines rind runs, `Stream.init_verified` and
 `Stream.apply_verified` for AVX2 and AVX-512 VL, through the shared
 `sysv_x86_64_call.vgchacha20` rule at each wrapper in `low::x86_64::chacha20` given
 `VgStreamAudit`'s checked executions, and proves `cipher::ChaCha20` from them, with rind's
-proof of HACL*'s loop, as "What is proven"
-lists.
+proof of HACL*'s loop.
 `Rind/Aarch64/VgChaCha20.lean` does the same for aarch64's,
 `Stream.init_scrubbed` and `Stream.apply_verified` at its NEON and
 SVE2 variants, about the wrappers in `low::aarch64::chacha20`, with rind's
@@ -256,7 +293,7 @@ they share about the key's and counter and nonce's words from
 AVX-512 IFMA X25519 and Ed25519 routines, one axiom per wrapper in
 `low::x86_64::curve25519_ifma`, over its specs as `Rind/VgCurve25519.lean`
 reads them. `Rind/X86_64/X25519.lean` and `Rind/X86_64/Ed25519Ifma.lean`
-prove rind's X25519 and Ed25519 from them, as "What is proven" lists.
+prove rind's X25519 and Ed25519 from them.
 
 `verified-garbage/` also holds the `Spec` modules whose definitions the
 generated FFI bridges use, such as
@@ -274,7 +311,9 @@ proofs use. Rind's ML-DSA theorems and [spec tests](spec-tests.md#the-spec-tests
 `Rind/MlDsaSpec.lean`, adapted from the vendored FIPS 204 transcription
 with Rind's SHAKE functions. `Rind/VgMlDsa.lean` proves agreement for
 framing, key generation, signing and verification at every loop bound,
-using the SHAKE equivalences in `Rind/VgSha3.lean`.
+using the SHAKE equivalences in `Rind/VgSha3.lean`. For signing it first merges
+Rind's two failures, every attempt rejecting and a sampler overrunning its
+bound, since VG returns `none` for both.
 
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
@@ -294,8 +333,9 @@ calls in VG's text. The checker also scans VG's Lean source for `sorry` and
 `axiom`.
 
 For every imported root, the architecture's `Axioms.lean` checks the witness
-and axioms of its `_ct` theorem. [TESTING.md](../../TESTING.md) lists the
-corresponding BINSEC regions. On a re-pin, compare each public observation in
+and axioms of its `_ct` theorem. `admin/ct-binsec` lists the
+corresponding BINSEC regions, and `admin/check-vg-traces` enforces the
+constant-time traces. On a re-pin, compare each public observation in
 the registered contract with the Rust call and the stub in `admin/ct-binsec`.
 The harness checks the set of imports and that each region calls its routines,
 but cannot detect a changed observation in an unchanged signature.
@@ -307,12 +347,12 @@ ECDH, and ECDSA verification routines rind runs, one per wrapper in
 x86_64 each bridge is an axiom. On aarch64 each is a theorem from its
 curve's ABI rule (`aapcs64_call.vgp256` or `aapcs64_call.vgp384`) and a
 closed `VgP256Linked` or `VgP384Linked` constructor, given the routine's
-contract over [Arm's Sail model](aarch64-sail.md) (`vg_p256_*_exec`), whose program and comb table
+contract over [the ArmPilot model](aarch64-sail.md) (`vg_p256_*_exec`), whose program and comb table
 `Generated/VgCurvePrograms.lean` specializes from VG's source and whose
 Rind-owned leakage inputs `Rind/VgLeakage.lean` proves are VG's. The
 P-256 and P-384 theorems take the resulting wrapper specs as hypotheses
 (`RunsP256Vg`, `RunsP384Vg`), so they import no VG proof, and
-`Rind/Aarch64/VgCurveAudit.lean` proves them from VG's proofs, carried to Arm's Sail model,
+`Rind/Aarch64/VgCurveAudit.lean` proves them from VG's proofs, carried to the `ArmPilot` model,
 as `Rind/Aarch64/VgSha512Audit.lean` does for SHA-512.
 `Rind/VgNist.lean` proves those specs are rind's for any VG curve that
 `Matches` one of rind's NIST curves: VG's points add and multiply as
@@ -323,8 +363,8 @@ strings `beNat`'s, and its ECDSA verification `nist.ecdsaVerifies`.
 `p256Pow`'s x-coordinate. `Rind/<Arch>/VgP384.lean` uses the generated bridges to VG's contracts
 for the P-384 public key and ECDSA verification routines, over
 `VerifiedGarbage.Spec.EcKey.P384` and `Spec.Ecdsa.Verify.P384`, and
-`Rind/VgP384.lean` proves VG's P-384 matches rind's. The P-256 and P-384
-theorems below rest on them.
+`Rind/VgP384.lean` proves VG's P-384 matches rind's. Rind's P-256 and P-384
+theorems rest on them.
 The theorems in `Rind/<Arch>/VgP256Ct.lean` and `Rind/<Arch>/VgP384Ct.lean`
 prove `VG.ConstantTime` of VG's P-256 and P-384 routines, over its `Prog` of
 each (the routine and the scrub VG appends, from the vendored `Impl/` closure,
@@ -344,9 +384,9 @@ than `2^32 - 1` blocks as VG's does. `Rind/Aarch64/VgPbkdf2.lean` proves
 `low::aarch64::pbkdf2_vg::Pbkdf2::derive` through one generated bridge and
 the closed `aapcs64_call.vgpbkdf2` rule. `Rind/Aarch64/VgPbkdf2Audit.lean`
 matches each hash's printed program, stack and indirect calls against its
-registration, runs it on Arm's Sail model and proves `RunsPbkdf2`, which `Rind/Aarch64/Pbkdf2Vg.lean`
-uses for `pbkdf2::Secret`. `Rind/Aarch64/VgSha512.lean` proves the wrapper for VG's SHA-512 block function
-from `aapcs64_call.vgsha512`. `Rind/Aarch64/VgSha512Audit.lean` supplies the runs on Arm's Sail model
+registration, runs it on `ArmPilot` and proves `RunsPbkdf2`, with which
+`Rind/Aarch64/Pbkdf2Audit.lean` closes `Rind/Aarch64/Pbkdf2Vg.lean`'s theorems on `pbkdf2::Secret`. `Rind/Aarch64/VgSha512.lean` proves the wrapper for VG's SHA-512 block function
+from `aapcs64_call.vgsha512`. `Rind/Aarch64/VgSha512Audit.lean` supplies the runs on the `ArmPilot` model
 of the SHA-512 instructions, an internal routine
 whose contract, `compressAArch64`, is in VG's proofs, via the generated binding for
 `low::aarch64::sha512::compress_hw`, from which it proves the wrapper
@@ -409,7 +449,7 @@ may reveal are the public matrix seed ρ at the end of the encapsulation key.
 key check and encapsulation, with and without the cached hash.
 
 `Rind/Aarch64/VgChaCha20Poly1305.lean` uses the generated bridges to VG's theorems about the
-aarch64 SVE2 and NEON ChaCha20-Poly1305 routines rind runs, on Arm's Sail model, `Fn.sealWhole` and
+aarch64 SVE2 and NEON ChaCha20-Poly1305 routines rind runs, on the `ArmPilot` model, `Fn.sealWhole` and
 `Fn.openZero` at each variant (`seal_framed` and `open_framed` with the
 clearing of their stack and registers), through generated theorems and
 `aapcs64_call.vgchacha20poly1305` for `low::aarch64::chacha20poly1305`, over VG's AEAD spec,
@@ -429,3 +469,25 @@ theorems `ScrubFn.seal_scrubbed` and `ScrubFn.open_scrubbed` at the `ifma`
 variant, which add the clearing of the routines' stack and registers to
 `Shared.seal_verified` and `Shared.open_verified`, through generated theorems and
 `sysv_x86_64_call.vgchacha20poly1305` for `low::x86_64::chacha20poly1305`.
+
+### The AVX-IFMA re-encoding
+
+On CPUs with AVX-IFMA and no AVX-512, rind runs VG's AVX-512 IFMA X25519
+exchange and Ed25519 verification as `admin/avx-ifma` re-encodes them with VEX,
+in `low::x86_64::avx_ifma`. `verified-garbage/AvxIfma/` proves that the exchange
+meets VG's `exchangeContract`, both its result and its constant time, from VG's
+theorem about its own code.
+
+- VEX cannot name three of the ladder's registers. The re-encoded loop moves
+  them, and a 96-byte frame saves what they displace. Nothing wipes that frame.
+- A checker run by Lean's kernel compares the two programs, and `Sim.lean` proves
+  that code it accepts simulates VG's. The runs end alike but for the vector
+  registers and the frame's bytes, which the contract does not read.
+- The exchange needs 120 bytes of stack where VG's needs 24. Ed25519
+  verification needs no moved registers, so its program is VG's.
+- `admin/vg-bytes --vex-progs` checks that the assembly is what `vg-print` prints
+  of the proven programs. The model of `vpmadd52luq` and `vpmadd52huq` is
+  trusted, and the cosimulation checks their VEX forms on the CPU.
+
+`Rind/X86_64/AvxIfmaCurve25519.lean` restates both theorems for the wrappers. The
+result rests on VG's unaudited models, so it earns a ?.

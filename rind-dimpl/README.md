@@ -1,10 +1,9 @@
 <h1 align="center">rind-dimpl</h1>
-<img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-dimpl)](https://crates.io/crates/rind-dimpl)
 [![Documentation](https://img.shields.io/docsrs/rind-dimpl)](https://docs.rs/rind-dimpl/)
 
-This crate provides a `CryptoProvider` for [dimpl](https://github.com/algesten/dimpl), backed by [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
+This crate provides a `CryptoProvider` for [dimpl](https://github.com/algesten/dimpl), backed by [rind](https://github.com/kixel-ai/rind/), fast cryptography with proofs in Lean.
 
 Build dimpl with `default-features = false`, since its default features compile aws-lc-rs:
 
@@ -21,7 +20,8 @@ Then hand the provider to each config, where dimpl's `crypto::aws_lc_rs::default
 ```rust
 let config = dimpl::Config::builder()
     .with_crypto_provider(rind_dimpl::default_provider())
-    .build()?;
+    .build()
+    .unwrap();
 ```
 
 Or install it for the process with `dimpl::crypto::CryptoProvider::install_default`.

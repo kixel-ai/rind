@@ -18,7 +18,7 @@ pub(crate) fn public_naf<const W: u32>(k: &[u64], digits: &mut [i8]) {
     // The low W bits of what remains of k, above the digits written.
     let mut window = (k[0] & ((1 << W) - 1)) as i32;
     // Indexed rather than `iter_mut`, which Aeneas cannot translate.
-    #[allow(
+    #[expect(
         clippy::needless_range_loop,
         reason = "indexes, for Aeneas, as the comment above says"
     )]

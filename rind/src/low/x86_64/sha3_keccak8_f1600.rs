@@ -23,6 +23,14 @@ pub(crate) fn sha3_keccak_nof8_f1600(a: &mut [[u64; 25]; 8], n: usize, rc: &[u64
     }
 }
 
+/// Whether `sha3_keccak_nof8_f1600` takes no longer for eight states than for
+/// two.
+#[cfg(feature = "ml-dsa")]
+#[inline]
+pub(crate) fn keccak8_together() -> bool {
+    HaveAvx512Vl::check().is_some()
+}
+
 /// All eight states at once.
 #[target_feature(enable = "avx512f")]
 fn permute(a: &mut [[u64; 25]; 8]) {

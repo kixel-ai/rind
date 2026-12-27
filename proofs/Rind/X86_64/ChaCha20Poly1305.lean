@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Abi
+public import Rind.X86_64.Abi.ChaCha20Poly1305
 public import Rind.X86_64.ChaCha20Poly1305Core
 public import Rind.X86_64.Generated.OnePassCorrect
 public import Rind.X86_64.CtEqual

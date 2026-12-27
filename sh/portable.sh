@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Lint and test the portable backend, as `just portable` runs it in the dev
 # shell. `--cfg rind_portable` forces it on this x86_64 Linux host, so it runs
-# without emulation, and dalek's serial backend is the one the architectures
-# that need the portable backend run, rather than the AVX2 one dalek picks
-# here.
+# without emulation.
 set -euo pipefail
 
 if [[ "$(uname -sm)" != "Linux x86_64" ]]; then

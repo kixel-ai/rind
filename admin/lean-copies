@@ -44,6 +44,17 @@ if [[ $mode == --clean ]]; then
         rm -f -- "$path"
     done
 
+    # Portable Ed25519's proofs over curve25519-dalek, whose Lean libraries are
+    # gone, so that a full build would stop at their imports.
+    for path in proofs/Rind/{Portable/Edwards,Portable/Edwards32,Mcu/Edwards}/Dalek.lean; do
+        [[ -f $path && ! -L $path ]] || continue
+        git check-ignore --quiet -- "$path" || continue
+        git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 && continue
+        grep -qxF -- 'public import Rind.Dalek' "$path" || continue
+        printf 'admin/lean-copies: removing stale generated copy %s\n' "$path" >&2
+        rm -f -- "$path"
+    done
+
     exit 0
 fi
 
@@ -53,8 +64,27 @@ Rind.X86_64.* Rind.Armv7
 Rind.X86_64.* Rind.Mcu
 Rind.X86_64.* Rind.Portable
 Rind.X86_64.* Rind.Argon2
+Rind.X86_64.QuicDispatch Rind.X86_64.ChaChaApi.QuicDispatch
+Rind.X86_64.AeadDispatch Rind.X86_64.ChaChaApi.AeadDispatch
+Rind.X86_64.ChaChaQuic Rind.X86_64.ChaChaApi.ChaChaQuic
+Rind.X86_64.ChaCha20Poly1305Api Rind.X86_64.ChaChaApi.ChaCha20Poly1305Api
+Rind.X86_64.ChaChaSealerApi Rind.X86_64.ChaChaApi.ChaChaSealerApi
+Rind.X86_64.ChaChaWitnesses Rind.X86_64.ChaChaApi.ChaChaWitnesses
+Rind.X86_64.ChaChaApiWitnesses Rind.X86_64.ChaChaApi.ChaChaApiWitnesses
+Rind.Aarch64.QuicDispatch Rind.Aarch64.ChaChaApi.QuicDispatch
+Rind.Aarch64.AeadDispatch Rind.Aarch64.ChaChaApi.AeadDispatch
+Rind.Aarch64.ChaChaQuic Rind.Aarch64.ChaChaApi.ChaChaQuic
+Rind.Aarch64.ChaCha20Poly1305Api Rind.Aarch64.ChaChaApi.ChaCha20Poly1305Api
+Rind.Aarch64.ChaChaSealerApi Rind.Aarch64.ChaChaApi.ChaChaSealerApi
+Rind.Aarch64.ChaChaWitnesses Rind.Aarch64.ChaChaApi.ChaChaWitnesses
+Rind.Aarch64.ChaChaApiWitnesses Rind.Aarch64.ChaChaApi.ChaChaApiWitnesses
 Rind.Portable.Bignum Rind.Armv7.Bignum
 Rind.Portable.Bignum Rind.Mcu.Bignum
+Rind.Aarch64.RsaExp Rind.Armv7.RsaExp
+Rind.Mcu.Limbs Rind.Armv7.Limbs
+Rind.Portable.Mont Rind.Armv7.LimbMont
+Rind.Mcu.RsaMont Rind.Armv7.LimbWords
+Rind.X86_64.Buffer Rind.Armv7.RsaSignatureBuffer
 Rind.Armv7.Nist.Wide Rind.Armv7.Nist.P384.Wide
 Rind.Armv7.Nist.Square Rind.Armv7.Nist.P384.Square
 Rind.Armv7.Nist.Montgomery Rind.Armv7.Nist.P384.Montgomery
@@ -114,4 +144,66 @@ Rind.Aarch64.P521KeyCheck Rind.Armv7.P521KeyCheck
 Rind.Portable.KeccakDispatch Rind.Armv7.Keccak8
 Rind.Armv7.X25519Witnesses Rind.Portable.X25519Witnesses
 Rind.Armv7.CtEqual Rind.Portable.BignumEq
+Rind.Portable.Curve25519.* Rind.Armv7.Curve25519
+Rind.Portable.Curve25519.Field Rind.Mcu.Edwards.Curve25519.Field
+Rind.Portable.Curve25519.Point Rind.Mcu.Edwards.Curve25519.Point
+Rind.Portable.Curve25519.CombTable Rind.Mcu.Edwards.Curve25519.CombTable
+Rind.Portable.Curve25519.Select Rind.Mcu.Edwards.Curve25519.Select
+Rind.Portable.Curve25519.Comb Rind.Mcu.Edwards.Curve25519.Comb
+Rind.Portable.Curve25519.Decode Rind.Mcu.Edwards.Curve25519.Decode
+Rind.Portable.Curve25519.Scalar Rind.Mcu.Edwards.Curve25519.Scalar
+Rind.Portable.Curve25519.OddTable Rind.Mcu.Edwards.Curve25519.OddTable
+Rind.Portable.Curve25519.Msm Rind.Mcu.Edwards.Curve25519.Msm
+Rind.Portable.Curve25519.Hooks Rind.Mcu.Edwards.Curve25519.Hooks
+Rind.Armv7.Curve25519.Fiat Rind.Mcu.Edwards.Curve25519.Fiat
+Rind.Armv7.Curve25519.FiatScalar Rind.Mcu.Edwards.Curve25519.FiatScalar
+Rind.Armv7.Curve25519.Mont Rind.Mcu.Edwards.Curve25519.Mont
+Rind.Portable.Rsa.Borrow Rind.Portable.Edwards.Borrow
+Rind.Portable.Bignum Rind.Portable.Edwards.Bignum
+Rind.X86_64.Naf Rind.Portable.Edwards.Naf
+Rind.X86_64.Ed25519Naf Rind.Portable.Edwards.Ed25519Naf
+Rind.Armv7.Rsa.Borrow Rind.Mcu.Edwards.Borrow
+Rind.Portable.Bignum Rind.Mcu.Edwards.Bignum
+Rind.X86_64.Naf Rind.Mcu.Edwards.Naf
+Rind.X86_64.Ed25519Naf Rind.Mcu.Edwards.Ed25519Naf
+Rind.Armv7.Rsa.Borrow Rind.Armv7.Curve25519.Borrow
+Rind.Portable.Bignum Rind.Armv7.Curve25519.Bignum
+Rind.X86_64.Naf Rind.Armv7.Curve25519.Naf
+Rind.X86_64.Ed25519Naf Rind.Armv7.Curve25519.Ed25519Naf
+Rind.X86_64.HalfSize Rind.Portable.Edwards.HalfSize
+Rind.X86_64.Ed25519 Rind.Portable.Edwards.Ed25519
+Rind.X86_64.Ed25519Verify Rind.Portable.Edwards.Ed25519Verify
+Rind.X86_64.Ed25519Keys Rind.Portable.Edwards.Ed25519Keys
+Rind.X86_64.Ed25519Witnesses Rind.Portable.Edwards.Ed25519Witnesses
+Rind.X86_64.HalfSize Rind.Mcu.Edwards.HalfSize
+Rind.X86_64.Ed25519 Rind.Mcu.Edwards.Ed25519
+Rind.X86_64.Ed25519Verify Rind.Mcu.Edwards.Ed25519Verify
+Rind.X86_64.Ed25519Keys Rind.Mcu.Edwards.Ed25519Keys
+Rind.X86_64.Ed25519Witnesses Rind.Mcu.Edwards.Ed25519Witnesses
+Rind.X86_64.X25519Bytes Rind.Mcu.Edwards.Bytes
+Rind.Portable.BignumEq Rind.Mcu.Edwards.BignumEq
+Rind.Portable.Curve25519.Field Rind.Portable.Edwards32.Curve25519.Field
+Rind.Portable.Curve25519.Point Rind.Portable.Edwards32.Curve25519.Point
+Rind.Portable.Curve25519.CombTable Rind.Portable.Edwards32.Curve25519.CombTable
+Rind.Portable.Curve25519.Select Rind.Portable.Edwards32.Curve25519.Select
+Rind.Portable.Curve25519.Comb Rind.Portable.Edwards32.Curve25519.Comb
+Rind.Portable.Curve25519.Decode Rind.Portable.Edwards32.Curve25519.Decode
+Rind.Portable.Curve25519.Scalar Rind.Portable.Edwards32.Curve25519.Scalar
+Rind.Portable.Curve25519.OddTable Rind.Portable.Edwards32.Curve25519.OddTable
+Rind.Portable.Curve25519.Msm Rind.Portable.Edwards32.Curve25519.Msm
+Rind.Portable.Curve25519.Hooks Rind.Portable.Edwards32.Curve25519.Hooks
+Rind.Armv7.Curve25519.Fiat Rind.Portable.Edwards32.Curve25519.Fiat
+Rind.Armv7.Curve25519.FiatScalar Rind.Portable.Edwards32.Curve25519.FiatScalar
+Rind.Armv7.Curve25519.Mont Rind.Portable.Edwards32.Curve25519.Mont
+Rind.Armv7.Rsa.Borrow Rind.Portable.Edwards32.Borrow
+Rind.Portable.Bignum Rind.Portable.Edwards32.Bignum
+Rind.X86_64.Naf Rind.Portable.Edwards32.Naf
+Rind.X86_64.Ed25519Naf Rind.Portable.Edwards32.Ed25519Naf
+Rind.X86_64.HalfSize Rind.Portable.Edwards32.HalfSize
+Rind.X86_64.Ed25519 Rind.Portable.Edwards32.Ed25519
+Rind.X86_64.Ed25519Verify Rind.Portable.Edwards32.Ed25519Verify
+Rind.X86_64.Ed25519Keys Rind.Portable.Edwards32.Ed25519Keys
+Rind.X86_64.Ed25519Witnesses Rind.Portable.Edwards32.Ed25519Witnesses
+Rind.X86_64.X25519Bytes Rind.Portable.Edwards32.Bytes
+Rind.Portable.BignumEq Rind.Portable.Edwards32.BignumEq
 MAP

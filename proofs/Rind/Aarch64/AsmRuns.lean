@@ -1,5 +1,6 @@
 module
 public import Rind.Aarch64.Asm
+public import Rind.Asm.Tactics
 @[expose] public section
 
 /-! # Blocks and counted loops, without their traces
@@ -13,29 +14,25 @@ open VG VG.AArch64
 
 namespace rind.aarch64.asm
 
-def Runs (is : List Ins) (s t : S) := ∃ tr, execBlock I is s = some (t, tr)
+abbrev Runs (is : List Ins) (s t : S) : Prop := rind.asm.Steps I is s t
 
 theorem Runs.append {a b : List Ins} {s t u : S} (ha : Runs a s t) (hb : Runs b t u) :
-    Runs (a ++ b) s u := by
-  obtain ⟨_, h⟩ := ha
-  obtain ⟨_, h'⟩ := hb
-  exact ⟨_, execBlock_append_of h h'⟩
+    Runs (a ++ b) s u := rind.asm.Steps.append ha hb
 
 theorem runOf {is : List Ins} {s : S} {P : S → Prop} {u : S} {tr : List Leak}
     (h : execBlock I is s = some (u, tr)) (hu : P u) : ∃ t, Runs is s t ∧ P t :=
-  ⟨u, ⟨tr, h⟩, hu⟩
+  rind.asm.Steps.of (M := I) h hu
 
-/-- A block made of `m` pieces, each keeping `Q` one step further. -/
-theorem runs_range (f : Nat → List Ins) (Q : Nat → S → Prop) {s : S} (h0 : Q 0 s) :
-    ∀ m, (∀ j u, j < m → Q j u → ∃ u', Runs (f j) u u' ∧ Q (j + 1) u') →
-      ∃ u, Runs ((List.range m).flatMap f) s u ∧ Q m u
-  | 0, _ => ⟨s, ⟨[], rfl⟩, h0⟩
-  | m + 1, step => by
-    obtain ⟨u, r, q⟩ := runs_range f Q h0 m (fun j u hj => step j u (by omega))
-    obtain ⟨u', r', q'⟩ := step m u (by omega) q
-    refine ⟨u', ?_, q'⟩
-    rw [List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-    exact r.append r'
+theorem runs_range (f : Nat → List Ins) (Q : Nat → S → Prop) {s : S} (h0 : Q 0 s) (m : Nat)
+    (step : ∀ j u, j < m → Q j u → ∃ u', Runs (f j) u u' ∧ Q (j + 1) u') :
+    ∃ u, Runs ((List.range m).flatMap f) s u ∧ Q m u :=
+  rind.asm.Steps.range (M := I) f Q h0 m step
+
+open Lean in
+macro_rules
+  | `(tactic| asm_exec [$xs,*]) => do
+    let xs : Syntax.TSepArray `Lean.Parser.Tactic.simpLemma "," := ⟨xs.elemsAndSeps⟩
+    `(tactic| (rw [execBlock_acc]; a64_run [$xs,*]; rfl))
 
 /-- `u` is `t` but for the vector registers `vs`, the general registers `gs`
 and the flags. -/
@@ -81,14 +78,9 @@ theorem advance (t : S) (r : Reg) (hr : r ≠ .x2) (n : Nat) (hn : n < 4096) :
   have sub (a : Addr) : adcV a (~~~1#64) true = a - 1 := by
     change a + 18446744073709551614#64 + 1#64 = _
     bv_omega
-  apply runOf
-  · rw [execBlock_acc]
-    a64_run [hn, hr]
-    rfl
-  · refine ⟨by simp [Ne.symm hr], by simp only [gpr_addWithCarry, ↓reduceIte, sub], ?_,
-      ⟨⟨?_, fun _ _ => rfl, rfl, rfl, rfl⟩, rfl⟩⟩
-    · simp only [gpr_addWithCarry, ↓reduceIte]; rfl
-    · intro x hx; simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hx; simp [hx]
+  step_block [hn, hr]
+  refine ⟨by simp [Ne.symm hr], by simp only [gpr_addWithCarry, ↓reduceIte, sub], ?_, by frame_solve⟩
+  simp only [gpr_addWithCarry, ↓reduceIte]; rfl
 
 /-- A loop that counts `r` down from `m` to zero, each iteration taking `Q` one
 step further. -/

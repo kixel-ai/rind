@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.Generated.VgChaCha20Poly1305
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Abi.VgChaCha20Poly1305
 public import Rind.Aarch64.ChaCha20.Funs
 public import Rind.Aarch64.CipherBytes
 public import Rind.VgChaCha20Poly1305

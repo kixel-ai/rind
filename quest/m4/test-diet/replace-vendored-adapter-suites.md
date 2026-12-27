@@ -25,10 +25,6 @@ Implementation scope:
    - Delete `rind-aws-lc-rs/tests/aws-lc-rs/`, `rind-ring/tests/ring/`, `rind-aws-lc-rs/tests/it/wycheproof.rs`, and `rind-ring/tests/it/wycheproof.rs`, along with their Cargo test harness entries and any now-unused dev-dependencies.
 5. Verify with `just ci`, `just wasm` (confirming both `wasm32-wasip2` and `wasm32-unknown-unknown` pass for `rind-ring`), and `admin/spec-tests`.
 
-## Required
-
-- [Replace TESTING.md mirror and admin/testing with a focused VG trace check](/quest/m0/ci-diet/drop-testing-mirror.md) - avoids `TESTING.md` churn when deleting adapter test files
-
 ## Related
 
 - [Delete redundant primitive unit tests and brittle Debug/prose assertions](/quest/m4/test-diet/trim-redundant-and-brittle-tests.md) - removes `debug_eq!` from `rind-aws-lc-rs/tests/it/accessors.rs` and `rind-ring/tests/it/surfaces.rs`

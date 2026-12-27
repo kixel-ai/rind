@@ -237,3 +237,11 @@ corpus=fuzz/corpus/dimpl
 mkdir -p "$corpus"
 printf '%s' '09a0ff97fbffffff970100000340002b01db0d250c0c06' | unhex >"$corpus/secp384r1-hybrid"
 printf '%s' 'Av9paRCkAHn///cAAP8AAAIK' | base64 -d >"$corpus/secp256r1-hybrid"
+
+# One input per symmetric_kdf selector. Leave room for even X-Wing's
+# 32-byte seed, 64 bytes of randomness, edit and key.
+corpus=fuzz/corpus/symmetric_kdf
+mkdir -p "$corpus"
+for selector in {0..12}; do
+    { printf %b "\\x$(printf %02x "$selector")"; head -c 128 /dev/zero; } >"$corpus/$selector-zero"
+done

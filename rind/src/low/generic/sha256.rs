@@ -26,7 +26,7 @@ use super::sha256_k::K;
 
 /// One round on the schedule word `w` and constant `k`: the new `d` and `h`
 /// of the working variables in their current order.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the eight working variables and the round's word and constant, inlined"
 )]

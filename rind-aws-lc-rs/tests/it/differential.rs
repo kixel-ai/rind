@@ -294,14 +294,63 @@ proptest! {
         });
     }
 
+    /// Scattered sealing in and out of place, with no `extra_in`, one byte,
+    /// and several blocks, and outputs of the right length and not. Prefilled
+    /// outputs show what a refused seal leaves in them.
+    #[test]
+    fn aead_scatter(
+        algorithm in 0..4usize,
+        key in vec(any::<u8>(), 32),
+        nonce in any::<[u8; 12]>(),
+        aad in vec(any::<u8>(), 0..50),
+        msg in vec(any::<u8>(), 0..600),
+        extra in prop_oneof![vec(any::<u8>(), 0..2), vec(any::<u8>(), 2..600)],
+        tail_len in prop_oneof![3 => Just(16isize), 1 => -600..40isize],
+        out_len in prop_oneof![3 => Just(0isize), 1 => -2..3isize],
+    ) {
+        same!(|c| {
+            let algorithm = [
+                &c::aead::AES_128_GCM,
+                &c::aead::AES_192_GCM,
+                &c::aead::AES_256_GCM,
+                &c::aead::CHACHA20_POLY1305,
+            ][algorithm];
+            let key = c::aead::LessSafeKey::new(
+                c::aead::UnboundKey::new(algorithm, &key[..algorithm.key_len()]).unwrap(),
+            );
+            let nonce = || c::aead::Nonce::assume_unique_for_key(nonce);
+            let tail = vec![0x55; extra.len().saturating_add_signed(tail_len)];
+
+            let (mut in_out, mut in_place_tail) = (msg.clone(), tail.clone());
+            let in_place = key.seal_in_place_scatter(
+                nonce(),
+                c::aead::Aad::from(&aad),
+                &mut in_out,
+                &extra,
+                &mut in_place_tail,
+            );
+            let mut out = vec![0x55; msg.len().saturating_add_signed(out_len)];
+            let mut out_tail = tail;
+            let out_of_place = key.seal_out_of_place_scatter(
+                nonce(),
+                c::aead::Aad::from(&aad),
+                &msg,
+                &mut out,
+                &extra,
+                &mut out_tail,
+            );
+            (in_place.is_ok(), in_out, in_place_tail, out_of_place.is_ok(), out, out_tail)
+        });
+    }
+
     // TLS 1.3 record keys, whose nonces must rise, and TLS 1.2's, whose
     // explicit part must too. A refused seal leaves its buffer as AWS-LC's does.
     #[test]
     fn tls_record_keys(
         tls13 in any::<bool>(),
         aes256 in any::<bool>(),
-        mode in 0..3u8,
-        extra in vec(any::<u8>(), 1..3),
+        mode in 0..4u8,
+        extra in vec(any::<u8>(), 0..40),
         key in vec(any::<u8>(), 32),
         start in any::<u64>(),
         steps in vec(0..3u64, 1..6),
@@ -331,6 +380,12 @@ proptest! {
                     1 => key
                         .seal_in_place_separate_tag(nonce, c::aead::Aad::empty(), &mut in_out)
                         .map(|tag| in_out.extend_from_slice(tag.as_ref())),
+                    // A refused append leaves what the buffer held.
+                    #[cfg(feature = "alloc")]
+                    2 => {
+                        in_out.fill(0x55);
+                        key.seal_out_of_place_append(nonce, c::aead::Aad::empty(), &msg, &extra, &mut in_out)
+                    }
                     // Prefilled outputs show what a refused seal leaves in them.
                     _ => {
                         let mut tail = vec![0x55; extra.len() + algorithm.tag_len()];

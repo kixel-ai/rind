@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 
 # Usage: admin/ct-sde [filter]
+#        admin/ct-sde build
+#        admin/ct-sde shard NAME
 #
 # The constant-time check for code valgrind cannot run, such as AVX-512 and
 # VAES (see `admin/ctgrind`). Each rind test named `ct_sde...` derives its
@@ -19,8 +21,13 @@
 # stack and heap lie at the same addresses for both seeds, so long as Pin,
 # whose own mappings vary in size from run to run, keeps them out of the
 # program's way.
+#
+# `ctgrind.yml` splits the tests over jobs that share one build: `build` saves
+# the test binary as BINARY, and `shard` runs one of SHARDS from it. Either
+# fails first unless each test in the binary is in exactly one shard, and
+# `admin/check-vg-traces` checks the same of each test in the source.
 
-import collections, itertools, json, os, re, subprocess, sys, tempfile
+import collections, itertools, json, os, re, shutil, subprocess, sys, tempfile
 
 # Their low bits differ, which `ct_sde::extreme` reads to give one run the
 # extreme secrets.
@@ -36,6 +43,36 @@ MODELS = {
     "_avx_ifma": "-arl",  # Arrow Lake: AVX-IFMA without AVX-512.
     "_ifma_": "-icx",  # Ice Lake server: AVX-512 IFMA without AVX512_FP16.
     "_nofp16_": "-icx",  # Ice Lake server, as above, for desktop Zen 5's 512-bit RSA form.
+}
+BINARY = "target/ct-sde-tests"
+# Each `x86_64-sde` row of `ctgrind.yml` and the filters that pick its tests: a
+# test is in a shard if its name contains any of them. RSA's CRT takes about
+# nine tenths of the time. On GitHub's runners, 2026-12-19, SDE took up to 13
+# minutes over the first shard's tests, 16 over the second's, and 4 over the
+# rest.
+SHARDS = {
+    "crt_ifma": ["ct_sde_crt_ifma_"],
+    "crt_ifma512": ["ct_sde_crt_ifma512_"],
+    "rest": [
+        "aes128_gcm",
+        "aes192_gcm",
+        "aes256_gcm",
+        "aes_cbc_vaes_avx2",
+        "aes_ctr_vaes_avx2",
+        "aes_gcm_vaes_avx2",
+        "argon2_avx512",
+        "ct_sde_chacha20",
+        "ct_sde_poly1305",
+        "ed25519",
+        "expand_mask",
+        "ghash",
+        "hmac",
+        "keccak4x_vl",
+        "keccak8x",
+        "public_ifma",
+        "x25519",
+        "_vg",
+    ],
 }
 # Far below where the program maps its thread stacks and heaps.
 PIN_MEMORY = "0x100000000000:0x200000000000"
@@ -101,6 +138,33 @@ def tests(exe, filter):
 
 def is_planted(name):
     return name.split("::")[-1].startswith("ct_sde_planted")
+
+
+def in_shard(name, shard, shards=SHARDS):
+    return any(filter in name for filter in shards[shard])
+
+
+def shard_errors(names, shards=SHARDS):
+    """What keeps each of `names` but the planted, which every shard runs,
+    from running in exactly one of `shards`."""
+    errors = []
+    for name in names:
+        if is_planted(name):
+            continue
+        hits = [shard for shard in shards if in_shard(name, shard, shards)]
+        if not hits:
+            errors.append("no shard runs `{}`".format(name))
+        elif len(hits) > 1:
+            errors.append("shards {} all run `{}`".format(", ".join(hits), name))
+    return errors
+
+
+def check_shards(exe):
+    """The tests in `exe`, which must each be in exactly one shard."""
+    names = tests(exe, "")
+    if errors := shard_errors(names):
+        sys.exit("\n".join("ct-sde: SHARDS: " + e for e in errors))
+    return names
 
 
 def model(name):
@@ -186,9 +250,25 @@ def report(name, diff, lines, counts):
 def main():
     # Each result as it comes, since a run takes about an hour.
     sys.stdout.reconfigure(line_buffering=True)
-    filter = sys.argv[1] if len(sys.argv) > 1 else ""
-    exe = build()
-    names = tests(exe, filter)
+    match sys.argv[1:]:
+        case ["build"]:
+            exe = build()
+            check_shards(exe)
+            os.makedirs(os.path.dirname(BINARY), exist_ok=True)
+            shutil.copy(exe, BINARY)
+            return
+        case ["shard", filter] if filter in SHARDS:
+            # An artifact keeps no file mode.
+            os.chmod(BINARY, 0o755)
+            exe = os.path.abspath(BINARY)
+            names = check_shards(exe)
+            names = [n for n in names if is_planted(n) or in_shard(n, filter)]
+        case ["shard", *_]:
+            sys.exit("usage: admin/ct-sde shard {}".format("|".join(SHARDS)))
+        case args:
+            filter = args[0] if args else ""
+            exe = build()
+            names = tests(exe, filter)
     if all(is_planted(n) for n in names):
         sys.exit("ct-sde: no ct_sde test matches {!r}".format(filter))
 

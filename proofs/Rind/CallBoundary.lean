@@ -22,16 +22,20 @@ namespace rind.abi
 /-- The entry states a run relation describes: every one for an instruction
 model's own execution. A relation read through another machine holds of anything
 at a state no such machine represents, so a rule over it would transfer anything
-from there. Each `AssemblyBoundary` lists its target's relations. -/
-class Represents (isa : VG.ISA) {Code : Type}
-    (run : Code → isa.State → List VG.Leak → isa.State → Prop) where
-  state : Code → isa.State → Prop
+from there. `Rind.<target>.Boundary` lists its target's relations. -/
+class Represents {σ ω Code : Type} (run : Code → σ → ω → σ → Prop) where
+  state : Code → σ → Prop
 
 /-- The call has an entry state its run describes, and every exit within its
 frame reads back as some Rust result. -/
-def Possible {isa : VG.ISA} {α Code : Type} {run} [Represents isa run] (c : Invocation isa α Code run) : Prop :=
+def Possible {σ ω α Code : Type} {run} [Represents run] (c : Invocation σ ω α Code run) : Prop :=
   (∃ s, c.entry s ∧ Represents.state run c.code s) ∧
     ∀ s u, c.entry s → c.frame s u → ∃ r, c.output s u r
+
+/-- `build` makes a target's calls from a `CallDesc`, and `claim` says that one
+is constant time, its argument `program` being the call's program.
+`Rind.<target>.Boundary` lists its target's. -/
+class CallModel {α : Sort u} (build : α) {β : outParam (Sort v)} (claim : outParam β) (program : outParam Nat) : Prop
 
 end rind.abi
 
@@ -58,11 +62,10 @@ after `using` in the rule's pin and delete its line here. `admin/lean-modules
 --changed` refuses a line or a call the base does not have. -/
 def exemptions : List Exemption := [
   ⟨`rind.x86_64.sysv_x86_64_call.affine, 2, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.argon2, 3, descriptor⟩,
+  ⟨`rind.x86_64.sysv_x86_64_call.argon2, 2, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.chacha20, 1, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.chacha20poly1305, 4, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.ghash, 1, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.rsamont, 13, descriptor⟩,
+  ⟨`rind.x86_64.sysv_x86_64_call.rsamont, 6, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vaescbc, 1, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vpaes, 6, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vgchacha20, 3, generated⟩,
@@ -70,20 +73,62 @@ def exemptions : List Exemption := [
   ⟨`rind.x86_64.sysv_x86_64_call.vghmac, 2, generated⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vgpoly1305, 2, generated⟩,
   ⟨`rind.aarch64.aapcs64_call.aesgcmshort, 1, descriptor⟩,
-  ⟨`rind.aarch64.aapcs64_call.chacha20poly1305, 2, descriptor⟩,
-  ⟨`rind.aarch64.aapcs64_call.ghashneon, 2, descriptor⟩,
-  ⟨`rind.aarch64.aapcs64_call.ghashpmull, 2, descriptor⟩]
+  ⟨`rind.aarch64.aapcs64_call.chacha20poly1305, 2, descriptor⟩]
+
+/-- `#assembly_axiom` refuses a call without a constant-time theorem. Hold the
+calls of the closed relation `family` that a `CallModel` builds to that too.
+One of `theorems` must make the model's claim about the call's own program, as
+the registry writes it: unfolding two programs to compare them takes seconds. -/
+def checkTimed (family : InductiveVal) (theorems : List Name) : MetaM Unit := withoutExporting do
+  let claims ← theorems.mapM fun thm => return (thm, (← getConstInfo thm).type)
+  let mut used : List Name := []
+  for ctor in family.ctors do
+    used := used ++ (← forallTelescope (← getConstInfo ctor).type fun _ linked => do
+      let some call := linked.getAppArgs.back? | throwError "{ctor} names no call"
+      let mut body := call
+      repeat
+        let build := body.getAppFn
+        if build.constName?.any (·.getPrefix.componentsRev.head? == some `CallDesc) then
+          let type ← inferType build
+          let level ← mkFreshLevelMVar
+          let claimType ← mkFreshExprMVar (mkSort level)
+          let claim ← mkFreshExprMVar claimType
+          let program ← mkFreshExprMVar (mkConst ``Nat)
+          let model := mkAppN (mkConst ``rind.abi.CallModel [← getLevel type, level])
+            #[type, build, claimType, claim, program]
+          unless (← synthInstance? model).isSome do
+            throwError "no `rind.abi.CallModel` for {build}: import its target's `Boundary`"
+          let some claim := (← instantiateMVars claim).getAppFn.constName? | throwError "{build} has no claim"
+          let some program ← getNatValue? (← instantiateMVars program) | throwError "{build} has no program"
+          let timed ← claims.filterM fun (_, type) => do
+            unless type.isAppOf claim do return false
+            body.getAppArgs.anyM fun arg => withReducible <| isDefEq type.getAppArgs[program]! arg
+          if timed.isEmpty then throwError "{call.getAppFn} has no constant-time theorem"
+          return timed.map (·.1)
+        let some next ← delta? body | break
+        body := next.headBeta
+      return [])
+  for thm in theorems do
+    unless used.contains thm do throwError "{.ofConstName thm} times no call of {.ofConstName family.name}"
+
+/-- Run once in each architecture's axiom audit, where all its rules are visible.
+A single family's boundary imports only the rules it checks. -/
+def checkExemptions (exempt : List Exemption) (rulePrefix : Name) : MetaM Unit := do
+  for e in exempt do
+    if e.rule.getPrefix == rulePrefix && !(← getEnv).contains e.rule then
+      throwError "{e.rule} is gone, so remove its exemption"
 
 /-- Refuse a calling rule unless `witness` shows every call it covers possible,
 or `exempt` lists it. What the witness must prove is the rule itself with
 `Possible` in place of `Sound`. -/
-def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Name) : MetaM Unit := do
+def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Name)
+    (timed : List Name := []) : MetaM Unit := do
   let seen ← checkSpecBoundary root {}
   let info ← getConstInfo root
   let rule := statement info
   forallTelescope rule fun args result => do
-    let_expr rind.abi.Sound isa α code run call := result
-      | if witness.isSome then throwError "{root} is not a calling rule, so it takes no witness"
+    let_expr rind.abi.Sound σ ω α code run call := result
+      | if witness.isSome || !timed.isEmpty then throwError "{root} is not a calling rule, so it takes no witness"
         -- An axiom about a call in another shape would escape this check.
         if seen.contains ``rind.abi.Invocation && (info.type.isProp || (← rind.witness.isAxiom root)) then
           throwError "{root} assumes something of a call other than `Linked c → Sound c`"
@@ -94,9 +139,7 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
       | throwError "{root} takes {linked}, which is not a closed relation"
     unless call.isFVar && linked.getAppArgs.back? == some call do
       throwError "{root} takes {linked}, which does not bind the call {call}"
-    for e in exempt do
-      if e.rule.getPrefix == root.getPrefix && !(← getEnv).contains e.rule then
-        throwError "{e.rule} is gone, so remove its exemption"
+    checkTimed family timed
     let exemption := exempt.find? (·.rule == root)
     let some witness := witness
       | let some e := exemption
@@ -104,10 +147,10 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
         if e.calls < family.ctors.length then
           throwError "{root} covers {family.ctors.length} calls and is exempt for {e.calls}: prove the new ones possible"
     if exemption.isSome then throwError "{root} has a witness, so remove its exemption"
-    let some states ← synthInstance? (← mkAppM ``rind.abi.Represents #[isa, run])
+    let some states ← synthInstance? (← mkAppM ``rind.abi.Represents #[run])
       | throwError "no `rind.abi.Represents` instance for {run}: fix {root} to one run relation \
           and say which entry states it describes"
-    let goal ← mkForallFVars args (mkAppN (mkConst ``rind.abi.Possible) #[isa, α, code, run, states, call])
+    let goal ← mkForallFVars args (mkAppN (mkConst ``rind.abi.Possible) #[σ, ω, α, code, run, states, call])
     unless ← rind.witness.isTheorem witness do throwError "{witness} is not a theorem"
     let shown := (← getConstInfo witness).type
     unless ← isDefEq shown goal do
@@ -118,11 +161,13 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
         throwError "{witness} rests on the axiom {ax}"
 
 /-- Check a standalone routine pinned outside a witness inventory. A calling
-rule also names the theorem that its calls are possible. -/
-syntax "#check_spec_boundary " ident (" using " ident)? : command
-elab_rules : command | `(#check_spec_boundary $id $[using $witness]?) => Command.liftTermElabM do
+rule also names the theorem that its calls are possible, and a constant-time
+theorem for every call built from a `CallDesc`. -/
+syntax "#check_spec_boundary " ident (" using " ident)? (&" timed" " [" ident,+ "]")? : command
+elab_rules : command | `(#check_spec_boundary $id $[using $witness]? $[timed [$timings,*]]?) => Command.liftTermElabM do
   let root ← realizeGlobalConstNoOverloadWithInfo id
   let witness ← witness.mapM fun stx => realizeGlobalConstNoOverloadWithInfo stx
-  requirePossible exemptions root witness
+  let timed ← ((timings.map (·.getElems)).getD #[]).mapM fun stx => realizeGlobalConstNoOverloadWithInfo stx
+  requirePossible exemptions root witness timed.toList
 
 end rind.boundary

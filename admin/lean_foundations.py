@@ -47,17 +47,82 @@ from lean_axioms import load_allowed
 
 ROOT = Path(__file__).resolve().parents[1]
 
+SHA = r"([0-9a-f]{40})"
+
+
+class Foundation(NamedTuple):
+    """An external project a ✓ may rest on, publicly maintained with named human reviewers."""
+
+    name: str
+    owner: str
+    repo: str
+    # The file rind pins it in, or a glob of files that must all name one revision.
+    pin: str
+    # Matches the revision there. None takes admin/audit's pattern for that file.
+    pattern: str | None = None
+    # What of it counts, or how the pin is held, as Markdown.
+    note: str = ""
+    # The path below its repository to link at the revision, for one accepted in part.
+    path: str = ""
+    # Another file and pattern whose match must be a prefix of the revision.
+    agrees: tuple[str, str] | None = None
+    # The only revision the maintainer accepted, where a bump needs a new decision.
+    only: str | None = None
+    # For a bundled tool, the release's source commit and the tool commit it pins.
+    bundled: tuple[str, str] | None = None
+
+
+# The external foundations a ✓ may rest on (maintainer, 2026-12-16, 2026-12-22 and
+# 2026-12-24). `admin/ledger fix` renders them, at the revisions their pin files
+# hold, as the table in proofs/docs/trust-base.md. An entry here says who audits
+# the project, not that rind's use of it is right: the lists below hold rind's own.
+AUDITED_FOUNDATIONS = (
+    Foundation("Lean", "Lean FRO", "https://github.com/leanprover/lean4",
+               "proofs/lean-toolchain", r"^leanprover/lean4:(v\S+)$"),
+    Foundation("Mathlib", "Lean community", "https://github.com/leanprover-community/mathlib4",
+               "proofs/lake-manifest.json", rf'/mathlib4\.git",[^}}]*?"rev": "{SHA}"',
+               "The revision Aeneas requires"),
+    Foundation("Aeneas", "AeneasVerif", "https://github.com/AeneasVerif/aeneas",
+               "proofs/lakefile.toml", rf'^git = "https://github\.com/AeneasVerif/aeneas"\n(?:#.*\n)*rev = "{SHA}"$',
+               "`flake.nix` takes the same revision's release",
+               agrees=("flake.nix", r'aeneas-release = "nightly-[0-9.]+-([0-9a-f]{7,})";')),
+    # The release ships both. Keep Charon's pin beside the Aeneas release pin so
+    # ledger checks remain offline and still render Charon's own revision.
+    Foundation("Charon", "AeneasVerif", "https://github.com/AeneasVerif/charon",
+               "proofs/lakefile.toml", rf'^git = "https://github\.com/AeneasVerif/aeneas"\n(?:#.*\n)*rev = "{SHA}"$',
+               "The release bundles Charon at the revision in Aeneas's `charon-pin`",
+               bundled=("b434e6e83413c88a359dd15a2068885ccc4744c2", "d8d7ce8db0d39b017f79d139ecf838134e22c14e")),
+    Foundation("Kraken", "AeneasVerif", "https://github.com/AeneasVerif/kraken",
+               "proofs/lakefile.toml", rf'^git = "https://github\.com/AeneasVerif/kraken"\nrev = "{SHA}"$',
+               agrees=("proofs/lake-manifest.json", rf'"rev": "{SHA}"(?=[^{{}}]*"name": "Kraken")')),
+    Foundation("Arm ASL via Sail", "REMS, from Arm's published ASL", "https://github.com/rems-project/sail-arm",
+               "admin/import-sail"),
+    Foundation("HOL Light", "John Harrison", "https://github.com/jrh13/hol-light",
+               "flake.nix", rf'rev = "{SHA}";\s*in\s*pkgs\.fetchFromGitHub \{{\s*owner = "jrh13";\s*repo = "hol-light";',
+               note="Over unmodified upstream audited models, such as s2n-bignum's and mlkem-native's"),
+    Foundation("s2n-bignum", "AWS", "https://github.com/awslabs/s2n-bignum",
+               "thirdparty/s2n-bignum/RIND.md",
+               note="Not a theorem whose proof or routine rind's fork changes, which the pin's file lists"),
+    Foundation("mlkem-native", "Post-Quantum Cryptography Alliance", "https://github.com/pq-code-package/mlkem-native",
+               "admin/import-mlkem-native"),
+    Foundation("HACL* and Vale", "Project Everest", "https://github.com/hacl-star/hacl-star", "admin/import-hacl"),
+    Foundation("fiat-crypto", "MIT", "https://github.com/mit-plv/fiat-crypto", "admin/import-fiat"),
+    Foundation("aws-lc-verification", "AWS", "https://github.com/awslabs/aws-lc-verification", "admin/import-proof-quotes"),
+    Foundation("SymCrypt", "Microsoft", "https://github.com/microsoft/SymCrypt",
+               "proofs/Rind/SymCrypt/*.lean", rf"microsoft/SymCrypt\), `[^`]+` at\n-- {SHA}\.",
+               "Its Lean specs, each file held to its digest in `admin/lean_foundations.py`"),
+    Foundation("Archive of Formal Proofs", "Its editors", "https://github.com/isabelle-prover/mirror-afp-devel",
+               "proofs/Rind/AfpSec1.lean", rf"isabelle-prover/mirror-afp-devel/blob/{SHA}/",
+               "Only `Crypto_Standards` and `Elliptic_Curves_Group_Law`, and only at this commit", "thys",
+               only="0e7ecfb4006aeae4b694816c1d291a710c4367ab"),
+)
+
 # Proof trees that do not count as audited foundations on their own:
 # - verified-garbage: LLM-generated ISA models, specs, and proofs; only rests on
 #   foundations once refined against an audited ISA (such as Arm ASL via Sail or
 #   s2n-bignum's x86.ml) and proven equivalent to Rind/audited specs.
-# - curve25519-dalek: Beneficial AI Foundation's Lean proofs, held at ? until
-#   externally audited.
-# - elliptic-curve: the curve definitions those proofs' statements name.
 UNAUDITED_TREES = (
     ("proofs/verified-garbage/", "vendored verified-garbage code"),
-    ("proofs/curve25519-dalek/", "Beneficial AI Foundation's unaudited curve25519-dalek proofs"),
-    ("proofs/elliptic-curve/", "the elliptic curves Beneficial AI Foundation's specs are stated over, unaudited"),
 )
 
 # The leakage policy needs its own audit even when Kraken proves the step.
@@ -76,11 +141,9 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
     {
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/GhashModel.lean",
-        "proofs/Rind/X86_64/KemModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/VaesInitBinding.lean",
         "proofs/Rind/X86_64/VgAesGcmModel.lean",
-        "proofs/Rind/X86_64/XWingModel.lean",
     }
 )
 
@@ -118,16 +181,17 @@ SPECS_AWAITING_GROUNDING = {
     # awaits nothing. The definitions below take any identifier, so also P-384's,
     # P-521's and draft-ietf-hpke-pq's, which HACL* does not specify.
     "Rind.Exec.HpkeSpec": (
-        "RFC 9180's HPKE suite-ID encodings and ExtractAndExpand, its DHKEM scalar derivation, "
+        "RFC 9180's HPKE suite-ID encodings, ExtractAndExpand and export-only key schedule, its DHKEM scalar derivation, "
         "and draft-ietf-hpke-pq's labeled SHAKE256 seed derivation",
         (
             "rind.spec.hpke.deriveSeedInput",
             "rind.spec.hpke.extractAndExpand",
-            "rind.spec.hpke.deriveX25519",
             "rind.spec.hpke.candidate",
             "rind.spec.hpke.deriveNist",
             "rind.spec.hpke.kemSuiteId",
             "rind.spec.hpke.hpkeSuiteId",
+            "rind.spec.hpke.exportOnlySuiteId",
+            "rind.spec.hpke.exportOnlySecret",
         ),
     ),
     # Rind.RsaPssHacl proves RSASSA-PSS, with EMSA-PSS, MGF1, OS2IP, I2OSP and
@@ -210,12 +274,8 @@ SPECS_AWAITING_GROUNDING = {
     # Rind.X86_64.HpkeHacl proves DHKEM on P-256 and X25519, and export-only setup
     # under those KEMs, equal to HACL*'s. These two take every KEM.
     "Rind.X86_64.HpkeConstructors": (
-        "RFC 9180 section 4.1's DHKEM shared secret over its KEM context, and draft-ietf-hpke-pq's seed derivation",
-        ("rind.x86_64.constructors.transcript", "rind.x86_64.constructors.seedBytes"),
-    ),
-    "Rind.X86_64.HpkeSetup": (
-        "RFC 9180's key schedule with the export-only AEAD identifier",
-        ("rind.x86_64.setup.ExportOnly",),
+        "RFC 9180 section 4.1's DHKEM shared secret over its KEM context",
+        ("rind.x86_64.constructors.transcript",),
     ),
 }
 
@@ -360,7 +420,6 @@ COMPUTING_HAND_MODELS = {
     },
     "Rind.Argon2.Wipe:rind.argon2.wipe": "the assembly's wipe loop",
     "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make": "a GCM key's round keys and hash key, laid out for the routine",
-    "Rind.X86_64.Rsa.AssemblyExternal:rind.x86_64.low.posint.PosInt.mod_inverse": "an inverse, zero past its own words",
 }
 
 
@@ -455,17 +514,34 @@ def quoted_axioms() -> dict[tuple[tuple, tuple], str]:
     """The Rust file each axiom, as its (module, name), speaks for where it
     restates a theorem of fiat-crypto, Vale, SAW or NSym: `admin/proof-quotes`
     lists it and checks its quote of the upstream text, and
-    proofs/allowed-axioms.jsonl pins its name."""
+    proofs/allowed-axioms.jsonl pins its name. A copy that admin/lean-copies
+    maps is the same quote of the same Rust, by its own target's name. Each
+    still needs its own signature."""
     allowed = load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
-    axioms = {}
+    quotes = {}
     for line in subprocess.check_output([sys.executable, ROOT / "admin/proof-quotes", "list"], text=True).splitlines():
         source, file, leaf, rust = line.split()
         if source not in {"fiat-crypto", "vale", "saw", "nsym"}:
             raise ValueError(f"unknown quote source {source}")
-        module = ("Rind", *file.removesuffix(".lean").split("/"))
+        quotes[(("Rind", *file.removesuffix(".lean").split("/")), leaf)] = rust
+    declared = {}
+    for name in allowed:
+        declared.setdefault((name[:2], name[-1]), set()).add(name)
+    made = {}
+    for source, copy in copies():
+        module = tuple(source.split("."))
+        for leaf in (leaf for quoted, leaf in quotes if quoted == module):
+            for name in declared[("rind", module[1].lower()), leaf]:
+                target = tuple(copied(".".join(name), (source, copy)).split("."))
+                if target not in allowed:
+                    raise ValueError(f"proofs/allowed-axioms.jsonl does not list {'.'.join(target)}, which {copy} copies from {source}")
+                made[tuple(copy.split(".")), target] = quotes[module, leaf]
+    axioms = dict(made)
+    for (module, leaf), rust in quotes.items():
         # The ledger requires a unique declaration in that file. Refuse
-        # ambiguous short names even across files in the same translation.
-        name, = (n for n in allowed if n[:2] == ("rind", module[1].lower()) and n[-1] == leaf)
+        # ambiguous short names even across files in the same translation,
+        # other than the copies made there.
+        name, = declared[("rind", module[1].lower()), leaf] - {name for _, name in made}
         axioms[module, name] = rust
     return axioms
 
@@ -486,7 +562,7 @@ CATEGORIES = {
         True, 250, True, lambda key: tuple(tuple(part.split(".")) for part in key.split(":")) in quoted_axioms(),
         "a fiat-crypto, Vale, SAW or NSym theorem rind restates beside a quote admin/proof-quotes checks"),
     "minimal-abi-axiom": Category(
-        True, 150, False, re.compile(r"Rind\.(X86_64|Aarch64)\.Abi:rind\.(x86_64\.sysv_x86_64_call|aarch64\.aapcs64_call)\.\w+").fullmatch,
+        True, 150, False, re.compile(r"Rind\.(X86_64|Aarch64)\.Abi\.\w+:rind\.(x86_64\.sysv_x86_64_call|aarch64\.aapcs64_call)\.\w+").fullmatch,
         "one family of Rust calls into proven assembly"),
     "transliterated-spec": Category(False, 250, True, None, "an upstream spec rewritten in Lean"),
     "tiny-spec": Category(False, 100, True, None, "a standard's short definition, read against its text"),
@@ -596,10 +672,6 @@ UNSIGNABLE = (
     ("Cosim", "vendored LLM-generated code"),
     ("VerifiedGarbage", "vendored LLM-generated code"),
     ("VgOwned", "vendored LLM-generated code"),
-    ("Curve25519Dalek", "externally unaudited proofs"),
-    ("ForHumans", "externally unaudited proofs"),
-    ("Proofs", "externally unaudited proofs"),
-    ("EllipticCurve", "externally unaudited specs"),
 )
 
 
@@ -821,13 +893,19 @@ def lineages(module: str, tracked) -> list[tuple[str, ...]]:
 COPY_RENAMES = (
     # The portable backend's Rust keeps its own path in every target.
     (r"Rind\.(Armv7|Mcu)\..+", r"\.low\.(armv7|mcu)\.", ".low.portable."),
-    (r"Rind\.(Portable|Mcu)\.(AesGcm|AesModesApi|GhashNohw)", r"^(rind\.\w+)\.", r"\1.aes."),
+    (r"Rind\.(Portable|Mcu)\.(AesCipher|AesGcm|AesKw|AesModesApi|GhashNohw)", r"^(rind\.\w+)\.", r"\1.aes."),
     (r"Rind\.(Portable|Mcu)\.GhashFold", r"\.integer\.", ".aes."),
     (r"Rind\.Armv7\.GhashFold", r"\.integer\.", "."),
     (r"Rind\.Armv7\.Nist\.P384\..+", r"^rind\.armv7\.nist\.", "rind.armv7.nist.P384."),
     (r"Rind\.Armv7\.Nist\.P521\..+", r"^rind\.armv7\.nist\.", "rind.armv7.nist.P521."),
     (r"Rind\.Armv7\.(Nist\.P384\..+|P384Scalar)", "256", "384"),
     (r"Rind\.Armv7\.P521Scalar", "256", "521"),
+    # Curve25519's copies live in the namespace of the translation they are over.
+    (r"Rind\.(Portable|Mcu)\.Edwards\..+", r"^rind\.(portable|mcu)\.(?!edwards\.)(?:(?:curve25519|rsa)\.)?", r"rind.\1.edwards."),
+    (r"Rind\.Portable\.Edwards32\..+", r"^rind\.portable\.(?:(?:edwards|curve25519|rsa)\.)?", "rind.portable.edwards32."),
+    (r"Rind\.Armv7\.Curve25519\..+", r"^rind\.armv7\.(?!curve25519\.)(?:rsa\.)?", "rind.armv7.curve25519."),
+    # ChaCha20's APIs over the translation that leaves AES opaque.
+    (r"Rind\.(X86_64|Aarch64)\.ChaChaApi\..+", r"^rind\.(\w+)\.(?:symmetric\.)?(?!chachaapi\.)", r"rind.\1.chachaapi."),
 )
 
 # The listed definitions a copy leaves out with the section that holds them, by
@@ -978,3 +1056,74 @@ def unaudited_reason(relpath: str) -> str | None:
     if not NON_TRIVIAL_HAND_MODELS.isdisjoint(alike | {norm}):
         return f"non-trivial LLM-written Rust or SIMD hand-model ({norm})"
     return None
+
+
+class SecondSource(NamedTuple):
+    """A second source Rind's models are matched against, and its matches."""
+
+    name: str
+    url: str
+    rev: str
+    importer: str
+    imported: str
+    limits: str
+    # (theorem, instruction forms of the x86_64 inventory, "copied" or "adapted")
+    matches: tuple
+
+
+# Matches between Rind's models and a second source. A match is evidence for
+# the ledger, not a badge: `?²` needs what CONTRIBUTING.md's "`?²`: a second
+# source" lists, and no row has it. `admin/ledger check` refuses a match whose
+# theorem is gone or whose forms the x86_64 inventory lacks.
+SECOND_SOURCES = (
+    SecondSource(
+        name="Rattle",
+        url="https://github.com/anthropics/rattle",
+        rev="3237c1496bb7566637d2bacf51c67d8c984d4e56",
+        importer="admin/import-proof-quotes rattle",
+        imported="proofs/Rind/X86_64/Rattle.lean",
+        limits=(
+            "Rattle's two instruction arms sit in its machine monad, so the module restates "
+            "the function each applies per lane: Rind's adaptation, which `admin/proof-quotes` "
+            "checks applies the exact function Rattle's quoted arms do. Left out are masking "
+            "and broadcast, the legacy SSE `aesenc` and `aesenclast`, how memory is read, the "
+            "cleared bits above the operand, encoding, faults and timing."
+        ),
+        matches=(
+            ("rind.x86_64.rattle.vpmadd52_xmm", (), "adapted"),
+            (
+                "rind.x86_64.rattle.vpmadd52_ymm",
+                (
+                    "vg vop.vpmadd52luq.l256",
+                    "vg vop.vpmadd52huq.l256",
+                    "vg vop.vpmadd52luq.l256.vex",
+                    "vg vop.vpmadd52huq.l256.vex",
+                ),
+                "adapted",
+            ),
+            (
+                "rind.x86_64.rattle.vpmadd52_ymm_load",
+                ("vg vpmadd52Load.luq", "vg vpmadd52Load.huq"),
+                "adapted",
+            ),
+            ("rind.x86_64.rattle.vpmadd52_vy", ("vg eop.vpmadd52luq", "vg eop.vpmadd52huq"), "adapted"),
+            ("rind.x86_64.rattle.vpmadd52_vy_load", ("vg evMadd52Load.luq", "vg evMadd52Load.huq"), "adapted"),
+            ("rind.x86_64.rattle.vpmadd52_zmm", ("vg zop.vpmadd52luq", "vg zop.vpmadd52huq"), "adapted"),
+            ("rind.x86_64.rattle.vpmadd52_vz", ("vg e5op.vpmadd52luq", "vg e5op.vpmadd52huq"), "adapted"),
+            ("rind.x86_64.rattle.vaes_xmm", (), "adapted"),
+            ("rind.x86_64.rattle.vaes_xmm_load", (), "adapted"),
+            (
+                "rind.x86_64.rattle.vaes_ymm",
+                ("vg vop.vaesenc.l256", "vg vop.vaesenclast.l256"),
+                "adapted",
+            ),
+            ("rind.x86_64.rattle.vaes_ymm_load", (), "adapted"),
+            ("rind.x86_64.rattle.vaes_zmm", ("vg zop.vaesenc", "vg zop.vaesenclast"), "adapted"),
+            (
+                "rind.x86_64.rattle.vaes_zmm_high_key",
+                ("vg zop.vaesencH", "vg zop.vaesenclastH"),
+                "adapted",
+            ),
+        ),
+    ),
+)

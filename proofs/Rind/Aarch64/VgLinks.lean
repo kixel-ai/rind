@@ -1,5 +1,11 @@
 module
-public import Rind.Aarch64.Generated.VgLinked
+public import Rind.Aarch64.Generated.VgChaCha20Linked
+public import Rind.Aarch64.Generated.VgChaCha20Poly1305Linked
+public import Rind.Aarch64.Generated.VgP256Linked
+public import Rind.Aarch64.Generated.VgP384Linked
+public import Rind.Aarch64.Generated.VgPbkdf2Linked
+public import Rind.Aarch64.Generated.VgRsaLinked
+public import Rind.Aarch64.Generated.VgSha512Linked
 public import Rind.Aarch64.VgCallWitness
 import VerifiedGarbage.Proof.Framework.KernelRfl
 -- The kernel evaluates these definitions, whose bodies are private.
@@ -15,8 +21,6 @@ open ArmPilot.Routine
 namespace rind.aarch64
 
 theorem sha512_links : vgLinks sha512_compress_code [] ∧ OneBody sha512_compress_code :=
-  ⟨by decide +kernel, by unfold OneBody; kernel_rfl⟩
-theorem rsa_links : vgLinks rsaPrecomputeCode [] ∧ OneBody rsaPrecomputeCode :=
   ⟨by decide +kernel, by unfold OneBody; kernel_rfl⟩
 theorem vg_p384_public_key_links : vgLinks vg_p384_public_key_code vg_p384_public_key_consts ∧
     OneBody vg_p384_public_key_code :=

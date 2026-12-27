@@ -3,7 +3,7 @@ public import Rind.X86_64.Funs
 public import Rind.Slice
 import Rind.Ed25519
 import Rind.CallDescProof
-import Rind.X86_64.Abi
+import Rind.X86_64.Abi.Compare
 import Rind.X86_64.CompareAsm
 @[expose] public section
 open Aeneas Aeneas.Std rind.spec
@@ -17,7 +17,8 @@ namespace rind.x86_64
 @[step]
 theorem ct_compare_16_spec (a b : Std.Array U8 16#usize) :
     low.x86_64.cpu.ct_compare_16 a b ⦃ r => (r.val = 0 ↔ a.val = b.val) ⦄ := by
-  refine sysv_x86_64_call.compare (.compare16 a b) _ fun s ⟨⟨regs, _, _⟩, _, _, _⟩ => ?_
+  refine sysv_x86_64_call.compare (.compare16 a b) _ fun s e => ?_
+  obtain ⟨⟨regs, -, -⟩, -⟩ := e
   simp only [List.forall_mem_cons, abi.Arg.At] at regs
   obtain ⟨a₀, a₁, b₀, b₁, -⟩ := regs
   obtain ⟨t, u, run, p⟩ := compare.ct_compare_16_correct.1 s ⟨⟩

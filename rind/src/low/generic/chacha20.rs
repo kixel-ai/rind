@@ -323,4 +323,15 @@ mod tests {
             ]
         );
     }
+
+    // Which few targets ship, but every one's tests build.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_hchacha20_rolled() {
+        use crate::low::ct_qemu;
+
+        let key = ct_qemu::bytes();
+        ct_qemu::traced(|| hchacha20_rolled(&key, &[2; 16]));
+    }
 }

@@ -2,9 +2,8 @@
 
 //! X25519: the shared secret on BoringSSL's `x25519-asm-arm` NEON ladder
 //! where the CPU has NEON, and everything else on the portable backend's
-//! curve25519-dalek, whose precomputed Edwards table beats the NEON ladder
-//! for the public key. Both clamp the scalar and mask the point's top bit as
-//! RFC7748 requires.
+//! fiat-crypto implementation. Both clamp the scalar and mask the point's
+//! top bit as RFC7748 requires.
 //!
 //! The assembly is BoringSSL's, imported by `admin/import-boringssl`, which
 //! took it from SUPERCOP's `neon2`. `proofs/hol-light/armv7/x25519_neon.ml`
@@ -15,15 +14,6 @@
 
 use super::cpu::HaveNeon;
 use crate::low::portable::curve25519::{self as portable, from_bytes, to_bytes};
-
-// curve25519-dalek chooses its backend from cfgs that a build's RUSTFLAGS set
-// for every crate, rind included, so refuse those that would replace the
-// serial 32-bit backend it picks for this target.
-#[cfg(any(curve25519_dalek_bits = "64", curve25519_dalek_backend = "fiat"))]
-compile_error!(
-    "rind runs curve25519-dalek's serial 32-bit backend on 32-bit ARM: \
-     remove the curve25519_dalek_bits and curve25519_dalek_backend cfgs"
-);
 
 unsafe extern "C" {
     #[link_name = aws_lc_symbol!("x25519_NEON")]
@@ -60,17 +50,15 @@ fn ladder_neon(_: HaveNeon, scalar: &[u8; 32], point: &[u8; 32]) -> [u8; 32] {
 
 #[cfg(test)]
 mod tests {
-    use curve25519_dalek::montgomery::MontgomeryPoint;
-
     use super::*;
     use crate::low;
 
     // Every other test sees only the path the CPU picks, so the NEON ladder is
-    // checked against dalek's here, with the scalar marked secret so ctgrind
-    // checks both: unclamped scalars, and points at and beyond the field's
+    // checked against the portable one here, with the scalar marked secret so
+    // ctgrind checks both: unclamped scalars, and points at and beyond the field's
     // edges, including a set top bit, which both must ignore.
     #[test]
-    fn neon_matches_dalek() {
+    fn neon_matches_portable() {
         let Some(neon) = HaveNeon::check() else {
             return;
         };
@@ -96,7 +84,9 @@ mod tests {
         for (i, point) in points.iter().enumerate() {
             let scalar: [u8; 32] = core::array::from_fn(|j| (i * 37 + j * 101) as u8 ^ 0xa5);
             let scalar = low::ct::into_secret(scalar);
-            let want = low::ct::into_public(MontgomeryPoint(*point).mul_clamped(scalar).0);
+            let mut want = [0; 4];
+            portable::curve25519_x25519(&mut want, &from_bytes(&scalar), &from_bytes(point));
+            let want = low::ct::into_public(to_bytes(&want));
             let got = low::ct::into_public(ladder_neon(neon, &scalar, point));
             assert_eq!(got, want, "point {i}");
         }

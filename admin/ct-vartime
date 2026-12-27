@@ -435,10 +435,11 @@ PANICS = re.compile(r".*(panic|_fail(ed)?$|handle_alloc_error|capacity_overflow|
 # The functions whose conditional branches `check_kernels` reads on `thumbv6m`,
 # by what their names begin with, less NOT_KERNELS': rind's arithmetic,
 # ciphers, and table selects, ML-KEM's re-encryption, comparison, and implicit
-# rejection, AES's key expansion and key wrap's rounds, and the crate behind
-# Ed25519 and X25519.
+# rejection, AES's key expansion and key wrap's rounds. Require a Curve25519
+# kernel even though its functions also fall under rind::low::.
 KERNELS = (
-    "rind::low::", "curve25519_dalek::", "rind::mid::mlkem::Coeffs<", "rind::mid::mlkem::DecapKey<",
+    "rind::low::portable::curve25519::", "rind::low::",
+    "rind::mid::mlkem::Coeffs<", "rind::mid::mlkem::DecapKey<",
     "rind::mid::mlkem::Decoded<", "rind::mid::aes_kw::unwrap_blocks", "rind::mid::aes_kw::wrap_blocks",
     "rind::mid::aes::expand_",
 )

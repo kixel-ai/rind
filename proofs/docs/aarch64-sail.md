@@ -1,7 +1,20 @@
 ### The AArch64 Sail pilot
 
-[ArmPilot](../verified-garbage/ArmPilot/) checks single instructions in the
-EL0 projection of the pinned Arm model. The [scope](../verified-garbage/ArmPilot/Scope.lean)
+[ArmPilot](../verified-garbage/ArmPilot/) is Rind's own unaudited AArch64 model.
+`admin/import-sail` edits the pinned Sail translation of Arm's specification
+before Sail runs and rewrites the Lean output afterwards. A theorem that relies
+on `ArmPilot` earns at most a ? until
+[the maintainer's three conditions](https://github.com/kixel-ai/rind/issues/2689#issuecomment-8044268934) hold.
+
+1. The maintainer signs Rind's own runtime library for Sail's Lean output.
+   Rind must never use lean-sail.
+2. Rind proves that `ArmPilot` is equivalent to Sail's output on that library for
+   every instruction form in the inventory.
+3. Rind accounts for the edits to Sail's inputs before generating that output.
+
+In the execution proofs below, “Sail” refers to `ArmPilot`. It checks single
+instructions in the EL0 projection of the model.
+The [scope](../verified-garbage/ArmPilot/Scope.lean)
 defines the same forms and operand restrictions the inventory checks.
 For each ordinary legal instance, the encoder emits a natural number equal to the
 unsigned value of one 32-bit word. Given related states and a successful
@@ -13,52 +26,19 @@ states for every legal instance of `pilot`, `rindPilot` and `framePilot`.
 For the separate two-word `adrOffset` theorem, `adrOffsetSucceeds` places
 ADRP on the target page to satisfy the signed displacement bound.
 
-- `pilot` covers VG and its RindIsa embedding. It includes both scalar
-  widths of register and immediate ADD/SUB, flag-setting register forms,
-  ADC/SBC with and without flags, ADD from SP, conditional selects
-  and negation, CCMP, register logic and rotates, TST, EXTR, MOVK, MOVZ, MOVN,
-  REV, LSL, LSR, MUL, MADD, UMULL and UMULH. Memory forms include unsigned scaled
-  LDR/STR, SP-relative LDR/STR, bytes, Q registers, 64-bit LDP/STP
-  and STP Q with offsets from 0 to 1008 in steps of 16. Both store sources
-  may name the same register.
-  AdvSIMD includes MOVI, DUP, INS, bitwise logic and selects, ADD/SUB,
-  comparisons, UMIN, ADDV, UADDLV, shifts and shift inserts, REV, ZIP,
-  UZP, TRN, TBL/TBX, EXT and UMOV. It covers 16- and 32-bit lane
-  MUL/MLA/MLS and SQDMULH, 16-bit SQRDMULH, 32-bit UMULL, 16- and 32-bit UMLAL, indexed
-  halfword products, both halves of byte and 64-bit polynomial
-  multiplication, AESE, AESMC, the SHA-1, SHA-256 and
-  SHA-512 round and schedule instructions, and SHA3 (BCAX, EOR3, RAX1
-  and XAR). SVE2 XAR covers 32-bit elements.
-- `rindPilot` covers RindIsa's frame pointer move and restore, CMP,
-  flag-setting immediate ADD/SUB, 32- and 64-bit NEG, ADD with LSR or LSL, ADDS with LSL,
-  ADC with XZR on either side, ADCS, SBC, SBCS and CSEL with XZR,
-  CSET CS/CC/EQ, CSETM CS/CC,
-  flag-only SBCS, ADDS and SUBS with zero operands, MOV, MOVN, MVN,
-  LSRV, AND, ORR and EOR immediate, single-bit TST,
-  word BIC and EOR with LSR, low-mask AND W, single-bit UBFX W, vector MOVI, signed
-  widening SMULL/SMLAL/SMLSL and 32-bit SQRDMULH. It covers byte
-  loads with a register offset, SP offset or pre-decrement, byte stores
-  with post-increment, SP-relative S loads, D loads, post-indexed
-  Q transfers, scaled register-offset LDR X and STR Q, scaled and
-  unscaled register-offset STR X, scaled register-offset STR XZR,
-  unscaled register-offset LDR X from a register or SP base,
-  LD1 into any S lane,
-  SUBHN and SUBHN2 from words to halfwords, UMOV of a byte and 8-byte vector EOR and EXT. It also
-  covers word loads with writeback, word and doubleword pairs, single
-  and paired transfers through SP or x29, SP adjustments, paired saves
-  and restores with writeback, the 16- and 128-byte frame
-  operations, D and Q pairs, and the inventoried LD1, ST1, LD2 and LD4R forms.
-  Loads reject duplicate destinations and writeback to a destination.
-  VG preserves x29. RindIsa relates it to the model's frame pointer,
+`pilot` covers VG's instructions and their RindIsa embedding, `rindPilot`
+those RindIsa adds, and `framePilot` VG's push, pop, allocation and release.
+`Scope.lean` lists the forms.
+
+- Loads reject duplicate destinations and writeback to a destination.
+- VG preserves x29. RindIsa relates it to the model's frame pointer,
   which can change. Both preserve x18.
-- `framePilot` checks VG push, pop, allocation and release. VG assumes
-  16-byte SP alignment for SP accesses and frames. Each frame step
-  preserves alignment and tracks the model's region stack and unknowns.
-  RindIsa checks alignment on its own SP accesses. After release, a
-  separate environment step may replace individual inactive bytes as VG's
-  `lose` specifies. It appends no CPU access. Reusing 16 bytes with a push
-  writes only the low eight. The upper eight retain the previous values
-  or the replacements selected by the unknowns.
+- VG assumes 16-byte SP alignment for SP accesses and frames, and each frame
+  step preserves it. RindIsa checks alignment on its own SP accesses.
+- After a release, a separate environment step may replace individual inactive
+  bytes as VG's `lose` specifies. It appends no CPU access. Reusing 16 bytes
+  with a push writes only the low eight. The upper eight keep the previous
+  values or the replacements the unknowns select.
 
 [Block.lean](../verified-garbage/ArmPilot/Block.lean) composes single-word
 refinements for straight-line RindIsa blocks (including embedded VG words)
@@ -177,7 +157,7 @@ relocates table offsets when constructing the data trace.
 
 [VgListing.lean](../Rind/Aarch64/VgListing.lean) proves that an image holding
 the words and relocations `Emission.listing` gives a function holds the
-structured program VG's proofs are about, for every program Arm's Sail model
+structured program VG's proofs are about, for every program the `ArmPilot` model
 covers. The kernel checks that each program is covered
 ([VgReady.lean](../Rind/Aarch64/VgReady.lean)).
 [VgCallSail.lean](../Rind/Aarch64/VgCallSail.lean) composes this with VG's own
@@ -190,7 +170,7 @@ supply the words, alignment NOPs, relocated or relaxed address pairs, direct
 CALL26 targets and tables. Dispatch alternatives share one BLR.
 
 [VgCallLayout.lean](../Rind/Aarch64/VgCallLayout.lean) is what the
-`aapcs64_call.vg*` rules trust: how a Rust call, described by
+`aapcs64_call.vg*` rules other than `vgrsa` trust: how a Rust call, described by
 [CallDesc.lean](../Rind/CallDesc.lean), enters a loaded Sail machine, and how
 its result reads back. It names no state of VG's instruction model, which
 only the proofs in [VgCall.lean](../Rind/Aarch64/VgCall.lean) use.
@@ -251,11 +231,9 @@ memory permissions remain hypotheses for consumers.
 [Branch.lean](../verified-garbage/ArmPilot/Branch.lean) checks CBZ, CBNZ,
 B.cond and B for every in-range signed displacement from the branch PC.
 Only the PC changes. [Layout.lean](../verified-garbage/ArmPilot/Layout.lean)
-checks RindIsa's loops, conditional skips, two-arm branches, shared
-loop header and loop entered at its test. The shared header branches on
-EQ for the initial test and inverts the model's subsequent NE
-observations, with a fixed jump back to CMP. For the loop entered at its test,
-`entry_layout` proves where the branches land. The first B.NE outcome
+checks RindIsa's loops, conditional skips and two-arm branches.
+For a loop entered at its test, `entry_layout` proves where the
+branches land. The first B.NE outcome
 is opposite to the model's EQ test by the meaning of NE and EQ.
 VG's printer emits label references. The proofs check their direction
 and placement for loops, conditionals and cold paths after the return.
@@ -371,13 +349,49 @@ correctness and constant-time theorems. An inline block has no RET, so
 `SailBlock` ends at the word after it (`blockExit`). `sailFunction` and
 `sailBlock` restate a model theorem over those relations with its leakage claim
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
-AArch64 routine it binds. For a call built from a `CallDesc`,
-`registered_sail_program%` returns only a function and `registered_sail_block%`
-only an inline block. The `aapcs64_call` rules for Argon2's compressors, the
-AES instructions' blocks, key schedules, CTR and CBC, both GHASHes, the one-pass
-short AES-GCM routines, the eight-way AES-192-GCM kernels, P-521's comb row
-select, the 16-byte comparison, the P-256 and P-384 mixed additions, ML-DSA's
-inner products, SHA-256 and ChaCha20-Poly1305 read these runs.
+AArch64 routine it binds. The `aapcs64_call` rules for the one-pass short AES-GCM
+routines and ChaCha20-Poly1305 read these runs.
+
+### Calls over release words
+
+The rules for the AES instructions' blocks, key schedules, CTR and CBC, Argon2's
+compressors, the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
+comb row select, ML-DSA's inner products, RSA's Montgomery product and
+`R² mod n`, the eight-way AES-192-GCM kernels, both GHASHes, SHA-1 and SHA-256
+name neither RindIsa nor VG. Such a call is `CallDesc.call`, `CallDesc.callUsize`
+for the comparison, which returns a register, or `CallDesc.callWith` for the
+AES-192-GCM kernels and `R² mod n`. Its trusted statement is:
+
+- the Rust computation and its `CallDesc`, which `admin/assembly-wrapper-bindings`
+  or `admin/vg-bridges` writes from the Rust;
+- the release build's words, as data, in `Rind/Aarch64/Release/`;
+- [Machine.lean](../Rind/Aarch64/Machine.lean), what a linker makes of those words
+  and how `ArmPilot` executes them;
+- [Aapcs64.lean](../Rind/Aarch64/Aapcs64.lean), what holds at entry, what the code
+  must keep and how Rust reads the result;
+- for `callWith`, [Aapcs64Result.lean](../Rind/Aarch64/Aapcs64Result.lean), which
+  adds an integer the code returns, a buffer that Rust drops, as `R² mod n`'s
+  scratch, and a pointer that Rust passes twice, as the kernels' blocks. The
+  integer has the width that the routine's Rust declaration gives it, so no rule
+  can read the bits AAPCS64 leaves unspecified.
+
+`admin/aarch64-words` writes the words from the listing that `admin/prove` extracts
+from the release objects, and `admin/prove lean` fails if a file differs from the
+build. ADRP, ADD and BL, whose operands the linker fills in, are pieces of their
+own.
+
+[Aapcs64Proof.lean](../Rind/Aarch64/Aapcs64Proof.lean) turns the rule into the one a
+routine's proof needs. `Sound.sail` takes a function, `Sound.sailBlock` an inline
+block, and `Sound.words` a contract on the machine itself. Each asks the kernel to
+compare the proof's program with the release words (`release_words`), and
+`constant_time` carries leakage to them. A run also keeps x18, which RindIsa's
+states omit.
+[Aapcs64Possible.lean](../Rind/Aarch64/Aapcs64Possible.lean) links any code with its
+callees and statics, so every description has an entry state and a result.
+[Aapcs64ResultProof.lean](../Rind/Aarch64/Aapcs64ResultProof.lean) does both for
+`callWith`, and proves that with nothing added it is `call`.
+[VgRelease.lean](../Rind/Aarch64/VgRelease.lean) carries the contract of a function VG
+proved onto its release words.
 
 [SailLink.lean](../Rind/Aarch64/SailLink.lean) builds the machines that show those
 contracts are not vacuous: `linked` is an image of the given objects, and
@@ -385,11 +399,9 @@ contracts are not vacuous: `linked` is an image of the given objects, and
 relocation types rind's encoder emits, for BL, ADRP and ADD. A symbol that names
 no object is a table, at address 1024 unless a witness places it. `linked_code`
 proves that each object meets the loading contract there.
-[Aapcs64Proof.lean](../Rind/Aarch64/Aapcs64Proof.lean) proves that every
-`CallDesc` has an entry state a loaded machine represents, its statics within
-ADRP's reach of the code, and that every exit state reads back as a Rust result.
-It links one object to its statics with `imageOf` in
-[SailWitness.lean](../Rind/Aarch64/SailWitness.lean).
+[Aapcs64Possible.lean](../Rind/Aarch64/Aapcs64Possible.lean) proves that every
+`CallDesc` has an entry state in which a machine holds its code, its statics
+within ADRP's reach, and that every exit state reads back as a Rust result.
 
 A function that calls others may leave a callee's return address below the
 stack pointer, as VPAES key setup does, so its exit state depends on where the
@@ -412,7 +424,8 @@ the regeneration shell and proof builds. Trust includes ASL-to-Sail, the
 Sail Lean backend, the Python importer and the EL0 interface. The importer
 checks source patterns and emits hand-written Lean replacements for
 operations including register extension, bit masks, byte reversal within
-scalar containers, SP alignment for unscaled scalar transfers, polynomial products,
+scalar containers, SP alignment for unscaled scalar transfers (LDUR, STUR and
+STURH), polynomial products,
 MixColumns, table lookup, doubling multiplies, SHA rounds, single-lane LD1 and ST1,
 SUBHN and its partial vector write (`Vpart_set`). The proofs
 compare VG and RindIsa with the emitted slice. The correspondence of these
@@ -464,13 +477,11 @@ like the scalar check.
 `nohw_constant_time` state matching fetch and data traces (`MachineCT`) for calls
 that agree on the pointers, block count and stack. The contracts leave the
 scratch registers open, so `RindRelated`'s states cannot name a result, and
-the `aapcs64_call.sha1` ABI rule observes the Sail machine itself through
-`MachineCall` in [SailMachineLayout.lean](../Rind/Aarch64/SailMachineLayout.lean).
-`CallDesc.words` in [Aapcs64.lean](../Rind/Aarch64/Aapcs64.lean) gives such a call
-its entry, frame and output from the generated description, whose words and table
-come from `Sha1Layout.lean`, which imports no proof. RSA's `aapcs64_call.rsamont`
-reads the machine the same way, since `bn_mul_mont`'s proof runs over a graph of
-its words, and `BnMontSailLayout.lean` gives them. Aeneas translates the dispatcher
+the proofs read the Sail machine itself through `MachineCall` in
+[SailMachineLayout.lean](../Rind/Aarch64/SailMachineLayout.lean), to which
+`Sound.words` carries `aapcs64_call.sha1`. It carries RSA's
+`aapcs64_call.rsamont` the same way, since `bn_mul_mont`'s proof runs over a
+graph of its words, which `BnMontSailLayout.lean` gives. Aeneas translates the dispatcher
 `sha1_compress_blocks`, which `compress_blocks_spec` proves computes FIPS
 180-4's block function for either CPU check result.
 

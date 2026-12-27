@@ -339,13 +339,12 @@ fn agreement_traits() {
     let public_key = private_key.compute_public_key().unwrap();
     let pubkey_debug = format!("{public_key:?}");
 
-    // rind-aws-lc-rs: matched without the `regex` crate.
-    let pubkey_hex = pubkey_debug
-        .strip_prefix("PublicKey { algorithm: Algorithm { curve: P256 }, bytes: \"")
-        .and_then(|rest| rest.strip_suffix("\" }"));
-    assert!(
-        pubkey_hex.is_some_and(crate::unit::is_lower_hex),
-        "pubkey_debug: {pubkey_debug}"
+    assert_eq!(
+        pubkey_debug,
+        format!(
+            "PublicKey {{ algorithm: Algorithm {{ curve: P256 }}, bytes: \"{}\" }}",
+            ::hex::encode(public_key.as_ref())
+        )
     );
 
     #[allow(clippy::redundant_clone)]
@@ -356,11 +355,6 @@ fn agreement_traits() {
     test::compile_time_assert_clone::<PublicKey>();
     test::compile_time_assert_send::<PublicKey>();
     test::compile_time_assert_sync::<PublicKey>();
-
-    // Verify `PublicKey` implements `Debug`.
-    //
-    // TODO: Test the actual output.
-    let _: &dyn core::fmt::Debug = &public_key;
 
     test::compile_time_assert_clone::<UnparsedPublicKey<&[u8]>>();
     test::compile_time_assert_copy::<UnparsedPublicKey<&[u8]>>();

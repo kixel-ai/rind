@@ -8,6 +8,6 @@ weekly Azure and Raspberry Pi benchmark runner routing ([azure-bench-workflow](/
 ## Plan
 
 Performance work is deprioritized behind all formal verification (`m1` through
-`m3`) and adoption/external waits (`m4`). Fork-offer drafts remain tracked in
-[admin/upstream-report-drafts.md](/admin/upstream-report-drafts.md) and
-[UPSTREAM.md](/UPSTREAM.md) at the maintainer's call.
+`m3`) and adoption/external waits (`m4`). Fork offers remain tracked in
+[UPSTREAM.md](/UPSTREAM.md) at the maintainer's call. Their November 2026
+drafts are in git history, as `admin/upstream-report-drafts.md`.

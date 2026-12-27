@@ -21,10 +21,7 @@ Amended 2026-12-25 (maintainer, `/quest-plan` backlog reconciliation of [kixel-a
 - `pub static` + `#[inline]` enum `match`: `2,153,048` B (+992 KB / +85.5%; `pub static` is opaque across crates without LTO).
 - `pub const` + `#[inline]` enum `match`: `1,543,176` B (+382 KB / +32.9%; **100% dead-strips MD5, SHA-1, SHA-3, SHA-512, P-384/P-521 keygen, and ChaCha20 key setup**; remaining +382 KB is `p384`/`p521` `diffie_hellman` + `chacha20` `seal`/`open` because multi-KB `Drop` enums lose their tag across `sret`; real `rind-rustls` / MoQ binaries link all TLS algorithms anyway so delta there is ~0 KB).
 
-**Execution slices (parallelizable by module family; each lands as its own PR; slice 1, the internal refactors, landed in [PR #2838](https://github.com/kixel-ai/rind/pull/2838)):**
-2. **Key agreement & HPKE dispatch (`agreement`, `hpke`)**:
-   - Switch `agreement::{X25519, ECDH_P256, ECDH_P384, ECDH_P521}` to `pub const` and replace `Algorithm` / `Keyed::Ops` function pointers with `#[inline]` `match`; delete `Dispatch.lean`.
-   - Replace HPKE's boxed `PrivateOps` / `PublicOps` and KEM `Ops` function-pointer tables with enum dispatch; delete `Setup/FunsExternal.lean` and `Constructors/FunsExternal.lean` dispatch shims.
+**Execution slices (parallelizable by module family; each lands as its own PR; slice 1, the internal refactors, landed in [PR #2838](https://github.com/kixel-ai/rind/pull/2838), and slice 2, `agreement` and `hpke`, in [PR #3012](https://github.com/kixel-ai/rind/pull/3012)):**
 3. **Signature & OAEP dispatch (`ecdsa`, `rsa`, `oaep`, `any`)**:
    - Switch ECDSA, RSA, and OAEP `VerificationAlgorithm` / `SigningAlgorithm` / `OaepAlgorithm` descriptors to `pub const` and replace `VerifyOps` / `EcdsaOps` / `Rsa` / `Oaep` / `AnyKey` function pointers with `#[inline]` `match`; delete `EcdsaDispatch.lean`, `RsaDispatch.lean`, `RsaOaepApi.lean`, `RsaOaepLoad.lean`, and `AnyKey.lean`.
 4. **Validation per slice**:
@@ -40,6 +37,5 @@ Amended 2026-12-25 (maintainer, `/quest-plan` backlog reconciliation of [kixel-a
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - owns retiring `AeadDispatch` and `QuicDispatch` via monomorphic `Key<A>` / `HeaderProtectionKey<A>`
 - [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - owns retiring `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` via monomorphic hash markers
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - retains only upstream-blocked remnants (`ReuseCache`, `Cell`, raw pointers, `Sealer` borrows, remaining `Core.lean`)
-- [Decouple cross-tier and cross-algorithm theorem tainting](/quest/m1/foundations/decouple-clean-theorems.md) - ensures translated dispatch units do not pull unrelated unaudited models into clean rows
-- [Trim unused and avoidable stdlib hand-models from Rind/Core.lean](/quest/m1/foundations/trim-core-hand-models.md) - shrinks the remaining `core-or-shim` signing surface
+- [Trim avoidable stdlib hand-models from Rind/Core.lean](/quest/m1/foundations/trim-core-hand-models.md) - shrinks the remaining `core-or-shim` signing surface
 - [Maintainer reviews and hash-pins the remaining foundations wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - avoids signing thousands of lines of `*Dispatch.lean` hand-models

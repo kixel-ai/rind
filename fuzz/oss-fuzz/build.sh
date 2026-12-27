@@ -14,9 +14,7 @@ if [ "$SANITIZER" = "coverage" ]; then
 fi
 
 targets=$(cargo fuzz list)
-for target in $targets; do
-    cargo fuzz build -O "$target"
-done
+cargo fuzz build -O
 sh/fuzz-seed.sh
 
 for target in $targets; do

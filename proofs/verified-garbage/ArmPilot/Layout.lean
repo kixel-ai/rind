@@ -65,7 +65,6 @@ theorem pair_padding (t : Prog) (start : Nat) {ws rs}
     cases Option.some.inj e
     exact ⟨w', congrArg Prod.fst (Option.some.inj hout)⟩
     · intros; apply_assumption; assumption
-    · intro _ _ _ eq; cases eq
   · exact List.nil_prefix
 
 theorem loop_layout (body : Prog) (o : Nat) (c : Rind.AArch64.Cond) {ws rs}
@@ -156,36 +155,6 @@ theorem entry_layout (body e : Prog) (o : Nat) (c : Rind.AArch64.Cond) {wb rb we
   refine ⟨b, j, k, ?_, rb', rj, rk⟩
   rw [layout]
   exact bind_ok he (bind_ok hb (bind_ok hb' (bind_ok hj (bind_ok hk rfl))))
-
-/-- The fixed jump returns to CMP. The initial EQ observation is unchanged.
-Each later NE observation determines the opposite outcome at the same EQ. -/
-theorem shared_layout (body : Prog) (o : Nat) (r : Reg) {ws rs}
-    (bodyOk : layout body (o+2) = some (ws, rs)) (reach : ws.length + 2 < 2^18) :
-    ∃ b j : BitVec 32, ∃ cmp,
-      Rind.AArch64.Instr.encode (.cmpImm r 0) = some [cmp] ∧
-      layout (.seq (.block [.cmpImm r 0]) (.ite (.flags .eq) (.block [])
-        (.loop (.seq body (.block [.cmpImm r 0])) (.flags .ne)))) o =
-          some ([cmp, b.toNat] ++ ws ++ [j.toNat], rs) ∧
-      JumpAt (-((ws.length + 2 : Nat) : Int)) j ∧
-      BranchAt (.flags .eq) (ws.length + 2 : Nat) b ∧
-      ∀ s a taken, Related s.vg a → Rind.AArch64.isa.eval (.flags .ne) s = some taken →
-        step execute b a = some (target a (ws.length + 2 : Nat) (!taken)) := by
-  obtain ⟨b, hb, rb⟩ := branch (.flags .eq) (ws.length + 2 : Nat) (by omega)
-  obtain ⟨j, hj, rj⟩ := jump (-((ws.length + 2 : Nat) : Int)) (by omega)
-  refine ⟨b, j, _, rfl, ?_, rj, rb, ?_⟩
-  · rw [layout]
-    simp only [beq_self_eq_true, guard, Rind.AArch64.Instr.encode,
-      Enc.addSubImm, show 0 < 4096 by decide, ↓reduceIte, Option.map_some,
-      Option.pure_def, Option.bind_eq_bind, Option.bind_some]
-    rw [bodyOk, Option.bind_some]
-    dsimp only
-    rw [hb, Option.bind_some, hj, Option.bind_some]
-    rfl
-  · intro s a taken related ok
-    apply rb s a _ related
-    change some (!s.vg.zf) = some taken at ok
-    rw [← Option.some.inj ok, Bool.not_not]
-    rfl
 
 /-- The initial B jumps over NOPs and the body to the shared entry.
 The back edge goes to the first body instruction, after the NOPs. -/

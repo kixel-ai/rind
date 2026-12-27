@@ -103,7 +103,7 @@ theorem directFunction (is : List Instr) (scope : ∀ i ∈ is, Direct i)
     rw [List.foldlM_append, steps]
     rfl
 
-/-- The compiler's 32-byte conditional copy, including its stack spill and return. -/
+/-- The compiler's 32-byte conditional copy, including its return. -/
 theorem armCopy {s u : State} {a : Machine} {t : List Leak} (rel : RindRelated s a)
     (ok : Exec isa Rind.Rust.armCopy s t u) :
     ∃ ws b xs, function Rind.Rust.armCopy = some (ws, []) ∧ sailBlock ws a = some b ∧
@@ -111,7 +111,7 @@ theorem armCopy {s u : State} {a : Machine} {t : List Leak} (rel : RindRelated s
   refine directFunction _ ?_ rel ok
   intro i hi
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
-  rcases hi with (rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl)
+  rcases hi with (rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl)
   all_goals
     refine ⟨?_, fun _ => trivial, fun _ => rfl, fun _ _ => rfl⟩
     first

@@ -10,8 +10,8 @@ against pinned upstream digests and then replaying the importer.
 
 fiat-crypto proves the field arithmetic it prints. The portable backend runs
 its P-256, P-384, and P-521 field modules and the P-256 and P-384 scalar
-ones. This copies both limb widths from
-`fiat-rust/src`, the source of the `fiat-crypto` crate (REV is its 0.3.0
+ones, plus Curve25519's field and scalar modules. This copies both limb widths
+from `fiat-rust/src`, the source of the `fiat-crypto` crate (REV is its 0.3.0
 release), with five mechanical edits:
 
 - each `cmovznz` passes its mask, and the mask's complement, through
@@ -56,7 +56,7 @@ REV = "67316f05d771f7f2db62beede59e9b56406a9efd"
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "rind", "src", "low", "generic", "fiat")
 
-MODULES = ["p256", "p256_scalar", "p384", "p384_scalar", "p521"]
+MODULES = ["p256", "p256_scalar", "p384", "p384_scalar", "p521", "curve25519", "curve25519_scalar"]
 
 # SHA-256 of fiat-rust/src/<name>.rs at REV, before any edits.
 PROVEN_SOURCES = {
@@ -65,6 +65,10 @@ PROVEN_SOURCES = {
     "p384_32": "5977433b13d5aeb15d490743418a0d396c6ed3f6b707266f220fd661d65b915d",
     "p384_scalar_32": "cdee3457a33150fc79e5c45ce09e15e09ff42ac5a841000d3fc28e0ff7bd06c7",
     "p521_32": "6a010ed43416990b7572d4db30d49c5784d0c33c3fbdaf5b12cd6bdff4bcffc8",
+    "curve25519_32": "f7dfe912445ef406382a019073b42c6eb8045431e70bc11572e4bea79be47f3f",
+    "curve25519_64": "64a6ed323a4c7827d8e11bb8d9d7611cee00be58c777d34cfaaafb833d9bbee7",
+    "curve25519_scalar_32": "beb909404368ec5987f64deab09a82470efddcac3bdcbf01b1cbedd1101ba7ee",
+    "curve25519_scalar_64": "6e103e413248c8e66ac7e31c2f8665c7d6d91f8117e7720bc16d6ccfc8716247",
 }
 
 SPDX = "MIT OR Apache-2.0 OR BSD-1-Clause"

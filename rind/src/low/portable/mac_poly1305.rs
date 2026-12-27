@@ -4,21 +4,21 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Poly1305, from HACL*'s verified streaming `Hacl_MAC_Poly1305` as
-// libcrux-poly1305 0.0.8 ships it (`src/hacl/mac_poly1305.rs`), less the
-// module paths, `malloc`, and `mac`, which rind does not call. `reset` and
-// `update` borrow `state[0]` once and reach its fields through that borrow,
-// where libcrux indexes it again for each field, and the key's locals are
-// `k_` where libcrux writes `k·`, which Lean cannot parse: see "Aeneas
-// cannot translate repeated borrows through an indexed state" in
-// UPSTREAM.md. `poly1305_finish` takes its masks from the copies of
-// krmllib's `FStar.UInt64` `eq_mask` and `gte_mask` at the end of this file,
+// libcrux-poly1305 0.0.8 ships it (`src/hacl/mac_poly1305.rs`), less the module
+// paths, `malloc`, and `mac`, which rind does not call. `reset` and `update`
+// borrow `state[0]` once and reach its fields through that borrow, where
+// libcrux indexes it again for each field, and the key's locals are `k_` where
+// libcrux writes `k·`: see UPSTREAM.md, "Aeneas cannot translate repeated
+// borrows through an indexed state", and UPSTREAM.md, "Aeneas copies local
+// names Lean cannot parse". `poly1305_finish` takes its masks from the copies
+// of krmllib's `FStar.UInt64` `eq_mask` and `gte_mask` at the end of this file,
 // which hide their intermediate and result behind `low::ct::opaque`. Without
 // that, LLVM reads each as a comparison and turns it, or the subtraction its
-// mask selects, into a branch on the tag where the CPU has no conditional
-// move, as s390x and 32-bit PowerPC have none: libcrux-hacl-rs 0.0.7 keeps
-// its copies out of line, which still branches on 32-bit PowerPC. See
-// UPSTREAM.md, "HACL\*'s Poly1305 finish selects with no value barrier".
-// `proofs/` translates this module and proves it against RFC 8439.
+// mask selects, into a branch on the tag where the CPU has no conditional move,
+// as s390x and 32-bit PowerPC have none: libcrux-hacl-rs 0.0.7 keeps its copies
+// out of line, which still branches on 32-bit PowerPC. See UPSTREAM.md,
+// "HACL\*'s Poly1305 finish selects with no value barrier". `proofs/`
+// translates this module and proves it against RFC 8439.
 
 #![allow(
     non_snake_case,

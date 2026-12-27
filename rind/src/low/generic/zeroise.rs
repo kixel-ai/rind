@@ -1,7 +1,6 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use alloc::boxed::Box;
 use core::mem::{ManuallyDrop, MaybeUninit, size_of, size_of_val};
 
 use crate::low::zero_bytes;
@@ -40,12 +39,12 @@ pub(crate) unsafe trait Zeroable {}
 /// type meets [`Zeroable`]'s contract.
 macro_rules! zeroable {
     (unsafe impl $(<$($param:ident: $bound:path),+>)? Zeroable for $t:ty) => {
-        #[allow(unsafe_code, reason = "the caller's `unsafe` claims `Zeroable`'s contract")]
+        #[expect(unsafe_code, reason = "the caller's `unsafe` claims `Zeroable`'s contract")]
         // SAFETY: the caller claims it.
         unsafe impl $(<$($param: $bound),+>)? $crate::low::Zeroable for $t {}
     };
     (unsafe impl<const $n:ident: usize> Zeroable for $t:ty) => {
-        #[allow(unsafe_code, reason = "the caller's `unsafe` claims `Zeroable`'s contract")]
+        #[expect(unsafe_code, reason = "the caller's `unsafe` claims `Zeroable`'s contract")]
         // SAFETY: the caller claims it.
         unsafe impl<const $n: usize> $crate::low::Zeroable for $t {}
     };
@@ -98,32 +97,6 @@ impl<'a, T> ZeroableBorrow<'a, T> {
 // SAFETY: `Option<&T>` is `None` at all-bits-zero, as the null pointer optimization
 // guarantees.
 unsafe impl<T> Zeroable for ZeroableBorrow<'_, T> {}
-
-/// A `Box<T>` that a wiped value may hold: all-bits-zero is `None`.
-///
-/// It is `Some` from construction until its holder's drop calls
-/// [`Self::free`], which drops `T`, whose own drop wipes it, before the holder
-/// wipes itself.
-pub(crate) struct ZeroableBox<T>(Option<Box<T>>);
-
-impl<T> ZeroableBox<T> {
-    pub(crate) fn new(value: T) -> Self {
-        Self(Some(Box::new(value)))
-    }
-
-    pub(crate) fn get(&self) -> &T {
-        self.0.as_deref().expect("freed only on drop")
-    }
-
-    /// Drops and frees the value.
-    pub(crate) fn free(&mut self) {
-        drop(self.0.take());
-    }
-}
-
-// SAFETY: `Option<Box<T>>` is `None` at all-bits-zero, as the null pointer
-// optimization guarantees.
-unsafe impl<T> Zeroable for ZeroableBox<T> {}
 
 // SAFETY: an integer.
 unsafe impl Zeroable for u8 {}

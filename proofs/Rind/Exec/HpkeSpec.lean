@@ -93,6 +93,14 @@ def scheduleExporterSecret (suiteId sharedSecret info : List Byte) : List Byte :
   labeledExpand prf hashLen suiteId (keyScheduleSecret prf suiteId sharedSecret) labelExp
     (keyScheduleContext prf suiteId info) hashLen
 
+/-- The export-only suite's `suite_id`, with the AEAD identifier 0xffff that
+section 7.3 reserves for it. -/
+def exportOnlySuiteId (kemId kdfId : Nat) : List Byte := hpkeSuiteId kemId kdfId 0xffff
+
+/-- Base mode's `exporter_secret` under the export-only suite (section 5.1). -/
+def exportOnlySecret (kemId kdfId : Nat) (sharedSecret info : List Byte) : List Byte :=
+  scheduleExporterSecret prf hashLen (exportOnlySuiteId kemId kdfId) sharedSecret info
+
 /-- `Export(exporter_context, L)` (section 5.3). -/
 def secretExport (suiteId exporterSecret exporterContext : List Byte) (L : Nat) : List Byte :=
   labeledExpand prf hashLen suiteId exporterSecret labelSec exporterContext L

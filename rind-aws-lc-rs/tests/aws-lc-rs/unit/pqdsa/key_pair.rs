@@ -258,3 +258,46 @@ fn test_debug() {
         );
     }
 }
+
+// DER-encodes an element with the single-byte identifier `tag`.
+fn der(tag: u8, contents: &[u8]) -> Vec<u8> {
+    let mut element = vec![tag];
+    if let Ok(len) = u8::try_from(contents.len()) {
+        if len >= 0x80 {
+            element.push(0x81);
+        }
+        element.push(len);
+    } else {
+        element.push(0x82);
+        element.extend_from_slice(&u16::try_from(contents.len()).unwrap().to_be_bytes());
+    }
+    element.extend_from_slice(contents);
+    element
+}
+
+#[test]
+fn test_seed_roundtrip() {
+    for &(alg, _) in TEST_ALGORITHMS {
+        let kp = PqdsaKeyPair::generate(alg).unwrap();
+        let seed = kp.seed().unwrap();
+        assert_eq!(seed.as_ref().len(), alg.seed_len());
+
+        let from_seed = PqdsaKeyPair::from_seed(alg, seed.as_ref()).unwrap();
+        assert_eq!(kp.public_key().as_ref(), from_seed.public_key().as_ref());
+        assert_eq!(from_seed.seed().unwrap().as_ref(), seed.as_ref());
+
+        let pkcs8 = kp.to_pkcs8v1().unwrap();
+        let from_pkcs8 = PqdsaKeyPair::from_pkcs8(alg, pkcs8.as_ref()).unwrap();
+        assert_eq!(from_pkcs8.seed().unwrap().as_ref(), seed.as_ref());
+    }
+}
+
+#[test]
+fn test_seed_matches_pkcs8v1() {
+    for &(alg, _) in TEST_ALGORITHMS {
+        let kp = PqdsaKeyPair::generate(alg).unwrap();
+        let seed = kp.seed().unwrap();
+        let pkcs8 = kp.to_pkcs8v1().unwrap();
+        assert!(pkcs8.as_ref().ends_with(&der(0x80, seed.as_ref())));
+    }
+}

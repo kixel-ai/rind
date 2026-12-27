@@ -8,4 +8,4 @@ Non-goals: weakening Lean proofs, Wycheproof/ACVP/SHA-1 CAVP/differential oracle
 
 ## Plan
 
-All children except `prune-admin-self-tests` require [drop-testing-mirror](/quest/m0/ci-diet/drop-testing-mirror.md); once that lands, all three run in parallel.
+All children can run in parallel.

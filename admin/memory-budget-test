@@ -227,6 +227,7 @@ class LeanRun:
         view = host.root / str(host.runs)
         write(view / "proc/self/cgroup", f"0::/{self.scope}\n")
         (view / "proc/meminfo").symlink_to(host.root / "meminfo")
+        (view / "proc/stat").symlink_to(host.root / "stat")
         (view / "sys/fs").mkdir(parents=True)
         (view / "sys/fs/cgroup").symlink_to(host.cgroups)
         host.runs += 1
@@ -283,13 +284,15 @@ class LeanRun:
 
 
 class Host:
-    def __init__(self, available=200 * GiB, slice_high=None):
+    def __init__(self, available=200 * GiB, slice_high=None, *, ram=256, cpus=32):
         self.directory = TemporaryDirectory(dir=ROOT / ".tmp")
         self.root = Path(self.directory.name)
         self.cache = self.root / "cache"
         self.cgroups = self.root / "cgroup"
         self.runs, self.live = 0, []
         (self.cache / "rind/locks").mkdir(parents=True)
+        self.ram = ram
+        write(self.root / "stat", "cpu 1 2 3 4\n" + "".join(f"cpu{i} 1 2 3 4\n" for i in range(cpus)))
         self.available(available)
         self.clock(0)
         write(self.root / "python3", PYTHON)
@@ -304,7 +307,7 @@ class Host:
 
     def available(self, value):
         # Replaced whole, since a waiting run may be reading it.
-        write(self.root / "meminfo.new", f"MemTotal: {256 * GiB // 1024} kB\nMemAvailable: {value // 1024} kB\n")
+        write(self.root / "meminfo.new", f"MemTotal: {self.ram * GiB // 1024} kB\nMemAvailable: {value // 1024} kB\n")
         (self.root / "meminfo.new").replace(self.root / "meminfo")
 
     def __enter__(self):
@@ -340,6 +343,68 @@ def three_runs():
         fourth = wait(host, "both slots are taken")
         first.release()
         fourth.expect_held("lean")
+
+
+def scaled_slots():
+    """Both resources constrain the slot count. Tiny caps isolate the count
+    from the live headroom check. Refill a hole with higher slots occupied."""
+    for ram, cpus, count in ((32, 16, 2), (64, 128, 2), (502, 32, 2), (256, 64, 4), (502, 128, 8), (1024, 256, 8)):
+        with Host(ram * GiB, ram=ram, cpus=cpus) as host:
+            start(host, "lean", "old", cap=GiB)
+            second = start(host, "lean-2", cap=GiB)
+            for n in range(3, count + 1):
+                start(host, f"lean-{n}", cap=GiB)
+            next_run = wait(host, "slots are taken", cap=GiB)
+            second.release()
+            next_run.expect_held("lean-2")
+
+
+def aggregate_growth():
+    """Each pair fits but the three need 110 GiB. Test both host and slice,
+    then refill each lower slot while a higher slot is still held."""
+    for available, high in ((120 * GiB, None), (200 * GiB, 120 * GiB)):
+        with Host(available, high, cpus=64) as host:
+            first = start(host, "lean", "old", used=10 * GiB)
+            start(host, "lean-2")
+            third = wait(host, "110 GiB more, and only 105 GiB is free")
+            first.release()
+            third.expect_held("lean")
+    for hole in ("lean", "lean-2"):
+        with Host(cpus=64) as host:
+            runs = {slot: start(host, slot) for slot in ("lean", "lean-2")}
+            third = start(host, "lean-3", used=10 * GiB)
+            runs[hole].release()
+            host.available(120 * GiB)
+            fourth = wait(host, "110 GiB more, and only 105 GiB is free")
+            third.release()
+            fourth.expect_held(hole)
+
+
+def wait_alone():
+    """Slot one and a shared cap can both clear before the highest slot.
+    Neither an uncapped nor a shared-cap waiter may join that last holder."""
+    for shared in (False, True):
+        with Host(cpus=64) as host:
+            first, second = start(host, "lean"), start(host, "lean-2")
+            third = start(host, "lean-3", env=LONG)
+            if shared:
+                waiter = wait(host, "both proofs share one memory cap", beside=second)
+            else:
+                waiter = wait(host, "this run has no memory cap", cap=None)
+            second.release()
+            first.release()
+            if shared:
+                # Once the waiter has slot one, new arrivals cannot refill
+                # slot two ahead of it even though the shared holder left.
+                waiter.expect_waiting("letting the other slots clear")
+                behind = wait(host, "next in line")
+                third.release()
+                waiter.expect_held("lean")
+                behind.expect_held("lean-2")
+            else:
+                host.clock(7 * HOUR)
+                waiter.expect_exit(75, "timed out after waiting")
+                third.release()
 
 
 def mixed_scripts():
@@ -520,13 +585,13 @@ if sys.platform == "linux":
     # Together, since each mostly waits for a run to look at its slots again.
     with ThreadPoolExecutor(16) as pool:
         for scenario in [
-            *map(pool.submit, (three_runs, mixed_scripts, waiters_queue, queue_beside_old_scripts, slot_two_passes_over,
+            *map(pool.submit, (three_runs, scaled_slots, aggregate_growth, wait_alone, mixed_scripts, waiters_queue, queue_beside_old_scripts, slot_two_passes_over,
                                 counts_growth, admitted_later, slot_one_beside_slot_two, cancelled_waiter, budget_starts_at_slot,
                                 gives_up_waiting, own_status, stopped_proof)),
             pool.submit(take_turns, "the running proof has no memory cap", running=dict(kind="old", cap=None)),
             pool.submit(take_turns, "this run has no memory cap", waiting=dict(cap=None)),
-            pool.submit(take_turns, "the two may use 80 GiB more, and only 79 GiB is free", available=90 * GiB),
-            pool.submit(take_turns, "the two may use 80 GiB more, and only 77 GiB is free", slice_high=88 * GiB),
+            pool.submit(take_turns, "the proofs may use 80 GiB more, and only 79 GiB is free", available=90 * GiB),
+            pool.submit(take_turns, "the proofs may use 80 GiB more, and only 77 GiB is free", slice_high=88 * GiB),
         ]:
             scenario.result()
 

@@ -2,8 +2,10 @@
 """Exercise the upstream quote check with mutations in an isolated fixture."""
 
 from pathlib import Path
+import re
 import runpy
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -15,6 +17,8 @@ WRAPPER = Path("rind/src/low/x86_64/aes_gcm_avx.rs")
 FIAT = Path("proofs/Rind/Armv7/Nist/Fiat.lean")
 FIAT384 = Path("proofs/Rind/Armv7/Nist/P384/Fiat.lean")
 FIAT521 = Path("proofs/Rind/Armv7/Nist/P521/Fiat.lean")
+FIAT25519 = Path("proofs/Rind/Portable/Curve25519/Fiat.lean")
+FIAT25519_SCALAR = Path("proofs/Rind/Armv7/Curve25519/FiatScalar.lean")
 FIAT_SRC = Path("rind/src/low/generic/fiat")
 
 
@@ -54,12 +58,9 @@ class QuoteTests(unittest.TestCase):
 
     def test_fiat_contracts(self):
         for file in (
-            FIAT,
-            FIAT384,
-            FIAT521,
             Path("admin/import-fiat"),
-            *(FIAT_SRC / f"{filename}.rs" for _, filename, _, _ in CHECK["FIAT_SOLINAS"].values()),
-            *(FIAT_SRC / f"{curve}_32.rs" for curve in CHECK["FIAT_OPS"]),
+            *{Path(f"proofs/Rind/{module}.lean") for module, _, _, _ in CHECK["FIAT_SOURCES"].values()},
+            *(FIAT_SRC / f"{filename}.rs" for filename in CHECK["FIAT_SOURCES"]),
         ):
             (self.root / file).parent.mkdir(parents=True, exist_ok=True)
             (self.root / file).write_bytes((ROOT / file).read_bytes())
@@ -77,6 +78,10 @@ class QuoteTests(unittest.TestCase):
             (FIAT521, "fiat_p521_carry_mul z x y", "fiat_p521_add z x y", "Lean wrapper"),
             (FIAT521, "carry_square_correct", "carry_correct", "missing citation"),
             (FIAT384, "fiat_p384_scalar_set_one z", "fiat_p384_set_one z", "Lean wrapper"),
+            (FIAT25519, "0x0 ~> 0x18000000000000", "0x0 ~> 0x8000000000000", "quote differs"),
+            (FIAT25519, "carry_scmul_const_correct", "carry_mul_correct", "missing citation"),
+            (FIAT25519_SCALAR, "0 ≤ eval arg1 < m", "0 ≤ eval arg1 ≤ m", "quote differs"),
+            (FIAT25519_SCALAR, "fiat_25519_scalar_mul z x y", "fiat_25519_scalar_add z x y", "Lean wrapper"),
         ):
             with self.subTest(file=file, before=before):
                 self.replace(file, before, after)
@@ -246,6 +251,45 @@ class QuoteTests(unittest.TestCase):
             plain = render()
         with patch.dict(render.__globals__, {"lean_files": lambda: with_extra(grouped, "extra_spec", copies=2)}):
             self.assertEqual(render(), plain)
+
+
+class HandModelQuotes(unittest.TestCase):
+    """A quote takes the first item its text starts, which need not be the one
+    the model means, so an edit to that one must change what is quoted."""
+
+    def check(self, function, files, edited):
+        script = (ROOT / "admin/check-hand-model-quotes").read_text()
+        body = re.search(rf"^{function}\(\) {{\n.*?^}}$", script, re.M | re.S)[0]
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        sources = {file: (ROOT / file).read_text() for file in files}
+
+        def quote(changed):
+            for file, text in (sources | changed).items():
+                (root / file).parent.mkdir(parents=True, exist_ok=True)
+                (root / file).write_text(text)
+            return subprocess.check_output(
+                [shutil.which("bash"), "-c", f'source "$1"\n{body}\n{function}', "_", ROOT / "admin/check-quote.sh"], cwd=root, text=True)
+
+        committed = quote({})
+        for start in edited(sources[files[0]]):
+            text = sources[files[0]]
+            line = text.index("\n", start) + 1
+            with self.subTest(item=text[start:line], line=text.count("\n", 0, start) + 1):
+                self.assertNotEqual(quote({files[0]: text[:line] + "// edited\n" + text[line:]}), committed)
+
+    def test_every_barrier(self):
+        def edited(text):
+            found = [m.start() for m in re.finditer(r"fn opaque_u(32|64)\(", text)]
+            self.assertTrue(found)
+            return found
+
+        self.check("barrier_items", ["rind/src/low/ct.rs"], edited)
+
+    def test_the_key_vg_reads(self):
+        # `HwDecKey` has an `as_aes_key` too, above this one.
+        self.check("vg_aes_ctr_items", ["rind/src/low/x86_64/aes.rs", "rind/src/low/x86_64/aes_ctr.rs"],
+                   lambda text: [text.index("fn as_aes_key(", text.index("impl HwKey {"))])
+
 
 if __name__ == "__main__":
     unittest.main()

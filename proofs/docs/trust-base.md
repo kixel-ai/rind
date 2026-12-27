@@ -34,8 +34,10 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   Rind's RFC 9180 key schedule, nonces and export equal to it. HACL*'s only KEMs are DHKEM(P-256, HKDF-SHA256) and
   DHKEM(X25519, HKDF-SHA256). `Dhkem256` in `Rind/Exec/HpkeSpec.lean` names their suite IDs, ExtractAndExpand and scalar
   derivation, which it proves equal to HACL*'s, and `Rind/X86_64/HpkeHacl.lean` proves that Rind's encapsulation,
-  decapsulation, key derivation and export-only setup under them are HACL*'s. The same definitions for P-384, P-521 and
+  decapsulation, key derivation, base-mode setup and export-only setup under them are HACL*'s. The same definitions for P-384, P-521 and
   draft-ietf-hpke-pq remain awaiting grounding.
+  HACL* and Rind also differ where no theorem reaches: HACL*'s `derive_key_pair` takes at least 32 bytes of input and
+  Rind takes fewer, and HACL*'s sequence number has 96 bits where Rind's has 64.
 - That `Rind/HaclCurve25519.lean` transliterates HACL*'s
   [`specs/Spec.Curve25519.fst`](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.Curve25519.fst).
   It proves its `scalarmult` equal to HOL Light's `rfcx25519`, below, on every scalar and u-coordinate.
@@ -59,9 +61,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   x-coordinate of the scalar multiple over the field's extension by the
   square root of 2, whose points cover curve25519 and its twist.
   `rind.spec.rfcx25519_eq_ladder` proves the spec RFC 7748's ladder with
-  conditional swaps, as Beneficial AI Foundation states it, through which
-  `vgX25519_eq_rfcx25519` and `dalekX25519_eq_rfcx25519` hold for all
-  numeric inputs.
+  conditional swaps, through which `vgX25519_eq_rfcx25519` holds for all
+  numeric inputs, and so do the X25519 theorems of armv7 and the portable backend.
 - The restatement of each s2n-bignum, mlkem-native, and aws-lc-verification
   theorem, and of each of rind's own HOL Light theorems, as an axiom, under the composition rule in the
   [verification epic](/quest/m2/verified/README.md#composition-rule), and on aarch64 the
@@ -184,7 +185,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   none under an emulator; `admin/prove` fails on a `core.core_arch` model it
   does not test.
 - For `Rind/X86_64/Generated/S2n*.lean` and their AArch64 counterparts,
-  the [generator's rules](generated-axioms.md#generated-axioms). These trust that loading an
+  the [generator's rules](hol-light.md#axioms-generated-from-hol-light). These trust that loading an
   upstream proof file with `prove` admitting each goal prints the statement
   upstream proves, and that upstream's CI proves it. For rind's own proofs, and
   the [upstream ones a ✓ rests on](hol-light.md#replayed-upstream-proofs), the
@@ -200,21 +201,27 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   vg` checks the same way and `admin/prove lean` against the bytes rind's
   Linux build emits. On aarch64 only the contracts of VG's ML-KEM
   routines, and constant-time theorems over VG's programs and rind's, read these
-  models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
+  models. The other functional proofs run on [the ArmPilot model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak and
-  SHA-256, and aarch64's P-521 select, AES instructions, SHA-1, SHA-256, RSA
-  products and Argon2 compressors, and both targets' mixed additions and 16-byte
+  SHA-256, and aarch64's P-521 select, AES instructions, eight-way AES-192-GCM
+  kernels, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and Argon2
+  compressors, and both targets' mixed additions and 16-byte
   comparison, one rule per target for how Rust enters assembly, what it relies on
   afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
-  `Rind/X86_64/SysV.lean` or `Rind/Aarch64/Aapcs64.lean`. Also
+  `Rind/X86_64/SysV.lean`, or `Rind/Aarch64/Machine.lean`,
+  `Rind/Aarch64/Aapcs64.lean` and, for a returned integer, a dropped buffer or a
+  repeated pointer, `Rind/Aarch64/Aapcs64Result.lean`. Also
   `admin/assembly-wrapper-bindings`, which describes each call from its Rust
-  operands. `SysVProof.lean` and `Aapcs64Proof.lean` prove that every
-  description has an entry state and a result, and `Aapcs64Proof.lean` that a
-  machine loaded with the code represents some entry of each call on Arm's Sail
-  model. Without one, `SailRun`, `MachineRun` and `SailBlock` would hold
-  vacuously. So no such rule is vacuous.
-- For VG's aarch64 routines other than ML-KEM's, `Rind/CallDesc.lean`
+  operands, and `admin/vg-bridges` for `R² mod n`, which takes the returned type
+  from the Rust declaration. `SysVProof.lean`, `Aapcs64Possible.lean` and
+  `Aapcs64ResultProof.lean` prove that every
+  description has an entry state and a result, on aarch64 a machine loaded with
+  the code, so no such rule is vacuous.
+- For those aarch64 calls, the words in `Rind/Aarch64/Release/`, which the rule
+  names in place of a program and an encoder. `admin/prove lean` compares each file
+  with the release build through `admin/aarch64-words`.
+- For VG's aarch64 routines other than ML-KEM's and RSA's, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
   routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
   proves that every call their rules admit has an entry state and a result. They cover a
@@ -230,7 +237,9 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   regions at entry. `admin/prove lean` checks the Rust quotes and the
   calls' ABI and symbols against the callees' signatures.
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
-  its ABI register and wrapper argument to the Lean generator. For x86_64 aws-lc P-256
+  its ABI register and wrapper argument to the Lean generator. It also checks, by
+  name and not in Lean, that only `new` makes the `VpaesKey` that aarch64's AES,
+  AES-GCM and HPKE theorems speak of. For x86_64 aws-lc P-256
   it checks that both RDI and RSI receive the mutable Jacobian pointer
   and RDX receives the affine pointer. The statement
   for `bn_mulx4x_mont` takes `LinuxBuild`. For the remaining
@@ -249,44 +258,58 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   awslabs/s2n-bignum#450 and rind's own, which
   `admin/prove cosim` checks against the CPU as s2n-bignum checks its own.
 - For X25519 and Ed25519 on armv7 and the portable backend
-  (including microcontrollers), BAIF's `RustAx.subtle` contract and the
-  translation and patches `admin/prove dalek` checks against the crates.io
-  release. For the 64-bit backend this includes folding `SIXTEEN_P` to literal
-  limbs and trusting rustc's compile-time equality check. The ordinary
-  portable Ed25519 caller translation is shared across limb widths and assumes
-  the Rust above dalek is width-independent. The microcontroller callers
-  are translated separately. X25519 agreement, including its use in portable X-Wing, also relies on BAIF's
-  `RustAx.zeroize`. For X25519's NEON
+  (including microcontrollers), and portable X-Wing's X25519, fiat-crypto's Coq synthesis
+  lemmas for its field and scalar arithmetic, which the `Fiat` and `FiatScalar` modules restate as
+  axioms at each limb width. `admin/prove quotes` checks each one's quoted contract against the
+  imported Rust. Trust fiat-crypto's Rust printer, `admin/import-fiat`'s edits and the
+  restatements. Ed25519 is translated on 64-bit limbs, and on 32-bit ones over the ordinary SHA-512
+  (`Portable/Edwards32`) and the microcontrollers' rolled one (`Mcu/Edwards`). The portable X25519 is
+  translated on 64-bit limbs only; armv7's covers the same Rust on 32-bit ones. For X25519's NEON
   ladder, the fork's AArch32 model in `aarch32/`, which `admin/prove cosim`
   checks against qemu-arm.
 - The translation ignores drops, which here wipe keys and keyed state and
   restore CPU state, and computes nothing an output
   depends on.
+- For microcontrollers, that Rust built for `armv7a-none-eabi` computes what it
+  does on the ESP32-S3. Charon cannot build an Xtensa target without
+  Espressif's toolchain, so `admin/prove` translates `Rind/Mcu/` from that
+  target with the ESP32-S3's Poly1305 forced on. These proofs do not reach
+  wasm32's SHA-256, or the 64-bit Poly1305 sums that tests force on other targets.
+
+A theorem about translated Rust states the result, not the timing. So the
+RSA-OAEP decoding theorem does not say that the padding scan reads every byte,
+though the Rust does.
 
 ## Upstream foundations
 
-A ✓ may rest on these, each publicly maintained with named human reviewers.
-The last column samples 20 pull requests merged by rind's pin, the latest
-updated ones on GitHub as of 2026-12-23: how many someone other than the author
-approved, and who did most often. It is thinnest for Lean, fiat-crypto,
-sail-arm and SymCrypt.
+These upstream projects are publicly maintained with named human reviewers.
+A ✓ may rest on them within the scope below, with one exception.
+**Arm ASL via Sail** is a source for Rind's unaudited AArch64 model, `ArmPilot`.
+No ✓ may rely on it until [all three conditions](aarch64-sail.md#the-aarch64-sail-pilot) hold.
 
-| Foundation | Owner | Revision, and what pins it | Review evidence |
-|---|---|---|---|
-| Lean | Lean FRO | [v4.36.0](https://github.com/leanprover/lean4/tree/v4.36.0), `proofs/lean-toolchain` | 3 of 20 approved; 4 of 20 merged by another maintainer (`TwoFX`, `hargoniX`, `Kha`) |
-| Mathlib | Lean community | [fc4f59e577fe](https://github.com/leanprover-community/mathlib4/tree/fc4f59e577feb1a4956671bc04ac18aaaf8cd842), `proofs/lake-manifest.json` | bors merges only what a [listed maintainer](https://leanprover-community.github.io/teams/maintainers.html) approves, so GitHub shows its pull requests as closed |
-| Aeneas | AeneasVerif | [b434e6e83413](https://github.com/AeneasVerif/aeneas/tree/b434e6e83413c88a359dd15a2068885ccc4744c2), `proofs/lakefile.toml` and `flake.nix` | 11 of 20 approved (`sonmarcho`, `oliver-butterley`, `Nadrieril`); 18 of 20 merged by another maintainer |
-| Charon | AeneasVerif | [d8d7ce8db0d3](https://github.com/AeneasVerif/charon/tree/d8d7ce8db0d39b017f79d139ecf838134e22c14e), Aeneas's `charon-pin` | 7 of 20 approved (`Nadrieril`, `N1ark`) |
-| Kraken | AeneasVerif | [2d43729d743c](https://github.com/AeneasVerif/kraken/tree/2d43729d743c5c28a1f66ccb71de275c95ddcc2e), `proofs/lakefile.toml` | 19 of 20 approved (`zrlk`, `protz`, `miriampolzer`) |
-| Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8), `admin/import-sail` | 1 of all 8 approved; 6 of 8 merged by another maintainer (`bacam`, `bauereiss`, `Alasdair`) |
-| HOL Light | John Harrison | [a4e3638841f8](https://github.com/jrh13/hol-light/tree/a4e3638841f84c246c7fd58f092f1f2734a0514d), `flake.nix` | 9 of 20 approved, and `jrh13` merged all 20 |
-| s2n-bignum | AWS | [aa59eba476b9](https://github.com/awslabs/s2n-bignum/tree/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0), `thirdparty/s2n-bignum/RIND.md`, which lists the files rind's fork changes | 9 of 20 approved (`hanno-becker`, `jargh`, `aqjune-aws`) |
-| mlkem-native | Post-Quantum Cryptography Alliance | [e03f864b922a](https://github.com/pq-code-package/mlkem-native/tree/e03f864b922a3162f31f32d62b49080a4ad9919c), `admin/import-mlkem-native` | 20 of 20 approved (`hanno-becker`, `mkannwischer`) |
-| HACL* and Vale | Project Everest | [f557259007db](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446), `admin/import-hacl` | 19 of 20 approved (`R1kM`, `msprotz`, `protz`) |
-| fiat-crypto | MIT | [67316f05d771](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd), `admin/import-fiat` | 1 of 20 approved; 9 of 20 merged by another maintainer (`JasonGross`, `andres-erbsen`) |
-| aws-lc-verification | AWS | [797302470c17](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80), `admin/import-proof-quotes` | 20 of 20 approved (`andrewhop`, `justsmth`, `torben-hansen`) |
-| SymCrypt | Microsoft | [c2e575ace0ea](https://github.com/microsoft/SymCrypt/tree/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be), each file's header, and its digest in `admin/lean_foundations.py` | Microsoft reviews it internally: its commits name a merged pull request GitHub does not have |
-| Archive of Formal Proofs, only `Crypto_Standards` and `Elliptic_Curves_Group_Law` | Its editors | [0e7ecfb4006a](https://github.com/isabelle-prover/mirror-afp-devel/tree/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys), `proofs/Rind/AfpSec1.lean`'s header | Its [named editors](https://www.isa-afp.org/about/) referee submissions but publish no review record; accepted by the maintainer at this commit only, 2026-12-24 |
+`AUDITED_FOUNDATIONS` in [`admin/lean_foundations.py`](../../admin/lean_foundations.py)
+lists them, and `admin/ledger fix` renders the table with the revisions rind pins.
+
+<!-- admin/ledger foundations: begin -->
+
+| Foundation | Owner | Revision | Pinned in | Scope |
+|---|---|---|---|---|
+| Lean | Lean FRO | [v4.36.0](https://github.com/leanprover/lean4/tree/v4.36.0) | `proofs/lean-toolchain` |  |
+| Mathlib | Lean community | [fc4f59e577fe](https://github.com/leanprover-community/mathlib4/tree/fc4f59e577feb1a4956671bc04ac18aaaf8cd842) | `proofs/lake-manifest.json` | The revision Aeneas requires |
+| Aeneas | AeneasVerif | [b434e6e83413](https://github.com/AeneasVerif/aeneas/tree/b434e6e83413c88a359dd15a2068885ccc4744c2) | `proofs/lakefile.toml` | `flake.nix` takes the same revision's release |
+| Charon | AeneasVerif | [d8d7ce8db0d3](https://github.com/AeneasVerif/charon/tree/d8d7ce8db0d39b017f79d139ecf838134e22c14e) | `admin/lean_foundations.py` | The release bundles Charon at the revision in Aeneas's `charon-pin` |
+| Kraken | AeneasVerif | [2d43729d743c](https://github.com/AeneasVerif/kraken/tree/2d43729d743c5c28a1f66ccb71de275c95ddcc2e) | `proofs/lakefile.toml` |  |
+| Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8) | `admin/import-sail` |  |
+| HOL Light | John Harrison | [a4e3638841f8](https://github.com/jrh13/hol-light/tree/a4e3638841f84c246c7fd58f092f1f2734a0514d) | `flake.nix` | Over unmodified upstream audited models, such as s2n-bignum's and mlkem-native's |
+| s2n-bignum | AWS | [aa59eba476b9](https://github.com/awslabs/s2n-bignum/tree/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0) | `thirdparty/s2n-bignum/RIND.md` | Not a theorem whose proof or routine rind's fork changes, which the pin's file lists |
+| mlkem-native | Post-Quantum Cryptography Alliance | [e03f864b922a](https://github.com/pq-code-package/mlkem-native/tree/e03f864b922a3162f31f32d62b49080a4ad9919c) | `admin/import-mlkem-native` |  |
+| HACL\* and Vale | Project Everest | [f557259007db](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446) | `admin/import-hacl` |  |
+| fiat-crypto | MIT | [67316f05d771](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd) | `admin/import-fiat` |  |
+| aws-lc-verification | AWS | [797302470c17](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80) | `admin/import-proof-quotes` |  |
+| SymCrypt | Microsoft | [c2e575ace0ea](https://github.com/microsoft/SymCrypt/tree/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be) | `proofs/Rind/SymCrypt/*.lean` | Its Lean specs, each file held to its digest in `admin/lean_foundations.py` |
+| Archive of Formal Proofs | Its editors | [0e7ecfb4006a](https://github.com/isabelle-prover/mirror-afp-devel/tree/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys) | `proofs/Rind/AfpSec1.lean` | Only `Crypto_Standards` and `Elliptic_Curves_Group_Law`, and only at this commit |
+
+<!-- admin/ledger foundations: end -->
 
 [nanoda](https://github.com/kixel-ai/nanoda) and
 [con-leche](https://github.com/leanprover/con-leche) recheck the Lean proofs on

@@ -17,7 +17,7 @@ open VG ArmPilot ArmPilot.Routine
 /-- What the entries, the boxes among them, and the enums' accessors reach but for the wipe and `__rust_dealloc`. -/
 def code : List Fun := plainCode ++ hpkeShared ++ boxCode
 
-/-- What an HPKE private key's glue reaches, and what its static tables point to. -/
+/-- What an HPKE private key's glue reaches. -/
 def hpkeCode : List Fun := hpkeKeyDrop :: hpkeOnly ++ hpkeShared ++ boxCode
 
 /-- The enum's glue, and `code` for what it calls. -/
@@ -63,7 +63,7 @@ def freeing : List (String × Nat) :=
    ("kem_decapsulation_key_512", 32), ("kem_decapsulation_key_768", 32), ("kem_decapsulation_key_1024", 32),
    ("kem_decapsulation_key_xwing", 64)]
 
-/-- The `free`s that HPKE's key tables point to, of an 8-byte box of a key. -/
+/-- The `free`s of an HPKE key's boxes, each 8 bytes that point to a key. -/
 def boxes : List (String × Nat) :=
   [("box_encapsulation_key_ml_kem512", 32), ("box_encapsulation_key_ml_kem768", 32),
    ("box_encapsulation_key_ml_kem1024", 32), ("box_encapsulation_key_xwing", 32),
@@ -86,13 +86,13 @@ def certified (e : Entry) : Option (Fun × Glue) := do
 /-- The blocks of a certificate's value. -/
 def table (e : String) : List Block := (shape e 0).blocks
 
-/-- An HPKE private key, whose `tables` point to the certified `free`s. -/
-def hpkeKeyShape : Nat → Nat → Shape := hpkeShape table id
+/-- An HPKE private key. -/
+def hpkeKeyShape : Nat → Nat → Shape := hpkeShape table
 
 /-- With the tag `d` on the first half and any on the other, the paths found are
 the ones certified for them, each of which wipes the whole key. -/
 def hpkeAgrees (d : Nat) : Bool := (List.range 5).all fun e =>
-  (hpkePaths Rind.Drop.aarch64 d e).all (wipesLast 432 ·.reverse) &&
+  (hpkePaths Rind.Drop.aarch64 d e).all (wipesLast 424 ·.reverse) &&
     (explore (step hpkeCode (hpkeKeyShape d e) 128) 4000 { fn := hpkeKeyDrop }).any (found (hpkePaths Rind.Drop.aarch64 d e))
 
 end Rind.Drop.AArch64

@@ -47,10 +47,9 @@ case "${host%%-*}" in
             # as Westmere and the Goldmont and Tremont Atoms
             "RIND_CPU_DISABLE_avx=1 RIND_TEST_X86_AVX=0 RIND_TEST_X86_AES_HARDWARE=1"
             # aws-lc's vpaes and SSSE3 GHASH for CPUs without AES-NI or
-            # PCLMULQDQ, such as Core 2 and Nehalem, where rind-rustls and
-            # rind-dimpl prefer ChaCha20-Poly1305, and without SSE4.1 too, as
-            # the first Core 2s lack it, ChaCha20 and Poly1305 in separate
-            # passes
+            # PCLMULQDQ, such as Core 2 and Nehalem, where rind-dimpl prefers
+            # ChaCha20-Poly1305, and without SSE4.1 too, as the first Core 2s
+            # lack it, ChaCha20 and Poly1305 in separate passes
             "RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 RIND_TEST_X86_AES_HARDWARE=0 RIND_TEST_X86_SSE41=0"
             # aws-lc's integer SHA-1, SHA-256 and GHASH, rind's bitsliced
             # AES, and HACL*'s ChaCha20 at every length, for CPUs without
@@ -94,8 +93,9 @@ for tier in "${tiers[@]}"; do
     # Each tier is a list of assignments, split into words on purpose.
     read -r -a mask <<<"$tier"
     if [[ $1 == --build-tests ]]; then
-        # Keep the core tests on every mask. Only the TLS and DTLS adapters
-        # choose their cipher suite order themselves based on the CPU.
+        # Keep the core tests on every mask. Only the DTLS adapters choose
+        # their cipher suite order based on the CPU, and rind-rustls's tests
+        # check that it does not.
         tests='package(=rind) | package(=rind-tests)'
         if [[ $tier == *RIND_CPU_DISABLE_aes=1* ]]; then
             tests+=' | package(=rind-rustls) | package(=rind-dimpl) | package(=rind-str0m)'

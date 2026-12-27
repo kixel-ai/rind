@@ -88,7 +88,9 @@ pub static MD5: Algorithm = Algorithm {
 /// SHA-1, for legacy protocols only: its collision resistance is broken.
 ///
 /// HMAC-SHA1 does not rely on collision resistance, and remains required by
-/// STUN (RFC 8489) and SRTP (RFC 3711). No signature algorithm accepts it.
+/// STUN (RFC 8489) and SRTP (RFC 3711). Nothing signs with it, and only the RSA
+/// algorithms in [`rsa::verify::legacy`](crate::rsa::verify::legacy) verify
+/// signatures over it.
 pub static SHA1: Algorithm = Algorithm {
     id: Id::Sha1,
     hash: LegacySha1::hash,
@@ -434,6 +436,10 @@ impl fmt::Debug for Context {
 }
 
 /// The output of a hash function.
+///
+/// It has no `PartialEq`, as `==` leaks where two values differ. Where a digest
+/// or its input is secret, compare `as_ref()` with
+/// [`constant_time::verify`](crate::constant_time::verify).
 #[derive(Clone, Copy)]
 pub struct Digest {
     // An `Id`, not the algorithm, so a digest links no hash's code, and

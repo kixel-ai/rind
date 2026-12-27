@@ -6,7 +6,7 @@ failure, `∀ e, m ≠ .fail e`: Aeneas translates every Rust panic, an
 so `PanicFree` allows only a return (`Ok` or `Err`) or a divergence.
 `PanicFree.of_spec` and `PanicFree.of_dspec` derive it from a total or
 partial correctness theorem, so each entry point below takes it from the
-theorem this section states for it, under that theorem's hypotheses: the
+entry point's own theorem, under that theorem's hypotheses: the
 outside facts (`Runs`, `Held`, a CPU check's return), the hand models of
 untranslated dispatch, the invariant its key type's constructors establish,
 and for a message hashed in one call `maxInput`, past which `mid::sha2`
@@ -38,10 +38,8 @@ stated within that constructor's post, for every key it returns.
   (including its custom-IV separate-tag open), ChaCha20-Poly1305, and
   XChaCha20-Poly1305 opening; ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation;
-  X-Wing ciphertexts, encapsulation keys, and decapsulation, over
-  `XWingModel`'s abstract ML-KEM-768, whose `from_bytes` and decapsulation
-  returning are hypotheses until
-  `quest/m4/aeneas-fn-pointers.md` lands; ML-DSA public
+  X-Wing ciphertexts, encapsulation keys, and decapsulation, given that
+  ML-KEM-768's `from_bytes` and decapsulation return; ML-DSA public
   keys, alone and from SPKI, one-shot verification, streaming verification
   with no limit on the combined length of the chunks, expanded secret keys
   and PKCS#8 key pairs; and SLH-DSA verification;
@@ -78,7 +76,7 @@ The following proofs also cover the outer key encodings and dispatch.
   Portable also covers X25519 agreement and X-Wing ciphertext parsing.
 - On x86_64 and aarch64, `RsaOaepLoad.lean` covers all five RSA-OAEP
   loaders, encryption and decryption. The operations inherit the hypotheses
-  of `RsaOaepApi.lean` above. The message and ciphertext are arbitrary.
+  of `RsaOaepApi.lean`. The message and ciphertext are arbitrary.
 - `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
   aarch64, armv7 and 64-bit portable.
   `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
@@ -86,7 +84,7 @@ The following proofs also cover the outer key encodings and dispatch.
   `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
   Both wrappers model the descriptor projection and call the translated
   SPKI reader. The ledger lists the files with their Rust quotes,
-  `EcdsaDispatch.lean` and `Setup/FunsExternal.lean`, respectively.
+  `EcdsaDispatch.lean` and `HpkeSetup.lean`, respectively.
 - On x86_64, `AnyKey.lean` models `rind::KeyPair::from_pkcs8` through
   the selected loader. It discards
   returned values after each loader and preserves failure and divergence.

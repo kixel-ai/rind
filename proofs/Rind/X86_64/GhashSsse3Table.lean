@@ -25,13 +25,18 @@ def block (v : Pair) : BitVec 128 := v.val[1]!.bv ++ v.val[0]!.bv
 def next (v : BitVec 128) : BitVec 128 :=
   if v.getLsbD 0 then (v >>> 1) ^^^ (0xE1 <<< 120) else v >>> 1
 
+/-- The value barrier `low::ct::opaque` on a `u64` is the identity. -/
+private theorem opaque_u64 (x : U64) : low.ct.opaque U64.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
+
 @[step]
 theorem times_x_spec (v : Pair) : times_x v ⦃ r => block r = next (block v) ⦄ := by
   unfold times_x
+  simp only [opaque_u64]
   step*
   simp only [block, Std.Array.make, Std.Array.from_val, List.getElem!_eq_getElem?_getD,
-    List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some, i6_post1, i5_post1,
-    carry_post1, i1_post, core.num.U64.wrapping_sub_bv_eq, i_post1, i4_post1, i2_post1, i3_post1]
+    List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some, i7_post1, i6_post1,
+    carry_post1, i2_post, core.num.U64.wrapping_sub_bv_eq, i_post1, i5_post1, i3_post1, i4_post1]
   rw [List.getElem?_eq_getElem (by simp), List.getElem?_eq_getElem (by simp), ← hi_post, ← lo_post]
   change ((lo.bv >>> 1 ^^^ (0xe100000000000000#64 &&& (0#64 - (hi.bv &&& 1#64)))) ++
     (lo.bv <<< 63 ||| hi.bv >>> 1)) = next (lo.bv ++ hi.bv)

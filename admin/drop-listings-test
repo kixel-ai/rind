@@ -86,8 +86,7 @@ def run(action, build):
 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
-    tool.DROP, tool.CERTIFICATES, tool.DOC = root, root / "Drop.lean", root / "table.md"
-    tool.DOC.write_text("")
+    tool.DROP, tool.CERTIFICATES = root, root / "Drop.lean"
     original = "\n" + CERTIFICATES.format("x86_64") + "\n" + CERTIFICATES.format("aarch64") + "\nend\n"
     tool.CERTIFICATES.write_text(original)
 
@@ -182,13 +181,6 @@ with tempfile.TemporaryDirectory() as tmp:
     (root / "paths").write_text("")
     assert run("certify", root)[0].endswith("every certificate still holds\n")
 
-    # The document's table takes each entry's sizes, x86_64's first, and nothing else in it changes.
-    build(aarch64=ARM.replace("drop key 32", "drop key 48"))
-    table = "| Type | Entry | x86_64 | aarch64 |\n|---|---|---:|---:|\n| `Key` | `key` | {} |\n| `Gone` | `gone` | 1 | 2 |\n"
-    tool.DOC.write_text(table.format("8 | 8"))
-    assert "set the sizes" in run("certify", root)[0] and tool.DOC.read_text() == table.format("32 | 48")
-    assert "set the sizes" not in run("certify", root)[0]
-
     # One that needs a hand stops it, by name, before it rewrites any other, and with the instruction where its path stops.
     build(aarch64=clean)
     for module, text in (("Aarch64", arm), ("X86_64", x86)):
@@ -202,6 +194,6 @@ with tempfile.TemporaryDirectory() as tmp:
         (root / "paths").write_text(f"glue x86_64 key\n{glue}\nrefused {refusal}\n")
         out, stopped = run("certify", root)
         assert stopped and f"\n{refusal.split(': ')[0]}: {why}" in stopped, (out, stopped)
-        assert tool.CERTIFICATES.read_text() == want and tool.DOC.read_text() == table.format("32 | 48")
+        assert tool.CERTIFICATES.read_text() == want
 
 print("drop-listings-test: ok", file=sys.stderr)

@@ -1,6 +1,5 @@
 module
 public import Aeneas
-public import Curve25519Dalek.Funs
 public import Rind.Hide
 public import Rind.Portable.DerLink
 @[expose] public section
@@ -14,7 +13,7 @@ about them beyond what each theorem takes as a hypothesis.
 The value barriers below, `low::ct::opaque`'s, are identities written by hand,
 not translated. `admin/prove` fails unless these quotes are still their Rust: the
 empty assembly on a 32-bit and a 64-bit word, the two halves a 32-bit target
-hides, and the `black_box` where rind has no assembly.
+hides, and the `black_box` of each where rind has no assembly.
 
 ```rust
         fn opaque_u32(mut v: u32) -> u32 {
@@ -39,6 +38,10 @@ hides, and the `black_box` where rind has no assembly.
         }
 
         fn opaque_u32(v: u32) -> u32 {
+            core::hint::black_box(v)
+        }
+
+        fn opaque_u64(v: u64) -> u64 {
             core::hint::black_box(v)
         }
 
@@ -79,6 +82,10 @@ opaque low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt
 `Rind.Hide` models. -/
 abbrev low.generic.hide.hide := rind.hide
 
+/-- Wiping a value, which no proof observes: the translation ignores drops. -/
+opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
+  T → Result T
+
 /-- `ZeroableRef::new`: its value, as `low.generic.zeroise.ZeroableRef` models
 it. -/
 def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
@@ -87,17 +94,50 @@ def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
 
 /-! The NIST curves share the agreement enum but lie outside the X25519 proof. -/
 
-opaque high.curve.P256.Insts.RindHighAgreementAgreePrivateKey :
-    high.agreement.Agree high.curve.P256 mid.p256.PrivateKey := by
-  constructor <;> exact default
+namespace high.curve.P256.Insts.RindHighAgreementAgreePrivateKey
+opaque random : Result (core.result.Result mid.p256.PrivateKey error.Error)
+opaque load : high.agreement.Algorithm → high.agreement.Source →
+  Result (core.result.Result (mid.p256.PrivateKey × high.agreement.PublicKey) error.Error)
+opaque wrap : mid.p256.PrivateKey → Result high.agreement.Private
+opaque encode_public : mid.p256.PrivateKey → high.agreement.Algorithm → Result high.agreement.PublicKey
+opaque agree : mid.p256.PrivateKey → Slice Std.U8 → Result (core.result.Result high.agreement.Secret error.Error)
+opaque encode_pkcs8 : mid.p256.PrivateKey → Slice Std.U8 → Slice Std.U8 →
+  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+opaque encode_scalar : mid.p256.PrivateKey → Slice Std.U8 →
+  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+opaque parse_public : high.agreement.Algorithm → Slice Std.U8 →
+  Result (core.result.Result high.agreement.PublicKey error.Error)
+end high.curve.P256.Insts.RindHighAgreementAgreePrivateKey
 
-opaque high.curve.P384.Insts.RindHighAgreementAgreePrivateKey :
-    high.agreement.Agree high.curve.P384 mid.p384.PrivateKey := by
-  constructor <;> exact default
+namespace high.curve.P384.Insts.RindHighAgreementAgreePrivateKey
+opaque random : Result (core.result.Result mid.p384.PrivateKey error.Error)
+opaque load : high.agreement.Algorithm → high.agreement.Source →
+  Result (core.result.Result (mid.p384.PrivateKey × high.agreement.PublicKey) error.Error)
+opaque wrap : mid.p384.PrivateKey → Result high.agreement.Private
+opaque encode_public : mid.p384.PrivateKey → high.agreement.Algorithm → Result high.agreement.PublicKey
+opaque agree : mid.p384.PrivateKey → Slice Std.U8 → Result (core.result.Result high.agreement.Secret error.Error)
+opaque encode_pkcs8 : mid.p384.PrivateKey → Slice Std.U8 → Slice Std.U8 →
+  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+opaque encode_scalar : mid.p384.PrivateKey → Slice Std.U8 →
+  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+opaque parse_public : high.agreement.Algorithm → Slice Std.U8 →
+  Result (core.result.Result high.agreement.PublicKey error.Error)
+end high.curve.P384.Insts.RindHighAgreementAgreePrivateKey
 
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey :
-    high.agreement.Agree high.curve.P521 mid.p521.PrivateKey := by
-  constructor <;> exact default
+namespace high.curve.P521.Insts.RindHighAgreementAgreePrivateKey
+opaque random : Result (core.result.Result mid.p521.PrivateKey error.Error)
+opaque load : high.agreement.Algorithm → high.agreement.Source →
+  Result (core.result.Result (mid.p521.PrivateKey × high.agreement.PublicKey) error.Error)
+opaque wrap : mid.p521.PrivateKey → Result high.agreement.Private
+opaque encode_public : mid.p521.PrivateKey → high.agreement.Algorithm → Result high.agreement.PublicKey
+opaque agree : mid.p521.PrivateKey → Slice Std.U8 → Result (core.result.Result high.agreement.Secret error.Error)
+opaque encode_pkcs8 : mid.p521.PrivateKey → Slice Std.U8 → Slice Std.U8 →
+  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+opaque encode_scalar : mid.p521.PrivateKey → Slice Std.U8 →
+  Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+opaque parse_public : high.agreement.Algorithm → Slice Std.U8 →
+  Result (core.result.Result high.agreement.PublicKey error.Error)
+end high.curve.P521.Insts.RindHighAgreementAgreePrivateKey
 
 opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
   : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →
@@ -107,10 +147,26 @@ opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_
   : mid.x25519.PrivateKey → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 
-noncomputable def curve25519_dalek.montgomery.MontgomeryPoint.mul_clamped :=
-  Curve25519Dalek.montgomery.MontgomeryPoint.mul_clamped
+/-! fiat-crypto's field and scalar arithmetic, whose contracts are the axioms
+of `Rind.Portable.Curve25519Fiat`. -/
 
-noncomputable def curve25519_dalek.montgomery.MontgomeryPoint.mul_base_clamped :=
-  Curve25519Dalek.montgomery.MontgomeryPoint.mul_base_clamped
+namespace low.portable.curve25519.field
+
+/-- A field element within the tight bounds, by its limbs. -/
+local notation "Tight" => fiat_25519_tight_field_element
+/-- A field element within the loose bounds, by its limbs. -/
+local notation "Loose" => fiat_25519_loose_field_element
+
+opaque fiat_25519_add : Loose → Tight → Tight → Result Loose
+opaque fiat_25519_sub : Loose → Tight → Tight → Result Loose
+opaque fiat_25519_opp : Loose → Tight → Result Loose
+opaque fiat_25519_carry : Tight → Loose → Result Tight
+opaque fiat_25519_carry_mul : Tight → Loose → Loose → Result Tight
+opaque fiat_25519_carry_square : Tight → Loose → Result Tight
+opaque fiat_25519_carry_scmul_121666 : Tight → Loose → Result Tight
+opaque fiat_25519_to_bytes : Std.Array U8 32#usize → Tight → Result (Std.Array U8 32#usize)
+opaque fiat_25519_from_bytes : Tight → Std.Array U8 32#usize → Result Tight
+
+end low.portable.curve25519.field
 
 end rind.portable

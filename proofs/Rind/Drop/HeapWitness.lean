@@ -22,15 +22,11 @@ def leaky : Heap := ⟨fun _ => False, fun _ _ => True, fun _ _ => trivial⟩
 def valueAt : Addr := 0x100000
 def blockAt (k : Nat) : Addr := .ofNat 64 (0x400000 + 0x10000 * k)
 
-/-- The value's `k`th static table, in the first megabyte with the program. -/
-def tableAt (k : Nat) : Addr := .ofNat 64 (0xf0000 + 8 * k)
-
 /-- Where the block at a base is, or the value. -/
 def baseAt (blocks : List Block) (b : Base) : Addr := (blocks.findIdx? (·.base = b)).elim valueAt blockAt
 
-/-- Zeros, but for what gives the value that shape: its tags, the pointers to
-its tables, and its blocks' tags, pointers and, where it holds their length, a
-length of four. -/
+/-- Zeros, but for what gives the value that shape: its tags, and its blocks'
+tags, pointers and, where it holds their length, a length of four. -/
 def owned (sh : Shape) : Mem :=
   let blocks : Mem := sh.blocks.zipIdx.foldl (fun (m : Mem) (b, k) =>
     let m := b.tags.foldl (fun m f => m.write (valueAt + .ofNat 64 f.off) 1 (if f.is then f.k else ~~~f.k)) m
@@ -38,8 +34,7 @@ def owned (sh : Shape) : Mem :=
     match b.size with
     | .const _ => m
     | .field c off _ _ => m.write (baseAt sh.blocks c + .ofNat 64 off) 8 4) fun _ => 0
-  let tags : Mem := sh.tags.foldl (fun (m : Mem) (off, k) => m.write (valueAt + .ofNat 64 off) 1 k) blocks
-  sh.tables.zipIdx.foldl (fun (m : Mem) ((b, _), k) => m.write (valueAt + .ofNat 64 (b.headD 0)) 8 (tableAt k)) tags
+  sh.tags.foldl (fun (m : Mem) (off, k) => m.write (valueAt + .ofNat 64 off) 1 k) blocks
 
 /-- Every address on the way to `b` is past the first megabyte. -/
 def far (m : Mem) : Addr → Base → Bool
@@ -49,9 +44,8 @@ def far (m : Mem) : Addr → Base → Bool
 /-- `owned` did give the value the shape. -/
 def Shape.placed (sh : Shape) : Bool :=
   let m := owned sh
-  sh.size ≤ 16384 && sh.blocks.length ≤ 5 && sh.tables.length ≤ 2 &&
+  sh.size ≤ 16384 && sh.blocks.length ≤ 5 &&
   sh.tags.all (fun (off, k) => off < 2 ^ 20 && m (valueAt + .ofNat 64 off) == k) &&
-  sh.tables.zipIdx.all (fun ((b, _), k) => b.length == 1 && b.headD 0 < 2 ^ 20 && m.read (valueAt + .ofNat 64 (b.headD 0)) 8 == tableAt k) &&
   sh.blocks.zipIdx.all fun (b, k) =>
     b.tags.all (fun f => f.off < 2 ^ 20 && f.on (m (valueAt + .ofNat 64 f.off))) && far m valueAt b.base &&
       start m valueAt b.base = blockAt k && 0 < b.size.of m valueAt && b.size.of m valueAt ≤ 0x10000 &&
@@ -61,7 +55,7 @@ def Shape.placed (sh : Shape) : Bool :=
 
 theorem Shape.placed_size {sh : Shape} (ok : sh.placed = true) : sh.size ≤ 16384 := by
   simp only [Shape.placed, Bool.and_eq_true, decide_eq_true_eq] at ok
-  exact ok.1.1.1.1.1
+  exact ok.1.1.1
 
 theorem at_value {off : Nat} (h : off < 2 ^ 20) : 0x100000 ≤ (valueAt + BitVec.ofNat 64 off).toNat := by
   simp only [valueAt, BitVec.ofNat_eq_ofNat, BitVec.toNat_add, BitVec.toNat_ofNat]
@@ -84,41 +78,6 @@ theorem far_start : ∀ {b : Base} {p : Addr}, far m p b = true → start m' p b
     simp only [start, far_read same h.1.1 h.1.2 (Nat.le_refl 8)]
     exact far_start h.2
 
-/-- Each table is where the value says. -/
-theorem Shape.owned_table {sh : Shape} (ok : sh.placed = true) (eq : m = owned sh) {b : Base} {name : String}
-    (h : (b, name) ∈ sh.tables) : ∃ k < 2, sh.tables[k]? = some (b, name) ∧ start m' valueAt b = tableAt k := by
-  subst eq
-  simp only [Shape.placed, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at ok
-  obtain ⟨k, hk⟩ := List.getElem?_of_mem h
-  obtain ⟨⟨one, lt⟩, is⟩ := ok.1.2 ((b, name), k) (List.mk_mem_zipIdx_iff_getElem?.mpr hk)
-  refine ⟨k, Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp hk).1 ok.1.1.1.2, hk, ?_⟩
-  obtain ⟨off, rfl⟩ := List.length_eq_one_iff.mp (beq_iff_eq.mp one)
-  rw [beq_iff_eq] at is
-  exact (far_read same (by decide) lt (Nat.le_refl 8)).trans is
-
-omit same in
-/-- What the tables hold: each one's first quadword is its function's address. -/
-def Shape.statics (sh : Shape) (symbol : String → Addr) (x : Addr) : VG.Byte :=
-  (sh.tables[(x.toNat - 0xf0000) / 8]?).elim 0 fun t => (symbol t.2).extractLsb' (8 * (x.toNat % 8)) 8
-
-omit same in
-theorem table_byte {k i : Nat} (hk : k < 2) (hi : i < 8) : (tableAt k + BitVec.ofNat 64 i).toNat = 0xf0000 + 8 * k + i := by
-  simp only [tableAt, BitVec.toNat_add, BitVec.toNat_ofNat]
-  omega
-
-omit same in
-theorem Shape.statics_read {sh : Shape} {symbol : String → Addr} {k : Nat} {b : Base} {name : String}
-    (is : ∀ x : Addr, 0xf0000 ≤ x.toNat → x.toNat < 0x100000 → m x = sh.statics symbol x) (hk : k < 2)
-    (h : sh.tables[k]? = some (b, name)) : m.read (tableAt k) 8 = symbol name := by
-  refine Eq.trans (Mem.read_congr (m' := Mem.writeW (fun _ => 0) (tableAt k) (symbol name)) fun i hi => ?_)
-    (Mem.readW_writeW_self64 _ _ _)
-  have at' := table_byte hk hi
-  have back : (tableAt k + BitVec.ofNat 64 i - tableAt k).toNat = i := at_offset (by omega)
-  rw [is _ (by omega) (by omega), Shape.statics, at', show (0xf0000 + 8 * k + i - 0xf0000) / 8 = k by omega, h,
-    show (0xf0000 + 8 * k + i) % 8 = i by omega]
-  simp only [Mem.writeW, Mem.write, back, ite_eq_left hi, Option.elim_some]
-  rfl
-
 /-- A value at `valueAt` owns each block of its table in a memory that is
 `owned` but for the first megabyte, if the drop's scratch is elsewhere. -/
 theorem Shape.owned_ready {sh : Shape} (ok : sh.placed = true) (eq : m = owned sh) {scratch : Addr → Prop}
@@ -127,7 +86,7 @@ theorem Shape.owned_ready {sh : Shape} (ok : sh.placed = true) (eq : m = owned s
       ∀ b ∈ sh.blocks, sh.Has m' valueAt b ∧ ∃ k < 5, (b.cell m' valueAt).start = blockAt k ∧ (b.cell m' valueAt).size ≤ 0x10000 := by
   subst eq
   simp only [Shape.placed, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at ok
-  obtain ⟨⟨⟨⟨⟨size, few⟩, _⟩, tags⟩, _⟩, ok⟩ := ok
+  obtain ⟨⟨⟨size, few⟩, tags⟩, ok⟩ := ok
   have at' (b : Block) (hb : b ∈ sh.blocks) : ∃ k < 5, sh.blocks[k]? = some b ∧ (∀ f ∈ b.tags, f.on (m' (valueAt + .ofNat 64 f.off)) = true) ∧
       start m' valueAt b.base = blockAt k ∧ 0 < b.size.of m' valueAt ∧ b.size.of m' valueAt ≤ 0x10000 := by
     obtain ⟨k, hk⟩ := List.getElem?_of_mem hb

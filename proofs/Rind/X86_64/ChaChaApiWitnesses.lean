@@ -1,7 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.ChaCha20Poly1305
-public import Rind.X86_64.ChaChaSealer
+public import Rind.X86_64.ChaChaSealerApi
 public import Rind.X86_64.ChaChaDispatchWitnesses
 @[expose] public section
 
@@ -54,7 +54,9 @@ theorem chachaOpenTagOfEmpty (h : EmptyOpen) :
 theorem chachaOpenOfEmpty (h : EmptyOpen) : hypotheses_of% chacha20_poly1305_open :=
   ⟨_, _, keyHolds, nonce, bytes 0#usize, bytes 16#usize, (by simpa [bytesLength] using h), by decide, trivial⟩
 
+-- BEGIN xchacha
 theorem randomNonceOpenOfEmpty (h : EmptyOpen) : hypotheses_of% randomized_nonce_key_open :=
   ⟨⟨⟨key.key⟩⟩, ⟨Array.repeat 24#usize 0#u8⟩, bytes 0#usize, bytes 16#usize, (by simpa [bytesLength] using h), by decide, trivial⟩
+-- END xchacha
 
 end rind.x86_64.witness

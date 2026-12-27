@@ -544,6 +544,10 @@ impl KeyPair {
     }
 
     /// Signs `message` with a fresh nonce.
+    ///
+    /// The nonce is RFC 6979's, with 16 random bytes mixed in, so signing one
+    /// message twice gives two signatures, and signing fails if the random
+    /// source does.
     pub fn sign(&self, message: &[u8]) -> Result<Signature, Error> {
         let mut output = [0; SIGNATURE_MAX_LEN];
         let signature = on_ecdsa!(self, |pair| (pair.ops.get().sign)(
@@ -824,8 +828,7 @@ Drops are not modelled, as everywhere in the translation.
 
 /- P-521's `Curve` impl reaches its comb table, one 27 by 288 literal which
 Lean's compiler leaves uncompiled, so the impl, and with it the dispatch that
-names it, is noncomputable, as `Rind.X86_64.Dispatch`'s is. Nothing here is
-run. -/
+names it, is noncomputable. Nothing here is run. -/
 noncomputable section
 
 namespace rind.x86_64

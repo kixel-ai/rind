@@ -7,14 +7,6 @@ criteria = "safe-to-deploy"
 delta = "0.3.1 -> 0.3.2"
 notes = "Reviewed the whole source delta: build.rs, lib.rs, miri.rs, x86.rs, aarch64.rs, loongarch64.rs, Cargo.toml, and tests. build.rs only runs $RUSTC --print target-features and writes a macro file to OUT_DIR. At runtime the crate opens no network, file, or process. x86: each CPUID leaf and subleaf is read only within the bounds leaf 0, 0x80000000, and leaf 7's EAX report; XGETBV runs only after CPUID reports XSAVE and OSXSAVE; AVX-512 now also requires AVX2, FMA, F16C, and opmask/ZMM XCR0 state, and AVX2 the SSE3 to SSE4.2 bits, which only narrows detection. aarch64: getauxval takes no pointers, __system_property_get reads into a PROP_VALUE_MAX buffer, and sysctlbyname is read-only into a u32 with its size; grouped HWCAP checks now require every bit. loongarch64 only swaps std::arch::asm for core::arch::asm."
 
-[[audits.curve25519-dalek]]
-who = "Claude Opus 5.5 <noreply@anthropic.com>"
-criteria = "safe-to-deploy"
-delta = "5.0.0 -> 5.1.0"
-notes = """
-Agent review for kixel-ai/rind#1223. The delta fixes the AVX-512 IFMA backend's negate_lazy bias (RUSTSEC-2026-0620, now 32p). It factors the NAF-digit step into add_naf_digit! and serial squaring into square_limbs, both moving existing code. It adds vartime_triple_scalar_mul_basepoint (serial and vector), HalfWidthScalar, decompress_rfc8032 and decompress_nist_full, precomputed tables, docs and tests. There is no new unsafe beyond the crate's existing unsafe_target_feature_specialize attribute on the new vector routine. There is no build script change, and no I/O, network, process or environment access. The new dev-dependency is hex-literal.
-"""
-
 [[audits.getrandom]]
 who = "Claude Opus 5.6 <noreply@anthropic.com>"
 criteria = "safe-to-deploy"

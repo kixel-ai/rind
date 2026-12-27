@@ -19,7 +19,6 @@
 
 use aws_lc_rs::digest;
 use aws_lc_rs::signature::{self as theirs, UnparsedPublicKey};
-use curve25519_dalek::edwards::CompressedEdwardsY;
 use der::{spki, spki_parameters, trailing};
 use libfuzzer_sys::fuzz_target;
 use oracle::Nist;
@@ -564,9 +563,12 @@ fn refused(ours: Ours, key: &[u8]) -> bool {
         // and rind refuses a key of small order, under which signatures
         // nobody made verify.
         Ours::Ed25519 => match <[u8; 32]>::try_from(key) {
-            Ok(key) => CompressedEdwardsY(key)
-                .decompress()
-                .is_some_and(|point| point.is_small_order()),
+            Ok(key) => {
+                let curve = oracle::reference::edwards25519();
+                curve.decode(&key).is_some_and(|point| {
+                    curve.mul(&8u32.into(), &point) == oracle::reference::Edwards::identity()
+                })
+            }
             Err(_) => true,
         },
         // aws-lc-rs also takes a `SubjectPublicKeyInfo`; rind takes only the

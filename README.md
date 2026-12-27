@@ -22,9 +22,11 @@
 
 Rind proves its cryptography in [Lean][lean], from the Rust API down to the assembly it ships. A proof holds for every possible input, not just the ones a test tries. The work isn’t finished: [coverage][coverage] varies by operation and CPU.
 
-[Aeneas][aeneas] translates the Rust API into Lean, and a model of each CPU instruction says what the assembly does. Rind checks its models against audited semantics, [Arm’s own specification][sail] for AArch64 and [Kraken][kraken] for x86-64, but not every instruction is covered yet. Some assembly arrives already proven, such as [s2n-bignum][s2n]’s.
+[Aeneas][aeneas] translates the Rust API into Lean, and a model of each CPU instruction says what the assembly does. Rind checks its x86-64 models against [Kraken][kraken]’s audited instruction semantics, though coverage is still incomplete. Some assembly arrives already proven, such as [s2n-bignum][s2n]’s.
 
 Like recent LLM-discovered math proofs, LLM slop marked ✓ is as trustworthy as the audited [foundations][trust] it rests on, which are publicly maintained with named human reviewers. Where no such foundation exists, such as an instruction no audited model covers, Rind writes its own model, tests it against real CPUs and emulators, and marks the proof unaudited (?).
+
+Rind’s own ✓ means correct results and no panics. It doesn’t cover constant time or wiping keys: [coverage][coverage] shows what checks each operation’s constant time beside its proof.
 
 - **[Correctness][theorem]** For every valid input, the result matches the specification.
 - **[Constant time][ct-proof]** In assembly with a constant-time proof, branches and memory addresses never depend on secret data. Compiled Rust is mostly tested instead. Argon2id is the exception: its standard requires secret-dependent addresses.
@@ -60,7 +62,7 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | QUIC headers | 1.00× ? | 1.42× | - | 1.54× | - | - | - |
 | X25519MLKEM768 | 1.00× | 1.54× | 3.03× | - | 1.30× | - | - |
 
-✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement
+Functional correctness: ✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement
 
 aws-lc-rs has no public HPKE API.
 
@@ -128,6 +130,9 @@ rind-rustls = "0.23"
 ```rust,ignore
 rind_rustls::default_provider().install_default().unwrap();
 ```
+
+A second install in one process fails, so tests should ignore its error, and a
+library should pass the provider to `builder_with_provider` instead.
 
 ### rcgen
 
@@ -201,6 +206,9 @@ thread.
 let _dit = rind::cpu::Dit::hold();
 ```
 
+The guard is not `Send`, so in a multi-threaded async runtime hold it between
+`.await`s, never across one.
+
 ### Debug builds
 
 Some dependencies branch on secrets in debug builds. Before using real keys
@@ -230,7 +238,6 @@ code retains its original licenses, listed in [LICENSE].
 
 [lean]: https://lean-lang.org/
 [s2n]: https://github.com/awslabs/s2n-bignum
-[sail]: https://github.com/rems-project/sail-arm
 [kraken]: https://github.com/AeneasVerif/kraken
 [aeneas]: https://github.com/AeneasVerif/aeneas
 [theorem]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean
@@ -250,7 +257,7 @@ code retains its original licenses, listed in [LICENSE].
 [security]: https://github.com/kixel-ai/rind/blob/main/SECURITY.md
 [gaps]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#known-gaps
 [build-cost]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost
-[testing]: https://github.com/kixel-ai/rind/blob/main/TESTING.md#primitives
+[testing]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md#checks-and-their-limits
 [proofs]: https://github.com/kixel-ai/rind/blob/main/proofs/README.md
 [algorithms]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md
 [sources]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md#sources

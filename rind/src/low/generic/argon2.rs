@@ -241,7 +241,7 @@ impl Argon2Kernel {
 #[inline(always)]
 #[cfg_attr(
     all(rind_backend = "aarch64", not(test)),
-    allow(
+    expect(
         dead_code,
         reason = "aarch64 runs NEON instead, and only its tests compare against this"
     )
@@ -326,7 +326,6 @@ fn permute_row(words: &mut [u64; 128], row: usize) {
     clippy::arithmetic_side_effects,
     reason = "column < 8 selects one pair from each of eight 16-word rows"
 )]
-#[allow(clippy::needless_range_loop, reason = "Aeneas needs indexed loops")]
 fn permute_column(words: &mut [u64; 128], column: usize) {
     let mut v = [0; 16];
     for i in 0..16 {
@@ -355,7 +354,7 @@ fn permute16(v: &mut [u64; 16]) {
 #[inline(always)]
 #[cfg_attr(
     all(rind_backend = "aarch64", not(test)),
-    allow(dead_code, reason = "only argon2_compress calls this")
+    expect(dead_code, reason = "only argon2_compress calls this")
 )]
 #[expect(
     clippy::indexing_slicing,
@@ -375,7 +374,7 @@ fn gb(v: &mut [u64; 16], a: usize, b: usize, c: usize, d: usize) {
 #[inline(always)]
 #[cfg_attr(
     all(rind_backend = "aarch64", not(test)),
-    allow(dead_code, reason = "only argon2_compress calls this")
+    expect(dead_code, reason = "only argon2_compress calls this")
 )]
 fn fbla(x: u64, y: u64) -> u64 {
     // Wrapping: a 32x32-bit product cannot overflow, but a debug build's

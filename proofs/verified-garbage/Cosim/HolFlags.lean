@@ -40,7 +40,7 @@ private def forms : List (String × Nat × Nat × Insn) := Id.run do
     ("ADOX", 64, 0, .vg (.adox d src)), ("MUL2", 64, 0, .vg (.mul r)),
     ("MULX4", 64, 0, .vg (.mulx .r8 d src)), ("IMUL", 64, 0, .vg (.imul d r)),
     ("IMUL3", 64, 0, .vg (.imul3 d r 2)), ("DEC", 32, 0, .dec32 d),
-    ("DEC", 64, 0, .dec d), ("INC", 64, 0, .inc d), ("NEG", 64, 0, .neg d),
+    ("DEC", 64, 0, .dec d), ("INC", 64, 0, .inc d), ("NEG", 64, 0, .neg d), ("NEG", 32, 0, .neg32 d),
     ("NOT", 64, 0, .notReg d), ("XCHG", 64, 0, .xchg d r),
     ("STC", 0, 0, .stc), ("CMC", 0, 0, .cmc), ("ENDBR64", 0, 0, .endbr64)]
 

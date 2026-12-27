@@ -3,7 +3,7 @@ public import Rind.X86_64.ChaCha20Ssse3Layout
 public import Rind.MemoryBytes
 public import Rind.X86_64.ChaCha20Ssse3Entry
 public import VerifiedGarbage.TCB.X86_64.Target
-public import RindIsa.Proven
+public import RindIsa.Proven.X86_64.ChaCha20
 
 @[expose] public section
 

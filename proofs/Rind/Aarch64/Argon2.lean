@@ -42,9 +42,15 @@ open rind.aarch64 rind.aarch64.argon2 rind.argon2.low.generic.argon2 in
 theorem compress_spec (sha : Bool) (x y : Argon2Block) (out : Option Argon2Block) :
     compress sha x y out = ok (result x y out) := by
   have run : WP.spec (compress sha x y out) (fun r => r = result x y out) := by
-    cases sha <;> cases out with
-    | none => exact argon2Call.compress (aapcs64_call.argon2 (by constructor)) rfl rfl rfl rfl rfl
-    | some old => exact argon2Call.compress (aapcs64_call.argon2 (by constructor)) rfl rfl rfl rfl rfl
+    match sha, out with
+    | true, none =>
+      exact argon2Call.compress (sha := true) (aapcs64_call.argon2 (.sha3Set x y)).sail rfl rfl rfl rfl rfl
+    | true, some old =>
+      exact argon2Call.compress (sha := true) (aapcs64_call.argon2 (.sha3Xor x y old)).sail rfl rfl rfl rfl rfl
+    | false, none =>
+      exact argon2Call.compress (sha := false) (aapcs64_call.argon2 (.neonSet x y)).sail rfl rfl rfl rfl rfl
+    | false, some old =>
+      exact argon2Call.compress (sha := false) (aapcs64_call.argon2 (.neonXor x y old)).sail rfl rfl rfl rfl rfl
   obtain ⟨r, hr, he⟩ := returned run
   exact hr.trans (congrArg ok he)
 

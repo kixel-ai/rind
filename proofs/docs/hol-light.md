@@ -49,6 +49,27 @@ file the proof reads or the dev shell changes. Only the fork's proofs can run
 this way, so a ✓ that reached one of mlkem-native's, as none does, would be
 refused.
 
+### Axioms generated from HOL Light
+
+`admin/hol-axioms` restates each HOL Light theorem about a routine as a Lean
+axiom about its Rust wrapper, in `Rind/<Arch>/Generated/`. Its docstring gives
+the rules, and `admin/hol-axioms-armv7`'s gives armv7's. `admin/prove bytes`
+fails if a committed axiom differs. What this trusts:
+
+- For upstream proofs, the run stubs `prove`, so it reads each statement and
+  proves nothing. A [replay](#replayed-upstream-proofs) proves those a ✓ reaches.
+- The generator reads the theorem and the Rust correctly. The TOML files give its
+  vocabulary and it fails on a constant they lack.
+- `DROPPED` lists the machine conditions it leaves out, each with its reason. The
+  linker and Rust's calling convention must meet them.
+- An axiom keeps as a hypothesis any premise the wrapper does not guarantee. Two
+  shared `&` arguments may alias, so their separation is one. On armv7 so is
+  a length below 2^32 bytes, which Lean's `usize` does not imply.
+
+`proofs/hol-light/<arch>/statements.json` holds the statements of rind's own
+proofs. To refresh it, run `admin/prove hol-light <arch>` for every cited proof,
+then copy `.tmp/prove/hol-light/<arch>-statements.json` over it.
+
 ### Developing a proof
 
 To develop one of rind's, `sh/subshell.sh hol-light -- admin/prove session

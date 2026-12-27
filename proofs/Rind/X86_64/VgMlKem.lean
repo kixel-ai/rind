@@ -7,7 +7,7 @@ open Aeneas Aeneas.Std Result VG.Spec.MlKem
 /- The Rust dispatch, argument layout and return conversion at the FFI boundary.
 
 ```rust
-struct Scratch(MaybeUninit<[u64; 4096]>);
+struct Scratch([u64; 4096]);
 
     pub(crate) fn check_ek(self, ek: &[u8; 1184]) -> bool {
         check_ek(HaveAvx2::check(), ek)
@@ -15,14 +15,6 @@ struct Scratch(MaybeUninit<[u64; 4096]>);
 
     pub(crate) fn encaps(self, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8; 1088])> {
         encaps(Width::best(), ek, m)
-    }
-
-    fn new() -> Self {
-        Self(MaybeUninit::uninit())
-    }
-
-    fn as_mut_ptr(&mut self) -> *mut [u64; 4096] {
-        self.0.as_mut_ptr()
     }
 
     fn best() -> Self {
@@ -60,8 +52,8 @@ fn encaps(width: Width, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8;
     use vg::*;
     let mut key = [0u8; 32];
     let mut ct = [0u8; 1088];
-    let mut scratch = Scratch::new();
-    let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr());
+    let mut scratch = MaybeUninit::<Scratch>::uninit();
+    let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr().cast());
     // SAFETY: every pointer is to a distinct Rust object valid for its size,
     // so none overlaps another, the stack, or the end of the address space.
     // The caller checked `ek`. `width` proves the CPU has its variant's
@@ -89,7 +81,7 @@ fn encaps(width: Width, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8;
     pub(crate) fn keygen(self, seed: &[u8; 64]) -> Option<[u8; 2400]> {
         let mut ek = [0u8; 1184];
         let mut dk = [0u8; 2400];
-        let mut scratch = Scratch::new();
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
         // SAFETY: every pointer is to a distinct Rust object valid for its
         // size, so none overlaps another, the stack, or the end of the
         // address space; `self` proves the CPU has the routine's features.
@@ -98,7 +90,7 @@ fn encaps(width: Width, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8;
                 seed,
                 &mut ek,
                 &mut dk,
-                scratch.as_mut_ptr(),
+                scratch.as_mut_ptr().cast(),
             ))
         };
         (ok == 1).then_some(dk)
@@ -106,14 +98,14 @@ fn encaps(width: Width, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8;
 
     pub(crate) fn decaps(self, dk: &[u8; 2400], ct: &[u8; 1088]) -> Option<[u8; 32]> {
         let mut key = [0u8; 32];
-        let mut scratch = Scratch::new();
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
         // SAFETY: as for `keygen`, and `keygen` wrote `dk`.
         let ok = unsafe {
             asm_call!(unsafe extern "sysv64" (vg::vg_mlkem768_decaps_avx512::vg_mlkem768_decaps_avx512)(
                 dk,
                 ct,
                 &mut key,
-                scratch.as_mut_ptr(),
+                scratch.as_mut_ptr().cast(),
             ))
         };
         (ok == 1).then_some(key)
@@ -127,7 +119,7 @@ fn encaps(width: Width, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8;
     ) -> Option<([u8; 32], [u8; 1088])> {
         let mut key = [0u8; 32];
         let mut ct = [0u8; 1088];
-        let mut scratch = Scratch::new();
+        let mut scratch = MaybeUninit::<Scratch>::uninit();
         // SAFETY: as for `keygen`, and the caller checked `ek` and that `h`
         // is its hash.
         let ok = unsafe {
@@ -137,7 +129,7 @@ fn encaps(width: Width, ek: &[u8; 1184], m: &[u8; 32]) -> Option<([u8; 32], [u8;
                 m,
                 &mut key,
                 &mut ct,
-                scratch.as_mut_ptr(),
+                scratch.as_mut_ptr().cast(),
             ))
         };
         (ok == 1).then_some((key, ct))

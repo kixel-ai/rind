@@ -3,7 +3,7 @@
 	import type { Status } from "../lib/benchmarks";
 	import type { matrix } from "../lib/matrix";
 
-	const { groups, names, hosts, proofs, marks, statusLabels, bins }: typeof matrix = $props();
+	const { groups, names, hosts, proofs, marks, statusLabels, bins, stale, full }: typeof matrix = $props();
 	const legendStatuses = ["full", "assumed", "partial"] as const;
 	let ready = $state(false);
 	onMount(() => { ready = true; });
@@ -45,6 +45,15 @@
 {#snippet mark(status: Status | null)}
 	{#if status}
 		<b class:partial={status === "partial"} title={marks[status].meaning} aria-label={marks[status].meaning}>{marks[status].glyph}</b>
+	{/if}
+{/snippet}
+
+{#snippet recheck(lib: string, status: Status | null | undefined)}
+	{#if lib === "rind" && status === "full" && stale}
+		<a class="recheck" href={stale}>stale</a>
+	{/if}
+	{#if lib === "rind" && status === "full" && full}
+		<a class="replay-sha" href={full.href} title="Last passing full replay">{full.sha}</a>
 	{/if}
 {/snippet}
 
@@ -103,7 +112,7 @@
 								<td>
 									{#if score}
 										<span class="score" data-bin={score.bin}>
-											{score.ratio.toFixed(2)}× {@render mark(score.status)}
+											{score.ratio.toFixed(2)}× {@render mark(score.status)} {@render recheck(lib, score.status)}
 										</span>
 									{:else}–{/if}
 								</td>
@@ -124,6 +133,7 @@
 															{@render mark(cell.proof.status)}
 														</a>
 													{/if}
+													{@render recheck(lib, cell.proof?.status)}
 												</span>
 											{:else}–{/if}
 										</td>
@@ -212,6 +222,9 @@
 		background: linear-gradient(to right, currentColor 50%, transparent 50%);
 	}
 	figcaption b { color: var(--fg); }
+	.score a { color: inherit; }
+	.score, .time { flex-wrap: wrap; }
+	.replay-sha { flex-basis: 100%; justify-content: center; font: 0.75rem var(--mono); }
 	.time a { display: inline-flex; text-decoration: none; }
 	.time a:hover { transform: scale(1.18); }
 	button {

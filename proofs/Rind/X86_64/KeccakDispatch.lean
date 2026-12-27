@@ -258,4 +258,12 @@ theorem keccak_nof8_f1600_spec (h : RunsSha3) (n : Usize) (hn : 1 ≤ n.val ∧ 
       rw [hr, List.map_take]
     · exact generic_nof8_spec h n hn a
 
+/-- Whether eight states permute together, a check of the CPU that finishes. -/
+theorem keccak8_together_spec (h : RunsSha3) :
+    ∃ b, low.x86_64.sha3_keccak8_f1600.keccak8_together = ok b := by
+  obtain ⟨-, -, -, ⟨t, ht⟩⟩ := h
+  unfold low.x86_64.sha3_keccak8_f1600.keccak8_together
+  simp only [ht, bind_ok]
+  exact ⟨t.isSome, rfl⟩
+
 end rind.x86_64

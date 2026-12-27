@@ -28,7 +28,10 @@ def note(event, args):
 
 sys.addaudithook(note)
 
+import git_env
 import lean_dependencies as d
+
+git_env.clear()
 
 FULL_RUN, OTHER_RUN = "1" * 64, "2" * 64
 RECORD = {"axiom": False, "lines": 1, "sha256": "0" * 64, "source": "def x := 0"}
@@ -56,7 +59,7 @@ class Changed(unittest.TestCase):
         {"library": "rind", "operations": ["fine"], "theorems": ["rind.other"]},
     ]
 
-    def compare(self, evidence, affected, owners=None):
+    def compare(self, evidence, affected, owners=None, delta=False):
         """Whether the run passes, what it says, and the file it writes."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -64,9 +67,17 @@ class Changed(unittest.TestCase):
             committed, written = root / "committed/lean-proofs.json", root / "lean-proofs.json"
             committed.write_text(text := d.summary_text(FULL_RUN, self.committed))
             with mock.patch.object(d, "SUMMARY", committed), redirect_stderr(said := io.StringIO()):
-                passed = d.compare_changed(root / "graphs", evidence.keys(), self.entries, evidence, owners or self.owners, affected)
+                roots = {name for name in evidence if ":" not in name} if delta else evidence.keys()
+                passed = d.compare_changed(root / "graphs", roots, self.entries, evidence, owners or self.owners, affected, delta=delta)
             self.assertEqual(committed.read_text(), text)
             return passed, said.getvalue(), d.load_summary(written.read_text(), written) if written.exists() else None
+
+    def test_delta_merges_only_reachable_theorems(self):
+        changed = self.committed | {"rind.user": proof("Rind.New")}
+        passed, _, written = self.compare({"rind.user": changed["rind.user"]}, {"Rind.User"}, delta=True)
+        self.assertFalse(passed)
+        self.assertEqual(set(written[1]), set(self.committed))
+        self.assertEqual(written[1]["rind.user"], changed["rind.user"])
 
     def test_unchanged(self):
         passed, said, written = self.compare(self.committed, {"Rind.User"})
@@ -121,6 +132,54 @@ class Changed(unittest.TestCase):
                 self.assertFalse(passed)
                 self.assertIn("needs the maintainer:\n  Rind.X:x\n" + "".join(f"    {line}\n" for line in lines), said)
                 self.assertEqual(written, (FULL_RUN, evidence))
+
+    def test_delta_compares_affected_signature_ahead_of_its_mark(self):
+        base = self.committed
+        ahead = d.signed_ahead({"Rind.User:x": RECORD | {"sha256": "1" * 64}}, {})
+        passed, said, written = self.compare(ahead, {"Rind.User"}, delta=True)
+        self.assertFalse(passed)
+        self.assertIn("Rind.User:x", said)
+        self.assertEqual(written[1], self.committed | ahead)
+
+        with mock.patch.object(self, "committed", base | ahead):
+            passed, said, written = self.compare(base, {"Rind.User"}, delta=True)
+        self.assertFalse(passed)
+        self.assertIn("Rind.User:x", said)
+        self.assertNotIn("Rind.User:x", written[1])
+
+    def test_delta_rejects_changed_assumptions(self):
+        for current in ([], [needs("Q")], [needs("P", "rind.user")], [needs("P", within=["Other"])]):
+            evidence = {"rind.user": proof(assumes=current)}
+            self.assertEqual(d.restore_delta_assumptions(evidence, self.committed, {"rind.user"}), {"rind.user"})
+            self.assertEqual(evidence["rind.user"]["assumes"], current)
+
+    def test_delta_rejects_ambiguous_credits(self):
+        # A full run distinguishes Child a from Child b by their provers.
+        # With neither prover replayed both collapse to one deduplicated leaf.
+        for old, partial in [
+            ([needs("Child", "x"), needs("Child")], [needs("Child")]),
+            ([needs("Parent", "x", parts=[needs("Child")]), needs("Child", "y")], [needs("Child")]),
+            ([needs("Parent", "user", parts=[needs("Child"), needs("Child", "y")])],
+             [needs("Parent", "user", parts=[needs("Child")])]),
+        ]:
+            committed = {"user": proof(assumes=old)}
+            evidence = {"user": proof(assumes=partial)}
+            self.assertEqual(d.restore_delta_assumptions(evidence, committed, {"user"}), {"user"})
+            self.assertEqual(evidence["user"]["assumes"], partial)
+
+    def test_delta_credits_through_predicateless_conjunction(self):
+        def node(name, *parts):
+            return {"code": [], "claims": [], "expr": ["c", [name], []], "predicate": [name] if name != "And" else None,
+                    "closed": False, "value": False, "parts": parts}
+
+        parent = node("Parent", node("And", node("Child", node("Child") | {"closed": True, "predicate": None})))
+        old = [needs("Parent", "p", parts=[needs("Child", "c", parts=[needs("Child")])])]
+        committed = {"user": proof(assumes=old)}
+        partial = d.requirements(parent, {}, "user", set())
+        self.assertEqual(partial, [needs("Child")])
+        evidence = {"user": proof(assumes=partial)}
+        self.assertFalse(d.restore_delta_assumptions(evidence, committed, {"user"}))
+        self.assertEqual(evidence, committed)
 
     def test_new_and_removed_theorems(self):
         added = self.committed | {"rind.new": proof("Rind.Old")}
@@ -251,11 +310,14 @@ class Inputs(unittest.TestCase):
         loader = importlib.machinery.SourceFileLoader("lean_modules", str(d.ROOT / "admin/lean-modules"))
         lean_modules = importlib.util.module_from_spec(importlib.util.spec_from_loader("lean_modules", loader))
         read = {p.relative_to(d.ROOT).as_posix() for p in (Path(name).resolve() for name in READ)
-                if p.is_relative_to(d.ROOT) and p.is_file() and "__pycache__" not in p.parts} - {"admin/lean-verdicts-test"}
+                if p.is_relative_to(d.ROOT) and p.is_file() and "__pycache__" not in p.parts} - {"admin/lean-verdicts-test", "admin/git_env.py"}
         loader.exec_module(lean_modules)
         self.assertLessEqual({"admin/lean-reviewed", "admin/lean_foundations.py", "admin/proof-quotes", "admin/lean-copies", "benchmarks/verified.toml",
                               "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "thirdparty/s2n-bignum/RIND.md"}, read)
-        self.assertEqual([p for p in sorted(read) if not re.fullmatch(lean_modules.CHECKS["verdicts"].paths, p)], [])
+        self.assertEqual(
+            [p for p in sorted(read) if p != "benchmarks/lean-proofs.json" and not re.fullmatch(lean_modules.CHECKS["verdicts"].paths, p)],
+            [],
+        )
 
 
 if __name__ == "__main__":

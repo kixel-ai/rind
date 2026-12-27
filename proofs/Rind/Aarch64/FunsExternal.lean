@@ -30,7 +30,7 @@ opaque low.aarch64.bignum_point_select.bignum_aff_point_select_p521
 
 /-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
 inline assembly block that hands the compiler back its operand unseen, so the
-value itself, as `core.hint.black_box` is. -/
+value itself. -/
 def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
   ok x
 
@@ -263,8 +263,8 @@ opaque low.generic.zeroise.zeroise
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
 
-/-- `ZeroableRef::new`, as `Rind.Aarch64.Dispatch` models a `ZeroableRef`: its
-value. -/
+/-- `ZeroableRef::new`: its value, as `low.generic.zeroise.ZeroableRef` models
+it. -/
 def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
     Result (low.generic.zeroise.ZeroableRef T) :=
   ok value

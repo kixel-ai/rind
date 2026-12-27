@@ -48,7 +48,7 @@ opaque low.x86_64.mlkem_frombytes.mlkem_frombytes
   : low.generic.mlkem.MlkemPoly → Array Std.U8 384#usize → Result low.generic.mlkem.MlkemPoly
 
 opaque low.x86_64.mlkem_tobytes.mlkem_tobytes
-  : Array Std.U8 384#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 384#usize)
+  : Array Std.U8 512#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 512#usize)
 
 opaque low.x86_64.mlkem_unpack.mlkem_unpack
   : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly

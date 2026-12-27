@@ -1,10 +1,10 @@
 module
 public import Rind.X86_64.P384Keygen
-public import Rind.X86_64.Dispatch
+public import Rind.X86_64.AgreementApi
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
-/-! The agreement API for P-384, over the curve proof and the shared dispatch model. -/
+/-! The agreement API for P-384, over the curve proof. -/
 
 set_option exponentiation.threshold 400
 
@@ -34,8 +34,8 @@ def p384Agreement (k : Nat) (peer : List U8) (r : core.result.Result high.agreem
 /-- `key` is a P-384 key whose scalar is `d`, holding its public key: X9.62's
 uncompressed encoding of `d` times the generator. -/
 def p384Key (d : Nat) (key : high.agreement.PrivateKey) : Prop :=
-  ∃ k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey, key.«private» = .P384 k ∧
-    wordsNat k.key.scalar.val = d ∧
+  ∃ k : mid.p384.PrivateKey, key.«private» = .P384 k ∧
+    wordsNat k.scalar.val = d ∧
     high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref key.«public» ⦃ b =>
       p384PublicKey d b.val ⦄
 
@@ -100,15 +100,12 @@ theorem encode_public_key_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.Private
   exact WP.spec_mono (encode_public_spec h hvg k algorithm x y hk hq hc)
     fun pk hpk => public_key_of_coords _ x y hq pk hpk
 
-/-- A key and its public key, as `Keyed::private_key` keeps them, is a `p384Key`. -/
+/-- A key and its public key, as `generate_on` and `load_on` keep them, are a `p384Key`. -/
 theorem private_key_spec (k : mid.p384.PrivateKey) (pk : high.agreement.PublicKey)
     (hpk : high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
       p384PublicKey (wordsNat k.scalar.val) b.val ⦄) :
-    high.agreement.Keyed.private_key high.curve.P384.Insts.RindHighAgreementAgreePrivateKey k pk ⦃ key =>
-      p384Key (wordsNat k.scalar.val) key ⦄ := by
-  simp only [high.agreement.Keyed.private_key,
-    high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.wrap, bind_ok, WP.spec_ok]
-  exact ⟨{ key := k, ops := () }, rfl, rfl, hpk⟩
+    p384Key (wordsNat k.scalar.val) { «private» := .P384 k, «public» := pk } :=
+  ⟨k, rfl, rfl, hpk⟩
 
 theorem load_scalar_spec (h : Runs) (hvg : RunsP384) (algorithm : high.agreement.Algorithm) (b : Slice U8) :
     high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.load algorithm (.Scalar b) ⦃ r =>
@@ -146,12 +143,13 @@ end P384
 
 open P384
 
-/-! ## The agreement API, `high::agreement`, through the modelled dispatch -/
+/-! ## The agreement API, `high::agreement`, through its dispatch -/
 
 /-- P-384 key generation: `p384Keygen`. `drawKey_first` is what the loop does
 for any source: a key of the first of up to 64 draws in [1, n), unless a draw
 fails before one is. -/
-theorem p384_generate (h : Runs) (hvg : RunsP384) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
+theorem p384_generate
+    (h : Runs) (hvg : RunsP384) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 48#usize 0#u8).to_slice = ok (r, out)) :
     high.agreement.PrivateKey.generate high.agreement.ECDH_P384 ⦃ key => p384Keygen r out key ⦄ := by
   have hl : out.length = 48 := by simpa [Slice.length] using getrandom.fill_length hfill
@@ -161,14 +159,15 @@ theorem p384_generate (h : Runs) (hvg : RunsP384) (r : core.result.Result Unit g
   have wrap (k : mid.p384.PrivateKey) (d : Nat) (hk : wordsNat k.scalar.val = d) (hd : 0 < d ∧ d < n384) :
       (do
         let pk ← high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_public k high.agreement.ECDH_P384
-        let key ← high.agreement.Keyed.private_key high.curve.P384.Insts.RindHighAgreementAgreePrivateKey k pk
-        ok (core.result.Result.Ok key : core.result.Result high.agreement.PrivateKey error.Error)) ⦃ key => ∃ key', key = .Ok key' ∧ p384Key d key' ⦄ := by
+        let p ← high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.wrap k
+        ok (core.result.Result.Ok { «private» := p, «public» := pk } :
+          core.result.Result high.agreement.PrivateKey error.Error)) ⦃ key => ∃ key', key = .Ok key' ∧ p384Key d key' ⦄ := by
     subst hk
     step with P384.encode_public_key_spec h hvg k _ hd.1 hd.2 as ⟨pk, hpk⟩
-    step with P384.private_key_spec k pk hpk as ⟨key, hkey⟩
-    exact ⟨_, rfl, hkey⟩
-  unfold high.agreement.PrivateKey.generate high.agreement.ECDH_P384 high.agreement.Algorithm.generate
-    high.agreement.Keyed.generate
+    simp only [high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.wrap, bind_ok, WP.spec_ok]
+    exact ⟨_, rfl, P384.private_key_spec k pk hpk⟩
+  rw [P384.generate_dispatch]
+  unfold high.agreement.PrivateKey.generate_on
   simp only [high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.random]
   step with P384.new_random_spec h hfill as ⟨key, hkey⟩
   simp only [SystemKey, P384.ValidDraw, P384.OfDraw, hout] at hkey
@@ -176,38 +175,44 @@ theorem p384_generate (h : Runs) (hvg : RunsP384) (r : core.result.Result Unit g
   rcases r with _ | e
   · simp only at hkey ⊢
     rcases hkey with ⟨hv, k, rfl, hk⟩ | ⟨hv, rfl | ⟨b, k, hb, rfl, hk⟩⟩
-    · simp only [hv, and_self, ↓reduceIte]
+    · simp only [hv, and_self, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
       exact wrap k _ hk hv
-    · simp [hv]
-    · simp only [hv, ↓reduceIte]
+    · simp [hv, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    · simp only [hv, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
       apply WP.spec_mono (wrap k _ hk hb)
       rintro key ⟨key', rfl, hkey'⟩
       exact .inr ⟨_, key', hb, rfl, hkey'⟩
   · subst hkey
-    simp
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- A P-384 key loaded from its scalar is refused unless it is 48 bytes and,
 read big-endian, in [1, n), and otherwise is that scalar, as
 `p384_generate`'s is a draw's. -/
-theorem p384_from_scalar (h : Runs) (hvg : RunsP384) (b : Slice U8) :
+theorem p384_from_scalar
+    (h : Runs) (hvg : RunsP384) (b : Slice U8) :
     high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P384 b ⦃ key =>
       if b.length = 48 then
         if 0 < beNat b.val ∧ beNat b.val < n384 then
           ∃ key', key = .Ok key' ∧ p384Key (beNat b.val) key'
         else key = core.result.Result.Err (.KeyRejected .ScalarOutOfRange)
       else key = core.result.Result.Err (.KeyRejected .WrongLength) ⦄ := by
-  unfold high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P384 high.agreement.Algorithm.load
-    high.agreement.Keyed.load
+  rw [high.agreement.PrivateKey.from_scalar, P384.load_dispatch]
+  unfold high.agreement.PrivateKey.load_on
   step with load_scalar_spec h hvg _ b as ⟨r, hr⟩
   split_ifs at hr ⊢
   · obtain ⟨k, pk, rfl, hk, hpk⟩ := hr
-    simp only
-    step with private_key_spec k pk (hk ▸ hpk) as ⟨key', hkey'⟩
-    exact ⟨key', rfl, hk ▸ hkey'⟩
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.wrap, uncurry_apply_pair,
+      WP.spec_ok]
+    exact ⟨_, rfl, hk ▸ P384.private_key_spec k pk (hk ▸ hpk)⟩
   · subst hr
-    simp
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   · subst hr
-    simp
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- A P-384 key's public key: X9.62's uncompressed encoding of its scalar
 times the generator, which `p384_generate` and `p384_from_scalar` show every
@@ -255,15 +260,14 @@ end P384
 
 open P384 in
 /-- P-384 ECDH with a key whose scalar is `k`'s: `p384Agreement`. -/
-theorem p384_agree (h : Runs) (key : high.agreement.PrivateKey)
-    (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
+theorem p384_agree
+    (h : Runs) (key : high.agreement.PrivateKey)
+    (k : mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
     (peer : Slice U8) :
     high.agreement.PrivateKey.agree key peer ⦃ r =>
-      p384Agreement (wordsNat k.key.scalar.val) peer.val r ⦄ := by
-  unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
-  rw [hk]
-  step with agree_spec h k.key peer as ⟨r, hr⟩
-  rcases r with s | e <;> simpa using hr
+      p384Agreement (wordsNat k.scalar.val) peer.val r ⦄ := by
+  rw [P384.agree_dispatch hk]
+  exact agree_spec h k peer
 
 /-- The shared secret's bytes are the ones `p384_agree` states. -/
 theorem p384_shared_secret (s : mid.p384.SharedSecret) :

@@ -70,7 +70,7 @@ export const coverage: { leak: string; cover: Cover; text: string }[] = [
 	{
 		leak: "Branches and memory addresses",
 		cover: "Proven and tested",
-		text: `Proofs cover much of the assembly. Tests cover the rest and the compiled Rust, but only on Linux. Wasm has neither. [Gaps by algorithm](${blob}/TESTING.md#primitives)`,
+		text: `Proofs cover much of the assembly. Tests cover the rest and the compiled Rust, but only on Linux. Wasm has neither. [Where the checks are thinnest](${blob}/docs/audit/overview.md#where-the-checks-are-thinnest)`,
 	},
 	{
 		leak: "Instructions with varying speed",

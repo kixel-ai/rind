@@ -98,8 +98,8 @@ opaque low.arm.keccak1600_armv4.permute_interleaved :
 opaque low.arm.keccak1600_armv4.permute_neon :
   low.arm.cpu.HaveNeon → Array U64 25#usize → Result (Array U64 25#usize)
 
-/-- `ZeroableRef::new`, as `Rind.Armv7.Dispatch` models a `ZeroableRef`: its
-value. -/
+/-- `ZeroableRef::new`: its value, as `low.generic.zeroise.ZeroableRef` models
+it. -/
 def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
     Result (low.generic.zeroise.ZeroableRef T) :=
   ok value

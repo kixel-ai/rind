@@ -21,11 +21,6 @@ The check that a second push uploads nothing goes away: it tests Quest's publish
 
 Verify with `just check` and `just ci`. After landing, dispatch `nix-cache.yml` once on `main`, which sets `verify: true`, and confirm that both architectures publish and verify: [kixel-ai/quest#2582](https://github.com/kixel-ai/quest/pull/2582) merged before any real push had gone through the shared workflow.
 
-## Waiting
-
-- kixel-ai/dotfiles: step 1 of https://github.com/kixel-ai/dotfiles/issues/1580 deploys `packages/cache` with https://github.com/kixel-ai/quest/pull/2582, so the Worker accepts the reusable workflow's `job_workflow_ref`. Wait for step 1 only, not for the issue to close, since its step 3 is the first migrated consumer run.
-- kixel-ai/quest: a release after v0.39.33 includes the reusable workflow. Check with `gh api 'repos/kixel-ai/quest/contents/.github/workflows/nix-cache-publish.yml?ref=<tag>'`, or pin a full `main` commit SHA if the maintainer prefers not to wait for the daily 06:17 UTC release.
-
 ## Closes
 
 - [#2888](https://github.com/kixel-ai/rind/issues/2888)

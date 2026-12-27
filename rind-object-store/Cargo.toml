@@ -5,7 +5,8 @@ edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.me"
 license = "Apache-2.0 OR ISC OR MIT-0"
-description = "object_store CryptoProvider backed by rind"
+description = "object_store CryptoProvider backed by rind, fast cryptography with proofs in Lean"
+keywords = ["object-store", "s3", "cloud", "crypto", "verified"]
 categories = ["cryptography"]
 rust-version.workspace = true
 readme = "README.md"
@@ -16,6 +17,8 @@ role = "adapter"
 [dependencies]
 # object_store exposes its CryptoProvider only with a cloud backend enabled;
 # gcp-base is the one that adds no dependencies beyond the shared cloud-base.
+# Keep Cargo.lock at 0.14.2 because 0.14.3 raises object_store's MSRV above
+# the workspace's 1.90.
 object_store = { version = "0.14", default-features = false, features = ["gcp-base"] }
 # Constant-time base64, for the PEM keys object_store hands over.
 base64ct = "1.8"

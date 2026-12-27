@@ -14,10 +14,10 @@ outright. `admin/prove` writes armv7's copy of this file. -/
 /-- Every parameter set uses rind's portable arithmetic in both directions. -/
 theorem portable_dispatch (ps : ParameterSet) :
     MlKemLayout.Simd ∧ VgKeyPairChecks ps ∧ MlKemKem.VgEncapsChecks ps ∧
-    mid.mlkem.vg_key_pair (base ps) = ok none ∧ mid.mlkem.vg_encaps (base ps) = ok none := by
-  refine ⟨trivial, trivial, trivial, ?_, (MlKemKem.vg_encaps_none_iff ps _ (base_set ps)).2 trivial⟩
+    mid.mlkem.vg_key_pair (params ps) = ok none ∧ mid.mlkem.vg_encaps (params ps) = ok none := by
+  refine ⟨trivial, trivial, trivial, ?_, (MlKemKem.vg_encaps_none_iff ps _ (params_set ps)).2 trivial⟩
   unfold mid.mlkem.vg_key_pair
-  simp only [(base_set _).K, bind_ok]
+  simp only [(params_set _).K, bind_ok]
   cases ps <;> rfl
 
 end rind.portable.MlKemApi
@@ -30,16 +30,17 @@ open MlKemApi MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemSample MlKemKeygen
 open scoped Spec.Notations
 
 theorem mlkem_ciphertext_new_panic_free (ps : ParameterSet) (bytes : Slice U8) :
-    PanicFree (high.kem.Ciphertext.new (alg ps).inst bytes) :=
+    PanicFree (high.kem.Ciphertext.new (inst ps) bytes) :=
   .of_spec (ciphertext_new_spec ps bytes)
 
 /-- `EncapsulationKey::new` never panics: it returns, or diverges only where
 FIPS 203's `SampleNTT` would. -/
-theorem mlkem_encapsulation_key_new_panic_free (h : Runs) (h3 : RunsSha3) (ps : ParameterSet)
+theorem mlkem_encapsulation_key_new_panic_free (h : Runs) (h3 : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet)
     (bytes : Slice U8) :
-    PanicFree (high.kem.EncapsulationKey.new (alg ps).inst bytes) := by
+    PanicFree (high.kem.EncapsulationKey.new (inst ps) bytes) := by
   obtain ⟨hs, -, hv, -, -⟩ := portable_dispatch ps
-  obtain ⟨h1, h2⟩ := encapsulation_key_new_fips h hs h3 ps hv bytes
+  obtain ⟨h1, h2⟩ := encapsulation_key_new_fips h hs h3 hmcdt ps hv bytes
   refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
   intro hvg hl hkc
   by_contra hH
@@ -47,21 +48,23 @@ theorem mlkem_encapsulation_key_new_panic_free (h : Runs) (h3 : RunsSha3) (ps : 
 
 /-- `DecapsulationKey::new` never panics: it returns, or diverges only where
 FIPS 203's `SampleNTT` would. -/
-theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (h3 : RunsSha3) (ps : ParameterSet)
+theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (h3 : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet)
     (bytes : Slice U8) :
-    PanicFree (high.kem.DecapsulationKey.new (high.kem.mlkemSet (params ps)) bytes) := by
+    PanicFree (high.kem.DecapsulationKey.new (mlkem ps) bytes) := by
   obtain ⟨hs, -, hv, -, -⟩ := portable_dispatch ps
-  obtain ⟨h1, h2⟩ := new_fips h hs h3 ps hv bytes
+  obtain ⟨h1, h2⟩ := new_fips h hs h3 hmcdt ps hv bytes
   exact Classical.byContradiction fun hpf => hpf (.of_dspec (h2 fun hH => hpf (.of_spec (h1 hH))))
 
 /-- Decapsulating any ciphertext never panics, with a key that holds `D`: it
 returns, or diverges only where FIPS 203's `SampleNTT` would. -/
-theorem mlkem_decapsulate_panic_free (h : Runs) (h3 : RunsSha3) (ps : ParameterSet)
-    (sk : high.kem.Impl.DecapsulationKey (alg ps)) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
-    (c : (alg ps).Ciphertext) :
-    PanicFree (high.kem.DecapsulationKey.decapsulate (alg ps).inst sk c) := by
+theorem mlkem_decapsulate_panic_free (h : Runs) (h3 : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet)
+    (sk : MlKemApi.DecapsulationKey ps) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
+    (c : MlKemPke.CtBytes ps) :
+    PanicFree (high.kem.DecapsulationKey.decapsulate (inst ps) sk c) := by
   obtain ⟨hs, hkc, -, -, -⟩ := portable_dispatch ps
-  have hd := decapsulate_fips h hs h3 ps sk (fun _ _ => hkc) D hk c
+  have hd := decapsulate_fips h hs h3 hmcdt ps sk (fun _ _ => hkc) D hk c
   refine Classical.byContradiction fun hpf => hpf (.of_spec (hd.1 ?_))
   intro hn1 hn2
   by_contra hH

@@ -1,18 +1,16 @@
-#![no_main]
-
 //! XChaCha20-Poly1305 opening what aws-lc seals, tampered with, against
 //! aws-lc and RustCrypto opening it. aws-lc-rs has no XChaCha20-Poly1305, so
 //! this calls aws-lc directly.
 
 use chacha20poly1305::XChaCha20Poly1305;
 use chacha20poly1305::aead::{AeadInOut, KeyInit};
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 use rind::aead::{RandomNonce, RandomizedNonceKey};
 
-mod edit;
+use crate::edit;
 
 #[derive(Arbitrary, Debug)]
-struct Input {
+pub(super) struct Input {
     key: [u8; 32],
     nonce: [u8; 24],
     aad: Vec<u8>,
@@ -20,7 +18,7 @@ struct Input {
     edit: edit::Edit,
 }
 
-fuzz_target!(|input: Input| {
+pub(super) fn check(input: Input) {
     let Input {
         key,
         nonce,
@@ -45,7 +43,7 @@ fuzz_target!(|input: Input| {
         true => assert!(ours.is_err()),
         false => assert_eq!(ours.unwrap(), plain),
     }
-});
+}
 
 enum Op {
     Seal,

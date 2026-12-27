@@ -8,11 +8,12 @@ These probes measure compatibility. They confer no proof marks.
 On 2026-12-16 on azure-x64, the weekly selector kept 1,923 modules out of
 1,965 at [the tested revision](https://github.com/kixel-ai/rind/commit/bbd1b5b470b59f29a4191a0abd4ed855348bfed1).
 Of 57 groups, three had no declarations. Each candidate ran on all 54 others,
-with the existing 8 GiB process-group cap per step, the host's 8 MiB shell
+with the then-default 8 GiB process-group cap per step (now
+`RIND_PROVE_EXTERNAL_KERNELS_MEMORY=8G`), the host's 8 MiB shell
 stack limit and the Lean runtime's default thread stacks. Six group probes
 could overlap. Wall times below sum checker invocations and exclude export,
 audit and build time. They measure time to verdict, including early exits.
-They cannot establish a successful run within the weekly 360 minutes.
+They cannot establish a successful run within the weekly job's limit, then 360 minutes.
 
 | Checker | Accepted groups | Checker wall time | Peak RSS (KiB) |
 | --- | ---: | ---: | ---: |

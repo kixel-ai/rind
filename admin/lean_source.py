@@ -36,7 +36,7 @@ def starts_interpolation(out):
     return INTERPOLATED.search(prefix) is not None
 
 
-def strip(src, *, elab=False):
+def strip(src, *, elab=False, keep_lines=False):
     """Mask comments, literal text and escaped names, retaining interpolated terms."""
     # No piece may be empty: the last one's end is the last character emitted.
     out = []
@@ -106,6 +106,8 @@ def strip(src, *, elab=False):
             out.append(" ")
         else:
             out.append(" ")
+        if keep_lines and (lines := src.count("\n", at, i)):
+            out.append("\n" * lines)
         copied = i
     if copied < n:
         out.append(src[copied:])

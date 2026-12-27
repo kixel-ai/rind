@@ -100,10 +100,6 @@ end
 section
 open rind.portable rind.portable.kdf
 
-deriving instance Repr for kdf.high.asn1.Error
-deriving instance Repr for kdf.error.KeyFormatError
-deriving instance Repr for kdf.error.Error
-
 /-- HKDF into `out`, then into a QUIC header key, which masks `sample`. -/
 def hkdf (a : high.hmac.Algorithm) (salt ikm : Slice U8) (info : Slice (Slice U8)) (out : Slice U8)
     (sample : Std.Array U8 16#usize) : Result String := do

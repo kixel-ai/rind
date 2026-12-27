@@ -33,21 +33,22 @@ export const adapters = ["ring", "aws-lc-rs", "rustls", "rcgen"].map((name) => {
 
 export const proofTitle = "What does Lean prove?";
 const proofBlocks = section(readme, proofTitle).filter((t) => t.type !== "space");
-const [scope, model, trust, properties, links, ...rest] = proofBlocks;
+const [scope, model, trust, marks, properties, links, ...rest] = proofBlocks;
 if (
 	scope?.type !== "paragraph" ||
 	trust?.type !== "paragraph" ||
 	model?.type !== "paragraph" ||
+	marks?.type !== "paragraph" ||
 	properties?.type !== "list" ||
 	links?.type !== "paragraph" ||
 	!links.text.startsWith("[Browse proofs by operation and CPU]") ||
 	rest.length
 ) {
-	throw new Error("expected the proof overview, model, trust, list of properties, and links in the README");
+	throw new Error("expected the proof overview, model, trust, what a ✓ covers, list of properties, and links in the README");
 }
-export const explanation = [scope, model, trust];
+export const explanation = [scope, model, trust, marks];
 export const guarantees = [properties];
-export const proofText = [scope, model, trust, properties];
+export const proofText = [...explanation, properties];
 
 // The homepage says up front how Rind was made and where it is checked.
 export const disclosure = "**LLM Generated**. See [rigor](/rigor).";

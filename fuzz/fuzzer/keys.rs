@@ -823,9 +823,9 @@ fn rsa_components(rsa: &Rsa, input: &[u8]) {
         return;
     };
     let ours = our_rsa::PublicKey::from_components(&our_rsa::PublicKeyComponents { n, e });
-    // aws-lc-rs checks components only when it verifies, so their key is the
-    // same components as DER. Both refuse an empty component or a leading
-    // zero, which DER cannot carry.
+    // aws-lc-rs checks components as it does DER, but makes a `PublicKey` only
+    // from DER, so their key is the same components as DER. Both refuse an
+    // empty component or a leading zero, which DER cannot carry.
     let theirs = match [n, e].iter().all(|x| x.first().is_some_and(|&b| b != 0)) {
         true => their_rsa_public(&rsa_public_key_der(n, e)),
         false => Err("leading zero"),

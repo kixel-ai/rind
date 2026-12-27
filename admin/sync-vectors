@@ -362,6 +362,8 @@ fetch() {
         mkdir -p "$dir.new/$(dirname "$file")"
         curl --fail --silent --show-error --location --output "$dir.new/$file" \
             "https://raw.githubusercontent.com/$repo/$rev/$file"
+        # Stored as `.zst` like the rest, so the tests need one decoder.
+        [[ $file != *.gz ]] || gzip -d "$dir.new/$file"
     done
     echo "https://github.com/$repo/tree/$rev" >"$dir.new/REVISION"
     swap "$dir"

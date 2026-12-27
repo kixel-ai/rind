@@ -49,7 +49,7 @@ The design adapts the pruned `release-aarch32-pi` quest (`git show 5417fcab7^:qu
 - Try each target on its own. If one cannot run natively, make that leg build-only (`cross build --tests`), and record why in `build.yml` and `docs/platforms.md`. Never keep QEMU for it.
 - Drop `qemu-user-binfmt` from the job.
 
-**Docs**: update the comments in `build.yml`, `sh/armv7.sh` and `sh/armv7-tiers.sh`, the QEMU claims in `docs/platforms.md`, `TESTING.md`'s armv7 tier rows if they still exist, and "Some GitHub arm64 runners lack AArch32" in `UPSTREAM.md`, where a re-run draws another machine.
+**Docs**: update the comments in `build.yml`, `sh/armv7.sh` and `sh/armv7-tiers.sh`, the QEMU claims in `docs/platforms.md`, and "Some GitHub arm64 runners lack AArch32" in `UPSTREAM.md`, where a re-run draws another machine.
 
 **Verify**
 
@@ -59,7 +59,6 @@ The design adapts the pruned `release-aarch32-pi` quest (`git show 5417fcab7^:qu
 ## Waiting
 
 - kixel-ai/dotfiles: [`quest/m2/runner-pi-bringup.md`](https://github.com/kixel-ai/dotfiles/blob/main/quest/m2/runner-pi-bringup.md) step 1 completes, so `pi-kixel-ai-public-aarch32-1` is online. With an org admin's token, `gh api --paginate orgs/kixel-ai/actions/runners --jq '.runners[] | select(.name == "pi-kixel-ai-public-aarch32-1") | .status'` prints `online`.
-- kixel-ai/dotfiles: [kixel-ai/dotfiles#1606](https://github.com/kixel-ai/dotfiles/issues/1606) admits `kixel-ai/rind/.github/workflows/build.yml@refs/heads/main` on `public-aarch32`. `gh issue view 1606 -R kixel-ai/dotfiles --json state --jq .state` prints `CLOSED`, and `public-aarch32.kixel-ai` in its `nixos/modules/ci-public-workflows.nix` lists the workflow.
 
 ## Closes
 

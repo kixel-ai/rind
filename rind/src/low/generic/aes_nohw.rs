@@ -691,17 +691,21 @@ impl NohwKey {
 /// x86_64 keeps the words and makes the bitsliced round keys again on each
 /// call, as aws-lc does: holding them would add half a kilobyte to every
 /// `AesKey`, on every CPU.
+///
+/// Every method stays out of line: the bitsliced round keys take half a
+/// kilobyte of stack, and inlining `schedule()` into an `AesKey` or
+/// `AesDecKey` loop lets LLVM hoist the `0..self.rounds + 1` check above the
+/// enum tag check, branching on the hardware variant's secret round-key bytes
+/// at `NohwKey::rounds`'s offset.
 #[cfg(rind_backend = "x86_64")]
 impl NohwKey {
     /// As [`Schedule::key_len`].
+    #[inline(never)]
     pub(crate) fn key_len(&self) -> usize {
         self.schedule().key_len()
     }
 
     /// Encrypts one block.
-    ///
-    /// Out of line: the bitsliced round keys take half a kilobyte of stack,
-    /// which would otherwise land on every caller of `AesKey`'s.
     #[must_use]
     #[inline(never)]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
@@ -709,11 +713,13 @@ impl NohwKey {
     }
 
     /// Decrypts one block in place.
+    #[inline(never)]
     pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
         self.schedule().decrypt_block(inout);
     }
 
     /// As [`Schedule::ctr32`].
+    #[inline(never)]
     pub(crate) fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
         if !blocks.is_empty() {
             self.schedule().ctr32(ivec, blocks);
@@ -721,11 +727,13 @@ impl NohwKey {
     }
 
     /// As [`Schedule::cbc_encrypt`].
+    #[inline(never)]
     pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         self.schedule().cbc_encrypt(iv, blocks);
     }
 
     /// As [`Schedule::cbc_decrypt`].
+    #[inline(never)]
     pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         self.schedule().cbc_decrypt(iv, blocks);
     }

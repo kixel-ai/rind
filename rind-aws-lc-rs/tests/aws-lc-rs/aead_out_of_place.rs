@@ -258,3 +258,83 @@ fn a_length_mismatch_is_refused_before_the_output_is_touched() {
         "a length mismatch must not write to the tag buffer"
     );
 }
+
+#[cfg(feature = "alloc")]
+#[test]
+fn appending_matches_the_scatter_seal() {
+    for alg in [&AES_128_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
+        for len in [0usize, 1, 17, 1024, 16384] {
+            for extra_in in [&[][..], &[23u8][..]] {
+                let plaintext = pattern(len);
+                let aad = [0x17u8, 0x03, 0x03, 0x40, 0x11];
+
+                let mut ciphertext = vec![UNWRITTEN; len];
+                let mut extra_and_tag = vec![UNWRITTEN; extra_in.len() + alg.tag_len()];
+                key_for(alg)
+                    .seal_out_of_place_scatter(
+                        nonce(),
+                        Aad::from(aad),
+                        &plaintext,
+                        &mut ciphertext,
+                        extra_in,
+                        &mut extra_and_tag,
+                    )
+                    .unwrap();
+
+                // Bytes already in the buffer, as a record header would be.
+                let mut out = vec![0x17u8, 0x03, 0x03];
+                key_for(alg)
+                    .seal_out_of_place_append(
+                        nonce(),
+                        Aad::from(aad),
+                        &plaintext,
+                        extra_in,
+                        &mut out,
+                    )
+                    .unwrap();
+
+                assert_eq!(
+                    out[..3],
+                    [0x17, 0x03, 0x03],
+                    "the prefix changed at len={len}"
+                );
+                assert_eq!(
+                    out[3..3 + len],
+                    ciphertext[..],
+                    "ciphertext differs at len={len}"
+                );
+                assert_eq!(
+                    out[3 + len..],
+                    extra_and_tag[..],
+                    "extra ciphertext or tag differs at len={len}"
+                );
+                assert_eq!(
+                    plaintext,
+                    pattern(len),
+                    "plaintext was mutated at len={len}"
+                );
+
+                // A buffer that already has the room, holding bytes of an earlier record,
+                // as when records are appended to a reused buffer.
+                let mut reused = vec![UNWRITTEN; out.len() + 7];
+                reused[..3].copy_from_slice(&[0x17, 0x03, 0x03]);
+                reused.truncate(3);
+                let capacity = reused.capacity();
+                key_for(alg)
+                    .seal_out_of_place_append(
+                        nonce(),
+                        Aad::from(aad),
+                        &plaintext,
+                        extra_in,
+                        &mut reused,
+                    )
+                    .unwrap();
+                assert_eq!(reused, out, "a reused buffer differs at len={len}");
+                assert_eq!(reused.capacity(), capacity, "reallocated at len={len}");
+            }
+        }
+    }
+}
+
+// rind-aws-lc-rs: `a_refused_append_leaves_the_output_alone` is removed, since
+// it needs AES-GCM-SIV to refuse; the TLS keys' test of that name is kept.

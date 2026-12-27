@@ -14,9 +14,9 @@ two complete sections per architecture.
   ties up. The proof covers the inlined `ct_select_i16(b, 1665, 0)` at
   every lane. There is no general standalone select in these objects.
 
-The optional portable-only comparator is outside this calibration. Its
+The proofs do not cover the optional portable-only comparator. Its
 variable-length loop and x86 tail require different loop invariants.
-Extending the calibration beyond these two functions requires an automated
+Covering more than these two functions requires an automated
 ELF-to-RindIsa decoder.
 
 [The programs](../verified-garbage/RindIsa/Rust.lean) use the same
@@ -42,43 +42,16 @@ little-endian halfword and proves equality to SymCrypt's
 
 The proofs assume the shared ISA models, correct ELF extraction and
 linking, disjoint valid buffers and stack, ABI alignment and a public
-return path. Both x86 programs are leaves that can write their 128-byte
-System V red zone. The x86 message destination is 16-byte aligned. Rust
+return path. Only the x86 message uses the stack: it pushes `rbp` and `rbx`
+and pops them at the end, so its proof needs 16 bytes below the return
+address. Its destination is 16-byte aligned. Rust
 fills it with a vector that is not one repeated byte, so the compiler
 emits inline stores instead of a call to the C library's `memset`. The
 proof covers the standalone release symbols up to the ABI return. Copies inlined
 elsewhere in the crate, call-site binding, downstream LTO and timing outside
-VG's leakage model remain out of scope.
-
-### Calibration
-
-On desktop (Linux x86_64, rustc 1.98.1, Lean 4.36.0), before the bridge's
-witnesses, checking the five files sequentially with warm imports took
-9.94 s wall time and 2,133,672 KiB peak RSS. The shared ISA programs occupy 89 lines. The proof files
-total 952 lines including comments, hypothesis witnesses and axiom checks
-(142 common, 251 AArch64, 349 x86_64 and 210 for the bridge). This excludes the shared
-ISA definitions and release builds. To repeat from `proofs/` after both
-scoped checks, run the following in the prove shell.
-
-```sh
-lake env /usr/bin/time -f '%e %M' bash -ec '
-  (cd verified-garbage && lean RindIsa/Rust.lean)
-  lean Rind/Rust/Common.lean
-  lean Rind/Rust/Arm.lean
-  lean Rind/Rust/X86.lean
-  lean Rind/Rust.lean
-'
-```
-
-Adding `-C opt-level=2` to `build_asm` in place of release's level 3
-inlined the copy and scalarized both message loops. Neither architecture
-matched. Such changes need a new lift before the gate can pass.
-
-Forcing `#[inline(never)]` on the select cost 2835 instructions per
-decapsulation (2560 in the 256 calls alone), so it stays inline.
-`sh/subshell.sh bench -- swole sim origin/main -- -p rind-bench --bench mlkem`
-on x86_64 measured increases of 3.22%, 2.69% and 2.02% at ML-KEM-512,
-768 and 1024, with unchanged aws-lc-rs instruction counts.
+VG's leakage model remain out of scope. The proofs cover only the code of
+release's `opt-level=3`: at level 2 neither architecture's code matched, so
+such a change needs a new lift.
 
 ## Release drop glue
 
@@ -86,97 +59,28 @@ For Linux x86_64 and aarch64, `admin/prove lean` builds
 [one downstream instantiation](../../admin/drop-glue.rs) of
 `core::ptr::drop_in_place::<T>` per type with optimizations, aborting panics
 and no LTO. The helper exports each target's `size_of::<T>()`. The checked-in
-[certificates](../verified-garbage/RindIsa/Drop.lean) cover all 68 entries,
-the enum `rind::KeyPair` among them. The table gives each value's size in bytes, excluding
+[certificates](../verified-garbage/RindIsa/Drop.lean) cover every entry,
+the enum `rind::KeyPair` among them, and give each value's size in bytes, excluding
 heap allocations. For the `boxed_*` entries the proof covers the freed block,
 leaving the pointer itself outside the wipe requirement, and for the rest the
 whole value. Every entry must wipe the heap blocks it frees before
 deallocation, except ML-DSA's public expansion (below).
 
-| Type | Entry | x86_64 | aarch64 |
-|---|---|---:|---:|
-| `aead::Key` | `aead_key` | 896 | 512 |
-| `aead::RandomizedNonceKey` | `aead_randomized_nonce_key` | 32 | 32 |
-| `aead::Sealer<'static>` | `aead_sealer` | 200 | 192 |
-| `cipher::Aes` | `aes` | 288 | 272 |
-| `cipher::AesCbcDecryptingKey` | `aes_cbc_decrypting_key` | 304 | 288 |
-| `cipher::AesCbcEncryptingKey` | `aes_cbc_encrypting_key` | 304 | 288 |
-| `cipher::AesCtr` | `aes_ctr` | 304 | 288 |
-| `key_wrap::AesKek` | `aes_kek` | 40 | 40 |
-| `agreement::Scalar` | `agreement_scalar` | 80 | 80 |
-| `argon2::Secret` | `argon2_secret` | 16 | 16 |
-| `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>>` | `boxed_ml_dsa_44` | 8 | 8 |
-| `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>>` | `boxed_ml_dsa_65` | 8 | 8 |
-| `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>>` | `boxed_ml_dsa_87` | 8 | 8 |
-| `Boxed<rind::rsa::KeyPair>` | `boxed_rsa_key_pair` | 8 | 8 |
-| `cipher::ChaCha20` | `chacha20` | 32 | 32 |
-| `ecdsa::KeyPair` | `ecdsa_key_pair` | 2872 | 2872 |
-| `ecdsa::Scalar` | `ecdsa_scalar` | 80 | 80 |
-| `ed25519::KeyPair` | `ed25519` | 304 | 304 |
-| `ed25519::Seed` | `ed25519_seed` | 32 | 32 |
-| `aead::gcm::Key` | `gcm_key` | 960 | 528 |
-| `hkdf::Prk` | `hkdf_prk` | 160 | 160 |
-| `hkdf::Salt` | `hkdf_salt` | 160 | 160 |
-| `hmac::Key` | `hmac` | 160 | 160 |
-| `hmac::Context` | `hmac_context` | 384 | 384 |
-| `hpke::Exporter` | `hpke_exporter` | 176 | 176 |
-| `hpke::PrivateKey` | `hpke_private_key` | 432 | 432 |
-| `hpke::PrivateKeyBytes` | `hpke_private_key_bytes` | 80 | 80 |
-| `hpke::Recipient` | `hpke_recipient` | 1152 | 720 |
-| `hpke::Sender` | `hpke_sender` | 1152 | 720 |
-| `kem::DecapsulationKey<rind::kem::MlKem1024>` | `kem_decapsulation_key_1024` | 4872 | 4872 |
-| `kem::DecapsulationKey<rind::kem::MlKem512>` | `kem_decapsulation_key_512` | 2568 | 2568 |
-| `kem::DecapsulationKey<rind::kem::MlKem768>` | `kem_decapsulation_key_768` | 3720 | 3720 |
-| `kem::DecapsulationKeyBytes<rind::kem::MlKem1024>` | `kem_decapsulation_key_bytes_1024` | 3168 | 3168 |
-| `kem::DecapsulationKeyBytes<rind::kem::MlKem512>` | `kem_decapsulation_key_bytes_512` | 1632 | 1632 |
-| `kem::DecapsulationKeyBytes<rind::kem::MlKem768>` | `kem_decapsulation_key_bytes_768` | 2400 | 2400 |
-| `kem::DecapsulationKey<rind::kem::XWing>` | `kem_decapsulation_key_xwing` | 5000 | 5000 |
-| `kem::EncapsulationKey<rind::kem::MlKem1024>` | `kem_encapsulation_key_1024` | 1616 | 1616 |
-| `kem::EncapsulationKey<rind::kem::MlKem512>` | `kem_encapsulation_key_512` | 848 | 848 |
-| `kem::EncapsulationKey<rind::kem::MlKem768>` | `kem_encapsulation_key_768` | 1232 | 1232 |
-| `kem::EncapsulationKey<rind::kem::XWing>` | `kem_encapsulation_key_xwing` | 2480 | 2480 |
-| `kem::Message` | `kem_message` | 32 | 32 |
-| `kem::Seed<rind::kem::MlKem1024>` | `kem_seed_1024` | 64 | 64 |
-| `kem::Seed<rind::kem::MlKem512>` | `kem_seed_512` | 64 | 64 |
-| `kem::Seed<rind::kem::MlKem768>` | `kem_seed_768` | 64 | 64 |
-| `kem::Seed<rind::kem::XWing>` | `kem_seed_xwing` | 32 | 32 |
-| `kem::SharedSecret<rind::kem::MlKem1024>` | `kem_shared_secret_1024` | 32 | 32 |
-| `kem::SharedSecret<rind::kem::MlKem512>` | `kem_shared_secret_512` | 32 | 32 |
-| `kem::SharedSecret<rind::kem::MlKem768>` | `kem_shared_secret_768` | 32 | 32 |
-| `kem::SharedSecret<rind::kem::XWing>` | `kem_shared_secret_xwing` | 32 | 32 |
-| `KeyPair` | `key_pair` | 2880 | 2880 |
-| `ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>` | `ml_dsa_key_pair_44` | 4016 | 4016 |
-| `ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>` | `ml_dsa_key_pair_65` | 6128 | 6128 |
-| `ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>` | `ml_dsa_key_pair_87` | 7632 | 7632 |
-| `ml_dsa::Seed` | `ml_dsa_seed` | 32 | 32 |
-| `pbkdf2::Secret` | `pbkdf2_secret` | 168 | 168 |
-| `encoding::Pkcs8` | `pkcs8` | 16 | 16 |
-| `agreement::PrivateKey` | `private` | 240 | 240 |
-| `aead::quic::HeaderProtectionKey` | `quic_header_protection_key` | 320 | 304 |
-| `rsa::DecryptingKey` | `rsa_decrypting_key` | 12528 | 10472 |
-| `rsa::KeyPair` | `rsa_key_pair` | 12528 | 10472 |
-| `encoding::Sec1` | `sec1` | 336 | 336 |
-| `agreement::SharedSecret` | `secret` | 67 | 67 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_128f>` | `slh_dsa_sha2_128f` | 96 | 96 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_192f>` | `slh_dsa_sha2_192f` | 144 | 144 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_256f>` | `slh_dsa_sha2_256f` | 192 | 192 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake128f>` | `slh_dsa_shake128f` | 96 | 96 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake192f>` | `slh_dsa_shake192f` | 144 | 144 |
-| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake256f>` | `slh_dsa_shake256f` | 192 | 192 |
-
 Copies inlined into downstream callers and stack scratch are outside the
 proof.
 
-The helper is the manifest. [`admin/drop-manifest`](../../admin/drop-manifest),
-which `just ci` runs on any change to it, `rind/src/zeroize_on_drop.rs`,
-`rind/src/high/signature/any.rs` or `rind-tests/tests/zeroing.rs`, fails
-unless it names every type `zeroing.rs` checks. Under rind's `zeroize`
+The helper is generated by [`admin/drop-manifest`](../../admin/drop-manifest).
+Run `admin/drop-manifest --fix` after changing `rind/src/zeroize_on_drop.rs`,
+`rind/src/high/signature/any.rs` or `rind-tests/tests/zeroing.rs` to regenerate
+`admin/drop-glue.rs` and append any missing drop-listings paths. Its default
+`--check` mode, which `just ci` runs on those inputs, fails when the committed
+file differs from the generated one or a drop-listings path is missing. Under rind's `zeroize`
 feature, which CI tests `zeroing.rs` with, each checked type must implement
 `ZeroizeOnDrop`, which rind implements only in `zeroize_on_drop.rs`; the
 script fails if any other file under `rind/src` names the trait, or if that
 file names it anywhere it cannot read as an impl. It
-requires a line per type listed there and, for a generic type, one
-per parameter set `zeroing.rs` instantiates, with a `Boxed` line, named
+requires a generated line per type listed there and, for a generic type, one
+per parameter set `zeroing.rs` instantiates, with a generated `Boxed` line, named
 `drop_boxed_*`, for each variant `any.rs` boxes. `rind::KeyPair` has no drop
 of its own, so a caller can move a key out, and keeps its tag. The script
 requires a `variant!` line per variant `any.rs` declares, which exports an
@@ -193,32 +97,31 @@ blocks it has wiped whole and never touches again. The exceptions:
 - A `Boxed` wrapper's pointer is no secret, so its entry is marked `block`: every
   path must instead leave the value unwritten, and wipe and free the block.
 - A release (`r`) frees a public block unwiped: ML-DSA's expansion.
-- An HPKE key's drop calls the `free` in a static table that the value points to.
+- An HPKE key's drop calls the `ZeroableBox::free` of the box its tags say it holds.
   Its paths have one effect for that call, `k.<off>`, which stands for any path of
-  a `box_*` entry on the box at `<off>`. Each `ZeroableBox::free` in such a table has
-  a `box_*` entry.
+  a `box_*` entry on the box at `<off>`. Each `ZeroableBox::free` has a `box_*` entry.
 - `rind::KeyPair`'s certificate also has the tag's offset and width, and each
   variant's tags and payload. On every tag of a variant, every path must wipe
   exactly that payload, or free a `Boxed` one's block.
 
-### Drops proven on audited ISAs
+### Drops proven from machine code
 
-[Rind.Drop](../Rind/Drop/) proves the certificates of all 68 entries, `rind::KeyPair`
-among them, of the 8 `box_*` frees and of `rind::KeyPair`'s 20 accessors, from the
-release machine code, on Arm's Sail model (`sail-arm`) and on Kraken.
+[Rind.Drop](../Rind/Drop/) proves the certificates of every entry, `rind::KeyPair`
+among them, of the `box_*` frees and of `rind::KeyPair`'s accessors, from the
+release machine code, on the `ArmPilot` model and on Kraken.
 
 `drops` says that an entry called at its symbol returns to its caller with every
 byte of its value zero, or for a `box_*` the pointer it holds, none of the blocks the
 value owned still live, the callee-saved registers and stack pointer kept, and
 all other memory unchanged but the allocator's own, the stack below the caller's
 (up to 128 bytes on aarch64, none of it for 31 entries) and, on x86_64, the cache
-`detect_once` writes. It holds on Sail in any image that links the
+`detect_once` writes. It holds on `ArmPilot` in any image that links the
 functions, and on Kraken in any program and layout that holds them, even where
 LLVM merged two into one. The four `boxed_*` entries leave the pointer they take
 as it was.
 
 `drops_hpke` says the same of an HPKE private key under each of the 25 pairs of
-its halves' tags, whose static tables hold the certified `free`s. `drops_enum` says
+its halves' tags, each boxed one freed by its certified `free`. `drops_enum` says
 it of a `rind::KeyPair` under each valid tag, but that the bytes zeroed are the payload
 that the variant's accessor returns.
 
@@ -229,14 +132,12 @@ payload's offset are the certificate's.
 
 - **Code**. `{Aarch64,X86_64}Listing.lean`, which [a command writes](#after-a-change-to-the-drop-code),
   hold every accessor and every function an entry reaches: on aarch64
-  its words, which Sail's own decoder reads, and on x86_64 instructions that
+  its words, which `ArmPilot`'s decoder reads, and on x86_64 instructions that
   `Op.directive` gives Kraken's syntax and `Fun.encode` bytes. Both hold their jump tables.
 - **ELF**. [`admin/drop-glue`](../../admin/drop-glue) decodes no instruction. It prints
   the entries, which must be exactly the helper's, their sizes, and every function
   they, the boxes and the accessors reach by relocation, with its bytes, relocations and
-  jump tables. The boxes are every `ZeroableBox::free` whose address a static table
-  of the release rlib takes, and it checks the text of hpke.rs that sets such a table's
-  first word, and nothing else, to one.
+  jump tables. The boxes are every `ZeroableBox::free` the release rlib defines.
   [DropCheck.lean](../DropCheck.lean) requires every entry to have a certificate of
   its size, each proven function and jump table to be there once and the same, and
   `FEATURES`'s AVX and AVX2 bits to be the ones proven.
@@ -248,7 +149,7 @@ payload's offset are the certificate's.
 - **Paths**. `step` runs one instruction on symbolic registers, flags and stack
   slots, follows a call into the glue's own functions and back, forks on a
   branch or a conditional select, and refuses anything else. `sound` proves
-  that Sail's or Kraken's step does what it says, and `explore` follows every
+  that `ArmPilot`'s or Kraken's step does what it says, and `explore` follows every
   path within a bound on their steps. `agrees` evaluates it in the
   kernel and finds only the certificate's paths.
   On x86_64 the paths wait for each other where the code loads `FEATURES`, and
@@ -259,7 +160,7 @@ payload's offset are the certificate's.
   entry on x86_64, so the path forks and each side records what it found of that
   byte. On aarch64 no AEAD key owns a block, so its drop reads no tag.
   HPKE's and `rind::KeyPair`'s glue is explored once per value of the tags, which
-  picks the entry of a jump table and the function a static table holds.
+  picks the entry of a jump table.
   `variants_agree` explores every variant's accessor on all 256
   values of its one-byte tag.
 - **Blocks**. [Blocks.lean](../Rind/Drop/Blocks.lean) lists the blocks each value may
@@ -275,7 +176,7 @@ payload's offset are the certificate's.
   every block freed or found missing. ML-DSA's public matrix alone is
   marked public, and is freed unwiped.
 - **Wipes**. `zero_bytes`, `zero_bytes_sse2` and `zero_bytes_avx2` are not
-  contracts but proven on Sail and Kraken, from the same programs as below. A
+  contracts but proven on `ArmPilot` and Kraken, from the same programs as below. A
   path may call the AVX2 one only after finding both feature bits.
 - **Premises**. Of the callees only two have contracts. `detect_once` reads CPUID,
   which Kraken lacks: it returns AVX and AVX2, and leaves them in `FEATURES`,
@@ -287,8 +188,8 @@ payload's offset are the certificate's.
   mapped on x86_64. No function an entry or
   box reaches calls `memset`, so it has no contract, and `step` refuses such a call.
   The value's tags must be valid, its blocks live, and they, the value and the
-  stack a drop uses apart from each other, and the stack aligned. The static tables
-  and jump tables must be as linked, apart from all a drop writes (`Statics`).
+  stack a drop uses apart from each other, and the stack aligned. The jump
+  tables must be as linked, apart from all a drop writes (`Statics`).
   On x86_64 all of these must also be mapped, and apart from
   that cache, and each GOT entry resolved and apart from all a drop writes. The
   stack is 160 bytes and what `detect_once` and `__rust_dealloc` need.
@@ -296,16 +197,17 @@ payload's offset are the certificate's.
   linked image or program and a machine that has just called into it with a value
   that owns every block in its table.
 
-What stays trusted is Sail or Kraken, the ELF reader, LLVM's
+What stays trusted is `ArmPilot` or Kraken, the ELF reader, LLVM's
 disassembler on x86_64, the linker and loader, `detect_once`, `__rust_dealloc`,
-the tables of blocks, and that a valid HPKE key's tags are the five in `Tagged.lean`
-and its table that of the key it holds.
+the tables of blocks, and that a valid HPKE key's tags are the five in `Tagged.lean`.
 
 ### After a change to the drop code
 
 Any change to rind's Rust, its dependencies or rustc can change this code. `just ci`
-and the merge queue then fail in seconds, in the `drop-listings` task. Its message says
-which of two things it is:
+and the merge queue then fail in seconds, in the `drop-listings` task, if the change is to
+a file that implements `Drop`, defines a type that wipes itself or wipes one. After any
+other change the nightly `drop-listings-full` fails instead. The message says which of two
+things it is:
 
 - **The listing is stale.** It names the entries. `just prove drop-listings` updates the proofs.
 - **The model lacks an instruction.** It names the instruction, and the files to add it
@@ -316,7 +218,7 @@ which of two things it is:
 
 `just prove drop-listings` builds both targets, writes `{Aarch64,X86_64}Listing.lean`,
 explores each entry's new code with [DropPaths.lean](../DropPaths.lean), rewrites the
-certificates in `Drop.lean` whose paths or size changed, sets the sizes in the table above,
+certificates in `Drop.lean` whose paths or size changed,
 and prints which entries those are. It takes seconds, and a Lean slot only where modules
 outside `Rind.Drop` must compile first. None of it is trusted: the kernel checks the
 certificates against the listings, and `DropCheck.lean` the listings against the ELF, so run

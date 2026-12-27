@@ -1,5 +1,3 @@
-#![no_main]
-
 //! Each AEAD sealing and opening, tampered with, against aws-lc-rs's and
 //! RustCrypto's, and AES-GCM with any IV and tag length against aws-lc's,
 //! which aws-lc-rs does not expose, and SP 800-38D's construction over
@@ -11,15 +9,13 @@ use aes_gcm::aead::consts::U12;
 use aes_gcm::aead::{AeadInOut, KeyInit};
 use ghash::GHash;
 use ghash::universal_hash::UniversalHash;
-use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary};
 use rind::aead::{Key, Nonce, gcm};
 
-mod aes_oracle;
-mod edit;
+use crate::aes_oracle::rustcrypto_aes;
+use crate::edit;
 
-use aes_oracle::rustcrypto_aes;
-
-fuzz_target!(|input: (Operation, edit::Edit)| {
+pub(super) fn check(input: (Operation, edit::Edit)) {
     let (op, edit) = input;
     let (ours, theirs, independent, key, nonce, aad, plain): (_, _, Independent, _, _, _, _) =
         match &op {
@@ -133,7 +129,7 @@ fuzz_target!(|input: (Operation, edit::Edit)| {
     assert_eq!(ours_result.as_ref().ok(), theirs_result.as_ref());
     assert_eq!(ours_result.is_err(), changed);
     assert_eq!(theirs_result, independent_result);
-});
+}
 
 /// RustCrypto's sealing or opening of `input`, or `None` if it refuses it.
 type Independent = fn(Op, &[u8], &[u8; 12], &[u8], &[u8]) -> Option<Vec<u8>>;
@@ -398,7 +394,7 @@ fn aws_lc_gcm(
 }
 
 #[derive(Arbitrary, Debug)]
-enum Operation {
+pub(super) enum Operation {
     /// The first `key_len` bytes of `key`, and the tag length `tag_len`
     /// indexes in [`TAG_LENGTHS`].
     Gcm {
@@ -436,7 +432,7 @@ enum Operation {
 }
 
 #[derive(Arbitrary, Debug)]
-enum AesKeyLen {
+pub(super) enum AesKeyLen {
     Aes128,
     Aes192,
     Aes256,

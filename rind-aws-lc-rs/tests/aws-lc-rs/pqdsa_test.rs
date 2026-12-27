@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC
 
 use aws_lc_rs::encoding::AsDer;
+#[cfg(feature = "unstable")]
+use aws_lc_rs::signature::{ED25519, Ed25519KeyPair, MAX_SIGNATURE_CONTEXT_LEN, PqdsaVerifier};
 use aws_lc_rs::signature::{
     KeyPair, ML_DSA_44, ML_DSA_44_SIGNING, ML_DSA_65, ML_DSA_65_SIGNING, ML_DSA_87,
-    ML_DSA_87_SIGNING, ParsedPublicKey, PqdsaKeyPair, UnparsedPublicKey, VerificationAlgorithm,
+    ML_DSA_87_SIGNING, ParsedPublicKey, PqdsaKeyPair, PqdsaVerificationAlgorithm,
+    UnparsedPublicKey, VerificationAlgorithm,
 };
 
 use crate::{test, test_file};
@@ -28,6 +31,10 @@ macro_rules! mldsa_keygen_test {
 
             // rind-aws-lc-rs: no `as_raw_bytes`, so the expanded key is not
             // read back.
+
+            // Verify the seed is returned, and that a key pair built from the expanded key has none
+            assert_eq!(seed.as_slice(), key_pair_seed.seed()?.as_ref());
+            assert!(key_pair_secret.seed().is_err());
 
             Ok(())
         });
@@ -67,6 +74,89 @@ macro_rules! mldsa_sigver_test {
             } else {
                 assert!(result.is_err());
             }
+
+            // Every vector in these files has an empty context, so the family-specific
+            // verifier must agree with the generic path.
+            #[cfg(feature = "unstable")]
+            {
+                assert!(_context.is_empty(), "see mldsa_sigver_context_test");
+                let verifier = PqdsaVerifier::new(&ppk).unwrap();
+                assert_eq!(
+                    verifier
+                        .verify(message.as_ref(), signature.as_ref())
+                        .is_ok(),
+                    expected_result
+                );
+                assert_eq!(
+                    verifier
+                        .verify_with_context(message.as_ref(), b"", signature.as_ref())
+                        .is_ok(),
+                    expected_result
+                );
+            }
+
+            Ok(())
+        });
+    };
+}
+
+// Known-answer verification of signatures made with a non-empty context by an independent
+// implementation. A round trip through our own signer would still pass if the context were
+// encoded incorrectly. Not run under `fips`; behavior there depends on the selected module and
+// is covered separately.
+#[cfg(feature = "unstable")]
+macro_rules! mldsa_sigver_context_test {
+    ($file:literal, $verification:expr) => {
+        test::run(test_file!($file), |section, test_case| {
+            assert_eq!(section, "");
+            let public_key = test_case.consume_bytes("PUBLIC");
+            let message = test_case.consume_bytes("MESSAGE");
+            let signature = test_case.consume_bytes("SIGNATURE");
+            let context = test_case.consume_bytes("CONTEXT");
+            let expected_result = test_case.consume_bool("RESULT");
+
+            assert!(
+                !context.is_empty(),
+                "this file is for non-empty context vectors"
+            );
+
+            let ppk = ParsedPublicKey::new($verification, public_key.as_slice()).unwrap();
+            let verifier = PqdsaVerifier::new(&ppk).unwrap();
+            assert_eq!(verifier.algorithm(), $verification);
+
+            assert_eq!(
+                verifier
+                    .verify_with_context(message.as_ref(), context.as_ref(), signature.as_ref())
+                    .is_ok(),
+                expected_result
+            );
+
+            // The signature must not verify without the context, nor with a different one.
+            assert!(
+                verifier
+                    .verify(message.as_ref(), signature.as_ref())
+                    .is_err(),
+                "context-bound signature should not verify with an empty context"
+            );
+            assert!(
+                ppk.verify_sig(message.as_ref(), signature.as_ref())
+                    .is_err(),
+                "context-bound signature should not verify through the generic path"
+            );
+
+            let mut other_context = context.clone();
+            other_context[0] ^= 0x01;
+            assert!(
+                verifier
+                    .verify_with_context(
+                        message.as_ref(),
+                        other_context.as_ref(),
+                        signature.as_ref()
+                    )
+                    .is_err(),
+                "context-bound signature should not verify against a modified context"
+            );
+
             Ok(())
         });
     };
@@ -102,6 +192,34 @@ fn mldsa_traits() {
     test::compile_time_assert_send::<PqdsaKeyPair>();
     test::compile_time_assert_sync::<PqdsaKeyPair>();
     test::compile_time_assert_clone::<PqdsaKeyPair>();
+}
+
+// A signing algorithm yields the verification algorithm for its parameter set, in `const`
+// contexts too, so a verifier can be selected from a key pair alone.
+#[test]
+fn mldsa_signing_algorithm_verification_algorithm() {
+    const VERIFYING: &PqdsaVerificationAlgorithm = ML_DSA_65_SIGNING.verification_algorithm();
+    assert_eq!(*VERIFYING, ML_DSA_65);
+
+    for (signing_alg, verify_alg) in [
+        (&ML_DSA_44_SIGNING, &ML_DSA_44),
+        (&ML_DSA_65_SIGNING, &ML_DSA_65),
+        (&ML_DSA_87_SIGNING, &ML_DSA_87),
+    ] {
+        assert_eq!(signing_alg.verification_algorithm(), verify_alg);
+
+        let kp = PqdsaKeyPair::generate(signing_alg).unwrap();
+        let msg = b"verification algorithm from signing algorithm";
+        let mut sig = vec![0u8; signing_alg.signature_len()];
+        kp.sign(msg, &mut sig).unwrap();
+
+        UnparsedPublicKey::new(
+            kp.algorithm().verification_algorithm(),
+            kp.public_key().as_ref(),
+        )
+        .verify(msg, &sig)
+        .expect("the paired verification algorithm should verify");
+    }
 }
 
 #[test]
@@ -151,6 +269,24 @@ fn mldsa_65_sigver_test() {
 #[test]
 fn mldsa_87_sigver_test() {
     mldsa_sigver_test!("data/MLDSA_87_sigVer.txt", &ML_DSA_87);
+}
+
+#[cfg(feature = "unstable")]
+#[test]
+fn mldsa_44_sigver_context_test() {
+    mldsa_sigver_context_test!("data/MLDSA_44_sigVer_context.txt", &ML_DSA_44);
+}
+
+#[cfg(feature = "unstable")]
+#[test]
+fn mldsa_65_sigver_context_test() {
+    mldsa_sigver_context_test!("data/MLDSA_65_sigVer_context.txt", &ML_DSA_65);
+}
+
+#[cfg(feature = "unstable")]
+#[test]
+fn mldsa_87_sigver_context_test() {
+    mldsa_sigver_context_test!("data/MLDSA_87_sigVer_context.txt", &ML_DSA_87);
 }
 
 #[test]
@@ -279,3 +415,187 @@ fn test_mldsa_seed_zeroed_bytes() {
 
 // rind-aws-lc-rs: `test_mldsa_seed_functional_equivalence` is removed, since it
 // exports the expanded key with `as_raw_bytes`.
+
+#[cfg(feature = "unstable")]
+#[test]
+fn test_mldsa_context_string() {
+    for (signing_alg, verify_alg) in [
+        (&ML_DSA_44_SIGNING, &ML_DSA_44),
+        (&ML_DSA_65_SIGNING, &ML_DSA_65),
+        (&ML_DSA_87_SIGNING, &ML_DSA_87),
+    ] {
+        let kp = PqdsaKeyPair::generate(signing_alg).unwrap();
+        let msg = b"context string test message";
+        let ctx = b"my-application-context";
+        let mut sig = vec![0u8; signing_alg.signature_len()];
+
+        let ppk = ParsedPublicKey::new(verify_alg, kp.public_key().as_ref()).unwrap();
+        let verifier = PqdsaVerifier::new(&ppk).unwrap();
+
+        // Sign with a context, verify with the same context.
+        let sig_len = kp.sign_with_context(msg, ctx, &mut sig).unwrap();
+        assert_eq!(sig_len, signing_alg.signature_len());
+        verifier
+            .verify_with_context(msg, ctx, &sig)
+            .expect("same context should verify");
+
+        // A verifier built straight from the key pair agrees with one built from parsed bytes.
+        PqdsaVerifier::from(&kp)
+            .verify_with_context(msg, ctx, &sig)
+            .expect("a verifier built from the key pair should verify");
+
+        assert!(
+            verifier.verify_with_context(msg, b"wrong", &sig).is_err(),
+            "wrong context should fail"
+        );
+
+        // Without the context, the signature fails through the verifier and the generic paths.
+        assert!(
+            verifier.verify(msg, &sig).is_err(),
+            "no context should fail for a context-signed signature"
+        );
+        assert!(
+            ppk.verify_sig(msg, &sig).is_err(),
+            "ParsedPublicKey::verify_sig should fail for a context-signed signature"
+        );
+        assert!(
+            UnparsedPublicKey::new(verify_alg, kp.public_key().as_ref())
+                .verify(msg, &sig)
+                .is_err(),
+            "UnparsedPublicKey::verify should fail for a context-signed signature"
+        );
+
+        // An explicitly empty context is equivalent to `sign` / `verify_sig`.
+        let mut sig_empty = vec![0u8; signing_alg.signature_len()];
+        kp.sign_with_context(msg, b"", &mut sig_empty).unwrap();
+        ppk.verify_sig(msg, &sig_empty)
+            .expect("empty context should match sign()");
+        verifier
+            .verify(msg, &sig_empty)
+            .expect("empty context should match verify()");
+
+        let mut sig_plain = vec![0u8; signing_alg.signature_len()];
+        kp.sign(msg, &mut sig_plain).unwrap();
+        verifier
+            .verify_with_context(msg, b"", &sig_plain)
+            .expect("sign() output should verify with an empty context");
+
+        // A maximum-length context is accepted; one byte more is rejected.
+        let max_ctx = [0x42u8; MAX_SIGNATURE_CONTEXT_LEN];
+        kp.sign_with_context(msg, &max_ctx, &mut sig)
+            .expect("maximum-length context should be accepted");
+        verifier
+            .verify_with_context(msg, &max_ctx, &sig)
+            .expect("maximum-length context should verify");
+
+        let long_ctx = [0x41u8; MAX_SIGNATURE_CONTEXT_LEN + 1];
+        assert!(
+            kp.sign_with_context(msg, &long_ctx, &mut sig).is_err(),
+            "over-long context should be rejected when signing"
+        );
+        assert!(
+            verifier.verify_with_context(msg, &long_ctx, &sig).is_err(),
+            "over-long context should be rejected when verifying"
+        );
+    }
+}
+
+// A verifier cannot be built for a key outside the post-quantum signature family.
+#[cfg(feature = "unstable")]
+#[test]
+fn test_pqdsa_verifier_rejects_non_pqdsa_key() {
+    let kp = Ed25519KeyPair::generate().unwrap();
+    let ppk = ParsedPublicKey::new(&ED25519, kp.public_key().as_ref()).unwrap();
+
+    let err = PqdsaVerifier::new(&ppk).expect_err("Ed25519 is not a PQDSA key");
+    assert_eq!(err.description_(), "WrongAlgorithm");
+    assert!(PqdsaVerifier::try_from(&ppk).is_err());
+
+    // The generic paths still work for that key; only the family-specific handle is refused.
+    let msg = b"not a post-quantum key";
+    let sig = kp.sign(msg);
+    ppk.verify_sig(msg, sig.as_ref())
+        .expect("Ed25519 verification should still work");
+}
+
+// The verifier holds its own reference to the parsed key.
+#[cfg(feature = "unstable")]
+#[test]
+fn test_pqdsa_verifier_outlives_parsed_public_key() {
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<PqdsaVerifier>();
+
+    let kp = PqdsaKeyPair::generate(&ML_DSA_65_SIGNING).unwrap();
+    let msg = b"after drop";
+    let mut sig = vec![0u8; ML_DSA_65_SIGNING.signature_len()];
+    kp.sign(msg, &mut sig).unwrap();
+
+    let verifier = {
+        let ppk = ParsedPublicKey::new(&ML_DSA_65, kp.public_key().as_ref()).unwrap();
+        PqdsaVerifier::new(&ppk).unwrap()
+    };
+    verifier.verify(msg, &sig).expect("verify after drop");
+    assert!(format!("{verifier:?}").contains("PqdsaVerifier"));
+}
+
+// A verifier can be built straight from a key pair, however that key pair was constructed, and
+// holds its own reference to the key.
+#[cfg(feature = "unstable")]
+#[test]
+fn test_pqdsa_verifier_from_key_pair() {
+    for (signing_alg, verify_alg) in [
+        (&ML_DSA_44_SIGNING, &ML_DSA_44),
+        (&ML_DSA_65_SIGNING, &ML_DSA_65),
+        (&ML_DSA_87_SIGNING, &ML_DSA_87),
+    ] {
+        let generated = PqdsaKeyPair::generate(signing_alg).unwrap();
+        // rind-aws-lc-rs: loaded from its PKCS#8, as `as_raw_bytes` is not offered.
+        let pkcs8 = generated.to_pkcs8v1().unwrap();
+        let from_pkcs8 = PqdsaKeyPair::from_pkcs8(signing_alg, pkcs8.as_ref()).unwrap();
+
+        for kp in [generated, from_pkcs8] {
+            let msg = b"verifier from key pair";
+            let mut sig = vec![0u8; signing_alg.signature_len()];
+            kp.sign(msg, &mut sig).unwrap();
+
+            let verifier = PqdsaVerifier::from(&kp);
+            assert_eq!(verifier.algorithm(), verify_alg);
+            drop(kp);
+
+            verifier
+                .verify(msg, &sig)
+                .expect("verify after the key pair is dropped");
+            assert!(
+                verifier.verify(b"another message", &sig).is_err(),
+                "a different message should not verify"
+            );
+        }
+    }
+}
+
+// A verifier built from an X.509 SubjectPublicKeyInfo behaves the same as one built from raw
+// public key bytes.
+#[cfg(feature = "unstable")]
+#[test]
+fn test_pqdsa_verifier_accepts_x509_public_key() {
+    for (signing_alg, verify_alg) in [
+        (&ML_DSA_44_SIGNING, &ML_DSA_44),
+        (&ML_DSA_65_SIGNING, &ML_DSA_65),
+        (&ML_DSA_87_SIGNING, &ML_DSA_87),
+    ] {
+        let kp = PqdsaKeyPair::generate(signing_alg).unwrap();
+        let msg = b"x509 encoded key";
+        let ctx = b"context";
+        let mut sig = vec![0u8; signing_alg.signature_len()];
+        kp.sign_with_context(msg, ctx, &mut sig).unwrap();
+
+        let raw = ParsedPublicKey::new(verify_alg, kp.public_key().as_ref()).unwrap();
+        let x509 = raw.as_der().unwrap();
+        let parsed_x509 = ParsedPublicKey::new(verify_alg, x509.as_ref()).unwrap();
+
+        PqdsaVerifier::new(&parsed_x509)
+            .unwrap()
+            .verify_with_context(msg, ctx, &sig)
+            .expect("x509-parsed key should verify with context");
+    }
+}

@@ -579,6 +579,15 @@ theorem step_ret {w : BitVec 32} (dec : dispatch w = some (.ret 0 30 0 0 2 0)) (
   simp only [ArmPilot.step, dec]
   rfl
 
+/-- `B #off`, from what the decoder makes of its word. -/
+theorem step_jump {w : BitVec 32} {off : BitVec 26} (dec : dispatch w = some (.b off 0)) (a : Machine) :
+    ArmPilot.step execute w a = some { a with pc := a.pc + (off ++ 0#2).signExtend 64 } := by
+  have run : execute (.b off 0) a = some { a with pc := a.pc + (off ++ 0#2).signExtend 64 } := by
+    simp only [execute, ArmPilot.run, decode_b_uncond_aarch64_instrs_branch_unconditional_immediate]
+    rfl
+  simp only [ArmPilot.step, dec, Fields.branch, Option.bind_eq_bind, Option.bind_some, run]
+  rfl
+
 /-- `BR Xn`. -/
 theorem step_br {w : BitVec 32} {n : BitVec 5} (dec : dispatch w = some (.br 0 n 0 0 0 0)) (nn : n ≠ 31) (a : Machine) :
     ArmPilot.step execute w a = some { a with pc := a.x n.toNat } := by
@@ -799,7 +808,7 @@ theorem zero_bytes {im : Image} {a : Machine} (load : LoadedCode im Zero.prog a.
   have gpr (r : AArch64.Reg) (h : r ∈ AArch64.preserved) : t.vg.gpr r = (stateOf im a).vg.gpr r := by
     simpa only [ite_eq_left h] using congrFun gpr r
   have link := gpr .x30 (by decide)
-  obtain ⟨pcs, z, path, rz, pc⟩ :=
+  obtain ⟨pcs, z, path, rz, pc, -⟩ :=
     sailRun (by decide +kernel) (by decide +kernel) (by decide +kernel) run link load rel rfl
   refine ⟨pcs, z, path, ⟨pc, rz.sp.trans sp, fun r lo hi => ?_, fun r lo hi => ?_⟩, rz.mem.trans mem⟩
   · have x (q : AArch64.Reg) (h : q ∈ AArch64.preserved) (e : q.index = r) : z.x r = a.x r := by

@@ -555,4 +555,68 @@ mod tests {
             );
         }
     }
+
+    // Key generation's steps on two primes that complete a key together, the
+    // one a step takes first differing between the runs: the primality test,
+    // ordering the pair, and completing the key. Which candidates are
+    // discarded is public, so whole runs, whose candidates differ, trace
+    // apart.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_rsa_generate() {
+        use crate::high::asn1::{self, pkix};
+        use crate::low::ct_qemu;
+
+        // A key whose primes differ throughout, unlike `test_p_q_close`'s.
+        let key_der: pkix::RSAPrivateKey<'_> =
+            asn1::decode_key(include_bytes!("../../high/rsa/rsa2048.der")).unwrap();
+        // Without the sign byte.
+        let (p, q) = (
+            &key_der.prime1.as_bytes()[1..],
+            &key_der.prime2.as_bytes()[1..],
+        );
+        // Copies, so both runs read them from the same addresses.
+        let (mut first, mut second) = ([0; 128], [0; 128]);
+        let (from, to) = match ct_qemu::extreme() {
+            true => (p, q),
+            false => (q, p),
+        };
+        first.copy_from_slice(from);
+        second.copy_from_slice(to);
+
+        let bases = [0x5a; 5 * 136];
+        let key = ct_qemu::traced(|| {
+            let first = candidate(&mut first).unwrap();
+            let second = candidate(&mut second).unwrap();
+            let size = RsaKeySize::Rsa2048;
+            assert_eq!(
+                is_prime(&first, size, &mut SliceRandomSource(&bases)),
+                Ok(true)
+            );
+            let (hi, lo) = ordered(&first, &second, 16).unwrap();
+            core::hint::black_box(hi.sub(&lo));
+            finish(first, second, 16).unwrap()
+        });
+        assert!(key.is_some());
+
+        // A key's modulus and `d` are the same in either order, so its
+        // exponents, but for the public modulus, come from another key's
+        // primes too.
+        let other: pkix::RSAPrivateKey<'_> =
+            asn1::decode_key(include_bytes!("../../high/rsa/rsa2048-other.der")).unwrap();
+        let words = |x: &asn1::Integer<'_>| {
+            let x: MaxPosInt = PosInt::from_bytes(&x.as_bytes()[1..]).unwrap();
+            <[u64; 16]>::try_from(x.as_words()).unwrap()
+        };
+        // Copies, as above, and made in both runs.
+        let ours = [words(&key_der.prime1), words(&key_der.prime2)];
+        let theirs = [words(&other.prime1), words(&other.prime2)];
+        let primes = match ct_qemu::extreme() {
+            true => ours,
+            false => theirs,
+        };
+        let derived = ct_qemu::traced(|| Exponents::derive(&primes[0], &primes[1]));
+        assert!(derived.is_some());
+    }
 }

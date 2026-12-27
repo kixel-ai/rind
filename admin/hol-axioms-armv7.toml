@@ -6,7 +6,10 @@
 # translator derives everything else from the Rust and the theorem, but for
 # `stack`, the most bytes below sp the routine's source uses, a number or a
 # linear form in the wrapper's by-value integers, which bounds the frame the
-# theorem takes, and `module`, the generated file, `HolLight` by default.
+# theorem takes, `module`, the generated file, `HolLight` by default, `unfold`,
+# the definitions the translator opens where the theorem applies them, and
+# `aliases`, the groups of the theorem's pointers to which the call passes one
+# place, checked against the Rust and named in the axiom's comment.
 
 [[axiom]]
 name = "ct_compare_16_spec_generated"
@@ -397,6 +400,43 @@ theorem = "CHACHA20_CTR32_NEON_SUBROUTINE_CORRECT"
 routine = "ChaCha20_ctr32_neon"
 stack = 256
 
+# Both calls of the one routine: squaring passes one input twice and a zero
+# addend, and the accumulator's update writes over its first input. The
+# theorem keeps no two of its four pointers apart.
+[[axiom]]
+name = "poly1305_square_spec_generated"
+wrapper = "rind::low::arm::poly1305_arm::square"
+aliases = [["x", "y"]]
+module = "Poly1305"
+file = "armv7/poly1305_arm.ml"
+rind = true
+theorem = "OPENSSL_POLY1305_NEON2_ADDMULMOD_CORRECT"
+unfold = ["poly1305_memory", "poly1305_pair32"]
+routine = "openssl_poly1305_neon2_addmulmod"
+
+[[axiom]]
+name = "poly1305_addmulmod_spec_generated"
+wrapper = "rind::low::arm::poly1305_arm::addmulmod"
+aliases = [["r", "x"]]
+module = "Poly1305"
+file = "armv7/poly1305_arm.ml"
+rind = true
+theorem = "OPENSSL_POLY1305_NEON2_ADDMULMOD_CORRECT"
+unfold = ["poly1305_memory", "poly1305_pair32"]
+routine = "openssl_poly1305_neon2_addmulmod"
+
+[[axiom]]
+name = "poly1305_blocks_spec_generated"
+wrapper = "rind::low::arm::poly1305_arm::neon2_blocks"
+aliases = []
+module = "Poly1305"
+file = "armv7/poly1305_arm.ml"
+rind = true
+theorem = "OPENSSL_POLY1305_NEON2_BLOCKS_CORRECT"
+unfold = ["poly1305_memory", "poly1305_pair32"]
+routine = "openssl_poly1305_neon2_blocks"
+stack = 280 # vpush of D8-D15 and 192 bytes of scratch, rounded down to 32
+
 [[vocab]]
 hol = "chacha20_encrypt"
 type = "((8)word)list->(32)word->((8)word)list->((8)word)list->((8)word)list"
@@ -696,3 +736,38 @@ lean = """(rind.spec.s2n.sha512.hashBlocks
         {1} {2})"""
 import = "Rind.S2nSha512"
 why = "Rind.S2nSha512 transliterates the HOL SHA-512 iteration over big-endian message words"
+
+[[vocab]]
+hol = "word_join"
+type = "(32)word->(32)word->(64)word"
+lean = "({0} ++ {1})"
+why = "As for 64-bit words, `word_join h l` is the word with high half `h`"
+
+[[vocab]]
+hol = "poly1305_bounded"
+type = "num->num#num#num#num#num->bool"
+lean = "({1}.Bounded {0})"
+import = "Rind.Armv7.Poly1305Hol"
+why = "`Limbs.Bounded` in `Rind/Armv7/Poly1305Hol.lean` transliterates `poly1305_limbs.ml`'s `poly1305_bounded`, a tuple's five numbers being the fields of `Limbs`"
+
+[[vocab]]
+hol = "poly1305_add26"
+type = "num#num#num#num#num->num#num#num#num#num->num#num#num#num#num"
+lean = "({0}.plus {1})"
+import = "Rind.Armv7.Poly1305Hol"
+why = "`Limbs.plus` in `Rind/Armv7/Poly1305Hol.lean` transliterates `poly1305_limbs.ml`'s `poly1305_add26`"
+
+[[vocab]]
+hol = "poly1305_addmul26"
+type = "num#num#num#num#num->num#num#num#num#num->num#num#num#num#num->num#num#num#num#num"
+lean = "(rind.armv7.poly1305.addmul26 {0} {1} {2})"
+import = "Rind.Armv7.Poly1305Hol"
+why = "`addmul26` in `Rind/Armv7/Poly1305Hol.lean` transliterates `poly1305_limbs.ml`'s `poly1305_addmul26` over `poly1305_convolution` and `poly1305_carry26`"
+
+[[vocab]]
+hol = "poly1305_run"
+type = "num->num->((32)word->(8)word)->(32)word->num#num#num#num#num->num#num#num#num#num->num#num#num#num#num->num#num#num#num#num"
+lean = "(rind.armv7.poly1305.run {0} {1} {2} {3} {4} {5})"
+memory = true
+import = "Rind.Armv7.Poly1305Hol"
+why = "`run` in `Rind/Armv7/Poly1305Hol.lean` transliterates `poly1305_arm.ml`'s `poly1305_run`, which reads the memory only at the pointer's address and after it, over the list of the bytes there: `word_add p (word n)` is the list without its first `n` bytes, and a block is the sixteen bytes in front, little-endian, zero past the list's end"

@@ -198,7 +198,7 @@ fuzz_target!(|input: Input| {
 /// only the uncompressed point and the KEM context hashes a key as sent, so
 /// that no recipient opens what aws-lc-rs seals to one.
 fn hybrid(kem: &Kem, point: &[u8]) -> bool {
-    !core::ptr::eq(kem, &DHKEM_X25519_HKDF_SHA256) && matches!(point.first(), Some(6 | 7))
+    kem != &DHKEM_X25519_HKDF_SHA256 && matches!(point.first(), Some(6 | 7))
 }
 
 /// The post-quantum `kem` against hpke-rs over libcrux, the only HPKE that
@@ -360,7 +360,7 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
 /// `high::kem::xwing_non_contributory_shares` pins. The caller checks that rind
 /// took the whole input, so its other parts are well formed.
 fn non_contributory(kem: &Kem, bytes: &[u8]) -> bool {
-    let Some(share) = core::ptr::eq(kem, &MLKEM768_X25519)
+    let Some(share) = (kem == &MLKEM768_X25519)
         .then(|| bytes.last_chunk::<32>())
         .flatten()
     else {

@@ -1,4 +1,5 @@
 module
+public import RindIsa.Proven.AArch64.ChaCha20Poly1305
 public import Rind.AssemblyAxiom
 public import Rind.BytesLayout
 public import Rind.Aarch64.ChaCha20.FunsExternal
@@ -119,7 +120,7 @@ def binding (outReg inReg lenReg aadReg aadLenReg dataReg : Reg) (counterAt nonc
 
 /-- The entry condition's constants are the ones `admin/prove lean`
 byte-checks: the registry lists `CHACHA20_CONSTS` for both routines. -/
-example : (Rind.AArch64.proven.filter (fun p =>
+example : (Rind.AArch64.functions.ChaCha20Poly1305.filter (fun p =>
       p.path == "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_seal" ||
       p.path == "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_open")).map
         (·.statics.map fun (n, path, _) => (n, path)) =
