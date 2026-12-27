@@ -843,7 +843,7 @@ theorem encap_dh (kem : high.hpke.Kem) (h : Runs) (hr : RunsHmac d.kdf) (rng : R
   obtain ⟨_, hg, hgen, he | ⟨k, n, pub, ag, rfl, key⟩⟩ := returned (generate_dh h rng)
   · rw [he] at hg hgen
     simp [hgen, high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
-      low.generic.zeroise.ZeroableRef.get, hg, core.result.Result.Insts.CoreOpsTry.branch,
+      kdf.low.generic.zeroise.ZeroableRef.get, hg, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   obtain ⟨ha, ho⟩ := Key.agree h key b
   obtain ⟨own, hown, hn, hv⟩ := returned ho
@@ -853,7 +853,7 @@ theorem encap_dh (kem : high.hpke.Kem) (h : Runs) (hr : RunsHmac d.kdf) (rng : R
     obtain ⟨_, hpeer, rfl⟩ := returned hp
     unfold publicBytes at hpeer
     simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.encapsulate_dh,
-      high.hpke.PublicKey.impl.kem, low.generic.zeroise.ZeroableRef.get, hg, bind_ok,
+      high.hpke.PublicKey.impl.kem, kdf.low.generic.zeroise.ZeroableRef.get, hg, bind_ok,
       hpeer, hag, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
@@ -919,7 +919,7 @@ theorem decap_dh (h : Runs) (held : Held) (hr : RunsHmac d.kdf)
   cases p with
   | Err e =>
     simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-      low.generic.zeroise.ZeroableRef.get, bind_ok, hp, core.result.Result.Insts.CoreOpsTry.branch,
+      kdf.low.generic.zeroise.ZeroableRef.get, bind_ok, hp, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
     exact ⟨_, hv, rfl⟩
@@ -934,7 +934,7 @@ theorem decap_dh (h : Runs) (held : Held) (hr : RunsHmac d.kdf)
     cases a with
     | Err e =>
       simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-        low.generic.zeroise.ZeroableRef.get, bind_ok, hp, hu', hag, core.result.Result.Insts.CoreOpsTry.branch,
+        kdf.low.generic.zeroise.ZeroableRef.get, bind_ok, hp, hu', hag, core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
         core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
       exact ⟨_, hv, u, own, hu', hown, hpub, _, hs, rfl⟩
