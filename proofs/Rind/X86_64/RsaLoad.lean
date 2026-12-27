@@ -477,9 +477,10 @@ abbrev RsaKeysOfV (key : high.rsa.SigningKey) (pk : high.rsa.VerifyingKey) (k : 
   RsaKeysOf key pk (beNat k.n) (beNat k.e) (beNat k.d) (beNat k.p) (beNat k.q) (beNat k.dp) (beNat k.dq)
     (beNat k.qi) ∧ CanLoad k
 
-/-- `RsaKeysOfV` for a signing key pair. -/
+/-- `RsaKeysOfV` for a signing key pair, as the `RsaKeyPairOf` that signing takes. -/
 abbrev RsaKeyPairOfV (kp : high.signature.rsa.KeyPair) (k : rind.der.RsaPrivV) : Prop :=
-  RsaKeysOfV kp.key kp.public.key k
+  RsaKeyPairOf kp (beNat k.n) (beNat k.e) (beNat k.d) (beNat k.p) (beNat k.q) (beNat k.dp) (beNat k.dq)
+    (beNat k.qi) ∧ CanLoad k
 
 /-- `SigningKey::public_key` of a key that `PrivKeyIs` the integers `k`
 returns their public key, which meets `KeyOk`. -/
