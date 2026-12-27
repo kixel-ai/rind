@@ -303,6 +303,14 @@ public import Rind.X86_64.RsaSign
         write(rind / target / "Setup/Funs.lean", "module\n")
         assert select(setup) == expected
 
+    # armv7's setup drops the `assembly` sections, whose X-Wing proof it has no copy of.
+    write(rind / "X86_64/HpkeSetup.lean", "module\n-- BEGIN assembly\npublic import Rind.X86_64.XWingApi\n"
+          "-- END assembly\npublic import Rind.X86_64.Setup.Funs\n")
+    write(rind / "X86_64/XWingApi.lean", "module\npublic import Rind.X86_64.SlhDsa.Funs\n")
+    assert select("Rind.Armv7.HpkeSetup") == select("Rind.Armv7.Setup.Funs") == sorted(
+        name.replace("X86_64", "Armv7") for name in select("Rind.X86_64.Setup.Funs") if name != "X86_64.AesOps")
+    assert "X86_64.SlhDsa" in select("Rind.X86_64.HpkeSetup")
+
     # A translation imports its family's externals, hand-written on x86_64 and
     # copied to aarch64, which can reach other families. A cold checkout selects
     # those before the translation exists, and a warm one the same.

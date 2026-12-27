@@ -81,7 +81,7 @@ The following proofs also cover the outer key encodings and dispatch.
   aarch64, armv7 and 64-bit portable.
   `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
   every curve and digest pairing on x86_64, aarch64 and armv7.
-  `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
+  `HpkeSetup.lean` covers agreement SPKI on x86_64, aarch64 and armv7.
   Both wrappers model the descriptor projection and call the translated
   SPKI reader. The ledger lists the files with their Rust quotes,
   `EcdsaDispatch.lean` and `HpkeSetup.lean`, respectively.

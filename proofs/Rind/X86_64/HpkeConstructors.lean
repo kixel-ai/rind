@@ -9,6 +9,7 @@ namespace rind.x86_64.constructors
 
 variable {kem : high.hpke.Kem} {b : Slice U8}
 
+-- BEGIN assembly
 /-! ## Each KEM's constructors
 
 `Kem`'s methods match on its `kind`. `table` names what each arm runs, and the
@@ -309,6 +310,7 @@ theorem parse {P : core.result.Result high.hpke.Encap error.Error → Prop}
   cases x <;> simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
     low.generic.zeroise.ZeroableRef.new, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from, bind_tc_ok, WP.spec_ok] <;> exact ⟨_, hx, rfl⟩
+-- END assembly
 
 abbrev p256 : high.hpke.DhKem := ⟨high.agreement.ECDH_P256, .HMAC_SHA256, 65#usize, 32#usize, some 255#u8⟩
 
@@ -318,6 +320,7 @@ theorem p256_kem (hk : high.hpke.DHKEM_P256_HKDF_SHA256 = ok kem) : kem.id.val =
   subst hk
   exact ⟨rfl, rfl⟩
 
+-- BEGIN assembly
 theorem derive_p256 (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (h : Runs) (hvg : RunsP256) (hr : RunsHmac p256.kdf)
     (hk : high.hpke.DHKEM_P256_HKDF_SHA256 = ok kem) (hi : b.length ≤ 2 ^ 56) :
@@ -328,6 +331,7 @@ theorem derive_p256 (he : ∃ e, low.entry.Entry.new_secret = ok e)
   apply derive he
   rw [hkind]
   exact dh_derive_p256 p256 hr h hvg rfl rfl rfl hid b hi
+-- END assembly
 
 abbrev p384 : high.hpke.DhKem := ⟨high.agreement.ECDH_P384, .HMAC_SHA384, 97#usize, 48#usize, some 255#u8⟩
 
@@ -337,6 +341,7 @@ theorem p384_kem (hk : high.hpke.DHKEM_P384_HKDF_SHA384 = ok kem) : kem.id.val =
   subst hk
   exact ⟨rfl, rfl⟩
 
+-- BEGIN assembly
 theorem derive_p384 (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (h : Runs) (hvg : RunsP384) (hr : RunsHmac p384.kdf)
     (hk : high.hpke.DHKEM_P384_HKDF_SHA384 = ok kem) (hi : b.length ≤ 2 ^ 56) :
@@ -347,6 +352,7 @@ theorem derive_p384 (he : ∃ e, low.entry.Entry.new_secret = ok e)
   apply derive he
   rw [hkind]
   exact dh_derive_p384 p384 hr h hvg rfl rfl rfl hid b hi
+-- END assembly
 
 abbrev p521 : high.hpke.DhKem := ⟨high.agreement.ECDH_P521, .HMAC_SHA512, 133#usize, 66#usize, some 1#u8⟩
 
@@ -356,6 +362,7 @@ theorem p521_kem (hk : high.hpke.DHKEM_P521_HKDF_SHA512 = ok kem) : kem.id.val =
   subst hk
   exact ⟨rfl, rfl⟩
 
+-- BEGIN assembly
 theorem derive_p521 (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (h : Runs) (hr : RunsHmac p521.kdf)
     (hk : high.hpke.DHKEM_P521_HKDF_SHA512 = ok kem) (hi : b.length ≤ 2 ^ 56) :
@@ -366,6 +373,7 @@ theorem derive_p521 (he : ∃ e, low.entry.Entry.new_secret = ok e)
   apply derive he
   rw [hkind]
   exact dh_derive_p521 p521 hr h rfl rfl rfl hid b hi
+-- END assembly
 
 abbrev x25519 : high.hpke.DhKem := ⟨high.agreement.X25519, .HMAC_SHA256, 32#usize, 32#usize, none⟩
 
@@ -375,6 +383,7 @@ theorem x25519_kem (hk : high.hpke.DHKEM_X25519_HKDF_SHA256 = ok kem) : kem.id.v
   subst hk
   exact ⟨rfl, rfl⟩
 
+-- BEGIN assembly
 theorem derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (he : ∃ e, low.entry.Entry.new_secret = ok e) (h : Runs) (hi : CurveIfma o)
     (hr : RunsHmac x25519.kdf) (hk : high.hpke.DHKEM_X25519_HKDF_SHA256 = ok kem) (hlen : b.length ≤ 2 ^ 56) :
@@ -389,6 +398,7 @@ theorem derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (by rw [hkind]; exact hd))
   rintro _ ⟨_, ⟨k, rfl, hk⟩, rfl⟩
   exact ⟨k, rfl, hk⟩
+-- END assembly
 
 /-- Recover a concrete return and its postcondition from a terminating call. -/
 theorem returned {α : Type} {m : Result α} {P : α → Prop}
@@ -398,6 +408,7 @@ theorem returned {α : Type} {m : Result α} {P : α → Prop}
   | vis e k => exact absurd h (by simp [WP.spec_vis])
   | div => exact absurd h (by simp [WP.spec_div])
 
+-- BEGIN assembly
 /-- The PQ callback feeds exactly the labeled SHAKE output to the seed loader.
 The loader's postcondition can depend on the derived bytes. -/
 theorem derive_pq (he : ∃ e, low.entry.Entry.new_secret = ok e) (h3 : RunsSha3)
@@ -686,6 +697,7 @@ theorem xwing_decap (h : Runs) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.ent
     by rw [hd, WP.spec_ok]) ?_
   rintro _ rfl
   exact (WP.spec_ok _).2 (shared_secret_as_ref _)
+-- END assembly
 
 /-! ## Agreement, from the random draw or recipient scalar to the KEM transcript -/
 
@@ -708,7 +720,7 @@ inductive Key : high.hpke.DhKem → DhKey → Nat → (List U8 → Prop) →
       Key x25519 k d (fun b => b.length = 32 ∧ leNat b = cpuX25519Base o d) (xAgreement o d)
   | p256 {k d} (hv : RunsP256) (hd : d < n256) (hk : p256Key d k) :
       Key p256 k d (p256PublicKey d) (p256Agreement d)
-  | p384 {k d} (hk : p384Key d k) : Key p384 k d (p384PublicKey d) (p384Agreement d)
+  | p384 {k d} /- armv7: (hd : d < n384) -/ (hk : p384Key d k) : Key p384 k d (p384PublicKey d) (p384Agreement d)
   | p521 {k d} (hk : p521Key d k) : Key p521 k d (p521PublicKey d) (p521Agreement d)
 
 section Agreement
@@ -725,12 +737,15 @@ theorem Key.agree (h : Runs) (key : Key d k n pub ag) (peer : Slice U8) :
     exact ⟨x25519_agree h hc k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [h.1]; decide, h⟩⟩
   | p256 hv hd hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
+    -- armv7: rw [P256.agree_dispatch hx]
     exact ⟨p256_agree h hv k x hx hd peer, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1]; decide, h⟩⟩
-  | p384 hk =>
+  | p384 /- armv7: hd -/ hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
-    exact ⟨p384_agree h k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1]; decide, h⟩⟩
+    -- armv7: rw [P384.agree_dispatch hx]
+    exact ⟨p384_agree h k x hx peer /- armv7: hd -/, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1]; decide, h⟩⟩
   | p521 hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
+    -- armv7: rw [P521.agree_dispatch hx]
     exact ⟨p521_agree h k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1], h⟩⟩
 
 def Generated (d : high.hpke.DhKem) (r : core.result.Result DhKey error.Error) : Prop :=
@@ -774,6 +789,7 @@ theorem generate_dh (h : Runs) (rng : Random d G) :
       obtain ⟨k, rfl, hk⟩ := hr
       exact .inr ⟨_, _, _, _, rfl, .x hc hk⟩
   | p256 hv r out hf =>
+    -- armv7: rw [show high.agreement.PrivateKey.generate p256.agreement = _ from P256.generate_dispatch]
     apply WP.spec_mono (p256_generate h hv r out hf)
     intro r' hr
     refine ⟨hr, ?_⟩
@@ -788,6 +804,7 @@ theorem generate_dh (h : Runs) (rng : Random d G) :
       · exact .inl hr
       · exact .inr ⟨_, _, _, _, rfl, .p256 hv hlt.2 hk⟩
   | p384 hv r out hf =>
+    -- armv7: rw [show high.agreement.PrivateKey.generate p384.agreement = _ from P384.generate_dispatch]
     apply WP.spec_mono (p384_generate h hv r out hf)
     intro r' hr
     refine ⟨hr, ?_⟩
@@ -796,11 +813,13 @@ theorem generate_dh (h : Runs) (rng : Random d G) :
     · exact .inl hr
     split at hr
     · obtain ⟨k, rfl, hk⟩ := hr
-      exact .inr ⟨_, _, _, _, rfl, .p384 hk⟩
+      -- armv7: rename_i hlt
+      exact .inr ⟨_, _, _, _, rfl, .p384 /- armv7: hlt.2 -/ hk⟩
     · obtain hr | ⟨d, k, hlt, rfl, hk⟩ := hr
       · exact .inl hr
-      · exact .inr ⟨_, _, _, _, rfl, .p384 hk⟩
+      · exact .inr ⟨_, _, _, _, rfl, .p384 /- armv7: hlt.2 -/ hk⟩
   | p521 r out hf =>
+    -- armv7: rw [show high.agreement.PrivateKey.generate p521.agreement = _ from P521.generate_dispatch]
     apply WP.spec_mono (p521_generate h r out hf)
     intro r' hr
     refine ⟨hr, ?_⟩
@@ -944,6 +963,7 @@ theorem decap_dh (h : Runs) (held : Held) (hr : RunsHmac d.kdf)
       exact fun _ hx => ⟨_, hv, u, own, hu', hown, hpub, _, hs, hx⟩
 
 
+-- BEGIN assembly
 /-! ## Loading keys through the public API -/
 
 theorem load_dh (he : ∃ e, low.entry.Entry.new_secret = ok e)
@@ -991,9 +1011,11 @@ theorem load_nist (he : ∃ e, low.entry.Entry.new_secret = ok e)
     exact ⟨k, rfl, hk⟩
   · subst x; rfl
   · subst x; rfl
+-- END assembly
 
 end Agreement
 
+-- BEGIN assembly
 variable {S Dk Ek Ct Ss Seed : Type} {A : high.kem.Algorithm S Dk Ek Ct Ss Seed} {sk : high.kem.DecapsulationKey S Dk Ek Ct Ss Seed → high.hpke.Decap}
   {pk : high.kem.EncapsulationKey S Dk Ek Ct Ss Seed → high.hpke.Encap}
 
@@ -1242,5 +1264,6 @@ theorem recipient_div (he : ∃ e, low.entry.Entry.new_secret = ok e) (suite : h
     high.hpke.Recipient.new suite sk wire info ⦃ _ => False ⦄div ∧
     high.hpke.Exporter.recipient suite.kdf sk wire info ⦃ _ => False ⦄div :=
   (recipient_result he suite.kdf sk wire info).2.2.2 suite.aead hd
+-- END assembly
 
 end rind.x86_64.constructors

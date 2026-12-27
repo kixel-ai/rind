@@ -46,7 +46,7 @@ Rind.Argon2Neon Funs FunsExternal Types TypesExternal
 Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNohw
 Rind.Armv7 AesSpec Blockwise ChaCha20 ChaCha20Poly1305 ChaCha20Poly1305Api Curve25519 DerLink
 Rind.Armv7 DigestAlgorithm DigestDispatch EcdsaDispatch EcdsaPublicKey Ed25519 Entry Funs FunsExternal
-Rind.Armv7 GcmSealer Hkdf Hmac HmacApi HmacDispatch KeyLoad Md5 P256 P256Agreement
+Rind.Armv7 GcmSealer Hkdf Hmac HmacApi HmacDispatch Hpke HpkeConstructors HpkeSetup KeyLoad Md5 P256 P256Agreement
 Rind.Armv7 P256Decompress P256Ecdsa P256Field P256Scalar P256Signature P384Agreement P384Decompress
 Rind.Armv7 P384Ecdsa P384Field P384Keygen P384Scalar P384Signature P521 P521Agreement
 Rind.Armv7 P521Ecdsa P521Keygen P521Msm P521Scalar P521Signature Poly1305Encoding
@@ -55,11 +55,12 @@ Rind.Armv7.Aes Funs FunsExternal Types
 Rind.Armv7.ChaCha20 Funs FunsExternal Types
 Rind.Armv7.Curve25519 Fiat FiatScalar Funs FunsExternal Types
 Rind.Armv7.Curves Funs FunsExternal Types
-Rind.Armv7.Kdf Funs Types
+Rind.Armv7.Kdf Funs FunsExternal Types TypesExternal
 Rind.Armv7.Nist Fiat Funs FunsExternal Types
 Rind.Armv7.Nist.P384 Fiat
 Rind.Armv7.Nist.P521 Fiat Radix
 Rind.Armv7.Rsa Funs FunsExternal Types
+Rind.Armv7.Setup Funs Types
 Rind.Armv7.Symmetric Funs Types TypesExternal
 Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Exec Aes AesInverse ChaCha Clmul Ed25519 Fips512 Gf128 HashSpec HpkeSpec Keccak Nist Prelude Rsa
