@@ -1924,8 +1924,9 @@ blocks in turn, as aws-lc composes them. Aeneas translates the Rust
 wrappers, and [the Lean proofs](proofs/Rind/Aarch64/VpaesFfi.lean) bind
 each raw-pointer call to a run of the Linux assembly on the `ArmPilot` model through
 [an AAPCS64 call axiom per family](proofs/Rind/Aarch64/VpaesBinding.lean).
-VPAES's binding quotes its Rust, which `admin/prove` checks, and GHASH's
-[generated binding](proofs/Rind/Aarch64/Generated/AssemblyLinked.lean) does the same.
+`admin/prove` checks the Rust quoted by the VPAES binding and generates the
+[NEON GHASH binding](proofs/Rind/Aarch64/Generated/GhashNeonLinked.lean)
+from the Rust operands.
 [The shared AEAD proof](proofs/Rind/X86_64/AesGcmApi.lean) builds on
 [the Arm implementation proof](proofs/Rind/Aarch64/AesGcmAead.lean) to cover
 key setup, seal and open, including partial blocks and failed tags.

@@ -106,14 +106,9 @@ hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
 marks until then. Sail leakage claims feed the separate constant-time
 badge/column.
 
-99 published theorems name our own modules (`ArmPilot.*`, `RindIsa.*`,
-`VerifiedGarbage.TCB.*`) because their calling rules still name them:
-
-1. The statements of the calling rules not yet over release words reach them. A
-   theorem drops them only when every rule it rests on has moved. Left to move:
-   `aesgcm`, `aesgcmshort`, `ghashneon`, `ghashpmull`, `vpaes` and `chacha20poly1305`, which
-   need register results or callees; and the `vg*` rules, whose words, callees and
-   tables `admin/aarch64-words` does not list yet.
+A theorem drops its dependence on RindIsa programs and VG state only when
+every calling rule it uses has moved to release words. The remaining rules are
+`aesgcmshort`, `vpaes`, `chacha20poly1305` and the six `vg*` rules other than `vgrsa`.
 
 ### Design: a rule over release words
 
