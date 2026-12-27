@@ -5993,7 +5993,7 @@ for file in DerLink DerDecode CipherBytes CipherConstants AesQuicDispatch QuicDi
 done
 # P-256 and P-384 take VG's routines as hypotheses (`RunsP256Vg`, `RunsP384Vg`)
 # that `Rind.Aarch64.VgCurveAudit` proves, so these modules import no VG proof.
-# P-521's signing proves its nonce generator, which x86_64's takes as a hypothesis.
+# P-521's signing takes SHA-512's contract, where x86_64's takes HMAC's.
 for file in P256Agree P256 P256Ecdsa P384Keygen P384Ecdsa P384Signature P521Signature; do
     sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e '/^\/- BEGIN aarch64$/d; /^END aarch64 -\/$/d' \
         -e 's/^\( *\)-- aarch64: /\1/' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
@@ -6069,10 +6069,29 @@ sed '/hobj : /s/< 2 ^ 32/< 2 ^ 63/; s/Armv7.AesHw/Aarch64.AesKey/; s/Armv7.Aes.F
 for dir in Aarch64 Portable; do
     sed "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" proofs/Rind/X86_64/CtEqual.lean >"proofs/Rind/$dir/CtEqual.lean"
 done
+# Only x86_64 asks its CPU about VG's ML-KEM beyond what SHA-3 asks.
+# Drop its premises from binders, applications and witness tuples. On
+# aarch64 the three helpers without a SHA-3 premise take it from callers.
+drop_vg_checks() {
+    if [[ $1 == Aarch64 ]]; then
+        sed -E '/^theorem (vg_encaps(_hashed)?_checks|encaps_vg_spec) /s/\(hvgProbe : VgEncapsChecks ps\)/(h3 : RunsSha3)/
+            s/(encaps(Hashed)?_check) hvgProbe$/\1 h3.2.2.1/
+            s/((vg_encaps(_hashed)?_checks|encaps_vg_spec) (ps|\.ML_KEM_768)) hvgProbe\>/\1 ‹RunsSha3›/g'
+    else
+        cat
+    fi | sed -E '
+        /^( *\(hvg(Key|Probe) : [^()]*\))+$/d
+        s/ \(hvg(Key|Probe) : [^()]*\)//g
+        s/\(fun hd he => vg_key_pair_checks ps \(hvgKey hd he\)\)/(fun _ _ => vg_key_pair_checks ps)/
+        s/ \(fun _ _ => hvgKey\)//g
+        s/(^ *|, )((fun _ _ => )?(kem\.)?hvg(Key|Probe), )+/\1/g
+        s/, (fun _ _ => )?(kem\.)?hvg(Key|Probe),$/,/
+        s/ (kem\.)?hvg(Key|Probe)\>//g'
+}
 # These witnesses share their fixtures and specialize each target's dispatch.
 for file in NistKeyWitnesses AgreementKeyWitnesses AgreementWitnesses ChaChaApiWitnesses Sha256Witnesses EcdsaPublicWitnesses Ed25519Witnesses HpkeWitnesses XWingWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; /\/- BEGIN aarch64/d; /END aarch64 -\//d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
-        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+        "proofs/Rind/X86_64/$file.lean" | drop_vg_checks Aarch64 >"proofs/Rind/Aarch64/$file.lean"
 done
 # ChaCha20's APIs again over the family that leaves AES opaque, for the rows
 # that must rest on no AES model. XChaCha20 reaches none through
@@ -6137,7 +6156,7 @@ for dir in Aarch64 Portable Armv7; do
     fi
     for file in "${files[@]}"; do
         sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
-            "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
+            "proofs/Rind/X86_64/$file.lean" | drop_vg_checks "$dir" >"proofs/Rind/$dir/$file.lean"
     done
     copies=("${files[@]/#/proofs/Rind/$dir/}")
     if translates "$dir" && grep -n 'Sample8x' "${copies[@]/%/.lean}" >&2; then
@@ -6186,7 +6205,7 @@ sed -i '/-- BEGIN vg/,/-- END vg/d' proofs/Rind/Aarch64/Kdf/TypesExternal.lean p
 # without the sections marked as x86_64's alone, RSA's and the AVX-512 IFMA
 # Ed25519 verifiers', which aarch64 does not prove.
 sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
-    proofs/Rind/X86_64/PanicFree.lean >proofs/Rind/Aarch64/PanicFree.lean
+    proofs/Rind/X86_64/PanicFree.lean | drop_vg_checks Aarch64 >proofs/Rind/Aarch64/PanicFree.lean
 if grep -n 'HasAvx2' proofs/Rind/Aarch64/PanicFree.lean >&2; then
     echo "admin/prove: aarch64's PanicFree.lean still names x86_64's AVX2" >&2
     exit 1
@@ -6923,7 +6942,7 @@ sed -i -E '
     s/ \(h[ibc] : CurveIfma(Ladder)? o\)//g
     s/ \(o := o\)//g
     s/ h h3 (hb |hbase )?h[ic] / h h3 /g
-    s/ hvg hc input/ hvg input/
+    s/ hmcdt hc input/ hmcdt input/
     s/(_spec h) h[ib] /\1 /g
     s/\(cpuX25519Base o\)/(rfcx25519 · 9)/g; s/cpuX25519 o/rfcx25519/g
 ' proofs/Rind/Portable/XWing{,Api}.lean

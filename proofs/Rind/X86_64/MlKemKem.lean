@@ -550,9 +550,11 @@ theorem parse_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
 probe its dispatch reads (`NoEncaps`). -/
 def NoVgEncaps (ps : ParameterSet) : Prop := NoEncaps (k ps)
 
+-- BEGIN x86_64
 /-- VG's encapsulation checks, which read only the CPU, return, where they run
-at all: for ML-KEM-768. -/
+at all: for ML-KEM-768. No other target asks its CPU anything `RunsSha3` does not. -/
 def VgEncapsChecks (ps : ParameterSet) : Prop := EncapsProbe (k ps)
+-- END x86_64
 
 theorem vg_encaps_none_iff (ps : ParameterSet) {X : Type} (P : Params ps X) (hP : IsSet ps P) :
     mid.mlkem.vg_encaps P = ok none ↔ NoVgEncaps ps := by
@@ -563,22 +565,22 @@ theorem vg_encaps_none_iff (ps : ParameterSet) {X : Type} (P : Params ps X) (hP 
   · exact noEncaps_iff.symm
   · exact ⟨fun _ => noEncaps_of_ne (by decide), fun _ => rfl⟩
 
-theorem vg_encaps_checks (ps : ParameterSet) (hv : VgEncapsChecks ps) {X : Type} (P : Params ps X)
+theorem vg_encaps_checks (ps : ParameterSet) (hvgProbe : VgEncapsChecks ps) {X : Type} (P : Params ps X)
     (hP : IsSet ps P) : ∃ o, mid.mlkem.vg_encaps P = ok o := by
   unfold mid.mlkem.vg_encaps
   simp only [hP.K, bind_ok]
   rcases ps
   · exact ⟨none, rfl⟩
-  · exact encaps_check hv
+  · exact encaps_check hvgProbe
   · exact ⟨none, rfl⟩
 
-theorem vg_encaps_hashed_checks (ps : ParameterSet) (hv : VgEncapsChecks ps) {X : Type} (P : Params ps X)
+theorem vg_encaps_hashed_checks (ps : ParameterSet) (hvgProbe : VgEncapsChecks ps) {X : Type} (P : Params ps X)
     (hP : IsSet ps P) : ∃ o, mid.mlkem.vg_encaps_hashed P = ok o := by
   unfold mid.mlkem.vg_encaps_hashed
   simp only [hP.K, bind_ok]
   rcases ps
   · exact ⟨none, rfl⟩
-  · exact encapsHashed_check hv
+  · exact encapsHashed_check hvgProbe
   · exact ⟨none, rfl⟩
 
 -- BEGIN vg_encaps
@@ -663,12 +665,12 @@ def VgEncapsulated {ps : ParameterSet} {X : Type} (ek : EncapKey ps X) (m : Std.
 
 /-- `encaps_vg` returns what VG's specification gives, from whichever routine
 runs, or `None`. -/
-theorem encaps_vg_spec (ps : ParameterSet) (hvc : VgEncapsChecks ps) {X : Type} (P : Params ps X)
+theorem encaps_vg_spec (ps : ParameterSet) (hvgProbe : VgEncapsChecks ps) {X : Type} (P : Params ps X)
     (hP : IsSet ps P) (ek : EncapKey ps X) (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek E)
     (m : Std.Array U8 32#usize) :
     mid.mlkem.EncapKey.encaps_vg P ek m ⦃ r => ∀ kc, r = some kc → VgEncapsulated ek m kc ⦄ := by
-  obtain ⟨o, hvg⟩ := vg_encaps_checks ps hvc P hP
-  obtain ⟨oh, hvh⟩ := vg_encaps_hashed_checks ps hvc P hP
+  obtain ⟨o, hvg⟩ := vg_encaps_checks ps hvgProbe P hP
+  obtain ⟨oh, hvh⟩ := vg_encaps_hashed_checks ps hvgProbe P hP
   unfold mid.mlkem.EncapKey.encaps_vg
   simp only [hvg, hvh, bind_ok]
   split
@@ -724,7 +726,7 @@ arithmetic where VG's `SampleNTT` reaches its bound. With no decoded form,
 encapsulation returns exactly when `SampleNTT` finishes on each matrix input
 and diverges otherwise without failing or panicking. -/
 theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
-    (hvc : VgEncapsChecks ps) {X : Type} (P : Params ps X) (hP : IsSet ps P) (ek : EncapKey ps X)
+    (hvgProbe : VgEncapsChecks ps) {X : Type} (P : Params ps X) (hP : IsSet ps P) (ek : EncapKey ps X)
     (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek E) (m : mid.mlkem.Message) :
     ((ek.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
         Halts (slice E (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
@@ -746,7 +748,7 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
       exact encaps_rind_fips hv h ps P hP ek.h_ek E (he.h_ek hs) D hD m
     | none =>
       have hE := he.bytes
-      step with encaps_vg_spec ps hvc P hP ek E he m as ⟨o, ho⟩
+      step with encaps_vg_spec ps hvgProbe P hP ek E he m as ⟨o, ho⟩
       simp only [mid.mlkem.vg_ran, bind_ok]
       cases o with
       | none =>
@@ -778,7 +780,7 @@ theorem encaps_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
     have hE := he.bytes
     subst hE
     have hdiv := (decoded_new_spec hv h ps P hP ek.bytes).2 hn
-    step with encaps_vg_spec ps hvc P hP ek _ he m as ⟨o, ho⟩
+    step with encaps_vg_spec ps hvgProbe P hP ek _ he m as ⟨o, ho⟩
     simp only [mid.mlkem.vg_ran, bind_ok]
     cases o with
     | none => exact WP.dspec_bind hdiv (fun _ h => h.elim)
@@ -798,7 +800,7 @@ key `Encaps.KeyCheck` accepts with its hash and decoded form (`EkHolds`) when
 `SampleNTT` finishes on each matrix input, and diverges without failing or
 panicking otherwise. -/
 theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
-    (hvc : VgEncapsChecks ps) {X : Type} (P : Params ps X) (hP : IsSet ps P) (input : EkBytes ps) :
+    (hvgProbe : VgEncapsChecks ps) {X : Type} (P : Params ps X) (hP : IsSet ps P) (input : EkBytes ps) :
     ((mid.mlkem.vg_encaps P = ok none → Encaps.KeyCheck ps (toVec _ input.val (ek_length ps input)) = true →
         ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
           Halts (slice (toVec _ input.val (ek_length ps input)) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖
@@ -812,7 +814,7 @@ theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet)
           Halts (slice (toVec _ input.val (ek_length ps input)) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖
             #v[(j : Byte)]).toList) →
       mid.mlkem.EncapKey.parse_mitigated P input ⦃ _ => False ⦄div) := by
-  obtain ⟨o, hvg⟩ := vg_encaps_checks ps hvc P hP
+  obtain ⟨o, hvg⟩ := vg_encaps_checks ps hvgProbe P hP
   cases o with
   | none =>
     constructor
