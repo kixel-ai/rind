@@ -3,7 +3,6 @@ module
 public import Rind.Abi
 public import VerifiedGarbage.TCB.AArch64.Target
 public import Rind.Aarch64.VgCallLayout
-public import Rind.Aarch64.Aapcs64
 public import Rind.CallLayout
 public import Rind.Aarch64.FunsExternal
 public import VerifiedGarbage.Impl.Sha512.AArch64
@@ -19,7 +18,7 @@ def sha512_compress_code : VG.Prog VG.AArch64.isa :=
   VG.Impl.Sha512.AArch64.Sha3.compress
 
 section
-open abi aapcs64
+open abi model
 def sha512_compress_operands (state : Std.Array U64 8#usize) (blocks : Slice U8) (hb : blocks.length < 2 ^ 63) :
     Operands VG.AArch64.Reg (Std.Array U64 8#usize × Vector (BitVec 8) 640) where
   args := [(.x0, .refMut (bytes state)), (.x1, .ref (bytes blocks)),

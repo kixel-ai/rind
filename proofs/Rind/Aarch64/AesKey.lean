@@ -28,38 +28,38 @@ open rind.aarch64.aes
 @[step] theorem aes128_expand_spec (key : Std.Array Std.U8 16#usize) :
     low.aarch64.aes.aes128_expand key ⦃ rk =>
       rk.val = (keyToRoundKeys .AES_128 (seqNat8ToSeqNat32LE (key.val.map (·.bv)))).map bytesOf ⦄ :=
-  aesFfi.expand_spec false .AES_128 rfl rfl (aapcs64_call.aes (.aes128Expand key)) (by shape) (by shape)
+  aesFfi.expand_spec false .AES_128 rfl rfl (aapcs64_call.aes (.aes128Expand key)).sail (by shape) (by shape)
 
 @[step] theorem aes256_expand_spec (key : Std.Array Std.U8 32#usize) :
     low.aarch64.aes.aes256_expand key ⦃ rk =>
       rk.val = (keyToRoundKeys .AES_256 (seqNat8ToSeqNat32LE (key.val.map (·.bv)))).map bytesOf ⦄ :=
-  aesFfi.expand_spec false .AES_256 rfl rfl (aapcs64_call.aes (.aes256Expand key)) (by shape) (by shape)
+  aesFfi.expand_spec false .AES_256 rfl rfl (aapcs64_call.aes (.aes256Expand key)).sail (by shape) (by shape)
 
 @[step] theorem aes192_expand_spec (key : Std.Array Std.U8 24#usize) :
     low.aarch64.aes.aes192_expand key ⦃ rk =>
       rk.val = (keyToRoundKeys .AES_192 (seqNat8ToSeqNat32LE (key.val.map (·.bv)))).map bytesOf ⦄ :=
-  aesFfi.expand_spec false .AES_192 rfl rfl (aapcs64_call.aes (.aes192Expand key)) (by shape) (by shape)
+  aesFfi.expand_spec false .AES_192 rfl rfl (aapcs64_call.aes (.aes192Expand key)).sail (by shape) (by shape)
 
 @[step] theorem aes128_expand_inverse_spec (key : Std.Array Std.U8 16#usize) :
     low.aarch64.aes.aes128_expand_inverse key ⦃ rk =>
       rk.val = (eqInvRoundKeys .AES_128 (keyToRoundKeys .AES_128 (seqNat8ToSeqNat32LE (key.val.map (·.bv))))).reverse.map
         bytesOf ⦄ := by
   simpa only [aesBlock.schedule, ↓reduceIte] using
-    aesFfi.expand_spec true .AES_128 rfl rfl (aapcs64_call.aes (.aes128ExpandInverse key)) (by shape) (by shape)
+    aesFfi.expand_spec true .AES_128 rfl rfl (aapcs64_call.aes (.aes128ExpandInverse key)).sail (by shape) (by shape)
 
 @[step] theorem aes192_expand_inverse_spec (key : Std.Array Std.U8 24#usize) :
     low.aarch64.aes.aes192_expand_inverse key ⦃ rk =>
       rk.val = (eqInvRoundKeys .AES_192 (keyToRoundKeys .AES_192 (seqNat8ToSeqNat32LE (key.val.map (·.bv))))).reverse.map
         bytesOf ⦄ := by
   simpa only [aesBlock.schedule, ↓reduceIte] using
-    aesFfi.expand_spec true .AES_192 rfl rfl (aapcs64_call.aes (.aes192ExpandInverse key)) (by shape) (by shape)
+    aesFfi.expand_spec true .AES_192 rfl rfl (aapcs64_call.aes (.aes192ExpandInverse key)).sail (by shape) (by shape)
 
 @[step] theorem aes256_expand_inverse_spec (key : Std.Array Std.U8 32#usize) :
     low.aarch64.aes.aes256_expand_inverse key ⦃ rk =>
       rk.val = (eqInvRoundKeys .AES_256 (keyToRoundKeys .AES_256 (seqNat8ToSeqNat32LE (key.val.map (·.bv))))).reverse.map
         bytesOf ⦄ := by
   simpa only [aesBlock.schedule, ↓reduceIte] using
-    aesFfi.expand_spec true .AES_256 rfl rfl (aapcs64_call.aes (.aes256ExpandInverse key)) (by shape) (by shape)
+    aesFfi.expand_spec true .AES_256 rfl rfl (aapcs64_call.aes (.aes256ExpandInverse key)).sail (by shape) (by shape)
 
 /-! ## The block cipher -/
 
@@ -178,33 +178,33 @@ variable (b out : Std.Array U8 16#usize)
 
 theorem aes128_block_eq (rk : Keys 11#usize) : low.aarch64.aes.aes128_block_asm b rk out =
     ok (storeBytes (evalCipher .AES_128 (loadBytes b.val) (keyList rk))) :=
-  stored (aesFfi.block_spec false rfl (by simp) (aapcs64_call.aes (.aes128Block b rk out)) (by shape) (by shape)
-    (by shape)) (cipher_eq .AES_128 rfl _ rk)
+  stored (aesFfi.block_spec false (n := 10) rfl (by simp) (aapcs64_call.aes (.aes128Block b rk out)).sail
+    (by shape) (by shape) (by shape)) (cipher_eq .AES_128 rfl _ rk)
 
 theorem aes192_block_eq (rk : Keys 13#usize) : low.aarch64.aes.aes192_block_asm b rk out =
     ok (storeBytes (evalCipher .AES_192 (loadBytes b.val) (keyList rk))) :=
-  stored (aesFfi.block_spec false rfl (by simp) (aapcs64_call.aes (.aes192Block b rk out)) (by shape) (by shape)
-    (by shape)) (cipher_eq .AES_192 rfl _ rk)
+  stored (aesFfi.block_spec false (n := 12) rfl (by simp) (aapcs64_call.aes (.aes192Block b rk out)).sail
+    (by shape) (by shape) (by shape)) (cipher_eq .AES_192 rfl _ rk)
 
 theorem aes256_block_eq (rk : Keys 15#usize) : low.aarch64.aes.aes256_block_asm b rk out =
     ok (storeBytes (evalCipher .AES_256 (loadBytes b.val) (keyList rk))) :=
-  stored (aesFfi.block_spec false rfl (by simp) (aapcs64_call.aes (.aes256Block b rk out)) (by shape) (by shape)
-    (by shape)) (cipher_eq .AES_256 rfl _ rk)
+  stored (aesFfi.block_spec false (n := 14) rfl (by simp) (aapcs64_call.aes (.aes256Block b rk out)).sail
+    (by shape) (by shape) (by shape)) (cipher_eq .AES_256 rfl _ rk)
 
 theorem aes128_block_dec_eq (rk : Keys 11#usize) : low.aarch64.aes.aes128_block_dec_asm b rk =
     ok (storeBytes (eqInvCipher .AES_128 (loadBytes b.val) (keyList rk).reverse)) :=
-  stored (aesFfi.block_spec true rfl (by simp) (aapcs64_call.aes (.aes128BlockDec b rk)) (by shape) (by shape)
-    (by shape)) (inverse_eq .AES_128 rfl _ rk)
+  stored (aesFfi.block_spec true (n := 10) rfl (by simp) (aapcs64_call.aes (.aes128BlockDec b rk)).sail
+    (by shape) (by shape) (by shape)) (inverse_eq .AES_128 rfl _ rk)
 
 theorem aes192_block_dec_eq (rk : Keys 13#usize) : low.aarch64.aes.aes192_block_dec_asm b rk =
     ok (storeBytes (eqInvCipher .AES_192 (loadBytes b.val) (keyList rk).reverse)) :=
-  stored (aesFfi.block_spec true rfl (by simp) (aapcs64_call.aes (.aes192BlockDec b rk)) (by shape) (by shape)
-    (by shape)) (inverse_eq .AES_192 rfl _ rk)
+  stored (aesFfi.block_spec true (n := 12) rfl (by simp) (aapcs64_call.aes (.aes192BlockDec b rk)).sail
+    (by shape) (by shape) (by shape)) (inverse_eq .AES_192 rfl _ rk)
 
 theorem aes256_block_dec_eq (rk : Keys 15#usize) : low.aarch64.aes.aes256_block_dec_asm b rk =
     ok (storeBytes (eqInvCipher .AES_256 (loadBytes b.val) (keyList rk).reverse)) :=
-  stored (aesFfi.block_spec true rfl (by simp) (aapcs64_call.aes (.aes256BlockDec b rk)) (by shape) (by shape)
-    (by shape)) (inverse_eq .AES_256 rfl _ rk)
+  stored (aesFfi.block_spec true (n := 14) rfl (by simp) (aapcs64_call.aes (.aes256BlockDec b rk)).sail
+    (by shape) (by shape) (by shape)) (inverse_eq .AES_256 rfl _ rk)
 end
 
 /-! ## `AesKey`: its CPU check, key expansion, and block cipher -/

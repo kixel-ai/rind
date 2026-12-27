@@ -458,10 +458,6 @@ const RCON: [i32; 10] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0
 // The expansions fill a local array, indexing their loops, and write `out`
 // once: Aeneas translates neither a loop that writes through a reference nor
 // one over an iterator of the round constants.
-#[allow(
-    clippy::needless_range_loop,
-    reason = "Aeneas translates neither a loop writing through a reference nor one over an iterator"
-)]
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
@@ -478,10 +474,6 @@ fn aes128_expand(key: &[u8; 16], out: &mut [__m128i; 11]) {
     *out = rk;
 }
 
-#[allow(
-    clippy::needless_range_loop,
-    reason = "Aeneas translates neither a loop writing through a reference nor one over an iterator"
-)]
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,

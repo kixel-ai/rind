@@ -7,7 +7,7 @@ public import Rind.X86_64.SysV
 rule there names the theorem that its calls are possible, or has a line in
 `Rind.CallBoundary`'s `exemptions`. -/
 
-instance : rind.abi.Represents _ (VG.Exec rind.x86_64.asm.I) := ⟨fun _ _ => True⟩
+instance : rind.abi.Represents (VG.Exec rind.x86_64.asm.I) := ⟨fun _ _ => True⟩
 
 -- What builds this target's described calls.
 instance : rind.abi.CallModel @rind.x86_64.sysv.CallDesc.call @VG.ConstantTime 3 := ⟨⟩

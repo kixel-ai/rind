@@ -333,14 +333,14 @@ Never run an outside contributor's PR (its author lacks write access) on your ow
 
 ## Scheduled workflows
 
-[Nightly](.github/workflows/nightly.yml) runs the build, checks, lints,
-proofs, regeneration and sanitizers. [Weekly](.github/workflows/weekly.yml)
-runs fuzzing, ctgrind, benchmarks, Miri, x86 CPU tests, ESP32-S3 Poly1305
-and a full proof run.
+[Nightly](.github/workflows/nightly.yml) runs checks, lints,
+proofs, regeneration and the nightly legs of build and sanitizers. [Weekly](.github/workflows/weekly.yml)
+runs fuzzing, ctgrind, benchmarks, the weekly legs of build and sanitizers,
+Miri, x86 CPU tests, ESP32-S3 Poly1305 and a full proof run.
 
 Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench`, `ctgrind`, `prove`, or `fuzz` dispatch naming only what the change reaches: off `main` it fails if it names nothing, unless passed `-f all=true`. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It checks a push to main only when it lands a release PR; a PR checks the Lean proofs it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)). One quick check does: where a change moves the machine code of rind's release drops, `just ci` and the queue fail until [`just prove drop-listings`](proofs/docs/release-rust.md#after-a-change-to-the-drop-code) updates the proofs' copy of it.
 
-On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`, `check`, `miri`, `x86-cpu`, `sanitizers`, `build` (stable glibc, qemu and portable) and `fuzz` use the `public-async` runners. `prove`'s `lean` job needs more memory than `desktop`'s has, so it takes only `azure-x64`'s. `build`'s `wasm` job and `prove`'s `spec-server-build`, `spec-tests` and `model-check` jobs use `azure-arm`'s `public-async-arm64` runners. So do `nanoda`, `prove`'s aarch64 `vg` row, `build`'s aarch64 glibc and `armv7` jobs and `lints`' aarch64 clippy. Branch and fork dispatches use GitHub-hosted runners.
+On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`, `check`, `miri`, `x86-cpu`, `sanitizers`, `build` (stable glibc and portable) and `fuzz` use the `public-async` runners. `prove`'s `lean` job needs more memory than `desktop`'s has, so it takes only `azure-x64`'s. `build`'s `wasm` job and `prove`'s `spec-server-build`, `spec-tests` and `model-check` jobs use `azure-arm`'s `public-async-arm64` runners. So do `nanoda`, `prove`'s aarch64 `vg` row, `build`'s aarch64 glibc and `armv7` jobs and `lints`' aarch64 clippy. Branch and fork dispatches use GitHub-hosted runners.
 
 ### Proofs on public-async-arm64
 

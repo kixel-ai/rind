@@ -66,7 +66,7 @@ addresses, each through RET to its own link with its own postcondition. -/
 def Paired (exec : Machine → List Addr → Machine → Prop) (a b : Machine)
     (P Q : State → Prop) : Prop :=
   ∃ pcs data x y v w, exec a pcs x ∧ exec b pcs y ∧ RindRelated v x ∧ RindRelated w y ∧
-    P v ∧ Q w ∧ x.pc = a.x 30 ∧ y.pc = b.x 30 ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
+    P v ∧ Q w ∧ x.pc = a.x 30 ∧ y.pc = b.x 30 ∧ Logged a x data ∧ Logged b y data
 
 theorem Paired.mono {E F : Machine → List Addr → Machine → Prop} {P Q : State → Prop}
     (f : ∀ {a pcs z}, E a pcs z → F a pcs z) (h : Paired E a b P Q) : Paired F a b P Q := by

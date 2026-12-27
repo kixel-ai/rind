@@ -4,8 +4,7 @@ public import Rind.Aarch64.SailLayout
 
 /-! `layout` appends one word at a time, which costs the kernel the square of a
 block's length. Plain instructions emit one word each, whatever surrounds them,
-so a straight-line block of them needs only one pass. The generated call table
-uses this, so this module imports no other proof. -/
+so a straight-line block of them needs only one pass. -/
 
 namespace ArmPilot.Routine
 open VG Rind.AArch64
@@ -46,16 +45,5 @@ theorem plain_layout {is : List Instr} {ws : List Nat} (h : is.mapM plainWord = 
     obtain ⟨w, one, vs, rest, rfl⟩ := h
     rw [List.foldlM_cons, (plainWord_encode one).2.2, Option.bind_eq_bind, Option.bind_some, ih rest]
     simp
-
-/-- A block of plain instructions has no relocation for a call's statics to
-name. A pattern in the `fun` would add a declaration of this module to every
-call's type, and to what its reader must check. -/
-theorem plain_loads {is : List Instr} {statics : List (String × List (BitVec 8))}
-    (ok : (is.mapM plainWord).any (·.length < 2 ^ 28)) :
-    (inlineObject (.block is)).emitted.any (fun o => o.1.length < 2 ^ 28 &&
-      o.2.all fun r => r.addend < 2 ^ 28 && statics.any (·.1 == r.sym)) = true := by
-  cases h : is.mapM plainWord with
-  | none => simp [h] at ok
-  | some ws => simpa [inlineObject, plain_layout h, h] using ok
 
 end ArmPilot.Routine

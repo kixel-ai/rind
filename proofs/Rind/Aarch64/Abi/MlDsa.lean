@@ -4,7 +4,7 @@ public import Rind.Aarch64.Generated.MlDsaLinked
 
 namespace rind.aarch64
 
-axiom aapcs64_call.mldsa {α} {c : ArmPilot.Routine.SailBlockCall α} :
+axiom aapcs64_call.mldsa {α} {c : aapcs64.Call α} :
     MlDsaLinked c → abi.Sound c
 
 end rind.aarch64

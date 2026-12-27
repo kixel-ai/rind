@@ -3,7 +3,6 @@ module
 public import Rind.Abi
 public import VerifiedGarbage.TCB.AArch64.Target
 public import Rind.Aarch64.VgCallLayout
-public import Rind.Aarch64.Aapcs64
 public import Rind.CallLayout
 public import Rind.Aarch64.ChaCha20.FunsExternal
 public import VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.SealGather
@@ -15,7 +14,7 @@ namespace rind.aarch64
 open rind.aarch64.chacha20
 
 section
-open abi aapcs64
+open abi model
 def seal_operands (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
     Operands VG.AArch64.Reg (Slice U8 × Std.Array U8 16#usize) where
@@ -38,7 +37,7 @@ def seal_sve2_call (t : low.aarch64.cpu.HaveSve2)
     (fun out _ => (out.2, out.1))
 
 section
-open abi aapcs64
+open abi model
 def open_operands (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
     Operands VG.AArch64.Reg (Slice U8) where

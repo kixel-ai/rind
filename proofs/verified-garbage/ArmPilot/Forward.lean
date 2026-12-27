@@ -1,27 +1,16 @@
 module
 public import ArmPilot.Relation
+public import ArmPilot.Step
 public import ArmPilot.Trace
 
 /-!
 A successful VG step and its RindIsa embedding refine the same word.
-The PC increment is the non-branch path of __InstructionExecute in
-fetch.sail (ThisInstrLength() is 32). These are single-step theorems.
+These are single-step theorems.
 -/
 
 @[expose] public section
 namespace ArmPilot
 open VG.AArch64
-
-abbrev Execution := Fields → Machine → Option Machine
-
-def Fields.branch : Fields → Bool
-  | .b .. | .bl .. | .blr .. | .br .. | .ret .. | .bcond .. | .cbz .. | .cbnz .. | .tbz .. | .tbnz .. => true
-  | _ => false
-
-def step (execute : Execution) (w : BitVec 32) (a : Machine) : Option Machine := do
-  let f ← dispatch w
-  let b ← execute f a
-  return if f.branch then b else { b with pc := b.pc + 4 }
 
 theorem stepped {execute : Execution} {w f a b} (dec : dispatch w = some f)
     (seq : f.branch = false) (run : execute f a = some b) :

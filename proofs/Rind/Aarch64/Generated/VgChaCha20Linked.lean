@@ -3,7 +3,6 @@ module
 public import Rind.Abi
 public import VerifiedGarbage.TCB.AArch64.Target
 public import Rind.Aarch64.VgCallLayout
-public import Rind.Aarch64.Aapcs64
 public import Rind.CallLayout
 public import Rind.Aarch64.ChaCha20.FunsExternal
 public import VerifiedGarbage.Impl.ChaCha20.AArch64.Stream
@@ -15,7 +14,7 @@ namespace rind.aarch64
 open rind.aarch64.chacha20
 
 section
-open abi aapcs64
+open abi model
 def chacha20_init_operands (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
     Operands VG.AArch64.Reg low.aarch64.chacha20.VgState where
   args := [(.x0, .out 768), (.x1, .ref (bytes key)), (.x2, .ref (bytes nonce))]

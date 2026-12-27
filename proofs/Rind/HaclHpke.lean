@@ -307,6 +307,29 @@ def contextExport (H : Bytes → Bytes) (B hashLen : Nat)
 def contextComputeNonce (base : Bytes) (seq : Nat) : Bytes :=
   (natToBytesBe 12 seq).zipWith (· ^^^ ·) base
 
+/-! ## Base-mode setup
+
+The KEM's functions take HACL*'s `kem_hash`, `KH` with block `KB` and
+`kemHashLen` bytes, and the key schedule's take the KDF's, `H`. -/
+
+/-- HACL*'s `setupBaseS`. -/
+noncomputable def setupBaseS (KH : Bytes → Bytes) (KB kemHashLen : Nat) (H : Bytes → Bytes) (B hashLen : Nat)
+    (cs : CipherSuite) (skE pkR info : Bytes) : Option (Bytes × EncryptionContext) :=
+  match encap KH KB kemHashLen cs skE pkR with
+  | none => none
+  | some (sharedSecret, enc) =>
+    let encCtx := keyScheduleBase H B hashLen cs sharedSecret info
+    some (enc, encCtx)
+
+/-- HACL*'s `setupBaseR`. -/
+noncomputable def setupBaseR (KH : Bytes → Bytes) (KB kemHashLen : Nat) (H : Bytes → Bytes) (B hashLen : Nat)
+    (cs : CipherSuite) (enc skR info : Bytes) : Option EncryptionContext :=
+  let pkR := secretToPublic cs.dh skR
+  let sharedSecret := decap KH KB kemHashLen cs enc skR
+  match pkR, sharedSecret with
+  | some _, some sharedSecret => some (keyScheduleBase H B hashLen cs sharedSecret info)
+  | _, _ => none
+
 /-! ## The ciphersuites of `Rind.Exec.HpkeSpec`
 
 `Dhkem256`, `KdfId` and `AeadId` name exactly HACL*'s valid ciphersuites. -/
@@ -534,6 +557,15 @@ theorem dhkem_extractAndExpand (dh kemContext : Bytes) :
   rw [labeledExtract_eq, labeledExpand_eq _ _ _ kemSha256_length, dhkem_suiteId, hmac_kemSha256,
     labelEaePrk_eq, labelSharedSecret_eq]
   rfl
+
+/-- `setupBaseR` refuses what `decap` does: `decap` derives the public key too. -/
+theorem setupBaseR_eq (KH : Bytes → Bytes) (KB kemHashLen : Nat) (H : Bytes → Bytes) (B hashLen : Nat)
+    (cs : CipherSuite) (enc skR info : Bytes) :
+    setupBaseR KH KB kemHashLen H B hashLen cs enc skR info =
+      (decap KH KB kemHashLen cs enc skR).map fun ss => keyScheduleBase H B hashLen cs ss info := by
+  unfold setupBaseR decap
+  dsimp only
+  cases dh cs.dh skR (deserializePublicKey cs enc) <;> cases secretToPublic cs.dh skR <;> rfl
 
 /-- `scalarValue` is HACL*'s `nat_from_intseq_be`. -/
 theorem scalarValue_eq (sk : Bytes) : rind.spec.hpke.scalarValue sk = rind.hacl.natFromIntseqBe sk := by

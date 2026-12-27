@@ -189,9 +189,10 @@ ChaCha20-Poly1305 runs the no crypto column's code. armv7
 runs in 32-bit mode, with NEON and the crypto extension; without them it runs
 the code [Symmetric cryptography](#symmetric-cryptography) names. portable is
 the backend for every other architecture, for big-endian aarch64 and arm, and
-for ARM cores before ARMv7, which CI runs on x86_64 under
-`--cfg rind_portable`: armv7's code without NEON and the crypto extension,
+for 32-bit ARM before ARMv7, on Cortex-M, or on non-ELF targets such as
+Windows. It uses armv7's code without NEON and the crypto extension,
 with portable Rust in place of the assembly armv7 runs regardless.
+CI tests this backend on x86_64 with `--cfg rind_portable`.
 
 <!-- admin/audit other marks: begin -->
 | Algorithm | aarch64 | no crypto | armv7 | portable |

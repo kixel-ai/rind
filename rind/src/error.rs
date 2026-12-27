@@ -88,21 +88,17 @@ pub(crate) enum KeyFormatError {
     UnsupportedCurve,
     X25519CannotSign,
     /// An ML-DSA key, in a build without the `ml-dsa` feature.
+    // `any`'s test names both errors in a build without one of the features.
     #[cfg_attr(
-        feature = "ml-dsa",
-        allow(
-            dead_code,
-            reason = "this build loads ML-DSA keys, so only a test names it"
-        )
+        all(feature = "ml-dsa", any(not(test), feature = "slh-dsa")),
+        expect(dead_code, reason = "this build loads ML-DSA keys")
     )]
     MlDsaDisabled,
     /// An SLH-DSA key, in a build without the `slh-dsa` feature.
+    // `any`'s test names both errors in a build without one of the features.
     #[cfg_attr(
-        feature = "slh-dsa",
-        allow(
-            dead_code,
-            reason = "this build loads SLH-DSA keys, so only a test names it"
-        )
+        all(feature = "slh-dsa", any(not(test), feature = "ml-dsa")),
+        expect(dead_code, reason = "this build loads SLH-DSA keys")
     )]
     SlhDsaDisabled,
 }

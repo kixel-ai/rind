@@ -1,26 +1,24 @@
 module
-import Rind.Aarch64.Aapcs64Proof
+import Rind.Aarch64.Aapcs64Possible
 import all Rind.Aarch64.Abi.MixAdd
 import Rind.Aarch64.Boundary
 import all Rind.Aarch64.MixSail
+import Rind.Aarch64.MixAddBridge
 
-theorem rind.aarch64.mixadd_possible {α} {c : ArmPilot.Routine.SailBlockCall α} :
-    rind.aarch64.MixAddLinked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sailBlock_possible _).imp_right fun h s u _ _ => h s u
+theorem rind.aarch64.mixadd_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.MixAddLinked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 
--- The limbs may differ.
 namespace rind.aarch64
-open VG
-theorem mix.pointers {p Pre} (h : ArmPilot.Routine.SailBlockCT p Pre Pub) :
-    ArmPilot.Routine.SailBlockCT p Pre (rind.aarch64.pointers [.x0, .x1, .x2]) :=
-  fun loaded pc hs ht ⟨regs, sp⟩ => h loaded pc hs ht
-    ⟨regs _ (by simp), regs _ (by simp), regs _ (by simp), sp⟩
-theorem mix.p256_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
-    "rind::low::aarch64::p256_montjmixadd::p256_montjmixadd") (Pre .p256) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
-  mix.pointers p256_sail.2.1
-theorem mix.p384_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
-    "rind::low::aarch64::p384_montjmixadd::p384_montjmixadd") (Pre .p384) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
-  mix.pointers p384_sail.2.1
+open VG aapcs64
+theorem mix.timing {code : Code} {p Pre} (h : ArmPilot.Routine.SailBlockCT p Pre Pub)
+    (words : object code.body = ArmPilot.Routine.inlineObject p) (block : code.inline = true) :
+    code.ConstantTime (Described Pre) (Public [0, 1, 2]) :=
+  block_constant_time h words (fun rel rel' _ same =>
+    ⟨same.gpr rel rel', same.gpr rel rel', same.gpr rel rel', same.sp rel rel'⟩) block
+theorem mix.p256_constant_time : release.p256_montjmixadd.p256_montjmixadd.ConstantTime (Described (Pre .p256))
+    (Public [0, 1, 2]) := mix.timing p256_sail.2.1 mix.p256_released rfl
+theorem mix.p384_constant_time : release.p384_montjmixadd.p384_montjmixadd.ConstantTime (Described (Pre .p384))
+    (Public [0, 1, 2]) := mix.timing p384_sail.2.1 mix.p384_released rfl
 end rind.aarch64
 
 #check_spec_boundary rind.aarch64.aapcs64_call.mixadd using rind.aarch64.mixadd_possible

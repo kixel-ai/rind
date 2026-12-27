@@ -34,7 +34,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   Rind's RFC 9180 key schedule, nonces and export equal to it. HACL*'s only KEMs are DHKEM(P-256, HKDF-SHA256) and
   DHKEM(X25519, HKDF-SHA256). `Dhkem256` in `Rind/Exec/HpkeSpec.lean` names their suite IDs, ExtractAndExpand and scalar
   derivation, which it proves equal to HACL*'s, and `Rind/X86_64/HpkeHacl.lean` proves that Rind's encapsulation,
-  decapsulation, key derivation and export-only setup under them are HACL*'s. The same definitions for P-384, P-521 and
+  decapsulation, key derivation, base-mode setup and export-only setup under them are HACL*'s. The same definitions for P-384, P-521 and
   draft-ietf-hpke-pq remain awaiting grounding.
   HACL* and Rind also differ where no theorem reaches: HACL*'s `derive_key_pair` takes at least 32 bytes of input and
   Rind takes fewer, and HACL*'s sequence number has 96 bits where Rind's has 64.
@@ -209,13 +209,15 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   comparison, one rule per target for how Rust enters assembly, what it relies on
   afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
-  `Rind/X86_64/SysV.lean` or `Rind/Aarch64/Aapcs64.lean`. Also
+  `Rind/X86_64/SysV.lean`, or `Rind/Aarch64/Machine.lean` and
+  `Rind/Aarch64/Aapcs64.lean`. Also
   `admin/assembly-wrapper-bindings`, which describes each call from its Rust
-  operands. `SysVProof.lean` and `Aapcs64Proof.lean` prove that every
-  description has an entry state and a result, and `Aapcs64Proof.lean` that a
-  machine loaded with the code represents some entry of each call on Arm's Sail
-  model. Without one, `SailRun`, `MachineRun` and `SailBlock` would hold
-  vacuously. So no such rule is vacuous.
+  operands. `SysVProof.lean` and `Aapcs64Possible.lean` prove that every
+  description has an entry state and a result, on aarch64 a machine loaded with
+  the code, so no such rule is vacuous.
+- For those aarch64 calls, the words in `Rind/Aarch64/Release/`, which the rule
+  names in place of a program and an encoder. `admin/prove lean` compares each file
+  with the release build through `admin/aarch64-words`.
 - For VG's aarch64 routines other than ML-KEM's, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
   routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
@@ -232,7 +234,9 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   regions at entry. `admin/prove lean` checks the Rust quotes and the
   calls' ABI and symbols against the callees' signatures.
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
-  its ABI register and wrapper argument to the Lean generator. For x86_64 aws-lc P-256
+  its ABI register and wrapper argument to the Lean generator. It also checks, by
+  name and not in Lean, that only `new` makes the `VpaesKey` that aarch64's AES,
+  AES-GCM and HPKE theorems speak of. For x86_64 aws-lc P-256
   it checks that both RDI and RSI receive the mutable Jacobian pointer
   and RDX receives the affine pointer. The statement
   for `bn_mulx4x_mont` takes `LinuxBuild`. For the remaining

@@ -258,7 +258,7 @@ impl AesKek {
         // has no conditional move.
         let claimed = low::ct::opaque(u64::from(u32::from_be_bytes(*aiv.last_chunk().unwrap())));
         let mut bad = low::ct::opaque((key.len() as u64).wrapping_sub(claimed) >> 3);
-        #[allow(
+        #[expect(
             clippy::needless_range_loop,
             reason = "indexed rather than iterating `enumerate().skip()`, which Aeneas cannot translate, so `proofs/` can prove it"
         )]
@@ -323,7 +323,7 @@ fn wrap_blocks(aes: &AesKey, mut a: [u8; 8], r: &mut [[u8; 8]]) -> [u8; 8] {
 /// loop nested in another that writes through a reference nor one over
 /// `iter_mut`, so `proofs/` can prove it.
 #[inline(always)]
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "indexed, since Aeneas cannot translate a loop over `iter_mut`"
 )]

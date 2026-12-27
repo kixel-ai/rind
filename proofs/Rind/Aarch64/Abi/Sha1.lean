@@ -4,7 +4,7 @@ public import Rind.Aarch64.Generated.Sha1Linked
 
 namespace rind.aarch64
 
-axiom aapcs64_call.sha1 {α} {c : ArmPilot.Routine.MachineCall α} :
+axiom aapcs64_call.sha1 {α} {c : aapcs64.Call α} :
     Sha1Linked c → abi.Sound c
 
 end rind.aarch64
