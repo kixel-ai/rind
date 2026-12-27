@@ -1,5 +1,6 @@
 module
 public import Rind.HypothesisWitness
+public import Rind.BytesWitness
 public import Rind.Armv7.X25519Agreement
 @[expose] public section
 open rind.armv7.curve25519 rind.armv7.curves
@@ -31,22 +32,19 @@ theorem x25519Agree (h : Runs) (hc : ∃ o, NeonCheck o) : hypotheses_of% x25519
 theorem x25519Public : hypotheses_of% x25519_public_key := by
   let s := Array.repeat 4#usize 0#u64
   let d := wordsNat s.val
-  let enc := curve25519.X25519 (curve25519.encodeLittleEndian 32 d)
-    (curve25519.encodeLittleEndian 32 9)
-  let b := enc.toList.map (fun x => (⟨x.toBitVec⟩ : U8))
-  have hb : b.length = 32 := by simp [b]
+  have : NeZero hol.p_25519 := ⟨by decide⟩
+  have hd : rfcx25519 d 9 < 2 ^ 256 :=
+    (ZMod.val_lt (n := hol.p_25519) _).trans (by norm_num [hol.p_25519])
+  obtain ⟨b, hb⟩ := exists_bytes hd
+  have hbl : b.val.length = 32 := b.property
   let pk : high.agreement.PublicKey :=
-    ⟨high.agreement.X25519, Array.from (b ++ List.replicate 101 0#u8) (by simp [hb]), 32#usize⟩
+    ⟨high.agreement.X25519, Array.from (b.val ++ List.replicate 101 0#u8) (by simp [hbl]), 32#usize⟩
   let k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey := ⟨s, ()⟩
   refine ⟨none, ⟨.X25519 k, pk⟩, d, ⟨k, rfl, rfl, ?_⟩, trivial⟩
   unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
   step as ⟨out, hout⟩
-  have hv : out.val = b := by
-    simpa [pk, Array.from_val, List.slice, List.take_append_of_le_length, hb] using hout
-  refine ⟨by simpa [Slice.length, hv] using hb, ?_⟩
-  rw [hv]
-  simp [b, cpuX25519Base, ← dalekX25519_eq_rfcx25519, dalekX25519, enc, leNat, curve25519.decodeLittleEndian,
-    List.map_map, Function.comp_def]
-  rfl
+  have hv : out.val = b.val := by
+    simpa [pk, Array.from_val, List.slice, List.take_append_of_le_length, hbl] using hout
+  exact ⟨by simp [Slice.length, hv], (congrArg leNat hv).trans hb⟩
 
 end rind.armv7.witness

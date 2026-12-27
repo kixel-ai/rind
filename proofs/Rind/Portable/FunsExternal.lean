@@ -1,6 +1,5 @@
 module
 public import Aeneas
-public import Curve25519Dalek.Funs
 public import Rind.Hide
 public import Rind.Portable.DerLink
 @[expose] public section
@@ -111,10 +110,26 @@ opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_
   : mid.x25519.PrivateKey → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 
-noncomputable def curve25519_dalek.montgomery.MontgomeryPoint.mul_clamped :=
-  Curve25519Dalek.montgomery.MontgomeryPoint.mul_clamped
+/-! fiat-crypto's field and scalar arithmetic, whose contracts are the axioms
+of `Rind.Portable.Curve25519Fiat`. -/
 
-noncomputable def curve25519_dalek.montgomery.MontgomeryPoint.mul_base_clamped :=
-  Curve25519Dalek.montgomery.MontgomeryPoint.mul_base_clamped
+namespace low.portable.curve25519.field
+
+/-- A field element within the tight bounds, by its limbs. -/
+local notation "Tight" => fiat_25519_tight_field_element
+/-- A field element within the loose bounds, by its limbs. -/
+local notation "Loose" => fiat_25519_loose_field_element
+
+opaque fiat_25519_add : Loose → Tight → Tight → Result Loose
+opaque fiat_25519_sub : Loose → Tight → Tight → Result Loose
+opaque fiat_25519_opp : Loose → Tight → Result Loose
+opaque fiat_25519_carry : Tight → Loose → Result Tight
+opaque fiat_25519_carry_mul : Tight → Loose → Loose → Result Tight
+opaque fiat_25519_carry_square : Tight → Loose → Result Tight
+opaque fiat_25519_carry_scmul_121666 : Tight → Loose → Result Tight
+opaque fiat_25519_to_bytes : Std.Array U8 32#usize → Tight → Result (Std.Array U8 32#usize)
+opaque fiat_25519_from_bytes : Tight → Std.Array U8 32#usize → Result Tight
+
+end low.portable.curve25519.field
 
 end rind.portable

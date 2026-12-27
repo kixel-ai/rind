@@ -2,6 +2,12 @@
 
 # Axioms and hand models for the portable backend
 
+Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `unaudited`). Each quoted upstream axiom is listed by declaration.
+
+| Foundation | Restates | Under `proofs/Rind/` unless linked | Checked |
+|---|---|---|---|
+| audited | fiat-crypto's Coq synthesis lemmas for 32- and 64-bit Montgomery and Solinas arithmetic | `Portable/Curve25519/Fiat::fiat_25519_add_spec`, `Portable/Curve25519/Fiat::fiat_25519_sub_spec`, `Portable/Curve25519/Fiat::fiat_25519_opp_spec`, `Portable/Curve25519/Fiat::fiat_25519_carry_spec`, `Portable/Curve25519/Fiat::fiat_25519_carry_mul_spec`, `Portable/Curve25519/Fiat::fiat_25519_carry_square_spec`, `Portable/Curve25519/Fiat::fiat_25519_carry_scmul_121666_spec`, `Portable/Curve25519/Fiat::fiat_25519_to_bytes_spec`, `Portable/Curve25519/Fiat::fiat_25519_from_bytes_spec`, `Portable/Curve25519/FiatScalar::fiat_25519_scalar_add_spec`, `Portable/Curve25519/FiatScalar::fiat_25519_scalar_mul_spec` | `admin/prove quotes` checks the generated contracts, bounds, calls and pinned Rust before and after the importer edits. `admin/prove bytes` checks against upstream. Trust the Rust printer, the edits' semantics and the Lean restatements. |
+
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 - `Portable`: `FunsExternal`

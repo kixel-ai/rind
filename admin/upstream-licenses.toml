@@ -187,6 +187,8 @@ files = [
   "proofs/Rind/Armv7/Nist/Fiat.lean",
   "proofs/Rind/Armv7/Nist/P384/Fiat.lean",
   "proofs/Rind/Armv7/Nist/P521/Fiat.lean",
+  "proofs/Rind/Armv7/Curve25519/Fiat*.lean",
+  "proofs/Rind/Portable/Curve25519/Fiat*.lean",
 ]
 
 [[source]]

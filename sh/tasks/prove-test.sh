@@ -12,7 +12,6 @@ task() {
             run python3 admin/vg-bridges-test
             run python3 admin/memory-budget-test
             run python3 admin/external-kernels-test
-            run python3 admin/dalek-test
             run python3 admin/prove-fork-dependents-test
             ;;
         *)

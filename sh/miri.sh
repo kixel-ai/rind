@@ -158,8 +158,7 @@ if [[ "$target" == x86_64-* ]]; then
     env -u RUSTFLAGS cargo miri nextest run -p rind-aws-lc-rs --lib --locked --target "$target" -E 'test(/^once::/)'
 fi
 
-# `--cfg rind_portable` forces the portable backend on x86_64, and dalek's
-# serial backend is the one the targets that need it run. The tests read the
+# `--cfg rind_portable` forces the portable backend on x86_64. The tests read the
 # vector files, which Miri's isolation forbids. `tests/zeroing.rs` reads a
 # dropped value on purpose, and `tests/it/wycheproof.rs` and
 # `tests/it/aws_lc.rs` are vector sets too slow for Miri, so only the unit

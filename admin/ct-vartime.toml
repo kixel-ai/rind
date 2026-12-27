@@ -21,22 +21,10 @@ why = "Divides by the top word of a public RSA modulus, for `PosInt::pub_montifi
 "s390x-unknown-linux-gnu" = "calls __udivti3"
 
 [[public]]
-function = "<curve25519_dalek::scalar::Scalar>::as_radix_2w"
-why = "Divides by the window width, a public constant, and never runs: the basepoint table's width 4 returns before it, and only Pippenger's multi-scalar multiplication takes other widths, which rind never calls. The scan follows calls without evaluating the branches that skip it."
+function = "rind::mid::half_size::split"
+why = "Counts leading zeros while splitting Ed25519 verification's public challenge, derived from the signature, public key and message."
 [public.holds]
-"armv7-unknown-linux-gnueabihf" = "calls __aeabi_uidiv"
-"x86_64-unknown-linux-gnu+portable" = "div"
-"armv7-unknown-linux-gnueabihf+portable" = "calls __aeabi_uidiv"
-"loongarch64-unknown-linux-gnu" = "div.du"
-"i686-unknown-linux-gnu" = "div"
-"arm-unknown-linux-gnueabihf" = "calls __aeabi_uidiv"
-"powerpc-unknown-linux-gnu" = "divwu"
-"powerpc64-unknown-linux-gnu" = "divdu"
-"powerpc64le-unknown-linux-gnu" = "divdu"
-"riscv64gc-unknown-linux-gnu" = "divu"
-"s390x-unknown-linux-gnu" = "dlgr"
-"thumbv6m-none-eabi" = "calls __aeabi_uidiv"
-"riscv32imac-unknown-none-elf" = "divu"
+"thumbv6m-none-eabi" = "calls __clzsi2 x36"
 
 [[public]]
 function = "rind::mid::argon2::argon2id"
@@ -181,7 +169,6 @@ why = "Takes `ilog2` of the modulus's length in bits, a limb's bits times its co
 [[branches]]
 why = "Loops over the slices it takes, whose lengths, as arguments, are public, or as often as a public count says. A secret argument beside them, as the index `bignum_copy_row_from_table` selects and the choice `bignum_mux` makes, is not among these."
 [branches.functions]
-"<curve25519_dalek::backend::serial::u32::field::FieldElement2625>::pow2k" = "r2"
 "<rind::low::generic::poly1305_32::Poly1305>::blocks" = "r1, r2"
 "<rind::low::portable::aes::AesKey>::ctr32" = "r3"
 "<rind::low::portable::aes_nohw::NohwKey>::new" = "r2"
@@ -299,11 +286,13 @@ why = "Branches on the lengths of the message and the additional data, on how ma
 [[branches]]
 why = "Verifies a signature, whose every input is public."
 [branches.functions]
-"<curve25519_dalek::edwards::CompressedEdwardsY>::decompress" = "1 loaded"
 "<rind::low::generic::limb32::p521::PublicSum>::add_digit" = "r3, 3 loaded"
 "<rind::low::generic::limb32::p521::PublicSum>::from_nafs" = "1 loaded"
 "<rind::low::generic::limb32::p521::PublicSum>::into_words" = "1 loaded"
-"curve25519_dalek::backend::serial::scalar_mul::vartime_double_base::mul" = "21 loaded"
+"rind::low::portable::curve25519::add_affine_digit" = "r3"
+"rind::low::portable::curve25519::add_cached_digit" = "r3"
+"rind::low::portable::curve25519::edwards25519_msm" = "40 loaded"
+"rind::low::portable::curve25519::edwards25519_decode" = "6 loaded"
 "rind::low::generic::mldsa_poly::mldsa_poly_use_hint_32" = "16 loaded"
 "rind::low::generic::mldsa_poly::mldsa_poly_use_hint_88" = "4 loaded"
 
@@ -317,13 +306,3 @@ why = "Reveals which candidates it rejects, as FIPS 204 does, but not the values
 why = "Allocates polynomials, and branches on their number and whether the allocation failed."
 [branches.functions]
 "<rind::low::generic::mldsa_poly::MldsaPoly as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>" = "r2, 8 loaded"
-
-[[branches]]
-why = "Branches on the state of the iterator over the scalar's 255 bits, not on the bits, which it swaps by."
-[branches.functions]
-"<&curve25519_dalek::montgomery::MontgomeryPoint as core::ops::arith::Mul<&curve25519_dalek::scalar::Scalar>>::mul" = "4 loaded"
-
-[[branches]]
-why = "Never runs but for a window of 4, which returns before the other branches: they are on the window's width and position."
-[branches.functions]
-"<curve25519_dalek::scalar::Scalar>::as_radix_2w" = "r2, 4 loaded"

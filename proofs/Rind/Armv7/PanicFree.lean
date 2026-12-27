@@ -16,7 +16,7 @@ open Aeneas Aeneas.Std Result rind.spec
 
 As `Rind/X86_64/PanicFree.lean` states x86_64's: X25519 agreement with any
 peer key, Ed25519 public-key parsing with verification under any key it
-returns, from their total-correctness theorems over curve25519-dalek's,
+returns, from their total-correctness theorems over fiat-crypto's arithmetic,
 SLH-DSA verification, and AES-GCM, GCM, ChaCha20-Poly1305, and
 XChaCha20-Poly1305 opening. The
 ChaCha20-Poly1305 opens take `JointInputs`, that the AAD, message, and HACL*

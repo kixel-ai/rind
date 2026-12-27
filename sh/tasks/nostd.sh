@@ -9,7 +9,7 @@ task() {
             # with and without `tls12`; rind-aws-lc-rs has no `std` to turn
             # off. Build and lint x86_64-unknown-none for the same reasons
             # as check:cross.
-            local nostd='--cfg getrandom_backend="custom" --cfg curve25519_dalek_backend="serial"' args
+            local nostd='--cfg getrandom_backend="custom"' args
             for args in 'rind-ring --no-default-features' 'rind-ring --features=alloc' \
                 'rind-rustls --no-default-features' 'rind-rustls --no-default-features --features=tls12' \
                 rind-aws-lc-rs; do

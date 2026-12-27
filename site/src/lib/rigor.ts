@@ -165,7 +165,7 @@ const defense: Group[] = [
 		name: "Supply chain",
 		lead: "The rind crate’s dependencies each need an audit, a trusted publisher or a recorded exemption. The adapters’ don’t.",
 		tools: [
-			{ name: "cargo-vet", href: "https://github.com/mozilla/cargo-vet", role: "enforces that. LLMs wrote Rind’s own audits, and some core dependencies, such as curve25519-dalek and getrandom, are exempt" },
+			{ name: "cargo-vet", href: "https://github.com/mozilla/cargo-vet", role: "enforces that. LLMs wrote Rind’s own audits, and some core dependencies, such as getrandom and libc, are exempt" },
 			{ name: "cargo-deny", href: "https://github.com/EmbarkStudios/cargo-deny", role: "checks licenses, security advisories, banned crates and sources" },
 			{ name: "cargo-semver-checks", href: "https://github.com/obi1kenobi/cargo-semver-checks", role: "catches breaking API changes" },
 		],

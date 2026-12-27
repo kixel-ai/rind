@@ -112,8 +112,7 @@ set_option pp.privateNames true
 
 /-!
 The axioms each theorem rests on, beyond Lean's own. X25519's and
-Ed25519's use Beneficial AI Foundation's checked curve25519-dalek proofs
-with the external contracts pinned in `Rind.Armv7.Dalek`.
+Ed25519's use fiat-crypto's quoted contracts for their field and scalar.
 X25519's agreement also uses the generated NEON ladder axiom. Ed25519,
 the digest API, HMAC and HKDF use the SHA wrapper theorems derived from
 `Rind.Armv7.Generated.HolLight`. The generator reads three HOL Light
@@ -2473,7 +2472,16 @@ A change here is a change to the trust base.
 #guard_msgs in
 #check_witness x25519_generate using witness.x25519Generate
 
-/-- info: 'rind.armv7.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.armv7.x25519_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms x25519_generate
 
@@ -2484,7 +2492,16 @@ A change here is a change to the trust base.
 #guard_msgs in
 #check_witness x25519_from_scalar using witness.x25519FromScalar
 
-/-- info: 'rind.armv7.x25519_from_scalar' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.armv7.x25519_from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms x25519_from_scalar
 
@@ -2495,7 +2512,16 @@ A change here is a change to the trust base.
 #guard_msgs (whitespace := lax) in
 #check_witness x25519_from_scalar_panic_free using witness.x25519FromScalar
 
-/-- info: 'rind.armv7.x25519_from_scalar_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.armv7.x25519_from_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms x25519_from_scalar_panic_free
 
@@ -2506,7 +2532,16 @@ A change here is a change to the trust base.
 #guard_msgs (whitespace := lax) in
 #check_witness x25519_pkcs8_panic_free using witness.x25519FromScalar
 
-/-- info: 'rind.armv7.x25519_pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+/-- info: 'rind.armv7.x25519_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms x25519_pkcs8_panic_free
 
@@ -2528,9 +2563,14 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.x25519_agree' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle,
- RustAx.zeroize,
- ladder_neon_spec_generated] -/
+ ladder_neon_spec_generated,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_scmul_121666_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms x25519_agree
 
@@ -2554,9 +2594,15 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle,
  sha512_block_data_order_neon_spec_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -2571,52 +2617,74 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_from_seed_and_public_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle,
  sha512_block_data_order_neon_spec_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
-/-- info: rind.armv7.witness.ed25519Sign witnesses rind.armv7.ed25519_sign; outside facts: [(∃ e,
+/-- info: rind.armv7.witness.edSign witnesses rind.armv7.ed25519_sign; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
-#check_witness ed25519_sign using witness.ed25519Sign
+#check_witness ed25519_sign using witness.edSign
 
 /-- info: 'rind.armv7.ed25519_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle,
  sha512_block_data_order_neon_spec_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
-/-- info: rind.armv7.witness.ed25519Public witnesses rind.armv7.ed25519_key_pair_public_key; outside facts: []; additional axioms: [RustAx.subtle] -/
+/-- info: rind.armv7.witness.edPublic witnesses rind.armv7.ed25519_key_pair_public_key; outside facts: [] -/
 #guard_msgs in
-#check_witness ed25519_key_pair_public_key using witness.ed25519Public
-  with [RustAx.subtle]
+#check_witness ed25519_key_pair_public_key using witness.edPublic
 
 /-- info: 'rind.armv7.ed25519_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_public_key
 
-/-- info: rind.armv7.witness.ed25519Verify witnesses rind.armv7.ed25519_key_pair_verify; outside facts: [(∃ e,
+/-- info: rind.armv7.witness.edVerify witnesses rind.armv7.ed25519_key_pair_verify; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
-#check_witness ed25519_key_pair_verify using witness.ed25519Verify
+#check_witness ed25519_key_pair_verify using witness.edVerify
 
 /-- info: 'rind.armv7.ed25519_key_pair_verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle,
  sha512_block_data_order_neon_spec_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -2631,9 +2699,18 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_public_key_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle,
  sha512_block_data_order_neon_spec_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
@@ -2648,9 +2725,15 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle,
  sha512_block_data_order_neon_spec_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms ed25519_pkcs8_panic_free
 
@@ -2665,9 +2748,18 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_spki_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle,
  sha512_block_data_order_neon_spec_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms ed25519_spki_panic_free
 
@@ -3963,9 +4055,14 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.x25519_agree_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle,
- RustAx.zeroize,
- ladder_neon_spec_generated] -/
+ ladder_neon_spec_generated,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_scmul_121666_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms x25519_agree_panic_free
 
@@ -3980,9 +4077,18 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.ed25519_verify_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- RustAx.subtle,
  sha512_block_data_order_neon_spec_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ fiat_25519_add_spec,
+ fiat_25519_carry_mul_spec,
+ fiat_25519_carry_spec,
+ fiat_25519_carry_square_spec,
+ fiat_25519_from_bytes_spec,
+ fiat_25519_opp_spec,
+ fiat_25519_scalar_add_spec,
+ fiat_25519_scalar_mul_spec,
+ fiat_25519_sub_spec,
+ fiat_25519_to_bytes_spec] -/
 #guard_msgs in
 #print axioms ed25519_verify_panic_free
 

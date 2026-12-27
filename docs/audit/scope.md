@@ -253,8 +253,7 @@ For both phases:
   about. The s2n-bignum proofs rind's fork changes, which its `RIND.md` lists,
   are in scope, and `admin/prove hol-light` checks them, as it does the
   s2n-bignum proofs a ✓ rests on.
-- Third-party crates rind links (`curve25519-dalek`, `fiat-crypto`,
-  `getrandom`, `libcrux-*`, `libc`, `cfg-if`) beyond how rind calls them.
+- Third-party crates rind links (`getrandom`, `libcrux-*`, `libc`, `cfg-if`) beyond how rind calls them.
   [docs/audit/overview.md's pins table](overview.md#provenance) lists them.
 - Unpublished crates and tooling: `rind-bench`, `rind-cpuid`, `rind-timing`,
   the fuzz targets, the site, and `admin/` apart from the importers,

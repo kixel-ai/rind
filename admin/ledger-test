@@ -276,7 +276,7 @@ class RenderTests(unittest.TestCase):
         path = root / "proofs/verified-garbage/VerifiedGarbage/Proof/Planted.lean"
         path.parent.mkdir(parents=True)
         render = LEDGER["render"]
-        self.enterContext(patch.dict(render.__globals__, ROOT=root, GROUPS=[], ABI={}, DALEK={}, tcb_allowlist=lambda: [],
+        self.enterContext(patch.dict(render.__globals__, ROOT=root, GROUPS=[], ABI={}, tcb_allowlist=lambda: [],
                                      QUOTED={}, hand_models=lambda: {}))
         self.enterContext(no_quotes())
         for source, error in [("axiom extra : True", "axioms in a file no group"),
@@ -293,7 +293,7 @@ class RenderTests(unittest.TestCase):
         text = LEDGER["strip"](prefix + "axiom /- why -/ extra : True")
         files = [("proofs/Rind/Unexpected.lean", text)]
         self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=[], tcb_allowlist=lambda: [],
-                                    DALEK={}, QUOTED={}, hand_models=lambda: {}))
+                                    QUOTED={}, hand_models=lambda: {}))
         self.enterContext(no_quotes())
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
             render()
@@ -304,7 +304,7 @@ class RenderTests(unittest.TestCase):
                  ("proofs/Rind/X86_64/VgAesCtrCt.lean", "axiom leakage : True")]
         groups = [g for g in LEDGER["GROUPS"] if re.fullmatch(g[0], "X86_64/VgAesCtr.lean")]
         self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=groups, tcb_allowlist=lambda: [],
-                                     DALEK={}, QUOTED={}, hand_models=lambda: {}))
+                                     QUOTED={}, hand_models=lambda: {}))
         self.enterContext(no_quotes())
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*VgAesCtrCt\.lean"):
             render()
@@ -329,7 +329,7 @@ class RenderTests(unittest.TestCase):
         allowed = {("rind", "aarch64", "aapcs64_call", "mldsa")}
         self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, GROUPS=[], tcb_allowlist=lambda: [],
                                      ABI={"Aarch64": "aapcs64_call"}, load_allowed=lambda _: allowed,
-                                     DALEK={}, QUOTED={}, hand_models=lambda: {}))
+                                     QUOTED={}, hand_models=lambda: {}))
         self.enterContext(no_quotes())
         pages = render()
         self.assertIn("Aarch64/Abi/MlDsa::aapcs64_call.mldsa", pages["aarch64.md"])
@@ -346,17 +346,6 @@ class RenderTests(unittest.TestCase):
             render()
         allowed.add(("rind", "aarch64", "aapcs64_call", "l5"))
         with self.assertRaisesRegex(SystemExit, "missing #check_spec_boundary.*aapcs64_call.l5"):
-            render()
-
-    def test_extra_dalek_axiom_in_a_known_contract(self):
-        render = LEDGER["render"]
-        files = [(f"proofs/curve25519-dalek/ForHumans/Specs/External/{crate}/Contract.lean",
-                  f"axiom {name} : True") for crate, (name, _) in LEDGER["DALEK"].items()]
-        files.append((files[0][0], "axiom extra : True"))
-        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=[], tcb_allowlist=lambda: [],
-                                    QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(no_quotes())
-        with self.assertRaisesRegex(SystemExit, "axioms in a file no group.*curve25519-dalek"):
             render()
 
     def test_published_ledger(self):
@@ -615,8 +604,7 @@ class SignatureTests(unittest.TestCase):
     def test_refuses_what_no_signature_may_cover(self):
         for module in (
             "Rind.Der", "Rind.Der.Oid", "Rind.Der.FunsExternal", "Foundations.Isa.Observer", "RindIsa.X86_64.Affine", "ArmPilot.Block",
-            "VerifiedGarbage.Spec", "VgOwned.Artifacts.Rsa", "AvxIfma.Field", "Cosim.Run", "Curve25519Dalek.Funs",
-            "ForHumans.Curve", "Proofs.Field", "EllipticCurve.Point",
+            "VerifiedGarbage.Spec", "VgOwned.Artifacts.Rsa", "AvxIfma.Field", "Cosim.Run",
         ):
             with self.subTest(module=module), self.assertRaisesRegex(ValueError, "is not allowed"):
                 check_reviews([self.SHIM._replace(module=module)])
@@ -647,6 +635,12 @@ class SignatureTests(unittest.TestCase):
     def test_signs_a_quote_only_where_upstream_states_it(self):
         quote = self.SHIM._replace(category="quoted-upstream-axiom", upstream=self.LINK)
         self.assertLess(quoted_axioms().keys(), audited_axioms())
+        # A copy of a quoted axiom is quoted too, by its own target's name.
+        rust = "rind/src/low/generic/fiat/curve25519_scalar_32.rs"
+        for module, name in (("Armv7.Curve25519", "armv7.curve25519"), ("Mcu.Edwards.Curve25519", "mcu.edwards"),
+                             ("Portable.Edwards32.Curve25519", "portable.edwards32")):
+            key = tuple(f"Rind.{module}.FiatScalar".split(".")), tuple(f"rind.{name}.fiat_25519_scalar_add_spec".split("."))
+            self.assertEqual(quoted_axioms()[key], rust)
         for module, name in quoted_axioms():
             check_reviews([quote._replace(module=".".join(module), declaration=".".join(name))])
         for module, declaration in (
@@ -1187,10 +1181,9 @@ make! {
         with self.assertRaisesRegex(ValueError, "nor a copy of one, proves rind.armv7.gone$"):
             modules("rind.armv7.gone", "rind.armv7.md5_digest_api_spec")
         # Every theorem that could become a ✓, so that one doing so breaks no list.
-        # Those over BAIF's proofs cannot, and no committed file holds them.
         with (ROOT / "benchmarks/verified.toml").open("rb") as f:
             pinned = {t for entry in tomllib.load(f)["verified"] for t in entry.get("theorems", [])}
-        self.assertTrue(modules(*(t for t in pinned if ".edwards" not in t)))
+        self.assertTrue(modules(*pinned))
 
     @unittest.skipIf(sys.platform == "win32", "Lake's lock is a Unix one")
     def test_keeps_no_graphs_an_edit_overtook(self):

@@ -24,7 +24,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 upstream=.tmp/upstream
 
 # In the order they run: openssl's importer reads a table aws-lc's writes.
-upstreams=(aws-lc aws-lc-verification boringssl openssl hacl-star rattle verified-garbage fiat-crypto mlkem-native s2n-bignum sail-arm curve25519-dalek)
+upstreams=(aws-lc aws-lc-verification boringssl openssl hacl-star rattle verified-garbage fiat-crypto mlkem-native s2n-bignum sail-arm)
 usage="usage: admin/regenerate [--only <upstream>]... | --list"
 only=()
 while (($#)); do
@@ -70,7 +70,6 @@ for name in "${upstreams[@]}"; do
 done
 
 if covers sail-arm; then admin/import-sail; fi
-if covers curve25519-dalek; then admin/import-dalek --check "$upstream/curve25519-dalek"; fi
 
 if covers s2n-bignum; then
     # The files of the fork or upstream that differ between them, or that one

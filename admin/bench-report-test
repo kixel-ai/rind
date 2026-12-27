@@ -898,6 +898,9 @@ class Verified(unittest.TestCase):
                 with self.subTest(status=status, copy=copy), \
                         self.assertRaisesRegex(SystemExit, 'needs copy = "Rind.Portable.Sha3"'):
                     self.load(self.entry(arch='"portable"', link=link("Sha3"), copy=copy, status=status, note=note))
+        # An entry over several of its target's translations names each's copy.
+        with self.assertRaisesRegex(SystemExit, r'needs copy = \["Rind.Portable.Edwards.Ed25519Verify", "Rind.Portable.Edwards32.Ed25519Verify"\]'):
+            self.load(self.entry(arch='"portable"', link=link("Ed25519Verify"), theorems='["rind.portable.edwards.a", "rind.portable.edwards32.a"]'))
         with self.assertRaisesRegex(SystemExit, "does not generate Rind.Portable.Abi.Affine"):
             self.load(self.entry(arch='"portable"', link=link("Abi/Affine"), copy='"Rind.Portable.Abi.Affine"'))
         for ref in ("8d9629f8", "v1.0", "feature/branch"):

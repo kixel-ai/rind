@@ -199,7 +199,6 @@ done 3>&1
             ("benchmarks/verified.toml", 'library = "rind"\n', 'library = "changed"\n', {"bytes"}),
             ("Cargo.lock", 'name = "aws-lc-rs"\nversion = "', 'name = "aws-lc-rs"\nversion = "9', set()),
             ("Cargo.lock", 'name = "cfg-if"\nversion = "', 'name = "cfg-if"\nversion = "9', {"bytes"}),
-            ("Cargo.lock", 'name = "subtle"\nversion = "', 'name = "subtle"\nversion = "9', {"bytes"}),
             ("admin/wrapper-abi/manifest.py", "", "edit", {"bytes", "lean"}),
             ("rind/src/low/x86_64/wrapper.rs", "", "edit", {"bytes"}),
             ("proofs/verified-garbage/RindIsa/Proven.lean", "", "edit", {"bytes"}),

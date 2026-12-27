@@ -29,4 +29,3 @@ Implementation:
 ## Related
 
 - [Delete crabgrind and use internal Valgrind client requests](/quest/m2/delete-crabgrind.md) - complementary `rind` TCB and `cargo-vet` exemption cut
-- [Replace curve25519-dalek on portable/armv7 with Lean-proven fiat-crypto](/quest/m3/verified/fiat-curve25519-replace-dalek.md) - removes `rind`'s remaining portable dependency

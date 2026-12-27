@@ -37,9 +37,9 @@ microcontrollers against FIPS 180-4 in Lean; its
 Ed25519 signing and half-size verification glue on aarch64 (with the SHA-3 instructions, and on
 Linux without them; `proofs/Rind/X86_64/Ed25519.lean` and `Ed25519Verify.lean`, which
 `admin/prove` also writes for aarch64) and on x86_64 (over s2n-bignum's routines); its
-Ed25519 on armv7 and the portable backend, from
-its signature API down to [curve25519-dalek] and either [aws-lc]'s SHA-384/512 on armv7 or the
-ordinary and rolled Rust SHA-512 on the portable backend; and its P-384 and P-521 ECDH and
+Ed25519 and X25519 on armv7 and the portable backend, from
+their APIs down to [fiat-crypto]'s field and scalar arithmetic, and for Ed25519 either
+[aws-lc]'s SHA-384/512 on armv7 or the ordinary and rolled Rust SHA-512 on the portable backend; and its P-384 and P-521 ECDH and
 ECDSA glue, generator combs, and twin multiplications on x86_64 and aarch64
 (`proofs/Rind/X86_64/P384Agreement.lean`, `P384Keygen.lean`, `P384Signature.lean`,
 `P521Agreement.lean`, `P521Keygen.lean`, `P521Signature.lean`, and their aarch64 copies), over
@@ -483,27 +483,6 @@ is verified on Linux.
 '''
 
 [[upstream]]
-name = "[curve25519-dalek]"
-pin = "admin/import-dalek"
-license = "BSD-3-Clause"
-use = '''
-dependency, with its serial backend, for armv7 and the portable backend
-'''
-verification = '''
-rind [vendors](proofs/curve25519-dalek/RIND.md) and kernel-checks Beneficial AI Foundation's
-Lean proofs of the functions X25519 and Ed25519 call on armv7 and the portable backend.
-`admin/prove dalek` compares the reached definitions with the crates.io release translated for
-the serial backend with precomputed tables, on both 32- and 64-bit limbs. [rind's
-proofs](proofs/docs/curve25519-dalek.md#curve25519-daleks-proofs) use those theorems directly for X25519
-public keys, shared secrets without NEON and Ed25519 on every armv7 CPU and portable builds
-with the serial backend and default limb width. Portable X-Wing uses the same X25519 proofs.
-rind's HOL Light proofs cover [BoringSSL]'s NEON ladder and [aws-lc]'s SHA-384/512 routines.
-Its `fiat` backend would run [fiat-crypto]'s verified field arithmetic instead, but only a `--cfg`
-flag for the whole build selects it, which rind rejects on armv7. Portable builds overriding the
-backend to `fiat` are outside the proof.
-'''
-
-[[upstream]]
 name = "[ref-impl-simulation]"
 license_from = "proofs/Rind/Edwards.lean"
 use = '''
@@ -536,8 +515,8 @@ name = "[fiat-crypto]"
 pin = "admin/import-fiat"
 license_from = "rind/src/low/generic/fiat/*.rs"
 use = '''
-copied, by `admin/import-fiat`: its NIST curve field and scalar arithmetic for armv7 and the
-portable backend, with each select's mask and each
+copied, by `admin/import-fiat`: its NIST curve and Curve25519 field and scalar arithmetic for
+armv7 and the portable backend, with each select's mask and each
 subtraction's borrow out behind a value barrier, as its C has the masks with
 `--use-value-barrier`, and its additions, subtractions, and multiplications wrapping, so debug
 builds check none for overflow
@@ -547,7 +526,8 @@ verification = '''
 generated field operation is correct: evidence for the arithmetic of the Rust fiat-crypto
 prints. rind's copy is that Rust with `admin/import-fiat`'s mechanical edits, which
 `admin/import-fiat --check` undoes to fiat-crypto's exact files; the compiled copy is tested,
-not proved. rind's point formulas, inversion, and table lookup over them are not covered.
+not proved. rind's own Lean proofs cover the point formulas, inversion, and table lookup over
+them for Curve25519 at both limb widths and for the NIST curves on armv7, not the portable NIST ones.
 '''
 
 [[upstream]]
@@ -658,17 +638,4 @@ Armv9.4-A excerpts translated to Lean for the proofs only
 verification = '''
 [AArch64 forms marked `sail` in the inventory](proofs/docs/aarch64-sail.md#the-aarch64-sail-pilot) refine
 the EL0 slice, including the emitted word, next PC and ordered data addresses
-'''
-
-[[upstream]]
-name = "[elliptic-curve]"
-license = "Apache-2.0"
-use = '''
-copied, for the proofs only: its Lean library of elliptic curves, which the curve25519-dalek
-specs `proofs/curve25519-dalek` vendors state X25519 and edwards25519 over, as rind's fork in
-`proofs/elliptic-curve`, whose `RIND.md` lists rind's changes
-'''
-verification = '''
-its own Lean proofs about the curves it defines; `admin/prove` builds and kernel-replays, with
-rind's, the modules BAIF's specs import
 '''
