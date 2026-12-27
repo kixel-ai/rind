@@ -142,6 +142,15 @@ impl fmt::Debug for KeyPair {
     }
 }
 
+impl Drop for KeyPair {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.public.der.zeroize();
+        self.public.n.zeroize();
+        self.public.e.zeroize();
+    }
+}
+
 /// An RSA private key as its big-endian integers.
 #[derive(Clone, Copy)]
 #[allow(non_snake_case)]

@@ -690,6 +690,9 @@ const MAX_K: usize = 8;
 /// The most bytes of a packed `w1`, ML-DSA-87's `K * W1_PACKED`.
 const MAX_W1_PACKED: usize = MAX_K * 128;
 
+/// Five SHAKE128 blocks give 280 candidates for each 256-coefficient polynomial.
+const FIRST: usize = 5 * SHAKE_128_R_BYTES;
+
 /// FIPS 204's `ML-DSA.KeyGen_internal`, writing `pk` and `sk`, and the key
 /// pair's expansion into `expanded`: `A`, then `s1`, `s2`, and `t0`, all in
 /// the NTT domain.
@@ -1038,22 +1041,18 @@ fn verify_internal<P: Params>(
         return Err(Error::BadSignature);
     }
 
-    // A use that keeps nothing expands only `A`, and transforms `t1` a row
-    // at a time, as an unkept `t1 * 2^d` would only cost memory traffic. The
-    // unkept `A` lives in its arm alone, so its drop needs no flag: an
-    // aarch64 build tested a deferred one's unset capacity before its flag,
-    // a branch valgrind flags.
-    let kl = const { P::K * P::L };
+    // A use that keeps nothing expands `A` as its rows are read, and transforms
+    // `t1` a row at a time, as an unkept `t1 * 2^d` would only cost memory
+    // traffic.
     match expanded.get_or_build(|| Some(expand_public::<P>(pk))) {
         Some(Some(kept)) => {
-            verify_expanded::<P>(pk, &kept[..kl], Some(&kept[kl..]), mu, signature, &z)
+            // Not `&mut []`, a constant Aeneas can't translate.
+            let mut rows = [];
+            verify_expanded::<P>(pk, Some(kept), &mut rows, mu, signature, &z)
         }
         _ => {
-            let mut rho = [0u8; SEED_LEN];
-            rho.copy_from_slice(&pk[..SEED_LEN]);
-            let mut a = alloc::vec![Poly::ZERO; kl];
-            expand_a::<P>(&rho, &mut a);
-            verify_expanded::<P>(pk, &a, None, mu, signature, &z)
+            let mut rows = [Poly::ZERO; MAX_L];
+            verify_expanded::<P>(pk, None, &mut rows, mu, signature, &z)
         }
     }
 }
@@ -1080,17 +1079,18 @@ fn unpack_signature_z<P: Params>(signature: &[u8], z: &mut [Poly]) -> bool {
 }
 
 /// Verification's arithmetic, once `signature`'s encoding is accepted: its
-/// `z` is `z`, in the NTT domain, and `a` is `A`. `kept_t1` is `t1 * 2^d` in
-/// the NTT domain, if kept; otherwise each row unpacks it from `pk`.
+/// `z` is `z`, in the NTT domain. `kept` is `pk`'s expansion, if kept;
+/// otherwise each row expands `A` into `rows`, `MAX_L` polynomials, and
+/// unpacks `t1` from `pk`.
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "i < K, a holds K * L polynomials and a kept t1 K, pk is public_key_len bytes, signature signature_len, and w1_packed K * W1_PACKED <= MAX_W1_PACKED"
+    reason = "i < K, kept holds K * L + K polynomials, fill_row writes L <= MAX_L entries, pk is public_key_len bytes, signature signature_len, and w1_packed K * W1_PACKED <= MAX_W1_PACKED"
 )]
 fn verify_expanded<P: Params>(
     pk: &[u8],
-    a: &[Poly],
-    kept_t1: Option<&[Poly]>,
+    kept: Option<&[Poly]>,
+    rows: &mut [Poly],
     mu: &[u8; MU_LEN],
     signature: &[u8],
     z: &[Poly; MAX_L],
@@ -1100,24 +1100,31 @@ fn verify_expanded<P: Params>(
     let mut c = sample_in_ball::<P>(&signature[..P::CTILDE_LEN]);
     low::mldsa_ntt(&mut c);
 
-    // w1' = UseHint(h, A * z - c * t1 * 2^d)
+    let mut rho = [0u8; SEED_LEN];
+    rho.copy_from_slice(&pk[..SEED_LEN]);
+
     let mut w1_packed = [0u8; MAX_W1_PACKED];
     let (mut w1, mut ct1) = (Poly::ZERO, Poly::ZERO);
+    let mut buf = [[0u8; FIRST]; 8];
     for i in 0..k {
-        low::mldsa_pointwise_acc(&mut w1, &a[i * l..(i + 1) * l], &z[..l]);
-        let t1 = match kept_t1 {
-            Some(kept) => kept[i],
-            None => t1_hat(&pk[SEED_LEN + i * T1_PACKED..SEED_LEN + (i + 1) * T1_PACKED]),
+        let t1 = match kept {
+            Some(kept) => {
+                low::mldsa_pointwise_acc(&mut w1, &kept[i * l..(i + 1) * l], &z[..l]);
+                kept[k * l + i]
+            }
+            None => {
+                fill_row::<P>(&rho, i * l, rows, &mut buf);
+                low::mldsa_pointwise_acc(&mut w1, &rows[..l], &z[..l]);
+                t1_hat(&pk[SEED_LEN + i * T1_PACKED..SEED_LEN + (i + 1) * T1_PACKED])
+            }
         };
-        low::mldsa_pointwise(&mut ct1, &t1, &c);
-        sub(&mut w1, &ct1);
-        low::mldsa_reduce(&mut w1);
-        low::mldsa_intt(&mut w1);
-        low::mldsa_caddq(&mut w1);
-        use_hint::<P>(&mut w1, &unpack_hints::<P>(hints, i));
-        pack_w1::<P>(
+        finish_row::<P>(
+            &mut w1,
+            &mut ct1,
+            &t1,
+            &c,
+            &unpack_hints::<P>(hints, i),
             &mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED],
-            &w1,
         );
     }
 
@@ -1130,6 +1137,25 @@ fn verify_expanded<P: Params>(
         true => Ok(()),
         false => Err(Error::BadSignature),
     }
+}
+
+/// Packs a row of `w1' = UseHint(h, A * z - c * t1 * 2^d)`, where `w1` is the
+/// row of `A * z` and `ct1` scratch.
+fn finish_row<P: Params>(
+    w1: &mut Poly,
+    ct1: &mut Poly,
+    t1: &Poly,
+    c: &Poly,
+    hint: &Poly,
+    packed: &mut [u8],
+) {
+    low::mldsa_pointwise(ct1, t1, c);
+    sub(w1, ct1);
+    low::mldsa_reduce(w1);
+    low::mldsa_intt(w1);
+    low::mldsa_caddq(w1);
+    use_hint::<P>(w1, hint);
+    pack_w1::<P>(packed, w1);
 }
 
 /// A public key's expansion from its encoding `pk`: `A`, then `t1 * 2^d`,
@@ -1289,45 +1315,112 @@ fn all_filled(filled: &[usize]) -> bool {
 /// coefficient order.
 #[expect(
     clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "done + n < K * L <= 56 = a.len() for n < count, so each index byte fits, and n < 8, each array's length"
+    reason = "expand_batch returns at most K * L - done"
 )]
 fn expand_a<P: Params>(rho: &[u8; SEED_LEN], a: &mut [Poly]) {
-    const FIRST: usize = 5 * SHAKE_128_R_BYTES;
-    let (l, total) = (P::L, const { P::K * P::L });
+    let total = const { P::K * P::L };
     let mut done = 0;
     while done < total {
-        let count = if total - done < 8 { total - done } else { 8 };
-        let mut seeds = [[0u8; SEED_LEN + 2]; 8];
-        for n in 0..8 {
-            let index = if done + n < total {
-                done + n
-            } else {
-                total - 1
-            };
-            seeds[n][..SEED_LEN].copy_from_slice(rho);
-            seeds[n][SEED_LEN] = (index % l) as u8;
-            seeds[n][SEED_LEN + 1] = (index / l) as u8;
-        }
-        let mut xof = Shake128x8::new(&seeds[..count]);
-        let mut buf = [[0u8; FIRST]; 8];
-        xof.squeeze(&mut buf);
-        let mut filled = [0; 8];
-        for n in 0..count {
-            filled[n] = low::mldsa_rej_uniform_vartime(&mut a[done + n], 0, &buf[n]);
-        }
-        while !all_filled(&filled[..count]) {
-            let mut block = [[0u8; SHAKE_128_R_BYTES]; 8];
-            xof.squeeze(&mut block);
-            for n in 0..count {
-                filled[n] = low::mldsa_rej_uniform_vartime(&mut a[done + n], filled[n], &block[n]);
-            }
-        }
-        for n in 0..count {
-            low::mldsa_nttunpack(&mut a[done + n]);
-        }
-        done += count;
+        done += expand_batch::<P>(rho, done, a, done, 8);
     }
+}
+
+/// Keep the SHAKE output across rows, sampling only the current row into
+/// polynomials. Every batch starts on a multiple of eight, even when a row
+/// straddles two batches.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "first + j < K * L <= 56, j < L <= rows.len(), lane < 8"
+)]
+fn fill_row<P: Params>(
+    rho: &[u8; SEED_LEN],
+    first: usize,
+    rows: &mut [Poly],
+    buf: &mut [[u8; FIRST]; 8],
+) {
+    for j in 0..P::L {
+        let index = first + j;
+        let lane = index % 8;
+        if lane == 0 {
+            squeeze_batch::<P>(rho, index, 8, buf);
+        }
+        if low::mldsa_rej_uniform_vartime(&mut rows[j], 0, &buf[lane]) == N {
+            low::mldsa_nttunpack(&mut rows[j]);
+        } else {
+            // If five blocks did not suffice, resample this public entry
+            // alone, using the general loop until it fills.
+            expand_batch::<P>(rho, index, rows, j, 1);
+        }
+    }
+}
+
+/// Expands up to `limit` entries (1 to 8) starting at entry `done` of `A`
+/// into `a` at `at`, and returns how many.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "done + n < K * L <= 56 for n < count, so each index byte fits, a has room for count from at, and n < 8, each array's length"
+)]
+fn expand_batch<P: Params>(
+    rho: &[u8; SEED_LEN],
+    done: usize,
+    a: &mut [Poly],
+    at: usize,
+    limit: usize,
+) -> usize {
+    let mut buf = [[0u8; FIRST]; 8];
+    let (count, mut xof) = squeeze_batch::<P>(rho, done, limit, &mut buf);
+    let mut filled = [0; 8];
+    for n in 0..count {
+        filled[n] = low::mldsa_rej_uniform_vartime(&mut a[at + n], 0, &buf[n]);
+    }
+    while !all_filled(&filled[..count]) {
+        let mut block = [[0u8; SHAKE_128_R_BYTES]; 8];
+        xof.squeeze(&mut block);
+        for n in 0..count {
+            filled[n] = low::mldsa_rej_uniform_vartime(&mut a[at + n], filled[n], &block[n]);
+        }
+    }
+    for n in 0..count {
+        low::mldsa_nttunpack(&mut a[at + n]);
+    }
+    count
+}
+
+/// Squeeze the first five blocks for up to `limit` consecutive entries,
+/// returning the lane count and state for any further blocks.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "done < K * L <= 56, n < 8, limit is 1 or 8, and L is 4, 5 or 7"
+)]
+fn squeeze_batch<P: Params>(
+    rho: &[u8; SEED_LEN],
+    done: usize,
+    limit: usize,
+    buf: &mut [[u8; FIRST]; 8],
+) -> (usize, Shake128x8) {
+    let (l, total) = (P::L, const { P::K * P::L });
+    let count = if total - done < limit {
+        total - done
+    } else {
+        limit
+    };
+    let mut seeds = [[0u8; SEED_LEN + 2]; 8];
+    for n in 0..8 {
+        let index = if done + n < total {
+            done + n
+        } else {
+            total - 1
+        };
+        seeds[n][..SEED_LEN].copy_from_slice(rho);
+        seeds[n][SEED_LEN] = (index % l) as u8;
+        seeds[n][SEED_LEN + 1] = (index / l) as u8;
+    }
+    let mut xof = Shake128x8::new(&seeds[..count]);
+    xof.squeeze(buf);
+    (count, xof)
 }
 
 /// ExpandS: the secret vectors `s1` and `s2`, in that order in `s`, from
@@ -2254,3 +2347,6 @@ mod tests {
         check::<MlDsa87>();
     }
 }
+
+#[cfg(test)]
+mod test;

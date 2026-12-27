@@ -302,7 +302,11 @@ macro_rules! call {
     };
     (@call $fty:ty, $f:expr $(, $arg:expr)*) => {{
         // `asm_call!` passes a function pointer field in parentheses.
-        #[allow(unused_parens, reason = "`asm_call!` passes a function pointer field in parentheses")]
+        #[allow(
+            clippy::allow_attributes,
+            unused_parens,
+            reason = "`asm_call!` passes a function pointer field in parentheses"
+        )]
         let f: $fty = $f;
         $crate::low::abi::Routine::call(
             f,
@@ -923,10 +927,6 @@ mod tests {
             .unwrap_or_default()
     }
 
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "eight words, the most an aarch64 routine takes in registers, to check every argument arrives"
-    )]
     extern "C" fn c_words(
         a: usize,
         b: usize,
@@ -962,10 +962,6 @@ mod tests {
     }
 
     #[cfg(target_arch = "aarch64")]
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "eleven words, the most an aarch64 routine takes with three on the stack"
-    )]
     extern "C" fn c_stack_words(
         a: usize,
         b: usize,

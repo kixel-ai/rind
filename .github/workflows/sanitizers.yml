@@ -1,8 +1,10 @@
 name: sanitizers
 
-# Nightly only, called by nightly.yml, never on pull requests: a sanitizer finds
-# what no gating check does, but too slowly to gate a merge. Dispatch it to
-# check a change first.
+# Called by nightly.yml and weekly.yml, never on pull requests: a sanitizer
+# finds what no gating check does, but too slowly to gate a merge. Nightly runs
+# ThreadSanitizer and the x86_64 tests under AddressSanitizer; weekly runs the
+# arm64 ones and both CPUs' denied tiers. A dispatch, to check a change first,
+# and a release's checks run everything.
 on:
   workflow_call:
     inputs:
@@ -10,11 +12,21 @@ on:
         description: Commit to test; empty tests the run's own.
         type: string
         default: ""
+      tier:
+        description: Legs to run, nightly or weekly for that schedule's share, or full for all.
+        type: string
+        default: full
       runner:
         description: Runner class of the jobs that can take a self-hosted one, async or hosted; empty takes async on main.
         type: string
         default: ""
   workflow_dispatch:
+    inputs:
+      tier:
+        description: Legs to run
+        type: choice
+        default: full
+        options: [full, nightly, weekly]
 
 permissions:
   contents: read
@@ -36,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        os: ${{ fromJSON(inputs.tier == 'nightly' && '["ubuntu-latest"]' || '["ubuntu-latest", "ubuntu-24.04-arm"]') }}
 
     runs-on: ${{ matrix.os == 'ubuntu-latest' && (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || matrix.os }}
     timeout-minutes: 90
@@ -77,6 +89,7 @@ jobs:
       # doctests, usage examples whose code the other tests run, are left
       # out.
       - name: Tests
+        if: inputs.tier != 'weekly' || matrix.os != 'ubuntu-latest'
         run: cargo nextest run "$FIPS205" --release --target="$(rustc --print host-tuple)" --workspace --exclude rind-loom --tests
 
       # Loom runs its threads on coroutine stacks it never tells ASan of, so
@@ -85,11 +98,13 @@ jobs:
       # checks the heap and globals. The steps around it run `ReuseCache`'s own
       # tests, `shared_across_threads` among them, with stack redzones.
       - name: Loom tests, without stack redzones
+        if: inputs.tier != 'weekly' || matrix.os != 'ubuntu-latest'
         run: RUSTFLAGS="$RUSTFLAGS -Cllvm-args=-asan-stack=0" cargo nextest run --release --target="$(rustc --print host-tuple)" -p rind-loom --tests
 
       # The fallback paths each slower CPU runs, the Rust ones among them
       # instrumented.
       - name: Tests on each denied CPU tier
+        if: inputs.tier != 'nightly'
         run: sh/cpu-tiers.sh cargo nextest run "$FIPS205" --release --target="$(rustc --print host-tuple)" -p rind -p rind-tests --lib --test it -E 'kind(lib) | test(/^unit::/)'
 
   # ThreadSanitizer: data races between threads, which needs the standard
@@ -98,6 +113,7 @@ jobs:
   # share keys across threads. rind's fork tests run, since their children
   # start no thread.
   tsan:
+    if: inputs.tier != 'weekly'
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-latest' }}
     timeout-minutes: 20
     defaults:

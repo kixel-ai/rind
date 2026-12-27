@@ -86,10 +86,6 @@ pub(crate) mod private {
     use crate::error::{KeyRejected, Unspecified};
 
     /// A public key rind parsed, of the algorithm that parsed it.
-    #[allow(
-        clippy::large_enum_variant,
-        reason = "one key per verification, so boxing the large ones would only add an allocation"
-    )]
     pub(crate) enum ParsedKey {
         Ecdsa(rind::ecdsa::PublicKey),
         Ed25519(rind::ed25519::PublicKey),
@@ -147,7 +143,7 @@ pub(crate) mod private {
 }
 
 /// A signature verification algorithm.
-#[allow(
+#[expect(
     private_bounds,
     reason = "sealed, as aws-lc-rs's is: callers cannot implement it"
 )]
@@ -388,7 +384,7 @@ pub enum EcdsaCurve {
 }
 
 /// A curve under the name aws-lc-rs's `Debug` output gives it.
-#[allow(
+#[expect(
     non_camel_case_types,
     reason = "named as aws-lc-rs names its algorithms"
 )]
@@ -980,6 +976,14 @@ impl fmt::Debug for EcdsaKeyPair {
     }
 }
 
+impl Drop for EcdsaKeyPair {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.public_key.point.zeroize();
+        self.public_key.spki.zeroize();
+    }
+}
+
 /// An [`EcdsaKeyPair`]'s private key, to serialize.
 pub struct EcdsaPrivateKey<'a>(&'a EcdsaKeyPair);
 
@@ -1206,6 +1210,13 @@ impl KeyPair for Ed25519KeyPair {
 impl fmt::Debug for Ed25519KeyPair {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Ed25519KeyPair {{ public_key: {:?} }}", self.public_key)
+    }
+}
+
+impl Drop for Ed25519KeyPair {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.public_key.0.zeroize();
     }
 }
 

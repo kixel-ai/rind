@@ -7,7 +7,7 @@ use super::cpu::HaveAvx2;
 ///
 /// With AVX2, permuting all four states costs less than two one at a time.
 // Indexed rather than iterated, which `proofs/` reasons about more simply.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "indexed rather than iterated, which proofs/ reasons about more simply"
 )]
