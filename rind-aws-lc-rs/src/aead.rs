@@ -325,11 +325,12 @@ impl LessSafeKey {
         let start = ciphertext.start;
         let opened = in_out.get_mut(ciphertext).ok_or(error::Unspecified)?;
         let len = opened.len();
-        let tag = rind::aead::Tag::try_from(tag).map_err(error::unspecified)?;
-        // rind clears `opened` when the tag does not match.
-        self.key
-            .open_in_place_separate_tag(nonce.into_rind(), aad, tag, opened)
-            .map_err(error::unspecified)?;
+        let result = rind::aead::Tag::try_from(tag).and_then(|tag| {
+            self.key
+                .open_in_place_separate_tag(nonce.into_rind(), aad, tag, opened)
+                .map(|_| ())
+        });
+        zero_on_error(result.map_err(error::unspecified), [opened])?;
         in_out.copy_within(start.., 0);
         in_out.get_mut(..len).ok_or(error::Unspecified)
     }
@@ -414,9 +415,7 @@ impl LessSafeKey {
         InOut: AsMut<[u8]> + for<'in_out> Extend<&'in_out u8>,
     {
         let (plaintext, tag_out) = append_tag_room(in_out)?;
-        let tag = self.seal_in_place_separate_tag(nonce, aad, plaintext)?;
-        tag_out.copy_from_slice(tag.as_ref());
-        Ok(())
+        self.seal_in_place_scatter(nonce, aad, plaintext, &[], tag_out)
     }
 
     /// Seals `in_out` in place and returns the tag.
@@ -429,11 +428,12 @@ impl LessSafeKey {
     where
         A: AsRef<[u8]>,
     {
-        let tag = self
+        let result = self
             .key
             .seal_in_place_separate_tag(nonce.into_rind(), aad.as_ref(), in_out)
-            .map_err(error::unspecified)?;
-        Ok(Tag(tag.as_ref().try_into()?))
+            .map_err(error::unspecified)
+            .and_then(|tag| Ok(Tag(tag.as_ref().try_into()?)));
+        zero_on_error(result, [in_out])
     }
 
     /// Seals `in_plaintext` into `out_ciphertext`, its length, then
@@ -494,12 +494,24 @@ impl LessSafeKey {
         if extra_out_and_tag.len().checked_sub(extra_in.len()) != Some(TAG_LEN) {
             return Err(error::Unspecified);
         }
-        let (extra_out, tag_out) = extra_out_and_tag.split_at_mut(extra_in.len());
         if extra_in.is_empty() {
-            let tag = self.seal_in_place_separate_tag(nonce, aad, in_out)?;
-            tag_out.copy_from_slice(&tag.0);
+            let result = self.seal_in_place_separate_tag(nonce, aad, in_out);
+            let tag = zero_on_error(result, [extra_out_and_tag])?;
+            extra_out_and_tag.copy_from_slice(&tag.0);
             return Ok(());
         }
+        let result = self.seal_joined(nonce, aad, in_out, extra_in, extra_out_and_tag);
+        zero_on_error(result, [in_out, extra_out_and_tag])
+    }
+
+    fn seal_joined<A: AsRef<[u8]>>(
+        &self,
+        nonce: Nonce,
+        aad: Aad<A>,
+        in_out: &mut [u8],
+        extra_in: &[u8],
+        extra_out_and_tag: &mut [u8],
+    ) -> Result<(), error::Unspecified> {
         // Refused before the copy, so what the heap gets back is only ever
         // ciphertext.
         if !self.algorithm.takes_message(in_out.len(), extra_in.len()) {
@@ -515,6 +527,7 @@ impl LessSafeKey {
         joined.extend_from_slice(extra_in);
         let tag = self.seal_in_place_separate_tag(nonce, aad, &mut joined)?;
         let (sealed, extra_sealed) = joined.split_at(in_out.len());
+        let (extra_out, tag_out) = extra_out_and_tag.split_at_mut(extra_in.len());
         in_out.copy_from_slice(sealed);
         extra_out.copy_from_slice(extra_sealed);
         tag_out.copy_from_slice(&tag.0);
@@ -861,6 +874,19 @@ impl fmt::Debug for RandomizedNonceKey {
     }
 }
 
+// Like AWS-LC's open_gather and seal_scatter, clear every output on
+// failure once the caller's buffer lengths have been checked.
+fn zero_on_error<T, const N: usize>(
+    result: Result<T, error::Unspecified>,
+    outputs: [&mut [u8]; N],
+) -> Result<T, error::Unspecified> {
+    result.inspect_err(|_| {
+        for output in outputs {
+            output.fill(0);
+        }
+    })
+}
+
 fn random_nonce() -> Result<[u8; NONCE_LEN], error::Unspecified> {
     let mut nonce = [0; NONCE_LEN];
     crate::rand::fill(&mut nonce)?;
@@ -935,5 +961,5 @@ pub(crate) fn check_scatter(
     }
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
+#[cfg(test)]
 mod test;

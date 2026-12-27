@@ -6,9 +6,7 @@ use alloc::vec::Vec;
 use core::fmt;
 use core::ops::RangeFrom;
 
-use super::{
-    Aad, Algorithm, LessSafeKey, NONCE_LEN, Nonce, TAG_LEN, Tag, TlsProtocolId, UnboundKey,
-};
+use super::{Aad, Algorithm, LessSafeKey, NONCE_LEN, Nonce, Tag, TlsProtocolId, UnboundKey};
 use crate::error::Unspecified;
 
 /// A TLS record sealing key, for AES-128-GCM or AES-256-GCM.
@@ -111,25 +109,18 @@ impl TlsRecordSealingKey {
     {
         // Bad buffers leave the nonce unused, as in aws-lc-rs.
         super::check_scatter(in_plaintext, out_ciphertext, extra_in, extra_out_and_tag)?;
-        let sealed = self
-            .check(&nonce, in_plaintext.len(), extra_in.len())
-            .and_then(|()| {
-                self.key.seal_out_of_place_scatter(
-                    nonce,
-                    aad,
-                    in_plaintext,
-                    out_ciphertext,
-                    extra_in,
-                    extra_out_and_tag,
-                )
-            });
-        // The key's own seal can still fail to allocate, with the plaintext
-        // already copied out.
-        if sealed.is_err() {
-            out_ciphertext.fill(0);
-            extra_out_and_tag.fill(0);
-        }
-        sealed
+        super::zero_on_error(
+            self.check(&nonce, in_plaintext.len(), extra_in.len()),
+            [out_ciphertext, extra_out_and_tag],
+        )?;
+        self.key.seal_out_of_place_scatter(
+            nonce,
+            aad,
+            in_plaintext,
+            out_ciphertext,
+            extra_in,
+            extra_out_and_tag,
+        )
     }
 
     /// As [`LessSafeKey::seal_out_of_place_append`].
@@ -216,15 +207,6 @@ impl TlsRecordOpeningKey {
     where
         A: AsRef<[u8]>,
     {
-        // AWS-LC clears a ciphertext too long to open, as it does one that
-        // fails to; rind leaves it.
-        if let Some(tag_offset) = in_out.len().checked_sub(TAG_LEN)
-            && let Some(ciphertext) = in_out.get_mut(ciphertext_and_tag.start..tag_offset)
-            && !self.key.algorithm.takes_message(ciphertext.len(), 0)
-        {
-            ciphertext.fill(0);
-            return Err(Unspecified);
-        }
         self.key.open_within(nonce, aad, in_out, ciphertext_and_tag)
     }
 

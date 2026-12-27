@@ -497,6 +497,47 @@ proptest! {
     }
 }
 
+/// Compare every byte after a refused open, including the prefix and tag
+/// outside the output and buffers rejected before the AEAD runs.
+#[test]
+fn aead_open_failures() {
+    let (ours, theirs) = both!(|c| {
+        use c::aead::{AES_128_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
+        let key = LessSafeKey::new(UnboundKey::new(&AES_128_GCM, &[7; 16]).unwrap());
+        let nonce = || Nonce::assume_unique_for_key([1; 12]);
+        let ciphertext = [0x42; 9];
+        let mut outputs = Vec::new();
+        for len in [0, 15, 16, 17] {
+            let tag = &[0x55; 17][..len];
+            let mut in_out = ciphertext;
+            key.open_in_place_separate_tag(nonce(), Aad::empty(), tag, &mut in_out)
+                .unwrap_err();
+            outputs.push(in_out.to_vec());
+
+            for out_len in [8, 9, 10] {
+                let mut out = vec![0xcc; out_len];
+                key.open_separate_gather(nonce(), Aad::empty(), &ciphertext, tag, &mut out)
+                    .unwrap_err();
+                outputs.push(out);
+            }
+        }
+
+        for len in [15, 16, 25] {
+            let mut record = vec![0x55; len];
+            key.open_in_place(nonce(), Aad::empty(), &mut record)
+                .unwrap_err();
+            outputs.push(record);
+            let mut prefixed = vec![0xcc; 3];
+            prefixed.extend_from_slice(&[0x55; 25][..len]);
+            key.open_within(nonce(), Aad::empty(), &mut prefixed, 3..)
+                .unwrap_err();
+            outputs.push(prefixed);
+        }
+        outputs
+    });
+    assert_eq!(ours, theirs);
+}
+
 /// Scatter buffers of the wrong length leave the TLS nonce unused.
 #[test]
 fn tls_scatter_keeps_nonce() {
