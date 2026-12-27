@@ -558,8 +558,8 @@ impl HaveAvx {
     }
 }
 
-/// Proof that the CPU has SSSE3, which aws-lc's vpaes, GHASH, ChaCha20,
-/// SHA-1, and SHA-256 routines for CPUs without AES-NI or AVX2 use.
+/// Proof that the CPU has SSSE3, which aws-lc's vpaes, GHASH, ChaCha20, and
+/// SHA-256 routines for CPUs without AES-NI or AVX2 use.
 ///
 /// Without it, aws-lc's integer SHA-1 and SHA-256 routines, a port of its
 /// integer GHASH, rind's bitsliced AES, and HACL*'s ChaCha20 rounds run

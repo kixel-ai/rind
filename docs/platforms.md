@@ -39,10 +39,11 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   (see [ALGORITHMS.md](../ALGORITHMS.md)), `rind::cpu::has_aes_hardware()` is false,
   and rind-dimpl prefers ChaCha20-Poly1305. Without `avx2`, as
   on Sandy Bridge, Ivy Bridge, and AMD's Bulldozer and Jaguar cores,
-  ChaCha20-Poly1305 runs rind's copies of [aws-lc]'s SSE4.1 assembly,
-  ChaCha20, SHA1, and SHA256 aws-lc's SSSE3 assembly, or for SHA its AVX
-  assembly on Intel's cores,
-  SHA-512 its scalar assembly on other vendors' cores,
+  ChaCha20-Poly1305 runs [aws-lc]'s SSE4.1 assembly and ChaCha20 its
+  SSSE3 assembly. Without SHA-NI too, SHA-1 runs aws-lc's scalar routine
+  and SHA-256 its AVX routine on Intel cores with AVX and SSSE3 or its
+  SSSE3 routine on other cores with SSSE3. SHA-512 uses its AVX routine
+  on Intel cores with AVX and SSSE3 and its scalar routine elsewhere.
   ML-KEM's and ML-DSA's arithmetic runs Rust ports of [mlkem-native]'s and
   [mldsa-native]'s portable C, but for ML-KEM-768's encapsulation, which runs
   [verified-garbage]'s assembly, and

@@ -43,9 +43,10 @@ CPUs with AVX2 but without SHA-NI run [OpenSSL]'s AVX2 SHA-256, and SLH-DSA's
 SHA-2 sets rind's AVX2 eight-way SHA-256, laid out as [SPHINCS+]'s. CPUs with AVX2, BMI1, BMI2,
 POPCNT, and SSSE3 run [OpenSSL]'s AVX2 SHA-384 and SHA-512,
 including those with the SHA512 instructions, which rind does not run. Below that feature set,
-Intel CPUs with AVX and SSSE3 run [aws-lc]'s AVX SHA-1 and AVX
-SHA-384 and SHA-512. Other CPUs use its scalar SHA-384 and SHA-512.
-Without SHA-NI or the full AVX2 set, SHA-256 runs aws-lc's AVX
+Intel CPUs with AVX and SSSE3 run [aws-lc]'s AVX SHA-384 and SHA-512.
+Other CPUs use its scalar SHA-384 and SHA-512.
+With neither SHA-NI nor the full AVX2 set, SHA-1 runs aws-lc's proven
+scalar routine and SHA-256 runs aws-lc's AVX
 routine on Intel with AVX and SSSE3, its SSSE3 routine elsewhere
 with SSSE3, and its scalar routine otherwise. CPUs with AVX2 but without AVX-512 run ML-KEM-768's key generation
 and decapsulation on s2n-bignum + mlkem-native + Graviola, rind's
@@ -202,11 +203,11 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | ChaCha20 (header protection) | ? · HACL* + rind |  |  |  |
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | ? · verified-garbage + HACL* | ? · verified-garbage + aws-lc + HACL* | ? · aws-lc + HACL* | HACL* + Graviola, except the ESP32-S3, where rind's Poly1305 runs |
 | MD5 | ✓ · rind |  |  |  |
-| SHA-1 | ? (Linux only) · aws-lc |  | ? · aws-lc | rind |
+| SHA-1 | ? (Linux only) · aws-lc |  | ? · aws-lc | ? · rind |
 | SHA-256 | ? · aws-lc | ? (Linux only) · aws-lc | ? · aws-lc |  |
 | SHA-384, SHA-512, SHA-512/256 | ? · verified-garbage | ? · aws-lc | aws-lc | ? · aws-lc, except rind's rolled loop on 32-bit microcontrollers |
 | SHA3-256, SHA3-384, SHA3-512 | ✓ · s2n-bignum + Graviola |  | ? · OpenSSL + Graviola | ✓ · rind + Graviola |
-| HMAC | ? (SHA-1 on Linux only, SHA-256, SHA-384, SHA-512) · Graviola ⚡ | ? (SHA-1 on Linux only, SHA-256 on Linux only, SHA-384, SHA-512) · Graviola ⚡ | ? (SHA-1, SHA-256) · Graviola ⚡ | ? (SHA-256, SHA-384, SHA-512) · Graviola ⚡ |
+| HMAC | ? (SHA-1 on Linux only, SHA-256, SHA-384, SHA-512) · Graviola ⚡ | ? (SHA-1 on Linux only, SHA-256 on Linux only, SHA-384, SHA-512) · Graviola ⚡ | ? (SHA-1, SHA-256) · Graviola ⚡ | ? · Graviola ⚡ |
 | HKDF | ? (SHA-256, SHA-384, SHA-512) · rind ⚡ | ? (SHA-256 on Linux only, SHA-384, SHA-512) · rind ⚡ | rind ⚡ | ? (SHA-256, SHA-384, SHA-512) · rind ⚡, unproven on 32-bit microcontrollers |
 | HPKE, over the rows it builds on | ? (X25519 with AES-128-GCM) · rind | ? (X25519 with AES-128-GCM; Linux only) · rind | rind |  |
 | PBKDF2 | verified-garbage + rind | rind |  |  |
@@ -520,23 +521,23 @@ including the proof and test inputs that differ from the shipped code.
   `admin/apple-bytes` checks Apple's holds, compute AES-192 CTR and SP 800-38D's GHASH over their
   whole blocks in place with secret-independent traces; they took 0.99 to 1.01 of aws-lc's time in
   paired medians from 16 B to 16 KB on an Apple M5 Pro and from 256 B, the sizes past the short
-  path, on a Neoverse N2), its x86_64 assembly for CPUs without AVX2 (SSSE3 ChaCha20 and SSSE3 and
-  AVX SHA-1) without AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer SHA-1 and SHA-256),
-  its aarch64 Montgomery multiplication, and its aarch64 assembly for CPUs without the crypto
-  extension (NEON GHASH, scalar SHA-1 and SHA-256, and NEON AES, where rind drops vpaes's zeroing of
-  temporary registers after key setup and keeps the CTR and CBC counts in x12 across calls because a
-  linker veneer may overwrite x17), as Rust naked functions; its 32-bit ARM assembly for ChaCha20,
-  SHA-1 and SHA-256 (NEON and integer), SHA-384/512, Montgomery multiplication, the ARMv8 crypto
-  extension (AES, GHASH, SHA-1, SHA-256), NEON AES (vpaes and bsaes, with one deliberate change:
-  rind's copies drop bsaes's wipe of the key schedule it builds on the stack each call and vpaes's
-  zeroing of its registers after key setup and its conversion to bsaes's schedule, temporaries rind
-  leaves unwiped) and GHASH, and NEON Poly1305, in Rust `global_asm!`; and the C that drives that
-  Poly1305, RSAZ, and `bn_power5`, that sets up its x86_64 SSSE3 GHASH table, that computes its
-  integer GHASH for armv7 without NEON, the portable backend, and x86_64 CPUs without SSSE3, ported
-  to Rust, the S-box circuit of its constant-time bitsliced AES, in rind's own bitsliced AES for the
-  same CPUs, and its C SHA-256 and 64-bit SHA-384/512 block functions, ported to Rust for the
-  portable backend. aws-lc takes its Poly1305, ChaCha20-Poly1305, SSSE3 GHASH, and constant-time AES
-  and GHASH from BoringSSL and the rest from OpenSSL
+  path, on a Neoverse N2), its x86_64 assembly for CPUs without AVX2 (SSSE3 ChaCha20), without
+  SHA-NI and AVX2 (scalar SHA-1), without AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer
+  SHA-256), its aarch64 Montgomery multiplication, and its aarch64 assembly for CPUs without the
+  crypto extension (NEON GHASH, scalar SHA-1 and SHA-256, and NEON AES, where rind drops vpaes's
+  zeroing of temporary registers after key setup and keeps the CTR and CBC counts in x12 across
+  calls because a linker veneer may overwrite x17), as Rust naked functions; its 32-bit ARM assembly
+  for ChaCha20, SHA-1 and SHA-256 (NEON and integer), SHA-384/512, Montgomery multiplication, the
+  ARMv8 crypto extension (AES, GHASH, SHA-1, SHA-256), NEON AES (vpaes and bsaes, with one
+  deliberate change: rind's copies drop bsaes's wipe of the key schedule it builds on the stack each
+  call and vpaes's zeroing of its registers after key setup and its conversion to bsaes's schedule,
+  temporaries rind leaves unwiped) and GHASH, and NEON Poly1305, in Rust `global_asm!`; and the C
+  that drives that Poly1305, RSAZ, and `bn_power5`, that sets up its x86_64 SSSE3 GHASH table, that
+  computes its integer GHASH for armv7 without NEON, the portable backend, and x86_64 CPUs without
+  SSSE3, ported to Rust, the S-box circuit of its constant-time bitsliced AES, in rind's own
+  bitsliced AES for the same CPUs, and its C SHA-256 and 64-bit SHA-384/512 block functions, ported
+  to Rust for the portable backend. aws-lc takes its Poly1305, ChaCha20-Poly1305, SSSE3 GHASH, and
+  constant-time AES and GHASH from BoringSSL and the rest from OpenSSL
 - **Verification** [SAW and NSym
   proofs](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80)
   that its x86_64 AVX and aarch64 scalar SHA-384/512 routines compute their specified result for all
@@ -1706,7 +1707,7 @@ verification, as above. OpenSSL 3.5's SLH-DSA took
 `fips205` 2.6-5.4x.
 
 ### Symmetric cryptography
-SHA-1 uses SHA-NI intrinsics on x86_64 with the SHA extensions, keeping the
+SHA-1 uses SHA-NI assembly on x86_64 with the SHA extensions, keeping the
 last block's padding in registers. Other x86_64 tiers and both aarch64 tiers
 use aws-lc assembly, which Lean proves on Arm's Sail model for both aarch64
 tiers ([proof](proofs/Rind/Aarch64/Sha1Sail.lean)) and on Kraken for x86_64's
@@ -1714,14 +1715,14 @@ integer one ([proof](proofs/Rind/X86_64/Kraken/Sha1.lean)). SHA-256's
 aarch64 routine keeps a register copy off each round's
 dependency chain, where LLVM's intrinsic code puts one on it, and x86_64 runs
 LLVM's SHA256 intrinsics frozen into inline assembly, so a proof can be about
-the bytes it runs, with the last block's padding in Rust. Without SHA-NI,
-x86_64 selects aws-lc's AVX2 SHA-1 schedule and OpenSSL's AVX2 SHA-256 routine,
+the bytes it runs, with the last block's padding in Rust. With AVX2 but
+without SHA-NI, x86_64 selects aws-lc's AVX2 SHA-1 schedule and OpenSSL's AVX2 SHA-256 routine,
 which aws-lc leaves out: 1.12x faster than aws-lc's AVX routine on an i7-8700
 and 1.13x on Arrow Lake, and 1.17x faster than the Rust AVX2 port it replaces
 on the i7-8700.
-Without AVX2, both run aws-lc's AVX routines on Intel and its SSSE3 ones
-elsewhere, as aws-lc picks; they are
-2.2x (SHA256) and 1.7x (SHA1) faster than the pure Rust ones on Intel.
+With neither SHA-NI nor AVX2, SHA-1 runs aws-lc's scalar routine. SHA-256
+runs aws-lc's AVX routine on Intel with AVX and SSSE3 or its SSSE3 routine
+elsewhere with SSSE3.
 Without SSSE3 too, both run aws-lc's integer routines, as aws-lc does: 2.2x
 (SHA256) and 1.25x (SHA1) faster than the pure Rust ones, and 1.3-1.5x
 faster than HACL*'s SHA256.

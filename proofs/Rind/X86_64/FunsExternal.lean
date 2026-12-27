@@ -351,14 +351,6 @@ opaque low.x86_64.sha1.sha1_compress_blocks_avx2
   : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx2 →
     Result (Array Std.U32 5#usize)
 
-opaque low.x86_64.sha1.sha1_compress_blocks_avx
-  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx →
-    Result (Array Std.U32 5#usize)
-
-opaque low.x86_64.sha1.sha1_compress_blocks_ssse3
-  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveSsse3 →
-    Result (Array Std.U32 5#usize)
-
 opaque low.x86_64.sha1.compress_nohw
   : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
 

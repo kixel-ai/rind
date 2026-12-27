@@ -44,14 +44,12 @@ def Sha1Checks : Prop :=
   (∃ p, low.x86_64.sha1_mux.path = ok p) ∧
   low.x86_64.sha1.sha1_compress_blocks_shaext = sha1Model ∧
   low.x86_64.sha1.sha1_compress_blocks_avx2 = sha1Model ∧
-  low.x86_64.sha1.sha1_compress_blocks_avx = sha1Model ∧
-  low.x86_64.sha1.sha1_compress_blocks_ssse3 = sha1Model ∧
   low.x86_64.sha1.sha1_compress_padded_shaext = sha1PaddedModel
 
 theorem sha1Blocks (h : Sha1Checks) : Sha1Blocks := by
-  obtain ⟨he, held, path, shaext, avx2, avx, ssse3, padded⟩ := h
-  refine ⟨he, held, path, shaext ▸ sha1BlocksModel, avx2 ▸ sha1BlocksModel, avx ▸ sha1BlocksModel,
-    ssse3 ▸ sha1BlocksModel, fun t st m len => ?_⟩
+  obtain ⟨he, held, path, shaext, avx2, padded⟩ := h
+  refine ⟨he, held, path, shaext ▸ sha1BlocksModel, avx2 ▸ sha1BlocksModel,
+    fun t st m len => ?_⟩
   rw [padded]
   exact (WP.spec_ok _).mpr (stateWords st _)
 -- END x86_64

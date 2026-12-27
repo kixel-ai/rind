@@ -31,8 +31,6 @@ rind_external rind.x86_64.low.x86_64.sha1_mux.path
 rind_external rind.x86_64.low.x86_64.sha256_mux.path
 rind_dispatch_model rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_shaext := rind.x86_64.witness.sha1Model
 rind_dispatch_model rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_avx2 := rind.x86_64.witness.sha1Model
-rind_dispatch_model rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_avx := rind.x86_64.witness.sha1Model
-rind_dispatch_model rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_ssse3 := rind.x86_64.witness.sha1Model
 rind_dispatch_model rind.x86_64.low.x86_64.sha1.sha1_compress_padded_shaext := rind.x86_64.witness.sha1PaddedModel
 rind_external rind.x86_64.low.x86_64.p384_vg.MulBase.check
 rind_external rind.x86_64.low.x86_64.p384_vg.Verify.check
