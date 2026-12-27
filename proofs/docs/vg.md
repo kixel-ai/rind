@@ -115,6 +115,17 @@ core. For this CPU's target, `sh/subshell.sh vg -- admin/prove vg` checks
   indirect call with the `ret` that returns from it. A table load is checked
   with random table words at the address it reads.
 
+On x86_64, `admin/prove vg` compares the
+[instruction inventory](../verified-garbage/Cosim/x86_64-inventory.txt)
+with the forms used by the routines `admin/import-vg` selects, their
+callees, the AVX-IFMA re-encodings and rind's own programs. Cosimulation
+also tests the rest of VG. Each row records where the form passed when
+the inventory was updated. To refresh it, run
+`sh/subshell.sh vg -- admin/prove vg --update-inventory` on an x86_64 CPU
+with AVX512-IFMA and VAES. The update refuses to replace a CPU result
+with an Intel SDE result. Review the diff and run `admin/ledger fix` to
+refresh the [second-source matches](../ledger/second-sources.md).
+
 On AArch64, `admin/prove vg` also compares the
 [instruction inventory](../verified-garbage/Cosim/aarch64-inventory.txt)
 with the constructor families actually in use. The first column names the
