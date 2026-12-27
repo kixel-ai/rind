@@ -34,7 +34,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   Rind's RFC 9180 key schedule, nonces and export equal to it. HACL*'s only KEMs are DHKEM(P-256, HKDF-SHA256) and
   DHKEM(X25519, HKDF-SHA256). `Dhkem256` in `Rind/Exec/HpkeSpec.lean` names their suite IDs, ExtractAndExpand and scalar
   derivation, which it proves equal to HACL*'s, and `Rind/X86_64/HpkeHacl.lean` proves that Rind's encapsulation,
-  decapsulation, key derivation and export-only setup under them are HACL*'s. The same definitions for P-384, P-521 and
+  decapsulation, key derivation, base-mode setup and export-only setup under them are HACL*'s. The same definitions for P-384, P-521 and
   draft-ietf-hpke-pq remain awaiting grounding.
   HACL* and Rind also differ where no theorem reaches: HACL*'s `derive_key_pair` takes at least 32 bytes of input and
   Rind takes fewer, and HACL*'s sequence number has 96 bits where Rind's has 64.

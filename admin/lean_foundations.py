@@ -191,7 +191,6 @@ SPECS_AWAITING_GROUNDING = {
         (
             "rind.spec.hpke.deriveSeedInput",
             "rind.spec.hpke.extractAndExpand",
-            "rind.spec.hpke.deriveX25519",
             "rind.spec.hpke.candidate",
             "rind.spec.hpke.deriveNist",
             "rind.spec.hpke.kemSuiteId",
