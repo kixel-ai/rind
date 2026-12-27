@@ -1,8 +1,6 @@
 module
 public import Rind.Spec
-public import Proofs.Curve25519.X25519
-public import EllipticCurve.Montgomery.Ladder.Lemmas
-import Proofs.Curve25519.Basic
+public import Rind.SpecTest.Ed25519
 @[expose] public section
 
 /-! # Rind's X25519 spec, HOL Light's and RFC 7748's ladder
@@ -11,8 +9,8 @@ import Proofs.Curve25519.Basic
 `Rind.HolX25519`'s transliteration of HOL Light's `rfcx25519` on every scalar
 and coordinate, which grounds the spec that s2n-bignum's X25519 contracts state
 their results in. `rind.spec.rfcx25519_eq_ladder` proves it RFC 7748's ladder
-with conditional swaps, in Beneficial AI Foundation's statement, so that the
-curve25519-dalek and verified-garbage bridges reach it.
+with conditional swaps, `rind.spec.montgomery.XZ.ladder`, which the portable
+backend, HACL*'s specification, and verified-garbage's compute.
 
 Both ladders compute the same projective pair at every bit: a clamped
 scalar's top bit is bit 254, so RFC 7748's 255 steps start with the one
@@ -20,20 +18,132 @@ leading zero bit HOL Light's recursion skips, and its conditional swaps only
 reorder the pair HOL Light's step selects. Neither needs the group law.
 -/
 
+namespace rind.spec.montgomery
+
+/-! ## RFC 7748's ladder -/
+
+/-- A projective u-coordinate `U / W`: RFC 7748's `x_i` and `z_i`. -/
+@[ext]
+structure XZ (F : Type*) where
+  U : F
+  W : F
+
+namespace XZ
+
+section Ring
+
+variable {F : Type*} [CommRing F]
+
+/-- RFC 7748 §5's doubling, `x_2 = AA * BB` and `z_2 = E * (AA + a24 * E)`. -/
+def dbl (a24 : F) (P : XZ F) : XZ F :=
+  let AA := (P.U + P.W) ^ 2
+  let BB := (P.U - P.W) ^ 2
+  let E := AA - BB
+  ⟨AA * BB, E * (AA + a24 * E)⟩
+
+/-- RFC 7748 §5's differential addition, `x_3 = (DA + CB)^2` and
+`z_3 = x_1 * (DA - CB)^2`. -/
+def add (P Q : XZ F) (x₁ : F) : XZ F :=
+  let DA := (Q.U - Q.W) * (P.U + P.W)
+  let CB := (Q.U + Q.W) * (P.U - P.W)
+  ⟨(DA + CB) ^ 2, x₁ * (DA - CB) ^ 2⟩
+
+/-- RFC 7748 §5's `cswap`. -/
+def cswap (swap : Bool) (P Q : XZ F) : XZ F × XZ F := if swap then (Q, P) else (P, Q)
+
+/-- The ladder's variables: `(x_2, z_2)`, `(x_3, z_3)`, and `swap`. -/
+structure LadderState (F : Type*) where
+  R₀ : XZ F
+  R₁ : XZ F
+  swap : Bool
+
+/-- One iteration of RFC 7748 §5's loop, on bit `k_t`. -/
+def ladderStep (a24 x₁ : F) (s : LadderState F) (kt : Bool) : LadderState F :=
+  let R := cswap (s.swap ^^ kt) s.R₀ s.R₁
+  ⟨dbl a24 R.1, add R.1 R.2 x₁, kt⟩
+
+/-- RFC 7748 §5's loop over the bits `t - 1` down to 0 of `k`. -/
+def ladderLoop (a24 x₁ : F) (k : Nat) : Nat → LadderState F → LadderState F
+  | 0, s => s
+  | t + 1, s => ladderLoop a24 x₁ k t (ladderStep a24 x₁ s (k.testBit t))
+
+/-- The projective result of RFC 7748 §5's ladder over `bits` bits of `k`,
+after its last conditional swap. -/
+def ladderXZ (a24 : F) (bits k : Nat) (u : F) : XZ F :=
+  let s := ladderLoop a24 u k bits ⟨⟨1, 0⟩, ⟨u, 1⟩, false⟩
+  (cswap s.swap s.R₀ s.R₁).1
+
+/-- From `u = 0`, the points a step doubles and adds are `(U, 0)` and `(0, W)`
+in some order, so the ladder's result has `U = 0` or `W = 0`. -/
+theorem ladderXZ_zero (a24 : F) (bits k : Nat) :
+    (ladderXZ a24 bits k 0).U = 0 ∨ (ladderXZ a24 bits k 0).W = 0 := by
+  have h : ∀ (t : Nat) (s : LadderState F),
+      (s.R₀.U = 0 ∨ s.R₀.W = 0) → (s.R₁.U = 0 ∨ s.R₁.W = 0) →
+      ((ladderLoop a24 0 k t s).R₀.U = 0 ∨ (ladderLoop a24 0 k t s).R₀.W = 0) ∧
+        ((ladderLoop a24 0 k t s).R₁.U = 0 ∨ (ladderLoop a24 0 k t s).R₁.W = 0) := by
+    intro t
+    induction t with
+    | zero => exact fun s h0 h1 => ⟨h0, h1⟩
+    | succ t ih =>
+      intro s h0 h1
+      refine ih _ ?_ ?_
+      · right
+        simp only [ladderStep, cswap, dbl]
+        split <;> [rcases h1 with h | h; rcases h0 with h | h] <;> rw [h] <;> ring
+      · right
+        simp only [ladderStep, add, zero_mul]
+  obtain ⟨h0, h1⟩ := h bits ⟨⟨1, 0⟩, ⟨0, 1⟩, false⟩ (.inr rfl) (.inl rfl)
+  simp only [ladderXZ, cswap]
+  split <;> assumption
+
+end Ring
+
+/-- The affine coordinate, 0 where `W` is, as RFC 7748's `x_2 * z_2^(p - 2)`
+is. -/
+def toU {F : Type*} [Field F] (P : XZ F) : F := P.U / P.W
+
+/-- RFC 7748 §5's ladder over `bits` bits of `k`. -/
+def ladder {F : Type*} [Field F] (a24 : F) (bits k : Nat) (u : F) : F := (ladderXZ a24 bits k u).toU
+
+theorem toU_eq_mul_pow_sub_two (P : XZ (ZMod p25519)) : P.toU = P.U * P.W ^ (p25519 - 2) := by
+  rw [toU, div_eq_mul_inv]
+  by_cases h : P.W = 0
+  · rw [h, inv_zero, zero_pow (by decide)]
+  · rw [inv_eq_of_mul_eq_one_right]
+    rw [← pow_succ', show p25519 - 2 + 1 = p25519 - 1 by decide, ZMod.pow_card_sub_one_eq_one h]
+
+theorem ladder_zero {F : Type*} [Field F] (a24 : F) (bits k : Nat) : ladder a24 bits k (0 : F) = 0 := by
+  rw [ladder, toU, div_eq_zero_iff]
+  exact ladderXZ_zero a24 bits k
+
+end XZ
+
+/-- RFC 7748 §5's `decodeScalar25519` on the number its bytes encode. -/
+def clamp (k : Nat) : Nat := 2 ^ 254 + 8 * (k % 2 ^ 254 / 8)
+
+theorem clamp_lt (k : Nat) : clamp k < 2 ^ 255 := by unfold clamp; omega
+
+theorem two_pow_254_le_clamp (k : Nat) : 2 ^ 254 ≤ clamp k := by unfold clamp; omega
+
+/-- A clamped scalar is the one `rfcx25519` ladders over. -/
+theorem clamp_eq (k : Nat) : clamp k = 2 ^ 254 + (k % 2 ^ 254 - k % 8) := by unfold clamp; omega
+
+end rind.spec.montgomery
+
 namespace rind.spec.hol
 
-open MontgomeryModel
+open montgomery
 
-local notation "F" => ZMod curve25519.p
+local notation "F" => ZMod p25519
 
-/-- HOL Light's `p_25519` is BAIF's field prime. -/
-theorem p_25519_eq : p_25519 = curve25519.p := curve25519.p_eq_numeral.symm
+/-- HOL Light's `p_25519` is `p25519`. -/
+theorem p_25519_eq : p_25519 = p25519 := by norm_num [p_25519, p25519]
 
 /-- `rem &p_25519` is invisible in the field. -/
 theorem cast_emod (a : Int) : ((a % (p_25519 : Int) : Int) : F) = a := by
   rw [p_25519_eq, ZMod.intCast_mod]
 
-/-- An integer pair as the projective point BAIF's ladder computes with. -/
+/-- An integer pair as a projective u-coordinate. -/
 def toXZ (P : Int × Int) : XZ F := ⟨P.1, P.2⟩
 
 /-- `montgomery_xzdouble` is RFC 7748's `xDBL` with `a24 = 121665`. -/
@@ -135,11 +245,11 @@ theorem ladderXZ_eq (q : Int) {k : Nat} (hk : 2 ^ 254 ≤ k) (hk' : k < 2 ^ 255)
   exact congrArg Prod.fst hloop
 
 /-- `purex25519_def`'s final step is the affine coordinate `X / Z`, with
-`x / 0 = 0`, as BAIF's ladder takes it. -/
+`x / 0 = 0`. -/
 theorem div_eq (X Z : Int) :
     (if (Z % (p_25519 : Int)).toNat = 0 then 0
       else (X % (p_25519 : Int)).toNat * holInverseMod p_25519 (Z % (p_25519 : Int)).toNat % p_25519) =
-      curve25519.encodeU ((X : F) / (Z : F)) := by
+      ((X : F) / (Z : F)).val := by
   have hp : (0 : Int) < p_25519 := by norm_num [p_25519]
   have hcast (a : Int) : (((a % (p_25519 : Int)).toNat : Nat) : F) = (a : F) := by
     rw [← Int.cast_natCast, Int.toNat_of_nonneg (Int.emod_nonneg _ hp.ne'), cast_emod]
@@ -150,23 +260,17 @@ theorem div_eq (X Z : Int) :
   generalize (X % (p_25519 : Int)).toNat = x
   generalize (Z % (p_25519 : Int)).toNat = z at hzlt
   by_cases hz : z = 0
-  · simp only [hz, ↓reduceIte, Nat.cast_zero, div_zero, curve25519.encodeU_zero]
+  · simp only [hz, ↓reduceIte, Nat.cast_zero, div_zero, ZMod.val_zero]
   simp only [hz, ↓reduceIte]
-  have hprime : p_25519.Prime := p_25519_eq ▸ (Fact.out : curve25519.p.Prime)
+  have hprime : p_25519.Prime := p_25519_eq ▸ p25519_prime
   have hcop : Nat.Coprime p_25519 z :=
     (Nat.Prime.coprime_iff_not_dvd hprime).2 (Nat.not_dvd_of_pos_of_lt (Nat.pos_of_ne_zero hz) hzlt)
   have hinv := (holInverseMod_spec hprime.one_lt hcop).2
   have hmul : (z : F) * (holInverseMod p_25519 z : F) = 1 := by
     rw [← Nat.cast_mul, ← ZMod.natCast_mod]
     simp only [← p_25519_eq, hinv, Nat.cast_one]
-  rw [div_eq_mul_inv, inv_eq_of_mul_eq_one_right hmul, ← Nat.cast_mul, curve25519.encodeU,
+  rw [div_eq_mul_inv, inv_eq_of_mul_eq_one_right hmul, ← Nat.cast_mul,
     ZMod.val_natCast, p_25519_eq]
-
-/-- A clamped scalar is the one `rfcx25519` ladders over. -/
-theorem clamp_eq (k : Nat) : curve25519.clamp k = 2 ^ 254 + (k % 2 ^ 254 - k % 8) := by
-  have h := curve25519.clamp_add_mod_eight k
-  have hz := curve25519.clamp_mod_eight k
-  omega
 
 /-- `X * Z⁻¹` in `ZMod p` depends only on the value of `p`. -/
 theorem val_mul_inv_congr {p q : Nat} (h : p = q) (X Z : Int) :
@@ -179,38 +283,37 @@ end rind.spec.hol
 namespace rind.spec
 
 /-- Rind's X25519 is RFC 7748's ladder with conditional swaps on all 255 bits of
-the clamped scalar, as Beneficial AI Foundation states it. -/
+the clamped scalar. -/
 theorem rfcx25519_eq_ladder (k u : Nat) :
-    rfcx25519 k u = curve25519.encodeU (curve25519.montgomery.ladder 255 (curve25519.clamp k)
-      ((u % 2 ^ 255 : Nat) : ZMod curve25519.p)) := by
-  have hxz := hol.ladderXZ_eq ((u % 2 ^ 255 : Nat) : Int) (curve25519.two_pow_254_le_clamp k)
-    (curve25519.clamp_lt k)
+    rfcx25519 k u = (montgomery.XZ.ladder 121665 255 (montgomery.clamp k)
+      ((u % 2 ^ 255 : Nat) : ZMod p25519)).val := by
+  have hxz := hol.ladderXZ_eq ((u % 2 ^ 255 : Nat) : Int) (montgomery.two_pow_254_le_clamp k)
+    (montgomery.clamp_lt k)
   rw [Int.cast_natCast] at hxz
-  rw [MontgomeryModel.ladder, curve25519.montgomery_a24_eq, MontgomeryModel.XZ.ladder, hxz, hol.clamp_eq]
+  rw [montgomery.XZ.ladder, hxz, montgomery.clamp_eq]
   simp only [rfcx25519]
   generalize (hol.x25519_ladder (2 ^ 254 + (k % 2 ^ 254 - k % 8)) (((u % 2 ^ 255 : Nat) : Int), 1)).1 = P
   obtain ⟨X, Z⟩ := P
-  simp only [hol.toXZ, MontgomeryModel.XZ.toU, curve25519.encodeU, div_eq_mul_inv]
+  simp only [hol.toXZ, montgomery.XZ.toU, div_eq_mul_inv]
   exact hol.val_mul_inv_congr hol.p_25519_eq X Z
 
 end rind.spec
 
 namespace rind.spec.hol
 
-open MontgomeryModel
+open montgomery
 
-local notation "F" => ZMod curve25519.p
+local notation "F" => ZMod p25519
 
-/-- `purex25519` is BAIF's RFC 7748 ladder, encoded, for every scalar whose top
+/-- `purex25519` is RFC 7748's ladder for every scalar whose top
 bit is bit 254, as every clamped one is. -/
 theorem purex25519_eq {n : Nat} (hn : 2 ^ 254 ≤ n) (hn' : n < 2 ^ 255) (q : Nat) :
-    purex25519 n q = curve25519.encodeU (curve25519.montgomery.ladder 255 n (q : F)) := by
-  rw [MontgomeryModel.ladder, curve25519.montgomery_a24_eq]
+    purex25519 n q = (XZ.ladder 121665 255 n (q : F)).val := by
   by_cases hq : q % p_25519 = 0
   · have : (q : F) = 0 := by
       rw [ZMod.natCast_eq_zero_iff, ← p_25519_eq]
       exact Nat.dvd_of_mod_eq_zero hq
-    rw [purex25519, this, XZ.ladder_zero, curve25519.encodeU_zero]
+    rw [purex25519, this, XZ.ladder_zero, ZMod.val_zero]
     simp only [hq, ↓reduceIte]
   have hxz := ladderXZ_eq (q : Int) hn hn'
   rw [Int.cast_natCast] at hxz
@@ -220,7 +323,7 @@ theorem purex25519_eq {n : Nat} (hn : 2 ^ 254 ≤ n) (hn' : n < 2 ^ 255) (q : Na
 
 /-- Rind's X25519 is HOL Light's `rfcx25519` on every scalar and coordinate. -/
 theorem rfcx25519_eq (k u : Nat) : rind.spec.rfcx25519 k u = rind.spec.hol.rfcx25519 k u := by
-  rw [rind.spec.rfcx25519_eq_ladder, rfcx25519, ← clamp_eq,
-    purex25519_eq (curve25519.two_pow_254_le_clamp k) (curve25519.clamp_lt k)]
+  rw [rind.spec.rfcx25519_eq_ladder, rfcx25519, ← montgomery.clamp_eq,
+    purex25519_eq (montgomery.two_pow_254_le_clamp k) (montgomery.clamp_lt k)]
 
 end rind.spec.hol

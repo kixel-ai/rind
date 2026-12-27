@@ -475,8 +475,8 @@ class Mul16(unittest.TestCase):
         # branch found.
         report, failed = check("mov pc, r0", {})
         assert failed and "holds `mov pc, r0`" in report, report
-        report, failed = check(clean, {}, {"curve25519_dalek::f": ""})
-        assert failed and "FAIL curve25519_dalek::: no function to read for branches" in report, report
+        report, failed = check(clean, {}, {"rind::low::portable::curve25519::f": ""})
+        assert failed and "FAIL rind::low::portable::curve25519::: no function to read for branches" in report, report
         report, failed = check(clean, {}, {cv.SECRET_BRANCH: clean})
         assert failed and "planted secret branch was not found" in report, report
 

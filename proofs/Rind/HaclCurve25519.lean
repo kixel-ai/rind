@@ -5,7 +5,6 @@
 module
 public import Rind.RsaPssHacl
 public import Rind.X25519Ladder
-import Proofs.Curve25519.Basic
 @[expose] public section
 
 /-!
@@ -176,11 +175,11 @@ def secretToPublic (kpriv : List (BitVec 8)) : List (BitVec 8) := scalarmult kpr
 
 /-! ## It is RFC 7748's ladder -/
 
-open MontgomeryModel
+open spec spec.montgomery
 
-local notation "F" => ZMod curve25519.p
+local notation "F" => ZMod p25519
 
-theorem prime_eq : prime = curve25519.p := by
+theorem prime_eq : prime = p25519 := by
   rw [← spec.hol.p_25519_eq]; norm_num [prime, spec.hol.p_25519]
 
 theorem cast_mod (a : Nat) : ((a % prime : Nat) : F) = a := by
@@ -203,10 +202,10 @@ theorem cast_finv (x : Nat) : ((finv x : Nat) : F) = (x : F)⁻¹ := by
   by_cases hx : (x : F) = 0
   · rw [hx, inv_zero]; exact zero_pow (by norm_num [prime])
   · refine eq_inv_of_mul_eq_one_left ?_
-    rw [← pow_succ, show prime - 2 + 1 = curve25519.p - 1 by rw [← prime_eq]; norm_num [prime]]
+    rw [← pow_succ, show prime - 2 + 1 = p25519 - 1 by rw [← prime_eq]; norm_num [prime]]
     exact ZMod.pow_card_sub_one_eq_one hx
 
-/-- A pair as the projective point BAIF's ladder computes with. -/
+/-- A pair as the projective point RFC 7748's ladder computes with. -/
 def toXZ (P : ProjPoint) : XZ F := ⟨P.1, P.2⟩
 
 theorem toXZ_double (P : ProjPoint) : toXZ (double P) = XZ.dbl 121665 (toXZ P) := by
@@ -291,11 +290,11 @@ theorem holds_loop (k : List (BitVec 8)) (q : ProjPoint) (K : Nat)
 
 /-- The bits of a clamped scalar. -/
 theorem clamp_bits (K : Nat) :
-    (curve25519.clamp K).testBit 254 = true ∧
-      (∀ i < 3, (curve25519.clamp K).testBit i = false) ∧
-      ∀ i, 3 ≤ i → i < 254 → (curve25519.clamp K).testBit i = K.testBit i := by
-  have h : curve25519.clamp K = 2 ^ 3 * (2 ^ 251 + K / 2 ^ 3 % 2 ^ 251) + 0 := by
-    rw [spec.hol.clamp_eq]; omega
+    (montgomery.clamp K).testBit 254 = true ∧
+      (∀ i < 3, (montgomery.clamp K).testBit i = false) ∧
+      ∀ i, 3 ≤ i → i < 254 → (montgomery.clamp K).testBit i = K.testBit i := by
+  have h : montgomery.clamp K = 2 ^ 3 * (2 ^ 251 + K / 2 ^ 3 % 2 ^ 251) + 0 := by
+    rw [clamp_eq]; omega
   have hlt : K / 2 ^ 3 % 2 ^ 251 < 2 ^ 251 := Nat.mod_lt _ (by positivity)
   rw [h]
   refine ⟨?_, fun i hi => ?_, fun i h3 hi => ?_⟩
@@ -311,9 +310,9 @@ theorem clamp_bits (K : Nat) :
 the clamped scalar. -/
 theorem toXZ_montgomeryLadder (u : Nat) (k : List (BitVec 8)) :
     toXZ (montgomeryLadder u k) =
-      XZ.ladderXZ 121665 255 (curve25519.clamp (natFromBytesLe k)) (u : F) := by
+      XZ.ladderXZ 121665 255 (montgomery.clamp (natFromBytesLe k)) (u : F) := by
   obtain ⟨h254, hlow, hmid⟩ := clamp_bits (natFromBytesLe k)
-  generalize curve25519.clamp (natFromBytesLe k) = K at *
+  generalize montgomery.clamp (natFromBytesLe k) = K at *
   have h0 : Holds ((addAndDouble (u, 1) (u, 1) (1, 0)).1, (addAndDouble (u, 1) (u, 1) (1, 0)).2, 1)
       (XZ.ladderStep 121665 (u : F) ⟨⟨1, 0⟩, ⟨u, 1⟩, false⟩ true) := by
     obtain ⟨h1, h2⟩ := toXZ_addAndDouble (u, 1) (u, 1) (1, 0)
@@ -345,13 +344,13 @@ theorem scalarmult_eq (k u : List (BitVec 8)) :
   have hx := toXZ_montgomeryLadder (decodePoint u) k
   have hu : ((decodePoint u : Nat) : F) = ((natFromBytesLe u % 2 ^ 255 : Nat) : F) := cast_mod _
   rw [hu] at hx
-  rw [spec.rfcx25519_eq_ladder, MontgomeryModel.ladder, curve25519.montgomery_a24_eq, XZ.ladder, ← hx]
+  rw [spec.rfcx25519_eq_ladder, XZ.ladder, ← hx]
   rw [scalarmult]
   generalize montgomeryLadder (decodePoint u) k = P
   obtain ⟨X, Z⟩ := P
-  simp only [encodePoint, toXZ, XZ.toU, curve25519.encodeU]
+  simp only [encodePoint, toXZ, XZ.toU]
   congr 1
-  have hlt : X *% finv Z < curve25519.p := by
+  have hlt : X *% finv Z < p25519 := by
     rw [← prime_eq]; exact Nat.mod_lt _ (by norm_num [prime])
   rw [← ZMod.val_cast_of_lt hlt, cast_fmul, cast_finv, div_eq_mul_inv]
 

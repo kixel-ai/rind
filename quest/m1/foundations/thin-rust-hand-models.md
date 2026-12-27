@@ -68,7 +68,7 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 ### Progress in [the twelfth slice](https://github.com/kixel-ai/rind/pull/2438)
 
 - Retired `Aarch64/NeonModel`. Aeneas translates the AArch64 VPAES key types, constructors, clone, single blocks, CTR32 and CBC, and the NEON GHASH table, fold and zero-padded tail. `Aes/AssemblyExternal` declares only the eight opaque raw-pointer adapters. `VpaesBinding` quotes them and binds each to its assembly entry state under per-family `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms, as Slice 11 does on x86_64. `VpaesFfi` proves the wrappers over the translation. The AAPCS64 bindings and ISA model remain unaudited.
-- Retired `Mcu/Poly1305Model`. Aeneas translates the aligned word load's check. Only the borrow's address and the raw pointer cast stay in always-inlined helpers, modelled in `Mcu/WordCast`. The spec tests run the cast's model against a Rust re-implementation of the little-endian load.
+- Retired `Mcu/Poly1305Model`. Aeneas translates the aligned word load's check. Only the borrow's address and the raw pointer cast stay in always-inlined helpers, modelled in `Mcu/WordCast`. The spec tests run the cast's model against a Rust re-implementation of the little-endian load. The 32-bit portable AES-GCM statements also reach `Mcu/WordCast` through the shared AEAD dispatch. Translate the load or isolate the AES-GCM statements from the other ciphers.
 
 ### Progress in [the thirteenth slice](https://github.com/kixel-ai/rind/pull/2502)
 

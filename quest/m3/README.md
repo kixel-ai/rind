@@ -11,5 +11,6 @@ for upstream `s2n-bignum` axioms under `✓`).
 ## Plan
 
 Ranked directly after hot-tier verification (`m1`, `m2`) and ahead of adoption,
-CI/release waits, repository layout (`m4`), and performance work (`m5`). BAIF's
-vendored `curve25519-dalek` proofs stay `?` (unaudited external project).
+CI/release waits, repository layout (`m4`), and performance work (`m5`).
+Curve25519 on armv7 and the portable backend runs fiat-crypto's arithmetic,
+proven in Lean, and stays `?` until the maintainer signs what the proofs trust.

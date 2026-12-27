@@ -215,13 +215,13 @@ theorem encode_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst
             have hzl : zero8.length = 8 := by
               show zero8.val.length = 8
               rw [hzv, List.length_replicate]
-            step with hs.update [] ctx zero8 hctx (by simp only [List.length_nil, hzl]; omega)
+            step with hs.update [] ctx zero8 hctx (by simp only [List.length_nil, hzl]; omega) /- armv7: (by omega) -/
               as ⟨ctx1, hctx1⟩
-            step with hs.update zero8.val ctx1 hash hctx1 (by simp only [hzv, List.length_replicate]; omega)
+            step with hs.update zero8.val ctx1 hash hctx1 (by simp only [hzv, List.length_replicate]; omega) /- armv7: (by omega) -/
               as ⟨ctx2, hctx2⟩
             have hhL : hash.val.length = L := hmL
             step with hs.update (zero8.val ++ hash.val) ctx2 drawn hctx2
-              (by simp only [List.length_append, hzv, List.length_replicate]; omega) as ⟨ctx3, hctx3⟩
+              (by simp only [List.length_append, hzv, List.length_replicate]; omega) /- armv7: (by omega) -/ as ⟨ctx3, hctx3⟩
             step with hs.finish (zero8.val ++ hash.val ++ drawn.val) ctx3 hctx3
               (by simp only [List.length_append, hzv, List.length_replicate]; omega) as ⟨d, hdl, hdv⟩
             step with digest_as_ref_spec d as ⟨sh, hshl, hshv⟩
@@ -230,7 +230,7 @@ theorem encode_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst
             simp only [hhEq, massert, ite_true, bind_ok]
             step with get_mut_prefix_spec Z db_len (by omega) as ⟨dbResult, backDb, db, hdbResult, hdbL, hdbv', hbackDb⟩
             subst dbResult
-            step with mgf1_xor_spec hs hnew hL sh (by omega) hash.len hhn db (by omega) as ⟨masked, hmaskedl, hmaskedv⟩
+            step with mgf1_xor_spec hs hnew hL sh (by omega) /- armv7: (by omega) -/ hash.len hhn db (by omega) as ⟨masked, hmaskedl, hmaskedv⟩
             have hmaskedL : masked.length = db_len.val := hmaskedl.trans hdbL
             set W := backDb (some masked) with hW
             have hWl : W.length = out.length := by

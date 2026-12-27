@@ -798,7 +798,7 @@ def source_imports(root, proofs=ROOT / "proofs"):
     misses only their imports beyond the external models named here, which
     `--check` reads from the build."""
     header = runpy.run_path(str(ROOT / "admin/lean-modules"))["imports"]
-    trees = [proofs, *(proofs / name for name in ("verified-garbage", "elliptic-curve", "curve25519-dalek"))]
+    trees = [proofs, proofs / "verified-garbage"]
     seen, pending, absent = {root}, [root], []
     while pending:
         name = pending.pop()

@@ -244,10 +244,10 @@ The model departs from the Rust as follows, and adds no axiom:
   left out: no theorem states what they return.
 - `ZeroableRef<T>` is its `T`: only the drop that wipes it leaves it `None`.
 - `?` is a `match`, since each error it passes on is already an `Error`.
-- Where X25519 is curve25519-dalek's, the functions that match on the curve
+- Where X25519 is over fiat-crypto, the functions that match on the curve
   take its `Agree` impl as the parameter `x25519`. The X25519 theorems give it
   the translation's impl. The NIST theorems hold whatever it is, so that what
-  they state unfolds to none of curve25519-dalek.
+  they state unfolds to none of X25519's foundations.
 
 Drops are not modelled, as everywhere in the translation.
 

@@ -35,7 +35,7 @@ TEST_SCOPE = {name: re.compile("|".join(f"(?:{pattern})" for pattern in patterns
 # Leaf labels in admin/prove's families array. The base translations own
 # hashes and shared arithmetic, and Portable and Mcu also own ChaCha20.
 BASES = {"X86_64", "Aarch64", "Armv7", "Portable", "Mcu"}
-CURVES = BASES | {"Nist", "Curves", "Curve25519", "Edwards", "Der"}
+CURVES = BASES | {"Nist", "Curves", "Curve25519", "Edwards", "Edwards32", "Der"}
 OWNERS = {
     "aes": {"Aes"},
     "chacha": {"ChaCha20", "Portable", "Mcu"},
@@ -49,8 +49,32 @@ OWNERS = {
     "argon2": {"Argon2", "Argon2Avx2", "Argon2Neon"},
     "hpke": BASES | {"Curves", "Kdf", "Setup", "Constructors"},
 }
-KDFS = {"X86_64.Kdf", "Aarch64.Kdf", "Portable.Kdf"}
+KDFS = {"X86_64.Kdf", "Aarch64.Kdf", "Portable.Kdf", "Armv7.Kdf"}
 SNAPSHOT = "benchmarks/lean-proofs.json"
+# Where `curve25519_fiat` in admin/prove puts each copy of the proofs of X25519
+# and Ed25519 over fiat-crypto: the words' proofs and the translation, the
+# arithmetic's, the byte conversions', then the signatures'.
+FIAT_COPIES = (
+    (re.compile(r"Rind\.Portable\.X25519"),
+     ("Rind.Portable", "Rind.Portable.Curve25519", "Rind.Portable.X25519Bytes", "Rind.Portable")),
+    (re.compile(r"Rind\.Portable\.Edwards\.\w+"),
+     ("Rind.Portable.Edwards", "Rind.Portable.Curve25519", "Rind.Portable.Edwards.Bytes", "Rind.Portable.Edwards")),
+    *((re.compile(rf"{re.escape(family)}\.(Curve25519\.)?\w+"), (family, f"{family}.Curve25519", f"{family}.Bytes", family))
+      for family in ("Rind.Portable.Edwards32", "Rind.Mcu.Edwards")),
+    (re.compile(r"Rind\.Armv7\.(Curve25519\.\w+|Ed25519\w*|HalfSize|X25519)"),
+     ("Rind.Armv7.Curve25519", "Rind.Armv7.Curve25519", "Rind.Armv7.X25519Bytes", "Rind.Armv7")),
+)
+# What a template's import becomes there. The first match decides.
+FIAT_IMPORTS = tuple((re.compile(pattern), made) for pattern, made in (
+    (r"Rind\.\w+\.(?:Curve25519|Rsa)\.(Funs|Borrow)", r"{words}.\1"),
+    (r"Rind\.X86_64\.S2nCurve25519", "{hooks}"),
+    (r"Rind\.\w+\.X25519(?:Bytes)?", "{bytes}"),
+    (r"Rind\.\w+\.(Funs|Sha512|Entry|CtEqual)", r"{target}.\1"),
+    (r"Rind\.\w+\.Curve25519\.(\w+)", r"{curve}.\1"),
+    (r"Rind\.Portable\.Edwards\.(\w+)", r"{words}.\1"),
+    (r"Rind\.X86_64\.(Naf|Ed25519Naf)", r"{words}.\1"),
+    (r"Rind\.X86_64\.(\w+)", r"{signature}.\1"),
+))
 PROOF_TREES = (
     "proofs/Rind",
     "proofs/verified-garbage/ArmPilot",
@@ -106,6 +130,8 @@ CACHE_INVARIANTS = {
     for name in ("MlDsaVerify", "P256Ecdsa", "P384Ecdsa", "P384Signature", "P521Ecdsa", "P521Signature")
 }
 TARGET = re.compile(r"^Rind\.(?:Aarch64|Armv7|Portable|Mcu)\.")
+# The markers whose lines `admin/prove` uncomments in each target's copies.
+MARKERS = {"Aarch64": "aarch64", "Armv7": "armv7|portable", "Portable": "portable", "Mcu": "portable|mcu"}
 
 
 def opened(source):
@@ -240,9 +266,9 @@ def check_heartbeats(current, base=None):
 
 
 def module(path):
-    # The two path dependencies and the Dalek libraries have their own srcDir.
+    # verified-garbage's libraries have their own srcDir.
     parts = Path(path).with_suffix("").parts[1:]
-    if parts[0] in {"verified-garbage", "elliptic-curve", "curve25519-dalek"}:
+    if parts[0] == "verified-garbage":
         parts = parts[1:]
     return ".".join(parts)
 
@@ -292,11 +318,6 @@ CHECKS = {
         r"|proofs/(hol-light/objects\.txt|verified-garbage/RindIsa/Proven(\.lean|/.*\.lean))"
     ),
     "pilot": Check(r"proofs/verified-garbage/(lakefile\.toml|lake-manifest\.json)", ("ArmPilot.Axioms",)),
-    # Its quoted Rust comes from the dalek and subtle crates too.
-    "dalek": Check(
-        r"admin/(import-dalek|dalek-closure|check-quote\.sh)|proofs/(curve25519-dalek|elliptic-curve)/.*"
-        r"|proofs/Rind/Armv7/Curve25519/FunsExternal\.lean"
-    ),
     # The generated vectors import what the committed ones do.
     "vectors": Check(
         r"admin/(simd|avx512)-vectors\.rs|proofs/Rind/X86_64/Avx512Vectors\.lean",
@@ -316,7 +337,7 @@ CHECKS = {
         drivers=("admin/test-hol-axioms.lean", "admin/test-hol-axioms-aarch64.lean", "admin/test-hol-axioms-armv7.lean"),
     ),
     "fixtures": Check(
-        r"admin/(kernel-replay(\.lean|-cache\.py|-cache-test)|lean_\w+\.py|test-lean-(cache|dependencies)|lean-reviewed"
+        r"admin/(git_env\.py|kernel-replay(\.lean|-cache\.py|-cache-test)|lean_\w+\.py|test-lean-(cache|dependencies)|lean-reviewed"
         r"|olean-audit\.lean|olean-audit-fixtures/.*|check-bv-lrat(\.lean)?)|proofs/KernelReplayFixture\.lean"
     ),
     # What each pinned theorem rests on, which any affected module can change.
@@ -532,6 +553,37 @@ def statements_changed(paths, versions, pinned, importers, files):
     return False
 
 
+def copy_imports(source, copy, deps):
+    """What the copy of `source` that admin/prove generates imports, where
+    `source` imports `deps`: each module under its namespace is the copy's own."""
+    for pattern, (words, curve, bytes_, signature) in FIAT_COPIES:
+        if pattern.fullmatch(copy):
+            # X25519 takes both routines of the module over all the arithmetic.
+            hooks = curve if copy.endswith(".X25519") else f"{curve}.Hooks"
+            # The recoding is over the words' translation, the rest over both.
+            target = words if copy == f"{words}.Naf" else ".".join(copy.split(".")[:2])
+            where = {"words": words, "curve": curve, "hooks": hooks, "bytes": bytes_, "signature": signature, "target": target}
+            made = []
+            for dep in deps:
+                found = ((p.fullmatch(dep), to) for p, to in FIAT_IMPORTS)
+                made.append(next((m.expand(to.format(**where)) for m, to in found if m), dep))
+            # The files over the comparison's own copy, which it adds.
+            if copy == bytes_:
+                made.append(f"{words}.BignumEq")
+            elif copy == f"{words}.BignumEq":
+                made.append(f"{words}.Funs")
+            elif copy.startswith("Rind.Armv7.Ed25519") and bytes_ in made:
+                made.append("Rind.Armv7.CtEqual")
+            return made
+    source_parts, copy_parts = source.split("."), copy.split(".")
+    suffix = 0
+    while suffix < min(len(source_parts), len(copy_parts)) and source_parts[-suffix - 1] == copy_parts[-suffix - 1]:
+        suffix += 1
+    source_prefix = ".".join(source_parts[:-(suffix or 1)])
+    copy_prefix = ".".join(copy_parts[:-(suffix or 1)])
+    return [copy_prefix + dep[len(source_prefix):] if dep.startswith(source_prefix + ".") else dep for dep in deps]
+
+
 def affected(base, families):
     # Include both ends of renames so a dangling import of the old name fails.
     diff = ("diff", "--name-only", "--no-renames", "-z")
@@ -648,7 +700,6 @@ def affected(base, families):
             old = None
         if old != cargo_versions(1):
             selected.update(families)
-            checks.add("dalek")
     for path in changes:
         if path in {"admin/prove", "admin/translation-cache.sh", "admin/lean-copies", "admin/kernel-replay-cache.py", "admin/lean-translations", "proofs/lakefile.toml", "rind/build.rs"}:
             selected.update(families)
@@ -760,6 +811,9 @@ def affected(base, families):
         else:
             path = f"proofs/{pattern.replace('.', '/')}.lean"
             if pattern not in sources:
+                # Without its text, a copy of a copy at least follows it.
+                generated.add(target)
+                reverse[pattern].add(target)
                 continue
             copy = target
             copy_path = f"proofs/{copy.replace('.', '/')}.lean"
@@ -778,33 +832,24 @@ def affected(base, families):
         generated.add(copy)
         if source in seeds:
             seeds.add(copy)
-        pattern, target = next((pattern, target) for pattern, target in mappings
-                               if (pattern.endswith(".*") and source.startswith(pattern[:-2] + ".") and
-                                   copy.startswith(target + ".")) or
-                               (pattern == source and target == copy))
-        source_parts = source.split(".")
-        copy_parts = copy.split(".")
-        suffix = 0
-        while suffix < min(len(source_parts), len(copy_parts)) and source_parts[-suffix - 1] == copy_parts[-suffix - 1]:
-            suffix += 1
-        if suffix:
-            source_prefix = ".".join(source_parts[:-suffix])
-            copy_prefix = ".".join(copy_parts[:-suffix])
-        else:
-            source_prefix = source.rsplit(".", 1)[0]
-            copy_prefix = copy.rsplit(".", 1)[0]
         copy_path = ROOT / path
-        copy_imports = list(imports(copy_path.read_text(encoding="utf-8"))) if copy_path.is_file() else None
-        if copy_imports is not None:
-            for dep in copy_imports:
-                reverse[dep].add(copy)
-            continue
-        for dep in sources[source]:
-            if dep.startswith(source_prefix + "."):
-                renamed = copy_prefix + dep[len(source_prefix):]
-            else:
-                renamed = dep
-            reverse[renamed].add(copy)
+        # A cold checkout has no copy to read. `admin/prove` uncomments the
+        # target's marked imports before generating a copy, so follow those
+        # imports here as well.
+        if copy_path.is_file():
+            deps = imports(copy_path.read_text(encoding="utf-8"))
+        else:
+            marked = MARKERS.get(copy.split(".")[1], "(?!)")
+            deps = copy_imports(source, copy, imports(re.sub(rf"^-- (?:{marked}): (?=.*\bimport )", "", texts(source), flags=re.M)))
+        for dep in deps:
+            reverse[dep].add(copy)
+
+    # The one module `curve25519_fiat` writes from no template, which only
+    # imports the byte conversions that the portable X25519 has too.
+    if "Rind.X86_64.X25519Bytes" in sources:
+        generated.add("Rind.Portable.Edwards.Bytes")
+        for dep in ("X25519Bytes", "BignumEq"):
+            reverse[f"Rind.Portable.{dep}"].add("Rind.Portable.Edwards.Bytes")
 
     def expand(excluded):
         pending = list(seeds)

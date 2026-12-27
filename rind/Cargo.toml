@@ -43,14 +43,10 @@ crabgrind = { version = "0.4", optional = true }
 zeroize = { version = "1.9", default-features = false, optional = true }
 
 # The portable backend, which armv7 builds on: libcrux's portable Rust, with
-# no C or intrinsics features enabled, and curve25519-dalek's for X25519 and
-# Ed25519. The cfg is build.rs's choice of
+# no C or intrinsics features enabled. The cfg is build.rs's choice of
 # the arm or portable backend (or portable for aarch64 without NEON), which a
-# manifest cannot read. dalek's features are the ones Beneficial AI
-# Foundation's proofs of it build it with, which `admin/prove dalek` checks:
-# `zeroize` adds a wipe of the ladder's last bit, which those proofs cover.
+# manifest cannot read.
 [target.'cfg(any(rind_portable, target_endian = "big", all(target_arch = "aarch64", not(target_feature = "neon")), all(target_arch = "x86_64", not(target_feature = "sse2")), not(any(target_arch = "x86_64", target_arch = "aarch64"))))'.dependencies]
-curve25519-dalek = { version = "5.1", default-features = false, features = ["alloc", "precomputed-tables", "zeroize"] }
 libcrux-hacl-rs = { version = "0.0.7", features = ["alloc"] }
 libcrux-macros = "0.0.4"
 
@@ -63,8 +59,6 @@ libc = { version = "0.2", default-features = false }
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 # BLAKE2b's differential reference, since aws-lc-rs has no BLAKE2b.
 blake2 = { version = "0.11", default-features = false }
-# The group arithmetic of Ed25519's reference verification, with torsion.
-curve25519-dalek = { version = "5.1", default-features = false, features = ["precomputed-tables"] }
 hex = { version = "0.4", features = ["serde"] }
 num-bigint = "0.5"
 # Without `fork` and `timeout`, which spawn processes wasm cannot.
@@ -104,7 +98,4 @@ unexpected_cfgs = { level = "warn", check-cfg = [
   "cfg(rind_portable)",
   # Builds `low::ReuseCache` over loom's atomics in admin/loom.
   "cfg(rind_loom)",
-  # curve25519-dalek's backend overrides, which armv7 refuses.
-  'cfg(curve25519_dalek_bits, values("32", "64"))',
-  'cfg(curve25519_dalek_backend, values("fiat", "serial", "simd", "avx512"))',
 ] }

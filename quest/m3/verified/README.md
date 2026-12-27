@@ -10,4 +10,4 @@ Moved from [the verified epic](/quest/m2/verified/README.md) with the maintainer
 
 Follow the source-selection, TCB-minimization, and proof-preservation rules in [AGENTS.md](/AGENTS.md#required). Where these tiers still run unproven code, prove it here.
 
-Decided 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ unlink `m3/verified/` from requiring armv7 coverage so non-armv7 cold-tier proofs and x86_64/aarch64 HOL Light porting are not blocked behind armv7 work (rejected: keep `m3/verified/` blocked behind armv7). BAIF's vendored `curve25519-dalek` proofs stay `?` (unaudited external project).
+Decided 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ unlink `m3/verified/` from requiring armv7 coverage so non-armv7 cold-tier proofs and x86_64/aarch64 HOL Light porting are not blocked behind armv7 work (rejected: keep `m3/verified/` blocked behind armv7). BAIF's vendored `curve25519-dalek` proofs are gone: rind proves armv7's and the portable backend's X25519 and Ed25519 itself, over fiat-crypto, at `?` until the maintainer signs what those proofs trust.

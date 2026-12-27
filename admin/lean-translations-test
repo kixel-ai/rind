@@ -9,6 +9,9 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import git_env
+
+git_env.clear()
 ROOT = Path(__file__).resolve().parents[1]
 # Through bash from PATH, since Windows runs no shebang and looks in System32,
 # which may hold WSL's bash, first.
@@ -173,6 +176,13 @@ public import Rind.X86_64.RsaSign
     assert select("Rind.Armv7.RsaApi") == ["Armv7", "Armv7.Rsa", "Der"]
     assert select("Rind.Armv7.Rsa.Funs") == ["Armv7", "Armv7.Rsa", "Der"]
     assert select("Rind.Armv7.RsaMont") == ["Armv7", "Armv7.Rsa", "Der"]
+    # armv7's exponentiation is aarch64's without the lines marked its own, and
+    # its loader imports what the armv7 markers name.
+    write(rind / "Aarch64/RsaExp.lean", "module\n-- BEGIN aarch64\npublic import Rind.Aarch64.Nist.Funs\n-- END aarch64\n-- armv7: public import Rind.Armv7.LimbMont\n")
+    assert select("Rind.Armv7.RsaExp") == ["Armv7", "Armv7.Rsa", "Der"]
+    write(rind / "X86_64/RsaPrivKey.lean", "module\n-- armv7: public import Rind.Armv7.WordRecip\n")
+    assert select("Rind.Armv7.RsaPrivKey") == ["Armv7", "Armv7.Rsa", "Der"]
+    assert select("Rind.Armv7.RsaSignatureBuffer") == ["Armv7", "Armv7.Rsa", "Der"]
     write(rind / "X86_64/RsaWitnesses.lean", "module\npublic import Rind.X86_64.PanicFree\n")
     write(rind / "Armv7/PanicFree.lean", "module\npublic import Rind.Armv7.P384\n")
     write(rind / "Armv7/Rsa.lean", "module\npublic import Rind.Armv7.RsaApi\n")
@@ -263,6 +273,7 @@ public import Rind.X86_64.RsaSign
     write(rind / "Aarch64/Pbkdf2Vg.lean", "module\npublic import Rind.Aarch64.Kdf.Funs\n")
     assert select("Rind.Aarch64.CtrBlocks") == ["Aarch64", "Aarch64.Aes", "Der"]
     assert select("Rind.Aarch64.AesKey") == ["Aarch64", "Aarch64.Aes", "Der"]
+    assert select("Rind.Armv7.Hkdf") == ["Armv7", "Armv7.Aes", "Armv7.ChaCha20", "Armv7.Symmetric", "Der"]
     assert select("Rind.X86_64.Hkdf") == ["Der", "X86_64", "X86_64.Aes", "X86_64.AesOps", "X86_64.ChaCha20", "X86_64.Symmetric"]
     assert select("Rind.Aarch64.Pbkdf2Vg") == ["Aarch64", "Aarch64.Aes", "Aarch64.ChaCha20", "Aarch64.Symmetric", "Der"]
 

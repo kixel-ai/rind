@@ -139,10 +139,6 @@ def source_file(module):
         "VerifiedGarbage": "verified-garbage/",
         "VgOwned": "verified-garbage/",
         "RindIsa": "verified-garbage/",
-        "Curve25519Dalek": "curve25519-dalek/",
-        "EllipticCurve": "elliptic-curve/",
-        "ForHumans": "curve25519-dalek/",
-        "Proofs": "curve25519-dalek/",
     }.get(module[0], "")
     return f"{root}{'/'.join(map(str, module))}.lean"
 
@@ -1192,8 +1188,7 @@ def cargo_inputs(manifest=None, lock=None):
     """Pin the library's manifest and the locked crates its translations read.
 
     These are rind's direct dependencies, whose items it names, and the
-    dependencies of theirs whose items admin/prove translates, such as subtle's
-    behind curve25519-dalek. The rest of the closure holds crates no translated
+    dependencies of theirs whose items admin/prove translates. The rest of the closure holds crates no translated
     target builds, such as wasm-bindgen behind getrandom; the kernel replay
     key, over the generated translations, covers whatever of it reaches them.
     Release versions and dev-only crates stay out. The texts default to this
@@ -1233,7 +1228,7 @@ def checksum(data):
 # Prose that nothing the Lean job runs reads. `lean_proof_files` in admin/prove
 # and prove.yml's push paths leave out the same files, which
 # admin/proof-docs-test checks. Name each path: admin/prove reads other Markdown,
-# such as proofs/elliptic-curve/RIND.md.
+# such as thirdparty/s2n-bignum/RIND.md.
 PROOF_DOCS = ("proofs/README.md", "proofs/docs/*.md", "proofs/ledger/*.md")
 
 
@@ -1244,7 +1239,7 @@ INPUT_PATHSPECS = (
     "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
     "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/s2n_fork.py", "admin/proof-quotes",
     "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/assembly-wrapper-bindings",
-    "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/aarch64-words", "admin/dalek-closure", "admin/vg-*",
+    "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/aarch64-words", "admin/vg-*",
     "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
     *(f":(exclude){doc}" for doc in PROOF_DOCS),
 )

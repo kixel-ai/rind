@@ -1852,6 +1852,14 @@ def verified_rows():
         for size in ["32B", "1200B", "1350B", "16KB"]
     )
     rows.extend(f"aes{bits}-cbc-key/decrypt" for bits in [128, 192, 256])
+    # The weekly-only key wrap rows use KEYS in rind-bench/benches/key_wrap.rs.
+    rows.extend(
+        f"aes{bits}-{mode}-{step}/{size}"
+        for bits in [128, 256]
+        for mode in ["kw", "kwp"]
+        for step in ["wrap", "unwrap"]
+        for size in ["16B", "32B"]
+    )
     # The unranked sealers take PIECES in rind-bench/benches/aead_sealer.rs.
     rows.extend(
         f"{aead}-sealer/{size}"
@@ -2001,20 +2009,21 @@ def check_link(e, entries, index, tracked, where):
         roots = e.get("theorems", [])
         # A shared entry like MD5 names the targets in its theorem roots.
         arches = {e["arch"]} if "arch" in e else {root.split(".")[1] for root in roots if root.startswith("rind.")}
+        families = {"chachaapi": ".ChaChaApi", "edwards": ".Edwards", "edwards32": ".Edwards32"}
         for arch in sorted(arches & PROOF_DIRS.keys()):
-            namespace = PROOF_DIRS[arch]
-            if namespace == proof[1]:
+            if PROOF_DIRS[arch] == proof[1]:
                 continue
-            if any(root.startswith(f"rind.{arch}.chachaapi.") for root in roots):
-                namespace += ".ChaChaApi"
-            target = f"Rind.{namespace}.{proof[2].replace('/', '.')}"
-            # A historical copy may have since acquired its own source.
-            if not pin:
-                if lean_path(target) in tracked:
-                    fail(f"{where}: links {source}, not {lean_path(target)}, which this checkout has")
-                if not any(chain[0] == source and all(map(generated, chain[1:])) for chain in lineages(target, tracked)):
-                    fail(f"{where}: admin/lean-copies does not generate {target} from {source}")
-            targets.append(target)
+            # Some of a target's theorems are over translations of their own.
+            own = {f for name, f in families.items() if any(root.startswith(f"rind.{arch}.{name}.") for root in roots)}
+            for family in sorted(own) or [""]:
+                target = f"Rind.{PROOF_DIRS[arch]}{family}.{proof[2].replace('/', '.')}"
+                # A historical copy may have since acquired its own source.
+                if not pin:
+                    if lean_path(target) in tracked:
+                        fail(f"{where}: links {source}, not {lean_path(target)}, which this checkout has")
+                    if not any(chain[0] == source and all(map(generated, chain[1:])) for chain in lineages(target, tracked)):
+                        fail(f"{where}: admin/lean-copies does not generate {target} from {source}")
+                targets.append(target)
     if targets:
         expected = targets[0] if len(targets) == 1 else targets
         if e.get("copy") != expected:

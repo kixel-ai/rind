@@ -14,6 +14,7 @@ import sys
 import tempfile
 from unittest.mock import patch
 
+import git_env
 import lean_dependencies
 import lean_foundations
 from lean_dependencies import (
@@ -53,6 +54,8 @@ from lean_foundations import (
     unaudited_reason,
     unsigned,
 )
+
+git_env.clear()
 
 
 # Keep this check before the replay fixtures and before admin/prove starts the
@@ -104,8 +107,6 @@ def Aeneas.Std.bind {α β : Type} (x : Result α) (f : α → Result β) : Resu
     "VgOwned.Artifacts.Rsa.AArch64": "def registration : Nat := 0",
     "Rind.X86_64.Simd": "def simd : Nat := 1",
     "Rind.Armv7.Generated.HolLight": "axiom hol : True\naxiom opaqueRoutine : Nat → Nat",
-    "ForHumans.Curve": "theorem baif : True := trivial\ndef baifPoint : Nat := 0",
-    "EllipticCurve.Point": "def curvePoint : Nat := 0",
     "Foundations.Isa.Observer": "def observer : Nat := 3",
     "Unknown": """
 import Std.Tactic.BVDecide
@@ -143,8 +144,6 @@ private def wrapper := spec
 theorem vg : wrapper = wrapper := rfl
 theorem owned : registration = registration := rfl
 theorem model : simd = simd := rfl
-theorem dalek : baifPoint = baifPoint := rfl
-theorem curve : curvePoint = curvePoint := rfl
 theorem unknown : mystery = mystery := rfl
 theorem leakage : observer = observer := rfl
 theorem ungrounded : rind.spec.rsa.emsaPkcs1v15Encode = 5 := rfl
@@ -157,7 +156,6 @@ theorem several : spec = spec ∧ mystery = mystery ∧ (True → simd = simd) :
 -- What only a checked proof uses need not be.
 theorem clean : True := trivial
 theorem unknownLemma : True := deep
-theorem baifLemma : True := baif
 theorem vgHelpers : (0 : Nat) = 0 := lemma.symm.trans lemma
 theorem ungroundedLemma : True := (fun _ : rind.spec.rsa.emsaPkcs1v15Encode = 5 => trivial) rfl
 theorem unlisted : rind.spec.rsa.other = 5 := rfl
@@ -317,8 +315,6 @@ expected = {
     "vg": ["VerifiedGarbage.Spec"],
     "owned": ["VgOwned.Artifacts.Rsa.AArch64"],
     "model": ["Rind.X86_64.Simd"],
-    "dalek": ["ForHumans.Curve"],
-    "curve": ["EllipticCurve.Point"],
     "unknown": ["Unknown"],
     "leakage": ["Foundations.Isa.Observer"],
     "ungrounded": ["Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode"],
@@ -328,7 +324,6 @@ expected = {
     "several": ["Rind.X86_64.Simd", "Unknown", "VerifiedGarbage.Spec"],
     "clean": [],
     "unknownLemma": [],
-    "baifLemma": [],
     "vgHelpers": [],
     "ungroundedLemma": [],
     "unlisted": [],

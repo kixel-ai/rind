@@ -32,9 +32,8 @@
 # are refined against an audited ISA and its specs are proven equivalent to
 # Rind/audited specs. Unaudited foundations—ungrounded VG or RindIsa models and
 # specs, Rind-authored HOL Light ISA extensions (such as AArch32) or specs,
-# non-trivial LLM-written Rust hand-models (NON_TRIVIAL_HAND_MODELS there),
-# and externally unaudited projects such as BAIF's curve25519-dalek proofs—make
-# an entry assumed (?) at best, with a note saying so. So does a Rind-authored
+# and non-trivial LLM-written Rust hand-models (NON_TRIVIAL_HAND_MODELS
+# there)—make an entry assumed (?) at best, with a note saying so. So does a Rind-authored
 # spec that is neither audited upstream nor proven equal to an audited spec,
 # however many vectors it passes (maintainer, 2026-12-20,
 # https://github.com/kixel-ai/rind/pull/2375#issuecomment-7898367314):
@@ -120,8 +119,8 @@
 # ring, RustCrypto + dalek, and OpenSSL have none: for ring and OpenSSL at most
 # their field arithmetic is verified, under unverified point formulas or
 # ladders; Beneficial AI Foundation proves curve25519-dalek's serial 32-bit and
-# 64-bit point formulas and ladders (used on armv7 and portable), but the separately
-# benchmarked RustCrypto + dalek rows are not proven end to end on the builds and backends they run.
+# 64-bit point formulas and ladders, but the benchmarked RustCrypto + dalek rows
+# are not proven end to end on the builds and backends they run.
 #
 # graviola has no ✓. Its X25519 and Ed25519 run only s2n-bignum's verified
 # routines, but convert between bytes and limbs in unverified Rust, a ◐.
@@ -137,9 +136,11 @@
 # mark.
 #
 # rind: X25519, P-256, P-384 and P-521 ECDH and ECDSA,
-# SHA-1, SHA-256, HMAC over them, Ed25519, RSA verification and RSA public key
-# loading on armv7, SHA-1 and HMAC-SHA1 on aarch64 Linux, SHA-256, HMAC-SHA256,
-# and HKDF-SHA256 on aarch64 and on every x86_64 tier, SHA3-256
+# SHA-1, SHA-256, SHA-512, HMAC over them and SHA-384, HKDF over the SHA-2
+# hashes, Ed25519, RSA verification, signing and key loading on armv7, SHA-1
+# and HMAC-SHA1 on aarch64 Linux, SHA-256, HMAC-SHA256, and HKDF-SHA256 on
+# aarch64 and on every x86_64 tier, SHA3-256
+
 # and SHA3-512, whose Rust sponge `proofs/` proves against SymCrypt's Lean
 # FIPS 202 spec and s2n-bignum's Keccak-f theorems, SHA-512 and Ed25519 on
 # aarch64, SHA-512 on all x86_64 CPUs and Ed25519 on the paths below, and HMAC and
@@ -171,8 +172,10 @@
 # the portable arithmetic, below. On the portable backend, ML-DSA over that
 # arithmetic, SHA-256 and the SHA-512 family, with HMAC and HKDF over them,
 # whose Rust `proofs/` proves against FIPS 180-4, block functions included,
-# SHA-3, Ed25519 over both dalek limb widths, ChaCha20 header protection, and
-# ML-KEM key generation, encapsulation and
+# SHA-3, Ed25519 over both of fiat-crypto's limb widths, ChaCha20 header protection,
+# AES-GCM, AES-CTR, AES-CBC, AES header protection and AES key wrap over the
+# bitsliced AES and integer GHASH, on 64-bit and 32-bit targets, with no
+# constant-time proof of either, and ML-KEM key generation, encapsulation and
 # decapsulation over the portable polynomial routines and sponge. CPUs with the
 # SHA512 instructions run the proven AVX2 routine when they have its whole
 # feature set, below. Ed25519 verification on x86_64 CPUs with AVX2 and
@@ -219,7 +222,8 @@
 # or with z out of range, and otherwise runs forever.
 #
 # ARMv7 RSA verification and SPKI loading start at the 32-bit bignum
-# implementation the proofs cover. RSA-2048 has no partial top limb.
+# implementation the proofs cover. RSA-2048 has no partial top limb. ARMv7 RSA
+# signing and private key loading start at the index loops their proofs cover.
 # RSA-2048 verification on x86_64 includes loading the PKCS#1 key and is
 # proven on every x86_64 CPU (using s2n-bignum's Karatsuba products and VG's
 # precompute with BMI2 and ADX, and rind's proven Montgomery routines and Rust
@@ -312,6 +316,58 @@ status = "assumed"
 proof = "rind's Lean proof through Aeneas of SubjectPublicKeyInfo DER decoding, modulus and exponent checks and the loaded public key, including R^2 mod n and -n^-1 mod 2^64"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaApi.lean"
 copy = "Rind.Armv7.RsaApi"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.rsa_key_pair_from_pkcs1_spec",
+    "rind.armv7.rsa2048_pkcs1_sha256_sign_spec",
+]
+operations = ["rsa2048-pkcs1-sha256-sign"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/RsaSignWitnesses.lean" }
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas, of its signature API's RSASSA-PKCS1-v1_5 SHA-256 signing against RFC 8017, for messages under 2^32 bytes and keys whose factors are 1024-bit primes, as loading does not check that they are prime, and separately of the benchmark's PKCS#1 key loading, DER decoding, numerical key checks and Montgomery constants included. Signing includes RSASP1 by the CRT, proven equal to m^d mod n, its fixed-window exponentiation and table gather, and the fault check. Both are composed with rind's HOL Light proofs of aws-lc's bn_mul_mont_nohw and bn_mul8x_mont_neon in the object code rind's build emits, on rind's unaudited AArch32 model, and signing with its HOL Light proofs of aws-lc's integer, NEON and crypto-extension SHA-256 routines on that model. HOL Light proves the two Montgomery routines' and the SHA-256 routines' traces independent of their data, but nothing proves the Rust around them constant-time: the window's table gather, the CRT, the 32-bit limb arithmetic and the key loader have functional proofs only. The theorems assume rind's entry guard and CPU feature checks return"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.rsa_key_pair_from_pkcs1_spec",
+    "rind.armv7.rsa2048_pss_sha256_sign_spec",
+]
+operations = ["rsa2048-pss-sha256-sign"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/RsaSignWitnesses.lean" }
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas, of its signature API's RSASSA-PSS SHA-256 signing against HACL*'s Spec.RSAPSS, for messages under 2^32 bytes and keys whose factors are 1024-bit primes, as loading does not check that they are prime, and separately of the benchmark's PKCS#1 key loading, DER decoding, numerical key checks and Montgomery constants included. Signing includes RSASP1 by the CRT, proven equal to m^d mod n, its fixed-window exponentiation and table gather, and the fault check, with a 32-byte salt whose random draw is assumed to return and is otherwise left out. Both are composed with rind's HOL Light proofs of aws-lc's bn_mul_mont_nohw and bn_mul8x_mont_neon in the object code rind's build emits, on rind's unaudited AArch32 model, and signing with its HOL Light proofs of aws-lc's integer, NEON and crypto-extension SHA-256 routines on that model. HOL Light proves the two Montgomery routines' and the SHA-256 routines' traces independent of their data, but nothing proves the Rust around them constant-time: the window's table gather, the CRT, the 32-bit limb arithmetic and the key loader have functional proofs only. The theorems assume rind's entry guard and CPU feature checks return"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.rsa_key_pair_from_pkcs8_spec",
+    "rind.armv7.rsa4096_pkcs1_sha256_sign_spec",
+]
+operations = ["rsa4096-pkcs1-sha256-sign"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/RsaSignWitnesses.lean" }
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas, of its signature API's RSASSA-PKCS1-v1_5 SHA-256 signing against RFC 8017, for messages under 2^32 bytes and keys whose factors are 2048-bit primes, as loading does not check that they are prime, and separately of the benchmark's PKCS#8 key loading, DER decoding, numerical key checks and Montgomery constants included. Signing includes RSASP1 by the CRT, proven equal to m^d mod n, its fixed-window exponentiation and table gather, and the fault check. Both are composed with rind's HOL Light proofs of aws-lc's bn_mul_mont_nohw and bn_mul8x_mont_neon in the object code rind's build emits, on rind's unaudited AArch32 model, and signing with its HOL Light proofs of aws-lc's integer, NEON and crypto-extension SHA-256 routines on that model. HOL Light proves the two Montgomery routines' and the SHA-256 routines' traces independent of their data, but nothing proves the Rust around them constant-time: the window's table gather, the CRT, the 32-bit limb arithmetic and the key loader have functional proofs only. The theorems assume rind's entry guard and CPU feature checks return"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.rsa_key_pair_from_pkcs8_spec",
+]
+operations = ["rsa2048-load-pkcs8"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/RsaSignWitnesses.lean" }
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas, of its RSA private key loading from PKCS#8 DER, accepting a key exactly when its DER decodes and its integers meet the width and RFC 8017 consistency checks, which do not include that the factors are prime, and returning those integers with their Montgomery constants, over Lean proofs of its Rust 32-bit limb arithmetic, composed with rind's HOL Light proofs of aws-lc's bn_mul_mont_nohw and bn_mul8x_mont_neon in the object code rind's build emits, on rind's unaudited AArch32 model. No proof covers the Rust loader's constant-time behaviour. The theorems assume rind's entry guard and CPU feature checks return"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaLoad.lean"
+copy = "Rind.Armv7.RsaLoad"
 
 [[verified]]
 library = "rind"
@@ -469,7 +525,7 @@ theorems = [
 operations = ["x25519-ecdh"]
 arch = "armv7"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's dispatch table holds its own curve's functions, the only table rind builds, of its agreement API's X25519 down to curve25519-dalek's serial 32-bit backend, which rind runs for the public key and, on CPUs without NEON, the shared secret, and BoringSSL's NEON ladder, which it runs for the shared secret on CPUs with NEON, composed with vendored Lean proofs of dalek's mul_base_clamped and mul_clamped, which rind vendors and kernel-checks against the definitions admin/prove dalek compares with the crates.io release, and rind's HOL Light proof of x25519_NEON, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm, against HOL Light's RFC 7748 spec rather than BAIF's"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's dispatch table holds its own curve's functions, the only table rind builds, of its agreement API's X25519 down to rind's Edwards comb, which it runs for the public key, its Montgomery ladder, which it runs for the shared secret on CPUs without NEON, both on ten 32-bit limbs, and BoringSSL's NEON ladder, which it runs for the shared secret on CPUs with NEON, composed with fiat-crypto's Coq synthesis lemmas for the 32-bit-limb field and scalar arithmetic rind imports, trusting fiat-crypto's Rust printer and rind's importer edits, and with rind's HOL Light proof of x25519_NEON, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm, against HOL Light's RFC 7748 spec"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Curve25519.lean"
 
 [[verified]]
@@ -742,8 +798,9 @@ theorems = [
 operations = ["ed25519-sign", "ed25519-verify"]
 arch = "armv7"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal and the canonical y check included, down to curve25519-dalek's serial 32-bit backend and its SHA-512 down to aws-lc's sha512_block_data_order_neon, which rind runs on CPUs with NEON, and sha512_block_data_order_nohw, which it runs without, composed with vendored Lean proofs of dalek's CompressedEdwardsY::decompress, EdwardsPoint::compress, its negation, mul_base, and vartime_double_scalar_mul_basepoint, and Scalar's from_bytes_mod_order, from_bytes_mod_order_wide, from_canonical_bytes, multiplication, and addition, which rind vendors and kernel-checks against the definitions admin/prove dalek compares with the crates.io release, and rind's HOL Light proofs of those SHA-512 routines, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Ed25519.lean"
+proof = "rind's Lean proof, through Aeneas, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal and the canonical y check included, down to rind's Edwards comb, half-size double-scalar multiplication, decompression and scalar arithmetic on 32-bit limbs and its SHA-512 down to aws-lc's sha512_block_data_order_neon, which rind runs on CPUs with NEON, and sha512_block_data_order_nohw, which it runs without, composed with fiat-crypto's Coq synthesis lemmas for the 32-bit-limb field and scalar arithmetic rind imports, trusting fiat-crypto's Rust printer and rind's importer edits, and with rind's HOL Light proofs of those SHA-512 routines, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean"
+copy = "Rind.Armv7.Ed25519Verify"
 
 [[verified]]
 library = "rind"
@@ -770,8 +827,10 @@ theorems = [
 operations = ["ed25519-sign", "ed25519-verify"]
 arch = "portable"
 status = "assumed"
-proof = "rind's Lean proof through Aeneas of Ed25519 key generation, loading, signing and verification from the signature API, including small-order and canonical encoding checks, over vendored Lean proofs of curve25519-dalek's serial 32-bit and 64-bit arithmetic with precomputed tables and rind's Lean proofs of both ordinary and rolled SHA-512 compression. This covers the serial backend with the target's default limb width. The dalek proofs use BAIF's subtle contract. admin/prove dalek checks the definitions against the crates.io release"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/docs/curve25519-dalek.md#curve25519-daleks-proofs"
+note = "nothing unaudited is left under its theorems, but the maintainer has not signed the fiat-crypto axioms and definitions of rind's own that they rest on"
+proof = "rind's Lean proof through Aeneas of Ed25519 key generation, loading, signing and verification from the signature API, including small-order and canonical encoding checks, on 64-bit and 32-bit limbs, down to rind's Edwards comb, half-size double-scalar multiplication, decompression and scalar arithmetic and to ordinary SHA-512 compression, and on 32-bit limbs also to the rolled one the MCUs run, composed with fiat-crypto's Coq synthesis lemmas for the 64-bit and 32-bit-limb field and scalar arithmetic rind imports, trusting fiat-crypto's Rust printer and rind's importer edits"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean"
+copy = ["Rind.Portable.Edwards.Ed25519Verify", "Rind.Portable.Edwards32.Ed25519Verify"]
 
 [[verified]]
 library = "rind"
@@ -1413,12 +1472,43 @@ theorems = [
     "rind.armv7.context_update_spec'",
     "rind.armv7.context_sign_spec",
 ]
-operations = ["hmac-sha1/*", "hmac-sha256/*"]
+operations = ["hmac-sha1/*", "hmac-sha256/*", "hmac-sha384/*", "hmac-sha512/*"]
 arch = "armv7"
 status = "assumed"
-proof = "rind's Lean proof of the public HMAC API's SHA-1 and SHA-256 against RFC 2104, as HACL*'s Spec.Agile.HMAC states it, through Aeneas and a hand model of function-pointer dispatch checked against the Rust source, for keys of any length, longer ones hashed, one-shot signing and verification, and streaming contexts with any partition into updates, cloning of their underlying streaming state, and both consuming signing and keyed restart, over its proofs of the SHA-1 and SHA-256 Hash impls against FIPS 180-4, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-1 and SHA-256 routines in the object code rind's build emits, SHA-1's against rind's FIPS 180-4 spec, which rind's Lean proof shows is its own, and, for verification, of its constant-time compares. Separate HOL Light proofs establish those routines' secret-independent traces"
+proof = "rind's Lean proof of the public HMAC API's SHA-1, SHA-256, SHA-384, and SHA-512 against RFC 2104, as HACL*'s Spec.Agile.HMAC states it, through Aeneas and a hand model of function-pointer dispatch checked against the Rust source, for keys and messages under 2^32 bytes, keys longer than a block hashed, one-shot signing and verification, and streaming contexts with any partition into updates under 2^32 bytes each, cloning of their underlying streaming state, and both consuming signing and keyed restart, over its proofs of the four Hash impls against FIPS 180-4, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-1 and SHA-256 routines and its integer and NEON SHA-512 routines in the object code rind's build emits, on rind's unaudited AArch32 model, SHA-1's against rind's FIPS 180-4 spec, which rind's Lean proof shows is its own, and, for verification, of its constant-time compares. Separate HOL Light proofs establish the SHA-1 and SHA-256 routines' and the integer SHA-512 routine's secret-independent traces, but none covers the NEON SHA-512 routine's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HmacApi.lean"
 copy = "Rind.Armv7.HmacApi"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.sha512_family_digest",
+    "rind.armv7.sha512_family_context",
+]
+operations = ["sha512/*"]
+arch = "armv7"
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of its digest API's SHA-384, SHA-512, and SHA-512/256 against FIPS 180-4, for one-shot inputs under 2^32 bytes and streams under 2^64 bytes with each update under 2^32 bytes, including the proof of padding, composed with rind's HOL Light functional proofs of aws-lc's integer and NEON SHA-512 routines in the object code rind's build emits, on rind's unaudited AArch32 model, which cover every armv7 CPU. A separate HOL Light proof establishes the integer routine's secret-independent trace, but none covers the NEON routine's"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean"
+copy = "Rind.Armv7.Sha512"
+
+# `hkdf-*/expand-aes-256-gcm-key` calls `Prk::expand` with an AEAD algorithm.
+# Its `KeyType::from_bytes` calls `aead::Key::new` outside the armv7 translation.
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.key_new_spec",
+    "rind.armv7.sign_spec",
+    "rind.armv7.kdf.salt_extract_spec",
+    "rind.armv7.kdf.prk_fill_spec",
+    "rind.armv7.kdf.hkdf_fill",
+]
+operations = ["hkdf-sha256/expand", "hkdf-sha256/extract-expand", "hkdf-sha384/expand", "hkdf-sha384/extract-expand", "hkdf-sha512/expand", "hkdf-sha512/extract-expand"]
+arch = "armv7"
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, which Aeneas cannot translate, of its HKDF API's extraction and expansion against RFC 5869, for salts, secrets, and info slices under 2^32 bytes each, over its proof of the HMAC API above, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-256 routines and its integer and NEON SHA-512 routines in the object code rind's build emits, on rind's unaudited AArch32 model. Separate HOL Light proofs establish the SHA-256 routines' and the integer SHA-512 routine's secret-independent traces, but none covers the NEON SHA-512 routine's"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hkdf.lean"
+copy = "Rind.Armv7.Hkdf"
 
 [[verified]]
 library = "rind"
@@ -2445,10 +2535,10 @@ theorems = [
     "rind.armv7.aes_gcm_open_separate_tag",
     "rind.armv7.aes_gcm_seal_append_tag",
 ]
-operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*"]
+operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes192-gcm/*", "aes192-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*"]
 arch = "armv7"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to aws-lc's aes_hw_set_encrypt_key, aes_hw_encrypt, aes_hw_ctr32_encrypt_blocks, gcm_init_v8, and gcm_ghash_v8, which rind runs on CPUs with the crypto extension, its vpaes_set_encrypt_key, vpaes_encrypt_key_to_bsaes, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, bsaes_ctr32_encrypt_blocks, gcm_init_neon, and gcm_ghash_neon, which it runs on CPUs with NEON but not the crypto extension, and rind's bitsliced AES and Rust port of aws-lc's integer GHASH, both in 32-bit words, which it runs on CPUs without NEON and whose Lean proof is over the Rust itself, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with rind's HOL Light proofs of those assembly routines and of its constant-time tag compare, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm. Separate HOL Light proofs establish the assembly routines' secret-independent traces; the Rust AES and GHASH that CPUs without NEON run have no constant-time proof, only dynamic checks: admin/ctgrind, and admin/ct-vartime's scan of the armv7 release build"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's AES-128, AES-192, and AES-256 GCM key setup, seal, and open, for every message length it takes and AAD under 2^32 bytes, down to aws-lc's aes_hw_set_encrypt_key, aes_hw_encrypt, aes_hw_ctr32_encrypt_blocks, gcm_init_v8, and gcm_ghash_v8, which rind runs on CPUs with the crypto extension, its vpaes_set_encrypt_key, vpaes_encrypt_key_to_bsaes, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, bsaes_ctr32_encrypt_blocks, gcm_init_neon, and gcm_ghash_neon, which it runs on CPUs with NEON but not the crypto extension, and rind's bitsliced AES and Rust port of aws-lc's integer GHASH, both in 32-bit words, which it runs on CPUs without NEON and whose Lean proof is over the Rust itself, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with rind's HOL Light proofs of those assembly routines and of its constant-time tag compare, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm. Separate HOL Light proofs establish the assembly routines' secret-independent traces; the Rust AES and GHASH that CPUs without NEON run have no constant-time proof, only dynamic checks: admin/ctgrind, and admin/ct-vartime's scan of the armv7 release build"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesGcm.lean"
 
 # The AES CPUs without NEON run, key setup included, last changed when armv7
@@ -2987,6 +3077,113 @@ copy = "Rind.Portable.ChaChaQuic"
 [[verified]]
 library = "rind"
 theorems = [
+    "rind.portable.aes_gcm_new",
+    "rind.portable.aes_gcm_seal",
+    "rind.portable.aes_gcm_open",
+    "rind.portable.aes_gcm_open_separate_tag",
+    "rind.portable.aes_gcm_seal_append_tag",
+    "rind.mcu.aes_gcm_new",
+    "rind.mcu.aes_gcm_seal",
+    "rind.mcu.aes_gcm_open",
+    "rind.mcu.aes_gcm_open_separate_tag",
+    "rind.mcu.aes_gcm_seal_append_tag",
+]
+operations = [
+    "aes128-gcm/*", "aes192-gcm/*", "aes256-gcm/*",
+    "aes128-gcm-open/*", "aes192-gcm-open/*", "aes256-gcm-open/*",
+]
+arch = "portable"
+status = "assumed"
+proof = "rind's Lean proof of AES-128, AES-192 and AES-256 GCM key setup, seal and open against Vale's AES-GCM specification for every accepted AAD and message length. It uses a hand model of AEAD dispatch and Aeneas's translations of bitsliced AES and integer GHASH on both portable widths. Neither has a constant-time proof"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean"
+copy = "Rind.Portable.AesGcmApi"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.portable.aes_header_new",
+    "rind.portable.aes_header_mask",
+    "rind.mcu.aes_header_new",
+    "rind.mcu.aes_header_mask",
+]
+operations = ["quic-header-protection/aes128", "quic-header-protection/aes256"]
+arch = "portable"
+status = "assumed"
+proof = "rind's Lean proof of AES-128 and AES-256 QUIC key setup and the five-byte header mask on both portable widths against Vale's AES specification and rind's transcription of RFC 9001. The dispatch model pairs each key with its own cipher's mask, as rind does. The bitsliced AES has no constant-time proof"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean"
+copy = "Rind.Portable.AesQuic"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.portable.aes.aes_new",
+    "rind.portable.aes.aes_encrypt_block",
+    "rind.portable.aes.aes_ctr_new_spec",
+    "rind.portable.aes.aes_ctr_apply_keystream_spec",
+    "rind.mcu.aes.aes_new",
+    "rind.mcu.aes.aes_encrypt_block",
+    "rind.mcu.aes.aes_ctr_new_spec",
+    "rind.mcu.aes.aes_ctr_apply_keystream_spec",
+]
+operations = ["aes128-ctr/*", "aes192-ctr/*", "aes256-ctr/*"]
+arch = "portable"
+status = "assumed"
+proof = "rind's Lean proof through Aeneas of AES-128, AES-192 and AES-256 key setup, block encryption and CTR at every supported counter width on both portable widths. It uses Vale's FIPS 197 specification and rind's transcription of SP 800-38A. Equivalence to HACL* covers 128-bit counters with AES-128 or AES-256 below 2^32 bytes. The bitsliced AES has no constant-time proof"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesModesApi.lean"
+copy = "Rind.Portable.AesModesApi"
+
+# The timed calls pad, so the padded theorems are listed with the whole-block ones.
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.portable.aes.aes_cbc_encrypting_key_new_spec",
+    "rind.portable.aes.aes_cbc_decrypting_key_new_spec",
+    "rind.portable.aes.aes_cbc_encrypt_blocks_spec",
+    "rind.portable.aes.aes_cbc_decrypt_blocks_spec",
+    "rind.portable.aes.aes_cbc_encrypt_vec_spec",
+    "rind.portable.aes.aes_cbc_decrypting_key_decrypt_spec",
+    "rind.mcu.aes.aes_cbc_encrypting_key_new_spec",
+    "rind.mcu.aes.aes_cbc_decrypting_key_new_spec",
+    "rind.mcu.aes.aes_cbc_encrypt_blocks_spec",
+    "rind.mcu.aes.aes_cbc_decrypt_blocks_spec",
+    "rind.mcu.aes.aes_cbc_encrypt_vec_spec",
+    "rind.mcu.aes.aes_cbc_decrypting_key_decrypt_spec",
+]
+operations = [
+    "aes128-cbc-key/*", "aes192-cbc-key/*", "aes256-cbc-key/*",
+    "aes128-cbc-encrypt/*", "aes192-cbc-encrypt/*", "aes256-cbc-encrypt/*",
+    "aes128-cbc-decrypt/*", "aes192-cbc-decrypt/*", "aes256-cbc-decrypt/*",
+]
+arch = "portable"
+status = "assumed"
+proof = "rind's Lean proof through Aeneas of AES-128, AES-192 and AES-256 CBC key setup, whole-block encryption and decryption, and PKCS#7 padding and unpadding. Padded encryption covers output up to half the address space on 64-bit targets and 2^30 bytes on 32-bit targets. It uses Vale's FIPS 197 specification and rind's transcriptions of SP 800-38A and RFC 5652. The bitsliced AES has no constant-time proof"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesModesApi.lean"
+copy = "Rind.Portable.AesModesApi"
+
+# Each timed call keys a KEK, then wraps or unwraps under one mode.
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.portable.aes.kek_new_spec",
+    "rind.portable.aes.kek_wrap_key_spec",
+    "rind.portable.aes.kek_unwrap_key_spec",
+    "rind.mcu.aes.kek_new_spec",
+    "rind.mcu.aes.kek_wrap_key_spec",
+    "rind.mcu.aes.kek_unwrap_key_spec",
+]
+operations = [
+    "aes128-kw-wrap/*", "aes128-kw-unwrap/*", "aes128-kwp-wrap/*", "aes128-kwp-unwrap/*",
+    "aes256-kw-wrap/*", "aes256-kw-unwrap/*", "aes256-kwp-wrap/*", "aes256-kwp-unwrap/*",
+]
+arch = "portable"
+status = "assumed"
+proof = "rind's Lean proof through Aeneas of key setup, wrap and unwrap in KW and KWP with AES-128, AES-192 and AES-256 on both portable widths. It uses Vale's FIPS 197 specification and rind's transcription of SP 800-38F. Equivalence to the Cryptol specification covers AES-256 only, with KWP ciphertexts below 2^32 bytes. The bitsliced AES has no constant-time proof"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesKw.lean"
+copy = "Rind.Portable.AesKw"
+
+[[verified]]
+library = "rind"
+theorems = [
     "rind.portable.x25519_generate",
     "rind.portable.x25519_from_scalar",
     "rind.portable.x25519_public_key",
@@ -2996,8 +3193,9 @@ theorems = [
 operations = ["x25519-ecdh"]
 arch = "portable"
 status = "assumed"
-proof = "rind's Lean proof of its agreement API's X25519 against RFC 7748, including all-zero rejection, through Aeneas and a hand model of the function pointers that dispatch each key to its own curve. It uses vendored, checked proofs of mul_base_clamped and mul_clamped on curve25519-dalek's serial 32-bit and 64-bit backends with precomputed tables."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Curve25519.lean"
+note = "nothing unaudited is left under its theorems, but the maintainer has not signed the fiat-crypto axioms and definitions of rind's own that they rest on"
+proof = "rind's Lean proof of its agreement API's X25519 against RFC 7748, including all-zero rejection, through Aeneas and a hand model of the function pointers that dispatch each key to its own curve, down to rind's Edwards comb and Montgomery ladder on 64-bit limbs, composed with fiat-crypto's Coq synthesis lemmas for the 64-bit-limb field and scalar arithmetic rind imports, trusting fiat-crypto's Rust printer and rind's importer edits. On 32-bit limbs, armv7's entry covers the same comb and ladder"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Curve25519/Ladder.lean"
 
 # graviola: a ◐ for X25519 and Ed25519, which run only s2n-bignum's verified
 # routines under unverified Rust.

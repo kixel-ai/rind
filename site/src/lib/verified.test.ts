@@ -28,8 +28,8 @@ test("a proof's cell shows its status's mark", () => {
 // A link into the repository shows its file, not the entry's own words, which
 // may name a project no page does.
 test("a proof linked in the repository is named by its file", () => {
-	const proof = proofs.find((p) => p.link.includes("/curve25519-dalek.md#"))!;
-	expect(proof.proof).toBe("curve25519-dalek.md");
+	const proof = proofs.find((p) => p.link.endsWith("/Portable/Curve25519/Ladder.lean"))!;
+	expect(proof.proof).toBe("Ladder.lean");
 	for (const p of proofs) expect(p.proof).not.toContain("#");
 });
 
@@ -102,7 +102,7 @@ test("the signed declaration is verbatim even with a Markdown fence in its comme
 
 test("finds an LLM-generated project's name", () => {
 	for (const name of ["verified-garbage", "Verified-Garbage", "BAIF", "Beneficial AI"]) expect(llmProject(`Proven by ${name}'s Lean.`)).toBe(name);
-	for (const text of ["curve25519-dalek.md", "s2n-bignum", "baifs"]) expect(llmProject(text)).toBeUndefined();
+	for (const text of ["curve25519-dalek", "s2n-bignum", "baifs"]) expect(llmProject(text)).toBeUndefined();
 });
 
 test("progress counts every timed primitive cell across benchmark hosts", () => {

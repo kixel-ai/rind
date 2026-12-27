@@ -30,7 +30,7 @@ fn needle(der: &[u8]) -> &[u8] {
 /// The check sees a secret left on the heap, so a clean result means something.
 #[test]
 fn detects_a_leak() {
-    let copy = vec![7u8; 64];
+    let copy = std::hint::black_box(vec![7u8; 64]);
     assert_eq!(freed::leaks(&[&[7; NEEDLE_LEN]], || drop(copy)), 1);
     assert!(holds_a_key(&[&[0; 64][..], &[7; 32]].concat()));
 }

@@ -41,6 +41,7 @@ def MontProducts (k : Nat) : Prop :=
   (∀ z x m : Slice U64, ∀ n0 : U64, m.length = k → z.length = k → MontArgs x.val x.val m.val n0 →
     low.generic.limb32.mont.mont_sqr z x m n0 ⦃ r => MontResult x.val x.val m.val r.val ⦄)
 
+-- BEGIN limbs
 /-! ## Words and limbs -/
 
 /-- A word is its low limb and its high limb. -/
@@ -206,6 +207,7 @@ theorem join_spec (x : Slice U32) (z : Slice U64) (h : 2 * z.length ≤ x.length
     simp only [Slice.length] at h ⊢; omega
   exact join_loop_spec x z _ z h (by simp [hn]) (by simp) rfl (by simp [wordsNat_nil, words32Nat_nil])
 
+-- END limbs
 /-! ## The products -/
 
 theorem separate_eq : low.generic.limb32.mont.SEPARATE = 16#usize := by
