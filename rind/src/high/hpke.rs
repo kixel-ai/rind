@@ -13,7 +13,7 @@ use super::agreement;
 use super::digest::Digest;
 use super::hkdf::{self, Prk};
 use super::hmac;
-use super::kem::{self, MlKem512, MlKem768, MlKem1024, XWing};
+use super::kem;
 use super::signature::Buffer;
 use crate::error::{Error, KeyFormatError};
 use crate::mid::sha3::Shake256Sponge;
@@ -319,10 +319,10 @@ pub struct PrivateKey {
 #[repr(u8)]
 enum Decap {
     Dh(agreement::PrivateKey, low::ZeroableRef<DhKem>),
-    MlKem512(low::ZeroableBox<kem::DecapsulationKey<MlKem512>>),
-    MlKem768(low::ZeroableBox<kem::DecapsulationKey<MlKem768>>),
-    MlKem1024(low::ZeroableBox<kem::DecapsulationKey<MlKem1024>>),
-    XWing(low::ZeroableBox<kem::DecapsulationKey<XWing>>),
+    MlKem512(low::ZeroableBox<kem::DecapsulationKey<kem::MlKem512>>),
+    MlKem768(low::ZeroableBox<kem::DecapsulationKey<kem::MlKem768>>),
+    MlKem1024(low::ZeroableBox<kem::DecapsulationKey<kem::MlKem1024>>),
+    XWing(low::ZeroableBox<kem::DecapsulationKey<kem::XWing>>),
 }
 
 // SAFETY: all-zero is the `Dh` variant, as `Decap` says.
@@ -401,20 +401,28 @@ fn derive_nist(
 }
 
 /// A post-quantum KEM's place in [`Decap`] and [`Encap`].
-trait PostQuantum: kem::Algorithm {
-    fn decap(key: low::ZeroableBox<kem::DecapsulationKey<Self>>) -> Decap;
+trait PostQuantum {
+    type Alg: kem::Algorithm;
 
-    fn encap(key: low::ZeroableBox<kem::EncapsulationKey<Self>>) -> Encap;
+    fn decap(key: low::ZeroableBox<kem::DecapsulationKey<Self::Alg>>) -> Decap;
+
+    fn encap(key: low::ZeroableBox<kem::EncapsulationKey<Self::Alg>>) -> Encap;
 }
 
 macro_rules! post_quantum {
     ($alg:ident) => {
+        // Keep the methods that construct HPKE variants in high. The ML-KEM
+        // algorithms themselves are defined in mid.
+        enum $alg {}
+
         impl PostQuantum for $alg {
-            fn decap(key: low::ZeroableBox<kem::DecapsulationKey<Self>>) -> Decap {
+            type Alg = kem::$alg;
+
+            fn decap(key: low::ZeroableBox<kem::DecapsulationKey<Self::Alg>>) -> Decap {
                 Decap::$alg(key)
             }
 
-            fn encap(key: low::ZeroableBox<kem::EncapsulationKey<Self>>) -> Encap {
+            fn encap(key: low::ZeroableBox<kem::EncapsulationKey<Self::Alg>>) -> Encap {
                 Encap::$alg(key)
             }
         }
@@ -426,7 +434,7 @@ post_quantum!(MlKem768);
 post_quantum!(MlKem1024);
 post_quantum!(XWing);
 
-fn pair<A: PostQuantum>(key: kem::DecapsulationKey<A>) -> (Decap, Encap) {
+fn pair<A: PostQuantum>(key: kem::DecapsulationKey<A::Alg>) -> (Decap, Encap) {
     let public = A::encap(low::ZeroableBox::new(key.public_key().clone()));
     (A::decap(low::ZeroableBox::new(key)), public)
 }
@@ -648,10 +656,10 @@ pub struct PublicKey {
 #[repr(u8)]
 enum Encap {
     Dh(agreement::PublicKey, low::ZeroableRef<DhKem>),
-    MlKem512(low::ZeroableBox<kem::EncapsulationKey<MlKem512>>),
-    MlKem768(low::ZeroableBox<kem::EncapsulationKey<MlKem768>>),
-    MlKem1024(low::ZeroableBox<kem::EncapsulationKey<MlKem1024>>),
-    XWing(low::ZeroableBox<kem::EncapsulationKey<XWing>>),
+    MlKem512(low::ZeroableBox<kem::EncapsulationKey<kem::MlKem512>>),
+    MlKem768(low::ZeroableBox<kem::EncapsulationKey<kem::MlKem768>>),
+    MlKem1024(low::ZeroableBox<kem::EncapsulationKey<kem::MlKem1024>>),
+    XWing(low::ZeroableBox<kem::EncapsulationKey<kem::XWing>>),
 }
 
 // SAFETY: all-zero is the `Dh` variant of an all-zero agreement key.
