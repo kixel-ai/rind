@@ -384,7 +384,21 @@ mod tests {
             .err(),
             Some(Error::RngFailed)
         );
-        // candidate rng, after the first prime
+        // MR base rng
+        assert_eq!(
+            generate_key(
+                RsaKeySize::Rsa2048,
+                &mut SystemRandom,
+                &mut SliceRandomSource(&[]),
+            )
+            .err(),
+            Some(Error::RngFailed)
+        );
+    }
+
+    #[test]
+    fn test_hosed_rng_after_first_prime() {
+        // Supply p, then fail when generate_key asks for q.
         let mut p = read_hex_from_file(include_str!(
             "../../testdata/rsa.phi-not-coprime-e.2048.txt"
         ));
@@ -394,16 +408,6 @@ mod tests {
                 RsaKeySize::Rsa2048,
                 &mut SliceRandomSource(&p),
                 &mut SystemRandom
-            )
-            .err(),
-            Some(Error::RngFailed)
-        );
-        // MR base rng
-        assert_eq!(
-            generate_key(
-                RsaKeySize::Rsa2048,
-                &mut SystemRandom,
-                &mut SliceRandomSource(&[]),
             )
             .err(),
             Some(Error::RngFailed)

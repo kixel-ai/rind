@@ -122,6 +122,8 @@ slow=(
     mid::p521::test::multiplications_match_double_and_add::
     mid::p521::test::twin_multiply_exceptional
     mid::rsa_priv::generate::tests::aws_lc_miller_rabin
+    # Five 1024-bit Miller-Rabin rounds exhaust i686 Miri's address space.
+    mid::rsa_priv::generate::tests::test_hosed_rng_after_first_prime
     mid::rsa_priv::generate::tests::test_invalid_primes
     mid::rsa_priv::generate::tests::test_phi_not_coprime_e
     mid::rsa_priv::generate::tests::test_p_q_close
