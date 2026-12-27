@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Exercise the real x86 import boundary and cold and warm family selection."""
 
+import re
+import runpy
 import shutil
+from unittest.mock import patch
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -140,9 +143,13 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "X86_64/SlhDsaAddress.lean", "module\npublic import Rind.X86_64.SlhDsa.Funs\n")
     write(rind / "X86_64/SlhDsaGlue.lean", "module\npublic import Rind.X86_64.SlhDsaAddress\n")
     write(rind / "Aarch64/SlhDsaGlue.lean", "module\npublic import Rind.Aarch64.SlhDsa.Funs\n")
+    # A cold checkout has neither generated file. The glue spec must still
+    # walk the tracked FunsExternal and TypesExternal beside that family.
+    write(rind / "Aarch64/SlhDsaGlueSpec.lean", "module\npublic import Rind.Aarch64.SlhDsaGlue\n")
     assert select("Rind.X86_64.SlhDsaAddress") == ["Der", "X86_64", "X86_64.SlhDsa"]
     assert select("Rind.X86_64.SlhDsaGlue") == ["Der", "X86_64", "X86_64.SlhDsa"]
     assert select("Rind.Aarch64.SlhDsaGlue") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
+    assert select("Rind.Aarch64.SlhDsaGlueSpec") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
     assert select("Rind.Portable.SlhDsaGlue") == ["Der", "Portable", "Portable.SlhDsa"]
     assert select("Rind.Portable.SlhDsaAddress") == ["Der", "Portable", "Portable.SlhDsa"]
     assert select("Rind.Armv7.SlhDsaGlue") == ["Armv7", "Armv7.SlhDsa", "Der"]
@@ -304,3 +311,29 @@ public import Rind.X86_64.RsaSign
     write(rind / "Typo.lean", "module\nimport Rind.Missing\n")
     typo = subprocess.run([BASH, "admin/lean-translations", "Rind.Typo"], cwd=root, capture_output=True, text=True)
     assert typo.returncode == 1 and "Rind.Missing is neither in proofs/ nor a translation" in typo.stderr, typo
+
+
+# Use the real repository graph and the driver's exact family list without
+# modifying the checkout. Substitute only the changed paths.
+selector = runpy.run_path(str(ROOT / "admin/lean-modules"))
+affected = selector["affected"]
+families = re.search(r"^families=\((.*)\)", (ROOT / "admin/prove").read_text(), re.M)[1].split()
+def one_edit(*args):
+    if args[0] == "diff":
+        return {"rind/src/low/x86_64/aes_gcm.rs"}
+    return selector["paths"](*args)
+
+with patch.dict(affected.__globals__, paths=one_edit, merged_snapshot=lambda _: False):
+    modules, checks, builds, policy, _ = affected("HEAD", families)
+assert not policy and "verdicts-delta" in checks
+assert {"Rind.X86_64.Aes.Funs", "Rind.X86_64.AesGcm", "Rind.X86_64.Aes.Types"} <= set(modules)
+assert {"Rind.X86_64.Axioms", "Rind.X86_64.AesOps.Funs", "Rind.X86_64.ChaChaApi.Funs"}.isdisjoint(modules + builds)
+assert {"Rind.X86_64.AesGcmApi", "Rind.X86_64.GcmSealer", "Rind.X86_64.AesQuic",
+        "Rind.X86_64.Hpke", "Rind.X86_64.Sha2Audit"} <= set(modules)
+translated = subprocess.check_output([BASH, "admin/lean-translations", *modules, *builds], cwd=ROOT, text=True).split()
+# The API proofs themselves import dispatch, HPKE and the witness libraries.
+assert selector["extraction_owners"](Path("low/x86_64/aes_gcm.rs")) == {"Aes"}
+assert translated == subprocess.check_output(
+    [BASH, "admin/lean-translations", "Rind.X86_64.AesGcmApi", "Rind.X86_64.AesQuic", "Rind.X86_64.GcmSealer",
+     "Rind.X86_64.HpkeConstructors", "Rind.X86_64.ChaCha20Poly1305Audit", "Rind.X86_64.Sha2Audit",
+     "Rind.X86_64.ChaCha20Audit"], cwd=ROOT, text=True).split(), translated

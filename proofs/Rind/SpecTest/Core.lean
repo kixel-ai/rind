@@ -282,10 +282,6 @@ def answer (hex : List (BitVec 8) → String)
     encode (fun u => number u.val) (core.num.U32.wrapping_rem x32 y32)
   | "core.num.U64.wrapping_rem" =>
     encode (fun u => number u.val) (core.num.U64.wrapping_rem x64 y64)
-  | "core.option.Option.unwrap_or_else" =>
-    let f : core.ops.function.FnOnce U8 Unit U8 :=
-      ⟨fun y _ => if y.val == 255 then .fail .panic else .ok y⟩
-    encode u8n (core.option.Option.unwrap_or_else f aBytes.head? y8)
   | "Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter" =>
     encode id (do
       let it ← Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter

@@ -253,7 +253,10 @@ impl<A: Algorithm> DecapsulationKey<A> {
             key,
             seed: SeedSlot {
                 held: seed.is_some().into(),
-                bytes: seed.unwrap_or_else(|| A::Seed::filled(0)),
+                bytes: match seed {
+                    Some(seed) => seed,
+                    None => A::Seed::filled(0),
+                },
             },
         }
     }

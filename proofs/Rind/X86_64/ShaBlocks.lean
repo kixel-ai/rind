@@ -46,8 +46,6 @@ structure Sha1Blocks : Prop where
   path : ∃ p, low.x86_64.sha1_mux.path = ok p
   shaext : ∀ t, Compresses sha1.compress fun h b => low.x86_64.sha1.sha1_compress_blocks_shaext h b t
   avx2 : ∀ t, Compresses sha1.compress fun h b => low.x86_64.sha1.sha1_compress_blocks_avx2 h b t
-  avx : ∀ t, Compresses sha1.compress fun h b => low.x86_64.sha1.sha1_compress_blocks_avx h b t
-  ssse3 : ∀ t, Compresses sha1.compress fun h b => low.x86_64.sha1.sha1_compress_blocks_ssse3 h b t
   /-- The padded compression on the SHA extensions: `m` padded and closed by
   `length`. -/
   padded : ∀ t h (m : Slice U8) (length : Std.Array U8 8#usize),
@@ -190,8 +188,6 @@ theorem sha1_compress_blocks_spec (hb : Sha1Blocks) (h : Std.Array U32 5#usize) 
   cases p with
   | Shaext t => exact (by simpa using hb.shaext t h b hl)
   | Avx2 t => exact (by simpa using hb.avx2 t h b hl)
-  | Avx t => exact (by simpa using hb.avx t h b hl)
-  | Ssse3 t => exact (by simpa using hb.ssse3 t h b hl)
   | Nohw => exact (by simpa using sha1_nohw_compresses h b hl hs)
 
 /-- SHA-1's block function as `Sha1State` calls it. -/
@@ -251,8 +247,6 @@ theorem sha1_compress_padded_spec (hb : Sha1Blocks) (P : List U8) (state : Std.A
       (by simp [Slice.length] at hm ⊢; omega) hh
     simpa only [List.append_assoc] using this
   | Avx2 _ => simp only [bind_ok]; exact fallback
-  | Avx _ => simp only [bind_ok]; exact fallback
-  | Ssse3 _ => simp only [bind_ok]; exact fallback
   | Nohw => simp only [bind_ok]; exact fallback
 
 /-- SHA-256's padded last blocks, on the routines that do not finish a hash

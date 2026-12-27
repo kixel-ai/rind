@@ -531,10 +531,12 @@ run = "sh/dispatch.sh task ledger-ratchet"
 tier = "pr"
 paths = [
   "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
-  "admin/ledger", "admin/ledger-test", "admin/audit", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
+  "admin/ledger", "admin/ledger-test", "admin/audit", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/test-scope.toml", "admin/assembly-wrapper-bindings", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
   "benchmarks/lean-proofs.json", "benchmarks/verified.toml", "thirdparty/s2n-bignum/RIND.md",
   "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-hand-model-quotes", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove-bytes",
-  "admin/lean-translations", "admin/lean-translations-test",
+  "admin/lean-translations", "admin/lean-translations-test", "admin/lean-modules",
+  "admin/hol-axioms", "admin/wrapper-abi/", "admin/test-assembly-axioms*.lean", "admin/test-vg-programs.lean",
+  "admin/test-hol-axioms*.lean", "admin/vg-contracts.lean",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-test.sh"]
 run = "sh/dispatch.sh task ledger-test"
@@ -550,7 +552,7 @@ paths = [
   "admin/lean-kem-params-test",
   "admin/translation-cache.sh", "admin/translation-cache-test",
   "admin/vg-bytes",
-  "admin/lean-modules", "admin/lean-modules-test", "admin/lean-verdicts-test", "admin/lean-reviewed", "admin/lean-copies", "admin/import-fiat", "admin/import-proof-quotes", "admin/import-vg-models",
+  "admin/lean-modules", "admin/lean-modules-test", "admin/lean-verdicts-test", "admin/lean-reviewed", "admin/lean-copies", "admin/test-scope.toml", "admin/import-fiat", "admin/import-proof-quotes", "admin/import-vg-models",
   "admin/lean-heartbeats-allowlist",
   "admin/vg-bridges", "admin/vg-bridges-test",
   "admin/memory-budget", "admin/memory-budget-test",

@@ -34,8 +34,6 @@ rind_external rind.x86_64.low.x86_64.sha1_mux.path
 rind_external rind.x86_64.low.x86_64.sha256_mux.path
 rind_dispatch_model rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_shaext := rind.x86_64.witness.sha1Model
 rind_dispatch_model rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_avx2 := rind.x86_64.witness.sha1Model
-rind_dispatch_model rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_avx := rind.x86_64.witness.sha1Model
-rind_dispatch_model rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_ssse3 := rind.x86_64.witness.sha1Model
 rind_dispatch_model rind.x86_64.low.x86_64.sha1.sha1_compress_padded_shaext := rind.x86_64.witness.sha1PaddedModel
 rind_dispatch_model rind.x86_64.anykey.mid.mldsa.MlDsa44.Insts.RindMidMldsaParamsArrayU81312ArrayU82560ArrayU82420.keygen := rind.x86_64.witness.mldsa44Keygen
 rind_dispatch_model rind.x86_64.anykey.mid.mldsa.MlDsa44.Insts.RindMidMldsaParamsArrayU81312ArrayU82560ArrayU82420.public_key_from_secret := rind.x86_64.witness.mldsa44Load

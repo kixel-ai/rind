@@ -16329,9 +16329,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
      (∃ p, low.x86_64.sha1_mux.path = Aeneas.Std.Result.ok p) ∧
        low.x86_64.sha1.sha1_compress_blocks_shaext = witness.sha1Model ∧
          low.x86_64.sha1.sha1_compress_blocks_avx2 = witness.sha1Model ∧
-           low.x86_64.sha1.sha1_compress_blocks_avx = witness.sha1Model ∧
-             low.x86_64.sha1.sha1_compress_blocks_ssse3 = witness.sha1Model ∧
-               low.x86_64.sha1.sha1_compress_padded_shaext = witness.sha1PaddedModel,
+           low.x86_64.sha1.sha1_compress_padded_shaext = witness.sha1PaddedModel,
  ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
  build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
 #guard_msgs in

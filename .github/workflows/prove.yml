@@ -71,6 +71,7 @@ on:
       - proofs/**
       - admin/ledger
       - admin/lean-modules
+      - admin/test-scope.toml
       - admin/lean-heartbeats-allowlist
       - admin/lean-copies
       - admin/lean-translations

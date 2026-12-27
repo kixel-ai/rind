@@ -83,7 +83,7 @@ MODELS = [
     # and aws-lc's Montgomery multiplication.
     ("Prescott", "p4p", 353, ["MCDT"]),
     # Merom, the first Core 2, adds SSSE3 but not SSE4.1 or AES-NI, so it runs
-    # aws-lc's vpaes and SSSE3 GHASH, ChaCha20, SHA-1, and SHA-256, beside
+    # aws-lc's vpaes and SSSE3 GHASH, ChaCha20, and SHA-256, beside
     # Prescott's other paths. Saltwell selects the same paths.
     ("Merom", "mrm", 502, ["SSSE3", "MCDT"]),
     # Nehalem adds SSE4.1, so ChaCha20-Poly1305 runs in one pass, but still

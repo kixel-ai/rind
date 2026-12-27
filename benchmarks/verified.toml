@@ -2883,6 +2883,52 @@ copy = "Rind.Portable.XWingApi"
 [[verified]]
 library = "rind"
 theorems = [
+    "rind.portable.sha1_hash",
+    "rind.portable.digest_spec",
+    "rind.portable.digest_ctx_new_spec",
+    "rind.portable.digest_ctx_update_spec",
+    "rind.portable.digest_ctx_finish_spec",
+    "rind.mcu.sha1_hash",
+    "rind.mcu.digest_spec",
+    "rind.mcu.digest_ctx_new_spec",
+    "rind.mcu.digest_ctx_update_spec",
+    "rind.mcu.digest_ctx_finish_spec",
+]
+operations = ["sha1/*"]
+arch = "portable"
+status = "assumed"
+note = "the portable SHA-1 compression and padding proofs replay in Lean, but the theorem still reaches Rind-authored foundations awaiting the maintainer's signed review"
+proof = "rind's Lean proof, through Aeneas and a hand model of function-pointer dispatch, of the portable and microcontroller digest APIs' SHA-1, including padding and arbitrary streaming update partitions, down to low::generic::sha1's portable block function, against FIPS 180-4"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha1Compress.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.portable.hmac_sha1_sign",
+    "rind.portable.key_new_spec",
+    "rind.portable.sign_spec",
+    "rind.portable.verify_spec",
+    "rind.portable.context_with_key_spec",
+    "rind.portable.context_update_spec'",
+    "rind.portable.context_sign_spec",
+    "rind.mcu.hmac_sha1_sign",
+    "rind.mcu.key_new_spec",
+    "rind.mcu.sign_spec",
+    "rind.mcu.verify_spec",
+    "rind.mcu.context_with_key_spec",
+    "rind.mcu.context_update_spec'",
+    "rind.mcu.context_sign_spec",
+]
+operations = ["hmac-sha1/*"]
+arch = "portable"
+status = "assumed"
+note = "the portable SHA-1 compression, padding and HMAC proofs replay in Lean, but the theorem still reaches Rind-authored foundations awaiting the maintainer's signed review"
+proof = "rind's Lean proof, through Aeneas and a hand model of function-pointer dispatch, of the portable and microcontroller HMAC-SHA1 APIs, including key normalization, one-shot signing and verification, and streaming contexts over the portable SHA-1 block function, against RFC 2104 and FIPS 180-4"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha1Compress.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
     "rind.portable.sha256_hash",
     "rind.portable.digest_spec",
     "rind.portable.digest_ctx_new_spec",
