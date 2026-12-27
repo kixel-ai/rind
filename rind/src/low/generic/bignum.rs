@@ -34,7 +34,7 @@ pub(crate) fn bignum_add(z: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
 ///
 /// In the case of a zero bignum as input the result is 0
 // Indexed rather than enumerated, which Aeneas cannot translate.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "indexes, for Aeneas, as the comment above says"
 )]

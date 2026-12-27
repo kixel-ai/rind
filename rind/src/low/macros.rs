@@ -47,6 +47,7 @@ macro_rules! PageOffRef {
 }
 
 #[allow(
+    clippy::allow_attributes,
     unused_macros,
     reason = "only some aarch64 routines take page-relative addresses"
 )]
@@ -56,6 +57,7 @@ macro_rules! PageRef {
 }
 
 #[allow(
+    clippy::allow_attributes,
     unused_macros,
     reason = "only some aarch64 routines take page-relative addresses"
 )]
@@ -73,6 +75,7 @@ macro_rules! PageOffRef {
 /// that value alone, so memcheck still flags a leak of any other. Every other
 /// build assembles nothing here.
 #[allow(
+    clippy::allow_attributes,
     unused_macros,
     reason = "only ML-DSA's eta samplers mark values, which some feature sets leave out"
 )]

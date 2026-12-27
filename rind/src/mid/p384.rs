@@ -1298,7 +1298,7 @@ impl Scalar {
     fn booth_w5(&self) -> [(u8, u8); 77] {
         let mut windows = [(0, 0); 77];
         windows[0] = booth_recode_w5(((self.0[0] << 1) & 0x3f) as u8);
-        #[allow(
+        #[expect(
             clippy::needless_range_loop,
             reason = "indexed rather than `iter_mut`, which Aeneas cannot translate"
         )]

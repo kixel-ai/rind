@@ -394,7 +394,7 @@ gcm_8x!(
 
 /// AES-CTR and GHASH in separate passes over each eight blocks, for keys
 /// without the stitched kernels, as aws-lc composes vpaes and NEON GHASH.
-#[allow(
+#[expect(
     clippy::needless_range_loop,
     reason = "Aeneas translates no loop that writes through an iterator"
 )]
