@@ -17,15 +17,18 @@ Non-goals: keeping `&'static SigningAlgorithm` / `&'static VerificationAlgorithm
 
 Decided 2026-12-25 (maintainer, `/quest-plan`): ✅ monomorphize `rind::ecdsa` so `verify_digest`/`sign_digest` bind `Digest<S::Hash>` at compile time (rejected: keeping `ecdsa` on `&'static Algorithm` with runtime hash matching).
 
+Amended 2026-12-27 (maintainer, `/quest-plan` PR audit): ✅ promoted from `m4/api-cleanup` to `m1/foundations/` and paused [PR #2973](https://github.com/kixel-ai/rind/pull/2973)'s ECDSA enum-dispatch slice so ECDSA migrates directly to monomorphic types once without double semver churn or enum-dispatch binary bloat (rejected: landing `#2973` enum-dispatch on ECDSA first).
+
 1. **Monomorphic `ecdsa` trait and marker design (Aeneas-clean):**
    - Define sealed `ecdsa::Scheme` with `type Hash: digest::Algorithm` and hidden concrete curve key/signing ops, following [PR #2699](https://github.com/kixel-ai/rind/pull/2699)'s Aeneas pattern (no `UnwindSafe`/`RefUnwindSafe` supertraits on the sealed trait; explicit impls + compile-time `const` assertions on `PublicKey<S>` and `KeyPair<S>`).
    - Keep `KeyPair<S>` wiping its whole value on drop (`low::zeroise_value`, `ZeroizeOnDrop` in `rind/src/zeroize_on_drop.rs`, verified by `rind-tests/tests/zeroing.rs`).
    - Delete `check_digest` and the runtime `Error::Unsupported` mismatch branch from `verify_digest` and `sign_digest`.
-2. **Update workspace callers and adapters:**
-   - Update `rind/src/high/signature/any.rs`, `rind-rustls/src/{sign.rs, verify.rs}`, `rind-ring/src/signature.rs`, `rind-aws-lc-rs/src/signature.rs`, `rind-rcgen`, `rind-dimpl`, `rind-str0m`, `rind-jsonwebtoken`, `rind-bench`, `fuzz`, `rind-tests`, and `docs/migrating/guide.md`.
+2. **Update workspace callers, `any.rs`, and adapters:**
+   - Update `rind/src/high/signature/any.rs` to hold concrete `ecdsa::KeyPair<S>` variants and replace its `POST_QUANTUM` function-pointer table with direct `match` dispatch so Aeneas translates `rind::KeyPair::from_pkcs8` directly and retires `AnyKey.lean` (alongside `EcdsaDispatch.lean`).
+   - Update `rind-rustls/src/{sign.rs, verify.rs}`, `rind-ring/src/signature.rs`, `rind-aws-lc-rs/src/signature.rs`, `rind-rcgen`, `rind-dimpl`, `rind-str0m`, `rind-jsonwebtoken`, `rind-bench`, `fuzz`, `rind-tests`, and `docs/migrating/guide.md`.
    - Confirm dead-code stripping: a binary using only `P256Sha256Asn1` links neither P-384 nor P-521 code.
 3. **Proofs & validation:**
-   - Re-extract with Aeneas and update ECDSA Lean proofs (`P256Ecdsa`, `P384Ecdsa`, `P521Ecdsa`, `EcdsaPublicKey`, `AnyKey`, retiring any remaining `EcdsaDispatch` shims) across x86_64, aarch64, armv7, and portable.
+   - Re-extract with Aeneas and update ECDSA and `AnyKey` Lean proofs (`P256Ecdsa`, `P384Ecdsa`, `P521Ecdsa`, `EcdsaPublicKey`, `AnyKey`), deleting `EcdsaDispatch.lean` and `AnyKey.lean` across x86_64, aarch64, armv7, and portable.
    - Verify with `just prove lean --changed`, `admin/ctgrind`, `rind-tests/tests/zeroing.rs`, paired `swole` benchmarks, and `just ci`.
    - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
 
@@ -39,4 +42,4 @@ Decided 2026-12-25 (maintainer, `/quest-plan`): ✅ monomorphize `rind::ecdsa` s
 
 ## Related
 
-- [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - m1 internal dispatch retirement ahead of this m4 breaking API cleanup
+- [Replace high-level fn-pointer dispatch and internal &dyn shims so Aeneas translates them](/quest/m1/foundations/enum-dispatch-retire-models.md) - Slice 3 now excludes ECDSA in favor of this quest

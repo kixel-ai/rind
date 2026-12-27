@@ -18,3 +18,4 @@ Closing verification once all children land:
 
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - promoted to `m1/foundations/` so `AeadDispatch` and `QuicDispatch` retire in `m1`
 - [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - promoted to `m1/foundations/` so `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` retire in `m1`
+- [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m1/foundations/monomorphic-ecdsa.md) - promoted to `m1/foundations/` so `EcdsaDispatch` retires directly to monomorphic types without enum-dispatch churn

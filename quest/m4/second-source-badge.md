@@ -12,6 +12,8 @@ Non-goals: labelling single assumptions on the coverage page, importing another 
 
 Decided 2026-12-21 (maintainer): ✅ [badge the operation](https://github.com/kixel-ai/rind/pull/2516#issuecomment-7938563274) once every unaudited part has a second source that agrees and is tested. ✅ [Build the check, glyph and legend when a row is close](https://github.com/kixel-ai/rind/pull/2516#issuecomment-7939679095) (rejected: building them up front). The rule itself is in CONTRIBUTING.md's "`?²`: a second source".
 
+Decided 2026-12-27 (maintainer, `/quest-plan` PR audit): ✅ keep [#2998](https://github.com/kixel-ai/rind/pull/2998)'s Rattle evidence in `proofs/ledger/second-sources.md` and **freeze all further `?²` tooling, badge, and prose work** until a real candidate row unblocks `## Waiting` below (rejected: reverting `#2998`'s `SECOND_SOURCES` scaffolding from `admin/lean_foundations.py` and `CONTRIBUTING.md`).
+
 **How a match ties to an entry's blockers.** The dependency graph sees a whole step function, not one instruction, so it can't subtract matched instructions from a blocker, and splitting the step function wouldn't help: it would still reach every arm. Ask it about the second proof instead. That proof never reaches Rind's step function, so its own blockers show whether anything was left unreplaced. The per-instruction matches are how such a proof gets built.
 
 - `benchmarks/verified.toml`: a rind entry with `status = "assumed"` may add `second = [theorems]`, explained in the file's comment. There is no new status.
