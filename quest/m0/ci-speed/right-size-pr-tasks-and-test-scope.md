@@ -21,5 +21,4 @@ Make `ledger-test` and `bench-test` fixture-only (matching `prove-test`):
 
 ## Related
 
-- [Fast-path non-Rust PRs past mbx setup and preflight proofs before quest gate](/quest/m0/ci-speed/queue-non-rust-fast-path-and-prove-preflight.md) - complementary merge-queue fast path
 - [Extract rind-low crate to speed up mid/high Rust edits](/quest/m4/extract-rind-low.md) - complementary crate-level compilation split

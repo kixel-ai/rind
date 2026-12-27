@@ -619,7 +619,7 @@ with TemporaryDirectory(dir=ROOT / ".tmp") as d:
     env = {**os.environ, "PATH": f"{d}:{os.environ['PATH']}"}
     env.pop("QUEST_GATE_ADMITTED", None)
     for admitted, want in ({}, (75, "gate --timeout 12h sh/subshell.sh prove -- admin/prove lean Rind.Der\n")), ({"QUEST_GATE_ADMITTED": "1"}, (2, "")):
-        run = subprocess.run([shutil.which("bash"), ROOT / "sh/prove.sh", "lean", "Rind.Der"], cwd=ROOT, env={**env, **admitted}, capture_output=True, text=True)
+        run = subprocess.run([shutil.which("bash"), ROOT / "sh/prove.sh", "lean", "Rind.Der"], cwd=ROOT, env={**env, **admitted, "RIND_PROVE_NO_PREFLIGHT": "1"}, capture_output=True, text=True)
         if (run.returncode, run.stdout) != want:
             sys.exit(f"admin/memory-budget-test: sh/prove.sh with {admitted}: {run}")
 print("admin/memory-budget-test: memory budgets and Lean slots pass")
