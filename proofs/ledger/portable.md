@@ -5,3 +5,4 @@
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 - `Portable`: `FunsExternal`
+- `Portable/Rsa`: `FunsExternal`
