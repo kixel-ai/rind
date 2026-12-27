@@ -2080,8 +2080,12 @@ lean_check() {
 # The raw binary disassembler uses GNU binutils' native x86 target.
 kraken_bytes() {
     if [[ $(uname -sm) == "Linux x86_64" ]]; then
-        lake_build +Cosim.ProgsX86_64Roots +AvxIfma.Progs +Cosim.RindX86_64 +Kraken.X64.Parser
-        lean_check --run Foundations/Isa/X86_64.lean
+        local driver=Foundations/Isa/X86_64.lean imports
+        local -a needs
+        imports=$(sed -nE 's/^(public )?import (all )?//p' "$driver")
+        mapfile -t needs <<<"${imports:?no imports in $driver}"
+        lake_build "${needs[@]/#/+}"
+        lean_check --run "$driver"
     else
         echo "admin/prove: skipped Kraken encoding and rejection checks (require Linux x86_64)" >&2
     fi

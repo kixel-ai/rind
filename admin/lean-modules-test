@@ -387,6 +387,20 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     assert not select()["check"], select()
     (root / "rind/src/low/arm/power5.s").unlink()
 
+    # A named Kraken run must build the driver's own imports before lean --run.
+    write(root / "proofs/Foundations/Isa/X86_64.lean", "import RindIsa.Proven\npublic import all Rind.X86_64.Program\n")
+    block = r"""
+        source <(sed -n '/^kraken_bytes() {/,/^}/p' admin/prove)
+        uname() { echo 'Linux x86_64'; }
+        lake_build() { printf '%s\n' "$@"; }
+        lean_check() { echo "lean $*"; }
+        cd proofs
+        kraken_bytes
+    """
+    ran = subprocess.check_output([BASH, "-ec", block], cwd=root, text=True)
+    assert ran.splitlines() == ["+RindIsa.Proven", "+Rind.X86_64.Program", "lean --run Foundations/Isa/X86_64.lean"], ran
+    restore("proofs/Foundations/Isa/X86_64.lean")
+
     # The Apple bytes run for the diffs that reach them, and stop the run.
     write(root / "admin/apple-bytes", "#!/bin/sh\necho \"apple-bytes $*\" >&2\nexit 42\n")
     (root / "admin/apple-bytes").chmod(0o755)
