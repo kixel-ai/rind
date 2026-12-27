@@ -15,10 +15,10 @@ and its callees' frame of `2k + 9` words or `k + 43`, which it places up to `40k
 aligned, so that it does not share `rp`'s offset in a page. -/
 def frameLen (k : Nat) : Nat := 40 * k + 760
 
-/-- `len` bytes at `p`, without wrapping, apart from the frame, the return address, and the stack argument,
-`[sp0 - frameLen k, sp0 + 16)`. -/
+/-- `len` bytes at `p`, without wrapping, apart from the frame and the return address,
+`[sp0 - frameLen k, sp0 + 8)`. -/
 def OffFrame (p : Addr) (len : Nat) (sp0 : Addr) (k : Nat) : Prop :=
-  p.toNat + len ≤ 2 ^ 64 ∧ (p.toNat + len ≤ sp0.toNat - frameLen k ∨ sp0.toNat + 16 ≤ p.toNat)
+  p.toNat + len ≤ 2 ^ 64 ∧ (p.toNat + len ≤ sp0.toNat - frameLen k ∨ sp0.toNat + 8 ≤ p.toNat)
 
 /-- The address of the masks' increments, the static `mulx4x_internal` reads. -/
 abbrev incAddr (s : S) : Addr := s.vg.syms Rind.X86_64.Mulx4xInternal.incName

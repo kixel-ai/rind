@@ -1,6 +1,6 @@
 module
 public import Rind.Armv7.Rsa
-import Rind.HypothesisWitness
+import Rind.Armv7.WitnessMarks
 import all Rind.FunsExternal
 import all Rind.Armv7.FunsExternal
 import Rind.Armv7.RsaWitnesses

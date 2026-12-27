@@ -53,7 +53,9 @@ theorem hash_blocks_powers {H : P} (hH : Small H) (xi : Std.Array U8 16#usize) (
       toPoly (decodeKeyBlock t.val[7 - i]!) = shiftKey1 128 gf128ModulusLowTerms (gPower H (i + 1))) :
     low.x86_64.ghash.hash_blocks xi t bs ⦃ r => toPoly (blockBE r.val) =
       ghashPoly H (toPoly (blockBE xi.val)) (bs.val.map fun b => toPoly (blockBE b.val)) ⦄ := by
-  refine sysv_x86_64_call.ghashclmul (.hashBlocks xi t bs small pos) _ fun s ⟨⟨regs, _, _⟩, _, rd, wr⟩ => ?_
+  refine sysv_x86_64_call.ghashclmul (.hashBlocks xi t bs small pos) _ fun s e => ?_
+  obtain ⟨rd, wr⟩ := Entry.plain e ⟨rfl, rfl, rfl⟩
+  have regs := e.args
   simp only [List.forall_mem_cons, Arg.At] at regs
   obtain ⟨⟨state, -⟩, ⟨table, -⟩, ⟨data, -⟩, len, -⟩ := regs
   have pre : Pre bs.length s := by
@@ -116,7 +118,9 @@ theorem clmul_ghash_spec {H : P} (hH : Small H) {t : low.x86_64.ghash.Clmul} (ht
 theorem key_powers_spec {H : P} (hH : Small H) (t : Std.Array (Std.Array U8 16#usize) 8#usize)
     (ht : toPoly (decodeKeyBlock t.val[7]!) = shiftKey1 128 gf128ModulusLowTerms (gPower H 1)) :
     low.x86_64.ghash.key_powers t ⦃ r => TableFor H r ⦄ := by
-  refine sysv_x86_64_call.ghashclmul (.keyPowers t) _ fun s ⟨⟨regs, _, _⟩, _, rd, wr⟩ => ?_
+  refine sysv_x86_64_call.ghashclmul (.keyPowers t) _ fun s e => ?_
+  obtain ⟨rd, wr⟩ := Entry.plain e ⟨rfl, rfl, rfl⟩
+  have regs := e.args
   simp only [List.forall_mem_cons, Arg.At] at regs
   obtain ⟨⟨table, -⟩, -⟩ := regs
   have pre : keyPowers.Pre s := by

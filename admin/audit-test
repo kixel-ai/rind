@@ -246,6 +246,11 @@ class MarksTests(unittest.TestCase):
             with self.subTest(mark=mark):
                 self.assertEqual(self.marks(*entries).cell("P-256 ECDH, ECDSA", "aarch64"), mark)
 
+    def test_a_superseded_mark_is_only_for_historical_results(self):
+        old = {"operations": ["md5/*"], "link": f"https://github.com/kixel-ai/rind/blob/{'a' * 40}/proof.lean"}
+        current = {"operations": ["md5/*"], "since": "b" * 40, "status": "assumed"}
+        self.assertEqual(self.marks(old, current).cell("MD5", "x86_64"), "? · ")
+
     def test_a_mark_needs_every_cpu_of_the_column(self):
         entry = {"operations": ["md5/*"], "arch": "x86_64"}
         self.assertEqual(self.marks(entry | {"cpu": ["avx2"]}).cell("MD5", "x86_64"), "✓ · ")

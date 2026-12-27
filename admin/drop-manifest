@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Fail unless admin/drop-glue.rs instantiates every type rind-tests/tests/zeroing.rs checks.
+"""Generate the drop glue for the types rind-tests/tests/zeroing.rs checks.
+
+By default (--check), report drift. --fix regenerates admin/drop-glue.rs
+and appends missing paths to quest.toml's drop-listings task.
 
 With rind's `zeroize` feature, which `just ci` and the merge queue test
 zeroing.rs under, every type it checks must implement `ZeroizeOnDrop`, and
@@ -19,12 +22,17 @@ build's drop code with the proofs' listing on a pull request, runs on a change
 to each source file that implements `Drop` or defines a type named in
 rind/src/zeroize_on_drop.rs. The nightly `drop-listings-full` runs on them all.
 """
+import argparse
+import difflib
+import json
 from pathlib import Path
 import re
 import sys
+import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sh"))
-from affected import load, selector
+from affected import selector
+
 
 def fail(message):
     sys.exit(f"admin/drop-manifest: {message}")
@@ -34,7 +42,7 @@ def strip(ty):
     """`crate::a::B<...>` or `rind::a::B<...>` to `a::B` and its arguments."""
     ty = re.sub(r"\s+", "", ty)
     ty = re.sub(r"\b(crate|rind)::", "", ty)
-    ty = ty.replace("<'_>", "").replace("<'static>", "")
+    ty = ty.replace("<'_>", "<'static>")
     name, _, args = ty.partition("<")
     return name, args[:-1] if args else ""
 
@@ -57,16 +65,21 @@ def claimed(source):
         fail("cannot read the wipes! list in rind/src/zeroize_on_drop.rs")
     found = {}
     for ty in filter(None, (t.strip() for t in listed.group(1).split(","))):
-        found[strip(ty)[0]] = None
-    rest = source[:listed.start()] + source[listed.end():]
-    impl = re.compile(r"^impl(?:<\w+:\s*([\w:]+)>)?\s+ZeroizeOnDrop\s+for\s+([^{}]+?)\s*\{\s*\}", re.M)
-    for bound, ty in impl.findall(rest):
         name, args = strip(ty)
         if name in found:
             fail(f"{name} implements ZeroizeOnDrop twice")
-        found[name] = bound.rsplit("::", 1)[-1] if bound else None
-        if bool(bound) != bool(args):
+        if args and args != "'static":
             fail(f"cannot read the parameter of {ty}")
+        found[name] = (None, args)
+    rest = source[:listed.start()] + source[listed.end():]
+    impl = re.compile(r"^impl(?:<(\w+):\s*([\w:]+)>)?\s+ZeroizeOnDrop\s+for\s+([^{}]+?)\s*\{\s*\}", re.M)
+    for param, bound, ty in impl.findall(rest):
+        name, args = strip(ty)
+        if name in found:
+            fail(f"{name} implements ZeroizeOnDrop twice")
+        if args != param and not (not bound and args == "'static"):
+            fail(f"cannot read the parameter of {ty}")
+        found[name] = (bound or None, "" if bound else args)
     # Besides the impls read above, only the import and the macro's own impl
     # may name the trait.
     rest = impl.sub("", rest)
@@ -76,6 +89,8 @@ def claimed(source):
         rest = rest.replace(known, "")
     if "ZeroizeOnDrop" in rest:
         fail("rind/src/zeroize_on_drop.rs names ZeroizeOnDrop where no impl can be read")
+    if found.get("KeyPair") != (None, "") or found.get("Boxed") != ("ZeroizeOnDrop", ""):
+        fail("expected ZeroizeOnDrop for KeyPair and Boxed<T: ZeroizeOnDrop>")
     return found
 
 
@@ -104,9 +119,14 @@ def variants(source):
         fail("cannot read rind::KeyPair in rind/src/high/signature/any.rs")
     found = {}
     for name, ty in re.findall(r"^\s*(\w+)\s*\(\s*([^()]+?)\s*\)\s*,\s*$", body.group(1), re.M):
-        found[name] = strip(ty)[0] + (f"<{strip(ty)[1]}>" if strip(ty)[1] else "")
+        if name in found:
+            fail(f"duplicate variant {name}")
+        path, args = strip(ty)
+        found[name] = path + (f"<{args}>" if args else "")
     generated = (r'^\s*"[\w-]+"\s*(\w+)\s*\(\s*(\w+)\s*::\s*<\s*(\w+)\s*>\s*\)\s*(boxed\s*)?=')
     for name, module, set_, box in re.findall(generated, source, re.M):
+        if name in found:
+            fail(f"duplicate variant {name}")
         ty = f"{module}::KeyPair<{module}::{set_}>"
         found[name] = f"Boxed<{ty}>" if box else ty
     if len(found) < 2:
@@ -136,77 +156,208 @@ def drop_files(sources, types):
     return [path for path, text in sources.items() if implements.search(text) or defines.search(text)]
 
 
-def main():
-    root = Path(__file__).resolve().parent.parent
-    listing = root / "rind/src/zeroize_on_drop.rs"
-    sources = {path.relative_to(root).as_posix(): uncommented(path.read_text(encoding="utf-8"))
-               for path in sorted((root / "rind/src").rglob("*.rs"))}
-    # Only rind can implement the trait for its types, and only there.
-    for path, text in sources.items():
-        if root / path != listing and "ZeroizeOnDrop" in text:
-            fail(f"{path} names ZeroizeOnDrop outside {listing.relative_to(root).as_posix()}")
-    wanted = claimed(listing.read_text())
-    reached = selector(load(root / "quest.toml"), "drop-listings")
-    unwatched = [path for path in drop_files(sources, wanted) if not reached(path)]
-    if unwatched:
-        fail("quest.toml's drop-listings does not run on a change to " + ", ".join(unwatched) + "; add it to its paths")
-    runs = tests((root / "rind-tests/tests/zeroing.rs").read_text())
-    have = {}
-    glue = (root / "admin/drop-glue.rs").read_text()
+# These short names are already in drop-cosim.rs and the Lean certificates.
+# Apply the exceptions to the stem before adding the parameter set.
+LEGACY_SYMBOL_NAMES = {
+    "agreement::PrivateKey": "drop_private",
+    "agreement::SharedSecret": "drop_secret",
+    "ed25519::KeyPair": "drop_ed25519",
+    "hmac::Key": "drop_hmac",
+    "aead::gcm::Key": "drop_gcm_key",
+    "aead::quic::HeaderProtectionKey": "drop_quic_header_protection_key",
+    "cipher::Aes": "drop_aes",
+    "cipher::AesCbcDecryptingKey": "drop_aes_cbc_decrypting_key",
+    "cipher::AesCbcEncryptingKey": "drop_aes_cbc_encrypting_key",
+    "cipher::AesCtr": "drop_aes_ctr",
+    "cipher::ChaCha20": "drop_chacha20",
+    "encoding::Pkcs8": "drop_pkcs8",
+    "encoding::Sec1": "drop_sec1",
+    "key_wrap::AesKek": "drop_aes_kek",
+    "slh_dsa::KeyPair": "drop_slh_dsa",
+    "Boxed<ml_dsa::KeyPair>": "drop_boxed_ml_dsa",
+}
+
+GLUE_HEADER = '''// Generated by admin/drop-manifest --fix.
+//! Instantiate the actual downstream drop glue and capture its target layout.
+//!
+//! Each `glue!` entry has a certificate per architecture, and
+//! `admin/drop-manifest` checks that they cover every key type. An enum with
+//! no drop of its own has a `variant!` line per variant, whose accessor is
+//! rustc's own `match`: rind.drop proves from its code which tag values select
+//! the variant and where its payload is.
+#![no_std]
+
+macro_rules! glue {
+    ($name:ident, $size:ident, $ty:ty) => {
+        #[unsafe(no_mangle)]
+        pub static $size: usize = size_of::<$ty>();
+
+        #[unsafe(no_mangle)]
+        pub unsafe fn $name(value: *mut $ty) {
+            // SAFETY: proof entry points take one live, exclusively owned value.
+            unsafe { core::ptr::drop_in_place(value) }
+        }
+    };
+}
+
+'''
+
+VARIANT_HEADER = '''// The variant `$variant` of the enum whose drop `$entry` is, holding a `$ty`:
+// its size, and the payload rustc's `match` finds, or null for another variant.
+macro_rules! variant {
+    ($entry:ident, $name:ident, $size:ident, $variant:path, $ty:ty) => {
+        #[unsafe(no_mangle)]
+        pub static $size: usize = size_of::<$ty>();
+
+        #[unsafe(no_mangle)]
+        pub fn $name(value: &rind::KeyPair) -> *const $ty {
+            match value {
+                $variant(payload) => payload,
+                _ => core::ptr::null(),
+            }
+        }
+    };
+}
+
+// `rind::KeyPair` has no drop of its own, so a caller can move a key out: its
+// drop wipes the active variant's key, or frees a `Boxed` one's block, and
+// leaves its tag.
+'''
+
+
+def snake(name):
+    return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name).lower()
+
+
+def symbol(ty):
+    path, args = strip(ty)
+    box = path == "Boxed"
+    if box:
+        path, args = strip(args)
+    stem = "_".join(map(snake, path.split("::")))
+    name = LEGACY_SYMBOL_NAMES.get(f"Boxed<{path}>" if box else path,
+                                   ("drop_boxed_" if box else "drop_") + stem)
+    if name.startswith("drop_boxed_") != box:
+        fail(f"{name} must be named drop_boxed_* exactly when its type is Boxed")
+    if args and args != "'static":
+        module, param = args.rsplit("::", 1)
+        prefix = "ml_kem" if module == "kem" else module
+        suffix = snake(param).removeprefix(prefix).lstrip("_")
+        if not suffix:
+            fail(f"empty parameter suffix for {ty}")
+        name += "_" + suffix
+    return name
+
+
+def instances(wanted, runs, keys):
+    """Instantiate each bound only with the sets its zeroing test exercises."""
+    for path, (bound, lifetime) in wanted.items():
+        if path == "Boxed":
+            for key in sorted(keys):
+                yield f"Boxed<{key}>"
+        elif not bound:
+            yield path + (f"<{lifetime}>" if lifetime else "")
+        else:
+            if bound not in ("crate::kem::Algorithm", "crate::kem::MlKem",
+                             "crate::ml_dsa::ParameterSet", "crate::slh_dsa::ParameterSet"):
+                fail(f"unsupported ZeroizeOnDrop bound {bound} for {path}")
+            module = bound.split("::")[1]
+            sets = set()
+            for modules, checks, expanded in runs:
+                if module in modules:
+                    sets |= expanded if bound == "crate::kem::MlKem" else checks
+            if not sets:
+                fail(f"zeroing.rs instantiates no parameter set of {path}")
+            for param in sorted(sets):
+                yield f"{path}<{module}::{param}>"
+
+
+def rust(ty):
+    return "rind::" + re.sub(r"<(?!')", "<rind::", ty)
+
+
+def render(wanted, runs, source):
+    lines = [GLUE_HEADER]
     names = set()
-    for name, size, ty in re.findall(r"^glue!\((\w+),\s*(\w+),\s*(.+)\);$", glue, re.M):
+    for ty in instances(wanted, runs, boxed(source)):
+        name = symbol(ty)
         if name in names:
             fail(f"duplicate entry {name}")
         names.add(name)
-        if not (name.startswith("drop_") and size == "SIZE_" + name[5:].upper()):
-            fail(f"glue line {name} {size} does not pair drop_<name> with SIZE_<NAME>")
-        path, args = strip(ty)
-        # The certificates of drop_boxed_* wipe only their block.
-        if name.startswith("drop_boxed_") != (path == "Boxed"):
-            fail(f"glue line {name} must be named drop_boxed_* exactly when its type is Boxed")
-        param = args if path == "Boxed" else args.rsplit("::", 1)[-1] if args else None
-        have.setdefault(path, set()).add(param)
-    # Each variant line names a rind::KeyPair variant and its key type.
-    lines = re.findall(r"^variant!\((drop_\w+),\s*(variant_\w+),\s*(SIZE_\w+),\s*([\w:]+),\s*(.+)\);$", glue, re.M)
-    lined = {}
-    for entry, name, size, variant, ty in lines:
-        if entry != "drop_key_pair" or not variant.startswith("rind::KeyPair::") or size != "SIZE_" + name.upper():
-            fail(f"variant line {name} does not name drop_key_pair, a rind::KeyPair variant and SIZE_<NAME>")
-        variant = variant.removeprefix("rind::KeyPair::")
-        if variant in lined:
-            fail(f"duplicate variant line for {variant}")
-        path, args = strip(ty)
-        lined[variant] = path + (f"<{args}>" if args else "")
-    declared = variants((root / "rind/src/high/signature/any.rs").read_text())
-    errors = [f"rind::KeyPair::{v} ({t}) has no variant line" for v, t in sorted(declared.items())
-              if lined.get(v) != t]
-    errors += [f"variant line for rind::KeyPair::{v} names no variant of that type" for v in sorted(lined)
-               if declared.get(v) != lined[v]]
-    for path, bound in sorted(wanted.items()):
-        got = have.get(path, set())
-        if path == "Boxed":
-            # The block a Boxed frees is its own drop's to wipe: each boxed
-            # variant of rind::KeyPair needs its wrapper's line.
-            sets = boxed((root / "rind/src/high/signature/any.rs").read_text())
-            errors += [f"Boxed<{key}> has no glue entry" for key in sorted(sets - got)]
-            continue
-        if bound is None:
-            if not got:
-                errors.append(f"{path} has no glue entry")
-            continue
-        module = path.split("::")[0]
-        sets = set()
-        for modules, checks, expanded in runs:
-            if module in modules:
-                sets |= expanded if bound == "MlKem" else checks
-        if not sets:
-            errors.append(f"zeroing.rs instantiates no parameter set of {path}")
-        for missing in sorted(sets - got):
-            errors.append(f"{path}<{missing}> has no glue entry")
-    for error in errors:
-        print(f"admin/drop-manifest: {error}", file=sys.stderr)
-    if errors:
-        sys.exit(1)
+        if ty != "KeyPair":
+            lines.append(f"glue!({name}, SIZE_{name[5:].upper()}, {rust(ty)});\n")
+    lines.extend(["\n", VARIANT_HEADER, "glue!(drop_key_pair, SIZE_KEY_PAIR, rind::KeyPair);\n"])
+    for variant, ty in variants(source).items():
+        suffix = re.sub(r"^ml_dsa(?=\d)", "ml_dsa_", snake(variant))
+        name = "variant_key_pair_" + suffix
+        if name in names:
+            fail(f"duplicate entry {name}")
+        names.add(name)
+        lines.append(f"variant!(drop_key_pair, {name}, SIZE_{name.upper()}, rind::KeyPair::{variant}, {rust(ty)});\n")
+    return "".join(lines)
+
+
+def append_paths(text, config, missing):
+    """Insert only at the end of this array. Check the parsed result before writing."""
+    section = re.search(r"(?m)^\[tests\.drop-listings\][^\n]*\n(?:[^\[\n][^\n]*\n|\n)*?^paths\s*=\s*\[", text)
+    if not section:
+        fail("cannot locate [tests.drop-listings] paths in quest.toml")
+    end = text.find("]", section.end())
+    contents = text[section.end():end]
+    # Find the final array token while ignoring comments and trailing space.
+    uncommented_contents = re.sub(r"#.*", lambda match: " " * len(match.group()), contents)
+    token = re.search(r"\S(?=\s*$)", uncommented_contents)
+    comma_at = section.end() + token.end() if token and uncommented_contents[token.start():token.end()] != "," else None
+    added = "".join(f"  {json.dumps(path)},\n" for path in missing)
+    updated = ((text[:comma_at] + "," + text[comma_at:end]) if comma_at is not None else text[:end])
+    updated += ("" if contents.endswith("\n") else "\n") + added + text[end:]
+    config["tests"]["drop-listings"]["paths"].extend(missing)
+    try:
+        parsed = tomllib.loads(updated)
+    except tomllib.TOMLDecodeError as error:
+        fail(f"cannot safely append missing drop-listings paths in quest.toml: {error}")
+    if parsed != config or not all(map(selector(config, "drop-listings"), missing)):
+        fail("cannot safely append missing drop-listings paths in quest.toml")
+    return updated
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="report drift (default)")
+    mode.add_argument("--fix", action="store_true", help="regenerate glue and append missing paths")
+    fix = parser.parse_args().fix
+    root = Path(__file__).resolve().parent.parent
+    listing = "rind/src/zeroize_on_drop.rs"
+    sources = {path.relative_to(root).as_posix(): uncommented(path.read_text(encoding="utf-8"))
+               for path in (root / "rind/src").rglob("*.rs")}
+    for path, text in sources.items():
+        if path != listing and "ZeroizeOnDrop" in text:
+            fail(f"{path} names ZeroizeOnDrop outside {listing}")
+    wanted = claimed(sources[listing])
+    runs = tests((root / "rind-tests/tests/zeroing.rs").read_text())
+    signature = sources["rind/src/high/signature/any.rs"]
+    generated = render(wanted, runs, signature)
+    glue = root / "admin/drop-glue.rs"
+    current = glue.read_text() if glue.exists() else ""
+    quest = root / "quest.toml"
+    text = quest.read_text()
+    config = tomllib.loads(text)
+    reached = selector(config, "drop-listings")
+    missing = sorted(path for path in drop_files(sources, wanted) if not reached(path))
+    if fix:
+        if missing:
+            quest.write_text(append_paths(text, config, missing))
+        if current != generated:
+            glue.write_text(generated)
+        return
+    if current != generated:
+        sys.stderr.writelines(difflib.unified_diff(current.splitlines(True), generated.splitlines(True),
+                                                   "a/admin/drop-glue.rs", "b/admin/drop-glue.rs"))
+    if missing:
+        print("quest.toml's drop-listings does not run on a change to " + ", ".join(missing), file=sys.stderr)
+    if missing or current != generated:
+        fail("run admin/drop-manifest --fix")
 
 
 if __name__ == "__main__":

@@ -102,6 +102,7 @@ impl<P: Params> MlKem for P {}
 /// The auto traits every key, ciphertext, and secret has, which a generic
 /// caller may rely on.
 #[doc(hidden)]
+// aeneas-lint: allow(unwind-safe-supertrait, reason = "translated only as a parameter, never at a concrete type")
 pub trait Plain: Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static {}
 
 impl<T: Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static> Plain for T {}
