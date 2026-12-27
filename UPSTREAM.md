@@ -19,14 +19,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Offered:** no. #415, #420, and #450 are upstream's own open pull requests; rind's own changes need the maintainer's approval to post ([kixel-ai/rind#448](https://github.com/kixel-ai/rind/pull/448)). The `mlkem_tobytes` bound is reported as [awslabs/s2n-bignum#531](https://github.com/awslabs/s2n-bignum/issues/531) (maintainer, 2026-12-12, on [kixel-ai/rind#1807](https://github.com/kixel-ai/rind/pull/1807)).
 - **Goes when:** s2n-bignum merges each change and the fork's base moves past it.
 
-### elliptic-curve
-
-- **Breaks:** Beneficial AI Foundation's elliptic-curve, which the curve25519-dalek specs in `proofs/curve25519-dalek` import whole, fails to build on Mathlib v4.36, which Aeneas pins: Mathlib made `Polynomial` an `AddMonoidAlgebra`, so `Weierstrass/Generic.lean`'s and `Weierstrass/Iso.lean`'s bare `coeff` under `open Polynomial` is an unknown identifier. Its newest revision (2026-12-01) still builds on v4.35.
-- **Fork:** `proofs/elliptic-curve`, upstream's whole tree at the base its `RIND.md` names, which `proofs/lakefile.toml` takes by path. Found in [kixel-ai/rind#1298](https://github.com/kixel-ai/rind/pull/1298).
-- **Changes:** listed in [its `RIND.md`](/proofs/elliptic-curve/RIND.md).
-- **Offered:** no; offering it needs the maintainer's approval.
-- **Goes when:** upstream builds on the Mathlib Aeneas pins.
-
 ### nanoda
 
 - **Breaks:** `leanprover/lean4:v4.36.0`, which `proofs/lean-toolchain` pins, ships `nanoda_bin` 0.4.17 (`4c544ed4099c8227f07d5de77ad1e69fb0740a27`). Each checking worker gets Rust's default stack, about 2 MiB, and the configuration has no stack setting, so several groups of rind's declarations overflow it. It also unfolds a proof after the two sides' types already differ, which is the behavior [ammkrn/nanoda_lib#44](https://github.com/ammkrn/nanoda_lib/issues/44) reports, and `rind.aarch64.chacha20poly1305asm.sflags_flagsAdd` (`proofs/Rind/Aarch64/ChaCha20Poly1305Hash.lean`) then exceeds the 8 GB cap on one step.
@@ -315,6 +307,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **RSA:** In `VerifyingKey::to_pkcs1_der`, `?` on `Result<&mut [u8], Error>` translates to a pair pattern on the single result of `Try::branch`. An explicit match preserves the borrow. In `divide_exact_odd`, the inner subtraction loop hits the same loan join at `InterpMatchCtxs.ml:420` as CBC. `sub_masked` gives it a fresh borrow. Aeneas cannot translate `generate_key`'s loop within a loop, so `rsa_priv/generate.rs` searches for each pair of primes in its own function, `pair`.
 - **Breaks:** Aeneas cannot translate function pointers, `&dyn` calls, closures that return a borrow of their argument, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
 - **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m4/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead. Random sources are `&mut impl RandomSource`, a `Digest` holds its `Id` instead of a `&'static Algorithm`, and the signature modules' `Buffer::from_slice` copies written bytes instead of taking a closure that returns them. `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each. In the 32-bit P-256 and P-384 backends, fixed loops avoid zipped borrows. Each curve's product and order reduction share a multiply-add loop so the translator sees the same carry step at every word. In `mid/p384.rs`, `public_precomp_w5` copies each row by index because Aeneas cannot join the loop contexts of `as_chunks_mut::<18>().0.iter_mut().zip(r)`. The `State`s behind incremental AES-GCM (`mid/gcm_sealer.rs`) and ChaCha20-Poly1305 (`mid/chacha20poly1305.rs`) take their key by argument at each step, since Aeneas cannot translate the borrow their sealers hold across mutable calls. On armv7, the latter's `poly1305_32::add_s_wide` stays opaque, for its zipped mutable loop, until a proof reads it. In `low/arm/mont.rs`, `reduce_rest` takes a fresh mutable borrow because Aeneas cannot join the shared loan of `z[0]` at loop entry with the mutable loan on the back edge (`InterpMatchCtxs.ml`).
+- **HKDF-Expand:** In `high/hkdf.rs`, `write_blocks` and `update_parts` recurse because Aeneas translates no loop with a slice of borrows in scope ([AeneasVerif/aeneas#1186](https://github.com/AeneasVerif/aeneas/issues/1186)). Restore the loops once it does.
 - **Reported:** per limitation, in that quest. No upstream report for the `reduce_rest` loan join. Posting to Aeneas requires maintainer approval.
 - **Goes when:** each limitation lifts, model by model.
 
@@ -530,14 +523,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** `rind-bench-boring/Cargo.toml` sets `[lints.rust] linker_messages = "allow"`, which covers every bench target of that unpublished package, on macOS and elsewhere. No published crate or other workspace member sets it, and `CARGO_BUILD_WARNINGS=deny` stays on.
 - **Reported:** no; [cloudflare/boring](https://github.com/cloudflare/boring) is outside the orgs where agents may post (AGENTS.md).
 - **Goes when:** boring-sys stops emitting search paths its build does not create; then the `[lints.rust]` table goes from `rind-bench-boring/Cargo.toml`.
-
-### curve25519-dalek cannot compile without SSE
-
-- **Breaks:** curve25519-dalek compiles its AVX2 backend on every x86_64 target, choosing it or the serial one at run time, and LLVM fails to compile it where SSE is off, as on `x86_64-unknown-none` and `x86_64-unknown-uefi`.
-- **Reproduce:** `cargo build -p rind --lib --target x86_64-unknown-none` with `RUSTFLAGS='--cfg getrandom_backend="custom"'`.
-- **Workaround:** `sh/dispatch.sh`'s `nostd` builds pass `--cfg curve25519_dalek_backend="serial"` for `x86_64-unknown-none`, and [docs/platforms.md](docs/platforms.md) tells callers to do the same.
-- **Reported:** [curve25519-dalek#601](https://github.com/dalek-cryptography/curve25519-dalek/issues/601).
-- **Goes when:** curve25519-dalek falls back to its serial backend where the target lacks SSE.
 
 ### dimpl checks CertificateVerify curves only behind `_crypto-common`
 

@@ -1,6 +1,7 @@
 # Exact modules whose definitions a pinned theorem's statement, or that of an
-# axiom its proof uses, rests on. Lean's kernel checks proofs, so a module that
-# only proves is not listed, and admin/lean_dependencies.py refuses one. Each
+# axiom its proof uses other than `bv_decide`'s, rests on. Lean's kernel checks
+# proofs, so a module that only proves is not listed, and
+# admin/lean_dependencies.py refuses one. Each
 # prefix applies only to the names on its line. Agent review suffices for the
 # listed Aeneas output (Funs and Types) and quote-checked shims. Mathematical
 # specifications follow the stricter external-grounding rule: a spec counts
@@ -11,7 +12,7 @@
 Rind Aes Bytes ChaChaCursor Core Ed25519 FunsExternal GcmSpec GcmStreamProof Gf128 GhashSpec HaclCurve25519
 Rind HaclHashSpec HaclHmacHkdf HaclHpke HaclP256 Hide HolInverseMod
 Rind HolSha1 HolX25519 Lanes MlKemPacking MlKemSample Nist NistGroup P256Group P256Multiples P384Group P384Multiples
-Rind P521Group Rsa RsaCrt S2nGcm S2nGcmAe S2nMlDsa S2nMlKem Sha2 Sha2Rounds Sha3 Spec Vale XWing
+Rind P521Group Radix25519 Rsa RsaCrt S2nGcm S2nGcmAe S2nMlDsa S2nMlKem Sha2 Sha2Rounds Sha3 Spec Vale XWing
 Rind.Aarch64 AeadDispatch AeadVec AesGcmAead AesGcmApi AesGcmBytes AesGcmLong AesKey AesQuicDispatch Argon2 AwsLc
 Rind.Aarch64 Blockwise ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core CipherBytes CipherConstants
 Rind.Aarch64 DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Funs
@@ -53,7 +54,7 @@ Rind.Armv7 QuicDispatch Rng RsaDispatch RsaKey RsaPss RsaPublic Sha Sha512 Sha51
 Rind.Armv7 Types TypesExternal VgHmac X25519Agreement
 Rind.Armv7.Aes Funs FunsExternal Types
 Rind.Armv7.ChaCha20 Funs FunsExternal Types
-Rind.Armv7.Curve25519 Funs FunsExternal Types TypesExternal
+Rind.Armv7.Curve25519 Fiat FiatScalar Funs FunsExternal Types
 Rind.Armv7.Curves Funs FunsExternal Types TypesExternal
 Rind.Armv7.Kdf Funs Types
 Rind.Armv7.Nist Fiat Funs FunsExternal Types
@@ -70,6 +71,8 @@ Rind.Mcu Blockwise ChaCha20 CipherConstants DigestAlgorithm DigestApi DigestDisp
 Rind.Mcu GhashFold Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha512 Sha512Context Sha512Entry ShaBlocks
 Rind.Mcu Types TypesExternal VgHmac
 Rind.Mcu.Aes Funs Types
+Rind.Mcu.Edwards Ed25519 Funs FunsExternal Types
+Rind.Mcu.Edwards.Curve25519 Fiat FiatScalar
 Rind.Mcu.Symmetric Funs Types TypesExternal
 Rind.Portable AeadDispatch AesGcm AesGcmApi AesKey AesKw AesModesApi AesNohw AesNohwCipher AesNohwRound AesQuicDispatch
 Rind.Portable Blockwise ChaCha20 CipherConstants DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch Entry Funs
@@ -79,6 +82,10 @@ Rind.Portable MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem MlKemKeygen MlKemL
 Rind.Portable RsaPublic Sha Sha3 Sha512 Sha512Context Sha512Entry ShaBlocks SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types
 Rind.Portable TypesExternal VgHmac X25519Agreement XWing XWingApi
 Rind.Portable.Aes Funs Types
+Rind.Portable.Curve25519 Fiat FiatScalar
+Rind.Portable.Edwards Ed25519 Funs FunsExternal Types
+Rind.Portable.Edwards32 Ed25519 Funs FunsExternal Types
+Rind.Portable.Edwards32.Curve25519 Fiat FiatScalar
 Rind.Portable.Kdf Funs Types
 Rind.Portable.MlDsa Funs FunsExternal Types
 Rind.Portable.MlKem Funs FunsExternal Types

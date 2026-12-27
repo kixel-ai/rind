@@ -41,16 +41,34 @@ NSYM_QUOTES = (
 )
 FIELD_OPS = ("add", "sub", "opp", "from_montgomery", "to_montgomery", "nonzero", "selectznz", "set_one")
 SCALAR_OPS = ("add", "from_montgomery", "to_montgomery")
-FIAT_OPS = {
-    "p256": ("Armv7/Nist/Fiat", FIELD_OPS),
-    "p256_scalar": ("Armv7/Nist/Fiat", SCALAR_OPS),
-    "p384": ("Armv7/Nist/P384/Fiat", FIELD_OPS),
-    "p384_scalar": ("Armv7/Nist/P384/Fiat", (*SCALAR_OPS, "set_one")),
+SOLINAS_OPS = ("add", "sub", "opp", "carry", "carry_mul", "carry_square")
+CURVE25519_OPS = (*SOLINAS_OPS, "carry_scmul_121666", "to_bytes", "from_bytes")
+
+
+def curve25519(directory, bits):
+    """The axioms of Curve25519's field and scalar at one limb width. The Rust
+    names either width's module by the one path."""
+    path = "low.portable.curve25519"
+    return {
+        f"curve25519_{bits}": (f"{directory}/Curve25519/Fiat", "fiat_25519", f"{path}.field", CURVE25519_OPS),
+        f"curve25519_scalar_{bits}": (f"{directory}/Curve25519/FiatScalar", "fiat_25519_scalar", f"{path}.scalar", ("add", "mul")),
+    }
+
+
+# Each source fiat-crypto generated: the Lean module of its axioms, what its
+# functions' names start with, the Lean path to them, and the operations.
+FIAT_SOURCES = {
+    "p256_32": ("Armv7/Nist/Fiat", "fiat_p256", "low.generic.limb32.fiat_p256", FIELD_OPS),
+    "p256_scalar_32": ("Armv7/Nist/Fiat", "fiat_p256_scalar", "low.generic.limb32.fiat_p256_scalar", SCALAR_OPS),
+    "p384_32": ("Armv7/Nist/P384/Fiat", "fiat_p384", "low.generic.limb32.fiat_p384", FIELD_OPS),
+    "p384_scalar_32": ("Armv7/Nist/P384/Fiat", "fiat_p384_scalar", "low.generic.limb32.fiat_p384_scalar", (*SCALAR_OPS, "set_one")),
+    "p521_32": ("Armv7/Nist/P521/Fiat", "fiat_p521", "low.generic.limb32.fiat_p521", (*SOLINAS_OPS, "relax", "selectznz")),
+    **curve25519("Portable", 64),
+    **curve25519("Armv7", 32),
 }
-SOLINAS_OPS = ("add", "sub", "opp", "carry", "relax", "selectznz")
-FIAT_SOLINAS = {
-    "p521": (("Armv7/Nist/P521/Fiat",), "p521_32", "low.generic.limb32.fiat_p521", (*SOLINAS_OPS, "carry_mul", "carry_square")),
-}
+FIAT_ARGS = {"add": "z x y", "sub": "z x y", "mul": "z x y", "carry_mul": "z x y", "selectznz": "z flag x y", "set_one": "z"}
+# The Coq lemma behind each operation that has another name there.
+FIAT_LEMMAS = {"set_one": "one", "carry_scmul_121666": "carry_scmul_const"}
 AEAD = [
     ("true", "128", "encrypt", "Gcm_blocks_stdcall"),
     ("true", "256", "encrypt", "Gcm_blocks_stdcall"),
@@ -63,10 +81,8 @@ GROUPS = {
              for name in ("counter_block_spec", *(f"gcm{bits}_{op}_opt_spec" for _, bits, op, _ in AEAD))],
     "saw": [(SHA_MODULES["x86_64"], "compress_avx_spec", "rind/src/low/x86_64/sha512.rs")],
     "nsym": [(SHA_MODULES["aarch64"], "compress_aligned_spec", "rind/src/low/aarch64/sha512.rs")],
-    "fiat-crypto": [(module, f"fiat_{curve}_{op}_spec", f"rind/src/low/generic/fiat/{curve}_32.rs")
-                    for curve, (module, ops) in FIAT_OPS.items() for op in ops]
-    + [(module, f"fiat_{curve}_{op}_spec", f"rind/src/low/generic/fiat/{filename}.rs")
-       for curve, (modules, filename, _, ops) in FIAT_SOLINAS.items() for module in modules for op in ops],
+    "fiat-crypto": [(module, f"{prefix}_{op}_spec", f"rind/src/low/generic/fiat/{filename}.rs")
+                    for filename, (module, prefix, _, ops) in FIAT_SOURCES.items() for op in ops],
 }
 # Each axiom `check_axiom` has passed, which `check` holds GROUPS to.
 CHECKED = set()
@@ -195,13 +211,14 @@ def check_axiom(module, name, rust, call, quotes, citation=None):
     CHECKED.add((module, name, rust.resolve().relative_to(ROOT).as_posix()))
 
 
-def fiat_contract(source, name, modulus_pat=r"^//! m = [^\n]+\n"):
+def fiat_contract(source, name):
     """Quote the generated contract with the bounds on every newtype it uses."""
     contract = unique(
         rf"^/// The function {name} [^\n]*\n(?:///[^\n]*\n)+#\[inline\]\npub fn {name}\(([^\n]*)\) {{\n",
         source, name, re.M,
     )
-    quoted = [unique(modulus_pat, source, name, re.M)[0]]
+    # A Solinas prime is printed as `s - c`, a Montgomery modulus as itself.
+    quoted = [unique(r"^//! (?:m|s-c) = [^\n]+\n", source, name, re.M)[0]]
     for ty in sorted(set(re.findall(r"fiat_\w+_field_element", contract[1]))):
         quoted.append(unique(rf"^/\*\* The type {ty} [^\n]+\n/\*\* Bounds: [^\n]+\n", source, ty, re.M)[0])
     return "".join(quoted) + contract[0]
@@ -210,30 +227,18 @@ def fiat_contract(source, name, modulus_pat=r"^//! m = [^\n]+\n"):
 def check_fiat():
     importer = runpy.run_path(str(ROOT / "admin/import-fiat"))
     rev = importer["REV"]
-    for curve, (module, ops) in FIAT_OPS.items():
-        if f"{curve}_32" not in importer["PROVEN_SOURCES"]:
-            raise ValueError(f"unverified fiat-crypto source for {curve}")
-        rust = Path(importer["OUT"]) / f"{curve}_32.rs"
-        source = rust.read_text()
-        for op in ops:
-            name = f"fiat_{curve}_{op}"
-            args = {"add": "z x y", "sub": "z x y", "selectznz": "z flag x y", "set_one": "z"}.get(op, "z x")
-            call = f"low.generic.limb32.fiat_{curve}.{name} {args}"
-            lemma = "one" if op == "set_one" else op
-            citation = f"`{lemma}_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/WordByWordMontgomery.v"
-            check_axiom(module, name + "_spec", rust, call, [("rust", fiat_contract(source, name))], citation)
-    for curve, (modules, filename, prefix, ops) in FIAT_SOLINAS.items():
+    for filename, (module, prefix, path, ops) in FIAT_SOURCES.items():
         if filename not in importer["PROVEN_SOURCES"]:
             raise ValueError(f"unverified fiat-crypto source for {filename}")
         rust = Path(importer["OUT"]) / f"{filename}.rs"
         source = rust.read_text()
+        coq = "UnsaturatedSolinas" if re.search(r"^//! s-c = ", source, re.M) else "WordByWordMontgomery"
         for op in ops:
-            name = f"fiat_{curve}_{op}"
-            args = {"add": "z x y", "sub": "z x y", "carry_mul": "z x y", "selectznz": "z flag x y"}.get(op, "z x")
-            call = f"{prefix}.{name} {args}"
-            citation = f"`{op}_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/UnsaturatedSolinas.v"
-            for module in modules:
-                check_axiom(module, name + "_spec", rust, call, [("rust", fiat_contract(source, name, r"^//! s-c = [^\n]+\n"))], citation)
+            name = f"{prefix}_{op}"
+            call = f"{path}.{name} {FIAT_ARGS.get(op, 'z x')}"
+            lemma = FIAT_LEMMAS.get(op, op)
+            citation = f"`{lemma}_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/{coq}.v"
+            check_axiom(module, name + "_spec", rust, call, [("rust", fiat_contract(source, name))], citation)
 
 
 def quote(path):

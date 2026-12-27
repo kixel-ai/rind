@@ -213,6 +213,33 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "proofs/Rind/X86_64/ChaChaApi/FunsExternal.lean", "module\n")
     assert users <= set(affected("--changed=HEAD"))
 
+    # The Curve25519 proofs' copies import what their own target's translation
+    # and arithmetic are, not the template's names under another namespace.
+    write(root / "proofs/Rind/Portable/Curve25519/Msm.lean", "module\nimport Rind.Portable.Edwards.Ed25519Naf\n")
+    write(root / "proofs/Rind/Portable/Curve25519/Hooks.lean", "module\nimport Rind.Portable.Curve25519.Msm\n")
+    write(root / "proofs/Rind/X86_64/Ed25519Naf.lean", "module\nimport Rind.X86_64.Curve25519.Funs\n")
+    write(root / "proofs/Rind/X86_64/Ed25519.lean", "module\nimport Rind.X86_64.S2nCurve25519\nimport Rind.X86_64.X25519Bytes\n")
+    write(root / "proofs/Rind/X86_64/X25519Bytes.lean", "module\n")
+    write(root / "proofs/Rind/Armv7/CtEqual.lean", "module\n")
+    write(root / "proofs/Rind/X86_64/Ed25519Verify.lean", "module\nimport Rind.X86_64.Curve25519.Funs\nimport Rind.X86_64.Ed25519\n")
+    git("add", "proofs")
+    git("commit", "-qm", "Curve25519 fixtures")
+    signed = {"Armv7", "Portable.Edwards", "Portable.Edwards32", "Mcu.Edwards"}
+    write(root / "proofs/Rind/Portable/Curve25519/Msm.lean", "module\nimport Rind.Portable.Edwards.Ed25519Naf\n-- edit\n")
+    selected = set(affected("--changed=HEAD"))
+    assert {f"Rind.{t}.Ed25519Verify" for t in signed} <= selected and "Rind.X86_64.Ed25519Verify" not in selected, selected
+    restore("proofs/Rind/Portable/Curve25519/Msm.lean")
+    write(root / "proofs/Rind/Armv7/CtEqual.lean", "module\n-- edit\n")
+    selected = set(affected("--changed=HEAD"))
+    assert {f"Rind.{t}.Ed25519Verify" for t in signed} <= selected, selected
+    restore("proofs/Rind/Armv7/CtEqual.lean")
+    # Each limb width's and each SHA-512's translation of the API's Rust.
+    for path in ("mid/ed25519.rs", "low/portable/curve25519_tables_32.rs"):
+        write(root / "rind/src" / path, "")
+        selected = set(affected("--changed=HEAD"))
+        assert {f"Rind.{t}.{m}" for t in signed - {"Armv7"} for m in ("Funs", "Ed25519Verify")} <= selected, selected
+        (root / "rind/src" / path).unlink()
+
     # Files outside the import graph. Each case changes one of these, and the
     # last ones what no scoped run can check.
     write(root / "proofs/Rind/Keccak.lean", "module\n")
@@ -368,7 +395,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     driver = (root / "admin/prove").read_text()
     write(root / "admin/prove", driver + "# edit\n")
     found = select()
-    assert {"apple", "isa", "pilot", "dalek", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
+    assert {"apple", "isa", "pilot", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
     assert "what the change to admin/prove affects" in found["left"], found
     prove = found["module"]
     restore("admin/prove")
@@ -416,7 +443,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     crate(dev="2")
     assert not select()["module"], select()
     crate(translated="2")
-    assert "Rind.X86_64.MlKem.Funs" in (found := select())["module"] and "dalek" in found["check"], found
+    assert "Rind.X86_64.MlKem.Funs" in (found := select())["module"], found
     crate()
 
     # Kraken's importers name it. Everything else is under every proof.
@@ -469,15 +496,20 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         actual = subprocess.check_output([BASH, "-c", f"{hosts}{state}\n{block}"], cwd=root, text=True)
         assert int(actual) == want, (state, actual)
 
-    # No run judges the theorems without cake_lpr's check of their certificates.
-    block = r"""python3() { echo "$3"; }; files_hash() { :; }; skipped=() modules=(Rind.Keccak) policy=() out=verdicts
+    # Report a skipped comparison only when this run was due to make it.
+    block = r"""python3() { echo "$3"; }; files_hash() { :; }; skipped=($vectors) modules=(${changed:+Rind.Keccak}) policy=() out=verdicts
 mkdir -p verdicts/kernel-replay
-eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)" """
+eval "$(sed -n '/^due() {/,/^}/p; /^due_verdicts() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)"; echo "${skipped[@]}" """
+    unjudged = "the verdicts in benchmarks/lean-proofs.json (they need every other check listed here)"
     for state, want in [
         ("bv_lrat=1 changed='' checks=()", "verdicts/kernel-replay/dependencies"),
-        ("bv_lrat='' changed='' checks=()", ""),
+        ("bv_lrat='' changed='' checks=()", unjudged),
+        ("bv_lrat=1 changed='' checks=() vectors=vectors", f"vectors {unjudged}"),
         ("bv_lrat=1 changed=main checks=(verdicts-full)", "--changed"),
-        ("bv_lrat='' changed=main checks=(verdicts-full)", ""),
+        ("bv_lrat='' changed=main checks=(verdicts-full)", unjudged),
+        ("bv_lrat=1 changed=main checks=(verdicts-delta)", "--delta"),
+        ("bv_lrat='' changed=main checks=(verdicts-delta)", unjudged),
+        ("bv_lrat='' changed=main checks=()", ""),
         ("bv_lrat=1 changed=main checks=()", ""),
     ]:
         actual = subprocess.check_output([BASH, "-c", f"{state}\n{block}"], cwd=root, text=True)
@@ -667,6 +699,15 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
         refused = subprocess.run(check, cwd=root, capture_output=True, text=True)
         assert refused.returncode == 1 and refused.stderr.startswith(f"proofs/Rind/X86_64/{path}.lean: may not mark"), refused
         file.unlink()
+
+    # So are the copies of the Ed25519 proofs over curve25519-dalek.
+    retired = root / "proofs/Rind/Portable/Edwards32/Dalek.lean"
+    write(retired, "module\npublic import Rind.Dalek\n")
+    kept = root / "proofs/Rind/Mcu/Edwards/Dalek.lean"
+    write(kept, "module\n-- edited\n")
+    subprocess.run([BASH, "admin/lean-copies", "--clean"], cwd=root, check=True)
+    assert not retired.exists() and kept.exists()
+    kept.unlink()
 
     # Even at retired paths, tracked files, hand-written modules and symlinks survive.
     write(funs, generated)

@@ -5,7 +5,7 @@ and the lemmas Mathlib and Aeneas prove:
 
 | Trusted | For | What checks it |
 |---|---|---|
-| Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. It follows compiled types and bodies into imported modules and always rejects `sorryAx`. Beyond Lean's own axioms and the [reviewed allowlist](../allowed-axioms.jsonl), the audit and [`#bv_axioms`](../Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. That checks the claim's shape; [the certificate check](#bv_decide-certificates) then checks each certificate with cake_lpr. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
+| Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. It follows compiled types and bodies into imported modules and always rejects `sorryAx`. Beyond Lean's own axioms and the [reviewed allowlist](../allowed-axioms.jsonl), the audit and [`#bv_axioms`](../Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. That checks the claim's shape; [the certificate check](#bv_decide-certificates) then checks each certificate with cake_lpr. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
 | Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` | the Lean translation computes what the Rust does. It omits drops. [Drop glue](release-rust.md#release-drop-glue) has separate ELF proofs | upstream's tests and [differential tests against checked Rust](../../admin/spec-tests) for rind's executable models |
 | [Drop glue](release-rust.md#release-drop-glue)'s ELF reader, LLVM's x86_64 disassembler, the linker, loader and ABI, `detect_once`, `__rust_dealloc`, and [hand-read](../Rind/Drop/Blocks.lean) [tables](../Rind/Drop/Tagged.lean) of each value's blocks and valid tags | the release rlib and its entries hold the bytes, relocations, sizes and tables printed, and a program links and loads them as such. `detect_once` finds AVX2 only where the CPU has it, and it and `__rust_dealloc` keep the ABI and write only what is theirs. A value holds the blocks its table lists, apart from each other, the value and the stack, and only the one marked public is not secret | [proofs on ArmPilot and Kraken](release-rust.md#drops-proven-from-machine-code) of every entry, the `box_*` frees and `rind::KeyPair`'s accessors under these premises, which `{Aarch64,X86_64}Witness.lean` meet. `DropCheck.lean` compares the proven code with what the reader prints. [Cosimulation](release-rust.md#cosimulation) checks every entry's certificate on the CPU and under SDE or qemu-aarch64. `admin/drop-glue-test`, `admin/drop-manifest`, and the whole-value and heap wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m4/aeneas-fn-pointers.md) retires them |
@@ -81,10 +81,12 @@ So a formula that passes is plain data of Lean's own library, whoever wrote its
 module, and `admin/lean_dependencies.py` does not count it as an assumption of
 the theorems whose proofs use the axiom: the kernel checked what each concludes
 from it, so a wrong formula fails the proof instead of weakening the theorem. It
-does not test that itself: this check covers every module the kernel replay
-does, the replay refuses a certificate axiom from any other, such as a fetched
-package's, and `admin/prove lean` gives no verdict without this check. A theorem
-whose statement names the formula still rests on it.
+does not test that itself: a full run's check covers every module its kernel
+replay does, the replay refuses a certificate axiom from any other, such as a
+fetched package's, and `admin/prove lean` gives no verdict where this check
+cannot run. `--changed` checks only the certificates of the modules the diff
+affects, even when it computes verdicts for the whole graph. Main's nightly
+run checks the rest. A theorem whose statement names the formula still rests on it.
 
 That leaves trusted Lean's own compiled bit-blaster and CNF generator, which
 must compute what the kernel's definitions do, its quoting of a value as a term,
@@ -101,7 +103,8 @@ When changing an assumption, review its statement and provenance, update
 the ledger and theorem pins, and edit the allowlist in the same PR. Put
 one fully qualified name per line in compact JSON, sorted by line, with
 a string for each text component and an integer for each numeric one.
-For example, `["RustAx","subtle"]` names `RustAx.subtle`.
+For example, `["rind","x86_64","word_recip_spec_generated"]` names
+`rind.x86_64.word_recip_spec_generated`.
 `admin/ledger check` checks the format. `admin/prove lean --changed` rejects
 unlisted axioms under the modules an edit affects, and the full run, main's
 nightly, any other and entries unused across all replay groups.

@@ -75,8 +75,8 @@ Outside the model:
   checks crates against RustSec's advisories, licenses, and sources, and
   `cargo vet` holds the `rind` crate's dependencies, not its adapters', to an
   audit, a trusted publisher, or an exemption. LLMs wrote rind's own audits.
-  An exemption accepts a version without one, as for curve25519-dalek,
-  getrandom, libc, and libcrux-hacl-rs.
+  An exemption accepts a version without one, as for getrandom, libc,
+  and libcrux-hacl-rs.
   See [SECURITY.md](../../SECURITY.md#supply-chain).
 - A compiler or flags other than CI's: constant time is checked on the
   builds CI makes for Linux, so a user's own toolchain, a non-Linux target,
@@ -116,13 +116,12 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
 | Rattle | `3237c1496bb7` | `admin/import-proof-quotes` | Lean definitions of `vpmadd52` and the AES rounds, to compare rind's model with |
 | BoringSSL | `a6b31b98e6b8` | `admin/import-boringssl` | copied code |
-| BAIF's curve25519-dalek fork | `f6351dfe59cd` | `admin/import-dalek` | Lean translation, specs and proofs |
 | OpenSSL | `e6d19b7ea820` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM, its proof excerpts, and the AES and CTR specs |
 | pyca/verified-garbage | `c692639e134f` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
 | sail-arm | `329d5009fe33` | `admin/import-sail` | Armv9.4-A, translated from Arm ASL 2023-03 |
 | Sail | `60695b1ea377` | `admin/sail-snapshot` | Lean backend for the AArch64 pilot |
-| fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' field arithmetic on armv7 and the portable backend |
+| fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' and Curve25519's field and scalar arithmetic on armv7 and the portable backend |
 | mlkem-native | `e03f864b922a` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
 | s2n-bignum | `aa59eba476b9` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
@@ -136,7 +135,6 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | draft-connolly-cfrg-xwing-kem | `984c2f7a93b8` | `admin/sync-vectors` | X-Wing test vectors |
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
-| curve25519-dalek | 5.1.0 | `Cargo.lock` | X25519 and Ed25519 arithmetic on armv7 and the portable backend |
 | getrandom | 0.4.4 | `Cargo.lock` | the random source: the operating system's by default |
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
 | libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
@@ -296,7 +294,9 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   Linux 6.12. We have not repeated it. It used one Zen 5 core and one Zen 5c
   core, each reserved with its SMT sibling idle. No case and no control crossed dudect's threshold of 4.5,
   and the planted leak was found every time. A clean result on this one CPU
-  guarantees nothing for any other, or for code changed since. Each cell gives
+  guarantees nothing for any other, or for code changed since, as the portable
+  X25519 and Ed25519 have: those cells timed curve25519-dalek, not the
+  fiat-crypto arithmetic that replaced it. Each cell gives
   |t| in the case's two runs, then the highest |t| of its four A/A controls,
   where both classes are the same secret:
 
@@ -431,14 +431,13 @@ from:
   but none of it constant-time.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
-- **curve25519-dalek's serial backend**, X25519 and Ed25519 on armv7 and the portable backend.
-  rind [vendors and checks](../../proofs/docs/curve25519-dalek.md#curve25519-daleks-proofs)
-  Beneficial AI Foundation's Lean proofs for X25519 and Ed25519 on armv7
-  and the portable backend. The [portable X-Wing proof](../../proofs/Rind/X86_64/XWingApi.lean)
-  uses those X25519 contracts with portable ML-KEM-768, SHAKE256 and SHA3-256
-  for key generation, encapsulation and decapsulation. rind compares the translated definitions with
-  the crates.io release at both word widths. A HOL Light proof covers
-  armv7's NEON ladder.
+- **rind's Curve25519 over fiat-crypto's arithmetic**, X25519 and Ed25519 on armv7 and the
+  portable backend: the Edwards comb, half-size double-scalar multiplication, Montgomery ladder,
+  decompression and scalar reduction. Lean proves them, from the APIs down, at both limb widths
+  over fiat-crypto's Coq synthesis lemmas, restated as axioms. The
+  [portable X-Wing proof](../../proofs/Rind/X86_64/XWingApi.lean) uses the X25519 theorems with
+  portable ML-KEM-768, SHAKE256 and SHA3-256 for key generation, encapsulation and
+  decapsulation. A HOL Light proof covers armv7's NEON ladder.
 
 Primitives whose reference is weak: HPKE has no aws-lc-rs counterpart, so its
 differential tests compare with `hpke-rs`, another Rust crate, and its fuzz

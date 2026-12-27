@@ -61,9 +61,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   x-coordinate of the scalar multiple over the field's extension by the
   square root of 2, whose points cover curve25519 and its twist.
   `rind.spec.rfcx25519_eq_ladder` proves the spec RFC 7748's ladder with
-  conditional swaps, as Beneficial AI Foundation states it, through which
-  `vgX25519_eq_rfcx25519` and `dalekX25519_eq_rfcx25519` hold for all
-  numeric inputs.
+  conditional swaps, through which `vgX25519_eq_rfcx25519` holds for all
+  numeric inputs, and so do the X25519 theorems of armv7 and the portable backend.
 - The restatement of each s2n-bignum, mlkem-native, and aws-lc-verification
   theorem, and of each of rind's own HOL Light theorems, as an axiom, under the composition rule in the
   [verification epic](/quest/m2/verified/README.md#composition-rule), and on aarch64 the
@@ -259,14 +258,13 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   awslabs/s2n-bignum#450 and rind's own, which
   `admin/prove cosim` checks against the CPU as s2n-bignum checks its own.
 - For X25519 and Ed25519 on armv7 and the portable backend
-  (including microcontrollers), BAIF's `RustAx.subtle` contract and the
-  translation and patches `admin/prove dalek` checks against the crates.io
-  release. For the 64-bit backend this includes folding `SIXTEEN_P` to literal
-  limbs and trusting rustc's compile-time equality check. The ordinary
-  portable Ed25519 caller translation is shared across limb widths and assumes
-  the Rust above dalek is width-independent. The microcontroller callers
-  are translated separately. X25519 agreement, including its use in portable X-Wing, also relies on BAIF's
-  `RustAx.zeroize`. For X25519's NEON
+  (including microcontrollers), and portable X-Wing's X25519, fiat-crypto's Coq synthesis
+  lemmas for its field and scalar arithmetic, which the `Fiat` and `FiatScalar` modules restate as
+  axioms at each limb width. `admin/prove quotes` checks each one's quoted contract against the
+  imported Rust. Trust fiat-crypto's Rust printer, `admin/import-fiat`'s edits and the
+  restatements. Ed25519 is translated on 64-bit limbs, and on 32-bit ones over the ordinary SHA-512
+  (`Portable/Edwards32`) and the microcontrollers' rolled one (`Mcu/Edwards`). The portable X25519 is
+  translated on 64-bit limbs only; armv7's covers the same Rust on 32-bit ones. For X25519's NEON
   ladder, the fork's AArch32 model in `aarch32/`, which `admin/prove cosim`
   checks against qemu-arm.
 - The translation ignores drops, which here wipe keys and keyed state and

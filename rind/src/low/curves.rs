@@ -21,7 +21,10 @@ pub(crate) use super::generic::{
     },
 };
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
-pub(crate) use super::portable::curve25519::curve25519_x25519base;
+pub(crate) use super::portable::curve25519::{
+    bignum_madd_n25519, bignum_mod_n25519, bignum_mul_p25519, bignum_neg_p25519,
+    curve25519_x25519base, edwards25519_decode, edwards25519_msm, edwards25519_scalarmulbase,
+};
 
 cfg_if::cfg_if! {
     if #[cfg(rind_backend = "x86_64")] {

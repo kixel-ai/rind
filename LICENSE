@@ -336,22 +336,13 @@ OpenSSL <https://github.com/openssl/openssl>
   Copyright 2017-2026 The OpenSSL Project Authors. All Rights Reserved.
   License: Apache-2.0. OpenSSL has no NOTICE file.
 
-curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
-
-  What: the curve25519-dalek 5.1 dependency used by armv7 and the portable
-  backend. Its license adds the Beneficial AI Foundation's line below.
-  Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
-  Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
-  Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
-  License: BSD-3-Clause.
-
 fiat-crypto <https://github.com/mit-plv/fiat-crypto>
 
   What: the files under rind/src/low/generic/fiat, which admin/import-fiat
   takes from fiat-crypto's generated Rust at commit
   67316f05d771f7f2db62beede59e9b56406a9efd, its fiat-crypto crate's 0.3.0
-  release: field arithmetic for P-256, P-384 and P-521, and
-  P-256 and P-384 scalar arithmetic, on 64-bit and 32-bit words.
+  release: field arithmetic for P-256, P-384, P-521 and Curve25519, and
+  P-256, P-384 and Curve25519 scalar arithmetic, on 64-bit and 32-bit words.
   Copyright (c) 2015-2020 the fiat-crypto authors.
   License: MIT OR Apache-2.0 OR BSD-1-Clause, which the files keep, taken
   under Apache-2.0. fiat-crypto has no NOTICE file.
@@ -444,18 +435,6 @@ sail-arm <https://github.com/rems-project/sail-arm>
   Copyright (c) 2023 Arm Limited (or its affiliates), Thomas Bauereiss,
   Brian Campbell, Alasdair Armstrong, Alastair Reid, Peter Sewell
   License: BSD-3-Clause-Clear.
-
-Beneficial AI Foundation's elliptic-curve
-<https://github.com/Beneficial-AI-Foundation/elliptic-curve>
-
-  What: proofs/elliptic-curve, rind's fork of its Lean library of
-  elliptic curves, which the curve25519-dalek specs in
-  proofs/curve25519-dalek state X25519 and edwards25519 over, at the
-  commit its RIND.md names. Its files carry upstream's own copyright
-  headers but no SPDX comment; this entry names their license. The files
-  RIND.md lists as changed say so in their headers.
-  Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
-  License: Apache-2.0. elliptic-curve has no NOTICE file.
 
 libsecp256k1 <https://github.com/bitcoin-core/secp256k1>
 
@@ -788,9 +767,6 @@ BSD 3-Clause license
 Copyright (c) 2004, Gerwin Klein, Tobias Nipkow, Lawrence C. Paulson. All rights reserved.
 Copyright (c) 2004, contributing authors of the Archive of Formal Proofs. All rights reserved.
 Copyright (c) 2013-2019 Galois Inc. All rights reserved.
-Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
-Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
-Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
 Copyright (c) Individual contributors. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without

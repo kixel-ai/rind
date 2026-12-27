@@ -121,13 +121,8 @@ AUDITED_FOUNDATIONS = (
 # - verified-garbage: LLM-generated ISA models, specs, and proofs; only rests on
 #   foundations once refined against an audited ISA (such as Arm ASL via Sail or
 #   s2n-bignum's x86.ml) and proven equivalent to Rind/audited specs.
-# - curve25519-dalek: Beneficial AI Foundation's Lean proofs, held at ? until
-#   externally audited.
-# - elliptic-curve: the curve definitions those proofs' statements name.
 UNAUDITED_TREES = (
     ("proofs/verified-garbage/", "vendored verified-garbage code"),
-    ("proofs/curve25519-dalek/", "Beneficial AI Foundation's unaudited curve25519-dalek proofs"),
-    ("proofs/elliptic-curve/", "the elliptic curves Beneficial AI Foundation's specs are stated over, unaudited"),
 )
 
 # The leakage policy needs its own audit even when Kraken proves the step.
@@ -519,17 +514,34 @@ def quoted_axioms() -> dict[tuple[tuple, tuple], str]:
     """The Rust file each axiom, as its (module, name), speaks for where it
     restates a theorem of fiat-crypto, Vale, SAW or NSym: `admin/proof-quotes`
     lists it and checks its quote of the upstream text, and
-    proofs/allowed-axioms.jsonl pins its name."""
+    proofs/allowed-axioms.jsonl pins its name. A copy that admin/lean-copies
+    maps is the same quote of the same Rust, by its own target's name. Each
+    still needs its own signature."""
     allowed = load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
-    axioms = {}
+    quotes = {}
     for line in subprocess.check_output([sys.executable, ROOT / "admin/proof-quotes", "list"], text=True).splitlines():
         source, file, leaf, rust = line.split()
         if source not in {"fiat-crypto", "vale", "saw", "nsym"}:
             raise ValueError(f"unknown quote source {source}")
-        module = ("Rind", *file.removesuffix(".lean").split("/"))
+        quotes[(("Rind", *file.removesuffix(".lean").split("/")), leaf)] = rust
+    declared = {}
+    for name in allowed:
+        declared.setdefault((name[:2], name[-1]), set()).add(name)
+    made = {}
+    for source, copy in copies():
+        module = tuple(source.split("."))
+        for leaf in (leaf for quoted, leaf in quotes if quoted == module):
+            for name in declared[("rind", module[1].lower()), leaf]:
+                target = tuple(copied(".".join(name), (source, copy)).split("."))
+                if target not in allowed:
+                    raise ValueError(f"proofs/allowed-axioms.jsonl does not list {'.'.join(target)}, which {copy} copies from {source}")
+                made[tuple(copy.split(".")), target] = quotes[module, leaf]
+    axioms = dict(made)
+    for (module, leaf), rust in quotes.items():
         # The ledger requires a unique declaration in that file. Refuse
-        # ambiguous short names even across files in the same translation.
-        name, = (n for n in allowed if n[:2] == ("rind", module[1].lower()) and n[-1] == leaf)
+        # ambiguous short names even across files in the same translation,
+        # other than the copies made there.
+        name, = declared[("rind", module[1].lower()), leaf] - {name for _, name in made}
         axioms[module, name] = rust
     return axioms
 
@@ -660,10 +672,6 @@ UNSIGNABLE = (
     ("Cosim", "vendored LLM-generated code"),
     ("VerifiedGarbage", "vendored LLM-generated code"),
     ("VgOwned", "vendored LLM-generated code"),
-    ("Curve25519Dalek", "externally unaudited proofs"),
-    ("ForHumans", "externally unaudited proofs"),
-    ("Proofs", "externally unaudited proofs"),
-    ("EllipticCurve", "externally unaudited specs"),
 )
 
 
@@ -892,6 +900,10 @@ COPY_RENAMES = (
     (r"Rind\.Armv7\.Nist\.P521\..+", r"^rind\.armv7\.nist\.", "rind.armv7.nist.P521."),
     (r"Rind\.Armv7\.(Nist\.P384\..+|P384Scalar)", "256", "384"),
     (r"Rind\.Armv7\.P521Scalar", "256", "521"),
+    # Curve25519's copies live in the namespace of the translation they are over.
+    (r"Rind\.(Portable|Mcu)\.Edwards\..+", r"^rind\.(portable|mcu)\.(?!edwards\.)(?:(?:curve25519|rsa)\.)?", r"rind.\1.edwards."),
+    (r"Rind\.Portable\.Edwards32\..+", r"^rind\.portable\.(?:(?:edwards|curve25519|rsa)\.)?", "rind.portable.edwards32."),
+    (r"Rind\.Armv7\.Curve25519\..+", r"^rind\.armv7\.(?!curve25519\.)(?:rsa\.)?", "rind.armv7.curve25519."),
     # ChaCha20's APIs over the translation that leaves AES opaque.
     (r"Rind\.(X86_64|Aarch64)\.ChaChaApi\..+", r"^rind\.(\w+)\.(?:symmetric\.)?(?!chachaapi\.)", r"rind.\1.chachaapi."),
 )

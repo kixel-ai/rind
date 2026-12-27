@@ -213,8 +213,8 @@ CI tests this backend on x86_64 with `--cfg rind_portable`.
 | HPKE, over the rows it builds on | ? (X25519 with AES-128-GCM) · rind | ? (X25519 with AES-128-GCM; Linux only) · rind | rind |  |
 | PBKDF2 | verified-garbage + rind | rind |  |  |
 | Argon2id | ? · libsodium + rind |  | rind |  |
-| X25519 | ✓ · s2n-bignum |  | ? · BoringSSL + curve25519-dalek | ? · curve25519-dalek |
-| Ed25519 | ? · s2n-bignum + Graviola + rind |  | ? · curve25519-dalek + rind |  |
+| X25519 | ✓ · s2n-bignum |  | ? · BoringSSL + fiat-crypto + rind | ? · fiat-crypto + rind |
+| Ed25519 | ? · s2n-bignum + Graviola + rind |  | ? · fiat-crypto + Graviola + rind |  |
 | P-256 ECDH, ECDSA | ? (ECDH, ECDSA with SHA-256) · verified-garbage + s2n-bignum + Graviola |  | ? (ECDH, ECDSA with SHA-256) · fiat-crypto + rind ⚡ + Graviola ⚡ | fiat-crypto + rind + Graviola ⚡ |
 | P-384 ECDH, ECDSA | ? (ECDH, ECDSA with SHA-384) · s2n-bignum + rind + Graviola + verified-garbage |  | ? (ECDH, ECDSA with SHA-384) · fiat-crypto + rind + Graviola | fiat-crypto + rind |
 | P-521 ECDH, ECDSA | ? (ECDH, ECDSA with SHA-512) · s2n-bignum + rind |  | ? (ECDH, ECDSA with SHA-512) · fiat-crypto + rind | fiat-crypto + rind |
@@ -284,8 +284,8 @@ CI tests this backend on x86_64 with `--cfg rind_portable`.
   carry chains in registers there, and on x86_64 armv7's P-256 loop widened
   to `u128` ran ECDH and verification no faster end to end. The 64-bit columns
   are the ones this table's portable column describes; 32-bit portable
-  targets run armv7's sources. Portable X25519 and Ed25519 are proven
-  at both widths with dalek's serial backend and default limb width.
+  targets run armv7's sources. Portable X25519 and Ed25519 run
+  fiat-crypto's field and scalar arithmetic at both widths, and are proven at both.
 - P-521 on armv7: rind and aws-lc-rs both run [fiat-crypto]'s field
   arithmetic, which spills no carry flag there. A `umaal` multiply ran more
   instructions in [#281], so rind keeps the verified code.
@@ -327,20 +327,20 @@ including the proof and test inputs that differ from the shipped code.
   32-bit microcontrollers against FIPS 180-4 in Lean; its Ed25519 signing and half-size verification
   glue on aarch64 (with the SHA-3 instructions, and on Linux without them;
   `proofs/Rind/X86_64/Ed25519.lean` and `Ed25519Verify.lean`, which `admin/prove` also writes for
-  aarch64) and on x86_64 (over s2n-bignum's routines); its Ed25519 on armv7 and the portable
-  backend, from its signature API down to [curve25519-dalek] and either [aws-lc]'s SHA-384/512 on
-  armv7 or the ordinary and rolled Rust SHA-512 on the portable backend; and its P-384 and P-521
-  ECDH and ECDSA glue, generator combs, and twin multiplications on x86_64 and aarch64
-  (`proofs/Rind/X86_64/P384Agreement.lean`, `P384Keygen.lean`, `P384Signature.lean`,
-  `P521Agreement.lean`, `P521Keygen.lean`, `P521Signature.lean`, and their aarch64 copies), over
-  s2n-bignum's and, for P-384, verified-garbage's routines, with the AVX2, SSE2, and NEON comb table
-  select models tested against the CPU. On armv7, the [P-384](proofs/Rind/Armv7/Nist/P384/) and
-  [P-521](proofs/Rind/Armv7/Nist/P521/) proofs cover key generation, ECDH and ECDSA through the
-  public APIs, including SEC 1 decompression and cached verification, assuming the 32-bit
-  fiat-crypto and SHA-512 block contracts. On x86_64 and aarch64, Lean proves streaming Poly1305 and
-  incremental ChaCha20-Poly1305 sealing against RFC 8439 across arbitrary splits. It inherits the
-  unaudited verified-garbage models and proofs of ChaCha20's routines and, on x86_64, of the
-  Poly1305 updates.
+  aarch64) and on x86_64 (over s2n-bignum's routines); its Ed25519 and X25519 on armv7 and the
+  portable backend, from their APIs down to [fiat-crypto]'s field and scalar arithmetic, and for
+  Ed25519 either [aws-lc]'s SHA-384/512 on armv7 or the ordinary and rolled Rust SHA-512 on the
+  portable backend; and its P-384 and P-521 ECDH and ECDSA glue, generator combs, and twin
+  multiplications on x86_64 and aarch64 (`proofs/Rind/X86_64/P384Agreement.lean`, `P384Keygen.lean`,
+  `P384Signature.lean`, `P521Agreement.lean`, `P521Keygen.lean`, `P521Signature.lean`, and their
+  aarch64 copies), over s2n-bignum's and, for P-384, verified-garbage's routines, with the AVX2,
+  SSE2, and NEON comb table select models tested against the CPU. On armv7, the
+  [P-384](proofs/Rind/Armv7/Nist/P384/) and [P-521](proofs/Rind/Armv7/Nist/P521/) proofs cover key
+  generation, ECDH and ECDSA through the public APIs, including SEC 1 decompression and cached
+  verification, assuming the 32-bit fiat-crypto and SHA-512 block contracts. On x86_64 and aarch64,
+  Lean proves streaming Poly1305 and incremental ChaCha20-Poly1305 sealing against RFC 8439 across
+  arbitrary splits. It inherits the unaudited verified-garbage models and proofs of ChaCha20's
+  routines and, on x86_64, of the Poly1305 updates.
 
 ### [Argon2's reference]
 
@@ -714,23 +714,6 @@ including the proof and test inputs that differ from the shipped code.
   for every parameter set, on all x86_64, aarch64 and armv7 tiers and the 64-bit portable backend.
   The aarch64 fallback without crypto instructions is verified on Linux.
 
-### [curve25519-dalek]
-
-- **Pin** [`f6351dfe59cd`](admin/import-dalek)
-- **License** BSD-3-Clause
-- **Use** dependency, with its serial backend, for armv7 and the portable backend
-- **Verification** rind [vendors](proofs/curve25519-dalek/RIND.md) and kernel-checks Beneficial AI
-  Foundation's Lean proofs of the functions X25519 and Ed25519 call on armv7 and the portable
-  backend. `admin/prove dalek` compares the reached definitions with the crates.io release
-  translated for the serial backend with precomputed tables, on both 32- and 64-bit limbs. [rind's
-  proofs](proofs/docs/curve25519-dalek.md#curve25519-daleks-proofs) use those theorems directly for
-  X25519 public keys, shared secrets without NEON and Ed25519 on every armv7 CPU and portable builds
-  with the serial backend and default limb width. Portable X-Wing uses the same X25519 proofs.
-  rind's HOL Light proofs cover [BoringSSL]'s NEON ladder and [aws-lc]'s SHA-384/512 routines. Its
-  `fiat` backend would run [fiat-crypto]'s verified field arithmetic instead, but only a `--cfg`
-  flag for the whole build selects it, which rind rejects on armv7. Portable builds overriding the
-  backend to `fiat` are outside the proof.
-
 ### [ref-impl-simulation]
 
 - **License** MIT
@@ -755,16 +738,17 @@ including the proof and test inputs that differ from the shipped code.
 
 - **Pin** [`67316f05d771`](admin/import-fiat)
 - **License** MIT OR Apache-2.0 OR BSD-1-Clause
-- **Use** copied, by `admin/import-fiat`: its NIST curve field and scalar arithmetic for armv7 and
-  the portable backend, with each select's mask and each subtraction's borrow out behind a value
-  barrier, as its C has the masks with `--use-value-barrier`, and its additions, subtractions, and
-  multiplications wrapping, so debug builds check none for overflow
+- **Use** copied, by `admin/import-fiat`: its NIST curve and Curve25519 field and scalar arithmetic
+  for armv7 and the portable backend, with each select's mask and each subtraction's borrow out
+  behind a value barrier, as its C has the masks with `--use-value-barrier`, and its additions,
+  subtractions, and multiplications wrapping, so debug builds check none for overflow
 - **Verification** [Coq
   proofs](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd) that
   each generated field operation is correct: evidence for the arithmetic of the Rust fiat-crypto
   prints. rind's copy is that Rust with `admin/import-fiat`'s mechanical edits, which
   `admin/import-fiat --check` undoes to fiat-crypto's exact files; the compiled copy is tested, not
-  proved. rind's point formulas, inversion, and table lookup over them are not covered.
+  proved. rind's own Lean proofs cover the point formulas, inversion, and table lookup over them for
+  Curve25519 at both limb widths and for the NIST curves on armv7, not the portable NIST ones.
 
 ### [verified-garbage]
 
@@ -863,15 +847,6 @@ including the proof and test inputs that differ from the shipped code.
 - **Verification** [AArch64 forms marked `sail` in the
   inventory](proofs/docs/aarch64-sail.md#the-aarch64-sail-pilot) refine the EL0 slice, including the
   emitted word, next PC and ordered data addresses
-
-### [elliptic-curve]
-
-- **License** Apache-2.0
-- **Use** copied, for the proofs only: its Lean library of elliptic curves, which the
-  curve25519-dalek specs `proofs/curve25519-dalek` vendors state X25519 and edwards25519 over, as
-  rind's fork in `proofs/elliptic-curve`, whose `RIND.md` lists rind's changes
-- **Verification** its own Lean proofs about the curves it defines; `admin/prove` builds and
-  kernel-replays, with rind's, the modules BAIF's specs import
 
 <!-- admin/audit sources: end -->
 
@@ -1400,6 +1375,13 @@ remain unverified.
 On x86_64 and aarch64, X25519 directly uses the s2n-bignum implementation,
 but on x86_64 CPUs with AVX-512 IFMA, which run verified-garbage's (see above).
 
+On armv7 and the portable backend, X25519 and Ed25519 run [fiat-crypto]'s
+field and scalar arithmetic under rind's own point formulas: a signed
+radix-16 comb of 32 tables of 8 points for the base point, a Montgomery
+ladder for X25519's shared secret, except on armv7 with NEON, and for Ed25519
+verification the half-size check of the 64-bit backends, over its tables of
+64 odd multiples of `B` and `2^128 B`. `proofs/` proves all of it in Lean.
+
 ### ML-KEM
 On aarch64, and on x86_64 CPUs with AVX2, the core polynomial arithmetic --
 the NTT, inverse NTT, base multiplication and reduction -- is provided by
@@ -1562,8 +1544,9 @@ encapsulation, and parsing and decapsulating a ciphertext. The generated
 key carries evidence that all nine matrix samples finish, even if VG's
 bounded sampler makes rind recompute the matrix. The proof distinguishes
 X25519's base point in key generation and encapsulation from its ladder
-on a peer share in encapsulation and decapsulation. Portable uses dalek
-for both and the unbounded ML-KEM sampler throughout.
+on a peer share in encapsulation and decapsulation. Portable uses rind's
+Edwards comb and Montgomery ladder over fiat-crypto's arithmetic, and the
+unbounded ML-KEM sampler throughout.
 
 The draft's text takes an all-zero X25519 secret, from a public key or a
 ciphertext of small order, as any other, and `rind::kem` follows it: the
@@ -2143,8 +2126,6 @@ XChaCha20-Poly1305 on every armv7 CPU.
 [SPHINCS+]: https://github.com/sphincs/sphincsplus/tree/bas/fips205
 [XKCP]: https://github.com/XKCP/XKCP
 [SUPERCOP]: https://bench.cr.yp.to/supercop.html
-[curve25519-dalek]: https://github.com/dalek-cryptography/curve25519-dalek
-[elliptic-curve]: https://github.com/Beneficial-AI-Foundation/elliptic-curve
 [ref-impl-simulation]: https://github.com/Beneficial-AI-Foundation/ref-impl-simulation
 [Wycheproof]: https://github.com/C2SP/wycheproof
 [run 41550703300]: https://github.com/kixel-ai/rind/actions/runs/41550703300

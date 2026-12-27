@@ -102,8 +102,12 @@ theorem extended_spec (h : Runs) (p : Std.Array U64 8#usize) (P : EdPoint) (hP :
       ← List.append_assoc, Std.Array.val_to_slice,
       setSlice!_at _ _ _ 12 (by simp [hp8]) (by simp [ht4])]
     simp [ht4]
-  have key : ∃ a b : Std.Array U64 4#usize, wordsNat t1.val = wordsNat a.val * wordsNat b.val % p25519 ∧
-      a.val = s.val ∧ b.val = s1.val := ⟨_, _, t1_post, by simp_all, by simp_all⟩
+  -- fiat-crypto's product is of the operands' low 255 bits.
+  have key : ∃ a b : Std.Array U64 4#usize,
+      (wordsNat a.val < 2 ^ 255 → wordsNat b.val < 2 ^ 255 →
+        wordsNat t1.val = wordsNat a.val * wordsNat b.val % p25519) ∧
+      a.val = s.val ∧ b.val = s1.val :=
+    ⟨_, _, by first | exact t1_post | exact fun _ _ => t1_post, by simp_all, by simp_all⟩
   obtain ⟨a0, b0, ht, ha, hb⟩ := key
   have hx : wordsNat a0.val = edModEncode P.1 := by
     rw [ha, s_post, Std.Array.val_to_slice]
@@ -113,6 +117,7 @@ theorem extended_spec (h : Runs) (p : Std.Array U64 8#usize) (P : EdPoint) (hP :
     have := congrArg Prod.snd hp
     have hd : (p.val.drop 4).take 4 = p.val.drop 4 := List.take_of_length_le (by simp [hp8])
     simpa [pairNat, edModEncodePair, hd] using this
+  replace ht := ht (hx ▸ edModEncode_lt_pow _) (hy ▸ edModEncode_lt_pow _)
   have hX1 : wordsNat (p.val.take 4) = edModEncode P.1 := congrArg Prod.fst hp
   have hY1 : wordsNat ((p.val.drop 4).take 4) = edModEncode P.2 := congrArg Prod.snd hp
   obtain ⟨hx0, hx1, hy0, hy1, -⟩ := hP

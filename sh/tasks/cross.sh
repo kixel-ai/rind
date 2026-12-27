@@ -42,17 +42,13 @@ task() {
             # for; x86_64's, which disables SSE2, runs the portable backend.
             # Without an OS getrandom has no source but the one its caller
             # supplies, which a library build need not link. Built as well as
-            # linted, since codegen can fail where a check passes: on
-            # x86_64-unknown-none, curve25519-dalek compiles its AVX2 backend,
-            # which crashes LLVM there, unless the caller picks `serial`.
-            # See UPSTREAM.md, "curve25519-dalek cannot compile without SSE".
-            local rustflags
+            # linted, since codegen can fail where a check passes, as LLVM does
+            # on x86_64-unknown-none given a function that enables AVX2.
+            local rustflags='--cfg getrandom_backend="custom"'
             # The last two have no compare-and-swap, on 32-bit Arm and RISC-V
             # (docs/platforms.md).
             for target in aarch64-unknown-none armv7a-none-eabi x86_64-unknown-none \
                 thumbv6m-none-eabi riscv32imc-unknown-none-elf; do
-                rustflags='--cfg getrandom_backend="custom"'
-                [[ $target != x86_64* ]] || rustflags+=' --cfg curve25519_dalek_backend="serial"'
                 RUSTFLAGS="$rustflags" \
                     run cargo clippy -p rind --lib --locked --target "$target" -- --deny warnings
                 RUSTFLAGS="$rustflags --deny warnings" \

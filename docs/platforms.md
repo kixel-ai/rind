@@ -219,12 +219,6 @@ for `x86_64-unknown-none`. Without an OS:
   the SVE2 ChaCha20-Poly1305. 32-bit `arm` asks only Linux and Android, so
   elsewhere it runs the code for a core with neither NEON nor the crypto
   extension, whatever the target enables.
-- curve25519-dalek, which the portable backend runs X25519 and Ed25519 on,
-  compiles its AVX2 backend on every x86_64 target, which LLVM fails to do
-  where SSE is off, as on `x86_64-unknown-none` and `x86_64-unknown-uefi`
-  ([curve25519-dalek#601]): build with
-  `--cfg curve25519_dalek_backend="serial"` there, as UPSTREAM.md's
-  "curve25519-dalek cannot compile without SSE" says.
 - The aarch64 and `arm` assembly makes unaligned loads and stores and runs
   vector instructions, so it needs what an OS sets up for its code: the MMU
   on, buffers in Normal memory, alignment checking off (SCTLR.A clear), and
@@ -322,8 +316,8 @@ one-shot calls still use HACL*'s Poly1305 by default.
     but for the lengths, counts, and other public values
     `admin/ct-vartime.toml` lists. They are AES with its key expansion and key
     wrap, GHASH, ChaCha20, Poly1305, SHA-1, SHA-2, and SHA-3; the arithmetic
-    of RSA and the NIST curves, with their scalar multiplications and table
-    lookups; curve25519-dalek, for X25519 and Ed25519; and ML-KEM's and
+    of RSA, the NIST curves, and Curve25519, with their scalar multiplications
+    and table lookups; and ML-KEM's and
     ML-DSA's polynomial arithmetic, with ML-KEM's re-encryption, comparison,
     and implicit rejection. It takes that list on trust, reads no address, and
     matches branches on loaded values by count only (`N loaded`, as
@@ -364,22 +358,10 @@ one-shot calls still use HACL*'s Poly1305 by default.
 - `x86_64` and 32-bit `x86`: VIA's Nano 2000 series ([BearSSL ctmul]). Intel
   lists `mul` and `imul` as data-independent-time ([Intel DOIT]).
 
-On 32-bit `powerpc`, rind's Curve25519 also branches on secrets whatever the
-core, in compiled code that is not rind's: LLVM compiles curve25519-dalek
-5.1.0's table lookup (`LookupTable::select`, `window.rs`), through subtle
-2.6.1's `u16::ct_eq`, to a compare and branch on the secret window, since the
-target has no conditional move. That lookup runs in every Edwards multiplication,
-fixed-base and variable-base: Ed25519 key derivation and signing and X25519
-public-key derivation.
-Unoptimized builds of curve25519-dalek, wherever armv7 or the portable backend
-runs it, also branch in X25519's ladder, on each scalar bit's test against
-`Option`'s niche, which `opt-level = 3` folds away. Your workspace must set
-that itself: see [Debug builds](#debug-builds).
-rind's own portable code compiles without a secret branch on `riscv64gc` and
-`s390x`, as ctgrind checked under qemu in release and debug builds. ctgrind found
-none in rind's own code on 32-bit `powerpc` either, but rind no longer runs it
-on any of the three, so a newer rind or compiler may add one. That
-check held only from Rust 1.95 on PowerPC, whose inline assembly
+rind's portable code compiled without a secret branch on `riscv64gc`, `s390x`,
+and 32-bit `powerpc`, as ctgrind checked under qemu in release and debug
+builds. rind no longer runs it on any of the three, so a newer rind or compiler
+may add one, and its Curve25519 code is newer than that check. The check held only from Rust 1.95 on PowerPC, whose inline assembly
 rind's value barrier needs: before it, the barrier is `core::hint::black_box`,
 which LLVM honors only as a hint.
 
@@ -422,40 +404,25 @@ family since 2004, and of some AMD cores.
 
 ## Debug builds
 
-Debug builds of three dependencies branch on secrets:
-
-- curve25519-dalek and subtle, which X25519 and Ed25519 run on `armv7` and the
-  portable backend;
-- base64ct, which adapters such as rind-rcgen and rind-object-store decode PEM
-  private keys with, on every target.
+Debug builds of base64ct, which adapters such as rind-rcgen and
+rind-object-store decode PEM private keys with, branch on secrets on every
+target.
 
 Cargo reads profiles only from the workspace being built, so rind's own
-overrides do not reach yours. If a debug build handles real keys, add these to
-your workspace's root `Cargo.toml`, leaving out any Cargo warns that your
-build does not use:
+override does not reach yours. If a debug build handles real keys, add this to
+your workspace's root `Cargo.toml`, unless Cargo warns that your build does not
+use it:
 
 ```toml
-[profile.dev.package.curve25519-dalek]
-debug-assertions = false
-overflow-checks = false
-opt-level = 3
-
-[profile.dev.package.subtle]
-debug-assertions = false
-
 [profile.dev.package.base64ct]
 overflow-checks = false
 ```
 
-A custom profile that lowers `opt-level` or turns on either check needs the
-same. The default release profile needs none of them. They do not fix 32-bit
-`powerpc`, where curve25519-dalek branches on secrets in every build, as
-described above.
+A custom profile that turns on overflow checks needs the same. The default
+release profile does not.
 
 [s2n-bignum]: https://github.com/awslabs/s2n-bignum
 [getrandom]: https://docs.rs/getrandom
-[curve25519-dalek#601]: https://github.com/dalek-cryptography/curve25519-dalek/issues/601
-[curve25519-dalek]: https://github.com/dalek-cryptography/curve25519-dalek
 [HACL\*]: https://github.com/hacl-star/hacl-star
 [mlkem-native]: https://github.com/pq-code-package/mlkem-native
 [verified-garbage]: https://github.com/pyca/verified-garbage

@@ -180,8 +180,7 @@ jobs:
           RIND_CPU_DISABLE_adx: 1
           RIND_TEST_X86_BMI2_ADX: 0
 
-  # The portable backend, forced on x86_64 as `just portable` forces it, with
-  # dalek's serial backend, which the architectures that need it run. Its
+  # The portable backend, forced on x86_64 as `just portable` forces it. Its
   # public-key arithmetic runs on 64-bit limbs there, so the `32` row forces
   # the 32-bit limbs 32-bit targets run.
   portable:

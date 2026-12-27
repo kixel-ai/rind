@@ -1,9 +1,8 @@
 module
 public import Rind.BytesLayout
 public import Rind.Ed25519
-public import Proofs.Curve25519.X25519
 public import VerifiedGarbage.Spec.Ed25519
-import Rind.X25519Ladder
+public import Rind.X25519Ladder
 @[expose] public section
 open Aeneas Aeneas.Std
 
@@ -67,7 +66,7 @@ theorem encodeLE_nine : VG.Spec.Ed25519.encodeLE 32 9 = VG.Spec.X25519.basePoint
 
 namespace vgX25519Bridge
 
-open MontgomeryModel.XZ VG.Spec
+open montgomery montgomery.XZ VG.Spec
 
 /-! ### Byte decoding and scalar clamping -/
 
@@ -105,10 +104,10 @@ private theorem decodeLittleEndian_encodeLE (x : Nat) :
   exact decodeLE_sum _
 
 theorem clamp_bits (k i : Nat) :
-    (curve25519.clamp k).testBit i =
+    (montgomery.clamp k).testBit i =
       (decide (254 = i) || (decide (3 ≤ i) && (decide (i < 254) && k.testBit i))) := by
   have h : 8 * (k % 2 ^ 254 / 8) < 2 ^ 254 := by omega
-  rw [curve25519.clamp, show 2 ^ 254 + 8 * (k % 2 ^ 254 / 8) =
+  rw [montgomery.clamp, show 2 ^ 254 + 8 * (k % 2 ^ 254 / 8) =
       2 ^ 254 ||| 8 * (k % 2 ^ 254 / 8) by
     simpa only [Nat.mul_one] using Nat.two_pow_add_eq_or_of_lt h 1]
   simp only [Nat.testBit_or, Nat.testBit_two_pow]
@@ -143,7 +142,7 @@ private theorem encodeLE_mask (u : Nat) :
 
 private theorem encodeLE_clamp (k : Nat) :
     let bs := (Ed25519.encodeLE 32 k).set 0 ((Ed25519.encodeLE 32 k).getD 0 0 &&& 248)
-    bs.set 31 ((bs.getD 31 0 &&& 127) ||| 64) = Ed25519.encodeLE 32 (curve25519.clamp k) := by
+    bs.set 31 ((bs.getD 31 0 &&& 127) ||| 64) = Ed25519.encodeLE 32 (montgomery.clamp k) := by
   dsimp only
   apply List.ext_getElem (by simp [Ed25519.encodeLE])
   intro i hi _
@@ -192,20 +191,20 @@ private theorem decodeUCoordinate_encodeLE (u : Nat) :
   exact Nat.mod_eq_of_lt ((Nat.mod_lt _ (by decide)).trans (by decide))
 
 private theorem decodeScalar25519_encodeLE (k : Nat) :
-    X25519.decodeScalar25519 (Ed25519.encodeLE 32 k) = curve25519.clamp k := by
+    X25519.decodeScalar25519 (Ed25519.encodeLE 32 k) = montgomery.clamp k := by
   rw [X25519.decodeScalar25519, encodeLE_clamp, decodeLittleEndian_encodeLE]
-  exact Nat.mod_eq_of_lt ((curve25519.clamp_lt k).trans (by decide))
+  exact Nat.mod_eq_of_lt ((montgomery.clamp_lt k).trans (by decide))
 
 /-! ### Modular arithmetic and the Montgomery ladder -/
 
-private theorem modulus_eq : X25519.P = curve25519.p := by rw [X25519.P, curve25519.p_def]
+private theorem modulus_eq : X25519.P = p25519 := by rw [X25519.P, p25519]
 
-private def fe (x : X25519.Fe) : ZMod curve25519.p := x.val
+private def fe (x : X25519.Fe) : ZMod p25519 := x.val
 
 private theorem fe_val (x : X25519.Fe) : (fe x).val = x.val := by
   rw [fe, ZMod.val_natCast, Nat.mod_eq_of_lt (modulus_eq ▸ x.isLt)]
 
-private theorem natCast_mod_p (n : Nat) : ((n % X25519.P : Nat) : ZMod curve25519.p) = n := by
+private theorem natCast_mod_p (n : Nat) : ((n % X25519.P : Nat) : ZMod p25519) = n := by
   rw [modulus_eq, ZMod.natCast_mod]
 
 private theorem fe_ofNat (n : Nat) : fe (Fin.ofNat X25519.P n) = n := by
@@ -219,7 +218,7 @@ private theorem fe_mul (a b : X25519.Fe) : fe (a * b) = fe a * fe b := by
 
 private theorem fe_neg (a : X25519.Fe) : fe (-a) = -fe a := by
   simp only [fe, Fin.val_neg', natCast_mod_p]
-  have hp : (X25519.P : ZMod curve25519.p) = 0 := by rw [modulus_eq, ZMod.natCast_self]
+  have hp : (X25519.P : ZMod p25519) = 0 := by rw [modulus_eq, ZMod.natCast_self]
   rw [Nat.cast_sub a.isLt.le, hp, zero_sub]
 
 private theorem fe_sub (a b : X25519.Fe) : fe (a - b) = fe a - fe b := by
@@ -233,8 +232,7 @@ private theorem fe_one : fe 1 = 1 := by
   show fe (Fin.ofNat X25519.P 1) = _
   rw [fe_ofNat, Nat.cast_one]
 
-private theorem fe_a24 : fe X25519.a24 = curve25519.montgomery.a24 := by
-  rw [curve25519.montgomery_a24_eq]
+private theorem fe_a24 : fe X25519.a24 = 121665 := by
   exact fe_ofNat 121665
 
 private theorem fe_pow (a : X25519.Fe) (e : Nat) : fe (X25519.pow a e) = fe a ^ e := by
@@ -250,12 +248,12 @@ private theorem fe_pow (a : X25519.Fe) (e : Nat) : fe (X25519.pow a e) = fe a ^ 
       · rw [ite_eq_left hh, hpow, show 2 * (e / 2) = e by omega]
       · rw [ite_eq_right hh, fe_mul, hpow, ← pow_succ', show 2 * (e / 2) + 1 = e by omega]
 
-private def state (s : X25519.Ladder) : LadderState (ZMod curve25519.p) :=
+private def state (s : X25519.Ladder) : LadderState (ZMod p25519) :=
   ⟨⟨fe s.x2, fe s.z2⟩, ⟨fe s.x3, fe s.z3⟩, s.swap == 1⟩
 
 private theorem ladderStep_eq (k t : Nat) (u : X25519.Fe) (s : X25519.Ladder) (hs : s.swap ≤ 1) :
     state (X25519.ladderStep k u s t) =
-      ladderStep curve25519.montgomery.a24 (fe u) (state s) (k.testBit t) := by
+      ladderStep 121665 (fe u) (state s) (k.testBit t) := by
   have hbit : (k >>> t) &&& 1 = (k.testBit t).toNat := by
     rw [Nat.and_one_is_mod, Nat.shiftRight_eq_div_pow, Nat.testBit_eq_decide_div_mod_eq]
     rcases Nat.mod_two_eq_zero_or_one (k / 2 ^ t) with h | h <;> simp [h]
@@ -268,7 +266,7 @@ private theorem ladderStep_eq (k t : Nat) (u : X25519.Fe) (s : X25519.Ladder) (h
 
 private theorem fold_eq (k : Nat) (u : X25519.Fe) (ts : List Nat) (s : X25519.Ladder) (hs : s.swap ≤ 1) :
     state (ts.foldl (X25519.ladderStep k u) s) = (ts.map (k.testBit ·)).foldl
-      (ladderStep curve25519.montgomery.a24 (fe u)) (state s) := by
+      (ladderStep 121665 (fe u)) (state s) := by
   induction ts generalizing s with
   | nil => rfl
   | cons t ts ih =>
@@ -279,8 +277,8 @@ private theorem fold_eq (k : Nat) (u : X25519.Fe) (ts : List Nat) (s : X25519.La
       omega
     rw [ih _ hstep, ladderStep_eq _ _ _ _ hs]
 
-private theorem loop_eq (a24 u : ZMod curve25519.p) (k n : Nat)
-    (s : LadderState (ZMod curve25519.p)) :
+private theorem loop_eq (a24 u : ZMod p25519) (k n : Nat)
+    (s : LadderState (ZMod p25519)) :
     ((List.range n).reverse.map (k.testBit ·)).foldl (ladderStep a24 u) s =
       ladderLoop a24 u k n s := by
   induction n generalizing s with
@@ -292,7 +290,7 @@ private theorem loop_eq (a24 u : ZMod curve25519.p) (k n : Nat)
 private theorem output_eq (s : X25519.Ladder) :
     fe ((X25519.cswap s.swap s.x2 s.x3).1 * X25519.pow (X25519.cswap s.swap s.z2 s.z3).1 (X25519.P - 2)) =
       (cswap (state s).swap (state s).R₀ (state s).R₁).1.toU := by
-  rw [curve25519.toU_eq_mul_pow_sub_two]
+  rw [toU_eq_mul_pow_sub_two]
   by_cases h : s.swap = 1 <;> simp [X25519.cswap, cswap, state, h, fe_mul, fe_pow, modulus_eq]
 
 end vgX25519Bridge
@@ -304,7 +302,7 @@ theorem vgX25519_eq_rfcx25519 (k u : Nat) : vgX25519 k u = rfcx25519 k u := by
   unfold vgX25519 X25519.x25519
   rw [decodeUCoordinate_encodeLE, decodeScalar25519_encodeLE]
   let x := Fin.ofNat X25519.P (u % 2 ^ 255)
-  let s := (List.range 255).reverse.foldl (X25519.ladderStep (curve25519.clamp k) x)
+  let s := (List.range 255).reverse.foldl (X25519.ladderStep (montgomery.clamp k) x)
     { x2 := 1, z2 := 0, x3 := x, z3 := 1, swap := 0 }
   let r := (X25519.cswap s.swap s.x2 s.x3).1 *
     X25519.pow (X25519.cswap s.swap s.z2 s.z3).1 (X25519.P - 2)

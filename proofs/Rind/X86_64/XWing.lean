@@ -29,7 +29,7 @@ does not finish; encapsulation's contract (`EncapsHolds`) is a terminating
 triple, which `Rind.X86_64.XWingApi` discharges from its key invariant.
 
 The assembly targets need `CurveIfma` for fixed-base multiplication and
-`CurveIfmaLadder` for peer shares. Portable uses dalek without a CPU probe.
+`CurveIfmaLadder` for peer shares. Portable uses rind's own X25519 without a CPU probe.
 SHA-3's sponge needs `RunsSha3`, and the entry guards and random source
 need `Runs`. `admin/prove` generates the aarch64 and portable copies.
 -/

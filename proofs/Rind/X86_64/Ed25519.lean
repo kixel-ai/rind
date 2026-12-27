@@ -438,7 +438,9 @@ theorem mid_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha 
     rw [ha'] at hr1
     split_ifs at hr1 ⊢ with hv
     · obtain ⟨pt, rfl, hpt⟩ := hr1
+      -- BEGIN ifma
       rw [hi, ha]
+      -- END ifma
       simp [core.result.Result.Insts.CoreOpsTry.branch, HoldsPoint, ha', hpt]
     · subst hr1
       simp [core.result.Result.Insts.CoreOpsTry.branch,
@@ -572,14 +574,18 @@ theorem high_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha
 
 /-! ## Signing, `mid::ed25519::SigningKey` -/
 
+theorem edClamp_lt (n : Nat) : edClamp n < 2 ^ 255 := by unfold edClamp; omega
+
+theorem mod_order_lt (n : Nat) : n % n25519 < 2 ^ 255 := (Nat.mod_lt n (by decide)).trans (by decide)
+
 @[step]
-theorem unreduced_base_mul_spec (_h : Runs) (k : Std.Array U64 4#usize) :
+theorem unreduced_base_mul_spec (_h : Runs) (k : Std.Array U64 4#usize) /- fiat: (_hk : wordsNat k.val < 2 ^ 255) -/ :
     mid.ed25519.UnreducedScalar.base_mul k ⦃ p => pairNat p.val = edModEncodePair (edPow edB (wordsNat k.val)) ⦄ := by
   unfold mid.ed25519.UnreducedScalar.base_mul
   step*
 
 @[step]
-theorem base_mul_spec (_h : Runs) (k : Std.Array U64 4#usize) :
+theorem base_mul_spec (_h : Runs) (k : Std.Array U64 4#usize) /- fiat: (_hk : wordsNat k.val < 2 ^ 255) -/ :
     mid.ed25519.Scalar.base_mul k ⦃ p => pairNat p.val = edModEncodePair (edPow edB (wordsNat k.val)) ⦄ := by
   unfold mid.ed25519.Scalar.base_mul
   step*
@@ -622,12 +628,16 @@ theorem from_seed_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (seed : S
   unfold mid.ed25519.SigningKey.from_seed mid.ed25519.SigningKey.from_seed_rind low.ct.into_public
     low.ct.into_secret
   simp only [bind_ok]
+  -- BEGIN ifma
   rw [hi]
   simp only [bind_ok]
+  -- END ifma
   step with context_new_spec as ⟨c, hc⟩
   step as ⟨s1, hs1⟩
   step with context_update_spec hs _ c [] s1 hc (by simp [Slice.length, hs1]) as ⟨c1, hc1⟩
   step with context_finish_spec hs _ c1 _ hc1 as ⟨hh, hhv⟩
+  step as ⟨us, us_post⟩
+  have hus : wordsNat us.val < 2 ^ 255 := us_post ▸ edClamp_lt _
   step*
   step with compress_bytes_spec point _ point_post as ⟨cey, hcey⟩
   have hH : hh.val = sha512 seed.val := by rw [hhv, hs1]; simp [sha512, Array.val_to_slice]
@@ -642,7 +652,9 @@ theorem mid_sign_spec (h : Runs) (hs : RunsSha512) (k : mid.ed25519.SigningKey) 
     mid.ed25519.SigningKey.sign k msg ⦃ sig => sig.val = ed25519Sign seed msg.val ⦄ := by
   obtain ⟨-, hke, hkb, pt, hpath, -⟩ := hk
   unfold mid.ed25519.SigningKey.sign
+  -- BEGIN path
   rw [hpath]
+  -- END path
   unfold mid.ed25519.SigningKey.sign_rind low.ct.into_public mid.ed25519.SigningKey.impl.verifying_key
     mid.ed25519.VerifyingKey.as_bytes mid.ed25519.Scalar.to_le_bytes
   step as ⟨sc, hsc⟩
@@ -652,8 +664,14 @@ theorem mid_sign_spec (h : Runs) (hs : RunsSha512) (k : mid.ed25519.SigningKey) 
   step as ⟨s1, hs1⟩
   step with ed25519_digest_spec hs s msg s1 (by simp [Slice.length, hs0, hs1] at *; omega) as ⟨rh, hrh⟩
   step as ⟨rw', hrw⟩
+  -- BEGIN slice
   step as ⟨s2, hs2⟩
+  -- END slice
   step as ⟨r, hr⟩
+  -- BEGIN slice
+  rw [hs2, Array.val_to_slice] at hr
+  -- END slice
+  have hrlt : wordsNat r.val < 2 ^ 255 := hr ▸ mod_order_lt _
   step as ⟨rb, hrb⟩
   step with compress_bytes_spec rb _ hrb as ⟨sr, hsr⟩
   step as ⟨s3, hs3⟩
@@ -662,14 +680,18 @@ theorem mid_sign_spec (h : Runs) (hs : RunsSha512) (k : mid.ed25519.SigningKey) 
     as ⟨kh, hkh⟩
   step as ⟨k1, hk1⟩
   step as ⟨S, hS⟩
-  step*
-  · have : a3.val.length = 32 := a3.property
-    simp_all [Slice.length]
   have hsrl : sr.val.length = 32 := sr.property
+  step as ⟨s5, back, hs5, _, hback⟩
+  step as ⟨s6, hs6⟩
+  step as ⟨s7, hs7⟩
+  step as ⟨s8, back1, hs8, hs8l, hback1⟩
+  step as ⟨a3, a3_post⟩
   have ha4l : a3.val.length = 32 := a3.property
-  have hsig : (index_mut_back1 s11).val = sr.val ++ a3.val := by
+  step as ⟨s9, hs9⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s8 s9 (by rw [hs8l, hs9]; simp [Slice.length]) as ⟨s10, hs10⟩
+  have hsig : (back1 s10).val = sr.val ++ a3.val := by
     have hz : (Array.repeat 64#usize 0#u8).val = [] ++ List.replicate 64 0#u8 := by simp [Array.repeat]
-    rw [s9_post2, s6_post2, s11_post, s10_post, s8_post, s7_post, hz, Array.val_to_slice,
+    rw [hback1, hback, hs10, hs9, hs7, hs6, hz, Array.val_to_slice,
       setSlice!_at [] _ _ 0 rfl (by simp [hsrl])]
     simp only [List.nil_append, Array.val_to_slice]
     rw [setSlice!_at _ _ _ 32 hsrl (by simp [ha4l, hsrl])]
@@ -678,8 +700,8 @@ theorem mid_sign_spec (h : Runs) (hs : RunsSha512) (k : mid.ed25519.SigningKey) 
     have := leBytesOf_leNat a3.val
     rw [ha4l, a3_post] at this
     exact this.symm
-  rw [hsig, ha4, hS, hk1, hkh, hs3, hs4, Array.val_to_slice, Array.val_to_slice, hsr, hkb, hks, hr, hs2,
-    Array.val_to_slice, hrw, hrh, hkp, hs1, Array.val_to_slice]
+  rw [hsig, ha4, hS, hk1, hkh, hs3, hs4, Array.val_to_slice, Array.val_to_slice, hsr, hkb, hks, hr,
+    hrw, hrh, hkp, hs1, Array.val_to_slice]
   simp [ed25519Sign, Std.Array.empty]
 
 /-! ## The Ed25519 keys, `high::ed25519` -/
