@@ -74,12 +74,13 @@ plus the shared ABI and layout definitions and the target and program
 definitions of their families: ChaCha20-Poly1305 and ChaCha20 on both targets,
 and on AArch64 SHA-512 and the P-256 and P-384 programs and tables in
 `Generated/VgCurvePrograms.lean`. AArch64's bridges also import the call lemmas in
-`Rind/Aarch64/VgCall.lean` and VG's memory lemmas (`VerifiedGarbage.Proof.Framework`), which
+`Rind/Aarch64/VgCall.lean`, or for RSA's setup `Rind/Aarch64/VgRelease.lean` with the
+proofs about the calling rule that it reads (`RULE_PROOFS` in `admin/vg-bridges`), and VG's
+memory lemmas (`VerifiedGarbage.Proof.Framework`), which
 the ABI modules and their tables may not. `admin/prove lean` checks the latter
 interfaces' and ABI modules' transitive imports so the registrations stay out of weekly
 nanoda replay. It compares the generated files in both directions,
-including obsolete bridges. `just ci` also keeps the registrations out of the
-`Boundary` modules, for the same reason. `admin/ledger` rejects hand-written VG axioms.
+including obsolete bridges. `just ci` also keeps the registrations out of ordinary `Boundary` modules. The RSA timing registration is isolated in `Boundary/VgRsa.lean`, while `Boundary/Rsa.lean` remains in the independent replay. `admin/ledger` rejects hand-written VG axioms.
 
 Rust quotes pin dispatch, cache behavior and conversions. Dispatch
 variants share a bridge only when their contracts agree. Wrapper proofs

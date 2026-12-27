@@ -4,7 +4,7 @@ public import Rind.Aarch64.Generated.VgRsaLinked
 
 namespace rind.aarch64
 
-axiom aapcs64_call.vgrsa {α} {c : ArmPilot.Routine.VgCall α} :
+axiom aapcs64_call.vgrsa {α} {c : aapcs64.Call α} :
     VgRsaLinked c → abi.Sound c
 
 end rind.aarch64

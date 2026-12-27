@@ -222,7 +222,7 @@ def without(tool, function, answer):
     run = getattr(subprocess, function)
     return patch(f"subprocess.{function}",
                  lambda command, *args, **options: answer
-                 if any(str(part).endswith(f"admin/{tool}") for part in command) else run(command, *args, **options))
+                 if any(Path(part).as_posix().endswith(f"admin/{tool}") for part in command) else run(command, *args, **options))
 
 
 def no_quotes():
@@ -248,6 +248,7 @@ class RenderTests(unittest.TestCase):
             "proofs/Rind/Exec/HashSpec.lean": "def hash := true\n",
             "proofs/Rind/HashSpec.lean": "public import Rind.Exec.HashSpec\n",
             "proofs/Rind/Exec/Sha2Test.lean": "theorem ok : True := trivial\n",
+            "proofs/Rind/Aarch64/Aapcs64Result.lean": "def result := true\n",
             "proofs/Rind/X86_64/Kraken/Compare.lean": "theorem ok : True := trivial\n",
         }.items():
             path = root / name
@@ -262,6 +263,7 @@ class RenderTests(unittest.TestCase):
         self.assertRegex(files, r"Lean TCB: hand models[^\n]+Rind/Exec/HashSpec\.lean")
         self.assertRegex(files, r"Lean: proofs[^\n]+Rind/HashSpec\.lean")
         self.assertRegex(files, r"Lean: proofs[^\n]+Rind/Exec/Sha2Test\.lean")
+        self.assertRegex(files, r"Lean TCB: hand models[^\n]+Rind/Aarch64/Aapcs64Result\.lean")
         self.assertRegex(files, r"Lean: proofs[^\n]+Kraken/Compare\.lean")
         files = subprocess.check_output([*command, "files", "2"], text=True)
         self.assertRegex(files, r"^2\t[^\t]+\t1\thand\trind/src/high/argon2\.rs\n$")
@@ -359,6 +361,7 @@ class RenderTests(unittest.TestCase):
         self.enterContext(patch.dict(main.__globals__, DOCS=docs, LEDGER=ledger, AUDIT=audit, render=lambda: pages,
                                     foundations_table=lambda: "| a table |"))
         self.enterContext(without("prove", "run", None))  # admin/prove quotes has its own suite.
+        self.enterContext(without("assembly-wrapper-bindings", "run", None))
 
         def run(action):
             with patch.object(sys, "argv", ["ledger", action]):

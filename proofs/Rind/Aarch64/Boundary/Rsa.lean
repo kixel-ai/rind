@@ -23,7 +23,6 @@ theorem bn.bn_mul_mont_constant_time : release.mont.bn_mul_mont.ConstantTime
   words_constant_time (Pre := fun s => ∃ rd wr, DispatchPre (seen s rd wr)) bn_mul_mont_sail.2 montCall.released
 end rind.aarch64
 
-#check_spec_boundary rind.aarch64.aapcs64_call.vgrsa using rind.aarch64.VgRsaLinked.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.rsamont using rind.aarch64.rsamont_possible
   timed [rind.aarch64.bn.bn_mul_mont_constant_time]
 #check_spec_boundary rind.aarch64.bn.bn_mul4x_mont_correct

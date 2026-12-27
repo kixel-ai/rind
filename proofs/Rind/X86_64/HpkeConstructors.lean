@@ -62,7 +62,7 @@ noncomputable def table : high.hpke.Kind → Table
 
 section PostQuantum
 
-variable {S Dk Ek Ct Ss Seed : Type} (P : high.hpke.PostQuantum S Dk Ek Ct Ss Seed)
+variable {M S Dk Ek Ct Ss Seed : Type} (P : high.hpke.PostQuantum M S Dk Ek Ct Ss Seed)
 
 /-- A `PostQuantum` impl boxes its keys in `sk` and `pk`, and its public key's
 clone is that key. -/
@@ -147,22 +147,22 @@ private theorem xwing_clone (k : mid.xwing.EncapKey) :
   exact bind_ok _ _
 
 private theorem boxes512 : Boxes
-    mid.mlkem.MlKem512.Insts.RindHighHpkePostQuantumDecapKeyMlKem512ArrayMlkemPoly2ArrayMlkemPoly4ArrayU8800ArrayU8768ArrayU81632ArrayMlkemMulCache2ArrayArrayU83842EncapKeyMlKem512ArrayMlkemPoly2ArrayMlkemPoly4ArrayU8800ArrayU8768ArrayU81632ArrayMlkemMulCache2ArrayArrayU83842CiphertextMlKem512ArrayMlkemPoly2ArrayMlkemPoly4ArrayU8800ArrayU8768ArrayU81632ArrayMlkemMulCache2ArrayArrayU83842SharedSecretArrayU864
+    high.hpke.MlKem512.Insts.RindHighHpkePostQuantumMlKem512DecapKeyMlKem512ArrayMlkemPoly2ArrayMlkemPoly4ArrayU8800ArrayU8768ArrayU81632ArrayMlkemMulCache2ArrayArrayU83842EncapKeyMlKem512ArrayMlkemPoly2ArrayMlkemPoly4ArrayU8800ArrayU8768ArrayU81632ArrayMlkemMulCache2ArrayArrayU83842CiphertextMlKem512ArrayMlkemPoly2ArrayMlkemPoly4ArrayU8800ArrayU8768ArrayU81632ArrayMlkemMulCache2ArrayArrayU83842SharedSecretArrayU864
     (.MlKem512 <| some ·) (.MlKem512 <| some ·) :=
   ⟨fun _ => rfl, fun _ => rfl, mlkem_clone .ML_KEM_512⟩
 
 private theorem boxes768 : Boxes
-    mid.mlkem.MlKem768.Insts.RindHighHpkePostQuantumDecapKeyMlKem768ArrayMlkemPoly3ArrayMlkemPoly9ArrayU81184ArrayU81088ArrayU82400ArrayMlkemMulCache3ArrayArrayU83843EncapKeyMlKem768ArrayMlkemPoly3ArrayMlkemPoly9ArrayU81184ArrayU81088ArrayU82400ArrayMlkemMulCache3ArrayArrayU83843CiphertextMlKem768ArrayMlkemPoly3ArrayMlkemPoly9ArrayU81184ArrayU81088ArrayU82400ArrayMlkemMulCache3ArrayArrayU83843SharedSecretArrayU864
+    high.hpke.MlKem768.Insts.RindHighHpkePostQuantumMlKem768DecapKeyMlKem768ArrayMlkemPoly3ArrayMlkemPoly9ArrayU81184ArrayU81088ArrayU82400ArrayMlkemMulCache3ArrayArrayU83843EncapKeyMlKem768ArrayMlkemPoly3ArrayMlkemPoly9ArrayU81184ArrayU81088ArrayU82400ArrayMlkemMulCache3ArrayArrayU83843CiphertextMlKem768ArrayMlkemPoly3ArrayMlkemPoly9ArrayU81184ArrayU81088ArrayU82400ArrayMlkemMulCache3ArrayArrayU83843SharedSecretArrayU864
     (.MlKem768 <| some ·) (.MlKem768 <| some ·) :=
   ⟨fun _ => rfl, fun _ => rfl, mlkem_clone .ML_KEM_768⟩
 
 private theorem boxes1024 : Boxes
-    mid.mlkem.MlKem1024.Insts.RindHighHpkePostQuantumDecapKeyMlKem1024ArrayMlkemPoly4ArrayMlkemPoly16ArrayU81568ArrayU81568ArrayU83168ArrayMlkemMulCache4ArrayArrayU83844EncapKeyMlKem1024ArrayMlkemPoly4ArrayMlkemPoly16ArrayU81568ArrayU81568ArrayU83168ArrayMlkemMulCache4ArrayArrayU83844CiphertextMlKem1024ArrayMlkemPoly4ArrayMlkemPoly16ArrayU81568ArrayU81568ArrayU83168ArrayMlkemMulCache4ArrayArrayU83844SharedSecretArrayU864
+    high.hpke.MlKem1024.Insts.RindHighHpkePostQuantumMlKem1024DecapKeyMlKem1024ArrayMlkemPoly4ArrayMlkemPoly16ArrayU81568ArrayU81568ArrayU83168ArrayMlkemMulCache4ArrayArrayU83844EncapKeyMlKem1024ArrayMlkemPoly4ArrayMlkemPoly16ArrayU81568ArrayU81568ArrayU83168ArrayMlkemMulCache4ArrayArrayU83844CiphertextMlKem1024ArrayMlkemPoly4ArrayMlkemPoly16ArrayU81568ArrayU81568ArrayU83168ArrayMlkemMulCache4ArrayArrayU83844SharedSecretArrayU864
     (.MlKem1024 <| some ·) (.MlKem1024 <| some ·) :=
   ⟨fun _ => rfl, fun _ => rfl, mlkem_clone .ML_KEM_1024⟩
 
 private theorem boxesXWing : Boxes
-    high.kem.XWing.Insts.RindHighHpkePostQuantumDecapKeyEncapKeyCiphertextSharedSecretArrayU832
+    high.hpke.XWing.Insts.RindHighHpkePostQuantumXWingDecapKeyEncapKeyCiphertextSharedSecretArrayU832
     (.XWing <| some ·) (.XWing <| some ·) :=
   ⟨fun _ => rfl, fun _ => rfl, xwing_clone⟩
 
