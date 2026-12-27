@@ -342,10 +342,12 @@ routines and the final subtraction.
 [`proofs/`](proofs/README.md) includes [Lean
 proofs](proofs/Rind/X86_64/Sha2Proof.lean) of x86_64 scalar, SSSE3 and AVX SHA-256 and scalar
 SHA-512 against FIPS 180-4, including their address and branch traces. It proves rind's
-SHA-384/512 around the AVX and scalar routines, and on armv7 the SHA-512 context Ed25519 hashes
-through around the NEON and integer routines and the SHA-1 and SHA-256 digest APIs and HMAC
-over them around their crypto-extension, NEON, and integer routines, `cipher::ChaCha20` around
-the SSSE3 ChaCha20, and proves rind's Rust port of its C SHA-256 and 64-bit SHA-384/512 block
+SHA-384/512 around the AVX and scalar routines. On armv7 it proves the SHA-512 family digest
+API and the context Ed25519 uses around the NEON and integer routines, and the SHA-1 and
+SHA-256 digest APIs around their crypto-extension, NEON, and integer routines. It proves
+HMAC over SHA-1, SHA-256, SHA-384 and SHA-512, and HKDF extraction and expansion over the
+three SHA-2 hashes. It also proves `cipher::ChaCha20` around the SSSE3 ChaCha20 and
+rind's Rust port of its C SHA-256 and 64-bit SHA-384/512 block
 functions against FIPS 180-4 in Lean, and its ports of constant-time AES and integer GHASH on
 armv7 without NEON and x86_64 without SSSE3, against FIPS 197 and SP 800-38D, and composes
 armv7's AES-GCM, `cipher::Aes`, AES-CTR, AES-CBC and AES header protection around its

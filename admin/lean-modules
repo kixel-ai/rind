@@ -49,7 +49,7 @@ OWNERS = {
     "argon2": {"Argon2", "Argon2Avx2", "Argon2Neon"},
     "hpke": BASES | {"Curves", "Kdf", "Setup", "Constructors"},
 }
-KDFS = {"X86_64.Kdf", "Aarch64.Kdf", "Portable.Kdf"}
+KDFS = {"X86_64.Kdf", "Aarch64.Kdf", "Portable.Kdf", "Armv7.Kdf"}
 SNAPSHOT = "benchmarks/lean-proofs.json"
 PROOF_TREES = (
     "proofs/Rind",
@@ -316,7 +316,7 @@ CHECKS = {
         drivers=("admin/test-hol-axioms.lean", "admin/test-hol-axioms-aarch64.lean", "admin/test-hol-axioms-armv7.lean"),
     ),
     "fixtures": Check(
-        r"admin/(kernel-replay(\.lean|-cache\.py|-cache-test)|lean_\w+\.py|test-lean-(cache|dependencies)|lean-reviewed"
+        r"admin/(git_env\.py|kernel-replay(\.lean|-cache\.py|-cache-test)|lean_\w+\.py|test-lean-(cache|dependencies)|lean-reviewed"
         r"|olean-audit\.lean|olean-audit-fixtures/.*|check-bv-lrat(\.lean)?)|proofs/KernelReplayFixture\.lean"
     ),
     # What each pinned theorem rests on, which any affected module can change.
