@@ -6,6 +6,7 @@
 /// `$run` asserts its corpus holds `$cases` cases. Takes a module of its
 /// own, whose `shards_cover_every_case` fails unless the shards listed run each
 /// case exactly once.
+#[macro_export]
 macro_rules! sharded {
     ($cases:expr, $run:path; $(#[test] fn $name:ident($shard:literal);)+) => {
         pub(super) const SHARDS: &[usize] = &[$($shard),+];
@@ -37,4 +38,3 @@ macro_rules! sharded {
         }
     };
 }
-pub(crate) use sharded;

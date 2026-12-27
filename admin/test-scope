@@ -17,8 +17,9 @@
 # every test, when a changed path under rind/ lies outside rind/src/{low,mid,
 # high}/, belongs to no family, or changes a public item's signature in mid/
 # or high/, whose change can break a test binary the scoped run never builds,
-# or when one under rind-tests/ is not a single test binary's. `--family` names
-# the families instead of the diff (`just test`).
+# when one under rind-tests/ is not a single test binary's, or when one is under
+# rind-test-support/. `--family` names the families instead of the diff
+# (`just test`).
 #
 # `lib` prints the filter of `args` for rind's unit tests alone, or the named
 # families' (sh/abi-check.sh). It too prints nothing for every test.
@@ -229,6 +230,8 @@ def scope(families, changed, merge_base):
     """The families a diff touches and the test binaries it edits, or None and the reason when it needs every test."""
     touched, edited = set(), set()
     for path in changed:
+        if path.startswith("rind-test-support/"):
+            return None, f"{path} is shared by every test"
         if path.startswith("rind-tests/"):
             binary = binary_of(path, binaries())
             if not binary:
@@ -376,6 +379,8 @@ def check_cases(mapped):
     for module, callers in [("blockwise", {"chacha", "hash"}), ("order", {"p256", "p384", "p521", "curve25519", "rsa"})]:
         if missing := callers - file_families(mapped, f"rind/src/low/generic/{module}.rs"):
             errors.append(f"{module}.rs skips {sorted(missing)}")
+    if scope(mapped, ["rind-test-support/src/vectors.rs", "rind/src/low/x86_64/aes.rs"], None)[0] is not None:
+        errors.append("scope narrows a change to rind-test-support")
     tests = {"it": {"*": ["aes"]}}
     for path in ["rind-tests/tests/new.rs", "rind-tests/tests/new/main.rs"]:
         if not file_errors(families, full, fine + [path], {"it", "new"}, tests):

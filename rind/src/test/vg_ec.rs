@@ -4,7 +4,7 @@
 //! which rind's other tests reach only through its own choice of variant and,
 //! for verification on either curve, only until a key's multiples are ready.
 
-use super::{Expected, wycheproof, wycheproof_groups};
+use super::{ExpectedResult, wycheproof, wycheproof_groups};
 use crate::low::ct;
 use crate::mid::sha2::{Sha256Context, Sha384Context};
 
@@ -22,7 +22,7 @@ pub(crate) fn check_ecdh(ecdh: impl Fn(&[u8; 32], &[u8; 65]) -> Option<[u8; 32]>
         private: Vec<u8>,
         #[serde(with = "hex::serde")]
         shared: Vec<u8>,
-        result: Expected,
+        result: ExpectedResult,
     }
 
     let mut ran = 0;
@@ -36,14 +36,14 @@ pub(crate) fn check_ecdh(ecdh: impl Fn(&[u8; 32], &[u8; 65]) -> Option<[u8; 32]>
         d[32 - digits.len()..].copy_from_slice(digits);
         let shared = ecdh(&ct::into_secret(d), &public);
         match test.result {
-            Expected::Valid => assert_eq!(
+            ExpectedResult::Valid => assert_eq!(
                 shared.as_ref().map(|s| &s[..]),
                 Some(&test.shared[..]),
                 "{}",
                 test.id
             ),
-            Expected::Invalid => assert_eq!(shared, None, "{}", test.id),
-            Expected::Acceptable => {}
+            ExpectedResult::Invalid => assert_eq!(shared, None, "{}", test.id),
+            ExpectedResult::Acceptable => {}
         }
         ran += 1;
     }
@@ -99,7 +99,7 @@ fn check_verify_vectors<const K: usize, const H: usize, const S: usize>(
         msg: Vec<u8>,
         #[serde(with = "hex::serde")]
         sig: Vec<u8>,
-        result: Expected,
+        result: ExpectedResult,
     }
 
     let mut ran = 0;
@@ -112,9 +112,9 @@ fn check_verify_vectors<const K: usize, const H: usize, const S: usize>(
             };
             let valid = verify(&public, &hash(&test.msg), &sig);
             match test.result {
-                Expected::Valid => assert!(valid, "{}", test.id),
-                Expected::Invalid => assert!(!valid, "{}", test.id),
-                Expected::Acceptable => {}
+                ExpectedResult::Valid => assert!(valid, "{}", test.id),
+                ExpectedResult::Invalid => assert!(!valid, "{}", test.id),
+                ExpectedResult::Acceptable => {}
             }
             ran += 1;
         }

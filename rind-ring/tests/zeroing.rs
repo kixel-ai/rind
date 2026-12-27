@@ -10,12 +10,10 @@
 // reason to exercise.
 #![cfg(not(target_family = "wasm"))]
 
-#[path = "../../rind-tests/tests/freed/mod.rs"]
-mod freed;
-
 #[cfg(feature = "alloc")]
 use rind_ring::rsa;
 use rind_ring::signature::{self, KeyPair as _};
+use rind_test_support::freed;
 
 #[global_allocator]
 static ALLOCATOR: freed::Record = freed::Record;

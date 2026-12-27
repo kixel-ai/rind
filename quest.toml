@@ -43,7 +43,7 @@ run = "sh/dispatch.sh task format"
 # nightly `structure` runs them too, before the module graph.
 [tests.structure-source]
 tier = "pr"
-paths = ["rind/src/", "rind-tests/tests/", "admin/structure", "admin/test-scope", "admin/test-scope.toml", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "UPSTREAM.md"]
+paths = ["rind/src/", "rind-test-support/", "rind-tests/tests/", "admin/structure", "admin/test-scope", "admin/test-scope.toml", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "UPSTREAM.md"]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/structure-source.sh"]
 run = "sh/dispatch.sh task structure-source"
 
@@ -82,14 +82,6 @@ run = "sh/dispatch.sh task rs"
 
 # Cross-package #[path] imports are invisible to Cargo metadata.
 [tests.rs.unit_inputs]
-rind-aws-lc-rs = ["rind-tests/tests/freed/"]
-rind-dimpl = ["rind-tests/tests/freed/"]
-rind-jsonwebtoken = ["rind-tests/tests/freed/"]
-rind-object-store = ["rind-tests/tests/freed/"]
-rind-rcgen = ["rind-tests/tests/freed/"]
-rind-ring = ["rind-tests/tests/freed/"]
-rind-rustls = ["rind-tests/tests/freed/"]
-rind-str0m = ["rind-tests/tests/freed/"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
 
@@ -125,7 +117,7 @@ paths = [
   "rind/Cargo.toml", "rind-tests/Cargo.toml", "Cargo.toml", "Cargo.lock",
   "flake.nix", "flake.lock",
 ]
-inputs = ["rind/src/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/abi-check-extended.sh"]
+inputs = ["rind/src/", "rind-test-support/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/abi-check-extended.sh"]
 run = "sh/dispatch.sh task abi-check-extended"
 
 # admin/test-scope.toml's map against the tests nextest lists: on a change to
@@ -135,7 +127,7 @@ run = "sh/dispatch.sh task abi-check-extended"
 # the pass is not kept.
 [tests.scope]
 tier = "pr"
-paths = ["admin/test-scope", "admin/test-scope.toml", "rind-tests/"]
+paths = ["admin/test-scope", "admin/test-scope.toml", "rind-test-support/", "rind-tests/"]
 cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/scope.sh"]
 run = "sh/dispatch.sh task scope"
@@ -618,14 +610,6 @@ run = "sh/dispatch.sh task rs-extended"
 
 # Cross-package #[path] imports are invisible to Cargo metadata.
 [tests.rs-extended.unit_inputs]
-rind-aws-lc-rs = ["rind-tests/tests/freed/"]
-rind-dimpl = ["rind-tests/tests/freed/"]
-rind-jsonwebtoken = ["rind-tests/tests/freed/"]
-rind-object-store = ["rind-tests/tests/freed/"]
-rind-rcgen = ["rind-tests/tests/freed/"]
-rind-ring = ["rind-tests/tests/freed/"]
-rind-rustls = ["rind-tests/tests/freed/"]
-rind-str0m = ["rind-tests/tests/freed/"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
 
@@ -707,7 +691,7 @@ run = "sh/dispatch.sh task site"
 # build skips, and which a toolchain bump can break.
 [tests.cross]
 tier = "nightly"
-paths = ["rind/src/", "rind/README.md", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/portable.rustflags", "sh/subshell.sh"]
+paths = ["rind/src/", "rind/README.md", "rind-test-support/", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/portable.rustflags", "sh/subshell.sh"]
 cache = true
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/cross.sh"]
 run = "sh/dispatch.sh task cross"

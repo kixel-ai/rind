@@ -2957,7 +2957,7 @@ dependencies = [
  "libcrux-macros 0.0.4",
  "num-bigint 0.5.1",
  "proptest",
- "ruzstd",
+ "rind-test-support",
  "serde",
  "serde_json",
  "sha2",
@@ -2978,7 +2978,7 @@ dependencies = [
  "proptest",
  "rind",
  "rind-aws-lc-rs",
- "ruzstd",
+ "rind-test-support",
  "serde",
  "serde_json",
  "sha2",
@@ -3079,7 +3079,7 @@ dependencies = [
  "pem-rfc7468",
  "rcgen",
  "rind",
- "ruzstd",
+ "rind-test-support",
  "serde_json",
  "x509-cert",
  "zeroize",
@@ -3143,6 +3143,7 @@ dependencies = [
  "jsonwebtoken",
  "pkcs1",
  "rind",
+ "rind-test-support",
  "serde_json",
 ]
 
@@ -3164,6 +3165,7 @@ dependencies = [
  "http",
  "object_store",
  "rind",
+ "rind-test-support",
  "rustls-pki-types",
  "tokio",
  "zeroize",
@@ -3179,6 +3181,7 @@ dependencies = [
  "rind",
  "rind-rcgen",
  "rind-rustls",
+ "rind-test-support",
  "rustls",
  "rustls-pki-types",
  "zeroize",
@@ -3194,10 +3197,9 @@ dependencies = [
  "hex",
  "proptest",
  "rind",
+ "rind-test-support",
  "ring",
- "ruzstd",
  "serde",
- "serde_json",
  "untrusted 0.9.0",
  "wasm-bindgen-test",
  "zeroize",
@@ -3217,6 +3219,7 @@ dependencies = [
  "hyper-rustls",
  "hyper-util",
  "rind",
+ "rind-test-support",
  "rustls",
  "rustls-pki-types",
  "tokio",
@@ -3235,10 +3238,21 @@ dependencies = [
  "rind",
  "rind-dimpl",
  "rind-rcgen",
+ "rind-test-support",
  "str0m",
  "str0m-aws-lc-rs",
  "time",
  "x509-cert",
+]
+
+[[package]]
+name = "rind-test-support"
+version = "0.0.0"
+dependencies = [
+ "hex",
+ "ruzstd",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3277,8 +3291,8 @@ dependencies = [
  "pkcs8",
  "proptest",
  "rind",
+ "rind-test-support",
  "rsa",
- "ruzstd",
  "serde",
  "serde_json",
  "sha1",
@@ -3712,7 +3726,7 @@ version = "0.0.0"
 dependencies = [
  "rfc6979",
  "rind",
- "ruzstd",
+ "rind-test-support",
  "serde_json",
  "sha2",
  "shake",

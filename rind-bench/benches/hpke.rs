@@ -1,12 +1,10 @@
 //! HPKE's base mode with DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, and
 //! AES-128-GCM, the suite MLS and ECH default to: each side's setup, then
 //! one QUIC-datagram-sized message sealed and opened.
-mod common;
-
 use std::hint::black_box;
 use std::sync::Once;
 
-use common::{Dit, Size};
+use rind_bench_common::{Dit, Size};
 
 const INFO: &[u8] = b"rind-bench info";
 const AAD: &[u8] = b"rind-bench aad";

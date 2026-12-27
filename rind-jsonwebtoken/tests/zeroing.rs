@@ -1,10 +1,8 @@
 //! Checks that a signer drops the rind key it owns without leaving its key
 //! material in a freed heap block.
 
-#[path = "../../rind-tests/tests/freed/mod.rs"]
-mod freed;
-
 use jsonwebtoken::{Algorithm, EncodingKey};
+use rind_test_support::freed;
 
 #[global_allocator]
 static ALLOCATOR: freed::Record = freed::Record;
