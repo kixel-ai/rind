@@ -269,13 +269,11 @@ theorem from_parts_spec (h : Runs) (ps : ParameterSet) (hv : VgEncapsChecks ps) 
   cases seed with
   | none =>
     simp [core.convert.FromU64Bool, core.convert.num.FromU64Bool.from,
-      core.option.Option.unwrap_or_else,
-      high.kem.DecapsulationKey.from_parts.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_Seed.call_once,
       mid.mlkem.FixedArray.array, hek, hdk]
     exact hdec
   | some s =>
     simp [core.convert.FromU64Bool, core.convert.num.FromU64Bool.from,
-      core.option.Option.unwrap_or_else, hek, hdk]
+      hek, hdk]
     exact hdec
 
 /-- `EncapsulationKey::as_ref` of a key holding `E` is `E`'s bytes. -/

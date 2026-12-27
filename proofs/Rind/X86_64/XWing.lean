@@ -713,7 +713,7 @@ theorem from_parts_spec (h : Runs) (Xb : ℕ → ℕ) (hp : PublicHolds M DkHold
   unfold high.kem.DecapsulationKey.from_parts
   simp only [high.kem.xwing, bind_ok]
   step with xwing_public_key M h Xb DkHolds EkHolds hp key _ hk as ⟨pk, hpk⟩
-  simp only [core.convert.FromU64Bool, core.convert.num.FromU64Bool.from, core.option.Option.unwrap_or_else, bind_ok]
+  simp only [core.convert.FromU64Bool, core.convert.num.FromU64Bool.from, bind_ok]
   exact (WP.spec_ok _).2 ⟨hk, hpk, rfl, rfl⟩
 
 /-- `DecapsulationKey::generate` expands the drawn seed and builds the cached

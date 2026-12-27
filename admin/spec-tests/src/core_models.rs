@@ -464,13 +464,6 @@ const MODELS: &[Model] = &[
     ("core.num.U64.wrapping_rem", |i| {
         number(i.x.wrapping_rem(i.y))
     }),
-    ("core.option.Option.unwrap_or_else", |i| {
-        number(i.a.first().copied().unwrap_or_else(|| {
-            let y = i.y as u8;
-            assert_ne!(y, u8::MAX);
-            y
-        }))
-    }),
     (
         "Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter",
         |i| {
