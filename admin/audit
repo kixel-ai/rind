@@ -303,10 +303,10 @@ ROWS = {
     "ML-DSA-44, ML-DSA-65, ML-DSA-87": {f"ML-DSA-{n}": [f"mldsa{n}-*"] for n in (44, 65, 87)},
     "SLH-DSA, over the SHA-2 and SHA-3 rows it builds on": {"SLH-DSA": ["slhdsa-*"]},
     "RSA signatures, OAEP, key generation": {
-        "2048-bit SHA-256 signatures": ["rsa2048-*"],
+        "2048-bit SHA-256 signatures": ["rsa2048-pkcs1-*", "rsa2048-pss-*", "rsa2048-load-*"],
         "4096-bit PKCS#1 SHA-256 signing": ["rsa4096-*"],
         "other signatures": [],
-        "OAEP": [],
+        "2048-bit SHA-256 OAEP": ["rsa2048-oaep-*"],
         "key generation": [],
     },
 }

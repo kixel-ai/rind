@@ -223,7 +223,7 @@ CI tests this backend on x86_64 with `--cfg rind_portable`.
 | X-Wing, over the rows it builds on | ? · rind |  | rind | ? · rind |
 | ML-DSA-44, ML-DSA-65, ML-DSA-87 | ? · s2n-bignum + mldsa-native |  | ? · mldsa-native + OpenSSL | ? · mldsa-native + rind |
 | SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | ? · SPHINCS+ + rind | ? (Linux only) · SPHINCS+ + rind | ? · SPHINCS+ + rind | ? · SPHINCS+ + rind, proven on 64-bit targets only |
-| RSA signatures, OAEP, key generation | ? (2048-bit SHA-256 signatures) · s2n-bignum + aws-lc ⚡ + Graviola ⚡ + verified-garbage | s2n-bignum + aws-lc ⚡ + Graviola ⚡ + verified-garbage | ? (2048-bit SHA-256 signatures, 4096-bit PKCS#1 SHA-256 signing) · aws-lc (Montgomery multiplication) + Graviola ⚡ + rind ⚡ | Graviola ⚡ + rind ⚡ |
+| RSA signatures, OAEP, key generation | ? (2048-bit SHA-256 signatures, 4096-bit PKCS#1 SHA-256 signing on Linux only, 2048-bit SHA-256 OAEP on Linux only) · s2n-bignum + aws-lc ⚡ + Graviola ⚡ + verified-garbage | s2n-bignum + aws-lc ⚡ + Graviola ⚡ + verified-garbage | ? (2048-bit SHA-256 signatures, 4096-bit PKCS#1 SHA-256 signing) · aws-lc (Montgomery multiplication) + Graviola ⚡ + rind ⚡ | Graviola ⚡ + rind ⚡ |
 <!-- admin/audit other marks: end -->
 
 - AES header protection on aarch64 pays the same indirect call as AES-GCM
