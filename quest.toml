@@ -548,7 +548,7 @@ paths = [
   "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
   "admin/ledger", "admin/ledger-test", "admin/x86-inventory", "admin/audit", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/test-scope.toml", "admin/assembly-wrapper-bindings", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
   "benchmarks/lean-proofs.json", "benchmarks/verified.toml", "thirdparty/s2n-bignum/RIND.md",
-  "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-hand-model-quotes", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove-bytes",
+  "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove-bytes",
   "admin/lean-translations", "admin/lean-translations-test", "admin/lean-modules", "admin/git_env.py",
   "admin/hol-axioms", "admin/wrapper-abi/", "admin/test-assembly-axioms*.lean", "admin/test-vg-programs.lean",
   "admin/test-hol-axioms*.lean", "admin/vg-contracts.lean",

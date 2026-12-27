@@ -2,8 +2,10 @@
 """Exercise the upstream quote check with mutations in an isolated fixture."""
 
 from pathlib import Path
+import re
 import runpy
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -246,6 +248,45 @@ class QuoteTests(unittest.TestCase):
             plain = render()
         with patch.dict(render.__globals__, {"lean_files": lambda: with_extra(grouped, "extra_spec", copies=2)}):
             self.assertEqual(render(), plain)
+
+
+class HandModelQuotes(unittest.TestCase):
+    """A quote takes the first item its text starts, which need not be the one
+    the model means, so an edit to that one must change what is quoted."""
+
+    def check(self, function, files, edited):
+        script = (ROOT / "admin/check-hand-model-quotes").read_text()
+        body = re.search(rf"^{function}\(\) {{\n.*?^}}$", script, re.M | re.S)[0]
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        sources = {file: (ROOT / file).read_text() for file in files}
+
+        def quote(changed):
+            for file, text in (sources | changed).items():
+                (root / file).parent.mkdir(parents=True, exist_ok=True)
+                (root / file).write_text(text)
+            return subprocess.check_output(
+                [shutil.which("bash"), "-c", f'source "$1"\n{body}\n{function}', "_", ROOT / "admin/check-quote.sh"], cwd=root, text=True)
+
+        committed = quote({})
+        for start in edited(sources[files[0]]):
+            text = sources[files[0]]
+            line = text.index("\n", start) + 1
+            with self.subTest(item=text[start:line], line=text.count("\n", 0, start) + 1):
+                self.assertNotEqual(quote({files[0]: text[:line] + "// edited\n" + text[line:]}), committed)
+
+    def test_every_barrier(self):
+        def edited(text):
+            found = [m.start() for m in re.finditer(r"fn opaque_u(32|64)\(", text)]
+            self.assertTrue(found)
+            return found
+
+        self.check("barrier_items", ["rind/src/low/ct.rs"], edited)
+
+    def test_the_key_vg_reads(self):
+        # `HwDecKey` has an `as_aes_key` too, above this one.
+        self.check("vg_aes_ctr_items", ["rind/src/low/x86_64/aes.rs", "rind/src/low/x86_64/aes_ctr.rs"],
+                   lambda text: [text.index("fn as_aes_key(", text.index("impl HwKey {"))])
+
 
 if __name__ == "__main__":
     unittest.main()

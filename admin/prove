@@ -7675,7 +7675,7 @@ if [[ -n $bv_lrat && ${#skipped[@]} -eq 0 && -z $changed ]]; then
         files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" >"$out/kernel-replay/receipt"
     fi
     python3 admin/lean_dependencies.py "$summary_workers" "$out/kernel-replay/dependencies" "$lean_inputs" || summary_failed=1
-elif [[ -n $bv_lrat && -n $changed ]] && { due verdicts-full || due verdicts-delta; }; then
+elif [[ -n $bv_lrat && -n $changed ]] && due_verdicts; then
     # The change answers for a verdict it can reach, or for every one where it
     # changes what decides them. Kept graphs show why one changed (`--reach`).
     reached=()
@@ -7695,6 +7695,8 @@ elif [[ -n $bv_lrat && -n $changed ]] && { due verdicts-full || due verdicts-del
     else
         summary_failed=1
     fi
+elif due_verdicts; then
+    skipped+=("the verdicts in benchmarks/lean-proofs.json (they need every other check listed here)")
 fi
 release lake
 release_lean_host

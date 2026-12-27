@@ -1,6 +1,7 @@
 # Exact modules whose definitions a pinned theorem's statement, or that of an
-# axiom its proof uses, rests on. Lean's kernel checks proofs, so a module that
-# only proves is not listed, and admin/lean_dependencies.py refuses one. Each
+# axiom its proof uses other than `bv_decide`'s, rests on. Lean's kernel checks
+# proofs, so a module that only proves is not listed, and
+# admin/lean_dependencies.py refuses one. Each
 # prefix applies only to the names on its line. Agent review suffices for the
 # listed Aeneas output (Funs and Types) and quote-checked shims. Mathematical
 # specifications follow the stricter external-grounding rule: a spec counts
