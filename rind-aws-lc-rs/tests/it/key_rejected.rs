@@ -448,3 +448,99 @@ fn other_ml_dsa_set() {
         );
     }
 }
+
+fn rejected(
+    ours: Result<(), ours::error::KeyRejected>,
+    theirs: Result<(), theirs::error::KeyRejected>,
+) -> (ours::error::KeyRejected, theirs::error::KeyRejected) {
+    (
+        ours.expect_err("rind accepted malformed key"),
+        theirs.expect_err("aws-lc-rs accepted malformed key"),
+    )
+}
+
+#[test]
+fn key_rejected_partial_eq_matches_aws_lc_rs() {
+    let ours_unspecified = ours::error::KeyRejected::from(ours::error::Unspecified);
+    let theirs_unspecified = theirs::error::KeyRejected::from(theirs::error::Unspecified);
+
+    let rsa_1024 = include_bytes!("../aws-lc-rs/data/rsa_test_private_key_1024.p8");
+    let rsa_2047 = include_bytes!("../../../rind/src/high/rsa/rsa2047.pkcs8.der");
+    let (ours_1024, theirs_1024) = rejected(
+        ours::rsa::KeyPair::from_pkcs8(rsa_1024).map(drop),
+        theirs::rsa::KeyPair::from_pkcs8(rsa_1024).map(drop),
+    );
+    let (ours_2047, theirs_2047) = rejected(
+        ours::rsa::KeyPair::from_pkcs8(rsa_2047).map(drop),
+        theirs::rsa::KeyPair::from_pkcs8(rsa_2047).map(drop),
+    );
+    assert_eq!(ours_1024.description_(), "TooSmall");
+    assert_eq!(ours_2047.description_(), "TooSmall");
+    assert_eq!(theirs_1024.description_(), "TooSmall");
+    assert_eq!(theirs_2047.description_(), "TooSmall");
+    assert_eq!(ours_1024 == ours_2047, theirs_1024 == theirs_2047);
+    assert_eq!(
+        ours_1024 == ours_unspecified,
+        theirs_1024 == theirs_unspecified
+    );
+
+    let (ours_ecdsa, theirs_ecdsa) = rejected(
+        ours::signature::EcdsaKeyPair::from_pkcs8(
+            &ours::signature::ECDSA_P256_SHA256_ASN1_SIGNING,
+            &[],
+        )
+        .map(drop),
+        theirs::signature::EcdsaKeyPair::from_pkcs8(
+            &theirs::signature::ECDSA_P256_SHA256_ASN1_SIGNING,
+            &[],
+        )
+        .map(drop),
+    );
+    let (ours_ed25519, theirs_ed25519) = rejected(
+        ours::signature::Ed25519KeyPair::from_pkcs8(&[]).map(drop),
+        theirs::signature::Ed25519KeyPair::from_pkcs8(&[]).map(drop),
+    );
+    let (ours_pqdsa, theirs_pqdsa) = rejected(
+        ours::signature::PqdsaKeyPair::from_pkcs8(&ours::signature::ML_DSA_44_SIGNING, &[])
+            .map(drop),
+        theirs::signature::PqdsaKeyPair::from_pkcs8(&theirs::signature::ML_DSA_44_SIGNING, &[])
+            .map(drop),
+    );
+    for (ours, theirs) in [
+        (&ours_ecdsa, &theirs_ecdsa),
+        (&ours_ed25519, &theirs_ed25519),
+        (&ours_pqdsa, &theirs_pqdsa),
+    ] {
+        assert_eq!(ours.description_(), "InvalidEncoding");
+        assert_eq!(theirs.description_(), "InvalidEncoding");
+        assert_eq!(ours == &ours_ecdsa, theirs == &theirs_ecdsa);
+        assert_eq!(ours == &ours_unspecified, theirs == &theirs_unspecified);
+    }
+    assert_ne!(ours_1024, ours_ecdsa);
+    assert_ne!(theirs_1024, theirs_ecdsa);
+
+    let key =
+        theirs::signature::PqdsaKeyPair::from_seed(&theirs::signature::ML_DSA_44_SIGNING, &[7; 32])
+            .unwrap();
+    let pkcs8 = key.to_pkcs8v1().unwrap();
+    let (ours_mismatch, theirs_mismatch) = rejected(
+        ours::signature::PqdsaKeyPair::from_pkcs8(
+            &ours::signature::ML_DSA_65_SIGNING,
+            pkcs8.as_ref(),
+        )
+        .map(drop),
+        theirs::signature::PqdsaKeyPair::from_pkcs8(
+            &theirs::signature::ML_DSA_65_SIGNING,
+            pkcs8.as_ref(),
+        )
+        .map(drop),
+    );
+    assert_eq!(ours_mismatch.description_(), "Unspecified");
+    assert_eq!(theirs_mismatch.description_(), "Unspecified");
+    assert_eq!(
+        ours_mismatch == ours_unspecified,
+        theirs_mismatch == theirs_unspecified
+    );
+    assert_eq!(ours_mismatch, ours_unspecified);
+    assert_eq!(theirs_mismatch, theirs_unspecified);
+}

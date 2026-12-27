@@ -61,12 +61,18 @@ impl From<Unspecified> for () {
 }
 
 /// A key was refused; its `Display` says why, in words that may change between releases.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub struct KeyRejected {
     /// The reason aws-lc-rs gives, by its name.
     name: &'static str,
     /// rind's own reason, unless only aws-lc-rs has the rule.
     rind: Option<rind::KeyRejected>,
+}
+
+impl PartialEq for KeyRejected {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
 }
 
 impl KeyRejected {
@@ -162,4 +168,18 @@ impl From<Unspecified> for KeyRejected {
 /// Maps any rind error to [`Unspecified`], as `.map_err(unspecified)`.
 pub(crate) fn unspecified<E>(_: E) -> Unspecified {
     Unspecified
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_rejected_partial_eq_ignores_rind_reason() {
+        let reason = rind::ed25519::KeyPair::from_pkcs8(&[]).unwrap_err();
+        let with_rind_reason = KeyRejected::unspecified().because(reason);
+
+        assert_eq!(with_rind_reason, KeyRejected::from(Unspecified));
+        assert_ne!(with_rind_reason, KeyRejected::invalid_encoding());
+    }
 }
