@@ -904,14 +904,11 @@ def sha1_arm():
 
 
 def sha256():
-    """Describe SHA-256's block functions and its four-way compression."""
+    """Describe SHA-256's block functions."""
     calls, premises = {}, {}
-    four = "The four slices must contain the same positive number of whole blocks.", [
-        "(hsome : 64 ≤ b0.length)", "(hsame : ∀ b ∈ [b1, b2, b3], b.length / 64 = b0.length / 64)"]
     for file, name, symbol, stack, contract in [
         ("sha256", "compress_nohw", "sha256_block_data_order_nohw", 144, ONE_BLOCK),
         ("sha256", "compress_hw", "sha256_block_data_order_hw", 16, ONE_BLOCK),
-        ("sha256x8", "compress_x4", "sha256_compress_x4", 64, four),
     ]:
         source = (ROOT / f"rind/src/low/aarch64/{file}.rs").read_text()
         module = rust.parse(source, "aarch64")

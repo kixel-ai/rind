@@ -23,9 +23,8 @@ public import Rind.X86_64.ChaCha20Poly1305Api
 public import Rind.X86_64.MlKemApi
 public import Rind.X86_64.XWing
 public import Rind.X86_64.MlDsaPanicFree
-public import Rind.X86_64.SlhDsaApi
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.x86_64.aes rind.x86_64.chacha20 rind.x86_64.symmetric rind.x86_64.slhdsa rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.aes rind.x86_64.chacha20 rind.x86_64.symmetric rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # Hostile-input entry points never panic, on x86_64
@@ -376,26 +375,6 @@ theorem xwing_decapsulate_panic_free {o : Option low.x86_64.curve25519_ifma.Curv
     (sk : 𝔹 32) (hk : Expands (cpuX25519Base o) DkHolds key sk) (ek : mid.xwing.EncapKey)
     (c : mid.xwing.Ciphertext) : PanicFree (XWing.inst.decapsulate () key ek c) :=
   .of_spec (xwing_decapsulate h h3 hi DkHolds CtHolds hc hd key sk hk ek c)
-
-end
-
-/-! ## SLH-DSA -/
-
-section
-open rind.spec.slhdsa mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage
-  SlhDsaGlue SlhDsaApi
-
-/-- Verification never panics for any public key bytes and signature, with
-the prefixed message within the hash's input bound for accepted contexts. -/
-theorem slhdsa_verify_panic_free (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
-    (hent : ∃ e, low.entry.Entry.new_public = ok e)
-    {X SK : Type} {mp : Usize} (inst : high.signature.slh_dsa.ParameterSet X (Std.Array U8 mp) SK)
-    (P : Params) (hP : P ∈ all) (hc : Consts inst.midslhdsaParamsInst P) (hg : Glue)
-    (hpk : IsBytes inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst)
-    (pk : Std.Array U8 mp) (ctx message signature : Slice U8)
-    (hmsg : ctx.length ≤ 255 → 2 + ctx.length + message.length ≤ maxInput - 96) :
-    PanicFree (high.signature.slh_dsa.PublicKey.verify inst pk ctx message signature) :=
-  .of_spec (api_verify_spec hb h512 h3 hent inst P hP hc hg hpk pk ctx message signature hmsg)
 
 end
 

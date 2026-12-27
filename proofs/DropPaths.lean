@@ -112,7 +112,7 @@ def arm : Arch where
   pair e v t more := follow armAt (AArch64.step AArch64.enumCode (e.shape AArch64.table v t) (80 + more)) 1000 { fn := AArch64.keyPairDrop }
   accessor e v := do
     let fn ← named (e.accessor v) (AArch64.code.find? (·.name == e.accessor v))
-    follow armAt (AArch64.step AArch64.code { size := e.size } 0) 8 { fn }
+    follow armAt (AArch64.step AArch64.code e.any 0) 8 { fn }
 
 def x86 : Arch where
   name := "x86_64"
@@ -131,7 +131,7 @@ def x86 : Arch where
   pair e v t _ := follow x86At (X86_64.step X86_64.enumCode (e.shape X86_64.table v t)) 4000 { loc := .fn X86_64.keyPairDrop 0 }
   accessor e v := do
     let fn ← named (e.accessor v) (X86_64.code.find? (·.name == e.accessor v))
-    follow x86At (X86_64.step X86_64.code { size := e.size }) 8 { loc := .fn fn 0 }
+    follow x86At (X86_64.step X86_64.code e.any) 8 { loc := .fn fn 0 }
 
 /-! ## New certificates -/
 

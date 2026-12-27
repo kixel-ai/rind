@@ -82,12 +82,6 @@ glue!(drop_ml_dsa_seed, SIZE_ML_DSA_SEED, rind::ml_dsa::Seed);
 glue!(drop_ml_dsa_key_pair_44, SIZE_ML_DSA_KEY_PAIR_44, rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>);
 glue!(drop_ml_dsa_key_pair_65, SIZE_ML_DSA_KEY_PAIR_65, rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>);
 glue!(drop_ml_dsa_key_pair_87, SIZE_ML_DSA_KEY_PAIR_87, rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>);
-glue!(drop_slh_dsa_sha2_128f, SIZE_SLH_DSA_SHA2_128F, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_128f>);
-glue!(drop_slh_dsa_sha2_192f, SIZE_SLH_DSA_SHA2_192F, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_192f>);
-glue!(drop_slh_dsa_sha2_256f, SIZE_SLH_DSA_SHA2_256F, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_256f>);
-glue!(drop_slh_dsa_shake128f, SIZE_SLH_DSA_SHAKE128F, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake128f>);
-glue!(drop_slh_dsa_shake192f, SIZE_SLH_DSA_SHAKE192F, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake192f>);
-glue!(drop_slh_dsa_shake256f, SIZE_SLH_DSA_SHAKE256F, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake256f>);
 
 // The variant `$variant` of the enum whose drop `$entry` is, holding a `$ty`:
 // its size, and the payload rustc's `match` finds, or null for another variant.
@@ -118,15 +112,3 @@ variant!(drop_key_pair, variant_key_pair_rsa, SIZE_VARIANT_KEY_PAIR_RSA, rind::K
 variant!(drop_key_pair, variant_key_pair_ml_dsa_44, SIZE_VARIANT_KEY_PAIR_ML_DSA_44, rind::KeyPair::MlDsa44, rind::Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>>);
 variant!(drop_key_pair, variant_key_pair_ml_dsa_65, SIZE_VARIANT_KEY_PAIR_ML_DSA_65, rind::KeyPair::MlDsa65, rind::Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>>);
 variant!(drop_key_pair, variant_key_pair_ml_dsa_87, SIZE_VARIANT_KEY_PAIR_ML_DSA_87, rind::KeyPair::MlDsa87, rind::Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>>);
-variant!(drop_key_pair, variant_key_pair_slh_dsa_sha2_128s, SIZE_VARIANT_KEY_PAIR_SLH_DSA_SHA2_128S, rind::KeyPair::SlhDsaSha2_128s, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_128s>);
-variant!(drop_key_pair, variant_key_pair_slh_dsa_sha2_128f, SIZE_VARIANT_KEY_PAIR_SLH_DSA_SHA2_128F, rind::KeyPair::SlhDsaSha2_128f, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_128f>);
-variant!(drop_key_pair, variant_key_pair_slh_dsa_sha2_192s, SIZE_VARIANT_KEY_PAIR_SLH_DSA_SHA2_192S, rind::KeyPair::SlhDsaSha2_192s, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_192s>);
-variant!(drop_key_pair, variant_key_pair_slh_dsa_sha2_192f, SIZE_VARIANT_KEY_PAIR_SLH_DSA_SHA2_192F, rind::KeyPair::SlhDsaSha2_192f, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_192f>);
-variant!(drop_key_pair, variant_key_pair_slh_dsa_sha2_256s, SIZE_VARIANT_KEY_PAIR_SLH_DSA_SHA2_256S, rind::KeyPair::SlhDsaSha2_256s, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_256s>);
-variant!(drop_key_pair, variant_key_pair_slh_dsa_sha2_256f, SIZE_VARIANT_KEY_PAIR_SLH_DSA_SHA2_256F, rind::KeyPair::SlhDsaSha2_256f, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_256f>);
-variant!(drop_key_pair, variant_key_pair_slh_dsa_shake128s, SIZE_VARIANT_KEY_PAIR_SLH_DSA_SHAKE128S, rind::KeyPair::SlhDsaShake128s, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake128s>);
-variant!(drop_key_pair, variant_key_pair_slh_dsa_shake128f, SIZE_VARIANT_KEY_PAIR_SLH_DSA_SHAKE128F, rind::KeyPair::SlhDsaShake128f, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake128f>);
-variant!(drop_key_pair, variant_key_pair_slh_dsa_shake192s, SIZE_VARIANT_KEY_PAIR_SLH_DSA_SHAKE192S, rind::KeyPair::SlhDsaShake192s, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake192s>);
-variant!(drop_key_pair, variant_key_pair_slh_dsa_shake192f, SIZE_VARIANT_KEY_PAIR_SLH_DSA_SHAKE192F, rind::KeyPair::SlhDsaShake192f, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake192f>);
-variant!(drop_key_pair, variant_key_pair_slh_dsa_shake256s, SIZE_VARIANT_KEY_PAIR_SLH_DSA_SHAKE256S, rind::KeyPair::SlhDsaShake256s, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake256s>);
-variant!(drop_key_pair, variant_key_pair_slh_dsa_shake256f, SIZE_VARIANT_KEY_PAIR_SLH_DSA_SHAKE256F, rind::KeyPair::SlhDsaShake256f, rind::slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake256f>);

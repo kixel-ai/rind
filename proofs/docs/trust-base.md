@@ -202,8 +202,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   Linux build emits. On aarch64 only the contracts of VG's ML-KEM
   routines, and constant-time theorems over VG's programs and rind's, read these
   models. The other functional proofs run on [the ArmPilot model](aarch64-sail.md).
-- For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak and
-  SHA-256, and aarch64's P-521 select, AES instructions, eight-way AES-192-GCM
+- For both targets' ML-DSA products, x86_64's row copy and multi-way Keccak,
+  and aarch64's P-521 select, AES instructions, eight-way AES-192-GCM
   kernels, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and Argon2
   compressors, and both targets' mixed additions and 16-byte
   comparison, one rule per target for how Rust enters assembly, what it relies on

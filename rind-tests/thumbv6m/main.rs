@@ -126,7 +126,6 @@ tests![
     unit::high::signature::ed25519_seed_round_trips,
     unit::high::signature::ml_dsa_streams,
     unit::high::signature::rsa_signs_as_long_as_the_modulus,
-    unit::high::signature::slh_dsa_context,
     qemu::ct_qemu_aes,
     qemu::ct_qemu_aes_gcm,
     qemu::ct_qemu_chacha20_poly1305,

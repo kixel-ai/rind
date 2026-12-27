@@ -164,13 +164,13 @@ permissions:
   contents: read
 
 jobs:
-  # Checks a dispatch's `jobs` and hands each job its part, which its `if:`
-  # and its matrix's `exclude` read; every other job needs it, so a run without
-  # `jobs` skips it and runs them all. A release takes any passing run on main
-  # (sh/release-proved.sh), so `jobs` there fails the run. On a push event it
-  # tells the other jobs whether the push landed a release PR, and they skip
-  # one that did not. It fails a dispatch off main that names no `jobs` and does
-  # not ask for `all`. A call supplies `mode`. If selection fails, the jobs skip.
+  # Checks a dispatch's `jobs`, which each job's `if:` reads; every other job
+  # needs it, so a run without `jobs` skips it and runs them all. A release
+  # takes any passing run on main (sh/release-proved.sh), so `jobs` there fails
+  # the run. On a push event it tells the other jobs whether the push landed a
+  # release PR, and they skip one that did not. It fails a dispatch off main
+  # that names no `jobs` and does not ask for `all`. A call supplies `mode`. If
+  # selection fails, the jobs skip.
   select:
     if: ${{ inputs.jobs || (!inputs.mode && github.event_name == 'push') || (!inputs.mode && github.ref != 'refs/heads/main' && !inputs.jobs && !inputs.all) }}
     runs-on: ubuntu-latest
@@ -181,7 +181,6 @@ jobs:
       pull-requests: read
     outputs:
       jobs: ${{ steps.select.outputs.jobs }}
-      exclude: ${{ steps.select.outputs.exclude }}
       release: ${{ steps.release.outputs.release }}
     steps:
       - if: inputs.jobs && github.ref == 'refs/heads/main'
@@ -626,7 +625,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  # Link the toolchain-only server once for both spec groups. The model
+  # Link the toolchain-only server once for the spec tests. The model
   # job builds the Aeneas and SymCrypt dependencies and checks core coverage.
   spec-server-build:
     needs: select
@@ -654,26 +653,12 @@ jobs:
   # The spec tests, on every vector the driver's filters admit and on random
   # inputs from the run's own seed, against `spec-server-build`'s binary.
   #
-  # Each row runs one group of the driver's sections (`GROUPS` in
-  # `admin/spec-tests/src/lib.rs`) on its own runner, over its four cores. In
-  # six nightlies, 2026-12-05 to 2026-12-10, the sections took 8,900 to 12,300
-  # s in all, 5,200 to 7,800 s of it SLH-DSA's, and the longest,
-  # `slhdsa-shake-256f`, 780 to 1,140 s. Scheduling those times over four cores
-  # gives `slhdsa` 23 to 34 minutes of tests and `rest` 14 to 19, and setup and
-  # the driver's build add 5 to 6, so the slowest row should take at most about
-  # 40 of its 60 minutes: worked out from those runs, not measured. One row for
-  # both would take 37 to 51 minutes of tests, too close to the limit. The
-  # driver prints each section's time.
-  # The two Dec 16 public-async samples took up to
-  # 15m52s for slhdsa and 7m35s for rest.
+  # The sections run over the runner's four cores. In six nightlies, 2026-12-05
+  # to 2026-12-10, they took 14 to 19 minutes, and setup and the driver's build
+  # add 5 to 6. The driver prints each section's time.
   spec-tests:
     needs: [select, spec-server-build]
     if: ${{ !cancelled() && needs.select.result != 'failure' && (needs.select.result == 'skipped' || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && (inputs.mode || github.event_name) != 'push' && needs.spec-server-build.result == 'success' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [slhdsa, rest]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['spec-tests'] || fromJSON('[]') }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
@@ -697,7 +682,6 @@ jobs:
         env:
           SPEC_TESTS_SERVER: ${{ runner.temp }}/spec-server/spec-server
           SPEC_TESTS_FULL: 1
-          SPEC_TESTS_GROUP: ${{ matrix.group }}
           SPEC_TESTS_SEED: ${{ github.run_id }}
           SPEC_TESTS_RANDOM: 64
 

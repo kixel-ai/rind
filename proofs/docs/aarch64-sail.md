@@ -92,8 +92,8 @@ final RET. Every call-free registered function passes, and
 `proven_loaded` lifts them from their loaded words. `Placed.align` takes
 any run of NOP words, so placement assumes no alignment of the function
 entry: the NOPs are a silent step wherever they end.
-[Sha256Sail.lean](../Rind/Aarch64/Sha256Sail.lean) lifts the crypto-extension,
-scalar and four-way SHA-256 block functions this way, including their K256
+[Sha256Sail.lean](../Rind/Aarch64/Sha256Sail.lean) lifts the crypto-extension
+and scalar SHA-256 block functions this way, including their K256
 relocation pairs and loop branches. Public-equivalent calls have the same fetch
 and data traces in the machines' own word-by-word runs, each returning
 its own hash values with the model's memory and ABI guarantees.

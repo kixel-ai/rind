@@ -37,8 +37,8 @@ compressors, either GHASH's key setup and block hashing (`gcm_init_*` and
 `gcm_ghash_*`), P-521's comb row select (`bignum_aff_point_select_p521_neon`),
 the P-256 and P-384 mixed additions, ML-DSA's three inner products, the
 comparisons behind `ct_equal`, aws-lc's NEON ChaCha20-Poly1305, or any SHA-256
-block function (`_hw`, `_nohw` and `_x4`), which TLS 1.3, HMAC, HKDF and
-SLH-DSA's SHA2 sets rest on. No axiom under AES-GCM's proofs reads `Exec` any
+block function (`_hw` and `_nohw`), which TLS 1.3, HMAC and
+HKDF rest on. No axiom under AES-GCM's proofs reads `Exec` any
 more.
 
 The AES, `argon2`, `compare`, `mixadd`, `mldsa`, `pointselect`, `rsamont`, `sha1` and

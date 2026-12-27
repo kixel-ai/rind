@@ -39,4 +39,4 @@ Implementation steps:
 
 ## Related
 
-- [Replace x86_64 and aarch64 parallel SHA-256, multi-way Keccak, 8x ML-KEM sampler, and SHA-1 intrinsics with assembly](/quest/m1/foundations/simd-to-asm/parallel-hash-and-mlkem.md) - owns the underlying multi-way Keccak assembly blocks
+- [Replace x86_64 and aarch64 multi-way Keccak, 8x ML-KEM sampler, and SHA-1 intrinsics with assembly](/quest/m1/foundations/simd-to-asm/parallel-hash-and-mlkem.md) - owns the underlying multi-way Keccak assembly blocks

@@ -61,7 +61,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "Der/Spec.lean", "module\nimport all Rind.Der.Funs\n")
     write(rind / "Aarch64/Spec.lean", "module\nimport Rind.Aarch64.X25519\n")
     # A cold lookup of one ABI family stops at that family's types.
-    for family in ("MlDsa", "SlhDsa", "Rsa"):
+    for family in ("MlDsa", "Rsa"):
         write(rind / f"X86_64/Abi/{family}.lean", f"module\npublic import Rind.X86_64.Generated.{family}Linked\n")
         write(rind / f"X86_64/Generated/{family}Linked.lean", f"module\npublic import Rind.X86_64.{family}.AssemblyExternal\n")
         write(rind / f"X86_64/{family}/AssemblyExternal.lean", f"module\npublic import Rind.X86_64.{family}.Types\n")
@@ -147,21 +147,6 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.Armv7.MlDsaRoutines") == ["Armv7", "Armv7.MlDsa", "Der", "ReuseCache"]
     assert select("Rind.X86_64.MlDsaRoutines") == ["Der", "ReuseCache", "X86_64", "X86_64.MlDsa"]
     assert select("Rind.Aarch64.MlDsaRoutines") == ["Aarch64", "Aarch64.MlDsa", "Der", "ReuseCache"]
-
-    write(rind / "X86_64/SlhDsaAddress.lean", "module\npublic import Rind.X86_64.SlhDsa.Funs\n")
-    write(rind / "X86_64/SlhDsaGlue.lean", "module\npublic import Rind.X86_64.SlhDsaAddress\n")
-    write(rind / "Aarch64/SlhDsaGlue.lean", "module\npublic import Rind.Aarch64.SlhDsa.Funs\n")
-    # A cold checkout has neither generated file. The glue spec must still
-    # walk the tracked FunsExternal and TypesExternal beside that family.
-    write(rind / "Aarch64/SlhDsaGlueSpec.lean", "module\npublic import Rind.Aarch64.SlhDsaGlue\n")
-    assert select("Rind.X86_64.SlhDsaAddress") == ["Der", "X86_64", "X86_64.SlhDsa"]
-    assert select("Rind.X86_64.SlhDsaGlue") == ["Der", "X86_64", "X86_64.SlhDsa"]
-    assert select("Rind.Aarch64.SlhDsaGlue") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
-    assert select("Rind.Aarch64.SlhDsaGlueSpec") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
-    assert select("Rind.Portable.SlhDsaGlue") == ["Der", "Portable", "Portable.SlhDsa"]
-    assert select("Rind.Portable.SlhDsaAddress") == ["Der", "Portable", "Portable.SlhDsa"]
-    assert select("Rind.Armv7.SlhDsaGlue") == ["Armv7", "Armv7.SlhDsa", "Der"]
-    assert select("Rind.Armv7.SlhDsaAddress") == ["Armv7", "Armv7.SlhDsa", "Der"]
 
     write(rind / "X86_64/RsaMont.lean", "module\npublic import Rind.X86_64.Rsa.Funs\n")
     write(rind / "Armv7/RsaMont.lean", "module\npublic import Rind.Armv7.Bignum\n")
@@ -306,25 +291,25 @@ public import Rind.X86_64.RsaSign
     # armv7's setup drops the `assembly` sections, whose X-Wing proof it has no copy of.
     write(rind / "X86_64/HpkeSetup.lean", "module\n-- BEGIN assembly\npublic import Rind.X86_64.XWingApi\n"
           "-- END assembly\npublic import Rind.X86_64.Setup.Funs\n")
-    write(rind / "X86_64/XWingApi.lean", "module\npublic import Rind.X86_64.SlhDsa.Funs\n")
+    write(rind / "X86_64/XWingApi.lean", "module\npublic import Rind.X86_64.MlDsa.Funs\n")
     assert select("Rind.Armv7.HpkeSetup") == select("Rind.Armv7.Setup.Funs") == sorted(
         name.replace("X86_64", "Armv7") for name in select("Rind.X86_64.Setup.Funs") if name != "X86_64.AesOps")
-    assert "X86_64.SlhDsa" in select("Rind.X86_64.HpkeSetup")
+    assert "X86_64.MlDsa" in select("Rind.X86_64.HpkeSetup")
 
     # A translation imports its family's externals, hand-written on x86_64 and
     # copied to aarch64, which can reach other families. A cold checkout selects
     # those before the translation exists, and a warm one the same.
-    write(rind / "X86_64/SlhDsa/TypesExternal.lean", "module\npublic import Rind.X86_64.Rsa.Types\n")
-    write(rind / "X86_64/SlhDsa/FunsExternal.lean", "module\npublic import Rind.X86_64.SlhDsa.Types\npublic import Rind.X86_64.Nist.Funs\n")
+    write(rind / "X86_64/MlDsa/TypesExternal.lean", "module\npublic import Rind.X86_64.Rsa.Types\n")
+    write(rind / "X86_64/MlDsa/FunsExternal.lean", "module\npublic import Rind.X86_64.MlDsa.Types\npublic import Rind.X86_64.Nist.Funs\n")
     for target in ("X86_64", "Aarch64"):
-        family = rind / target / "SlhDsa"
-        types = sorted([target, f"{target}.Rsa", f"{target}.SlhDsa", "Der"])
-        funs = sorted([*types, f"{target}.Nist", "ReuseCache"])
+        family = rind / target / "MlDsa"
+        types = sorted([target, f"{target}.Rsa", f"{target}.MlDsa", "Der", "ReuseCache"])
+        funs = sorted([*types, f"{target}.Nist"])
         for checkout in ("cold", "warm"):
-            assert select(f"Rind.{target}.SlhDsa.Types") == types, (target, checkout)
-            assert select(f"Rind.{target}.SlhDsa.Funs") == funs, (target, checkout)
-            write(family / "Types.lean", f"module\npublic import Rind.{target}.SlhDsa.TypesExternal\n")
-            write(family / "Funs.lean", f"module\npublic import Rind.{target}.SlhDsa.Types\npublic import Rind.{target}.SlhDsa.FunsExternal\n")
+            assert select(f"Rind.{target}.MlDsa.Types") == types, (target, checkout)
+            assert select(f"Rind.{target}.MlDsa.Funs") == funs, (target, checkout)
+            write(family / "Types.lean", f"module\npublic import Rind.{target}.MlDsa.TypesExternal\n")
+            write(family / "Funs.lean", f"module\npublic import Rind.{target}.MlDsa.Types\npublic import Rind.{target}.MlDsa.FunsExternal\n")
 
     write(rind / "Typo.lean", "module\nimport Rind.Missing\n")
     typo = subprocess.run([BASH, "admin/lean-translations", "Rind.Typo"], cwd=root, capture_output=True, text=True)

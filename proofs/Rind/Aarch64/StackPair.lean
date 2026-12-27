@@ -3,7 +3,7 @@ public import Rind.Aarch64.Asm
 public import VerifiedGarbage.Proof.Framework.Mem
 @[expose] public section
 
-/-! Memory lemmas shared by the VPAES and four-way SHA-256 stack proofs. -/
+/-! Memory lemmas of the VPAES stack proofs. -/
 open VG VG.AArch64 rind.aarch64.asm
 
 namespace rind.aarch64.vpaes

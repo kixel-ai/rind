@@ -15,7 +15,6 @@ public import RindIsa.Proven.X86_64.MlKem
 public import RindIsa.Proven.X86_64.RsaMont
 public import RindIsa.Proven.X86_64.Sha1
 public import RindIsa.Proven.X86_64.Sha2
-public import RindIsa.Proven.X86_64.Sha256x8
 public import RindIsa.Proven.X86_64.VaesCbc
 public import RindIsa.Proven.X86_64.Vpaes
 public import RindIsa.Proven.X86_64.Zero
@@ -44,7 +43,6 @@ def provenBlocks : List (String × VG.Prog isa) :=
    blocks.Keccak,
    blocks.MixAdd,
    blocks.MlDsa,
-   blocks.MlKem,
-   blocks.Sha256x8].flatten
+   blocks.MlKem].flatten
 
 end Rind.X86_64
