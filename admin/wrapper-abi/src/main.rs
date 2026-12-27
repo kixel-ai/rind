@@ -186,6 +186,7 @@ fn function(
     });
     let ret = match &sig.output {
         syn::ReturnType::Default => None,
+        syn::ReturnType::Type(_, ty) if spell(ty) == "()" => None,
         syn::ReturnType::Type(_, ty) => Some(spell(ty)),
     };
     let attrs: Vec<_> = attrs
@@ -231,9 +232,10 @@ fn substitute(tokens: TokenStream, names: &BTreeMap<String, TokenTree>) -> Token
 }
 
 /// The items `call` writes, if its macro is this file's own, has one arm, and
-/// names only identifiers and literals. Any other `$` stays, and parses only
-/// among another macro's tokens, such as a naked function's template. A call
-/// this cannot expand writes nothing, so the generators miss its functions.
+/// names only identifiers, literals and single tokens. Any other `$` stays, and
+/// parses only among another macro's tokens, such as a naked function's
+/// template. A call this cannot expand writes nothing, so the generators miss
+/// its functions.
 fn written(items: &[Item], call: &syn::ItemMacro) -> Option<Vec<Item>> {
     let mut rules = items.iter().filter_map(|item| match item {
         Item::Macro(m) if m.ident.as_ref() == call.mac.path.get_ident() => Some(&m.mac.tokens),
@@ -264,7 +266,9 @@ fn written(items: &[Item], call: &syn::ItemMacro) -> Option<Vec<Item>> {
             (TokenTree::Punct(p), arg) if p.as_char() == '$' => {
                 let (name, _colon, kind) = (pattern.next()?, pattern.next()?, pattern.next()?);
                 match (kind.to_string().as_str(), &arg) {
-                    ("ident", TokenTree::Ident(_)) | ("literal", TokenTree::Literal(_)) => {
+                    ("ident", TokenTree::Ident(_))
+                    | ("literal", TokenTree::Literal(_))
+                    | ("tt", _) => {
                         names.insert(name.to_string(), arg);
                     }
                     _ => return None,

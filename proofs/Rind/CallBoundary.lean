@@ -72,7 +72,6 @@ def exemptions : List Exemption := [
   ⟨`rind.x86_64.sysv_x86_64_call.vgchacha20poly1305, 2, generated⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vghmac, 2, generated⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vgpoly1305, 2, generated⟩,
-  ⟨`rind.aarch64.aapcs64_call.aesgcmshort, 1, descriptor⟩,
   ⟨`rind.aarch64.aapcs64_call.chacha20poly1305, 2, descriptor⟩]
 
 /-- `#assembly_axiom` refuses a call without a constant-time theorem. Hold the

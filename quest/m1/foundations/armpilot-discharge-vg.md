@@ -58,13 +58,10 @@ inline block. `plain_placed` places a long straight-line block in one pass, wher
 `placedInline` is quadratic in its length, and `plain_words` compares one with
 the release words.
 
-`vpaes` calls helpers, and key setup's leave a return address below the stack
-pointer, so no one exit state fits every image as `SailRun` needs. `CallsRun` in
-`SailMachineLayout.lean` holds the image and machine in its states instead, and
-`LoadedCalls` requires every function in `Code.calls` at its symbol with direct
-BLs. `callsCall` builds such a call from a RindIsa entry, frame and output.
-`VpaesWitness.lean` proves its entry states and readbacks in the image
-`SailLink.lean` links of its callers and helpers.
+VPAES helpers may leave a return address below the stack pointer, so the exit
+state depends on the loaded image. `Aapcs64CallsProof.lean` checks the caller
+and every helper against the release words. The generated calls share one
+aligned copy of the constant table.
 
 - Advisor: Require checked direct BL targets and word-by-word Sail execution
   for foundation discharge and future arbitrary-run claims. Reject veneers
@@ -81,8 +78,7 @@ readback for every call the rules admit. The rules' bounds did not change: slice
 below 2^63 bytes already leave room for the stack and the tables beside them.
 
 The AES, AES-GCM and HPKE statements identify VPAES keys by the translated
-Rust constructors in `VpaesKeyIs.lean`. The schedule layout stays in the
-calling rule. `VpaesFfi.lean` proves that every key of a valid length has
+Rust constructors in `VpaesKeyIs.lean`. The rule checks the stored round count. `VpaesFfi.lean` proves that every key of a valid length has
 such a schedule and that the constructor supplies it.
 
 **Remains**
@@ -105,14 +101,8 @@ hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
 marks until then. Sail leakage claims feed the separate constant-time
 badge/column.
 
-99 published theorems name our own modules (`ArmPilot.*`, `RindIsa.*`,
-`VerifiedGarbage.TCB.*`) because their calling rules still name them:
-
-1. The statements of the calling rules not yet over release words reach them. A
-   theorem drops them only when every rule it rests on has moved. Left to move:
-   `aesgcm`, `aesgcmshort`, `ghashneon`, `ghashpmull`, `vpaes` and `chacha20poly1305`, which
-   need register results or callees; and the `vg*` rules, whose words, callees and
-   tables `admin/aarch64-words` does not list yet.
+The calling rules still to move to release words are `chacha20poly1305` and
+the `vg*` rules other than `vgrsa`.
 
 ### Design: a rule over release words
 

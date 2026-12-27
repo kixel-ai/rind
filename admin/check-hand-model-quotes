@@ -133,16 +133,6 @@ mldsa_params_items() {
 check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
-aarch64_vpaes_items() {
-    local file=rind/src/low/aarch64/vpaes_armv8.rs
-    items "$file" '#[repr(C, align(16))]'
-    items <(sed -n '/^unsafe impl low::generic::zeroise::Zeroable for VpaesKey/,$p' "$file") '#[repr(C, align(16))]'
-    items "$file" 'unsafe fn set_encrypt_key_asm(' 'unsafe fn set_decrypt_key_asm(' 'unsafe fn encrypt_asm(' \
-        'unsafe fn decrypt_asm(' 'unsafe fn ctr32_asm(' 'unsafe fn cbc_asm<'
-}
-check_quote Aarch64/VpaesBinding aarch64_vpaes_items
-check_quote Aarch64/AesGcmShortBinding items rind/src/low/aarch64/aes_gcm_short.rs \
-    '        pub(super) unsafe fn $name('
 check_quote Aarch64/Aes/FunsExternal items rind/src/low/aarch64/aes_gcm.rs 'fn in_low_half('
 check_quote Aarch64/Rsa/FunsExternal items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
 funs_external_items() {

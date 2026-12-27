@@ -98,13 +98,18 @@ theorem _root_.rind.abi.Sound.sailWith {prog : Prog I} (sound : Sound (d.callWit
     rw [← rel.gpr, ← rel.gpr]
     rfl
 
+private theorem low_word (x1 x0 : BitVec 64) : (x1 ++ x0).setWidth 32 = x0.setWidth 32 := by
+  rw [← BitVec.setWidth_setWidth_of_le (x := x1 ++ x0) (show 32 ≤ 64 by decide), BitVec.setWidth_append]
+  simp
+
 /-- A `u32` that code returns is the low half of x0. -/
 theorem returned_u32 {x1 x0 : BitVec 64} {v : Aeneas.Std.U32} :
-    (Returns.read (x1 ++ x0) : Aeneas.Std.U32) = v ↔ x0.setWidth 32 = v.bv := by
-  have low : (x1 ++ x0).setWidth 32 = x0.setWidth 32 := by
-    rw [← BitVec.setWidth_setWidth_of_le (x := x1 ++ x0) (show 32 ≤ 64 by decide), BitVec.setWidth_append]
-    simp
-  rw [← low]
-  exact ⟨fun h => congrArg (·.bv) h, fun h => (Aeneas.Std.UScalar.eq_equiv_bv_eq ..).mpr h⟩
+    (Returns.read (x1 ++ x0) : Aeneas.Std.U32) = v ↔ x0.setWidth 32 = v.bv :=
+  low_word x1 x0 ▸ ⟨fun h => congrArg (·.bv) h, fun h => (Aeneas.Std.UScalar.eq_equiv_bv_eq ..).mpr h⟩
+
+/-- So is an `i32`. -/
+theorem returned_i32 {x1 x0 : BitVec 64} {v : Aeneas.Std.I32} :
+    (Returns.read (x1 ++ x0) : Aeneas.Std.I32) = v ↔ x0.setWidth 32 = v.bv :=
+  low_word x1 x0 ▸ ⟨fun h => congrArg (·.bv) h, fun h => (Aeneas.Std.IScalar.eq_equiv_bv_eq ..).mpr h⟩
 
 end rind.aarch64.aapcs64

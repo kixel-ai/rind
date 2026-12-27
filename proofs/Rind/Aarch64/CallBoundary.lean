@@ -18,7 +18,4 @@ instance : rind.abi.Represents SailRun :=
 instance : rind.abi.Represents SailBlock :=
   ⟨fun c s => ∃ im a, LoadedCode im (inlineObject c) a.pc ∧ RindRelated s a ∧ s.vg.syms = im.symbols⟩
 
-instance : rind.abi.Represents CallsRun :=
-  ⟨fun c s => LoadedCalls s.image c s.cpu.pc ∧ RindRelated s.state s.cpu ∧ s.state.vg.syms = s.image.symbols⟩
-
 instance : rind.abi.Represents VgRun := ⟨fun c s => LoadedVg s.image c s.cpu.pc⟩

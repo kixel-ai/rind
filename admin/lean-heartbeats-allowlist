@@ -83,7 +83,6 @@ proofs/Rind/Aarch64/VpaesModeLoad.lean 1200000
 proofs/Rind/Aarch64/VpaesModeLoop.lean 1200000
 proofs/Rind/Aarch64/VpaesModeStack.lean 1200000
 proofs/Rind/Aarch64/VpaesModeStore.lean 1200000
-proofs/Rind/Aarch64/VpaesModeWitness.lean 1200000
 proofs/Rind/Aarch64/VpaesModes.lean 1400000
 proofs/Rind/Aarch64/VpaesPreheat.lean 2500000
 proofs/Rind/Aarch64/VpaesRound.lean 4000000
