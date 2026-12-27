@@ -195,7 +195,7 @@ class Agreement(unittest.TestCase):
         # What the shells it publishes evaluate from, and what names them.
         self.assertEqual(set(workflow_paths("nix-cache")), set(MANIFEST["repo"]["shell"]) | {
             "flake.nix", "flake.lock", "quest.toml", "proofs/lean-toolchain",
-            ".github/workflows/nix-cache.yml", ".github/actions/nix/**"})
+            ".github/workflows/nix-cache.yml"})
 
     def test_release(self):
         packages = json.loads(output("cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"))["packages"]
