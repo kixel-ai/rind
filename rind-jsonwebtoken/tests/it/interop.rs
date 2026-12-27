@@ -110,21 +110,35 @@ fn malformed_keys_are_errors() {
     let truncated = |der: &[u8]| der[..der.len() - 1].to_vec();
     let garbage = [0x30, 0x03, 0x02, 0x01, 0x00];
 
-    let signers = [
-        (Algorithm::ES256, EncodingKey::from_ec_der(&garbage)),
-        (Algorithm::ES384, EncodingKey::from_ec_der(&garbage)),
-        (Algorithm::EdDSA, EncodingKey::from_ed_der(&garbage)),
-        (Algorithm::RS256, EncodingKey::from_rsa_der(&garbage)),
+    for (algorithm, key, expected) in [
         (
-            Algorithm::RS256,
-            EncodingKey::from_rsa_der(&truncated(private)),
+            Algorithm::ES256,
+            EncodingKey::from_ec_der(&garbage),
+            ErrorKind::InvalidEcdsaKey,
         ),
-    ];
-    for (algorithm, key) in signers {
-        assert!(
-            (rind().signer_factory)(&algorithm, &key).is_err(),
-            "{algorithm:?}"
-        );
+        (
+            Algorithm::ES384,
+            EncodingKey::from_ec_der(&garbage),
+            ErrorKind::InvalidEcdsaKey,
+        ),
+        (
+            Algorithm::EdDSA,
+            EncodingKey::from_ed_der(&garbage),
+            ErrorKind::InvalidEddsaKey,
+        ),
+    ] {
+        for provider in [rind(), AWS_LC] {
+            let error = (provider.signer_factory)(&algorithm, &key).err().unwrap();
+            assert_eq!(error.into_kind(), expected, "{algorithm:?}");
+        }
+    }
+
+    for der in [&garbage[..], &truncated(private)] {
+        let key = EncodingKey::from_rsa_der(der);
+        for provider in [rind(), AWS_LC] {
+            let signer = (provider.signer_factory)(&Algorithm::RS256, &key).unwrap();
+            assert!(signer.try_sign(MESSAGE).is_err());
+        }
     }
 
     let verifiers = [
@@ -144,10 +158,13 @@ fn malformed_keys_are_errors() {
         ),
     ];
     for (algorithm, key) in verifiers {
-        assert!(
-            (rind().verifier_factory)(&algorithm, &key).is_err(),
-            "{algorithm:?}"
-        );
+        for provider in [rind(), AWS_LC] {
+            let verifier = (provider.verifier_factory)(&algorithm, &key).unwrap();
+            assert!(
+                verifier.verify(MESSAGE, &Vec::new()).is_err(),
+                "{algorithm:?}"
+            );
+        }
     }
 
     // rind refuses moduli under 2048 bits as it verifies, as aws-lc-rs does.
@@ -177,6 +194,12 @@ fn rsa_spki_verifies_on_both_providers() {
                 .unwrap();
         }
     }
+}
+
+#[test]
+fn aws_lc_public_api() {
+    AWS_LC.install_default().unwrap();
+    common::public_api();
 }
 
 /// rind reads an EC `SubjectPublicKeyInfo` strictly, refusing bytes after
