@@ -23,6 +23,7 @@ Implementation steps:
    - Today `sha3_keccak_nof8_f1600` interleaves, runs `permute8`, and deinterleaves all 1,600 bytes on every single squeeze (5 full transposes per 8-polynomial batch in ML-DSA `expand_a`, plus `expand_s` and `squeeze_masks`).
    - Store the 8-way sponge state in interleaved layout (`Lanes<25>` / `[[u64; 8]; 25]`) on AVX-512 (and 4-way interleaved on AVX2 where applicable) during `Shake128x8` / `Shake256x8`: absorb seeds directly into interleaved lanes once, call `permute8` in place on each squeeze, and deinterleave only the output rate words needed per squeeze. Reuse the existing proven assembly blocks without adding any new assembly instructions or ISA forms.
 2. **Row-streamed zero-alloc uncached ML-DSA `verify` (`rind/src/mid/mldsa.rs`):**
+   - Completed in [#3004](https://github.com/kixel-ai/rind/pull/3004) with a single row of at most seven polynomials and the eight SHAKE lanes’ output carried across rows.
    - In `verify_internal`'s uncached arm (when `ReuseCache` does not retain `A`), eliminate `let mut a = alloc::vec![Poly::ZERO; kl]` (16–56 KiB). Expand `A` row by row (or 8-polynomial window across adjacent rows, bounded by stack buffer of at most 8 `Poly`s = 8 KiB), immediately accumulating `mldsa_pointwise_acc` into `w_approx[i]`, applying `use_hint` / `pack_w1`, and discarding each row before expanding the next.
    - Keep cached verification (`ReuseCache`) unchanged when the key is reused.
 3. **Shrunk stack-allocated ML-DSA `sign` scratch:**
