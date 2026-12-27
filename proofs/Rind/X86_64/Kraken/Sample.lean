@@ -78,10 +78,10 @@ def step : VG.Prog isa := .block [
   .vg (.alu .add .rdi (.imm 1)), .vg (.alu .add .rsi (.imm 1)),
   .vg (.alu .sub .rdx (.imm 1))]
 
-/-- A comparison of slices, whose entry and tail share one CMP in the text. -/
+/-- A comparison of slices, with the test at the entry and tail. -/
 def bytes : VG.Prog isa :=
   let test : VG.Prog isa := .block [.vg (.alu .cmp .rdx (.imm 0))]
-  .seq test (.ite (.vg .e) (.block []) (.loop (.seq step test) (.vg .ne)))
+  .seq test (.ite (.vg .ne) (.loop (.seq step test) (.vg .ne)) (.block []))
 
 /-- Whether the loop still runs with its text changed by `f`. -/
 def survives (f : Text → Text) : Bool := (f (text bytes)).runs {} [] bytes
@@ -89,10 +89,10 @@ def survives (f : Text → Text) : Bool := (f (text bytes)).runs {} [] bytes
 example : survives id = true := by decide +kernel
 
 /-- Its exit taken when the count is not zero. -/
-example : survives (·.map fun | .jcc _ to n => .jcc (.vg .ne) to n | p => p) = false := by decide +kernel
+example : survives (·.map fun | .jcc _ to n => .jcc (.vg .e) to n | p => p) = false := by decide +kernel
 
-/-- Its back edge past the test at its head. -/
-example : survives (fun t => t.set 0 (t.getD 1 (.nop 1)) |>.set 1 (t.getD 0 (.nop 1))) = false := by
+/-- Its back edge enters at the test instead of the first step. -/
+example : survives (·.map fun | .jcc c "h" n => .jcc c "t" n | p => p) = false := by
   decide +kernel
 
 /-- A step left out, and one too many. -/
@@ -100,7 +100,7 @@ example : survives (·.eraseIdx 3) = false := by decide +kernel
 example : survives (fun t => t.insertIdx 3 (t.getD 3 (.nop 1))) = false := by decide +kernel
 
 /-- A step between its end and its return. -/
-example : survives (fun t => t ++ [t.getD 1 (.nop 1)]) = false := by decide +kernel
+example : survives (fun t => t ++ [t.getD 2 (.nop 1)]) = false := by decide +kernel
 
 /-! ## What it refuses of a call -/
 

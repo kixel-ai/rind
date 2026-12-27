@@ -50,23 +50,6 @@ def emit (at_ : String) (entry : List String) : VG.Prog isa → Nat → Option T
             some (entry.map .label ++ .jmp tail jm :: b ++ e ++ [.jcc c head back.length])
           else none
     else none
-  -- A loop that tests a register against zero at entry and at its tail
-  -- shares one test, before the loop.
-  | .seq (.block [.vg (.alu .cmp r (.imm ⟨⟨0, _⟩⟩))]) (.ite (.vg .e) (.block [])
-      (.loop (.seq body (.block [.vg (.alu .cmp r' (.imm ⟨⟨0, _⟩⟩))])) (.vg .ne))), o =>
-    if r = r' then
-      let head := at_ ++ "h"
-      let exit := at_ ++ "x"
-      (emitBlock at_ [.vg (.alu .cmp r (.imm 0))] o).bind fun test =>
-      let p := o + test.size
-      [2, 6].findSome? fun jc => (emit (at_ ++ "b") [] body (p + jc)).bind fun b =>
-        let q := p + jc + b.size
-        let back := (Rind.X86_64.jmp q o).length
-        if (jcc (.vg .e) p (q + back)).map List.length = some jc then
-          some (entry.map .label ++ .label head :: test ++ .jcc (.vg .e) exit jc :: b ++
-            [.jmp head back, .label exit])
-        else none
-    else none
   | .seq a b, o => (emit (at_ ++ "0") entry a o).bind fun ta =>
     (emit (at_ ++ "1") [] b (o + ta.size)).map (ta ++ ·)
   | .loop body c, o =>
