@@ -65,6 +65,40 @@ cache in `LazyVgKey` (coordinating with
 [discharge-tls13-assumptions/aead](/quest/m1/foundations/discharge-tls13-assumptions/aead.md))
 to retire `VgAesGcmModel.lean`.
 
+Post-Slice-4 cleanup (after [PR #2946](https://github.com/kixel-ai/rind/pull/2946), [#3038](https://github.com/kixel-ai/rind/issues/3038)):
+
+- Drop `aes_ctr::apply_by8` and its unused 128-byte padded tail path: in
+  `rind/src/low/x86_64/aes_gcm.rs`, have `by8` call `key.ctr8(nonce, ctr, chunks)`
+  directly instead of `aes_ctr::apply_by8` (either via an inherent
+  `pub(super) fn ctr8` on `HwKey`—updating `hw_ctr8_spec`'s generated function
+  name and dropping both `rind_backend = "x86_64"` `cfg`s in
+  `rind/src/low/generic/ctr.rs`—or via `impl Ctr8 for HwKey` while dropping the
+  x86_64 `cfg` only from `generic::ctr::by8`); delete `apply_by8`, its
+  `apply_by8_spec` tail proof in `proofs/Rind/X86_64/AesCtrBridge.lean`, and the
+  superseded `by8_tails` test, switch `proofs/Rind/X86_64/AesGcmBy8.lean` from
+  `apply_by8_spec` to `hw_ctr8_spec`, and update the `apply_by8` mention in
+  `benchmarks/x86-aes-gcm-short.md`. Confirm paired x86_64 benchmarks stay
+  within `AGENTS.md`'s 20% budget on the rows `docs/benchmarks.md` publishes
+  against the commit before the cleanup, using `benchmarks/x86-aes-gcm-short.md`
+  as a short-input diagnostic.
+- Switch `VaesKernel.tail` (`proofs/Rind/X86_64/AesGcmModel.lean`) and
+  `VgKey.make` (`proofs/Rind/X86_64/Aes/FunsExternal.lean`) to the translated
+  `encrypt_block` proven by `hw_encrypt_block`, updating downstream proofs
+  (`proofs/Rind/X86_64/VaesCipher.lean`, `proofs/Rind/X86_64/VgAesGcm.lean`,
+  `proofs/Rind/X86_64/VgAesGcmModel.lean`) and untangling
+  `proofs/Rind/X86_64/AesGcmAvx512.lean` (`foldlM_aesenc` and
+  `aesEncrypt_rounds`, which still detour through `encrypt_eq` /
+  `aes_gcm.encrypt` / `_mm_aesenc_si128` / `_mm_aesenclast_si128`), then delete
+  `encrypt_eq` (`proofs/Rind/X86_64/AesGcmBy8.lean`), `aesenc_eq` and
+  `aesenclast_eq` (`proofs/Rind/X86_64/AesKey.lean`),
+  `low.x86_64.aes_gcm.encrypt` (`AesGcmModel.lean`), `_mm_aesenc_si128` and
+  `_mm_aesenclast_si128` (`proofs/Rind/X86_64/Simd.lean`), and their two test
+  cases in `admin/simd-vectors.rs`.
+
+## Closes
+
+- [#3038](https://github.com/kixel-ai/rind/issues/3038)
+
 ## Related
 
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds the x86_64 Lean ISA semantics for `✓`
