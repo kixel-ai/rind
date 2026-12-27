@@ -544,8 +544,7 @@ mod tests {
     fn child_reads_dit() -> bool {
         let test = concat!(module_path!(), "::reads_dit");
         let test = test.split_once("::").unwrap().1;
-        // Under qemu-user, as `just qemu aarch64` runs the tests on another
-        // host, the child needs qemu too.
+        // When the target runner uses qemu-user, the child needs qemu too.
         let mut runner = std::env::var("CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER")
             .ok()
             .filter(|_| cfg!(all(target_os = "linux", target_env = "gnu")))

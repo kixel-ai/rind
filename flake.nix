@@ -129,9 +129,8 @@
             };
           };
 
-          # A shell that builds `target`, a target with no rind assembly, and
-          # runs its tests under qemu-user, as `just qemu` does, or natively
-          # where the host can, as an aarch64 host runs the aarch64 shell's.
+          # A shell that builds `target`, including the C toolchain needed by
+          # cross-target checks and the qemu runner used by trace tests.
           # `cross` is the nixpkgs cross set whose C toolchain the tests'
           # aws-lc-rs dev-dependency builds with; rind itself needs none.
           qemu-shell = args: mkDevShell (qemu-shell-attrs args);
@@ -158,7 +157,6 @@
               ++ pkgs.lib.optional (!native) pkgs.qemu-user;
 
               env = {
-                RIND_QEMU_TARGET = target;
                 "CC_${lower}" = "${prefix}cc";
                 "CXX_${lower}" = "${prefix}c++";
                 "AR_${lower}" = "${prefix}ar";
@@ -170,22 +168,6 @@
                 "CARGO_TARGET_${var}_RUNNER" = "qemu-${cross.stdenv.hostPlatform.qemuArch}";
               };
             };
-
-          # Toolchains shared by the portable tests and ctgrind.
-          portable = {
-            s390x = {
-              target = "s390x-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.s390x;
-            };
-            i686 = {
-              target = "i686-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.gnu32;
-            };
-            riscv64 = {
-              target = "riscv64gc-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.riscv64;
-            };
-          };
 
           # `qemu-shell`'s, with the valgrind `admin/ctgrind` runs the
           # target's tests under: the target's own, run through qemu-user
@@ -1199,17 +1181,12 @@
             # other CI job would download.
             armv7 = mkDevShell armv7-shell;
 
-            # `just qemu aarch64` tests the aarch64 build under qemu in it, and
             # `just ci`'s cross module lints rind's tests for aarch64 in it,
             # where the aws-lc-rs dev-dependency needs an aarch64 C compiler.
             aarch64 = qemu-shell {
               target = "aarch64-unknown-linux-gnu";
               cross = pkgs.pkgsCross.aarch64-multiplatform;
             };
-
-            # `just qemu s390x` tests the portable backend on big-endian
-            # s390x in it.
-            s390x = qemu-shell portable.s390x;
 
             ctgrind-armv6 = ctgrind-shell {
               target = "arm-unknown-linux-gnueabihf";
@@ -1221,10 +1198,6 @@
               cross = pkgs.pkgsCross.armv7l-hf-multiplatform;
               static = true;
             };
-
-            # `just qemu riscv64` tests the portable backend on riscv64gc
-            # Linux in it.
-            riscv64 = qemu-shell portable.riscv64;
 
             # `admin/ct-binsec` runs in it: the release tests under gdb, which
             # dumps each at its region, and BINSEC on the dump.
@@ -1265,7 +1238,10 @@
             # backend's tests in it, under qemu-i386.
             ct-qemu-i686 =
               let
-                base = qemu-shell-attrs portable.i686;
+                base = qemu-shell-attrs {
+                  target = "i686-unknown-linux-gnu";
+                  cross = pkgs.pkgsCross.gnu32;
+                };
               in
               mkDevShell (
                 base

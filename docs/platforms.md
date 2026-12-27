@@ -131,15 +131,14 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   runs the portable backend even when built for a newer core. CI tests it on
   32-bit `x86` (`i686`, on Windows and Android), on `arm-linux-androideabi`,
   which Rust builds for ARMv5TE, and on `x86_64`, where `--cfg rind_portable`
-  forces it. Weekly Miri runs the portable backend's unit tests on `s390x`, but
-  no job runs rind's tests on `riscv64gc`. ctgrind
-  checks the release builds for `x86_64` and hard-float ARMv6, and
+  forces it. Weekly Miri runs the portable backend's unit tests on `s390x`.
+  ctgrind checks the release builds for `x86_64` and hard-float ARMv6, and
   `admin/ct-qemu` compares two secrets' traces of the release build for
-  `i686`; nothing checks `s390x`, `riscv64gc`, or `loongarch64` builds for
-  secret-dependent branches ([ctgrind.yml](../.github/workflows/ctgrind.yml)).
-  32-bit and 64-bit PowerPC are built and scanned for variable-time
-  instructions (`admin/ct-vartime`), but no job runs rind's tests or ctgrind
-  there.
+  `i686` ([ctgrind.yml](../.github/workflows/ctgrind.yml)).
+  For `riscv64gc` and `loongarch64`, CI only builds and scans for variable-time
+  instructions with `admin/ct-vartime`; the `cross` task does not build them.
+  It scans `s390x` and 32-bit and 64-bit PowerPC too. None of these scans
+  checks for secret-dependent branches.
   The nightly check also compiles the
   library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
   task), and every published adapter for both, with rind-rustls's and
@@ -354,12 +353,12 @@ one-shot calls still use HACL*'s Poly1305 by default.
 - `x86_64` and 32-bit `x86`: VIA's Nano 2000 series ([BearSSL ctmul]). Intel
   lists `mul` and `imul` as data-independent-time ([Intel DOIT]).
 
-rind's portable code compiled without a secret branch on `riscv64gc`, `s390x`,
-and 32-bit `powerpc`, as ctgrind checked under qemu in release and debug
-builds. rind no longer runs it on any of the three, so a newer rind or compiler
-may add one, and its Curve25519 code is newer than that check. The check held only from Rust 1.95 on PowerPC, whose inline assembly
-rind's value barrier needs: before it, the barrier is `core::hint::black_box`,
-which LLVM honors only as a hint.
+Earlier release and debug ctgrind runs under qemu found no secret branch in
+rind's portable code on `riscv64gc`, `s390x`, or 32-bit `powerpc`. Rind no
+longer runs those qemu suites, so a newer rind or compiler may add one, and
+its Curve25519 code is newer than that check. The check held only from Rust
+1.95 on PowerPC, whose inline assembly rind's value barrier needs. Before it,
+the barrier is `core::hint::black_box`, which LLVM honors only as a hint.
 
 Intel guarantees the timing of the instructions it lists as data-independent
 ([Intel DOIT]) only on two conditions:

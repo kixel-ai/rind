@@ -26,7 +26,3 @@ Implementation steps:
 ## Closes
 
 - [#2878](https://github.com/kixel-ai/rind/issues/2878)
-
-## Related
-
-- [Finish dropping emulated s390x, riscv64, and loongarch64 CI targets and orphaned sh/qemu.sh](/quest/m0/ci-diet/drop-orphaned-qemu-emulation.md) - removes the remaining non-ARM QEMU scripts

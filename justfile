@@ -43,11 +43,6 @@ abi-check *FAMILIES:
 armv7:
     sh/subshell.sh armv7 -- sh/armv7.sh
 
-# Build, lint, and test SHELL's target, such as s390x or riscv64, under qemu
-# unless the host runs it natively (Linux only).
-qemu SHELL:
-    sh/subshell.sh "{{SHELL}}" -- sh/qemu.sh
-
 # Lint and test the portable backend, forced on this x86_64 Linux host.
 portable:
     nix develop --command sh/portable.sh

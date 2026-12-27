@@ -6,8 +6,9 @@ task() {
         check:cross)
             # The tests too, in the shells whose C toolchain builds their
             # aws-lc-rs dev-dependency, so test code that only these targets
-            # compile is checked before it lands. aarch64 in release, as
-            # sh/qemu.sh explains: nixpkgs' cross gcc fails aws-lc's -O0 probes.
+            # compile is checked before it lands. Use release for aarch64 because
+            # nixpkgs' cross gcc warns about _FORTIFY_SOURCE at -O0, which
+            # fails aws-lc's compiler probes.
             # Those shells are Linux-only, so elsewhere the library alone.
             if [[ $(uname -s) == Linux ]]; then
                 run sh/subshell.sh aarch64 -- cargo clippy -p rind -p rind-tests --all-targets --locked --release \
