@@ -1824,7 +1824,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.fromSeed witnesses rind.portable.MlKemApi.from_seed_fips; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlKemApi.from_seed_fips using witness.kem.fromSeed
 
@@ -1836,6 +1837,7 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness MlKemApi.generate_fips using witness.kem.generate
@@ -1847,7 +1849,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.newKey witnesses rind.portable.MlKemApi.new_fips; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlKemApi.new_fips using witness.kem.newKey
 
@@ -1858,7 +1861,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.decapsulate witnesses rind.portable.MlKemApi.decapsulate_fips; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlKemApi.decapsulate_fips using witness.kem.decapsulate
 
@@ -1869,7 +1873,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.newKey witnesses rind.portable.MlKemApi.encapsulation_key_new_fips; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlKemApi.encapsulation_key_new_fips using witness.kem.newKey
 
@@ -1881,6 +1886,7 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness MlKemApi.encapsulate_fips using witness.kem.encapsulate
@@ -1892,7 +1898,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.message witnesses rind.portable.MlKemApi.message_encapsulate_fips; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlKemApi.message_encapsulate_fips using witness.kem.message
 
@@ -2060,7 +2067,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.loadSafe witnesses rind.portable.mlkem_encapsulation_key_new_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness mlkem_encapsulation_key_new_panic_free using witness.kem.loadSafe
 
@@ -2071,7 +2079,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.loadSafe witnesses rind.portable.mlkem_decapsulation_key_new_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness mlkem_decapsulation_key_new_panic_free using witness.kem.loadSafe
 
@@ -2082,7 +2091,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.kem.decapsulateSafe witnesses rind.portable.mlkem_decapsulate_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness mlkem_decapsulate_panic_free using witness.kem.decapsulateSafe
 
@@ -2191,6 +2201,7 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness XWingApi.keygen using witness.xwingApi.generate
@@ -2202,7 +2213,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.xwingApi.fromSeed witnesses rind.portable.XWingApi.from_seed; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness XWingApi.from_seed using witness.xwingApi.fromSeed
 
@@ -2213,7 +2225,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.xwingApi.parse witnesses rind.portable.XWingApi.parse_encapsulation_key; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness XWingApi.parse_encapsulation_key using witness.xwingApi.parse
 
@@ -2225,6 +2238,7 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness XWingApi.encapsulate using witness.xwingApi.encapsulate
@@ -2240,7 +2254,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.xwingApi.decapsulate witnesses rind.portable.XWingApi.decapsulate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness XWingApi.decapsulate using witness.xwingApi.decapsulate
 
@@ -2255,7 +2270,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.xwingApi.fromSeed witnesses rind.portable.XWingApi.from_seed_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness XWingApi.from_seed_panic_free using witness.xwingApi.fromSeed
 
@@ -2266,7 +2282,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.xwingApi.parse witnesses rind.portable.XWingApi.encapsulation_key_new_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness XWingApi.encapsulation_key_new_panic_free using witness.xwingApi.parse
 
@@ -2277,7 +2294,8 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.xwingApi.decapsulate witnesses rind.portable.XWingApi.decapsulate_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness XWingApi.decapsulate_panic_free using witness.xwingApi.decapsulate
 
