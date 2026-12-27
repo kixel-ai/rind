@@ -1355,6 +1355,35 @@ class Verified(unittest.TestCase):
                 host = h | {"cpu": {"arch": arch}}
                 self.assertEqual(br.proof_for(table, "rind", row, host) is not None, covered)
 
+    def test_portable_aes_rows_rest_on_both_widths(self):
+        table = br.load_verified()
+        host = {"main": "HEAD", "cpu": {"arch": "portable"}, "os": "Linux"}
+        rows = [
+            f"aes{bits}-{op}" for bits in [128, 192, 256]
+            for op in ["ctr/1350B", "cbc-encrypt/1350B", "cbc-decrypt/1350B", "cbc-key/decrypt",
+                       "gcm/key", "gcm/1350B", "gcm-open/1350B"]
+        ]
+        rows += ["quic-header-protection/aes128", "quic-header-protection/aes256"]
+        weekly = set(br.verified_rows())
+        for bits in [128, 256]:
+            for op in ["kw_wrap", "kw_unwrap", "kwp_wrap", "kwp_unwrap"]:
+                for size in ["16B", "32B"]:
+                    name = br.bench_id(f"rind-bench/benches/key_wrap.rs::aes{bits}_{op}::rind[{size}]")
+                    row = name.replace("/rind/", "/")
+                    self.assertIn(row, weekly)
+                    rows.append(row)
+        for row in rows:
+            with self.subTest(row=row):
+                entry = br.proof_for(table, "rind", row, host)
+                self.assertIsNotNone(entry)
+                self.assertEqual(br.status_of(entry), "assumed")
+                # One mark covers the 64-bit and the microcontroller builds.
+                roots = entry["theorems"]
+                portable = {t.removeprefix("rind.portable.") for t in roots if t.startswith("rind.portable.")}
+                mcu = {t.removeprefix("rind.mcu.") for t in roots if t.startswith("rind.mcu.")}
+                self.assertTrue(portable)
+                self.assertEqual(portable, mcu)
+
     def test_added_file_needs_git_history(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(br, "ROOT", os.path.join(root, "missing")):
             with self.assertRaisesRegex(SystemExit, r"entry 1: cannot read history of proof\.lean"):

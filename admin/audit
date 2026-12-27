@@ -262,6 +262,7 @@ def load_bench_report():
 # they are. A part with no pattern is one no entry can name, so a mark on the
 # rest of its row says which parts it covers.
 HASHES = {f"SHA-{n}": n for n in (256, 384, 512)}
+KEY_WRAP = {"AES-KW": ["aes*-kw-*"], "AES-KWP": ["aes*-kwp-*"]}
 ROWS = {
     "AES-GCM": {f"AES-{n}": [f"aes{n}-gcm/*", f"aes{n}-gcm-open/*"] for n in (128, 192, 256)},
     "AES block, AES-CTR": {
@@ -269,9 +270,9 @@ ROWS = {
         "AES-128 and AES-256 header protection": ["quic-header-protection/aes*"],
         "AES-CTR": ["aes*-ctr/*"],
     },
-    "AES-KW, AES-KWP": {"AES-KW": [], "AES-KWP": []},
+    "AES-KW, AES-KWP": KEY_WRAP,
     "AES-CBC": {"AES-CBC": ["aes*-cbc-*"]},
-    "AES-KW, AES-KWP, AES-CBC": {"AES-KW": [], "AES-KWP": [], "AES-CBC": ["aes*-cbc-*"]},
+    "AES-KW, AES-KWP, AES-CBC": KEY_WRAP | {"AES-CBC": ["aes*-cbc-*"]},
     "ChaCha20": {"ChaCha20": []},
     "ChaCha20 (header protection)": {"ChaCha20": ["quic-header-protection/chacha20"]},
     "ChaCha20-Poly1305, XChaCha20-Poly1305": {

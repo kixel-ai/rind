@@ -197,9 +197,9 @@ CI tests this backend on x86_64 with `--cfg rind_portable`.
 <!-- admin/audit other marks: begin -->
 | Algorithm | aarch64 | no crypto | armv7 | portable |
 |---|---|---|---|---|
-| AES-GCM | ? · s2n-bignum + Graviola + rind | ? (Linux only) · aws-lc + rind | ? · aws-lc + rind | aws-lc + rind |
-| AES block, AES-CTR | ? (AES-128 and AES-256 header protection) · Graviola + rind | ? (AES-128 and AES-256 header protection; Linux only) · aws-lc | ? (AES-128 and AES-256 header protection, AES-CTR) · aws-lc | aws-lc + rind |
-| AES-KW, AES-KWP, AES-CBC | Graviola + rind | aws-lc + rind | ? (AES-CBC) · aws-lc + rind | aws-lc + rind |
+| AES-GCM | ? · s2n-bignum + Graviola + rind | ? (Linux only) · aws-lc + rind | ? · aws-lc + rind |  |
+| AES block, AES-CTR | ? (AES-128 and AES-256 header protection) · Graviola + rind | ? (AES-128 and AES-256 header protection; Linux only) · aws-lc | ? (AES-128 and AES-256 header protection, AES-CTR) · aws-lc | ? (AES-128 and AES-256 header protection, AES-CTR) · aws-lc + rind |
+| AES-KW, AES-KWP, AES-CBC | Graviola + rind | aws-lc + rind | ? (AES-CBC) · aws-lc + rind | ? · aws-lc + rind |
 | ChaCha20 | verified-garbage + Graviola |  | aws-lc + HACL* | HACL* |
 | ChaCha20 (header protection) | ? · HACL* + rind |  |  |  |
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | ? · verified-garbage + HACL* | ? · verified-garbage + aws-lc + HACL* | ? · aws-lc + HACL* | HACL* + Graviola, except the ESP32-S3, where rind's Poly1305 runs |

@@ -18,6 +18,7 @@ Decided 2026-12-23 (maintainer): ✅ add an eighth category, `quoted-upstream-ax
 
 Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit): ✅ drop `quarantine-layout.md` file-renaming churn (relying on kernel-derived `just foundations` + checkmark-audit-pages so module paths never churn) and drop hard `## Required` gates here so `@kixelated` can sign prepared tiny specs and `Rind.ReuseCache.TypesExternal` incrementally now via [PR #2702](https://github.com/kixel-ai/rind/pull/2702), signing the two collapsed generic ABI axioms once `CallDesc` + Sail/Kraken collapse lands (rejected: holding all tiny-spec and `ReuseCache` signatures behind `quarantine-layout` and `generic-abi-descriptor`).
 
+- Review `Rind.AesSbox` before listing it in `admin/lean-reviewed`. The portable AES-GCM and QUIC header-protection statements reach `bsByte`, which reads a byte from the eight bit planes of a round key.
 - Sign in small incremental batches as items stabilize so nothing stalls on unrelated work:
   1. Prepared tiny specs (`headerProtectionMask`, `aesHeaderMask`, `hchacha20`/`xchacha`, PKCS#1 v1.5/OAEP, PBKDF2) and `Rind.ReuseCache.TypesExternal`, which [rind#2831](https://github.com/kixel-ai/rind/pull/2831) cited in `admin/foundation-sources.toml`, with their digests in its description.
   2. Minimal retained `Rind/Core.lean` items after [trim-core-hand-models](/quest/m1/foundations/trim-core-hand-models.md) prunes avoidable combinators.

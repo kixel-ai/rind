@@ -65,16 +65,19 @@ Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Exec Aes AesInverse ChaCha Clmul Ed25519 Fips512 Gf128 HashSpec HpkeSpec Keccak Nist Prelude Rsa
 Rind.Exec S2nChaCha20Poly1305 S2nSha256 S2nSha512 Sha2 Sha3 SlhDsa Vale
 Rind.Hacl RsaPss
-Rind.Mcu Blockwise ChaCha20 DigestAlgorithm DigestApi DigestDispatch Entry Funs FunsExternal GcmSealer Hmac HmacApi HmacDispatch
-Rind.Mcu Md5 QuicDispatch RsaPublic Sha Sha512 Sha512Context Sha512Entry ShaBlocks Types TypesExternal VgHmac
+Rind.Mcu AeadDispatch AesGcm AesGcmApi AesKey AesKw AesModesApi AesNohw AesNohwCipher AesNohwRound AesQuicDispatch
+Rind.Mcu Blockwise ChaCha20 CipherConstants DigestAlgorithm DigestApi DigestDispatch Entry Funs FunsExternal GcmSealer
+Rind.Mcu GhashFold Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha512 Sha512Context Sha512Entry ShaBlocks
+Rind.Mcu Types TypesExternal VgHmac
 Rind.Mcu.Aes Funs Types
 Rind.Mcu.Symmetric Funs Types TypesExternal
-Rind.Portable Blockwise ChaCha20 DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch Entry Funs FunsExternal GcmSealer Hkdf
-Rind.Portable Hmac HmacApi HmacDispatch KeccakDispatch Md5 MlDsaApi MlDsaKeyPair MlDsaKeygen MlDsaNatural MlDsaRoutines
-Rind.Portable MlDsaSignApi MlDsaSignFips MlDsaVerify MlDsaVerifyFips MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt
-Rind.Portable MlKemKem MlKemKeygen MlKemLayout MlKemPke MlKemPoly QuicDispatch RsaPublic Sha Sha3 Sha512 Sha512Context
-Rind.Portable Sha512Entry ShaBlocks SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types TypesExternal VgHmac X25519Agreement
-Rind.Portable XWing XWingApi
+Rind.Portable AeadDispatch AesGcm AesGcmApi AesKey AesKw AesModesApi AesNohw AesNohwCipher AesNohwRound AesQuicDispatch
+Rind.Portable Blockwise ChaCha20 CipherConstants DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch Entry Funs
+Rind.Portable FunsExternal GcmSealer GhashFold Hkdf Hmac HmacApi HmacDispatch KeccakDispatch Md5 MlDsaApi MlDsaKeyPair
+Rind.Portable MlDsaKeygen MlDsaNatural MlDsaRoutines MlDsaSignApi MlDsaSignFips MlDsaVerify MlDsaVerifyFips MlKemApi
+Rind.Portable MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem MlKemKeygen MlKemLayout MlKemPke MlKemPoly QuicDispatch
+Rind.Portable RsaPublic Sha Sha3 Sha512 Sha512Context Sha512Entry ShaBlocks SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types
+Rind.Portable TypesExternal VgHmac X25519Agreement XWing XWingApi
 Rind.Portable.Aes Funs Types
 Rind.Portable.Kdf Funs Types
 Rind.Portable.MlDsa Funs FunsExternal Types

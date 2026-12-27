@@ -249,6 +249,14 @@ class MarksTests(unittest.TestCase):
             with self.subTest(mark=mark):
                 self.assertEqual(self.marks(*entries).cell("P-256 ECDH, ECDSA", "aarch64"), mark)
 
+    def test_key_wrap_marks_need_both_directions_of_each_mode(self):
+        row = "AES-KW, AES-KWP, AES-CBC"
+        kw = {"operations": ["aes*-kw-wrap/*", "aes*-kw-unwrap/*"], "status": "assumed"}
+        kwp = {"operations": ["aes*-kwp-wrap/*"]}
+        self.assertEqual(self.marks(kw, kwp).cell(row, "portable"), "? (AES-KW) · ")
+        unwrap = {"operations": ["aes*-kwp-unwrap/*"]}
+        self.assertEqual(self.marks(kw, kwp, unwrap).cell(row, "portable"), "? (AES-KW, AES-KWP) · ")
+
     def test_a_superseded_mark_is_only_for_historical_results(self):
         old = {"operations": ["md5/*"], "link": f"https://github.com/kixel-ai/rind/blob/{'a' * 40}/proof.lean"}
         current = {"operations": ["md5/*"], "since": "b" * 40, "status": "assumed"}
