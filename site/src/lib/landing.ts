@@ -57,16 +57,18 @@ export const disclosure = "**LLM Generated**. See [rigor](/rigor).";
 // for all processors have their own page at /benchmarks.md.
 const benchmarks = section(readme, "Benchmarks");
 const end = benchmarks.findIndex((t) => t.type === "html" && t.raw.startsWith("<!-- end comparison"));
+if (end < 0) throw new Error("the README's generated comparison has no end marker");
 export const comparison = benchmarks.slice(0, end).filter((t) => t.type === "table" || t.type === "paragraph");
 
-// Why Rind is faster: the README's prose between the generated comparison and its links.
+// The README's benchmark notes between the generated comparison and the report links.
 const after = benchmarks.slice(end + 1).filter((t) => t.type !== "space");
-export const why = after.slice(0, after.findIndex((t) => t.type === "paragraph" && t.text.startsWith("**[Full benchmark matrix]")));
-if (!why.length || why.some((t) => t.type !== "paragraph" && t.type !== "list")) {
-	throw new Error("expected paragraphs and lists on why Rind is faster between the README's comparison and its links");
+const report = after.findIndex((t) => t.type === "paragraph" && t.text.startsWith("**[Full benchmark matrix]"));
+export const why = after.slice(0, report);
+if (report < 1 || why.some((t) => t.type !== "paragraph" && t.type !== "list")) {
+	throw new Error("expected benchmark notes and report links after the README's generated comparison");
 }
 
-// The measured speedups, and why Rind is faster, appear above both comparisons.
+// The measured speedup and benchmark notes appear above both comparisons.
 const result = comparison[0];
 if (result?.type !== "paragraph" || !result.text.startsWith("Across TLS 1.3 primitives")) {
 	throw new Error("expected the benchmark headline first in the README's comparison");

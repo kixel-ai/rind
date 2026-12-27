@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <strong>Optimized crypto. Proven in Lean.</strong><br>
-  Rind pairs fast Rust cryptography with machine-checked proofs, from the API down to assembly.
+  <strong>Fast Rust cryptography. Machine-checked proofs.</strong><br>
+  Rind builds without a C compiler, supports WebAssembly and no_std, and uses Arm DIT and Intel MCDT mitigations.
 </p>
 
 <p align="center">
@@ -20,20 +20,20 @@
 
 ## What does Lean prove?
 
-Rind proves its cryptography in [Lean][lean], from the Rust API down to the assembly it ships. A proof holds for every possible input, not just the ones a test tries. The work isn’t finished: [coverage][coverage] varies by operation and CPU.
+Rind checks cryptographic implementations in [Lean][lean], from the Rust API down to the assembly it ships. Each proof covers every input within its assumptions. [Coverage][coverage] varies by operation, CPU, and operating system.
 
 [Aeneas][aeneas] translates the Rust API into Lean, and a model of each CPU instruction says what the assembly does. Rind checks its x86-64 models against [Kraken][kraken]’s audited instruction semantics, though coverage is still incomplete. Some assembly arrives already proven, such as [s2n-bignum][s2n]’s.
 
-Like recent LLM-discovered math proofs, LLM slop marked ✓ is as trustworthy as the audited [foundations][trust] it rests on, which are publicly maintained with named human reviewers. Where no such foundation exists, such as an instruction no audited model covers, Rind writes its own model, tests it against real CPUs and emulators, and marks the proof unaudited (?).
+Rind uses ✓ for functional correctness and Rust panic freedom backed by audited upstream foundations and Rind declarations signed by the maintainer. The [audit guide][proof-process] records the rule and older entries awaiting signatures. A ? marks a proof that still relies on unaudited foundations.
 
-Rind’s own ✓ means correct results and no panics. It doesn’t cover constant time or wiping keys: [coverage][coverage] shows what checks each operation’s constant time beside its proof.
+Rind tracks [constant-time evidence][ct-proof] separately by operation and CPU. [Release ELF proofs][release-elf] check key zeroing directly in Linux drop functions on x86-64 and AArch64.
 
-- **[Correctness][theorem]** For every valid input, the result matches the specification.
-- **[Constant time][ct-proof]** In assembly with a constant-time proof, branches and memory addresses never depend on secret data. Compiled Rust is mostly tested instead. Argon2id is the exception: its standard requires secret-dependent addresses.
-- **[Memory safety][bounds-proof]** Assembly reads and writes only its own buffers, and restores the registers its caller relies on.
-- **[No panics][panic-proof]** Rust entry points with a panic proof never panic on any input within the proof’s stated limits. Lints and tests guard the rest.
-- **[Input validation][theorem]** Rind returns an error for invalid parameters, such as a key of the wrong length.
-- **[Zeroing][wipe-proof]** Dropping a key wipes all of it. Copies on the stack and in registers generally remain.
+- **[Correctness][coverage]** A functional proof shows that each covered operation returns the result its specification requires.
+- **[Constant time][ct-proof]** A constant-time assembly proof shows that branch decisions and memory addresses depend only on public data. Tests check compiled Rust, with Argon2id following its standard’s data-dependent addressing.
+- **[Memory safety][testing]** Assembly proofs and tests check buffer bounds and preservation of caller registers.
+- **[No panics][threat-model]** Panic-freedom proofs cover the stated input ranges of the entry points they name. Lints and tests check the other entry points.
+- **[Input validation][threat-model]** Rind checks inputs such as key lengths and encodings and returns errors for invalid values.
+- **[Zeroing][testing]** Drop proofs and tests check that keys are wiped in their owned storage. Their scope is the key being dropped and the secret heap blocks it frees.
 
 [Browse proofs by operation and CPU][coverage] · [Check the foundations][trust] · [Run the proofs][proofs]
 
@@ -69,15 +69,7 @@ aws-lc-rs has no public HPKE API.
 Primitive benchmarks call the public C APIs of OpenSSL (`openssl-sys`) and BoringSSL (`boring-sys`) directly. They use the public Rust APIs of aws-lc-rs, ring, RustCrypto, graviola and libcrux. OpenSSL’s rustls handshakes and records use the `rustls-openssl` Rust provider.
 <!-- end comparison -->
 
-This is possible because formal proofs let LLMs hyper-optimize for specific architectures, CPU features and input sizes.
-
-For example, AES-GCM on x86-64 matches ring and BoringSSL except when:
-
-- Records are ≤ 64 bytes: ~3× faster seals and ~1.8× faster opens.
-- The CPU has AVX-512: ~1.7× faster.
-- Records are ≥ 9 KB on Zen 5: ~7% faster.
-
-These niche optimizations are only feasible with LLMs to write them and proofs to check them.
+The full report breaks down the comparison by CPU and input size. The benchmark profile uses ThinLTO, and the harness holds a `rind::cpu::Dit::hold()` guard across calls on Apple Silicon where the operating system exposes DIT.
 
 **[Full benchmark matrix](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md)** · [Methodology][method] · [Where other libraries win][gaps]
 
@@ -99,8 +91,9 @@ These niche optimizations are only feasible with LLMs to write them and proofs t
 
 ## Use Rind
 
-Rind needs only Rust. To switch, find your library
-below and edit `Cargo.toml`. Or use the [Rust API][docs] directly.
+The published adapters are [rind-ring](https://rind.kixel.me/from/ring), [rind-aws-lc-rs](https://rind.kixel.me/from/aws-lc-rs), [rind-rustls](https://rind.kixel.me/from/rustls), [rind-rcgen](https://rind.kixel.me/from/rcgen), [rind-jsonwebtoken](https://rind.kixel.me/from/jsonwebtoken), [rind-dimpl](https://rind.kixel.me/from/dimpl), [rind-str0m](https://rind.kixel.me/from/str0m), and [rind-object-store](https://rind.kixel.me/from/object_store). The [rind-patch](https://github.com/kixel-ai/rind-patch) repository switches transitive ring and aws-lc-rs dependencies through Cargo’s `[patch.crates-io]`.
+
+Follow the steps for your library below or use the [Rust API][docs] directly.
 
 ### ring
 
@@ -240,11 +233,10 @@ code retains its original licenses, listed in [LICENSE].
 [s2n]: https://github.com/awslabs/s2n-bignum
 [kraken]: https://github.com/AeneasVerif/kraken
 [aeneas]: https://github.com/AeneasVerif/aeneas
-[theorem]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean
-[ct-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Asm.lean
-[bounds-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Update.lean
-[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/docs/release-rust.md
-[panic-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/PanicFree.lean
+[ct-proof]: https://rind.kixel.me/side-channels
+[release-elf]: https://github.com/kixel-ai/rind/blob/main/proofs/docs/release-rust.md
+[proof-process]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md#from-source-to-a-
+[threat-model]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md#threat-model
 [coverage]: https://rind.kixel.me/verified
 [method]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#methodology
 [trust]: https://rind.kixel.me/rigor#foundations

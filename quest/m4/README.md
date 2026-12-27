@@ -10,4 +10,4 @@ Quests blocked on the outside world record their condition directly under
 `## Waiting` (see [kixel-ai/quest](https://github.com/kixel-ai/quest)), with a
 concrete command or URL to check whether the condition holds. Ranked behind
 hot-tier formal verification (`m1` through `m2`) and ahead of performance and parked
-work (`m5`). ([readme-positioning-and-checked-claims](/quest/m0/readme-positioning-and-checked-claims.md) and [test-diet](/quest/m0/test-diet/README.md) were promoted to `m0` on 2026-12-27.)
+work (`m5`). README accuracy cleanup and [test-diet](/quest/m0/test-diet/README.md) were promoted to `m0` on 2026-12-27.

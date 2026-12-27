@@ -1,5 +1,40 @@
 import { expect, test } from "bun:test";
+import { adapters, comparison, explanation, guarantees, performance, readme as rootReadme, subline } from "./landing";
+import { blocks, hrefs, section } from "./markdown";
 import { choose, meets, parse } from "./readme";
+import { routes } from "./routes";
+
+test("the homepage keeps the README's proof scope and six evidence links", () => {
+	const scope = blocks(explanation);
+	expect(scope).toContain("Rust panic freedom");
+	expect(scope).toContain("audited upstream foundations");
+	expect(scope).toContain("older entries awaiting signatures");
+	expect(scope).toContain("Release ELF proofs");
+	expect(hrefs(guarantees)).toEqual([
+		"https://rind.kixel.me/verified",
+		"https://rind.kixel.me/side-channels",
+		"https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md#checks-and-their-limits",
+		"https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md#threat-model",
+		"https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md#threat-model",
+		"https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md#checks-and-their-limits",
+	]);
+});
+
+test("the README separates benchmark methodology from the generated comparison", () => {
+	expect(comparison.some((token) => token.type === "table")).toBe(true);
+	expect(blocks(performance)).toContain("ThinLTO");
+	expect(blocks(performance)).toContain("rind::cpu::Dit::hold()");
+});
+
+test("the README names the supported platforms and links the full adapter catalog", () => {
+	for (const detail of ["without a C compiler", "WebAssembly", "no_std", "Arm DIT", "Intel MCDT"]) {
+		expect(subline).toContain(detail);
+	}
+	const catalog = hrefs(section(rootReadme, "Use Rind"));
+	for (const route of routes) expect(catalog).toContain(`https://rind.kixel.me/from/${route.slug}`);
+	expect(catalog).toContain("https://github.com/kixel-ai/rind-patch");
+	expect(adapters.map(({ name }) => name)).toEqual(["ring", "aws-lc-rs", "rustls", "rcgen"]);
+});
 
 const head = `<h1 align="center">rind-x</h1>\n\n[![Latest release](https://img.shields.io/crates/v/rind-x)](https://crates.io/crates/rind-x)\n\n`;
 const readme = (dep: string, extra = "") =>
