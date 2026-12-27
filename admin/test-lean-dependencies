@@ -1335,7 +1335,9 @@ with tempfile.TemporaryDirectory() as tree:
               for t in graph.templates["rind", "x86_64", "low", "same"]]
     assert len(named) == 3 and all(len(n) == 1 for n in named) and len(set.union(*named)) == 3, named
     # The family's template alone had held these two back.
-    declare_templates(tree, aeneas[:1], sources=tree, env=env)
+    # The other translation is present but its Types module was never built.
+    (tree / "Rind/X86_64/Family/Types.olean").unlink()
+    declare_templates(tree, aeneas, sources=tree, env=env, allowed={"Rind.X86_64.Types"})
     assert standing()[1] == stand_ins | {"low.disputed", "low.unread"}
     # No declaration of rind's can pass for one of Aeneas's.
     rows = [(["Rind", "Api"], ["rind", "aeneas 0", "f"], "axiom", [], [])]
@@ -1473,7 +1475,7 @@ sys.dont_write_bytecode = True
 modules = SourceFileLoader("lean_modules", "lean-modules").load_module()
 modules.ROOT, modules.CHECKS = pathlib.Path(sys.argv[1]), {"verdicts": modules.CHECKS["verdicts"]}
 affected, checks, _, policy, _ = modules.affected("HEAD", [])
-assert checks == ["verdicts"], checks
+assert checks in (["verdicts-delta"], ["verdicts-full"]), checks
 print(json.dumps([affected, policy]))
 """
 
@@ -1510,6 +1512,39 @@ with tempfile.TemporaryDirectory() as directory:
         if differing:
             assert written.read_text() == summary_text("0" * 64, full), case
             assert f"{len(differing)} of {len(full)} theorem verdicts change here, and 0 were stale before" in said.getvalue(), (case, said.getvalue())
+
+    # A restatement must select the full graph in either direction, including
+    # gaining a dependent when the previous by list held no such edge.
+    case = "restated prover"
+    full, evidence, owners, entries, affected = ran[case]
+    prover, user = qualified("newKey"), qualified("useKey")
+    tree = scoped_root / case
+    partial = tree / ".partial"
+    partial.mkdir()
+    (partial / "allowed").write_text("")
+    (partial / "roots").write_text("\n".join(full))
+    (partial / "graphs").mkdir()
+    env = scoped_build(tree, tree / ".build", [])
+    subprocess.run(["lean", "--run", replay, "--allowed-axioms=allowed", "--dependencies=graphs",
+                    "--roots=roots", "Rind.X86_64.Key", "Rind.X86_64.NewKey"], cwd=partial, env=env, check=True)
+    compare, replayed = lean_dependencies.delta_roots(partial / "graphs", full, affected)
+    assert compare == replayed == {prover}, (compare, replayed)
+    assert lean_dependencies.delta_roots(partial / "graphs", {user}, affected) == (set(), set())
+    lean_dependencies.restore_delta_assumptions(evidence, committed, replayed)
+    with patch.object(lean_dependencies, "SUMMARY", summary), redirect_stderr(StringIO()):
+        assert not lean_dependencies.compare_changed(partial / "graphs", {prover, user}, entries, evidence,
+                                                     {prover: affected}, affected, delta=True)
+    assert (partial / "committed.json").read_text() == summary_text("0" * 64, full)
+    path = "proofs/Rind/X86_64/NewKey.lean"
+    for before, after in [(committed, full), (full, committed)]:
+        (tree / "benchmarks/lean-proofs.json").write_text(summary_text("0" * 64, before))
+        selected = subprocess.run([sys.executable, "-c", scoped_selection.replace("assert checks in", 'assert checks == ["verdicts-full"] and checks in'), tree],
+                                  cwd=replay.parent, capture_output=True, text=True)
+        assert selected.returncode == 0, selected.stderr
+        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false",
+                        "commit", "-qm", "restated", path], cwd=tree, check=True)
+        (tree / path).write_text(scoped_tree[path] + "\n")
+        assert before[user] != after[user] and before[prover] == after[prover]
 
 # Every generated axiom's binding names the wrapper its manifest does.
 for name, entry in hol_axioms().items():
