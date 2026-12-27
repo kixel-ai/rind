@@ -64,8 +64,8 @@ pub static SECP384R1MLKEM1024: &dyn SupportedKxGroup = &hybrid::Hybrid {
     post_quantum: &MLKEM1024_GROUP,
     layout: hybrid::Layout {
         classical_share_len: 97,
-        post_quantum_client_share_len: 1568,
-        post_quantum_server_share_len: 1568,
+        post_quantum_client_share_len: mlkem::MlKem1024::ENCAPS_LEN,
+        post_quantum_server_share_len: mlkem::MlKem1024::CIPHERTEXT_LEN,
         post_quantum_first: false,
     },
     name: rustls::NamedGroup::secp384r1MLKEM1024,

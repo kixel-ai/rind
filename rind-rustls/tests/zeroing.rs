@@ -48,7 +48,7 @@ fn holds_a_key(block: &[u8]) -> bool {
 /// the largest it frees, and leaves neither there however it ends.
 #[test]
 fn hybrid_exchange() {
-    use rind_rustls::kx_group::{SECP256R1MLKEM768, X25519MLKEM768};
+    use rind_rustls::kx_group::{SECP256R1MLKEM768, SECP384R1MLKEM1024, X25519MLKEM768};
     use rustls::crypto::ActiveKeyExchange;
 
     let check =
@@ -58,7 +58,7 @@ fn hybrid_exchange() {
             let block = blocks.iter().find(|block| block.len() == len);
             assert!(!holds_a_key(block.expect("the exchange's box")), "{end}");
         };
-    for group in [X25519MLKEM768, SECP256R1MLKEM768] {
+    for group in [X25519MLKEM768, SECP256R1MLKEM768, SECP384R1MLKEM1024] {
         for _ in 0..8 {
             check("dropped", group.start().unwrap(), &|active| drop(active));
 

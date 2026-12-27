@@ -157,7 +157,7 @@ mod public_key {
 
         pub(crate) fn wipe(&mut self) {
             zeroize::Zeroize::zeroize(&mut self.bytes[..]);
-            self.len = 0;
+            zeroize::Zeroize::zeroize(&mut self.len);
         }
     }
 

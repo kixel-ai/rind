@@ -976,14 +976,6 @@ impl fmt::Debug for EcdsaKeyPair {
     }
 }
 
-impl Drop for EcdsaKeyPair {
-    fn drop(&mut self) {
-        use zeroize::Zeroize;
-        self.public_key.point.zeroize();
-        self.public_key.spki.zeroize();
-    }
-}
-
 /// An [`EcdsaKeyPair`]'s private key, to serialize.
 pub struct EcdsaPrivateKey<'a>(&'a EcdsaKeyPair);
 
@@ -1017,6 +1009,14 @@ impl AsDer<EcPrivateKeyRfc5915Der<'static>> for EcdsaPrivateKey<'_> {
 pub struct EcdsaPublicKey {
     point: Box<[u8]>,
     spki: Box<[u8]>,
+}
+
+impl Drop for EcdsaPublicKey {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.point.zeroize();
+        self.spki.zeroize();
+    }
 }
 
 impl AsRef<[u8]> for EcdsaPublicKey {
@@ -1213,13 +1213,6 @@ impl fmt::Debug for Ed25519KeyPair {
     }
 }
 
-impl Drop for Ed25519KeyPair {
-    fn drop(&mut self) {
-        use zeroize::Zeroize;
-        self.public_key.0.zeroize();
-    }
-}
-
 impl AsDer<Pkcs8V1Der<'static>> for Ed25519KeyPair {
     fn as_der(&self) -> Result<Pkcs8V1Der<'static>, Unspecified> {
         Ok(Pkcs8V1Der::new(self.key.to_pkcs8v1().as_ref().to_vec()))
@@ -1254,6 +1247,13 @@ impl fmt::Debug for Ed25519Seed<'_> {
 /// An Ed25519 public key's 32 bytes.
 #[derive(Clone)]
 pub struct Ed25519PublicKey([u8; ED25519_PUBLIC_KEY_LEN]);
+
+impl Drop for Ed25519PublicKey {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.0.zeroize();
+    }
+}
 
 impl AsRef<[u8]> for Ed25519PublicKey {
     fn as_ref(&self) -> &[u8] {

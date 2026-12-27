@@ -473,9 +473,7 @@ impl LessSafeKey {
         A: AsRef<[u8]>,
     {
         let aad = Aad::from(aad.as_ref());
-        append_sealed(in_plaintext, extra_in, out, |in_out| {
-            self.seal_in_place_separate_tag(nonce, aad, in_out)
-        })
+        append_sealed(in_plaintext, extra_in, out, aad, || Ok((self, nonce)))
     }
 
     /// Seals `in_out` in place, then `extra_in` into the front of
@@ -886,18 +884,15 @@ where
     Ok(in_out.split_at_mut(plaintext_len))
 }
 
-/// Appends `in_plaintext` and `extra_in` to `out`, sealed in place by `seal`,
-/// and then the tag.
-///
-/// `out` grows first, so a refusal to is before `seal` takes the nonce, and
-/// the plaintext never moves. If `seal` fails, the plaintext is wiped, as
-/// AWS-LC zeroes what it would have written, and `out` is as it was.
+/// Reserve before taking the TLS nonce, then check it before copying any
+/// plaintext. A seal failure wipes the appended bytes and restores the length.
 #[cfg(feature = "alloc")]
-fn append_sealed(
+fn append_sealed<'a>(
     in_plaintext: &[u8],
     extra_in: &[u8],
     out: &mut Vec<u8>,
-    seal: impl FnOnce(&mut [u8]) -> Result<Tag, error::Unspecified>,
+    aad: Aad<&[u8]>,
+    prepare: impl FnOnce() -> Result<(&'a LessSafeKey, Nonce), error::Unspecified>,
 ) -> Result<(), error::Unspecified> {
     let len = out.len();
     let added = in_plaintext
@@ -906,10 +901,11 @@ fn append_sealed(
         .and_then(|sealed| sealed.checked_add(TAG_LEN))
         .ok_or(error::Unspecified)?;
     out.try_reserve(added).map_err(|_| error::Unspecified)?;
+    let (key, nonce) = prepare()?;
     out.extend_from_slice(in_plaintext);
     out.extend_from_slice(extra_in);
     let (_, in_out) = out.split_at_mut(len);
-    match seal(in_out) {
+    match key.seal_in_place_separate_tag(nonce, aad, in_out) {
         Ok(tag) => {
             out.extend_from_slice(tag.as_ref());
             Ok(())

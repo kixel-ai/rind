@@ -183,15 +183,6 @@ impl fmt::Debug for KeyPair {
     }
 }
 
-impl Drop for KeyPair {
-    fn drop(&mut self) {
-        use zeroize::Zeroize;
-        self.public.der.zeroize();
-        self.public.n.zeroize();
-        self.public.e.zeroize();
-    }
-}
-
 impl AsDer<Pkcs8V1Der<'static>> for KeyPair {
     fn as_der(&self) -> Result<Pkcs8V1Der<'static>, Unspecified> {
         Ok(Pkcs8V1Der::new(self.key.to_pkcs8().as_ref().to_vec()))
@@ -250,11 +241,16 @@ fn load_unrestricted(input: &[u8]) -> Result<PublicEngine, KeyRejected> {
 pub struct PublicKey {
     der: Box<[u8]>,
     n: Box<[u8]>,
-    #[cfg_attr(
-        not(feature = "ring-io"),
-        expect(dead_code, reason = "only `ring-io`'s `exponent` reads it")
-    )]
     e: Box<[u8]>,
+}
+
+impl Drop for PublicKey {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.der.zeroize();
+        self.n.zeroize();
+        self.e.zeroize();
+    }
 }
 
 impl PublicKey {
@@ -1099,13 +1095,11 @@ impl AsDer<Pkcs8V1Der<'static>> for PrivateDecryptingKey {
 
 struct EncryptingInner {
     /// The key's PKCS#1 `RSAPublicKey` DER.
-    der: Box<[u8]>,
+    der: Wiped<Box<[u8]>>,
     bits: usize,
     /// Whether the key was loaded as one for PSS alone, which encrypts
     /// nothing and does not encode, as in AWS-LC.
     pss_only: bool,
-    /// The key parsed for each algorithm, by [`OaepAlgorithm::slot`].
-    keys: [OnceBox<::rind::rsa::EncryptingKey>; 4],
 }
 
 /// An RSA public key for encryption, with a modulus of 2048 to 8192 bits.
@@ -1123,10 +1117,9 @@ impl PublicEncryptingKey {
         let bits = der::bits(n);
         check_bits(bits)?;
         Ok(Self(Arc::new(EncryptingInner {
-            der: pkcs1.into(),
+            der: Wiped::new(pkcs1.into()),
             bits,
             pss_only,
-            keys: [const { OnceBox::new() }; 4],
         })))
     }
 
@@ -1158,14 +1151,13 @@ impl PublicEncryptingKey {
         self.0.bits
     }
 
-    fn key(&self, algorithm: &OaepAlgorithm) -> Result<&::rind::rsa::EncryptingKey, Unspecified> {
+    // Keep the parsed key on the stack. A cached box would free a second
+    // copy of the DER unwiped, since rind only wipes it inside a decrypting key.
+    fn key(&self, algorithm: &OaepAlgorithm) -> Result<::rind::rsa::EncryptingKey, Unspecified> {
         if self.0.pss_only {
             return Err(Unspecified);
         }
-        algorithm.slot(&self.0.keys).get_or_try_init(|| {
-            ::rind::rsa::EncryptingKey::from_pkcs1(algorithm.rind(), &self.0.der)
-                .map_err(unspecified)
-        })
+        ::rind::rsa::EncryptingKey::from_pkcs1(algorithm.rind(), &self.0.der).map_err(unspecified)
     }
 }
 

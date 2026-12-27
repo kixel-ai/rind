@@ -147,9 +147,9 @@ impl TlsRecordSealingKey {
     {
         let aad = Aad::from(aad.as_ref());
         // If `out` cannot grow, the nonce is left unused, as in aws-lc-rs.
-        super::append_sealed(in_plaintext, extra_in, out, |in_out| {
-            self.check(&nonce, in_out.len(), 0)?;
-            self.key.seal_in_place_separate_tag(nonce, aad, in_out)
+        super::append_sealed(in_plaintext, extra_in, out, aad, || {
+            self.check(&nonce, in_plaintext.len(), extra_in.len())?;
+            Ok((&self.key, nonce))
         })
     }
 

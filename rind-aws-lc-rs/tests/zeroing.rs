@@ -40,7 +40,7 @@ fn distinct<const N: usize>(start: u8) -> [u8; N] {
 #[test]
 fn detects_a_leak() {
     let secret: [u8; 32] = distinct(1);
-    let copy = secret.to_vec();
+    let copy = std::hint::black_box(secret.to_vec());
     assert_eq!(leaks(&secret, || drop(copy)), 1);
 }
 
@@ -388,6 +388,62 @@ fn rsa_key_pair() {
     assert_eq!(leaked, 0);
 }
 
+/// The last owner of the encryption key wipes its PKCS#1 DER, including after
+/// an encryption operation has parsed a temporary rind key.
+#[test]
+fn rsa_decrypting_key() {
+    let pkcs8 = include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der");
+    let signing = rsa::KeyPair::from_pkcs8(pkcs8).unwrap();
+    let der = signing.public_key().as_ref();
+    let key = rsa::PrivateDecryptingKey::from_pkcs8(pkcs8).unwrap();
+    assert_eq!(freed::leaks(&[der], || drop(key)), 0);
+
+    let key = rsa::PrivateDecryptingKey::from_pkcs8(pkcs8).unwrap();
+    let public = rsa::OaepPublicEncryptingKey::new(key.public_key()).unwrap();
+    drop(key);
+    let leaked = freed::leaks(&[der], || {
+        public
+            .encrypt(
+                &rsa::OAEP_SHA256_MGF1SHA256,
+                b"message",
+                &mut [0; 256],
+                None,
+            )
+            .unwrap();
+        drop(public);
+    });
+    assert_eq!(leaked, 0);
+}
+
+/// Check the clone's entire DER, modulus and short exponent independently
+/// of the key pair that supplied it.
+#[test]
+fn rsa_public_key() {
+    let pkcs8 = include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der");
+    let key = rsa::KeyPair::from_pkcs8(pkcs8).unwrap();
+    let public = std::hint::black_box(key.public_key().clone());
+    let ((), blocks) = freed::freed(|| drop(public));
+    assert_eq!(blocks.len(), 3);
+    assert!(blocks.iter().flatten().all(|&byte| byte == 0));
+
+    let parsed = rsa::PublicKey::from_der(key.public_key().as_ref()).unwrap();
+    let ((), blocks) = freed::freed(|| drop(parsed));
+    assert_eq!(blocks.len(), 3);
+    assert!(blocks.iter().flatten().all(|&byte| byte == 0));
+}
+
+/// rind loads this key, so the adapter rejects it after copying its public key.
+#[test]
+fn rsa_rejected_key_pair() {
+    let pkcs8 = include_bytes!("../../rind/src/high/rsa/rsa2047.pkcs8.der");
+    let key = rind::rsa::KeyPair::from_pkcs8(pkcs8).unwrap();
+    let modulus = &key.public_key().as_ref()[16..16 + NEEDLE_LEN];
+    let leaked = freed::leaks(&[modulus], || {
+        rsa::KeyPair::from_pkcs8(pkcs8).unwrap_err();
+    });
+    assert_eq!(leaked, 0);
+}
+
 /// An ECDSA key pair wipes its copied `EcdsaPublicKey` (`point`, `spki`) on
 /// drop, including when cloned.
 #[test]
@@ -403,17 +459,16 @@ fn ecdsa_key_pair() {
     let spki_needle = spki.as_ref()[spki.as_ref().len() - NEEDLE_LEN..].to_vec();
     drop((key, spki));
 
-    // Construct before recording so `rind::Spki`'s unwiped temporary from
-    // `to_spki()` is separated from `EcdsaKeyPair::drop` wiping `point` and
-    // `spki`.
+    // Construct before recording to exclude the temporary from `to_spki()`.
     let key = signature::EcdsaKeyPair::from_pkcs8(
         &signature::ECDSA_P256_SHA256_ASN1_SIGNING,
         pkcs8.as_ref(),
     )
     .unwrap();
     let clone = key.clone();
+    let public = std::hint::black_box(key.public_key().clone());
     let leaked = freed::leaks(&[&point_needle, &spki_needle], || {
-        drop((key, clone));
+        drop((key, clone, public));
     });
     assert_eq!(leaked, 0);
 }
@@ -430,7 +485,8 @@ fn ed25519_key_pair() {
     let leaked = freed::leaks(&[&seed[..NEEDLE_LEN], &public_needle], || {
         let key = Box::new(signature::Ed25519KeyPair::from_seed_unchecked(&seed).unwrap());
         let clone = key.clone();
-        drop((key, clone));
+        let public = std::hint::black_box(Box::new(key.public_key().clone()));
+        drop((key, clone, public));
     });
     assert_eq!(leaked, 0);
 }

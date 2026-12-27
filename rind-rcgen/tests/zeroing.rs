@@ -47,7 +47,7 @@ fn rsa_secret() -> &'static [u8] {
 #[test]
 fn detects_a_leak() {
     let secret: [u8; 32] = distinct(1);
-    let copy = secret.to_vec();
+    let copy = std::hint::black_box(secret.to_vec());
     assert_eq!(freed::leaks(&[&secret[..NEEDLE_LEN]], || drop(copy)), 1);
 }
 

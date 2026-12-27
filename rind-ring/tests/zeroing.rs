@@ -13,6 +13,8 @@
 #[path = "../../rind-tests/tests/freed/mod.rs"]
 mod freed;
 
+#[cfg(feature = "alloc")]
+use rind_ring::rsa;
 use rind_ring::signature::{self, KeyPair as _};
 
 #[global_allocator]
@@ -30,7 +32,7 @@ fn distinct<const N: usize>(start: u8) -> [u8; N] {
 #[test]
 fn detects_a_leak() {
     let secret: [u8; 32] = distinct(1);
-    let copy = secret.to_vec();
+    let copy = std::hint::black_box(secret.to_vec());
     assert_eq!(freed::leaks(&[&secret[..NEEDLE_LEN]], || drop(copy)), 1);
 }
 
@@ -39,8 +41,6 @@ fn detects_a_leak() {
 #[cfg(feature = "alloc")]
 #[test]
 fn rsa_key_pair() {
-    use rind_ring::rsa;
-
     let pkcs8 = include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der");
     let key = rsa::KeyPair::from_pkcs8(pkcs8).unwrap();
     let public_der = key.public_key().as_ref().to_vec();
@@ -52,6 +52,32 @@ fn rsa_key_pair() {
     let leaked = freed::leaks(&[&secret_needle, &public_needle], || {
         let key = rsa::KeyPair::from_pkcs8(pkcs8).unwrap();
         drop(key);
+    });
+    assert_eq!(leaked, 0);
+}
+
+/// Check the clone's entire DER, modulus and short exponent independently
+/// of the key pair that supplied it.
+#[cfg(feature = "alloc")]
+#[test]
+fn rsa_public_key() {
+    let pkcs8 = include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der");
+    let key = rsa::KeyPair::from_pkcs8(pkcs8).unwrap();
+    let public = std::hint::black_box(key.public_key().clone());
+    let ((), blocks) = freed::freed(|| drop(public));
+    assert_eq!(blocks.len(), 3);
+    assert!(blocks.iter().flatten().all(|&byte| byte == 0));
+}
+
+/// rind loads this key, so the adapter rejects it after copying its public key.
+#[cfg(feature = "alloc")]
+#[test]
+fn rsa_rejected_key_pair() {
+    let pkcs8 = include_bytes!("../../rind/src/high/rsa/rsa2560.pkcs8.der");
+    let key = rind::rsa::KeyPair::from_pkcs8(pkcs8).unwrap();
+    let modulus = &key.public_key().as_ref()[16..16 + NEEDLE_LEN];
+    let leaked = freed::leaks(&[modulus], || {
+        rsa::KeyPair::from_pkcs8(pkcs8).unwrap_err();
     });
     assert_eq!(leaked, 0);
 }

@@ -58,6 +58,11 @@ impl MlKem768 {
     pub(super) const CIPHERTEXT_LEN: usize = 1088;
 }
 
+impl MlKem1024 {
+    pub(super) const ENCAPS_LEN: usize = 1568;
+    pub(super) const CIPHERTEXT_LEN: usize = 1568;
+}
+
 impl<A: kem::Algorithm> SupportedKxGroup for MlKem<A> {
     fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error> {
         Ok(Box::new(self.generate()?))
