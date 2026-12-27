@@ -76,6 +76,11 @@ image `SailLink.lean` links of the program, its callees and its tables, and a
 readback for every call the rules admit. The rules' bounds did not change: slices
 below 2^63 bytes already leave room for the stack and the tables beside them.
 
+The AES, AES-GCM and HPKE statements identify VPAES keys by the translated
+Rust constructors in `VpaesKeyIs.lean`. The schedule layout stays in the
+calling rule. `VpaesFfi.lean` proves that every key of a valid length has
+such a schedule and that the constructor supplies it.
+
 **Remains**
 
 No aarch64 ABI rule reads `Exec` any more. Update the compiled foundation classifier in
