@@ -86,14 +86,15 @@ impl ProducesTickets for XChaCha20Ticketer {
 
         let res = [&self.key_name[..], nonce.as_ref(), &sealed[..]].concat();
 
+        // Relaxed: the length guards no other memory.
         self.maximum_ciphertext_len
-            .fetch_max(res.len(), Ordering::SeqCst);
+            .fetch_max(res.len(), Ordering::Relaxed);
 
         Some(res)
     }
 
     fn decrypt(&self, ciphertext: &[u8]) -> Option<Vec<u8>> {
-        if ciphertext.len() > self.maximum_ciphertext_len.load(Ordering::SeqCst) {
+        if ciphertext.len() > self.maximum_ciphertext_len.load(Ordering::Relaxed) {
             return None;
         }
 
