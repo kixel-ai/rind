@@ -11,7 +11,9 @@ public import Rind.X86_64.EcdsaPublicKey
 public import Rind.X86_64.XWingApi
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.hpke
-open rind.x86_64.curves rind.x86_64.kdf rind.x86_64.nist rind.x86_64.mlkem
+open rind.x86_64.curves rind.x86_64.kdf rind.x86_64.mlkem
+-- ECDSA's translation has its own.
+open rind.x86_64.nist hiding low.generic.zeroise.ZeroableRef.get
 
 /-!
 # HPKE base mode over the agreement and KEM APIs
@@ -532,7 +534,7 @@ theorem dh_decap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
   constructor
   · intro peer normalized raw own secret hp hn ha hs ho hraw hown
     simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-      kdf.low.generic.zeroise.ZeroableRef.get, bind_ok]
+      low.generic.zeroise.ZeroableRef.get, bind_ok]
     apply WP.spec_bind hp
     rintro _ rfl
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
@@ -549,7 +551,7 @@ theorem dh_decap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     exact fun sh h => (WP.spec_ok _).mpr ⟨sh, rfl, h⟩
   · intro e hp
     simp [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-      kdf.low.generic.zeroise.ZeroableRef.get, hp, core.result.Result.Insts.CoreOpsTry.branch,
+      low.generic.zeroise.ZeroableRef.get, hp, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 theorem dh_decap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
@@ -588,11 +590,11 @@ theorem dh_encap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
   constructor
   · intro k own raw secret hg ha hs ho hraw hown
     simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
-      kdf.low.generic.zeroise.ZeroableRef.get, bind_ok]
+      low.generic.zeroise.ZeroableRef.get, bind_ok]
     apply WP.spec_bind hg
     rintro _ rfl
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.hpke.PublicKey.encapsulate_dh,
-      high.hpke.PublicKey.impl.kem, kdf.low.generic.zeroise.ZeroableRef.get]
+      high.hpke.PublicKey.impl.kem, low.generic.zeroise.ZeroableRef.get]
     apply WP.spec_bind hp
     rintro _ rfl
     apply WP.spec_bind ha
@@ -608,7 +610,7 @@ theorem dh_encap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     exact ⟨sh, rfl, h⟩
   · intro e hg
     simp [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
-      kdf.low.generic.zeroise.ZeroableRef.get, hg, core.result.Result.Insts.CoreOpsTry.branch,
+      low.generic.zeroise.ZeroableRef.get, hg, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 theorem dh_encap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
@@ -670,7 +672,7 @@ theorem pq_public (h : PublicHandle A ek sender) :
 theorem pq_encap_dispatch (h : PublicHandle A ek sender) :
     high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ = high.hpke.encapsulate A kem ek := by
   simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
-    kdf.low.generic.zeroise.ZeroableRef.get, bind_ok]
+    low.generic.zeroise.ZeroableRef.get, bind_ok]
   cases h <;> refine (unboxed _ _).trans (rewrapped _ _ fun r => ?_) <;>
     rcases r with ⟨_, _⟩ | _ <;> simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
@@ -679,7 +681,7 @@ theorem pq_encap_dispatch (h : PublicHandle A ek sender) :
 theorem pq_decap_dispatch (h : PrivateHandle A dk recipient) (pub : high.hpke.PublicKey) :
     high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ wire = high.hpke.decapsulate A pub.kem dk wire := by
   simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-    kdf.low.generic.zeroise.ZeroableRef.get, bind_ok]
+    low.generic.zeroise.ZeroableRef.get, bind_ok]
   cases h <;> exact unboxed _ _
 
 theorem pq_ciphertext (b : Slice U8) :
@@ -1073,7 +1075,7 @@ private theorem candidate_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
         Option.Rel (fun sk key => holds (scalarValue sk) key)
           (candidate (hmacOf a) (tagLen a) id n.val order prk i.val) r.1 ⦄ := by
   unfold high.hpke.derive_nist.closure.Insts.CoreOpsFunctionFnMutTupleU8OptionPrivateKey.call_mut
-  simp only [lift, bind_ok, kdf.low.generic.zeroise.ZeroableRef.get]
+  simp only [lift, bind_ok, low.generic.zeroise.ZeroableRef.get]
   apply WP.spec_bind (labels_expand_scalar_spec a hr _ l hl _ k hk _ _ n mask
     (by simp [Slice.length]) (by simp [Slice.length]) hn)
   intro bytes hv

@@ -159,7 +159,7 @@ theorem decap_dh_panic_free (h : Runs) (held : Held) (hr : RunsHmac d.kdf)
   · exact (hl (parsed_bound hv)).elim
   · apply setup_err (e := e) h
     simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-      kdf.low.generic.zeroise.ZeroableRef.get, bind_ok, hp, core.result.Result.Insts.CoreOpsTry.branch,
+      low.generic.zeroise.ZeroableRef.get, bind_ok, hp, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok]
 
