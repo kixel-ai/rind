@@ -30,10 +30,10 @@ VEX `vpmadd52luq` and `vpmadd52huq` marked `{vex}`.
 It writes `<out>/groups.tsv`, the instructions of VG's code for `vg-cosim`,
 one line per distinct instruction of the model: its kind (`insn`, `branch`,
 `call`), its text (the lines of an instruction the printer prints as more
-than one, joined by `; `), and its machine code in hex. On AArch64 it also
-writes `imported.tsv` for the instruction inventory: only the functions
-admin/import-vg takes, including every occurrence of layout instructions and each
-branch word before cosimulation redirects branches to its test address.
+than one, joined by `; `), and its machine code in hex. The inventory in `imported.tsv` covers only
+admin/import-vg's closure and rind's checked VEX re-encodings. On AArch64
+it also includes every layout instruction and each branch word before
+cosimulation redirects branches to its test address.
 
 Usage: admin/vg-bytes <vg-checkout> <x86_64|aarch64> <out-dir> [--progs <file>] [--vex-progs <file>]
        [--rind <rind-object>...] [--smoke]
@@ -470,6 +470,12 @@ def self_test():
     """Check instruction comparison, relocation binding, and model grouping without a build."""
     with rejects("missing roots: ['vg_b']"):
         check_roots(["vg_a", "vg_b"], {"vg_a": []})
+    # A VG-only routine can be cosimulated without entering rind's inventory.
+    rows = [("insn", ["nop"], "90"), ("ret", ["ret"], "c3")]
+    if list(inventory_groups("x86_64", {"vg_a"}, "vg_b", rows)):
+        fail("self-test: inventory includes an unimported routine")
+    if list(inventory_groups("x86_64", {"vg_a"}, "vg_a", rows)) != [("insn", "nop", "90")]:
+        fail("self-test: x86 inventory must retain exactly the cosimulated groups")
     sections = {".rodata.k": "rind::low::other::K"}
     for sym, want in (("rind::low::x86_64::vg::k::K+0x8", ("K", 8)),
                       ("rind::low::other::K", ("rind::low::other::K", 0)),
@@ -617,11 +623,22 @@ def groups(arch, lines, insns):
     return out
 
 
-def imported_aarch64(vg, text):
+COSIM_KINDS = ("insn", "branch", "call")
+
+
+def inventory_groups(arch, imported, routine, rows):
+    """Keep layout records for the AArch64 encoding checks only."""
+    if routine in imported:
+        for kind, lines, code in rows:
+            if arch == "aarch64" or kind in COSIM_KINDS:
+                yield kind, "; ".join(lines), code
+
+
+def imported_routines(vg, arch, text):
     """All routines the importer takes, even ones optimized out of this build."""
     importer = runpy.run_path(str(Path(__file__).with_name("import-vg")))
-    items = importer["items_of"](vg / "crates/verified-garbage-asm-aarch64")
-    names = importer["closure"](items, importer["ROOTS"]["aarch64"])
+    items = importer["items_of"](vg / f"crates/verified-garbage-asm-{arch}")
+    names = importer["closure"](items, importer["ROOTS"][arch])
     routines = {name for name in names if not name.isupper()}  # Tables are uppercase.
     if missing := routines - text.keys():
         fail(f"imported routines missing from VG's text: {sorted(missing)}")
@@ -785,17 +802,17 @@ def main():
 
     seen = {}
     counts = collections.Counter()
-    imported = imported_aarch64(a.vg, text) if a.arch == "aarch64" else set()
+    imported = imported_routines(a.vg, a.arch, text)
     # Only the CPU cases are deduplicated here. Check every occurrence's
     # operand restrictions in Lean before collapsing to constructor rows.
     inventory = []
 
     # Adds a routine's cosimulation groups, each distinct one once.
-    def add_groups(lines, insns, *, include=False):
-        for kind, ls, code in groups(a.arch, lines, insns):
+    def add_groups(name, lines, insns):
+        rows = groups(a.arch, lines, insns)
+        inventory.extend(inventory_groups(a.arch, imported, name, rows))
+        for kind, ls, code in rows:
             counts[kind] += 1
-            if include:
-                inventory.append((kind, "; ".join(ls), code))
             if kind == "branch":
                 key = (kind, ls[0].split()[0] + (" " + ls[0].split()[1] if a.arch == "aarch64" else ""))
             elif kind == "call":
@@ -807,8 +824,7 @@ def main():
     for name, lines in text.items():
         if name not in compiled:
             fail(f"{name} is in VG's text but not its compiled code")
-        add_groups(*compare(a.arch, name, lines, compiled[name], assembled[name], "VG's compiled code"),
-                   include=name in imported)
+        add_groups(name, *compare(a.arch, name, lines, compiled[name], assembled[name], "VG's compiled code"))
         if a.arch == "aarch64":
             # A `.p2align k` in a routine is the model's `align k`, which it
             # runs as a NOP, and the assembler pads with NOPs (`HINT #0`,
@@ -848,7 +864,7 @@ def main():
 
     vendored_by_obj = [read_vendored(obj) for obj in a.rind]
     checked = {name for v in vendored_by_obj for name in v}
-    if a.arch == "aarch64" and (extra := checked - imported):
+    if extra := checked - imported:
         fail(f"rind's build has routines outside admin/import-vg's closure: {sorted(extra)}")
 
     def check_vendored(vendored):
@@ -867,8 +883,11 @@ def main():
     if a.vex_progs:
         if not a.rind:
             fail("--vex-progs needs --rind")
-        for lines, insns in check_vex(a, text, rind_statics, vg_statics, bound, checked).values():
-            add_groups(lines, insns)
+        for name, (lines, insns) in check_vex(a, text, rind_statics, vg_statics, bound, checked).items():
+            original = name.removeprefix(AVX)
+            if original not in imported:
+                fail(f"{name} re-encodes a routine outside admin/import-vg's closure")
+            add_groups(original, lines, insns)
     for name in printed:
         if a.rind and name not in checked:
             fail(f"{name} is printed by vg-print, but rind's build has no such routine")
@@ -876,13 +895,12 @@ def main():
     for (t, vg_raw, llvm_raw), k in sorted(ENCODINGS.items()):
         print(f"admin/vg-bytes: {t!r} is {vg_raw} in VG's code, {llvm_raw} assembled, the same "
               f"instruction disassembled ({k} times)")
-    if a.arch == "aarch64":
-        with open(a.out / "imported.tsv", "w") as f:
-            for row in sorted(inventory):
-                print(*row, sep="\t", file=f)
+    with open(a.out / "imported.tsv", "w") as f:
+        for row in sorted(inventory if a.arch == "aarch64" else set(inventory)):
+            print(*row, sep="\t", file=f)
     with open(a.out / "groups.tsv", "w") as f:
         for kind, ls, code in seen.values():
-            if kind in ("insn", "branch", "call"):
+            if kind in COSIM_KINDS:
                 f.write(f"{kind}\t{'; '.join(ls)}\t{code}\n")
     total = sum(len(v) for v in compiled.values() if v)
     print(f"admin/vg-bytes: {a.arch}: {len(bound)} statics the vendored routines reach are "
@@ -890,7 +908,7 @@ def main():
     print(f"admin/vg-bytes: {a.arch}: {len(text)} routines, every instruction of VG's compiled code "
           f"is its text; {sum(map(len, vendored_by_obj))} of rind's routines checked; "
           + ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
-          + f"; {sum(1 for k in seen.values() if k[0] in ('insn', 'branch', 'call'))} distinct to cosimulate")
+          + f"; {sum(1 for k in seen.values() if k[0] in COSIM_KINDS)} distinct to cosimulate")
 
 
 if __name__ == "__main__":

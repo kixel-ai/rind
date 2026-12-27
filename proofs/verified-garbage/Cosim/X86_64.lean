@@ -753,6 +753,27 @@ def isMadd52 : Instr → Bool
   | .vop (.vpmadd52luq ..) | .vop (.vpmadd52huq ..) | .vpmadd52Load .. => true
   | _ => false
 
+/-- Decode the same candidates for cosimulation and the inventory. -/
+def groupCandidates (lines : List String) : Bool × List Instr :=
+  -- `{vex}` marks a `vpmadd52luq` or `vpmadd52huq` encoded with VEX, as
+  -- rind's AVX-IFMA code has it (`vg-print x86_64-vex`): the model's
+  -- instruction of the text after it, which needs AVX-IFMA, not AVX-512.
+  let (vex, lines) := match lines with
+    | [l] => if l.startsWith "{vex} " then (true, [(l.drop "{vex} ".length).toString]) else (false, lines)
+    | _ => (false, lines)
+  let cs := (candidates lines).filter fun i => !vex || isMadd52 i
+  (vex, cs)
+
+/-- CPU features of the encoding the runner receives. -/
+def groupFeatures (vex : Bool) (code : ByteArray) (i : Instr) : List String :=
+  -- VEX and EVEX broadcasts print identically. Check both models,
+  -- routing even the AVX2 model to an EVEX-capable CPU for EVEX bytes.
+  if vex then ["avxifma"] else
+    match i with
+    | .vpbroadcastqLoad .. | .evBroadcastLoad .. =>
+      if code[0]? == some 0x62 then ["avx512f", "avx512vl"] else ["avx2"]
+    | _ => i.requires
+
 /-- The blocks of one group of lines of VG's code, with the CPU features
 each needs, `n` random cases each plus directed straight-line cases; or
 why there are none. Lines that only the
@@ -778,13 +799,7 @@ def blocks (kind : String) (lines : List String) (code : ByteArray) (n : Nat) :
       cases := cases.push (caseBytes img out false 15)
     return .ok [({ text := "call (direct); ret", kind := .call, code := callRel, cases }, [])]
   | "insn", _ =>
-    -- `{vex}` marks a `vpmadd52luq` or `vpmadd52huq` encoded with VEX, as
-    -- rind's AVX-IFMA code has it (`vg-print x86_64-vex`): the model's
-    -- instruction of the text after it, which needs AVX-IFMA, not AVX-512.
-    let (vex, lines) := match lines with
-      | [l] => if l.startsWith "{vex} " then (true, [(l.drop "{vex} ".length).toString]) else (false, lines)
-      | _ => (false, lines)
-    let cs := (candidates lines).filter fun i => !vex || isMadd52 i
+    let (vex, cs) := groupCandidates lines
     if cs.isEmpty then return .error s!"{text}: no instruction of the model prints as this"
     let mut out := []
     for i in cs do
@@ -799,13 +814,7 @@ def blocks (kind : String) (lines : List String) (code : ByteArray) (n : Nat) :
         if (tblOffsets m).isEmpty then continue
       let some cases ← insnCases n (insnCase i)
         | return .error s!"{text}: the model faults in every state tried ({repr i})"
-      -- VEX and EVEX broadcasts print identically. Check both models,
-      -- routing even the AVX2 model to an EVEX-capable CPU for EVEX bytes.
-      let req := if vex then ["avxifma"] else
-        match i with
-        | .vpbroadcastqLoad .. | .evBroadcastLoad .. =>
-          if code[0]? == some 0x62 then ["avx512f", "avx512vl"] else ["avx2"]
-        | _ => i.requires
+      let req := groupFeatures vex code i
       out := out ++ [({ text, kind := .insn, code, cases }, req)]
     if out.isEmpty then return .error s!"{text}: the model faults in every state tried"
     return .ok out

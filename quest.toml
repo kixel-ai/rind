@@ -83,9 +83,12 @@ run = "sh/dispatch.sh task rs"
 [tests.rs.unit_inputs]
 rind-aws-lc-rs = ["rind-tests/tests/freed/"]
 rind-dimpl = ["rind-tests/tests/freed/"]
+rind-jsonwebtoken = ["rind-tests/tests/freed/"]
 rind-object-store = ["rind-tests/tests/freed/"]
 rind-rcgen = ["rind-tests/tests/freed/"]
+rind-ring = ["rind-tests/tests/freed/"]
 rind-rustls = ["rind-tests/tests/freed/"]
+rind-str0m = ["rind-tests/tests/freed/"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
 
@@ -537,7 +540,7 @@ run = "sh/dispatch.sh task ledger-ratchet"
 tier = "pr"
 paths = [
   "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
-  "admin/ledger", "admin/ledger-test", "admin/audit", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/test-scope.toml", "admin/assembly-wrapper-bindings", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
+  "admin/ledger", "admin/ledger-test", "admin/x86-inventory", "admin/audit", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/test-scope.toml", "admin/assembly-wrapper-bindings", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
   "benchmarks/lean-proofs.json", "benchmarks/verified.toml", "thirdparty/s2n-bignum/RIND.md",
   "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-hand-model-quotes", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove-bytes",
   "admin/lean-translations", "admin/lean-translations-test", "admin/lean-modules",
@@ -605,7 +608,7 @@ paths = [
   "Cargo.lock",
   ".config/nextest.toml",
 ]
-inputs = ["flake.nix", "flake.lock", "sh/doctest.sh", "sh/doctest-env.sh", "sh/rustdoc-docsrs.sh", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/rs-extended.sh"]
+inputs = ["flake.nix", "flake.lock", "sh/crates.sh", "sh/doctest.sh", "sh/doctest-env.sh", "sh/rustdoc-docsrs.sh", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/rs-extended.sh"]
 cache = true
 run = "sh/dispatch.sh task rs-extended"
 
@@ -613,9 +616,12 @@ run = "sh/dispatch.sh task rs-extended"
 [tests.rs-extended.unit_inputs]
 rind-aws-lc-rs = ["rind-tests/tests/freed/"]
 rind-dimpl = ["rind-tests/tests/freed/"]
+rind-jsonwebtoken = ["rind-tests/tests/freed/"]
 rind-object-store = ["rind-tests/tests/freed/"]
 rind-rcgen = ["rind-tests/tests/freed/"]
+rind-ring = ["rind-tests/tests/freed/"]
 rind-rustls = ["rind-tests/tests/freed/"]
+rind-str0m = ["rind-tests/tests/freed/"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
 

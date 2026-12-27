@@ -254,7 +254,10 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   backend. Its public inputs are fixed, it cannot decode AES-NI, VAES,
   AVX-512, or aarch64's crypto extension and SHA3, it
   does not run on armv7, and its lifter misses a secret branch whose two
-  sides are empty.
+  sides are empty. Under `#[cfg(all(test, not(feature = "__ctgrind")))]`,
+  `rind/src/low/{x86_64,aarch64}/mldsa.rs`'s `rej_eta!` macro also declassifies
+  `buf` via `into_public(*buf)`, leaving `mldsa_rej_uniform_eta{2,4}_vartime`
+  checked by ctgrind's `Public!` marks rather than BINSEC.
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
   floating point, against an allowlist of public operands; on `thumbv6m`
@@ -361,8 +364,8 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/docs/release-rust.md#release-drop-glue)
   cover all 68 entries on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
-  They are [proven from the release machine code](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas)
-  on Arm's Sail model and on Kraken, along with `rind::KeyPair`'s 20 accessors and the
+  They are [proven from the release machine code](../../proofs/docs/release-rust.md#drops-proven-from-machine-code)
+  on the `ArmPilot` model and on Kraken, along with `rind::KeyPair`'s 20 accessors and the
   frees that HPKE's key tables point to. The proofs take `__rust_dealloc`'s and
   `detect_once`'s contracts and tables of the blocks each type may own, read by
   hand from the Rust. `admin/drop-glue`, which reads the machine code from the ELF

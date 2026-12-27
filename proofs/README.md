@@ -73,7 +73,7 @@ to panic.
 | `Rind/<Arch>/Generated/` | Axioms and bindings that tools write from [HOL Light](docs/hol-light.md#axioms-generated-from-hol-light) and [verified-garbage](docs/vg.md) theorems |
 | `Rind/Exec/`, `Rind/SpecTest/`, `spec/` | Specs that run, and [the tests](docs/spec-tests.md) that run them |
 | `Rind/Drop/`, `Rind/Rust/` | [Release code and drop glue](docs/release-rust.md) |
-| `verified-garbage/` | [verified-garbage's models and proofs](docs/vg.md), rind's extension of them in `RindIsa/`, their cosimulation in `Cosim/`, and [the Arm Sail refinement](docs/aarch64-sail.md) in `ArmPilot/` |
+| `verified-garbage/` | [verified-garbage's models and proofs](docs/vg.md), rind's extension of them in `RindIsa/`, their cosimulation in `Cosim/`, and [refinement against Rind's unaudited AArch64 model](docs/aarch64-sail.md) in `ArmPilot/` |
 | `hol-light/` | [Rind's HOL Light proofs](docs/hol-light.md) of assembly, by target |
 | `curve25519-dalek/` | [BAIF's curve25519-dalek proofs](docs/curve25519-dalek.md) |
 | `elliptic-curve/` | BAIF's elliptic-curve library, which the X25519, Ed25519 and NIST curve proofs use |
@@ -96,5 +96,6 @@ to panic.
 - [specs awaiting external grounding](ledger/specs.md);
 - [API policies](ledger/policies.md), with the source of each limit;
 - [hand models that compute on data](ledger/computing-hand-models.md), which block a ✓;
+- [second-source matches](ledger/second-sources.md) and their test evidence
 - [what the maintainer signed](ledger/reviews.md);
 - [overrides of compiled code](ledger/compiled-code.md).
