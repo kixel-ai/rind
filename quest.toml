@@ -66,6 +66,7 @@ workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
+  "docs/cookbook.md",
   "admin/loom/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
@@ -82,6 +83,7 @@ run = "sh/dispatch.sh task rs"
 
 # Cross-package #[path] imports are invisible to Cargo metadata.
 [tests.rs.unit_inputs]
+rind = ["docs/cookbook.md"]
 rind-aws-lc-rs = ["rind-tests/tests/freed/"]
 rind-dimpl = ["rind-tests/tests/freed/"]
 rind-jsonwebtoken = ["rind-tests/tests/freed/"]
@@ -602,6 +604,7 @@ workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
+  "docs/cookbook.md",
   "admin/loom/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
@@ -618,6 +621,7 @@ run = "sh/dispatch.sh task rs-extended"
 
 # Cross-package #[path] imports are invisible to Cargo metadata.
 [tests.rs-extended.unit_inputs]
+rind = ["docs/cookbook.md"]
 rind-aws-lc-rs = ["rind-tests/tests/freed/"]
 rind-dimpl = ["rind-tests/tests/freed/"]
 rind-jsonwebtoken = ["rind-tests/tests/freed/"]
@@ -653,6 +657,7 @@ paths = [
   ".github/actions/nix/",
   "README.md",
   "docs/benchmarks.md",
+  "docs/cookbook.md",
   "docs/migrating/guide.md",
   "admin/bench-report",
   "admin/constant_time.py",

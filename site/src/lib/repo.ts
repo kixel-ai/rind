@@ -20,6 +20,7 @@ export const repoUrl = "https://github.com/kixel-ai/rind";
 export const sources = [
 	"README.md",
 	"docs/benchmarks.md",
+	"docs/cookbook.md",
 	"docs/migrating/guide.md",
 	// What benchmarks.ts's report is rendered from.
 	"admin/bench-report",

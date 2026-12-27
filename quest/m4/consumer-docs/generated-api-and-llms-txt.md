@@ -27,5 +27,4 @@ Implementation steps:
 
 ## Related
 
-- [Ship doctested docs/cookbook.md and publish /cookbook on the site](/quest/m4/consumer-docs/doctested-cookbook-and-isolated-examples.md) - adds `/cookbook.md` to `site/src/lib/pages.ts` and `/llms.txt`
 - [Explicit additive alloc and wasm_js Cargo features](/quest/m4/api-cleanup/cargo-features-std-alloc-wasm.md) - updates `rind/Cargo.toml` features reflected in `/llms.txt`

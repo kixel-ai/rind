@@ -165,6 +165,12 @@ pub use high::signature::any::{Boxed, KeyPair};
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
 
+// The cookbook uses the default ml-dsa feature for its signing recipe.
+#[cfg(doctest)]
+#[cfg(feature = "ml-dsa")]
+#[doc = include_str!("../../docs/cookbook.md")]
+mod cookbook_doctests {}
+
 /// Non-API documentation
 #[cfg(doc)]
 pub mod doc {

@@ -8,7 +8,7 @@ import * as how from "./how";
 import * as landing from "./landing";
 import { blocks, definitions, link, rebase } from "./markdown";
 import { warning } from "./replay";
-import { origin, repoUrl } from "./repo";
+import { origin, read, repoUrl } from "./repo";
 import { constantTimeMarkdown, sideChannels } from "./side-channels";
 import * as verified from "./verified";
 
@@ -127,7 +127,16 @@ export const auditPages: Page[] = verified.audits.map((audit) => ({
 	markdown: () => auditMarkdown(audit),
 }));
 
-export const pages: Page[] = [home, benchmarks, verifiedPage, ...auditPages, rigor, sideChannels, ...fromPages];
+export const cookbook: Page = {
+	path: "/cookbook",
+	title: "Rind cookbook",
+	answers: "Rust recipes for authenticated encryption, key agreement, signatures, and password hashing.",
+	markdown: () => rebase(read("docs/cookbook.md"), (href) =>
+		href.startsWith("#") ? href : new URL(href, `${repoUrl}/blob/main/docs/cookbook.md`).href,
+	),
+};
+
+export const pages: Page[] = [home, benchmarks, verifiedPage, ...auditPages, rigor, sideChannels, ...fromPages, cookbook];
 
 // A page's Markdown twin: its Markdown with each link to another of the site's
 // pages pointing at that page's twin, so a reader that follows links stays in Markdown.

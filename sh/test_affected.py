@@ -183,7 +183,7 @@ class Agreement(unittest.TestCase):
         listed = {line for line in lines if line and not line.startswith("#")}
         self.assertEqual(set(TASKS["site"]["paths"]), listed | {
             "site/", "sh/site.sh", "flake.nix", "flake.lock", ".github/actions/nix/"})
-        prose = {"README.md", "docs/migrating/guide.md"}
+        prose = {"README.md", "docs/cookbook.md", "docs/migrating/guide.md"}
         self.assertLessEqual(prose, listed)
         self.assertEqual(set(workflow_paths("site-deploy")), prose | {
             "site/**", ".github/workflows/site-deploy.yml"})

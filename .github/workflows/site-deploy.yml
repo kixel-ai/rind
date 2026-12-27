@@ -11,6 +11,7 @@ on:
       - site/**
       - .github/workflows/site-deploy.yml
       - README.md
+      - docs/cookbook.md
       - docs/migrating/guide.md
   # The build's other inputs (site/inputs.txt), such as proof marks, benchmark
   # results, and the adapters' manifests, change many times a day, so they wait
