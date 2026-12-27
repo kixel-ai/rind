@@ -222,7 +222,7 @@ def without(tool, function, answer):
     run = getattr(subprocess, function)
     return patch(f"subprocess.{function}",
                  lambda command, *args, **options: answer
-                 if any(str(part).endswith(f"admin/{tool}") for part in command) else run(command, *args, **options))
+                 if any(Path(part).as_posix().endswith(f"admin/{tool}") for part in command) else run(command, *args, **options))
 
 
 def no_quotes():
@@ -361,6 +361,7 @@ class RenderTests(unittest.TestCase):
         self.enterContext(patch.dict(main.__globals__, DOCS=docs, LEDGER=ledger, AUDIT=audit, render=lambda: pages,
                                     foundations_table=lambda: "| a table |"))
         self.enterContext(without("prove", "run", None))  # admin/prove quotes has its own suite.
+        self.enterContext(without("assembly-wrapper-bindings", "run", None))
 
         def run(action):
             with patch.object(sys, "argv", ["ledger", action]):

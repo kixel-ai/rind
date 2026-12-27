@@ -5,6 +5,7 @@ from contextlib import redirect_stderr, redirect_stdout
 import importlib.machinery
 import importlib.util
 import io
+import json
 import re
 from pathlib import Path
 import runpy
@@ -75,6 +76,30 @@ class RegistryTests(unittest.TestCase):
         self.binding.write_text('#assembly_axiom "out" "import" "name" "rind::low::aarch64::cpu::absent"')
         with self.assertRaisesRegex(ValueError, "no byte-checked program registered"):
             self.check()
+
+
+class WrapperAbiTests(unittest.TestCase):
+    def test_parser_survives_relink(self):
+        # Simulate Cargo replacing its output without touching a live build.
+        manifest = runpy.run_path(str(ROOT / "admin/hol-axioms"))["rust"]
+        binary = manifest.executable()
+        with tempfile.TemporaryDirectory() as directory:
+            shared = Path(shutil.copy(binary, directory))
+            manifest.executable.cache_clear()
+            check_output = subprocess.check_output
+
+            def build(command, *args, **options):
+                if command[0] == "cargo":
+                    return json.dumps({"executable": str(shared)})
+                return check_output(command, *args, **options)
+
+            with patch.object(subprocess, "check_output", side_effect=build):
+                private = manifest.executable()
+            shared.unlink()
+            self.assertIn("first", manifest.parse("fn first() {}", "x86_64")["functions"])
+            shared.write_bytes(b"replacement")
+            self.assertEqual(manifest.executable(), private)
+            self.assertIn("second", manifest.parse("fn second() {}", "x86_64")["functions"])
 
 
 class AffineBindingTests(unittest.TestCase):
