@@ -157,13 +157,9 @@ structure Ready (env : Env) (code : List Fun) (a : MachineData) (ra : Int64) (m 
     m.readW q.toBitVec 64 = pc.toBitVec
 
 /-- The static data that a drop reads is mapped, and neither the drop nor the
-allocator writes it: the tables of functions that `sh` lists, as the loader
-resolved them, and the jump tables of `code`, whose entries are each how far
+allocator writes it: the jump tables of `code`, whose entries are each how far
 its label is from its table. -/
 structure Statics (env : Env) (code : List Fun) (a : MachineData) (m : VG.Mem) (sh : Shape) (rest : Cell → Prop) : Prop where
-  tables : ∀ b name, (b, name) ∈ sh.tables → Backed a.dmem (start m (gpr a .rdi) b) 8 ∧
-    (∃ pc, At p name pc ∧ m.read (start m (gpr a .rdi) b) 8 = pc.toBitVec) ∧
-    ∀ i < 8, env.Other a m sh rest (start m (gpr a .rdi) b + BitVec.ofNat 64 i)
   jumps : ∀ f ∈ code, ∀ off labels, (off, labels) ∈ f.tables → ∀ (i l : Nat), labels[i]? = some l →
     ∃ q pc, At p (data f.name) q ∧ At p (place f.name l) pc ∧
       let table := q.toBitVec + BitVec.ofNat 64 off
@@ -173,8 +169,7 @@ structure Statics (env : Env) (code : List Fun) (a : MachineData) (m : VG.Mem) (
 
 /-- Most drops read none. -/
 theorem Statics.none {env : Env} {code : List Fun} {a : MachineData} {m : VG.Mem} {sh : Shape} {rest : Cell → Prop}
-    (tables : sh.tables = []) (jumps : ∀ f ∈ code, f.tables = []) : Statics p env code a m sh rest where
-  tables _ _ h := by rw [tables] at h; cases h
+    (jumps : ∀ f ∈ code, f.tables = []) : Statics p env code a m sh rest where
   jumps f hf _ _ h := by rw [jumps f hf] at h; cases h
 
 /-! ## Symbolic execution -/
@@ -329,12 +324,10 @@ def Sym.free (sh : Shape) (s : Sym) : Option Sym := do
   let align ← (s.regs .rdx).num
   if off = 0 ∧ s.stack.length % 2 = 0 then return s.called (← sh.free s.toTrace b len align) else none
 
-/-- The quadword `off` past where `v` points: a static table's first, zero, or what it was on entry. -/
+/-- The quadword `off` past where `v` points: zero, or what it was on entry. -/
 def Sym.quad (sh : Shape) (s : Sym) (v : Val) (off : Nat) : Option Val := do
   let (b, o) ← v.place
-  match sh.tables.lookup b with
-  | some name => if o + off = 0 then some (.sym name) else none
-  | none => (sh.read s.toTrace b (o + off) 8).map fun z => if z then .const 0 else .ptr (b ++ [o + off]) 0
+  (sh.read s.toTrace b (o + off) 8).map fun z => if z then .const 0 else .ptr (b ++ [o + off]) 0
 
 /-- The byte of the value `off` past where `v` points: where it is, and whether it was wiped. -/
 def Sym.byte (sh : Shape) (s : Sym) (v : Val) (off : Nat) : Option (Nat × Bool) := do
@@ -460,10 +453,6 @@ def step (code : List Fun) (sh : Shape) (s : Sym) : Option (Next Sym) :=
           else none
         | _ => none
       | .entry | .based => none
-      | .jmpMem r =>
-        match s.quad sh (s.regs r) 0 with
-        | some (.sym name) => if r = .rsp then none else jump name
-        | _ => none
       | .lea d r n =>
         match (s.regs r).place with
         | some (b, off) => if d = .rsp ∨ r = .rsp then none else on (s.set d (.ptr b (off + n)))
@@ -996,20 +985,13 @@ theorem Core.back (ready : Ready p env code a ra m₀ sh rest) {z : MachineState
   · contradiction
 
 /-- A quadword of the value or a block of it. -/
-theorem Rel.quad (ready : Ready p env code a ra m₀ sh rest) (statics : Statics p env code a m₀ sh rest) (r : Rel p env code a m₀ sh rest w m s ⟨b, pc⟩) {q : Reg64}
+theorem Rel.quad (ready : Ready p env code a ra m₀ sh rest) (r : Rel p env code a m₀ sh rest w m s ⟨b, pc⟩) {q : Reg64}
     (nq : q ≠ .rsp) {n : Nat} {v : Val} (h : s.quad sh (s.regs q) n = some v) :
     Backed b.dmem (gpr b q + BitVec.ofNat 64 n) 8 ∧
       v.Holds p code a m₀ w (m.read (gpr b q + BitVec.ofNat 64 n) 8) := by
   simp only [Sym.quad, Option.bind_eq_bind, Option.bind_eq_some_iff, Prod.exists] at h
   obtain ⟨c, o, place, h⟩ := h
   rw [(r.regs q nq).place place, BitVec.add_assoc, ← BitVec.ofNat_add]
-  split at h
-  · next name table =>
-    split at h <;> cases h
-    next zero =>
-    obtain ⟨mapped, ⟨pc', at', entry⟩, fixed⟩ := statics.tables _ _ (lookup_mem table)
-    rw [zero, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero]
-    exact ⟨mapped.mono r.mapped, pc', at', (Mem.read_congr fun i hi => r.outside (fixed i hi)).trans entry⟩
   obtain ⟨z, read, rfl⟩ := Option.map_eq_some_iff.mp h
   refine ⟨r.reach ready (Shape.read_reaches read), ?_⟩
   rw [r.trace.quad ready.owns read]
@@ -1285,7 +1267,7 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ sh 
     split at e <;> cases e
     next ne =>
     rw [not_or] at ne
-    obtain ⟨mapped, holds⟩ := r.quad ready statics ne.2 held
+    obtain ⟨mapped, holds⟩ := r.quad ready ne.2 held
     exact run_get hd r.bytes mapped ⟨_, .head _, _, _, r.set next ne.1 holds⟩
   · -- clear
     split at e <;> try contradiction
@@ -1579,15 +1561,6 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ sh 
         exact r.regs q' hq
   · contradiction
   · contradiction
-  · -- jmpMem
-    split at e <;> try contradiction
-    next q name held =>
-    split at e <;> try contradiction
-    next ne =>
-    obtain ⟨loc', to, e⟩ := Option.map_eq_some_iff.mp e
-    cases e
-    obtain ⟨mapped, pc', there, slot⟩ := r.quad ready statics ne held
-    exact run_jmpMem hd r.bytes mapped slot ⟨_, .head _, _, _, r.move (enter load here to there)⟩
   · -- lea
     split at e <;> try contradiction
     split at e <;> cases e
@@ -1668,7 +1641,7 @@ theorem finds_at (load : Loaded p env code) (plain : ∀ f ∈ code, f.tables = 
     (found : (explore (step code { size := e.size }) fuel { loc := .fn f 0 }).any (v.found e) = true) (at' : At p f.name pc) :
     Eventually (step1 p.toExecutable) (fun z => Back a ra z ∧ gpr z.data .rax = v.payload e m₀ (gpr a .rdi) ∧
       ∀ x u, a.dmem[x]? = some u → ¬ env.Scratch a x → env.heap.Spares rest x → z.data.dmem[x]? = some u) ⟨a, pc⟩ := by
-  refine eventually_weaken _ _ _ _ ?_ ((sound load ready (.none p rfl plain)).finds found (ready.start load hf at'))
+  refine eventually_weaken _ _ _ _ ?_ ((sound load ready (.none p plain)).finds found (ready.start load hf at'))
   rintro z ⟨all, ok, d, mem, ends⟩
   obtain ⟨m, bytes, trace⟩ := ends.mem
   obtain ⟨none, is⟩ := Variant.found_payload ok mem trace.facts ends.ret

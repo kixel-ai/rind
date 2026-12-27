@@ -12,9 +12,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/check-quote.sh"
 check_quote Aarch64/ChaCha20Poly1305Binding items rind/src/low/aarch64/chacha20poly1305.rs 'fn seal_aws_lc(' \
     'fn open_aws_lc(' '#[repr(C, align(16))]' 'impl Data {'
 if [[ ${#modules[@]} -eq 0 ]]; then
-    items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' \
-        'pub static ECDH_P256:' 'pub static ECDH_P384:' 'pub static ECDH_P521:' 'pub struct PrivateKey {' \
-        'impl PrivateKey {' 'struct Keyed<' 'struct Ops<' 'impl<K: Agree> Keyed<K> {' >"$out/agreement.rs"
     items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableRef<' 'impl<T> ZeroableRef<T> {' >"$out/zeroise.rs"
     items rind/src/aead/quic.rs 'pub struct Algorithm ' 'impl Algorithm {' 'pub static CHACHA20:' \
         'impl HeaderProtectionKey {' 'struct Masker<' 'type MaskFn<' 'impl<C: Mask> Masker<C> {' >"$out/quic.rs"
@@ -22,7 +19,6 @@ if [[ ${#modules[@]} -eq 0 ]]; then
     items rind/src/cipher.rs 'pub static AES_128:' 'pub static AES_192:' 'pub static AES_256:' >"$out/cipher.rs"
     cat "$out/quic.rs" "$out/quic-aes.rs" >"$out/quic-all.rs"
 fi
-check_quote X86_64/Dispatch cat "$out/agreement.rs" "$out/zeroise.rs"
 check_quote X86_64/AesQuicDispatch cat "$out/quic-aes.rs"
 check_quote X86_64/CipherConstants cat "$out/cipher.rs"
 check_quote X86_64/QuicDispatch cat "$out/zeroise.rs" "$out/quic.rs"
@@ -115,23 +111,7 @@ check_quote X86_64/VaesInitBinding items rind/src/low/x86_64/aes_gcm_vaes.rs 'un
 check_quote X86_64/AesGcmModel aes_gcm_items
 check_quote X86_64/AesModesCpu items rind/src/low/x86_64/cpu.rs \
     'impl HaveVaesForVgAesCtr {' 'impl HaveVaesForAesCbc {'
-hpke_dispatch_items() {
-    items rind/src/high/hpke.rs 'macro_rules! handles {' 'handles!(MlKem512,' 'handles!(MlKem768,' \
-        'handles!(MlKem1024,' 'handles!(XWing,' 'struct Key<' 'struct KeyOps<' 'impl<T, F> KeyOps<T, F> {' \
-        'impl<T, F> Key<T, F> {' \
-        'type Private<' 'struct PrivateOps<' 'impl<A: kem::Algorithm> Private<A> {' \
-        'type Public<' 'struct PublicOps<' 'impl<A: kem::Algorithm> Public<A> {' \
-        'fn encapsulate<A:' 'fn decapsulate<A:'
-    items rind/src/high/agreement.rs '    pub fn new(algorithm:' '    pub fn from_spki(algorithm:' '        fn $public_key(algorithm:' \
-        'nist_curve!(p256,' 'nist_curve!(p384,' 'nist_curve!(p521,'
-}
-check_quote X86_64/Setup/FunsExternal hpke_dispatch_items
-hpke_constructor_items() {
-    items rind/src/high/hpke.rs 'struct Ops {' 'impl Kem {' 'macro_rules! dhkem {' 'macro_rules! pqkem {' \
-        'pub static DHKEM_X25519_' 'pub static DHKEM_P256_' 'pub static DHKEM_P384_' 'pub static DHKEM_P521_' \
-        'pub static ML_KEM_512:' 'pub static ML_KEM_768:' 'pub static ML_KEM_1024:' 'pub static MLKEM768_X25519:'
-}
-check_quote X86_64/Constructors/FunsExternal hpke_constructor_items
+check_quote X86_64/HpkeSetup items rind/src/high/agreement.rs '    fn decode_spki<' '    pub fn from_spki(algorithm:'
 check_quote X86_64/ChaCha20/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote X86_64/ChaCha20/FunsExternal items rind/src/low/x86_64/chacha20.rs '    fn uninit('
 check_quote Aarch64/ChaCha20/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
@@ -333,8 +313,6 @@ only_quoted() {
         exit 1
     fi
 }
-only_quoted rind/src/high/agreement.rs "$out/agreement.rs" '\bOps\b'
-only_quoted rind/src/high/agreement.rs "$out/agreement.rs" '= Algorithm \{'
 only_quoted rind/src/aead/quic.rs "$out/quic-all.rs" 'Masker(<[^>]*>)? *\{'
 only_quoted rind/src/aead/quic.rs "$out/quic-all.rs" '\.mask *=[^=]'
 only_quoted rind/src/high/digest.rs "$out/DigestDispatch.rs" '\bOps\b'

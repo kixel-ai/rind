@@ -508,31 +508,6 @@
 "Rind.*.DigestDispatch:rind.*.high.digest.State.update" = "rind/src/high/digest.rs::State::update"
 "Rind.*.DigestDispatch:rind.*.high.digest.digest" = "rind/src/high/digest.rs::digest"
 "Rind.*.DigestDispatch:rind.*.high.digest.one_shot" = "rind/src/high/digest.rs::one_shot"
-"Rind.*.Dispatch:rind.*.high.agreement.Algorithm.generate" = [
-  "rind/src/high/agreement.rs::X25519",
-  "rind/src/high/agreement.rs::ECDH_P256",
-  "rind/src/high/agreement.rs::ECDH_P384",
-  "rind/src/high/agreement.rs::ECDH_P521",
-]
-"Rind.*.Dispatch:rind.*.high.agreement.Algorithm.load" = [
-  "rind/src/high/agreement.rs::X25519",
-  "rind/src/high/agreement.rs::ECDH_P256",
-  "rind/src/high/agreement.rs::ECDH_P384",
-  "rind/src/high/agreement.rs::ECDH_P521",
-]
-"Rind.*.Dispatch:rind.*.high.agreement.Keyed.agree" = "rind/src/high/agreement.rs::Keyed::agree"
-"Rind.*.Dispatch:rind.*.high.agreement.Keyed.generate" = "rind/src/high/agreement.rs::Keyed::generate"
-"Rind.*.Dispatch:rind.*.high.agreement.Keyed.load" = "rind/src/high/agreement.rs::Keyed::load"
-"Rind.*.Dispatch:rind.*.high.agreement.Keyed.private_key" = "rind/src/high/agreement.rs::Keyed::private_key"
-"Rind.*.Dispatch:rind.*.high.agreement.PrivateKey.agree" = "rind/src/high/agreement.rs::PrivateKey::agree"
-"Rind.*.Dispatch:rind.*.high.agreement.PrivateKey.from_scalar" = "rind/src/high/agreement.rs::PrivateKey::from_scalar"
-"Rind.*.Dispatch:rind.*.high.agreement.PrivateKey.generate" = "rind/src/high/agreement.rs::PrivateKey::generate"
-"Rind.*.Dispatch:rind.*.high.agreement.PrivateKey.public_key" = "rind/src/high/agreement.rs::PrivateKey::public_key"
-"Rind.*.Dispatch:rind.*.high.agreement.X25519" = "rind/src/high/agreement.rs::X25519"
-"Rind.*.Dispatch:rind.*.high.agreement.X25519Agree" = [
-  "own: any impl of `Agree` for X25519, which the Rust fixes to its one",
-  "rind/src/high/agreement.rs::Agree",
-]
 "Rind.*.FunsExternal:rind.*.low.aarch64.bignum_add_p256.bignum_add_p256" = "rind/src/low/aarch64/bignum_add_p256.rs::bignum_add_p256"
 "Rind.*.FunsExternal:rind.*.low.aarch64.bignum_add_p384.bignum_add_p384" = "rind/src/low/aarch64/bignum_add_p384.rs::bignum_add_p384"
 "Rind.*.FunsExternal:rind.*.low.aarch64.bignum_add_p521.bignum_add_p521" = "rind/src/low/aarch64/bignum_add_p521.rs::bignum_add_p521"
@@ -628,8 +603,6 @@
 "Rind.*.FunsExternal:rind.*.mid.sha3.Sha3Context.new" = "rind/src/mid/sha3.rs::Sha3Context::new"
 "Rind.*.FunsExternal:rind.*.mid.sha3.Sha3Context.update" = "rind/src/mid/sha3.rs::Sha3Context::update"
 "Rind.*.FunsExternal:rind.*.sha512.addressAligned" = "rind/src/low/aarch64/sha512.rs::aligned::is_aligned"
-"Rind.*.TypesExternal:rind.*.high.agreement.Algorithm" = "rind/src/high/agreement.rs::Algorithm"
-"Rind.*.TypesExternal:rind.*.high.agreement.Ops" = "rind/src/high/agreement.rs::Ops"
 "Rind.*.TypesExternal:rind.*.high.digest.Ops" = "rind/src/high/digest.rs::Ops"
 "Rind.*.TypesExternal:rind.*.low.aarch64.cpu.HaveCryptoExt" = "rind/src/low/aarch64/cpu.rs::HaveCryptoExt"
 "Rind.*.TypesExternal:rind.*.low.aarch64.cpu.HaveSha3" = "rind/src/low/aarch64/cpu.rs::HaveSha3"

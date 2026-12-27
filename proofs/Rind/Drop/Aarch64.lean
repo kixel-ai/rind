@@ -59,7 +59,6 @@ inductive Val where
   | ptr (b : Base) (off : Nat)
   | shl (b : Base) (s : Nat)
   | link (f : Fun) (i : Nat)
-  | sym (name : String)
   | junk
   deriving DecidableEq
 
@@ -176,27 +175,30 @@ def Sym.to (code : List Fun) (sh : Shape) (s : Sym) (name : String) : Option (Ne
   else if name = deallocName then (s.free sh).bind (Sym.back sh (s.regs 30))
   else (code.find? (·.name == name)).map fun f => .go [{ s with fn := f, at' := 0 }]
 
-/-- The `n` bytes `off` past where `v` points, one or eight: a static table's
-first quadword, zero, or what they were on entry. -/
+/-- The `n` bytes `off` past where `v` points, one or eight: zero, or what they
+were on entry. -/
 def Sym.load (sh : Shape) (s : Sym) (v : Val) (off n : Nat) : Option Val := do
   let (b, o) ← v.place
-  match sh.tables.lookup b with
-  | some name => if o + off = 0 ∧ n = 8 then some (.sym name) else none
-  | none =>
-    match ← sh.read s.toTrace b (o + off) n, n, b with
-    | true, _, _ => some (.const 0)
-    | false, 8, b => some (.ptr (b ++ [o + off]) 0)
-    | false, 1, [] => some ((sh.tags.lookup (o + off)).elim (.byte (o + off)) fun k => .const (k.setWidth 64))
-    | _, _, _ => none
+  match ← sh.read s.toTrace b (o + off) n, n, b with
+  | true, _, _ => some (.const 0)
+  | false, 8, b => some (.ptr (b ++ [o + off]) 0)
+  | false, 1, [] => some ((sh.tags.lookup (o + off)).elim (.byte (o + off)) fun k => .const (k.setWidth 64))
+  | _, _, _ => none
 
 /-- A store of `n` zero bytes `off` past where `v` points. -/
 def Sym.clean (sh : Shape) (s : Sym) (v : Val) (off n : Nat) : Option Sym := do
   let (b, o) ← v.place
   return { s with toTrace := ← sh.wipe s.toTrace b (o + off) (.const n) }
 
-/-- The paths after a test, `yes` words on if it holds and `no` if not. -/
+/-- The word a branch by `off` words goes to, forward or backward. -/
+def Sym.target (s : Sym) {n : Nat} (off : BitVec n) : Option Nat :=
+  if off.msb = false then some (s.at' + off.toNat)
+  else if s.at' + off.toNat < 2 ^ n then none
+  else some (s.at' + off.toNat - 2 ^ n)
+
+/-- The paths after a test, at the word `yes` if it holds and `no` if not. -/
 def Sym.fork (s : Sym) (c : Cond) (yes no : Nat) : Next Sym :=
-  .go ((s.toTrace.fork c).map fun (z, t) => { s with toTrace := t, at' := s.at' + if z then yes else no })
+  .go ((s.toTrace.fork c).map fun (z, t) => { s with toTrace := t, at' := if z then yes else no })
 
 /-- Whether the words from `i` jump through the function's table. -/
 def Fun.switches (f : Fun) (i : Nat) : Bool :=
@@ -316,34 +318,31 @@ def step (code : List Fun) (sh : Shape) (room : Nat) (s : Sym) : Option (Next Sy
       | none => none
     -- cbz wt, #off, where the register's value is known
     | some (.cbz t off 0 0) =>
-      match s.regs t.toNat with
-      | .const n => if t = 31 ∨ off.msb = true then none else some (s.fork (.known (n.setWidth 32 == 0)) off.toNat 1)
-      | _ => none
+      match s.regs t.toNat, s.target off with
+      | .const n, some to => if t = 31 then none else some (s.fork (.known (n.setWidth 32 == 0)) to (s.at' + 1))
+      | _, _ => none
     -- cbz xt, #off
     | some (.cbz t off 0 1) =>
-      match (s.regs t.toNat).zero with
-      | some c => if t = 31 ∨ off.msb = true then none else some (s.fork c off.toNat 1)
-      | none => none
+      match (s.regs t.toNat).zero, s.target off with
+      | some c, some to => if t = 31 then none else some (s.fork c to (s.at' + 1))
+      | _, _ => none
     -- tbz wt, #bit, #off
     | some (.tbz t off bit 0 0) =>
-      match (s.regs t.toNat).clear bit.toNat with
-      | some c => if t = 31 ∨ off.msb = true then none else some (s.fork c off.toNat 1)
-      | none => none
+      match (s.regs t.toNat).clear bit.toNat, s.target off with
+      | some c, some to => if t = 31 then none else some (s.fork c to (s.at' + 1))
+      | _, _ => none
     -- tbnz wt, #bit, #off
     | some (.tbnz t off bit 1 0) =>
-      match (s.regs t.toNat).clear bit.toNat with
-      | some c => if t = 31 ∨ off.msb = true then none else some (s.fork c 1 off.toNat)
-      | none => none
-    -- b.cond #off, forward unless it is known not to branch
+      match (s.regs t.toNat).clear bit.toNat, s.target off with
+      | some c, some to => if t = 31 then none else some (s.fork c (s.at' + 1) to)
+      | _, _ => none
+    -- b.cond #off
     | some (.bcond c off) =>
-      match s.flags.bind (Flags.on c) with
-      | some q => if off.msb = true ∧ q ≠ .known false then none else some (s.fork q off.toNat 1)
-      | none => none
-    -- br xn
-    | some (.br 0 n 0 0 0 0) =>
-      match s.regs n.toNat with
-      | .sym name => if n = 31 then none else s.to code sh name
-      | _ => none
+      match s.flags.bind (Flags.on c), s.target off with
+      | some q, some to => some (s.fork q to (s.at' + 1))
+      | _, _ => none
+    -- b #off
+    | some (.b off 0) => (s.target off).map fun to => .go [{ s with at' := to }]
     | some (.ret 0 30 0 0 2 0) => s.back sh (s.regs 30)
     | _ => none
   | some (w, some r) =>
@@ -373,20 +372,15 @@ structure Ready (a : Machine) (sh : Shape) (env : Env) (rest : Cell → Prop) (r
   aligned : 0 < room ∨ sh.blocks ≠ [] → a.sp.toNat % 16 = 0
   owns : sh.Owns env.heap rest (Below a.sp (room + env.room)) a.mem (a.x 0)
 
-/-- The static data that a drop reads is where the image has it, and neither
-the drop nor the allocator writes it: the tables of functions that `sh` lists,
-and the jump tables of `code`. -/
+/-- The jump tables of `code`, the static data that a drop reads, are where the
+image has them, and neither the drop nor the allocator writes them. -/
 structure Statics (im : Image) (code : List Fun) (a : Machine) (sh : Shape) (env : Env) (rest : Cell → Prop) (room : Nat) : Prop where
-  tables : ∀ b name, (b, name) ∈ sh.tables →
-    Mem.read a.mem (start a.mem (a.x 0) b) 8 = im.symbols name ∧ ∀ i < 8,
-      sh.Fixed env.heap rest (Below a.sp (room + env.room)) a.mem (a.x 0) (start a.mem (a.x 0) b + BitVec.ofNat 64 i)
   jumps : ∀ f ∈ code, ∀ i k, f.table[i]? = some k → a.mem (im.symbols f.data + BitVec.ofNat 64 i) = BitVec.ofNat 8 k ∧ k < 256 ∧
     sh.Fixed env.heap rest (Below a.sp (room + env.room)) a.mem (a.x 0) (im.symbols f.data + BitVec.ofNat 64 i)
 
 /-- Most drops read none. -/
 theorem Statics.none {im : Image} {code : List Fun} {a : Machine} {sh : Shape} {env : Env} {rest : Cell → Prop} {room : Nat}
-    (tables : sh.tables = []) (jumps : ∀ f ∈ code, f.table = []) : Statics im code a sh env rest room where
-  tables _ _ h := by rw [tables] at h; cases h
+    (jumps : ∀ f ∈ code, f.table = []) : Statics im code a sh env rest room where
   jumps f hf _ _ h := by rw [jumps f hf] at h; cases h
 
 /-- Code that uses no stack and frees nothing needs nothing of its caller. -/
@@ -413,7 +407,6 @@ def Val.Holds (im : Image) (code : List Fun) (a : Machine) : Val → BitVec 64 �
   | .ptr b off, x => x = start a.mem (a.x 0) b + BitVec.ofNat 64 off
   | .shl b s, x => x = start a.mem (a.x 0) b <<< s
   | .link f i, x => f ∈ code ∧ x = wordPc (im.symbols f.name) i
-  | .sym name, x => x = im.symbols name
   | .junk, _ => True
 
 variable {im : Image} {code : List Fun} {a b : Machine} {sh : Shape} {env : Env} {rest : Cell → Prop} {room : Nat} {s : Sym}
@@ -491,7 +484,7 @@ theorem Val.Holds.ret {x : BitVec 64} : ∀ {v : Val}, v.Holds im code a x → v
     · next z => exact h.trans z
     · trivial
   | .ptr [] _, h => h
-  | .init _, _ | .byte _, _ | .ptr (_ :: _) _, _ | .shl .., _ | .link .., _ | .sym _, _ | .junk, _ => trivial
+  | .init _, _ | .byte _, _ | .ptr (_ :: _) _, _ | .shl .., _ | .link .., _ | .junk, _ => trivial
 
 /-- The `n`th quadword below the entry's stack pointer. -/
 def slot (a : Machine) (n : Nat) : Addr := a.sp - BitVec.ofNat 64 (8 * n)
@@ -588,24 +581,13 @@ theorem Rel.store (r : Rel im code a sh env rest room s b) (ready : Ready a sh e
       Mem.write_apply fun h => hx (slot_below fits at'.1 (by omega) h) }
 
 /-- What the value or a block of it holds where `v` points. -/
-theorem Rel.load (r : Rel im code a sh env rest room s b) (ready : Ready a sh env rest room)
-    (statics : Statics im code a sh env rest room) {v u : Val} {x : BitVec 64}
+theorem Rel.load (r : Rel im code a sh env rest room s b) (ready : Ready a sh env rest room) {v u : Val} {x : BitVec 64}
     {off n : Nat} (hv : v.Holds im code a x) (h : s.load sh v off n = some u) :
     (n = 8 → u.Holds im code a (Mem.read b.mem (x + BitVec.ofNat 64 off) 8)) ∧
       (n = 1 → u.Holds im code a ((b.mem (x + BitVec.ofNat 64 off)).setWidth 64)) := by
   simp only [Sym.load, Option.bind_eq_bind, Option.bind_eq_some_iff, Prod.exists] at h
-  obtain ⟨c, o, place, h⟩ := h
+  obtain ⟨c, o, place, z, read, h⟩ := h
   rw [hv.place place, BitVec.add_assoc, ← BitVec.ofNat_add]
-  split at h
-  · next name table =>
-    split at h <;> cases h
-    next at' =>
-    obtain ⟨at', rfl⟩ := at'
-    obtain ⟨entry, fixed⟩ := statics.tables _ _ (lookup_mem table)
-    refine ⟨fun _ => ?_, nofun⟩
-    rw [at', show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero]
-    exact (Mem.read_congr fun i hi => r.trace.fixed (fixed i hi)).trans entry
-  obtain ⟨z, read, h⟩ := Option.bind_eq_some_iff.mp h
   constructor
   · rintro rfl
     have quad := r.trace.quad ready.owns read
@@ -783,7 +765,7 @@ private theorem next {w : BitVec 32} {t : Sym} {c : Machine} (fetch : im.fetch b
 /-- One that goes on as a test says. -/
 private theorem forked {w : BitVec 32} (d : Describes im code a sh env rest room s b) (fetch : im.fetch b.pc = some w)
     {c : Cond} {z : Bool} (is : c.Is a.mem (a.x 0) z) {yes no : Nat}
-    (run : ArmPilot.step execute w b = some { b with pc := wordPc (im.symbols s.fn.name) (s.at' + if z then yes else no) }) :
+    (run : ArmPilot.step execute w b = some { b with pc := wordPc (im.symbols s.fn.name) (if z then yes else no) }) :
     Eventually (trans im) ((s.fork c yes no).Covers (Describes im code a sh env rest room) (Ends a sh env rest room)) b := by
   obtain ⟨t, mem, trace⟩ := d.trace.fork is
   exact .step _ (· = _) ⟨w, _, fetch, run, rfl⟩ fun _ e => .done _ ⟨_, List.mem_map_of_mem mem, e ▸ { d with trace, pc := rfl }⟩
@@ -822,6 +804,25 @@ private theorem forward {n : Nat} (off : BitVec n) (pos : off.msb = false) (p : 
     simp [BitVec.toNat_append, Nat.shiftLeft_eq, Nat.mul_comm]
   rw [BitVec.signExtend_eq_setWidth_of_msb_false pos, field, wordPc_add]
 
+/-- One backward, by as many as `off` is below zero. -/
+private theorem backward {n : Nat} (small : n ≤ 62) (off : BitVec n) (neg : off.msb = true) (p : Addr) (i : Nat)
+    (le : 2 ^ n ≤ i + off.toNat) : wordPc p i + (off ++ 0#2).signExtend 64 = wordPc p (i + off.toNat - 2 ^ n) := by
+  have pos : n ≠ 0 := by
+    rintro rfl
+    rw [BitVec.eq_nil off] at neg
+    cases neg
+  have neg : (off ++ 0#2).msb = true := by simp [BitVec.msb_append, neg, pos]
+  have lt := off.isLt
+  have bound : 2 ^ (n + 2) ≤ 2 ^ 64 := Nat.pow_le_pow_right (by decide) (by omega)
+  have four : 2 ^ (n + 2) = 2 ^ n * 4 := by rw [Nat.pow_succ, Nat.pow_succ]; omega
+  have field : BitVec.ofNat 64 (4 * (2 ^ n - off.toNat)) + (off ++ 0#2).signExtend 64 = 0#64 := by
+    apply BitVec.eq_of_toNat_eq
+    have val : (off ++ 0#2).toNat = off.toNat * 4 := by simp [BitVec.toNat_append, Nat.shiftLeft_eq]
+    simp only [BitVec.toNat_add, BitVec.toNat_signExtend, neg, BitVec.toNat_setWidth, val, BitVec.toNat_ofNat, ↓reduceIte]
+    omega
+  rw [← show i + off.toNat - 2 ^ n + (2 ^ n - off.toNat) = i by omega, ← wordPc_add, BitVec.add_assoc,
+    show i + off.toNat - 2 ^ n + (2 ^ n - off.toNat) + off.toNat - 2 ^ n = i + off.toNat - 2 ^ n by omega, field, BitVec.add_zero]
+
 theorem sound (load : Loaded im code) (frees : Frees im env) (ready : Ready a sh env rest room)
     (statics : Statics im code a sh env rest room) (fits : room + env.room < 2 ^ 64) :
     Sound (trans im) (step code sh room) (Describes im code a sh env rest room) (Ends a sh env rest room) := by
@@ -834,9 +835,15 @@ theorem sound (load : Loaded im code) (frees : Frees im env) (ready : Ready a sh
     rw [r.sp, slot, BitVec.toNat_sub, BitVec.toNat_ofNat]
     omega
   have pc4 : b.pc + 4 = wordPc (im.symbols s.fn.name) (s.at' + 1) := by rw [d.pc]; rfl
-  have branch {n : Nat} {off : BitVec n} (pos : ¬ off.msb = true) :
-      b.pc + (off ++ 0#2).signExtend 64 = wordPc (im.symbols s.fn.name) (s.at' + off.toNat) := by
-    rw [d.pc]; exact forward _ (Bool.not_eq_true _ ▸ pos) _ _
+  have branch {n : Nat} {off : BitVec n} {to : Nat} (small : n ≤ 62) (h : s.target off = some to) :
+      b.pc + (off ++ 0#2).signExtend 64 = wordPc (im.symbols s.fn.name) to := by
+    rw [d.pc]
+    unfold Sym.target at h
+    split at h
+    · next pos => cases h; exact forward _ pos _ _
+    split at h
+    · cases h
+    · next pos le => cases h; exact backward small _ (Bool.not_eq_false _ ▸ pos) _ _ (Nat.not_lt.mp le)
   unfold step at e
   dsimp only at e
   split at e <;> try contradiction
@@ -978,9 +985,9 @@ theorem sound (load : Loaded im code) (frees : Frees im env) (ready : Ready a sh
         refine next fetch (step_ldpReg dec nt nu nn ne (congrArg _ (up7 _ pos))) ?_
         have x := Rel.set (s := s.set t.toNat v)
           (b := b.writeX t.toNat (Mem.read b.mem (b.x n.toNat + BitVec.ofNat 64 (8 * off.toNat)) 8))
-          { r with x := r.set _ ((r.load ready statics (r.x _) hv).1 rfl) } u.toNat
+          { r with x := r.set _ ((r.load ready (r.x _) hv).1 rfl) } u.toNat
           (n := Mem.read b.mem (b.x n.toNat + BitVec.ofNat 64 (8 * off.toNat) + 8) 8) (v := v')
-          (by rw [up]; exact (r.load ready statics (r.x _) hv').1 rfl)
+          (by rw [up]; exact (r.load ready (r.x _) hv').1 rfl)
         exact { r with fn := d.fn, pc := pc4, x }
     · -- str
       next t n imm dec =>
@@ -1036,7 +1043,7 @@ theorem sound (load : Loaded im code) (frees : Frees im env) (ready : Ready a sh
         next nt =>
         refine next fetch (step_ldrOff dec nt nn b) { r with fn := d.fn, pc := pc4, x := r.set _ ?_ }
         rw [up12 _ 3 (by decide)]
-        exact (r.load ready statics (r.x _) hv).1 rfl
+        exact (r.load ready (r.x _) hv).1 rfl
     · -- ldr, then add
       next t n imm dec =>
       split at e <;> try contradiction
@@ -1045,7 +1052,7 @@ theorem sound (load : Loaded im code) (frees : Frees im env) (ready : Ready a sh
       next ok =>
       simp only [not_or, Bool.not_eq_true] at ok
       obtain ⟨nt, nn, ne, pos⟩ := ok
-      have quad := (r.load ready statics (r.x _) held).1 rfl
+      have quad := (r.load ready (r.x _) held).1 rfl
       refine next fetch (step_ldrPost dec nt nn ne b) ?_
       have x := Rel.set (s := s.set t.toNat v) (b := b.writeX t.toNat (Mem.read b.mem (b.x n.toNat) 8))
         { r with x := r.set _ (by rwa [show b.x n.toNat + BitVec.ofNat 64 0 = _ from BitVec.add_zero _] at quad) }
@@ -1061,7 +1068,7 @@ theorem sound (load : Loaded im code) (frees : Frees im env) (ready : Ready a sh
       next ok =>
       simp only [not_or, Bool.not_eq_true] at ok
       obtain ⟨nt, nn, ne, pos⟩ := ok
-      have byte := (r.load ready statics (r.x _) held).2 rfl
+      have byte := (r.load ready (r.x _) held).2 rfl
       refine next fetch (step_ldrb dec nt nn ne b) ?_
       have x := Rel.set (s := s.set t.toNat v) (b := b.writeX t.toNat ((b.mem (b.x n.toNat)).setWidth 64))
         { r with x := r.set _ (by rwa [show b.x n.toNat + BitVec.ofNat 64 0 = _ from BitVec.add_zero _] at byte) }
@@ -1076,7 +1083,7 @@ theorem sound (load : Loaded im code) (frees : Frees im env) (ready : Ready a sh
       split at e <;> cases e
       next ok =>
       rw [not_or] at ok
-      have byte := (r.load ready statics (r.x _) held).2 rfl
+      have byte := (r.load ready (r.x _) held).2 rfl
       refine next fetch (step_ldrbOff dec ok.1 ok.2 b) { r with fn := d.fn, pc := pc4, x := r.set _ ?_ }
       rwa [show BitVec.ofNat 64 imm.toNat = imm.setWidth 64 from BitVec.eq_of_toNat_eq (by simp)] at byte
     · -- cmp
@@ -1107,75 +1114,62 @@ theorem sound (load : Loaded im code) (frees : Frees im env) (ready : Ready a sh
     · -- cbz, of a word
       next t off dec =>
       split at e <;> try contradiction
-      next n held =>
+      next n to held at' =>
       split at e <;> cases e
       next ok =>
-      rw [not_or] at ok
       have is := r.x t.toNat
       rw [held] at is
-      refine forked d fetch (c := .known (n.setWidth 32 == 0)) rfl ((step_cbz dec ok.1 b).trans ?_)
+      refine forked d fetch (c := .known (n.setWidth 32 == 0)) rfl ((step_cbz dec ok b).trans ?_)
       rw [show b.x t.toNat = n from is]
       by_cases z : n.setWidth 32 = 0
-      · simp only [z, beq_self_eq_true, ↓reduceIte, branch ok.2]
+      · simp only [z, beq_self_eq_true, ↓reduceIte, branch (by decide) at']
       · simp only [z, beq_eq_false_iff_ne.mpr z, Bool.false_eq_true, ↓reduceIte, pc4]
     · -- cbz
       next t off dec =>
       split at e <;> try contradiction
-      next c held =>
+      next c to held at' =>
       split at e <;> cases e
       next ok =>
-      rw [not_or] at ok
-      refine forked d fetch ((r.x _).zero held) ((step_cbzX dec ok.1 b).trans ?_)
+      refine forked d fetch ((r.x _).zero held) ((step_cbzX dec ok b).trans ?_)
       by_cases z : b.x t.toNat = 0
-      · simp only [z, beq_self_eq_true, ↓reduceIte, branch ok.2]
+      · simp only [z, beq_self_eq_true, ↓reduceIte, branch (by decide) at']
       · simp only [z, beq_eq_false_iff_ne.mpr z, Bool.false_eq_true, ↓reduceIte, pc4]
     · -- tbz
       next t off bit dec =>
       split at e <;> try contradiction
-      next c held =>
+      next c to held at' =>
       split at e <;> cases e
       next ok =>
-      rw [not_or] at ok
-      refine forked d fetch ((r.x _).clear held) ((step_tbz dec ok.1 b).trans ?_)
+      refine forked d fetch ((r.x _).clear held) ((step_tbz dec ok b).trans ?_)
       by_cases z : ((b.x t.toNat).setWidth 32).extractLsb' bit.toNat 1 = 0
-      · simp only [z, beq_self_eq_true, ↓reduceIte, branch ok.2]
+      · simp only [z, beq_self_eq_true, ↓reduceIte, branch (by decide) at']
       · simp only [z, beq_eq_false_iff_ne.mpr z, Bool.false_eq_true, ↓reduceIte, pc4]
     · -- tbnz
       next t off bit dec =>
       split at e <;> try contradiction
-      next c held =>
+      next c to held at' =>
       split at e <;> cases e
       next ok =>
-      rw [not_or] at ok
-      refine forked d fetch ((r.x _).clear held) ((step_tbnz dec ok.1 b).trans ?_)
+      refine forked d fetch ((r.x _).clear held) ((step_tbnz dec ok b).trans ?_)
       by_cases z : ((b.x t.toNat).setWidth 32).extractLsb' bit.toNat 1 = 0
       · simp only [z, beq_self_eq_true, ↓reduceIte, pc4]
-      · simp only [z, beq_eq_false_iff_ne.mpr z, Bool.false_eq_true, ↓reduceIte, branch ok.2]
+      · simp only [z, beq_eq_false_iff_ne.mpr z, Bool.false_eq_true, ↓reduceIte, branch (by decide) at']
     · -- b.cond
       next c off dec =>
       split at e <;> try contradiction
-      next q flags =>
-      split at e <;> cases e
-      next ok =>
+      next q to flags at' =>
+      cases e
       obtain ⟨f, known, on⟩ := Option.bind_eq_some_iff.mp flags
       have is := (r.flags _ known).on on
       refine forked d fetch is ((step_bcond dec b).trans ?_)
       cases z : holds c b.nzcv with
       | false => simp only [Bool.false_eq_true, ↓reduceIte, pc4]
-      | true =>
-        have pos : ¬ off.msb = true := fun neg => ok ⟨neg, by rintro rfl; rw [z] at is; cases is⟩
-        simp only [↓reduceIte, branch pos]
-    · -- br
-      next n dec =>
-      split at e <;> try contradiction
-      next name held =>
-      split at e <;> try contradiction
-      next nn =>
-      have is := r.x n.toNat
-      rw [held] at is
-      refine .step _ _ ⟨_, _, fetch, step_br dec nn b, rfl⟩ ?_
-      rintro _ rfl
-      exact Rel.to (b := { b with pc := b.x n.toNat }) { r with } load frees ready fits is e
+      | true => simp only [↓reduceIte, branch (by decide) at']
+    · -- b
+      next off dec =>
+      obtain ⟨to, at', e⟩ := Option.map_eq_some_iff.mp e
+      cases e
+      exact next fetch (step_jump dec b) { r with fn := d.fn, pc := branch (by decide) at' }
     · -- ret
       next dec =>
       refine .step _ _ ⟨_, _, fetch, step_ret dec b, rfl⟩ ?_
@@ -1284,7 +1278,7 @@ theorem finds_at (load : Loaded im code) (plain : ∀ f ∈ code, f.table = []) 
     ∃ pcs z, im.Runs a pcs z ∧ Returned a z ∧ z.mem = a.mem ∧ z.x 0 = v.payload e a.mem (a.x 0) := by
   have ready := Ready.leaf (a := a) size
   obtain ⟨pcs, z, path, all, ok, d, mem, ends⟩ :=
-    runs ((sound load .none ready (.none rfl plain) (by decide)).finds found (.start ready hf pc))
+    runs ((sound load .none ready (.none plain) (by decide)).finds found (.start ready hf pc))
   obtain ⟨none, is⟩ := Variant.found_payload ok mem ends.trace.facts ends.ret
   refine ⟨pcs, z, path, ends.returned, funext fun x => (ends.trace.mem x (Nat.not_lt_zero _) nofun).trans ?_, is⟩
   rw [none]

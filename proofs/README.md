@@ -59,7 +59,8 @@ of the repositories Lake checks out in `~/.cache/rind/lake-packages`.
 
 The x86_64 and aarch64 curve proofs use their own NIST or Curve25519
 translation. The `*Agreement` and `*AgreementKeyLoad` modules apply them
-through `Dispatch` and the shared Curves translation.
+through the shared Curves translation, whose `match` on the algorithm Aeneas
+translates.
 
 The Lean files say what each theorem proves and assumes, and
 [`benchmarks/verified.toml`](../benchmarks/verified.toml) lists the theorems behind

@@ -168,10 +168,10 @@ where
   hpke := do
     let mut paths := []
     for d in List.range 5 do for e in List.range 5 do
-      let sh := hpkeShape (fun _ => []) id d e
+      let sh := hpkeShape (fun _ => []) d e
       if size ≠ sh.size then throw s!"has {size} bytes and not the {sh.size} of `Tagged.lean`"
       let ends ← within "Aarch64Entries.lean" (a.hpke d e)
-      let held := (hpkeBoxes d e).map (·.off + 8)
+      let held := (hpkeBoxes d e).map (·.off)
       paths := paths ++ ends.map fun p => { p with effects := p.effects.map fun
         | .wipe [] off (.const 4) => if held.contains off then .box off else .wipe [] off (.const 4)
         | other => other }

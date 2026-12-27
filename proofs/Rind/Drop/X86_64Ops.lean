@@ -86,8 +86,6 @@ inductive Op where
   | entry
   /-- `add %rcx, %rax` -/
   | based
-  /-- `jmp *(%r)` -/
-  | jmpMem (r : Reg64)
   /-- `lea off(%r), %d` -/
   | lea (d r : Reg64) (off : Nat)
   /-- `cmove %rcx, %rax` -/
@@ -160,7 +158,6 @@ def Op.directive (f : String) : Op → Directive
   | .table off => .instr (.regular .W64 .W64 (.lea (.low .rcx .W64) (ripAt (data f) off)))
   | .entry => .instr (.regular .W64 .W64 (.movsx (w' := .W32) (.reg (.low .rax .W64)) (.mem ⟨some (.reg .rcx), some ⟨.rax, .W32⟩, .int64 0⟩)))
   | .based => .instr (.regular .W64 .W64 (.add (.reg (.low .rax .W64)) (.reg (.low .rcx .W64))))
-  | .jmpMem r => .instr (.regular .W64 .W64 (.jmp (.mem (ptr r 0))))
   | .lea d r off => .instr (.regular .W64 .W64 (.lea (.low d .W64) (ptr r off)))
   | .cmove => .instr (.regular .W64 .W64 (.cmovcc .z (.low .rax .W64) (.reg (.low .rcx .W64))))
   | .ret => .instr (.regular .W64 .W64 .ret)
@@ -653,20 +650,6 @@ theorem run_above {t : Target} {z : Bool} (h : p[k]? = some ((if z then Op.ja t 
   · change (if (!b.status.cf && !b.status.zf) = true then Kraken.Effects.done ⟨b, Kraken.label! (t.label f)⟩ else .done ⟨b, _⟩).All post
     rw [tgt]
     cases hc : b.status.cf <;> cases hz : b.status.zf <;> simpa [hc, hz, Kraken.Effects.All] using ok
-
-/-- A jump through a quadword a register points at, as in a static table. -/
-theorem run_jmpMem {r} (h : p[k]? = some ((Op.jmpMem r).directive f)) (bytes : Bytes m b.dmem)
-    (mapped : Backed b.dmem (gpr b r + BitVec.ofNat 64 0) 8) (slot : m.read (gpr b r + BitVec.ofNat 64 0) 8 = pc.toBitVec)
-    (ok : post ⟨b, pc⟩) : Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
-  letI := p.toExecutable.labels
-  refine eventually_of_interp h ?_
-  change (b.load (((ptr r 0).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W64 fun v s =>
-    .done ⟨s, .ofBitVec v⟩).All post
-  rw [ptr_eq]
-  erw [BitVec.setWidth_eq]
-  refine read bytes mapped ?_
-  change post ⟨b, .ofBitVec (m.read (gpr b r + BitVec.ofNat 64 0) 8)⟩
-  rwa [slot, Int64.ofBitVec_toBitVec]
 
 /-! ### Jump tables -/
 

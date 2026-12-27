@@ -52,8 +52,7 @@ def low.generic.zeroise.ZeroableRef.get {T : Type} (x : T) : Result T := ok x
 -- END vg
 
 /-! The header and AEAD models, lifted into what this translation calls them
-in. Each lift is what the Rust does: `key_len` is pure, and the `new`s return
-the error type this translation defines, not the models' own copy of it.
+in. Each lift is what the Rust does: `key_len` is pure.
 Refusing a key is `fail .panic`, which is what `expect` does when the KeyType
 impls call them, so each KeyType impl panics exactly where it does. -/
 
@@ -70,23 +69,12 @@ def aead.quic.HeaderProtectionKey.new (algorithm : aead.quic.Algorithm) (key : S
   | .Err _ => fail .panic
 
 -- BEGIN aead (requires the target's AEAD model)
-/-- The symmetric pass's AEAD errors, in the KDF pass's copy of Error.
-Any other error would invalidate the AEAD contract. -/
-def aead.result {T : Type} : core.result.Result T rind.x86_64.error.Error →
-    Result (core.result.Result T error.Error)
-  | .Ok v => ok (.Ok v)
-  | .Err .WrongLength => ok (.Err .WrongLength)
-  | .Err .DecryptFailed => ok (.Err .DecryptFailed)
-  | .Err _ => fail .panic
-
 def aead.Tag.Insts.CoreConvertAsRefSliceU8.as_ref (tag : aead.Tag) : Result (Slice U8) :=
   ok tag.bytes.to_slice
 
 def aead.Key.seal_in_place_separate_tag (key : aead.Key) (nonce : aead.Nonce)
-    (aad buf : Slice U8) : Result (core.result.Result aead.Tag error.Error × Slice U8) := do
-  let (r, out) ← rind.x86_64.symmetric.aead.Key.seal_in_place_separate_tag key ⟨nonce⟩ aad buf
-  let result ← aead.result r
-  ok (result, out)
+    (aad buf : Slice U8) : Result (core.result.Result aead.Tag error.Error × Slice U8) :=
+  rind.x86_64.symmetric.aead.Key.seal_in_place_separate_tag key ⟨nonce⟩ aad buf
 
 /-- The returned mutable borrow covers the plaintext prefix. On failure the
 caller sees the AEAD's output, including any erasure, with the tag untouched. -/
@@ -94,8 +82,7 @@ def aead.Key.open_in_place (key : aead.Key) (nonce : aead.Nonce) (aad buf : Slic
     Result (core.result.Result (Slice U8) error.Error ×
       (core.result.Result (Slice U8) error.Error → Slice U8)) := do
   let (r, out) ← rind.x86_64.symmetric.aead.Key.open_in_place key ⟨nonce⟩ aad buf
-  let result ← aead.result r
-  ok (result, fun returned => buf.setSlice! 0 (match result, returned with
+  ok (r, fun returned => buf.setSlice! 0 (match r, returned with
     | .Ok _, .Ok body => body.val
     | _, _ => out.val))
 

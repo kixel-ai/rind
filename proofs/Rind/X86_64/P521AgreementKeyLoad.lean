@@ -1,11 +1,10 @@
 module
 public import Rind.X86_64.P521KeyLoad
 public import Rind.X86_64.P521Agreement
-public import Rind.X86_64.Dispatch
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
-/-! The agreement API for P-521 PKCS#8 and SEC 1 keys, over the curve proof and the shared dispatch model. -/
+/-! The agreement API for P-521 PKCS#8 and SEC 1 keys, over the curve proof. -/
 
 set_option exponentiation.threshold 600
 
@@ -118,10 +117,9 @@ theorem load_sec1_spec (h : Runs) (algorithm : high.agreement.Algorithm)
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
-/-- A key `Keyed::private_key` keeps, from what `load` returned for `d`. -/
-theorem keyed_private_key_spec (k : mid.p521.PrivateKey) (pk : high.agreement.PublicKey) (d : Nat)
-    (hk : AgreeLoaded (k, pk) d) :
-    high.agreement.Keyed.private_key high.curve.P521.Insts.RindHighAgreementAgreePrivateKey k pk ⦃ key => p521Key d key ⦄ := by
+/-- A key `load_on` keeps, from what `load` returned for `d`. -/
+theorem loaded_key (k : mid.p521.PrivateKey) (pk : high.agreement.PublicKey) (d : Nat)
+    (hk : AgreeLoaded (k, pk) d) : p521Key d { «private» := .P521 k, «public» := pk } := by
   obtain ⟨hk, hpk⟩ := hk
   subst hk
   exact private_key_spec k pk hpk
@@ -134,44 +132,52 @@ end P521
 as `decodeSec1Pkcs8` states, to a key on P-521 whose private key, read
 big-endian, is in [1, n), with no public key or its own, and otherwise that
 key. -/
-theorem p521_from_pkcs8 /- armv7: {x25519 : high.agreement.X25519Agree} -/
+theorem p521_from_pkcs8
     (h : Runs) (der : Slice U8) :
-    high.agreement.PrivateKey.from_pkcs8 /- armv7: x25519 -/ high.agreement.ECDH_P521 der ⦃ key =>
+    high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P521 der ⦃ key =>
       ecLoadDer n521 p521PublicKey x962Compress521 (fun key d => p521Key d key)
         (rind.der.decodeSec1Pkcs8 rind.der.secp521r1Oid) der.val key ⦄ := by
-  unfold high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P521 high.agreement.Algorithm.load
-    high.agreement.Keyed.load
+  rw [high.agreement.PrivateKey.from_pkcs8, P521.load_dispatch]
+  unfold high.agreement.PrivateKey.load_on
   step with P521.load_pkcs8_spec h _ der as ⟨r, hr⟩
   rcases r with ⟨k, pk⟩ | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
-    step with P521.keyed_private_key_spec k pk d hd as ⟨key, hkey⟩
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.wrap, uncurry_apply_pair,
+      WP.spec_ok]
     refine ecLoadDer_ok_map ?_ hr
     intro d' hd'
     have : d' = d := hd'.1.symm.trans hd.1
     subst this
-    exact hkey
-  · simp only [WP.spec_ok]
+    exact P521.loaded_key k pk _ hd
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      WP.spec_ok]
     exact ecLoadDer_err_map hr
 
 /-- A P-521 agreement key loaded from SEC 1: as `p521_from_pkcs8`, decoded as
 `decodeSec1` states. -/
-theorem p521_from_sec1 /- armv7: {x25519 : high.agreement.X25519Agree} -/
+theorem p521_from_sec1
     (h : Runs) (der : Slice U8) :
-    high.agreement.PrivateKey.from_sec1 /- armv7: x25519 -/ high.agreement.ECDH_P521 der ⦃ key =>
+    high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P521 der ⦃ key =>
       ecLoadDer n521 p521PublicKey x962Compress521 (fun key d => p521Key d key)
         (rind.der.decodeSec1 rind.der.secp521r1Oid) der.val key ⦄ := by
-  unfold high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P521 high.agreement.Algorithm.load
-    high.agreement.Keyed.load
+  rw [high.agreement.PrivateKey.from_sec1, P521.load_dispatch]
+  unfold high.agreement.PrivateKey.load_on
   step with P521.load_sec1_spec h _ der as ⟨r, hr⟩
   rcases r with ⟨k, pk⟩ | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
-    step with P521.keyed_private_key_spec k pk d hd as ⟨key, hkey⟩
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.wrap, uncurry_apply_pair,
+      WP.spec_ok]
     refine ecLoadDer_ok_map ?_ hr
     intro d' hd'
     have : d' = d := hd'.1.symm.trans hd.1
     subst this
-    exact hkey
-  · simp only [WP.spec_ok]
+    exact P521.loaded_key k pk _ hd
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      WP.spec_ok]
     exact ecLoadDer_err_map hr
 
 end rind.x86_64

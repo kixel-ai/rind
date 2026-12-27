@@ -11,8 +11,7 @@ The drop theorems hold vacuously of a program that holds no release code, an
 allocator that breaks its contract or a machine no caller leaves. `program`
 holds every proven function, both wipes, a `detect_once` that finds no feature,
 a `__rust_dealloc` that only returns, a GOT and the jump tables. `machine` has
-just called into it with a value that owns every block its drop may free, and
-the static tables that the drop reads.
+just called into it with a value that owns every block its drop may free.
 -/
 
 namespace Rind.Drop.X86_64.Witness
@@ -307,10 +306,9 @@ def quad (j : Nat) : BitVec 64 :=
 /-! ## The machine -/
 
 /-- A value of that shape above the first megabyte, which has the program's
-data and the shape's static tables. -/
+data. -/
 def memory (sh : Shape) : VG.Mem := fun x =>
-  if x.toNat < 0xf0000 then (quad ((x - table).toNat / 8)).extractLsb' (8 * ((x - table).toNat % 8)) 8
-  else if x.toNat < 0x100000 then sh.statics address x
+  if x.toNat < 0x100000 then (quad ((x - table).toNat / 8)).extractLsb' (8 * ((x - table).toNat % 8)) 8
   else owned sh x
 
 theorem slot_sub {j i : Nat} (h : j < 256) (hi : i < 8) : (slotOf j + BitVec.ofNat 64 i - table).toNat = 8 * j + i := by
@@ -328,7 +326,7 @@ theorem slot_byte {j : Nat} (i : Nat) : slotOf j + BitVec.ofNat 64 i = table + B
 
 theorem memory_byte {sh : Shape} {j i : Nat} (h : j < 256) (hi : i < 8) :
     memory sh (slotOf j + BitVec.ofNat 64 i) = (quad j).extractLsb' (8 * i) 8 := by
-  have low : (slotOf j + BitVec.ofNat 64 i).toNat < 0xf0000 := by
+  have low : (slotOf j + BitVec.ofNat 64 i).toNat < 0x100000 := by
     rw [slot_byte]
     exact Nat.lt_trans (slot_low (by omega)) (by decide)
   rw [memory, ite_eq_left low, slot_sub h hi, show (8 * j + i) / 8 = j by omega, show (8 * j + i) % 8 = i by omega]
@@ -394,8 +392,8 @@ address, and `FEATURES` is the cache `detect_once` may write. Whether the CPU
 has AVX2 is left open. -/
 def env (hasAvx2 : Prop) : Env := ⟨hasAvx2, 0, fun x => (x - table).toNat < 4, leaky⟩
 
-def mapped : List Addr := region table 2048 ++ (region (tableAt 0) 16 ++ (region valueAt 16384 ++ (region (top - 160) 168 ++
-  (List.range 5).flatMap fun k => region (blockAt k) 0x10000)))
+def mapped : List Addr := region table 2048 ++ (region valueAt 16384 ++ (region (top - 160) 168 ++
+  (List.range 5).flatMap fun k => region (blockAt k) 0x10000))
 
 def machine (sh : Shape) : MachineData where
   regs := (({} : Reg64s).set64 .rsp top).set64 .rdi valueAt
@@ -418,23 +416,19 @@ theorem mapped_table {i : Nat} (h : i < 2048) : table + BitVec.ofNat 64 i ∈ (m
   refine load_mem ?_
   unfold mapped
   exact List.mem_append_left _ (region_mem h)
-theorem mapped_static {i : Nat} (h : i < 16) : tableAt 0 + BitVec.ofNat 64 i ∈ (machine sh).dmem := by
-  refine load_mem ?_
-  unfold mapped
-  exact List.mem_append_right _ (List.mem_append_left _ (region_mem h))
 theorem mapped_value {i : Nat} (h : i < 16384) : valueAt + BitVec.ofNat 64 i ∈ (machine sh).dmem := by
   refine load_mem ?_
   unfold mapped
-  exact List.mem_append_right _ (List.mem_append_right _ (List.mem_append_left _ (region_mem h)))
+  exact List.mem_append_right _ (List.mem_append_left _ (region_mem h))
 theorem mapped_stack {i : Nat} (h : i < 168) : top - 160 + BitVec.ofNat 64 i ∈ (machine sh).dmem := by
   refine load_mem ?_
   unfold mapped
-  exact List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _ (List.mem_append_left _ (region_mem h))))
+  exact List.mem_append_right _ (List.mem_append_right _ (List.mem_append_left _ (region_mem h)))
 theorem mapped_block {k i : Nat} (hk : k < 5) (h : i < 0x10000) : blockAt k + BitVec.ofNat 64 i ∈ (machine sh).dmem := by
   refine load_mem ?_
   unfold mapped
-  exact List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _
-    (List.mem_flatMap.mpr ⟨k, List.mem_range.mpr hk, region_mem h⟩))))
+  exact List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _
+    (List.mem_flatMap.mpr ⟨k, List.mem_range.mpr hk, region_mem h⟩)))
 
 /-- Each function called through the GOT has an entry that names it. -/
 theorem got_entry {name : String} (mem : name ∈ gots) :
@@ -508,14 +502,14 @@ theorem jump_entry {f : Fun} (hf : f ∈ all) {off : Nat} {labels : List Nat} (h
     | _ => cases has
 
 /-- A drop of a value that owns the blocks of any shape with room for them may start here. -/
-theorem ready {hasAvx2 : Prop} {sh : Shape} (ok : sh.placed = true) (names : sh.tables.all (defined ·.2) = true) :
+theorem ready {hasAvx2 : Prop} {sh : Shape} (ok : sh.placed = true) :
     let a := machine sh
     let m := memory sh
     Ready program (env hasAvx2) all a (.ofBitVec (m.readW top 64)) m sh (fun _ => False) ∧
       Statics program (env hasAvx2) all a m sh (fun _ => False) ∧ ∀ b ∈ sh.blocks, sh.Has m valueAt b := by
   have low := table_lt
   have same (x : Addr) (h : 0x100000 ≤ x.toNat) : memory sh x = owned sh x := by
-    rw [memory, ite_eq_right (by omega), ite_eq_right (by omega)]
+    rw [memory, ite_eq_right (by omega)]
   have own := Shape.owned_ready (scratch := (env hasAvx2).Scratch (machine sh)) same ok rfl fun _ => scratch_low
   have size := Shape.placed_size ok
   have other {x : Addr} (lo : x.toNat < 0x400000) (value : ¬ (x - valueAt).toNat < 16384)
@@ -546,7 +540,7 @@ theorem ready {hasAvx2 : Prop} {sh : Shape} (ok : sh.placed = true) (names : sh.
   refine ⟨⟨⟨fun _ _ h => load_get h, ⟨rsp ▸ by decide, fun i hi => ?_⟩, (Int64.toBitVec_ofBitVec _).symm⟩, rsp ▸ by decide,
     ⟨(by decide : (top - 160).toNat + 168 ≤ UInt64.size), fun _ => mapped_stack⟩, own.1,
     ⟨?_, fun i hi => mapped_value (Nat.lt_of_lt_of_le hi size)⟩, ?_, nofun, ?_, ?_, ?_, ?_, ?_⟩,
-    ⟨fun b name h => ?_, fun f hf off labels ht i l hl => ?_⟩, fun b hb => (own.2 b hb).1⟩
+    ⟨fun f hf off labels ht i l hl => ?_⟩, fun b hb => (own.2 b hb).1⟩
   · change top + BitVec.ofNat 64 i ∈ _
     rw [show top + BitVec.ofNat 64 i = top - 160 + BitVec.ofNat 64 (160 + i) by unfold top; bv_omega]
     exact mapped_stack (by omega)
@@ -614,27 +608,6 @@ theorem ready {hasAvx2 : Prop} {sh : Shape} (ok : sh.placed = true) (names : sh.
         omega
     · rw [e, memory_quad hj, quad, entry]
       exact address_eq to
-  · obtain ⟨k, hk, at', is⟩ := Shape.owned_table same ok rfl h
-    rw [rdi, is]
-    have low {i : Nat} (hi : i < 8) := table_byte hk hi
-    have start := low (i := 0) (by decide)
-    rw [BitVec.add_zero] at start
-    refine ⟨⟨by rw [start, size_eq]; omega, fun i hi => ?_⟩, ?_, fun i hi => fixed ?_ ?_⟩
-    · have : tableAt k + BitVec.ofNat 64 i = tableAt 0 + BitVec.ofNat 64 (8 * k + i) := by
-        apply BitVec.eq_of_toNat_eq
-        rw [low hi, tableAt, BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
-        omega
-      rw [this]
-      exact mapped_static (by omega)
-    · obtain ⟨pc, to, _⟩ := defined_at (List.all_eq_true.mp names _ h)
-      refine ⟨pc, to, (Shape.statics_read (symbol := address) (fun x lo hi => ?_) hk at').trans (address_eq to)⟩
-      exact (ite_eq_right (by omega)).trans (ite_eq_left hi)
-    · rw [low hi]
-      omega
-    · have := low hi
-      generalize tableAt k + BitVec.ofNat 64 i = x at this
-      generalize table = t at *
-      bv_omega
   · obtain ⟨j, value, first, pos, mul, label, lt, value_eq⟩ := jump_entry hf ht hl
     obtain ⟨q, at', e⟩ := slot_at first
     obtain ⟨pc, to, near⟩ := defined_at label
@@ -683,7 +656,7 @@ theorem Ready.part {env : Env} {part : List Fun} (sub : ∀ f ∈ part, f ∈ al
 
 theorem statics {env : Env} {part : List Fun} (sub : ∀ f ∈ part, f ∈ all) {a : MachineData} {m : VG.Mem} {rest : Cell → Prop}
     (h : Statics program env all a m sh rest) : Statics program env part a m sh rest :=
-  ⟨h.tables, fun f hf => h.jumps f (sub f hf)⟩
+  ⟨fun f hf => h.jumps f (sub f hf)⟩
 
 theorem symbol_at {f : Fun} (hf : f ∈ all) : ∃ pc, At program f.name pc :=
   have ⟨_, at'⟩ := (holds_all (env := env False) rfl).glue f hf
@@ -698,7 +671,7 @@ theorem dropped (hasAvx2 : Prop) {e : Entry} (he : e ∈ entries) : ∃ g ∈ Ri
   obtain ⟨g, hg, name, drop⟩ := drops (holds (env := env hasAvx2) rfl code_all) he
   have ok := List.all_eq_true.mp fits e he
   simp only [List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq] at ok
-  have ready := ready (hasAvx2 := hasAvx2) ((ok g hg).resolve_left (· name)) rfl
+  have ready := ready (hasAvx2 := hasAvx2) ((ok g hg).resolve_left (· name))
   have ⟨pc, at'⟩ : ∃ pc, At program e.symbol pc := by
     obtain ⟨⟨f, _⟩, h, _⟩ := Option.any_eq_true _ _ |>.mp (List.all_eq_true.mp agrees e he)
     simp only [certified, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
@@ -710,17 +683,16 @@ theorem dropped (hasAvx2 : Prop) {e : Entry} (he : e ∈ entries) : ∃ g ∈ Ri
   exact ⟨g, hg, name, ready.2.2, pc, at', drop _ _ _ _ _ (Ready.part code_all ready.1) at'⟩
 
 theorem hpke_fits : (List.range 5).all (fun d => (List.range 5).all fun e =>
-    (hpkeKeyShape d e).placed && (hpkeKeyShape d e).tables.all (defined ·.2)) = true := by decide +kernel
+    (hpkeKeyShape d e).placed) = true := by decide +kernel
 
 /-- An HPKE private key's drops one that has both of the tags' halves. -/
 theorem dropped_hpke (hasAvx2 : Prop) {d e : Nat} (hd : d < 5) (he : e < 5) :
     let sh := hpkeKeyShape d e
     let m := memory sh
     (∀ b ∈ sh.blocks, sh.Has m valueAt b) ∧ ∃ pc, At program "drop_hpke_private_key" pc ∧ Eventually (step1 program.toExecutable)
-      (Dropped (env hasAvx2) (machine sh) (.ofBitVec (m.readW top 64)) m sh (fun _ => False) valueAt 432) ⟨machine sh, pc⟩ := by
+      (Dropped (env hasAvx2) (machine sh) (.ofBitVec (m.readW top 64)) m sh (fun _ => False) valueAt 424) ⟨machine sh, pc⟩ := by
   have ok := List.all_eq_true.mp (List.all_eq_true.mp hpke_fits d (List.mem_range.mpr hd)) e (List.mem_range.mpr he)
-  rw [Bool.and_eq_true] at ok
-  have ready := ready (hasAvx2 := hasAvx2) ok.1 ok.2
+  have ready := ready (hasAvx2 := hasAvx2) ok
   have ⟨pc, at'⟩ := symbol_at (hpke_all _ (.head _))
   exact ⟨ready.2.2, pc, at', drops_hpke (holds rfl hpke_all) hd he (Ready.part hpke_all ready.1) (statics hpke_all ready.2.1) at'⟩
 
@@ -738,7 +710,7 @@ theorem dropped_enum (hasAvx2 : Prop) {e : Enum} (he : e ∈ x86_64Enums) {v : V
   have ok := List.all_eq_true.mp enums_fit e he
   rw [Bool.and_eq_true, beq_iff_eq] at ok
   have fit := List.all_eq_true.mp (List.all_eq_true.mp ok.2 v hv) t (List.mem_range'_1.mpr ⟨ht.1, by omega⟩)
-  have ready := ready (hasAvx2 := hasAvx2) fit rfl
+  have ready := ready (hasAvx2 := hasAvx2) fit
   have ⟨pc, at'⟩ : ∃ pc, At program ("drop_" ++ e.name) pc := ok.1 ▸ symbol_at (enum_all _ (.head _))
   exact ⟨ready.2.2, pc, at', drops_enum (holds rfl enum_all) he hv ht (Ready.part enum_all ready.1) (statics enum_all ready.2.1) at'⟩
 

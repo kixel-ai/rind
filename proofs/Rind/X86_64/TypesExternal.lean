@@ -12,11 +12,10 @@ public import Rind.X86_64.Simd
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
-/-! The rind types the x86_64 translation leaves opaque. `Rind.X86_64.Dispatch`,
-`Rind.X86_64.QuicDispatch`, `Rind.X86_64.DigestDispatch`, and
-`Rind.X86_64.AeadDispatch` model the last six,
-`Rind.X86_64.DigestAlgorithm` `Algorithm`, and `Rind.X86_64.Simd`
-`__m128i`. -/
+/-! The rind types the x86_64 translation leaves opaque.
+`Rind.X86_64.QuicDispatch` and `Rind.X86_64.DigestDispatch` model
+`ZeroableRef` and `Ops`, `Rind.X86_64.DigestAlgorithm` `Algorithm`, and
+`Rind.X86_64.Simd` `__m128i`. -/
 
 namespace rind.x86_64
 
@@ -57,23 +56,9 @@ opaque low.x86_64.cpu.HaveAvx : Type
 opaque low.x86_64.cpu.HaveAvx2 : Type
 opaque low.x86_64.cpu.HaveSsse3 : Type
 
-/-- A `&'static T` that a wiped value may hold, as `Rind.X86_64.Dispatch` models it:
-the `T`, since only the drop that wipes it leaves it `None`. -/
+/-- A `&'static T` that a wiped value may hold: the `T`, since only the drop
+that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
-
-/-- `&'static high::agreement::Algorithm`, as `Rind.X86_64.Dispatch` models it:
-which of the four statics, since `high::agreement` builds no other. -/
-inductive high.agreement.Algorithm where
-  | X25519
-  | ECDH_P256
-  | ECDH_P384
-  | ECDH_P521
-deriving DecidableEq
-
-/-- A curve's key agreement functions, as `Rind.X86_64.Dispatch` models them:
-nothing, since `Keyed::private_key` builds each `Ops<K::Key>` from the curve
-marker `K`'s own `Agree` functions, which the model calls directly. -/
-@[reducible] def high.agreement.Ops (_Key : Type) : Type := Unit
 
 /-- A hash's context functions, as `Rind.X86_64.DigestDispatch` models them:
 nothing, since `Hashing::start` builds the only one, of `C`'s own

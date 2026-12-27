@@ -27,17 +27,8 @@ opaque low.arm.cpu.HaveCryptoExt : Type
 /-- The token that the CPU has NEON. -/
 opaque low.arm.cpu.HaveNeon : Type
 
-/-- A `&'static T` that a wiped value may hold, as `Rind.Armv7.Dispatch` models it:
-the `T`, since only the drop that wipes it leaves it `None`. -/
+/-- A `&'static T` that a wiped value may hold: the `T`, since only the drop
+that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
-
-/-- `&'static high::agreement::Algorithm`, as `Rind.Armv7.Dispatch` models it:
-which of the four statics, since `high::agreement` builds no other. -/
-inductive high.agreement.Algorithm where
-  | X25519
-  | ECDH_P256
-  | ECDH_P384
-  | ECDH_P521
-deriving DecidableEq
 
 end rind.armv7

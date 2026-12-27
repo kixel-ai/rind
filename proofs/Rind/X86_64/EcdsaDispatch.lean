@@ -828,8 +828,7 @@ Drops are not modelled, as everywhere in the translation.
 
 /- P-521's `Curve` impl reaches its comb table, one 27 by 288 literal which
 Lean's compiler leaves uncompiled, so the impl, and with it the dispatch that
-names it, is noncomputable, as `Rind.X86_64.Dispatch`'s is. Nothing here is
-run. -/
+names it, is noncomputable. Nothing here is run. -/
 noncomputable section
 
 namespace rind.x86_64

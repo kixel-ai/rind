@@ -253,6 +253,7 @@ mod generic {
     // pyca/verified-garbage's constant tables shared by x86_64 and aarch64.
     #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     pub(crate) mod vg;
+    pub(super) mod zeroable_box;
     pub(super) mod zeroise;
 }
 
@@ -345,8 +346,9 @@ pub(crate) use generic::reuse_cache::ReuseCache;
 pub(crate) use generic::reuse_none::ReuseCache;
 #[cfg(rind_lazy_der)]
 pub(crate) use generic::wait_once::WaitOnce;
+pub(crate) use generic::zeroable_box::ZeroableBox;
 pub(crate) use generic::zeroise::{
-    Zeroable, ZeroableBorrow, ZeroableBox, ZeroableRef, zeroable, zeroise, zeroise_value,
+    Zeroable, ZeroableBorrow, ZeroableRef, zeroable, zeroise, zeroise_value,
 };
 pub(crate) use mcdt::Mcdt;
 

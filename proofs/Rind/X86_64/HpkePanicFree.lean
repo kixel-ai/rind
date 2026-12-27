@@ -85,15 +85,25 @@ section Agreement
 variable {d : high.hpke.DhKem} {k : DhKey} {n : Nat} {pub : List U8 → Prop}
   {ag : List U8 → DhResult → Prop}
 
-theorem parse_dh_panic_free (h : Runs) (held : Held) (ht : table kem.id.val = dh d) :
+private theorem public_parse_total (h : Runs) (held : Held) (a : high.agreement.Algorithm) (b : Slice U8) :
+    high.agreement.PublicKey.new a b ⦃ _ => True ⦄ := by
+  rcases a with ⟨_ | _ | _ | _⟩
+  · have hp := x25519_parse h b
+    unfold high.agreement.X25519 at hp
+    exact WP.spec_mono hp fun _ _ => trivial
+  · have hp := p256_parse h held b
+    unfold high.agreement.ECDH_P256 at hp
+    exact WP.spec_mono hp fun _ _ => trivial
+  · have hp := p384_parse h b
+    unfold high.agreement.ECDH_P384 at hp
+    exact WP.spec_mono hp fun _ _ => trivial
+  · have hp := p521_parse h b
+    unfold high.agreement.ECDH_P521 at hp
+    exact WP.spec_mono hp fun _ _ => trivial
+
+theorem parse_dh_panic_free (h : Runs) (held : Held) (ht : table kem.kind = dh d) :
     PanicFree (high.hpke.PublicKey.new kem b) := by
-  have hp : high.agreement.PublicKey.new d.agreement b ⦃ _ => True ⦄ := by
-    cases d.agreement
-    · exact WP.spec_mono (x25519_parse h b) fun _ _ => trivial
-    · exact WP.spec_mono (p256_parse h held b) fun _ _ => trivial
-    · exact WP.spec_mono (p384_parse h b) fun _ _ => trivial
-    · exact WP.spec_mono (p521_parse h b) fun _ _ => trivial
-  obtain ⟨r, hr, _⟩ := returned hp
+  obtain ⟨r, hr, _⟩ := returned (public_parse_total h held d.agreement b)
   apply PanicFree.of_spec (parse (kem := kem) (P := fun _ => True) ?_)
   rw [ht]
   change high.hpke.DhKem.parse d b ⦃ _ => True ⦄
@@ -105,12 +115,12 @@ theorem parse_dh_panic_free (h : Runs) (held : Held) (ht : table kem.id.val = dh
   all_goals simp
 
 theorem load_x25519_panic_free {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
-    (h : Runs) (hc : CurveIfma o) (hid : kem.id.val = 32) :
+    (h : Runs) (hc : CurveIfma o) (hk : high.hpke.DHKEM_X25519_HKDF_SHA256 = ok kem) :
     PanicFree (high.hpke.PrivateKey.from_bytes kem b) :=
-  .of_spec (load_x25519 h hc hid)
+  .of_spec (load_x25519 h hc hk)
 
 theorem load_nist_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (ht : table kem.id.val = dh d) (order : Nat) (holds : Nat → DhKey → Prop)
+    (ht : table kem.kind = dh d) (order : Nat) (holds : Nat → DhKey → Prop)
     (load : LoadsScalar d.agreement d.scalar_len.val order holds) :
     PanicFree (high.hpke.PrivateKey.from_bytes kem b) :=
   .of_spec (load_nist he ht order holds load)
@@ -125,7 +135,7 @@ private theorem parsed_bound {peer : DhPublic} (hp : Parsed d b (.Ok peer)) : b.
     rw [he, List.length_cons] at hn
     have long : 133 < xs.length := by omega
     simp only [he, Slice.length] at hp
-    cases ha : d.agreement <;> simp [ha, P256.sec1Outcome, P384.sec1Outcome, P521.sec1Outcome,
+    cases ha : d.agreement.id <;> simp [ha, P256.sec1Outcome, P384.sec1Outcome, P521.sec1Outcome,
       P256.x962Outcome, P384.x962Outcome, P521.x962Outcome, P256Decompress.decompress,
       P384Decompress.decompress, P521.decompress, show xs.length ≠ 32 by omega,
       show xs.length ≠ 48 by omega, show xs.length ≠ 66 by omega,
@@ -149,7 +159,7 @@ theorem decap_dh_panic_free (h : Runs) (held : Held) (hr : RunsHmac d.kdf)
   · exact (hl (parsed_bound hv)).elim
   · apply setup_err (e := e) h
     simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-      setup.low.generic.zeroise.ZeroableRef.get, bind_ok, hp, core.result.Result.Insts.CoreOpsTry.branch,
+      low.generic.zeroise.ZeroableRef.get, bind_ok, hp, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok]
 
@@ -165,7 +175,7 @@ theorem mlkem_keys_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (hmcdt : �
     (ps : ParameterSet) (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps)
     {sk : MlKemApi.DecapsulationKey ps → high.hpke.Decap}
     {pk : MlKemApi.EncapsulationKey ps → high.hpke.Encap}
-    (ht : table kem.id.val = pq (inst ps) sk pk) :
+    (ht : table kem.kind = pq (inst ps) sk pk) :
     PanicFree (high.hpke.PublicKey.new kem b) ∧ PanicFree (high.hpke.PrivateKey.from_bytes kem b) := by
   constructor
   · obtain ⟨ret, diverge⟩ := encapsulation_key_new_fips h hs h3 hmcdt ps hv b
@@ -203,8 +213,9 @@ variable {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
 
 theorem xwing_keys_panic_free (h : Runs) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hc : CurveIfma o)
     (hkc : VgKeyPairChecks .ML_KEM_768) (hv : VgEncapsChecks .ML_KEM_768)
-    (ht : table kem.id.val = pq XWing.inst .XWing .XWing) :
+    (hk : kem.kind = .XWing) :
     PanicFree (high.hpke.PublicKey.new kem b) ∧ PanicFree (high.hpke.PrivateKey.from_bytes kem b) := by
+  have ht : table kem.kind = pq XWing.inst (.XWing <| some ·) (.XWing <| some ·) := by rw [hk]; rfl
   constructor
   · obtain ⟨ret, diverge⟩ := XWingApi.parse_encapsulation_key h h3 hmcdt hv b
     refine Classical.byContradiction fun hp => hp (.of_spec (parse_pq ht (ret ?_)))
@@ -222,7 +233,7 @@ theorem xwing_decap_panic_free (h : Runs) (h3 : RunsSha3)
     (hkc : VgKeyPairChecks .ML_KEM_768) (sk : XWing.DecapsulationKey)
     (pub : high.hpke.PublicKey) (seed : Std.Array U8 32#usize)
     (hk : KeyAs DecapAs EkAs (cpuX25519Base o) sk seed) :
-    RecipientSafe ⟨.XWing sk, pub⟩ b := by
+    RecipientSafe ⟨.XWing (some sk), pub⟩ b := by
   by_cases hl : b.length = 1120
   · obtain ⟨_, he, sh, rfl, hs⟩ := returned (xwing_decap h h3 hmcdt hc hkc sk pub seed hk hl)
     exact setup_ok h he hs

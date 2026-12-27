@@ -47,7 +47,7 @@ OWNERS = {
     "rsa": BASES | {"Rsa", "Der"},
     "p256": CURVES, "p384": CURVES, "p521": CURVES, "curve25519": CURVES,
     "argon2": {"Argon2", "Argon2Avx2", "Argon2Neon"},
-    "hpke": BASES | {"Curves", "Kdf", "Setup", "Constructors"},
+    "hpke": BASES | {"Curves", "Kdf", "Setup"},
 }
 KDFS = {"X86_64.Kdf", "Aarch64.Kdf", "Portable.Kdf", "Armv7.Kdf"}
 SNAPSHOT = "benchmarks/lean-proofs.json"

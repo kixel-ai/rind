@@ -84,7 +84,7 @@ The following proofs also cover the outer key encodings and dispatch.
   `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
   Both wrappers model the descriptor projection and call the translated
   SPKI reader. The ledger lists the files with their Rust quotes,
-  `EcdsaDispatch.lean` and `Setup/FunsExternal.lean`, respectively.
+  `EcdsaDispatch.lean` and `HpkeSetup.lean`, respectively.
 - On x86_64, `AnyKey.lean` models `rind::KeyPair::from_pkcs8` through
   the selected loader. It discards
   returned values after each loader and preserves failure and divergence.

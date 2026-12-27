@@ -82,7 +82,6 @@ def Op.encode (f : String) (at' : Nat) (jump : Nat → Nat → Option Int) : Op 
   | .table off => some ([0x48, 0x8d, 0x0d, 0, 0, 0, 0], [⟨at' + 3, "R_X86_64_PC32", data f, off - 4⟩])
   | .entry => some ([0x48, 0x63, 0x04, 0x81], [])
   | .based => some ([0x48, 0x01, 0xc8], [])
-  | .jmpMem r => if num r < 8 then do return (0xff :: (← mem 4 r 0), []) else none
   | .lea d r off => do return ([0x48 + 4 * (num d / 8) + num r / 8, 0x8d] ++ (← mem (num d % 8) r off), [])
   | .cmove => some ([0x48, 0x0f, 0x44, 0xc1], [])
   | .ret => some ([0xc3], [])
@@ -184,7 +183,7 @@ theorem drops {p : Program} [Kraken.WellFormedLayout p] {env : Env} (image : Hol
     refine ⟨g', List.mem_of_find?_eq_some hg, entry, fun a ra m rest pc ready at' => ?_⟩
     exact X86_64.wipes image.loaded (List.mem_of_find?_eq_some hf)
       (fun _ mem => Glue.covers (List.all_eq_true.mp x86_64_ok g' (List.mem_of_find?_eq_some hg)) ok.1 mem ..)
-      ok.2 ready (.none p rfl code_plain) (name ▸ at')
+      ok.2 ready (.none p code_plain) (name ▸ at')
 
 /-- Called at its symbol in any program that holds the release code, the
 accessor of a variant returns the address of the variant's payload if the

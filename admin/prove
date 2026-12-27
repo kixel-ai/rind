@@ -154,7 +154,7 @@ if [[ ${1:-} == key ]]; then
 fi
 # Every family; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.ChaChaApi Aarch64.ChaChaApi X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.XWing Aarch64.XWing X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der ReuseCache Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Aes Portable.Symmetric Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.XWing Portable.Edwards Portable.Edwards32 Mcu Mcu.Aes Mcu.Symmetric Mcu.Edwards Mcu.Rsa)
+families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.ChaChaApi Aarch64.ChaChaApi X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.XWing Aarch64.XWing X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup Der ReuseCache Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Aes Portable.Symmetric Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.XWing Portable.Edwards Portable.Edwards32 Mcu Mcu.Aes Mcu.Symmetric Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
 # proofs a scoped `hol-light` checks, empty for every one. For `--changed`,
 # `admin/lean-modules` also picks the full run's steps to run, the modules those
@@ -3516,16 +3516,14 @@ RIND_PROVE_QUOTE=1 source admin/check-hand-model-quotes
 # separate-pass glue and Graviola's scalar Poly1305 are translated.
 # HChaCha20 runs over HACL*'s rounds.
 #
-# Aeneas cannot translate function pointers, through which `PrivateKey`
-# reaches each curve's `Agree` impl, `HeaderProtectionKey` each cipher's
-# `Mask` impl, `digest::Context` each hash's, and the ECDSA and RSA signature
-# modules' keys each algorithm's, so the translation starts below that
-# dispatch, and `proofs/Rind/X86_64/Dispatch.lean`, `QuicDispatch.lean`,
-# `DigestDispatch.lean`, `EcdsaDispatch.lean`, and `RsaDispatch.lean` model it
-# by hand. `agreement::Algorithm` holds the
-# agreement API's, and its `PublicKey` holds an `Algorithm`, so it is opaque,
-# and `Dispatch.lean` models it. `digest::Algorithm` holds the
-# digest API's, so it is opaque too, and `DigestAlgorithm.lean` models it.
+# Aeneas cannot translate function pointers, through which
+# `HeaderProtectionKey` reaches each cipher's `Mask` impl, `digest::Context`
+# each hash's, and the ECDSA and RSA signature modules' keys each algorithm's,
+# so the translation starts below that dispatch, and
+# `proofs/Rind/X86_64/QuicDispatch.lean`, `DigestDispatch.lean`,
+# `EcdsaDispatch.lean`, and `RsaDispatch.lean` model it by hand.
+# `digest::Algorithm` holds the digest API's, so it is opaque, and
+# `DigestAlgorithm.lean` models it.
 # SHA-1's and SHA-256's
 # padding is translated down to their block functions, which are opaque.
 # SHA-3's sponge is translated down to its Keccak-f routines, which are
@@ -3711,6 +3709,7 @@ portable_ed25519=(
 assembly=(
     --start-from crate::low::ct::public_slice
     --start-from crate::high::signature::Buffer::from_slice
+    --start-from crate::high::signature::Buffer::encoded
     "${sha3[@]}"
     --start-from crate::mid::xwing::combiner
     --start-from crate::mid::xwing::Ciphertext::from_slice
@@ -3737,6 +3736,8 @@ assembly=(
     # symmetric family's `AlgorithmId`s take, since neither translation
     # imports the other.
     --start-from crate::high::agreement::AlgorithmId
+    # The key schedule's `Kem` holds one, and agreement's keys do.
+    --start-from crate::high::agreement::Algorithm
     # ML-DSA's PKCS#8 private key, which the ML-DSA family matches on and the
     # target's `FunsExternal` maps from `Rind.Der`'s decoder.
     --start-from crate::high::asn1::pkix::MlDsaPrivateKey
@@ -3850,6 +3851,26 @@ nist=(
     --start-from crate::mid::p521::PrivateKey::diffie_hellman
     --start-from crate::mid::p521::PrivateKey::public_key_uncompressed
 )
+# Key agreement's private keys, from their constructors to `agree`, and its
+# algorithms, on every target. The PKCS#8 encoders are opaque.
+agreement_api=(
+    --start-from crate::high::agreement::PrivateKey
+    --start-from crate::high::agreement::AlgorithmId
+    --start-from crate::high::agreement::X25519
+    --start-from crate::high::agreement::ECDH_P256
+    --start-from crate::high::agreement::ECDH_P384
+    --start-from crate::high::agreement::ECDH_P521
+    --start-from crate::high::agreement::PrivateKey::generate
+    --start-from crate::high::agreement::PrivateKey::from_scalar
+    --start-from crate::high::agreement::PrivateKey::from_pkcs8
+    --start-from crate::high::agreement::PrivateKey::from_sec1
+    --start-from crate::high::agreement::PrivateKey::public_key
+    --start-from crate::high::agreement::PrivateKey::agree
+    --opaque crate::high::asn1::oid::id_X25519
+    --opaque crate::high::pkcs8::decode_curve
+    --opaque crate::high::agreement::x25519_to_pkcs8
+    --opaque 'crate::high::agreement::_::encode_pkcs8'
+)
 # Key agreement, generic over several curves, a family above both
 # `curve25519` and `nist` on each assembly target. It reaches the curves
 # through the two families' translations, whose namespaces `family_lean`
@@ -3875,14 +3896,11 @@ curves=(
     --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P521}'
     --start-from '{impl core::convert::AsRef for crate::high::agreement::PublicKey}'
     --start-from '{impl core::convert::AsRef for crate::high::agreement::SharedSecret}'
-    --start-from crate::high::agreement::PrivateKey
-    --start-from crate::high::agreement::AlgorithmId
-    --opaque crate::high::agreement::Algorithm
-    --opaque crate::high::agreement::Ops
-    --start-from crate::high::agreement::x25519_from_pkcs8 --opaque crate::high::asn1::oid::id_X25519 --opaque crate::high::pkcs8::decode_curve
-    --opaque crate::high::agreement::x25519_to_pkcs8
-    --opaque 'crate::high::agreement::_::encode_pkcs8'
-    --start-from crate::high::agreement::x25519_public_key
+    "${agreement_api[@]}"
+    --start-from crate::high::agreement::PrivateKey::to_scalar
+    --start-from crate::high::agreement::PublicKey::new
+    --start-from '{impl core::clone::Clone for crate::high::agreement::PublicKey}'
+    --include 'crate::low::generic::zeroise::{impl core::clone::Clone for crate::low::generic::zeroise::ZeroableRef<_>}'
     --start-from '{impl core::convert::AsRef for crate::high::agreement::Scalar}'
     --include crate::low::ct
     --opaque crate::low::ct::opaque_u32
@@ -3934,6 +3952,7 @@ mlkem=(
     --start-from '{impl core::convert::AsRef for crate::high::kem::Seed<_>}'
     --start-from '{impl core::convert::AsRef for crate::high::kem::DecapsulationKeyBytes<_>}'
     --start-from '{impl core::convert::AsRef for crate::high::kem::EncapsulationKey<_>}'
+    --start-from '{impl core::clone::Clone for crate::high::kem::EncapsulationKey<_>}'
     --start-from '{impl core::convert::AsRef for crate::high::kem::Ciphertext<_>}'
     --start-from '{impl core::convert::AsRef for crate::high::kem::SharedSecret<_>}'
     --include crate::low::generic::ct_copy::ct_select_i16
@@ -4301,10 +4320,10 @@ family_lean() {
     # and Aeneas names every such bound alike, in the structure and in each
     # impl. Name each after its type in both, which list them in one order; Lean
     # checks each impl's against its type.
-    if [[ $family == MlKem || $family == XWing ]]; then
-        python3 - "$lean" <<'EOF'
+    if [[ $family == MlKem || $family == XWing || $family == Setup ]]; then
+        python3 - "$lean" "$family" <<'EOF'
 import re, sys
-lean = sys.argv[1]
+lean, family = sys.argv[1:]
 types = open(f'{lean}/Types.lean').read()
 funs = open(f'{lean}/Funs.lean').read()
 structure, = re.findall(r'^structure high\.kem\.Algorithm .*?\n\n', types, re.M | re.S)
@@ -4323,8 +4342,12 @@ def impl(m):
     return block
 
 funs, count = re.subn(r'(?<= := \{\n)  sealedSealedInst :=.*?^\}', impl, funs, flags=re.M | re.S)
-if count != 1:
-    sys.exit(f'admin/prove: {lean}/Funs.lean has {count} Algorithm impls, not one')
+# HPKE's keys reach ML-KEM's impl and X-Wing's.
+if count != (wanted := 2 if family == 'Setup' else 1):
+    sys.exit(f'admin/prove: {lean}/Funs.lean has {count} Algorithm impls, not {wanted}')
+# The one reader of a renamed bound: an `EncapsulationKey` clones its `EncapKey`.
+funs = re.sub(r'^def high\.kem\.EncapsulationKey\.Insts\.CoreCloneClone\.clone\n.*?\n\n',
+              lambda m: m[0].replace('.corecloneCloneInst.', '.corecloneCloneEncapKeyInst.'), funs, flags=re.M | re.S)
 open(f'{lean}/Types.lean', 'w').write(types)
 open(f'{lean}/Funs.lean', 'w').write(funs)
 EOF
@@ -4452,12 +4475,19 @@ for file in ('Types', 'Funs'):
             sys.exit('admin/prove: missing SLH-DSA SHAKE kernels')
         module = '\n\n'.join(header + kernels + [f'end rind.{arch}.slhdsa\n'])
         base = target.removeprefix('proofs/').replace('/', '.')
-        # x86_64 supplies pointer operations and portable supplies the drop wipe.
-        deps = f'{base}.Funs' if arch in ('aarch64', 'armv7') else f'{base}.SlhDsa.AssemblyExternal'
+        # Only x86_64's need assembly of their own.
+        deps = f'{base}.SlhDsa.AssemblyExternal' if arch == 'x86_64' else f'{base}.Funs'
         open(f'{family}/Kernels.lean', 'w').write(module.replace(
             f'{base}.SlhDsa.FunsExternal', deps))
         kept = [block for block in kept if not kernel(block)]
-    open(f'{family}/{file}.lean', 'w').write('\n\n'.join(kept))
+    text = '\n\n'.join(kept)
+    # HPKE's siblings define everything it leaves opaque, so it imports their
+    # translations in place of a hand-written `TypesExternal` and `FunsExternal`.
+    base = target.removeprefix('proofs/').replace('/', '.')
+    if name == 'Setup':
+        text = text.replace(f'public import {base}.{name}.{file}External\n',
+                            ''.join(f'public import {base}.{sibling}.{file}\n' for sibling in siblings))
+    open(f'{family}/{file}.lean', 'w').write(text)
 EOF
     # `Symmetric` derives the same global instances for the same enums, as
     # `Edwards` does for `Edwards32`'s, and nothing reads this family's, so drop
@@ -4637,6 +4667,7 @@ extract_armv7() {
         --start-from crate::mid::rng::SystemRandom \
         --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}' \
         --start-from crate::high::agreement::AlgorithmId \
+        --start-from crate::high::agreement::Algorithm \
         --start-from crate::high::sec1::is_public_key \
         --start-from '{impl core::convert::From for crate::error::Error}' \
         --start-from crate::low::portable::bignum_eq::bignum_eq \
@@ -4646,6 +4677,34 @@ extract_armv7() {
     to_lean armv7 Rind/Armv7 rind.armv7
 }
 
+# The key schedule's errors are the target's own, so that HPKE's keys, a family
+# above both, can return either's: drop this translation's copy of each, once it
+# matches.
+kdf_errors() {
+    local dir=$1
+    translates "$dir" || return 0
+    python3 - "proofs/Rind/$dir" <<'EOF'
+import re, sys
+target = sys.argv[1]
+named = re.compile(r'^(?:@\[[^\]]*\]\s*)*(?:inductive|structure|def|impl_def)\s+((?:high\.asn1\.Error|error\.)\S*)', re.M)
+
+def errors(path):
+    blocks = open(path).read().split('\n\n')
+    return blocks, {m[1]: re.sub(r'^/--.*?-/\n', '', b, flags=re.S) for b in blocks if (m := named.search(b))}
+
+for file in ('Types', 'Funs'):
+    _, base = errors(f'{target}/{file}.lean')
+    path = f'{target}/Kdf/{file}.lean'
+    blocks, own = errors(path)
+    if file == 'Types' and 'error.Error' not in base:
+        sys.exit(f'admin/prove: {target}/{file}.lean lacks error.Error')
+    for name, body in own.items():
+        if base.get(name, body) != body:
+            sys.exit(f'admin/prove: {path} translates {name} otherwise than {target}/{file}.lean')
+    text = '\n\n'.join(b for b in blocks if not ((m := named.search(b)) and m[1] in base))
+    open(path, 'w').write(text)
+EOF
+}
 # HKDF and PBKDF2, in a second translation above the HMAC API, whose dispatch
 # `proofs/Rind/X86_64/HmacDispatch.lean` models on the first's `HmacKey` and
 # `Hmac`: one translation's external declarations precede all of its code, so
@@ -5006,13 +5065,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
     --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}' \
     --start-from '{impl core::convert::AsRef for crate::high::agreement::PublicKey}' \
     --start-from '{impl core::convert::AsRef for crate::high::agreement::SharedSecret}' \
-    --start-from crate::high::agreement::PrivateKey \
-    --start-from crate::high::agreement::AlgorithmId \
-    --opaque crate::high::agreement::Algorithm \
-    --opaque crate::high::agreement::Ops \
-    --start-from crate::high::agreement::x25519_from_pkcs8 --opaque crate::high::asn1::oid::id_X25519 --opaque crate::high::pkcs8::decode_curve \
-    --opaque crate::high::agreement::x25519_to_pkcs8 \
-    --opaque 'crate::high::agreement::_::encode_pkcs8' \
+    "${agreement_api[@]}" \
     --opaque 'crate::high::agreement::_::encode_scalar' \
     --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
     --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P384}' \
@@ -5534,7 +5587,7 @@ translating extract aarch64 Argon2Neon \
 # Only the assembly targets model AEAD key derivation.
 aead_key_from=(--start-from crate::high::hkdf::aead_key)
 # HPKE's schedule, contexts and PQ seed derivation beside HKDF, on those targets
-# alone too. These roots use Kem.id without calling Ops.
+# alone too. These roots use Kem.id, not the code `Kind` selects.
 hpke=(
     --start-from crate::high::hpke::Labels::expand_scalar
     --start-from crate::high::hpke::SharedSecret::dh
@@ -5553,51 +5606,52 @@ hpke=(
     --start-from crate::high::hpke::Exporter::export
     --include crate::aead::Nonce
     --include 'crate::aead::_::from_sequence'
-    --opaque crate::high::hpke::Ops
     --opaque crate::high::agreement
 )
 translating extract_kdf x86_64 X86_64 "${aead_key_from[@]}" "${hpke[@]}"
 translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" "${hpke[@]}" --include crate::mid::pbkdf2_vg \
     --include 'crate::mid::sha1::_::BLOCK_SZ' --include 'crate::mid::sha1::_::OUTPUT_SZ' \
     --include 'crate::mid::sha2::_::BLOCK_SZ' --include 'crate::mid::sha2::_::OUTPUT_SZ'
-# Only the concrete handle methods cross into the KEM families. Keep the Rust enum
-# matches, parsing, DHKEM transcript, serialization and setup in the translation.
-# See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
+# HPKE's keys, from their constructors to its three setups, a family above
+# agreement, the KEMs, and the key schedule, whose translations it calls.
 setup=(
-    --include 'crate::high::hpke::_::derive_dh'
-    --include crate::high::hpke::derive_nist
-    --start-from crate::high::hpke::DhKem::derive_dh
-    --include crate::high::hpke::Decap
-    --include crate::high::hpke::Encap
-    --include crate::high::hpke::Enc
-    --include crate::high::hpke::EncapsulatedKey
-    --include crate::high::hpke::DhKem
-    --include crate::high::hpke::PrivateKey
-    --include crate::high::hpke::PrivateKeyBytes
-    --include crate::high::hpke::PublicKey
-    --include crate::high::hpke::Sender
-    --include crate::high::hpke::Recipient
-    --include 'crate::high::hpke::_::new'
-    --include 'crate::high::hpke::_::pair'
-    --include 'crate::high::hpke::_::parse'
-    --include 'crate::high::hpke::_::to_bytes'
-    --include 'crate::high::hpke::_::as_ref'
-    --include 'crate::high::hpke::_::kem'
-    --include 'crate::high::hpke::_::public_key'
-    --include 'crate::high::hpke::_::encapsulate'
-    --include 'crate::high::hpke::_::encapsulate_dh'
-    --include 'crate::high::hpke::_::decapsulate'
-    --include 'crate::high::hpke::_::sender'
-    --include 'crate::high::hpke::_::recipient'
-    --start-from crate::high::hpke::DhKem::pair
-    --start-from crate::high::hpke::DhKem::parse
-    --start-from crate::high::hpke::PrivateKey::new
+    --include crate::high::hpke
+    # Nothing here models a drop.
+    --opaque 'crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::PrivateKey}'
+    --opaque 'crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::PrivateKeyBytes}'
+    --opaque 'crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::Sender}'
+    --opaque 'crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::Recipient}'
+    --opaque 'crate::high::hpke::{impl core::ops::drop::Drop for crate::high::hpke::Exporter}'
+    --include crate::low::generic::zeroable_box
+    # Constants, which this translation would otherwise read as opaque
+    # computations.
+    --include crate::high::agreement::Algorithm
+    --include crate::high::agreement::AlgorithmId
+    --include crate::high::agreement::X25519
+    --include crate::high::agreement::ECDH_P256
+    --include crate::high::agreement::ECDH_P384
+    --include crate::high::agreement::ECDH_P521
+    --include crate::high::hkdf::Algorithm
+    --include crate::high::hkdf::HKDF_SHA256
+    --include crate::high::hkdf::HKDF_SHA384
+    --include crate::high::hkdf::HKDF_SHA512
+    --start-from crate::high::hpke::DHKEM_X25519_HKDF_SHA256
+    --start-from crate::high::hpke::DHKEM_P256_HKDF_SHA256
+    --start-from crate::high::hpke::DHKEM_P384_HKDF_SHA384
+    --start-from crate::high::hpke::DHKEM_P521_HKDF_SHA512
+    --start-from crate::high::hpke::ML_KEM_512
+    --start-from crate::high::hpke::ML_KEM_768
+    --start-from crate::high::hpke::ML_KEM_1024
+    --start-from crate::high::hpke::MLKEM768_X25519
+    --start-from crate::high::hpke::PrivateKey::generate
+    --start-from crate::high::hpke::PrivateKey::derive
+    --start-from crate::high::hpke::PrivateKey::from_bytes
     --start-from crate::high::hpke::PrivateKey::public_key
     --start-from crate::high::hpke::PrivateKey::to_bytes
+    --start-from crate::high::hpke::PublicKey::new
     --start-from '{impl core::convert::AsRef for crate::high::hpke::PrivateKeyBytes}'
     --start-from '{impl core::convert::AsRef for crate::high::hpke::PublicKey}'
     --start-from '{impl core::convert::AsRef for crate::high::hpke::EncapsulatedKey}'
-    --start-from crate::high::hpke::Enc::kem
     --start-from crate::high::hpke::Sender::new
     --start-from crate::high::hpke::Recipient::new
     --start-from crate::high::hpke::Exporter::sender
@@ -5605,21 +5659,6 @@ setup=(
 )
 translating extract_family x86_64 X86_64 Setup "${setup[@]}"
 translating extract_family aarch64 Aarch64 Setup "${setup[@]}"
-# Resolve the constructor table only after Setup has translated its DH callbacks.
-constructors=(
-    --include crate::high::hpke::PublicKey
-    --include crate::high::hpke::PrivateKey
-    --include 'crate::high::hpke::_::generate'
-    --include 'crate::high::hpke::_::derive'
-    --include 'crate::high::hpke::_::from_bytes'
-    --include 'crate::high::hpke::_::new'
-    --start-from crate::high::hpke::PrivateKey::generate
-    --start-from crate::high::hpke::PrivateKey::derive
-    --start-from crate::high::hpke::PrivateKey::from_bytes
-    --start-from crate::high::hpke::PublicKey::new
-)
-translating extract_family x86_64 X86_64 Constructors "${constructors[@]}"
-translating extract_family aarch64 Aarch64 Constructors "${constructors[@]}"
 # The keys of `low::portable::aes`, over the bitsliced AES, which armv7 without
 # NEON runs too.
 portable_aes=(
@@ -5781,13 +5820,7 @@ translating extract_family armv7 Armv7 Curves \
     --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}' \
     --start-from '{impl core::convert::AsRef for crate::high::agreement::PublicKey}' \
     --start-from '{impl core::convert::AsRef for crate::high::agreement::SharedSecret}' \
-    --start-from crate::high::agreement::PrivateKey \
-    --start-from crate::high::agreement::AlgorithmId \
-    --opaque crate::high::agreement::Algorithm \
-    --opaque crate::high::agreement::Ops \
-    --start-from crate::high::agreement::x25519_from_pkcs8 --opaque crate::high::asn1::oid::id_X25519 --opaque crate::high::pkcs8::decode_curve \
-    --opaque crate::high::agreement::x25519_to_pkcs8 \
-    --opaque 'crate::high::agreement::_::encode_pkcs8' \
+    "${agreement_api[@]}" \
     --opaque 'crate::high::agreement::_::encode_scalar' \
     --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
     --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P384}' \
@@ -5899,6 +5932,9 @@ CARGO_TARGET_DIR=$armv7_target RUSTFLAGS=$mcu_cfg translating extract_family arm
     --include crate::low::generic::limb32::limbs \
     --include crate::low::generic::limb32::mont
 translated
+kdf_errors X86_64
+kdf_errors Aarch64
+kdf_errors Portable
 family_lean Portable Edwards
 family_lean Portable Edwards32
 family_lean Mcu Edwards
@@ -5943,16 +5979,14 @@ family_lean X86_64 XWing MlKem Curve25519
 family_lean Aarch64 XWing MlKem Curve25519
 family_lean X86_64 Curves Curve25519 Nist
 family_lean Aarch64 Curves Curve25519 Nist
-family_lean X86_64 Setup Curves Kdf
-family_lean Aarch64 Setup Curves Kdf
-family_lean X86_64 Constructors Setup Kdf
-family_lean Aarch64 Constructors Setup Kdf
+family_lean X86_64 Setup Curves Kdf MlKem XWing
+family_lean Aarch64 Setup Curves Kdf MlKem XWing
 family_lean Portable MlDsa
 family_lean Portable MlKem
 family_lean Portable XWing MlKem
 family_lean Portable SlhDsa
 
-mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Armv7/{Kdf,MlKem,MlDsa,SlhDsa} proofs/Rind/Aarch64/{Aes,ChaCha20,Symmetric,ChaChaApi,MlDsa,Curve25519,Nist,Curves,XWing,Setup,Constructors} proofs/Rind/Portable/XWing
+mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Armv7/{Kdf,MlKem,MlDsa,SlhDsa} proofs/Rind/Aarch64/{Aes,ChaCha20,Symmetric,ChaChaApi,MlDsa,Curve25519,Nist,Curves,XWing,Setup} proofs/Rind/Portable/XWing
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
@@ -6014,13 +6048,13 @@ for dir in Portable Mcu; do
         proofs/Rind/X86_64/DerLink.lean >"proofs/Rind/$dir/DerLink.lean"
     echo "end rind.${dir,,}" >>"proofs/Rind/$dir/DerLink.lean"
 done
-for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispatch QuicDispatch P256Field P256Mont P256Decompress X25519Bytes X25519 X25519Agreement P384 P384Table \
+for file in DerLink DerDecode CipherBytes CipherConstants AesQuicDispatch QuicDispatch P256Field P256Mont P256Decompress X25519Bytes X25519 X25519Agreement AgreementApi P384 P384Table \
     P521 P521Table P521Keygen P521KeyLoad P256Agreement P384Agreement P521Agreement P256AgreementKeyLoad P384AgreementKeyLoad P521AgreementKeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Buffer Ed25519 HalfSize \
     Blockwise Sha Md5 Hmac Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher AesQuic HkdfAes HkdfAead AesGcmApi AesModesApi AesKw Rng Rfc6979 EcdsaDispatch Naf P256Signature \
     P521Ecdsa KeyLoad EcdsaPublicKey EcdsaPanicFree P256Hacl NistAfp MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
-    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal ChaChaApi/TypesExternal ChaChaApi/FunsExternal AeadDispatch AeadVec GcmKey GcmState GcmSealer Poly1305Scalar Poly1305Finish ChaCha20Poly1305Core ChaCha20Poly1305Api XWing/TypesExternal XWing/FunsExternal XWing Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
+    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal ChaChaApi/TypesExternal ChaChaApi/FunsExternal AeadDispatch AeadVec GcmKey GcmState GcmSealer Poly1305Scalar Poly1305Finish ChaCha20Poly1305Core ChaCha20Poly1305Api XWing/TypesExternal XWing/FunsExternal XWing Hpke HpkeSetup NistField NistBytes P384Decompress \
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
@@ -6574,15 +6608,11 @@ done
 # x86_64's are over s2n-bignum's: the CPU check that picks the routine is
 # NEON's. SHA-512's context is over `Rind/Armv7/Sha512Entry.lean`'s
 # block-function contract, as the portable backend's is. armv7's compares are
-# its own `CtEqual.lean`, over its generated axioms. The agreement model
-# uses Curves for agreement over Curve25519 and Nist, and takes X25519's impl
-# as a parameter, which keeps X25519's foundations out of what the NIST curves'
-# theorems state.
-for file in Rng DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch Dispatch ChaCha20 ChaChaQuic X25519Bytes X25519 X25519Agreement Blockwise DigestAlgorithm Sha3 Sha3Witnesses \
+# its own `CtEqual.lean`, over its generated axioms.
+for file in Rng DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch ChaCha20 ChaChaQuic X25519Bytes X25519 X25519Agreement AgreementApi Blockwise DigestAlgorithm Sha3 Sha3Witnesses \
     Sha512Context Sha512 AeadDispatch AeadVec AesGcmApi GcmKey GcmState GcmSealer ChaChaWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^\( *\)-- armv7: /\1/; s/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s|/- armv7: \([^/]*\) -/|\1|g
-        s/\(high\.agreement\.Keyed\.[a-z]*\) high\.agreement\.X25519Curve\.Insts\.RindHighAgreementAgreePrivateKey /\1 x25519 /
         /^-- BEGIN assembly$/,/^-- END assembly$/d' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
@@ -6627,8 +6657,9 @@ for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement Ecds
         /^public import Rind\.Armv7\.P384$/a public import Rind.Armv7.P384Scalar
         /^theorem agree_spec .*mid\.p384\.PrivateKey/,/^end rind\.armv7$/ {
             /^theorem agree_spec /s/ :$/ (hs : wordsNat k.scalar.val < n384) :/
-            /^    (peer : Slice U8) :$/s/ :$/ (hs : wordsNat k.key.scalar.val < n384) :/
-            /step with \(diffie_hellman\|agree\)_spec /s/ as / hs as /
+            /^    (peer : Slice U8) :$/s/ :$/ (hs : wordsNat k.scalar.val < n384) :/
+            /step with diffie_hellman_spec /s/ as / hs as /
+            /^  exact agree_spec /s/$/ hs/
         }
         /^theorem fe_negate_spec /s/feNat a ≤ p256/feNat a < p256/
         /^    step with fe_negate_spec /s/exact hYl.le/exact hYl/
@@ -6724,6 +6755,22 @@ for file in NistBytes P521 P521Keygen P521KeyLoad P521Table P521Agreement P521Ag
             s/  step as ⟨a, ha⟩/  step with nist.P521.p521_jscalarmul_spec _ k jp.xyz hP hjp as ⟨a, ha⟩/
             s/exact ha P hP hjp/exact ha/
         }' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
+done
+# The agreement API's `match` also reaches X25519, whose fiat-crypto foundations
+# the NIST curves' theorems should not rest on. `AgreementApi` proves that `match`
+# runs the key's curve alone, so armv7 states them over that curve's own code.
+for curve in 256 384 521; do
+    inst=high.curve.P$curve.Insts.RindHighAgreementAgreePrivateKey
+    sed -i "s/high\.agreement\.PrivateKey\.generate high\.agreement\.ECDH_P$curve/high.agreement.PrivateKey.generate_on $inst high.agreement.ECDH_P$curve/
+        s/high\.agreement\.PrivateKey\.from_scalar high\.agreement\.ECDH_P$curve b/high.agreement.PrivateKey.load_on $inst high.agreement.ECDH_P$curve (.Scalar b)/
+        s/high\.agreement\.PrivateKey\.from_pkcs8 high\.agreement\.ECDH_P$curve der/high.agreement.PrivateKey.load_on $inst high.agreement.ECDH_P$curve (.Pkcs8 der)/
+        s/high\.agreement\.PrivateKey\.from_sec1 high\.agreement\.ECDH_P$curve der/high.agreement.PrivateKey.load_on $inst high.agreement.ECDH_P$curve (.Sec1 der)/
+        /^  rw \[.*P$curve\.\(generate\|load\|agree\)_dispatch/d
+        /^theorem p${curve}_agree\(_panic_free\)\?$/,/^\$/ {
+            s/ (key : high\.agreement\.PrivateKey)//; s/ (hk : key\.«private» = \.P$curve k)//
+            s/high\.agreement\.PrivateKey\.agree key peer/$inst.agree k peer/
+            s/(p${curve}_agree h key k hk /(p${curve}_agree h k /
+        }" proofs/Rind/Armv7/{"P${curve}Agreement","P${curve}AgreementKeyLoad",EcdsaPanicFree}.lean
 done
 # ARMv7's variable-base multiplier needs the shared affine conversion
 # and key decoding before it can discharge the agreement contract.
@@ -6913,10 +6960,7 @@ for file in HmacApi RsaPss; do
         exit 1
     fi
 done
-# Portable uses the same agreement model, but only translates X25519.
-sed '/^open /s/ rind\.armv7\.nist//
-    /The translation.s P-521 comb/,/Nothing here is run/d
-    s/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/Dispatch.lean >proofs/Rind/Portable/Dispatch.lean
+# Portable translates X25519 alone.
 sed 's/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/X25519Bytes.lean >proofs/Rind/Portable/X25519Bytes.lean
 for file in X25519 X25519Agreement; do
     sed '/^variable {o :/d
@@ -6934,12 +6978,12 @@ sed 's/ (hc : ∃ o, NeonCheck o)//; /obtain ⟨o, ho⟩ := hc/d
 # Portable keeps both curve families in its target translation.
 sed -i -E 's/Rind\.Portable\.(Curve25519|Curves)\.Funs$/Rind.Portable.Funs/
     /^open /s/ rind\.portable\.(curve25519|curves)\b//g; /^open$/d' \
-    proofs/Rind/Portable/{Dispatch,X25519Bytes,X25519,X25519Agreement,X25519Witnesses}.lean
+    proofs/Rind/Portable/{X25519Bytes,X25519,X25519Agreement,X25519Witnesses}.lean
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
 # key wrappers, so its X25519 copy leaves out their theorems.
 sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
-# fiat-crypto's routines are opaque, so what calls them is noncomputable, as in
-# Portable/Dispatch. Portable X25519 has one ladder and one comb. Drop the assembly
+# fiat-crypto's routines are opaque, so what calls them is noncomputable.
+# Portable X25519 has one ladder and one comb. Drop the assembly
 # dispatch parameters from the shared composition and API proofs. Only
 # the target-independent little-endian byte lemmas need Ed25519.
 for file in XWing/TypesExternal XWing/FunsExternal XWing; do

@@ -221,7 +221,7 @@ theorem key_p256 {d : high.hpke.DhKem} {k : DhKey} {n pub ag} (key : Key d k n p
     n < n256 ∧ p256Key n k ∧ pub = p256PublicKey n ∧ ag = p256Agreement n := by
   cases key with
   | p256 _ hn hk => exact ⟨hn, hk, rfl, rfl⟩
-  | _ => cases hd
+  | _ => exact absurd (congrArg high.hpke.DhKem.public_len hd) (by decide)
 
 theorem key_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} {d : high.hpke.DhKem} {k : DhKey}
     {n m pub ag} (key : Key d k n pub ag) (hk : x25519Key o m k)
@@ -233,7 +233,7 @@ theorem key_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} {d : h
     obtain ⟨y, hy, rfl, -⟩ := hk
     cases hx.symm.trans hy
     exact ⟨rfl, rfl⟩
-  | _ => cases hd
+  | _ => exact absurd (congrArg high.hpke.DhKem.public_len hd) (by decide)
 
 /-- Every number that fits is what some bytes encode. -/
 theorem exists_beNat (k n : Nat) (hn : n < 256 ^ k) : ∃ b : List U8, b.length = k ∧ beNat b = n := by
@@ -342,7 +342,7 @@ theorem p256_parsed {b : Slice U8} (hl : b.length = 65) (h4 : b.val.head? = some
     | cons t xy => exact ⟨t, xy, rfl⟩
   obtain rfl : t = 4#u8 := by simpa [hb] using h4
   have hl' : b.val.length = 65 := hl
-  simp only [constructors.Parsed, P256.sec1Outcome, hb, ↓reduceIte] at h
+  simp only [constructors.Parsed, high.agreement.ECDH_P256, P256.sec1Outcome, hb, ↓reduceIte] at h
   rw [← hb] at h
   simp only [P256.x962Outcome, h4, hl', ↓reduceIte] at h
   split at h
@@ -398,7 +398,7 @@ theorem decap_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
       Decapsulated pk.kem (rind.haclHpke.decap kemSha256 64 32 (suite .x25519 kdf aead) (bv b.val) (bv sk)) r ⦄ := by
   apply WP.spec_mono (constructors.decap_dh (d := constructors.x25519) h held hr (.x hc hk) pk (by omega))
   rintro r ⟨p, hp, hres⟩
-  simp only [constructors.Parsed, hl, ↓reduceIte] at hp
+  simp only [constructors.Parsed, high.agreement.X25519, hl, ↓reduceIte] at hp
   obtain ⟨peer, rfl, -, hb⟩ := hp
   obtain ⟨u, own, hu, hown, hpub, a, ha, hres⟩ := hres
   rw [hu, WP.spec_ok] at hb
@@ -426,12 +426,12 @@ def DerivedPair (kem : high.hpke.Kem) (d : high.hpke.DhKem) (holds : List Byte �
   | none => r = .Err (.KeyRejected .ScalarOutOfRange)
 
 theorem derive_p256 (he : ∃ e, low.entry.Entry.new_secret = ok e) (h : Runs) (hv : RunsP256)
-    (hr : RunsHmac .HMAC_SHA256) (kem : high.hpke.Kem) (hid : kem.id.val = 16)
+    (hr : RunsHmac .HMAC_SHA256) (kem : high.hpke.Kem) (hkem : high.hpke.DHKEM_P256_HKDF_SHA256 = ok kem)
     (b : Slice U8) (hi : b.length ≤ 2 ^ 56) :
-    constructors.high.hpke.PrivateKey.derive kem b ⦃ r =>
+    setup.high.hpke.PrivateKey.derive kem b ⦃ r =>
       DerivedPair kem constructors.p256 (fun sk => p256Key (rind.hacl.natFromIntseqBe sk))
         (rind.haclHpke.deriveKeyPair kemSha256 64 32 (suite .p256 kdf aead) (bv b.val)) r ⦄ := by
-  apply WP.spec_mono (constructors.derive_p256 he h hv hr hid hi)
+  apply WP.spec_mono (constructors.derive_p256 he h hv hr hkem hi)
   rintro _ ⟨x, hx, rfl⟩
   rw [rind.haclHpke.correspondence.dhkem_deriveKeyPair]
   change Derived _ _ (Dhkem256.p256.deriveScalar (bv b.val)) x at hx
@@ -462,12 +462,12 @@ theorem derive_p256 (he : ∃ e, low.entry.Entry.new_secret = ok e) (h : Runs) (
 
 theorem derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
     (he : ∃ e, low.entry.Entry.new_secret = ok e) (h : Runs) (hc : CurveIfma o)
-    (hr : RunsHmac .HMAC_SHA256) (kem : high.hpke.Kem) (hid : kem.id.val = 32)
+    (hr : RunsHmac .HMAC_SHA256) (kem : high.hpke.Kem) (hkem : high.hpke.DHKEM_X25519_HKDF_SHA256 = ok kem)
     (b : Slice U8) (hi : b.length ≤ 2 ^ 56) :
-    constructors.high.hpke.PrivateKey.derive kem b ⦃ r =>
+    setup.high.hpke.PrivateKey.derive kem b ⦃ r =>
       DerivedPair kem constructors.x25519 (fun sk => x25519Key o (rind.hacl.curve25519.natFromBytesLe sk))
         (rind.haclHpke.deriveKeyPair kemSha256 64 32 (suite .x25519 kdf aead) (bv b.val)) r ⦄ := by
-  apply WP.spec_mono (constructors.derive_x25519 he h hc hr hid hi)
+  apply WP.spec_mono (constructors.derive_x25519 he h hc hr hkem hi)
   rintro _ ⟨key, rfl, hk⟩
   rw [rind.haclHpke.correspondence.dhkem_deriveKeyPair,
     ← rind.haclHpke.correspondence.deriveX25519_x25519]

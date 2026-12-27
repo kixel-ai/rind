@@ -48,7 +48,7 @@ theorem drops {im : Image} {env : Env} (load : Loaded im code) (frees : Frees im
   refine ⟨g', List.mem_of_find?_eq_some hg, entry, fun a rest ready pc => ?_⟩
   exact wipes load frees (List.mem_of_find?_eq_some hf)
     (fun _ mem => Glue.covers (List.all_eq_true.mp aarch64_ok g' (List.mem_of_find?_eq_some hg)) ok.1.1 mem ..)
-    ok.2 (by omega) ready (.none rfl code_plain) (name ▸ pc)
+    ok.2 (by omega) ready (.none code_plain) (name ▸ pc)
 
 /-- Called at its symbol in any image that loads `code`, the accessor of a
 variant returns the address of the variant's payload if the value is of that

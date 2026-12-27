@@ -97,10 +97,9 @@ blocks it has wiped whole and never touches again. The exceptions:
 - A `Boxed` wrapper's pointer is no secret, so its entry is marked `block`: every
   path must instead leave the value unwritten, and wipe and free the block.
 - A release (`r`) frees a public block unwiped: ML-DSA's expansion.
-- An HPKE key's drop calls the `free` in a static table that the value points to.
+- An HPKE key's drop calls the `ZeroableBox::free` of the box its tags say it holds.
   Its paths have one effect for that call, `k.<off>`, which stands for any path of
-  a `box_*` entry on the box at `<off>`. Each `ZeroableBox::free` in such a table has
-  a `box_*` entry.
+  a `box_*` entry on the box at `<off>`. Each `ZeroableBox::free` has a `box_*` entry.
 - `rind::KeyPair`'s certificate also has the tag's offset and width, and each
   variant's tags and payload. On every tag of a variant, every path must wipe
   exactly that payload, or free a `Boxed` one's block.
@@ -122,7 +121,7 @@ LLVM merged two into one. The four `boxed_*` entries leave the pointer they take
 as it was.
 
 `drops_hpke` says the same of an HPKE private key under each of the 25 pairs of
-its halves' tags, whose static tables hold the certified `free`s. `drops_enum` says
+its halves' tags, each boxed one freed by its certified `free`. `drops_enum` says
 it of a `rind::KeyPair` under each valid tag, but that the bytes zeroed are the payload
 that the variant's accessor returns.
 
@@ -138,9 +137,7 @@ payload's offset are the certificate's.
 - **ELF**. [`admin/drop-glue`](../../admin/drop-glue) decodes no instruction. It prints
   the entries, which must be exactly the helper's, their sizes, and every function
   they, the boxes and the accessors reach by relocation, with its bytes, relocations and
-  jump tables. The boxes are every `ZeroableBox::free` whose address a static table
-  of the release rlib takes, and it checks the text of hpke.rs that sets such a table's
-  first word, and nothing else, to one.
+  jump tables. The boxes are every `ZeroableBox::free` the release rlib defines.
   [DropCheck.lean](../DropCheck.lean) requires every entry to have a certificate of
   its size, each proven function and jump table to be there once and the same, and
   `FEATURES`'s AVX and AVX2 bits to be the ones proven.
@@ -163,7 +160,7 @@ payload's offset are the certificate's.
   entry on x86_64, so the path forks and each side records what it found of that
   byte. On aarch64 no AEAD key owns a block, so its drop reads no tag.
   HPKE's and `rind::KeyPair`'s glue is explored once per value of the tags, which
-  picks the entry of a jump table and the function a static table holds.
+  picks the entry of a jump table.
   `variants_agree` explores every variant's accessor on all 256
   values of its one-byte tag.
 - **Blocks**. [Blocks.lean](../Rind/Drop/Blocks.lean) lists the blocks each value may
@@ -191,8 +188,8 @@ payload's offset are the certificate's.
   mapped on x86_64. No function an entry or
   box reaches calls `memset`, so it has no contract, and `step` refuses such a call.
   The value's tags must be valid, its blocks live, and they, the value and the
-  stack a drop uses apart from each other, and the stack aligned. The static tables
-  and jump tables must be as linked, apart from all a drop writes (`Statics`).
+  stack a drop uses apart from each other, and the stack aligned. The jump
+  tables must be as linked, apart from all a drop writes (`Statics`).
   On x86_64 all of these must also be mapped, and apart from
   that cache, and each GOT entry resolved and apart from all a drop writes. The
   stack is 160 bytes and what `detect_once` and `__rust_dealloc` need.
@@ -202,8 +199,7 @@ payload's offset are the certificate's.
 
 What stays trusted is `ArmPilot` or Kraken, the ELF reader, LLVM's
 disassembler on x86_64, the linker and loader, `detect_once`, `__rust_dealloc`,
-the tables of blocks, and that a valid HPKE key's tags are the five in `Tagged.lean`
-and its table that of the key it holds.
+the tables of blocks, and that a valid HPKE key's tags are the five in `Tagged.lean`.
 
 ### After a change to the drop code
 

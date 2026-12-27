@@ -31,8 +31,8 @@ theorem p521Secret : hypotheses_of% p521_shared_secret :=
 
 -- BEGIN x86_64
 private abbrev scalar := Array.repeat 4#usize 0#u64
-private abbrev privateKey : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey :=
-  ⟨scalar, ()⟩
+private abbrev privateKey : mid.x25519.PrivateKey :=
+  scalar
 
 theorem x25519Agree (h : Runs) (hc : NoCurveIfma) (ha : NoAvxIfma) : hypotheses_of% x25519_agree := by
   let pk : high.agreement.PublicKey := ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize⟩
@@ -76,15 +76,15 @@ theorem x25519Public (hc : ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.chec
 
 /- BEGIN aarch64
 theorem x25519Agree (h : Runs) (hc : NoCurveIfma) : hypotheses_of% x25519_agree := by
-  let k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey :=
-    ⟨Array.repeat 4#usize 0#u64, ()⟩
+  let k : mid.x25519.PrivateKey :=
+    Array.repeat 4#usize 0#u64
   let pk : high.agreement.PublicKey :=
     ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize⟩
   exact ⟨none, h, hc, ⟨.X25519 k, pk⟩, k, rfl, (Array.repeat 32#usize 0#u8).to_slice, trivial⟩
 
 theorem x25519Public : hypotheses_of% x25519_public_key := by
   let scalar := Array.repeat 4#usize 0#u64
-  let k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey := ⟨scalar, ()⟩
+  let k : mid.x25519.PrivateKey := scalar
   let d := wordsNat scalar.val
   obtain ⟨w, hw⟩ := WP.spec_exists (curve25519_x25519base_spec scalar scalar)
   obtain ⟨b, hb⟩ := WP.spec_exists (u64x4_to_le_spec w)

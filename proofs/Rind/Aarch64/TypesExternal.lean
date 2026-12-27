@@ -49,23 +49,9 @@ opaque low.aarch64.cpu.HaveSha3 : Type
 among them. -/
 opaque low.aarch64.cpu.HaveCryptoExt : Type
 
-/-- A `&'static T` that a wiped value may hold, as `Rind.Aarch64.Dispatch` models it:
-the `T`, since only the drop that wipes it leaves it `None`. -/
+/-- A `&'static T` that a wiped value may hold: the `T`, since only the drop
+that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
-
-/-- `&'static high::agreement::Algorithm`, as `Rind.Aarch64.Dispatch` models it:
-which of the four statics, since `high::agreement` builds no other. -/
-inductive high.agreement.Algorithm where
-  | X25519
-  | ECDH_P256
-  | ECDH_P384
-  | ECDH_P521
-deriving DecidableEq
-
-/-- A curve's key agreement functions, as `Rind.Aarch64.Dispatch` models them:
-nothing, since `Keyed::private_key` builds each `Ops<K::Key>` from the curve
-marker `K`'s own `Agree` functions, which the model calls directly. -/
-@[reducible] def high.agreement.Ops (_Key : Type) : Type := Unit
 
 /-- A hash's context functions, as `Rind.Aarch64.DigestDispatch` models them:
 nothing, since `Hashing::start` builds the only one, of `C`'s own
