@@ -27,7 +27,7 @@ Implementation steps:
    - In `load_verified()`, allow `"id"`, require it on every `library == "rind"` entry, and reject it on non-Rind entries. Validate lowercase kebab-case `^[a-z0-9]+(?:-[a-z0-9]+)*$`, reject legacy ordinal shapes (`^proof-\d+$`) so a new entry can never claim an old numeric anchor, reject static `/verified` page section IDs (`coverage`, `legend`, `summary`, `operations`, `proofs`), and fail loudly on duplicate `id`s (across all shards if `benchmarks/verified/*.toml` lands first).
    - Extract a shared `audit_slug(entry)` helper from `proof_audit()` so `proof_audit()` and `report()` produce identical `/verified/<slug>` paths without changing existing audit URLs (`x25519-aarch64`, `md5-any-architecture`, `sha-3-x86-64`, `sha-3-aarch64`, `sha-3-portable`).
    - In `site_data()`, emit `"id": e["id"]` on each Rind entry in `data["verified"]` while keeping `data["audits"]` (`slug` and `index`) unchanged.
-   - In `report()`'s `## Verified code` table, remove `itertools.count(1)`: link `✓` Rind entries with an audit slug to `https://rind.kixel.me/verified/<slug>` and non-audit Rind entries (`?`, `◐`, or synthetic entries without an audit) to `https://rind.kixel.me/verified#<id>`. Because committed `docs/benchmarks.md` never sees replay state (`render` rejects `--replay` without `--site`), this depends on [preserve-verified-audit-urls-on-demotion](/quest/m2/preserve-verified-audit-urls-on-demotion.md) keeping `/verified/<slug>` pages alive on demotion so committed links never 404.
+   - In `report()`'s `## Verified code` table, replace `itertools.count(1)` with links to `https://rind.kixel.me/verified/<slug>` for `✓` Rind entries with an audit slug and `https://rind.kixel.me/verified#<id>` for other Rind entries. Committed links to audit pages still resolve after a replay demotes their marks.
    - Run `admin/bench-report render` to cut `docs/benchmarks.md` over cleanly to the new links.
 3. **`site/` consumers and anchor-collision guard**:
    - `site/src/lib/benchmarks.ts`: add `id?: string` to `Report["verified"][number]`; change `proofId(index)` to read `report.verified[index].id` (throwing if missing/non-Rind); build `auditFor(index)` from `report.audits` and update `proofHref(index)` so audited `✓` entries link to `/verified/${audit.slug}`, non-audit Rind entries link to `/verified#${proofId(index)}`, and non-Rind entries link to `report.verified[index].link`.
@@ -40,10 +40,6 @@ Implementation steps:
    - Run `admin/bench-report-test`, `admin/bench-report check` (and `render`), `sh/site.sh`, and `just ci`.
 5. **CODEOWNERS approval**:
    - Both `/admin/bench-report` and `/benchmarks/verified.toml` are owned by `@kixelated` in `.github/CODEOWNERS`. Per [CONTRIBUTING.md#signed-foundations](/CONTRIBUTING.md#signed-foundations), a bot account must open the implementation PR (since GitHub does not permit self-approval) and `@kixelated`'s approval must be requested before queueing it.
-
-## Required
-
-- [Keep verified audit pages alive with a DEMOTED or STALE banner on replay failures](/quest/m2/preserve-verified-audit-urls-on-demotion.md) - committed `docs/benchmarks.md` renders without replay state and links `✓` rows directly to `/verified/<slug>`, so those audit pages must stay live during replay demotion to avoid 404s
 
 ## Closes
 

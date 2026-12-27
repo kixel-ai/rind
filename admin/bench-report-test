@@ -2682,6 +2682,29 @@ class Replay(unittest.TestCase):
         # The table the entries came from keeps its marks.
         self.assertNotIn("status", verified[0])
 
+    def test_site_keeps_audit_records_when_replay_fails(self):
+        sunday, bad = (self.SUNDAY, ()), (self.NIGHT, self.NIGHT)
+        with tempfile.TemporaryDirectory() as directory, mock.patch.multiple(
+            br,
+            DATA_DIR=directory,
+            load_verified=mock.Mock(side_effect=lambda **_: copy.deepcopy(VERIFIED)),
+            load_hosts=mock.Mock(return_value=hosts()),
+            load_gaps=mock.Mock(return_value=[]),
+            load_constant_time=mock.Mock(return_value=[]),
+            proof_audit=mock.Mock(side_effect=lambda entry, *_: {"slug": entry["proof"]}),
+        ):
+            replay_file = pathlib.Path(directory, "replay.json")
+            for failures in range(3):
+                replay = self.fetch(sunday, *[bad] * failures)
+                replay_file.write_text(json.dumps(replay), encoding="utf-8")
+                out = io.StringIO()
+                with self.subTest(state=replay["state"]), contextlib.redirect_stdout(out):
+                    br.render(argparse.Namespace(collection=None, site=True, replay=replay_file))
+                    data = json.loads(out.getvalue())
+                    self.assertEqual([audit["index"] for audit in data["audits"]], [0, 1, 3])
+                    expected = "assumed" if failures == 2 else "full"
+                    self.assertEqual(data["verified"][0]["status"], expected)
+
     def test_only_the_site_takes_a_recheck(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             br.render(argparse.Namespace(collection=None, check=False, site=False, strict_lean=False, replay="replay.json"))

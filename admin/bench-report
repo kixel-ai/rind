@@ -4171,12 +4171,14 @@ def render(args):
     if getattr(args, "replay", None) and not args.site:
         fail("--replay needs --site: the committed report shows no recheck")
     replay = json.loads(pathlib.Path(args.replay).read_text(encoding="utf-8")) if getattr(args, "replay", None) else None
-    verified = apply_replay(verified, replay)
     if args.site:
+        # Audit URLs come from the published proof entries even when a replay
+        # failure temporarily changes the corresponding coverage marks.
         tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
         for entry in verified:
             if entry["library"] == "rind" and status_of(entry) == "full":
                 entry["audit"] = proof_audit(entry, tracked, replay)
+    verified = apply_replay(verified, replay)
     files = report(hosts, tiers, verified, load_gaps(hosts, tiers), load_constant_time(), replay)
     site = files.pop(SITE_DATA)
     if args.site:
