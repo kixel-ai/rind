@@ -1321,10 +1321,7 @@ it, in a function that starts on a 64-byte boundary:
   branch on `c` past `e`, and `e`, which the `b` would only jump to the next
   word from;
 * `loop body c` as its body followed by the branch on `c` back to its first
-  word. For a zero test guarding a loop with the identical test at its
-  tail, share the header: `cmp; b.eq exit; body; b header`. After the
-  first test the model records NE where the machine branches on EQ.
-  Inverting those outcomes and inserting the fixed jumps reveals no more.
+  word.
 * `ite c (ite EQ skip (loop body NE)) e`, whose `t` is a NE-tested loop
   entered at its test, as the branch on `c` straight to the loop's B.NE,
   `e`, a `b` past the loop, `body` and that B.NE. The machine's first NE
@@ -1344,14 +1341,6 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
     match a, b with
     | .block entry, .ite c (.loop (.seq (.block body) (.block tail)) test) (.block []) =>
       layoutRounds entry body tail c test o
-    | .block [.cmpImm r 0], .ite (.flags .eq) (.block [])
-        (.loop (.seq body (.block [.cmpImm r' 0])) (.flags .ne)) => do
-      guard (r == r')
-      let test ← Instr.encode (.cmpImm r 0)
-      let (wb, rb) ← layout body (o + 2)
-      let exit ← branchWord (.flags .eq) (wb.length + 2 : Nat)
-      let back ← jumpWord (-((wb.length + 2 : Nat) : Int))
-      return (test ++ [exit] ++ wb ++ [back], rb)
     | a, b => do
       let (wa, ra) ← layout a o
       let (wb, rb) ← layout b (o + wa.length)

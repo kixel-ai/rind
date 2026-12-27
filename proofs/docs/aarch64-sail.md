@@ -218,11 +218,9 @@ memory permissions remain hypotheses for consumers.
 [Branch.lean](../verified-garbage/ArmPilot/Branch.lean) checks CBZ, CBNZ,
 B.cond and B for every in-range signed displacement from the branch PC.
 Only the PC changes. [Layout.lean](../verified-garbage/ArmPilot/Layout.lean)
-checks RindIsa's loops, conditional skips, two-arm branches, shared
-loop header and loop entered at its test. The shared header branches on
-EQ for the initial test and inverts the model's subsequent NE
-observations, with a fixed jump back to CMP. For the loop entered at its test,
-`entry_layout` proves where the branches land. The first B.NE outcome
+checks RindIsa's loops, conditional skips and two-arm branches.
+For a loop entered at its test, `entry_layout` proves where the
+branches land. The first B.NE outcome
 is opposite to the model's EQ test by the meaning of NE and EQ.
 VG's printer emits label references. The proofs check their direction
 and placement for loops, conditionals and cold paths after the return.

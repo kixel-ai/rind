@@ -29,7 +29,8 @@ theorem x25519_agree_panic_free {o : Option low.arm.cpu.HaveNeon} (h : Runs) (hi
     (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
     (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
+    PanicFree (high.agreement.PrivateKey.agree
+      high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey key peer) :=
   .of_spec (x25519_agree h hi key k hk peer)
 
 /-! ## AEAD opening -/
