@@ -40,9 +40,15 @@ mod unit {
         pub(crate) mod signature;
     }
 
+    #[cfg(rind_ctgrind)]
     pub(crate) mod planted {
         use alloc::vec::Vec;
         use core::hint::black_box;
+        use rind::__ctgrind::{RunningMode, running_on_valgrind};
+
+        pub(crate) fn runs_under_valgrind() {
+            assert_eq!(running_on_valgrind(), RunningMode::Valgrind);
+        }
 
         fn secret() -> Vec<u8> {
             let mut secret = vec![1; 32];
@@ -100,18 +106,26 @@ mod qemu;
 
 #[cfg(target_os = "none")]
 macro_rules! tests {
-    ($($first:ident $(:: $rest:ident)+,)+) => {
-        const TESTS: &[(&str, fn())] = &[$((
-            concat!(stringify!($first) $(, "::", stringify!($rest))+),
-            $first $(:: $rest)+,
-        )),+];
+    ($($(#[$attr:meta])* $first:ident $(:: $rest:ident)+,)+) => {
+        const TESTS: &[(&str, fn())] = &[$(
+            $(#[$attr])*
+            (
+                concat!(stringify!($first) $(, "::", stringify!($rest))+),
+                $first $(:: $rest)+,
+            ),
+        )+];
     };
 }
 
 #[cfg(target_os = "none")]
 tests![
+    #[cfg(rind_ctgrind)]
+    unit::planted::runs_under_valgrind,
+    #[cfg(rind_ctgrind)]
     unit::planted::planted_leak_branch,
+    #[cfg(rind_ctgrind)]
     unit::planted::planted_leak_index,
+    #[cfg(rind_ctgrind)]
     unit::planted::planted_leak_memcmp,
     unit::high::argon2::secret_password,
     unit::high::constant_time::contents_stay_secret,

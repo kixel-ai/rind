@@ -35,10 +35,6 @@ zeroize = { version = "1.9", default-features = false }
 [dev-dependencies]
 env_logger = "0.11"
 hex = "0.4"
-# Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default
-# features, as `admin/ctgrind` does. Without that feature the calls are no-ops,
-# and they compile on wasm, where the ML-KEM unit tests still name the crate.
-crabgrind = { version = "0.4", default-features = false }
 
 # aws-lc-rs does not build for wasm and ring needs a C compiler targeting it,
 # so wasm leaves out the differential tests, and the examples, whose tokio

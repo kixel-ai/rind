@@ -9,8 +9,7 @@
 // Its aws-lc-rs keys do not build for wasm, nor does valgrind run there.
 #![cfg(not(target_family = "wasm"))]
 
-use crabgrind::memcheck::{self, MemState};
-use crabgrind::valgrind::{self, RunningMode};
+use rind::__ctgrind::{MemState, RunningMode, mark_memory, running_on_valgrind};
 use rustls::crypto::aws_lc_rs;
 use rustls::crypto::cipher::{AeadKey, InboundOpaqueMessage, Iv, OutboundPlainMessage};
 use rustls::crypto::tls13::OkmBlock;
@@ -29,8 +28,8 @@ fn public<T: ?Sized>(value: &T) {
 }
 
 fn mark<T: ?Sized>(value: &T, state: MemState) {
-    if let RunningMode::Valgrind = valgrind::running_mode() {
-        memcheck::mark_memory((value as *const T).cast(), size_of_val(value), state).unwrap();
+    if let RunningMode::Valgrind = running_on_valgrind() {
+        mark_memory((value as *const T).cast(), size_of_val(value), state).unwrap();
     }
 }
 

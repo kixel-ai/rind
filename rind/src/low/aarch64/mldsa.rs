@@ -103,7 +103,7 @@ macro_rules! rej_eta {
         pub(crate) fn $name(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
             if let (0, Ok(buf)) = (offset, <&[u8; $len]>::try_from(buf)) {
                 // BINSEC, which cannot see the marks, takes the whole block as public.
-                #[cfg(all(test, not(feature = "__ctgrind")))]
+                #[cfg(all(test, not(rind_ctgrind)))]
                 let buf = &low::ct::into_public(*buf);
                 // ML-KEM's table: the byte offsets of the set bits' 16-bit lanes.
                 let n = super::$name::$name(&mut r.0, buf, &super::mlkem::MLKEM_REJ_UNIFORM_TABLE) as usize;
@@ -1104,5 +1104,5 @@ const POLYZ_UNPACK_19_INDICES: [u8; 64] = [
     15, 24, 255, 24, 25, 26, 255, 27, 28, 29, 255, 29, 30, 31, 255,
 ];
 
-#[cfg(all(test, feature = "__ctgrind"))]
+#[cfg(all(test, rind_ctgrind))]
 mod test;

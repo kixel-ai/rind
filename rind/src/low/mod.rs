@@ -69,6 +69,7 @@ pub(crate) mod ct_binsec;
     rind_backend = "portable"
 ))]
 pub(crate) mod ct_qemu;
+pub(crate) mod ctgrind;
 
 #[cfg(rind_vartime_planted)]
 mod vartime_planted;
@@ -360,7 +361,7 @@ pub(crate) mod abi;
 // the PROT_NONE mappings it faults on.
 // See UPSTREAM.md, "Valgrind on ARM does not fault guard pages".
 #[cfg(test)]
-#[cfg(all(unix, not(feature = "__ctgrind"), not(miri)))]
+#[cfg(all(unix, not(rind_ctgrind), not(miri)))]
 mod guard_pages;
 
 // The portable backend, which armv7 builds on, and what both run alike.

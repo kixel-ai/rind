@@ -1,12 +1,11 @@
-use crabgrind::memcheck::{self, MemState};
-use crabgrind::valgrind::{self, RunningMode};
+use rind::__ctgrind::{MemState, RunningMode, mark_memory, running_on_valgrind};
 
 use super::{decode, encode, read_until};
 use crate::KeyPair;
 
 fn mark(value: &[u8], state: MemState) {
-    if let RunningMode::Valgrind = valgrind::running_mode() {
-        memcheck::mark_memory(value.as_ptr().cast(), value.len(), state).unwrap();
+    if let RunningMode::Valgrind = running_on_valgrind() {
+        mark_memory(value.as_ptr().cast(), value.len(), state).unwrap();
     }
 }
 

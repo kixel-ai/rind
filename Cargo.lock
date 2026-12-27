@@ -2949,7 +2949,6 @@ dependencies = [
  "blake2",
  "cfg-if",
  "chacha20",
- "crabgrind",
  "getrandom 0.4.4",
  "hex",
  "libc",
@@ -2969,7 +2968,6 @@ name = "rind-aws-lc-rs"
 version = "1.1.0"
 dependencies = [
  "aws-lc-rs",
- "crabgrind",
  "hex",
  "hmac",
  "p256",
@@ -3071,7 +3069,6 @@ name = "rind-dimpl"
 version = "0.9.6"
 dependencies = [
  "aws-lc-rs",
- "crabgrind",
  "dimpl",
  "p256",
  "p384",
@@ -3139,7 +3136,6 @@ name = "rind-jsonwebtoken"
 version = "12.1.0"
 dependencies = [
  "aws-lc-rs",
- "crabgrind",
  "jsonwebtoken",
  "pkcs1",
  "rind",
@@ -3160,7 +3156,6 @@ dependencies = [
  "async-trait",
  "aws-lc-rs",
  "base64ct",
- "crabgrind",
  "http",
  "object_store",
  "rind",
@@ -3174,7 +3169,6 @@ name = "rind-rcgen"
 version = "0.14.6"
 dependencies = [
  "base64ct",
- "crabgrind",
  "rcgen",
  "rind",
  "rind-rcgen",
@@ -3189,7 +3183,6 @@ name = "rind-ring"
 version = "0.17.6"
 dependencies = [
  "aws-lc-rs",
- "crabgrind",
  "getrandom 0.4.4",
  "hex",
  "proptest",
@@ -3207,7 +3200,6 @@ dependencies = [
 name = "rind-rustls"
 version = "0.23.6"
 dependencies = [
- "crabgrind",
  "env_logger",
  "getrandom 0.4.4",
  "hex",
@@ -3229,7 +3221,6 @@ dependencies = [
 name = "rind-str0m"
 version = "0.26.1"
 dependencies = [
- "crabgrind",
  "dimpl",
  "rcgen",
  "rind",
@@ -3253,7 +3244,6 @@ dependencies = [
  "cbc",
  "chacha20",
  "chacha20poly1305",
- "crabgrind",
  "ctr",
  "getrandom 0.4.4",
  "ghash",

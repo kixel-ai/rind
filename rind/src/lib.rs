@@ -126,6 +126,15 @@ extern crate std;
 /// bignum arithmetic.
 mod low;
 
+/// Valgrind client requests used by the workspace's test suites.
+#[doc(hidden)]
+pub mod __ctgrind {
+    pub use crate::low::ctgrind::{
+        MemState, RequestError, RunningMode, get_vbits, make_mem_defined, make_mem_undefined,
+        mark_memory, running_on_valgrind,
+    };
+}
+
 /// Mid-level APIs.
 ///
 /// Examples: elliptic curve group operations.

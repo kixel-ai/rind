@@ -131,7 +131,7 @@ def bindgen_syn_errors(packages):
                     errors.append(
                         f"error: Cargo.lock resolves bindgen 0.73.2 against syn {ver}; "
                         "bindgen 0.73.2 passes syn::File to prettyplease 0.2 (which expects syn 2), "
-                        "breaking --features __ctgrind (https://github.com/rust-lang/rust-bindgen/issues/3448). "
+                        "breaking boring-sys (https://github.com/rust-lang/rust-bindgen/issues/3448). "
                         "Keep bindgen 0.73.2 on syn 2.* in Cargo.lock until rust-bindgen#3448 lands."
                     )
     return errors
@@ -142,7 +142,7 @@ def crates():
     manifest = tomllib.loads((ROOT / "rind/Cargo.toml").read_text(encoding="utf-8"))
     tables = [manifest.get("dependencies", {})]
     tables += [t.get("dependencies", {}) for t in manifest.get("target", {}).values()]
-    # An optional dependency is behind a feature: crabgrind, ctgrind's only.
+    # Dependencies such as zeroize are linked only when their feature is enabled.
     names = sorted({n for t in tables for n, s in t.items() if not (isinstance(s, dict) and s.get("optional"))})
     lock = load_lock()
     (rind,) = [p for p in lock if p["name"] == "rind"]

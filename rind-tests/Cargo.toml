@@ -11,11 +11,9 @@ role = "internal"
 default = ["ml-dsa"]
 ml-dsa = ["rind/ml-dsa"]
 zeroize = ["rind/zeroize"]
-__ctgrind = ["rind/__ctgrind"]
 
 [dev-dependencies]
 rind = { path = "../rind", default-features = false }
-crabgrind = { version = "0.4", default-features = false }
 
 # `thumbv6m` alone builds for a target without `std`: it supplies the
 # random source rind takes there.
@@ -123,4 +121,7 @@ required-features = ["ml-dsa"]
 name = "thumbv6m"
 path = "thumbv6m/main.rs"
 harness = false
-required-features = ["__ctgrind", "ml-dsa"]
+required-features = ["ml-dsa"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(rind_ctgrind)"] }
