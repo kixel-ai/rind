@@ -3,7 +3,6 @@ module
 public import Rind.Abi
 public import VerifiedGarbage.TCB.AArch64.Target
 public import Rind.Aarch64.VgCallLayout
-public import Rind.Aarch64.Aapcs64
 public import Rind.CallLayout
 public import Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.Generated.VgCurvePrograms
@@ -14,7 +13,7 @@ open ArmPilot.Routine (VgCall vgCall)
 namespace rind.aarch64
 
 section
-open abi aapcs64
+open abi model
 def vg_p384_public_key_operands (d : Std.Array U8 48#usize) :
     Operands VG.AArch64.Reg (Std.Array U8 97#usize × Vector (BitVec 8) 8192) where
   args := [(.x0, .out 97), (.x1, .ref (bytes d)), (.x2, .out 8192)]

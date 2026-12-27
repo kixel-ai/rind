@@ -12,9 +12,8 @@ def ssse3Call := assembly_call% "rind::low::x86_64::chacha20::chacha20_ctr32_sss
   rind.x86_64.chacha20ssse3.wrapperCall buffer
   (rind.x86_64.chacha20ssse3.binding .rdi .rsi .rdx .rcx .r8)
 
-inductive ChaCha20Linked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive ChaCha20Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | ssse3 (t k c b) (obj : b.length < 2 ^ 63) (pos : 0 < b.length) :
       ChaCha20Linked (ssse3Call t k c b)
 

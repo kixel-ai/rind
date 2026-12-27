@@ -3,7 +3,6 @@ module
 public import Rind.Abi
 public import VerifiedGarbage.TCB.AArch64.Target
 public import Rind.Aarch64.VgCallLayout
-public import Rind.Aarch64.Aapcs64
 public import Rind.CallLayout
 public import Rind.Aarch64.Rsa.AssemblyExternal
 public import VerifiedGarbage.Impl.Rsa.AArch64.Fn
@@ -18,7 +17,7 @@ open rind.aarch64.rsa
 def rsaPrecomputeCode := VG.Impl.Rsa.AArch64.Fn.publicPrecompute
 
 section
-open abi aapcs64
+open abi model
 /-- The scratch is as long as the call says, of the wrapper's 1072 words. -/
 def rsaPrecomputeOperands (pre : Slice U64) (n : Slice U8) (hk : 64 ≤ n.length ∧ n.length ≤ 1024)
     (hp : pre.length = 2 * ((n.length + 7) / 8)) :

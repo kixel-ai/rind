@@ -16,9 +16,8 @@ def chachaOpenCall := assembly_call% "rind::low::aarch64::chacha20poly1305::chac
   rind.aarch64.chacha20poly1305binding.openCall inout
   (rind.aarch64.chacha20poly1305binding.binding .x0 .x1 .x2 .x3 .x4 .x5 32 36)
 
-inductive ChaCha20Poly1305Linked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | chachaSeal (key nonce aad inout) (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63) :
       ChaCha20Poly1305Linked (chachaSealCall key nonce aad inout)
   | chachaOpen (key nonce aad inout) (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63) :

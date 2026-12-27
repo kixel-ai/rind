@@ -5,7 +5,7 @@ public import Rind.Aarch64.Sha256Sail
 public import Rind.S2nSha256
 public import Rind.Sha2Lemmas
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.abi rind.aarch64.aapcs64
+open Aeneas Aeneas.Std Result rind.spec rind.abi rind.aarch64.model
 
 /-!
 # SHA-256's block function on AArch64
@@ -20,8 +20,8 @@ the stack pointer, feeds forward after each block, and reads K256's final
 zero. The hardware routine saves 16 bytes, writes back once and reads
 only the constants.
 
-`admin/prove lean` checks each routine against the Linux release object,
-including relocations and the words read from K256.
+The rule names the release build's own words, and `sha256hw.released` and
+`sha256Scalar.released` prove that each routine's program is those.
 `admin/assembly-wrapper-bindings` describes the calls from the Rust.
 `admin/apple-bytes` compares Apple's copy and `admin/prove vg` cosimulates
 the instructions and branch conditions except the linker-filled ADRP/ADD and
@@ -30,10 +30,16 @@ final RET.
 
 namespace rind.aarch64
 
-theorem sha256hw.statics : staticBytes (registered_statics% "rind::low::aarch64::sha256::sha256_block_data_order_hw") =
+theorem sha256hw.released : object release.sha256.sha256_block_data_order_hw.body =
+    ⟨Rind.AArch64.function Rind.AArch64.Sha256Hw.prog⟩ := by release_words
+
+theorem sha256Scalar.released : object release.sha256.sha256_block_data_order_nohw.body =
+    ⟨Rind.AArch64.function Rind.AArch64.Sha256Scalar.prog⟩ := by release_words
+
+theorem sha256hw.statics : release.sha256.sha256_block_data_order_hw.statics.map (fun t => (t.symbol, t.bytes)) =
     [(Rind.AArch64.Sha256Hw.kName, le s2n.constants)] := by decide +kernel
 
-theorem sha256Scalar.statics : staticBytes (registered_statics% "rind::low::aarch64::sha256::sha256_block_data_order_nohw") =
+theorem sha256Scalar.statics : release.sha256.sha256_block_data_order_nohw.statics.map (fun t => (t.symbol, t.bytes)) =
     [(Rind.AArch64.Sha256Hw.kName, le Rind.AArch64.Sha256Scalar.table)] := by decide +kernel
 
 /-- `sha256_block_data_order_hw_correct`: for `n` blocks, at least one, the
@@ -46,7 +52,7 @@ theorem sha256_block_data_order_hw_spec (c : low.aarch64.cpu.HaveCryptoExt)
     low.aarch64.sha256.compress_hw c state blocks ⦃ r =>
       words r.val = s2n.hashBlocks (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64))
         (words state.val) (blocks.length / 64) ⦄ := by
-  refine aapcs64_call.sha256 (.sha256Hw c state blocks hs (by omega)) _ ?_
+  refine ((aapcs64_call.sha256 (.sha256Hw c state blocks hs (by omega))).sail sha256hw.released) _ ?_
   intro s h
   obtain ⟨a, rd, wr, constants, apart, -⟩ := shaCall.entry h rfl sha256hw.statics hm hs
   obtain ⟨t, u, run, post⟩ := sha256hw.sha256_block_data_order_hw_sail.1 s
@@ -68,7 +74,7 @@ theorem sha256_block_data_order_nohw_spec (state : Std.Array U32 8#usize) (block
     low.aarch64.sha256.compress_nohw state blocks ⦃ r =>
       words r.val = s2n.hashBlocks (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64))
         (words state.val) (blocks.length / 64) ⦄ := by
-  refine aapcs64_call.sha256 (.sha256Nohw state blocks hs (by omega)) _ ?_
+  refine ((aapcs64_call.sha256 (.sha256Nohw state blocks hs (by omega))).sail sha256Scalar.released) _ ?_
   intro s h
   obtain ⟨a, rd, wr, constants, tableFrame, tableState⟩ := shaCall.entry h rfl sha256Scalar.statics hm hs
   have fp : sha256Scalar.fp s - 16 = s.vg.sp - 144 := by unfold sha256Scalar.fp; bv_omega

@@ -4,7 +4,7 @@ public import Rind.Aarch64.Generated.RsaMontLinked
 
 namespace rind.aarch64
 
-axiom aapcs64_call.rsamont {α} {c : ArmPilot.Routine.MachineCall α} :
+axiom aapcs64_call.rsamont {α} {c : aapcs64.Call α} :
     RsaMontLinked c → abi.Sound c
 
 end rind.aarch64

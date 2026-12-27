@@ -7,7 +7,7 @@ public import Rind.Aarch64.MixSail
 /-! The generic call rule gives the mixed additions' proofs their entry state
 and turns the output's z into Rust's. -/
 
-open Aeneas Aeneas.Std Result VG VG.AArch64 rind.abi rind.aarch64.aapcs64 Rind.AArch64.MixAdd
+open Aeneas Aeneas.Std Result VG VG.AArch64 rind.abi rind.aarch64.model Rind.AArch64.MixAdd
 namespace rind.aarch64.mix
 
 /-- The first `n` pairs of limbs, as LDP reads them. -/
@@ -54,7 +54,7 @@ theorem returned {a : Std.Array U64 n} (h : memoryBytes m p l = bytes a) {i c : 
 
 /-- A proof of the block gives the z that Rust sees. -/
 theorem z_spec {c : Curve} {p3 p1 : Std.Array U64 n} {p2 : Std.Array U64 k} {d : CallDesc (Std.Array U64 n)}
-    {rust : Result (Std.Array U64 n)} {loads} (sound : abi.Sound (d.sailBlock rust (program c) loads))
+    {rust : Result (Std.Array U64 n)} (sound : abi.Sound (d.sailBlock rust (program c)))
     (hn : n.val = 6 * c.width) (hk : k.val = 4 * c.width) (statics : d.statics = [])
     (args : d.args = [(.x0, .refMut (bytes p3) 8), (.x1, .ref (bytes p1) 8), (.x2, .ref (bytes p2) 8)])
     (stack : d.stack = size c) {more} (clobbers : d.clobbers = volatile ++ more)
@@ -92,15 +92,20 @@ theorem z_spec {c : Curve} {p3 p1 : Std.Array U64 n} {p2 : Std.Array U64 k} {d :
   rw [observed jac (by omega), observed aff (by omega), z] at seen
   rwa [pairs_take, show 4 * c.width = 2 * (2 * c.width) by omega]
 
+theorem p256_released : object release.p256_montjmixadd.p256_montjmixadd.body =
+    ArmPilot.Routine.inlineObject (program .p256) := aapcs64.plain_words (by decide +kernel)
+theorem p384_released : object release.p384_montjmixadd.p384_montjmixadd.body =
+    ArmPilot.Routine.inlineObject (program .p384) := aapcs64.plain_words (by decide +kernel)
+
 theorem p256_z (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.aarch64.p256_montjmixadd.p256_montjmixadd p3 p1 p2 ⦃ r => Seen .p256 (pairs p1.val 6)
       (pairs (p2.val.take 4) 2) (((r.val.drop 8).take 4).map (·.bv)) ⦄ :=
-  z_spec (aapcs64_call.mixadd (.p256 p3 p1 p2)) rfl rfl rfl rfl rfl (more := []) rfl p256_sail.1
+  z_spec ((aapcs64_call.mixadd (.p256 p3 p1 p2)).sailBlock p256_released) rfl rfl rfl rfl rfl (more := []) rfl p256_sail.1
 
 theorem p384_z (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
     low.aarch64.p384_montjmixadd.p384_montjmixadd p3 p1 p2 ⦃ r => Seen .p384 (pairs p1.val 9)
       (pairs (p2.val.take 6) 3) (((r.val.drop 12).take 6).map (·.bv)) ⦄ :=
-  z_spec (aapcs64_call.mixadd (.p384 p3 p1 p2)) rfl rfl rfl rfl rfl
+  z_spec ((aapcs64_call.mixadd (.p384 p3 p1 p2)).sailBlock p384_released) rfl rfl rfl rfl rfl
     (more := [.x20, .x21, .x22, .x23, .x24, .x25, .x26]) rfl p384_sail.1
 
 end rind.aarch64.mix

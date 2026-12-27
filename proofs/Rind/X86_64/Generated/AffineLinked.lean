@@ -16,9 +16,8 @@ def affinexCall := assembly_call% "rind::low::x86_64::ecp_nistz256::ecp_nistz256
   rind.x86_64.affine.affinexCall p1
   (rind.x86_64.affine.bindingX .rdi .rsi .rdx)
 
-inductive AffineLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive AffineLinked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | affine (a b) :
       AffineLinked (affineCall a b)
   | affinex (a b t) :

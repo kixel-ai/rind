@@ -24,9 +24,8 @@ def openSseCall := assembly_call% "rind::low::x86_64::chacha20poly1305::open_sse
   rind.x86_64.onePass.openSse msg
   (rind.x86_64.onePass.binding rind.x86_64.onePass.Sse .rdi .rsi .rdx .rcx .r8 .r9 32 36)
 
-inductive ChaCha20Poly1305Linked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | sealAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
       ChaCha20Poly1305Linked (sealAvx2Call t key nonce aad msg)
   | openAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :

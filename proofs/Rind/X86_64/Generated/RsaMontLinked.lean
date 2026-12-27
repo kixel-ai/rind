@@ -32,9 +32,8 @@ def rsazSqrCall := assembly_call% "rind::low::x86_64::rsaz::rsaz_1024_sqr_avx2"
   rind.x86_64.rsazBinding.sqrCall _
   (rind.x86_64.rsazBinding.sqrBinding .rdi .rsi .rdx .rcx .r8)
 
-inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive RsaMontLinked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | rsazNorm2red (t r a) :
       RsaMontLinked (rsazNorm2redCall t r a)
   | rsazRed2norm (t r a) :

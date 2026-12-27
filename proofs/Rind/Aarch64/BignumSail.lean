@@ -49,7 +49,7 @@ private theorem compose {c : Prog isa} {start : Taint} {Pre : State → Prop}
   simp only [Bool.and_eq_true] at ok
   obtain ⟨_, _, _, _, left, right, rx, ry, px, py, tx, ty⟩ :=
     (lay.lifted ok.1 ok.2).constant ct trivial trivial pub e f rel rel' sym sym' rfl pc
-  exact ⟨_, _, _, ws, _, _, _, _, e, f, enc, left.run, right.run, rx, ry, px, py.trans px.symm, tx, ty⟩
+  exact ⟨_, _, _, ws, _, _, _, _, e, f, enc, left.run, right.run, rx, ry, px, py.trans px.symm, tx.trace, ty.trace⟩
 
 private theorem standard {c : Prog isa} {start : Taint} {Pre : State → Prop}
     (wp : ∀ s, Pre s → WP isa c s (fun _ => True))

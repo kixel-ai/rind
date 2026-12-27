@@ -103,6 +103,7 @@ on:
       - rind-tests/tests/zeroing.rs
       - admin/drop-cosim
       - admin/drop-cosim.rs
+      - admin/aarch64-words
       - admin/linked-words
       - admin/test-rust-mask
       - admin/olean-audit.lean

@@ -1,19 +1,16 @@
 module
-import Rind.Aarch64.Aapcs64Proof
+import Rind.Aarch64.Aapcs64Possible
 import all Rind.Aarch64.Abi.PointSelect
 import Rind.Aarch64.Boundary
 import all Rind.Aarch64.PointSelectSail
 
-theorem rind.aarch64.pointSelect_possible {α} {c : ArmPilot.Routine.SailCall α} :
-    rind.aarch64.PointSelectLinked c → rind.abi.Possible c := by
-  rintro ⟨⟩; exact (rind.aarch64.aapcs64.sail_possible _).imp_right fun h s u _ _ => h s u
+theorem rind.aarch64.pointSelect_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.PointSelectLinked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 
 namespace rind.aarch64
-open VG
-theorem pointSelect.sail_constant_time : ArmPilot.Routine.SailCT (registered_sail_program%
-    "rind::low::aarch64::bignum_point_select::bignum_aff_point_select_p521_neon") Pre (pointers [.x0, .x1]) :=
-  fun loaded pc hs ht ⟨regs, sp⟩ => sail.constant_time loaded pc ⟨(), hs⟩ ⟨(), ht⟩
-    ⟨fun r hr => regs r (by revert hr; cases r <;> decide), nofun, sp, by simp⟩
+open VG aapcs64
+theorem pointSelect.sail_constant_time : release.bignum_point_select.bignum_aff_point_select_p521_neon.ConstantTime
+    (Described fun s => ∃ _ : Unit, Pre s) (Public [0, 1]) := masked_constant_time _ sail
 end rind.aarch64
 
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect using rind.aarch64.pointSelect_possible

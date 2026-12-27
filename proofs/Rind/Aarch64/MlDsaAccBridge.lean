@@ -9,13 +9,13 @@ public import Rind.Aarch64.MlDsaAccSail
 state and turns their result into Rust's. -/
 
 open Aeneas Aeneas.Std Result VG VG.AArch64
-open rind.abi rind.mldsaCall rind.aarch64.mldsa rind.aarch64.aapcs64 rind.aarch64.asm rind.spec.s2n.mldsa
+open rind.abi rind.mldsaCall rind.aarch64.mldsa rind.aarch64.model rind.aarch64.asm rind.spec.s2n.mldsa
 
 namespace rind.aarch64.acc
 
-theorem result {n : Usize} {d : CallDesc Coeffs} {c : Coeffs} {a b : Rows n} {rust : Result Coeffs} {prog : Prog I} {loads}
+theorem result {n : Usize} {d : CallDesc Coeffs} {c : Coeffs} {a b : Rows n} {rust : Result Coeffs} {prog : Prog I}
     (statics : d.statics = []) (args : d.args = [(.x0, .refMut (bytes c) 4), (.x1, .ref (bytes a) 32), (.x2, .ref (bytes b) 32)])
-    (clobbers : d.clobbers = gs) (vectors : d.vectors = vs) (sound : abi.Sound (d.sailBlock rust prog loads))
+    (clobbers : d.clobbers = gs) (vectors : d.vectors = vs) (sound : abi.Sound (d.sailBlock rust prog))
     (correct : ∀ s, Pre n.val s → ∃ t u, ArmPilot.Routine.SailBlock prog s t u ∧ Post n.val s u)
     (ha : Bounded n.val 8380416 (word a)) (hb : Bounded n.val 75423752 (word b)) :
     rust ⦃ r => ∀ i < 256, ResultAt n.val (word a) (word b) (fun i => (r.val[i]!).val) i ⦄ := by
@@ -51,18 +51,18 @@ theorem mldsa_pointwise_acc_l4_spec (c : Coeffs) (a b : Rows 4#usize)
     (ha : Bounded 4 8380416 (word a)) (hb : Bounded 4 75423752 (word b)) :
     low.aarch64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 c a b ⦃ r => ∀ i < 256,
       ResultAt 4 (word a) (word b) (fun i => (r.val[i]!).val) i ⦄ :=
-  result rfl rfl rfl rfl (aapcs64_call.mldsa (.l4 c a b)) l4_sail.1 ha hb
+  result rfl rfl rfl rfl (aapcs64_call.mldsa (.l4 c a b)).sailBlock l4_sail.1 ha hb
 
 theorem mldsa_pointwise_acc_l5_spec (c : Coeffs) (a b : Rows 5#usize)
     (ha : Bounded 5 8380416 (word a)) (hb : Bounded 5 75423752 (word b)) :
     low.aarch64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 c a b ⦃ r => ∀ i < 256,
       ResultAt 5 (word a) (word b) (fun i => (r.val[i]!).val) i ⦄ :=
-  result rfl rfl rfl rfl (aapcs64_call.mldsa (.l5 c a b)) l5_sail.1 ha hb
+  result rfl rfl rfl rfl (aapcs64_call.mldsa (.l5 c a b)).sailBlock l5_sail.1 ha hb
 
 theorem mldsa_pointwise_acc_l7_spec (c : Coeffs) (a b : Rows 7#usize)
     (ha : Bounded 7 8380416 (word a)) (hb : Bounded 7 75423752 (word b)) :
     low.aarch64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 c a b ⦃ r => ∀ i < 256,
       ResultAt 7 (word a) (word b) (fun i => (r.val[i]!).val) i ⦄ :=
-  result rfl rfl rfl rfl (aapcs64_call.mldsa (.l7 c a b)) l7_sail.1 ha hb
+  result rfl rfl rfl rfl (aapcs64_call.mldsa (.l7 c a b)).sailBlock l7_sail.1 ha hb
 
 end rind.aarch64.acc

@@ -4,7 +4,7 @@ public import Rind.Aarch64.Generated.CompareLinked
 
 namespace rind.aarch64
 
-axiom aapcs64_call.compare {α} {c : ArmPilot.Routine.SailBlockCall α} :
+axiom aapcs64_call.compare {α} {c : aapcs64.Call α} :
     CompareLinked c → abi.Sound c
 
 end rind.aarch64

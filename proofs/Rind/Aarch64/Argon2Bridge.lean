@@ -8,7 +8,7 @@ public import Rind.Aarch64.Argon2Sail
 /-! The generic call rule gives the Argon2 compressors' proof its entry state
 and turns its output into Rust's. -/
 
-open Aeneas Aeneas.Std Result VG VG.AArch64 rind.abi rind.aarch64.aapcs64
+open Aeneas Aeneas.Std Result VG VG.AArch64 rind.abi rind.aarch64.model
 open Rind.AArch64.Argon2 rind.argon2.low.generic.argon2
 namespace rind.aarch64.argon2Call
 
@@ -24,7 +24,7 @@ def dst : Option Argon2Block → Arg
 
 /-- The proof covers a call of either kernel in either mode. -/
 theorem compress {sha : Bool} {x y : Argon2Block} {out : Option Argon2Block} {d : CallDesc Argon2Block}
-    {rust : Result Argon2Block} {loads} (sound : abi.Sound (d.sail rust (prog sha) loads))
+    {rust : Result Argon2Block} (sound : abi.Sound (d.sail rust (prog sha)))
     (args : d.args = [(.x0, dst out), (.x1, .ref (bytes x) 64), (.x2, .ref (bytes y) 64),
       (.x3, .imm (if out.isSome then 1 else 0))])
     (stack : d.stack = if sha then 2048 else 2128) (statics : d.statics = [])

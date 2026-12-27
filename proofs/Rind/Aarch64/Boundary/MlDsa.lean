@@ -1,28 +1,25 @@
 module
-import Rind.Aarch64.Aapcs64Proof
+import Rind.Aarch64.Aapcs64Possible
 import all Rind.Aarch64.Abi.MlDsa
 import Rind.Aarch64.Boundary
 import all Rind.Aarch64.MlDsaAccSail
 
-theorem rind.aarch64.mldsa_possible {α} {c : ArmPilot.Routine.SailBlockCall α} :
-    rind.aarch64.MlDsaLinked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sailBlock_possible _).imp_right fun h s u _ _ => h s u
+theorem rind.aarch64.mldsa_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.MlDsaLinked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 
 namespace rind.aarch64
-open VG
-theorem acc.pointers {n p} (h : ArmPilot.Routine.SailBlockCT p (Pre n) Pub) :
-    ArmPilot.Routine.SailBlockCT p (Pre n) (pointers [.x0, .x1, .x2]) :=
-  fun loaded pc hs ht ⟨regs, sp⟩ => h loaded pc hs ht
-    ⟨regs _ (by simp), regs _ (by simp), regs _ (by simp), sp⟩
-theorem acc.l4_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
-    "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4") (Pre 4) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
-  acc.pointers l4_sail.2.1
-theorem acc.l5_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
-    "rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5") (Pre 5) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
-  acc.pointers l5_sail.2.1
-theorem acc.l7_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
-    "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7") (Pre 7) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
-  acc.pointers l7_sail.2.1
+open VG aapcs64
+theorem acc.timing {n p} {code : Code} (h : ArmPilot.Routine.SailBlockCT p (Pre n) Pub)
+    (words : object code.body = ArmPilot.Routine.inlineObject p) (block : code.inline = true) :
+    code.ConstantTime (Described (Pre n)) (Public [0, 1, 2]) :=
+  block_constant_time h words (fun rel rel' _ same =>
+    ⟨same.gpr rel rel', same.gpr rel rel', same.gpr rel rel', same.sp rel rel'⟩) block
+theorem acc.l4_constant_time : release.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4.ConstantTime
+    (Described (Pre 4)) (Public [0, 1, 2]) := acc.timing l4_sail.2.1 (by release_words) rfl
+theorem acc.l5_constant_time : release.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5.ConstantTime
+    (Described (Pre 5)) (Public [0, 1, 2]) := acc.timing l5_sail.2.1 (by release_words) rfl
+theorem acc.l7_constant_time : release.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7.ConstantTime
+    (Described (Pre 7)) (Public [0, 1, 2]) := acc.timing l7_sail.2.1 (by release_words) rfl
 end rind.aarch64
 
 #check_spec_boundary rind.aarch64.aapcs64_call.mldsa using rind.aarch64.mldsa_possible

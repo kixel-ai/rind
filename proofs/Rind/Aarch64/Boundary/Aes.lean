@@ -1,5 +1,5 @@
 module
-import Rind.Aarch64.Aapcs64Proof
+import Rind.Aarch64.Aapcs64Possible
 import all Rind.Aarch64.Abi.Aes
 import all Rind.Aarch64.AesBlock
 import all Rind.Aarch64.AesCbc
@@ -7,38 +7,38 @@ import all Rind.Aarch64.AesCtr8
 import all Rind.Aarch64.AesSail
 import Rind.Aarch64.Boundary
 
-theorem rind.aarch64.aes_possible {α} {c : ArmPilot.Routine.SailCall α} :
-    rind.aarch64.AesLinked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sail_possible _).imp_right fun h s u _ _ => h s u
+theorem rind.aarch64.aes_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.AesLinked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 
--- The entries leave the keys, blocks and CTR's counter to differ.
 namespace rind.aarch64
-open VG
+open VG aapcs64
+-- The AES calls' entries leave the keys, blocks and CTR's counter to differ.
 namespace aesBlock
-open ArmPilot.Routine Rind.AArch64.AesBlock
-local macro "timed " thm:ident code:term:max pre:term:max rs:term:max sail:term:max : command =>
-  `(theorem $thm : SailCT $code (fun s => ∃ x, $pre x s) (pointers $rs) := timing $code $rs $sail)
-timed encrypt128 (prog false 10) (BlockPre false 10) [.x0, .x1, .x2] (block_sail false (by simp))
-timed encrypt192 (prog false 12) (BlockPre false 12) [.x0, .x1, .x2] (block_sail false (by simp))
-timed encrypt256 (prog false 14) (BlockPre false 14) [.x0, .x1, .x2] (block_sail false (by simp))
-timed decrypt128 (prog true 10) (BlockPre true 10) [.x0, .x1] (block_sail true (by simp))
-timed decrypt192 (prog true 12) (BlockPre true 12) [.x0, .x1] (block_sail true (by simp))
-timed decrypt256 (prog true 14) (BlockPre true 14) [.x0, .x1] (block_sail true (by simp))
-timed expand128 (schedule128 false) (ExpandPre .AES_128) [.x0, .x1] (expand_sail false .AES_128)
-timed expandInverse128 (schedule128 true) (ExpandPre .AES_128) [.x0, .x1] (expand_sail true .AES_128)
-timed expand192 (schedule192 false) (ExpandPre .AES_192) [.x0, .x1] (expand_sail false .AES_192)
-timed expandInverse192 (schedule192 true) (ExpandPre .AES_192) [.x0, .x1] (expand_sail true .AES_192)
-timed expand256 (schedule256 false) (ExpandPre .AES_256) [.x0, .x1] (expand_sail false .AES_256)
-timed expandInverse256 (schedule256 true) (ExpandPre .AES_256) [.x0, .x1] (expand_sail true .AES_256)
-timed ctr128 (ctr8 10) (Ctr8Entry 10) [.x0, .x1, .x2, .x3] (ctr8_sail (by simp))
-timed ctr192 (ctr8 12) (Ctr8Entry 12) [.x0, .x1, .x2, .x3] (ctr8_sail (by simp))
-timed ctr256 (ctr8 14) (Ctr8Entry 14) [.x0, .x1, .x2, .x3] (ctr8_sail (by simp))
-timed cbcEnc128 (cbcEnc 10) (CbcEntry 10) [.x0, .x1, .x2, .x3] (cbc_sail false (by simp))
-timed cbcEnc192 (cbcEnc 12) (CbcEntry 12) [.x0, .x1, .x2, .x3] (cbc_sail false (by simp))
-timed cbcEnc256 (cbcEnc 14) (CbcEntry 14) [.x0, .x1, .x2, .x3] (cbc_sail false (by simp))
-timed cbcDec128 (cbcDec 10) (CbcEntry 10) [.x0, .x1, .x2, .x3] (cbc_sail true (by simp))
-timed cbcDec192 (cbcDec 12) (CbcEntry 12) [.x0, .x1, .x2, .x3] (cbc_sail true (by simp))
-timed cbcDec256 (cbcDec 14) (CbcEntry 14) [.x0, .x1, .x2, .x3] (cbc_sail true (by simp))
+open Rind.AArch64.AesBlock
+local macro "timed " thm:ident code:ident pre:term:max rs:term:max sail:term:max : command =>
+  `(theorem $thm : ($code).ConstantTime (Described fun s => ∃ x, $pre x s) (Public $rs) :=
+    masked_constant_time $rs $sail)
+timed encrypt128 release.aes.aes128_block_asm (BlockPre false 10) [0, 1, 2] (block_sail false (by simp))
+timed encrypt192 release.aes.aes192_block_asm (BlockPre false 12) [0, 1, 2] (block_sail false (by simp))
+timed encrypt256 release.aes.aes256_block_asm (BlockPre false 14) [0, 1, 2] (block_sail false (by simp))
+timed decrypt128 release.aes.aes128_block_dec_asm (BlockPre true 10) [0, 1] (block_sail true (by simp))
+timed decrypt192 release.aes.aes192_block_dec_asm (BlockPre true 12) [0, 1] (block_sail true (by simp))
+timed decrypt256 release.aes.aes256_block_dec_asm (BlockPre true 14) [0, 1] (block_sail true (by simp))
+timed expandInverse128 release.aes.aes128_expand_inverse_asm (ExpandPre .AES_128) [0, 1] (expand_sail true .AES_128)
+timed expandInverse192 release.aes.aes192_expand_inverse_asm (ExpandPre .AES_192) [0, 1] (expand_sail true .AES_192)
+timed expandInverse256 release.aes.aes256_expand_inverse_asm (ExpandPre .AES_256) [0, 1] (expand_sail true .AES_256)
+timed expand128 release.aes.aes128_expand_asm (ExpandPre .AES_128) [0, 1] (expand_sail false .AES_128)
+timed expand192 release.aes.aes192_expand_asm (ExpandPre .AES_192) [0, 1] (expand_sail false .AES_192)
+timed expand256 release.aes.aes256_expand_asm (ExpandPre .AES_256) [0, 1] (expand_sail false .AES_256)
+timed ctr128 release.aes_ctr.aes128_ctr8_asm (Ctr8Entry 10) [0, 1, 2, 3] (ctr8_sail (by simp))
+timed ctr192 release.aes_ctr.aes192_ctr8_asm (Ctr8Entry 12) [0, 1, 2, 3] (ctr8_sail (by simp))
+timed ctr256 release.aes_ctr.aes256_ctr8_asm (Ctr8Entry 14) [0, 1, 2, 3] (ctr8_sail (by simp))
+timed cbcEnc128 release.aes_cbc.aes128_cbc_encrypt_asm (CbcEntry 10) [0, 1, 2, 3] (cbc_sail false (by simp))
+timed cbcEnc192 release.aes_cbc.aes192_cbc_encrypt_asm (CbcEntry 12) [0, 1, 2, 3] (cbc_sail false (by simp))
+timed cbcEnc256 release.aes_cbc.aes256_cbc_encrypt_asm (CbcEntry 14) [0, 1, 2, 3] (cbc_sail false (by simp))
+timed cbcDec128 release.aes_cbc.aes128_cbc_decrypt_asm (CbcEntry 10) [0, 1, 2, 3] (cbc_sail true (by simp))
+timed cbcDec192 release.aes_cbc.aes192_cbc_decrypt_asm (CbcEntry 12) [0, 1, 2, 3] (cbc_sail true (by simp))
+timed cbcDec256 release.aes_cbc.aes256_cbc_decrypt_asm (CbcEntry 14) [0, 1, 2, 3] (cbc_sail true (by simp))
 end aesBlock
 end rind.aarch64
 

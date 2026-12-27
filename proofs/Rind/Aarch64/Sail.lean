@@ -39,6 +39,14 @@ theorem Padding.run {n pcs} (h : Padding im p n q pcs) (a : Machine) (pc : a.pc 
     rw [pc] at path
     exact .seq path (ih _ rfl)
 
+/-- A run appends `data` to the trace and leaves x18, which RindIsa's states omit. -/
+structure Logged (a z : Machine) (data : List Addr) : Prop where
+  trace : z.trace = a.trace ++ data
+  x18 : z.x 18 = a.x 18
+
+theorem Logged.trans {a m z : Machine} {x y : List Addr} (l : Logged a m x) (r : Logged m z y) :
+    Logged a z (x ++ y) := ⟨by rw [r.trace, l.trace, List.append_assoc], r.x18.trans l.x18⟩
+
 def feed (s : State) (u : Inputs) : State := { s with vg.unknowns := u }
 
 /-- Each continuation may choose its own remaining inputs. A common bound
@@ -53,7 +61,7 @@ def PrefixRun (code : Prog isa) (s : State) (t : List Leak) (b : State) (xs : Li
 def Lifts (im : Image) (code : Prog isa) (start stop : Addr) : Prop :=
   ∃ D, UniqueTrace D ∧ ∀ s a n, RindRelated s a → s.vg.syms = im.symbols → a.pc = start → Total code s n →
     ∃ t b xs pcs z, PrefixRun code s t b xs ∧ SailExec im a pcs z ∧ RindRelated b z ∧ b.vg.syms = im.symbols ∧ z.pc = stop ∧
-      ∃ data, D t pcs data ∧ z.trace = a.trace ++ data
+      ∃ data, D t pcs data ∧ Logged a z data
 
 variable {im : Image} {p q r : Addr} {c d : Prog isa}
 
@@ -78,7 +86,7 @@ theorem Lifts.seq (left : Lifts im c p q) (right : Lifts im d q r) :
       rw [(x.det (run u)).2] at y
       exact ⟨_, _, y, by omega⟩
   obtain ⟨v, f, ys, k, z, run', steps', rf, sf, pz, y, dy, ty⟩ := right b m n rb sb pm second
-  refine ⟨t ++ v, f, xs ++ ys, _, z, ?_, .seq steps steps', rf, sf, pz, _, .join dx dy, by rw [ty, tx, List.append_assoc]⟩
+  refine ⟨t ++ v, f, xs ++ ys, _, z, ?_, .seq steps steps', rf, sf, pz, _, .join dx dy, tx.trans ty⟩
   intro tail
   rw [supply_append]
   exact .seq (run _) (run' _)
@@ -130,7 +138,7 @@ theorem Lifts.loop {cond : Cond} (body : Lifts im c p q) (test : Routes im cond 
     have path := SailExec.seq steps (test b m flag rb.toRelated eval pm)
     cases flag with
     | false =>
-      refine ⟨t ++ [.branch false], b, xs, _, _, ?_, path, ?_, sb, rfl, x, by rw [pm]; exact .done dx, tx⟩
+      refine ⟨t ++ [.branch false], b, xs, _, _, ?_, path, ?_, sb, rfl, x, by rw [pm]; exact .done dx, ⟨tx.trace, tx.x18⟩⟩
       · intro tail
         exact .loopExit (run tail) ((stable tail).trans eval)
       · exact ⟨⟨rb.gpr, rb.sp, rb.nzcv, rb.dit, rb.low, rb.mem⟩, rb.fp⟩
@@ -147,7 +155,7 @@ theorem Lifts.loop {cond : Cond} (body : Lifts im c p q) (test : Routes im cond 
         ih (n - 1) (by have := rest.2; omega) b { m with pc := p }
           ⟨⟨rb.gpr, rb.sp, rb.nzcv, rb.dit, rb.low, rb.mem⟩, rb.fp⟩ sb rfl rest.1
       refine ⟨t ++ .branch true :: v, f, xs ++ ys, _, _, ?_, .seq path path', rf, sf, pz,
-        x ++ y, by rw [pm]; exact .more dx dy, by rw [ty]; simp [tx]⟩
+        x ++ y, by rw [pm]; exact .more dx dy, .trans (m := { m with pc := p }) ⟨tx.trace, tx.x18⟩ ty⟩
       intro tail
       rw [supply_append]
       exact .loopNext (run _) ((stable _).trans eval) (next _)
@@ -229,7 +237,8 @@ theorem Lifts.call (name : String) (off : Int) (reach : -2^25 ≤ off ∧ off < 
       (t := []) (l := [p]) (x := []) ⟨rfl,rfl,rfl⟩
       (.join obs (u := []) (k := [r]) (y := []) ⟨rfl,rfl,rfl⟩))
   · have same : m.trace = a.trace := by rw [show m = _ from shape]; rfl
-    simpa [trace, same] using effects.trace
+    have kept : m.x 18 = a.x 18 := by rw [show m = _ from shape]; rfl
+    exact ⟨by simpa [trace.trace, same] using effects.trace, effects.x18.trans (trace.x18.trans kept)⟩
 
 
 /-- Only instruction-local facts enter a block certificate. Ordinary words
@@ -263,12 +272,11 @@ inductive Placed (im : Image) : List Instr → Addr → Addr → Prop
       Legal (.align k) → Padding im p n q pcs →
       Placed im is q r → Placed im (.vg (.align k) :: is) p r
 
-/-- The states omit x18, which the instructions they describe do not name. -/
 theorem Placed.run {is} (h : Placed im is p r) (scope : Supported is) :
     ∃ D, UniqueTrace D ∧ ∀ {s b : State} {t : List Leak} {a : Machine},
     RindRelated s a → s.vg.syms = im.symbols → a.pc = p → execBlock isa is s = some (b, t) →
     ∃ pcs z, SailExec im a pcs z ∧ RindRelated b z ∧ b.vg.syms = im.symbols ∧ z.pc = r ∧
-      (∃ data, D t pcs data ∧ z.trace = a.trace ++ data ∧ z.x 18 = a.x 18) ∧
+      (∃ data, D t pcs data ∧ Logged a z data) ∧
       ∀ u, execBlock isa is (feed s u) = some (feed b u, t) := by
   induction h with
   | nil =>
@@ -294,10 +302,10 @@ theorem Placed.run {is} (h : Placed im is p r) (scope : Supported is) :
       subst y
       obtain ⟨z, stepOk, rm, ef⟩ := go s a m rel (ready a) e
       obtain ⟨sy, change⟩ := stable s m e
-      obtain ⟨pcs, f, path, rf, sf, pf, ⟨data, obs, trace, x18⟩, rerun⟩ :=
+      obtain ⟨pcs, f, path, rf, sf, pf, ⟨data, obs, trace⟩, rerun⟩ :=
         ih rm (sy.trans sym) (ef.pc.trans (congrArg (· + 4) pc)) rest
       refine ⟨_, f, .seq (.word (pc ▸ fetch) stepOk) path, rf, sf, pf, ?_, fun u => ?_⟩
-      · exact ⟨_, .join ⟨_, count s, rfl, by rw [pc], rfl⟩ obs, by rw [trace, ef.trace, List.append_assoc], x18.trans ef.x18⟩
+      · exact ⟨_, .join ⟨_, count s, rfl, by rw [pc], rfl⟩ obs, .trans ⟨ef.trace, ef.x18⟩ trace⟩
       simp only [execBlock, (change u).1, (change u).2, rerun u, Option.map_some]
   | @address p r d name off is _ _ words hi lo _ ih =>
     obtain ⟨D, hd, ih⟩ := ih (fun i hi => scope i (List.mem_cons_of_mem _ hi))
@@ -310,11 +318,11 @@ theorem Placed.run {is} (h : Placed im is p r) (scope : Supported is) :
     obtain ⟨⟨_, v⟩, rest, rfl, rfl⟩ := ok
     obtain ⟨j, z, first, mid, second, rm, ef⟩ :=
       adrOffset d name off s m a rel e (by rw [sym, pc]; exact words)
-    obtain ⟨pcs, f, path, rf, sf, pf, ⟨data, obs, trace, x18⟩, rerun⟩ :=
+    obtain ⟨pcs, f, path, rf, sf, pf, ⟨data, obs, trace⟩, rerun⟩ :=
       ih rm sym (ef.pc.trans (congrArg (· + 8) pc)) rest
     refine ⟨_, f, .seq (.word (pc ▸ hi) first) (.seq (.word ?_ second) path), rf, sf, pf, ?_, fun u => ?_⟩
     · rw [mid, pc]; exact lo
-    · refine ⟨data, ?_, by rw [trace, ef.trace]; simp [addrs], x18.trans ef.x18⟩
+    · refine ⟨data, ?_, by rw [trace.trace, ef.trace]; simp [addrs], trace.x18.trans ef.x18⟩
       rw [mid, pc]
       exact .join (t := []) (l := [p,p+4]) (x := []) ⟨rfl,rfl,rfl⟩ obs
     · have e' : exec (.adrOffset d name off) (feed s u) = some (feed m u) := rfl
@@ -332,11 +340,11 @@ theorem Placed.run {is} (h : Placed im is p r) (scope : Supported is) :
     obtain ⟨⟨_, v⟩, rest, rfl, rfl⟩ := ok
     obtain ⟨j, z, first, mid, second, rm, ef⟩ :=
       rindSymbol d name s m a rel e (by rw [sym, pc]; exact words)
-    obtain ⟨pcs, f, path, rf, sf, pf, ⟨data, obs, trace, x18⟩, rerun⟩ :=
+    obtain ⟨pcs, f, path, rf, sf, pf, ⟨data, obs, trace⟩, rerun⟩ :=
       ih rm sym (ef.pc.trans (congrArg (· + 8) pc)) rest
     refine ⟨_, f, .seq (.word (pc ▸ hi) first) (.seq (.word ?_ second) path), rf, sf, pf, ?_, fun u => ?_⟩
     · rw [mid, pc]; exact lo
-    · refine ⟨data, ?_, by rw [trace, ef.trace]; simp [addrs, AArch64.addrs], x18.trans ef.x18⟩
+    · refine ⟨data, ?_, by rw [trace.trace, ef.trace]; simp [addrs, AArch64.addrs], trace.x18.trans ef.x18⟩
       rw [mid, pc]
       exact .join (t := []) (l := [p,p+4]) (x := []) ⟨rfl,rfl,rfl⟩ obs
     · have e' : exec (.vg (.adrSym d name)) (feed s u) = some (feed m u) := rfl
@@ -355,7 +363,7 @@ theorem Placed.run {is} (h : Placed im is p r) (scope : Supported is) :
       ⟨⟨rel.gpr, rel.sp, rel.nzcv, rel.dit, rel.low, rel.mem⟩, rel.fp⟩
     obtain ⟨l, z, path, rb, sb, pz, ⟨data, obs, log⟩, rerun⟩ := ih rm sym rfl rest
     refine ⟨_, z, .seq (pad.run a pc) path, rb, sb, pz,
-      ⟨data, .join (t := []) (l := pcs) (x := []) ⟨rfl,rfl,rfl⟩ obs, log⟩, fun u => ?_⟩
+      ⟨data, .join (t := []) (l := pcs) (x := []) ⟨rfl,rfl,rfl⟩ obs, log.trace, log.x18⟩, fun u => ?_⟩
     have e' : exec (.vg (.align k)) (feed s u) = some (feed s u) := rfl
     simp only [execBlock, e', rerun u, Option.map_some]
     rfl
@@ -367,8 +375,8 @@ theorem Placed.lifts {is} (h : Placed im is p r) (scope : Supported is) : Lifts 
   obtain ⟨t, b, e, _⟩ := total s.vg.unknowns
   cases e with
   | block ok =>
-    obtain ⟨pcs, z, path, rb, sb, pz, ⟨data, obs, log, _⟩, rerun⟩ := go rel sym pc ok
-    refine ⟨t, b, [], pcs, z, ?_, path, rb, sb, pz, data, obs, log⟩
+    obtain ⟨pcs, z, path, rb, sb, pz, obs, rerun⟩ := go rel sym pc ok
+    refine ⟨t, b, [], pcs, z, ?_, path, rb, sb, pz, obs⟩
     intro tail
     rw [show supply [] tail = tail by funext i; simp [supply]]
     exact .block (rerun tail)
@@ -399,7 +407,7 @@ theorem Lifts.branch {cond : Cond} {u : Addr} (test : Routes im cond p q u)
       | iteF _ run => exact ⟨_, _, run, by simp at h; omega⟩
     obtain ⟨t, b, xs, pcs, z, e, path, rb, sb, pz, data, obs, trace⟩ := no _ _ n ra sym rfl sub
     exact ⟨.branch false :: t, b, xs, _, z, fun u => .iteF ((stable _).trans hx) (e u),
-      .seq stepOk path, rb, sb, pz, data, by rw [pc]; exact .no obs, trace⟩
+      .seq stepOk path, rb, sb, pz, data, by rw [pc]; exact .no obs, trace.trace, trace.x18⟩
   · have sub : Total c s n := by
       intro u
       obtain ⟨_, _, run, h⟩ := total u
@@ -408,7 +416,7 @@ theorem Lifts.branch {cond : Cond} {u : Addr} (test : Routes im cond p q u)
       | iteT _ run => exact ⟨_, _, run, by simp at h; omega⟩
     obtain ⟨t, b, xs, pcs, z, e, path, rb, sb, pz, data, obs, trace⟩ := yes _ _ n ra sym rfl sub
     exact ⟨.branch true :: t, b, xs, _, z, fun u => .iteT ((stable _).trans hx) (e u),
-      .seq stepOk path, rb, sb, pz, data, by rw [pc]; exact .yes obs, trace⟩
+      .seq stepOk path, rb, sb, pz, data, by rw [pc]; exact .yes obs, trace.trace, trace.x18⟩
 
 theorem Lifts.jump {w : BitVec 32} {off : Int}
     (fetch : im.fetch p = some w) (edge : JumpAt off w)
@@ -419,7 +427,7 @@ theorem Lifts.jump {w : BitVec 32} {off : Int}
   have ra : RindRelated s (target a off true) := ⟨⟨rel.gpr, rel.sp, rel.nzcv, rel.dit, rel.low, rel.mem⟩, rel.fp⟩
   obtain ⟨t, b, xs, pcs, z, e, path, rb, sb, pz, data, obs, trace⟩ := body _ _ n ra sym (by simp [target, pc]) total
   exact ⟨t, b, xs, _, z, e, .seq (.word (pc ▸ fetch) (edge a)) path, rb, sb, pz,
-    data, by rw [pc]; exact .join (t := []) (l := [p]) (x := []) ⟨rfl,rfl,rfl⟩ obs, trace⟩
+    data, by rw [pc]; exact .join (t := []) (l := [p]) (x := []) ⟨rfl,rfl,rfl⟩ obs, trace.trace, trace.x18⟩
 
 /-- The trace determines the observations through RET, including which
 return site is reached by a routine with multiple exits. -/
@@ -428,7 +436,7 @@ def ThroughRet (im : Image) (c : Prog isa) (p : Addr) : Prop :=
       RindRelated s a → s.vg.syms = im.symbols → a.pc = p →
       (∀ u, ∃ b, Exec isa c (feed s u) trace b ∧ b.vg.gpr .x30 = s.vg.gpr .x30 ∧ post b) →
       ∃ pcs data z b, SailExec im a pcs z ∧ RindRelated b z ∧ z.pc = a.x 30 ∧ post b ∧
-        D trace pcs data ∧ z.trace = a.trace ++ data
+        D trace pcs data ∧ Logged a z data
 
 /-- ABI preservation discharges the outer return. The model proof is used
 at the internally constructed stream, after the last call has been linked. -/
@@ -449,7 +457,7 @@ theorem Lifts.routine (body : Lifts im c p r)
   have valid : isa.ret s b = some b := by simp [isa, AArch64.ret, link]
   obtain ⟨m, stepOk, rm, ef⟩ := rind_returns s b b z rb valid
   refine ⟨_, data, m, b, .seq path (.word (pz ▸ ret) stepOk), rm,
-    ef.pc.trans (rel.gpr .x30).symm, ok, ?_, by simpa [log] using ef.trace⟩
+    ef.pc.trans (rel.gpr .x30).symm, ok, ?_, by simpa [log.trace] using ef.trace, ef.x18.trans log.x18⟩
   rw [(run.det (e b.vg.unknowns)).1, pz]
   simpa using (Chain.join (E := Fixed [r]) obs (u := []) (k := [r]) (y := []) ⟨rfl,rfl,rfl⟩)
 
@@ -472,14 +480,14 @@ theorem ThroughRet.branch {cond : Cond} (test : Routes im cond p q r)
         obtain ⟨v, run, h⟩ := contract u
         cases run with | iteT _ sub => exact ⟨v, sub, h⟩
     exact ⟨_, _, _, _, .seq (test s a true rel.toRelated eval pc) path, rb, lr, ok,
-      by rw [pc]; exact .yes obs, log⟩
+      by rw [pc]; exact .yes obs, log.trace, log.x18⟩
   | @iteF _ _ _ _ _ t eval _ =>
     obtain ⟨_, _, _, _, path, rb, lr, ok, obs, log⟩ :=
       no t post (next r) sym rfl fun u => by
         obtain ⟨v, run, h⟩ := contract u
         cases run with | iteF _ sub => exact ⟨v, sub, h⟩
     exact ⟨_, _, _, _, .seq (test s a false rel.toRelated eval pc) path, rb, lr, ok,
-      by rw [pc]; exact .no obs, log⟩
+      by rw [pc]; exact .no obs, log.trace, log.x18⟩
 
 /-- The direction comparison before a tail branch consumes no inputs and
 leaves the outer link intact. -/
@@ -491,7 +499,7 @@ theorem ThroughRet.cmp {reg : AArch64.Reg} (cmp : Placed im [.cmpImmW reg 0] p q
   refine ⟨Chain D E, hd.chain he, ?_⟩
   intro s a t post rel sym pc contract
   let m := { s with vg := s.vg.flagsAdd (s.vg.read .w reg) (~~~0#32) true }
-  obtain ⟨_, z, path, rm, sm, pz, ⟨_, obs, log, _⟩, rerun⟩ :=
+  obtain ⟨_, z, path, rm, sm, pz, ⟨_, obs, log⟩, rerun⟩ :=
     first (b := m) (t := []) rel sym pc rfl
   obtain ⟨_, _, _, _, path', rb, lr, ok, obs', log'⟩ :=
     go t post rm sm pz fun u => by
@@ -501,6 +509,6 @@ theorem ThroughRet.cmp {reg : AArch64.Reg} (cmp : Placed im [.cmpImmW reg 0] p q
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (e.symm.trans (rerun u)))
       exact ⟨v, r, h⟩
   exact ⟨_, _, _, _, .seq path path', rb, lr.trans ((rm.gpr .x30).trans (rel.gpr .x30).symm),
-    ok, .join obs obs', by rw [log', log, List.append_assoc]⟩
+    ok, .join obs obs', log.trans log'⟩
 
 end ArmPilot.Routine
