@@ -354,9 +354,9 @@ fn flipped(mac: &[u8]) -> Vec<u8> {
 // either end, a CBC padding whose length is bad and one whose bytes are, and
 // unwraps of a key wrapped in the other mode, whose integrity check starts
 // alike, and of a tampered one.
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_failures() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_failures() {
     use crate::aead::*;
     use crate::cipher::{self, AesCbcDecryptingKey};
     use crate::key_wrap::{AesKek, Mode};
@@ -373,8 +373,12 @@ fn ct_qemu_failures() {
         traced(|| assert!(key.open_in_place(nonce(), &[4; 21], &mut msg).is_err()));
     }
 
-    for algorithm in [&cipher::AES_128, &cipher::AES_192, &cipher::AES_256] {
-        let key = &s[..algorithm.key_len];
+    for (algorithm, len) in [
+        (&cipher::AES_128, 16),
+        (&cipher::AES_192, 24),
+        (&cipher::AES_256, 32),
+    ] {
+        let key = &s[..len];
         // One block, under a zero IV.
         let mut bad = match extreme() {
             true => [0; 16],
@@ -417,9 +421,9 @@ fn ct_qemu_failures() {
 
 // Sealing in pieces, which start and end inside a block, and GCM's IVs of
 // other lengths, which it hashes, and shorter tags.
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_aead_pieces() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_aead_pieces() {
     use crate::aead::*;
 
     let s = bytes::<600>();
@@ -442,10 +446,10 @@ fn ct_qemu_aead_pieces() {
         });
     }
 
-    for algorithm in [
-        &crate::cipher::AES_128,
-        &crate::cipher::AES_192,
-        &crate::cipher::AES_256,
+    for (algorithm, len) in [
+        (&crate::cipher::AES_128, 16),
+        (&crate::cipher::AES_192, 24),
+        (&crate::cipher::AES_256, 32),
     ] {
         traced(|| {
             use gcm::{Iv, Key, TagLength};
@@ -455,7 +459,7 @@ fn ct_qemu_aead_pieces() {
                 (&[2; 20], TagLength::Full),
                 (&[2; 8], TagLength::Truncated32),
             ] {
-                let key = Key::new(algorithm, &s[..algorithm.key_len], tag_len).unwrap();
+                let key = Key::new(algorithm, &s[..len], tag_len).unwrap();
                 let iv = || Iv::assume_unique_for_key(iv).unwrap();
                 let mut msg = s[..MESSAGE].to_vec();
                 key.seal_in_place_append_tag(iv(), &[4; 21], &mut msg)
@@ -467,9 +471,9 @@ fn ct_qemu_aead_pieces() {
 }
 
 // Digests and HMACs of input in pieces, and contexts used again.
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_streaming() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_streaming() {
     use crate::{digest, hmac};
 
     let s = bytes::<600>();
@@ -513,9 +517,9 @@ fn ct_qemu_streaming() {
 }
 
 // Legacy SHA-1, and each kind of key HKDF expands into.
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_hkdf_keys() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_hkdf_keys() {
     use crate::hkdf::*;
     use crate::{aead, hmac};
 
@@ -534,9 +538,9 @@ fn ct_qemu_hkdf_keys() {
 }
 
 // Key agreement's keys, generated, and through each encoding.
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_agreement_keys() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_agreement_keys() {
     use crate::agreement::*;
 
     let s = bytes::<32>();
@@ -576,9 +580,9 @@ fn ct_qemu_agreement_keys() {
 
 // ECDSA's keys, generated, and through each encoding, and signing a secret
 // message's digest, by each hash, of the curve's strength or another.
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_ecdsa_keys() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_ecdsa_keys() {
     use crate::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey};
     use crate::digest::{SHA256, SHA384, SHA512, digest};
     use crate::ecdsa::{KeyPair, sign::*};
@@ -622,9 +626,9 @@ fn ct_qemu_ecdsa_keys() {
     }
 }
 
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_ed25519_keys() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_ed25519_keys() {
     use crate::ed25519::KeyPair;
 
     let s = bytes::<600>();
@@ -643,9 +647,9 @@ fn ct_qemu_ed25519_keys() {
 // with each KEM, KDF, and AEAD. An ML-KEM key's seed fixes `d`, which its
 // public matrix comes from, and takes `z` from the secret, and
 // `mid::xwing::ct_qemu_xwing` traces X-Wing.
-#[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_hpke() {
+#[cfg_attr(not(target_os = "none"), test)]
+#[cfg_attr(not(target_os = "none"), ignore = "admin/ct-qemu runs it under qemu")]
+pub(crate) fn ct_qemu_hpke() {
     use crate::hpke::*;
 
     let s = bytes::<64>();

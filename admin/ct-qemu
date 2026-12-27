@@ -25,7 +25,7 @@
 # shell, and the i686 one in the `ct-qemu-i686` shell. qemu runs with address
 # randomization off, so ASLR moves nothing the trace records.
 
-import collections, json, os, platform, struct, subprocess, sys, tempfile
+import json, os, platform, signal, struct, subprocess, sys, tempfile
 
 # Their low bits differ, which `ct_qemu::extreme` reads to give one run the
 # extreme secrets.
@@ -92,6 +92,8 @@ def is_planted(name):
 
 
 def describe(record):
+    if len(record) < RECORD.size:
+        return "(partial record: {} bytes)".format(len(record))
     kind, size, addr = RECORD.unpack_from(record)
     return "{} {} {:#014x}".format(kind.decode(), size, addr)
 
@@ -112,7 +114,7 @@ def compare(target, exe, name, tmp, plugin):
         # The seeds have the same length, so the environment, and so
         # everything above it on the stack, lies at the same addresses.
         env = dict(os.environ, RIND_CT_QEMU_SEED=seed)
-        log = open(os.path.join(tmp, "log{}".format(i)), "w+")
+        log = open(os.path.join(tmp, "log{}".format(i)), "w+", errors="replace")
         proc = subprocess.Popen(cmd, env=env, stdout=log, stderr=log, pass_fds=[w])
         os.close(w)
         procs.append((proc, log))
@@ -124,6 +126,10 @@ def compare(target, exe, name, tmp, plugin):
     diff = None
     while True:
         a, b = (f.read(CHUNK * size) for f in files)
+        # Buffered reads return a short chunk only at EOF. Never count a
+        # truncated trace as a difference, even for a planted leak.
+        if len(a) % size or len(b) % size:
+            break
         if a != b:
             n = min(len(a), len(b))
             i = next(i for i in range(n + 1) if i == n or a[i] != b[i]) // size
@@ -138,16 +144,22 @@ def compare(target, exe, name, tmp, plugin):
         records += len(a) // size
         prev = a
 
-    for proc, log in procs:
-        if diff:
+    errors = []
+    for (proc, log), f, chunk in zip(procs, files, (a, b), strict=True):
+        # Only a full chunk can have a writer still blocked on its pipe.
+        # Let a child at EOF report its own status, even on a mismatch.
+        stopped = len(chunk) == CHUNK * size and proc.poll() is None
+        if stopped:
             proc.kill()
-        elif proc.wait() != 0:
-            log.seek(0)
-            sys.exit("ct-qemu: {} failed under qemu:\n{}".format(name, log.read()))
-    for f in files:
+        status = proc.wait()
         f.close()
-    for proc, _ in procs:
-        proc.wait()
+        if len(chunk) % size or (status and not (stopped and status == -signal.SIGKILL)):
+            log.seek(0)
+            why = "partial trace record, " if len(chunk) % size else ""
+            errors.append(f"{why}exit {status}\n{log.read()}")
+        log.close()
+    if errors:
+        sys.exit(f"ct-qemu: {name} failed under qemu: " + "\n".join(errors))
     return diff, records
 
 
@@ -193,4 +205,5 @@ def main():
     sys.exit(failed)
 
 
-main()
+if __name__ == "__main__":
+    main()

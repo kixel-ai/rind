@@ -4,6 +4,7 @@
 from contextlib import nullcontext
 from itertools import product
 from pathlib import Path
+import json
 import random
 import re
 import runpy
@@ -1201,7 +1202,17 @@ make! {
             return subprocess.CompletedProcess(command, 0, "[]")
 
         self.enterContext(patch("subprocess.run", ran))
+        # A second writer cannot reset the graph while another holds the lock.
+        import fcntl
+        reset = shutil.rmtree
+        def reset_locked(*args, **kwargs):
+            with (root / "lake.lock").open("a") as other, self.assertRaises(BlockingIOError):
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            reset(*args, **kwargs)
+
         kept = root / "foundations/state"
+        kept.parent.mkdir()
+        self.enterContext(patch("shutil.rmtree", reset_locked))
         foundation_sources.graphs(theorems, foundation_sources.state(theorems))
         self.assertEqual(kept.read_text(), foundation_sources.state(theorems))
         # Aeneas's own types, which spare a stand-in, are read once the graphs are.
@@ -1212,6 +1223,25 @@ make! {
         with self.assertRaisesRegex(SystemExit, "changed since the build began"):
             foundation_sources.graphs(theorems, "what the build started from")
         self.assertFalse(kept.exists())
+
+    @unittest.skipIf(sys.platform == "win32", "Lake's lock is a Unix one")
+    def test_list_checks_freshness_and_sources(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        report = root / "report"
+        (root / "state").write_text("built")
+        self.enterContext(patch.multiple(foundation_sources, PROVE=root, GRAPHS=root, LIST=report))
+        key = "Rind.Core:core.result.Result.map"
+        record = dict(axiom=False, signed=False, sha256="0" * 64, lines=1, source="def a := 1", theorems=[])
+        for states in (["changed"], ["built", "changed"], ["built", "built"]):
+            with self.subTest(states=states), patch.object(foundation_sources, "state", side_effect=states), \
+                    patch.object(foundation_sources, "load", return_value={key: ("core-or-shim", [])}), \
+                    patch("subprocess.check_output", side_effect=[json.dumps({key: record}), "abc"]) as read:
+                stale = "changed" in states
+                with self.assertRaisesRegex(SystemExit, "stale" if stale else "lists no source"):
+                    foundation_sources.main(["list"])
+                self.assertEqual(report.exists(), not stale)
+                if len(states) == 1:
+                    read.assert_not_called()
 
     def test_completes_an_entry_before_the_next(self):
         rng = random.Random(2655)
@@ -1227,9 +1257,10 @@ make! {
                 before, after = set(signed[:i]), set(signed[:i + 1])
                 self.assertEqual(done, [n for n, needed in entries.items() if needed <= after and not needed <= before])
                 if i == 0 or order[i - 1][1] != entry:
-                    # A turn starts with the entry that has the fewest lines left.
+                    # A turn starts with the entry that has the fewest signatures left.
                     read = {blocks[a].text for a in before}
-                    left = {n: sum(text.count("\n") for text in {blocks[a].text for a in needed} - read) for n, needed in entries.items() if needed - before}
+                    left = {n: (len(needed - before), sum(text.count("\n") for text in {blocks[a].text for a in needed} - read))
+                            for n, needed in entries.items() if needed - before}
                     self.assertEqual(left[entry], min(left.values()))
                 elif at in entries[entry]:
                     self.assertLessEqual(blocks[signed[i - 1]].record["lines"], blocks[at].record["lines"])

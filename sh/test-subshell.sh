@@ -127,6 +127,43 @@ tighter memory and looser swap|20 18 16 20 18 8
 tighter memory and swap|20 18 4 20 18 4
 EOF
 
+# A kernel without swap accounting still lets us lower the memory limits.
+(
+    unset "${!RIND_SUBSHELL_@}"
+    gate_scope "no limits" max max max 40 32 8
+    cd "$stubs/host"
+    scope=$PWD/sys/fs/cgroup/quest-gate-1.scope
+    rm "$scope/memory.swap.max"
+    echo max >"$scope/memory.max"
+    systemctl() {
+        case $2 in
+            show) echo "$PWD/test.scope" ;;
+            set-property) printf '%s\n' "${@:5}" >applied ;;
+        esac
+    }
+    cap_gate_scope "$PWD"
+    [[ $(<applied) == "MemoryMax=$(numfmt --from=iec 40G)" ]]
+    rm "$scope/memory.max"
+    if cap_gate_scope "$PWD"; then exit 1; fi
+    echo max >"$scope/memory.max"
+
+    status=0
+    mem_max=invalid cap_gate_scope "$PWD" 2>/dev/null || status=$?
+    [[ $status == 2 ]]
+    rm applied
+    for mode in empty failed; do
+        systemctl() {
+            if [[ $2 == show ]]; then
+                if [[ $mode == failed ]]; then echo "$PWD/fail.scope"; return 1; fi
+            else
+                touch applied
+            fi
+        }
+        if cap_gate_scope "$PWD"; then exit 1; fi
+        [[ ! -e .d && ! -e fail.scope.d && ! -e applied ]]
+    done
+)
+
 for bad in "-s390x -- true" "ct-vartime" "ct-vartime cargo" "ct-vartime --" ".#x -- true" "-- true"; do
     # shellcheck disable=SC2086 # Split each case into its arguments.
     if PATH="$stubs/bin" "$bash" "$root/sh/subshell.sh" $bad 2>/dev/null; then

@@ -582,6 +582,22 @@ eval "$(sed -n '/^due() {/,/^}/p; /^due_verdicts() {/,/^}/p; /^summary_failed=$/
     """], cwd=root, env={**env, "XDG_CACHE_HOME": str(root / "cache")}, capture_output=True, text=True)
     assert scoped.returncode == 73 and listing.read_text() == "pending", scoped
 
+    # The standalone check must reject a release body its certificate does
+    # not cover. Stub the build, but run the real standalone branch.
+    scoped = subprocess.run([BASH, "-ec", r"""
+        modules=(RindIsa.Rust) key_only= changed= replay=
+        hold_lean_host() { :; }
+        hold() { :; }
+        rind_isa() { echo release >.tmp/prove/rind-isa/release; }
+        lean_deps() { :; }
+        drop_code() {
+            [[ $(<../.tmp/prove/rind-isa/release) == release ]]
+            return 74
+        }
+        source <(sed -n '/^if .*== RindIsa.Rust /,/^fi$/p' admin/prove)
+    """], cwd=root, capture_output=True, text=True)
+    assert scoped.returncode == 74, scoped
+
     check = [sys.executable, "admin/lean-modules"]
     budget = "admin/lean-heartbeats-allowlist"
     old_proof = "proofs/Rind/HeartbeatOld.lean"

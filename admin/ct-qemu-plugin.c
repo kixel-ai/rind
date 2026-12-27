@@ -46,6 +46,7 @@ static void record(char kind, unsigned size, uint64_t addr) {
 // the hosts qemu-user runs on here: the size above the 56 bits a user-space
 // address fits in.
 #define ADDR_BITS 56
+_Static_assert(sizeof(void *) >= 8, "packed instruction size and address require a 64-bit pointer");
 
 static void insn_exec(unsigned int vcpu, void *udata) {
     uint64_t packed = (uintptr_t)udata;

@@ -188,6 +188,9 @@ class Agreement(unittest.TestCase):
         self.assertEqual(set(workflow_paths("site-deploy")), prose | {
             "site/**", ".github/workflows/site-deploy.yml"})
 
+        schedule = json.loads(output("yq", "-o=json", ".on.schedule", ".github/workflows/site-deploy.yml"))
+        self.assertTrue(schedule, "site-deploy.yml needs a schedule for inputs outside the push filter")
+
     def test_nix_cache(self):
         # What the shells it publishes evaluate from, and what names them.
         self.assertEqual(set(workflow_paths("nix-cache")), set(MANIFEST["repo"]["shell"]) | {

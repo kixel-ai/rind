@@ -3453,8 +3453,12 @@ hold lean
 # The standalone ELF check rewrites the listings a full run hashes
 # after releasing the scratch lock. Keep both under the same Lean lock.
 if [[ ${modules[*]} == RindIsa.Rust && -z $key_only$changed$replay ]]; then
+    hold_lean_host
     hold lake
     rind_isa
+    cd proofs
+    lean_deps
+    drop_code
     exit 0
 fi
 

@@ -250,7 +250,7 @@ run = "sh/dispatch.sh task hygiene"
 # Synthetic traces need neither Intel SDE nor an x86 host.
 [tests.ct-sde]
 tier = "pr"
-paths = ["admin/ct-sde", "admin/ct-sde-test"]
+paths = ["admin/ct-sde", "admin/ct-sde-test", "admin/ct-qemu", "admin/ct-qemu-test"]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ct-sde.sh"]
 run = "sh/dispatch.sh task ct-sde"
 

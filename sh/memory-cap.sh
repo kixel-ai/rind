@@ -12,7 +12,7 @@ swap_max=${RIND_SUBSHELL_SWAP_MAX:-8G}
 # own would outlive the gate's deadline and keep its Lean slot. It reads
 # `$1/proc` and `$1/sys/fs/cgroup`, for sh/test-subshell.sh.
 cap_gate_scope() {
-    local root=${1:-} hierarchy cgroup unit property file limit current dropins
+    local root=${1:-} hierarchy cgroup unit property file limit current frag dropins
     local -a limits=()
     [[ $mem_max != 0 && -r $root/proc/self/cgroup ]] && command -v systemctl >/dev/null 2>&1 || return 1
     IFS=: read -r hierarchy _ cgroup <"$root/proc/self/cgroup"
@@ -20,7 +20,11 @@ cap_gate_scope() {
     [[ $hierarchy == 0 && $unit == quest-gate-*.scope ]] || return 1
     while read -r property file limit; do
         [[ $limit != 0 ]] || continue
-        limit=$(numfmt --from=iec "$limit") || exit 2
+        limit=$(numfmt --from=iec "$limit") || return 2
+        if [[ ! -r $root/sys/fs/cgroup$cgroup/$file ]]; then
+            [[ $file == memory.swap.max ]] || return 1
+            continue
+        fi
         current=$(<"$root/sys/fs/cgroup$cgroup/$file")
         if [[ $current == max ]] || ((limit < current)); then
             limits+=("$property=$limit")
@@ -33,7 +37,9 @@ EOF
     ((${#limits[@]})) || return 0
     # A daemon-reload applies every drop-in again in name order, so the hosts'
     # `memory-guard.conf` would undo `set-property`'s `50-*.conf`, but not this.
-    dropins=$(systemctl --user show -P FragmentPath "$unit").d
+    frag=$(systemctl --user show -P FragmentPath "$unit") || return 1
+    [[ $frag == /* ]] || return 1
+    dropins=$frag.d
     mkdir -p "$dropins" && printf '%s\n' '[Scope]' "${limits[@]}" >>"$dropins/zz-rind.conf" &&
         systemctl --user set-property --runtime "$unit" "${limits[@]}"
 }
