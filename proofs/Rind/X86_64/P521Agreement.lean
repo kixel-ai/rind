@@ -154,9 +154,10 @@ open P521
 /-- P-521 key generation: `p521Keygen`. `drawKey_first` is what the loop does
 for any source: a key of the first of up to 64 draws in [1, n), unless a draw
 fails before one is. -/
-theorem p521_generate (h : Runs) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
+theorem p521_generate /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 66#usize 0#u8).to_slice = ok (r, out)) :
-    high.agreement.PrivateKey.generate high.agreement.ECDH_P521 ⦃ key => p521Keygen r out key ⦄ := by
+    high.agreement.PrivateKey.generate /- armv7: x25519 -/ high.agreement.ECDH_P521 ⦃ key => p521Keygen r out key ⦄ := by
   have hl : out.length = 66 := by simpa [Slice.length] using getrandom.fill_length hfill
   have hout : ((Array.repeat 66#usize 0#u8).from_slice out).val = out.val := by
     simp only [Slice.length] at hl
@@ -192,8 +193,9 @@ theorem p521_generate (h : Runs) (r : core.result.Result Unit getrandom.error.Er
 
 /-- A P-521 key loaded from its scalar is refused unless it is 66 bytes and,
 read big-endian, in [1, n), and otherwise is that scalar. -/
-theorem p521_from_scalar (h : Runs) (b : Slice U8) :
-    high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P521 b ⦃ key =>
+theorem p521_from_scalar /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (b : Slice U8) :
+    high.agreement.PrivateKey.from_scalar /- armv7: x25519 -/ high.agreement.ECDH_P521 b ⦃ key =>
       if b.length = 66 then
         if 0 < beNat b.val ∧ beNat b.val < n521 then
           ∃ key', key = .Ok key' ∧ p521Key (beNat b.val) key'
@@ -258,10 +260,11 @@ end P521
 
 open P521 in
 /-- P-521 ECDH with a key whose scalar is `k`'s: `p521Agreement`. -/
-theorem p521_agree (h : Runs) (key : high.agreement.PrivateKey)
+theorem p521_agree /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey) (hk : key.«private» = .P521 k)
     (peer : Slice U8) :
-    high.agreement.PrivateKey.agree key peer ⦃ r =>
+    high.agreement.PrivateKey.agree /- armv7: x25519 -/ key peer ⦃ r =>
       p521Agreement (wordsNat k.key.scalar.val) peer.val r ⦄ := by
   unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
   rw [hk]

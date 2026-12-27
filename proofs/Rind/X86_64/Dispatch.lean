@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.Curves.Funs
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.x86_64.nist rind.x86_64.curves
+open Aeneas Aeneas.Std Result rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # The agreement API's dispatch, modelled by hand
@@ -228,6 +228,10 @@ The model departs from the Rust as follows, and adds no axiom:
   left out: no theorem states what they return.
 - `ZeroableRef<T>` is its `T`: only the drop that wipes it leaves it `None`.
 - `?` is a `match`, since each error it passes on is already an `Error`.
+- Where X25519 is curve25519-dalek's, the functions that match on the curve
+  take its `Agree` impl as the parameter `x25519`. The X25519 theorems give it
+  the translation's impl. The NIST theorems hold whatever it is, so that what
+  they state unfolds to none of curve25519-dalek.
 
 Drops are not modelled, as everywhere in the translation.
 
@@ -277,9 +281,13 @@ def high.agreement.Keyed.agree {K Key : Type} (AgreeInst : high.agreement.Agree 
     Result (core.result.Result high.agreement.Secret error.Error) :=
   AgreeInst.agree self.key peer
 
+/-- An impl of `Agree` for X25519. -/
+abbrev high.agreement.X25519Agree := high.agreement.Agree high.agreement.X25519Curve mid.x25519.PrivateKey
+
 /-- An `Algorithm`'s `generate`, given the static itself, as `PrivateKey::generate`
 passes it. -/
-def high.agreement.Algorithm.generate (algorithm : high.agreement.Algorithm) :
+def high.agreement.Algorithm.generate (algorithm : high.agreement.Algorithm)
+    /- armv7: (x25519 : high.agreement.X25519Agree) -/ :
     Result (core.result.Result high.agreement.PrivateKey error.Error) :=
   match algorithm with
   | .X25519 => high.agreement.Keyed.generate high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey algorithm
@@ -289,7 +297,7 @@ def high.agreement.Algorithm.generate (algorithm : high.agreement.Algorithm) :
 
 /-- An `Algorithm`'s `load`, given the static itself, as `PrivateKey`'s loaders
 pass it. -/
-def high.agreement.Algorithm.load (algorithm : high.agreement.Algorithm)
+def high.agreement.Algorithm.load (algorithm : high.agreement.Algorithm) /- armv7: (x25519 : high.agreement.X25519Agree) -/
     (source : high.agreement.Source) :
     Result (core.result.Result high.agreement.PrivateKey error.Error) :=
   match algorithm with
@@ -312,27 +320,31 @@ def high.agreement.ECDH_P384 : high.agreement.Algorithm := .ECDH_P384
 def high.agreement.ECDH_P521 : high.agreement.Algorithm := .ECDH_P521
 
 /-- `PrivateKey::generate`. -/
-def high.agreement.PrivateKey.generate (algorithm : high.agreement.Algorithm) :
+def high.agreement.PrivateKey.generate /- armv7: (x25519 : high.agreement.X25519Agree) -/
+    (algorithm : high.agreement.Algorithm) :
     Result (core.result.Result high.agreement.PrivateKey error.Error) :=
-  algorithm.generate
+  algorithm.generate /- armv7: x25519 -/
 
 /-- `PrivateKey::from_scalar`. -/
-def high.agreement.PrivateKey.from_scalar (algorithm : high.agreement.Algorithm)
+def high.agreement.PrivateKey.from_scalar /- armv7: (x25519 : high.agreement.X25519Agree) -/
+    (algorithm : high.agreement.Algorithm)
     (scalar : Slice Std.U8) :
     Result (core.result.Result high.agreement.PrivateKey error.Error) :=
-  algorithm.load (.Scalar scalar)
+  algorithm.load /- armv7: x25519 -/ (.Scalar scalar)
 
 /-- `PrivateKey::from_pkcs8`. -/
-def high.agreement.PrivateKey.from_pkcs8 (algorithm : high.agreement.Algorithm)
+def high.agreement.PrivateKey.from_pkcs8 /- armv7: (x25519 : high.agreement.X25519Agree) -/
+    (algorithm : high.agreement.Algorithm)
     (der : Slice Std.U8) :
     Result (core.result.Result high.agreement.PrivateKey error.Error) :=
-  algorithm.load (.Pkcs8 der)
+  algorithm.load /- armv7: x25519 -/ (.Pkcs8 der)
 
 /-- `PrivateKey::from_sec1`. -/
-def high.agreement.PrivateKey.from_sec1 (algorithm : high.agreement.Algorithm)
+def high.agreement.PrivateKey.from_sec1 /- armv7: (x25519 : high.agreement.X25519Agree) -/
+    (algorithm : high.agreement.Algorithm)
     (der : Slice Std.U8) :
     Result (core.result.Result high.agreement.PrivateKey error.Error) :=
-  algorithm.load (.Sec1 der)
+  algorithm.load /- armv7: x25519 -/ (.Sec1 der)
 
 /-- `PrivateKey::public_key`. -/
 def high.agreement.PrivateKey.public_key (self : high.agreement.PrivateKey) :
@@ -340,7 +352,8 @@ def high.agreement.PrivateKey.public_key (self : high.agreement.PrivateKey) :
   ok self.public
 
 /-- `PrivateKey::agree`. -/
-def high.agreement.PrivateKey.agree (self : high.agreement.PrivateKey) (peer : Slice Std.U8) :
+def high.agreement.PrivateKey.agree /- armv7: (x25519 : high.agreement.X25519Agree) -/
+    (self : high.agreement.PrivateKey) (peer : Slice Std.U8) :
     Result (core.result.Result high.agreement.SharedSecret error.Error) := do
   let r ← match self.private with
     | .X25519 key =>

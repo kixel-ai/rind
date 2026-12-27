@@ -184,40 +184,49 @@ theorem p521_ecdsa_sha384_spki_panic_free (h : Runs) (hheld : Held)
 
 /-! ## EC private keys -/
 
-theorem p256_from_scalar_panic_free (h : Runs) (hvg : RunsP256) (b : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P256 b) :=
+theorem p256_from_scalar_panic_free /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP256) (b : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_scalar /- armv7: x25519 -/ high.agreement.ECDH_P256 b) :=
   .of_spec (p256_from_scalar h hvg b)
 
-theorem p256_from_pkcs8_panic_free (h : Runs) (hvg : RunsP256) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P256 der) :=
+theorem p256_from_pkcs8_panic_free /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP256) (der : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_pkcs8 /- armv7: x25519 -/ high.agreement.ECDH_P256 der) :=
   .of_spec (p256_from_pkcs8 h hvg der)
 
-theorem p256_from_sec1_panic_free (h : Runs) (hvg : RunsP256) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P256 der) :=
+theorem p256_from_sec1_panic_free /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP256) (der : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_sec1 /- armv7: x25519 -/ high.agreement.ECDH_P256 der) :=
   .of_spec (p256_from_sec1 h hvg der)
 
-theorem p384_from_scalar_panic_free (h : Runs) (hvg : RunsP384) (b : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P384 b) :=
+theorem p384_from_scalar_panic_free /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP384) (b : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_scalar /- armv7: x25519 -/ high.agreement.ECDH_P384 b) :=
   .of_spec (p384_from_scalar h hvg b)
 
-theorem p384_from_pkcs8_panic_free (h : Runs) (hvg : RunsP384) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P384 der) :=
+theorem p384_from_pkcs8_panic_free /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP384) (der : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_pkcs8 /- armv7: x25519 -/ high.agreement.ECDH_P384 der) :=
   .of_spec (p384_from_pkcs8 h hvg der)
 
-theorem p384_from_sec1_panic_free (h : Runs) (hvg : RunsP384) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P384 der) :=
+theorem p384_from_sec1_panic_free /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP384) (der : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_sec1 /- armv7: x25519 -/ high.agreement.ECDH_P384 der) :=
   .of_spec (p384_from_sec1 h hvg der)
 
-theorem p521_from_scalar_panic_free (h : Runs) (b : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_scalar high.agreement.ECDH_P521 b) :=
+theorem p521_from_scalar_panic_free /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (b : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_scalar /- armv7: x25519 -/ high.agreement.ECDH_P521 b) :=
   .of_spec (p521_from_scalar h b)
 
-theorem p521_from_pkcs8_panic_free (h : Runs) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P521 der) :=
+theorem p521_from_pkcs8_panic_free /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (der : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_pkcs8 /- armv7: x25519 -/ high.agreement.ECDH_P521 der) :=
   .of_spec (p521_from_pkcs8 h der)
 
-theorem p521_from_sec1_panic_free (h : Runs) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P521 der) :=
+theorem p521_from_sec1_panic_free /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (der : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_sec1 /- armv7: x25519 -/ high.agreement.ECDH_P521 der) :=
   .of_spec (p521_from_sec1 h der)
 
 theorem p256_ecdsa_from_scalar_and_public_key_panic_free (h : Runs) (hvg : RunsP256) (hheld : Held)
@@ -328,22 +337,25 @@ theorem p521_ecdsa_verify_asn1_panic_free (h : Runs) (hheld : Held)
 
 /-! ## Key agreement -/
 
-theorem p256_agree_panic_free (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
+theorem p256_agree_panic_free /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
     (hd : wordsNat k.key.scalar.val < n256) (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
+    PanicFree (high.agreement.PrivateKey.agree /- armv7: x25519 -/ key peer) :=
   .of_spec (p256_agree h hvg key k hk hd peer)
 
-theorem p384_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
+theorem p384_agree_panic_free /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
     (peer : Slice U8) /- armv7: (hs : wordsNat k.key.scalar.val < n384) -/ :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
+    PanicFree (high.agreement.PrivateKey.agree /- armv7: x25519 -/ key peer) :=
   .of_spec (p384_agree h key k hk peer /- armv7: hs -/)
 
-theorem p521_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
+theorem p521_agree_panic_free /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey) (hk : key.«private» = .P521 k)
     (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
+    PanicFree (high.agreement.PrivateKey.agree /- armv7: x25519 -/ key peer) :=
   .of_spec (p521_agree h key k hk peer)
 
 /-- Any modeled P-256 signing descriptor's PKCS#8 loader is panic-free. -/

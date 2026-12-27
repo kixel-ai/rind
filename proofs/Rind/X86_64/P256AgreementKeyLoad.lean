@@ -130,8 +130,9 @@ end P256
 as `decodeSec1Pkcs8` states, to a key on P-256 whose private key, read
 big-endian, is in [1, n), with no public key or its own, and otherwise that
 key. -/
-theorem p256_from_pkcs8 (h : Runs) (hvg : RunsP256) (der : Slice U8) :
-    high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P256 der ⦃ key =>
+theorem p256_from_pkcs8 /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP256) (der : Slice U8) :
+    high.agreement.PrivateKey.from_pkcs8 /- armv7: x25519 -/ high.agreement.ECDH_P256 der ⦃ key =>
       ecLoadDer n256 p256PublicKey x962Compress (fun key d => p256Key d key)
         (rind.der.decodeSec1Pkcs8 rind.der.prime256v1Oid) der.val key ⦄ := by
   unfold high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P256 high.agreement.Algorithm.load
@@ -150,8 +151,9 @@ theorem p256_from_pkcs8 (h : Runs) (hvg : RunsP256) (der : Slice U8) :
 
 /-- A P-256 agreement key loaded from SEC 1: as `p256_from_pkcs8`, decoded as
 `decodeSec1` states. -/
-theorem p256_from_sec1 (h : Runs) (hvg : RunsP256) (der : Slice U8) :
-    high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P256 der ⦃ key =>
+theorem p256_from_sec1 /- armv7: {x25519 : high.agreement.X25519Agree} -/
+    (h : Runs) (hvg : RunsP256) (der : Slice U8) :
+    high.agreement.PrivateKey.from_sec1 /- armv7: x25519 -/ high.agreement.ECDH_P256 der ⦃ key =>
       ecLoadDer n256 p256PublicKey x962Compress (fun key d => p256Key d key)
         (rind.der.decodeSec1 rind.der.prime256v1Oid) der.val key ⦄ := by
   unfold high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P256 high.agreement.Algorithm.load
