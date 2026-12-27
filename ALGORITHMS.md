@@ -197,7 +197,7 @@ CI tests this backend on x86_64 with `--cfg rind_portable`.
 <!-- admin/audit other marks: begin -->
 | Algorithm | aarch64 | no crypto | armv7 | portable |
 |---|---|---|---|---|
-| AES-GCM | ? · s2n-bignum + Graviola + rind | ? (Linux only) · aws-lc + rind | ? (AES-128, AES-256) · aws-lc + rind | aws-lc + rind |
+| AES-GCM | ? · s2n-bignum + Graviola + rind | ? (Linux only) · aws-lc + rind | ? · aws-lc + rind | aws-lc + rind |
 | AES block, AES-CTR | ? (AES-128 and AES-256 header protection) · Graviola + rind | ? (AES-128 and AES-256 header protection; Linux only) · aws-lc | ? (AES-128 and AES-256 header protection, AES-CTR) · aws-lc | aws-lc + rind |
 | AES-KW, AES-KWP, AES-CBC | Graviola + rind | aws-lc + rind | ? (AES-CBC) · aws-lc + rind | aws-lc + rind |
 | ChaCha20 | verified-garbage + Graviola |  | aws-lc + HACL* | HACL* |
@@ -206,10 +206,10 @@ CI tests this backend on x86_64 with `--cfg rind_portable`.
 | MD5 | ✓ · rind |  |  |  |
 | SHA-1 | ? (Linux only) · aws-lc |  | ? · aws-lc | ? · rind |
 | SHA-256 | ? · aws-lc | ? (Linux only) · aws-lc | ? · aws-lc |  |
-| SHA-384, SHA-512, SHA-512/256 | ? · verified-garbage | ? · aws-lc | aws-lc | ? · aws-lc, except rind's rolled loop on 32-bit microcontrollers |
+| SHA-384, SHA-512, SHA-512/256 | ? · verified-garbage | ? · aws-lc |  | ? · aws-lc, except rind's rolled loop on 32-bit microcontrollers |
 | SHA3-256, SHA3-384, SHA3-512 | ✓ · s2n-bignum + Graviola |  | ? · OpenSSL + Graviola | ✓ · rind + Graviola |
-| HMAC | ? (SHA-1 on Linux only, SHA-256, SHA-384, SHA-512) · Graviola ⚡ | ? (SHA-1 on Linux only, SHA-256 on Linux only, SHA-384, SHA-512) · Graviola ⚡ | ? (SHA-1, SHA-256) · Graviola ⚡ | ? · Graviola ⚡ |
-| HKDF | ? (SHA-256, SHA-384, SHA-512) · rind ⚡ | ? (SHA-256 on Linux only, SHA-384, SHA-512) · rind ⚡ | rind ⚡ | ? (SHA-256, SHA-384, SHA-512) · rind ⚡, unproven on 32-bit microcontrollers |
+| HMAC | ? (SHA-1 on Linux only, SHA-256, SHA-384, SHA-512) · Graviola ⚡ | ? (SHA-1 on Linux only, SHA-256 on Linux only, SHA-384, SHA-512) · Graviola ⚡ | ? · Graviola ⚡ |  |
+| HKDF | ? (SHA-256, SHA-384, SHA-512) · rind ⚡ | ? (SHA-256 on Linux only, SHA-384, SHA-512) · rind ⚡ | ? (SHA-256, SHA-384, SHA-512) · rind ⚡ | ? (SHA-256, SHA-384, SHA-512) · rind ⚡, unproven on 32-bit microcontrollers |
 | HPKE, over the rows it builds on | ? (X25519 with AES-128-GCM) · rind | ? (X25519 with AES-128-GCM; Linux only) · rind | rind |  |
 | PBKDF2 | verified-garbage + rind | rind |  |  |
 | Argon2id | ? · libsodium + rind |  | rind |  |
@@ -600,17 +600,19 @@ including the proof and test inputs that differ from the shipped code.
   follows the translated Rust through all six routines and the final subtraction.
   [`proofs/`](proofs/README.md) includes [Lean proofs](proofs/Rind/X86_64/Sha2Proof.lean) of x86_64
   scalar, SSSE3 and AVX SHA-256 and scalar SHA-512 against FIPS 180-4, including their address and
-  branch traces. It proves rind's SHA-384/512 around the AVX and scalar routines, and on armv7 the
-  SHA-512 context Ed25519 hashes through around the NEON and integer routines and the SHA-1 and
-  SHA-256 digest APIs and HMAC over them around their crypto-extension, NEON, and integer routines,
-  `cipher::ChaCha20` around the SSSE3 ChaCha20, and proves rind's Rust port of its C SHA-256 and
-  64-bit SHA-384/512 block functions against FIPS 180-4 in Lean, and its ports of constant-time AES
-  and integer GHASH on armv7 without NEON and x86_64 without SSSE3, against FIPS 197 and SP 800-38D,
-  and composes armv7's AES-GCM, `cipher::Aes`, AES-CTR, AES-CBC and AES header protection around its
-  crypto-extension AES and GHASH routines and its NEON vpaes, bsaes, and GHASH routines, and armv7's
-  `cipher::ChaCha20`, ChaCha20-Poly1305, and XChaCha20-Poly1305 APIs around its ChaCha20 and NEON
-  Poly1305 routines. On armv7 it proves RSA public key loading and PKCS#1 v1.5 and PSS verification
-  through the Rust Montgomery dispatch. Signing remains outside that proof.
+  branch traces. It proves rind's SHA-384/512 around the AVX and scalar routines. On armv7 it proves
+  the SHA-512 family digest API and the context Ed25519 uses around the NEON and integer routines,
+  and the SHA-1 and SHA-256 digest APIs around their crypto-extension, NEON, and integer routines.
+  It proves HMAC over SHA-1, SHA-256, SHA-384 and SHA-512, and HKDF extraction and expansion over
+  the three SHA-2 hashes. It also proves `cipher::ChaCha20` around the SSSE3 ChaCha20 and rind's
+  Rust port of its C SHA-256 and 64-bit SHA-384/512 block functions against FIPS 180-4 in Lean, and
+  its ports of constant-time AES and integer GHASH on armv7 without NEON and x86_64 without SSSE3,
+  against FIPS 197 and SP 800-38D, and composes armv7's AES-GCM, `cipher::Aes`, AES-CTR, AES-CBC and
+  AES header protection around its crypto-extension AES and GHASH routines and its NEON vpaes,
+  bsaes, and GHASH routines, and armv7's `cipher::ChaCha20`, ChaCha20-Poly1305, and
+  XChaCha20-Poly1305 APIs around its ChaCha20 and NEON Poly1305 routines. On armv7 it proves RSA
+  public key loading and PKCS#1 v1.5 and PSS verification through the Rust Montgomery dispatch.
+  Signing remains outside that proof.
 
 ### [aws-lc-verification]
 

@@ -49,7 +49,7 @@ OWNERS = {
     "argon2": {"Argon2", "Argon2Avx2", "Argon2Neon"},
     "hpke": BASES | {"Curves", "Kdf", "Setup", "Constructors"},
 }
-KDFS = {"X86_64.Kdf", "Aarch64.Kdf", "Portable.Kdf"}
+KDFS = {"X86_64.Kdf", "Aarch64.Kdf", "Portable.Kdf", "Armv7.Kdf"}
 SNAPSHOT = "benchmarks/lean-proofs.json"
 PROOF_TREES = (
     "proofs/Rind",
