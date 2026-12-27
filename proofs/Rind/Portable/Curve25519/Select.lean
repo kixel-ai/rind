@@ -25,7 +25,7 @@ theorem is_equal_spec (x y : U8) :
     exact ⟨UScalar.eq_of_val_eq, fun h => h ▸ rfl⟩
   have hlt := (x ^^^ y).hBounds
   unfold is_equal
-  simp only [lift, bind_ok]
+  simp only [lift, bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
   step as ⟨i2, h2⟩
   step as ⟨i3, h3⟩
   have h1 : i3.val = if x = y then 1 else 0 := by

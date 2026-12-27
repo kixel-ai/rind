@@ -30,6 +30,10 @@ mod sealed {
 ///
 /// Each key, ciphertext, and secret names its algorithm, so a ciphertext of
 /// one fails to compile against a key of another.
+///
+/// The key, seed, ciphertext and shared secret wrappers implement
+/// [`UnwindSafe`] and [`RefUnwindSafe`] for any `A: Algorithm`. The trait
+/// itself imposes neither bound on `A`.
 pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     /// A decapsulation key.
     #[doc(hidden)]

@@ -156,7 +156,8 @@ impl<'a> Clmul<'a> {
     #[inline]
     pub(super) fn ghash(self, xi: &mut [u8; 16], blocks: &[[u8; 16]]) {
         if !blocks.is_empty() {
-            // SAFETY: a `Clmul` proves the CPU has PCLMULQDQ and SSSE3.
+            // SAFETY: a `Clmul` proves the CPU has PCLMULQDQ and SSSE3,
+            // and the check above excludes empty inputs.
             unsafe { hash_blocks(xi, self.0, blocks) };
         }
     }
@@ -361,9 +362,14 @@ fn key_powers(powers: &mut [[u8; 16]; 8]) {
 ///
 /// It takes up to eight blocks at a time: block `i` of `n` is multiplied by
 /// H^(n-i), so their sum needs one reduction rather than one per block.
+///
+/// # Safety
+///
+/// The CPU must support PCLMULQDQ and SSSE3, and `blocks` must be nonempty.
+/// The assembly loads the first block before testing the count.
 #[target_feature(enable = "pclmulqdq,ssse3")]
 #[inline(never)]
-fn hash_blocks(xi: &mut [u8; 16], powers: &[[u8; 16]; 8], blocks: &[[u8; 16]]) {
+unsafe fn hash_blocks(xi: &mut [u8; 16], powers: &[[u8; 16]; 8], blocks: &[[u8; 16]]) {
     // SAFETY: the target features are enabled. The block reads and writes the
     // 16 bytes of `xi`, and reads the 128 of `powers` and the
     // `16 * blocks.len()` of `blocks`, which is not empty. It leaves xmm9 to
@@ -841,7 +847,8 @@ const GF128_X_INVERSE: u128 = 0xc2000000_00000000_00000000_00000001;
 #[test]
 fn abi() {
     if HaveAesHardware::check().is_some() {
-        // SAFETY: PCLMULQDQ and SSSE3 were checked above.
+        // SAFETY: PCLMULQDQ and SSSE3 were checked above, and hash_blocks
+        // receives nine blocks.
         unsafe {
             crate::low::abi::call!(unsafe key_powers, &mut [[0; 16]; 8]);
             crate::low::abi::call!(unsafe hash_blocks, &mut [0; 16], &[[0; 16]; 8], [[0; 16]; 9].as_slice());

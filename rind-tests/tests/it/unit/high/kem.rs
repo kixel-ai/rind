@@ -872,6 +872,10 @@ fn generic_auto_traits() {
         every::<A>();
         all::<DecapsulationKeyBytes<A>>();
     }
+    // The concrete markers are unwind-safe too, independently of the
+    // explicit wrapper impls checked by `every` for generic callers.
+    all::<XWing>();
+    each_set!(all);
     every::<XWing>();
     each_set!(expanded);
 }

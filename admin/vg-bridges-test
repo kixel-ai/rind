@@ -117,6 +117,42 @@ class TestReturned(unittest.TestCase):
             BRIDGES["contracts"]([json.dumps(row)])
 
 
+class TestCrtArguments(unittest.TestCase):
+    """RSA's CRT passes slices of one type through helpers by position, so the
+    bridge refuses a swap in any of them, even one the quote was refreshed to."""
+
+    def check(self, rust):
+        BRIDGES["check_arguments"]("VgRsa", "x86_64", rust, set())
+
+    def setUp(self):
+        source = (ROOT / "proofs/Rind/X86_64/VgRsa.lean").read_text()
+        self.rust = source.split("```rust\n", 1)[1].split("```", 1)[0]
+
+    def test_committed_passes(self):
+        self.check(self.rust)
+
+    def test_swaps_refused(self):
+        helpers = {
+            "    pub(crate) fn crt(": [("crt_heap(out, x, dp, dq", "crt_heap(out, x, dq, dp"),
+                                       ("crt_stack(out, x, dp, dq", "crt_stack(out, x, dq, dp"),
+                                       ("k > STACK_BYTES", "k < STACK_BYTES")],
+            "fn crt_stack(": [("dp: &[u8],\n    dq: &[u8]", "dq: &[u8],\n    dp: &[u8]"), ("p, q, f, &mut stack", "q, p, f, &mut stack")],
+            "fn crt_heap(": [("dp: &[u8],\n    dq: &[u8]", "dq: &[u8],\n    dp: &[u8]"), ("p, q, f, scratch", "q, p, f, scratch"),
+                             ("low::zeroise(scratch);", "")],
+            "fn crt_lines(": [("dp: &[u8],\n    dq: &[u8]", "dq: &[u8],\n    dp: &[u8]"), ("p, q, f, scratch", "q, p, f, scratch"),
+                              ("16 * k + 32", "16 * k")],
+            "fn crt_call(": [("dp: &[u8],\n    dq: &[u8]", "dq: &[u8],\n    dp: &[u8]"), ("dp.as_ptr()", "dq.as_ptr()"),
+                             ("into_public(r) == 1", "into_public(r) == 0")],
+        }
+        for helper, swaps in helpers.items():
+            before, body = self.rust.split(helper)
+            for old, new in swaps:
+                with self.subTest(helper=helper, old=old):
+                    self.assertIn(old, body)
+                    with self.assertRaisesRegex(SystemExit, "changed binding"):
+                        self.check(before + helper + body.replace(old, new, 1))
+
+
 if __name__ == "__main__":
     (ROOT / ".tmp").mkdir(exist_ok=True)
     unittest.main()

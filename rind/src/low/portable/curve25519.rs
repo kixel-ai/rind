@@ -518,7 +518,7 @@ fn select(block: usize, digit: i8) -> Affine {
 /// All ones where `x == y`, else zero.
 #[inline(always)]
 fn is_equal(x: u8, y: u8) -> Limb {
-    let d = (x ^ y) as Limb;
+    let d = opaque((x ^ y) as Limb);
     Limb::MIN.wrapping_sub(d.wrapping_sub(1) >> (Limb::BITS - 1))
 }
 
@@ -578,6 +578,7 @@ pub(crate) fn curve25519_x25519base(res: &mut [u64; 4], scalar: &[u64; 4]) {
     *res = to_words(&mul(&n, &Loose(invert(&d).0)));
 }
 
+/// Computes `[scalar]B` for `scalar < 2^255`.
 pub(crate) fn edwards25519_scalarmulbase(res: &mut [u64; 8], scalar: &[u64; 4]) {
     let p = base_mul(scalar);
     let zi = invert(&p.z);

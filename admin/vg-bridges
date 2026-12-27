@@ -2302,6 +2302,31 @@ def check_arguments(model, arch, rust, calls):
         once("public_vg(out.as_mut_ptr(),k,pre.as_ptr(),pre.len(),e.as_ptr(),e.len(),x.as_ptr(),k,"
              "scratch.as_mut_ptr(),scratch.len())")
         once("let f=match self.takes_512(token){true=>crt_vg512,false=>crt_vg,};")
+        # Every helper between that choice and the call forwards alike-typed
+        # slices by position, so pin each one's whole signature and body.
+        args = "out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f"
+        params = """out: &mut [u8], x: &[u8], dp: &[u8], dq: &[u8], qinv: &[u8], pre: &[u64], k: usize, p_len: usize,
+            n_bytes: &[u8], p: &[u8], q: &[u8], f: CrtRoutine"""
+        once("let (n, pre) = (&self.pre[..2 * w], &self.pre[..6 * w]);")
+        once("let (n_bytes, p, q) = (&self.n[..k], &self.p[..p_len], &self.q[..p_len]);")
+        once(f"if k > STACK_BYTES {{ crt_heap({args}) }} else {{ crt_stack({args}) }}")
+        once(f"""fn crt_stack({params},) -> bool {{
+            let mut stack = [Line([0; 8]); (16 * STACK_BYTES + 32) / 8];
+            crt_lines({args}, &mut stack,)
+        }}""")
+        once(f"""fn crt_heap({params},) -> bool {{
+            let mut heap = alloc::vec![Line([0; 8]); (16 * k + 32).div_ceil(8)];
+            let scratch = &mut Line::words(&mut heap)[..16 * k + 32];
+            let result = crt_call({args}, scratch,);
+            low::zeroise(scratch);
+            result
+        }}""")
+        once(f"""fn crt_lines({params}, lines: &mut [Line],) -> bool {{
+            let scratch = &mut Line::words(lines)[..16 * k + 32];
+            crt_call({args}, scratch,)
+        }}""")
+        once(f"fn crt_call({params}, scratch: &mut [u64],) -> bool {{ let r = unsafe {{")
+        once("low::ct::into_public(r) == 1}")
         once("f(out.as_mut_ptr(),k,n_bytes.as_ptr(),k,x.as_ptr(),k,p.as_ptr(),p_len,q.as_ptr(),p_len,"
              "dp.as_ptr(),p_len,dq.as_ptr(),p_len,qinv.as_ptr(),p_len,scratch.as_mut_ptr(),scratch.len(),"
              "pre.as_ptr(),pre.len())")

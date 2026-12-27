@@ -29,7 +29,8 @@ use crate::error::KeyFormatError;
 use crate::low::{self, Entry, MldsaPoly as Poly};
 use crate::mid::rng::{RandomSource, SystemRandom};
 use crate::mid::sha3::{
-    SHAKE_128_R_BYTES, SHAKE_256_R_BYTES, Shake128x8, Shake256, Shake256Sponge, Shake256x8,
+    SHAKE_128_R_BYTES, SHAKE_256_R_BYTES, Shake128Sponge, Shake128x8, Shake256, Shake256Sponge,
+    Shake256x8,
 };
 use crate::mid::util::ByteArray;
 
@@ -1046,15 +1047,40 @@ fn verify_internal<P: Params>(
     // traffic.
     match expanded.get_or_build(|| Some(expand_public::<P>(pk))) {
         Some(Some(kept)) => {
-            // Not `&mut []`, a constant Aeneas can't translate.
-            let mut rows = [];
-            verify_expanded::<P>(pk, Some(kept), &mut rows, mu, signature, &z)
+            verify_expanded::<P>(pk, VerifyExpansion::Kept(kept), mu, signature, &z)
         }
-        _ => {
-            let mut rows = [Poly::ZERO; MAX_L];
-            verify_expanded::<P>(pk, None, &mut rows, mu, signature, &z)
-        }
+        _ => verify_streaming::<P>(pk, mu, signature, &z),
     }
+}
+
+/// Verifies without a cached public-key expansion. Keeping this frame out of
+/// `verify_internal` means cache construction does not reserve its scratch.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "verify_internal checked that pk is public_key_len bytes, more than SEED_LEN"
+)]
+#[inline(never)]
+fn verify_streaming<P: Params>(
+    pk: &[u8],
+    mu: &[u8; MU_LEN],
+    signature: &[u8],
+    z: &[Poly; MAX_L],
+) -> Result<(), Error> {
+    let mut rows = [Poly::ZERO; MAX_L];
+    let mut rho = [0u8; SEED_LEN];
+    rho.copy_from_slice(&pk[..SEED_LEN]);
+    let mut buf = [[0u8; FIRST]; 8];
+    verify_expanded::<P>(
+        pk,
+        VerifyExpansion::Streaming {
+            rho: &rho,
+            rows: &mut rows,
+            buf: &mut buf,
+        },
+        mu,
+        signature,
+        z,
+    )
 }
 
 /// Unpacks `signature`'s `z` into `z`, then into the NTT domain, unless a
@@ -1078,10 +1104,21 @@ fn unpack_signature_z<P: Params>(signature: &[u8], z: &mut [Poly]) -> bool {
     true
 }
 
+/// Where [`verify_expanded`] reads `A` and `t1` from.
+enum VerifyExpansion<'a> {
+    /// The public key's expansion: `A`'s `K * L` entries, then `t1`'s `K`.
+    Kept(&'a [Poly]),
+    /// No expansion: each row expands `A` from `rho` into `rows`, `MAX_L`
+    /// polynomials, by way of `buf`, and unpacks `t1` from the public key.
+    Streaming {
+        rho: &'a [u8; SEED_LEN],
+        rows: &'a mut [Poly],
+        buf: &'a mut [[u8; FIRST]; 8],
+    },
+}
+
 /// Verification's arithmetic, once `signature`'s encoding is accepted: its
-/// `z` is `z`, in the NTT domain. `kept` is `pk`'s expansion, if kept;
-/// otherwise each row expands `A` into `rows`, `MAX_L` polynomials, and
-/// unpacks `t1` from `pk`.
+/// `z` is `z`, in the NTT domain.
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
@@ -1089,8 +1126,7 @@ fn unpack_signature_z<P: Params>(signature: &[u8], z: &mut [Poly]) -> bool {
 )]
 fn verify_expanded<P: Params>(
     pk: &[u8],
-    kept: Option<&[Poly]>,
-    rows: &mut [Poly],
+    expansion: VerifyExpansion<'_>,
     mu: &[u8; MU_LEN],
     signature: &[u8],
     z: &[Poly; MAX_L],
@@ -1100,32 +1136,38 @@ fn verify_expanded<P: Params>(
     let mut c = sample_in_ball::<P>(&signature[..P::CTILDE_LEN]);
     low::mldsa_ntt(&mut c);
 
-    let mut rho = [0u8; SEED_LEN];
-    rho.copy_from_slice(&pk[..SEED_LEN]);
-
     let mut w1_packed = [0u8; MAX_W1_PACKED];
-    let (mut w1, mut ct1) = (Poly::ZERO, Poly::ZERO);
-    let mut buf = [[0u8; FIRST]; 8];
-    for i in 0..k {
-        let t1 = match kept {
-            Some(kept) => {
+    match expansion {
+        VerifyExpansion::Kept(kept) => {
+            let (mut w1, mut ct1) = (Poly::ZERO, Poly::ZERO);
+            for i in 0..k {
                 low::mldsa_pointwise_acc(&mut w1, &kept[i * l..(i + 1) * l], &z[..l]);
-                kept[k * l + i]
+                finish_row::<P>(
+                    &mut w1,
+                    &mut ct1,
+                    &kept[k * l + i],
+                    &c,
+                    &unpack_hints::<P>(hints, i),
+                    &mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED],
+                );
             }
-            None => {
-                fill_row::<P>(&rho, i * l, rows, &mut buf);
+        }
+        VerifyExpansion::Streaming { rho, rows, buf } => {
+            let (mut w1, mut ct1) = (Poly::ZERO, Poly::ZERO);
+            for i in 0..k {
+                fill_row::<P>(rho, i * l, rows, buf);
                 low::mldsa_pointwise_acc(&mut w1, &rows[..l], &z[..l]);
-                t1_hat(&pk[SEED_LEN + i * T1_PACKED..SEED_LEN + (i + 1) * T1_PACKED])
+                let t1 = t1_hat(&pk[SEED_LEN + i * T1_PACKED..SEED_LEN + (i + 1) * T1_PACKED]);
+                finish_row::<P>(
+                    &mut w1,
+                    &mut ct1,
+                    &t1,
+                    &c,
+                    &unpack_hints::<P>(hints, i),
+                    &mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED],
+                );
             }
-        };
-        finish_row::<P>(
-            &mut w1,
-            &mut ct1,
-            &t1,
-            &c,
-            &unpack_hints::<P>(hints, i),
-            &mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED],
-        );
+        }
     }
 
     let mut c_tilde_prime = [0u8; 64];
@@ -1350,9 +1392,36 @@ fn fill_row<P: Params>(
         } else {
             // If five blocks did not suffice, resample this public entry
             // alone, using the general loop until it fills.
-            expand_batch::<P>(rho, index, rows, j, 1);
+            expand_one::<P>(rho, index, rows, j);
         }
     }
+}
+
+/// Expands entry `done` of `A` into `a[at]` from its own SHAKE stream. This is
+/// `fill_row`'s fallback for a rare short lane, so its buffer holds one lane
+/// rather than `expand_batch`'s eight.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "done < K * L <= 56, so each index byte fits, seed has SEED_LEN + 2 bytes, and at < a.len()"
+)]
+fn expand_one<P: Params>(rho: &[u8; SEED_LEN], done: usize, a: &mut [Poly], at: usize) {
+    let mut seed = [0u8; SEED_LEN + 2];
+    seed[..SEED_LEN].copy_from_slice(rho);
+    seed[SEED_LEN] = (done % P::L) as u8;
+    seed[SEED_LEN + 1] = (done / P::L) as u8;
+    let mut sponge = Shake128Sponge::new();
+    sponge.absorb(&seed);
+    // Whole blocks at a time, which need no buffered reader.
+    let mut xof = sponge.finish();
+    let mut buf = [0u8; FIRST];
+    xof.squeeze(&mut buf);
+    let mut filled = low::mldsa_rej_uniform_vartime(&mut a[at], 0, &buf);
+    while filled < N {
+        xof.squeeze(&mut buf);
+        filled = low::mldsa_rej_uniform_vartime(&mut a[at], filled, &buf);
+    }
+    low::mldsa_nttunpack(&mut a[at]);
 }
 
 /// Expands up to `limit` entries (1 to 8) starting at entry `done` of `A`

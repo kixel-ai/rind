@@ -19,6 +19,17 @@ namespace rind.x86_64
 
 open rind.x86_64.mldsa
 
+/-- What meets a postcondition returns a value that does. -/
+theorem eq_ok_of_spec {α : Type} {m : Result α} {p : α → Prop} (h : m ⦃ p ⦄) : ∃ v, m = ok v ∧ p v := by
+  cases m with
+  | ret v => exact ⟨v, rfl, by simpa using h⟩
+  | _ => simp at h
+
+/-- A step that returns `v` leaves what follows it, at `v`. -/
+theorem bind_of_ok {α β : Type} {m : Result α} {v : α} (h : m = ok v) (f : α → Result β) :
+    (do let x ← m; f x) = f v := by
+  rw [h, bind_ok]
+
 namespace MlDsaExpand
 
 open rind.Loop MlDsaRoutines MlDsaPack MlDsaBall
@@ -923,6 +934,227 @@ theorem expand_batch_dspec (h : RunsSha3) {X PK SK Sig : Type}
   · rw [ha5u idx (Or.inl hidx), ha4u idx (Or.inl hidx), ha3u idx (Or.inl hidx)]
   · obtain ⟨c, hc3, hc, hv⟩ := ha4 n hn
     exact ⟨c, hc3, hc, fun k hk => by dsimp only; rw [ha5 n hn k hk]; exact hv k hk⟩
+
+/-! ## One entry, from its own SHAKE128 stream -/
+
+/-- `expand_one`'s loop after `m` buffers of 840 bytes of SHAKE128 on `M`:
+`a` differs from `a0` at most at `at1`, whose lane holds what they gave. -/
+def OneInv (M : List Byte) (at1 : Usize) (a0 : Slice Coeffs) (m : ℕ)
+    (x : Slice Coeffs × mid.sha3.SqueezingSponge 168#usize × Std.Array U8 840#usize × Usize) : Prop :=
+  x.1.length = a0.length ∧ (∀ idx, idx ≠ at1.val → x.1.val[idx]! = a0.val[idx]!) ∧
+    Squeezing x.2.1 shakePad M (5 * m) ∧ Lane M (840 * m) (x.1.val[at1.val]!) x.2.2.2
+
+/-- Reading 840 bytes more and sampling from them, whatever follows, takes
+`OneInv` a buffer on. -/
+theorem one_block (h : RunsSha3) (M : List Byte) (at1 : Usize) (a0 : Slice Coeffs)
+    (hat : at1.val < a0.length) (m : ℕ) (a : Slice Coeffs) (xof : mid.sha3.SqueezingSponge 168#usize)
+    (buf : Std.Array U8 840#usize) (filled : Usize) (hx : OneInv M at1 a0 m (a, xof, buf, filled)) :
+    ∃ a' xof' buf' filled', OneInv M at1 a0 (m + 1) (a', xof', buf', filled') ∧ ∀ {β : Type}
+    (f : Slice Coeffs → mid.sha3.SqueezingSponge 168#usize → Std.Array U8 840#usize → Usize → Result β), (do
+      let (s, back) ← lift (Std.Array.to_slice_mut buf)
+      let (xof1, s1) ← mid.sha3.SqueezingSponge.squeeze xof s
+      let (mp, back1) ← Slice.index_mut_usize a at1
+      let buf1 := back s1
+      let s2 ← lift (Std.Array.to_slice buf1)
+      let (filled1, mp1) ← low.x86_64.mldsa.mldsa_rej_uniform_vartime mp filled s2
+      f (back1 mp1) xof1 buf1 filled1) = f a' xof' buf' filled' := by
+  obtain ⟨hal, hun, hr, hl⟩ := hx
+  simp only at hal hun hr hl
+  have halv : a.val.length = a.length := rfl
+  simp only [lift, bind_ok, Std.Array.to_slice_mut]
+  have hbl : buf.to_slice.length = 840 := by
+    show buf.to_slice.val.length = 840
+    rw [Std.Array.val_to_slice]; exact buf.property
+  obtain ⟨⟨xof1, s1⟩, e1, hs1l, hs1, hr1⟩ := eq_ok_of_spec (squeezing_squeeze_spec h (by decide) xof shakePad M _ hr
+    buf.to_slice)
+  rw [hbl] at hs1 hr1 hs1l
+  rw [show (168#usize : Usize).val * (5 * m) = 840 * m by simp; ring] at hs1
+  obtain ⟨⟨mp, back⟩, e2, hmp, hback⟩ := eq_ok_of_spec (Slice.index_mut_usize_spec a at1 (by omega))
+  have hmp' : mp = a.val[at1.val]! := by rw [hmp, ← getElem!_pos a.val _ (by omega)]
+  have hv : (buf.from_slice s1).val = s1.val := Std.Array.from_slice_val _ _ hs1l
+  have hsl : (buf.from_slice s1).to_slice.length = 840 := by
+    show (buf.from_slice s1).to_slice.val.length = 840
+    rw [Std.Array.val_to_slice]; exact (buf.from_slice s1).property
+  obtain ⟨⟨filled1, mp1⟩, e3, hf1⟩ := eq_ok_of_spec (rej_uniform_spec h.mldsa
+    (accB (rind.spec.shake128 M (840 * m))) mp filled (buf.from_slice s1).to_slice (by rw [hsl]) (by rw [hsl])
+    (by rw [hmp']; exact hl))
+  have hacc : acc (buf.from_slice s1).to_slice.val =
+      accB ((rind.spec.shake128 M (840 * m + 840)).drop (840 * m)) := by
+    rw [Std.Array.val_to_slice, hv, acc, hs1]
+    rfl
+  rw [hacc, accB_extend _ _ _ (by omega) (by omega)] at hf1
+  refine ⟨_, _, _, _, ⟨?_, fun idx hidx => ?_, by rw [Nat.mul_succ]; exact hr1, ?_⟩,
+    fun f => (bind_of_ok e1 _).trans ((bind_of_ok e2 _).trans (bind_of_ok e3 _))⟩
+  · dsimp only
+    rw [hback]; simpa [Slice.length] using hal
+  · dsimp only
+    rw [hback, Slice.set_val_eq, getElem!_set_ne _ _ _ _ (Ne.symm hidx)]
+    exact hun idx hidx
+  · dsimp only
+    rw [hback, Slice.set_val_eq, getElem!_set_self _ _ _ (by omega), Nat.mul_succ]
+    exact hf1
+
+/-- What `expand_one`'s loop returns. -/
+def OneFull (M : List Byte) (at1 : Usize) (a0 r : Slice Coeffs) : Prop :=
+  r.length = a0.length ∧ (∀ idx, idx ≠ at1.val → r.val[idx]! = a0.val[idx]!) ∧
+    Full M fun k => ((r.val[at1.val]!).val[k]!).val
+
+theorem OneInv.full {M : List Byte} {at1 : Usize} {a0 : Slice Coeffs} {m : ℕ}
+    {x : Slice Coeffs × mid.sha3.SqueezingSponge 168#usize × Std.Array U8 840#usize × Usize}
+    (hx : OneInv M at1 a0 m x) (hf : 256 ≤ x.2.2.2.val) : OneFull M at1 a0 x.1 :=
+  ⟨hx.1, hx.2.1, lane_full M _ (by omega) _ _ hx.2.2.2 hf⟩
+
+theorem one_loop_spec (h : RunsSha3) (M : List Byte) (bound : ℕ) (P : List Zq)
+    (hP : rejNTTLoop [] (rind.spec.shake128 M bound) = some P)
+    (at1 : Usize) (a0 : Slice Coeffs) (hat : at1.val < a0.length) (m : ℕ) (a : Slice Coeffs)
+    (xof : mid.sha3.SqueezingSponge 168#usize) (buf : Std.Array U8 840#usize) (filled : Usize)
+    (hx : OneInv M at1 a0 m (a, xof, buf, filled)) :
+    mid.mldsa.expand_one_loop a at1 xof buf filled ⦃ r => OneFull M at1 a0 r ⦄ := by
+  unfold mid.mldsa.expand_one_loop
+  refine loop_ghost (OneInv M at1 a0) _ _ bound ?_ m (a, xof, buf, filled) hx
+  rintro m ⟨a, xof, buf, filled⟩ hx
+  unfold mid.mldsa.expand_one_loop.body
+  simp only [mid.mldsa.N]
+  split_ifs with hlt
+  · have hlt' : filled.val < 256 := hlt
+    have hmb := lane_short M bound _ P hP _ _ hx.2.2.2 hlt'
+    obtain ⟨a', xof', buf', filled', hx', e⟩ := one_block h M at1 a0 hat m a xof buf filled hx
+    rw [e fun a' xof' buf' filled' => ok (ControlFlow.cont (β := Slice Coeffs) (a', xof', buf', filled'))]
+    exact (WP.spec_ok _).mpr ⟨m + 1, hx', by omega⟩
+  · exact (WP.spec_ok _).mpr (hx.full (Nat.not_lt.mp hlt))
+
+theorem one_loop_dspec (h : RunsSha3) (M : List Byte)
+    (at1 : Usize) (a0 : Slice Coeffs) (hat : at1.val < a0.length) (m : ℕ) (a : Slice Coeffs)
+    (xof : mid.sha3.SqueezingSponge 168#usize) (buf : Std.Array U8 840#usize) (filled : Usize)
+    (hx : OneInv M at1 a0 m (a, xof, buf, filled)) :
+    mid.mldsa.expand_one_loop a at1 xof buf filled ⦃ r => OneFull M at1 a0 r ⦄div := by
+  unfold mid.mldsa.expand_one_loop
+  refine loop_dspec (fun x => ∃ m, OneInv M at1 a0 m x) _ _ ?_ (a, xof, buf, filled) ⟨m, hx⟩
+  rintro ⟨a, xof, buf, filled⟩ ⟨m, hx⟩
+  unfold mid.mldsa.expand_one_loop.body
+  simp only [mid.mldsa.N]
+  split_ifs with hlt
+  · obtain ⟨a', xof', buf', filled', hx', e⟩ := one_block h M at1 a0 hat m a xof buf filled hx
+    rw [e fun a' xof' buf' filled' => ok (ControlFlow.cont (β := Slice Coeffs) (a', xof', buf', filled'))]
+    exact (WP.dspec_ok _).mpr ⟨m + 1, hx'⟩
+  · exact (WP.dspec_ok _).mpr (hx.full (Nat.not_lt.mp hlt))
+
+/-- `expand_one`'s loop starts after one buffer, and leaves the entry in the
+order `unpack` takes. Each target's `mldsa_nttunpack` has its own name, so this
+gives only its result. -/
+theorem one_loop_start (h : RunsSha3) {X PK SK Sig : Type}
+    (P : mid.mldsa.Params X PK SK Sig) (L : Usize) (hL : P.L = ok L) (hLv : 0 < L.val)
+    (rho : Std.Array U8 32#usize) (done1 : Usize) (a : Slice Coeffs) (at1 : Usize) (hat : at1.val < a.length) :
+    ∃ (unpack : Coeffs → Result Coeffs) (a' : _) (xof : _) (buf : _) (filled : _),
+      (∀ mp, unpack mp ⦃ r => ∀ j < 256, r.val[layout j]! = mp.val[j]! ⦄) ∧
+      OneInv (seed (bv rho.val) L.val done1.val) at1 a 1 (a', xof, buf, filled) ∧
+      mid.mldsa.expand_one P rho done1 a at1 = (do
+        let a1 ← mid.mldsa.expand_one_loop a' at1 xof buf filled
+        let (mp, back) ← Slice.index_mut_usize a1 at1
+        let mp1 ← unpack mp
+        ok (back mp1)) := by
+  have hseed : ∃ sd : Std.Array U8 34#usize, bv sd.val = seed (bv rho.val) L.val done1.val ∧
+      ∀ f : Std.Array U8 34#usize → Result (Slice Coeffs), (do
+        let (s, back) ←
+          core.array.Array.index_mut (core.ops.index.IndexMutSlice
+            (core.slice.index.SliceIndexRangeToUsizeSlice U8)) (Std.Array.repeat 34#usize 0#u8) { «end» := 32#usize }
+        let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s rho.to_slice
+        let i1 ← done1 % L
+        let seed2 ← Std.Array.update (back s2) 32#usize (UScalar.cast .U8 i1)
+        let i3 ← done1 / L
+        let i4 ← 32#usize + 1#usize
+        let seed3 ← Std.Array.update seed2 i4 (UScalar.cast .U8 i3)
+        f seed3) = f sd := by
+    obtain ⟨⟨s, back⟩, p1, hs, hback⟩ := eq_ok_of_spec (m := core.array.Array.index_mut
+      (core.ops.index.IndexMutSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8))
+      (Std.Array.repeat 34#usize 0#u8) { «end» := 32#usize })
+      (p := fun r => r.1.length = 32 ∧ ∀ s', (r.2 s').val = (Std.Array.repeat 34#usize 0#u8).val.setSlice! 0 s'.val)
+      (by step*)
+    obtain ⟨s2, p2, rfl⟩ := eq_ok_of_spec (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s
+      rho.to_slice (by simpa using hs))
+    obtain ⟨i1, p3, hi1⟩ := eq_ok_of_spec (m := done1 % L) (p := fun r => r.val = done1.val % L.val) (by step*)
+    obtain ⟨sd2, p4, hsd2⟩ := eq_ok_of_spec (m := Std.Array.update (back rho.to_slice) 32#usize (UScalar.cast .U8 i1))
+      (p := fun r => r.val = (back rho.to_slice).val.set 32 (UScalar.cast .U8 i1)) (by step*)
+    obtain ⟨i3, p5, hi3⟩ := eq_ok_of_spec (m := done1 / L) (p := fun r => r.val = done1.val / L.val) (by step*)
+    obtain ⟨i4, p6, hi4⟩ := eq_ok_of_spec (m := 32#usize + 1#usize) (p := fun r => r.val = 33) (by step*)
+    obtain ⟨sd, p7, hsd⟩ := eq_ok_of_spec (m := Std.Array.update sd2 i4 (UScalar.cast .U8 i3))
+      (p := fun r => r.val = sd2.val.set 33 (UScalar.cast .U8 i3)) (by step*)
+    refine ⟨sd, ?_, fun f => ?_⟩
+    swap
+    · exact (bind_of_ok p1 _).trans <| (bind_of_ok p2 _).trans <| (bind_of_ok p3 _).trans <|
+        (bind_of_ok p4 _).trans <| (bind_of_ok p5 _).trans <| (bind_of_ok p6 _).trans <| bind_of_ok p7 _
+    rw [hsd, hsd2, hback, Std.Array.val_to_slice, seed_bytes _ _ _ _ (Std.Array.repeat 34#usize 0#u8).property
+      rho.property, cast_u8_bv', cast_u8_bv', hi1, hi3]
+    rfl
+  obtain ⟨sd, hsd, e0⟩ := hseed
+  obtain ⟨sp, e1, hsp⟩ := eq_ok_of_spec (sponge_new_spec 168#usize (by decide) 31#u8)
+  obtain ⟨sp1, e2, hsp1⟩ := eq_ok_of_spec (sponge_absorb_spec h (by decide) sp [] hsp sd.to_slice)
+  obtain ⟨xof, e3, hxof⟩ := eq_ok_of_spec (sponge_finish_spec (by decide) sp1 _ hsp1)
+  rw [List.nil_append, Std.Array.val_to_slice, hsd] at hxof
+  have h0 : OneInv (seed (bv rho.val) L.val done1.val) at1 a 0
+      (a, xof, Std.Array.repeat 840#usize 0#u8, 0#usize) :=
+    ⟨rfl, fun _ _ => rfl, hxof, by
+      have : rind.spec.shake128 (seed (bv rho.val) L.val done1.val) 0 = [] :=
+        List.eq_nil_of_length_eq_zero (length_shake _ _)
+      simp [Lane, Filled, this, accB, accepted]⟩
+  obtain ⟨a', xof', buf', filled', hx, e⟩ := one_block h _ at1 a hat 0 a xof _ _ h0
+  refine ⟨_, a', xof', buf', filled', fun mp => mldsa_nttunpack_spec h.mldsa mp, hx, ?_⟩
+  refine Eq.trans ?_ (e fun a' xof' buf' filled' => (do
+    let a1 ← mid.mldsa.expand_one_loop a' at1 xof' buf' filled'
+    let (mp, back) ← Slice.index_mut_usize a1 at1
+    let mp1 ← (_ : Coeffs → Result Coeffs) mp
+    ok (back mp1)))
+  unfold mid.mldsa.expand_one
+  simp only [hL, bind_ok, mid.mldsa.SEED_LEN, lift]
+  rw [e0]
+  simp only [e1, e2, e3, bind_ok]
+
+theorem one_unpack_spec (unpack : Coeffs → Result Coeffs)
+    (hu : ∀ mp, unpack mp ⦃ r => ∀ j < 256, r.val[layout j]! = mp.val[j]! ⦄) (M : List Byte) (at1 : Usize) (a0 a : Slice Coeffs)
+    (hat : at1.val < a0.length) (ha : OneFull M at1 a0 a) :
+    (do
+      let (mp, back) ← Slice.index_mut_usize a at1
+      let mp1 ← unpack mp
+      ok (back mp1)) ⦃ r => r.length = a0.length ∧ (∀ idx, idx ≠ at1.val → r.val[idx]! = a0.val[idx]!) ∧
+        Full M fun k => ((r.val[at1.val]!).val[layout k]!).val ⦄ := by
+  obtain ⟨hal, hun, c, hc3, hc, hv⟩ := ha
+  have halv : a.val.length = a.length := rfl
+  step as ⟨mp, back, hmp, hback⟩
+  step with hu mp as ⟨mp1, hmp1⟩
+  refine ⟨by rw [hback]; simpa [Slice.length] using hal, fun idx hidx => ?_, c, hc3, hc, fun k hk => ?_⟩
+  · rw [hback, Slice.set_val_eq, getElem!_set_ne _ _ _ _ (Ne.symm hidx)]
+    exact hun idx hidx
+  · dsimp only
+    rw [hback, Slice.set_val_eq, getElem!_set_self _ _ _ (by omega), hmp1 k hk, hmp,
+      ← getElem!_pos a.val _ (by omega)]
+    exact hv k hk
+
+/-- `expand_one` writes entry `done1` to `a[at1]`, when it finishes within
+`bound` bytes. -/
+theorem expand_one_spec (h : RunsSha3) {X PK SK Sig : Type}
+    (P : mid.mldsa.Params X PK SK Sig) (L : Usize) (hL : P.L = ok L) (hLv : 0 < L.val)
+    (rho : Std.Array U8 32#usize) (done1 : Usize) (a : Slice Coeffs) (at1 : Usize) (hat : at1.val < a.length)
+    (bound : ℕ) (Pf : List Zq)
+    (hP : rejNTTLoop [] (rind.spec.shake128 (seed (bv rho.val) L.val done1.val) bound) = some Pf) :
+    mid.mldsa.expand_one P rho done1 a at1 ⦃ r =>
+      r.length = a.length ∧ (∀ idx, idx ≠ at1.val → r.val[idx]! = a.val[idx]!) ∧
+      Entry (bv rho.val) L.val done1.val (r.val[at1.val]!) ⦄ := by
+  obtain ⟨unpack, a', xof, buf, filled, hu, hx, e⟩ := one_loop_start h P L hL hLv rho done1 a at1 hat
+  rw [e]
+  exact WP.spec_bind (one_loop_spec h _ bound Pf hP at1 a hat 1 a' xof buf filled hx)
+    fun a1 ha1 => one_unpack_spec unpack hu _ at1 a a1 hat ha1
+
+/-- `expand_one_spec` without a bound: whenever it returns. -/
+theorem expand_one_dspec (h : RunsSha3) {X PK SK Sig : Type}
+    (P : mid.mldsa.Params X PK SK Sig) (L : Usize) (hL : P.L = ok L) (hLv : 0 < L.val)
+    (rho : Std.Array U8 32#usize) (done1 : Usize) (a : Slice Coeffs) (at1 : Usize) (hat : at1.val < a.length) :
+    mid.mldsa.expand_one P rho done1 a at1 ⦃ r =>
+      r.length = a.length ∧ (∀ idx, idx ≠ at1.val → r.val[idx]! = a.val[idx]!) ∧
+      Entry (bv rho.val) L.val done1.val (r.val[at1.val]!) ⦄div := by
+  obtain ⟨unpack, a', xof, buf, filled, hu, hx, e⟩ := one_loop_start h P L hL hLv rho done1 a at1 hat
+  rw [e]
+  exact WP.dspec_bind (one_loop_dspec h _ at1 a hat 1 a' xof buf filled hx)
+    fun a1 ha1 => WP.spec_dspec _ _ _ (one_unpack_spec unpack hu _ at1 a a1 hat ha1)
 
 /-- The batch loop writes each entry from `done1` on, when each finishes
 within `bound` bytes. -/

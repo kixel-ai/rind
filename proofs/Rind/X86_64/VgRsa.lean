@@ -139,61 +139,138 @@ const STACK_BYTES: usize = 256;
         assert!(out.len() == k && x.len() == k);
         assert!([dp.len(), dq.len(), qinv.len()] == [p_len; 3]);
         let (n_bytes, p, q) = (&self.n[..k], &self.p[..p_len], &self.q[..p_len]);
-        // On the stack up to RSA-2048's 33 KiB, and on the heap at up to
-        // 64 KiB above.
-        let (mut stack, mut heap);
-        let on_heap = k > STACK_BYTES;
-        let lines = if on_heap {
-            heap = alloc::vec![Line([0; 8]); (16 * k + 32).div_ceil(8)];
-            &mut heap[..]
-        } else {
-            stack = [Line([0; 8]); (16 * STACK_BYTES + 32) / 8];
-            &mut stack[..]
-        };
-        let scratch = &mut Line::words(lines)[..16 * k + 32];
         let f = match self.takes_512(token) {
             true => crt_vg512,
             false => crt_vg,
         };
-        // SAFETY: `out` is `k` writable bytes, `n_bytes` and `x` `k` readable
-        // bytes, `p`, `dp`, `qinv`, `q`, and `dq` `p_len`, `scratch` `16k + 32`
-        // writable words, and `pre` `2 * ⌈k / 8⌉ + 2 * max(2, ⌈p_len / 8⌉)`
-        // readable words, with `64 <= k <= 1024` and `p_len < k`. They are
-        // distinct objects, so none overlaps another, the return address, or
-        // the stack below it, or wraps the address space. `new` computed
-        // `pre` as `vg_rsa_private_precompute` does for these `n`, `p`, and
-        // `q`, having checked `n` valid and `p q = n`. The token proves the
-        // CPU features.
-        let r = unsafe {
-            asm_call!(unsafe extern "sysv64" (f)(
-                out.as_mut_ptr(),
-                k,
-                n_bytes.as_ptr(),
-                k,
-                x.as_ptr(),
-                k,
-                p.as_ptr(),
-                p_len,
-                q.as_ptr(),
-                p_len,
-                dp.as_ptr(),
-                p_len,
-                dq.as_ptr(),
-                p_len,
-                qinv.as_ptr(),
-                p_len,
-                scratch.as_mut_ptr(),
-                scratch.len(),
-                pre.as_ptr(),
-                pre.len(),
-            ))
-        };
-        // It holds values of the private key, wiped only from the heap.
-        if on_heap {
-            low::zeroise(scratch);
+        if k > STACK_BYTES {
+            crt_heap(out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f)
+        } else {
+            crt_stack(out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f)
         }
-        low::ct::into_public(r) == 1
     }
+
+fn crt_stack(
+    out: &mut [u8],
+    x: &[u8],
+    dp: &[u8],
+    dq: &[u8],
+    qinv: &[u8],
+    pre: &[u64],
+    k: usize,
+    p_len: usize,
+    n_bytes: &[u8],
+    p: &[u8],
+    q: &[u8],
+    f: CrtRoutine,
+) -> bool {
+    let mut stack = [Line([0; 8]); (16 * STACK_BYTES + 32) / 8];
+    crt_lines(
+        out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f, &mut stack,
+    )
+}
+
+fn crt_heap(
+    out: &mut [u8],
+    x: &[u8],
+    dp: &[u8],
+    dq: &[u8],
+    qinv: &[u8],
+    pre: &[u64],
+    k: usize,
+    p_len: usize,
+    n_bytes: &[u8],
+    p: &[u8],
+    q: &[u8],
+    f: CrtRoutine,
+) -> bool {
+    let mut heap = alloc::vec![Line([0; 8]); (16 * k + 32).div_ceil(8)];
+    let scratch = &mut Line::words(&mut heap)[..16 * k + 32];
+    let result = crt_call(
+        out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f, scratch,
+    );
+    low::zeroise(scratch);
+    result
+}
+
+fn crt_lines(
+    out: &mut [u8],
+    x: &[u8],
+    dp: &[u8],
+    dq: &[u8],
+    qinv: &[u8],
+    pre: &[u64],
+    k: usize,
+    p_len: usize,
+    n_bytes: &[u8],
+    p: &[u8],
+    q: &[u8],
+    f: CrtRoutine,
+    lines: &mut [Line],
+) -> bool {
+    let scratch = &mut Line::words(lines)[..16 * k + 32];
+    crt_call(
+        out, x, dp, dq, qinv, pre, k, p_len, n_bytes, p, q, f, scratch,
+    )
+}
+
+type CrtRoutine = unsafe extern "sysv64" fn(
+    *mut u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *mut u64,
+    usize,
+    *const u64,
+    usize,
+) -> u32;
+
+fn crt_call(
+    out: &mut [u8],
+    x: &[u8],
+    dp: &[u8],
+    dq: &[u8],
+    qinv: &[u8],
+    pre: &[u64],
+    k: usize,
+    p_len: usize,
+    n_bytes: &[u8],
+    p: &[u8],
+    q: &[u8],
+    f: CrtRoutine,
+    scratch: &mut [u64],
+) -> bool {
+    // SAFETY: `out` is `k` writable bytes, `n_bytes` and `x` `k` readable
+    // bytes, `p`, `dp`, `qinv`, `q`, and `dq` `p_len`, `scratch` `16k + 32`
+    // writable words, and `pre` `2 * ⌈k / 8⌉ + 2 * max(2, ⌈p_len / 8⌉)`
+    // readable words, with `64 <= k <= 1024` and `p_len < k`. They are
+    // distinct objects, so none overlaps another, the return address, or
+    // the stack below it, or wraps the address space. `new` computed
+    // `pre` as `vg_rsa_private_precompute` does for these `n`, `p`, and
+    // `q`, having checked `n` valid and `p q = n`. The token proves the
+    // CPU features.
+    let r = unsafe {
+        asm_call!(unsafe extern "sysv64" (f)(
+            out.as_mut_ptr(), k, n_bytes.as_ptr(), k, x.as_ptr(), k,
+            p.as_ptr(), p_len, q.as_ptr(), p_len, dp.as_ptr(), p_len,
+            dq.as_ptr(), p_len, qinv.as_ptr(), p_len,
+            scratch.as_mut_ptr(), scratch.len(), pre.as_ptr(), pre.len(),
+        ))
+    };
+    low::ct::into_public(r) == 1
+}
 
     fn words(lines: &mut [Self]) -> &mut [u64] {
         // SAFETY: `Line` is `repr(C)` of 8 `u64`s with no padding, so `lines`
