@@ -2,7 +2,7 @@
 
 ## Goal
 
-`admin/prove` fails when an axiom in `proofs/Rind/<Arch>/` that restates a theorem from another proof, other than VG's, says more than that theorem at its pinned revision. Each such axiom is generated from the theorem's own statement, and the statement a proof uses is a Lean theorem derived from the generated axiom. Under the 2026-12-22 `✓` rules, `admin/hol-axioms` is **not** in the `✓` TCB: every generated HOL Light axiom reached by `✓` is both locally proof-replayed ([replayed upstream proofs](/proofs/docs/hol-light.md#replayed-upstream-proofs)) and transitive-closure hash-pinned in `HUMAN_REVIEWED_FOUNDATIONS` ([signed foundations](/CONTRIBUTING.md#signed-foundations)). The fiat-crypto, Vale, SAW and NSym axioms are quoted and pinned by declaration instead. Out of scope: re-proving established upstream theorems in Lean ([the verified rules](/quest/m2/verified/README.md#rules) settle that), VG's proofs and axioms ([the binding checks](/admin/vg-binding) check the current imports, and [the VG generator](/admin/vg-bridges) reads the checked contracts), and porting rind's own HOL Light proofs to Lean ([m3](/quest/m3/verified/hol-light-to-lean/README.md)).
+`admin/prove` fails when an axiom in `proofs/Rind/<Arch>/` that restates a theorem from another proof, other than VG's, says more than that theorem at its pinned revision. Each such axiom is generated from the theorem's own statement, and the statement a proof uses is a Lean theorem derived from the generated axiom. Under the 2026-12-22 `✓` rules, `admin/hol-axioms` is **not** in the `✓` TCB: every generated HOL Light axiom reached by `✓` is both locally proof-replayed ([replayed upstream proofs](/proofs/docs/hol-light.md#replayed-upstream-proofs)) and transitive-closure hash-pinned in `HUMAN_REVIEWED_FOUNDATIONS` ([signed foundations](/CONTRIBUTING.md#signed-foundations)). The fiat-crypto, Vale, SAW and NSym axioms are quoted and pinned by declaration instead. Out of scope: re-proving established upstream theorems in Lean ([the verified rules](/quest/m2/verified/README.md#rules) settle that), VG's proofs and axioms ([the binding checks](/admin/vg-binding) check the current imports, and [the VG generator](/admin/vg-bridges) reads the checked contracts), and porting rind's own HOL Light proofs to Lean (hot-tier ports live in [x86-sha2-kraken](/quest/m1/foundations/x86-sha2-kraken.md) and [x86-aes](/quest/m2/verified/x86-aes.md)).
 
 ## Plan
 
@@ -24,6 +24,5 @@ The epic's own work, once every child lands:
 
 ## Related
 
-- [rind's HOL Light proofs are ported to Lean](/quest/m3/verified/hol-light-to-lean/README.md) - moves rind's own HOL Light axioms to `CallDesc` / Lean when it ports them
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - supplies `CallDesc` and retires `Aarch64/AesGcm192` and `X86_64/AesCbcVaesFfi`
 - [Unify FFI axioms across Lean-verified assembly families](/quest/m1/foundations/unify-ffi-axioms.md) - retires `X86_64/VaesUpdate` onto unified FFI rules

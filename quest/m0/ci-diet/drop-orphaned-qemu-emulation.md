@@ -4,7 +4,7 @@
 
 Complete the `s390x`, `riscv64`, and `loongarch64` emulation removal half of [#2878](https://github.com/kixel-ai/rind/issues/2878): delete the orphaned `sh/qemu.sh` script, `justfile`'s `qemu` recipe, any unused QEMU cross-emulation dev shells and `ctgrind.yml` QEMU legs for `s390x`/`riscv64`/`loongarch64`, and update `docs/platforms.md` and `docs/audit/overview.md` to reflect that CI no longer runs emulated `s390x`/`riscv64`/`loongarch64` runtime tests (while `miri (s390x)` remains in `weekly.yml`).
 
-Non-goals: restoring `coverage.yml`, Kani harnesses, `spec-fuzz`, or scheduled `timing.yml` deleted by [#2818](https://github.com/kixel-ai/rind/pull/2818); removing native ARMv7/Android work owned by [native-armv7-and-android-arm](/quest/m0/ci-diet/native-armv7-and-android-arm.md); or removing `ct-qemu` / `ct-sde` instruction tracers exempted by [#2878](https://github.com/kixel-ai/rind/issues/2878).
+Non-goals: restoring `coverage.yml`, Kani harnesses, `spec-fuzz`, or scheduled `timing.yml` deleted by [#2818](https://github.com/kixel-ai/rind/pull/2818); removing ARMv7/Android runtime CI owned by [drop-armv7-asm-and-proofs](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md) and [native-android-aarch64](/quest/m0/ci-diet/native-android-aarch64.md); or removing `ct-qemu` / `ct-sde` instruction tracers exempted by [#2878](https://github.com/kixel-ai/rind/issues/2878).
 
 ## Plan
 
@@ -20,4 +20,5 @@ Implementation steps:
 
 ## Related
 
-- [Run build.yml's armv7 and Android ARM tests on real ARM CPUs](/quest/m0/ci-diet/native-armv7-and-android-arm.md) - owns the ARMv7/Android half and closes [#2878](https://github.com/kixel-ai/rind/issues/2878)
+- [Run build.yml's aarch64-linux-android tests natively without QEMU](/quest/m0/ci-diet/native-android-aarch64.md) - owns the 64-bit AArch64 Android native runtime leg and closes [#2878](https://github.com/kixel-ai/rind/issues/2878)
+- [Drop armv7 assembly, AArch32 HOL Light proofs, and 32-bit ARM runtime CI](/quest/m0/scope-diet/drop-armv7-asm-and-proofs.md) - moves 32-bit ARM (`armv7`, `armv7-linux-androideabi`, `arm-linux-androideabi`) to build-only

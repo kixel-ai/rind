@@ -1678,7 +1678,7 @@ class Gaps(unittest.TestCase):
         finally:
             os.unlink(f.name)
 
-    X25519 = {"operations": '["x25519-ecdh"]', "on": '["nixos"]', "quest": '"/quest/m3/README.md"'}
+    X25519 = {"operations": '["x25519-ecdh"]', "on": '["nixos"]', "quest": '"/quest/m2/README.md"'}
     SHA256 = {"operations": '["sha256/*/64B"]', "on": '["x86_64"]', "reason": '"r"'}
 
     def hybrid(self):
@@ -1749,7 +1749,7 @@ class Gaps(unittest.TestCase):
         gaps = self.load(self.X25519, self.SHA256)
         self.assertEqual([round(r, 2) for _, c in gaps for r, _ in c.values()], [1.5, 1.25])
         table = "\n".join(br.gap_table(gaps))
-        self.assertIn("| X25519 | `nixos` | 1.50× (ring) | [m3: cold-tier proofs and retiring HOL Light](../quest/m3/README.md) |", table)
+        self.assertIn("| X25519 | `nixos` | 1.50× (ring) | [m2: remaining hot-tier proofs and TCB hardening](../quest/m2/README.md) |", table)
         self.assertIn("| `sha256/*/64B` | x86_64 tier | 1.25× (ring) | r |", table)
         # A reason's pipe stays inside its cell.
         piped = self.load(self.X25519, {**self.SHA256, "reason": '"- a | b"'})
@@ -1771,7 +1771,7 @@ class Gaps(unittest.TestCase):
         self.assertEqual(nixos["proofs"]["x25519-ecdh"], {"rind": 0, "ring": 2})
         tier = data["tiers"]["columns"][0]
         self.assertEqual(tier["gaps"], {"sha256/*/64B": 1})
-        self.assertEqual([g["quest"] and g["quest"]["path"] for g in data["gaps"]], ["/quest/m3/README.md", None])
+        self.assertEqual([g["quest"] and g["quest"]["path"] for g in data["gaps"]], ["/quest/m2/README.md", None])
         self.assertEqual(data["gaps"][1]["reason"], "r")
 
     def test_weekly_pairs(self):

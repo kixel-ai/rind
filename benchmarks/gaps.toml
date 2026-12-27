@@ -38,7 +38,7 @@ reason = "Without SSE4.1 rind runs Graviola's scalar Poly1305 rather than port B
 [[gap]]
 operations = ["sha1/*", "hmac-sha1/*"]
 on = ["portable", "no AVX2", "no AVX", "no AES-NI"]
-reason = "rind's portable SHA-1 trails aws-lc's C by 1.15 to 1.30× from 1200 B up in [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689). Legacy signatures and HMAC-SHA-1 are rare on targets without assembly, so rind keeps the portable implementation. On x86_64 with neither SHA-NI nor AVX2, [the maintainer chose](https://github.com/kixel-ai/rind/blob/main/quest/m3/verified/sha1.md) the Kraken-proven scalar routine even where aws-lc-rs can use SSSE3 or AVX."
+reason = "rind's portable SHA-1 trails aws-lc's C by 1.15 to 1.30× from 1200 B up in [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689). Legacy signatures and HMAC-SHA-1 are rare on targets without assembly, so rind keeps the portable implementation. On x86_64 with neither SHA-NI nor AVX2, [the maintainer chose](https://github.com/kixel-ai/rind/pull/2992) the Kraken-proven scalar routine even where aws-lc-rs can use SSSE3 or AVX."
 
 [[gap]]
 operations = ["aes*-kw-unwrap/*/16B", "aes*-kwp-unwrap/*/16B", "aes*-kw-unwrap/*/32B"]

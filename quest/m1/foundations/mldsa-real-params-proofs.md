@@ -4,7 +4,7 @@
 
 Prove ML-DSA's published theorems over Aeneas's translation of rind's three parameter-set impls (`MlDsa44`, `MlDsa65`, `MlDsa87`) on every target (`x86_64`, `aarch64`, `portable`, `armv7`) with no hand-written `Params` or `ParameterSet` premise (`IsSet`, `Is44`/`Is65`/`Is87`, `IsBytes`, `IsImpl`, `IsKeygen`, `IsSign`, `IsLoad`, `HasOid`) and no quote-checked `params!`/`ByteArray`/`ParameterSet` excerpts, mirroring [kixel-ai/rind#2699](https://github.com/kixel-ai/rind/pull/2699)'s ML-KEM pattern (dropping `UnwindSafe`/`RefUnwindSafe` supertraits from `Params`/`ByteArray`/`ParameterSet` and splitting `Params` methods into `Operations: Params`, with explicit `UnwindSafe`/`RefUnwindSafe` impls and compile-time checks on the concrete public ML-DSA types).
 
-Non-goals: SLH-DSA (removed in [kixel-ai/rind#3020](https://github.com/kixel-ai/rind/pull/3020)); grounding `Rind.MlDsaSpec` or moving ML-DSA's benchmark rows from `?` to `✓` (owned by [mldsa-cold-tiers](/quest/m3/verified/mldsa-cold-tiers.md) and the ISA/ABI quests); patching Charon or Aeneas.
+Non-goals: SLH-DSA (removed in [kixel-ai/rind#3020](https://github.com/kixel-ai/rind/pull/3020)); grounding `Rind.MlDsaSpec` or moving ML-DSA's benchmark rows from `?` to `✓` (owned by [ml-dsa spec grounding](/quest/m2/tcb/spec-grounding/ml-dsa.md) and the ISA/ABI quests); patching Charon or Aeneas.
 
 ## Plan
 
@@ -42,5 +42,5 @@ Decided 2026-12-25 (maintainer, `/quest-import`, [kixel-ai/rind#2700](https://gi
 ## Related
 
 - [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - tracks the ML-KEM/X-Wing hand-model retirement in #2699 whose pattern this quest mirrors
-- [ML-DSA's FIPS 204 spec is grounded in a publicly maintained upstream spec](/quest/m3/verified/mldsa-cold-tiers.md) - owns grounding `Rind.MlDsaSpec` so ML-DSA's rows can move past `?`
+- [ML-DSA's FIPS 204 spec is grounded in a publicly maintained upstream spec](/quest/m2/tcb/spec-grounding/ml-dsa.md) - owns grounding `Rind.MlDsaSpec` so ML-DSA's rows can move past `?`
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - tracks remaining Aeneas limitations including `AnyKey.lean`'s outer function-pointer dispatch

@@ -27,4 +27,4 @@ Implementation scope:
 
 ## Related
 
-- [Delete redundant primitive unit tests and brittle Debug/prose assertions](/quest/m4/test-diet/trim-redundant-and-brittle-tests.md) - removes `debug_eq!` from `rind-aws-lc-rs/tests/it/accessors.rs` and `rind-ring/tests/it/surfaces.rs`
+- [Delete redundant primitive unit tests and brittle Debug/prose assertions](/quest/m0/test-diet/trim-redundant-and-brittle-tests.md) - removes `debug_eq!` from `rind-aws-lc-rs/tests/it/accessors.rs` and `rind-ring/tests/it/surfaces.rs`

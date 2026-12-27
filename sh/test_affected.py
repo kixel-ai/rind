@@ -89,7 +89,7 @@ class Selection(unittest.TestCase):
         proof, rust = "proofs/Rind/X86_64/Digest.lean", "rind/src/low/x86_64/mont_exp.rs"
         self.check("bench", ["quest/README.md", proof], [])
         self.check("bench-test", [
-            "quest/m3/README.md", "benchmarks/verified.toml", "proofs/Rind/X86_64/Axioms.lean",
+            "quest/m2/README.md", "benchmarks/verified.toml", "proofs/Rind/X86_64/Axioms.lean",
             "proofs/Rind/Aarch64/Generated/S2nBignum.lean", rust, ".github/workflows/bench.yml",
         ], ["quest/README.md", proof])
         self.check("ledger-test", [proof, rust, "admin/lean_source.py"], ["quest/README.md", "admin/memory-budget"])
