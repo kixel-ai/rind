@@ -505,11 +505,14 @@ bounded requirement can keep the original. rustls's `aws_lc_rs` provider,
 rustls-webpki's `aws-lc-rs` feature, and rcgen's `aws_lc_rs` feature build
 on the patch. Rustls's default `tls12` feature needs `tls_prf`, which
 rind-aws-lc-rs has from 1.0.4 on. The patch fixture exercises TLS 1.2
-with the adapter from this checkout ([`sh/patch.sh`](../../sh/patch.sh)). The
-adapter accepts every aws-lc-rs feature but `fips`, since rind has no
-validated FIPS 140-3 module, and wipes keys as aws-lc-rs does. In a tree that
-enables `fips`, Cargo keeps crates.io's aws-lc-rs and warns that the patch
-was not used. Its
+with the adapter from this checkout ([`sh/patch.sh`](../../sh/patch.sh)).
+
+The adapter accepts every aws-lc-rs feature but `fips`, since rind has no
+validated FIPS 140-3 module. The patch shim declares `fips = []` so Cargo
+can still select it when a dependency merely forwards `aws-lc-rs/fips`.
+Enabling `fips` on the shim stops compilation with
+`compile_error!("rind-aws-lc-rs does not support FIPS")`. The adapter wipes
+keys as aws-lc-rs does. Its
 [README](../../rind-aws-lc-rs/README.md) lists the items it leaves out, such as
 SHA-224 and the PKCS#1 v1.5 encryption keys, and where it behaves
 differently.
