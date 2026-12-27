@@ -857,13 +857,12 @@ start_lean_budget() {
     disown "$!"
 }
 # Bounds the heavy local Lean phases across one user's concurrent checkouts:
-# one at a time, and on Linux a second beside it while `admin/memory-budget
-# --lean-slot` finds both memory-capped and room for all they may still use.
-# `lean.lock` is slot one, the only lock scripts from before slot two take, so
-# old and new checkouts together never run more than two. Of the runs waiting,
-# only the one that holds `lean-queue.lock` tries slot two. Skipped in CI so
-# same-run jobs on shared runner slices do not stall behind `lean` and hit
-# timeout-minutes.
+# one at a time, or on Linux up to eight as CPUs, RAM and cgroup limits
+# allow. Only the head of lean-queue.lock may take a slot beyond lean.lock,
+# which older checkouts also hold. We count those holders, but an older
+# script starting later cannot check slots it does not know about. Rebase
+# such checkouts before mixing them on a large host. CI skips these locks
+# so jobs on shared runner slices do not hit timeout-minutes.
 #
 # A run that waits too long for a slot exits 75, and a taken slot starts the
 # run's time budget.
@@ -871,7 +870,7 @@ hold_lean_host() {
     [[ ${GITHUB_ACTIONS:-} != true ]] || return 0
     command -v flock >/dev/null 2>&1 || return 0
     [[ -z $lean_host_fd ]] || return 0
-    local locks=${XDG_CACHE_HOME:-$HOME/.cache}/rind/locks first second slot mem_high mem_max swap_max wait_seconds
+    local locks=${XDG_CACHE_HOME:-$HOME/.cache}/rind/locks first fd i slot mem_high mem_max swap_max wait_seconds
     # `just prove` stops a run after 12 hours. Leave the whole budget before
     # that, and an hour for the dev shell this script does not see start.
     wait_seconds=$((660 * 60 - SECONDS - lean_budget_minutes * 60))
@@ -879,7 +878,12 @@ hold_lean_host() {
     mkdir -p "$locks"
     exec {first}>"$locks/lean.lock"
     if [[ $(uname -s) == Linux ]]; then
-        exec {second}>"$locks/lean-2.lock"
+        # Pass the whole range so a smaller host limit never hides a holder.
+        local -a slots=("$first")
+        for i in {2..8}; do
+            exec {fd}>"$locks/lean-$i.lock"
+            slots+=("$fd")
+        done
         # shellcheck source=sh/memory-cap.sh
         source "$root/sh/memory-cap.sh"
         # `nix develop` sets no cap, and `quest gate` leaves the scope
@@ -887,13 +891,11 @@ hold_lean_host() {
         cap_gate_scope || true
         # It locks this shell's descriptors, which keep the lock once it exits,
         # and the queue's, which only it has open, so its exit frees that one.
-        slot=$(python3 "$root/admin/memory-budget" --lean-slot "$first" "$second" 3 "$$" --wait-seconds "$wait_seconds" 3>"$locks/lean-queue.lock")
-        if [[ $slot == 1 ]]; then
-            exec {second}>&-
-        else
-            exec {first}>&-
-            first=$second
-        fi
+        slot=$(python3 "$root/admin/memory-budget" --lean-slot "${slots[@]}" 3 "$$" --wait-seconds "$wait_seconds" 3>"$locks/lean-queue.lock")
+        first=${slots[slot-1]}
+        for fd in "${slots[@]}"; do
+            if [[ $fd != "$first" ]]; then exec {fd}>&-; fi
+        done
     elif ! flock -n "$first"; then
         echo "admin/prove: waiting for another local Lean proof ($locks/lean.lock)" >&2
         if ! flock -w "$wait_seconds" "$first"; then
