@@ -11,3 +11,26 @@ runs:
     - if: runner.environment != 'self-hosted'
       shell: bash
       run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+    - if: runner.environment == 'self-hosted'
+      shell: bash
+      run: |
+        set -euo pipefail
+        if out=$(nix develop .#sde --command sde -version 2>&1); then
+          exit 0
+        fi
+
+        printf '%s\n' "$out" >&2
+        runner_name=${RUNNER_NAME:-unknown}
+        apparmor=unreadable
+        if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+          apparmor=$(< /proc/sys/kernel/apparmor_restrict_unprivileged_userns)
+        fi
+        cat >&2 <<EOF
+        Intel SDE's FHS sandbox probe failed on self-hosted runner "$runner_name".
+        A likely cause is that the runner denies unprivileged user namespaces for Nix buildFHSEnv/bubblewrap,
+        which Intel SDE requires. /proc/sys/kernel/apparmor_restrict_unprivileged_userns: $apparmor
+        See UPSTREAM.md, "Ubuntu's AppArmor denies Intel SDE's sandbox", and
+        https://github.com/kixel-ai/dotfiles/issues/1847 for the host fix.
+        EOF
+        exit 1

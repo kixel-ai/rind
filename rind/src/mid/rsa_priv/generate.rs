@@ -385,10 +385,14 @@ mod tests {
             Some(Error::RngFailed)
         );
         // MR base rng
+        let mut candidate = read_hex_from_file(include_str!(
+            "../../testdata/rsa.phi-not-coprime-e.2048.txt"
+        ));
+        candidate.truncate(128);
         assert_eq!(
             generate_key(
                 RsaKeySize::Rsa2048,
-                &mut SystemRandom,
+                &mut SliceRandomSource(&candidate),
                 &mut SliceRandomSource(&[]),
             )
             .err(),

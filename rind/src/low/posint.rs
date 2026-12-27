@@ -1290,6 +1290,27 @@ mod tests {
         }
     }
 
+    /// Keep the portable implementation's stack scratch path covered by the
+    /// quick Miri run. The larger randomized test above is intentionally slow
+    /// on 32-bit Miri and stays in `sh/miri.sh`'s slow list.
+    #[cfg(not(rind_backend = "x86_64"))]
+    #[test]
+    fn mont_exp_stack_scratch() {
+        let n = PosInt::<1>::from_words(&[17]).unwrap();
+        let n_0 = n.mont_neg_inverse();
+        let montifier = n.montifier();
+        let one_mont = n.fixed_one().to_montgomery(&montifier, &n);
+        let base = PosInt::<1>::from_words(&[5])
+            .unwrap()
+            .to_montgomery(&montifier, &n);
+        let exponent = PosInt::<1>::from_words(&[3]).unwrap();
+
+        let got = base
+            .mont_exp(one_mont, &exponent, &n, n_0)
+            .from_montgomery(&n);
+        assert_eq!(got.as_words(), &[6]);
+    }
+
     /// A word of the kind a carry or a quotient estimate goes wrong on:
     /// random, or zero, one, all ones, the top bit alone, or all but it.
     fn edge_word() -> impl Strategy<Value = u64> {

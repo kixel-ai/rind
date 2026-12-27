@@ -539,15 +539,10 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
 
-      # The dev shell's `sde` runs Intel's binaries in a bubblewrap sandbox,
-      # which needs the unprivileged user namespaces Ubuntu's AppArmor denies
-      # an unprofiled program.
-      # See UPSTREAM.md, "Ubuntu's AppArmor denies Intel SDE's sandbox".
-      - name: Allow user namespaces
-        if: matrix.os == 'ubuntu-24.04' && runner.environment != 'self-hosted'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-
       - uses: ./.github/actions/nix
+
+      - uses: ./.github/actions/userns
+        if: matrix.os == 'ubuntu-24.04'
 
       - name: Cosimulate
         run: |
