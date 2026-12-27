@@ -332,8 +332,10 @@ assert {"Rind.X86_64.AesGcmApi", "Rind.X86_64.GcmSealer", "Rind.X86_64.AesQuic",
         "Rind.X86_64.Hpke", "Rind.X86_64.Sha2Audit"} <= set(modules)
 translated = subprocess.check_output([BASH, "admin/lean-translations", *modules, *builds], cwd=ROOT, text=True).split()
 # The API proofs themselves import dispatch, HPKE and the witness libraries.
+# The any-key loaders import `PanicFree`, which covers AES-GCM too.
 assert selector["extraction_owners"](Path("low/x86_64/aes_gcm.rs")) == {"Aes"}
 assert translated == subprocess.check_output(
     [BASH, "admin/lean-translations", "Rind.X86_64.AesGcmApi", "Rind.X86_64.AesQuic", "Rind.X86_64.GcmSealer",
      "Rind.X86_64.HpkeConstructors", "Rind.X86_64.ChaCha20Poly1305Audit", "Rind.X86_64.Sha2Audit",
-     "Rind.X86_64.ChaCha20Audit"], cwd=ROOT, text=True).split(), translated
+     "Rind.X86_64.ChaCha20Audit", "Rind.X86_64.AnyKeyLoad", "Rind.X86_64.ClassicalKeyLoad"],
+    cwd=ROOT, text=True).split(), translated
