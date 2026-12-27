@@ -142,8 +142,6 @@ why = "Divides a buffer's length by the size of an element, block, or row, to co
 "rind::mid::mldsa::compute_t::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x2" }
 "rind::mid::mldsa::sign_internal::<rind::mid::mldsa::MlDsa65>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "rind::mid::mldsa::sign_internal::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
-"rind::mid::mldsa::verify_internal::<rind::mid::mldsa::MlDsa65>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
-"rind::mid::mldsa::verify_internal::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 
 # `thumbv6m` has no count-leading-zeros instruction, so LLVM calls
 # `__clzsi2`, which branches on its operand, for `leading_zeros` and `ilog2`.
