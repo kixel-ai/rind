@@ -46,7 +46,9 @@
 //!   program never uses.
 //! - `zeroize`: zeroize's `ZeroizeOnDrop` on each type that wipes itself.
 //!
-//! Every other algorithm is linked only if the program names it.
+//! Runtime dispatch can link algorithms the caller never selects. An
+//! X25519 exchange through [`agreement`] can link all four curves, and
+//! [`hpke`] with X25519 can also link ML-KEM and X-Wing.
 //!
 //! # What to expect
 //!

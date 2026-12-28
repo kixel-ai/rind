@@ -3,24 +3,29 @@
 rind's API is its own, shaped so that misuse fails to compile rather than at
 run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item to it.
 
-- Each module takes an algorithm as a `&'static` constant, such as
-  `aead::AES_128_GCM` or `ecdsa::verify::P256_SHA256_ASN1`, and has one key
-  type per role. KEMs and signing key pairs instead take a type per
-  parameter set, such as `kem::DecapsulationKey<MlKem768>`, so a ciphertext or
-  key of one set fails to compile against another's.
+- Many operations take a `&'static` reference to an algorithm, such as
+  `&aead::AES_128_GCM` or `&agreement::X25519`. In `kem` and `ml_dsa` the
+  parameter set is a type, as in `kem::DecapsulationKey<MlKem768>`, so a
+  ciphertext or key of one set fails to compile against another's.
 - Each signature algorithm is a module of its own, `ecdsa`, `ed25519`,
   `ml_dsa`, and `rsa`, with a `KeyPair`, a `PublicKey`, and a
-  `Signature`, so a key of one algorithm cannot reach another's call, and a
-  program links only the algorithms it names. A caller that picks the
+  `Signature`, so a key of one algorithm cannot reach another's call.
+  A caller that picks the
   algorithm at run time, such as a TLS stack, holds an enum of the modules'
   public keys. One private key of unknown type, read from a key file, loads
   as `rind::KeyPair`, an enum of the modules' key pairs, whose
-  `from_pkcs8` reads the algorithm identifier and links every module. Since
-  that call is the one way to link an algorithm unnamed, the one a caller
-  most often does without, ML-DSA, is the Cargo feature `ml-dsa`, on by
-  default: a build without it leaves its module and `KeyPair` variants out,
-  as the adapters that never sign with it do. No other algorithm has a
-  feature, since leaving it unnamed already leaves it out of the binary.
+  `from_pkcs8` reads the algorithm identifier and links every enabled
+  signing module. Disabling the default `ml-dsa` feature leaves out
+  ML-DSA and its `KeyPair` variants.
+- Runtime dispatch can keep code for algorithms the caller never selects.
+  The `agreement` algorithms and `hpke` KEMs are `pub const`, so the compiler
+  can specialize key construction. The HPKE KDFs and AEADs are `pub static`.
+  Agreement and HPKE setup still match on the stored key. In
+  [AArch64 Linux release builds](https://github.com/kixel-ai/rind/pull/3102)
+  with and without ThinLTO, X25519 exchanges through `rind-ring`,
+  `rind-rustls` and `rind-dimpl` linked P-256, P-384 and P-521 too.
+  Sealing and opening with X25519 through `hpke` or the rustls ECH suite
+  also linked all three ML-KEM parameter sets and X-Wing.
 - Algorithms only old protocols should use sit in `legacy` submodules, such
   as `digest::legacy::SHA1`.
 - Key pairs name the DER format they load or encode (`from_pkcs8`,

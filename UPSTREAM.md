@@ -303,7 +303,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Aeneas cannot translate an impl whose methods use the impl
 
 - **Breaks:** a trait impl whose method passes the impl itself to a generic function, as each parameter set's `keygen` calls `DecapKey::<Self>::keygen_mitigated`, is one recursive group of a function and an impl, which Aeneas refuses with `Detected groups of mixed mutually recursive definitions`.
-- **Reproduce:** move `mid::mlkem::Operations`' methods into `Params`, with their bodies into `algorithms!`' `Params` impl, and run `admin/prove lean Rind.X86_64.MlKem.Funs`.
+- **Reproduce:** move the methods of `mid::mlkem::Operations` into `Params` and their bodies from `operations!` into each parameter set's `impl Params`. Run `admin/prove lean Rind.X86_64.MlKem.Funs`.
 - **Workaround:** `Params` holds a set's constants and types, and `Operations: Params` the methods, whose `_mitigated` functions need only `Params`.
 - **Reported:** [AeneasVerif/aeneas#1264](https://github.com/AeneasVerif/aeneas/issues/1264).
 - **Goes when:** Aeneas translates such a group.

@@ -17,12 +17,12 @@ Amended 2026-12-25 (maintainer, `/quest-plan` backlog reconciliation of [kixel-a
 - ✅ Use `#2805`'s monomorphic generic APIs ([monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) and [monomorphic-digest-hmac-hkdf](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md), promoted to `m1/foundations/`) for `digest`, `hmac`, `aead`, and `aead/quic`, dropping Slice 2 from this quest so symmetric dispatch and its Lean proofs migrate once (rejected: keeping Slice 2's `pub const` + `&ALGORITHM` and deleting `#2805`'s monomorphic quests). It also dropped Slice 1's interim `Digest { id }`, which landed first in [kixel-ai/rind#2838](https://github.com/kixel-ai/rind/pull/2838).
 
 Amended 2026-12-27 (maintainer, `/quest-plan` PR audit):
-- ✅ Keep [PR #3012](https://github.com/kixel-ai/rind/pull/3012)'s Aeneas wins, measure real `hpke`/adapter binary bloat and reconcile linking docs in [audit-hpke-agreement-linking-and-docs](/quest/m1/foundations/audit-hpke-agreement-linking-and-docs.md), and **pause [PR #2973](https://github.com/kixel-ai/rind/pull/2973) for ECDSA** in favor of [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md) (promoted to `m1/foundations/`) so ECDSA migrates once without enum-dispatch binary bloat or double semver churn (rejected: reverting `#3012`; proceeding with `#2973` on ECDSA).
+- ✅ Keep [PR #3012](https://github.com/kixel-ai/rind/pull/3012)'s Aeneas wins, measure real `hpke`/adapter binary bloat and reconcile linking docs in [PR #3102](https://github.com/kixel-ai/rind/pull/3102), and **pause [PR #2973](https://github.com/kixel-ai/rind/pull/2973) for ECDSA** in favor of [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md) (promoted to `m1/foundations/`) so ECDSA migrates once without enum-dispatch binary bloat or double semver churn (rejected: reverting `#3012`; proceeding with `#2973` on ECDSA).
 
 **Empirical binary-size spike (`admin/build-cost-fixtures/rind`, default `cargo build --release`, no LTO, 2026-12-24):**
 - Baseline (fn pointers + `Ops<C>`): `1,160,504` B stripped (`text = 1,141,750`).
 - `pub static` + `#[inline]` enum `match`: `2,153,048` B (+992 KB / +85.5%; `pub static` is opaque across crates without LTO).
-- `pub const` + `#[inline]` enum `match`: `1,543,176` B (+382 KB / +32.9%; note this fixture does not import `hpke` or call `agreement::PrivateKey::{to_pkcs8, to_scalar}` — see [audit-hpke-agreement-linking-and-docs](/quest/m1/foundations/audit-hpke-agreement-linking-and-docs.md) for the real `hpke`/adapter measurement).
+- `pub const` + `#[inline]` enum `match`: `1,543,176` B (+382 KB / +32.9%). [PR #3102](https://github.com/kixel-ai/rind/pull/3102) measures `hpke`, the adapters and agreement key exports separately.
 
 **Execution slices (parallelizable by module family; each lands as its own PR; slice 1, the internal refactors, landed in [PR #2838](https://github.com/kixel-ai/rind/pull/2838), and slice 2, `agreement` and `hpke`, in [PR #3012](https://github.com/kixel-ai/rind/pull/3012)):**
 3. **RSA and OAEP dispatch (`rsa`, `oaep` — excluding `ecdsa` and `any`)**:
@@ -38,7 +38,6 @@ Amended 2026-12-27 (maintainer, `/quest-plan` PR audit):
 
 ## Related
 
-- [Measure #3012 hpke/adapter binary bloat and reconcile linking documentation](/quest/m1/foundations/audit-hpke-agreement-linking-and-docs.md) - measures real `hpke`/adapter bloat from Slice 2 and reconciles linking docs
 - [Monomorphic typed ECDSA API with compile-time digest hash matching](/quest/m1/foundations/monomorphic-ecdsa.md) - owns retiring `EcdsaDispatch` and `AnyKey.lean` via monomorphic `ecdsa::KeyPair<S>` / `PublicKey<S>` instead of Slice 3 enum dispatch
 - [Monomorphic typed AEAD API, open nonces, vectored AAD, and RandomizedNonceKey](/quest/m1/foundations/monomorphic-aead.md) - owns retiring `AeadDispatch` and `QuicDispatch` via monomorphic `Key<A>` / `HeaderProtectionKey<A>`
 - [Monomorphic typed digest, HMAC, HKDF, and PBKDF2 APIs](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) - owns retiring `DigestDispatch`, `DigestAlgorithm`, and `HmacDispatch` via monomorphic hash markers

@@ -23,10 +23,9 @@ rustdoc-args = ["--cfg", "docsrs"]
 role = "core"
 
 [features]
-# Every algorithm. `rind::KeyPair::from_pkcs8` links each signing algorithm
-# built in, so a dependent that never loads these keys leaves them out with
-# `default-features = false`. Every other algorithm is linked only when the
-# program names it, and so has no feature.
+# `rind::KeyPair::from_pkcs8` links every enabled signing algorithm.
+# A dependent that never loads ML-DSA keys can omit it with
+# `default-features = false`.
 default = ["ml-dsa"]
 # ML-DSA (FIPS 204): `rind::ml_dsa` and the `rind::KeyPair` variants.
 ml-dsa = []

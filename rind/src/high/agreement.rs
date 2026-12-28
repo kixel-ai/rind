@@ -28,8 +28,9 @@ enum AlgorithmId {
 
 /// Runs `$body` with `$C` naming the curve type of `$algorithm`.
 ///
-/// Its callers are `#[inline]` and the algorithms `const`, so a binary links
-/// only the curves whose algorithms it names.
+/// Inlining lets the compiler fold this match for a known algorithm.
+/// Operations on a private key dispatch again on its variant, so even
+/// an X25519-only caller can link the NIST curves.
 macro_rules! with_curve {
     ($algorithm:expr, |$C:ident| $body:expr) => {
         match $algorithm.id {
@@ -251,6 +252,7 @@ impl PrivateKey {
     /// Encodes the private key as PKCS#8: v1 for X25519, and for a NIST
     /// curve as [`ecdsa::KeyPair::to_pkcs8`](crate::ecdsa::KeyPair::to_pkcs8)
     /// does, with its public key.
+    #[inline]
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let public = self.public.as_ref();
         let mut output = [0; MAX_CURVE_PKCS8_LEN];
@@ -262,6 +264,7 @@ impl PrivateKey {
     }
 
     /// Encodes the private key as the scalar [`Self::from_scalar`] loads.
+    #[inline]
     pub fn to_scalar(&self) -> Scalar {
         let _entry = low::Entry::new_secret();
         low::Entry::assert_secret_held();

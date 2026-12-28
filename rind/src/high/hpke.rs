@@ -42,8 +42,9 @@ enum Kind {
 /// Runs `$dh` with `$d` bound to a DHKEM's description, or `$pq` with `$A`
 /// naming a post-quantum KEM.
 ///
-/// Its callers are `#[inline]` and the KEMs `const`, so a binary links only
-/// the KEMs it names.
+/// Inlining lets the compiler fold this match for a known KEM. Sender
+/// and recipient setup still dispatch on `Encap` and `Decap`, so a DHKEM
+/// can link ML-KEM and X-Wing too.
 macro_rules! with_kind {
     ($kem:expr, |$d:ident| $dh:expr, |$A:ident| $pq:expr) => {{
         // A copy, since Aeneas cannot read a reference out of a borrowed enum.
