@@ -2657,6 +2657,17 @@ rind_listing() {
                     echo
                     continue
                 fi
+                # Code may load a function's address to call it through a register.
+                if [[ $base != .rodata.* ]]; then
+                    sym=${base#.text.}
+                    callee=$(rind_symbol "$arch" "$sym") || exit 1
+                    read -r section _ < <(symbol_bounds "${callee% *}" "$sym")
+                    if [[ $section == ".text.$sym" ]]; then
+                        callee=$(awk -F '\t' -v s="$sym" '$2 == s { print $3 }' "$(rind_index "$arch")")
+                        echo "reloc $((16#$off)) $type $callee${target#"$base"}"
+                        continue
+                    fi
+                fi
                 [[ $base != .rodata.* ]] ||
                     rodata=$("$tools/llvm-objdump" -t "$obj" | awk -v s="$base" '$1 ~ /^0+$/ && $3 == "O" && $4 == s { print $NF }')
                 if [[ -z $rodata || -z ${statics[$a,$(stable_name <<<"$rodata")]:-} ]]; then
@@ -2695,8 +2706,9 @@ rind_listing() {
 # `rind_static` writes, and fails unless the two are the same. Every
 # data relocation must reach a read-only section containing a static
 # the program names, with the specified
-# addend. A call names a function rind defines by its Rust path, which
-# `rind-asm` checks against the program in the call. `admin/linked-words`
+# addend. A call, or an AArch64 load of a function's address, names a function
+# rind defines by its Rust path, which `rind-asm` checks against the program in
+# the call. `admin/linked-words`
 # then checks the AArch64 functions, inline blocks and VG registration
 # closure in an lld link of those objects. `admin/aarch64-words` compares the
 # words that the aarch64 calling rule names.

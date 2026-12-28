@@ -2,7 +2,6 @@ module
 public import Rind.Aarch64.ModelCall
 public import Rind.Aarch64.Asm
 public import Rind.Aarch64.SailCall
-public import Rind.Aarch64.SailWitness
 @[expose] public section
 
 /-! A proof's own register frame gives the call's, and its Sail contract a

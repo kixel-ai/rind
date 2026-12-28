@@ -6,9 +6,7 @@ public import Rind.Aarch64.Generated.VgP384Linked
 public import Rind.Aarch64.Generated.VgPbkdf2Linked
 public import Rind.Aarch64.Generated.VgRsaLinked
 public import Rind.Aarch64.Generated.VgSha512Linked
-public import Rind.Aarch64.VgLinks
 public import Rind.Aarch64.Aapcs64ResultProof
-public import Rind.Aarch64.VgReady
 @[expose] public section
 
 /-!
@@ -21,11 +19,9 @@ theorem here per rule. They cover every call the generated relations admit, so
 loosening a bound there breaks the proof here.
 -/
 
-open Aeneas Aeneas.Std ArmPilot.Routine
-open rind.abi (Arg.room)
 namespace rind.aarch64
 
-variable {α : Type} {c : VgCall α}
+variable {α : Type}
 
 theorem VgSha512Linked.possible {c : aapcs64.Call α} (h : VgSha512Linked c) : rind.abi.Possible c := by
   cases h <;> exact aapcs64.CallDesc.possible_with
@@ -45,12 +41,7 @@ theorem VgChaCha20Linked.possible {c : aapcs64.Call α} (h : VgChaCha20Linked c)
 theorem VgChaCha20Poly1305Linked.possible {c : aapcs64.Call α} (h : VgChaCha20Poly1305Linked c) : rind.abi.Possible c := by
   cases h <;> exact aapcs64.CallDesc.possible_with
 
-theorem VgPbkdf2Linked.possible (h : VgPbkdf2Linked c) : rind.abi.Possible c := by
-  cases h with
-  | derive h password salt c out hp hs hc hl =>
-    exact vgCall_possible (pbkdf2_ready h) (pbkdf2_links h).1 (pbkdf2_links h).2
-      (by cases h <;> simp [pbkdf2Operands, pbkdf2Stack])
-      (by cases h <;> simp [pbkdf2Operands, pbkdf2Stack])
-      (by cases h <;> simp [pbkdf2Operands, Arg.room, pbkdf2Digest] at hp hs hl ⊢ <;> omega)
+theorem VgPbkdf2Linked.possible {c : aapcs64.Call α} (h : VgPbkdf2Linked c) : rind.abi.Possible c := by
+  cases h <;> exact aapcs64.CallDesc.possible_with
 
 end rind.aarch64

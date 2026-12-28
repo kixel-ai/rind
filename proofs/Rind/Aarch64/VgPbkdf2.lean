@@ -17,8 +17,8 @@ SHA-512 instructions. Only `VgPbkdf2Audit` imports the registrations. It
 supplies the execution proofs to `vg_derive_spec`, which relates the machine
 result to RFC 8018 through `Rind.VgPbkdf2`.
 
-The ABI rule binds the seven arguments and the output slice to machine
-memory. The caller passes the normalized HMAC key (at most 128 bytes), a
+The ABI rule enters the release build's words of one routine and binds the
+seven arguments and the output slice to machine memory. The caller passes the normalized HMAC key (at most 128 bytes), a
 Rust salt slice shorter than 2^63 bytes and at most 2^32 − 1 digest blocks
 of output. Together they fit alongside the largest frame (3488 bytes).
 The entry layout reserves the stack and separates writes from both inputs.
@@ -85,9 +85,19 @@ def RunsPbkdf2 : Prop :=
 
 theorem vg_derive_spec (run : ∀ a, Pbkdf2Exec (vgHash a) (vgS a)) : RunsPbkdf2 := by
   intro a password salt c out hp hs hc hl
-  have hd : pbkdf2Digest (vgHash a) = tagLen a := by cases a <;> rfl
-  apply WP.spec_mono (pbkdf2_ffi _ _ (run a) password salt c out hp hs hc (by rw [hd]; exact hl)
-    (aapcs64_call.vgpbkdf2 (.derive _ _ _ _ _ hp hs hc _)))
+  have call : low.aarch64.pbkdf2_vg.Pbkdf2.derive (vgHash a) password salt c out ⦃ r =>
+      r.length = out.length ∧ VG.Spec.Pbkdf2.pbkdf2Hmac (vgS a) (password.val.map (·.bv))
+        (salt.val.map (·.bv)) c.val out.length = some (r.val.map (·.bv)) ⦄ := by
+    cases a
+    · exact pbkdf2_ffi (run .HMAC_SHA1) hp hs hc hl (aapcs64_call.vgpbkdf2 (.sha1 _ _ _ _ hp hs hc hl))
+        rfl rfl pbkdf2_sha1_released pbkdf2_sha1_tables
+    · exact pbkdf2_ffi (run .HMAC_SHA256) hp hs hc hl (aapcs64_call.vgpbkdf2 (.sha256 _ _ _ _ hp hs hc hl))
+        rfl rfl pbkdf2_sha256_released pbkdf2_sha256_tables
+    · exact pbkdf2_ffi (run .HMAC_SHA384) hp hs hc hl (aapcs64_call.vgpbkdf2 (.sha384 _ _ _ _ hp hs hc hl))
+        rfl rfl pbkdf2_sha384_released pbkdf2_sha384_tables
+    · exact pbkdf2_ffi (run .HMAC_SHA512) hp hs hc hl (aapcs64_call.vgpbkdf2 (.sha512 _ _ _ _ hp hs hc hl))
+        rfl rfl pbkdf2_sha512_released pbkdf2_sha512_tables
+  apply WP.spec_mono call
   rintro r ⟨hr, post⟩
   rw [pbkdf2Hmac_eq a _ _ _ _ hl] at post
   exact ⟨hr, (Option.some.inj post).symm⟩

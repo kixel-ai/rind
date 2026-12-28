@@ -1266,6 +1266,32 @@ class ReleaseWordTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     self.script["render"]("F", {"f::f": load, "f::g": (*load[:2], [(*static[:2], b"\1\3")], False)})
 
+    def test_imported_routine(self):
+        """A family that calls another family's routine imports it, with that family's callees and tables."""
+        arm = "rind::low::aarch64::"
+        call = lambda name: (self.CALL, f"{arm}vg::{name}::{name}")
+        load = {0: (self.PAGE, "K"), 4: (self.LOW, "K")}
+        static = lambda data: ("K", "rind::low::generic::vg::vg_sha512_k_table::VG_SHA512_K", data)
+        routines = {
+            "vg::f::f": ([0x90000001, 0x91000021, 0x94000000, 0x94000000], {**load, 8: call("g"), 12: call("h")},
+                         [static(bytes(8))], False),
+            "vg::g::g": ([0x90000001, 0x91000021, 0x94000000], {**load, 8: call("i")}, [static(bytes(8))], False),
+            "vg::h::h": ([0xd65f03c0], {}, [], False),
+            "vg::i::i": ([0xd65f03c0], {}, [], False),
+        }
+        render = self.script["render"]
+        render.__globals__["FAMILIES"] = {"F": ("one", ["vg::f::f"]), "G": ("other", ["vg::g::g"])}
+        text, theirs = render("F", routines), render("G", routines)
+        self.assertIn("\npublic import Rind.Aarch64.Release.G\n@[expose]", text)
+        self.assertIn('callees := [\n    ("g", vg.g.body),\n    ("h", vg.h),\n    ("i", vg.i)]', text)
+        self.assertIn("\npublic import Rind.Aarch64.Aapcs64\n@[expose]", theirs)
+        for defined in ("def vg.i : List Piece", "def vg.K : List (BitVec 64)", "def vg.g : Code"):
+            self.assertIn(defined, theirs)
+            self.assertNotIn(defined, text)
+        self.assertIn("def vg.h : List Piece", text)
+        routines["vg::f::f"] = (*routines["vg::f::f"][:2], [static(bytes(7) + b"\1")], False)
+        self.assertIn("def vg.K : List (BitVec 64)", render("F", routines))
+
     def test_strays(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary, "Release")

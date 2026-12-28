@@ -2,6 +2,7 @@ module
 meta import Cosim.ProgsAArch64
 meta import Rind.Aarch64.VgCallSail
 public import Rind.Aarch64.VgCallSail
+public import Rind.Aarch64.Generated.VgPbkdf2
 public import Rind.Aarch64.VgReleased
 public import Rind.Aarch64.RsaPrecompute
 public import Rind.Aarch64.VgSha512Ct
@@ -332,5 +333,34 @@ theorem p384Verify : release.vg.vg_ecdsa_p384_verify.ConstantTime
     (Leaks (verified 48) [0, 1, 2, 3, 4]) :=
   released Linked.vg_ecdsa_p384_verify_sail rfl vg_p384_verify_released vg_p384_verify_ready rfl
     fun rel rel' => verify_pub _ rel rel'
+
+/-- `Public`, for a routine whose callees' addresses are public too. -/
+theorem pbkdf2_pub {h : low.aarch64.pbkdf2_vg.Hash} {s u : State} {a b : Machine} (rel : Related s a)
+    (rel' : Related u b) (syms : s.syms = u.syms) (same : Public [0, 1, 2, 3, 4, 5, 6] a b) :
+    (pbkdf2Inputs h).pub s u := by
+  have ⟨mode, rest⟩ : (inputs abi (pbkdf2Stack h) pbkdf2Sig
+      (fun _ _ _ _ c _ n _ => 0 < c.toNat ∧ n.toNat ≤ (2 ^ 32 - 1) * pbkdf2Digest h)).pub s u :=
+    inputs_pub (n := 7) rfl rfl rfl rel rel' same nofun
+  cases h <;> exact ⟨⟨mode, fun _ _ => congrFun syms _⟩, rest⟩
+
+theorem pbkdf2Sha1 : release.vg.vg_pbkdf2_hmac_sha1_sha2.ConstantTime
+    (Described (pbkdf2Code .Sha1) (pbkdf2Stack .Sha1) (pbkdf2Inputs .Sha1).pre) (Public [0, 1, 2, 3, 4, 5, 6]) :=
+  released Linked.vg_pbkdf2_hmac_sha1_sha2_sail rfl pbkdf2_sha1_released (pbkdf2_ready .Sha1) rfl
+    fun rel rel' => pbkdf2_pub rel rel'
+
+theorem pbkdf2Sha256 : release.vg.vg_pbkdf2_hmac_sha256_sha2.ConstantTime
+    (Described (pbkdf2Code .Sha256) (pbkdf2Stack .Sha256) (pbkdf2Inputs .Sha256).pre) (Public [0, 1, 2, 3, 4, 5, 6]) :=
+  released Linked.vg_pbkdf2_hmac_sha256_sha2_sail rfl pbkdf2_sha256_released (pbkdf2_ready .Sha256) rfl
+    fun rel rel' => pbkdf2_pub rel rel'
+
+theorem pbkdf2Sha384 : release.vg.vg_pbkdf2_hmac_sha384_sha512.ConstantTime
+    (Described (pbkdf2Code .Sha384) (pbkdf2Stack .Sha384) (pbkdf2Inputs .Sha384).pre) (Public [0, 1, 2, 3, 4, 5, 6]) :=
+  released Linked.vg_pbkdf2_hmac_sha384_sha512_sail rfl pbkdf2_sha384_released (pbkdf2_ready .Sha384) rfl
+    fun rel rel' => pbkdf2_pub rel rel'
+
+theorem pbkdf2Sha512 : release.vg.vg_pbkdf2_hmac_sha512_sha512.ConstantTime
+    (Described (pbkdf2Code .Sha512) (pbkdf2Stack .Sha512) (pbkdf2Inputs .Sha512).pre) (Public [0, 1, 2, 3, 4, 5, 6]) :=
+  released Linked.vg_pbkdf2_hmac_sha512_sha512_sail rfl pbkdf2_sha512_released (pbkdf2_ready .Sha512) rfl
+    fun rel rel' => pbkdf2_pub rel rel'
 
 end rind.aarch64.vgTiming

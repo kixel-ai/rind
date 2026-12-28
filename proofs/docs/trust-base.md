@@ -213,7 +213,8 @@ the stack pointer.
   models. The other functional proofs run on [the ArmPilot model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy and multi-way Keccak,
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
-  NEON ChaCha20-Poly1305, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and both targets'
+  NEON ChaCha20-Poly1305, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and
+  VG's aarch64 SHA-512, PBKDF2, ChaCha20, ChaCha20-Poly1305, P-256 and P-384, and both targets'
   mixed additions and 16-byte comparison, one rule per target for how Rust
   enters assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
@@ -221,7 +222,7 @@ the stack pointer.
   `Rind/Aarch64/Aapcs64.lean` and, for a returned integer, a dropped buffer or a
   repeated pointer, `Rind/Aarch64/Aapcs64Result.lean`. Also
   `admin/assembly-wrapper-bindings`, which describes each call from its Rust
-  operands, and `admin/vg-bridges` for `R² mod n`, which takes the returned type
+  operands, and `admin/vg-bridges` for VG's routines, which takes the returned type
   from the Rust declaration. `SysVProof.lean`, `Aapcs64Possible.lean` and
   `Aapcs64ResultProof.lean` prove that every
   description has an entry state and a result, on aarch64 a machine loaded with
@@ -233,19 +234,15 @@ the stack pointer.
   This is a platform assumption that the Rust types alone cannot establish.
 - For those aarch64 calls, the words in `Rind/Aarch64/Release/`, which the rule
   names in place of a program and an encoder. `admin/prove lean` compares each file
-  with the release build through `admin/aarch64-words`.
+  with the release build through `admin/aarch64-words`. The rule covers a link whose
+  calls between these routines use no veneer, which `admin/linked-words` checks of
+  rind's own link.
 - For x86_64 scalar SHA-512, `Rind/X86_64/Kraken/Call.lean` states how Rust
   calls the code in `Rind/X86_64/Release/`. [The calling rule](../Foundations/Isa/README.md#calls-from-rust)
   describes how GNU objdump and Kraken's parser pair instructions with bytes.
   The classifier checks the Kraken revision against `PINNED_UPSTREAM` in
   `admin/lean_foundations.py`.
-- For VG's aarch64 routines other than ML-KEM's and RSA's, `Rind/CallDesc.lean`
-  with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
-  routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
-  proves that every call their rules admit has an entry state and a result. They cover a
-  link whose calls between VG's routines use no veneer, which `admin/linked-words`
-  checks of rind's own link.
-  The other calls keep the bindings below until they move to `CallDesc`.
+- The other calls keep the bindings below until they move to `CallDesc`.
 - For the wrapper axioms under `Generated/`, that the quoted Rust call runs
   the byte-checked program with the binding's ABI and argument and result
   layout. `Rind/AssemblyAxiom.lean` reads the checked theorem's entry and exit

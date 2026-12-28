@@ -95,7 +95,8 @@ def pbkdf2_linkage(rows):
     source = (LOW / "aarch64/pbkdf2_vg.rs").read_text()
     body = source.split("pub(crate) fn derive(", 1)[1].split("#[cfg(test)]", 1)[0]
     body = re.sub(r"//[^\n]*", "", body)
-    dispatch = code = sizes = stacks = ""
+    dispatch = code = sizes = stacks = calls = ""
+    constructors = []
     for variant, family, suffix, digest, words, stack, init, compress in PBKDF2:
         h = variant.lower()
         sym = f"vg_pbkdf2_hmac_{h}{suffix}"
@@ -110,6 +111,24 @@ def pbkdf2_linkage(rows):
       {family.capitalize()}.AArch64.Stream.params {digest} {words} {init} {compress}"""
         sizes += f"\n  | .{variant} => {digest}"
         stacks += f"\n  | .{variant} => {stack}"
+        # SHA-1's rounds hold their constants, so its routine reads no table.
+        statics = "" if h == "sha1" else f"\n      statics := release.vg.{sym}.statics"
+        bounds = f"""(password salt : Slice U8) (c : U32) (out : Slice U8)
+      (hp : password.length ≤ 128) (hs : salt.length < 2 ^ 63)"""
+        calls += f"""
+def pbkdf2_{h}_call {bounds}
+      (hl : out.length ≤ (2 ^ 32 - 1) * {digest}) : aapcs64.Call (Slice U8) :=
+  CallDesc.callWith (β := Slice U8) (Pbkdf2.derive .{variant} password salt c out) release.vg.{sym} {{
+      args := pbkdf2Args password salt c out
+      stack := {stack}{statics}
+      regs := by simp [pbkdf2Args]
+      room := by simp [pbkdf2Args, Arg.room]; scalar_tac
+      onto := by exact fun _ _ => slice_onto out _ (by simp [pbkdf2Args, held, writable, memoryBytes]) }}
+    fun out (_ : Unit) => out
+"""
+        constructors.append(f"""  | {h} {bounds}
+      (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * {digest}) :
+      VgPbkdf2Linked (pbkdf2_{h}_call password salt c out hp hs hl)""")
     require(signature(body) == signature("""
         &self, password: &[u8], salt: &[u8], iterations: NonZeroU32, out: &mut [u8]) {
         type Routine = unsafe extern "C" fn(*const u8, usize, *const u8, usize, u32, *mut u8, usize);
@@ -129,30 +148,19 @@ def pbkdf2Digest : Hash → Nat{sizes}
 
 def pbkdf2Stack : Hash → Nat{stacks}
 
-open abi model
-
-def pbkdf2Operands (h : Hash) (password salt : Slice U8) (c : U32) (out : Slice U8) (hp : password.length ≤ 128)
-    (hs : salt.length < 2 ^ 63) (hl : out.length ≤ (2 ^ 32 - 1) * pbkdf2Digest h) :
-    Operands VG.AArch64.Reg (Slice U8) where
-  args := [(.x0, .ref (bytes password)), (.x1, .imm (BitVec.ofNat 64 password.length)), (.x2, .ref (bytes salt)),
-    (.x3, .imm (BitVec.ofNat 64 salt.length)), (.x4, .imm32 c.bv), (.x5, .refMut (bytes out)),
-    (.x6, .imm (BitVec.ofNat 64 out.length))]
-  stack := pbkdf2Stack h
-  clobbers := volatile
-  fits := by cases h <;> simp [Arg.room, pbkdf2Stack, pbkdf2Digest] at hp hs hl ⊢ <;> omega
-  onto _ _ := slice_onto out _ (by simp [contents_length, refMuts])
-
-noncomputable def pbkdf2Call (h : Hash) (password salt : Slice U8) (c : U32) (out : Slice U8)
-    (hp : password.length ≤ 128) (hs : salt.length < 2 ^ 63) (hl : out.length ≤ (2 ^ 32 - 1) * pbkdf2Digest h) :
-    VgCall (Slice U8) :=
-  vgCall (Pbkdf2.derive h password salt c out) (pbkdf2Code h) (pbkdf2Operands h password salt c out hp hs hl)
-    fun out _ => out
-
 end
-""", ["""  | derive (h : low.aarch64.pbkdf2_vg.Hash) (password salt : Slice U8) (c : U32) (out : Slice U8)
-      (hp : password.length ≤ 128) (hs : salt.length < 2 ^ 63)
-      (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * pbkdf2Digest h) :
-      VgPbkdf2Linked (pbkdf2Call h password salt c out hp hs hl)"""]
+
+section
+open low.aarch64.pbkdf2_vg abi aapcs64
+
+/-- The arguments that every routine takes, which `Pbkdf2::derive` passes. -/
+def pbkdf2Args (password salt : Slice U8) (c : U32) (out : Slice U8) : List (Fin 31 × Arg) :=
+  [(0, .ref (bytes password)), (1, .imm (BitVec.ofNat 64 password.length)), (2, .ref (bytes salt)),
+    (3, .imm (BitVec.ofNat 64 salt.length)), (4, .imm32 c.bv), (5, .refMut (bytes out)),
+    (6, .imm (BitVec.ofNat 64 out.length))]
+{calls}
+end
+""", constructors
 
 
 def pbkdf2():
@@ -164,7 +172,7 @@ def pbkdf2():
     return f"""module
 {HEADER}
 public import Rind.Aarch64.Generated.VgPbkdf2Linked
-public import Rind.Aarch64.VgCall
+public import Rind.Aarch64.VgReleased
 public import VerifiedGarbage.Spec.Pbkdf2.Generic
 @[expose] public section
 
@@ -194,37 +202,55 @@ def Pbkdf2Exec (h : Hash) (S : VG.Spec.Hmac.StreamingHash) : Prop :=
     VG.Spec.Pbkdf2.pbkdf2Post S 64 (s.gpr .x0) (s.gpr .x1) (s.gpr .x2) (s.gpr .x3)
       ((s.gpr .x4).setWidth 32) (s.gpr .x5) (s.gpr .x6) s.mem u.mem 0
 
-theorem pbkdf2_ffi (h : Hash) (S : VG.Spec.Hmac.StreamingHash) (run : Pbkdf2Exec h S)
-    (password salt : Slice U8) (c : U32) (out : Slice U8) (hp : password.length ≤ 128) (hs : salt.length < 2 ^ 63)
+/-- What a call of `code`, the release words of one of these routines, returns. -/
+theorem pbkdf2_ffi {{h : Hash}} {{S : VG.Spec.Hmac.StreamingHash}} (run : Pbkdf2Exec h S)
+    {{password salt : Slice U8}} {{c : U32}} {{out : Slice U8}} (hp : password.length ≤ 128) (hs : salt.length < 2 ^ 63)
     (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * pbkdf2Digest h)
-    (call : abi.Sound (pbkdf2Call h password salt c out hp hs hl)) :
+    {{code : Code}} {{d : aapcs64.CallDesc (Slice U8)}} {{link copied}}
+    (call : abi.Sound (d.callWith (Pbkdf2.derive h password salt c out) code (fun out (_ : Unit) => out) [] link copied))
+    (args : d.args = pbkdf2Args password salt c out) (stack : d.stack = pbkdf2Stack h)
+    (words : aapcs64.Released code (pbkdf2Code h)) (tables : aapcs64.Tables d.statics ([] ++ vgTables (pbkdf2Code h)))
+    (named : d.Named := by rfl) (fn : code.inline = false := by rfl) (clobbers : d.clobbers = aapcs64.volatile := by rfl)
+    (vectors : d.vectors = aapcs64.volatileV := by rfl) :
     Pbkdf2.derive h password salt c out ⦃ r =>
       r.length = out.length ∧ VG.Spec.Pbkdf2.pbkdf2Hmac S (password.val.map (·.bv))
         (salt.val.map (·.bv)) c.val out.length = some (r.val.map (·.bv)) ⦄ := by
-  let d := pbkdf2Operands h password salt c out hp hs hl
+  unfold Pbkdf2Exec at run
+  rw [← stack] at run
   have short : out.length < 2 ^ 64 := by cases h <;> simp only [pbkdf2Digest] at hl <;> omega
-  have regs (a) (e : Entered [] d a) : (a.gpr .x1).toNat = password.length ∧ (a.gpr .x3).toNat = salt.length ∧
-      (a.gpr .x4).setWidth 32 = c.bv ∧ (a.gpr .x6).toNat = out.length := by
-    refine ⟨?_, ?_, e.args _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))), ?_⟩
-    · rw [e.value (r := .x1) (.tail _ (.head _))]; exact Nat.mod_eq_of_lt (by omega)
-    · rw [e.value (r := .x3) (.tail _ (.tail _ (.tail _ (.head _))))]; exact Nat.mod_eq_of_lt (by omega)
-    · rw [e.value (r := .x6) (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))))]
+  have passed : (d.model named).args = [(.x0, .ref (abi.bytes password)), (.x1, .imm (BitVec.ofNat 64 password.length)),
+      (.x2, .ref (abi.bytes salt)), (.x3, .imm (BitVec.ofNat 64 salt.length)), (.x4, .imm32 c.bv),
+      (.x5, .refMut (abi.bytes out)), (.x6, .imm (BitVec.ofNat 64 out.length))] := by
+    change d.args.map _ = _
+    rw [args]
+    rfl
+  have regs (a) (e : Entered [] (d.model named).toOperands a) : (a.gpr .x1).toNat = password.length ∧
+      (a.gpr .x3).toNat = salt.length ∧ (a.gpr .x4).setWidth 32 = c.bv ∧ (a.gpr .x6).toNat = out.length := by
+    refine ⟨?_, ?_, e.args (.x4, .imm32 c.bv) (by simp [passed]), ?_⟩
+    · rw [e.value (r := .x1) (by rw [passed]; exact .tail _ (.head _))]; exact Nat.mod_eq_of_lt (by omega)
+    · rw [e.value (r := .x3) (by rw [passed]; exact .tail _ (.tail _ (.tail _ (.head _))))]
+      exact Nat.mod_eq_of_lt (by omega)
+    · rw [e.value (r := .x6) (by rw [passed]; exact .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))))]
       exact Nat.mod_eq_of_lt short
-  refine WP.spec_mono (VgRuns.spec (d := d) run call fun a e => ?_) ?_
+  refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run words tables named
+    (fun a e _ => ?_) fn clobbers vectors) ?_
   · obtain ⟨h1, h3, h4, h6⟩ := regs a e
     have pre := e.plain (sig := pbkdf2Sig) (writeArgs := true) (leak := none)
       (pre := fun _ _ _ _ c _ n _ => 0 < c.toNat ∧ n.toNat ≤ (2 ^ 32 - 1) * pbkdf2Digest h) ⟨by decide, rfl, ?_, ?_⟩
-    · cases h <;> exact pre
+    · rw [show (d.model named).stack = pbkdf2Stack h from stack] at pre
+      cases h <;> exact pre
     · change [(⟨_, (a.gpr .x1).toNat * 1⟩, false), (⟨_, (a.gpr .x3).toNat * 1⟩, false),
-        (⟨_, (a.gpr .x6).toNat * 1⟩, true)] = buffers (pbkdf2Operands h password salt c out hp hs hl).args a.gpr
-      simp [buffers, pbkdf2Operands, h1, h3, h6]
+        (⟨_, (a.gpr .x6).toNat * 1⟩, true)] = buffers (d.model named).args a.gpr
+      simp [passed, buffers, h1, h3, h6]
     · change 0 < ((a.gpr .x4).setWidth 32).toNat ∧ ((a.gpr .x6).setWidth 64).toNat ≤ _
       rw [h4, BitVec.setWidth_eq, h6]
       exact ⟨hc, hl⟩
   · rintro r ⟨a, b, r, e, post, ret, rfl⟩
     obtain ⟨h1, h3, h4, h6⟩ := regs a e
-    have pass := e.ref (r := .x0) (.head _)
-    have saltBytes := e.ref (r := .x2) (.tail _ (.tail _ (.head _)))
+    have pass := e.ref (r := .x0) (bs := abi.bytes password) (al := 1) (by simp [passed])
+    have saltBytes := e.ref (r := .x2) (bs := abi.bytes salt) (al := 1) (by simp [passed])
+    unfold abi.Operands.Returned at ret
+    rw [passed] at ret
     have result := (abi.contents_one ret).symm
     have size := congrArg List.length result
     rw [abi.memoryBytes_length] at size
@@ -293,12 +319,10 @@ def descriptors(arch):
 
 def linked_modules(arch, family):
     """Only this closed table's program definitions, never their proofs."""
-    isa = "X86_64" if arch == "x86_64" else "AArch64"
-    if arch == "aarch64" and family != "VgPbkdf2":
+    if arch == "aarch64":
         return ("Rind.Abi", "Rind.CallLayout", *descriptors(arch)[family]["imports"])
-    layout = ("Rind.ChaChaLeakage" if family == "VgChaCha20Poly1305" else "Rind.Leakage",) if arch == "x86_64" else (
-        "Rind.Aarch64.VgCallLayout", "Rind.CallLayout")
-    return ("Rind.Abi", f"VerifiedGarbage.TCB.{isa}.Target", *layout, *descriptors(arch)[family]["imports"])
+    layout = "Rind.ChaChaLeakage" if family == "VgChaCha20Poly1305" else "Rind.Leakage"
+    return ("Rind.Abi", "VerifiedGarbage.TCB.X86_64.Target", layout, *descriptors(arch)[family]["imports"])
 
 
 # The AArch64 P-256 and P-384 calls: Rust receiver, VG program, the constant
@@ -730,14 +754,14 @@ theorem {runs[0].lower() + runs[1:]} : {runs} where
 def linked(arch, family, layout, constructors):
     modules = linked_modules(arch, family)
     imports = "\n".join(f"public import {module}" for module in modules)
-    call = "abi.Call VG.X86_64.isa" if arch == "x86_64" else "VgCall" if family == "VgPbkdf2" else "aapcs64.Call"
+    call = "abi.Call VG.X86_64.isa" if arch == "x86_64" else "aapcs64.Call"
     chacha = f"open rind.{arch}.chacha20\n" if f"Rind.{ARCH[arch]}.ChaCha20.FunsExternal" in modules else ""
     return f"""module
 {HEADER}
 {imports}
 @[expose] public section
 
-open Aeneas Aeneas.Std Result{chr(10) + "open ArmPilot.Routine (VgCall vgCall)" if call == "VgCall" else ""}
+open Aeneas Aeneas.Std Result
 namespace rind.{arch}
 {chacha}{layout}
 inductive {family}Linked : {{α : Type}} → {call} α → Prop where
@@ -2319,7 +2343,7 @@ def check_sources(path, arch, rows):
     for module in re.findall(r"\bimport\s+(\S+)", text):
         if path.stem in descriptors(arch) and module == f"Rind.{ARCH[arch]}.Generated.{path.stem}Linked":
             continue
-        if arch == "aarch64" and module in ("Rind.Aarch64.VgCall", "Rind.Aarch64.VgReleased"):
+        if arch == "aarch64" and module == "Rind.Aarch64.VgReleased":
             continue
         if arch == "x86_64" and module == {
             "VgRsa": "Mathlib.Data.Nat.Digits.Defs",

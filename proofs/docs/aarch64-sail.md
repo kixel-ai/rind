@@ -167,14 +167,11 @@ registered routine, including SHA-512 and ML-KEM. The image must
 supply the words, alignment NOPs, relocated or relaxed address pairs, direct
 CALL26 targets and tables. Dispatch alternatives share one BLR.
 
-[VgCallLayout.lean](../Rind/Aarch64/VgCallLayout.lean) is what the
-`aapcs64_call.vg*` rules other than `vgrsa` trust: how a Rust call, described by
-[CallDesc.lean](../Rind/CallDesc.lean), enters a loaded Sail machine, and how
-its result reads back. It names no state of VG's instruction model, which
-only the proofs in [VgCall.lean](../Rind/Aarch64/VgCall.lean) use.
-[VgWitness.lean](../Rind/Aarch64/VgWitness.lean) proves that every call those
-rules admit has such a machine, in the image `SailLink.lean` links of the
-program, its callees and its tables, and a result.
+The `aapcs64_call.vg*` rules read [release words](#calls-over-release-words),
+like every other rule, and name no VG program or state.
+[VgRelease.lean](../Rind/Aarch64/VgRelease.lean) carries VG's contracts onto
+them, and [VgWitness.lean](../Rind/Aarch64/VgWitness.lean) proves that every call
+those rules admit has an entry state and a result.
 
 VPAES and VG calls that resolve through silent veneers give conditional
 matching executions only. Stronger claims about arbitrary linked runs or
@@ -349,19 +346,22 @@ correctness and constant-time theorems. An inline block has no RET, so
 `SailBlock` ends at the word after it (`blockExit`). `sailFunction` and
 `sailBlock` restate a model theorem over those relations with its leakage claim
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
-AArch64 routine it binds. No `aapcs64_call` rule reads these runs directly
-any more: every Rind-assembly rule reads release words below.
+AArch64 routine it binds. No `aapcs64_call` rule reads these runs directly:
+every one reads release words, as below.
 
 ### Calls over release words
 
-The rules for the AES instructions' blocks, key schedules, CTR and CBC,
+Every `aapcs64_call` rule names the release build's words, and neither RindIsa nor
+VG. They cover the AES instructions' blocks, key schedules, CTR and CBC,
 the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
 comb row select, ML-DSA's inner products, RSA's Montgomery product and
 `R² mod n`, VPAES, one-pass AES-GCM, aws-lc's NEON ChaCha20-Poly1305, both GHASHes,
-SHA-1 and SHA-256 name neither RindIsa nor VG. Such a call is `CallDesc.call`,
+SHA-1 and SHA-256, and VG's SHA-512, PBKDF2, ChaCha20, ChaCha20-Poly1305, P-256 and
+P-384. Such a call is `CallDesc.call`,
 `CallDesc.callUsize` for the comparison, which returns a register, or
 `CallDesc.callWith` for VPAES calls that return a status or repeat a pointer,
-one-pass AES-GCM, ChaCha20-Poly1305 (which repeats the in-place buffer pointer) and `R² mod n`. Its trusted
+one-pass AES-GCM, ChaCha20-Poly1305 (which repeats the in-place buffer pointer) and VG's
+routines, `R² mod n` among them. Its trusted
 statement is:
 
 - the Rust computation and its `CallDesc`, which `admin/assembly-wrapper-bindings`
@@ -381,7 +381,8 @@ statement is:
 `admin/aarch64-words` writes the words from the listing that `admin/prove` extracts
 from the release objects, and `admin/prove lean` fails if a file differs from the
 build. ADRP, ADD and BL, whose operands the linker fills in, are pieces of their
-own.
+own. An ADRP and ADD may load a table's address or a callee's, as PBKDF2 does for
+the functions it calls through a register.
 
 [Aapcs64Proof.lean](../Rind/Aarch64/Aapcs64Proof.lean) turns the rule into the one a
 routine's proof needs. `Sound.sail` takes a function, `Sound.sailBlock` an inline
@@ -390,21 +391,12 @@ compare the proof's program with the release words (`release_words`), and
 `constant_time` carries leakage to them. A run also keeps x18, which RindIsa's
 states omit.
 [Aapcs64Possible.lean](../Rind/Aarch64/Aapcs64Possible.lean) links any code with its
-callees and statics, so every description has an entry state and a result.
+callees and statics, so every `CallDesc` has an entry state in which a machine holds its
+code, its statics within ADRP's reach, and every exit state reads back as a Rust result.
 [Aapcs64ResultProof.lean](../Rind/Aarch64/Aapcs64ResultProof.lean) does both for
 `callWith`, and proves that with nothing added it is `call`.
 [VgRelease.lean](../Rind/Aarch64/VgRelease.lean) carries the contract of a function VG
 proved onto its release words.
-
-[SailLink.lean](../Rind/Aarch64/SailLink.lean) builds the machines that show those
-contracts are not vacuous: `linked` is an image of the given objects, and
-`machineAt` a machine at one of them in a given state. It resolves the three
-relocation types rind's encoder emits, for BL, ADRP and ADD. A symbol that names
-no object is a table, at address 1024 unless a witness places it. `linked_code`
-proves that each object meets the loading contract there.
-[Aapcs64Possible.lean](../Rind/Aarch64/Aapcs64Possible.lean) proves that every
-`CallDesc` has an entry state in which a machine holds its code, its statics
-within ADRP's reach, and that every exit state reads back as a Rust result.
 
 A function that calls others may leave a callee's return address below the
 stack pointer, as VPAES key setup does, so its exit state depends on where the

@@ -3,6 +3,7 @@ public import Rind.Aarch64.Generated.VgChaCha20Linked
 public import Rind.Aarch64.Generated.VgChaCha20Poly1305Linked
 public import Rind.Aarch64.Generated.VgP256Linked
 public import Rind.Aarch64.Generated.VgP384Linked
+public import Rind.Aarch64.Generated.VgPbkdf2Linked
 public import Rind.Aarch64.Generated.VgSha512Linked
 public import Rind.Aarch64.VgRelease
 import VerifiedGarbage.Proof.Framework.KernelRfl
@@ -18,7 +19,7 @@ A table's check lists the tables its contract reads, then those its program does
 
 open ArmPilot.Routine
 namespace rind.aarch64
-open aapcs64 (Released Tables)
+open aapcs64 (OneBody Released Tables)
 
 theorem sha512_released : Released release.vg.vg_sha512_compress_sha512 sha512_compress_code :=
   .of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by unfold OneBody; kernel_rfl)
@@ -72,5 +73,21 @@ theorem vg_p384_verify_released : Released release.vg.vg_ecdsa_p384_verify vg_p3
   .of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by unfold OneBody; kernel_rfl)
 theorem vg_p384_verify_tables : Tables release.vg.vg_ecdsa_p384_verify.statics (vg_p384_verify_consts ++ vgTables vg_p384_verify_code) :=
   .of [("VG_P384_GTAB", release.vg.VG_P384_GTAB)] rfl (by decide +kernel)
+theorem pbkdf2_sha1_released : Released release.vg.vg_pbkdf2_hmac_sha1_sha2 (pbkdf2Code .Sha1) :=
+  .of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by unfold OneBody; kernel_rfl)
+theorem pbkdf2_sha1_tables : Tables [] ([] ++ vgTables (pbkdf2Code .Sha1)) :=
+  .of [] rfl (by decide +kernel)
+theorem pbkdf2_sha256_released : Released release.vg.vg_pbkdf2_hmac_sha256_sha2 (pbkdf2Code .Sha256) :=
+  .of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by unfold OneBody; kernel_rfl)
+theorem pbkdf2_sha256_tables : Tables release.vg.vg_pbkdf2_hmac_sha256_sha2.statics ([] ++ vgTables (pbkdf2Code .Sha256)) :=
+  .of [("VG_SHA256_K", release.vg.VG_SHA256_K), ("VG_SHA256_H0", release.vg.VG_SHA256_H0)] rfl (by decide +kernel)
+theorem pbkdf2_sha384_released : Released release.vg.vg_pbkdf2_hmac_sha384_sha512 (pbkdf2Code .Sha384) :=
+  .of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by unfold OneBody; kernel_rfl)
+theorem pbkdf2_sha384_tables : Tables release.vg.vg_pbkdf2_hmac_sha384_sha512.statics ([] ++ vgTables (pbkdf2Code .Sha384)) :=
+  .of [("VG_SHA512_K", release.vg.VG_SHA512_K)] rfl (by decide +kernel)
+theorem pbkdf2_sha512_released : Released release.vg.vg_pbkdf2_hmac_sha512_sha512 (pbkdf2Code .Sha512) :=
+  .of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by unfold OneBody; kernel_rfl)
+theorem pbkdf2_sha512_tables : Tables release.vg.vg_pbkdf2_hmac_sha512_sha512.statics ([] ++ vgTables (pbkdf2Code .Sha512)) :=
+  .of [("VG_SHA512_K", release.vg.VG_SHA512_K)] rfl (by decide +kernel)
 
 end rind.aarch64

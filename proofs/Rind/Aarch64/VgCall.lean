@@ -10,8 +10,8 @@ public import Rind.Leakage
 VG proves its contracts over its own instruction model. `VgRuns` is such a
 contract about the machine: a loaded machine that a VG state describes runs to
 its link and stops in a state the postcondition allows.
-`Rind.Aarch64.VgCallSail` proves it from VG's own proof. `VgRuns.spec` turns
-it into the result of the Rust call.
+`Rind.Aarch64.VgCallSail` proves it from VG's own proof. `Released.spec` in
+`Rind.Aarch64.VgRelease` turns it into the result of the Rust call.
 -/
 
 open VG VG.AArch64 rind rind.abi Aeneas.Std
@@ -57,10 +57,10 @@ def Tabled (ts : List (String × List (BitVec 64))) (stack : Nat) (a : State) : 
 def VgRuns (code : Prog isa) (stack : Nat) (pre : State → Prop) (post : State → State → Prop) : Prop :=
   ∀ (s : Running) (a : State), LoadedVg s.image code s.cpu.pc → Related a s.cpu → a.syms = s.image.symbols →
     a.sp.toNat % 16 = 0 → Tabled (vgTables code) stack a → pre a →
-    ∃ u b, VgRun code s [] u ∧ Related b u.cpu ∧ post a b ∧
-      Preserves (fun p => InRegions (owned stack a) p 1) s.cpu u.cpu
+    ∃ (u : Running) (b : State), (∃ pcs, s.image.Runs s.cpu pcs u.cpu) ∧ u.cpu.pc = s.cpu.x 30 ∧
+      Related b u.cpu ∧ post a b ∧ Preserves (fun p => InRegions (owned stack a) p 1) s.cpu u.cpu
 
-/-- `VgEntry` read from the state that describes the machine. -/
+/-- What holds when a call that `d` describes starts, read from the state that describes the machine. -/
 structure Entered (statics : List (String × List (BitVec 64))) (d : Operands Reg β) (a : State) : Prop
     extends d.Passed a.gpr a.sp a.mem where
   rd : a.rd = refs d.args a.gpr ++ Abi.constRegions a.syms statics
@@ -68,23 +68,6 @@ structure Entered (statics : List (String × List (BitVec 64))) (d : Operands Re
   room : d.stack ≤ a.sp.toNat
   whole : ∀ r ∈ refs d.args a.gpr ++ refMuts d.args a.gpr, r.base.toNat + r.len ≤ 2 ^ 64
   static : Tabled statics d.stack a
-
-theorem VgRuns.spec {rust : Aeneas.Std.Result α} {code : Prog isa} {d : Operands Reg β} {value : β → BitVec 64 → α}
-    {statics : List (String × List (BitVec 64))} {pre : State → Prop} {post : State → State → Prop}
-    (run : VgRuns code d.stack pre post) (call : Sound (vgCall rust code d value statics))
-    (enter : ∀ a, Entered statics d a → pre a) :
-    Aeneas.Std.WP.spec rust fun r => ∃ a b out, Entered statics d a ∧ post a b ∧
-      d.Returned a.gpr b.mem out ∧ r = value out (b.gpr .x0) := by
-  refine call _ fun s hs => ?_
-  let a := describe s (refs d.args (Machine.gpr s.cpu) ++ Abi.constRegions s.image.symbols statics)
-    (refMuts d.args (Machine.gpr s.cpu))
-  have entered : Entered statics d a :=
-    ⟨hs.toPassed, rfl, rfl, hs.room, hs.whole, fun t ht => hs.static t (List.mem_append_left _ ht)⟩
-  obtain ⟨u, b, ran, related, post, frame⟩ := run s a hs.toLoadedVg (describe_related ..) rfl hs.aligned
-    (fun t ht => hs.static t (List.mem_append_right _ ht)) (enter a entered)
-  refine ⟨[], u, ran, frame, ?_⟩
-  rintro r ⟨out, returned, rfl⟩
-  exact ⟨a, b, out, entered, post, by rw [← related.mem]; exact returned, by rw [← related.gpr]; rfl⟩
 
 /-! ## Reading a description -/
 

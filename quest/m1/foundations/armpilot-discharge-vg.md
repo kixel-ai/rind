@@ -48,9 +48,7 @@ words has an entry state, a loaded machine in that state, which `SailRun` is
 vacuous without, and a readback. That needed a bound on the slices, below 2^63 bytes in total: no memory holds the
 2^64 - 64 bytes the axioms used to allow beside the scalar SHA-256 routine's
 144-byte frame.
-`SailLink.lean` links objects into one image, resolving the BL, ADRP and ADD
-relocations rind's encoder emits, and gives a machine at each. `linked_alone` serves a call-free function or an
-inline block. `plain_placed` places a long straight-line block in one pass, where
+`plain_placed` places a long straight-line block in one pass, where
 `placedInline` is quadratic in its length, and `plain_words` compares one with
 the release words.
 
@@ -65,13 +63,12 @@ aligned copy of the constant table.
   trusting silent linker steps or proving every veneer template up front.
 
 The seven `vg*` rules, ChaCha20, ChaCha20-Poly1305, PBKDF2, SHA-512, RSA's
-precomputation, P-256 and P-384, take their calls from `vgCall` in
-`VgCallLayout.lean`, which reads `CallDesc`'s description of the Rust call off the
-machine. VG's state, contracts and `Exec` left the trusted rules and appear only
-in the proofs (`VgCallSail.lean`). `VgWitness.lean` proves an entry state, in the
-image `SailLink.lean` links of the program, its callees and its tables, and a
-readback for every call the rules admit. The rules' bounds did not change: slices
-below 2^63 bytes already leave room for the stack and the tables beside them.
+precomputation, P-256 and P-384, read release words too, so every AArch64 calling
+rule does. VG's programs, state, contracts and `Exec` appear only in the proofs
+(`VgRelease.lean` and `VgCallSail.lean`), `VgReleased.lean` has the kernel check
+that the words are each program's, and `VgRoutines.lean` carries VG's constant time
+to them. `VgWitness.lean` proves an entry state and a readback for every call the
+rules admit.
 
 The AES, AES-GCM and HPKE statements identify VPAES keys by the translated
 Rust constructors in `VpaesKeyIs.lean`. The rule checks the stored round count. `VpaesFfi.lean` proves that every key of a valid length has
@@ -96,8 +93,6 @@ hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
 [signed foundations](/CONTRIBUTING.md#signed-foundations). Keep the existing
 marks until then. Sail leakage claims feed the separate constant-time
 badge/column.
-
-The only calling rule still to move to release words is `vgpbkdf2` (every other AArch64 rule already reads `Release/` words).
 
 ### Design: a rule over release words
 

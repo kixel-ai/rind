@@ -1,4 +1,6 @@
 imports = [
+    "Rind.Aarch64.Aapcs64Result",
+    "Rind.Aarch64.Release.VgPbkdf2",
     "Rind.Aarch64.Kdf.AssemblyExternal",
     "Rind.Program",
     "VerifiedGarbage.TCB.Registration",

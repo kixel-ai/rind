@@ -16,7 +16,6 @@ The old model gave every CPU SHA-3, SHA-512, SVE2 and the rest. #2779 narrowed t
 
 - `OnSail` takes the extensions a run may use, and assumes only that the CPU has those, in place of the premise on `Supported`. The user of the claim fixes them, never the proof, as with `loads` and `stores`.
 - `Running` in `Rind/Aarch64/Machine.lean` gains the extensions the process may use, which `Code.Runs` passes on. `CallDesc` in `Aapcs64.lean` gains `features`, empty by default, and `Entry` says that the process may use those, and nothing about more.
-- PBKDF2's rule (`VgRun`, `VgEntry` and `vgCall`) gets the same.
 - Prove beside `stays` in `Trial/Model.lean` that a run through a word whose extension is not named has no proof, and keep `pinned`.
 
 ### Where `features` comes from
