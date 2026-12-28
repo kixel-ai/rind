@@ -404,7 +404,7 @@ inputs = [
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
   "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes",
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*",
-  "admin/linked-words", "admin/aarch64-words", "admin/vg-*", "admin/translation-cache.sh", "admin/upstream", "admin/spec-tests/check-core-models",
+  "admin/linked-words", "admin/kraken-objects", "admin/aarch64-words", "admin/vg-*", "admin/translation-cache.sh", "admin/upstream", "admin/spec-tests/check-core-models",
   "admin/test-lean-dependencies",
   "sh/dispatch.sh",
   "sh/tasks/lib.sh",
@@ -560,10 +560,11 @@ paths = [
   "admin/vg-bridges", "admin/vg-bridges-test",
   "admin/memory-budget", "admin/memory-budget-test",
   "admin/external-kernels", "admin/external-kernels-test",
+  "admin/kraken-objects", "admin/kraken-objects-test",
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
 # admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
+inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.license]

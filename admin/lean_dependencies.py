@@ -34,6 +34,7 @@ from lean_foundations import (
     lineages,
     listed_in,
     of_environment,
+    pinned_upstream,
     quoted_axioms,
     reviewed_modules,
     shown,
@@ -148,6 +149,48 @@ def excluded(module):
     return unaudited_reason(f"proofs/{source_file(module)}")
 
 
+@functools.cache
+def local_modules():
+    """Module names supplied by the root Lake workspace and path libraries."""
+    root = ROOT / "proofs"
+    lake = tomllib.loads((root / "lakefile.toml").read_text())
+    packages = [(root, lake)]
+    for req in lake.get("require", []):
+        if "path" in req:
+            path = root / req["path"]
+            packages.append((path, tomllib.loads((path / "lakefile.toml").read_text())))
+    found = set()
+    for base, package in packages:
+        for library in package.get("lean_lib", []):
+            source = base / library.get("srcDir", ".")
+            if not source.is_dir():
+                continue
+            for path in source.rglob("*.lean"):
+                rel = path.relative_to(source).with_suffix("")
+                found.add(tuple(rel.parts))
+    return frozenset(found)
+
+
+def upstream(module):
+    """Whether `module` is a source file from a pinned library.
+
+    A namespace prefix alone is not package provenance. Keep a repository-local
+    module named like a pinned package under the signed-foundation rules.
+    """
+    if module[0] in UPSTREAM:
+        return True
+    if module in local_modules():
+        return False
+    if module[0] not in pinned_upstream():
+        return False
+    package = ROOT / "proofs/.lake/packages" / module[0]
+    candidates = (
+        package.joinpath(*module).with_suffix(".lean"),
+        package.joinpath(*module[1:]).with_suffix(".lean"),
+    )
+    return any(path.is_file() for path in candidates)
+
+
 def trusted_declaration(module, name, kind, reviewed_modules, reviewed_axioms):
     """Whether an axiom, or a definition a statement rests on, is audited."""
     if kind == "axiom":
@@ -157,7 +200,7 @@ def trusted_declaration(module, name, kind, reviewed_modules, reviewed_axioms):
         # type, and admin/check-bv-lrat the certificate it names.
         return True
     if kind == "definition":
-        return module[0] in UPSTREAM or (module in reviewed_modules and not excluded(module))
+        return upstream(module) or (module in reviewed_modules and not excluded(module))
     raise ValueError(f"unknown declaration kind {kind}")
 
 
@@ -305,7 +348,7 @@ class Graph:
                     deps.update(types, () if kind == "theorem" else bodies)
                 for dep in deps - seen:
                     seen.add(dep)
-                    own = not self.is_proof(dep) and not any(owner[0] in UPSTREAM or translated(owner) for owner, *_ in self.declarations[dep])
+                    own = not self.is_proof(dep) and not any(upstream(owner) or translated(owner) for owner, *_ in self.declarations[dep])
                     if own:
                         found.add(dep)
                     if own or self.is_proof(dep) or self.is_matcher(dep):
@@ -363,7 +406,7 @@ class Graph:
                 len(declared) == 1 and name in self.contents and self.contents[name][3][0] == "opaque"
                 and bool(self.templates[name])
                 and all(self.typed(t) == self.typed(name) for t in self.templates[name])
-                and all(owner[0] in UPSTREAM and kind == "definition" for n in bodies for owner, kind, _, _ in self.declarations[n])
+                and all(upstream(owner) and kind == "definition" for n in bodies for owner, kind, _, _ in self.declarations[n])
                 and self.generated(types)
             )
         return self.stand_ins[name]
@@ -379,7 +422,7 @@ class Graph:
         seen, todo = set(names), list(names)
         while todo:
             for owner, kind, types, bodies in self.declarations[name := todo.pop()]:
-                if owner[0] in UPSTREAM:
+                if upstream(owner):
                     continue
                 if not (translated(owner) or kind == "theorem" or self.stand_in(name)):
                     return False
@@ -466,7 +509,7 @@ class Graph:
             todo.extend(self.successors(name, stated))
             for owner, kind, _, _ in self.declarations[name]:
                 if (kind == "axiom" and name not in STANDARD) or (kind == "definition" and stated):
-                    if not (owner[0] in UPSTREAM or translated(owner) or format_name(owner) in VENDORED_UPSTREAM):
+                    if not (upstream(owner) or translated(owner) or format_name(owner) in VENDORED_UPSTREAM):
                         if name not in self.contents:
                             raise ValueError(f"the replay describes no {format_name(name)}, which {format_name(root)} rests on")
                         (matchers if self.is_matcher(name) else found).add(name)
@@ -1239,7 +1282,7 @@ INPUT_PATHSPECS = (
     "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
     "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/s2n_fork.py", "admin/proof-quotes",
     "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/assembly-wrapper-bindings",
-    "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/aarch64-words", "admin/vg-*",
+    "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/kraken-objects", "admin/aarch64-words", "admin/vg-*",
     "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
     *(f":(exclude){doc}" for doc in PROOF_DOCS),
 )

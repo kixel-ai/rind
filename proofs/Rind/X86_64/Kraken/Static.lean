@@ -37,30 +37,30 @@ structure StaticImage (d : DataMem) (a : VG.Addr) (n : Nat) (v : BitVec n) : Pro
 /-- `vmovdqa64 ymm, YMMWORD PTR [rip + disp]` (EVEX.256.66.0F.W1 6F).
 Kraken's parser reads `vmovdqa64` as its `vmovdqa`, whose aligned load
 and zeroing above bit 255 are the same for an unmasked EVEX.256 load. -/
-def vmovdqa64Rip.ast (d : VReg) (disp : BitVec 32) : _root_.Instr :=
-  .avx .W64 .W256 (.vmovdqa (.avx (.ymm (vreg d))) (.mem (rip disp)))
+def vmovdqa64Rip.ast (d : VReg) (disp : ConstExpr) : _root_.Instr :=
+  .avx .W64 .W256 (.vmovdqa (.avx (.ymm (vreg d))) (.mem (relative disp)))
 
-def movdqaRip.ast (d : Xmm) (disp : BitVec 32) : _root_.Instr :=
-  .avx .W64 .W128 (.movdqa (.avx (x d)) (.mem (rip disp)))
+def movdqaRip.ast (d : Xmm) (disp : ConstExpr) : _root_.Instr :=
+  .avx .W64 .W128 (.movdqa (.avx (x d)) (.mem (relative disp)))
 
-def vmovdquRip.ast (l : VG.X86_64.VLen) (d : Xmm) (disp : BitVec 32) : _root_.Instr :=
-  .avx .W64 (wide l) (.vmovdqu (.avx (v l d)) (.mem (rip disp)))
+def vmovdquRip.ast (l : VG.X86_64.VLen) (d : Xmm) (disp : ConstExpr) : _root_.Instr :=
+  .avx .W64 (wide l) (.vmovdqu (.avx (v l d)) (.mem (relative disp)))
 
 
-theorem movdqaRip [Kraken.Labels] {p : Std.Rco Int64} {disp : BitVec 32} {a : VG.Addr}
-    {d : Xmm} {name ws} {s t : State} {k : MachineData} (h : Matches s.vg k)
+theorem movdqaRip [Kraken.Labels] {p : Std.Rco Int64} {disp : ConstExpr} {a : VG.Addr}
+    {d : Xmm} {name ws} {s t : State} {k : MachineData} {rs : List VG.Region} (h : Matches s.vg k)
     (e : exec (.rip (.movdqa d) name ws) s = some t) (link : Linked p disp a)
     (static : ∀ v, static128 ws = some v → Static128 k.dmem a v) :
     t.lo = s.lo ∧ t.k = s.k ∧
-      Transfer p (run (movdqaRip.ast d disp) k p) a (Result k t p.upper) := by
+      Transfer rs p (run (movdqaRip.ast d disp) k p) a (Result k t p.upper) := by
   simp only [exec, Option.map_eq_some_iff] at e
   obtain ⟨v, hv, rfl⟩ := e
   obtain ⟨bound, aligned, load⟩ := static v hv
   refine ⟨rfl, rfl, ?_⟩
   unfold Linked at link
   simp only [run, movdqaRip.ast, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp,
-    MachineData.loadAvx, MachineData.setAvxLegacy, rip, relative_eq,
-    Int64.toBitVec_ofBitVec, link, AvxWidth.bytes, BitVec.zeroExtend,
+    MachineData.loadAvx, MachineData.setAvxLegacy, relative_eq,
+    link, AvxWidth.bytes, BitVec.zeroExtend,
     BitVec.setWidth_eq, aligned, Bool.not_true, Bool.and_false, Bool.false_eq_true,
     ↓reduceIte, load]
   apply transfer (.inl rfl) bound
@@ -68,14 +68,14 @@ theorem movdqaRip [Kraken.Labels] {p : Std.Rco Int64} {disp : BitVec 32} {a : VG
     h.bytes, h.regions⟩
 
 set_option exponentiation.threshold 512 in
-theorem vmovdquRip [Kraken.Labels] {p : Std.Rco Int64} {disp : BitVec 32} {a : VG.Addr}
-    {l : VG.X86_64.VLen} {d : Xmm} {name ws} {s t : State} {k : MachineData}
+theorem vmovdquRip [Kraken.Labels] {p : Std.Rco Int64} {disp : ConstExpr} {a : VG.Addr}
+    {l : VG.X86_64.VLen} {d : Xmm} {name ws} {s t : State} {k : MachineData} {rs : List VG.Region}
     (h : Matches s.vg k) (e : exec (.rip (.vmovdqu l d) name ws) s = some t)
     (link : Linked p disp a)
     (static128Image : ∀ v, static128 ws = some v → StaticImage k.dmem a 128 v)
     (static256Image : ∀ v, static256 ws = some v → StaticImage k.dmem a 256 v) :
     t.lo = s.lo ∧ t.k = s.k ∧
-      Transfer p (run (vmovdquRip.ast l d disp) k p) a (Result k t p.upper) := by
+      Transfer rs p (run (vmovdquRip.ast l d disp) k p) a (Result k t p.upper) := by
   cases l with
   | l128 =>
     simp only [exec, Option.map_eq_some_iff] at e
@@ -84,8 +84,8 @@ theorem vmovdquRip [Kraken.Labels] {p : Std.Rco Int64} {disp : BitVec 32} {a : V
     refine ⟨rfl, rfl, ?_⟩
     unfold Linked at link
     simp only [run, vmovdquRip.ast, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp,
-      MachineData.loadAvx, MachineData.setAvx, rip, relative_eq,
-      Int64.toBitVec_ofBitVec, link, AvxWidth.bytes, BitVec.zeroExtend,
+      MachineData.loadAvx, MachineData.setAvx, relative_eq,
+      link, AvxWidth.bytes, BitVec.zeroExtend,
       BitVec.setWidth_eq, ↓reduceIte, load]
     apply transfer (.inl rfl) bound
     exact ⟨rfl, rfl, fun _ => id, by simpa [join, readBits] using h.setV .l128 d v 0,
@@ -97,8 +97,8 @@ theorem vmovdquRip [Kraken.Labels] {p : Std.Rco Int64} {disp : BitVec 32} {a : V
     refine ⟨rfl, rfl, ?_⟩
     unfold Linked at link
     simp only [run, vmovdquRip.ast, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp,
-      MachineData.loadAvx, MachineData.setAvx, rip, relative_eq,
-      Int64.toBitVec_ofBitVec, link, AvxWidth.bytes, BitVec.zeroExtend,
+      MachineData.loadAvx, MachineData.setAvx, relative_eq,
+      link, AvxWidth.bytes, BitVec.zeroExtend,
       BitVec.setWidth_eq, ↓reduceIte, load]
     apply transfer (.inl rfl) bound
     refine ⟨rfl, rfl, fun _ => id, ?_, h.bytes, h.regions⟩
@@ -110,12 +110,12 @@ theorem vmovdquRip [Kraken.Labels] {p : Std.Rco Int64} {disp : BitVec 32} {a : V
     rw [full] at rel
     simpa [readBits] using rel
 
-theorem vmovdqa64Rip [Kraken.Labels] {p : Std.Rco Int64} {disp : BitVec 32} {a : VG.Addr}
-    {d : VReg} {name ws} {s t : State} {k : MachineData} (h : Matches s.vg k)
+theorem vmovdqa64Rip [Kraken.Labels] {p : Std.Rco Int64} {disp : ConstExpr} {a : VG.Addr}
+    {d : VReg} {name ws} {s t : State} {k : MachineData} {rs : List VG.Region} (h : Matches s.vg k)
     (e : exec (.rip (.vmovdqa64 d) name ws) s = some t) (link : Linked p disp a)
     (static : ∀ v, static256 ws = some v → Static256 k.dmem a v) :
     t.lo = s.lo ∧ t.k = s.k ∧
-      Transfer p (run (vmovdqa64Rip.ast d disp) k p) a
+      Transfer rs p (run (vmovdqa64Rip.ast d disp) k p) a
         (Result k t p.upper) := by
   simp only [exec, Option.map_eq_some_iff] at e
   obtain ⟨v, hv, rfl⟩ := e
@@ -123,7 +123,7 @@ theorem vmovdqa64Rip [Kraken.Labels] {p : Std.Rco Int64} {disp : BitVec 32} {a :
   refine ⟨rfl, rfl, ?_⟩
   unfold Linked at link
   simp only [run, vmovdqa64Rip.ast, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp, MachineData.loadAvx,
-    MachineData.setAvx, rip, relative_eq, Int64.toBitVec_ofBitVec, link, AvxWidth.bytes,
+    MachineData.setAvx, relative_eq, link, AvxWidth.bytes,
     BitVec.zeroExtend, BitVec.setWidth_eq, aligned, Bool.not_true, Bool.and_false,
     Bool.false_eq_true, ↓reduceIte, load]
   apply transfer (.inl rfl) bound
@@ -152,7 +152,7 @@ structure StaticAt (s : Cpu) (name : String) (ws : List (BitVec 64)) : Prop wher
 
 /-- The Kraken instruction and step proof for a static operand. The source
 records offset zero, the machine the linked address. -/
-structure StaticRead (i : Instr) (offset : BitVec 32) where
+structure StaticRead (i : Instr) (offset : ConstExpr) where
   ast : _root_.Instr
   name : String
   words : List (BitVec 64)
@@ -173,7 +173,7 @@ theorem static_symbol {op l d r name ws} {s t : State} (image : StaticAt s.vg na
   · exact ⟨_, ⟨v, image.full v hv, rfl⟩, rfl⟩
 
 /-- Read a static through the witness for the same operation on a symbol. -/
-def StaticRead.packed (offset : BitVec 32) (op : VG.X86_64.VBinOp) (l : VG.X86_64.VLen) (d r : Xmm)
+def StaticRead.packed (offset : ConstExpr) (op : VG.X86_64.VBinOp) (l : VG.X86_64.VLen) (d r : Xmm)
     (name : String) (ws : List (BitVec 64)) : Option (StaticRead (.rip (.vbin op l d r) name ws) offset) :=
   (translateLoad offset (.vbinSym op l d r ⟨name, 0⟩)).map fun j =>
   ⟨j.val, name, ws, 1, by
@@ -214,7 +214,7 @@ theorem StaticAt.image {s : Cpu} {k : MachineData} {name ws} (image : StaticAt s
     exact h.image (by decide) ‹_›
 
 /-- Translate a static operand with the displacement from the linked text. -/
-def translateStatic (offset : BitVec 32) : (i : Instr) → Option (StaticRead i offset)
+def translateStatic (offset : ConstExpr) : (i : Instr) → Option (StaticRead i offset)
   | .rip (.vbin op l d r) name ws => StaticRead.packed offset op l d r name ws
   | .rip (.movdqa d) name ws => some ⟨movdqaRip.ast d offset, name, ws, 16, by
       intro _ base p s t e image link aligned

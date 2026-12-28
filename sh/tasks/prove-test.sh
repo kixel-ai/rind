@@ -8,6 +8,7 @@ task() {
             run bash admin/check-quote-test
             run bash admin/translation-cache-test
             run python3 admin/vg-bytes --self-test
+            run python3 admin/kraken-objects-test
             run python3 admin/lean-modules-test
             run python3 admin/lean-verdicts-test
             run python3 admin/vg-bridges-test

@@ -14,10 +14,10 @@ abbrev emptyBytes : Slice U8 := (Array.repeat 0#usize 0#u8).to_slice
 private theorem blockBound : 128 ≤ maxInput := by unfold maxInput; scalar_tac
 
 theorem digest (h : RunsSha512) : hypotheses_of% sha512_family_digest :=
-  ⟨h, .SHA512, _, rfl, emptyBytes, trivial⟩
+  ⟨h, .SHA512, _, rfl, emptyBytes, /- bound -/ by decide, /- end -/ trivial⟩
 
 theorem digestContext (h : RunsSha512) : hypotheses_of% sha512_family_context :=
-  ⟨h, .SHA512, _, rfl, [], by decide, trivial⟩
+  ⟨h, .SHA512, _, rfl, [], by decide, /- bound -/ by simp, /- end -/ trivial⟩
 
 /-- HMAC-SHA-512's hypotheses. -/
 theorem hmac512 (h : RunsHmac512) : RunsHmac .HMAC_SHA512 := ⟨h.sha512.1, h⟩
