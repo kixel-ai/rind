@@ -29,15 +29,15 @@ git_only = true
 TOML
 git init -q --template=
 git add sh .release-plz.toml
-git -c user.name=Test -c user.email=test@example.com commit -qm 'Release base' --no-gpg-sign
-export BEFORE
-BEFORE=$(git rev-parse HEAD)
-git -c user.name=Test -c user.email=test@example.com commit -qm 'Release' --allow-empty --no-gpg-sign
-export RELEASE_COMMIT
-RELEASE_COMMIT=$(git rev-parse HEAD)
-git -c user.name=Test -c user.email=test@example.com commit -qm 'Workflow checkout' --allow-empty --no-gpg-sign
-export GITHUB_SHA
-GITHUB_SHA=$(git rev-parse HEAD)
+export BEFORE RELEASE_COMMIT GITHUB_SHA
+export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.com
+commit() {
+    git commit -qm "$1" --allow-empty --no-gpg-sign
+    git rev-parse HEAD
+}
+BEFORE=$(commit 'Release base')
+RELEASE_COMMIT=$(commit Release)
+GITHUB_SHA=$(commit 'Workflow checkout')
 export PATH="$FIXTURE/bin:$PATH" GITHUB_TOKEN=synthetic-app
 export GITHUB_REPOSITORY=fixture/repo GITHUB_SERVER_URL=https://github.com
 export GITHUB_REF=refs/heads/main GITHUB_WORKFLOW_REF=fixture/repo/.github/workflows/release.yml@refs/heads/main
@@ -229,13 +229,13 @@ printf '%s\n' "$*" >"$FIXTURE/dispatch"
 SCRIPT
 chmod +x bin/*
 
+# Runs a named step of either workflow's one job.
 run_step() {
-    yq -er ".jobs.release.steps[] | select(.name == \"$1\") | .run" "$workflow" >"$FIXTURE/step.sh"
+    yq -er ".jobs[\"${3:-release}\"].steps[] | select(.name == \"$1\") | .run" "${2:-$workflow}" >"$FIXTURE/step.sh"
     bash -eo pipefail "$FIXTURE/step.sh"
 }
-run_attest_step() {
-    yq -er ".jobs.attest.steps[] | select(.name == \"$1\") | .run" "$attest_workflow" >"$FIXTURE/step.sh"
-    bash -eo pipefail "$FIXTURE/step.sh"
+verify_published() {
+    CRATE=$1@1.0.0 run_step 'Verify the published crate' "$attest_workflow" attest
 }
 
 # Check the workflow routes earlier subjects to the signer after failure, and
@@ -295,8 +295,20 @@ simulate_release() {
     return "$missing_status"
 }
 
-status=0
-ATTEMPT=partial simulate_release 2>partial.log || status=$?
+# Simulates a release afresh, leaving its exit in `status` and its output in
+# `$1.log`.
+attempt() {
+    rm -rf -- "$RUNNER_TEMP"
+    rm -f -- signer-input tagged cargo-success
+    status=0
+    ATTEMPT=$1 simulate_release >"$1.log" 2>&1 || status=$?
+}
+# Whether the signer got `$1`'s archive and no other.
+signed_only() {
+    [[ "$(cat signer-input)" == "$CRATE_SUBJECTS/$1-1.0.0.crate" ]]
+}
+
+attempt partial
 [[ "$status" == 101 ]]
 grep -Fq 'registry rejected a later publish' partial.log
 # release-plz reports nothing after failing, so the job also fails on the
@@ -306,7 +318,7 @@ grep -Fq "release-plz release failed at $RELEASE_COMMIT" fail-step.log
 grep -Fxq '  later-failure@1.0.0' fail-step.log
 # clean's archive is staged and attested, so it is not listed to check.
 if grep -Fxq '  clean@1.0.0' fail-step.log; then exit 1; fi
-[[ "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
+signed_only clean
 [[ "$(cat cargo-success)" == clean ]]
 if grep -qx completed=true "$GITHUB_OUTPUT"; then exit 1; fi
 cmp registry/clean-1.0.0.crate "$CRATE_SUBJECTS/clean-1.0.0.crate"
@@ -316,36 +328,30 @@ jq -e --arg run "$GITHUB_SHA" --arg commit "$RELEASE_COMMIT" '
 jq -e --arg commit "$RELEASE_COMMIT" '.buildDefinition.externalParameters.crateSources ==
     {"clean-1.0.0.crate": $commit}' "$RUNNER_TEMP/crate-provenance.json" >/dev/null
 
-for attempt in noop manual indexed-late wrong-digest missing dirty substituted no-package no-archive; do
-    rm -r -- "$RUNNER_TEMP"
-    rm -f -- signer-input tagged
-    status=0
-    ATTEMPT="$attempt" simulate_release 2>"$attempt.log" || status=$?
-    case "$attempt" in
+for name in noop manual indexed-late wrong-digest missing dirty substituted no-package no-archive; do
+    attempt "$name"
+    case "$name" in
         noop | manual) [[ "$status" == 0 && ! -e tagged ]] ;;
         indexed-late) [[ "$status" == 101 && ! -e tagged ]] ;;
         # Without the packaged digest the wrapper refuses to upload at all.
         no-package | no-archive)
             [[ "$status" == 1 && ! -e tagged ]]
-            if grep -qx "$attempt" cargo-success; then exit 1; fi
+            [[ ! -e cargo-success ]]
             if grep -qx completed=true "$GITHUB_OUTPUT"; then exit 1; fi
-            grep -Fq "could not hash the package for $attempt@1.0.0" "$attempt.log"
+            grep -Fq "could not hash the package for $name@1.0.0" "$name.log"
             ;;
         *)
-            [[ "$status" == 1 && "$(cat tagged)" == "$attempt" ]]
+            [[ "$status" == 1 && "$(cat tagged)" == "$name" ]]
             grep -qx completed=true "$GITHUB_OUTPUT"
-            grep -Fq "could not prepare its attestation" "$attempt.log"
+            grep -Fq "could not prepare its attestation" "$name.log"
             ;;
     esac
     [[ ! -e dispatch && ! -e signer-input && ! -s "$RUNNER_TEMP/crate-provenance.json" ]]
 done
 
-rm -r -- "$RUNNER_TEMP"
-rm -f -- tagged
-status=0
-ATTEMPT=mixed simulate_release >mixed.log 2>&1 || status=$?
+attempt mixed
 [[ "$status" == 1 && "$(cat tagged)" == $'clean\nwrong-digest' ]]
-[[ "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
+signed_only clean
 grep -qx completed=true "$GITHUB_OUTPUT"
 grep -Fq 'lack verified attestation subjects' fail-step.log
 
@@ -353,28 +359,27 @@ grep -Fq 'lack verified attestation subjects' fail-step.log
 # controls pass: Cargo run from PATH still reaches the wrapper, and Git-only
 # releases need no crates.io archive. Every other run attests the verified
 # clean crate and then fails.
-for attempt in path git-only bypass no-report bad-report stranger; do
-    rm -r -- "$RUNNER_TEMP"
-    rm -f -- signer-input tagged cargo-success
-    status=0
-    ATTEMPT="$attempt" simulate_release 2>"$attempt.log" || status=$?
+for name in path git-only bypass no-report bad-report stranger; do
+    attempt "$name"
     grep -qx completed=true "$GITHUB_OUTPUT"
-    case "$attempt" in
+    case "$name" in
         path)
-            [[ "$status" == 0 && "$(cat signer-input)" == "$CRATE_SUBJECTS/path-1.0.0.crate" ]]
+            [[ "$status" == 0 ]]
+            signed_only path
             grep -Fxq 'workflow run site-deploy.yml --ref main' dispatch
             cmp registry/path-1.0.0.crate "$CRATE_SUBJECTS/path-1.0.0.crate"
             ;;
         git-only)
             [[ "$status" == 0 && "$(cat tagged)" == $'clean\ngit-only\ntag-only' ]]
-            [[ "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
+            signed_only clean
             ;;
         *)
-            [[ "$status" == 1 && "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
-            grep -Fq 'lack verified attestation subjects' "$FIXTURE/fail-step.log"
+            [[ "$status" == 1 ]]
+            signed_only clean
+            grep -Fq 'lack verified attestation subjects' fail-step.log
             ;;
     esac
-    case "$attempt" in
+    case "$name" in
         path | git-only)
             [[ -z "$(find "$CRATE_SUBJECTS" -name '.missing.*')" ]]
             ;;
@@ -391,53 +396,46 @@ done
 
 # A .release-plz.toml that does not parse leaves the Git-only set unknown,
 # so the release cannot be reconciled rather than reading as no overrides.
-rm -r -- "$RUNNER_TEMP"
-rm -f -- signer-input
 echo 'not toml [' >.release-plz.toml
-status=0
-ATTEMPT=clean simulate_release 2>bad-config.log || status=$?
+attempt clean
 git checkout --quiet -- .release-plz.toml
-[[ "$status" == 1 && "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
+[[ "$status" == 1 ]]
+signed_only clean
 grep -Fq "could not list the crates.io packages of $RELEASE_COMMIT" fail-step.log
 
 # Cargo can exit 0 before the index shows the upload. The publisher polls
 # the index for a bounded time instead of leaving the crate unattested.
-rm -r -- "$RUNNER_TEMP"
-rm -f -- signer-input
 echo 2 >registry/clean.lag
-ATTEMPT=clean simulate_release
-[[ "$(cat registry/clean.lag)" == 0 && "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
+attempt clean
+[[ "$status" == 0 && "$(cat registry/clean.lag)" == 0 ]]
+signed_only clean
 rm registry/clean.lag
 
-rm -r -- "$RUNNER_TEMP"
-status=0
-ATTEMPT=clean SIGNER_EXIT=1 simulate_release || status=$?
+SIGNER_EXIT=1 attempt clean
 [[ "$status" == 1 && -f signer-input ]]
 grep -qx completed=true "$GITHUB_OUTPUT"
 
 # The recovery path checks the immutable registry digest and describes the
 # current verification attempt, even when the earlier upload exited nonzero.
-export CRATE=indexed-late@1.0.0
 unset GITHUB_TOKEN
 rm -f cargo-success
-run_attest_step 'Verify the published crate'
+verify_published indexed-late
 [[ ! -e cargo-success ]]
 cmp registry/indexed-late-1.0.0.crate "$RUNNER_TEMP/crates/indexed-late-1.0.0.crate"
 jq -e --arg run 'https://github.com/fixture/repo/actions/runs/100/attempts/2' \
     --arg sha "$(jq -r .cksum registry/indexed-late)" '
     . == {crate: "indexed-late@1.0.0", registry: "https://crates.io",
         digest: {sha256: $sha}, verificationRun: $run}' "$RUNNER_TEMP/crate-verification.json" >/dev/null
-if CRATE=wrong-digest@1.0.0 run_attest_step 'Verify the published crate' 2>/dev/null; then exit 1; fi
-if CRATE=unknown@1.0.0 run_attest_step 'Verify the published crate' 2>/dev/null; then exit 1; fi
+if verify_published wrong-digest 2>/dev/null; then exit 1; fi
+if verify_published unknown 2>/dev/null; then exit 1; fi
 
 # The recovery path vouches only for archives built from main's first-parent
 # history, not from a branch merely merged into it.
-ident=(-c user.name=Test -c user.email=test@example.com)
-side=$(git "${ident[@]}" commit-tree 'HEAD^{tree}' -p "$BEFORE" -m 'Side branch')
-git update-ref HEAD "$(git "${ident[@]}" commit-tree 'HEAD^{tree}' -p HEAD -p "$side" -m 'Merge side branch')"
+side=$(git commit-tree 'HEAD^{tree}' -p "$BEFORE" -m 'Side branch')
+git update-ref HEAD "$(git commit-tree 'HEAD^{tree}' -p HEAD -p "$side" -m 'Merge side branch')"
 git merge-base --is-ancestor "$side" HEAD
 archive side false "$side"
-if CRATE=side@1.0.0 run_attest_step 'Verify the published crate' 2>side.log; then exit 1; fi
+if verify_published side 2>side.log; then exit 1; fi
 grep -Fq "built from $side, which is not on main's first-parent history" side.log
 [[ ! -e "$RUNNER_TEMP/crates/side-1.0.0.crate" ]]
-CRATE=indexed-late@1.0.0 run_attest_step 'Verify the published crate'
+verify_published indexed-late

@@ -226,16 +226,25 @@ def without(tool, function, answer):
                  if any(Path(part).as_posix().endswith(f"admin/{tool}") for part in command) else run(command, *args, **options))
 
 
-def no_quotes():
-    return without("proof-quotes", "check_output", "")
+def scratch(test, inside=False):
+    """An empty directory for `test`, `inside` the checkout if it asks."""
+    (ROOT / ".tmp").mkdir(exist_ok=True)
+    return Path(test.enterContext(tempfile.TemporaryDirectory(dir=ROOT / ".tmp" if inside else None)))
 
 
 class RenderTests(unittest.TestCase):
+    def rendering(self, **stubs):
+        """`render` over an empty ledger, which needs no upstream statements or
+        checked hand models, but for `stubs`."""
+        render = LEDGER["render"]
+        self.enterContext(patch.dict(render.__globals__, {
+            "GROUPS": [], "ABI": {}, "tcb_allowlist": lambda: [], "QUOTED": {}, "hand_models": lambda: {}, **stubs}))
+        self.enterContext(without("proof-quotes", "check_output", ""))
+        return render
+
     def test_audit_scope(self):
         # The scope report counts Lean declarations with the ledger's scanner.
-        scratch = ROOT / ".tmp"
-        scratch.mkdir(exist_ok=True)
-        root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
+        root = scratch(self, inside=True)
         subprocess.run(["git", "init", "-q", root], check=True)
         (root / "admin").mkdir()
         for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_dependencies.py", "lean_foundations.py", "s2n_fork.py"):
@@ -260,28 +269,23 @@ class RenderTests(unittest.TestCase):
         table = subprocess.check_output([*command, "table"], text=True)
         self.assertIn("Lean `axiom` declarations: 1 in 1 files. `sorry`: 0.", table)
         files = subprocess.check_output([*command, "files", "1"], text=True)
-        self.assertRegex(files, r"Lean TCB: hand models[^\n]+Foundations/Isa/Observer\.lean")
-        self.assertRegex(files, r"Lean TCB: hand models[^\n]+Rind/Exec/HashSpec\.lean")
-        self.assertRegex(files, r"Lean: proofs[^\n]+Rind/HashSpec\.lean")
-        self.assertRegex(files, r"Lean: proofs[^\n]+Rind/Exec/Sha2Test\.lean")
-        self.assertRegex(files, r"Lean TCB: hand models[^\n]+Rind/Aarch64/Aapcs64Result\.lean")
-        self.assertRegex(files, r"Lean: proofs[^\n]+Kraken/Compare\.lean")
+        for kind, names in [
+            ("Lean TCB: hand models", ("Foundations/Isa/Observer", "Rind/Exec/HashSpec", "Rind/Aarch64/Aapcs64Result")),
+            ("Lean: proofs", ("Rind/HashSpec", "Rind/Exec/Sha2Test", "Kraken/Compare")),
+        ]:
+            for name in names:
+                self.assertRegex(files, rf"{kind}[^\n]+{name}\.lean")
         files = subprocess.check_output([*command, "files", "2"], text=True)
         self.assertRegex(files, r"^2\t[^\t]+\t1\thand\trind/src/high/argon2\.rs\n$")
 
     def test_vendored_proof(self):
         # Exercise Git discovery too: dropping the dependency from the scan
         # must fail this test even if the scanner still rejects both tokens.
-        scratch = ROOT / ".tmp"
-        scratch.mkdir(exist_ok=True)
-        root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
+        root = scratch(self, inside=True)
         subprocess.run(["git", "init", "-q", root], check=True)
         path = root / "proofs/verified-garbage/VerifiedGarbage/Proof/Planted.lean"
         path.parent.mkdir(parents=True)
-        render = LEDGER["render"]
-        self.enterContext(patch.dict(render.__globals__, ROOT=root, GROUPS=[], ABI={}, tcb_allowlist=lambda: [],
-                                     QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(no_quotes())
+        render = self.rendering(ROOT=root)
         for source, error in [("axiom extra : True", "axioms in a file no group"),
                               ("theorem extra : True := by sorry", "sorry in")]:
             with self.subTest(source=source):
@@ -290,25 +294,16 @@ class RenderTests(unittest.TestCase):
                     render()
 
     def test_unlisted_axiom(self):
-        # An empty ledger needs no upstream statements or checked hand models.
-        render = LEDGER["render"]
         prefix = '/- /- axiom -/ sorry -/\ndef «axiom» := r#"-- native_decide"#\n'
         text = LEDGER["strip"](prefix + "axiom /- why -/ extra : True")
-        files = [("proofs/Rind/Unexpected.lean", text)]
-        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=[], tcb_allowlist=lambda: [],
-                                    QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(no_quotes())
+        render = self.rendering(lean_files=lambda: [("proofs/Rind/Unexpected.lean", text)])
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
             render()
 
     def test_vg_leakage_axiom(self):
-        render = LEDGER["render"]
         files = [("proofs/Rind/X86_64/VgAesCtr.lean", "axiom wrapper : True"),
                  ("proofs/Rind/X86_64/VgAesCtrCt.lean", "axiom leakage : True")]
-        groups = [g for g in LEDGER["GROUPS"] if re.fullmatch(g[0], "X86_64/VgAesCtr.lean")]
-        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=groups, tcb_allowlist=lambda: [],
-                                     QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(no_quotes())
+        render = self.rendering(lean_files=lambda: files, GROUPS=[g for g in LEDGER["GROUPS"] if re.fullmatch(g[0], "X86_64/VgAesCtr.lean")])
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*VgAesCtrCt\.lean"):
             render()
 
@@ -326,14 +321,10 @@ class RenderTests(unittest.TestCase):
                     self.assertLessEqual(names, rules)
 
     def test_closed_abi_families(self):
-        render = LEDGER["render"]
         files = [("proofs/Rind/Aarch64/Abi/MlDsa.lean", "axiom aapcs64_call.mldsa : True"),
                  ("proofs/Rind/Aarch64/Boundary/MlDsa.lean", "#check_spec_boundary rind.aarch64.aapcs64_call.mldsa")]
         allowed = {("rind", "aarch64", "aapcs64_call", "mldsa")}
-        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, GROUPS=[], tcb_allowlist=lambda: [],
-                                     ABI={"Aarch64": "aapcs64_call"}, load_allowed=lambda _: allowed,
-                                     QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(no_quotes())
+        render = self.rendering(lean_files=lambda: files, ABI={"Aarch64": "aapcs64_call"}, load_allowed=lambda _: allowed)
         pages = render()
         self.assertIn("Aarch64/Abi/MlDsa::aapcs64_call.mldsa", pages["aarch64.md"])
         self.assertNotIn("aapcs64_call", pages["x86_64.md"])
@@ -352,9 +343,7 @@ class RenderTests(unittest.TestCase):
             render()
 
     def test_published_ledger(self):
-        scratch = ROOT / ".tmp"
-        scratch.mkdir(exist_ok=True)
-        root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
+        root = scratch(self, inside=True)
         docs, ledger, audit = root / "docs", root / "ledger", root / "AUDIT.md"
         docs.mkdir()
         main = LEDGER["main"]
@@ -398,7 +387,7 @@ class RenderTests(unittest.TestCase):
             run("check")
 
     def test_foundations_table(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = scratch(self)
         old, new = "a" * 40, "b" * 40
         table, page = LEDGER["foundations_table"], LEDGER["with_foundations"]
         entry = lean_foundations.Foundation("A*", "An owner", "https://example.com/a", "pin-*", f"^rev {lean_foundations.SHA}$", "Part of it")
@@ -445,7 +434,7 @@ class RenderTests(unittest.TestCase):
             table([kraken], root)
 
     def test_bundled_foundation(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = scratch(self)
         release, tool = "a" * 40, "b" * 40
         entry = lean_foundations.Foundation(
             "A", "An owner", "https://example.com/a", "pin", f"^rev {lean_foundations.SHA}$",
@@ -470,7 +459,7 @@ class RenderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse("AWAITING_HUMAN_REVIEW = frozenset(print('run'))")
 
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = scratch(self)
         def git(*args):
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
                            cwd=root, check=True, capture_output=True)
@@ -500,7 +489,7 @@ class RenderTests(unittest.TestCase):
         check = LEDGER["check_listed_definitions"]
         check()
         # Each list's sources alone, with none of the copies admin/prove makes.
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = scratch(self)
         tracked = lean_foundations.committed()
         for _, key in lean_foundations.inventory():
             path = lean_foundations.lean_path(key.partition(":")[0])
@@ -704,7 +693,7 @@ class SignatureTests(unittest.TestCase):
                 check_awaiting(entries, {"rind.a"})
 
     def test_an_edit_voids_a_review_before_the_next_replay(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = scratch(self)
         original, copy, rust = "proofs/Rind/X86_64/Policy.lean", "proofs/Rind/Aarch64/Policy.lean", "proofs/Rind/Armv7/Own.lean"
         for path in (original, copy, rust):
             (root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -726,7 +715,7 @@ class SignatureTests(unittest.TestCase):
                 self.assertIn("speaks for Rust that changed", edited(axiom)[key])
 
     def test_an_edit_may_extend_a_declaration(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = scratch(self)
         path, key, source = "proofs/Rind/Own.lean", "Rind.Own:rind.KeyOk", "def KeyOk : Nat → Prop\n  | n => 32 ≤ n"
         (root / path).parent.mkdir(parents=True)
         for after, holds in [
@@ -740,7 +729,7 @@ class SignatureTests(unittest.TestCase):
         self.assertTrue(edited({key: self.RECORD | {"source": source}}, root, [path]))
 
     def test_a_rewritten_copy_answers_for_all_of_its_original(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = scratch(self)
         original, key = "proofs/Rind/X86_64/P384.lean", "Rind.Armv7.P384Field:rind.armv7.HashSpec"
         (root / original).parent.mkdir(parents=True)
         (root / original).write_text("def HashSpec : Prop :=\n  -- armv7: 1 < 2 ∧\n  True\n")
@@ -799,7 +788,7 @@ class SignatureTests(unittest.TestCase):
         with patch("subprocess.check_output", return_value="proofs/Rind/Funs.lean\0proofs/Rind/FunsExternal.lean\0proofs/Rind/X86_64/Types.lean\0"), \
                 self.assertRaisesRegex(SystemExit, "only Aeneas may write proofs/Rind/Funs.lean, proofs/Rind/X86_64/Types.lean, "):
             check()
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = scratch(self)
         shutil.copytree(ROOT / "proofs/Rind/SymCrypt", root / "proofs/Rind/SymCrypt")
         check_vendored(root)
         with (root / "proofs/Rind/SymCrypt/Sha3.lean").open("a") as f:
@@ -939,9 +928,7 @@ end VG"""
         self.check("@[implemented_by g] def f := 1", file="proofs/hol-light/X.lean")
 
     def test_allowlist_rules(self):
-        scratch = ROOT / ".tmp"
-        scratch.mkdir(exist_ok=True)
-        root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
+        root = scratch(self, inside=True)
         for line, error in [
             ("source partial proofs/Rind/A.lean f", "only VG proof helpers"),
             ("compiled unsafe proofs/verified-garbage/Cosim/A.lean f", "only VG proof helpers"),
@@ -966,119 +953,92 @@ end VG"""
 class SecondSourceTests(unittest.TestCase):
     """`admin/ledger check` refuses a second-source match whose theorem or forms are gone."""
 
-    def source(self, theorem="rind.x86_64.rattle.vpmadd52_ymm", forms=("vg vop.vpmadd52luq.l256",), kind="adapted"):
-        base = LEDGER["SECOND_SOURCES"][0]
-        return base._replace(matches=((theorem, tuple(forms), kind),))
+    def problems(self, theorem="rind.x86_64.rattle.vpmadd52_ymm", forms=("vg vop.vpmadd52luq.l256",), kind="adapted", rev=None, **options):
+        source = LEDGER["SECOND_SOURCES"][0]._replace(matches=((theorem, forms, kind),))
+        return LEDGER["second_source_problems"]([source._replace(rev=rev or source.rev)], **options)
 
     def test_recorded_matches_pass(self):
         self.assertEqual(LEDGER["second_source_problems"](), [])
 
-    def test_wrong_second_source_revision_is_refused(self):
-        source = self.source()._replace(rev="0" * 40)
-        problems = LEDGER["second_source_problems"]([source])
-        self.assertEqual(len(problems), 1, problems)
-        self.assertIn("does not cite", problems[0])
-
-    def test_missing_theorem_is_refused(self):
-        problems = LEDGER["second_source_problems"]([self.source(theorem="rind.x86_64.rattle.no_such_theorem")])
-        self.assertEqual(len(problems), 1, problems)
-        self.assertIn("no_such_theorem is gone", problems[0])
-
-    def test_theorem_in_another_namespace_is_refused(self):
-        problems = LEDGER["second_source_problems"]([self.source(theorem="rind.x86_64.elsewhere.vpmadd52_ymm")])
-        self.assertEqual(len(problems), 1, problems)
-        self.assertIn("is gone", problems[0])
+    def test_refuses_what_does_not_match(self):
+        for change, why in [
+            ({"rev": "0" * 40}, "does not cite"),
+            ({"theorem": "rind.x86_64.rattle.no_such_theorem"}, "no_such_theorem is gone"),
+            ({"theorem": "rind.x86_64.elsewhere.vpmadd52_ymm"}, "is gone"),
+            ({"forms": ("vg vop.no_such_form",)}, "which the x86_64 inventory lacks"),
+            ({"kind": "rewritten"}, "not copied or adapted"),
+        ]:
+            with self.subTest(change=change):
+                problems = self.problems(**change)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(why, problems[0])
 
     def test_theorem_moved_to_another_namespace_in_same_file_is_refused(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            imported = root / self.source().imported
-            imported.parent.mkdir(parents=True)
-            imported.write_text(f"-- {self.source().url} at {self.source().rev}\n")
-            match_file = root / "proofs/Rind/X86_64/Match.lean"
-            inventory = {"vg vop.vpmadd52luq.l256": "cpu"}
-
-            for bad in (
-                # Both the namespace and the theorem exist in the file, but in different scopes.
-                "namespace rind.x86_64.rattle\nend rind.x86_64.rattle\n"
-                "namespace rind.x86_64.other\ntheorem vpmadd52_ymm : True := trivial\nend rind.x86_64.other\n",
-                # Theorem placed after closing the namespace.
-                "namespace rind.x86_64.rattle\nend rind.x86_64.rattle\ntheorem vpmadd52_ymm : True := trivial\n",
-                # Private theorem in the right namespace is not a public match.
-                "namespace rind.x86_64.rattle\nprivate theorem vpmadd52_ymm : True := trivial\nend rind.x86_64.rattle\n",
-            ):
-                match_file.write_text(bad)
-                problems = LEDGER["second_source_problems"]([self.source()], root=root, inventory=inventory)
-                self.assertEqual(len(problems), 1, (bad, problems))
-                self.assertIn("is gone", problems[0])
-
-            for good in (
-                "namespace rind.x86_64\nnamespace rattle\ntheorem vpmadd52_ymm : True := trivial\nend rattle\nend rind.x86_64\n",
-                "namespace rind.x86_64.rattle\nnamespace sub\nend sub\ntheorem vpmadd52_ymm : True := trivial\nend rind.x86_64.rattle\n",
-            ):
-                match_file.write_text(good)
-                problems = LEDGER["second_source_problems"]([self.source()], root=root, inventory=inventory)
-                self.assertEqual(problems, [], good)
-
-    def test_form_missing_from_inventory_is_refused(self):
-        problems = LEDGER["second_source_problems"]([self.source(forms=("vg vop.no_such_form",))])
-        self.assertEqual(len(problems), 1, problems)
-        self.assertIn("which the x86_64 inventory lacks", problems[0])
-
-    def test_unknown_definition_kind_is_refused(self):
-        problems = LEDGER["second_source_problems"]([self.source(kind="rewritten")])
-        self.assertTrue(any("not copied or adapted" in p for p in problems), problems)
+        root, source = scratch(self), LEDGER["SECOND_SOURCES"][0]
+        imported, match_file = root / source.imported, root / "proofs/Rind/X86_64/Match.lean"
+        imported.parent.mkdir(parents=True)
+        imported.write_text(f"-- {source.url} at {source.rev}\n")
+        theorem = "theorem vpmadd52_ymm : True := trivial\n"
+        for text, gone in (
+            # Both the namespace and the theorem exist in the file, but in different scopes.
+            ("namespace rind.x86_64.rattle\nend rind.x86_64.rattle\n"
+             f"namespace rind.x86_64.other\n{theorem}end rind.x86_64.other\n", True),
+            # Theorem placed after closing the namespace.
+            (f"namespace rind.x86_64.rattle\nend rind.x86_64.rattle\n{theorem}", True),
+            # Private theorem in the right namespace is not a public match.
+            (f"namespace rind.x86_64.rattle\nprivate {theorem}end rind.x86_64.rattle\n", True),
+            (f"namespace rind.x86_64\nnamespace rattle\n{theorem}end rattle\nend rind.x86_64\n", False),
+            (f"namespace rind.x86_64.rattle\nnamespace sub\nend sub\n{theorem}end rind.x86_64.rattle\n", False),
+        ):
+            with self.subTest(text=text):
+                match_file.write_text(text)
+                problems = self.problems(root=root, inventory={"vg vop.vpmadd52luq.l256": "cpu"})
+                self.assertEqual(["is gone" in p for p in problems], [True] * gone, problems)
 
 
 class X86InventoryTests(unittest.TestCase):
     """`admin/x86-inventory` checks forms on every host and records CPU or SDE only on update."""
 
-    SCRIPT = ROOT / "admin/x86-inventory"
-
-    def run_inventory(self, root, *args):
-        return subprocess.run(
-            [sys.executable, str(root / "admin/x86-inventory"), *args], cwd=root, capture_output=True, text=True
-        )
+    def run_inventory(self, *args):
+        """The exit status, output and errors of the script over `forms`."""
+        result = subprocess.run([sys.executable, self.root / "admin/x86-inventory", args[0], self.forms, *args[1:]],
+                                cwd=self.root, capture_output=True, text=True)
+        return result.returncode, result.stdout, result.stderr
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
+        self.root = scratch(self)
         (self.root / "admin").mkdir()
-        shutil.copy(self.SCRIPT, self.root / "admin/x86-inventory")
-        (self.root / "proofs/verified-garbage/Cosim").mkdir(parents=True)
+        shutil.copy(ROOT / "admin/x86-inventory", self.root / "admin")
         self.inventory = self.root / "proofs/verified-garbage/Cosim/x86_64-inventory.txt"
+        self.inventory.parent.mkdir(parents=True)
         self.forms = self.root / "forms.tsv"
         self.forms.write_text("vg a\tavx2\nvg b\tavxifma\nrind c\t\n")
 
-    def tearDown(self):
-        self.tmp.cleanup()
-
     def test_update_records_cpu_and_sde(self):
-        r = self.run_inventory(self.root, "update", str(self.forms), "avx2", "avx2,avxifma")
-        self.assertEqual(r.returncode, 0, r.stderr)
+        status, _, errors = self.run_inventory("update", "avx2", "avx2,avxifma")
+        self.assertEqual(status, 0, errors)
         self.assertEqual(self.inventory.read_text(), "rind c cpu\nvg a cpu\nvg b sde\n")
 
     def test_check_compares_forms_only(self):
         self.inventory.write_text("rind c sde\nvg a sde\nvg b sde\n")
-        r = self.run_inventory(self.root, "check", str(self.forms), "", "")
-        self.assertEqual(r.returncode, 0, r.stderr)
+        status, _, errors = self.run_inventory("check", "", "")
+        self.assertEqual(status, 0, errors)
         self.forms.write_text("vg a\tavx2\nvg d\t\n")
-        r = self.run_inventory(self.root, "check", str(self.forms), "", "")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("+vg d", r.stdout)
-        self.assertIn("-vg b", r.stdout)
+        status, output, _ = self.run_inventory("check", "", "")
+        self.assertNotEqual(status, 0)
+        self.assertIn("+vg d", output)
+        self.assertIn("-vg b", output)
 
-    def test_update_refuses_cpu_to_sde(self):
-        self.inventory.write_text("rind c cpu\nvg a cpu\nvg b cpu\n")
-        r = self.run_inventory(self.root, "update", str(self.forms), "avx2", "avx2,avxifma")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("refusing to turn a CPU row into an SDE one: vg b", r.stderr)
-        self.assertEqual(self.inventory.read_text(), "rind c cpu\nvg a cpu\nvg b cpu\n")
-
-    def test_update_refuses_form_nothing_runs(self):
-        r = self.run_inventory(self.root, "update", str(self.forms), "avx2", "avx2")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("vg b needs avxifma, which neither this CPU nor the emulator", r.stderr)
+    def test_update_refuses_cpu_to_sde_and_a_form_nothing_runs(self):
+        for recorded, emulated, why in [("", "avx2", "vg b needs avxifma, which neither this CPU nor the emulator"),
+                                        ("rind c cpu\nvg a cpu\nvg b cpu\n", "avx2,avxifma", "refusing to turn a CPU row into an SDE one: vg b")]:
+            with self.subTest(why=why):
+                if recorded:
+                    self.inventory.write_text(recorded)
+                status, _, errors = self.run_inventory("update", "avx2", emulated)
+                self.assertNotEqual(status, 0)
+                self.assertIn(why, errors)
+                self.assertEqual(self.inventory.read_text() if self.inventory.exists() else "", recorded)
 
 
 class FoundationSources(unittest.TestCase):
@@ -1191,7 +1151,7 @@ make! {
 
     @unittest.skipIf(sys.platform == "win32", "Lake's lock is a Unix one")
     def test_keeps_no_graphs_an_edit_overtook(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = scratch(self)
         self.enterContext(patch.multiple(foundation_sources, PROVE=root, GRAPHS=root / "foundations"))
         run, theorems, lean = subprocess.run, {"rind.portable.md5_digest_api_spec"}, []
 
@@ -1226,7 +1186,7 @@ make! {
 
     @unittest.skipIf(sys.platform == "win32", "Lake's lock is a Unix one")
     def test_list_checks_freshness_and_sources(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = scratch(self)
         report = root / "report"
         (root / "state").write_text("built")
         self.enterContext(patch.multiple(foundation_sources, PROVE=root, GRAPHS=root, LIST=report))
