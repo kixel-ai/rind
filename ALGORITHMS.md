@@ -41,7 +41,8 @@ alone (Haswell), rind runs the same sources as x86_64, through s2n-bignum's
 routines that don't use it, and P-256 runs the no AVX2 column's code.
 CPUs with AVX2 but without SHA-NI run [OpenSSL]'s AVX2 SHA-256. CPUs with AVX2, BMI1, BMI2,
 POPCNT, and SSSE3 run [OpenSSL]'s AVX2 SHA-384 and SHA-512,
-including those with the SHA512 instructions, which rind does not run. Below that feature set,
+including those with the SHA512 instructions, which rind does not run. On Windows, those two
+routines run a red-zone-free variant derived from the ELF flavor, which no proof covers. Below that feature set,
 Intel CPUs with AVX and SSSE3 run [aws-lc]'s AVX SHA-384 and SHA-512.
 Other CPUs use its scalar SHA-384 and SHA-512.
 With neither SHA-NI nor the full AVX2 set, SHA-1 runs aws-lc's proven
@@ -654,14 +655,16 @@ including the proof and test inputs that differ from the shipped code.
 - **Pin** [`e6d19b7ea820`](admin/import-openssl)
 - **License** Apache-2.0
 - **Use** copied, by `admin/import-openssl`: its x86_64 AVX2 SHA-256 and SHA-512 assembly, from
-  `sha512-x86_64`, as Rust naked functions; its 32-bit ARM Keccak-f assembly, integer and NEON,
-  `keccak1600-armv4`, in Rust `global_asm!`
+  `sha512-x86_64`, as Rust naked functions (on Windows, a red-zone-free variant derived from the ELF
+  flavor by removing its CFI-only red-zone stores below `%rsp`); its 32-bit ARM Keccak-f assembly,
+  integer and NEON, `keccak1600-armv4`, in Rust `global_asm!`
 - **Verification** rind's own HOL Light proofs that its AVX2 SHA-256 and SHA-512 routines, of the
-  object code rind's build emits, compute their results against s2n-bignum's FIPS 180-4 specs, and
-  [`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them. rind's own
-  HOL Light proofs also cover the integer and NEON Keccak-f routines in the armv7 build against
-  s2n-bignum's FIPS 202 spec, including their public traces and memory bounds. The AArch32 model and
-  specifications are unaudited, so this coverage remains `?`.
+  object code rind's Linux ELF build emits (with `admin/apple-bytes` checking macOS Mach-O), compute
+  their results against s2n-bignum's FIPS 180-4 specs, and [`proofs/`](proofs/README.md)' proofs of
+  rind's SHA-256 and SHA-384/512 around them. No proof covers the Windows red-zone-free variant or
+  Windows PE/COFF builds. rind's own HOL Light proofs also cover the integer and NEON Keccak-f
+  routines in the armv7 build against s2n-bignum's FIPS 202 spec, including their public traces and
+  memory bounds. The AArch32 model and specifications are unaudited, so this coverage remains `?`.
 
 ### [ref-impl-simulation]
 

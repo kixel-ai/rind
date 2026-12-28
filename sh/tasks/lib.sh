@@ -198,6 +198,7 @@ module audit \
     tools='python3 git' check fix
 module hygiene tools='python3 git' check
 module ct-sde tools='python3' check
+module windows-redzone tools='python3' check
 # Check the drop-glue manifest against zeroing.rs and run the ELF reader's self-test.
 module drops tools='python3' check
 module compat tools='python3' check fix

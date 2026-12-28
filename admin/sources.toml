@@ -407,13 +407,16 @@ pin = "admin/import-openssl"
 license_from = "rind/src/low/x86_64/openssl/*.s"
 use = '''
 copied, by `admin/import-openssl`: its x86_64 AVX2 SHA-256 and SHA-512 assembly, from
-`sha512-x86_64`, as Rust naked functions; its 32-bit ARM Keccak-f assembly, integer and NEON,
-`keccak1600-armv4`, in Rust `global_asm!`
+`sha512-x86_64`, as Rust naked functions (on Windows, a red-zone-free variant derived from the
+ELF flavor by removing its CFI-only red-zone stores below `%rsp`); its 32-bit ARM Keccak-f
+assembly, integer and NEON, `keccak1600-armv4`, in Rust `global_asm!`
 '''
 verification = '''
 rind's own HOL Light proofs that its AVX2 SHA-256 and SHA-512 routines, of the object code
-rind's build emits, compute their results against s2n-bignum's FIPS 180-4 specs, and
-[`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them.
+rind's Linux ELF build emits (with `admin/apple-bytes` checking macOS Mach-O), compute their
+results against s2n-bignum's FIPS 180-4 specs, and [`proofs/`](proofs/README.md)' proofs of
+rind's SHA-256 and SHA-384/512 around them. No proof covers the Windows red-zone-free variant
+or Windows PE/COFF builds.
 rind's own HOL Light proofs also cover the integer and NEON Keccak-f routines in the armv7 build against s2n-bignum's FIPS 202 spec,
 including their public traces and memory bounds. The AArch32 model and specifications are
 unaudited, so this coverage remains `?`.

@@ -596,8 +596,9 @@ struct Table([u32; 152]);
 static K256: Table = Table(include!("aws_lc/sha256-x86_64.K256.rs"));
 
 // The routines take the System V ABI on every OS, since their text is
-// OpenSSL's and aws-lc's ELF and Mach-O flavors, which read their arguments
-// from its registers.
+// OpenSSL's and aws-lc's ELF and Mach-O flavors (and on Windows, the ELF
+// flavor of OpenSSL's AVX2 routine with its CFI-only red-zone stores removed),
+// which read their arguments from its registers.
 
 #[unsafe(naked)]
 #[cfg_attr(
@@ -609,9 +610,15 @@ unsafe extern "sysv64" fn sha256_block_data_order_avx2(
     data: *const u8,
     blocks: usize,
 ) {
-    #[cfg(not(target_vendor = "apple"))]
+    #[cfg(all(not(target_vendor = "apple"), not(target_os = "windows")))]
     core::arch::naked_asm!(
         include_str!("openssl/sha256_block_data_order_avx2.linux.s"),
+        K256 = sym K256,
+        options(att_syntax),
+    );
+    #[cfg(target_os = "windows")]
+    core::arch::naked_asm!(
+        include_str!("openssl/sha256_block_data_order_avx2.windows.s"),
         K256 = sym K256,
         options(att_syntax),
     );

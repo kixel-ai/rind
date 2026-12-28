@@ -4,7 +4,10 @@ Run `just prove lean RindIsa.Rust` for the release
 ELF checks, including assembly and drop glue. Use `admin/prove lean Rind.Rust`
 for the [SymCrypt bridge](../Rind/Rust.lean). The full Lean run includes both. On Linux x86_64 and
 aarch64 the same release rlibs as [drop glue](#release-drop-glue) supply
-two complete sections per architecture.
+two complete sections per architecture. Object-byte verification
+(`admin/prove-bytes`, `admin/apple-bytes`) and these release ELF and drop-glue
+proofs cover Linux ELF (and macOS Mach-O where `admin/apple-bytes` checks),
+never Windows PE/COFF.
 
 - `ct_copy::<32>` keeps each output byte for a one and copies the
   corresponding input byte for a zero. The trace theorem allows any
@@ -55,7 +58,7 @@ such a change needs a new lift.
 
 ## Release drop glue
 
-For Linux x86_64 and aarch64, `admin/prove lean` builds
+For Linux x86_64 and aarch64 (ELF only, never Windows PE/COFF), `admin/prove lean` builds
 [one downstream instantiation](../../admin/drop-glue.rs) of
 `core::ptr::drop_in_place::<T>` per type with optimizations, aborting panics
 and no LTO. The helper exports each target's `size_of::<T>()`. The checked-in

@@ -247,6 +247,18 @@ paths = ["admin/ct-sde", "admin/ct-sde-test", "admin/ct-qemu", "admin/ct-qemu-te
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ct-sde.sh"]
 run = "sh/dispatch.sh task ct-sde"
 
+# Every x86_64 .s file and naked_asm! routine compiled on Windows x64 must avoid
+# red-zone memory operands below %rsp and unprobed >4 KiB stack subtractions.
+[tests.windows-redzone]
+tier = "pr"
+paths = [
+  "rind/src/low/x86_64/",
+  "admin/check-windows-redzone",
+  "admin/check-windows-redzone-test",
+]
+inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/windows-redzone.sh"]
+run = "sh/dispatch.sh task windows-redzone"
+
 # Check the drop-glue manifest and ELF reader without building release objects.
 [tests.drops]
 tier = "pr"

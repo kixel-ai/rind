@@ -28,4 +28,4 @@ Implementation steps:
 
 - [Gate stable with release-checks.yml and publish from it daily](/quest/m0/release-gate.md) - moves publishing onto `stable`
 - [Refresh the benchmark report before rind 0.6.0](/quest/m5/bench-report-refresh.md) - required before shipping `rind 0.6.0`
-- [Fix Windows x64 OpenSSL AVX2 SHA-2 red-zone writes and scope unverified Windows PE/COFF](/quest/m0/windows-x64-sha2-redzone.md) - shipped `0.5.0` bug to land before `0.6.0`
+- Windows x64 OpenSSL AVX2 SHA-2 red-zone writes and unverified Windows PE/COFF scoping - resolved (Windows uses red-zone-free `.windows.s` variants derived from the ELF flavor, gated by `admin/check-windows-redzone`)

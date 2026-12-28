@@ -101,8 +101,9 @@ struct Table([u64; 164]);
 static K512: Table = Table(include!("aws_lc/sha512-x86_64.K512.rs"));
 
 // The routines take the System V ABI on every OS, since their text is
-// OpenSSL's and aws-lc's ELF and Mach-O flavors, which read their arguments
-// from its registers.
+// OpenSSL's and aws-lc's ELF and Mach-O flavors (and on Windows, the ELF
+// flavor of OpenSSL's AVX2 routine with its CFI-only red-zone stores removed),
+// which read their arguments from its registers.
 
 #[unsafe(naked)]
 #[cfg_attr(
@@ -114,9 +115,15 @@ unsafe extern "sysv64" fn sha512_block_data_order_avx2(
     data: *const u8,
     blocks: usize,
 ) {
-    #[cfg(not(target_vendor = "apple"))]
+    #[cfg(all(not(target_vendor = "apple"), not(target_os = "windows")))]
     core::arch::naked_asm!(
         include_str!("openssl/sha512_block_data_order_avx2.linux.s"),
+        K512 = sym K512,
+        options(att_syntax),
+    );
+    #[cfg(target_os = "windows")]
+    core::arch::naked_asm!(
+        include_str!("openssl/sha512_block_data_order_avx2.windows.s"),
         K512 = sym K512,
         options(att_syntax),
     );

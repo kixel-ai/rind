@@ -98,6 +98,10 @@
 #               build holds the bytes the proof is of. For rind's x86_64
 #               rows it checks the Linux routines against the Apple build,
 #               including their relocations and the constants they read.
+#               Omitting `os` never covers Windows: object-byte verification
+#               (admin/prove-bytes, admin/apple-bytes) and release drop-glue
+#               proofs cover Linux ELF (and macOS Mach-O where apple-bytes
+#               checks), never Windows PE/COFF.
 #   since       optional: the commit on main the proven code first ran at; a
 #               result whose `main`, the newest commit on main its timed
 #               commit contains, does not descend from it gets no ✓. When the

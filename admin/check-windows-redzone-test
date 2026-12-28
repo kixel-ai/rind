@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Unit tests for admin/check-windows-redzone."""
+
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import pathlib
+import tempfile
+import unittest
+
+ADMIN = pathlib.Path(__file__).resolve().parent
+ROOT = ADMIN.parent
+
+loader = importlib.machinery.SourceFileLoader("check_windows_redzone", str(ADMIN / "check-windows-redzone"))
+mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(mod)
+
+
+class WindowsRedzoneTests(unittest.TestCase):
+    def test_rejects_negative_att_rsp_operand(self) -> None:
+        violations = mod.check_asm_text("test.s", "\tmovq\t%rdi,-8(%rsp)\n")
+        self.assertEqual(len(violations), 1)
+        self.assertIn("-8(%rsp)", violations[0])
+
+    def test_rejects_negative_evaluated_expression(self) -> None:
+        violations = mod.check_asm_text("test.s", "\tmovq\t%rax, 8-16(%rsp)\n")
+        self.assertEqual(len(violations), 1)
+        self.assertIn("-8(%rsp)", violations[0])
+
+    def test_rejects_intel_negative_rsp_operand(self) -> None:
+        violations = mod.check_asm_text("test.s", "    mov qword ptr [rsp - 8], rdi\n")
+        self.assertEqual(len(violations), 1)
+        self.assertIn("negative rsp memory operand", violations[0])
+
+        violations2 = mod.check_asm_text("test.s", "    mov rax, [rsp + 8 - 24]\n")
+        self.assertEqual(len(violations2), 1)
+
+    def test_allows_non_negative_and_indexed_and_lea(self) -> None:
+        safe = "\n".join([
+            "\tmovq\t%rdi, 0(%rsp)",
+            "\tmovq\t%rsi, 64-8(%rsp)",
+            "\tmovq\t%r13, -24(%rsp,%r15,8)",
+            "\tleaq\t-64(%rsp), %rsp",
+            "\tleaq\t-4096(%rsp), %rsp",
+            "\tsubq\t$4096, %rsp",
+            "\tmov rax, qword ptr [rsp]",
+            "\tmov rax, qword ptr [rsp + 16]",
+            "\tlea rsp, [rsp - 4096]",
+            "\tsub rsp, 4096",
+            "# comment mentioning -8(%rsp) is ignored",
+            "// comment mentioning [rsp - 8] is ignored",
+        ])
+        self.assertEqual(mod.check_asm_text("safe.s", safe), [])
+
+    def test_rejects_over_4kib_stack_subtraction(self) -> None:
+        cases = [
+            "\tsubq\t$4097, %rsp",
+            "\tsubq\t$8192, %rsp",
+            "\taddq\t$-4097, %rsp",
+            "\tleaq\t-4097(%rsp), %rsp",
+            "    sub rsp, 4097",
+            "    add rsp, -8192",
+            "    lea rsp, [rsp - 8192]",
+        ]
+        for insn in cases:
+            with self.subTest(insn=insn):
+                violations = mod.check_asm_text("big.s", insn + "\n")
+                self.assertEqual(len(violations), 1, f"expected failure for {insn!r}")
+                self.assertIn("4096", violations[0])
+
+    def test_cfg_evaluation_for_windows(self) -> None:
+        self.assertIs(mod.eval_cfg_windows('target_os = "windows"'), True)
+        self.assertIs(mod.eval_cfg_windows('target_vendor = "apple"'), False)
+        self.assertIs(mod.eval_cfg_windows('not(target_vendor = "apple")'), True)
+        self.assertIs(
+            mod.eval_cfg_windows('all(not(target_vendor = "apple"), not(target_os = "windows"))'),
+            False,
+        )
+        self.assertIs(mod.eval_cfg_windows('target_os = "linux"'), False)
+        self.assertIsNone(mod.eval_cfg_windows('feature = "something"'))
+
+    def test_unfixed_tree_fails_and_fixed_tree_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "openssl").mkdir()
+            # Copy the real Linux ELF file (which writes -8(%rsp)) into a fixture
+            # where Rust still includes it on Windows under `not(target_vendor = "apple")`.
+            linux_s = (ROOT / "rind/src/low/x86_64/openssl/sha256_block_data_order_avx2.linux.s").read_text(
+                encoding="utf-8"
+            )
+            (root / "openssl/sha256.linux.s").write_text(linux_s, encoding="utf-8")
+            (root / "sha256.rs").write_text(
+                """
+                #[unsafe(naked)]
+                unsafe extern "sysv64" fn f() {
+                    #[cfg(not(target_vendor = "apple"))]
+                    core::arch::naked_asm!(include_str!("openssl/sha256.linux.s"), options(att_syntax));
+                }
+                """,
+                encoding="utf-8",
+            )
+            violations, s_count, _ = mod.check_tree(root)
+            self.assertEqual(s_count, 1)
+            self.assertTrue(any("-8(%rsp)" in v for v in violations), f"expected -8(%rsp) failure, got {violations}")
+
+            # Now gate `.linux.s` out on Windows and include the clean `.windows.s` instead.
+            win_s = (ROOT / "rind/src/low/x86_64/openssl/sha256_block_data_order_avx2.windows.s").read_text(
+                encoding="utf-8"
+            )
+            (root / "openssl/sha256.windows.s").write_text(win_s, encoding="utf-8")
+            (root / "sha256.rs").write_text(
+                """
+                #[unsafe(naked)]
+                unsafe extern "sysv64" fn f() {
+                    #[cfg(all(not(target_vendor = "apple"), not(target_os = "windows")))]
+                    core::arch::naked_asm!(include_str!("openssl/sha256.linux.s"), options(att_syntax));
+                    #[cfg(target_os = "windows")]
+                    core::arch::naked_asm!(include_str!("openssl/sha256.windows.s"), options(att_syntax));
+                }
+                """,
+                encoding="utf-8",
+            )
+            violations, s_count, _ = mod.check_tree(root)
+            self.assertEqual(s_count, 1)
+            self.assertEqual(violations, [])
+
+    def test_inline_naked_asm_rejected_when_windows_enabled(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "bad.rs").write_text(
+                """
+                #[unsafe(naked)]
+                unsafe extern "sysv64" fn bad() {
+                    core::arch::naked_asm!(
+                        "mov qword ptr [rsp - 8], rax",
+                        "ret",
+                    );
+                }
+                """,
+                encoding="utf-8",
+            )
+            violations, _, inline_count = mod.check_tree(root)
+            self.assertEqual(inline_count, 2)
+            self.assertEqual(len(violations), 1)
+
+    def test_repo_tree_passes(self) -> None:
+        violations, s_count, inline_count = mod.check_tree(ROOT / "rind/src/low/x86_64")
+        self.assertEqual(violations, [])
+        self.assertGreater(s_count, 50)
+        self.assertGreater(inline_count, 10)
+
+
+if __name__ == "__main__":
+    unittest.main()

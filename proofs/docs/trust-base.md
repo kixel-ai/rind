@@ -10,6 +10,9 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 [the ledger](../ledger/reviews.md) lists.
 
 `admin/prove` runs on Linux, and its `lean` target also runs on aarch64 macOS.
+Object-byte verification (`admin/prove-bytes`, `admin/apple-bytes`) and release
+drop-glue proofs cover Linux ELF (and macOS Mach-O where `admin/apple-bytes`
+checks), never Windows PE/COFF.
 
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
   the models in `Rind/Core.lean`.

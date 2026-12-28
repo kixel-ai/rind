@@ -197,7 +197,7 @@ export const intro = [
 	"**Rind’s ✓ means correct results and no panics.** It doesn’t cover constant time, which each cell shows on its own line as CT, or [wiping keys](/side-channels).",
 	rule,
 	ct.rule,
-	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. See the [proof inventory](${verifiedToml}).`,
+	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux; object-byte verification (\`admin/prove-bytes\`, \`admin/apple-bytes\`) and release drop-glue proofs cover Linux ELF (and macOS Mach-O where \`admin/apple-bytes\` checks), never Windows PE/COFF. See the [proof inventory](${verifiedToml}).`,
 ];
 
 // Each mark the grid can show, with the kind of cell it marks, or "os" for a proof limited to one OS.
