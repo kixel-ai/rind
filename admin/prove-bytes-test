@@ -29,9 +29,30 @@ loader.exec_module(pb)
 import lean_registry
 
 
+def scratch(test, inside=False):
+    """An empty directory for `test`, `inside` the checkout if it asks."""
+    (ROOT / ".tmp").mkdir(exist_ok=True)
+    return Path(test.enterContext(tempfile.TemporaryDirectory(dir=ROOT / ".tmp" if inside else None)))
+
+
+def rooted_hash(prove):
+    """The definition of `rooted_hash` in admin/prove."""
+    start = prove.index("rooted_hash() {")
+    return prove[start:prove.index("\n}\n", start) + 3]
+
+
+def refuses_each(test, source, changes, check, message="unsupported Rust wrapper binding"):
+    """`check` refuses `source` with any one of the `changes`, each its text and what replaces it."""
+    for old, new in changes:
+        with test.subTest(old=old, new=new):
+            test.assertIn(old, source)
+            with test.assertRaisesRegex(ValueError, message):
+                check(source.replace(old, new, 1))
+
+
 class RegistryTests(unittest.TestCase):
     def setUp(self):
-        self.isa = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.isa = scratch(self)
         shutil.copytree(lean_registry.ISA / "Proven", self.isa / "Proven")
         shutil.copy(lean_registry.ISA / "Proven.lean", self.isa)
         self.arm = self.isa / "Proven/AArch64"
@@ -107,7 +128,7 @@ class AffineBindingTests(unittest.TestCase):
         affine = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["affine"]
         source = (ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text()
         self.assertEqual([regs for _, _, regs in affine(source)], [".rdi .rsi .rdx"] * 2)
-        for old, new in [
+        refuses_each(self, source, [
             ("&raw mut *p1, &raw mut *p1", "&raw mut *p1, p2"),
             ("_: HaveBmi2Adx", "_: ()"),
             ("None => affine_call", "None => affinex_call"),
@@ -115,12 +136,7 @@ class AffineBindingTests(unittest.TestCase):
             ("align(16)", "align(8)"),
             ('static POLY: Poly = Poly(include!("aws_lc/p256-x86_64-asm.poly.rs"));',
              'static POLY: [u8; 200] = include!("aws_lc/p256-x86_64-asm.poly.rs");'),
-        ]:
-            with self.subTest(change=old):
-                changed = source.replace(old, new, 1)
-                self.assertNotEqual(changed, source)
-                with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
-                    affine(changed)
+        ], affine)
 
 
 class OnePassTests(unittest.TestCase):
@@ -128,7 +144,7 @@ class OnePassTests(unittest.TestCase):
         check = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["one_pass"]
         source = (ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()
         check(source)
-        for old, new in [
+        refuses_each(self, source, [
             ("match (seal, avx2)", "match (!seal, avx2)"),
             ("(true, Some(_))", "(true, None)"),
             ("seal_avx2(ptr,", "open_avx2(ptr,"),
@@ -142,11 +158,7 @@ class OnePassTests(unittest.TestCase):
             ("align(16)", "align(8)"),
             ("data: *const Data,", "data: *mut Data,"),
             ("tag.to_le_bytes()", "tag.to_be_bytes()"),
-        ]:
-            with self.subTest(change=old):
-                self.assertIn(old, source)
-                with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
-                    check(source.replace(old, new, 1))
+        ], check)
 
 
 class ResultKeyTests(unittest.TestCase):
@@ -168,7 +180,7 @@ done
 """
 
     def setUp(self):
-        self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.work = scratch(self)
         for name in ("admin/prove", "admin/translation-cache.sh", ".github/workflows/prove.yml",
                      "proofs/hol-light/objects.txt", "admin/apple-bytes", "admin/prove-bytes", "admin/import-mlkem-native",
                      "ALGORITHMS.md", "benchmarks/verified.toml", "Cargo.lock", "rind/Cargo.toml"):
@@ -294,12 +306,8 @@ class CallDescTests(unittest.TestCase):
         expected = describe(source)
         tables = (ROOT / f"proofs/Rind/{arch}/Generated").glob("*Linked.lean")
         self.assertEqual(sum(expected in table.read_text() for table in tables), 1)
-        for old, new in refused:
-            with self.subTest(refused=new):
-                self.assertIn(old, source)
-                with self.assertRaisesRegex(ValueError, "unsupported (Rust wrapper binding|calling convention|signature|statics)|"
-                                            "does not return|must return|is `nostack`, but its routine uses the stack"):
-                    describe(source.replace(old, new, 1))
+        refuses_each(self, source, refused, describe, "unsupported (Rust wrapper binding|calling convention|signature|statics)|"
+                     "does not return|must return|is `nostack`, but its routine uses the stack")
         for old, new, line in changed:
             with self.subTest(changed=new):
                 self.assertIn(old, source)
@@ -340,28 +348,16 @@ class CallDescTests(unittest.TestCase):
 
     def test_sysv_functions(self):
         """Calls that pass slices, statics, the address of a local, or an argument on the stack."""
-        root = ROOT / "rind/src/low"
-        sources = {name: (root / f"{name}.rs").read_text() for name in (
-            "generic/argon2", "x86_64/argon2_avx512", "x86_64/ghash_ssse3_x86_64", "x86_64/mont", "x86_64/mont_exp")}
-
         families = self.bindings["descriptors"]("X86_64")
 
-        def check(module, call, **cases):
-            family = "Ghash" if call == "ghash" else "Argon2Avx512" if call.startswith("argon2") else "Mont"
-            with tempfile.TemporaryDirectory() as tmp:
-                low = Path(tmp) / "rind/src/low"
-                for name, source in sources.items():
-                    (low / name).parent.mkdir(parents=True, exist_ok=True)
-                    (low / f"{name}.rs").write_text(source)
+        def describe(module, call):
+            family = "Ghash" if call == "ghash" else "Mont"
+            table = self.bindings["Linkage"]("X86_64", family)
+            families[family]["bind"](SimpleNamespace(**self.bindings["function_call"].__globals__), table, None, [])
+            return next(layout for layout in table.layouts if f"def {call}Call " in layout)
 
-                def describe(text):
-                    (low / f"{module}.rs").write_text(text)
-                    table = self.bindings["Linkage"]("X86_64", family)
-                    with patch.dict(self.bindings["function_call"].__globals__, ROOT=Path(tmp)) as api:
-                        families[family]["bind"](SimpleNamespace(**api), table, None, [])
-                    return next(layout for layout in table.layouts if f"def {call}Call " in layout)
-
-                self.check(sources[module], describe, **cases)
+        check = self.checker("X86_64", "rind/src/low", (
+            "x86_64/ghash_ssse3_x86_64", "x86_64/mont", "x86_64/mont_exp"), describe)
 
         check("x86_64/ghash_ssse3_x86_64", "ghash", refused=[
             ("unsafe fn ghash_call(xi: &mut [u8; 16]", "unsafe fn ghash_call(xi: &[u8; 16]"),
@@ -375,20 +371,6 @@ class CallDescTests(unittest.TestCase):
             ("size_of_val(input)))", "input.len()))", "(.rcx, .imm (BitVec.ofNat 64 input.length))"),
             ("#[repr(C, align(16))]\nstruct Words(", "#[repr(C, align(8))]\nstruct Words(", 'LOW4_MASK", 8)]'),
         ])
-        check("x86_64/argon2_avx512", "argon2Set", refused=[
-            ("use super::super::generic::argon2::Argon2Block;", "use super::super::generic::other::Argon2Block;"),
-            ("out: &mut MaybeUninit<Argon2Block>", "out: &mut Argon2Block"),
-            ("out: &mut MaybeUninit<Argon2Block>", "out: &MaybeUninit<Argon2Block>"),
-            ("(out.as_mut_ptr(), x, y, 0)", "(x, x, y, 0)"),
-            ("(out.as_mut_ptr(), x, y, 0)", "(out.as_mut_ptr(), x, y)"),
-        ], changed=[
-            ("(out.as_mut_ptr(), x, y, 0)", "(out.as_mut_ptr(), y, x, 0)", "(.rsi, .ref (bytes y) 64)"),
-            ("(out.as_mut_ptr(), x, y, 0)", "(out.as_mut_ptr(), x, y, 1)", "(.rcx, .imm 1)"),
-        ])
-        check("x86_64/argon2_avx512", "argon2Xor", refused=[
-            ("y: &Argon2Block, out: &mut Argon2Block)", "y: &Argon2Block, out: &Argon2Block)"),
-        ])
-        check("generic/argon2", "argon2Xor", changed=[("align(64)", "align(16)", "(.rdi, .refMut (bytes out) 16)")])
         check("x86_64/mont", "nohw", refused=[
             ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), n0, m.len(),"),
             ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), m.as_ptr(), m.len(),"),
@@ -460,30 +442,32 @@ class CallDescTests(unittest.TestCase):
             ("index: u8", "index: u32", "(index : U32)"),
         ])
 
-    def family(self, describer, names, calls=lambda described: described):
-        """A check of one of the `calls` that `describer` reads from several aarch64 modules."""
-        root = ROOT / "rind/src/low/aarch64"
-        sources = {name: (root / f"{name}.rs").read_text() for name in names}
-
-        families = self.bindings["descriptors"]("X86_64")
+    def checker(self, arch, path, names, describe):
+        """A check of one call that `describe` reads from the modules `names`
+        under `path`, which edits the module it is in."""
+        sources = {name: (ROOT / path / f"{name}.rs").read_text() for name in names}
 
         def check(module, call, **cases):
-            family = "Ghash" if call == "ghash" else "Argon2Avx512" if call.startswith("argon2") else "Mont"
-            with tempfile.TemporaryDirectory() as tmp:
-                low = Path(tmp) / "rind/src/low/aarch64"
-                low.mkdir(parents=True)
-                for name, source in sources.items():
-                    (low / name).parent.mkdir(exist_ok=True)
-                    (low / f"{name}.rs").write_text(source)
+            with tempfile.TemporaryDirectory() as tmp, patch.dict(self.bindings["function_call"].__globals__, ROOT=Path(tmp)):
+                # First, since a name may leave it by `..`.
+                Path(tmp, path).mkdir(parents=True)
+                files = {name: Path(tmp, path, f"{name}.rs") for name in names}
+                for name, file in files.items():
+                    file.parent.mkdir(exist_ok=True)
+                    file.write_text(sources[name])
 
-                def describe(text):
-                    (low / f"{module}.rs").write_text(text)
-                    with patch.dict(self.bindings[describer].__globals__, ROOT=Path(tmp)):
-                        return calls(self.bindings[describer]())[call].definition(f"{call}Call")
+                def edited(text):
+                    files[module].write_text(text)
+                    return describe(module, call)
 
-                self.check(sources[module], describe, arch="Aarch64", **cases)
+                self.check(sources[module], edited, arch=arch, **cases)
 
         return check
+
+    def family(self, describer, names, calls=lambda described: described):
+        """A check of one of the `calls` that `describer` reads from several aarch64 modules."""
+        return self.checker("Aarch64", "rind/src/low/aarch64", names,
+                            lambda _, call: calls(self.bindings[describer]())[call].definition(f"{call}Call"))
 
     def test_sha256_functions(self):
         """Functions that keep a frame, load a static and hash whole blocks."""
@@ -785,24 +769,6 @@ class CallDescTests(unittest.TestCase):
             (call, call.replace("x.as_ptr(), y.as_ptr()", "y.as_ptr(), x.as_ptr()"), "(1, .ref (bytes y)), (2, .ref (bytes x))"),
         ])
 
-    def test_argon2_functions(self):
-        """Wrappers that a macro writes for each kernel and output mode, over a newtype another module declares."""
-        check = self.family("argon2_arm", ("argon2", "../generic/argon2"), lambda described: described[0])
-        out = "out: &mut MaybeUninit<Argon2Block>"
-        for name in ("sha3Set", "sha3Xor", "neonXor"):
-            check("argon2", name)
-        check("argon2", "neonSet", refused=[
-            (out, "out: &mut Argon2Block"),
-            (out, "out: &MaybeUninit<Argon2Block>"),
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(x, out.as_mut_ptr(), y, 0)"),
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(out.as_mut_ptr(), x, y)"),
-            ("unsafe fn $set(", "fn $set("),
-            ("use crate::low::generic::argon2::", "use crate::low::generic::other::"),
-        ], changed=[
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(out.as_mut_ptr(), x, y, 1)", "(3, .imm 1)"),
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(out.as_mut_ptr(), y, x, 0)", "(1, .ref (bytes y) 64)"),
-        ])
-
     def test_inline_table(self):
         check = self.table("x86_64")
         for name in ("permute8", "deinterleave"):
@@ -894,7 +860,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
         gather = prove.index('    mapfile -t wrote <"$out/aeneas-wrote"\n    mapfile -d')
         key_call = prove.index('result_shell=prove result_hash "$out/lean-normalized" lean ', gather)
         self.assertIn('"${templates[@]}"', prove[key_call:prove.index("# Keep the normalized translation key", key_call)])
-        rooted = prove[prove.index("rooted_hash() {"):prove.index("\n}\n", prove.index("rooted_hash() {")) + 3]
+        rooted = rooted_hash(prove)
 
         def key(type_, lines="1:0-2:1", stale="U8"):
             with tempfile.TemporaryDirectory() as work:
@@ -928,48 +894,36 @@ class LeanKeyWrapperTests(unittest.TestCase):
             def emit_and_hash(hol_mod, work):
                 out = work / "assembly-axioms"
                 bindings["emit"](out, hol_mod)
-                rooted_fn = prove[prove.index("rooted_hash() {"):prove.index("\n}\n", prove.index("rooted_hash() {")) + 3]
                 digest = subprocess.check_output(
-                    ["bash", "-euo", "pipefail", "-c", f'{rooted_fn}\nrooted_hash "$1"', "_", "assembly-axioms"],
+                    ["bash", "-euo", "pipefail", "-c", f'{rooted_hash(prove)}\nrooted_hash "$1"', "_", "assembly-axioms"],
                     cwd=work, text=True,
                 )
                 return (out / "X86_64/MlDsaLinked.lean").read_text(), digest
 
-            scratch = ROOT / ".tmp"
-            scratch.mkdir(exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=scratch) as base1, tempfile.TemporaryDirectory(dir=scratch) as base2:
-                x86_1, hash_1 = emit_and_hash(hol, Path(base1))
-                x86_2, hash_2 = emit_and_hash(hol, Path(base2))
-                self.assertEqual(x86_1, x86_2)
-                self.assertEqual(hash_1, hash_2)
+            (x86_1, hash_1), again = emit_and_hash(hol, scratch(self, inside=True)), emit_and_hash(hol, scratch(self, inside=True))
+            self.assertEqual((x86_1, hash_1), again)
 
+            swapped = [('inout("rdi") c.0.as_mut_ptr() => _,', 'inout("rcx") c.0.as_mut_ptr() => _,'),
+                       ('inout("rcx") qdata.0.as_ptr() => _,', 'inout("rdi") qdata.0.as_ptr() => _,')]
             for name in ("mldsa_pointwise", "mldsa_pointwise_acc_l4", "mldsa_pointwise_acc_l5", "mldsa_pointwise_acc_l7"):
-                with self.subTest(wrapper=name), tempfile.TemporaryDirectory(dir=scratch) as work:
-                    root = Path(work) / "repo"
-                    low = root / "rind/src/low/x86_64"
-                    low.mkdir(parents=True)
-                    (root / "rind/src/low/generic").symlink_to(ROOT / "rind/src/low/generic")
-                    (low / "mldsa.rs").symlink_to(ROOT / "rind/src/low/x86_64/mldsa.rs")
-                    for other in ("mldsa_pointwise", "mldsa_pointwise_acc_l4", "mldsa_pointwise_acc_l5", "mldsa_pointwise_acc_l7"):
-                        src = ROOT / f"rind/src/low/x86_64/{other}.rs"
-                        text = src.read_text()
-                        if other == name:
-                            old_c = 'inout("rdi") c.0.as_mut_ptr() => _,'
-                            old_q = 'inout("rcx") qdata.0.as_ptr() => _,'
-                            self.assertIn(old_c, text)
-                            self.assertIn(old_q, text)
-                            text = text.replace(old_c, 'inout("rcx") c.0.as_mut_ptr() => _,', 1)
-                            text = text.replace(old_q, 'inout("rdi") qdata.0.as_ptr() => _,', 1)
-                        (low / f"{other}.rs").write_text(text)
+                with self.subTest(wrapper=name):
+                    work = scratch(self, inside=True)
+                    root = work / "repo"
                     for arch in ("aarch64", "x86_64"):
-                        (root / f"rind/src/low/{arch}").mkdir(exist_ok=True)
+                        (root / f"rind/src/low/{arch}").mkdir(parents=True)
                         for path in (ROOT / f"rind/src/low/{arch}").iterdir():
-                            dest = root / f"rind/src/low/{arch}" / path.name
-                            if not dest.exists():
-                                dest.symlink_to(path)
+                            (root / f"rind/src/low/{arch}" / path.name).symlink_to(path)
+                    (root / "rind/src/low/generic").symlink_to(ROOT / "rind/src/low/generic")
+                    wrapper = root / f"rind/src/low/x86_64/{name}.rs"
+                    text = wrapper.read_text()
+                    for old, new in swapped:
+                        self.assertIn(old, text)
+                        text = text.replace(old, new, 1)
+                    wrapper.unlink()
+                    wrapper.write_text(text)
                     mutated = dict(hol, ROOT=str(root))
                     with patch.dict(hol["Wrapper"].__init__.__globals__, {"ROOT": str(root)}):
-                        x86_mut, hash_mut = emit_and_hash(mutated, Path(work))
+                        x86_mut, hash_mut = emit_and_hash(mutated, work)
                     self.assertNotEqual(x86_mut, x86_1)
                     self.assertIn("(.rcx, .refMut (bytes c)", x86_mut)
                     self.assertNotEqual(hash_mut, hash_1)
@@ -977,9 +931,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
 
 class BlockTests(unittest.TestCase):
     def setUp(self):
-        scratch = ROOT / ".tmp"
-        scratch.mkdir(exist_ok=True)
-        root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
+        root = scratch(self, inside=True)
         self.enterContext(patch.multiple(pb, ROOT=root, S2N=root, NAKED=[], MLKEM_COMPRESS=[]))
         self.enterContext(patch.object(sys, "argv", [str(CHECK), "check", str(root)]))
         self.enterContext(redirect_stdout(io.StringIO()))
@@ -1222,7 +1174,7 @@ class ReleaseWordTests(unittest.TestCase):
                               [("K", path, b"\1\2")], False)})
         self.addCleanup(alignment.__globals__.update, rust=real)
         alignment.__globals__["rust"] = sources.__getitem__
-        self.assertIn("], align := 32 }", definition())
+        self.assertIn('{ symbol := "K", bytes := vg.K.flatMap BitVec.toLEBytes, align := 32 }', definition())
         for module, old, new in [
             (home, "#[repr(C, align(32))]\n", ""),
             (home, "C, align(32)", "C"),
@@ -1239,6 +1191,14 @@ class ReleaseWordTests(unittest.TestCase):
         closure = self.script["vg_closure"](["vg::vg_ec_p256_public_key::vg_ec_p256_public_key"])
         [table] = {static for statics in closure.values() for _, static, _ in statics}
         self.assertEqual(alignment(table), 64)
+
+    def test_table(self):
+        """A `vg` table is its little-endian words in order, and a long one is split."""
+        table = self.script["table"]
+        self.assertIn(":= [\n    0x0706050403020100, 0x0f0e0d0c0b0a0908]", table("K", "p", bytes(range(16))))
+        text = table("K", "p", b"".join(i.to_bytes(8, "little") for i in range(2000)))
+        self.assertTrue(text.endswith(":= [\n    vg.K.part0,\n    vg.K.part1,\n    vg.K.part2].flatten"))
+        self.assertEqual([int(word, 16) for word in re.findall(r"0x[0-9a-f]{16}", text)], list(range(2000)))
 
     def test_shared_static(self):
         """A static that several routines read is one definition, aligned as Rust aligns its type."""

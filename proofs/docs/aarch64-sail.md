@@ -355,8 +355,8 @@ AArch64 routine it binds. The `aapcs64_call` rule for ChaCha20-Poly1305 reads th
 
 ### Calls over release words
 
-The rules for the AES instructions' blocks, key schedules, CTR and CBC, Argon2's
-compressors, the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
+The rules for the AES instructions' blocks, key schedules, CTR and CBC,
+the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
 comb row select, ML-DSA's inner products, RSA's Montgomery product and
 `R² mod n`, VPAES, one-pass AES-GCM, the eight-way AES-192-GCM kernels, both GHASHes,
 SHA-1 and SHA-256 name neither RindIsa nor VG. Such a call is `CallDesc.call`,

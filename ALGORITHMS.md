@@ -80,7 +80,6 @@ verified-garbage's routines re-encoded for it.
 | HKDF | ? (SHA-256, SHA-384, SHA-512) · rind ⚡ |  |  |  |  |
 | HPKE, over the rows it builds on | ? (X25519 with AES-128-GCM) · rind | rind | ? (X25519 with AES-128-GCM) · rind |  |  |
 | PBKDF2 | rind |  |  |  |  |
-| Argon2id | ? · Argon2's reference + rind |  |  |  | ? · rind |
 | X25519 | ? · verified-garbage |  |  |  |  |
 | Ed25519 | ? · verified-garbage |  |  |  |  |
 | P-256 ECDH, ECDSA | ? (ECDH, ECDSA with SHA-256) · verified-garbage + s2n-bignum + aws-lc + Graviola ⚡ | ? (ECDH, ECDSA with SHA-256) · s2n-bignum + aws-lc + Graviola ⚡ |  |  |  |
@@ -210,7 +209,6 @@ CI tests this backend on x86_64 with `--cfg rind_portable`.
 | HKDF | ? (SHA-256, SHA-384, SHA-512) · rind ⚡ | ? (SHA-256 on Linux only, SHA-384, SHA-512) · rind ⚡ | ? (SHA-256, SHA-384, SHA-512) · rind ⚡ | ? (SHA-256, SHA-384, SHA-512) · rind ⚡, unproven on 32-bit microcontrollers |
 | HPKE, over the rows it builds on | ? (X25519 with AES-128-GCM) · rind | ? (X25519 with AES-128-GCM; Linux only) · rind | ? (X25519 with AES-128-GCM) · rind | rind |
 | PBKDF2 | verified-garbage + rind | rind |  |  |
-| Argon2id | ? · libsodium + rind |  | rind |  |
 | X25519 | ✓ · s2n-bignum |  | ? · BoringSSL + fiat-crypto + rind | ? · fiat-crypto + rind |
 | Ed25519 | ? · s2n-bignum + Graviola + rind |  | ? · fiat-crypto + Graviola + rind |  |
 | P-256 ECDH, ECDSA | ? (ECDH, ECDSA with SHA-256) · verified-garbage + s2n-bignum + Graviola |  | ? (ECDH, ECDSA with SHA-256) · fiat-crypto + rind ⚡ + Graviola ⚡ | fiat-crypto + rind + Graviola ⚡ |
@@ -338,22 +336,6 @@ including the proof and test inputs that differ from the shipped code.
   Lean proves streaming Poly1305 and incremental ChaCha20-Poly1305 sealing against RFC 8439 across
   arbitrary splits. It inherits the unaudited verified-garbage models and proofs of ChaCha20's
   routines and, on x86_64, of the Poly1305 updates.
-
-### [Argon2's reference]
-
-- **License** CC0-1.0 OR Apache-2.0, taken under CC0-1.0
-- **Use** ported the BlaMka rounds in `blamka-round-opt.h` to SSSE3, AVX2 and AVX-512F assembly for
-  Argon2id on x86_64
-- **Verification** rind proves SSSE3, AVX2 and AVX-512F compression and their constant-time traces
-  in Lean over its unaudited x86_64 instruction model
-
-### [libsodium]
-
-- **License** ISC; the fill's C CC0-1.0, as the reference's
-- **Use** ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port
-  of the reference's SSSE3 rounds, to AArch64 assembly for Argon2id
-- **Verification** rind proves NEON and SHA3 compression and their constant-time traces in Lean over
-  its unaudited AArch64 instruction model
 
 ### [s2n-bignum]
 
@@ -1991,8 +1973,6 @@ XChaCha20-Poly1305 on every armv7 CPU.
 
 [Graviola]: https://github.com/ctz/graviola
 [cifra]: https://github.com/ctz/cifra
-[Argon2's reference]: https://github.com/P-H-C/phc-winner-argon2
-[libsodium]: https://github.com/jedisct1/libsodium
 [s2n-bignum]: https://github.com/awslabs/s2n-bignum
 [half-size]: https://tches.iacr.org/index.php/TCHES/article/view/12225
 [HACL\*]: https://github.com/hacl-star/hacl-star

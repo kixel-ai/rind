@@ -2,7 +2,6 @@ module
 public import RindIsa.Proven.AArch64.Aes
 public import RindIsa.Proven.AArch64.AesGcm
 public import RindIsa.Proven.AArch64.AesGcmShort
-public import RindIsa.Proven.AArch64.Argon2
 public import RindIsa.Proven.AArch64.Bignum
 public import RindIsa.Proven.AArch64.ChaCha20Poly1305
 public import RindIsa.Proven.AArch64.Compare
@@ -24,7 +23,6 @@ def proven : List Proven :=
   [functions.Aes,
    functions.AesGcm,
    functions.AesGcmShort,
-   functions.Argon2,
    functions.ChaCha20Poly1305,
    functions.GhashNeon,
    functions.GhashPmull,

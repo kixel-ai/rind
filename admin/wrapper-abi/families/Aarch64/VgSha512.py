@@ -1,4 +1,6 @@
 imports = [
+    "Rind.Aarch64.Aapcs64Result",
+    "Rind.Aarch64.Release.VgSha512",
     "Rind.Aarch64.FunsExternal",
     "VerifiedGarbage.Impl.Sha512.AArch64",
     "VerifiedGarbage.Impl.Sha512.AArch64.Sha3",

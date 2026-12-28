@@ -1,7 +1,6 @@
 //! The tests: each spec on its published vectors, then on random inputs
 //! against rind.
 
-mod argon;
 mod hand;
 mod hpke;
 
@@ -42,12 +41,8 @@ pub const SECTIONS: &[Section] = &[
         mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 3, 4)
     }),
     ("aes_modes", "specs", aes_modes),
-    ("argon-block", "models", argon::run),
     ("rsa-model", "models", |run| hand::run(run, "rsa-model")),
     ("der-model", "models", |run| hand::run(run, "der-model")),
-    ("argon2-model", "models", |run| {
-        hand::run(run, "argon2-model")
-    }),
     ("mcu", "models", mcu),
     ("mldsa65.0", "specs", |run| {
         mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 0, 3)

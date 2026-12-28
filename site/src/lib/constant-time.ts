@@ -4,7 +4,7 @@
 import { report } from "./benchmarks";
 import { repoUrl } from "./repo";
 
-export type CtStatus = "proven" | "unaudited" | "tested" | "exception" | "public" | "unchecked";
+export type CtStatus = "proven" | "unaudited" | "tested" | "public" | "unchecked";
 
 export interface ConstantTime {
 	rule: string;
@@ -14,8 +14,6 @@ export interface ConstantTime {
 		// The repository file and anchor that lists the checks, and the primitive it lists.
 		evidence: string;
 		primitive: string;
-		// What an exception's standard requires.
-		note?: string;
 	}[];
 }
 
@@ -36,11 +34,11 @@ const text = (status: CtStatus) => (status === "public" ? statuses[status].text 
 // The badge for an entry's index, or for null, which nothing checks.
 export function badge(index: number | null): Badge {
 	if (index === null) return { status: "unchecked", text: text("unchecked"), title: `Constant time: ${statuses.unchecked.meaning}` };
-	const { status, evidence, primitive, note } = entries[index];
+	const { status, evidence, primitive } = entries[index];
 	return {
 		status,
 		text: text(status),
-		title: `Constant time: ${note ?? statuses[status].meaning}${status === "public" ? "" : ` See ${primitive}’s checks.`}`,
+		title: `Constant time: ${statuses[status].meaning}${status === "public" ? "" : ` See ${primitive}’s checks.`}`,
 		...(status === "public" ? {} : { href: `${repoUrl}/blob/main/${evidence}` }),
 	};
 }
