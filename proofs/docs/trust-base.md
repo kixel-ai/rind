@@ -322,7 +322,3 @@ lists them, and `admin/ledger fix` renders the table with the revisions rind pin
 | Archive of Formal Proofs | Its editors | [0e7ecfb4006a](https://github.com/isabelle-prover/mirror-afp-devel/tree/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys) | `proofs/Rind/AfpSec1.lean` | Only `Crypto_Standards` and `Elliptic_Curves_Group_Law`, and only at this commit |
 
 <!-- admin/ledger foundations: end -->
-
-[nanoda](https://github.com/kixel-ai/nanoda) and
-[con-leche](https://github.com/leanprover/con-leche) recheck the Lean proofs on
-a schedule. No ✓ rests on them.

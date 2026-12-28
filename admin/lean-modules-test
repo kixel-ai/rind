@@ -177,7 +177,6 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "proofs/Rind/Unrelated.lean", "module\n/- /- nested -/\nimport Rind.Leaf\n-/\n")
     write(root / "proofs/Rind/Old.lean", "module\n")
     write(root / "proofs/Rind/User.lean", "module\nimport Rind.Old\n")
-    write(root / "proofs/ExternalKernelFixture.lean", "import Rind.Leaf\n")
     write(root / "proofs/Rind/Aarch64/Axioms.lean", "module\npublic import Rind.Aarch64.X25519Agreement\n")
     write(root / "proofs/Rind/X86_64/X25519Agreement.lean", "module\npublic import Rind.X86_64.X25519\n")
     write(root / "proofs/Rind/X86_64/X25519.lean", "module\n")

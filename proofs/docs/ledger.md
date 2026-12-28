@@ -38,9 +38,9 @@ go stale whenever another pull request lands first. [The trust base](trust-base.
 says what each trusted item is.
 
 [allowed-axioms.jsonl](../allowed-axioms.jsonl) lists the exact assumptions
-reviewed against the ledger below. Both strict replay and weekly nanoda
-read this file directly. Source comments, open namespaces and theorem
-pins cannot grant permission. Lean's `propext`, `Classical.choice` and
+reviewed against the ledger below. The strict replay and compiled axiom audit
+read this file directly. Source comments, open namespaces and theorem pins cannot
+grant permission. Lean's `propext`, `Classical.choice` and
 `Quot.sound` are built in. The audit checks `bv_decide` certificates
 separately by name and type. None of these belong in the file.
 

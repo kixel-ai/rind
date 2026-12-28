@@ -1,5 +1,4 @@
 import type { Page } from "./pages";
-import { kernels } from "./replay";
 import { report } from "./benchmarks";
 import { builtBy, ref } from "./landing";
 import { repoUrl } from "./repo";
@@ -71,18 +70,6 @@ const foundations: Group[] = [
 			{ name: "HACL* and Vale", href: "https://github.com/hacl-star/hacl-star", role: "Vale’s proven x86-64 AES-GCM assembly" },
 			{ name: "fiat-crypto", href: "https://github.com/mit-plv/fiat-crypto", role: "field arithmetic for P-256, P-384 and P-521, generated together with its Coq proofs" },
 			{ name: "aws-lc-verification", href: "https://github.com/awslabs/aws-lc-verification", role: "SAW and NSym proofs of aws-lc’s SHA-512 assembly on x86-64 and AArch64" },
-		],
-	},
-];
-
-// Checks that a ✓ does not rest on or wait for.
-const rechecks: Group[] = [
-	{
-		name: "Lean kernels",
-		lead: `Independent kernels help catch bugs in Lean’s own kernel. Nanoda and con-leche share a weekly run. ${kernels(report.replay)}.`,
-		tools: [
-			{ name: "nanoda", href: "https://github.com/kixel-ai/nanoda", role: "an independently written Lean kernel, with Rind’s fixes, scheduled weekly to recheck Rind’s proofs, except some about assembly" },
-			{ name: "con-leche", href: "https://github.com/leanprover/con-leche", role: "a third Lean checker, scheduled with nanoda for batches of proofs that use only Lean’s standard axioms" },
 		],
 	},
 ];
@@ -178,12 +165,6 @@ export const parts: { id: string; name: string; lead: string; groups: Group[] }[
 		name: "Foundations",
 		lead: "A **✓** proof on the [coverage page](/verified) rests only on the audited work below, publicly maintained with named human reviewers, and on what’s also assumed. A **?** proof also rests on something unaudited, such as an LLM-written model, axiom or specification.",
 		groups: foundations,
-	},
-	{
-		id: "independent-rechecks",
-		name: "Independent rechecks",
-		lead: "Other programs check the proofs again. No **✓** rests on them.",
-		groups: rechecks,
 	},
 	{
 		id: "defense-in-depth",

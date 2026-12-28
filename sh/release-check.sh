@@ -22,7 +22,6 @@ declare -A skipped=(
     # Its gate compares one scheduled run on main with the one before, and
     # skips a dispatched run, which only measures.
     [bench]="measures speed; its gate runs only on main's schedule"
-    [nanoda]="weekly independent check; releases use Lean replay and the compiled axiom audit"
     [nix-cache]="publishes shell closures only from main"
     [release-pr]="opens the release PR, only from main"
     # Scorecard publishes only from the default branch, and scores the

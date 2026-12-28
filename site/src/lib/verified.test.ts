@@ -7,7 +7,7 @@ import { fullReplay, type Report, report, staleProof } from "./benchmarks";
 import { html, lex } from "./markdown";
 import { auditMarkdown, llmProject } from "./pages";
 import { badge, badgeFor } from "./constant-time";
-import { freshness, kernels, type Replay, type Run, warning } from "./replay";
+import { freshness, type Replay, type Run, warning } from "./replay";
 import { read, root } from "./repo";
 import { audits, auditFor, markdown, hosts, marks, progress, proofs, sections, show } from "./verified";
 
@@ -131,7 +131,6 @@ const replay = (state: Replay["state"], failures: number): Replay => ({
 	passed: run(2),
 	full: run(1),
 	failed: failures ? run(2 + failures) : null,
-	kernels: { latest: null, passed: null },
 });
 const fresh = replay("fresh", 0);
 const stale = replay("stale", 1);
@@ -201,14 +200,6 @@ test("the page says when the proofs last passed, and only what it knows", () => 
 	expect(freshness(demoted)).toContain("[the latest](https://example.com/4)");
 	expect(freshness(null)).not.toContain("passed");
 	expect([null, fresh, stale, demoted].map((state) => warning(state) !== undefined)).toEqual([false, false, true, true]);
-});
-
-test("nanoda is never said to pass before it has", () => {
-	const failed = { latest: { ...run(2), passed: false }, passed: null };
-	expect(kernels({ ...fresh, kernels: failed })).toStartWith("It hasn’t passed yet");
-	expect(kernels({ ...fresh, kernels: { ...failed, passed: run(1) } })).toStartWith("It last [passed](https://example.com/1)");
-	expect(kernels({ ...fresh, kernels: { latest: { ...run(2), passed: true }, passed: run(2) } })).toEndWith("passed");
-	for (const unknown of [null, fresh]) expect(kernels(unknown)).not.toContain("passed");
 });
 
 test("constant time has its own badge, apart from the proof mark", () => {

@@ -26,8 +26,6 @@ TASKS_ONLY = matcher([
     "admin/foundation-sources.toml", "admin/foundation_sources.py",
     # Where the ledger reads the audited foundations' pins from.
     "admin/audit",
-    # nanoda.yml's kernel, which no push runs.
-    "admin/external-kernels",
     # Importers of code whose output prove.yml checks instead.
     "admin/import-aws-lc", "admin/import-boringssl", "admin/import-openssl", "admin/import-sail",
     # Manifests and ignore rules the ledger only lists.

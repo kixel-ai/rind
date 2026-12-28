@@ -217,7 +217,6 @@ def module(path):
 
 # Lean files outside Lake's library targets, and the module whose check runs each.
 RUN_ONLY = {
-    "proofs/ExternalKernelFixture.lean": None,
     "proofs/KernelReplayFixture.lean": None,
     "proofs/Sha1NohwCheck.lean": "Rind.Aarch64.Sha1NohwRoutine",
     "proofs/Sha1HwCheck.lean": "Rind.Aarch64.Sha1HwRoutine",
@@ -606,8 +605,6 @@ def affected(base):
     left = []
     handled = {p for p in changes if COVERED.fullmatch(p) or p.startswith("proofs/") and p.endswith(".lean")
                or any(re.fullmatch(check.paths, p) for check in CHECKS.values())}
-    if "proofs/ExternalKernelFixture.lean" in changes:
-        left.append("proofs/ExternalKernelFixture.lean, which the weekly nanoda workflow runs")
     packages = set()
     if "proofs/lake-manifest.json" in changes:
         handled.add("proofs/lake-manifest.json")

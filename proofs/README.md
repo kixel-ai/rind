@@ -22,24 +22,6 @@ blocks publication of the affected release. A PR runs `just prove lean --changed
 Rind.X86_64.AesGcm` (any Lean modules) builds only those modules and what they
 import. It runs the translation and copy checks for the selected architectures.
 The special target `RindIsa.Rust` runs [all RindIsa ELF checks](docs/release-rust.md#release-rust).
-The weekly `admin/prove external-kernels` checks Rind roots with nanoda,
-excluding the VG registration audits and their importers. Vendored modules
-and ArmPilot are never roots. Exports include dependencies of the selected roots.
-The same job checks each export whose axioms are a subset of `propext`,
-`Classical.choice` and `Quot.sound` with [con-leche](https://github.com/leanprover/con-leche)
-in verified mode. This includes axiom-free exports. Each must pass both kernels.
-The audit and nanoda still check every export containing a reviewed pin or
-a `bv_decide` certificate. Eligibility is per batch, including extra roots
-and batches split after a resource limit. Proof marks are unchanged.
-See the [external kernel evaluation](../admin/kernel-bench/README.md) for the
-fixture and root-group results for con-leche and lean4lean.
-
-For a branch, run `RIND_PROVE_BUDGET_MINUTES=650 just prove external-kernels`
-on Linux. The weekly job runs on `public-async-arm64` on main. A hosted branch
-dispatch has only 16 GB, while nanoda has peaked at 19.06 GiB, on proofs
-since deleted. The local four-hour default can also stop the run early. The budget
-above leaves time for setup within `just prove`'s twelve hours.
-
 `lakefile.toml` turns on Lake's artifact cache, which lives in the Lean
 toolchain's directory under `~/.elan` and every checkout of a user shares, so
 a new worktree hard-links, or across filesystems copies, the Mathlib and

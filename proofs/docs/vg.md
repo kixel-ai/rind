@@ -81,8 +81,8 @@ proofs about the calling rule that it reads (`RULE_PROOFS` in `admin/vg-bridges`
 the call lemmas in `Rind/Aarch64/VgCall.lean`, and VG's
 memory lemmas (`VerifiedGarbage.Proof.Framework`), which
 the ABI modules and their tables may not. `admin/prove lean` checks the latter
-interfaces' and ABI modules' transitive imports so the registrations stay out of weekly
-nanoda replay. It compares the generated files in both directions,
+interfaces' and ABI modules' transitive imports so the registrations stay out of
+ordinary kernel replay. It compares the generated files in both directions,
 including obsolete bridges. `just ci` also keeps the registrations out of ordinary `Boundary` modules. On AArch64, `Boundary/VgReleased.lean` isolates the VG calling rules registered with timing theorems, every family's but PBKDF2's, so the other modules, `Boundary/Rsa.lean` among them, remain in the independent replay. `admin/ledger` rejects hand-written VG axioms.
 
 Rust quotes pin dispatch, cache behavior and conversions. Dispatch

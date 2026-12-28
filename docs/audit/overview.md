@@ -194,7 +194,6 @@ flowchart TD
     signed(["Maintainer signatures in HUMAN_REVIEWED_FOUNDATIONS"]) --> audit
     audit --> mark["✓"]
     apple -->|macOS coverage| mark
-    kernel -. weekly independent rechecks .-> weekly[nanoda and con-leche]
     build -. separate zeroing proof .-> drop["Check release ELF drop glue in admin/prove lean"]
 ```
 
@@ -336,11 +335,7 @@ See [Running the tools](../../CONTRIBUTING.md#running-the-tools) for local comma
   not
   ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)).
   A formula that passes is plain data, so it is no assumption of the theorems
-  whose proofs use it. A weekly
-  workflow has nanoda independently check Rind roots outside the VG registration audits
-  and their importers. It has con-leche also check each export that uses only
-  standard Lean axioms.
-  [docs/benchmarks.md's verified code](../benchmarks.md#verified-code), from
+  whose proofs use it. [docs/benchmarks.md's verified code](../benchmarks.md#verified-code), from
   `benchmarks/verified.toml`, marks the operations whose whole computation a
   proof covers. [Release Rust proofs](../../proofs/docs/release-rust.md#release-rust)
   check the output and branch and address traces of the 32-byte conditional

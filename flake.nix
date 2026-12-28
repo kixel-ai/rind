@@ -649,41 +649,6 @@
             export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
           '';
 
-          # nanoda 0.4.33 plus rind's change, the head of the `rind/<base>`
-          # branch of rind's fork, whose `RIND.md` lists the change. The Lean
-          # toolchain `proofs/lean-toolchain` names ships 0.4.17, whose
-          # checking workers use Rust's default stack and which unfolds proofs
-          # of different propositions. See UPSTREAM.md, "nanoda". Bump the
-          # revision and both hashes together. Built with the same Rust as the
-          # prove shell, since a nixpkgs `cargo` can be older than the
-          # lockfile's crates. The weekly job builds `packages.nanoda`
-          # on demand so entering the prove shell needs no external kernel.
-          nanoda =
-            let
-              rustPlatform = pkgs.makeRustPlatform {
-                cargo = rust-stable.minimal;
-                rustc = rust-stable.minimal;
-              };
-            in
-            rustPlatform.buildRustPackage {
-              pname = "nanoda";
-              version = "0.4.33";
-              src = pkgs.fetchFromGitHub {
-                owner = "kixel-ai";
-                repo = "nanoda";
-                # `rind/7aa17cf`.
-                rev = "8924643fb2739354ed3bbf9b0cf9774d22a2bf20";
-                hash = "sha256-bE2qRZ/3BtzVQ/Vo0xZMSvfFMaqrGgurQNKhMUye+k4=";
-              };
-              cargoHash = "sha256-CMH2WOvzBCl3nNLiwlZoO5ISkhE0c7EXHYS+civFlo8=";
-              # Upstream's CI runs its tests.
-              doCheck = false;
-              meta = {
-                description = "Independent Lean 4 type checker, rind's fork of nanoda";
-                license = pkgs.lib.licenses.asl20;
-              };
-            };
-
           # cake_lpr, the LRAT and LPR proof checker that CakeML's verified
           # compiler built from a checker proved sound in HOL4, which
           # `admin/check-bv-lrat` runs on each `bv_decide` certificate. The
@@ -718,83 +683,6 @@
               ];
             };
           };
-
-          # con-leche, a Lean checker with a consistency proof, which
-          # `admin/prove external-kernels` runs on every export with only
-          # standard axioms. Lake refuses any toolchain but the one its
-          # `lean-toolchain` names, so this unpacks that release, as elan does
-          # in the prove shell, rather than taking nixpkgs' Lean. Bump the
-          # revision and the toolchain together with `proofs/lean-toolchain`:
-          # evaluation fails while they differ. The weekly job builds
-          # `packages.con-leche` on demand, as it does nanoda.
-          con-leche =
-            let
-              toolchain = "leanprover/lean4:v4.36.0";
-              lean = pkgs.fetchurl (
-                {
-                  x86_64-linux = {
-                    url = "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst";
-                    hash = "sha256-K3qx7YuS0uar+vQTRII7UQBk28nAJgysc+tJarLepus=";
-                  };
-                  aarch64-linux = {
-                    url = "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux_aarch64.tar.zst";
-                    hash = "sha256-NUcZmBUhke+AlBjOW/Yfj8XyCeXjvgW0i9xJSf2z5yY=";
-                  };
-                  aarch64-darwin = {
-                    url = "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-darwin_aarch64.tar.zst";
-                    hash = "sha256-SaytqHSa0TQ+/xIko9JRCsYe1TNj03tec46MWH596r0=";
-                  };
-                }
-                .${system}
-              );
-            in
-            assert pkgs.lib.assertMsg (pkgs.lib.trim (builtins.readFile ./proofs/lean-toolchain) == toolchain)
-              "con-leche builds with ${toolchain}, which proofs/lean-toolchain no longer names. Update them together.";
-            pkgs.stdenv.mkDerivation {
-              pname = "con-leche";
-              version = "0-unstable-2026-12-14";
-              src = pkgs.fetchFromGitHub {
-                owner = "leanprover";
-                repo = "con-leche";
-                rev = "442df7edad19516790536bd8b7d495c2ad08b884";
-                hash = "sha256-ZC5f9dI+Ep48QAKdveeXaKZPLffDDYW3G1sPT/SHO9g=";
-              };
-              nativeBuildInputs = [ pkgs.zstd ];
-              buildPhase = ''
-                runHook preBuild
-                [[ $(<lean-toolchain) == ${toolchain} ]]
-                lean=$TMPDIR/lean
-                mkdir "$lean"
-                tar -xf ${lean} -C "$lean" --strip-components=1
-              ''
-              # The release's binaries name a loader NixOS and the build
-              # sandbox lack.
-              + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
-                for tool in lean lake leanc; do
-                  patchelf --set-interpreter "$(<${pkgs.stdenv.cc}/nix-support/dynamic-linker)" "$lean/bin/$tool"
-                done
-              ''
-              + ''
-                # The release's own C compiler knows no store path, so stdenv's
-                # links, against the libraries the release bundles.
-                export HOME=$TMPDIR LEAN_CC=$TMPDIR/lean-cc LEAN_AR=$(command -v ar)
-                printf '#!%s\nexec cc "$@" -L%s/lib\n' "$SHELL" "$lean" >"$LEAN_CC"
-                chmod +x "$LEAN_CC"
-                LEAN_NUM_THREADS=$NIX_BUILD_CORES "$lean/bin/lake" build con-leche
-                runHook postBuild
-              '';
-              installPhase = ''
-                runHook preInstall
-                install -Dm755 .lake/build/bin/con-leche "$out/bin/con-leche"
-                runHook postInstall
-              '';
-              # Upstream's CI runs its tests.
-              doCheck = false;
-              meta = {
-                description = "Lean 4 checker with a consistency proof";
-                license = pkgs.lib.licenses.asl20;
-              };
-            };
 
         in
         {
@@ -1248,9 +1136,6 @@
               install -Dm755 ${./admin/lake-cache-sync} "$out/bin/lake-cache-sync"
               sed -i '1c#!${pkgs.python3}/bin/python3' "$out/bin/lake-cache-sync"
             '';
-
-            # Built on demand for the weekly check and published in the Linux cache.
-            inherit nanoda con-leche;
 
             # The swole the bench shell counts with, which times anywhere: the
             # weekly bench's native rows and `admin/bench-report` build it.

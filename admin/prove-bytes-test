@@ -291,7 +291,7 @@ done 3>&1
             calls.update(re.findall(r'^\s*cached "\S+" "\S+" (\w+)', content, re.M))
             if job == "lean":
                 # These branches exit before computing the whole Lean key.
-                calls -= {"external_kernels", "spec_tests"}
+                calls -= {"spec_tests"}
             # result_inputs emits its selected branch into the hash directly.
             self.assertEqual((calls & names) - selected - {"result_inputs"}, set(), job)
 

@@ -21,8 +21,6 @@ export interface Replay {
 	full: Run | null;
 	// The newest that didn't pass and that no later one has cleared.
 	failed: Run | null;
-	// nanoda and con-leche's own weekly run.
-	kernels: { latest: (Run & { passed: boolean }) | null; passed: Run | null };
 }
 
 const runs = (workflow: string) => `${repoUrl}/actions/workflows/${workflow}`;
@@ -52,12 +50,3 @@ export const warning = (replay: Replay | null): string | undefined =>
 // The run that makes Rind's ✓s stale, if one does.
 export const staleRun = (replay: Replay | null): Run | undefined =>
 	replay?.state === "stale" ? (replay.failed ?? undefined) : undefined;
-
-// What nanoda's own runs have shown, in Markdown.
-export function kernels(replay: Replay | null): string {
-	if (!replay?.kernels.latest) return `${link("See its runs", runs("nanoda.yml"))}`;
-	const { latest, passed } = replay.kernels;
-	if (latest.passed) return `Its ${link("latest run", latest.url)}, on ${latest.date}, passed`;
-	const before = passed === null ? "It hasn’t passed yet" : `It last ${link("passed", passed.url)} on ${passed.date}`;
-	return `${before}: its ${link("latest run", latest.url)}, on ${latest.date}, didn’t`;
-}

@@ -25,7 +25,7 @@
 # and ChaCha20 proof. `proofs/copies.toml` holds each such copy's rule, which
 # `admin/lean-copies` applies.
 #
-# Usage: admin/prove [--fast] [bytes [--routine <name>] | hol-light [<arch> [<proof>...]] | cosim | vg [--update-inventory] | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check | --self-test] | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [--fast] [bytes [--routine <name>] | hol-light [<arch> [<proof>...]] | cosim | vg [--update-inventory] | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | quotes | spec-tests | spec-server | model-check | drop-listings [--check | --self-test] | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
@@ -62,18 +62,13 @@
 # flake's `vg` dev shell: `sh/subshell.sh vg -- admin/prove vg`.
 # That shell also suffices for `admin/prove lean ArmPilot`, the standalone
 # AArch64 refinement build and kernel replay.
-# After the
-# build, `lean` and a run of everything replay the declarations of rind's
+# After build, `lean` and a run of everything replay the declarations of rind's
 # own Lean modules through a fresh kernel, as `kernel_replay` below
 # describes, audit their compiled axiom dependencies, and check the LRAT
 # certificate behind each `bv_decide` axiom with cake_lpr, as
 # `admin/check-bv-lrat` describes, which `lean ArmPilot` and AArch64 `vg` do
 # for the pilot too. Outside Linux, where flake.nix builds no cake_lpr, that
-# check is named as not run and the run fails at its end. The weekly
-# `external-kernels` check runs nanoda on Rind roots outside the VG audits
-# and their importers, using `nix build .#nanoda` unless `RIND_NANODA_BIN`
-# names the binary. It also runs `nix build .#con-leche`'s checker, required
-# on every export with only standard axioms. A run of
+# check is named as not run and the run fails at its end. A run of
 # everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the weekly run does unsampled, as
@@ -119,7 +114,7 @@ MINGW* | MSYS* | CYGWIN*)
     ;;
 esac
 
-usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes [--routine <name>] | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg [--update-inventory] | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | drop-listings [--check | --self-test] | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
+usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes [--routine <name>] | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg [--update-inventory] | lean [--changed[=<base>] | --reuse-key | --replay <module>... | <module>...] | quotes | spec-tests | spec-server | model-check | drop-listings [--check | --self-test] | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
 verdict_dir= no_verdict_cache=
 if [[ ${1:-} == --no-verdict-cache ]]; then
     no_verdict_cache=1
@@ -217,7 +212,7 @@ drop-listings)
     fi
     only=drop-listings drop_check=${2:-}
     ;;
-external-kernels | spec-tests | spec-server | model-check)
+spec-tests | spec-server | model-check)
     # The spec tests' settings come from the environment, as `spec_tests` says.
     if [[ $# -gt 1 ]]; then
         echo "$usage" >&2
@@ -297,9 +292,6 @@ check_count RIND_PROVE_BUILD_THREADS
 check_count LEAN_NUM_THREADS
 check_count RIND_PROVE_MAX_MEMORY_GIB
 check_count RIND_PROVE_HOL_JOBS
-if [[ $only == external-kernels && -n ${RIND_NANODA_BIN:-} ]]; then
-    RIND_NANODA_BIN=$(realpath -e "$RIND_NANODA_BIN")
-fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # A Git hook's repository-local variables would redirect the fixture and cache
 # repositories below to the caller's worktree.
@@ -310,7 +302,7 @@ unset $git_env
 generated=proofs/.generated
 case $only in
     # Before anything slow: a broken marker or rule fails here, in under a second.
-    '' | lean | external-kernels | model-check) admin/lean-copies ;;
+    '' | lean | model-check) admin/lean-copies ;;
 esac
 # The families of `proofs/copies.toml`, and those this run translates: a scoped
 # one takes what `admin/lean-translations` selects.
@@ -2027,8 +2019,7 @@ fork_unchanged() {
 }
 
 # Lake builds as many modules at once as `LEAN_NUM_THREADS` says, which
-# `RIND_PROVE_BUILD_THREADS` overrides for it (and for nanoda's
-# threads, as `admin/external-kernels` says), by default as many as fit
+# `RIND_PROVE_BUILD_THREADS` overrides for it, by default as many as fit
 # in the memory budget. Elaborating Rind.X86_64.MlDsaRoutines alone peaked at
 # 15 GiB, Rind.Aarch64.MlKemDecapKey at 8.5, and most modules under 3; four
 # at once peaked at 24 GiB. So one fits in 15 GiB, and each further one takes
@@ -2475,49 +2466,6 @@ bv_lrat_check() {
     # checker’s non-empty guard below.
     "$root/admin/check-bv-lrat" ${allow_empty:+"$allow_empty"} -j "$(jobs_fitting 3 3 4)" "$1" "$2"
 }
-
-# Weekly independent check. Only Rind declarations are roots. Exclude the
-# registration audits and their importers, which pull in VG's proof tree.
-external_kernels() (
-    local dir=$PWD/$out/nanoda package roots library
-    if [[ -z ${RIND_NANODA_BIN:-} ]]; then
-        package=$(nix build --no-link --print-out-paths .#nanoda)
-        export RIND_NANODA_BIN=$package/bin/nanoda_bin
-    fi
-    sample_memory_gib
-    export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 4 11 4)}}
-    package=$(nix build --no-link --print-out-paths .#con-leche)
-    export RIND_CON_LECHE_BIN=$package/bin/con-leche
-    rm -rf "$dir"
-    mkdir -p "$dir/export"
-    cd proofs
-    lean_deps
-    for library in Rind RindGenerated; do
-        lake query --text "$library:modules"
-    done >"$dir/roots"
-    mapfile -t roots <"$dir/roots"
-    printf '+%s:transImports\n' "${roots[@]}" | xargs -n 256 lake query --json >"$dir/imports"
-    python3 - "$dir" >"$dir/modules" <<'PYTHON'
-import json, sys
-d = sys.argv[1]
-for root, imports in zip(open(f"{d}/roots"), open(f"{d}/imports"), strict=True):
-    root = root.strip()
-    if not any(m == "Rind.VgAudit" or m.startswith("Rind.VgAudit.") for m in [root, *json.loads(imports)]):
-        print(root)
-PYTHON
-    mapfile -t roots <"$dir/modules"
-    if ((${#roots[@]} == 0)); then
-        echo "admin/prove: no Rind roots remain for nanoda" >&2
-        exit 1
-    fi
-    lake_build "${roots[@]/#/+}"
-    lean_check --run ../admin/kernel-replay.lean "--export-only=$dir/export" "@$dir/modules"
-    for fixture in KernelReplayFixture ExternalKernelFixture; do
-        lake env lean -o "$dir/$fixture.olean" "$fixture.lean"
-    done
-    LEAN_PATH=$dir lake env ../admin/external-kernels --fixtures
-    lake env ../admin/external-kernels "$dir/export"
-)
 
 # The executables that run models of Rust, one a translation, since any two of
 # those name some instances alike, and their roots.
@@ -3391,7 +3339,7 @@ fi
 # The VG listing and proofs import generated P-256 tables. The cache key
 # needs them too, so its proof input hash includes the same files as the build.
 case $only in
-    '' | bytes | lean | external-kernels | vg) admin/import-vg-models --tables ;;
+    '' | bytes | lean | vg) admin/import-vg-models --tables ;;
 esac
 
 if [[ $only == bytes && -n $key_only ]]; then
@@ -3404,7 +3352,7 @@ fi
 # Light statements are cached alike. A scoped `lean` reads it once it knows
 # it translates something.
 case $only in
-'' | bytes | external-kernels) artifact_cache ;;
+'' | bytes) artifact_cache ;;
 esac
 if [[ -z $only || $only == bytes ]]; then
     bytes
@@ -3441,7 +3389,7 @@ elif [[ $only == spec-server ]]; then
 elif [[ $only == model-check ]]; then
     # Select only the translations imported by the executable models.
     modules=("${model_roots[@]}")
-elif [[ -n $only && $only != lean && $only != external-kernels ]]; then
+elif [[ -n $only && $only != lean ]]; then
     exit 0
 fi
 
@@ -5963,12 +5911,6 @@ fi
 
 # Check the files written by the translation and copy steps before Lake runs.
 python3 admin/lean-modules
-if [[ $only == external-kernels ]]; then
-    hold_lean_host
-    hold lake
-    external_kernels
-    exit 0
-fi
 if [[ $only == model-check ]]; then
     spec_tests model-check
     exit 0

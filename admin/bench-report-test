@@ -2327,10 +2327,9 @@ class Replay(unittest.TestCase):
     NIGHT = ("lean", "bytes", "cosim")
     NIGHT_KEYS = ("keys", *NIGHT)
 
-    def fetch(self, *runs, kernels=(), times=None, retry=None, running=False):
+    def fetch(self, *runs, times=None, retry=None, running=False):
         """What replay_status makes of `runs`, oldest first, each its jobs and
-        those that failed, and whether it reused a verdict, and of nanoda.yml's
-        `kernels`, by conclusion."""
+        those that failed, and whether it reused a verdict, by conclusion."""
         records = {"weekly.yml": [], "nightly.yml": []}
         jobs = {}
         for i, (names, failed, *reused) in enumerate(runs):
@@ -2351,16 +2350,8 @@ class Replay(unittest.TestCase):
                 jobs[i].append({"name": f"prove / {name}", "run_attempt": 1, "conclusion": end, "steps": steps})
             if retry:
                 jobs[i].insert(0, {"name": retry, "run_attempt": 2, "conclusion": "success", "steps": []})
-        others = [
-            {"head_sha": "f" * 40, "created_at": f"2026-12-{i + 1:02}T14:23:00Z", "html_url": f"https://example.com/k{i}", "conclusion": c}
-            for i, c in enumerate(kernels)
-        ]
 
         def get(path):
-            if "/nanoda.yml/" in path:
-                self.assertIn("branch=main", path)
-                wanted = [r for r in others if not path.endswith("=success") or r["conclusion"] == "success"]
-                return {"workflow_runs": wanted[::-1][:1]}
             if "/workflows/" in path:
                 self.assertIn("event=schedule&branch=main", path)
                 self.assertNotIn("status=completed", path)
@@ -2460,7 +2451,7 @@ class Replay(unittest.TestCase):
 
     def test_names_the_passing_and_failing_runs(self):
         sunday, night, bad = (self.SUNDAY, ()), (self.NIGHT, (), "cached"), (self.NIGHT, self.NIGHT)
-        got = self.fetch(sunday, night, bad, kernels=["failure"])
+        got = self.fetch(sunday, night, bad)
         self.assertEqual(got["full"], {"commit": f"{0:040x}", "date": "2026-12-01", "url": "https://example.com/0"})
         self.assertEqual(got["passed"]["url"], "https://example.com/1")
         self.assertEqual(got["failed"]["url"], "https://example.com/2")
@@ -2474,11 +2465,6 @@ class Replay(unittest.TestCase):
         # Nor does a reused verdict count as the last pass after one.
         after = self.fetch(sunday, (self.SUNDAY, ("lean",)), (self.NIGHT, (), "reused"))
         self.assertEqual((after["passed"]["url"], after["failed"]["url"]), ("https://example.com/0", "https://example.com/1"))
-        self.assertIsNone(got["kernels"]["passed"])
-        self.assertFalse(got["kernels"]["latest"]["passed"])
-        kernels = self.fetch(sunday, kernels=["success", "failure"])["kernels"]
-        self.assertEqual((kernels["passed"]["url"], kernels["latest"]["url"]), ("https://example.com/k0", "https://example.com/k1"))
-        self.assertEqual(self.fetch(sunday)["kernels"], {"latest": None, "passed": None})
 
     def test_demotes_only_rinds_ticks(self):
         verified = [*VERIFIED, {"library": "rind", "operations": ["aes256-gcm/*"], "arch": "x86_64", "cpu": ["vaes"],
