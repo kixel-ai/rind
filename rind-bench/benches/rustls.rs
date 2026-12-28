@@ -4,8 +4,6 @@
 //! `aes128-gcm/rind/64B`: its IDs put the provider before a records row's
 //! size, and which rows a provider has depends on what it offers.
 
-mod common;
-
 use std::fmt;
 use std::hint::black_box;
 use std::io::{Read, Write};
@@ -14,7 +12,7 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use common::Size;
+use rind_bench_common::Size;
 #[cfg(target_os = "linux")]
 use rustix::thread::{CpuSet, sched_getaffinity, sched_setaffinity};
 use rustls::client::Resumption;

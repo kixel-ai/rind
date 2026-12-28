@@ -5,6 +5,7 @@ use jsonwebtoken::crypto::{CryptoProvider, aws_lc};
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::jwk::{EllipticCurve, ThumbprintHash};
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey};
+use rind_test_support::vectors::der;
 
 use crate::common;
 use crate::common::Key;
@@ -262,17 +263,6 @@ fn tlv(der: &[u8]) -> (u8, &[u8], &[u8]) {
         len => (len as usize, 2),
     };
     (der[0], &der[at..at + len], &der[at + len..])
-}
-
-/// A DER element of `tag` holding `body`, under 65536 bytes.
-fn der(tag: u8, body: &[u8]) -> Vec<u8> {
-    let len = body.len();
-    let length = match len {
-        0..0x80 => vec![len as u8],
-        0x80..0x100 => vec![0x81, len as u8],
-        _ => vec![0x82, (len >> 8) as u8, len as u8],
-    };
-    [&[tag][..], &length, body].concat()
 }
 
 fn common_point(algorithm: Algorithm) -> DecodingKey {

@@ -2,11 +2,9 @@
 //! varies with the primes it draws; under swole's count, which fixes the
 //! randomness, it counts the same every run.
 
-mod common;
-
 use std::hint::black_box;
 
-use common::{Dit, dit};
+use rind_bench_common::{Dit, dit};
 
 macro_rules! generation {
     ($name:ident, $bits:literal, $aws:ident, $rind:ident $(, $rustcrypto:ident)?) => {

@@ -3,8 +3,6 @@
 //! jsonwebtoken builds a signer or verifier from the key on every token, so
 //! `token` is what a caller pays, and `load` is the part spent on the key.
 
-mod common;
-
 use std::hint::black_box;
 
 use aws_lc_rs::rand::SystemRandom;
@@ -12,9 +10,9 @@ use aws_lc_rs::signature::{
     ECDSA_P256_SHA256_FIXED_SIGNING, ECDSA_P384_SHA384_FIXED_SIGNING, EcdsaKeyPair,
     EcdsaSigningAlgorithm, Ed25519KeyPair, KeyPair,
 };
-use common::Dit;
 use jsonwebtoken::crypto::{CryptoProvider, aws_lc};
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey};
+use rind_bench_common::Dit;
 
 // The header and claims of a typical token, as jsonwebtoken signs them.
 const MESSAGE: &[u8] = b"eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb290IjoiZGVtbyIsInB1dCI6WyIiXSwiZ2V0IjpbIiJdLCJleHAiOjE3OTI4MTYwMDAsImlhdCI6MTc2MTI4MDAwMH0";

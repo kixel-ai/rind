@@ -1,8 +1,6 @@
-mod common;
-
 use std::hint::black_box;
 
-use common::{Buf, Dit, SIZES, Size, dit};
+use rind_bench_common::{Buf, Dit, SIZES, Size, dit};
 
 const IV: [u8; 16] = [0; 16];
 

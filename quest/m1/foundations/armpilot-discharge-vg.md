@@ -28,12 +28,10 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
   stays in HOL Light.
 - `admin/linked-words` checks the image assumptions against rind's own link.
 
-`aapcs64_call.rsamont`, `aes`, `aesgcm`, `aesgcmshort`, `argon2`, `ghashneon`,
+`aapcs64_call.rsamont`, `aes`, `aesgcmshort`, `ghashneon`,
 `ghashpmull`, `pointselect`, `compare`, `mixadd`, `mldsa`, `chacha20poly1305`,
 `sha1`, `sha256` and `vpaes` read Sail runs. RindIsa's instruction semantics are no longer trusted for
-RSA's Montgomery products, the eight-way AES-192-GCM kernels, short AES-GCM
-messages, aws-lc's VPAES key setup, single blocks, CTR and CBC, Argon2's
-compressors, either GHASH's key setup and block hashing (`gcm_init_*` and
+RSA's Montgomery products, short AES-GCM messages, aws-lc's VPAES key setup, single blocks, CTR and CBC, either GHASH's key setup and block hashing (`gcm_init_*` and
 `gcm_ghash_*`), P-521's comb row select (`bignum_aff_point_select_p521_neon`),
 the P-256 and P-384 mixed additions, ML-DSA's three inner products, the
 comparisons behind `ct_equal`, aws-lc's NEON ChaCha20-Poly1305, or any SHA-256
@@ -41,15 +39,13 @@ block function (`_hw` and `_nohw`), which TLS 1.3, HMAC and
 HKDF rest on. No axiom under AES-GCM's proofs reads `Exec` any
 more.
 
-The AES, `argon2`, `compare`, `mixadd`, `mldsa`, `pointselect`, `rsamont`, `sha1` and
+The AES, `compare`, `mixadd`, `mldsa`, `pointselect`, `rsamont`, `sha1` and
 `sha256` rules read no RindIsa program, encoder or VG state either: a call names the Rust computation, its `CallDesc`,
 the release build's words and `ArmPilot` running them (the design below).
 
-`gcm8x192.linked_entry` and `linked_output` in `AesGcm8x192Witness.lean` prove
-that every call `aesgcm` admits has an entry state, a loaded machine in that
-state, which `SailRun` is vacuous without, and a readback. `CallDesc.possible` in
-`Aapcs64Possible.lean` proves the same of every call over release words. That
-needed a bound on the slices, below 2^63 bytes in total: no memory holds the
+`CallDesc.possible` in `Aapcs64Possible.lean` proves that every call over release
+words has an entry state, a loaded machine in that state, which `SailRun` is
+vacuous without, and a readback. That needed a bound on the slices, below 2^63 bytes in total: no memory holds the
 2^64 - 64 bytes the axioms used to allow beside the scalar SHA-256 routine's
 144-byte frame.
 `SailLink.lean` links objects into one image, resolving the BL, ADRP and ADD

@@ -1,8 +1,8 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-mod vectors;
-pub(crate) use vectors::*;
+pub(crate) use rind_test_support::sharded;
+pub(crate) use rind_test_support::vectors::*;
 
 /// Steps an AES Monte Carlo test's key, per AESAVS section 6.4: XORs it with
 /// the low bits of a round's last two outputs, as many as the key holds.
@@ -16,12 +16,9 @@ pub(crate) fn aes_mct_next_key(key: &mut [u8], second_last: &[u8; 16], last: &[u
 
 pub(crate) mod bignum;
 mod binsec;
-pub(crate) mod file_test;
 #[cfg(rind_backend = "portable")]
 mod qemu;
 pub(crate) mod replay;
-mod shard;
-pub(crate) use shard::sharded;
 
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(crate) mod vg_ec;

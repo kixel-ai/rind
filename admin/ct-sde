@@ -60,7 +60,6 @@ SHARDS = {
         "aes_cbc_vaes_avx2",
         "aes_ctr_vaes_avx2",
         "aes_gcm_vaes_avx2",
-        "argon2_avx512",
         "ct_sde_chacha20",
         "ct_sde_poly1305",
         "ed25519",

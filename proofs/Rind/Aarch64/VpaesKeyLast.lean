@@ -6,7 +6,7 @@ public import Rind.Aarch64.VpaesKey192
 final row permutation, then both paths change basis before the store. -/
 
 open VG VG.AArch64 Rind.AArch64.Vpaes rind.aarch64.asm rind.vale
-open rind.aarch64.gcm8x192 (byte_ofVBytes)
+open rind.aarch64.aesGcm (byte_ofVBytes)
 
 namespace rind.aarch64.vpaes
 

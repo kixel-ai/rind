@@ -529,10 +529,7 @@ mod tests {
             }
         }
 
-        process_cavp(
-            "../thirdparty/vectors/cavp/ecdsa/PKV.rsp",
-            &mut State::default(),
-        );
+        process_cavp("vectors/cavp/ecdsa/PKV.rsp", &mut State::default());
     }
 
     #[test]
@@ -701,10 +698,7 @@ mod tests {
             }
         }
 
-        process_cavp(
-            "../thirdparty/vectors/cavp/ecdsa/KeyPair.rsp",
-            &mut State::default(),
-        );
+        process_cavp("vectors/cavp/ecdsa/KeyPair.rsp", &mut State::default());
     }
 
     fn pad(v: &mut Vec<u8>, l: usize) {

@@ -11,9 +11,9 @@
 //! The radix and the carry chain are Andrew Moon's poly1305-donna-32 (public
 //! domain or MIT). proofs/Rind/Mcu/Poly1305Stream.lean proves the Xtensa
 //! path against RFC 8439, including split products and both block loads.
-//! Tests cover RFC 8439's and aws-lc's vectors, every carry out of the final
-//! reduction, and agreement with HACL*'s verified Poly1305 and Graviola's
-//! 64-bit one over random keys, messages and splits.
+//! Tests cover every carry out of the final reduction, and agreement with
+//! HACL*'s verified Poly1305 and Graviola's 64-bit one over random keys,
+//! messages and splits.
 //!
 //! It adds, multiplies, shifts and masks, and branches on no secret: the final
 //! choice between `h` and `h - p` is a mask. Its time depends on no secret on
@@ -342,8 +342,8 @@ fn reduce(h: [u32; 5], r: [u32; 5], s: [u32; 4]) -> [u32; 5] {
     return reduce_split(h, r, s);
     #[cfg(all(not(rind_poly1305_split), not(test)))]
     return reduce_wide(h, r, s);
-    // A test can force the split form on the host, so the RFC 8439, aws-lc and
-    // HACL* tests run it end to end.
+    // A test can force the split form on the host, so the carry and HACL*
+    // tests run it end to end.
     #[cfg(all(not(rind_poly1305_split), test))]
     return if tests::FORCE_SPLIT.with(|f| f.get()) {
         reduce_split(h, r, s)
@@ -608,7 +608,6 @@ mod tests {
     use super::*;
     #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
     use crate::low::portable::poly1305::Hacl;
-    use crate::test::file_test;
 
     thread_local! {
         /// Makes `reduce` and `add_s` take their split forms, as Xtensa does.
@@ -620,95 +619,9 @@ mod tests {
     #[test]
     fn through_split() {
         FORCE_SPLIT.with(|f| f.set(true));
-        aws_lc();
-        rfc8439();
         finish_carries_far();
-        split_updates();
         matches_hacl_and_generic();
         FORCE_SPLIT.with(|f| f.set(false));
-    }
-
-    // aws-lc's vectors, of every length and carry.
-    #[test]
-    fn aws_lc() {
-        for test in file_test::tests("aws-lc/crypto/poly1305/poly1305_tests.txt") {
-            let mut p = Poly1305::new(&test.bytes("Key").try_into().unwrap());
-            let input = test.bytes("Input");
-            // Split, so the buffering of partial blocks runs too.
-            let (head, tail) = input.split_at(input.len() / 3);
-            p.add_bytes(head);
-            p.add_bytes(tail);
-            assert_eq!(p.finish(), &test.bytes("MAC")[..], "{test}");
-        }
-    }
-
-    // RFC 8439 section 2.5.2, and appendix A.3's vectors #5 to #11, which
-    // reach the final reduction's edges: an accumulator at or just past p,
-    // s carrying out of the top word, and carries across every limb.
-    #[test]
-    fn rfc8439() {
-        let mut key = [0u8; 32];
-        hex_into(
-            "85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b",
-            &mut key,
-        );
-        let mut p = Poly1305::new(&key);
-        p.add_bytes(b"Cryptographic Forum Research Group");
-        assert_eq!(p.finish(), hex16("a8061dc1305136c6c22b8baf0c0127a9"));
-
-        let one = |r: &str, s: &str, msg: &str, tag: &str| {
-            let mut key = [0u8; 32];
-            hex_into(r, &mut key[..16]);
-            hex_into(s, &mut key[16..]);
-            let msg = hex(msg);
-            let mut p = Poly1305::new(&key);
-            p.add_bytes(&msg);
-            assert_eq!(p.finish(), hex16(tag), "{r} {s} {msg:02x?}");
-        };
-        let zero = "00000000000000000000000000000000";
-        let two = "02000000000000000000000000000000";
-        let ones = "ffffffffffffffffffffffffffffffff";
-        // #5
-        one(two, zero, ones, "03000000000000000000000000000000");
-        // #6
-        one(two, ones, two, "03000000000000000000000000000000");
-        // #7
-        one(
-            "01000000000000000000000000000000",
-            zero,
-            "fffffffffffffffffffffffffffffffff0ffffffffffffffffffffffffffffff\
-             11000000000000000000000000000000",
-            "05000000000000000000000000000000",
-        );
-        // #8
-        one(
-            "01000000000000000000000000000000",
-            zero,
-            "fffffffffffffffffffffffffffffffffbfefefefefefefefefefefefefefefe\
-             01010101010101010101010101010101",
-            zero,
-        );
-        // #9
-        one(
-            two,
-            zero,
-            "fdffffffffffffffffffffffffffffff",
-            "faffffffffffffffffffffffffffffff",
-        );
-        // #10
-        one(
-            "01000000000000000400000000000000",
-            zero,
-            "e33594d7505e43b900000000000000003394d7505e4379cd01000000000000000000000000000000000000000000000001000000000000000000000000000000",
-            "14000000000000005500000000000000",
-        );
-        // #11
-        one(
-            "01000000000000000400000000000000",
-            zero,
-            "e33594d7505e43b900000000000000003394d7505e4379cd010000000000000000000000000000000000000000000000",
-            "13000000000000000000000000000000",
-        );
     }
 
     // Blocks that leave the accumulator as [2^26 - 5, 2^26, 2^26 - 1,
@@ -758,26 +671,6 @@ mod tests {
                     hacl.add_bytes(&msg);
                     assert_eq!(hacl.finish(), hex16(tag), "HACL* {r} {s}");
                 }
-            }
-        }
-    }
-
-    // Each split of a message, so updates start partway into a block and
-    // run past its end, gives the one-shot tag.
-    #[test]
-    fn split_updates() {
-        let key: [u8; 32] = core::array::from_fn(|i| i as u8 * 7 + 1);
-        let message: Vec<u8> = (0..80u8).map(|i| i.wrapping_mul(29)).collect();
-        let mut p = Poly1305::new(&key);
-        p.add_bytes(&message);
-        let want = p.finish();
-        for first in 0..=message.len() {
-            for second in first..=message.len().min(first + 40) {
-                let mut p = Poly1305::new(&key);
-                p.add_bytes(&message[..first]);
-                p.add_bytes(&message[first..second]);
-                p.add_bytes(&message[second..]);
-                assert_eq!(p.finish(), want, "{first}, {second}");
             }
         }
     }

@@ -1,6 +1,6 @@
 module
 public import VerifiedGarbage.Spec.Gcm
-public import Rind.Argon2.WitnessMarks
+public import Rind.Portable.WitnessMarks
 import all Rind.FunsExternal
 public import Rind.BvAxioms
 public import Rind.Core
@@ -79,9 +79,9 @@ error: rind.witness.test.unmarked is not marked by a witness command, so no witn
 #guard_msgs in
 #check_witness noArguments using unmarkedFact
 
-theorem unopened (_ : argon2.low.argon2Allocates 0#usize 0#usize = true) : hypotheses_of% noArguments := trivial
+theorem unopened (_ : portable.low.entry.Entry.assert_held = ok ()) : hypotheses_of% noArguments := trivial
 
-/-- error: import all Rind.Argon2.FunsExternal so rind.argon2.low.argon2Allocates retains its opaque definition -/
+/-- error: import all Rind.Portable.FunsExternal so rind.portable.low.entry.Entry.assert_held retains its opaque definition -/
 #guard_msgs in
 #check_witness noArguments using unopened
 

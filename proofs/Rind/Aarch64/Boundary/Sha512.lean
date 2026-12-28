@@ -22,9 +22,7 @@ import all ArmPilot.Vector
 import all ArmPilot.VectorWords
 import Rind.Aarch64.Aapcs64Proof
 import all Rind.Aarch64.Abi.VgPbkdf2
-import all Rind.Aarch64.Abi.VgSha512
 import Rind.Aarch64.Boundary
 import all Rind.Aarch64.VgWitness
 
-#check_spec_boundary rind.aarch64.aapcs64_call.vgsha512 using rind.aarch64.VgSha512Linked.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.vgpbkdf2 using rind.aarch64.VgPbkdf2Linked.possible

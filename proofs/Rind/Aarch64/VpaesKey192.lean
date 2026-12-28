@@ -6,7 +6,7 @@ public import Rind.Aarch64.VpaesKey256
 last two words occupy the high half. The low half is zero for smear. -/
 
 open VG VG.AArch64 Rind.AArch64.Vpaes rind.aarch64.asm rind.vale rind.simd
-open rind.aarch64.gcm8x192 (byte_ofVBytes)
+open rind.aarch64.aesGcm (byte_ofVBytes)
 
 namespace rind.aarch64.vpaes
 

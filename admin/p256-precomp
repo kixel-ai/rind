@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 #
 # Writes rind/src/mid/p256/precomp.rs, the P-256 generator tables, from
-# Python's integers rather than rind's arithmetic, which the
-# `p256::test::base_point_precomp` test then checks them against.
+# Python's integers rather than rind's arithmetic. The `tabulated` theorems in
+# `proofs/Rind/{X86_64,Aarch64,Armv7}/P256Table.lean` check them.
 #
 # Row j of a table with window w holds i * 2^(w * j) * G for i in
 # 1..=2^(w - 1), as affine points with Montgomery coordinates below P, each 4

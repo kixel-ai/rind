@@ -7,15 +7,10 @@ use std::collections::HashSet;
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::{RngSeed, TestRunner, contextualize_config};
-
-mod common;
-use common::der;
+use rind_test_support::vectors::der;
 
 #[path = "oracle/reference.rs"]
 mod reference;
-
-#[path = "../../rind/src/test/shard.rs"]
-mod shard;
 
 /// The independent oracles of the curves and Ed25519, which the fuzz targets
 /// share.
@@ -130,7 +125,7 @@ macro_rules! ec_crosschecks {
             const EC_ORACLE_CASES: u32 = 32;
 
             mod ec_oracle {
-                crate::shard::sharded! {
+                rind_test_support::sharded! {
                     super::EC_ORACLE_CASES as usize, super::ec_oracle;
                     #[test] fn shard_0(0);
                     #[test] fn shard_1(1);

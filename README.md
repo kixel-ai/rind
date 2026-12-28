@@ -29,7 +29,7 @@ Rind uses ✓ for functional correctness and Rust panic freedom backed by audite
 Rind tracks [constant-time evidence][ct-proof] separately by operation and CPU. [Release ELF proofs][release-elf] check key zeroing directly in Linux drop functions on x86-64 and AArch64.
 
 - **[Correctness][coverage]** A functional proof shows that each covered operation returns the result its specification requires.
-- **[Constant time][ct-proof]** A constant-time assembly proof shows that branch decisions and memory addresses depend only on public data. Tests check compiled Rust, with Argon2id following its standard’s data-dependent addressing.
+- **[Constant time][ct-proof]** A constant-time assembly proof shows that branch decisions and memory addresses depend only on public data. Tests check compiled Rust.
 - **[Memory safety][testing]** Assembly proofs and tests check buffer bounds and preservation of caller registers.
 - **[No panics][threat-model]** Panic-freedom proofs cover the stated input ranges of the entry points they name. Lints and tests check the other entry points.
 - **[Input validation][threat-model]** Rind checks inputs such as key lengths and encodings and returns errors for invalid values.
@@ -86,7 +86,7 @@ The full report breaks down the comparison by CPU and input size. The benchmark 
 | Key encapsulation | ML-KEM-512/768/1024, X-Wing |
 | Hybrid TLS groups in rustls | X25519MLKEM768, secp256r1MLKEM768 |
 | Hashes and MACs | SHA-256, SHA-384, SHA-512, SHA-512/256, SHA3-256/384/512, HMAC |
-| Key derivation and passwords | HKDF, PBKDF2, Argon2id |
+| Key derivation and passwords | HKDF, PBKDF2 |
 | Legacy compatibility | MD5, SHA-1 |
 
 ## Use Rind
@@ -180,8 +180,7 @@ audit and has no FIPS 140-3 validation.
 [Report a vulnerability privately][security] or start a review with the
 [threat model][audit]. [Testing][testing] covers known vectors, comparisons
 against independent implementations and checks for secret-dependent branches
-and memory accesses. Argon2id uses the data-dependent addressing its standard
-specifies.
+and memory accesses.
 
 ### Wiping keys
 

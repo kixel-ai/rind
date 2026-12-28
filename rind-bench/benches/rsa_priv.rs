@@ -1,12 +1,11 @@
 //! RSA signing, OAEP decryption, and key loading, the private-key side.
 
-mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_evp;
 
 use std::hint::black_box;
 
-use common::{Dit, dit};
+use rind_bench_common::{Dit, dit};
 
 const PRIVATE_KEY_2048: &[u8] = include_bytes!("../../rind/src/high/rsa/rsa2048.der");
 

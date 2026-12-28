@@ -130,8 +130,6 @@ opaque low.aarch64.aes256_gcm_enc.aes256_gcm_enc : Kernel 15#usize
 opaque low.aarch64.aes256_gcm_dec.aes256_gcm_dec : Kernel 15#usize
 opaque low.aarch64.aes256_gcm_enc_alt.aes256_gcm_enc_alt : Kernel 15#usize
 opaque low.aarch64.aes256_gcm_dec_alt.aes256_gcm_dec_alt : Kernel 15#usize
-opaque low.aarch64.aes_gcm.aes192_gcm_enc : Kernel 13#usize
-opaque low.aarch64.aes_gcm.aes192_gcm_dec : Kernel 13#usize
 
 /-- Whether the blocks' address plus their length in bytes is below 2^63, as
 s2n-bignum's `_alt` kernels' theorems require. Lean's slices have no addresses,

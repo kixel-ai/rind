@@ -49,7 +49,7 @@ theorem mangle_path (s : S) (d : Bool) (j : Nat) (h : KeyTables s)
       · simp only [mem_setMem]
         simp only [mangle, Bool.false_eq_true, ↓reduceIte, mangleDec, mix3, rot, perm,
           transformRows, BitVec.xor_assoc, upper, VArr.map2, Nat.reduceAdd,
-          rind.aarch64.gcm8x192.vbyte_eq]
+          rind.aarch64.aesGcm.vbyte_eq]
       · a64_out)
 
 theorem branch_path {s u : S} {d : Bool} {t : List Leak} {yes no after : List Ins}
