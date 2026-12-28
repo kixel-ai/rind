@@ -4,8 +4,8 @@ use std::ffi::{CStr, c_int};
 use std::ptr;
 
 use openssl_sys::*;
+use rind_bench_common::{Aead, NONCE};
 
-use super::common::{Aead, NONCE};
 use super::ossl_evp::{check, check_ptr};
 
 unsafe extern "C" {

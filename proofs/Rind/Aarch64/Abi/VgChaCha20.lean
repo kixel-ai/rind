@@ -4,7 +4,7 @@ public import Rind.Aarch64.Generated.VgChaCha20Linked
 
 namespace rind.aarch64
 
-axiom aapcs64_call.vgchacha20 {α} {c : ArmPilot.Routine.VgCall α} :
+axiom aapcs64_call.vgchacha20 {α} {c : aapcs64.Call α} :
     VgChaCha20Linked c → abi.Sound c
 
 end rind.aarch64

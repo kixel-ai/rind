@@ -19,7 +19,7 @@ done
 
 # The old single-primitive artifacts use exactly the same payloads.
 # Prefix each with its selector in symmetric_kdf.rs, once per backend.
-primitives=(sha2 sha3 hkdf pbkdf2 legacy aes_cbc key_wrap xchacha sealer cipher aead xwing argon2)
+primitives=(sha2 sha3 hkdf pbkdf2 legacy aes_cbc key_wrap xchacha sealer cipher aead xwing)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 

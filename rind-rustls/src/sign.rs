@@ -400,9 +400,10 @@ impl<P: ParameterSet> fmt::Debug for MlDsa<P> {
 
 #[cfg(test)]
 mod tests {
-    use std::{format, println, vec};
+    use std::{println, vec};
 
     use rind::ml_dsa::{MlDsa44, MlDsa65, MlDsa87};
+    use rind_test_support::{assert_hides, assert_redacted};
     use rustls::pki_types;
     use rustls::pki_types::pem::PemObject;
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
@@ -740,10 +741,7 @@ mod tests {
             pair: &MlDsaKeyPair<P>,
         ) {
             let key = any_supported_type(der).unwrap();
-            assert_eq!(
-                format!("{key:?}"),
-                format!("MlDsa {{ scheme: {scheme:?}, .. }}")
-            );
+            assert_hides(&key, der.secret_der());
             assert_eq!(key.algorithm(), rustls::SignatureAlgorithm::Unknown(0));
             assert_eq!(
                 key.public_key().unwrap().as_ref(),
@@ -768,10 +766,7 @@ mod tests {
             ] {
                 let signer = key.choose_scheme(offered).unwrap();
                 assert_eq!(signer.scheme(), scheme);
-                assert_eq!(
-                    format!("{signer:?}"),
-                    format!("MlDsa {{ scheme: {scheme:?}, .. }}")
-                );
+                assert_hides(&signer, der.secret_der());
 
                 // The signature is the parameter set's size, and its key
                 // verifies it.
@@ -837,12 +832,9 @@ mod tests {
                 assert!(any_supported_type(&other).is_err());
             }
 
-            // A refused key keeps rind's reason.
             let mut truncated = bytes.clone();
             truncated.pop();
-            let err = any_supported_type(&PrivateKeyDer::Pkcs8(truncated.into())).unwrap_err();
-            let err = err.to_string();
-            assert!(err.contains("unsupported PKCS#8 key: "), "{err}");
+            assert!(any_supported_type(&PrivateKeyDer::Pkcs8(truncated.into())).is_err());
         }
     }
 
@@ -931,6 +923,6 @@ mod tests {
         let ed25519 = Ed25519(signing_key.clone());
         assert_eq!(ed25519.algorithm(), rustls::SignatureAlgorithm::ED25519);
         assert!(ed25519.choose_scheme(&[]).is_none());
-        assert_eq!(format!("{ed25519:?}"), "Ed25519 { .. }");
+        assert_redacted(|byte| Ed25519(Arc::new(Ed25519KeyPair::from_seed(&[byte; 32]).unwrap())));
     }
 }

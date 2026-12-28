@@ -4,11 +4,6 @@ public import Rind.SpecTest.XWing
 public import Rind.SpecTest.Framing
 public import Rind.ExecWitness
 public import Rind.Mcu.WordCast
-public import Rind.Argon2.Block
-public import Rind.Argon2Avx2.Block
-public import Rind.Argon2Avx512.Block
-public import Rind.Argon2Ssse3.Block
-public import RindIsa.AArch64.Argon2
 public import Rind.X86_64.Aes.Funs
 public import Rind.X86_64.DerLink
 public import Rind.X86_64.Simd
@@ -30,122 +25,6 @@ def binaryVector (n : Nat)
 def polyWords (data : Slice U8) : Std.Result String := do
   let words ← rind.mcu.low.generic.poly1305_32.words.words data
   Std.Result.ok (hex (words.val.flatMap fun w => w.bv.toBEBytes))
-
-/-- Decode the table once for all implementations of a row selection. -/
-def tableWords (arg : Arg) : Except String (Slice U64) := do
-  let data ← bytes arg
-  if data.length % 8 ≠ 0 then throw "partial table word"
-  coreModel.asSlice ((vale.chunksUpTo 8 data).map fun b => (⟨(BitVec.fromLEBytes b).setWidth 64⟩ : U64))
-
-def tableHex (words : List U64) := hex (words.flatMap fun w => w.bv.toLEBytes)
-
-namespace ArgonAvx2
-open VG rind.x86_64.asm rind.x86_64.argon2avx2asm Rind.X86_64.Argon2Avx2
-open rind.argon2.low.generic.argon2 Rind.Argon2.Avx2
-
-def fill (m : VG.Mem) (a : Addr) (b : Argon2Block) :=
-  (List.finRange 32).foldl (fun mem i => mem.writeW (ptr a i.val) (load b i)) m
-
-/-- Separate aligned input, output, static and stack regions. -/
-def compress (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2Block :=
-  let m := fill (fill (fun _ => 0) 1024 x) 2048 y
-  let m := old.elim m (fill m 3072)
-  let s : S := { lo := 8192, vg := {
-    gpr := fun
-      | .rsi => 1024 | .rdx => 2048 | .rdi => 3072 | .rsp => 12296
-      | .rcx => if old.isSome then 1 else 0
-      | _ => 0
-    cf := none, sf := none, zf := none, of := none
-    mem := (m.writeW 4096 mask24).writeW 4128 mask16
-    syms := fun n => if n = rot24Name then 4096 else if n = rot16Name then 4128 else 0
-    rd := [⟨1024,2048⟩, ⟨4096,64⟩], wr := [⟨12296,8⟩, ⟨3072,1024⟩] }}
-  -- Five enclosing sequences, four loop iterations and three levels in the body.
-  match rind.witness.finish I 12 prog s with
-  | some t => Std.Result.ok (store (blockAt t.vg.mem 3072))
-  | none => Std.Result.fail .panic
-
-end ArgonAvx2
-
-namespace ArgonAvx512
-open VG rind.x86_64.asm rind.x86_64.argon2avx512asm Rind.X86_64.Argon2Avx512
-open rind.argon2.low.generic.argon2 Rind.Argon2.Avx512
-
-def fill (m : VG.Mem) (a : Addr) (b : Argon2Block) :=
-  (List.finRange 16).foldl (fun mem i => mem.writeW (ptr a i.val) (load b i)) m
-
-/-- Separate input, output and stack regions. -/
-def compress (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2Block :=
-  let m := fill (fill (fun _ => 0) 1024 x) 2048 y
-  let s : S := { lo := 8192, vg := {
-    gpr := fun
-      | .rsi => 1024 | .rdx => 2048 | .rdi => 3072 | .rsp => 12296
-      | .rcx => if old.isSome then 1 else 0
-      | _ => 0
-    cf := none, sf := none, zf := none, of := none
-    mem := old.elim m (fill m 3072)
-    rd := [⟨1024,2048⟩], wr := [⟨12296,8⟩, ⟨3072,1024⟩] }}
-  -- Five enclosing sequences, two loop iterations and three levels in the body.
-  match rind.witness.finish I 10 prog s with
-  | some t => Std.Result.ok (store (blockAt t.vg.mem 3072))
-  | none => Std.Result.fail .panic
-
-end ArgonAvx512
-
-namespace ArgonSsse3
-open Rind.X86_64.Argon2Avx2 (rot24Name rot16Name)
-open VG rind.x86_64.asm rind.x86_64.argon2ssse3asm Rind.X86_64.Argon2Ssse3
-open rind.argon2.low.generic.argon2 Rind.Argon2.Ssse3
-
-def fill (m : VG.Mem) (a : Addr) (b : Argon2Block) :=
-  (List.finRange 64).foldl (fun mem i => mem.writeW (ptr a i.val) (load b i)) m
-
-/-- Separate aligned input, output, static and stack regions. -/
-def compress (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2Block :=
-  let m := fill (fill (fun _ => 0) 1024 x) 2048 y
-  let m := old.elim m (fill m 3072)
-  let s : S := { lo := 8192, vg := {
-    gpr := fun
-      | .rsi => 1024 | .rdx => 2048 | .rdi => 3072 | .rsp => 12296
-      | .rcx => if old.isSome then 1 else 0
-      | _ => 0
-    cf := none, sf := none, zf := none, of := none
-    mem := (m.writeW 4096 mask24).writeW 4128 mask16
-    syms := fun n => if n = rot24Name then 4096 else if n = rot16Name then 4128 else 0
-    rd := [⟨1024,2048⟩, ⟨4096,64⟩], wr := [⟨12296,8⟩, ⟨3072,1024⟩] }}
-  -- Five enclosing sequences, eight loop iterations and three levels in the body.
-  match rind.witness.finish I 16 prog s with
-  | some t => Std.Result.ok (store (blockAt t.vg.mem 3072))
-  | none => Std.Result.fail .panic
-
-end ArgonSsse3
-
-open rind.argon2.low.generic.argon2 in
-/-- Run the entire AArch64 compression program with separate block and stack regions. -/
-def argonArm (sha : Bool) (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2Block :=
-  let m := ArgonSsse3.fill (ArgonSsse3.fill (fun _ => 0) 1024 x) 2048 y
-  let s : Rind.AArch64.State := { x29 := 0, vg := {
-    gpr := fun
-      | .x0 => 3072 | .x1 => 1024 | .x2 => 2048
-      | .x3 => if old.isSome then 1 else 0
-      | _ => 0
-    sp := 8192
-    mem := old.elim m (ArgonSsse3.fill m 3072)
-    rd := [⟨1024,2048⟩], wr := [⟨3072,1024⟩, ⟨8192 - 2128,2128⟩] }}
-  match rind.witness.finish Rind.AArch64.isa 12 (Rind.AArch64.Argon2.prog sha) s with
-  | some t => Std.Result.ok (Rind.Argon2.Ssse3.store (rind.x86_64.argon2ssse3asm.blockAt t.vg.mem 3072))
-  | none => Std.Result.fail .panic
-
-open rind.argon2.low.generic.argon2 Rind.Argon2 in
-/-- Run every Argon2 compression driver with the same destination mode. -/
-def argonBlock (x y : Argon2Block) (old : Option Argon2Block) : Std.Result String := do
-  let results ← [Rind.Argon2.portableCompress, ArgonAvx2.compress, ArgonAvx512.compress, ArgonSsse3.compress,
-    argonArm false, argonArm true].mapM fun f => f x y old
-  Std.Result.ok (String.intercalate " " (results.map fun b => tableHex b.val))
-
-def argonInput (arg : Arg) : Except String rind.argon2.low.generic.argon2.Argon2Block := do
-  let words ← tableWords arg
-  if h : words.val.length = 128 then return Std.Array.from words.val h
-  else throw "invalid Argon2 block"
 
 open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64.aes Aeneas.Std.Result in
 /-- Expand the keys with translated code without fabricating a CPU feature token. -/
@@ -273,9 +152,6 @@ def modelAnswer (args : List Arg) (binary : Bool) : Except String String := do
   match args with
   | [.text "poly-words", data] =>
     modelOutput id (polyWords (← coreModel.asSlice (toU8 (← bytes data))))
-  | [.text "argon-block", x, y, old] =>
-    let dest ← if (← bytes old).isEmpty then pure none else some <$> argonInput old
-    modelOutput id (argonBlock (← argonInput x) (← argonInput y) dest)
   | [.text "pshufb", a, b] => binaryVector 16 core.core_arch.x86.ssse3._mm_shuffle_epi8 a b
   | [.text "vpshufb512", a, b] => binaryVector 64 core.core_arch.x86.avx512bw._mm512_shuffle_epi8 a b
   | [.text "vpclmulqdq", imm, a, b] =>

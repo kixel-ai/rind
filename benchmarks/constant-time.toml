@@ -13,7 +13,6 @@
 #              such as RindIsa's or verified-garbage's leakage rules
 #   tested     ctgrind, SDE or QEMU traces, or BINSEC check it, and some
 #              assembly that takes a secret has no constant-time theorem
-#   exception  its standard makes it depend on a secret, as the note says
 #   public     it takes no secret
 # The weakest routine decides: one without a theorem makes the operation
 # tested. The Rust around the assembly is tested, whatever the status. The
@@ -30,7 +29,6 @@
 #               ALGORITHMS.md's "s2n-bignum's constant-time theorems", each of
 #               which must have a theorem there
 #   proofs      Lean files declaring constant-time theorems for this architecture
-#   note        only for an exception: what its standard requires
 
 [[constant_time]]
 operations = ["sha3-*"]
@@ -315,12 +313,6 @@ primitives = ["Key encodings"]
 operations = ["hpke-x25519-*"]
 status = "tested"
 primitives = ["HPKE", "X25519", "AES-GCM"]
-
-[[constant_time]]
-operations = ["argon2id-*"]
-status = "exception"
-primitives = ["Argon2id"]
-note = "RFC 9106 makes Argon2id read memory at addresses that depend on the password after the first half of its first pass. On Linux, tests check the rest."
 
 [[constant_time]]
 operations = ["ed25519-verify"]

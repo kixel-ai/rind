@@ -19,6 +19,7 @@ cache = [
   # The shells check.yml's tasks enter besides the default.
   "devShells.aarch64",
   "devShells.armv7",
+  "devShells.artifact-cache",
   "devShells.ct-vartime",
   "devShells.ctgrind",
   "devShells.msrv",
@@ -43,7 +44,7 @@ run = "sh/dispatch.sh task format"
 # nightly `structure` runs them too, before the module graph.
 [tests.structure-source]
 tier = "pr"
-paths = ["rind/src/", "rind-tests/tests/", "admin/structure", "admin/test-scope", "admin/test-scope.toml", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "UPSTREAM.md"]
+paths = ["rind/src/", "rind-test-support/", "rind-tests/tests/", "admin/structure", "admin/test-scope", "admin/test-scope.toml", "admin/aeneas-lint", "admin/aeneas-lint-test", "admin/prove", "UPSTREAM.md"]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/structure-source.sh"]
 run = "sh/dispatch.sh task structure-source"
 
@@ -82,14 +83,6 @@ run = "sh/dispatch.sh task rs"
 
 # Cross-package #[path] imports are invisible to Cargo metadata.
 [tests.rs.unit_inputs]
-rind-aws-lc-rs = ["rind-tests/tests/freed/"]
-rind-dimpl = ["rind-tests/tests/freed/"]
-rind-jsonwebtoken = ["rind-tests/tests/freed/"]
-rind-object-store = ["rind-tests/tests/freed/"]
-rind-rcgen = ["rind-tests/tests/freed/"]
-rind-ring = ["rind-tests/tests/freed/"]
-rind-rustls = ["rind-tests/tests/freed/"]
-rind-str0m = ["rind-tests/tests/freed/"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
 
@@ -125,7 +118,7 @@ paths = [
   "rind/Cargo.toml", "rind-tests/Cargo.toml", "Cargo.toml", "Cargo.lock",
   "flake.nix", "flake.lock",
 ]
-inputs = ["rind/src/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/abi-check-extended.sh"]
+inputs = ["rind/src/", "rind-test-support/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/abi-check-extended.sh"]
 run = "sh/dispatch.sh task abi-check-extended"
 
 # admin/test-scope.toml's map against the tests nextest lists: on a change to
@@ -135,7 +128,7 @@ run = "sh/dispatch.sh task abi-check-extended"
 # the pass is not kept.
 [tests.scope]
 tier = "pr"
-paths = ["admin/test-scope", "admin/test-scope.toml", "rind-tests/"]
+paths = ["admin/test-scope", "admin/test-scope.toml", "rind-test-support/", "rind-tests/"]
 cache = false
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/scope.sh"]
 run = "sh/dispatch.sh task scope"
@@ -275,7 +268,6 @@ paths = [
   "rind/src/aead/gcm.rs",
   "rind/src/aead/quic.rs",
   "rind/src/high/agreement.rs",
-  "rind/src/high/argon2.rs",
   "rind/src/high/digest.rs",
   "rind/src/high/hkdf.rs",
   "rind/src/high/hmac.rs",
@@ -303,7 +295,6 @@ paths = [
   "rind/src/low/cpu.rs",
   "rind/src/low/entry.rs",
   "rind/src/low/generic/aes_nohw.rs",
-  "rind/src/low/generic/argon2.rs",
   "rind/src/low/generic/ghash_nohw.rs",
   "rind/src/low/generic/poly1305_32.rs",
   "rind/src/low/generic/wait_once.rs",
@@ -414,7 +405,7 @@ inputs = [
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
   "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes",
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*",
-  "admin/linked-words", "admin/aarch64-words", "admin/vg-*", "admin/translation-cache.sh", "admin/upstream", "admin/spec-tests/check-core-models",
+  "admin/linked-words", "admin/kraken-objects", "admin/aarch64-words", "admin/vg-*", "admin/translation-cache.sh", "admin/upstream", "admin/spec-tests/check-core-models",
   "admin/test-lean-dependencies",
   "sh/dispatch.sh",
   "sh/tasks/lib.sh",
@@ -560,7 +551,7 @@ run = "sh/dispatch.sh task ledger-test"
 [tests.prove-test]
 tier = "pr"
 paths = [
-  "proofs/hol-light/objects.txt", "thirdparty/s2n-bignum/", ".gitignore", "sh/memory-cap.sh", "sh/prove.sh",
+  "proofs/hol-light/objects.txt", "thirdparty/s2n-bignum/", ".gitignore", "sh/memory-cap.sh", "sh/prove.sh", "sh/test-prove.sh",
   "admin/prove", "admin/upstream", "admin/git_env.py", "admin/lean_*.py",
   "admin/check-quote.sh", "admin/check-quote-test", "admin/proof-quotes",
   "admin/translation-cache.sh", "admin/translation-cache-test",
@@ -570,11 +561,18 @@ paths = [
   "admin/vg-bridges", "admin/vg-bridges-test",
   "admin/memory-budget", "admin/memory-budget-test",
   "admin/external-kernels", "admin/external-kernels-test",
+  "admin/kraken-objects", "admin/kraken-objects-test",
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
 # admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
+inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
 run = "sh/dispatch.sh task prove-test"
+
+[tests.artifact-cache]
+tier = "pr"
+paths = ["admin/artifact-cache/", "admin/lake-cache-sync", "admin/lake-cache-sync-test"]
+inputs = ["flake.nix", "flake.lock", "sh/subshell.sh", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/artifact-cache.sh"]
+run = "sh/dispatch.sh task artifact-cache"
 
 [tests.license]
 tier = "pr"
@@ -618,14 +616,6 @@ run = "sh/dispatch.sh task rs-extended"
 
 # Cross-package #[path] imports are invisible to Cargo metadata.
 [tests.rs-extended.unit_inputs]
-rind-aws-lc-rs = ["rind-tests/tests/freed/"]
-rind-dimpl = ["rind-tests/tests/freed/"]
-rind-jsonwebtoken = ["rind-tests/tests/freed/"]
-rind-object-store = ["rind-tests/tests/freed/"]
-rind-rcgen = ["rind-tests/tests/freed/"]
-rind-ring = ["rind-tests/tests/freed/"]
-rind-rustls = ["rind-tests/tests/freed/"]
-rind-str0m = ["rind-tests/tests/freed/"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 rind-loom = ["rind/src/low/generic/"]
 
@@ -707,7 +697,7 @@ run = "sh/dispatch.sh task site"
 # build skips, and which a toolchain bump can break.
 [tests.cross]
 tier = "nightly"
-paths = ["rind/src/", "rind/README.md", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/portable.rustflags", "sh/subshell.sh"]
+paths = ["rind/src/", "rind/README.md", "rind-test-support/", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/portable.rustflags", "sh/subshell.sh"]
 cache = true
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/cross.sh"]
 run = "sh/dispatch.sh task cross"

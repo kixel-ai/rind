@@ -1360,7 +1360,7 @@ mod tests {
     use serde::Deserialize;
 
     use super::*;
-    use crate::test::Expected;
+    use crate::test::{ExpectedResult, wycheproof_groups};
 
     const KEMS: [&Kem; 8] = [
         &DHKEM_X25519_HKDF_SHA256,
@@ -1562,11 +1562,7 @@ mod tests {
 
     #[test]
     fn rfc9180() {
-        let path = format!(
-            "{}/../thirdparty/vectors/rfc9180/test-vectors.json.zst",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let file = crate::test::open_zst(&path);
+        let file = crate::test::open_zst("vectors/rfc9180/test-vectors.json");
         let mut count = 0;
         for vector in serde_json::Deserializer::from_reader(file).into_iter::<Rfc9180>() {
             let v = vector.unwrap();
@@ -1651,11 +1647,7 @@ mod tests {
     // TurboSHAKE256's).
     #[test]
     fn hpke_pq() {
-        let path = format!(
-            "{}/../thirdparty/vectors/hpke-pq/test-vectors.json.zst",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let file = crate::test::open_zst(&path);
+        let file = crate::test::open_zst("vectors/hpke-pq/test-vectors.json");
         let mut suites = Vec::new();
         for vector in serde_json::Deserializer::from_reader(file).into_iter::<HpkePq>() {
             let v = vector.unwrap();
@@ -2031,7 +2023,7 @@ mod tests {
         pt: Vec<u8>,
         #[serde(default)]
         decryptions: Vec<WycheproofDecryption>,
-        result: Expected,
+        result: ExpectedResult,
     }
 
     #[derive(Deserialize, Debug)]
@@ -2044,7 +2036,7 @@ mod tests {
         ct: Vec<u8>,
         #[serde(with = "hex::serde")]
         pt: Vec<u8>,
-        result: Expected,
+        result: ExpectedResult,
     }
 
     #[derive(Deserialize)]
@@ -2058,20 +2050,7 @@ mod tests {
 
     /// Each test of a Wycheproof HPKE file with its group's suite.
     fn wycheproof_hpke(name: &str) -> Vec<(Suite, WycheproofTest)> {
-        // `crate::test::wycheproof` reads tests alone; these need their
-        // group's suite.
-        let path = format!(
-            "{}/../thirdparty/vectors/wycheproof/testvectors_v1/{name}.zst",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        #[derive(Deserialize)]
-        struct TestFile {
-            #[serde(rename = "testGroups")]
-            groups: Vec<WycheproofGroup>,
-        }
-        let file: TestFile = serde_json::from_reader(crate::test::open_zst(&path)).unwrap();
-        let tests: Vec<_> = file
-            .groups
+        let tests: Vec<_> = wycheproof_groups::<WycheproofGroup>(name)
             .into_iter()
             .flat_map(|group| {
                 let suite = Suite {
@@ -2131,7 +2110,7 @@ mod tests {
                     sender_with(suite, &public_key, &test.ikm_e, &test.info)
                 });
                 match (test.result, result) {
-                    (Expected::Valid | Expected::Acceptable, Ok((enc, mut sender))) => {
+                    (ExpectedResult::Valid | ExpectedResult::Acceptable, Ok((enc, mut sender))) => {
                         assert_eq!(enc.as_ref(), test.enc, "{name} {}", test.id);
                         let mut ct = test.pt.clone();
                         sender.seal_in_place_append_tag(&test.aad, &mut ct).unwrap();
@@ -2144,7 +2123,7 @@ mod tests {
                             assert_eq!(opened(&mut recipient, &test.aad, &ct).unwrap(), test.pt);
                         }
                     }
-                    (Expected::Invalid, Err(Error::KeyRejected(_))) => {}
+                    (ExpectedResult::Invalid, Err(Error::KeyRejected(_))) => {}
                     (expected, result) => panic!(
                         "{name} {}: expected {expected:?}, got {:?}",
                         test.id,
@@ -2170,10 +2149,10 @@ mod tests {
                 let result = Recipient::new(suite, &private_key, &test.enc, &test.info)
                     .and_then(|mut recipient| opened(&mut recipient, &test.aad, &test.ct));
                 match (test.result, result) {
-                    (Expected::Valid | Expected::Acceptable, Ok(pt)) => {
+                    (ExpectedResult::Valid | ExpectedResult::Acceptable, Ok(pt)) => {
                         assert_eq!(pt, test.pt, "{name} {}", test.id)
                     }
-                    (Expected::Invalid | Expected::Acceptable, Err(_)) => {}
+                    (ExpectedResult::Invalid | ExpectedResult::Acceptable, Err(_)) => {}
                     (expected, result) => {
                         panic!("{name} {}: expected {expected:?}, got {result:?}", test.id)
                     }
@@ -2198,15 +2177,17 @@ mod tests {
         for (kem, files) in WYCHEPROOF {
             let name = files[2];
             for (suite, test) in wycheproof_hpke(name) {
-                assert_eq!(test.result, Expected::Valid, "{name} {}", test.id);
+                assert_eq!(test.result, ExpectedResult::Valid, "{name} {}", test.id);
                 let private_key = PrivateKey::from_bytes(kem, &test.sk_rm).unwrap();
                 let mut recipient =
                     Recipient::new(suite, &private_key, &test.enc, &test.info).unwrap();
                 for d in &test.decryptions {
                     assert_eq!(recipient.sealing.seq, d.seq, "{name} {}", test.id);
                     match (d.result, opened(&mut recipient, &d.aad, &d.ct)) {
-                        (Expected::Valid, Ok(pt)) => assert_eq!(pt, d.pt, "{name} {}", test.id),
-                        (Expected::Invalid, Err(Error::DecryptFailed)) => {}
+                        (ExpectedResult::Valid, Ok(pt)) => {
+                            assert_eq!(pt, d.pt, "{name} {}", test.id)
+                        }
+                        (ExpectedResult::Invalid, Err(Error::DecryptFailed)) => {}
                         (expected, result) => {
                             panic!("{name} {}: expected {expected:?}, got {result:?}", test.id)
                         }

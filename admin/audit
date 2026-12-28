@@ -289,7 +289,6 @@ ROWS = {
     "HKDF": {"SHA-1": []} | {hash: [f"hkdf-sha{n}/*"] for hash, n in HASHES.items()},
     "HPKE, over the rows it builds on": {"X25519 with AES-128-GCM": ["hpke-*"], "other suites": []},
     "PBKDF2": {"PBKDF2": []},
-    "Argon2id": {"Argon2id": ["argon2id-*"]},
     "X25519": {"X25519": ["x25519-*"]},
     "Ed25519": {"Ed25519": ["ed25519-*"]},
     # Each curve also signs and verifies with the other two hashes.
@@ -491,8 +490,8 @@ UNSAFE = [
     ("rind/src/low/arm/", "`global_asm!` and the calls into it", "the same"),
     (
         "rind/src/low/generic/",
-        "Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time "
-        "initialization, the volatile wipe, and MD5's empty `asm!` barrier",
+        "`ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty "
+        "`asm!` barrier",
         "each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe, and `admin/loom` "
         "every order two threads can take through `ReuseCache`",
     ),
@@ -529,7 +528,7 @@ ZEROABLE = (
 
 # Test code and tooling, which the table leaves out: integration tests, and
 # the crates nothing ships.
-TOOLING = ("admin/", "fuzz/", "rind-bench/", "rind-bench-boring/", "rind-bench-common/", "rind-cpuid/", "rind-timing/", "rind-tests/")
+TOOLING = ("admin/", "fuzz/", "rind-bench/", "rind-bench-boring/", "rind-bench-common/", "rind-cpuid/", "rind-timing/", "rind-test-support/", "rind-tests/")
 
 
 def unsafe_uses(src):

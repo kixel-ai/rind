@@ -1901,7 +1901,7 @@ fn pack_w1_32(a: &Poly) -> [u8; 128] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test::{Acvp, Expected, acvp, wycheproof_groups};
+    use crate::test::{Acvp, ExpectedResult, acvp, wycheproof_groups};
 
     /// Runs `$f::<P>($args)` for the parameter set ACVP names `$set`.
     macro_rules! by_set {
@@ -2036,7 +2036,7 @@ mod tests {
         rnd: Vec<u8>,
         #[serde(with = "hex::serde")]
         sig: Vec<u8>,
-        result: Expected,
+        result: ExpectedResult,
         flags: Vec<String>,
     }
 
@@ -2067,7 +2067,7 @@ mod tests {
                 Ok(loaded) => loaded,
                 Err(_) => {
                     for test in &group.tests {
-                        assert_eq!(test.result, Expected::Invalid, "tcId {}", test.id);
+                        assert_eq!(test.result, ExpectedResult::Invalid, "tcId {}", test.id);
                     }
                     continue;
                 }
@@ -2081,10 +2081,10 @@ mod tests {
             let expansion = low::ReuseCache::new();
             for test in &group.tests {
                 let Some(mu) = test.mu(&tr) else {
-                    assert_eq!(test.result, Expected::Invalid, "tcId {}", test.id);
+                    assert_eq!(test.result, ExpectedResult::Invalid, "tcId {}", test.id);
                     continue;
                 };
-                assert_eq!(test.result, Expected::Valid, "tcId {}", test.id);
+                assert_eq!(test.result, ExpectedResult::Valid, "tcId {}", test.id);
                 let rnd = match test.rnd.is_empty() {
                     true => [0; RND_LEN],
                     false => test.rnd.as_slice().try_into().unwrap(),
@@ -2113,7 +2113,7 @@ mod tests {
                 let result = key.verify::<P>(pk, &test.ctx, &test.msg, &test.sig);
                 assert_eq!(
                     result.is_ok(),
-                    test.result == Expected::Valid,
+                    test.result == ExpectedResult::Valid,
                     "tcId {}",
                     test.id
                 );

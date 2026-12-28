@@ -31,7 +31,6 @@ mod runtime;
 mod unit {
     mod ct;
     pub(crate) mod high {
-        pub(crate) mod argon2;
         pub(crate) mod constant_time;
         pub(crate) mod hkdf;
         pub(crate) mod hpke;
@@ -127,7 +126,6 @@ tests![
     unit::planted::planted_leak_index,
     #[cfg(rind_ctgrind)]
     unit::planted::planted_leak_memcmp,
-    unit::high::argon2::secret_password,
     unit::high::constant_time::contents_stay_secret,
     unit::high::hkdf::secret_ikm,
     unit::high::hpke::secret_decapsulation,

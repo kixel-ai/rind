@@ -7,7 +7,7 @@ pairs of column permutations acts on that order as a rotation of the
 four AES rows. The same permutations serve both blocks in the pair. -/
 
 open VG.AArch64 Rind.AArch64.Vpaes rind.vale
-open rind.aarch64.gcm8x192 (byte_ofVBytes)
+open rind.aarch64.aesGcm (byte_ofVBytes)
 
 namespace rind.aarch64.vpaes
 

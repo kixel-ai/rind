@@ -3,11 +3,9 @@
 //! one-shot seals of the same message, which the sealer's separate
 //! counter-mode and MAC passes trail.
 
-mod common;
-
 use std::hint::black_box;
 
-use common::{AAD, Buf, Dit, NONCE, Size};
+use rind_bench_common::{AAD, Buf, Dit, NONCE, Size};
 
 /// The message every row seals.
 const LEN: usize = 16384;

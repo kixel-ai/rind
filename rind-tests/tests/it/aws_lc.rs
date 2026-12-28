@@ -15,8 +15,7 @@ use rind::cipher::{
 use rind::hmac;
 use rind::key_wrap::{AesKek, Mode};
 use rind::{ecdsa, ed25519, rsa};
-
-use crate::file_test::{Test, tests};
+use rind_test_support::vectors::file_test::{Test, tests};
 
 pub(super) fn aes_algorithm(key: &[u8]) -> &'static rind::cipher::Algorithm {
     match key.len() {

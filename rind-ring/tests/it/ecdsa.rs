@@ -2,15 +2,7 @@
 //! rind also takes it compressed, or hybrid.
 
 use rind_ring::{rand, signature};
-
-/// A DER element of `tag` holding `body`, under 256 bytes.
-fn der(tag: u8, body: &[u8]) -> Vec<u8> {
-    let len = u8::try_from(body.len()).unwrap();
-    match len {
-        0..=0x7f => [&[tag, len][..], body].concat(),
-        _ => [&[tag, 0x81, len][..], body].concat(),
-    }
-}
+use rind_test_support::vectors::der;
 
 #[test]
 fn key_pair_public_key_forms() {

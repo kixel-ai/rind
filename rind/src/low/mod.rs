@@ -78,7 +78,6 @@ mod vartime_planted;
 pub mod inline_assembly_safety;
 
 mod generic {
-    pub(crate) mod argon2;
     // The portable backend's RSA arithmetic, which armv7 shares, also built
     // in tests elsewhere to check it against s2n-bignum.
     #[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
@@ -401,7 +400,6 @@ cfg_if::cfg_if! {
 // Each family selects its exports here without moving the definitions that
 // Charon names under generic and the architecture modules.
 mod aes;
-mod argon2;
 mod bignum;
 mod chacha;
 mod curves;
@@ -411,7 +409,6 @@ mod rsa;
 mod sha3;
 
 pub(crate) use aes::*;
-pub(crate) use argon2::*;
 pub(crate) use bignum::*;
 pub(crate) use chacha::*;
 pub(crate) use curves::*;

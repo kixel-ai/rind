@@ -639,7 +639,7 @@ mod tests {
 
     use super::*;
     use crate::low;
-    use crate::test::{Expected, cctv, wycheproof};
+    use crate::test::{ExpectedResult, cctv, open_zst, wycheproof};
 
     /// Runs the generic test `f` for every parameter set.
     macro_rules! each_set {
@@ -662,7 +662,7 @@ mod tests {
         c: Vec<u8>,
         #[serde(default, rename = "K", with = "hex::serde")]
         k: Vec<u8>,
-        result: Expected,
+        result: ExpectedResult,
     }
 
     /// The parameter set's size, as file names spell it: `512`, `768`, or
@@ -705,7 +705,7 @@ mod tests {
             for test in wycheproof::<KemTest>(&file) {
                 // Generation never makes a seed of another length.
                 if test.seed.len() != 64 {
-                    assert_eq!(test.result, Expected::Invalid, "{}", test.id);
+                    assert_eq!(test.result, ExpectedResult::Invalid, "{}", test.id);
                     assert_eq!(
                         DecapsulationKey::<A>::from_seed(&test.seed).err(),
                         Some(KeyFormatError::WrongLength.into()),
@@ -719,8 +719,10 @@ mod tests {
                 assert_eq!(key.public_key().as_ref(), &test.ek, "{}", test.id);
                 let result = decapsulate(&key, &test.c);
                 match (test.result, &result) {
-                    (Expected::Valid, Ok(secret)) => assert_eq!(secret, &test.k, "{}", test.id),
-                    (Expected::Invalid, Err(Error::WrongLength)) => {}
+                    (ExpectedResult::Valid, Ok(secret)) => {
+                        assert_eq!(secret, &test.k, "{}", test.id)
+                    }
+                    (ExpectedResult::Invalid, Err(Error::WrongLength)) => {}
                     _ => panic!("{}: expected {:?} got {:?}", test.id, test.result, result),
                 }
             }
@@ -761,9 +763,9 @@ mod tests {
         fn check<A: Operations>(want: usize) {
             use std::io::BufRead;
 
-            let path = cctv(&format!("ML-KEM/modulus/{}.txt.zst", A::NAME));
+            let file = cctv(&format!("ML-KEM/modulus/{}.txt", A::NAME));
             let mut count = 0;
-            for line in crate::test::open_zst(&path).lines() {
+            for line in file.lines() {
                 let ek = hex::decode(line.unwrap()).unwrap();
                 assert_eq!(
                     EncapsulationKey::<A>::new(&ek).err(),
@@ -961,20 +963,12 @@ mod tests {
         bytes
     }
 
-    fn thirdparty(path: &str) -> impl std::io::BufRead {
-        let path = format!(
-            "{}/../thirdparty/vectors/{path}.zst",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        crate::test::open_zst(&path)
-    }
-
     // The draft's three vectors: key generation from the seed, then
     // encapsulation of the `eseed`, then decapsulation of its ciphertext.
     #[test]
     fn xwing_draft_vectors() {
         let vectors: Vec<XWingVector> =
-            serde_json::from_reader(thirdparty("xwing/spec/test-vectors.json")).unwrap();
+            serde_json::from_reader(open_zst("vectors/xwing/spec/test-vectors.json")).unwrap();
         assert_eq!(vectors.len(), 3);
         for (i, v) in vectors.iter().enumerate() {
             assert_eq!(v.seed, v.sk, "{i}");
@@ -1007,7 +1001,7 @@ mod tests {
             assert_eq!(decapsulate(&key, &v.enc).unwrap(), v.shared_secret);
         }
 
-        let file = thirdparty("hpke-pq/test-vectors.json");
+        let file = open_zst("vectors/hpke-pq/test-vectors.json");
         let mut ids = Vec::new();
         for vector in serde_json::Deserializer::from_reader(file).into_iter::<HpkePqVector>() {
             let v = vector.unwrap();

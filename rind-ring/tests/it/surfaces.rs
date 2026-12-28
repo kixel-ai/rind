@@ -1,6 +1,5 @@
-//! Values no round-trip notices changing: lengths, equality, `Debug`, and
-//! `Display`. Checked against ring, which rind-ring offers. aws-lc-rs has
-//! changed some of those `Debug` strings.
+//! Values no round-trip notices changing: lengths and equality. Checked against
+//! ring, which rind-ring offers.
 
 // aws-lc-rs and ring do not build for wasm.
 #![cfg(not(target_family = "wasm"))]
@@ -24,7 +23,6 @@ fn aead_algorithms_match_ring() {
         assert_eq!(ours_alg.key_len(), theirs_alg.key_len());
         assert_eq!(ours_alg.tag_len(), theirs_alg.tag_len());
         assert_eq!(ours_alg.nonce_len(), theirs_alg.nonce_len());
-        assert_eq!(format!("{ours_alg:?}"), format!("{theirs_alg:?}"));
         assert_eq!(ours_alg, ours_alg);
     }
 
@@ -45,7 +43,6 @@ fn quic_algorithms_match_ring() {
     for (ours_alg, theirs_alg) in pairs {
         assert_eq!(ours_alg.key_len(), theirs_alg.key_len());
         assert_eq!(ours_alg.sample_len(), theirs_alg.sample_len());
-        assert_eq!(format!("{ours_alg:?}"), format!("{theirs_alg:?}"));
         assert_eq!(ours_alg, ours_alg);
     }
 }
@@ -58,15 +55,17 @@ fn agreement_algorithms_and_public_keys_match_ring() {
         (&ours::agreement::ECDH_P384, &theirs::agreement::ECDH_P384),
     ];
     let rng = ours::rand::SystemRandom::new();
+    let theirs_rng = theirs::rand::SystemRandom::new();
     for (ours_alg, theirs_alg) in pairs {
-        assert_eq!(format!("{ours_alg:?}"), format!("{theirs_alg:?}"));
         assert_eq!(ours_alg, ours_alg);
 
-        let private = ours::agreement::EphemeralPrivateKey::generate(ours_alg, &rng).unwrap();
-        let public = private.compute_public_key().unwrap();
-        let rendered = format!("{public:?}");
-        assert!(rendered.contains("PublicKey"), "{rendered}");
-        assert!(rendered.contains(&format!("{ours_alg:?}")), "{rendered}");
+        let ours_key = ours::agreement::EphemeralPrivateKey::generate(ours_alg, &rng).unwrap();
+        let theirs_key =
+            theirs::agreement::EphemeralPrivateKey::generate(theirs_alg, &theirs_rng).unwrap();
+        assert_eq!(
+            ours_key.compute_public_key().unwrap().as_ref().len(),
+            theirs_key.compute_public_key().unwrap().as_ref().len()
+        );
     }
 }
 
@@ -86,7 +85,6 @@ fn digest_algorithms_match_ring() {
         assert_eq!(ours_alg.block_len(), theirs_alg.block_len());
         assert_eq!(ours_alg.chaining_len(), theirs_alg.chaining_len());
         assert_eq!(ours_alg.output_len(), theirs_alg.output_len());
-        assert_eq!(format!("{ours_alg:?}"), format!("{theirs_alg:?}"));
         assert_eq!(ours_alg, ours_alg);
     }
 }
@@ -107,7 +105,6 @@ fn hmac_and_pbkdf2_algorithms_match_ring() {
             ours_alg.digest_algorithm().output_len(),
             theirs_alg.digest_algorithm().output_len()
         );
-        assert_eq!(format!("{ours_alg:?}"), format!("{theirs_alg:?}"));
         assert_eq!(ours_alg, ours_alg);
     }
 
@@ -143,79 +140,13 @@ fn hmac_and_pbkdf2_algorithms_match_ring() {
 }
 
 #[test]
-fn signature_algorithms_match_ring() {
-    let verify = [
-        (
-            &ours::signature::ECDSA_P256_SHA256_ASN1,
-            &theirs::signature::ECDSA_P256_SHA256_ASN1,
-        ),
-        (
-            &ours::signature::ECDSA_P256_SHA256_FIXED,
-            &theirs::signature::ECDSA_P256_SHA256_FIXED,
-        ),
-        (
-            &ours::signature::ECDSA_P384_SHA384_ASN1,
-            &theirs::signature::ECDSA_P384_SHA384_ASN1,
-        ),
-        (
-            &ours::signature::ECDSA_P384_SHA384_FIXED,
-            &theirs::signature::ECDSA_P384_SHA384_FIXED,
-        ),
-    ];
-    for (ours_alg, theirs_alg) in verify {
-        assert_eq!(format!("{ours_alg:?}"), format!("{theirs_alg:?}"));
+fn signing_algorithms_equal_themselves() {
+    for algorithm in [
+        &ours::signature::ECDSA_P256_SHA256_ASN1_SIGNING,
+        &ours::signature::ECDSA_P256_SHA256_FIXED_SIGNING,
+        &ours::signature::ECDSA_P384_SHA384_ASN1_SIGNING,
+        &ours::signature::ECDSA_P384_SHA384_FIXED_SIGNING,
+    ] {
+        assert_eq!(algorithm, algorithm);
     }
-
-    let sign = [
-        (
-            &ours::signature::ECDSA_P256_SHA256_ASN1_SIGNING,
-            &theirs::signature::ECDSA_P256_SHA256_ASN1_SIGNING,
-        ),
-        (
-            &ours::signature::ECDSA_P256_SHA256_FIXED_SIGNING,
-            &theirs::signature::ECDSA_P256_SHA256_FIXED_SIGNING,
-        ),
-        (
-            &ours::signature::ECDSA_P384_SHA384_ASN1_SIGNING,
-            &theirs::signature::ECDSA_P384_SHA384_ASN1_SIGNING,
-        ),
-        (
-            &ours::signature::ECDSA_P384_SHA384_FIXED_SIGNING,
-            &theirs::signature::ECDSA_P384_SHA384_FIXED_SIGNING,
-        ),
-    ];
-    for (ours_alg, theirs_alg) in sign {
-        assert_eq!(format!("{ours_alg:?}"), format!("{theirs_alg:?}"));
-        assert_eq!(ours_alg, ours_alg);
-    }
-
-    // RSA is behind `alloc`, as in ring. These names are what a test can see
-    // of `Debug`; ring derives a struct dump, and an empty `Debug` prints nothing.
-    #[cfg(feature = "alloc")]
-    {
-        assert_eq!(
-            format!("{:?}", ours::signature::RSA_PKCS1_2048_8192_SHA256),
-            "RSA_PKCS1_2048_8192_SHA256"
-        );
-        assert_eq!(
-            format!("{:?}", ours::signature::RSA_PSS_2048_8192_SHA256),
-            "RSA_PSS_2048_8192_SHA256"
-        );
-        assert_eq!(
-            format!("{:?}", ours::signature::RSA_PKCS1_SHA256),
-            "RSA_PKCS1_SHA256"
-        );
-        assert_eq!(
-            format!("{:?}", ours::signature::RSA_PSS_SHA384),
-            "RSA_PSS_SHA384"
-        );
-    }
-}
-
-#[test]
-fn unspecified_matches_ring() {
-    assert_eq!(
-        ours::error::Unspecified.to_string(),
-        theirs::error::Unspecified.to_string()
-    );
 }

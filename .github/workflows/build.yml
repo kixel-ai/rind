@@ -91,12 +91,14 @@ jobs:
   # self-hosted job may mint the OIDC token mbx's cache key needs.
   build:
     # Without the shell that the default name would add.
-    name: build (${{ matrix.os }}, ${{ matrix.rustc }})
+    name: build (${{ matrix.os }}, ${{ matrix.rustc }}${{ matrix.tests && format(', {0}', matrix.tests) }})
     strategy:
       fail-fast: false
       matrix:
         # Weekly runs only the nightly-toolchain row, and nightly the others.
-        include: ${{ fromJSON(inputs.tier == 'weekly' && '[{"os":"ubuntu-latest","rustc":"nightly"}]' || inputs.tier == 'nightly' && '[{"os":"macos-latest","rustc":"stable"},{"os":"windows-latest","rustc":"stable"},{"os":"windows-11-arm","rustc":"stable"}]' || '[{"os":"ubuntu-latest","rustc":"nightly"},{"os":"macos-latest","rustc":"stable"},{"os":"windows-latest","rustc":"stable"},{"os":"windows-11-arm","rustc":"stable"}]') }}
+        # `tests` splits an OS into a debug and a release row, which run in
+        # parallel; a row without it runs both.
+        include: ${{ fromJSON(inputs.tier == 'weekly' && '[{"os":"ubuntu-latest","rustc":"nightly"}]' || inputs.tier == 'nightly' && '[{"os":"macos-latest","rustc":"stable"},{"os":"windows-latest","rustc":"stable","tests":"debug"},{"os":"windows-latest","rustc":"stable","tests":"release"},{"os":"windows-11-arm","rustc":"stable"}]' || '[{"os":"ubuntu-latest","rustc":"nightly"},{"os":"macos-latest","rustc":"stable"},{"os":"windows-latest","rustc":"stable","tests":"debug"},{"os":"windows-latest","rustc":"stable","tests":"release"},{"os":"windows-11-arm","rustc":"stable"}]') }}
 
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
@@ -131,19 +133,23 @@ jobs:
           mbx-write: ${{ matrix.os == 'ubuntu-latest' && 'false' || '' }}
 
       - name: Run tests (debug)
+        if: matrix.tests != 'release'
         run: cargo nextest run --cargo-profile test-fast
       - name: Run doc tests (debug)
+        if: matrix.tests != 'release'
         timeout-minutes: 5
         run: cargo test --doc --profile test-fast
       - name: Check assembly ABI
-        if: matrix.os != 'ubuntu-latest'
+        if: matrix.os != 'ubuntu-latest' && matrix.tests != 'release'
         run: bash sh/abi-check.sh
       - name: Run tests (debug, --no-default-features)
+        if: matrix.tests != 'release'
         run: cargo nextest run --cargo-profile test-fast --no-default-features
       - name: Run tests (release)
+        if: matrix.tests != 'debug'
         run: env SLOW_TESTS=1 cargo nextest run --release -E 'not test(=high::kem::tests::cctv_accumulated)'
       # As in `linux`, whose x86_64 row covers every x86_64 tier, so the other
-      # two x86_64 rows skip them.
+      # x86_64 rows skip them.
       - name: Artificial CPU feature tests
         if: matrix.os != 'windows-latest' && matrix.rustc != 'nightly'
         run: sh/cpu-tiers.sh --build-tests

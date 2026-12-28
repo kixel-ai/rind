@@ -105,7 +105,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     def restore(*paths):
         git("checkout", "-q", "HEAD", "--", *paths)
 
-    families = ["X86_64", "Aarch64", "Armv7", "Argon2", "Argon2Avx2", "Argon2Neon", "Der",
+    families = ["X86_64", "Aarch64", "Armv7", "Der",
                 "X86_64.MlKem", "X86_64.MlDsa", "X86_64.Aes", "X86_64.ChaCha20",
                 "Aarch64.ChaCha20", "Armv7.ChaCha20", "X86_64.Rsa", "Aarch64.Rsa", "Armv7.Rsa",
                 "Portable.Rsa", "Mcu.Rsa"]
@@ -154,10 +154,12 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "proofs/Rind/X86_64/Poly1305Fold.lean", signature)
     write(root / "proofs/Rind/Aarch64/Poly1305Fold.lean", signature.replace("x86_64", "aarch64"))
     write(root / "proofs/Rind/X86_64/Poly1305Init.lean", signature)
-    write(root / "proofs/Rind/Aarch64/Poly1305Init.lean", "module\n-- edited\n")
+    write(root / "proofs/Rind/Aarch64/Poly1305Init.lean", "module\nnamespace rind.aarch64.poly1305\n")
     write(root / "proofs/Rind/Aarch64/User.lean", "module\n-- keep me\n")
+    write(root / "proofs/Rind/Argon2/CtEqual.lean", "module\nnamespace rind.argon2\n")
     subprocess.run([BASH, "admin/lean-copies", "--clean"], cwd=root, check=True)
     assert not (root / "proofs/Rind/Aarch64/Poly1305Fold.lean").exists()
+    assert not (root / "proofs/Rind/Argon2/CtEqual.lean").exists()
     assert (root / "proofs/Rind/Aarch64/Poly1305Init.lean").exists()
     assert (root / "proofs/Rind/Aarch64/User.lean").exists()
 
@@ -367,8 +369,6 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         ("mid/chacha20.rs", {"X86_64.ChaCha20", "Aarch64.ChaCha20", "Armv7.ChaCha20"}),
         ("mid/sha3.rs", {"X86_64", "Aarch64", "Armv7", "X86_64.MlKem", "X86_64.MlDsa"}),
         ("high/rsa.rs", {"X86_64", "Aarch64", "Armv7", "X86_64.Rsa", "Aarch64.Rsa", "Armv7.Rsa", "Portable.Rsa", "Mcu.Rsa", "Der"}),
-        ("high/argon2.rs", {"Argon2", "Argon2Avx2", "Argon2Neon"}),
-        ("mid/blake2b.rs", {"Argon2", "Argon2Avx2", "Argon2Neon"}),
         ("mid/mldsa.rs", {"X86_64.MlDsa"}),
         ("high/signature/ml_dsa.rs", {"X86_64.MlDsa", "Der"}),
     ):
@@ -421,11 +421,9 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     for state, status, want in (
         ("changed=main modules=(Rind.Keccak) checks=(apple)", 42, "apple-bytes check"),
         ("changed=main modules=(Rind.Keccak) checks=(isa)", 0, ""),
-        ("changed=main modules=(Rind.Keccak) checks=(apple) RIND_WINDOWS_SHELL=1 skipped=()", 1, ""),
         ("changed='' modules=() checks=()", 0, ""),
     ):
-        # admin/windows-shell, which may run this test, sets the variable.
-        ran = subprocess.run([BASH, "-ec", f"unset RIND_WINDOWS_SHELL\n{state}\n{block}\n[[ ${{#skipped[@]}} == 0 ]]"], cwd=root, capture_output=True, text=True)
+        ran = subprocess.run([BASH, "-ec", f"{state}\n{block}\n[[ ${{#skipped[@]}} == 0 ]]"], cwd=root, capture_output=True, text=True)
         assert ran.returncode == status and want in ran.stderr and ("apple-bytes" in ran.stderr) == bool(want), (state, ran)
     (root / "admin/apple-bytes").unlink()
 
@@ -524,7 +522,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     block = r"""eval "$(sed -n '/^due() {/,/^}/p; /^skipped=() vectors=/,/^# cake_lpr/p' admin/prove)"; echo ${#skipped[@]}"""
     for state, want in [
         ("changed='' modules=() checks=()", 1),
-        ("changed=main modules=(Rind.Keccak) checks=(isa)", 0),
+        ("changed=main modules=(Rind.Keccak) checks=(isa)", 1),
         ("changed=main modules=(Rind.X86_64.Simd) checks=(vectors)", 1),
         ("changed=main modules=(Rind.X86_64.Simd) checks=(vectors kraken)", 2),
     ]:

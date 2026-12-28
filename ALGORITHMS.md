@@ -80,7 +80,6 @@ verified-garbage's routines re-encoded for it.
 | HKDF | ? (SHA-256, SHA-384, SHA-512) · rind ⚡ |  |  |  |  |
 | HPKE, over the rows it builds on | ? (X25519 with AES-128-GCM) · rind | rind | ? (X25519 with AES-128-GCM) · rind |  |  |
 | PBKDF2 | rind |  |  |  |  |
-| Argon2id | ? · Argon2's reference + rind |  |  |  | ? · rind |
 | X25519 | ? · verified-garbage |  |  |  |  |
 | Ed25519 | ? · verified-garbage |  |  |  |  |
 | P-256 ECDH, ECDSA | ? (ECDH, ECDSA with SHA-256) · verified-garbage + s2n-bignum + aws-lc + Graviola ⚡ | ? (ECDH, ECDSA with SHA-256) · s2n-bignum + aws-lc + Graviola ⚡ |  |  |  |
@@ -210,7 +209,6 @@ CI tests this backend on x86_64 with `--cfg rind_portable`.
 | HKDF | ? (SHA-256, SHA-384, SHA-512) · rind ⚡ | ? (SHA-256 on Linux only, SHA-384, SHA-512) · rind ⚡ | ? (SHA-256, SHA-384, SHA-512) · rind ⚡ | ? (SHA-256, SHA-384, SHA-512) · rind ⚡, unproven on 32-bit microcontrollers |
 | HPKE, over the rows it builds on | ? (X25519 with AES-128-GCM) · rind | ? (X25519 with AES-128-GCM; Linux only) · rind | ? (X25519 with AES-128-GCM) · rind | rind |
 | PBKDF2 | verified-garbage + rind | rind |  |  |
-| Argon2id | ? · libsodium + rind |  | rind |  |
 | X25519 | ✓ · s2n-bignum |  | ? · BoringSSL + fiat-crypto + rind | ? · fiat-crypto + rind |
 | Ed25519 | ? · s2n-bignum + Graviola + rind |  | ? · fiat-crypto + Graviola + rind |  |
 | P-256 ECDH, ECDSA | ? (ECDH, ECDSA with SHA-256) · verified-garbage + s2n-bignum + Graviola |  | ? (ECDH, ECDSA with SHA-256) · fiat-crypto + rind ⚡ + Graviola ⚡ | fiat-crypto + rind + Graviola ⚡ |
@@ -338,22 +336,6 @@ including the proof and test inputs that differ from the shipped code.
   Lean proves streaming Poly1305 and incremental ChaCha20-Poly1305 sealing against RFC 8439 across
   arbitrary splits. It inherits the unaudited verified-garbage models and proofs of ChaCha20's
   routines and, on x86_64, of the Poly1305 updates.
-
-### [Argon2's reference]
-
-- **License** CC0-1.0 OR Apache-2.0, taken under CC0-1.0
-- **Use** ported the BlaMka rounds in `blamka-round-opt.h` to SSSE3, AVX2 and AVX-512F assembly for
-  Argon2id on x86_64
-- **Verification** rind proves SSSE3, AVX2 and AVX-512F compression and their constant-time traces
-  in Lean over its unaudited x86_64 instruction model
-
-### [libsodium]
-
-- **License** ISC; the fill's C CC0-1.0, as the reference's
-- **Use** ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port
-  of the reference's SSSE3 rounds, to AArch64 assembly for Argon2id
-- **Verification** rind proves NEON and SHA3 compression and their constant-time traces in Lean over
-  its unaudited AArch64 instruction model
 
 ### [s2n-bignum]
 
@@ -513,29 +495,23 @@ including the proof and test inputs that differ from the shipped code.
   routine's branches as the structured `ite` and `loop` blocks of rind's Lean model of AArch64,
   which holds each routine as one program whose bytes `admin/prove lean` checks, keeping aws-lc's
   instructions; it took 0.99 to 1.01 of aws-lc's time from 32 B to 16 KB on a Neoverse N2 and, in
-  medians, 0.96 to 1.02 on an Apple M5 Pro) and eight-way AES-192-GCM (rind keeps structured copies
-  by hand, with unsigned pointer comparisons, separate tails and a shared return, keeping aws-lc's
-  instructions; rind's Lean proofs show the copies, as rind's Linux build emits them and
-  `admin/apple-bytes` checks Apple's holds, compute AES-192 CTR and SP 800-38D's GHASH over their
-  whole blocks in place with secret-independent traces; they took 0.99 to 1.01 of aws-lc's time in
-  paired medians from 16 B to 16 KB on an Apple M5 Pro and from 256 B, the sizes past the short
-  path, on a Neoverse N2), its x86_64 assembly for CPUs without AVX2 (SSSE3 ChaCha20), without
-  SHA-NI and AVX2 (scalar SHA-1), without AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer
-  SHA-256), its aarch64 Montgomery multiplication, and its aarch64 assembly for CPUs without the
-  crypto extension (NEON GHASH, scalar SHA-1 and SHA-256, and NEON AES, where rind drops vpaes's
-  zeroing of temporary registers after key setup and keeps the CTR and CBC counts in x12 across
-  calls because a linker veneer may overwrite x17), as Rust naked functions; its 32-bit ARM assembly
-  for ChaCha20, SHA-1 and SHA-256 (NEON and integer), SHA-384/512, Montgomery multiplication, the
-  ARMv8 crypto extension (AES, GHASH, SHA-1, SHA-256), NEON AES (vpaes and bsaes, with one
-  deliberate change: rind's copies drop bsaes's wipe of the key schedule it builds on the stack each
-  call and vpaes's zeroing of its registers after key setup and its conversion to bsaes's schedule,
-  temporaries rind leaves unwiped) and GHASH, and NEON Poly1305, in Rust `global_asm!`; and the C
-  that drives that Poly1305, RSAZ, and `bn_power5`, that sets up its x86_64 SSSE3 GHASH table, that
-  computes its integer GHASH for armv7 without NEON, the portable backend, and x86_64 CPUs without
-  SSSE3, ported to Rust, the S-box circuit of its constant-time bitsliced AES, in rind's own
-  bitsliced AES for the same CPUs, and its C SHA-256 and 64-bit SHA-384/512 block functions, ported
-  to Rust for the portable backend. aws-lc takes its Poly1305, ChaCha20-Poly1305, SSSE3 GHASH, and
-  constant-time AES and GHASH from BoringSSL and the rest from OpenSSL
+  medians, 0.96 to 1.02 on an Apple M5 Pro), its x86_64 assembly for CPUs without AVX2 (SSSE3
+  ChaCha20), without SHA-NI and AVX2 (scalar SHA-1), without AES-NI (SSSE3 AES and GHASH), and
+  without SSSE3 (integer SHA-256), its aarch64 Montgomery multiplication, and its aarch64 assembly
+  for CPUs without the crypto extension (NEON GHASH, scalar SHA-1 and SHA-256, and NEON AES, where
+  rind drops vpaes's zeroing of temporary registers after key setup and keeps the CTR and CBC counts
+  in x12 across calls because a linker veneer may overwrite x17), as Rust naked functions; its
+  32-bit ARM assembly for ChaCha20, SHA-1 and SHA-256 (NEON and integer), SHA-384/512, Montgomery
+  multiplication, the ARMv8 crypto extension (AES, GHASH, SHA-1, SHA-256), NEON AES (vpaes and
+  bsaes, with one deliberate change: rind's copies drop bsaes's wipe of the key schedule it builds
+  on the stack each call and vpaes's zeroing of its registers after key setup and its conversion to
+  bsaes's schedule, temporaries rind leaves unwiped) and GHASH, and NEON Poly1305, in Rust
+  `global_asm!`; and the C that drives that Poly1305, RSAZ, and `bn_power5`, that sets up its x86_64
+  SSSE3 GHASH table, that computes its integer GHASH for armv7 without NEON, the portable backend,
+  and x86_64 CPUs without SSSE3, ported to Rust, the S-box circuit of its constant-time bitsliced
+  AES, in rind's own bitsliced AES for the same CPUs, and its C SHA-256 and 64-bit SHA-384/512 block
+  functions, ported to Rust for the portable backend. aws-lc takes its Poly1305, ChaCha20-Poly1305,
+  SSSE3 GHASH, and constant-time AES and GHASH from BoringSSL and the rest from OpenSSL
 - **Verification** [SAW and NSym
   proofs](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80)
   that its x86_64 AVX and aarch64 scalar SHA-384/512 routines compute their specified result for all
@@ -1770,8 +1746,8 @@ which their theorems allow. The by-8 kernels' theorems also require the
 blocks' address plus their length to be below 2^63, so with an AES-128 or
 AES-256 key a buffer whose pointer tag sets bit 63, as Android's heap tags do,
 runs the by-4 kernels, checked on each call: `PmullTable::eight_way` says only
-that the core can run by 8. AES-192 runs rind's copies of aws-lc's by-8
-kernels on such a core, whose unsigned pointer compares take any address. Up to 15 blocks of AAD and message
+that the core can run by 8. s2n-bignum has no AES-192 kernel, so longer AES-192
+messages run AES-CTR and then GHASH, eight blocks at a time. Up to 15 blocks of AAD and message
 sealed, or 31 opened, rind's own assembly runs instead
 ([proof](proofs/Rind/Aarch64/AesGcmShortAsm.lean)): one pass that encrypts
 every counter block and the tag's, four at a time sealing, and hashes every
@@ -1824,13 +1800,19 @@ the target has 128-bit vectors and in one elsewhere. On x86_64 under
 the time of aws-lc's C, which also bitslices eight blocks into SSE2 registers
 there, and AES-CTR and CBC decryption 0.60-0.73x (medians of three runs).
 
-AES-192 takes each of these paths with 12 rounds, but for three sources with
+AES-192 takes each of these paths with 12 rounds, but for two sources with
 no AES-192: Vale's AES-GCM, so x86_64 runs the by-8 code where Vale would
-run; s2n-bignum's aarch64 AES-GCM kernels, so aarch64 runs rind's
-structured copy of aws-lc's by-8 `aesv8_gcm_8x_enc_192` and
-`aesv8_gcm_8x_dec_192` past `short`'s lengths on a core with SHA3, which aws-lc
-runs on Apple and Neoverse V cores, and without it AES-CTR and then GHASH.
-There [verified-garbage]'s AES-192-GCM measured 0.92-0.95x of that from 1200
+run; s2n-bignum's aarch64 AES-GCM kernels, so aarch64 runs AES-CTR and then
+GHASH past `short`'s lengths, with or without SHA3
+([proof](proofs/Rind/Aarch64/AesGcmComposed.lean)). On a core with SHA3, rind
+used to run its own copy of aws-lc's by-8 AES-192 kernels there. The maintainer
+dropped it, as TLS 1.3 and QUIC never use AES-192-GCM: sealing takes 1.10-1.25x
+the copy's time from 256 bytes on a Neoverse V3 and 1.03-1.36x on an Apple M5
+Pro, and opening 1.00-1.19x and 0.96-1.33x. Against aws-lc-rs, from 1200 bytes,
+sealing takes 1.10-1.22x and 1.08-1.28x and opening 1.03-1.18x and 1.15-1.27x.
+Shorter messages take 0.24-0.89x and 0.16-0.80x. Valgrind hides SHA3 from
+`admin/ctgrind`, so `admin/ct-qemu` checks the by-8 AES-128 and AES-256 kernels.
+[verified-garbage]'s AES-192-GCM measured 0.92-0.95x of AES-CTR and GHASH from 1200
 bytes on a Neoverse V3 with SHA3 denied, but 1.06-1.16x sealing 256 and 512
 bytes, and its proof rests on an ungrounded model. Dropping it also made 32-byte
 AES-128 and AES-256 seals 5.6-6.7% faster on that V3 with SHA3. The maintainer
@@ -1840,24 +1822,13 @@ on that V3, AES-CTR and GHASH take 0.87-0.92x of aws-lc-rs's time at those
 sizes. An older Neoverse N2 run with SHA3 denied favored [verified-garbage]'s
 more: it took 0.82-0.89x of their time from 1200 bytes and 0.85-0.95x of
 aws-lc-rs's, so they may trail aws-lc-rs there. N2 has not been measured since.
-`proofs/Rind/Aarch64/AesGcm8x192Kernel.lean` proves both complete kernels
-compute AES-192 CTR and GHASH over their whole blocks in place on rind's
-AArch64 model, `AesGcm8x192Asm.lean` proves them constant-time, and
-`AesGcm8x192Sail.lean` lifts both to the `ArmPilot` model.
-The copies in `low/aarch64/aes_gcm/` compare pointers unsigned, have a
-separate tail for each block count and join at one return. This lets
-`admin/prove lean` match both programs to the whole functions, with
-`admin/apple-bytes` checking Apple's builds. Valgrind hides SHA3 from
-`admin/ctgrind`, so `admin/ct-qemu` checks them, and the eight-way kernels,
-under qemu-aarch64.
 AES-NI and ARMv8 expand an AES-192 key six words per vector step, with the
 SubWord the other sizes take, measured 0.88-0.94x aws-lc-rs's AES-GCM key
 setup on Zen 3 and Neoverse N2; the generic bitsliced path runs aws-lc's schedule,
 which keeps a window of a block and a half. Against aws-lc-rs, AES-192-GCM measured 0.43-0.57x on
 Zen 3 with VAES and 0.44-1.03x without AVX2, as AES-128 did, 0.43-0.47x on
 N2 at 32 bytes and 0.74-0.84x from 1200 bytes, where aws-lc runs its by-4
-routine, and 0.90-1.02x on Apple M1 and 0.92-0.99x on M4 from 1200 bytes
-with `rind::cpu::Dit::hold()` held, 1.01-1.21x without it.
+routine.
 AES-192-CTR and CBC measured as AES-128 did on each.
 
 On x86_64 CPUs with AVX2, ChaCha20 uses [verified-garbage]'s
@@ -1991,8 +1962,6 @@ XChaCha20-Poly1305 on every armv7 CPU.
 
 [Graviola]: https://github.com/ctz/graviola
 [cifra]: https://github.com/ctz/cifra
-[Argon2's reference]: https://github.com/P-H-C/phc-winner-argon2
-[libsodium]: https://github.com/jedisct1/libsodium
 [s2n-bignum]: https://github.com/awslabs/s2n-bignum
 [half-size]: https://tches.iacr.org/index.php/TCHES/article/view/12225
 [HACL\*]: https://github.com/hacl-star/hacl-star

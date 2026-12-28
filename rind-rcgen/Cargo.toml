@@ -51,4 +51,5 @@ rind-rcgen = { path = ".", features = ["zeroize"] }
 # identifiers to compare against.
 rcgen = { version = "0.14.11", default-features = false, features = ["aws_lc_rs"] }
 rind-rustls = { path = "../rind-rustls" }
+rind-test-support = { path = "../rind-test-support" }
 rustls = { version = "0.23.23", default-features = false, features = ["aws-lc-rs", "std"] }

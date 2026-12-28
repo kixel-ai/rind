@@ -201,7 +201,7 @@ theorem finish_ok (p : Pre n rk H alen len s) (hN : N = l.length + 1) (h : Inv n
   rw [List.length_append, List.length_singleton, ← hN, Agg.addAll_append] at fin
   have y4 : u₄.vg.v .v4 = result false n (first s) rk := by
     rw [k₄.frame.v _ (by decide), v₃ _ (by simp), k₁₂.frame.v _ (by decide), h.first]
-  rw [x0, x1, v₄, gcm8x192.rev64b_swap, y4, ← fin]
+  rw [x0, x1, v₄, aesGcm.rev64b_swap, y4, ← fin]
   exact halves _
 
 /-- Every call terminates, with the message encrypted or decrypted and its

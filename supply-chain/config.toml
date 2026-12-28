@@ -85,6 +85,10 @@ audit-as-crates-io = false
 criteria = []
 dev-criteria = []
 
+[policy.rind-test-support]
+criteria = []
+dev-criteria = []
+
 [policy.rind-tests]
 criteria = []
 dev-criteria = []
