@@ -270,34 +270,6 @@ fn ct_binsec_pbkdf2() {
     });
 }
 
-// Not on aarch64, where BINSEC cannot finish it in a nightly's time. Its
-// NEON fill is checked instead by ctgrind's arm64 rows, which run
-// `high::argon2::secret_password`, and by `ct_qemu_argon2`, which also
-// covers the SHA3 fill.
-#[cfg(not(rind_backend = "aarch64"))]
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_argon2() {
-    use crate::argon2::*;
-
-    // The least memory, in one lane: two blocks of each slice, so both
-    // halves of the first pass, and a second pass, run in a short search.
-    // The data-dependent references are declassified, as Argon2id's
-    // exception to the constant-time rule allows.
-    let params = Params::new(Config {
-        memory_kib: 8,
-        passes: 2,
-        lanes: 1,
-    })
-    .unwrap();
-    checked(|| {
-        let password = Secret::new(&secret::<20>(1));
-        let mut out = [0; 32];
-        password.derive(params, &[2; 16], &mut out).unwrap();
-        black_box(password.verify(params, &[2; 16], &out).is_ok());
-    });
-}
-
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_x25519() {

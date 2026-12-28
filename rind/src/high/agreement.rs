@@ -682,7 +682,7 @@ mod tests {
 
     use super::*;
     use crate::ecdsa::{KeyPair as EcdsaKeyPair, sign};
-    use crate::test::{Expected, sharded, wycheproof};
+    use crate::test::{ExpectedResult, sharded, wycheproof};
 
     /// CAVP's ECC CDH primitive vectors, as no ACVP sample set holds a curve
     /// rind offers.
@@ -746,7 +746,7 @@ mod tests {
 
         let mut state = State::default();
         process_cavp(
-            "../thirdparty/vectors/cavp/ecdh/KAS_ECC_CDH_PrimitiveTest.txt",
+            "vectors/cavp/ecdh/KAS_ECC_CDH_PrimitiveTest.txt",
             &mut state,
         );
         assert_eq!(state.tests, 75);
@@ -952,7 +952,7 @@ mod tests {
         private: Vec<u8>,
         #[serde(with = "hex::serde")]
         shared: Vec<u8>,
-        result: Expected,
+        result: ExpectedResult,
     }
 
     impl EcdhTest {
@@ -1001,20 +1001,22 @@ mod tests {
             }
 
             match (test.result, &result) {
-                (Expected::Valid, Ok(shared)) => assert_eq!(shared, &test.shared, "{}", test.id),
-                (Expected::Acceptable, Ok(shared)) if compressed => {
+                (ExpectedResult::Valid, Ok(shared)) => {
                     assert_eq!(shared, &test.shared, "{}", test.id)
                 }
-                (Expected::Invalid, Err(e))
+                (ExpectedResult::Acceptable, Ok(shared)) if compressed => {
+                    assert_eq!(shared, &test.shared, "{}", test.id)
+                }
+                (ExpectedResult::Invalid, Err(e))
                     if (test.has_flag("InvalidCurveAttack")
                         || test.has_flag("InvalidCompressedPublic"))
                         && *e == KeyFormatError::NotOnCurve.into() => {}
-                (Expected::Invalid, Err(e))
+                (ExpectedResult::Invalid, Err(e))
                     if test.has_flag("InvalidEncoding")
                         && *e == KeyFormatError::WrongLength.into() => {}
                 // A point on the twist, compressed, names no point on the
                 // curve; another curve's is the wrong length.
-                (Expected::Invalid, Err(e))
+                (ExpectedResult::Invalid, Err(e))
                     if test.has_flag("WrongCurve")
                         && [KeyFormatError::NotOnCurve, KeyFormatError::WrongLength]
                             .map(Error::from)
@@ -1044,11 +1046,13 @@ mod tests {
                 .and_then(|peer| private.agree(peer.as_ref()))
                 .map(|shared| public(&shared));
             match (test.result, &result) {
-                (Expected::Valid, Ok(shared)) => assert_eq!(shared, &test.shared, "{}", test.id),
-                (Expected::Acceptable, Ok(shared)) => {
+                (ExpectedResult::Valid, Ok(shared)) => {
                     assert_eq!(shared, &test.shared, "{}", test.id)
                 }
-                (Expected::Invalid | Expected::Acceptable, Err(_)) => {}
+                (ExpectedResult::Acceptable, Ok(shared)) => {
+                    assert_eq!(shared, &test.shared, "{}", test.id)
+                }
+                (ExpectedResult::Invalid | ExpectedResult::Acceptable, Err(_)) => {}
                 _ => panic!("{}: expected {:?} got {:?}", test.id, test.result, result),
             }
             // A key that parsed encodes back to Wycheproof's SPKI, but for
@@ -1118,16 +1122,16 @@ mod tests {
 
     fn check_montgomery(test: &EcdhTest, result: Result<Vec<u8>, Error>) {
         match (test.result, &result) {
-            (Expected::Invalid, Err(e))
+            (ExpectedResult::Invalid, Err(e))
                 if test.has_flag("PublicKeyTooLong")
                     && *e == KeyFormatError::WrongLength.into() => {}
-            (Expected::Acceptable, Err(e))
+            (ExpectedResult::Acceptable, Err(e))
                 if test.has_flag("ZeroSharedSecret") && *e == KeyFormatError::SmallOrder.into() => {
             }
-            (Expected::Invalid, Err(_))
+            (ExpectedResult::Invalid, Err(_))
                 if test.has_flag("InvalidPublic") || test.has_flag("MissingOctetString") => {}
             // A zero shared secret must be refused, never returned.
-            (Expected::Valid | Expected::Acceptable, Ok(shared))
+            (ExpectedResult::Valid | ExpectedResult::Acceptable, Ok(shared))
                 if !test.has_flag("ZeroSharedSecret") =>
             {
                 assert_eq!(shared, &test.shared, "{}", test.id)

@@ -51,8 +51,7 @@ runs() {
         exit 1
     }
 }
-# Whether another process can take the key's lock now, on a descriptor as
-# admin/windows/flock requires.
+# Whether another process can take the key's lock now.
 free() {
     local fd status=0
     exec {fd}>"$translations/$1.lock"

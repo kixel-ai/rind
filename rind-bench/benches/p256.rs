@@ -1,11 +1,10 @@
-mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_ec;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_evp;
 use std::hint::black_box;
 
-use common::{Dit, dit};
+use rind_bench_common::{Dit, dit};
 
 // verified-garbage has no key generation: a random scalar, drawn again until
 // it is in range, and its public key.
@@ -400,7 +399,7 @@ mod p256_ecdsa_verify_der {
             &ring::signature::ECDSA_P256_SHA256_ASN1,
             VERIFY_KEY.as_slice(),
         );
-        (public_key, common::der_signature(SIGNATURE))
+        (public_key, rind_bench_common::der_signature(SIGNATURE))
     }
 
     #[bench(setup = ring_input)]
@@ -415,7 +414,7 @@ mod p256_ecdsa_verify_der {
             &aws_lc_rs::signature::ECDSA_P256_SHA256_ASN1,
             VERIFY_KEY.as_slice(),
         );
-        (public_key, common::der_signature(SIGNATURE))
+        (public_key, rind_bench_common::der_signature(SIGNATURE))
     }
 
     #[bench(setup = aws_input)]
@@ -424,7 +423,7 @@ mod p256_ecdsa_verify_der {
     }
 
     fn rustcrypto_input() -> Vec<u8> {
-        common::der_signature(SIGNATURE)
+        rind_bench_common::der_signature(SIGNATURE)
     }
 
     #[bench(setup = rustcrypto_input)]
@@ -438,7 +437,7 @@ mod p256_ecdsa_verify_der {
     }
 
     fn rind_input() -> Dit<Vec<u8>> {
-        Dit::hold(common::der_signature(SIGNATURE))
+        Dit::hold(rind_bench_common::der_signature(SIGNATURE))
     }
 
     // Parsing the key each call, as the fixed-length row does.

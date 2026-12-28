@@ -1,6 +1,6 @@
 module
 public import RindIsa.AArch64.GhashNeon
-public import Rind.Aarch64.AesGcm8x192Ops
+public import Rind.Aarch64.AesGcmOps
 public import Rind.Aarch64.GhashNeonLayout
 @[expose] public section
 
@@ -102,7 +102,7 @@ private theorem byte_pmull (x y : BitVec 128) {i : Nat} (hi : i < 16) :
     byte (pmull x y) i = part (polyMul8 (byte x (i / 2)) (byte y (i / 2))) (i % 2) := by
   apply BitVec.eq_of_getLsbD_eq; intro k hk
   simp only [getLsbD_byte _ _ hk, pmull, ofVHalves, BitVec.getLsbD_append, part,
-    BitVec.getLsbD_extractLsb', hk, decide_true, Bool.true_and, gcm8x192.vbyte_eq]
+    BitVec.getLsbD_extractLsb', hk, decide_true, Bool.true_and, aesGcm.vbyte_eq]
   interval_cases i <;> interval_cases k <;> simp
 
 private theorem byte_rot (x : BitVec 128) {n i : Nat} (hn : n < 8) (hi : i < 8) :

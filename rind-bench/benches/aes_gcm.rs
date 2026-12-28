@@ -1,4 +1,3 @@
-mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_aead;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -6,7 +5,7 @@ mod ossl_evp;
 
 use std::hint::black_box;
 
-use common::{Aead, Buf, Dit, GCM_ROWS as ROWS, NONCE, Open, dit, restore, restore_dit};
+use rind_bench_common::{Aead, Buf, Dit, GCM_ROWS as ROWS, NONCE, Open, dit, restore, restore_dit};
 
 fn test_ring_aes_gcm(key: &ring::aead::LessSafeKey, nonce: &[u8; 12], aad: &[u8], buf: &mut [u8]) {
     let _ = black_box(
@@ -588,7 +587,7 @@ mod dit_per_call {
             Seal::new(key, row)
         }
 
-        #[bench(args = common::DIT_PER_CALL_AEAD_ROWS, setup = seal)]
+        #[bench(args = rind_bench_common::DIT_PER_CALL_AEAD_ROWS, setup = seal)]
         fn rind(s: &mut Seal<rind::aead::Key>) {
             test_rind_aes_gcm(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
         }

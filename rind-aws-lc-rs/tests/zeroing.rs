@@ -6,9 +6,6 @@
 //! dropped, and checks none still holds it. Inline values are boxed so they
 //! live on the heap too.
 
-#[path = "../../rind-tests/tests/freed/mod.rs"]
-mod freed;
-
 use std::sync::Barrier;
 use std::thread;
 
@@ -18,6 +15,7 @@ use rind_aws_lc_rs::encoding::{
 };
 use rind_aws_lc_rs::signature::KeyPair as _;
 use rind_aws_lc_rs::{agreement, cipher, kem, rsa, signature, tls_prf};
+use rind_test_support::freed;
 
 #[global_allocator]
 static ALLOCATOR: freed::Record = freed::Record;

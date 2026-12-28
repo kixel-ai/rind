@@ -40,11 +40,11 @@ structure Returns (N : Needs) (code : VG.Prog isa) (Pre : State → Prop) (Post 
       ⟨k, S.start⟩
 
 /-- From where the text ends, the return of a call from `s` goes back to `ra`. -/
-theorem Called.back {s t : State} {k : MachineData} {ra : Int64} (c : Called s k ra)
-    {S : Site N (library code) (text code)} (back : S.Returns) (sp : t.vg.gpr .rsp = s.vg.gpr .rsp)
+theorem Called.back {s t : State} {k : MachineData} {ra : Int64} (c : Called s k ra) {lib : Library} {T : Text}
+    {S : Site N lib T} (back : S.Returns) (sp : t.vg.gpr .rsp = s.vg.gpr .rsp)
     (mem : VG.Frame (reach s) s.vg.mem t.vg.mem) :
     Path k.dmem S.program S.stop t [.addr (s.vg.gpr .rsp), .addr ra.toBitVec] ra (popped s t) := by
-  refine .one back.ret ?_
+  refine .one back.ret ?_ (Wrote.keeps (.still rfl) rfl)
   letI := S.program.toExecutable.labels
   have saved : t.vg.mem.readW (s.vg.gpr .rsp) 64 = ra.toBitVec :=
     (mem.readW (r := ⟨s.vg.gpr .rsp, 8⟩) (by simp [Region.Contains]) c.apart (by decide)).trans c.saved
@@ -62,7 +62,7 @@ theorem Called.back {s t : State} {k : MachineData} {ra : Int64} (c : Called s k
 /-- The way of a whole call, on the unknowns the machine picks. -/
 theorem Called.path {s : State} {k : MachineData} {ra : Int64} (c : Called s k ra) (g : Grounded N code Pre Post)
     (balanced : ∀ {s l t}, Pre s → VG.Exec isa code s l t → t.vg.gpr .rsp = s.vg.gpr .rsp)
-    {S : Site N (library code) (text code)} (back : S.Returns) (h : Enters S code s k) (pre : Pre s)
+    {lib : Library} {T : Text} {S : Site N lib T} (back : S.Returns) (h : Enters S code s k) (pre : Pre s)
     (d : Places S.linkage S.program code S.start S.stop) :
     ∃ U l m t, d.run (fed s U) l m t ∧ Post (fed s U) t ∧ Path k.dmem S.program S.start (fed s U)
       (m ++ [.addr (s.vg.gpr .rsp), .addr ra.toBitVec]) ra (popped s t) := by

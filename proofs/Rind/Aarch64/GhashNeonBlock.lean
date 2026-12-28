@@ -33,7 +33,7 @@ private theorem shr_eq (x y : BitVec 128) (n : Nat) :
 def xor8B (x y : BitVec 128) := ((x ^^^ y).setWidth 64).setWidth 128
 
 theorem lo_xor8B (x y : BitVec 128) : lo (xor8B x y) = lo x ^^^ lo y := by
-  rw [xor8B, gcm8x192.lo_setWidth, ← lo_xor]
+  rw [xor8B, aesGcm.lo_setWidth, ← lo_xor]
   rfl
 
 /-- The loop keeps both halves of the twisted key and their XOR, and the
@@ -54,11 +54,11 @@ private theorem step_eq (s : S) (H x : BitVec 128) (ht : Tables s H) :
     apply toPoly_inj
     rw [toPoly_nistDot, ghashTwist_eq, mul_data _ _ _ (small_toPoly _) (toPoly_skBV _)]
   rw [← e, mulModel_eq_reduce]
-  simp only [karaTerms, lo_xor, gcm8x192.lo_swap]
+  simp only [karaTerms, lo_xor, aesGcm.lo_swap]
   congr 1
-  · apply gcm8x192.clmul_comm
-  · rw [gcm8x192.clmul_comm, BitVec.xor_comm (lo x), BitVec.xor_comm (lo (ghashTwist H))]
-  · apply gcm8x192.clmul_comm
+  · apply aesGcm.clmul_comm
+  · rw [aesGcm.clmul_comm, BitVec.xor_comm (lo x), BitVec.xor_comm (lo (ghashTwist H))]
+  · apply aesGcm.clmul_comm
 
 private theorem dec16 (x : BitVec 64) : adcV x (~~~(BitVec.ofNat 64 16)) true = x - 16 := by
   unfold adcV
@@ -87,7 +87,7 @@ theorem block_correct (s : S) (H : BitVec 128) (ht : Tables s H)
     rfl
   · simp [List.range_succ]
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp only [v_addWithCarry, v_setV, ↓reduceIte, gcm8x192.ext_swap, gcm8x192.rev64b_eq,
+    · simp only [v_addWithCarry, v_setV, ↓reduceIte, aesGcm.ext_swap, aesGcm.rev64b_eq,
         swap_swap]
       rw [BitVec.xor_comm (s.vg.v .v0)]
       generalize reverseBytesQuad32 (s.vg.mem.read (s.vg.gpr .x2) 16) ^^^ s.vg.v .v0 = x

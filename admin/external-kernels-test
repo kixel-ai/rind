@@ -20,8 +20,8 @@ LOADER.exec_module(EK)
 
 # Holds 256 MiB it wrote, so every page is resident, until killed.
 HOG = "import time; b = b'x' * (256 << 20); time.sleep(60)"
-# `admin/prove` skips nanoda on Windows, which has neither the
-# helper's `fork` nor `os.sysconf`.
+# nanoda runs only on Linux and macOS, which have the helper's `fork` and
+# `os.sysconf`.
 UNIX = hasattr(os, "fork")
 
 

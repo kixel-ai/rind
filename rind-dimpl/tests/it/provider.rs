@@ -6,6 +6,7 @@ use dimpl::crypto::{
     aws_lc_rs,
 };
 use dimpl::{CryptoError, CryptoOperation};
+use rind_test_support::vectors::{der as tlv, wycheproof};
 
 fn rind() -> CryptoProvider {
     rind_dimpl::default_provider()
@@ -702,10 +703,6 @@ fn ecdsa_key_encodings_load_as_aws_lc() {
 fn wycheproof_public_keys_match_aws_lc() {
     let aws = aws_lc_rs::default_provider();
     let rind = rind();
-    let dir = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../thirdparty/vectors/wycheproof/testvectors_v1/"
-    );
     for (file, group) in [
         ("ecdh_secp256r1_test.json", NamedGroup::Secp256r1),
         ("ecdh_secp384r1_test.json", NamedGroup::Secp384r1),
@@ -714,22 +711,8 @@ fn wycheproof_public_keys_match_aws_lc() {
         ("x25519_test.json", NamedGroup::X25519),
         ("x25519_asn_test.json", NamedGroup::X25519),
     ] {
-        let path = format!("{dir}{file}.zst");
-        let f = std::fs::File::open(&path).unwrap();
-        let decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(f)).unwrap();
-        let json: serde_json::Value =
-            serde_json::from_reader(std::io::BufReader::new(decoder)).unwrap();
-        for test in json["testGroups"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .flat_map(|group| group["tests"].as_array().unwrap())
-        {
-            let public = test["public"].as_str().unwrap();
-            let public: Vec<u8> = (0..public.len())
-                .step_by(2)
-                .map(|i| u8::from_str_radix(&public[i..i + 2], 16).unwrap())
-                .collect();
+        for test in wycheproof::<serde_json::Value>(file) {
+            let public = unhex(test["public"].as_str().unwrap());
             assert_eq!(
                 accepts(&rind, group, &public),
                 accepts(&aws, group, &public),
@@ -738,16 +721,6 @@ fn wycheproof_public_keys_match_aws_lc() {
             );
         }
     }
-}
-
-/// A DER element: `tag`, then `body`'s length and `body`.
-fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
-    let len = match body.len() {
-        len @ 0..=0x7f => vec![len as u8],
-        len @ 0x80..=0xff => vec![0x81, len as u8],
-        len => [&[0x82][..], &u16::try_from(len).unwrap().to_be_bytes()].concat(),
-    };
-    [&[tag][..], &len, body].concat()
 }
 
 fn unhex(hex: &str) -> Vec<u8> {

@@ -7,6 +7,7 @@ use std::fmt::Debug;
 use aws_lc_rs as theirs;
 use ours::signature::KeyPair as _;
 use rind_aws_lc_rs as ours;
+use rind_test_support::vectors::der;
 use theirs::signature::KeyPair as _;
 
 const RSA_2048: &[u8] = include_bytes!("../aws-lc-rs/data/rsa_test_private_key_2048.p8");
@@ -398,19 +399,6 @@ fn ml_dsa_seeds() {
         let ours = ours::signature::PqdsaKeyPair::from_raw_private_key(ours_alg, raw.as_ref());
         assert!(ours.unwrap().seed().is_err());
     }
-}
-
-/// A DER element tagged `tag` holding `contents`.
-fn der(tag: u8, contents: &[u8]) -> Vec<u8> {
-    let len = contents.len();
-    let mut out = vec![tag];
-    match len {
-        0..=0x7f => out.push(len as u8),
-        0x80..=0xff => out.extend([0x81, len as u8]),
-        _ => out.extend([0x82, (len >> 8) as u8, len as u8]),
-    }
-    out.extend_from_slice(contents);
-    out
 }
 
 /// Contexts up to 255 bytes sign and verify across the crates, and longer

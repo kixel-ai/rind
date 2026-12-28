@@ -1,4 +1,3 @@
-mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_aead;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -6,7 +5,7 @@ mod ossl_evp;
 
 use std::hint::black_box;
 
-use common::{AEAD_ROWS, Aead, Buf, Dit, NONCE, Open, restore, restore_dit};
+use rind_bench_common::{AEAD_ROWS, Aead, Buf, Dit, NONCE, Open, restore, restore_dit};
 
 const KEY: [u8; 32] = [0; 32];
 
@@ -73,8 +72,8 @@ impl<K> Seal<K> {
 
 mod chacha20poly1305 {
     mod rind {
-        #[swole::bench(setup = crate::common::dit)]
-        fn key(_: &crate::common::Dit<()>) {
+        #[swole::bench(setup = rind_bench_common::dit)]
+        fn key(_: &rind_bench_common::Dit<()>) {
             std::hint::black_box(
                 ::rind::aead::Key::new(
                     &::rind::aead::CHACHA20_POLY1305,
@@ -387,7 +386,7 @@ mod dit_per_call {
             Seal::new(key, row)
         }
 
-        #[bench(args = common::DIT_PER_CALL_AEAD_ROWS, setup = seal)]
+        #[bench(args = rind_bench_common::DIT_PER_CALL_AEAD_ROWS, setup = seal)]
         fn rind(s: &mut Seal<rind::aead::Key>) {
             test_rind_chacha(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
         }

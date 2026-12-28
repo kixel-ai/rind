@@ -9,6 +9,8 @@ vectors the spec passes. Whatever of `proofs/`'s own a ✓ rests on also needs t
 maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 [the ledger](../ledger/reviews.md) lists.
 
+`admin/prove` runs on Linux, and its `lean` target also runs on aarch64 macOS.
+
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
   the models in `Rind/Core.lean`.
 - That each hand model computes what the Rust it quotes does. They add no
@@ -204,10 +206,9 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   models. The other functional proofs run on [the ArmPilot model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy and multi-way Keccak,
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
-  eight-way AES-192-GCM kernels, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and Argon2
-  compressors, and both targets' mixed additions and 16-byte
-  comparison, one rule per target for how Rust enters assembly, what it relies on
-  afterwards and how it reads the result:
+  GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and both targets'
+  mixed additions and 16-byte comparison, one rule per target for how Rust
+  enters assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
   `Rind/X86_64/SysV.lean`, or `Rind/Aarch64/Machine.lean`,
   `Rind/Aarch64/Aapcs64.lean` and, for a returned integer, a dropped buffer or a
@@ -221,6 +222,11 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 - For those aarch64 calls, the words in `Rind/Aarch64/Release/`, which the rule
   names in place of a program and an encoder. `admin/prove lean` compares each file
   with the release build through `admin/aarch64-words`.
+- For x86_64 scalar SHA-512, `Rind/X86_64/Kraken/Call.lean` states how Rust
+  calls the code in `Rind/X86_64/Release/`. [The calling rule](../Foundations/Isa/README.md#calls-from-rust)
+  describes how GNU objdump and Kraken's parser pair instructions with bytes.
+  The classifier checks the Kraken revision against `PINNED_UPSTREAM` in
+  `admin/lean_foundations.py`.
 - For VG's aarch64 routines other than ML-KEM's and RSA's, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
   routine, its callees and its tables, and how it reads the result. `VgWitness.lean`

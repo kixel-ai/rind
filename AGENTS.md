@@ -10,7 +10,6 @@ This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter 
 - Keys, signatures, ciphertexts, and encodings are hostile input: a malformed one is an error, never a panic, and its cost is bounded by design.
   Clippy's panic lints enforce this in `rind` and its adapters except `rind-ring` (tests may panic): rewrite the code so it cannot panic, or state the bound in a targeted `#[expect(lint, reason = "...")]`. `rind-aws-lc-rs` panics wherever aws-lc-rs does.
 - Secret-dependent code runs in constant time: no branch, memory index, or variable-time instruction depends on a secret. A new secret-handling path needs coverage by `admin/ctgrind`, `admin/ct-sde`, `admin/ct-qemu`, `admin/ct-binsec`, or a constant-time proof on an audited ISA model.
-  The one exception is Argon2id's data-dependent addressing after its first pass's first half, which RFC 9106 specifies; it declassifies each such index so ctgrind checks the rest.
 - Test every primitive against Wycheproof where vectors exist, differentially against aws-lc-rs (dev-dependency only), and against a Rust implementation sharing no code with rind's path. Where aws-lc-rs lacks the algorithm, use the latter alone and follow the standard and its LAMPS or IETF profile.
 - Give the API one way to do each job. Borrow an aws-lc-rs or ring name only when it is as clear; the migration guide maps theirs to rind's.
 - When in doubt about behavior (what to accept, refuse, or wipe), follow aws-lc-rs.

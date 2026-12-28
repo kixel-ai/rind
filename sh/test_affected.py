@@ -97,7 +97,17 @@ class Selection(unittest.TestCase):
             "admin/lean_foundations.py", "admin/ledger", proof,
             "admin/lean-modules", "admin/lean-heartbeats-allowlist",
         ], [rust])
-        self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
+        self.check("prove-test", ["admin/memory-budget", "sh/prove.sh", "sh/test-prove.sh", "proofs/hol-light/objects.txt"], [proof, rust])
+
+    def test_artifact_cache(self):
+        cache = [
+            "admin/artifact-cache/worker.mjs", "admin/artifact-cache/lake-hash.json",
+            "admin/lake-cache-sync", "admin/lake-cache-sync-test", "sh/tasks/artifact-cache.sh",
+        ]
+        proof = ["admin/prove", "admin/translation-cache.sh", "admin/translation-cache-test"]
+        self.check("artifact-cache", cache + ["flake.nix", "flake.lock", "sh/subshell.sh"], proof)
+        self.check("prove-test", proof, cache)
+        self.assertEqual(TASKS["artifact-cache"]["tier"], "pr")
 
     def test_drop_listings(self):
         # What decides the release drop code, or the proofs' copy of it, but not the theorems on it. A pull

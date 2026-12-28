@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.VpaesCounter
-public import Rind.Aarch64.AesGcm8x192Memory
+public import Rind.Aarch64.AesGcmMemory
 public import VerifiedGarbage.Proof.Framework.Semantics
 @[expose] public section
 
@@ -10,7 +10,7 @@ blocks. CBC encryption carries its last output and CBC decryption its
 last input. CTR carries the low 32 bits of the counter. -/
 
 open VG VG.AArch64 Rind.AArch64.Vpaes rind.aarch64.asm rind.vale
-open rind.aarch64.gcm8x192 (storeBlocks storeBlocks_other read_storeBlocks)
+open rind.aarch64.aesGcm (storeBlocks storeBlocks_other read_storeBlocks)
 
 namespace rind.aarch64.vpaes
 

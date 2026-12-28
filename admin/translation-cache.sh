@@ -36,7 +36,7 @@ artifact_cache() {
     fi
     # Nor through a proxy, which would carry it off this host.
     [[ $store == https://* ]] || store_curl=(--noproxy '*')
-    if [[ $from != ARTIFACT_CACHE_URL && -z ${RIND_WINDOWS_SHELL:-} && -s $dir/token ]]; then
+    if [[ $from != ARTIFACT_CACHE_URL && -s $dir/token ]]; then
         store_token=$(<"$dir/token")
     fi
     [[ -n $store_token ]] || echo "admin/prove: reading translations from $store without writing to it" >&2

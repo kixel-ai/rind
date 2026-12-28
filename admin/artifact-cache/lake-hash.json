@@ -1,0 +1,79 @@
+{
+ "comment": "Lake artifact hashes: mixHash(1723, MurmurHash64A(bytes, seed 11)). counter n is bytes (31*i+7) mod 256 for i < n.",
+ "vectors": [
+  {
+   "counter": 0,
+   "hash": "21c42906adea99f5"
+  },
+  {
+   "counter": 1,
+   "hash": "88d4c1d40f9a5efd"
+  },
+  {
+   "counter": 2,
+   "hash": "8de34c65b22b226a"
+  },
+  {
+   "counter": 3,
+   "hash": "3ef3ee8732a097d0"
+  },
+  {
+   "counter": 4,
+   "hash": "633dc07d58127ed9"
+  },
+  {
+   "counter": 5,
+   "hash": "c5447b90a90ad264"
+  },
+  {
+   "counter": 6,
+   "hash": "4c47f84fd3df06f9"
+  },
+  {
+   "counter": 7,
+   "hash": "f6f59fd7315c4fb9"
+  },
+  {
+   "counter": 8,
+   "hash": "ef3d25bdb49a0c29"
+  },
+  {
+   "counter": 9,
+   "hash": "1d4d59c2c745ae22"
+  },
+  {
+   "counter": 15,
+   "hash": "23d8da44ebca70de"
+  },
+  {
+   "counter": 16,
+   "hash": "0bc6e55ced8aa77f"
+  },
+  {
+   "counter": 17,
+   "hash": "3500fdb035d25615"
+  },
+  {
+   "counter": 64,
+   "hash": "adf413382246706d"
+  },
+  {
+   "counter": 1000,
+   "hash": "8e3f1c1bd568a2df"
+  },
+  {
+   "counter": 1048579,
+   "hash": "565a79ffe462dee5"
+  },
+  {
+   "hex": "7b226465636c73223a7b7d2c22646972656374496d706f727473223a5b5d2c226d6f64756c65223a224261747465726965732e446174612e52424d61702e5746222c227265666572656e636573223a7b7d2c2276657273696f6e223a357d",
+   "hash": "d0a58910ac61be22",
+   "source": "Lake 4.36 artifact d0a58910ac61be22.ilean"
+  },
+  {
+   "hex": "6f6c65616e0201342e33362e30000000000000000000000000000000000000000000000000000000363131633131376266616637623761653163666366323436636536666261333165386635303965390000aefdf15f0000d805adfdf15f0000",
+   "hash": "00c594c840c0f5b3",
+   "source": "Lake 4.36 artifact 00c594c840c0f5b3.olean.server"
+  }
+ ]
+}

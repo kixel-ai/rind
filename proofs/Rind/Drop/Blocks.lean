@@ -39,7 +39,6 @@ are an AES-GCM key's, none on AArch64, and `rsa` is the size of an RSA key pair,
 which differ by architecture. -/
 def blocks (gcm : List Block) (rsa : Nat) (e : String) : List Block :=
   let table := [
-    ("argon2_secret", bytes),
     ("pkcs8", bytes),
     ("aead_key", gcm),
     ("gcm_key", gcm),
