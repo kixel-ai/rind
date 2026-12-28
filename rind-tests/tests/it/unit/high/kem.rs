@@ -220,11 +220,11 @@ fn a_message_takes_the_callers_bytes() {
     assert_eq!(bytes, [0; 32]);
 }
 
-// Debug names the type and prints none of the secret.
+// Debug prints none of the secret, so two messages print alike.
 #[test]
 fn a_message_does_not_debug_print_its_bytes() {
-    let message = Message::from_random_bytes(&mut [0x5a; 32]);
-    assert_eq!(format!("{message:?}"), "Message(..)");
+    let shown = |byte| format!("{:?}", Message::from_random_bytes(&mut [byte; 32]));
+    assert_eq!(shown(0x5a), shown(0xa5));
 }
 
 // Decapsulation from the expanded key, which `DecapsulationKey::new`

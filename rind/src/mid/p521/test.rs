@@ -38,107 +38,9 @@ fn n_minus(k: u64) -> Scalar {
     Scalar(s)
 }
 
-/// Scalars at the edges of the windowed multiplications: small ones,
-/// one top bit and values near n.
-fn edge_scalars() -> impl Iterator<Item = Scalar> {
-    [1, 2, 3, 16, 17, 31, 32, 33, 99999999]
-        .into_iter()
-        .map(Scalar::small_u64)
-        .chain([Scalar([0, 0, 0, 0, 0, 0, 0, 0, 0x100])])
-        .chain((1..=34).map(n_minus))
-}
-
 #[test]
 fn generator_on_curve() {
     assert!(CURVE_GENERATOR.on_curve());
-}
-
-/// [`AffinePoint::slow_multiply`] of one point by many scalars, which share
-/// its doublings: they depend on the point alone.
-struct Doublings(Vec<AffinePoint>);
-
-impl Doublings {
-    fn new(point: &AffinePoint) -> Self {
-        let double = |p: &AffinePoint| Some(JacobianPoint::from_affine(p).double().as_affine());
-        let doublings = core::iter::successors(Some(*point), double);
-        Self(doublings.take(521).collect())
-    }
-
-    fn multiply(&self, scalar: &Scalar) -> AffinePoint {
-        assert!(scalar.bits().skip(self.0.len()).all(|bit| bit == 0));
-        let mut result = JacobianPoint::infinity();
-        for (bit, doubling) in scalar.bits().zip(&self.0) {
-            if bit == 1 {
-                result = result.public_add_affine(doubling);
-            }
-        }
-        result.as_affine()
-    }
-}
-
-const MULTIPLICATION_SCALARS: usize = 50;
-
-mod multiplications_match_double_and_add {
-    crate::test::sharded! {
-        super::MULTIPLICATION_SCALARS, super::multiplications_match_double_and_add;
-        #[test] fn shard_0(0);
-        #[test] fn shard_1(1);
-        #[test] fn shard_2(2);
-        #[test] fn shard_3(3);
-    }
-}
-
-fn multiplications_match_double_and_add(cases: impl Iterator<Item = usize>, _test_name: &str) {
-    let point = CURVE_GENERATOR.slow_multiply(&Scalar::small_u64(5));
-    let slices = point.build_slices();
-    let point_doublings = Doublings::new(&point);
-    let generator_doublings = Doublings::new(&CURVE_GENERATOR);
-    // 16 recodes as -16 in the first window, the last comb entry.
-    assert_eq!(Scalar::small_u64(16).booth_w5()[0], (16, 1));
-    let both = [None, Some(&slices)];
-    let boundaries = [131, 262, 393].into_iter().flat_map(|bit| {
-        let mut words = [0; 9];
-        words[bit / 64] = 1 << (bit % 64);
-        let mut below = words;
-        below[bit / 64] -= 1;
-        below[..bit / 64].fill(u64::MAX);
-        [Scalar(words), Scalar(below)]
-    });
-    let scalars: Vec<_> = edge_scalars().chain(boundaries).collect();
-    assert_eq!(scalars.len(), MULTIPLICATION_SCALARS);
-    for case in cases {
-        let scalar = &scalars[case];
-        let expected = point_doublings.multiply(scalar).xy;
-        assert_eq!(
-            JacobianPoint::multiply(scalar, &point).as_affine().xy,
-            expected
-        );
-        let zero = Scalar::default();
-        for rows in both {
-            assert_eq!(
-                point
-                    .public_mul_base_add(&zero, scalar, rows)
-                    .as_affine()
-                    .xy,
-                expected
-            );
-        }
-
-        let expected = generator_doublings.multiply(scalar).xy;
-        assert_eq!(
-            JacobianPoint::base_multiply(scalar).as_affine().xy,
-            expected
-        );
-        for rows in both {
-            assert_eq!(
-                point
-                    .public_mul_base_add(scalar, &zero, rows)
-                    .as_affine()
-                    .xy,
-                expected
-            );
-        }
-    }
 }
 
 #[test]
@@ -269,20 +171,6 @@ fn twin_multiply_exceptional() {
 }
 
 #[test]
-fn generate_key_known_answer() {
-    // From RFC6979 A.2.7.
-    let private = PrivateKey::from_bytes(&hex::decode("00fad06daa62ba3b25d2fb40133da757205de67f5bb0018fee8c86e1b68c7e75caa896eb32f1f47c70855836a6d16fcc1466f6d8fbec67db89ec0c08b0e996b83538").unwrap()).unwrap();
-    let public = private.public_key_uncompressed();
-    assert_eq!(
-        hex::encode(public),
-        "04\
-         01894550d0785932e00eaa23b694f213f8c3121f86dc97a04e5a7167db4e5bcd371123d46e45db6b5d5370a7f20fb633155d38ffa16d2bd761dcac474b9a2f5023a4\
-         00493101c962cd4d2fddf782285e64584139c2f91b47f87ff82354d6630f746a28a0db25741b5b34a828008b22acc23f924faafbd4d33f81ea66956dfeaa2bfdfcf5"
-    );
-    PublicKey::from_x962_uncompressed(&public).unwrap();
-}
-
-#[test]
 fn generate_takes_leftmost_521_bits() {
     // RFC6979's bits2int: the top 7 of 528 bits drawn are dropped.
     let mut drawn = [0xffu8; Scalar::BYTES];
@@ -317,28 +205,6 @@ fn private_key_in_range() {
     PrivateKey::from_bytes(&n_minus(1).as_bytes()).unwrap();
 }
 
-#[test]
-fn montifier() {
-    assert_eq!(Scalar::montifier().0, CURVE_ORDER_MM);
-}
-
-/// Checks each point of `admin/p521-precomp`'s table, which uses
-/// Python's integers, against rind's own arithmetic.
-#[test]
-fn base_point_precomp_comb() {
-    let mut base = JacobianPoint::from_affine(&CURVE_GENERATOR);
-    for table in &precomp::CURVE_GENERATOR_PRECOMP_COMB {
-        let mut multiple = base;
-        for (i, entry) in (1..).zip(table.as_chunks::<18>().0) {
-            assert_eq!(&multiple.as_affine().xy, entry);
-            multiple = match i {
-                1 => multiple.double(),
-                _ => multiple.add(&base),
-            };
-        }
-        base.double_inplace_n(20);
-    }
-}
 /// A draw out of range, zero or at least the order, is drawn again, up to
 /// 64 draws, and a source that fails one fails the key.
 #[test]

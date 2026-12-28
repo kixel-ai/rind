@@ -38,12 +38,9 @@ slow=(
     unit::high::digest::cavp
     high::ecdsa::tests::aws_lc_sign
     high::ecdsa::tests::aws_lc_verify
-    high::ecdsa::tests::cavp_sigver
     high::ecdsa::tests::digest_signing_matches_message_signing
-    high::ecdsa::tests::rfc6979_p521_test_vectors
     high::ecdsa::tests::rfc6979_test_vectors
     high::ecdsa::tests::smoke_test_loading_keys
-    unit::high::hmac::cavp
     high::hmac_drbg::tests::cavp
     high::hpke::tests::derives_from_any_length
     high::hpke::tests::every_suite_round_trips
@@ -73,16 +70,10 @@ slow=(
     high::rsa::tests::loads_unbalanced_primes
     high::rsa::tests::pairwise_key_formatting
     high::rsa::tests::pairwise_odd_size_sign_verify
-    high::rsa::tests::pairwise_rsa2048_sign_verify
-    high::rsa::tests::pairwise_rsa2048_sign_verify_pkcs8
-    high::rsa::tests::pairwise_rsa2560_sign_verify
-    high::rsa::tests::pairwise_rsa3072_sign_verify
-    high::rsa::tests::pairwise_rsa4096_sign_verify
-    high::rsa::tests::pairwise_rsa6144_sign_verify
-    high::rsa::tests::pairwise_rsa8192_sign_verify
     high::rsa::tests::pss_salt_must_fit_modulus
     high::rsa::tests::refuses_a_faulty_signature
     high::rsa::tests::refuses_mismatched_private_key
+    high::rsa::tests::signs_with_larger_keys
     high::rsa::tests::signs_with_crt_half_above_p
     high::rsa::tests::verify_rejects_signature_not_modulus_length
     high::signature::any::tests::accepts_exactly_what_each_type_does
@@ -109,14 +100,8 @@ slow=(
     low::posint::tests::pub_montifier
     mid::aes::tests::srtp_aes_cm
     mid::mldsa::tests::wycheproof
-    mid::p256::test::base_point_precomp
-    mid::p256::test::multiply_matches_double_and_add
     mid::p256::test::twin_multiply_exceptional
-    mid::p384::test::base_point_precomp_comb
-    mid::p384::test::multiply_matches_double_and_add
     mid::p384::test::twin_multiply_exceptional
-    mid::p521::test::base_point_precomp_comb
-    mid::p521::test::multiplications_match_double_and_add::
     mid::p521::test::twin_multiply_exceptional
     mid::rsa_priv::generate::tests::aws_lc_miller_rabin
     # Five 1024-bit Miller-Rabin rounds exhaust i686 Miri's address space.

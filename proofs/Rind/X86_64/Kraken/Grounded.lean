@@ -57,13 +57,13 @@ theorem enters_exists (links : (text code).links N (library code) = true) (plain
     ∃ S : Site N (library code) (text code), S.Returns ∧ Enters S code s k := by
   obtain ⟨S, back, named⟩ := Site.beside s.vg.syms links
   have none : S.linkage.regions = [] := by
-    change VG.Abi.constRegions S.addr N.statics = []
+    change VG.Abi.constRegions S.linkage.addr N.statics = []
     rw [plain]; rfl
   refine ⟨S, back, same, ⟨fun n hn => (named n hn).symm, ?_, ?_, ?_, ?_, ?_, fun _ => mapped⟩, clear⟩
   · change ∀ c ∈ N.statics, _
     rw [plain]; exact fun _ h => nomatch h
   · rw [none]; exact fun _ h => nomatch h
-  · change VG.Abi.constsHeld s.vg.mem S.addr N.statics
+  · change VG.Abi.constsHeld s.vg.mem S.linkage.addr N.statics
     rw [plain]; exact fun _ h => nomatch h
   · rw [none]; exact fun _ h => nomatch h
   · rw [none]; exact fun _ h => nomatch h

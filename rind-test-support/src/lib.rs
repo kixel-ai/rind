@@ -8,6 +8,11 @@
 
 #[cfg(not(target_os = "none"))]
 pub mod freed;
+#[cfg(not(target_os = "none"))]
+mod redact;
 mod shard;
 #[cfg(not(target_os = "none"))]
 pub mod vectors;
+
+#[cfg(not(target_os = "none"))]
+pub use redact::{assert_hides, assert_redacted};

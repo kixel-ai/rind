@@ -1243,15 +1243,6 @@ impl Scalar {
         r
     }
 
-    /// Return 2^768 mod n, ie MM mod n
-    #[cfg(test)]
-    fn montifier() -> Self {
-        let mut r = Self::default();
-        let mut tmp = Self::default();
-        low::bignum_montifier(&mut r.0, &CURVE_ORDER, &mut tmp.0);
-        r
-    }
-
     /// Montgomery multiplication mod n
     ///
     /// Assumes `self` and `other` are in montgomery domain.

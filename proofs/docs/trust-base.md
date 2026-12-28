@@ -223,6 +223,11 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 - For those aarch64 calls, the words in `Rind/Aarch64/Release/`, which the rule
   names in place of a program and an encoder. `admin/prove lean` compares each file
   with the release build through `admin/aarch64-words`.
+- For x86_64 scalar SHA-512, `Rind/X86_64/Kraken/Call.lean` states how Rust
+  calls the code in `Rind/X86_64/Release/`. [The calling rule](../Foundations/Isa/README.md#calls-from-rust)
+  describes how GNU objdump and Kraken's parser pair instructions with bytes.
+  The classifier checks the Kraken revision against `PINNED_UPSTREAM` in
+  `admin/lean_foundations.py`.
 - For VG's aarch64 routines other than ML-KEM's and RSA's, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
   routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
