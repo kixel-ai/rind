@@ -1,5 +1,8 @@
 module
 public import Rind.X86_64.FunsExternal
+
+-- quote: rind/src/low/x86_64/ecp_nistz256.rs|pub(crate) fn p256_point_add_affine(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

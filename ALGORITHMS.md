@@ -13,7 +13,7 @@ alternative.
 
 The mark that starts a cell, before the ·, covers all the code the path runs,
 not one source's part of it. `admin/audit fix` writes it from
-[benchmarks/verified.toml](benchmarks/verified.toml), whose rules decide it:
+[benchmarks/verified/](benchmarks/verified/), whose [policy header](benchmarks/verified/README.md) and entries decide it:
 
 - ✓: a machine-checked proof on audited foundations shows the result is right
   for every input.
@@ -26,7 +26,7 @@ not one source's part of it. `admin/audit fix` writes it from
 
 A cell's mark is its weakest over the row's algorithms and the column's CPUs.
 Parentheses after it name the algorithms or the OS it is limited to; the
-row's others have no mark. The entry's `proof` in `verified.toml` states any
+row's others have no mark. The entry's `proof` in `benchmarks/verified/` states any
 finer limit, such as ECDSA signing's fixed-length signatures. No mark covers Windows, whose PE/COFF builds no
 proof reads. How fast each path runs, against
 aws-lc-rs and ring, is in [the CPU tiers](docs/benchmarks.md#cpu-tiers);
@@ -735,7 +735,7 @@ including the proof and test inputs that differ from the shipped code.
   forward schedule, and `admin/aes-cbc-vaes` encodes, which rind runs from sixteen blocks
 - **Verification** LLM-generated, so none of its models, specs, proofs or axioms counts as audited:
   rind vendors and owns the code, and every rind proof resting on it is unaudited (?), never ✓, as
-  [benchmarks/verified.toml](benchmarks/verified.toml) rules. [Lean
+  [benchmarks/verified/](benchmarks/verified/) rules. [Lean
   proofs](https://github.com/pyca/verified-garbage/tree/c692639e134fb199aac147ef6883c4f064390d62/lean)
   that each routine's machine code meets its contract (RFC 8439's for ChaCha20-Poly1305, RFC 7748's
   and RFC 8032's for X25519 and Ed25519, FIPS 203's for ML-KEM-768, SEC 1's, SP 800-56A's, and FIPS

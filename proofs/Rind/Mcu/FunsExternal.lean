@@ -5,6 +5,15 @@ public import Rind.Core.Random
 public import Rind.Hide
 public import Rind.Mcu.Types
 public import Rind.Mcu.Hash.FunsExternal
+
+-- quote: rind/src/low/ct.rs|        fn opaque_u32(mut v:
+-- quote: rind/src/low/ct.rs|        fn opaque_u64(mut v:
+-- quote: rind/src/low/ct.rs|        fn opaque_u64(v:
+-- quote: rind/src/low/ct.rs|        fn opaque_u32(v:
+-- quote: rind/src/low/ct.rs|scope: from:        fn opaque_u32(v:|        fn opaque_u64(v:
+
+-- quote-all: rind/src/low/ct.rs|fn opaque_u(32|64)\(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 

@@ -3,6 +3,41 @@ public import RindIsa.Proven.X86_64.Sha2
 public import Rind.AssemblyAxiom
 public import Rind.X86_64.FunsExternal
 public import Rind.X86_64.Sha2Proof
+
+
+-- quote: rind/src/low/x86_64/sha256.rs|unsafe fn compress_avx(
+-- quote: rind/src/low/x86_64/sha256.rs|unsafe fn compress_ssse3(
+-- quote: rind/src/low/x86_64/sha256.rs|unsafe fn compress_nohw(
+
+/-!
+```rust
+unsafe fn compress_avx(state: &mut [u32; 8], blocks: &[u8], _token: super::cpu::HaveAvx) {
+    // SAFETY: `blocks` is `blocks.len() / 64` readable blocks, and `_token`
+    // proves AVX.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" sha256_block_data_order_avx(state, blocks.as_ptr(), blocks.len() / 64))
+    }
+}
+
+unsafe fn compress_ssse3(state: &mut [u32; 8], blocks: &[u8], _token: super::cpu::HaveSsse3) {
+    // SAFETY: `blocks` is `blocks.len() / 64` readable blocks, and `_token`
+    // proves SSSE3.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" sha256_block_data_order_ssse3(state, blocks.as_ptr(), blocks.len() / 64))
+    }
+}
+
+unsafe fn compress_nohw(state: &mut [u32; 8], blocks: &[u8]) {
+    // SAFETY: `blocks` is `blocks.len() / 64` readable blocks.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" sha256_block_data_order_nohw(state, blocks.as_ptr(), blocks.len() / 64))
+    }
+}
+
+```
+-/
+
+
 @[expose] public section
 
 open Aeneas Aeneas.Std Rind.AssemblyAxiom VG VG.X86_64 Rind.X86_64.Sha2

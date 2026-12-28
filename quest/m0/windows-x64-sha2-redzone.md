@@ -2,7 +2,7 @@
 
 ## Goal
 
-Remove the System V `-8(%rsp)` red-zone writes from OpenSSL's x86_64 AVX2 SHA-256 and SHA-512 assembly on Windows x64 (affecting downstream `moq-dev/moq` and `moq-dev/web-transport` Windows releases), add a static no-red-zone check covering every x86_64 assembly file compiled on Windows, and explicitly scope unverified Windows PE/COFF builds out of OS-unqualified proof claims in `benchmarks/verified.toml`, `ALGORITHMS.md`, and `site/`.
+Remove the System V `-8(%rsp)` red-zone writes from OpenSSL's x86_64 AVX2 SHA-256 and SHA-512 assembly on Windows x64 (affecting downstream `moq-dev/moq` and `moq-dev/web-transport` Windows releases), add a static no-red-zone check covering every x86_64 assembly file compiled on Windows, and explicitly scope unverified Windows PE/COFF builds out of OS-unqualified proof claims in `benchmarks/verified/README.md`, `ALGORITHMS.md`, and `site/`.
 
 Non-goals: building a Windows PE/COFF object-byte equivalence verifier (`admin/pe-bytes`) or Windows drop-glue proofs, or altering the Linux ELF / Apple Mach-O OpenSSL AVX2 assembly or their HOL Light proofs (`proofs/hol-light/x86_64/sha{256,512}_block_data_order_avx2.ml`).
 
@@ -12,7 +12,7 @@ Culprit PR: [kixel-ai/rind#353](https://github.com/kixel-ai/rind/pull/353) impor
 
 Decided 2026-12-24 (maintainer, `/quest-plan`):
 - ✅ Import OpenSSL's `mingw64` (`extern "win64"`) flavor in `admin/import-openssl` for `#[cfg(target_os = "windows")]` so Windows x64 gets zero `-8(%rsp)` red-zone writes and native Win64 ABI / SEH unwind metadata without touching Linux `.linux.s`, Apple `.apple.s`, or either HOL Light proof (rejected: patching `.linux.s` and updating both HOL Light proofs; disabling OpenSSL AVX2 SHA-2 on Windows x64).
-- ✅ Explicitly scope Windows PE/COFF as unverified at the object-byte level in `benchmarks/verified.toml`, `ALGORITHMS.md`, and `site/` and add a static no-red-zone check rather than building a full `admin/pe-bytes` verifier right now (rejected: adding `admin/pe-bytes` in this quest).
+- ✅ Explicitly scope Windows PE/COFF as unverified at the object-byte level in `benchmarks/verified/README.md`, `ALGORITHMS.md`, and `site/` and add a static no-red-zone check rather than building a full `admin/pe-bytes` verifier right now (rejected: adding `admin/pe-bytes` in this quest).
 
 Implementation steps:
 1. **Import OpenSSL `mingw64` x86_64 flavor**:
@@ -22,7 +22,7 @@ Implementation steps:
 2. **Add static Windows x64 no-red-zone gate**:
    - Add a check (in `admin/audit` or a dedicated check run by `just ci` on `rind/src/low/x86_64/**`) that inspects every x86_64 `.s` file and `naked_asm!` routine compiled on Windows (i.e., not gated out by `target_os = "windows"` / `target_vendor = "apple"`) and fails on any negative `%rsp` memory operand (`-[0-9]+(%rsp)` or `[rsp - ...]`) or unprobed `>4 KiB` stack subtraction. Add a negative unit test proving the check rejects `-8(%rsp)`.
 3. **Explicitly scope unverified Windows PE/COFF in proof docs and metadata**:
-   - Update `benchmarks/verified.toml`'s header rule, `docs/benchmarks.md` / `site/src/lib/verified.ts`, `proofs/docs/trust-base.md`, and `proofs/docs/release-rust.md` to state explicitly that object-byte verification (`admin/prove-bytes`, `admin/apple-bytes`) and release drop-glue proofs cover Linux ELF (and macOS Mach-O where `apple-bytes` checks), never Windows PE/COFF.
+   - Update `benchmarks/verified/README.md` policy header, `docs/benchmarks.md` / `site/src/lib/verified.ts`, `proofs/docs/trust-base.md`, and `proofs/docs/release-rust.md` to state explicitly that object-byte verification (`admin/prove-bytes`, `admin/apple-bytes`) and release drop-glue proofs cover Linux ELF (and macOS Mach-O where `apple-bytes` checks), never Windows PE/COFF.
 4. **Validation**:
    - Run `just ci`, `admin/audit check`, `admin/regenerate` check against the pinned OpenSSL commit, and build & run `rind`'s SHA-256/SHA-512 + `abi-check` tests on `x86_64-pc-windows-msvc` (via the `windows` host per `HOSTS.md`).
 

@@ -15,6 +15,8 @@ import tempfile
 import tomllib
 from typing import NamedTuple
 
+from verified import load as load_verified_inventory
+
 import lean_copies
 from lean_axioms import STANDARD, load_allowed
 from lean_foundations import (
@@ -1309,7 +1311,7 @@ INPUT_PATHSPECS = (
     "proofs", "admin/lean_*.py", "admin/lean-reviewed", "admin/lean-modules", "admin/lean-translations",
     "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/prove-bytes", "admin/kernel-replay*",
     "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/s2n_fork.py", "admin/proof-quotes",
-    "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/assembly-wrapper-bindings",
+    "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/verified.py", "admin/proof-quotes-hand-models", "admin/assembly-wrapper-bindings",
     "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/kraken-objects", "admin/aarch64-words", "admin/vg-*",
     "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
     *(f":(exclude){doc}" for doc in PROOF_DOCS),
@@ -1378,7 +1380,7 @@ def read_summary(roots, *, check_inputs=True, path=None):
     path = SUMMARY if path is None else path
     inputs, evidence = load_summary(path.read_text(), path)
     if (theorems := {name for name in evidence if ":" not in name}) != roots:
-        raise ValueError(f"{path}: invalid Lean evidence: benchmarks/verified.toml pins other theorems, such as "
+        raise ValueError(f"{path}: invalid Lean evidence: benchmarks/verified/ pins other theorems, such as "
                          f"{min(theorems ^ roots)}. `just prove lean --changed` writes the right file")
     if check_inputs and inputs != input_digest(roots):
         raise ValueError(f"{path}: stale Lean evidence, proof inputs differ from this checkout. Run admin/prove lean")
@@ -1598,7 +1600,7 @@ def reaches(name, old, new, owners, affected):
 
 
 def moved_marks(entries, old, new):
-    """The entries of benchmarks/verified.toml whose mark the evidence no
+    """The entries of benchmarks/verified/ whose mark the evidence no
     longer fits: a ✓ that something now blocks, or a ? that nothing does."""
     def held(e, evidence):
         return any(evidence[t]["blockers"] for t in e["theorems"]) or bool(open_assumptions(e["theorems"], evidence))
@@ -1631,7 +1633,7 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None, 
                  for t in sorted(keys) if committed.get(t) != evidence.get(t)}
     marks = list(moved_marks(entries, committed, committed | evidence if delta else evidence))
     for mark in marks:
-        print(f"\nneeds the maintainer: benchmarks/verified.toml {mark}", file=sys.stderr)
+        print(f"\nneeds the maintainer: benchmarks/verified/ {mark}", file=sys.stderr)
     if not differing:
         print(f"lean_dependencies: all {len(keys)} theorem verdicts match {SUMMARY}", file=sys.stderr)
         return not marks or affected is not None
@@ -1698,12 +1700,11 @@ def merge_conflicted():
 
 
 if __name__ == "__main__":
-    # Before benchmarks/verified.toml, which the same merge may have left in conflict.
+    # Before benchmarks/verified/, which the same merge may have left in conflict.
     if sys.argv[1:] == ["--merge"]:
         merge_conflicted()
         sys.exit()
-    with (ROOT / "benchmarks/verified.toml").open("rb") as inventory:
-        entries = tomllib.load(inventory)["verified"]
+    entries = load_verified_inventory(ROOT / "benchmarks/verified")
     roots = theorem_roots(entries)
     signing = full_theorems(entries) - AWAITING_HUMAN_REVIEW
     if sys.argv[1:] in (["--inputs"], ["--pass-inputs"]):
@@ -1793,7 +1794,7 @@ if __name__ == "__main__":
         _, committed = load_summary(SUMMARY.read_text(), SUMMARY)
         committed_roots = {name for name in committed if ":" not in name}
         if committed_roots != roots:
-            sys.exit("--delta requires the committed theorem set to match benchmarks/verified.toml; restore the merged snapshot and run a full `admin/prove lean`")
+            sys.exit("--delta requires the committed theorem set to match benchmarks/verified/; restore the merged snapshot and run a full `admin/prove lean`")
         modules = set(Path(affected[0]).read_text().split())
         compare_roots, replay_roots = delta_roots(directory, roots, modules)
         if missing := missing_delta_roots(committed, compare_roots, replay_roots, refreshed):

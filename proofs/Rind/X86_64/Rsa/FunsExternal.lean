@@ -1,5 +1,8 @@
 module
 public import Rind.X86_64.Rsa.AssemblyExternal
+
+-- quote: rind/src/low/x86_64/rsaz.rs|fn storage_crosses_page(
+
 @[expose] public section
 
 /-! The functions the x86_64 RSA translation leaves opaque, which it reaches

@@ -1,6 +1,10 @@
 module
 public import Rind.X86_64.Generated.VgP384
 public import Rind.VgP384
+
+-- quote: rind/src/low/x86_64/p384_vg.rs|    pub(crate) fn public_key(
+-- quote: rind/src/low/x86_64/p384_vg.rs|    pub(crate) fn ecdsa_verify(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result VG.Spec.Weierstrass
 

@@ -20,7 +20,7 @@
 # items need a feature, or whose README links outside its own folder, which
 # breaks on crates.io and docs.rs.
 # They also cover the proof mark that starts each cell of ALGORITHMS.md's two
-# algorithm tables, which benchmarks/verified.toml's entries for rind decide,
+# algorithm tables, which benchmarks/verified/'s entries for rind decide,
 # matched as admin/bench-report matches them to a host.
 # `hygiene` checks what prose names, over the whole tree: a comment or page
 # that cites an UPSTREAM.md entry names its heading, code cites each entry with
@@ -30,6 +30,7 @@
 import fnmatch, importlib.machinery, importlib.util, itertools, os, pathlib, re, subprocess, sys, textwrap, tomllib
 
 import lean_copies
+from verified import load as load_verified_inventory
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ALGORITHMS = ROOT / "ALGORITHMS.md"
@@ -258,7 +259,7 @@ def load_bench_report():
 
 
 # The operations behind each row of ALGORITHMS.md's algorithm tables, as
-# patterns over the names benchmarks/verified.toml uses, by the part of the row
+# patterns over the names benchmarks/verified/ uses, by the part of the row
 # they are. A part with no pattern is one no entry can name, so a mark on the
 # rest of its row says which parts it covers.
 HASHES = {f"SHA-{n}": n for n in (256, 384, 512)}
@@ -425,7 +426,7 @@ def render_algorithms(text, marks):
 
 
 def load_marks():
-    return Marks(tomllib.loads((ROOT / "benchmarks/verified.toml").read_text(encoding="utf-8"))["verified"])
+    return Marks(load_verified_inventory(ROOT / "benchmarks/verified"))
 
 
 def replace(text, markers, table):

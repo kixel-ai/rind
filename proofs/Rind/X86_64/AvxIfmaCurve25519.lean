@@ -1,5 +1,9 @@
 module
 public import Rind.X86_64.VgCurve25519
+
+-- quote: rind/src/low/x86_64/curve25519_avx_ifma.rs|    pub(crate) fn x25519(
+-- quote: rind/src/low/x86_64/curve25519_avx_ifma.rs|    pub(crate) fn ed25519_verify(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 

@@ -1,6 +1,9 @@
 module
 public import Rind.X86_64.Types
 public import Rind.X86_64.KeccakLanesExternal
+
+-- quote: rind/src/low/x86_64/cpu.rs|impl HaveFp16ForVgHmac {
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

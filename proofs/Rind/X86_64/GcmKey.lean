@@ -2,6 +2,15 @@ module
 public import Rind.X86_64.AesGcmAny
 public import Rind.X86_64.AesGcmApi
 public import Rind.GcmSlices
+
+-- quote: rind/src/aead/gcm.rs|pub enum TagLength {
+-- quote: rind/src/aead/gcm.rs|impl TagLength {
+-- quote: rind/src/aead/gcm.rs|pub struct Iv<'a>(&'a [u8]);
+-- quote: rind/src/aead/gcm.rs|pub struct Key {
+-- quote: rind/src/aead/gcm.rs|impl Key {
+-- quote: rind/src/aead/gcm.rs|pub struct Tag {
+-- quote: rind/src/aead/gcm.rs|impl AsRef<[u8]> for Tag {
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale
 

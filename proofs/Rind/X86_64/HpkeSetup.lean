@@ -8,6 +8,10 @@ public import Rind.X86_64.P384Agreement
 public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.Setup.Funs
 public import Rind.X86_64.EcdsaPublicKey
+
+-- quote: rind/src/high/agreement.rs|    fn decode_spki<
+-- quote: rind/src/high/agreement.rs|    pub fn from_spki(algorithm:
+
 -- COPY-BEGIN assembly
 public import Rind.X86_64.XWingApi
 -- COPY-END assembly

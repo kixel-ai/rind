@@ -85,7 +85,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     root = Path(directory)
     (root / "admin").mkdir()
     shutil.copy2(ROOT / "admin/test-scope.toml", root / "admin")
-    for script in ("prove", "lean-modules", "lean-copies", "lean_copies.py", "lean_source.py", "lean_axioms.py", "lean_foundations.py", "s2n_fork.py", "memory-budget"):
+    for script in ("prove", "lean-modules", "lean-copies", "lean_copies.py", "lean_source.py", "lean_axioms.py", "lean_foundations.py", "verified.py", "s2n_fork.py", "memory-budget"):
         shutil.copy2(ROOT / "admin" / script, root / "admin")
     (root / "admin/lean-copies").chmod(0o755)
     lakefile = f'[[lean_lib]]\nname = "RindGenerated"\nglobs = [\n]\n'
@@ -462,7 +462,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     # What decides a verdict checks them all, though it affects no module. Where
     # neither changes, main's run has nothing new to judge.
     for path, steps in (("admin/lean-reviewed", ["fixtures", "verdicts-full"]), ("admin/lean_axioms.py", ["fixtures", "verdicts-full"]),
-                        ("benchmarks/verified.toml", ["apple", "verdicts-full"]), ("admin/hol-axioms-x86_64.toml", ["verdicts-full"])):
+                        ("benchmarks/verified/aes.toml", ["apple", "verdicts-full"]), ("admin/hol-axioms-x86_64.toml", ["verdicts-full"])):
         kept = (root / path).read_text() if (root / path).exists() else None
         write(root / path, (kept or "") + "# edit\n")
         found = select()
@@ -798,7 +798,7 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
     write(root / chacha_source, chacha_original)
     pins = ["Example.keep", "Example.also", "rind.aarch64.copied", "rind.armv7.copied", "rind.aarch64.aes_gcm_new",
             "rind.x86_64.chachaapi.chacha20_poly1305_new"]
-    write(root / "benchmarks/verified.toml", f"[[verified]]\ntheorems = {json.dumps(pins)}\n")
+    write(root / "benchmarks/verified/aes.toml", f"[[verified]]\ntheorems = {json.dumps(pins)}\n")
 
     from lean_dependencies import summary_text
 

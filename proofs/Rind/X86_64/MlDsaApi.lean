@@ -1,5 +1,11 @@
 module
 public import Rind.X86_64.MlDsaVerifyFips
+
+-- quote: rind/src/mid/mldsa.rs|const Q:
+-- quote: rind/src/mid/mldsa.rs|macro_rules! params {
+-- quote: rind/src/mid/mldsa.rs|params! {
+-- quote: rind/src/mid/util.rs|impl<const LEN: usize> ByteArray for [u8; LEN] {
+
 @[expose] public section
 
 /-!

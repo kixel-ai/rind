@@ -1,6 +1,10 @@
 module
 public import Rind.X86_64.Funs
 public import Rind.X86_64.MlKem.Types
+
+-- quote: rind/src/low/mlkem.rs|pub(crate) fn mlkem_keygen_interleaves(
+-- quote: rind/src/low/mlkem.rs|pub(crate) fn mlkem_sample_8x_keccak(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.x86_64.mlkem
 set_option linter.dupNamespace false

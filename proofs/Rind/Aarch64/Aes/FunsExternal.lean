@@ -3,6 +3,9 @@ public import Rind.Aarch64.Funs
 public import Rind.Aarch64.Aes.Types
 public import Rind.Aarch64.Aes.AssemblyExternal
 public import Rind.Aes
+
+-- quote: rind/src/low/aarch64/aes_gcm.rs|fn in_low_half(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

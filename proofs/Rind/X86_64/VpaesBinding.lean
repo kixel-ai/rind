@@ -3,6 +3,16 @@ public import Rind.BytesLayout
 public import Rind.X86_64.VpaesLayout
 public import Rind.Abi
 public import Rind.X86_64.VpaesModel
+
+-- quote: rind/src/low/x86_64/vpaes_x86_64.rs|#[repr(C, align(16))]
+-- quote: rind/src/low/x86_64/vpaes_x86_64.rs|scope: from:unsafe impl low::generic::zeroise::Zeroable for VpaesKey|#[repr(C, align(16))]
+-- quote: rind/src/low/x86_64/vpaes_x86_64.rs|unsafe fn set_encrypt_key_asm(
+-- quote: rind/src/low/x86_64/vpaes_x86_64.rs|unsafe fn set_decrypt_key_asm(
+-- quote: rind/src/low/x86_64/vpaes_x86_64.rs|unsafe fn encrypt_asm(
+-- quote: rind/src/low/x86_64/vpaes_x86_64.rs|unsafe fn decrypt_asm(
+-- quote: rind/src/low/x86_64/vpaes_x86_64.rs|unsafe fn ctr32_asm(
+-- quote: rind/src/low/x86_64/vpaes_x86_64.rs|unsafe fn cbc_asm<
+
 @[expose] public section
 
 /-!

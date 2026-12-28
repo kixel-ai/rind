@@ -7,6 +7,11 @@ public import Rind.X86_64.Types
 public import Rind.Core.Fmt
 public import Rind.X86_64.Bignum.FunsExternal
 public import Rind.X86_64.Hash.FunsExternal
+
+
+
+-- quote: rind/src/low/generic/zeroise.rs|pub(crate) fn zeroise<
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 

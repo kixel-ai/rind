@@ -361,6 +361,12 @@ def check_rattle():
         unique(rf"^def {name} [^\n]* :=\n  {body}$", text, f"{label}'s {name} applying Rattle's function", re.M)
 
 
+def check_hand_models():
+    """Check every inline Rust item quote in a hand-model Lean header."""
+    checker = runpy.run_path(str(ROOT / "admin/proof-quotes-hand-models"))
+    checker["check"]()
+
+
 def main():
     match sys.argv[1:]:
         case ["rust", file, output]:
@@ -374,14 +380,17 @@ def main():
             check_vale(symbols)
             check_sha(symbols)
             check_rattle()
+            check_hand_models()
             if wrong := CHECKED ^ {axiom for axioms in GROUPS.values() for axiom in axioms}:
                 raise ValueError(f"listed but not checked, or checked but not listed: {sorted(wrong)}")
         case ["list"]:
             for group, axioms in GROUPS.items():
                 for module, name, rust in axioms:
                     print(group, module + ".lean", name, rust)
+        case ["hand-models"]:
+            check_hand_models()
         case _:
-            sys.exit("usage: admin/proof-quotes check | list | rust <model.lean> <output.rs>")
+            sys.exit("usage: admin/proof-quotes check | hand-models | list | rust <model.lean> <output.rs>")
 
 
 if __name__ == "__main__":

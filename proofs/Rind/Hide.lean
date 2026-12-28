@@ -1,5 +1,10 @@
 module
 public import Aeneas
+
+
+-- quote: rind/src/low/generic/hide.rs|pub(crate) fn hide(mut v:
+-- quote: rind/src/low/generic/hide.rs|pub(crate) fn hide(v:
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 

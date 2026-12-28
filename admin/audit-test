@@ -227,7 +227,7 @@ class DocsRsTests(unittest.TestCase):
 
 
 class MarksTests(unittest.TestCase):
-    """The marks verified.toml's entries give cells of ALGORITHMS.md's tables."""
+    """The marks benchmarks/verified/'s entries give cells of ALGORITHMS.md's tables."""
 
     @classmethod
     def setUpClass(cls):

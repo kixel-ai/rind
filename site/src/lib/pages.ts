@@ -90,7 +90,7 @@ export function auditMarkdown(a: verified.Audit, checked = verified.replay): str
 		a.awaiting ? `**Awaiting the maintainer’s signature.** ${lines} recorded so far. Unsigned foundations remain in this proof.` : `**${lines}** in the signed foundations.`,
 		...(stale ? [stale] : []),
 		a.claim,
-		`The [proof inventory](${repoUrl}/blob/main/benchmarks/verified.toml) describes ${a.scope}.`,
+		`The [proof inventory](${repoUrl}/blob/main/benchmarks/verified/) describes ${a.scope}.`,
 		"## Replay",
 		a.replay ? `The last full replay [passed on ${a.replay.date}](${a.replay.url}) at \`${a.replay.commit}\`.` : "This build has no record of a passing full replay.",
 		a.hol_light === "not used" ? "This proof uses no HOL Light axioms." :

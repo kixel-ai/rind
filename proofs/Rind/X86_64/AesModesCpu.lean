@@ -1,5 +1,9 @@
 module
 public import Rind.X86_64.AesOps.Types
+
+-- quote: rind/src/low/x86_64/cpu.rs|impl HaveVaesForVgAesCtr {
+-- quote: rind/src/low/x86_64/cpu.rs|impl HaveVaesForAesCbc {
+
 @[expose] public section
 
 open Aeneas Aeneas.Std Result

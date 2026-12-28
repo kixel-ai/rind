@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import lean_copies
+from verified import load as load_verified_inventory
 from lean_source import HEADER, ID_FIRST, ID_REST, imports, skip_trivia, strip
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -255,7 +256,7 @@ CHECKS = {
     # The release build's bytes for Apple against those for Linux. The full Lean
     # run leaves it to the workflow's `bytes` job, which runs only on main.
     "apple": Check(
-        RELEASE + r"|admin/(apple-bytes|prove-bytes)|benchmarks/verified\.toml"
+        RELEASE + r"|admin/(apple-bytes|prove-bytes)|benchmarks/verified(?:/.*)?"
         r"|proofs/(hol-light/objects\.txt|verified-garbage/RindIsa/Proven(\.lean|/.*\.lean))"
     ),
     "pilot": Check(r"proofs/verified-garbage/(lakefile\.toml|lake-manifest\.json)", ("ArmPilot.Axioms",)),
@@ -285,7 +286,7 @@ CHECKS = {
     # The paths are all else admin/lean_dependencies.py classifies them by, as
     # admin/lean-verdicts-test checks, and what lists Aeneas's output for it.
     "verdicts": Check(
-        r"benchmarks/verified[^/]*|admin/(lean_(axioms|dependencies|foundations|source)\.py"
+        r"benchmarks/verified(?:/.*)?|admin/(verified\.py|lean_(axioms|dependencies|foundations|source)\.py"
         r"|kernel-replay\.lean|s2n_fork\.py|lean(-reviewed|[-_]copies(\.py)?)|translation-cache\.sh|proof-quotes"
         r"|hol-axioms(-x86_64|-aarch64)?\.toml)"
         r"|proofs/(allowed-axioms\.jsonl|lake-manifest\.json)|thirdparty/s2n-bignum/RIND\.md"
@@ -307,8 +308,8 @@ MORE_INPUTS = (
 # Inputs a scoped run needs no selection for: it runs or reads them itself, or
 # `just ci` or main's nightly run checks them, or the lines `left` always holds cover them.
 COVERED = re.compile(
-    r"admin/(import-(fiat|hacl|proof-quotes|vg-models)|proof-quotes|lean-modules|ledger|test-scope\.toml"
-    r"|check-hand-model-quotes|check-quote\.sh|tcb-allowlist|hol-axioms.*)"
+    r"admin/(import-(fiat|hacl|proof-quotes|vg-models)|proof-quotes(-hand-models)?|lean-modules|ledger|test-scope\.toml"
+    r"|proof-quotes|verified\.py|check-quote\.sh|tcb-allowlist|hol-axioms.*)"
     r"|proofs/(hol-light|upstream-statements)/.*"
 )
 # A line of `Rind.CallBoundary`'s `exemptions`: a calling rule and its number of calls.
@@ -584,9 +585,9 @@ def affected(base):
     # A name can vanish even with the same short name in the new source.
     # Compare scope and visibility commands as well as qualified declarations.
     pinned = set()
-    manifest = ROOT / "benchmarks/verified.toml"
+    manifest = ROOT / "benchmarks/verified"
     if manifest.exists() and (ROOT / SNAPSHOT).exists():
-        verified = tomllib.loads(manifest.read_text())
+        verified = {"verified": load_verified_inventory(manifest)}
         snapshot = json.loads((ROOT / SNAPSHOT).read_text())
         pinned = {theorem for entry in verified["verified"] for theorem in entry.get("theorems", [])}
         if pinned != {t for t in snapshot["theorems"] if ":" not in t}:

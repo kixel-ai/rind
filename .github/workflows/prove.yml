@@ -113,7 +113,8 @@ on:
       - admin/tcb-allowlist
       - admin/prove
       - admin/check-quote.sh
-      - admin/check-hand-model-quotes
+      - admin/proof-quotes-hand-models
+      - admin/verified.py
       - admin/translation-cache.sh
       - admin/proof-quotes
       - admin/import-proof-quotes
@@ -134,7 +135,7 @@ on:
       - admin/hol_replays.py
       - admin/s2n_fork.py
       - admin/test-hol-axioms
-      - benchmarks/verified.toml
+      - benchmarks/verified/**
       - admin/upstream
       - admin/import-mlkem-native
       - admin/import-vg

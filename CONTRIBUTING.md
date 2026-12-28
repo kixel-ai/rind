@@ -158,9 +158,9 @@ host requirements and individual proof commands.
 
 ## Benchmark proof marks
 
-`benchmarks/verified.toml` pins the Lean theorems behind each claim, by fully
+`benchmarks/verified/` pins the Lean theorems behind each claim, by fully
 qualified name and with every target's copies. Each name must exist in the
-current tree, even where `link` points to an older commit. Its header says what
+current tree, even where `link` points to an older commit. Its [policy header](benchmarks/verified/README.md) says what
 each mark means, and `admin/lean_foundations.py` what a ✓ may rest on: no
 unaudited axiom under the theorem, no unaudited definition under a statement,
 and no open assumption, besides the [maintainer's

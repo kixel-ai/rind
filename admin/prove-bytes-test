@@ -182,11 +182,14 @@ done
     def setUp(self):
         self.work = scratch(self)
         for name in ("admin/prove", "admin/translation-cache.sh", ".github/workflows/prove.yml",
-                     "proofs/hol-light/objects.txt", "admin/apple-bytes", "admin/prove-bytes", "admin/import-mlkem-native",
-                     "ALGORITHMS.md", "benchmarks/verified.toml", "Cargo.lock", "rind/Cargo.toml"):
+                     "proofs/hol-light/objects.txt", "admin/apple-bytes", "admin/verified.py", "admin/prove-bytes", "admin/import-mlkem-native",
+                     "ALGORITHMS.md", "benchmarks/verified", "Cargo.lock", "rind/Cargo.toml"):
             path = self.work / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(ROOT / name, path)
+            if (ROOT / name).is_dir():
+                shutil.copytree(ROOT / name, path)
+            else:
+                shutil.copy(ROOT / name, path)
         # Fill each declared path with a tiny input. Expand globs in the real checkout.
         inventory = self.script.split("result_shells[")[0] + """
 files_hash() { printf '%s\\n' "$@" >&3; }
@@ -231,9 +234,9 @@ done 3>&1
             # Of these files, `bytes` hashes only what it reads.
             ("ALGORITHMS.md", "", "edit", set()),
             ("ALGORITHMS.md", "<!-- admin/prove-bytes inventory -->\n", "<!-- admin/prove-bytes inventory -->\nedit", {"bytes"}),
-            ("benchmarks/verified.toml", "", "# edit\n", set()),
-            ("benchmarks/verified.toml", 'library = "rind"\n', 'library = "rind"\nnotes_edit = "edit"\n', set()),
-            ("benchmarks/verified.toml", 'library = "rind"\n', 'library = "changed"\n', {"bytes"}),
+            ("benchmarks/verified/aes.toml", "", "# edit\n", set()),
+            ("benchmarks/verified/aes.toml", 'library = "rind"\n', 'library = "rind"\nnotes_edit = "edit"\n', set()),
+            ("benchmarks/verified/aes.toml", 'library = "rind"\n', 'library = "changed"\n', {"bytes"}),
             ("Cargo.lock", 'name = "aws-lc-rs"\nversion = "', 'name = "aws-lc-rs"\nversion = "9', set()),
             ("Cargo.lock", 'name = "cfg-if"\nversion = "', 'name = "cfg-if"\nversion = "9', {"bytes"}),
             ("admin/wrapper-abi/manifest.py", "", "edit", {"bytes", "lean"}),
@@ -257,7 +260,7 @@ done 3>&1
 
     def test_an_unreadable_input_gives_no_key(self):
         for name, old in [
-            ("ALGORITHMS.md", "<!-- end admin/prove-bytes inventory -->"), ("benchmarks/verified.toml", "[[verified]]"),
+            ("ALGORITHMS.md", "<!-- end admin/prove-bytes inventory -->"), ("benchmarks/verified/aes.toml", "[[verified]]"),
             ("Cargo.lock", 'name = "cfg-if"'), ("rind/build.rs", None),
         ]:
             with self.subTest(name=name):

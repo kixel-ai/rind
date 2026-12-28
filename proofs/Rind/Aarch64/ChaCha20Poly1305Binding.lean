@@ -6,6 +6,13 @@ public import Rind.Aarch64.ChaCha20.FunsExternal
 public import Rind.Aarch64.ChaCha20Poly1305Layout
 public import Rind.Aarch64.SailCallLayout
 public import VerifiedGarbage.TCB.AArch64.Target
+
+
+-- quote: rind/src/low/aarch64/chacha20poly1305.rs|fn seal_aws_lc(
+-- quote: rind/src/low/aarch64/chacha20poly1305.rs|fn open_aws_lc(
+-- quote: rind/src/low/aarch64/chacha20poly1305.rs|#[repr(C, align(16))]
+-- quote: rind/src/low/aarch64/chacha20poly1305.rs|impl Data {
+
 @[expose] public section
 
 open Aeneas Aeneas.Std Rind.AssemblyAxiom VG VG.AArch64 rind.spec

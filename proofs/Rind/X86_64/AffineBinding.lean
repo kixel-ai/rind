@@ -4,6 +4,33 @@ public import Rind.AssemblyAxiom
 public import Rind.Spec.Nist
 public import Rind.X86_64.FunsExternal
 public import Rind.X86_64.AffineLayout
+
+
+-- quote: rind/src/low/x86_64/ecp_nistz256.rs|fn affinex_call(
+-- quote: rind/src/low/x86_64/ecp_nistz256.rs|fn affine_call(
+
+/-!
+```rust
+fn affinex_call(p1: &mut [u64; 12], p2: &[u64; 8], _: HaveBmi2Adx) {
+    // SAFETY: The token proves BMI2 and ADX. Both buffers have the required
+    // sizes and the routine copies them before writing through the first pointer.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" ecp_nistz256_point_add_affinex(&raw mut *p1, &raw mut *p1, p2))
+    }
+}
+
+fn affine_call(p1: &mut [u64; 12], p2: &[u64; 8]) {
+    // SAFETY: SSE2 is baseline. Both buffers have the required sizes and
+    // the routine copies them before writing through the first pointer.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" ecp_nistz256_point_add_affine(&raw mut *p1, &raw mut *p1, p2))
+    }
+}
+
+```
+-/
+
+
 @[expose] public section
 
 /-! The two checked System V calls have one mutable Jacobian argument,

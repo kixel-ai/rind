@@ -197,7 +197,7 @@ restated as a work list:
 2. A hand port of aws-lc's integer GHASH, and rind's own bitsliced AES. For bitsliced AES and integer GHASH, focus on constant time.
    Lean covers both's functional correctness on x86_64 and armv7, and the AES's on the portable backend.
 3. Imported assembly, and rind's structured copies of it, on each path without a
-   ✓ in [ALGORITHMS.md](../../ALGORITHMS.md). `benchmarks/verified.toml` says
+   ✓ in [ALGORITHMS.md](../../ALGORITHMS.md). `benchmarks/verified/` says
    what each proof covers and assumes. Read the generated copies through their
    generators, such as `admin/chacha20poly1305-x86/generate`.
 4. The Lean trust base: for each restated axiom, that it is the upstream

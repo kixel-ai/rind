@@ -3,6 +3,52 @@ public import Rind.AssemblyAxiom
 public import Rind.BytesLayout
 public import Rind.X86_64.ChaCha20Poly1305Layout
 public import Rind.X86_64.ChaCha20.FunsExternal
+
+-- quote: rind/src/low/x86_64/chacha20poly1305.rs|fn one_pass(
+/-!
+```rust
+fn one_pass(
+    _: HaveSse41,
+    avx2: Option<HaveAvx2>,
+    key: &[u8; 32],
+    nonce: &[u8; 12],
+    aad: &[u8],
+    inout: &mut [u8],
+    seal: bool,
+) -> [u8; 16] {
+    let data = Data {
+        key: *key,
+        // Block 0 keys Poly1305.
+        counter: 0,
+        nonce: *nonce,
+    };
+    let ptr = inout.as_mut_ptr();
+    // SAFETY: `inout` is `inout.len()` readable and writable bytes, which the
+    // routines allow to alias exactly, `aad` is `aad.len()` readable bytes,
+    // and `data` is the block they read. The tokens prove SSSE3 and SSE4.1,
+    // and AVX2 and BMI2 for the AVX2 halves.
+    let tag: u128 = unsafe {
+        match (seal, avx2) {
+            (true, Some(_)) => {
+                asm_call!(unsafe extern "sysv64" seal_avx2(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data))
+            }
+            (false, Some(_)) => {
+                asm_call!(unsafe extern "sysv64" open_avx2(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data))
+            }
+            (true, None) => {
+                asm_call!(unsafe extern "sysv64" seal_sse(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data))
+            }
+            (false, None) => {
+                asm_call!(unsafe extern "sysv64" open_sse(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data))
+            }
+        }
+    };
+    tag.to_le_bytes()
+}
+
+```
+-/
+
 @[expose] public section
 
 open Aeneas Aeneas.Std VG VG.X86_64 Rind.AssemblyAxiom rind.x86_64.asm

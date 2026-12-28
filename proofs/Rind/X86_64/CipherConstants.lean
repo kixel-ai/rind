@@ -1,5 +1,10 @@
 module
 public import Rind.X86_64.Aes.Types
+
+-- quote: rind/src/cipher.rs|pub static AES_128:
+-- quote: rind/src/cipher.rs|pub static AES_192:
+-- quote: rind/src/cipher.rs|pub static AES_256:
+
 @[expose] public section
 open Aeneas Aeneas.Std
 

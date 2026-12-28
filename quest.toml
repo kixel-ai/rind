@@ -190,14 +190,14 @@ inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/versions.sh"]
 run = "sh/dispatch.sh task versions"
 
 # ALGORITHMS.md's sources share the overview's pins and the license manifest,
-# and its proof marks come from benchmarks/verified.toml, as admin/bench-report
+# and its proof marks come from benchmarks/verified/, as admin/bench-report
 # matches its entries.
 # docs/audit/overview.md's pins table is generated from the files that hold the pins, its
 # `unsafe` table must name every area whose Rust files hold `unsafe`, and the
 # quests it links name gaps that finishing them closes.
 [tests.audit]
 tier = "pr"
-paths = ["ALGORITHMS.md", "docs/audit/overview.md", "Cargo.lock", "rind*/Cargo.toml", "rind*/README.md", "README.md", "**/*.rs", "quest/"]
+paths = ["ALGORITHMS.md", "docs/audit/overview.md", "admin/verified.py", "Cargo.lock", "rind*/Cargo.toml", "rind*/README.md", "README.md", "**/*.rs", "quest/"]
 inputs = [
   "admin/constant_time.py",
   ".gitignore",
@@ -213,7 +213,7 @@ inputs = [
   "admin/lean_foundations.py",
   "admin/lean_source.py",
   "admin/s2n_fork.py",
-  "benchmarks/verified.toml",
+  "benchmarks/verified/",
   "proofs/copies.toml",
   "admin/sources.toml",
   "admin/upstream-licenses.toml",
@@ -395,7 +395,7 @@ tier = "pr"
 # sources and direct dependencies from which the full replay builds its
 # untracked translations, but not the proof shell, which the replay key covers.
 paths = [
-  "docs/benchmarks.md", "README.md", "benchmarks/", "quest/", "rind-rustls/tests/allocations.rs",
+  "docs/benchmarks.md", "README.md", "benchmarks/", "admin/verified.py", "quest/", "rind-rustls/tests/allocations.rs",
   "proofs/", "thirdparty/s2n-bignum/", "rind/src/", "rind/build.rs", "rind/Cargo.toml",
   "Cargo.toml", "Cargo.lock", "flake.nix", ".github/workflows/prove.yml", "sh/release-proved.sh",
 ]
@@ -403,7 +403,7 @@ inputs = [
   "admin/constant_time.py", "admin/replay_status.py", "ALGORITHMS.md",
   "admin/bench-report", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/proof-docs-test",
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
-  "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes",
+  "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/proof-quotes-hand-models",
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*",
   "admin/linked-words", "admin/kraken-objects", "admin/aarch64-words", "admin/vg-*", "admin/translation-cache.sh", "admin/upstream", "admin/spec-tests/check-core-models",
   "admin/test-lean-dependencies",
@@ -424,7 +424,7 @@ paths = [
   "proofs/Rind/*/*Ct.lean", "proofs/Rind/*/*Asm.lean", "proofs/Rind/Aarch64/AesBlock.lean",
   "README.md", "benchmarks/", "flake.nix", "quest/m2/README.md", "rind-rustls/tests/allocations.rs", "rind/src/low/", "thirdparty/s2n-bignum/",
   "proofs/Rind/*/Axioms.lean", "proofs/Rind/*/Generated/", "proofs/Rind/Sha3.lean", "proofs/copies.toml", "proofs/hol-light/objects.txt", "proofs/verified-garbage/RindIsa/Proven.lean", "proofs/verified-garbage/RindIsa/Proven/",
-  "admin/bench-report", "admin/bench-report-test", "admin/git_env.py", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/hol-replays-test", "admin/apple-bytes", "admin/apple-bytes-test",
+  "admin/bench-report", "admin/bench-report-test", "admin/verified.py", "admin/verified-test", "admin/git_env.py", "admin/hol_replays.py", "admin/s2n_fork.py", "admin/hol-replays-test", "admin/apple-bytes", "admin/apple-bytes-test",
   "admin/hol-axioms", "admin/hol-axioms*.toml", "admin/import-vg", "admin/lean-copies", "admin/lean_*.py", "admin/prove-bytes", "admin/wrapper-abi/manifest.py",
   ".github/workflows/bench.yml",
 ]
@@ -476,7 +476,7 @@ run = "sh/dispatch.sh task vet"
 # The axiom ledger, and each quoted upstream statement and wrapper binding.
 [tests.ledger]
 tier = "pr"
-paths = ["docs/audit/overview.md", "Cargo.lock", "**/Cargo.toml", ".github/workflows/prove.yml", "proofs/", "rind/src/", "thirdparty/s2n-bignum/"]
+paths = ["docs/audit/overview.md", "Cargo.lock", "**/Cargo.toml", "admin/verified.py", ".github/workflows/prove.yml", "proofs/", "rind/src/", "thirdparty/s2n-bignum/"]
 inputs = [
   ".gitignore",
   "**/.gitignore",
@@ -486,8 +486,8 @@ inputs = [
   "admin/hol-axioms",
   "admin/s2n_fork.py",
   "admin/hol-axioms-armv7",
-  "admin/check-quote.sh", "admin/check-hand-model-quotes",
-  "benchmarks/lean-proofs.json", "benchmarks/verified.toml",
+  "admin/check-quote.sh", "admin/proof-quotes-hand-models",
+  "benchmarks/lean-proofs.json", "benchmarks/verified/",
   "admin/lean-copies",
   "admin/lean-reviewed",
   "admin/lean_axioms.py",
@@ -537,9 +537,9 @@ run = "sh/dispatch.sh task ledger-ratchet"
 tier = "pr"
 paths = [
   "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
-  "admin/ledger", "admin/ledger-test", "admin/x86-inventory", "admin/audit", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/test-scope.toml", "admin/assembly-wrapper-bindings", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
-  "benchmarks/lean-proofs.json", "benchmarks/verified.toml", "thirdparty/s2n-bignum/RIND.md",
-  "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove-bytes",
+  "admin/ledger", "admin/ledger-test", "admin/verified.py", "admin/x86-inventory", "admin/audit", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/test-scope.toml", "admin/assembly-wrapper-bindings", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
+  "benchmarks/lean-proofs.json", "benchmarks/verified/", "thirdparty/s2n-bignum/RIND.md",
+  "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-quote.sh", "admin/proof-quotes-hand-models", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove-bytes",
   "admin/lean-translations", "admin/lean-translations-test", "admin/lean-modules", "admin/git_env.py",
   "admin/hol-axioms", "admin/wrapper-abi/", "admin/test-assembly-axioms*.lean", "admin/test-vg-programs.lean",
   "admin/test-hol-axioms*.lean", "admin/vg-contracts.lean",
@@ -557,7 +557,7 @@ paths = [
   "admin/check-quote.sh", "admin/check-quote-test", "admin/proof-quotes",
   "admin/translation-cache.sh", "admin/translation-cache-test",
   "admin/vg-bytes",
-  "admin/lean-modules", "admin/lean-modules-test", "admin/lean-verdicts-test", "admin/lean-reviewed", "admin/lean-copies", "admin/lean-copies-test", "admin/test-scope.toml", "admin/import-fiat", "admin/import-proof-quotes", "admin/import-vg-models",
+  "admin/lean-modules", "admin/lean-modules-test", "admin/verified.py", "admin/lean-verdicts-test", "admin/lean-reviewed", "admin/lean-copies", "admin/lean-copies-test", "admin/test-scope.toml", "admin/import-fiat", "admin/import-proof-quotes", "admin/import-vg-models",
   "admin/lean-heartbeats-allowlist",
   "admin/vg-bridges", "admin/vg-bridges-test",
   "admin/memory-budget", "admin/memory-budget-test",
@@ -565,7 +565,7 @@ paths = [
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
 # admin/lean-verdicts-test reads all that decides a verdict.
-inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
+inputs = ["benchmarks/verified/", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml", "rind/src/low/aarch64/vg/vg_rsa_public_precompute.rs", "proofs/Rind/Aarch64/Generated/VgRsaLinked.lean", "proofs/copies.toml", "proofs/lake-manifest.json", "sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/prove-test.sh"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.artifact-cache]
@@ -661,7 +661,7 @@ paths = [
   "proofs/Rind/Portable/Axioms.lean",
   "benchmarks/gaps.toml",
   "benchmarks/lean-proofs.json",
-  "benchmarks/verified.toml",
+  "benchmarks/verified/",
   "benchmarks/data/azure-arm.json",
   "benchmarks/data/azure-x64.json",
   "benchmarks/data/desktop.json",

@@ -242,12 +242,25 @@ class RenderTests(unittest.TestCase):
         self.enterContext(without("proof-quotes", "check_output", ""))
         return render
 
+    def test_missing_hand_model_quote_fails(self):
+        root = scratch(self)
+        path = root / "proofs/Rind/X86_64/Missing.lean"
+        path.parent.mkdir(parents=True)
+        path.write_text("module\n")
+        hand_models = LEDGER["hand_models"]
+        with patch.dict(hand_models.__globals__, {
+            "ROOT": root,
+            "COMPUTING_HAND_MODELS": {"Rind.X86_64.Missing": "missing"},
+        }):
+            with self.assertRaisesRegex(SystemExit, r"Rust-backed hand models lack -- quote: directives: .*Missing\.lean"):
+                hand_models()
+
     def test_audit_scope(self):
         # The scope report counts Lean declarations with the ledger's scanner.
         root = scratch(self, inside=True)
         subprocess.run(["git", "init", "-q", root], check=True)
         (root / "admin").mkdir()
-        for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_copies.py", "lean_dependencies.py", "lean_foundations.py", "s2n_fork.py"):
+        for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_copies.py", "lean_dependencies.py", "lean_foundations.py", "verified.py", "s2n_fork.py"):
             shutil.copy(ROOT / "admin" / tool, root / "admin")
         split = ("Core/Basic", "Spec/Nist", "Exec/Rfc8439", "ChaChaLeakage", "X86_64/SimdTypes")
         for name, source in {
@@ -1147,8 +1160,8 @@ make! {
         with self.assertRaisesRegex(ValueError, "nor a copy of one, proves rind.armv7.gone$"):
             modules("rind.armv7.gone", "rind.armv7.md5_digest_api_spec")
         # Every theorem that could become a ✓, so that one doing so breaks no list.
-        with (ROOT / "benchmarks/verified.toml").open("rb") as f:
-            pinned = {t for entry in tomllib.load(f)["verified"] for t in entry.get("theorems", [])}
+        from verified import load as load_verified_inventory
+        pinned = {t for entry in load_verified_inventory(ROOT / "benchmarks/verified") for t in entry.get("theorems", [])}
         self.assertTrue(modules(*pinned))
 
     @unittest.skipIf(sys.platform == "win32", "Lake's lock is a Unix one")

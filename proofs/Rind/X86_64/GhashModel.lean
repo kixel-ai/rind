@@ -3,6 +3,15 @@ public import Aeneas
 public import Rind.X86_64.AesOps.AssemblyExternal
 public import Rind.X86_64.Simd
 public import Rind.GhashSpec
+
+-- quote: rind/src/low/x86_64/ghash.rs|fn store_vector(
+-- quote: rind/src/low/x86_64/ghash.rs|impl GhashTableAvx512 {
+-- quote: rind/src/low/x86_64/ghash.rs|pub(crate) fn _mul16(
+-- quote: rind/src/low/x86_64/ghash.rs|pub(crate) fn _mul_tail(
+-- quote: rind/src/low/x86_64/ghash.rs|const TERNARY_XOR:
+-- quote: rind/src/low/x86_64/ghash.rs|const BYTESWAP:
+-- quote: rind/src/low/x86_64/ghash.rs|const GF128_POLY_LO:
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

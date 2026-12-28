@@ -1,6 +1,17 @@
 module
 public import Rind.X86_64.RsaOaepApi
 public import Rind.X86_64.RsaDer
+
+-- quote: rind/src/high/oaep.rs|use super::signature::rsa::
+-- quote: rind/src/high/oaep.rs|    pub fn generate(
+-- quote: rind/src/high/oaep.rs|    pub fn from_pkcs8(
+-- quote: rind/src/high/oaep.rs|    pub fn from_pkcs1(
+-- quote: rind/src/high/oaep.rs|    fn new(
+-- quote: rind/src/high/oaep.rs|scope: impl EncryptingKey {|    pub fn from_pkcs1(
+-- quote: rind/src/high/oaep.rs|    pub fn from_spki(
+-- quote: rind/src/high/oaep.rs|    pub fn from_components(
+-- quote: rind/src/high/oaep.rs|    fn checked(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 

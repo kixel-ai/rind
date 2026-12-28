@@ -4,7 +4,7 @@
 
 Retire Rind's hand-rolled asymmetric Rust dispatch and wrapper models (`Dispatch`, `RsaDispatch`, `RsaOaepApi`, `RsaOaepLoad`, and HPKE's `Setup`/`Constructors` dispatch shims) by restructuring the Rust so Aeneas translates the high-level API directly: replace function-pointer dispatch in asymmetric `high/` modules (`agreement`, `signature/rsa`, `oaep`, `hpke`) with `pub const` algorithm descriptors + `#[inline]` `AlgorithmId` `match` (keeping `&X25519`, `&RSA_PKCS1_2048_8192_SHA256`, etc. call-site syntax; 0.6 semver break for `static` → `const`).
 
-Delete every retired hand-model file, its quote check in `admin/check-hand-model-quotes`, and its entries in `admin/foundation-sources.toml`, `proofs/docs/hand-models.md`, and `HUMAN_REVIEWED_FOUNDATIONS`.
+Delete every retired hand-model file, its inline `-- quote:` directives checked by `admin/proof-quotes-hand-models`, and its entries in `admin/foundation-sources.toml`, `proofs/docs/hand-models.md`, and `HUMAN_REVIEWED_FOUNDATIONS`.
 
 Non-goals: symmetric/hash dispatch (`digest`, `hmac`, `aead`, `aead/quic`, owned by [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) and [monomorphic-digest-hmac-hkdf](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md)); ECDSA and `AnyKey` dispatch (`signature/{ecdsa,any}`, paused from Slice 3 / [#2973](https://github.com/kixel-ai/rind/pull/2973) and moved to [monomorphic-ecdsa](/quest/m1/foundations/monomorphic-ecdsa.md), since `rind::KeyPair::from_pkcs8` calls `ecdsa::KeyPair::from_pkcs8`); waiting on upstream `AeneasVerif/aeneas#1500`; changing RSA/OAEP callers' `&ALGORITHM` syntax to generic type parameters; or retiring truly upstream-blocked models (`ReuseCache` atomics, `Entry` `Cell`, raw-pointer `zeroise`, remaining `Core.lean` items — tracked in [aeneas-fn-pointers](/quest/m4/aeneas-fn-pointers.md)).
 
@@ -30,7 +30,7 @@ Amended 2026-12-27 (maintainer, `/quest-plan` PR audit):
    - Measure stripped release binary-size impact on `rsa`-only and adapter fixtures before landing, and document any linking implications honestly in `docs/architecture.md`.
 4. **Validation per slice**:
    - Mark the `static` → `const` PR with `!` (breaking semver for 0.6; update `.release-plz.toml` and `docs/migrating/guide.md`; verify all workspace adapters compile cleanly with `&ALGORITHM` syntax unchanged, updating any `std::ptr::eq` or `static` signature checks if present).
-   - Run `just prove lean --changed`, `admin/ledger check`, `admin/check-hand-model-quotes`, and `just ci`; verify no published benchmark row regresses beyond `AGENTS.md`'s budget.
+   - Run `just prove lean --changed`, `admin/ledger check`, `admin/proof-quotes-hand-models`, and `just ci`; verify no published benchmark row regresses beyond `AGENTS.md`'s budget.
 
 ## Hosts
 

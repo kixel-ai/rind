@@ -1,6 +1,9 @@
 module
 public import Rind.X86_64.Funs
 public import Rind.X86_64.ChaCha20.Types
+
+-- quote: rind/src/low/x86_64/chacha20.rs|    fn uninit(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

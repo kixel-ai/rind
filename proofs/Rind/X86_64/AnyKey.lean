@@ -1,6 +1,13 @@
 module
 public import Rind.X86_64.PanicFree
 public import Rind.X86_64.Ed25519Keys
+
+-- quote: rind/src/high/signature/any.rs|macro_rules! key_pair {
+-- quote: rind/src/high/signature/any.rs|key_pair! {
+-- quote: rind/src/high/signature/any.rs|impl<T> Boxed<T> {
+-- quote: rind/src/high/signature/any.rs|impl KeyPair {
+-- quote: rind/src/high/rsa.rs|macro_rules! key_algorithms {
+
 @[expose] public section
 
 /-!

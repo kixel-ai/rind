@@ -1,6 +1,10 @@
 module
 public import Rind.Aarch64.Funs
 public import Rind.Aarch64.MlKem.Types
+
+-- quote: rind/src/low/aarch64/mlkem.rs|pub(crate) fn mlkem_rej_uniform_vartime(
+-- quote: rind/src/low/mlkem.rs|scope: from:/// Both Apple|pub(crate) fn mlkem_keygen_interleaves(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.aarch64.mlkem
 set_option linter.dupNamespace false

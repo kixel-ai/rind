@@ -4,11 +4,26 @@ public import Rind.X86_64.Funs
 public import Rind.X86_64.Aes.AssemblyExternal
 public import Rind.X86_64.AesGcmModel
 public import Rind.X86_64.AesOps.Funs
+
+-- quote: rind/src/low/x86_64/aes_gcm_vg.rs|pub(crate) struct VgKey {
+
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 namespace rind.x86_64.aes
+
+/-! `VgKey` is the prepared context that this model constructs. `admin/prove` fails unless this quote is still that Rust:
+
+```rust
+pub(crate) struct VgKey {
+    ctx: [u64; 129],
+    rounds: usize,
+    _token: HaveAvx512ForVgAesGcm,
+}
+
+```
+-/
 
 /-! Vale's AES-GCM routines, behind their Rust wrappers. -/
 

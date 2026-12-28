@@ -1,6 +1,6 @@
 // The coverage page's data: which operations run Rind's proven code on which
 // of the benchmark hosts. `admin/bench-report render --site` matches
-// benchmarks/verified.toml's proofs to the hosts, beside the benchmarks page's
+// benchmarks/verified/'s proofs to the hosts, beside the benchmarks page's
 // data, so the rule is written once, in Python, and the page only draws it.
 import type { Audit, Host as ReportHost, VerifiedCell as Cell, Status } from "./benchmarks";
 import { commitUrl, fullReplay, proofId, proofNumber, report, staleProof } from "./benchmarks";
@@ -184,7 +184,7 @@ export const summaryColumns = (
 
 export const operationCount = sections.reduce((n, s) => n + s.rows.length, 0);
 
-export const verifiedToml = `${repoUrl}/blob/main/benchmarks/verified.toml`;
+export const verifiedToml = `${repoUrl}/blob/main/benchmarks/verified/`;
 export const benchmarksMd = `${repoUrl}/blob/main/docs/benchmarks.md`;
 
 // A host's column heading.

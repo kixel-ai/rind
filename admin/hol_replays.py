@@ -7,7 +7,7 @@ Usage: admin/hol_replays.py program <dir> <arch>
 
 `admin/hol-axioms` restates upstream's theorems as Lean axioms after loading
 their proof files with `prove` admitting every goal, so it reads statements
-and proves none. For each of those axioms a ✓ in `benchmarks/verified.toml`
+and proves none. For each of those axioms a ✓ in `benchmarks/verified/`
 reaches, `admin/prove hol-light` runs upstream's proof itself. `program` writes
 one HOL Light program per proof file, `<dir>/<arch>/upstream_<proof>.ml`, with
 the evidence its pass gives beside it, and prints their names. `check`, given
@@ -40,6 +40,8 @@ from pathlib import Path
 import re
 import sys
 import tomllib
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from verified import load as load_verified_inventory
 
 ROOT = Path(__file__).resolve().parents[1]
 FORK = ROOT / "thirdparty/s2n-bignum"
@@ -171,7 +173,7 @@ def record(entry):
 
 
 def refusals(entries, records=None):
-    """Why each ✓ among `verified.toml`'s entries that rests on an unreplayed
+    """Why each ✓ among `benchmarks/verified/`'s entries that rests on an unreplayed
     HOL Light axiom is refused. Rind's own HOL Light theorems never have a
     record: their specs are unaudited, so none can carry a ✓."""
     if records is None:
@@ -214,8 +216,7 @@ def unit_name(proof):
 def units(arch):
     """The upstream proofs under a ✓ on `arch`, each with its axioms' names and
     manifest entries."""
-    with (ROOT / "benchmarks/verified.toml").open("rb") as f:
-        theorems = full_theorems(tomllib.load(f)["verified"])
+    theorems = full_theorems(load_verified_inventory(ROOT / "benchmarks/verified"))
     found = {}
     for name in sorted(set().union(*map(reached, theorems))):
         entry = generated_axioms()[name]

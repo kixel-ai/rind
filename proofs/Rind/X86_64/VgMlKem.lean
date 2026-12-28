@@ -1,6 +1,18 @@
 module
 public import Rind.X86_64.Generated.VgMlKem
 public import Rind.VgOutcome
+
+-- quote: rind/src/low/x86_64/mlkem768_vg.rs|struct Scratch(
+-- quote: rind/src/low/x86_64/mlkem768_vg.rs|    pub(crate) fn check_ek(
+-- quote: rind/src/low/x86_64/mlkem768_vg.rs|    pub(crate) fn encaps(
+-- quote: rind/src/low/x86_64/mlkem768_vg.rs|    fn best(
+-- quote: rind/src/low/x86_64/mlkem768_vg.rs|    fn all(
+-- quote: rind/src/low/x86_64/mlkem768_vg.rs|fn check_ek(
+-- quote: rind/src/low/x86_64/mlkem768_vg.rs|fn encaps(
+-- quote: rind/src/low/x86_64/mlkem768_vg.rs|    pub(crate) fn keygen(
+-- quote: rind/src/low/x86_64/mlkem768_vg.rs|    pub(crate) fn decaps(
+-- quote: rind/src/low/x86_64/mlkem768_vg.rs|    pub(crate) fn encaps_hashed(
+
 @[expose] public section
 open Aeneas Aeneas.Std Result VG.Spec.MlKem
 

@@ -51,4 +51,3 @@ Implementation steps:
 
 - [The correctness post and rind.kixel.me are announced](/quest/m2/correctness-announcement.md) - clean pre-announcement cutover without legacy `#proof-N` aliases should land before the announcement publishes coverage links
 - [Shard benchmarks/lean-proofs.json and decouple committed ledger and benchmark markdown](/quest/m0/proof-ergonomics/shard-lean-proofs-and-decouple-derived-docs.md) - decoupling `docs/benchmarks.md` from proof PRs makes ordinal `#proof-N` link drift live between refreshes (independent; can land in either order)
-- [Shard benchmarks/verified.toml by family and inline hand-model quotes](/quest/m0/proof-ergonomics/shard-verified-foundations-and-inline-quotes.md) - also touches `benchmarks/verified.toml` and `load_verified()` (independent; if sharded first, enforce `id` uniqueness across `benchmarks/verified/*.toml`)
