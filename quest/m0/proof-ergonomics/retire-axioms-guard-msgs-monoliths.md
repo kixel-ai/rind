@@ -27,7 +27,6 @@ Implementation guidance:
    - Once both replacements are active and `*Axioms*.lean` are deleted, remove `@[command_elab Lean.Parser.Command.printAxioms]` and `rind.requireWitness` from `proofs/Rind/HypothesisWitness.lean` so `#print axioms` behaves normally everywhere.
    - Delete the 19 `*Axioms*.lean` / `*HashAxioms*.lean` monoliths (keep `proofs/Rind/BvAxioms.lean` only if any remaining caller needs `isBvAxiom`, or fold into `admin/kernel-replay.lean`), and update `quest.toml`, `sh/test_affected.py`, `admin/lean-modules-test`, `proofs/docs/`, and `CONTRIBUTING.md`.
 4. **Verify**:
-   - Because `admin/hol_replays.py`, `admin/lean_dependencies.py`, `admin/ledger`, and `benchmarks/lean-proofs*` are under `.github/CODEOWNERS`, coordinate maintainer approval per `CONTRIBUTING.md#signed-foundations`.
    - Add negative tests confirming that (a) dropping a `#check_witness` on a non-exempt pinned theorem fails, and (b) introducing a VG specification dependency on an exempt unwitnessed theorem fails `checkSpecBoundary`.
    - Confirm `admin/hol-replays-test`, `admin/test-lean-dependencies`, `admin/lean-modules-test`, `just prove lean --changed` (and a full `admin/prove lean` check on the final cutover), and `just ci` all pass with identical theorem verdicts and HOL Light replay coverage.
 

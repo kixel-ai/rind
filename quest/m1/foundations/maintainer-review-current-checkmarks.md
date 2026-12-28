@@ -10,7 +10,7 @@ Reading can start now.
 
 ## Goal
 
-Without waiting on ABI axioms, the maintainer reviews and signs off in `HUMAN_REVIEWED_FOUNDATIONS` (via a bot-opened PR approved by `@kixelated` with no merge-queue App bypass) every non-upstream Lean item reached by today's five live `✓` entries (`aarch64 x25519-ecdh`, `aarch64 sha3`, `x86_64 sha3` added by [kixel-ai/rind#2542](https://github.com/kixel-ai/rind/pull/2542), `portable sha3`, and `md5` on every architecture, which [kixel-ai/rind#2494](https://github.com/kixel-ai/rind/pull/2494) cleared and which reaches no HOL Light axiom): the six generated HOL Light axioms (`aarch64` `curve25519_x25519`, `curve25519_x25519base`, `bignum_eq`, `sha3_keccak_f1600`, `sha3_keccak_f1600_alt`, and `x86_64` `sha3_keccak_f1600`), their reached transliterated specs (`HolX25519`, `Keccak`, and MD5's), and their reached slice of `Rind/Core.lean` and `Dispatch.lean`, and confirms GitHub rulesets enforce `.github/CODEOWNERS` on trust-boundary paths with no queue-App bypass.
+Without waiting on ABI axioms, the maintainer reviews and signs off in `HUMAN_REVIEWED_FOUNDATIONS` (via a bot-opened PR approved by `@kixelated` with no merge-queue App bypass) every non-upstream Lean item reached by today's five live `✓` entries (`aarch64 x25519-ecdh`, `aarch64 sha3`, `x86_64 sha3` added by [kixel-ai/rind#2542](https://github.com/kixel-ai/rind/pull/2542), `portable sha3`, and `md5` on every architecture, which [kixel-ai/rind#2494](https://github.com/kixel-ai/rind/pull/2494) cleared and which reaches no HOL Light axiom): the six generated HOL Light axioms (`aarch64` `curve25519_x25519`, `curve25519_x25519base`, `bignum_eq`, `sha3_keccak_f1600`, `sha3_keccak_f1600_alt`, and `x86_64` `sha3_keccak_f1600`), their reached transliterated specs (`HolX25519`, `Keccak`, and MD5's), and their reached slice of `Rind/Core.lean` and `Dispatch.lean`.
 
 Non-goals: signing off the remaining wave of tiny specs, `ReuseCache`, or collapsed ABI call axioms (tracked in [maintainer-review-tiny-foundations](/quest/m1/foundations/maintainer-review-tiny-foundations.md)), or reviewing ISA models or any of `Rind.Der` beyond the stand-ins and shims in `Rind.Der.FunsExternal`.
 
@@ -28,7 +28,7 @@ Decided 2026-12-24 ([maintainer](https://github.com/kixel-ai/rind/issues/2684#is
 - Write an entry only for a declaration the maintainer accepted by name and targets, and only while its text is what the commit they gave shows. Hand back any whose text changed since.
 - `python3 admin/lean_dependencies.py --foundations .tmp/prove/foundations/dependencies` prints the digests, after `just foundations`.
 - Open a bot-authored PR populating `HUMAN_REVIEWED_FOUNDATIONS` with the verified reviewer (`@kixelated`), review date, upstream links/pins, and transitive-closure SHA-256 digests for every non-upstream Lean item in those five closures.
-- Have `@kixelated` inspect each declaration against its upstream theorem/spec/Rust source, approve the bot-opened PR, confirm GitHub rulesets enforce `.github/CODEOWNERS` on trust-boundary paths with no queue-App bypass (following `repo-settings`), and refresh `benchmarks/lean-proofs.json`, `benchmarks/verified.toml`, and `docs/benchmarks.md` (keeping compatible with [replayed upstream proofs](/proofs/docs/hol-light.md#replayed-upstream-proofs)).
+- Have `@kixelated` inspect each declaration against its upstream theorem/spec/Rust source, record approval on the bot-opened PR in GitHub, and refresh `benchmarks/lean-proofs.json`, `benchmarks/verified.toml`, and `docs/benchmarks.md` (keeping compatible with [replayed upstream proofs](/proofs/docs/hol-light.md#replayed-upstream-proofs)).
 
 ## Role
 
@@ -36,7 +36,7 @@ Decided 2026-12-24 ([maintainer](https://github.com/kixel-ai/rind/issues/2684#is
 
 ## Waiting
 
-- Maintainer (action): inspect the six generated HOL Light axioms, reached transliterated specs (`HolX25519`, `Keccak`, and MD5's), and reached `Core.lean`/dispatch shims for today's five live `✓` entries, approve their transitive-closure hashes in `HUMAN_REVIEWED_FOUNDATIONS` on a bot-opened PR, and configure GitHub rulesets to enforce `.github/CODEOWNERS` on trust-boundary paths with no merge-queue App bypass. Check: `admin/ledger check` passes with the signed hashes and `gh api repos/kixel-ai/rind/rulesets` shows code-owner review required on `main` without bypass for trust-boundary paths.
+- Maintainer (action): inspect the six generated HOL Light axioms, transliterated specs (`HolX25519`, `Keccak` and MD5's), and `Core.lean` and dispatch shims behind today's five live `✓` entries. Approve their transitive hashes in `HUMAN_REVIEWED_FOUNDATIONS` on a bot-opened PR. Verify that GitHub records `@kixelated`'s approval and `admin/ledger check` passes with the signed hashes.
 
 ## Related
 

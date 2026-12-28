@@ -318,7 +318,7 @@ def one_edit(*args):
     return selector["paths"](*args)
 
 with patch.dict(affected.__globals__, paths=one_edit, merged_snapshot=lambda _: False):
-    modules, checks, builds, policy, _ = affected("HEAD", families)
+    modules, checks, builds, policy, _, _ = affected("HEAD", families)
 assert not policy and "verdicts-delta" in checks
 assert {"Rind.X86_64.Aes.Funs", "Rind.X86_64.AesGcm", "Rind.X86_64.Aes.Types"} <= set(modules)
 assert {"Rind.X86_64.Axioms", "Rind.X86_64.AesOps.Funs", "Rind.X86_64.ChaChaApi.Funs"}.isdisjoint(modules + builds)

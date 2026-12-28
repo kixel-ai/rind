@@ -224,13 +224,34 @@ def shared(value, target):
     """`value` as text that every target's copy shares, where `target` is the
     one whose copy it is of. A mention of another target stays, since it would
     mean something else here."""
-    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     if target:
         module = target.capitalize()
-        text = text.replace(f'"rind","{target}"', '"rind","*"').replace(f'"Rind","{module}"', '"Rind","*"')
-        # Lean's own names for universes hold the module as text.
-        text = text.replace(f"._@.Rind.{module}.", "._@.Rind.*.")
-    return text
+
+        def names(parts):
+            # A name can occur inside a private name, or nested in the facts
+            # of an inductive, constructor or recursor (contentOf).
+            if not isinstance(parts, (list, tuple)):
+                return parts
+            return ["*" if i and (parts[i - 1], part) in (("rind", target), ("Rind", module))
+                    else names(part) for i, part in enumerate(parts)]
+
+        def level(text):
+            return text.replace(f"._@.Rind.{module}.", "._@.Rind.*.")
+
+        # addNodes emits universe names as text. A string literal containing
+        # the same characters must retain its exact value.
+        match value:
+            case ["c" | "made" as tag, name, levels]:
+                value = [tag, names(name), list(map(level, levels))]
+            case ["j", name, index, expr]:
+                value = ["j", names(name), index, expr]
+            case ["s", universe]:
+                value = ["s", level(universe)]
+            case [name, str() as digest] if isinstance(name, (list, tuple)):
+                value = [names(name), digest]
+            case [list() as levels, facts]:
+                value = [list(map(level, levels)), names(facts)]
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
 class Graph:
@@ -1419,11 +1440,7 @@ def summarize(directory, roots, signing, owners=None, workers=1, delta=False):
 
 
 def delta_roots(directory, roots, affected):
-    """Index owners and available statements once, before classifying groups.
-
-    A statement edit already selects full verdicts in lean-modules. Changes to
-    proof bodies alone do not affect which assumptions a statement covers.
-    """
+    """Index owners and available statements once, before classifying groups."""
     paths = list(Path(directory).glob("*.jsonl"))
     if not paths:
         raise ValueError(f"{directory}: delta replay produced no dependency graphs")
@@ -1438,6 +1455,20 @@ def delta_roots(directory, roots, affected):
                     if statement:
                         replayed.add(theorem)
     return found, replayed
+
+
+def missing_delta_roots(committed, affected, available, refreshed):
+    """Only affected modules replay. The audit also reads unchanged imports.
+
+    Trust kernel ownership for refreshes. The snapshot omits conclusions, so
+    an affected prover with identical evidence can still lose a credit. A
+    newly gained credit with no previous `by` edge can wait for nightly replay.
+    """
+    missing = (affected - available) | (refreshed - affected)
+    for theorem, record in committed.items():
+        if theorem not in available and any(affected.intersection(r["by"]) for r in named(record["assumes"])):
+            missing.add(theorem)
+    return missing
 
 
 def restore_delta_assumptions(evidence, committed, replayed):
@@ -1574,7 +1605,7 @@ def moved_marks(entries, old, new):
                 yield f"entry {i} ({', '.join(e['operations'])}): nothing holds it at ? now"
 
 
-def compare_changed(directory, roots, entries, evidence, owners, affected=None, delta=False):
+def compare_changed(directory, roots, entries, evidence, owners, affected=None, delta=False, refreshed=()):
     """Hold a pull request to the committed verdicts, and write the right ones
     beside the graphs where any differ. Fails only where the change can be why:
     a change to the modules `affected`, or, given none, to what classifies them,
@@ -1597,7 +1628,10 @@ def compare_changed(directory, roots, entries, evidence, owners, affected=None, 
     if not differing:
         print(f"lean_dependencies: all {len(keys)} theorem verdicts match {SUMMARY}", file=sys.stderr)
         return not marks or affected is not None
-    ours = {t for t, (old, new) in differing.items() if affected is None or reaches(t, old, new, owners, affected)}
+    # Even after escalation, only edited entries and what the change reaches
+    # are ours. Other differences may already be stale on main.
+    ours = {t for t, (old, new) in differing.items()
+            if affected is None or t in refreshed or reaches(t, old, new, owners, affected)}
     # The digest stays that of the last full run, which alone replays every
     # proof, so nothing takes this file for one.
     output = Path(directory).parent / SUMMARY.name
@@ -1739,9 +1773,10 @@ if __name__ == "__main__":
         argv.remove("--delta")
     mode = argv.pop(0) if argv and argv[0] in ("--strict-inputs", "--changed") else None
     strict_inputs = mode == "--strict-inputs"
-    # A scoped run also names the file that lists the modules it affects, unless
-    # what classifies them changed too.
+    # A scoped run names the affected module list unless the classifier itself
+    # changed. Any edited snapshot theorem names follow that list.
     directory, expected, *affected = argv
+    refreshed = set(affected[1:])
     owners = {}
     replay_roots = roots
     compare_roots = roots
@@ -1754,8 +1789,8 @@ if __name__ == "__main__":
             sys.exit("--delta requires the committed theorem set to match benchmarks/verified.toml; restore the merged snapshot and run a full `admin/prove lean`")
         modules = set(Path(affected[0]).read_text().split())
         compare_roots, replay_roots = delta_roots(directory, roots, modules)
-        if missing := compare_roots - replay_roots:
-            print(f"lean_dependencies: need verdicts-full for dependent statements: {sorted(missing)}", file=sys.stderr)
+        if missing := missing_delta_roots(committed, compare_roots, replay_roots, refreshed):
+            print(f"lean_dependencies: need verdicts-full for edited or dependent statements: {sorted(missing)}", file=sys.stderr)
             sys.exit(3)
         signing &= replay_roots
     evidence = summarize(Path(directory), replay_roots, signing, owners, workers, delta=delta)
@@ -1764,19 +1799,11 @@ if __name__ == "__main__":
         if missing:
             print(f"lean_dependencies: changed assumptions need verdicts-full: {sorted(missing)}", file=sys.stderr)
             sys.exit(3)
-        changed = {theorem for theorem in evidence if committed.get(theorem) != evidence[theorem]}
-        dependents = {
-            theorem for theorem, record in committed.items()
-            if theorem not in replay_roots and any(prover in changed for requirement in named(record.get("assumes", [])) for prover in requirement.get("by", []))
-        }
-        if dependents:
-            print(f"lean_dependencies: changed prover statements have unreplayed dependents: {sorted(dependents)}", file=sys.stderr)
-            sys.exit(3)
     if input_digest(roots) != expected:
         sys.exit("Lean proof inputs changed during replay, rerun admin/prove lean")
     if mode == "--changed":
         modules = set(Path(affected[0]).read_text().split()) if affected else None
-        sys.exit(not compare_changed(directory, compare_roots, entries, evidence, owners, modules, delta=delta))
+        sys.exit(not compare_changed(directory, compare_roots, entries, evidence, owners, modules, delta=delta, refreshed=refreshed))
     # Only a complete run writes this receipt, and only stable inputs can seal it.
     receipt = Path(directory).parent / "receipt"
     if receipt.exists():

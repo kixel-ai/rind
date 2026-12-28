@@ -38,8 +38,6 @@ Implementation steps:
    - `admin/bench-report-test`: update synthetic Rind fixtures (`VERIFIED` and existing `#proof-1` assertion) to provide explicit `id`s; add unit tests for `load_verified()` validation (missing Rind `id`, forbidden non-Rind `id`, duplicate `id`, invalid characters, `proof-<digits>` rejection, reserved anchor rejection) and stability tests verifying that inserting a row before an existing entry or reordering entries keeps both `docs/benchmarks.md` links and `site_data()`'s `verified[*]["id"]` / `audits[*]["slug"]` bound to the exact same record (covering both `✓` → `/verified/<slug>` and `?`/`◐` → `/verified#<id>`).
    - `site/src/lib/verified.test.ts` and `site/src/lib/benchmarks.test.ts`: assert `proofId` returns the explicit `id` (never `proof-N`), `proofHref` in both `benchmarks.ts` and `verified.ts` routes `✓` rows to `/verified/<slug>` and non-audit Rind rows to `/verified#<id>` / `#<id>` while external libraries still use `link`, visual `proofNumber` stays decoupled from `proofId`, existing `/verified/<slug>` audit pages stay intact, and demoted replays keep `/verified/<slug>` links valid (falling back to `/verified#<id>` / `#<id>` only if no audit entry exists).
    - Run `admin/bench-report-test`, `admin/bench-report check` (and `render`), `sh/site.sh`, and `just ci`.
-5. **CODEOWNERS approval**:
-   - Both `/admin/bench-report` and `/benchmarks/verified.toml` are owned by `@kixelated` in `.github/CODEOWNERS`. Per [CONTRIBUTING.md#signed-foundations](/CONTRIBUTING.md#signed-foundations), a bot account must open the implementation PR (since GitHub does not permit self-approval) and `@kixelated`'s approval must be requested before queueing it.
 
 ## Required
 

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Shard `benchmarks/lean-proofs.json` into per-target/per-family files under `benchmarks/lean-proofs/` (removing the single-file line-2 global `"checksum"` conflict magnet while keeping `@kixelated` CODEOWNERS protection), un-commit generated `proofs/ledger/*.md` (rendering the TCB & Axiom Ledger directly on the website), and stop requiring ordinary proof PRs to regenerate `docs/benchmarks.md`, so disjoint proof PRs stop colliding in the merge queue.
+Shard `benchmarks/lean-proofs.json` into per-target/per-family files under `benchmarks/lean-proofs/` (removing the single-file line-2 global `"checksum"` conflict magnet), un-commit generated `proofs/ledger/*.md` (rendering the TCB & Axiom Ledger directly on the website), and stop requiring ordinary proof PRs to regenerate `docs/benchmarks.md`, so disjoint proof PRs stop colliding in the merge queue.
 
 Non-goals: weakening offline verdict/mark validation in `just ci` or `admin/bench-report`, removing public rigor/ledger/benchmark documentation from the website, or re-introducing a commit bot for `lean-proofs.json` (dropped in `5447f4ccb`).
 
@@ -15,7 +15,7 @@ Evidence: 11 of 17 (65%) recent merge-queue drops were `merge_conflict` on proof
 Implementation guidance:
 1. **Shard `benchmarks/lean-proofs.json` → `benchmarks/lean-proofs/`**:
    - Split into deterministic per-target/per-family JSON files (`benchmarks/lean-proofs/<target>/<family>.json`, e.g., `x86_64/sha2.json`, `aarch64/mlkem.json`, `portable/aes.json`, `shared.json`) plus a tiny `benchmarks/lean-proofs/meta.json` holding only the last full replay's `inputs` digest (updated only by full `admin/prove lean` / nightly `refresh-lean`).
-   - Replace the global top-level `"checksum"` (which forced a line-2 conflict between every pair of proof PRs) with per-file deterministic canonical formatting (or per-file checksums computed only over that shard) and update `.github/CODEOWNERS` from `/benchmarks/lean-proofs.json` to `/benchmarks/lean-proofs/`.
+   - Replace the global top-level `"checksum"` (which forced a line-2 conflict between every pair of proof PRs) with per-file deterministic canonical formatting (or per-file checksums computed only over that shard).
    - Update `admin/lean_dependencies.py`, `admin/bench-report`, `admin/ledger`, `admin/prove`, `admin/lean-modules`, `quest.toml`, `.github/workflows/prove.yml`, and `CONTRIBUTING.md`; delete the `admin/lean_dependencies.py --merge` conflict-merging band-aid once sharded.
 2. **Un-commit generated `proofs/ledger/*.md` and render on the website**:
    - Keep `admin/ledger check` verifying all invariants (axiom provenance groups, `allowed-axioms.jsonl`, `tcb-allowlist`, `foundation-sources.toml`, signed `HUMAN_REVIEWED_FOUNDATIONS`, `sorry`/`native_decide`, quoted statements) offline without asserting committed markdown snapshots in `proofs/ledger/*.md`.
@@ -25,7 +25,7 @@ Implementation guidance:
    - Extract the static `CPU tiers` prose paragraph that `site/src/lib/benchmarks.ts:307-309` currently scrapes from `docs/benchmarks.md` into a small source file (e.g., `benchmarks/tiers-intro.md` or `site/src/lib/benchmarks.ts`).
    - Change `admin/bench-report check` (and `[tests.bench]` in `quest.toml`) so ordinary proof/verdict PRs validate `benchmarks/verified*`, `benchmarks/lean-proofs/`, `benchmarks/hol-replays.json`, and `README.md` without failing on stale `docs/benchmarks.md` tables, while keeping `docs/benchmarks.md` committed and refreshed by `admin/bench-report render` on benchmark, build-cost, and release refreshes.
 4. **Verify**:
-   - Confirm `.github/CODEOWNERS` protects `/benchmarks/lean-proofs/`, `admin/lean_dependencies.py`, `admin/ledger`, and `admin/bench-report` (requires `@kixelated` approval per `CONTRIBUTING.md#signed-foundations`).
+   - Verify that `--changed` checks every edited theorem across all shards. An edit outside the replay or a change to shared metadata must still select `verdicts-full`.
    - Run `admin/test-lean-dependencies`, `admin/ledger-test`, `admin/bench-report-test`, `admin/lean-verdicts-test`, `sh/site.sh`, and `just ci`.
 
 ## Related

@@ -229,7 +229,7 @@ architecture earns it with:
 - **Every unaudited part replaced**: specifications, instruction and memory
   models, call axioms and Rust models. The two proofs share only publicly
   maintained upstream foundations with named human reviewers and
-  transitive-hash-pinned CODEOWNERS-reviewed non-upstream declarations
+  non-upstream declarations whose transitive hashes the maintainer signed
   (`HUMAN_REVIEWED_FOUNDATIONS`), which need no second source.
 - **An independent source.** An importer copies it unchanged from a pinned
   commit of another project, and neither source derives from the other. A
@@ -284,11 +284,13 @@ To add a ✓:
    can land once `benchmarks/lean-proofs.json` holds the declaration with that
    digest.
 
-`.github/CODEOWNERS` lists the files that can change a mark or these rules. A
-bot account opens each PR that edits one, since GitHub lets nobody approve their
-own. `main`'s ruleset does not require the maintainer's approval
-[yet](quest/m1/foundations/maintainer-review-current-checkmarks.md), so ask for
-it before queueing one.
+A bot account must open any PR that adds, edits or re-hashes an entry in
+`HUMAN_REVIEWED_FOUNDATIONS` or extends `AWAITING_HUMAN_REVIEW`. GitHub does
+not let authors approve their own PRs. **The maintainer's signature is
+`@kixelated`'s recorded GitHub approval** of the proposed changes. Verify it
+before queueing the PR. The queue cannot substitute for that approval.
+The ledger still rejects additions to `AWAITING_HUMAN_REVIEW`. Ordinary edits
+to proof tooling, proofs and benchmark evidence need no signature.
 
 Rind's ✓ covers functional correctness and panic freedom only. What checks an
 operation's constant time goes in `benchmarks/constant-time.toml`, whose

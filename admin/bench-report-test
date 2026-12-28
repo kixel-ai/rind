@@ -774,6 +774,14 @@ class Verified(unittest.TestCase):
         base.update(fields)
         return "[[verified]]\n" + "".join(f"{k} = {v}\n" for k, v in base.items() if v is not None)
 
+    def test_arm_pilot_scope(self):
+        qualified = "rind's unaudited ArmPilot slice of Arm's Sail model"
+        self.load(self.entry(proof=json.dumps(qualified)))
+        for claim in ("on Arm's Sail model", "on Arm’s Sail model through rind's unaudited lift",
+                      f"on {qualified}, then on Arm's Sail model"):
+            with self.subTest(claim=claim), self.assertRaisesRegex(SystemExit, "unaudited ArmPilot"):
+                self.load(self.entry(proof=json.dumps(claim)))
+
     def test_current_proof_links(self):
         base = f"https://github.com/{br.REPO}/blob/main/proofs/Rind/"
         with self.assertRaisesRegex(SystemExit, "untracked proof"):

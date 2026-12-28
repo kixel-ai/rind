@@ -6,9 +6,10 @@ public import ArmPilot.Step
 /-!
 # Release code on Arm's machine
 
-**Trusted.** `Machine` and `step` are Arm's Sail model of one instruction. This
-file says what a linker makes of a routine's words, `Code.Loaded`, and what
-running them is, `Code.Runs`. It names no other model of an instruction.
+`Machine` and `step` model one instruction in `ArmPilot`, Rind's unaudited
+slice of Arm's Sail model. See `proofs/docs/aarch64-sail.md` for what remains
+to justify it. `Code.Loaded` describes the image a linker makes of a routine's
+words and `Code.Runs` describes its execution.
 
 `admin/linked-words` checks `AddressWords` and the direct calls in a link of
 rind's own release build.

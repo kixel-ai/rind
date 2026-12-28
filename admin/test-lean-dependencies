@@ -1379,7 +1379,14 @@ open Aeneas.Std Result
 def compress (n : Nat) : Result Nat := ok n
 def reference (n : Nat) : Nat := n
 structure Key where bytes : Nat
-def Keyed (k : Key) : Prop := k.bytes = reference 0""",
+def Keyed (k : Key) : Prop := k.bytes = reference 0
+def Different (k : Key) : Prop := k.bytes + 1 = 1
+namespace Original
+scoped notation "Ready" => Keyed
+end Original
+namespace Modified
+scoped notation "Ready" => Different
+end Modified""",
     "proofs/Rind/X86_64/Use.lean": """import Rind.X86_64.Key
 namespace rind.x86_64
 open Aeneas.Std Result
@@ -1387,7 +1394,8 @@ theorem useKey (k : Key) (h : Keyed k) : compress k.bytes = ok 0 := congrArg ok 
     "proofs/Rind/X86_64/NewKey.lean": """import Rind.X86_64.Key
 namespace rind.x86_64
 open Aeneas.Std Result
-theorem newKey : ∃ k, compress 0 = ok (reference k.bytes) ∧ Keyed k := ⟨⟨0⟩, rfl, rfl⟩
+open scoped Original
+theorem newKey : ∃ k, compress 0 = ok (reference k.bytes) ∧ Ready k := ⟨⟨0⟩, rfl, rfl⟩
 theorem another : ∃ k : Key, compress 0 = ok k.bytes ∧ Keyed k := ⟨⟨0⟩, rfl, rfl⟩""",
     "proofs/Rind/X86_64/Rests.lean": "import Rind.Old\ntheorem rind.x86_64.rests : rind.size = rind.size := rfl",
 }
@@ -1406,7 +1414,8 @@ scoped_changes = {
     "deleted theorem": ({
         "proofs/Rind/X86_64/NewKey.lean": None, "benchmarks/verified.toml": ('"rind.x86_64.newKey", ', ""),
     }, {"newKey", "useKey"}),
-    "restated prover": ({"proofs/Rind/X86_64/NewKey.lean": ("newKey : ∃ k, compress 0 = ok (reference k.bytes) ∧ Keyed k := ⟨⟨0⟩, rfl, rfl⟩", "newKey : compress 0 = ok 0 := rfl")}, {"useKey"}),
+    "restated prover": ({"proofs/Rind/X86_64/NewKey.lean": ("newKey : ∃ k, compress 0 = ok (reference k.bytes) ∧ Ready k := ⟨⟨0⟩, rfl, rfl⟩", "newKey : compress 0 = ok 0 := rfl")}, {"useKey"}),
+    "changed scope": ({"proofs/Rind/X86_64/NewKey.lean": ("open scoped Original", "open scoped Modified")}, {"useKey"}),
     "new theorem": ({"benchmarks/verified.toml": ('"rind.x86_64.newKey"', '"rind.x86_64.newKey", "rind.x86_64.another"')}, {"another", "useKey"}),
     "policy": ({"admin/lean-reviewed": "Rind Old\nRind.X86_64 Key Use NewKey Rests"}, {"rests"}),
     "overclaimed mark": ({"benchmarks/verified.toml": ('"assumed"', '"full"')}, set()),
@@ -1483,7 +1492,7 @@ sys.path.insert(0, ".")
 sys.dont_write_bytecode = True
 modules = SourceFileLoader("lean_modules", "lean-modules").load_module()
 modules.ROOT, modules.CHECKS = pathlib.Path(sys.argv[1]), {"verdicts": modules.CHECKS["verdicts"]}
-affected, checks, _, policy, _ = modules.affected("HEAD", [])
+affected, checks, _, policy, _, _ = modules.affected("HEAD", [])
 assert checks in json.loads(sys.argv[2]), checks
 print(json.dumps([affected, policy]))
 """
@@ -1513,6 +1522,9 @@ with tempfile.TemporaryDirectory() as directory:
     assert committed["rind.x86_64.rests"]["blockers"] == ["Rind.Old"], committed
     summary, committed_text = scoped_root / "committed.json", summary_text("0" * 64, committed)
     summary.write_text(committed_text)
+    (base / "benchmarks/lean-proofs.json").write_text(committed_text)
+    git(base, "add", "benchmarks/lean-proofs.json")
+    git(base, "commit", "-qm", "initial verdicts")
     with ThreadPoolExecutor(8) as pool:
         ran = dict(zip(scoped_changes, pool.map(scoped_change, scoped_changes)))
     for case, (full, evidence, owners, entries, affected) in ran.items():
@@ -1530,27 +1542,39 @@ with tempfile.TemporaryDirectory() as directory:
 
     # A restatement must select the full graph in either direction, including
     # gaining a dependent when the previous by list held no such edge.
-    case = "restated prover"
-    full, evidence, owners, entries, affected = ran[case]
-    prover, user = qualified("newKey"), qualified("useKey")
-    tree = scoped_root / case
-    partial = tree / ".partial"
-    partial.mkdir()
-    (partial / "allowed").write_text("")
-    write_lines(partial / "roots", full)
-    (partial / "graphs").mkdir()
-    kernel_replay(partial, (tree / ".build", scoped_library), ["Rind.X86_64.Key", "Rind.X86_64.NewKey"], graphs="graphs")
-    compare, replayed = lean_dependencies.delta_roots(partial / "graphs", full, affected)
-    assert compare == replayed == {prover}, (compare, replayed)
-    assert lean_dependencies.delta_roots(partial / "graphs", {user}, affected) == (set(), set())
-    lean_dependencies.restore_delta_assumptions(evidence, committed, replayed)
-    with patch.object(lean_dependencies, "SUMMARY", summary), redirect_stderr(StringIO()):
-        assert not lean_dependencies.compare_changed(partial / "graphs", {prover, user}, entries, evidence,
-                                                     {prover: affected}, affected, delta=True)
-    assert (partial / "committed.json").read_text() == summary_text("0" * 64, full)
+    for case in ("changed scope", "restated prover"):
+        full, evidence, owners, entries, affected = ran[case]
+        prover, user = qualified("newKey"), qualified("useKey")
+        tree = scoped_root / case
+        partial = tree / ".partial"
+        partial.mkdir()
+        (partial / "allowed").write_text("")
+        write_lines(partial / "roots", full)
+        (partial / "graphs").mkdir()
+        kernel_replay(partial, (tree / ".build", scoped_library), ["Rind.X86_64.Key", "Rind.X86_64.NewKey"], graphs="graphs")
+        compare, replayed = lean_dependencies.delta_roots(partial / "graphs", full, affected)
+        assert compare == replayed == {prover}, (compare, replayed)
+        assert lean_dependencies.missing_delta_roots(committed, compare, replayed, set()) == {user}
+        assert lean_dependencies.delta_roots(partial / "graphs", {user}, affected) == (set(), set())
+        lean_dependencies.restore_delta_assumptions(evidence, committed, replayed)
+        with patch.object(lean_dependencies, "SUMMARY", summary), redirect_stderr(StringIO()):
+            assert not lean_dependencies.compare_changed(partial / "graphs", {prover, user}, entries, evidence,
+                                                         {prover: affected}, affected, delta=True)
+        assert (partial / "committed.json").read_text() == summary_text("0" * 64, full)
+        assert committed[prover] == full[prover] and committed[user] != full[user]
+        # Run the actual delta CLI. Even the edit to just an open command
+        # must request a full replay, independently of source inspection.
+        script = tree / "admin/lean_dependencies.py"
+        shutil.copyfile(lean_dependencies.__file__, script)
+        write_lines(partial / "affected", affected)
+        result = subprocess.run([sys.executable, script, "--delta", "--changed", partial / "graphs", "unused", partial / "affected"],
+                                env={**os.environ, "PYTHONPATH": str(replay.parent)}, text=True, capture_output=True)
+        assert result.returncode == 3 and user in result.stderr, (case, result)
+        script.unlink()
     path = "proofs/Rind/X86_64/NewKey.lean"
     for before, after in [(committed, full), (full, committed)]:
         (tree / "benchmarks/lean-proofs.json").write_text(summary_text("0" * 64, before))
+        git(tree, "commit", "--allow-empty", "-qm", "snapshot before restatement", "benchmarks/lean-proofs.json")
         selection(tree, "verdicts-full")
         git(tree, "commit", "-qm", "restated", path)
         (tree / path).write_text(scoped_tree[path] + "\n")

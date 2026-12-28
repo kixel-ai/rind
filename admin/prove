@@ -157,7 +157,7 @@ families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X
 # `admin/lean-modules` also picks the full run's steps to run, the modules those
 # read, the changed files that decide what counts as proven, and what to name as
 # left to main's nightly run.
-modules=() hol_light_only=() changed='' replay='' reuse='' checks=() builds=() policy=() left=()
+modules=() hol_light_only=() changed='' replay='' reuse='' checks=() builds=() policy=() left=() refresh=()
 # Whether this run includes the full run's step `$1`, a key of CHECKS there.
 due() {
     [[ ${#modules[@]} -eq 0 || " ${checks[*]} " == *" $1 "* ]]
@@ -318,6 +318,7 @@ if [[ -n $changed ]]; then
         check) checks+=("$value") ;;
         build) builds+=("$value") ;;
         policy) policy+=("$value") ;;
+        refresh) refresh+=("$value") ;;
         left) left+=("$value") ;;
         *) echo "admin/prove: admin/lean-modules printed '$kind $value'" >&2; exit 1 ;;
         esac
@@ -7393,7 +7394,7 @@ elif [[ -n $bv_lrat && -n $changed ]] && due_verdicts; then
     # The change answers for a verdict it can reach, or for every one where it
     # changes what decides them. Kept graphs show why one changed (`--reach`).
     reached=()
-    [[ ${#policy[@]} -gt 0 ]] || reached=("$out/changed-replay/affected")
+    [[ ${#policy[@]} -gt 0 ]] || reached=("$out/changed-replay/affected" "${refresh[@]}")
     delta_mode=()
     due verdicts-full || delta_mode=(--delta)
     if python3 admin/lean_dependencies.py "$summary_workers" "${delta_mode[@]}" --changed "$out/changed-replay/dependencies" "$lean_inputs" "${reached[@]}"; then
