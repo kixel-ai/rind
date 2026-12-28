@@ -85,7 +85,7 @@ theorem cipher_spec (c : low.portable.chacha20.ChaCha20) (buffer : Slice U8) :
     have h := congrArg List.length hb
     rw [vg.length_encrypt _ _ _ _ (by simp [length_wordBytes]) (by simp [length_wordBytes])] at h
     simpa [bvs, Slice.length] using h
-  simp only [core.num.Usize.div_ceil, lift, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte,
+  simp only [div_ceil_eq, lift, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte,
     bind_ok]
   step*
   refine ⟨hlen, hb, ?_⟩

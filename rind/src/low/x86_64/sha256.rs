@@ -273,20 +273,23 @@ pub(super) fn padded(tail: &[u8], length: [u8; 8]) -> Padded {
 /// little-endian word.
 #[expect(
     clippy::arithmetic_side_effects,
-    reason = "part is under 8 bytes, so every shift is under 64 and shift reaches at most 48"
+    clippy::unwrap_used,
+    reason = "part is under 8 bytes, so every shift is under 64 and shift reaches at most 48, and each split's first part is the word's 4 or 2 bytes"
 )]
 #[inline(always)]
 fn ended(part: &[u8]) -> u64 {
     let mut word = 0x80 << (8 * part.len());
     let mut rest = part;
     let mut shift = 0;
-    if let Some((four, after)) = rest.split_first_chunk::<4>() {
-        word |= u64::from(u32::from_le_bytes(*four));
+    if rest.len() >= 4 {
+        let (four, after) = rest.split_at(4);
+        word |= u64::from(u32::from_le_bytes(four.try_into().unwrap()));
         rest = after;
         shift = 32;
     }
-    if let Some((two, after)) = rest.split_first_chunk::<2>() {
-        word |= u64::from(u16::from_le_bytes(*two)) << shift;
+    if rest.len() >= 2 {
+        let (two, after) = rest.split_at(2);
+        word |= u64::from(u16::from_le_bytes(two.try_into().unwrap())) << shift;
         rest = after;
         shift += 16;
     }

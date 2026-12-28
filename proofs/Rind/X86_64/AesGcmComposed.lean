@@ -236,7 +236,7 @@ theorem composed_tagged_from (enc : Bool) {alg : Algorithm} {kw : List (BitVec 3
   have hc := composed.spec enc b.counts (fresh t) hg J y hy aad input (by omega) (by omega)
   have hm := b.encrypt y
   unfold low.x86_64.aes_gcm.tagged_from
-  cases b <;> simp only [low.x86_64.ghash.GhashTable.clmul, bind_ok, core.num.Usize.div_ceil,
+  cases b <;> simp only [low.x86_64.ghash.GhashTable.clmul, bind_ok, div_ceil_eq,
     show ¬ (16#usize : Usize).val = 0 by decide, _root_.dite_false] <;> split
   all_goals try step as ⟨total, htotal⟩
   all_goals

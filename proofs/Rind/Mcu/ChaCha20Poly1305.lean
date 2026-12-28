@@ -350,7 +350,8 @@ theorem open_spec (hheld : low.entry.Entry.assert_held = ok ()) (key : Std.Array
 theorem check_counter_spec (message : Slice U8) (hfit : message.length < 2^32) :
     mid.chacha20.check_counter 1#u32 message.len ⦃ r => r = .Ok () ⦄ := by
   have hl : message.len.val < 2 ^ 32 := by rw [Slice.len_val]; exact hfit
-  unfold mid.chacha20.check_counter core.num.Usize.div_ceil
+  unfold mid.chacha20.check_counter
+  simp only [div_ceil_eq]
   simp only [lift, bind_ok, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte]
   have h1 : (core.convert.num.FromU64U32.from 1#u32 : U64).val = 1 := rfl
   have hm : (message.len.val + 64 - 1) / 64 % 2 ^ UScalarTy.U64.numBits =

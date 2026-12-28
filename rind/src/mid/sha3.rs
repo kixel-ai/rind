@@ -234,7 +234,12 @@ impl SqueezingSponge4xShake128 {
         }
 
         let s = self.states;
-        [s[0], s[1], s[2], s[3]].map(SqueezingSponge::new)
+        [
+            SqueezingSponge::new(s[0]),
+            SqueezingSponge::new(s[1]),
+            SqueezingSponge::new(s[2]),
+            SqueezingSponge::new(s[3]),
+        ]
     }
 }
 
@@ -303,7 +308,11 @@ pub(crate) fn shake128_keygen_row_noise(
         store_bytes(&states[3], &mut samples[nonce]);
     }
     keygen_row_block(&mut states, 2, output);
-    [states[0], states[1], states[2]].map(SqueezingSponge::new)
+    [
+        SqueezingSponge::new(states[0]),
+        SqueezingSponge::new(states[1]),
+        SqueezingSponge::new(states[2]),
+    ]
 }
 
 /// Squeeze three blocks per sponge of a row of the ML-KEM-768 matrix,
@@ -332,7 +341,11 @@ pub(crate) fn shake128_keygen_row_hash(
             hash.sponge.s = states[3];
         }
     }
-    [states[0], states[1], states[2]].map(SqueezingSponge::new)
+    [
+        SqueezingSponge::new(states[0]),
+        SqueezingSponge::new(states[1]),
+        SqueezingSponge::new(states[2]),
+    ]
 }
 
 /// The three SHAKE128 sponges of a matrix row, absorbed and owing a

@@ -60,7 +60,8 @@ theorem check_counter_spec (aad message : Slice U8) (hfit : MacFits aad message)
       List.length_map, U32.max_eq] at hfit
     rw [Slice.len_val, Slice.length]
     omega
-  unfold mid.chacha20.check_counter core.num.Usize.div_ceil
+  unfold mid.chacha20.check_counter
+  simp only [div_ceil_eq]
   simp only [lift, bind_ok, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte]
   have h1 : (core.convert.num.FromU64U32.from 1#u32 : U64).val = 1 := rfl
   have hm : (message.len.val + 64 - 1) / 64 % 2 ^ UScalarTy.U64.numBits =

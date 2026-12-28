@@ -2,7 +2,7 @@ use rind_test_support::vectors::read_vector_string;
 
 #[test]
 fn panic_replies_require_a_registered_core_model() {
-    let model = "core.num.Usize.div_ceil";
+    let model = "core.num.U64.ilog2";
     assert!(super::valid_reply(model, "panic"));
     assert!(!super::valid_reply(model, "panic 0"));
     assert!(!super::valid_reply("core.unregistered", "panic"));

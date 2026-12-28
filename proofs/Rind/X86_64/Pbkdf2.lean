@@ -595,7 +595,8 @@ theorem check_len_spec (a : high.hmac.Algorithm) (P : List Byte) (k : high.hmac.
         else .Err .WrongLength ⦄ := by
   obtain ⟨n, hn, hnv⟩ := tagLen_eq a
   have hpos := tagLen_pos a
-  unfold high.pbkdf2.Rind.check_len core.num.Usize.div_ceil
+  unfold high.pbkdf2.Rind.check_len
+  simp only [div_ceil_eq]
   rw [key_algorithm_eq hk, bind_ok, hn, bind_ok]
   have h0 : ¬ n.val = 0 := by omega
   simp only [h0, ↓reduceDIte, bind_ok]

@@ -243,7 +243,7 @@ theorem cipher_spec (runs : StreamRuns) (c : low.aarch64.chacha20.ChaCha20)
       simp only [bvs, List.length_map] at h
       rw [vg.length_encrypt _ _ _ _ hk hn] at h
       simpa [Slice.length] using h
-    simp only [core.num.Usize.div_ceil, lift, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte,
+    simp only [div_ceil_eq, lift, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte,
       bind_ok]
     step*
     refine ⟨hb1, ?_⟩
@@ -276,7 +276,8 @@ theorem cipher_spec (runs : StreamRuns) (c : low.aarch64.chacha20.ChaCha20)
 theorem check_counter_spec (counter : U32) (len : Usize) :
     mid.chacha20.check_counter counter len ⦃ r =>
       r = if counter.val + (len.val + 63) / 64 ≤ 2 ^ 32 then .Ok () else .Err .WrongLength ⦄ := by
-  unfold mid.chacha20.check_counter core.num.Usize.div_ceil
+  unfold mid.chacha20.check_counter
+  simp only [div_ceil_eq]
   simp only [lift, bind_ok, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte]
   have h1 : (core.convert.num.FromU64U32.from counter : U64).val = counter.val :=
     core.convert.num.FromU64U32.from_val_eq counter

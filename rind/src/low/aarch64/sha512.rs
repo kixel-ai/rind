@@ -90,6 +90,10 @@ unsafe extern "C" fn compress_vg(
 /// # Safety
 ///
 /// `blocks` must hold at least one whole block.
+#[expect(
+    clippy::unwrap_used,
+    reason = "each split's first part is 128 bytes, as a block is"
+)]
 unsafe fn compress_nohw(state: &mut [u64; 8], blocks: &[u8]) {
     if let Some(aligned) = Aligned::new(blocks) {
         // SAFETY: `blocks` holds at least one whole block.
@@ -97,8 +101,9 @@ unsafe fn compress_nohw(state: &mut [u64; 8], blocks: &[u8]) {
         return;
     }
     let mut rest = blocks;
-    while let Some((block, tail)) = rest.split_first_chunk::<128>() {
-        let block = Block::new(*block);
+    while rest.len() >= 128 {
+        let (block, tail) = rest.split_at(128);
+        let block = Block::new(block.try_into().unwrap());
         // SAFETY: `block` is one whole block.
         unsafe { compress_aligned(state, block.aligned()) };
         rest = tail;

@@ -118,7 +118,7 @@ pub(crate) fn flag(bit: u64) -> bool {
 /// result hidden so LLVM cannot read either as a comparison.
 #[inline(always)]
 pub(crate) fn is_zero(x: u64) -> u64 {
-    opaque(((x | opaque(x.wrapping_neg())) >> 63) ^ 1)
+    opaque(((x | opaque(0u64.wrapping_sub(x))) >> 63) ^ 1)
 }
 
 /// A word [`opaque`] can hide.

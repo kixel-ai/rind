@@ -89,7 +89,7 @@ theorem bignum_aff_point_select_p384_spec (z : Std.Array U64 12#usize)
   obtain ⟨hm, hs⟩ := masks index.bv
   unfold low.aarch64.bignum_point_select.bignum_aff_point_select_p384
     low.aarch64.bignum_point_select.bignum_aff_point_select_p384_loop
-  simp only [lift, bind_ok, core.num.U64.wrapping_neg, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque,
+  simp only [lift, bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque,
     low.ct.opaque_u64, Array.to_slice_mut]
   step as ⟨i2, _, hi2⟩
   step as ⟨i4, _, hi4⟩

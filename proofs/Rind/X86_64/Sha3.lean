@@ -300,7 +300,7 @@ theorem add_bytes_spec (s : Std.Array U64 25#usize) (off : Usize) (bytes : Slice
         shift.val (bv head.val) (by omega) hw5, show 8 * lane.val + shift.val = off.val by omega]
   step with hhead as ⟨s1, hs1⟩
   have hdc : core.num.Usize.div_ceil off 8#usize ⦃ r => r.val = (off.val + 7) / 8 ⦄ := by
-    simp [core.num.Usize.div_ceil, WP.spec_ok]
+    simp [div_ceil_eq, WP.spec_ok]
   step with hdc as ⟨first, hfirst⟩
   step with as_chunks_spec 8#usize bytes1 (by decide) as ⟨lanes, tail, hll, hle, htail⟩
   have hs1l : s1.val.length = 25 := by simp
@@ -1672,23 +1672,6 @@ theorem shake128x4_squeeze_loop_spec (h : RunsSha3) (M : Nat → List Byte)
 
 deriving instance Inhabited for mid.sha3.SqueezingSponge
 
-theorem foldlM_ok_append {α β γ : Type} (g : β → γ) (L : List β) (acc : List γ) (f : α) :
-    L.foldlM (m := Result) (fun p x => ok (p.1 ++ [g x], p.2)) (acc, f) = ok (acc ++ L.map g, f) := by
-  induction L generalizing acc with
-  | nil => simp; rfl
-  | cons x L ih => simp [ih]
-
-/-- Mapping `SqueezingSponge::new` over states wraps each. -/
-theorem map_squeezing_new (R N : Usize) (a : Std.Array (Std.Array U64 25#usize) N) :
-    core.array.Array.map (P.Insts.CoreOpsFunctionFnMutTupleArrayU6425SqueezingSponge R) a
-      (mid.sha3.SqueezingSponge.new R) ⦃ r =>
-        r.val = a.val.map fun s => ({ s } : mid.sha3.SqueezingSponge R) ⦄ := by
-  unfold core.array.Array.map
-  simp [P.Insts.CoreOpsFunctionFnMutTupleArrayU6425SqueezingSponge.call_mut,
-    mid.sha3.SqueezingSponge.new]
-  rw [foldlM_ok_append (fun x => ({ s := x } : mid.sha3.SqueezingSponge R)), bind_ok]
-  simp [WP.spec_ok]
-
 /-- `SqueezingSponge4xShake128::squeeze` writes the first 504 bytes of each
 input's SHAKE128, and returns the sponges having squeezed those three blocks. -/
 theorem shake128x4_squeeze_spec (h : RunsSha3) (x : mid.sha3.SqueezingSponge4xShake128)
@@ -1699,22 +1682,21 @@ theorem shake128x4_squeeze_spec (h : RunsSha3) (x : mid.sha3.SqueezingSponge4xSh
   unfold mid.sha3.SqueezingSponge4xShake128.squeeze
   step with shake128x4_squeeze_loop_spec h M { start := 0#usize, «end» := 3#usize } x output
     (by simp) (by simp) (by simpa using hx) (by intro j hj; simp [squeeze]) as ⟨st, out, hst, hout⟩
+  simp only [mid.sha3.SqueezingSponge.new, bind_ok]
   step as ⟨s0, hs0⟩
   step as ⟨s1, hs1⟩
   step as ⟨s2, hs2⟩
   step as ⟨s3, hs3⟩
-  step with map_squeezing_new _ _ (Std.Array.make 4#usize [s0, s1, s2, s3]) as ⟨a, ha⟩
   intro j hj
-  have hsj : (Std.Array.make 4#usize [s0, s1, s2, s3]).val[j]! = st.states.val[j]! := by
+  have hsj : ((Std.Array.make 4#usize [({ s := s0 } : mid.sha3.SqueezingSponge 168#usize), { s := s1 },
+      { s := s2 }, { s := s3 }]).val[j]!).s = st.states.val[j]! := by
     interval_cases j <;> simp_all
   refine ⟨?_, ?_⟩
   · have := hout j hj
     rw [List.take_of_length_le (by simp [bv])] at this
     rw [this]; rfl
   · unfold Squeezing
-    rw [ha, getElem!_pos _ j (by simp; omega), List.getElem_map,
-      ← getElem!_pos (Std.Array.make 4#usize [s0, s1, s2, s3]).val j (by simp; omega), hsj,
-      hst j hj, ← Function.iterate_succ_apply' keccakF]
+    rw [hsj, hst j hj, ← Function.iterate_succ_apply' keccakF]
     rfl
 
 /-! ### `shake256_batch` -/

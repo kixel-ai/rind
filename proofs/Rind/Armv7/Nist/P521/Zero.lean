@@ -49,7 +49,7 @@ theorem nonzero_spec {x : Fe521} {a : F} (hx : Encoded x a) :
   step with words_spec hx as ⟨w, hw⟩
   simp only [SharedArray.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
   step with nonzero_loop ⟨.from w.val (by scalar_tac), 0⟩ w (by simp) rfl as ⟨d, hd⟩
-  simp only [core.num.U64.wrapping_neg, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque,
+  simp only [u64_zero_sub, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque,
     U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64, low.ct.opaque_u32, lift, bind_ok]
   step as ⟨i, _, hi⟩
   have h : i.bv = if a = 0 then 0#64 else 1#64 := by

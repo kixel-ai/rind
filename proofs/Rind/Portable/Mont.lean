@@ -2051,7 +2051,7 @@ theorem mul_limbs_spec (n : Nat) : ∀ (z x y scratch : Slice U64), x.length = n
   · rename_i hn
     have hn' : 32 ≤ n := by rw [← hlen]; simpa using hn
     have hdc : core.num.Usize.div_ceil (Slice.len x) 2#usize ⦃ r => r.val = (n + 1) / 2 ⦄ := by
-      simp [core.num.Usize.div_ceil, WP.spec_ok, hlen]
+      simp [div_ceil_eq, WP.spec_ok, hlen]
     step with hdc as ⟨h, hh⟩
     have hneed : mulNeed n = 4 * h.val + mulNeed h.val := by
       rw [mulNeed.eq_1, hh]; simp [show ¬ n < 32 by omega]
@@ -2559,7 +2559,7 @@ theorem sqr_limbs_spec (n : Nat) : ∀ (z x scratch : Slice U64), x.length = n �
     -- limb32: have hn' : 64 ≤ n := by rw [← hlen]; simpa using hn
     have hn' : 64 ≤ n := by rw [← hlen]; simpa using hn
     have hdc : core.num.Usize.div_ceil (Slice.len x) 2#usize ⦃ r => r.val = (n + 1) / 2 ⦄ := by
-      simp [core.num.Usize.div_ceil, WP.spec_ok, hlen]
+      simp [div_ceil_eq, WP.spec_ok, hlen]
     step with hdc as ⟨h, hh⟩
     have hneed : sqrNeed n = 3 * h.val + sqrNeed h.val := by
       -- limb32: rw [sqrNeed.eq_1, hh]; simp [show ¬ n < 64 by omega]

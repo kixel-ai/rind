@@ -50,25 +50,6 @@ def core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residu
     (T : Type _) (_ : Option Never) : Result (Option T) :=
   ok none
 
-/-- `<[T]>::first_chunk::<N>`: the first `N` elements, if there are that many. -/
-def core.slice.Slice.first_chunk {T : Type _} (N : Std.Usize) (s : Slice T) :
-    Result (Option (Array T N)) :=
-  if h : N.val ≤ s.length then
-    Std.Result.ok (some (Array.from (s.val.take N.val) (by simp [Slice.length] at h; simp [h])))
-  else Std.Result.ok none
-
-/-- `<[T]>::first_chunk_mut::<N>`: the first `N` elements and a write-back. -/
-def core.slice.Slice.first_chunk_mut {T : Type _} (N : Std.Usize) (s : Slice T) :
-    Result ((Option (Array T N)) × (Option (Array T N) → Slice T)) :=
-  if h : N.val ≤ s.length then
-    Std.Result.ok (some (Array.from (s.val.take N.val) (by simp [Slice.length] at h; simp [h])), fun o =>
-      match o with
-      | none => s
-      | some a => Slice.from (s.val.setSlice! 0 a.val) (by
-          simp only [List.length_setSlice!]
-          exact s.property))
-  else Std.Result.ok (none, fun _ => s)
-
 /-- `<[[T; N]]>::as_flattened_mut`: the arrays' elements in order, which write
 back to them `N` at a time. Rust's length never overflows for an element with
 a size, so the failure is unreachable. -/
@@ -98,14 +79,6 @@ def core.option.Option.Insts.CoreCloneClone.clone {T : Type _} (inst : core.clon
   | some x => do
     let y ← inst.clone x
     Std.Result.ok (some y)
-
-/-- `<[T; N]>::map`: `f` called on each element in order. -/
-def core.array.Array.map {T F U : Type _} {N : Std.Usize} (inst : core.ops.function.FnMut F T U)
-    (a : Array T N) (f : F) : Result (Array U N) := do
-  let (l, _) ← a.val.foldlM (fun (acc, f) x => do
-    let (y, f) ← inst.call_mut f x
-    ok (acc ++ [y], f)) ([], f)
-  if h : l.length = N.val then ok (Array.from l h) else fail .panic
 
 /-- `<&[T] as PartialEq<[U; N]>>::eq`: the slice compared with the whole
 array, as slices. -/
@@ -141,30 +114,9 @@ def core.slice.Slice.as_chunks_mut {T : Type _} (N : Std.Usize) (s : Slice T) :
     let l := chunks.val.flatMap (·.val) ++ rest.val
     if h : l.length ≤ Usize.max then Slice.from l h else s)
 
-/-- `<[T]>::split_first_chunk::<N>`: the first `N` elements and the rest, if
-there are that many. -/
-def core.slice.Slice.split_first_chunk {T : Type _} (N : Std.Usize) (s : Slice T) :
-    Result (Option ((Array T N) × (Slice T))) :=
-  if h : N.val ≤ s.length then
-    Std.Result.ok (some (Array.from (s.val.take N.val) (by simp [Slice.length] at h; simp [h]),
-      Slice.from (s.val.drop N.val) (by have := s.property; simp; omega)))
-  else Std.Result.ok none
-
 /-- `core::slice::from_mut`: the one-element slice, which writes back to it. -/
 def core.slice.raw.from_mut {T : Type _} (x : T) : Result ((Slice T) × (Slice T → T)) :=
   Std.Result.ok (Slice.from [x] (by simp; scalar_tac), fun s => s.val.headD x)
-
-/-- `<[T]>::last_chunk::<N>`: the last `N` elements, if there are that many. -/
-def core.slice.Slice.last_chunk {T : Type _} (N : Std.Usize) (s : Slice T) :
-    Result (Option (Array T N)) :=
-  if h : N.val ≤ s.length then
-    Std.Result.ok (some (Array.from (s.val.drop (s.length - N.val)) (by
-      simp [Slice.length] at h ⊢; omega)))
-  else Std.Result.ok none
-
-/-- Write-only storage starts with arbitrary contents. The caller must prove
-every word is written before reading the result. -/
-abbrev core.mem.maybe_uninit.MaybeUninit (T : Type _) : Type _ := T
 
 /-- `ManuallyDrop<T>`, which only keeps `T`'s drop from running: the value it
 wraps. -/
@@ -208,14 +160,6 @@ def core.option.Option.Insts.CoreCmpPartialEqOption.eq {T : Type _}
 def Mut1A.Insts.CoreCmpPartialEqMut0B.eq {A B : Type _} (inst : core.cmp.PartialEq A B)
     (a : A) (b : B) : Result Bool :=
   inst.eq a b
-
-/-- `core::array::from_fn`: `f` called on each index in order. -/
-def core.array.from_fn {T F : Type _} (N : Std.Usize)
-    (inst : core.ops.function.FnMut F Std.Usize T) (f : F) : Result (Array T N) := do
-  let (l, _) ← (List.range N.val).attach.foldlM (fun (acc, f) ⟨i, hi⟩ => do
-    let (y, f) ← inst.call_mut f (UScalar.ofNatCore i (Nat.lt_trans (List.mem_range.mp hi) N.hBounds))
-    ok (acc ++ [y], f)) ([], f)
-  if h : l.length = N.val then ok (Array.from l h) else fail .panic
 
 /-- `<Option<T> as Default>::default`: `None`. -/
 def core.option.Option.Insts.CoreDefaultDefault.default (T : Type _) : Result (Option T) :=

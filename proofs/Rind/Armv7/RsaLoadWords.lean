@@ -72,38 +72,36 @@ private theorem size_div {n h : Nat} (hn : n / 2 ^ h ≠ 0) : n.size = (n / 2 ^ 
 theorem word_bits_spec (w : U64) :
     low.generic.bignum.word_bits w ⦃ r => r.val = w.val.size ⦄ := by
   unfold low.generic.bignum.word_bits low.generic.bignum.word_bits_loop
-    Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
-  simp only [bind_ok]
   apply WP.spec_bind (Pₘ := fun r : U64 × U64 =>
     r.1.val < 2 ∧ r.2.val < 64 ∧ w.val.size = r.2.val + r.1.val.size)
-  · apply loop.spec_decr_nat (fun s => s.1.rest.length)
-      (fun s : core.array.iter.IntoIter U64 6#usize × U64 × U64 => ∃ k ≤ 6,
-        s.1.rest.map (·.val) = (List.range k).reverse.map (2 ^ ·) ∧ s.2.1.val < 2 ^ 2 ^ k ∧
-          s.2.2.val % 2 ^ k = 0 ∧ s.2.2.val < 64 ∧ w.val.size = s.2.2.val + s.2.1.val.size)
-    · rintro ⟨it, left, bits⟩ ⟨k, hk, hrest, hl, hbm, hb, h⟩
-      simp only at hrest hl hbm hb h
-      simp only [low.generic.bignum.word_bits_loop.body,
-        core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next]
-      cases hr : it.rest with
-      | nil =>
-        rw [hr] at hrest
-        have hk0 : k = 0 := by have := congrArg List.length hrest; simpa using this.symm
-        subst hk0
-        simp only [bind_ok]
+  · apply loop.spec_decr_nat (fun s => 6 - s.1.start.val)
+      (fun s : core.ops.range.Range Usize × U64 × U64 => s.1.end.val = 6 ∧ ∃ k, s.1.start.val + k = 6 ∧
+        s.2.1.val < 2 ^ 2 ^ k ∧ s.2.2.val % 2 ^ k = 0 ∧ s.2.2.val < 64 ∧
+          w.val.size = s.2.2.val + s.2.1.val.size)
+    · rintro ⟨it, left, bits⟩ ⟨hend, k, hk, hl, hbm, hb, h⟩
+      simp only at hend hk hl hbm hb h
+      simp only [low.generic.bignum.word_bits_loop.body]
+      by_cases hlt : it.start.val < it.end.val
+      swap
+      · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
+        subst ho
+        obtain rfl : k = 0 := by omega
         apply (WP.spec_ok _).mpr
         exact ⟨by simpa using hl, hb, h⟩
-      | cons half xs =>
-        rw [hr] at hrest
+      · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
+        subst ho
         obtain _ | k := k
-        · simp at hrest
-        rw [List.range_succ, List.reverse_append, List.reverse_singleton, List.singleton_append,
-          List.map_cons, List.map_cons, List.cons.injEq] at hrest
-        obtain ⟨hhalf, hxs⟩ := hrest
+        · omega
+        step as ⟨half, hhalf', _⟩
+        have hhalf : half.val = 2 ^ k := by
+          have : it.start.val = 5 - k := by omega
+          have : k ≤ 5 := by omega
+          rw [hhalf', ‹it.start.val = 5 - k›]
+          interval_cases k <;> rfl
         have hhalf64 : half.val < 64 := by
           rw [hhalf]
           calc 2 ^ k ≤ 2 ^ 5 := Nat.pow_le_pow_right (by decide) (by omega)
             _ < 64 := by decide
-        simp only [bind_ok]
         step as ⟨i, hi⟩
         step with bignum_nonzero_spec i as ⟨high, hhigh⟩
         have hh1 : high.val ≤ 1 := by rw [hhigh]; split <;> omega
@@ -126,7 +124,7 @@ theorem word_bits_spec (w : U64) :
           rw [hq] at hb ⊢
           interval_cases k <;> omega
         have hdvd : 2 ^ k ∣ bits.val := (pow_dvd_pow 2 (Nat.le_succ k)).trans (Nat.dvd_of_mod_eq_zero hbm)
-        refine ⟨⟨k, by omega, hxs, ?_, ?_, ?_, ?_⟩, by simp⟩
+        refine ⟨by rw [hen]; exact hend, ⟨k, by omega, ?_, ?_, ?_, ?_⟩, by omega⟩
         · rw [hleft1]
           by_cases hz : i.val = 0
           · rw [hhigh, ite_eq_left hz, ite_eq_right (by decide)]
@@ -149,7 +147,7 @@ theorem word_bits_spec (w : U64) :
             rw [hiv] at hz
             rw [size_div hz]
             ring
-    · exact ⟨6, le_rfl, by rfl, by simpa using w.hBounds, by simp, by simp, by simp⟩
+    · exact ⟨rfl, 6, rfl, by simpa using w.hBounds, by simp, by simp, by simp⟩
   · rintro ⟨left, bits⟩ ⟨hl, hb, h⟩
     replace hl : left.val < 2 := hl
     replace hb : bits.val < 64 := hb

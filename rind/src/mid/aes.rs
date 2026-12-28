@@ -120,9 +120,9 @@ impl AesCtr {
             };
             let (segment, next) = rest.split_at_mut(len);
             let bytes = block.to_be_bytes();
-            let (nonce, counter) = bytes.split_first_chunk::<12>().unwrap();
+            let (nonce, counter) = bytes.split_at(12);
             let counter = u32::from_be_bytes(counter.try_into().unwrap());
-            low::aes_ctr::apply(&self.key, nonce, counter, segment);
+            low::aes_ctr::apply(&self.key, nonce.try_into().unwrap(), counter, segment);
 
             let counter = block.wrapping_add(segment_blocks.into());
             block = (block & !counter_mask) | (counter & counter_mask);

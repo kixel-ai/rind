@@ -372,36 +372,39 @@ impl DhKem {
                 )]
                 agreement::PrivateKey::from_scalar(self.agreement, &bytes[..self.scalar_len])?
             }
-            Some(mask) => derive_nist(self.agreement, labels, prk, self.scalar_len, mask)?,
+            Some(mask) => derive_nist(self.agreement, &labels, &prk, 0, self.scalar_len, mask)?,
         };
         Ok(self.pair(key))
     }
 }
 
+/// The key of the first candidate from `counter` on that is below the group
+/// order, as RFC 9180 section 7.1.3's DeriveKeyPair searches from zero.
+///
+/// Recursive, 256 calls at most, since Aeneas translates no loop with
+/// [`Labels`]' nested borrow in scope.
 fn derive_nist(
     agreement: &'static agreement::Algorithm,
-    labels: Labels,
-    prk: Prk,
+    labels: &Labels,
+    prk: &Prk,
+    counter: u8,
     len: usize,
     mask: u8,
 ) -> Result<agreement::PrivateKey, Error> {
+    let bytes = labels.expand_scalar(prk, b"candidate", &[counter], len, mask);
     // Whether a candidate is below the group order is public, as for an
     // ECDSA nonce: a rejected one says nothing of the one kept.
-    // Capture the descriptor as a handle so Aeneas can end the closure borrow.
-    let agreement = low::ZeroableRef::new(agreement);
-    (0..=u8::MAX)
-        .find_map(move |counter| {
-            let bytes = labels.expand_scalar(&prk, b"candidate", &[counter], len, mask);
-            #[expect(
-                clippy::indexing_slicing,
-                reason = "DHKEM scalars fit in MAX_PRIVATE_LEN"
-            )]
-            let Ok(key) = agreement::PrivateKey::from_scalar(agreement.get(), &bytes[..len]) else {
-                return None;
-            };
-            Some(key)
-        })
-        .ok_or(KeyFormatError::ScalarOutOfRange.into())
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "DHKEM scalars fit in MAX_PRIVATE_LEN"
+    )]
+    if let Ok(key) = agreement::PrivateKey::from_scalar(agreement, &bytes[..len]) {
+        return Ok(key);
+    }
+    match counter.checked_add(1) {
+        Some(next) => derive_nist(agreement, labels, prk, next, len, mask),
+        None => Err(KeyFormatError::ScalarOutOfRange.into()),
+    }
 }
 
 /// A post-quantum KEM's place in [`Decap`] and [`Encap`].

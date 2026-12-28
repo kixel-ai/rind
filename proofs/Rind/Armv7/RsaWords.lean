@@ -196,7 +196,7 @@ private theorem nonzero_bit (x : BitVec 64) :
 @[step]
 theorem bignum_nonzero_spec (x : U64) :
     low.generic.bignum.nonzero x ⦃ r => r.val = if x.val = 0 then 0 else 1 ⦄ := by
-  simp only [low.generic.bignum.nonzero, core.num.U64.wrapping_neg, lift, bind_ok, opaque_eq]
+  simp only [low.generic.bignum.nonzero, u64_zero_sub, lift, bind_ok, opaque_eq]
   step as ⟨hi, _, hhi⟩
   have hh : hi.bv = if x.val = 0 then 0#64 else 1#64 := hhi.trans (nonzero_bit x.bv)
   have h := congrArg BitVec.toNat hh

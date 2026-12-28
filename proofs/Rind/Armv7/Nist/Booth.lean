@@ -147,7 +147,7 @@ theorem padded_spec (it : core.iter.adapters.enumerate.Enumerate (core.slice.ite
 theorem nonzero_u8_spec (x : U8) :
     p256.nonzero_u8 x ⦃ r => r.val = if x.val = 0 then 0 else 1 ⦄ := by
   unfold p256.nonzero_u8
-  simp only [core.num.U8.wrapping_neg, opaque_u8, lift, bind_ok]
+  simp only [u8_zero_sub, opaque_u8, lift, bind_ok]
   step as ⟨y, _, hy⟩
   have h : ∀ v : BitVec 8, ((v ||| -v) >>> (7 : Nat)).toNat = if v.toNat = 0 then 0 else 1 := by decide +kernel
   rw [← UScalar.bv_toNat y, hy]

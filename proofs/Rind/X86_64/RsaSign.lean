@@ -509,7 +509,7 @@ theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.
     simp only [bind_ok]
     step as ⟨em_bits, hemb⟩
     have hemb' : em_bits.val = (keyN key).size - 1 := by rw [hemb, hbits]
-    unfold core.num.Usize.div_ceil
+    rw [div_ceil_eq]
     simp only [show ¬ (8#usize).val = 0 by decide, _root_.dite_false, bind_ok]
     step as ⟨em1, _b, hem1, hem1l, _⟩
     have hemL : em1.length = ((keyN key).size - 1 + 7) / 8 := by rw [hem1l, hemb']; omega

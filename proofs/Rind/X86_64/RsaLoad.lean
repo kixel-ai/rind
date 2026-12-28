@@ -103,7 +103,7 @@ theorem from_secret_bytes_any_spec (N : Usize) (hN : 8 * N.val ≤ Usize.max) (b
         { start := 0#usize, «end» := Slice.len b1 } rfl (by simp)
         { words := Array.repeat N 0#u64, used := 0#usize }
         (by rw [Array.repeat_val, wordsNat_replicate_zero]; simp [beNat, leNat]) as ⟨r1, hu, hv⟩
-      unfold core.num.Usize.div_ceil
+      rw [div_ceil_eq]
       simp only [show ¬ (8#usize).val = 0 by decide, _root_.dite_false, bind_ok, WP.spec_ok]
       have hdrop : beNat b1.val = beNat bytes.val := by
         rw [hb1v]
@@ -133,7 +133,7 @@ theorem from_secret_bytes_any_spec (N : Usize) (hN : 8 * N.val ≤ Usize.max) (b
       { start := 0#usize, «end» := Slice.len bytes } rfl (by simp)
       { words := Array.repeat N 0#u64, used := 0#usize }
       (by rw [Array.repeat_val, wordsNat_replicate_zero]; simp [beNat, leNat]) as ⟨r1, hu, hv⟩
-    unfold core.num.Usize.div_ceil
+    rw [div_ceil_eq]
     simp only [show ¬ (8#usize).val = 0 by decide, _root_.dite_false, bind_ok, WP.spec_ok]
     exact fill_post r1 bytes.val hv _ (by simp [UScalar.ofNatCore_val_eq]) (by omega)
 

@@ -242,7 +242,7 @@ impl AesKek {
             let mut block: [u8; 16] = wrapped.try_into().unwrap();
             aes.decrypt_block(&mut block);
             key.copy_from_slice(&block[8..]);
-            *block.first_chunk().unwrap()
+            block[..8].try_into().unwrap()
         } else {
             let (a, c) = wrapped.split_at(8);
             key.copy_from_slice(c);
@@ -256,7 +256,7 @@ impl AesKek {
         // `claimed` is hidden, or the compiler, knowing it fits 32 bits, reads
         // each `past` below as a comparison and branches on it where the CPU
         // has no conditional move.
-        let claimed = low::ct::opaque(u64::from(u32::from_be_bytes(*aiv.last_chunk().unwrap())));
+        let claimed = low::ct::opaque(u64::from(u32::from_be_bytes(aiv[4..].try_into().unwrap())));
         let mut bad = low::ct::opaque((key.len() as u64).wrapping_sub(claimed) >> 3);
         #[expect(
             clippy::needless_range_loop,
@@ -337,8 +337,8 @@ fn wrap_pass(aes: &AesKey, mut a: [u8; 8], mut t: u64, r: &mut [[u8; 8]]) -> [u8
     for i in 0..r.len() {
         t += 1;
         let out = aes.encrypt_block(&block(&a, &r[i]));
-        a = xor_step(out.first_chunk().unwrap(), t);
-        r[i] = *out.last_chunk().unwrap();
+        a = xor_step(out[..8].try_into().unwrap(), t);
+        r[i] = out[8..].try_into().unwrap();
     }
     a
 }
@@ -372,8 +372,8 @@ fn unwrap_pass(aes: &AesDecKey, mut a: [u8; 8], mut t: u64, r: &mut [[u8; 8]]) -
         let mut b = block(&xor_step(&a, t), &r[i]);
         t -= 1;
         aes.decrypt_block(&mut b);
-        a = *b.first_chunk().unwrap();
-        r[i] = *b.last_chunk().unwrap();
+        a = b[..8].try_into().unwrap();
+        r[i] = b[8..].try_into().unwrap();
     }
     a
 }

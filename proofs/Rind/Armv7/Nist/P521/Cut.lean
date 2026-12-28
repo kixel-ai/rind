@@ -16,7 +16,7 @@ theorem offset_spec (i : Usize) (hi : i.val ≤ 19) :
     p521.offset i ⦃ r => r.val = offset i.val ⦄ := by
   unfold p521.offset
   step as ⟨j, hj⟩
-  simp [core.num.Usize.div_ceil, fe_limbs, offset, hj]
+  simp [div_ceil_eq, fe_limbs, offset, hj]
 
 theorem shift32 (w : Usize) (hw : w.val = 27 ∨ w.val = 28) :
     1#u32 <<< w ⦃ r => r.val = 2 ^ w.val ⦄ := by

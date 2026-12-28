@@ -45,7 +45,8 @@ def Opens (aad : Slice U8) (len : Nat) : Prop :=
 theorem chacha20_check_counter_spec (len : Usize) :
     mid.chacha20.check_counter 1#u32 len ⦃ r =>
       r = if len.val ≤ 2 ^ 38 - 64 then .Ok () else .Err .WrongLength ⦄ := by
-  unfold mid.chacha20.check_counter core.num.Usize.div_ceil
+  unfold mid.chacha20.check_counter
+  simp only [div_ceil_eq]
   simp only [lift, bind_ok, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte]
   have h1 : (core.convert.num.FromU64U32.from 1#u32 : U64).val = 1 := rfl
   have hb : len.val < 2 ^ 64 := by

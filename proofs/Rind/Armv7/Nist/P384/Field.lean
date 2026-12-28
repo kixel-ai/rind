@@ -40,7 +40,7 @@ theorem nonzero_spec (x : Limbs384) (hx : eval384 x < p384) :
       r.val = if eval384 x = 0 then 0 else 1 ⦄ := by
   unfold low.generic.limb32.p384.nonzero
   step with fiat_p384_nonzero_spec _ x hx as ⟨any, ha⟩
-  simp only [core.num.U32.wrapping_neg, low.ct.opaque, U32.Insts.RindLowCtOpaque.opaque,
+  simp only [u32_zero_sub, low.ct.opaque, U32.Insts.RindLowCtOpaque.opaque,
     U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
   rw [show core.num.U32.BITS - 1#u32 = ok 31#u32 from rfl, bind_ok]
   step as ⟨hi, _, hhi⟩

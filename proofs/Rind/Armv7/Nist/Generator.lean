@@ -38,7 +38,7 @@ private theorem recode (v s : U8) (hv : v.val ≤ 64)
       b.toNat = (if w.toNat ≤ 32 then 0 else 1) ∧ r.toNat = (if w.toNat ≤ 32 then w.toNat else 64 - w.toNat) := by
     decide +kernel
   unfold p256.select_u8
-  simp only [core.num.U8.wrapping_neg, lift, bind_ok, WP.spec_ok]
+  simp only [u8_zero_sub, lift, bind_ok, WP.spec_ok]
   have he := h v.bv hv
   constructor <;> simp only [UScalar.val, UScalar.bv_or, UScalar.bv_and, UScalar.bv_not,
     hs, core.num.U8.wrapping_sub_bv_eq]

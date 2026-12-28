@@ -646,7 +646,7 @@ fn neg_inverse(m: Limb) -> Limb {
     for _ in 0..NEWTON_STEPS {
         inv = inv.wrapping_mul(Limb::wrapping_sub(2, m.wrapping_mul(inv)));
     }
-    inv.wrapping_neg()
+    Limb::wrapping_sub(0, inv)
 }
 
 /// `bignum_cmp_lt` for limbs of one length.

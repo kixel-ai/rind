@@ -288,7 +288,8 @@ theorem ct_select_half_spec (b : U8) (hb : b.val ≤ 1) :
     rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hb with h | h
     · left; exact UScalar.eq_of_val_eq h
     · right; exact UScalar.eq_of_val_eq h
-  unfold low.generic.ct_copy.ct_select_i16 core.num.I32.wrapping_neg
+  unfold low.generic.ct_copy.ct_select_i16
+  simp only [lift, bind_ok, i32_zero_sub]
   simp only [opaque_u16, opaque_i32]
   rcases hb' with rfl | rfl
   · simp [decompVal, lift]

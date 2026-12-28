@@ -578,22 +578,27 @@ impl<const N: usize> PosInt<N> {
         // Each word above `used` is zero.
         let mut r = Self::zero();
         r.used = n.used;
-        #[expect(
-            clippy::question_mark,
-            reason = "Aeneas cannot translate ? on a mutable slice"
-        )]
-        let Some(out) = r.words.first_chunk_mut() else {
+        let Ok(out) = (&mut r.words[..16]).try_into() else {
             return None;
         };
         rsaz.mod_exp(
             out,
-            self.words.first_chunk()?,
-            e.words.first_chunk()?,
-            n.words.first_chunk()?,
-            n_montifier.words.first_chunk()?,
+            self.rsaz_words()?,
+            e.rsaz_words()?,
+            n.rsaz_words()?,
+            n_montifier.rsaz_words()?,
             n_0,
         );
         Some(r)
+    }
+
+    /// The low 16 words, which RSAZ takes.
+    #[cfg(rind_backend = "x86_64")]
+    fn rsaz_words(&self) -> Option<&[u64; 16]> {
+        let Ok(words) = self.words.get(..16)?.try_into() else {
+            return None;
+        };
+        Some(words)
     }
 
     /// Computes `self` ^ `e` mod `n`.
@@ -1116,7 +1121,7 @@ fn shift_in_word_mod(u: &mut [u64], w: u64, d: &[u64], v: u64) {
 /// One if `x` is nonzero, zero if not, hidden so the compiler cannot read it
 /// as a comparison.
 fn nonzero(x: u64) -> u64 {
-    low::ct::opaque((x | low::ct::opaque(x.wrapping_neg())) >> 63)
+    low::ct::opaque((x | low::ct::opaque(0u64.wrapping_sub(x))) >> 63)
 }
 
 /// All ones for one and zero for zero, hidden so the compiler cannot turn

@@ -3,40 +3,34 @@ public import Aeneas
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
-/-- `usize::div_ceil`, which panics on a zero divisor. -/
-def core.num.Usize.div_ceil (a b : Std.Usize) : Result Std.Usize :=
-  if h : b.val = 0 then fail .panic
-  else ok (UScalar.ofNatCore ((a.val + b.val - 1) / b.val) (by
-    have ha := a.hBounds
-    apply Nat.div_lt_of_lt_mul
-    obtain ⟨c, hc⟩ : ∃ c, b.val = c + 1 := ⟨b.val - 1, by omega⟩
-    generalize (2 : Nat) ^ UScalarTy.Usize.numBits = N at ha ⊢
-    rw [hc, show a.val + (c + 1) - 1 = a.val + c by omega]
-    nlinarith [Nat.mul_le_mul_left c (show 1 ≤ N by omega)]))
+/-- Aeneas's `usize::div_ceil` as natural-number division, the form the proofs use. -/
+theorem rind.div_ceil_eq (a b : Std.Usize) :
+    core.num.Usize.div_ceil a b = if h : b.val = 0 then fail .divisionByZero
+      else ok (UScalar.ofNatCore ((a.val + b.val - 1) / b.val) (by
+        rw [← Nat.ceilDiv_eq_add_pred_div]
+        exact Nat.lt_of_le_of_lt ((ceilDiv_le_iff_le_mul (Nat.pos_of_ne_zero h)).2
+          (Nat.le_mul_of_pos_left a.val (Nat.pos_of_ne_zero h))) a.hBounds)) := by
+  simp only [core.num.Usize.div_ceil, UScalar.div_ceil, Nat.ceilDiv_eq_add_pred_div]
 
-/-- `i16::wrapping_neg`: the negation modulo 2^16. -/
-def core.num.I16.wrapping_neg (x : Std.I16) : Result Std.I16 :=
-  Std.Result.ok ⟨-x.bv⟩
+/-! Rust negates as `0.wrapping_sub(x)`, which the proofs read as `-x`. -/
 
-/-- `i32::wrapping_neg`: the negation modulo 2^32. -/
-def core.num.I32.wrapping_neg (x : Std.I32) : Result Std.I32 :=
-  Std.Result.ok ⟨-x.bv⟩
+theorem rind.u8_zero_sub (x : Std.U8) : core.num.U8.wrapping_sub 0#u8 x = ⟨-x.bv⟩ :=
+  congrArg UScalar.mk (BitVec.zero_sub x.bv)
 
-/-- `u8::wrapping_neg` computes negation modulo 2^8. -/
-def core.num.U8.wrapping_neg (x : Std.U8) : Result Std.U8 :=
-  Std.Result.ok ⟨-x.bv⟩
+theorem rind.u32_zero_sub (x : Std.U32) : core.num.U32.wrapping_sub 0#u32 x = ⟨-x.bv⟩ :=
+  congrArg UScalar.mk (BitVec.zero_sub x.bv)
 
-/-- `u32::wrapping_neg` computes negation modulo 2^32. -/
-def core.num.U32.wrapping_neg (x : Std.U32) : Result Std.U32 :=
-  Std.Result.ok ⟨-x.bv⟩
+theorem rind.u64_zero_sub (x : Std.U64) : core.num.U64.wrapping_sub 0#u64 x = ⟨-x.bv⟩ :=
+  congrArg UScalar.mk (BitVec.zero_sub x.bv)
 
-/-- `u64::wrapping_neg`: the negation modulo 2^64. -/
-def core.num.U64.wrapping_neg (x : Std.U64) : Result Std.U64 :=
-  Std.Result.ok ⟨-x.bv⟩
+theorem rind.usize_zero_sub (x : Std.Usize) : core.num.Usize.wrapping_sub 0#usize x = ⟨-x.bv⟩ :=
+  congrArg UScalar.mk (BitVec.zero_sub x.bv)
 
-/-- `usize::wrapping_neg` negates modulo the machine word size. -/
-def core.num.Usize.wrapping_neg (x : Std.Usize) : Result Std.Usize :=
-  ok ⟨-x.bv⟩
+theorem rind.i16_zero_sub (x : Std.I16) : core.num.I16.wrapping_sub 0#i16 x = ⟨-x.bv⟩ :=
+  congrArg IScalar.mk (BitVec.zero_sub x.bv)
+
+theorem rind.i32_zero_sub (x : Std.I32) : core.num.I32.wrapping_sub 0#i32 x = ⟨-x.bv⟩ :=
+  congrArg IScalar.mk (BitVec.zero_sub x.bv)
 
 /-- `i8::unsigned_abs`. -/
 def core.num.I8.unsigned_abs (x : Std.I8) : Result Std.U8 :=
@@ -55,11 +49,6 @@ def core.num.Usize.next_multiple_of (a b : Std.Usize) : Result Std.Usize := do
   else
     let d ← b - r
     a + d
-
-/-- `<&u64 as Shr<usize>>::shr`, which overflows for a shift of 64 or more,
-as `u64`'s own does. -/
-def Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr (x : Std.U64) (y : Std.Usize) : Result Std.U64 :=
-  x >>> y
 
 /-- `u64::ilog2`, which panics for zero. -/
 def core.num.U64.ilog2 (x : Std.U64) : Result Std.U32 :=

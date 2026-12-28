@@ -172,7 +172,7 @@ theorem cipher_last_spec (streams : StreamRuns) (runs : RunsCipher) {k n : Bytes
     rw [vg.length_encrypt _ _ _ _ hk hn]; simp [bvs, Slice.length]
   have hmax : 512 ≤ Usize.max := by scalar_tac
   unfold mid.chacha20poly1305.cipher_last
-  simp only [core.num.Usize.div_ceil, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte, lift, bind_ok]
+  simp only [div_ceil_eq, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte, lift, bind_ok]
   step as ⟨e, he⟩
   have hev : e.val = (last.length + 63) / 64 * 64 := by
     rw [he]; simp
@@ -403,7 +403,7 @@ theorem cipher_rest_spec (streams : StreamRuns) (runs : RunsCipher)
         exact hblk
   rintro ⟨blk, out⟩ ⟨hol, ho, hu⟩
   dsimp only at hol ho hu ⊢
-  simp only [core.num.Usize.div_ceil, lift, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte, bind_ok]
+  simp only [div_ceil_eq, lift, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte, bind_ok]
   refine (WP.spec_ok _).2 ⟨hol, ho, ?_, hu⟩
   simp only [core.num.U32.wrapping_add_bv_eq, UScalar.cast_bv_eq, blocks]
   congr 1

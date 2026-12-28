@@ -545,7 +545,7 @@ fn ct_is_zero(b: u8) -> u8 {
 
 /// All ones if `b` is 1, else zero, without a branch.
 fn ct_mask(b: u64) -> u8 {
-    ct::opaque(b.wrapping_neg() as u8)
+    ct::opaque(0u64.wrapping_sub(b) as u8)
 }
 
 /// How many zero octets `bytes` starts with.

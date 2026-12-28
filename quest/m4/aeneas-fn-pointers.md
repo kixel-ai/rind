@@ -6,14 +6,14 @@ Aeneas translates the Rust that `proofs/` models by hand today, so each hand mod
 
 ## Plan
 
-Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit, superseding the 2026-12-06 `#1584` fn-pointer hold; amended 2026-12-25 to reconcile `#2798`/`#2805`): ✅ pull high-level dispatch models (`*Dispatch.lean`, `DigestAlgorithm`, `Setup`/`Constructors` dispatch shims) and avoidable `Rind/Core.lean` stdlib models out of `m4` into `m1` ([enum-dispatch-retire-models](/quest/m1/foundations/enum-dispatch-retire-models.md) for asymmetric `pub const` + `#[inline]` enum dispatch, [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) and [monomorphic-digest-hmac-hkdf](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) for monomorphic symmetric/hash APIs, and [trim-core-hand-models](/quest/m1/foundations/trim-core-hand-models.md)) so they are eliminated before release instead of waiting on `AeneasVerif/aeneas#1500` and `#727` (rejected: keeping ~6,500 LOC of hand-rolled dispatch models in `m4` for manual sign-off).
+Decided 2026-12-24 (maintainer, `/quest-plan` hand-rolled axioms/models audit, superseding the 2026-12-06 `#1584` fn-pointer hold; amended 2026-12-25 to reconcile `#2798`/`#2805`): ✅ pull high-level dispatch models (`*Dispatch.lean`, `DigestAlgorithm`, `Setup`/`Constructors` dispatch shims) and avoidable `Rind/Core.lean` stdlib models out of `m4` into `m1` ([enum-dispatch-retire-models](/quest/m1/foundations/enum-dispatch-retire-models.md) for asymmetric `pub const` + `#[inline]` enum dispatch, [monomorphic-aead](/quest/m1/foundations/monomorphic-aead.md) and [monomorphic-digest-hmac-hkdf](/quest/m1/foundations/monomorphic-digest-hmac-hkdf.md) for monomorphic symmetric/hash APIs, and `trim-core-hand-models`, done) so they are eliminated before release instead of waiting on `AeneasVerif/aeneas#1500` and `#727` (rejected: keeping ~6,500 LOC of hand-rolled dispatch models in `m4` for manual sign-off).
 
 This `m4` quest now tracks ONLY the upstream-Aeneas-blocked remnants that cannot be cleanly restructured in Rust:
 - `ReuseCache` atomics & `UnsafeCell` (`proofs/Rind/ReuseCache/TypesExternal.lean`) and `Entry`'s thread-local `Cell` ([AeneasVerif/aeneas#1525](https://github.com/AeneasVerif/aeneas/issues/1525));
 - Raw-pointer `zeroise` (`X86_64/FunsExternal.lean`, [AeneasVerif/aeneas#1428](https://github.com/AeneasVerif/aeneas/pull/1428));
 - `Sealer`'s held `&'a Key` borrow across `&mut self` calls (`AeadDispatch.lean`'s `Sealer` slice, if Aeneas still cannot translate it);
 - AArch64 ML-KEM's 4096-byte rejection-table literal (`Aarch64/MlKem/AssemblyExternal.lean`);
-- Unavoidable `core`/`alloc` stdlib models retained in `proofs/Rind/Core.lean` after [trim-core-hand-models](/quest/m1/foundations/trim-core-hand-models.md).
+- Unavoidable `core`/`alloc` stdlib models retained in `proofs/Rind/Core/`.
 
 The models still owned by this `m4` quest, each quoting the Rust it models (checked against the source by `admin/prove`'s `check_quote`), by the limitation that blocks them:
 
@@ -24,7 +24,7 @@ The models still owned by this `m4` quest, each quoting the Rust it models (chec
   - the `Held` hypothesis (`P256Ecdsa.lean:1435`) and the `new_secret` half of each `Runs` hypothesis: the entry guard's thread-local `Cell` (`rind/src/low/entry.rs:8`).
 - A literal too long for Lean to elaborate: `proofs/Rind/Aarch64/MlKem/AssemblyExternal.lean` quotes aarch64's rejection sampler wrapper (`rind/src/low/aarch64/mlkem.rs:32`), which passes the 4096-byte table; x86_64 translates its wrapper and leaves only the table opaque.
 - Opaque by `admin/prove`'s choice, not a limitation: `proofs/Rind/X86_64/MlKem/AssemblyExternal.lean`'s `mlkem_keygen_interleaves` (`rind/src/low/mod.rs:413`), since the translation leaves `crate::low` opaque, and `proofs/Rind/X86_64/FunsExternal.lean`'s P-256 and P-384 `Curve::oid` (`rind/src/high/curve.rs`), which it takes from DER's own translation. P-521's signing theorem takes `RunsHmac512` on x86_64, which `runsHmac512` proves with the axiom `sysv_x86_64_call.vghmac`. Discharge that premise as `p384_ecdsa_sign_closed` does for P-384.
-- Standard-library items Aeneas's library has no model of: the unavoidable `core` and `alloc` items retained in `proofs/Rind/Core.lean` after [trim-core-hand-models](/quest/m1/foundations/trim-core-hand-models.md), modelled after the standard library. These retire as Aeneas's library gains each.
+- Standard-library items Aeneas's library has no model of: the unavoidable `core` and `alloc` items retained in `proofs/Rind/Core/`, modelled after the standard library. These retire as Aeneas's library gains each.
 
 Not this quest's, and they stay or move elsewhere:
 

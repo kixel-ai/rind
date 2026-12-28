@@ -273,8 +273,7 @@ theorem bignum_negmodinv_spec (z x : Slice U64) (hz : z.length = 1) (hx : x.leng
     rw [inv_post, UScalar.val_xor, i2_post, core.num.U64.wrapping_mul_val_eq, hsz]; rfl
   step with negmodinv_loop_spec x1 { start := 0#i32, «end» := 4#i32 } inv (by simp) (by simp) (by simp)
     (fun hodd => by rw [hinv0]; simpa using newton_start x1.val hodd) as ⟨inv1, hinv1⟩
-  unfold core.num.U64.wrapping_neg
-  simp only [bind_ok]
+  simp only [lift, bind_ok, u64_zero_sub]
   step as ⟨r, hr⟩
   have hzl : z.val.length = 1 := hz
   obtain ⟨w, hw⟩ := List.length_eq_one_iff.mp hzl

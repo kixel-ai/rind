@@ -410,7 +410,7 @@ fn sub(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], u8) {
 fn nonzero(x: &Fe) -> u8 {
     let mut any = 0;
     fp::fiat_p384_nonzero(&mut any, &x.0);
-    opaque(((any | opaque(any.wrapping_neg())) >> (Limb::BITS - 1)) as u8)
+    opaque(((any | opaque(Limb::wrapping_sub(0, any))) >> (Limb::BITS - 1)) as u8)
 }
 
 /// `if_nonzero` if `flag` is 1, else `if_zero`.
@@ -422,7 +422,7 @@ fn select(flag: u8, if_zero: &Fe, if_nonzero: &Fe) -> Fe {
 
 /// All ones if `x` is nonzero, else zero.
 fn mask_nonzero(x: u64) -> u64 {
-    opaque(((x | opaque(x.wrapping_neg())) >> 63).wrapping_neg())
+    opaque(0u64.wrapping_sub((x | opaque(0u64.wrapping_sub(x))) >> 63))
 }
 
 fn coords(p: &[u64; 18]) -> [Fe; 3] {

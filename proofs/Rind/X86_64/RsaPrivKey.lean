@@ -254,7 +254,8 @@ theorem posint_opaque_eq (x : U64) : low.ct.opaque U64.Insts.RindLowCtOpaque x =
 
 theorem nonzero_spec (x : U64) :
     low.posint.nonzero x ⦃ r => r.val = if x.val = 0 then 0 else 1 ⦄ := by
-  unfold low.posint.nonzero core.num.U64.wrapping_neg
+  unfold low.posint.nonzero
+  simp only [lift, bind_ok, u64_zero_sub]
   simp only [lift, bind_ok, posint_opaque_eq]
   step as ⟨r, hr⟩
   rw [hr]

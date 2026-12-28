@@ -105,7 +105,7 @@ theorem cipher_spec (st : low.arm.chacha20.ChaCha20) (buf : Slice U8) (hl : buf.
   step as ⟨counter, hc⟩
   have blocks : core.num.Usize.div_ceil out.len 64#usize ⦃ i =>
       i.val = (buf.length + 63) / 64 ⦄ := by
-    simp [core.num.Usize.div_ceil, hlen]
+    simp [div_ceil_eq, hlen]
   step with blocks as ⟨n, hblocks⟩
   step*
   simp_all [List.map_set, core.num.U32.wrapping_add_bv_eq, UScalar.cast_bv_eq]

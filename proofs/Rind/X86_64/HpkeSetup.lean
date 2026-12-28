@@ -1,5 +1,4 @@
 module
-public import Rind.Iter
 public import Rind.Bytes
 public import Rind.X86_64.Hpke
 public import Rind.X86_64.X25519Agreement
@@ -1074,18 +1073,21 @@ def LoadsScalar (alg : high.agreement.Algorithm) (n order : Nat)
       else key = .Err (.KeyRejected .ScalarOutOfRange)
     else key = .Err (.KeyRejected .WrongLength) ⦄
 
-private theorem candidate_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
+/-- The search from counter `i` tries each candidate through 255 and stops at the first valid scalar. -/
+private theorem derive_nist_from_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (id order : Nat) (l : high.hpke.Labels) (hl : LabelsOf a (kemSuiteId id) l)
     (prk : List Byte) (k : high.hmac.Key) (hk : KeyOf a prk k)
     (n : Usize) (hn : n.val ≤ 66) (mask : U8) (hm : mask = if id == 18 then 1#u8 else 255#u8)
     (alg : high.agreement.Algorithm) (holds : Nat → high.agreement.PrivateKey → Prop)
-    (load : LoadsScalar alg n.val order holds) (i : U8) :
-    high.hpke.derive_nist.closure.Insts.CoreOpsFunctionFnMutTupleU8OptionPrivateKey.call_mut
-      (l, k, n, mask, alg) i ⦃ r => r.2 = (l, k, n, mask, alg) ∧
-        Option.Rel (fun sk key => holds (scalarValue sk) key)
-          (candidate (hmacOf a) (tagLen a) id n.val order prk i.val) r.1 ⦄ := by
-  unfold high.hpke.derive_nist.closure.Insts.CoreOpsFunctionFnMutTupleU8OptionPrivateKey.call_mut
-  simp only [lift, bind_ok, low.generic.zeroise.ZeroableRef.get]
+    (load : LoadsScalar alg n.val order holds) (c : Nat) (i : U8) (hc : i.val + c = 255) :
+    high.hpke.derive_nist alg l k i n mask ⦃ r =>
+      match (List.range' i.val (c + 1)).findSome? (candidate (hmacOf a) (tagLen a) id n.val order prk) with
+      | some sk => ∃ key, r = .Ok key ∧ holds (scalarValue sk) key
+      | none => r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
+  induction c using Nat.strong_induction_on generalizing i with
+  | _ c ih =>
+  rw [high.hpke.derive_nist]
+  simp only [lift, bind_ok]
   apply WP.spec_bind (labels_expand_scalar_spec a hr _ l hl _ k hk _ _ n mask
     (by simp [Slice.length]) (by simp [Slice.length]) hn)
   intro bytes hv
@@ -1097,8 +1099,6 @@ private theorem candidate_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
   have he : bv s.val = bv (bytes.val.take n.val) := by
     rw [hs]; simp [List.slice, Array.val_to_slice]
   have hi : BitVec.ofNat 8 i.val = i.bv := by change BitVec.ofNat 8 i.bv.toNat = i.bv; simp
-  unfold candidate
-  simp only [hi]
   have hsk : bv s.val =
       (let raw := labeledExpand (hmacOf a) (tagLen a) (kemSuiteId id) prk
         (ascii ['c','a','n','d','i','d','a','t','e']) [i.bv] n.val
@@ -1107,45 +1107,47 @@ private theorem candidate_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     split
     · rfl
     · exact full_mask _
-  rw [← hsk, scalarValue_bv]
+  have hcand : candidate (hmacOf a) (tagLen a) id n.val order prk i.val =
+      if 0 < beNat s.val ∧ beNat s.val < order then some (bv s.val) else none := by
+    unfold candidate
+    simp only [hi]
+    rw [← hsk, scalarValue_bv]
+  rw [List.range'_succ, List.findSome?_cons, hcand]
   split at h
   · rename_i hvalid
     obtain ⟨key, rfl, hkey⟩ := h
-    simp only [ite_eq_left hvalid, bind_ok, WP.spec_ok]
-    exact ⟨rfl, Option.Rel.some (by rwa [scalarValue_bv])⟩
+    simp only [ite_eq_left hvalid, WP.spec_ok]
+    exact ⟨key, rfl, by rwa [scalarValue_bv]⟩
   · rename_i hinvalid
     subst r
-    simp only [ite_eq_right hinvalid, bind_ok, WP.spec_ok]
-    exact ⟨rfl, Option.Rel.none⟩
+    simp only [ite_eq_right hinvalid]
+    have hadd := U8.checked_add_bv_spec i 1#u8
+    cases c with
+    | zero =>
+      rcases h : U8.checked_add i 1#u8 with _ | x
+      · simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
+      · simp only [h] at hadd; scalar_tac
+    | succ c =>
+      rcases h : U8.checked_add i 1#u8 with _ | x
+      · simp only [h] at hadd; scalar_tac
+      · simp only [h] at hadd
+        have hx : x.val = i.val + 1 := by scalar_tac
+        have := ih c (by omega) x (by omega)
+        rwa [hx] at this
 
-/-- The translated iterator stops at the first valid scalar, including counter 255. -/
+/-- The recursion stops at the first valid scalar, including counter 255. -/
 theorem derive_nist_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (id order : Nat) (l : high.hpke.Labels) (hl : LabelsOf a (kemSuiteId id) l)
     (prk : List Byte) (k : high.hmac.Key) (hk : KeyOf a prk k)
     (n : Usize) (hn : n.val ≤ 66) (mask : U8) (hm : mask = if id == 18 then 1#u8 else 255#u8)
     (alg : high.agreement.Algorithm) (holds : Nat → high.agreement.PrivateKey → Prop)
     (load : LoadsScalar alg n.val order holds) :
-    high.hpke.derive_nist alg l k n mask ⦃ r =>
+    high.hpke.derive_nist alg l k 0#u8 n mask ⦃ r =>
       match (List.range 256).findSome? (candidate (hmacOf a) (tagLen a) id n.val order prk) with
       | some sk => ∃ key, r = .Ok key ∧ holds (scalarValue sk) key
       | none => r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
-  unfold high.hpke.derive_nist
-  simp only [low.generic.zeroise.ZeroableRef.new, bind_ok]
-  step with core.ops.range.RangeInclusive.new_spec as ⟨r, hs, he, hx⟩
-  step with find_map_u8_spec
-    high.hpke.derive_nist.closure.Insts.CoreOpsFunctionFnMutTupleU8OptionPrivateKey
-    (l, k, n, mask, alg) _ _ (candidate_spec a hr id order l hl prk k hk n hn mask hm alg holds load) r
-    as ⟨o, it, ho⟩
-  rw [hx, hs, he] at ho
-  have h : Option.Rel (fun sk key => holds (scalarValue sk) key)
-      ((List.range 256).findSome? (candidate (hmacOf a) (tagLen a) id n.val order prk)) o := by
-    simpa [List.range_eq_range', core.num.U8.MAX, U8.rMax] using ho
-  generalize (List.range 256).findSome? _ = result at h ⊢
-  simp only [error.Error.Insts.CoreConvertFromKeyFormatError.from,
-    bind_ok]
-  cases h with
-  | none => simp [core.option.Option.ok_or]
-  | some hkey => simp [core.option.Option.ok_or, hkey]
+  rw [List.range_eq_range']
+  exact derive_nist_from_spec a hr id order l hl prk k hk n hn mask hm alg holds load 255 0#u8 rfl
 
 /-- DeriveKeyPair returns the matching agreement keys or exhausts all 256 counters. -/
 def Derived (d : high.hpke.DhKem) (holds : Nat → high.agreement.PrivateKey → Prop)

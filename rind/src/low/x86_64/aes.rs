@@ -327,7 +327,7 @@ impl AesKey128 {
         }
 
         Self {
-            round_keys: expanded.map(store),
+            round_keys: store_keys(&expanded),
             unused: [0; 64],
             rounds: 9,
         }
@@ -343,8 +343,7 @@ impl AesKey128 {
     fn inverse(&self) -> Self {
         Self {
             // SAFETY: only a `HaveAesHardware` token builds `self`.
-            round_keys: unsafe { invert_round_keys(&self.round_keys.map(|block| load(&block))) }
-                .map(store),
+            round_keys: store_keys(&unsafe { invert_round_keys(&load_keys(&self.round_keys)) }),
             unused: [0; 64],
             rounds: self.rounds,
         }
@@ -366,7 +365,7 @@ pub(crate) struct AesKey192 {
 impl AesKey192 {
     pub(crate) fn new(key: &[u8; 24], _: HaveAesHardware) -> Self {
         // SAFETY: the token proves the CPU has AES-NI.
-        let round_keys = unsafe { aes192_expand(key) }.map(store);
+        let round_keys = store_keys(&unsafe { aes192_expand(key) });
         Self {
             round_keys,
             unused: [0; 32],
@@ -384,8 +383,7 @@ impl AesKey192 {
     fn inverse(&self) -> Self {
         Self {
             // SAFETY: only a `HaveAesHardware` token builds `self`.
-            round_keys: unsafe { invert_round_keys(&self.round_keys.map(|block| load(&block))) }
-                .map(store),
+            round_keys: store_keys(&unsafe { invert_round_keys(&load_keys(&self.round_keys)) }),
             unused: [0; 32],
             rounds: self.rounds,
         }
@@ -431,7 +429,7 @@ impl AesKey256 {
         }
 
         Self {
-            round_keys: expanded.map(store),
+            round_keys: store_keys(&expanded),
             rounds: 13,
         }
     }
@@ -446,8 +444,7 @@ impl AesKey256 {
     fn inverse(&self) -> Self {
         Self {
             // SAFETY: only a `HaveAesHardware` token builds `self`.
-            round_keys: unsafe { invert_round_keys(&self.round_keys.map(|block| load(&block))) }
-                .map(store),
+            round_keys: store_keys(&unsafe { invert_round_keys(&load_keys(&self.round_keys)) }),
             rounds: self.rounds,
         }
     }
@@ -573,6 +570,28 @@ fn xor_prefix(t: __m128i) -> __m128i {
 #[inline]
 pub(super) fn load(block: &[u8; 16]) -> __m128i {
     u128_to_m128i(u128::from_le_bytes(*block))
+}
+
+/// Each round key as [`load`] loads it.
+#[inline]
+#[expect(clippy::indexing_slicing, reason = "i < N, the length of both arrays")]
+fn load_keys<const N: usize>(round_keys: &[[u8; 16]; N]) -> [__m128i; N] {
+    let mut out = [zero(); N];
+    for i in 0..N {
+        out[i] = load(&round_keys[i]);
+    }
+    out
+}
+
+/// Each round key as [`store`] stores it.
+#[inline]
+#[expect(clippy::indexing_slicing, reason = "i < N, the length of both arrays")]
+fn store_keys<const N: usize>(round_keys: &[__m128i; N]) -> [[u8; 16]; N] {
+    let mut out = [[0; 16]; N];
+    for i in 0..N {
+        out[i] = store(round_keys[i]);
+    }
+    out
 }
 
 /// Read one round key without requiring an aligned reference.

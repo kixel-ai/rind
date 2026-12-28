@@ -332,7 +332,7 @@ theorem tagged_from_of_cipher (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Al
       r = storeBytes (aesEncrypt alg kw (loadBytes y0.val)) ⦄ := by
     rw [hw_encrypt_block hk alg kw hkey, WP.spec_ok]
   unfold low.x86_64.aes_gcm.tagged_from
-  simp only [hg.clmul, bind_ok, core.num.Usize.div_ceil, show ¬ (16#usize : Usize).val = 0 by decide,
+  simp only [hg.clmul, bind_ok, div_ceil_eq, show ¬ (16#usize : Usize).val = 0 by decide,
     _root_.dite_false]
   split
   rename_i hm

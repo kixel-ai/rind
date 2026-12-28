@@ -60,7 +60,7 @@ Rind.Armv7.Nist.P521 Fiat Radix
 Rind.Armv7.Rsa Funs FunsExternal Types
 Rind.Armv7.Setup Funs Types
 Rind.Armv7.Symmetric Funs Types TypesExternal
-Rind.Core Alloc Basic Fmt Iter Num Random
+Rind.Core Alloc Basic Fmt Num Random
 Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Exec Aes AesInverse ChaCha Clmul Ed25519 Fips512 Gf128 HashSpec HpkeSpec Keccak Nist Prelude Rfc8439 Rsa
 Rind.Exec S2nChaCha20Poly1305 S2nSha256 S2nSha512 Sha2 Sha3 Vale

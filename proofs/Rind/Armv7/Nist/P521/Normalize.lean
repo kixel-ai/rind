@@ -243,7 +243,7 @@ theorem words_spec {x : Fe521} {a : ZMod p521} (hx : Encoded x a) :
   unfold p521.words
   rw [fe_limbs]
   step with sub_loop x hx.bound as ⟨b, d, hd⟩
-  simp only [core.num.U32.wrapping_neg, lift, bind_ok, opaque_u8]
+  simp only [u32_zero_sub, lift, bind_ok, opaque_u8]
   step with restore_loop d b hd.1 hd.2.1 as ⟨r, c, hr⟩
   simp only [core.slice.Slice.iter, core.iter.traits.iterator.Iterator.enumerate.trait_default,
     core.iter.traits.iterator.Iterator.enumerate.default, bind_ok]

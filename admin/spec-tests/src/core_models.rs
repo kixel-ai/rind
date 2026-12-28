@@ -3,7 +3,7 @@ use std::cell::Cell;
 use std::hint::black_box;
 use std::mem::ManuallyDrop;
 use std::num::NonZeroU32;
-use std::ops::{DerefMut, Shr};
+use std::ops::DerefMut;
 
 use crate::From::{Rind, Vector};
 use crate::{Run, hex};
@@ -83,30 +83,6 @@ fn as_chunks_mut<const N: usize>(i: &Case) -> String {
     pair(before, hex(&a))
 }
 
-fn first_chunk<const N: usize>(i: &Case) -> String {
-    opt(i.a.first_chunk::<N>(), |chunk| hex(chunk))
-}
-
-fn first_chunk_mut<const N: usize>(i: &Case) -> String {
-    let mut a = i.a.clone();
-    let chunk = a.first_chunk_mut::<N>();
-    let before = opt(chunk.as_deref(), |c| hex(c));
-    if let Some(c) = chunk {
-        mutate(c);
-    }
-    pair(before, hex(&a))
-}
-
-fn last_chunk<const N: usize>(i: &Case) -> String {
-    opt(i.a.last_chunk::<N>(), |chunk| hex(chunk))
-}
-
-fn split_first_chunk<const N: usize>(i: &Case) -> String {
-    opt(i.a.split_first_chunk::<N>(), |(chunk, rest)| {
-        pair(hex(chunk), hex(rest))
-    })
-}
-
 fn width(i: &Case, by_width: [fn(&Case) -> String; 3]) -> String {
     by_width[i.width()](i)
 }
@@ -122,24 +98,6 @@ fn flatten(i: &Case, mutable: bool) -> String {
     } else {
         hex(rows.as_flattened())
     }
-}
-
-fn array_map(i: &Case) -> String {
-    let mut state = i.y as u8;
-    hex(&i.array::<4>().map(|x| {
-        let out = x.wrapping_add(state);
-        state = state.wrapping_add(1);
-        out
-    }))
-}
-
-fn array_from_fn<const N: usize>(i: &Case) -> String {
-    let mut state = i.y as u8;
-    hex(&std::array::from_fn::<_, N, _>(|index| {
-        let out = (index as u8).wrapping_add(state);
-        state = state.wrapping_add(2);
-        out
-    }))
 }
 
 fn branch(i: &Case) -> String {
@@ -191,38 +149,6 @@ fn extend(i: &Case) -> String {
     hex(&v)
 }
 
-fn drain<T>(mut next: impl FnMut() -> Option<T>, show: impl Fn(T) -> String, n: usize) -> String {
-    // Include next() calls after exhaustion.
-    (0..n)
-        .map(|_| opt(next(), &show))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-// A stateful predicate that panics once its state reaches 255, so the
-// models must propagate a panic from any call.
-fn step(state: &mut u8, x: u8) -> u8 {
-    assert_ne!(*state, u8::MAX);
-    let out = x.wrapping_add(*state);
-    *state += 1;
-    out
-}
-
-fn chain(i: &Case) -> String {
-    let mut it = i.a.iter().chain(&i.b);
-    drain(|| it.next(), number, i.a.len() + i.b.len() + 2)
-}
-
-fn find_map(i: &Case) -> String {
-    let mut state = i.y as u8;
-    let mut it = i.a.iter();
-    let found = it.find_map(|&x| {
-        let out = step(&mut state, x);
-        out.is_multiple_of(3).then_some(out)
-    });
-    pair(opt(found, number), hex(it.as_slice()))
-}
-
 type Model = (&'static str, fn(&Case) -> String);
 
 const MODELS: &[Model] = &[
@@ -257,19 +183,6 @@ const MODELS: &[Model] = &[
         "core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual",
         |_| opt(residual(), number),
     ),
-    ("core.slice.Slice.first_chunk", |i| {
-        width(i, [first_chunk::<0>, first_chunk::<1>, first_chunk::<2>])
-    }),
-    ("core.slice.Slice.first_chunk_mut", |i| {
-        width(
-            i,
-            [
-                first_chunk_mut::<0>,
-                first_chunk_mut::<1>,
-                first_chunk_mut::<2>,
-            ],
-        )
-    }),
     ("core.slice.SliceArray.as_flattened_mut", |i| {
         flatten(i, true)
     }),
@@ -278,28 +191,8 @@ const MODELS: &[Model] = &[
         "core.option.Option.Insts.CoreCloneClone.clone",
         option_clone,
     ),
-    ("core.array.Array.map", array_map),
-    ("core.num.Usize.div_ceil", |i| {
-        number((i.x as usize).div_ceil(i.y as usize))
-    }),
     ("Shared0Slice.Insts.CoreCmpPartialEqArray.eq", |i| {
         flag(PartialEq::<[u8; 2]>::eq(&i.a.as_slice(), &i.array::<2>()))
-    }),
-    ("core.num.I16.wrapping_neg", |i| {
-        number((i.x as i16).wrapping_neg() as u16)
-    }),
-    ("core.num.I32.wrapping_neg", |i| {
-        number((i.x as i32).wrapping_neg() as u32)
-    }),
-    ("core.num.U8.wrapping_neg", |i| {
-        number((i.x as u8).wrapping_neg())
-    }),
-    ("core.num.U32.wrapping_neg", |i| {
-        number((i.x as u32).wrapping_neg())
-    }),
-    ("core.num.U64.wrapping_neg", |i| number(i.x.wrapping_neg())),
-    ("core.num.Usize.wrapping_neg", |i| {
-        number((i.x as usize).wrapping_neg())
     }),
     ("core.num.I8.unsigned_abs", |i| {
         number((i.x as i8).unsigned_abs())
@@ -317,25 +210,12 @@ const MODELS: &[Model] = &[
         "Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from",
         |i| opt(usize::try_from(i.x).ok(), number),
     ),
-    ("core.slice.Slice.split_first_chunk", |i| {
-        width(
-            i,
-            [
-                split_first_chunk::<0>,
-                split_first_chunk::<1>,
-                split_first_chunk::<2>,
-            ],
-        )
-    }),
     ("core.slice.raw.from_mut", |i| {
         let mut x = i.x as u8;
         let s = std::slice::from_mut(&mut x);
         let before = hex(s);
         mutate(s);
         pair(before, number(x))
-    }),
-    ("core.slice.Slice.last_chunk", |i| {
-        width(i, [last_chunk::<0>, last_chunk::<1>, last_chunk::<2>])
     }),
     ("core.num.Usize.next_multiple_of", |i| {
         number((i.x as usize).next_multiple_of(i.y as usize))
@@ -360,9 +240,6 @@ const MODELS: &[Model] = &[
     ("BoxSlice.Insts.CoreConvertFromShared0Slice.from", |i| {
         hex(&Box::<[u8]>::from(i.a.as_slice()))
     }),
-    ("Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr", |i| {
-        number(<&u64>::shr(&i.x, i.y as usize))
-    }),
     ("alloc.vec.Vec.Insts.CoreConvertAsMutSlice.as_mut", as_mut),
     ("alloc.vec.Vec.Insts.CoreConvertAsMutSlice", as_mut),
     (
@@ -382,12 +259,6 @@ const MODELS: &[Model] = &[
     }),
     ("Mut1A.Insts.CoreCmpPartialEqMut0B.eq", |i| {
         flag(<&mut u64>::eq(&&mut { i.x }, &&mut { i.y }))
-    }),
-    ("core.array.from_fn", |i| {
-        width(
-            i,
-            [array_from_fn::<0>, array_from_fn::<1>, array_from_fn::<2>],
-        )
     }),
     ("core.num.nonzero.NonZero.get", |i| {
         number(NonZeroU32::new((i.x as u32).max(1)).unwrap().get())
@@ -425,29 +296,6 @@ const MODELS: &[Model] = &[
     ("core.num.U64.wrapping_rem", |i| {
         number(i.x.wrapping_rem(i.y))
     }),
-    (
-        "Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter",
-        |i| {
-            let mut it = IntoIterator::into_iter(i.array::<2>());
-            drain(|| it.next(), number, 4)
-        },
-    ),
-    (
-        "core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next",
-        |i| {
-            let mut it = i.array::<4>().into_iter();
-            drain(|| it.next(), number, 6)
-        },
-    ),
-    ("core.iter.traits.iterator.Iterator.chain.default", chain),
-    (
-        "core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next",
-        chain,
-    ),
-    (
-        "core.iter.traits.iterator.Iterator.find_map.default",
-        find_map,
-    ),
     ("Shared0T.Insts.CoreConvertAsRef.as_ref", |i| {
         hex(<&[u8] as AsRef<[u8]>>::as_ref(&i.a.as_slice()))
     }),

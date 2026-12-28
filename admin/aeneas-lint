@@ -35,7 +35,7 @@ RULES = {
         "apply it directly, `Some(Self(value?))`"),
     "first-chunk-as-function": (
         "Aeneas cannot translate `<[T]>::first_chunk` passed as a function",
-        "call it directly, or copy into an array"),
+        "`try_into` a slice of `N` elements, or copy into an array"),
     "public-comparison": (
         "Aeneas types a comparison by its use",
         "compare in a helper that returns `bool`"),

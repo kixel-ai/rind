@@ -119,7 +119,8 @@ private theorem opaque_u64 (x : U64) : low.ct.opaque U64.Insts.RindLowCtOpaque x
 /-- `ct_copy` keeps `output` if `cond` is 1, and takes `if_false` if it is 0. -/
 theorem ct_copy_spec {N : Usize} (cond : U64) (hc : cond.val ≤ 1) (output if_false : Std.Array U8 N) :
     low.generic.ct_copy.ct_copy cond output if_false ⦃ r => r = if cond.val = 1 then output else if_false ⦄ := by
-  unfold low.generic.ct_copy.ct_copy core.num.U64.wrapping_neg
+  unfold low.generic.ct_copy.ct_copy
+  simp only [lift, bind_ok, u64_zero_sub]
   simp only [opaque_u8, opaque_u64]
   have hcases : cond = 0#u64 ∨ cond = 1#u64 := by
     rcases (show cond.val = 0 ∨ cond.val = 1 by omega) with h | h

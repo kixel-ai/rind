@@ -4,6 +4,7 @@ public import Rind.X86_64.AesNohwKey
 public import Rind.X86_64.VpaesFfi
 public import Rind.X86_64.ValeAesGcm
 public import Rind.Aes
+public import Rind.Loop
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
@@ -409,37 +410,41 @@ theorem aesenclast_eq (s k : BitVec 128) :
   simp only [core.core_arch.x86.aes._mm_aesenclast_si128, subBytes_shiftRows]
 
 
-private theorem map_pure {T U F : Type} {N : Usize} (inst : core.ops.function.FnMut F T U)
-    (a : Std.Array T N) (f : F) (g : T → U) (h : ∀ x, inst.call_mut f x = ok (g x, f)) :
-    core.array.Array.map inst a f = ok (Std.Array.make N (a.val.map g) (by simp)) := by
-  have fold (xs : List T) (acc : List U) :
-      xs.foldlM (fun (ys, c) x => do
-        let (y, c) ← inst.call_mut c x
-        ok (ys ++ [y], c)) (acc, f) = ok (acc ++ xs.map g, f) := by
-    induction xs generalizing acc with
-    | nil => simp; rfl
-    | cons x xs ih => simp [h, ih]
-  unfold core.array.Array.map
-  rw [fold, bind_ok]
-  simp
-  rfl
+private theorem result_eq {α : Type} {m : Result α} {x : α} (h : m ⦃ r => r = x ⦄) : m = ok x := by
+  cases m with
+  | ret r => exact congrArg ok ((WP.spec_ok r).mp h)
+  | vis e k => exact ((WP.spec_vis e k).mp h).elim
+  | div => exact (WP.spec_div.mp h).elim
 
-private theorem map_store {N : Usize} (a : Std.Array core.core_arch.x86.__m128i N) :
-    core.array.Array.map P.Insts.CoreOpsFunctionFnMutTuple__m128iArrayU816 a low.x86_64.aes.store =
-      ok (Std.Array.make N (a.val.map storeBytes) (by simp)) := by
-  apply map_pure
-  intro x
-  simp [P.Insts.CoreOpsFunctionFnMutTuple__m128iArrayU816.call_mut, store_eq]
+/-- An array that agrees with `g` of another at every index is its image. -/
+private theorem map_eq {T U : Type} [Inhabited U] {N : Usize} (a : Std.Array T N) (g : T → U) (r : Std.Array U N)
+    (h : ∀ i < N.val, ∀ hi : i < a.val.length, r.val[i]! = g a.val[i]) :
+    r = Std.Array.make N (a.val.map g) (by simp) := by
+  apply Std.Array.ext
+  rw [Std.Array.make_val]
+  apply List.ext_getElem (by simp)
+  intro i hi _
+  have hN : i < N.val := by simpa using hi
+  rw [List.getElem_map, ← h i hN (by simpa using hN), getElem!_pos]
 
-private theorem map_load {N : Usize} (a : Std.Array (Std.Array U8 16#usize) N) :
-    core.array.Array.map
-      low.x86_64.aes.AesKey128.inverse.closure.Insts.CoreOpsFunctionFnMutTupleArrayU816__m128i
-      a () = ok (Std.Array.make N (a.val.map decodeKeyBlock) (by simp)) := by
-  apply map_pure
-  intro x
-  simp [low.x86_64.aes.AesKey128.inverse.closure.Insts.CoreOpsFunctionFnMutTupleArrayU816__m128i.call_mut,
-    load_eq]
-  rfl
+private theorem store_keys_eq {N : Usize} (a : Std.Array core.core_arch.x86.__m128i N) :
+    low.x86_64.aes.store_keys a = ok (Std.Array.make N (a.val.map storeBytes) (by simp)) := by
+  apply result_eq
+  unfold low.x86_64.aes.store_keys low.x86_64.aes.store_keys_loop
+  apply WP.spec_mono (rind.Loop.map_loop_spec low.x86_64.aes.store a
+    (fun i y => ∀ hi : i < a.val.length, y = storeBytes a.val[i])
+    (fun i hi => by rw [store_eq, WP.spec_ok]; exact fun _ => rfl) _ (fun _ _ => rfl) _)
+  exact fun r hr => map_eq a storeBytes r hr
+
+private theorem load_keys_eq {N : Usize} (a : Std.Array (Std.Array U8 16#usize) N) :
+    low.x86_64.aes.load_keys a = ok (Std.Array.make N (a.val.map decodeKeyBlock) (by simp)) := by
+  apply result_eq
+  unfold low.x86_64.aes.load_keys low.x86_64.aes.load_keys_loop
+  simp only [low.x86_64.aes.zero, core.core_arch.x86.sse2._mm_setzero_si128, bind_ok]
+  apply WP.spec_mono (rind.Loop.map_loop_spec low.x86_64.aes.load a
+    (fun i y => ∀ hi : i < a.val.length, y = decodeKeyBlock a.val[i])
+    (fun i hi => by rw [load_eq, WP.spec_ok]; exact fun _ => rfl) _ (fun _ _ => rfl) _)
+  exact fun r hr => map_eq a decodeKeyBlock r hr
 
 theorem aes_block_loop_eq (s : Slice (Std.Array U8 16#usize)) (n : Nat) :
     ∀ i block, s.val.length - i = n →
@@ -732,7 +737,7 @@ theorem expand_key128_mode_spec (h : RunsAesHw) (key : Slice U8) (hk : key.lengt
     low.x86_64.aes.zero, core.core_arch.x86.sse2._mm_setzero_si128]
   apply WP.spec_bind (aes128_expand_spec _ _)
   intro rk hrk
-  rw [map_store, bind_ok, WP.spec_ok]
+  rw [store_keys_eq, bind_ok, WP.spec_ok]
   refine ⟨_, rfl, ?_, rfl⟩
   rw [Std.Array.make_val, decode_stored, hrk, Std.Array.from_val, copy_key1_post]
 
@@ -751,7 +756,7 @@ theorem expand_key256_mode_spec (h : RunsAesHw) (key : Slice U8) (hk : key.lengt
     low.x86_64.aes.zero, core.core_arch.x86.sse2._mm_setzero_si128]
   apply WP.spec_bind (aes256_expand_spec _ _)
   intro rk hrk
-  rw [map_store, bind_ok, WP.spec_ok]
+  rw [store_keys_eq, bind_ok, WP.spec_ok]
   refine ⟨_, rfl, ?_, rfl⟩
   rw [Std.Array.make_val, decode_stored, hrk, Std.Array.from_val, copy_key1_post]
 
@@ -769,7 +774,7 @@ theorem expand_key192_mode_spec (h : RunsAesHw) (key : Slice U8) (hk : key.lengt
     hl', ↓reduceDIte, core.result.Result.unwrap]
   apply WP.spec_bind (aes192_expand_spec _)
   intro rk hrk
-  rw [map_store, bind_ok, WP.spec_ok]
+  rw [store_keys_eq, bind_ok, WP.spec_ok]
   refine ⟨_, rfl, ?_, rfl⟩
   rw [Std.Array.make_val, decode_stored, hrk, Std.Array.from_val, copy_key1_post]
 
@@ -946,11 +951,11 @@ theorem dec_key_new_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
       core.result.Result.unwrap, low.x86_64.aes.AesKey128.new, low.x86_64.aes.AesKey128.inverse,
       low.x86_64.aes.zero, core.core_arch.x86.sse2._mm_setzero_si128]
     step*
-    rw [map_store, bind_ok]
-    erw [map_load, bind_ok]
+    rw [store_keys_eq, bind_ok]
+    rw [load_keys_eq, bind_ok]
     apply WP.spec_bind (invert_round_keys_spec .AES_128 rfl _)
     intro out hout
-    rw [map_store, bind_ok, WP.spec_ok]
+    rw [store_keys_eq, bind_ok, WP.spec_ok]
     refine ⟨hb, .inr (.inr ⟨_, rfl, ⟨rfl, ?_⟩, rfl⟩)⟩
     rw [Std.Array.make_val, decode_stored, hout, Std.Array.make_val, Std.Array.make_val, decode_stored, x_post, Std.Array.from_val]
   · have hl' : key.len = 24#usize := by simp [nk] at hl; scalar_tac
@@ -959,11 +964,11 @@ theorem dec_key_new_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
       core.array.TryFromSharedArraySlice.try_from, ↓reduceDIte,
       core.result.Result.unwrap, low.x86_64.aes.AesKey192.new, low.x86_64.aes.AesKey192.inverse]
     step*
-    rw [map_store, bind_ok]
-    erw [map_load, bind_ok]
+    rw [store_keys_eq, bind_ok]
+    rw [load_keys_eq, bind_ok]
     apply WP.spec_bind (invert_round_keys_spec .AES_192 rfl _)
     intro out hout
-    rw [map_store, bind_ok, WP.spec_ok]
+    rw [store_keys_eq, bind_ok, WP.spec_ok]
     refine ⟨hb, .inr (.inr ⟨_, rfl, ⟨rfl, ?_⟩, rfl⟩)⟩
     rw [Std.Array.make_val, decode_stored, hout, Std.Array.make_val, Std.Array.make_val, decode_stored, x_post, Std.Array.from_val]
   · have hl' : key.len = 32#usize := by simp [nk] at hl; scalar_tac
@@ -973,19 +978,13 @@ theorem dec_key_new_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
       core.result.Result.unwrap, low.x86_64.aes.AesKey256.new, low.x86_64.aes.AesKey256.inverse,
       low.x86_64.aes.zero, core.core_arch.x86.sse2._mm_setzero_si128]
     step*
-    rw [map_store, bind_ok]
-    erw [map_load, bind_ok]
+    rw [store_keys_eq, bind_ok]
+    rw [load_keys_eq, bind_ok]
     apply WP.spec_bind (invert_round_keys_spec .AES_256 rfl _)
     intro out hout
-    rw [map_store, bind_ok, WP.spec_ok]
+    rw [store_keys_eq, bind_ok, WP.spec_ok]
     refine ⟨hb, .inr (.inr ⟨_, rfl, ⟨rfl, ?_⟩, rfl⟩)⟩
     rw [Std.Array.make_val, decode_stored, hout, Std.Array.make_val, Std.Array.make_val, decode_stored, x_post, Std.Array.from_val]
-
-private theorem result_eq {α : Type} {m : Result α} {x : α} (h : m ⦃ r => r = x ⦄) : m = ok x := by
-  cases m with
-  | ret r => exact congrArg ok ((WP.spec_ok r).mp h)
-  | vis e k => exact ((WP.spec_vis e k).mp h).elim
-  | div => exact (WP.spec_div.mp h).elim
 
 theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) (hk : AesIs alg key k)
     (b : Std.Array U8 16#usize) :

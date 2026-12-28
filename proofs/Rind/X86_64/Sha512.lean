@@ -29,15 +29,21 @@ theorem sha512_256_initial_spec :
 
 theorem sha384_truncate_spec (a : Std.Array U8 64#usize) :
     mid.sha2.Sha384Context.truncate a ⦃ t => t.val = a.val.take 48 ⦄ := by
-  have ha : (a.val).length = 64 := a.property
-  simp [mid.sha2.Sha384Context.truncate, core.slice.Slice.first_chunk, lift, Array.to_slice, ha,
-    core.option.Option.unwrap]
+  unfold mid.sha2.Sha384Context.truncate mid.sha2.Sha384Context.OUTPUT_SZ
+  step as ⟨s, hs, hl⟩
+  step as ⟨r, hr⟩
+  rcases r with t | ⟨⟩
+  · simpa [core.result.Result.unwrap, hs, List.slice] using hr.1
+  · exact absurd hl hr
 
 theorem sha512_256_truncate_spec (a : Std.Array U8 64#usize) :
     mid.sha2.Sha512_256Context.truncate a ⦃ t => t.val = a.val.take 32 ⦄ := by
-  have ha : (a.val).length = 64 := a.property
-  simp [mid.sha2.Sha512_256Context.truncate, core.slice.Slice.first_chunk, lift, Array.to_slice, ha,
-    core.option.Option.unwrap]
+  unfold mid.sha2.Sha512_256Context.truncate mid.sha2.Sha512_256Context.OUTPUT_SZ
+  step as ⟨s, hs, hl⟩
+  step as ⟨r, hr⟩
+  rcases r with t | ⟨⟩
+  · simpa [core.result.Result.unwrap, hs, List.slice] using hr.1
+  · exact absurd hl hr
 
 /-- A digest's bytes are the value it was built from, at its algorithm's length. -/
 theorem digest_new_as_ref' (alg : high.digest.Id) (v : Slice U8)

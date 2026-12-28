@@ -34,7 +34,7 @@ theorem masked (f : U8) (x y : U32) (hf : f.val ≤ 1) :
 theorem select_words_spec (f : U8) (x y : Limbs521) (hf : f.val ≤ 1) :
     p521.select_words f x y ⦃ r => r = if f.val = 0 then x else y ⦄ := by
   unfold p521.select_words
-  simp only [core.num.U32.wrapping_neg, lift, bind_ok]
+  simp only [core.convert.IntoFrom.into, core.convert.FromU32U8, u32_zero_sub, lift, bind_ok]
   let a := if f.val = 0 then x else y
   apply WP.spec_mono (rind.from_fn_spec 18#usize 18 rfl _ _ (fun k v => v = a.val[k]!) ?_)
   · intro r hr

@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.RsazExp
+public import Rind.Loop
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
@@ -21,19 +22,31 @@ theorem mod_exp_rsaz_spec {N : Usize} (t : low.x86_64.cpu.HaveAvx2)
         wordsNat (lowWords a 16) ^ wordsNat (lowWords e 16) % wordsNat (lowWords n 16) ⦄ := by
   obtain ⟨g,hg⟩ := hmcdt
   have len (a : Array U64 N) : (16#usize : Usize).val ≤ a.to_slice.length := by simpa using hN
-  simp only [low.posint.PosInt.mod_exp_rsaz,low.posint.PosInt.zero, lift,bind_ok,Array.to_slice_mut,
-    core.slice.Slice.first_chunk_mut,core.slice.Slice.first_chunk,len, ↓reduceDIte, uncurry,
-    core.option.Option.Insts.CoreOpsTry_traitTry.branch, low.x86_64.rsaz.Rsaz.mod_exp,hg]
+  have words (a : low.posint.PosInt N) : low.posint.PosInt.rsaz_words a =
+      ok (some (Array.from (a.words.to_slice.val.take (16#usize : Usize).val) (by simp [hN]))) := by
+    simp only [low.posint.PosInt.rsaz_words, lift, bind_ok, core.slice.Slice.get,
+      core.slice.index.SliceIndexRangeToUsizeSlice.get, len, ↓reduceIte,
+      core.option.Option.Insts.CoreOpsTry_traitTry.branch]
+    rw [rind.Loop.try_from_shared (by simp [List.slice, hN])]
+    simp [List.slice]
+  simp only [low.posint.PosInt.mod_exp_rsaz, low.posint.PosInt.zero, lift, bind_ok, words,
+    core.array.Array.index_mut, core.ops.index.IndexMutSlice, core.slice.index.Slice.index_mut, core.slice.index.SliceIndexRangeToUsizeSlice.index_mut, len, ↓reduceIte, uncurry,
+    core.option.Option.Insts.CoreOpsTry_traitTry.branch, low.x86_64.rsaz.Rsaz.mod_exp, hg, bind_tc_ok, uncurry_apply_pair]
+  unfold core.array.TryFromMutArraySlice.try_from
+  rw [dite_eq_left (UScalar.eq_of_val_eq (by
+    rw [Slice.len_val]; simp [Slice.length, List.slice, hN]))]
+  simp only [bind_ok, uncurry]
   let chunk (a : Array U64 N) : Array U64 16#usize :=
     Array.from (a.to_slice.val.take (16#usize : Usize).val) (by simp [hN])
-  step with rsaz.mod_exp_spec t (chunk (Array.repeat N 0#u64)) (chunk a.words) (chunk e.words)
+  step with rsaz.mod_exp_spec t _ (chunk a.words) (chunk e.words)
     (chunk n.words) (chunk rr.words) n0 (by simpa [chunk, lowWords, Array.from_val] using odd)
     (by simpa [chunk, lowWords, Array.from_val] using inv)
     (by simpa [chunk, lowWords, Array.from_val] using rrEq)
     (by simpa [chunk, lowWords, Array.from_val] using lt) as ⟨r,hr⟩
   refine ⟨_,rfl,rfl,?_⟩
   simp only [lowWords]
-  rw [Array.from_slice_val _ _ (by simp [Slice.from_val])]
+  rw [Array.from_slice_val _ _ (by simp [Slice.from_val]), Slice.from_val,
+    ite_eq_left (by simp [Slice.length, List.slice, hN])]
   simp only [Slice.from_val, List.setSlice!,
     Array.val_to_slice, Array.property, Array.from_val, List.take_zero, Nat.sub_zero,
     show (16#usize : Usize).val = 16 from rfl, min_eq_left hN, List.nil_append,

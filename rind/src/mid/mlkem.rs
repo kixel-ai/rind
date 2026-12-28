@@ -1824,12 +1824,15 @@ fn sample_poly_cbd(
                 for t in 0..count {
                     let poly = done + t;
                     if poly < a.len() {
-                        sample_cbd3(samples[t].first_chunk().unwrap(), &mut a[poly]);
+                        sample_cbd3(samples[t][..192].try_into().unwrap(), &mut a[poly]);
                     } else if poly < a.len() + b.len() {
-                        sample_cbd3(samples[t].first_chunk().unwrap(), &mut b[poly - a.len()]);
+                        sample_cbd3(
+                            samples[t][..192].try_into().unwrap(),
+                            &mut b[poly - a.len()],
+                        );
                     } else {
                         sample_cbd3(
-                            samples[t].first_chunk().unwrap(),
+                            samples[t][..192].try_into().unwrap(),
                             &mut c[poly - a.len() - b.len()],
                         );
                     }

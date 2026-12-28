@@ -173,7 +173,7 @@ pub(crate) fn bignum_negmodinv(z: &mut [u64], x: &[u64]) {
     for _ in 0..4 {
         inv = inv.wrapping_mul(2u64.wrapping_sub(x.wrapping_mul(inv)));
     }
-    z[0] = inv.wrapping_neg();
+    z[0] = 0u64.wrapping_sub(inv);
 }
 
 /// Optionally subtract, z := x - y (if p nonzero) or z := x (if p zero)
@@ -228,7 +228,8 @@ fn sub_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
 fn word_bits(w: u64) -> u64 {
     let mut left = w;
     let mut bits = 0;
-    for half in [32, 16, 8, 4, 2, 1] {
+    for i in 0..6usize {
+        let half = 32 >> i;
         let high = nonzero(left >> half);
         // Each half is a distinct power of two, so or-ing them adds them.
         bits |= half & mask(high);
@@ -263,16 +264,16 @@ pub(crate) fn word_recip(a: u64) -> u64 {
 
     // With x = 2^64 / b * (1 - e) and c = 2^15 * e, x * (1 + e + e^2 + e^3 +
     // e^4), accurate to ~10 bits.
-    let d = b.wrapping_mul(x).wrapping_neg();
+    let d = 0u64.wrapping_sub(b.wrapping_mul(x));
     let t = (d >> 49).wrapping_mul(d >> 49);
     let d = (d >> 34).wrapping_add(t);
     let t = ((t | 0x4000_0000).wrapping_mul(d) >> 30).wrapping_mul(x);
     x = (x << 30).wrapping_add(t) >> 30;
 
     // Two 64-bit Newton steps, scaling x up by 16 and then 31 bits.
-    let d = (b.wrapping_mul(x).wrapping_neg() >> 24).wrapping_mul(x) >> 24;
+    let d = (0u64.wrapping_sub(b.wrapping_mul(x)) >> 24).wrapping_mul(x) >> 24;
     x = (x << 16).wrapping_add(d);
-    let d = (b.wrapping_mul(x).wrapping_neg() >> 32).wrapping_mul(x) >> 17;
+    let d = (0u64.wrapping_sub(b.wrapping_mul(x)) >> 32).wrapping_mul(x) >> 17;
     x = (x << 31).wrapping_add(d);
 
     // A full-size Newton step on a * x =~= 2^127, complementing rather than
@@ -305,7 +306,7 @@ pub(super) fn word(x: &[u64], i: usize) -> u64 {
 
 /// One if `x` is nonzero, zero if not.
 pub(super) fn nonzero(x: u64) -> u64 {
-    opaque((x | opaque(x.wrapping_neg())) >> 63)
+    opaque((x | opaque(0u64.wrapping_sub(x))) >> 63)
 }
 
 /// `x + y + carry`, where `carry` is 0 or 1, and its carry out, 0 or 1.

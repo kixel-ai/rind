@@ -85,7 +85,7 @@ theorem cipher_spec_of (c : low.x86_64.chacha20.ChaCha20) (buffer : Slice U8)
       simp only [bvs, List.length_map] at h
       rw [vg.length_encrypt _ _ _ _ hk hn] at h
       simpa [Slice.length] using h
-    simp only [core.num.Usize.div_ceil, lift, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte,
+    simp only [div_ceil_eq, lift, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte,
       bind_ok]
     step*
     refine ⟨hb1, ?_⟩

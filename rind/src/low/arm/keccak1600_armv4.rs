@@ -142,10 +142,16 @@ fn permute_neon(_: HaveNeon, a: &mut [u64; 25]) {
 
 /// The integer routine keeps each lane as its even bits then its odd bits,
 /// whose rotations are 32-bit ones.
+#[expect(clippy::indexing_slicing, reason = "i < 25, the length of a and s")]
 fn permute_int(a: &mut [u64; 25]) {
-    let mut s = a.map(interleave);
+    let mut s = [[0; 2]; 25];
+    for i in 0..25 {
+        s[i] = interleave(a[i]);
+    }
     permute_interleaved(&mut s);
-    *a = s.map(deinterleave);
+    for i in 0..25 {
+        a[i] = deinterleave(s[i]);
+    }
 }
 
 fn permute_interleaved(a: &mut [[u32; 2]; 25]) {

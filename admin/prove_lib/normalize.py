@@ -330,6 +330,6 @@ def over_siblings(translation, file, text):
     """HPKE's siblings define everything it leaves opaque, so it imports their
     translations in place of a hand-written `TypesExternal` and `FunsExternal`."""
     if file == "Funs":
-        text = text.replace("public import Aeneas\n", "public import Aeneas\npublic import Rind.Core.Alloc\npublic import Rind.Core.Iter\n")
+        text = text.replace("public import Aeneas\n", "public import Aeneas\npublic import Rind.Core.Alloc\n")
     return text.replace(f"public import Rind.{translation.name}.{file}External\n",
                         "".join(f"public import Rind.{translation.target}.{sibling}.{file}\n" for sibling in translation.siblings))

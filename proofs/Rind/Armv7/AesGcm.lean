@@ -629,7 +629,7 @@ theorem inc32_mod (q : Quad32) (n : Nat) : inc32 q (n % 2 ^ 32) = inc32 q n := b
 
 theorem div_ceil_spec (a b : Usize) (hb : b.val ≠ 0) :
     core.num.Usize.div_ceil a b ⦃ r => r.val = (a.val + b.val - 1) / b.val ⦄ := by
-  simp [core.num.Usize.div_ceil, hb]
+  simp [div_ceil_eq, hb]
 
 /-- A `Portable` keyed with `kw`: its round keys and its GHASH table. -/
 def PortableFor (alg : Algorithm) (kw : List (BitVec 32)) (p : mid.aes_gcm.Portable) : Prop :=
@@ -1075,7 +1075,8 @@ bytes. -/
 theorem gcm_check_counter_spec (len : Usize) :
     mid.aes.check_counter 2#u32 len ⦃ r =>
       r = if len.val ≤ 2 ^ 36 - 32 then .Ok () else .Err .WrongLength ⦄ := by
-  unfold mid.aes.check_counter core.num.Usize.div_ceil
+  unfold mid.aes.check_counter
+  simp only [div_ceil_eq]
   simp only [lift, bind_ok, show ¬ (16#usize : Usize).val = 0 by decide, ↓reduceDIte]
   have h1 : (core.convert.num.FromU64U32.from 2#u32 : U64).val = 2 := rfl
   have hb := usize_lt len

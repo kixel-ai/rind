@@ -189,7 +189,8 @@ theorem ended_spec (part : Slice U8) (h : part.length < 8) :
   rcases l with _ | ⟨p0, _ | ⟨p1, _ | ⟨p2, _ | ⟨p3, _ | ⟨p4, _ | ⟨p5, _ | ⟨p6, _ | ⟨p7, l⟩⟩⟩⟩⟩⟩⟩⟩
   all_goals simp at hlen
   all_goals
-    try simp [core.slice.Slice.split_first_chunk, core.slice.Slice.first, Slice.length, hl, bv, le64]
+    try simp [core.slice.Slice.split_at, core.array.TryFromArrayCopySlice.try_from, core.result.Result.unwrap,
+      core.slice.Slice.first, Slice.length, hl, bv, le64]
     try simp only [lift, core.convert.num.FromU64U32.from, core.convert.num.FromU64U8.from,
       core.convert.num.FromU64U16.from, bind_ok]
     try step*

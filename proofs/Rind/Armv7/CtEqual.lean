@@ -86,7 +86,7 @@ that are the values they pass on. -/
 @[step]
 theorem is_zero_spec (x : U64) :
     low.ct.is_zero x ⦃ r => r.val = if x.val = 0 then 1 else 0 ⦄ := by
-  simp only [low.ct.is_zero, core.num.U64.wrapping_neg, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque,
+  simp only [low.ct.is_zero, u64_zero_sub, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque,
     low.ct.opaque_u64, lift, bind_ok]
   step as ⟨i3, _, hi3⟩
   have h : (i3 ^^^ 1#u64).bv = if x.bv = 0#64 then 1#64 else 0#64 := by

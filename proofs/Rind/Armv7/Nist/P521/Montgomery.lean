@@ -53,7 +53,7 @@ private theorem n_inv : p521.N_INV_NEG ⦃ i => i.val = 2041157063 ⦄ := by
     apply UScalar.eq_of_val_eq
     rw [UScalar.val_xor, core.num.U32.wrapping_mul_val_eq, UScalar.size, UScalarTy.numBits]
     rfl
-  simp only [lift, bind_ok, hn, hi, hh, core.num.U32.wrapping_neg, WP.spec_ok]
+  simp only [lift, bind_ok, hn, hi, hh, u32_zero_sub, WP.spec_ok]
   rfl
 
 private theorem skip_set (x : Acc) (i : Usize) (v : U32) (hi : 18 ≤ i.val) :

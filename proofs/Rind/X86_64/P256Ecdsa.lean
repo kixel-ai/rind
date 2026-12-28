@@ -1313,62 +1313,6 @@ theorem odd_multiples_spec (_hr : Runs) (pt : mid.p256.AffineMontPoint) (Q : P25
   have := hr j hj
   rwa [show (2 * (j : Int) + 1) = ((2 * j + 1 : Nat) : Int) by push_cast; ring, P256Laws.zpow_natCast] at this
 
-/-- `<[T; N]>::map`'s fold, for a step that keeps the closure: each element
-goes to its image, after `acc`. -/
-theorem map_fold_spec {T F U : Type} [Inhabited T] [Inhabited U] (g : List U × F → T → Result (List U × F))
-    (f : F) (P : T → U → Prop) (l : List T)
-    (hg : ∀ x ∈ l, ∀ acc, g (acc, f) x ⦃ r => ∃ y, r = (acc ++ [y], f) ∧ P x y ⦄) (acc : List U) :
-    l.foldlM g (acc, f) ⦃ res =>
-      res.1.length = acc.length + l.length ∧ res.1.take acc.length = acc ∧
-        ∀ i < l.length, P l[i]! res.1[acc.length + i]! ⦄ := by
-  induction l generalizing acc with
-  | nil =>
-    show (ok (acc, f) : Result _) ⦃ _ ⦄
-    simp [WP.spec_ok]
-  | cons x xs ih =>
-    show Std.bind (g (acc, f) x) (fun s => List.foldlM g s xs) ⦃ _ ⦄
-    apply WP.spec_bind (hg x (by simp) acc)
-    rintro _ ⟨y, rfl, hP⟩
-    apply WP.spec_mono (ih (fun z hz => hg z (by simp [hz])) (acc ++ [y]))
-    rintro ⟨r, _⟩ ⟨hl, ht, hall⟩
-    simp only [List.length_append, List.length_cons, List.length_nil] at hl ht hall ⊢
-    have hres : r = acc ++ y :: r.drop (acc.length + 1) := by
-      conv_lhs => rw [← List.take_append_drop (acc.length + 1) r, ht]
-      simp
-    refine ⟨by omega, ?_, ?_⟩
-    · rw [hres]; simp
-    · intro i hi
-      cases i with
-      | zero =>
-        have : r[acc.length]! = y := by rw [hres]; simp
-        simpa [this] using hP
-      | succ i =>
-        have := hall i (by omega)
-        simpa [show acc.length + 1 + i = acc.length + (i + 1) by omega] using this
-
-/-- `<[T; N]>::map`, for a closure that keeps its state. -/
-theorem map_spec {T F U : Type} [Inhabited T] [Inhabited U] {N : Usize} (inst : core.ops.function.FnMut F T U)
-    (a : Std.Array T N) (f : F) (P : T → U → Prop)
-    (h : ∀ x ∈ a.val, inst.call_mut f x ⦃ r => P x r.1 ∧ r.2 = f ⦄) :
-    core.array.Array.map inst a f ⦃ r => ∀ i < N.val, P a.val[i]! r.val[i]! ⦄ := by
-  unfold core.array.Array.map
-  have hf := map_fold_spec (fun (acc, f) x => do
-    let (y, f) ← inst.call_mut f x
-    ok (acc ++ [y], f)) f P a.val (fun x hx acc => by
-      simp only
-      step with h x hx as ⟨y, g, hy, hg⟩
-      exact ⟨y, rfl, hg, hy⟩) []
-  apply WP.spec_bind hf
-  rintro ⟨l, g⟩ ⟨hl, -, hall⟩
-  replace hl : l.length = a.val.length := by simpa using hl
-  replace hall : ∀ i < a.val.length, P a.val[i]! l[i]! := by simpa using hall
-  show (if h : l.length = N.val then ok (Array.from l h) else fail Error.panic) ⦃ _ ⦄
-  have hl' : l.length = N.val := by rw [hl]; exact a.property
-  simp only [dite_eq_left hl', WP.spec_ok]
-  intro i hi
-  have := hall i (by rw [a.property]; exact hi)
-  simpa [Array.from_val] using this
-
 /-! ## Four slices of a public key
 
 Split the 257 digits of a single NAF. The three low slices each stop at

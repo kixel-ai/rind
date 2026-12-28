@@ -99,4 +99,107 @@ theorem spec_bind_ret {α : Type} (x : Result α) (P : α → Prop) (h : x ⦃ P
   step with h as ⟨r, hr⟩
   exact hr
 
+/-- A counted loop filling an array from another of its length: element `i`
+is what `f` makes of element `i`. -/
+theorem map_loop_spec {α β : Type} [Inhabited β] {N : Usize} (f : α → Result β) (a : Std.Array α N)
+    (P : ℕ → β → Prop) (hf : ∀ i (h : i < a.val.length), f a.val[i] ⦃ y => P i y ⦄)
+    (body : core.ops.range.Range Usize × Std.Array β N →
+      Result (ControlFlow (core.ops.range.Range Usize × Std.Array β N) (Std.Array β N)))
+    (hbody : ∀ it out, body (it, out) = (do
+      let (o, it1) ← core.iter.range.IteratorRange.next core.iter.range.StepUsize it
+      match o with
+      | none => ok (.done out)
+      | some i =>
+        let x ← Array.index_usize a i
+        let y ← f x
+        let out1 ← Array.update out i y
+        ok (.cont (it1, out1))))
+    (out : Std.Array β N) :
+    loop body ({ start := 0#usize, «end» := N }, out) ⦃ r => ∀ i < N.val, P i r.val[i]! ⦄ := by
+  apply range_loop N.val (fun n (r : Std.Array β N) => ∀ i < n, P i r.val[i]!) body
+    (it := { start := 0#usize, «end» := N }) (he := rfl) (hs := by simp) (hinv := by simp)
+  intro it out he hs hinv
+  rw [hbody]
+  by_cases hlt : it.start.val < it.end.val
+  · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
+    subst ho
+    have hi : it.start.val < a.val.length := by rw [a.property]; omega
+    step as ⟨x, hx⟩
+    apply WP.spec_bind (by rw [hx]; exact hf _ hi)
+    intro y hy
+    step as ⟨out1, hout⟩
+    refine ⟨by rw [hen]; exact he, hst, by omega, fun i hi' => ?_⟩
+    rw [hout, Std.Array.set_val_eq]
+    by_cases e : i = it.start.val
+    · subst e
+      rwa [getElem!_set_self _ _ _ (by simp; omega)]
+    · rw [getElem!_set_ne _ _ _ _ (Ne.symm e)]
+      exact hinv i (by omega)
+  · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
+    subst ho
+    simp only [WP.spec_ok]
+    rwa [show it.start.val = N.val by omega] at hinv
+
+/-- A slice of `n` elements is an array of them. -/
+theorem try_from_shared {T : Type} {n : Usize} {s : Slice T} (h : s.val.length = n.val) :
+    core.array.TryFromSharedArraySlice.try_from n s = ok (.Ok (.from s.val h)) := by
+  unfold core.array.TryFromSharedArraySlice.try_from
+  rw [dite_eq_left (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact h))]
+
+/-- The same of a slice it copies. -/
+theorem try_from_copy {T : Type} {n : Usize} {s : Slice T} (c : core.marker.Copy T) (h : s.val.length = n.val) :
+    core.array.TryFromArrayCopySlice.try_from n c s = ok (.Ok (.from s.val h)) := by
+  unfold core.array.TryFromArrayCopySlice.try_from
+  rw [dite_eq_left h]
+
+/-- Reading an array's first `n` elements as an array, through a slice, as `step*` leaves the index. -/
+theorem take_array {T β : Type} {N n : Usize} (h : n.val ≤ N.val) (a : Std.Array T N)
+    (d : core.fmt.Debug core.array.TryFromSliceError) (k : Std.Array T n → Result β) :
+    (do
+      let s ← core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := n } a.to_slice
+      let r ← core.array.TryFromSharedArraySlice.try_from n s
+      let x ← core.result.Result.unwrap d r
+      k x) = k (.from (a.val.take n.val) (by simp [h])) := by
+  have hi : core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := n } a.to_slice =
+      ok (.from (a.val.take n.val) (by have := a.to_slice.property; simp at this ⊢; omega)) := by
+    simp [core.slice.index.SliceIndexRangeToUsizeSlice.index, Slice.length, h, List.slice]
+  simp only [hi, bind_ok]
+  rw [try_from_shared (by simp [h])]
+  simp only [bind_ok, bind_tc_ok, core.result.Result.unwrap, Slice.from_val]
+
+/-- Reading an array's first `n` elements as an array, through a slice it copies. -/
+theorem take_array_copy {T β : Type} {N n : Usize} (h : n.val ≤ N.val) (a : Std.Array T N)
+    (c : core.marker.Copy T) (d : core.fmt.Debug core.array.TryFromSliceError)
+    (k : Std.Array T n → Result β) :
+    (do
+      let s ← core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := n } a.to_slice
+      let r ← core.array.TryFromArrayCopySlice.try_from n c s
+      let x ← core.result.Result.unwrap d r
+      k x) = k (.from (a.val.take n.val) (by simp [h])) := by
+  have hi : core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := n } a.to_slice =
+      ok (.from (a.val.take n.val) (by have := a.to_slice.property; simp at this ⊢; omega)) := by
+    simp [core.slice.index.SliceIndexRangeToUsizeSlice.index, Slice.length, h, List.slice]
+  simp only [hi, bind_ok]
+  rw [try_from_copy c (by simp [h])]
+  simp only [bind_ok, bind_tc_ok, core.result.Result.unwrap, Slice.from_val]
+
+/-- Reading an array's elements from `m` on as an array, through a slice. -/
+theorem drop_array {T β : Type} {N m n : Usize} (h : m.val + n.val = N.val) (a : Std.Array T N)
+    (c : core.marker.Copy T) (d : core.fmt.Debug core.array.TryFromSliceError)
+    (k : Std.Array T n → Result β) :
+    (do
+      let s ← core.slice.index.SliceIndexRangeFromUsizeSlice.index { start := m } a.to_slice
+      let r ← core.array.TryFromArrayCopySlice.try_from n c s
+      let x ← core.result.Result.unwrap d r
+      k x) = k (.from (a.val.drop m.val) (by simp; omega)) := by
+  have hi : core.slice.index.SliceIndexRangeFromUsizeSlice.index { start := m } a.to_slice =
+      ok (a.to_slice.drop m) := by
+    simp [core.slice.index.SliceIndexRangeFromUsizeSlice.index, Slice.length, show m.val ≤ N.val by omega]
+  simp only [hi, bind_ok]
+  rw [try_from_copy c (by simp; omega)]
+  simp only [bind_ok, bind_tc_ok, core.result.Result.unwrap]
+  congr 1
+  apply Std.Array.ext
+  simp
+
 end rind.Loop
