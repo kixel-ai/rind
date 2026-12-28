@@ -945,7 +945,7 @@ fn rsa_api_parity() {
             .unwrap();
     }
 
-    // from_pkcs8 edge cases: p < q accepted, truncated DER refused, e == 3 refused,
+    // from_pkcs8 edge cases: p < q accepted, truncated DER refused, e == 33 refused,
     // wrong-algorithm PKCS#8 (P-256) refused.
     let q_above_p = rind::rsa::KeyPair::from_pkcs1(include_bytes!(
         "../../../rind/src/high/rsa/rsa2048-q-above-p.der"
