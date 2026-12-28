@@ -204,7 +204,7 @@ theorem bignum_eq_loop_spec (x y : Slice U64) (hl : x.length = y.length)
     · obtain ⟨rfl, hst⟩ := ho
       have hx : rg.start.val < x.val.length := by simp only [Slice.length] at he; omega
       have hy : rg.start.val < y.val.length := by simp only [Slice.length] at he hl; omega
-      simp only [core.slice.Slice.get, core.slice.index.Usize.get, core.option.OptionShared0T.copied,
+      simp only [low.portable.bignum_eq.word, core.slice.Slice.get, core.slice.index.Usize.get,
         core.option.Option.unwrap_or, bind_ok, lift, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hx,
         List.getElem?_eq_getElem hy, WP.spec_ok]
       refine ⟨by rw [he']; exact he, by omega, ?_, by omega⟩

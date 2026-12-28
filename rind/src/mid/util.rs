@@ -27,7 +27,9 @@ macro_rules! little_endian {
             reason = "not every width's slice conversion has a caller"
         )]
         pub(crate) fn $fn_slice_to(bytes: &[u8]) -> Option<[u64; $N]> {
-            let as_array: [u8; $N * 8] = bytes.try_into().ok()?;
+            let Ok(as_array) = bytes.try_into() else {
+                return None;
+            };
             Some($fn_array_to(&as_array))
         }
 
@@ -87,7 +89,9 @@ macro_rules! big_endian {
             reason = "not every width's slice conversion has a caller"
         )]
         pub(crate) fn $fn_slice_to(bytes: &[u8]) -> Option<[u64; $N]> {
-            let as_array: [u8; $N * 8] = bytes.try_into().ok()?;
+            let Ok(as_array) = bytes.try_into() else {
+                return None;
+            };
             Some($fn_array_to(&as_array))
         }
 

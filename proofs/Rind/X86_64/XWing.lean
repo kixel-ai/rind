@@ -543,9 +543,8 @@ theorem ciphertext_from_slice_spec (s : Slice U8) :
   rcases r with a | e
   · obtain ⟨ha, hal⟩ := hr
     have hs : s.length = 1120 := by simp [Slice.length, ← ha, hal]
-    simp [core.result.Result.ok, core.option.Option.map, hs,
-      mid.xwing.Ciphertext.from_slice.closure.Insts.CoreOpsFunctionFnOnceTupleArrayU81120Ciphertext.call_once, ha]
-  · simp [core.result.Result.ok, core.option.Option.map, hr]
+    simp [hs, ha]
+  · simp [hr]
 
 /-! ## Encapsulation -/
 

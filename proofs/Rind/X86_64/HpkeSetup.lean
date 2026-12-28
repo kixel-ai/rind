@@ -1111,11 +1111,11 @@ private theorem candidate_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
   split at h
   · rename_i hvalid
     obtain ⟨key, rfl, hkey⟩ := h
-    simp only [ite_eq_left hvalid, core.result.Result.ok, bind_ok, WP.spec_ok]
+    simp only [ite_eq_left hvalid, bind_ok, WP.spec_ok]
     exact ⟨rfl, Option.Rel.some (by rwa [scalarValue_bv])⟩
   · rename_i hinvalid
     subst r
-    simp only [ite_eq_right hinvalid, core.result.Result.ok, bind_ok, WP.spec_ok]
+    simp only [ite_eq_right hinvalid, bind_ok, WP.spec_ok]
     exact ⟨rfl, Option.Rel.none⟩
 
 /-- The translated iterator stops at the first valid scalar, including counter 255. -/

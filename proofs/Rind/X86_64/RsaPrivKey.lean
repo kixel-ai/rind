@@ -1644,7 +1644,6 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
   have h32 : (32#usize : Usize).val = 32 := rfl
   step with from_words_spec 64#usize n (by rw [h64]; omega) as ⟨r, x, hr, hxu, hxv, hxc⟩
   subst hr
-  simp only [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch, bind_ok]
   step with from_words_spec 32#usize p (by rw [h32]; omega) as ⟨r1, y, hr1, hyu, hyv, hyc⟩
   subst hr1
   step with from_words_spec 32#usize q (by rw [h32]; omega) as ⟨r2, z, hr2, hzu, hzv, hzc⟩

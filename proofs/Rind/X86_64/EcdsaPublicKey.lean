@@ -78,7 +78,7 @@ theorem is_hybrid_spec (b : Slice U8) :
     simp only
     have hlast : ∀ u : U8, (u = 6#u8 ∨ u = 7#u8) →
         (do
-          let o1 ← core.slice.Slice.last cs
+          let o1 ← high.sec1.last cs
           core.option.Option.is_some_and
             high.sec1.is_hybrid.closure.Insts.CoreOpsFunctionFnOnceTupleShared1U8Bool o1 u)
           ⦃ r => r = true ↔ 1 < (u :: rest).length ∧ x962Hybrid (u :: rest) = u :: rest ⦄ := by
@@ -86,11 +86,11 @@ theorem is_hybrid_spec (b : Slice U8) :
       rw [eq_x962Hybrid_iff]
       cases hl : rest.getLast? with
       | none =>
-        simp [core.slice.Slice.last, hcs, hl, core.option.Option.is_some_and]
+        simp [P256.sec1_last_eq, hcs, hl, core.option.Option.is_some_and]
       | some y =>
-        simp [core.slice.Slice.last, hcs, hl, core.option.Option.is_some_and,
+        simp [P256.sec1_last_eq, hcs, hl, core.option.Option.is_some_and,
           high.sec1.is_hybrid.closure.Insts.CoreOpsFunctionFnOnceTupleShared1U8Bool.call_once,
-          Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand, lift, hu]
+          lift, hu]
     conv => lhs; whnf
     split
     · exact hlast _ (Or.inl (UScalar.eq_of_val_eq rfl))

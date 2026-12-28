@@ -61,10 +61,6 @@ as `u64`'s own does. -/
 def Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr (x : Std.U64) (y : Std.Usize) : Result Std.U64 :=
   x >>> y
 
-/-- `<&u8 as BitAnd<u8>>::bitand`. -/
-def Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand (x y : Std.U8) : Result Std.U8 :=
-  Std.Result.ok (x &&& y)
-
 /-- `u64::ilog2`, which panics for zero. -/
 def core.num.U64.ilog2 (x : Std.U64) : Result Std.U32 :=
   if x.val = 0 then Std.Result.fail .panic

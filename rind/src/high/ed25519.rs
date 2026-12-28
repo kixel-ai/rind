@@ -193,7 +193,11 @@ impl Ed25519SigningKey {
 
         match pkcs8::Key::construct(
             &private_key_buf[..],
-            with_public_key.then_some(&public_key[..]),
+            if with_public_key {
+                Some(&public_key[..])
+            } else {
+                None
+            },
             asn1::oid::id_ed25519.clone(),
             None,
         )

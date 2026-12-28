@@ -121,6 +121,28 @@ theorem split_first_spec {T : Type} (s : Slice T) :
   unfold core.slice.Slice.split_first
   split <;> rename_i h <;> simp [h]
 
+/-- `sec1::last`: an empty slice's wrapped index is past its end. -/
+theorem sec1_last_eq (s : Slice U8) : high.sec1.last s = ok s.val.getLast? := by
+  have hi : (core.num.Usize.wrapping_sub s.len 1#usize).val =
+      if s.val.length = 0 then Usize.max else s.val.length - 1 := by
+    have hs := s.property
+    have hm : UScalar.size .Usize = Usize.max + 1 := by
+      simp only [UScalar.size, Usize.max, Usize.numBits]
+      exact (Nat.sub_add_cancel Nat.one_le_two_pow).symm
+    rw [core.num.Usize.wrapping_sub_val_eq]
+    simp only [Slice.len_val, Slice.length, hm, show (1#usize : Usize).val = 1 from rfl]
+    split
+    · rename_i h
+      rw [h, show 0 + (Usize.max + 1 - 1) = Usize.max by omega]
+      exact Nat.mod_eq_of_lt (Nat.lt_succ_self _)
+    · rw [show s.val.length + (Usize.max + 1 - 1) = s.val.length - 1 + (Usize.max + 1) by omega, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+  simp only [high.sec1.last, lift, bind_ok, core.slice.Slice.get, core.slice.index.Usize.get,
+    Slice.getElem?_Usize_eq, hi, List.getLast?_eq_getElem?]
+  split
+  · rename_i h
+    simp [List.length_eq_zero_iff.mp h]
+  · rfl
+
 end P256
 
 theorem compress_tag (b : U8) : (2#u8 ||| (b &&& 1#u8)) = 2#u8 ∨ (2#u8 ||| (b &&& 1#u8)) = 3#u8 := by
@@ -199,7 +221,7 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
         (do
           let b ← core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 cs x
           if b = true then do
-              let o2 ← core.slice.Slice.last y
+              let o2 ← high.sec1.last y
               core.option.Option.is_some_and
                 high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool
                 o2 u
@@ -210,9 +232,9 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
       rw [hcs] at hb
       split
       · have hr : rest = x.val := hb.mp ‹_›
-        simp only [core.slice.Slice.last, bind_ok, hy, core.option.Option.is_some_and,
+        simp only [P256.sec1_last_eq, bind_ok, hy, core.option.Option.is_some_and,
           high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool.call_once,
-          Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand, lift, WP.spec_ok, hc]
+          lift, WP.spec_ok, hc]
         simp [hr, hu, hu6]
       · have hr : rest ≠ x.val := fun h => ‹¬b = true› (hb.mpr h)
         simp [hr, hu, hu6]
@@ -220,7 +242,7 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
         (do
           let b ← core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 cs t
           if b = true then do
-              let o2 ← core.slice.Slice.last y
+              let o2 ← high.sec1.last y
               core.option.Option.is_some_and
                 high.sec1.is_public_key.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool
                 o2 u
@@ -231,9 +253,9 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
       rw [hcs, ht] at hb
       split
       · have hr : rest = xy := hb.mp ‹_›
-        simp only [core.slice.Slice.last, bind_ok, hy, core.option.Option.is_some_and,
+        simp only [P256.sec1_last_eq, bind_ok, hy, core.option.Option.is_some_and,
           high.sec1.is_public_key.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool.call_once,
-          Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand, lift, WP.spec_ok, hh]
+          lift, WP.spec_ok, hh]
         simp [hr, hu, huc]
       · have hr : rest ≠ xy := fun h => ‹¬b = true› (hb.mpr h)
         simp [hr, hu, huc]

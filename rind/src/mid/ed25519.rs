@@ -445,7 +445,11 @@ impl Scalar {
     fn try_from_le_bytes(x: &[u8; 32]) -> Option<Self> {
         let s = util::little_endian_to_u64x4(x);
 
-        (low::bignum_cmp_lt(&s, &ORDER) != 0).then_some(Self(s))
+        if low::bignum_cmp_lt(&s, &ORDER) != 0 {
+            Some(Self(s))
+        } else {
+            None
+        }
     }
 
     /// Reduce a 512-bit little-endian scalar modulo [`ORDER`].

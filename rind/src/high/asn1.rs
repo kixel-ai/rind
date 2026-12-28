@@ -595,7 +595,11 @@ impl<'a> Integer<'a> {
         // Not through an `Option<bool>`, whose `None` a debug build tests
         // with a compare on the secret bit: here the `Option` holds the byte
         // and only the public length decides it.
-        self.twos_complement.first().copied().unwrap_or(0) & 0x80 == 0x80
+        let first = match self.twos_complement.first() {
+            Some(&first) => first,
+            None => 0,
+        };
+        first & 0x80 == 0x80
     }
 
     /// The two's complement bytes, borrowed for as long as what was parsed,

@@ -396,7 +396,10 @@ fn derive_nist(
                 clippy::indexing_slicing,
                 reason = "DHKEM scalars fit in MAX_PRIVATE_LEN"
             )]
-            agreement::PrivateKey::from_scalar(agreement.get(), &bytes[..len]).ok()
+            let Ok(key) = agreement::PrivateKey::from_scalar(agreement.get(), &bytes[..len]) else {
+                return None;
+            };
+            Some(key)
         })
         .ok_or(KeyFormatError::ScalarOutOfRange.into())
 }

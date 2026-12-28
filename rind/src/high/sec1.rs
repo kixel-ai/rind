@@ -70,10 +70,16 @@ pub(crate) fn hybrid<'a>(encoded: &[u8], output: &'a mut [u8]) -> Result<&'a [u8
 fn is_hybrid(encoded: &[u8]) -> bool {
     match encoded.split_first() {
         Some((&prefix @ (0x06 | 0x07), coordinates)) => {
-            coordinates.last().is_some_and(|y| y & 1 == prefix & 1)
+            last(coordinates).is_some_and(|&y| y & 1 == prefix & 1)
         }
         _ => false,
     }
+}
+
+/// The last byte of `bytes`, if there is one: an empty slice's index wraps to
+/// `usize::MAX`, past any slice's end. Aeneas's library lacks `last`.
+fn last(bytes: &[u8]) -> Option<&u8> {
+    bytes.get(bytes.len().wrapping_sub(1))
 }
 
 /// A decoded `ECPrivateKey`: its scalar's bytes, and the public key it
@@ -186,10 +192,10 @@ pub(crate) fn is_public_key(uncompressed: &[u8], encoded: &[u8]) -> bool {
     let (x, y) = xy.split_at(xy.len() / 2);
     match encoded.split_first() {
         Some((&tag @ (0x02 | 0x03), compressed)) => {
-            compressed == x && y.last().is_some_and(|y| tag == 0x02 | (y & 1))
+            compressed == x && last(y).is_some_and(|&y| tag == 0x02 | (y & 1))
         }
         Some((&tag @ (0x06 | 0x07), coordinates)) => {
-            coordinates == xy && y.last().is_some_and(|y| tag == 0x06 | (y & 1))
+            coordinates == xy && last(y).is_some_and(|&y| tag == 0x06 | (y & 1))
         }
         _ => encoded == uncompressed,
     }

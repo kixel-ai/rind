@@ -211,7 +211,7 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
         (do
           let b ← core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 cs x
           if b = true then do
-              let o2 ← core.slice.Slice.last y
+              let o2 ← high.sec1.last y
               core.option.Option.is_some_and
                 high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool
                 o2 u
@@ -222,9 +222,9 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
       rw [hcs] at hb
       split
       · have hr : rest = x.val := hb.mp ‹_›
-        simp only [core.slice.Slice.last, bind_ok, hy, core.option.Option.is_some_and,
+        simp only [P256.sec1_last_eq, bind_ok, hy, core.option.Option.is_some_and,
           high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool.call_once,
-          Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand, lift, WP.spec_ok, hc]
+          lift, WP.spec_ok, hc]
         simp [hr, hu, hu6]
       · have hr : rest ≠ x.val := fun h => ‹¬b = true› (hb.mpr h)
         simp [hr, hu, hu6]
@@ -232,7 +232,7 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
         (do
           let b ← core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 cs t
           if b = true then do
-              let o2 ← core.slice.Slice.last y
+              let o2 ← high.sec1.last y
               core.option.Option.is_some_and
                 high.sec1.is_public_key.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool
                 o2 u
@@ -243,9 +243,9 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
       rw [hcs, ht] at hb
       split
       · have hr : rest = xy := hb.mp ‹_›
-        simp only [core.slice.Slice.last, bind_ok, hy, core.option.Option.is_some_and,
+        simp only [P256.sec1_last_eq, bind_ok, hy, core.option.Option.is_some_and,
           high.sec1.is_public_key.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool.call_once,
-          Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand, lift, WP.spec_ok, hh]
+          lift, WP.spec_ok, hh]
         simp [hr, hu, huc]
       · have hr : rest ≠ xy := fun h => ‹¬b = true› (hb.mpr h)
         simp [hr, hu, huc]

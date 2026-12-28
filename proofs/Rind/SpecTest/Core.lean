@@ -106,19 +106,13 @@ def answer (hex : List (BitVec 8) → String)
   let y8 := byte y
   let width : Usize := ⟨BitVec.ofNat _ (x % 3)⟩
   let bit := x % 2 == 1
-  let result : core.result.Result U8 U8 := match aBytes.head? with
-    | some v => .Ok v
-    | none => .Err y8
   let v := asVec a
   let copy := core.marker.CopyU8
   let iter := core.iter.traits.collect.IntoIteratorVec U8
   let chunks : Slice (Std.Array U8 width) × Slice U8 → String := fun (c, s) =>
     pair (bytes (c.val.flatMap Std.Array.val)) (bytes s.val)
   match op with
-  | "core.result.Result.ok" => encode (optional u8n) (core.result.Result.ok result)
   | "core.slice.Slice.first" => encode (optional u8n) (core.slice.Slice.first a)
-  | "core.option.OptionShared0T.copied" =>
-    encode (optional u8n) (core.option.OptionShared0T.copied copy aBytes.head?)
   | "core.slice.Slice.split_first" => encode (optional split) (core.slice.Slice.split_first a)
   | "core.option.Option.as_deref_mut" =>
     let value := if bit then some v else none
@@ -163,8 +157,6 @@ def answer (hex : List (BitVec 8) → String)
       (core.array.Array.map (mapState (fun (u : U8) => u.val) 1) (array 4#usize bBytes) y8)
   | "core.num.Usize.div_ceil" =>
     encode (fun u => number u.val) (core.num.Usize.div_ceil sx sy)
-  | "core.bool.Bool.then_some" =>
-    encode (optional u8n) (core.bool.Bool.then_some bit y8)
   | "Shared0Slice.Insts.CoreCmpPartialEqArray.eq" =>
     encode flag (Shared0Slice.Insts.CoreCmpPartialEqArray.eq core.cmp.PartialEqU8 a
       (array 2#usize bBytes))
@@ -205,11 +197,8 @@ def answer (hex : List (BitVec 8) → String)
       (core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDerefMut.deref_mut (byte x))
   | "BoxSlice.Insts.CoreConvertFromShared0Slice.from" =>
     encode (fun s => bytes s.val) (BoxSlice.Insts.CoreConvertFromShared0Slice.from core.clone.CloneU8 a)
-  | "core.slice.Slice.last" => encode (optional u8n) (core.slice.Slice.last a)
   | "Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr" =>
     encode (fun u => number u.val) (Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr x64 sy)
-  | "Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand" =>
-    encode u8n (Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand (byte x) y8)
   | "alloc.vec.Vec.Insts.CoreConvertAsMutSlice.as_mut" =>
     encode (renderAsMut bytes) (alloc.vec.Vec.Insts.CoreConvertAsMutSlice.as_mut Unit v)
   | "alloc.vec.Vec.Insts.CoreConvertAsMutSlice" =>

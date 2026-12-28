@@ -324,9 +324,9 @@ theorem try_from_le_bytes_spec (x : Std.Array U8 32#usize) :
       if leNat x.val < n25519 then ∃ s, o = some s ∧ wordsNat s.val = leNat x.val else o = none ⦄ := by
   unfold mid.ed25519.Scalar.try_from_le_bytes
   step*
-  rw [s1_post, s2_post, Array.val_to_slice, Array.val_to_slice, s_post, wordsNat_ORDER] at i_post
-  simp only [core.bool.Bool.then_some]
-  split_ifs at i_post with hlt <;> simp_all
+  all_goals
+    rw [s1_post, s2_post, Array.val_to_slice, Array.val_to_slice, s_post, wordsNat_ORDER] at i_post
+    split_ifs at i_post with hlt <;> simp_all
 
 /-! ## Verification, `mid::ed25519::VerifyingKey` -/
 

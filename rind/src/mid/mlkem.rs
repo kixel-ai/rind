@@ -220,7 +220,10 @@ where
     }
 
     fn from_slice(slice: &[T]) -> Option<Self> {
-        slice.try_into().ok()
+        let Ok(array) = slice.try_into() else {
+            return None;
+        };
+        Some(array)
     }
 }
 

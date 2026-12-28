@@ -248,7 +248,10 @@ pub struct Ciphertext {
 impl Ciphertext {
     /// The ciphertext `bytes`, if they are [`CIPHERTEXT_LEN`] long.
     pub(crate) fn from_slice(bytes: &[u8]) -> Option<Self> {
-        bytes.try_into().ok().map(|bytes| Self { bytes })
+        let Ok(bytes) = bytes.try_into() else {
+            return None;
+        };
+        Some(Self { bytes })
     }
 
     /// ML-KEM-768's ciphertext, `ct_M`.

@@ -41,15 +41,11 @@ theorem sub_chain_step {X Y D : Int} {bw b : Nat} {xi yi d : Int} (i : Nat)
 @[step]
 theorem word_spec (x : Slice U64) (i : Usize) :
     low.generic.bignum.word x i ⦃ r => r.val = if i.val < x.length then x.val[i.val]!.val else 0 ⦄ := by
-  unfold low.generic.bignum.word core.slice.Slice.get core.option.OptionShared0T.copied
-  simp only [core.slice.index.Usize.get, bind_ok, WP.spec_ok]
-  split
-  · rename_i h
-    rw [Slice.getElem?_Usize_eq, List.getElem?_eq_getElem (by simpa [Slice.length] using h)]
-    simp [getElem!_pos x.val i.val (by simpa [Slice.length] using h)]
-  · rename_i h
-    rw [Slice.getElem?_Usize_eq, List.getElem?_eq_none (by simp [Slice.length] at h ⊢; omega)]
-    simp
+  unfold low.generic.bignum.word core.slice.Slice.get
+  simp only [core.slice.index.Usize.get, bind_ok, Slice.getElem?_Usize_eq, Slice.length]
+  by_cases h : i.val < x.val.length
+  · simp [h, getElem!_pos]
+  · simp [h]
 
 /-- Extending a prefix by a word, or by zero once past the end. -/
 theorem wordsNat_take_succ_word (l : List U64) (j : Nat) :

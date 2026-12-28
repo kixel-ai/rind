@@ -1460,19 +1460,15 @@ theorem mul_limbs_loop_spec (x y : Slice U64) (n : Usize) (hx : x.length = n.val
 -- COPY-END mont-mul
 /-! ## `abs_diff` -/
 
-theorem slice_get_spec (x : Slice U64) (i : Usize) :
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U64) x i ⦃ o => o = x.val[i.val]? ⦄ := by
-  simp [core.slice.Slice.get]
-
+/-- `limb`: `x`'s `i`th limb, or zero past its end. -/
 @[step]
-theorem copied_spec (o : Option U64) :
-    core.option.OptionShared0T.copied core.marker.CopyU64 o ⦃ r => r = o ⦄ := by
-  simp [core.option.OptionShared0T.copied]
-
-theorem unwrap_get (l : List U64) (i : Nat) : core.option.Option.unwrap_or l[i]? 0#u64 = l[i]! := by
-  by_cases h : i < l.length
-  · simp [h, getElem!_pos, core.option.Option.unwrap_or]
-  · simp [h, core.option.Option.unwrap_or]; rfl
+theorem limb_spec (x : Slice U64) (i : Usize) :
+    low.generic.limb64.mont.limb x i ⦃ r => r = x.val[i.val]! ⦄ := by
+  unfold low.generic.limb64.mont.limb
+  simp only [core.slice.Slice.get, core.slice.index.Usize.get, bind_ok, Slice.getElem?_Usize_eq]
+  by_cases h : i.val < x.val.length
+  · simp [h, getElem!_pos]
+  · simp [h]; rfl
 
 theorem wordsNat_take_succ_any (l : List U64) (i : Nat) :
     wordsNat (l.take (i + 1)) = wordsNat (l.take i) + 2 ^ (64 * i) * l[i]!.val := by
@@ -1544,23 +1540,17 @@ theorem abs_diff_loop0_spec (x y : Slice U64) (h : Nat) (hx : x.length ≤ h) (h
       obtain ⟨rfl, hst⟩ := hop
       rw [he] at hlt
       have hwL : w.val.length = h := hwl
-      step with slice_get_spec x it.start as ⟨o1, ho1⟩
-      step as ⟨o2, ho2⟩
       step as ⟨xi, hxi⟩
-      step with slice_get_spec y it.start as ⟨o3, ho3⟩
-      step as ⟨o4, ho4⟩
       step as ⟨yi, hyi⟩
       step with mont_sub_borrow_spec xi yi bw hb as ⟨diff1, b, hrb, hstep⟩
       step as ⟨w1, hw1⟩
-      have hxi' : xi = x.val[it.start.val]! := by rw [hxi, ho2, ho1, unwrap_get]
-      have hyi' : yi = y.val[it.start.val]! := by rw [hyi, ho4, ho3, unwrap_get]
       have hc := sub_chain_step it.start.val hv hstep
       have hw1v : w1.val = w.val.set it.start.val diff1 := by rw [hw1]; simp
       refine ⟨by rw [hend1, he], by omega, by rw [hw1]; simp at hwl ⊢; omega,
         hrb, ?_, by omega⟩
       rw [hst, hw1v, take_set_succ' _ _ _ (by omega), wordsNat_append, wordsNat_cons, wordsNat_nil,
         List.length_take, Nat.min_eq_left (by omega), wordsNat_take_succ_any, wordsNat_take_succ_any,
-        ← hxi', ← hyi']
+        ← hxi, ← hyi]
       push_cast
       linarith
   · exact ⟨hend, hi, hzl, hb, hinv⟩
@@ -1724,8 +1714,6 @@ theorem add_middle_loop0_spec (z d0 : Slice U64) (h : Usize) (flip : U64) (hf : 
       have hzmax : z.length ≤ Usize.max := z.property
       step as ⟨i1, hi1⟩
       step as ⟨i2, hi2⟩
-      step with slice_get_spec as ⟨o1, ho1⟩
-      step as ⟨o2, ho2⟩
       step as ⟨zh, hzh⟩
       step as ⟨zi, hzi⟩
       simp only [lift, bind_ok]
@@ -1733,7 +1721,7 @@ theorem add_middle_loop0_spec (z d0 : Slice U64) (h : Usize) (flip : U64) (hf : 
       step as ⟨w1, hw1⟩
       step as ⟨c1, hc1, _⟩
       have hzh' : zh = (z.val.drop (2 * h.val))[it.start.val]! := by
-        rw [hzh, ho2, ho1, unwrap_get, getElem!_drop', hi2, hi1]
+        rw [hzh, getElem!_drop', hi2, hi1]
       have hzi' : zi = z.val[it.start.val]! := by rw [hzi, ← getElem!_pos]
       have hdi0 : di = d0.val[it.start.val]! := by
         rw [hdi, ← getElem!_pos]; exact getElem!_of_drop_eq hd

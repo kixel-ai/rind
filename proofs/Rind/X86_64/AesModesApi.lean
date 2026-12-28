@@ -509,8 +509,14 @@ theorem aes_cbc_decrypting_key_decrypt_spec (h : RunsAes) (alg : Algorithm) (key
   have hol : (back (blocks1, rest)).val.length = 16 * pre.length + 16 := by
     rw [hout, length_flatMap16, hsplit, List.length_append, List.length_singleton]; ring
   have hlast16 : last.val.length = 16 := last.property
-  simp only [core.slice.Slice.last, hsplit, List.getLast?_concat, bind_ok, core.option.Option.unwrap,
-    Result.ofOption]
+  have hlen1 : blocks1.val.length = pre.length + 1 := by rw [hsplit]; simp
+  step as ⟨i1, hi1⟩
+  have hi1' : i1.val = pre.length := by
+    simp only [Slice.len_val, Slice.length] at hi1; omega
+  step as ⟨last', hlast'⟩
+  have hl : last' = last := by
+    rw [hlast']; simp [hi1', hsplit]
+  rw [hl]
   apply WP.spec_bind (Array.index_usize_spec last 15#usize (by show (15#usize : Usize).val < last.val.length; rw [hlast16]; decide))
   rintro pad hpad
   have hpad' : pad = last.val[15]! := by

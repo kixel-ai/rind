@@ -1057,7 +1057,9 @@ theorem mid.mlkem.array_from_slice {T : Type} (L : Usize) (c : core.marker.Copy 
       if h : s.length = L.val then ok (some (Std.Array.make L s.val h)) else ok none := by
   show (do
     let r ← core.array.TryFromArrayCopySlice.try_from L c s
-    core.result.Result.ok r) = _
+    match r with
+    | core.result.Result.Ok a => ok (some a)
+    | core.result.Result.Err _ => ok none) = _
   unfold core.array.TryFromArrayCopySlice.try_from
   split <;> rw [bind_tc_ok] <;> rfl
 

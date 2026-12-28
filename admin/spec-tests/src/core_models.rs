@@ -3,7 +3,7 @@ use std::cell::Cell;
 use std::hint::black_box;
 use std::mem::ManuallyDrop;
 use std::num::NonZeroU32;
-use std::ops::{BitAnd, DerefMut, Shr};
+use std::ops::{DerefMut, Shr};
 
 use crate::From::{Rind, Vector};
 use crate::{Run, hex};
@@ -16,10 +16,6 @@ struct Case {
 }
 
 impl Case {
-    fn result(&self) -> Result<u8, u8> {
-        self.a.first().copied().ok_or(self.y as u8)
-    }
-
     fn array<const N: usize>(&self) -> [u8; N] {
         std::array::from_fn(|i| self.b.get(i).copied().unwrap_or_default())
     }
@@ -230,11 +226,7 @@ fn find_map(i: &Case) -> String {
 type Model = (&'static str, fn(&Case) -> String);
 
 const MODELS: &[Model] = &[
-    ("core.result.Result.ok", |i| opt(i.result().ok(), number)),
     ("core.slice.Slice.first", |i| opt(i.a.first(), number)),
-    ("core.option.OptionShared0T.copied", |i| {
-        opt(i.a.first().copied(), number)
-    }),
     ("core.slice.Slice.split_first", |i| {
         opt(i.a.split_first(), split)
     }),
@@ -289,9 +281,6 @@ const MODELS: &[Model] = &[
     ("core.array.Array.map", array_map),
     ("core.num.Usize.div_ceil", |i| {
         number((i.x as usize).div_ceil(i.y as usize))
-    }),
-    ("core.bool.Bool.then_some", |i| {
-        opt((i.x & 1 == 1).then_some(i.y as u8), number)
     }),
     ("Shared0Slice.Insts.CoreCmpPartialEqArray.eq", |i| {
         flag(PartialEq::<[u8; 2]>::eq(&i.a.as_slice(), &i.array::<2>()))
@@ -371,12 +360,8 @@ const MODELS: &[Model] = &[
     ("BoxSlice.Insts.CoreConvertFromShared0Slice.from", |i| {
         hex(&Box::<[u8]>::from(i.a.as_slice()))
     }),
-    ("core.slice.Slice.last", |i| opt(i.a.last(), number)),
     ("Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr", |i| {
         number(<&u64>::shr(&i.x, i.y as usize))
-    }),
-    ("Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand", |i| {
-        number(<&u8>::bitand(&(i.x as u8), i.y as u8))
     }),
     ("alloc.vec.Vec.Insts.CoreConvertAsMutSlice.as_mut", as_mut),
     ("alloc.vec.Vec.Insts.CoreConvertAsMutSlice", as_mut),

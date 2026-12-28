@@ -297,7 +297,10 @@ pub(crate) fn word_recip(a: u64) -> u64 {
 
 /// The `i`th word of `x`, or zero beyond its length.
 pub(super) fn word(x: &[u64], i: usize) -> u64 {
-    x.get(i).copied().unwrap_or(0)
+    match x.get(i) {
+        Some(&word) => word,
+        None => 0,
+    }
 }
 
 /// One if `x` is nonzero, zero if not.

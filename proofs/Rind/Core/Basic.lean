@@ -7,20 +7,9 @@ open Aeneas Aeneas.Std Result
 translations. Numeric operations, iterators, allocation, formatting and
 randomness have their own modules under `Rind.Core`. -/
 
-/-- `Result::ok`. -/
-def core.result.Result.ok {T E : Type _} :
-    core.result.Result T E → Result (Option T)
-  | .Ok x => Std.Result.ok (some x)
-  | .Err _ => Std.Result.ok none
-
 /-- `<[T]>::first`. -/
 def core.slice.Slice.first {T : Type _} (s : Slice T) : Result (Option T) :=
   Std.Result.ok s.val.head?
-
-/-- `Option<&T>::copied`, of a value Aeneas passes by copy already. -/
-def core.option.OptionShared0T.copied {T : Type _} (_ : core.marker.Copy T) (o : Option T) :
-    Result (Option T) :=
-  Std.Result.ok o
 
 /-- `<[T]>::split_first`. -/
 def core.slice.Slice.split_first {T : Type _} (s : Slice T) : Result (Option (T × Slice T)) :=
@@ -118,10 +107,6 @@ def core.array.Array.map {T F U : Type _} {N : Std.Usize} (inst : core.ops.funct
     ok (acc ++ [y], f)) ([], f)
   if h : l.length = N.val then ok (Array.from l h) else fail .panic
 
-/-- `bool::then_some`. -/
-def core.bool.Bool.then_some {T : Type _} (b : Bool) (t : T) : Result (Option T) :=
-  Std.Result.ok (if b then some t else none)
-
 /-- `<&[T] as PartialEq<[U; N]>>::eq`: the slice compared with the whole
 array, as slices. -/
 def Shared0Slice.Insts.CoreCmpPartialEqArray.eq {T U : Type _} {N : Std.Usize}
@@ -199,10 +184,6 @@ def core.mem.manually_drop.ManuallyDrop.new {T : Type _} (x : T) : Result T :=
 def core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref {T : Type _} (x : T) :
     Result T :=
   Std.Result.ok x
-
-/-- `<[T]>::last`. -/
-def core.slice.Slice.last {T : Type _} (s : Slice T) : Result (Option T) :=
-  Std.Result.ok s.val.getLast?
 
 /-- `RangeInclusive::contains`, through `RangeBounds::contains`: the start
 at most the item, and the item at most the end, or below it once the range

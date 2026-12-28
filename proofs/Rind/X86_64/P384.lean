@@ -151,12 +151,6 @@ theorem be_slice_to_u64x6_spec (s : Slice U8) :
       if s.length = 48 then ∃ w, o = some w ∧ wordsNat w.val = beNat s.val else o = none ⦄ := by
   unfold mid.util.big_endian_slice_to_u64x6
   step*
-  rcases r with a | _
-  · obtain ⟨ha, hl⟩ := r_post
-    simp only [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch]
-    step*
-  · simp [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, r_post]
 
 /-! ## Field elements and points, `mid::p384` -/
 

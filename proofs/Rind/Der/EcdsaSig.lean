@@ -353,12 +353,12 @@ theorem is_negative_eq (i : high.asn1.Integer) :
     high.asn1.Integer.is_negative i = ok (isNeg i.twos_complement.val) := by
   unfold high.asn1.Integer.is_negative
   rcases h : i.twos_complement.val with _ | ⟨b, t⟩
-  · simp [core.slice.Slice.first, h, core.option.OptionShared0T.copied, isNeg, lift]
+  · simp [core.slice.Slice.first, h, isNeg, lift]
   · have key : ∀ x : BitVec 8, (x &&& 128#8 = 128#8 ↔ 128 ≤ x.toNat) := by decide
     have hb : (b &&& 128#u8 = 128#u8) ↔ 128 ≤ b.val := by
       rw [UScalar.eq_equiv_bv_eq, UScalar.bv_and]
       exact key b.bv
-    simp [core.slice.Slice.first, h, core.option.OptionShared0T.copied, isNeg, lift, hb]
+    simp [core.slice.Slice.first, h, isNeg, lift, hb]
 
 /-- `der_to_fixed` into `2 * L` bytes, as a reader. -/
 def derToFixed (L : Nat) (sig : List U8) : Option (List U8) :=
