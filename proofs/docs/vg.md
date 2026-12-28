@@ -249,11 +249,10 @@ only CF, the previous value of the selected bit. The defined-flag mask is 1.
 `verified-garbage/RindIsa/` extends VG's x86_64 and AArch64 models with the
 instructions aws-lc's, BoringSSL's and s2n-bignum's code needs, and is trusted
 as VG's models are. `RindIsa/Proven/<Arch>/<Family>.lean` registers each
-routine and inline block. A binding imports its family's list, and
-`Rind.AssemblyAxiom` selects the unique program at the requested Rust path.
+routine and inline block. A family's call descriptions import its list, and
+`Rind.X86_64.Registry` selects the unique program at the requested Rust path.
 The per-architecture inventories concatenate those lists for `rind-asm`.
-`admin/ledger check` checks the lists and binding paths, including the
-generated `#assembly_axiom` commands. `admin/prove lean` and `admin/prove bytes`
+`admin/ledger check` checks the lists and the paths. `admin/prove lean` and `admin/prove bytes`
 also check the inventory printed by `rind-asm` before comparing its bytes
 with the Linux builds. The two binding generators discover the family
 descriptors under `admin/wrapper-abi/families/<Arch>/`.

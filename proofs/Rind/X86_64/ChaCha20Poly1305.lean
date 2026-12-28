@@ -1,8 +1,7 @@
 module
-public import Rind.X86_64.Abi.ChaCha20Poly1305
 public import Rind.X86_64.ChaCha20Poly1305Core
-public import Rind.X86_64.Generated.OnePassCorrect
 public import Rind.X86_64.CtEqual
+public import Rind.X86_64.OnePassBridge
 public import Rind.X86_64.VgChaCha20Poly1305
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -27,18 +26,9 @@ open. `Rind.X86_64.ChaCha20Poly1305Correct` proves `seal_avx2_correct`,
 `admin/prove lean` checks the programs and static against the Linux build,
 and `admin/apple-bytes` checks the Apple copies.
 
-`one_pass_abi` derives the result through the shared SysV rule.
-Its proof argument selects the same program as the wrapper's match on
-direction and AVX2. The wrapper passes the same pointer for input and
-output, their length, the AAD pointer and length, and 16-byte-aligned
-`Data` holding the key, a zero counter and the nonce. It supplies the
-generated `CONSTS` at its symbol, the access and separation required by
-`Entry.Pre`, and stack space for the 368-byte frame below the return
-address. It returns the original slice with its new bytes and the tag
-as the little-endian bytes of the SysV u128 in rdx:rax. The machine
-postcondition and the wrapper use the same predicate `Entry.Aead`.
-The Rust object bound on AAD and the counter limit on the message leave
-room for both borrows, the static, the key block and the stack frame.
+`Rind.X86_64.OnePassBridge` carries each proof to Rust through the generic call
+rule. `one_pass` proves the translated match on direction and AVX2 from the four,
+whose `Data` holds the key, a zero counter and the nonce.
 
 CPUs that fail both feature
 checks run the separate passes. `Rind.X86_64.ChaCha20Poly1305Separate`
@@ -70,39 +60,29 @@ def OnePass : Prop :=
       bvs r.1.val = poly1305.mac (chacha20poly1305.otk (bvs key.val) (bvs nonce.val))
         (chacha20poly1305.macData (bvs aad.val) (bvs inout.val)) ⦄
 
-open chacha20poly1305asm in
-/-- Apply the selected machine-code theorem at the opaque SysV call. -/
-theorem one_pass_abi (sse41 : low.x86_64.cpu.HaveSse41) (avx2 : Option low.x86_64.cpu.HaveAvx2)
-    (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
-    (isSeal : Bool) (had : aad.length < 2 ^ 63) (hl : inout.length ≤ 2 ^ 38 - 64)
-    (verified : Entry.Correct isSeal (Entry.program isSeal avx2.isSome)) :
-    low.x86_64.chacha20poly1305.one_pass sse41 avx2 key nonce aad inout isSeal ⦃ r =>
-      r.2.length = inout.length ∧
-      Entry.Aead isSeal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) (bvs r.2.val) (bvs r.1.val) ⦄ := by
-  have hm : inout.length < 2 ^ 63 := by omega
-  cases avx2 <;> cases isSeal
-  case' none.false => refine sysv_x86_64_call.chacha20poly1305 (.openSse sse41 key nonce aad inout had hl) _ ?_
-  case' none.true => refine sysv_x86_64_call.chacha20poly1305 (.sealSse sse41 key nonce aad inout had hl) _ ?_
-  case' some.false t =>
-    refine sysv_x86_64_call.chacha20poly1305 (.openAvx2 (sse41, t) key nonce aad inout had hl) _ ?_
-  case' some.true t =>
-    refine sysv_x86_64_call.chacha20poly1305 (.sealAvx2 (sse41, t) key nonce aad inout had hl) _ ?_
-  all_goals
-    rintro s ⟨ip, space, wr, rd, ctr, align, word, frame, sep, n, _, hk, hn, ha, hi⟩
-    obtain ⟨w, u, run, post⟩ := verified.1 s ⟨⟨ip, space, wr, rd, ctr, align, word, frame, sep⟩, n.symm ▸ hm⟩
-    refine ⟨w, u, run, ⟨post.mem, post.saved, post.wr, post.rd, post.lo, post.mxcsr⟩, ?_⟩
-    rintro r ⟨hlen, hout, htag⟩
-    simp only [show ∀ bs, bvs bs = spec.bvs bs from fun _ => rfl]
-    refine ⟨hlen, ?_⟩
-    rw [← hout, ← htag, ← hk, ← hn, ← ha, ← hi]
-    exact post.result
-
-open chacha20poly1305asm in
 /-- Both directions compute RFC 8439 for either value of the AVX2 check. -/
 theorem one_pass : OnePass := by
-  intro s a key nonce aad inout had hl
-  exact ⟨one_pass_abi s a key nonce aad inout true had hl (one_pass_correct true a.isSome),
-         one_pass_abi s a key nonce aad inout false had hl (one_pass_correct false a.isSome)⟩
+  intro sse41 avx2 key nonce aad inout had hl
+  have wrap {isSeal : Bool} {leaf : Result (U128 × Slice U8)}
+      (h : leaf ⦃ r => onepass.Computes isSeal inout aad { key, counter := 0#u32, nonce } r ⦄) :
+      (do let (inout1, tag) ← (do let (tag, inout1) ← leaf; ok (inout1, tag))
+          let a ← lift (core.num.U128.to_le_bytes tag)
+          ok (a, inout1)) ⦃ (r : Std.Array U8 16#usize × Slice U8) => r.2.length = inout.length ∧
+        chacha20poly1305asm.Entry.Aead isSeal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
+          (bvs r.2.val) (bvs r.1.val) ⦄ := by
+    refine WP.spec_bind (Pₘ := fun q : Slice U8 × U128 => onepass.Computes isSeal inout aad ⟨key, 0#u32, nonce⟩ (q.2, q.1))
+      (WP.spec_bind h fun r post => (WP.spec_ok _).2 post) fun q post => ?_
+    simp only [lift, bind_ok]
+    refine (WP.spec_ok _).2 ⟨post.1, ?_⟩
+    rw [show bvs (core.num.U128.to_le_bytes q.2).val = q.2.bv.toLEBytes by
+      simp [bvs, core.num.U128.to_le_bytes, Function.comp_def]]
+    exact post.2
+  unfold low.x86_64.chacha20poly1305.one_pass
+  constructor <;> cases avx2
+  · exact wrap (onepass.seal_sse_spec inout aad _ sse41 rfl hl had)
+  · exact wrap (onepass.seal_avx2_spec inout aad _ sse41 _ rfl hl had)
+  · exact wrap (onepass.open_sse_spec inout aad _ sse41 rfl hl had)
+  · exact wrap (onepass.open_avx2_spec inout aad _ sse41 _ rfl hl had)
 
 /-- rind runs a one pass a theorem covers when it seals a message of `len`
 bytes on this CPU: its entry guard passes and holds, and of its CPU-feature

@@ -3,7 +3,6 @@ module
 public import Rind.Aarch64.Aapcs64
 public import Rind.Aarch64.Bignum.FunsExternal
 public import Rind.Aarch64.Release.RsaMont
-public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 public import RindIsa.Proven.AArch64.RsaMont
 @[expose] public section

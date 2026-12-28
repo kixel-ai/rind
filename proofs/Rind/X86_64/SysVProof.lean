@@ -1,6 +1,7 @@
 module
 public import Rind.CallDescProof
 public import Rind.X86_64.SysV
+public import VerifiedGarbage.TCB.X86_64.Target
 @[expose] public section
 
 /-! Every description has a possible entry state and a possible result. -/
@@ -15,9 +16,18 @@ variable {α : Type} [Layout α] (d : CallDesc α)
 /-- The size of the return address, if the code can tell where it is. -/
 def CallDesc.link : Nat := if d.ret ∨ d.pushed ≠ [] then 8 else 0
 
+/-- Where the stack pointer goes above address 0: past the stack, and the padding that aligns it. -/
+def CallDesc.depth : Nat := (if d.sp16 then (24 - d.stack % 16) % 16 else 0) + d.stack
+
+theorem CallDesc.depth_le : d.stack ≤ d.depth ∧ d.depth ≤ d.stack + (if d.sp16 then 15 else 0) ∧
+    (d.sp16 → d.depth % 16 = 8) := by
+  rw [depth]; split
+  · omega
+  · exact ⟨by omega, by omega, fun h => absurd h ‹_›⟩
+
 /-- One buffer for the stack, the return address and the pushed arguments, then the statics and the arguments. -/
 def CallDesc.laid : List (Option (String ⊕ Reg) × Arg) :=
-  (none, .refMut (.replicate (d.stack + d.link) 0 ++ le d.pushed)) ::
+  (none, .refMut (.replicate (d.depth + d.link) 0 ++ le d.pushed)) ::
     (d.statics.map (Prod.map (some ∘ .inl) id) ++ d.args.map (Prod.map (some ∘ .inr) id))
 
 /-- Part of a region whose bytes do not wrap. -/
@@ -34,8 +44,10 @@ private theorem part {p x : Addr} {i n size : Nat} (fit : i + n ≤ size) (small
 theorem entry_satisfiable : ∃ s, Entry d s := by
   have returns (h : d.ret) : d.link = 8 := ite_eq_left (.inl h)
   have pushes (h : 0 < d.pushed.length) : d.link = 8 := ite_eq_left (.inr (List.ne_nil_of_length_pos h))
-  let size := d.stack + d.link + 8 * d.pushed.length
-  let frame : List (BitVec 8) := .replicate (d.stack + d.link) 0 ++ le d.pushed
+  obtain ⟨deep, shallow, aligned⟩ := d.depth_le
+  have fits := d.fits.1
+  let size := d.depth + d.link + 8 * d.pushed.length
+  let frame : List (BitVec 8) := .replicate (d.depth + d.link) 0 ++ le d.pushed
   have len : frame.length = size := by
     simp only [frame, size, List.length_append, List.length_replicate, le_length (k := 8)]
   have total : (d.laid.map (·.2.room)).sum =
@@ -49,7 +61,7 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
     split
     · omega
     · rename_i none
-      simp [not_not.mp (not_or.mp none).2]
+      simpa [not_not.mp (not_or.mp none).2] using shallow
   have cap : (d.laid.map (·.2.room)).sum < min (2 ^ 64 + 1) (d.limit.getD (2 ^ 64 + 1)) := by
     rw [total]; omega
   have names : (d.laid.map (·.1)).Nodup := by
@@ -64,7 +76,7 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
   obtain ⟨g, m, placed⟩ := place d.laid 0 names (by omega)
   -- The stack pointer is where the return address goes, and a repeat holds what its register does.
   let f := g none
-  let sp := f + BitVec.ofNat 64 d.stack
+  let sp := f + BitVec.ofNat 64 d.depth
   let own (r : Reg) : Addr := if r = .rsp then sp else g (some (.inr r))
   let gpr (r : Reg) : Addr := open Classical in if h : ∃ p ∈ d.same, p.1 = r then own h.choose.2 else own r
   let s₀ : S := { lo := 0, vg := {
@@ -101,23 +113,27 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
   have apart : ∀ w ∈ refMuts d.args gpr, (⟨f, size⟩ : Region).Disjoint w := fun w hw =>
     apart w (List.mem_append_right _ hw)
   have small : size ≤ 2 ^ 64 := by omega
-  have spn : sp.toNat = d.stack := by
-    have := d.fits.1
+  have spn : sp.toNat = d.depth := by
+    have : d.depth ≠ 2 ^ 64 := fun e => by
+      cases h : d.sp16
+      · simp only [h, Bool.false_eq_true, ↓reduceIte] at shallow; omega
+      · have := aligned h; omega
     simp only [sp, BitVec.toNat_add, BitVec.toNat_ofNat, start]
     omega
   have stack {x} (h : (⟨gpr .rsp - BitVec.ofNat 64 d.stack, d.stack⟩ : Region).Contains x 1) :
-      (⟨f, size⟩ : Region).Contains x 1 ∧ (x - f).toNat < d.stack := by
-    rw [rsp, show sp - BitVec.ofNat 64 d.stack = f + BitVec.ofNat 64 0 by simp [sp]] at h
+      (⟨f, size⟩ : Region).Contains x 1 ∧ (x - f).toNat < d.depth := by
+    rw [rsp, show sp - BitVec.ofNat 64 d.stack = f + BitVec.ofNat 64 (d.depth - d.stack) by
+      simp only [sp]; bv_omega] at h
     have := part (size := size) (by omega) small h
     exact ⟨this.1, by omega⟩
   have ret {x} (given : d.ret) (h : (⟨gpr .rsp, 8⟩ : Region).Contains x 1) :
-      (⟨f, size⟩ : Region).Contains x 1 ∧ d.stack ≤ (x - f).toNat ∧ (x - f).toNat < d.stack + 8 := by
+      (⟨f, size⟩ : Region).Contains x 1 ∧ d.depth ≤ (x - f).toNat ∧ (x - f).toNat < d.depth + 8 := by
     have := returns given
     rw [rsp] at h
     exact part (by omega) small h
   -- A constant is a pushed argument, above the return address, or a static.
   have constant : ∀ r ∈ refs (d.constants s) id,
-      (∃ i < d.pushed.length, r = ⟨f + BitVec.ofNat 64 (d.stack + 8 + 8 * i), 8⟩) ∨ r ∈ refs d.statics s₀.vg.syms := by
+      (∃ i < d.pushed.length, r = ⟨f + BitVec.ofNat 64 (d.depth + 8 + 8 * i), 8⟩) ∨ r ∈ refs d.statics s₀.vg.syms := by
     intro r hr
     rw [CallDesc.constants, refs, List.filterMap_append] at hr
     rcases List.mem_append.mp hr with hr | hr
@@ -132,16 +148,16 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
       omega
     · exact .inr (by rwa [← refs, refs_map] at hr)
   have pushed {x} {i : Nat} (hi : i < d.pushed.length)
-      (h : (⟨f + BitVec.ofNat 64 (d.stack + 8 + 8 * i), 8⟩ : Region).Contains x 1) :
-      (⟨f, size⟩ : Region).Contains x 1 ∧ d.stack + 8 ≤ (x - f).toNat := by
+      (h : (⟨f + BitVec.ofNat 64 (d.depth + 8 + 8 * i), 8⟩ : Region).Contains x 1) :
+      (⟨f, size⟩ : Region).Contains x 1 ∧ d.depth + 8 ≤ (x - f).toNat := by
     have := pushes (by omega)
     have := part (size := size) (by omega) small h
     exact ⟨this.1, by omega⟩
-  have held : memoryBytes m f (d.stack + d.link + 8 * d.pushed.length) = .replicate (d.stack + d.link) 0 ++ le d.pushed := by
+  have held : memoryBytes m f (d.depth + d.link + 8 * d.pushed.length) = .replicate (d.depth + d.link) 0 ++ le d.pushed := by
     have := (holds _ List.mem_cons_self).1
     change memoryBytes m f frame.length = _ at this
     rwa [len] at this
-  refine ⟨s, ⟨fun a ha => ?_, ?_, ?_⟩, ?_, rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨s, ⟨fun a ha => ?_, ?_, ?_⟩, ?_, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · change a.2.At m (gpr a.1)
     rw [arg a ha]
     exact holds (some (.inr a.1), a.2) (List.mem_cons_of_mem _ (List.mem_append_right _
@@ -166,7 +182,7 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
         (rest_held held (by simp)) hi
       rw [getElem!_pos d.pushed i hi] at word
       have address : sp + BitVec.ofNat 64 (8 * i + 8) =
-          f + BitVec.ofNat 64 (d.stack + d.link) + BitVec.ofNat 64 (8 * i) := by
+          f + BitVec.ofNat 64 (d.depth + d.link) + BitVec.ofNat 64 (8 * i) := by
         rw [pushes (by omega)]
         simp only [sp, BitVec.add_assoc, ← BitVec.ofNat_add]
         congr 2
@@ -194,6 +210,9 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
         · have := (pushed hi hx).2; omega
         · exact shared r (List.mem_append_left _ hr) _ List.mem_cons_self x hx hx'.1
     · exact apart r hr x hx'.1 hx
+  · intro given
+    change (gpr .rsp).toNat % 16 = 8
+    rw [rsp, spn]; exact aligned given
   · intro l hl r hr
     rw [Option.mem_def.mp hl, Option.getD_some] at cap
     have low {t : Region} (h : t ∈ refs d.statics s₀.vg.syms ++ refs d.args gpr ++
@@ -204,8 +223,8 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
     · exact low (by simp [hr])
     · rcases constant r hr with ⟨i, hi, rfl⟩ | hr
       · have := pushes (by omega)
-        have := Nat.mod_le (f.toNat + (d.stack + 8 + 8 * i) % 2 ^ 64) (2 ^ 64)
-        have := Nat.mod_le (d.stack + 8 + 8 * i) (2 ^ 64)
+        have := Nat.mod_le (f.toNat + (d.depth + 8 + 8 * i) % 2 ^ 64) (2 ^ 64)
+        have := Nat.mod_le (d.depth + 8 + 8 * i) (2 ^ 64)
         simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
         omega
       · exact low (by simp [hr])
@@ -257,6 +276,55 @@ theorem apart {r t : Region} (h : r.Disjoint t) (pr : 0 < r.len) (pt : 0 < t.len
   simp only [Region.Contains, BitVec.toNat_sub] at low high
   omega
 
+/-- Each buffer is clear of the call's stack. -/
+theorem Entry.frame (e : Entry d s) : ∀ r ∈ s.vg.rd ++ refMuts d.args s.vg.gpr,
+    r.Disjoint ⟨s.vg.gpr .rsp - BitVec.ofNat 64 d.stack, d.stack⟩ := fun r hr => by
+  rcases List.mem_append.mp hr with hr | hr
+  · rw [e.rd] at hr
+    rcases List.mem_append.mp hr with hr | hr
+    · exact e.shared r hr _ List.mem_cons_self
+    · exact e.constant r hr _ List.mem_cons_self
+  · exact fun x h h' => (List.pairwise_cons.mp e.owned).1 r hr x h' h
+
+/-- Each buffer ends below the limit, and is clear of the call's stack. -/
+theorem Entry.off {l : Nat} (e : Entry d s) (limit : d.limit = some l) (stack : 0 < d.stack) :
+    ∀ r ∈ s.vg.rd ++ refMuts d.args s.vg.gpr, 0 < r.len → r.base.toNat + r.len < l ∧
+      (r.base.toNat + r.len ≤ (s.vg.gpr .rsp).toNat - d.stack ∨ (s.vg.gpr .rsp).toNat ≤ r.base.toNat) := by
+  have room := e.stack
+  refine fun r hr pos => ⟨e.limit l limit r (by rw [e.wr]; simp only [List.mem_append] at hr ⊢; tauto), ?_⟩
+  have base : (s.vg.gpr .rsp - BitVec.ofNat 64 d.stack).toNat = (s.vg.gpr .rsp).toNat - d.stack := by
+    rw [BitVec.toNat_sub, BitVec.toNat_ofNat]; omega
+  have := apart (e.frame r hr) pos stack
+  simp only [base] at this
+  omega
+
+/-- An address outside the call's stack is below it or above the stack pointer. -/
+theorem Entry.beyond (e : Entry d s) {y : Addr}
+    (h : ¬ (⟨s.vg.gpr .rsp - BitVec.ofNat 64 d.stack, d.stack⟩ : Region).Contains y 1) :
+    y.toNat + d.stack < (s.vg.gpr .rsp).toNat ∨ (s.vg.gpr .rsp).toNat ≤ y.toNat := by
+  have room := e.stack
+  have base : (s.vg.gpr .rsp - BitVec.ofNat 64 d.stack).toNat = (s.vg.gpr .rsp).toNat - d.stack := by
+    rw [BitVec.toNat_sub, BitVec.toNat_ofNat]; omega
+  simp only [Region.Contains, BitVec.toNat_sub, base] at h
+  omega
+
+/-- A function's proof that keeps the registers outside `changed` gives what Rust relies on. -/
+theorem Frame.of {u : S} {changed : List Reg} (clobbers : d.clobbers = volatile)
+    (vectors : d.low = true ∧ d.high = true ∧ d.masks = true) (gpr : ∀ g ∉ changed, u.vg.gpr g = s.vg.gpr g)
+    (mxcsr : u.vg.mxcsr = s.vg.mxcsr) (mem : Outside (d.owned s.vg.gpr (s.vg.gpr .rsp)) s.vg.mem u.vg.mem)
+    (few : changed.all (volatile.contains ·) = true := by decide) : Frame d s u := by
+  refine ⟨fun r hr => gpr r fun h => hr ?_, by simp [vectors], by simp [vectors], by simp [vectors], mxcsr, mem⟩
+  rw [clobbers]
+  simpa using List.all_eq_true.mp few r h
+
+/-- `Frame.of` for a proof that says which registers it keeps. -/
+theorem Frame.saved {u : S} (clobbers : d.clobbers = volatile)
+    (vectors : d.low = true ∧ d.high = true ∧ d.masks = true) (gpr : ∀ g ∈ calleeSaved, u.vg.gpr g = s.vg.gpr g)
+    (mxcsr : u.vg.mxcsr = s.vg.mxcsr) (mem : Outside (d.owned s.vg.gpr (s.vg.gpr .rsp)) s.vg.mem u.vg.mem) :
+    Frame d s u :=
+  .of (changed := volatile) clobbers vectors
+    (fun g hg => gpr g (by cases g <;> first | decide | exact absurd (by decide) hg)) mxcsr mem
+
 /-- The return address ends below the limit, and so does each buffer, below the call's stack or above its return address. -/
 theorem Entry.clear {l : Nat} (e : Entry d s) (ret : d.ret = true) (limit : d.limit = some l) (stack : 0 < d.stack) :
     (s.vg.gpr .rsp).toNat + 8 < l ∧
@@ -264,24 +332,11 @@ theorem Entry.clear {l : Nat} (e : Entry d s) (ret : d.ret = true) (limit : d.li
       (r.base.toNat + r.len ≤ (s.vg.gpr .rsp).toNat - d.stack ∨ (s.vg.gpr .rsp).toNat + 8 ≤ r.base.toNat) := by
   have wr := e.wr
   simp only [ret, ↓reduceIte] at wr
-  have below := e.limit l limit
-  have top := below ⟨s.vg.gpr .rsp, 8⟩ (by simp [wr])
-  have room := e.stack
+  have top := e.limit l limit ⟨s.vg.gpr .rsp, 8⟩ (by simp [wr])
   refine ⟨top, fun r hr pos => ?_⟩
-  have fit := below r (by rw [wr]; simp only [List.mem_append] at hr ⊢; tauto)
-  refine ⟨fit, ?_⟩
-  have base : (s.vg.gpr .rsp - BitVec.ofNat 64 d.stack).toNat = (s.vg.gpr .rsp).toNat - d.stack := by
-    rw [BitVec.toNat_sub, BitVec.toNat_ofNat]; omega
-  have frame : r.Disjoint ⟨s.vg.gpr .rsp - BitVec.ofNat 64 d.stack, d.stack⟩ := by
-    rcases List.mem_append.mp hr with hr | hr
-    · rw [e.rd] at hr
-      rcases List.mem_append.mp hr with hr | hr
-      · exact e.shared r hr _ List.mem_cons_self
-      · exact e.constant r hr _ List.mem_cons_self
-    · exact fun x h h' => (List.pairwise_cons.mp e.owned).1 r hr x h' h
-  have h₁ := apart frame pos stack
-  have h₂ := apart (e.ret ret r hr) pos (Nat.zero_lt_succ 7)
-  simp only [base] at h₁ h₂
+  have off := e.off limit stack r hr pos
+  have := apart (e.ret ret r hr) pos (Nat.zero_lt_succ 7)
+  dsimp only at this
   omega
 
 /-- What the call reads is apart from what it writes. -/
@@ -295,9 +350,15 @@ theorem Entry.sep (e : Entry d s) {r w : Region} (hr : r ∈ s.vg.rd) (hw : w �
 
 variable (d)
 
-theorem possible {rust : Aeneas.Std.Result α} {code : Prog I} :
-    (∃ s, (d.call rust code).entry s) ∧ ∀ s u, ∃ r, (d.call rust code).output s u r :=
+theorem possible {Code : Type} {run : Code → S → List Leak → S → Prop} {rust : Aeneas.Std.Result α} {code : Code} :
+    (∃ s, (d.callBy run rust code).entry s) ∧ ∀ s u, ∃ r, (d.callBy run rust code).output s u r :=
   ⟨entry_satisfiable d, fun _ _ => d.returned_satisfiable _ _⟩
+
+theorem u128_possible {rust : Aeneas.Std.Result (Aeneas.Std.U128 × α)} {code : Prog I} :
+    (∃ s, (d.u128 rust code).entry s) ∧ ∀ s u, ∃ r, (d.u128 rust code).output s u r := by
+  refine ⟨entry_satisfiable d, fun s u => ?_⟩
+  obtain ⟨r, h⟩ := d.returned_satisfiable s.vg.gpr u.vg.mem
+  exact ⟨(⟨u.vg.gpr .rdx ++ u.vg.gpr .rax⟩, r), rfl, h⟩
 
 theorem usize_possible {d : CallDesc Unit} {rust : Aeneas.Std.Result Aeneas.Std.Usize} {code : Prog I} {reg : Reg} :
     (∃ s, (d.usize rust code reg).entry s) ∧ ∀ s u, ∃ r, (d.usize rust code reg).output s u r := by

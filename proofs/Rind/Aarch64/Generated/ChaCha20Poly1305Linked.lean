@@ -3,7 +3,6 @@ module
 public import Rind.Aarch64.Aapcs64Result
 public import Rind.Aarch64.ChaCha20.FunsExternal
 public import Rind.Aarch64.Release.ChaCha20Poly1305
-public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 public import RindIsa.Proven.AArch64.ChaCha20Poly1305
 @[expose] public section

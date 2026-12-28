@@ -126,11 +126,11 @@ opaque red2norm : low.x86_64.cpu.HaveAvx2 → Norm → Red → Result Norm
 opaque scatter : low.x86_64.cpu.HaveAvx2 → Table → Red → Std.U32 → Result Table
 opaque gather : low.x86_64.cpu.HaveAvx2 → Red → Table → Std.U32 → Result Red
 
-opaque Routines.mul : Routines → Red → Red → Red → Result Red
-opaque Routines.mul_by : Routines → Red → Red → Result Red
-opaque Routines.mul_self : Routines → Red → Result Red
-opaque Routines.sqr : Routines → Red → Red → Std.I32 → Result Red
-opaque Routines.sqr_by : Routines → Red → Std.I32 → Result Red
+opaque mul_call : low.x86_64.cpu.HaveAvx2 → Red → Red → Red → Red → Std.U64 → Result Red
+opaque mul_by_call : low.x86_64.cpu.HaveAvx2 → Red → Red → Red → Std.U64 → Result Red
+opaque mul_self_call : low.x86_64.cpu.HaveAvx2 → Red → Red → Std.U64 → Result Red
+opaque sqr_call : low.x86_64.cpu.HaveAvx2 → Red → Red → Red → Std.U64 → Std.I32 → Result Red
+opaque sqr_by_call : low.x86_64.cpu.HaveAvx2 → Red → Red → Std.U64 → Std.I32 → Result Red
 
 end rsa.low.x86_64.rsaz
 

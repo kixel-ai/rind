@@ -211,7 +211,8 @@ the stack pointer.
   Linux build emits. On aarch64 only the contracts of VG's ML-KEM
   routines, and constant-time theorems over VG's programs and rind's, read these
   models. The other functional proofs run on [the ArmPilot model](aarch64-sail.md).
-- For both targets' ML-DSA products, x86_64's row copy and multi-way Keccak,
+- For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak, AVX2 RSA
+  products, SSSE3 ChaCha20, one-pass ChaCha20-Poly1305 and SSSE3 and AVX SHA-256,
   and aarch64's P-521 select, AES instructions, VPAES, one-pass AES-GCM,
   NEON ChaCha20-Poly1305, GHASHes, SHA-1, SHA-256, RSA products and `R² mod n`, and
   VG's aarch64 SHA-512, PBKDF2, ChaCha20, ChaCha20-Poly1305, P-256 and P-384, and both targets'
@@ -237,27 +238,20 @@ the stack pointer.
   with the release build through `admin/aarch64-words`. The rule covers a link whose
   calls between these routines use no veneer, which `admin/linked-words` checks of
   rind's own link.
-- For x86_64 scalar SHA-512, `Rind/X86_64/Kraken/Call.lean` states how Rust
+- For x86_64 scalar SHA-256 and SHA-512, `Rind/X86_64/Kraken/Call.lean` states how Rust
   calls the code in `Rind/X86_64/Release/`. [The calling rule](../Foundations/Isa/README.md#calls-from-rust)
   describes how GNU objdump and Kraken's parser pair instructions with bytes.
   The classifier checks the Kraken revision against `PINNED_UPSTREAM` in
   `admin/lean_foundations.py`.
 - The other calls keep the bindings below until they move to `CallDesc`.
-- For the wrapper axioms under `Generated/`, that the quoted Rust call runs
-  the byte-checked program with the binding's ABI and argument and result
-  layout. `Rind/AssemblyAxiom.lean` reads the checked theorem's entry and exit
-  conditions and matches them against the binding before substituting the
-  arguments and result for the typed memory observations. The binding
-  assumes Rust's borrow and ABI give the required separation, stack, and
-  regions at entry. `admin/prove lean` checks the Rust quotes and the
-  calls' ABI and symbols against the callees' signatures.
-  `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
-  its ABI register and wrapper argument to the Lean generator. It also checks, by
-  name and not in Lean, that only `new` makes the `VpaesKey` that aarch64's AES,
-  AES-GCM and HPKE theorems speak of. For x86_64 aws-lc P-256
-  it checks that both RDI and RSI receive the mutable Jacobian pointer
-  and RDX receives the affine pointer. The statement
-  for `bn_mulx4x_mont` takes `LinuxBuild`. For the remaining
+- For x86_64's VPAES, VAES key setup and VAES CBC, that the quoted Rust call runs
+  the byte-checked program with the `*Binding.lean`'s ABI and argument and result
+  layout. The binding assumes Rust's borrow and ABI give the required
+  separation, stack, and regions at entry. `admin/prove lean` checks the Rust
+  quotes and the calls' ABI and symbols against the callees' signatures.
+- `admin/assembly-wrapper-bindings` also checks, by name and not in Lean, that
+  only `new` makes the `VpaesKey` that aarch64's AES, AES-GCM and HPKE theorems
+  speak of. The statement for `bn_mulx4x_mont` takes `LinuxBuild`. For the remaining
   wrappers, `admin/apple-bytes` checks the Apple assembly against the
   GNU/Linux build where present. Apple omits scalar SHA-256.
   On other non-Apple AArch64 targets, the contract relies

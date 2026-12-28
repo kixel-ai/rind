@@ -3,7 +3,7 @@ public import Rind.X86_64.RsazPowers
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
-open rind.x86_64.rsa.low.x86_64.rsaz rind.x86_64.rsazBinding
+open rind.x86_64.rsa.low.x86_64.rsaz
 
 namespace rind.x86_64.rsaz
 set_option maxHeartbeats 1500000
@@ -30,7 +30,7 @@ theorem append_window (e b w : Nat) :
 least significant bits are handled separately after the loop. -/
 theorem windows (hf : Modulus f m) (t : Token) (e : Norm) (tbl : Table) (z base : Red)
     (h : ∀ j < 32, Has m x tbl j) (hz : Power m x (wordsNat e.val / 2^1019) z) :
-    mod_exp_loop2 t e tbl f.m z base f._token f.n0 1019#usize ⦃ r =>
+    mod_exp_loop2 t e tbl f.m z base f.token f.n0 1019#usize ⦃ r =>
       Power m x (wordsNat e.val / 2^4) r.1 ⦄ := by
   unfold mod_exp_loop2
   apply loop.spec_decr_nat (fun st => st.2.2.val)

@@ -114,11 +114,8 @@ if __name__ == "__main__":
     assert sys.argv[1:] in (["--inputs"], ["--committed"])
     print("fixture")
 """)
-    # What the full run's steps read: the emitted axiom drivers and the committed ones.
-    write(root / "admin/assembly-wrapper-bindings", """import sys
-open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Bound\\n")
-""")
-    for driver in ("test-assembly-axioms", "test-assembly-axioms-x86_64", "vg-contracts", "test-vg-programs",
+    # What the full run's steps read: the committed drivers.
+    for driver in ("vg-contracts", "test-vg-programs",
                    "test-hol-axioms-aarch64", "test-hol-axioms-armv7"):
         write(root / f"admin/{driver}.lean", "import Lean\n")
     write(root / "proofs/Rind/X86_64/Avx512Vectors.lean", "module\npublic import Rind.X86_64.Simd\n")
@@ -295,7 +292,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     for routine in ("Nohw", "Hw"):
         write(root / f"proofs/Rind/Aarch64/Sha1{routine}Routine.lean", "module\n")
         write(root / f"proofs/Sha1{routine}Check.lean", f"import Rind.Aarch64.Sha1{routine}Routine\n")
-    for name in ("Bound", "Hol", "HolOther", "Trusted"):
+    for name in ("Hol", "HolOther", "Trusted"):
         write(root / f"proofs/Rind/{name}.lean", "module\n")
     allowed = root / "proofs/allowed-axioms.jsonl"
     write(allowed, '["rind","aarch64","cpu","runs"]\n')
@@ -355,12 +352,19 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     found = select()
     assert (found["module"], found["check"], found["build"]) == (["Rind.Keccak"], ["hol"], ["Rind.Hol", "Rind.HolOther"]), found
     restore("admin/test-hol-axioms.lean")
-    for name, step, build in (("Hol", "hol", ["Rind.HolOther"]), ("Bound", "axioms", []), ("X86_64/Simd", "vectors", []), ("X86_64/Program", "kraken", []),
+    for name, step, build in (("Hol", "hol", ["Rind.HolOther"]), ("X86_64/Simd", "vectors", []), ("X86_64/Program", "kraken", []),
                               ("Drop/Aarch64Code", "isa", ["Rind.Drop.X86_64Code"])):
         write(root / f"proofs/Rind/{name}.lean", "module\n-- edit\n")
         found = select()
         assert (found["check"], found["build"]) == (sorted([step, "verdicts-delta"]), build), found
         restore(f"proofs/Rind/{name}.lean")
+    # The call tables are due when they, their generator or the Rust they describe changes. No Lean
+    # module need depend on that Rust.
+    for path, due in (("proofs/Rind/Keccak/Generated/Linked.lean", True), ("admin/wrapper-abi/src/main.rs", True),
+                      ("rind/src/low/x86_64/leaf.rs", True), ("rind/src/low/aarch64/leaf.rs", True), ("rind/src/low/arm/leaf.rs", False)):
+        write(root / path, "module\n")
+        assert ("axioms" in select()["check"]) == due, (path, select())
+        (root / path).unlink()
     write(root / "proofs/DropCheck.lean", "import Rind.Drop.Aarch64Code\n")
     found = select()
     assert (found["module"], found["check"], found["build"]) == (["Rind.Keccak"], ["isa"], ["Rind.Drop.Aarch64Code"]), found

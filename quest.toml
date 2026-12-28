@@ -545,7 +545,7 @@ paths = [
   "benchmarks/lean-proofs.json", "benchmarks/verified/", "thirdparty/s2n-bignum/RIND.md",
   "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-quote.sh", "admin/proof-quotes-hand-models", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove_lib/", "admin/prove-bytes",
   "admin/lean-translations", "admin/lean-translations-test", "admin/lean-modules", "admin/git_env.py",
-  "admin/hol-axioms", "admin/wrapper-abi/", "admin/test-assembly-axioms*.lean", "admin/test-vg-programs.lean",
+  "admin/hol-axioms", "admin/wrapper-abi/", "admin/test-vg-programs.lean",
   "admin/test-hol-axioms*.lean", "admin/vg-contracts.lean",
 ]
 inputs = ["sh/dispatch.sh", "sh/tasks/lib.sh", "sh/tasks/ledger-test.sh"]

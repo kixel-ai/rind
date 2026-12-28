@@ -3,7 +3,6 @@ module
 public import Rind.Aarch64.Aapcs64Result
 public import Rind.Aarch64.Aes.AssemblyExternal
 public import Rind.Aarch64.Release.AesGcmShort
-public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 public import RindIsa.Proven.AArch64.AesGcmShort
 @[expose] public section

@@ -61,10 +61,6 @@ private def generated := "`unify-ffi-axioms` proves it for the calls `admin/vg-b
 after `using` in the rule's pin and delete its line here. `admin/lean-modules
 --changed` refuses a line or a call the base does not have. -/
 def exemptions : List Exemption := [
-  ⟨`rind.x86_64.sysv_x86_64_call.affine, 2, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.chacha20, 1, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.chacha20poly1305, 4, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.rsamont, 6, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vaescbc, 1, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vpaes, 6, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vgchacha20, 3, generated⟩,
@@ -72,8 +68,8 @@ def exemptions : List Exemption := [
   ⟨`rind.x86_64.sysv_x86_64_call.vghmac, 2, generated⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vgpoly1305, 2, generated⟩]
 
-/-- `#assembly_axiom` refuses a call without a constant-time theorem. Hold the
-calls of the closed relation `family` that a `CallModel` builds to that too.
+/-- Refuse a call of the closed relation `family` that a `CallModel` builds and
+no constant-time theorem covers.
 One of `theorems` must make the model's claim about the call's own program, as
 the registry writes it: unfolding two programs to compare them takes seconds. -/
 def checkTimed (family : InductiveVal) (theorems : List Name) : MetaM Unit := withoutExporting do

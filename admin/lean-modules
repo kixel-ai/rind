@@ -268,9 +268,11 @@ CHECKS = {
         drivers=("proofs/Rind/X86_64/Avx512Vectors.lean",),
     ),
     "kraken": Check(r"proofs/Foundations/Isa/X86_64\.lean", drivers=("proofs/Foundations/Isa/X86_64.lean",)),
+    # The call tables against the Rust they describe. The Rust reaches no Lean
+    # module where an extraction leaves the wrapper opaque.
     "axioms": Check(
-        r"admin/(assembly-wrapper-bindings|wrapper-abi/families/\w+/(?!Vg)\w+\.py|test-assembly-axioms.*\.lean)|proofs/Rind/\w+/Generated/.*",
-        drivers=("admin/test-assembly-axioms.lean", "admin/test-assembly-axioms-x86_64.lean"),
+        r"admin/(assembly-wrapper-bindings|lean_registry\.py|wrapper-abi/(?!families/\w+/Vg).*)|proofs/Rind/\w+/Generated/.*"
+        r"|rind/src/(?!low/(arm|portable)/).*\.rs"
     ),
     "vg": Check(
         r"admin/(vg-bridges|wrapper-abi/families/\w+/Vg\w+\.py|vg-contracts\.lean|test-vg-programs\.lean)",
@@ -776,21 +778,12 @@ def affected(base):
     # A step is also due when a module it reads is affected. It then needs the
     # rest of what it reads built.
     builds = set()
-    with tempfile.TemporaryDirectory() as directory:
-        generators = []
-        if modules or checks:
-            for arch in ("Aarch64", "X86_64"):
-                (Path(directory) / arch).mkdir()
-            subprocess.run([sys.executable, ROOT / "admin/assembly-wrapper-bindings", "--emit", directory],
-                           cwd=ROOT / "proofs", check=True, stdout=subprocess.DEVNULL)
-            generators = sorted(Path(directory).glob("generate-*.lean"))
-        for name, check in CHECKS.items():
-            drivers = [ROOT / d for d in check.drivers] + (generators if name == "axioms" else [])
-            reads = {i for d in drivers for i in imports(d.read_text(encoding="utf-8"))} & (sources.keys() | made.generated)
-            if modules & (reads | set(check.modules)):
-                checks.add(name)
-            if name in checks:
-                builds |= reads
+    for name, check in CHECKS.items():
+        reads = {i for d in check.drivers for i in imports((ROOT / d).read_text(encoding="utf-8"))} & (sources.keys() | made.generated)
+        if modules & (reads | set(check.modules)):
+            checks.add(name)
+        if name in checks:
+            builds |= reads
     if modules and "verdicts-full" not in checks:
         checks.add("verdicts-delta")
     if "verdicts-full" in checks:

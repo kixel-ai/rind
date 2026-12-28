@@ -20,8 +20,6 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
 - `LoadedCode.paired` covers placed, call-free RindIsa functions. `SailRun` is
   the run relation an ABI rule reads in place of RindIsa's `Exec`, and
   `SailBlock` the one for an inline block, which ends at the word after it.
-- `Rind/AssemblyAxiom.lean` requires those relations, and their leakage claims,
-  of every AArch64 routine it binds.
 - The `Direct` theorems and `block_direct` cover the VPAES callers, and
   `VgRoutines`' `OnSail` theorems every VG registration.
 - `Bignum.Contract` covers the eight inline bignum blocks, whose arithmetic

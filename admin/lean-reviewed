@@ -12,7 +12,7 @@
 Rind Aes Bytes ChaChaCursor Ed25519 FunsExternal GcmSpec GcmStreamProof Gf128 GhashSpec HaclCurve25519
 Rind HaclHashSpec HaclHmacHkdf HaclHpke HaclP256 Hide HolInverseMod
 Rind HolSha1 HolX25519 Lanes MlKemPacking MlKemSample Nist NistGroup P256Group P256Multiples P384Group P384Multiples
-Rind P521Group Radix25519 Rsa RsaCrt S2nGcm S2nGcmAe S2nMlDsa S2nMlKem Sha2 Sha2Rounds Sha3 Vale XWing
+Rind P521Group Radix25519 Rsa RsaCrt S2nGcm S2nGcmAe S2nMlDsa S2nMlKem Sha2 Sha3 Vale XWing
 Rind.Aarch64 AeadDispatch AeadVec AesGcmAead AesGcmApi AesGcmBytes AesGcmLong AesKey AesQuicDispatch AwsLc
 Rind.Aarch64 Blockwise ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core CipherBytes CipherConstants
 Rind.Aarch64 DerLink DigestAlgorithm DigestApi DigestDispatch EcdsaDispatch EcdsaPublicKey Ed25519 Funs

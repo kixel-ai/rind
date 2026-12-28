@@ -1,5 +1,5 @@
 module
-public import Rind.AssemblyAxiom
+public import Rind.X86_64.Registry
 public import Rind.X86_64.AsmLayout
 public import Rind.X86_64.AesCbcVaesBinding
 public import RindIsa.Proven.X86_64.VaesCbc

@@ -23,9 +23,9 @@
   - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/Taint.lean`: `VG.X86_64.Taint.slotKeys`, `VG.X86_64.Taint.slotMask`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/TaintErase.lean`: `VG.X86_64.KeepReg.runN`
 - `partial` definitions, proof helpers the kernel sees as opaque:
-  - `Rind/AssemblyAxiom.lean`: `Rind.AssemblyAxiom.conjuncts`, `Rind.AssemblyAxiom.elems`
   - `Rind/HypothesisWitness.lean`: `rind.witness.contractBinders`, `rind.witness.existentialTelescope`, `rind.witness.outsideFact`, `rind.witness.resultFields`
   - `Rind/X86_64/Acct.lean`: `rind.x86_64.acct.innermost`
+  - `Rind/X86_64/Registry.lean`: `rind.x86_64.registry.elems`
   - `Rind/X86_64/Sqrx8xTriProof.lean`: `rind.x86_64.sqrx8x.wordTerms`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean`: `VG.FastDecide.holds?`, `VG.FastDecide.inst?`, `VG.FastDecide.prove?`, `VG.FastDecide.val?`, `VG.FastDecide.vals?`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean`: `VG.FastElab.go`, `VG.FastElab.ofRCases`, `VG.FastElab.ofRCasesLo`, `VG.FastElab.ofRCasesMed`, `VG.FastElab.ofTerm`

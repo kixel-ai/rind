@@ -3,7 +3,6 @@ module
 public import Rind.Aarch64.Aapcs64
 public import Rind.Aarch64.Nist.AssemblyExternal
 public import Rind.Aarch64.Release.MixAdd
-public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 public import RindIsa.Proven.AArch64.MixAdd
 @[expose] public section

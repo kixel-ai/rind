@@ -228,10 +228,9 @@ restated as a work list:
    For short AES-GCM, check the two byte counts and the tag in x0 and x1.
    Check that the generated NEON GHASH
    update takes a byte count and the PMULL update takes a block count.
-   Compare the four generated `ChaCha20Poly1305Linked` calls and
-   `Rind/X86_64/OnePassBinding.lean` with the SysV wrapper. Check its entry,
-   frame and output, including the aliasing pointers, zero counter,
-   static, available stack and tag in rdx:rax. Check `avx2_update_spec` and
+   Compare the four generated `ChaCha20Poly1305Linked` calls with the SysV
+   wrappers, including the aliasing pointers, static, available stack and
+   tag in rdx:rax. Check `avx2_update_spec` and
    `avx512_update_spec`, which restate rind's proofs of its copies of
    BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, `aesgcmavx2asm.update`
    and `aesgcmavx512asm.update`, that they state those theorems and that

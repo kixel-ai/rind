@@ -29,7 +29,6 @@ INPUTS = (
     "proofs/Rind/*/Generated", "proofs/Rind/Aarch64/Release", "proofs/Rind/X86_64/Release",
     *(f"proofs/Rind/{target}/*/*External.lean" for target in ("Aarch64", "Armv7", "X86_64")),
     *(f"proofs/Rind/{target}/{name}" for target in ("Aarch64", "X86_64") for name in ("Abi", "Boundary")),
-    "proofs/Rind/X86_64/*Binding.lean",
     "proofs/Rind/X86_64/Rattle.lean",
 )
 
@@ -86,7 +85,6 @@ def main(options, cache=None):
     selected = [line.split() for line in capture(["admin/prove-bytes", "list", *scope]).splitlines()]
     # A full run checks the ELF listing later in the Lean phase.
     if options.only == "bytes" and not options.routine:
-        # Include paths named only by the generated #assembly_axiom drivers.
         run(["admin/assembly-wrapper-bindings"])
         host.hold("lean")
         host.hold("lake")

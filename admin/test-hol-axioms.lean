@@ -117,11 +117,17 @@ example (d : CallDesc Unit) (ret : d.ret = true) : d.stack ≠ 2 ^ 64 - 7 := fun
   simp only [stack, ret, true_or, ↓reduceIte] at this
   omega
 
+-- A stack at the alignment System V gives a function may need up to 15 bytes more.
+example (d : CallDesc Unit) (sp16 : d.sp16 = true) (ret : d.ret = true) : d.stack ≠ 2 ^ 64 - 22 := fun stack => by
+  have := d.room
+  simp only [stack, sp16, ret, true_or, ↓reduceIte] at this
+  omega
+
 -- A description that does not mention the vector registers, masks or return address keeps them all, and one
--- that names no pushed argument, static, repeated register or limit has none.
+-- that names no stack alignment, pushed argument, static, repeated register or limit has none.
 example (o : Operands VG.X86_64.Reg Unit) (distinct) (symbols) (room) :
     let d : CallDesc Unit := { o with distinct, symbols, room }
-    (d.low, d.high, d.masks, d.ret) = (false, false, false, false) ∧
+    (d.low, d.high, d.masks, d.ret, d.sp16) = (false, false, false, false, false) ∧
       d.pushed = [] ∧ d.statics = [] ∧ d.same = [] ∧ d.limit = none := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 end

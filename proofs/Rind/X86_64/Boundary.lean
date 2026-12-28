@@ -11,4 +11,5 @@ instance : rind.abi.Represents (VG.Exec rind.x86_64.asm.I) := ⟨fun _ _ => True
 
 -- What builds this target's described calls.
 instance : rind.abi.CallModel @rind.x86_64.sysv.CallDesc.call @VG.ConstantTime 3 := ⟨⟩
+instance : rind.abi.CallModel @rind.x86_64.sysv.CallDesc.u128 @VG.ConstantTime 3 := ⟨⟩
 instance : rind.abi.CallModel @rind.x86_64.sysv.CallDesc.usize @VG.ConstantTime 3 := ⟨⟩

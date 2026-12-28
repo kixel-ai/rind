@@ -3,7 +3,6 @@ module
 public import Rind.Aarch64.Aapcs64
 public import Rind.Aarch64.Hash.FunsExternal
 public import Rind.Aarch64.Release.Sha1
-public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 @[expose] public section
 

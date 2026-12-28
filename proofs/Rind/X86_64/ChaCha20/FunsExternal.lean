@@ -12,9 +12,9 @@ namespace rind.x86_64.chacha20
 
 /-! `Rind.X86_64.VgChaCha20Poly1305` restates the contracts of
 pyca/verified-garbage's AVX-512 IFMA seal and open wrappers.
-`Rind.X86_64.ChaCha20Poly1305` proves `OnePass` from the four SSE4.1 and
-AVX2 theorems in `Rind.X86_64.ChaCha20Poly1305Correct` through the
-shared SysV rule in `one_pass_abi`.
+`Rind.X86_64.ChaCha20Poly1305` proves `OnePass` of the translated
+`one_pass`, whose four SSE4.1 and AVX2 calls `Rind.X86_64.OnePassBridge`
+proves from `Rind.X86_64.ChaCha20Poly1305Correct`.
 When dispatch selects neither IFMA nor SSE4.1, the separate passes use the
 translated glue and Graviola's scalar Poly1305.
 `Rind.X86_64.ChaCha20Poly1305Separate` proves the glue from
@@ -36,15 +36,25 @@ opaque low.x86_64.chacha20poly1305.open_ifma
     Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 → Std.Array Std.U8 16#usize →
     Result (Bool × (Slice Std.U8))
 
-opaque low.x86_64.chacha20poly1305.one_pass
-  : low.x86_64.cpu.HaveSse41 → Option low.x86_64.cpu.HaveAvx2 → Std.Array Std.U8 32#usize →
-    Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 → Bool →
-    Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
+opaque low.x86_64.chacha20poly1305.seal_avx2_call
+  : low.x86_64.cpu.HaveSse41 → low.x86_64.cpu.HaveAvx2 → Slice Std.U8 → Slice Std.U8 →
+    low.x86_64.chacha20poly1305.Data → Result (Std.U128 × (Slice Std.U8))
+
+opaque low.x86_64.chacha20poly1305.open_avx2_call
+  : low.x86_64.cpu.HaveSse41 → low.x86_64.cpu.HaveAvx2 → Slice Std.U8 → Slice Std.U8 →
+    low.x86_64.chacha20poly1305.Data → Result (Std.U128 × (Slice Std.U8))
+
+opaque low.x86_64.chacha20poly1305.seal_sse_call
+  : low.x86_64.cpu.HaveSse41 → Slice Std.U8 → Slice Std.U8 →
+    low.x86_64.chacha20poly1305.Data → Result (Std.U128 × (Slice Std.U8))
+
+opaque low.x86_64.chacha20poly1305.open_sse_call
+  : low.x86_64.cpu.HaveSse41 → Slice Std.U8 → Slice Std.U8 →
+    low.x86_64.chacha20poly1305.Data → Result (Std.U128 × (Slice Std.U8))
 
 /-! `cipher::ChaCha20`'s routines: pyca/verified-garbage's, behind one
 wrapper each, whose contracts `Rind.X86_64.VgChaCha20` restates, and aws-lc's
-SSSE3 routine, whose generated Lean binding `Rind.X86_64.ChaCha20Cipher`
-uses. -/
+SSSE3 routine, which `Rind.X86_64.ChaCha20Ssse3Bridge` proves. -/
 
 /-- The bytes Rust leaves in a new state, which it does not say, so no proof can
 read them. -/

@@ -345,8 +345,7 @@ routine's result over it, and its leakage over paired runs, from the model's
 correctness and constant-time theorems. An inline block has no RET, so
 `SailBlock` ends at the word after it (`blockExit`). `sailFunction` and
 `sailBlock` restate a model theorem over those relations with its leakage claim
-(`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
-AArch64 routine it binds. No `aapcs64_call` rule reads these runs directly:
+(`SailCT`, `SailBlockCT`). No `aapcs64_call` rule reads these runs directly:
 every one reads release words, as below.
 
 ### Calls over release words

@@ -37,6 +37,8 @@ structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
   masks : Bool := false
   /-- Whether it may use the return address, the 8 bytes at `rsp`, if it puts them back. -/
   ret : Bool := false
+  /-- Whether it counts on the stack alignment System V gives a function: `rsp + 8` is a multiple of 16. -/
+  sp16 : Bool := false
   /-- The integer arguments past the sixth, which Rust pushes above the return address. -/
   pushed : List (BitVec 64) := []
   /-- The Rust `static`s it reads, by the symbols its relocations name. -/
@@ -49,7 +51,7 @@ structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
   -- Each register and symbol holds one thing, and memory has room for everything below the limit.
   distinct : (.rsp :: args.map (·.1) ++ same.map (·.1)).Nodup ∧ ∀ r ∈ same, r.2 ∉ same.map (·.1) := by simp
   symbols : (statics.map (·.1)).Nodup := by decide +kernel
-  room : stack + (if ret ∨ pushed ≠ [] then 8 + 8 * pushed.length else 0) + (statics.map (·.2.room)).sum +
+  room : stack + (if sp16 then 15 else 0) + (if ret ∨ pushed ≠ [] then 8 + 8 * pushed.length else 0) + (statics.map (·.2.room)).sum +
       (args.map (·.2.room)).sum < min (2 ^ 64 + 1) (limit.getD (2 ^ 64 + 1)) := by
     first
     | simp [Arg.room] <;> scalar_tac
@@ -77,6 +79,7 @@ structure Entry (s : S) : Prop extends d.Passed s.vg.gpr (s.vg.gpr .rsp) s.vg.me
   constants : ∀ a ∈ d.constants s, a.2.At s.vg.mem a.1
   constant : ∀ r ∈ refs (d.constants s) id, ∀ w ∈ d.owned s.vg.gpr (s.vg.gpr .rsp), r.Disjoint w
   ret : d.ret → ∀ r ∈ s.vg.rd ++ refMuts d.args s.vg.gpr, r.Disjoint ⟨s.vg.gpr .rsp, 8⟩
+  sp16 : d.sp16 → (s.vg.gpr .rsp).toNat % 16 = 8
   limit : ∀ l ∈ d.limit, ∀ r ∈ s.vg.rd ++ s.vg.wr, r.base.toNat + r.len < l
 
 structure Frame (s u : S) : Prop where
@@ -87,9 +90,18 @@ structure Frame (s u : S) : Prop where
   mxcsr : u.vg.mxcsr = s.vg.mxcsr
   mem : Outside (d.owned s.vg.gpr (s.vg.gpr .rsp)) s.vg.mem u.vg.mem
 
-/-- Rust's `rust` runs `code` as described. -/
-def CallDesc.call (rust : Result α) (code : Prog I) (d : CallDesc α) : Call I α :=
+/-- Rust's `rust` runs `code` as described, where `run` says what running it means. -/
+def CallDesc.callBy {Code : Type} (run : Code → S → List Leak → S → Prop) (rust : Result α) (code : Code)
+    (d : CallDesc α) : Invocation S (List Leak) α Code run :=
   ⟨rust, code, Entry d, Frame d, fun s u => d.Returned s.vg.gpr u.vg.mem⟩
+
+/-- Rust's `rust` runs `code` as described. -/
+def CallDesc.call (rust : Result α) (code : Prog I) (d : CallDesc α) : Call I α := d.callBy (Exec I) rust code
+
+/-- `CallDesc.call` for code that also returns a `u128`, its high half in `rdx` and its low half in `rax`. -/
+def CallDesc.u128 (rust : Result (U128 × α)) (code : Prog I) (d : CallDesc α) : Call I (U128 × α) :=
+  ⟨rust, code, Entry d, Frame d, fun s u r =>
+    r.1.bv = u.vg.gpr .rdx ++ u.vg.gpr .rax ∧ d.Returned s.vg.gpr u.vg.mem r.2⟩
 
 /-- `CallDesc.call` for code that writes no buffer and returns `reg`. This says
 only whether the result is zero: Lean allows a 32-bit `usize`, which cannot

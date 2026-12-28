@@ -1,4 +1,4 @@
-def bind(b, table, folder, drivers):
+def bind(b, table):
     table.modules.update(["RindIsa.Proven.X86_64.RsaMont", "Rind.X86_64.LinuxBuild"])
     modules = {name: b.rust.parse((b.ROOT / f"rind/src/low/x86_64/{name}.rs").read_text(), "x86_64")
                for name in ("mont", "mont_exp")}

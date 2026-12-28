@@ -55,12 +55,13 @@ class RegistryTests(unittest.TestCase):
         shutil.copytree(lean_registry.ISA / "Proven", self.isa / "Proven")
         shutil.copy(lean_registry.ISA / "Proven.lean", self.isa)
         self.arm = self.isa / "Proven/AArch64"
-        self.binding = self.isa / "Binding.lean"
-        self.binding.write_text('example := registered_sail_block% "rind::low::aarch64::cpu::ct_compare_16"')
+        self.rules = scratch(self)
+        self.binding = self.rules / "Binding.lean"
+        self.binding.write_text('example := registered_program% "rind::low::x86_64::sha1::sha1_block_data_order_nohw"')
         self.check()
 
     def check(self):
-        lean_registry.check(self.isa, [self.binding])
+        lean_registry.check(self.isa, self.rules)
 
     def test_committed_bindings(self):
         lean_registry.check()
@@ -86,16 +87,18 @@ class RegistryTests(unittest.TestCase):
         listing = self.isa / "want"
         lines = [f"{kind} {path}\n" for path, (kind, _) in lean_registry.inventory(self.isa).items()]
         listing.write_text("".join(lines))
-        lean_registry.check(self.isa, [self.binding], listing)
+        lean_registry.check(self.isa, self.rules, listing)
         for wrong in (lines[1:], lines + lines[:1]):
             listing.write_text("".join(wrong))
             with self.assertRaisesRegex(ValueError, "rind-asm inventory mismatch"):
-                lean_registry.check(self.isa, [self.binding], listing)
+                lean_registry.check(self.isa, self.rules, listing)
 
-    def test_unregistered_axiom(self):
-        self.binding.write_text('#assembly_axiom "out" "import" "name" "rind::low::aarch64::cpu::absent"')
-        with self.assertRaisesRegex(ValueError, "no byte-checked program registered"):
-            self.check()
+    def test_unregistered_program(self):
+        for kind in ("program", "statics"):
+            with self.subTest(kind=kind):
+                self.binding.write_text(f'example := registered_{kind}% "rind::low::x86_64::cpu::absent"')
+                with self.assertRaisesRegex(ValueError, "no byte-checked program registered"):
+                    self.check()
 
 
 class WrapperAbiTests(unittest.TestCase):
@@ -120,44 +123,6 @@ class WrapperAbiTests(unittest.TestCase):
             shared.write_bytes(b"replacement")
             self.assertEqual(manifest.executable(), private)
             self.assertIn("second", manifest.parse("fn second() {}", "x86_64")["functions"])
-
-
-class AffineBindingTests(unittest.TestCase):
-    def test_sysv_operands(self):
-        affine = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["affine"]
-        source = (ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text()
-        self.assertEqual([regs for _, _, regs in affine(source)], [".rdi .rsi .rdx"] * 2)
-        refuses_each(self, source, [
-            ("&raw mut *p1, &raw mut *p1", "&raw mut *p1, p2"),
-            ("_: HaveBmi2Adx", "_: ()"),
-            ("None => affine_call", "None => affinex_call"),
-            ("ecp_nistz256_point_add_affinex(", "ecp_nistz256_point_add_affine("),
-            ("align(16)", "align(8)"),
-            ('static POLY: Poly = Poly(include!("aws_lc/p256-x86_64-asm.poly.rs"));',
-             'static POLY: [u8; 200] = include!("aws_lc/p256-x86_64-asm.poly.rs");'),
-        ], affine)
-
-
-class OnePassTests(unittest.TestCase):
-    def test_sysv_dispatch_and_tag(self):
-        check = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["one_pass"]
-        source = (ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()
-        check(source)
-        refuses_each(self, source, [
-            ("match (seal, avx2)", "match (!seal, avx2)"),
-            ("(true, Some(_))", "(true, None)"),
-            ("seal_avx2(ptr,", "open_avx2(ptr,"),
-            ('open_sse,\n    "open_sse"', 'open_sse,\n    "open_avx2"'),
-            ("ptr, ptr, inout.len()", "ptr, aad.as_ptr(), inout.len()"),
-            ("aad.len(), &data", "inout.len(), &data"),
-            ("counter: 0,", "counter: 1,"),
-            ("counter: u32,", "counter: u64,"),
-            ("key: *key,", "key: [0; 32],"),
-            ("nonce: *nonce,", "nonce: [0; 12],"),
-            ("align(16)", "align(8)"),
-            ("data: *const Data,", "data: *mut Data,"),
-            ("tag.to_le_bytes()", "tag.to_be_bytes()"),
-        ], check)
 
 
 class ResultKeyTests(unittest.TestCase):
@@ -357,20 +322,21 @@ class CallDescTests(unittest.TestCase):
             ("height, z.len() as u64, idx) }", "z.len() as u64, height, idx) }", "(.rcx, .imm height.bv)"),
         ])
 
-    def test_sysv_functions(self):
-        """Calls that pass slices, statics, the address of a local, or an argument on the stack."""
-        families = self.bindings["descriptors"]("X86_64")
+    def sysv(self, family, names):
+        """A check of one call of an x86_64 `family`, which reads the modules `names`."""
+        bind = self.bindings["descriptors"]("X86_64")[family]["bind"]
 
-        def describe(module, call):
-            family = "Ghash" if call == "ghash" else "Mont"
+        def describe(_, call):
             table = self.bindings["Linkage"]("X86_64", family)
-            families[family]["bind"](SimpleNamespace(**self.bindings["function_call"].__globals__), table, None, [])
+            bind(SimpleNamespace(**self.bindings["function_call"].__globals__), table)
             return next(layout for layout in table.layouts if f"def {call}Call " in layout)
 
-        check = self.checker("X86_64", "rind/src/low", (
-            "x86_64/ghash_ssse3_x86_64", "x86_64/mont", "x86_64/mont_exp"), describe)
+        return self.checker("X86_64", "rind/src/low/x86_64", names, describe)
 
-        check("x86_64/ghash_ssse3_x86_64", "ghash", refused=[
+    def test_sysv_functions(self):
+        """Calls that pass slices, statics, the address of a local, or an argument on the stack."""
+        check = self.sysv("Ghash", ("ghash_ssse3_x86_64",))
+        check("ghash_ssse3_x86_64", "ghash", refused=[
             ("unsafe fn ghash_call(xi: &mut [u8; 16]", "unsafe fn ghash_call(xi: &[u8; 16]"),
             ("unsafe fn ghash_call(", "fn ghash_call("),
             ("(xi, table, input", "(xi, xi, input"),
@@ -382,7 +348,8 @@ class CallDescTests(unittest.TestCase):
             ("size_of_val(input)))", "input.len()))", "(.rcx, .imm (BitVec.ofNat 64 input.length))"),
             ("#[repr(C, align(16))]\nstruct Words(", "#[repr(C, align(8))]\nstruct Words(", 'LOW4_MASK", 8)]'),
         ])
-        check("x86_64/mont", "nohw", refused=[
+        check = self.sysv("Mont", ("mont", "mont_exp"))
+        check("mont", "nohw", refused=[
             ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), n0, m.len(),"),
             ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), m.as_ptr(), m.len(),"),
             ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), &n0, m.len() - 1,"),
@@ -393,9 +360,9 @@ class CallDescTests(unittest.TestCase):
             ("x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0", "y.as_ptr(), x.as_ptr(), m.as_ptr(), &n0", "(.rsi, .ref (bytes y))"),
             ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), &n0, x.len(),", "(.r9, .imm (BitVec.ofNat 64 x.length))"),
         ])
-        check("x86_64/mont", "mulx4x", refused=[("    _token: HaveBmi2Adx,\n", "    _token: (),\n")])
-        check("x86_64/mont", "sqr8x", changed=[("x.as_ptr(), 0, m.as_ptr()", "x.as_ptr(), 1, m.as_ptr()", "(.rdx, .imm 1)")])
-        check("x86_64/mont_exp", "power5", refused=[
+        check("mont", "mulx4x", refused=[("    _token: HaveBmi2Adx,\n", "    _token: (),\n")])
+        check("mont", "sqr8x", changed=[("x.as_ptr(), 0, m.as_ptr()", "x.as_ptr(), 1, m.as_ptr()", "(.rdx, .imm 1)")])
+        check("mont_exp", "power5", refused=[
             ("    let z = z.as_mut_ptr();\n", ""),
             ("z, z, table.as_ptr()", "z, m.as_ptr(), table.as_ptr()"),
             ("m.len(), i % 32,", "m.len(),"),
@@ -409,8 +376,106 @@ class CallDescTests(unittest.TestCase):
             ("#[repr(C, align(64))]\nstruct Row(", "#[repr(C, align(8))]\nstruct Row(", "(.rdx, .ref (bytes table) 8)"),
             ("#[repr(C, align(64))]\nstruct Inc(", "#[repr(C, align(16))]\nstruct Inc(", 'mont_exp::INC", 16)]'),
         ])
-        check("x86_64/mont_exp", "powerx5", changed=[
+        check("mont_exp", "powerx5", changed=[
             ("    _token: HaveBmi1Bmi2Adx,\n", "    _token: HaveBmi2Adx,\n", "(token : low.x86_64.cpu.HaveBmi2Adx)"),
+        ])
+
+    def test_affine(self):
+        """Mixed additions that take the point twice, count on the stack's alignment and share a static."""
+        check = self.sysv("Affine", ("ecp_nistz256",))
+        call = "ecp_nistz256_point_add_affine(&raw mut *p1, &raw mut *p1, p2)"
+        check("ecp_nistz256", "affine", refused=[
+            (call, call.replace("&raw mut *p1, p2", "p2, &raw mut *p1")),
+            (call, call.replace("&raw mut *p1, &raw", "p2, &raw")),
+            (call, call.replace("_affine(", "_affinex(")),
+            ("fn affine_call(p1: &mut [u64; 12], p2: &[u64; 8])", "fn affine_call(p1: &[u64; 12], p2: &[u64; 8])"),
+            ("fn affine_call(p1: &mut [u64; 12], p2: &[u64; 8])", "fn affine_call(p1: &mut [u64; 8], p2: &[u64; 8])"),
+            # Only a newtype states a static's alignment.
+            ('static POLY: Poly = Poly(include!("aws_lc/p256-x86_64-asm.poly.rs"));',
+             'static POLY: [u8; 200] = include!("aws_lc/p256-x86_64-asm.poly.rs");'),
+            # The macro that defines the routines gives them their ABI and static.
+            ('unsafe extern "sysv64" fn $name(', 'unsafe extern "C" fn $name('),
+            ("b: *const [u64; 8]) {", "b: *mut [u64; 8]) {"),
+            ("poly = sym POLY,", "poly = sym OTHER,"),
+            ('p256_routine!(ecp_nistz256_point_add_affine, "__TEXT,__text_p256_add");\n', ""),
+        ], changed=[
+            ("#[repr(C, align(16))]\nstruct Poly(", "#[repr(C, align(8))]\nstruct Poly(", 'ecp_nistz256::POLY", 8)]'),
+        ])
+        check("ecp_nistz256", "affinex", refused=[
+            ("p2: &[u64; 8], _: HaveBmi2Adx) {", "p2: &[u64; 8], _: ()) {"),
+        ], changed=[
+            ("p2: &[u64; 8], _: HaveBmi2Adx) {", "p2: &[u64; 8], _: super::cpu::HaveAvx2) {", "(token : low.x86_64.cpu.HaveAvx2)"),
+        ])
+
+    def test_chacha_sysv(self):
+        """A graph program over a slice passed twice, which must hold at least a byte."""
+        check = self.sysv("ChaCha20", ("chacha20",))
+        call = "chacha20_ctr32_ssse3_4x(io, io, buffer.len(), key, counter_nonce)"
+        check("chacha20", "ssse3", refused=[
+            ("/// `buffer` must not be empty:", "/// `buffer` may be empty:"),
+            ("unsafe fn cipher_ssse3_4x(", "fn cipher_ssse3_4x("),
+            ("    let io = buffer.as_mut_ptr();\n    // SAFETY: `buffer` is `buffer.len()` readable and",
+             "    let io = buffer.as_mut_ptr().add(1);\n    // SAFETY: `buffer` is `buffer.len()` readable and"),
+            (call, call.replace("io, io", "io, key")),
+            (call, call.replace("key, counter_nonce", "counter_nonce, key")),
+            (call, call.replace("buffer.len()", "buffer.len() + 1")),
+            (call, call.replace("buffer.len()", "key.len()")),
+        ], changed=[
+            (call, call.replace("buffer.len()", "buffer.len() / 2"), "(.rdx, .imm (BitVec.ofNat 64 (buffer.length / 2)))"),
+        ])
+
+    def test_one_pass(self):
+        """Functions that return their tag in two registers and read a `repr(C)` record."""
+        check = self.sysv("ChaCha20Poly1305", ("chacha20poly1305",))
+        call = "seal_avx2(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), data)"
+        check("chacha20poly1305", "sealAvx2", refused=[
+            (call, call.replace("seal_avx2", "open_avx2")),
+            (call, call.replace("ptr, ptr", "ptr, data")),
+            (call, call.replace("ptr, ptr", "ptr, ptr.add(1)")),
+            (call, call.replace("aad.len(), data", "data, aad.len()")),
+            ("            data: *const Data,\n        ) -> u128 {", "            data: *mut Data,\n        ) -> u128 {"),
+            ("            data: *const Data,\n        ) -> u128 {", "            data: *const Data,\n        ) -> u64 {"),
+            ("    data: &Data,\n) -> u128 {", "    data: &Data,\n) -> u64 {"),
+            ("    data: &Data,\n) -> u128 {", "    data: &mut Data,\n) -> u128 {"),
+            # The key block's layout is what the routine reads.
+            ("#[repr(C, align(16))]\nstruct Data {", "#[repr(align(16))]\nstruct Data {"),
+            ("    key: [u8; 32],\n    counter: u32,", "    key: [u8; 30],\n    counter: u32,"),
+            ("    counter: u32,\n", "    counter: usize,\n"),
+            ("static CONSTS: Consts = Consts {", "static OTHER: Consts = Consts {"),
+        ], changed=[
+            (call, call.replace("aad.len(), data", "inout.len(), data"), "(.r8, .imm (BitVec.ofNat 64 inout.length))"),
+            ("#[repr(C, align(16))]\nstruct Data {", "#[repr(C, align(32))]\nstruct Data {", "(.r9, .ref (bytes data) 32)"),
+            ("#[repr(C, align(64))]\nstruct Consts {", "#[repr(C, align(32))]\nstruct Consts {", 'chacha20poly1305::CONSTS", 32)]'),
+        ])
+
+    def test_rsaz(self):
+        """Products over one, two or three buffers, a secret index and a signed count."""
+        check = self.sysv("RsaMont", ("rsaz",))
+        check("rsaz", "rsazGather", refused=[
+            ("fn gather(_: HaveAvx2, val: &mut Red, table: &Table, i: u32)", "fn gather(_: HaveAvx2, val: &mut Red, table: &Table, i: u64)"),
+            ("fn gather(_: HaveAvx2,", "fn gather(_: (),"),
+            ("(val.as_mut_ptr(), table.0.as_ptr(), i)", "(val.as_mut_ptr(), table.0.as_ptr(), i + 1)"),
+            ("(val.as_mut_ptr(), table.0.as_ptr(), i)", "(table.0.as_ptr(), val.as_mut_ptr(), i)"),
+        ])
+        # Without the check, the routine would write past its table.
+        check("rsaz", "rsazScatter", refused=[("    assert!(i < 32);\n    // SAFETY: `i` is below 32, so", "    // SAFETY: `i` is below 32, so"),
+                                              ("    assert!(i < 32);\n    // SAFETY: `i` is below 32, so", "    assert!(i < 64);\n    // SAFETY: `i` is below 32, so")])
+        call = "rsaz_1024_mul_avx2(r.as_mut_ptr(), a.as_ptr(), b.as_ptr(), m.as_ptr(), n0)"
+        check("rsaz", "rsazMul", refused=[
+            (call, call.replace("a.as_ptr()", "r.as_ptr()")),
+            (call, call.replace(", n0", "")),
+            ("type Red = [u64; 40];", "type Red = [u64; 36];"),
+        ], changed=[
+            (call, call.replace("a.as_ptr(), b.as_ptr()", "b.as_ptr(), a.as_ptr()"), "(.rsi, .ref (bytes b))"),
+        ])
+        check("rsaz", "rsazMulBy", changed=[
+            ("rsaz_1024_mul_avx2(r, r, b.as_ptr()", "rsaz_1024_mul_avx2(r, b.as_ptr(), r", "same := [(.rdx, .rdi)]"),
+        ])
+        contract = "/// `count` must be positive.\nunsafe fn sqr_call("
+        check("rsaz", "rsazSqr", refused=[
+            (contract, contract.replace("must be positive", "may be zero")),
+            (contract, contract.replace("unsafe fn", "fn")),
+            ("m: &Red, n0: u64, count: i32) {\n    // SAFETY: as `mul_call`", "m: &Red, n0: u64, count: u32) {\n    // SAFETY: as `mul_call`"),
         ])
 
     def test_sysv_blocks(self):
@@ -449,6 +514,29 @@ class CallDescTests(unittest.TestCase):
         ], changed=[
             ("_ptr(), blocks.len() / 128", "_ptr(), blocks.len()", "(.reg .rdx, .imm (BitVec.ofNat 64 blocks.length))"),
         ])
+
+    def test_sha256_x86(self):
+        """Two routines with VG's programs, and the scalar one with the release's code."""
+        check = self.sysv("Sha256", ("sha256",))
+        call = "sha256_block_data_order_ssse3(state, blocks.as_ptr(), blocks.len() / 64)"
+        check("sha256", "sha256Ssse3", refused=[
+            ("/// `blocks` must be nonempty and its length a multiple of 64.\nunsafe fn compress_ssse3(",
+             "/// `blocks` must have a length that is a multiple of 64.\nunsafe fn compress_ssse3("),
+            ("unsafe fn compress_ssse3(", "fn compress_ssse3("),
+            ("unsafe fn compress_ssse3(state: &mut [u32; 8]", "unsafe fn compress_ssse3(state: &mut [u32; 5]"),
+            (call, call.replace("state, blocks.as_ptr()", "blocks.as_ptr(), state")),
+            (call, call.replace("/ 64", "% 64")),
+            ("#[repr(C, align(64))]\nstruct Table(", "#[repr(C)]\nstruct Table("),
+        ], changed=[
+            (call, call.replace("/ 64", "/ 32"), "(BitVec.ofNat 64 (blocks.length / 32))"),
+            ("#[repr(C, align(64))]\nstruct Table(", "#[repr(C, align(16))]\nstruct Table(", 'sha256::K256", 16)]'),
+        ])
+        call = call.replace("ssse3", "nohw")
+        self.sysv("Sha256Nohw", ("sha256",))("sha256", "sha256Nohw", refused=[
+            ("/// `blocks` must be nonempty and its length a multiple of 64.\nunsafe fn compress_nohw(", "unsafe fn compress_nohw("),
+            (call, call.replace("state, blocks.as_ptr()", "blocks.as_ptr(), state")),
+            ("#[repr(C, align(64))]\nstruct Table(", "#[repr(C, align(16))]\nstruct Table("),
+        ], changed=[(call, call.replace("/ 64", "/ 32"), "(BitVec.ofNat 64 (blocks.length / 32))")])
 
     def test_aapcs64_function(self):
         source = (ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text()
