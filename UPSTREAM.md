@@ -261,7 +261,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### Aeneas cannot translate several kinds of Rust
 
-- **Reproduce the loop failure:** In `admin/prove`'s x86_64 `Aes` pass, removing the `aes_gcm::composed` exclusion generates `chunks_mut_back back` in both result branches. The template expects a `ChunksMut`, but the loop returns a function from `ChunksMut` to `ChunksMut`.
+- **Reproduce the loop failure:** In `proofs/extract/x86_64.toml`'s `X86_64.Aes`, removing the `aes_gcm::composed` exclusion generates `chunks_mut_back back` in both result branches. The template expects a `ChunksMut`, but the loop returns a function from `ChunksMut` to `ChunksMut`.
 - **x86_64 workaround:** A single-stride GCM loop translates but regresses at some sizes (see [the measurements](https://github.com/kixel-ai/rind/pull/1911)). `AesGcmModel.lean` quotes the retained loop and calls translated AES and CTR. In an indexed CBC decryption experiment, reading bytes in a nested loop after a mutable slice write also reached the [known join failure](https://github.com/AeneasVerif/aeneas/issues/1513) at `InterpMatchCtxs.ml:420`. Passing whole blocks by value avoided that join.
 - **RSA:** In `VerifyingKey::to_pkcs1_der`, `?` on `Result<&mut [u8], Error>` translates to a pair pattern on the single result of `Try::branch`. An explicit match preserves the borrow. In `divide_exact_odd`, the inner subtraction loop hits the same loan join at `InterpMatchCtxs.ml:420` as CBC. `sub_masked` gives it a fresh borrow. Aeneas cannot translate `generate_key`'s loop within a loop, so `rsa_priv/generate.rs` searches for each pair of primes in its own function, `pair`.
 - **Breaks:** Aeneas cannot translate function pointers, `&dyn` calls, closures that return a borrow of their argument, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
@@ -359,8 +359,8 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Aeneas emits `IterMut`'s `Iterator` impl
 
 - **Breaks:** armv7's translation, once it reaches `HmacKey::new`'s `for byte in key_block.iter_mut()` loops, carries core's `impl Iterator for IterMut` as a trait instance whose `next` is Aeneas's `core.slice.iter.IteratorIterMut.next`. That model returns a back function the trait's `next` lacks, so Lean refuses the instance. x86_64's and aarch64's translations of the same loops carry no such instance.
-- **Reproduce:** drop the filter in `admin/prove`'s `to_lean` and run `admin/prove lean Rind.Armv7.Axioms`: `Armv7/Funs.lean` fails with a type mismatch at the instance's `next`. Excluding the impl from Charon instead makes Aeneas crash on the loop.
-- **Workaround:** `to_lean` drops the instance, which nothing reads, as the loops call the model directly, and fails if anything still names it.
+- **Reproduce:** drop `without_iter_mut` in `admin/prove_lib/normalize.py` and run `admin/prove lean Rind.Armv7.Axioms`: `Armv7/Funs.lean` fails with a type mismatch at the instance's `next`. Excluding the impl from Charon instead makes Aeneas crash on the loop.
+- **Workaround:** `without_iter_mut` drops the instance, which nothing reads, as the loops call the model directly, and fails if anything still names it.
 - **Reported:** [AeneasVerif/aeneas#1610](https://github.com/AeneasVerif/aeneas/issues/1610), the same instance's mismatch reached through `enumerate`.
 - **Goes when:** Aeneas maps the impl to its model, or stops emitting it where nothing reads it.
 
@@ -408,7 +408,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** `dmtcp_command --kcheckpoint` sends a blocking checkpoint and then a checkpoint, which the coordinator refuses once the first has killed the computation, so DMTCP 4.1.1's command prints `Computation was checkpointed and killed.` and exits 2. It prints the same when the computation dies during the checkpoint, having written nothing.
 - **Reproduce:** `dmtcp_launch --new-coordinator --port-file port sleep 100 &`, then `dmtcp_command --coord-port "$(<port)" --kcheckpoint; echo $?` prints 2 beside the checkpoint it wrote.
-- **Workaround:** `admin/prove`'s `session_image` ignores the exit status and requires the checkpoint file once the computation has exited.
+- **Workaround:** `admin/prove_lib/session.py` ignores the exit status and requires the checkpoint file once the computation has exited.
 - **Reported:** no; it still fails on DMTCP 4.2.0, and is fixed on DMTCP's `main` (checked at 8678983d67) for its next release.
 - **Goes when:** the flake's DMTCP is a release whose `dmtcp_command --kcheckpoint` exits 0 once it has checkpointed and killed the computation.
 

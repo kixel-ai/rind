@@ -640,7 +640,7 @@ def extract(arch, triple, kind, path, found):
     if path not in found:
         return None
     if len(found[path]) > 1:
-        sys.exit(f"admin/apple-bytes: {path} is defined {len(found[path])} times in the {triple} build; admin/prove's rind_symbol refuses that too")
+        sys.exit(f"admin/apple-bytes: {path} is defined {len(found[path])} times in the {triple} build; admin/prove refuses that too")
     obj, sym = found[path][0]
     apple = "apple" in triple
     own = 1

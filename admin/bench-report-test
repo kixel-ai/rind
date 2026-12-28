@@ -1087,9 +1087,9 @@ class Verified(unittest.TestCase):
                             '[[package]]\nname="dup"\nversion="1"\nsource="registry+a"\n'
                             '[[package]]\nname="dup"\nversion="1"\nsource="registry+b"\nchecksum="b"\n')
             # The translations include sub's items, which rind reaches through foo.
-            prove = root / "admin/prove"
-            prove.parent.mkdir()
-            prove.write_text("charon --include sub::Choice --include '{impl core::X for crate::Y}'")
+            extraction = root / "proofs/extract/shared.toml"
+            extraction.parent.mkdir(parents=True)
+            extraction.write_text('[[translation]]\nargs = ["--include sub::Choice", "--include {impl core::X for crate::Y}"]\n')
             summary = root / "summary.json"
             reasons = {"rind.ok": evidence(), "rind.bad": evidence("VerifiedGarbage.Spec", assumes=[RUNS])}
             with mock.patch.multiple("lean_dependencies", ROOT=root, SUMMARY=summary):
@@ -1106,7 +1106,7 @@ class Verified(unittest.TestCase):
                 self.assertEqual(read_summary(set(reasons)), reasons)
                 with self.assertRaises(ValueError):
                     read_summary({"rind.ok"})
-                for path in ["proofs/Api.lean", "rind/src/lib.rs", "admin/prove", "admin/lean-reviewed",
+                for path in ["proofs/Api.lean", "rind/src/lib.rs", "admin/prove", "admin/prove_lib/lean.py", "admin/lean-reviewed",
                              "admin/lean_foundations.py", "admin/prove-bytes"]:
                     f = root / path
                     f.parent.mkdir(exist_ok=True, parents=True)

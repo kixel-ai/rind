@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""Check admin/prove's command line, the translations that proofs/extract/ lists,
+and what admin/prove_lib does to the text it hands Lean. `admin/prove-bytes-test`
+checks each result's key, and `admin/translation-cache-test` the cache."""
+
+import contextlib
+from importlib.machinery import SourceFileLoader
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+
+from prove_lib import cli, manifest, normalize
+from prove_lib.host import ROOT, Failed
+
+SHARED = '[groups.base]\nargs = ["--include crate::base"]\n'
+COPIES = '[families.X86_64]\n[families."X86_64.Ops"]\n[families."X86_64.Aes"]\nimports = ["X86_64.Ops"]\n'
+X86_64 = """
+triple = "x86_64"
+[groups.own]
+args = ["base", "--opaque crate::low"]
+[[translation]]
+name = "X86_64"
+args = ["--start-from crate::a", "own", "checking"]
+[[translation]]
+name = "X86_64.Aes"
+siblings = ["Ops"]
+args = ["base"]
+[[translation]]
+name = "X86_64.Ops"
+args = ["base"]
+[[translation]]
+name = "X86_64.Kdf"
+args = ["base"]
+"""
+
+
+class ManifestTests(unittest.TestCase):
+    def resolve(self, copies=COPIES, **files):
+        texts = {stem: "translation = []\n" for stem in manifest.TARGETS} | {"shared": f"translation = []\n{SHARED}", "x86_64": X86_64}
+        return {t.name: t for t in manifest.resolve(texts | files, copies)}
+
+    def refuses(self, message, copies=COPIES, **files):
+        with self.assertRaisesRegex(Failed, message):
+            self.resolve(copies, **files)
+
+    def test_groups_compose_in_place(self):
+        made = self.resolve()
+        self.assertEqual(made["X86_64"].args, ("--start-from crate::a", "--include crate::base", "--opaque crate::low", "checking"))
+        self.assertEqual(made["X86_64"].charon(["crate::w"]), [
+            "--start-from", "crate::a", "--include", "crate::base", "--opaque", "crate::low", "--include", "crate::w"])
+        self.assertEqual((made["X86_64.Aes"].namespace, made["X86_64.Kdf"].family), ("rind.x86_64.aes", "X86_64"))
+
+    def test_a_target_is_translated_before_what_reads_it(self):
+        made = self.resolve()
+        self.assertEqual([t.name for t in manifest.layers([made["X86_64.Aes"], made["X86_64.Ops"], made["X86_64"]])],
+                         ["X86_64", "X86_64.Ops", "X86_64.Aes"])
+
+    def test_refuses(self):
+        for message, change in {
+            "groups that no translation uses: own": ('"own", ', ""),
+            "neither a flag nor a group": ('"own", ', '"other", "own", '),
+            "'--included crate::b', which is neither": ("--start-from crate::a", "--included crate::b"),
+            "the group own within itself": ('args = ["base", "--opaque', 'args = ["own", "base", "--opaque'),
+            "groups that shared.toml has: base": ("[groups.own]", '[groups.base]\nargs = []\n[groups.own]'),
+            "unknown keys: extends": ("[groups.own]", '[groups.own]\nextends = "base"'),
+            "unknown keys: sibling": ("siblings", "sibling"),
+            "unknown keys: groupz": ("[groups.own]", '[groupz.own]\nargs = []\n[groups.own]'),
+            "lists X86_64 twice": ('name = "X86_64.Kdf"', 'name = "X86_64"'),
+            "lists Armv7, which is not of its target": ('name = "X86_64.Kdf"', 'name = "Armv7"'),
+            "puts X86_64.Aes above X86_64.Rsa, which it does not list": ('["Ops"]', '["Rsa"]'),
+            "is not TOML": ("[groups.own]", "[groups.own"),
+        }.items():
+            with self.subTest(message):
+                self.assertIn(change[0], X86_64)
+                self.refuses(message, x86_64=X86_64.replace(*change, 1))
+        self.refuses("no such wrappers", armv7='[groups.own]\nargs = ["checking"]\n[[translation]]\nname = "Armv7"\ntriple = "a"\nargs = ["own"]\n')
+        self.refuses("differ on X86_64.Aes, X86_64.Rsa", copies=COPIES.replace('"X86_64.Aes"', '"X86_64.Rsa"'))
+        self.refuses("gives X86_64.Aes no import of X86_64.Ops", copies=COPIES.replace('imports = ["X86_64.Ops"]', ""))
+        self.refuses("not a file for each target", other="translation = []\n")
+
+    def test_the_repository_s(self):
+        made = {t.name: t for t in manifest.load()}
+        self.assertLessEqual({t.target.lower() for t in made.values() if t.manifest != "shared"}, set(manifest.TARGETS))
+        # Each group's flags stay together, so what is added to it reaches all that name it.
+        files = {path.stem: path.read_text() for path in (ROOT / manifest.DIRECTORY).glob("*.toml")}
+        copies = (ROOT / manifest.COPIES).read_text()
+        root = "--start-from crate::added"
+        for group, above in {"curve25519": {"X86_64", "Aarch64"}}.items():
+            holder = next(stem for stem, text in files.items() if f"[groups.{group}]\n" in text)
+            text = re.sub(rf"(\[groups\.{group}\]\nargs = \[)", rf'\1"{root}", ', files[holder], count=1)
+            self.assertNotEqual(text, files[holder])
+            added = {t.name for t in manifest.resolve(files | {holder: text}, copies) if root in t.args}
+            self.assertLessEqual(above, {name.split(".")[0] for name in added})
+            self.assertEqual(added, {name for name, t in made.items() if self.names(files, t, group)})
+
+    def test_an_edit_retranslates_what_it_changes(self):
+        modules = SourceFileLoader("lean_modules", str(ROOT / "admin/lean-modules")).load_module()
+        path = f"{manifest.DIRECTORY}/x86_64.toml"
+        now, copies = (ROOT / path).read_text(), (ROOT / manifest.COPIES).read_text()
+
+        def changed(then):
+            return modules.retranslated([path], lambda name: (then, now) if name == path else (copies, copies))
+
+        self.assertEqual(changed(f"# A comment.\n{now}"), set())
+        self.assertEqual(changed(now.replace('name = "X86_64.Rsa"\n', 'name = "X86_64.Rsa"\nrecdepth = 1\n')), {"X86_64.Rsa"})
+        self.assertGreater(len(changed(None)), 50)
+
+    @staticmethod
+    def names(files, translation, group):
+        """Whether the translation's file names the group, directly or through another."""
+        tables = {stem: manifest.tomllib.loads(text) for stem, text in files.items()}
+        groups = tables["shared"].get("groups", {}) | tables[translation.manifest].get("groups", {})
+        entry = next(e for e in tables[translation.manifest]["translation"] if e["name"] == translation.name)
+        left, seen = list(entry["args"]), set()
+        while left:
+            word = left.pop()
+            if word in groups and word not in seen:
+                seen.add(word)
+                left += groups[word]["args"]
+        return group in seen
+
+
+class CommandLineTests(unittest.TestCase):
+    def setUp(self):
+        self.work = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(contextlib.chdir(self.work))
+        self.enterContext(patch.dict(os.environ))
+        os.environ.pop("SPEC_TESTS_SERVER", None)
+
+    def refuses(self, *args, status=2, message=""):
+        with self.assertRaisesRegex(Failed, message) as raised:
+            cli.parse(args)
+        self.assertEqual(raised.exception.status, status)
+
+    def test_usage(self):
+        for args in (["external-kernels"], ["key"], ["key", "vg"], ["key", "hol-light"], ["key", "lean", "Rind"], ["hol-light", "riscv"],
+                     ["bytes", "--routine"], ["cosim", "x"], ["vg", "--all"], ["drop-listings", "--all"], ["session"], ["session", "mips"],
+                     ["lean", "--changed="], ["lean", "--changed", "-x"], ["lean", "--reuse-key", "Rind"], ["lean", "--replay"], ["--verdict-dir"]):
+            with self.subTest(args):
+                self.refuses(*args, message="usage: admin/prove")
+        self.refuses("--fast", "lean", message="only to hol-light")
+        self.refuses("--no-verdict-cache", "bytes", message="verdict cache")
+        self.refuses("hol-light", "x86_64", "../x", message="not a proof's name")
+
+    def test_options(self):
+        self.assertEqual(cli.parse(["lean", "--changed"]).changed, "origin/main")
+        self.assertEqual(cli.parse(["lean", "--changed=HEAD~"]).changed, "HEAD~")
+        self.assertEqual(cli.parse(["--fast", "hol-light", "x86_64", "a", "b"]).proofs, ["a", "b"])
+        key = cli.parse(["key", "hol-light", "armv7"])
+        self.assertEqual((key.key_only, key.arch), (True, "armv7"))
+        self.assertEqual(cli.parse(["--no-verdict-cache", "lean"]).verdict_dir, "")
+
+    def test_the_caller_s_paths(self):
+        Path("proof.ml").touch()
+        server = Path("server")
+        server.touch()
+        self.assertEqual(cli.parse(["session", "x86_64", "proof.ml"]).file, str(self.work / "proof.ml"))
+        self.refuses("session", "x86_64", "missing.ml", status=1, message="No such file")
+        os.environ["SPEC_TESTS_SERVER"] = "server"
+        self.refuses("spec-tests", status=1, message="executable")
+        server.chmod(0o755)
+        self.assertEqual(cli.parse(["spec-tests"]).spec_server, str(self.work / "server"))
+        self.refuses("lean", message="only spec-tests")
+
+    def test_the_command(self):
+        ran = subprocess.run([ROOT / "admin/prove", "external-kernels"], capture_output=True, text=True)
+        self.assertEqual((ran.returncode, ran.stdout), (2, ""))
+        self.assertTrue(ran.stderr.startswith("usage: admin/prove"), ran.stderr)
+        uname = self.work / "uname"
+        uname.write_text("#!/bin/sh\necho MINGW64_NT\n")
+        uname.chmod(0o755)
+        ran = subprocess.run([ROOT / "admin/prove", "quotes"], capture_output=True, text=True, env=os.environ | {"PATH": f"{self.work}:{os.environ['PATH']}"})
+        self.assertEqual(ran.returncode, 2)
+        self.assertNotIn("Traceback", ran.stderr)
+
+    def test_every_check_runs_a_module(self):
+        for name in cli.MODULES:
+            self.assertTrue(callable(cli.check(name).main), name)
+
+    def test_modules_hold_no_other_language(self):
+        # Lean, OCaml and shell belong in files of their own, which their tools read.
+        for path in (ROOT / "admin/prove_lib").iterdir():
+            self.assertIn(path.suffix, (".py", ""), path)
+            self.assertTrue(path.suffix or path.name == "__pycache__", path)
+        self.assertNotIn("<<", (ROOT / "admin/prove").read_text())
+
+
+class LeanTextTests(unittest.TestCase):
+    ITER_MUT = """/-- Trait implementation: [core::slice::iter::{impl core::iter::traits::iterator::Iterator<&'a mut T> for core::slice::iter::IterMut<'a, T>}]
+    Name pattern: [x] -/
+def core.slice.iter.IterMut.Insts.CoreIterTraitsIteratorIterator (T : Type) := {
+  next := core.slice.iter.IterMut.next
+}
+
+"""
+
+    def test_iter_mut(self):
+        dest = Path("Rind/Armv7")
+        self.assertEqual(normalize.without_iter_mut(f"def a := 1\n\n{self.ITER_MUT}def b := 2\n", dest), "def a := 1\n\ndef b := 2\n")
+        with self.assertRaisesRegex(Failed, "still names"):
+            normalize.without_iter_mut(f"{self.ITER_MUT}def b := core.slice.iter.IterMut.Insts.CoreIterTraitsIteratorIterator\n", dest)
+        with self.assertRaisesRegex(Failed, "dropped"):
+            normalize.without_iter_mut(self.ITER_MUT.replace("\n}\n", "\n  }\n" + "  x := 1\n" * 20 + "}\n"), dest)
+
+    def test_byte_arrays(self):
+        self.assertEqual(normalize.name_byte_arrays("  utilByteArrayInst : mid.util.ByteArray Self_Sig\n  utilByteArrayInst : mid.util.ByteArray Self_Pk"),
+                         "  utilByteArraySigInst : mid.util.ByteArray Self_Sig\n  utilByteArrayPkInst : mid.util.ByteArray Self_Pk")
+
+    def test_agreement_leaves_the_base(self):
+        text = """import Rind.Portable.FunsExternal
+namespace rind.portable
+
+def a := 1
+
+/-- Loads a key. -/
+def high.agreement.x25519_from_pkcs8
+  := 2
+
+end rind.portable
+"""
+        base, agreement = normalize.split_agreement(text)
+        self.assertNotIn("x25519_from_pkcs8", base)
+        self.assertNotIn("def a", agreement)
+        self.assertIn("import Rind.Portable.Curves.FunsExternal", agreement)
+        for module in (base, agreement):
+            self.assertTrue(module.endswith("\n\nend rind.portable\n"))
+        with self.assertRaisesRegex(Failed, "X25519"):
+            normalize.split_agreement(text.replace("high.agreement", "low"))
+
+    def test_a_copy_of_a_trait_may_only_omit(self):
+        trait = "/-- Trait declaration: [x] -/\nstructure X (Self : Type) where\n  a : Self\n  b : Self → Self\n"
+        impl = "/-- Trait implementation: [x] -/\ndef x : X U8 := {\n  a := 1\n  b := f\n}"
+        for copy, original, same in [
+            (trait.replace("  a : Self\n", ""), trait, True),
+            (trait.replace("a : Self", "a : U8"), trait, False),
+            (trait + "  c : Self\n", trait, False),
+            (impl.replace("  b := f\n", ""), impl, True),
+            (impl.replace("a := 1", "a := ok 1"), impl.replace("a := 1", "a := ok 1"), True),
+            (impl.replace("a := 1", "a := 2"), impl, False),
+            (impl.replace("X U8", "X U16"), impl, False),
+            ("def x := 1", "def x := 2", False),
+        ]:
+            with self.subTest(copy=copy):
+                self.assertIs(bool(normalize.trait_subset(copy, original)), same)
+
+
+if __name__ == "__main__":
+    unittest.main()

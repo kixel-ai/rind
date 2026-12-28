@@ -1,0 +1,132 @@
+triple = "x86_64-unknown-linux-gnu"
+rustflags = "--cfg rind_portable"
+target_dir = "portable"
+
+# The portable backend, which builds only under the cfg CI's portable jobs
+# build with, here on x86_64: the hashes, down to the SHA-1 and SHA-2 block
+# functions in `low::generic`, the Keccak-f, and RSA verification, down to
+# `low::generic`'s word routines and Montgomery products, with the signature
+# API's `Buffer`, and its 16-byte constant-time compare. The error type and
+# `into_public`, which the other targets reach through their curves, are start
+# points of their own here, as is the SEC1 key check, for the slice equality its
+# families' copies drop.
+[[translation]]
+name = "Portable"
+args = [
+    "hashes",
+    "portable_chacha20",
+    "chacha20_sealer",
+    "--include crate::low::portable::cpu::ct_compare_16",
+    "--start-from crate::high::asn1::ObjectId",
+    "--include crate::low::portable::sha",
+    "--include crate::low::generic::poly1305",
+    "--include crate::low::generic::sha1",
+    "--start-from crate::mid::xwing::combiner",
+    "--start-from crate::mid::xwing::Ciphertext::from_slice",
+    "--start-from crate::mid::x25519::PrivateKey::from_array",
+    "--start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked",
+    "--start-from crate::mid::x25519::PublicKey::from_array",
+    "--start-from {impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}",
+    "--start-from {impl core::convert::AsRef for crate::high::agreement::PublicKey}",
+    "--start-from {impl core::convert::AsRef for crate::high::agreement::SharedSecret}",
+    "agreement_api",
+    "--opaque crate::high::agreement::_::encode_scalar",
+    "--opaque {impl crate::high::agreement::Agree for crate::high::curve::P256}",
+    "--opaque {impl crate::high::agreement::Agree for crate::high::curve::P384}",
+    "--opaque {impl crate::high::agreement::Agree for crate::high::curve::P521}",
+    "--opaque crate::mid::p256",
+    "--include crate::mid::p256::SharedSecret",
+    "--opaque crate::mid::p384",
+    "--include crate::mid::p384::SharedSecret",
+    "--opaque crate::mid::p521",
+    "--include crate::mid::p521::SharedSecret",
+    "fiat_curve25519",
+    "--include crate::low::portable::bignum_eq",
+    "--include crate::low::generic::sha256",
+    "--include crate::low::generic::sha256_k",
+    "--include crate::low::generic::sha512",
+    "--start-from crate::error::Error",
+    "--start-from crate::low::ct::into_public",
+    "--start-from crate::low::portable::keccak::sha3_keccak4_f1600",
+    "--start-from crate::low::portable::keccak::sha3_keccak_nof4_f1600",
+    "--include crate::low::portable::keccak",
+    "sha3",
+    "--include crate::low::generic::keccak8",
+    "--start-from crate::high::signature::Buffer::from_slice",
+    "--start-from {impl core::convert::AsRef for crate::high::signature::Buffer<_>}",
+    "--start-from crate::high::sec1::is_public_key",
+]
+
+[[translation]]
+name = "Portable.MlDsa"
+args = [
+    "family",
+    "generic_mldsa",
+]
+
+[[translation]]
+name = "Portable.Edwards"
+args = [
+    "family",
+    "portable_ed25519",
+]
+
+# Ed25519 as a 32-bit target such as i686 or wasm32 runs it: on 32-bit limbs and
+# pointers, over the ordinary SHA-512.
+[[translation]]
+name = "Portable.Edwards32"
+triple = "armv7-unknown-linux-gnueabihf"
+args = [
+    "family",
+    "portable_ed25519",
+]
+
+[[translation]]
+name = "Portable.Rsa"
+args = [
+    "family",
+    "rsa",
+    "--include crate::low::generic::rsa_vg",
+    "--include crate::low::generic::bignum",
+    "--include crate::low::portable::bignum_eq",
+    "--include crate::low::generic::limb64::join",
+    "--include crate::low::generic::limb64::limbs",
+    "--include crate::low::generic::limb64::mont",
+]
+
+[[translation]]
+name = "Portable.Aes"
+args = [
+    "family",
+    "portable_cipher",
+]
+
+[[translation]]
+name = "Portable.Symmetric"
+siblings = ["Aes"]
+args = [
+    "family",
+    "symmetric",
+]
+
+[[translation]]
+name = "Portable.Kdf"
+aeneas_defaults = true
+args = [
+    "kdf",
+]
+
+[[translation]]
+name = "Portable.MlKem"
+args = [
+    "family",
+    "generic_mlkem",
+]
+
+[[translation]]
+name = "Portable.XWing"
+siblings = ["MlKem"]
+args = [
+    "family",
+    "xwing",
+]

@@ -53,6 +53,7 @@ to panic.
 | `Rind/` | Specs, and proofs that every target shares |
 | `Rind/<Arch>/` | Proofs for `X86_64`, `Aarch64`, `Armv7`, `Portable` and `Mcu` (32-bit microcontrollers). `{Types,Funs}External.lean` model what Aeneas cannot translate |
 | `.generated/` | What `admin/prove` writes and Git ignores: Aeneas's translations, `{Types,Funs}.lean`, and [the copies](#copies) of one target's proofs for another |
+| `extract/` | Which Rust Charon translates for each target, and the flags. [`shared.toml`](extract/shared.toml) describes the format |
 | `copies.toml` | Every generated module, and how each copy differs from its source |
 | `Rind/<Arch>/Generated/` | Axioms and bindings that tools write from [HOL Light](docs/hol-light.md#axioms-generated-from-hol-light) and [verified-garbage](docs/vg.md) theorems |
 | `Rind/Exec/`, `Rind/SpecTest/`, `spec/` | Specs that run, and [the tests](docs/spec-tests.md) that run them |

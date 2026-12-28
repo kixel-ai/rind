@@ -102,7 +102,7 @@ class Selection(unittest.TestCase):
             "admin/artifact-cache/worker.mjs", "admin/artifact-cache/lake-hash.json",
             "admin/lake-cache-sync", "admin/lake-cache-sync-test", "sh/tasks/artifact-cache.sh",
         ]
-        proof = ["admin/prove", "admin/translation-cache.sh", "admin/translation-cache-test"]
+        proof = ["admin/prove", "admin/prove_lib/cache.py", "admin/translation-cache-test"]
         self.check("artifact-cache", cache + ["flake.nix", "flake.lock", "sh/subshell.sh"], proof)
         self.check("prove-test", proof, cache)
         self.assertEqual(TASKS["artifact-cache"]["tier"], "pr")

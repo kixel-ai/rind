@@ -28,6 +28,8 @@ from typing import NamedTuple
 import lean_copies
 from verified import load as load_verified_inventory
 from lean_source import HEADER, ID_FIRST, ID_REST, imports, skip_trivia, strip
+from prove_lib import keys, manifest as extraction
+from prove_lib.host import Failed
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE_PATH = "admin/test-scope.toml"
@@ -287,7 +289,7 @@ CHECKS = {
     # admin/lean-verdicts-test checks, and what lists Aeneas's output for it.
     "verdicts": Check(
         r"benchmarks/verified(?:/.*)?|admin/(verified\.py|lean_(axioms|dependencies|foundations|source)\.py"
-        r"|kernel-replay\.lean|s2n_fork\.py|lean(-reviewed|[-_]copies(\.py)?)|translation-cache\.sh|proof-quotes"
+        r"|kernel-replay\.lean|s2n_fork\.py|lean(-reviewed|[-_]copies(\.py)?)|prove_lib/(__init__|cache|host|manifest)\.py|proof-quotes"
         r"|hol-axioms(-x86_64|-aarch64)?\.toml)"
         r"|proofs/(allowed-axioms\.jsonl|lake-manifest\.json)|thirdparty/s2n-bignum/RIND\.md"
     ),
@@ -315,6 +317,23 @@ COVERED = re.compile(
 # A line of `Rind.CallBoundary`'s `exemptions`: a calling rule and its number of calls.
 EXEMPTION = re.compile(r"^ +⟨`(\S+), (\d+), ", re.M)
 AXIOM = re.compile(rf"(?<![{ID_REST}.])axiom\s+([^\s(:\[{{]+)")
+
+
+def retranslated(manifests, versions):
+    """The families that a change to these files of proofs/extract/ translates
+    otherwise, all of them where the base had no manifests."""
+    texts = {path.stem: path.read_text() for path in (ROOT / extraction.DIRECTORY).glob("*.toml")}
+    copies = versions(extraction.COPIES)
+    before = texts | {Path(path).stem: versions(path)[0] for path in manifests}
+    try:
+        now = {t.name: t for t in extraction.resolve(texts, copies[1])}
+    except Failed as error:
+        sys.exit(f"admin/lean-modules: {error}")
+    try:
+        then = {t.name: t for t in extraction.resolve({stem: text for stem, text in before.items() if text is not None}, copies[0] or "")}
+    except (Failed, KeyError):
+        then = {}
+    return {t.family for name, t in now.items() if then.get(name) != t}
 
 
 def refuse(path, reason):
@@ -595,7 +614,11 @@ def affected(base):
 
     if policy:
         checks.add("verdicts-full")
-    if "admin/prove" in changes:
+    # A check of its own that `lean` never imports changes nothing here.
+    package = {p for p in changes if p.startswith(f"{keys.PACKAGE}/")}
+    driver = (package and package & set(keys.closure("lean", root=ROOT))) | changes & {"admin/prove"}
+    handled = package - driver
+    if driver:
         # It holds the steps' own code. These two run only on x86_64, and `left`
         # names the file.
         checks |= CHECKS.keys() - {"vectors", "kraken", "verdicts"}
@@ -604,7 +627,7 @@ def affected(base):
     if any(re.fullmatch(r"rind/src/low/aarch64/(aws_lc/)?sha1[^/]*", p) for p in changes):
         seeds |= {"Rind.Aarch64.Sha1NohwRoutine", "Rind.Aarch64.Sha1HwRoutine"}
     left = []
-    handled = {p for p in changes if COVERED.fullmatch(p) or p.startswith("proofs/") and p.endswith(".lean")
+    handled |= {p for p in changes if COVERED.fullmatch(p) or p.startswith("proofs/") and p.endswith(".lean")
                or any(re.fullmatch(check.paths, p) for check in CHECKS.values())}
     packages = set()
     if "proofs/lake-manifest.json" in changes:
@@ -644,7 +667,10 @@ def affected(base):
             old = None
         if old != cargo_versions(1):
             selected.update(families)
-    under_all = {"admin/prove", "admin/translation-cache.sh", "admin/kernel-replay-cache.py", "admin/lean-translations", "rind/build.rs"}
+    if manifests := {p for p in changes if p.startswith(f"{extraction.DIRECTORY}/")}:
+        handled |= manifests
+        selected |= retranslated(manifests, versions)
+    under_all = {*driver, "admin/kernel-replay-cache.py", "admin/lean-translations", "rind/build.rs"}
     old, new = versions(lean_copies.LAKEFILE)
     if lake_inputs(old) == lake_inputs(new):
         handled.add(lean_copies.LAKEFILE)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check admin/prove-bytes on a synthetic block and on admin/prove's live artifacts."""
 
+import contextlib
 from contextlib import redirect_stderr, redirect_stdout
 import importlib.machinery
 import importlib.util
@@ -26,19 +27,17 @@ pb = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name
 loader.exec_module(pb)
 
 
+import lean_dependencies
 import lean_registry
+from prove_lib import bytes as prove_bytes, cache, cosim, hol_light, host, isa, keys, lean
+from prove_lib.hol import Catalog
+from prove_lib.host import Failed
 
 
 def scratch(test, inside=False):
     """An empty directory for `test`, `inside` the checkout if it asks."""
     (ROOT / ".tmp").mkdir(exist_ok=True)
     return Path(test.enterContext(tempfile.TemporaryDirectory(dir=ROOT / ".tmp" if inside else None)))
-
-
-def rooted_hash(prove):
-    """The definition of `rooted_hash` in admin/prove."""
-    start = prove.index("rooted_hash() {")
-    return prove[start:prove.index("\n}\n", start) + 3]
 
 
 def refuses_each(test, source, changes, check, message="unsupported Rust wrapper binding"):
@@ -162,75 +161,72 @@ class OnePassTests(unittest.TestCase):
 
 
 class ResultKeyTests(unittest.TestCase):
-    # Load the driver's actual definitions and object parser without running a proof.
-    # Only the shell derivation and large source trees are stand-ins.
-    script = r"""
-set -euo pipefail
-export XDG_CACHE_HOME=$PWD/cache
-source <(sed -n '/^check_count() {/,/^}/p; /^sample_memory_gib() {/,/^}/p; /^jobs_fitting() {/,/^}/p; /^triple() {/,/^arm_pilot() (/ { /^arm_pilot() (/!p; }' admin/prove)
-result_shells[hol-light]=fixture
-for job in hol-light-x86_64 hol-light-x86_64-unit hol-light-armv7 bytes cosim lean; do
-    if [[ $job == lean ]]; then
-        result_hash key lean proofs/hol-light/objects.txt
-    else
-        result_hash key "$job"
-    fi
-    cat key
-done
-"""
+    """That each check's key covers what its result can depend on, and no more. The
+    real modules compute the keys of a copy of the checkout, in which only the
+    dev shells and the large source trees are stand-ins."""
+
+    HOL = {"hol-light-x86_64", "hol-light-x86_64-unit"}
+    HOL_LIGHT = HOL | {"hol-light-armv7"}
+    ALL = HOL_LIGHT | {"cosim", "bytes", "lean"}
 
     def setUp(self):
         self.work = scratch(self)
-        for name in ("admin/prove", "admin/translation-cache.sh", ".github/workflows/prove.yml",
-                     "proofs/hol-light/objects.txt", "admin/apple-bytes", "admin/verified.py", "admin/prove-bytes", "admin/import-mlkem-native",
+        for name in ("admin/prove", "admin/prove_lib", ".github/workflows/prove.yml", "proofs/hol-light/objects.txt",
+                     "admin/apple-bytes", "admin/verified.py", "admin/prove-bytes", "admin/import-mlkem-native",
                      "ALGORITHMS.md", "benchmarks/verified", "Cargo.lock", "rind/Cargo.toml"):
             path = self.work / name
             path.parent.mkdir(parents=True, exist_ok=True)
             if (ROOT / name).is_dir():
-                shutil.copytree(ROOT / name, path)
+                shutil.copytree(ROOT / name, path, ignore=shutil.ignore_patterns("__pycache__"))
             else:
                 shutil.copy(ROOT / name, path)
         # Fill each declared path with a tiny input. Expand globs in the real checkout.
-        inventory = self.script.split("result_shells[")[0] + """
-files_hash() { printf '%s\\n' "$@" >&3; }
-for job in hol-light-x86_64 bytes lean cosim; do
-    result_inputs "$job" >"$XDG_CACHE_HOME/$job"
-done 3>&1
-"""
-        inventory = inventory.replace("$PWD/cache", "$1/cache")
-        paths = subprocess.check_output(["bash", "-c", inventory, "_", self.work], cwd=ROOT, text=True)
-        for name in set(paths.splitlines()) | {"admin/vg-bytes", "proofs/verified-garbage/RindIsa/Proven.lean",
-                                              "rind/src/low/x86_64/wrapper.rs"}:
+        with contextlib.chdir(ROOT):
+            declared = keys.expand([*keys.COMMON, *hol_light.INPUTS, *cosim.INPUTS, *prove_bytes.INPUTS, *isa.INPUTS, *lean.INPUTS])
+        for name in declared:
             path = self.work / name
-            if (ROOT / name).is_dir():
-                path.mkdir(parents=True, exist_ok=True)
-            else:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.touch()
+            if path.exists():
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.mkdir() if (ROOT / name).is_dir() else path.touch()
+        self.enterContext(patch.object(keys, "shell", "the derivation of {}".format))
 
     def keys(self):
-        lines = subprocess.check_output(["bash", "-c", self.script], cwd=self.work, text=True)
-        return dict(line.rsplit("-", 1) for line in lines.splitlines())
+        with contextlib.chdir(self.work):
+            x86_64, armv7 = (hol_light.job(arch, Catalog(arch)) for arch in ("x86_64", "armv7"))
+            return {
+                "hol-light-x86_64": x86_64.key("hol-light-x86_64"), "hol-light-x86_64-unit": x86_64.key("hol-light-x86_64-unit"),
+                "hol-light-armv7": armv7.key("hol-light-armv7"), "cosim": cosim.job().key("cosim"),
+                "bytes": prove_bytes.job().key("bytes"), "lean": lean.job().key("lean", ["proofs/hol-light/objects.txt"]),
+            }
+
+    def assert_affects(self, name, old, new, affected):
+        path = self.work / name
+        existed = path.exists()
+        original = path.read_text() if existed else ""
+        changed = original.replace(old, new, 1)
+        self.assertNotEqual(original, changed)
+        path.write_text(changed)
+        try:
+            after = self.keys()
+            self.assertEqual({k for k in self.ALL if self.baseline[k] != after[k]}, affected)
+        finally:
+            path.write_text(original) if existed else path.unlink()
 
     def test_scope(self):
-        baseline = self.keys()
-        hol = {"hol-light-x86_64", "hol-light-x86_64-unit"}
-        self.assertEqual(set(baseline), hol | {"hol-light-armv7", "cosim", "bytes", "lean"})
+        self.baseline = self.keys()
         for name, old, new, affected in [
-            ("admin/prove", "cosim_split() {", "cosim_split() { false;", {"cosim"}),
-            ("admin/prove", "hol_axioms_print() {", "hol_axioms_print() { false;", {"bytes"}),
-            ("admin/prove", "kernel_replay() {", "kernel_replay() { false;", {"lean"}),
-            ("admin/translation-cache.sh", "cached_locked() {", "cached_locked() { false;", {"bytes", "lean"}),
-            ("admin/prove", "hol_light_compile() {", "hol_light_compile() { false;", {"cosim", "bytes"}),
-            ("admin/prove", "vg() {", "vg() { false;", set()),
-            ("proofs/hol-light/objects.txt", "proof x86_64 ", "proof x86_64 new.ml\nproof x86_64 ", hol | {"bytes"}),
+            ("proofs/hol-light/objects.txt", "proof x86_64 ", "proof x86_64 new.ml\nproof x86_64 ", self.HOL | {"bytes"}),
             ("proofs/hol-light/objects.txt", "x25519_NEON", "changed", {"hol-light-armv7", "bytes"}),
-            (".github/workflows/prove.yml", "check: hol-light x86_64", "check: changed", hol),
+            (".github/workflows/prove.yml", "check: hol-light x86_64", "check: changed", self.HOL),
             (".github/workflows/prove.yml", "admin/prove bytes", "admin/prove changed", {"bytes"}),
             (".github/workflows/prove.yml", "admin/prove vg", "admin/prove changed", set()),
+            ("admin/prove", "", "edit", self.ALL),
             ("admin/vg-bytes", "", "edit", set()),
             ("admin/hol-axioms-armv7", "", "edit", {"bytes", "lean"}),
             ("admin/apple-bytes", "import argparse\n", "import argparse  # edit\n", {"bytes", "lean"}),
+            ("admin/verified.py", "", "# edit\n", self.HOL_LIGHT | {"bytes", "lean"}),
+            ("admin/kernel-replay-fixtures/SorryFixture.lean", "", "edit", {"lean"}),
             # Of these files, `bytes` hashes only what it reads.
             ("ALGORITHMS.md", "", "edit", set()),
             ("ALGORITHMS.md", "<!-- admin/prove-bytes inventory -->\n", "<!-- admin/prove-bytes inventory -->\nedit", {"bytes"}),
@@ -240,63 +236,75 @@ done 3>&1
             ("Cargo.lock", 'name = "aws-lc-rs"\nversion = "', 'name = "aws-lc-rs"\nversion = "9', set()),
             ("Cargo.lock", 'name = "cfg-if"\nversion = "', 'name = "cfg-if"\nversion = "9', {"bytes"}),
             ("admin/wrapper-abi/manifest.py", "", "edit", {"bytes", "lean"}),
-            ("rind/src/low/x86_64/wrapper.rs", "", "edit", {"bytes"}),
+            # A build fills this, so a key that hashed it would never repeat.
+            ("admin/wrapper-abi/built", "", "edit", set()),
+            ("rind/src/low/x86_64/wrapper.rs", "", "edit", {"bytes", "lean"}),
+            ("rind/src/high/wrapper.rs", "", "edit", {"bytes"}),
             ("proofs/verified-garbage/RindIsa/Proven.lean", "", "edit", {"bytes"}),
             ("proofs/Rind/X86_64/Rattle.lean", "", "edit", {"bytes"}),
             ("proofs/Rind/Armv7/Aes/FunsExternal.lean", "", "edit", {"bytes"}),
-            ("thirdparty/s2n-bignum/RIND.md", "", "edit", set(baseline)),
+            ("thirdparty/s2n-bignum/RIND.md", "", "edit", self.ALL),
         ]:
             with self.subTest(name=name, old=old):
-                path = self.work / name
-                original = path.read_text() if path.exists() else ""
-                changed = original.replace(old, new, 1)
-                self.assertNotEqual(original, changed)
-                path.write_text(changed)
-                try:
-                    keys = self.keys()
-                    self.assertEqual({k for k in baseline if baseline[k] != keys[k]}, affected)
-                finally:
-                    path.write_text(original)
+                self.assert_affects(name, old, new, affected)
+
+    def test_module_scope(self):
+        self.baseline = self.keys()
+        affected = {
+            **dict.fromkeys(("__init__", "__main__", "cli", "host", "keys"), self.ALL),
+            "asm": self.HOL_LIGHT | {"cosim", "bytes", "lean"},
+            "hol": self.HOL_LIGHT | {"cosim", "bytes"},
+            **dict.fromkeys(("hol_light", "hol_batch"), self.HOL_LIGHT),
+            "cosim": {"cosim"},
+            **dict.fromkeys(("bytes", "hol_axioms"), {"bytes"}),
+            **dict.fromkeys(("isa", "cache", "lake"), {"bytes", "lean"}),
+            **dict.fromkeys(("lean", "manifest", "extract", "normalize", "tables", "replay", "quotes"), {"lean"}),
+            **dict.fromkeys(("vg", "session", "spec", "drop_listings"), set()),
+        }
+        # A module this misses may belong in a key.
+        self.assertEqual({path.stem for path in (ROOT / keys.PACKAGE).glob("*.py")}, set(affected))
+        for module, jobs in affected.items():
+            with self.subTest(module=module):
+                self.assert_affects(f"{keys.PACKAGE}/{module}.py", "", "# edit\n", jobs)
+
+    def test_the_lean_pass_leaves_the_runner_to_its_job_s_key(self):
+        def digest(*names, pass_key):
+            with patch.object(lean_dependencies, "input_paths", lambda: names):
+                return lean_dependencies.input_digest((), pass_key=pass_key)
+
+        for name in (f"{keys.PACKAGE}/hol_light.py", "admin/prove"):
+            self.assertEqual(digest(name, pass_key=True), digest(pass_key=True))
+            self.assertNotEqual(digest(name, pass_key=False), digest(pass_key=False))
+        self.assertNotEqual(digest("proofs/extract/x86_64.toml", pass_key=True), digest(pass_key=True))
 
     def test_an_unreadable_input_gives_no_key(self):
         for name, old in [
             ("ALGORITHMS.md", "<!-- end admin/prove-bytes inventory -->"), ("benchmarks/verified/aes.toml", "[[verified]]"),
-            ("Cargo.lock", 'name = "cfg-if"'), ("rind/build.rs", None),
+            ("Cargo.lock", 'name = "cfg-if"'), ("rind/build.rs", None), (f"{keys.PACKAGE}/hol_axioms.py", None),
         ]:
-            with self.subTest(name=name):
-                path = self.work / name
+            with self.subTest(name=name), contextlib.chdir(self.work):
+                path = Path(name)
                 original = path.read_text()
-                if old is None:
-                    path.unlink()
-                else:
-                    path.write_text(original.replace(old, "[["))
+                path.unlink() if old is None else path.write_text(original.replace(old, "[["))
                 try:
-                    result = subprocess.run(["bash", "-c", self.script], cwd=self.work, capture_output=True, text=True)
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertNotIn("\nbytes-", result.stdout)
+                    with self.assertRaises((Failed, OSError, ValueError, subprocess.CalledProcessError)):
+                        prove_bytes.job().key("bytes")
                 finally:
                     path.write_text(original)
 
-    def test_helper_closure(self):
-        # Bash emits only the selected definitions. Check references in their
-        # bodies, including trap handlers and commands passed to cached.
-        names = set(re.findall(r"^(\w+)\(\) [({]", "\n".join(
-            (ROOT / "admin" / file).read_text() for file in ("prove", "translation-cache.sh")), re.M))
-        for job in ("hol-light-x86_64", "cosim", "bytes", "lean"):
-            content = (self.work / "cache" / job).read_text()
-            if job == "lean":
-                # Skip dispatch for other commands, retaining the full Lean driver.
-                start = content.index("if [[ $only == vg ]];")
-                content = content[:content.index("if [[ -z $only || $only == bytes ]];")] + content[content.index("# Parallel workers inherit", start):]
-            selected = set(re.findall(r"^(\w+) ?\(\)", content, re.M))
-            # Only shell commands, not paths, variable names or embedded prose.
-            calls = set(re.findall(r"(?:^\s*|\$\(|<\(|&& |\|\| |trap )(\w+)(?=[ ;\n])", content, re.M))
-            calls.update(re.findall(r'^\s*cached "\S+" "\S+" (\w+)', content, re.M))
-            if job == "lean":
-                # These branches exit before computing the whole Lean key.
-                calls -= {"spec_tests"}
-            # result_inputs emits its selected branch into the hash directly.
-            self.assertEqual((calls & names) - selected - {"result_inputs"}, set(), job)
+    def test_the_generated_tables_come_before_the_bytes_key(self):
+        done = []
+        with patch.object(prove_bytes, "run", lambda args: done.append(args)), \
+                patch.object(prove_bytes, "job", lambda: SimpleNamespace(save=lambda *_: done.append("key"))):
+            prove_bytes.main(SimpleNamespace(key_only=True))
+        self.assertEqual(done, [["admin/import-vg-models", "--tables"], "key"])
+
+    def test_an_import_the_key_cannot_follow_is_refused(self):
+        for text in ("import prove_lib.host\n", "from . import host\n"):
+            with self.subTest(text=text), contextlib.chdir(self.work):
+                Path(keys.PACKAGE, "cosim.py").write_text(text)
+                with self.assertRaisesRegex(Failed, "cannot follow"):
+                    cosim.job().key("cosim")
 
 
 class CallDescTests(unittest.TestCase):
@@ -907,36 +915,41 @@ class CallDescTests(unittest.TestCase):
 
 
 class LeanKeyWrapperTests(unittest.TestCase):
-    def test_a_type_aeneas_gives_a_stand_in_is_in_the_lean_result_key(self):
-        prove = (ROOT / "admin/prove").read_text()
-        gather = prove.index('    mapfile -t wrote <"$out/aeneas-wrote"\n    mapfile -d')
-        key_call = prove.index('result_shell=prove result_hash "$out/lean-normalized" lean ', gather)
-        self.assertIn('"${templates[@]}"', prove[key_call:prove.index("# Keep the normalized translation key", key_call)])
-        rooted = rooted_hash(prove)
+    def translated(self):
+        """The files that `lean.Lean.key` hashes."""
+        listed = []
 
+        class Job:
+            def key(self, _name, paths):
+                listed.extend(map(str, paths))
+                return "key"
+
+        with patch.multiple(lean, job=Job, proof_files=list, capture=lambda *_: "", write=lambda *_: None), \
+                patch.object(host, "files_hash", lambda _: ""):
+            lean.Lean.key(SimpleNamespace(options=SimpleNamespace(key_only=False)), "")
+        return listed
+
+    def test_a_type_aeneas_gives_a_stand_in_is_in_the_lean_result_key(self):
         def key(type_, lines="1:0-2:1", stale="U8"):
-            with tempfile.TemporaryDirectory() as work:
-                for wrote, name, t in (("lean-x", "Funs", type_), ("lean-old", "Funs", stale)):
-                    path = Path(work, "out", wrote, "Rind", f"{name}External_Template.lean")
+            with tempfile.TemporaryDirectory() as work, contextlib.chdir(work):
+                for wrote, t in (("lean-x", type_), ("lean-old", stale)):
+                    path = Path(host.OUT, wrote, "Rind/FunsExternal_Template.lean")
                     path.parent.mkdir(parents=True)
                     path.write_text(f"/-- [f]\n    Source: 'rind/src/x.rs', lines {lines} -/\naxiom f : {t}\n")
-                Path(work, "out/aeneas-wrote").write_text("out/lean-x\n")
-                return subprocess.check_output(
-                    ["bash", "-euc", f'out=out\n{rooted}\n{prove[gather:prove.index(chr(10), prove.index("mapfile -d", gather))]}\nrooted_hash "${{templates[@]}}"'],
-                    cwd=work, text=True)
+                cache.WROTE.write_text(f"{host.OUT}/lean-x\n")
+                templates = [path for path in self.translated() if path.endswith("_Template.lean")]
+                self.assertEqual(templates, [f"{host.OUT}/lean-x/Rind/FunsExternal_Template.lean"])
+                return host.rooted_hash(templates)
 
         self.assertNotEqual(key("U8"), key("U16"))
         # Nor does code that only moved, or what an earlier run left, change it.
         self.assertEqual(key("U8"), key("U8", lines="7:0-8:1", stale="U16"))
 
     def test_mldsa_pointwise_register_swap_invalidates_lean_result_key(self):
-        prove = (ROOT / "admin/prove").read_text()
-        key_call = prove.index('result_shell=prove result_hash "$out/lean-normalized" lean ')
-        emit_call = prove.index('--emit "../$out/assembly-axioms"')
-        self.assertEqual(prove.count('--emit "../$out/assembly-axioms"'), 1)
-        self.assertLess(emit_call, key_call, "admin/prove must emit assembly-axioms before hashing translations")
-        key_end = prove.index('files_hash "$out/lean-normalized" benchmarks/lean-proofs.json', key_call)
-        self.assertIn('"$out/assembly-axioms"', prove[key_call:key_end])
+        with tempfile.TemporaryDirectory() as work, contextlib.chdir(work):
+            host.OUT.mkdir(parents=True)
+            cache.WROTE.write_text("")
+            self.assertIn(str(lean.AXIOMS), self.translated())
 
         bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
         with warnings.catch_warnings():
@@ -946,10 +959,8 @@ class LeanKeyWrapperTests(unittest.TestCase):
             def emit_and_hash(hol_mod, work):
                 out = work / "assembly-axioms"
                 bindings["emit"](out, hol_mod)
-                digest = subprocess.check_output(
-                    ["bash", "-euo", "pipefail", "-c", f'{rooted_hash(prove)}\nrooted_hash "$1"', "_", "assembly-axioms"],
-                    cwd=work, text=True,
-                )
+                with contextlib.chdir(work):
+                    digest = host.rooted_hash(["assembly-axioms"])
                 return (out / "X86_64/MlDsaLinked.lean").read_text(), digest
 
             (x86_1, hash_1), again = emit_and_hash(hol, scratch(self, inside=True)), emit_and_hash(hol, scratch(self, inside=True))
@@ -1291,6 +1302,21 @@ class ReleaseWordTests(unittest.TestCase):
         self.assertIn("def vg.h : List Piece", text)
         routines["vg::f::f"] = (*routines["vg::f::f"][:2], [static(bytes(7) + b"\1")], False)
         self.assertIn("def vg.K : List (BitVec 64)", render("F", routines))
+
+    def test_loaded_function_address(self):
+        """Code that loads a function's address names it by its Rust path; nothing else outside `.rodata` passes."""
+        path, bounds = "rind::low::aarch64::vg::g::g", {"g": ".text.g", "shared": ".text.f", "D": ".data.D"}
+        items = [("unit.o", "g", path), ("unit.o", "shared", "f::shared"), ("unit.o", "D", "f::D")]
+        build = SimpleNamespace(items=lambda: items, arch="aarch64")
+        build.symbol = lambda path: isa.Build.symbol(build, path)
+        named = lambda target: isa.named_target(
+            "f::f", "aarch64", "unit.o", isa.asm.Relocation(0, self.PAGE, target), build, {}, {}, {})
+        with (patch.object(isa.asm, "symbols", return_value=[]),
+              patch.object(isa.asm, "defined", lambda obj, name: isa.asm.Bounds(bounds[name], 0, 4))):
+            self.assertEqual([named("g"), named(".text.g"), named(".text.g+0x4")], [path, path, f"{path}+0x4"])
+            for refused in ("shared", "D", "missing", ".text.missing"):
+                with self.subTest(refused), self.assertRaises(Failed):
+                    named(refused)
 
     def test_strays(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -545,11 +545,10 @@
           # code they are of, for Apple's targets too, which `admin/apple-bytes`
           # compares with Linux's, with llvm-objdump to read it, the Python that
           # compares that code with the code upstream's proofs check, the
-          # cross tools that assemble Vale's and aws-lc's, and flock, which
-          # keeps runs in one worktree from rewriting each other's files. On
-          # Linux, `admin/prove session` checkpoints and restores HOL Light
-          # with DMTCP, and the AArch32 model's cosimulation runs under
-          # qemu-arm; qemu-user builds only on Linux.
+          # cross tools that assemble Vale's and aws-lc's. On Linux,
+          # `admin/prove session` checkpoints and restores HOL Light with
+          # DMTCP, and the AArch32 model's cosimulation runs under qemu-arm;
+          # qemu-user builds only on Linux.
           hol-light = mkDevShell {
             packages = [
               (rust-stable.minimal.override {
@@ -570,7 +569,6 @@
               pkgs.git
               pkgs.python3
               debian-cross-tools
-              pkgs.flock
             ]
             ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
               pkgs.dmtcp
@@ -744,8 +742,7 @@
                 cargo-modules
                 rustfmt-unstable
                 release-plz
-                # admin/translation-cache-test, which the ledger module runs,
-                # locks as admin/prove does.
+                # admin/memory-budget-test locks as admin/prove once did.
                 flock
               ];
 
@@ -959,7 +956,6 @@
                 pkgs.git
                 pkgs.curl
                 pkgs.python3
-                pkgs.flock
               ]
               ++ pkgs.lib.optionals (system == "x86_64-linux") [
                 sde

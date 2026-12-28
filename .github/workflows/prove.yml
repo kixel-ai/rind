@@ -12,7 +12,7 @@ name: prove
 # Strict Lean checks include fresh kernel replay and the compiled axiom audit.
 #
 # Bytes, Lean, each HOL Light target and the cosimulation cache a passing verdict
-# under the key that `result_key` in `admin/prove` computes from their
+# under the key that `admin/prove_lib/keys.py` computes from their
 # inputs, saved only on main. A caller's `mode` says how far to trust them:
 #
 # - `push` (nightly.yml): runs only the cached checks, looks each key up, and
@@ -80,6 +80,7 @@ on:
       - admin/kernel-replay.lean
       - admin/kernel-replay-cache.py
       - admin/kernel-replay-cache-test
+      - admin/kernel-replay-fixtures/**
       - admin/lean_source.py
       - admin/lean_registry.py
       - admin/lean_axioms.py
@@ -112,10 +113,10 @@ on:
       - admin/olean-audit-fixtures/**
       - admin/tcb-allowlist
       - admin/prove
+      - admin/prove_lib/**
       - admin/check-quote.sh
       - admin/proof-quotes-hand-models
       - admin/verified.py
-      - admin/translation-cache.sh
       - admin/proof-quotes
       - admin/import-proof-quotes
       - admin/import-fiat

@@ -51,6 +51,7 @@ from lean_foundations import (
     within,
 )
 from lean_source import strip
+from prove_lib import manifest as extraction
 from s2n_fork import changed_files, forked
 
 
@@ -1250,10 +1251,11 @@ def locked(packages, edge):
 
 
 def translated_crates():
-    """Name the crates whose items admin/prove's Charon `--include` arguments translate."""
+    """Name the crates whose items Charon's `--include` flags in proofs/extract/ translate."""
     names = set()
-    for arg in re.findall(r"--include\s+('[^']*'|\S+)", (ROOT / "admin/prove").read_text()):
-        names.update(re.findall(r"(?<![:\w])([a-z_][a-z_0-9]*)::", arg))
+    for flag in extraction.flags(ROOT):
+        if flag.startswith("--include "):
+            names.update(re.findall(r"(?<![:\w])([a-z_][a-z_0-9]*)::", flag))
     return names - {"crate", "core", "alloc", "std"}
 
 
@@ -1298,8 +1300,8 @@ def checksum(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
-# Prose that nothing the Lean job runs reads. `lean_proof_files` in admin/prove
-# and prove.yml's push paths leave out the same files, which
+# Prose that nothing the Lean job runs reads. `proof_files` in
+# admin/prove_lib/lean.py and prove.yml's push paths leave out the same files, which
 # admin/proof-docs-test checks. Name each path: admin/prove reads other Markdown,
 # such as thirdparty/s2n-bignum/RIND.md.
 PROOF_DOCS = ("proofs/README.md", "proofs/docs/*.md", "proofs/ledger/*.md")
@@ -1309,11 +1311,11 @@ PROOF_DOCS = ("proofs/README.md", "proofs/docs/*.md", "proofs/ledger/*.md")
 # a scoped run to.
 INPUT_PATHSPECS = (
     "proofs", "admin/lean_*.py", "admin/lean-reviewed", "admin/lean-modules", "admin/lean-translations",
-    "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/prove-bytes", "admin/kernel-replay*",
+    "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/prove_lib", "admin/lean-copies", "admin/prove-bytes", "admin/kernel-replay*",
     "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/s2n_fork.py", "admin/proof-quotes",
     "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/verified.py", "admin/proof-quotes-hand-models", "admin/assembly-wrapper-bindings",
     "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/kraken-objects", "admin/aarch64-words", "admin/vg-*",
-    "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
+    "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
     *(f":(exclude){doc}" for doc in PROOF_DOCS),
 )
 
@@ -1337,7 +1339,7 @@ def input_digest(roots, *, pass_key=False):
     for name in input_paths():
         # The CI pass hashes the scoped driver separately. Keep strict evidence
         # and the replay's before/after check bound to the entire checkout.
-        if pass_key and name in ("admin/prove", "proofs/hol-light/objects.txt"):
+        if pass_key and (name in ("admin/prove", "proofs/hol-light/objects.txt") or name.startswith("admin/prove_lib/")):
             continue
         with (ROOT / name).open("rb") as f:
             inputs.append((name, hashlib.file_digest(f, "sha256").hexdigest()))

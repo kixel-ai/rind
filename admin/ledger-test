@@ -262,6 +262,7 @@ class RenderTests(unittest.TestCase):
         (root / "admin").mkdir()
         for tool in ("ledger", "audit-scope", "foundation_sources.py", "lean_source.py", "lean_registry.py", "lean_axioms.py", "lean_copies.py", "lean_dependencies.py", "lean_foundations.py", "verified.py", "s2n_fork.py"):
             shutil.copy(ROOT / "admin" / tool, root / "admin")
+        shutil.copytree(ROOT / "admin/prove_lib", root / "admin/prove_lib", ignore=shutil.ignore_patterns("__pycache__"))
         split = ("Core/Basic", "Spec/Nist", "Exec/Rfc8439", "ChaChaLeakage", "X86_64/SimdTypes")
         for name, source in {
             "thirdparty/s2n-bignum/RIND.md": "",

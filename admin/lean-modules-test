@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise module headers and scoped checks through admin/prove lean."""
 
+import faulthandler
+import fcntl
 import json
 import re
 import os
@@ -9,6 +11,10 @@ import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import mock
+
+sys.dont_write_bytecode = True
 
 import git_env
 
@@ -70,8 +76,9 @@ modules = ["MlKem.TypesExternal"]
 """
 
 git_env.clear()
+# A run that waits for a lock fails here, not at the caller's deadline.
+faulthandler.dump_traceback_later(600, exit=True)
 ROOT = Path(__file__).resolve().parents[1]
-BASH = shutil.which("bash")
 
 
 def write(path, source):
@@ -87,6 +94,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     shutil.copy2(ROOT / "admin/test-scope.toml", root / "admin")
     for script in ("prove", "lean-modules", "lean-copies", "lean_copies.py", "lean_source.py", "lean_axioms.py", "lean_foundations.py", "verified.py", "s2n_fork.py", "memory-budget"):
         shutil.copy2(ROOT / "admin" / script, root / "admin")
+    shutil.copytree(ROOT / "admin/prove_lib", root / "admin/prove_lib", ignore=shutil.ignore_patterns("__pycache__"))
     (root / "admin/lean-copies").chmod(0o755)
     lakefile = f'[[lean_lib]]\nname = "RindGenerated"\nglobs = [\n]\n'
 
@@ -119,14 +127,13 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "proofs/DropPaths.lean", "import Rind.Drop.Aarch64Code\n")
     write(root / "admin/test-hol-axioms.lean", "import Rind.Hol\nimport Rind.HolOther\n")
 
-    # Stub the upstream quote checks and P-256 table generation.
-    for script in ("import-fiat", "import-proof-quotes", "proof-quotes", "import-vg-models"):
+    # Stub the upstream quote checks, and stop at the first step past the checks of
+    # the sources, the P-256 table generation.
+    for script in ("import-fiat", "import-proof-quotes", "proof-quotes"):
         write(root / "admin" / script, "#!/bin/sh\nexit 0\n")
         (root / "admin" / script).chmod(0o755)
-
-    for tool in ("rustc", "lake", "cake_lpr"):
-        stub = root / tool
-        write(stub, f"#!/bin/sh\necho 'reached {tool}' >&2\nexit 42\n")
+    for stub in (root / "admin/import-vg-models", root / "cake_lpr"):
+        write(stub, f"#!/bin/sh\necho 'reached {stub.name}' >&2\nexit 42\n")
         stub.chmod(0o755)
     env = {**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}"}
 
@@ -138,10 +145,10 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     # bash from PATH, since Windows looks in System32, which may hold WSL's, first.
     command = [shutil.which("bash"), "admin/prove", "lean"]
     valid = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
-    assert valid.returncode == 42 and "reached rustc" in valid.stderr, valid
+    assert valid.returncode == 42 and "reached import-vg-models" in valid.stderr, valid
 
-    # Exercise the CLI through its first toolchain check. Empty diffs must
-    # stop even earlier, since an empty module array means a full build.
+    # Exercise the CLI through its checks of the sources. Empty diffs must
+    # stop there too, since an empty module list means a full build.
     def git(*args):
         subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com",
                         "-c", "commit.gpgSign=false", *args], cwd=root, check=True)
@@ -295,7 +302,6 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "admin/tcb-allowlist", "# header\nproofs/Rind/Trusted.lean trusted\n")
     write(root / "admin/kernel-replay.lean", "")
     write(root / "admin/ledger", "")
-    write(root / "admin/translation-cache.sh", "")
     write(root / "proofs/lean-toolchain", "v1\n")
     write(root / "proofs/new-policy.toml", "")
     exemptions = root / "proofs/Rind/CallBoundary.lean"
@@ -418,46 +424,63 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     assert not select()["check"], select()
     (root / "rind/src/low/arm/power5.s").unlink()
 
+    # What follows runs parts of the driver itself, in the fixture's checkout.
+    from prove_lib import cli, host, isa, lean, replay
+
+    os.chdir(root)
+    fixture = mock.patch.object(host, "ROOT", root)
+    fixture.start()
+
+    def scoped(modules=(), checks=(), changed="main", **options):
+        """A run whose diff selected these modules and steps."""
+        run = lean.Lean(cli.Options(only="lean", changed=changed, modules=list(modules), **options))
+        run.checks = list(checks)
+        return run
+
+    class Reached(Exception):
+        """A stub ends the run."""
+
+    def reached(*args, **_):
+        raise Reached(*args)
+
     # A named Kraken run must build the driver's own imports before lean --run.
     write(root / "proofs/Foundations/Isa/X86_64.lean", "import RindIsa.Proven\npublic import all Rind.X86_64.Program\n")
-    block = r"""
-        source <(sed -n '/^kraken_bytes() {/,/^}/p' admin/prove)
-        uname() { echo 'Linux x86_64'; }
-        lake_build() { printf '%s\n' "$@"; }
-        lean_check() { echo "lean $*"; }
-        cd proofs
-        kraken_bytes
-    """
-    ran = subprocess.check_output([BASH, "-ec", block], cwd=root, text=True)
-    assert ran.splitlines() == ["+RindIsa.Proven", "+Rind.X86_64.Program", "lean --run Foundations/Isa/X86_64.lean"], ran
+    ran = []
+    with (mock.patch.object(lean.lake, "build", ran.append), mock.patch.object(lean.lake, "lean", ran.append),
+          mock.patch("platform.system", lambda: "Linux"), mock.patch("platform.machine", lambda: "x86_64")):
+        lean.kraken_bytes()
+    assert ran == [["+RindIsa.Proven", "+Rind.X86_64.Program"], ["--run", "Foundations/Isa/X86_64.lean"]], ran
     restore("proofs/Foundations/Isa/X86_64.lean")
 
     # The Apple bytes run for the diffs that reach them, and stop the run.
-    write(root / "admin/apple-bytes", "#!/bin/sh\necho \"apple-bytes $*\" >&2\nexit 42\n")
-    (root / "admin/apple-bytes").chmod(0o755)
-    block = r"""hold() { :; }; release() { :; }; eval "$(sed -n '/^due() {/,/^}/p; /^if .*due apple; then$/,/^fi/p' admin/prove)" """
-    for state, status, want in (
-        ("changed=main modules=(Rind.Keccak) checks=(apple)", 42, "apple-bytes check"),
-        ("changed=main modules=(Rind.Keccak) checks=(isa)", 0, ""),
-        ("changed='' modules=() checks=()", 0, ""),
+    for changed, modules, checks, want in (
+        ("main", ["Rind.Keccak"], ["apple"], [["admin/import-vg-models", "--tables"], ["admin/apple-bytes", "check"]]),
+        ("main", ["Rind.Keccak"], ["isa"], [["admin/import-vg-models", "--tables"]]),
+        ("", [], [], [["admin/import-vg-models", "--tables"]]),
     ):
-        ran = subprocess.run([BASH, "-ec", f"{state}\n{block}\n[[ ${{#skipped[@]}} == 0 ]]"], cwd=root, capture_output=True, text=True)
-        assert ran.returncode == status and want in ran.stderr and ("apple-bytes" in ran.stderr) == bool(want), (state, ran)
-    (root / "admin/apple-bytes").unlink()
+        ran = []
+        with mock.patch.object(lean, "run", ran.append), mock.patch.object(lean, "translate", reached):
+            try:
+                scoped(modules, checks, changed).prove()
+            except Reached:
+                pass
+        assert ran == want, (changed, checks, ran)
 
-    driver = (root / "admin/prove").read_text()
-    write(root / "admin/prove", driver + "# edit\n")
-    found = select()
-    assert {"apple", "isa", "pilot", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
-    assert "what the change to admin/prove affects" in found["left"], found
-    prove = found["module"]
-    restore("admin/prove")
-
-    # It runs Aeneas, and says which types are Aeneas's own.
-    write(root / "admin/translation-cache.sh", "# edit\n")
-    found = select()
-    assert found["module"] == prove and found["check"] == ["verdicts-full"] and found["policy"] == ["admin/translation-cache.sh"], found
-    write(root / "admin/translation-cache.sh", "")
+    # The steps' own code, and what runs them, reaches every step and translation.
+    for path in ("admin/prove", "admin/prove_lib/lean.py", "admin/prove_lib/extract.py", "admin/prove_lib/cache.py"):
+        write(root / path, (root / path).read_text() + "# edit\n")
+        found = select()
+        assert {"apple", "isa", "pilot", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
+        assert "Rind.X86_64.MlKem.Funs" in found["module"], found
+        # `cache.py` runs Aeneas, and says which types are Aeneas's own.
+        assert found["policy"] == ([path] if path.endswith("cache.py") else []), found
+        assert (f"what the change to {path} affects" in found["left"]) == (not found["policy"]), found
+        restore(path)
+    # The code of a check that `lean` does not run reaches none.
+    for path in ("admin/prove_lib/hol_light.py", "admin/prove_lib/bytes.py", "admin/prove_lib/vg.py"):
+        write(root / path, (root / path).read_text() + "# edit\n")
+        assert select() == nothing, (path, select())
+        restore(path)
 
     # What decides a verdict checks them all, though it affects no module. Where
     # neither changes, main's run has nothing new to judge.
@@ -547,83 +570,88 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     restore("proofs/Rind/CallBoundary.lean")
 
     # A host that cannot run a step fails only where the diff reaches it.
-    hosts = "uname() { [[ $1 == -m ]] && echo aarch64 || echo 'Linux aarch64'; }\n"
-    block = r"""eval "$(sed -n '/^due() {/,/^}/p; /^skipped=() vectors=/,/^# cake_lpr/p' admin/prove)"; echo ${#skipped[@]}"""
-    for state, want in [
-        ("changed='' modules=() checks=()", 1),
-        ("changed=main modules=(Rind.Keccak) checks=(isa)", 1),
-        ("changed=main modules=(Rind.X86_64.Simd) checks=(vectors)", 1),
-        ("changed=main modules=(Rind.X86_64.Simd) checks=(vectors kraken)", 2),
+    for changed, modules, checks, want in [
+        ("", [], [], 1),
+        ("main", ["Rind.Keccak"], ["isa"], 1),
+        ("main", ["Rind.X86_64.Simd"], ["vectors"], 1),
+        ("main", ["Rind.X86_64.Simd"], ["vectors", "kraken"], 2),
     ]:
-        actual = subprocess.check_output([BASH, "-c", f"{hosts}{state}\n{block}"], cwd=root, text=True)
-        assert int(actual) == want, (state, actual)
+        run = scoped(modules, checks, changed)
+        with (mock.patch("platform.system", lambda: "Linux"), mock.patch("platform.machine", lambda: "aarch64"),
+              mock.patch.object(replay, "Certificates")):
+            run.find_skipped()
+        assert len(run.skipped) == want, (changed, checks, run.skipped)
 
     # Report a skipped comparison only when this run was due to make it.
-    block = r"""python3() { echo "$3"; }; files_hash() { :; }; skipped=($vectors) modules=(${changed:+Rind.Keccak}) policy=() out=verdicts
-mkdir -p verdicts/kernel-replay
-eval "$(sed -n '/^due() {/,/^}/p; /^due_verdicts() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)"; echo "${skipped[@]}" """
     unjudged = "the verdicts in benchmarks/lean-proofs.json (they need every other check listed here)"
-    for state, want in [
-        ("bv_lrat=1 changed='' checks=()", "verdicts/kernel-replay/dependencies"),
-        ("bv_lrat='' changed='' checks=()", unjudged),
-        ("bv_lrat=1 changed='' checks=() vectors=vectors", f"vectors {unjudged}"),
-        ("bv_lrat=1 changed=main checks=(verdicts-full)", "--changed"),
-        ("bv_lrat='' changed=main checks=(verdicts-full)", unjudged),
-        ("bv_lrat=1 changed=main checks=(verdicts-delta)", "--delta"),
-        ("bv_lrat='' changed=main checks=(verdicts-delta)", unjudged),
-        ("bv_lrat='' changed=main checks=()", ""),
-        ("bv_lrat=1 changed=main checks=()", ""),
+    write(root / ".tmp/prove/lean-normalized", "")
+    write(root / ".tmp/prove/kernel-replay/dependencies/graph", "")
+    for missed, changed, checks, skipped, want, left in [
+        (False, "", [], [], ".tmp/prove/kernel-replay/dependencies", []),
+        (True, "", [], [], None, [unjudged]),
+        (False, "", [], ["vectors"], None, ["vectors", unjudged]),
+        (False, "main", ["verdicts-full"], [], "--changed", []),
+        (True, "main", ["verdicts-full"], [], None, [unjudged]),
+        (False, "main", ["verdicts-delta"], [], "--delta", []),
+        (True, "main", ["verdicts-delta"], [], None, [unjudged]),
+        (True, "main", [], [], None, []),
+        (False, "main", [], [], None, []),
     ]:
-        actual = subprocess.check_output([BASH, "-c", f"{state}\n{block}"], cwd=root, text=True)
-        assert actual.strip() == want, (state, actual)
+        run, ran = scoped(["Rind.Keccak"] if changed else [], checks, changed), []
+        run.skipped, run.certificates = skipped, SimpleNamespace(missed=missed)
+        with mock.patch.object(lean, "status_of", lambda args: ran.append(list(map(str, args))) or 0), mock.patch.object(host, "jobs_fitting", lambda *_: 1):
+            run.check_verdicts("affected")
+        assert [args[3] for args in ran] == ([want] if want else []) and run.skipped == left, (missed, changed, checks, ran, run.skipped)
+
+    # A delta run that another target's theorem depends on starts again in full.
+    run = scoped(["Rind.Keccak"], ["verdicts-delta"])
+    run.certificates = SimpleNamespace(missed=False)
+    with mock.patch.object(lean, "status_of", lambda args: 3), mock.patch.object(host, "jobs_fitting", lambda *_: 1):
+        assert run.check_verdicts("affected") == "rerun"
+        run.checks = ["verdicts-full"]
+        assert run.check_verdicts("affected") is None and run.stale
 
     write(root / "proofs/lakefile.toml", 'name = "trial"\n' + (root / "proofs/lakefile.toml").read_text())
     assert "Rind.X86_64.MlKem.Funs" in affected("--changed")
 
-    # Run the real parser with the toolchain-independent part of the driver.
     for ci, options, want in [
-        ("false", [], root / "cache/rind/verdicts"),
+        ("false", [], str(host.CACHE / "verdicts")),
         ("false", ["--no-verdict-cache"], ""),
-        ("false", ["--verdict-dir", "local"], "local"),
+        ("false", ["--verdict-dir", "local"], str(ROOT / "local")),
         ("true", [], ""),
-        ("true", ["--verdict-dir=main"], "main"),
+        ("true", ["--verdict-dir=main"], str(ROOT / "main")),
     ]:
-        parse = r"""source <(sed '/^cd /,$d' admin/prove); printf %s "$verdict_dir" """
-        actual = subprocess.check_output([command[0], "-c", parse, "prove", *options, "lean"], cwd=root,
-                                         env={**env, "XDG_CACHE_HOME": str(root / "cache"), "GITHUB_ACTIONS": ci}, text=True)
-        assert actual == str(want), (ci, options, actual)
+        with mock.patch.dict(os.environ, GITHUB_ACTIONS=ci):
+            actual = cli.parse([*options, "lean"]).verdict_dir
+        assert actual == want, (ci, options, actual)
 
-    # A full run still needs its ELF listings while computing the Lean key.
-    # Make lock contention observable without waiting or running a build.
-    write(root / "rustc", "#!/bin/sh\necho /\n")
-    write(root / "admin/translation-cache.sh", "")
-    write(root / "proofs/hol-light/objects.txt", "")
+    # A full run still needs its ELF listings while computing the Lean key, so the
+    # standalone check of them waits for its lock.
     listing = root / ".tmp/prove/rind-isa/release"
     write(listing, "pending")
-    scoped = subprocess.run([command[0], "-ec", """
-        exec 9>.tmp/prove/lean.lock
-        flock 9
-        flock() { command flock -n "$@" || return 73; }
-        export -f flock
-        bash admin/prove lean RindIsa.Rust 9>&-
-    """], cwd=root, env={**env, "XDG_CACHE_HOME": str(root / "cache")}, capture_output=True, text=True)
-    assert scoped.returncode == 73 and listing.read_text() == "pending", scoped
-
-    # The standalone check must reject a release body its certificate does
-    # not cover. Stub the build, but run the real standalone branch.
-    scoped = subprocess.run([BASH, "-ec", r"""
-        modules=(RindIsa.Rust) key_only= changed= replay=
-        hold_lean_host() { :; }
-        hold() { :; }
-        rind_isa() { echo release >.tmp/prove/rind-isa/release; }
-        lean_deps() { :; }
-        drop_code() {
-            [[ $(<../.tmp/prove/rind-isa/release) == release ]]
-            return 74
-        }
-        source <(sed -n '/^if .*== RindIsa.Rust /,/^fi$/p' admin/prove)
-    """], cwd=root, capture_output=True, text=True)
-    assert scoped.returncode == 74, scoped
+    # The runs above hold it.
+    host.release("lean")
+    standalone = lambda: scoped(["RindIsa.Rust"], changed="").prove()  # noqa: E731
+    with (open(root / ".tmp/prove/lean.lock", "w") as lock, mock.patch.object(lean, "run"), mock.patch.object(host, "hold_lean_host"),
+          mock.patch.object(isa, "rind_isa", lambda: write(listing, "release")), mock.patch.object(lean.lake, "lean_deps"),
+          mock.patch.object(isa, "drop_code", lambda: reached(listing.read_text()))):
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        flock = fcntl.flock
+        with mock.patch.object(fcntl, "flock", lambda fd, how: flock(fd, how | fcntl.LOCK_NB)):
+            try:
+                standalone()
+                raise AssertionError("the standalone check took a held lock")
+            except BlockingIOError:
+                assert listing.read_text() == "pending"
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        # It rejects a release body its certificate does not cover, once it has built it.
+        try:
+            standalone()
+            raise AssertionError("the standalone check skipped the drop code")
+        except Reached as error:
+            assert error.args == ("release",), error
+    fixture.stop()
+    os.chdir(ROOT)
 
     check = [sys.executable, "admin/lean-modules"]
     budget = "admin/lean-heartbeats-allowlist"
@@ -730,7 +758,7 @@ set_option /- comment -/ maxHeartbeats 1_000_000 in
         write(root / path, source)
     invalid = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
     assert invalid.returncode == 1, invalid
-    assert invalid.stderr.splitlines() == [
+    assert invalid.stderr.splitlines()[:-1] == [
         f"{path}: expected a leading `module` header" for path in sorted(bad_files)
     ], invalid
     for path in bad_files:
