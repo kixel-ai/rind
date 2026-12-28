@@ -399,8 +399,10 @@ An `rsa::PublicKey` takes a modulus of 1024 to 8192 bits and no algorithm.
 `verify` takes the algorithm, and refuses a modulus below its floor with
 `Error::KeyRejected` before it reads the signature, as aws-lc-rs refuses it
 as it verifies. An RSA key's bytes are always its PKCS#1 DER.
-`from_spki` refuses an algorithm (`rsaEncryption`, `id-RSAES-OAEP`, or
-`id-ea-rsa`) with parameters other than `NULL` or none, which aws-lc ignores.
+`from_spki` accepts `NULL` or absent parameters on `rsaEncryption`, `NULL`,
+absent, or `SEQUENCE` parameters on `id-RSAES-OAEP`, and `NULL`, absent, or
+`INTEGER` parameters on `id-ea-rsa`, and refuses other parameters, which
+aws-lc ignores.
 
 Every RSA-OAEP decryption failure, a ciphertext of the wrong length, not
 below the modulus, or with bad padding, is `Error::DecryptFailed`, as

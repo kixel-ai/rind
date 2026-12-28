@@ -294,8 +294,9 @@ impl PublicKey {
     }
 
     /// Parses a public key from its `SubjectPublicKeyInfo` DER, naming
-    /// `rsaEncryption`, `id-RSAES-OAEP`, or `id-ea-rsa` with `NULL`
-    /// parameters or none.
+    /// `rsaEncryption` (with `NULL` or absent parameters), `id-RSAES-OAEP`
+    /// (with `NULL`, absent, or `SEQUENCE` parameters), or `id-ea-rsa`
+    /// (with `NULL`, absent, or `INTEGER` parameters).
     pub fn from_spki(der: &[u8]) -> Result<Self, Error> {
         Self::from_key(rsa::VerifyingKey::from_spki_der(der)?)
     }

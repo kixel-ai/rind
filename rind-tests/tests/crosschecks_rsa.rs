@@ -997,7 +997,32 @@ mod rsa {
             let pkcs1 = theirs.public_key().as_ref();
             let rsa_encryption = RSA_ENCRYPTION;
             let ec_public_key = [0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+            let mgf1 = [
+                0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x08,
+            ];
+            let p_specified = [
+                0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x09,
+            ];
+            let sha256 = [
+                0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01,
+            ];
+            let sha384 = [
+                0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02,
+            ];
+            let sha512 = [
+                0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03,
+            ];
             let null = |oid: &[u8]| [oid, &[0x05, 0x00]].concat();
+            let oaep_params = |hash_oid: &[u8]| {
+                let hash_alg = der(0x30, &null(hash_oid));
+                let hash_func = der(0xa0, &hash_alg);
+                let mgf_func = der(0xa1, &der(0x30, &[&mgf1[..], &hash_alg].concat()));
+                let p_source = der(
+                    0xa2,
+                    &der(0x30, &[&p_specified[..], &[0x04, 0x00]].concat()),
+                );
+                der(0x30, &[hash_func, mgf_func, p_source].concat())
+            };
             let rsa_null = null(&rsa_encryption);
             let spki = |algorithm: &[u8], bits: &[u8]| {
                 der(0x30, &[der(0x30, algorithm), der(0x03, bits)].concat())
@@ -1005,7 +1030,7 @@ mod rsa {
             let key = [&[0][..], pkcs1].concat();
 
             // Each form, whether rind takes it, and whether aws-lc-rs does.
-            let cases: [(&str, Vec<u8>, bool, bool); 14] = [
+            let cases: [(&str, Vec<u8>, bool, bool); 24] = [
                 ("canonical", spki(&rsa_null, &key), true, true),
                 ("no parameters", spki(&rsa_encryption, &key), true, true),
                 ("id-RSAES-OAEP", spki(&null(&RSAES_OAEP), &key), true, true),
@@ -1018,14 +1043,77 @@ mod rsa {
                 (
                     "id-RSAES-OAEP, default RSAES-OAEP-params",
                     spki(&[&RSAES_OAEP[..], &[0x30, 0x00]].concat(), &key),
+                    true,
+                    true,
+                ),
+                (
+                    "id-RSAES-OAEP, SHA-256 RSAES-OAEP-params",
+                    spki(&[&RSAES_OAEP[..], &oaep_params(&sha256)].concat(), &key),
+                    true,
+                    true,
+                ),
+                (
+                    "id-RSAES-OAEP, SHA-384 RSAES-OAEP-params",
+                    spki(&[&RSAES_OAEP[..], &oaep_params(&sha384)].concat(), &key),
+                    true,
+                    true,
+                ),
+                (
+                    "id-RSAES-OAEP, SHA-512 RSAES-OAEP-params",
+                    spki(&[&RSAES_OAEP[..], &oaep_params(&sha512)].concat(), &key),
+                    true,
+                    true,
+                ),
+                (
+                    "id-RSAES-OAEP, integer parameters",
+                    spki(&[&RSAES_OAEP[..], &[0x02, 0x02, 0x08, 0x00]].concat(), &key),
+                    false,
+                    true,
+                ),
+                (
+                    "id-RSAES-OAEP, indefinite-length sequence",
+                    spki(&[&RSAES_OAEP[..], &[0x30, 0x80, 0x00, 0x00]].concat(), &key),
+                    false,
+                    true,
+                ),
+                (
+                    "id-RSAES-OAEP, non-canonical sequence length",
+                    spki(&[&RSAES_OAEP[..], &[0x30, 0x81, 0x00]].concat(), &key),
+                    false,
+                    true,
+                ),
+                (
+                    "id-RSAES-OAEP, truncated sequence",
+                    spki(&[&RSAES_OAEP[..], &[0x30, 0x04, 0x05, 0x00]].concat(), &key),
                     false,
                     true,
                 ),
                 ("id-ea-rsa", spki(&null(&EA_RSA), &key), true, true),
                 ("id-ea-rsa, no parameters", spki(&EA_RSA, &key), true, true),
                 (
+                    "id-ea-rsa, KeySize",
+                    spki(&[&EA_RSA[..], &[0x02, 0x02, 0x08, 0x00]].concat(), &key),
+                    true,
+                    true,
+                ),
+                (
+                    "id-ea-rsa, empty-sequence parameters",
+                    spki(&[&EA_RSA[..], &[0x30, 0x00]].concat(), &key),
+                    false,
+                    true,
+                ),
+                (
                     "empty-sequence parameters",
                     spki(&[&rsa_encryption[..], &[0x30, 0x00]].concat(), &key),
+                    false,
+                    true,
+                ),
+                (
+                    "rsaEncryption, integer parameters",
+                    spki(
+                        &[&rsa_encryption[..], &[0x02, 0x02, 0x08, 0x00]].concat(),
+                        &key,
+                    ),
                     false,
                     true,
                 ),

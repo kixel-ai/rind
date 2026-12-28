@@ -55,7 +55,7 @@ private theorem decodePkcs1 : rind.der.pkcs1Components pkcs1.val = some (nBytes.
 private theorem decodeSpki : rind.der.spkiComponents spki.val = some (nBytes.val, eBytes.val) := by
   have read : rind.der.readSpki spki.val = some ((rind.der.rsaEncryptionOid, some .null), pkcs1.val) := by
     rfl
-  simp [rind.der.spkiComponents, read, decodePkcs1]
+  simp [rind.der.spkiComponents, rind.der.spkiParamsOk, read, decodePkcs1]
 
 theorem rsaFromPkcs1 (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% rsa_signature_from_pkcs1_spec := by

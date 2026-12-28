@@ -68,9 +68,10 @@ inductive AnyV where
   | octets (c : List U8)
   | bits (c : List U8)
   | oid (o : high.asn1.ObjectId)
+  | seq (c : List U8)
   deriving DecidableEq
 
-/-- `Any::parse`: one of the five types its first octet tags. -/
+/-- `Any::parse`: one of the six types its first octet tags. -/
 def readAny (l : List U8) : Option (AnyV × List U8) :=
   match l with
   | [] => none
@@ -85,6 +86,8 @@ def readAny (l : List U8) : Option (AnyV × List U8) :=
       match readBits 3#u8 l with | some (c, t) => some (.bits c, t) | none => none
     else if b = 6#u8 then
       match readOid l with | some (c, t) => some (.oid c, t) | none => none
+    else if b = 48#u8 then
+      match readTlv 48#u8 l with | some (c, t) => some (.seq c, t) | none => none
     else none
 
 /-- `Option<Any>::parse`: absent exactly when nothing is left. -/
@@ -297,6 +300,13 @@ theorem octets_spec (p : high.asn1.Parser) (tag : U8) :
   step with take_spec p tag as ⟨r, p1, h1⟩
   rcases r with ⟨tg, body⟩ | e <;> simp_all [Reads]
 
+theorem sequence_spec (p : high.asn1.Parser) (tag : U8) :
+    high.asn1.Sequence.Insts.RindHighAsn1Type.parse_with_tag p tag
+      ⦃ x => Reads (readTlv tag) (·.elements.val) p.input.val x ⦄ := by
+  unfold high.asn1.Sequence.Insts.RindHighAsn1Type.parse_with_tag
+  step with take_spec p tag as ⟨r, p1, h1⟩
+  rcases r with ⟨tg, body⟩ | e <;> simp_all [Reads]
+
 theorem setof_spec (p : high.asn1.Parser) (tag : U8) :
     high.asn1.SetOf.Insts.RindHighAsn1Type.parse_with_tag p tag
       ⦃ x => Reads (readTlv tag) (·.elements.val) p.input.val x ⦄ := by
@@ -385,6 +395,13 @@ theorem bits_default_spec (p : high.asn1.Parser) :
     high.asn1.Tag.BIT_STRING, bind_ok]
   exact bits_spec p 3#u8
 
+theorem sequence_default_spec (p : high.asn1.Parser) :
+    high.asn1.Type.parse.default high.asn1.Sequence.Insts.RindHighAsn1Type p
+      ⦃ x => Reads (readTlv 48#u8) (·.elements.val) p.input.val x ⦄ := by
+  simp only [high.asn1.Type.parse.default, high.asn1.Sequence.Insts.RindHighAsn1Type.TAG,
+    high.asn1.Tag.SEQUENCE, bind_ok]
+  exact sequence_spec p 48#u8
+
 /-- What an `Any` keeps of each variant. -/
 def anyV : high.asn1.Any → AnyV
   | .Null _ => .null
@@ -392,6 +409,7 @@ def anyV : high.asn1.Any → AnyV
   | .OctetString o => .octets o.octets.val
   | .BitString b => .bits b.octets.val
   | .ObjectId o => .oid o
+  | .Sequence s => .seq s.elements.val
 
 theorem any_spec (p : high.asn1.Parser) (t : U8) :
     high.asn1.Any.Insts.RindHighAsn1Type.parse_with_tag p t
@@ -412,12 +430,15 @@ theorem any_spec (p : high.asn1.Parser) (t : U8) :
       rcases r <;> simp only [Reads] at h2 ⊢ <;> simp_all +decide [readAny, anyV]
     · step with oid_spec p as ⟨r, p2, h2⟩
       rcases r <;> simp only [Reads] at h2 ⊢ <;> simp_all +decide [readAny, anyV]
+    · step with sequence_default_spec p as ⟨r, p2, h2⟩
+      rcases r <;> simp only [Reads] at h2 ⊢ <;> simp_all +decide [readAny, anyV]
     · have e5 : b ≠ 5#u8 := by rintro rfl; simp_all +decide
       have e2 : b ≠ 2#u8 := by rintro rfl; simp_all +decide
       have e4 : b ≠ 4#u8 := by rintro rfl; simp_all +decide
       have e3 : b ≠ 3#u8 := by rintro rfl; simp_all +decide
       have e6 : b ≠ 6#u8 := by rintro rfl; simp_all +decide
-      simp [Reads, readAny, e5, e2, e4, e3, e6]
+      have e48 : b ≠ 48#u8 := by rintro rfl; simp_all +decide
+      simp [Reads, readAny, e5, e2, e4, e3, e6, e48]
 
 theorem opt_any_spec (p : high.asn1.Parser) :
     high.asn1.Type.parse.default
@@ -1006,6 +1027,7 @@ theorem same_any_spec (a b : Option high.asn1.Any) :
   · step with bytes_eq_spec as ⟨r, hr⟩; simp [hr]
   · step with bytes_eq_spec as ⟨r, hr⟩; simp [hr]
   · step with oid_eq_spec as ⟨r, hr⟩; simp [hr]
+  · step with bytes_eq_spec as ⟨r, hr⟩; simp [hr]
 
 theorem pkcs8_version_eq (a : high.asn1.pkix.Pkcs8Version) :
     high.asn1.pkix.Pkcs8Version.Insts.CoreCmpPartialEqPkcs8Version.eq a .Pkcs8v1 =
@@ -1178,21 +1200,40 @@ theorem pkcs1_components_spec (bytes : Slice U8) :
         error.Error.Insts.CoreConvertFromKeyFormatError.from]
   · simp_all [pkcs1Components]
 
-/-- `rsa::spki_components`: an RSA `SubjectPublicKeyInfo` (`rsaEncryption`,
-`id-RSAES-OAEP`, or `id-ea-rsa`, with NULL or absent parameters) whose key is
-an `RSAPublicKey` (`pkcs1Components`). -/
+/-- Whether an RSA `SubjectPublicKeyInfo`'s algorithm and parameters match
+the per-OID rules: `NULL` or absent on `rsaEncryption`; `NULL`, absent, or
+`SEQUENCE` on `id-RSAES-OAEP`; and `NULL`, absent, or `INTEGER` on
+`id-ea-rsa`. -/
+def spkiParamsOk (a : high.asn1.ObjectId) (p : Option AnyV) : Bool :=
+  match p with
+  | none => decide (a = rsaEncryptionOid ∨ a = rsaesOaepOid ∨ a = eaRsaOid)
+  | some .null => decide (a = rsaEncryptionOid ∨ a = rsaesOaepOid ∨ a = eaRsaOid)
+  | some (.seq _) => decide (a = rsaesOaepOid)
+  | some (.int _) => decide (a = eaRsaOid)
+  | some (.octets _) => false
+  | some (.bits _) => false
+  | some (.oid _) => false
+
+private theorem rsa_oids_ne :
+    rsaEncryptionOid ≠ rsaesOaepOid ∧ rsaEncryptionOid ≠ eaRsaOid ∧ rsaesOaepOid ≠ eaRsaOid := by
+  refine ⟨?_, ?_, ?_⟩ <;> intro h <;> have h' := congrArg oidBytes h <;>
+    simp [rsaEncryptionOid, rsaesOaepOid, eaRsaOid, oidBytes_mkOid] at h'
+
+/-- `rsa::spki_components`: an RSA `SubjectPublicKeyInfo` (`rsaEncryption`
+with NULL or absent parameters, `id-RSAES-OAEP` with NULL, absent, or
+SEQUENCE parameters, or `id-ea-rsa` with NULL, absent, or INTEGER
+parameters) whose key is an `RSAPublicKey` (`pkcs1Components`). -/
 def spkiComponents (l : List U8) : Option (List U8 × List U8) :=
   match readSpki l with
   | some ((a, p), k) =>
-    if a ∈ [rsaEncryptionOid, rsaesOaepOid, eaRsaOid] ∧ (p = none ∨ p = some .null) then
-      pkcs1Components k
-    else none
+    if spkiParamsOk a p then pkcs1Components k else none
   | none => none
 
 theorem spki_components_spec (bytes : Slice U8) :
     high.rsa.spki_components bytes ⦃ r => match r with
       | .Ok p => spkiComponents bytes.val = some (p.1.val, p.2.val)
       | .Err _ => spkiComponents bytes.val = none ⦄ := by
+  have ⟨hne12, hne13, hne23⟩ := rsa_oids_ne
   unfold high.rsa.spki_components
   step with decode_key_reads high.asn1.pkix.SubjectPublicKeyInfo.Insts.RindHighAsn1Type readSpkiT
     spkiV bytes rfl (spki_parse_spec _) as ⟨r, hr⟩
@@ -1201,26 +1242,63 @@ theorem spki_components_spec (bytes : Slice U8) :
     obtain ⟨⟨ka, kp⟩, kb⟩ := k
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     step with rsaEncryption_spec as ⟨o1, h1⟩
-    step with id_RSAES_OAEP_spec as ⟨o2, h2⟩
-    step with id_ea_rsa_spec as ⟨o3, h3⟩
-    subst h1 h2 h3
-    step*
-    step with is_one_of_spec ka [rsaEncryptionOid, rsaesOaepOid, eaRsaOid] s
-      (by rw [s_post]; rfl) as ⟨b, hb⟩
-    subst hb
-    by_cases hm : ka ∈ [rsaEncryptionOid, rsaesOaepOid, eaRsaOid]
-    · simp only [hm, decide_true, ite_true]
-      rcases kp with _ | ⟨n⟩ | ⟨i⟩ | ⟨o⟩ | ⟨bs⟩ | ⟨oi⟩
-      · simp only [high.asn1.BitString.as_octets, bind_ok]
+    subst h1
+    step with oid_eq_spec ka rsaEncryptionOid as ⟨b1, hb1⟩
+    subst hb1
+    by_cases h1 : ka = rsaEncryptionOid
+    · simp only [h1, decide_true, ite_true]
+      rcases kp with _ | ⟨n⟩ | ⟨i⟩ | ⟨o⟩ | ⟨bs⟩ | ⟨oi⟩ | ⟨sq⟩
+      · simp only [bind_ok, ite_true, high.asn1.BitString.as_octets]
         step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
-        rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiV]
-      · simp only [high.asn1.BitString.as_octets, bind_ok]
+        rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiParamsOk, spkiV]
+      · simp only [bind_ok, ite_true, high.asn1.BitString.as_octets]
         step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
-        rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiV, anyV]
-      all_goals simp_all [spkiComponents, spkiV, anyV,
+        rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiParamsOk, spkiV, anyV]
+      all_goals simp_all [spkiComponents, spkiParamsOk, spkiV, anyV,
         error.Error.Insts.CoreConvertFromKeyFormatError.from]
-    · simp only [hm, decide_false, Bool.false_eq_true, ite_false]
-      simp_all [spkiComponents, spkiV, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    · simp only [h1, decide_false, Bool.false_eq_true, ite_false]
+      step with id_RSAES_OAEP_spec as ⟨o2, h2⟩
+      subst h2
+      step with oid_eq_spec ka rsaesOaepOid as ⟨b2, hb2⟩
+      subst hb2
+      by_cases h2 : ka = rsaesOaepOid
+      · simp only [h2, decide_true, ite_true]
+        rcases kp with _ | ⟨n⟩ | ⟨i⟩ | ⟨o⟩ | ⟨bs⟩ | ⟨oi⟩ | ⟨sq⟩
+        · simp only [bind_ok, ite_true, high.asn1.BitString.as_octets]
+          step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
+          rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiParamsOk, spkiV]
+        · simp only [bind_ok, ite_true, high.asn1.BitString.as_octets]
+          step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
+          rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiParamsOk, spkiV, anyV]
+        case some.Sequence =>
+          simp only [bind_ok, ite_true, high.asn1.BitString.as_octets]
+          step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
+          rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiParamsOk, spkiV, anyV]
+        all_goals simp_all [spkiComponents, spkiParamsOk, spkiV, anyV,
+          error.Error.Insts.CoreConvertFromKeyFormatError.from]
+      · simp only [h2, decide_false, Bool.false_eq_true, ite_false]
+        step with id_ea_rsa_spec as ⟨o3, h3⟩
+        subst h3
+        step with oid_eq_spec ka eaRsaOid as ⟨b3, hb3⟩
+        subst hb3
+        by_cases h3 : ka = eaRsaOid
+        · simp only [h3, decide_true, ite_true]
+          rcases kp with _ | ⟨n⟩ | ⟨i⟩ | ⟨o⟩ | ⟨bs⟩ | ⟨oi⟩ | ⟨sq⟩
+          · simp only [bind_ok, ite_true, high.asn1.BitString.as_octets]
+            step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
+            rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiParamsOk, spkiV]
+          · simp only [bind_ok, ite_true, high.asn1.BitString.as_octets]
+            step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
+            rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiParamsOk, spkiV, anyV]
+          · simp only [bind_ok, ite_true, high.asn1.BitString.as_octets]
+            step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
+            rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiParamsOk, spkiV, anyV]
+          all_goals simp_all [spkiComponents, spkiParamsOk, spkiV, anyV,
+            error.Error.Insts.CoreConvertFromKeyFormatError.from]
+        · simp only [h3, decide_false, Bool.false_eq_true, ite_false]
+          rcases kp with _ | ⟨n⟩ | ⟨i⟩ | ⟨o⟩ | ⟨bs⟩ | ⟨oi⟩ | ⟨sq⟩ <;>
+            simp_all [spkiComponents, spkiParamsOk, spkiV, anyV,
+              error.Error.Insts.CoreConvertFromKeyFormatError.from]
   · have hd : readSpki bytes.val = none := hr
     simp [spkiComponents, hd]
 
@@ -1355,6 +1433,7 @@ def encAny : AnyV → List U8
   | .octets c => derTlv 4#u8 c
   | .bits c => encBits 3#u8 c
   | .oid o => encOid o
+  | .seq c => derTlv 48#u8 c
 
 /-- An `Any`'s DER constraint beyond its encoding: an INTEGER's contents are
 minimal. -/
@@ -1447,6 +1526,9 @@ theorem readAny_sound {l t : List U8} {v : AnyV} (h : readAny l = some (v, t)) :
   · rcases hr : readOid (b :: l') with _ | ⟨c, t'⟩ <;> rw [hr] at h <;> simp at h
     obtain ⟨rfl, rfl⟩ := h
     exact ⟨readOid_sound hr, trivial⟩
+  · rcases hr : readTlv 48#u8 (b :: l') with _ | ⟨c, t'⟩ <;> rw [hr] at h <;> simp at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨(readTlv_sound hr).1, trivial⟩
 
 theorem readOptAny_sound {l t : List U8} {p : Option AnyV} (h : readOptAny l = some (p, t)) :
     l = encOpt encAny p ++ t ∧ ∀ v, p = some v → v.Der := by

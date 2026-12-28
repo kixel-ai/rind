@@ -635,3 +635,135 @@ fn rsa_public_keys() {
             .is_err()
     );
 }
+
+#[test]
+fn rsa_spki_algorithm_parameters() {
+    let private_pkcs8 = rsa_pkcs8();
+    let theirs_key = theirs::rsa::KeyPair::from_pkcs8(private_pkcs8).unwrap();
+    let theirs_dec = theirs::rsa::OaepPrivateDecryptingKey::new(
+        theirs::rsa::PrivateDecryptingKey::from_pkcs8(private_pkcs8).unwrap(),
+    )
+    .unwrap();
+    let pkcs1 = theirs_key.public_key().as_ref().to_vec();
+    let bits = [&[0][..], &pkcs1].concat();
+
+    const RSA_ENCRYPTION: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
+    const RSAES_OAEP: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x07];
+    const MGF1: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x08];
+    const P_SPECIFIED: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x09];
+    const EA_RSA: &[u8] = &[0x55, 0x08, 0x01, 0x01];
+    const SHA256: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01];
+    const SHA384: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02];
+    const SHA512: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03];
+
+    let oaep_params = |hash_oid: &[u8]| {
+        let hash_alg = der(0x30, &[der(0x06, hash_oid), vec![0x05, 0x00]].concat());
+        let hash_func = der(0xa0, &hash_alg);
+        let mgf_func = der(0xa1, &der(0x30, &[der(0x06, MGF1), hash_alg].concat()));
+        let p_source = der(
+            0xa2,
+            &der(0x30, &[der(0x06, P_SPECIFIED), vec![0x04, 0x00]].concat()),
+        );
+        der(0x30, &[hash_func, mgf_func, p_source].concat())
+    };
+    let spki = |oid: &[u8], params: &[u8]| {
+        der(
+            0x30,
+            &[
+                der(0x30, &[der(0x06, oid), params.to_vec()].concat()),
+                der(0x03, &bits),
+            ]
+            .concat(),
+        )
+    };
+
+    // Valid SPKIs where both rind-aws-lc-rs and aws-lc-rs accept and agree.
+    let accepted: [(&str, Vec<u8>); 9] = [
+        ("rsaEncryption, NULL", spki(RSA_ENCRYPTION, &[0x05, 0x00])),
+        ("rsaEncryption, absent", spki(RSA_ENCRYPTION, &[])),
+        ("id-RSAES-OAEP, absent", spki(RSAES_OAEP, &[])),
+        ("id-RSAES-OAEP, NULL", spki(RSAES_OAEP, &[0x05, 0x00])),
+        (
+            "id-RSAES-OAEP, empty SEQUENCE",
+            spki(RSAES_OAEP, &[0x30, 0x00]),
+        ),
+        (
+            "id-RSAES-OAEP, SHA-256 RSAES-OAEP-params",
+            spki(RSAES_OAEP, &oaep_params(SHA256)),
+        ),
+        (
+            "id-RSAES-OAEP, SHA-384 RSAES-OAEP-params",
+            spki(RSAES_OAEP, &oaep_params(SHA384)),
+        ),
+        (
+            "id-RSAES-OAEP, SHA-512 RSAES-OAEP-params",
+            spki(RSAES_OAEP, &oaep_params(SHA512)),
+        ),
+        (
+            "id-ea-rsa, INTEGER KeySize",
+            spki(EA_RSA, &[0x02, 0x02, 0x08, 0x00]),
+        ),
+    ];
+
+    for (name, encoded) in &accepted {
+        let ours_pub = ours::rsa::PublicKey::from_der(encoded).expect(name);
+        let theirs_pub = theirs::rsa::PublicKey::from_der(encoded).expect(name);
+        assert_eq!(ours_pub.as_ref(), theirs_pub.as_ref(), "{name}");
+
+        let ours_enc = ours::rsa::PublicEncryptingKey::from_der(encoded).expect(name);
+        let theirs_enc = theirs::rsa::PublicEncryptingKey::from_der(encoded).expect(name);
+        assert_eq!(
+            ours_enc.key_size_bits(),
+            theirs_enc.key_size_bits(),
+            "{name}"
+        );
+
+        let oaep = ours::rsa::OaepPublicEncryptingKey::new(ours_enc).expect(name);
+        let mut ct = vec![0u8; 256];
+        let ct = oaep
+            .encrypt(&ours::rsa::OAEP_SHA256_MGF1SHA256, b"hello", &mut ct, None)
+            .expect(name);
+        let mut pt = vec![0u8; 256];
+        let pt = theirs_dec
+            .decrypt(&theirs::rsa::OAEP_SHA256_MGF1SHA256, ct, &mut pt, None)
+            .expect(name);
+        assert_eq!(pt, b"hello", "{name}");
+    }
+
+    // Parameters outside the per-OID rules or non-DER SEQUENCEs stay refused in rind-aws-lc-rs.
+    let refused: [(&str, Vec<u8>); 7] = [
+        (
+            "rsaEncryption, SEQUENCE",
+            spki(RSA_ENCRYPTION, &[0x30, 0x00]),
+        ),
+        (
+            "rsaEncryption, INTEGER",
+            spki(RSA_ENCRYPTION, &[0x02, 0x02, 0x08, 0x00]),
+        ),
+        (
+            "id-RSAES-OAEP, INTEGER",
+            spki(RSAES_OAEP, &[0x02, 0x02, 0x08, 0x00]),
+        ),
+        ("id-ea-rsa, SEQUENCE", spki(EA_RSA, &[0x30, 0x00])),
+        (
+            "id-RSAES-OAEP, indefinite-length SEQUENCE",
+            spki(RSAES_OAEP, &[0x30, 0x80, 0x00, 0x00]),
+        ),
+        (
+            "id-RSAES-OAEP, non-canonical SEQUENCE length",
+            spki(RSAES_OAEP, &[0x30, 0x81, 0x00]),
+        ),
+        (
+            "id-RSAES-OAEP, truncated SEQUENCE",
+            spki(RSAES_OAEP, &[0x30, 0x04, 0x05, 0x00]),
+        ),
+    ];
+
+    for (name, encoded) in &refused {
+        assert!(ours::rsa::PublicKey::from_der(encoded).is_err(), "{name}");
+        assert!(
+            ours::rsa::PublicEncryptingKey::from_der(encoded).is_err(),
+            "{name}"
+        );
+    }
+}
