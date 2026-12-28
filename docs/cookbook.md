@@ -194,23 +194,6 @@ fn main() -> Result<(), rind::Error> {
 }
 ```
 
-Argon2id verification requires at least 16 hash bytes. `SECOND_RECOMMENDED`
-uses the 64 MiB profile from [RFC 9106](https://www.rfc-editor.org/rfc/rfc9106.html#section-7.4).
-
-```rust
-use rind::{argon2, rand};
-
-fn main() -> Result<(), rind::Error> {
-    let mut salt = [0; 16];
-    rand::fill(&mut salt)?;
-    let params = argon2::Params::SECOND_RECOMMENDED;
-    let password = argon2::Secret::new(b"example password");
-    let mut stored_hash = [0; 32];
-    password.derive(params, &salt, &mut stored_hash)?;
-    password.verify(params, &salt, &stored_hash)
-}
-```
-
 ## Integrations
 
 - For TLS and HTTP clients, see [the rustls provider](../rind-rustls/README.md)
